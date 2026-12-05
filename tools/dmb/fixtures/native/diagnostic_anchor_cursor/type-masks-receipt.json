@@ -26,19 +26,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\probe.dme"
         ],
         "seconds": 0.3578451999928802,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\byond.log",
         "log_sha256": "5368867110b9ce22c95574e6231c40f431d99d556cfe7d813aa7c459d61ec737"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dm:5:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:7:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:9:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:9:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:11:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:13:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:15:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:17:warning (anything_no_list): 'anything' has no meaning without a list\nprobe.dm:19:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 9 warnings (10/10/26 2:34 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\type_masks\\probe.dmb",
           "sha256": "1f5a599673e04705e500104c9b2099546ce1bb4c03aa5986ce0ba4493e25868a",
           "bytes": 15928
         },
@@ -57,7 +57,7 @@
     "exit_code": 1,
     "timed_out": false,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-type-masks-a\\version.log",
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   },
   "compiler_after": {

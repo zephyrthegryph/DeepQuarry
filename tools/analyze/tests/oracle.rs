@@ -6,12 +6,14 @@
 //! This parses the whole tree (a few seconds): it is the proof that the generator can replace the
 //! lists, so it runs against the real code, not a fixture.
 
+mod common;
+
 use std::path::PathBuf;
 
-use dq_analyze::run::{Engine, Options};
-use dq_analyze::sem::decls::Decls;
-use dq_analyze::sem::oracle::{entries, evaluate, generated_entries, SpikeConfig};
-use dq_analyze::sem::reads::{Annotations, ReadsEngine};
+use analyze_core::run::{Engine, Options};
+use analyze_core::sem::decls::Decls;
+use analyze_core::sem::oracle::{entries, evaluate, generated_entries, SpikeConfig};
+use analyze_core::sem::reads::{Annotations, ReadsEngine};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
@@ -19,19 +21,17 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn generated_reads_contain_every_hand_written_read_on_the_pinned_handlers() {
+    common::production_parse();
     let root = repo_root();
     let cfg = SpikeConfig::parse(&std::fs::read_to_string(root.join("tools/analyze/oracle/spike.toml")).expect("spike.toml"));
-    assert_eq!(cfg.handlers.len(), 10, "the spike pins 10 handlers");
+    assert_eq!(cfg.handlers.len(), 6, "the spike pins 6 handlers");
 
-    // Parsing the whole tree holds every proc body as a syntax tree (most of this test's memory); this test reads a few bodies, so hold
-    // them encoded: the gate dies of out-of-memory when the machine is loaded, and the assertions below do not change.
-    dq_analyze::sem::set_lean_parse(true);
     let opts = Options { root: root.clone(), lints: vec!["sem/keys".to_string()], no_cache: true, raw: true, ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("the real tree parses");
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("the real tree parses");
     let decls = Decls::get(&engine.tree);
     let ann = Annotations::get(&sem, &decls);
-    let eng = ReadsEngine::new(&sem, &decls, &ann).with_opaque(dq_analyze::sem::handlers::OPAQUE_DIRS);
+    let eng = ReadsEngine::new(&sem, &decls, &ann).with_opaque(analyze_core::sem::handlers::OPAQUE_DIRS);
 
     let mut all = entries(&sem);
     all.extend(generated_entries(&root));
@@ -69,6 +69,7 @@ fn generated_reads_contain_every_hand_written_read_on_the_pinned_handlers() {
     let new_helpers: Vec<&String> = helpers.iter().filter(|h| !cfg.unannotated.contains(*h)).collect();
     assert!(new_helpers.is_empty(), "handlers call global procs without READS_FROM that spike.toml [unannotated] does not list: {:?}", new_helpers);
     eprintln!("spike: {} of 18 handlers call {} global helpers without READS_FROM", with_globals, helpers.len());
+    // At most one handler needs an annotation.
     assert!(needing_annotation.len() <= 1, "more than one handler needs an annotation: {:#?}", needing_annotation);
     // The report the lead reads: how many differ only by the invalidation token.
     let tokens = cfg

@@ -42,7 +42,7 @@
 						continue
 					if(reagents.total_volume)
 						reagents.trans_to(I, affecting_amt, 1, FALSE)
-		PUBLISH_LEGACY(src, /datum/notice/belly_update_vore_fx, reagents.total_volume)
+		PUBLISH(src, belly_update_vore_fx, volume = reagents.total_volume)
 		for(var/mob/living/L in contents)
 			vore_fx(L, reagents.total_volume)
 	if(vore_previewing_of(owner) == src)
@@ -60,7 +60,7 @@
 	if(count_liquid_for_sprite)
 		PUBLISH(owner, belly_change) //This is run whenever a belly's contents are changed.
 	if(LAZYLEN(belly_surrounding))
-		PUBLISH_LEGACY(src, /datum/notice/belly_update_vore_fx, reagents.total_volume)
+		PUBLISH(src, belly_update_vore_fx, volume = reagents.total_volume)
 
 //////////////////////////// REAGENT_DIGEST ////////////////////////
 
@@ -279,7 +279,6 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/////////////////////////// Process Cycle Lite /////////////////////////// CHOMP PCL
 /obj/belly/proc/quick_cycle() //For manual belly cycling without straining the bellies subsystem.
 	HandleBellyReagents()	//reagent belly stuff.
 	// VERY early exit
@@ -288,7 +287,6 @@
 
 	var/to_update = FALSE //Did anything update worthy happen?
 
-/////////////////////////// Exit Early //////////////////////////// CHOMP PCL
 	var/list/touchable_atoms = contents - items_preserved
 	if(!length(touchable_atoms))
 		return
@@ -313,7 +311,6 @@
 	if(!LAZYLEN(touchable_mobs))
 		return
 
-///////////////////// Time to actually process mobs ///////////////////// CHOMP PCL
 	for(var/target in touchable_mobs)
 		var/mob/living/L = target
 		if(!istype(L))
@@ -324,11 +321,10 @@
 
 	if(to_update)
 		updateVRPanels()
-/////////////////////////// CHOMP PCL END ///////////////////////////
 
 /obj/belly/proc/update_internal_overlay()
 	if(LAZYLEN(belly_surrounding))
-		PUBLISH_LEGACY(src, /datum/notice/belly_update_vore_fx, reagents.total_volume)
+		PUBLISH(src, belly_update_vore_fx, volume = reagents.total_volume)
 	for(var/A in belly_surrounding)
 		if(isliving(A))
 			vore_fx(A)

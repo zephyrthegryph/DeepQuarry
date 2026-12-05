@@ -26,7 +26,7 @@ Per-class pin changes are documented in `intended_changes.md`: explicit camera/a
 
 ## Current verification
 
-Merged master c3cb037784, keeping both native silicon flows and master's UI setters. The real deferred buckle fixture now advances the timer phase before asserting the link. Native-compiler preflight **20261016T052401_9bc492d1f7** passed **2/2**: recharge_body_admission and dq_look_probe_order_invariance. Its boot gate was clean. Existing infrastructure STATE LEAK warnings are retained in the receipt; they are not reported as resolved.
+Merged master c3cb037784, keeping both native silicon flows and master's UI setters. The real deferred buckle fixture now advances the timer phase before asserting the link. Native-compiler preflight **20261016T052401_9bc492d1f7** passed **2/2**: recharge_body_admission and look_probe_order_invariance. Its boot gate was clean. Existing infrastructure STATE LEAK warnings are retained in the receipt; they are not reported as resolved.
 
 The preceding coordinated DreamMaker receipt 20261016T050727_e9d164672a had 57 passes and two failures (the buckle fixture and six slime-eye replacements). Its production compile, DreamChecker, ratchets and focused Rust checks passed. The final native lane-ready run remains pending; earlier receipts are not a stamp substitute.
 
@@ -46,6 +46,6 @@ The unexecuted focused batch is retried through the real lane-ready gate after r
 
 ## Native verification update (2026-10-16)
 
-Gate 175ea8c203 compiled with zero native errors and zero DreamChecker diagnostics; ratchets and analyzer tests passed. Focused result data/test-runs/20261016T070229_175ea8c203.json: 51 passed, 2 failed (dq_look_state_pin and dq_look_tree_pin), no known failures, no boot runtime or warning. The functional tests and both requirement/conversion pins passed. No stamp or push is claimed.
+Gate 175ea8c203 compiled with zero native errors and zero DreamChecker diagnostics; ratchets and analyzer tests passed. Focused result data/test-runs/20261016T070229_175ea8c203.json: 51 passed, 2 failed (look_state_pin and look_tree_pin), no known failures, no boot runtime or warning. The functional tests and both requirement/conversion pins passed. No stamp or push is claimed.
 
 The remaining look differences exposed an independent fixture issue: host rand_seed() did not control native rolls(), whose seed included the random round seed, turf coordinates and allocation history. A test-only type-named creator stream now scopes both made and fresh-probe allocations; the regression checks distinct turfs and unrelated serial history, and preserves caller seed/serial/creator state. Random appearance differences are not justified by lexical probe ordering alone and have not been blessed.

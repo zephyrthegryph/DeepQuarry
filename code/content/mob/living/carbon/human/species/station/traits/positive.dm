@@ -463,12 +463,10 @@
 	cost = 2
 	var_changes = list("has_vibration_sense" = TRUE)
 
-	// Traitgenes edit begin - Made into a gene trait
 	is_genetrait = TRUE
 	hidden = FALSE
 
 	activation_message="Your ears ring, and hear everything..."
-	// Traitgenes edit end
 
 /datum/trait/positive/vibration_sense/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
 	. = ..()
@@ -562,12 +560,12 @@
 	can_take = ORGANICS
 	var_changes = list("virus_immune" = TRUE)
 
-/*/datum/trait/positive/linguist/master //CHOMPDisable Start: Disabled pending trait rework. Chomp Linguist does the same thing this one does.
+/*/datum/trait/positive/linguist/master
 	name = "Master Linguist"
 	desc = "You are a master of languages! For whatever reason you might have, you are able to learn many more languages than others. Your language cap is 12 slots."
 	cost = 2
 	var_changes = list("num_alternate_languages" = 15)
-	var_changes_pref = list("extra_languages" = 12)*/ //CHOMPDisable End: Disabled pending trait rework. Chomp Linguist does the same thing this one does.
+	var_changes_pref = list("extra_languages" = 12)*/
 
 /datum/trait/positive/densebones
 	name = "Dense Bones"
@@ -697,6 +695,7 @@
 	tick_interval = 2 SECONDS
 	name = "Adrenaline Rush"
 	desc = "A rush of adrenaline, usually caused by near death in situations."
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("You suddenly feel adrenaline pumping through your veins as your body refuses to give up! You feel stronger, and faster, and the pain fades away quickly.")
 	on_expired_text = span_danger("You feel your body finally give in once more as the adrenaline subsides. The pain returns in full blast, along with your strength fading once more.")
 
@@ -745,6 +744,7 @@
 	stacks = MODIFIER_STACK_FORBID
 	name = "Adrenaline detox"
 	desc = "After an adrenaline rush, one will find themselves suffering from adrenaline detox, which is their body recovering from an intense adrenaline rush."
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("Your body aches and groans, forcing you into a period of rest as it recovers from the intense adrenaline rush.")
 	on_expired_text = span_notice("You finally recover from your adrenaline rush, your body returning to its normal state.")
 
@@ -961,7 +961,7 @@
 	grant(H, granted_verb(/mob/living/proc/name_change_verb), src)
 
 
-// === merged from positive_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from positive_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /datum/trait/positive/weaver
 	category = 0
 	cost = 0

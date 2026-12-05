@@ -820,74 +820,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/denim_jacket/nanotrasen/slee
 	item_state_slots = list(slot_r_hand_str = "suit_grey", slot_l_hand_str = "suit_grey")
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/hoodie)
+	variants(nameof(variant), PROC_REF(variant_table))
 	configure(item_worn(hides = HIDEHOLSTER))
 	configure(item_protection(min_cold = T0C - 20, cold_parts = CHEST|ARMS))
-
-/obj/item/clothing/suit/storage/toggle/hoodie/black
-	name = "black hoodie"
-	desc = "A warm, black sweatshirt."
-	icon_state = "black_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/red
-	name = "red hoodie"
-	desc = "A warm, red sweatshirt."
-	icon_state = "red_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_red", slot_l_hand_str = "suit_red")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/blue
-	name = "blue hoodie"
-	desc = "A warm, blue sweatshirt."
-	icon_state = "blue_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_blue", slot_l_hand_str = "suit_blue")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/green
-	name = "green hoodie"
-	desc = "A warm, green sweatshirt."
-	icon_state = "green_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_olive", slot_l_hand_str = "suit_olive")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/orange
-	name = "orange hoodie"
-	desc = "A warm, orange sweatshirt."
-	icon_state = "orange_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_orange", slot_l_hand_str = "suit_orange")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/yellow
-	name = "yellow hoodie"
-	desc = "A warm, yellow sweatshirt."
-	icon_state = "yellow_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_yellow", slot_l_hand_str = "suit_yellow")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/cti
-	name = "CTI hoodie"
-	desc = "A warm, black sweatshirt.  It bears the letters CTI on the back, a lettering to the prestigious university in Tau Ceti, Ceti Technical Institute.  There is a blue supernova embroidered on the front, the emblem of CTI."
-	icon_state = "cti_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/mu
-	name = "mojave university hoodie"
-	desc = "A warm, gray sweatshirt.  It bears the letters MU on the front, a lettering to the well-known public college, Mojave University."
-	icon_state = "mu_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_grey", slot_l_hand_str = "suit_grey")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/nt
-	name = "NT hoodie"
-	desc = "A warm, blue sweatshirt.  It proudly bears the silver NanoTrasen insignia lettering on the back.  The edges are trimmed with silver."
-	icon_state = "nt_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_blue", slot_l_hand_str = "suit_blue")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/smw
-	name = "Space Mountain Wind hoodie"
-	desc = "A warm, black sweatshirt.  It has the logo for the popular softdrink Space Mountain Wind on both the front and the back."
-	icon_state = "smw_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")
-
-/obj/item/clothing/suit/storage/toggle/hoodie/nrti
-	name = "New Reykjavik Technical Institute hoodie"
-	desc = "A warm, gray sweatshirt. It bears the letters NRT on the back, in reference to Sif's premiere technical institute."
-	icon_state = "nrti_hoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_grey", slot_l_hand_str = "suit_grey")
 
 /obj/item/clothing/suit/whitedress
 	name = "white dress"
@@ -1053,9 +988,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/light_jacket)
 CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
-	op("flannel_roll_sleeves_verb", menu(), label("Roll Sleeves"), needs(carried()), then(PROC_REF(flannel_roll_sleeves_verb)))
-	op("flannel_tuck_verb", menu(), label("Toggle Shirt Tucking"), needs(carried()), then(PROC_REF(flannel_tuck_verb)))
-	op("flannel_button_verb", menu(), label("Toggle Shirt Buttons"), needs(carried()), then(PROC_REF(flannel_button_verb)))
+	op("flannel_roll_sleeves_verb", menu(button = "Roll Sleeves"), label("Roll Sleeves"), needs(carried()), then(PROC_REF(flannel_roll_sleeves_verb)))
+	op("flannel_tuck_verb", menu(button = "Toggle Shirt Tucking"), label("Toggle Shirt Tucking"), needs(carried()), then(PROC_REF(flannel_tuck_verb)))
+	op("flannel_button_verb", inputs(hand(), menu(button = "Toggle Shirt Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Shirt Buttons"), when(carried()), then(PROC_REF(flannel_button_verb)))
 
 /// Old verb "Roll Sleeves".
 
@@ -1151,7 +1086,6 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/greengov)
 	desc = "A suit made to keep you nice and toasty on cold winter days. Or at least alive."
 	icon_state = "snowsuit"
 	item_state_slots = list(slot_r_hand_str = "labcoat", slot_l_hand_str = "labcoat")
-	armor_spec = "bio=10"
 
 
 
@@ -1160,11 +1094,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/greengov)
 	desc = "Caution! Wet Floor!"
 	icon_state = "caution"
 	w_class = ITEMSIZE_SMALL
-	armor_spec = "melee=5"
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/clothing/suit/caution)
-	configure(atom_rules(description_fluff = "Used by the janitor to passive-aggressively point at when you eventually slip on one of their mopped floors."))
+	configure(atom_rules(armor_spec = "melee=5", description_fluff = "Used by the janitor to passive-aggressively point at when you eventually slip on one of their mopped floors."))
 	configure(movable_motion(throw_range = 5, throw_speed = 2))
 	configure(item_worn(covers = CHEST))
 	configure(item_thrown(force = 3))
@@ -1333,9 +1266,9 @@ CAPABILITIES(/obj/item/clothing/suit/drake_cloak)
 	icon = 'icons/mob/taursuits_horse.dmi'
 	item_state_slots = list(slot_r_hand_str = "capjacket", slot_l_hand_str = "capjacket")
 	pixel_x = -16
-	armor_spec = "melee=5;bullet=5;laser=5;energy=5;bomb=5" //Minor armor for fluff.
 
 CAPABILITIES(/obj/item/clothing/suit/barding)
+	configure(atom_rules(armor_spec = "melee=5;bullet=5;laser=5;energy=5;bomb=5"))
 	extend(/datum/act/equip, needs(req_taur_shape(/datum/sprite_accessory/tail/taur/horse, because = MSG(miscellaneous/you_need_a_horse_taur))))
 	configure(item_worn(covers = UPPER_TORSO|ARMS|LOWER_TORSO|LEGS))
 
@@ -1400,12 +1333,6 @@ CAPABILITIES(/obj/item/clothing/suit/taur/skirt)
 	icon_state = "cyberpunksleek_long_black"
 
 //Talon Hoodie
-/obj/item/clothing/suit/storage/toggle/hoodie/talon
-	name = "Talon hoodie"
-	desc = "A warm, blue sweatshirt bearing ITV Talon markings."
-	icon_state = "talonhoodie"
-	item_state_slots = list(slot_r_hand_str = "suit_blue", slot_l_hand_str = "suit_blue")
-
 // Bladerunner coat
 /obj/item/clothing/suit/storage/bladerunner
 	name = "leather coat"
@@ -1417,7 +1344,6 @@ CAPABILITIES(/obj/item/clothing/suit/taur/skirt)
 	name = "cyberpunk vest"
 	desc = "A red vest with golden streaks. It's made out of tough materials, and can protect fairly well against bullets. Wake the fuck up, Samurai."
 	icon_state = "cyberpunk"
-	armor_spec = "melee=10;bullet=20;laser=10"
 
 // Cyberpunk recolorable vest
 /obj/item/clothing/suit/cyberpunk/recolorable
@@ -1438,3 +1364,6 @@ CAPABILITIES(/obj/item/clothing/suit/taur/skirt)
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/track)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
+
+CAPABILITIES(/obj/item/clothing/suit/cyberpunk)
+	configure(atom_rules(armor_spec = "melee=10;bullet=20;laser=10"))

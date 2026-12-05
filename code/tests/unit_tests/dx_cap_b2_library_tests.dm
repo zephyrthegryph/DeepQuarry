@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/transportpod/dx_b2)
 	card.set_access(list(ACCESS_ENGINE_EQUIP))
 	TEST_ASSERT_EQUAL(access_credential(C, H, card, list(ACCESS_ENGINE_EQUIP), null, list(/obj/item/card/id)), card, "a held card is the provider")
 	TEST_ASSERT(access_allowed(C, H, card), "access_allowed() takes the held card")
-	dq_test_wear_id(H, card)
+	test_wear_id(H, card)
 	TEST_ASSERT_EQUAL(access_credential(C, H, null, list(ACCESS_ENGINE_EQUIP), null, list(/obj/item/card/id)), H, "a worn ID makes the actor the provider")
 	open_row = null
 	for(var/list/row as anything in op_menu(H, C, null))

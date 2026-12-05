@@ -1,6 +1,6 @@
 // Auto-generated. 6 variants of /obj/item/clothing/suit/storage/snowsuit.
 
-GLOBAL_LIST_INIT(dq_variants_suit_storage_snowsuit, list(
+GLOBAL_LIST_INIT(variants_suit_storage_snowsuit, list(
 	"command" = list("name" = "command snowsuit", "icon_state" = "snowsuit_command"),
 	"security" = list("name" = "security snowsuit", "icon_state" = "snowsuit_security"),
 	"medical" = list("name" = "medical snowsuit", "icon_state" = "snowsuit_medical"),
@@ -10,6 +10,7 @@ GLOBAL_LIST_INIT(dq_variants_suit_storage_snowsuit, list(
 ))
 
 CAPABILITIES(/obj/item/clothing/suit/storage/snowsuit)
+	configure(atom_rules(armor_spec = "bio=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = CHEST|ARMS, hides = HIDEHOLSTER))
 	configure(item_protection(cold_parts = CHEST|ARMS, min_cold = SPACE_SUIT_MIN_COLD_PROTECTION_TEMPERATURE))
@@ -17,4 +18,4 @@ CAPABILITIES(/obj/item/clothing/suit/storage/snowsuit)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/suit/storage/snowsuit/proc/variant_table()
-	return GLOB.dq_variants_suit_storage_snowsuit
+	return GLOB.variants_suit_storage_snowsuit

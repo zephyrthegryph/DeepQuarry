@@ -1,6 +1,7 @@
 import { useBackend } from 'tgui/backend';
 import {
   Box,
+  Button,
   DmIcon,
   Icon,
   Section,
@@ -33,7 +34,19 @@ export const RIGSuitHardware = (props) => {
   } = data;
 
   return (
-    <Section title="Hardware">
+    <Section
+      title="Hardware"
+      buttons={
+        <Button
+          icon="user-astronaut"
+          disabled={sealing}
+          tooltip="Put every piece of the suit on"
+          onClick={() => act('deploy_suit')}
+        >
+          Deploy all
+        </Button>
+      }
+    >
       <Stack fill align="center" justify="space-around">
         <Stack.Item grow>
           <Stack align="center" justify="center">

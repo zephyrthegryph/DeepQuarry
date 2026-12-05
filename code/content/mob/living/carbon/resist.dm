@@ -2,13 +2,13 @@
 	adjust_fire_stacks(-1.2)
 	status_at_least(STAT_WEAKENED, 3)
 	spin(32,2)
-	act_message(src, null, MSG_SELF(span_notice("You stop, drop, and roll!")), MSG_OTHERS(span_danger("%U% rolls on the floor, trying to put themselves out!")))
+	act_message(src, null, MSG_SELF(span_notice("You stop, drop, and roll!")), MSG_OTHERS(span_danger("%U% rolls on the floor, trying to put themselves out!")), chat_type = MESSAGE_TYPE_WARNING)
 	after(src, 3 SECONDS, PROC_REF(resist_fire_done))
 	return TRUE
 
 /mob/living/carbon/proc/resist_fire_done()
 	if(fire_stacks_of(src) <= 0)
-		act_message(src, null, MSG_SELF(span_notice("You extinguish yourself.")), MSG_OTHERS(span_danger("%U% has successfully extinguished themselves!")))
+		act_message(src, null, MSG_SELF(span_notice("You extinguish yourself.")), MSG_OTHERS(span_danger("%U% has successfully extinguished themselves!")), chat_type = MESSAGE_TYPE_WARNING)
 		extinguish_mob()
 	return TRUE
 
@@ -52,7 +52,7 @@
 	var/obj/item/I = resist_cuffs()
 	if(!I || src?.buckled_to())
 		return
-	act_message(src, null, MSG_SELF(span_warning("You successfully break your [I].")), MSG_OTHERS(span_danger("%U% manages to break [I]!")))
+	act_message(src, null, MSG_SELF(span_warning("You successfully break your [I].")), MSG_OTHERS(span_danger("%U% manages to break [I]!")), chat_type = MESSAGE_TYPE_INFO)
 	say(pick(";RAAAAAAAARGH!", ";HNNNNNNNNNGGGGGGH!", ";GWAAAAAAAARRRHHH!", "NNNNNNNNGGGGGGGGHH!", ";AAAAAAARRRGH!" ))
 
 	drop_from_inventory(I)
@@ -70,7 +70,7 @@
 	var/obj/item/I = resist_cuffs()
 	if(!I)
 		return
-	act_message(src, null, MSG_SELF(span_notice("You successfully remove [I].")), MSG_OTHERS(span_danger("%U% manages to remove [I]!")))
+	act_message(src, null, MSG_SELF(span_notice("You successfully remove [I].")), MSG_OTHERS(span_danger("%U% manages to remove [I]!")), chat_type = MESSAGE_TYPE_INFO)
 	drop_from_inventory(I)
 
 /mob/living/carbon/resist_buckle()
@@ -90,7 +90,7 @@
 	var/obj/buckled = src?.buckled_to()
 	if(!buckled)
 		return
-	act_message(src, null, MSG_SELF(span_notice("You successfully unbuckle yourself.")), MSG_OTHERS(span_danger("%U% manages to unbuckle themself!")))
+	act_message(src, null, MSG_SELF(span_notice("You successfully unbuckle yourself.")), MSG_OTHERS(span_danger("%U% manages to unbuckle themself!")), chat_type = MESSAGE_TYPE_INFO)
 	buckled.user_unbuckle_mob(src, src)
 
 /mob/living/carbon/proc/can_break_cuffs()

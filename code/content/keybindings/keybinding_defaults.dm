@@ -2,41 +2,11 @@
 // be hard-coded in interface/skin.dmf: "hotkeymode" (KEYBIND_PROFILE_DEFAULT) and
 // "borghotkeymode" (KEYBIND_PROFILE_ROBOT). The non-hotkey "macro" and
 // "borgmacro" sets were unreachable (hotkey mode is forced on) and are gone.
-// dq_keybinding_defaults_match_old_skin pins every default to the old skin.
+// keybinding_defaults_match_old_skin pins every default to the old skin.
 
 #define KB_BOTH(keys...) list(KEYBIND_PROFILE_DEFAULT = list(##keys), KEYBIND_PROFILE_ROBOT = list(##keys))
 #define KB_HUMAN(keys...) list(KEYBIND_PROFILE_DEFAULT = list(##keys))
 #define KB_ROBOT(keys...) list(KEYBIND_PROFILE_ROBOT = list(##keys))
-
-/// The ability bindings: id, name, op key. Whether one is usable right now (grant, state, cost) is checked when the key is pressed, by the op itself.
-GLOBAL_LIST_INIT(ability_keybind_rows, list(
-	list("shadekin_phase_shift", "Phase shift", ABILITY_ID_SHADEKIN_PHASE_SHIFT),
-	list("shadekin_dark_respite", "Dark respite", ABILITY_ID_SHADEKIN_DARK_RESPITE),
-	list("shadekin_regenerate_other", "Regenerate other", ABILITY_ID_SHADEKIN_REGENERATE_OTHER),
-	list("shadekin_create_shade", "Create shade", ABILITY_ID_SHADEKIN_CREATE_SHADE),
-	list("shadekin_dark_maw", "Dark maw", ABILITY_ID_SHADEKIN_DARK_MAW),
-	list("shadekin_dark_tunneling", "Dark tunneling", ABILITY_ID_SHADEKIN_DARK_TUNNELING),
-	list("shadekin_clear_dark_maws", "Dispel dark maws", ABILITY_ID_SHADEKIN_CLEAR_DARK_MAWS),
-	list("robot_toggle_lights", "Toggle lights", ABILITY_ID_ROBOT_TOGGLE_LIGHTS),
-	list("robot_pick_name", "Pick name", ABILITY_ID_ROBOT_PICK_NAME),
-	list("robot_customize_appearance", "Customize appearance", ABILITY_ID_ROBOT_CUSTOMIZE_APPEARANCE),
-	list("robot_toggle_glowy_stomach", "Toggle glowing stomach & accents", ABILITY_ID_ROBOT_TOGGLE_GLOWY_STOMACH),
-	list("robot_spark_plug", "Emit sparks", ABILITY_ID_ROBOT_SPARK_PLUG),
-	list("robot_toggle_grabbability", "Toggle pickup", ABILITY_ID_ROBOT_TOGGLE_GRABBABILITY),
-	list("robot_sensor_mode", "Toggle sensor augmentation", ABILITY_ID_ROBOT_SENSOR_MODE),
-	list("robot_purge_nutrition", "Purge nutrition", ABILITY_ID_ROBOT_PURGE_NUTRITION),
-	list("robot_toggle_decals", "Control decals & animations", ABILITY_ID_ROBOT_TOGGLE_DECALS),
-	list("robot_recolour", "Recolour module", ABILITY_ID_ROBOT_RECOLOUR),
-	list("robot_toggle_vtec", "Toggle VTEC", ABILITY_ID_ROBOT_TOGGLE_VTEC),
-	list("robot_pick_shell", "Customize appearance", ABILITY_ID_ROBOT_PICK_SHELL),
-	list("robot_set_mail_tag", "Set mail tag", ABILITY_ID_ROBOT_SET_MAIL_TAG),
-	list("robot_eject_cargo", "Eject cargo", ABILITY_ID_ROBOT_EJECT_CARGO),
-	list("robot_nom", "Robot nom", ABILITY_ID_ROBOT_NOM),
-	list("robot_mount", "Robot mount/dismount", ABILITY_ID_ROBOT_MOUNT),
-	list("robot_toggle_module_1", "Module 1", ABILITY_ID_ROBOT_TOGGLE_MODULE_1),
-	list("robot_toggle_module_2", "Module 2", ABILITY_ID_ROBOT_TOGGLE_MODULE_2),
-	list("robot_toggle_module_3", "Module 3", ABILITY_ID_ROBOT_TOGGLE_MODULE_3),
-))
 
 /// One row per binding: id, name, category, command, release command, default keys.
 /proc/keybinding_definitions()
@@ -67,20 +37,33 @@ GLOBAL_LIST_INIT(ability_keybind_rows, list(
 		list("mod_alt", "Alt (held)", KEYBIND_CAT_MOVEMENT, "KeyDown Alt", "KeyUp Alt", KB_BOTH("Alt")),
 
 		// Mob actions
-		list("swap_hands", "Swap hands", KEYBIND_CAT_MOB, ".northeast", null, KB_BOTH("NORTHEAST", "X", "CTRL+X")),
+		list("swap_hands", "Swap hands", KEYBIND_CAT_MOB, ".northeast", null, KB_BOTH("NORTHEAST")),
+		// Q and E pick the left and right hand; pressing the key of the hand already selected uses what it holds (living/inventory.dm hand_key()).
+		list("select_left_hand", "Select left hand (again: use held item)", KEYBIND_CAT_MOB, "select-left-hand", null, KB_HUMAN("Q", "CTRL+Q")),
+		list("select_right_hand", "Select right hand (again: use held item)", KEYBIND_CAT_MOB, "select-right-hand", null, KB_HUMAN("E", "CTRL+E")),
 		list("throw_mode", "Toggle throw mode", KEYBIND_CAT_MOB, ".southwest", null, KB_BOTH("SOUTHWEST", "R", "CTRL+R")),
-		list("drop", "Drop held item", KEYBIND_CAT_MOB, ".northwest", null, list(KEYBIND_PROFILE_DEFAULT = list("NORTHWEST", "Q", "CTRL+Q"), KEYBIND_PROFILE_ROBOT = list("NORTHWEST"))),
+		list("drop", "Drop held item", KEYBIND_CAT_MOB, ".northwest", null, KB_BOTH("NORTHWEST")),
 		list("self_use_diagonal", "Use held item (Page Down)", KEYBIND_CAT_MOB, ".southeast", null, KB_BOTH("SOUTHEAST")),
-		list("self_use", "Use held item", KEYBIND_CAT_MOB, "Activate-Held-Object", null, list(KEYBIND_PROFILE_DEFAULT = list("Z", "CTRL+Z"), KEYBIND_PROFILE_ROBOT = list("Z"))),
-		list("robot_self_use", "Use held module (multibelt aware)", KEYBIND_CAT_ROBOT, "Robot-Activate-Held-Object", null, KB_ROBOT("CTRL+Z")),
+		list("self_use", "Use held item", KEYBIND_CAT_MOB, "Use-Held-Item", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("robot_self_use", "Use held module (multibelt aware)", KEYBIND_CAT_ROBOT, "Use-Held-Module", null, KB_ROBOT("CTRL+Z")),
 		list("stop_pulling", "Stop pulling", KEYBIND_CAT_MOB, "delete-key-pressed", null, KB_BOTH("DELETE")),
 		list("rest", "Rest", KEYBIND_CAT_MOB, "Rest", null, KB_BOTH("U")),
-		list("rest_left", "Rest (lie left)", KEYBIND_CAT_MOB, "Rest-Left", null, KB_HUMAN("SHIFT+U")),
-		list("rest_right", "Rest (lie right)", KEYBIND_CAT_MOB, "Rest-Right", null, KB_HUMAN("CTRL+U")),
 		list("resist", "Resist", KEYBIND_CAT_MOB, "Resist", null, KB_HUMAN("B")),
-		list("quick_equip", "Quick equip", KEYBIND_CAT_ITEMS, "quick-equip", null, KB_HUMAN("E", "CTRL+E")),
+		list("quick_equip", "Quick equip", KEYBIND_CAT_ITEMS, "quick-equip", null, list(KEYBIND_PROFILE_DEFAULT = list())),
 		list("holster", "Holster", KEYBIND_CAT_ITEMS, "holster", null, KB_HUMAN("H", "CTRL+H")),
 		list("toggle_gun_mode", "Toggle gun aiming mode", KEYBIND_CAT_ITEMS, "toggle-gun-mode", null, KB_BOTH("J", "CTRL+J")),
+		// Unbound until a player binds them: the verb panel no longer lists these commands.
+		list("pull", "Pull something nearby", KEYBIND_CAT_MOB, "Pull", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("succumb", "Succumb to death", KEYBIND_CAT_MOB, "Succumb-to-death", null, list(KEYBIND_PROFILE_DEFAULT = list())),
+		list("move_up", "Move up a level", KEYBIND_CAT_MOVEMENT, "Move-Upwards", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("move_down", "Move down a level", KEYBIND_CAT_MOVEMENT, "Move-Down", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("climb_down", "Climb down the wall you stand on", KEYBIND_CAT_MOVEMENT, "Climb-down-wall", null, list(KEYBIND_PROFILE_DEFAULT = list())),
+		list("toggle_afk", "Toggle AFK", KEYBIND_CAT_MOB, "Toggle-AFK", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("notes", "Notes", KEYBIND_CAT_MOB, "Notes", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("examine_mob", "Examine a mob you can see (even from inside something)", KEYBIND_CAT_MOB, "Mob-Examine", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("vore_panel", "Vore panel", KEYBIND_CAT_MOB, "Vore-Panel", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("spin_view_cw", "Spin the view clockwise", KEYBIND_CAT_CLIENT, "Spin-View-CW", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
+		list("spin_view_ccw", "Spin the view counter-clockwise", KEYBIND_CAT_CLIENT, "Spin-View-CCW", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
 
 		// Combat mode (I6; code/modules/mob/combat_mode.dm). It replaced the intents, on
 		// the same keys: 1 and 4 (help and harm) turn it off and on, the two
@@ -117,11 +100,16 @@ GLOBAL_LIST_INIT(ability_keybind_rows, list(
 		list("emote", "Emote", KEYBIND_CAT_COMMS, "Me-verb", null, KB_BOTH("5", "F4")),
 		list("subtle", "Subtle emote", KEYBIND_CAT_COMMS, "Subtle-verb", null, KB_BOTH("6")),
 		list("whisper", "Whisper", KEYBIND_CAT_COMMS, "Whisper-verb", null, KB_BOTH("Y", "CTRL+Y")),
-		list("ooc", "OOC", KEYBIND_CAT_COMMS, "ooc", null, KB_BOTH("F2")),
+		list("ooc", "OOC", KEYBIND_CAT_COMMS, ".ooc-input", null, KB_BOTH("F2")),
+		// Unbound by default: no key the old skin had is free for them; a player binds one.
+		list("looc", "LOOC", KEYBIND_CAT_COMMS, ".looc-input", null, null),
+		list("radio", "Radio", KEYBIND_CAT_COMMS, ".radio-input", null, null),
 		list("ahelp", "Admin help", KEYBIND_CAT_COMMS, "request-help", null, KB_BOTH("F1")),
 
 		// Client
-		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".dq-tab-noop", null, KB_BOTH("TAB")),
+		// Escape cancels the mode the player is in (aiming, throw mode), else opens or closes the escape menu.
+		list(ESCAPE_MENU_BINDING, "Escape menu (or cancel aiming, throw mode, menus)", KEYBIND_CAT_CLIENT, ".escape-menu", null, KB_BOTH("ESCAPE")),
+		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".tab-noop", null, KB_BOTH("TAB")),
 		list("options", "Client options", KEYBIND_CAT_CLIENT, ".options", null, KB_BOTH("CTRL+SHIFT+F1+REP")),
 		list("screenshot_auto", "Screenshot (quick save)", KEYBIND_CAT_CLIENT, ".screenshot auto", null, KB_BOTH("F2+REP")),
 		list("screenshot", "Screenshot (save as)", KEYBIND_CAT_CLIENT, ".screenshot", null, KB_BOTH("SHIFT+F2+REP")),
@@ -138,14 +126,17 @@ GLOBAL_LIST_INIT(ability_keybind_rows, list(
 		list("esay", "Event say", KEYBIND_CAT_ADMIN, "esay", null, KB_BOTH("F10")),
 		list("mentorsay", "Mentor chat", KEYBIND_CAT_ADMIN, "mentorsay", null, KB_BOTH("F11")),
 	)
-	// The interaction Menu and the interaction categories (code/datums/interactions/). Unbound by default.
-	. += list(list(INTERACTION_MENU_BINDING, "Interaction menu (hovered or in front)", KEYBIND_CAT_INTERACTION, ".input-menu", null, null))
+	// The interaction categories (code/content/interactions/clicks.dm). Unbound by default.
 	for(var/category in INTERACTION_CATEGORIES)
 		. += list(list(INTERACTION_CATEGORY_BINDING(category), "[capitalize(category)] (hovered or in front)", KEYBIND_CAT_INTERACTION, ".input-category [category]", null, null))
-	// Abilities: one row per ability op, unbound by default. Whether it's usable right now (grant, state, cost) is checked when the key is
+	// Abilities: one row per ability op that opts in to a hotkey (a menu(bind =) naming a row of abilities.dm), unbound by default. Whether it's usable right now (grant, state, cost) is checked when the key is
 	// pressed, by the op itself (abilities.dm). The row id stays ability_<old ability id>; the command carries the op key.
 	for(var/list/row as anything in GLOB.ability_keybind_rows)
 		. += list(list(ABILITY_KEYBIND(row[1]), row[2], KEYBIND_CAT_ABILITIES, ".use-ability [row[3]]", null, null))
+	// The first ABILITY_HOTKEY_SLOTS abilities of the mob's list that opt in to a hotkey, as it is ordered in the Abilities tab (code/content/abilities/). The plain
+	// digits are taken (1 to 4 are combat mode, 5 and 6 emotes, 1 to 3 a cyborg's modules), so the slots are ALT+digit; a player rebinds them.
+	for(var/slot in 1 to ABILITY_HOTKEY_SLOTS)
+		. += list(list(ABILITY_SLOT_KEYBIND(slot), "Ability in slot [slot]", KEYBIND_CAT_ABILITIES, ".use-ability-slot [slot]", null, KB_BOTH("ALT+[slot]")))
 
 #undef KB_BOTH
 #undef KB_HUMAN

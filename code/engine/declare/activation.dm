@@ -55,7 +55,8 @@
 	var/datum/capability/def
 	/// A datum or a SRC_* flyweight id.
 	var/source
-	var/datum/holder
+	/// The holder's slot (holder() reads it back): the activation keeps no reference to the datum it was applied to.
+	var/holder_slot = 0
 	var/scope = SCOPE_SOURCE
 	/// Attach order across the round (stacking ties go to the first attached).
 	var/serial = 0
@@ -76,6 +77,13 @@
 	var/lasts = 0
 	/// Scope data: the slot id (SCOPE_SLOT), the condition entry (SCOPE_COND), the relation var (SCOPE_RELATION).
 	var/scope_data
+
+CAPABILITIES(/datum/activation)
+	owns_one(nameof(data), /datum/cap_data)
+
+/// The datum this activation was applied to, or null once it is deleted.
+/datum/activation/proc/holder()
+	return slot_datum(holder_slot)
 
 /// Counts attach order.
 GLOBAL_VAR_INIT(activation_serial, 0)
@@ -146,7 +154,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
  * `lasts` (deciseconds of the holder's clock) ends it at that time or with its source, whichever comes first. `bound` is accepted for
  * the hold forms and has no extra effect on a grant: a grant always ends with its source. `parent` is the activation that owns the new one (a
  * grants() effect running under an activation passes it): the child ends with its parent, however the parent ends.
- * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/datums/reactions/state.dm.
+ * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/engine/change/state.dm.
  */
 /proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null)
 	RETURN_TYPE(/datum/activation)
@@ -191,7 +199,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	var/datum/activation/A = new
 	A.def = def
 	A.source = source
-	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+	A.holder_slot = SLOT(holder)
 	A.scope = scope
 	A.scope_data = scope_data
 	A.serial = ++GLOB.activation_serial
@@ -216,7 +224,13 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	if(lasts)
 		after(holder, lasts, GLOBAL_PROC_REF(activation_expire), key = "activation:[A.serial]", with = list(A))
 	activation_restack(holder, def.key)
+	rx.spares_defs_key = null
+	holder.capabilities_changed(def)
 	return A
+
+/// A holder's capabilities changed: `def` was attached or ended. A virtual: a holder that shows what it has (a mob's ability list) overrides it.
+/datum/proc/capabilities_changed(datum/capability/def)
+	return
 
 /// The contribution list of a definition: the entries its expansion brings (the definition itself is not in it), nested capabilities
 /// included. Built once per interned definition.
@@ -359,11 +373,16 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			return // the attach restacked
 	var/datum/activation/first_activation = set_of[1]
 	var/list/stacks = cap_stacks(first_activation.def)
+	// Which hooks run follows `runs`: the hooks generation moves only when a restack changed one (a hook added or removed moves it itself, in
+	// hooks_attach() and hooks_detach()), so a grant that stacks alone, an observe() say, publishes no hooks change of its own.
+	var/runs_changed = FALSE
 	switch(stacks[1])
 		if(STACKS_UNIQUE)
 			var/first = TRUE
 			for(var/datum/activation/A as anything in set_of)
-				A.runs = first
+				if(A.runs != first)
+					runs_changed = TRUE
+					A.runs = first
 				first = FALSE
 		if(STACKS_BEST)
 			var/param = stacks[2]
@@ -375,11 +394,16 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 					best = A
 					best_value = value
 			for(var/datum/activation/A as anything in set_of)
-				A.runs = (A == best)
+				var/should_run = (A == best)
+				if(A.runs != should_run)
+					runs_changed = TRUE
+					A.runs = should_run
 		else
 			for(var/datum/activation/A as anything in set_of)
-				A.runs = TRUE
-	if(holder.rx?.hooks)
+				if(!A.runs)
+					runs_changed = TRUE
+					A.runs = TRUE
+	if(runs_changed && holder.rx?.hooks)
 		holder.rx.set_hooks_generation(holder.rx.hooks_generation + 1)
 
 /// The activations of `cap_id` (and selector) on holder whose behaviour runs, in attach order. One for UNIQUE and BEST.
@@ -405,11 +429,11 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 /proc/activation_end(datum/activation/A)
 	if(!A || A.dead)
 		return FALSE
-	OP_PURE_GUARD("[A.def?.key] was revoked from [A.holder?.type]")
+	OP_PURE_GUARD("[A.def?.key] was revoked from [A.holder()?.type]")
 	A.dead = TRUE
 	A.runs = FALSE
 	var/datum/capability/def = A.def
-	var/datum/holder = A.holder
+	var/datum/holder = A.holder()
 	// 1. end what it owns
 	for(var/datum/activation/child as anything in A.owned?.Copy())
 		activation_end(child)
@@ -433,9 +457,16 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	if(A.lasts && holder && !QDELETED(holder))
 		cancel_after(holder, "activation:[A.serial]")
 	TEST_REC_ACTIVATION(TEST_EVENT_DETACH, def, A.source, holder)
+	if(holder?.rx)
+		holder.rx.spares_defs_key = null
 	if(holder && !QDELETED(holder))
 		activation_restack(holder, def.key)
-	A.data = null // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+		holder.capabilities_changed(def)
+	// The typed record is the activation's own: it goes with it (a record with relations holds a slot, which only its teardown frees).
+	rel_clear(A, nameof(A.data))
+	// The record is dead and nothing names it any more: a slot it took (a hold or a timer keyed by it) goes with it, or the slot table would keep it alive.
+	if(A.handle_slot)
+		slot_release(A)
 	return TRUE
 
 /// The destroy transaction's call for a dying datum: every activation it carries as a holder and every one it sourced ends.
@@ -450,6 +481,8 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	rx.activations = null
 	rx.sourced = null
 	rx.rel_scopes = null
+	rx.op_dispatch_memo = null
+	rx.op_provider_memo = null
 
 // ---- state: capability keys and typed data ----
 
@@ -467,8 +500,8 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	if(!A.data)
 		var/data_type = A.def.cap_data_type()
 		if(data_type)
-			A.data = new data_type // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
-			var/datum/rx_state/state = rx_of(A.holder)
+			rel_set(A, nameof(A.data), new data_type)
+			var/datum/rx_state/state = rx_of(A.holder())
 			state.set_capability_generation(state.capability_generation + 1)
 	return A.data
 
@@ -486,8 +519,8 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 		A.state |= bit
 	else
 		A.state &= ~bit
-	TEST_REC_DELTA(A.holder, "cap_key:[key_id]", was, !!value)
-	capability_key_changed(A.holder, key_id)
+	TEST_REC_DELTA(A.holder(), "cap_key:[key_id]", was, !!value)
+	capability_key_changed(A.holder(), key_id)
 	return TRUE
 
 /// TRUE when state key `key_id` is set in activation A.
@@ -598,6 +631,11 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	if(TRACKED_UNCHANGED(capability_generation, value))
 		return FALSE
 	capability_generation = value
+	// The providers the resolver merged over the holder's grants are made again on the next read; its candidate rows per input shape are kept for
+	// the grants that bring ops (op_side_rows() compares them on each read).
+	op_provider_memo = null
+	if(rx_counter_unread(src, nameof(capability_generation)))
+		return TRUE // nothing watches it (rx_counter_unread())
 	tracked_changed(src, nameof(capability_generation))
 	return TRUE
 SETTER(/datum/rx_state, capability_generation)

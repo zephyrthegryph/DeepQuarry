@@ -10,7 +10,7 @@
 CAPABILITIES(/obj/effect/weaversilk)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blasted_away))))
-	op("hit_weaversilk", item(/obj/item), label("Interaction hit weaversilk"), then(PROC_REF(interaction_hit_weaversilk)))
+	op("hit_weaversilk", item(/obj/item), label("Hit"), then(PROC_REF(interaction_hit_weaversilk)))
 	op("tear_weaversilk", hand(), stance(I_HURT), label("Tear down"), then(PROC_REF(interaction_tear_weaversilk)))
 
 /// Any blast destroys the silk outright.
@@ -135,17 +135,17 @@ CAPABILITIES(/obj/structure/bed/double/weaversilk_nest)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step on %T%!")), \
 				MSG_OTHERS(span_danger("%U% steps on %T%.")), \
-				MSG_BLIND(span_infoplain(span_bold("You hear a squishy noise!"))))
+				MSG_BLIND(span_infoplain(span_bold("You hear a squishy noise!"))), chat_type = MESSAGE_TYPE_WARNING)
 			set_dir(L.dir)
 			buckle_mob(L)
 			L.status_at_least(STAT_STUNNED, 1)
-			to_chat(L, span_danger("The sticky fibers of \the [src] ensnare, trapping you in place!"))
+			to_chat(L, span_danger("The sticky fibers of \the [src] ensnare, trapping you in place!"), type = MESSAGE_TYPE_WARNING)
 			trap_active = FALSE
 			desc += " Actually, it looks like it's been all spent."
 	..()
 
 CAPABILITIES(/obj/effect/weaversilk/trap)
-	op("swallow", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Interaction swallow"), then(TYPE_PROC_REF(/atom, op_swallow)))
+	op("swallow", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Swallow"), then(TYPE_PROC_REF(/atom, op_swallow)))
 
 // Items
 

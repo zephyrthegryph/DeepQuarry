@@ -29,8 +29,8 @@ impl Drop for StagedPath {
         }
         if fs::symlink_metadata(&self.path).is_ok_and(|metadata| metadata.file_type().is_dir()) {
             for name in [
-                "deepquarry.dmb",
-                "deepquarry.rsc",
+                "fluffstation.dmb",
+                "fluffstation.rsc",
                 "pair.json",
                 "archive.rsc",
                 "record.json",

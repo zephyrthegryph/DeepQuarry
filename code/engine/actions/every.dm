@@ -29,7 +29,7 @@
 	kind = ENTRY_EVERY
 
 /datum/entry_engine/every/validate(datum/activation/A, datum/entry/E)
-	if(E.args["members"] && A && !istype(A.holder, /datum/system))
+	if(E.args["members"] && A && !istype(A.holder(), /datum/system))
 		return "every(members =): only a system may sweep members"
 	if(!length(E.children))
 		return "every() has no parts: give it then(CAP_PROC(x))"
@@ -44,7 +44,7 @@
 	return TRUE
 
 /datum/entry_engine/every/remove(datum/activation/A, datum/entry/E)
-	var/datum/holder = A.holder
+	var/datum/holder = A.holder()
 	if(holder && !QDELETED(holder))
 		cancel_after(holder, activation_every_key(A, E))
 	if(activation_every_parkable(A, E))
@@ -68,7 +68,7 @@ PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk canno
 	try
 		answer = call(holder, interval)(T)
 	catch(var/exception/fault)
-		dq_report_caught(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
+		report_caught_exception(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
 		answer = 1 SECOND
 	T.release()
 	return isnum(answer) ? max(1, answer) : 1
@@ -85,7 +85,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		held = !!change_condition(holder, cond)
 	catch(var/exception/fault)
 		GLOB.every_gate_faulted = TRUE
-		dq_report_caught(fault, "every() gate of [what] on [holder.type]; skipped this run")
+		report_caught_exception(fault, "every() gate of [what] on [holder.type]; skipped this run")
 	return held
 
 /// The pooled timer context of one every() run: holder, the activation (null for a type-level every()), its source and the interval.
@@ -100,7 +100,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 
 /// Arms the next run, an interval from now on the holder's clock.
 /proc/activation_every_arm(datum/activation/A, datum/entry/E)
-	var/datum/holder = A.holder
+	var/datum/holder = A.holder()
 	if(!holder || QDELETED(holder) || A.dead)
 		return
 	after(holder, every_interval(holder, E, A), GLOBAL_PROC_REF(activation_every_fire), key = activation_every_key(A, E), with = list(A, E), keeps_dead = TRUE)
@@ -109,7 +109,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 /proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE)
 	if(!A || !E || A.dead)
 		return
-	var/datum/holder = A.holder
+	var/datum/holder = A.holder()
 	if(!holder || QDELETED(holder))
 		return
 	GLOB.km_attr_a = holder.type // attribution: the declared every(), not the dispatcher
@@ -140,7 +140,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		try
 			every_run_parts(T, E)
 		catch(var/exception/fault)
-			dq_report_caught(fault, "every() of [A.def.key] on [holder.type]")
+			report_caught_exception(fault, "every() of [A.def.key] on [holder.type]")
 		GLOB.act_depth = depth
 		T.release()
 	if(!A.dead)
@@ -158,12 +158,12 @@ GLOBAL_COUNTER(every_activation_parks)
 /// key, a tracked var of the holder, or a tree of those). The answer is per holder type and entry.
 /proc/activation_every_parkable(datum/activation/A, datum/entry/E)
 	var/cond = E.args["when"]
-	if(isnull(cond) || !A.holder)
+	if(isnull(cond) || !A.holder())
 		return FALSE
 	var/static/list/known = list()
-	var/id = "[A.holder.type]|[E.sig]"
+	var/id = "[A.holder().type]|[E.sig]"
 	if(isnull(known[id]))
-		known[id] = activation_every_cond_published(A.holder, cond) ? TRUE : FALSE
+		known[id] = activation_every_cond_published(A.holder(), cond) ? TRUE : FALSE
 	return known[id]
 
 /// type_every_cond_tracked() (which takes capability keys too: key_set() publishes every change of one, capability_key_changed()).
@@ -192,7 +192,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	var/datum/activation/act = A.activation
 	if(!act || act.dead || !length(act.every_parked))
 		return
-	var/datum/holder = act.holder
+	var/datum/holder = act.holder()
 	if(!holder || QDELETED(holder))
 		return
 	for(var/list/pair as anything in act.applied)
@@ -384,7 +384,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	try
 		gated = op_whens_hold(holder, C.whens)
 	catch(var/exception/when_fault)
-		dq_report_caught(when_fault, "every() when() block on [holder.type]; skipped this run")
+		report_caught_exception(when_fault, "every() when() block on [holder.type]; skipped this run")
 	GLOB.every_gate_faulted = FALSE
 	var/cond = E.args["when"]
 	if(gated && !isnull(cond))
@@ -403,7 +403,7 @@ GLOBAL_COUNTER(every_activation_parks)
 		try
 			every_run_parts(T, E)
 		catch(var/exception/fault)
-			dq_report_caught(fault, "type every() on [holder.type]")
+			report_caught_exception(fault, "type every() on [holder.type]")
 		GLOB.act_depth = depth
 		T.release()
 	if(!QDELETED(holder))
@@ -420,7 +420,7 @@ GLOBAL_COUNTER(every_activation_parks)
 		CRASH("every(members =): [holder.type] is not a system")
 	var/list/snapshot = list()
 	for(var/datum/member as anything in members_of(E.args["members"]))
-		var/handle = ref_token(member)
+		var/handle = handle_of(member)
 		if(handle)
 			snapshot += handle
 	every_members_queue(holder, A, E, C, index, snapshot, 1)
@@ -445,7 +445,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	try
 		gated = A ? A.runs : type_every_gate(holder, C)
 	catch(var/exception/gate_fault)
-		dq_report_caught(gate_fault, "every() member sweep gate on [holder.type]")
+		report_caught_exception(gate_fault, "every() member sweep gate on [holder.type]")
 	if(A && gated && !isnull(E.args["when"]))
 		gated = every_gate_holds(holder, E.args["when"], A.def.key)
 	if(!gated)
@@ -457,7 +457,7 @@ GLOBAL_COUNTER(every_activation_parks)
 			type_every_schedule(holder, C, index)
 		return
 	if(cursor <= length(snapshot))
-		var/datum/member = resolve_token(snapshot[cursor])
+		var/datum/member = handle_get(snapshot[cursor])
 		if(member && !QDELETED(member) && member_is(E.args["members"], member))
 			var/datum/act/timer/T = every_context(holder, A, A ? A.source : holder, isnum(E.args["interval"]) ? E.args["interval"] : 0)
 			T.set_member_target(member)
@@ -465,7 +465,7 @@ GLOBAL_COUNTER(every_activation_parks)
 			try
 				hook_run_parts(null, T, E.children)
 			catch(var/exception/fault)
-				dq_report_caught(fault, "every() member sweep on [holder.type]")
+				report_caught_exception(fault, "every() member sweep on [holder.type]")
 			GLOB.act_depth = depth
 			T.set_member_target(null)
 			T.release()

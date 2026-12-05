@@ -1,0 +1,1277 @@
+# Library files that name content (library may not reference content). rule<TAB>file<TAB>normalized line.
+# `analyze check --lint library_layering` fails on a site not listed here.
+# Shrink-only: after a sweep, `analyze baseline --update --lint library_layering`.
+external_dependency	code/library/access/emag.dm	var/list/use = list(op("use", item(/obj/item/card/emag), priority(OP_PRIORITY_SUBVERT), \
+external_dependency	code/library/access/emag.dm	act_message_t(A.actor, istype(A.holder, /atom) ? A.holder : null, spoken, A.held)
+external_dependency	code/library/access/emag.dm	var/obj/item/card/emag/card = A.held
+external_dependency	code/library/access/emag.dm	var/obj/item/card/emag/card = A.held
+external_dependency	code/library/access/emag.dm	return istype(card) && card.can_emag(A.actor)
+external_dependency	code/library/access/lock.dm	var/list/cards = id_types || list(/obj/item/card/id, /obj/item/pda)
+external_dependency	code/library/access/lock.dm	var/list/cards = id_types || list(/obj/item/card/id, /obj/item/pda)
+external_dependency	code/library/access/lock.dm	return isnull(A.held) && req_credential_worn(id_types || list(/obj/item/card/id, /obj/item/pda)).holds(A)
+external_dependency	code/library/access/lock.dm	return isnull(A.held) && req_credential_worn(id_types || list(/obj/item/card/id, /obj/item/pda)).holds(A)
+external_dependency	code/library/access/window_access.dm	if(!isobserver(user))
+external_dependency	code/library/access/window_access.dm	var/mob/observer/dead/D = user
+external_dependency	code/library/access/window_access.dm	return D.can_admin_interact()
+external_dependency	code/library/access/window_access.dm	if(!user.IsAdvancedToolUser() || user.restrained() || user.lying)
+external_dependency	code/library/access/window_access.dm	if(!user.IsAdvancedToolUser() || user.restrained() || user.lying)
+external_dependency	code/library/capabilities/access.dm	return has_access(need_all, need_one, accesses)
+external_dependency	code/library/capabilities/access.dm	if(held && (!id_types || is_type_in_list(held, id_types)) && access_grants(need_all, need_one, held.GetAccess()))
+external_dependency	code/library/capabilities/access.dm	if(access_grants(need_all, need_one, actor.GetAccess()))
+external_dependency	code/library/capabilities/capabilities.dm	return istype(M) && M.broken_now() && cap_of(A, CAP_BREAKABLE)
+external_dependency	code/library/capabilities/capabilities.dm	return !power_lost()
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || user.stat != CONSCIOUS || user.incapacitated())
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || user.restrained())
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || !holder || (user.get_active_hand() != holder && user.get_inactive_hand() != holder))
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || !holder || (user.get_active_hand() != holder && user.get_inactive_hand() != holder))
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || (user.get_active_hand() && user.get_inactive_hand()))
+external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || (user.get_active_hand() && user.get_inactive_hand()))
+external_dependency	code/library/capabilities/dispatch.dm	if(isatom(target) && !interaction_reach(user, target, held))
+external_dependency	code/library/capabilities/dispatch.dm	A.add_fingerprint(user)
+external_dependency	code/library/capabilities/dispatch.dm	message_admins(line)
+external_dependency	code/library/capabilities/gas_store.dm	. += owns(var_name, type = /datum/gas_mixture)
+external_dependency	code/library/capabilities/gas_store.dm	var/datum/gas_mixture/mix = new /datum/gas_mixture(litres)
+external_dependency	code/library/capabilities/look_mob_parts.dm	var/disabled = M.incapacitated(INCAPACITATION_DISABLED)
+external_dependency	code/library/capabilities/membership.dm	/atom/declare_registries(list/ids)
+external_dependency	code/library/capabilities/membership.dm	/atom/join_registries()
+external_dependency	code/library/capabilities/membership.dm	var/datum/registry/registry = get_registry(id)
+external_dependency	code/library/capabilities/membership.dm	var/datum/registry/registry = get_registry(id)
+external_dependency	code/library/capabilities/membership.dm	if(registry?.conditional && !skips_registry(id))
+external_dependency	code/library/capabilities/membership.dm	registry.add(src)
+external_dependency	code/library/construction/transport.dm	return ChangeTurf(type)
+external_dependency	code/library/containers/admission_reads.dm	if(istype(thing, /obj/item/stack))
+external_dependency	code/library/containers/admission_reads.dm	var/obj/item/stack/S = thing
+external_dependency	code/library/containers/admission_reads.dm	. += S.amount_read_keys()
+external_dependency	code/library/containers/admission_reads.dm	if(actor.isEquipped(I))
+external_dependency	code/library/containers/beaker_bay.dm	CAPABILITY_TYPE(beaker_bay, CAP_BEAKER_BAY, /datum/capability/lib/beaker_bay, key = slot_var, slot_var = null, accepts = /obj/item/reagent_containers/glass, fits = null, at = null, eject_button = null, exit_to = null)
+external_dependency	code/library/containers/beaker_bay.dm	holder.add_fingerprint(A.actor)
+external_dependency	code/library/containers/containment/heat_adapter.dm	var/datum/gas_mixture/air = T?.return_air()
+external_dependency	code/library/containers/containment/native_runtime_adapters.dm	spawn_with_variant(path, src, spec["variant"])
+external_dependency	code/library/containers/containment/native_runtime_adapters.dm	return bay_share(src, def, effect)
+external_dependency	code/library/containers/containment/slot_def.dm	return constraint_refusal(src, kind, thing, actor)
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/vending,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/smartfridge,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/cryopod,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/recharge_station,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/suit_storage_unit,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/dna_scannernew,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/gibber,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/transhuman/resleever,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/implantchair,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/clonepod,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/vr_sleeper,
+external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/suit_cycler,
+external_dependency	code/library/containers/containment/stock.dm	/obj/mecha,
+external_dependency	code/library/containers/containment/stock.dm	holder = /obj/machinery/smartfridge
+external_dependency	code/library/containers/containment/stock.dm	holder = /obj/machinery/vending
+external_dependency	code/library/containers/containment/stock.dm	for(var/datum/stored_item/I as anything in holder.stock_records())
+external_dependency	code/library/containers/containment/stock.dm	for(var/datum/stored_item/I as anything in holder.stock_records())
+external_dependency	code/library/containers/containment/stock.dm	I.materialize_all(drop)
+external_dependency	code/library/containers/containment/stock.dm	if(istype(thing, /obj/item/stack))
+external_dependency	code/library/containers/containment/stock.dm	var/obj/item/stack/S = thing
+external_dependency	code/library/containers/containment/stock.dm	return S.get_amount()
+external_dependency	code/library/containers/containment/stock.dm	var/atom/movable/sample = spawn_with_variant(path, null, variant)
+external_dependency	code/library/containers/occupant_pod.dm	var/list/entries = list(
+external_dependency	code/library/containers/occupant_pod.dm	op("put_in_grabbed", item(/obj/item/grab), label("Put inside"), global.tag(TAG_POD_ENTER),
+external_dependency	code/library/containers/occupant_pod.dm	var/obj/item/grab/G = held
+external_dependency	code/library/containers/occupant_pod.dm	if(victim.has_buckled_mobs())
+external_dependency	code/library/containers/occupant_pod.dm	if(bare && victim.abiotic())
+external_dependency	code/library/containers/occupant_pod.dm	holder.add_fingerprint(A.actor)
+external_dependency	code/library/containers/occupant_pod.dm	victim.stop_pulling()
+external_dependency	code/library/containers/occupant_pod.dm	holder.add_fingerprint(actor)
+external_dependency	code/library/containers/occupant_pod.dm	if(!istype(pod_holder) || !istype(M) || M.incapacitated())
+external_dependency	code/library/containers/occupant_pod.dm	act_message(M, pod_holder, MSG_SELF("You get out of %T%."), MSG_OTHERS("%U% gets out of %T%."))
+external_dependency	code/library/containers/quickdraw.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/quickdraw.dm	if(!istype(H) || S.loc != H || !isnull(A.held) || H.get_active_hand())
+external_dependency	code/library/containers/quickdraw.dm	return H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S
+external_dependency	code/library/containers/quickdraw.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/quickdraw.dm	H.put_in_hands(first_item)
+external_dependency	code/library/containers/quickdraw.dm	S.open(H)
+external_dependency	code/library/containers/quickdraw.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/quickdraw.dm	S.toggle_window(A.actor)
+external_dependency	code/library/containers/space_adapters.dm	return istype(as_item) && put_in_hands(as_item)
+external_dependency	code/library/containers/storage.dm	return list(
+external_dependency	code/library/containers/storage.dm	op("gather", item(/obj/item/storage), when(CAP_PROC(gathers_here)), label("Gather"), \
+external_dependency	code/library/containers/storage.dm	return user.get_effective_size(TRUE) <= 0.25
+external_dependency	code/library/containers/storage.dm	if(ismouse(user))
+external_dependency	code/library/containers/storage.dm	return user.get_effective_size(TRUE) <= 1
+external_dependency	code/library/containers/storage.dm	var/probe_type = ismouse(user) ? /obj/item/size_probe/tiny : /obj/item/size_probe
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/bag = A.holder
+external_dependency	code/library/containers/storage.dm	var/obj/item/holder/H = new user.holder_type(get_turf(user), user)
+external_dependency	code/library/containers/storage.dm	if(!bag.insert_item(H, null, TRUE))
+external_dependency	code/library/containers/storage.dm	if(istype(W) && actor && actor.isEquipped(W) && !W.mob_can_unequip(actor, actor.inventory_slot_id(W)))
+external_dependency	code/library/containers/storage.dm	if(istype(W) && actor && actor.isEquipped(W) && !W.mob_can_unequip(actor, actor.inventory_slot_id(W)))
+external_dependency	code/library/containers/storage.dm	if(istype(W) && istype(bag) && W.w_class >= bag.w_class && istype(W, /obj/item/storage))
+external_dependency	code/library/containers/storage.dm	if(istype(W) && has_trait(W, TRAIT_NODROP))
+external_dependency	code/library/containers/storage.dm	holder = /obj/item/storage
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/storage.dm	if(W.storage_balks(S, user))
+external_dependency	code/library/containers/storage.dm	W.add_fingerprint(user)
+external_dependency	code/library/containers/storage.dm	if(!S.insert_item(W, user))
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/bag = A.held
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/bag = A.held
+external_dependency	code/library/containers/storage.dm	bag.try_collect(A.holder, A.actor)
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/storage.dm	if((H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S) && !H.get_active_hand())
+external_dependency	code/library/containers/storage.dm	if((H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S) && !H.get_active_hand())
+external_dependency	code/library/containers/storage.dm	H.put_in_hands(S)
+external_dependency	code/library/containers/storage.dm	S.open(user)
+external_dependency	code/library/containers/storage.dm	S.add_fingerprint(user)
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/storage.dm	return S.toggle_window(A.actor) ? OP_OK : OP_REFUSED
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/storage.dm	S.try_quick_empty(A.actor)
+external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
+external_dependency	code/library/containers/storage.dm	S.toggle_gathering(A.actor)
+external_dependency	code/library/datum/datum.dm	user.begin_remote_view(/datum/remote_view/viewer_managed, target, null, remote_view_config_path, coordinator, viewer_managed_list)
+external_dependency	code/library/datum/datum.dm	user.begin_remote_view(/datum/remote_view/viewer_managed, target, null, remote_view_config_path, coordinator, viewer_managed_list)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(gear_tweak_free_color_choice, /datum/gear_tweak/color, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(global_underwear, /datum/category_collection/underwear, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(global_message_listener, /datum/comm_message_listener/global_listener, new) //May be used by admins
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(atmosphere_alarm, /datum/alarm_handler/atmosphere, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(camera_alarm, /datum/alarm_handler/camera, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(fire_alarm, /datum/alarm_handler/fire, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(motion_alarm, /datum/alarm_handler/motion, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(power_alarm, /datum/alarm_handler/power, new)
+external_dependency	code/library/helpers/_global_objects.dm	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
+external_dependency	code/library/helpers/_global_objects.dm	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
+external_dependency	code/library/helpers/_global_objects.dm	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
+external_dependency	code/library/helpers/_global_objects.dm	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
+external_dependency	code/library/helpers/_global_objects.dm	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(decls_repository, /datum/repository/decls, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(cameranet, /datum/visualnet/camera, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(cultnet, /datum/visualnet/cult, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(ghostnet, /datum/visualnet/ghost, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(all_locations, /datum/locations/milky_way, new)
+external_dependency	code/library/helpers/_global_objects.dm	GLOBAL_DATUM_INIT(loremaster, /datum/lore/loremaster, new)
+external_dependency	code/library/helpers/files.dm	if(holder)
+external_dependency	code/library/helpers/game.dm	if(ignore_show_messages || rules_of(check_obj).show_messages)
+external_dependency	code/library/helpers/game.dm	if(rules_of(O).show_messages && include_objects)
+external_dependency	code/library/helpers/game.dm	for(var/turf/simulated/open/O in hear)
+external_dependency	code/library/helpers/game.dm	var/turf/U = GetBelow(O)
+external_dependency	code/library/helpers/game.dm	if(isopenspace(U))
+external_dependency	code/library/helpers/game.dm	U = GetBelow(U)
+external_dependency	code/library/helpers/game.dm	var/turf/Ab = GetAbove(T)
+external_dependency	code/library/helpers/game.dm	while(isopenspace(Ab) && --above_range > 0)
+external_dependency	code/library/helpers/game.dm	Ab = GetAbove(Ab)
+external_dependency	code/library/helpers/game.dm	for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
+external_dependency	code/library/helpers/game.dm	if(!(G.mind && G.mind.current && G.mind.current.stat != DEAD))
+external_dependency	code/library/helpers/game.dm	for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
+external_dependency	code/library/helpers/game.dm	if(G.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & BE_ALIEN) // migrated
+external_dependency	code/library/helpers/game.dm	if(G.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & BE_ALIEN) // migrated
+external_dependency	code/library/helpers/game.dm	if(G.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & BE_ALIEN) // migrated
+external_dependency	code/library/helpers/game.dm	if(!(G.mind && G.mind.current && G.mind.current.stat != DEAD))
+external_dependency	code/library/helpers/game.dm	if(!flashed_client || (!flashed_client.prefs.read_preference(/datum/preference/toggle/window_flashing) && !ignorepref))
+external_dependency	code/library/helpers/game.dm	if(!flashed_client || (!flashed_client.prefs.read_preference(/datum/preference/toggle/window_flashing) && !ignorepref))
+external_dependency	code/library/helpers/game.dm	if(!flashed_client || (!flashed_client.prefs.read_preference(/datum/preference/toggle/window_flashing) && !ignorepref))
+external_dependency	code/library/helpers/game.dm	if(ismob(A))
+external_dependency	code/library/helpers/game.dm	else if(include_radio && istype(A, /obj/item/radio))
+external_dependency	code/library/helpers/game.dm	if(ismob(A))
+external_dependency	code/library/helpers/game.dm	else if(istype(A, /obj/item/radio))
+external_dependency	code/library/helpers/game.dm	while(loc_check && !isbelly(loc_check) && !isturf(loc_check))
+external_dependency	code/library/helpers/game.dm	if(isbelly(loc_check))
+external_dependency	code/library/helpers/game.dm	for(var/obj/belly/B in L.vore_organs)
+external_dependency	code/library/helpers/gender.dm	if(get_equipped_item(SLOT_ID_SUIT) && (worn_of(get_equipped_item(SLOT_ID_SUIT)).hides & HIDEJUMPSUIT) && (get_equipped_item(SLOT_ID_MASK) && (worn_of(get_equipped_item(SLOT_ID_MASK)).hides & HIDEFACE) || isobj(get_equipped_item(SLOT_ID_HEAD)) && (worn_of(get_equipped_item(SLOT_ID_HEAD)).covers & FACE)))
+external_dependency	code/library/helpers/gender.dm	if(get_equipped_item(SLOT_ID_SUIT) && (worn_of(get_equipped_item(SLOT_ID_SUIT)).hides & HIDEJUMPSUIT) && (get_equipped_item(SLOT_ID_MASK) && (worn_of(get_equipped_item(SLOT_ID_MASK)).hides & HIDEFACE) || isobj(get_equipped_item(SLOT_ID_HEAD)) && (worn_of(get_equipped_item(SLOT_ID_HEAD)).covers & FACE)))
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_they(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_their(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_theirs(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_them(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_have(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_are(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_were(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_do(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_s(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_es(temp_gender)
+external_dependency	code/library/helpers/gender.dm	/obj/item/clothing/p_themselves(temp_gender)
+external_dependency	code/library/helpers/icons/flatten.dm	/proc/get_flat_icon(appearance/appearancelike, dir, no_anim)
+external_dependency	code/library/helpers/icons/flatten.dm	var/list/appearance/gathered = list()
+external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/copying
+external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/comparing
+external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/self
+external_dependency	code/library/helpers/json_savefile.dm	GENERAL_PROTECT_DATUM(/datum/json_savefile)
+external_dependency	code/library/helpers/logging/attack.dm	user.log_message(message, LOG_ATTACK, color="#ff0000")
+external_dependency	code/library/helpers/logging/attack.dm	target.log_message(reverse_message, LOG_VICTIM, color="#ffb300", log_globally=FALSE)
+external_dependency	code/library/helpers/logging/mob.dm	/mob/log_message(message, message_type, color = null, log_globally = TRUE, list/data)
+external_dependency	code/library/helpers/logging/mob.dm	if(!islist(LAZYACCESS(persistent_client.logging, smessage_type)))
+external_dependency	code/library/helpers/logging/mob.dm	LAZYSET(persistent_client.logging, smessage_type, list())
+external_dependency	code/library/helpers/logging/mob.dm	UNTYPED_LIST_ADD(persistent_client.logging[smessage_type], timestamped_message)
+external_dependency	code/library/helpers/logging/talk.dm	log_message("[prefix][custom_say_emote ? "*[custom_say_emote]*, " : ""]\"[message]\"[suffix]", message_type, color, log_globally)
+external_dependency	code/library/helpers/pathfinding/pathfinder.dm	/proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1, max_path = 128, list/access)
+external_dependency	code/library/helpers/pathfinding/pathfinder.dm	return graph_astar(get_turf(user), target, TYPE_PROC_REF(/turf, CardinalTurfsWithAccess), TYPE_PROC_REF(/turf, Distance), 0, 128, 1)
+external_dependency	code/library/helpers/pathfinding/pathfinder.dm	log_and_message_admins("turf pair [COORD(start)], [COORD(goal)] mismatch silicons-astar [pass_silicons_astar] silicons-jps [pass_silicons_jps]", user)
+external_dependency	code/library/helpers/pathfinding/pathfinder.dm	log_and_message_admins("turf pair [COORD(start)], [COORD(goal)] succeeded", user)
+external_dependency	code/library/helpers/turfs.dm	return (istype(T, /turf/simulated/wall) || istype(T, /turf/open/fixed/wall) || istype(T, /turf/simulated/shuttle/wall))
+external_dependency	code/library/helpers/turfs.dm	return (istype(T, /turf/simulated/wall) || istype(T, /turf/open/fixed/wall) || istype(T, /turf/simulated/shuttle/wall))
+external_dependency	code/library/helpers/turfs.dm	return (istype(T, /turf/simulated/wall) || istype(T, /turf/open/fixed/wall) || istype(T, /turf/simulated/shuttle/wall))
+external_dependency	code/library/helpers/turfs.dm	return (istype(T, /turf/simulated/floor) || istype(T, /turf/open/fixed/floor) || istype(T, /turf/simulated/shuttle/floor))
+external_dependency	code/library/helpers/turfs.dm	return (istype(T, /turf/simulated/floor) || istype(T, /turf/open/fixed/floor) || istype(T, /turf/simulated/shuttle/floor))
+external_dependency	code/library/helpers/turfs.dm	if(atom_rules_of(A).simulated)
+external_dependency	code/library/helpers/turfs.dm	var/datum/gas_mixture/environment = T ? T.return_air() : null
+external_dependency	code/library/helpers/turfs.dm	if(istype(T,/turf/space))
+external_dependency	code/library/helpers/turfs.dm	if(istype(T,/turf/simulated/shuttle))
+external_dependency	code/library/helpers/turfs.dm	var/turf/simulated/shuttle/SS = T
+external_dependency	code/library/helpers/turfs.dm	if(!SS.landed_holder()) rel_set(SS, nameof(SS.landed_holder_ref), new /datum/landed_holder(SS))
+external_dependency	code/library/helpers/turfs.dm	if(!SS.landed_holder()) rel_set(SS, nameof(SS.landed_holder_ref), new /datum/landed_holder(SS))
+external_dependency	code/library/helpers/turfs.dm	X = SS.landed_holder().land_on(B)
+external_dependency	code/library/helpers/turfs.dm	X = B.ChangeTurf(T.type)
+external_dependency	code/library/helpers/turfs.dm	var/datum/gas_mixture/source_air = T.return_air()
+external_dependency	code/library/helpers/turfs.dm	var/datum/gas_mixture/dest_air = X.return_air()
+external_dependency	code/library/helpers/turfs.dm	if(atom_rules_of(O).simulated)
+external_dependency	code/library/helpers/turfs.dm	if(atom_rules_of(O).light_system == STATIC_LIGHT)
+external_dependency	code/library/helpers/turfs.dm	O.update_light()
+external_dependency	code/library/helpers/turfs.dm	if(isEye(M)) continue // If we need to check for more mobs, I'll add a variable
+external_dependency	code/library/helpers/turfs.dm	var/turf/simulated/shuttle/SS = T
+external_dependency	code/library/helpers/turfs.dm	SS.landed_holder().leave_turf(turftoleave)
+external_dependency	code/library/helpers/turfs.dm	T.ChangeTurf(turftoleave)
+external_dependency	code/library/helpers/turfs.dm	T.ChangeTurf(get_base_turf_by_area(T))
+external_dependency	code/library/helpers/turfs.dm	T.ChangeTurf(get_base_turf_by_area(T))
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	GLOBAL_LIST_INIT(fancy_type_replacements, list(
+external_dependency	code/library/helpers/type_processing.dm	/turf/simulated/open = "OPEN",
+external_dependency	code/library/helpers/type_processing.dm	/mob/living/silicon/robot = "CYBORG",
+external_dependency	code/library/helpers/type_processing.dm	/mob/living/silicon/robot/drone = "DRONE",
+external_dependency	code/library/helpers/type_processing.dm	/mob/living/silicon/pai = "PAI",
+external_dependency	code/library/helpers/type_processing.dm	/mob/living/silicon/ai = "AI",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/mecha_parts/mecha_equipment = "MECHA_EQUIP",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/mecha_parts/mecha_equipment/weapon = "MECHA_WEAPON",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/organ = "ORGAN",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/rig = "RIGSUIT",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/rig_module = "RIGSUIT_MOD",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/ammo_magazine = "AMMO",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/ammo_magazine/ammo_box = "AMMOBOX",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun = "GUN",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/magic = "GUN_MAGIC",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/energy = "GUN_ENERGY",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/energy/laser = "GUN_LASER",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/projectile = "GUN_BALLISTIC",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/projectile/automatic = "GUN_AUTOMATIC",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/projectile/revolver = "GUN_REVOLVER",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/projectile/heavysniper = "GUN_RIFLE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/gun/projectile/shotgun = "GUN_SHOTGUN",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/stack/material = "SHEET",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/ore = "ORE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/aiModule = "AI_LAW_MODULE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/circuitboard = "CIRCUITBOARD",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/reagent_containers = "REAGENT_CONTAINERS",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/reagent_containers/pill = "PILL",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/reagent_containers/hypospray/autoinjector = "MEDIPEN",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/reagent_containers/food/drinks = "DRINK",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/reagent_containers/food/snacks = "FOOD",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/organ/external = "BODYPART",
+external_dependency	code/library/helpers/type_processing.dm	/obj/effect/decal/cleanable = "CLEANABLE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/radio/headset = "HEADSET",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing = "CLOTHING",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/accessory = "ACCESSORY",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/mask/gas = "GASMASK",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/mask = "MASK",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/gloves = "GLOVES",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/shoes = "SHOES",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/under = "JUMPSUIT",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/suit/armor = "ARMOR",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/suit = "SUIT",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/head/helmet = "HELMET",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/clothing/head = "HEAD",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/storage/backpack = "BACKPACK",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/storage/belt = "BELT",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/storage/pill_bottle = "PILL_BOTTLE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/book/manual = "MANUAL",
+external_dependency	code/library/helpers/type_processing.dm	/obj/structure/closet = "CLOSET",
+external_dependency	code/library/helpers/type_processing.dm	/obj/structure/closet/crate = "CRATE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/structure/closet/crate/secure = "LOCKED_CRATE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/structure/closet/secure_closet = "LOCKED_CLOSET",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/portable_atmospherics = "PORT_ATMOS",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/door = "DOOR",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/door/airlock = "AIRLOCK",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/rnd/production = "RND_FABRICATOR",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/computer = "COMPUTER",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/embedded_controller/radio/docking_port_multi = "DOCKING_CONTROLLER",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/vending = "VENDING",
+external_dependency	code/library/helpers/type_processing.dm	/obj/machinery/vending/wardrobe = "JOBDROBE",
+external_dependency	code/library/helpers/type_processing.dm	/obj/effect = "EFFECT",
+external_dependency	code/library/helpers/type_processing.dm	/obj/item/projectile = "PROJECTILE",
+external_dependency	code/library/input/dispatch.dm	return _Topic(hsrc, href, href_list)
+external_dependency	code/library/input/dispatch.dm	return say(message)
+external_dependency	code/library/input/dispatch.dm	return _pointed(target)
+external_dependency	code/library/input/dispatch.dm	return keyLoop()
+external_dependency	code/library/input/dispatch.dm	message_admins(report)
+external_dependency	code/library/input/dispatch.dm	if (!check_rights_for(src, R_HOLDER) && mcl)
+external_dependency	code/library/input/dispatch.dm	log_and_message_admins("Has hit the per-minute click limit of [mcl] clicks in a given game minute", src)
+external_dependency	code/library/input/dispatch.dm	if (!check_rights_for(src, R_HOLDER) && scl)
+external_dependency	code/library/input/dispatch.dm	build_drag(src, buildmode, start_object, end_object, start_location, end_location, start_control, end_control, params)
+external_dependency	code/library/input/dispatch.dm	return DblClickOn(target, params)
+external_dependency	code/library/input/dispatch.dm	return MouseWheelOn(target, delta_x, delta_y, params)
+external_dependency	code/library/input/dispatch.dm	client?.note_hover(target)
+external_dependency	code/library/input/dispatch.dm	closeToolTip(src, target)
+external_dependency	code/library/input/dispatch.dm	return topic_resolve_ref(src, raw, wanted, source)
+external_dependency	code/library/input/dispatch.dm	admin_log_denial(actor.client, "topic:[key]", wanted)
+external_dependency	code/library/input/dispatch.dm	message_admins("[key_name_admin(actor)] tried href action '[key]' on [type] without sufficient rights.")
+external_dependency	code/library/input/dispatch.dm	var/datum/admins/holder = admin_holder_of(actor?.client)
+external_dependency	code/library/input/dispatch.dm	var/datum/admins/holder = admin_holder_of(actor?.client)
+external_dependency	code/library/input/dispatch.dm	message_admins("[key_name_admin(actor)] clicked an href with [kind] authorization key!")
+external_dependency	code/library/items/actor_slot.dm	return !istype(H) || !H.get_equipped_item(src.args["slot"])
+external_dependency	code/library/items/actor_slot.dm	if(H.get_equipped_item(slot) == A.holder)
+external_dependency	code/library/items/fit_categories.dm	restrict_fit(row[2] ? list("exclude") + row[1] : row[1])
+external_dependency	code/library/items/removable.dm	if(!I.canremove || has_trait(I, TRAIT_NODROP))
+external_dependency	code/library/items/removable.dm	if(istype(I) && I.canremove && !has_trait(I, TRAIT_NODROP))
+external_dependency	code/library/items/stackable.dm	if(istype(I, /obj/item/stack))
+external_dependency	code/library/items/stackable.dm	var/obj/item/stack/S = I
+external_dependency	code/library/items/stackable.dm	S.add(n)
+external_dependency	code/library/items/stackable.dm	if(!(user && user.put_in_hands(piece)))
+external_dependency	code/library/items/telekinesis.dm	return has_telegrip() && !is_remote_viewing()
+external_dependency	code/library/items/telekinesis.dm	return has_telegrip() && !is_remote_viewing()
+external_dependency	code/library/items/trait.dm	add_trait(A.holder, trait, trait_source_key(null))
+external_dependency	code/library/items/trait.dm	remove_trait(A.holder, trait, trait_source_key(null))
+external_dependency	code/library/items/two_hands.dm	var/obj/item/organ/external/temp = H.get_organ(user.hand ? BP_L_HAND : BP_R_HAND)
+external_dependency	code/library/items/two_hands.dm	var/obj/item/organ/external/temp = H.get_organ(user.hand ? BP_L_HAND : BP_R_HAND)
+external_dependency	code/library/items/two_hands.dm	return (!A.actor.get_inactive_hand()) ? null : MSG(two_hands/other_hand)
+external_dependency	code/library/items/welder.dm	var/obj/item/weldingtool/welder = held.get_welder()
+external_dependency	code/library/items/welder.dm	return !!welder?.isOn()
+external_dependency	code/library/items/worn.dm	return !(istype(H) && isliving(holder.loc) && !H.stat && H.get_equipped_item(src.args["slot"]) == holder)
+external_dependency	code/library/lifecycle/batch.dm	if(!SSexplosions.is_bulk_resolving())
+external_dependency	code/library/lifecycle/batch.dm	if(!SSexplosions.is_bulk_resolving())
+external_dependency	code/library/lifecycle/batch.dm	power_topology_edited(/datum/destroy_batch)
+external_dependency	code/library/lifecycle/batch.dm	for(var/datum/registry/registry as anything in batch.registry_leaves)
+external_dependency	code/library/lifecycle/batch.dm	registry.remove_many(batch.registry_leaves[registry])
+external_dependency	code/library/lifecycle/batch.dm	power_topology_edited(owner)
+external_dependency	code/library/lifecycle/batch.dm	/proc/batch_defer_registry_leave(datum/registry/registry, datum/member)
+external_dependency	code/library/lifecycle/batch.dm	SScontracts?.begin_contract_batch()
+external_dependency	code/library/lifecycle/batch.dm	SScontracts?.end_contract_batch()
+external_dependency	code/library/lifecycle/declarations.dm	var/datum/registry/registry = get_registry(id)
+external_dependency	code/library/lifecycle/declarations.dm	var/datum/registry/registry = get_registry(id)
+external_dependency	code/library/lifecycle/declarations.dm	var/datum/gas_mixture/mix = new /datum/gas_mixture(volume)
+external_dependency	code/library/lifecycle/declarations.dm	registry_join(id, A)
+external_dependency	code/library/lifecycle/leak_check.dm	message_admins("[key_name_admin(user)] set the lifecycle leak check to [level_name].")
+external_dependency	code/library/lifecycle/transaction.dm	#define LIFECYCLE_TRACE(D, what) if(GLOB.lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
+external_dependency	code/library/lifecycle/transaction.dm	A.dematerialize()
+external_dependency	code/library/lifecycle/transaction.dm	D.leave_registries()
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "begin")
+external_dependency	code/library/lifecycle/transaction.dm	lifecycle_leave_registries(D)
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "lifecycle_dematerialize() returned")
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "end")
+external_dependency	code/library/lifecycle/verbs.dm	if(holder.inventory_slot_id(item))
+external_dependency	code/library/lifecycle/verbs.dm	holder.drop_from_inventory(item)
+external_dependency	code/library/lifecycle/verbs.dm	if(motion_of(src).lifecycle_lifetime > 0)
+external_dependency	code/library/lifecycle/verbs.dm	expire(motion_of(src).lifecycle_lifetime)
+external_dependency	code/library/lifecycle/verbs.dm	if(living_rules_of(src).delete_on_death && stat == DEAD && !QDELETED(src))
+external_dependency	code/library/lifecycle/verbs.dm	playsound(T, sound, sound_volume, TRUE)
+external_dependency	code/library/lifeforms/carriers.dm	return add_language(language)
+external_dependency	code/library/lifeforms/carriers.dm	rel_set(src, nameof(default_language), GLOB.all_languages[language])
+external_dependency	code/library/lifeforms/carriers.dm	var/datum/registry/legacy = build_registries()[id]
+external_dependency	code/library/lifeforms/carriers.dm	var/datum/registry/legacy = build_registries()[id]
+external_dependency	code/library/lifeforms/carriers.dm	if(legacy && !legacy.has(src))
+external_dependency	code/library/lifeforms/carriers.dm	legacy.add(src)
+external_dependency	code/library/lifeforms/carriers.dm	var/datum/registry/legacy = build_registries()[id]
+external_dependency	code/library/lifeforms/carriers.dm	var/datum/registry/legacy = build_registries()[id]
+external_dependency	code/library/lifeforms/carriers.dm	if(legacy?.has(src))
+external_dependency	code/library/lifeforms/carriers.dm	legacy.remove(src)
+external_dependency	code/library/loot/loot_entries.dm	return new /datum/loot_entry/group(weight, entries)
+external_dependency	code/library/loot/loot_entries.dm	return new /datum/loot_entry/sub(weight, entries)
+external_dependency	code/library/loot/loot_entries.dm	return new /datum/loot_entry/stack(weight, path, amount)
+external_dependency	code/library/loot/loot_entries.dm	return new /datum/loot_entry/sub/types(weight, types)
+external_dependency	code/library/loot/loot_search.dm	var/datum/loot_decl/decl = loot_decl_for(loot_search_table(source.type))
+external_dependency	code/library/loot/loot_search.dm	var/datum/loot_decl/decl = loot_decl_for(loot_search_table(source.type))
+external_dependency	code/library/loot/loot_search.dm	loot_search_roll(A.holder, A.actor)
+external_dependency	code/library/machine/cell_bay.dm	CAPABILITY_TYPE(cell_bay, CAP_CELL_BAY, /datum/capability/lib/cell_bay, key = slot_var, slot_var = null, at = null, accepts = /obj/item/cell, starts = null, starts_args = null, fits = null)
+external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/C = A.holder.vars[slot_var]
+external_dependency	code/library/machine/cell_bay.dm	return "The charge meter reads [round(C.percent())]%."
+external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/cell = A.vars[bay.slot_var]
+external_dependency	code/library/machine/cell_bay.dm	return istype(cell) ? cell.percent() : 0
+external_dependency	code/library/machine/door_parts.dm	STAT(/obj/machinery/door, bolted, ANY)
+external_dependency	code/library/machine/door_parts.dm	var/obj/machinery/door/D = A
+external_dependency	code/library/machine/door_parts.dm	var/obj/item/weldingtool/welder = A.held?.get_welder()
+external_dependency	code/library/machine/door_parts.dm	return (!welder || welder.isOn()) ? null : MSG(weld/needs_lit)
+external_dependency	code/library/machine/doors.dm	var/list/by_touch = list(inputs(hand(), item(/obj/item)), \
+external_dependency	code/library/machine/doors.dm	var/list/by_touch = list(inputs(hand(), item(/obj/item)), \
+external_dependency	code/library/machine/doors.dm	when(not(nameof(/obj/machinery/door::operating))), \
+external_dependency	code/library/machine/doors.dm	when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), \
+external_dependency	code/library/machine/doors.dm	return list(
+external_dependency	code/library/machine/doors.dm	op("open", by_touch, priority(OP_PRIORITY_NORMAL), when(nameof(/obj/machinery/door::density)), then(CAP_PROC(open_door))),
+external_dependency	code/library/machine/doors.dm	op("close", by_touch, priority(OP_PRIORITY_NORMAL), when(not(nameof(/obj/machinery/door::density))), then(CAP_PROC(close_door))),
+external_dependency	code/library/machine/doors.dm	var/obj/machinery/door/D = A.holder
+external_dependency	code/library/machine/doors.dm	D.add_fingerprint(A.actor)
+external_dependency	code/library/machine/doors.dm	var/obj/machinery/door/D = A.holder
+external_dependency	code/library/machine/doors.dm	D.add_fingerprint(A.actor)
+external_dependency	code/library/machine/doors.dm	var/obj/machinery/door/D = A.holder
+external_dependency	code/library/machine/doors.dm	D.do_animate("deny")
+external_dependency	code/library/machine/fabricator.dm	/datum/capability/lib/fabricator/proc/asked_design(datum/act/op/A) as /datum/design_techweb
+external_dependency	code/library/machine/fabricator.dm	return istext(id) ? SSresearch.techweb_design_by_id(id) : null
+external_dependency	code/library/machine/fabricator.dm	return istext(id) ? SSresearch.techweb_design_by_id(id) : null
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
+external_dependency	code/library/machine/fabricator.dm	return (D && (!D.material_template || D.material_choice_valid(chosen_of(A)))) ? null : /datum/msg/fabricator/choose_materials
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = A.holder.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	return (!istype(R) || R.can_use_resource()) ? null : /datum/msg/fabricator/on_hold
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(A.holder, materials)
+external_dependency	code/library/machine/fabricator.dm	return (C.has_materials(needed_of(D, chosen_of(A)), coefficient_of(A.holder, D), isnum(count) ? count : 1)) ? null : /datum/msg/fabricator/no_materials
+external_dependency	code/library/machine/fabricator.dm	/datum/capability/lib/fabricator/proc/needed_of(datum/design_techweb/D, list/chosen)
+external_dependency	code/library/machine/fabricator.dm	var/list/effective = D.effective_materials(chosen)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = istype(id, /datum/material) ? id : get_material_by_name(id)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = istype(id, /datum/material) ? id : get_material_by_name(id)
+external_dependency	code/library/machine/fabricator.dm	/datum/capability/lib/fabricator/proc/coefficient_of(datum/holder, datum/design_techweb/D)
+external_dependency	code/library/machine/fabricator.dm	if(ispath(D.build_path, /obj/item/stack) || !efficiency)
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
+external_dependency	code/library/machine/fabricator.dm	run.design = D
+external_dependency	code/library/machine/fabricator.dm	for(var/datum/material/mat as anything in run.needed)
+external_dependency	code/library/machine/fabricator.dm	var/obj/item/card/id/card = A.actor?.GetIdCard()
+external_dependency	code/library/machine/fabricator.dm	var/obj/item/card/id/card = A.actor?.GetIdCard()
+external_dependency	code/library/machine/fabricator.dm	run.department = department || department_for_mob(A.actor) || DEPARTMENT_ENGINEERING
+external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = sound ? M.vars[sound] : null
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/design
+external_dependency	code/library/machine/fabricator.dm	if(!M.operable())
+external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(M, run.materials)
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.vars[run.materials]
+external_dependency	code/library/machine/fabricator.dm	if(istype(R) && !R.can_use_resource())
+external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = run.design
+external_dependency	code/library/machine/fabricator.dm	var/is_stack = ispath(D.build_path, /obj/item/stack)
+external_dependency	code/library/machine/fabricator.dm	if(!C || !C.has_materials(run.needed, run.coefficient, count))
+external_dependency	code/library/machine/fabricator.dm	return QDELETED(A?.apc) ? "Unable to continue production, no APC in area." : "Unable to continue production, power grid overload."
+external_dependency	code/library/machine/fabricator.dm	R.use_materials(run.needed, run.coefficient, count, "built", "[D.name]")
+external_dependency	code/library/machine/fabricator.dm	C.use_materials(run.needed, run.coefficient, count)
+external_dependency	code/library/machine/fabricator.dm	var/obj/item/stack/stack_type = D.build_path
+external_dependency	code/library/machine/fabricator.dm	var/obj/item/stack/S = new stack_type(null, min(to_make, max_amount))
+external_dependency	code/library/machine/fabricator.dm	var/atom/movable/made = D.create_item(null, run.chosen)
+external_dependency	code/library/machine/fabricator.dm	split_materials_uniformly(run.needed, run.coefficient, made)
+external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = run?.sound ? M.vars[run.sound] : null
+external_dependency	code/library/machine/fabricator.dm	loop?.stop()
+external_dependency	code/library/machine/fabricator.dm	/proc/fabricator_store(datum/holder, materials) as /datum/material_container
+external_dependency	code/library/machine/fabricator.dm	if(istype(store, /datum/remote_materials))
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = store
+external_dependency	code/library/machine/fabricator.dm	return R.mat_container()
+external_dependency	code/library/machine/fabricator.dm	M.balloon_alert(A.actor, "dropping [dir2text(direction)]")
+external_dependency	code/library/machine/fabricator.dm	M.balloon_alert(A.actor, "drop direction reset")
+external_dependency	code/library/machine/fabricator.dm	if(I.has_tool_quality(TOOL_SCREWDRIVER) || I.has_tool_quality(TOOL_CROWBAR) || I.has_tool_quality(TOOL_WIRECUTTER))
+external_dependency	code/library/machine/fabricator.dm	if(I.has_tool_quality(TOOL_MULTITOOL))
+external_dependency	code/library/machine/fabricator.dm	return istype(A.holder.vars[materials], /datum/remote_materials)
+external_dependency	code/library/machine/fabricator.dm	return attackby_stopped(A.holder, A.held, A.actor) ? OP_OK : OP_DECLINE
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = fabricator_material(A.args ? A.args["id"] : null)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(A.holder, materials)
+external_dependency	code/library/machine/fabricator.dm	return (istype(M) && C && C.get_material_amount(M) > 0) ? null : /datum/msg/fabricator/no_such_material
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/mat = fabricator_material(id)
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	R.eject_sheets(mat, amount)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = M.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	C.retrieve_sheets(amount, mat, get_turf(M))
+external_dependency	code/library/machine/fabricator.dm	/proc/fabricator_material(id) as /datum/material
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = GLOB.name_to_material[id]
+external_dependency	code/library/machine/fabricator.dm	return istype(M) ? M : GET_MATERIAL_REF(id)
+external_dependency	code/library/machine/fabricator.dm	/proc/fabricator_design_row(datum/design_techweb/D, coefficient)
+external_dependency	code/library/machine/fabricator.dm	var/coeff = ispath(D.build_path, /obj/item/stack) ? 1 : coefficient
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = istype(id, /datum/material) ? id : get_material_by_name(id)
+external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = istype(id, /datum/material) ? id : get_material_by_name(id)
+external_dependency	code/library/machine/fabricator.dm	return list(
+external_dependency	code/library/machine/fabricator.dm	return list(
+external_dependency	code/library/machine/fabricator.dm	return list(
+external_dependency	code/library/machine/machine.dm	return broken_now()
+external_dependency	code/library/machine/machine.dm	return (istype(M) && M.broken_now()) ? null : MSG(breakable/not_broken)
+external_dependency	code/library/machine/machine.dm	return istype(H) && H.species?.can_shred(H, FALSE, src.args?["force"] || 14)
+external_dependency	code/library/machine/machine.dm	return istype(H) && H.species?.can_shred(H, FALSE, src.args?["force"] || 14)
+external_dependency	code/library/machine/machine.dm	return isnull(A.held) && istype(H) && H.species?.can_shred(H, FALSE, 14) && op_notice_wanted(A.target, /datum/notice/slashed)
+external_dependency	code/library/machine/machine.dm	return isnull(A.held) && istype(H) && H.species?.can_shred(H, FALSE, 14) && op_notice_wanted(A.target, /datum/notice/slashed)
+external_dependency	code/library/machine/machine.dm	user.setClickCooldown(user.get_attack_speed())
+external_dependency	code/library/machine/machine.dm	user.setClickCooldown(user.get_attack_speed())
+external_dependency	code/library/machine/machine.dm	add_hiddenprint(user)
+external_dependency	code/library/machine/parts.dm	return list(op("replace", item(/obj/item/storage/part_replacer), label("Replace parts"), then(CAP_PROC(replace))))
+external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.vars[cell_var]
+external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.vars[cell_var]
+external_dependency	code/library/machine/runs_on_cell.dm	C.use(step_amount(holder))
+external_dependency	code/library/machine/started_work.dm	if(!istype(M) || !cap_key_get(M, STARTED_WORK_WAITING_POWER) || !M.operable())
+external_dependency	code/library/machine/wires.dm	/datum/cap_data/wires/proc/attach(color, obj/item/assembly/signaler/S)
+external_dependency	code/library/machine/wires.dm	var/obj/item/assembly/signaler/S = LAZYACCESS(assemblies, color)
+external_dependency	code/library/machine/wires.dm	/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S)
+external_dependency	code/library/machine/wires.dm	var/obj/item/I = user?.get_active_hand()
+external_dependency	code/library/machine/wires.dm	var/obj/item/paicard/card = I
+external_dependency	code/library/machine/wires.dm	return card.multitool
+external_dependency	code/library/machine/wires.dm	return card.signaler
+external_dependency	code/library/machine/wires.dm	return (istype(I) && I.has_tool_quality(TOOL_WIRECUTTER)) ? null : /datum/msg/wires/need_cutters
+external_dependency	code/library/machine/wires.dm	return (istype(I) && I.has_tool_quality(TOOL_MULTITOOL)) ? null : /datum/msg/wires/need_multitool
+external_dependency	code/library/machine/wires.dm	return (!!LAZYACCESS(assemblies, color) || istype(tool_of(A.actor), /obj/item/assembly/signaler)) ? null : /datum/msg/wires/need_signaler
+external_dependency	code/library/machine/wires.dm	H.add_hiddenprint(user)
+external_dependency	code/library/machine/wires.dm	playsound(H, sounds_of(I).use, 20, 1)
+external_dependency	code/library/machine/wires.dm	H.add_hiddenprint(user)
+external_dependency	code/library/machine/wires.dm	H.add_hiddenprint(user)
+external_dependency	code/library/machine/wires.dm	user.put_in_hands(O)
+external_dependency	code/library/machine/wires.dm	var/obj/item/assembly/signaler/S = tool_of(user)
+external_dependency	code/library/machine/wires.dm	if(!user.unEquip(S))
+external_dependency	code/library/machine/wires.dm	var/obj/item/held = user.get_active_hand()
+external_dependency	code/library/machine/wires.dm	if(held && ispath(held.type, /obj/item/multitool/alien)) // the alien multitool reads the wires
+external_dependency	code/library/machine/wires.dm	return has_trait(user, TRAIT_CAN_SEE_WIRES) || (user.mind && has_trait(user.mind, TRAIT_CAN_SEE_WIRES))
+external_dependency	code/library/machine/wires.dm	return has_trait(user, TRAIT_CAN_SEE_WIRES) || (user.mind && has_trait(user.mind, TRAIT_CAN_SEE_WIRES))
+external_dependency	code/library/machine/wires.dm	/proc/wire_attach_signaler(datum/holder, color, obj/item/assembly/signaler/S)
+external_dependency	code/library/mob/attacks.dm	return (istype(L) && L.checkClickCooldown()) ? null : /datum/msg/mob_attacks/cooling
+external_dependency	code/library/mob/attacks.dm	return (istype(A.held, /obj/item/gun)) ? null : /datum/msg/mob_attacks/no_item
+external_dependency	code/library/mob/attacks.dm	return (istype(A.held, /obj/item/grenade)) ? null : /datum/msg/mob_attacks/no_item
+external_dependency	code/library/mob/attacks.dm	var/obj/item/gun/G = A.held
+external_dependency	code/library/mob/attacks.dm	G.Fire(victim, L, null, L.Adjacent(victim), FALSE) // pointblank when adjacent
+external_dependency	code/library/mob/attacks.dm	var/obj/item/grenade/G = A.held
+external_dependency	code/library/mob/attacks.dm	L.drop_from_inventory(G)
+external_dependency	code/library/mob/attacks.dm	G.activate(L)
+external_dependency	code/library/mob/attacks.dm	L.setClickCooldown(8)
+external_dependency	code/library/mob/attacks.dm	L.put_in_any_hand_if_possible(I)
+external_dependency	code/library/mob/attacks.dm	act_message(L, null, others = span_warning("%U% sounds an alarm!"))
+external_dependency	code/library/mob/attacks.dm	generic_hit(victim, SM, rand(SM.melee_damage_lower, SM.melee_damage_upper) * MOB_SLAM_MULTIPLIER, "slams into")
+external_dependency	code/library/mob/attacks.dm	act_message(SM, victim, others = span_danger("%U% slams into %T% with crushing force!"))
+external_dependency	code/library/mob/attacks.dm	V.apply_effect(2, WEAKEN)
+external_dependency	code/library/mob/body_slot_reads.dm	if(acceptance_declared(GLOB.native_equipment_acceptance, slot_id))
+external_dependency	code/library/mob/body_slot_reads.dm	. += native_equip_slot_reads(wearer, slot_id, thing, actor)
+external_dependency	code/library/mob/body_slot_reads.dm	return list(list(src, SLOT_OCCUPANCY_KEY), list(src, nameof(body)))
+external_dependency	code/library/mob/body_slot_reads.dm	/mob/living/silicon/robot/body_slot_read_keys(datum/relation_definition/slot/body/def)
+external_dependency	code/library/mob/body_slot_reads.dm	. += list(list(src, nameof(module)))
+external_dependency	code/library/mob/body_slot_reads.dm	. += list(list(src, nameof(species)), list(src, nameof(organs)))
+external_dependency	code/library/mob/body_slot_reads.dm	if(species)
+external_dependency	code/library/mob/body_slot_reads.dm	. += list(list(species, nameof(species.hud)))
+external_dependency	code/library/mob/body_slot_reads.dm	. += list(list(species, nameof(species.hud)))
+external_dependency	code/library/mob/body_slot_reads.dm	var/datum/hud_data/HUD = species.hud
+external_dependency	code/library/mob/body_slot_reads.dm	var/datum/hud_data/HUD = species.hud
+external_dependency	code/library/mob/body_slot_reads.dm	for(var/obj/item/organ/external/E as anything in organs)
+external_dependency	code/library/mob/body_slot_reads.dm	var/obj/item/organ/O = thing
+external_dependency	code/library/mob/body_slot_reads.dm	var/obj/item/organ/external/parent = holder
+external_dependency	code/library/mob/body_slot_reads.dm	var/slot = inventory_slot_id(I)
+external_dependency	code/library/mob/body_slot_reads.dm	var/obj/item/covering = get_equipped_item(def.covered_by)
+external_dependency	code/library/mob/living_abilities.dm	return list(
+external_dependency	code/library/mob/living_abilities.dm	return list(
+external_dependency	code/library/mob/living_abilities.dm	op("healing_rainbows", ai(), needs(req_capable()), asks(/datum/prompt/choice/rainbow_target, fields = list("choices" = computed(TYPE_PROC_REF(/mob/living, rainbow_choices))), step = "target", keeps_answer = TRUE),
+external_dependency	code/library/mob/living_abilities.dm	op("healing_rainbows", ai(), needs(req_capable()), asks(/datum/prompt/choice/rainbow_target, fields = list("choices" = computed(TYPE_PROC_REF(/mob/living, rainbow_choices))), step = "target", keeps_answer = TRUE),
+external_dependency	code/library/mob/living_abilities.dm	starts(TYPE_PROC_REF(/mob/living, rainbows_started)), wait(5 SECONDS, keeps = HELD | TARGET_PRESENT | STAY), then(TYPE_PROC_REF(/mob/living, healing_rainbows_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	starts(TYPE_PROC_REF(/mob/living, rainbows_started)), wait(5 SECONDS, keeps = HELD | TARGET_PRESENT | STAY), then(TYPE_PROC_REF(/mob/living, healing_rainbows_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("injection", ai(), needs(req_capable()), asks(/datum/prompt/choice/victim, fields = list("choices" = computed(TYPE_PROC_REF(/mob/living, injection_choices))), step = "victim", keeps_answer = TRUE),
+external_dependency	code/library/mob/living_abilities.dm	op("injection", ai(), needs(req_capable()), asks(/datum/prompt/choice/victim, fields = list("choices" = computed(TYPE_PROC_REF(/mob/living, injection_choices))), step = "victim", keeps_answer = TRUE),
+external_dependency	code/library/mob/living_abilities.dm	starts(TYPE_PROC_REF(/mob/living, injection_started)), wait(5 SECONDS), then(TYPE_PROC_REF(/mob/living, injection_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	starts(TYPE_PROC_REF(/mob/living, injection_started)), wait(5 SECONDS), then(TYPE_PROC_REF(/mob/living, injection_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("succubus_bite", ai(), needs(req_capable()), takes("victim", "choice", "from"), wait(30 SECONDS), then(TYPE_PROC_REF(/mob/living, succubus_bite_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("absorb_devour", ai(), takes("victim", "pred", "belly", "from"), wait(5 SECONDS), then(TYPE_PROC_REF(/mob/living, absorb_devour_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("dominate_predator", ai(), needs(req_capable()), takes("pred", "from"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob, dominate_predator_mob_failed)), then(TYPE_PROC_REF(/mob, dominate_predator_mob_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("dominate_predator", ai(), needs(req_capable()), takes("pred", "from"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob, dominate_predator_mob_failed)), then(TYPE_PROC_REF(/mob, dominate_predator_mob_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("dominate_prey", ai(), needs(req_capable()), takes("prey", "grab"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, dominate_prey_living_failed)), then(TYPE_PROC_REF(/mob/living, dominate_prey_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("dominate_prey", ai(), needs(req_capable()), takes("prey", "grab"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, dominate_prey_living_failed)), then(TYPE_PROC_REF(/mob/living, dominate_prey_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("lend_prey_control", ai(), needs(req_capable()), takes("prey", "from"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, lend_prey_control_living_failed)), then(TYPE_PROC_REF(/mob/living, lend_prey_control_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("lend_prey_control", ai(), needs(req_capable()), takes("prey", "from"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, lend_prey_control_living_failed)), then(TYPE_PROC_REF(/mob/living, lend_prey_control_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("shred_limb", ai(), needs(req_capable()), takes("victim", "external", "internal", "belly"), wait(TYPE_PROC_REF(/mob/living, shred_limb_time)), then(TYPE_PROC_REF(/mob/living, shred_limb_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("shred_limb", ai(), needs(req_capable()), takes("victim", "external", "internal", "belly"), wait(TYPE_PROC_REF(/mob/living, shred_limb_time)), then(TYPE_PROC_REF(/mob/living, shred_limb_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("beacon_insert", ai(), needs(req_capable()), takes("beacon", "belly"), wait(3 SECONDS), then(TYPE_PROC_REF(/mob/living, beacon_insert_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("body_writing", ai(), needs(req_capable()), takes("limb", "message"), wait(3 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, body_writing_stopped)), then(TYPE_PROC_REF(/mob/living, body_writing_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("body_writing", ai(), needs(req_capable()), takes("limb", "message"), wait(3 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, body_writing_stopped)), then(TYPE_PROC_REF(/mob/living, body_writing_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("butcher", ai(), claims(CLAIM_TARGET), needs(req_capable()), wait(TYPE_PROC_REF(/mob/living, butcher_time)), then(TYPE_PROC_REF(/mob/living, butcher_finished))))
+external_dependency	code/library/mob/living_abilities.dm	op("butcher", ai(), claims(CLAIM_TARGET), needs(req_capable()), wait(TYPE_PROC_REF(/mob/living, butcher_time)), then(TYPE_PROC_REF(/mob/living, butcher_finished))))
+external_dependency	code/library/mob/living_abilities.dm	op("melee_swing", ai(), claims(0), needs(req_capable()), takes("target", "weapon", "tiles", "windup"), silent_wait(), wait(TYPE_PROC_REF(/mob/living, melee_swing_windup)), on_interrupt(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_failed)), then(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("melee_swing", ai(), claims(0), needs(req_capable()), takes("target", "weapon", "tiles", "windup"), silent_wait(), wait(TYPE_PROC_REF(/mob/living, melee_swing_windup)), on_interrupt(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_failed)), then(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("melee_swing", ai(), claims(0), needs(req_capable()), takes("target", "weapon", "tiles", "windup"), silent_wait(), wait(TYPE_PROC_REF(/mob/living, melee_swing_windup)), on_interrupt(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_failed)), then(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("climb_wall", ai(), needs(req_capable()), takes("wall", "time", "above_mob", "above_wall", "fall_chance", "drop_held", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_wall_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_wall_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("climb_wall", ai(), needs(req_capable()), takes("wall", "time", "above_mob", "above_wall", "fall_chance", "drop_held", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_wall_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_wall_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("climb_wall", ai(), needs(req_capable()), takes("wall", "time", "above_mob", "above_wall", "fall_chance", "drop_held", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_wall_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_wall_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("climb_down", ai(), needs(req_capable()), takes("time", "front_of_us", "destination", "below_wall", "fall_chance", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_down_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_down_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("climb_down", ai(), needs(req_capable()), takes("time", "front_of_us", "destination", "below_wall", "fall_chance", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_down_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_down_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("climb_down", ai(), needs(req_capable()), takes("time", "front_of_us", "destination", "below_wall", "fall_chance", "nutrition_cost", "fall_grace"), wait(TYPE_PROC_REF(/mob/living, climb_time_of)), on_interrupt(TYPE_PROC_REF(/mob/living, climb_down_interrupted)), then(TYPE_PROC_REF(/mob/living, climb_down_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("ventcrawl_in", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("vent", "time"), wait(TYPE_PROC_REF(/mob/living, ventcrawl_time)), then(TYPE_PROC_REF(/mob/living, ventcrawl_in_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("ventcrawl_in", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("vent", "time"), wait(TYPE_PROC_REF(/mob/living, ventcrawl_time)), then(TYPE_PROC_REF(/mob/living, ventcrawl_in_done))))
+external_dependency	code/library/mob/living_abilities.dm	wait(30 SECONDS), then(TYPE_PROC_REF(/mob/living, mobegglaying_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("vertical_nom", ai(), needs(req_capable()), takes("prey", "from"), wait(5 SECONDS), then(TYPE_PROC_REF(/mob/living, vertical_nom_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("revert_beast_form", ai(), needs(req_capable()), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, revert_beast_form_living_failed)), then(TYPE_PROC_REF(/mob/living, revert_beast_form_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("revert_beast_form", ai(), needs(req_capable()), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, revert_beast_form_living_failed)), then(TYPE_PROC_REF(/mob/living, revert_beast_form_living_done))),
+external_dependency	code/library/mob/living_abilities.dm	op("polymorph", ai(), needs(req_capable()), takes("beast", "options"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, polymorph_living_failed)), then(TYPE_PROC_REF(/mob/living, polymorph_living_done))))
+external_dependency	code/library/mob/living_abilities.dm	op("polymorph", ai(), needs(req_capable()), takes("beast", "options"), wait(10 SECONDS), on_interrupt(TYPE_PROC_REF(/mob/living, polymorph_living_failed)), then(TYPE_PROC_REF(/mob/living, polymorph_living_done))))
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/remote_link_up(datum/act/A)
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/remote_link_up(datum/act/A)
+external_dependency	code/library/mob/silicon.dm	return can_click_act() && !get_restraining_bolt() && !is_remote_viewing()
+external_dependency	code/library/mob/silicon.dm	return can_click_act() && !get_restraining_bolt() && !is_remote_viewing()
+external_dependency	code/library/mob/silicon.dm	return can_click_act() && !get_restraining_bolt() && !is_remote_viewing()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/remote_link_allows(obj/machine)
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/remote_link_allows(obj/machine)
+external_dependency	code/library/mob/silicon.dm	return machine.check_access(idcard)
+external_dependency	code/library/mob/silicon.dm	return machine.check_access(idcard)
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/silicon_master()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/silicon_master()
+external_dependency	code/library/mob/silicon.dm	return connected_ai
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/click_authority()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/click_authority()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/reach_view_sees(atom/target)
+external_dependency	code/library/mob/silicon.dm	return has_camera_sight(target)
+external_dependency	code/library/mob/silicon.dm	parts += when(req_actor_kind(/mob/living/silicon/robot))
+external_dependency	code/library/mob/silicon.dm	holder.attack_hand(A.actor)
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/records_login_kind()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/records_login_kind()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/ai/records_login_rank()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/records_login_rank()
+external_dependency	code/library/mob/silicon.dm	/mob/living/silicon/robot/lets_go_of_held()
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+external_dependency	code/library/mob/statuses.dm	list(STAT_STUNNED, "scaled" = TRUE, "announce" = /proc/publish_living_status_stun, "alert" = "stunned", "alert_type" = /atom/movable/screen/alert/stunned, "indicator" = "stunned",
+external_dependency	code/library/mob/statuses.dm	list(STAT_WEAKENED, "scaled" = TRUE, "announce" = /proc/publish_living_status_weaken, "alert" = "weakened", "alert_type" = /atom/movable/screen/alert/weakened, "indicator" = "weakened",
+external_dependency	code/library/mob/statuses.dm	list(STAT_PARALYZED, "scaled" = TRUE, "announce" = /proc/publish_living_status_paralyze, "alert" = "paralyzed", "alert_type" = /atom/movable/screen/alert/paralyzed, "indicator" = "paralysis",
+external_dependency	code/library/mob/statuses.dm	list(STAT_SLEEPING, "scaled" = TRUE, "announce" = /proc/publish_living_status_sleep, "alert" = "asleep", "alert_type" = /atom/movable/screen/alert/asleep, "indicator" = "sleeping",
+external_dependency	code/library/mob/statuses.dm	list(STAT_CONFUSED, "scaled" = TRUE, "alert" = "confused", "alert_type" = /atom/movable/screen/alert/confused, "indicator" = "confused"),
+external_dependency	code/library/mob/statuses.dm	list(STAT_DRUGGED, "alert" = "high", "alert_type" = /atom/movable/screen/alert/high),
+external_dependency	code/library/mob/statuses.dm	var/held = has_mutation(mut)
+external_dependency	code/library/mob/wears.dm	holder.equip_to_slot_or_del(worn, slot)
+external_dependency	code/library/operations/actor_policy.dm	return get_active_hand()
+external_dependency	code/library/operations/actor_policy.dm	return input_stance()
+external_dependency	code/library/operations/actor_policy.dm	return has_tool_quality(quality)
+external_dependency	code/library/operations/click_compatibility.dm	return ClickOn(target, params)
+external_dependency	code/library/operations/graph_refunds.dm	var/obj/item/refunded = ispath(item_path, /obj/item/stack) ? new item_path(where, row["n"]) : new item_path(where)
+external_dependency	code/library/operations/graph_refunds.dm	if(!ispath(item_path, /obj/item/stack) && ("amount" in refunded.vars))
+external_dependency	code/library/operations/item_effects.dm	if(ispath(spawn_path, /obj/item/stack)) // a stack spawns as one pile of n
+external_dependency	code/library/operations/item_effects.dm	if(!A.actor.put_in_hands(I))
+external_dependency	code/library/operations/item_effects.dm	if(A.actor && A.actor.put_in_hands(thing))
+external_dependency	code/library/operations/item_effects.dm	if(istype(I, /obj/item/stack))
+external_dependency	code/library/operations/item_effects.dm	var/obj/item/stack/S = I
+external_dependency	code/library/operations/item_effects.dm	return S.split(n)
+external_dependency	code/library/operations/item_effects.dm	if(istype(original, /obj/item/stack) && istype(split, /obj/item/stack))
+external_dependency	code/library/operations/item_effects.dm	var/obj/item/stack/S = original
+external_dependency	code/library/operations/item_effects.dm	S.add(split.vars["amount"])
+external_dependency	code/library/operations/mutation_policy.dm	return has_mutation(mutation)
+external_dependency	code/library/operations/presentation.dm	rel_set(src, nameof(progbar), new /datum/progressbar(user, delay, istype(where) ? where : user))
+external_dependency	code/library/operations/presentation.dm	rel_set(src, nameof(cog), new /datum/cogbar(user, 'icons/effects/progressbar.dmi', "cog"))
+external_dependency	code/library/operations/presentation.dm	var/datum/progressbar/old_bar = own_take(src, nameof(progbar))
+external_dependency	code/library/operations/presentation.dm	var/datum/cogbar/old_cog = own_take(src, nameof(cog))
+external_dependency	code/library/operations/presentation.dm	return balloon_alert(src, text)
+external_dependency	code/library/operations/presentation.dm	return stat == CONSCIOUS && !incapacitated(INCAPACITATION_STUNNED)
+external_dependency	code/library/operations/presentation.dm	return act_message_t(src, target, msg, held)
+external_dependency	code/library/operations/presentation.dm	var/list/lines = def.texts(src, target, held)
+external_dependency	code/library/operations/presentation.dm	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held)
+external_dependency	code/library/operations/presentation.dm	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held)
+external_dependency	code/library/operations/presentation.dm	return act_message(src, target, self, others, blind, item = held)
+external_dependency	code/library/operations/presentation.dm	return act_message_t(src, src, msg)
+external_dependency	code/library/operations/resource_adapters.dm	var/obj/item/weldingtool/W = tool?.get_welder()
+external_dependency	code/library/operations/resource_adapters.dm	return W ? W.get_fuel() : 0
+external_dependency	code/library/operations/resource_adapters.dm	var/obj/item/weldingtool/W = tool?.get_welder()
+external_dependency	code/library/operations/resource_adapters.dm	if(!W || !W.remove_fuel(R.amount))
+external_dependency	code/library/operations/resource_adapters.dm	if(istype(I, /obj/item/stack))
+external_dependency	code/library/operations/resource_adapters.dm	var/obj/item/stack/S = I
+external_dependency	code/library/operations/resource_adapters.dm	return S.use(R.amount) ? OP_OK : OP_FAILED
+external_dependency	code/library/ownership/flyweight.dm	GLOBAL_LIST_INIT(flyweight_types, typecacheof(list(
+external_dependency	code/library/ownership/flyweight.dm	/datum/material,
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ntnet, GLOBAL_PROC_REF(registry_ntnet))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/transcore_db, GLOBAL_PROC_REF(registry_transcore_db))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/techweb, GLOBAL_PROC_REF(registry_techweb))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/planet, GLOBAL_PROC_REF(registry_planet))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/log_category, GLOBAL_PROC_REF(registry_log_category))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/material, GLOBAL_PROC_REF(registry_material))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/language, GLOBAL_PROC_REF(registry_language))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/species, GLOBAL_PROC_REF(registry_species))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/sprite_accessory, GLOBAL_PROC_REF(registry_sprite_accessory))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule, GLOBAL_PROC_REF(registry_rule))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule_type_table, GLOBAL_PROC_REF(registry_rule_type_table))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/job, GLOBAL_PROC_REF(registry_job))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/access, GLOBAL_PROC_REF(registry_access))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ore, GLOBAL_PROC_REF(registry_ore))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/pipe_recipe, GLOBAL_PROC_REF(registry_pipe_recipe))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/uplink_item, GLOBAL_PROC_REF(registry_uplink_item))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/supply_pack, GLOBAL_PROC_REF(registry_supply_pack))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_collection, GLOBAL_PROC_REF(registry_category_collection))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_group, GLOBAL_PROC_REF(registry_category_group))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_item, GLOBAL_PROC_REF(registry_category_item))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/instrument, GLOBAL_PROC_REF(registry_instrument))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/map_template, GLOBAL_PROC_REF(registry_map_template))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/suit_cycler_choice, GLOBAL_PROC_REF(registry_suit_cycler_choice))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/trade_destination, GLOBAL_PROC_REF(registry_trade_destination))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/seed, GLOBAL_PROC_REF(registry_seed))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/robot_sprite, GLOBAL_PROC_REF(registry_robot_sprite))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ai_icon, GLOBAL_PROC_REF(registry_ai_icon))
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.ntnet_global
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_transcore_db(datum/transcore_db/D)
+external_dependency	code/library/ownership/registry_types.dm	for(var/key in SStranscore?.databases)
+external_dependency	code/library/ownership/registry_types.dm	for(var/key in SStranscore?.databases)
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_techweb(datum/techweb/D)
+external_dependency	code/library/ownership/registry_types.dm	return (D in SSresearch?.techwebs) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	return (D in SSresearch?.techwebs) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	return (D in SSplanets?.planets) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_log_category(datum/log_category/D)
+external_dependency	code/library/ownership/registry_types.dm	return logger?.log_categories[D.category]
+external_dependency	code/library/ownership/registry_types.dm	return GET_DECL(D.type)
+external_dependency	code/library/ownership/registry_types.dm	return GET_DECL(D.type)
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_material(datum/material/D)
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_language(datum/language/D)
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.all_languages[D.name]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_species(datum/species/D)
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.all_species[D.name]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_sprite_accessory(datum/sprite_accessory/D)
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_rule_type_table(datum/rule_type_table/D)
+external_dependency	code/library/ownership/registry_types.dm	return rule_table_for(D.rules) == D ? D : null
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_access(datum/access/D)
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_ore(datum/ore/D)
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.uplink?.items_assoc[D.type]
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.uplink?.items_assoc[D.type]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_supply_pack(datum/supply_pack/D)
+external_dependency	code/library/ownership/registry_types.dm	return SSsupply?.supply_pack[D.name]
+external_dependency	code/library/ownership/registry_types.dm	return SSsupply?.supply_pack[D.name]
+external_dependency	code/library/ownership/registry_types.dm	return (D == GLOB.global_underwear || D == GLOB.catalogue_data) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	return (D == GLOB.global_underwear || D == GLOB.catalogue_data) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_category_group(datum/category_group/D)
+external_dependency	code/library/ownership/registry_types.dm	return D.collection_static?.categories_by_name[D.name]
+external_dependency	code/library/ownership/registry_types.dm	return D.collection_static?.categories_by_name[D.name]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_category_item(datum/category_item/D)
+external_dependency	code/library/ownership/registry_types.dm	return D.category_static?.items_by_name[D.name]
+external_dependency	code/library/ownership/registry_types.dm	return D.category_static?.items_by_name[D.name]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_instrument(datum/instrument/D)
+external_dependency	code/library/ownership/registry_types.dm	return SSinstruments?.instrument_data[D.id]
+external_dependency	code/library/ownership/registry_types.dm	return SSinstruments?.instrument_data[D.id]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_map_template(datum/map_template/D)
+external_dependency	code/library/ownership/registry_types.dm	return SSchemistry.ready()?.chemical_reagents[D.id]
+external_dependency	code/library/ownership/registry_types.dm	return SSchemistry.ready()?.chemical_reagents[D.id]
+external_dependency	code/library/ownership/registry_types.dm	/proc/registry_seed(datum/seed/D)
+external_dependency	code/library/ownership/registry_types.dm	return SSplants?.seeds[D.name]
+external_dependency	code/library/ownership/registry_types.dm	return (D == GLOB.default_ai_icon || (D in GLOB.ai_icons)) ? D : null
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.all_species
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.all_languages
+external_dependency	code/library/ownership/registry_types.dm	return GLOB.decls_repository?.fetched_decls
+external_dependency	code/library/ownership/registry_types.dm	return SSchemistry.ready()?.chemical_reagents
+external_dependency	code/library/ownership/registry_types.dm	return SSchemistry.ready()?.chemical_reagents
+external_dependency	code/library/ownership/transfer.dm	var/id = inventory_slot_id(I)
+external_dependency	code/library/ownership/transfer.dm	if(has_trait(I, TRAIT_NODROP))
+external_dependency	code/library/ownership/transfer.dm	remove_from_mob(thing, destination)
+external_dependency	code/library/ownership/transfer.dm	/obj/item/storage/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0)
+external_dependency	code/library/ownership/transfer.dm	return storage_exit(W, destination, user, slot, flags, checked = TRUE)
+external_dependency	code/library/ownership/typed_relations.dm	/obj/structure/bed/chair/wheelchair/proc/pulling_target() as /atom/movable
+external_dependency	code/library/ownership/typed_relations.dm	/obj/item/grab/proc/grab_target() as /mob/living
+external_dependency	code/library/ownership/typed_relations.dm	/obj/item/grab/proc/grab_assailant() as /mob/living/carbon/human
+external_dependency	code/library/present/appearance_adapters.dm	if(motion_of(AM).blocks_emissive != EMISSIVE_BLOCK_GENERIC || !AM.priority_overlays)
+external_dependency	code/library/present/appearance_adapters.dm	set_glow(src, GLOW(range, power, color))
+external_dependency	code/library/present/input_tooltips.dm	return closeToolTip(src, holder)
+external_dependency	code/library/present/input_tooltips.dm	return openToolTip(src, holder, params, title = title, content = content, theme = theme)
+external_dependency	code/library/prompts/answer_checks.dm	if((flags & ANSWER_CAPABLE) && (answerer.incapacitated() || asker.incapacitated()))
+external_dependency	code/library/prompts/answer_checks.dm	if((flags & ANSWER_UNRESTRAINED) && (answerer.restrained() || asker.restrained()))
+external_dependency	code/library/prompts/answer_checks.dm	if(!ismob(asker) || QDELETED(subject) || (asker.get_active_hand() != subject && asker.get_inactive_hand() != subject))
+external_dependency	code/library/prompts/answer_checks.dm	if(!ismob(asker) || QDELETED(subject) || (asker.get_active_hand() != subject && asker.get_inactive_hand() != subject))
+external_dependency	code/library/prompts/kinds.dm	menu.check_screen_border(user)
+external_dependency	code/library/prompts/kinds.dm	menu.set_choices(choices, tooltips, click_on_hover)
+external_dependency	code/library/prompts/kinds.dm	menu.show_to(user, offset_x, offset_y)
+external_dependency	code/library/prompts/kinds.dm	var/list/flags = get_valid_bitflags(bitfield)
+external_dependency	code/library/prompts/window_transport.dm	hide()
+external_dependency	code/library/providers/hands.dm	CAPABILITIES(/datum/species)
+external_dependency	code/library/providers/hands.dm	owns_one(nameof(hud), /datum/hud_data)
+external_dependency	code/library/providers/hands.dm	rel_grants(nameof(species))
+external_dependency	code/library/reagents/distilling_tester.dm	var/datum/gas_mixture/GM = new()
+external_dependency	code/library/reagents/distilling_tester.dm	reagents(5000, holder = /datum/reagents/distilling)
+external_dependency	code/library/reagents/distilling_tester.dm	owns_one(nameof(GM), /datum/gas_mixture)
+external_dependency	code/library/reagents/distilling_tester.dm	return GM
+external_dependency	code/library/reagents/distilling_tester.dm	QDEL_SWAP(GM,new())
+external_dependency	code/library/reagents/distilling_tester.dm	GM.adjust_gas(require_gas, 100) // XGM .gas[id] assign → LINDA adjust
+external_dependency	code/library/reagents/distilling_tester.dm	GM.adjust_gas(GAS_O2, (100) - LINDA_GAS_AMT(GM, GAS_O2))
+external_dependency	code/library/reagents/distilling_tester.dm	GM.adjust_gas(GAS_N2, (100) - LINDA_GAS_AMT(GM, GAS_N2))
+external_dependency	code/library/reagents/distilling_tester.dm	heat_set(GM, (minimum_pressure * CELL_VOLUME) / (LINDA_GAS_AMT(GM, require_gas) * R_IDEAL_GAS_EQUATION)) // XGM .gas[id] → LINDA
+external_dependency	code/library/reagents/dose.dm	return !isnull(held) && (combat_of(held).sharp || combat_of(held).edge || istype(held, /obj/item/card/id))
+external_dependency	code/library/reagents/dose.dm	return !isnull(held) && (combat_of(held).sharp || combat_of(held).edge || istype(held, /obj/item/card/id))
+external_dependency	code/library/reagents/dose.dm	return (isnull(mouth_blocked_reason(A.actor, A.target))) ? null : /datum/msg/reagent_container/mouth_blocked
+external_dependency	code/library/reagents/dose.dm	if(!ishuman(target) || !hud_of(user)?.zone_sel)
+external_dependency	code/library/reagents/dose.dm	return target.get_organ(check_zone(hud_of(user)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/dose.dm	return target.get_organ(check_zone(hud_of(user)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/dose.dm	return target.get_organ(check_zone(hud_of(user)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/dose.dm	var/obj/item/organ/external/affecting = limb_aimed(A)
+external_dependency	code/library/reagents/dose.dm	var/obj/item/organ/external/affecting = limb_aimed(A)
+external_dependency	code/library/reagents/dose.dm	if(!affecting || !target.thick_skin_holds(affecting))
+external_dependency	code/library/reagents/dose.dm	var/obj/item/organ/external/affecting = limb_aimed(A)
+external_dependency	code/library/reagents/dose.dm	var/obj/item/organ/external/affecting = limb_aimed(A)
+external_dependency	code/library/reagents/dose.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/dose.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/dose.dm	add_attack_logs(user, target, "Applied a patch containing [holder.reagents.get_reagents()]")
+external_dependency	code/library/reagents/dose.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/dose.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/dose.dm	add_attack_logs(user, A.target, "Fed a pill containing [holder.reagents.get_reagents()]")
+external_dependency	code/library/reagents/dose.dm	var/obj/item/reagent_containers/powder/J = new cuts_into(holder.loc)
+external_dependency	code/library/reagents/dose.dm	if(is_sharp(W))
+external_dependency	code/library/reagents/dose.dm	user.balloon_alert_visible("[user] cuts up [holder] with [W]!", "cut up [holder] with [W]")
+external_dependency	code/library/reagents/dose.dm	user.balloon_alert_visible("[user] clumsily cuts up [holder] with [W]!", "You clumsily cut up [holder] with [W]")
+external_dependency	code/library/reagents/dose.dm	J.get_appearance()
+external_dependency	code/library/reagents/dose.dm	add_attack_logs(user, A.target, "Spiked [A.target] with a pill containing [holder.reagents.get_reagents()]")
+external_dependency	code/library/reagents/edible.dm	return (!istype(target) || !!target.check_has_mouth()) ? null : /datum/msg/edible/no_mouth
+external_dependency	code/library/reagents/edible.dm	return (isnull(target.check_mouth_coverage_survival())) ? null : /datum/msg/edible/mouth_covered
+external_dependency	code/library/reagents/edible.dm	return (isnull(target.check_mouth_coverage())) ? null : /datum/msg/edible/mouth_covered
+external_dependency	code/library/reagents/edible.dm	if(setting(holder, survival, FALSE) && target.stat && target.check_mouth_coverage())
+external_dependency	code/library/reagents/edible.dm	return nutrition_of(eater) + (eater.reagents.get_reagent_amount(REAGENT_ID_NUTRIMENT) * 25)
+external_dependency	code/library/reagents/edible.dm	return (!!target.vore_prefs.feeding && length(target.feedable_bellies()) > 0) ? null : /datum/msg/edible/no_whole_feeding
+external_dependency	code/library/reagents/edible.dm	return (!!target.vore_prefs.feeding && length(target.feedable_bellies()) > 0) ? null : /datum/msg/edible/no_whole_feeding
+external_dependency	code/library/reagents/edible.dm	return target.feedable_bellies()
+external_dependency	code/library/reagents/edible.dm	size *= eater.species.bite_mod
+external_dependency	code/library/reagents/edible.dm	holder.balloon_alert(A.actor, "none of \the [holder] left!")
+external_dependency	code/library/reagents/edible.dm	eater.setClickCooldown(eater.get_attack_speed(holder)) // a limit on how fast people can eat
+external_dependency	code/library/reagents/edible.dm	eater.setClickCooldown(eater.get_attack_speed(holder)) // a limit on how fast people can eat
+external_dependency	code/library/reagents/edible.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/edible.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/edible.dm	add_attack_logs(user, eater, "Fed with [holder.name] containing [holder.reagents ? holder.reagents.get_reagents() : "nothing"]", admin_notify = FALSE)
+external_dependency	code/library/reagents/edible.dm	var/obj/belly/belly_target = A.step_value("belly")
+external_dependency	code/library/reagents/edible.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/edible.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/edible.dm	add_attack_logs(user, eater, "Whole-fed with [holder.name] containing [holder.reagents ? holder.reagents.get_reagents() : "nothing"] into [belly_target]", admin_notify = FALSE)
+external_dependency	code/library/reagents/edible.dm	user.drop_item()
+external_dependency	code/library/reagents/injector.dm	return (!hud_of(user)?.zone_sel || !!target.get_organ(hud_of(user)?.zone_sel?.selecting)) ? null : /datum/msg/injector/limb_missing
+external_dependency	code/library/reagents/injector.dm	return (!hud_of(user)?.zone_sel || !!target.get_organ(hud_of(user)?.zone_sel?.selecting)) ? null : /datum/msg/injector/limb_missing
+external_dependency	code/library/reagents/injector.dm	if(!istype(target) || !hud_of(A.actor)?.zone_sel)
+external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/injector.dm	return !isnull(vial) && !isnull(holder.vars[vial]) && user?.get_inactive_hand() == holder
+external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
+external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
+external_dependency	code/library/reagents/needle.dm	return (istype(thing) && thing.is_injectable_container()) ? null : /datum/msg/needle/cannot_fill
+external_dependency	code/library/reagents/needle.dm	return (!!target.dna) ? null : /datum/msg/needle/no_dna
+external_dependency	code/library/reagents/needle.dm	return (!target.has_mutation(NOCLONE)) ? null : /datum/msg/needle/no_blood
+external_dependency	code/library/reagents/needle.dm	if(!ishuman(target) || target == user || !hud_of(user)?.zone_sel)
+external_dependency	code/library/reagents/needle.dm	return target.get_organ(hud_of(user)?.zone_sel?.selecting)
+external_dependency	code/library/reagents/needle.dm	return target.get_organ(hud_of(user)?.zone_sel?.selecting)
+external_dependency	code/library/reagents/needle.dm	return 100 - H.thick_skin_hold_chance(H.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/needle.dm	return 100 - H.thick_skin_hold_chance(H.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/needle.dm	return 100 - H.thick_skin_hold_chance(H.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
+external_dependency	code/library/reagents/needle.dm	return ishuman(target) && target != user && !isnull(hud_of(user)?.zone_sel)
+external_dependency	code/library/reagents/needle.dm	return (!!target.get_organ(hud_of(user)?.zone_sel?.selecting)) ? null : /datum/msg/needle/limb_missing
+external_dependency	code/library/reagents/needle.dm	return (!!target.get_organ(hud_of(user)?.zone_sel?.selecting)) ? null : /datum/msg/needle/limb_missing
+external_dependency	code/library/reagents/needle.dm	var/obj/item/organ/external/affected = limb_aimed(A)
+external_dependency	code/library/reagents/needle.dm	var/obj/item/organ/external/affected = limb_aimed(A)
+external_dependency	code/library/reagents/needle.dm	if(istype(H.get_equipped_item(SLOT_ID_SUIT), /obj/item/clothing/suit/space))
+external_dependency	code/library/reagents/needle.dm	if(istype(H.get_equipped_item(SLOT_ID_SUIT), /obj/item/clothing/suit/space))
+external_dependency	code/library/reagents/needle.dm	holder.balloon_alert(A.actor, "[holder] uncapped")
+external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
+external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
+external_dependency	code/library/reagents/needle.dm	holder.on_reagent_change()
+external_dependency	code/library/reagents/needle.dm	user.setClickCooldown(DEFAULT_QUICK_COOLDOWN)
+external_dependency	code/library/reagents/needle.dm	after(holder, cycle, GLOBAL_PROC_REF(needle_inject_cycle), key = "needle_inject:[REF(target)]", \
+external_dependency	code/library/reagents/needle.dm	if(QDELETED(user) || QDELETED(target) || user.loc != user_loc || target.loc != target_loc || user.get_active_hand() != held || !holder.reagents.total_volume)
+external_dependency	code/library/reagents/needle.dm	add_attack_logs(user, target, "Injected with [holder.name] containing [contained], trasferred [trans] units")
+external_dependency	code/library/reagents/reagent_container.dm	if(name == "drink" && issmall(A.actor))
+external_dependency	code/library/reagents/reagent_container.dm	return !(user?.combat_mode && !user.attack_variant && combat_of(holder).force && !(holder.flags & NOBLUDGEON)) // a hostile stance is combat mode with no disarm or grab variant
+external_dependency	code/library/reagents/reagent_container.dm	user?.setClickCooldown(spray_cooldown)
+external_dependency	code/library/reagents/reagent_container.dm	return (istype(target) && target.can_feed()) ? null : /datum/msg/reagent_container/cannot_feed
+external_dependency	code/library/reagents/reagent_container.dm	return (isnull(mouth_blocked_reason(A.actor, A.target))) ? null : /datum/msg/reagent_container/mouth_blocked
+external_dependency	code/library/reagents/reagent_container.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/reagent_container.dm	user.setClickCooldown(user.get_attack_speed(holder))
+external_dependency	code/library/reagents/reagent_container.dm	add_attack_logs(user, A.target, "Fed from [holder.name] containing [R ? R.get_reagents() : "no reagent holder"]")
+external_dependency	code/library/reagents/reagents.dm	holder.set_color(holder.reagents.get_color())
+external_dependency	code/library/requests/context_checks.dm	if((flags & ASK_CAPABLE) && (answerer.incapacitated() || asker.incapacitated()))
+external_dependency	code/library/requests/context_checks.dm	if((flags & ASK_RESTRAINED) && (answerer.restrained() || asker.restrained()))
+external_dependency	code/library/requests/context_checks.dm	if(!ismob(asker) || !subject || (asker.get_active_hand() != subject && asker.get_inactive_hand() != subject))
+external_dependency	code/library/requests/context_checks.dm	if(!ismob(asker) || !subject || (asker.get_active_hand() != subject && asker.get_inactive_hand() != subject))
+external_dependency	code/library/requests/context_checks.dm	if(!admin_can(C, R.rights))
+external_dependency	code/library/requirements/acceptance.dm	if(istype(H) && istype(I) && H.species)
+external_dependency	code/library/requirements/acceptance.dm	bodytype = H.species.get_bodytype(H)
+external_dependency	code/library/requirements/acceptance.dm	bodytype = H.species.get_bodytype(H)
+external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in equip_slots_of(H)))
+external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in equip_slots_of(H)))
+external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || !istype(I, /obj/item/clothing/gloves))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/new_gloves = I
+external_dependency	code/library/requirements/acceptance.dm	if(istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/accessory))
+external_dependency	code/library/requirements/acceptance.dm	if(istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/accessory))
+external_dependency	code/library/requirements/acceptance.dm	if(istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/accessory))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/accessory/ring = H.get_equipped_item(SLOT_ID_GLOVES)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/accessory/ring = H.get_equipped_item(SLOT_ID_GLOVES)
+external_dependency	code/library/requirements/acceptance.dm	else if(istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/gloves))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/worn = H.get_equipped_item(SLOT_ID_GLOVES)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/worn = H.get_equipped_item(SLOT_ID_GLOVES)
+external_dependency	code/library/requirements/acceptance.dm	return (ishuman(H) && H.get_equipped_item(SLOT_ID_EAR_L)) ? MSG(slot/needs_both_ears) : null
+external_dependency	code/library/requirements/acceptance.dm	return (ishuman(H) && H.get_equipped_item(SLOT_ID_EAR_R)) ? MSG(slot/needs_both_ears) : null
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/W in H.get_worn_clothing())
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/W in H.get_worn_clothing())
+external_dependency	code/library/requirements/acceptance.dm	if(isnull(W.accessory_refusal(I)))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = ishuman(H) ? H.get_equipped_item(SLOT_ID_BACK) : null
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = ishuman(H) ? H.get_equipped_item(SLOT_ID_BACK) : null
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
+external_dependency	code/library/requirements/acceptance.dm	if(!constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
+external_dependency	code/library/requirements/acceptance.dm	if(istype(I, /obj/item/pda) || istype(I, /obj/item/pen))
+external_dependency	code/library/requirements/acceptance.dm	if(istype(I, /obj/item/pda) || istype(I, /obj/item/pen))
+external_dependency	code/library/requirements/acceptance.dm	return constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+external_dependency	code/library/requirements/acceptance.dm	. += list(list(H, nameof(H.species)))
+external_dependency	code/library/requirements/acceptance.dm	if(H.species)
+external_dependency	code/library/requirements/acceptance.dm	. += H.species.acceptance_bodytype_reads(H)
+external_dependency	code/library/requirements/acceptance.dm	. += H.species.acceptance_bodytype_reads(H)
+external_dependency	code/library/requirements/acceptance.dm	. += list(list(H, nameof(H.species)))
+external_dependency	code/library/requirements/acceptance.dm	var/datum/species/S = H.species
+external_dependency	code/library/requirements/acceptance.dm	. += list(list(S, nameof(S.hud)))
+external_dependency	code/library/requirements/acceptance.dm	var/datum/hud_data/HUD = S.hud
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/new_gloves = A?.target
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/worn = H.get_equipped_item(SLOT_ID_GLOVES)
+external_dependency	code/library/requirements/acceptance.dm	if(istype(worn, /obj/item/clothing/accessory))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/accessory/ring = worn
+external_dependency	code/library/requirements/acceptance.dm	if(istype(worn, /obj/item/clothing/gloves))
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/G = worn
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/accessory/incoming = A?.target
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/W in H.get_worn_clothing())
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/W in H.get_worn_clothing())
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/accessory/attached in W.accessories)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
+external_dependency	code/library/requirements/acceptance.dm	. += constraint_read_keys(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
+external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
+external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/accessory/W in suit)
+external_dependency	code/library/requirements/acceptance.dm	return istype(H) && istype(H.tail_style, src.args["shape"]) ? null : src.args["because"]
+external_dependency	code/library/requirements/acceptance.dm	return istype(H) ? list(list(H, nameof(H.tail_style))) : null
+external_dependency	code/library/requirements/actor_state.dm	return O.allowed(A.actor)
+external_dependency	code/library/requirements/actor_state.dm	return check_rights_for(src, required)
+external_dependency	code/library/requirements/actor_state.dm	return !istype(candidate) || candidate.slot_loose(A.actor, candidate, A.held)
+external_dependency	code/library/shared_cache/shared_cache.dm	return GLOB.decls_repository.fetched_decls[type] == src
+external_dependency	code/library/shared_cache/shared_cache.dm	/datum/material/shared_cache_stable_identity()
+external_dependency	code/library/structures/buckle.dm	return list(
+external_dependency	code/library/structures/buckle.dm	op("buckle_grab", item(/obj/item/grab), when(CAP_PROC(holds_someone)), label("Buckle"), \
+external_dependency	code/library/structures/buckle.dm	var/obj/item/grab/G = held
+external_dependency	code/library/structures/buckle.dm	return istype(A.held, /obj/item/grab)
+external_dependency	code/library/structures/buckle.dm	if(restrained && !victim.restrained())
+external_dependency	code/library/structures/buckle.dm	for(var/obj/item/grab/grip as anything in victim.grabbed_by_list())
+external_dependency	code/library/structures/buckle.dm	if(!is_vore_predator(victim) || !vore_selected_of(victim))
+external_dependency	code/library/structures/buckle.dm	if(!is_vore_predator(victim) || !vore_selected_of(victim))
+external_dependency	code/library/structures/buckle.dm	if(can_stumble_vore(prey = L, pred = victim))
+external_dependency	code/library/structures/buckle.dm	holder.unbuckle_mob(L, TRUE)
+external_dependency	code/library/structures/buckle.dm	act_message(victim, L, others = span_warning("%U% sits down on %T%!"))
+external_dependency	code/library/structures/buckle.dm	act_message(A.actor, victim, others = span_warning("%T% is forced to sit down on [L.name] by %U%!"))
+external_dependency	code/library/structures/buckle.dm	victim.begin_instant_nom(A.actor, L, victim, vore_selected_of(victim))
+external_dependency	code/library/structures/buckle.dm	victim.begin_instant_nom(A.actor, L, victim, vore_selected_of(victim))
+external_dependency	code/library/structures/buckle.dm	var/linked = holder.buckle_link(victim)
+external_dependency	code/library/structures/buckle.dm	holder.add_fingerprint(A.actor)
+external_dependency	code/library/structures/buckle.dm	victim.reveal(TRUE, null)
+external_dependency	code/library/structures/buckle.dm	var/obj/item/grab/grip = A.held
+external_dependency	code/library/structures/buckle.dm	if(!holder.unbuckle_mob(occupant))
+external_dependency	code/library/structures/buckle.dm	holder.add_fingerprint(A.actor)
+external_dependency	code/library/structures/buckle.dm	act_message(occupant, holder, MSG_SELF(span_notice("You unbuckle yourself from %T%.")), MSG_OTHERS(span_notice("%U% unbuckles %THEMSELVES% from %T%.")), MSG_BLIND(span_notice("You hear metal clanking.")))
+external_dependency	code/library/structures/buckle.dm	act_message(A.actor, occupant, MSG_SELF(span_notice("You unbuckle %T% from [holder].")), MSG_OTHERS(span_notice("%U% unbuckles %T% from [holder].")), MSG_BLIND(span_notice("You hear metal clanking.")))
+external_dependency	code/library/structures/climb.dm	return list(
+external_dependency	code/library/structures/climb.dm	needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
+external_dependency	code/library/structures/climb.dm	needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
+external_dependency	code/library/structures/climb.dm	add_trait(A.holder, TRAIT_CLIMBABLE, "capability_climb")
+external_dependency	code/library/structures/climb.dm	remove_trait(A.holder, TRAIT_CLIMBABLE, "capability_climb")
+external_dependency	code/library/structures/climb.dm	if(climber.restrained() || climber.buckled_to())
+external_dependency	code/library/structures/climb.dm	return issmall(A.actor) ? base * 0.6 : base
+external_dependency	code/library/structures/climb.dm	act_message(shaker, holder, MSG_SELF(span_notice("You shake %T%.")), MSG_OTHERS(span_warning("%U% shakes %T%.")))
+external_dependency	code/library/structures/climb.dm	var/obj/item/organ/external/affecting = H.get_organ(pick(BP_ALL))
+external_dependency	code/library/structures/climb.dm	var/obj/item/organ/external/affecting = H.get_organ(pick(BP_ALL))
+external_dependency	code/library/structures/climb.dm	H.injure(INJURY_BLUNT, damage, affecting.organ_tag)
+external_dependency	code/library/structures/climb.dm	H.injure(INJURY_BLUNT, damage)
+external_dependency	code/library/structures/climb.dm	if(O && O.density && !(O.flags & ON_BORDER) && !has_trait(O,TRAIT_CLIMBABLE)) //ON_BORDER structures are handled by the Adjacent() check.
+external_dependency	code/library/structures/climb.dm	if(O && O.density && !(O.flags & ON_BORDER && !(turn(O.dir, 180) & climbed_thing.dir)) && !has_trait(O,TRAIT_CLIMBABLE))
+external_dependency	code/library/sys/damage_reactions.dm	/atom/proc/projectile_hit_begin(obj/item/projectile/P)
+external_dependency	code/library/sys/damage_reactions.dm	/atom/proc/reflect_projectile(obj/item/projectile/P)
+external_dependency	code/library/sys/damage_reactions.dm	act_message(src, P, null, MSG_OTHERS(span_danger("%U% reflects %T%!")))
+external_dependency	code/library/sys/damage_reactions.dm	P.redirect(new_x, new_y, get_turf(src), src)
+external_dependency	code/library/transformations/crafting_recipes.dm	var/application = material_application_for_product(result)
+external_dependency	code/library/transformations/crafting_recipes.dm	var/obj/item/stack/material/requirement_path = requirement_group[1]
+external_dependency	code/library/transformations/crafting_recipes.dm	if(application && ispath(requirement_path, /obj/item/stack/material))
+external_dependency	code/library/transformations/crafting_recipes.dm	var/inferred_template = material_template_for_product(result, application)
+external_dependency	code/library/transformations/kitchen.dm	acceptable |= /obj/item/holder
+external_dependency	code/library/transformations/kitchen.dm	acceptable |= /obj/item/reagent_containers/food/snacks/grown
+external_dependency	code/library/transformations/kitchen.dm	acceptable |= /obj/item/soulstone
+external_dependency	code/library/transformations/kitchen.dm	acceptable |= /obj/item/fuel_assembly/supermatter
+external_dependency	code/library/transformations/kitchen.dm	for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(container))
+external_dependency	code/library/transformations/kitchen.dm	if(!G.seed() || !G.seed().kitchen_tag || isnull(checklist[G.seed().kitchen_tag]))
+external_dependency	code/library/transformations/kitchen.dm	checklist[G.seed().kitchen_tag]--
+external_dependency	code/library/transformations/kitchen.dm	if(istype(O,/obj/item/reagent_containers/food/snacks/grown))
+external_dependency	code/library/transformations/kitchen.dm	if(istype(O,/obj/item/reagent_containers/food/snacks/grown))
+external_dependency	code/library/transformations/kitchen.dm	if(!istype(O,/obj/item/reagent_containers/food/snacks))
+external_dependency	code/library/transformations/kitchen.dm	var/obj/item/reagent_containers/food/snacks/S = O
+external_dependency	code/library/transformations/kitchen.dm	if (!S.coating())
+external_dependency	code/library/transformations/kitchen.dm	if(istype(container, /obj/machinery/microwave))
+external_dependency	code/library/transformations/kitchen.dm	if(istype(container, /obj/machinery/microwave))
+external_dependency	code/library/transformations/kitchen.dm	var/obj/machinery/microwave/M = container
+external_dependency	code/library/transformations/kitchen.dm	M.dispose(FALSE)
+external_dependency	code/library/transformations/kitchen.dm	else if(istype(container, /obj/item/reagent_containers/cooking_container))
+external_dependency	code/library/transformations/kitchen.dm	var/obj/item/reagent_containers/cooking_container/CC = container
+external_dependency	code/library/transformations/kitchen.dm	CC.clear()
+external_dependency	code/library/transformations/kitchen.dm	if(istype(I,/obj/item/holder))
+external_dependency	code/library/transformations/kitchen.dm	var/obj/item/holder/hol = I
+external_dependency	code/library/transformations/kitchen.dm	hol.held_mob.ghostize()
+external_dependency	code/library/transformations/kitchen.dm	for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(container))
+external_dependency	code/library/transformations/kitchen.dm	if(!G.seed() || !G.seed().kitchen_tag || isnull(checklist[G.seed().kitchen_tag]))
+external_dependency	code/library/transformations/kitchen.dm	if (checklist[G.seed().kitchen_tag] > 0)
+external_dependency	code/library/transformations/kitchen.dm	checklist[G.seed().kitchen_tag]--
+external_dependency	code/library/transformations/res_gas.dm	var/datum/gas_mixture/air = target?.return_air()
+external_dependency	code/library/transformations/res_gas.dm	var/datum/gas_mixture/air = source?.return_air()
+external_dependency	code/library/transformations/res_gas.dm	var/datum/gas_mixture/removed = air.remove(R.amount)
+external_dependency	code/library/transformations/stack_recipes.dm	/datum/xform/proc/expand_for(datum/material/material)
+external_dependency	code/library/transformations/stack_recipes.dm	/proc/stack_material_recipes(datum/material/material)
+external_dependency	code/library/transformations/stack_recipes.dm	/transformation/stack/proc/sturdy(datum/material/material)
+external_dependency	code/library/transformations/stack_recipes.dm	/transformation/stack/proc/solid(datum/material/material)
+external_dependency	code/library/transformations/stack_recipes.dm	/transformation/stack/proc/hard(datum/material/material)
+external_dependency	code/library/transformations/transformation_conditions.dm	var/datum/gas_mixture/air = xform_air_of(subject)
+external_dependency	code/library/transformations/transformation_conditions.dm	var/datum/gas_mixture/air = xform_air_of(subject)
+external_dependency	code/library/transformations/transformation_conditions.dm	var/datum/gas_mixture/air = xform_air_of(subject)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/smoke_spread/chem/S = new /datum/effect/effect/system/smoke_spread/chem
+external_dependency	code/library/transformations/transformation_effects.dm	S.attach(location)
+external_dependency	code/library/transformations/transformation_effects.dm	S.set_up(holder, isnull(row.amount) ? made : row.amount, 0, location)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/foam_spread/s = new()
+external_dependency	code/library/transformations/transformation_effects.dm	s.set_up(isnull(row.amount) ? made : row.amount, location, holder, row.variant)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/reagents_explosion/e = new()
+external_dependency	code/library/transformations/transformation_effects.dm	e.set_up(round(made / row.divisor, 1), subject, 0, 0)
+external_dependency	code/library/transformations/transformation_effects.dm	explosion(location, b[1], b[2], b[3], length(b) >= 4 ? b[4] : null)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/smoke_spread/frost/F = new (subject)
+external_dependency	code/library/transformations/transformation_effects.dm	F.set_up(row.amount, 0, location)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	empulse(location, round(made / d[1]), round(made / d[2]), round(made / d[3]), round(made / d[4]), 1)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	empulse(location, r[1], r[2], r[3], r[4])
+external_dependency	code/library/transformations/transformation_effects.dm	lightning_strike(location)
+external_dependency	code/library/transformations/transformation_effects.dm	radiation_pulse(subject, max_range = row.range, threshold = RAD_MEDIUM_INSULATION, chance = 100, strength = row.strength)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/grav_pull/pull = new /datum/effect/effect/system/grav_pull
+external_dependency	code/library/transformations/transformation_effects.dm	pull.set_up(row.range, row.pulses, location)
+external_dependency	code/library/transformations/transformation_effects.dm	if(!ismovable(thing) || istype(thing, /obj/effect/overlay))
+external_dependency	code/library/transformations/transformation_effects.dm	for(var/mob/living/simple_mob/slime/S in view(location))
+external_dependency	code/library/transformations/transformation_effects.dm	if(istype(S, /mob/living/simple_mob/slime/xenobio))
+external_dependency	code/library/transformations/transformation_effects.dm	var/mob/living/simple_mob/slime/xenobio/X = S
+external_dependency	code/library/transformations/transformation_effects.dm	S.remove_body_effect(/datum/body_effect/berserk)
+external_dependency	code/library/transformations/transformation_effects.dm	S.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
+external_dependency	code/library/transformations/transformation_effects.dm	if(H.species?.is_slime_bodied)
+external_dependency	code/library/transformations/transformation_effects.dm	H.remove_body_effect(/datum/body_effect/berserk)
+external_dependency	code/library/transformations/transformation_effects.dm	H.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/reagent/blood/B = locate_in_list(holder.reagent_list, /datum/reagent/blood)
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/affliction/contagion/engineered/D = locate_in_list(B.data["viruses"], /datum/affliction/contagion/engineered)
+external_dependency	code/library/transformations/transformation_effects.dm	D.Evolve(row.levels[1], row.levels[2])
+external_dependency	code/library/transformations/transformation_effects.dm	D.PickyEvolve(row.symptoms)
+external_dependency	code/library/transformations/transformation_effects.dm	D.Devolve()
+external_dependency	code/library/transformations/transformation_effects.dm	D.Neuter()
+external_dependency	code/library/transformations/transformation_effects.dm	D.Falter()
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_effects.dm	fx_sparks(location, row.sparks)
+external_dependency	code/library/transformations/transformation_effects.dm	if(istype(H.get_equipped_item(SLOT_ID_EYES), /obj/item/clothing/glasses/sunglasses))
+external_dependency	code/library/transformations/transformation_effects.dm	if(istype(H.get_equipped_item(SLOT_ID_EYES), /obj/item/clothing/glasses/sunglasses))
+external_dependency	code/library/transformations/transformation_effects.dm	L.flash_eyes()
+external_dependency	code/library/transformations/transformation_effects.dm	L.lingering_poison(row.poison[1], row.poison[2], subject)
+external_dependency	code/library/transformations/transformation_effects.dm	if(cold && length(row.slime_damage) && istype(L, /mob/living/simple_mob/slime))
+external_dependency	code/library/transformations/transformation_effects.dm	var/mob/living/simple_mob/slime/S = L
+external_dependency	code/library/transformations/transformation_effects.dm	S.inflict_cold_damage(row.slime_damage[1])
+external_dependency	code/library/transformations/transformation_effects.dm	S.inflict_cold_damage(row.slime_damage[2])
+external_dependency	code/library/transformations/transformation_effects.dm	var/protection = cold ? H.get_cold_protection() : H.get_heat_protection()
+external_dependency	code/library/transformations/transformation_effects.dm	var/protection = cold ? H.get_cold_protection() : H.get_heat_protection()
+external_dependency	code/library/transformations/transformation_effects.dm	var/datum/gas_mixture/env = T.return_air()
+external_dependency	code/library/transformations/transformation_effects.dm	seat.unbuckle_mob()
+external_dependency	code/library/transformations/transformation_effects.dm	fx_sparks(get_turf(M), 3, FALSE)
+external_dependency	code/library/transformations/transformation_effects.dm	fx_sparks(M.loc, 3, FALSE)
+external_dependency	code/library/transformations/transformation_entry.dm	var/multiplier = holder.my_atom?.material_reaction_rate_multiplier() || 1
+external_dependency	code/library/transformations/transformation_entry.dm	SCHEMA(/datum/xform, material_template, schema_path(/datum/material_template))
+external_dependency	code/library/transformations/transformation_settle.dm	if(SScontracts && X.result && amt_produced > 0)
+external_dependency	code/library/transformations/transformation_settle.dm	emit_contract_event(CONTRACT_EVENT_CHEMISTRY_RESULT, list(
+external_dependency	code/library/transformations/transformation_settle.dm	var/datum/gas_mixture/air = holder.my_atom?.return_air()
+external_dependency	code/library/transformations/transformation_settle.dm	var/datum/gas_mixture/air = thing.xform_air_sink()
+external_dependency	code/library/transformations/transformation_settle.dm	playsound(T, X.plays, 80, 1)
+external_dependency	code/library/transformations/transformation_settle.dm	if(ispath(product_type, /obj/item/stack))
+external_dependency	code/library/transformations/transformation_spawns.dm	if(per == SPAWN_STACK_MADE && !ispath(what, /obj/item/stack))
+external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
+external_dependency	code/library/ui/asset_cache/asset_cache_client.dm	return session?.confirm_asset_arrival(job_id)
+external_dependency	code/library/ui/asset_cache/asset_cache_client.dm	return session?.confirm_asset_arrival(job_id)
+external_dependency	code/library/ui/asset_cache/asset_cache_item.dm	message_admins("ASSET WARNING: [name] is an empty file, this is almost certainly not intended and could indicate a bad boot!")
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/datum/preference/choiced/preference = GLOB.preference_entries_by_key[preference_key]
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	for(var/preference_value in preference.get_choices())
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/create_icon_of = preference.icon_for(preference_value)
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	to_insert[preference.get_spritesheet_key(preference.pref_serialize(preference_value))] = list(icon, icon_state)
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	/datum/preference/proc/get_spritesheet_key(value)
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	for(var/middleware_type in subtypesof(/datum/preference_middleware))
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/datum/preference_middleware/middleware = new middleware_type
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/data = middleware.get_constant_data()
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/datum/preference/preference_entry = GLOB.preference_entries[preference_type]
+external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/data = preference_entry.compile_constant_data()
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/pai_icons.dm	for(var/name, current_sprite in SSpai.get_chassis_list())
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/pai_icons.dm	var/datum/pai_sprite/sprite = current_sprite
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/robot_icons.dm	for(var/datum/robot_sprite/S as anything in robot_sprites_cyborg_sprites_by_module()[module_type])
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	for(var/obj/item/stack/material/M as anything in subtypesof(/obj/item/stack/material))
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	var/datum/material/material = GET_MATERIAL_REF(M::default_type)
+external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	var/datum/material/material = GET_MATERIAL_REF(M::default_type)
+external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	if(!client || QDELETED(client) || !client.session)
+external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	client.session.flush_assets(src, PROC_REF(send_assets_slow), client, files, filerate, i + 1)
+external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	client.session.flush_assets(src, PROC_REF(send_assets_slow), client, files, filerate, i + 1)
+external_dependency	code/library/ui/tgchat/chat_service.dm	var/delivered = href_deliver(target, original)
+external_dependency	code/library/ui/tgui/external.dm	return isobserver(user) && (!ui || ui.status != STATUS_INTERACTIVE)
+external_dependency	code/library/ui/tgui/external.dm	if(ui && isobserver(ui.user))
+external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+external_dependency	code/library/ui/tgui/external.dm	return session?.tgui_windows?[window_id]
+external_dependency	code/library/ui/tgui/external.dm	if(session)
+external_dependency	code/library/ui/tgui/external.dm	rel_add(session, nameof(session.tgui_windows), null, window_id)
+external_dependency	code/library/ui/tgui/external.dm	var/alist/windows = user.client.session?.tgui_windows || alist()
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/card/id/I = user.GetIdCard()
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/card/id/I = user.GetIdCard()
+external_dependency	code/library/ui/tgui/modules/_base.dm	if(access in I.GetAccess())
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
+external_dependency	code/library/ui/tgui/modules/_base.dm	. += host.get_header_data()
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
+external_dependency	code/library/ui/tgui/modules/_base.dm	host.kill_program(FALSE, A.actor)
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
+external_dependency	code/library/ui/tgui/modules/_base.dm	host.shutdown_computer()
+external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
+external_dependency	code/library/ui/tgui/modules/_base.dm	host.minimize_program(A.actor)
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/fullbright //Lighting system (lighting_overlay objects)
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/lighting //Lighting system (but different!)
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/o_light_visual //Object lighting (using masks)
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/emissive //Emissive overlays
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/ghosts //Ghosts!
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_AI_EYE} //AI Eye!
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_STATUS} //Status is the synth/human icon left side of medhuds
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_HEALTH} //Health bar
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_LIFE} //Alive-or-not icon
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_ID} //Job ID icon
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_WANTED} //Wanted status
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_IMPLOYAL} //Loyalty implants
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_IMPTRACK} //Tracking implants
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_IMPCHEM} //Chemical implants
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_SPECIAL} //"Special" role stuff
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_STATUS_OOC} //OOC status HUD
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_ADMIN1} //For admin use
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_ADMIN2} //For admin use
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_ADMIN3} //For admin use
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_MESONS} //Meson-specific things like open ceilings.
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_BUILDMODE} //Things that only show up while in build mode
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_JANHUD}
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/main{plane = TURF_PLANE}
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/main{plane = OBJ_PLANE}
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/main{plane = MOB_PLANE}
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master/cloaked //Cloaked atoms!
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_STATUS_R} //Right-side status icon
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_HEALTH_VR} //Health bar but transparent at 100
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_BACKUP} //Backup implant status
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_VANTAG} //Vore Antags
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_CH_STOMACH} //Stomachs
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_AUGMENTED} //Augmented reality
+external_dependency	code/library/ui/tgui/plane_masters.dm	. += new /atom/movable/screen/plane_master{plane = PLANE_SOULCATCHER} //Soulcatcher
+external_dependency	code/library/ui/tgui/states.dm	if(isobserver(user))
+external_dependency	code/library/ui/tgui/states.dm	if(check_rights_for(user.client, R_ADMIN|R_EVENT|R_DEBUG))
+external_dependency	code/library/ui/tgui/states.dm	if(!client)
+external_dependency	code/library/ui/tgui/states.dm	/mob/living/silicon/ai/shared_tgui_interaction(src_object)
+external_dependency	code/library/ui/tgui/states.dm	if(lacks_power())
+external_dependency	code/library/ui/tgui/states.dm	/mob/living/silicon/robot/shared_tgui_interaction(src_object)
+external_dependency	code/library/ui/tgui/states.dm	if(!cell || cell.charge <= 0 || lockcharge)
+external_dependency	code/library/ui/tgui/states/admin.dm	if(admin_can(user.client, required_perms))
+external_dependency	code/library/ui/tgui/states/admin.dm	admin_log_denial(user.client, "tgui:[src_object]", required_perms)
+external_dependency	code/library/ui/tgui/states/admin.dm	/datum/tgui_state/admin_state/vv_edit_var(var_name, var_value)
+external_dependency	code/library/ui/tgui/states/cameras.dm	/mob/living/silicon/ai/camera_view_can_use_topic(src_object)
+external_dependency	code/library/ui/tgui/states/contained.dm	if(!src_object.contains(user))
+external_dependency	code/library/ui/tgui/states/deep_inventory.dm	if(!user.contains(src_object))
+external_dependency	code/library/ui/tgui/states/default.dm	/mob/living/silicon/robot/default_can_use_tgui_topic(src_object)
+external_dependency	code/library/ui/tgui/states/default.dm	/mob/living/silicon/ai/default_can_use_tgui_topic(src_object)
+external_dependency	code/library/ui/tgui/states/default.dm	if(is_in_chassis())
+external_dependency	code/library/ui/tgui/states/default.dm	if(GLOB.cameranet && !GLOB.cameranet.checkTurfVis(get_turf(src_object)))
+external_dependency	code/library/ui/tgui/states/default.dm	if(GLOB.cameranet && !GLOB.cameranet.checkTurfVis(get_turf(src_object)))
+external_dependency	code/library/ui/tgui/states/default.dm	/mob/living/silicon/pai/default_can_use_tgui_topic(src_object)
+external_dependency	code/library/ui/tgui/states/default.dm	if((src_object == src || src_object == radio || src_object == communicator) && !stat)
+external_dependency	code/library/ui/tgui/states/default.dm	if((src_object == src || src_object == radio || src_object == communicator) && !stat)
+external_dependency	code/library/ui/tgui/states/default.dm	/mob/observer/dead/default_can_use_tgui_topic()
+external_dependency	code/library/ui/tgui/states/default.dm	if(check_rights_for(src.client, R_ADMIN|R_EVENT|R_DEBUG))
+external_dependency	code/library/ui/tgui/states/hands.dm	if(src_object in get_all_held_items())
+external_dependency	code/library/ui/tgui/states/hands.dm	/mob/living/silicon/robot/hands_can_use_tgui_topic(src_object)
+external_dependency	code/library/ui/tgui/states/hands.dm	if(activated(src_object))
+external_dependency	code/library/ui/tgui/states/inventory.dm	if(!(src_object in user) && !(isrobotmultibelt(src_object.loc)))
+external_dependency	code/library/ui/tgui/states/inventory.dm	if(H.get_equipped_item(SLOT_ID_EYES) == src_object)
+external_dependency	code/library/ui/tgui/states/mentor.dm	if(check_rights_for(user.client, R_ADMIN|R_EVENT|R_DEBUG|R_MENTOR))
+external_dependency	code/library/ui/tgui/states/not_incapacitated.dm	if(user.incapacitated() || (turf_check && !isturf(user.loc)))
+external_dependency	code/library/ui/tgui/states/notcontained.dm	if(src_object.contains(src))
+external_dependency	code/library/ui/tgui/states/observer.dm	if(isobserver(user))
+external_dependency	code/library/ui/tgui/states/observer.dm	if(check_rights_for(user.client, R_ADMIN|R_EVENT))
+external_dependency	code/library/ui/tgui/states/physical.dm	/mob/living/silicon/ai/physical_can_use_tgui_topic(src_object)
+external_dependency	code/library/ui/tgui/states/physical.dm	/mob/living/silicon/ai/physical_obscured_can_use_topic(src_object)
+external_dependency	code/library/ui/tgui/states/ticket.dm	if(user.client.current_ticket())
+external_dependency	code/library/ui/tgui/states/vorepanel.dm	if(!isnewplayer(user) && user.stat == DEAD)
+external_dependency	code/library/ui/tgui/tgui.dm	var/datum/client_session/session = user.client.session
+external_dependency	code/library/ui/tgui/tgui.dm	session.flush_assets(src, PROC_REF(send_open_payload))
+external_dependency	code/library/ui/tgui/tgui.dm	user.unset_machine()
+external_dependency	code/library/ui/tgui/tgui.dm	return list(
+external_dependency	code/library/ui/tgui/tgui.dm	return list(
+external_dependency	code/library/ui/tgui/tgui.dm	return list(
+external_dependency	code/library/ui/tgui/tgui.dm	return list(
+external_dependency	code/library/ui/tgui/tgui.dm	"layout" = user.read_preference(/datum/preference/choiced/tgui_layout),
+external_dependency	code/library/ui/tgui/tgui.dm	"scale" = user.read_preference(/datum/preference/toggle/ui_scale),
+external_dependency	code/library/ui/tgui/tgui.dm	A.interaction_ran(user)
+external_dependency	code/library/ui/tgui/tgui_window.dm	if(owner?.session)
+external_dependency	code/library/ui/tgui/tgui_window.dm	rel_add(owner.session, nameof(owner.session.tgui_windows), src, id)
+external_dependency	code/library/ui/tgui/tgui_window.dm	if(!dx_winexists(src, client(), control_id, handler, document_id))
+external_dependency	code/library/ui/tgui/tgui_window.dm	payload_json = href_deliver(client(), payload_json)
+external_dependency	code/library/ui/tgui/tgui_window.dm	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
+external_dependency	code/library/ui/tgui/tgui_window.dm	/datum/tgui_window/vv_edit_var(var_name, var_value)
+external_dependency	code/library/ui/tgui_input/color.dm	src.preset_colors = text_or_null(user.read_preference(/datum/preference/text/preset_colors))
+external_dependency	code/library/ui/tgui_input/color.dm	src.preset_colors = text_or_null(user.read_preference(/datum/preference/text/preset_colors))
+external_dependency	code/library/ui/tgui_input/color.dm	user.write_preference_directly(/datum/preference/text/preset_colors, preset_colors)
+external_dependency	code/library/ui/tgui_input/color.dm	user.write_preference_directly(/datum/preference/text/preset_colors, preset_colors)
+external_dependency	code/library/ui/tgui_input/matrix.dm	color_to_use = rgb_construct_color_matrix(
+external_dependency	code/library/ui/tgui_input/matrix.dm	color_to_use = color_matrix_hsv(build_hue, build_sat, build_val)
+external_dependency	code/library/ui/tgui_input/matrix.dm	if(isrobot(target()))
+external_dependency	code/library/ui/tgui_input/matrix.dm	var/mob/living/silicon/robot/R = target()
+external_dependency	code/library/ui/tgui_input/matrix.dm	cm = rgb_construct_color_matrix(
+external_dependency	code/library/ui/tgui_input/matrix.dm	cm = color_matrix_hsv(build_hue, build_sat, build_val)
+external_dependency	code/library/ui/tgui_input/text.dm	data["spellcheck"] = user.read_preference(/datum/preference/toggle/tgui_use_spellcheck)
+external_dependency	code/library/ui/tgui_input/text.dm	data["spellcheck"] = user.read_preference(/datum/preference/toggle/tgui_use_spellcheck)
+external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
+external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
+external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
+external_dependency	code/library/ui/tgui_panel/external.dm	var/alist/windows = session?.tgui_windows || alist()
+external_dependency	code/library/ui/tgui_panel/ping_service.dm	client.tgui_panel.window.send_message("ping/soft", list(
+external_dependency	code/library/ui/tgui_panel/telemetry.dm	message_admins("[key_name(client())] sent telemetry outside of the allocated time window.")
+external_dependency	code/library/ui/tgui_panel/telemetry.dm	message_admins("[key_name(client())] sent telemetry more than once.")
+external_dependency	code/library/ui/tgui_panel/telemetry.dm	message_admins("[key_name(client())] was kicked for sending a huge telemetry payload")
+external_dependency	code/library/ui/tgui_panel/tgui_panel.dm	message_admins(span_notice("Audio returned a protected playback error, likely due to being copyrighted."))

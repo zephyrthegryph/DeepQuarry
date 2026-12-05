@@ -21,7 +21,7 @@
 		//Bit of a roundabout typecheck, in order to test for two variables from two different mob types in one line.
 		if(isanimal(L))
 			SM = L
-		if(sparse_get(L, summoned) || (SM && SM.supernatural) )
+		if(STATE_GET(L, living_misc, summoned) || (SM && SM.supernatural) )
 			if(L.client) // Player-controlled mobs are immune to being killed by this.
 				to_chat(user, span_warning("\The [L] resists your attempt to banish it!"))
 				to_chat(L, span_warning("\The [user] tried to teleport you far away, but failed."))
@@ -36,5 +36,5 @@
 		adjust_instability(5)
 	// In case NarNar comes back someday.
 	if(istype(hit_atom, /obj/singularity/narsie))
-		to_chat(user, span_danger("One does not simply abjurate Nar'sie away."))
+		to_chat(user, span_danger("One does not simply abjurate Nar'sie away."), type = MESSAGE_TYPE_WARNING)
 		adjust_instability(200)

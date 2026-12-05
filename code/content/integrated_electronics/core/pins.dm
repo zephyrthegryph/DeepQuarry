@@ -18,7 +18,7 @@ D [1]/  ||
 /datum/integrated_io
 	var/name = "input/output"
 	var/tmp/obj/item/integrated_circuit/holder
-	var/data = null // A reference is an IC ref (ic_ref(), an OM handle in a text wrapper), to reduce typecasts.  Note that oftentimes numbers and text may also occupy this.
+	var/data = null // A reference is an IC ref (ic_ref(), an handle in a text wrapper), to reduce typecasts.  Note that oftentimes numbers and text may also occupy this.
 	var/list/linked // Lazy: most pins are never wired.
 	var/io_type = DATA_CHANNEL
 
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/integrated_io)
 
 	if(ic_is_ref(input))
 		var/atom/A = ic_ref_resolve(input)
-		return A ? "([ref_token(A)] \[Ref\])" : "(null)"
+		return A ? "([handle_text(handle_of(A))] \[Ref\])" : "(null)"
 
 	if(istext(input))
 		return "(\"[input]\")" // Wraps the 'string' in escaped quotes, so that people know it's a 'string'.

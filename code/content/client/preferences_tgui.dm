@@ -6,7 +6,7 @@
 
 /datum/preferences/ui_assets(mob/user)
 	var/list/assets = list()
-	// The DeepQuarry character editor renders its active category from the compact
+	// The FluffStation character editor renders its active category from the compact
 	// middleware payload and base64 preview. The legacy preference spritesheet and
 	// JSON catalog are only consumed by the game-preferences renderer; sending them
 	// on every character-editor cold open was the measured 760 ms asset stall.
@@ -37,7 +37,7 @@
 		data["character_profiles"] = create_character_profiles()
 		set_tainted_character_profiles(FALSE)
 
-	// DQCharacterSetup consumes dq_values/editor patches below. Building the legacy
+	// CharacterSetup consumes current_values/editor patches below. Building the legacy
 	// all-preferences structure for that route duplicated the same work and accounted
 	// for another ~650 ms in the first-open trace.
 	if(current_window != PREFERENCE_TAB_CHARACTER_PREFERENCES)
@@ -53,28 +53,29 @@
 	// elements under the pointer to briefly unmount and the cursor to
 	// flicker between pointer / default. Catalogs stay in static_data;
 	// preview lives here. The frames are shipped to a window only when its copy is older
-	// (dq_preview_version), not on every update: React keeps the last copy it received and
+	// (preview_version), not on every update: React keeps the last copy it received and
 	// only PreviewPane re-renders when a new one arrives.
 	// New frames go to every open window: each one's data carries them until the push that reaches them all has run. (They were once
 	// versioned per window, keyed by get_open_ui(), which answers the user's first window only: the window on screen could be marked
 	// as having frames it never received.)
 	var/datum/tgui/open_ui = SStgui.get_open_ui(user, src)
-	data["character_preview_version"] = dq_preview_version
-	if(character_preview_b64 && dq_preview_unsent)
+	data["character_preview_version"] = preview_version
+	if(character_preview_b64 && preview_unsent)
 		data["character_preview_assets"] = character_preview_b64
 
 	for(var/datum/preference_middleware/preference_middleware as anything in middleware)
 		data += preference_middleware.get_ui_data(user, open_ui)
 
-	data["dq_server_profile"] = list(
-		"pre_backend_ms" = dq_open_requested_at ? (REALTIMEOFDAY - dq_open_requested_at) * 100 : 0,
-		"preview_render_ms" = dq_last_preview_render_ms,
+	data["server_profile"] = list(
+		"pre_backend_ms" = open_requested_at ? (REALTIMEOFDAY - open_requested_at) * 100 : 0,
+		"preview_render_ms" = last_preview_render_ms,
 	)
-	set_dq_open_requested_at(null)
+	set_open_requested_at(null)
 
 	return data
 
-/datum/preferences/tgui_static_data(mob/user)
+/datum/preferences/ui_static_data(datum/act/eval/A)
+	var/mob/user = A.actor
 	var/list/data = list()
 
 	data["character_profiles"] = create_character_profiles()
@@ -109,17 +110,17 @@
 	return OP_OK
 
 /datum/preferences/proc/ui_act_resetslot(datum/act/op/A)
-	var/mob/user = A.actor
-	if(!isnewplayer(user))
-		to_chat(user, span_userdanger("You can't change your character slot while being in round."))
-		return FALSE
 	if(A.step_value("first") != "Yes" || A.step_value("second") != "Yes")
 		return FALSE
 	reset_slot()
 	sanitize_preferences()
 	return TRUE
 
-/// The reset questions open only in the lobby (the handler tells a player in the round why not).
+/// Why the slot can't be reset, or null: only a player in the lobby may.
+/datum/preferences/proc/slot_reset_refusal(datum/act/op/A)
+	return isnewplayer(A.actor) ? null : msg_reason("you can't change your character slot while being in round")
+
+/// The reset questions open only in the lobby.
 /datum/preferences/proc/slot_reset_open(datum/act/op/A)
 	return isnewplayer(A.actor)
 
@@ -129,15 +130,25 @@
 
 /datum/preferences/proc/ui_act_copy(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!isnewplayer(user))
-		to_chat(user, span_userdanger("You can't change your character slot while being in round."))
-		return FALSE
 	if(!IsGuestKey(user.key))
 		open_copy_dialog(user)
 	return TRUE
 
 /datum/preferences/proc/ui_act_game_prefs(datum/act/op/A)
 	A.actor.client.game_options()
+	return OP_OK
+
+/// A button of the Game options window: opens the volume mixer.
+/datum/preferences/proc/ui_act_open_tool(datum/act/op/A, tool)
+	var/client/player = A.actor.client
+	if(!player || player != client())
+		return OP_REFUSED
+	switch(tool)
+		if(PREF_TOOL_VOLUME)
+			player.open_volume_panel()
+		else
+			return OP_REFUSED
+	log_input("Game options: [key_name(A.actor)] opened the [tool] tool.")
 	return OP_OK
 
 /datum/preferences/proc/ui_act_refresh_character_preview(datum/act/op/A)
@@ -160,6 +171,17 @@
 		update_preference_by_type(/datum/preference/text/human/bgstate, bg.bgstate_choices[idx])
 		update_preview_icon()
 		update_tgui_static_data(A.actor)
+	return OP_OK
+
+/// A window announced a preview version it never received the frames of (it drained its queued messages in one go and rendered only the
+/// frameless last one, or its page was replaced): the frames go out again to every open window, or are rendered if there are none yet.
+/datum/preferences/proc/ui_act_resend_preview(datum/act/op/A)
+	log_world("preferences preview ([client_ckey]): a window asked for the frames again (version [preview_version], frames cached [!!character_preview_b64], windows open [length(open_tguis)])")
+	if(!character_preview_b64)
+		ensure_character_preview("window request")
+		return OP_OK
+	set_preview_unsent(TRUE)
+	schedule_data_push()
 	return OP_OK
 
 // Pref-value actions
@@ -218,7 +240,7 @@
 	// close click. Keep the preview byte cache warm and queue one async straggler-flush.
 	SScharacter_setup.queue_preferences_save(src)
 	// A reopened window may have a fresh page: send it the preview again.
-	set_dq_preview_unsent(TRUE)
+	set_preview_unsent(TRUE)
 
 /datum/preferences/proc/create_character_profiles()
 	var/list/profiles = list()

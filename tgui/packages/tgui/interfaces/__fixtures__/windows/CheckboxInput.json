@@ -1,0 +1,15 @@
+{
+	"items": [
+		"Engineering",
+		"Medical",
+		"Security",
+		"Science"
+	],
+	"min_checked": 1,
+	"max_checked": 3,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "Which departments should receive the report?",
+	"title": "Select departments",
+	"timeout": null
+}

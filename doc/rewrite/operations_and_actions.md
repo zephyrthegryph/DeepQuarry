@@ -127,7 +127,7 @@ dragging all consult the same route resolver ([containment.md](containment.md)).
 **Compartments** model a bay with its own access rules: `compartment(BAY_X, door = CAP_KEY,
 route_gate = req)`. Operations, slots and ladders take `at = BAY_X`, replacing `behind =` bit
 gating. A boundary capability answers `passes(route, ctx)` and `transmission(effect)` (hooks into
-`containment/paths.dm`: `dq_path_step` multiplies a slot's share by `dq_bay_share()` when the slot has `at`).
+`containment/paths.dm`: `path_step` multiplies a slot's share by `bay_share()` when the slot has `at`).
 The boundary is asked in ONE place, `op_at_reason(holder, bay, ctx)`: the op context's route stage and
 `cap_gate_reason()` (for legacy entries with `at`) both call it. A holder that declares no such bay refuses an op
 (fails closed) and lets a context-less legacy entry through.

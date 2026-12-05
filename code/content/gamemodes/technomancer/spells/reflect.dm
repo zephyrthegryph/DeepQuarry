@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/spell/reflect)
 // the caster is told the shield expired.
 /obj/item/spell/reflect/on_destroy(force)
 	if(owner_ref())
-		to_chat(owner_ref(), span_danger("Your shield expires!"))
+		to_chat(owner_ref(), span_danger("Your shield expires!"), type = MESSAGE_TYPE_WARNING)
 	..()
 
 /obj/item/spell/reflect/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/spell/reflect)
 	var/damage_to_energy_cost = (damage_to_energy_multiplier * damage)
 
 	if(!pay_energy(damage_to_energy_cost))
-		to_chat(owner_ref(), span_danger("Your shield fades due to lack of energy!"))
+		to_chat(owner_ref(), span_danger("Your shield fades due to lack of energy!"), type = MESSAGE_TYPE_WARNING)
 		consume(src, user)
 		return 0
 
@@ -89,6 +89,6 @@ CAPABILITIES(/obj/item/spell/reflect)
 	return 0
 
 /obj/item/spell/reflect/proc/expire_reflect()
-	to_chat(owner_ref(), span_danger("Your shield fades due being used up!"))
+	to_chat(owner_ref(), span_danger("Your shield fades due being used up!"), type = MESSAGE_TYPE_WARNING)
 	spent(src)
 

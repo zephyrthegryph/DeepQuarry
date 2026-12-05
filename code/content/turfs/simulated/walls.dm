@@ -12,7 +12,6 @@
 	var/wall_masks = 'icons/turf/wall_masks.dmi'
 	// Walls use integrity (damage.md §5): max_integrity is the material cap,
 	// set by update_material().
-	uses_integrity = TRUE
 	max_integrity = 150
 	var/global/damage_overlays[16]
 	var/active
@@ -35,6 +34,7 @@
 TYPE_TABLE_DECLARE(/turf/simulated/wall, wall_forced_materials, null)
 
 CAPABILITIES(/turf/simulated/wall)
+	configure(atom_rules(uses_integrity = TRUE))
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	every(2 SECONDS, then(PROC_REF(wall_step)), when = nameof(radioactive))
 	op("wall_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(wall_item)))
@@ -99,7 +99,7 @@ CAPABILITIES(/turf/simulated/wall)
 	set_radioactive(wall_radioactivity() ? TRUE : FALSE)
 
 /turf/simulated/wall/proc/wall_radioactivity()
-	return dq_material_radioactivity(material) + (reinf_material ? dq_material_radioactivity(reinf_material) / 2 : 0) + (girder_material ? dq_material_radioactivity(girder_material) / 2 : 0)
+	return material_radioactivity(material) + (reinf_material ? material_radioactivity(reinf_material) / 2 : 0) + (girder_material ? material_radioactivity(girder_material) / 2 : 0)
 
 /turf/simulated/wall/examine_icon()
 	return icon(icon=initial(icon), icon_state=initial(icon_state))
@@ -182,7 +182,7 @@ CAPABILITIES(/turf/simulated/wall)
 /turf/simulated/wall/examine(mob/user)
 	. = ..()
 
-	var/band = dq_damage_band_for(src)
+	var/band = damage_band_for(src)
 	if(band)
 		. += damage_flavour_text(band)
 
@@ -203,7 +203,7 @@ CAPABILITIES(/turf/simulated/wall)
 		return
 	F.burn_tile()
 	F.set_scorch_state("wall_thermite")
-	visible_message(span_danger("\The [src] spontaneously combusts!.")) //!!OH SHIT!!
+	visible_message(span_danger("\The [src] spontaneously combusts!."), chat_type = MESSAGE_TYPE_WARNING) //!!OH SHIT!!
 	return
 
 /// Missing integrity as a fraction of the material cap (0 = intact).
@@ -214,9 +214,9 @@ CAPABILITIES(/turf/simulated/wall)
 
 /// The material cap: plating plus reinforcement.
 /turf/simulated/wall/proc/material_integrity_cap()
-	. = material?.integrity || 0
+	. = (material?.toughness || 0) * MATERIAL_HP_PER_TOUGHNESS
 	if(reinf_material)
-		. += reinf_material.integrity
+		. += reinf_material.toughness * MATERIAL_HP_PER_TOUGHNESS
 	return max(1, .)
 
 /// Wall-rot leaves a tenth of the wall: every hit on a rotting wall counts ten times.
@@ -274,7 +274,7 @@ CAPABILITIES(/turf/simulated/wall)
 		return 0
 	switch(round(severity))
 		if(1)
-			if(girder_material.explosion_resistance >= 25 && prob(girder_material.explosion_resistance))
+			if(girder_material.explosion_resistance() >= 15 && prob(girder_material.explosion_resistance()))
 				new /obj/structure/girder/displaced(src, girder_material.name)
 			ChangeTurf(get_base_turf_by_area(src))
 			return max_integrity
@@ -327,7 +327,7 @@ CAPABILITIES(/turf/simulated/wall)
 	O.set_density(TRUE)
 	O.set_plane(ABOVE_PLANE)
 
-	if(girder_material.integrity >= 150 && !girder_material.is_brittle()) //Strong girders will remain in place when a wall is melted.
+	if(girder_material.toughness >= 75 && !girder_material.is_brittle()) //Strong girders will remain in place when a wall is melted.
 		dismantle_wall(1,1)
 	else
 		src.ChangeTurf(/turf/simulated/floor/plating)
@@ -376,7 +376,7 @@ CAPABILITIES(/turf/simulated/wall)
 		D.ignite(temperature/4)
 
 /turf/simulated/wall/can_engrave()
-	return (material && material.hardness >= 10 && material.hardness <= 100)
+	return (material && material.strength >= 10 && material.strength <= 100)
 
 /turf/simulated/wall/occult_act(mob/living/user)
 	to_chat(user, span_cult("You consecrate the wall."))
@@ -392,7 +392,7 @@ CAPABILITIES(/turf/simulated/wall)
 			return OP_OK
 	return OP_DECLINE
 
-// === merged from RCD_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from RCD_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 /obj/item/rcd
@@ -857,7 +857,7 @@ CAPABILITIES(/turf/simulated/wall)
 	t1 += "<p><a href='byond://?src=[REF(src)];close=1'>Close</a></p>\n"
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "Access Control", t1, src)
+	admin_report_html(user, "Access Control", t1, src)
 
 
 /obj/item/rcd/topic_usable(datum/act/op/A)
@@ -901,7 +901,7 @@ CAPABILITIES(/turf/simulated/wall)
 ///////////////TURF///////////////////
 //////////////////////////////////////
 /turf/rcd_values(mob/living/user, obj/item/rcd/the_rcd, passed_mode)
-	if(density || !can_build_into_floor)
+	if(density || !can_build_into_floor || turf_indestructible(src))
 		return FALSE
 	if(passed_mode == RCD_FLOORWALL)
 		var/obj/structure/lattice/L = locate_on(src, /obj/structure/lattice)
@@ -912,6 +912,8 @@ CAPABILITIES(/turf/simulated/wall)
 	return FALSE
 
 /turf/rcd_act(mob/living/user, obj/item/rcd/the_rcd, passed_mode)
+	if(turf_indestructible(src))
+		return FALSE
 	if(passed_mode == RCD_FLOORWALL)
 		to_chat(user, span_notice("You build a floor."))
 		ChangeTurf(/turf/simulated/floor/airless, preserve_outdoors = TRUE)
@@ -967,13 +969,13 @@ CAPABILITIES(/turf/simulated/wall)
 			to_chat(user, span_notice("You build an airlock."))
 			var/obj/machinery/door/airlock/A = new the_rcd.airlock_type(src)
 			rel_set(A, nameof(A.electronics), new/obj/item/airlock_electronics(A))
-			A.electronics.req_access = null
-			A.electronics.req_one_access = null
-			A.electronics.one_access = null
+			A.electronics.set_req_access(null)
+			A.electronics.set_req_one_access(null)
+			A.electronics.set_one_access(null)
 			if(the_rcd.conf_access)
 				if(the_rcd.use_one_access)
-					A.electronics.one_access = the_rcd.use_one_access
-					A.electronics.req_one_access = the_rcd.conf_access.Copy()
+					A.electronics.set_one_access(the_rcd.use_one_access)
+					A.electronics.set_req_one_access(the_rcd.conf_access.Copy())
 					A.set_req_one_access(the_rcd.conf_access.Copy())
 				else
 					A.electronics.set_conf_access(the_rcd.conf_access.Copy())
@@ -1148,13 +1150,13 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 		A.set_max_integrity(300)
 		A.update_integrity(A.max_integrity)
 	rel_set(A, nameof(A.electronics), new/obj/item/airlock_electronics(A))
-	A.electronics.req_access = null
-	A.electronics.req_one_access = null
-	A.electronics.one_access = null
+	A.electronics.set_req_access(null)
+	A.electronics.set_req_one_access(null)
+	A.electronics.set_one_access(null)
 	if(rcd.conf_access)
 		if(rcd.use_one_access)
-			A.electronics.one_access = rcd.use_one_access
-			A.electronics.req_one_access = rcd.conf_access.Copy()
+			A.electronics.set_one_access(rcd.use_one_access)
+			A.electronics.set_req_one_access(rcd.conf_access.Copy())
 			A.set_req_one_access(rcd.conf_access.Copy())
 		else
 			A.electronics.set_conf_access(rcd.conf_access.Copy())
@@ -1230,13 +1232,13 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 /turf/simulated/wall/rcd_values(mob/living/user, obj/item/rcd/the_rcd, passed_mode)
 	switch(passed_mode)
 		if(RCD_DECONSTRUCT)
-			if(material.integrity > 1000) // Don't decon things like elevatorium.
+			if(material.toughness > 500) // Don't decon things like elevatorium.
 				return FALSE
 			if(reinf_material && !the_rcd.can_remove_rwalls) // Gotta do it the old fashioned way if your RCD can't.
 				return FALSE
-			var/delay_to_use = material.integrity / 3 // Steel has 150 integrity, so it'll take five seconds to down a regular wall.
+			var/delay_to_use = material.toughness * MATERIAL_HP_PER_TOUGHNESS / 3 // Steel has 150 integrity, so it'll take five seconds to down a regular wall.
 			if(reinf_material)
-				delay_to_use += reinf_material.integrity / 3
+				delay_to_use += reinf_material.toughness * MATERIAL_HP_PER_TOUGHNESS / 3
 			return rcd_value_entry(RCD_DECONSTRUCT, delay_to_use, RCD_SHEETS_PER_MATTER_UNIT * 2.5)
 		if(RCD_WALLFRAME)
 			return rcd_value_entry(RCD_WALLFRAME, 1, RCD_SHEETS_PER_MATTER_UNIT * 3)

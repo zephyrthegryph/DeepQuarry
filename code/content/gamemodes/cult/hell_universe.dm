@@ -47,9 +47,6 @@ In short:
 	after(src, 0, PROC_REF(relight_world))
 
 /datum/universal_state/hell/proc/relight_world()
-	for(var/datum/lighting_corner/L in world)
-		L.update_lumcount(1, 0, 0)
-
 	for(var/turf/space/T in world)
 		OnTurfChange(T)
 

@@ -32,6 +32,7 @@
 	var/effect_color = "#99FFFF"							// Allows for changing shield colors. Default cyan.
 
 CAPABILITIES(/obj/item/personal_shield_generator)
+	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(cell_reachable))))
 	configure(atom_rules(description_fluff = "A relatively new invention, made in a collaboration between Hephaestus Industries and a startup known as Kuznetsova Enterprise in the year \
 	2322. Numerous variants of the device have been made for specific tasks, ranging from riot control, mining, biohazard containment, and search and rescue, among \
 	others. Most of the devices share the flaw that electrical attacks can easily overload the device and cause a shield failure, encouraging combatants to swap to \
@@ -61,8 +62,8 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
-	op("toggle_shield_effect", menu(), label("Toggle Shield"), needs(carried()), then(PROC_REF(toggle_shield_effect_op)))
-	op("weapon_toggle_effect", menu(), label("Toggle Gun"), needs(carried(), req(PROC_REF(pred_has_weapon_holds))), then(PROC_REF(weapon_toggle_effect_op)))
+	op("toggle_shield_effect", menu(button = "Toggle Shield"), label("Toggle Shield"), needs(carried()), then(PROC_REF(toggle_shield_effect_op)))
+	op("weapon_toggle_effect", menu(button = "Toggle Gun"), label("Toggle Gun"), needs(carried(), req(PROC_REF(pred_has_weapon_holds))), then(PROC_REF(weapon_toggle_effect_op)))
 
 /obj/item/personal_shield_generator/get_cell()
 	return bcell
@@ -194,6 +195,12 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 		return OP_DECLINE
 	return TRUE
 
+/// Requirement for the cell grid: the cell comes out with a screwdriver, and the parry cell not at all, as the screwdriver op has it.
+/obj/item/personal_shield_generator/proc/cell_reachable(datum/act/op/A)
+	if(istype(grid_taken(A), /obj/item/cell/device/shield_generator/parry))
+		return MSG(shield_generator/no_cell)
+	return grid_screwdriver_held(A)
+
 /// A built-in shield cell (not the parry one): taking it out destroys it.
 /obj/item/personal_shield_generator/proc/cell_builtin(datum/act/A)
 	return (istype(bcell, /obj/item/cell/device/shield_generator) && !istype(bcell, /obj/item/cell/device/shield_generator/parry)) ? null : MSG(shield_generator/no_cell)
@@ -248,9 +255,9 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 /obj/item/personal_shield_generator/proc/toggle_shield_effect(mob/living/carbon/human/user, obj/item/held)
 
-	if(!cooldown_ready(user, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(user), last_special))
 		return
-	cooldown_start(user, last_special, 1 SECONDS) //No spamming!
+	STATE_SET(user, cooldowns, last_special, world.time + (1 SECONDS)) //No spamming!
 
 	if(!bcell || !bcell.check_charge(generator_hit_cost) || !bcell.check_charge(generator_active_cost))
 		to_chat(user, span_warning("You require a charged cell to do this!"))
@@ -274,9 +281,9 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 /obj/item/personal_shield_generator/proc/weapon_toggle_effect(mob/living/carbon/human/user, obj/item/held) //Make this work on Alt-Click
 
-	if(!cooldown_ready(user, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(user), last_special))
 		return
-	cooldown_start(user, last_special, 1 SECONDS) //No spamming!
+	STATE_SET(user, cooldowns, last_special, world.time + (1 SECONDS)) //No spamming!
 
 	if(!active_weapon)
 		to_chat(user, span_warning("The gun is missing!"))
@@ -394,18 +401,6 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 /obj/item/gun/energy/gun/generator/proc/link_generator_cell()
 	rel_set(src, nameof(power_supply), shield_generator()?.bcell)
 
-/obj/item/gun/energy/gun/generator/proc/can_use(mob/user, mob/M)
-	if(!check_charge(charge_cost))
-		to_chat(user, span_warning("\The [src] doesn't have enough charge left to do that."))
-		return 0
-	if(!wielded && !isrobot(user))
-		to_chat(user, span_warning("You need to wield the gun with both hands before you can use it on someone!"))
-		return 0
-	if(cooldown)
-		to_chat(user, span_warning("\The [src] are re-energizing!"))
-		return 0
-	return 1
-
 /obj/item/gun/energy/gun/generator/dropped(mob/user, equipping, slot)
 	..() //update twohanding
 	if(shield_generator())
@@ -436,9 +431,6 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 CAPABILITIES(/obj/item/personal_shield_generator/belt)
 	configure(item_worn(slots = SLOT_BELT))
 
-/obj/item/personal_shield_generator/belt/loaded
-	bcell = /obj/item/cell/device/shield_generator
-
 /// The look (the draw sweep: from its template).
 /obj/item/personal_shield_generator/belt/draw(datum/look/look)
 	..()
@@ -446,9 +438,6 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt)
 
 /obj/item/personal_shield_generator/belt/bruteburn //Example of a modified generator.
 	modifier_type = /datum/body_effect/shield_projection/bruteburn
-/obj/item/personal_shield_generator/belt/bruteburn/loaded //If mapped in, ONLY put loaded ones down.
-	bcell = /obj/item/cell/device/shield_generator
-
 // Mining belts
 /obj/item/personal_shield_generator/belt/mining
 	name = "PSG Variant-M"
@@ -462,9 +451,6 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt)
 /obj/item/personal_shield_generator/belt/mining/upgraded
 	upgraded = TRUE
 	modifier_type = /datum/body_effect/shield_projection/mining/strong
-
-/obj/item/personal_shield_generator/belt/mining/upgraded/loaded
-	bcell = /obj/item/cell/device/shield_generator
 
 /// The look (the draw sweep: from its template).
 /obj/item/personal_shield_generator/belt/mining/draw(datum/look/look)

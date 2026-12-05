@@ -131,7 +131,6 @@ MSG_DEF(flora/uprooting, span_warning("You start uprooting %T%..."), null)
 	harvest_tool = /obj/item/material/knife
 	randomize_harvest_count = FALSE
 	harvest_loot = list(/obj/item/stack/material/fiber = 1)
-	max_harvests = 1
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/structure/flora/bush/roll_icon_state(datum/roller/R)
@@ -163,22 +162,22 @@ MSG_DEF(flora/uprooting, span_warning("You start uprooting %T%..."), null)
 	. = ..()
 	if(. && prob(15))
 		var/static/list/possibleseeds = list(
-								/obj/item/seeds/ambrosiavulgarisseed = 1,
-								/obj/item/seeds/carrotseed = 5,
-								/obj/item/seeds/chiliseed = 5,
-								/obj/item/seeds/cornseed = 10,
-								/obj/item/seeds/grapeseed = 5,
-								/obj/item/seeds/grassseed = 1,
-								/obj/item/seeds/lavenderseed = 5,
-								/obj/item/seeds/onionseed = 5,
+								VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 1,
+								VARIANT(/obj/item/seeds/carrotseed) = 5,
+								VARIANT(/obj/item/seeds/chiliseed) = 5,
+								VARIANT(/obj/item/seeds/cornseed) = 10,
+								VARIANT(/obj/item/seeds/grapeseed) = 5,
+								VARIANT(/obj/item/seeds/grassseed) = 1,
+								VARIANT(/obj/item/seeds/lavenderseed) = 5,
+								VARIANT(/obj/item/seeds/onionseed) = 5,
 								/obj/item/seeds/random = 1,
-								/obj/item/seeds/reishimycelium = 5,
-								/obj/item/seeds/sugarcaneseed = 5,
-								/obj/item/seeds/tomatoseed = 5,
-								/obj/item/seeds/towermycelium = 5,
-								/obj/item/seeds/watermelonseed = 10,
-								/obj/item/seeds/wheatseed = 25,
-								/obj/item/seeds/whitebeetseed = 5)
+								VARIANT(/obj/item/seeds/reishimycelium) = 5,
+								VARIANT(/obj/item/seeds/sugarcaneseed) = 5,
+								VARIANT(/obj/item/seeds/tomatoseed) = 5,
+								VARIANT(/obj/item/seeds/towermycelium) = 5,
+								VARIANT(/obj/item/seeds/watermelonseed) = 10,
+								VARIANT(/obj/item/seeds/wheatseed) = 25,
+								VARIANT(/obj/item/seeds/whitebeetseed) = 5)
 		var/choice = pickweight(possibleseeds)
 		new choice(get_turf(user))
 
@@ -294,6 +293,7 @@ TYPE_TABLE(/obj/structure/flora/ausbushes/fullgrass, ausbush_icon_choice, list("
 
 // the pot's own Use and Insert replace flora's harvest and uproot (the original overrides never called ..())
 CAPABILITIES(/obj/structure/flora/pottedplant)
+	cell_grid(w = 1, h = 1, holds = nameof(stored_item))
 	owns_one(nameof(stored_item), /obj/item)
 	without("item")
 	without("uproot")

@@ -124,7 +124,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
             identity,
             origin: &body.source,
             resolver: &recording,
-            symbols: startup.map_or(tree.symbols(), |startup| startup.plan().symbols.as_ref()),
+            symbols: startup.map_or(tree.symbols(), |startup| startup.symbols().as_ref()),
         };
         let metadata = current_key.metadata;
         let (issued_prepared, borrowed_abi) =

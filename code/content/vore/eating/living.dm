@@ -1,7 +1,7 @@
 ///////////////////// Mob Living /////////////////////
 /mob/living
-	// temp_languages (languages absorbed prey add to the pred) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
-	// weight (the weightgain system's body weight, DEFAULT_MOB_WEIGHT until set) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
+	// temp_languages (languages absorbed prey add to the pred) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
+	// weight (the weightgain system's body weight, DEFAULT_MOB_WEIGHT until set) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
 	var/fuzzy = 0						// Preference toggle for sharp/fuzzy icon.
 	var/vis_height = 32					// Sprite height used for resize features.
 
@@ -9,15 +9,16 @@
 /// The reagents a type's venom bite may inject from creation (a trait adds to the mob's own slot instead).
 TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
-/// The reagents this mob's venom bite may inject: its sparse slot (trait_injection_reagents), else its type's table; null when it has none.
+/// The reagents this mob's venom bite may inject: its lazy state field (trait_injection_reagents), else its type's table; null when it has none.
 /mob/living/proc/injection_reagent_choices()
-	return sparse_get(src, trait_injection_reagents) || TYPE_TABLE_GET(src, injection_reagent_table)
+	return STATE_GET(src, trait_injection, trait_injection_reagents) || TYPE_TABLE_GET(src, injection_reagent_table)
 
 /// Lets the venom bite inject `reagent_id`.
 /mob/living/proc/add_injection_reagent(reagent_id)
-	var/list/held = sparse_get(src, trait_injection_reagents)
+	var/list/held = STATE_GET(src, trait_injection, trait_injection_reagents)
 	if(!held)
-		held = sparse_set(src, trait_injection_reagents, list())
+		held = list()
+		STATE_SET(src, trait_injection, trait_injection_reagents, held)
 	held |= reagent_id
 
 /mob/living/proc/handle_special_unlocks()
@@ -155,7 +156,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 		var/obj/item/organ/external/affecting = get_organ(hit_zone)
 		if(!affecting || affecting.is_stump())
-			to_chat(attacker, span_danger("They are missing that limb!"))
+			to_chat(attacker, span_danger("They are missing that limb!"), type = MESSAGE_TYPE_WARNING)
 			return TRUE
 
 		open_request(src, /datum/prompt/text/body_writing, PROC_REF(body_writing_entered), answerer = attacker, subject = affecting, question = "What would you like to write on [src]'s [affecting]? (This will replace existing writing.)")
@@ -279,9 +280,10 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		return
 	add_attack_logs(attacker, canvas_user, "wrote \"[message]\"")
 
-	var/list/writing = sparse_get(canvas_user, body_writing)
+	var/list/writing = STATE_GET(canvas_user, human_misc, body_writing)
 	if(!writing)
-		writing = sparse_set(canvas_user, body_writing, list())
+		writing = list()
+		STATE_SET(canvas_user, human_misc, body_writing, writing)
 	writing[affecting.organ_tag] = message
 
 	act_message(attacker, canvas_user, MSG_SELF(span_notice("You finish writing on %T%'s [affecting.name].")), \
@@ -310,6 +312,25 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return TRUE
 
+/// Copies the mob's vore settings (the preferences, not the bellies or the soulcatcher) into the vore save P.
+/mob/proc/export_vore_settings(datum/vore_preferences/P)
+	record_export(vore_prefs, P)
+	P.set_spont_belly_rear(vore_spont_name(src, "rear"))
+	P.set_spont_belly_left(vore_spont_name(src, "left"))
+	P.set_spont_belly_front(vore_spont_name(src, "front"))
+	P.set_spont_belly_right(vore_spont_name(src, "right"))
+	P.autotransferable = !!STATE_PEEK(src, movable_misc, autotransferable)
+
+/// Writes only the vore settings of this mob to the client's vore save (the bellies the save holds stay as they were saved). Refused
+/// for a body that is not the character in the slot (a simple mob, a mob of another name), like the Vore Panel's own save asks about.
+/mob/proc/save_vore_settings()
+	if(!client?.prefs_vr)
+		return FALSE
+	if(!isnewplayer(src) && (real_name != client.prefs.read_preference(/datum/preference/name/real_name) || (!ishuman(src) && !issilicon(src))))
+		return FALSE
+	export_vore_settings(client.prefs_vr)
+	return client.prefs_vr.save_vore()
+
 /mob/proc/copy_to_prefs_vr()
 	if(!client || !client.prefs_vr)
 		to_chat(src,span_warning("You attempted to save your vore prefs but somehow you're in this character without a client.prefs_vr variable. Tell a dev."))
@@ -317,12 +338,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	var/datum/vore_preferences/P = client.prefs_vr
 
-	record_export(vore_prefs, P)
-	P.spont_belly_rear = vore_spont_name(src, "rear")
-	P.spont_belly_left = vore_spont_name(src, "left")
-	P.spont_belly_front = vore_spont_name(src, "front")
-	P.spont_belly_right = vore_spont_name(src, "right")
-	P.autotransferable = !!sparse_get_or(src, autotransferable, TRUE)
+	export_vore_settings(P)
 
 	var/list/serialized = list()
 	for(var/obj/belly/B as anything in src.vore_organs)
@@ -354,11 +370,18 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/datum/vore_preferences/P = client.prefs_vr
 
 	record_import(vore_prefs, P)
-	sparse_set(src, spont_belly_rear, P.spont_belly_rear)
-	sparse_set(src, spont_belly_left, P.spont_belly_left)
-	sparse_set(src, spont_belly_front, P.spont_belly_front)
-	sparse_set(src, spont_belly_right, P.spont_belly_right)
-	sparse_set_or(src, autotransferable, P.autotransferable, TRUE)
+	// The taste and smell are the character's own settings, not part of the vore save.
+	var/datum/preferences/character = client.prefs
+	if(character)
+		var/taste = "[character.read_preference(/datum/preference/text/living/vore_taste)]"
+		var/smell = "[character.read_preference(/datum/preference/text/living/vore_smell)]"
+		vore_prefs.vore_taste = taste
+		vore_prefs.vore_smell = smell
+	STATE_SET(src, spont_belly, spont_belly_rear, P.spont_belly_rear)
+	STATE_SET(src, spont_belly, spont_belly_left, P.spont_belly_left)
+	STATE_SET(src, spont_belly, spont_belly_front, P.spont_belly_front)
+	STATE_SET(src, spont_belly, spont_belly_right, P.spont_belly_right)
+	STATE_SET(src, movable_misc, autotransferable, P.autotransferable)
 
 	if(bellies)
 		if(isliving(src))
@@ -527,21 +550,21 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/list/vore_examine_data = list()
 	vore_examine_data += reagent_examine
 	vore_examine_data += examine_belly
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/vchat_enable))
-		return vore_examine_data
-
 	return span_details("🤰 | Vore Descriptions", vore_examine_data.Join("\n"))
 
 
 //
 // Clearly super important. Obviously.
 //
-/mob/living/proc/lick(mob/living/tasted in living_mobs_in_view(1, TRUE))
-	set name = "Lick"
-	set category = VERB_CAT_IC_GAME
-	set desc = "Lick someone nearby!"
-	set popup_menu = FALSE // Stop licking by accident!
+/// The Lick entry of the right-click menu: the actor licks this mob.
+/mob/living/proc/lick_op(datum/act/op/A)
+	var/mob/living/licker = A.actor
+	if(!istype(licker))
+		return OP_REFUSED
+	licker.lick(src)
+	return OP_OK
 
+/mob/living/proc/lick(mob/living/tasted)
 	if(!istype(tasted))
 		return
 
@@ -555,13 +578,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			MSG_OTHERS(span_vwarning("%U% licks themself!")), \
 			MSG_BLIND(span_infoplain(span_bold("Slurp!"))))
 	else
-		if((sparse_get(tasted, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE) && (!LAZYLEN(tasted?.grabbed_by_list()) || !tasted.stat))
+		if((STATE_GET(tasted, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE) && (!LAZYLEN(tasted?.grabbed_by_list()) || !tasted.stat))
 			act_message(src, tasted, MSG_SELF(span_warning("You try to lick %T%, but they deftly avoid your attempt.")), \
 				MSG_OTHERS(span_warning("%U% tries to lick %T%, but they dodge out of the way!")))
 			return
-		if(sparse_get(tasted, skin_reagent) && ishuman(src) && (tasted != src))
+		if(STATE_GET(tasted, living_misc, skin_reagent) && ishuman(src) && (tasted != src))
 			var/mob/living/carbon/human/us_but_human = src
-			us_but_human.ingested.add_reagent(sparse_get(tasted, skin_reagent), 10)
+			us_but_human.ingested.add_reagent(STATE_GET(tasted, living_misc, skin_reagent), 10)
 
 		act_message(src, tasted, MSG_SELF(span_notice("You lick %T%. They taste rather like [tasted.get_taste_message()].")), \
 			MSG_OTHERS(span_vwarning("%U% licks %T%!")), \
@@ -594,12 +617,15 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 
 //This is just the above proc but switched about.
-/mob/living/proc/smell(mob/living/smelled in living_mobs(1, TRUE))
-	set name = "Smell"
-	set category = VERB_CAT_IC_GAME
-	set desc = "Smell someone nearby!"
-	set popup_menu = FALSE
+/// The Smell entry of the right-click menu: the actor smells this mob.
+/mob/living/proc/smell_op(datum/act/op/A)
+	var/mob/living/smeller = A.actor
+	if(!istype(smeller))
+		return OP_REFUSED
+	smeller.smell(src)
+	return OP_OK
 
+/mob/living/proc/smell(mob/living/smelled)
 	if(!istype(smelled))
 		return
 	if(!checkClickCooldown() || incapacitated(INCAPACITATION_KNOCKOUT) || is_paralyzed())
@@ -612,7 +638,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			MSG_OTHERS(span_vwarning("%U% smells themself!")), \
 			MSG_BLIND(span_infoplain(span_bold("Sniff!"))))
 	else
-		if((sparse_get(smelled, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE) && (!LAZYLEN(smelled?.grabbed_by_list()) || !smelled.stat))
+		if((STATE_GET(smelled, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE) && (!LAZYLEN(smelled?.grabbed_by_list()) || !smelled.stat))
 			act_message(src, smelled, MSG_SELF(span_warning("You try to smell %T%, but they deftly avoid your attempt.")), \
 				MSG_OTHERS(span_warning("%U% tries to smell %T%, but they dodge out of the way!")))
 			return
@@ -642,100 +668,26 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 /mob/living/proc/escapeOOC()
 	set name = "OOC Escape"
-	set category = VERB_CAT_OOC_VORE
+	set hidden = TRUE // the escape menu's OOC Escape button runs it by name (client/escape_menu.dm)
 
 	return vore_escape_stage(list())
 
 /mob/living/proc/vore_escape_stage(list/escape_answers)
 	//You're in a belly!
 	if(isbelly(loc))
-		//You've been taken over by a morph
-		if(istype(src, /mob/living/simple_mob/vore/morph/dominated_prey))
-			var/mob/living/simple_mob/vore/morph/dominated_prey/s = src
-			s.undo_prey_takeover(TRUE)
-			return
-		var/obj/belly/B = loc
-		if(!("a1" in escape_answers))
-			open_request(src, /datum/prompt/choice/vore_escape_review, PROC_REF(vore_escape_answered), answerer = src, escape_answers = escape_answers, escape_key = "a1", question = "Please feel free to use this button at any time you are uncomfortable and in a belly. Consent is important.", title = "Confirmation", choices = list("Okay", "Cancel"), buttons = TRUE)
-			return
-		var/confirm = escape_answers["a1"]
-		if(isnull(confirm))
-			return
-		if(confirm != "Okay" || loc != B)
-			return
-		//Actual escaping
-		set_absorbed(FALSE) //Make sure we're not absorbed
-		sparse_set_or(src, muffled, FALSE, FALSE)	//Removes Muffling
-		forceMove(get_turf(src)) //Just move me up to the turf, let's not cascade through bellies, there's been a problem, let's just leave.
-		status_set(STAT_SLEEPING, 0) //Wake up instantly if asleep
-		for(var/mob/living/simple_mob/SA in range(10))
-			rel_add(SA, nameof(SA.prey_excludes), src)
-		log_and_message_admins("used the OOC escape button to get out of [key_name(B.owner)] ([B.owner ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[B.owner.x];Y=[B.owner.y];Z=[B.owner.z]'>JMP</a>" : "null"])", src)
-
-		PUBLISH(B.owner, belly_change) //This is run whenever a belly's contents are changed.
+		return vore_escape_from_belly(escape_answers)
 
 	//You're in a dogborg!
 	else if(istype(loc, /obj/item/dogborg/sleeper))
-		var/mob/living/silicon/pred = loc.loc //Thing holding the belly!
-		var/obj/item/dogborg/sleeper/belly = loc //The belly!
-
-		if(!("a2" in escape_answers))
-			open_request(src, /datum/prompt/choice/vore_escape_review, PROC_REF(vore_escape_answered), answerer = src, escape_answers = escape_answers, escape_key = "a2", question = "You're in a cyborg sleeper. This is for escaping from preference-breaking or if your predator disconnects/AFKs. If your preferences were being broken, please admin-help as well.", title = "Confirmation", choices = list("Okay", "Cancel"), buttons = TRUE)
-			return
-		var/confirm = escape_answers["a2"]
-		if(isnull(confirm))
-			return
-		if(confirm != "Okay" || loc != belly)
-			return
-		//Actual escaping
-		log_and_message_admins("used the OOC escape button to get out of [key_name(pred)] (BORG) ([pred ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[pred.x];Y=[pred.y];Z=[pred.z]'>JMP</a>" : "null"])", src)
-		belly.go_out(src) //Just force-ejects from the borg as if they'd clicked the eject button.
+		return vore_escape_from_sleeper(escape_answers)
 
 	//You're in a capture crystal! ((It's not vore but close enough!))
 	else if(iscapturecrystal(loc))
-		var/obj/item/capture_crystal/crystal = loc
-		crystal.unleash()
-		rel_clear(crystal, nameof(crystal.bound_mob))
-		sparse_set_or(src, capture_crystal, FALSE, TRUE)
-		clear_fullscreen(ATOM_BELLY_FULLSCREEN)
-		log_and_message_admins("used the OOC escape button to get out of [crystal] owned by [crystal.owner]. [ADMIN_FLW(src)]", src)
+		return vore_escape_from_crystal()
 
 	//You've been turned into an item!
 	else if(tf_mob_holder && isvoice(src) && istype(src.loc, /obj/item))
-		var/obj/item/item_to_destroy = src.loc //If so, let's destroy the item they just TF'd out of.
-		//If tf_mob_holder is not located in src, then it's a Mind Binder OOC Escape
-		var/mob/living/ourmob = tf_mob_holder
-		if(ourmob.loc != src)
-			if(isnull(ourmob.loc))
-				var/mob/living/voice/possessed_voice = src  // Stupid band-aid fix for OOC escaping object TF
-				if(possessed_voice.item_tf)
-					mind.transfer_to(ourmob)
-					own_take_member(item_to_destroy, nameof(item_to_destroy.possessed_voice), src)
-					spent(src)
-					ourmob.forceMove(item_to_destroy.loc)
-					spent(item_to_destroy)
-					log_and_message_admins("[key_name(src)] used the OOC escape button to revert back to their original form from being TFed into an object.", src)
-					return
-				to_chat(src,span_notice("You have no body."))
-				rel_set(src, nameof(tf_mob_holder), null)
-				return
-			if(ourmob.ckey)
-				to_chat(src,span_notice("Your body appears to be in someone else's control."))
-				return
-			src.mind.transfer_to(ourmob)
-			own_take_member(item_to_destroy, nameof(item_to_destroy.possessed_voice), src)
-			spent(src)
-			log_and_message_admins("[key_name(src)] used the OOC escape button to revert back to their original form from being TFed into an object.", src)
-			return
-		if(istype(src.loc, /obj/item/clothing)) //Are they in clothes? Delete the item then revert them.
-			spent(item_to_destroy)
-			log_and_message_admins("used the OOC escape button to revert back to their original form from being TFed into an object.", src)
-			revert_mob_tf()
-		else //Are they in any other type of object? If qdel is done first, the mob is deleted from the world.
-			forceMove(get_turf(src))
-			spent(item_to_destroy)
-			log_and_message_admins("used the OOC escape button to revert back to their original form from being TFed into an object.", src)
-			revert_mob_tf()
+		return vore_escape_from_item_tf()
 
 	//You've been turned into a mob!
 	else if(tf_mob_holder)
@@ -775,6 +727,96 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	//Don't appear to be in a vore situation
 	else
 		to_chat(src,span_warning("You aren't inside anyone, though, is the thing."))
+
+/// The OOC escape from inside a belly (the first answer is the confirmation; a dominated morph's prey is freed instead).
+/mob/living/proc/vore_escape_from_belly(list/escape_answers)
+	//You've been taken over by a morph
+	if(istype(src, /mob/living/simple_mob/vore/morph/dominated_prey))
+		var/mob/living/simple_mob/vore/morph/dominated_prey/s = src
+		s.undo_prey_takeover(TRUE)
+		return
+	var/obj/belly/B = loc
+	if(!("a1" in escape_answers))
+		open_request(src, /datum/prompt/choice/vore_escape_review, PROC_REF(vore_escape_answered), answerer = src, escape_answers = escape_answers, escape_key = "a1", question = "Please feel free to use this button at any time you are uncomfortable and in a belly. Consent is important.", title = "Confirmation", choices = list("Okay", "Cancel"), buttons = TRUE)
+		return
+	var/confirm = escape_answers["a1"]
+	if(isnull(confirm))
+		return
+	if(confirm != "Okay" || loc != B)
+		return
+	//Actual escaping
+	set_absorbed(FALSE) //Make sure we're not absorbed
+	STATE_SET(src, mob_misc, muffled, FALSE)	//Removes Muffling
+	forceMove(get_turf(src)) //Just move me up to the turf, let's not cascade through bellies, there's been a problem, let's just leave.
+	status_set(STAT_SLEEPING, 0) //Wake up instantly if asleep
+	for(var/mob/living/simple_mob/SA in range(10))
+		rel_add(SA, nameof(SA.prey_excludes), src)
+	log_and_message_admins("used the OOC escape button to get out of [key_name(B.owner)] ([B.owner ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[B.owner.x];Y=[B.owner.y];Z=[B.owner.z]'>JMP</a>" : "null"])", src)
+
+	PUBLISH(B.owner, belly_change) //This is run whenever a belly's contents are changed.
+
+/// The OOC escape from a cyborg sleeper.
+/mob/living/proc/vore_escape_from_sleeper(list/escape_answers)
+	var/mob/living/silicon/pred = loc.loc //Thing holding the belly!
+	var/obj/item/dogborg/sleeper/belly = loc //The belly!
+
+	if(!("a2" in escape_answers))
+		open_request(src, /datum/prompt/choice/vore_escape_review, PROC_REF(vore_escape_answered), answerer = src, escape_answers = escape_answers, escape_key = "a2", question = "You're in a cyborg sleeper. This is for escaping from preference-breaking or if your predator disconnects/AFKs. If your preferences were being broken, please admin-help as well.", title = "Confirmation", choices = list("Okay", "Cancel"), buttons = TRUE)
+		return
+	var/confirm = escape_answers["a2"]
+	if(isnull(confirm))
+		return
+	if(confirm != "Okay" || loc != belly)
+		return
+	//Actual escaping
+	log_and_message_admins("used the OOC escape button to get out of [key_name(pred)] (BORG) ([pred ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[pred.x];Y=[pred.y];Z=[pred.z]'>JMP</a>" : "null"])", src)
+	belly.go_out(src) //Just force-ejects from the borg as if they'd clicked the eject button.
+
+/// The OOC escape from a capture crystal.
+/mob/living/proc/vore_escape_from_crystal()
+	var/obj/item/capture_crystal/crystal = loc
+	crystal.unleash()
+	rel_clear(crystal, nameof(crystal.bound_mob))
+	STATE_SET(src, capture, capture_crystal, FALSE)
+	clear_fullscreen(ATOM_BELLY_FULLSCREEN)
+	log_and_message_admins("used the OOC escape button to get out of [crystal] owned by [crystal.owner]. [ADMIN_FLW(src)]", src)
+
+/// The OOC escape from having been turned into an item: the item is destroyed and the original body comes back.
+/mob/living/proc/vore_escape_from_item_tf()
+	var/obj/item/item_to_destroy = src.loc //If so, let's destroy the item they just TF'd out of.
+	//If tf_mob_holder is not located in src, then it's a Mind Binder OOC Escape
+	var/mob/living/ourmob = tf_mob_holder
+	if(ourmob.loc != src)
+		if(isnull(ourmob.loc))
+			var/mob/living/voice/possessed_voice = src  // Stupid band-aid fix for OOC escaping object TF
+			if(possessed_voice.item_tf)
+				mind.transfer_to(ourmob)
+				own_take_member(item_to_destroy, nameof(item_to_destroy.possessed_voice), src)
+				spent(src)
+				ourmob.forceMove(item_to_destroy.loc)
+				spent(item_to_destroy)
+				log_and_message_admins("[key_name(src)] used the OOC escape button to revert back to their original form from being TFed into an object.", src)
+				return
+			to_chat(src,span_notice("You have no body."))
+			rel_set(src, nameof(tf_mob_holder), null)
+			return
+		if(ourmob.ckey)
+			to_chat(src,span_notice("Your body appears to be in someone else's control."))
+			return
+		src.mind.transfer_to(ourmob)
+		own_take_member(item_to_destroy, nameof(item_to_destroy.possessed_voice), src)
+		spent(src)
+		log_and_message_admins("[key_name(src)] used the OOC escape button to revert back to their original form from being TFed into an object.", src)
+		return
+	if(istype(src.loc, /obj/item/clothing)) //Are they in clothes? Delete the item then revert them.
+		spent(item_to_destroy)
+		log_and_message_admins("used the OOC escape button to revert back to their original form from being TFed into an object.", src)
+		revert_mob_tf()
+	else //Are they in any other type of object? If qdel is done first, the mob is deleted from the world.
+		forceMove(get_turf(src))
+		spent(item_to_destroy)
+		log_and_message_admins("used the OOC escape button to revert back to their original form from being TFed into an object.", src)
+		revert_mob_tf()
 
 //
 // Eating procs depending on who clicked what
@@ -937,13 +979,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/spont_belly_name
 	switch(direction_diff)
 		if(NORTH)
-			spont_belly_name = sparse_get(src, spont_belly_front)
+			spont_belly_name = STATE_GET(src, spont_belly, spont_belly_front)
 		if(SOUTH)
-			spont_belly_name = sparse_get(src, spont_belly_rear)
+			spont_belly_name = STATE_GET(src, spont_belly, spont_belly_rear)
 		if(EAST)
-			spont_belly_name = sparse_get(src, spont_belly_right)
+			spont_belly_name = STATE_GET(src, spont_belly, spont_belly_right)
 		if(WEST)
-			spont_belly_name = sparse_get(src, spont_belly_left)
+			spont_belly_name = STATE_GET(src, spont_belly, spont_belly_left)
 	for(var/obj/belly/lookup_belly in vore_organs)
 		if(lookup_belly.name == spont_belly_name)
 			return lookup_belly
@@ -951,10 +993,9 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/glow_toggle()
 	set name = "Glow (Toggle)"
-	set category = VERB_CAT_ABILITIES_GENERAL
 	set desc = "Toggle your glowing on/off!"
 
-	if(stat || is_paralyzed() || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || !cooldown_ready(src, last_special))
+	if(stat || is_paralyzed() || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_warning("You can't do that in your current state."))
 		return
 
@@ -966,7 +1007,6 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/glow_color()
 	set name = "Glow (Set Color)"
-	set category = VERB_CAT_ABILITIES_SETTINGS
 	set desc = "Pick a color for your body's glow."
 
 	//Again, no real need for a check on this. I'm unsure how it could be somehow abused.
@@ -998,10 +1038,9 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/eat_trash()
 	set name = "Eat Trash"
-	set category = VERB_CAT_ABILITIES_VORE
 	set desc = "Consume held garbage."
 
-	if(stat || is_paralyzed() || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || !cooldown_ready(src, last_special))
+	if(stat || is_paralyzed() || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_warning("You can't do that in your current state."))
 		return
 
@@ -1014,7 +1053,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		to_chat(src, span_notice("You are not holding anything."))
 		return
 
-	if(is_type_in_list(I, GLOB.edible_trash) || living_rules_of(src).adminbus_trash || is_type_in_list(I,GLOB.edible_tech) && HAS_SYNTHETIC_BIOLOGY(src)) // adds edible tech for synth
+	if(edible_trash_item(I) || living_rules_of(src).adminbus_trash || is_type_in_list(I,GLOB.edible_tech) && HAS_SYNTHETIC_BIOLOGY(src)) // adds edible tech for synth
 		if(!I.on_trash_eaten(src)) // shows object's rejection message itself (or eats it later)
 			return
 		swallow_trash(I)
@@ -1024,14 +1063,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/toggle_trash_catching() //Ported from chompstation
 	set name = "Toggle Trash Catching"
-	set category = VERB_CAT_ABILITIES_VORE
 	set desc = "Toggle Trash Eater throw vore abilities."
-	sparse_set(src, trash_catching, !sparse_get_or(src, trash_catching, FALSE))
-	to_chat(src, span_vwarning("Trash catching [sparse_get_or(src, trash_catching, FALSE) ? "enabled" : "disabled"]."))
+	STATE_SET(src, living_misc, trash_catching, !STATE_GET(src, living_misc, trash_catching))
+	to_chat(src, span_vwarning("Trash catching [STATE_GET(src, living_misc, trash_catching) ? "enabled" : "disabled"]."))
 
 /mob/living/proc/eat_minerals() //Actual eating abstracted so the user isn't given a prompt due to an argument in this verb.
 	set name = "Eat Minerals"
-	set category = VERB_CAT_ABILITIES_VORE
 	set desc = "Consume held raw ore, gems and refined minerals. Snack time!"
 
 	handle_eat_minerals()
@@ -1076,7 +1113,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 /mob/living/proc/handle_eat_minerals(obj/item/snack, mob/living/user)
 	var/mob/living/feeder = user ? user : src //Whoever's doing the feeding - us or someone else.
 	var/mob/living/carbon/human/H = src
-	if(!(sparse_get_or(src, adminbus_eat_minerals, FALSE) || (istype(H) && H.species.eat_minerals))) //Am I awesome enough to eat a shiny rock?
+	if(!(STATE_GET(src, living_misc, adminbus_eat_minerals) || (istype(H) && H.species.eat_minerals))) //Am I awesome enough to eat a shiny rock?
 		return
 
 	if(!vore_selected_of(src))
@@ -1163,7 +1200,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	if(nom) //Ravenous 1-4, snackage confirmed. Clear for chowdown, over.
 		play_sfx(src, SFX_ITEMS_EATFOOD, volume = rand(10,50))
-		var/T = (istype(M) ? M.hardness/40 : 1) SECONDS //1.5 seconds to eat a sheet of metal. 2.5 for durasteel and diamond & 1 by default (applies to some ores like raw carbon, slag, etc.
+		var/T = (istype(M) ? M.strength/40 : 1) SECONDS //1.5 seconds to eat a sheet of metal. 2.5 for durasteel and diamond & 1 by default (applies to some ores like raw carbon, slag, etc.
 		to_chat(src, span_notice("You start crunching on [I] with your powerful jaws, attempting to tear it apart..."))
 		//Eat on the move, but not multiple things at once.
 		perform_op(feeder, src, "eat_minerals", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("snack" = I, "nom" = nom, "time" = T))
@@ -1174,31 +1211,15 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/toggle_stuffing_mode()
 	set name = "Toggle feeding mode"
-	set category = VERB_CAT_ABILITIES_VORE
 	set desc = "Switch whether you will try to feed other people food whole or normally, bite by bite."
 
-	sparse_set_or(src, stuffing_feeder, !sparse_get_or(src, stuffing_feeder, FALSE), FALSE)
-	to_chat(src, span_notice("You will [sparse_get_or(src, stuffing_feeder, FALSE) ? "now" : "no longer"] try to feed food whole."))
-
-/mob/living/proc/switch_scaling()
-	set name = "Switch scaling mode"
-	set category = VERB_CAT_PREFERENCES_GAME
-	set desc = "Switch sharp/fuzzy scaling for current mob."
-	set_appearance_flags(appearance_flags ^ PIXEL_SCALE)
-	set_fuzzy(!fuzzy)
-	update_transform()
-
-/mob/living/proc/center_offset()
-	set name = "Switch center offset mode"
-	set category = VERB_CAT_PREFERENCES_GAME
-	set desc = "Switch sprite center offset to fix even/odd symmetry."
-	set_offset_override(!offset_override)
-	update_transform()
+	STATE_SET(src, vore_fx, stuffing_feeder, !STATE_GET(src, vore_fx, stuffing_feeder))
+	to_chat(src, span_notice("You will [STATE_GET(src, vore_fx, stuffing_feeder) ? "now" : "no longer"] try to feed food whole."))
 
 /mob/living/examine(mob/user, infix, suffix)
 	. = ..()
-	if(sparse_get(src, custom_link))
-		. += "Custom link: " + span_linkify("[sparse_get(src, custom_link)]")
+	if(STATE_GET(src, living_misc, custom_link))
+		. += "Custom link: " + span_linkify("[STATE_GET(src, living_misc, custom_link)]")
 	if(identity().ooc_notes)
 		. += "OOC Notes: <a href='byond://?src=[REF(src)];ooc_notes=1'>\[View\]</a> - <a href='byond://?src=[REF(src)];print_ooc_notes_chat=1'>\[Print\]</a>"
 	. += "<a href='byond://?src=[REF(src)];vore_prefs=1'>\[Mechanical Vore Preferences\]</a>"
@@ -1224,10 +1245,6 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	if(!user)
 		CRASH("display_voreprefs() was called without an associated user.")
 	var/dat = "<br>" + span_bold("[src]'s vore preferences") + "<br><br>"
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_ooc))
-		dat += span_red(span_bold("OOC DISABLED")) + "<br>"
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_looc))
-		dat += span_red(span_bold("LOOC DISABLED")) + "<br>"
 	dat += span_bold("Devourable:") + " [vore_prefs.devourable ? span_green("Enabled") : span_red("Disabled")]<br>"
 	if(vore_prefs.devourable)
 		dat += span_bold("Healbelly permission:") + " [vore_prefs.permit_healbelly ? span_green("Allowed") : span_red("Disallowed")]<br>"
@@ -1236,7 +1253,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		dat += span_bold("Selective Mode Pref:") + " [src.vore_prefs.selective_preference]<br>"
 		dat += span_bold("Mob Vore:") + " [vore_prefs.allowmobvore ? span_green("Enabled") : span_red("Disabled")]<br>"
 		dat += span_bold("Affected by temperature:") + " [vore_prefs.allowtemp ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Autotransferable:") + " [sparse_get_or(src, autotransferable, TRUE) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Autotransferable:") + " [STATE_PEEK(src, movable_misc, autotransferable) ? span_green("Enabled") : span_red("Disabled")]<br>"
 		dat += span_bold("Can be stripped:") + " [vore_prefs.strip_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
 		dat += span_bold("Size Change Strip Mode Pref:") + " [src.vore_prefs.size_strip_preference]<br>"
 		dat += span_bold("Worn items can be contaminated:") + " [vore_prefs.contaminate_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
@@ -1273,7 +1290,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	dat += span_bold("Current active belly:") + " [vore_selected_of(src) ? vore_selected_of(src).get_belly_name(TRUE) : "None"]<br>"
 	dat += span_bold("Belly rub target:") + " [vore_prefs.belly_rub_target ? vore_prefs.belly_rub_target : (vore_selected_of(src) ? vore_selected_of(src).get_belly_name(TRUE) : "None")]<br>"
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Vore Prefs: [src]", dat, src)
+	admin_report_html(user, "Vore Prefs: [src]", dat, src)
 
 // Full screen belly overlays!
 /atom/movable/screen/fullscreen/belly
@@ -1282,7 +1299,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/vorebelly_printout() //Spew the vorepanel belly messages into chat window for copypasting.
 	set name = "X-Print Vorebelly Settings"
-	set category = VERB_CAT_PREFERENCES_VORE
+	set hidden = TRUE
 	set desc = "Print out your vorebelly messages into chat for copypasting."
 
 	return vore_export_stage()
@@ -1313,127 +1330,65 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	else
 		for(var/belly in vore_organs)
 			if(isbelly(belly))
-				var/obj/belly/B = belly
-				to_chat(src, span_chatexport(span_bold("Belly name:") + " [B.name]"))
-				to_chat(src, span_chatexport(span_bold("Belly desc:") + " [B.desc]"))
-				to_chat(src, span_chatexport(span_bold("Belly absorbed desc:") + " [B.absorbed_desc]"))
-				to_chat(src, span_chatexport(span_bold("Vore verb:") + " [B.vore_verb]"))
-				to_chat(src, span_chatexport(span_bold("Struggle messages (outside):")))
-				for(var/msg in B.struggle_messages_outside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Struggle messages (inside):")))
-				for(var/msg in B.struggle_messages_inside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed struggle messages (outside):")))
-				for(var/msg in B.absorbed_struggle_messages_outside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed struggle messages (inside):")))
-				for(var/msg in B.absorbed_struggle_messages_inside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape attempt messages (owner):")))
-				for(var/msg in B.escape_attempt_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape attempt messages (prey):")))
-				for(var/msg in B.escape_attempt_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape messages (owner):")))
-				for(var/msg in B.escape_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape messages (prey):")))
-				for(var/msg in B.escape_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape messages (outside):")))
-				for(var/msg in B.escape_messages_outside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape item messages (owner):")))
-				for(var/msg in B.escape_item_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape item messages (prey):")))
-				for(var/msg in B.escape_item_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape item messages (outside):")))
-				for(var/msg in B.escape_item_messages_outside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape fail messages (owner):")))
-				for(var/msg in B.escape_fail_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Escape fail messages (prey):")))
-				for(var/msg in B.escape_fail_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape attempt messages (owner):")))
-				for(var/msg in B.escape_attempt_absorbed_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape attempt messages (prey):")))
-				for(var/msg in B.escape_attempt_absorbed_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape messages (owner):")))
-				for(var/msg in B.escape_absorbed_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape messages (prey):")))
-				for(var/msg in B.escape_absorbed_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape messages (outside):")))
-				for(var/msg in B.escape_absorbed_messages_outside)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape fail messages (owner):")))
-				for(var/msg in B.escape_fail_absorbed_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorbed escape fail messages (prey):")))
-				for(var/msg in B.escape_fail_absorbed_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Primary transfer messages (owner):")))
-				for(var/msg in B.primary_transfer_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Primary transfer messages (prey):")))
-				for(var/msg in B.primary_transfer_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Secondary transfer messages (owner):")))
-				for(var/msg in B.secondary_transfer_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Secondary transfer messages (prey):")))
-				for(var/msg in B.secondary_transfer_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Digest chance messages (owner):")))
-				for(var/msg in B.digest_chance_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Digest chance messages  (prey):")))
-				for(var/msg in B.digest_chance_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorb chance messages (owner):")))
-				for(var/msg in B.absorb_chance_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorb chance messages  (prey):")))
-				for(var/msg in B.absorb_chance_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Digest messages (owner):")))
-				for(var/msg in B.digest_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Digest messages (prey):")))
-				for(var/msg in B.digest_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorb messages (owner):")))
-				for(var/msg in B.absorb_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Absorb messages (prey):")))
-				for(var/msg in B.absorb_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Unabsorb messages (owner):")))
-				for(var/msg in B.unabsorb_messages_owner)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Unabsorb messages (prey):")))
-				for(var/msg in B.unabsorb_messages_prey)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Examine messages (when full):")))
-				for(var/msg in B.examine_messages)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Examine messages (with absorbed victims):")))
-				for(var/msg in B.examine_messages_absorbed)
-					to_chat(src, span_chatexport("[msg]"))
-				to_chat(src, span_chatexport(span_bold("Emote lists:")))
-				for(var/EL in B.emote_lists)
-					to_chat(src, span_chatexport(span_bold("[EL]:")))
-					for(var/msg in B.emote_lists[EL])
-						to_chat(src, span_chatexport("[msg]"))
+				vore_print_belly(belly)
+
+/// One belly's settings spewed into the chat window: its name, descriptions and verb, then each titled message list, then its emote lists.
+/mob/living/proc/vore_print_belly(obj/belly/B)
+	to_chat(src, span_chatexport(span_bold("Belly name:") + " [B.name]"))
+	to_chat(src, span_chatexport(span_bold("Belly desc:") + " [B.desc]"))
+	to_chat(src, span_chatexport(span_bold("Belly absorbed desc:") + " [B.absorbed_desc]"))
+	to_chat(src, span_chatexport(span_bold("Vore verb:") + " [B.vore_verb]"))
+	for(var/list/section as anything in vore_export_sections(B))
+		to_chat(src, span_chatexport(span_bold(section[1])))
+		for(var/msg in section[2])
+			to_chat(src, span_chatexport("[msg]"))
+	to_chat(src, span_chatexport(span_bold("Emote lists:")))
+	for(var/EL in B.emote_lists)
+		to_chat(src, span_chatexport(span_bold("[EL]:")))
+		for(var/msg in B.emote_lists[EL])
+			to_chat(src, span_chatexport("[msg]"))
+
+/// The titled message lists of a belly's chat export, in export order: list(title, messages).
+/mob/living/proc/vore_export_sections(obj/belly/B)
+	return list(
+		list("Struggle messages (outside):", B.struggle_messages_outside),
+		list("Struggle messages (inside):", B.struggle_messages_inside),
+		list("Absorbed struggle messages (outside):", B.absorbed_struggle_messages_outside),
+		list("Absorbed struggle messages (inside):", B.absorbed_struggle_messages_inside),
+		list("Escape attempt messages (owner):", B.escape_attempt_messages_owner),
+		list("Escape attempt messages (prey):", B.escape_attempt_messages_prey),
+		list("Escape messages (owner):", B.escape_messages_owner),
+		list("Escape messages (prey):", B.escape_messages_prey),
+		list("Escape messages (outside):", B.escape_messages_outside),
+		list("Escape item messages (owner):", B.escape_item_messages_owner),
+		list("Escape item messages (prey):", B.escape_item_messages_prey),
+		list("Escape item messages (outside):", B.escape_item_messages_outside),
+		list("Escape fail messages (owner):", B.escape_fail_messages_owner),
+		list("Escape fail messages (prey):", B.escape_fail_messages_prey),
+		list("Absorbed escape attempt messages (owner):", B.escape_attempt_absorbed_messages_owner),
+		list("Absorbed escape attempt messages (prey):", B.escape_attempt_absorbed_messages_prey),
+		list("Absorbed escape messages (owner):", B.escape_absorbed_messages_owner),
+		list("Absorbed escape messages (prey):", B.escape_absorbed_messages_prey),
+		list("Absorbed escape messages (outside):", B.escape_absorbed_messages_outside),
+		list("Absorbed escape fail messages (owner):", B.escape_fail_absorbed_messages_owner),
+		list("Absorbed escape fail messages (prey):", B.escape_fail_absorbed_messages_prey),
+		list("Primary transfer messages (owner):", B.primary_transfer_messages_owner),
+		list("Primary transfer messages (prey):", B.primary_transfer_messages_prey),
+		list("Secondary transfer messages (owner):", B.secondary_transfer_messages_owner),
+		list("Secondary transfer messages (prey):", B.secondary_transfer_messages_prey),
+		list("Digest chance messages (owner):", B.digest_chance_messages_owner),
+		list("Digest chance messages  (prey):", B.digest_chance_messages_prey),
+		list("Absorb chance messages (owner):", B.absorb_chance_messages_owner),
+		list("Absorb chance messages  (prey):", B.absorb_chance_messages_prey),
+		list("Digest messages (owner):", B.digest_messages_owner),
+		list("Digest messages (prey):", B.digest_messages_prey),
+		list("Absorb messages (owner):", B.absorb_messages_owner),
+		list("Absorb messages (prey):", B.absorb_messages_prey),
+		list("Unabsorb messages (owner):", B.unabsorb_messages_owner),
+		list("Unabsorb messages (prey):", B.unabsorb_messages_prey),
+		list("Examine messages (when full):", B.examine_messages),
+		list("Examine messages (with absorbed victims):", B.examine_messages_absorbed)
+	)
 
 /**
  * Small helper datum to manage the vore panel HUD icon.
@@ -1510,7 +1465,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/datum/notice/click/event = A
 	var/mob/living/clicker = event.user
 	if(istype(clicker) && clicker.vore_panel())
-		INVOKE_ASYNC(clicker, TYPE_PROC_REF(/mob/living, insidePanel), clicker) // ALLOW(scheduler): tgui_interact may block on asset/window setup
+		clicker.insidePanel()
 /**
  * Screen object for vore panel
  */
@@ -1556,7 +1511,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/vore_check_reagents()
 	set name = "Check Belly Liquid (Vore)"
-	set category = VERB_CAT_ABILITIES_VORE
+	set hidden = TRUE
 	set desc = "Check the amount of liquid in your belly."
 
 	return vore_liquid_report_stage()
@@ -1579,7 +1534,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /mob/living/proc/vore_transfer_reagents()
 	set name = "Transfer Liquid (Vore)"
-	set category = VERB_CAT_ABILITIES_VORE
+	set hidden = TRUE
 	set desc = "Transfer liquid from an organ to another or stomach, or into another person or container."
 	set popup_menu = FALSE
 
@@ -1822,7 +1777,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	else
 		soundfile = GLOB.fancy_release_sounds[RTB.release_sound]
 	if(soundfile)
-		playsound(src, soundfile, vol = 100, vary = 1, falloff = VORE_SOUND_FALLOFF, preference = /datum/preference/toggle/eating_noises)
+		playsound(src, soundfile, vol = 100, vary = 1, falloff = VORE_SOUND_FALLOFF, volume_channel = VOLUME_CHANNEL_VORE)
 
 /mob/living/proc/vore_bellyrub(mob/living/T in view(1,src))
 
@@ -1843,30 +1798,15 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	to_chat(src, span_vwarning("There is no suitable belly for rubs."))
 	return FALSE
 
-/mob/living/proc/mute_entry()
-	set name = "Mute Vorgan Entrance"
-	set category = VERB_CAT_PREFERENCES_VORE
-	set desc = "Mute the chatlog messages when something enters a vore belly."
-	sparse_set(src, mute_entry, !sparse_get_or(src, mute_entry, FALSE))
-	to_chat(src, span_vwarning("Entrance logs [sparse_get_or(src, mute_entry, FALSE) ? "disabled" : "enabled"]."))
-
 /mob/living/proc/restrict_trasheater()
 	set name = "Restrict Trash Eater"
-	set category = VERB_CAT_ABILITIES_VORE
 	set desc = "Toggle Trash Eater restriction level."
 	set_adminbus_trash(!living_rules_of(src).adminbus_trash)
 	to_chat(src, span_vwarning("Trash Eater restriction level set to [living_rules_of(src).adminbus_trash ? "everything not blacklisted" : "only whitelisted items"]."))
 
-/mob/living/proc/liquidbelly_visuals()
-	set name = "Toggle Liquidbelly Visuals"
-	set category = VERB_CAT_PREFERENCES_VORE
-	set desc = "Toggle liquidbelly fullscreen visual effect."
-	sparse_set(src, liquidbelly_visuals, !sparse_get_or(src, liquidbelly_visuals, TRUE))
-	to_chat(src, span_vwarning("Liquidbelly overlays [sparse_get_or(src, liquidbelly_visuals, TRUE) ? "enabled" : "disabled"]."))
-
 /mob/living/proc/fix_vore_effects()
 	set name = "Fix Vore Effects"
-	set category = VERB_CAT_OOC_DEBUG
+	set hidden = TRUE
 	set desc = "Fix certain vore effects lingering after you've exited a belly."
 
 	return vore_effect_cleanup_stage()
@@ -1880,7 +1820,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			return
 
 		set_absorbed(FALSE)
-		sparse_set_or(src, muffled, FALSE, FALSE)
+		STATE_SET(src, mob_misc, muffled, FALSE)
 		clear_fullscreen("belly")
 		belly_overlay_window()?.hide() // hide TGUI belly overlay
 		clear_fullscreen(ATOM_BELLY_FULLSCREEN)
@@ -2136,3 +2076,11 @@ CAPABILITIES(/datum/prompt/choice/vore_feed_review)
 CAPABILITIES(/datum/vore_panel_button)
 	ref_one(nameof(owner))
 	ref_one(nameof(screen_icon))
+
+CAPABILITIES_PART(/mob/living, vore)
+	op("vore_check_nutrition", menu(button = "Check Nutrition", desc = "Check your current nutrition level.", category = ABILITY_CATEGORY_GENERAL), label("Check Nutrition"), needs(req_self()), then(PROC_REF(vore_check_nutrition_op)))
+	op("print_healthbars", menu(button = "Print Prey Healthbars", desc = "Print the health of everyone inside you.", category = ABILITY_CATEGORY_GENERAL), label("Print Prey Healthbars"), needs(req_self()), then(PROC_REF(print_healthbars_op)))
+	// A pred (or whoever feeds the prey to it) waits out the swallow time; the prey moving or the actor leaving ends it (vore_procs.dm). The wait is silent: a devour is not announced by a cog.
+	op("devour", ai(), takes("pred", "belly", "duration", "message_range"), silent_wait(), wait(PROC_REF(devour_duration)), then(PROC_REF(devour_done)))
+	spontaneous_vore()
+	links(LINK_END(/mob/living, LK_VORE_BUTTON), LINK_END(/datum/vore_panel_button, LK_VORE_BUTTON_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the vore panel HUD button, gone with the mob (vore_panel_button())

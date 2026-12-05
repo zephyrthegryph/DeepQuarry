@@ -14,13 +14,6 @@ pub(crate) fn client_cache_root() -> Result<PathBuf, Box<dyn std::error::Error>>
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum BuildCommand {
-    Analyze,
-    /// Explicitly emit executable syntax and lexical facts for analysis clients.
-    AnalyzeBodies,
-    /// Explicit compiler-selected references with current ABI and source issuance.
-    AnalyzeResolved,
-    /// Explicit nonpublishing current source/host preparation for pinned queries.
-    PrepareQuery,
     Compile,
 }
 
@@ -53,12 +46,6 @@ pub struct BuildRequest {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
-    Query { request: PathBuf, jsonl: bool },
-    /// Export only facts already present in an explicitly pinned retained session.
-    QueryExport {
-        request: PathBuf,
-        limits: crate::daemon::query::semantic_client::ExportLimits,
-    },
     Help,
     Gc { project: PathBuf },
     Stats { project: PathBuf },
@@ -69,11 +56,6 @@ pub enum Command {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum BuildOutcome {
-    QueryPrepared {
-        semantic_revision: String,
-        source_revision: String,
-        retained: bool,
-    },
     Published {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         publication_proof: Option<crate::publication_proof::NativePublicationProof>,
@@ -81,12 +63,6 @@ pub enum BuildOutcome {
         store: PathBuf,
         output_project: PathBuf,
         session_hit: bool,
-        seconds: f64,
-    },
-    Analyzed {
-        semantic_rows: usize,
-        occurrence_rows: usize,
-        body_rows: usize,
         seconds: f64,
     },
 }

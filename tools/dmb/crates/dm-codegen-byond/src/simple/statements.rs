@@ -589,6 +589,16 @@ impl Compiler<'_> {
         let result = self.expression(expr, statement);
         self.discarded_call_root = previous;
         result?;
+        // A membership test whose value nobody reads only sets the flag: DreamMaker emits `IsIn` with no GetFlag and no
+        // Pop (`x = a in L` as a statement, dm.exe 516.1687).
+        let items = &self.result.code.items;
+        if items.len() >= 2
+            && matches!(&items[items.len() - 1], CodeItem::Instruction(i) if i.opcode == opcode::GET_FLAG)
+            && matches!(&items[items.len() - 2], CodeItem::Instruction(i) if i.opcode == 0xa9)
+        {
+            self.result.code.items.pop();
+            return Ok(());
+        }
         if matches!(self.result.code.items.last(), Some(CodeItem::Instruction(instruction)) if instruction.opcode == 0x2a)
         {
             // CallStatement skips one raw word. A source marker must never be

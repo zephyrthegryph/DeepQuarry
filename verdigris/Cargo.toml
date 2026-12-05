@@ -64,6 +64,37 @@ lto = false
 debug = "line-tables-only"
 incremental = true
 
+# The profile the local test server's DLL is built with (VERDIGRIS_PROFILE=server, set by tools/test_server.sh; tools/build/build.ts
+# VerdigrisServerTarget): full opt-level 3 for the whole workspace so the playtest runs at production speed, but no LTO, line-table debug info,
+# 16 codegen units and incremental, so an edit relinks in a minute or two, not ~17 min. panic stays "unwind" (panic_safe needs it).
+# Production, CI, benchmarks and the GCP deploy keep `release`.
+[profile.server]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+incremental = true
+debug = "line-tables-only"
+split-debuginfo = "off"
+
 [profile.dev]
 debug = "full"
 opt-level = 0
+
+# The profile lanes use for the DLL that test worlds load (tools/build/build.ts VerdigrisLaneTarget; AGENTS.md section 4): no LTO,
+# line-table debug info, many codegen units and incremental, so an edit rebuilds in tens of seconds, not minutes. The workspace
+# crates are optimised enough for gas simulations in tests; dependencies get full optimisation (built once per target dir).
+# Production, CI, the server and benchmarks keep `release` (thin LTO).
+[profile.lane]
+inherits = "release"
+opt-level = 2
+lto = false
+debug = "line-tables-only"
+split-debuginfo = "off"
+incremental = true
+codegen-units = 256
+
+[profile.lane.package."*"]
+opt-level = 3
+codegen-units = 16
+incremental = false

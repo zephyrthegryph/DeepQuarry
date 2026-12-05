@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "A floating window now docks only when you drop it with the pointer right on the seam between the map and the side panes, instead of whenever most of it overlapped the panes."

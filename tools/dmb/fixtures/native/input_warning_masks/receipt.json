@@ -21,13 +21,13 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\matrix.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\matrix.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.3168669999577105,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\byond.log",
         "diagnostics": [
           {
             "file": "matrix.dm",
@@ -130,7 +130,7 @@
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\matrix.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\matrix\\matrix.dmb",
           "bytes": 17275,
           "sha256": "1976beb24c0bb0c78753d5056ab9703736bbadcca6a5105922335256ddabce48"
         },
@@ -151,7 +151,7 @@
     "timed_out": false,
     "seconds": 0.2025190000422299,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\input-warning-masks-20261010-final\\version.log",
     "diagnostics": [],
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   }

@@ -1,7 +1,7 @@
 /mob/CanPass(atom/movable/mover, turf/target)
 	if(ismob(mover))
 		var/mob/moving_mob = mover
-		if ((sparse_get(src, other_mobs) && sparse_get(moving_mob, other_mobs)))
+		if ((STATE_GET(src, mob_misc, other_mobs) && STATE_GET(moving_mob, mob_misc, other_mobs)))
 			return TRUE
 		if(is_shifted && (abs(pixel_x) >= 8 || abs(pixel_y) >= 8))
 			// they're wallflowering, let 'em through
@@ -115,14 +115,12 @@ default behaviour is:
 					return
 
 			forceMove(tmob.loc)
-			//CHOMPSTATION Edit - Making macro/micro step mechanics mandatory again for balance, but removing the fetish aspects if pref denied.
 			//There's nothing fetishistic about politely stepping past someone.
 			// In case of micros, we don't swap positions; instead occupying the same square!
 			if(handle_micro_bump_helping(tmob))
 				now_pushing = FALSE
 				return
 			// TODO - Check if we need to do something about the slime.UpdateFeed() we are skipping below.
-			// CHOMPSTATION Edit - End
 			tmob.forceMove(oldloc)
 			now_pushing = FALSE
 			return
@@ -157,10 +155,9 @@ default behaviour is:
 			if(handle_micro_bump_other(tmob, 0, stance)) return
 		else
 			if(handle_micro_bump_other(tmob, 1, stance)) return
-		// CHOMPSTATION edit end
 		if(ishuman(tmob) && (tmob.has_mutation(FAT)))
 			if(prob(40) && !(src.has_mutation(FAT)))
-				to_chat(src, span_danger("You fail to push [tmob]'s fat ass out of the way."))
+				to_chat(src, span_danger("You fail to push [tmob]'s fat ass out of the way."), type = MESSAGE_TYPE_WARNING)
 				now_pushing = FALSE
 				return
 		if(tmob.get_equipped_item(SLOT_ID_HAND_R) && istype(tmob.get_equipped_item(SLOT_ID_HAND_R), /obj/item/shield/riot))
@@ -180,7 +177,7 @@ default behaviour is:
 	now_pushing = FALSE
 	. = ..()
 	if (!istype(AM, /atom/movable) || AM.anchored)
-		if(((has_status(STAT_CONFUSED) || is_blind()) && stat == CONSCIOUS && prob(50) && m_intent==I_RUN) || stat_value(src, STAT_FLYING))
+		if(((has_status(STAT_CONFUSED) || is_blind()) && stat == CONSCIOUS && prob(50) && m_intent==I_RUN) || src.flying)
 			AM.stumble_into(src)
 		return
 	if (!now_pushing)
@@ -241,7 +238,7 @@ default behaviour is:
 // Almost all of this handles pulling movables behind us
 /mob/living/Move(atom/newloc, direct, movetime)
 	var/obj/buckled = src?.buckled_to()
-	if(buckled && !sparse_get_or(src, skip_buckled_move_redirect, FALSE) && buckled.loc != newloc) //not updating position
+	if(buckled && !STATE_GET(src, mob_misc, skip_buckled_move_redirect) && buckled.loc != newloc) //not updating position
 		if(!buckled.anchored && buckle_of(buckled).movable)
 			return buckled.Move(newloc, direct)
 		else
@@ -265,26 +262,40 @@ default behaviour is:
 	if(pulledby && moving_diagonally != FIRST_DIAG_STEP && get_dist(src, pulledby) > 1) //seperated from our puller and not in the middle of a diagonal move
 		pulledby.stop_pulling()
 
+	// An open cell grid of something not carried: still in reach, it is drawn again over the holder (it is anchored to where the viewer stands); out of
+	// reach, it closes.
 	if(s_active && !(s_active in contents) && get_turf(s_active) != get_turf(src))	//check !( s_active in contents ) first so we hopefully don't have to call get_turf() so much.
-		s_active.close(src)
+		var/datum/cell_grid_view/V = cell_grid_view_of(s_active, src)
+		if(V && !V.carried() && s_active.Adjacent(src))
+			V.layout()
+		else
+			cell_grid_close(s_active, src)
 
 /mob/living/proc/dragged(mob/living/dragger, oldloc, forced)
 	var/area/A = get_area(src)
 	if(forced || (lying && !src?.buckled_to() && pull_damage() && A.get_gravity() && (prob(injury_load(INJURY_CATEGORY_PHYSICAL) * 200 / max(1, get_endurance())))))
 		injure(INJURY_BLUNT, 2, null, dragger)
-		act_message(src, null, others = span_danger("%U%'s [HAS_SYNTHETIC_BIOLOGY(src) ? "state" : "wounds"] worsen terribly from being dragged!"), runemessage = "is dragged, wounds worsening!")
+		act_message(src, null, others = span_danger("%U%'s [HAS_SYNTHETIC_BIOLOGY(src) ? "state" : "wounds"] worsen terribly from being dragged!"), runemessage = "is dragged, wounds worsening!", chat_type = MESSAGE_TYPE_WARNING)
 		return TRUE
 
 /mob/living/Moved(atom/oldloc, direct, forced, movetime)
 	. = ..()
+	MOVE_COST_BEGIN(living_started)
+	MOVE_COST_BEGIN(publish_started)
 	PUBLISH_CHANGE(src, MOB_KEY_LOC)
+	MOVE_COST_END(MOVE_COST_LIVING_PUBLISH, publish_started)
+	MOVE_COST_BEGIN(air_started)
+	air_check_moved()
+	MOVE_COST_END(MOVE_COST_LIVING_AIR, air_started)
 	// A low-priority mob placed after it was made in nullspace joins its z-level's presence
 	// (z-level changes after that come through onTransitZ()).
-	if(low_priority && !sparse_get_or(src, life_z, 0))
+	if(low_priority && !STATE_GET(src, living_misc, life_z))
 		life_update_relevance()
+	MOVE_COST_BEGIN(foot_started)
 	handle_footstep(loc)
 	if(!forced && movetime /* && !is_incorporeal()*/)
 		SSmotiontracker?.ping(src) // ? in case this runs before GLOB is set up (turf enter gravity).
+	MOVE_COST_END(MOVE_COST_LIVING_FOOT, foot_started)
 	if(is_shifted)
 		set_is_shifted(FALSE)
 		set_pixel_x(default_pixel_x)
@@ -292,6 +303,7 @@ default behaviour is:
 		set_layer(initial(layer))
 		set_plane(initial(plane))
 
+	MOVE_COST_BEGIN(pull_started)
 	var/atom/movable/pulling = src?.pulling_target()
 	if(pulling) // we were pulling a thing and didn't lose it during our move.
 		var/pull_dir = get_dir(src, pulling)
@@ -315,15 +327,19 @@ default behaviour is:
 				if(get_dist(src, pulling) > 1) // the pullee couldn't keep up
 					stop_pulling()
 
+	MOVE_COST_END(MOVE_COST_LIVING_PULL, pull_started)
+	MOVE_COST_BEGIN(after_started)
 	if(!isturf(loc))
+		MOVE_COST_END(MOVE_COST_LIVING_AFTER, after_started)
+		MOVE_COST_END(MOVE_COST_LIVING, living_started)
 		return
 	else if(lastarea?.get_gravity() == 0)
 		inertial_drift()
-	else if(stat_value(src, STAT_FLYING))
+	else if(flying)
 		inertial_drift()
 		make_floating(1)
 	else if(!isspace(loc))
-		sparse_set_or(src, inertia_dir, 0, 0)
+		STATE_SET(src, mob_misc, inertia_dir, 0)
 		make_floating(0)
 	if(status_flags & HIDING)
 		set_layer(HIDING_LAYER)
@@ -334,11 +350,13 @@ default behaviour is:
 	var/turf/new_turf = loc
 	if(istype(old_turf) && old_turf.is_outdoors() != new_turf.is_outdoors())
 		update_client_color()
+	MOVE_COST_END(MOVE_COST_LIVING_AFTER, after_started)
+	MOVE_COST_END(MOVE_COST_LIVING, living_started)
 
 /mob/living/proc/inertial_drift()
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
 		if(Process_Spacemove(1))
-			sparse_set_or(src, inertia_dir, 0, 0)
+			STATE_SET(src, mob_misc, inertia_dir, 0)
 			return
 
 		after(src, 0.5 SECONDS, PROC_REF(handle_inertial_drift), with = list(loc))
@@ -347,7 +365,7 @@ default behaviour is:
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!anchored && !src?.pulled_by_mob() && loc == locthen)
-		var/stepdir = sparse_get_or(src, inertia_dir, 0) || last_move
+		var/stepdir = STATE_GET(src, mob_misc, inertia_dir) || STATE_PEEK(src, movement_log, last_move)
 		if(!stepdir)
 			return
 		var/turf/T = get_step(src, stepdir)
@@ -355,5 +373,8 @@ default behaviour is:
 			return
 		Move(T, stepdir, 5)
 
+/// The step's sound, played by the footstep capability (code/content/behaviours/footstep.dm) when the mob has it, type-declared or granted: a direct call, no moved notice per step.
 /mob/living/proc/handle_footstep(turf/T)
-	return FALSE
+	var/datum/capability/footstep/F = cap_of(src, CAP_FOOTSTEP)
+	if(F)
+		F.footstep_moved(src)

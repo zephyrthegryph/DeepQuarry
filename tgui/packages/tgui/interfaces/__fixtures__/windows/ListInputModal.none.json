@@ -1,0 +1,9 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "",
+	"items": [],
+	"message": "Nothing here to pick.",
+	"title": "Pick",
+	"timeout": null
+}

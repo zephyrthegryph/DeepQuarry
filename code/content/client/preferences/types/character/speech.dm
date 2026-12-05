@@ -1,4 +1,4 @@
-// DQ-migrated: custom speech + custom species name prefs.
+// migrated: custom speech + custom species name prefs.
 // custom_heat/custom_cold remain as lists in the legacy var because they
 // hold variable-count multiline messages — that composite shape doesn't
 // fit the value-pref model cleanly. Will revisit in the composite-data
@@ -11,6 +11,7 @@
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "custom_say"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = 12
 
@@ -29,6 +30,7 @@
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "custom_whisper"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = 12
 
@@ -47,6 +49,7 @@
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "custom_ask"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = 12
 
@@ -65,6 +68,7 @@
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "custom_exclaim"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = 12
 

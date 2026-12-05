@@ -165,7 +165,7 @@ pub fn generate_station_layout(request: &LayoutRequest) -> Result<StationLayout,
     // because one randomized center/claim arrangement cannot expose every
     // required room frontage. Retry a bounded deterministic sequence while
     // retaining the caller's public seed in the result.
-    let attempts = std::env::var("DQ_LAYOUT_ATTEMPTS")
+    let attempts = std::env::var("LAYOUT_ATTEMPTS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(8)

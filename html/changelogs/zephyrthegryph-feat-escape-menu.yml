@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Escape opens a menu with Game options, Character setup, Keybindings, display and graphics settings, the volume mixer, the wiki, Resume and Disconnect."
+  - qol: "Escape first cancels what you are doing: aiming, gun aim mode, throw mode, the interaction menu or an admin's spawn placement mode."
+  - qol: "The Escape menu key is a keybinding row (Client) and can be rebound."

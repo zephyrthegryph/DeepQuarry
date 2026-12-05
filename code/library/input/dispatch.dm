@@ -17,11 +17,11 @@
 	log_admin(report)
 	message_admins(report)
 
-/// The click limits (a minute's and a second's worth), the open interaction menu closing and the click notice on the client's mob.
+/// The click limits (a minute's and a second's worth) and the click notice on the client's mob.
 /client/input_click_allowed(atom/object, atom/location, control, params)
 	var/mcl = CONFIG_GET(number/minute_click_limit)
 	if (!check_rights_for(src, R_HOLDER) && mcl)
-		var/minute = round(world.time, 600)
+		var/minute = round(world.time, 1 MINUTES)
 
 		if (!clicklimiter)
 			clicklimiter = new(LIMITER_SIZE)
@@ -39,12 +39,12 @@
 
 				msg += " Administrators have been informed."
 				log_and_message_admins("Has hit the per-minute click limit of [mcl] clicks in a given game minute", src)
-			to_chat(src, span_danger("[msg]"))
+			to_chat(src, span_danger("[msg]"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 	var/scl = CONFIG_GET(number/second_click_limit)
 	if (!check_rights_for(src, R_HOLDER) && scl)
-		var/second = round(world.time, 10)
+		var/second = round(world.time, 1 SECONDS)
 		if (!clicklimiter)
 			clicklimiter = new(LIMITER_SIZE)
 
@@ -55,15 +55,11 @@
 		clicklimiter[SECOND_COUNT] += 1
 
 		if (clicklimiter[SECOND_COUNT] > scl)
-			to_chat(src, span_danger("Your previous click was ignored because you've done too many in a second"))
+			to_chat(src, span_danger("Your previous click was ignored because you've done too many in a second"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
-	// Any click on the map dismisses an open interaction menu, as one dismisses BYOND's native popup
-	// (a right-click then opens the new one).
-	if(interaction_menu?.visible)
-		interaction_menu.hide()
 	// Clients cannot be hooked: the click event is emitted on the client's mob.
 	if(mob)
-		PUBLISH_LEGACY(mob, /datum/notice/client_click, object, location, control, params, mob)
+		PUBLISH(mob, client_click, target_ = object, location = location, control = control, params = params, user = mob)
 	return TRUE
 
 /// In build mode a drag on the map is the builder's.
@@ -102,7 +98,7 @@
 /datum/op_topic_token_ok(mob/actor, token)
 	if(!istext(token) || !length(token))
 		return FALSE
-	return token == op_topic_token_held(actor)
+	return token_matches(token, op_topic_token_held(actor))
 
 /// The token `actor` holds for admin links: their own holder's, or the world's when they have no holder.
 /datum/proc/op_topic_token_held(mob/actor)

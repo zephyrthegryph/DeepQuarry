@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		asks(/datum/prompt/choice, fields = list("title" = "Vac Settings", "question" = computed(PROC_REF(settings_question)), "choices" = computed(PROC_REF(settings_choices)), "timeout" = 0), when = PROC_REF(has_output)),
 		then(PROC_REF(setting_chosen)))
 	// the old object verb
-	op("sprites", menu(), label("Toggle Vac-Pack Sprites"), needs(carried()),
+	op("sprites", menu(button = "Toggle Vac-Pack Sprites"), label("Toggle Vac-Pack Sprites"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("title" = "Vac-Pack Visibility Options", "question" = "Vac-Pack Visibility Options", "choices" = list("Show Pack", "Show Tube", "Hidden"), "timeout" = 0)),
 		then(PROC_REF(visibility_chosen)))
 	ref_one(nameof(vac_owner), /mob/living)
@@ -118,12 +118,9 @@ CAPABILITIES(/obj/item/vac_attachment)
 			to_chat(user, span_warning("Trash bag not found. Shutting down."))
 			return
 		var/obj/item/storage/bag/trash/B = output_atom
-		var/total_storage_space = 0
-		for(var/obj/item/thing in contents_of(B))//no more leniency on this one. We check it all. B
-			total_storage_space += thing.get_storage_cost()
-			if(total_storage_space >= B.max_storage_space)
-				to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
-				return
+		if(!cell_grid_free_cells(B))
+			to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
+			return
 	if(istype(output_atom, /obj/item/dogborg/sleeper))
 		var/obj/item/dogborg/sleeper/B = output_atom
 		if(LAZYLEN(B.contents) >= B.max_item_count)
@@ -216,7 +213,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 					continue
 				if(istype(output_atom,/obj/item/storage/bag/trash))
 					var/obj/item/storage/bag/trash/B = output_atom
-					if(LAZYLEN(B.contents) >= B.max_storage_space)
+					if(!cell_grid_free_cells(B))
 						to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
 						break
 				sucklimit -= 1
@@ -336,7 +333,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 			if(!target_storage.insert_refusal(target_item, user))
 				return TRUE
 		else//if it's not a trash bag, it's a vorebelly or borg belly. Check trash eat
-			if(is_type_in_list(target_item, GLOB.edible_trash) && sparse_get_or(target_item, trash_eatable, TRUE) && !is_type_in_list(target_item, GLOB.item_vore_blacklist))
+			if(edible_trash_item(target_item) && STATE_PEEK(target_item, item_misc, trash_eatable) && !is_type_in_list(target_item, GLOB.item_vore_blacklist))
 				return TRUE
 			if(isliving(user))
 				var/mob/living/trashcheck = user
@@ -347,11 +344,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		if(caneat.vore_prefs.devourable && caneat.vore_prefs.can_be_drop_prey)
 			if(istype(output_atom, /obj/item/storage))//check if a mob holder's gonna fit there!
 				var/obj/item/storage/target_storage = output_atom
-				var/total_storage_space = ITEMSIZE_COST_SMALL
-				target_storage.latent_materialize_all() // a walk needs real things (C5)
-				for(var/obj/item/thing in contents_of(target_storage)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
-					total_storage_space += thing.get_storage_cost()
-				if(total_storage_space > target_storage.max_storage_space)
+				if(!cell_grid_free_cells(target_storage))
 					return FALSE
 			return TRUE
 	return FALSE

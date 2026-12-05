@@ -1,6 +1,9 @@
 /// converted unit test, maybe should be fully refactored
 /// MIGHT REQUIRE BIGGER REWORK
 
+/// get_worn_icon_state() reports the worn-icon data it built for a human (under UNIT_TESTS only): the test above reads it.
+ACTION(unittest_data, data_, FIXED, notice = /datum/notice/unittest_data)
+
 /// Test that checks if all clothing is valid
 /datum/unit_test/all_clothing_shall_be_valid
 	is_sweep_test = TRUE
@@ -72,9 +75,9 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 /datum/unit_test/all_clothing_shall_be_valid/proc/test_clothing(obj/item/clothing/C,obj/storage)
 	var/failed = FALSE
 
-	// Constraint parity (moved here from dq_constraint_parity/suit_storage so
+	// Constraint parity (moved here from constraint_parity/suit_storage so
 	// every clothing type is built once): no new suit storage.
-	if(dq_parity_gained_suit_storage(C))
+	if(parity_gained_suit_storage(C))
 		TEST_FAIL("[C.type] has suit storage now; it had none")
 
 	// Do not test base-types
@@ -96,7 +99,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 	#ifdef UNIT_TESTS
 	// Dress the shared per-species test humans with this item and check they get worn art.
 	// An entire signal just for unittests had to be made for this (/datum/notice/unittest_data, emitted from
-	// /obj/item/proc/get_worn_icon_state in code/game/objects/items.dm under #ifdef UNIT_TESTS).
+	// /obj/item/proc/get_worn_icon_state in code/domains/world_model/obj/items.dm under #ifdef UNIT_TESTS).
 	//
 	// This exercises set_species (done once, up-front in Run) + equip-to-slot + the worn-icon signal
 	// path for real on every clothing item across a representative spread of species. It is falsifiable:
@@ -113,7 +116,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 		// dressed on the human only (one equip instead of three). Vox/Teshari are
 		// dressed only when the item names them in an include list.
 		var/list/body_types = list(SPECIES_HUMAN)
-		var/list/fits = dq_fit_bodytypes(C)
+		var/list/fits = fit_bodytypes(C)
 		if(length(fits))
 			if(fits[1] == "exclude")
 				if(SPECIES_HUMAN in fits)

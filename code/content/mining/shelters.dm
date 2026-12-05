@@ -400,7 +400,7 @@
 
 /datum/map_template/shelter/New()
 	. = ..()
-	blacklisted_turfs = typecacheof(list(/turf/unsimulated))
+	blacklisted_turfs = typecacheof(list(/turf/open/fixed))
 	banned_areas = typecacheof(/area/shuttle)
 	banned_objects = list()
 
@@ -433,9 +433,12 @@
 
 /datum/map_template/shelter/proc/add_roof(turf/deploy_location)
 	var/affected = get_affected_turfs(deploy_location, centered=TRUE)
+	var/list/types = list()
 	for(var/turf/T in affected)
 		if(isopenspace(T))
-			T.ChangeTurf(/turf/simulated/shuttle/floor/voidcraft)
+			types[T] = /turf/simulated/shuttle/floor/voidcraft
+	if(length(types))
+		place_turfs(types, clear = FALSE, label = "shelter roof")
 
 /datum/map_template/shelter/proc/annihilate_plants(turf/deploy_location)
 	var/deleted_atoms = 0
@@ -445,17 +448,6 @@
 			++deleted_atoms
 			consume(AM)
 	admin_notice(span_danger("Annihilated [deleted_atoms] plants."), R_DEBUG)
-
-/// A deployed shelter finished loading around (x, y, z): its lighting is built.
-/datum/map_template/shelter/proc/shelter_loaded(x, y, z, ok)
-	var/turf/deploy_location = locate(x, y, z)
-	if(ok && deploy_location)
-		update_lighting(deploy_location)
-
-/datum/map_template/shelter/proc/update_lighting(turf/deploy_location)
-	var/affected = get_affected_turfs(deploy_location, centered=TRUE)
-	for(var/turf/T in affected)
-		T.lighting_build_overlay()
 
 /datum/map_template/shelter/alpha
 	name = "Shelter Alpha"

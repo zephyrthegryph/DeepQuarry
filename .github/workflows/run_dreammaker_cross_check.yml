@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      DQ_DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
+      DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
 
     steps:
       - uses: actions/checkout@v6.0.2

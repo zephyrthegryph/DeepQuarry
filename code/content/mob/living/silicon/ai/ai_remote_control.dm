@@ -66,7 +66,7 @@
 			if(LAZYLEN(target.vore_organs))
 				set_vore_selected(target, target.vore_organs[1])
 		src.copy_vore_prefs_to_mob(target)
-		sparse_ref_set(src, teleop, target) // So the AI 'hears' messages near its core.
+		STATE_REF_SET(src, mob_misc, teleop, target) // So the AI 'hears' messages near its core.
 		target.post_deploy()
 
 /// Picking a shell to deploy to. A cancel aborts deployment.
@@ -77,8 +77,6 @@
 	deploy_to_shell(A.answer.value, TRUE)
 
 /mob/living/silicon/ai/proc/deploy_to_shell_act()
-	set category = VERB_CAT_AI_COMMANDS
-	set name = "Deploy to Shell"
 	deploy_to_shell() // This is so the AI is not prompted with a list of all mobs when using the 'real' proc.
 
 /mob/living/silicon/ai/proc/disconnect_shell(message = "Your remote connection has been reset!")

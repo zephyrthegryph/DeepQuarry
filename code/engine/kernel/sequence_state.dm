@@ -43,6 +43,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 	/// When the member's one rewake timer goes off (the soonest due), or 0 when none is armed.
 	var/rewake_next = 0
 
+SCHEMA(/datum/seq_state, last_at, num())
+
 /// A list of `n` sleep bits, all clear.
 /proc/seq_words(n)
 	. = new /list(SEQ_WORD(max(n, 1)))

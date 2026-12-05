@@ -130,8 +130,8 @@
 	name = "Belt of Holding"
 	desc = "Can hold more than you'd expect."
 	icon_state = "ems"
-	storage_slots = 14	// Twice the capacity of a typical belt.
-	max_storage_space = ITEMSIZE_COST_NORMAL * 14
+	grid_w = 12
+	grid_h = 4
 
 
 /datum/technomancer/equipment/thermals

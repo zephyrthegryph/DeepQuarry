@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Game Options now sizes its window to each tab, width and height, when you switch tabs (a window you dragged keeps its size, and is only grown if a tab needs more room)"
+  - rscdel: "Removed the chat settings: the chat's settings panel (gear), chat tab editing, highlights, fonts, limits, export and import, and the admin Chat group in Game Options (attack logs, prayers, radio, remote LOOC, deadchat, OOC colour). The chat runs on the defaults"

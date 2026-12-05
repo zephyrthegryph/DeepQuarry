@@ -4,7 +4,7 @@
 //! `var/list/foo = list()` (or `new/list`, `new()`, `list/foo[4]`) in a type body runs once per
 //! instance at creation, so every instance gets its own list even if it never uses it. A declaration
 //! that really is per-instance and non-empty carries `// ALLOW(instance_list): <reason>`; legacy ones
-//! live in `tools/ci/instance_list_baseline.txt`. Singletons (`dm::singletons`) are exempt; unit
+//! were baselined once; none remain (a hard ban). Singletons (`dm::singletons`) are exempt; unit
 //! tests, benchmarks and the vendored TGS DMAPI are exempt by path (`[lint.instance_list]` in
 //! `tools/ci/lint_scopes.toml`, the old `allow_annotations.exempt_path()`).
 //!
@@ -19,8 +19,8 @@
 //!   type header or a top-level proc;
 //! * at depth 0 the shared-modifier test is a substring test on the modifier text
 //!   (`var/staticky/list/x` counts as `static`), inside a type body it is an exact segment test;
-//! * `GLOBAL_DATUM_INIT` singletons are never found (see `dm::singletons`): only the two root prefixes
-//!   exempt a singleton.
+//! * a singleton (`dm::singletons`) is exempt: a type under the two root prefixes, the type a `SYSTEM_DEF` or a
+//!   `GLOBAL_DATUM_INIT(name, /type, new...)` makes the one instance of.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -37,7 +37,6 @@ use crate::tree::{Select, SourceFile};
 use crate::{pat, pat_match};
 use crate::util::{py_rstrip, py_strip};
 
-const BASELINE: &str = "tools/ci/instance_list_baseline.txt";
 const LINT: &str = "instance_list";
 const SHARED_MODS: &[&str] = &["static", "global", "const"];
 
@@ -49,18 +48,10 @@ static META: Meta = Meta {
     // os.walk: dot-files and dot-directories included.
     select: Select { roots: &[("code", "dm")], hidden: true },
     scan: ScanKind::Tree,
-    policy: Policy::Sites {
-        baseline: BASELINE,
-        header: &[
-            "Per-instance list declarations not yet reasoned about (tools/ci/instance_list_lint.py).",
-            "rule<TAB>file<TAB>normalized line. Shrink-only: convert (AGENTS.md 3a) or give a real",
-            "`// ALLOW(instance_list): <reason>`, then `python tools/ci/instance_list_lint.py --update`.",
-        ],
-        banned: &[],
-    },
+    policy: Policy::Hard,
     rules: &[RuleMeta {
         name: "instance_list",
-        hint: "allocates a list per instance: use a static var or getter (constant table), a lazy list (usually empty) or a shared copy-on-write list (AGENTS.md 3a); if it really is per-instance and always filled, mark it `// ALLOW(instance_list): <reason>`",
+        hint: "allocates a list per instance: use a static var or getter (constant table), a lazy list (usually empty) or a starting list (`per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE)`, AGENTS.md 3a); if it really is per-instance and always filled, mark it `// ALLOW(instance_list): <reason>`",
     }],
     allow: &["instance_list"],
     lists: &[],
@@ -187,14 +178,14 @@ fn scan_decls(f: &SourceFile) -> Vec<(String, String, usize)> {
 
 /// One file's contribution: its per-instance list declarations and the `GLOBAL_DATUM_INIT` types
 /// it creates.
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct Facts {
     decls: Vec<(String, String, u32)>,
     globals: Vec<String>,
 }
 
 /// One file's declarations that survive the singleton and ALLOW questions.
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct Judged {
     decls: Vec<(String, String, u32)>,
     uses: Vec<AllowUse>,
@@ -206,8 +197,7 @@ fn facts_of(f: &SourceFile) -> Facts {
     if f.rel.starts_with("code/") {
         let text = f.raw().text.as_str();
         if text.contains("GLOBAL_DATUM_INIT") {
-            // The trailing `\x08` is the Python's literal backspace (see `dm::singletons`).
-            for m in pat!(r"GLOBAL_DATUM_INIT\(\s*\w+\s*,\s*(/[\w/]+)\s*,\s*new\x08").captures_iter(text) {
+            for m in pat!(r"GLOBAL_DATUM_INIT\(\s*\w+\s*,\s*(/[\w/]+)\s*,\s*new\b").captures_iter(text) {
                 globals.push(m.s(1).to_string());
             }
         }
@@ -233,8 +223,7 @@ impl Lint for InstanceList {
     fn scan_tree(&self, cx: &Cx, out: &mut Sink) {
         let all = cx.all_files();
         let facts: Vec<Facts> = oi::sharded_facts("instance-list-facts", &all, facts_of);
-        // `singleton_types`: the exact types a `GLOBAL_DATUM_INIT(...)` creates anywhere under `code/`
-        // (never `/datum`); only the two root prefixes ever exempt one in practice (see its docs).
+        // `singleton_types`: the exact types a `GLOBAL_DATUM_INIT(...)` or `SYSTEM_DEF` creates anywhere under `code/` (never `/datum`).
         let mut globals: BTreeSet<String> = BTreeSet::new();
         for x in &facts {
             globals.extend(x.globals.iter().cloned());
@@ -283,7 +272,7 @@ impl Lint for InstanceList {
     }
 
     fn parity(&self) -> Option<Parity> {
-        let mut p = Parity::ratchet(&["tools/ci/instance_list_lint.py"], &[BASELINE]);
+        let mut p = Parity::ratchet(&["tools/ci/instance_list_lint.py"], &[]);
         p.update = Some(&["tools/ci/instance_list_lint.py", "--update"]);
         p.seed = Some(&["tools/ci/instance_list_lint.py", "--seed"]);
         Some(p)

@@ -169,7 +169,7 @@ MSG_DEF_SELF(fishing/already_cast, span_notice("You can only cast one line at a 
 			var/mob/living/L = fished
 			if(prob(rand(L.mob_size) + 10) && R.line_break)
 				R.set_strung(FALSE)
-				user.visible_message(span_danger("\The [R]'s string snaps!"))
+				user.visible_message(span_danger("\The [R]'s string snaps!"), chat_type = MESSAGE_TYPE_WARNING)
 			if(prob(33))	// Dead on hook. Good for food, not so much for live catch.
 				L.death()
 		to_chat(user,span_notice("You fish out \the [fished] from the water with [P.name]!"))
@@ -228,6 +228,9 @@ GLOBAL_LIST_INIT(indoor_fishing_junk_list, list(
 		))
 
 /turf/simulated/floor/water/indoors
+	oxygen = MOLES_O2STANDARD
+	nitrogen = MOLES_N2STANDARD
+	initial_temperature = T20C
 	min_fishing_time = 33
 	max_fishing_time = 99
 
@@ -240,6 +243,9 @@ GLOBAL_LIST_INIT(indoor_fishing_junk_list, list(
 		fishing_loot = GLOB.indoor_fishing_chance_list
 
 /turf/simulated/floor/water/deep/indoors
+	oxygen = MOLES_O2STANDARD
+	nitrogen = MOLES_N2STANDARD
+	initial_temperature = T20C
 	min_fishing_time = 33
 	max_fishing_time = 99
 

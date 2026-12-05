@@ -4,16 +4,7 @@
 
 	var/dynamic_lighting = TRUE
 
-	var/tmp/lighting_corners_initialised = FALSE
-
 	var/tmp/outdoors_adjacent = FALSE
-	///Our lighting object.
-	var/tmp/datum/lighting_object/lighting_object
-	///Lighting Corner datums.
-	var/tmp/datum/lighting_corner/lighting_corner_NE
-	var/tmp/datum/lighting_corner/lighting_corner_SE
-	var/tmp/datum/lighting_corner/lighting_corner_SW
-	var/tmp/datum/lighting_corner/lighting_corner_NW
 
 	///Which directions does this turf block the vision of, taking into account both the turf's opacity and the movable opacity_sources.
 	var/directional_opacity = NONE
@@ -21,75 +12,35 @@
 	/// A relation list view (REL_LIST below): each opaque movable adds and removes itself on move, and a deleted one leaves it.
 	var/list/atom/movable/opacity_sources
 
-// Causes any affecting light sources to be queued for a visibility update, for example a door got opened.
+// Opacity changed on this turf (a door opened, a wall built): the glowing lights whose reach covers it walk their reach again, and the corner layer samples it again.
 /turf/proc/reconsider_lights()
-	lighting_corner_NE?.vis_update()
-	lighting_corner_SE?.vis_update()
-	lighting_corner_SW?.vis_update()
-	lighting_corner_NW?.vis_update()
+	client_glow_reconsider(src) // the lights in reach recompute their reach at the next lighting step (client_shadow.dm)
+	lighting_smooth_dirty_turf(src) // this turf is sampled again (a wall takes no light, an opened door takes it)
 
-/turf/proc/lighting_clear_overlay()
-	if(lighting_object)
-		// qdel() is deferred. Remove the appearance synchronously so callers that
-		// snapshot this turf's underlays (notably shuttle landing) cannot preserve
-		// a stale lighting gradient as part of the turf's permanent appearance.
-		lighting_object.removefromturf()
-		spent(lighting_object, force = TRUE)
+/// This turf's lighting tiles among its underlays (its corner gradient, its walls tile, its white tile): what a snapshot of the turf's appearance leaves out.
+/turf/proc/lighting_underlays()
+	. = list()
+	for(var/mutable_appearance/U as anything in underlays)
+		if(U.icon == LIGHTING_ICON)
+			. += U
 
-/// A copy of this turf's underlays without its lighting underlay: what a snapshot of the turf's appearance keeps. The lighting object stays.
+/// A copy of this turf's underlays without its lighting tiles: what a snapshot of the turf's appearance keeps (a gradient kept in it would come back stale).
 /turf/proc/underlays_without_lighting()
-	if(!lighting_object)
-		return underlays.Copy()
-	lighting_object.removefromturf()
-	. = underlays.Copy()
-	lighting_object.addtoturf()
+	return underlays - lighting_underlays()
 
-/// Replaces this turf's underlays with a snapshot, keeping its lighting underlay.
+/// Replaces this turf's underlays with a snapshot, keeping its own lighting tiles.
 /turf/proc/set_underlays_keeping_lighting(list/snapshot)
+	var/list/lit = lighting_underlays()
 	underlays = snapshot.Copy()
-	lighting_object?.addtoturf()
+	underlays += lit
 
-// Builds a lighting object for us, but only if our area is dynamic.
-/turf/proc/lighting_build_overlay()
-	if(!has_dynamic_lighting())
-		return
-
-	lighting_clear_overlay()
-	new/datum/lighting_object(src)
-
-// Used to get a scaled lumcount.
+// Used to get a scaled lumcount: the light on the turf from the lights whose reach covers it and the sun (client_light_level.dm), plus dynamic_lumcount. A turf outside
+// dynamic lighting, or any turf before the lighting system is up, is fully lit.
 /turf/proc/get_lumcount(minlum = 0, maxlum = 1)
-	if (!lighting_object)
+	if(!SSlighting.is_initialized() || !has_dynamic_lighting())
 		return 1
+	return CLAMP01((client_light_level(src) - minlum) / (maxlum - minlum) + dynamic_lumcount)
 
-	var/totallums = 0
-	var/datum/lighting_corner/L
-	L = lighting_corner_NE
-	if (L)
-		totallums += L.lum_r + L.lum_b + L.lum_g
-	L = lighting_corner_SE
-	if (L)
-		totallums += L.lum_r + L.lum_b + L.lum_g
-	L = lighting_corner_SW
-	if (L)
-		totallums += L.lum_r + L.lum_b + L.lum_g
-	L = lighting_corner_NW
-	if (L)
-		totallums += L.lum_r + L.lum_b + L.lum_g
-
-
-	totallums /= 12 // 4 corners, each with 3 channels, get the average.
-
-	totallums = (totallums - minlum) / (maxlum - minlum)
-
-	totallums += dynamic_lumcount
-
-	return CLAMP01(totallums)
-
-// Returns a boolean whether the turf is on soft lighting.
-// Soft lighting being the threshold at which point the overlay considers
-// itself as too dark to allow sight and see_in_dark becomes useful.
-// So basically if this returns true the tile is unlit black.
 ///Proc to add movable sources of opacity on the turf and let it handle lighting code.
 /turf/proc/add_opacity_source(atom/movable/new_source)
 	rel_add(src, nameof(opacity_sources), new_source)
@@ -118,7 +69,9 @@
 	if(opacity)
 		directional_opacity = ALL_CARDINALS
 		if(. != directional_opacity)
+			sight_opacity_changed(src)
 			reconsider_lights()
+			client_glow_wall_sync()
 		return
 	directional_opacity = NONE
 	for(var/atom/movable/opacity_source as anything in opacity_sources)
@@ -127,18 +80,17 @@
 		else //If fulltile and opaque, then the whole tile blocks view, no need to continue checking.
 			directional_opacity = ALL_CARDINALS
 			break
+	if(. != directional_opacity)
+		sight_opacity_changed(src)
+		client_glow_wall_sync()
 	if(. != directional_opacity && (. == ALL_CARDINALS || directional_opacity == ALL_CARDINALS))
 		reconsider_lights() //The lighting system only cares whether the tile is fully concealed from all directions or not.
 
 
 /turf/proc/change_area(area/old_area, area/new_area)
 	reactor_area_changed()
-	if(SSlighting.is_initialized())
-		if (new_area.dynamic_lighting != old_area.dynamic_lighting)
-			if (new_area.dynamic_lighting)
-				lighting_build_overlay()
-			else
-				lighting_clear_overlay()
+	if(SSlighting.is_initialized() && new_area.dynamic_lighting != old_area.dynamic_lighting && !new_area.dynamic_lighting)
+		set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 
 /turf/proc/has_dynamic_lighting()
 	var/area/A = loc
@@ -151,7 +103,6 @@
 	for(var/obj/machinery/light/L in turf_contents_of_type(src, /obj/machinery/light))
 		L.refresh_area()
 
-// Held: corners are shared by four turfs and freed by the lighting subsystem; turfs are never destroyed.
 
 
 

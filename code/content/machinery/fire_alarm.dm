@@ -17,7 +17,7 @@ FIRE ALARM
 	use_power = USE_POWER_IDLE
 	panel_open = FALSE
 	var/seclevel
-	circuit = /obj/item/circuitboard/firealarm
+	circuit = VARIANT(/obj/item/circuitboard/firealarm)
 	var/alarms_hidden = FALSE //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/fire_alarm/soundloop // Soundloops
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 	if(seclevel)
 		look.glow("overlay_[seclevel]")
 	if(!detecting)
-		look.glow(GLOW(4, 0.9, "#ff0000"))
+		look.glow(GLOW(3, 0.5, "#ff0000"))
 	else if(seclevel)
 		look.glow(level_glow(seclevel))
 
@@ -262,6 +262,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 CAPABILITIES(/obj/machinery/partyalarm)
 	configure(uses_power(idle = 2, active = 6))
 	interface("PartyAlarm", title = "Party Button")
+	ui_shape(party_on = bool(), timing = bool(), scrambled = bool(), time = num(0, 120))
 	op("reset", ui_act("reset"), then(PROC_REF(ui_act_reset)))
 	op("alarm", ui_act("alarm"), then(PROC_REF(ui_act_alarm)))
 	op("time", ui_act("time", arg("value", num())), then(PROC_REF(ui_act_time)))
@@ -344,3 +345,34 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	if(!pixel_x && !pixel_y)
 		offset_alarm()
 	return list(pixel_x, pixel_y)
+
+/// Starts or stops one of the supermatter alarm loops ("eng", "crit" or "causality") on this alarm; the warn flag lets
+/// power_change_settle() resume it after a blackout.
+/obj/machinery/firealarm/proc/set_sm_alarm(kind, on)
+	var/datum/looping_sound/loop
+	switch(kind)
+		if("eng")
+			engwarn = on
+			loop = engalarm
+		if("crit")
+			critwarn = on
+			loop = critalarm
+		if("causality")
+			causalitywarn = on
+			loop = causality
+	if(!loop) // Mapped alarms may be reached before Initialize creates their loops.
+		return
+	if(on)
+		loop.start()
+	else
+		loop.stop()
+
+/// Every fire alarm in an engineering area on a station level: the ones the supermatter sounds.
+/proc/engineering_fire_alarms()
+	. = list()
+	for(var/type, area in GLOB.areas_by_type)
+		if(!istype(area, /area/engineering))
+			continue
+		for(var/obj/machinery/firealarm/FA in area_contents_of_type(area, /obj/machinery/firealarm))
+			if(FA.z in using_map.station_levels)
+				. += FA

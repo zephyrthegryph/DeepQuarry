@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Pressing Escape in the lobby no longer closes the lobby screen"
+  - qol: "The escape menu is now just Resume, Game options, Character setup and Disconnect"
+  - qol: "Viewport settings (icon size, scaling, text mode, fit viewport), the keybinding editor and the volume mixer are now in Game options"
+  - qol: "Removed the escape menu's Request help, Station wiki and key list buttons, which the side panel already has"

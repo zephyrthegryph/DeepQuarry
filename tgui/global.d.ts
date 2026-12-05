@@ -42,6 +42,21 @@ type ByondType = {
   windowId: string;
 
   /**
+   * The server's token for this document (set by the page shim; absent in a mock).
+   */
+  documentId?: string;
+
+  /**
+   * Records a page lifecycle breadcrumb (helpers.js). Reported with `reportBreadcrumb` in tgui/errors.
+   */
+  crumb?: (stage: string, detail?: string) => void;
+
+  /**
+   * The breadcrumbs recorded so far, oldest first. `sent` marks the ones already reported.
+   */
+  crumbs?: { stage: string; at: number; detail?: string; sent: boolean }[];
+
+  /**
    * True if javascript is running in BYOND.
    */
   IS_BYOND: boolean;

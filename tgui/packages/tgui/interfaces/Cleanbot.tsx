@@ -1,26 +1,10 @@
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Box, Button, LabeledList, Section } from 'tgui-core/components';
-import type { BooleanLike } from 'tgui-core/react';
-
-type Data = {
-  on: BooleanLike;
-  open: BooleanLike;
-  locked: BooleanLike;
-  patrol: BooleanLike;
-  vocal: BooleanLike;
-  wet_floors: BooleanLike;
-  spray_blood: BooleanLike;
-  version: string;
-  blood: BooleanLike;
-  rgbpanel: BooleanLike;
-  red_switch: BooleanLike;
-  green_switch: BooleanLike;
-  blue_switch: BooleanLike;
-};
+import type { CleanbotActions, CleanbotData } from './generated/Cleanbot';
 
 export const Cleanbot = (props) => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<CleanbotData, CleanbotActions>();
 
   const {
     on,
@@ -86,17 +70,6 @@ export const Cleanbot = (props) => {
                   {vocal ? 'On' : 'Off'}
                 </Button>
               </LabeledList.Item>
-              {/* VOREStation Edit: Not really used on Vore.*/}
-              {/* <LabeledList.Item label="Patrol">
-                <Button
-                  fluid
-                  icon={patrol ? "toggle-on" : "toggle-off"}
-                  selected={patrol}
-                  onClick={() => act("patrol")}>
-                  {patrol ? "On" : "Off"}
-                </Button>
-              </LabeledList.Item> */}
-              {/* VOREStation Edit End */}
             </LabeledList>
           </Section>
         )) ||

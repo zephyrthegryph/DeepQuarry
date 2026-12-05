@@ -1,12 +1,12 @@
 /// The actual resonator weapon constructs its real delayed field; ordinary floor bursting injures real victims and consumes only that original source.
-/datum/unit_test/om/interim_resonance_burst_cleanup
-	parent_type = /datum/unit_test/dq_p2_engine
+/datum/unit_test/engine/interim_resonance_burst_cleanup
+	parent_type = /datum/unit_test/p2_engine
 	var/with_victim = TRUE
 
-/datum/unit_test/om/interim_resonance_burst_cleanup/empty
+/datum/unit_test/engine/interim_resonance_burst_cleanup/empty
 	with_victim = FALSE
 
-/datum/unit_test/om/interim_resonance_burst_cleanup/run_gate()
+/datum/unit_test/engine/interim_resonance_burst_cleanup/run_gate()
 	var/turf/T = test_floor()
 	var/turf/actor_floor = get_step(T, EAST)
 	TEST_ASSERT(actor_floor && !actor_floor.density, "The real creator has an adjacent floor outside the actual resonance impact")
@@ -23,7 +23,7 @@
 	var/obj/item/pen/pen = allocate(/obj/item/pen, T)
 	var/list/visuals_before = turf_contents_of_type(T, /obj/effect/temp_visual/resonance_crush)
 	TEST_ASSERT(assert_resolves(actor, T, tool, GESTURE_CLICK, "resonate"), "The actual held resonator resolves its native field operation: [explain_click(actor, T, tool)]")
-	cooldown_set_end(actor, next_click, 0)
+	STATE_SET(actor, cooldowns, next_click, 0)
 	var/datum/input_event/click/click = new(actor, T, null, "mapwindow.map", "left=1")
 	input_submit(click)
 	TEST_ASSERT_EQUAL(click.result?.key, "resonate", "The actual player click selects the native resonator operation")

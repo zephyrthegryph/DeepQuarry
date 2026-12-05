@@ -137,7 +137,7 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 	specific_heat = 200
 	name = "Plasma"
 	// was "plasma" (/tg/ name); the asset on this fork is the legacy
-	// CHOMP/ZAS tile_effects.dmi whose icon_state for this gas is "phoron".
+	// FLUFF/ZAS tile_effects.dmi whose icon_state for this gas is "phoron".
 	gas_overlay = "phoron"
 	moles_visible = MOLES_GAS_VISIBLE
 	dangerous = TRUE
@@ -359,7 +359,7 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 /obj/effect/overlay/gas
 	// restored the pre-LINDA ZAS-era overlay asset (tile_effects.dmi).
 	// /tg/'s 'icons/effects/atmospherics.dmi' (with per-gas icon_states
-	// "plasma", "tritium", "freon", etc.) isn't shipped on this fork; CHOMP's
+	// "plasma", "tritium", "freon", etc.) isn't shipped on this fork; FLUFF's
 	// existing tile_effects.dmi has the legacy phoron/nitrous_oxide/miasma
 	// sprites the codebase always used.
 	icon = 'icons/effects/tile_effects.dmi'

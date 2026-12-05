@@ -19,12 +19,14 @@
 	var/datum/nif_menu/menu_ref
 
 CAPABILITIES(/obj/item/nif)
+	per_type(nameof(starting_software), PROC_REF(build_starting_software), copy_on_write = TRUE)
 	configure(movable_motion(unacidable = TRUE))
 	owns_one(nameof(comm), on_destroy = ON_DESTROY_DELETE)
 	links(/obj/item/nif::human, /mob/living/carbon/human::nif)
 	owns_many(nameof(nifsofts), /datum/nifsoft)
 	owns_one(nameof(menu_ref), /datum/nif_menu)
 	interface("NIF", state = nameof(GLOB.tgui_nif_main_state))
+	ui_shape(valid_themes = list_of(schema_text()), last_notification = nullable(schema_text()), nif_stat = int(), theme = nullable(schema_text()), nutrition = num(), isSynthetic = bool(), nif_percent = int(), modules = list_of(row(name = schema_text(), desc = schema_text(), p_drain = num(), a_drain = num(), illegal = bool(), wear = num(), cost = num(), activates = bool(), active = bool(), stat_text = schema_text(), ref = int())))
 	without("ui_open")
 	op("setTheme", ui_act("setTheme", arg("theme")), then(PROC_REF(ui_act_settheme)))
 	op("toggle_module", ui_act("toggle_module", arg("module", schema_ref(/datum/nifsoft))), then(PROC_REF(ui_act_toggle_module)))
@@ -107,7 +109,7 @@ CAPABILITIES(/obj/item/nif)
 	var/datum/notice/click/event = A
 	var/mob/living/carbon/human/H = event.user
 	if(istype(H) && H.nif)
-		INVOKE_ASYNC(H.nif, PROC_REF(tgui_interact), H) // ALLOW(scheduler): tgui_interact may block on asset/window setup
+		H.nif.tgui_interact(H)
 
 /**
  * Screen object for NIF menu access
@@ -187,7 +189,7 @@ CAPABILITIES(/obj/item/nif)
 				"activates" = NS.activates,
 				"active" = NS.active,
 				"stat_text" = NS.stat_text(),
-				"ref" = ref_token(NS),
+				"ref" = handle_of(NS),
 			)))
 	data["modules"] = modules
 

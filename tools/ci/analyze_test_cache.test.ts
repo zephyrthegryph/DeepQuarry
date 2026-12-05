@@ -15,7 +15,7 @@ let failHarness: boolean;
 let localDependency: string;
 
 beforeEach(() => {
-  const base = process.env.DQ_ANALYZE_TEST_FIXTURES || 'E:/dq-cache/analyze-test-fixtures';
+  const base = process.env.ANALYZE_TEST_FIXTURES || 'E:/fluff-cache/analyze-test-fixtures';
   fs.mkdirSync(base, { recursive: true });
   temp = fs.mkdtempSync(path.join(base, 'case-'));
   root = path.join(temp, 'checkout');

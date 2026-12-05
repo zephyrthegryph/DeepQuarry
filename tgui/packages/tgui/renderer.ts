@@ -1,11 +1,11 @@
 import { perf } from 'common/perf';
 import type { ReactNode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { createLogger } from './logging';
+import { createGuardedRoot } from './mount';
 
 const logger = createLogger('renderer');
 
-let reactRoot: Root;
+const reactRoot = createGuardedRoot('tgui window');
 let initialRender: string | boolean = true;
 let suspended = false;
 
@@ -27,11 +27,6 @@ enum Render {
 export function render(component: ReactNode) {
   perf.mark(Render.Start);
   // Start rendering
-  if (!reactRoot) {
-    const element = document.getElementById('react-root');
-    reactRoot = createRoot(element!);
-  }
-
   reactRoot.render(component);
 
   perf.mark(Render.Finish);

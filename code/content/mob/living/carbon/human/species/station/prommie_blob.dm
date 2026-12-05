@@ -74,7 +74,6 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 /mob/living/carbon/human/proc/prommie_blobform()
 	set name = "Toggle Blobform"
 	set desc = "Switch between amorphous and humanoid forms."
-	set category = VERB_CAT_ABILITIES_PROMETHEAN
 
 	var/datum/forms/F = get_forms()
 	if(!F)
@@ -93,12 +92,11 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 /mob/living/carbon/human/proc/prommie_toggle_expand()
 	set name = "Toggle Width"
 	set desc = "Switch between smole and lorge."
-	set category = VERB_CAT_ABILITIES_PROMETHEAN
 
 	var/datum/form/promethean_blob/B = current_form()
-	if(!istype(B) || stat || !cooldown_ready(src, last_special))
+	if(!istype(B) || stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
-	cooldown_start(src, last_special, 2.5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (2.5 SECONDS))
 	B.is_wide = !B.is_wide
 	if(B.is_wide)
 		visible_message(span_infoplain(span_bold("[name]") + " flows outwards, their goop expanding!"))
@@ -109,12 +107,11 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 /mob/living/carbon/human/proc/prommie_toggle_shine()
 	set name = "Toggle Shine"
 	set desc = "Shine on you crazy diamond."
-	set category = VERB_CAT_ABILITIES_PROMETHEAN
 
 	var/datum/form/promethean_blob/B = current_form()
-	if(!istype(B) || stat || !cooldown_ready(src, last_special))
+	if(!istype(B) || stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
-	cooldown_start(src, last_special, 2.5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (2.5 SECONDS))
 	B.shiny = !B.shiny
 	if(B.shiny)
 		visible_message(span_infoplain(span_bold("[name]") + " glistens and sparkles, shining brilliantly."))
@@ -124,11 +121,10 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 
 /mob/living/carbon/human/proc/prommie_select_colour()
 	set name = "Select Body Colour"
-	set category = VERB_CAT_ABILITIES_PROMETHEAN
 
-	if(!istype(current_form(), /datum/form/promethean_blob) || stat || !cooldown_ready(src, last_special))
+	if(!istype(current_form(), /datum/form/promethean_blob) || stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
-	cooldown_start(src, last_special, 2.5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (2.5 SECONDS))
 	open_request(src, /datum/prompt/color, PROC_REF(prommie_colour_chosen), answerer = src, title = "Shapeshifter Colour", question = "Please select a new body color.", default = looks.skin_color, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /mob/living/carbon/human/proc/prommie_colour_chosen(datum/act/request/A)

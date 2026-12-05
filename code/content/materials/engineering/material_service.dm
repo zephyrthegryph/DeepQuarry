@@ -108,7 +108,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	material_service_event(MATERIAL_EVENT_CORROSION, corrosion)
 	var/datum/material/structure = material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()
 	if(structure)
-		material_service_event(MATERIAL_EVENT_TEMPERATURE, max(internal_temperature, external_temperature) / max(structure.melting_point, 1), max(internal_temperature, external_temperature))
+		material_service_event(MATERIAL_EVENT_TEMPERATURE, max(internal_temperature, external_temperature) / max(structure.melting_point(), 1), max(internal_temperature, external_temperature))
 	return material_service_of(src)
 
 /obj/proc/material_service_can_retire(datum/material_service/service)
@@ -179,8 +179,10 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 /datum/material_service
 	var/tmp/obj/owner
 	var/list/mixture_ids
+	/// "[arena id]" -> entity handle (handle_of()) of the watched mixture: a gas wake names the mixture by id, the handler reads it.
+	var/list/mixture_airs
 	/// One native gas watch per watched mixture (code/domains/atmos/gas_watch.dm): Rust reports each change of the gas the assembly sits in or holds.
-	var/list/datum/native_watch/gas/gas_watches
+	var/list/datum/native_watch/world/gas_watches
 	/// Last pressure published for each watched mixture. Stable, harmless
 	/// pressure jitter updates this cache without waking the physical model.
 	var/list/mixture_pressures
@@ -244,7 +246,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	if(heat_store)
 		heat_store_drop(heat_store)
 		set_heat_store(null)
-	var/datum/destroy_batch/batch = GLOB.dq_destroy_batch
+	var/datum/destroy_batch/batch = GLOB.destroy_batch
 	if(batch && (batch.doomed[src] || batch.doomed[owner()]))
 		// Batched destroy (doc/rewrite/init_and_turfs.md sec 4.4 step 6): no hook is unhooked one by one --
 		// this service's own teardown (its activations end with it) drops every observe()
@@ -252,6 +254,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 		gas_watch_many_clear(src, nameof(gas_watches))
 		set_last_reading(null)
 		mixture_ids = null
+		mixture_airs = null
 		mixture_pressures = null
 		mixture_corrosion = null
 		movement_sources = null
@@ -286,6 +289,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 		rel_clear(src, nameof(watched_turf))
 	gas_watch_many_clear(src, nameof(gas_watches))
 	mixture_ids = null
+	mixture_airs = null
 	mixture_pressures = null
 	mixture_corrosion = null
 	for(var/atom/movable/source as anything in movement_sources)
@@ -329,24 +333,30 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 /// Rust's compact gas publication before entering the exposure queue. This is deliberately a
 /// semantic threshold, not a timer: cumulative changes are compared with the cached latest state
 /// and a dangerous pressure crossing wakes immediately.
-/datum/material_service/proc/on_gas_notify(datum/native_watch/gas/watch, mixture_id, change_mask, list/observation, observation_index)
-	if(gas_notify_actionable(mixture_id, change_mask, observation, observation_index) && !timer)
+/datum/material_service/proc/on_gas_notify(datum/native_watch/world/watch, reason, source, source_kind)
+	var/datum/gas_mixture/mixture = handle_get(mixture_airs?["[source]"])
+	var/change_mask = 0
+	if(reason & CH_BIT(CH_GAS_PRESSURE))
+		change_mask |= GAS_DEPENDENCY_PRESSURE
+	if(reason & CH_BIT(CH_GAS_TEMPERATURE))
+		change_mask |= GAS_DEPENDENCY_TEMPERATURE
+	if(reason & CH_BIT(CH_GAS_COMPOSITION))
+		change_mask |= GAS_DEPENDENCY_COMPOSITION
+	if(gas_notify_actionable(source, change_mask, mixture) && !timer)
 		environment_changed(FALSE)
 
-/datum/material_service/proc/gas_notify_actionable(mixture_id, change_mask, list/observation, observation_index)
-	if(!observation || !observation_index)
+/// Whether the change `change_mask` (GAS_DEPENDENCY_*) of the mixture with arena id `mixture_id` is worth an exposure pass. One read of the mixture.
+/datum/material_service/proc/gas_notify_actionable(mixture_id, change_mask, datum/gas_mixture/mixture)
+	if(!mixture)
 		return TRUE
-	var/new_pressure = observation[observation_index + 3]
-	var/new_temperature = observation[observation_index + 4]
+	var/datum/gas_sample/S = gas_sample(mixture)
+	var/new_pressure = S.pressure
+	var/new_temperature = S.temperature
 	LAZYINITLIST(mixture_pressures)
 	mixture_pressures["[mixture_id]"] = new_pressure
 	if(change_mask & GAS_DEPENDENCY_COMPOSITION)
 		LAZYINITLIST(mixture_corrosion)
-		var/volume = max(observation[observation_index + 5], 1)
-		var/corrosive_moles = observation[observation_index + 8] * 0.03 + observation[observation_index + 12] * 0.01 + observation[observation_index + 13] * 0.1
-		if(new_temperature >= 500)
-			corrosive_moles += observation[observation_index + 6] * 0.02
-		var/new_corrosion = corrosive_moles * R_IDEAL_GAS_EQUATION * new_temperature / volume / ONE_ATMOSPHERE * max(0.25, 1 + (new_temperature - T20C) / 600)
+		var/new_corrosion = material_gas_corrosion_load(mixture)
 		var/old_corrosion = mixture_corrosion["[mixture_id]"] || 0
 		mixture_corrosion["[mixture_id]"] = new_corrosion
 		if(abs(new_corrosion - old_corrosion) > 0.000001)
@@ -370,6 +380,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	var/list/next_ids = list()
 	var/list/next_pressures = list()
 	var/list/next_corrosion = list()
+	var/list/next_airs = list()
 	var/list/air_ports = owner().material_service_gases()
 	var/turf/location = get_turf(owner())
 	if(location != watched_turf())
@@ -382,17 +393,20 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	if(ambient)
 		var/ambient_id = ambient.arena_id()
 		next_ids |= ambient_id
+		next_airs["[ambient_id]"] = handle_of(ambient)
 		next_pressures["[ambient_id]"] = ambient.return_pressure()
 		next_corrosion["[ambient_id]"] = material_gas_corrosion_load(ambient)
 	for(var/datum/gas_mixture/air as anything in air_ports)
 		var/air_id = air.arena_id()
 		next_ids |= air_id
+		next_airs["[air_id]"] = handle_of(air)
 		next_pressures["[air_id]"] = air.return_pressure()
 		next_corrosion["[air_id]"] = material_gas_corrosion_load(air)
 	var/list/watched_ids = mixture_ids || list()
 	if(length(next_ids ^ watched_ids))
 		gas_watch_ids(src, nameof(gas_watches), next_ids, gas_dependency_interest_mask(), PROC_REF(on_gas_notify))
 	mixture_ids = next_ids
+	mixture_airs = next_airs
 	mixture_pressures = next_pressures
 	mixture_corrosion = next_corrosion
 	var/list/next_sources = list()
@@ -440,19 +454,19 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	var/datum/material/thermal = owner().material_for_role(MATERIAL_ROLE_THERMAL) || owner().primary_construction_material()
 	thermal_stock_static = thermal
 	electrical_stock_static = owner().material_for_role(MATERIAL_ROLE_CONDUCTOR)
-	thermal_capacity = max((thermal?.specific_heat || 125) * MATERIAL_SERVICE_REFERENCE_MASS, 1000)
+	thermal_capacity = max((thermal?.specific_heat() || 125) * MATERIAL_SERVICE_REFERENCE_MASS, 1000)
 	if(!heat_store)
 		set_heat_store(heat_store_create(thermal_capacity, T20C))
 	else
 		heat_store_set_capacity(heat_store, thermal_capacity)
 	// An exothermic stock is a heat source for as long as the assembly is in service.
-	heat_store_set_power(heat_store, thermal?.exothermic_heat_rate || 0)
+	heat_store_set_power(heat_store, (thermal?.trait(MT_EXOTHERMIC) || 0) * 5)
 	if(thermal_material_id == thermal?.name)
 		return
 	thermal_material_id = thermal?.name
 	// Fresh stock is at the assembly temperature. A cryogenic phase material starts discharged at room temperature (its plateau's latent
 	// heat held) and must actually be cooled first.
-	heat_store_set_phase(heat_store, thermal?.phase_change_temperature || 0, thermal?.phase_change_capacity || 0)
+	heat_store_set_phase(heat_store, thermal?.phase_change_temperature() || 0, thermal?.phase_change_capacity() || 0)
 
 /// The assembly's temperature, K.
 /datum/material_service/proc/temperature()
@@ -482,7 +496,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	if(istype(owner(), /obj/structure/cable))
 		var/obj/structure/cable/cable = owner()
 		var/datum/material/conductor = electrical_stock()
-		var/crossed_critical = conductor?.critical_temperature && ((now < conductor.critical_temperature) != (electrical_reference_temperature < conductor.critical_temperature))
+		var/crossed_critical = conductor?.critical_temperature() && ((now < conductor.critical_temperature()) != (electrical_reference_temperature < conductor.critical_temperature()))
 		if(abs(now - electrical_reference_temperature) >= 0.1 || crossed_critical)
 			if(cable.material_overlay?.material_graph)
 				cable.material_overlay.material_graph.invalidate_cable(cable)
@@ -514,10 +528,10 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 
 /datum/material_service/proc/drop_heat_links()
 	if(ambient_link)
-		vg_heat_edge_remove(ambient_link)
+		heat_edge_drop(ambient_link)
 		ambient_link = null
 	for(var/id in port_links)
-		vg_heat_edge_remove(id)
+		heat_edge_drop(id)
 	port_links = null
 
 /// Conductance of the exterior to the air, W/K, at the assembly's temperature.
@@ -534,27 +548,27 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	if(!istype(owner(), /obj/item/cell))
 		return null
 	var/datum/material/conductor = owner().material_for_role(MATERIAL_ROLE_CONDUCTOR)
-	if(!conductor?.thermoelectric_coefficient)
+	if(!conductor?.trait(MT_THERMOELECTRIC))
 		return null
 	var/obj/item/cell/cell = owner()
-	return cell.amount_missing() > 0 ? clamp(conductor.thermoelectric_coefficient, 0, 1) : 0
+	return cell.amount_missing() > 0 ? clamp(conductor.trait(MT_THERMOELECTRIC) / 100, 0, 1) : 0
 
 /// Brings the links' conductances to the assembly's temperature now, and pays a thermoelectric engine's work into the cell (what the cell
 /// cannot take goes back into the assembly as heat). Returns TRUE while heat still flows.
 /datum/material_service/proc/refresh_heat_links(datum/gas_mixture/ambient)
 	if(ambient_link)
-		vg_heat_edge_set(ambient_link, HEAT_PARAM_CONDUCTANCE, ambient_conductance())
+		heat_edge_param(ambient_link, HEAT_PARAM_CONDUCTANCE, ambient_conductance())
 		if(ambient_engine)
-			var/work = -(vg_heat_edge_take_work(ambient_link) || 0)
+			var/work = -(heat_edge_work_taken(ambient_link) || 0)
 			if(work > 0)
 				var/obj/item/cell/cell = owner()
 				var/stored = cell.give(work * CELLRATE) / CELLRATE
 				if(work - stored > 0)
 					heat_store_add(heat_store, work - stored, HEAT_SOURCE_DEVICE)
-			vg_heat_edge_set(ambient_link, HEAT_PARAM_EFFICIENCY, thermoelectric_efficiency() || 0)
+			heat_edge_param(ambient_link, HEAT_PARAM_EFFICIENCY, thermoelectric_efficiency() || 0)
 	var/share = length(port_links) ? port_conductance() / length(port_links) : 0
 	for(var/id in port_links)
-		vg_heat_edge_set(id, HEAT_PARAM_CONDUCTANCE, share)
+		heat_edge_param(id, HEAT_PARAM_CONDUCTANCE, share)
 	// Heat flows while it moves the assembly: awake only if the temperature moved since the last sample. A gap to the air alone is not flow: a cell on
 	// an airless floor or in CentCom (turfs with no heat simulation, a vacuum sink) sits 290 K off its air with a link that moves nothing, and used to
 	// be polled forever (265 of the 266 awake services of an idle station were such cells). A change in the surroundings wakes it through the gas
@@ -572,7 +586,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	timer = null
 	advance()
 
-/// Material exposure work: one keyed after() per service (was SSmaterial_services' heap, then an OM deadline).
+/// Material exposure work: one keyed after() per service (was SSmaterial_services' heap, then an deadline).
 /// Setting it again moves it; deletion cancels it with the entity.
 /datum/material_service/proc/service_due()
 	if(QDELETED(src))
@@ -598,7 +612,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	active = chemical_rate > 0
 	var/old_temperature = last_environment_temperature
 	// An exothermic stock heats itself (its heat store's power, initialize_thermal_stock()).
-	if(thermal_stock()?.exothermic_heat_rate > 0)
+	if(thermal_stock()?.trait(MT_EXOTHERMIC) > 0)
 		active = TRUE
 	var/list/air_ports = owner().material_service_gases()
 	var/datum/gas_mixture/highest_load_port
@@ -627,7 +641,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	active = refresh_heat_links(ambient) || active
 	temperature_moved(old_temperature)
 	var/datum/material/structure = owner().material_for_role(MATERIAL_ROLE_STRUCTURE) || owner().primary_construction_material()
-	last_stress = structure ? temperature() / max(structure.melting_point, 1) : 0
+	last_stress = structure ? temperature() / max(structure.melting_point(), 1) : 0
 	set_status(material_assembly_view(owner()).leaking ? "Leaking" : (last_stress >= 1 ? "Overheated" : (last_pressure_load >= MATERIAL_PRESSURE_FATIGUE_RATIO ? "Pressure fatigue" : (last_pressure_load >= MATERIAL_PRESSURE_STRESS_RATIO ? "Pressure stress" : (last_stress > 0.8 ? "Thermal stress" : "Nominal")))))
 	if(last_stress >= 1 && elapsed > 0)
 		owner().take_damage((last_stress - 0.9) * 5 * elapsed, BURN, FIRE)

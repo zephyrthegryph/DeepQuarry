@@ -14,6 +14,7 @@ CAPABILITIES(/obj/item/book/manual/wiki)
 
 // A book that links to the wiki
 /obj/item/book/manual/wiki
+	desc = "A reference book that links to a page of the configured web wiki, opened in your browser."
 	dat = "Nanotrasen presently does not have any resources on this topic. If you would like to know more, contact your local Central Command representative." // safety
 	/// The ending URL of the page that we link to.
 	var/page_link = ""
@@ -66,15 +67,6 @@ CAPABILITIES(/obj/item/book/manual/wiki)
 	title = "Hacking"
 
 	page_link = "Hacking"
-
-/obj/item/book/manual/wiki/robotics_manual
-	name = "Guide to Robotics"
-	icon_state ="evabook"
-	item_state = "book3"
-	author = "Simple Robotics"		 // Who wrote the thing, can be changed by pen or PC. It is not automatically assigned
-	title = "Guide to Robotics"
-
-	page_link = "Guide_to_Robotics"
 
 /obj/item/book/manual/wiki/security_space_law
 	name = "Corporate Regulations"

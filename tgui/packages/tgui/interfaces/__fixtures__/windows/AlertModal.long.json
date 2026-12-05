@@ -1,0 +1,12 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": null,
+	"buttons": [
+		"Yes",
+		"No"
+	],
+	"message": "You are about to scrap the whole expedition manifest. Every route the survey team plotted, every sample tag and every crew assignment on it will be lost.\n\nThe quartermaster has already signed off on the cargo split, so the stores will be released to the outbound hauler at the next dock window whether or not the manifest still exists.\n\nThis cannot be undone once the transmission is sent to the relay. Do you want to continue?",
+	"title": "Scrap manifest"
+}

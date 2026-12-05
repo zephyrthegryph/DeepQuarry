@@ -3,9 +3,7 @@
 // the tile is torn up to plating, and plating torn up again opens to the base
 // turf. `broken`/`burnt` stay as the icon state of that condition only.
 /turf/simulated/floor
-	uses_integrity = TRUE
 	max_integrity = FLOOR_INTEGRITY
-	integrity_failure = FLOOR_INTEGRITY_FAILURE
 
 /// Floors take blast on their own ladder so a heavy blast still breaches the
 /// deck: the epicentre opens it to the base turf outright, the rest is a
@@ -44,13 +42,16 @@
 	return 0
 
 CAPABILITIES(/turf/simulated/floor)
+	configure(atom_rules(uses_integrity = TRUE, integrity_failure = FLOOR_INTEGRITY_FAILURE))
 	extend(/datum/act/hit/blob, instead(then(GLOBAL_PROC_REF(act_absorbed))))
 	ref_one(nameof(flooring), /datum/decl/flooring)
 	param(nameof(floortype_at_make), pos = 1)
 	setup(PROC_REF(floor_start))
 	op("floor_item_help", item(/obj/item), stance(I_HELP), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(floor_item_help)))
 	op("floor_item_disarm", item(/obj/item), stance(I_DISARM), priority(OP_PRIORITY_DEFAULT - 2), label("Hit the floor"), then(PROC_REF(floor_item_disarm)))
-	op("floor_item_grab", item(/obj/item), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 2), label("Draw graffiti"), then(PROC_REF(floor_item_grab)))
+	op("floor_item_grab", item(/obj/item), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(floor_item_grab)))
+	// The Menu line for engraving: only for something sharp on a surface that takes it (a click in the grab stance still reaches it through floor_item_grab).
+	op("floor_engrave_graffiti", item(/obj/item), origin(ORIGIN_MENU), priority(OP_PRIORITY_DEFAULT - 3), label("Engrave graffiti"), when(req(TYPE_PROC_REF(/turf, engraved_by_held))), then(PROC_REF(floor_graffiti_alt)))
 	op("floor_item_hurt", item(/obj/item), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 2), label("Hit the floor"), then(PROC_REF(floor_item_hurt)))
 	floor_construction()
 	// Laying a flooring from a stack in hand: the build time is the flooring's (floor_item starts it).
@@ -67,7 +68,7 @@ CAPABILITIES(/turf/simulated/floor)
 /// The tile breaks as its condition crosses the failure fraction.
 /turf/simulated/floor/on_update_integrity(old_value, new_value)
 	. = ..()
-	var/failure_amount = integrity_failure * max_integrity
+	var/failure_amount = atom_rules_of(src).integrity_failure * max_integrity
 	if(old_value > failure_amount && new_value <= failure_amount && new_value > 0)
 		break_tile()
 
@@ -85,11 +86,11 @@ CAPABILITIES(/turf/simulated/floor)
 		new /obj/item/stack/material/steel(src)
 	// The torn-up tile leaves damaged plating with a fresh condition.
 	break_tile_to_plating()
-	update_integrity(max_integrity * integrity_failure)
+	update_integrity(max_integrity * atom_rules_of(src).integrity_failure)
 
 /// Restore the tile's condition (new flooring, welded dents).
 /turf/simulated/floor/proc/restore_floor_integrity()
-	if(uses_integrity)
+	if(atom_rules_of(src).uses_integrity)
 		repair_damage(max_integrity)
 
 /// Flame contact on a simulated turf (the atom_fire_act notice): its declared heat damage (floor tiles

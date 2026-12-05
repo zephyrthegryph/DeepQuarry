@@ -8,7 +8,7 @@
 		return
 	M.remove_ventcrawl() //ventcrawling is serious business
 	if(T)
-		dq_ledger_force_move(M, T, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
+		ledger_force_move(M, T, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
 	else
 		M.moveToNullspace() // destroyed in nullspace: the ventcrawler is put out to nullspace, not deleted with the pipe
 
@@ -18,7 +18,7 @@
 		for(var/mob/living/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if(M.client)
 				client_images_remove(M.client, pipe_image)
-				var/list/shown = sparse_get(M, pipes_shown)
+				var/list/shown = STATE_GET(M, living_misc, pipes_shown)
 				if(shown)
 					shown -= pipe_image
 	return ..()
@@ -26,13 +26,13 @@
 /obj/machinery/atmospherics/Entered(atom/movable/Obj)
 	if(isliving(Obj))
 		var/mob/living/L = Obj
-		sparse_set(L, ventcrawl_layer, layer)
+		STATE_SET(L, vent_crawl, ventcrawl_layer, layer)
 	. = ..()
 
 /obj/machinery/atmospherics/relaymove(mob/living/user, direction)
 	if(user.loc != src || !(direction & initialize_directions) || !IS_CARDINAL(direction)) //can't go in a way we aren't connecting to
 		return
-	ventcrawl_to(user,findConnecting(direction, sparse_get_or(user, ventcrawl_layer, 3)),direction)
+	ventcrawl_to(user,findConnecting(direction, STATE_GET(user, vent_crawl, ventcrawl_layer)),direction)
 
 /obj/machinery/atmospherics/proc/ventcrawl_to(mob/living/user, obj/machinery/atmospherics/target_move, direction)
 	if(target_move)
@@ -46,8 +46,8 @@
 				user.add_ventcrawl(target_move)
 			user.forceMove(target_move)
 			user.reset_perspective(target_move) //if we don't do this, Byond only updates the eye every tick - required for smooth movement
-			if(cooldown_ready(user, next_play_vent))
-				cooldown_start(user, next_play_vent, 3 SECONDS)
+			if(COOLDOWN_FINISHED(cooldowns_view(user), next_play_vent))
+				STATE_SET(user, cooldowns, next_play_vent, world.time + (3 SECONDS))
 				var/turf/T = get_turf(src)
 				SSmotiontracker.ping(T,40) // Teshari rattler
 				play_sfx(T, SFX_MACHINES_VENTCRAWL)

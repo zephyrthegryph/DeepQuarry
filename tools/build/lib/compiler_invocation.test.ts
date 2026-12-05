@@ -5,24 +5,24 @@ import { compilerInvocation, bindCompilerInvocation } from './compiler_invocatio
 import { selectedCompiler } from './compiler_selection';
 test('captured backend invocation preserves cwd, relative spelling and ordered duplicate defines', async () => {
   const previous = { ...process.env };
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const owned = fs.mkdtempSync('E:/dq-cache/invocation-shadow-fixture-');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const owned = fs.mkdtempSync('E:/fluff-cache/invocation-shadow-fixture-');
   try {
     const defines = ['A=1', 'A=2'];
-    const invocation = compilerInvocation('E:/dq-cache/invocation-fixture', 'nested/probe.dme', defines);
+    const invocation = compilerInvocation('E:/fluff-cache/invocation-fixture', 'nested/probe.dme', defines);
     defines.push('B=3');
-    process.env.DQ_COMPILER = 'byond';
+    process.env.DM_COMPILER = 'byond';
     let byond = false;
     await selectedCompiler('original.dme', { defines: ['A=1', 'A=2'] }, async (manifest, _, bound) => {
       byond = true;
       expect(manifest).toBe('nested/probe.dme');
-      expect(bound?.root).toBe(path.resolve('E:/dq-cache/invocation-fixture'));
+      expect(bound?.root).toBe(path.resolve('E:/fluff-cache/invocation-fixture'));
       expect(bound?.orderedDefines).toEqual(['A=1', 'A=2']);
     }, undefined, undefined, invocation);
     expect(byond).toBe(true);
-    process.env.DQ_COMPILER = 'native';
-    process.env.DQ_NATIVE_COMPILER = 'native';
-    process.env.DQ_NATIVE_ENGINE_TEMPLATE = path.resolve('template.bin');
+    process.env.DM_COMPILER = 'native';
+    process.env.NATIVE_COMPILER = 'native';
+    process.env.NATIVE_ENGINE_TEMPLATE = path.resolve('template.bin');
     let native = false;
     await expect(selectedCompiler('original.dme', { defines: ['A=1', 'A=2'] }, async () => { throw new Error('unexpected fallback'); }, async (_, args, options) => {
       native = true;
@@ -32,8 +32,8 @@ test('captured backend invocation preserves cwd, relative spelling and ordered d
       return { code: 2, combined: '' };
     }, undefined, invocation)).rejects.toBeDefined();
     expect(native).toBe(true);
-    process.env.DQ_COMPILER = 'shadow';
-    process.env.DQ_SHADOW_ROOT = owned;
+    process.env.DM_COMPILER = 'shadow';
+    process.env.SHADOW_ROOT = owned;
     let cancelled = false;
     await expect(selectedCompiler('original.dme', { defines: ['A=1', 'A=2'] }, async () => { throw new Error('unexpected child'); }, async (_, args, options) => {
       cancelled = true;
@@ -50,7 +50,7 @@ test('captured backend invocation preserves cwd, relative spelling and ordered d
     }
     expect(() => compilerInvocation(`${invocation.root}\0`, 'probe.dme', [])).toThrow();
   } finally {
-    for (const key of ['DQ_COMPILER', 'DQ_NATIVE_COMPILER', 'DQ_NATIVE_ENGINE_TEMPLATE', 'DQ_SHADOW_ROOT']) {
+    for (const key of ['DM_COMPILER', 'NATIVE_COMPILER', 'NATIVE_ENGINE_TEMPLATE', 'SHADOW_ROOT']) {
       if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
     }
     fs.rmSync(owned, { recursive: true, force: true });

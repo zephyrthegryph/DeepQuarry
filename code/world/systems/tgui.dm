@@ -71,8 +71,8 @@ SYSTEM_DEF(tgui)
 	var/list/autoupdating = list()
 	/// A list of all open UIs
 	var/list/all_uis = list()
-	/// The current modal of each host datum, keyed by ref_token(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
-	var/list/modals
+	/// The current modal of each host datum, keyed by handle_of(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
+	var/alist/modals
 	/// The HTML base used for all UIs.
 	var/basehtml
 	/// interface name -> list of code-split chunk files (`*.chunk.js`/`.css`) that
@@ -337,7 +337,7 @@ CAPABILITIES(/datum/system/tgui)
 	STAMP(window, prewarm_started_at, CLOCK_WORLD)
 	window.initialize(
 		strict_mode = TRUE,
-		fancy = client.prefs?.read_preference(/datum/preference/toggle/tgui_fancy),
+		fancy = TRUE,
 		assets = list(get_current_asset_generation().shell_assets()),
 	)
 	var/flush_queue = window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/fontawesome))
@@ -382,6 +382,18 @@ CAPABILITIES(/datum/system/tgui)
 	for(var/index in 1 to prewarm_window_reserve)
 		after(src, (1 + ((index - 1) * 2)) SECONDS, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
 
+/// dx_winexists() callback of the teardown paths: a window the client still has is made invisible (nothing waits for the answer).
+/datum/system/tgui/proc/hide_stale_window(exists, client/client, window_id)
+	if(!exists)
+		return
+	// The answer can arrive after the slot was handed out again: a shell a UI holds is that UI's to show.
+	var/datum/tgui_window/current = client?.tgui_window_of(window_id)
+	if(current?.locked)
+		return
+	log_tgui(client, "Native alpha=0 sent: stale window [window_id].")
+	winset(client, window_id, "alpha=0")
+	winshow(client, window_id, FALSE)
+
 /**
  * public
  *
@@ -394,8 +406,7 @@ CAPABILITIES(/datum/system/tgui)
 	var/client/client = user?.client
 	if(!client)
 		return
-	// Only the pooled slots are torn down. Dedicated windows (tgui_say, tgui_shock,
-	// browseroutput, mapwindow.tooltip, rpane.mediapanel, lobby_browser, ...) share
+	// Only the pooled slots are torn down. Dedicated windows (browseroutput, mapwindow.tooltip, rpane.mediapanel, lobby_browser, ...) share
 	// this registry and must stay registered, exactly as reconcile_client_windows does.
 	for(var/i in 1 to TGUI_WINDOW_HARD_LIMIT)
 		var/window_id = TGUI_WINDOW_ID(i)
@@ -408,9 +419,7 @@ CAPABILITIES(/datum/system/tgui)
 			window.status = TGUI_WINDOW_CLOSED
 			window.message_queue = null
 			client.tgui_window_drop(window_id)
-		if(winexists(client, window_id)) // ALLOW(scheduler): tgui window setup/teardown winexists (asset/window setup)
-			winset(client, window_id, "alpha=0")
-			winshow(client, window_id, FALSE)
+		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
 		client << browse(null, "window=[window_id]")
 
 /// DreamSeeker keeps cloned native windows across reconnects and server process
@@ -422,14 +431,12 @@ CAPABILITIES(/datum/system/tgui)
 	client.tgui_chunk_warm_started = FALSE
 	for(var/index in 1 to TGUI_WINDOW_HARD_LIMIT)
 		var/window_id = TGUI_WINDOW_ID(index)
-		// Dedicated windows (statbrowser, browseroutput, tgui_say, etc.) share
+		// Dedicated windows (statbrowser, browseroutput, etc.) share
 		// this registry but do not use TGUI_WINDOW_ID and must remain registered.
 		var/datum/tgui_window/stale_window = client.tgui_window_of(window_id)
 		if(stale_window)
 			client.tgui_window_drop(window_id)
-		if(winexists(client, window_id)) // ALLOW(scheduler): tgui window setup/teardown winexists (asset/window setup)
-			winset(client, window_id, "alpha=0")
-			winshow(client, window_id, FALSE)
+		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
 		client << browse(null, "window=[window_id]")
 
 /**
@@ -447,9 +454,7 @@ CAPABILITIES(/datum/system/tgui)
 		if(ui.window() && ui.window().id == window_id)
 			ui.close(can_be_suspended = FALSE)
 	// Close window directly just to be sure.
-	if(winexists(user.client, window_id)) // ALLOW(scheduler): tgui window setup/teardown winexists (asset/window setup)
-		winset(user.client, window_id, "alpha=0")
-		winshow(user.client, window_id, FALSE)
+	dx_winexists(src, user.client, window_id, PROC_REF(hide_stale_window), user.client, window_id)
 	user << browse(null, "window=[window_id]")
 
 /**
@@ -510,7 +515,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * Update all UIs attached to src_object.
  *
- * Pushes are coalesced (one per UI per OM_UI_THROTTLE window). `now_ui` is the UI
+ * Pushes are coalesced (one per UI per UI_PUSH_THROTTLE window). `now_ui` is the UI
  * whose user just acted: it is pushed inline so the click feels instant.
  *
  * required src_object datum The object/datum which owns the UIs.
@@ -711,7 +716,7 @@ CAPABILITIES(/datum/system/tgui)
 /// The modal `host` shows now, or null.
 /proc/tgui_modal_current(datum/host)
 	RETURN_TYPE(/datum/tgui_modal)
-	return LAZYACCESS(SStgui.modals, entity_handle_of(host))
+	return ALAZYACCESS(SStgui.modals, entity_handle_of(host))
 
 /// Takes `host`'s modal out of SStgui without disposing of it.
 /proc/tgui_modal_detach(datum/host)
@@ -719,4 +724,4 @@ CAPABILITIES(/datum/system/tgui)
 
 /// Makes `modal` the one `host` shows; SStgui owns it from here.
 /proc/tgui_modal_attach(datum/host, datum/tgui_modal/modal)
-	return rel_add(SStgui, nameof(SStgui.modals), modal, ref_token(host))
+	return rel_add(SStgui, nameof(SStgui.modals), modal, handle_of(host))

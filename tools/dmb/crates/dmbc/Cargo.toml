@@ -22,7 +22,6 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 memchr = "2"
 fs2 = "0.4"
 dm-tree = { path = "../dm-tree" }
-dm-analysis = { path = "../dm-analysis" }
 dm-preprocess = { path = "../dm-preprocess" }
 dm-syntax = { path = "../dm-syntax" }
 
@@ -35,6 +34,15 @@ dm-codegen-byond = { path = "../dm-codegen-byond" }
 dm-link = { path = "../dm-link" }
 
 dm-resources = { path = "../dm-resources" }
+# The build tool's pre-compile steps (`dmbc steps ...`: manifest generation, validate-dme, the icon repack's change detection).
+dm-buildsteps = { path = "../dm-buildsteps" }
+# The lint and analysis engine: `dmbc analyze ...` (one program for compile and analysis).
+analyze-core = { path = "../../../analyze" }
+hostio = { path = "../../../analyze/hostio" }
+# dreammaker's AST, the target of the analysis bridge (`analysis_bridge.rs`).
+dreammaker = { path = "../../../analyze/vendor/dreammaker" }
+# DreamChecker, whose native checker reads this front end's tree (`dreamchecker_input.rs`).
+dreamchecker = { path = "../../../analyze/vendor/dreamchecker" }
 
 [dev-dependencies]
 # Semantic retained-vs-fresh oracle: incremental output may assign IDs stably

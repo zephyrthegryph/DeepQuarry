@@ -10,7 +10,6 @@
 	wielded_item_state = "laser-wielded"
 	fire_delay = 8
 	w_class = ITEMSIZE_LARGE //huge was dumb for this.
-	MATERIAL_BULK(MAT_STEEL, 2000)
 	projectile_type = /obj/item/projectile/beam/midlaser
 	one_handed_penalty = 30
 
@@ -229,7 +228,6 @@ CAPABILITIES(/obj/item/gun/energy/lasercannon)
 	item_state_slots = list(slot_r_hand_str = "lsniper", slot_l_hand_str = "lsniper")
 	wielded_item_state = "lsniper-wielded"
 	projectile_type = /obj/item/projectile/beam/sniper
-	//Begin CHOMPstation Edit for making this thing not trash
 	//battery_lock = 0
 	charge_cost = 360
 	fire_delay = 40
@@ -247,7 +245,7 @@ CAPABILITIES(/obj/item/gun/energy/sniperrifle)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
-	op("sniperrifle_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(sniperrifle_verb_scope_op)))
+	op("sniperrifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(sniperrifle_verb_scope_op)))
 
 /// The sniperrifle_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope_op(datum/act/op/A)
@@ -290,7 +288,6 @@ CAPABILITIES(/obj/item/gun/energy/lasershotgun)
 	icon_state = "ge_pistol"
 	item_state = "ge_pistol"
 	w_class = ITEMSIZE_NORMAL
-	MATERIAL_BULK(MAT_STEEL, 2000)
 	fire_sound = SFX_WEAPONS_MANDALORIAN
 	projectile_type = /obj/item/projectile/beam/imperial
 
@@ -308,7 +305,6 @@ CAPABILITIES(/obj/item/gun/energy/imperial)
 	item_state = "mininglaser"
 	fire_delay = 8
 	w_class = ITEMSIZE_LARGE
-	MATERIAL_BULK(MAT_STEEL, 2000)
 	projectile_type = /obj/item/projectile/beam/mininglaser
 
 	firemodes = list(
@@ -330,7 +326,6 @@ CAPABILITIES(/obj/item/gun/energy/mininglaser)
 	item_state = "laser"
 	fire_delay = 6
 	w_class = ITEMSIZE_NORMAL
-	MATERIAL_BULK(MAT_STEEL, 1500)
 	projectile_type = /obj/item/projectile/beam/midlaser
 
 CAPABILITIES(/obj/item/gun/energy/laser/old)
@@ -365,7 +360,7 @@ CAPABILITIES(/obj/item/gun/energy/monorifle)
 	configure(item_rules(actions_types = list(/datum/action/item_action/aim_down_sights)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 8))
-	op("monorifle_verb_sights", menu(), label("Aim Down Sights"), needs(carried()), then(PROC_REF(monorifle_verb_sights_op)))
+	op("monorifle_verb_sights", inputs(hand(), menu(button = "Aim Down Sights")), answers(INTENT_TOGGLE), label("Aim Down Sights"), when(carried()), then(PROC_REF(monorifle_verb_sights_op)))
 
 /// The monorifle_verb_sights op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/energy/monorifle/proc/monorifle_verb_sights_op(datum/act/op/A)
@@ -659,7 +654,7 @@ CAPABILITIES(/obj/item/gun/energy/gun/burst/mg42)
 	item_state = "gauss"
 	desc = "An older model of the experimental Gauss weapon series produced by Hephaestus industries. As it is unable to pass through glass, it was phased out during the mars-sol conflict due to the invention of laser carbines.Nevertheless, it still packs a punch and is easy to maintain, making it a favorite amongst sol privateers."
 	fire_sound = SFX_WEAPONS_LASER4 //lighter damage sound //CHMOMPEdit - Sound moved to modular files to prevent conflict with an upstream laser sound file
-	w_class = 2
+	w_class = ITEMSIZE_SMALL
 	projectile_type = /obj/item/projectile/energy/gauss
 	charge_cost = 250
 	self_recharge = 1

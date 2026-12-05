@@ -45,8 +45,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 
 /datum/ai_behavior/kururak_pack_instinct
 	name = "assess pack instinct"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 	cooldown = 4 SECONDS
 
@@ -58,12 +58,12 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 	if(!istype(K))
 		return null
 	// Always worth a tiny score so it cycles in when nothing else is running.
-	return DQAI_RESULT(1, K)
+	return AI_RESULT(1, K)
 
 /datum/ai_behavior/kururak_pack_instinct/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/kururak/K = brain.holder
 	if(!istype(K))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Recompute the ace buff (highest instinct in range gets it).
 	var/mob/living/simple_mob/animal/sif/kururak/highest = K.detect_instinct()
 	if(highest == K)
@@ -82,7 +82,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 
 	// Only an ace hunts on sight; everyone else stays passive (retaliate-only).
 	K.ai_attack_on_sight = has_ace
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Special attack — tail flash (disarm) or rending strike (grab). Picks the
@@ -92,8 +92,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 
 /datum/ai_behavior/kururak_special
 	name = "kururak special strike"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 
 /datum/ai_behavior/kururak_special/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/animal/sif/kururak)
@@ -107,12 +107,12 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 	// should_special_attack requires the ace buff (only the leader specials).
 	if(!K.can_special_attack(threat) || !K.should_special_attack(threat))
 		return null
-	return DQAI_RESULT(70, threat)
+	return AI_RESULT(70, threat)
 
 /datum/ai_behavior/kururak_special/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/kururak/K = brain.holder
 	if(!istype(K) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/L = target
 	// Intent selection, faithful to legacy pre_special_attack():
 	//   GRAB (rending strike) if adjacent — armor-ignoring agonizing wound.
@@ -129,7 +129,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 		stance = I_DISARM
 	brain.perform_attack_op(K, L, "mob_attacks.special", null, stance)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Pack rally — an ace calls for help after melee, like legacy
@@ -140,8 +140,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 
 /datum/ai_behavior/kururak_pack_rally
 	name = "rally the pack"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	cooldown = 15 SECONDS
 
 /datum/ai_behavior/kururak_pack_rally/applicable_to(mob/living/owner)
@@ -159,15 +159,15 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 	// Only worth rallying once we're actually in a fight (recently swung).
 	if(ELAPSED(brain, last_attack_at, CLOCK_WORLD) > 5 SECONDS)
 		return null
-	return DQAI_RESULT(48, threat)
+	return AI_RESULT(48, threat)
 
 /datum/ai_behavior/kururak_pack_rally/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/kururak/K = brain.holder
 	if(!istype(K) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	act_message(K, null, others = span_warning("%U% yowls, calling the pack!"))
 	for(var/mob/living/ally as anything in brain.known_friendlies())
 		if(!ally.ai_brain)
 			continue
-		ally.ai_brain.add_personal(target, DQ_DISPOSITION_HOSTILE, 60 SECONDS, "pack rally")
-	return DQ_BEHAVIOR_DONE
+		ally.ai_brain.add_personal(target, DISPOSITION_HOSTILE, 60 SECONDS, "pack rally")
+	return BEHAVIOR_DONE

@@ -41,7 +41,7 @@ decisions add to it:
 | `rewrite/om-integration` | integration head; wave 2 and `narrow-procs` merged; 4 compile errors carried from earlier | merge into master through `integrate/all` |
 | `rewrite/reconcile` | w5, w6 design/audit, the Codex snapshot and ~10 small branches, adapted to OM at an older fork point | being merged into `integrate/all` (108 conflicting files) |
 | `w6/integrate` | clock core, revive/death, part slots; leftover fixes committed | merged into `integrate/all` after reconcile |
-| `integrate/all` (`E:/projects/dq-merge-all`) | om-integration + reconcile merge in progress | compile, lint, gripper test, full suite, then master and push |
+| `integrate/all` (`E:/projects/merge-all`) | om-integration + reconcile merge in progress | compile, lint, gripper test, full suite, then master and push |
 | `rewrite/p2-timers` | `addtimer` 0, SStimer deleted; 9 commits, clean | merge after `integrate/all` |
 | `rewrite/p2-prompts` | prompts 2,234 → 61; 16 files uncommitted | commit, finish, merge |
 | `rewrite/p3-refs` | LC-refs 2,684 → 2,114 committed; 154 files uncommitted | commit, continue (§3.3) |
@@ -94,11 +94,11 @@ green, and lowers its ratchet in the same commit. Estimates are agent hours.
 | Step | Work | Estimate |
 |---|---|---|
 | 0.1 | Finish `integrate/all`: resolve the reconcile conflicts, merge `w6/integrate`, fix the 4 inherited compile errors, lint | 3–6 h |
-| 0.2 | Re-run `dq_refs_gripper_holding`; full suite; fix merge-caused failures (prove others pre-existing with `test-baseline`) | 2–4 h |
+| 0.2 | Re-run `refs_gripper_holding`; full suite; fix merge-caused failures (prove others pre-existing with `test-baseline`) | 2–4 h |
 | 0.3 | Merge into master and push (**needs the user's approval**: the auto-mode classifier blocks it) | — |
 | 0.4 | Merge `p2-timers` (SStimer deleted). Commit and finish `p2-prompts` (61 left), merge | 3–5 h |
 | 0.5 | Commit `p3-refs`'s 154 files; merge what is green | 1–2 h |
-| 0.6 | Cleanup: tag and delete the life-bench branches; remove the `dq-wt/*` lanes that are merged, `dq-wt/recon`, `CHOMPStation2-body-baseline`, `review-fixes`, `dq-merge-all`, `dq-w5-*`/`dq-w6-*`. Keep `dmb-format` (Codex). Decide on `verdigris/target-lead` and `target-events` (~3.4 GB) | 1 h |
+| 0.6 | Cleanup: tag and delete the life-bench branches; remove the `dq-wt/*` lanes that are merged, `dq-wt/recon`, `CHOMPStation2-body-baseline`, `review-fixes`, `merge-all`, `w5-*`/`w6-*`. Keep `dmb-format` (Codex). Decide on `verdigris/target-lead` and `target-events` (~3.4 GB) | 1 h |
 
 **Gate A:** master holds all finished work; full suite green; benchmark against the F1 baseline.
 
@@ -175,7 +175,7 @@ loop where they poll): `expedition`, `flight_operations`, `job`, `research`, `sh
 | Wave | Subsystems | Notes |
 |---|---|---|
 | F1 | `timer` (done on `p2-timers`), `machines`, `mobs`, `plants` | already mostly shells over pipelines |
-| F2 | `ai`, `aifast`, `dq_combat_ai` → one AI brain on OM pipelines; `pathfinder` as a service | three subsystems for one job |
+| F2 | `ai`, `aifast`, `combat_ai` → one AI brain on OM pipelines; `pathfinder` as a service | three subsystems for one job |
 | F3 | `chemistry`, `radiation`, `instruments`, `throwing`, `sounds`, `motiontracker`, `reflector`, `pai`, `circuit`, `xenoarch`, `looting`, `mail`, `events` | classic polling loops today; gain clocks, stasis and relevance |
 | F4 | `sun`, `solars`, `nightshift`, `planets`, `skybox`, `starmover`, `turf_cascade`, `explosions`, `radio`, `points_of_interest`, `inactivity`, `antag_job`, `transfer`, `properties` | world-level periodics on the global owner entity |
 | F5 | `lighting` (after Phase 4f makes it a Rust field), `dcs` (after E4) | depend on other workstreams |
@@ -219,7 +219,7 @@ loop where they poll): `expedition`, `flight_operations`, `job`, `research`, `sh
 ### 3.9 Medical and body lane
 | Item | Work | Estimate |
 |---|---|---|
-| MED-0 | the owed object-model review (`doc/rewrite/object_model.md`); lifts DQ Cleanup's hold on life systems, grants, traits/genes, body destruction and species | 2–3 h |
+| MED-0 | the owed object-model review (`doc/rewrite/object_model.md`); lifts FluffStation Cleanup's hold on life systems, grants, traits/genes, body destruction and species | 2–3 h |
 | MED-1 | re-triage `doc/medical_audit_findings.md` (147 rows, 4 days old; w6/critical fixed some) | 1–2 h |
 | MED-2 | P0 fixes: cyborg thermal runaway soft-lock, vodka radiation doubling, double `death()` side effects, mind identity overwriting the body's, tourniquet/surgery/limb runtimes | 4–6 h |
 | MED-3 | P1 fixes (~40 wrong medical results) | 10–14 h |

@@ -57,7 +57,7 @@
    Compiling bit-set v0.8.0
    Compiling blake3 v1.8.7
    Compiling get-size v0.1.4
-   Compiling dq-analyze v0.1.0 (D:\dq-wt\p2-ref\tools\analyze)
+   Compiling analyze-core v0.1.0 (D:\dq-wt\p2-ref\tools\analyze)
    Compiling either v1.18.0
    Compiling color_space v0.5.4
    Compiling constant_time_eq v0.4.2
@@ -104,5 +104,5 @@ warning: field `file` is never read
     = note: `Decl` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-warning: `dq-analyze` (lib) generated 1 warning
+warning: `analyze-core` (lib) generated 1 warning
     Finished `release` profile [optimized] target(s) in 1m 24s

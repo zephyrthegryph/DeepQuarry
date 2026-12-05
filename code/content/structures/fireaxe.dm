@@ -21,16 +21,16 @@ MSG_DEF_SELF(fireaxecabinet/locked, "The cabinet won't budge.")
 
 CAPABILITIES(/obj/structure/fireaxecabinet)
 	// a multitool on an intact cabinet resets its lock: a locked one opens up, a shut unlocked one locks again
-	op("unlock_reset", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_PART + 1), label("Reset the lock"), when(PROC_REF(lock_resettable_open)), starts(PROC_REF(reset_started)), begins(MSG(fireaxecabinet/resetting)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
-	op("lock_reset", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_PART + 2), label("Reset the lock"), when(PROC_REF(lock_resettable_shut)), starts(PROC_REF(lock_started)), begins(MSG(fireaxecabinet/resetting)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done2)))
+	op("unlock_reset", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_PART + 1), label("Disable the lock"), when(PROC_REF(lock_resettable_open)), starts(PROC_REF(reset_started)), begins(MSG(fireaxecabinet/resetting)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
+	op("lock_reset", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_PART + 2), label("Enable the lock"), when(PROC_REF(lock_resettable_shut)), starts(PROC_REF(lock_started)), begins(MSG(fireaxecabinet/resetting)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done2)))
 	op("item", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), then(PROC_REF(interaction_item)))
 	// a cyborg's module only ever strikes the glass or resets the lock, as if the cabinet were locked
 	op("robot_item", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot)), then(PROC_REF(struck_shut)))
 	op("hand", hand(), label("Use"), needs(req_is(nameof(locked), FALSE, because = MSG(fireaxecabinet/locked))), then(PROC_REF(interaction_hand)))
 	op("fireaxecabinet_silicon_lock", remote(), label("Toggle lock"), then(PROC_REF(fireaxecabinet_silicon_lock)))
 	op("tk", tk(), label("Interaction tk"), then(PROC_REF(interaction_tk)))
-	op("toggle_openness_effect", menu(), label("Open/Close"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(toggle_openness_effect)))
-	op("remove_fire_axe_effect", menu(), label("Remove Fire Axe"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(remove_fire_axe_effect)))
+	op("toggle_openness_effect", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Open/Close"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(toggle_openness_effect)))
+	op("remove_fire_axe_effect", menu(inspect_only = TRUE), label("Remove Fire Axe"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(remove_fire_axe_effect)))
 	owns_one(nameof(fireaxe), starts = nameof(fireaxe_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/fireaxecabinet/proc/interaction_item(datum/act/op/A)
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 
 	// This could stand to be put further in, made better, etc. but fuck you. Fuck whoever
 	// wrote this code. Fuck everything about this object. I hope you step on a Lego.
-	user.setClickCooldown(10)
+	user.setClickCooldown(1 SECOND)
 	// Seriously why the fuck is this even a closet aghasjdhasd I hate you
 
 	if(locked)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 /obj/structure/fireaxecabinet/proc/struck_shut(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
-	user.setClickCooldown(10)
+	user.setClickCooldown(1 SECOND)
 	if(istype(O, /obj/item))
 		var/obj/item/W = O
 		if(smashed || open)
@@ -105,11 +105,11 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	return read_once(!locked && !smashed && !open)
 
 /obj/structure/fireaxecabinet/proc/reset_started(datum/act/op/A)
-	A.actor.setClickCooldown(10)
+	A.actor.setClickCooldown(1 SECOND)
 	play_sfx(src, SFX_MACHINES_LOCKRESET)
 
 /obj/structure/fireaxecabinet/proc/lock_started(datum/act/op/A)
-	A.actor.setClickCooldown(10)
+	A.actor.setClickCooldown(1 SECOND)
 	play_sfx(src, SFX_MACHINES_LOCKENABLE)
 
 /obj/structure/fireaxecabinet/proc/attackby_tool_done(datum/act/op/A)

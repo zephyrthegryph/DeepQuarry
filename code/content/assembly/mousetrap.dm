@@ -69,7 +69,7 @@
 CAPABILITIES(/obj/item/assembly/mousetrap)
 	extend(/datum/act/hit, instead(then(PROC_REF(mousetrap_thrown_trigger))))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
-	op("hide", menu(), label("Hide"), needs(req_adjacent(), req_capable()), then(PROC_REF(mousetrap_hide_under_effect)))
+	op("hide", menu(button = "Hide"), label("Hide"), needs(req_adjacent(), req_capable()), then(PROC_REF(mousetrap_hide_under_effect)))
 
 /// Old attack_hand: trigger it early if armed and the user fumbles; otherwise not handled
 /// (falls through the same as it always did — this override never called ..() when armed).

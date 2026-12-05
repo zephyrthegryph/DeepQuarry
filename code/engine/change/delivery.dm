@@ -11,15 +11,24 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 
 /// A runtime subscription made by observe().
 /datum/rx_listener
-	var/datum/source
+	/// The slots of the observed datum and of the listener (source() and listener() read them back): a listener record keeps no reference to either end.
+	var/source_slot = 0
 	var/datum/reaction/trigger
-	var/datum/listener
+	var/listener_slot = 0
 	var/handler
+
+/// The observed datum, or null once it is deleted.
+/datum/rx_listener/proc/source()
+	return slot_datum(source_slot)
+
+/// The listening datum, or null once it is deleted.
+/datum/rx_listener/proc/listener()
+	return slot_datum(listener_slot)
 
 /// Every listener record and the type it reads is torn down with either end (rx_teardown).
 /proc/rx_listener_remove(datum/rx_listener/L)
-	var/datum/source = L.source
-	var/datum/listener = L.listener
+	var/datum/source = L.source()
+	var/datum/listener = L.listener()
 	var/datum/reaction/R = L.trigger
 	if(source?.rx)
 		source.rx.listeners -= L
@@ -34,10 +43,8 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 		listener.rx.listening -= L
 		if(!length(listener.rx.listening))
 			listener.rx.listening = null
-	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
-	L.source = null
-	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
-	L.listener = null
+	L.source_slot = 0
+	L.listener_slot = 0
 
 /proc/rx_observed_adjust(datum/source, datum/reaction/R, delta)
 	var/datum/rx_state/S = rx_of(source)
@@ -50,6 +57,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 				S.observed[key] = n
 			else
 				S.observed -= key
+			hop_readers_changed(key)
 		if(!length(S.observed))
 			S.observed = null
 	else if(R.kind == RXN_NOTICE)
@@ -77,15 +85,13 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 	if(!source || !listener || QDELING(source) || QDELING(listener))
 		return null
 	for(var/datum/rx_listener/known as anything in source.rx?.listeners)
-		if(known.listener == listener && known.trigger.sig == trigger.sig && known.handler == handler)
+		if(known.listener_slot == SLOT(listener) && known.trigger.sig == trigger.sig && known.handler == handler)
 			return known
 	var/datum/rx_listener/L = new
-	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
-	L.source = source
+	L.source_slot = SLOT(source)
 	// Flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
 	L.trigger = trigger
-	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
-	L.listener = listener
+	L.listener_slot = SLOT(listener)
 	L.handler = handler
 	var/datum/rx_state/S = rx_of(source)
 	if(!S.listeners)
@@ -106,7 +112,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 /proc/legacy_unobserve(datum/source, datum/reaction/trigger, datum/listener)
 	. = 0
 	for(var/datum/rx_listener/L as anything in source?.rx?.listeners?.Copy())
-		if(listener && L.listener != listener)
+		if(listener && L.listener_slot != SLOT_KNOWN(listener))
 			continue
 		if(trigger && L.trigger.sig != trigger.sig)
 			continue
@@ -115,17 +121,18 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 
 // ---------------------------------------------------------------- change reactions
 
-/// (holder -> (reaction or listener -> list of keys)) waiting for the drain.
-GLOBAL_LIST_EMPTY(rx_pending)
+/// (holder's handle (handle_of) -> (reaction or listener -> list of keys)) waiting for the drain.
+GLOBAL_ALIST(rx_pending) // null while nothing is queued: test the var, never length() (an alist's length counts its keys)
 /// Listener records with pending work (for cleanup on removal).
 GLOBAL_LIST_EMPTY(rx_pending_listeners)
 GLOBAL_VAR_INIT(rx_draining, FALSE)
 
 /proc/rx_pend(datum/E, target, key)
-	var/list/per = GLOB.rx_pending[E]
+	var/handle = handle_of(E)
+	var/list/per = ALAZYACCESS(GLOB.rx_pending, handle)
 	if(!per)
 		per = list()
-		GLOB.rx_pending[E] = per
+		ALAZYSET(GLOB.rx_pending, handle, per)
 	var/list/keys = per[target]
 	if(!keys)
 		keys = list()
@@ -141,28 +148,41 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
  * refresh drain, and by tests.
  */
 /proc/rx_drain()
-	if(GLOB.rx_draining || !(length(GLOB.rx_pending) || length(GLOB.rx_cross_jobs)))
+	if(GLOB.rx_draining || !(GLOB.rx_pending || length(GLOB.rx_cross_jobs)))
 		return
 	GLOB.rx_draining = TRUE
+	try
+		rx_drain_run()
+	catch(var/exception/e)
+		report_caught_exception(e, "rx_drain")
+	// the latch is released whatever the run did: a runtime must never leave every later change undelivered
+	GLOB.rx_draining = FALSE
+
+/// The body of rx_drain(), run behind its latch (see there).
+/proc/rx_drain_run()
 	var/datum/km_attr/attr = km_meter().attr
 	while(length(GLOB.rx_cross_jobs))
 		var/list/job = GLOB.rx_cross_jobs[1]
 		GLOB.rx_cross_jobs.Cut(1, 2)
-		var/datum/crossing = resolve_token(job[1])
+		var/datum/crossing = handle_get(job[1])
 		if(crossing) // a holder deleted before the drain gets no crossing (rx_deliver_cross ignored it anyway)
-			rx_deliver_cross(crossing, job[2], job[3], job[4], job[5])
+			try
+				rx_deliver_cross(crossing, job[2], job[3], job[4], job[5])
+			catch(var/exception/ce)
+				report_caught_exception(ce, "rx_drain cross: [crossing.type]")
 	// (holder -> (reaction or listener -> deliveries this drain)): a pair delivered more than RX_DRAIN_PASSES times is
 	// looping (its handler keeps changing what it reads) and is quarantined; every other pair keeps draining.
 	var/list/deliveries = list()
 	var/list/quarantined = list()
-	while(length(GLOB.rx_pending))
-		var/list/batch = GLOB.rx_pending
-		GLOB.rx_pending = list()
+	while(GLOB.rx_pending)
+		var/alist/batch = GLOB.rx_pending
+		GLOB.rx_pending = null
 		GLOB.rx_pending_listeners = list()
-		for(var/datum/E as anything in batch)
+		for(var/handle in batch)
+			var/datum/E = handle_get(handle)
 			if(QDELETED(E))
 				continue
-			var/list/per = batch[E]
+			var/list/per = batch[handle]
 			var/list/counts = deliveries[E]
 			if(!counts)
 				counts = list()
@@ -183,17 +203,20 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 						if(R.at_most && !rx_at_most_admit(E, R, keys))
 							continue
 						var/attr_start = TICK_USAGE
+						var/reaction_ledger = km_ledger_enter(KM_CAT_REACTION, E.type, R.handler)
 						rx_call_reaction(E, R, keys)
-						attr.note(KA_KIND_REACTION, KM_SYS_OM_APPEARANCE, E.type, R.handler, TICK_USAGE_TO_MS(attr_start))
+						km_ledger_leave(reaction_ledger)
+						attr.note(KA_KIND_REACTION, KM_SYS_APPEARANCE, E.type, R.handler, TICK_USAGE_TO_MS(attr_start))
 					else
 						var/datum/rx_listener/L = target
-						if(L.source && L.listener && !QDELETED(L.listener))
+						if(L.source_slot && L.listener_slot && !QDELETED(L.listener()))
 							var/attr_start = TICK_USAGE
-							rx_call(L.listener, L.handler, E, keys)
-							attr.note(KA_KIND_REACTION, KM_SYS_OM_APPEARANCE, L.listener.type, L.handler, TICK_USAGE_TO_MS(attr_start))
+							var/observer_ledger = km_ledger_enter(KM_CAT_REACTION, L.listener().type, L.handler)
+							rx_call(L.listener(), L.handler, E, keys)
+							km_ledger_leave(observer_ledger)
+							attr.note(KA_KIND_REACTION, KM_SYS_APPEARANCE, L.listener().type, L.handler, TICK_USAGE_TO_MS(attr_start))
 				catch(var/exception/e)
-					dq_report_caught(e, "rx_drain: [E.type]")
-	GLOB.rx_draining = FALSE
+					report_caught_exception(e, "rx_drain: [E.type]")
 
 /// A change reaction of `E` kept re-queueing itself past RX_DRAIN_PASSES deliveries in one drain: names the pair (the rest
 /// of the drain carries on without it).
@@ -304,7 +327,7 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 		if(L || !rx_request_cross(E, R, band, previous))
 			rx_deliver_cross(E, R, band, previous, L)
 	else
-		GLOB.rx_cross_jobs += list(list(ref_token(E), R, band, previous, L))
+		GLOB.rx_cross_jobs += list(list(handle_of(E), R, band, previous, L))
 
 /// Non-urgent crossings waiting for the drain, in the order they happened (never coalesced): (holder handle, reaction, band, previous, listener).
 GLOBAL_LIST_EMPTY(rx_cross_jobs)
@@ -313,8 +336,8 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 	if(QDELETED(E))
 		return
 	if(L)
-		if(L.source && L.listener && !QDELETED(L.listener))
-			rx_call(L.listener, L.handler, E, band, previous)
+		if(L.source_slot && L.listener_slot && !QDELETED(L.listener()))
+			rx_call(L.listener(), L.handler, E, band, previous)
 		return
 	var/started = TICK_USAGE
 	rx_call_reaction(E, R, band, previous)
@@ -346,8 +369,8 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 				return veto
 	for(var/datum/rx_listener/L as anything in D.rx?.listeners?.Copy())
 		var/datum/reaction/R = L.trigger
-		if(R.kind == RXN_BEFORE_OP && rx_op_listener_matches(R, key, cap_type) && L.listener && !QDELETED(L.listener))
-			var/veto = rx_call(L.listener, L.handler, D, ctx)
+		if(R.kind == RXN_BEFORE_OP && rx_op_listener_matches(R, key, cap_type) && L.listener() && !QDELETED(L.listener()))
+			var/veto = rx_call(L.listener(), L.handler, D, ctx)
 			if(!isnull(veto))
 				return veto
 	return null
@@ -360,8 +383,8 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 			rx_call_reaction(D, R, ctx)
 	for(var/datum/rx_listener/L as anything in D.rx?.listeners?.Copy())
 		var/datum/reaction/R = L.trigger
-		if(R.kind == RXN_AFTER_OP && rx_op_listener_matches(R, key, cap_type) && L.listener && !QDELETED(L.listener))
-			rx_call(L.listener, L.handler, D, ctx)
+		if(R.kind == RXN_AFTER_OP && rx_op_listener_matches(R, key, cap_type) && L.listener() && !QDELETED(L.listener()))
+			rx_call(L.listener(), L.handler, D, ctx)
 
 /proc/rx_op_listener_matches(datum/reaction/R, key, cap_type)
 	if(ispath(R.key))
@@ -372,7 +395,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 
 /**
  * An occurrence: something that happened once and must be heard in order (a door opened, a shot hit), as
- * opposed to a state that is. Pooled (code/datums/lifecycle/pool.dm): take_notice() takes a released one, and it is
+ * opposed to a state that is. Pooled (code/engine/state/pool.dm): notice_take() takes a released one, and it is
  * released after its delivery, so handlers must not keep it. Fields go back to their initial values on release;
  * subtypes name their fields and override fill() (and reset() for what a field cannot express).
  */
@@ -381,27 +404,13 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 	/// publisher for the legacy handlers and the activation's source for the hooks.
 	var/list/data
 	/// A read-back notice (a request the handlers answer): the sender reads, after PUBLISH returns, what the handlers wrote into it (examine
-	/// lines, a shield's scaled amount, post-change callbacks). publish() delivers one at once even inside another delivery, instead of
-	/// queueing it behind that delivery where the sender would read its fields before any handler ran. Notices its handlers publish still queue.
+	/// lines, a shield's scaled amount, post-change callbacks). Delivery is synchronous, so the sender always reads the answers; the flag is what the
+	/// read_back lint looks for on every notice a handler writes into.
 	var/read_back = FALSE
 
 /// Sets the notice up from PUBLISH's arguments.
 /datum/notice/proc/fill(...)
 	data = args.Copy()
-
-/// The notices waiting behind the delivery in progress: (source, notice) pairs in publish order.
-GLOBAL_LIST_EMPTY(rx_notice_queue)
-GLOBAL_VAR_INIT(rx_notice_delivering, FALSE)
-/// How many read-back notices are being answered inside one another (publish(), RX_ANSWER_DEPTH).
-GLOBAL_VAR_INIT(rx_answer_depth, 0)
-
-/// A notice of `type` taken from its pool and filled from the arguments after it. PUBLISH's helper: the
-/// notice is released by publish() once delivered.
-/proc/take_notice(type, ...)
-	RETURN_TYPE(/datum/notice)
-	var/datum/notice/N = take(type)
-	N.fill(arglist(length(args) > 1 ? args.Copy(2) : list()))
-	return N
 
 /// TRUE when a static reaction of E's type, or an observer of E, wants notices of `type`.
 /proc/rx_wants_notice(datum/E, type)
@@ -425,71 +434,6 @@ GLOBAL_VAR_INIT(rx_answer_depth, 0)
 		T.notice_cache[type] = cached
 	return cached
 
-/**
- * Delivers `N` (from take_notice) to the holder's on_notice reactions and observers, in that order, each
- * in registration order. Occurrences are never coalesced or dropped: one published while another is
- * being delivered (from a handler) is queued behind it and delivered, in order, before this returns to the
- * outermost caller. A read-back notice (`read_back`) is the exception: it is answered at once (rx_answer_notice()). A chain longer than RX_NOTICE_LIMIT is reported and cut.
- */
-/proc/publish(datum/E, datum/notice/N)
-	if(!E || !N)
-		return
-
-	N.source = E
-	if(GLOB.rx_notice_delivering)
-		if(N.read_back)
-			rx_answer_notice(E, N)
-			return
-		GLOB.rx_notice_queue += list(list(E, N))
-		return
-	GLOB.rx_notice_delivering = TRUE
-	var/delivered = 0
-	rx_deliver_guarded(E, N)
-	while(length(GLOB.rx_notice_queue))
-		var/list/next = GLOB.rx_notice_queue[1]
-		GLOB.rx_notice_queue.Cut(1, 2)
-		if(++delivered > RX_NOTICE_LIMIT)
-			dq_report_caught(EXCEPTION("more than [RX_NOTICE_LIMIT] notices chained from one delivery (a handler republishes what it hears?); dropping [length(GLOB.rx_notice_queue) + 1]"), "publish")
-			for(var/list/rest as anything in GLOB.rx_notice_queue)
-				var/datum/notice/dropped = rest[2]
-				dropped.release()
-			GLOB.rx_notice_queue.Cut()
-			var/datum/notice/cut = next[2]
-			cut.release()
-			break
-		rx_deliver_guarded(next[1], next[2])
-	GLOB.rx_notice_delivering = FALSE
-
-/**
- * A read-back notice published inside another delivery: delivered now, so the sender's next line reads the handlers' answers. The notices
- * its handlers publish join the outer queue as usual. Answers nest at most RX_ANSWER_DEPTH deep; past that one is reported and dropped
- * (the sender then reads its own unanswered values).
- */
-/proc/rx_answer_notice(datum/E, datum/notice/N)
-	if(GLOB.rx_answer_depth >= RX_ANSWER_DEPTH)
-		dq_report_caught(EXCEPTION("read-back notice [N.type] on [E?.type] nested more than [RX_ANSWER_DEPTH] answers deep; not delivered"), "publish")
-		N.release()
-		return
-	GLOB.rx_answer_depth++
-	rx_deliver_guarded(E, N)
-	GLOB.rx_answer_depth--
-
-/**
- * One delivery that cannot throw into publish(): a fault there would skip the end of publish() and leave rx_notice_delivering set, and every later notice in
- * the world would queue forever. Faults are reported with dq_report_caught(), never stack_trace(): that one is a CRASH, which leaves a catch block as a new
- * exception and aborts the handlers after the one that faulted. A faulted notice is not released (its state is unknown), so the pool never reuses it.
- */
-/proc/rx_deliver_guarded(datum/E, datum/notice/N)
-	try
-		rx_deliver_notice(E, N)
-	catch(var/exception/e)
-		dq_report_caught(e, "publish [N?.type] on [E?.type]")
-
-/proc/rx_deliver_notice(datum/E, datum/notice/N)
-	rx_deliver_notice_to(E, N)
-	notice_deliver_hooks(E, N, ACT_COMMITTED) // the hooks of the engine (code/engine/actions) hear a legacy publish too
-	N.release()
-
 /// The legacy half of a delivery: E's on_notice() reactions and observers, without releasing N.
 /proc/rx_deliver_notice_to(datum/E, datum/notice/N)
 	if(!QDELETED(E))
@@ -499,18 +443,22 @@ GLOBAL_VAR_INIT(rx_answer_depth, 0)
 				if(!istype(N, R.key))
 					continue
 				var/started = TICK_USAGE
+				MOVE_COST_BEGIN(reaction_started)
 				var/faulted = FALSE
 				try
 					rx_call_reaction(E, R, N)
 				catch(var/exception/e)
 					faulted = TRUE
-					dq_report_caught(e, "notice [N.type] handler [R.handler] on [E.type]")
+					report_caught_exception(e, "notice [N.type] handler [R.handler] on [E.type]")
+				move_cost_listener(reaction_started, "reaction", N.type, R.handler, E)
 				R.work?.account(TICK_USAGE_TO_MS(started), faulted) // per-reaction cost; delivery stays synchronous and in order
 		for(var/datum/rx_listener/L as anything in E.rx?.listeners?.Copy())
 			var/datum/reaction/R = L.trigger
-			if(R.kind != RXN_NOTICE || !istype(N, R.key) || !L.listener || QDELETED(L.listener))
+			if(R.kind != RXN_NOTICE || !istype(N, R.key) || !L.listener() || QDELETED(L.listener()))
 				continue
+			MOVE_COST_BEGIN(observer_started)
 			try
-				rx_call(L.listener, L.handler, E, N)
+				rx_call(L.listener(), L.handler, E, N)
 			catch(var/exception/e2)
-				dq_report_caught(e2, "notice [N.type] observer [L.handler] on [L.listener.type]")
+				report_caught_exception(e2, "notice [N.type] observer [L.handler] on [L.listener().type]")
+			move_cost_listener(observer_started, "observer", N.type, L.handler, L.listener())

@@ -93,17 +93,17 @@
 	dispersed_eyes = TRUE
 
 	has_limbs = list(
-		BP_TORSO =  list("path" = /obj/item/organ/external/chest/unbreakable/slime),
-		BP_GROIN =  list("path" = /obj/item/organ/external/groin/unbreakable/slime),
-		BP_HEAD =   list("path" = /obj/item/organ/external/head/unbreakable/slime),
-		BP_L_ARM =  list("path" = /obj/item/organ/external/arm/unbreakable/slime),
-		BP_R_ARM =  list("path" = /obj/item/organ/external/arm/right/unbreakable/slime),
-		BP_L_LEG =  list("path" = /obj/item/organ/external/leg/unbreakable/slime),
-		BP_R_LEG =  list("path" = /obj/item/organ/external/leg/right/unbreakable/slime),
-		BP_L_HAND = list("path" = /obj/item/organ/external/hand/unbreakable/slime),
-		BP_R_HAND = list("path" = /obj/item/organ/external/hand/right/unbreakable/slime),
-		BP_L_FOOT = list("path" = /obj/item/organ/external/foot/unbreakable/slime),
-		BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right/unbreakable/slime)
+		BP_TORSO =  list("path" = /obj/item/organ/external/chest, "variant" = LIMB_VARIANT_SLIME_CHEST),
+		BP_GROIN =  list("path" = /obj/item/organ/external/groin, "variant" = LIMB_VARIANT_SLIME_GROIN),
+		BP_HEAD =   list("path" = /obj/item/organ/external/head, "variant" = LIMB_VARIANT_SLIME_HEAD),
+		BP_L_ARM =  list("path" = /obj/item/organ/external/arm, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_R_ARM =  list("path" = /obj/item/organ/external/arm/right, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_L_LEG =  list("path" = /obj/item/organ/external/leg, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_R_LEG =  list("path" = /obj/item/organ/external/leg/right, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_L_HAND = list("path" = /obj/item/organ/external/hand, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_R_HAND = list("path" = /obj/item/organ/external/hand/right, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_L_FOOT = list("path" = /obj/item/organ/external/foot, "variant" = LIMB_VARIANT_SLIME_LIMB),
+		BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right, "variant" = LIMB_VARIANT_SLIME_LIMB)
 		)
 	heat_discomfort_strings = list("You feel too warm.")
 	cold_discomfort_strings = list("You feel too cool.")
@@ -194,7 +194,7 @@
 
 /datum/species/shapeshifter/promethean/get_additional_examine_text(mob/living/carbon/human/H)
 
-	if(!GLOB.stored_shock_by_ref[ref_token(H)])
+	if(!GLOB.stored_shock_by_ref[handle_of(H)])
 		return
 
 	var/t_she = "She is"
@@ -207,7 +207,7 @@
 	else if(H.identifying_gender == HERM)
 		t_she = "Shi is"
 
-	switch(GLOB.stored_shock_by_ref[ref_token(H)])
+	switch(GLOB.stored_shock_by_ref[handle_of(H)])
 		if(1 to 10)
 			return "[t_she] flickering gently with a little electrical activity."
 		if(11 to 20)
@@ -219,7 +219,6 @@
 
 /mob/living/carbon/human/proc/innate_shapeshifting()
 	set name = "Transform Appearance"
-	set category = VERB_CAT_ABILITIES_SUPERPOWER
 	var/datum/tgui_module/appearance_changer/innate/I = new(src, src)
 	I.tgui_interact(src)
 
@@ -286,13 +285,13 @@
 		H.set_feet_blood_DNA(null)
 		H.set_feet_blood_color(null)
 		gained += rand(3, 10)
-	if(sparse_get_or(H, bloody_hands, 0))
+	if(STATE_GET(H, mob_misc, bloody_hands))
 		H.forensic_data?.clear_blooddna()
 		H.set_hand_blood_color(null)
-		sparse_set_or(H, bloody_hands, 0, 0)
+		STATE_SET(H, mob_misc, bloody_hands, 0)
 		gained += rand(3, 10)
 	// Prometheans themselves aren't very safe places for other biota.
-	H.germ_level = 0
+	H.set_germs(0)
 	if(gained)
 		H.adjust_nutrition(gained)
 
@@ -406,6 +405,6 @@
 #undef PROMETHEAN_STARVING_PAIN_CAP
 
 /// Trait system: promethean biology.
-/// One Life step per cycle while attached (doc/rewrite/om_retirement.md L1).
+/// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
 /datum/trait_state/promethean_biology/life_steps()
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_promethean_biology"))

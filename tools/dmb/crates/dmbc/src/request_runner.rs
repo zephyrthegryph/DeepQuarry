@@ -2,7 +2,6 @@
 use crate as dmbc;
 use crate::request::{BuildCommand, BuildOutcome, BuildRequest, Command, CommandOutcome};
 use std::{
-    io::{self, Write},
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
@@ -25,19 +24,11 @@ mod runner_generated_paths;
 use runner_cache_records::publish_cache_records;
 pub fn run(request: Command) -> Result<CommandOutcome, Box<dyn std::error::Error>> {
     match request {
-        Command::Query { request, jsonl } => {
-            dmbc::daemon::query::run_file(&request, jsonl).map(|()| CommandOutcome::Completed)
-        }
-        Command::QueryExport { request, limits } => {
-            dmbc::daemon::query::semantic_client::run_export_file(&request, limits)
-                .map(|()| CommandOutcome::Completed)
-        }
         Command::Help => {
-            dmbc::daemon_println!("dmbc analyze|compile|prepare-query [--bodies|--resolved (analyze only)] [--no-daemon] [--no-cache] [--exact-inputs] [--verify] [--trace FILE] PROJECT [-DNAME[=VALUE]] [--workers N] [--engine-template PATH] [--bootstrap-catalog] [--progress] [--output-store PATH] [--warnings-as-errors] [--ignore-warning CODE[,CODE...]]");
+            dmbc::daemon_println!("dmbc compile [--no-daemon] [--no-cache] [--exact-inputs] [--verify] [--trace FILE] PROJECT [-DNAME[=VALUE]] [--workers N] [--engine-template PATH] [--bootstrap-catalog] [--progress] [--output-store PATH] [--warnings-as-errors] [--ignore-warning CODE[,CODE...]]");
             dmbc::daemon_println!(
-                "dmbc stats [PROJECT] | explain PROCEDURE [PROJECT] | gc [PROJECT] | query REQUEST.json [--jsonl|--export-jsonl]"
+                "dmbc stats [PROJECT] | explain PROCEDURE [PROJECT] | gc [PROJECT]"
             );
-            dmbc::daemon_println!("prepare-query uses the ordinary source configuration, emits current revision pins without compiling bodies or publishing output; retained queries require a daemon, and pressure may make prepared owners unavailable.");
             dmbc::daemon_println!("compile publishes a new immutable output pair and installs PROJECT.dmb/.rsc; unsupported semantics fail before publication.");
             Ok(CommandOutcome::Completed)
         }
@@ -56,7 +47,7 @@ pub fn run(request: Command) -> Result<CommandOutcome, Box<dyn std::error::Error
         Command::Verify(arguments) => {
             dmbc::verification::run_cli(&arguments).map(|()| CommandOutcome::Completed)
         }
-        Command::Build(request) => run_build(*request).map(CommandOutcome::Build),
+        Command::Build(request) => run_build_in_exiting_process(*request).map(CommandOutcome::Build),
     }
 }
 fn inspect(project: PathBuf, target: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
@@ -79,7 +70,151 @@ impl Drop for RecordTimer {
     }
 }
 pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    run_build_with_host(request, &mut crate::runner_host::BuildHost::one_shot())
+    run_build_one_shot(request, HostTeardown::Free)
+}
+/// What the CLI runs for a build in its own process (`--no-daemon`, `--trace`): `run_build`, except that after a successful
+/// build, once its cache writes are flushed, the host is left to the process exit instead of being freed. Freeing it walks
+/// the whole program's state (1.5-1.8 s of a one-shot body edit, 2.5 s of a whole compile through the patch-capable host) only
+/// for the exit to release the address space anyway. Tests and every in-process caller keep `run_build`, which frees it.
+pub(crate) fn run_build_in_exiting_process(
+    request: BuildRequest,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    run_build_one_shot(request, HostTeardown::LeaveToProcessExit)
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HostTeardown {
+    Free,
+    LeaveToProcessExit,
+}
+impl HostTeardown {
+    /// Ends `host` after its build. Only a success is left to the exit: a failure's caller may still report or retry.
+    fn finish(self, host: crate::runner_host::BuildHost, succeeded: bool) {
+        if self == HostTeardown::LeaveToProcessExit && succeeded {
+            // What a freed cache handle does on drop must still happen: mark the segments this build read as used.
+            crate::runner_disk::touch_open_snapshots();
+            std::mem::forget(host);
+        }
+    }
+}
+fn run_build_one_shot(
+    request: BuildRequest,
+    teardown: HostTeardown,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    // On by default (user decision, 2026-11-29: "Enable disk reuse"); `DMB_ONE_SHOT_PATCH_BASE=0` takes the plain one-shot
+    // host, which never stores or restores a base.
+    let enabled = one_shot_patch_base_enabled(std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").as_deref());
+    run_build_one_shot_switched(request, teardown, enabled)
+}
+/// The plain one-shot compile with the switch off (`DMB_ONE_SHOT_PATCH_BASE=0`), for the test.
+#[cfg(test)]
+pub(crate) fn run_build_plain_one_shot(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    run_build_one_shot_switched(request, HostTeardown::Free, false)
+}
+fn run_build_one_shot_switched(
+    request: BuildRequest,
+    teardown: HostTeardown,
+    enabled: bool,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    // A compile process the CLI started (every focused test run and post-push check) is recorded like a daemon's compile, so
+    // `compile-stats.jsonl` covers the compiles people wait for; in-process callers (tests) are not.
+    let record = (teardown == HostTeardown::LeaveToProcessExit && request.command == BuildCommand::Compile)
+        .then(|| OneShotRecord::begin(&request));
+    let (result, host) = if !enabled || !one_shot_keeps_patch_base(&request) {
+        dmbc::compile_stats::begin();
+        let mut host = crate::runner_host::BuildHost::one_shot();
+        let result = run_build_with_host(request, &mut host);
+        (result, host)
+    } else {
+        build_keeping_patch_base(request)
+    };
+    if let Some(record) = record {
+        record.finish(&result);
+    }
+    teardown.finish(host, result.is_ok());
+    result
+}
+/// The compile-stats record of a one-shot compile: started before the build, written once the base is stored (the process's
+/// wall up to its exit work).
+struct OneShotRecord {
+    project: std::path::PathBuf,
+    workers: usize,
+    started: Instant,
+}
+impl OneShotRecord {
+    fn begin(request: &BuildRequest) -> Self {
+        let project = std::fs::canonicalize(&request.project).unwrap_or_else(|_| request.project.clone());
+        OneShotRecord { project, workers: request.workers, started: Instant::now() }
+    }
+    fn finish(self, result: &Result<BuildOutcome, Box<dyn std::error::Error>>) {
+        let variant = self.project.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        // No retained session in a new process; whether a stored base was restored and patched is the record's `path`.
+        let session = dmbc::compile_stats::SessionState { hot: false, miss: Some("one-shot".to_string()), sessions: 0 };
+        let record = dmbc::compile_stats::finish(
+            &self.project,
+            variant,
+            self.workers,
+            session,
+            self.started.elapsed().as_secs_f64(),
+            (None, None, None),
+            result.as_ref().err().map(|error| error.to_string()),
+            dmbc::compile_stats::Mode::OneShot,
+            None,
+        );
+        dmbc::compile_stats::append(&dmbc::daemon::resident::state_dir(), &record);
+        dmbc::daemon_eprintln!("{}", record.line());
+    }
+}
+/// Whether a one-shot compile goes through the patch-capable host: unless `DMB_ONE_SHOT_PATCH_BASE` is `0`.
+pub(crate) fn one_shot_patch_base_enabled(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_none_or(|value| value != "0")
+}
+/// A one-shot compile through a session host of its own (the default one-shot path; the test calls it directly).
+#[cfg(test)]
+pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    build_keeping_patch_base(request).0
+}
+fn build_keeping_patch_base(
+    request: BuildRequest,
+) -> (
+    Result<BuildOutcome, Box<dyn std::error::Error>>,
+    crate::runner_host::BuildHost,
+) {
+    // A one-shot compile (`--no-daemon`) with the disk cache builds through a session host of its own, for this one request:
+    // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
+    // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
+    // stored before the process exits, for the next process. Everything else of the session dies with the process.
+    dmbc::compile_stats::begin();
+    let mut host = crate::runner_host::BuildHost::one_shot_with_patch_base();
+    let result = run_build_with_host(request, &mut host);
+    dm_profile::request_mark("one_shot.built");
+    // This host publishes its cache batch in place (`BuildHost::serves_later_requests`); a flush something else deferred
+    // (a held batch, `lazy_disk_batch::PendingBatch`) must still reach the disk before the process exits, or a later
+    // declaration edit relowers every body (66 s against 28 s).
+    let _store_stage = dm_profile::stage("one_shot.base_store");
+    let started = Instant::now();
+    dmbc::cache_flush::wait_all();
+    let flushed = started.elapsed().as_secs_f64();
+    dm_profile::request_mark("one_shot.flushed");
+    if result.is_ok() {
+        let started = Instant::now();
+        host.spill_patch_base_after_whole_compile(dmbc::compile_stats::taken_path());
+        crate::composition::RetainedGeneration::wait_for_spills();
+        dm_profile::request_mark("one_shot.base_stored");
+        dmbc::daemon_eprintln!(
+            "native one-shot: cache batch flushed in {flushed:.2}s, patch base stored in {:.2}s",
+            started.elapsed().as_secs_f64()
+        );
+    }
+    (result, host)
+}
+/// Whether an opted-in one-shot compile may use its patch base: not without the cache, not when it records or replays inputs
+/// (verification captures compile whole by design), not with `DMB_VARIANT_SPILL=0`.
+fn one_shot_keeps_patch_base(request: &BuildRequest) -> bool {
+    request.command == BuildCommand::Compile
+        && !request.no_cache
+        && request.record_inputs.is_none()
+        && request.replay_inputs.is_none()
+        && crate::variant_spill::enabled()
 }
 pub fn run_build_with_host(
     request: BuildRequest,
@@ -96,19 +231,13 @@ pub fn run_build_with_host(
 #[path = "runner_summary.rs"]
 mod runner_summary;
 use runner_summary::finish_report;
-#[path = "runner_analysis.rs"]
-pub(crate) mod runner_analysis;
 #[path = "runner_output_digest.rs"]
 mod output_digest;
 fn run_build_attempt(
     request: BuildRequest,
     host: &mut crate::runner_host::BuildHost,
 ) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    let retains_query_owners = host.retains_artifacts();
-    let mut query_attempt = crate::runner_host::query_snapshot::QueryAttempt::new(
-        host.query_state(),
-        host.retains_artifacts(),
-    );
+    let serves_later = host.serves_later_requests();
     let _build_profile = dm_profile::stage("build");
     // A retried attempt reports its own diagnostics; count only those.
     dmbc::diagnostics::begin(request.warnings.clone());
@@ -158,11 +287,7 @@ fn run_build_attempt(
     }
     // These are caller-supplied source defines. No target ABI is inferred by the
     // reusable frontend; supply DM_VERSION/DM_BUILD explicitly when needed.
-    let executable = matches!(
-        command,
-        BuildCommand::Compile | BuildCommand::AnalyzeResolved | BuildCommand::PrepareQuery
-    );
-    let embedded_engine = executable && engine_template.is_none();
+    let embedded_engine = engine_template.is_none();
     if embedded_engine {
         bootstrap_catalog = true;
     }
@@ -195,10 +320,42 @@ fn run_build_attempt(
     let generated_paths =
         dmbc::input_snapshot::SnapshotProvider::generated_outputs(&generated_provider)
             .expect("explicit generated output policy");
-    let prepared_sources = host.prepared_sources();
+    let memo_cache = if !no_cache {
+        match cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok) {
+            Ok(root) => Some(Arc::new(dmbc::runner_disk::LazyDisk::new(root))),
+            Err(error) => {
+                dmbc::daemon_eprintln!("native cache unavailable: {error}; compiling fresh");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    // Prepared inputs: the host's retained owner (a daemon session), else one for this request alone; an owner miss looks in
+    // the stored prepared inputs before it reads the file (`PreparedSourceDisk`). Verification captures read every input.
+    let prepared_disk = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::input_snapshot::PreparedSourceDisk::new(Arc::clone(cache))));
+    let prepared_sources = host.prepared_sources().or_else(|| {
+        prepared_disk
+            .is_some()
+            .then(|| Arc::new(dmbc::input_snapshot::PreparedInputArtifacts::default()))
+    });
+    // Resolved front ends on disk: a request with no retained tree restores the stored one of its rows (`FrontendTreeDisk`).
+    let tree_disk = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::frontend_tree_disk::FrontendTreeDisk::new(Arc::clone(cache))));
+    // Source-check memos of an earlier process (`source_checks::check_with_store`).
+    let check_store = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::stored_records::StoredRecords::new(Arc::clone(cache))));
     let inputs_capture = dmbc::input_snapshot::RecordingInputs::new(&generated_provider, now_ns())
         .with_exact_reuse(exact_inputs)
-        .with_prepared_sources(prepared_sources.clone());
+        .with_prepared_sources(prepared_sources.clone())
+        .with_prepared_disk(prepared_disk.clone());
     drop(request_profile);
     dm_profile::detail_mark("request.prepare", total);
     let engine_input_profile = dm_profile::stage("engine_input");
@@ -209,8 +366,8 @@ fn run_build_attempt(
         // file says nothing about the build. Reading it through the capture recorded its PATH as a non-text input, and every
         // worktree keeps its own copy: a body edit compiled from another worktree was declined as "non-text input changed:
         // <template A> / <template B>" and took the full path. A live compile reads it unrecorded; recording and replay (which
-        // must reproduce every read) and the analysis commands (whose catalog does depend on it) keep the recorded read.
-        let unrecorded = executable && matches!(input_provider, dmbc::frozen_inputs::Inputs::Live);
+        // must reproduce every read) keep the recorded read.
+        let unrecorded = matches!(input_provider, dmbc::frozen_inputs::Inputs::Live);
         engine_template
             .as_ref()
             .map(|path| {
@@ -230,19 +387,17 @@ fn run_build_attempt(
     drop(engine_input_profile);
     dm_profile::detail_mark("engine_input", total);
     let input_context_profile = dm_profile::stage("request.input_context");
-    if executable {
-        if engine_bytes.as_deref()
-            != Some(include_bytes!("../../../fixtures/native_template.bin").as_slice())
-        {
-            return Err(dmbc::request_failure::RequestFailure::internal(
-                "native unsupported: compile requires the pinned BYOND 516.1687 engine template",
-            )
-            .into());
-        }
-        // This driver supports the pinned 516.1687 ABI. The reusable frontend
-        // still receives explicit configuration rather than inferring a target.
-        dmbc::pinned_target::admit_defines(&mut defines)?;
+    if engine_bytes.as_deref()
+        != Some(include_bytes!("../../../fixtures/native_template.bin").as_slice())
+    {
+        return Err(dmbc::request_failure::RequestFailure::internal(
+            "native unsupported: compile requires the pinned BYOND 516.1687 engine template",
+        )
+        .into());
     }
+    // This driver supports the pinned 516.1687 ABI. The reusable frontend
+    // still receives explicit configuration rather than inferring a target.
+    dmbc::pinned_target::admit_defines(&mut defines)?;
     let mut session = None;
     let mut pair_store = None;
     // Request-owned leases outlive the borrowed capture sink and cold compiler.
@@ -258,7 +413,7 @@ fn run_build_attempt(
     drop(input_context_profile);
     dm_profile::detail_mark("input_context", total);
     let session_profile = dm_profile::stage("session_validation");
-    if retains_query_owners {
+    if serves_later {
         if let Some(root) = project.parent() {
             dmbc::fs_watch::arm(root);
             dmbc::fs_watch::sync(root);
@@ -266,8 +421,8 @@ fn run_build_attempt(
         dm_profile::request_mark("session.watch_synced");
     }
     // Daemon sessions retain artifacts; only they outlive the request and may publish the cache batch afterwards.
-    let defer_cache_batch = host.retains_artifacts();
-    let compiler = if executable && (!no_cache || host.retains_artifacts()) {
+    let defer_cache_batch = host.serves_later_requests();
+    let compiler = if !no_cache || host.retains_artifacts() {
         let compiler = dmbc::daemon::compiler_identity()?;
         let mut policy_bytes = b"native-lowering-policy-v1\0".to_vec();
         policy_bytes.extend_from_slice(&compiler.to_le_bytes());
@@ -295,7 +450,6 @@ fn run_build_attempt(
             engine_identity,
             bootstrap_catalog,
         )?;
-        query_attempt.configure(configuration.clone());
         let configured = dmbc::session::Session::from_locked(
             configuration,
             build_lock.take().expect("compile lock held"),
@@ -306,8 +460,16 @@ fn run_build_attempt(
                 .map(Ok)
                 .unwrap_or_else(|| dmbc::publish::default_store_path(&project))?,
         )?;
+        // A session with a patch base serves a record of another image than that base describes only when the records
+        // already tried found more than one file re-stamped (a worktree switch, a state that came back): one re-stamped file is
+        // a hot edit, which the patch path takes from the base, so a record of another image is ruled out from its manifest
+        // before its inputs are proven (about 0.13 s a record). The newest record, usually the base's own image, is proven
+        // first and counts them (`Validation::restamped`).
+        let base_image = host.patch_base_image_hash();
+        let mut restamped = 0usize;
         for id in configured.latest(if verification_capture { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
+            let other_images = restamped > 1;
             if let Some(mut validated) = configured
                 .validate_filesystem_shared(
                     id,
@@ -339,9 +501,14 @@ fn run_build_attempt(
                                     Some((record.pair, std::sync::Arc::new(manifest.clone())));
                             }
                         }
+                        other_images
+                            || base_image.is_none_or(|base| {
+                                store.recorded_dmb_hash(record.pair).is_none_or(|image| image == base)
+                            })
                     },
                     &mut shared_proofs,
                     &mut rejected_contents,
+                    &mut restamped,
                 )?
             {
                 let pair_verification_started = Instant::now();
@@ -350,7 +517,9 @@ fn run_build_attempt(
                     // (an edit was reverted, or an earlier state came back) must not be answered as a hit while that base
                     // stays behind: every later edit would be compared with the wrong build and fall off the patch path. Leave
                     // this record and let the patch path take the change; its result becomes the new base.
-                    if let Some(base_image) = host.patch_base_image_hash().filter(|base| *base != pair.dmb_hash) {
+                    if let Some(base_image) =
+                        host.patch_base_image_hash().filter(|base| *base != pair.dmb_hash && !other_images)
+                    {
                         dmbc::daemon_eprintln!(
                             "native session hit skipped: stored image {:032x} differs from the patch base image {:032x}; patching from the base",
                             pair.dmb_hash,
@@ -384,11 +553,6 @@ fn run_build_attempt(
                         let timing = &validated.timings;
                         dmbc::daemon_eprintln!("native session validation: record={:.3}s bulk_capture={:.3}s input_validate={:.3}s pair={:.3}s outputs={:.3}s proofs={:?}", timing.record_decode.as_secs_f64(), timing.bulk_capture.as_secs_f64(), timing.input_validate.as_secs_f64(), pair_verification_seconds, output_validation_started.elapsed().as_secs_f64(), timing.proofs);
                     }
-                    query_attempt.admit_published_replay(
-                        &validated.record().inputs,
-                        engine_bytes.as_deref().unwrap_or_default(),
-                        host.query_tree(),
-                    );
                     let rehashed = validated.validation.rehashed;
                     if validated.validation.rehashed > 0 || output_rehashes > 0 || !outputs_match {
                         let mut record = validated.into_record();
@@ -411,13 +575,21 @@ fn run_build_attempt(
                         rehashed,
                         pair.name()
                     );
+                    // The client's build summary line, as a whole compile writes it (a one-shot client has no daemon record line).
+                    dmbc::daemon_eprintln!(
+                        "native compile: total={:.3}s session=hit rehashed={} DMB={} RSC={} pair={}",
+                        total.elapsed().as_secs_f64(),
+                        rehashed,
+                        pair.dmb_bytes,
+                        pair.rsc_bytes,
+                        pair.name()
+                    );
                     let _ = dmbc::telemetry::save(
                         &project,
                         "last-run",
                         &serde_json::json!({"session_hit":true,"seconds":total.elapsed().as_secs_f64(),"rehashed":rehashed,"pair":pair.name()}),
                     );
                     let store_path = std::fs::canonicalize(store.root_path())?;
-                    query_attempt.finish_published(&pair);
                     return Ok(BuildOutcome::Published {
                         publication_proof: None,
                         pair,
@@ -432,7 +604,7 @@ fn run_build_attempt(
         session = Some(configured);
         pair_store = Some(store);
     }
-    if retains_query_owners && dmbc::fs_watch::enabled() {
+    if serves_later && dmbc::fs_watch::enabled() {
         let (hits, misses) = dmbc::fs_watch::counters();
         dmbc::daemon_eprintln!("native fs watch: directory proofs cached={hits} captured={misses}");
     }
@@ -450,7 +622,7 @@ fn run_build_attempt(
     }
     // The variant's stored patch base (`dmbc::variant_spill`): this cache root's spill directory and this project, defines
     // and compiler policy's file.
-    let spill_target = (executable && !no_cache && dmbc::variant_spill::enabled())
+    let spill_target = (!no_cache && dmbc::variant_spill::enabled())
         .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok())
         .flatten()
         .map(|root| {
@@ -459,17 +631,6 @@ fn run_build_attempt(
                 dmbc::variant_spill::key(&project, &defines, memo_policy),
             )
         });
-    let memo_cache = if executable && !no_cache {
-        match cache_root.map_or_else(dm_cache::Cache::default_root, Ok) {
-            Ok(root) => Some(Arc::new(dmbc::runner_disk::LazyDisk::new(root))),
-            Err(error) => {
-                dmbc::daemon_eprintln!("native cache unavailable: {error}; compiling fresh");
-                None
-            }
-        }
-    } else {
-        None
-    };
     let _cache_batch_attempt = memo_cache.as_ref().map(|cache| cache.batch_attempt());
     // The shared handle stays unopened until resident fallback or computed staging.
     let cache_snapshot = memo_cache.clone();
@@ -520,17 +681,16 @@ fn run_build_attempt(
     };
     // One request-local execution boundary spans input capture, parsing, ABI,
     // lowering and linking. Its Drop joins workers before the CLI profiler ends.
-    let generation = if executable {
-        host.generation(memo_policy).map(|owner| {
-            if let Some((directory, key)) = &spill_target {
-                owner.attach_spill(directory.clone(), *key);
-            }
-            owner.for_request(publishable_artifacts)
-        })
-    } else {
-        None
-    };
-    let resource_owner = if executable && !verification_capture {
+    // The declaration sets of the variant's stored bases: the front end's predecessors when it has no tree of its own.
+    let mut predecessor_hints = Vec::new();
+    let generation = host.generation(memo_policy).map(|owner| {
+        if let Some((directory, key)) = &spill_target {
+            owner.attach_spill(directory.clone(), *key);
+            predecessor_hints = owner.stored_declaration_sets();
+        }
+        owner.for_request(publishable_artifacts)
+    });
+    let resource_owner = if !verification_capture {
         host.resources()
     } else {
         None
@@ -550,7 +710,7 @@ fn run_build_attempt(
         resource_prior = Some((hint.pair, std::sync::Arc::clone(&hint.manifest)));
         prior_outputs = Some(std::sync::Arc::clone(&hint.outputs));
     }
-    let host_facts = if executable { host.host_facts() } else { None };
+    let host_facts = host.host_facts();
     let query_db = host.retains_artifacts().then(|| std::sync::Arc::clone(host.query_db()));
     let (frontend_memo, execution, mut semantic_state) = host.execution(
         workers,
@@ -565,6 +725,10 @@ fn run_build_attempt(
     let semantic_state = semantic_state
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
+    semantic_state.attach_store(tree_disk.clone().map(|disk| disk as Arc<dyn dm_tree::frontend::StoredTrees>));
+    if tree_disk.is_some() && !predecessor_hints.is_empty() {
+        semantic_state.hint_predecessors(predecessor_hints);
+    }
     let declaration_request = semantic_state.begin_declaration_request(publishable_artifacts);
     let execution_result = execution.run(|executor| -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     dmbc::daemon::control::checkpoint()?;
@@ -607,7 +771,7 @@ fn run_build_attempt(
         }
         if let (Some(inputs), Some(query_db)) = (&inputs, &query_db) {
             let _timer = dm_profile::detail_timer("query_db.revise");
-            let mut configuration = format!("{project:?} {defines:?} ").into_bytes();
+            let mut configuration = format!("{project:?}\0{defines:?}\0").into_bytes();
             configuration.extend_from_slice(&memo_policy.to_le_bytes());
             configuration.push(u8::from(bootstrap_catalog));
             match query_db.revise(inputs.sources(), dm_query::hash_bytes(&configuration)) {
@@ -670,7 +834,7 @@ fn run_build_attempt(
         }
     });
     dm_profile::request_mark("frontend.revision");
-    if retains_query_owners {
+    if serves_later {
         // The next request adopts this revision's unchanged include subtrees and regions.
         let _timer = dm_profile::detail_timer("frontend.remember");
         semantic_state.remember_frontend(&project, &defines, frontend.clone());
@@ -678,11 +842,9 @@ fn run_build_attempt(
     if progress_enabled {
         dmbc::daemon_eprintln!("native directive lookups: {}", crate::runner_host::memo_lookups_report());
     }
-    query_attempt.capture(&frontend);
-    dm_profile::request_mark("frontend.query_capture");
-    if command == BuildCommand::Compile {
+    {
         // DreamMaker rejects these; the native pipeline would accept them.
-        let source_errors = dmbc::source_checks::check(&frontend);
+        let source_errors = dmbc::source_checks::check_with_store(&frontend, check_store.as_deref());
         if !source_errors.is_empty() {
             dmbc::diagnostics::write_diagnostics(&mut dmbc::daemon::stderr_writer(), &source_errors)?;
             dmbc::diagnostics::write_local_warnings(&mut dmbc::daemon::stderr_writer(), &frontend)?;
@@ -864,6 +1026,8 @@ fn run_build_attempt(
                     as dmbc::captured_non_text_driver::ResourceCaptureEvidence<'_>),
             )?
             .into_prepared(&frontend)?;
+        // The alias roster a retained output is stored with (a later patch tells a changed resource by it).
+        let resource_roster = Arc::clone(&nontext.stage().resources().roster);
         // Only this one-shot request discards expansion execution inputs. No
         // revision issuance exists yet; shared revisions retain their full plan.
         let frontend = frontend.try_into_compile_only().unwrap_or_else(|full| full);
@@ -944,6 +1108,7 @@ fn run_build_attempt(
                         shape,
                         inputs,
                         archive: nontext.archive_identity(),
+                        resources: nontext.stage().resources(),
                     }),
                 _ => None,
             };
@@ -970,10 +1135,7 @@ fn run_build_attempt(
                     drop(compilation_resolver);
                     let (resolver, _stage, publication) = nontext.into_composition_parts();
                     let patched = *patched;
-                    let (abi, startup) = patched.query;
-                    query_attempt
-                        .capture_resolved_host(&frontend, resolver, abi, startup)
-                        .map_err(|error| dmbc::cold::ColdError::InitializerInvariant(format!("query host capture: {error}")))?;
+                    drop(resolver);
                     let explanations = runner_report::explanations(&frontend, None);
                     drop(frontend);
                     return Ok::<_, dmbc::cold::ColdError>((
@@ -1008,13 +1170,11 @@ fn run_build_attempt(
                 format!("request resolver memo census: {error}")))?;
             drop(compilation_resolver);
             let (resolver, output_stage, publication) = nontext.into_composition_parts();
-            let query_owners = prepared.query_owners();
-            if let Some((abi,startup)) = query_owners {
-                query_attempt.capture_resolved_host(&frontend,resolver,abi,startup)
-                    .map_err(|error|dmbc::cold::ColdError::InitializerInvariant(format!("query host capture: {error}")))?;
-            } else { drop(resolver); }
+            drop(resolver);
 
-            let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records());
+            let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
+                (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
+            });
             let composition = prepared.seal(
                 &frontend,
                 Arc::clone(bytes),
@@ -1094,6 +1254,10 @@ fn run_build_attempt(
         drop(compilation_profile);
         dm_profile::detail_mark("compilation", total);
         let cache_flush_profile = dm_profile::stage("cache_flush");
+        // First: the stored tree's encode outcome is reported with the change-set lines below.
+        if let (Some(cache), Some(disk)) = (&memo_cache, &tree_disk) {
+            publish_cache_records(cache, disk.take_pending());
+        }
         if let (Some(cache), Some(memo)) = (&memo_cache, &procedure_memo) {
             let records = memo.take_pending();
             publish_cache_records(cache, records);
@@ -1123,6 +1287,16 @@ fn run_build_attempt(
             let errors = memo.staging_errors();
             if !errors.is_empty() {
                 dmbc::daemon_eprintln!("cache population skipped: {}", errors.join("; "));
+            }
+        }
+        if let (Some(cache), Some(store)) = (&memo_cache, &check_store) {
+            publish_cache_records(cache, store.take_pending());
+        }
+        if let (Some(cache), Some(disk)) = (&memo_cache, &prepared_disk) {
+            publish_cache_records(cache, disk.take_pending());
+            let errors = disk.staging_errors();
+            if !errors.is_empty() {
+                dmbc::daemon_eprintln!("prepared input cache population skipped: {}", errors.join("; "));
             }
         }
         if let (Some(cache), Some(memo)) = (&memo_cache, &expansion_memo) {
@@ -1194,12 +1368,13 @@ fn run_build_attempt(
         };
         dm_profile::request_mark("publication.pair_stored");
         // A whole-program build leaves its output for the next request to build on.
-        if let (Some(generation), Some(shape), Some((records, warnings))) = (&generation, &patch_shape, patch_records) {
+        if let (Some(generation), Some(shape), Some((digests, warnings))) = (&generation, &patch_shape, patch_records) {
             match dmbc::retained_output::OutputBase::of_full_build(
                 Arc::clone(shape),
-                records,
+                digests,
                 publication_inputs.clone(),
                 publication.archive.identity(),
+                resource_roster,
                 warnings,
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_version()),
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_context()),
@@ -1269,14 +1444,13 @@ fn run_build_attempt(
                         pair: pair.id, manifest: std::sync::Arc::clone(&resource_manifest), outputs: std::sync::Arc::new(outputs.clone()),
                     });
                 }
-                if let Some(engine) = &engine_capture { query_attempt.bind_publication_proof(&inputs, &engine.bytes); }
                 dm_profile::request_mark("publication.resource_manifest");
                 if let Some(session) = &session {
                     let stored = session.store(dmbc::session::Record { inputs, pair: pair.id,
                         outputs: Some(outputs), warnings: dmbc::initializer_policy::warnings::render(&output.warnings)?, resource_manifest: Some((*resource_manifest).clone()) })?;
                     // The next request validates this record first. A resident daemon decodes it now,
                     // beside the reply, so the request that follows finds it decoded.
-                    if retains_query_owners {
+                    if serves_later {
                         let records = session.records();
                         let _ = std::thread::Builder::new()
                             .name("dmbc-session-decode".into())
@@ -1302,10 +1476,20 @@ fn run_build_attempt(
         dm_profile::request_mark("finalization.declarations_published");
         if let Some(generation) = &generation {
             generation.publish_successful();
+            if !serves_later {
+                // A one-request host uses nothing of the generation after this but its patch slot (the base it stores
+                // before the process exits): the composition plan, the encoded image and the wire memo (about 0.2 GB)
+                // are freed before the cache batch is finished, where this host's private peak was.
+                generation.clear();
+            }
         }
         dm_profile::request_mark("finalization.generation_published");
-        if let Some(memo) = procedure_memo.as_ref().filter(|_| !built_on_retained) {
-            memo.publish_successful();
+        if let Some(memo) = procedure_memo.as_ref() {
+            if built_on_retained {
+                memo.publish_after_patch();
+            } else {
+                memo.publish_successful();
+            }
         }
         dm_profile::request_mark("finalization.procedure_memo_published");
         if let Some(memo) = &map_memo {
@@ -1390,6 +1574,15 @@ fn run_build_attempt(
             &serde_json::json!({"session_hit":false,"seconds":total.elapsed().as_secs_f64(),"pair":pair.name()}),
         );
         dm_profile::request_mark("finalization.telemetry_saved");
+        dmbc::compile_stats::note_stages(&[
+            ("input_preparation", input_preparation_seconds),
+            ("frontend", frontend_report.frontend_seconds),
+            ("captured_facts", facts_seconds),
+            ("resources_maps", nontext_seconds),
+            ("linking_inputs", linking_inputs_seconds),
+            ("compilation", compilation_seconds),
+            ("publication", publication_seconds),
+        ]);
         dmbc::daemon_eprintln!("native stages: input_preparation={:.3}s frontend={:.3}s captured_facts={:.3}s resources_maps={:.3}s linking_inputs={:.3}s compilation={:.3}s publication={:.3}s",
             input_preparation_seconds, frontend_report.frontend_seconds, facts_seconds, nontext_seconds,
             linking_inputs_seconds, compilation_seconds, publication_seconds);
@@ -1399,7 +1592,6 @@ fn run_build_attempt(
             output.timings.symbolic_linking.as_secs_f64(), output.timings.composition.as_secs_f64(),
             pair.dmb_bytes, pair.rsc_bytes, pair.name());
         dmbc::initializer_policy::warnings::write_warnings(&mut dmbc::daemon::stderr_writer(), &output.warnings)?;
-        query_attempt.finish_published(&pair);
         dm_profile::request_mark("finalization.done");
         return Ok(BuildOutcome::Published {
             publication_proof,
@@ -1410,22 +1602,6 @@ fn run_build_attempt(
             seconds: total.elapsed().as_secs_f64(),
         });
     }
-    if command == BuildCommand::PrepareQuery {
-        let outcome = runner_analysis::prepare_query(
-            &frontend, engine_capture.as_ref(), host_facts.as_deref(), executor,
-            procedure_memo.as_ref(), memo_policy, &mut query_attempt, retains_query_owners,
-        )?;
-        // Preparation is not output publication, but its pins still require the
-        // ordinary captured-input freshness barrier before becoming current.
-        runner_freshness::admit_captured(&inputs_capture, None, &input_provider, generated_paths)?;
-        input_provider.finish()?;
-        inputs_capture.finish_prepared()?;
-        dmbc::daemon::control::checkpoint()?;
-        query_attempt.finish_analyzed();
-        return Ok(outcome);
-    }
-    runner_analysis::finish(&frontend, engine_capture.as_ref(), host_facts.as_deref(), executor,
-        procedure_memo.as_ref(), memo_policy, command, &mut query_attempt, total)
     });
     dm_profile::request_mark("runner.execution_joined");
     drop(frontend_memo);

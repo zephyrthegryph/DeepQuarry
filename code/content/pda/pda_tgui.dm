@@ -1,5 +1,10 @@
 // Self contained file for all things TGUI
 
+/// The window theme: none for a PDA in the open (a silicon's PDA takes its chassis theme, /obj/item/pda/ai).
+/obj/item/pda/ui_static_data(datum/act/eval/A)
+	. = ..()
+	.["theme"] = null
+
 /obj/item/pda/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["owner"] = owner
@@ -36,7 +41,7 @@
 				cat = list()
 				set_shortcut_cache_at(P.category, cat)
 				add_shortcut_cat_order(P.category)
-			cat |= list(list(name = P.name, icon = P.icon, notify_icon = P.notify_icon, ref = ref_token(P)))
+			cat |= list(list(name = P.name, icon = P.icon, notify_icon = P.notify_icon, ref = handle_of(P)))
 
 		// force the order of a few core categories
 		set_shortcut_cat_order(list("General") \
@@ -48,15 +53,20 @@
 
 
 	data["cartridge_name"] = cartridge ? cartridge.name : ""
+	data["pen"] = locate_within(src, /obj/item/pen) ? TRUE : FALSE
 	data["stationTime"] = stationtime2text() //worldtime2stationtime(world.time) // Aaa which fucking one is canonical there's SO MANY
 
+	var/datum/data/pda/app/app = current_app()
+	if(!app) // a PDA with no app open (a multicaster before its apps are made) shows the home frame
+		return data
 	data["app"] = list(
-		"name" = current_app().title,
-		"icon" = current_app().icon,
-		"template" = current_app().template,
-		"has_back" = current_app().has_back)
+		"name" = app.title,
+		"icon" = app.icon,
+		"template" = app.template,
+		"has_back" = app.has_back,
+		"is_home" = FALSE)
 
-	current_app().update_ui(user, data)
+	app.update_ui(user, data)
 
 	return data
 
@@ -101,6 +111,12 @@
 				P.unnotify()
 		rel_take(src, nameof(/obj/item/pda::cartridge))
 		update_shortcuts()
+		// Held or worn, the cartridge comes out into a free hand (what the old Remove cartridge verb did).
+		if(ismob(loc))
+			var/mob/holder = loc
+			holder.put_in_hands(C)
+		to_chat(A.actor, span_notice("You remove \the [C] from \the [src]."))
+		play_sfx(src, SFX_MACHINES_ID_SWIPE, 2)
 
 /obj/item/pda/proc/ui_act_authenticate(datum/act/op/A)
 	var/mob/user = A.actor

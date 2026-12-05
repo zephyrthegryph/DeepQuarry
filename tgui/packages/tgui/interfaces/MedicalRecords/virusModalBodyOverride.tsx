@@ -1,6 +1,6 @@
 import { useBackend } from 'tgui/backend';
+import { Label } from 'tgui/components/Label';
 import { Box, Button, LabeledList, Section } from 'tgui-core/components';
-
 import type { modalData } from './types';
 
 export const virusModalBodyOverride = (modal: modalData) => {
@@ -11,7 +11,11 @@ export const virusModalBodyOverride = (modal: modalData) => {
       m="-1rem"
       title={virus.name || 'Virus'}
       buttons={
-        <Button icon="times" color="red" onClick={() => act('modal_close')} />
+        <Button
+          icon="times"
+          color="red"
+          onClick={() => act('modal_close', { id: modal.id })}
+        />
       }
     >
       <Box mx="0.5rem">
@@ -35,14 +39,8 @@ export const virusModalBodyOverride = (modal: modalData) => {
             <LabeledList>
               {virus.symptoms.map((s) => (
                 <LabeledList.Item key={s.stage} label={`${s.stage}. ${s.name}`}>
-                  <Box inline color="label">
-                    Strength:
-                  </Box>{' '}
-                  {s.strength}&nbsp;
-                  <Box inline color="label">
-                    Aggressiveness:
-                  </Box>{' '}
-                  {s.aggressiveness}
+                  <Label inline>Strength:</Label> {s.strength}&nbsp;
+                  <Label inline>Aggressiveness:</Label> {s.aggressiveness}
                 </LabeledList.Item>
               ))}
             </LabeledList>

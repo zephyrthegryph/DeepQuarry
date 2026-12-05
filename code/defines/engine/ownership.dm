@@ -20,7 +20,7 @@
 #define OWNK_PROTO 3
 /// A light relation edge: a framework-maintained view var (1:1, or a list for 1:N).
 #define OWNK_REL 4
-/// A weak reference (ref_one/ref_many(weak = TRUE)): the var holds an ref_token() (a list of them for a many), read back through the generated
+/// A weak reference (ref_one/ref_many(weak = TRUE)): the var holds an handle_of() (a list of them for a many), read back through the generated
 /// accessor (weak_get()). No reverse index, nothing published to the target, nothing runs when it dies: the accessor reads null. relations proposal D5.
 #define OWNK_WEAK 5
 
@@ -92,9 +92,16 @@
 #define REGISTRY_TYPE(PATH, GETTER) ##PATH/registry_getter() { return GETTER; }
 
 
-/// own_key(D) with the cached key read inline (D must be a typed datum var): the hot paths call it
-/// for every link, and nearly every call is a hit.
-#define OWN_KEY(D) (D.own_key_text || own_key(D))
+/// D's slot (slot_of()) with the slot read inline (D must be a typed datum var; a turf's slot is its position, so it takes this too): the hot
+/// relation paths ask for it on every link, and nearly every call is a hit. A slot is a whole number; see code/engine/refs/slots.dm.
+#define SLOT(D) (D.handle_slot || slot_of(D))
+/// A slot-and-generation handle packs into one number as slot + SLOT_SPAN * generation, exact while it stays under 2^24 (BYOND numbers are
+/// 32-bit floats): 19 bits of slot, 5 bits of generation. A slot whose generation has been 31 is retired, never handed out again, so no handle
+/// ever matches a slot that was reused (code/engine/refs/slots.dm).
+/// D's slot if it has one, else 0, and never makes one (a read or a removal names nothing that was never indexed).
+#define SLOT_KNOWN(D) (D.handle_slot || slot_known(D))
+#define SLOT_SPAN 524288
+#define SLOT_GEN_MAX 31
 
 /// TRUE for a plain list and for an alist, the two containers a many relation var can hold. islist() is FALSE for an alist, so every relation
 /// branch that asks "is this a list" asks this instead (code/engine/refs/members.dm).
@@ -106,7 +113,7 @@
 #define REL_LEGACY_SCAN_MAX 64
 
 /// Reports an ownership violation (a runtime, so a test fails; captured in tests of the checks).
-#define OWN_REPORT(msg) dq_lifecycle_report("OWN: [msg]")
+#define OWN_REPORT(msg) lifecycle_report("OWN: [msg]")
 
 // ---- the shape move_into() writes (engine/declare/transfer.dm) ----
 /// The place is a ledger slot of the holder: the item is placed there, no var is written.
@@ -117,3 +124,17 @@
 #define MOVE_SHAPE_MANY 2
 /// An associative owns_many: put under the call's key.
 #define MOVE_SHAPE_KEYED 3
+
+// ---- own_field_changed()'s memo (code/engine/refs/table.dm): which of its parts a static reader of the holder's type gives work ----
+/// stat_relation_changed(): a contribution of the type is carried by the var, or a stat hop of the type crosses it.
+#define OFW_STAT_REL (1<<0)
+/// stat_inputs_changed(): a stat of the type takes the var as an input.
+#define OFW_STAT_IN (1<<1)
+/// READERS(): a reaction, a lifecycle form or an on_change hook of the type follows the var.
+#define OFW_READ (1<<2)
+/// draw_hop_published(): a draw one container, turf or area hop away reads the var.
+#define OFW_HOP (1<<3)
+/// state_changed(holder, channel): the var is a declared field with a channel.
+#define OFW_CHANNEL (1<<4)
+/// Every part: the memo is not built yet, or own_field_memo_off is set.
+#define OFW_ALL (OFW_STAT_REL | OFW_STAT_IN | OFW_READ | OFW_HOP | OFW_CHANNEL)

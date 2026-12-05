@@ -169,12 +169,12 @@ topology edits, one demand write per changed area channel, producer supply write
 1. This document.
 2. Behaviour tests on the legacy grid (committed before any change): APC discharge and charge, channel cut-offs, the area going dark and
    coming back, idle vs active draw on the APC load, SMES charge/output/terminal, generator supply, a cut splitting a net, a powersink,
-   a heavy draw, the light channel. The 20 failing `dq_p2_smes/*` tests are diagnosed and fixed or rewritten.
+   a heavy draw, the light channel. The 20 failing `p2_smes/*` tests are diagnosed and fixed or rewritten.
 3. The area gets `demand_*` stats and `set_channels()`; machines get the `power_area` link and the three contributions. The tallies are
    kept in step with the stats for one commit and a test asserts they agree (this is the proof the contributions are complete), then:
 4. The APC takes its load from the stats (`on_change`), `power_flush_areas` loses the static half; the tallies, `retally_power`,
    `check_static_power`, `use_power_static`, `power_use_change`, `REPORT_POWER_CONSUMPTION_CHANGE` and `static_*` are deleted with
-   their last callers (tests and `dq_machine_state_tests.dm` move to the stat read).
+   their last callers (tests and `machine_state_tests.dm` move to the stat read).
 5. `power_equip/light/environ` become tracked and single-writer; the machines' `powered` contribution reads them; `power_change()`'s
    per-machine loop becomes the marked recompute (kept for subclasses that override `power_change()` until converted).
 6. Codemod where mechanical: direct writes of `use_power =` / `idle_power_usage =` outside the setters in code (not type defaults) go
@@ -207,7 +207,7 @@ Nothing intended, with these exceptions (recorded in `intended_changes.md`):
 
 ## 6. Status and what was decided while building it
 
-Landed (all tests under `dq_grid_*`, `dq_p2_smes/*`, `dq_p2_apc/*`, `dq_power_*`, `dq_p2_chargers/*`, `dq_p2_lights/*` pass):
+Landed (all tests under `grid_*`, `p2_smes/*`, `p2_apc/*`, `power_*`, `p2_chargers/*`, `p2_lights/*` pass):
 
 * **Demand.** `STAT(/area, demand_equip|light|environ, SUM)`; every machine `links` `power_area` to `/area::power_machines` and contributes
   through three `when(draws_<channel>, contributes_to(nameof(power_area), ...))` entries, so a machine holds one contribution row (its own
@@ -215,7 +215,7 @@ Landed (all tests under `dq_grid_*`, `dq_p2_smes/*`, `dq_p2_apc/*`, `dq_power_*`
   idle or active draw, channel or area changes (no marked-drain latency, which section 5 predicted). `use_power` / `idle_power_usage` /
   `active_power_usage` / `power_channel` are the tracked inputs. Deleted: `static_*`, `power_use_change`, `use_power_static`,
   `retally_power`, `check_static_power`, `REPORT_POWER_CONSUMPTION_CHANGE`, `power_subscribe`, `area.lights` (now `lights_here()`).
-  `dq_grid_demand_equals_a_recount` proves every area on the test map equals a recount over its machines.
+  `grid_demand_equals_a_recount` proves every area on the test map equals a recount over its machines.
 * **The push to Rust is level-triggered.** The first draft marked dirty areas from an `on_change` hook. Map load evaluates contributions
   silently (no change event), so an APC would have started with no standing load until some machine next changed. `power_flush_areas()`
   now compares each APC's area demand with what it last sent (`pushed_demand`) every step and writes the difference, logging
@@ -226,7 +226,7 @@ Landed (all tests under `dq_grid_*`, `dq_p2_smes/*`, `dq_p2_apc/*`, `dq_power_*`
   the APC's lighting overload) had its change handed back by the next poll, because Rust's charge is authoritative. They go through
   `set_cell_charge()`.
 * **SMES / battery rack.** Their screwdriver and crowbar lost to the window's `ui_open` (a hand input answers a held tool); the hatch ops
-  now outrank it. The 20 `dq_p2_smes/*` failures on master were this one cause (16 on the branch base; 20 counting the rack and the
+  now outrank it. The 20 `p2_smes/*` failures on master were this one cause (16 on the branch base; 20 counting the rack and the
   coil and cable ones behind the hatch).
 
 Not done, and why:
@@ -241,7 +241,7 @@ Not done, and why:
 
 ## 7. Stage 2: the grid's reading is a contribution (rewrite/power-grid)
 
-* **The writer is gone.** `/obj/machinery` declares `contributes(STAT_HAS_POWER, area_gives_power, key = "area_power", reads = power_channel and the
+* **The writer is gone.** `/obj/machinery` declares `contributes(STAT_HAS_POWER, area_gives_equip|light|environ, key = "area_power_<chan>", reads = power_channel and the
   area's three tracked channel vars through power_area)`, and `contributes(STAT_OPERABLE, STAT_HAS_POWER, key = "power_operable")`. A machine's power is
   whatever its area's channel says, with no hold and nothing pushed. `power_change()` no longer writes: it compares the current reading with the last
   one it acted on (`power_seen`), publishes `stat`, the lost/restored notices and the heat update on a flip, and returns TRUE on a flip (the 65 overrides
@@ -257,12 +257,12 @@ Not done, and why:
   reading that is now a stat; the machines' bodies are unchanged. If a type's reaction is only to a flip it can move to `on_change(STAT_HAS_POWER, ANY, ...)`
   one file at a time with no engine change.
 * **Self-powered types drop the area's reading by key.** `machine_basics(powered = FALSE, area_power = FALSE)` (the APC, the SMES) and `wall_machine(...)`
-  with it drop `area_power` and `power_operable`. The RCD turret (`/obj/machinery/porta_turret/rcd`) says its own supply: area power never stops it
-  (BROKEN and EMPED still do): fixed, `dq_machine_rcd_turret_ignores_power` passes.
-* **Declared delays on the type's side.** A turret's capacitors: its `area_gives_power()` is TRUE and it contributes `power_held`, which its
+  with it drop `area_power_*` and `power_operable`. The RCD turret (`/obj/machinery/porta_turret/rcd`) says its own supply: area power never stops it
+  (BROKEN and EMPED still do): fixed, `machine_rcd_turret_ignores_power` passes.
+* **Declared delays on the type's side.** A turret's capacitors: its `area_gives_equip()` and its siblings is TRUE and it contributes `power_held`, which its
   `power_change()` moves (at once on restore, after 0 to 1.5 s on loss). A jukebox contributes `anchored`. Neither is a second writer of the grid's state.
 * **`set_powered()` and `stat_add/stat_remove(NOPOWER)` are a compatibility shim.** A caller that forces a machine dark holds `has_power` FALSE (source
-  SRC_GRID); one that clears NOPOWER on a dark machine sets `power_forced`, which `area_gives_power()` honours. Both are for tests and the benchmark's old path.
+  SRC_GRID); one that clears NOPOWER on a dark machine sets `power_forced`, which `area_gives_equip()` and its siblings honours. Both are for tests and the benchmark's old path.
 * **A machine created in a dark area is dark at once** (before, it kept power until some later area event). Tests that built machines in a dark area and
   relied on that now power the machine's area or force it with the shim.
 

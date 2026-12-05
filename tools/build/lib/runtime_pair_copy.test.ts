@@ -5,7 +5,7 @@ import { copyWritableRuntimePair } from './runtime_pair_copy';
 import { CompilerProvenanceError } from './compiler_provenance';
 
 function fixture() {
-  const parent = path.resolve('E:/dq-cache/dmb-protocol-checks');
+  const parent = path.resolve('E:/fluff-cache/dmb-protocol-checks');
   fs.mkdirSync(parent, { recursive: true });
   const root = fs.mkdtempSync(path.join(parent, 'writable-runtime-pair-'));
   const source = { dmb: path.join(root, 'capture.dmb'), rsc: path.join(root, 'capture.rsc') };

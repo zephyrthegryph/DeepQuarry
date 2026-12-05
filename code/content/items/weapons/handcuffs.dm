@@ -42,7 +42,7 @@
 			attempt_to_cuff(C, user)
 			return ITEM_INTERACT_SUCCESS
 		else
-			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"))
+			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 /obj/item/handcuffs/proc/can_place(mob/target, mob/user)
@@ -67,11 +67,11 @@ CAPABILITIES(/obj/item/handcuffs)
 		return 0
 
 	if (!human_victim.body_slot_usable(SLOT_ID_HANDCUFFED))
-		to_chat(user, span_danger("\The [victim] needs at least two wrists before you can cuff them together!"))
+		to_chat(user, span_danger("\The [victim] needs at least two wrists before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(istype(human_victim.get_equipped_item(SLOT_ID_GLOVES),/obj/item/clothing/gloves/gauntlets/rig) && !elastic) // Can't cuff someone who's in a deployed hardsuit.
-		to_chat(user, span_danger("\The [src] won't fit around \the [human_victim.get_equipped_item(SLOT_ID_GLOVES)]!"))
+		to_chat(user, span_danger("\The [src] won't fit around \the [human_victim.get_equipped_item(SLOT_ID_GLOVES)]!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	act_message(user, victim, others = span_danger("%U% is attempting to put [cuff_type] on %T%!"))
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/handcuffs)
 
 /mob/living/carbon/human/RestrainedClickOn(atom/A, stance = I_HURT)
 	if (A != src) return ..()
-	if (!cooldown_ready(src, chew_cooldown)) return
+	if (!COOLDOWN_FINISHED(cooldowns_view(src), chew_cooldown)) return
 
 	var/mob/living/carbon/human/H = A
 	if (!H.get_equipped_item(SLOT_ID_HANDCUFFED)) return
@@ -136,12 +136,12 @@ CAPABILITIES(/obj/item/handcuffs)
 
 	H.injure(INJURY_CUT, 3, O, src)
 
-	cooldown_start(src, chew_cooldown, 2.6 SECONDS)
+	STATE_SET(src, cooldowns, chew_cooldown, world.time + (2.6 SECONDS))
 
 /obj/item/handcuffs/fuzzy
 	name = "fuzzy cuffs"
 	icon_state = "fuzzycuff"
-	breakouttime = 100 //VOREstation edit
+	breakouttime = 100
 	desc = "Use this to keep... 'prisoners' in line."
 
 /obj/item/handcuffs/cable
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/item/handcuffs)
 			place_legcuffs(C, user)
 			return ITEM_INTERACT_SUCCESS
 		else
-			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"))
+			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 /obj/item/handcuffs/legcuffs/proc/place_legcuffs(mob/living/carbon/target, mob/user)
@@ -244,11 +244,11 @@ CAPABILITIES(/obj/item/handcuffs)
 		return 0
 
 	if (!H.body_slot_usable(SLOT_ID_LEGCUFFED))
-		to_chat(user, span_danger("\The [H] needs at least two ankles before you can cuff them together!"))
+		to_chat(user, span_danger("\The [H] needs at least two ankles before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(istype(H.get_equipped_item(SLOT_ID_SHOES),/obj/item/clothing/shoes/magboots/rig) && !elastic) // Can't cuff someone who's in a deployed hardsuit.
-		to_chat(user, span_danger("\The [src] won't fit around \the [H.get_equipped_item(SLOT_ID_SHOES)]!"))
+		to_chat(user, span_danger("\The [src] won't fit around \the [H.get_equipped_item(SLOT_ID_SHOES)]!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	act_message(user, null, others = span_danger("%U% is attempting to put [cuff_type] on \the [H]!"))
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs)
 	if(target.m_intent != I_WALK)
 		target.set_m_intent(I_WALK)
 		if(target.hud_used && target.hud_used.move_intent)
-			target.hud_used.move_intent.icon_state = "walking"
+			target.hud_used.move_intent.set_icon_state("walking")
 	return OP_OK
 
 /obj/item/handcuffs/legcuffs/equipped(mob/living/user,slot)
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs)
 		if(user.m_intent != I_WALK)
 			user.set_m_intent(I_WALK)
 			if(user.hud_used && user.hud_used.move_intent)
-				user.hud_used.move_intent.icon_state = "walking"
+				user.hud_used.move_intent.set_icon_state("walking")
 
 
 /obj/item/handcuffs/legcuffs/bola
@@ -340,7 +340,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs/bola)
 	if(target.m_intent != I_WALK)
 		target.set_m_intent(I_WALK)
 		if(target.hud_used && target.hud_used.move_intent)
-			target.hud_used.move_intent.icon_state = "walking"
+			target.hud_used.move_intent.set_icon_state("walking")
 	return 1
 
 /obj/item/handcuffs/cable/plantfiber

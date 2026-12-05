@@ -3,8 +3,6 @@
 //// for the resleeving tech
 ////////////////////////////////
 
-/// The ckey this body originally belonged to (sparse slot original_player; null for a custom sleeve).
-sparse(/mob/living/carbon/human, original_player, type = text)
 
 /////// Mind-backup record ///////
 /datum/transhuman/mind_record
@@ -56,9 +54,6 @@ sparse(/mob/living/carbon/human, original_player, type = text)
 			nif_software = nifsofts
 			nif_savedata = M.nif.save_data.Copy()
 
-	if(istype(M,/mob) && !M.read_preference(/datum/preference/toggle/autotranscore))
-		do_notify = FALSE
-
 	STAMP(src, last_update, CLOCK_WORLD)
 
 	if(add_to_db)
@@ -89,8 +84,8 @@ sparse(/mob/living/carbon/human, original_player, type = text)
 	var/synthetic
 	var/speciesname
 	var/bodygender
-	var/list/limb_data = list(BP_HEAD, BP_L_HAND, BP_R_HAND, BP_L_ARM, BP_R_ARM, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_GROIN, BP_TORSO) // ALLOW(instance_list): d: edited in place per instance (4 writers)
-	var/list/organ_data = list(O_HEART, O_EYES, O_LUNGS, O_BRAIN) // ALLOW(instance_list): d: edited in place per instance (6 writers)
+	var/list/limb_data
+	var/list/organ_data
 	var/toocomplex
 	var/sizemult
 	var/weight
@@ -100,6 +95,8 @@ sparse(/mob/living/carbon/human, original_player, type = text)
 SCHEMA(/datum/transhuman/body_record, weight, num(min = WEIGHT_MIN, max = WEIGHT_MAX, default = DEFAULT_MOB_WEIGHT))
 
 CAPABILITIES(/datum/transhuman/body_record)
+	per_type(nameof(organ_data), PROC_REF(build_organ_data), copy_on_write = TRUE)
+	per_type(nameof(limb_data), PROC_REF(build_limb_data), copy_on_write = TRUE)
 	owns_one(nameof(mydna), /datum/dna2/record)
 	ref_one(nameof(mind_ref))
 
@@ -117,8 +114,8 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 // mydna (and its dna) are owned: teardown deletes them.
 /datum/transhuman/body_record/on_destroy(force)
-	limb_data.Cut()
-	organ_data.Cut()
+	clear_limb_data()
+	clear_organ_data()
 	..()
 
 /datum/transhuman/body_record/proc/init_from_mob(mob/living/carbon/human/M, add_to_db = 0, ckeylock = 0, database_key)
@@ -143,7 +140,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	set_speciesname(M.bio.custom_species ? M.bio.custom_species : null)
 	set_bodygender(M.gender)
 	sizemult = M.size_multiplier
-	weight = sparse_get_or(M, weight, DEFAULT_MOB_WEIGHT)
+	weight = STATE_GET(M, bodyweight, weight)
 	aflags = M.appearance_flags
 	breath_type = M.species.breath_type
 
@@ -170,15 +167,15 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 		//Missing limb.
 		if(!O)
-			limb_data[limb] = 0
+			set_limb_data_at(limb, 0)
 
 		//Has model set, is pros.
 		else if(O.model)
-			limb_data[limb] = O.model
+			set_limb_data_at(limb, O.model)
 
 		//Nothing special, present and normal.
 		else
-			limb_data[limb] = 1
+			set_limb_data_at(limb, 1)
 
 	//Internal organ status
 	for(var/org in organ_data)
@@ -192,17 +189,17 @@ CAPABILITIES(/datum/transhuman/body_record)
 		if(org == O_BRAIN)
 			switch(I.type)
 				if(/obj/item/organ/internal/mmi_holder) //Assisted
-					organ_data[org] = 1
+					set_organ_data_at(org, 1)
 				if(/obj/item/organ/internal/mmi_holder/posibrain) //Mechanical
-					organ_data[org] = 2
+					set_organ_data_at(org, 2)
 				if(/obj/item/organ/internal/mmi_holder/robot) //Digital
-					organ_data[org] = 3
+					set_organ_data_at(org, 3)
 				else //Anything else just give a brain to
-					organ_data[org] = 0
+					set_organ_data_at(org, 0)
 			continue
 
 		//Just set the data to this. 0:normal, 1:assisted, 2:mechanical, 3:digital
-		organ_data[org] = I.robotic
+		set_organ_data_at(org, I.robotic)
 
 	if(add_to_db)
 		SStranscore.add_body(src, database_key = database_key)
@@ -255,10 +252,10 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 	var/mob/living/carbon/human/H = new /mob/living/carbon/human(location, mydna.dna.species)
 	if(!mydna.dna.real_name)
-		mydna.dna.real_name = backup_name
+		mydna.dna.set_real_name(backup_name)
 	H.set_real_name(mydna.dna.real_name)
 	H.name = H.real_name
-	sparse_set(H, suiciding, 0)
+	STATE_SET(H, mob_misc, suiciding, 0)
 	H.set_losebreath(0)
 	rel_clear(H, nameof(H.mind))
 
@@ -270,10 +267,10 @@ CAPABILITIES(/datum/transhuman/body_record)
 	PRIVATE_PROC(TRUE)
 	if(locked && !force_unlock)
 		if(ckey)
-			sparse_set(H, resleeve_lock, ckey)
+			STATE_SET(H, human_misc, resleeve_lock, ckey)
 		else
 			// Ensure even body scans without an attached ckey respect locking
-			sparse_set(H, resleeve_lock, "@badckey")
+			STATE_SET(H, human_misc, resleeve_lock, "@badckey")
 
 /// Either converts limbs to robotics or prosthetic states, or removes them entirely based off record.
 /datum/transhuman/body_record/proc/internal_producebody_updatelimbandorgans(mob/living/carbon/human/H,is_synthfab)
@@ -326,7 +323,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 		rel_set(mydna, nameof(mydna.dna), new /datum/dna())
 	own_clear(H, nameof(H.dna), OWN_DELETE)
 	rel_set(H, nameof(H.dna), mydna.dna.Clone())
-	sparse_set(H, original_player, ckey)
+	STATE_SET(H, human_misc, original_player, ckey)
 
 	//Update appearance, remake icons
 	H.UpdateAppearance()
@@ -339,7 +336,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	PRIVATE_PROC(TRUE)
 	H.resize(sizemult, FALSE)
 	H.set_appearance_flags(aflags)
-	sparse_set_or(H, weight, weight, DEFAULT_MOB_WEIGHT)
+	STATE_SET(H, bodyweight, weight, weight)
 	if(speciesname)
 		H.bio.custom_species = speciesname
 
@@ -373,7 +370,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 	// Traitgenes Disable all traits currently active, before species.produceCopy() applies them during updatednastate(). Relevant here as genetraits may not match prior dna!
 	for(var/datum/gene/trait/gene in GLOB.dna_genes)
-		if(gene.name in sparse_get(H, active_genes))
+		if(gene.name in STATE_GET(H, mob_misc, active_genes))
 			gene.deactivate(H)
 			gene.mark_active(H, FALSE)
 
@@ -394,3 +391,9 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 CAPABILITIES(/datum/transhuman/mind_record)
 	ref_one(nameof(mind_ref))
+
+/datum/transhuman/body_record/proc/build_organ_data()
+	return list(O_HEART, O_EYES, O_LUNGS, O_BRAIN)
+
+/datum/transhuman/body_record/proc/build_limb_data()
+	return list(BP_HEAD, BP_L_HAND, BP_R_HAND, BP_L_ARM, BP_R_ARM, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_GROIN, BP_TORSO)

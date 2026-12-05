@@ -1,17 +1,17 @@
 // Known Languages — structured TGUI replacing the legacy admin_log_show panel.
 
-/proc/dq_open_languages_panel(mob/source, mob/user)
+/proc/open_languages_panel(mob/source, mob/user)
 	if(!istype(user))
 		return
-	var/key = ref_token(source)
-	var/datum/languages_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_languages_panels, key))
+	var/key = handle_of(source)
+	var/datum/languages_panel/panel = handle_get(ALAZYACCESS(GLOB.languages_panels, key))
 	if(!panel)
 		panel = new(source)
-		GLOB.dq_languages_panels[key] = ref_token(panel)
+		GLOB.languages_panels[key] = handle_of(panel)
 	panel.tgui_interact(user)
 
-/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
-GLOBAL_LIST_EMPTY(dq_languages_panels)
+/// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
+GLOBAL_ALIST_EMPTY(languages_panels)
 
 /datum/languages_panel
 	var/mob/host
@@ -23,18 +23,19 @@ GLOBAL_LIST_EMPTY(dq_languages_panels)
 /datum/languages_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.dq_languages_panels -= ref_token(host)
+		GLOB.languages_panels -= handle_of(host)
 
 CAPABILITIES(/datum/languages_panel)
 	ref_one(nameof(host), /mob)
 	interface("LanguagesPanel", title = "Known Languages", state = nameof(GLOB.tgui_always_state))
+	ui_shape(has_default = bool(), default_name = nullable(schema_text()), languages = list_of(row(id = schema_text(), name = schema_text(), key = schema_text(), custom_key = nullable(schema_text()), description = schema_text(), can_speak = bool(), is_default = bool())))
 	op("set_default", ui_act("set_default", arg("language", schema_text(64))), needs(req(PROC_REF(req_own_languages)), req(PROC_REF(req_known_language))), then(PROC_REF(ui_act_set_default)))
 	op("reset_default", ui_act("reset_default"), needs(req(PROC_REF(req_own_languages))), then(PROC_REF(ui_act_reset_default)))
 	op("edit_key", ui_act("edit_key", arg("language", schema_text(64))), needs(req(PROC_REF(req_own_languages)), req(PROC_REF(req_known_language))), asks(/datum/prompt/text/language_key, fields = list("language" = computed(PROC_REF(arg_language))), step = "key"), then(PROC_REF(ui_act_edit_key)))
 
 /// /datum/languages_panel's window data.
 /datum/languages_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data = list("has_default" = FALSE, "default_name" = null, "languages" = list())
 	if(!host)
 		return data
 	var/mob/living/L = host
@@ -56,7 +57,7 @@ CAPABILITIES(/datum/languages_panel)
 			"custom_key" = lang_key,
 			"description" = lang.desc,
 			"can_speak" = !!can_speak_lang,
-			"is_default" = (lang == default_lang),
+			"is_default" = (lang == default_lang) ? TRUE : FALSE,
 		))
 	data["languages"] = rows
 	return data
@@ -120,7 +121,7 @@ CAPABILITIES(/datum/languages_panel)
 // Known Languages verb now opens a structured TGUI panel.
 /mob/verb/check_languages()
 	set name = "Check Known Languages"
-	set category = VERB_CAT_IC_GAME
+	set hidden = TRUE
 	set src = usr
-	dq_open_languages_panel(src, src)
+	open_languages_panel(src, src)
 

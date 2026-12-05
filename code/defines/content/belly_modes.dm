@@ -38,14 +38,14 @@
 #define HOSTILE_STANCE_EATING	99
 
 // The belly cycle that every per-cycle digestion/resize/drain constant is a rate
-// per. An occupied belly cycles on an OM deadline at this period (belly_slot.dm); each
+// per. An occupied belly cycles on an deadline at this period (belly_slot.dm); each
 // cycle scales those rates by the real seconds it covers.
 #define BELLY_BASELINE_TICK		(6 SECONDS)
 // The cycle period in turbo mode (DM_FLAG_TURBOMODE): three times as often, same rates.
 #define BELLY_TURBO_TICK		(2 SECONDS)
 
 // Defines for weight system
-/// The weight a mob has until something sets it (the sparse slot weight).
+/// The weight a mob has until something sets it (the lazy state field weight).
 #define DEFAULT_MOB_WEIGHT		137
 /// How fast a mob's weight follows its nutrition in the persistence tick (persist.dm).
 #define MOB_WEIGHT_METABOLISM	0.0015

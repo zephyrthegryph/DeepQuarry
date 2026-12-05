@@ -1,5 +1,6 @@
 #define FUSION_ROD_SHEET_AMT 15
 /obj/machinery/fusion_fuel_compressor
+	desc = "Compresses materials or reagents into fuel rods for the R-UST's injectors."
 	var/blitzprogress = 0
 	name = "fuel compressor"
 	icon = 'icons/obj/machines/power/fusion.dmi'
@@ -7,7 +8,7 @@
 	density = TRUE
 	anchored = TRUE
 
-	circuit = /obj/item/circuitboard/fusion_fuel_compressor
+	circuit = VARIANT(/obj/item/circuitboard/fusion_fuel_compressor)
 
 
 // The fuel compressor (doc/rewrite/final_api.html section 16): sheets of a fusion fuel (FUSION_ROD_SHEET_AMT of them), an open container
@@ -19,7 +20,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_compressor)
 	op("compress_sheets", item(/obj/item/stack/material), label("Compress into fuel rod"), wait(0), then(PROC_REF(sheets_compressed)))
 	op("compress", item(/obj/item/reagent_containers), label("Compress"), wait(0), then(PROC_REF(container_compressed)))
 	op("compress_drag", item(/obj/machinery/power/supermatter), gesture(GESTURE_DRAG), label("Compress"), wait(0), then(PROC_REF(dragged_compressed)))
-	op("eject_sheet", menu(), label("Eject Supermatter Sheet"), wait(0), when(nameof(blitzprogress)), then(PROC_REF(sheet_ejected)))
+	op("eject_sheet", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Supermatter Sheet"), wait(0), when(nameof(blitzprogress)), then(PROC_REF(sheet_ejected)))
 	default_parts()
 
 /obj/machinery/fusion_fuel_compressor/proc/dragged_compressed(datum/act/op/A)

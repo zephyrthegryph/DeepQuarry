@@ -35,7 +35,7 @@ function fixture(check: (value: {
   native: ReturnType<typeof suite>; compare: () => ReturnType<typeof compareEvidence>;
   referenceFile: string; referenceHash: string; nativeFile: string; write: () => string;
 }) => void) {
-  const directory = `E:/dq-cache/dmb-native-v2/normal-suite-compare-test-${randomUUID()}`;
+  const directory = `E:/fluff-cache/dmb-native-v2/normal-suite-compare-test-${randomUUID()}`;
   fs.mkdirSync(directory, { recursive: true });
   try {
     const referenceFile = `${directory}/byond.json`, nativeFile = `${directory}/native.json`;
@@ -143,7 +143,7 @@ test('equal test and automatic failures match but do not pass', () => {
 });
 
 test('historical reference continuation authenticates preserved pair and rejects changed prefix or pair', () => {
-  const directory = `E:/dq-cache/dmb-native-v2/normal-suite-join-test-${randomUUID()}`;
+  const directory = `E:/fluff-cache/dmb-native-v2/normal-suite-join-test-${randomUUID()}`;
   fs.mkdirSync(directory, { recursive: true });
   try {
     const reference = suite('byond', null);

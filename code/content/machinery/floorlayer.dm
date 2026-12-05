@@ -6,7 +6,7 @@
 	var/turf/old_turf
 	on = 0
 	var/obj/item/stack/tile/T
-	var/list/work_modes = list("dismantle"=0,"laying"=0,"collect"=0) // ALLOW(instance_list): d: edited in place per instance (3 writers)
+	var/list/work_modes
 
 /obj/machinery/floorlayer/Moved(atom/old_loc, direction, forced = FALSE)
 	. = ..()
@@ -24,6 +24,7 @@
 	rel_set(src, nameof(old_turf), loc)
 
 CAPABILITIES(/obj/machinery/floorlayer)
+	per_type(nameof(work_modes), PROC_REF(build_work_modes), copy_on_write = TRUE)
 	op("floorlayer_toggle", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle"), then(PROC_REF(interaction_toggle)))
 	op("floorlayer_load_tile", item(/obj/item/stack/tile), priority(OP_PRIORITY_DEFAULT - 1), label("Load tile"), then(PROC_REF(interaction_load_tile)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set work mode"),
@@ -106,16 +107,14 @@ CAPABILITIES(/obj/machinery/floorlayer)
 	return new_turf.is_plating()
 
 /obj/machinery/floorlayer/proc/TakeNewStack()
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/item/stack/tile/tile in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/item/stack/tile/tile in contents)
 		rel_set(src, nameof(T), tile)
 		return 1
 	return 0
 
 /obj/machinery/floorlayer/proc/SortStacks()
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/item/stack/tile/tile1 in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
-		for(var/obj/item/stack/tile/tile2 in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/item/stack/tile/tile1 in contents)
+		for(var/obj/item/stack/tile/tile2 in contents)
 			if(tile2 != tile1)
 				tile2.transfer_to(tile1)
 
@@ -142,3 +141,6 @@ CAPABILITIES(/obj/machinery/floorlayer)
 /// old turf (a relation view: it reads null once the target is deleted).
 /obj/machinery/floorlayer/proc/old_turf() as /turf
 	return old_turf
+
+/obj/machinery/floorlayer/proc/build_work_modes()
+	return list("dismantle"=0,"laying"=0,"collect"=0)

@@ -410,8 +410,8 @@
          "over": 1.691,
          "calls": 111985
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 1.662,
          "total": 6.916,
          "real": 6.914,
@@ -602,8 +602,8 @@
          "over": 0.663,
          "calls": 506795
         },
-        "/proc/dq_rules_for_type": {
-         "name": "/proc/dq_rules_for_type",
+        "/proc/rules_for_type": {
+         "name": "/proc/rules_for_type",
          "self": 0.659,
          "total": 1.017,
          "real": 1.148,
@@ -626,8 +626,8 @@
          "over": 0.573,
          "calls": 358190
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.596,
          "total": 1.116,
          "real": 1.204,
@@ -842,16 +842,16 @@
          "over": 0.395,
          "calls": 111301
         },
-        "/datum/dq_rx_nodes/proc/create": {
-         "name": "/datum/dq_rx_nodes/proc/create",
+        "/datum/rx_nodes/proc/create": {
+         "name": "/datum/rx_nodes/proc/create",
          "self": 0.39,
          "total": 0.584,
          "real": 0.602,
          "over": 0.39,
          "calls": 13914
         },
-        "/datum/dq_rx_nodes/proc/watch": {
-         "name": "/datum/dq_rx_nodes/proc/watch",
+        "/datum/rx_nodes/proc/watch": {
+         "name": "/datum/rx_nodes/proc/watch",
          "self": 0.387,
          "total": 0.539,
          "real": 0.583,
@@ -882,8 +882,8 @@
          "over": 0.353,
          "calls": 116
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.351,
          "total": 15.477,
          "real": 15.502,
@@ -1058,8 +1058,8 @@
          "over": 0.263,
          "calls": 15920
         },
-        "/proc/dq_rule_applies": {
-         "name": "/proc/dq_rule_applies",
+        "/proc/rule_applies": {
+         "name": "/proc/rule_applies",
          "self": 0.26,
          "total": 0.3,
          "real": 0.317,
@@ -1266,8 +1266,8 @@
          "over": 0.17,
          "calls": 229489
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.204,
          "total": 3.297,
          "real": 3.32,
@@ -1588,8 +1588,8 @@
          "over": 0.663,
          "calls": 506795
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.351,
          "total": 15.477,
          "real": 15.502,
@@ -1676,8 +1676,8 @@
          "over": 0.088,
          "calls": 475
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 1.662,
          "total": 6.916,
          "real": 6.914,
@@ -1860,8 +1860,8 @@
          "over": 3.86,
          "calls": 505934
         },
-        "/proc/dq_latent_spawn_real": {
-         "name": "/proc/dq_latent_spawn_real",
+        "/proc/latent_spawn_real": {
+         "name": "/proc/latent_spawn_real",
          "self": 0.017,
          "total": 3.825,
          "real": 3.813,
@@ -1884,8 +1884,8 @@
          "over": 0.008,
          "calls": 4916
         },
-        "/proc/dq_ledger": {
-         "name": "/proc/dq_ledger",
+        "/proc/ledger_probe": {
+         "name": "/proc/ledger_probe",
          "self": 0.063,
          "total": 3.58,
          "real": 3.593,
@@ -1908,8 +1908,8 @@
          "over": 0.365,
          "calls": 104828
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.204,
          "total": 3.297,
          "real": 3.32,
@@ -1964,8 +1964,8 @@
          "over": 0.034,
          "calls": 12535
         },
-        "/proc/dq_latent_resolve": {
-         "name": "/proc/dq_latent_resolve",
+        "/proc/latent_resolve": {
+         "name": "/proc/latent_resolve",
          "self": 0.014,
          "total": 2.67,
          "real": 2.677,
@@ -2028,8 +2028,8 @@
          "over": 0.001,
          "calls": 1
         },
-        "/proc/dq_latent_declare": {
-         "name": "/proc/dq_latent_declare",
+        "/proc/latent_declare": {
+         "name": "/proc/latent_declare",
          "self": 0.017,
          "total": 2.399,
          "real": 2.402,
@@ -2236,8 +2236,8 @@
          "over": 0.003,
          "calls": 1
         },
-        "/proc/dq_ledger_commit": {
-         "name": "/proc/dq_ledger_commit",
+        "/proc/ledger_commit": {
+         "name": "/proc/ledger_commit",
          "self": 0.01,
          "total": 1.632,
          "real": 1.667,
@@ -2396,8 +2396,8 @@
          "over": 0.039,
          "calls": 2070
         },
-        "/proc/dq_has_tag": {
-         "name": "/proc/dq_has_tag",
+        "/proc/datum_has_tag": {
+         "name": "/proc/datum_has_tag",
          "self": 0.091,
          "total": 1.3,
          "real": 1.294,
@@ -2556,8 +2556,8 @@
          "over": 0.107,
          "calls": 14573
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.596,
          "total": 1.116,
          "real": 1.204,
@@ -2652,16 +2652,16 @@
          "over": 0.002,
          "calls": 1
         },
-        "/proc/dq_rules_for_type": {
-         "name": "/proc/dq_rules_for_type",
+        "/proc/rules_for_type": {
+         "name": "/proc/rules_for_type",
          "self": 0.659,
          "total": 1.017,
          "real": 1.148,
          "over": 0.659,
          "calls": 565946
         },
-        "/proc/dq_rule_node": {
-         "name": "/proc/dq_rule_node",
+        "/proc/rule_node": {
+         "name": "/proc/rule_node",
          "self": 0.099,
          "total": 1.002,
          "real": 1.055,
@@ -2676,8 +2676,8 @@
          "over": 0.102,
          "calls": 210
         },
-        "/proc/dq_ledger_refusal": {
-         "name": "/proc/dq_ledger_refusal",
+        "/proc/ledger_refusal": {
+         "name": "/proc/ledger_refusal",
          "self": 0.021,
          "total": 0.986,
          "real": 0.969,
@@ -5588,8 +5588,8 @@
          "over": 2.493,
          "calls": 1263121
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 2.325,
          "total": 9.754,
          "real": 9.825,
@@ -5764,8 +5764,8 @@
          "over": 1.102,
          "calls": 131176
         },
-        "/proc/dq_rules_for_type": {
-         "name": "/proc/dq_rules_for_type",
+        "/proc/rules_for_type": {
+         "name": "/proc/rules_for_type",
          "self": 1.086,
          "total": 1.424,
          "real": 1.595,
@@ -5828,8 +5828,8 @@
          "over": 0.865,
          "calls": 52077
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.849,
          "total": 1.519,
          "real": 1.629,
@@ -5996,16 +5996,16 @@
          "over": 0.573,
          "calls": 184582
         },
-        "/datum/dq_rx_nodes/proc/create": {
-         "name": "/datum/dq_rx_nodes/proc/create",
+        "/datum/rx_nodes/proc/create": {
+         "name": "/datum/rx_nodes/proc/create",
          "self": 0.608,
          "total": 0.863,
          "real": 0.87,
          "over": 0.608,
          "calls": 13914
         },
-        "/datum/dq_rx_nodes/proc/watch": {
-         "name": "/datum/dq_rx_nodes/proc/watch",
+        "/datum/rx_nodes/proc/watch": {
+         "name": "/datum/rx_nodes/proc/watch",
          "self": 0.595,
          "total": 0.838,
          "real": 0.898,
@@ -6076,8 +6076,8 @@
          "over": 0.478,
          "calls": 58014
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.45,
          "total": 20.492,
          "real": 20.582,
@@ -6220,8 +6220,8 @@
          "over": 0.199,
          "calls": 44598
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.384,
          "total": 5.242,
          "real": 5.22,
@@ -6532,8 +6532,8 @@
          "over": 0.258,
          "calls": 97473
         },
-        "/proc/dq_rule_applies": {
-         "name": "/proc/dq_rule_applies",
+        "/proc/rule_applies": {
+         "name": "/proc/rule_applies",
          "self": 0.261,
          "total": 0.302,
          "real": 0.346,
@@ -6774,8 +6774,8 @@
          "over": 3.892,
          "calls": 393468
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.45,
          "total": 20.492,
          "real": 20.582,
@@ -6822,8 +6822,8 @@
          "over": 0.097,
          "calls": 1
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 2.325,
          "total": 9.754,
          "real": 9.825,
@@ -7054,8 +7054,8 @@
          "over": 6.359,
          "calls": 505961
         },
-        "/proc/dq_latent_spawn_real": {
-         "name": "/proc/dq_latent_spawn_real",
+        "/proc/latent_spawn_real": {
+         "name": "/proc/latent_spawn_real",
          "self": 0.018,
          "total": 6.397,
          "real": 6.433,
@@ -7078,8 +7078,8 @@
          "over": 0.009,
          "calls": 4916
         },
-        "/proc/dq_ledger": {
-         "name": "/proc/dq_ledger",
+        "/proc/ledger_probe": {
+         "name": "/proc/ledger_probe",
          "self": 0.095,
          "total": 5.564,
          "real": 5.601,
@@ -7102,8 +7102,8 @@
          "over": 0.001,
          "calls": 1
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.384,
          "total": 5.242,
          "real": 5.22,
@@ -7150,8 +7150,8 @@
          "over": 4.446,
          "calls": 565220
         },
-        "/proc/dq_latent_declare": {
-         "name": "/proc/dq_latent_declare",
+        "/proc/latent_declare": {
+         "name": "/proc/latent_declare",
          "self": 0.029,
          "total": 4.497,
          "real": 4.502,
@@ -7190,8 +7190,8 @@
          "over": 0.818,
          "calls": 17279
         },
-        "/proc/dq_latent_resolve": {
-         "name": "/proc/dq_latent_resolve",
+        "/proc/latent_resolve": {
+         "name": "/proc/latent_resolve",
          "self": 0.022,
          "total": 4.159,
          "real": 4.163,
@@ -7302,8 +7302,8 @@
          "over": 0.007,
          "calls": 900
         },
-        "/proc/dq_ledger_commit": {
-         "name": "/proc/dq_ledger_commit",
+        "/proc/ledger_commit": {
+         "name": "/proc/ledger_commit",
          "self": 0.015,
          "total": 3.12,
          "real": 3.109,
@@ -7574,8 +7574,8 @@
          "over": 0.778,
          "calls": 77116
         },
-        "/proc/dq_has_tag": {
-         "name": "/proc/dq_has_tag",
+        "/proc/datum_has_tag": {
+         "name": "/proc/datum_has_tag",
          "self": 0.122,
          "total": 2.082,
          "real": 2.14,
@@ -7646,8 +7646,8 @@
          "over": 0.06,
          "calls": 27240
         },
-        "/proc/dq_ledger_refusal": {
-         "name": "/proc/dq_ledger_refusal",
+        "/proc/ledger_refusal": {
+         "name": "/proc/ledger_refusal",
          "self": 0.041,
          "total": 1.864,
          "real": 1.876,
@@ -7806,8 +7806,8 @@
          "over": 0.001,
          "calls": 2850
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.849,
          "total": 1.519,
          "real": 1.629,
@@ -11094,8 +11094,8 @@
          "over": 2.261,
          "calls": 505987
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 2.094,
          "total": 8.543,
          "real": 8.632,
@@ -11246,8 +11246,8 @@
          "over": 1.04,
          "calls": 488659
         },
-        "/proc/dq_rules_for_type": {
-         "name": "/proc/dq_rules_for_type",
+        "/proc/rules_for_type": {
+         "name": "/proc/rules_for_type",
          "self": 0.963,
          "total": 1.319,
          "real": 1.454,
@@ -11318,8 +11318,8 @@
          "over": 0.822,
          "calls": 395935
         },
-        "/datum/dq_rx_nodes/proc/watch": {
-         "name": "/datum/dq_rx_nodes/proc/watch",
+        "/datum/rx_nodes/proc/watch": {
+         "name": "/datum/rx_nodes/proc/watch",
          "self": 0.765,
          "total": 0.968,
          "real": 0.915,
@@ -11350,8 +11350,8 @@
          "over": 0.724,
          "calls": 77116
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.706,
          "total": 1.355,
          "real": 1.426,
@@ -11518,8 +11518,8 @@
          "over": 0.491,
          "calls": 52077
         },
-        "/datum/dq_rx_nodes/proc/create": {
-         "name": "/datum/dq_rx_nodes/proc/create",
+        "/datum/rx_nodes/proc/create": {
+         "name": "/datum/rx_nodes/proc/create",
          "self": 0.487,
          "total": 0.673,
          "real": 0.704,
@@ -11542,8 +11542,8 @@
          "over": 0.208,
          "calls": 4218
         },
-        "/proc/dq_warm_species_preview_cache": {
-         "name": "/proc/dq_warm_species_preview_cache",
+        "/proc/warm_species_preview_cache": {
+         "name": "/proc/warm_species_preview_cache",
          "self": 0.461,
          "total": 1.544,
          "real": 1.545,
@@ -11598,8 +11598,8 @@
          "over": 0.415,
          "calls": 77422
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.413,
          "total": 19.049,
          "real": 19.047,
@@ -11830,8 +11830,8 @@
          "over": 0.295,
          "calls": 60320
         },
-        "/proc/dq_rule_applies": {
-         "name": "/proc/dq_rule_applies",
+        "/proc/rule_applies": {
+         "name": "/proc/rule_applies",
          "self": 0.288,
          "total": 0.318,
          "real": 0.385,
@@ -11942,8 +11942,8 @@
          "over": 0.106,
          "calls": 15973
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.261,
          "total": 3.805,
          "real": 3.742,
@@ -12264,8 +12264,8 @@
          "over": 0.336,
          "calls": 506848
         },
-        "/proc/dq_rules_on_materialize": {
-         "name": "/proc/dq_rules_on_materialize",
+        "/proc/rules_on_materialize": {
+         "name": "/proc/rules_on_materialize",
          "self": 0.413,
          "total": 19.049,
          "real": 19.047,
@@ -12344,8 +12344,8 @@
          "over": 7.018,
          "calls": 320274
         },
-        "/proc/dq_property": {
-         "name": "/proc/dq_property",
+        "/proc/property_of": {
+         "name": "/proc/property_of",
          "self": 2.094,
          "total": 8.543,
          "real": 8.632,
@@ -12536,8 +12536,8 @@
          "over": 0.9,
          "calls": 17279
         },
-        "/proc/dq_latent_spawn_real": {
-         "name": "/proc/dq_latent_spawn_real",
+        "/proc/latent_spawn_real": {
+         "name": "/proc/latent_spawn_real",
          "self": 0.014,
          "total": 4.837,
          "real": 4.834,
@@ -12560,8 +12560,8 @@
          "over": 0.113,
          "calls": 4013
         },
-        "/proc/dq_ledger": {
-         "name": "/proc/dq_ledger",
+        "/proc/ledger_probe": {
+         "name": "/proc/ledger_probe",
          "self": 0.073,
          "total": 4.541,
          "real": 4.551,
@@ -12624,8 +12624,8 @@
          "over": 0.183,
          "calls": 66654
         },
-        "/proc/dq_ledger_contribution": {
-         "name": "/proc/dq_ledger_contribution",
+        "/proc/ledger_contribution": {
+         "name": "/proc/ledger_contribution",
          "self": 0.261,
          "total": 3.805,
          "real": 3.742,
@@ -12680,8 +12680,8 @@
          "over": 3.509,
          "calls": 565246
         },
-        "/proc/dq_latent_resolve": {
-         "name": "/proc/dq_latent_resolve",
+        "/proc/latent_resolve": {
+         "name": "/proc/latent_resolve",
          "self": 0.011,
          "total": 3.501,
          "real": 3.511,
@@ -12784,8 +12784,8 @@
          "over": 0.265,
          "calls": 119740
         },
-        "/proc/dq_latent_declare": {
-         "name": "/proc/dq_latent_declare",
+        "/proc/latent_declare": {
+         "name": "/proc/latent_declare",
          "self": 0.025,
          "total": 2.812,
          "real": 2.831,
@@ -13032,8 +13032,8 @@
          "over": 0.42,
          "calls": 30717
         },
-        "/proc/dq_ledger_commit": {
-         "name": "/proc/dq_ledger_commit",
+        "/proc/ledger_commit": {
+         "name": "/proc/ledger_commit",
          "self": 0.009,
          "total": 1.714,
          "real": 1.73,
@@ -13136,8 +13136,8 @@
          "over": 0.015,
          "calls": 1002
         },
-        "/proc/dq_warm_species_preview_cache": {
-         "name": "/proc/dq_warm_species_preview_cache",
+        "/proc/warm_species_preview_cache": {
+         "name": "/proc/warm_species_preview_cache",
          "self": 0.461,
          "total": 1.544,
          "real": 1.545,
@@ -13168,8 +13168,8 @@
          "over": 0.379,
          "calls": 393567
         },
-        "/proc/dq_has_tag": {
-         "name": "/proc/dq_has_tag",
+        "/proc/datum_has_tag": {
+         "name": "/proc/datum_has_tag",
          "self": 0.099,
          "total": 1.523,
          "real": 1.517,
@@ -13272,8 +13272,8 @@
          "over": 1.308,
          "calls": 202562
         },
-        "/proc/dq_lifecycle_time": {
-         "name": "/proc/dq_lifecycle_time",
+        "/proc/lifecycle_time": {
+         "name": "/proc/lifecycle_time",
          "self": 0.706,
          "total": 1.355,
          "real": 1.426,
@@ -13296,8 +13296,8 @@
          "over": 1.283,
          "calls": 358226
         },
-        "/proc/dq_rules_for_type": {
-         "name": "/proc/dq_rules_for_type",
+        "/proc/rules_for_type": {
+         "name": "/proc/rules_for_type",
          "self": 0.963,
          "total": 1.319,
          "real": 1.454,

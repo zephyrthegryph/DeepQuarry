@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/bed/chair)
 /obj/structure/bed/chair/proc/interaction_tk(datum/act/op/A)
 	if(has_buckled_mobs())
 		return OP_DECLINE
-	rotate_clockwise()
+	set_dir(turn(dir, 270))
 	return TRUE
 
 /// Tracked, set from post_buckle_mob() on every buckle and unbuckle: the armrests are drawn over the rider.
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/structure/bed/chair)
 	name = "rounded chair"
 	desc = "It's a rounded chair. It looks comfy."
 	icon_state = "roundedchair"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	base_icon = "roundedchair"
 
 /obj/structure/bed/chair/comfy/rounded/brown
@@ -218,9 +218,9 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 		// Transient: not establishing/breaking the buckled_to relation, just
 		// stopping Move() from treating the occupant as still-BUCKLED(src) for the
 		// duration of this one forced step.
-		sparse_set(occupant, skip_buckled_move_redirect, TRUE)
+		STATE_SET(occupant, mob_misc, skip_buckled_move_redirect, TRUE)
 		occupant.Move(loc, direction, movetime)
-		sparse_set(occupant, skip_buckled_move_redirect, FALSE)
+		STATE_SET(occupant, mob_misc, skip_buckled_move_redirect, FALSE)
 		if (occupant && (loc != occupant.loc))
 			if (propelled)
 				for (var/mob/O in src.loc)
@@ -334,7 +334,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	desc = "If they want you to go to church, why do they make these so uncomfortable?"
 	base_icon = "pewmiddle"
 	icon_state = "pewmiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 
 /obj/structure/bed/chair/sofa/pew/left
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	desc = "Almost as comfortable as waiting at a bus station for hours on end."
 	base_icon = "benchmiddle"
 	icon_state = "benchmiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 	color = null
 	var/padding_color = "#CC0000"
@@ -397,7 +397,7 @@ CAPABILITIES(/obj/structure/bed/chair/sofa/bench)
 	desc = "How corporate!"
 	base_icon = "corp_sofamiddle"
 	icon_state = "corp_sofamiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 
 /obj/structure/bed/chair/sofa/corp/left
@@ -598,21 +598,21 @@ CAPABILITIES(/obj/structure/bed/chair/sofa/bench)
 /obj/structure/bed/chair/sofa
 	name = "sofa"
 	desc = "A padded, comfy sofa. Great for lazing on."
-	icon = 'icons/obj/furniture_ch.dmi' //CHOMPstation edit: Improving on the sofas by making them visually change with padding
+	icon = 'icons/obj/furniture_ch.dmi'
 	base_icon = "sofamiddle"
-	icon_state = "sofamiddle"	//CHOMPstation edit: preview in map maker
+	icon_state = "sofamiddle"
 
 /obj/structure/bed/chair/sofa/left
 	base_icon = "sofaend_left"
-	icon_state = "sofaend_left"	//CHOMPstation edit: preview in map maker
+	icon_state = "sofaend_left"
 
 /obj/structure/bed/chair/sofa/right
 	base_icon = "sofaend_right"
-	icon_state = "sofaend_right"	//CHOMPstation edit: preview in map maker
+	icon_state = "sofaend_right"
 
 /obj/structure/bed/chair/sofa/corner
 	base_icon = "sofacorner"
-	icon_state = "sofacorner"	//CHOMPstation edit: preview in map maker
+	icon_state = "sofacorner"
 
 /obj/structure/bed/chair/modern_chair
 	name = "modern chair"

@@ -9,6 +9,7 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 
 /obj/item/material/ashtray
 	name = "ashtray"
+	desc = "A dish for cigarette ends. A stronger material holds more before it overflows."
 	icon = 'icons/obj/objects.dmi'
 	icon_state = "blank"
 	force_divisor = 0.1
@@ -21,7 +22,7 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 	if(!material)
 		spent(src)
 		return
-	set_max_butts(round(material.hardness/5)) //This is arbitrary but whatever.
+	set_max_butts(round(material.strength/5)) //This is arbitrary but whatever.
 	set_color(null)
 	set_base_overlay(CACHED_KEY(ashtray_overlays, "base-[material.name]", "ashtray", material.icon_colour))
 	sync_butts()

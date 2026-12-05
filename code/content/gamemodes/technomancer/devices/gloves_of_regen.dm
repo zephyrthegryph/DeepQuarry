@@ -21,7 +21,7 @@
 		if(H.get_equipped_item(SLOT_ID_GLOVES) == src)
 			rel_set(src, nameof(wearer), H)
 			if(H.can_feel_pain())
-				to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"))
+				to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 				H.custom_pain("You feel a sharp pain in your hands!",1)
 	..()
 
@@ -35,7 +35,7 @@
 		return
 	var/mob/living/carbon/human/H = user
 	if(H.can_feel_pain())
-		to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"))
+		to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"), type = MESSAGE_TYPE_WARNING)
 		H.custom_pain("Your hands hurt like hell!",1)
 
 /// TRUE while worn (equipped() sets it): the slow step treats the wearer; taken off, it parks.

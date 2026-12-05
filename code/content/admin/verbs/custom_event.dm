@@ -27,20 +27,6 @@ ADMIN_VERB(cmd_admin_change_custom_event, R_ADMIN|R_FUN|R_SERVER|R_EVENT, "Chang
 	to_chat(world, span_filter_system(span_alert("[GLOB.custom_event_msg]")))
 	to_chat(world, span_filter_system("<br>"))
 
-// normal verb for players to view info
-/client/verb/cmd_view_custom_event()
-	set category = VERB_CAT_OOC_GAME
-	set name = "Custom Event Info"
-
-	if(!GLOB.custom_event_msg || GLOB.custom_event_msg == "")
-		to_chat(src, span_filter_notice("There currently is no known custom event taking place."))
-		to_chat(src, span_filter_notice("Keep in mind: it is possible that an admin has not properly set this."))
-		return
-
-	to_chat(src, "<h1>[span_filter_notice(span_alert("Custom Event"))]</h1>")
-	to_chat(src, "<h2>[span_filter_notice(span_alert("A custom event is taking place. OOC Info:"))]</h2>")
-	to_chat(src, span_filter_notice(span_alert("[GLOB.custom_event_msg]<br>")))
-
 /datum/prompt/text/admin_custom_event
 	rights = R_ADMIN|R_FUN|R_SERVER|R_EVENT
 	timeout = 0

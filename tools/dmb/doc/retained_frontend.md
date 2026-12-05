@@ -6,7 +6,7 @@ Follows `structural_change_set.md` (change set, stable numbering) and the 2026-1
 
 ## Goal and targets
 
-With a resident daemon on the production tree (`deepquarry.dme`):
+With a resident daemon on the production tree (`fluffstation.dme`):
 
 | Edit | Target |
 |---|---|
@@ -165,7 +165,7 @@ body (re-expand only the reader regions, then the declaration path above).
 ## Stages and status
 
 Each stage lands as its own commit with: `dmb-equiv --ignore-debug` patched vs fresh native
-(strict order where it holds), boot gate under `DQ_COMPILER=native DQ_COMPILER_STRICT=1`, and no
+(strict order where it holds), boot gate under `DM_COMPILER=native DM_COMPILER_STRICT=1`, and no
 new dmbc / dm-tree test failures.
 
 | Stage | Content | Status |
@@ -350,13 +350,13 @@ Goal: at most 2 GB retained per project session and a much lower compile peak, s
   (`frontend.ready` ... `publication.ready`), `DMB_IDLE_CENSUS_PATH` one per idle-release boundary. Each report
   counts only the owners that stage visits, so it covers 1 to 1.8 GiB where the process holds about 9 GB:
   it does not see the observation/receipt store (below), which is the largest owner.
-* `dmbc --daemon-stats`, `E:/dq-cache/dmb-daemon/lifecycle.log` (shared by all namespaces) for peaks and release tiers.
+* `dmbc --daemon-stats`, `E:/fluff-cache/dmb-daemon/lifecycle.log` (shared by all namespaces) for peaks and release tiers.
 
-### Baseline (production `deepquarry.dme`, one native cold compile, 4 workers)
+### Baseline (production `fluffstation.dme`, one native cold compile, 4 workers)
 
 | Quantity | Bytes |
 |---|---|
-| compile peak (`peak=` in the lifecycle log) | 12.2 GB (13.0 to 13.2 GB for `deepquarry.test.dme`) |
+| compile peak (`peak=` in the lifecycle log) | 12.2 GB (13.0 to 13.2 GB for `fluffstation.test.dme`) |
 | private after the request and `mi_collect` | 8.97 GB (11.95 GB before the reclaim) |
 | requested-live (counting build) | 7.43 GB |
 | mimalloc commit | 9.17 GB, so 1.74 GB (19%) is allocator slack (freed pages, thread heaps of finished workers) |
@@ -412,7 +412,7 @@ returning edit for the memory. The 1.85 GB observation store is part of what tie
 
 ## Daemon lifecycle and the adaptive memory budget (lane `tools/dmb-retain`, 2026-10-17)
 
-Measured on the real stats file (`E:/dq-cache/dmb-daemon/compile-stats.jsonl`, 352 compiles over one working day, 5 lanes plus a
+Measured on the real stats file (`E:/fluff-cache/dmb-daemon/compile-stats.jsonl`, 352 compiles over one working day, 5 lanes plus a
 play server): 40% of compiles took the hit or patch path, session hit rate 9.1%. Causes of the other 60%:
 
 | Cause | Evidence | Fix |
@@ -425,10 +425,10 @@ play server): 40% of compiles took the hit or patch path, session hit rate 9.1%.
 ### Who owns which daemon
 
 * The endpoint is keyed by the compiler image identity, so a client only ever talks to the daemon of its own version, and starts
-  one when none exists. Nobody retires another version's daemon: `retire_discovered`, `enforce_cap` and `DQ_DMBC_MAX_DAEMONS`
+  one when none exists. Nobody retires another version's daemon: `retire_discovered`, `enforce_cap` and `DMBC_MAX_DAEMONS`
   on the daemon side are gone.
 * A **development build** (any `dmbc` not under `<bin>/v/<id>/` with `<id>` named by `<bin>/current`, so a worktree `target/`, an
-  explicit `DQ_DMBC_BIN`, a test fixture) sets `DMB_DAEMON_NAMESPACE=dev-<image id prefix>` itself at startup
+  explicit `DMBC_BIN`, a test fixture) sets `DMB_DAEMON_NAMESPACE=dev-<image id prefix>` itself at startup
   (`resident::isolate_development_build`): its daemon, discovery endpoint and sessions are private and it never touches the
   published daemon. An explicit `DMB_DAEMON_NAMESPACE` still wins.
 * A daemon leaves for idleness (`DMB_DAEMON_IDLE_EXIT_SECS`, default 1 hour), for memory (below), on `--daemon-retire`, or, as a
@@ -450,13 +450,16 @@ minutes admits the build and logs the shortfall (a machine that is too small slo
 
 ## Daemon-wide retained budget and superseded-daemon reaper (lane `tools/dmb-session-memory`, 2026-10-17)
 
-Measured on the live daemon's logs (`E:/dq-cache/dmb-daemon/compile-stats.jsonl`, `lifecycle.log`, pid 9292, 8 lanes): the shared
-compile roots work, two sessions (`deepquarry.dme`, `deepquarry.test.dme`) serve every worktree. 330 compiles went through
+Measured on the live daemon's logs (`E:/fluff-cache/dmb-daemon/compile-stats.jsonl`, `lifecycle.log`, pid 9292, 8 lanes): the shared
+compile roots work, two sessions (`fluffstation.dme`, `fluffstation.test.dme`) serve every worktree. 330 compiles went through
 them; 137 were hit or patch (4% of compile time) and 193 full (96%). Full-compile causes: new daemon version after a publish 86
 (`no-session`), old fixed cap 52, old path keying 22, other eviction 16, cross-tree declaration change in a hot session 17 (mean
 88 s, peak 22 GB with two sessions because the old state lives through the rebuild).
 
-* **Budget.** `DMB_DAEMON_MEMORY_BUDGET_GB` (default 20 for now, so production and test sessions stay resident; lower it as sessions shrink) is the daemon-wide retained budget on top of the machine-pressure policy:
+* **Budget.** `DMB_DAEMON_MEMORY_BUDGET_GB` (default 16: two sessions, e.g. a root's compile and analysis sessions; measured
+  2026-11-30 at 7.8 GB median / 9.8 GB p90 private with one session and 12.7 GB p90 with two; `soft_memory::DEFAULT_RETAINED_BUDGET`)
+  is the daemon-wide retained budget on top of the machine-pressure policy, lowered while the adaptive budget is on to what keeps
+  the free-memory reserve (12 GB) free (`soft_memory::effective_retained_budget`):
   over it, `Shared::enforce_retained_budget` releases the least recently used idle session whole, after every build and before a
   build is admitted (against its expected growth). The newest session and any building session are never released, so a lone
   session larger than the budget stays resident. Policy: `soft_memory::budget_victim` (tests in `soft_memory.rs`).
@@ -478,7 +481,7 @@ least recently used idle session.
 ### One session per project, one state per variant (2026-10-17)
 
 `SessionKey` is the project directory plus compiler (engine bytes, bootstrap), not a manifest file and not a define set. The
-compile root is one per project (`rootKey`: `deepquarry`, `deepquarry.test`, `deepquarry.bench` share it). `BuildHost::engine`
+compile root is one per project (`rootKey`: `fluffstation`, `fluffstation.test`, `fluffstation.bench` share it). `BuildHost::engine`
 no longer discards everything when only the project path or defines change: `switch_variant` stashes the define-dependent state of
 the variant it leaves (procedure memo, semantic tree, ABI, startup, initializers, class projections, link bindings, the retained
 generation that is the patch base, resources, maps, symbolic memo) under its configuration and restores it when that variant is
@@ -511,7 +514,7 @@ compile root, and the test variant inside a session) decoded and owned a private
 to the allocation-sites report. Tools: `bench/shared_store_probe.sh` (one private daemon, roots compiled in order, retention policies that never
 shed a session, one `retained.after_request` block per request), `bench/alloc_sites_by_owner.py` (owner summary, `--diff A B` for growth),
 `bench/shared_store_equiv.sh` (equivalence), `bench/shared_store_bisect.sh` (which owner changed an output). Counting build, production
-`deepquarry.dme`, 4 workers, root A and root B two copies of the tree differing by a few comment lines (so what B adds is, to within those
+`fluffstation.dme`, 4 workers, root A and root B two copies of the tree differing by a few comment lines (so what B adds is, to within those
 lines, byte-identical to what A already holds), then the test world (`-DCBT -DCIBUILDING -DCITESTING -DDEBUG`) of root A:
 
 | One daemon, requested-live (private), peak, wall | Before (`999733b646`) | After |
@@ -548,7 +551,7 @@ compiles never activate it, so their owners stay private. It holds:
 * **Facts policy**: `ProcedureMemo::facts_policy` is the memo policy without the `DEBUG` byte, used by initializer classification and
   modifier facts (which hold facts, not generated code) so the game and test variants claim the same artifacts. Code-holding caches keep the
   full policy.
-* The default pair store moves from the drive root (`E:\.dmbd\pairs`) to `E:\dq-cache\dmbd\pairs`; the first compile moves an existing one
+* The default pair store moves from the drive root (`E:\.dmbd\pairs`) to `E:\fluff-cache\dmbd\pairs`; the first compile moves an existing one
   (`publish::migrate_store`), and the age sweep still covers the old location.
 
 Rule for sharing an owner: its key must name everything the value depends on (policy, build flags), because a shared core is read by sessions
@@ -721,7 +724,7 @@ far over the 5 percent limit. The outputs were correct (`shared_store_equiv.sh` 
 to the pre-change build, all six interleaved shared-daemon builds byte-identical and `dmb-equiv` EQUIVALENT), so the cost is work, not
 a wrong answer: the likely cause is that equal issuers across captures let rebound records and version checks take a slower validating
 path where unequal tokens used to fail fast, which was not profiled. The code is not landed; its diff is kept at
-`E:/dq-cache/shared-store-5/issuer-digest.patch` (with the `lowering_policies` refactor and its two tests). Sharing anything built on
+`E:/fluff-cache/shared-store-5/issuer-digest.patch` (with the `lowering_policies` refactor and its two tests). Sharing anything built on
 those tokens (domain memo, name-demand receipts, `MetadataDependencies`) still needs stable issuers, and first a profile of that patch
 rebuild.
 
@@ -784,7 +787,7 @@ sketches, not measurements.
 Question from the user: why does the compiler keep the whole source in memory? Measured answer: it does not. One production
 compile has about 65 MB of source text; the retained set is derived data keyed by 87,000 procedures (observation receipts, memos,
 decoded records). The measurements below are for the plain release build, 4 workers, an isolated warm disk cache
-(`DMB_CACHE_DIR`), `deepquarry.dme`, byte-identical output (pair `663ace59970f1694972a1dfcd6eb9fe6`; the `-DCIBUILDING -DCITESTING`
+(`DMB_CACHE_DIR`), `fluffstation.dme`, byte-identical output (pair `663ace59970f1694972a1dfcd6eb9fe6`; the `-DCIBUILDING -DCITESTING`
 world `ec9bf1cd6a29d642cf6eedc8f2a53c63`, both unchanged).
 
 ### How to measure one compile by stage (new)
@@ -840,7 +843,7 @@ for both worlds.
 
 | Measure | before | after |
 |---|---|---|
-| one-shot peak private, `deepquarry.dme` (pair `187541544b62ca3e0347da5da9c40350`) | 5,523 MB | 4,758 MB |
+| one-shot peak private, `fluffstation.dme` (pair `187541544b62ca3e0347da5da9c40350`) | 5,523 MB | 4,758 MB |
 | one-shot peak private, `-DCIBUILDING -DCITESTING` (pair `4baef5b1e135e47d209d2b4b4637638b`) | 5,983 MB | 5,031 MB |
 | daemon session private after a cold full compile | 7,712 MB | 7,453 MB |
 
@@ -888,3 +891,1529 @@ claims the first session's variant, and it dies with the last lease), `leased` k
 interleaved; the machine was loaded by other work and a game, so single runs vary by a factor of two). Two sessions: first
 private 17.4-21.5 s (mean 18.8) against shared 12.6-18.6 s (mean 15.9); second, three rounds, private 11.4-18.8 s (median 16.1,
 one 43 s outlier) against shared 10.4-19.4 s (median 15.3). No sign of the shared core being slower; within the 5 percent limit.
+
+## Disk writes per compile (lane `dmbc/disk-writes`, 2026-11-06)
+
+A warm production compile wrote about 800 MB, 607 MB of it from dmbc. Where it went, and what changed (one-shot `build.sh dm`,
+`NATIVE_NO_DAEMON=1`, a fresh cache and pair store per column, per-process write counters of the dmbc process plus the build's copy-back):
+
+| Write | Before | After |
+|---|---|---|
+| cache segment (cold, one segment) | 2.28 GB, plus the same bytes again in the batch spool | 1.63 GB, spool packed the same way (LZ4, stage 2 verbatim) |
+| program-changing edit: cache segment | 27 MB | 1.7 MB (that edit's records; measured on a second edit) |
+| conventional DMB in the compile root (70 MB) | rewritten from the encoded image on every publication, even unchanged | linked to the store file; nothing written; an unchanged ordinary output is not rewritten either |
+| conventional RSC in the compile root (217 MB) | staged during the probe (a second write of the archive), then renamed in | linked to the store archive; the probe stages nothing |
+| copy back to the worktree | DMB, RSC and receipt whenever the receipt differed | DMB and receipt; the RSC only when its size and hash in the receipt changed |
+| `dmbd cache budget (after N bytes written)` log | N counted every request since the previous pass | labelled: bytes since the previous pass, all requests, and bytes written by the latest request |
+
+| Compile (production dme) | Before, bytes written | After, bytes written |
+|---|---|---|
+| cold, empty cache and pair store | 5.14 GB (dmbc) | 3.56 GB (dmbc), -31 % |
+| warm, nothing changed (session hit) | 0 | 0 |
+| warm, one-line body edit that changes the program | 0.43 GB (dmbc) + 0.29 GB copy back = 0.72 GB | 0.093 GB (dmbc) + 0.070 GB copy back = 0.163 GB, -77 % |
+| warm, edit that returns to a program already in the store | not measured | 63 bytes (dmbc) + 0.070 GB copy back |
+| warm, edit that leaves the program identical (comment, equal constant) | 83 MB (root DMB rewritten, stats, segment) | 12.7 MB (stats and a 98 KB segment) |
+
+What is left on an edit: the new pair in the store (70 MB, needed), the independent writable DMB in the worktree (70 MB: DreamDaemon
+failed on read-only hardlinks, `PUBLISH.md`), the 12.5 MB `.dmbc/*.stats.json`, and the segment of the edit's own records. Cold, the batch
+spool still writes every payload once before the segment copies it (format 3 with the metadata after the body would let the spool be the
+segment).
+
+Design points that were not obvious:
+
+* **Compression is for one-shot processes.** A compressed record is decoded once into a private 16-byte aligned buffer that the open
+  segment keeps (views borrow it), so a daemon that read compressed segments would turn reclaimable mapped pages into private heap against
+  `DMB_DAEMON_MEMORY_BUDGET_GB`. A resident daemon therefore writes plain segments, and stage 2 (lowered procedure records, which sessions
+  retain as `MappedPayload`) is always plain: with it compressed `lowering_memo_compact` could no longer report mapped retention, which is
+  how this was found. `MappedWords::storage` reports a decoded owner as heap, not mapped.
+* **Linking lives in its own root.** `compile_root.ts` now compiles in `dmb-roots/<key>-l1` (marker `.dmb-link-outputs`). A compiler from
+  before linking cannot replace a read-only link in a root ("Access is denied"; it happened to the plain root during this lane's own
+  measurements, and the build with `DMB_INSTALL_LINK=0` repaired it: `atomic_replace` now replaces a read-only destination by name, never by
+  clearing the attribute the store file shares). `DMB_INSTALL_LINK=0` selects the plain root and copies.
+* **Nothing in the repository writes a root output in place**: the tooling only reads root outputs and copies them (`copyBackOutputs`), a
+  test world runs from an `acquire`d independent slot, and the DreamMaker fallback compiles in the worktree, not the root.
+* Equivalence: every pair id is identical before and after (`182229f7...` cold, `4dc6c1cd...` for the edit), so DMB and RSC are byte
+  identical; segments are a cache format, covered by the byte-identity test of the streaming writer against the in-memory encoder (compressed,
+  framed and verbatim records) and the format 1 read test.
+
+## Front end edit floor (lane `compiler/frontend-edit-floor`, 2026-11-27)
+
+Goal (lean_unified.md, workstream 4): the front end's cost proportional to the edit, for compiles and for the analysis model
+(`service::hosted_frontend`). Targets: one-line body edit at most 200 ms, new var or proc at most 500 ms, no-op at most 20 ms,
+cold at most 6 s in the daemon.
+
+### Durable trace
+
+Every build records each step's wall time in `FrontendTimings::phases` and one `frontend phases:` outcome line (plan, expansion,
+source_index, preprocess_diagnostics, declaration_parsing, region_hashes, origins, tree, body_starts, collect_bodies,
+callable_roster, emission_order, body_codes, export_mapping, body_by_declaration), beside the existing plan, expansion, parse and
+tree detail lines and two new ones (`frontend authored (same leaves)`, `frontend delta`). A compile prints them under `--progress`
+(`native change set: ...`); an analysis request prints them, and its source revalidation, with `FRONTEND_TRACE=1` in its
+environment (`dmbd analyze: ...`). The hosted path now drains the outcomes it records (they used to pile up into the next compile's
+report).
+
+### What an analysis edit paid, and why
+
+The hosted analysis front end read every source through `dm_preprocess::FileSystem`: 8.5k files and 65 MB per request, and that
+provider has neither a revision nor `prepared_source`, so the planner could not patch (no change log) and its adoption path
+declined every file (it adopts only a file whose prepared source it is handed). A one-line body edit therefore re-ran the whole
+ordered directive pass, rebuilt the source index and compared the whole tree: 6.5 s on the shared machine (plan 4.7 s,
+`declined files=8498`), 2.1-2.9 s on a quieter one. The compile path did not pay this: its sources come from the input capture and
+the query database's change log, so its plan patches (0.01 s).
+
+### What landed
+
+- `dmbc::watched_sources` (session side): per analysis session (`BuildHost::watched_sources`, shared by its variants), every
+  source it served, kept as the prepared source with its stamp. At the start of a request `refresh` syncs the directory watcher
+  (`fs_watch`) and re-checks only the files in a directory an event named (or any file the watcher does not cover); a candidate is
+  read again only when its size or modification time moved, and its text compared. Without a healthy watcher every kept file is
+  stat'ed (a sweep). Changed paths go into a 64-revision change log, so the provider implements `revision`/`changes_since` (the
+  planner patches the edited subtree, `plan_patch`) and `prepared_source` (an unchanged file is the same allocation, so a
+  `#define` edit adopts the unchanged subtrees again). A first request reads the manifest's direct includes in parallel
+  (`prefetch_manifest`) before the serial planner asks for them.
+- No-op: when the remembered front end was built at the provider's current token, it is returned as is (the front end is a
+  function of the source texts, the defines and the engine).
+- Origins, body indexing (`collect_bodies`) and body terminations run in order-preserving parallel chunks
+  (`frontend_parallel.rs`, each chunk with its own lookup hints; an error is the first in item order).
+- Tree reuse compares the authored skeleton leaves pointer by pointer (`SkeletonRoster::same_rows`; the declaration state hands
+  an unchanged chunk's leaf back) instead of 346k hashed row lookups.
+- The delta (below).
+
+### The delta: what changed since revision N
+
+`ColdFrontend::revision` numbers each revision a session builds; `ColdFrontend::delta` is the change against the revision it was
+built from, and `RetainedSemanticTree::changes_since(n)` chains the last 64 deltas (`None` when the chain does not reach back to
+`n`: recompute). Identities that hold across edits: a file is its semantic path; a declaration is (file, owner type path, member
+name and kind, ordinal among the same owner, name and kind in that file); a body is its declaration's key. Each entry is `Added`,
+`Removed`, `Changed` (other content: the member's content digest, the body's expanded text) or `Moved` (same content, other
+position). Only the files holding a region the plan did not copy verbatim are compared, so the work is the edited files'; an edit
+that reaches more than 256 files (a widely read `#define`) has no delta. Cost 0.007-0.02 s per edit. Test:
+`frontend_delta_tests.rs` (body edit, line shift, new var, new proc, chaining).
+
+### Measured (hosted analysis front end, `dreamchecker --json`, `ANALYZE_MODEL_MEMO=0`, `fluffstation.dme` with `SPACEMAN_DMM`)
+
+The machine was at 100 % CPU from other lanes during every run (below-normal priority); single runs, so read them as upper bounds.
+
+| Edit | Before (FileSystem provider) | After: sources | After: front end | Largest steps left |
+|---|---|---|---|---|
+| no-op | a full rebuild | 0.007-0.37 s | 0 (remembered revision returned) | the watcher sync |
+| one-line body edit | 6.5 s (2.1-2.9 s quiet) | 0.01-0.02 s | 0.45 s | declaration parsing 0.16 (authored adoption 0.08), origins 0.05-0.07, collect_bodies 0.03-0.05, body_starts 0.02 |
+| line-shifting edit | as above | 0.01 s | 0.45 s | as above |
+| new var | as above | 0.015 s | 2.6 s | tree splice 0.7 + dependency capture 0.38, declaration parsing 0.62, callable roster 0.23 |
+| new proc | as above | 0.01 s | 1.9 s | tree splice 0.5 + dependency capture 0.3, declaration parsing 0.45, callable roster 0.18 |
+| `#define SECONDS` edit | every file declined | 0.013 s | 14.7 s (6862 subtrees adopted now) | declaration parsing 4.5, expansion 1.5, the delta compare (now skipped) |
+| cold (new daemon) | plan 22-192 s under load (8.5k serial reads) | prefetch 0.74 s | 24 s | declaration parsing 13 s, tree 4.9 s, expansion 2.5 s, plan 2.3 s |
+
+Equivalence: hosted (incremental) against a cold front end built in the same daemon (`ANALYZE_HOSTED_FRONTEND=0`) at every
+step of base, body edit, line shift, new var, new proc, revert: `analyze dreamchecker --json` and `analyze check --raw --no-cache`
+byte-identical (lean_unified.md, workstream 4). dm-tree 312, dm-preprocess 165 and dmbc 1135 unit tests pass. Compile: a one-shot `--no-daemon --no-cache` production compile with this branch's compiler is byte-identical (same `.dmb` sha256, `dmb-equiv` EQUIVALENT) to one with a compiler built from the master it is based on (9645e6f2c7).
+
+### Not done, and why
+
+- **Body edit at 200 ms.** What is left is O(declarations) work, cheap per item but over all 346k: the authored adoption
+  replays every owner's claim against the declaration lease (`DeclarationClaims::adopt_authored` -> `authored.adopt`, 0.08 s),
+  origins and body indexing (parallel now), the body-start map. Each needs a per-chunk result reused by offset: the provenance
+  and body rows of a chunk the plan copied are the previous revision's with the chunk's region rebased, which needs the
+  declaration -> region table per chunk (`declaration_regions` is kept now, for the delta) and a lease that accepts a whole
+  previous claim set at once.
+- **New var or proc at 500 ms.** The tree splice and the dependency graph capture renumber dense member ids (the "Not done" of
+  incremental_core.md, frontend queries step 3): 0.5-0.7 s plus 0.3-0.4 s. It needs the stable-id tables of step 5.
+- **Cold at 6 s.** With the serial reads gone the plan is 2.3 s; the rest is declaration parsing with the resident memo and the
+  retained declaration state (13 s under load against 5-6 s standalone with 16 workers; a daemon request is capped at
+  `DMB_DAEMON_MAX_WORKERS` = 8) and the tree rebuild (4.9 s, one thread). Not re-measured on a quiet machine.
+
+### Round 2 (lane `compiler/frontend-edit-floor-2`, 2026-11-27)
+
+What landed:
+
+- **Origins by region copy** (`frontend_origin_reuse.rs`). A region the plan copied verbatim has the previous region's text, span,
+  file and macro environment, so its declarations are the previous region's, in the same order at the same offsets inside the
+  region's output. Declarations are assigned to regions by walking their starts beside the region receipts (both in output
+  order: no origin row lookup), and each declaration of a copied region whose count and offsets line up takes the previous
+  revision's `Provenance` with this plan's include occurrence. A copied region also keeps its previous hash. Works after a patch
+  and after an adoption, whenever the source index numbers the same files the same way.
+- **Body locations by reuse.** A body of a declaration whose origin was reused takes its `SourceLocation` from the previous
+  revision's body (same tree, same member, same length; encounter ordinal and occurrence from this plan). Bodies find their
+  declaration by binary search over the declaration starts instead of a map built over every declaration.
+- **Inherited authored claims** (dm-session `ObservedArtifactLease::claim_all_held_by`). Each request forks a new authored lease;
+  it now takes over the previous request's claims in one pass under the read lock. When the skeleton leaves are unchanged the
+  replay of every owner (25k observation checks) is skipped; after a declaration edit only the owners whose rows changed are
+  replayed (`AuthoredLease::adopt_changed`), the rest keep the value the previous request admitted.
+- **Cold on every core.** A cold hosted analysis front end (nothing remembered for the define set) runs on an executor of its own
+  with every core when 16 GB are free; the daemon's shared pool (8 workers for every request together) serves edits.
+
+Proof: `DMB_FRONTEND_VERIFY=1` compares the reused origins and bodies with the full lookup (`frontend verify: N reused origins
+equal the full lookup`, `... reused bodies equal the full indexing`); dm-tree tests `reused_origins_equal_a_cold_build_through_edits`
+(patch path) and `..._after_adoption` compare origins, region hashes and body rows with a cold build at every step. Compile path:
+daemon compiles with `DMB_FRONTEND_VERIFY=1` (0 mismatches; 346,497 origins and 105,144 bodies verified) against one-shot cold
+compiles of the same source: body edit and line shift byte-identical, new var `dmb-equiv` EQUIVALENT (table order, as before),
+revert byte-identical. Analysis: hosted against cold in the same daemon, `dreamchecker --json` identical at base, body, line
+shift, new var, new proc and revert; `check --raw --no-cache` identical at base and new var, and on master `analysis-parity --tree` 1168027 of 1168027 and `analysis-parity` 105882 of 105882 with this compiler; `check_ratchets.sh --changed-only` passes.
+
+Measured (hosted analysis front end; the machine stayed busy with other lanes, so single runs vary by 2-3x):
+
+| Edit | Round 1 | Round 2, quietest runs | Round 2, machine at 80-100 % |
+|---|---|---|---|
+| no-op | 0.007-0.37 s (front end skipped) | 0.008-0.08 s | |
+| one-line body edit | 0.45 s | 0.21-0.25 s (declaration parsing 0.06-0.07, body indexing 0.02-0.04, origins 0.016-0.02) | 0.46-3.6 s |
+| line-shifting edit | 0.45 s | 0.21-0.29 s | 0.85 s |
+| new var | 2.6 s | 2.0 s (tree splice 0.56, dependency capture 0.34, callable roster 0.29, declaration parsing 0.42) | 4.7 s |
+| new proc | 1.9 s | 2.2 s | 4.0 s |
+|  edit | 14.7 s | 10.1 s (expansion 2.8, declaration parsing 3.5, plan 2.2) | 9.2 s |
+| cold | 24 s | 15.4 s (8 workers) | 23.8-36 s (16 workers) |
+
+Targets: no-op met; body edit within 5-25 % of 200 ms on the quietest runs and far above it under load (every phase scales with
+the load); new var/proc and cold not met (below).
+
+Published compiler finding: `E:/fluff-cache/dmb-bin/dmbc.exe` (the root of the bin dir) is a stale 2026-10-17 binary left from the
+layout before versioned publication; builds resolve `dmb-bin/v/<current>/dmbc.exe`, whose output is byte-identical to a
+compiler built from master (`73b28f1b...` both). The difference reported in round 1 came from invoking that stale root binary
+directly; no wrong output.
+
+What is left, and why:
+
+- **Body edit.** What remains per request is the declaration grammar check (`CurrentPieces::capture` compares the joined text with
+  every region receipt, 0.03 s), the per-chunk shared lookups and keys (0.05 s summed), body terminations (0.01-0.02 s) and the
+  O(regions) plan and expansion copies.
+- **New var or proc (needs a decision).** The tree splice (0.56-0.58 s), the dependency graph capture (0.34-0.49 s), identity rows
+  (0.12-0.19 s), the callable roster (0.28 s) and body indexing all renumber or re-key dense `MemberId`/`TypeId`s: members are
+  numbered in declaration order, so one new member moves every later id. Stable ids (slots that never move, a separate declaration
+  order array) are the fix, but members' id order is read as declaration order by the override chains, the tree iteration the
+  analysis conversion and DreamChecker see, and the compile's table order. Switching needs a decision on which of those take the
+  order array and whether a warm daemon may emit a different (equivalent) table order than a cold compile for the analysis side
+  too.
+- **Cold.** The tree rebuild (`build_with_intrinsic_members_structural`, 3.4-4.1 s) is one serial pass of hash-map building over
+  every skeleton; parallelizing it means splitting member installation by owner with a deterministic merge, a rewrite of that
+  function. Declaration parsing and expansion now use every core when cold.
+- **`#define` edit.** A widely read macro (`SECONDS`) re-expands every region that reads it and re-parses their chunks: expansion
+  2.8 s, declaration parsing 3.5 s (grammar scan 1.0 s), plan 2.2 s (6,862 unchanged subtrees adopted, the rest replayed). That is
+  work the edit causes; the cheap cuts were the delta compare (skipped above 256 files) and the origin reuse after adoption.
+
+### Round 3 (lane `compiler/body-edit-floor`, 2026-11-27)
+
+Goal: the hosted analysis front end of a one-line body edit (and a line-shifting edit) well under 200 ms, work proportional to the
+edit. The trace (`FRONTEND_TRACE=1`) confirmed the round 2 breakdown on master: declaration parsing 0.13-0.17 s of a 0.3-0.4 s
+front end on the loaded machine (grammar scan 0.044 s, chunk keys 0.049 s, per-chunk lookups 0.084 s summed over workers, symbol
+catalog 0.011 s), the joined text copy 0.028 s, the plan patch 0.017-0.036 s.
+
+What landed:
+
+- **The expansion says what it copied** (`ExpandedRegions::carried`, `dm_preprocess::regions::CarriedText`). A reusing expansion
+  records each run of the joined text it copied from the previous text (where, from where, which receipts), tied to the two exact
+  storages (`WeakSourceText`): a consumer that kept per-offset results of the previous revision takes them for those bytes instead of
+  reading the bytes again. A text replaced after the fact, or a claim about another previous text, is no claim (`describes`).
+- **Grammar check of changed regions only.** `CurrentPieces::capture` compares a receipt's bytes only when it is not carried from a
+  joined text the roster already proved (`Proven`, the last few proved texts by weak identity); the convergence's common prefix and
+  suffix are found by piece identity (`SourceText::same_view`), so only the pieces around the edit are compared, and `SourceText`
+  equality is O(1) for the same view.
+- **Chunk keys and lookups by offset.** Each request records its chunk table (offsets, keys, the contribution each chunk was bound to,
+  and the spelling state it left). A chunk inside a carried run, at the mapped offset with the same length as a previous chunk, takes
+  that chunk's key (no hash) and is looked up with the previous contribution's source as the known equal bytes (no byte compare in
+  the observation replay or the binding). The symbol catalog applies only the contributions that left and joined (`CatalogDelta`,
+  `ActiveSymbols::update_known`); the spelling counts are shared between requests and copied only when spellings change.
+- **Body terminations by reuse.** A body in a chunk that, with the next chunk, is the previous revision's pair (same contributions,
+  one copied run) keeps the previous body's termination (98 % of bodies on a body edit).
+- **Share instead of copy.** The plan's terminal macros (20k) and dependencies are `Arc`s a patched plan shares; the patched plan's
+  own source map is the capture (no copy of 8.5k paths); the joined text is copied in parallel 1 MB blocks into memory that is not
+  zeroed first; occurrences are collected straight into their shared slice; origin and body rows are filled as columns
+  (`parallel::chunked_columns`, no vector of tuples split again); a body reuses the previous body's AST path; the body index is a
+  dense table (`BodyIndex`) instead of 120k hashed inserts; bodies find their declaration from a cursor instead of a binary search
+  over 374k starts per body; declaration spans are collected leaf by leaf in parallel; the delta reads only the edited file's
+  bodies through the index.
+- **No-op.** The watcher refresh checks the few files an event named on the calling thread (waking the pool was most of a no-op
+  on the loaded machine) and judges each directory once, not once per kept file.
+- **Proof hooks.** `DMB_FRONTEND_VERIFY=1` now carries the reusing expansion on when it equals the full one (so the carried paths
+  run under verification) and checks every carried chunk's key and contribution against its bytes and every reused termination
+  against the lexed one. New tests: the carried claim in every `reuse_tests` step, the incremental pipeline against a cold build
+  through edits (declarations, symbols, starts, AST paths, terminations; carried chunks and reused terminations must occur), the
+  known catalog delta against the full update.
+
+Measured (hosted analysis front end, `analyze dreamchecker --json --parse-only` with `ANALYZE_PARSE=dmbc`,
+`ANALYZE_MODEL_MEMO=0`; `tools/dmb/scripts/frontend_edit_pair.sh` asks a master daemon (e5a2c2b85f) and a daemon of this branch in turn after every
+edit, so both see the same edits under the same load; the machine stayed at 60-100 % CPU from other lanes, 12 requests each):
+
+| Edit | master: quietest / median | this round: quietest / median | phases alone (no watcher, no delta), this round |
+|---|---|---|---|
+| one-line body edit and its revert | 0.335 / 0.474 s | 0.146 / 0.255 s | 0.122 / 0.165 s |
+| line-shifting edit and its revert | 0.317 / 0.706 s | 0.133 / 0.283 s | 0.109 / 0.206 s |
+| no-op (the remembered front end; the watcher sync is all) | 0.012-0.22 s | 0.007-0.032 s, median 0.013 s (a few named files checked on the calling thread, each directory judged once) | |
+
+The quietest body edit (0.146 s): watcher 0.015, plan 0.014, expansion 0.016 (joined text 0.009 for 89 MB), declaration parsing
+0.022 (was 0.13-0.17: grammar 0.002, keys 0.003, lookups 0.008, catalog 0.001), declaration spans 0.004, origins 0.016, tree
+0.008, body indexing 0.022, terminations 0.008 (98 % reused), the rest 0.012, delta 0.003. Under load every phase stretches two to
+five times, and a request now and then waits seconds outside the phases (the daemon's pages after other lanes' memory use).
+
+What is left, and why: every remaining phase is a pass over a flat per-declaration or per-body array of the whole program (374k
+origins, 374k occurrences, 120k bodies, 17k regions, 12k chunks), each 2-20 ms. They are cheap per item now (no hashing, no byte
+compares, no binary searches, no copies of shared tables), but their size is the program's, not the edit's. Removing them needs
+those arrays chunked by grammar chunk or region and shared between revisions (an `Arc` per chunk of origins, bodies and occurrences,
+with a revision's arrays a list of chunk handles): an edit would then rebuild only the edited chunks. That changes the shape every
+consumer of `ColdFrontend`, `TreeSnapshot` and `BodyOccurrence` reads (the compile, the analysis conversion, DreamChecker, the
+body arena), so it is its own lane. The joined text copy (89 MB, parallel) goes with it: the text would be a rope of region outputs.
+
+Proof: dm-tree (315), dm-preprocess (165) and dmbc (1135) unit tests pass (`input_snapshot::watch_tests::watched_validation_...`, a file
+watcher timing test this lane does not touch, failed once in four isolated runs on the loaded machine and passes in the full run).
+`DMB_FRONTEND_VERIFY=1` on every incremental request, analysis and compile: the plan equals the full plan, the reusing expansion the
+full expansion, every carried chunk's key and contribution its bytes (12,156 analysis, 10,498 compile), every reused origin the full
+lookup (374,618 / 346,510), every reused body the full indexing (118,027 / 105,149), every reused termination the lexed one
+(117,963 / 105,077); no mismatch. Hosted against cold in the same daemon (`ANALYZE_HOSTED_FRONTEND=0`), `analyze dreamchecker
+--json` and `analyze check --raw --no-cache` byte-identical at base, body edit, line shift, new var, new proc and revert. Memory
+pressure from other lanes interfered three times and each step was repeated: the base cold run was refused by the daemon (3.4 GB
+free) and ran in the client, the first body-edit request found its session released under pressure (a cold build), so the body edit
+was asked again right after a warm base (incremental, verified, identical), and the first new-proc cold `check` died with no output
+(asked again: identical, 473,002 bytes). `analysis-parity --tree` 1,168,032 of 1,168,032 and `analysis-parity` 105,883 of 105,883.
+Compile: a daemon full compile equals the one-shot cold compile byte for byte; a daemon patch compile (body edit, line shift,
+revert) is `dmb-equiv` EQUIVALENT to the one-shot cold compile but 42-43 bytes longer: the string an edit replaced stays in the
+string table after the patch. The compiler of master (e5a2c2b85f) gives the same bytes as this branch for the same daemon sequence
+(body full `e5bbe71d`, line shift patch `631be3d3`, revert patch `631be3d3`), so the leftover string is older than this lane (the
+compile workstream's to look at); this lane's compile output equals master's.
+
+## Stable member slots (lane `compiler/stable-member-slots`, 2026-11-27)
+
+Decided design (round 2's open decision): a `MemberId` is a storage slot that never moves; declaration order is a separate array,
+`SemanticTree::member_order()` (`dm-tree/src/member_order.rs`, `MemberOrder`: chunks of 256 slots with a chunk start table, so an
+insert or removal copies one chunk; `position_of` answers a slot's declaration position from a table built on first use). Readers
+that need declaration order walk `members_in_order()`; `members()` is slot storage and its iteration order means nothing. Analysis
+output must be byte-identical warm and cold; the compile keeps today's guarantee (byte-identical, or `dmb-equiv` EQUIVALENT where
+table order already differed).
+
+### Increments 1 and 2: the order array, the guard, the readers (landed together)
+
+- `MemberOrder` beside the arena; a tree built whole numbers slots in declaration order (order = identity), the splice too (for now).
+- The guard: `DMB_MEMBER_SLOT_SHUFFLE=<seed>` (or `member_order::shuffle::with_shuffled_slots` on one thread, or
+  `shuffle::set_process_seed`) makes every whole tree build move its members to a seeded permutation of the slots
+  (`SemanticTree::shuffle_member_slots`: arena, `previous` links, owner rosters, selectors, declaration targets, order array),
+  before anything derived from slots is built, and says so on stderr (`dm-tree: member slots shuffled (seed N, M members)`).
+  `dmbc slot-shuffle-check [dme] [seed]` builds the analysis front end cold both ways in one process and compares, line by line,
+  the object tree analyze-core's model is built from (every type serialized, plus the conversion diagnostics) and DreamChecker's
+  native input (types, vars, proc values, body indexes, body statements); a compile with the variable set must give the same
+  `.dmb`. The dm-tree test `shuffled_slots_keep_every_declaration_order_view` checks the tree's own views (members, owner rosters,
+  selectors, targets, inventory answers) by declaration position.
+- Readers switched to the order array: the dm-analysis tree export (member keys, member rows, member queries), the paged member
+  roster (`ordinal` is the declaration position; `previous_ordinal` too), the `"member"` fields of `dmbc analyze` body rows and the
+  source body model query (declaration position, not slot); retained storage facts (`storage_inventory.rs` zipped declaration-order
+  keys with slot order: under shuffled slots it silently fell back to a full fact pass, now keys are mapped by slot); the dependency
+  graph's dependant edges (`MetadataDependencies::capture` and `adjacency::bind`, declaration order); `DMB_SPLICE_VERIFY`'s
+  `first_difference` and the tests that compared trees slot by slot now compare by declaration position.
+- Readers checked and left alone: the inventory reduce, callable names, `source_checks`, the census, counts (order-free); the
+  callable roster (body order); `analysis_tree::matched` and DreamChecker input (they walk `declarations()`); `retained_output`'s
+  body cache key keeps the slot (a stable key is what a cache key wants).
+- dm-tree tests that still fail under `DMB_MEMBER_SLOT_SHUFFLE` assert chunk sharing of the arena (copy-on-write tests), which a
+  shuffled arena does not have by construction.
+
+Proof: `slot-shuffle-check` equal (53,281 object tree lines, 173,754 DreamChecker input lines); production compile with slots
+shuffled (seed 7, 301,960 members) byte-identical to an ordinary one and to the published master compiler's (`afb48125...`), same
+warnings; `analyze check --raw --no-cache` and `analyze dreamchecker --json` (in process) identical shuffled and plain (one shuffled
+`check` run once reported three `ALLOW(decl)` annotations as unused; a second shuffled run and two plain runs did not, and the object
+tree is identical, so it is a flake of that lint's unused-annotation accounting, not slot order); `analysis-parity --tree` 1168027 of
+1168027, `analysis-parity` 105882 of 105882; dm-tree 318, dm-analysis 18 and dmbc 1135 unit tests pass.
+
+### Increment 3: the splice keeps slots (stable-slot path)
+
+`MetadataDependencies::splice` (`metadata_splice.rs`) now has two paths sharing one core (`rebind`: effective kinds of the fresh
+rows, the changed groups' chains, the descendant groups, inherited predecessors, the dirty cone) and one tail (`finish`: owner
+selections, callable names, the changed names' inventory, ancestry):
+
+- **Stable-slot path** (rows only added or changed in place, nothing removed, no type row changed, retained rows in the same
+  order, and every owner of an added row has a row of its own before the added one, so no type's first encounter moves and the
+  type roster cannot change): `stable_rows` walks the previous and current rosters in step (owners whose contribution is the same
+  allocation are compared by handle, the rest by key) and yields the current declaration targets with each added row's member
+  position, owner-local index and row index. Every retained slot keeps its node (the arena is shared chunk by chunk; a changed row
+  replaces its node in place); an added member is pushed into a new slot (`MemberArena::push`: a shared last chunk stays shared,
+  the node starts a new chunk); the order array gets one insert per added member; owner rosters change only for the owners of
+  added members; `direct` is the previous map plus the cone's edits. The type replay (`splice_types`, 0.15-0.18 s) is skipped.
+- **Renumbering path** (removals, type rows, a moved first encounter): unchanged from before (the arena rebuilt in authored order).
+
+After a stable splice the dependency graph is updated, not captured (`metadata_stable_graph.rs`,
+`MetadataDependencies::after_stable_splice`): rows and shapes inserted, nodes inserted at their member positions, the projection
+renumbered and the new keys inserted, `by_slot` (slot -> node, new) rebuilt, and only the predecessors whose dependants can differ
+(the old and new `previous` of every relinked or added slot) get their lists again, in declaration order. The graph's whole-tree
+resolution order is gone: `changed()` orders the dirty cone itself (Kahn over the cone's own edges, declaration order among
+ready nodes), so neither a capture nor a body edit walks 374k keys for it. `DMB_FRONTEND_VERIFY=1` captures afresh beside the
+update and logs `frontend verify: stable-slot dependency graph equals a fresh capture` (or the first difference).
+
+The callable roster survives a stable splice that touched only vars (`CallableRoster::rebind_after_stable_splice`: same types and
+ancestry, every indexed callable the same node): the outcome line says `callable roster after stable splice (N touched): kept`.
+
+### Increment 4 (started): cold tree passes on every core
+
+`build_with_intrinsic_members_structural` takes the request's executor (`adapter::finish_execution` passes it). The per-owner
+passes that read only their own rows run in order-preserving parallel chunks (`frontend::parallel::chunked_map_above`, results
+joined in owner order): callable anchors (`RetainedCallables::collect`) and local shapes (`RetainedLocal::prepare`), above 1,024
+owners. Metadata inheritance (`RetainedMetadata::resolve`) runs depth by depth: a member's predecessor is in its own owner or an
+ancestor, so the owners of one depth are independent once the shallower depths are applied; each owner resolves over the shared
+members through its own overlay (`OwnerOverlay`), and the overlays are applied in owner order before the next depth (above 256
+owners in a depth). Test: `parallel_owner_passes_build_the_serial_tree` (1,500 owners per depth, 8 workers against 1).
+
+## First edit after a record hit (lane `compiler/edit-loop-speed`, 2026-11-28): measured
+
+2 workers, Idle priority, the user gaming; a fresh private daemon per run (`DMB_DAEMON_NAMESPACE`), the shared disk cache. After the
+daemon starts, unchanged builds are answered from the stored record (`hit session=miss(no-session)` 5-10 s, then
+`hit session=miss(no-patch-base)` 4.7-6.0 s, private under 0.6 GB). What the first new tree costs depends on the edit:
+- **A body edit** patches from the stored patch base (`native variant spill: stored patch base found ... restored patch base
+  ... 74.1 MB in 0.69s`): `patch session=miss(no-patch-base) wall=29.85s`, private 1.67 -> 5.44 GB. Most of it is rebuilding what
+  the spill does not hold: `native ABI waves: recomputed_or_receipted=105882 ... changed_layouts=105882` (startup capture plus
+  ABI preparation from 28.1 s to 53.6 s of the build log). The next edits patch hot in 8.2-9.2 s.
+- **An added file** (a declaration change) is a whole compile: `full session=miss(no-patch-base) wall=121.49s ...
+  reason="incremental output declined: no retained output"`, private 1.76 -> 7.78 GB; the edit after it patches (20.5 s, then 10.6 s).
+
+Considered and not built: re-running a hit's request in the daemon after the reply to leave a session behind. It is unsound with
+the shared compile roots: `tools/build/lib/compile_root.ts` links the root's inputs to one worktree only while a client holds the
+root and unlinks them when the client's compile returns, so a build started after the reply reads a root being unlinked or
+re-pointed. The open work is the rest of the session on disk (the retained front end and the ABI/startup artifacts beside the
+spilled patch base), validated against the current inputs like the in-memory session.
+
+## One-shot compiles patch from disk; every new program text leaves its base (lane `compiler/edit-loop-speed`, 2026-11-28)
+
+What is on disk after a build, and what a later process could reuse from it, before this lane: (a) the whole-build record
+(session records, `Session::validate_filesystem_shared`), (b) per-unit compiled records (lowering, ABI, initializers, the
+dependency index, directive and chunk facts), and half of (c): the patch base, but only when a daemon dropped a session
+(`variant_spill`, 2026-10-24). A one-shot compile (`--no-daemon`) ran on `BuildHost::one_shot()`: no memo, no generation, so it
+never looked at a spilled base and every edit was a whole compile (105,883 bodies).
+
+Landed (`request_runner::run_build`, `RetainedGeneration::spill_patch_base_of_new_text`):
+- A one-shot compile with the disk cache builds through a session host of its own for its one request (`BuildHost::default()`).
+  The stored base of the request's program text is restored and admitted exactly as in a daemon (`restore_patch_base`, then the
+  ordinary admission: the restored source half is compared with the request; anything that differs falls back to the whole
+  path). Off with `--no-cache`, `--record-inputs`/`--replay-inputs`, `DMB_ONE_SHOT_PATCH_BASE=0` or `DMB_VARIANT_SPILL=0`.
+- Before it exits it waits for the deferred cache batch (`cache_flush::wait_all`; without it the session host's records never
+  reached disk, and a later declaration edit relowered every body: 66 s against 28 s) and stores its base if no base of that
+  program text is stored yet.
+- Each new program text is stored once, to the file of its text (`variant_spill::text_key`), which `restore_patch_base` looks
+  up: a body-only build writes nothing, a declaration change writes one file (124-136 MB, 1.2-3.2 s), and a revert to an earlier
+  declaration set finds its base again. The daemon does the same right after each reply, so a crashed or killed daemon still
+  leaves a base (before, only a session drop wrote one).
+
+Proof: `variant_spill::a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored` (two one-shot body edits patch, a
+declaration edit compiles whole, a revert to the first declaration set patches; each byte-identical, `.dmb` and `.rsc`, to a
+fresh `--no-cache` compile). Production tree, one-shot from the lane checkout, this lane's compiler (N) against the published
+one (P) on the same trees: body edit, body edit, added proc (declaration), body edit after it, revert: `.dmb` and `.rsc` hashes
+identical at all five (dev-fast N), and at both body edits with the release N. That compared N with P on the same patch
+history, not with a fresh compile: those body edits changed a string literal, and a patch appends a new literal to the retained
+string table and leaves the old one unreferenced, so after a string edit the patched output differs in bytes from a fresh
+compile (it is equivalent: same code and tables, one extra string, a different string order). Byte identity with a fresh
+compile holds for edits that add no string literal (measured 2026-11-29, lane `compiler/patch-pass-proportional`, below).
+
+Measured (release build, 8 workers, Below Normal; batch 16:07, CPU load 13% before it, one rv-cli build running; N without
+the cache-flush fix): body edit, one-shot: N 23.3 s and 18.9 s (patch: `restored the stored patch base`, `changed_bodies=1`)
+against P 38.2 s and 25.2 s (whole); peak private N 3.8-3.9 GB, P 4.2-4.7 GB. The 17:50 batch ran at 96% load (rv-cli builds)
+and is not reported. Where the patch spends it (N, 8 workers): stored-record checks 1.2 s, input preparation 0.9 s, front end
+about 8 s (plan 0.8, expansion 1.6, declaration parsing 2.7, tree 2.4), startup 0.8 s, ABI 2.2 s, admit and patch 1.2 s.
+
+Not done: the front end and prepared inputs are still rebuilt in every new process (the next slice: per-file results on disk,
+keyed by the file's content and the macro environment it read, not by variant); a declaration edit in a new process still
+compiles whole.
+
+### Default off, and what a whole compile through the patch-capable host costs (2026-11-28, lanes `compiler/one-shot-default-off`)
+
+**Since 2026-11-29 the one-shot patch base is on by default** (user decision: "Enable disk reuse"; `DMB_ONE_SHOT_PATCH_BASE`
+unset means on, `=0` takes the plain host; test `a_one_shot_compile_stores_and_patches_a_base_unless_opted_out`). What
+follows is the record of why it was off.
+
+The one-shot patch base was off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): every build of a user who runs without a
+daemon is a one-shot compile, and a whole compile through the patch-capable host costs more than the plain one-shot host.
+Measured (release builds, 8 workers, one binary with the switch unset against `=1`, interleaved per sample; CPU load 39-100%
+from another session's builds, so CPU time and peak private are the numbers to read, wall is noise):
+
+| | plain host | patch-capable host |
+|---|---|---|
+| declaration edit (whole compile), CPU | 69.1-73.1 s | 80.5-84.9 s |
+| declaration edit, peak private | 5.52-5.64 GB | 7.21-7.47 GB |
+| body edit, CPU | 67.7-70.5 s (whole) | 44.5-46.6 s (patch) |
+| body edit, peak private | 5.29-5.37 GB | 4.98 GB |
+
+What the extra is, by elimination: not the prepared inputs or the retained semantic tree (dropped in
+`BuildHost::one_shot_with_patch_base`: no change), not the resident lowering units (kept on disk only, `request_local_memo`:
+no change); it is the symbolic units the patch is made from (`memo.symbolic`; without it `variant_spill::a_one_shot_edit_...`
+fails: the base has no patch records) plus writing the base (135.5 MB, 1.1-1.3 s). So storing a base costs a symbolic whole
+compile, and on this design a one-shot whole compile cannot both store a base and stay within noise of the plain host. Ways
+on: decide the host from a cheap key before the front end (no such key today: `SourceShape::text_key` needs the expanded text,
+and it leaves procedure names out, see below), or make the symbolic records cheap enough to build on every whole compile.
+
+Also fixed here: a base is now stored after every whole compile (to the file of its text key) and never after a hit or a patch.
+The text key leaves a procedure's name out (its header is inside the body's span), so two declaration sets can share it; the
+old "a base of this text is stored" skip kept a base admission then declined ("answers changed"), and every later body edit
+compiled whole. The key is only a hint everywhere (base selection, spill file names); admission re-checks the answers and, for a
+restored base, the declaration identity (`retained_output.rs` admit, `QueryDb::prove_facts`). Test:
+`a_renamed_uncalled_procedure_never_reuses_the_old_name`.
+
+## Wall-time breakdown of a one-shot edit (2026-11-29, lane `compiler/one-shot-default-off`)
+
+Release build 38bc0bfe94, `dmbc compile fluffstation.dme --no-daemon --progress --workers 8 --trace <one fixed path>`, 8 rayon
+threads, Below Normal, `.measure-lock` held, CPU load 31-79% before each sample (another session's builds), 3 samples each,
+interleaved. "Patched body edit" is `DMB_ONE_SHOT_PATCH_BASE=1` with a stored base of the same program text; "whole compile" is
+the default plain host on a declaration edit (new program text, warm disk cache). Seconds of main-thread wall from the trace
+(`build` and its children), plus the process wall around it. The trace itself costs time (an untraced patched run was 18.9 s,
+traced 23.1-23.9 s), so shares, not totals, are the reading. The trace path must not change between runs: it is one of the
+request's generated outputs, and a base recorded with another path is declined ("non-text input changed: generated outputs").
+
+| Stage (main thread) | patched body edit | whole compile | sized by |
+|---|---|---|---|
+| process start, CLI, profiler setup and flush, exit (outside `build`) | 1.0-1.7 | 0.8 | program (teardown frees the whole-program state) |
+| `session_validation`: stored-record decode and input proof | 2.0-2.35 | 2.2 | program (every input of every stored record) |
+| `input_scan`: read and lex the sources | 1.0-1.1 | 1.0 | program (6,922 files) |
+| `frontend` (plan 0.7-0.8, expansion 0.6-0.8, declaration parsing 1.1, tree resolution 2.6-2.9, body indexing 0.2) | 5.7-5.9 | 5.6 | program: a new process has no retained front end |
+| `request.frontend_handoff` (source shape 0.06, the rest untraced) | 0.7-0.8 | 0.7 | program |
+| `resources_maps` (map projection 0.9-1.1, reuse validation 0.3, resource order 0.3, map initializers 0.25) | 2.4-2.5 | 2.2 | program |
+| `request.compilation`: startup capture | 0.87 | 0.93 | program |
+| `request.compilation`: ABI preparation | 6.0 | 6.1 | program (105,882 units looked up) |
+| `request.compilation`: restore base, admit, patch (untraced inside) | 1.3 | 0.7 | base restore program-sized (74 MB), patch edit-sized |
+| `request.compilation`: lowering, initializers, linking, composition | - | 6.4 + 3.2 + 2.5 + 2.3 | program |
+| `publication` (install image 0.15-0.18; `.dmb` 74.1 MB, `.rsc` 217 MB) | 0.43-0.52 | 0.48 | program (the whole pair is published) |
+| untraced inside `build` | 0.5 | 1.9 | - |
+| total, process wall | 23.1-23.9 | 36.0-37.6 | |
+
+CPU per run (process): patched 57.2-59.8 s, whole 95.9-97.7 s; peak private 5.06-5.13 GB against 5.77-5.79 GB.
+
+Every stage of the patched edit except the admission and the one changed body is proportional to the whole program. Ranked
+by size: ABI preparation 6.0, front end 5.7-5.9, resources and maps 2.4, stored-record checks 2.0-2.35, process start and exit
+1.0-1.7, read and lex 1.0, startup capture 0.9, handoff 0.7, base restore and patch 1.3. ABI preparation, the record checks,
+startup capture and admission are another lane's (`compiler/patch-pass-proportional`); the front end in a new process (per-file
+results on disk, keyed by content and the macro environment read), read and lex, resources and maps, and process teardown
+are this lane's next work.
+
+## Patch passes proportional to the edit, step 1: ABI rows and the startup store (lane `compiler/patch-pass-proportional`, 2026-11-29)
+
+Measured before (release, master b9e0e92a11, hot daemon body edit, 8 workers, load 27-65%): stored-record checks 0.4-0.55 s,
+startup capture about 1.0 s (`startup reuse: hits=0 recomputed=6202` on every edit), ABI preparation 0.73-0.75 s, admit and
+patch 0.42-0.46 s.
+
+- **ABI rows proven earlier.** Every hot edit asked every retained ABI row's semantic receipt again (`admission.iterate`,
+  212k receipts). `QueryDb::answers_generation` is a counter that moves whenever an answer the table gives may differ from the
+  one it gave before: another (declaration identity, answer world) pair is bound, a held slot is answered with another value
+  (a resource search, or anything resolved again), or the table is dropped. The scheduler remembers the rows it proved and the
+  generation it proved them at (`AbiArtifacts::proven`, `ProvenRows`); while the generation stands, the same stored unit with
+  the same receipt (`Receipt::same_storage`) has its semantic leaves delivered as admitted (`ReceiptAdmission::deliver_proven`)
+  and only its producer inputs (definition, ancestry, metadata, predecessor, boundary, engine, policies) compared again
+  (`abi_admission::changed_after_proof`). Rows are remembered only when the generation was the same before and after
+  validation. Tests: `the_answer_generation_stands_exactly_while_no_answer_can_differ` (a body edit keeps it; a declaration
+  edit, an added var, another answer world, a resource search that answers otherwise and a dropped table each move it),
+  `rows_proved_at_the_same_answer_generation_are_not_asked_again` (a body edit admits every proven row; a default edit, an
+  added var and a new proc static each prove every row again; each result equals a fresh preparation).
+- **The startup store is published after a patch.** A patched request never published the procedure memo (publishing it
+  would evict every resident record it did not relower), and the startup store is part of it, so a session that began from a
+  restored patch base never had a startup hit. `ProcedureMemo::publish_after_patch` publishes the startup store alone: its
+  request view covers every current body, as a whole compile's does. Test:
+  `a_session_on_a_restored_base_reuses_its_startup_capture_after_the_first_patch` (fails without it).
+- The ABI schedule line (with collect and validate times) now reaches a daemon client: it was printed on a pool worker.
+
+Proof, production tree, this lane's dev-fast build. Byte identity with a fresh `--no-daemon --no-cache` compile, `.dmb` and
+`.rsc`, on edits that add no string literal: daemon (from a whole compile) and one-shot (`DMB_ONE_SHOT_PATCH_BASE=1`): body
+edit, body edit, revert: identical in both. Added proc and the body edit after it: one-shot identical (the added proc compiles
+whole, the edit after it patches); the daemon admits the added proc as an appended callable, whose stable numbering (next
+free table index) differs from a fresh compile's by design, so it is covered by the second proof. Second proof, for string
+edits and the appended proc: with private caches (`DMB_CACHE_DIR`), the same patch history (one-shot whole compile, then
+daemon: string edit, string edit, numeric edit, added proc, body edit after it) built by master and by this lane gives the
+same bytes at every step. Against a fresh compile (`dmb-equiv --all --ignore-debug`): the string edits and the numeric edit
+after them are EQUIVALENT; the appended proc and the edit after it differ only in `order.proc_table` (the appended proc sits
+at the end of the proc table, position 105949 against 44151 in the fresh compile), EQUIVALENT with `--ignore-order`. This is
+master's behaviour too (same bytes).
+
+### Step 2: stored records of another image than the patch base (same lane, 2026-11-29)
+
+A session with a patch base serves only a stored record of the image that base describes (a record of another image would leave
+the base behind; `request_runner` skipped it after proving it). Each of the up to four recent records was still proven in full
+first (10,767 files, 1,689 folders, 13,824 negative probes; about 0.13 s each). The record observer now reads the pair manifest's
+image hash (`PairStore::recorded_dmb_hash`: a hint that only rules a pair out; a served pair is still verified) and leaves a record
+of another image unvalidated. Test: `records_of_another_image_than_the_patch_base_are_not_proven`.
+
+Measured (release, hot daemon numeric body edits, interleaved per state, master be08b5b3fa (A) against steps 1+2 (B), private
+caches, 8 workers, Below Normal, CPU load 77-100% from other sessions, five samples each): daemon CPU per edit A 9.53-10.08 s,
+B 8.73-9.30 s. Per pass (wall, A / B): stored-record checks 0.58-0.82 / 0.29-0.49 s; startup 0.58-0.88 / 0.61-0.85 s (this
+session began with a whole compile, so it had startup hits before step 1 too); ABI preparation 0.89-2.06 / 0.92-1.25 s (rows
+proven earlier: all 105,882; validation 0.12-0.22 s, the rest is the store visit 0.27-0.48 s, the callable roster 0.16 s, the
+store prune 0.12 s); admit and patch 0.30-0.66 / 0.33-0.40 s. Proof: numeric sequence byte-identical to fresh (release B), and
+the string and appended-proc history with private caches byte-identical to master's at all six steps.
+
+### Step 3: an appended proc takes its fresh procedure-table index (same lane, 2026-11-29)
+
+The procedure table order is runtime-observable: `typesof(/T/proc)` lists a type's procs in table order, and `callHook`
+(`code/world/controllers/hooks.dm`) runs every `/hook/<name>/proc` in that order, so an appended startup hook ran last instead of
+at its source position. The appended-callable patch gave a new proc the next free index. It now renumbers the table to the order
+a fresh build assigns (`fresh_procedure_map`: declared callables in emission order, then overrides, as `class_inventory` and
+`MethodRoster` order them; each appended proc goes right after the nearest earlier retained proc in that order, and the retained
+procs' own order is checked against it). `Dmb::remap_procedures` rewrites every procedure reference in place (code rows, class
+proc/verb/init lists, typed values, instances, the world's procs) and refuses a list row shared between a procedure role and
+another; `LinkTables::renumbered` renumbers the retained link tables with it. Both were written for the 2026-10-14 append path
+and were lost when it moved to `retained_output_append`. Test: `appended_procs_take_their_fresh_procedure_table_index` (added type
+proc, `/hook` proc, global proc, verb, override, tail proc; each patched, a body edit after it and a revert; dmb-equiv against a
+fresh compile with no procedure-table order difference; fails without the remap). The remap rewrites code rows on up to 8
+threads: 0.36-0.70 s per append on the production tree (1.0-1.3 s on one thread).
+
+Proof, production tree, dev-fast: daemon from a whole compile, then for an added type proc (`/datum/proc`), an added `/hook/startup`
+proc, an added global proc and an added `/mob` verb: the append is patched ("1 procedures ... appended"), the patched output and the
+numeric body edit after it are `dmb-equiv --all --ignore-debug` EQUIVALENT to a fresh compile without `--ignore-order`, and the
+revert equals the fresh bytes. One-shot (`DMB_ONE_SHOT_PATCH_BASE=1`), the same eight states: byte-identical to fresh. String
+history with private caches (one-shot whole compile, string edit, string edit, numeric edit, added proc, body edit after it):
+the string and numeric states byte-identical to master's; the added proc and the edit after it now EQUIVALENT to fresh without
+`--ignore-order` (master's were not).
+
+### Step 4: the ABI store visit and prune proportional to the edit (same lane, 2026-11-29)
+
+After step 1 every hot row was proven earlier, and the rest of ABI preparation was the scheduler's sequential visit of the store
+for all 105,882 unit keys (0.27-0.48 s) and the store prune to the current key set (0.12 s). A proven row is now also the
+request's candidate for its unit (`ProvenRow` keeps the key, unit, receipt and the claimed variant), so only units without a
+proven row are looked up in the store; the waves forget the rows of the units they recompute (`forget_recomputed`), so a
+recomputed unit's new variant is the next candidate. The prune keeps a fingerprint of the key set it last retained and skips an
+equal set (only keys of the current roster are inserted between two prunes). Test: `rows_proved_at_the_same_answer_generation_are_not_asked_again`
+also edits a unit's own ABI (`set invisibility`) and checks the next requests against a fresh preparation.
+
+Measured (release, hot daemon numeric body edits, interleaved per state, steps 1+2 (A) against steps 1-4 (B), private caches,
+8 workers, Below Normal, CPU load 13-80%, four hot samples each): ABI preparation A 0.60-2.32 s, B 0.42-0.49 s (the schedule
+itself 0.13-0.17 s: store visit 0.05-0.08, validation 0.07-0.08; prune 0.02 s, was 0.11); the four passes A 1.53-3.48 s, B 1.29-1.53 s;
+daemon CPU per edit A 7.16-8.91 s, B 6.27-6.64 s; wall A 3.31-5.81 s, B 2.81-3.02 s. Bytes equal at every step (A = B, and the
+numeric states equal a fresh compile).
+
+### Step 5: the patch path defers the startup initializer plan (same lane, 2026-11-29)
+
+Design. Startup capture produced, for every request, the static captures of every body, the static inventory, the symbol overlay
+(tree symbols, the captures' local spellings, the compilation spellings) and the ordered declaration ledger (`InitializerPlan`:
+`capture_declaration_draft` + `finish_declaration_draft`, 0.21-0.27 s hot). The ledger's writes and origins carry expanded spans and
+positions, so no key over unchanged inputs survives an ordinary body edit (one edit that changes a body's length shifts every later
+span); it cannot be reused, only not built. It is read only by the initializer stage of a whole compile (`class_initialization`,
+`field_placements`, `initializer_lowering`, the modified-initializer seeds) and by heap census. A patched request reads the
+inventory, the captures, the unit members and the symbols; `StartupFacts::resolver`'s identity check reads the snapshot.
+
+So `StartupFacts` keeps the snapshot and the symbol table itself (`source()`, `symbols()`; the plan shares the same table) and holds
+the plan in a `OnceLock`. The patch-capable path (`cold::prepare_captured_classified_with_pinned_abi_memo_revision` with a retained
+output) captures with `PlanMode::Deferred`; when the patch declines, the whole-program path calls `CapturedStartup::complete_plan`
+first (a failure is the capture error it would have been), and every other reader builds it on first use from the capture's
+frontend (`CapturedStartup::plan`, `StartupFacts::plan_for`, which checks the frontend's tree identity). Every other capture is
+`PlanMode::Eager`, as before. Target: startup 0.39-0.51 s -> about 0.2 s on a hot patched edit. No dm-tree change (the symbol
+overlay is computed in dmbc exactly as `assemble_procedure_rows` builds it, and the plan's own table is replaced by that one).
+
+Measured (release, hot daemon, paired and interleaved with step 4, numeric body edits n1-n5, load 25-74%): startup 0.43-0.49 s ->
+0.28-0.36 s; the four passes 1.38-1.83 s -> 1.22-1.75 s (records, the next item, dominated the high sample); daemon CPU per edit
+6.2-7.6 s -> 5.8-8.0 s. Bytes: identical to step 4 at every state, and the string and append history (one-shot base, three string
+edits, added proc, body edit after it) is byte-identical to step 4's at all six images.
+
+### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
+
+A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all
+--ignore-debug` EQUIVALENT). Its bytes equal the fresh compile's exactly when no patch since the last whole compile did one of
+the two things that keep stable numbering:
+- **Fresh-identical:** body edits that add no string literal (numeric and other non-string changes), and a one-shot patch
+  from a base whose history has neither of the two below. A revert to the declarations of an earlier stored base (after an
+  added proc) restores that base, so it is fresh-identical when that base was (measured: whole compile, added proc, body
+  edit after it, revert). A revert of a string edit within the same declarations patches the live base and keeps its
+  strings (not measured byte-for-byte; equivalent).
+- **Equivalent up to order, different bytes:** a body edit that introduces a new string literal (it is appended to the retained string
+  table and the literal it replaced stays as an unreferenced entry), and the daemon's appended proc, verb or var
+  (`retained_output_append.rs`). Since step 3 below an appended proc or verb takes its fresh procedure-table index, so
+  dmb-equiv finds the patched output EQUIVALENT including table order; its list rows, strings and var records are still
+  placed at the end of their tables, so the bytes differ. Each later patch builds on
+  that image, so the difference carries forward through every patch, the stored patch base and the whole-build records made
+  from it.
+- **Reset:** the next whole compile (a declaration change the patch does not admit, `--no-cache`, or a new session without
+  a stored base) produces fresh bytes again, and the base stored after it starts a fresh-identical history.
+
+## One-shot teardown left to the process exit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A CLI build in its own process (`--no-daemon`, `--trace`: `request_runner::run_build_in_exiting_process`) no longer frees its
+host after a successful build: once the cache batch is flushed and the base stored, the host is forgotten and the exit releases
+the address space. Freeing it walked the whole program's state: 1.5-1.8 s of a patched body edit, 2.5 s of a whole compile
+through the patch-capable host (dev-fast, measured inside the process). The one effect of a freed handle that must outlive the
+process is kept: the cache segments the build's snapshots read are touched first (`runner_disk::touch_open_snapshots`, test
+`a_handle_left_to_the_process_exit_still_touches_what_it_read`), so the size budget still evicts by last use. A failed build
+and every in-process caller (`run_build`, the tests) still free it.
+
+Measured (release, one binary with a temporary switch that freed the host as before, interleaved per sample, 8 workers, Below
+Normal, CPU load 9-74%, no rv-cli builds running): patched one-shot body edit, freed / left: wall 17.2 / 14.5, 17.5 / 15.6,
+18.4 / 16.7 s; CPU 37.3 / 34.0, 36.5 / 34.5, 38.5 / 36.6 s; peak private 4.94-5.00 GB both. Declaration edit (plain one-shot
+host, whole compile): wall 27.7 / 26.1, 37.1 (load 9%, an outlier) / 27.1, 27.7 / 26.6 s; CPU 59.9-63.5 s both (the plain
+host holds little); peak 5.60-5.62 GB both. What is left outside `run_build_one_shot` is about 0.5 s (the cache budget pass at
+exit, `cache_maintenance::finish_process`, 0.3-0.4 s when the build wrote records, and the exit itself).
+
+## Stage breakdown of a hot daemon body edit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Release build of master be08b5b3fa plus the teardown change above (`target/meas-77bc608586-0051`, the after-reply hang fixed),
+a private daemon (`DMB_DAEMON_NAMESPACE`), `dmbc compile fluffstation.dme --progress --workers 8`, 8 rayon threads, Below Normal,
+`.measure-lock` held, CPU load 10-80% before each sample, rv-cli builds running (5-11 processes). The daemon starts from the stored
+base (a patch, 18-31 s), one warm-up body edit, then five body edits of one line (`return N` in `code/content/admin/topic.dm`),
+each a `patch session=hit`. Stages come from the request's `DMB_TIMINGS_DETAIL=1` marks (each stage runs from the previous mark
+to its own; seconds, median and range of the five edits); the last row is the client's wall minus the daemon's reply mark, so
+the rows sum to the client wall of each edit.
+
+| Stage (one hot body edit) | seconds | sized by |
+|---|---|---|
+| daemon admission and request setup | 0.00 (0.00-0.00) | edit |
+| stored-record checks (4 records: load, directory proofs, input validation) | 0.44 (0.43-0.49) | program |
+| engine capture, frontend context | 0.00 (0.00-0.00) | edit |
+| input scan (prepared-source owner: validate 6,922 entries) | 0.21 (0.19-0.29) | program |
+| source context (query db revise) | 0.09 (0.08-0.12) | program |
+| front end (retained: plan adoption, tree reuse) | 0.08 (0.07-0.10) | edit |
+| query capture | 0.10 (0.09-0.13) | program |
+| source checks (bodies, text, braces) | 0.32 (0.30-0.39) | program |
+| source shape / text key | 0.06 (0.05-0.08) | program |
+| captured facts | 0.00 (0.00-0.00) | edit |
+| resources and maps | 0.36 (0.32-0.40) | program |
+| linking inputs | 0.05 (0.04-0.06) | program |
+| early admission | 0.07 (0.06-0.45) | program |
+| startup capture | 0.92 (0.82-1.04) | program |
+| ABI preparation | 0.66 (0.60-0.72) | program |
+| admit, lower, splice | 0.23 (0.20-0.27) | edit |
+| compilation tail | 0.07 (0.06-0.07) | edit |
+| cache flush hand-off | 0.00 (0.00-0.00) | edit |
+| publication (pair store, install, manifest) | 0.43 (0.40-0.81) | program |
+| finalization (telemetry, host prune) | 0.01 (0.01-0.01) | edit |
+| reply | 0.09 (0.08-0.11) | edit |
+| client start, connect, reply read, exit (client wall minus daemon) | 0.19 (0.09-0.29) | edit |
+| total (client wall) | 4.60 (4.10-5.20) | |
+
+The detail marks cost nothing measurable: five edits with `DMB_TIMINGS_DETAIL=0` in a second daemon took 4.23-5.39 s of daemon
+time (median 4.51) against 3.79-5.01 s (median 4.23) with them; client wall 4.5-5.7 s (one 9.4 s sample whose daemon time was
+4.23 s: the client side stalled) against 4.1-5.2 s. Daemon CPU per edit 9.0-11.0 s (8 workers), private 3.97-4.05 GB.
+
+Edit-sized work (admission, the front end's retained reuse, the one body's lowering and splice, the reply) is under 0.5 s; the
+rest is proportional to the program although nothing but one body changed. Largest first: startup capture 0.9, ABI preparation
+0.65 (105,882 units looked up), stored-record checks 0.45 (four stored session records, each proving all 10,767 files, 1,689
+folders and 13,824 negative probes before the session hit is taken), publication 0.4 (the whole 74 MB `.dmb` and the manifest),
+resources and maps 0.35, source checks 0.3, input scan 0.2 (validating every prepared-source entry). The stored-record checks,
+startup capture and ABI preparation are lane `compiler/patch-pass-proportional`'s. Of those, the stored-record checks are the
+clearest waste: a hot session proves four stored whole-build records against every input (0.45 s) before it answers the edit
+from its own retained session (`session=hit`) anyway.
+
+## Prepared inputs on disk (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Every request now has a prepared-input owner (the session's retained one, else one for the request alone), and an owner miss
+looks in the disk cache before it reads the file: `input_snapshot::PreparedSourceDisk`, cache stage 13. An entry is a file's
+decoded text plus the one-file input snapshot that proved it, keyed by the canonical path and the file's stamp (size,
+modification time, file identity; no entry without an identity). A miss looks up the key of the file's current stamp (from
+the session validation's directory proofs where they exist) and admits the stored entry only after its snapshot validates
+exactly as an owner entry does (`validate_for_reuse`: a racy or identity-less entry is re-hashed, `--exact-inputs` re-hashes
+all), then prepares the text again (a pure function of it; `shared_prepared`). An edited file has another stamp, hence another
+key: it is read and its entry staged with the request's cache batch (published only when the build publishes). Off for
+verification captures (`--record-inputs`/`--replay-inputs`), which must observe every read. The daemon takes the same path: a
+new session's first request reads nothing that an earlier process stored.
+
+Test: `input_snapshot::prepared::tests::a_new_owner_admits_the_stored_prepared_input_and_an_edit_reads_the_file_again`
+(unchanged: no read; same stamp with other bytes under exact reuse: declined and read; a size change: a new key, read once,
+then admitted). Production tree, one-shot patched (`DMB_ONE_SHOT_PATCH_BASE=1`, dev-fast) against a fresh `--no-daemon
+--no-cache` compile of the same binary, `.dmb` and `.rsc` hashes: identical at all six steps (prime, body edit, body edit, added
+proc, body edit after it, revert); every step after the prime took 6,921 entries from disk and read 2 files
+(`prepared inputs: disk_hits=6921 misses=2`). The edits there are numeric (`return N`), so byte identity is the proof.
+With string literals in the edited body (`return "p3 proof N"`: prime, body edit, body edit, revert), the patch path differs from
+a fresh compile in bytes by the known string-table order (new literals appended, not numbered in source order; lane
+`compiler/patch-pass-proportional` owns the fix), so the proof there is: `dmb-equiv --all --ignore-debug` EQUIVALENT against the
+fresh compile at all four steps, and the `.dmb`/`.rsc` byte-identical at all four to master's compiler (release `be08b5b3fa` plus
+the teardown change, which has no prepared-input tier) building the same patch history.
+
+Measured (release, master's compiler A = `meas-77bc608586` against this change B = `meas-24f50be842`, patched one-shot body
+edits interleaved, 8 workers, Below Normal, CPU load 37-88%, 5 rv-cli processes running): input preparation A 1.16, 0.82,
+1.04 s against B 0.71, 0.76, 0.82 s (6,921 entries from disk, 2 files read); process CPU A 39.0, 40.5, 39.0 s against B 36.1,
+35.8, 35.0 s; wall A 19.6, 32.6 (a 16.9 s resources stall), 17.7 s against B 16.2, 16.6, 16.5 s; peak private 4.98-5.00 against
+5.00-5.08 GB. What is left of the stage on a hit is validation (0.4 CPU-s) and preparing the text again (1.7 CPU-s over 8
+threads); storing the prepared line tables would remove the second.
+
+**Version 3 (2026-11-29): a record's text must be decoded the way this compiler decodes.** A record holds the decoded text,
+and its snapshot proves only the file's bytes. Compilers before canonical line endings (`dm_preprocess::canonical_line_endings`,
+d4a68310db) stored CRLF text for a CRLF checkout; a later compiler admitted it unchanged and built the frontend over CRLF, where a
+string initializer continued with a backslash (`"... \` CR LF) spelled one byte shorter than its span, and initializer
+classification failed ("captured scalar expression failed parsing") on the first whole compile after a declaration edit (one-shot,
+and a daemon session's first request alike; LF checkouts never had such records). Now the version is 3, a record whose text holds
+CRLF is not admitted, a text read through the planner's fallback (`provider.read`) gets canonical line endings too, and a token's
+spelling is exactly its bytes (no carriage return is dropped from it, so `SymbolicExpression::source_text` always reads it back).
+A skin is encoded from its decoded text, and the record says so (`ConsumedSource::DecodedText`): capture binds it to the file by
+decoding the captured bytes the same way (a CRLF `skin.dmf` failed every compile: "encoded resource did not consume the current
+source payload"). Tests: `a_stored_text_with_crlf_line_breaks_is_not_admitted`,
+`a_backslash_continued_string_initializer_spells_its_span_with_either_line_ending`,
+`a_decoded_text_record_is_bound_to_the_crlf_bytes_it_was_decoded_from`,
+`a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`.
+
+Proof (release `838dbfed21` plus the summary line below, production tree, one-shot default host against a fresh `--no-daemon
+--no-cache` compile, numeric edits: prime, body, body, added proc, body after it, revert): `.dmb` and `.rsc` byte-identical at
+all six; the body edits and the revert restored the stored patch base (11.0, 11.6, 12.8, 18.0 s), the prime and the added proc
+compiled whole and stored a base. A repeat of the reverted state is a session hit (1.4 s). dm-preprocess 167, dm-resources 32,
+dm-tree 328 and dmbc 1161 unit tests pass.
+
+A session hit now writes the client's build summary line as a whole compile does (`native compile: total=... session=hit
+rehashed=... DMB=... RSC=... pair=...`): a one-shot client has no daemon record line, so a hit printed no `native compile:`
+line at all. `tools/dmb/bench/shared_store_probe.sh` reads the daemon record lines only and skips it, as `shared_store_equiv.sh`
+already did.
+
+## Stored map geometry: admission was quadratic (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A one-shot patched body edit spent 0.9-1.1 s in `MapProjection` although the geometry came from disk: the detail timers
+(`maps.geometry.disk_key`, `disk_admission`, `decode`, `replay`) put 0.99 s of 1.0 s in `replay_geometry`, which looked up each
+instance's `Type` and `Ancestry` reads with a linear `find` over all reads, for every instance. The first read of each query is
+now indexed once (the same reads admitted, the same projection). `MapProjection` 1.04 s -> 0.11 s (dev-fast, patched one-shot);
+`.dmb`/`.rsc` byte-identical to a fresh `--no-daemon --no-cache` compile at prime, two body edits and the revert (numeric edits).
+What remains of a one-shot's resources and maps (about 1.3 s): resource input validation 0.38 s (proving the resource snapshot),
+retained resource order 0.30 s (`resources.order.collect` 0.26), map initializers 0.26 s, resource demand 0.15 s, non-text
+parsing 0.15 s.
+
+## Plan: the front end of a new process from disk (items 4 and 5 of lane `compiler/one-shot-frontend-disk`; steps 1 and 2 landed, see "The resolved tree from disk" below)
+
+A patched one-shot body edit spends 5.4-5.7 s (release, 8 workers) in the front end: tree resolution 2.8 (member build 2.0, of
+it `previous` resolution 0.87 and member install 0.49; index 0.3), declaration parsing 1.05, expansion 0.77, planning 0.69,
+callable roster 0.17, source index 0.09. A hot daemon spends 0.08 s on the same edit because `RetainedSemanticTree::resolve`
+takes its reuse branch: the retained `Entry` has the same skeleton rows (`leaves.same_rows`), the same ordered symbols and
+the same engine seed, so the tree `Arc` is reused and only the occurrence table is rebuilt from `occurrence_index`. A new
+process has no `Entry`. The one keyed path is therefore: restore an `Entry` from disk and let `resolve` admit it by exactly
+that comparison.
+
+1. **Tree encoding (dm-tree, versioned, no serde in dm-ir today).** `SemanticTree` needs an encoder/decoder for every field
+   (SymbolTable in id order; `TypeNode[]`; `MemberArena` in slot order with `MemberOrder`; `host_selections`,
+   `member_callable_names`, `owner_ancestry`, `by_path`, `direct`, `declaration_targets`, `ResolverInventory`,
+   `intrinsic_fields`, `identity`), and the member metadata is `dm_ir::DeclarationMeaning`, whose parts
+   (`SymbolicExpression`, `SemanticValue`, `ProcedureMetadata`, `ArrayDeclaration`, `OpaqueFieldBase`) have a canonical
+   byte form (`canonical_bytes`) but no decoder: write `decode` beside each `canonical_bytes` and test the round trip
+   (`decode(encode(x)) == x` and equal canonical bytes) on the production tree's 342k members. Shared `Arc` metadata must
+   stay shared after decode (an interning table in the encoding), or the restored tree costs more memory than a built one.
+   The `TargetOccurrenceIndex` and the `SkeletonRoster` leaves go in the same record.
+2. **The stored entry.** After a successful build whose tree was rebuilt (not reused), store `{leaves, ordered symbols,
+   engine seed identity, tree, occurrence index}` under a cache key of the skeleton roster's digest plus the engine seed
+   (stage 14). `resolve`, on a missing `Entry`, looks the key up; a hit becomes the `Entry` and the ordinary comparison
+   (`same_rows`, symbols, `same_engine`) decides. The stored tree's `declaration_identity` is also compared with the
+   identity computed from the current rows (as `QueryDb::prove_facts` does for a stored base). `DMB_FRONTEND_VERIFY=1`
+   builds the tree as well and asserts equality of every field and of the published identities and orders.
+3. **Per-file front-end inputs (item 4).** The skeletons still come from declaration parsing (1.05 s), and that from planning
+   and expansion (1.5 s). Expansion records, directive records and fragments are already on disk (`DiskExpansionMemo`);
+   what is rebuilt per process is the plan's regions and environments and the parsed declaration chunks. Store per chunk the
+   parse result keyed by the chunk's expanded-text digest plus the macro definitions it read (the expansion record's read
+   set), not by variant, and let `declarations` adopt a stored chunk where it adopts a retained one today
+   (`frontend parse detail: carried=`).
+4. **Order.** Encoding and its round-trip test land first with no reader; then the stored entry with
+   `DMB_FRONTEND_VERIFY=1` on the production tree at the five proof steps; then per-chunk parse results. The target for a
+   one-shot body edit is a front end under 1 s (decode of the stored tree about 0.3-0.5 s by the size of the arena).
+
+Two follow-ups (same lane):
+- **The disk tier never waits for a flush.** A daemon's first edit after a whole compile spent 9.7 s in input preparation: an
+  owner miss opened the cache, and `LazyDisk::writer` waits for the previous request's background batch. The tier now uses
+  `LazyDisk::snapshot_without_waiting` (no open while a flush of its root is in flight) and reads the file instead: that edit's
+  input preparation 9.7 -> 0.2 s (dev-fast). The request still waits for the flush later (its own cache publication: 4.9 s
+  of publication in that edit), as every request after a whole compile did before this tier existed; that wait is the cost of
+  the whole compile's batch, not of this tier.
+- **Source checks remember clean bodies** per tree declaration identity, owner and body text (`source_checks::check`): a hot
+  body edit re-checks only what changed. Hot daemon `source_checks.bodies` 0.17-0.30 s -> 0.024-0.041 s (release, two private
+  daemons interleaved, 5 edits each); daemon CPU per hot edit 11.2-12.2 -> 7.9-9.0 s across the same two binaries (which also
+  differ by the map-geometry index above).
+
+## The resolved tree from disk (2026-11-29, lane `compiler/one-shot-frontend-disk`; steps 1 and 2 of the plan above)
+
+A request whose semantic state has no retained entry (every one-shot compile, a daemon session's first request) restores the
+stored entry of its skeleton rows instead of resolving the tree (`RetainedSemanticTree::restore`, `dm_tree::tree_codec`,
+`dmbc::frontend_tree_disk`, cache stage 14):
+- **Encoding.** `dm_ir::exact_codec` writes every field of `DeclarationMeaning` and its parts (`SymbolicExpression` with
+  relative spans, `ProcedureMetadata`, `ArrayDeclaration`, `SemanticValue`, `OpaqueFieldBase`): `canonical_bytes` is a
+  fingerprint (it drops spans), so this is a separate exact form, round-trip tested. `tree_codec` writes the tree (types,
+  member arena by slot, member order, host selections, callable names, owner ancestry, `by_path`, `direct`, declaration
+  targets, identity, resolver inventory, intrinsic fields; maps sorted, so equal trees encode to equal bytes), the leaves, the
+  entry's symbols and the engine seed. Symbols are written by their position in the tree's sorted table; each shared
+  `Arc<DeclarationMeaning>` once (442k meanings for 346k leaves). `change_since`, `default_edits` and `appended_callables` are
+  not stored: only a tree built without a predecessor is stored, and such a tree has none. A `SemanticValue::ModifiedInstance`
+  has no stored form (encoding fails, nothing is stored; the production tree has none).
+- **Key and admission.** Key: the skeleton rows (identity fields and content hashes) plus the engine seed identity, a hint
+  only. Admission compares the stored leaves with the request's row by row (the `same_rows` equality); a stored meaning is
+  compared by bytes with the exact encoding of the request's leaf meaning (the encoding is injective), in parallel, and is then
+  replaced by the request's own `Arc`, so a restored tree shares its metadata with the current skeletons as a built one does.
+  The meanings no leaf holds (the tree's normalized ones, 140k) are decoded. Then `resolve` applies its ordinary reuse check
+  (the same ordered symbols, `same_engine`); a restored entry that fails it is dropped and the tree is built. A restored entry
+  carries no keyed declarations or dependency graph; the next request that needs them (a declaration edit in the same
+  session) builds them once (`Entry::materialize`) and takes the update or splice path.
+- **Storing.** After a rebuild with no predecessor, the entry is encoded on a helper thread (0.6-0.85 s CPU) and staged with
+  the request's cache batch (published only when the build publishes). 130.8 MB (meanings 91.5 MB, symbols 13.8 MB, tree 16.9
+  MB, leaves 8.6 MB), LZ4 in the segment.
+- `DMB_FRONTEND_VERIFY=1` also builds the tree in a fresh state and compares every field (`tree_codec::first_difference`,
+  slots included); on a difference the built tree is used. Built with no retained normalization the owner ancestry differs,
+  which is why the comparison builds in a fresh `RetainedSemanticTree`, exactly as a new process does.
+
+Tests: `tree_codec::tests` (round trip and deterministic bytes, shared metadata, truncations, other leaves declined; a new
+state restores and a body edit restores; six declaration changes each decline (another key), build and store; another tree's
+bytes under the key and a corrupt record are declined; other symbols with the same rows decline; another engine is another
+key; a restored entry takes the update path on the next declaration edit), `exact_codec::tests`.
+
+Proof (a), production tree, dev-fast, one-shot patched (`DMB_ONE_SHOT_PATCH_BASE=1`, `DMB_FRONTEND_VERIFY=1`) against a fresh
+`--no-daemon --no-cache` compile: prime, body edit, body edit, added proc, body edit after it, revert: `.dmb` and `.rsc`
+identical at all six; the restored tree equals the built tree at the five steps that restored (the added proc had no stored
+tree: built and stored; the edit after it restored that one).
+
+Measured (dev-fast, patched one-shot body edits, not interleaved): tree resolution 2.6-3.0 s (rebuild) -> 0.50-0.56 s
+(restore 0.46-0.53 s: record lookup and unpack 0.1, symbols and meanings 0.12-0.18, leaves 0.08, tree 0.14).
+
+Proof (b), string-literal body edits (`return "p3 proof N"`: prime, body edit, body edit, revert), release builds of this change
+(B, `98b27e0b48`) and of master `33e79020de` (A) building the same patch history: B's `.dmb`/`.rsc` byte-identical to A's at all
+four steps and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh `--no-daemon --no-cache` compile at all four.
+
+Measured (release, A = master `33e79020de`, B = this change, interleaved per sample, 8 workers, Below Normal, `.measure-lock`
+held, CPU load 17-59% before each sample, no rv-cli builds running):
+
+| | A wall / CPU / peak private | B wall / CPU / peak private |
+|---|---|---|
+| patched one-shot body edit | 13.8 / 32.6 s / 5.05 GB; 16.5 / 35.5 / 5.04; 15.0 / 34.3 / 5.07 | 12.0 / 29.8 s / 4.79 GB; 14.4 / 30.9 / 4.74; 12.2 / 29.1 / 4.80 |
+| declaration edit (plain host, whole compile) | 25.6 / 61.1 s / 5.71 GB; 27.0 / 61.8 / 5.79; 23.9 / 56.8 / 5.74 | 26.3 / 63.7 s / 5.83 GB; 27.9 / 62.6 / 5.87; 28.2 / 59.4 / 5.84 |
+
+Tree resolution on the body edits: A 2.42-2.73 s, B 0.43-0.50 s. A whole compile pays the encode (0.53-0.63 s CPU on a helper
+thread) and the staged record (+0.08-0.12 GB peak); the third B declaration sample's 5.5 s tree rebuild is the rebuild itself
+(the same code as A), not the store. Where a B body edit's front end goes now (release): plan 0.57, expansion 0.65, source index
+0.08, declaration parsing 0.92 (chunk scan 0.33, fragment decode 0.34, symbol catalog 0.24), origins 0.05, tree 0.43 (record
+lookup and unpack 0.07, meanings 0.11, leaves 0.07, tree 0.13), body indexing 0.12: 2.8 s of the 12.2 s.
+
+## One-shot handoff, resources and prepared inputs from disk; the stored tree's whole-compile cost (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+- **The stored tree no longer costs a whole compile peak memory.** Five more interleaved whole-compile pairs against master
+  showed CPU within noise (A mean 66.1 s, B 65.0 s) but peak private +0.14 GB every time (5.73-5.77 against 5.88-5.91 GB): the
+  130.8 MB record was held from the tree resolution to the request's cache flush, which also packed it (LZ4) on the request
+  path (cache flush stage 0.29 s against 0.03 s). The encode thread (lowest thread priority) now stages the record into the
+  request's spool itself and frees it (`FrontendTreeDisk::store`), and canonical declaration headers in the adapter's token form
+  are written as tokens whose spellings the record's dictionary holds (`exact_codec::write_canonical`; the same bytes are
+  rebuilt): the record is 102.0 MB.
+- **Source checks seed from disk.** A process that holds no source-check memo for its tree reads the record of that tree
+  (stage 16, keyed by the declaration identity: the clean bodies of that tree plus the text memos, which are pure functions of
+  text) and stores the memos back when the request added to them (`source_checks::check_with_store`, `stored_records`).
+- **Resource phase order on disk.** The order of a `collect_key` is stored (stage 15, through the map memo's staging) and read by
+  a later process before collecting (`resource_order::archive_order`).
+- **Prepared inputs keep their layout.** A stored prepared input (stage 13, version 2) holds the text's logical-line layout and
+  its comment-stripped and joined arenas (`PreparedSource::encode_layout`); a disk hit restores them (`from_layout`, equal to
+  `from_text` of the text; a layout that does not describe the text is ignored) instead of stripping and planning lines again.
+- **Folder listings from the adopted proofs** (`ProofStampedInputs::list`), as stamps already were.
+- **Daemon batches do not wait for the previous flush.** While the previous request's batch of the root is still publishing,
+  a request holds its records in memory (up to 256 MB) instead of opening the cache, which waits for that flush; the deferred
+  flush publishes them after the one in flight (`lazy_disk_batch::PendingBatch`). A one-shot caller that finishes in place
+  spools them after the flush.
+- **The capture time is read without the snapshot lock** (`RecordingInputs::scanned_ns`, an atomic that only `merge_snapshot`
+  lowers, under the lock).
+
+Tests: `a_stored_resource_order_is_read_back_under_its_key_only`, `a_stored_source_check_memo_round_trips_and_another_tree_is_not_seeded`,
+`a_prepared_layout_restores_the_same_preparation`, `adopted_proofs_answer_listings_of_captured_directories`,
+`a_batch_staged_during_the_previous_flush_does_not_wait_and_is_published_after_it`,
+`a_held_batch_finished_in_place_is_published_after_the_flush`, the exact codec's token-form canonical cases; the focused suites
+(132 and 53 tests) pass.
+
+Measured (release, A = master `33e79020de` built in its own target, B = `1b0df1e943` (everything above except the atomic
+capture time), interleaved, 8 workers, Below Normal, CPU load 12-100%, rv-cli builds running in most samples; the first
+declaration pair of the round, a cold memo for both, is left out):
+
+| | A wall / CPU / peak private | B wall / CPU / peak private |
+|---|---|---|
+| declaration edit (plain host, whole compile) | 56.9 / 71.0 / 5.71; 27.5 / 59.3 / 5.71; 24.4 / 58.6 / 5.76; 34.6 / 67.1 / 5.76 | 36.4 / 70.5 / 5.74; 23.6 / 58.2 / 5.79; 26.1 / 62.6 / 5.77; 25.2 / 60.4 / 5.80 |
+| patched one-shot body edit | 29.3 / 34.8 / 5.08; 16.5 / 34.4 / 5.10; 16.1 / 34.6 / 5.09 | 13.0 / 26.6 / 4.70; 13.7 / 28.9 / 4.73; 12.5 / 27.4 / 4.73 |
+
+Body edit stages, A -> B (third sample): input scan 0.67 -> 0.44 s (lexical preparation 1.15 -> 0.23 CPU-s), front end 5.28 ->
+2.96, front-end handoff 0.80 -> 0.43 (source checks: bodies 0.26 -> 0.13, text 0.29 -> 0.11, braces 0.19 -> 0.04), resources and
+maps 1.51 -> 1.05 (resource order 0.33 -> 0.05; input validation 0.40 -> 0.28, the 13,824 negative probes and 1,689 folder
+comparisons themselves). Whole compile: cache flush stage 0.03-0.04 s in both; the encode is 0.73-0.87 s on its low-priority thread.
+
+Proof (a), release B, one-shot patched against a fresh `--no-daemon --no-cache` compile, numeric edits (prime, body, body, added
+proc, body, revert): `.dmb` and `.rsc` identical at all six.
+Proof (b), string-literal body edits (prime, body, body, revert): B byte-identical to master's build of the same history at all
+four steps, and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh compile at all four.
+
+## Heap census: the patch-capable host's whole compile (2026-11-29, lane `compiler/one-shot-frontend-disk`; item 5, findings only)
+
+Allocation-counting dev-fast build (`--features allocation-counting`, own target), one whole compile each (a declaration edit,
+the same tree), `DMB_HEAP_CENSUS_PATH`: P = `DMB_ONE_SHOT_PATCH_BASE=1`, N = the plain host. Live requested Rust bytes per census
+boundary (MB):
+
+| boundary | P | N | P - N |
+|---|---|---|---|
+| frontend.ready | 2054 | 2808 | -753 |
+| startup.ready | 2712 | 3673 | -960 |
+| lowering.ready | 3959 | 4902 | -944 |
+| request_resolver_memo.before_drop | 4094 | 5018 | -924 |
+| composition.model | 4195 | 3910 | +285 |
+| composition.encoded | 4299 | 3838 | +462 |
+| publication.ready | 4270 | 3749 | +521 |
+| cache_batch.staged | 4249 | 3741 | +508 |
+
+So the two hosts trade places at the request resolver memo: N carries about 0.9 GB more through lowering and linking (the
+request's resolver memo and the frontend owners it keeps: macro expansions +73 MB, body arena +124 MB, grammar output text
++49 MB) and drops 1.1 GB there; P never held that memo but keeps, to the end of the build, the output it installs as the patch
+base (owners only P has at publication: procedure code and debug words 56 MB, retained inherited-field headers 41 MB, DMB
+strings 32 MB, composition plan 17 MB, list words 12 MB, procedures 12 MB, classes 9 MB, cache batch descriptors 25 MB) plus about
+0.3 GB the census does not name. After `publication.ready` P then encodes and writes the 135.5 MB base
+(`variant spill: stored the base of this whole compile`) while all of that is alive: P's process peak (release 6.54 GB against
+5.71 GB) is at that point. The way to remove it: store the base from what the base needs alone (release the request's other
+owners, the frontend, the procedure memo's units, before `spill_patch_base_of_new_text` encodes), or encode the base
+incrementally into the file instead of one 135 MB buffer. Both are in the base-store path (`request_runner::run_build_one_shot`,
+`RetainedGeneration::spill_patch_base_of_new_text`), which the patch-pass lane is also changing; not done here.
+
+## A changed resource file patches (lane `compiler/patch-pass-proportional`, 2026-11-29; item 1a of the worktree-switch work)
+
+Before: `retained_output::admit` declined the whole incremental output on any non-text difference
+(`input_snapshot::non_text_difference_with`), so a changed icon or sound was a whole compile (105,883 bodies relowered).
+A resource is linked by its content key (`dm_link::Key::Resource`) and the resource table is numbered in key order (no
+explicit order: the sorted-key fallback), so a changed file takes another key and another index, and every resource between
+its old and its new index moves by one. Code holds indexes, so no body needs relowering; the patch is a rename and a
+permutation (`retained_output_resources.rs`):
+- **Classification.** `InputSnapshot::non_text_content_changes` lists the non-text files whose content changed when nothing
+  else differs (same files, generated outputs and, when the archive changed, folder listings and negative lookups). Each
+  must be an archived resource (its file is in the request's alias roster, `assets::ResourceProjection::roster`: alias, file
+  and content key per archived alias in archive order, stored with the base and in its spill file, spill version 4); a
+  `.dmm` declines as "map changed", a `.dmf` as "included skin changed", any other file as "included file changed". The
+  roster must be the base's (same aliases, files, order), and the contents must pair one to one: two aliases that shared a
+  content and no longer do, or the reverse, change the number of resource rows and decline.
+- **Answers.** `QueryDb::prove_facts_except`: the declarations and the answer world are the base's (so every answer they
+  determine is equal), and each stored resource search answers as it did or with the renamed content of the same file (the
+  recorded hash is checked against the paired old content). The admitted changes come back as a changed-answer set
+  (`ChangedAnswers`: query, recorded hash, current hash), the shape the per-world answer roster will hand over.
+- **Link.** `LinkTables::with_resources` binds the new keys, takes this request's resource contents and moves every resource
+  index to the fresh order of the new key set (the base's table must have been in the fresh order of the old set). A
+  retained initializer whose symbolic code links a renamed resource declines (`PositionedCode::reads_resource`): it names the
+  old key.
+- **Image.** On the model path, `Dmb::remap_resources` renumbers every resource reference (typed values in code rows, class
+  value lists, Variables records, the class icon, the world's client script files and skin, and a list row nothing references
+  that reads as a value list naming a resource: a fresh build writes such dead rows too, with current indexes, e.g. a builtin
+  override list `mouse_drag_pointer = 'x.dmi'` no class points at on the production tree) and the resource rows are
+  replaced by this request's; every relinked row is written, since a row equal to the old one may hold an old index. The
+  `.rsc` is the request's own archive.
+
+Fixed on the way (a master bug): the whole initializer stage was reused by its key (policy, engine, search context,
+declaration inputs, answer version), but initializers resolve resources through the static resolver, not the answer table,
+so a changed resource that a class initializer links (`var/list/icons = list('c.dmi')`) left the key unchanged, the stale
+initializer code linked the old key and the compile failed (`Linking(Link(UnknownReference(Resource(..))))`). The key now
+also hashes the archived resource contents (`NonTextOutputStage::resource_contents`).
+
+Tests: `resource_patch::a_changed_icon_or_sound_patches_and_equals_a_fresh_compile` (icon, body edit, sound, second icon,
+both reverts; hot daemon; each byte-identical to a fresh `--no-cache` compile), `a_changed_icon_patches_a_restored_base_and_a_one_shot_base`,
+`resource_changes_that_are_not_a_rename_compile_whole_and_correctly` (split and merged shared content),
+`a_changed_resource_that_a_retained_initializer_links_compiles_whole` (fails without the stage key fix),
+`dm_link::tests::renamed_resources_take_the_fresh_order_of_the_new_key_set`. The restored-base release test now declines
+on a split shared resource (a plain resource change patches).
+
+## Feasibility: several worktrees compiling at once on the shared root (plan, 2026-11-29, lane `compiler/patch-pass-proportional`; slices 1-3 built 2026-11-30, next section)
+
+**What serialises today.** Not only the junctions. `tools/build/lib/compile_root.ts` holds the root's machine slot because its
+links name one worktree, and behind the root the daemon keeps one `Slot` per session key (the root directory, engine,
+bootstrap: `daemon/service.rs`), whose `request_serial` and `host` mutexes admit one request at a time. Per-root state a second
+concurrent request for another worktree would corrupt or contend on, all inside that one `BuildHost` (`runner_host.rs`):
+- the answer table (`QueryDb`): one open request, one bound (tree, world) stamp, one published marking and drop counter;
+  `prove_against_base`, `marks_stand` and `answers_generation` all assume a single writer;
+- the composition generation (`RetainedGeneration`): one pending attempt, one patch slot (base, link tables, image), one
+  publication, one spill target and restored-base marker; the live base is swapped by text key (`restore_patch_base`);
+- the retained front end (the `RetainedSemanticTree` entry, the plan and expansion memo, the prepared-source owner and its
+  stamps), and the startup, ABI (`AbiArtifacts::proven` rows), initializer, map, class-projection, required-type,
+  link-binding and stage-reuse artifacts, each held for one current digest; the variant stash (up to 3 variants);
+- the resident procedure memo and its request lease (publishing a lease evicts what the request did not claim);
+- the filesystem watcher marks and `watched_sources`, the deferred cache batch (`LazyDisk`: one flush per cache root), the
+  root's published pair store and output files (`<root>/<variant>.dmb`, copied back to the worktree), the session records;
+- outside the daemon: the root's links and copied root-level files, and `SLOTS_DM_COMPILE=1` machine-wide.
+The analyzer model is per worktree (`tools/analyze` runs in the checkout), not per root.
+
+**Candidates.**
+- **(c) One session per worktree, sharing what is content-keyed (cheapest; most of it exists).** The daemon already runs
+  sessions of different roots concurrently and shares daemon-wide owners between them (engine payloads, executor pools,
+  procedure code, the `SharedStore` answer values and leaf proofs, output images), and most disk tiers are keyed by content or
+  project-relative identity (lowering, ABI, initializer, tree, expansion records). Give each worktree its own root (a root per
+  worktree instead of per variant, or no root: the request names the worktree, see (a)), and make the remaining path-keyed
+  disk tiers project-relative so a worktree's first compile restores what another worktree stored: the variant spill key
+  (it hashes the project path), the whole-build session records, and the prepared-input tier (keyed by path and stamp; it
+  needs a content-hash fallback, since another worktree's file has another identity and mtime). Measured 2026-10-27 on the
+  identical-worktree probe: a second worktree session added 1.24-1.39 GB to a 4.8 GB game session, so about a quarter of a
+  session is per-view and three quarters is shared or shareable. On today's ~6.9 GiB steady state that suggests about
+  1.7-2 GB per extra worktree; to be measured again first (most stores added since then are content-keyed).
+- **(b) One session, one view per worktree.** Split `BuildHost` into the worktree-independent stores (shared, content-keyed,
+  read-mostly) and a view (answer-table overlay, generation and patch base, retained front-end entry, prepared-source owner,
+  watch marks, artifact digests); each view single-writer, views concurrent. This is (c) plus layers 2 and 3 of the key-pool
+  plan in `incremental_core.md` (answer slots and derived tables shared per tree digest), which is where the per-view cost
+  above lives. Same parallelism as (c), more work; worth it only if the per-view memory measured under (c) is too high.
+- **(a) Real paths, root-relative identity, no junctions.** Both (b) and (c) need it for the disk tiers; it also removes the
+  links and the copy-back (outputs go straight to the worktree). On its own it does not remove the single session.
+
+**Proof rule, eviction, CPU.** Each view keeps its own patch base and history, so the byte-identity invariant holds per view:
+a view's output equals a fresh compile of that worktree under today's rules. New: a test running two requests on different
+views concurrently, each byte-identical to its fresh compile; shared stores stay content-keyed (found by the digest of their
+inputs, never as "the current" value). Eviction under the 8 GB limit: shared stores count once; the least recently used view
+goes first (store its base to disk, then drop it), never a view with a request running; a shared store goes only when no
+view reads it. CPU: the executor pools are daemon-wide, so concurrent compiles share the same 8 worker threads; throughput
+stays at the machine budget and each compile is slower. A hot body edit is mostly program-sized passes with little
+parallelism, so two or three overlap well; whole compiles contend. The machine slot and the daemon's admission permits must
+allow 2-3 compiles at the same thread cap.
+
+**Slices.** 1 (gives parallelism first): a compile root per worktree (or the request's real worktree path) and the DM compile
+slot and daemon permits raised to 2-3; concurrent sessions already work. 2: project-relative keys for the variant spill, the
+session records and the prepared-input tier (content fallback), so a worktree's first visit restores another worktree's
+state instead of compiling whole. 3: measure the memory per extra worktree on the identical-worktree probe and set the
+per-view eviction order and budget. 4, only if 3 says so: the view split of (b).
+
+## Several worktrees compiling at once: built (lane `compiler/concurrent-compiles`, 2026-11-30; slices 1-3 of the plan above)
+
+**Slice 1: a root per concurrent compile, the slot raised.** Not a root per worktree: a pool of roots per root key, one per
+machine-wide `dm_compile` slot (`tools/build/lib/compile_root.ts`). A native compile takes a `dm_compile` slot first, and slot N is
+root N (`<key>` for 1, `<key>-rN` beyond, link suffix last: `fluffstation-l1`, `fluffstation-r2-l1`), so `SLOTS_DM_COMPILE` compiles run
+at once, each in its own root and hence its own daemon session (the daemon already ran sessions of different roots concurrently).
+Each root still takes its own `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so an older
+lane never shares a root with a newer one, and holding `dm_compile` while waiting for it cannot deadlock (an old caller holds no
+other class). A pool and not a root per worktree because the daemon's 8 GB budget keeps one session resident (below): a root per
+worktree would mean one session per lane, all but one evicted. The slot a compile takes is the free root used most recently
+(`rootPreference`, a `<roots>/<name>.last-compile` marker beside the root: never inside it, where a new name changed the root's
+folder listing and declined the next patch), because the budget releases the least recently used idle session; the slot layer
+gained an `order` option for this (`machine_slots.ts` `SlotOptions`, `slotOrder`), and a queue entry name carries a per-process
+sequence so two waits of one process stay apart. Daemon admission (`daemon/service.rs`, `soft_memory.rs`):
+- **Memory, counting the running builds.** A build is admitted only while free memory minus what the running builds are still
+  expected to add (`InFlight::outstanding`: the sum of their expected growth less what the process grew since the earliest was
+  admitted) covers its own expected growth on top of the 12 GB reserve; the check and the claim (`MemoryClaim`, held until the build
+  ends) are atomic, so two requests arriving together cannot count the same free memory. With a build running, a request that does
+  not fit waits for it (logged every 30 s) instead of being admitted after 300 s; with none running it is admitted anyway (the old
+  progress rule). Before, two compiles admitted a second apart both saw the same free memory.
+- **Workers unchanged.** At most 3 builds and 8 workers daemon-wide; a client asks 4 (`DMB_WORKERS`), so two compiles run at full
+  width and a third waits in the daemon for workers. That is the queue a third concurrent compile meets (see the table).
+- **Eviction.** A session with a build running is never released (unchanged: an `Arc` held by the request); a session released for
+  the budget or for memory now stores its patch bases first (`store_and_drop`; a base already stored is not written again), so its
+  next compile restores and patches instead of compiling whole.
+
+**Slice 2: project-relative identity, so a root's first build patches another root's base.** Three things tied a stored base to its
+root's directory: the variant spill key hashed the manifest path (`variant_spill::key` now hashes the manifest's name: every root of
+a project, and a worktree compiled in place, is one variant), the program text key and every body digest hashed absolute file paths
+(`SourceShape::capture`, `body_shape` now hash the path relative to the project, the directory of the shallowest `.dme`: the game
+includes `code/genesis_call.dme`), and the non-text input comparison compared absolute paths (`InputSnapshot::non_text_content_changes`
+compares paths below each snapshot's project relative to it when the two projects differ, and as they are outside it). Since two
+sessions now write one variant file, a session re-reads its header before skipping a store. The declines for a stored base of other
+text, for differing generated outputs and for a differing folder listing name what differed. Not done: the whole-build session
+records and the prepared-input tier stay keyed by path and stamp, so a root's first visit re-prepares its inputs (6,865 files, about
+3.4 s) and takes its front end from the stored tree; the one-shot plan/expansion work of lane `compiler/one-shot-stored-plan` is the
+next cost there.
+
+**Slice 3: memory per extra session, eviction order.** Measured below: a second session resident beside the first adds 1.5-2.4 GB at
+peak (the shared store holds the rest), so two or three sessions peak at 8.2-10.0 GB private against 7.2-8.1 GB for one, and free
+memory stayed at or above 16 GB (reserve 12 GB). The budget (8 GB, unchanged) is honoured at rest: after a concurrent batch the
+least recently used idle session is stored and released (the `evicted:memory-budget` misses below), the most recently used root
+keeps its session, and the next compile takes that root first. Eviction order is what the plan asked: never a session with a
+request running, the least recently used idle one first, its base stored before it goes. Slice 4 (one session, a view per worktree)
+is not needed for these numbers: it would only pay if a view cost well under the 1.5-2.4 GB an extra session costs now.
+
+**Tests.** `daemon::service::tests::six_session_contract::concurrent_roots::two_roots_compiling_at_once_publish_their_serial_outputs_and_a_cancelled_one_poisons_nothing`
+(two roots through the real request handler, both admitted at once (`running == 2`) before either builds; initial, body edit and
+append revisions each byte-identical to the same builds one after the other in a second daemon and equivalent to a fresh compile;
+root 0's request is held at its host and superseded (cancelled) while root 1 builds; root 1 and root 0's next build equal the
+serial daemon's; every wait bounded, permits and workers back to 0),
+`variant_spill::a_second_compile_roots_first_build_patches_the_base_another_root_stored` (one cache root, outputs in the roots, a
+nested `.dme`: root 1's first build restores and patches root 0's stored base, equivalent to a fresh compile of root 1; root 0 still
+patches its own live base), `soft_memory::adaptive_tests::running_builds_reserve_what_they_have_not_grown_yet`,
+`variant_spill::tests::keys_separate_manifests_defines_and_policies_not_directories`; `compile_root.test.ts`: two worktrees take two
+roots at once, each a view of its own worktree, a third waits until one frees, the marker lives beside the root. `cargo test -p dmbc`:
+1170 pass; `bun test lib/compile_root.test.ts lib/machine_slots.test.ts`: 26 pass; `machine_slots.sh selftest`: ok.
+
+**Proof on the real project** (production `fluffstation.dme`, release build, private daemon namespace and roots): pool-c1 compiled whole
+in root 1; then pool-c2 in root 1 and, at the same time, pool-c1 with a body edit in root 2 (its first visit, a new session): root 2
+restored root 1's stored base ("restored the stored patch base of this program text"), patched 1 body, 32.3 s (the whole compile was
+73.7 s), and its `.dmb` and `.rsc` are byte-identical to a fresh `--no-daemon --no-cache` compile of the same tree (`dmb-equiv --all`
+EQUIVALENT). Before the shallowest-manifest fix the same run declined on the restored base ("goodies_lefthand.dmi roster"), compiled
+whole, and was byte-identical too: the outputs carry no root path.
+
+**Measured** (2026-11-30, release `6643ebc8b6`, production `fluffstation.dme` with `-DCBT` through `tools/build/e2e_compile.ts`, three
+worktrees pool-2, pool-c1, pool-c2 on one commit, a fresh private daemon, warm disk cache, 4 workers per compile, one sample per row;
+the machine was shared with the user's desktop session and another lane, CPU load 50% before the run, so read the ratios). An edit
+is a one-line body change in each worktree, a whole compile an added type in each. "Serial" is today's behaviour: one root, the
+three worktrees one after the other (each a worktree switch: a patch where the trees' non-text inputs agree, a whole compile where
+they do not, as between lanes). Walls are per compile, client side (slot wait included); peak is the daemon's private bytes.
+
+| Run | Compiles | Wall each (s) | Batch wall (s) | Serial batch (s) | Peak private (GB) | Min free (GB) |
+|---|---|---|---|---|---|---|
+| serial, edits (2 rounds) | 3 | 32.2, 31.8, 38.5 / 32.0, 29.2, 42.9 | 103.5 / 104.9 | - | 7.25-7.53 | 25.0 |
+| 2 edits at once (2 rounds) | 2 | 32.4, 20.1 / 9.2, 17.9 | 32.8 / 18.8 | about 64 | 8.16-8.57 | 26.2 |
+| 3 edits at once, 3 slots (2 rounds) | 3 | 39.2, 55.3, 91.2 / 13.4, 45.1, 90.2 | 92.1 / 91.4 | about 104 | 9.17-9.47 | 24.3 |
+| 3 edits submitted, 2 slots | 3 | 37.7, 56.8, 79.3 | 80.4 | about 104 | 9.18 | 25.0 |
+| serial, whole | 3 | 61.2, 74.4, 61.1 | 198.0 | - | 7.97-8.09 | 23.6 |
+| 2 whole at once | 2 | 53.2, 56.5 | 57.8 | about 136 | 9.62 | 16.0 |
+| 3 whole at once, 3 slots | 3 | 47.5, 59.5, 118.5 | 119.9 | 198.0 | 9.30-9.58 | 17.3 |
+| 3 whole submitted, 2 slots | 3 | 57.7, 73.2, 105.4 | 106.8 | 198.0 | 9.62-10.01 | 25.0 |
+
+An earlier run of the same matrix on the slice-1 build (one sample, a lighter load, my own cargo build overlapping two rows): serial
+whole 23.0-27.5 s each (78.6 s for three), two at once 35.8 s for two (1.4x), three at once 79.1 s (no gain); edits 75.9 s for three
+serial, 34.4-48.6 s for two at once, 35.2-50.2 s for three at once.
+
+Reading: two compiles at once cut a batch to 0.3-0.5 of serial for edits and to 0.4-0.7 for whole compiles. Besides the overlap,
+each worktree tends to keep a root, so fewer compiles are worktree switches (the 9.2 s and 17.9 s round patched in both roots). A
+third concurrent compile adds nothing: at 4 workers per compile the daemon's 8 workers admit two, so the third waits in the daemon
+(its wall is about the other two plus its own compile) and holds a third session's memory meanwhile; with 2 slots the same third
+compile queues for a slot instead and the batch is as fast or faster (80.4 vs 92 s edits, 106.8 vs 119.9 s whole). Memory stayed in
+bounds in every row (peak 10.0 GB, free at least 16 GB against the 12 GB reserve), and the daemon runs below normal priority as before.
+
+**Default: `SLOTS_DM_COMPILE=2`** (was 1; `tools/machine_slots.sh`, `tools/build/lib/machine_slots.ts`, AGENTS.md,
+`doc/rewrite/agent_workflow.md` section 10). Two because the second compile is where the measured throughput is, a third is queued by
+the daemon's worker cap anyway and costs another 1.5-2.4 GB at peak on the user's desktop. Raising it pays only together with more
+daemon workers or fewer per compile, which this lane did not change.
+
+**What remains.** Path-keyed session records and the prepared-input tier (a root's first visit re-prepares its inputs: a content
+fallback, slice 2 of the plan, not done); root preference by worktree as well as by recency (a worktree that comes back to the root
+it last used patches without a switch; with one resident session under the budget recency wins today); slice 4 only if the per-session
+cost must fall below the budget.
+
+## CPU of a one-shot whole compile, stage by stage (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Release build `67ad016867` (master `b41fd0aa3a` plus the attribution below). The run is `dmbc compile fluffstation.dme
+--no-daemon --progress --workers 8`, a declaration edit (one added proc, so new program text and a whole compile) through the
+default one-shot host (patch-capable since 2026-11-29), with a warm disk cache, 8 rayon threads and `.measure-lock` held.
+The machine was saturated: CPU load 63-99% before each sample, with 4-11 rv-cli processes running, so CPU is the figure to
+read. Each of the three samples is an untraced run (process CPU, user and kernel time) followed by a traced run
+(`--trace` at one fixed path; the stage table).
+- **Untraced process CPU: 81.9-83.8 s** (user 68.0-70.8 s, kernel 13.0-14.4 s), wall 49.1-50.5 s (one 178.8 s sample at 99%
+  load stalled), peak private 5.84-5.87 GB.
+- **Traced: 116.1-117.7 s** (user 88.3-89.4, kernel 26.7-29.3). Tracing costs about 34 s of CPU: the Chrome writer (5-7 s), the
+  per-item spans (105,883 units times several items) and about 14 s more kernel time. So the traced stage CPU overstates
+  every stage that runs per-unit items (lowering, ABI). The shares are the reading.
+
+Attribution (added here): the tree encode thread and the base store now run as stages. Rayon's global pool threads are
+named under `--trace`, and a traced run prints every live thread's CPU by name (`native thread cpu:`,
+`dm_profile::thread_cpu`). Worker CPU outside stages is the `dm-build-N` threads' CPU minus the CPU of their outermost
+spans in the Chrome trace.
+
+| Stage (traced, 3 samples) | CPU s (range) | share | main-thread wall s (untraced) | threads (CPU / wall) | redone although its inputs did not change? |
+|---|---|---|---|---|---|
+| process start, CLI, profiler setup | 0.1-0.3 | 0.2% | (in the next row) | 1 | no |
+| stored-record checks (4 records: decode, 10,767 files, 1,689 folders, 13,824 negative probes) | 1.7-3.2 | 2.0% | 2.7-4.3 (with start) | 1 | yes: proves every stored record against every input, though a declaration edit serves none of them |
+| input scan (6,921 prepared inputs from disk, 2 read; lexical restore) | 1.2-1.6 | 1.2% | 0.8-1.2 | 1-2 | partly: validation per file is required, re-preparing unchanged text is not |
+| file reads, all stages (cache segments, resources) | 3.2-4.1 | 3.2% | (inside stages) | 8 | mostly yes (cache records of unchanged units) |
+| front end: plan | 1.2-1.5 | 1.2% | 1.06-1.08 | 1.3 | yes (only the edited file's directives changed) |
+| front end: expansion | 3.3-3.6 | 3.0% | 0.95-1.0 | 3.5 | yes (per-region records from disk, joined again) |
+| front end: declaration parsing | 3.7-4.3 | 3.4% | 1.7-2.3 | 2 | yes for every chunk but the edited one |
+| front end: tree resolution | 4.5-5.4 | 4.2% | 3.9-5.7 | 1.1 | required: new declarations mean a new tree (a rebuild with no predecessor in a new process) |
+| front end: indexing, callable roster, other | 1.8-2.0 | 1.7% | 0.4 | 4 | yes |
+| source checks, handoff | 0.3-0.4 | 0.3% | 1.5-4.0 (with source shape) | 1 | no (memo seeded from disk) |
+| resources and maps | 4.3-4.4 | 3.7% | 6.8-7.1 | 0.6 | yes: resource capture and validation of unchanged assets |
+| startup capture | 2.0-2.3 | 1.8% | 1.5-2.2 | 1.2 | mostly (6,202 static-bearing bodies recaptured) |
+| ABI preparation (105,883 units, all `changed_layouts`, all receipts replayed) | 21.9-23.0 | 19.1% | 2.3-3.0 | 8 | mostly yes: a new answer world asks every unit again, though one proc was added |
+| initializers (197,154 recomputed, 0 hits) | 7.7-8.5 | 7.1% | 3.7-4.5 | 2 | yes: nothing is reused across a declaration edit |
+| lowering: 105,882 disk hits, 1 lowered | 26.9-30.2 | 24.2% | 5.6-6.3 | 5 | yes: all of it is admitting unchanged records. Item wall shares: read replay 50%, lookup and decode 22%, ABI key 16%, resident check 12% |
+| linking | 3.7-4.2 | 3.4% | 3.1-3.2 | 1.3 | required (table assignment over the whole program) |
+| composition and encode | 3.0-3.5 | 2.9% | 3.7-4.2 | 0.9 | required for a whole compile |
+| publication (.dmb 74 MB, .rsc 217 MB, install) | 0.5-0.6 | 0.5% | 0.66-1.1 | 1 | required (the whole pair is published) |
+| finalization, cache batch (published in place) | 0.8 | 0.7% | 0.8-0.9 | 1 | required (new records only) |
+| main-thread glue (`build`, `request.compilation` exclusive) | 2.0-2.1 | 1.8% | - | - | - |
+| other small stages | 0.7-0.9 | 0.7% | - | - | - |
+| report, base store (135.5 MB spill) | (in `one_shot.base_store` and the unnamed threads) | - | 1.6-1.7 | 1-8 | required once per new program text |
+| compiler workers outside stages (idle spin, unstaged work), 8 threads | 1.0-1.3 | 1.0% | - | - | - |
+| rayon global pool, 8 threads (`par_iter` outside the build executor: preparation, digests, spill parts) | 5.8-6.2 | 5.1% | - | - | mixed |
+| trace overhead (Chrome writer, memory sampler) | 5.2-7.1 | 5.1% | - | - | tracing only |
+| main thread outside stages | 0.2-0.3 | 0.2% | - | - | - |
+| **unattributed** (threads that exited before the profile ended, process exit) | 2.7-2.9 | **2.4%** | - | - | - |
+| total (process CPU, traced) | 116.1-117.7 | 100% | 46.5-60 (traced wall) | | |
+
+What a declaration edit truly requires is the new tree (about 5 s), linking, composition and publication (about 8 s): roughly
+15% of the CPU. The rest re-derives facts whose inputs did not change. Three items stand out. Admitting 105,882 unchanged
+lowering records costs 24% of the CPU, and half of that is replaying their recorded reads. Asking all 105,883 ABI units again
+costs 19%: a new answer world invalidates every receipt, though the edit added one uncalled proc. Initializer classification
+reuses nothing (7%). Allocator and free cost is not a separate line: the process frees nothing at exit (the host is left to
+the exit), and frees during the build are inside the stage that drops the value. Kernel time is 13-14 s of 82 s untraced
+(16%), mostly page faults on newly allocated memory and mapped cache segments.
+
+Cold whole compile (1 sample, empty private cache `DMB_CACHE_DIR`, the same binary, load 67%, traced): 192.4 s CPU (user
+140.3 s, kernel 52.1 s), wall 156.5 s, peak 4.57 GB. Lowering 59.6 s (31%; 105,883 lowered, 0 disk hits), ABI 22.9 s (12%),
+declaration parsing 12.6 s, initializers 13.8 s, finalization 15.9 s (8%: publishing about 1.8 GB of new records in place,
+main thread 30.5 s wall), expansion 6.5 s, file reads 7.6 s, tree 5.3 s, rayon global 6.2 s, trace overhead 9.4 s.
+Unattributed: under 1% (by the same accounting).
+
+## Worktree switches between declaration sets (lane `compiler/patch-pass-proportional`, 2026-11-29; item 2 of the worktree-switch work)
+
+The measurement on master `19e3007e2d` (shared root, identical icons, a fresh daemon per variant) found no whole compile after
+the first build: the "104857 bodies changed (limit 4096)" whole compile is gone. It came from line endings, not declarations:
+`BodyShape::digest` hashes the expanded body text, and a CRLF checkout and an LF checkout of the same tree had equal program
+text keys and equal body rosters but every body digest different, so the plain path saw every body changed. Since CRLF and
+LF checkouts share one declaration identity and lease rewrites CRLF copies to LF (master `d4a68310db`, `f4c803f3ab`), the
+bodies of equal trees are equal again. An added proc between worktrees takes the appended-callable path (`retained_output_append.rs`).
+
+Which switches patch (hot session, lane A and lane B alternating, each with its own body edit, every output equal to a
+fresh compile; `declaration_switch::switches_between_declaration_sets_patch_on_each_lanes_stored_base`): before this change,
+added global proc and added type proc `[whole, patch, whole, patch]`, removed proc `[patch, whole, patch, whole]`, added
+type, changed parent and edited default patched both ways. The direction that patched was the append (or the numeric default
+edit), which moves the live base to the other program text without storing the base it leaves; the way back then found no
+stored base of its text and compiled whole, every time. A patch that changes the program text now stores the base it
+replaces under that base's own text (`RetainedGeneration::left_base`, then `spill_replaced` on its helper thread, as a whole
+compile's replaced base already was), so the way back restores it (`restore_patch_base`) and patches: all six kinds patch
+in both directions.
+
+A fresh daemon's first build of a declaration set with no stored base of its text compiles whole although the variant file
+holds another set's base ("stored patch base found ... no retained output"): `restore_patch_base` restores only a base of the
+request's own program text and declaration identity, and the paths that admit another text (the appended callables, the
+numeric default edits) are computed by the front end relative to the tree it built before, which a new process does not
+have. Using the stored base of another declaration set needs that tree too (the stored tree of the base's skeleton,
+`frontend_tree_disk`, as the predecessor of the change set): done in the next section. After that one whole compile the base of the new
+text is stored and every later switch to it restores it.
+
+## A new process patches another declaration set's stored base (lane `compiler/patch-pass-proportional`, 2026-11-30; end of item 2 of the worktree-switch work)
+
+Before: a fresh daemon's or a one-shot compile's first build of a declaration set with no stored base and no stored tree of
+its own text compiled whole, although the variant's spill directory held the base of another declaration set (lane A's) and
+the cache held lane A's front-end tree. Now:
+- **Trees by identity.** `FrontendTreeDisk::store` stages, beside each tree (stage 14, keyed by its skeleton rows and engine),
+  an alias record keyed by the tree's declaration identity whose payload is the tree's key; `load_by_identity` follows it
+  (`StoredTrees` gained both). A spill header records its variant (`Header::variant`, spill version 5) so
+  `variant_spill::of_variant` lists the variant's stored bases, newest first.
+- **Predecessor.** Before the front end runs, the request hands the semantic state the declaration identities of the
+  variant's stored bases (`RetainedGeneration::stored_declaration_sets`, `RetainedSemanticTree::hint_predecessors`). A state
+  with no entry whose own rows have no stored tree restores the first hinted tree stored (`restore_predecessor`:
+  `tree_codec::decode_standalone` rebuilds the stored leaves with their meanings, the identity must match, the entry is
+  materialized) and keeps it as its entry instead of dropping it. The request's tree is then derived from it by the ordinary
+  update, splice or rebuild path, exactly as in a session that built lane A, so `appended_callables().from_identity` (and
+  `default_edits`) name lane A's tree. A tree derived from a predecessor is not stored (only trees built without one are).
+- **Base.** When no base of the request's text is stored and the edit is relative to a predecessor tree, admission restores
+  the variant's stored base built from that tree (`restore_patch_base_of_tree`, by `Header::declarations`), and the appended
+  path admits on it as it does on a live base.
+Soundness: the predecessor is the tree a session that built lane A held (it was built without a predecessor, and the stored
+form decodes to it field for field); every later step is the hot session's. The appended path's output is dmb-equiv
+EQUIVALENT to a fresh compile, not byte-identical (as on a live base); numeric default edits still decline on a restored base
+(the expanded program text is not stored), and removals, added types and changed parents still compile whole (no path admits
+another text for them).
+
+Tests: `declaration_switch::a_new_process_patches_another_declaration_sets_stored_base` (lane A whole in one daemon, lane B
+with a body edit in a new daemon and in a new one-shot process; added global proc and added type proc patch in both, every
+output equal to a fresh compile; the report lists the other four kinds, which compile whole and correctly),
+`tree_codec::tests::a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it` (standalone decode equal
+to the built tree, every truncation an error, the appended edit from the hinted tree equals a fresh build, an unknown hint
+builds and stores as before). Two tests whose subject is a whole compile now edit a type instead of adding a proc
+(`a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored`,
+`a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`). `cargo test -p dmbc -p dm-tree`: 1167 + 329 pass.
+
+Measured, production tree (`fluffstation.dme`, release, one-shot `--no-daemon --workers 8`, private `DMB_CACHE_DIR`, one output
+directory as a worktree has, one sample each on a shared machine): lane A cold whole compile 47.1 s (stores tree 102 MB and
+base 135.8 MB); lane B = one appended global proc. Before (inherited HEAD `b2ec6981f2` build, same warm cache copy): whole
+compile, 80.9 s wall. After: 18.1 s wall: predecessor tree restored in 0.56 s (441,924 meanings decoded), splice dirty=1 in
+0.08 s, base restored in 0.79 s, 1 callable appended, 1 body lowered, admit and patch 2.2 s. Output: `.rsc` byte-identical to a
+fresh `--no-cache` compile, `.dmb` `dmb-equiv --all` EQUIVALENT (also with `--strict-order`). Not stored after such a patch:
+lane B's own base and tree, so the next new process of lane B restores lane A's again (the same path, not a whole compile).
+
+## The directive plan from disk (2026-11-30, lane `compiler/one-shot-stored-plan`; step 3 of "Plan: the front end of a new process from disk")
+
+**Where a one-shot body edit's wall goes (before this change).** Release build of master `28cc06028c`, `dmbc compile
+fluffstation.dme --no-daemon --progress --workers 8`, `DMB_TIMINGS_DETAIL=1`, numeric body edits in `code/content/admin/topic.dm`,
+the user's machine loaded (CPU 34-93%). One sample (11.8 s in the request, 13.3 s process wall; the other two 13.9 and 14.8 s):
+
+| Stage | s | sized by | lane |
+|---|---|---|---|
+| process start, exit, cache budget pass (outside the request) | 1.0 | program | |
+| stored-record checks (2 records, 10,767 files, 1,689 folders, 13,824 negative probes each) | 1.13 (0.83-2.59) | program | `compiler/patch-pass-proportional` |
+| input scan (6,921 prepared inputs from disk) | 0.44 | program | |
+| front end: plan 0.54, expansion 0.68, declaration parsing 1.01, tree restore 0.96, callable roster 0.11, source index 0.09, other 0.1 | 3.49 | program | this lane |
+| front-end handoff (source checks 0.33, source shape) | 0.41 | program | |
+| captured facts | 0.16 | program | |
+| resources and maps | 1.46 | program | |
+| early admission (the proofs again) | 0.24 | program | `compiler/patch-pass-proportional` |
+| startup capture (6,202 static-bearing bodies) | 0.86 | program | `compiler/patch-pass-proportional` |
+| ABI preparation (105,882 units, waves 1.7) | 2.09 | program | `compiler/patch-pass-proportional` |
+| base restore (74 MB), admit, lower one body, splice | 1.15 | base program-sized | `compiler/patch-pass-proportional` |
+| publication | 0.44 | program | |
+
+Largest non-proportional costs, in order: the front end (3.5 s, of it 2.2 s plan, expansion and declaration parsing), ABI
+preparation (2.1 s), resources and maps (1.5 s), stored-record checks (1.1 s, and again in early admission), process start and
+exit (1.0 s), startup capture (0.9 s), base restore (0.9 s). Nothing in this lane's reach is clearly larger and tractable than the
+front end, so plan step 3 was done as asked, the plan first.
+
+**What landed.** A request whose semantic state remembers no frontend (every one-shot compile, a daemon session's first request)
+restores the newest stored directive plan of its project and compiler image (`dm_preprocess::regions::restore_plan`, cache stage 17)
+and plans from it with `plan_regions_after`: the patch of `plan_patch.rs`, given the changed files directly instead of asking the
+provider's `changes_since` (a revision of another process means nothing here). If the patch declines (the manifest changed, a
+changed file read twice, a subtree that ends in another state), the ordered pass adopts from the restored plan as from a retained one.
+- **Encoding** (`plan_codec.rs`): everything the plan holds except the source texts; for each file its text digest (xxh3-128) and
+  length. Macro environments are one table, deduplicated by (length, fingerprint) and ordered by where the pass first holds them,
+  each a delta from the one before (`MacroEnvironment::changed_bindings`, which skips the persistent map's shared nodes); decoding
+  applies the deltas (`with_bindings`), so the restored snapshots share unchanged nodes as the pass's own do, and each decoded
+  environment's length and fingerprint must equal the stored ones. Segments are runs of prepared line indexes of their region's
+  file (`SegmentLines::index_runs`). The production plan is 6.67 MB (5,397 environments, 15,460 regions, 6,922 files).
+- **Validation.** Restoring takes each file's text, line starts and prepared lines from the request's provider when its digest and
+  length are the stored ones. A file whose text differs (or that the provider does not serve prepared) is left out of
+  `source_texts`, its regions keep spans and effects but no segments, and it is in the restored plan's `changed` set. The patch
+  plans exactly those files' subtrees again; the ordered pass never adopts a subtree that read one (its text is not in the plan) and
+  never matches a region of one (`match_fresh_regions` now requires the previous plan to hold the region's file). The include path
+  of a directive is a pure function of its operand (no probing), so the texts of the files a plan read are all it depends on.
+- **Key and choice.** The lookup key is the project manifest and defines (`stored_plan_key`), hashed with the compiler image (a
+  plan another planner made is never a base). Plans accumulate under the key, one per new program text a process plans, until the
+  cache's size and age caps evict their segments (`tools/ci/disk_budget.toml`, `[cache.dmbd]`); a 24-byte pointer record per plan
+  (sequence, input digest) lets a lookup take the newest without reading the others, and the plan itself is keyed by its input
+  digest. A plan whose input digest equals the restored one's is not stored again; otherwise it is encoded on a low-priority helper
+  thread (0.29-0.45 s CPU) and staged with the request's cache batch, as the stored tree is. Off for `--no-cache` and verification
+  captures.
+- **Fixed on the way:** a patched plan that replanned nothing (a restored plan of exactly the current inputs) asked the request's
+  capture for no file, and the source index was built from that empty capture ("include region lies outside captured source"); it
+  now takes the plan's texts whenever the plan was patched (`rebuilt_files`). That error now names the region, file and captured
+  length.
+
+Tests: `a_stored_plan_restores_as_the_previous_plan_of_a_new_process` (round trip, byte-identical re-encode, digest; the ordered pass
+and the patch from a restored plan for no change, a body edit, a nested define change and a manifest change; truncated bytes),
+`a_stored_plan_patches_a_file_the_provider_only_reads`, and in dm-tree
+`a_new_state_plans_from_the_newest_stored_plan_and_stores_each_new_one_once` (the whole frontend against one built without a store:
+the same inputs, a body edit, the newest of two, a revert, an unreadable newest record passed over) and
+`a_provider_without_prepared_sources_plans_everything_again`.
+
+Proof (release, production tree, one-shot default host against a fresh `--no-daemon --no-cache` compile of the same binary, numeric
+edits: prime, body, body, added proc, body after it, revert): `.dmb` and `.rsc` byte-identical at all six. Every step after the
+prime restored the stored plan (1 changed file) and patched one subtree (`1 replanned, 15459 regions of 15460 copied`).
+`DMB_FRONTEND_VERIFY=1` (the incremental plan against a full pass): equal at the six steps (dev-fast, an earlier build that adopted
+through the ordered pass) and at two more body edits through the patch (release).
+
+Measured (release, one binary; A = restore and store turned off by a temporary switch, which is master's behaviour; B = this
+change; interleaved per edit, 8 workers, CPU load 34-71%):
+
+| | A | B |
+|---|---|---|
+| directive planning | 0.551, 0.567, 0.580, 0.604 s | 0.139, 0.141, 0.141, 0.169 s |
+| front end total | 3.20, 3.82, 3.86, 3.98 s | 2.88, 3.18, 3.29, 3.46 s |
+| process wall | 13.3, 13.3, 14.2, 14.5 s | 12.4, 13.2, 13.6, 13.9 s |
+
+The restore is 0.13-0.16 s of B's planning (decode 0.024, file comparison 0.037 (lookup 0.025, digests on 8 threads 0.004), the
+environments 0.035, the rest 0.035); the patch itself is about 0.01 s. Wall differences beyond the planning are machine noise.
+
+**Not done, and why.** The expansion (0.58-0.65 s) is not stored. `expand_regions_reusing` needs the previous expansion whole: the
+joined text (about 90 MB), its origin rows and every region's receipt with its `ExpansionRecord`. Stored per process that is a
+record of well over 100 MB written after every edit, and reading it back costs about what the stage costs now (the stage already
+hydrates 15,460 per-region records from the disk memo and joins them in parallel). What would make it proportional is consumers
+that do not need the whole joined text rebuilt: the declaration parser works on chunks of it (10,499 chunks: scan 0.35 s, fragment
+inflate 0.39 s), the origin mapping on rows per region. Declaration parsing (1.0-1.3 s) has the same shape: its reuse path
+(`RetainedDeclarations`, the carried-text chunk table) is keyed to the previous revision's text in memory. Both need the retained
+declaration state on disk keyed by chunk content and the macro reads (item 3 of the plan above), not a stored blob.
+
+## Why builds are slow in practice (lane `compiler/slow-build-causes`, 2026-11-30)
+
+The complaint: a hot daemon body edit is about 4.6 s, yet most builds people wait for take 20-100 s. Classified from the records,
+then reproduced by hand.
+
+**Where the records are.** `E:/fluff-cache/dmb-daemon/compile-stats.jsonl` (every daemon compile since 2026-10-25; no rotation yet),
+`lifecycle.log` (+ `.1`, the last three days only: it rotates at 1 MiB), the per-namespace `stderr.log` crash traces, and the
+post-push check logs `E:/fluff-cache/health/log-*.log`. Lane focused-run logs are deleted when the pool slot is released. What the
+records lacked: which process served a compile (the shared daemon, a private experiment daemon, a development build), how old that
+process was, the admission wait, the stage seconds, and above all **one-shot compiles at all**: `focused_test.sh` and
+`post_push_check.sh` export `NATIVE_NO_DAEMON=1` (user order, 2026-10-28), so every focused-run and post-push compile runs
+in its own process and was never recorded. The 4.6 s figure never applies to them.
+
+**Daemon compiles, 2026-11-16 to 11-30** (`compile-stats.jsonl`, unit-test and probe projects excluded): 601 compiles, 22,616 s;
+249 over 20 s, 19,841 s. Almost all of them are compiler-lane experiments: the shared daemon registered three times in the
+lifecycle log's window, the rest are private namespaces (`bsn-*`, `ab-*`, `memw-*`, `conc-*`, `dev-*`) and worktree-local
+experiment roots.
+
+| Cause (compiles over 20 s) | Count | Total s | Mean s |
+|---|---|---|---|
+| whole: no session (a new daemon process: new compiler image, idle exit, experiment) | 84 | 7,927 | 94 |
+| whole: declaration edit or another declaration set | 27 | 2,375 | 88 |
+| failed (error) | 5 | 2,110 | 422 |
+| whole: non-text input differs (`icons/gen` content, resource folder listing; worktree switches) | 37 | 2,035 | 55 |
+| patch, hot session (mostly worktree switches, dev-fast builds, concurrent compiles) | 40 | 1,618 | 40 |
+| whole: session holds no patch base | 3 | 1,484 | 495 |
+| patch after restoring a stored base | 32 | 1,216 | 38 |
+| whole: session evicted for the memory budget | 11 | 556 | 51 |
+| no-op answered slowly | 10 | 522 | 52 |
+
+**One-shot compiles** (no record before this lane). The only history is the post-push checks, 2026-11-02 to 11-13 (537
+compiles, each a new master commit): all whole compiles, p50 53 s, p90 92 s; 13 of them relowered every body (a new compiler
+image: no lowering memo of that image), p50 92 s, p90 133 s. Since 11-13 the post-push check compiles nothing (since 11-28 its
+`dmbc` build fails in the health worktree, a separate problem).
+
+**The biggest cause: every compiler publish made every lane's next compile cold, and the prewarm meant to prevent that never
+ran.** Everything a compile reuses from disk is keyed by the compiler image (`daemon::compiler_identity`, a hash of the
+executable): the lowering, expansion and map memos (`memo_policy`), the stored patch base (`variant_spill::key`), the stored
+directive plan and tree. 55 master landings in the two weeks changed the compiler sources (34 on 11-29 alone); 51 of them touched
+pipeline code, so a narrower identity (docs, tests, daemon plumbing excluded) would have kept the image for 4. The prewarm on
+publish (`tools/build/lib/dmbc_prewarm.ts`) stages the new compiler as a candidate and compiles once with it before moving
+`current`, but `planPrewarm` skipped any caller with `NATIVE_NO_DAEMON=1` or `DMB_DAEMON_AUTOSTART=0` ("a prewarm would be one
+whole cold compile thrown away"), and focused runs, which build and publish most compilers in their tool-prep step, set both:
+all 537 post-push logs say `dmbc prewarm skipped: NATIVE_NO_DAEMON=1`, and no prewarm log exists in `E:/fluff-cache/dmb-prewarm`
+(3-day retention). Its variant choice read only daemon records, which never held the test variant focused runs compile (the
+`DEBUG` define is in `memo_policy`, so the production variant's lowering memos do not serve it). A one-shot compile is not thrown
+away: its disk state is exactly what every later one-shot reuses.
+
+**Reproduced by hand** (2026-11-30, master `0b2deb7c54`, the published compiler `0b80003bc06c44d0` minutes after it became
+`current`; a focused run's compile: one-shot, `fluffstation.test.dme` with the test defines, 4 workers, in the worktree; the machine was
+saturated by other lanes (CPU 100%, two cargo builds and a 3.6-core Python job), so read the ratios, one sample each):
+
+| Compile | Path | Compiler total (s) | Lowering memo |
+|---|---|---|---|
+| first compile on the new image (what every lane's next focused run paid after a publish) | whole | 151.2 | 0 hits, 120,216 relowered |
+| same image, then a body edit | patch (stored base restored) | 50.7 | - |
+| then an added global proc | append patch (predecessor tree and base restored) | 62.2 | - |
+| then an added type | whole | 94.1 | 120,215 hits |
+| `build.sh prewarm --prewarm-variant=test` daemon-less, through the shared root | patch (base stored by the worktree's compile) | 34.9 | - |
+
+The cold compile costs about 1.6x a warm whole compile and 2.4-3x a warm patch; with the prewarm, the cold compile happens once per
+publish in the publisher's tool-prep step instead of once per lane. Hot-daemon timings do not apply to any of these.
+
+**Fixed.**
+- One-shot compiles are recorded (`request_runner::OneShotRecord`, only for a process the CLI started, never for in-process tests),
+  and every record carries `origin` (mode `daemon`/`one-shot`, pid, namespace, provenance, compiler image id, process age, compiles
+  the process served before), `admission_wait_s` (a daemon request's wait from arrival to admission, outside `seconds`) and
+  `stages` (the `native stages:` seconds). The summary line names them (` origin=one-shot pid=... image=... age=...s served=N`) and
+  `dmbc --daemon-stats` groups compiles by origin with the count of first compiles of their process. Old records still load.
+  `compile_root.ts` logs the time a compile queued for its slots.
+- Prewarm serves daemon-less callers: under `NATIVE_NO_DAEMON=1` it runs (the child build inherits the switch, so the warm-up is
+  a one-shot compile that leaves the image-keyed disk state and no daemon); `DMB_DAEMON_AUTOSTART=0` still skips a daemon prewarm.
+  The variant is the last recent compile served by a published compiler (records of private daemons and development builds are
+  passed over), and a daemon-less caller with no recent record warms the test variant it is about to compile. The publishing lane
+  waits for the warm-up in its tool-prep step (not counted against the focused-run cap); its own compile right after is a hit on
+  the tree the warm-up compiled, while every other lane keeps compiling with the old, warm compiler until the new one is warm.
+
+Tests: `compile_stats::tests::a_record_names_its_process_counts_what_it_served_and_keeps_its_stages` (origin, served counter,
+stages per request, the line, an old record loads, round trip, summary by origin), `dmbc_prewarm.test.ts` (daemon-less callers
+prewarm, the test variant by default, a recent record decides; private and development records are passed over).
+
+**What remains, by size.**
+- Per-tier code identity instead of the image hash, so a landing that does not change a tier's code keeps that tier's disk state
+  (lowering memo keyed by the lowering code's own sources and its inputs' keys). The right shape for query-based reuse, but every
+  memo key must then be proven to cover what its computation reads; with 51 of 55 landings touching pipeline code the gain is
+  smaller than the prewarm's, and an incomplete key is a wrong build. Estimated a multi-lane effort.
+- Declaration edits and declaration-set switches that still compile whole (removed procs, added types, changed parents; the
+  appended path declines any non-text difference): the `compiler/patch-pass-proportional` line of work.
+- Worktree switches that decline on non-text inputs (`icons/gen` contents and resource folder listings differ between worktrees on
+  one commit): 37 compiles, 2,035 s in the daemon records. Why the repacked icons differ per worktree is not yet known.
+- Path-keyed prepared inputs and session records (a root's first visit re-prepares about 6.9k inputs): not measured as a separate
+  cause here; the new `stages` field will show it (`input_preparation`).
+
+## The test server keeps its compile state between restarts (lane `perf/test-server-warm-compile`, 2026-12-02)
+
+**Symptom.** Every test-server restart (`tools/test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `fluffstation.dme`)
+compiled whole: 76-795 s in `compile-stats.jsonl` on 2026-12-02, each `session=miss(evicted:idle)` or `miss(no-session)` with
+`incremental output declined: no retained output`, although each restart changed a handful of files (the 15:57 one: 9 files, three
+added procs on `/obj/item/storage` and some body edits).
+
+**Causes, from that restart's own log.**
+1. *The newest stored base named a tree nobody stored.* `frontend stored tree of identity a420...: no alias`: the base the previous
+   restart stored (`Header::declarations` = its tree) could not be the new session's predecessor, because only a tree resolved
+   *without* a predecessor was ever stored (`store_built` ran only on that path). A session's declaration edit derives its tree from
+   the tree before (update, splice, rebuild), so after the first restart every stored base named a derived, unstored tree. The new
+   session fell back to an older stored tree (`stored predecessor 2177...: restored`), the edit against that much older tree needed a
+   rebuild (`tree full (override without inherited declaration)`), and no path admits another text after a rebuild: whole compile.
+2. *Two bases stored in one second tie.* `variant_spill::of_variant` sorted by `written_unix` (seconds) then by key, so the newest of
+   two bases written in the same second could be offered second and the older tree became the predecessor.
+3. *The root alternated and the warm session was released.* Compile roots were chosen by recency alone (`rootPreference`). Lanes'
+   focused runs compile one-shot (`NATIVE_NO_DAEMON=1`, no session) in the same root family, so a lane holding `fluffstation-l1`
+   sent the test server to `fluffstation-r2-l1`: a new session, and the daemon's memory budget released the test server's warm `l1`
+   session to admit it (`dmbd memory budget: released least recently used idle session ...fluffstation-l1`).
+
+**Changes.**
+- `RetainedSemanticTree::store_entry` stages every new declaration set once, whichever path resolved it (`built`, `update`,
+  `splice`, `rebuilt from a predecessor`), unless the store already holds it (`StoredTrees::holds_identity`: the alias and the tree
+  record it names, so an alias left by an evicted segment does not block a new store) or this state restored or stored it. A derived
+  tree keeps its session's member slots (stable-slot splice); compile output does not depend on slots (the `DMB_MEMBER_SLOT_SHUFFLE`
+  proof), so restoring it is restoring the session's own tree. `DMB_FRONTEND_VERIFY` compares a restored tree with a built one by
+  declaration position for the same reason. Cost: one tree encode (about 100 MB, 0.6-0.85 s CPU on a low-priority helper thread,
+  joined before the request's cache flush) per new declaration set in a daemon session, as a whole build already paid.
+- `variant_spill::of_variant` breaks a `written_unix` tie by the file's modification time.
+- `compile_root.ts` `rootPreference(rootsDir, key, suffix, usable, worktree, daemon)`: first the root this worktree's daemon session
+  lives in (`<roots>/<name>.last-daemon`, written only by a daemon compile), then any root this worktree compiled in last, then roots
+  no other worktree's daemon session lives in (most recent first), and only then another worktree's session root (the one its
+  daemon used least recently first). A lane's one-shot compile therefore keeps off the test server's root, and the test server goes
+  back to it. A compile that did not get its preferred root says so (`compile root: <name> preferred (...) but busy; using <key>`).
+  Nothing is pinned: a busy preferred root is still passed over (the queue head never waits for one root), and eviction is unchanged.
+
+**What eviction keeps.** A session released for idleness or the memory budget already stored its patch bases (`store_and_drop`);
+a daemon restart leaves the bases stored after each whole compile and every replaced base. With the trees now stored as well, a new
+session restores the base of its own program text (a body edit) or the newest declaration set's tree as its predecessor (an appended
+proc) and patches.
+
+**Tests.** `tree_codec::tests::every_declaration_set_a_session_derives_is_stored_once_and_is_the_next_processs_predecessor`,
+`a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it` (a derived tree is stored and restored for its own
+rows), `declaration_switch::a_new_session_after_an_eviction_patches_from_the_declaration_set_the_evicted_session_derived` (session 1:
+whole, then an added type; session 2 after it is dropped: an appended proc plus a body edit patches, then a body edit patches; each
+equal to a fresh compile; before the change it compiled whole); `compile_root.test.ts` (a worktree goes back to its session root;
+one-shot compiles keep off other worktrees' session roots; the markers).
+
+**Proof on the real project** (production `fluffstation.dme` compiled in place in a lane worktree, private daemon namespaces,
+`DMB_WORKERS=4`, idle priority, a loaded shared machine; this lane's compiler as a dev-fast build, the published `2c8abb63` as
+"before"). Edits in `code/content/interactions/menu.dm`; "eviction" is the memory budget releasing the session
+(`DMB_DAEMON_MEMORY_BUDGET_GB=2`, a second tiny project compiled in the same daemon: `session=miss(evicted:memory-budget)`), "restart" is
+`dmbc --daemon-retire`.
+
+| Step | After (this lane) | Before (published) |
+|---|---|---|
+| A: first build | whole, 209.7 s (new compiler image: cold memos) | whole, 58.6 s |
+| D1: added type, hot session | whole, 95.9 s; derived tree staged (`splice`) | whole, 25.3 s; tree not stored |
+| D2: appended proc + body edit, hot | patch, 17.1 s | - |
+| E: body edit after an eviction | patch, 35.1 s (base and tree restored) | - |
+| F: body edit after a daemon restart | patch, 40.4 s | - |
+| G: appended proc + body edit after a restart (the test server's case) | patch, 39.0 s: predecessor = the tree D2's session derived | whole, 46.9 s |
+
+F and G against a fresh `--no-daemon --no-cache` compile of the same tree: `dmb-equiv --all` EQUIVALENT (G with `--rsc`; the `.rsc`
+sizes are equal). Not byte-identical: an appended proc takes the next procedure index, as on a hot session.
+
+**What is left.** A new session's patch is 35-40 s here against 17 s hot: the front end of a new process (declaration parsing 7 s,
+expansion 2.5 s: `RetainedDeclarations` and the joined expansion are not on disk) and the program-sized preparation stages (about 14 s:
+startup capture, ABI preparation, admission). The directive plan is still keyed by the absolute project path, so a root switch finds
+none (`frontend stored plan: none`); prepared inputs restore from disk (`disk_hits=6919`). A new compiler image still makes the first
+build after it cold (the prewarm on publish covers lanes, not the test server's production variant).

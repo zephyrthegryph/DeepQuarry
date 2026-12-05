@@ -25,6 +25,7 @@ CAPABILITIES(/obj/item/tvcamera)
 	op("toggle_audio", ui_act(), then(PROC_REF(ui_act_toggle_audio)))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	interface("EyeBuddy", title = "Eye Buddy", state = nameof(GLOB.tgui_default_state))
+	ui_shape(channel = schema_text(), video_on = bool(), audio_on = bool(), showing_name = nullable(schema_text()), frequency = schema_text())
 	op("set_channel", ui_act("set_channel"), then(PROC_REF(ui_act_set_channel)))
 
 DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
@@ -109,7 +110,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 
 /obj/item/tvcamera/proc/update_feed()
 	if(camera.status)
-		PUBLISH_LEGACY(camera, /datum/notice/movable_attempted_move, null, null)
+		PUBLISH(camera, movable_attempted_move, old_loc = null, new_loc = null)
 
 // Bodycam
 // Security Bodycam
@@ -139,6 +140,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bodycam)
 	op("toggle_video", ui_act(), then(PROC_REF(ui_act_toggle_video)))
 	op("toggle_audio", ui_act(), then(PROC_REF(ui_act_toggle_audio)))
 	interface("EyeBuddy", title = "Eye Buddy", state = nameof(GLOB.tgui_default_state))
+	ui_shape(channel = schema_text(), video_on = bool(), audio_on = bool(), showing_name = nullable(schema_text()), frequency = schema_text())
 	op("set_channel", ui_act("set_channel"), then(PROC_REF(ui_act_set_channel)))
 	ref_one(nameof(showing), /atom)
 
@@ -205,7 +207,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 
 /obj/item/clothing/accessory/bodycam/proc/update_feed()
 	if(bcamera.status)
-		PUBLISH_LEGACY(bcamera, /datum/notice/movable_attempted_move, null, null)
+		PUBLISH(bcamera, movable_attempted_move, old_loc = null, new_loc = null)
 
 /obj/item/clothing/accessory/bodycam/draw(datum/look/look)
 	..()

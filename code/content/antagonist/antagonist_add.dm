@@ -42,7 +42,7 @@
 	// Handle only adding a mind and not bothering with gear etc.
 	if(nonstandard_role_type)
 		rel_add(src, nameof(faction_members), player)
-		to_chat(player.current, span_danger(span_large("You are \a [nonstandard_role_type]!")))
+		to_chat(player.current, span_danger(span_large("You are \a [nonstandard_role_type]!")), type = MESSAGE_TYPE_INFO)
 		player.set_special_role(nonstandard_role_type)
 		if(nonstandard_role_msg)
 			to_chat(player.current, span_notice("[nonstandard_role_msg]"))
@@ -53,7 +53,7 @@
 	if(player.current && faction_verb)
 		revoke(player.current, granted_verb(faction_verb), src)
 	if(player in current_antagonists)
-		to_chat(player.current, span_danger(span_large("You are no longer a [role_text]!")))
+		to_chat(player.current, span_danger(span_large("You are no longer a [role_text]!")), type = MESSAGE_TYPE_INFO)
 		rel_remove(src, nameof(current_antagonists), player)
 		rel_remove(src, nameof(faction_members), player)
 		player.set_special_role(null)

@@ -14,7 +14,7 @@ use crate::util::{py_lstrip, py_rstrip, py_strip};
 use crate::{pat, pat_match};
 
 const REACTIVE_ANY: &[&str] = &["should_run", "hidden_verbs", "tgui_data"];
-const REACTIVE_CAP: &[&str] = &["draw", "gate", "ui_data", "examine", "hidden_verbs"];
+const REACTIVE_CAP: &[&str] = &["draw", "gate", "ui_data", "ui_static_data", "examine", "hidden_verbs"];
 const CONTEXT_ROOTS: &[&str] = &["src", "user", "held", "look", "entry", "data", "ui", "state", "world", "global", "usr", "GLOB", "config", "callee"];
 /// Relation vars whose target marks its owner changed on every write (review 2 M8).
 const MARKING_RELATIONS: &[&str] = &["reagents"];
@@ -544,7 +544,21 @@ pub fn analyse(tree: &Tree, files: &[&SourceFile]) -> Vec<(&'static str, String,
             }
         }
     }
-    // `dir` is a tracked read of every drawn atom: /atom/set_dir() publishes its change (code/game/atom/_atom.dm), so a draw
+    // A declared relation var (owns_one / ref_many / links ...) publishes its writes: every relation mutator (rel_set / rel_add / rel_remove /
+    // rel_clear, code/engine/declare/relations.dm) ends in own_field_changed() or state_changed() on the holder, as a tracked setter does.
+    {
+        let decls = crate::sem::decls::Decls::get(tree);
+        for vars in decls.relations.values() {
+            ctx.tracked.extend(vars.iter().cloned());
+        }
+        if let Some(sem) = crate::sem::sem_for(tree) {
+            let ann = crate::sem::reads::Annotations::shared(tree, &sem, &decls);
+            for vars in ann.relations.values() {
+                ctx.tracked.extend(vars.iter().cloned());
+            }
+        }
+    }
+    // `dir` is a tracked read of every drawn atom: /atom/set_dir() publishes its change (code/domains/world_model/atom/atom.dm), so a draw
     // reading `dir` (its own or a watched neighbour's) redraws.
     ctx.tracked.insert("dir".to_string());
     let needs_names: HashSet<String> = ctx.needs.iter().cloned().collect();

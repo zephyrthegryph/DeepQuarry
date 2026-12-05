@@ -2,15 +2,24 @@
 /datum/system/supply/proc/cargo_shuttle()
 	return shuttle
 
+SETTER(/datum/system/supply, shuttle)
+/// The one write of the cargo shuttle relation: a window's requirement reads whether the shuttle exists, so the change is published.
+/datum/system/supply/proc/set_shuttle(datum/shuttle/autodock/ferry/supply/candidate)
+	if(candidate)
+		rel_set(src, nameof(shuttle), candidate)
+	else
+		rel_clear(src, nameof(shuttle))
+		tracked_changed(src, nameof(shuttle))
+
 /datum/system/supply/proc/register_cargo_shuttle(datum/shuttle/autodock/ferry/supply/candidate)
 	if(shuttle)
 		CRASH("A supply shuttle is already defined.")
-	rel_set(src, nameof(shuttle), candidate)
+	set_shuttle(candidate)
 
 /datum/system/supply/proc/unregister_cargo_shuttle(datum/shuttle/candidate)
 	if(shuttle == candidate)
-		rel_clear(src, nameof(shuttle))
-
+		set_shuttle(null)
+	
 /// UI snapshots keep the actual order/receipt datums while isolating list mutation.
 /datum/system/supply/proc/order_history_snapshot()
 	return order_history?.Copy()
@@ -18,7 +27,7 @@
 /datum/system/supply/proc/export_history_snapshot()
 	return exported_crates?.Copy()
 
-/// Resolve a window handle (a ref_token()) against the live order history: only an order in it is named.
+/// Resolve a window handle (a handle_of()) against the live order history: only an order in it is named.
 /datum/system/supply/proc/order_from_ref(reference)
 	return ui_member(reference, order_history, /datum/supply_order)
 
@@ -28,6 +37,10 @@
 /// The catalog pack a window handle names; nothing outside the catalog is.
 /datum/system/supply/proc/pack_from_ref(reference)
 	return ui_member(reference, catalog_packs(), /datum/supply_pack)
+
+/// The catalog pack named `pack_name`, or null.
+/datum/system/supply/proc/catalog_pack_named(pack_name) as /datum/supply_pack
+	return supply_pack[pack_name]
 
 /// Every pack in the catalog.
 /datum/system/supply/proc/catalog_packs()
@@ -88,3 +101,11 @@
 /// Convert Thalers to the legacy export-point unit; callers still decide rounding.
 /datum/system/supply/proc/money_to_export_points(thalers)
 	return thalers * points_per_money
+
+/// What a catalog pack costs to order, in Thalers (its catalog price, before any trader's markup or standing).
+/datum/system/supply/proc/catalog_price(datum/supply_pack/pack)
+	return pack_price(pack)
+
+/// What `legacy_points` of export value pays, in Thalers (a sold sheet's supply_conversion_value, a crate's appraised points).
+/datum/system/supply/proc/export_price(legacy_points)
+	return export_revenue(legacy_points)

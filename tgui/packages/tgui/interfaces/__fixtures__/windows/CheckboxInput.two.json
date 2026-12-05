@@ -1,0 +1,13 @@
+{
+	"items": [
+		"Captain",
+		"Head of Security"
+	],
+	"min_checked": 1,
+	"max_checked": 2,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "Notify who?",
+	"title": "Notify",
+	"timeout": null
+}

@@ -21,7 +21,7 @@ CAPABILITIES(/datum/generated_station_defender_agent)
 	department_id = new_department_id
 	squad_id = new_squad_id
 	rel_set(src, nameof(home), new_home)
-	observe(defender(), /datum/notice/dqai_damage_taken, src, then(PROC_REF(on_damage)))
+	observe(defender(), /datum/notice/ai_damage_taken, src, then(PROC_REF(on_damage)))
 	observe(defender(), /datum/notice/mob_death, src, then(PROC_REF(on_death)))
 
 // its director unregisters the defender.
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/generated_station_defender_agent)
 
 /datum/generated_station_defender_agent/proc/on_damage(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/dqai_damage_taken/event = A
+	var/datum/notice/ai_damage_taken/event = A
 	var/atom/attacker = event.attacker
 	if(attacker)
 		rel_set(src, nameof(last_contact), attacker)
@@ -156,7 +156,7 @@ CAPABILITIES(/datum/generated_station_defense_runtime)
 	defender.ai_brain?.go_sleep()
 	var/datum/generated_station_defender_agent/agent = new(defender, src, department_id, squad.id, spawn_turf)
 	rel_add(src, nameof(agents), agent)
-	squad.add_member(ref_token(defender))
+	squad.add_member(handle_of(defender))
 	director().register_defender(defender)
 	return agent
 

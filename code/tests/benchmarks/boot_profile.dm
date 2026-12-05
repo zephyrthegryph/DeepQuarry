@@ -248,12 +248,27 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 		SSprofiler.DumpFile(allow_yield = FALSE)
 		world.Profile(PROFILE_CLEAR)
 	metric("init_seconds", Kernel.initializations_seconds, "s")
+	if(GLOB.published_write_census)
+		published_write_census_report()
+	if(GLOB.stat_template_census)
+		stat_template_census_report()
+	if(GLOB.construction_census)
+		construction_census_report()
+		detail("construction_census", GLOB.construction_census_fires)
+	metric("draws_filed", draw_depth(), "draws")
+	metric("draws_in_refresh_queue", length(GLOB.refresh_queue), "draws")
 	var/list/subsystems = benchmark_subsystem_init_times()
 	for(var/name in subsystems)
 		metric("init_ms_[name]", subsystems[name], "ms")
 	var/list/air_phases = air_init_phase_ms()
 	for(var/phase in air_phases)
 		metric("air_init_ms_[phase]", air_phases[phase], "ms")
+	// Turf air datums alive after boot: a turf makes its datum on its first read (turf_air()), so this counts what boot read.
+	var/air_datums = 0
+	for(var/turf/open/T in world)
+		if(T._air)
+			air_datums++
+	count_metric("turf_air_datums", air_datums, "datums")
 	benchmark_rust_mark("booted")
 	detail("rust_memory_marks", GLOB.benchmark_rust_marks)
 	detail("early_notes", benchmark_early_notes)
@@ -272,13 +287,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 		movables++
 		CHECK_TICK
 	metric("world_movables", movables, "atoms", "none")
-	var/list/lighting = list("objects" = 0, "corners" = 0, "sources" = 0)
-	for(var/datum/lighting_object/O)
-		lighting["objects"]++
-		CHECK_TICK
-	for(var/datum/lighting_corner/C)
-		lighting["corners"]++
-		CHECK_TICK
+	var/list/lighting = list("sources" = 0, "glowing" = length(lighting_smooth_lights()), "lit_tiles" = length(GLOB.lighting_smooth_underlays))
 	for(var/datum/light_source/L)
 		lighting["sources"]++
 		CHECK_TICK

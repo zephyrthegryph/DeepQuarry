@@ -42,8 +42,8 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	suit_storage(list (/obj/item/gun/energy/lasertag))
 	configure(item_worn(covers = UPPER_TORSO))
 	configure(item_protection(siemens = 3.0))
-	op("lasertag_adjust_health_verb", menu(), label("Adjust Suit Health"), needs(carried()), then(PROC_REF(lasertag_adjust_health_verb)))
-	op("lasertag_adjust_heal_time_verb", menu(), label("Adjust Healing Timer"), needs(carried()), then(PROC_REF(lasertag_adjust_heal_time_verb)))
+	op("lasertag_adjust_health_verb", menu(button = "Adjust Suit Health"), label("Adjust Suit Health"), needs(carried()), then(PROC_REF(lasertag_adjust_health_verb)))
+	op("lasertag_adjust_heal_time_verb", menu(button = "Adjust Healing Timer"), label("Adjust Healing Timer"), needs(carried()), then(PROC_REF(lasertag_adjust_heal_time_verb)))
 	every(2 SECONDS, then(PROC_REF(lasertag_step)), when = nameof(tag_worn))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
@@ -67,10 +67,10 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(isnull(new_health))
 		return null
 	if(new_health > max_health || new_health < min_health)
-		to_chat(user, span_danger("Invalid health value! Must be between [min_health] and [max_health]."))
+		to_chat(user, span_danger("Invalid health value! Must be between [min_health] and [max_health]."), type = MESSAGE_TYPE_WARNING)
 		return null
 	if(!Adjacent(user))
-		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 		return null
 	lasertag_max_health = new_health
 	lasertag_health = lasertag_max_health
@@ -96,36 +96,16 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(isnull(new_heal_timer))
 		return null
 	if(new_heal_timer > max_heal_time || new_heal_timer < min_heal_time)
-		to_chat(user, span_danger("Invalid health value! Must be between [min_heal_time] and [max_heal_time]."))
+		to_chat(user, span_danger("Invalid health value! Must be between [min_heal_time] and [max_heal_time]."), type = MESSAGE_TYPE_WARNING)
 		return null
 	if(!Adjacent(user))
-		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 		return null
 	time_to_heal = new_heal_timer SECONDS
 	if(time_to_heal)
 		user.visible_message(span_notice("[src]'s heal speed has been set to [new_heal_timer] seconds!"))
 	else
 		user.visible_message(span_notice("[src]'s healing function has been turned off!"))
-
-/datum/prompt/number/lasertag_setting
-	timeout = 0
-	step = 1
-	var/healing_timer = FALSE
-
-/datum/prompt/number/lasertag_setting/present(mob/user)
-	var/datum/tgui_input_number/prompt/box = new(user, question, title || "Number Input", default, isnull(max_value) ? INFINITY : max_value, isnull(min_value) ? 0 : min_value, timeout, !isnull(step), GLOB.tgui_always_state)
-	rel_set(box, nameof(box.prompt), src)
-	box.tgui_interact(user)
-	return box
-
-/datum/prompt/number/lasertag_setting/recheck_extra()
-	. = ..()
-	if(.)
-		return
-	var/obj/item/clothing/suit/lasertag/suit = owner
-	if(!suit.Adjacent(answerer))
-		return "not adjacent to the suit"
-	return null
 
 /obj/item/clothing/suit/lasertag/proc/tag_setting_entered(datum/act/request/A)
 	var/datum/prompt/number/lasertag_setting/request = A.request
@@ -134,7 +114,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(!A.answer)
 		if(request.outcome == REQ_CANCELLED && !isnull(request.value))
 			if(!Adjacent(request.answerer))
-				to_chat(request.answerer, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+				to_chat(request.answerer, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 			SStgui.update_uis(src)
 		return
 	var/datum/result/result = safe_call(request.healing_timer ? PROC_REF(apply_healing_setting) : PROC_REF(apply_health_setting), A)

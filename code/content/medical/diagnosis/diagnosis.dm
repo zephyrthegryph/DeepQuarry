@@ -41,6 +41,10 @@
 	var/list/parts
 	/// TREAT_* -> DIAG_BAND_* urgency, when the profile gives hints. Lazy.
 	var/list/hints
+	/// HIDE_* readings a drug in the patient's blood masks on this scan (null = none). Vitals honour all of them.
+	var/list/masked
+	/// The subset of `masked` that applies to findings, parts and hints: only an instrument profile (not the naked eye) is fooled.
+	var/list/finding_masks
 
 CAPABILITIES(/datum/diagnosis)
 	owns_many(nameof(findings))
@@ -49,12 +53,16 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis/proc/add_finding(datum/diagnosis_finding/F)
 	for(var/datum/diagnosis_finding/existing as anything in findings)
 		if(existing.name == F.name && existing.location == F.location)
-			if(_dq_band_rank(F.band) > _dq_band_rank(existing.band))
+			if(_band_rank(F.band) > _band_rank(existing.band))
 				existing.band = F.band
 			spent(F)
 			return existing
 	rel_add(src, nameof(findings), F)
 	return F
+
+/// Does this scan mask the reading `key` (HIDE_*)?
+/datum/diagnosis/proc/hides(key)
+	return !!(masked && (key in masked))
 
 /// Findings of `kind` (DIAG_FINDING_*), or every finding.
 /datum/diagnosis/proc/findings_of(kind = null)
@@ -74,7 +82,7 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis/proc/worst_finding_band()
 	. = DIAG_BAND_NONE
 	for(var/datum/diagnosis_finding/F as anything in findings)
-		if(_dq_band_rank(F.band) > _dq_band_rank(.))
+		if(_band_rank(F.band) > _band_rank(.))
 			. = F.band
 
 /// Sort findings most severe first (stable within a band).
@@ -86,7 +94,7 @@ CAPABILITIES(/datum/diagnosis)
 
 /// Most severe band first.
 /proc/cmp_diagnosis_finding_severity(datum/diagnosis_finding/a, datum/diagnosis_finding/b)
-	return _dq_band_rank(b.band) - _dq_band_rank(a.band)
+	return _band_rank(b.band) - _band_rank(a.band)
 
 /// One finding: a condition, a lesion, a wound or a sign (a presenting
 /// symptom whose cause the instrument may not see).

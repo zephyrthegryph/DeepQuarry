@@ -6,7 +6,7 @@
 
 // Aggregators: how several values of one property combine into one. They
 // are the stat rules of the same names (code/engine/stats/rules.dm); the OR
-// aggregator is MASK_OR. dq_property_aggregators checks that the fold of a
+// aggregator is MASK_OR. property_aggregators checks that the fold of a
 // factor table agrees with the property combine.
 #define PROP_AGG_NONE 0
 #define PROP_AGG_PRODUCT 1
@@ -52,12 +52,10 @@
 #define PROP_INTEGRITY_FAILURE "integrity_failure"
 /// Fraction of heat a holder's shell (or a worn layer) keeps from what it covers, 0..1.
 #define PROP_INSULATION "insulation"
-/// Weakest hardness of the object's materials (resists blunt impacts).
-#define PROP_HARDNESS "hardness"
-/// Weakest yield strength of the object's materials (resists cuts and punctures).
-#define PROP_YIELD_STRENGTH "yield_strength"
-/// Weakest fracture toughness of the object's materials (resists punctures).
-#define PROP_FRACTURE_TOUGHNESS "fracture_toughness"
+/// Weakest strength of the object's materials (resists blunt impacts and cuts).
+#define PROP_STRENGTH "strength"
+/// Weakest toughness of the object's materials (resists punctures).
+#define PROP_TOUGHNESS "toughness"
 // Tag ids.
 #define TAG_SHARP "sharp"
 #define TAG_FLAMMABLE "flammable"
@@ -71,7 +69,7 @@
 /// (ledger.recompute()), so a flip is seen by the next read.
 #define TAG_CLOCKED "clocked"
 // Wearable tags: what the item's slot_flags allow (constraints, rules.md �3).
-// The equip slot constraints (code/datums/properties/equip_slots.dm) read these.
+// The equip slot constraints (code/content/properties/equip_slots.dm) read these.
 #define TAG_WEAR_SUIT "wear_suit"
 #define TAG_WEAR_UNIFORM "wear_uniform"
 #define TAG_WEAR_GLOVES "wear_gloves"
@@ -99,6 +97,6 @@
 #define PROP_TAG_WORD_BITS 24
 
 /// Value of property `id` for an instance: base provider, saved state, then contributors.
-#define PROPERTY(thing, id) dq_property(thing, id)
+#define PROPERTY(thing, id) property_of(thing, id)
 /// Whether an instance has tag `tag`.
-#define HAS_TAG(thing, tag) dq_has_tag(thing, tag)
+#define HAS_TAG(thing, tag) datum_has_tag(thing, tag)

@@ -78,7 +78,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 			if(in_godmode(M))
 				return 0	// Cancelled by a component
 			if(!iscultist(M))
-				to_chat(M, span_danger("You feel your sanity crumble away in an instant as you gaze upon [src.name]..."))
+				to_chat(M, span_danger("You feel your sanity crumble away in an instant as you gaze upon [src.name]..."), type = MESSAGE_TYPE_WARNING)
 				M.apply_effect(3, STUN)
 
 /obj/singularity/narsie/large/Bump(atom/A)
@@ -309,9 +309,9 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	rel_set(src, nameof(target), food)
 
 	if(ishuman(target))
-		to_chat(target, span_danger("[capname] HUNGERS FOR YOUR SOUL."))
+		to_chat(target, span_danger("[capname] HUNGERS FOR YOUR SOUL."), type = MESSAGE_TYPE_WARNING)
 	else
-		to_chat(target, span_danger("[capname] HAS CHOSEN YOU TO LEAD HIM TO HIS NEXT MEAL."))
+		to_chat(target, span_danger("[capname] HAS CHOSEN YOU TO LEAD HIM TO HIS NEXT MEAL."), type = MESSAGE_TYPE_WARNING)
 
 /obj/singularity/narsie/on_capture()
 	set_chained(1)

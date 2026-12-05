@@ -137,7 +137,7 @@
 		H.mend(TREAT_TISSUE_REPAIR, H.injury_load(INJURY_CATEGORY_PHYSICAL) * 0.75)
 		H.mend(TREAT_ANTITOXIN, H.injury_load(INJURY_CATEGORY_TOXIC) * 0.75)
 		H.mend(TREAT_GENETIC_REPAIR, H.injury_load(INJURY_CATEGORY_GENETIC) * 0.75)
-		H.germ_level = 0 //Take away the germs, or we'll die AGAIN
+		H.set_germs(0) //Take away the germs, or we'll die AGAIN
 		H.vessel.add_reagent(REAGENT_ID_BLOOD,blood_volume-H.vessel.total_volume)
 		for(var/obj/item/organ/external/bp in H.organs)
 			bp.bandage()
@@ -176,7 +176,7 @@
 					H.toggle_hud_vis()
 			H.stop_sound_channel(CHANNEL_PREYLOOP)
 			H.apply_body_effect(/datum/body_effect/dark_respite, 10 MINUTES)
-			sparse_set_or(H, muffled, FALSE, FALSE)
+			STATE_SET(H, mob_misc, muffled, FALSE)
 			H.set_forced_psay(FALSE)
 
 			after(H, 5 MINUTES, TYPE_PROC_REF(/mob/living, can_leave_dark))

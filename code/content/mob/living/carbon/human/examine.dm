@@ -9,19 +9,7 @@
 	var/skip_gear = coverage[1]
 	var/skip_body = coverage[2]
 
-	//This is what hides what
-	var/list/hidden = list(
-		BP_GROIN = skip_body & EXAMINE_SKIPGROIN,
-		BP_TORSO = skip_body & EXAMINE_SKIPBODY,
-		BP_HEAD  = skip_body & EXAMINE_SKIPHEAD,
-		BP_L_ARM = skip_body & EXAMINE_SKIPARMS,
-		BP_R_ARM = skip_body & EXAMINE_SKIPARMS,
-		BP_L_HAND= skip_body & EXAMINE_SKIPHANDS,
-		BP_R_HAND= skip_body & EXAMINE_SKIPHANDS,
-		BP_L_FOOT= skip_body & EXAMINE_SKIPFEET,
-		BP_R_FOOT= skip_body & EXAMINE_SKIPFEET,
-		BP_L_LEG = skip_body & EXAMINE_SKIPLEGS,
-		BP_R_LEG = skip_body & EXAMINE_SKIPLEGS)
+	var/list/hidden = examine_hidden_limbs(skip_body)
 
 	var/list/msg = list("This is [icon2html(src, user.client)] <EM>[src.name]</EM>[examine_name_ender(skip_gear, skip_body, looks_synth)]")
 	msg += examine_gear_lines(user, skip_gear, skip_body)
@@ -37,14 +25,29 @@
 	if(applying_pressure)
 		msg += applying_pressure
 
-	var/current_pose = sparse_get(src, pose)
+	var/current_pose = STATE_GET(src, posing, pose)
 	if(current_pose)
 		if(!findtext(current_pose, regex("\[.?!]$"))) // Will be zero if the last character is not a member of [.?!]
 			current_pose = addtext(current_pose,".") //Makes sure all emotes end with a period.
-			sparse_set(src, pose, current_pose)
+			STATE_SET(src, posing, pose, current_pose)
 		msg += "<br>[p_They()] [current_pose]" //<br> intentional, extra gap.
 
 	return msg
+
+/// Which limbs worn gear hides from view: limb tag to nonzero when hidden.
+/mob/living/carbon/human/proc/examine_hidden_limbs(skip_body)
+	return list(
+		BP_GROIN = skip_body & EXAMINE_SKIPGROIN,
+		BP_TORSO = skip_body & EXAMINE_SKIPBODY,
+		BP_HEAD  = skip_body & EXAMINE_SKIPHEAD,
+		BP_L_ARM = skip_body & EXAMINE_SKIPARMS,
+		BP_R_ARM = skip_body & EXAMINE_SKIPARMS,
+		BP_L_HAND= skip_body & EXAMINE_SKIPHANDS,
+		BP_R_HAND= skip_body & EXAMINE_SKIPHANDS,
+		BP_L_FOOT= skip_body & EXAMINE_SKIPFEET,
+		BP_R_FOOT= skip_body & EXAMINE_SKIPFEET,
+		BP_L_LEG = skip_body & EXAMINE_SKIPLEGS,
+		BP_R_LEG = skip_body & EXAMINE_SKIPLEGS)
 
 /// What worn gear hides: list(EXAMINE_SKIP* gear flags, EXAMINE_SKIP* body flags).
 /mob/living/carbon/human/proc/examine_coverage()
@@ -126,7 +129,7 @@
 /mob/living/carbon/human/proc/examine_worn_line(obj/item/I, mob/user, lead, where, extra = "")
 	var/link = "<a href='byond://?src=[REF(src)];lookitem_desc_only=[REF(I)]'>"
 	if(I.forensic_data?.has_blooddna())
-		var/stain = (dq_get_blood_color(I) != "#030303") ? "blood" : "oil"
+		var/stain = (get_blood_color(I) != "#030303") ? "blood" : "oil"
 		return span_warning("[lead] [icon2html(I, user.client)] [I.gender == PLURAL ? "some" : "a"] [stain]-stained [link][I.name]</a>[where]![extra]")
 	return "[lead] [icon2html(I, user.client)] [link]\a [I]</a>[where].[extra]"
 
@@ -253,7 +256,7 @@
 		if(o && o.splinted && o.splinted.loc == o)
 			. += span_warning("[p_They()] [p_have()] \a [o.splinted] on [p_their()] [o.name]!")
 
-	if(sparse_get_or(src, suiciding, 0))
+	if(STATE_GET(src, mob_misc, suiciding))
 		. += span_warning("[p_They()] appears to have commited suicide... there is no hope of recovery.")
 
 	var/list/vorestrings = list()
@@ -299,12 +302,12 @@
 		. += span_deadsay("[p_Theyre()] [ssd_msg]. It doesn't look like [p_theyre()] waking up anytime soon.")
 	else if(!client)
 		. += span_deadsay("[p_Theyre()] [ssd_msg].")
-	if(client && sparse_get_or(src, away_from_keyboard, FALSE) && sparse_get_or(src, manual_afk, FALSE))
+	if(client && STATE_GET(src, connection, away_from_keyboard) && STATE_GET(src, connection, manual_afk))
 		. += "\[Away From Keyboard for [round((client.inactivity/10)/60)] minutes\]"
 	else if(client && ((client.inactivity / 10) / 60 > 10)) //10 Minutes
 		. += "\[Inactive for [round((client.inactivity/10)/60)] minutes\]"
-	else if(sparse_get(src, disconnect_time))
-		. += "\[Disconnected/ghosted [round(((world.realtime - sparse_get(src, disconnect_time))/10)/60)] minutes ago\]"
+	else if(STATE_GET(src, connection, disconnect_time))
+		. += "\[Disconnected/ghosted [round(((world.realtime - STATE_GET(src, connection, disconnect_time))/10)/60)] minutes ago\]"
 
 /// Visible limb state: missing limbs and stumps, prostheses, wounds, dislocations, fractures,
 /// necrosis, bleeding and protruding implants. Infection is not read here: it reaches examine
@@ -364,7 +367,7 @@
 			lines += is_bleeding[limb]
 	for(var/implant in get_visible_implants(0))
 		lines += span_danger("[src] [user.p_have()] \a [implant] sticking out of [p_their()] flesh!")
-	if(sparse_get_or(src, digitalcamo, 0))
+	if(STATE_GET(src, mob_misc, digitalcamo))
 		lines += "[p_Theyre()] repulsively uncanny!"
 	return list(lines, applying_pressure)
 
@@ -376,7 +379,7 @@
 	for(var/line in glance?.examine_lines())
 		. += span_warning(line)
 	for(var/datum/diagnosis_finding/F as anything in glance?.findings_of(DIAG_FINDING_CONDITION))
-		if(F.location && ispath(F.source_type, /datum/affliction/wound_infection) && _dq_band_rank(F.band) >= _dq_band_rank(DIAG_BAND_MODERATE))
+		if(F.location && ispath(F.source_type, /datum/affliction/wound_infection) && _band_rank(F.band) >= _band_rank(DIAG_BAND_MODERATE))
 			. += span_warning("[p_Their()] [F.location] looks very infected!")
 	spent(glance)
 
@@ -421,8 +424,8 @@
 	var/flavor_text = print_flavor_text()
 	if(flavor_text)
 		. += "[flavor_text]"
-	if(sparse_get(src, custom_link))
-		. += "Custom link: " + span_linkify("[sparse_get(src, custom_link)]")
+	if(STATE_GET(src, living_misc, custom_link))
+		. += "Custom link: " + span_linkify("[STATE_GET(src, living_misc, custom_link)]")
 	if(identity().ooc_notes)
 		. += "OOC Notes: <a href='byond://?src=[REF(src)];ooc_notes=1'>\[View\]</a> - <a href='byond://?src=[REF(src)];print_ooc_notes_chat=1'>\[Print\]</a>"
 	. += "<a href='byond://?src=[REF(src)];vore_prefs=1'>\[Mechanical Vore Preferences\]</a>"
@@ -436,7 +439,7 @@
 	if(!show_pudge() || !vore_prefs.weight_message_visible) //Some clothing or equipment can hide this.
 		return ""
 	var/message = ""
-	var/weight_examine = round(sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT))
+	var/weight_examine = round(STATE_GET(src, bodyweight, weight))
 	switch(weight_examine)
 		if(0 to 74)
 			message = vore_prefs.weight_messages[1]
@@ -465,7 +468,7 @@
 /mob/living/carbon/human/proc/examine_nutrition()
 	if(!show_pudge() || !vore_prefs.nutrition_message_visible) //Some clothing or equipment can hide this.
 		return ""
-	if(sparse_get_or(src, nutrition_hidden, FALSE)) // Chomp Edit
+	if(STATE_GET(src, human_misc, nutrition_hidden))
 		return ""
 	var/message = ""
 	var/nutrition_examine = round(nutrition_of(src))
@@ -578,7 +581,7 @@
 /mob/living/carbon/human/proc/examine_body_writing(list/hidden)
 	. = list()
 
-	var/list/written = sparse_get(src, body_writing)
+	var/list/written = STATE_GET(src, human_misc, body_writing)
 	for(var/bodypart in hidden)
 		var/is_hidden = hidden[bodypart]
 		if(is_hidden)
@@ -590,7 +593,7 @@
 			if(!affecting || affecting.is_stump())
 				written -= bodypart
 				if(!length(written))
-					sparse_set(src, body_writing, null)
+					STATE_SET(src, human_misc, body_writing, null)
 				continue
 
 			. += span_notice("[p_They()] [p_have()] \"[writing]\" written on [p_their()] [parse_zone(bodypart)].")

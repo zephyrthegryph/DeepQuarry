@@ -15,7 +15,7 @@
 	density = TRUE
 	anchored = TRUE
 
-	circuit = /obj/item/circuitboard/washing
+	circuit = VARIANT(/obj/item/circuitboard/washing)
 	var/state = EMPTY_OPEN
 	var/hacked = TRUE //Bleh, screw hacking, let's have it hacked by default.
 	var/gibs_ready = FALSE
@@ -28,14 +28,17 @@
 
 MSG_DEF_SELF(washing_machine/not_inside, "you aren't inside it")
 
+MSG_DEF_SELF(washing_machine/door_shut, "its door is shut")
+
 CAPABILITIES(/obj/machinery/washing_machine)
+	cell_grid(w = 10, h = 3, holds = nameof(washing), access = needs(req(PROC_REF(door_open))))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS, interface_sound = SFX_BUTTON, click_volume = 40))
 	op("washing_machine_load_grab", item(/obj/item/grab), priority(OP_PRIORITY_DEFAULT - 1), label("Put in washer"), when(PROC_REF(washer_grab_meant)), starts(PROC_REF(washer_grab_started)), wait(5 SECONDS), then(PROC_REF(washer_grab_finished)))
 	op("washing_machine_use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_washing_machine_use_item)))
 	op("washing_machine_start", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Start"), then(PROC_REF(interaction_washing_machine_start)))
-	op("washing_machine_start_washing", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Start Washing"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_washing_machine_start_washing)))
-	op("washing_machine_climb_out", menu(), reach(REACH_ANY), priority(OP_PRIORITY_DEFAULT - 2), label("Climb out"), needs(req(PROC_REF(actor_inside_holds))), captures(nameof(state)), starts(PROC_REF(washer_escape_started)), wait(PROC_REF(washer_escape_duration)), then(PROC_REF(interaction_washing_machine_climb_out)))
+	op("washing_machine_start_washing", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Start Washing"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_washing_machine_start_washing)))
+	op("washing_machine_climb_out", menu(by_key = TRUE), reach(REACH_ANY), priority(OP_PRIORITY_DEFAULT - 2), label("Climb out"), needs(req(PROC_REF(actor_inside_holds))), captures(nameof(state)), starts(PROC_REF(washer_escape_started)), wait(PROC_REF(washer_escape_duration)), then(PROC_REF(interaction_washing_machine_climb_out)))
 	op("washing_machine_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_washing_machine_use)))
 	owns_many(nameof(washing), on_destroy = ON_DESTROY_SPILL)
 	climb()
@@ -209,6 +212,10 @@ CAPABILITIES(/obj/machinery/washing_machine)
 		set_state(FULL_CLOSED)
 	else
 		to_chat(user, "You can't shove [G?.grab_target()] in unless the washer is empty and open!")
+
+/// Requirement for the cell grid: what is inside is reached with the door open (a shut door lets everything out at once, toggle_door()).
+/obj/machinery/washing_machine/proc/door_open(datum/act/op/A)
+	return (read_once(state) in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN)) ? null : MSG(washing_machine/door_shut)
 
 /// Maintenance only on an empty, shut machine (otherwise the tool's click is taken and nothing happens).
 /obj/machinery/washing_machine/proc/idle_and_empty(datum/act/op/A)

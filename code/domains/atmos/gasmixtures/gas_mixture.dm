@@ -42,7 +42,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 /datum/gas_mixture
 	// OPAQUE HANDLE (/tg/ auxmos model). There is deliberately NO public `temperature`
 	// or `volume` var — the Rust arena is the single source of truth. Read via
-	// return_temperature() / return_volume(); write via set_temperature() / set_volume().
+	// return_temperature() / return_volume(); write via heat_set() / set_volume().
 	// This makes a stale-mirror read impossible and a mis-write a COMPILE error. In hot
 	// loops, cache the accessor result in a local (e.g. `var/temp = air.return_temperature()`)
 	// rather than calling it repeatedly, since each call crosses the FFI boundary.
@@ -50,7 +50,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 	var/list/reaction_results
 	/// auxmos arena handle: index into the Rust gas-mixture arena, written by
 	/// register_gasmixture_hook_ffi (verdigris GasArena::register_mix). Null until
-	/// registered. See code/ATMOSPHERICS/README.md.
+	/// registered. See code/domains/atmos/README.md.
 	var/_extools_pointer_gasmixture
 	/// The generation of the owner (slot, turf cell or pipe region) when this datum was stamped
 	/// with its handle. Every bind refuses a handle whose owner has moved on, so a datum that
@@ -83,6 +83,13 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 // dead turf handles in SSgarbage's five-minute reference-check queue.
 /datum/gas_mixture
 	destroy_hint = QDEL_HINT_IWILLGC
+
+/// The arena slot's finalizer. A mixture a caller took out of another (remove(), remove_ratio(), copy()) and let go of without qdel() is collected by BYOND with no
+/// Destroy(); this frees its slot then, so the arena never fills with slots nothing names. A mixture that was destroyed already has no handle left.
+/datum/gas_mixture/Del()
+	if(!isnull(_extools_pointer_gasmixture))
+		vg_unregister_gasmixture_hook(src)
+	..()
 
 //gas presence procs — the arena auto-manages gas presence, so the old
 //assert/add/garbage_collect family are no-ops kept for caller compatibility.
@@ -131,34 +138,26 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 /proc/read_gas_mixtures(list/mixtures)
 	return vg_read_mixtures(mixtures)
 
-/**
- * A gas dependency watch (code/datums/om/native.dm): `mixture_id` changing
- * in any GAS_DEPENDENCY_* bit of `mask` calls `callback` on the owner as
- * (watch, mixture_id, change_mask, list/observation, observation_index); the
- * observation record (from the mixture id on) is `drain_observations()` in
- * verdigris/ffi/src/gas/mix.rs; it reaches DM as a CHANGED record of the frame
- * (native system).
- */
-/datum/native_watch/gas
-	var/mixture_id
-	var/mask = GAS_DEPENDENCY_ALL
-	delivery_source = NATIVE_SRC_GAS_WATCH
+PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing publishes it, a caller reads it where it asks
 
-/datum/native_watch/gas/register()
-	vg_watch_dirty_gas_mixture(mixture_id, handle, mask)
-	return TRUE
+/// Batched read of the few values most readers want: one FFI call returns, for each mixture in `mixtures` (nulls read as zero), its pressure (kPa),
+/// temperature (K) and total moles, then the moles of each gas in `gases` (GAS_* keys, paths or ids), in the order asked. The result is flat; a row is
+/// `GAS_LEVELS_HEADER + length(gases)` floats and a value is read with GAS_LEVELS_AT(). Lighter than read_gas_mixtures() (no volume, heat capacity or
+/// every gas's moles) for a loop over many mixtures.
+/proc/read_gas_levels(list/mixtures, list/gases = null)
+	READS_FROM()
+	var/list/ids = list()
+	for(var/gas in gases)
+		ids += GAS_IDX(gas)
+	return vg_read_mixture_levels(mixtures, ids)
 
-/datum/native_watch/gas/unregister()
-	vg_unwatch_dirty_gas_mixture(handle)
-
-/proc/gas_dependency_watch(datum/owner, mixture_id, mask, callback)
-	if(isnull(mixture_id) || !mask)
-		return null
-	var/datum/native_watch/gas/W = new(owner, callback)
-	W.mixture_id = mixture_id
-	W.mask = mask
-	W.register()
-	return W
+/// The pressure (kPa) of each of `mixtures`, in order, from one call (null reads 0).
+/proc/gas_pressures(list/mixtures)
+	READS_FROM()
+	var/list/rows = read_gas_levels(mixtures)
+	. = list()
+	for(var/i in 1 to length(mixtures))
+		. += GAS_LEVELS_AT(rows, i, GAS_LEVELS_HEADER, GAS_LEVEL_PRESSURE)
 
 /datum/gas_mixture/proc/total_moles()
 	return vg_total_moles_hook(src)
@@ -366,7 +365,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 	return vg_transfer_to_pressure(src, sink, target_kpa, max_moles, gases_mask)
 
 // /datum/gas_mixture/proc/electrolyze removed. /tg/'s electrolyzer
-// machinery (which is the only caller) isn't ported to DQ; the proc had no
+// machinery (which is the only caller) isn't ported to FluffStation; the proc had no
 // live callers, and keeping it required /datum/electrolyzer_reaction +
 // GLOB.electrolyzer_reactions stubs in tg_infra_compat. Re-add this proc
 // when porting /tg/ electrolyzer machinery.

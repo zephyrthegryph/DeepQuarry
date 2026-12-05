@@ -109,6 +109,14 @@ pub fn wait(root: &Path) {
         flight.wait();
     }
 }
+/// Whether a flush for `root` is in flight (a reader that must not wait for it looks elsewhere).
+pub fn in_flight(root: &Path) -> bool {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .any(|(held, _)| held == root)
+}
 /// Block until every flush in flight has finished (the cache budget pass, retire and exit).
 pub fn wait_all() {
     let all: Vec<Arc<Flight>> = FLIGHTS

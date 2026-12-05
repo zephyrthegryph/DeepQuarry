@@ -209,7 +209,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 
 /obj/effect/step_trigger/death/Trigger(atom/movable/A)
 	if(isliving(A))
-		to_chat(A, span_danger("[deathmessage]"))
+		to_chat(A, span_danger("[deathmessage]"), type = MESSAGE_TYPE_WARNING)
 		log_and_message_admins("[deathalert]", A)
 		spent(A)
 
@@ -280,12 +280,12 @@ CAPABILITIES(/obj/effect/step_trigger/autostrip)
 	// Traitgenes new remove genes code, didn't want to solve per-trait unique mutation shenanigans... So we just strip your entire genome. This is an admin anti-powergaming tool anyway.
 	if(remove_mutations)
 		for(var/datum/gene/gene in GLOB.dna_genes)
-			if(gene.name in sparse_get(H, active_genes))
+			if(gene.name in STATE_GET(H, mob_misc, active_genes))
 				// Setup injector
 				var/obj/item/dnainjector/D = new /obj/item/dnainjector(locker)
 				D.name = initial(D.name) + " - RESTORE: [gene.name]" //lazy, but we may as well support base genes... even if unused...
 				D.block = gene.block
-				D.buf.types = DNA2_BUF_SE
+				D.buf.set_types(DNA2_BUF_SE)
 				D.SetValue( H.dna.GetSEValue(gene.block) ) // Get original block's value for the injector
 				D.has_radiation = FALSE // safe to use these!
 				// Turn off gene
@@ -326,7 +326,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/deathfall)
 	if(!istype(T))
 		log_mapping("[src] failed to find destination turf.")
 		return
-	if(dq_get_hovering(A))//Flying people dont fall
+	if(get_hovering(A))//Flying people dont fall
 		return
 	if(isobserver(A))
 		A.forceMove(T) // Harmlessly move ghosts.
@@ -339,7 +339,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/deathfall)
 	var/mob/living/L
 	if(isliving(A))
 		L = A
-		if(sparse_get_or(L, is_floating, 0))
+		if(STATE_GET(L, mob_misc, is_floating))
 			return //Flyers/nograv can ignore it
 
 	A.forceMove(T)

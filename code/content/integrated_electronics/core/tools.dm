@@ -274,7 +274,6 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 	icon = 'icons/obj/integrated_electronics/electronic_misc.dmi'
 	icon_state = "circuit_kit"
 	w_class = ITEMSIZE_NORMAL
-	display_contents_with_number = 0
 
 CAPABILITIES(/obj/item/storage/bag/circuits)
 	configure(storage(accepts = list(
@@ -351,7 +350,6 @@ CAPABILITIES(/obj/item/storage/bag/circuits/all)
 	name = "circuit box"
 	desc = "Used to partition categories of circuits, for a neater workspace."
 	w_class = ITEMSIZE_SMALL
-	display_contents_with_number = 1
 	var/spawn_flags_to_use = IC_SPAWN_DEFAULT
 	/// The circuit types this box stocks, four of each spawnable one (a shared constant list).
 	var/list/circuit_kinds
@@ -631,7 +629,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		if(!why_not() && A.request.outcome == REQ_CANCELLED && !isnull(A.request.value))
 			if(A.request.last_error == CIRCUIT_MEMORY_ACCESS_DENIED)
 				var/mob/user = actor
-				to_chat(user, span_danger("[icon2html(source_item, user.client)]Access Denied!"))
+				to_chat(user, span_danger("[icon2html(source_item, user.client)]Access Denied!"), type = MESSAGE_TYPE_WARNING)
 			else if(A.request.last_error == CIRCUIT_MEMORY_UNSUPPORTED_ACTOR)
 				stack_trace("Circuit memory configuration requires a mob for CanUseObjTopic; original client argument [original_client_ckey] cannot use the topic.")
 		retire()

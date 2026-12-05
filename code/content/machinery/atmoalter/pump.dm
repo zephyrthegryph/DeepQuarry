@@ -1,4 +1,5 @@
 /obj/machinery/portable_atmospherics/powered/pump
+	desc = "A portable pump: it moves gas between its tank and the room or a connected port."
 	name = "portable air pump"
 
 	icon = 'icons/obj/atmos.dmi'
@@ -26,6 +27,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(pump_step)), when = nameof(on))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(pump_emp))))
 	interface("PortablePump", state = nameof(GLOB.tgui_physical_state))
+	ui_shape(direction = bool(), target_pressure = int(), default_pressure = int(), min_pressure = int(), max_pressure = int(), on = bool(), connected = bool(), pressure = int(), powerDraw = int(), cellCharge = num(), cellMaxCharge = num(), holding = nullable(row(name = schema_text(), pressure = int())))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("direction", ui_act("direction"), then(PROC_REF(ui_act_direction)))
 	op("eject", ui_act("eject"), then(PROC_REF(ui_act_eject)))
@@ -46,13 +48,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 
 /obj/machinery/portable_atmospherics/powered/pump/draw(datum/look/look)
 	..()
-	look.state((on && cell && cell.charge) ? "psiphon:1" : "psiphon:0") // ALLOW(derived_reads): a cell that runs dry calls power_change() and update_icon()
-	look.overlay("siphon-open", when = !!holding) // ALLOW(derived_reads): the tank bay's insert and the eject button redraw it
+	look.state((on && cell && cell.charged) ? "psiphon:1" : "psiphon:0")
+	look.overlay("siphon-open", when = !!holding)
 	look.overlay("siphon-connector", when = !!connected_port())
 
 /obj/machinery/portable_atmospherics/powered/pump/derived()
 	. = ..()
-	. += drawn_from(nameof(on))
+	. += drawn_from(nameof(on), nameof(holding), rel(nameof(cell), nameof(/obj/item/cell::charged)))
 
 /// An EMP scrambles a working pump's settings (before the hit lands; the hit goes on).
 /obj/machinery/portable_atmospherics/powered/pump/proc/pump_emp(datum/act/hit/emp/A)
@@ -118,10 +120,6 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 			if(istype(T))
 				T.update_visuals()
 				T.air_update_turf(FALSE, FALSE)
-
-		//ran out of charge
-		if (!cell.charge)
-			power_change()
 
 /obj/machinery/portable_atmospherics/powered/pump/return_air()
 	return air_contents

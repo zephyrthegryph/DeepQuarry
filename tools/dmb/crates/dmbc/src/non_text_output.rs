@@ -26,6 +26,9 @@ impl crate::composition::NonTextOutputStage for CapturedOutputStage<'_> {
             .filter(|path| seen.insert(*path))
             .collect()
     }
+    fn resource_contents(&self) -> Option<u128> {
+        Some(resource_contents(self.resources))
+    }
     fn validate_source(&self, frontend: &ColdFrontend) -> Result<(), String> {
         if frontend.snapshot.tree.identity() != self.source.snapshot.tree.identity()
             || frontend.snapshot.occurrences.tree_identity()
@@ -102,6 +105,16 @@ impl crate::composition::NonTextOutputStage for CapturedOutputStage<'_> {
             self.skin,
         )
     }
+}
+/// The content keys of every archived alias, in archive order.
+fn resource_contents(resources: &ResourceProjection) -> u128 {
+    let mut hash = xxhash_rust::xxh3::Xxh3::new();
+    hash.update(b"dm-resource-contents-v1\0");
+    for row in resources.roster.iter() {
+        hash.update(&row.alias.bits().to_le_bytes());
+        hash.update(&row.content.to_le_bytes());
+    }
+    hash.digest128()
 }
 fn apply_output(
     dmb: &mut byond_dmb::dmb::Dmb,
@@ -330,6 +343,10 @@ impl PreparedOutputStage {
     pub(super) fn into_archive(self) -> crate::assets::ResourceArchive {
         self.resources.archive
     }
+    /// The resource rows, inventory and alias roster this stage writes (a patch renames resources from them).
+    pub fn resources(&self) -> &ResourceProjection {
+        &self.resources
+    }
     /// Identity of the archive this stage will publish.
     pub(crate) fn archive_identity(&self) -> crate::publish::ResourceIdentity {
         self.resources.archive.identity()
@@ -353,6 +370,9 @@ impl crate::composition::NonTextOutputStage for PreparedOutputStage {
             .map(|instance| instance.atom.type_path)
             .filter(|path| seen.insert(*path))
             .collect()
+    }
+    fn resource_contents(&self) -> Option<u128> {
+        Some(resource_contents(&self.resources))
     }
     fn validate_source(&self, source: &ColdFrontend) -> Result<(), String> {
         if !self.receipt.matches(source) {

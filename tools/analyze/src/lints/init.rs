@@ -14,14 +14,16 @@
 //! * `world_reads`: a line in an `Initialize()` body that reaches outside the instance (`range(`, `orange(`, `view(`,
 //!   `GetAbove`, `GetBelow`, `GLOB.`, `START_PROCESSING`): move it to `on_holder_init(A)`, `after_init()` or `membership()`;
 //! * `turf_on_materialize`: a `/turf/.../on_materialize(` override (banned);
-//! * `table_init_overrides`: an `Initialize()` override on a type that inherits `init_from_table = TRUE` (banned).
+//! * `table_init_overrides`: an `Initialize()` override on a type whose nearest declared ancestor is on the table-init path (banned).
+//!   The declarations are rows `path = TRUE|FALSE` of the `GLOBAL_LIST_INIT(init_from_table_*, list(` tables (code/domains/world_model/atom/atom_type_table.dm and the
+//!   generated code/domains/world_model/atom/init_from_table_types.dm); the flag is per-type data, not a var.
 //!
 //! The `// INIT: <reason>` form of the old ratchet is gone: a kept override names its code in the one annotation form.
 //!
 //! Quirks kept from the Python port: files are read with `read().splitlines()` over an `os.walk` of `code/` then `maps/`
 //! (dot-files included); the unit-test/benchmark exemption (`[lint.init]` in `tools/ci/lint_scopes.toml`) applies to the
 //! per-file rules only: `table_init_overrides` reads every file and asks the ALLOW question about every header it meets;
-//! the `init_from_table` flags are one global dict (last file in walk order wins; nearest flagged ancestor).
+//! the declared rows are one global dict (last file in walk order wins; nearest declared ancestor).
 
 use std::collections::HashMap;
 
@@ -37,7 +39,6 @@ use crate::pat_match;
 use crate::tree::{Select, SourceFile};
 use crate::util::{before_slashes, py_lstrip};
 
-const BASELINE: &str = "tools/ci/init_baseline.txt";
 
 static META: Meta = Meta {
     name: "init",
@@ -47,14 +48,7 @@ static META: Meta = Meta {
     // os.walk of code/ and maps/: dot-files and dot-directories included.
     select: Select { roots: &[("code", "dm"), ("maps", "dm")], hidden: true },
     scan: ScanKind::Tree,
-    policy: Policy::Sites {
-        baseline: BASELINE,
-        header: &[
-            "Initialize() ratchet sites (the init lint, tools/analyze/src/lints/init.rs; doc/rewrite/final_api.html sections 6 and 17).",
-            "rule<TAB>file<TAB>text; an init_lines row is an identity (@owner::Initialize::target). Shrink-only: fix sites, then `analyze baseline --update --lint init`.",
-        ],
-        banned: &["late_initialize", "turf_on_materialize", "table_init_overrides", "init_lines"],
-    },
+    policy: Policy::Hard,
     rules: &[
         RuleMeta {
             name: "initialize",
@@ -67,15 +61,15 @@ static META: Meta = Meta {
         },
         RuleMeta { name: "world_reads", hint: "don't reach outside the instance in Initialize(); do it in on_holder_init(A), after_init() or through membership()" },
         RuleMeta { name: "turf_on_materialize", hint: "turf on_materialize() overrides are skipped by SSatoms; use the type table" },
-        RuleMeta { name: "table_init_overrides", hint: "set init_from_table = FALSE on a type that overrides Initialize()" },
+        RuleMeta { name: "table_init_overrides", hint: "declare the type `= FALSE` in init_from_table_declared() (code/domains/world_model/atom/atom_type_table.dm) when it overrides Initialize()" },
     ],
     allow: &["init"],
     lists: &["init_roots"],
 };
 
-/// One file's part of the table-init pass: its `init_from_table` flags `(type, on)` in file order,
+/// One file's part of the table-init pass: its declared table-init rows `(type, on)` in file order,
 /// and its `Initialize()` / `LateInitialize()` headers `(line, type)` that no ALLOW(init) kept.
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct TableFacts {
     flags: Vec<(String, bool)>,
     headers: Vec<(u32, String)>,
@@ -84,26 +78,26 @@ struct TableFacts {
 fn table_facts(f: &SourceFile) -> TableFacts {
     let init_header = pat_match!(r"^(/[\w/]+)/Initialize\s*\(");
     let late_header = pat_match!(r"^(/[\w/]+)/LateInitialize\s*\(");
-    let type_block = pat_match!(r"^(/[\w/]+)\s*(//.*)?$");
-    let table_flag = pat_match!(r"^\s+init_from_table\s*=\s*(TRUE|FALSE|1|0)\b");
+    let table_proc = pat_match!(r"^GLOBAL_LIST_INIT\(init_from_table_\w+, list\(");
+    let table_row = pat_match!(r"^\s+(/[\w/]+)\s*=\s*(TRUE|FALSE|1|0)\b");
+    let mut in_table = false;
     let mut out = TableFacts::default();
     let lines = py_splitlines(f.text());
-    let mut block: Option<String> = None;
     for (i, line) in lines.iter().enumerate() {
         let number = i + 1;
         let line = *line;
-        if let Some(head) = type_block.captures(line) {
-            if !line.contains('(') {
-                block = Some(head.s(1).to_string());
+        if table_proc.is_match(line) {
+            in_table = true;
+            continue;
+        }
+        if in_table {
+            if col0(line) {
+                in_table = false;
+            } else {
+                if let Some(row) = table_row.captures(line) {
+                    out.flags.push((row.s(1).to_string(), matches!(row.s(2), "TRUE" | "1")));
+                }
                 continue;
-            }
-        }
-        if col0(line) {
-            block = None;
-        }
-        if let Some(flag) = table_flag.captures(line) {
-            if let Some(b) = &block {
-                out.flags.push((b.clone(), matches!(flag.s(1), "TRUE" | "1")));
             }
         }
         let header = init_header.captures(line).or_else(|| late_header.captures(line));
@@ -303,7 +297,7 @@ fn text_owner(line: &str) -> String {
     init_header.captures(line).map(|c| c.s(1).to_string()).unwrap_or_default()
 }
 
-/// The atom built-ins `SETTER()`-registered in code/content/atom/atom_visual.dm.
+/// The atom built-ins `SETTER()`-registered in code/domains/world_model/atom/atom_visual.dm.
 const VISUAL_SETTER_VARS: &[&str] = &["color", "alpha", "layer", "plane", "pixel_x", "pixel_y", "pixel_w", "pixel_z", "appearance_flags", "gender"];
 
 /// What an `init_lines` statement is about, for its identity (`owner::Initialize::target`):
@@ -344,7 +338,7 @@ pub fn init_line_target(stmt: &str) -> String {
                 return var.to_string();
             }
         }
-        // `obj.set_color(v)` is the write `obj.color = v` converted to its registered visual setter (code/content/atom/atom_visual.dm): the same
+        // `obj.set_color(v)` is the write `obj.color = v` converted to its registered visual setter (code/domains/world_model/atom/atom_visual.dm): the same
         // site (`a.b`). Only those: `cell.set_charge(v)` is a call like any other.
         if let Some((recv, last)) = callee.rsplit_once('.') {
             if let Some(var) = last.strip_prefix("set_") {

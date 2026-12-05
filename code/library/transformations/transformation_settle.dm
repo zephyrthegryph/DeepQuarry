@@ -3,7 +3,7 @@
 // A subject's reagents settle to a fixed point: gather the rules that are candidates for what the holder holds (the bucket of each reagent it contains,
 // in the holder's own order, each rule once), test them cheap to expensive, step each one that holds, and repeat until a pass fires nothing. Then every rule
 // that fired is announced once (its message and sound, a /datum/notice/transformed). The loop, the order and the arithmetic are chemistry's, ported from
-// /datum/reagents/proc/handle_reactions() and /datum/decl/chemical_reaction/proc/react_step(); the pins of code/tests/unit_tests/dq_xform_pins.dm hold the
+// /datum/reagents/proc/handle_reactions() and /datum/decl/chemical_reaction/proc/react_step(); the pins of code/tests/unit_tests/xform_pins.dm hold the
 // outcome identical.
 //
 // Debug and audit: GLOB.xform_trace logs every step (rule, subject, extent, product) to the world log; a settle that hits XFORM_MAX_PASSES is logged
@@ -15,18 +15,11 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 /// What a notice of a rule that went carries (code/library/transformations/transformation_settle.dm): the rule, the subject, how far it went in this
 /// settle (reaction units, summed over the steps), what it took (reagent id => units) and what it made (units of its product).
 /datum/notice/transformed
-	var/rule
-	var/subject
+	var/datum/xform/rule
+	var/datum/subject
 	var/extent
 	var/took
 	var/made
-
-/datum/notice/transformed/fill(rule, subject, extent, took, made)
-	src.rule = rule
-	src.subject = subject
-	src.extent = extent
-	src.took = took
-	src.made = made
 
 /// The regime a reagent holder runs: the rules of that regime are its candidates. A holder with another regime overrides this.
 /datum/reagents/proc/xform_regime()
@@ -46,6 +39,10 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	if(!holder.has_all_reagents(X.reagent_catalysts))
 		return FALSE
 	if(holder.has_any_reagent(X.reagent_blocked))
+		return FALSE
+	if(X.route_id && !chem_route_of(X)?.can_run(holder))
+		return FALSE
+	if(!holder.reaction_temperature_ok(X))
 		return FALSE
 	if(!isnull(X.holds) && !xform_cond_holds(X, holder, X.holds))
 		return FALSE
@@ -80,6 +77,11 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	var/amt_produced = X.result_amount * reaction_progress
 	if(X.result)
 		holder.add_reagent(X.result, amt_produced, data, safety = 1, was_from_belly = belly_reagent)
+		holder.apply_temperature_effects(X, amt_produced)
+		if(X.route_id)
+			chem_route_of(X)?.after_step(holder, amt_produced)
+		for(var/list/byproduct as anything in X.byproducts)
+			holder.add_reagent(byproduct[1], byproduct[2] * reaction_progress, safety = 1)
 
 	xform_effects(X, holder, owner, amt_produced)
 	if(SScontracts && X.result && amt_produced > 0)
@@ -100,7 +102,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 		seen[1] += reaction_progress
 		seen[2] += amt_produced
 	if(GLOB.xform_trace)
-		log_world("XFORM: [X.rule_type] stepped [reaction_progress] in [holder.my_atom] ([holder.my_atom?.type]); made [amt_produced] of [X.result || "nothing"]")
+		log_world("XFORM: [X.route_id || X.rule_type] stepped [reaction_progress] in [holder.my_atom] ([holder.my_atom?.type]); made [amt_produced] of [X.result || "nothing"]")
 	return reaction_progress
 
 /// What a step does besides moving reagents, in the order the old on_reaction() ran it: the gas taken from the air, the energy booked, what it spawns, the rule's tail.
@@ -147,6 +149,10 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	if(air)
 		heat_add(air, X.energy, XFORM_HEAT_SOURCE)
 
+/// `steps` rules fired in a settle of this atom's reagents, before they are announced. A vessel overrides it (its material leaches into what it holds); nothing else does.
+/atom/proc/xform_steps_settled(steps)
+	return
+
 /// Settles the reagents of `holder`: steps every rule that holds until none does. Returns the rules that fired, in the order they first did.
 /// Announces them (says, plays, notice) before returning; the caller updates the holder's totals and publishes what it publishes.
 /proc/xform_settle_reagents(datum/reagents/holder)
@@ -178,6 +184,8 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 			log_world("XFORM: settle of [holder.my_atom] ([holder.my_atom?.type]) stopped after [passes] passes; fired: [jointext(names, ", ")]")
 			break
 	while(occurred)
+	if(length(fired))
+		holder.my_atom?.xform_steps_settled(length(fired))
 	for(var/datum/xform/X as anything in fired)
 		xform_announce(X, holder, ledger[X])
 	return fired
@@ -204,9 +212,20 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	for(var/reactant in X.reagent_takes)
 		took[reactant] = X.reagent_takes[reactant] * extent
 	if(to_holder)
-		notice_publish(holder, take_notice(X.notice_type, X, holder, extent, took, made))
+		notice_publish(holder, xform_notice(X, holder, extent, took, made))
 	if(to_subject)
-		notice_publish(container, take_notice(X.notice_type, X, holder, extent, took, made))
+		notice_publish(container, xform_notice(X, holder, extent, took, made))
+
+/// A pooled notice of the rule's type (a /datum/notice/transformed or a subtype) carrying what the settle did.
+/proc/xform_notice(datum/xform/X, datum/holder, extent, list/took, made)
+	RETURN_TYPE(/datum/notice/transformed)
+	var/datum/notice/transformed/N = notice_take(X.notice_type)
+	N.rule = X // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release
+	N.subject = holder // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release
+	N.extent = extent
+	N.took = took
+	N.made = made
+	return N
 
 // ---- outputs through the containment ledger (D10) ----
 

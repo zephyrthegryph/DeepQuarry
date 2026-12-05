@@ -57,6 +57,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	owns_many(nameof(piles), /datum/seed_pile)
 	owns_many(nameof(piles_contra), /datum/seed_pile)
 	interface("SeedStorage")
+	ui_shape(seeds = list_of(row(name = schema_text(), uid = schema_text(), amount = int(), id = int(), traits = map_of(schema_text(), schema_text()))))
 	extend("ui_open", priority(OP_PRIORITY_DEFAULT - 3))
 	op("vend", ui_act("vend", arg("id", num())), then(PROC_REF(ui_act_vend)))
 	op("purge", ui_act("purge", arg("id", num())), then(PROC_REF(ui_act_purge)))
@@ -66,7 +67,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	on_wire(WIRE_SEED_SMART, cut = PROC_REF(smart_wire_cut), pulse = PROC_REF(smart_wire_pulsed))
 	on_wire(WIRE_CONTRABAND, cut = PROC_REF(contraband_wire_cut), pulse = PROC_REF(contraband_wire_pulsed))
 	on_wire(WIRE_SEED_LOCKDOWN, cut = PROC_REF(lockdown_wire_cut), pulse = PROC_REF(lockdown_wire_pulsed))
-	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
+	anchor(sfx = SFX_ITEMS_RATCHET, attached = MSG(anchor/wrenched_self), detached = MSG(anchor/unwrenched_self))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("insert_seeds", item(/obj/item/seeds), priority(OP_PRIORITY_DEFAULT - 1), label("Insert seeds"), needs(req(PROC_REF(not_locked_down_holds))), then(PROC_REF(interaction_insert_seeds)))
 	op("insert_bag", item(/obj/item/storage/bag/plants), priority(OP_PRIORITY_DEFAULT - 1), label("Empty seed bag"), needs(req(PROC_REF(not_locked_down_holds))), then(PROC_REF(interaction_insert_bag)))
@@ -112,12 +113,12 @@ CAPABILITIES(/obj/machinery/seed_storage)
 /// The contraband seed batch a hacked storage shows: one of six weighted batches, each with some form of ambrosia.
 /obj/machinery/seed_storage/proc/roll_contraband_seeds(datum/roller/R)
 	var/static/list/batches = list(
-		"produce" = list(/obj/item/seeds/ambrosiavulgarisseed = 3, /obj/item/seeds/greengrapeseed = 3, /obj/item/seeds/icepepperseed = 2, /obj/item/seeds/kudzuseed = 1),
-		"mushrooms" = list(/obj/item/seeds/ambrosiavulgarisseed = 1, /obj/item/seeds/glowberryseed = 2, /obj/item/seeds/libertymycelium = 1, /obj/item/seeds/reishimycelium = 2, /obj/item/seeds/sporemycelium = 1),
-		"survivalist" = list(/obj/item/seeds/ambrosiadeusseed = 2, /obj/item/seeds/redtowermycelium = 2, /obj/item/seeds/vale = 2, /obj/item/seeds/siflettuce = 2),
-		"cold" = list(/obj/item/seeds/ambrosiavulgarisseed = 2, /obj/item/seeds/thaadra = 2, /obj/item/seeds/icepepperseed = 2, /obj/item/seeds/siflettuce = 1),
-		"poison" = list(/obj/item/seeds/ambrosiavulgarisseed = 3, /obj/item/seeds/surik = 1, /obj/item/seeds/telriis = 1, /obj/item/seeds/nettleseed = 2, /obj/item/seeds/poisonberryseed = 1),
-		"extra_poison" = list(/obj/item/seeds/ambrosiainfernusseed = 1, /obj/item/seeds/amauri = 1, /obj/item/seeds/surik = 1, /obj/item/seeds/deathberryseed = 1)) // the deathberry: very ow
+		"produce" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 3, VARIANT(/obj/item/seeds/greengrapeseed) = 3, VARIANT(/obj/item/seeds/icepepperseed) = 2, VARIANT(/obj/item/seeds/kudzuseed) = 1),
+		"mushrooms" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 1, VARIANT(/obj/item/seeds/glowberryseed) = 2, VARIANT(/obj/item/seeds/libertymycelium) = 1, VARIANT(/obj/item/seeds/reishimycelium) = 2, VARIANT(/obj/item/seeds/sporemycelium) = 1),
+		"survivalist" = list(VARIANT(/obj/item/seeds/ambrosiadeusseed) = 2, VARIANT(/obj/item/seeds/redtowermycelium) = 2, VARIANT(/obj/item/seeds/vale) = 2, VARIANT(/obj/item/seeds/siflettuce) = 2),
+		"cold" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 2, VARIANT(/obj/item/seeds/thaadra) = 2, VARIANT(/obj/item/seeds/icepepperseed) = 2, VARIANT(/obj/item/seeds/siflettuce) = 1),
+		"poison" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 3, VARIANT(/obj/item/seeds/surik) = 1, VARIANT(/obj/item/seeds/telriis) = 1, VARIANT(/obj/item/seeds/nettleseed) = 2, VARIANT(/obj/item/seeds/poisonberryseed) = 1),
+		"extra_poison" = list(VARIANT(/obj/item/seeds/ambrosiainfernusseed) = 1, VARIANT(/obj/item/seeds/amauri) = 1, VARIANT(/obj/item/seeds/surik) = 1, VARIANT(/obj/item/seeds/deathberryseed) = 1)) // the deathberry: very ow
 	var/static/list/weights = list("produce" = 30, "mushrooms" = 30, "survivalist" = 15, "cold" = 20, "poison" = 10, "extra_poison" = 5)
 	var/list/batch = batches[R.weighted(weights)]
 	return batch.Copy()
@@ -131,114 +132,8 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	scanner = list("stats", "produce", "soil", "temperature", "light", "pressure")
 	starting_seeds = list(/obj/item/seeds/random = 50)
 
-/obj/machinery/seed_storage/garden
-	name = "Garden seed storage"
-	scanner = list("stats")
-	starting_seeds = list(
-		/obj/item/seeds/appleseed = 3,
-		/obj/item/seeds/bananaseed = 3,
-		/obj/item/seeds/berryseed = 3,
-		/obj/item/seeds/cabbageseed = 3,
-		/obj/item/seeds/carrotseed = 3,
-		/obj/item/seeds/celery = 3,
-		/obj/item/seeds/chantermycelium = 3,
-		/obj/item/seeds/cherryseed = 3,
-		/obj/item/seeds/chiliseed = 3,
-		/obj/item/seeds/cocoapodseed = 3,
-		/obj/item/seeds/cornseed = 3,
-		/obj/item/seeds/durian = 3,
-		/obj/item/seeds/eggplantseed = 3,
-		/obj/item/seeds/grapeseed = 3,
-		/obj/item/seeds/grassseed = 3,
-		/obj/item/seeds/replicapod = 3,
-		/obj/item/seeds/lavenderseed = 3,
-		/obj/item/seeds/lemonseed = 3,
-		/obj/item/seeds/lettuce = 3,
-		/obj/item/seeds/limeseed = 3,
-		/obj/item/seeds/mtearseed = 2,
-		/obj/item/seeds/orangeseed = 3,
-		/obj/item/seeds/onionseed = 3,
-		/obj/item/seeds/peanutseed = 3,
-		/obj/item/seeds/plumpmycelium = 3,
-		/obj/item/seeds/poppyseed = 3,
-		/obj/item/seeds/potatoseed = 3,
-		/obj/item/seeds/pumpkinseed = 3,
-		/obj/item/seeds/rhubarb = 3,
-		/obj/item/seeds/riceseed = 3,
-		/obj/item/seeds/rose = 3,
-		/obj/item/seeds/soyaseed = 3,
-		/obj/item/seeds/pineapple = 3,
-		/obj/item/seeds/sugarcaneseed = 3,
-		/obj/item/seeds/sunflowerseed = 3,
-		/obj/item/seeds/shandseed = 2,
-		/obj/item/seeds/tobaccoseed = 3,
-		/obj/item/seeds/tomatoseed = 3,
-		/obj/item/seeds/towermycelium = 3,
-		/obj/item/seeds/vanilla = 3,
-		/obj/item/seeds/wabback = 2,
-		/obj/item/seeds/watermelonseed = 3,
-		/obj/item/seeds/wheatseed = 3,
-		/obj/item/seeds/whitebeetseed = 3,
-		/obj/item/seeds/wurmwoad = 3
-		)
 
 /obj/machinery/seed_storage/xenobotany
-	name = "Xenobotany seed storage"
-	scanner = list("stats", "produce", "soil", "temperature", "light", "pressure")
-	smart = 1
-	starting_seeds = list(
-		/obj/item/seeds/ambrosiavulgarisseed = 3,
-		/obj/item/seeds/appleseed = 3,
-		/obj/item/seeds/amanitamycelium = 2,
-		/obj/item/seeds/bananaseed = 3,
-		/obj/item/seeds/berryseed = 3,
-		/obj/item/seeds/cabbageseed = 3,
-		/obj/item/seeds/carrotseed = 3,
-		/obj/item/seeds/celery = 3,
-		/obj/item/seeds/chantermycelium = 3,
-		/obj/item/seeds/cherryseed = 3,
-		/obj/item/seeds/chiliseed = 3,
-		/obj/item/seeds/cocoapodseed = 3,
-		/obj/item/seeds/cornseed = 3,
-		/obj/item/seeds/durian = 3,
-		/obj/item/seeds/replicapod = 3,
-		/obj/item/seeds/eggplantseed = 3,
-		/obj/item/seeds/glowshroom = 2,
-		/obj/item/seeds/grapeseed = 3,
-		/obj/item/seeds/grassseed = 3,
-		/obj/item/seeds/lavenderseed = 3,
-		/obj/item/seeds/lemonseed = 3,
-		/obj/item/seeds/lettuce = 3,
-		/obj/item/seeds/libertymycelium = 2,
-		/obj/item/seeds/limeseed = 3,
-		/obj/item/seeds/mtearseed = 2,
-		/obj/item/seeds/nettleseed = 2,
-		/obj/item/seeds/orangeseed = 3,
-		/obj/item/seeds/peanutseed = 3,
-		/obj/item/seeds/plastiseed = 3,
-		/obj/item/seeds/plumpmycelium = 3,
-		/obj/item/seeds/poppyseed = 3,
-		/obj/item/seeds/potatoseed = 3,
-		/obj/item/seeds/pumpkinseed = 3,
-		/obj/item/seeds/reishimycelium = 2,
-		/obj/item/seeds/rhubarb = 3,
-		/obj/item/seeds/riceseed = 3,
-		/obj/item/seeds/rose = 3,
-		/obj/item/seeds/soyaseed = 3,
-		/obj/item/seeds/pineapple = 3,
-		/obj/item/seeds/sugarcaneseed = 3,
-		/obj/item/seeds/sunflowerseed = 3,
-		/obj/item/seeds/shandseed = 2,
-		/obj/item/seeds/tobaccoseed = 3,
-		/obj/item/seeds/tomatoseed = 3,
-		/obj/item/seeds/towermycelium = 3,
-		/obj/item/seeds/vanilla = 3,
-		/obj/item/seeds/wabback = 2,
-		/obj/item/seeds/watermelonseed = 3,
-		/obj/item/seeds/wheatseed = 3,
-		/obj/item/seeds/whitebeetseed = 3,
-		/obj/item/seeds/wurmwoad = 3
-		)
 
 
 
@@ -290,14 +185,14 @@ CAPABILITIES(/obj/machinery/seed_storage)
 			if(isnull(amount)) amount = 1
 
 			for(var/i = 1 to amount)
-				var/O = new typepath
+				var/O = variant_new(typepath, null)
 				add(O)
 		for(var/typepath in contraband_seeds)
 			var/amount = LAZYACCESS(contraband_seeds, typepath)
 			if(isnull(amount)) amount = 1
 
 			for (var/i = 1 to amount)
-				var/O = new typepath
+				var/O = variant_new(typepath, null)
 				add(O, 1)
 		seeds_initialized = 1
 
@@ -312,8 +207,6 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	else
 		set_scanner(initial(scanner))
 
-	data["scanner"] = (scanner || list())
-
 	var/list/piles_to_check = piles
 	if(hacked || emagged())
 		piles_to_check = (piles || list()) + piles_contra
@@ -325,22 +218,22 @@ CAPABILITIES(/obj/machinery/seed_storage)
 			continue
 		var/list/seedinfo = list(
 			"name" = seed.seed_name,
-			"uid" = seed.uid,
+			"uid" = "[seed.uid]",
 			"amount" = S.amount,
 			"id" = S.ID,
 		)
 
 		seedinfo["traits"] = list()
 		if("stats" in scanner)
-			seedinfo["traits"]["Endurance"] = seed.get_trait(TRAIT_ENDURANCE)
-			seedinfo["traits"]["Yield"] = seed.get_trait(TRAIT_YIELD)
-			seedinfo["traits"]["Production"] = seed.get_trait(TRAIT_PRODUCTION)
-			seedinfo["traits"]["Potency"] = seed.get_trait(TRAIT_POTENCY)
-			seedinfo["traits"]["Repeat Harvest"] = seed.get_trait(TRAIT_HARVEST_REPEAT)
+			seedinfo["traits"]["Endurance"] = "[seed.get_trait(TRAIT_ENDURANCE)]"
+			seedinfo["traits"]["Yield"] = "[seed.get_trait(TRAIT_YIELD)]"
+			seedinfo["traits"]["Production"] = "[seed.get_trait(TRAIT_PRODUCTION)]"
+			seedinfo["traits"]["Potency"] = "[seed.get_trait(TRAIT_POTENCY)]"
+			seedinfo["traits"]["Repeat Harvest"] = "[seed.get_trait(TRAIT_HARVEST_REPEAT)]"
 		if("temperature" in scanner)
-			seedinfo["traits"]["Ideal Heat"] = seed.get_trait(TRAIT_IDEAL_HEAT)
+			seedinfo["traits"]["Ideal Heat"] = "[seed.get_trait(TRAIT_IDEAL_HEAT)]"
 		if("light" in scanner)
-			seedinfo["traits"]["Ideal Light"] = seed.get_trait(TRAIT_IDEAL_LIGHT)
+			seedinfo["traits"]["Ideal Light"] = "[seed.get_trait(TRAIT_IDEAL_LIGHT)]"
 		if("soil" in scanner)
 			if(seed.get_trait(TRAIT_REQUIRES_NUTRIENTS))
 				if(seed.get_trait(TRAIT_NUTRIENT_CONSUMPTION) < 0.05)
@@ -455,14 +348,6 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	spent(N)
 	return TRUE
 
-/obj/machinery/seed_storage/proc/wrench_used(datum/act/op/A)
-	var/mob/user = A.actor
-	var/obj/item/tool = A.held
-	playsound(src, sounds_of(tool).use, 50, TRUE)
-	set_anchored(!anchored)
-	to_chat(user, span_filter_notice("You [anchored ? "wrench" : "unwrench"] \the [src]."))
-	return OP_OK
-
 /obj/machinery/seed_storage/proc/screwdriver_used(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
@@ -534,121 +419,9 @@ CAPABILITIES(/obj/machinery/seed_storage)
 
 // seeds: teaseed
 /obj/machinery/seed_storage/garden
-	starting_seeds = list(
-		/obj/item/seeds/appleseed = 3,
-		/obj/item/seeds/bananaseed = 3,
-		/obj/item/seeds/berryseed = 3,
-		/obj/item/seeds/cabbageseed = 3,
-		/obj/item/seeds/carrotseed = 3,
-		/obj/item/seeds/celery = 3,
-		/obj/item/seeds/chantermycelium = 3,
-		/obj/item/seeds/cherryseed = 3,
-		/obj/item/seeds/chiliseed = 3,
-		/obj/item/seeds/cocoapodseed = 3,
-		/obj/item/seeds/cornseed = 3,
-		/obj/item/seeds/durian = 3,
-		/obj/item/seeds/eggplantseed = 3,
-		/obj/item/seeds/grapeseed = 3,
-		/obj/item/seeds/grassseed = 3,
-		/obj/item/seeds/replicapod = 3,
-		/obj/item/seeds/lavenderseed = 3,
-		/obj/item/seeds/lemonseed = 3,
-		/obj/item/seeds/lettuce = 3,
-		/obj/item/seeds/limeseed = 3,
-		/obj/item/seeds/mtearseed = 2,
-		/obj/item/seeds/mustardseed = 3,
-		/obj/item/seeds/orangeseed = 3,
-		/obj/item/seeds/onionseed = 3,
-		/obj/item/seeds/peanutseed = 3,
-		/obj/item/seeds/peppercornseed = 2,
-		/obj/item/seeds/plumpmycelium = 3,
-		/obj/item/seeds/poppyseed = 3,
-		/obj/item/seeds/potatoseed = 3,
-		/obj/item/seeds/pumpkinseed = 3,
-		/obj/item/seeds/rhubarb = 3,
-		/obj/item/seeds/riceseed = 3,
-		/obj/item/seeds/rose = 3,
-		/obj/item/seeds/soyaseed = 3,
-		/obj/item/seeds/pineapple = 3,
-		/obj/item/seeds/sugarcaneseed = 3,
-		/obj/item/seeds/sunflowerseed = 3,
-		/obj/item/seeds/shandseed = 2,
-		/obj/item/seeds/teaseed = 3,
-		/obj/item/seeds/tobaccoseed = 3,
-		/obj/item/seeds/tomatoseed = 3,
-		/obj/item/seeds/towermycelium = 3,
-		/obj/item/seeds/vanilla = 3,
-		/obj/item/seeds/wabback = 2,
-		/obj/item/seeds/watermelonseed = 3,
-		/obj/item/seeds/wheatseed = 3,
-		/obj/item/seeds/whitebeetseed = 3,
-		/obj/item/seeds/wurmwoad = 3,
-		/obj/item/seeds/shrinkshroom = 3,
-		/obj/item/seeds/megashroom = 3)
 
 // adds pitcherseed
 /obj/machinery/seed_storage/xenobotany
-	name = "Xenobotany seed storage"
-	scanner = list("stats", "produce", "soil", "temperature", "light")
-	starting_seeds = list(
-		/obj/item/seeds/ambrosiavulgarisseed = 3,
-		/obj/item/seeds/appleseed = 3,
-		/obj/item/seeds/amanitamycelium = 2,
-		/obj/item/seeds/bananaseed = 3,
-		/obj/item/seeds/berryseed = 3,
-		/obj/item/seeds/cabbageseed = 3,
-		/obj/item/seeds/carrotseed = 3,
-		/obj/item/seeds/celery = 3,
-		/obj/item/seeds/chantermycelium = 3,
-		/obj/item/seeds/cherryseed = 3,
-		/obj/item/seeds/chiliseed = 3,
-		/obj/item/seeds/cocoapodseed = 3,
-		/obj/item/seeds/cornseed = 3,
-		/obj/item/seeds/durian = 3,
-		/obj/item/seeds/replicapod = 3,
-		/obj/item/seeds/eggplantseed = 3,
-		/obj/item/seeds/glowshroom = 2,
-		/obj/item/seeds/grapeseed = 3,
-		/obj/item/seeds/grassseed = 3,
-		/obj/item/seeds/lavenderseed = 3,
-		/obj/item/seeds/lemonseed = 3,
-		/obj/item/seeds/lettuce = 3,
-		/obj/item/seeds/libertymycelium = 2,
-		/obj/item/seeds/limeseed = 3,
-		/obj/item/seeds/mtearseed = 2,
-		/obj/item/seeds/mustardseed = 3,
-		/obj/item/seeds/nettleseed = 2,
-		/obj/item/seeds/orangeseed = 3,
-		/obj/item/seeds/peanutseed = 3,
-		/obj/item/seeds/peppercornseed = 2,
-		/obj/item/seeds/plastiseed = 3,
-		/obj/item/seeds/plumpmycelium = 3,
-		/obj/item/seeds/poppyseed = 3,
-		/obj/item/seeds/potatoseed = 3,
-		/obj/item/seeds/pumpkinseed = 3,
-		/obj/item/seeds/reishimycelium = 2,
-		/obj/item/seeds/rhubarb = 3,
-		/obj/item/seeds/riceseed = 3,
-		/obj/item/seeds/rose = 3,
-		/obj/item/seeds/soyaseed = 3,
-		/obj/item/seeds/pineapple = 3,
-		/obj/item/seeds/sugarcaneseed = 3,
-		/obj/item/seeds/sunflowerseed = 3,
-		/obj/item/seeds/shandseed = 2,
-		/obj/item/seeds/teaseed = 3,
-		/obj/item/seeds/tobaccoseed = 3,
-		/obj/item/seeds/tomatoseed = 3,
-		/obj/item/seeds/towermycelium = 3,
-		/obj/item/seeds/vanilla = 3,
-		/obj/item/seeds/wabback = 2,
-		/obj/item/seeds/watermelonseed = 3,
-		/obj/item/seeds/wheatseed = 3,
-		/obj/item/seeds/whitebeetseed = 3,
-		/obj/item/seeds/wurmwoad = 3,
-		/obj/item/seeds/shrinkshroom = 3,
-		/obj/item/seeds/megashroom = 3,
-		/obj/item/seeds/lustflower = 2,
-		/obj/item/seeds/pitcherseed = 3)
 
 /// The pile's seed (PROTO): a registered line, or its own snapshot.
 /datum/seed_pile/proc/seed_type() as /datum/seed

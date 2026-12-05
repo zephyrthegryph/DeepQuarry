@@ -27,7 +27,7 @@ MSG_DEF_SELF(folder/only_paper, "only paper, photos and bundles fit")
 /// A folder shows its papers once it holds any (the slot publishes its occupancy, so the look redraws by itself).
 /obj/item/folder/draw(datum/look/look)
 	..()
-	look.overlay("folder_paper", when = length(slot_contents(CONTAINER_SLOT_PAGES)) > 0)
+	look.overlay("folder_paper", when = slot_occupancy(CONTAINER_SLOT_PAGES) > 0)
 
 /obj/item/folder/blue
 	desc = "A blue folder."
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(HAS_TAG(W, TAG_PAPERWORK))
-		var/why = dq_ledger_refusal(W, src, CONTAINER_SLOT_PAGES, user)
+		var/why = ledger_refusal(W, src, CONTAINER_SLOT_PAGES, user)
 		if(why)
 			to_chat(user, span_warning("You can't put \the [W] into \the [src]: [why]."))
 			return OP_PASS
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 /obj/item/folder/proc/folder_label(datum/act/op/A)
 	var/mob/user = A.actor
 	var/n_name = sanitizeSafe(A.step_value("k98"), MAX_NAME_LEN)
-	if(in_range(user, src) && user.stat == 0)
+	if(in_range(user, src) && user.stat == CONSCIOUS)
 		name = "folder[(n_name ? text("- '[n_name]'") : null)]"
 	return OP_PASS
 
@@ -126,6 +126,7 @@ CAPABILITIES(/obj/item/folder)
 		asks(/datum/prompt/text, fields = list("question" = "What would you like to label the folder?", "title" = "Folder Labelling", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "k98"),
 		then(PROC_REF(folder_label)))
 	interface("Folder")
+	ui_shape(folder_name = schema_text(), items = list_of(row(ref = int(), name = schema_text(), kind = enum(list("paper", "photo", "bundle")))))
 	without("ui_open")
 	op("remove", ui_act("remove", arg("ref", schema_text(32))), then(PROC_REF(ui_act_remove)))
 	op("rename", ui_act("rename", arg("ref", schema_text(32))), then(PROC_REF(ui_act_rename)))
@@ -145,11 +146,11 @@ CAPABILITIES(/obj/item/folder)
 	var/list/data = list()
 	var/list/items = list()
 	FOR_REAL_CONTENTS(var/obj/item/paper/P, src)
-		items += list(list("ref" = ref_token(P), "name" = P.name, "kind" = "paper"))
+		items += list(list("ref" = handle_of(P), "name" = P.name, "kind" = "paper"))
 	FOR_REAL_CONTENTS(var/obj/item/photo/Ph, src)
-		items += list(list("ref" = ref_token(Ph), "name" = Ph.name, "kind" = "photo"))
+		items += list(list("ref" = handle_of(Ph), "name" = Ph.name, "kind" = "photo"))
 	FOR_REAL_CONTENTS(var/obj/item/paper_bundle/Pb, src)
-		items += list(list("ref" = ref_token(Pb), "name" = Pb.name, "kind" = "bundle"))
+		items += list(list("ref" = handle_of(Pb), "name" = Pb.name, "kind" = "bundle"))
 	data["items"] = items
 	return data
 

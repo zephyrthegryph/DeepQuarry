@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { useBackend } from 'tgui/backend';
+import { useVoreAct } from './voreAct';
 import { Button, type Floating } from 'tgui-core/components';
 import type {
   DropdownEntry,
@@ -14,7 +14,7 @@ export const VoreUserPreferenceItem = (props: {
   /** Position of the tooltip */
   tooltipPosition: ComponentProps<typeof Floating>['placement'];
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { spec, tooltipPosition } = props;
   const { action, test, tooltip, content, fluid = true, back_color } = spec;

@@ -25,7 +25,7 @@
 // on consecutive checks; we apply a small random offset so repeated
 // measurements feel realistic and the doctor can't lock onto a precise
 // number. Helper returns a uniform random in [-amount, +amount].
-/proc/_dq_jitter(amount)
+/proc/_jitter(amount)
 	return (rand() * 2 - 1) * amount
 
 /mob/living/carbon/human/proc/get_temperature_reading_c()
@@ -33,7 +33,7 @@
 	// instrument readout. T0C = 273.15 (defined in upstream defines).
 	var/celsius = body_temperature() - T0C
 	celsius += src.temperature
-	celsius += _dq_jitter(0.1)
+	celsius += _jitter(0.1)
 	return round(celsius * 10) / 10  // one decimal place
 
 /mob/living/carbon/human/proc/get_pulse_reading_bpm()
@@ -64,7 +64,7 @@
 			var/lost = (species.blood_volume - blood_now) / species.blood_volume
 			baseline += round(lost * 80)  // up to +80 bpm at full exsanguination
 	baseline += src.heart_rate
-	baseline += _dq_jitter(3)
+	baseline += _jitter(3)
 	return max(0, round(baseline))
 
 /mob/living/carbon/human/proc/get_bp_reading()
@@ -86,8 +86,8 @@
 		else if(ratio < 0.85)   { sys -= 15; dia -= 8 }
 	sys += src.bp_systolic
 	dia += src.bp_diastolic
-	sys += _dq_jitter(3)
-	dia += _dq_jitter(2)
+	sys += _jitter(3)
+	dia += _jitter(2)
 	sys = max(0, round(sys))
 	dia = max(0, round(dia))
 	return list(sys, dia)
@@ -101,7 +101,7 @@
 	// Linear drop: every 5 points of hypoxia = 1% sat lost (rough mapping).
 	sat -= round(hypoxia / 5)
 	sat += src.o2_sat
-	sat += _dq_jitter(1)
+	sat += _jitter(1)
 	return clamp(round(sat), 0, 100)
 
 /mob/living/carbon/human/proc/get_respiratory_rate()
@@ -116,5 +116,5 @@
 		return 0
 	var/rate = 14
 	rate += src.resp_rate
-	rate += _dq_jitter(1)
+	rate += _jitter(1)
 	return max(0, round(rate))

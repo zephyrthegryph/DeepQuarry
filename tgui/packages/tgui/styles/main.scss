@@ -24,6 +24,9 @@
 // Components
 @include meta.load-css('./components/NanoMap.scss');
 
+// The FluffStation UI layer (tgui/kit/)
+@include meta.load-css('./kit/index.scss');
+
 // Interfaces
 @include meta.load-css('./interfaces/AutomatedTellerMachine.scss');
 @include meta.load-css('./interfaces/ListInput.scss');
@@ -35,6 +38,7 @@
 @include meta.load-css('./interfaces/ColorPicker.scss');
 @include meta.load-css('./interfaces/CrewManifest.scss');
 @include meta.load-css('./interfaces/ExperimentConfigure.scss');
+@include meta.load-css('./interfaces/EscapeMenu.scss');
 @include meta.load-css('./interfaces/Fabricator.scss');
 @include meta.load-css('./interfaces/FishingMinigame.scss');
 @include meta.load-css('./interfaces/LobbyMenu.scss');
@@ -50,6 +54,7 @@
 @include meta.load-css('./interfaces/SpaceBattle.scss');
 @include meta.load-css('./interfaces/TachyonArray.scss');
 @include meta.load-css('./interfaces/Techweb.scss');
+@include meta.load-css('./interfaces/StationWiki.scss');
 @include meta.load-css('./interfaces/IDCard.scss');
 @include meta.load-css('./interfaces/TinderMessaging.scss');
 @include meta.load-css('./interfaces/Turbolift.scss');
@@ -86,7 +91,7 @@
   --scaling-amount: 1;
 }
 
-// DQEdit — disable tgui-core's Button transition on background-color/color/opacity.
+// disable tgui-core's Button transition on background-color/color/opacity.
 // On BYOND's embedded Chromium the transition triggers a compositor-layer promotion
 // for the button every time the cursor enters/exits. With ~30 buttons per prefs
 // window the compositor thrash makes the system cursor flicker between pointer and

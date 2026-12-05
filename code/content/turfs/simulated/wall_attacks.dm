@@ -72,9 +72,9 @@
 
 	if(rotting)
 		if(reinf_material)
-			to_chat(user, span_danger("\The [reinf_material.display_name] feels porous and crumbly."))
+			to_chat(user, span_danger("\The [reinf_material.display_name] feels porous and crumbly."), type = MESSAGE_TYPE_INFO)
 		else
-			to_chat(user, span_danger("\The [material.display_name] crumbles under your touch!"))
+			to_chat(user, span_danger("\The [material.display_name] crumbles under your touch!"), type = MESSAGE_TYPE_INFO)
 			dismantle_wall()
 			return 1
 
@@ -95,7 +95,7 @@
 	user.setClickCooldown(user.get_attack_speed())
 	var/rotting = (locate_on(src, /obj/effect/overlay/wallrot))
 	if (user.has_mutation(HULK))
-		if (rotting || !prob(material.hardness))
+		if (rotting || !prob(material.strength))
 			success_smash(user)
 		else
 			fail_smash(user)
@@ -119,10 +119,10 @@
 		return OP_OK
 
 	if(reinf_material)
-		if(damage >= max(material.hardness, reinf_material.hardness) )
+		if(damage >= max(material.strength, reinf_material.strength) )
 			success_smash(user)
 			return OP_OK
-	else if(damage >= material.hardness)
+	else if(damage >= material.strength)
 		success_smash(user)
 		return OP_OK
 	fail_smash(user)

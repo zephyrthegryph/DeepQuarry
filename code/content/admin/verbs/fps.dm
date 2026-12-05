@@ -1,4 +1,3 @@
-ADMIN_VERB_VISIBILITY(set_server_fps, ADMIN_VERB_VISIBLITY_FLAG_MAPPING_DEBUG)
 ADMIN_VERB(set_server_fps, R_DEBUG, "Set Server FPS", "Sets game speed in frames-per-second. Can potentially break the game", ADMIN_CATEGORY_DEBUG_DANGEROUS)
 	// Only an actual answered request issued by this verb can supply replay answers.
 	var/list/fps_answers = list()
@@ -17,7 +16,7 @@ ADMIN_VERB(set_server_fps, R_DEBUG, "Set Server FPS", "Sets game speed in frames
 	var/new_fps = round(_answer_a1)
 
 	if(new_fps <= 0)
-		to_chat(user, span_danger("Error: set_server_fps(): Invalid world.fps value. No changes made."), confidential = TRUE)
+		to_chat(user, span_danger("Error: set_server_fps(): Invalid world.fps value. No changes made."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 	if(new_fps > cfg_fps * 1.5)
 		if(!("a2" in fps_answers))

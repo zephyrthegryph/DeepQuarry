@@ -37,6 +37,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	owns_one(nameof(tank), /obj/structure/reagent_dispensers/watertank)
 	ref_one(nameof(tank_at_make), /obj/structure/reagent_dispensers/watertank)
 	interface("Farmbot", input = menu())
+	ui_shape(on = bool(), locked = bool(), tank = bool(), tankVolume = num(), tankMaxVolume = num(), waters_trays = bool(), refills_water = bool(), uproots_weeds = bool(), replaces_nutriment = bool())
 	op("touch", hand(), stance(I_HELP), label("Open controls"), then(PROC_REF(farmbot_touched)))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("water", ui_act("water"), then(PROC_REF(ui_act_water)))
@@ -46,31 +47,18 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	param(nameof(tank_at_make), pos = 1, apply = PROC_REF(take_tank), keep = FALSE)
 	owns_one(nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
 
-/// The window's data: the bot's state, its tank, and the settings while the panel is unlocked.
+/// The window's data: the bot's state, its tank, and its behaviour settings (the window shows them while the panel is unlocked).
 /mob/living/bot/farmbot/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["on"] = on
 	data["locked"] = locked
 	data["tank"] = !!tank
-	if(tank)
-		data["tankVolume"] = tank.reagents.total_volume
-		data["tankMaxVolume"] = tank.reagents.maximum_volume
-
-	data["waters_trays"] = null
-	data["refills_water"] = null
-	data["uproots_weeds"] = null
-	data["replaces_nutriment"] = null
-	data["collects_produce"] = null
-	data["removes_dead"] = null
-
-	if(!locked)
-		data["waters_trays"] = waters_trays
-		data["refills_water"] = refills_water
-		data["uproots_weeds"] = uproots_weeds
-		data["replaces_nutriment"] = replaces_nutriment
-		data["collects_produce"] = collects_produce
-		data["removes_dead"] = removes_dead
-
+	data["tankVolume"] = tank ? tank.reagents.total_volume : 0
+	data["tankMaxVolume"] = tank ? tank.reagents.maximum_volume : 0
+	data["waters_trays"] = !!waters_trays
+	data["refills_water"] = !!refills_water
+	data["uproots_weeds"] = !!uproots_weeds
+	data["replaces_nutriment"] = !!replaces_nutriment
 	return data
 
 
@@ -129,11 +117,12 @@ CAPABILITIES(/mob/living/bot/farmbot)
 // 	. = TRUE
 
 
-/mob/living/bot/farmbot/update_icons()
+/mob/living/bot/farmbot/draw(datum/look/look)
+	..()
 	if(on && action)
-		set_icon_state("farmbot_[action]")
+		look.state("farmbot_[action]")
 	else
-		set_icon_state("farmbot[on]")
+		look.state("farmbot[on]")
 
 /mob/living/bot/farmbot/handleRegular()
 	if(emagged && prob(1))
@@ -164,17 +153,30 @@ CAPABILITIES(/mob/living/bot/farmbot)
 /mob/living/bot/farmbot/calcTargetPath() // We need to land NEXT to the tray, because the tray itself is impassable
 	if(isnull(target))
 		return
-	target_path = path_for_bot(src, get_turf(target), 1, 32)
+	if(!ask_path(get_turf(target), 1, 32, PROC_REF(farm_path_answered)))
+		farm_path_found(null)
+
+/// The route to the tray's side asked for by calcTargetPath().
+/mob/living/bot/farmbot/proc/farm_path_answered(datum/act/request/A)
+	var/datum/io/path/R = A.request
+	var/list/found = path_answer(A)
+	if(QDELETED(src) || !target || get_turf(target) != R.goal)
+		return
+	farm_path_found(found)
+
+/mob/living/bot/farmbot/proc/farm_path_found(list/found)
+	target_path = found
 	if(!target_path)
 		rel_add(src, nameof(ignore_list), target)
 		rel_clear(src, nameof(target))
 		target_path = list()
-	return
 
 /mob/living/bot/farmbot/stepToTarget() // Same reason
 	var/turf/T = get_turf(target)
 	if(!target_path.len || !T.Adjacent(target_path[target_path.len]))
 		calcTargetPath()
+	if(path_pending)
+		return
 	makeStep(target_path)
 	return
 
@@ -193,26 +195,22 @@ CAPABILITIES(/mob/living/bot/farmbot)
 			if(0)
 				return
 			if(FARMBOT_COLLECT)
-				action = "water" // Needs a better one
-				update_icons()
+				set_action("water") // Needs a better one
 				act_message(src, A, others = span_notice("%U% starts [T.dead? "removing the plant from" : "harvesting"] %T%."))
 
 				bot_work(3 SECONDS, T, PROC_REF(farm_job_done), FARMBOT_COLLECT, PROC_REF(farm_job_end))
 			if(FARMBOT_WATER)
-				action = "water"
-				update_icons()
+				set_action("water")
 				act_message(src, A, others = span_notice("%U% starts watering %T%."))
 
 				bot_work(3 SECONDS, T, PROC_REF(farm_job_done), FARMBOT_WATER, PROC_REF(farm_job_end))
 			if(FARMBOT_UPROOT)
-				action = "hoe"
-				update_icons()
+				set_action("hoe")
 				act_message(src, A, others = span_notice("%U% starts uprooting the weeds in %T%."))
 
 				bot_work(3 SECONDS, T, PROC_REF(farm_job_done), FARMBOT_UPROOT, PROC_REF(farm_job_end))
 			if(FARMBOT_NUTRIMENT)
-				action = "fertile"
-				update_icons()
+				set_action("fertile")
 				act_message(src, A, others = span_notice("%U% starts fertilizing %T%."))
 
 				bot_work(3 SECONDS, T, PROC_REF(farm_job_done), FARMBOT_NUTRIMENT, PROC_REF(farm_job_end))
@@ -220,8 +218,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	else if(istype(A, /obj/structure/sink))
 		if(!tank || tank.reagents.total_volume >= tank.reagents.maximum_volume)
 			return
-		action = "water"
-		update_icons()
+		set_action("water")
 		act_message(src, A, others = span_notice("%U% starts refilling its tank from %T%."))
 
 		refill_step(A)
@@ -234,20 +231,19 @@ CAPABILITIES(/mob/living/bot/farmbot)
 				flick("farmbot_hoe", src)
 				do_attack_animation(A)
 				if(prob(50))
-					act_message(src, A, others = span_danger("%U% swings wildly at %T% with a minihoe, missing completely!"))
+					act_message(src, A, others = span_danger("%U% swings wildly at %T% with a minihoe, missing completely!"), chat_type = MESSAGE_TYPE_INFO)
 					return
 				var/t = pick("slashed", "sliced", "cut", "clawed")
 				generic_hit(A, src, 5, t)
 			if("water")
 				flick("farmbot_water", src)
 
-				act_message(src, A, others = span_danger("%U% splashes %T% with water!"))
+				act_message(src, A, others = span_danger("%U% splashes %T% with water!"), chat_type = MESSAGE_TYPE_INFO)
 				tank.reagents.splash(A, 100)
 
 /// A job on a tray that ended (done or broken off): the bot stops showing the work.
 /mob/living/bot/farmbot/proc/farm_job_end(datum/act/op/A)
-	action = ""
-	update_icons()
+	set_action("")
 
 /// One second of refilling from a sink, repeated until the tank is full or interrupted.
 /mob/living/bot/farmbot/proc/refill_step(atom/A)
@@ -263,8 +259,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	refill_step(A.target)
 
 /mob/living/bot/farmbot/proc/refill_end(datum/act/op/A = null)
-	action = ""
-	update_icons()
+	set_action("")
 	act_message(src, null, others = span_notice("%U% finishes refilling its tank."))
 
 /mob/living/bot/farmbot/proc/farm_job_done(datum/act/op/A)

@@ -57,7 +57,7 @@ export const ExportTab = (props) => {
           ) : (
             <Button
               tooltip="Enable local chat logging"
-              icon="download"
+              icon="check"
               color="green"
               onClick={() =>
                 updateSettings({
@@ -73,7 +73,7 @@ export const ExportTab = (props) => {
         <Stack.Item color={game.roundId ? '' : 'red'}>
           {game.roundId ? game.roundId : 'ERROR'}
         </Stack.Item>
-        <Stack.Item color="label">DB Chatlogging:</Stack.Item>
+        <Stack.Item color="label">Database chat logging:</Stack.Item>
         <Stack.Item color={game.databaseBackendEnabled ? 'green' : 'red'}>
           {game.databaseBackendEnabled ? 'Enabled' : 'Disabled'}
         </Stack.Item>
@@ -81,7 +81,7 @@ export const ExportTab = (props) => {
       {settings.logEnable && !game.databaseBackendEnabled && (
         <>
           <LabeledList>
-            <LabeledList.Item label="Amount of rounds to log (1 to 8)">
+            <LabeledList.Item label="Rounds to keep in the log (1 to 8)">
               <NumberInput
                 tickWhileDragging
                 width="5em"
@@ -104,7 +104,7 @@ export const ExportTab = (props) => {
                 </Box>
               )}
             </LabeledList.Item>
-            <LabeledList.Item label="Hardlimit for the log archive (0 = inf. to 50000)">
+            <LabeledList.Item label="Log archive line limit (0 = no limit, up to 50000)">
               <NumberInput
                 tickWhileDragging
                 width="5em"
@@ -157,7 +157,7 @@ export const ExportTab = (props) => {
         </>
       )}
       <LabeledList>
-        <LabeledList.Item label="Export round start (0 = curr.) / end (0 = dis.)">
+        <LabeledList.Item label="Rounds to export: from (0 = current) to (0 = no range)">
           <Stack align="center">
             {game.databaseBackendEnabled ? (
               <>
@@ -220,7 +220,7 @@ export const ExportTab = (props) => {
             </Stack.Item>
           </Stack>
         </LabeledList.Item>
-        <LabeledList.Item label="Amount of lines to export (0 = inf.)">
+        <LabeledList.Item label="Lines to export (0 = all)">
           <NumberInput
             tickWhileDragging
             width="5em"
@@ -238,7 +238,7 @@ export const ExportTab = (props) => {
           />
         </LabeledList.Item>
         {!game.databaseBackendEnabled && (
-          <LabeledList.Item label="Totally stored messages">
+          <LabeledList.Item label="Messages stored">
             <Box>{chatRenderer.getStoredMessages()}</Box>
           </LabeledList.Item>
         )}
@@ -267,7 +267,7 @@ export const ExportTab = (props) => {
         <Stack.Item grow mt={0.15}>
           <Button
             icon="save"
-            tooltip="Export current tab history into HTML file"
+            tooltip="Save the current tab's chat log to an HTML file"
             onClick={() =>
               chatRenderer.saveToDisk(
                 settings.logLineCount,
@@ -284,7 +284,7 @@ export const ExportTab = (props) => {
         <Stack.Item mt={0.15}>
           <Button.Confirm
             icon="trash"
-            tooltip="Erase current tab history"
+            tooltip="Clear the messages shown in the chat box"
             onClick={() => chatRenderer.clearChat()}
           >
             Clear chat
@@ -295,7 +295,7 @@ export const ExportTab = (props) => {
             <Button.Confirm
               disabled={purgeButtonText === 'Purged!'}
               icon="trash"
-              tooltip="Erase current tab history"
+              tooltip="Erase the stored message archive (the saved log used for export)"
               color="red"
               confirmIcon="trash"
               confirmColor="red"

@@ -14,10 +14,6 @@
 	var/list/saved_vars
 	/// var name -> codec path, from state_codecs().
 	var/list/codecs
-	/// var name -> encoded pristine value, for list vars of latent-safe types (null otherwise).
-	var/list/list_baseline
-	/// List vars whose Initialize() result is not a stable per-type baseline.
-	var/list/nondeterministic_list_vars
 
 GLOBAL_LIST_EMPTY(state_schemas)
 
@@ -73,7 +69,6 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	if(isatom(D))
 		schema.saved_vars += OP_KEY_CAP_STATE
 	schema.codecs = D.state_codecs()
-	schema.nondeterministic_list_vars = D.state_nondeterministic_list_vars()
 	GLOB.state_schemas[D.type] = schema
 	return schema
 
@@ -112,22 +107,16 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	var/flags = NONE
 	/// Reasons the call failed; null when it succeeded.
 	var/list/errors
-	/// Serialize: the datum's OM handle -> child ID for every atom in the subtree.
-	var/list/ids
-	/// Materialize: child ID -> the atom's OM handle.
+	/// Serialize: the datum's handle -> child ID for every atom in the subtree.
+	var/alist/ids
+	/// Materialize: child ID -> the atom's handle.
 	var/list/by_id
 	/// Materialize: list(target, blob) pairs whose vars are applied once the tree exists.
 	var/list/pending
-	/// The root is latent-safe: list vars of the whole subtree compare against pristine instances.
-	var/latent_root = FALSE
 
 /datum/state_context/New(flags)
 	..()
 	src.flags = flags
-
-/// The id tables hold every atom the call touched as keys. A qdel'd context
-/// waits in the GC queue, so drop them now or those atoms carry a hidden
-/// reference (collapse's refcount check would see an outside holder).
 
 /datum/state_context/proc/refuse(reason)
 	LAZYADD(errors, reason)
@@ -140,10 +129,8 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	if(!istype(D) || QDELETED(D))
 		refuse("[D] is not a live datum")
 		return null
-	ids = list()
-	ids[ref_token(D)] = ""
-	var/atom/movable/movable = D
-	latent_root = istype(movable) && latent_type_safe(movable.type)
+	ids = alist()
+	ids[handle_of(D)] = ""
 	if((flags & STATE_CONTENTS) && isatom(D))
 		assign_ids(D, "")
 	. = serialize_datum(D, flags)
@@ -155,7 +142,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	for(var/atom/movable/child as anything in state_children(A))
 		index++
 		var/id = prefix == "" ? "[index]" : "[prefix].[index]"
-		ids[ref_token(child)] = id
+		ids[handle_of(child)] = id
 		assign_ids(child, id)
 
 /// Serializes one datum: type, version, delta, and (per flags) contents.
@@ -171,14 +158,10 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	var/list/blob = list()
 	blob[STATE_KEY_TYPE] = "[D.type]"
 	blob[STATE_KEY_VERSION] = D.state_version
-	// A declared latent generator (starts_with) resolves into entries before the delta is taken:
-	// resolving clears the generator, and a delta read first saved the generator as a var, so the
-	// copy came back with the generator restored but not declared (neither latent nor real, and
-	// Destroy() reported it as unreleased contents).
 	var/datum/ledger/L
 	if((flags & STATE_CONTENTS) && isatom(D))
 		var/atom/resolving = D
-		L = resolving.containment_ledger() || (resolving.has_latent() ? dq_ledger(resolving) : null)
+		L = resolving.containment_ledger()
 	var/list/delta = encode_delta(D, schema)
 	if(length(delta))
 		blob[STATE_KEY_VARS] = delta
@@ -197,26 +180,17 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			var/list/child_blob = serialize_datum(child, flags)
 			if(!child_blob)
 				return null
-			var/list/record = L?.entries[child]
+			var/list/record = L?.entries[slot_known(child)]
 			if(record && record[LEDGER_E_SLOT] != L.default_id)
 				child_blob[STATE_KEY_SLOT] = record[LEDGER_E_SLOT]
 			children += list(child_blob)
 		blob[STATE_KEY_CONTENTS] = children
-		if(L?.latent_total)
-			var/list/latent = list()
-			for(var/datum/latent_entry/entry as anything in L.latent_list())
-				var/list/encoded = list("type" = "[entry.path]", "count" = entry.count, "slot" = entry.slot)
-				if(entry.blob)
-					encoded["state"] = entry.blob
-				latent += list(encoded)
-			blob[STATE_KEY_LATENT] = latent
 	return errors ? null : blob
 
 /datum/state_context/proc/encode_delta(datum/D, datum/state_schema/schema)
 	var/list/delta = list()
 	var/list/excluded = D.state_exclude()
 	var/list/variant = D.state_variant_baseline()
-	var/latent = latent_root && ismovable(D)
 	for(var/name in schema.saved_vars)
 		if(name in excluded)
 			continue
@@ -246,59 +220,8 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 				continue
 		else
 			encoded = encode_value(value, "[D.type].[name]")
-		if(islist(value) && list_matches_baseline(D, schema, name, encoded, latent))
-			continue
 		delta[name] = encoded
 	return delta
-
-/// Lists have no usable initial(), so other types save every list var that is
-/// set (as the pre-L1 serializer did). In a latent-safe subtree a list matches
-/// the pristine instance's value, and an empty list matches an unset one.
-/datum/state_context/proc/list_matches_baseline(datum/D, datum/state_schema/schema, name, encoded, latent)
-	if(!latent)
-		return FALSE
-	var/list/L = D.vars[name]
-	var/list/baselines = list_baseline_of(D.type)
-	var/baseline = baselines[name]
-	if(isnull(baseline))
-		return !length(L)
-	return state_canonical(baseline) == state_canonical(encoded)
-
-/// Encoded list vars of a pristine instance of `path`, made once and cached on its schema.
-/datum/state_context/proc/list_baseline_of(path)
-	var/datum/state_schema/schema = GLOB.state_schemas[path]
-	if(schema?.list_baseline)
-		return schema.list_baseline
-	var/list/baseline = pristine_lists(path)
-	schema = GLOB.state_schemas[path]
-	schema.list_baseline = baseline
-	return baseline
-
-/// Encoded list vars of a fresh instance of `path`, for latent-safe types.
-/datum/state_context/proc/pristine_lists(path)
-	. = list()
-	var/datum/probe = state_new_unmaterialized(path, null) // sandboxed: no world registration (L2)
-	var/datum/state_context/probe_ctx = new(NONE)
-	probe_ctx.ids = list()
-	var/datum/state_schema/schema = state_schema_for(probe)
-	for(var/name in schema.saved_vars)
-		// These lists can vary per instance at Initialize(): atom_colours by a
-		// flavour colour promoted by /atom/Initialize() (C5), and whatever a type
-		// declares in state_nondeterministic_list_vars() (random scrap
-		// composition, generated sprite-state tables). A baseline sampled from
-		// one instance would swallow every other instance that matched it, and a
-		// restored copy would then re-roll. Skipping falls back to "matches if empty".
-		if(name == OP_KEY_CAP_STATE || name == "atom_colours" || (name in schema.nondeterministic_list_vars))
-			continue
-		var/value = probe.vars[name]
-		if(!islist(value))
-			continue
-		var/encoded = probe_ctx.encode_value(value, "[path].[name]")
-		if(!probe_ctx.errors)
-			.[name] = encoded
-		probe_ctx.errors = null
-	spent(probe_ctx)
-	spent(probe)
 
 /// Encodes one value. `where` names the var for error messages.
 /datum/state_context/proc/encode_value(value, where)
@@ -322,7 +245,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			rsc_path = copytext(rsc_path, length("icons/gen/") + 1)
 		return list(STATE_WRAP_RESOURCE = rsc_path)
 	if(isdatum(value))
-		var/value_handle = ids && ref_token(value)
+		var/value_handle = ids && handle_of(value)
 		if(value_handle && (value_handle in ids))
 			return list(STATE_WRAP_CHILD = ids[value_handle])
 		var/list/registry = state_registry_id(value)
@@ -429,7 +352,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	if(path != D.type)
 		refuse("blob is a [path], target is a [D.type]")
 		return FALSE
-	by_id[""] = ref_token(D)
+	by_id[""] = handle_of(D)
 	pending += list(list(D, blob))
 	if(isatom(D))
 		create_children(D, blob, "")
@@ -442,7 +365,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	if(!path)
 		return null
 	var/datum/D = ispath(path, /atom) ? new path(loc) : new path
-	by_id[id] = ref_token(D)
+	by_id[id] = handle_of(D)
 	pending += list(list(D, blob))
 	if(isatom(D))
 		create_children(D, blob, id)
@@ -453,7 +376,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	if(!(flags & STATE_CONTENTS) || !islist(blob[STATE_KEY_CONTENTS]))
 		return
 	// Deleting a removed thing can spill its own contents into A (a uniform's
-	// DECLARE_REF(..., SPILL_LIST) drops its attached tie), so repeat until nothing
+	// an owns_many() relation drops its attached tie), so repeat until nothing
 	// Initialize made is left; the blob's children are not created yet.
 	var/list/removed = list()
 	var/list/batch
@@ -474,11 +397,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/value = A.vars[name]
 			if(isdatum(value) && (value in removed))
 				A.vars[name] = null // ALLOW(api): state serializer: restores saved vars
-	// The blob's latent entries replace whatever the holder declared at init.
-	if(A?.latent_contents_enabled())
-		A.latent_generator_clear()
-		A.set_latent_declared(FALSE)
-		A.containment_ledger()?.latent_clear()
 	var/index = 0
 	for(var/list/child_blob as anything in blob[STATE_KEY_CONTENTS])
 		index++
@@ -486,15 +404,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		var/atom/movable/child = create_tree(child_blob, A, child_id)
 		var/slot = child_blob[STATE_KEY_SLOT]
 		if(slot && child && child.loc == A)
-			var/datum/ledger/L = dq_ledger(A)
-			if(L?.def_by_id(slot) && L.entries[child])
+			var/datum/ledger/L = ledger_probe(A)
+			if(L?.def_by_id(slot) && L.entries[slot_known(child)])
 				L.reslot(child, slot)
 			else
 				refuse("[A.type] has no slot [slot]")
-	for(var/list/encoded as anything in blob[STATE_KEY_LATENT])
-		var/path = text2path(encoded["type"])
-		if(!path || !A.latent_add(path, encoded["count"], encoded["state"], encoded["slot"]))
-			refuse("[A.type] refused latent entry [encoded["type"]]")
 
 /// Applies vars (and legacy component blobs) everywhere, then runs state_post_apply() children first.
 /datum/state_context/proc/finish_tree()
@@ -661,7 +575,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 					if(!(inner in by_id))
 						refuse("child [inner] is not in the subtree")
 						return null
-					return resolve_token(by_id[inner])
+					return handle_get(by_id[inner])
 				if(STATE_WRAP_REGISTRY)
 					var/found = state_registry_lookup(inner)
 					if(!found)
@@ -698,7 +612,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /proc/state_children(atom/A)
 	// Peek only: a holder that was never used still has no ledger, and reading
 	// its children for serialization must not be what creates one.
-	var/datum/ledger/L = dq_ledger_peek(A)
+	var/datum/ledger/L = ledger_peek(A)
 	return L ? L.ordered() : A.contents
 
 /proc/state_registry_adapter()

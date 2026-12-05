@@ -2,7 +2,7 @@
  * Which compiler produced the conventional `<project>.dmb/.rsc` pair in the tree.
  *
  * Juke decides that the DM target is up to date from output mtimes alone, and a native build publishes the same file
- * names DreamMaker does, so a plain `build.sh dm` after `DQ_COMPILER=native build.sh dm` used to treat the native pair
+ * names DreamMaker does, so a plain `build.sh dm` after `DM_COMPILER=native build.sh dm` used to treat the native pair
  * as its own. Every compile records the backend that wrote the pair in `<project>.dmb.compiler`; the byond target
  * only counts the pair as up to date when that record names byond.
  */

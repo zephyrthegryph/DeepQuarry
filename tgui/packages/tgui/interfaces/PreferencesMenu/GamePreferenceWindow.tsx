@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Stack } from 'tgui-core/components';
-
+import type { PreferencesMenuActions } from '../generated/PreferencesMenu';
 import { GamePreferencesSelectedPage, type PreferencesMenuData } from './data';
 import { GamePreferencesPage } from './GamePreferencesPage';
 // import { KeybindingsPage } from './KeybindingsPage';
@@ -11,11 +11,17 @@ import { GamePreferencesPage } from './GamePreferencesPage';
 export const GamePreferenceWindow = (props: {
   startingPage?: GamePreferencesSelectedPage;
 }) => {
-  const { act, data } = useBackend<PreferencesMenuData>();
+  const { act, data } = useBackend<
+    PreferencesMenuData,
+    PreferencesMenuActions
+  >();
 
   const [currentPage, setCurrentPage] = useState(
     props.startingPage ?? GamePreferencesSelectedPage.Settings,
   );
+
+  // The Game Options tab on show: the window refits its width and height to each tab's content (Window fitKey).
+  const [category, setCategory] = useState('');
 
   let pageContents;
 
@@ -24,14 +30,22 @@ export const GamePreferenceWindow = (props: {
     //   pageContents = <KeybindingsPage />;
     //   break;
     case GamePreferencesSelectedPage.Settings:
-      pageContents = <GamePreferencesPage />;
+      pageContents = (
+        <GamePreferencesPage category={category} setCategory={setCategory} />
+      );
       break;
     // default:
     //   exhaustiveCheck(currentPage);
   }
 
   return (
-    <Window title="Game Preferences" width={920} height={770}>
+    <Window
+      hideStatus
+      title="Game Preferences"
+      width={560}
+      height={520}
+      fitKey={category}
+    >
       <Window.Content>
         <Stack vertical fill>
           {/* <Stack.Item>

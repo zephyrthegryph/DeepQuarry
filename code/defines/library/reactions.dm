@@ -19,8 +19,7 @@
 #define RELK_LISTENER 5
 /// join(): the holder (a system) has members.
 #define RELK_MEMBER 6
-/// after() with a key: the pending timer of that key.
-#define RELK_TIMER 7
+// 7 was the pending timer of an after() key; keyed timers live in the owner's record now (rec.timer_keys, code/engine/time/timers.dm).
 /// The holder holds a thing inside itself (source count = holders that keep it there).
 #define RELK_CONTAINED 8
 
@@ -45,11 +44,6 @@
 #define RX_ENROL_SOURCE "rx_enrol"
 /// Deciseconds an urgent crossing may wait for the kernel's U phase before it counts as a breach.
 #define RX_URGENT_DEADLINE 2
-
-/// Deepest chain of notices published from inside a delivery before the rest is dropped (a loop).
-#define RX_NOTICE_LIMIT 500
-/// How deep read-back notices may be answered inside one another (publish(), rx_answer_notice()).
-#define RX_ANSWER_DEPTH 16
 
 // ---- guard keys: before_op(GUARD_X, handler) / guard(E, GUARD_X, ...) (code/datums/reactions/guard.dm) ----
 // "May this proceed?" for what is not an operation; they replace the om before/* veto events. A real operation
@@ -96,4 +90,4 @@
 /// (a READS_AS accessor in its generated reads) recomputes first (publish_key_changed(), code/engine/stats/recompute.dm).
 #define PUBLISH_CHANGE(E, KEY) publish_key_changed(E, KEY)
 
-/// WANTS(E, TYPE) and PUBLISH(E, token, ...) are the engine's (code/defines/engine/declare/actions.dm); the legacy PUBLISH is PUBLISH_LEGACY.
+/// WANTS(E, TYPE) and PUBLISH(E, token, ...) are the engine's (code/defines/engine/declare/actions.dm);.

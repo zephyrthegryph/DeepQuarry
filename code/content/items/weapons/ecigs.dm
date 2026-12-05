@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 			to_chat(user, span_notice("You insert [I] into [src]."))
 	return OP_OK
 
-/// Using it in the hand switches it on or off; the click ends here (dq_hc_items b_ecig_toggles... needs it on after one use).
+/// Using it in the hand switches it on or off; the click ends here (hc_items b_ecig_toggles... needs it on after one use).
 /obj/item/clothing/mask/smokable/ecig/proc/toggled(datum/act/op/A)
 	var/mob/user = A.actor
 	if(active)
@@ -197,10 +197,6 @@ CAPABILITIES(/obj/item/reagent_containers/ecig_cartridge)
 	. += "The cartridge has [reagents.total_volume] units of liquid remaining."
 
 //flavours
-/obj/item/reagent_containers/ecig_cartridge/blank
-	name = "ecigarette cartridge"
-	desc = "A small metal cartridge which contains an atomizing coil."
-
 /obj/item/reagent_containers/ecig_cartridge/blanknico
 	name = "flavorless nicotine cartridge"
 	desc = "A small metal cartridge which contains an atomizing coil and a solution to be atomized. The label says you can add whatever flavoring agents you want."

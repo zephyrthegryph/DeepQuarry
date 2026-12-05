@@ -41,7 +41,7 @@ CAPABILITIES(/obj/structure/droppod_door)
 	var/mob/user = A.actor
 	if(deploying) return TRUE
 	deploying = TRUE
-	to_chat(user, span_danger("You prime the explosive bolts. Better get clear!"))
+	to_chat(user, span_danger("You prime the explosive bolts. Better get clear!"), type = MESSAGE_TYPE_WARNING)
 	after(src, 3 SECONDS, PROC_REF(deploy))
 	return TRUE
 
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/structure/droppod_door)
 
 	deploying = FALSE
 	deployed = TRUE
-	visible_message(span_danger("The explosive bolts on \the [src] detonate, throwing it open!"))
+	visible_message(span_danger("The explosive bolts on \the [src] detonate, throwing it open!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_BANG, extrarange = 5)
 
 	// This is shit but it will do for the sake of testing.
@@ -70,11 +70,11 @@ CAPABILITIES(/obj/structure/droppod_door)
 
 	// Destroy turf contents.
 	for(var/obj/O in turf_contents_of_type(origin, /obj))
-		if(!O.simulated)
+		if(!atom_rules_of(O).simulated)
 			continue
 		spent(O) //crunch
 	for(var/obj/O in turf_contents_of_type(T, /obj))
-		if(!O.simulated)
+		if(!atom_rules_of(O).simulated)
 			continue
 		spent(O) //crunch
 

@@ -65,7 +65,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 /obj/structure/cult/pylon/proc/pylonhit(damage)
 	if(!isbroken)
 		if(prob(1+ damage * 5))
-			visible_message(span_danger("[shatter_message]"))
+			visible_message(span_danger("[shatter_message]"), chat_type = MESSAGE_TYPE_INFO)
 			playsound(src,shatter_sound, 75, 1)
 			set_isbroken(TRUE)
 			set_density(FALSE)
@@ -175,4 +175,4 @@ CAPABILITIES(/obj/effect/gateway/active)
 
 	var/mob/living/M = A
 
-	to_chat(M, span_danger("Walking into \the [src] is probably a bad idea, you think."))
+	to_chat(M, span_danger("Walking into \the [src] is probably a bad idea, you think."), type = MESSAGE_TYPE_WARNING)

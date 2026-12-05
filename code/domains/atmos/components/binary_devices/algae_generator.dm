@@ -3,16 +3,16 @@
 	desc = "An oxygen generator using algae to convert carbon dioxide to oxygen."
 	icon = 'icons/obj/machines/algae_vr.dmi'
 	icon_state = "algae-off"
-	circuit = /obj/item/circuitboard/algae_farm
+	circuit = VARIANT(/obj/item/circuitboard/algae_farm)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
 	//power_rating = 7500			//7500 W ~ 10 HP
 	pipe_flags = PIPING_DEFAULT_LAYER_ONLY|PIPING_ONE_PER_TURF
 
-	var/list/stored_material =  list(MAT_ALGAE = 0, MAT_GRAPHITE = 0) // ALLOW(instance_list): d: edited in place per instance (5 writers)
+	var/list/stored_material
 	// Capacity increases with matter bin quality
-	var/list/storage_capacity = list(MAT_ALGAE = 10000, MAT_GRAPHITE = 10000) // ALLOW(instance_list): d: edited in place per instance (1 writers)
+	var/list/storage_capacity
 	// Speed at which we convert CO2 to O2.  Increases with manipulator quality
 	var/moles_per_tick = 1
 	// Power required to convert one mole of CO2 to O2 (this is powering the grow lights).  Improves with capacitors
@@ -33,11 +33,14 @@
 
 
 CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
+	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
+	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(configure_outlet))
 	configure(uses_power(channel = EQUIP, idle = 100, active = 5000))
 	owns_one(nameof(internal), /datum/gas_mixture, starts = /datum/gas_mixture, starts_args = NO_LOC)
 	interface("AlgaeFarm")
+	ui_shape(usePower = int(), materials = list_of(row(name = schema_text(), display = schema_text(), qty = num(), max = num(), percent = num())), last_flow_rate = num(), last_power_draw = num(), inputDir = schema_text(), outputDir = schema_text(), input = nullable(row(pressure = num(), name = schema_text(), percent = num(), moles = num())), output = nullable(row(pressure = num(), name = schema_text(), percent = num(), moles = num())), errorText = nullable(schema_text()))
 	part_replacement()
 	gas_watch(air = nameof(air1), changed = PROC_REF(gas_changed), mask = GAS_DEPENDENCY_COMPOSITION)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(farm_step)), when = nameof(working))
@@ -178,7 +181,6 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 
 /obj/machinery/atmospherics/binary/algae_farm/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["panelOpen"] = panel_open
 	data["last_flow_rate"] = last_flow_rate
 	data["last_power_draw"] = last_power_draw
 	data["usePower"] = use_power
@@ -205,6 +207,8 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	data["inputDir"] = dir2text(GLOB.reverse_dir[dir])
 	data["outputDir"] = dir2text(dir)
 
+	data["input"] = null
+	data["output"] = null
 	if(air1 && network1 && node1)
 		data["input"] = list(
 			"pressure" = air1.return_pressure(),
@@ -296,17 +300,24 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	stack_type = /obj/item/stack/material/algae
 	icon_colour = "#557722"
 	shard_type = SHARD_STONE_PIECE
-	density = 10 // weight renamed to density.
-	hardness = 10
+	weight = 10 // weight renamed to density.
+	strength = 10
 	sheet_singular_name = "sheet"
 	sheet_plural_name = "sheets"
 	supply_conversion_value = 0.25
 
 /obj/item/stack/material/algae
 	name = "algae sheet"
+	desc = "Sheets of pressed algae, the feedstock of the algae farm that turns carbon dioxide into oxygen."
 	icon_state = "sheet-uranium"
 	color = "#557722"
 	default_type = MAT_ALGAE
 
 /obj/item/stack/material/algae/ten
 	amount = 10
+
+/obj/machinery/atmospherics/binary/algae_farm/proc/build_storage_capacity()
+	return list(MAT_ALGAE = 10000, MAT_GRAPHITE = 10000)
+
+/obj/machinery/atmospherics/binary/algae_farm/proc/build_stored_material()
+	return list(MAT_ALGAE = 0, MAT_GRAPHITE = 0)

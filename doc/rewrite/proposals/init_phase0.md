@@ -33,7 +33,7 @@ Row counts are `init_lines` rows unless marked `w` (`world_reads`). `A` = file:l
 
 | Owner (rows) | Where | What it sets | Who reads it | Home (section 3) |
 |---|---|---|---|---|
-| `/atom` (17) | `code/game/atom/atoms_initializing_EXPENSIVE.dm:68` | 2 proc pragmas (`SHOULD_NOT_SLEEP`, `SHOULD_CALL_PARENT`); the double-init guard, `flags`/`flags_1` bits, the `lifecycle_decls_init`/`caps_init` calls; `add_atom_colour` and `atom_integrity = max_integrity`; a **commented-out** light block (3 rows: `if`, `update_light`, `expr`) | everything | pragmas to S1; dead block deleted (3); colour and integrity to F5 (4); the other 8 are the chain itself: roots (R1) |
+| `/atom` (17) | `code/content/atom/atom_initialization.dm:68` | 2 proc pragmas (`SHOULD_NOT_SLEEP`, `SHOULD_CALL_PARENT`); the double-init guard, `flags`/`flags_1` bits, the `lifecycle_decls_init`/`caps_init` calls; `add_atom_colour` and `atom_integrity = max_integrity`; a **commented-out** light block (3 rows: `if`, `update_light`, `expr`) | everything | pragmas to S1; dead block deleted (3); colour and integrity to F5 (4); the other 8 are the chain itself: roots (R1) |
 | `/atom/movable`, `/obj`, `/turf` (1 each) | `atoms_movable.dm:34`, `micro_structures.dm:399`, `turf.dm:107` | `*_instance_setup()`, one call shared with the `table_initialize()` path | the instance | roots (R1) |
 | `/datum/controller/global_vars` (13) | `code/controllers/globals.dm:45` | the global-init walk (`call(src, I)()`), the benchmark `#if` notes, WARNINGs | boot | root (R1): it is the boot step that makes `GLOB`, it runs before any type table exists |
 | `/datum/decl` (2) | `code/datums/repositories/decls.dm:66` | `SHOULD_CALL_PARENT`, `SHOULD_NOT_SLEEP` | none | pragmas (S1) |
@@ -119,7 +119,7 @@ re-derives them.
 3. **Existing forms, mobs** (E1-E4, E6 for observer, robot, blob, AI, mob, human-untouched): 77 rows in the heaviest files. One lane per file family; tests exist for
    ghosting, borg creation, AI core, blob overmind. The ghost conversion changes callers of `new /mob/observer/dead(M)` (codemod `tools/dx/codemods/ctor_args.py`).
 4. **Existing forms, objects** (E3, E5, E7-E12, E14): about 30 rows, mostly one-liners.
-5. **New forms** N1, N2, N3 (20 rows): engine lane, each with its own `dq_lifeform_*_tests.dm` file, then the callers.
+5. **New forms** N1, N2, N3 (20 rows): engine lane, each with its own `lifeform_*_tests.dm` file, then the callers.
 6. **Ratchet**: each landing runs `analyze baseline --update --lint init`. The target is an `init_lines` baseline of **0** and `world_reads` of 0; R1 is the only path that keeps a
    row, by the list, never by annotation.
 

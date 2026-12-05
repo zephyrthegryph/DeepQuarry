@@ -172,7 +172,7 @@
 	var/profile_id = agent_red_profile(context?["agent_faction"])
 	context["profile_id"] = profile_id
 	..()
-	contract.red_contract = TRUE
+	contract.set_red_contract(TRUE)
 	contract.personal_reputation_reward = 60
 	contract.deadline_duration = 35 MINUTES
 	contract.offer_context["profile_id"] = profile_id
@@ -231,13 +231,13 @@
 			return "general_manufactured"
 		if(REPUTATION_FACTION_SOLGOV)
 			return "medical_goods"
-		if(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_VEYMED)
+		if(REPUTATION_FACTION_VEYMED)
 			return "medical_goods"
 		if(REPUTATION_FACTION_ECLIPSE, REPUTATION_FACTION_SYNDICATE)
 			return "research_goods"
 		if(REPUTATION_FACTION_TALON)
 			return "frontier_salvage"
-		if(REPUTATION_FACTION_WORKERS_UNION)
+		if(REPUTATION_FACTION_WORKERS_UNION, REPUTATION_FACTION_XION)
 			return "engineering_goods"
 	return "general_manufactured"
 

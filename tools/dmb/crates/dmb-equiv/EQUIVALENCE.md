@@ -19,7 +19,7 @@ Exit 0 = equivalent, 1 = different, 2 = usage/decode error. The text report
 groups differences by category (`kind.family`) with readable paths; `--json`
 writes the same counts and examples. `--all` lists every unexplained difference (no example cap) in both outputs. `--ignore-order` moves every table order (class, proc, variable-name) from the count to the `ordering` note, for native-vs-DreamMaker runs (user ruling 2026-10-21; runtime dumps were identical). Retained-vs-fresh checks keep orders strict. Library: `dmb_equiv::compare_bytes`,
 `compare_dmbs`, `assert_equivalent_bytes` (used by dmbc's six-session tests).
-DeepQuarry (58 MB DMB + 224 MB RSC) compares in about 5-12 s.
+FluffStation (58 MB DMB + 224 MB RSC) compares in about 5-12 s.
 
 ## Canonical form
 
@@ -125,7 +125,7 @@ byte-identical in the native compiler instead (`dreammaker_shapes` tests in `dm-
 0 now; the unit-test dme is at 6 differences from one cause, an untyped receiver naming a member declared on several types (147 at the start of the global-order lane). `proc.global_init_order` is proved: native reproduces
 DreamMaker's initializer order (`dmbc/src/startup_order.rs`), checked here because initializers that run code can observe each other.
 The checker drops code no branch reaches (entry, branch targets and fallthrough until `Ret`/`End`/`Jmp`). `dump-vars FILE --full` prints each record's
-kind and value; `DQ_DUMP_GLOBAL_ORDER=FILE` makes dmbc write its computed order and ledger.
+kind and value; `DUMP_GLOBAL_ORDER=FILE` makes dmbc write its computed order and ledger.
 
 ## Path map (file moves)
 
@@ -145,7 +145,7 @@ checker's verdict matched DreamDaemon in every run (45 + 33 + 2).
 | Class table | yes (`order.type_table`) | `typesof(/datum)`/`typesof(/atom)` output follows table order, including builtin types |
 | Named procs in the proc table | yes (`order.proc_table`) | `typesof(/datum/mid/proc)` follows proc-table order; anonymous bodies are unreachable this way and excluded |
 | StringID order of declared variable names | yes (`order.var_name_strings`) | `vars` and `global.vars` iterate by name StringID (permuting user strings reorders them) |
-| Builtin string prefix (through `pixloc`, 356 strings in 516.1687) | yes, positional (`string_prefix`) | permuting any of them stops `world/New` from running; strings from 356 on (BLIND..., which Dream Maker itself shifts in DeepQuarry) permute freely |
+| Builtin string prefix (through `pixloc`, 356 strings in 516.1687) | yes, positional (`string_prefix`) | permuting any of them stops `world/New` from running; strings from 356 on (BLIND..., which Dream Maker itself shifts in FluffStation) permute freely |
 | Proc/verb lists inside a type | yes (inside the type record) | definition precedence (FORMAT.md "Procedure membership lists"); verbs list order |
 | Map objects per cell | yes | creation order |
 | Equal-content RSC aliases | yes (`rsc.rsc_alias_order`) | resource-to-text returns the first inserted alias (FORMAT.md) |
@@ -174,14 +174,14 @@ reports those as `order.*` differences; they are real behaviour differences.
   proc and string permutations report only `order.*`; one changed default, one
   changed opcode, one changed string, and an edit inside a renumbered world are
   each reported as exactly one difference at the right path/statement.
-* DeepQuarry native build and Dream Maker build: self = equivalent;
+* FluffStation native build and Dream Maker build: self = equivalent;
   `permute --tables safe` = equivalent (several seeds); `--tables all` reports
   only `order.*` and `string_prefix`.
 * dmbc `six_session` tests assert retained-vs-fresh equivalence (13 pass).
 
-## Native vs Dream Maker baseline (DeepQuarry test build)
+## Native vs Dream Maker baseline (FluffStation test build)
 
-`baseline/dm-vs-native-deepquarry.json`: Dream Maker 516.1687 (`-DCBT
+`baseline/dm-vs-native-fluffstation.json`: Dream Maker 516.1687 (`-DCBT
 -DCIBUILDING -DCITESTING -DDEBUG`) vs native dmbc from `dmb/takeover` 4e53b4badd
 on the takeover baseline source. 147,854 differences (the old structural
 comparator reported 0.5-1.9M, mostly ID/order noise):

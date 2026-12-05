@@ -158,10 +158,10 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 			"department" = DEPARTMENT_ENGINEERING,
 			"machine_kind" = "supermatter",
 			"station_machine" = stationcrystal && (z in using_map.station_levels),
-			"machine_id" = ref_token(src),
+			"machine_id" = handle_of(src),
 			"metrics" = list("eer" = -1, "integrity" = 0),
 			"detail" = "Supermatter telemetry ended",
-		), "supermatter-destroyed:[ref_token(src)]:[world.time]", src)
+		), "supermatter-destroyed:[handle_text(handle_of(src))]:[world.time]", src)
 	..()
 
 /obj/machinery/power/supermatter/proc/get_status()
@@ -250,9 +250,12 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 			continue
 
 		mob.status_at_least(STAT_WEAKENED, DETONATION_MOB_CONCUSSION)
-		to_chat(mob, span_danger("An invisible force slams you against the ground!"))
+		to_chat(mob, span_danger("An invisible force slams you against the ground!"), type = MESSAGE_TYPE_WARNING)
 
-	// Effect 2: Z-level wide electrical pulse
+	// Effect 2: Z-level wide electrical pulse. The APCs fail one a tick, not all in this one: every machine of an area whose APC fails
+	// recomputes its power at that tick's drain, and the station's APCs failing together held three ticks of 7.6 s each
+	// (station_explosion bench, trigger=supermatter). Each APC's draw (overload, outage length) is rolled here, as before.
+	var/apc_delay = 0
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(!(A.z in affected_z))
 			continue
@@ -262,10 +265,12 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 			A.overload_lighting()
 		// Causes the APCs to go into system failure mode.
 		var/random_change = rand(100 - DETONATION_SHUTDOWN_RNG_FACTOR, 100 + DETONATION_SHUTDOWN_RNG_FACTOR) / 100
-		if(A.is_critical)
-			A.energy_fail(round(DETONATION_SHUTDOWN_CRITAPC * random_change))
+		var/outage = round((A.is_critical ? DETONATION_SHUTDOWN_CRITAPC : DETONATION_SHUTDOWN_APC) * random_change)
+		if(!apc_delay)
+			A.energy_fail(outage)
 		else
-			A.energy_fail(round(DETONATION_SHUTDOWN_APC * random_change))
+			after(A, apc_delay, TYPE_PROC_REF(/obj/machinery/power/apc, energy_fail), key = "sm_pulse_fail", with = list(outage))
+		apc_delay += 1 TICK
 
 	// Effect 3: Break solar arrays
 	for(var/obj/machinery/power/solar/S in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -317,22 +322,20 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	if(damage > emergency_point)
 		alert_msg = emergency_alert + alert_msg
 		lastwarning = REALTIMEOFDAY - WARNING_DELAY * 4
-		// /obj/machinery/firealarm was deleted with ZAS fire_alarm.dm;
-		// the critalarm/engalarm sound loops are gone. Just track the warn flag
-		// so subsequent ticks don't re-trigger; alarm audio comes back if a LINDA
-		// equivalent is wired later.
 		if(!critwarn)
+			for(var/obj/machinery/firealarm/FA as anything in engineering_fire_alarms())
+				FA.set_sm_alarm("crit", TRUE)
 			critwarn = TRUE
 		safe_warned = FALSE
 	else if(damage > 0 && damage >= damage_archived) // The damage is still going up
-		// firealarm machinery deleted; preserve the engineering light
-		// alert but skip the alarm sound loop.
 		if(!engwarn)
 			if(src.z in using_map.station_levels)
-				for(var/area/our_area in world)
-					if(istype(our_area, /area/engineering))
-						for(var/obj/machinery/light/L in our_area)
+				for(var/type, area in GLOB.areas_by_type)
+					if(istype(area, /area/engineering))
+						for(var/obj/machinery/light/L in area)
 							L.set_alert_engineering()
+				for(var/obj/machinery/firealarm/FA as anything in engineering_fire_alarms())
+					FA.set_sm_alarm("eng", TRUE)
 			engwarn = TRUE
 		safe_warned = FALSE
 		alert_msg = warning_alert + alert_msg
@@ -513,10 +516,10 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 			"department" = DEPARTMENT_ENGINEERING,
 			"machine_kind" = "supermatter",
 			"station_machine" = stationcrystal && (z in using_map.station_levels),
-			"machine_id" = ref_token(src),
+			"machine_id" = handle_of(src),
 			"metrics" = telemetry_metrics,
 			"detail" = "Supermatter telemetry reported [round(power)] Relative EER at [round(get_integrity())]% integrity",
-		), "supermatter-telemetry:[ref_token(src)]:[world.time]", src)
+		), "supermatter-telemetry:[handle_text(handle_of(src))]:[world.time]", src)
 
 /// The look (the draw sweep: from its layers).
 /obj/machinery/power/supermatter/draw(datum/look/look)
@@ -526,9 +529,10 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 /obj/machinery/power/supermatter/proc/countdown()
 	if(!final_countdown)
-		// firealarm machinery deleted; flag the warning state without
-		// triggering the deleted alarm sound loop.
 		if(!causalitywarn)
+			if(src.z in using_map.station_levels)
+				for(var/obj/machinery/firealarm/FA as anything in engineering_fire_alarms())
+					FA.set_sm_alarm("causality", TRUE)
 			causalitywarn = TRUE
 
 	if(!(src.z in using_map.station_levels)) // SM Global Warn Fix; Is our location the same as the station? If no, then we're not going to use a stabilization field.
@@ -582,7 +586,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You reach out and touch %T%. Everything starts burning and all you can hear is ringing. Your last thought is \"That was not a wise decision.\"")), \
 		MSG_OTHERS(span_warning("%U% reaches out and touches %T%, inducing a resonance... %Their% body starts to glow and bursts into flames before flashing into ash.")), \
-		MSG_BLIND(span_warning("You hear an uneartly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat.")))
+		MSG_BLIND(span_warning("You hear an uneartly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat.")), chat_type = MESSAGE_TYPE_WARNING)
 
 	Consume(user)
 	return OP_OK
@@ -612,7 +616,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	act_message(user, src, MSG_SELF(span_danger("You touch %I% to %T% when everything suddenly goes silent.\"") + "\n" + span_notice("%I% flashes into dust as you flinch away from %T%.")), \
 		MSG_OTHERS(span_warning("%U% touches \a [W] to %T% as a silence fills the room...")), \
 		MSG_BLIND(span_warning("Everything suddenly goes silent.")), \
-		item = W)
+		item = W, chat_type = MESSAGE_TYPE_WARNING)
 
 	user.drop_from_inventory(W)
 	Consume(W)
@@ -632,7 +636,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		var/mob/living/M = AM
 		AM.visible_message(span_warning("\The [AM] slams into \the [src] inducing a resonance... [M.p_Their()] body starts to glow and catch flame before flashing into ash."),\
 		span_danger("You slam into \the [src] as your ears are filled with unearthly ringing. Your last thought is \"Oh, fuck.\""),\
-		span_warning("You hear an uneartly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."))
+		span_warning("You hear an uneartly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."), chat_type = MESSAGE_TYPE_WARNING)
 	else if(!grav_pulling) //To prevent spam, detonating supermatter does not indicate non-mobs being destroyed
 		AM.visible_message(span_warning("\The [AM] smacks into \the [src] and rapidly flashes to ash."),\
 		span_warning("You hear a loud crack as you are washed with a wave of heat."))
@@ -733,13 +737,14 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	causalitywarn = FALSE
 
 /proc/reset_sm_alarms()
-	// /obj/machinery/firealarm was deleted with ZAS fire_alarm.dm; the
-	// SM alarm-sound loops have no host. Stub: just reset lights in engineering
-	// areas. CHOMP doesn't have GLOB.all_areas; iterate world.
-	for(var/area/our_area in world)
-		if(istype(our_area, /area/engineering))
-			for(var/obj/machinery/light/L in our_area)
+	for(var/type, area in GLOB.areas_by_type)
+		if(istype(area, /area/engineering))
+			for(var/obj/machinery/light/L in area)
 				L.reset_alert()
+	for(var/obj/machinery/firealarm/FA as anything in engineering_fire_alarms())
+		FA.set_sm_alarm("eng", FALSE)
+		FA.set_sm_alarm("causality", FALSE)
+		FA.set_sm_alarm("crit", FALSE)
 
 #undef POWER_FACTOR
 #undef DECAY_FACTOR

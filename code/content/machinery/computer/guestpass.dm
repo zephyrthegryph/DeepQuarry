@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/card/id/guest)
 	icon_keyboard = null
 	icon_screen = "pass"
 	density = FALSE
-	circuit = /obj/item/circuitboard/guestpass
+	circuit = VARIANT(/obj/item/circuitboard/guestpass)
 	flags = WALL_ITEM
 
 	var/obj/item/card/id/giver
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/card/id/guest)
 	return TRUE
 
 /// Retains the old living-only restraint/full-buckle gate; req_capable has different semantics.
-/obj/machinery/computer/guestpass/proc/dq_actor_can_act(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/actor_may_act(datum/act/op/A)
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())
@@ -169,6 +169,7 @@ CAPABILITIES(/obj/item/card/id/guest)
 
 CAPABILITIES(/obj/machinery/computer/guestpass)
 	interface("GuestPass")
+	ui_shape(giver = nullable(schema_text()), giveName = schema_text(), reason = schema_text(), duration = num(), uid = int(), area = list_of(row(area = int(), area_name = schema_text(), on = bool())), mode = int(), log = list_of(schema_text()))
 	op("mode", ui_act("mode", arg("mode", num())), then(PROC_REF(ui_act_mode)))
 	op("giv_name", ui_act("giv_name"), asks(/datum/prompt/text, fields = list("title" = "Name", "question" = "Person pass is issued to", "default" = nameof(giv_name))), then(PROC_REF(ui_act_giv_name)))
 	op("reason", ui_act("reason"), asks(/datum/prompt/text, fields = list("title" = "Reason", "question" = "Reason why pass is issued", "default" = nameof(reason))), then(PROC_REF(ui_act_reason)))
@@ -180,12 +181,12 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	rolls(nameof(uid), PROC_REF(roll_uid))
 	op("reject_guest_card", item(/obj/item/card/id/guest), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_reject_guest_card)))
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), needs(req(PROC_REF(can_insert_id))), then(PROC_REF(interaction_insert_id)))
-	op("eject_id", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID Card"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act))), then(PROC_REF(interaction_eject_id)))
+	op("eject_id", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID Card"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act))), then(PROC_REF(interaction_eject_id)))
 	owns_one(nameof(giver), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/computer/guestpass/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["giver"] = giver
+	data["giver"] = giver?.name
 	data["giveName"] = giv_name
 	data["reason"] = reason
 	data["duration"] = duration
@@ -193,14 +194,12 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 
 	var/list/area_list = list()
 
-	data["access"] = null
 	if(giver && giver.GetAccess())
-		data["access"] = giver.GetAccess()
 		for (var/acc in giver.GetAccess())
 			if(acc in accesses)
-				area_list.Add(list(list("area" = acc, "area_name" = SSaccess.get_access_desc(acc), "on" = 1)))
+				area_list.Add(list(list("area" = acc, "area_name" = SSaccess.get_access_desc(acc), "on" = TRUE)))
 			else
-				area_list.Add(list(list("area" = acc, "area_name" = SSaccess.get_access_desc(acc), "on" = null)))
+				area_list.Add(list(list("area" = acc, "area_name" = SSaccess.get_access_desc(acc), "on" = FALSE)))
 	data["area"] = area_list
 
 	data["mode"] = mode

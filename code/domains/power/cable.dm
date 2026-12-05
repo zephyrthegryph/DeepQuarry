@@ -169,9 +169,9 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	SSatoms?.batch_undefer(BATCH_WORK_CABLE_BINDS, src)
 	if(!power_entity)
 		return
-	dq_power_unbind_node(src, power_entity)
+	power_unbind_node(src, power_entity)
 	SSvg.untrack_entity(src, power_entity)
-	dq_entity_unbind(src, power_entity)
+	entity_unbind(src, power_entity)
 	power_entity = 0
 
 /// Cables with the same non-zero link id connect wherever they are (enders).
@@ -230,8 +230,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 	if(engineered_material_id)
 		var/datum/material/material = engineered_material()
 		. += span_notice("Conductor: [material?.display_name || engineered_material_id], currently [round(material_service_of(src)?.temperature() || T20C, 0.1)] K; [round(material_current, 0.1)] A.")
-		if(material?.critical_temperature)
-			. += span_notice("Superconducting envelope: below [round(material.critical_temperature, 0.1)] K and [round(material.critical_current_density)] relative current density.")
+		if(material?.critical_temperature())
+			. += span_notice("Superconducting envelope: below [round(material.critical_temperature(), 0.1)] K and [round(material.critical_current_density())] relative current density.")
 
 // Rotating cables requires d1 and d2 to be rotated
 /obj/structure/cable/set_dir(new_dir)
@@ -447,7 +447,7 @@ CAPABILITIES(/obj/structure/cable)
 
 /obj/item/stack/cable_coil
 	material_template = /datum/material_template/cable
-	material_total = SHEET_MATERIAL_AMOUNT
+	material_total = 70
 	name = "cable coil"
 	icon = 'icons/obj/power.dmi'
 	icon_state = "coil"
@@ -581,7 +581,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 	configure(item_combat(attack_verbs = list("whipped", "lashed", "disciplined", "flogged")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_ACCESSORY, pickup = SFX_ITEMS_PICKUP_ACCESSORY))
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), asks(/datum/prompt/choice, fields = list("question" = "Pick new colour.", "title" = "Cable Colour", "choices" = computed(PROC_REF(colour_choices))), step = "colour"), then(PROC_REF(multitool_used)))
-	op("cable_coil_make_restraint", menu(), label("Make Cable Restraints"), needs(carried()), then(PROC_REF(cable_coil_make_restraint)))
+	op("cable_coil_make_restraint", menu(button = "Make Cable Restraints"), label("Make Cable Restraints"), needs(carried()), then(PROC_REF(cable_coil_make_restraint)))
 	param(nameof(color), pos = 2)
 	param(nameof(material_id), pos = 3)
 	setup(PROC_REF(take_blueprint_and_material))

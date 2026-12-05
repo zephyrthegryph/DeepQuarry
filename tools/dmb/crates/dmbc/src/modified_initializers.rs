@@ -556,6 +556,9 @@ impl crate::composition::NonTextOutputStage for Stage<'_> {
         self.next
             .map_or(Ok(()), |stage| stage.validate_source(frontend))
     }
+    fn resource_contents(&self) -> Option<u128> {
+        self.next.and_then(|stage| stage.resource_contents())
+    }
     fn apply(
         &self,
         dmb: &mut byond_dmb::dmb::Dmb,

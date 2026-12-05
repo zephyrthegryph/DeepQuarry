@@ -6,15 +6,15 @@
 	last_actor_ref = user ? REF(user) : null
 	return ..()
 
-/datum/unit_test/om/interim_target_zone_hud_actor
+/datum/unit_test/engine/interim_target_zone_hud_actor
 
 /// Real coordinates change the actual selected zone, appearance and exact actor notification.
-/datum/unit_test/om/interim_target_zone_hud_actor/run_om(list/made)
+/datum/unit_test/engine/interim_target_zone_hud_actor/run_engine(list/made)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/observer/dead/observer = allocate(/mob/observer/dead, run_loc_floor_bottom_left)
 	var/atom/movable/screen/zone_sel/interim_actor_probe/button = allocate(/atom/movable/screen/zone_sel/interim_actor_probe)
-	rel_set(dq_test_hud(actor), nameof(/datum/hud::zone_sel), button)
+	rel_set(test_hud(actor), nameof(/datum/hud::zone_sel), button)
 	TEST_ASSERT_EQUAL(hud_of(actor)?.zone_sel, button, "the actual target selector belongs to the initiating mob")
 	TEST_ASSERT_EQUAL(button.selecting, BP_TORSO, "the actual target selector starts on the torso")
 	var/datum/scheduler_record/actor_rec = scheduler_record_of(actor)
@@ -28,7 +28,7 @@
 	TEST_ASSERT_NULL(button.click_with_actor(actor, null, null, "icon-x=16;icon-y=26"), "actual valid-coordinate selection preserves the original implicit null return")
 	TEST_ASSERT_EQUAL(button.selecting, O_EYES, "the actual eye coordinates select the eye zone")
 	refresh_flush()
-	var/list/actual_overlays = dq_overlay_states(button)
+	var/list/actual_overlays = overlay_states(button)
 	TEST_ASSERT_EQUAL(length(actual_overlays), 1, "the actual selector appearance contains its single zone overlay")
 	TEST_ASSERT_EQUAL(actual_overlays[1], "[O_EYES]", "the selected zone redraws by itself and depicts eyes")
 	button.click_with_actor(actor, null, null, "icon-x=16;icon-y=26")
@@ -42,6 +42,6 @@
 	button.click_with_actor(actor, null, null, "icon-x=16;icon-y=18")
 	TEST_ASSERT_EQUAL(button.selecting, BP_TORSO, "actual torso coordinates restore the starting zone")
 	refresh_flush()
-	actual_overlays = dq_overlay_states(button)
+	actual_overlays = overlay_states(button)
 	TEST_ASSERT_EQUAL(length(actual_overlays), 1, "the actual restored appearance retains exactly one selected-zone overlay")
 	TEST_ASSERT_EQUAL(actual_overlays[1], "[BP_TORSO]", "the restored zone is drawn: the torso")

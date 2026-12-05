@@ -15,8 +15,6 @@ mod idle_census;
 mod initializers;
 #[path = "runner_host_memo.rs"]
 mod memo;
-#[path = "runner_query_snapshot.rs"]
-pub(crate) mod query_snapshot;
 #[path = "runner_host_resources.rs"]
 pub(crate) mod resources;
 pub(crate) use engine_payload::{EnginePayload, EnginePayloads};
@@ -42,6 +40,8 @@ fn next_session_id() -> u64 {
 pub struct BuildHost {
     // Diagnostic lifecycle markers, never semantic cache admission or output identity.
     session_id: u64,
+    /// Serves one request (an opted-in one-shot compile): its memo keeps lowered units on disk only.
+    request_local_memo: bool,
     engine_generation: u64,
     rich_generation: u64,
     procedure_generation: u64,
@@ -56,7 +56,6 @@ pub struct BuildHost {
     executor: Option<dm_exec::BuildExecutor>,
     procedures: Option<(u128, ProcedureValues)>,
     semantic: Option<dm_tree::frontend::RetainedSemanticTree>,
-    query_state: Arc<std::sync::Mutex<query_snapshot::QueryState>>,
     maps: Option<(u128, Arc<crate::map_memo::RetainedMaps>)>,
     initializers: Option<(u128, Arc<crate::initializer_policy::InitializerArtifacts>)>,
     startup: Option<(u128, Arc<crate::startup::StartupArtifacts>)>,
@@ -84,6 +83,9 @@ pub struct BuildHost {
     /// The session's query database (doc/incremental_core.md). Shared by every variant: a variant
     /// is another value of the `project` input.
     query_db: Arc<crate::query_db::QueryDb>,
+    /// The source texts a hosted analysis request reads (`daemon::hosted_frontend`), revalidated through the watcher. Define
+    /// independent, so shared by every variant.
+    watched_sources: Arc<crate::watched_sources::WatchedSources>,
 }
 
 /// Everything `BuildHost::engine` used to discard when only the project path or the defines changed.
@@ -95,7 +97,6 @@ struct VariantState {
     engine: Arc<RetainedEngine>,
     procedures: Option<(u128, ProcedureValues)>,
     semantic: Option<dm_tree::frontend::RetainedSemanticTree>,
-    query_state: Arc<std::sync::Mutex<query_snapshot::QueryState>>,
     maps: Option<(u128, Arc<crate::map_memo::RetainedMaps>)>,
     initializers: Option<(u128, Arc<crate::initializer_policy::InitializerArtifacts>)>,
     startup: Option<(u128, Arc<crate::startup::StartupArtifacts>)>,
@@ -140,7 +141,9 @@ impl Default for BuildHost {
     fn default() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
+            watched_sources: Default::default(),
             engine_generation: 0,
             rich_generation: 0,
             procedure_generation: 0,
@@ -157,7 +160,6 @@ impl Default for BuildHost {
             procedures: None,
             memo: Some(memo::ResidentMemo::default()),
             semantic: Some(dm_tree::frontend::RetainedSemanticTree::new()),
-            query_state: Arc::default(),
             maps: None,
             symbolic: None,
             variants: Default::default(),
@@ -234,18 +236,16 @@ impl BuildHost {
             census.finish()
         })
     }
+    pub(crate) fn semantic_state(&self) -> Option<&dm_tree::frontend::RetainedSemanticTree> {
+        self.semantic.as_ref()
+    }
+    pub(crate) fn watched_sources(&self) -> Arc<crate::watched_sources::WatchedSources> {
+        Arc::clone(&self.watched_sources)
+    }
     pub(crate) fn prepared_sources(
         &self,
     ) -> Option<Arc<crate::input_snapshot::PreparedInputArtifacts>> {
         self.prepared_sources.clone()
-    }
-    pub(crate) fn query_state(&self) -> Arc<std::sync::Mutex<query_snapshot::QueryState>> {
-        Arc::clone(&self.query_state)
-    }
-    pub(crate) fn query_tree(&self) -> Option<&Arc<dm_tree::SemanticTree>> {
-        self.semantic
-            .as_ref()
-            .and_then(|semantic| semantic.snapshot_tree())
     }
 
     pub(crate) fn with_daemon_owners(
@@ -269,11 +269,24 @@ impl BuildHost {
             ..Self::default()
         }
     }
+    /// A one-shot compile that restores and leaves the variant's patch base (`request_runner::run_build_keeping_patch_base`):
+    /// the memo and generation a patch needs, but none of the owners that only serve a later request of the same process
+    /// (prepared inputs, the retained semantic tree), so a whole compile reads and holds what the plain one-shot host does.
+    pub fn one_shot_with_patch_base() -> Self {
+        Self {
+            prepared_sources: None,
+            semantic: None,
+            request_local_memo: true,
+            ..Self::default()
+        }
+    }
     /// CLI adapter: no resident candidates or memo-record construction without disk.
     pub fn one_shot() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
+            watched_sources: Default::default(),
             engine_generation: 0,
             rich_generation: 0,
             procedure_generation: 0,
@@ -288,7 +301,6 @@ impl BuildHost {
             procedures: None,
             memo: None,
             semantic: None,
-            query_state: Arc::default(),
             maps: None,
             symbolic: None,
             variants: Default::default(),
@@ -366,6 +378,11 @@ impl BuildHost {
             .map(|(_, store)| crate::heap_census::owner_projection_census(store))
     }
 
+    /// Startup syntax hits of this host's retained startup store, over its life.
+    #[cfg(test)]
+    pub(crate) fn startup_hits(&self) -> u64 {
+        self.startup.as_ref().map_or(0, |(_, startup)| startup.lifetime_hits())
+    }
     /// Existing memo policy pins compiler/schema; engine() separately admits
     /// exact project/defines/bootstrap/engine bytes and clears this state on change.
     /// Moving the disk cache does not invalidate resident semantic values.
@@ -375,6 +392,14 @@ impl BuildHost {
     }
     pub(crate) fn retains_artifacts(&self) -> bool {
         self.memo.is_some()
+    }
+    /// True when a later request of this host may reuse what this one leaves: a session host, not the one-request host of
+    /// an opted-in one-shot compile (`one_shot_with_patch_base`). Only such a host captures the query owners (the
+    /// request's resolver, ABI units and startup facts, about 1 GB through composition on the production tree), arms the
+    /// file watcher, decodes the stored session record for the next request, and defers its cache batch to a background
+    /// flush; the one-request host frees them where the plain one-shot host does and publishes its batch in place.
+    pub(crate) fn serves_later_requests(&self) -> bool {
+        self.retains_artifacts() && !self.request_local_memo
     }
     /// True when the next edit can take the body-patch path: a retained generation with an installed patch base.
     /// A session that only answered an unchanged-input hit retains artifacts but no patch base.
@@ -501,8 +526,19 @@ impl BuildHost {
             disk,
             publishable,
         );
+        if self.request_local_memo {
+            memo.set_disk_only();
+        }
         memo.share_dep_index(dep_index.clone());
-        memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
+        if self.request_local_memo {
+            // A host that serves one request keeps no symbolic units for a later one: it proves its answers through the
+            // session's table, as the one-shot facade does through its own (`runner_host_initializers::one_shot`). Building
+            // the symbolic units added 4.4 s CPU to procedure lowering, about 12 s per whole compile in all, and 1.8 GB of
+            // peak private (traced, 2026-11-28).
+            memo.answers = Some(Arc::clone(&self.query_db));
+        } else {
+            memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
+        }
         memo.initializers = Some(
             self.initializers
                 .as_ref()
@@ -610,6 +646,19 @@ impl BuildHost {
             self.stages = Some((policy, Arc::new(Default::default())));
         }
         memo.stages = Some(self.stages.as_ref().unwrap().1.for_request(publishable));
+        if self.request_local_memo {
+            // Resident-only stores (no disk tier) serve a later request of the same host and nothing in this one: a
+            // one-request host goes without them, as the plain one-shot facade does (`initializers::one_shot`), instead of
+            // holding every class projection, required-type roster, link binding and stage result to the end of the build.
+            memo.class_projections = None;
+            memo.required_types = None;
+            memo.link_bindings = None;
+            memo.stages = None;
+            self.class_projections = None;
+            self.required_types = None;
+            self.link_bindings = None;
+            self.stages = None;
+        }
         Some(memo)
     }
 
@@ -635,10 +684,6 @@ impl BuildHost {
         self.reset_memo();
         if self.semantic.is_some() {
             self.semantic = Some(dm_tree::frontend::RetainedSemanticTree::new());
-            *self
-                .query_state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Default::default();
         }
     }
 
@@ -675,9 +720,11 @@ impl BuildHost {
         } else {
             HostExecution::OneShot(dm_exec::BuildExecutor::new(workers)?)
         };
+        // A one-request host keeps no expansion inputs for a later request: it reads the disk records as the plain
+        // one-shot host does (the resident admissions held about 0.2 GB through the build).
         let memo = match &self.memo {
-            Some(resident) => Some(resident.with_disk(disk)),
-            None => disk.map(memo::MemoView::disk_only),
+            Some(resident) if !self.request_local_memo => Some(resident.with_disk(disk)),
+            _ => disk.map(memo::MemoView::disk_only),
         };
         Ok((memo, execution, self.semantic.as_mut()))
     }
@@ -691,7 +738,6 @@ impl BuildHost {
             engine: Arc::clone(&leaving),
             procedures: self.procedures.take(),
             semantic: self.semantic.take(),
-            query_state: std::mem::take(&mut self.query_state),
             maps: self.maps.take(),
             initializers: self.initializers.take(),
             startup: self.startup.take(),
@@ -722,7 +768,6 @@ impl BuildHost {
             let engine = Arc::clone(&state.engine);
             self.procedures = state.procedures;
             self.semantic = state.semantic;
-            self.query_state = state.query_state;
             self.maps = state.maps;
             self.initializers = state.initializers;
             self.startup = state.startup;
@@ -758,20 +803,6 @@ impl BuildHost {
         self.engine = Some(Arc::clone(&retained));
         retained
     }
-    /// True when the active variant is this manifest under exactly these defines. A session holds several variants; queries read
-    /// the active one, so a query for another variant must say so instead of answering from the wrong tree.
-    pub(crate) fn serves_variant(&self, project: &std::path::Path, defines: &BTreeMap<String, String>) -> bool {
-        // A build admits the pinned target defines (DM_VERSION, DM_BUILD) before it reaches the host; a query names the
-        // caller's defines, so admit them the same way before comparing.
-        let mut admitted = defines.clone();
-        if crate::pinned_target::admit_defines(&mut admitted).is_err() {
-            return false;
-        }
-        self.engine.as_ref().is_none_or(|engine| {
-            (engine.configuration.defines == admitted || &engine.configuration.defines == defines)
-                && engine.configuration.project.file_name() == project.file_name()
-        })
-    }
     /// How many other variants this session keeps stashed.
     pub(crate) fn stashed_variants(&self) -> usize {
         self.variants.len()
@@ -793,6 +824,19 @@ impl BuildHost {
     fn spill_stashed_patch_bases(&self) {
         for state in self.variants.values() {
             Self::spill_generation(state.generation.as_ref());
+        }
+    }
+    /// After a successful build: when it was a whole-program compile (not a hit or a patch), store the active variant's patch
+    /// base (`RetainedGeneration::spill_patch_base_after_whole_compile`).
+    pub(crate) fn spill_patch_base_after_whole_compile(&self, taken: Option<crate::compile_stats::PathTaken>) {
+        if matches!(
+            taken,
+            Some(crate::compile_stats::PathTaken::Hit | crate::compile_stats::PathTaken::Patch)
+        ) {
+            return;
+        }
+        if let Some((_, generation)) = self.generation.as_ref() {
+            generation.spill_patch_base_after_whole_compile(SPILL_WORKERS);
         }
     }
     /// Store the patch base of the active variant and of every stashed one, before the session or its compiler artifacts
@@ -875,10 +919,6 @@ impl BuildHost {
                     &retained.payload.normalized,
                 )),
             );
-            *self
-                .query_state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Default::default();
         }
         self.engine = Some(Arc::clone(&retained));
         Ok(retained)
@@ -968,8 +1008,6 @@ mod tests {
         let again = capture(&mut host, testing());
         assert!(Arc::ptr_eq(&again, &test));
         assert_eq!(host.maps.as_ref().map(|(policy, _)| *policy), Some(9));
-        assert!(host.serves_variant(std::path::Path::new("E:/fixture/world.dme"), &testing()));
-        assert!(!host.serves_variant(std::path::Path::new("E:/fixture/world.dme"), &BTreeMap::new()));
         // Stashed variants are recomputable and go first under pressure.
         assert_eq!(host.release_stashed_variants(), 1);
         let cold = capture(&mut host, BTreeMap::new());

@@ -1,4 +1,4 @@
-// Native (Rust-owned) watches (doc/rewrite/object_model_core.md, Verdigris).
+// Native (Rust-owned) watches (doc/rewrite/archive/object_model_core.md, Verdigris).
 //
 // A watch is declared by its owner: what to watch (a threshold, band or set
 // on a heat body or cell, a gas mixture's dependency mask, ...) and the proc
@@ -17,7 +17,7 @@
 // unregister() against their Rust binds.
 
 /datum/native_watch
-	/// OM handle of the datum whose proc runs (weak: the owner holds its watches, not the reverse).
+	/// handle of the datum whose proc runs (weak: the owner holds its watches, not the reverse).
 	var/owner_ref
 	/// Proc path called on `owner` as (watch, ...).
 	var/callback
@@ -33,7 +33,7 @@
 
 /datum/native_watch/New(datum/owner, callback)
 	..()
-	owner_ref = ref_token(owner)
+	owner_ref = handle_of(owner)
 	src.callback = callback
 	handle = bind_native()
 
@@ -61,7 +61,7 @@
 
 /// Calls the owner's proc with this watch and `args`.
 /datum/native_watch/proc/fire(list/arguments)
-	var/datum/owner = resolve_token(owner_ref)
+	var/datum/owner = handle_get(owner_ref)
 	if(!owner)
 		spent(src)
 		return
@@ -70,7 +70,7 @@
 
 /// The frame reported this watch crossing `band` (`detail` is the record's numbers): by default the
 /// owner's callback runs with them. World watches queue on their lane, heat watches pick the wake or
-/// set-crossing form (native_crossed(), code/datums/native/system.dm).
+/// set-crossing form (native_crossed(), code/world/kernel/native.dm).
 /datum/native_watch/proc/crossed(band, list/detail)
 	fire(detail)
 	return TRUE

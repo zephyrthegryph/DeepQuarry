@@ -14,7 +14,19 @@ mod directive_memo;
 mod segment_lines;
 mod intern_wire;
 mod directives;
+/// The macros every native preprocess starts with, before the caller's defines: (name, parameters, replacement). Another front end
+/// that must see the same environment (dmbc analysis-parity's dreammaker parse) installs these.
+pub fn predefined_macros() -> Vec<(String, Option<Vec<String>>, String)> {
+    let functions = directives::FUNCTION_PREDEFINES.iter().map(|(n, r)| (n.to_string(), Some(vec!["message".to_string()]), r.to_string()));
+    let objects = directives::OBJECT_PREDEFINES.iter().map(|(n, r)| (n.to_string(), None, r.to_string()));
+    functions.chain(objects).collect()
+}
 mod plan_trace;
+mod plan_codec;
+pub use plan_codec::{
+    encode_plan, plan_digest, restore_plan, stored_plan_header, stored_plan_key, PlanRestoreStats, RestoredPlan,
+    STORED_PLAN_VERSION,
+};
 pub use plan_trace::{PlanReuse, PlanTimings, PlanTrace};
 mod path_prefix;
 pub use directive_memo::{DirectiveRecord, DIRECTIVE_VERSION};
@@ -43,7 +55,7 @@ mod tests;
 
 pub use expansion::{
     expand_regions, expand_regions_text, expand_regions_text_with_executor,
-    expand_regions_text_with_memo, expand_regions_with_executor, ExpandedRegions,
+    expand_regions_text_with_memo, expand_regions_with_executor, CarriedRun, CarriedText, ExpandedRegions,
 };
 
 /// An accepted or suppressed include directive, including its parent chain.
@@ -177,7 +189,8 @@ pub struct DirectivePlan {
     pub occurrences: Vec<IncludeOccurrence>,
     pub regions: Vec<IncludeRegion>,
     pub items: Vec<OrderedItem>,
-    pub dependencies: BTreeSet<PathBuf>,
+    /// Shared: a patched plan keeps the previous plan's set (a pointer copy, not 8k paths).
+    pub dependencies: Arc<BTreeSet<PathBuf>>,
     /// Original decoded-source line starts, reused from lexical preparation.
     pub source_line_starts: BTreeMap<PathBuf, Arc<[usize]>>,
     pub diagnostics: Vec<Diagnostic>,
@@ -185,7 +198,8 @@ pub struct DirectivePlan {
     pub warnings: Vec<Diagnostic>,
     /// Parallel vector identifying each directive diagnostic's encounter item.
     pub diagnostic_ordinals: Vec<usize>,
-    pub final_macros: BTreeMap<String, Macro>,
+    /// Shared: a patched plan keeps the previous plan's terminal macros (a pointer copy, not 20k definitions).
+    pub final_macros: Arc<BTreeMap<String, Macro>>,
     /// Terminal resource domain; resource literals do not use token encounter
     /// FILE_DIR snapshots (see the unique-name paired fixtures).
     pub file_dirs: Vec<PathBuf>,
@@ -230,6 +244,20 @@ pub fn plan_regions_incremental<P: SourceProvider>(
     previous: Option<&DirectivePlan>,
 ) -> (DirectivePlan, PlanReuse) {
     directives::plan_incremental(project, provider, defines, memo, previous)
+}
+
+/// As `plan_regions_incremental`, from a previous plan whose changed files are known instead of asked of the provider:
+/// `changed` names every file `previous` read whose text differs now (a restored plan's, `restore_plan`). The result equals
+/// a full pass.
+pub fn plan_regions_after<P: SourceProvider>(
+    project: &Path,
+    provider: &P,
+    defines: &BTreeMap<String, String>,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: &DirectivePlan,
+    changed: &BTreeSet<PathBuf>,
+) -> (DirectivePlan, PlanReuse) {
+    directives::plan_after(project, provider, defines, memo, previous, changed)
 }
 
 impl DirectivePlan {

@@ -36,12 +36,12 @@ fn prepared_startup_matches_fresh_after_shift_body_and_static_layout_changes() {
         }
         let arena = dm_tree::frontend::BodyArena::new(&frontend);
         let actual = capture_with_prepared_bodies(&frontend, Some(&frontend), &[], &executor,
-            &arena, Some(&store), &roster).unwrap();
+            &arena, Some(&store), &roster, PlanMode::Eager).unwrap();
         let fresh_arena = dm_tree::frontend::BodyArena::new(&frontend);
         let fresh = capture_revision_facts_with_executor_and_bodies(&frontend, &[], &executor,
             &fresh_arena).unwrap();
-        assert_eq!(actual.plan.writes, fresh.plan.writes);
-        assert_eq!(actual.plan.origins, fresh.plan.origins);
+        assert_eq!(actual.plan().writes, fresh.plan().writes);
+        assert_eq!(actual.plan().origins, fresh.plan().origins);
         assert_eq!(actual.procedure_index, fresh.procedure_index);
         assert_eq!(actual.procedures().map(|(_, plan)| plan.procedure).collect::<Vec<_>>(),
             fresh.procedures.iter().map(|(_, plan)| plan.procedure).collect::<Vec<_>>());
@@ -69,12 +69,13 @@ fn foreign_prepared_roster_uses_current_capture_and_foreign_revision_declines() 
         &arena,
         None,
         &roster,
+        PlanMode::Deferred,
     )
     .unwrap();
     let fresh =
         capture_revision_facts_with_executor_and_bodies(&current, &[], &executor, &arena).unwrap();
-    assert_eq!(actual.plan.writes, fresh.plan.writes);
-    assert_eq!(actual.plan.origins, fresh.plan.origins);
+    assert_eq!(actual.plan().writes, fresh.plan().writes);
+    assert_eq!(actual.plan().origins, fresh.plan().origins);
     assert!(capture_with_prepared_bodies(
         &current,
         Some(&original),
@@ -82,7 +83,8 @@ fn foreign_prepared_roster_uses_current_capture_and_foreign_revision_declines() 
         &executor,
         &arena,
         None,
-        &roster
+        &roster,
+        PlanMode::Eager,
     )
     .is_err());
 }

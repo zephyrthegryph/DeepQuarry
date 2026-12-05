@@ -10,6 +10,7 @@
  * | NATIVE_REC_CHANGED (entity, key) | a value changed | native_publish_change(), or the watch that asked |
  * | NATIVE_REC_NOTICE (entity, kind, args) | something happened | the generated `on_<component>_<event>()`, `native_publish_notice()` |
  * | NATIVE_REC_CROSSED (watch, band, detail) | a watch crossed a band | native_crossed() |
+ * | NATIVE_REC_SENSED (key, band, previous band) | a sensed value moved to another band | SSsense.heard() |
  *
  * Nothing else drains the simulation: the old `vg_world_tick`, `vg_drain_events`, `vg_world_step`,
  * `vg_heat_take_wakes` and the gas observation drain are internal to Rust now.
@@ -19,9 +20,12 @@
  * the entity) do not.
  *
  * The three `native_*` delivery procs are the seam to the reaction framework (`publish_change`,
- * `PUBLISH` and `on_cross`): today they raise the OM's channels/events and call the watch's own
+ * `PUBLISH` and `on_cross`): today they raise the scheduler's channels/events and call the watch's own
  * callback; integration points them at the new machinery.
  */
+/// The most NATIVE_NOTICE_SLOW lines one frame writes.
+#define NATIVE_NOTICE_SLOW_LINES 5
+
 /datum/system/native
 	name = "native"
 	/// Frames run, and the outbox of the last one, for the profiler.
@@ -31,6 +35,8 @@
 	var/last_notices = 0
 	var/last_crossed = 0
 	var/last_frame_ms = 0
+	/// The part of the last frame spent in Rust (vg_frame), the rest being delivery.
+	var/last_vg_ms = 0
 	/// The `frame.us.*` counters at the last slow-frame report, so the next report names the phases that grew (NATIVE_SLOW_FRAME_MS).
 	var/list/slow_frame_prev
 	var/slow_frames = 0
@@ -44,6 +50,19 @@
 	var/delivery_crossed_ms = 0
 	var/last_slowest_ms = 0
 	var/last_slowest = ""
+	/// What native_step spent after the frame was timed, ms: the APC charge drain, the slow-notice and deferral log lines, the slow-frame report (a log
+	/// write can block the whole tick on a busy disk, and it sat in native_step's "not itemised" share until it was named here).
+	var/last_post_apc_ms = 0
+	var/last_post_notice_log_ms = 0
+	var/last_post_deferral_log_ms = 0
+	var/last_post_report_ms = 0
+	/// The Rust phases (ms, frame.slow_us.*) the last slow-frame report named, and the frame of that report: the slow-tick trace shows them beside vg_frame.
+	var/list/last_rust_phases
+	var/last_rust_phases_frame = -1
+	/// NOTICE records delivered since boot, "[header]" -> count: which notices flood the delivery (a notice per APC per tick showed here as 65538).
+	var/list/notice_counts
+	/// NATIVE_NOTICE_SLOW lines waiting for the end of the frame: written inside the record they describe, the write was charged to that record.
+	var/list/slow_notice_lines
 	/// world.tick_lag as last sent to Rust.
 	var/tick_lag_sent = 0
 	/// The wheel tick of the last frame (elapsed ticks are measured from it).
@@ -53,13 +72,24 @@
 	/// Reads answered from the cache and reads that crossed the FFI, since boot.
 	var/cache_hits = 0
 	var/cache_misses = 0
-	/// Gas dependency observations waiting for the machine service, in the observation stride
-	/// (watch handle first): filled by CHANGED records of gas watches.
-	var/list/gas_changes
-	/// "[watch handle]" -> its record's index in gas_changes (num2text keys: a number would index the list).
-	var/list/gas_change_at
 	/// Pipe devices stepped in the last frame.
 	var/pipe_devices_last = 0
+	/// How long a paced frame delivers records (ms) before leaving the rest for the next frame; a test sets it to 0.
+	var/delivery_budget_ms = NATIVE_DELIVERY_BUDGET_MS
+	/// The records of earlier frames that deliver() ran out of budget for, in emission order (the next frame delivers them before its own).
+	var/list/deferred_box
+	/// The deferral streak being traced (NATIVE_DELIVERY_DEFERRED): frames that left records, records delivered late, the most waiting at once.
+	var/deferred_frames = 0
+	var/deferred_late = 0
+	var/deferred_peak = 0
+	/// Closed deferral streaks not yet logged: streaks, frames, records delivered late and the most entries waiting at once. One line per
+	/// NATIVE_DELIVERY_SUMMARY_INTERVAL covers them (a streak per line wrote 185 lines a round, and a slow log write stalled the frame it was in).
+	var/summary_streaks = 0
+	var/summary_frames = 0
+	var/summary_late = 0
+	var/summary_peak = 0
+	/// REALTIMEOFDAY of the last NATIVE_DELIVERY_DEFERRED line.
+	var/summary_logged_at = 0
 
 /datum/system/native/initialize()
 	. = ..()
@@ -97,18 +127,38 @@
 	var/start = TICK_USAGE_REAL
 	frames++
 	read_cache = null
+	var/frame_ledger = km_ledger_enter(KM_CAT_NATIVE, "native frame", "bookkeeping")
+	var/step_ledger = km_ledger_enter(KM_CAT_NATIVE, "native frame", "vg_frame")
 	var/list/box = vg_frame(elapsed, budget)
+	km_ledger_leave(step_ledger)
 	var/vg_done = TICK_USAGE_REAL
-	deliver(box)
+	deliver(box, budgeted = elapsed > 0)
+	var/post_start = TICK_USAGE_REAL
 	if(length(GLOB.apc_charge_backlog))
+		var/apc_ledger = km_ledger_enter(KM_CAT_NATIVE_DELIVERY, "native delivery", "apc charge drain")
 		apc_charge_drain() // the APC reports the delivery deferred (code/modules/power/apc.dm): a few a tick
+		km_ledger_leave(apc_ledger)
+	last_post_apc_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - post_start)
+	km_ledger_leave(frame_ledger)
 	last_frame_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - start)
+	last_vg_ms = TICK_DELTA_TO_MS(vg_done - start)
+	// The log writes come after the frame is timed, so a stalled write is named here and never charged to the delivery or the vg_frame it describes.
+	var/log_ledger = km_ledger_enter(KM_CAT_NATIVE_DELIVERY, "native delivery", "log lines after the frame")
+	var/log_start = TICK_USAGE_REAL
+	flush_slow_notice_lines()
+	last_post_notice_log_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
+	log_start = TICK_USAGE_REAL
+	flush_deferral_summary()
+	last_post_deferral_log_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
+	log_start = TICK_USAGE_REAL
 	if(last_frame_ms >= NATIVE_SLOW_FRAME_MS)
 		report_slow_frame(TICK_DELTA_TO_MS(vg_done - start))
+	last_post_report_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
+	km_ledger_leave(log_ledger)
 	return TRUE
 
 /// Logs a frame that took NATIVE_SLOW_FRAME_MS or more with the Rust phases (`frame.us.<phase>`, microseconds) that grew since the
-/// previous slow frame: a multi-second frame names its phase here instead of showing as an anonymous om_native overrun.
+/// previous slow frame: a multi-second frame names its phase here instead of showing as an anonymous native_step overrun.
 /datum/system/native/proc/report_slow_frame(vg_ms = 0)
 	slow_frames++
 	if(abs(REALTIMEOFDAY - slow_log_minute_start) >= 1 MINUTES)
@@ -120,7 +170,8 @@
 	slow_log_lines++
 	var/held_back = slow_log_held_back
 	slow_log_held_back = 0
-	var/list/rust = verdigris_metrics_list()
+	// Only the frame family: a full verdigris_metrics_list() snapshot took about 90 ms, inside the slow tick it reports on.
+	var/list/rust = verdigris_metrics_family("frame.")
 	var/list/now_us = list()
 	for(var/name in rust)
 		if(findtext(name, "frame.slow_us.") == 1 && isnum(rust[name]))
@@ -139,6 +190,8 @@
 		else if(delta >= 1000)
 			grew[copytext(name, 15)] = round(delta / 1000, 0.1)
 	slow_frame_prev = now_us
+	last_rust_phases = grew
+	last_rust_phases_frame = frames
 	if(isnum(rust["frame.priority_class"]))
 		os_counts["priority_class"] = rust["frame.priority_class"]
 	if(held_back)
@@ -149,8 +202,14 @@
 /datum/system/native/proc/drain()
 	return run_frame(0, NATIVE_WAKE_BUDGET * 4)
 
-/// Hands every record of `box` to its consumer, in emission order.
-/datum/system/native/proc/deliver(list/box)
+/// Hands every record of `box` to its consumer, in emission order. A `budgeted` (paced) frame stops after NATIVE_DELIVERY_BUDGET_MS and keeps the
+/// rest for the next frame, which delivers it first; a hand-stepped frame (tests, drain()) delivers all of it.
+/datum/system/native/proc/deliver(list/box, budgeted = FALSE)
+	var/started = TICK_USAGE_REAL
+	var/had_deferred = !!deferred_box
+	if(had_deferred)
+		box = deferred_box + box
+		deferred_box = null
 	var/n = length(box)
 	last_records = 0
 	last_changed = 0
@@ -164,6 +223,11 @@
 	last_slowest = ""
 	var/i = 1
 	while(i + 3 <= n)
+		if(budgeted && last_records && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= delivery_budget_ms)
+			deferred_box = box.Copy(i)
+			deferred_frames++
+			deferred_peak = max(deferred_peak, length(deferred_box))
+			break
 		var/kind = box[i]
 		var/a = box[i + 1]
 		var/b = box[i + 2]
@@ -172,6 +236,7 @@
 		i = p + count
 		last_records++
 		var/record_start = TICK_USAGE_REAL
+		var/record_ledger = km_ledger_enter(KM_CAT_NATIVE_DELIVERY, "native delivery", kind == NATIVE_REC_CHANGED ? "changed" : (kind == NATIVE_REC_NOTICE ? "notice" : "crossed or sensed"))
 		switch(kind)
 			if(NATIVE_REC_CHANGED)
 				last_changed++
@@ -182,48 +247,72 @@
 			if(NATIVE_REC_CROSSED)
 				last_crossed++
 				on_crossed(a, b, box, p, count)
+			if(NATIVE_REC_SENSED)
+				last_crossed++
+				SSsense.heard(a, b, box[p])
+		km_ledger_leave(record_ledger)
 		var/record_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - record_start)
 		switch(kind)
 			if(NATIVE_REC_CHANGED)
 				delivery_changed_ms += record_ms
 			if(NATIVE_REC_NOTICE)
 				delivery_notices_ms += record_ms
-			if(NATIVE_REC_CROSSED)
+			if(NATIVE_REC_CROSSED, NATIVE_REC_SENSED)
 				delivery_crossed_ms += record_ms
 		if(record_ms > last_slowest_ms)
 			// Named only when it is the slowest so far: a delivery's records are many and quick, and only the slow one is worth a string.
 			last_slowest_ms = record_ms
 			var/datum/target = SSvg.entity_lookup(a)
 			last_slowest = "[kind == NATIVE_REC_CHANGED ? "CHANGED" : (kind == NATIVE_REC_NOTICE ? "NOTICE" : "CROSSED")] a=[a] b=[b] payload=[count] target=[target ? target.type : "none"]"
+	if(had_deferred)
+		deferred_late += last_records
+	if(!deferred_box && deferred_frames)
+		summary_streaks++
+		summary_frames += deferred_frames
+		summary_late += deferred_late
+		summary_peak = max(summary_peak, deferred_peak)
+		deferred_frames = 0
+		deferred_late = 0
+		deferred_peak = 0
 
-/// CHANGED (`a`, `key`): the gas watch's observation goes to the machine service's queue, a world watch's
-/// change wake to its lane, anything else is a change of the entity's datum.
+/// Writes the NATIVE_NOTICE_SLOW lines the frame's records raised (at most NATIVE_NOTICE_SLOW_LINES a frame; the rest are counted in the last line).
+/datum/system/native/proc/flush_slow_notice_lines()
+	if(!length(slow_notice_lines))
+		return
+	var/list/lines = slow_notice_lines
+	slow_notice_lines = null
+	var/dropped = length(lines) - NATIVE_NOTICE_SLOW_LINES
+	if(dropped > 0)
+		lines.Cut(NATIVE_NOTICE_SLOW_LINES + 1)
+	for(var/line in lines)
+		log_world(line)
+	if(dropped > 0)
+		log_world("NATIVE_NOTICE_SLOW: [dropped] more slow notice(s) in that frame were not written")
+
+/// Logs the closed deferral streaks as one NATIVE_DELIVERY_DEFERRED line, at most once per NATIVE_DELIVERY_SUMMARY_INTERVAL (`force`: now).
+/// Called after the frame's time is taken, so the log write is never counted in, or stalls, the delivery it describes.
+/datum/system/native/proc/flush_deferral_summary(force = FALSE)
+	if(!summary_streaks)
+		return FALSE
+	if(!force && summary_logged_at && abs(REALTIMEOFDAY - summary_logged_at) < NATIVE_DELIVERY_SUMMARY_INTERVAL)
+		return FALSE
+	summary_logged_at = REALTIMEOFDAY
+	var/streaks = summary_streaks
+	var/frames_late = summary_frames
+	var/late = summary_late
+	var/peak = summary_peak
+	summary_streaks = 0
+	summary_frames = 0
+	summary_late = 0
+	summary_peak = 0
+	log_world("NATIVE_DELIVERY_DEFERRED: [streaks] paced frame(s) ran out of delivery budget since the last line and left records for [frames_late] later frame(s): [late] records were delivered by those frames, at most [peak] list entries waited at once, and a frame delivers for [delivery_budget_ms] ms")
+	return TRUE
+
+/// CHANGED (`a`, `key`): a world watch's change wake goes to its lane, anything else is a change of the entity's datum.
 /datum/system/native/proc/on_changed(a, key, list/box, p, count)
 	if(read_cache)
 		read_cache -= num2text(a, 12)
 	var/datum/target = SSvg.entity_lookup(a)
-	if(istype(target, /datum/native_watch/gas))
-		var/datum/native_watch/gas/G = target
-		if(G.handle != a || QDELETED(G))
-			// ALLOW(system_boundary): the native system counts dead gas handles on the machine service that owns the gas world
-			SSmachines.gas_dead_last++
-			return
-		if(!gas_changes)
-			gas_changes = list()
-			gas_change_at = list()
-		// One record per watch: a later frame's observation of the same watch before the machine
-		// service takes the batch replaces the values and ORs the masks (what one drain gave).
-		var/watch_key = num2text(a, 12)
-		var/at = gas_change_at[watch_key]
-		if(at)
-			gas_changes[at + 2] |= box[p + 1]
-			for(var/j in 2 to count - 1)
-				gas_changes[at + 1 + j] = box[p + j]
-			return
-		gas_change_at[watch_key] = length(gas_changes) + 1
-		gas_changes += a
-		gas_changes += box.Copy(p, p + count)
-		return
 	if(istype(target, /datum/native_watch/world))
 		var/datum/native_watch/world/W = target
 		if(W.handle == a && !QDELETED(W))
@@ -231,6 +320,9 @@
 		return
 	if(target && !QDELETED(target))
 		native_publish_change(target, key)
+
+/// A native notice that takes this many ms (handler, lookup, publish) is logged with its phases (NATIVE_NOTICE_SLOW).
+#define NATIVE_NOTICE_SLOW_MS 25
 
 /// NOTICE (`entity`, `header`, fields at box[p]): a pipe device's step, else a generated typed event.
 /datum/system/native/proc/on_notice(entity, header, list/box, p, count)
@@ -240,12 +332,31 @@
 		if(istype(device) && device.rust_owns_device(entity))
 			device.rust_device_stepped(box[p], box[p + 1], box[p + 2])
 		return
+	var/header_key = "[header]"
+	LAZYINITLIST(notice_counts)
+	notice_counts[header_key] = (notice_counts[header_key] || 0) + 1
+	var/start = TICK_USAGE
 	vg_dispatch_notice(header, entity, box, p)
+	var/dispatch_ms = TICK_USAGE_TO_MS(start)
 	if(!entity)
 		return
+	var/lookup_start = TICK_USAGE
 	var/datum/target = SSvg.entity_lookup(entity)
+	var/lookup_ms = TICK_USAGE_TO_MS(lookup_start)
+	var/wanted_ms = 0
+	var/publish_ms = 0
 	if(target && !QDELETED(target))
-		native_publish_notice(target, header, box.Copy(p, p + count))
+		// The record's fields are copied only for a notice somebody hears: most entities have no reaction or observer on /datum/notice/native.
+		var/wanted_start = TICK_USAGE
+		var/wanted = notice_wanted(target, /datum/notice/native)
+		wanted_ms = TICK_USAGE_TO_MS(wanted_start)
+		if(wanted)
+			var/publish_start = TICK_USAGE
+			native_publish_notice(target, header, box.Copy(p, p + count))
+			publish_ms = TICK_USAGE_TO_MS(publish_start)
+	var/total_ms = TICK_USAGE_TO_MS(start)
+	if(total_ms >= NATIVE_NOTICE_SLOW_MS)
+		LAZYADD(slow_notice_lines, "NATIVE_NOTICE_SLOW: header [header] entity [entity] ([target ? target.type : "none"]) payload [count] took [round(total_ms, 0.1)] ms: handler (vg_dispatch_notice) [round(dispatch_ms, 0.1)], entity lookup [round(lookup_ms, 0.1)], notice_wanted [round(wanted_ms, 0.1)], publish [round(publish_ms, 0.1)], unaccounted [round(total_ms - dispatch_ms - lookup_ms - wanted_ms - publish_ms, 0.1)]")
 
 /// CROSSED (`watch`, `band`): the watch's own delivery.
 /datum/system/native/proc/on_crossed(handle, band, list/box, p, count)
@@ -255,12 +366,6 @@
 		return
 	native_crossed(W, band, box.Copy(p, p + count))
 
-/// Takes the gas observations gathered since the last take, for the machine service.
-/datum/system/native/proc/take_gas_changes()
-	. = gas_changes
-	gas_changes = null
-	gas_change_at = null
-
 /datum/system/native/metrics()
 	return alist("name" = name, "members" = 0, "initialized" = initialized, "cost" = last_frame_ms, "tick_usage" = last_frame_ms, "overran" = 0, \
 		"frames" = frames, "records" = last_records, "changed" = last_changed, "notices" = last_notices, "crossed" = last_crossed, \
@@ -269,7 +374,7 @@
 // ---------------------------------------------------------------- delivery seam
 
 /// NATIVE_KEY / channel value -> the name `native("...")` specs use for it. Register a Rust-owned value once
-/// with native_key_name_add(); a key without a name publishes to no reaction (only the OM bridge sees it).
+/// with native_key_name_add(); a key without a name publishes to no reaction (only the bridge sees it).
 GLOBAL_LIST_EMPTY(native_key_names)
 
 /// Names the Rust key `key` (a NATIVE_KEY or a channel mask) `name`, the text `native(name)` reads.
@@ -282,8 +387,8 @@ GLOBAL_LIST_EMPTY(native_key_names)
 
 /// `E`'s value under `key` (a Rust channel mask) changed. Reactions hear it through
 /// publish_change() under the key's `native("...")` name (READERS demand-gates it). The entity_raise_change() call is
-/// the bridge for OM-era readers that key on channel bits: om_listen listeners, declared appearances, caches
-/// and periodic work (code/datums/om/entity.dm om_dispatch_change).
+/// the bridge for old readers that key on channel bits: change_listen listeners, declared appearances, caches
+/// and periodic work (code/engine/entity.dm dispatch_change).
 /proc/native_publish_change(datum/E, key)
 	if(QDELETED(E) || !key)
 		return FALSE
@@ -299,7 +404,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 /proc/native_publish_notice(datum/E, kind, list/args)
 	if(QDELETED(E))
 		return FALSE
-	PUBLISH_LEGACY(E, /datum/notice/native, kind, args)
+	PUBLISH(E, native, kind = kind, record = args)
 	return TRUE
 
 /// A native watch crossed `band` with `detail` (the record's numbers). A watch declared by a reaction
@@ -310,7 +415,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 	if(QDELETED(watch) || !watch.handle)
 		return FALSE
 	if(watch.rx_reaction)
-		var/datum/holder = resolve_token(watch.owner_ref)
+		var/datum/holder = handle_get(watch.owner_ref)
 		if(!holder)
 			ended_with(watch)
 			return FALSE
@@ -328,18 +433,8 @@ GLOBAL_LIST_EMPTY(native_key_names)
 	watch.rx_listener = L
 	return watch
 
-/// A native notice: the event header and the record's fields.
-/datum/notice/native
-	/// The NATIVE_NOTICE_* header (or generated event code).
-	var/kind
-
-/datum/notice/native/fill(kind, list/args)
-	src.kind = kind
-	data = args
-
-/datum/notice/native/reset()
-	..()
-	kind = null
+/// A native notice: the event header (`kind`, a NATIVE_NOTICE_* or generated event code) and the record's fields (`record`).
+ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 
 // ---------------------------------------------------------------- declared pushes
 
@@ -402,7 +497,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 	if(entity && N.read_cache)
 		N.read_cache -= num2text(entity, 12)
 
-// ---- the step length (cadence holds reach Rust here; the grant holder is code/datums/om/cadence.dm) ----
+// ---- the step length (cadence holds reach Rust here; the grant holder is code/engine/cadence.dm) ----
 
 /// The step length last handed to Rust (vg_world_set_dt), seconds.
 /datum/system/native/var/current_dt = CADENCE_BASE_DT

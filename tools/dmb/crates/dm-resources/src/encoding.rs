@@ -48,6 +48,7 @@ pub fn encode_raw_shared(
     let digest = Sha256::digest(&source).into();
     Ok(EncodedResourceInput {
         source_digest: digest,
+        consumed: crate::capture::ConsumedSource::Bytes,
         input: ResourceInput {
             named: crate::NamedResourceInput::from_shared_data(
                 crate::kind_for_name(&request.archive_name).as_byte(),
@@ -61,6 +62,18 @@ pub fn encode_raw_shared(
             content_digest: digest,
         },
     })
+}
+/// Encode a text source read through the source decoder (a skin: `dm_preprocess::decode_source_bytes`, which canonicalizes
+/// line endings) as the archive payload. The record names the text it consumed, so capture binds it to the current file by
+/// decoding the captured bytes the same way: a CRLF checkout of the file is the current source of its LF payload.
+pub fn encode_decoded_text(
+    request: ResourceRequest,
+    text: &str,
+    policy: &CapturePolicy,
+) -> io::Result<EncodedResourceInput> {
+    let mut encoded = encode_raw(request, text.as_bytes(), policy)?;
+    encoded.consumed = crate::capture::ConsumedSource::DecodedText;
+    Ok(encoded)
 }
 #[cfg(test)]
 mod tests {

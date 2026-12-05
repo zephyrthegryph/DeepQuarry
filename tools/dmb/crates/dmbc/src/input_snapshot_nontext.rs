@@ -12,11 +12,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             inputs: InputSnapshot,
         }
         let path = canonical_path(path);
-        let now = self
-            .snapshot
-            .lock()
-            .map_err(|_| "input capture mutex poisoned")?
-            .scanned_ns;
+        let now = self.scanned_ns();
         if let Some(previous) = previous {
             if let Some(receipt) = previous.receipt::<Receipt>().filter(|r| r.path == path) {
                 if let Some((_, refreshed)) = receipt
@@ -24,11 +20,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                     .validate_for_reuse(&self.provider, self.exact_reuse, now)
                     .map_err(|e| e.to_string())?
                 {
-                    self.snapshot
-                        .lock()
-                        .map_err(|_| "input capture mutex poisoned")?
-                        .merge(&refreshed)
-                        .map_err(|e| e.to_string())?;
+                    self.merge_snapshot(&refreshed).map_err(|e| e.to_string())?;
                     return Ok(Some(previous.reissued(Receipt {
                         path,
                         inputs: refreshed,

@@ -1,6 +1,6 @@
 /// A real drill adopts only a released cell and requires actual deliverable power, including the current discharge budget.
 /datum/unit_test/round2_drill_cell_delivery
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_drill_cell_delivery/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

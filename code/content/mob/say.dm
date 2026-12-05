@@ -39,9 +39,9 @@
 		pme(message)
 		return
 
-	if(sparse_get_or(src, muffled, FALSE))
+	if(STATE_GET(src, mob_misc, muffled))
 		return me_verb_subtle(message)
-	if(sparse_get_or(src, autowhisper, FALSE))
+	if(STATE_GET(src, connection, autowhisper))
 		return me_verb_subtle(message)
 	message = sanitize_or_reflect(message,src) //Reflect too-long messages (within reason)
 
@@ -57,12 +57,8 @@
 
 	if(!check_rights_for(client, R_HOLDER))
 		if(!CONFIG_GET(flag/dsay_allowed))
-			to_chat(src, span_danger("Deadchat is globally muted."))
+			to_chat(src, span_danger("Deadchat is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
-
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
-		to_chat(src, span_danger("You have deadchat muted."))
-		return
 
 	message = encode_html_emphasis(message)
 
@@ -200,7 +196,7 @@
 	return null
 
 /// Finds the language switches in a raw message: list(list(language, start, text start), ...) in order. The first entry always starts at 1:
-/// text before the first switch is the mob's default language. tgui-say's preview parser (tgui/packages/tgui-say/parseLanguages.ts) follows
+/// text before the first switch is the mob's default language. the chat input preview's parser (tgui/packages/tgui/kit/speech/parseLanguages.ts) follows
 /// these same rules; code/tests/unit_tests/data/language_parse_cases.json is run over both.
 /// - A switch is a language's prefix at the message start or right after a space, so "3,5" and "well,no" stay text.
 /// - A string that is no language's prefix is literal text.
@@ -208,7 +204,7 @@
 ///   a stray ",q" mid-sentence must not garble the rest of it. At the start such a prefix speaks gibberish.
 /mob/proc/find_valid_prefixes(message)
 	var/list/prefixes = list()
-	var/multilingual_mode = client?.prefs?.read_preference(/datum/preference/choiced/multilingual_mode)
+	var/multilingual_mode = MULTILINGUAL_DEFAULT
 	for(var/i in 1 to length(message))
 		if(i > 1)
 			if(multilingual_mode == MULTILINGUAL_OFF) // Single language: only the message start can hold a prefix.
@@ -339,6 +335,7 @@
 
 /mob/verb/me_verb_subtle_custom(message as message) // Literally same as above but with mode_selection set to true //
 	set name = "Subtle (Custom)"
+	set hidden = TRUE
 	set desc = "Emote to nearby people, with ability to choose which specific portion of people you wish to target."
 
 	if(mob_rules_of(src).forced_psay)
@@ -371,9 +368,9 @@
 	if(m_type == 2 && muzzled) return
 
 	var/subtle_mode
-	if(sparse_get_or(src, autowhisper, FALSE) && sparse_get(src, autowhisper_mode) && !mode_selection)
-		if(sparse_get(src, autowhisper_mode) != "Psay/Pme")	//This isn't actually a custom subtle mode, so we shouldn't use it!
-			subtle_mode = sparse_get(src, autowhisper_mode)
+	if(STATE_GET(src, connection, autowhisper) && STATE_GET(src, connection, autowhisper_mode) && !mode_selection)
+		if(STATE_GET(src, connection, autowhisper_mode) != "Psay/Pme")	//This isn't actually a custom subtle mode, so we shouldn't use it!
+			subtle_mode = STATE_GET(src, connection, autowhisper_mode)
 	if(picked_mode)
 		subtle_mode = picked_mode
 	if(mode_selection && !subtle_mode)
@@ -529,14 +526,14 @@
 				continue
 			if(src.client && M && !(get_z(src) == get_z(M)))
 				message = span_multizsay("[message]")
-			if(isobserver(M) && (!M.read_preference(/datum/preference/toggle/ghost_see_whisubtle) || \
-			(!(read_preference(/datum/preference/toggle/whisubtle_vis) || (isbelly(M.loc) && src == M.loc:owner)) && !check_rights_for(M.client, R_HOLDER))))
+			if(isobserver(M) && (!M.client || \
+			(!(isbelly(M.loc) && src == M.loc:owner) && !check_rights_for(M.client, R_HOLDER))))
 				M.show_message(undisplayed_message, 2)
 			else
 				M.show_message(message, 2)
-				if(M.Adjacent(src) && M.read_preference(/datum/preference/toggle/subtle_sounds)) // makes it so the sounds only play for ghosts when adjacent to the person making them
-					if(sparse_get(src, voice_sounds_list)) // changes to subtle emotes to use mob voice instead
-						M << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+				if(M.Adjacent(src)) // makes it so the sounds only play for ghosts when adjacent to the person making them
+					if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes to subtle emotes to use mob voice instead
+						M << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 
 		for(var/obj/o in contents)
 			vis_objs |= o
@@ -572,13 +569,13 @@
 
 /proc/fail_chat_message(user,message)
 	if(!message)
-		to_chat(user, span_danger("Your message was NOT SENT, either because it was FAR too long, or sanitized to nothing at all."))
+		to_chat(user, span_danger("Your message was NOT SENT, either because it was FAR too long, or sanitized to nothing at all."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/length = length(message)
 	var/posts = CEILING((length/MAX_MESSAGE_LEN), 1)
 	to_chat(user,message)
-	to_chat(user, span_danger("^ This message was NOT SENT ^ -- It was [length] characters, and the limit is [MAX_MESSAGE_LEN]. It would fit in [posts] separate messages."))
+	to_chat(user, span_danger("^ This message was NOT SENT ^ -- It was [length] characters, and the limit is [MAX_MESSAGE_LEN]. It would fit in [posts] separate messages."), type = MESSAGE_TYPE_WARNING)
 
 ///// PSAY /////
 
@@ -635,6 +632,7 @@
 
 /mob/verb/psay(message as text)
 	set name = "Psay"
+	set hidden = TRUE
 	set desc = "Talk to people affected by complete absorbed or dominate predator/prey."
 
 	if (src.client)
@@ -660,15 +658,14 @@
 	if(istype(M, /mob/living/dominated_brain))
 		var/mob/living/dominated_brain/db = M
 		if(db.loc != db.pred_body)
-			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"))
+			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"), type = MESSAGE_TYPE_WARNING)
 			spent(db)	//Oh no, dominated brains shouldn't exist outside of the body, so if we got here something went very wrong.
 			return
 		else
 			pb = db.pred_body
 			to_chat(pb, span_psay("The captive mind of \the [M] thinks, \"[message]\""))	//To our pred if dominated brain
-			if(pb.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					pb << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
 	else if(M.absorbed && isbelly(M.loc))
 		pb = M.loc.loc
@@ -681,9 +678,8 @@
 			to_chat(pb, span_psay("[formatted_name] thinks, \"[message]\""))
 		else
 			to_chat(pb, span_psay("\The [M] thinks, \"[message]\""))	//To our pred if absorbed
-		if(pb.read_preference(/datum/preference/toggle/subtle_sounds))
-			if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-				pb << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+		if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+			pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		f = TRUE
 
 	if(pb)	//We are prey, let's do the prey thing.
@@ -692,17 +688,15 @@
 			if(istype(I, /mob/living/dominated_brain) && I != M)
 				var/mob/living/dominated_brain/db = I
 				to_chat(db, span_psay("The captive mind of \the [M] thinks, \"[message]\""))	//To any dominated brains in the pred
-				if(db.read_preference(/datum/preference/toggle/subtle_sounds))
-					if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-						db << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+					db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
 		for(var/B in pb.vore_organs)
 			for(var/mob/living/L in B)
 				if(L.absorbed && L != M && L.ckey)
 					to_chat(L, span_psay("[formatted_name] thinks, \"[message]\""))	//To any absorbed people in the pred
-					if(L.read_preference(/datum/preference/toggle/subtle_sounds))
-						if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-							L << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+					if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+						L << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 					f = TRUE
 
 	//Let's also check and see if there's anyone inside of us to send the message to.
@@ -710,36 +704,31 @@
 		if(istype(I, /mob/living/dominated_brain))
 			var/mob/living/dominated_brain/db = I
 			to_chat(db, span_psay(span_bold("[formatted_name] thinks, \"[message]\"")))	//To any dominated brains inside us
-			if(db.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					db << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
 	for(var/B in M.vore_organs)
 		for(var/mob/living/L in B)
 			if(L.absorbed)
 				to_chat(L, span_psay(span_bold("[formatted_name] thinks, \"[message]\"")))	//To any absorbed people inside us
-				if(L.read_preference(/datum/preference/toggle/subtle_sounds))
-					if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-						L << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+					L << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
 
 	if(f)	//We found someone to send the message to
 		if(pb)
 			to_chat(M, span_psay("You think \"[message]\""))	//To us if we are the prey
-			if(M.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					M << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				M << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		else
 			to_chat(M, span_psay(span_bold("You think \"[message]\"")))	//To us if we are the pred
-			if(M.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					M << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				M << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		for (var/mob/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if (isnewplayer(G))
 				continue
-			else if(isobserver(G) &&  G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) && \
-			G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_see_whisubtle))
-				if(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || check_rights_for(G.client, R_HOLDER))
+			else if(isobserver(G) && G.client)
+				if(check_rights_for(G.client, R_HOLDER))
 					to_chat(G, span_psay("[formatted_name] thinks, \"[message]\""))
 		M.log_talk("(PSAY) [message]", LOG_SAY, color="#d900ff")
 	else		//There wasn't anyone to send the message to, pred or prey, so let's just say it instead and correct our psay just in case.
@@ -750,6 +739,7 @@
 
 /mob/verb/pme(message as message)
 	set name = "Pme"
+	set hidden = TRUE
 	set desc = "Emote to people affected by complete absorbed or dominate predator/prey."
 
 	if (src.client)
@@ -774,15 +764,14 @@
 	if(istype(M, /mob/living/dominated_brain))
 		var/mob/living/dominated_brain/db = M
 		if(db.loc != db.pred_body)
-			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"))
+			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"), type = MESSAGE_TYPE_WARNING)
 			spent(db)	//Oh no, dominated brains shouldn't exist outside of the body, so if we got here something went very wrong.
 			return
 		else
 			pb = db.pred_body
 			to_chat(pb, span_pemote("\The [M] [message]"))	//To our pred if dominated brain
-			if(pb.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					pb << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
 
 	else if(M.absorbed && isbelly(M.loc))
@@ -796,9 +785,8 @@
 			to_chat(pb, span_pemote("[formatted_name] [message]"))
 		else
 			to_chat(pb, span_pemote("\The [M] [message]"))	//To our pred if absorbed
-		if(pb.read_preference(/datum/preference/toggle/subtle_sounds))
-			if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-				pb << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+		if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+			pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		f = TRUE
 
 	if(pb)	//We are prey, let's do the prey thing.
@@ -807,17 +795,15 @@
 			if(istype(I, /mob/living/dominated_brain) && I != M)
 				var/mob/living/dominated_brain/db = I
 				to_chat(db, span_pemote("[formatted_name] [message]"))	//To any dominated brains in the pred
-				if(db.read_preference(/datum/preference/toggle/subtle_sounds))
-					if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-						pb << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+					pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
 		for(var/B in pb.vore_organs)
 			for(var/mob/living/L in B)
 				if(L.absorbed && L != M && L.ckey)
 					to_chat(L, span_pemote("[formatted_name] [message]"))	//To any absorbed people in the pred
-					if(L.read_preference(/datum/preference/toggle/subtle_sounds))
-						if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-							L << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+					if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+						L << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 					f = TRUE
 
 	//Let's also check and see if there's anyone inside of us to send the message to.
@@ -825,36 +811,31 @@
 		if(istype(I, /mob/living/dominated_brain))
 			var/mob/living/dominated_brain/db = I
 			to_chat(db, span_pemote(span_bold("[formatted_name] [message]")))	//To any dominated brains inside us
-			if(db.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					db << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
 	for(var/B in M.vore_organs)
 		for(var/mob/living/L in B)
 			if(L.absorbed)
 				to_chat(L, span_pemote(span_bold("[formatted_name] [message]")))	//To any absorbed people inside us
-				if(L.read_preference(/datum/preference/toggle/subtle_sounds))
-					if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-						L << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+					L << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
 
 	if(f)	//We found someone to send the message to
 		if(pb)
 			to_chat(M, span_pemote("[formatted_name] [message]"))	//To us if we are the prey
-			if(M.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					M << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				M << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		else
 			to_chat(M, span_pemote(span_bold("\The [M] [message]")))	//To us if we are the pred
-			if(M.read_preference(/datum/preference/toggle/subtle_sounds))
-				if(sparse_get(src, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
-					M << sound(pick(sparse_get(src, voice_sounds_list)), volume = 25)
+			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
+				M << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 		for (var/mob/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if (isnewplayer(G))
 				continue
-			else if(isobserver(G) && G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) && \
-			G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_see_whisubtle))
-				if(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || check_rights_for(G.client, R_HOLDER))
+			else if(isobserver(G) && G.client)
+				if(check_rights_for(G.client, R_HOLDER))
 					to_chat(G, span_pemote("[formatted_name] [message]"))
 		M.log_talk(message, LOG_SAY, color="#d900ff")
 	else	//There wasn't anyone to send the message to, pred or prey, so let's just emote it instead and correct our psay just in case.
@@ -863,6 +844,7 @@
 
 /mob/living/verb/player_narrate(message as message)
 	set name = "Narrate (Player)"
+	set hidden = TRUE
 	set desc = "Narrate an action or event! An alternative to emoting, for when your emote shouldn't start with your name!"
 
 	if(src.client)
@@ -888,11 +870,11 @@
 	if(!T) return
 
 	var/ourfreq = null
-	if(sparse_get_or(src, voice_freq, 42500) > 0 )
-		ourfreq = sparse_get_or(src, voice_freq, 42500)
+	if(STATE_GET(src, mob_misc, voice_freq) > 0 )
+		ourfreq = STATE_GET(src, mob_misc, voice_freq)
 
 	if(client)
-		playsound(T, SFX_TALKSOUNDS_EMOTE, 25, TRUE, falloff = 1 , is_global = TRUE, frequency = ourfreq, ignore_walls = TRUE, preference = /datum/preference/toggle/emote_sounds) // ignore walls
+		playsound(T, SFX_TALKSOUNDS_EMOTE, 25, TRUE, falloff = 1 , is_global = TRUE, frequency = ourfreq, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VOICE) // ignore walls
 
 	var/list/in_range = get_mobs_and_objs_in_view_fast(T,world.view,2,remote_ghosts = client ? TRUE : FALSE)
 	var/list/m_viewers = in_range["mobs"]
@@ -905,18 +887,3 @@
 				continue
 			to_chat(M, span_filter_say("[isobserver(M) ? "[message] ([ghost_follow_link(src, M)])" : message]"))
 	log_message(message, LOG_EMOTE)
-
-/mob/verb/select_speech_bubble()
-	set name = "Select Speech Bubble"
-	set category = VERB_CAT_OOC_CHAT_SETTINGS
-
-	open_request(src, /datum/prompt/choice, PROC_REF(speech_bubble_chosen), answerer = src, title = "Character Preference", question = "Pick new voice (default for automatic selection)", choices = GLOB.selectable_speech_bubbles, timeout = 0)
-
-/mob/proc/speech_bubble_chosen(datum/act/request/A)
-	if(!A.answer)
-		return
-	var/new_speech_bubble = A.answer.value
-	if(new_speech_bubble)
-		bio.custom_speech_bubble = new_speech_bubble
-		if(dna)
-			dna.custom_speech_bubble = new_speech_bubble

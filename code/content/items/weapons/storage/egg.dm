@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/storage/vore_egg)
 	..()
 
 /obj/item/storage/vore_egg/proc/hatch(mob/living/user as mob)
-	visible_message(span_danger("\The [src] begins to shake as something pushes out from within!"))
+	visible_message(span_danger("\The [src] begins to shake as something pushes out from within!"), chat_type = MESSAGE_TYPE_INFO)
 	animate_shake()
 	perform_op(user, src, "hatch", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
@@ -82,11 +82,6 @@ CAPABILITIES(/obj/item/storage/vore_egg)
 	name = "slime egg"
 	desc = "An egg with a soft and squishy interior, coated with slime."
 	icon_state = "egg_slime"
-
-/obj/item/storage/vore_egg/special //Not actually used, but the sprites are in, and it's there in case any admins need to spawn in the egg for any specific reasons.
-	name = "special egg"
-	desc = "This egg has a very unique look to it."
-	icon_state = "egg_unique"
 
 /obj/item/storage/vore_egg/scree
 	name = "Chimera egg"

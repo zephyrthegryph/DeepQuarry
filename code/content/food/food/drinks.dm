@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks)
 			"subject_id" = SScontracts.subject_identity(eater)?.id,
 			"item_type" = type,
 			"food_kind" = "drink",
-			"sale_invoice_id" = sparse_get_or(src, economic_sale_invoice_id, 0),
+			"sale_invoice_id" = STATE_PEEK(src, economy, economic_sale_invoice_id),
 			"portion" = 1,
 			"finished" = !reagents.total_volume,
 			"detail" = "[eater] consumed a serving from [src].",
@@ -138,8 +138,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks)
 		act_message(eater, src, MSG_SELF(span_notice("You finish drinking from %T%.")), MSG_OTHERS(span_notice("%U% finishes drinking from %T%.")))
 		if(trash)
 			feeder.drop_from_inventory(src)	//so icons update :[
-			if(ispath(trash,/obj/item))
-				var/obj/item/TrashItem = new trash(feeder)
+			if(ispath(saved_type_path(trash),/obj/item))
+				var/obj/item/TrashItem = variant_new(trash, feeder)
 				feeder.put_in_hands(TrashItem)
 			else if(istype(trash,/obj/item))
 				feeder.put_in_hands(trash)

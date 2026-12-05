@@ -52,6 +52,9 @@
 #define OP_UI_ANY "*"
 #define OP_UI_MODAL_OPEN "modal_open"
 #define OP_UI_MODAL_PREFIX "modal:"
+/// The engine window actions that answer and clear a window's current modal (tgui_act(), code/library/ui/tgui/modal.dm).
+#define OP_UI_MODAL_ANSWER "modal_answer"
+#define OP_UI_MODAL_CLOSE "modal_close"
 #define OP_UI_WINDOW_ACTION "window_action"
 /// The datum whose window forwarded the button to the op's holder (interface(forwards =)): A.window_forwarder().
 #define OP_UI_FORWARDED_BY "window_forwarded_by"
@@ -77,22 +80,16 @@
 #define RULE_OP_CLASH "op_clash"
 #define RULE_OP_ORDER "op_order"
 #define RULE_OP_PART "op_part"
-#define RULE_OP_KEY "op_key"
+#define RULE_INPUT_HANDLER "input_handler"
 
 /// What a part's combine rule is.
-#define PART_ALL 1
-#define PART_REPLACE 2
-#define PART_APPEND 3
-#define PART_MERGE 4
 
 
 /// Wait keeps of an asks() default.
-#define KEEPS_NONE 0
 
 /// How long the engine shows the same gate refusal again to one actor.
 #define GATE_FEEDBACK_INTERVAL (2 SECONDS)
 /// How long a menu read may spend evaluating requirements (section 8, "Resolution cost").
-#define MENU_EVAL_BUDGET (0.2 SECONDS)
 /// TRUE while a condition, a requirement or an output is being evaluated (code/engine/parts/purity.dm).
 #define OP_PURE_ACTIVE (GLOB.op_pure_depth > 0 || GLOB.derived_evaluating > 0)
 /// The check every write, publication and message makes first: a violation is reported, never silently allowed (code/engine/parts/purity.dm).

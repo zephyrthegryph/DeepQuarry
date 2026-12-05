@@ -1,5 +1,5 @@
 // Declared rules (rules.md §4 examples). Each names the types it applies to;
-// every generated threshold test (dq_rule_thresholds) covers them.
+// every generated threshold test (rule_thresholds) covers them.
 
 // ---- Heat (H3): ignition, melting, overheating, cooking, cook-off ----
 // Every rule below watches the object's heat node: the object subscribes when
@@ -15,7 +15,7 @@
 	// The generic rule-test fixture is a bare property target, not a real
 	// flammable item; it carries its own test_only rules instead.
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	excludes = list(/obj/item/dq_rule_test)
+	excludes = list(/obj/item/fixture_rule_test)
 #endif
 	test_types = list(/obj/item/paper)
 	effect_kind = RULE_EFFECT_BEHAVIOUR
@@ -25,9 +25,9 @@
 /obj/proc/rule_ignite(datum/rule/rule)
 	if((resistance_flags & ON_FIRE) || !(resistance_flags & FLAMMABLE) || (resistance_flags & FIRE_PROOF))
 		return
-	if(has_trait(src, TRAIT_UNDERFLOOR) || !uses_integrity)
+	if(has_trait(src, TRAIT_UNDERFLOOR) || !atom_rules_of(src).uses_integrity)
 		return
-	start_burning(custom_fire_overlay() || GLOB.fire_overlay, sparse_get(src, burning_particles))
+	start_burning(custom_fire_overlay() || GLOB.fire_overlay, STATE_PEEK(src, fire_fx, burning_particles))
 
 /// An item slumps into a molten mass at its material's melting point; what it
 /// held drops out. Fire-, lava- and indestructible items are exempt.
@@ -35,7 +35,7 @@
 	name = "melting point"
 	applies_to = list(/obj/item)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	excludes = list(/obj/item/dq_rule_test)
+	excludes = list(/obj/item/fixture_rule_test)
 #endif
 	test_types = list(/obj/item/reagent_containers/glass/cooler_bottle)
 	effect_kind = RULE_EFFECT_BEHAVIOUR
@@ -44,7 +44,7 @@
 /obj/item/proc/rule_melt(datum/rule/rule)
 	if(resistance_flags & (INDESTRUCTIBLE|LAVA_PROOF|FIRE_PROOF))
 		return
-	dq_rule_apply_transform(src, list(RULE_SWAP_TYPE(/obj/effect/decal/cleanable/molten_item)))
+	rule_apply_transform(src, list(RULE_SWAP_TYPE(/obj/effect/decal/cleanable/molten_item)))
 
 /// A structure, machine or effect above its heat limit (its materials'
 /// melting point, or a per-type limit) takes a thermal damage stream until
@@ -221,16 +221,10 @@
 /datum/rule/heat_behaviour/foam_dissolves/kelvin()
 	return 525
 
-/datum/rule/heat_behaviour/bonfire_lights
-	name = "bonfire lights"
-	applies_to = list(/obj/structure/bonfire)
-	effect_proc = /obj/structure/bonfire/proc/rule_light
-	once = FALSE
-
-/datum/rule/heat_behaviour/fireplace_lights
-	name = "fireplace lights"
-	applies_to = list(/obj/structure/fireplace)
-	effect_proc = /obj/structure/fireplace/proc/rule_light
+/datum/rule/heat_behaviour/fire_lights
+	name = "fire lights"
+	applies_to = list(/obj/structure/fuel_fire)
+	effect_proc = /obj/structure/fuel_fire/proc/rule_light
 	once = FALSE
 
 /datum/rule/heat_behaviour/phoron_airlock_burns

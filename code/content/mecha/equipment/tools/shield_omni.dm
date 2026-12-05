@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/shield_projector/rectangle/mecha)
 		return
 	rel_set(src, nameof(my_mech), loc)
 	observe(my_mech(), /datum/notice/movable_attempted_move, src, then(TYPE_PROC_REF(/obj/item/shield_projector, update_shield_positions)))
-	dq_add_recursive_move(my_mech())
+	add_recursive_move(my_mech())
 	update_shift(my_mech())
 
 /obj/item/shield_projector/rectangle/mecha/proc/update_shift(atom/movable/mech)

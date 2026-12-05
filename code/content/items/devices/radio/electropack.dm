@@ -71,11 +71,12 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 		var/mob/M = loc
 		var/turf/T = M.loc
 		if(istype(T, /turf))
-			if(!dq_get_moved_recently(M) && M.last_move)
-				dq_set_moved_recently(M, TRUE)
-				step(M, M.last_move)
-				after(M, 5 SECONDS, GLOBAL_PROC_REF(dq_set_moved_recently), with = list(M, FALSE))
-		to_chat(M, span_danger("You feel a sharp shock!"))
+			var/shock_dir = STATE_PEEK(M, movement_log, last_move)
+			if(!get_moved_recently(M) && shock_dir)
+				assign_moved_recently(M, TRUE)
+				step(M, shock_dir)
+				after(M, 5 SECONDS, GLOBAL_PROC_REF(assign_moved_recently), with = list(M, FALSE))
+		to_chat(M, span_danger("You feel a sharp shock!"), type = MESSAGE_TYPE_WARNING)
 		fx_sparks(M, 3)
 
 		M.status_at_least(STAT_WEAKENED, 10)
@@ -94,6 +95,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 CAPABILITIES(/obj/item/radio/electropack)
 	configure(item_worn(slots = SLOT_BACK))
 	interface("Electropack")
+	ui_shape(on = bool(), freq_display = schema_text(), code = int())
 	without("ui_open")
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("freq", ui_act("freq", arg("delta", num())), then(PROC_REF(ui_act_freq)))
@@ -106,7 +108,6 @@ CAPABILITIES(/obj/item/radio/electropack)
 /obj/item/radio/electropack/ui_data(datum/act/eval/A)
 	return list(
 		"on" = on,
-		"frequency" = frequency,
 		"freq_display" = format_frequency(frequency),
 		"code" = code,
 	)

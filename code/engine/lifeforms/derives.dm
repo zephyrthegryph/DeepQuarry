@@ -104,7 +104,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 		value = call(holder, E.args["proc"])(target) // x(target): one proc may compute several targets
 	catch(var/exception/e)
 		LAZYREMOVE(GLOB.derives_running, holder) // first, so the guard cannot outlive the call
-		dq_report_caught(e, "derives([target]) on [holder.type]")
+		report_caught_exception(e, "derives([target]) on [holder.type]")
 		return
 	LAZYREMOVE(GLOB.derives_running, holder)
 	if(holder.vars[target] == value)

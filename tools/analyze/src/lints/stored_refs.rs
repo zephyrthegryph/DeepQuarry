@@ -5,14 +5,14 @@
 //! collector's check fails and the object hard-deletes (a full reference walk on the live server). The
 //! declared forms clear themselves: `owns_one`/`owns_many`/`ref_one`/`ref_many`/`links()`/`slot()` (and
 //! the legacy `owns()`/`rel_one()`/`rel_many()` tables and `OWN`/`REL` lines that still declare them on
-//! master). A weak ref is a handle (`ref_token()` / `resolve_token()`): text, never a reference.
+//! master). A weak ref is a handle (`handle_of()` / `handle_get()`): a number, never a reference.
 //!
 //! On the typed model (the full dreammaker parse, `Cx::sem()`), two rules:
 //!
 //! * `var`: a var whose declared type is an atom or datum (not a turf, an area, a client, a registry or
 //!   flyweight type, or a type in `[lint.stored_refs.lists] exempt_types`) that no relation declares.
 //!   Reported at the declaration. Static and global vars count: a cache is storage too.
-//! * `list`: a list var (a type's var, a global, or a proc's `var/static/list`) that some proc body
+//! * `list`: a list or alist var (a type's var, a global, or a proc's `var/static/list` / `var/static/alist`) that some proc body
 //!   fills with an atom or datum: `L += x`, `L |= x`, `L[k] = x`, `L[x] = v`, `L.Add(x)`, `L.Insert(i, x)`,
 //!   `L = list(x, ...)`, LAZYADD and friends (macros are expanded by the parser), where the static type
 //!   of `x` is an atom or datum. A list typed in its declaration (`var/list/obj/item/L`) counts with no
@@ -24,8 +24,7 @@
 //! result has no type here, so a list filled only from calls is not seen (the lint under-counts; it never
 //! guesses).
 //!
-//! A shrink-only ratchet (`Policy::Sites`, `tools/ci/stored_refs_baseline.txt`, seeded at the count of the
-//! day the rule landed). The reference machinery itself (`[lint.stored_refs] exempt_prefixes`) and tests
+//! A hard ban (no baseline). The reference machinery itself (`[lint.stored_refs] exempt_prefixes`) and tests
 //! are exempt by path.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -40,11 +39,10 @@ use crate::sem::procs::engine_line;
 use crate::sem::Sem;
 use crate::tree::CODE_DM;
 
-const BASELINE: &str = "tools/ci/stored_refs_baseline.txt";
 
 const H_VAR: &str = "declare the var: owns_one/ref_one/links()/slot() in the type's CAPABILITIES block (or its relations() table), which clears it when \
-the other end is deleted; or keep a weak ref (ref_token(x), read back with resolve_token()). doc/rewrite/proposals/reference_storage.md";
-const H_LIST: &str = "a list of atoms/datums is a declared many (owns_many/ref_many/a many links() end) or holds handles (ref_token(x)); a cache or \
+the other end is deleted; or keep a weak ref (handle_of(x), read back with handle_get()). doc/rewrite/proposals/reference_storage.md";
+const H_LIST: &str = "a list of atoms/datums is a declared many (owns_many/ref_many/a many links() end) or holds handles (handle_of(x)); a cache or \
 pool keys by a handle or a type, never by the object. doc/rewrite/proposals/reference_storage.md";
 
 static META: Meta = Meta {
@@ -54,15 +52,7 @@ static META: Meta = Meta {
     legacy: "",
     select: CODE_DM,
     scan: ScanKind::Tree,
-    policy: Policy::Sites {
-        baseline: BASELINE,
-        header: &[
-            "Stored references outside a declared relation or a weak ref (doc/rewrite/proposals/reference_storage.md). rule<TAB>file<TAB>text.",
-            "`analyze check --lint stored_refs` fails on a site not listed here. Shrink-only: after a sweep run",
-            "`analyze baseline --update --lint stored_refs`; it drops fixed sites and never adds one.",
-        ],
-        banned: &[],
-    },
+    policy: Policy::Hard,
     rules: &[RuleMeta { name: "var", hint: H_VAR }, RuleMeta { name: "list", hint: H_LIST }],
     allow: &["stored_refs"],
     lists: &["exempt_types", "transient_types", "work_queues"],
@@ -71,7 +61,7 @@ static META: Meta = Meta {
 struct StoredRefs;
 
 /// Builtin roots that are not game objects, never deleted, or values.
-const NOT_REFS: &[&str] = &["/turf", "/area", "/client", "/world", "/savefile", "/database", "/exception", "/regex", "/icon", "/image", "/mutable_appearance", "/sound", "/matrix", "/generator", "/particles", "/filter", "/alist", "/list", "/callee"];
+const NOT_REFS: &[&str] = &["/turf", "/area", "/client", "/world", "/savefile", "/database", "/exception", "/regex", "/icon", "/image", "/mutable_appearance", "/sound", "/matrix", "/generator", "/particles", "/filter", "/alist", "/list", "/callee", "/procpath"];
 
 fn under_any(path: &str, roots: &[&str]) -> bool {
     roots.iter().any(|r| path == *r || (path.starts_with(r) && path.as_bytes().get(r.len()) == Some(&b'/')))
@@ -185,7 +175,7 @@ pub(crate) fn collect_locals(b: &Block, rel: &str, out: &mut HashMap<String, (St
         match &st.elem {
             Statement::Var(v) => {
                 let ty = path_of(&v.var_type.type_path);
-                let place = if v.var_type.flags.contains(VarTypeFlags::STATIC) && (ty == "/list" || ty.starts_with("/list/")) {
+                let place = if v.var_type.flags.contains(VarTypeFlags::STATIC) && (ty == "/list" || ty.starts_with("/list/") || ty == "/alist" || ty.starts_with("/alist/")) {
                     Some(Place::ProcStatic(rel.to_string(), st.location.line))
                 } else {
                     None
@@ -315,6 +305,21 @@ impl<'a, 'k> Walker<'a, 'k> {
         self.sem.var_owner(&rt, last).map(|o| Place::Member(o, last.to_string()))
     }
 
+    /// The list var that holds the list `e` names, when `e` is an element of a nested list (a registry's `by_key[k]`, `by_z[z][k]`): writing into the
+    /// element stores into the var that holds it, so the place is that var's. Otherwise place_of().
+    pub(crate) fn container_place_of(&self, sc: &ProcScope, e: &Expression) -> Option<Place> {
+        let mut cur = strip_parens(e).clone();
+        loop {
+            let Expression::Base { term, follow } = &cur else { return self.place_of(sc, &cur) };
+            match follow.last().map(|f| &f.elem) {
+                Some(Follow::Index(_, _)) => {
+                    cur = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                }
+                _ => return self.place_of(sc, &cur),
+            }
+        }
+    }
+
     /// The values `e` stores when added to a list: itself, or the members of a `list(...)` literal (keys and values).
     fn stored_ref(&self, sc: &ProcScope, e: &Expression) -> bool {
         let e = strip_parens(e);
@@ -344,7 +349,14 @@ impl<'a, 'k> Walker<'a, 'k> {
                                 if matches!(op, AssignOp::Assign) {
                                     let list = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
                                     if self.stored_ref(sc, key) || self.stored_ref(sc, rhs) {
-                                        if let Some(p) = self.place_of(sc, &list) {
+                                        if let Some(p) = self.container_place_of(sc, &list) {
+                                            out.push((p, line));
+                                        }
+                                    }
+                                } else if matches!(op, AssignOp::AddAssign | AssignOp::BitOrAssign | AssignOp::OrAssign) && self.stored_ref(sc, rhs) {
+                                    // L[k] += x: x joins the list L[k] (a nested list: place_of() names the var that holds it).
+                                    if let Some(p) = self.container_place_of(sc, lhs) {
+                                        if self.is_list_place(&p) {
                                             out.push((p, line));
                                         }
                                     }
@@ -390,7 +402,7 @@ impl<'a, 'k> Walker<'a, 'k> {
     fn is_list_place(&self, p: &Place) -> bool {
         match p {
             Place::ProcStatic(..) => true,
-            Place::Member(o, v) => self.sem.var_decl(o, v).map(|s| s.is_list() || s.declared.is_empty()).unwrap_or(false),
+            Place::Member(o, v) => self.sem.var_decl(o, v).map(|s| s.is_list() || s.declared == "/alist" || s.declared.starts_with("/alist/") || s.declared.is_empty()).unwrap_or(false),
         }
     }
 }
@@ -447,7 +459,7 @@ impl Lint for StoredRefs {
         // Initialize() returns (code/engine/lifeforms/params.dm), so it is never stored past construction.
         let mut init_only: Vec<(String, String)> = Vec::new();
         {
-            let head = crate::pat!(r"^CAPABILITIES\((/[\w/]+)\)");
+            let head = crate::pat!(r"^CAPABILITIES(?:_PART)?\((/[\w/]+)[,)]");
             let param = crate::pat!(r"\bparam\(\s*nameof\((\w+)\).*\bkeep\s*=\s*FALSE");
             let successor = crate::pat!(r"\bsuccessor\s*=\s*nameof\((\w+)\)");
             for f in &files {
@@ -517,7 +529,7 @@ impl Lint for StoredRefs {
         }
         decls.sort_by(|a, b| (a.3.as_str(), a.4).cmp(&(b.3.as_str(), b.4)));
         for (owner, name, declared, rel, line) in decls {
-            if pooled_holder(sem, &owner) || transient_holder(sem, &transient, &owner) || init_only_var(&owner, &name) || declared_by_relation(sem, &rels, &owner, &name) {
+            if pooled_holder(sem, &owner) || transient_holder(sem, &transient, &owner) || work_queue(&owner, &name) || init_only_var(&owner, &name) || declared_by_relation(sem, &rels, &owner, &name) {
                 continue;
             }
             put(out, "var", &rel, line_of(&rel, line), format!("{}/var/{} holds a {} outside a declared relation", if owner == "/" { "" } else { owner.as_str() }, name, declared), format!("{}::{}", owner, name));

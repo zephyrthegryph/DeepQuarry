@@ -1,0 +1,12 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "Left",
+	"items": [
+		"Left",
+		"Right"
+	],
+	"message": "Pick a side.",
+	"title": "Side",
+	"timeout": null
+}

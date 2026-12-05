@@ -33,7 +33,7 @@ Possible to do for anyone motivated enough:
 	name = "\improper AI holopad"
 	desc = "It's a floor-mounted device for projecting holographic images. It is activated remotely."
 	icon_state = "holopad0"
-	circuit = /obj/item/circuitboard/holopad
+	circuit = VARIANT(/obj/item/circuitboard/holopad)
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 	var/power_per_hologram = 500 //per usage per hologram
@@ -101,12 +101,12 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 	var/mob/observer/eye/eyeobj = user?.active_eye()
 	if(!power_lost() && eyeobj?.loc == src.loc)//If the projector has power and client eye is on it
 		if(user.holo)
-			to_chat(user, span_danger("ERROR:") + " Image feed in progress.")
+			to_chat(user, span_danger("ERROR:") + " Image feed in progress.", type = MESSAGE_TYPE_WARNING)
 			return
 		create_holo(user)//Create one.
 		visible_message("A holographic image of [user] flicks to life right before your eyes!")
 	else
-		to_chat(user, span_danger("ERROR:") + " Unable to project hologram.")
+		to_chat(user, span_danger("ERROR:") + " Unable to project hologram.", type = MESSAGE_TYPE_WARNING)
 	return
 
 /*This is the proc for special two-way communication between AI and holopad/people talking near holopad.
@@ -125,10 +125,10 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 			master.show_message(rendered, 2)
 	return
 
-/obj/machinery/hologram/holopad/show_message(msg, type, alt, alt_type)
+/obj/machinery/hologram/holopad/show_message(msg, type, alt, alt_type, chat_type)
 	for(var/mob/living/silicon/ai/master in masters)
 		var/rendered = span_game(span_say(span_italics("Holopad received, " + span_message("[msg]"))))
-		master.show_message(rendered, type)
+		master.show_message(rendered, type, chat_type = chat_type)
 	return
 
 

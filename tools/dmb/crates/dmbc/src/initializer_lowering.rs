@@ -396,7 +396,7 @@ fn lower_plan<R: Resolver>(
     if let Some(allocation) = allocation {
         allocation.order_runtime(plan, &mut classified, host)?;
     }
-    if let Some(path) = std::env::var_os("DQ_DUMP_GLOBAL_ORDER") {
+    if let Some(path) = std::env::var_os("DUMP_GLOBAL_ORDER") {
         crate::startup_order_dump::dump(std::path::Path::new(&path), frontend, plan, &classified);
     }
     measurement.complete();

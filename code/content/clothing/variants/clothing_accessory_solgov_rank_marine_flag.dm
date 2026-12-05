@@ -1,6 +1,6 @@
 // Auto-generated. 4 variants of /obj/item/clothing/accessory/solgov/rank/marine/flag.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_solgov_rank_marine_flag, list(
+GLOBAL_LIST_INIT(variants_accessory_solgov_rank_marine_flag, list(
 	"o8" = list("name" = "ranks (O-8 major general)", "desc" = "Insignia denoting the rank of Major General."),
 	"o9" = list("name" = "ranks (O-9 lieutenant general)", "desc" = "Insignia denoting the rank of lieutenant general."),
 	"o10" = list("name" = "ranks (O-10 general)", "desc" = "Insignia denoting the rank of General."),
@@ -12,4 +12,4 @@ CAPABILITIES(/obj/item/clothing/accessory/solgov/rank/marine/flag)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/solgov/rank/marine/flag/proc/variant_table()
-	return GLOB.dq_variants_accessory_solgov_rank_marine_flag
+	return GLOB.variants_accessory_solgov_rank_marine_flag

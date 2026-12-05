@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Right-click a bag, box or machine with a grid (in the world, worn, in hand, or inside another bag) to open or close its grid. Double click and alt-click no longer open containers, so a click on a container is never delayed and putting something in a bag is instant."
+  - qol: "The wait for a double click on the things that still have one is 0.3 s instead of 0.6 s."

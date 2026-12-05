@@ -1,0 +1,9 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The circuit printer refuses uploads with an out-of-range assembly size, and a failed print no longer refunds double the metal"
+  - bugfix: "Ghost trap links only work for the ghost the request was offered to, for a few minutes"
+  - bugfix: "A client can no longer skip the topic rate limit by naming the stat browser window"
+  - bugfix: "Only the player a prompt is put to can answer or cancel it in a shared window, and a late answer cannot land on a newer question"
+  - bugfix: "The admin permissions panel and the library's external archive list fill in again"
+  - bugfix: "Admin link tokens are 64 hex characters and compared in full; viewer links work once and the session cookie is Secure over https"

@@ -224,7 +224,7 @@
 	contract.contact_cooperated = TRUE
 	contract.contact_share_percent = 0
 	contract.contact_sales_commission = 0
-	var/obj/structure/closet/crate/loaded_crate = resolve_token(payload["shipment_ref"])
+	var/obj/structure/closet/crate/loaded_crate = handle_get(payload["shipment_ref"])
 	if(istype(loaded_crate) && loaded_crate.cargo_market_contract_key == contract.offer_key)
 		loaded_crate.cargo_market_bid_id = null
 		loaded_crate.cargo_market_router_account = 0
@@ -286,7 +286,7 @@
 			crate.cargo_market_router_account = contract.contact_account_number
 			crate.cargo_market_contract_key = contract.offer_key
 			document.payload["loaded_at"] = TIME_NOW(CLOCK_WORLD)
-			var/shipment_ref = ref_token(crate) // a handle text: the payload stays plain data
+			var/shipment_ref = handle_of(crate) // a handle, not the crate: the payload stays plain data
 			document.payload["shipment_ref"] = shipment_ref
 			return TRUE
 	return FALSE
@@ -366,20 +366,20 @@
 	switch(faction_id)
 		if(REPUTATION_FACTION_SOLGOV, REPUTATION_FACTION_SYNDICATE)
 			return "weapons"
-		if(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_VEYMED)
+		if(REPUTATION_FACTION_VEYMED)
 			return "medical_goods"
 		if(REPUTATION_FACTION_ECLIPSE, REPUTATION_FACTION_NANOTRASEN)
 			return "research_goods"
 		if(REPUTATION_FACTION_TALON)
 			return "frontier_salvage"
-		if(REPUTATION_FACTION_WORKERS_UNION)
+		if(REPUTATION_FACTION_WORKERS_UNION, REPUTATION_FACTION_XION)
 			return "engineering_goods"
 	return "general_manufactured"
 
 GLOBAL_LIST_INIT(agent_red_briefs, list(
 	REPUTATION_FACTION_NANOTRASEN = list("title" = "RED: Proprietary Asset Reclamation", "description" = "Recover station-developed prototypes for an undisclosed NanoTrasen program. The written mandate authorizes theft and covert export only as needed for this objective.", "requirement" = "Proprietary prototype portfolio"),
 	REPUTATION_FACTION_SOLGOV = list("title" = "RED: Embargoed Arms Seizure", "description" = "Divert controlled armaments into a sealed SolGov recovery channel without station authorization.", "requirement" = "Embargoed armaments portfolio"),
-	REPUTATION_FACTION_CHIMERA = list("title" = "RED: Restricted Biological Acquisition", "description" = "Acquire restricted biological products for an off-books Chimera program. Theft and concealment are authorized only for the listed recovery.", "requirement" = "Restricted biological portfolio"),
+	REPUTATION_FACTION_XION = list("title" = "RED: Leased Equipment Reclamation", "description" = "Remove leased industrial equipment from lease-bound station custody into a Xion recovery channel before its terms lapse. Theft and concealment are authorized only for the listed recovery.", "requirement" = "Leased equipment portfolio"),
 	REPUTATION_FACTION_ECLIPSE = list("title" = "RED: Competitive Prototype Extraction", "description" = "Remove valuable station prototypes into Eclipse custody before their owner can restrict distribution.", "requirement" = "Competitive prototype portfolio"),
 	REPUTATION_FACTION_SYNDICATE = list("title" = "RED: Controlled Technology Exfiltration", "description" = "Route a significant armaments portfolio to a deniable buyer. Acceptance explicitly registers a bounded contract-operative antagonist role for this objective until it closes.", "requirement" = "Deniable armaments portfolio"),
 	REPUTATION_FACTION_TRADERS_GUILD = list("title" = "RED: Sanctioned Cargo Diversion", "description" = "Divert station property into an unregistered freeport portfolio despite any local claim to the goods.", "requirement" = "Diverted commercial portfolio"),

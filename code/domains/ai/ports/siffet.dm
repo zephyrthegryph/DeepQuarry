@@ -44,7 +44,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/siffet, get_ai_target_selectors, li
 			filtered += M
 	if(!length(filtered))
 		return null
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	return closest_selector.select(brain, filtered)
 
 TYPE_TABLE(/mob/living/simple_mob/animal/sif/siffet, get_ai_behaviors, list( \

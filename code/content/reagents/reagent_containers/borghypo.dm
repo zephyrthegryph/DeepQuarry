@@ -88,17 +88,19 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 		if(!foundRecipe)
 			to_chat(user, span_warning("Couldn't find recipe ") + span_boldwarning(selected_recipe_id) + span_warning("! Contact a coder."))
 			return BORGHYPO_STATUS_NORECIPE
+		// Every step must be affordable before any is added, so a refused recipe leaves no partial dose.
 		for(var/recipe_step in foundRecipe)
-			var/step_reagent_id = recipe_step["id"]
-			var/step_dispense_amount = recipe_step["amount"]
-			var/result = try_add_reagent(target_reagents, user, step_reagent_id, step_dispense_amount)
-			switch(result)
-				if(BORGHYPO_STATUS_CONTAINERFULL)
-					return result
-				if(BORGHYPO_STATUS_NOCHARGE)
-					var/datum/reagent/empty_reagent = SSchemistry.ready().chemical_reagents[step_reagent_id]
-					to_chat(user, span_warning("[src] doesn't have enough ") + span_boldwarning(empty_reagent.name) + span_warning(" to complete this recipe!"))
-					return result
+			var/check_reagent_id = recipe_step["id"]
+			if(!reagent_volumes[check_reagent_id] || reagent_volumes[check_reagent_id] < recipe_step["amount"])
+				var/datum/reagent/empty_reagent = SSchemistry.ready().chemical_reagents[check_reagent_id]
+				to_chat(user, span_warning("[src] doesn't have enough ") + span_boldwarning(empty_reagent.name) + span_warning(" to complete this recipe!"))
+				return BORGHYPO_STATUS_NOCHARGE
+		if(!target_reagents.get_free_space())
+			return BORGHYPO_STATUS_CONTAINERFULL
+		for(var/recipe_step in foundRecipe)
+			var/result = try_add_reagent(target_reagents, user, recipe_step["id"], recipe_step["amount"])
+			if(result != BORGHYPO_STATUS_SUCCESS)
+				return result
 		return BORGHYPO_STATUS_SUCCESS
 	else
 		// Just add reagents
@@ -154,6 +156,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	extend("synthesizer.inject", then(PROC_REF(injected)))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	interface("BorgHypo")
+	ui_shape(isDispensingDrinks = bool(), minTransferAmount = num(), maxTransferAmount = num(), amount = num(), uiChemicalSearch = schema_text(), recordingRecipe = nullable(list_of(row(id = schema_text(), amount = num()))), isDispensingRecipe = bool(), selectedRecipeId = schema_text(), theme = schema_text(), transferAmounts = list_of(num()), chemicals = list_of(row(name = schema_text(), id = schema_text(), volume = num())), selectedReagentId = schema_text(), recipes = map_of(schema_text(), list_of(row(id = schema_text(), amount = num()))))
 	without("ui_open")
 	op("select_reagent", ui_act("select_reagent", arg("selectedReagentId", schema_text(4096))), then(PROC_REF(ui_act_select_reagent)))
 	op("set_amount", ui_act("set_amount", arg("amount", num())), then(PROC_REF(ui_act_set_amount)))
@@ -183,21 +186,14 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 			balloon_alert(user, "\the [H] is missing that limb!")
 			return OP_REFUSED
 
-	if(M.can_inject(user, 1, ignore_thickness = bypass_protection))
-
+	var/refusal = M.inject_refusal(user, ignore_thickness = bypass_protection)
+	if(refusal)
+		to_chat(user, span_warning(refusal))
+	else
 		if(M.reagents)
 			var/reagent_id = TYPE_TABLE_GET(src, borghypo_reagent_ids)[mode]
 			var/amount_to_add = min(amount_per_transfer_from_this, reagent_volumes[reagent_id])
 			var/result = try_injection(M.reagents, user)
-			if(is_dispensing_recipe)
-				// Log every reagent injected in the recipe
-				var/foundRecipe = LAZYACCESS(saved_recipes, selected_recipe_id)
-				for(var/recipe_step in foundRecipe)
-					var/step_reagent_id = recipe_step["id"]
-					var/step_dispense_amount = recipe_step["amount"]
-					add_attack_logs(user, M, "Borg injected with [step_dispense_amount] units of '[step_reagent_id]'")
-			else
-				add_attack_logs(user, M, "Borg injected with [amount_to_add] units of '[reagent_id]'")
 			switch(result)
 				if(BORGHYPO_STATUS_CONTAINERFULL)
 					balloon_alert(user, "\the [M] has too many reagents in [M.p_their()] system!")
@@ -205,7 +201,6 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 				if(BORGHYPO_STATUS_NOCHARGE)
 					if(is_dispensing_recipe)
 						balloon_alert(user, "not enough reagents to inject full recipe!")
-						balloon_alert(M, "you feel multiple tiny pricks in quick succession!")
 					else
 						var/datum/reagent/empty_reagent = SSchemistry.ready().chemical_reagents[reagent_id]
 						balloon_alert(user, "\the [src] doesn't have enough [empty_reagent.name]!")
@@ -215,9 +210,13 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 					return OP_REFUSED
 				else
 					if(is_dispensing_recipe)
+						// Log every reagent injected in the recipe
+						for(var/recipe_step in LAZYACCESS(saved_recipes, selected_recipe_id))
+							add_attack_logs(user, M, "Borg injected with [recipe_step["amount"]] units of '[recipe_step["id"]]'")
 						balloon_alert(user, "recipe '[selected_recipe_id]' injected into \the [M].")
 						balloon_alert(M, "you feel multiple tiny pricks in quick succession!")
 					else
+						add_attack_logs(user, M, "Borg injected with [amount_to_add] units of '[reagent_id]'")
 						balloon_alert(user, "[amount_to_add] units injected into \the [M].")
 						balloon_alert(M, "you feel a tiny prick!")
 					return OP_OK
@@ -236,9 +235,9 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 /obj/item/reagent_containers/borghypo/ui_title(mob/user)
 	return "Integrated [is_dispensing_drinks ? "Drink Dispenser" : "Chemical Hypo"]"
 
-/obj/item/reagent_containers/borghypo/tgui_static_data(mob/user)
+/obj/item/reagent_containers/borghypo/ui_static_data(datum/act/eval/A)
 	var/list/static_data = list()
-	static_data["isDispensingDrinks"] = is_dispensing_drinks
+	static_data["isDispensingDrinks"] = is_dispensing_drinks ? TRUE : FALSE
 	static_data["minTransferAmount"] = min_transfer_amount
 	static_data["maxTransferAmount"] = max_transfer_amount
 	return static_data
@@ -246,10 +245,10 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 /obj/item/reagent_containers/borghypo/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["amount"] = amount_per_transfer_from_this
-	data["uiChemicalSearch"] = ui_chemical_search
+	data["uiChemicalSearch"] = ui_chemical_search || ""
 	data["recordingRecipe"] = recording_recipe
-	data["isDispensingRecipe"] = is_dispensing_recipe
-	data["selectedRecipeId"] = selected_recipe_id
+	data["isDispensingRecipe"] = is_dispensing_recipe ? TRUE : FALSE
+	data["selectedRecipeId"] = selected_recipe_id || ""
 	var/list/merged_1 = ui_data_obj_item_reagent_containers_borghypo(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
@@ -259,6 +258,11 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 /// /obj/item/reagent_containers/borghypo's window data.
 /obj/item/reagent_containers/borghypo/proc/ui_data_obj_item_reagent_containers_borghypo(mob/user, datum/tgui/ui, datum/tgui_state/state)
 	var/list/data = list()
+	data["theme"] = ""
+	data["transferAmounts"] = list()
+	data["chemicals"] = list()
+	data["selectedReagentId"] = ""
+	data["recipes"] = list()
 	if(!isrobot(user))
 		return data
 	var/mob/living/silicon/robot/robot_user = user

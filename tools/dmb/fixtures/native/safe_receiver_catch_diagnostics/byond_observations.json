@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "receipt": "E:/dq-cache/dmb-safe-receiver-catch-diagnostics/0cd09caf991548f395272900e7db579e/receipt.json",
+  "receipt": "E:/fluff-cache/dmb-safe-receiver-catch-diagnostics/0cd09caf991548f395272900e7db579e/receipt.json",
   "receipt_sha256": "fa9f7a9b47a509532057f28ca279fc63b3a0e612d05b52211780d2269f7f03c8",
   "pins": {
     "dm": {

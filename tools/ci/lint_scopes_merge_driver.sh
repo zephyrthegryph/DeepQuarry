@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git merge driver for tools/ci/lint_scopes.toml (.gitattributes: merge=dq-lint-scopes).
+# Git merge driver for tools/ci/lint_scopes.toml (.gitattributes: merge=lint-scopes).
 #
 #   lint_scopes_merge_driver.sh BASE OURS THEIRS [PATH]     # git passes %O %A %B %P; the result is written over OURS
 #

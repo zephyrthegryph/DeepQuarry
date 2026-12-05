@@ -38,6 +38,12 @@
 	var/chunks = 0
 	var/yields = 0
 	var/closed = FALSE
+	/// Reverse-index rows this frame (as owner) queued for the close, and for how many targets (views.dm, rel_pending).
+	var/rel_index_queued = 0
+	var/rel_index_targets = 0
+	/// Stat settles this frame (as owner) queued for the close, and for how many targets (recompute.dm, stat_settle_defer).
+	var/stat_settles_queued = 0
+	var/stat_settle_targets = 0
 
 // Links between open frames; nothing here owns what it names.
 
@@ -72,6 +78,18 @@
 		return
 	batch.closed = TRUE
 	if(batch.owner == batch)
+		var/split = boot_split_on() // the boot split times the frame's closing steps (code/engine/kernel/boot_phase.dm)
+		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
+		var/merged = rel_pending_flush_all() // before the deferred work: its recomputes read the relations
+		if(batch.rel_index_queued)
+			testing("Relation index: [batch.rel_index_queued] queued rows for [batch.rel_index_targets] targets merged into [merged] live indexes")
+		if(split)
+			split_at = atoms_boot_split_add("relation index flush", split_at)
+		stat_pending_flush_all() // after the relations, before the deferred work: a settle reads the area a machine joined
+		if(batch.stat_settles_queued)
+			testing("Stat settles: [batch.stat_settles_queued] queued for [batch.stat_settle_targets] targets, [GLOB.stat_deferred_settles] settles run in all")
+		if(split)
+			split_at = atoms_boot_split_add("stat settles", split_at)
 		var/list/work = batch.work
 		for(var/kind in 1 to BATCH_WORK_KINDS)
 			var/list/queued = work[kind]
@@ -79,6 +97,8 @@
 				continue
 			work[kind] = null
 			flush_batch_work(kind, queued)
+			if(split)
+				split_at = atoms_boot_split_add(kind == BATCH_WORK_ADJACENCY ? "adjacency flush" : kind == BATCH_WORK_CABLE_BINDS ? "cable binds" : "batch work [kind]", split_at)
 	// Clear the frame's links so a closed frame holds nothing (and no self-reference).
 	active_batch = batch.previous
 	batch.previous = null
@@ -98,6 +118,8 @@
 /datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch)
 	var/list/probe = batch_yield_probe
 	batch.yields++
+	rel_pending_flush_all() // a suspended frame is not active: whatever runs meanwhile reads a complete index
+	stat_pending_flush_all() // and settled stats
 	active_batch = null
 	clear_tracked_initalize(batch.source)
 	if(probe)
@@ -153,7 +175,7 @@
 			batch.chunks++
 			I.index = chunk_end + 1
 		catch(var/exception/e)
-			dq_report_caught(e, "atom init job")
+			report_caught_exception(e, "atom init job")
 			I.index = total + 1
 		if(I.index <= total && !sync)
 			batch_suspend(batch)

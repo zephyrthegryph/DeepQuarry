@@ -103,7 +103,7 @@
 	window_flash(player.current.client)
 
 	// Basic intro text.
-	to_chat(player.current, span_danger(span_large("You are a [role_text]!")))
+	to_chat(player.current, span_danger(span_large("You are a [role_text]!")), type = MESSAGE_TYPE_INFO)
 	if(leader_welcome_text && player == leader())
 		to_chat(player.current, span_notice("[leader_welcome_text]"))
 	else
@@ -134,7 +134,7 @@
 	if (newname)
 		player.set_real_name(newname)
 		player.name = player.real_name
-		player.dna.real_name = newname
-	if(player.mind) player.mind.name = player.name
+		player.dna.set_real_name(newname)
+	if(player.mind) player.mind.set_name(player.name)
 	// Update any ID cards.
 	update_access(player)

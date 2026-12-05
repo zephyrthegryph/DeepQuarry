@@ -1,4 +1,4 @@
-// E3, stats: the gate fixtures of doc/rewrite/final_api.html section 19 "E3, stats" (code/tests/unit_tests/dq_e3_stats_tests.dm).
+// E3, stats: the gate fixtures of doc/rewrite/final_api.html section 19 "E3, stats" (code/tests/unit_tests/e3_stats_tests.dm).
 //
 // /obj/e3_rules carries one stat of each combine rule, and a FORMULA that reads one of them. /obj/e3_machine is the gated-contribution case
 // (operable from broken, draw from on) and a status. /obj/e3_apc and /obj/e3_load are the fan-out of the spike: one channel var, 50 readers.
@@ -90,6 +90,34 @@ CAPABILITIES(/obj/e3_wire)
 	ref_one(nameof(plugged), /obj/e3_machine)
 	when(nameof(live), contributes_to(nameof(plugged), STAT_E3_DRAW, 7))
 
+/// Contributes to the stat of what its relation names behind a holder-proc gate (a machine's draws_equip() shape) and a var gate.
+/obj/e3_pipe
+	name = "e3 pipe"
+	var/obj/e3_machine/plugged
+	var/live = TRUE
+	var/wide = FALSE
+
+
+CAPABILITIES(/obj/e3_pipe)
+	ref_one(nameof(plugged), /obj/e3_machine)
+	when(PROC_REF(draws_narrow), contributes_to(nameof(plugged), STAT_E3_DRAW, 5, reads = list("live", "wide")), reads = list("live", "wide"))
+	when(nameof(wide), contributes_to(nameof(plugged), STAT_E3_DRAW, 11, key = "wide_draw"))
+
+/obj/e3_pipe/proc/draws_narrow(datum/act/A)
+	return live && !wide
+
 /// A real machine, for the base stats declared on /obj/machinery.
 /obj/machinery/e3_probe
 	name = "e3 probe"
+
+/// A FORMULA that throws while its fuse is lit: the marked drain's fault isolation (one row's runtime must not lose the rest of the batch).
+/obj/e3_bomb
+	name = "e3 bomb"
+	var/e3_fuse = 0
+
+STAT(/obj/e3_bomb, e3_boom, FORMULA, formula = PROC_REF(compute_boom), reads = list("e3_fuse"))
+
+/obj/e3_bomb/proc/compute_boom(datum/act/A)
+	if(e3_fuse)
+		CRASH("deliberate stat recompute fault")
+	return 0

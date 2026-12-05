@@ -7,7 +7,7 @@
 		var/obj/item/removed_hat = rel_take(src, nameof(hat))
 		removed_hat.forceMove(get_turf(src))
 		H.put_in_hands(removed_hat)
-		act_message(H, src, others = span_danger("%U% removes %T%'s [removed_hat]."))
+		act_message(H, src, others = span_danger("%U% removes %T%'s [removed_hat]."), chat_type = MESSAGE_TYPE_INFO)
 		return TRUE
 	return ..()
 

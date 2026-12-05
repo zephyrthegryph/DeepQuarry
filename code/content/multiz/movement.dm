@@ -1,13 +1,13 @@
 /mob/verb/up()
 	set name = "Move Upwards"
-	set category = VERB_CAT_IC_GAME
+	set hidden = TRUE
 
 	if(zMove(UP))
 		to_chat(src, span_notice("You move upwards."))
 
 /mob/verb/down()
 	set name = "Move Down"
-	set category = VERB_CAT_IC_GAME
+	set hidden = TRUE
 
 	if(zMove(DOWN))
 		to_chat(src, span_notice("You move down."))
@@ -113,7 +113,7 @@
 
 			else if(isliving(src)) // . Are they a mob, and are they currently flying??
 				var/mob/living/H = src
-				if(stat_value(H, STAT_FLYING))
+				if(H.flying)
 					if(H.incapacitated(INCAPACITATION_ALL))
 						to_chat(src, span_notice("You can't fly in your current state."))
 						H.stop_flying() //Should already be done, but just in case.
@@ -149,7 +149,7 @@
 /mob/proc/zmove_timed_done(datum/act/op/A)
 	if(A.arg("flight"))
 		var/mob/living/H = src
-		if(!istype(H) || !stat_value(H, STAT_FLYING))
+		if(!istype(H) || !H.flying)
 			to_chat(src, span_warning("You stopped flying upwards."))
 			return
 	to_chat(src, span_notice(A.arg("done")))
@@ -185,7 +185,7 @@
 	return FALSE
 
 /mob/living/can_overcome_gravity()
-	return dq_get_hovering(src)
+	return get_hovering(src)
 
 /mob/living/carbon/human/can_overcome_gravity()
 	. = ..()
@@ -221,13 +221,13 @@
 /mob/living/can_ztravel()
 	if(incapacitated())
 		return FALSE
-	return (dq_get_hovering(src) || is_incorporeal())
+	return (get_hovering(src) || is_incorporeal())
 
 /mob/living/simple_mob/can_ztravel()
 	if(incapacitated())
 		return FALSE
 
-	if(dq_get_hovering(src) || is_incorporeal())
+	if(get_hovering(src) || is_incorporeal())
 		return TRUE
 
 	if(Process_Spacemove())
@@ -240,10 +240,10 @@
 	if(incapacitated())
 		return FALSE
 
-	if(dq_get_hovering(src) || is_incorporeal())
+	if(get_hovering(src) || is_incorporeal())
 		return TRUE
 
-	if(stat_value(src, STAT_FLYING)) // . Allows movement up/down with wings.
+	if(src.flying) // . Allows movement up/down with wings.
 		return TRUE
 
 	if(Process_Spacemove())
@@ -258,7 +258,7 @@
 	if(incapacitated() || is_dead())
 		return FALSE
 
-	if(dq_get_hovering(src))
+	if(get_hovering(src))
 		return TRUE
 
 	if(Process_Spacemove()) //Checks for active jetpack
@@ -321,21 +321,21 @@
 	// . Flight on mobs.
 	if(isliving(src))
 		var/mob/living/L = src // . Flight on mobs.
-		if(stat_value(L, STAT_FLYING)) //Some other checks are done in the wings_toggle proc
+		if(L.flying) //Some other checks are done in the wings_toggle proc
 			if(nutrition_of(L) > 0.5)
 				L.adjust_nutrition(-0.5) //You use up -0.5 nutrition per TILE and tick of flying above open spaces. If people wanna flap their wings in the hallways, shouldn't penalize them for it.
 			if(L.incapacitated(INCAPACITATION_ALL))
 				L.stop_flying()
 				//Just here to see if the person is KO'd, stunned, etc. If so, it'll move onto can_fall.
 			else if(nutrition_of(L) < 300 && nutrition_of(L) > 299.4) //290 would be risky, as metabolism could mess it up. Let's do 289.
-				to_chat(L, span_danger("You are starting to get fatigued... You probably have a good minute left in the air, if that. Even less if you continue to fly around! You should get to the ground soon!")) //Ticks are, on average, 3 seconds. So this would most likely be 90 seconds, but lets just say 60.
+				to_chat(L, span_danger("You are starting to get fatigued... You probably have a good minute left in the air, if that. Even less if you continue to fly around! You should get to the ground soon!"), type = MESSAGE_TYPE_WARNING) //Ticks are, on average, 3 seconds. So this would most likely be 90 seconds, but lets just say 60.
 				L.adjust_nutrition(-0.5)
 				return
 			else if(nutrition_of(L) < 100 && nutrition_of(L) > 99.4)
-				to_chat(L, span_danger("You're seriously fatigued! You need to get to the ground immediately and eat before you fall!"))
+				to_chat(L, span_danger("You're seriously fatigued! You need to get to the ground immediately and eat before you fall!"), type = MESSAGE_TYPE_WARNING)
 				return
 			else if(nutrition_of(L) < 10) //Should have listened to the warnings!
-				to_chat(L, span_danger("You lack the strength to keep yourself up in the air..."))
+				to_chat(L, span_danger("You lack the strength to keep yourself up in the air..."), type = MESSAGE_TYPE_WARNING)
 				L.stop_flying()
 			else
 				return
@@ -373,10 +373,8 @@
 /obj/mecha/can_fall()
 	return TRUE
 
-// VOREstation edit - Falling vehicles.
 /obj/vehicle/can_fall()
 	return TRUE
-// VOREstation edit end
 
 /obj/item/pipe/can_fall()
 	. = ..()
@@ -392,7 +390,7 @@
 /mob/living/can_fall()
 	if(is_incorporeal())
 		return FALSE
-	if(dq_get_hovering(src))
+	if(get_hovering(src))
 		return FALSE
 	return ..()
 
@@ -557,32 +555,32 @@
 /mob/living/fall_impact(atom/hit_atom, damage_min = 0, damage_max = 5, silent = FALSE, planetary = FALSE)
 	var/turf/landing = get_turf(hit_atom)
 	var/safe_fall = FALSE
-	if(dq_get_softfall(src) || (isanimal(src) && src.mob_size <= MOB_SMALL))
+	if(get_softfall(src) || (isanimal(src) && src.mob_size <= MOB_SMALL))
 		safe_fall = TRUE
 	if(planetary && src.CanParachute())
 		if(!silent)
 			act_message(src, landing, MSG_SELF(span_danger("You land on %T%!")), \
 				MSG_OTHERS(span_warning("%U% glides in from above and lands on %T%!")), \
-				MSG_BLIND("You hear something land %T%."))
+				MSG_BLIND("You hear something land %T%."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else if(!planetary && safe_fall) // Falling one floor and falling one atmosphere are very different things
 		if(!silent)
 			act_message(src, landing, MSG_SELF(span_danger("You land on %T%!")), \
 				MSG_OTHERS(span_warning("%U% falls from above and lands on %T%!")), \
-				MSG_BLIND("You hear something land %T%."))
+				MSG_BLIND("You hear something land %T%."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else
 		if(!silent)
 			if(planetary)
 				act_message(src, landing, MSG_SELF(span_danger(span_large(" You fall out of the sky and crash into %T%!"))), \
 					MSG_OTHERS(span_danger(span_large("%U% falls out of the sky and crashes into %T%!"))), \
-					MSG_BLIND("You hear something slam into %T%."))
+					MSG_BLIND("You hear something slam into %T%."), chat_type = MESSAGE_TYPE_WARNING)
 				var/turf/T = get_turf(landing)
 				explosion(T, 0, 1, 2)
 			else
 				act_message(src, landing, MSG_SELF(span_danger("You fall off and hit %T%!")), \
 					MSG_OTHERS(span_warning("%U% falls from above and slams into %T%!")), \
-					MSG_BLIND("You hear something slam into %T%."))
+					MSG_BLIND("You hear something slam into %T%."), chat_type = MESSAGE_TYPE_WARNING)
 			if(has_trait(src, TRAIT_HEAVY_LANDING))
 				play_sfx(src, SFX_EFFECTS_METEORIMPACT, volume = 75, extrarange = 3)
 			else
@@ -607,29 +605,29 @@
 /mob/living/carbon/human/fall_impact(atom/hit_atom, damage_min, damage_max, silent, planetary)
 	if(!species?.handle_falling(src, hit_atom, damage_min, damage_max, silent, planetary))
 		..()
-		if(sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) > 325 || size_multiplier > 1.75)
+		if(STATE_GET(src, bodyweight, weight) > 325 || size_multiplier > 1.75)
 			explosion(get_turf(hit_atom), -1, 0, 0)
 			var/turf/simulated/floor/hit_turf = get_turf(hit_atom)
 			if(istype(hit_turf))
 				hit_turf.break_tile()
 //Using /atom/movable instead of /obj/item because I'm not sure what all humans can pick up or wear
-// dq_get_parachute(src), dq_get_hovering(src), dq_get_softfall(src), dq_get_parachuting(src) live in code/datums/sparse_vars/movable_misc.dm
+// get_parachute(src), get_hovering(src), get_softfall(src), get_parachuting(src) live in code/datums/sparse_vars/movable_misc.dm
 
 /atom/movable/proc/isParachute()
-	return dq_get_parachute(src)
+	return get_parachute(src)
 
-//This is what makes the dq_get_parachute(src) items know they've been used.
+//This is what makes the get_parachute(src) items know they've been used.
 //I made it /atom/movable so it can be retooled for other things (mobs, mechs, etc), though it's only currently called in human/CanParachute().
 /atom/movable/proc/handleParachute()
 	return
 
 //Checks if the thing is allowed to survive a fall from space
 /atom/movable/proc/CanParachute()
-	return dq_get_parachuting(src)
+	return get_parachuting(src)
 
 //For humans, this needs to be a wee bit more complicated
 /mob/living/carbon/human/CanParachute()
-	//Certain slots don't really need to be checked for dq_get_parachute(src) ability, i.e. pockets, ears, etc. If this changes, just add them to the loop, I guess?
+	//Certain slots don't really need to be checked for get_parachute(src) ability, i.e. pockets, ears, etc. If this changes, just add them to the loop, I guess?
 	//This is done in Priority Order, so items lower down the list don't call handleParachute() unless they're actually used.
 	if(get_equipped_item(SLOT_ID_BACK) && get_equipped_item(SLOT_ID_BACK).isParachute())
 		get_equipped_item(SLOT_ID_BACK).handleParachute()
@@ -647,7 +645,7 @@
 		get_equipped_item(SLOT_ID_UNIFORM).handleParachute()
 		return TRUE
 	else
-		return dq_get_parachuting(src)
+		return get_parachuting(src)
 
 //Mech Code
 /obj/mecha/handle_fall(turf/landing)
@@ -655,7 +653,7 @@
 	var/obj/structure/lattice/lattice = locate(/obj/structure/lattice, loc)
 	if(lattice)
 		// Lattices seem a bit too flimsy to hold up a massive exosuit.
-		lattice.visible_message(span_danger("\The [lattice] collapses under the weight of \the [src]!"))
+		lattice.visible_message(span_danger("\The [lattice] collapses under the weight of \the [src]!"), chat_type = MESSAGE_TYPE_WARNING)
 		destroyed(lattice, src, BRUTE)
 
 	// Then call parent to have us actually fall
@@ -664,7 +662,7 @@
 /obj/mecha/fall_impact(atom/hit_atom, damage_min = 15, damage_max = 30, silent = FALSE, planetary = FALSE)
 	// Anything on the same tile as the landing tile is gonna have a bad day.
 	for(var/mob/living/L in contents_of(hit_atom))
-		act_message(src, L, others = span_danger("%U% crushes %T% as it lands on them!"))
+		act_message(src, L, others = span_danger("%U% crushes %T% as it lands on them!"), chat_type = MESSAGE_TYPE_WARNING)
 		L.injure(INJURY_BLUNT, rand(70, 100), null, src)
 		L.status_at_least(STAT_WEAKENED, 8)
 
@@ -674,26 +672,26 @@
 		if(!silent)
 			visible_message(span_warning("\The [src] glides in from above and lands on \the [landing]!"), \
 				span_danger("You land on \the [landing]!"), \
-				"You hear something land \the [landing].")
+				"You hear something land \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 		return
-	else if(!planetary && dq_get_softfall(src)) // Falling one floor and falling one atmosphere are very different things
+	else if(!planetary && get_softfall(src)) // Falling one floor and falling one atmosphere are very different things
 		if(!silent)
 			visible_message(span_warning("\The [src] falls from above and lands on \the [landing]!"), \
 				span_danger("You land on \the [landing]!"), \
-				"You hear something land \the [landing].")
+				"You hear something land \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else
 		if(!silent)
 			if(planetary)
 				visible_message(span_danger(span_large("\A [src] falls out of the sky and crashes into \the [landing]!")), \
 					span_danger(span_large(" You fall out of the skiy and crash into \the [landing]!")), \
-					"You hear something slam into \the [landing].")
+					"You hear something slam into \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 				var/turf/T = get_turf(landing)
 				explosion(T, 0, 1, 2)
 			else
 				visible_message(span_warning("\The [src] falls from above and slams into \the [landing]!"), \
 					span_danger("You fall off and hit \the [landing]!"), \
-					"You hear something slam into \the [landing].")
+					"You hear something slam into \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(src, SFX_PUNCH, 0.5, extrarange = -1)
 
 	// And now to hurt the mech.
@@ -739,7 +737,7 @@
 	if(drop_mob && drop_mob != src)
 		///Varible to tell if we take damage or not for falling.
 		var/safe_fall = FALSE
-		if(dq_get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.mob_size <= MOB_SMALL))
+		if(get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.mob_size <= MOB_SMALL))
 			safe_fall = TRUE
 
 		if(ishuman(drop_mob))
@@ -760,9 +758,9 @@
 				drop_mob.injure(INJURY_BLUNT, tdamage, ran_zone(), src)
 				injure(INJURY_BLUNT, tdamage, ran_zone(), drop_mob)
 			if(has_trait(drop_mob, TRAIT_HEAVY_LANDING))
-				act_message(drop_mob, src, others = span_danger("%U% crashes down onto %T%!"))
+				act_message(drop_mob, src, others = span_danger("%U% crashes down onto %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 			else
-				act_message(drop_mob, src, others = span_danger("%U% falls onto %T%!"))
+				act_message(drop_mob, src, others = span_danger("%U% falls onto %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 		else
 			act_message(drop_mob, src, others = span_notice("%U% safely brushes past %T% as they land."))
 
@@ -780,16 +778,29 @@
 		if(direction == DOWN) //on a turf above, trying to enter
 			return 1
 
-/turf/simulated/proc/climb_wall()
-	set name = "Climb Wall"
-	set desc = "Using nature's gifts or technology, scale that wall!"
-	set category = VERB_CAT_OBJECT
-	set src in oview(1)
+/// The chance (percent) that a climber with no climbing gift falls: simple mobs 55, robots 80 (no mercy).
+/mob/living/proc/unskilled_climb_fall_chance()
+	return 55
 
-	if(!isliving(usr)) return	//Why would ghosts want to climb?
-	climb_wall_attempt(usr)
+/mob/living/silicon/robot/unskilled_climb_fall_chance()
+	return 80
 
-/// The climb of the Climb Wall verb. The questions in front of it (an unequipped climb, a scug's spear) are requests whose answers come back
+/// Only the living climb (a ghost has no reason to).
+/turf/simulated/proc/climb_wall_ready(datum/act/op/A)
+	if(!isliving(A.actor))
+		return MSG(req_silent)
+	return null
+
+/// The mob dragged onto the wall is the one dragging: climbing it.
+/turf/simulated/proc/climb_wall_self_drag(datum/act/op/A)
+	return isliving(A.held) && A.held == A.actor
+
+/// The Climb Wall menu entry, and a climber dragging themselves onto the wall.
+/turf/simulated/proc/climb_wall_chosen(datum/act/op/A)
+	climb_wall_attempt(A.actor)
+	return OP_OK
+
+/// The climb of the Climb Wall menu entry. The questions in front of it (an unequipped climb, a scug's spear) are requests whose answers come back
 /// here with `confirmed` (the climber said "Bring it!") and `spear_answer` ("Yes!" / "No") set; every check is made again with each answer.
 /turf/simulated/proc/climb_wall_attempt(mob/living/L, confirmed = FALSE, spear_answer = null)
 	var/climbing_delay_min = living_rules_of(L).climbing_delay
@@ -846,10 +857,7 @@
 		if(!confirmed)
 			climb_ask_confirm(src, L, PROC_REF(climb_wall_confirmed))
 			return
-		if(isrobot(L))
-			fall_chance = 80 // Robots get no mercy
-		else
-			fall_chance = 55  //Simple mobs do.
+		fall_chance = L.unskilled_climb_fall_chance()
 		climbing_delay_min = 2
 	//Catslugs are a snowflake case because of references.
 	if(istype(L, /mob/living/simple_mob/vore/alienanimals/catslug))
@@ -885,7 +893,7 @@
 		to_chat(L, span_notice("Climbing while [HAS_SYNTHETIC_BIOLOGY(L) ? "low on power" : "hungry"] slows you down"))
 		climb_time += 1 SECONDS
 	else if(nutrition_of(L) >= nutrition_cost && nutrition_of(L) < 100)
-		to_chat(L, span_danger("You [HAS_SYNTHETIC_BIOLOGY(L) ? "lack enough power" : "are too hungry"] to climb safely!"))
+		to_chat(L, span_danger("You [HAS_SYNTHETIC_BIOLOGY(L) ? "lack enough power" : "are too hungry"] to climb safely!"), type = MESSAGE_TYPE_WARNING)
 		climb_time +=3 SECONDS
 		if(fall_chance < 30)
 			fall_chance = 30
@@ -893,7 +901,7 @@
 		blind = span_infoplain("You hear the sounds of climbing!"), runemessage = "Tap Tap")
 	var/grace_time = 4 SECONDS
 	to_chat(L, span_warning("If you get interrupted after [(grace_time / (1 SECOND))] seconds of climbing, you will fall and hurt yourself, beware!"))
-	stamp_now(L, climb_started, CLOCK_WORLD)
+	STATE_SET(L, cooldowns, climb_started, TIME_NOW(CLOCK_WORLD, L))
 	perform_op(L, L, "climb_wall", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("wall" = src, "time" = climb_time, "above_mob" = above_mob, "above_wall" = above_wall, "fall_chance" = fall_chance, "drop_held" = drop_our_held, "nutrition_cost" = nutrition_cost, "fall_grace" = grace_time))
 
 /// Asks the climber whether to try without tools; `answered` is the callback that goes on with the climb.
@@ -931,7 +939,7 @@
 	if(prob(fall_chance))
 		forceMove(above_mob)
 		act_message(src, wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), self = span_danger("You slipped off " + span_bold("%T%")), \
-			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 	else
 		if(drop_our_held)
 			drop_item(get_turf(src))
@@ -946,16 +954,16 @@
 	var/turf/simulated/wall = A.arg("wall")
 	var/turf/above_mob = A.arg("above_mob")
 	var/fall_grace = A.arg("fall_grace")
-	if(QDELETED(wall) || stamp_elapsed(src, climb_started, CLOCK_WORLD) <= fall_grace)
+	if(QDELETED(wall) || (TIME_NOW(CLOCK_WORLD, src) - STATE_PEEK(src, cooldowns, climb_started)) <= fall_grace)
 		return
 	forceMove(above_mob)
 	act_message(src, wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), self = span_danger("You slipped off " + span_bold("%T%")), \
-		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 
 /mob/living/verb/climb_down()
 	set name = "Climb down wall"
 	set desc = "attempt to climb down the wall you are standing on, in direction you're looking"
-	set category = VERB_CAT_IC_GAME
+	set hidden = TRUE
 
 	climb_down_attempt()
 
@@ -1045,13 +1053,13 @@
 		to_chat(src, span_notice("Climbing while [HAS_SYNTHETIC_BIOLOGY(src) ? "low on power" : "hungry"] slows you down"))
 		climb_time += 1 SECONDS
 	else if(nutrition_of(src) >= nutrition_cost && nutrition_of(src) < 100)
-		to_chat(src, span_danger("You [HAS_SYNTHETIC_BIOLOGY(src) ? "lack enough power" : "are too hungry"] to climb safely!"))
+		to_chat(src, span_danger("You [HAS_SYNTHETIC_BIOLOGY(src) ? "lack enough power" : "are too hungry"] to climb safely!"), type = MESSAGE_TYPE_WARNING)
 		climb_time +=3 SECONDS
 		if(fall_chance < 30)
 			fall_chance = 30
 
 	if(!climbing_surface.climbable)
-		to_chat(src, span_danger("\The [climbing_surface] is not suitable for climbing! Even for a master climber, this is risky!"))
+		to_chat(src, span_danger("\The [climbing_surface] is not suitable for climbing! Even for a master climber, this is risky!"), type = MESSAGE_TYPE_WARNING)
 		if(fall_chance < 75 )
 			fall_chance = 75
 	act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " climb down " + span_bold("%T%")), \
@@ -1061,7 +1069,7 @@
 	below_wall.audible_message(message = span_infoplain("You hear something climbing up " + span_bold("\The [below_wall]")), runemessage= "Tap Tap")
 	var/grace_time = 3 SECONDS
 	to_chat(src, span_warning("If you get interrupted after [(grace_time / (1 SECOND))] seconds of climbing, you will fall and hurt yourself, beware!"))
-	stamp_now(src, climb_started, CLOCK_WORLD)
+	STATE_SET(src, cooldowns, climb_started, TIME_NOW(CLOCK_WORLD, src))
 	perform_op(src, src, "climb_down", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("time" = climb_time, "front_of_us" = front_of_us, "destination" = destination, "below_wall" = below_wall, "fall_chance" = fall_chance, "nutrition_cost" = nutrition_cost, "fall_grace" = grace_time))
 
 /// "Bring it!" goes on with the climb; anything else (or no answer) ends it.
@@ -1080,7 +1088,7 @@
 		src.forceMove(front_of_us)
 		act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), \
 			self = span_danger("You slipped off " + span_bold("%T%")), \
-			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.forceMove(destination)
 		act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " climbed down on " + span_bold("%T%")), \
@@ -1093,9 +1101,9 @@
 	var/turf/front_of_us = A.arg("front_of_us")
 	var/turf/below_wall = A.arg("below_wall")
 	var/fall_grace = A.arg("fall_grace")
-	if(stamp_elapsed(src, climb_started, CLOCK_WORLD) <= fall_grace)
+	if((TIME_NOW(CLOCK_WORLD, src) - STATE_PEEK(src, cooldowns, climb_started)) <= fall_grace)
 		return
 	src.forceMove(front_of_us)
 	act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), \
 		self = span_danger("You slipped off " + span_bold("%T%")), \
-		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)

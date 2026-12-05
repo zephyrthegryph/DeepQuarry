@@ -18,16 +18,17 @@
 
 CAPABILITIES(/datum/computer_file/program/filemanager)
 	interface("NtosFileManager")
-	op("PRG_openfile", ui_act("PRG_openfile", arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_openfile)))
+	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), error = nullable(schema_text()), filedata = nullable(schema_text()), filename = nullable(schema_text()), files = list_of(row(name = schema_text(), type = schema_text(), uid = num(), size = num(), undeletable = bool())), usbconnected = bool(), usbfiles = list_of(row(name = schema_text(), type = schema_text(), uid = num(), size = num(), undeletable = bool())))
+	op("PRG_openfile", ui_act("PRG_openfile", arg("uid", num())), then(PROC_REF(ui_act_prg_openfile)))
 	op("PRG_newtextfile", ui_act("PRG_newtextfile"), asks(/datum/prompt/text, fields = list("title" = "File rename", "question" = "Enter file name or leave blank to cancel:")), then(PROC_REF(ui_act_prg_newtextfile)))
 	op("PRG_closefile", ui_act("PRG_closefile"), then(PROC_REF(ui_act_prg_closefile)))
-	op("PRG_clone", ui_act("PRG_clone", arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_clone)))
+	op("PRG_clone", ui_act("PRG_clone", arg("uid", num())), then(PROC_REF(ui_act_prg_clone)))
 	op("PRG_edit", ui_act("PRG_edit"), asks(/datum/prompt/yes_no, fields = list("title" = "Incompatible File", "question" = "WARNING: This file is not compatible with editor. Editing it may result in permanently corrupted formatting or damaged data consistency. Edit anyway?"), step = "sure", when = PROC_REF(edit_file_incompatible)), asks(/datum/prompt/text, fields = list("title" = "Text Editor", "question" = computed(PROC_REF(edit_question)), "default" = computed(PROC_REF(edit_default)), "max_len" = MAX_TEXTFILE_LENGTH, "multiline" = TRUE), step = "text", when = PROC_REF(edit_file_ok)), then(PROC_REF(ui_act_prg_edit)))
 	op("PRG_printfile", ui_act("PRG_printfile"), then(PROC_REF(ui_act_prg_printfile)))
-	op("PRG_deletefile", ui_act("PRG_deletefile", arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_deletefile)))
-	op("PRG_rename", ui_act("PRG_rename", arg("new_name", schema_text(4096)), arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_rename)))
-	op("PRG_copytousb", ui_act("PRG_copytousb", arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_copytousb)))
-	op("PRG_copyfromusb", ui_act("PRG_copyfromusb", arg("uid", schema_text(64))), then(PROC_REF(ui_act_prg_copyfromusb)))
+	op("PRG_deletefile", ui_act("PRG_deletefile", arg("uid", num())), then(PROC_REF(ui_act_prg_deletefile)))
+	op("PRG_rename", ui_act("PRG_rename", arg("new_name", schema_text(4096)), arg("uid", num())), then(PROC_REF(ui_act_prg_rename)))
+	op("PRG_copytousb", ui_act("PRG_copytousb", arg("uid", num())), then(PROC_REF(ui_act_prg_copytousb)))
+	op("PRG_copyfromusb", ui_act("PRG_copyfromusb", arg("uid", num())), then(PROC_REF(ui_act_prg_copyfromusb)))
 	op("PRG_clearerror", ui_act("PRG_clearerror"), then(PROC_REF(ui_act_prg_clearerror)))
 
 /datum/computer_file/program/filemanager/proc/ui_act_prg_openfile(datum/act/op/A, uid)
@@ -210,8 +211,8 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 /datum/computer_file/program/filemanager/ui_data(datum/act/eval/A)
 	var/list/data = get_header_data()
 
-	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
-	var/obj/item/computer_hardware/hard_drive/portable/RHDD = computer().portable_drive
+	var/obj/item/computer_hardware/hard_drive/HDD = computer()?.hard_drive
+	var/obj/item/computer_hardware/hard_drive/portable/RHDD = computer()?.portable_drive
 
 	data["error"] = null
 	if(error)
@@ -237,7 +238,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 			else
 				data["filedata"] = pencode2html(file.stored_data)
 				data["filename"] = "[file.filename].[file.filetype]"
-	else
+	else if(HDD)
 		var/list/files = list()
 		for(var/datum/computer_file/F in HDD.stored_files)
 			files += list(list(

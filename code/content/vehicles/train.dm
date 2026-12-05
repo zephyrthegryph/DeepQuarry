@@ -281,4 +281,5 @@ CAPABILITIES(/obj/vehicle/train)
 	links(/obj/vehicle/train::lead, /obj/vehicle/train::tow)
 	op("train_drag", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 2), label("Load"), then(PROC_REF(interaction_train_drag)))
 	op("train_hand", hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Interaction train hand"), then(PROC_REF(interaction_train_hand)))
-	op("train_unlatch", menu(), label("Unlatch"), needs(req_adjacent(), req_capable(), req(PROC_REF(pred_train_unlatchable_holds))), then(PROC_REF(train_unlatch)))
+	// Alt-click (the eject intent) unhitches a car from the one in front; only a car that has one answers it.
+	op("train_unlatch", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), when(nameof(lead)), label("Unlatch"), needs(req_adjacent(), req_capable(), req(PROC_REF(pred_train_unlatchable_holds))), then(PROC_REF(train_unlatch)))

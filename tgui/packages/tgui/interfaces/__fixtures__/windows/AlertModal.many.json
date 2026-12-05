@@ -1,0 +1,16 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": null,
+	"buttons": [
+		"Engineering",
+		"Medical",
+		"Security",
+		"Science",
+		"Supply",
+		"Service"
+	],
+	"message": "Which department should receive the transferred funds?",
+	"title": "Transfer funds"
+}

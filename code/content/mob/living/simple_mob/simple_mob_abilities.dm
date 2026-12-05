@@ -1,4 +1,4 @@
-//Place for abilities that any /mob/living/simple_mob can use. Chomp-modular located file.
+//Place for abilities that any /mob/living/simple_mob can use. Fluff-modular located file.
 /mob/living/simple_mob
 	// pounce proc specific
 	var/pouncing = 0 // if the user has toggled 'pounce mode' on
@@ -34,7 +34,6 @@
 /mob/living/simple_mob/proc/pounce_toggle()
 	set name = "Toggle Pouncing"
 	set desc = "Toggle pouncing. Doubleclick to pounce."
-	set category = VERB_CAT_ABILITIES_MOB
 
 	if(pouncing)
 		to_chat(src, span_notice("Pouncing toggled off."))
@@ -73,7 +72,7 @@
 				// Do the pounce action
 
 				//flying  = 1		//So we can thunk into things
-				dq_set_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
+				assign_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
 				playsound(src, "sound/weapons/punchmiss.ogg", 50, 1)
 
 				// throw_at returns FALSE if it will not call it's callback - useful to prevent state jamming
@@ -81,7 +80,7 @@
 					if(status_flags & LEAPING)
 						set_status_flags(status_flags & ~LEAPING)
 						set_flying(src, 0)
-						dq_set_hovering(src, 0)
+						assign_hovering(src, 0)
 						if(!foundpt)
 							pass_flags &= ~PASSTABLE
 						if(!foundpm)
@@ -94,7 +93,7 @@
 			if(status_flags & LEAPING)
 				set_status_flags(status_flags & ~LEAPING)
 				set_flying(src, 0)
-				dq_set_hovering(src, 0)
+				assign_hovering(src, 0)
 			set_pouncing(0)
 	else
 		. = ..()
@@ -104,7 +103,7 @@
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
 		set_flying(src, 0)
-		dq_set_hovering(src, 0)
+		assign_hovering(src, 0)
 
 		if(!pt)
 			pass_flags &= ~PASSTABLE
@@ -149,11 +148,11 @@
 	if(isnull(spit_projectile))
 		return
 
-	if(!cooldown_ready(src, spit_cooldown)) //To prevent YATATATATATAT spitting.
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), spit_cooldown)) //To prevent YATATATATATAT spitting.
 		to_chat(src, span_warning("You have not yet prepared your chemical glands. You must wait before spitting again."))
 		return
 	else
-		cooldown_start(src, spit_cooldown, spit_delay)
+		STATE_SET(src, cooldowns, spit_cooldown, world.time + (spit_delay))
 
 	if(spitting && incapacitated(INCAPACITATION_DISABLED))
 		to_chat(src, "You cannot spit in your current state.")
@@ -169,7 +168,6 @@
 /mob/living/simple_mob/proc/neurotoxin()
 	set name = "Toggle Neurotoxic Spit"
 	set desc = "Readies a neurotoxic spit, which paralyzes the target for a short time if they are not wearing protective gear."
-	set category = VERB_CAT_ABILITIES_MOB
 
 	if(spitting)
 		to_chat(src, span_notice("You stop preparing to spit."))
@@ -182,7 +180,6 @@
 /mob/living/simple_mob/proc/acidspit()
 	set name = "Toggle Acid Spit"
 	set desc = "Readies an acidic spit, which burns the target if they are not wearing protective gear."
-	set category = VERB_CAT_ABILITIES_MOB
 
 	if(spitting)
 		to_chat(src, span_notice("You stop preparing to spit."))
@@ -192,10 +189,9 @@
 		spit_projectile = /obj/item/projectile/energy/acid
 		to_chat(src, span_notice("You prepare to spit acid."))
 
-/mob/living/simple_mob/proc/corrosive_acid(O as obj|turf in oview(1)) //If they right click to corrode, an error will flash if its an invalid target./N
+/mob/living/simple_mob/proc/corrosive_acid(atom/O)
 	set name = "Corrosive Acid"
 	set desc = "Drench an object in acid, destroying it over time."
-	set category = VERB_CAT_ABILITIES_MOB
 
 	if(!(O in oview(1)))
 		to_chat(src, span_notice("[O] is too far away."))
@@ -232,7 +228,6 @@
 /mob/living/simple_mob/proc/speen(range = 2)
 	set name = "Spin Attack"
 	set desc = "Spins to strike enemies away from you."
-	set category = VERB_CAT_ABILITIES_MOB
 
 	if(!COOLDOWN_FINISHED(src, speen_last))
 		to_chat(src, span_warning("You cannot spin again so soon."))

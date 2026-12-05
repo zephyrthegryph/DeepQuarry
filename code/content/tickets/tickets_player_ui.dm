@@ -7,6 +7,7 @@
 
 CAPABILITIES(/datum/ticket_chat)
 	interface("TicketChat", state = nameof(GLOB.tgui_ticket_state))
+	ui_shape(id = int(), level = int(), handler = schema_text(), log = nullable(map_of(schema_text(), schema_text())))
 	op("send_msg", ui_act("send_msg", arg("msg", schema_text(4096))), then(PROC_REF(ui_act_send_msg)))
 	ref_one(nameof(T))
 
@@ -14,7 +15,7 @@ CAPABILITIES(/datum/ticket_chat)
 	user.clear_alert("open ticket")
 
 /datum/ticket_chat/ui_title(mob/user)
-	return "Ticket #[T().id] - [T().LinkedReplyName(ref_token(T()))]"
+	return "Ticket #[T().id] - [T().LinkedReplyName(handle_of(T()))]"
 
 /datum/ticket_chat/tgui_close(mob/user)
 	. = ..()

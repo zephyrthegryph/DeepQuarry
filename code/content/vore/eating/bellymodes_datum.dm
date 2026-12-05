@@ -32,12 +32,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 
 	//Person just died in guts!
 	if(L.stat == DEAD)
-		if(!sparse_get_or(L, digestion_in_progress, FALSE))
-			if(L.check_sound_preference(/datum/preference/toggle/digestion_noises))
-				if(!B.fancy_vore)
-					SEND_SOUND(L, sound(get_sfx(SFX_CLASSIC_DEATH_SOUNDS)))
-				else
-					SEND_SOUND(L, sound(get_sfx(SFX_FANCY_DEATH_PREY)))
+		if(!STATE_GET(L, vore_fx, digestion_in_progress))
+			if(!B.fancy_vore)
+				SEND_SOUND(L, sound(get_sfx(SFX_CLASSIC_DEATH_SOUNDS)))
+			else
+				SEND_SOUND(L, sound(get_sfx(SFX_FANCY_DEATH_PREY)))
 			B.handle_digestion_death(L)
 			if(!B.fancy_vore)
 				return list("to_update" = TRUE, "soundToPlay" = sound(get_sfx(SFX_CLASSIC_DEATH_SOUNDS)))
@@ -76,14 +75,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	// (/obj/belly/breath_quality_for()).
 	var/actual_tox = B.digest_tox > 0 ? L.injure(INJURY_TOXIN, B.digest_tox * delta_factor, source = B, flags = INJURE_CONTINUOUS) : 0
 	var/actual_clone = B.digest_clone > 0 ? L.injure(INJURY_CELLULAR, B.digest_clone * delta_factor, source = B, flags = INJURE_CONTINUOUS) : 0
-	L.attempt_multishock(SHOCKFLAG_DIGESTION)
 	// Send a message when a prey-thing goes down (crit, or knocked out of consciousness).
 	if(iscarbon(L) && L.stat != DEAD && ((!was_critical && L.is_critical()) || (oldstat == CONSCIOUS && L.stat == UNCONSCIOUS)))
 		to_chat(B.owner, span_notice("You feel [L] go still within your [lowertext(B.name)]."))
 	var/damage_gain = (actual_brute + actual_burn + actual_tox + actual_clone*2)*(B.nutrition_percent / 100)
 	if(B.slow_digestion)
 		damage_gain = damage_gain * 0.5
-	var/offset = (1 + ((sparse_get_or(L, weight, DEFAULT_MOB_WEIGHT) - 137) / 137)) // 130 pounds = .95 140 pounds = 1.02
+	var/offset = (1 + ((STATE_GET(L, bodyweight, weight) - 137) / 137)) // 130 pounds = .95 140 pounds = 1.02
 	var/difference = B.owner.size_multiplier / L.size_multiplier
 
 	if(B.health_impacts_size)
@@ -259,21 +257,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 				B.egg_path = GLOB.tf_vore_egg_types[B.egg_type]
 			rel_set(B, nameof(B.ownegg), new B.egg_path(B))
 			if(B.ownegg() && B.egg_name)
-				B.ownegg().egg_name = B.egg_name
+				B.ownegg().set_egg_name(B.egg_name)
 				B.ownegg().name = B.egg_name
 		var/scale_clamp = 1
 		for(var/atom/movable/C in egg_contents)
 			if(isitem(C) && egg_contents.len == 1) //Only egging one item
 				var/obj/item/I = C
 				B.ownegg().set_w_class(I.w_class)
-				B.ownegg().max_storage_space = B.ownegg().w_class
 				B.slot_remove(I, B.ownegg())
 				if(B.egg_size)
-					B.ownegg().icon_scale_x = B.egg_size
-					B.ownegg().icon_scale_y = B.egg_size
+					B.ownegg().set_icon_scale_x(B.egg_size)
+					B.ownegg().set_icon_scale_y(B.egg_size)
 				else
-					B.ownegg().icon_scale_x = 0.2 * B.ownegg().w_class
-					B.ownegg().icon_scale_y = 0.2 * B.ownegg().w_class
+					B.ownegg().set_icon_scale_x(0.2 * B.ownegg().w_class)
+					B.ownegg().set_icon_scale_y(0.2 * B.ownegg().w_class)
 				B.ownegg().update_transform()
 				egg_contents -= I
 				rel_clear(B, nameof(B.ownegg))
@@ -289,17 +286,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 				if(M.size_multiplier > scale_clamp)
 					scale_clamp = M.size_multiplier
 				var/obj/item/holder/H = new mob_holder_type(B.ownegg(), M)
-				B.ownegg().max_storage_space = H.w_class
 				egg_contents -= M
 		B.ownegg().calibrate_size()
-		B.ownegg().orient2hud()
+		cell_grid_refresh(B.ownegg())
 		B.ownegg().set_w_class(clamp(B.ownegg().w_class * 0.25, 1, 8)) //A total w_class of 16 will result in a backpack sized egg.
 		if(B.egg_size)
-			B.ownegg().icon_scale_x = B.egg_size
-			B.ownegg().icon_scale_y = B.egg_size
+			B.ownegg().set_icon_scale_x(B.egg_size)
+			B.ownegg().set_icon_scale_y(B.egg_size)
 		else
-			B.ownegg().icon_scale_x = clamp(0.25 * B.ownegg().w_class, 0.25, scale_clamp)
-			B.ownegg().icon_scale_y = clamp(0.25 * B.ownegg().w_class, 0.25, scale_clamp)
+			B.ownegg().set_icon_scale_x(clamp(0.25 * B.ownegg().w_class, 0.25, scale_clamp))
+			B.ownegg().set_icon_scale_y(clamp(0.25 * B.ownegg().w_class, 0.25, scale_clamp))
 		B.ownegg().update_transform()
 		if(B.ownegg().w_class > 4)
 			B.ownegg().set_worn_factor(STAT_ITEM_ENCUMBRANCE, 4)
@@ -383,29 +379,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode/proc/consider_healthbar()
 	return
 
+/// Shows the healthbar of the prey to its owner and itself when a percentage falls through one of the marks (95, 75, 50, 25, 0).
+/datum/digest_mode/proc/announce_falling_through_marks(mob/living/L, old_percent, new_percent, mob/living/reciever)
+	for(var/mark in list(95, 75, 50, 25, 0))
+		if(new_percent <= mark && old_percent > mark)
+			L.chat_healthbar(reciever)
+			L.chat_healthbar(L)
+			return
+
 /datum/digest_mode/digest/consider_healthbar(mob/living/L, old_vitality, mob/living/reciever)
 	var/new_vitality = L.vitality()
 	if(old_vitality <= new_vitality)
 		return
-
-	var/old_percent = old_vitality * 100
-	var/new_percent = new_vitality * 100
-
-	var/lets_announce = FALSE
-	if(new_percent <= 95 && old_percent > 95)
-		lets_announce = TRUE
-	else if(new_percent <= 75 && old_percent > 75)
-		lets_announce = TRUE
-	else if(new_percent <= 50 && old_percent > 50)
-		lets_announce = TRUE
-	else if(new_percent <= 25 && old_percent > 25)
-		lets_announce = TRUE
-	else if(new_percent <= 0 && old_percent > 0)
-		lets_announce = TRUE
-
-	if(lets_announce)
-		L.chat_healthbar(reciever)
-		L.chat_healthbar(L)
+	announce_falling_through_marks(L, old_vitality * 100, new_vitality * 100, reciever)
 
 /datum/digest_mode/heal/consider_healthbar(mob/living/L, old_vitality, mob/living/reciever)
 	var/new_vitality = L.vitality()
@@ -414,65 +400,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 
 	var/old_percent = old_vitality * 100
 	var/new_percent = new_vitality * 100
-
-	var/lets_announce = FALSE
-	if(new_percent >= 100 && old_percent < 100)
-		lets_announce = TRUE
-	else if(new_percent >= 75 && old_percent < 75)
-		lets_announce = TRUE
-	else if(new_percent >= 50 && old_percent < 50)
-		lets_announce = TRUE
-	else if(new_percent >= 25 && old_percent < 25)
-		lets_announce = TRUE
-	else if(new_percent >= 5 && old_percent < 5)
-		lets_announce = TRUE
-
-	if(lets_announce)
-		L.chat_healthbar(reciever)
-		L.chat_healthbar(L)
+	for(var/mark in list(100, 75, 50, 25, 5))
+		if(new_percent >= mark && old_percent < mark)
+			L.chat_healthbar(reciever)
+			L.chat_healthbar(L)
+			return
 
 /datum/digest_mode/absorb/consider_healthbar(mob/living/L, old_nutrition, mob/living/reciever)
 	if(old_nutrition <= nutrition_of(L))
 		return
-
-	var/old_percent = ((old_nutrition - 100) / 500) * 100
-	var/new_percent = ((nutrition_of(L) - 100) / 500) * 100
-	var/lets_announce = FALSE
-	if(new_percent <= 95 && old_percent > 95)
-		lets_announce = TRUE
-	else if(new_percent <= 75 && old_percent > 75)
-		lets_announce = TRUE
-	else if(new_percent <= 50 && old_percent > 50)
-		lets_announce = TRUE
-	else if(new_percent <= 25 && old_percent > 25)
-		lets_announce = TRUE
-	else if(new_percent <= 0 && old_percent > 0)
-		lets_announce = TRUE
-
-	if(lets_announce)
-		L.chat_healthbar(reciever)
-		L.chat_healthbar(L)
+	announce_falling_through_marks(L, ((old_nutrition - 100) / 500) * 100, ((nutrition_of(L) - 100) / 500) * 100, reciever)
 
 /datum/digest_mode/drain/consider_healthbar(mob/living/L, old_nutrition, mob/living/reciever)
-
 	if(old_nutrition <= nutrition_of(L))
 		return
-
-	var/old_percent = ((old_nutrition - 100) / 500) * 100
-	var/new_percent = ((nutrition_of(L) - 100) / 500) * 100
-
-	var/lets_announce = FALSE
-	if(new_percent <= 95 && old_percent > 95)
-		lets_announce = TRUE
-	else if(new_percent <= 75 && old_percent > 75)
-		lets_announce = TRUE
-	else if(new_percent <= 50 && old_percent > 50)
-		lets_announce = TRUE
-	else if(new_percent <= 25 && old_percent > 25)
-		lets_announce = TRUE
-	else if(new_percent <= 0 && old_percent > 0)
-		lets_announce = TRUE
-
-	if(lets_announce)
-		L.chat_healthbar(reciever)
-		L.chat_healthbar(L)
+	announce_falling_through_marks(L, ((old_nutrition - 100) / 500) * 100, ((nutrition_of(L) - 100) / 500) * 100, reciever)

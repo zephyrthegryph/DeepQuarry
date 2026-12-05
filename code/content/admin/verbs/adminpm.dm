@@ -182,9 +182,8 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 			to_chat(recipient, replymsg)
 			to_chat(src, span_admin_pm_notice("PM to-" + span_bold("Admins") + ": [msg]"))
 
-		//play the recieving admin the adminhelp sound (if they have them enabled)
-		if(recipient.prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-			recipient << 'sound/effects/adminhelp.ogg'
+		//play the recieving admin the adminhelp sound
+		recipient << 'sound/effects/adminhelp.ogg'
 
 	else
 		if(holder)	//sender is an admin but recipient is not. Do BIG RED TEXT

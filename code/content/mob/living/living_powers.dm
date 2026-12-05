@@ -8,9 +8,8 @@
 /mob/living/proc/hide()
 	set name = "Hide"
 	set desc = "Allows to hide beneath tables or certain items. Toggled on or off."
-	set category = VERB_CAT_ABILITIES_GENERAL
 
-	if(stat == DEAD || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || restrained() || src?.buckled_to() || LAZYLEN(src?.grabbed_by_list()) || has_buckled_mobs()) //VORE EDIT: Check for has_buckled_mobs() (taur riding)
+	if(stat == DEAD || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || restrained() || src?.buckled_to() || LAZYLEN(src?.grabbed_by_list()) || has_buckled_mobs())
 		return
 
 	if(status_flags & HIDING)
@@ -21,68 +20,61 @@
 		set_plane(OBJ_PLANE)
 		to_chat(src,span_notice("You are now hiding."))
 
-/mob/living/proc/toggle_selfsurgery()
-	set name = "Allow Self Surgery"
-	set desc = "Toggles the 'safeties' on self-surgery, allowing you to do so."
-	set category = VERB_CAT_OBJECT
-
+/// The Allow Self Surgery menu entry: toggles the 'safeties' on self-surgery.
+/mob/living/proc/toggle_selfsurgery_chosen(datum/act/op/A)
 	set_allow_self_surgery(!kind_of(src).self_surgery)
 
 	to_chat(src, span_notice("You will [kind_of(src).self_surgery ? "now" : "no longer"] attempt to operate upon yourself."))
 	log_admin("DEBUG \[[world.timeofday]\]: [src.ckey ? "[src.name]:([src.ckey])" : "[src.name]"] has [kind_of(src).self_surgery ? "Enabled" : "Disabled"] self surgery.")
+	return OP_OK
 
 /mob/living/proc/toggle_patting_defence()
 	set name = "Toggle Reflexive Biting"
 	set desc = "Toggles the automatic biting for if someone pats you on the head or boops your nose."
-	set category = VERB_CAT_ABILITIES_GENERAL
 
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE)
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) & (~(SPECIES_TRAIT_PATTING_DEFENCE)))
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE)
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) & (~(SPECIES_TRAIT_PATTING_DEFENCE)))
 		to_chat(src,span_notice("You will no longer bite hands who pat or boop you."))
 	else
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) | (SPECIES_TRAIT_PATTING_DEFENCE))
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PATTING_DEFENCE))
 		to_chat(src,span_notice("You will now bite hands who pat or boop you."))
 
 /mob/living/proc/toggle_personal_space()
 	set name = "Toggle Personal Space"
 	set desc = "Toggles dodging any attempts to hug or pat you."
-	set category = VERB_CAT_ABILITIES_GENERAL
 
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE)
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) & (~(SPECIES_TRAIT_PERSONAL_BUBBLE)))
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE)
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) & (~(SPECIES_TRAIT_PERSONAL_BUBBLE)))
 		to_chat(src,span_notice("You will no longer dodge all attempts at hugging, patting, booping, licking, smelling and hand shaking."))
 	else
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) | (SPECIES_TRAIT_PERSONAL_BUBBLE))
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PERSONAL_BUBBLE))
 		to_chat(src,span_notice("You will now dodge all attempts at hugging, patting, booping, licking, smelling and hand shaking."))
 
 /mob/living/proc/toggle_pickup_dodge()
 	set name = "Toggle Pickup Dodge"
 	set desc = "Toggles dodging any attempts to pick you up."
-	set category = VERB_CAT_ABILITIES_GENERAL
 
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_PICKUP_DODGE)
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) & (~(SPECIES_TRAIT_PICKUP_DODGE)))
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PICKUP_DODGE)
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) & (~(SPECIES_TRAIT_PICKUP_DODGE)))
 		to_chat(src, span_notice("You will no longer dodge pickup attempts."))
 		return
-	sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) | (SPECIES_TRAIT_PICKUP_DODGE))
+	STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PICKUP_DODGE))
 	to_chat(src, span_notice("You will now dodge pickup attempts."))
 
 /mob/living/proc/toggle_thorns()
 	set name = "Toggle Thorns"
 	set desc = "Toggles defensive thorns across your body."
-	set category = VERB_CAT_ABILITIES_GENERAL
 
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) & (~(SPECIES_TRAIT_THORNS)))
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) & (~(SPECIES_TRAIT_THORNS)))
 		to_chat(src,span_notice("You will no longer be covered in defensive thorns."))
 	else
-		sparse_set(src, touch_reaction_flags, sparse_get(src, touch_reaction_flags) | (SPECIES_TRAIT_THORNS))
+		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_THORNS))
 		to_chat(src,span_notice("You will now be covered in defensive thorns that may hurt those who touch you."))
 
 /mob/living/proc/toggle_sparkles()
 	set name = "Toggle Sparkles"
 	set desc = "Toggle fancy glowing sparkles!"
-	set category = VERB_CAT_ABILITIES_SPARKLEDOG
 
 	if(!glow_toggle)
 		set_glow_range(3)
@@ -109,7 +101,6 @@
 /mob/living/proc/healing_rainbows()
 	set name = "Firin Mah Lazor"
 	set desc = "Fire a glowing beam of rainbows at another person to heal them!"
-	set category = VERB_CAT_ABILITIES_SPARKLEDOG
 
 	if(src.stat)
 		to_chat(src, span_warning("You can't vomit rainbows in this condition!"))

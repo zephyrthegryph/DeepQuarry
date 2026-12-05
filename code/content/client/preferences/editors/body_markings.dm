@@ -19,6 +19,11 @@
 	display_name = "Body Markings"
 	pref_keys = list("body_markings")
 
+/// The wire shape of /datum/preference_editor/body_markings's build_ui_data() (an empty assoc list encodes as [] in JSON).
+UI_SCHEMA(pref_editor_body_markings, row(markings = map_of(schema_text(), map_of(schema_text(), one_of(row(color = schema_text(), on = num()), schema_text()))), links = map_of(schema_text(), map_of(schema_text(), schema_text())), species = nullable(schema_text()), incompatible = list_of(schema_text()), body = list_of(row(icon = schema_text(), icon_state = schema_text(), color = nullable(schema_text()), blend = schema_text())), hair = nullable(row(icon = schema_text(), icon_state = schema_text(), color = schema_text(), blend = schema_text()))))
+/// ...and of its build_ui_static_data().
+UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema_text(), row(name = schema_text(), category = schema_text(), body_parts = list_of(schema_text()), icon = schema_text(), icon_state = schema_text())), categories = list_of(schema_text())))
+
 /datum/preference_editor/body_markings/build_ui_data(datum/preferences/preferences)
 	var/list/markings = preferences.read_preference(/datum/preference/body_markings) || list()
 	var/list/payload = list()
@@ -36,7 +41,7 @@
 		for(var/zone in zones)
 			var/list/entry = zones[zone]
 			var/link = islist(entry) ? entry["color"] : entry
-			if(dq_color_slot_type(link))
+			if(color_slot_type(link))
 				marking_links[zone] = link
 		if(length(marking_links))
 			links[M] = marking_links
@@ -44,12 +49,15 @@
 		"markings" = payload,
 		"links" = links,
 		"species" = S?.name,
-		"incompatible" = dq_incompatible_markings(preferences),
+		"incompatible" = incompatible_markings(preferences),
+		// The try-on preview beside the marking list draws the character's own body and hair.
+		"body" = own_body_layers(preferences),
+		"hair" = own_hair_layer(preferences),
 	)
 
 /// Names of the markings the character's species (or custom base) cannot wear, the ones
 /// get_available_styles() leaves out. Memoised per species/base pair (it walks ~700 markings).
-/datum/preference_editor/body_markings/proc/dq_incompatible_markings(datum/preferences/preferences)
+/datum/preference_editor/body_markings/proc/incompatible_markings(datum/preferences/preferences)
 	var/static/list/by_species = list()
 	var/cache_key = "[preferences.read_preference(/datum/preference/choiced/species)]|[preferences.read_preference(/datum/preference/text/human/custom_base)]"
 	if(!islist(by_species[cache_key]))
@@ -68,7 +76,7 @@
 	var/color = params["color"]
 	if(!islist(markings) || !(M in markings) || !istext(color))
 		return PREF_UPDATE_REJECTED
-	if(!dq_color_slot_type(color))
+	if(!color_slot_type(color))
 		if(!findtext(color, GLOB.is_color))
 			return PREF_UPDATE_REJECTED
 		color = sanitize_hexcolor(color)
@@ -94,11 +102,13 @@
 			icon_state += "-[S.body_parts[1]]"
 		styles[path] = list(
 			"name" = S.name,
+			"category" = S.category,
 			"body_parts" = S.body_parts || list(),
 			"icon" = "[REF(S.icon)]",
 			"icon_state" = icon_state,
 		)
-	return list("available_styles" = styles)
+	// The picker lists the categories in this order and groups each marking under its own.
+	return list("available_styles" = styles, "categories" = MARKING_CATEGORIES)
 
 /datum/preference_editor/body_markings/proc/ui_act_add(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
 	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
@@ -255,7 +265,7 @@ CAPABILITIES(/datum/prompt/color/prefs)
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	SStgui.update_uis(preferences)
 
-/// /datum/preference_editor/body_markings's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/body_markings's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/body_markings/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

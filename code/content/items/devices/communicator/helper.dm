@@ -43,11 +43,14 @@
 	var/list/news = list()
 
 	// Compile all the newscasts
+	var/channel_index = 0
 	for(var/datum/feed_channel/channel in GLOB.news_network.network_channels)
+		channel_index++ // the same position compile_news() gives the channel in the feeds list
 		if(!channel.censored)
 			for(var/datum/feed_message/FM in channel.messages)
 				var/body = replacetext(FM.body, "\n", "<br>")
 				news[++news.len] = list(
+							"index" = channel_index,
 							"channel" = channel.channel_name,
 							"author" = FM.author,
 							"body" = body,
@@ -180,7 +183,7 @@
 		unit[++unit.len] = list("tab" = "Code", "val" = S.code)
 		unit[++unit.len] = list("tab" = "Frequency", "val" = S.frequency)
 
-		signalers[++signalers.len] = list("ref" = ref_token(S), "status" = unit)
+		signalers[++signalers.len] = list("ref" = handle_of(S), "status" = unit)
 
 	return signalers
 
@@ -320,7 +323,7 @@
 				if(!G.local_mode)
 					cumulative.set_local_mode(FALSE) // It is detecting long-range
 
-		gpsdata["ref"] = ref_token(G)
+		gpsdata["ref"] = handle_of(G)
 		gpsdata["tag"] = G.gps_tag
 		gpsdata["power"] = G.tracking
 		gpsdata["local_mode"] = G.local_mode
@@ -453,7 +456,7 @@
 	var/orders[0]
 	for(var/datum/supply_order/S in supply_order_history())
 		orders[++orders.len] = list(
-				"ref" = ref_token(S),
+				"ref" = handle_of(S),
 				"status" = S.status,
 				"entries" = list(
 						list("field" = "Supply Pack", "entry" = S.name),
@@ -476,7 +479,7 @@
 	var/receipts[0]
 	for(var/datum/exported_crate/E in supply_exported_crates())
 		receipts[++receipts.len] = list(
-				"ref" = ref_token(E),
+				"ref" = handle_of(E),
 				"contents" = E.rows,
 				"error" = E.rows?["error"], // a receipt with no lines has no rows list
 				"title" = list(
@@ -502,7 +505,7 @@
 					"manifest" = uniqueList(P.manifest),
 					"random" = P.num_contained,
 					"expand" = 0,
-					"ref" = ref_token(P)
+					"ref" = handle_of(P)
 				)
 
 			if(P in internal_data["supply_pack_expanded"])

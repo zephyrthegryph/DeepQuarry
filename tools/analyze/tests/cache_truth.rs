@@ -1,4 +1,4 @@
-//! The analyzer's answer does not depend on which caches are warm. The tree has a `deepquarry.dme`, so the model comes from the model
+//! The analyzer's answer does not depend on which caches are warm. The tree has a `fluffstation.dme`, so the model comes from the model
 //! store (`sem/model_store.rs`), the one cache whose reuse the first `analyze gen` pass of a fresh tree exercises: pass 1 parses a model
 //! while the generated files do not exist yet (the `.dme` includes them, the preprocessor registers none), and pass 2 must not reuse that
 //! model once they do. A store that compares only the files it registered serves the model without them, and every generator that reads
@@ -7,10 +7,12 @@
 //! Compared: an uncached run (model store, walk cache and body facts off), a fresh tree with every cache on, a second run (warm), and a
 //! tree whose cache was filled by a different version of the sources (stale).
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const GENERATED: &[&str] = &["actions", "auto_tracked", "declare", "deps", "ids", "plans", "reads", "stats", "sparse_slots", "system_accessors", "tracked_lists"];
+const GENERATED: &[&str] = &["actions", "auto_tracked", "declare", "deps", "ids", "plans", "reads", "stats", "system_accessors", "tracked_lists"];
 
 const SOURCE: &str = "/datum/look
 \tproc/state(x)
@@ -44,7 +46,11 @@ fn make_tree(base: &Path, name: &str, repo: &Path, source: &str) -> PathBuf {
     let tree = base.join(name);
     std::fs::create_dir_all(tree.join("code")).unwrap();
     std::fs::write(tree.join("code/a.dm"), source).unwrap();
-    let mut dme = String::from("#include \"code/a.dm\"
+    // The compiler's front end reads a macro call at the top level as a declaration, so the generated files' macros are defined, as the
+    // real tree defines them.
+    std::fs::write(tree.join("code/defs.dm"), "#define GLOBAL_LIST_INIT(X, InitValue) var/global/list/X = InitValue\n#define RETURN_TYPE(X)\n").unwrap();
+    let mut dme = String::from("#include \"code/defs.dm\"
+#include \"code/a.dm\"
 ");
     for g in GENERATED {
         dme.push_str(&format!("#include \"code/engine/_generated/{g}.dm\"
@@ -52,7 +58,7 @@ fn make_tree(base: &Path, name: &str, repo: &Path, source: &str) -> PathBuf {
     }
     dme.push_str("#include \"code/_generated/reads.dm\"
 ");
-    std::fs::write(tree.join("deepquarry.dme"), dme).unwrap();
+    std::fs::write(tree.join("fluffstation.dme"), dme).unwrap();
     std::fs::create_dir_all(tree.join("tools/ci")).unwrap();
     std::fs::copy(repo.join("tools/ci/lint_scopes.toml"), tree.join("tools/ci/lint_scopes.toml")).unwrap();
     tree
@@ -73,30 +79,31 @@ fn read_all(tree: &Path) -> BTreeMap<String, String> {
 }
 
 fn generate(tree: &Path, cache: &Path) -> BTreeMap<String, String> {
-    std::env::set_var("DQ_ANALYZE_CACHE", cache);
-    let _ = dq_analyze::sem::cli::gen(&[], tree);
+    std::env::set_var("ANALYZE_CACHE", cache);
+    let _ = analyze_core::sem::cli::gen(&[], tree);
     read_all(tree)
 }
 
 #[test]
 fn gen_output_does_not_depend_on_the_caches() {
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
-    let base = std::env::temp_dir().join(format!("dq-cache-truth-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("fluff-cache-truth-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
-    std::env::set_var("DQ_GEN_STORE", "off");
-    std::env::set_var("DQ_ANALYZE_SHARED_CACHE", "off");
+    std::env::set_var("GEN_STORE", "off");
+    std::env::set_var("ANALYZE_SHARED_CACHE", "off");
 
     // The truth: nothing is kept between passes.
-    std::env::set_var("DQ_MODEL_STORE", "off");
-    std::env::set_var("DQ_WALK_CACHE", "off");
-    std::env::set_var("DQ_BODY_FACTS", "off");
+    std::env::set_var("MODEL_STORE", "off");
+    std::env::set_var("WALK_CACHE", "off");
+    std::env::set_var("BODY_FACTS", "off");
     let plain = make_tree(&base, "plain", repo, SOURCE);
     let want = generate(&plain, &base.join("cache-plain"));
     assert!(want.get("code/engine/_generated/tracked_lists.dm").is_some_and(|t| t.contains("add_items")), "the fixture must make stage 1 write list mutators");
-    std::env::remove_var("DQ_MODEL_STORE");
-    std::env::remove_var("DQ_WALK_CACHE");
-    std::env::remove_var("DQ_BODY_FACTS");
+    std::env::remove_var("MODEL_STORE");
+    std::env::remove_var("WALK_CACHE");
+    std::env::remove_var("BODY_FACTS");
 
     // A fresh tree with every cache on.
     let fresh = make_tree(&base, "fresh", repo, SOURCE);

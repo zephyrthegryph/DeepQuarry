@@ -1,0 +1,8 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Gas taken out of a mixture and dropped no longer leaks an arena slot (fire, flamethrowers, turbines, pumps)"
+  - bugfix: "Adding a reagent to an over-full container no longer removes reagent; drip, dropper and blunt doses are non-returnable from the first unit"
+  - bugfix: "Stacked timed effects end the right stack, and a lasting stack is not ended by a timed one"
+  - bugfix: "Stun rounds, revival refusals, hits on missing limbs, aborted destroys, slot equips and dead simple mobs no longer misbehave"
+  - bugfix: "Large packs no longer rebuild their path fields every step"

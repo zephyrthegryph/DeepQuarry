@@ -1,4 +1,4 @@
-/// Sale profiles (was /datum/element/sellable). Object state, not an OM behaviour:
+/// Sale profiles (was /datum/element/sellable). Object state, not an behaviour:
 /// an object's `sellable_type` names a shared profile singleton (get_sellable_profile())
 /// and the cargo shuttle / retail scanner ask the object directly through
 /// export_sale() and scan_profit(). Subtypes override the valuation procs.
@@ -75,19 +75,19 @@
 	EC.add_rows(list(export_row))
 	SSsupply.apply_market_demand(source, EC, export_row)
 	EC.set_value(EC.value + export_row["value"])
-	if(EC.sales_ledger_valid && sparse_get(source, economic_department) == EC.sales_department)
+	if(EC.sales_ledger_valid && STATE_PEEK(source, economy, economic_department) == EC.sales_department)
 		EC.sales_eligible_value += export_row["value"]
-	else if(sparse_get(source, economic_department))
+	else if(STATE_PEEK(source, economy, economic_department))
 		LAZYINITLIST(EC.revenue_by_department)
-		EC.revenue_by_department[sparse_get(source, economic_department)] += export_row["value"]
-		if(sparse_get_or(source, economic_producer_account, 0))
+		EC.revenue_by_department[STATE_PEEK(source, economy, economic_department)] += export_row["value"]
+		if(STATE_PEEK(source, economy, economic_producer_account))
 			LAZYINITLIST(EC.revenue_by_producer)
-			var/producer_key = "[sparse_get_or(source, economic_producer_account, 0)]"
+			var/producer_key = "[STATE_PEEK(source, economy, economic_producer_account)]"
 			EC.revenue_by_producer[producer_key] += export_row["value"]
 	var/list/contract_context = list(
-		"actor_account" = sparse_get_or(source, economic_producer_account, 0),
-		"department" = sparse_get(source, economic_department),
-		"origin_department" = sparse_get(source, economic_department),
+		"actor_account" = STATE_PEEK(source, economy, economic_producer_account),
+		"department" = STATE_PEEK(source, economy, economic_department),
+		"origin_department" = STATE_PEEK(source, economy, economic_department),
 		// All accepted shuttle freight is handled by Cargo, including salvage,
 		// raw materials, and another department's manufactured goods.
 		"handling_department" = DEPARTMENT_CARGO,
@@ -96,10 +96,10 @@
 		"routed_department" = EC.sales_department,
 		"item_type" = source.type,
 		"item_name" = source.name,
-		"physical_item_id" = ref_token(source),
+		"physical_item_id" = handle_of(source),
 		"quantity" = export_row["quantity"],
 		"in_crate" = in_crate,
-		"fact_id" = "export:[ref_token(source)]",
+		"fact_id" = "export:[handle_text(handle_of(source))]",
 		"fact_revision" = 1,
 		"fact_active" = TRUE,
 		"metrics" = list("value" = SSsupply.export_revenue(export_row["value"])),
@@ -109,19 +109,17 @@
 		var/obj/item/stack/material/processed_alloy/stock = source
 		var/datum/material_batch/batch = stock.physical_batch()
 		if(batch)
-			stock.ensure_feedstock_lot()
 			contract_context["material_fingerprint"] = batch.fingerprint()
-			contract_context["material_lot_id"] = stock.feedstock_lot_id
+			contract_context["material_lot_id"] = copytext(batch.fingerprint(), 1, 9)
 			contract_context["material_amount"] = stock.get_amount()
-			contract_context["purity"] = batch.purity
-			contract_context["hardness"] = batch.hardness
+			contract_context["quality"] = 100 - batch.flaws
+			contract_context["strength"] = batch.strength
 			contract_context["toughness"] = batch.toughness
 			contract_context["conductivity"] = batch.conductivity
 			contract_context["heat_resistance"] = batch.heat_resistance
 			contract_context["corrosion_resistance"] = batch.corrosion_resistance
-			contract_context["defect_fraction"] = batch.structure[MATERIAL_STRUCTURE_DEFECT]
-			contract_context["oxidation"] = batch.oxidation
-	emit_contract_event(CONTRACT_EVENT_ITEM_EXPORTED, contract_context, "item-exported:[ref_token(source)]", source)
+			contract_context["flaws"] = batch.flaws
+	emit_contract_event(CONTRACT_EVENT_ITEM_EXPORTED, contract_context, "item-exported:[handle_text(handle_of(source))]", source)
 	return TRUE
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -159,7 +157,7 @@
 	return cashmoney.worth
 
 /datum/sellable/manufactured/calculate_sell_value(obj/source)
-	return max(1, sparse_get_or(source, economic_export_value, 0))
+	return max(1, STATE_PEEK(source, economy, economic_export_value))
 
 
 // Research samples

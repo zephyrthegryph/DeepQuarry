@@ -3,10 +3,10 @@
 
 /// Why `tool` can't be used as `quality` at `tier`, or null if it can.
 /proc/tool_quality_failure(obj/item/tool, quality, tier = 1)
-	var/noun = dq_pred_article(dq_pred_tool_name(quality))
+	var/noun = pred_article(pred_tool_name(quality))
 	if(!tool || !tool.has_tool_quality(quality))
 		return "needs [noun]"
-	if(tier > 1 && dq_tool_tier(tool, quality) < tier)
+	if(tier > 1 && tool_tier(tool, quality) < tier)
 		return "needs [noun] (tier [tier])"
 	return null
 
@@ -92,10 +92,10 @@
 	return TRUE
 
 /// Human-readable article and quality names used by actual tool refusals.
-/proc/dq_pred_article(noun)
+/proc/pred_article(noun)
 	return "[(copytext(noun, 1, 2) in list("a", "e", "i", "o", "u")) ? "an" : "a"] [noun]"
 
-/proc/dq_pred_tool_name(quality)
+/proc/pred_tool_name(quality)
 	switch(quality)
 		if(TOOL_CABLE_COIL)
 			return "cable coil"

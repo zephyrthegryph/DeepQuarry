@@ -22,6 +22,7 @@ mod string_roster;
 pub use string_roster::{StringPayload, StringRoster, StringRosterError};
 
 mod declarations;
+pub mod exact_codec;
 pub use declarations::{
     ArrayDeclaration, DeclarationMeaning, DeclaredTypeKnowledge, ExpressionToken, OpaqueFieldBase,
     Parameter, ProcedureMetadata, ProcedureSetting, ProcedureSettingNode, ProcedureSignature,
@@ -37,6 +38,7 @@ mod modified_instance;
 pub mod skin;
 pub use modified_instance::{CapturedModifiedResource, ModifiedCaptureError, ModifiedInstance};
 pub mod constants;
+pub mod numeric_fold;
 mod procedure_static;
 pub use procedure_static::{
     ProcedureIdentity, ProcedureStaticDeclaration, ProcedureStaticIdentity,

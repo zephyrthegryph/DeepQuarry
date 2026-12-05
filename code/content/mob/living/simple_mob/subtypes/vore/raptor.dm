@@ -7,8 +7,6 @@
 	icon_living = "raptorpurple"
 	icon_state = "raptorpurple"
 	icon_rest = "raptorpurple"
-	old_x = -48
-	old_y = 0
 	vis_height = 92
 	friendly = list("nudges", "sniffs on", "rumbles softly at", "slobberlicks")
 	default_pixel_x = -48
@@ -32,14 +30,7 @@
 	var/wg_state = 0
 
 	var/random_skin = 1
-	var/list/skins = list( // ALLOW(instance_list): d: per-mob skins with starting entries, edited at runtime; mobs are few
-		"raptorpurple",
-		"raptorgreen",
-		"raptorred",
-		"raptorblue",
-		"raptorblack",
-		"raptorwhite"
-	)
+	var/list/skins
 
 
 /mob/living/simple_mob/vore/raptor
@@ -57,6 +48,7 @@
 	vore_bump_emote = "tries to snap up"
 
 CAPABILITIES(/mob/living/simple_mob/vore/raptor)
+	per_type(nameof(skins), PROC_REF(build_skins), copy_on_write = TRUE)
 	configure(mob_rules(faction = FACTION_RAPTOR))
 	configure(living_rules(vore_capacity = 1))
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/meat, meat_amount = 40))
@@ -77,7 +69,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/raptor)
 	. = ..()
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "stomach"
-	B.desc = "The raptor pounces atop you, pinning you under sharp taloned feet, a heavy weight on your chest. Unable to do much more than look up at the reptilian face, looking back down at you with a curious bird-like expression, you're helpless in the moment. With little more warning, the jaws lunge open and dive down towards your head. Engulfing you in the wet maw, tongue pushing against your face, a cage of jagged teeth hold you in place. Pulling you upwards roughly, the creature begins to chomp it's way down your body, and you're steadily transferred down the rippling, tight tunnel of its gullet. The beast throws its head backwards, sending you spiralling down toward's its stomach, where you land with a wet splash. The walls of the gut immediately clamp down on you, wrinkled flesh grinding the gastric slurry of acids and enzymes into your trapped form. A cacophony of bodily functions, groans, gurgles and heart beats overwhelm your hearing. This creature's body has clearly decided you're little more than meat to it now."
+	B.desc = "The raptor pounces atop you, pinning you under sharp taloned feet, a heavy weight on your chest. Unable to do much more than look up at the reptilian face, looking back down at you with a curious bird-like expression, you're helpless in the moment. With little more warning, the jaws lunge open and dive down towards your head. Engulfing you in the wet maw, tongue pushing against your face, a cage of jagged teeth hold you in place. Pulling you upwards roughly, the creature begins to fluff it's way down your body, and you're steadily transferred down the rippling, tight tunnel of its gullet. The beast throws its head backwards, sending you spiralling down toward's its stomach, where you land with a wet splash. The walls of the gut immediately clamp down on you, wrinkled flesh grinding the gastric slurry of acids and enzymes into your trapped form. A cacophony of bodily functions, groans, gurgles and heart beats overwhelm your hearing. This creature's body has clearly decided you're little more than meat to it now."
 	B.set_vore_sound("Tauric Swallow")
 	B.set_release_sound("Pred Escape")
 	B.set_mode_flags(DM_FLAG_THICKBELLY)
@@ -124,3 +116,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/raptor)
 	icon_rest = "raptoryellow_rest"
 	random_skin = 0
 	initial_icon = "raptoryellow"
+
+/mob/living/simple_mob/vore/raptor/proc/build_skins()
+	return list(
+			"raptorpurple",
+			"raptorgreen",
+			"raptorred",
+			"raptorblue",
+			"raptorblack",
+			"raptorwhite"
+		)

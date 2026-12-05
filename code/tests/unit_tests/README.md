@@ -35,7 +35,7 @@ As you can hopefully tell, we're simply checking if the output of `square` match
 3. Run the unit test
 
 Run `bin/test.cmd` (Windows) or `tools/build/build.sh dm-test`. To run only your
-test while you work, use `bash tools/dq_focused_test.sh /datum/unit_test/square`.
+test while you work, use `bash tools/focused_test.sh /datum/unit_test/square`.
 `doc/testing.md` covers maps, results, focused runs and CI.
 
 ## How to think about tests
@@ -64,7 +64,7 @@ You can find more information about all of these from their respective doc comme
 
 `TEST_ASSERT_NOTEQUAL(a, b, message)` - Same as `TEST_ASSERT_EQUAL`, but reversed.
 
-`TEST_FOCUS(test_path)` - _Only_ run the test provided within the parameters. Useful for reducing noise. For example, if we only want to run our example square test, we can add `TEST_FOCUS(/datum/unit_test/square)`. Put it in `dq_focus.dm` (or use `tools/dq_focused_test.sh`); CI rejects a committed focus line.
+`TEST_FOCUS(test_path)` - _Only_ run the test provided within the parameters. Useful for reducing noise. For example, if we only want to run our example square test, we can add `TEST_FOCUS(/datum/unit_test/square)`. Put it in `test_focus.dm` (or use `tools/focused_test.sh`); CI rejects a committed focus line.
 
 ## Final Notes
 

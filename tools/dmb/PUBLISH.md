@@ -10,13 +10,24 @@ eviction recovery evidence remains open.
 A pair is the exact DMB and RSC byte sequences. Its manifest records format version,
 individual lengths and xxh3-128 hashes, plus a domain-separated pair hash of the two
 length-framed hashes. Filename, mtime or an RSC content ID alone is not pair identity.
-The canonical names inside a pair are deepquarry.dmb and deepquarry.rsc.
+The canonical names inside a pair are fluffstation.dmb and fluffstation.rsc.
 
 Choose a configured store on the destination volume. Drive letters alone are not a
 volume identity: junctions and mounts may cross volumes. If hardlink creation reports
 cross-device or unsupported filesystem, copy without changing the pair identity.
 A writable root such as <drive>:\.dmbd is a configurable location, not a permission
 assumption. Conventional worktree output paths always receive copies.
+
+A **compile root** is the one exception (lane `dmbc/disk-writes`, 2026-11-06). The root directory `E:/fluff-cache/dmb-roots/<key>-l1` carries
+a `.dmb-link-outputs` marker (`tools/build/lib/compile_root.ts`), and the compiler installs its `.dmb` and `.rsc` there as hard links to
+the sealed store files (`publish_install.rs`, `link_receipt`): no bytes are written, and an output that already is the pair's store
+file (same volume and file identity) is reused without a read. Nothing runs a world from a root: tests acquire independent writable run
+slots (`acquire`), and the root's outputs are copied into the worktree afterwards (the worktree files stay writable copies; the DreamDaemon
+probe below failed on read-only hardlinks). `-l1` keeps the linking root apart from the plain `<key>` root because a compiler from before
+linking cannot replace a read-only destination ("Access is denied"); `DMB_INSTALL_LINK=0` selects the plain root and no linking, and a
+compiler without the marker replaces a read-only destination by name (never by clearing its attribute, which the store file shares).
+Where the destination is an ordinary writable output the install writes nothing when it already holds the pair's exact program: the
+session's recorded stamp proves it, else one hashed read (far cheaper than rewriting 70 MB).
 
 ## Publication
 

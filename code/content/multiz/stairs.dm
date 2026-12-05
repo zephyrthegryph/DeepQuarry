@@ -8,6 +8,16 @@
 	anchored = TRUE
 	layer = STAIRS_LAYER
 
+/// What the light of this stair's tile is multiplied by (lighting_smooth_sample_of()): a stair is lit as the floor it stands on, by this much more or less.
+/obj/structure/stairs/proc/light_scale()
+	return 1
+
+/obj/structure/stairs/bottom/light_scale()
+	return LIGHTING_STAIR_UP_SCALE
+
+/obj/structure/stairs/top/light_scale()
+	return LIGHTING_STAIR_DOWN_SCALE
+
 // Returns TRUE if the stairs are a complete and connected unit, FALSE if a piece is missing or obstructed
 // Will attempt to reconnect broken pieces
 // Parameters:
@@ -382,6 +392,9 @@ CAPABILITIES(/obj/structure/stairs/top)
 		use_stairs_instant(AM)
 		return
 
+/// A thing was brought down the stairs by use_stairs() (from old_loc, null when it came from elsewhere).
+ACTION(moved_down_stairs, atom/old_loc, FIXED, notice = /datum/notice/moved_down_stairs)
+
 /obj/structure/stairs/top/use_stairs(atom/movable/AM, atom/oldloc)
 	// If we're coming from the bottom of the stairs, don't trap us in an infinite staircase
 	// Or if we climb up the middle
@@ -433,7 +446,7 @@ CAPABILITIES(/obj/structure/stairs/top)
 				var/mob/living/L = P
 				if(L.client)
 					L.client.Process_Grab() // Update any miscellanous grabs, possibly break grab-chains
-		PUBLISH_LEGACY(AM, /datum/notice/moved_down_stairs, oldloc)
+		PUBLISH(AM, moved_down_stairs, old_loc = oldloc)
 	return TRUE
 
 /obj/structure/stairs/top/use_stairs_instant(atom/movable/AM)
@@ -473,7 +486,7 @@ CAPABILITIES(/obj/structure/stairs/top)
 			L.client.Process_Grab()
 	else
 		AM.forceMove(get_turf(bottom))
-	PUBLISH_LEGACY(AM, /datum/notice/moved_down_stairs, null)
+	PUBLISH(AM, moved_down_stairs, old_loc = null)
 
 // Mapping pieces, placed at the bottommost part of the stairs
 /obj/structure/stairs/spawner

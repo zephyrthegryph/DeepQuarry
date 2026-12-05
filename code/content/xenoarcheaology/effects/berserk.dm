@@ -14,9 +14,9 @@
 		return FALSE // Drons are presumably deaf to any psionic things.
 
 	if(L.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS))
-		to_chat(L, span_danger("An otherworldly feeling seems to enter your mind, and it ignites your mind in fury!"))
+		to_chat(L, span_danger("An otherworldly feeling seems to enter your mind, and it ignites your mind in fury!"), type = MESSAGE_TYPE_WARNING)
 		L.injure(INJURY_NEURAL, 3) // Playing with berserking alien psychic artifacts isn't good for the mind.
-		to_chat(L, span_danger("The inside of your head hurts..."))
+		to_chat(L, span_danger("The inside of your head hurts..."), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	else
 		if(L.has_body_effect(/datum/body_effect/berserk)) // Already angry.

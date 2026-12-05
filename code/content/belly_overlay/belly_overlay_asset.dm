@@ -16,17 +16,17 @@
 // whole bundle.
 
 // (dmi, state) cache_key -> resolved URL (null if file doesn't exist).
-GLOBAL_LIST_EMPTY(dq_belly_overlay_url_by_key)
+GLOBAL_LIST_EMPTY(belly_overlay_url_by_key)
 // URL -> asset_name (so we can ship just the URLs in a layer set).
-GLOBAL_LIST_EMPTY(dq_belly_overlay_name_by_url)
+GLOBAL_LIST_EMPTY(belly_overlay_name_by_url)
 // asset_name -> ACI (so we don't re-register a file twice).
-GLOBAL_LIST_EMPTY(dq_belly_overlay_aci_by_name)
+GLOBAL_LIST_EMPTY(belly_overlay_aci_by_name)
 
-#define DQ_BELLY_OVERLAY_DIR "icons/belly_overlays/"
+#define BELLY_OVERLAY_DIR "icons/belly_overlays/"
 
 /// Builds the asset filename for a (dmi_path, state_name, ext) lookup.
 /// Mirrors the naming convention in tools/build_belly_apngs/build.py.
-/proc/dq_belly_overlay_safe_filename(dmi_path, state_name, ext)
+/proc/belly_overlay_safe_filename(dmi_path, state_name, ext)
 	var/safe_dmi = replacetext(replacetext(dmi_path, ".dmi", ""), "/", "_")
 	safe_dmi = replacetext(replacetext(safe_dmi, " ", "_"), ".", "_")
 	var/safe_state = replacetext(replacetext(state_name, "/", "_"), " ", "_")
@@ -36,51 +36,51 @@ GLOBAL_LIST_EMPTY(dq_belly_overlay_aci_by_name)
 /// Registers a single file by name into the asset transport, if it isn't
 /// already. Returns the registered name on success, null if the file
 /// doesn't exist.
-/proc/dq_register_belly_asset(asset_name)
-	if(GLOB.dq_belly_overlay_aci_by_name[asset_name])
+/proc/register_belly_asset(asset_name)
+	if(GLOB.belly_overlay_aci_by_name[asset_name])
 		return asset_name
-	var/path = "[DQ_BELLY_OVERLAY_DIR][asset_name]"
+	var/path = "[BELLY_OVERLAY_DIR][asset_name]"
 	if(!fexists(path))
 		return null
 	var/datum/asset_cache_item/ACI = SSassets.register_asset(asset_name, file(path))
 	if(!istype(ACI))
-		log_asset("dq_register_belly_asset: failed to register [asset_name]")
+		log_asset("register_belly_asset: failed to register [asset_name]")
 		return null
 	ACI.keep_local_name = TRUE
-	GLOB.dq_belly_overlay_aci_by_name[asset_name] = ACI
+	GLOB.belly_overlay_aci_by_name[asset_name] = ACI
 	return asset_name
 
 /// Returns the asset URL for a (dmi, state) pair, lazily registering the
 /// file on first use. Tries .webp first (animated), then .png (still).
 /// Returns null if no file exists. Result is cached.
-/proc/dq_get_belly_overlay_url(icon/dmi, state)
+/proc/get_belly_overlay_url(icon/dmi, state)
 	if(!dmi || !state)
 		return null
 	var/dmi_path = "[dmi]"
 	var/cache_key = "[dmi_path]::[state]"
-	if(cache_key in GLOB.dq_belly_overlay_url_by_key)
-		return GLOB.dq_belly_overlay_url_by_key[cache_key]
+	if(cache_key in GLOB.belly_overlay_url_by_key)
+		return GLOB.belly_overlay_url_by_key[cache_key]
 	var/url = null
 	for(var/ext in list("webp", "png"))
-		var/asset_name = dq_belly_overlay_safe_filename(dmi_path, state, ext)
-		if(!dq_register_belly_asset(asset_name))
+		var/asset_name = belly_overlay_safe_filename(dmi_path, state, ext)
+		if(!register_belly_asset(asset_name))
 			continue
-		url = SSassets.get_asset_url(asset_name, GLOB.dq_belly_overlay_aci_by_name[asset_name])
-		GLOB.dq_belly_overlay_name_by_url[url] = asset_name
+		url = SSassets.get_asset_url(asset_name, GLOB.belly_overlay_aci_by_name[asset_name])
+		GLOB.belly_overlay_name_by_url[url] = asset_name
 		break
-	GLOB.dq_belly_overlay_url_by_key[cache_key] = url
+	GLOB.belly_overlay_url_by_key[cache_key] = url
 	return url
 
 /// Ship the assets backing the given URL list to the client. Only the
 /// files actually referenced in the current preview are sent. The
 /// transport itself dedupes per-client (sent_assets set), so repeat
 /// calls with the same names are cheap.
-/proc/dq_send_belly_overlay_urls(client/C, list/urls)
+/proc/send_belly_overlay_urls(client/C, list/urls)
 	if(!istype(C) || !length(urls))
 		return FALSE
 	var/list/names = list()
 	for(var/url in urls)
-		var/asset_name = GLOB.dq_belly_overlay_name_by_url[url]
+		var/asset_name = GLOB.belly_overlay_name_by_url[url]
 		if(asset_name)
 			names += asset_name
 	if(!length(names))

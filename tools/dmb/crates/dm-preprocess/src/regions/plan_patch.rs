@@ -68,9 +68,20 @@ pub(super) fn patch<P: SourceProvider>(
     memo: Option<&dyn ExpansionMemo>,
     previous: &DirectivePlan,
 ) -> Option<(DirectivePlan, PlanReuse)> {
-    let started = std::time::Instant::now();
     let revision = previous.input_revision?;
     let changed = provider.changes_since(revision)?;
+    patch_changed(provider, memo, previous, &changed)
+}
+
+/// The patch for a known set of changed files: every file `previous` read that is not in `changed` has the text it had
+/// (a provider's `changes_since`, or a restored plan's digests, `plan_codec`).
+pub(super) fn patch_changed<P: SourceProvider>(
+    provider: &P,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: &DirectivePlan,
+    changed: &BTreeSet<PathBuf>,
+) -> Option<(DirectivePlan, PlanReuse)> {
+    let started = std::time::Instant::now();
     let trace = previous.trace.as_ref()?;
     if !previous.diagnostics.is_empty()
         || !previous.warnings.is_empty()
@@ -216,6 +227,7 @@ fn assemble(
         return None;
     }
     let mut reuse = PlanReuse::default();
+    let copy_started = std::time::Instant::now();
     let mut occurrences = previous.occurrences.clone();
     let mut regions = previous.regions.clone();
     let mut items = previous.items.clone();
@@ -268,6 +280,8 @@ fn assemble(
         }
         reuse.subtrees += segment.sub.adopted;
     }
+    reuse.timings.assemble_copy = copy_started.elapsed();
+    let trace_started = std::time::Instant::now();
     // Trace entries: the previous ones outside the replaced subtrees stay as they are; the new
     // ones replace those inside.
     let mut entries: Vec<TraceEntry> = trace
@@ -291,6 +305,9 @@ fn assemble(
             });
         }
     }
+    let trace = Arc::new(PlanTrace::new(entries));
+    reuse.timings.assemble_trace = trace_started.elapsed();
+    let maps_started = std::time::Instant::now();
     let mut source_texts = previous.source_texts.clone();
     let mut source_line_starts = previous.source_line_starts.clone();
     for segment in &segments {
@@ -309,6 +326,7 @@ fn assemble(
             .collect(),
     );
     reuse.copied_regions = region_map.iter().flatten().count();
+    reuse.timings.assemble_maps = maps_started.elapsed();
     reuse.regions = region_map;
     Some((
         DirectivePlan {
@@ -324,7 +342,7 @@ fn assemble(
             final_macros: previous.final_macros.clone(),
             file_dirs: previous.file_dirs.clone(),
             project_dir: previous.project_dir.clone(),
-            trace: Some(Arc::new(PlanTrace::new(entries))),
+            trace: Some(trace),
             input_revision: None,
             defines: previous.defines.clone(),
         },

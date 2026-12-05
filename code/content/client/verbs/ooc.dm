@@ -1,7 +1,7 @@
 
 /client/verb/ooc(msg as text)
 	set name = "OOC"
-	set category = VERB_CAT_OOC_CHAT
+	set hidden = TRUE // the chat input (OOC channel) and its key
 
 
 	if(!mob)	return
@@ -12,19 +12,15 @@
 	msg = sanitize(msg)
 	if(!msg)	return
 
-	if(!prefs?.read_preference(/datum/preference/toggle/show_ooc))
-		to_chat(src, span_warning("You have OOC muted."))
-		return
-
 	if(!check_rights_for(src, R_HOLDER))
 		if(!CONFIG_GET(flag/ooc_allowed))
-			to_chat(src, span_danger("OOC is globally muted."))
+			to_chat(src, span_danger("OOC is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(!CONFIG_GET(flag/dooc_allowed) && (mob.stat == DEAD))
-			to_chat(usr, span_danger("OOC for dead mobs has been turned off."))
+			to_chat(usr, span_danger("OOC for dead mobs has been turned off."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(prefs.muted & MUTE_OOC)
-			to_chat(src, span_danger("You cannot use OOC (muted)."))
+			to_chat(src, span_danger("You cannot use OOC (muted)."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(findtext(msg, "byond://") && !CONFIG_GET(flag/allow_byond_links))
 			to_chat(src, span_bold("Advertising other servers is not allowed."))
@@ -63,26 +59,19 @@
 	msg = GLOB.is_valid_url.Replace(msg,span_linkify("$1"))
 
 	for(var/client/target in GLOB.clients)
-		if(target.prefs?.read_preference(/datum/preference/toggle/show_ooc))
-			if(target.is_key_ignored(key)) // If we're ignored by this person, then do nothing.
-				continue
-			var/display_name = src.key
-			if(holder)
-				if(holder.fakekey)
-					if(admin_can(target, 0))
-						display_name = "[holder.fakekey]/([src.key])"
-					else
-						display_name = holder.fakekey
-			var/pref_color = prefs.read_preference(/datum/preference/color/ooc_color)
-			if(holder && !holder.fakekey && (admin_can(src, R_ADMIN|R_FUN|R_EVENT)) && CONFIG_GET(flag/allow_admin_ooccolor) && pref_color != "#010000") // keeping this for the badmins
-				to_chat(target, span_ooc("<font color='[pref_color]'>" + create_text_tag("ooc", "OOC:", target) + " <EM>[display_name]:</EM> [span_message(msg)]</font>"))
-			else
-				to_chat(target, span_ooc("<span class='[ooc_style]'>" + create_text_tag("ooc", "OOC:", target) + " <EM>[display_name]:</EM> " + span_message(msg)) + "</span>")
+		var/display_name = src.key
+		if(holder)
+			if(holder.fakekey)
+				if(admin_can(target, 0))
+					display_name = "[holder.fakekey]/([src.key])"
+				else
+					display_name = holder.fakekey
+		to_chat(target, span_ooc("<span class='[ooc_style]'>" + create_text_tag("ooc", "OOC:", target) + " <EM>[display_name]:</EM> " + span_message(msg)) + "</span>")
 
 /client/verb/looc(msg as text)
 	set name = "LOOC"
 	set desc = "Local OOC, seen only by those in view."
-	set category = VERB_CAT_OOC_CHAT
+	set hidden = TRUE // the chat input (LOOC channel)
 
 	if(!mob)
 		return
@@ -95,19 +84,15 @@
 	if(!msg)
 		return
 
-	if(!prefs?.read_preference(/datum/preference/toggle/show_looc))
-		to_chat(src, span_danger("You have LOOC muted."))
-		return
-
 	if(!holder)
 		if(!CONFIG_GET(flag/looc_allowed))
-			to_chat(src, span_danger("LOOC is globally muted."))
+			to_chat(src, span_danger("LOOC is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(!CONFIG_GET(flag/dooc_allowed) && (mob.stat == DEAD))
-			to_chat(usr, span_danger("OOC for dead mobs has been turned off."))
+			to_chat(usr, span_danger("OOC for dead mobs has been turned off."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(prefs.muted & MUTE_LOOC)
-			to_chat(src, span_danger("You cannot use OOC (muted)."))
+			to_chat(src, span_danger("You cannot use OOC (muted)."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(findtext(msg, "byond://") && !CONFIG_GET(flag/allow_byond_links))
 			to_chat(src, span_bold("Advertising other servers is not allowed."))
@@ -147,13 +132,13 @@
 
 	if(ishuman(mob))
 		var/mob/living/carbon/human/H = mob
-		if(sparse_get(H, original_player) && sparse_get(H, original_player) != H.ckey) //In a body not their own
+		if(STATE_GET(H, human_misc, original_player) && STATE_GET(H, human_misc, original_player) != H.ckey) //In a body not their own
 			display_name = "[H.mind.name] (as [H.name])"
 
 
 	// Everyone in normal viewing range of the LOOC
 	for(var/mob/viewer in m_viewers)
-		if(viewer.client && viewer.client.prefs?.read_preference(/datum/preference/toggle/show_looc))
+		if(viewer.client)
 			receivers |= viewer.client
 		else if(isEye(viewer)) // For AI eyes and the like
 			var/mob/observer/eye/viewer_eye = viewer
@@ -163,7 +148,7 @@
 
 	// Admins with RLOOC displayed who weren't already in
 	for(var/client/admin in GLOB.admins)
-		if(!(admin in receivers) && admin.prefs?.read_preference(/datum/preference/toggle/holder/show_rlooc))
+		if(!(admin in receivers))
 			if(check_rights_for(admin, (R_SERVER|R_ADMIN))) //Stop rLOOC showing for retired staff
 				r_receivers |= admin
 
@@ -202,8 +187,11 @@
 
 /client/verb/fit_viewport()
 	set name = "Fit Viewport"
-	set category = VERB_CAT_OOC_CLIENT_SETTINGS
+	set hidden = TRUE // the Menu page
 	set desc = "Fit the width of the map window to match the viewport"
+
+	// An explicit fit replaces the width the player dragged the splitter to.
+	map_split_forget()
 
 	// Fetch aspect ratio
 	var/view_size = getviewsize(view)
@@ -260,8 +248,8 @@
 		return
 
 	// Calculate and apply a best estimate
-	// +4 pixels are for the width of the splitter's handle
-	var/pct = clamp(100 * (desired_width + 4) / split_width, FIT_VIEWPORT_MIN_PCT, FIT_VIEWPORT_MAX_PCT)
+	// The skin hides the splitter bar (show-splitter = false), so the map gets the whole share
+	var/pct = clamp(100 * desired_width / split_width, FIT_VIEWPORT_MIN_PCT, FIT_VIEWPORT_MAX_PCT)
 	winset(src, SKIN_MAIN_SPLIT, "splitter=[pct]")
 
 	// Apply an ever-lowering offset until we finish or fail: one round trip per step.
@@ -289,8 +277,8 @@
 
 /// Attempt to automatically fit the viewport, assuming the user wants it
 /client/proc/attempt_auto_fit_viewport()
-	if(!prefs.read_preference(/datum/preference/toggle/auto_fit_viewport))
-		return
+	if(prefs.read_preference(/datum/preference/numeric/map_split))
+		return // the player dragged the map/column splitter: their width stands until Fit Viewport is asked for
 	if(fully_created)
 		fit_viewport() // its wingets go through DX-exec
 	else //Delayed to avoid wingets from Login calls.
@@ -299,5 +287,7 @@
 /client/verb/fix_stat_panel()
 	set name = "Fix Stat Panel"
 	set hidden = TRUE
+
+	stat_panel_open(src)
 
 	init_verbs()

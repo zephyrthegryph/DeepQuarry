@@ -85,8 +85,6 @@
 #define AFF_OBSERVE (1<<6)
 
 // ---- Busy policy for a second input while an op waits (section 9). ----
-#define BUSY_REPLACE 1
-#define BUSY_REFUSE 2
 
 // ---- Claims (section 9): what a waiting op holds exclusively. Ops whose claims overlap conflict; ops that share none coexist. ----
 /// The actor's hands: a tool or item in use, a click that works something.
@@ -146,3 +144,5 @@
 // ---- Kernel and drain constants (sections 2 and 7). ----
 /// Passes of one drain before the engine logs the key chain and spills the rest to the next drain point.
 #define DRAIN_MAX_PASSES 8
+/// A spilled drain budget is logged at most once per source this often (drain_spill_log()).
+#define DRAIN_SPILL_LOG_INTERVAL (10 SECONDS)

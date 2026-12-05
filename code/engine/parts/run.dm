@@ -37,6 +37,18 @@
 	/// TRUE once an effect answered OP_PASS: the op commits and the click goes on to the next candidate.
 	var/passed = FALSE
 
+/// The op key of a context. Conditions and requirements read it off the act they are handed (A.key: a surgery step finds its step by it); nothing
+/// subscribes to an act's key, since a wait or a reaction watches entities, never a pooled context. So the change is published only to an act
+/// someone registered on (one with reactive state): a Menu read refills one context per row, and a publish per row was a fifth of a row's cost.
+/datum/act/op/proc/set_key(value)
+	if(key == value)
+		return FALSE
+	key = value
+	if(rx)
+		tracked_changed(src, nameof(key))
+	return TRUE
+SETTER(/datum/act/op, key)
+
 /// A handler reads the value of a captured field here, never off the live holder (resume policies: CAPTURE the snapshot, LATEST the live value).
 /datum/act/op/proc/captured(name)
 	return LAZYACCESS(captured_values, name)
@@ -221,7 +233,8 @@
 // ---- starting an op ----
 
 /// The act and result of a candidate that won: Require, then Wait or Do. Returns the op's /datum/op_result (null outcome while it waits).
-/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE)
+/// `conds_checked`: the caller tested C's when() conditions just now with nothing run since (a click's winner, the next of a decline chain).
+/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE, conds_checked = FALSE)
 	RETURN_TYPE(/datum/op_result)
 	var/mob/actor = R.actor
 	var/datum/op_result/result = new
@@ -240,7 +253,7 @@
 				if(same.key == C.oplan.key && same.target == R.target && same.request?.is_open())
 					same.focus_prompt()
 					log_game("op: [C.oplan.key] by [key_name(actor)] focused its open prompt instead of opening another")
-					return same.result
+					return same.act.result
 		var/needs_claims = op_claim_check(C.oplan, C.binding)
 		if(needs_claims)
 			var/list/blocking = list()
@@ -258,17 +271,21 @@
 	A.oplan = C.oplan // ALLOW(ownership): a pooled transient: reset on release
 	A.binding = C.binding // ALLOW(ownership): a pooled transient: reset on release
 	A.result = result // ALLOW(ownership): a pooled transient: reset on release
-	A.held_name = R.held ? "[R.held]" : null
-	A.target_name = A.target ? "[A.target]" : null
-	A.actor_name = actor ? "[actor]" : null
+	// The names are a snapshot for what outlives this call (a wait, a delayed() part) and for a logged op; an op that runs to its end here has its
+	// log line built from the live atoms (op_log()), so a plain step builds three strings for nothing.
+	if(C.oplan.log_type || length(C.oplan.steps) || length(C.oplan.delayed))
+		A.held_name = R.held ? "[R.held]" : null
+		A.target_name = A.target ? "[A.target]" : null
+		A.actor_name = actor ? "[actor]" : null
 	// UI and topic arguments cross the schema boundary before anything else.
 	if(!isnull(arg_values))
 		A.args = arg_values
 		A.ordered_args = op_ordered_args(C.oplan, C.binding, arg_values)
 	// Match is re-checked here too (a perform_op by key meets it for the first time): a failed when() refuses by key.
-	for(var/cond in C.oplan.conds)
-		if(!op_cond(A, cond))
-			return op_end(A, ACT_REFUSED, /datum/msg/op/not_available)
+	if(!conds_checked)
+		for(var/cond in C.oplan.conds)
+			if(!op_cond(A, cond))
+				return op_end(A, ACT_REFUSED, /datum/msg/op/not_available)
 	var/why = op_require_reason(A, C.oplan, C.binding)
 	if(why)
 		return op_end(A, ACT_REFUSED, why)
@@ -300,17 +317,32 @@
 
 /// The reason Require refuses the op now, or null: the implicit req_capable() of a physical binding, the bay, needs(), the require half of costs
 /// and the pre-checks of the actions the effects start. Nothing is reserved and nothing is written.
-/proc/op_require_reason(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B)
+/proc/op_require_reason(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B, list/hide = null)
+	GLOB.op_count_requires++
 	lookup_reads_prepare(A.holder, A)
 	// Lazy caches the requirements read are refreshed here, outside the purity guard, so a requirement never writes one.
 	// Settling refreshes caches before anything is read; it is not an admission read, so an enclosing menu read neither records nor is marked
 	// uncacheable by what it touches (a mob's body settle sampled read_once() and made every human's menu rebuild on each read).
+	// Inside a menu read the entities are settled once for the whole read, not once per row: nothing a requirement does writes, so what the
+	// first row's settle brought up to date stays so for the rest (frame slot 6: the entities settled in this read).
 	var/list/menu_frame = GLOB.op_menu_read_frame
 	GLOB.op_menu_read_frame = null
 	try
-		A.holder?.settle_for_reads()
-		A.actor?.settle_for_reads()
-		A.target?.settle_for_reads()
+		if(menu_frame)
+			if(length(menu_frame) < 6)
+				menu_frame.len = 6
+			var/list/settled = menu_frame[6]
+			if(!settled)
+				settled = list()
+				menu_frame[6] = settled
+			for(var/datum/entity as anything in list(A.holder, A.actor, A.target))
+				if(entity && !settled[entity])
+					settled[entity] = TRUE
+					entity.settle_for_reads()
+		else
+			A.holder?.settle_for_reads()
+			A.actor?.settle_for_reads()
+			A.target?.settle_for_reads()
 	catch(var/exception/settle_fault)
 		GLOB.op_menu_read_frame = menu_frame
 		throw settle_fault
@@ -320,7 +352,7 @@
 	try
 		if(GLOB.op_menu_read_frame)
 			op_menu_record_reads(op_watch_reads(A, P))
-		. = op_require_reason_inner(A, P, B)
+		. = op_require_reason_inner(A, P, B, hide)
 	catch(var/exception/fault)
 		GLOB.op_pure_depth = previous_pure_depth
 		throw fault
@@ -330,7 +362,18 @@
 /atom/proc/op_hand_refusal(datum/act/op/A)
 	return null
 
-/proc/op_require_reason_inner(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B)
+/proc/op_require_reason_inner(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B, list/hide = null)
+	if(hide)
+		// The Menu asks the requirements about who the actor is and what the target is first: one that fails (FAILS_HIDDEN) drops the row.
+		for(var/requirement in P.needs)
+			if(!istype(requirement, /datum/entry/part/req))
+				continue
+			var/datum/entry/part/req/R = requirement
+			if(!R.can_hide() || R.holds(A))
+				continue
+			if(R.hides_when_failed(A))
+				hide += R
+				return null
 	if(B && B.physical() && A.origin != ORIGIN_SYSTEM && !(A.authority & AUTH_ADMIN))
 		var/mob/L = A.actor
 		if(L?.op_uses_actor_stats() && !stat_value(L, STAT_CAN_ACT) && !LAZYACCESS(P.selects, "capable_ignoring"))
@@ -409,8 +452,11 @@
 /datum/pending_op
 	var/datum/op_plan/oplan
 	var/datum/entry/part/bind/binding
-	var/datum/op_result/result
+	/// The op's act while it waits (a borrow: the act is pooled and released, never deleted; end_pending() lets go of it). The caller's /datum/op_result is the
+	/// act's own (act.result): the pending op fills it in through the act and holds no reference to it.
 	var/datum/act/op/act
+	/// TRUE once the op's on_interrupt() ran because its target was deleted (borrow_ended()), so no other ending runs it a second time.
+	var/lost_target_heard = FALSE
 	/// The step the workflow is at (index into oplan.steps); the next one to start.
 	var/cursor = 1
 	var/origin
@@ -468,12 +514,14 @@
 	var/kept_turf_ref
 
 CAPABILITIES(/datum/pending_op)
+	on_notice(/datum/notice/borrow_ended, then(PROC_REF(borrow_ended)))
 	ref_one(nameof(holder), /datum, on_other_deleted = OTHER_DELETE_ME)
 	ref_one(nameof(target), /datum, on_other_deleted = OTHER_DELETE_ME)
 	ref_one(nameof(actor), /mob, on_other_deleted = OTHER_DELETE_ME)
 	ref_one(nameof(held), /atom/movable, on_other_deleted = OTHER_DELETE_ME)
 	ref_one(nameof(answerer), /mob, on_other_deleted = OTHER_DELETE_ME) // asks(answerer =): the third party an open question was put to
 	ref_one(nameof(kept), /atom, on_other_deleted = OTHER_DELETE_ME) // asks(keeps_answer = TRUE): the thing the question was answered with, held like the target
+	ref_one(nameof(act), /datum/act/op, on_other_deleted = OTHER_CLEAR) // the pooled act the op carries across its waits: released by the op's end, not deleted
 	ref_one(nameof(request), /datum/request, on_other_deleted = OTHER_CLEAR) // the open question: it ends first when its owner (this record) is deleted, so it must not hold it back
 	owns_many(nameof(answered_steps), /datum/request) // the answered prompts (step name -> prompt): the op keeps them alive for its handlers and disposes of them when it ends
 	owns_one(nameof(progbar), /datum/progress_view)
@@ -487,9 +535,10 @@ CAPABILITIES(/datum/pending_op)
 	var/atom/movable/held
 	var/atom/kept
 
-/// actor ref text -> the list of its pending ops, oldest first: an actor has any number at once (OP_PENDING_CAP), exclusive only where their claims overlap.
+/// actor ref text -> the handles of its pending ops, oldest first: an actor has any number at once (OP_PENDING_CAP), exclusive only where their claims overlap.
+/// A handle names the record without holding it (the slot table keeps a pending op until its drop_record() deletes it).
 GLOBAL_LIST_EMPTY(op_pending_by_actor)
-/// REF(pending op) -> the handle of every pending op that is waiting, the system-origin ones too ("List Pending Ops"); read with resolve_token().
+/// REF(pending op) -> the handle of every pending op that is waiting, the system-origin ones too ("List Pending Ops"); read with handle_get().
 GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// What this pending op holds against the actor's other input right now: hands and body while a timed wait runs or one of its questions is open.
@@ -505,12 +554,12 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	registered = FALSE
 	var/list/mine = GLOB.op_pending_by_actor[registered_ref]
 	if(mine)
-		mine -= src
+		mine -= entity_handle_of(src)
 		if(!length(mine))
 			GLOB.op_pending_by_actor -= registered_ref
 	registered_ref = null
 	if(actor && !QDELETED(actor))
-		PUBLISH_LEGACY(actor, /datum/notice/do_after_ended)
+		PUBLISH(actor, do_after_ended)
 
 /// The open question is shown again to its answerer (they clicked the same thing a second time): its window comes to the front instead of a second one opening.
 /datum/pending_op/proc/focus_prompt()
@@ -529,8 +578,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /proc/op_pendings_of(mob/actor)
 	. = list()
 	var/list/registered_ops = GLOB.op_pending_by_actor["[REF(actor)]"]
-	for(var/datum/pending_op/P as anything in registered_ops)
-		if(P.active && !QDELETED(P))
+	for(var/op_handle in registered_ops)
+		var/datum/pending_op/P = handle_get(op_handle)
+		if(P?.active)
 			. += P
 
 /// The oldest live pending op of `actor`, or null (op_pendings_of() has them all).
@@ -563,7 +613,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	var/datum/pending_op/P = new
 	P.oplan = A.oplan // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	P.binding = A.binding // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
-	P.result = A.result // ALLOW(ownership): the caller's plain record: the pending op fills it in later
+	var/datum/op_result/result = A.result // the act is released when the op ends, so the caller's record is taken before it can
 	P.origin = A.origin
 	P.authority = A.authority
 	P.activation = C.activation // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
@@ -580,21 +630,21 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	rel_set(P, nameof(P.target), A.target)
 	rel_set(P, nameof(P.actor), A.actor)
 	rel_set(P, nameof(P.held), A.held_provider())
-	P.act = A // ALLOW(handlers, ownership): the pending op carries its act across a wait on purpose, and the act is released when the op ends (end_pending)
+	rel_set(P, nameof(P.act), A)
 	A.pending = P // ALLOW(ownership): a pooled transient: reset on release
 	P.claim_mask = op_claim_hold(A.oplan, A.binding)
 	if(A.actor)
 		P.registered = TRUE
 		P.registered_ref = "[REF(A.actor)]"
-		LAZYADD(GLOB.op_pending_by_actor[P.registered_ref], P)
-		PUBLISH_LEGACY(A.actor, /datum/notice/do_after_began)
-	GLOB.op_pending_all["[REF(P)]"] = ref_token(P)
+		LAZYADD(GLOB.op_pending_by_actor[P.registered_ref], handle_of(P))
+		PUBLISH(A.actor, do_after_began)
+	GLOB.op_pending_all["[REF(P)]"] = handle_of(P)
 	if((P.claim_mask & CLAIM_TARGET) && A.target)
 		P.claim_target(A.target)
 	P.watch_begin(A)
 	P.suspend_act()
 	P.advance()
-	return P.result
+	return result
 
 /// The keeps an op's waits run under by default: all four where they apply (no HELD without a held item, no ADJACENT without a spatial reach).
 /proc/op_default_keeps(datum/act/op/A, datum/entry/part/bind/B)
@@ -626,12 +676,13 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.activation = null // ALLOW(ownership): a pooled transient: reset on release
 	A.cap = null
 
-/// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost.
-/datum/pending_op/proc/resume_act()
+/// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost. `target_lost` (borrow_ended()): the target
+/// was deleted and its relation is clear, so the act gets no target; the holder and the actor must still be there.
+/datum/pending_op/proc/resume_act(target_lost = FALSE)
 	var/datum/act/op/A = act
 	if(!A || !active)
 		return FALSE
-	if(QDELETED(holder) || QDELETED(target) || (!isnull(actor) && QDELETED(actor)))
+	if(QDELETED(holder) || (QDELETED(target) && !target_lost) || (!isnull(actor) && QDELETED(actor)))
 		return FALSE
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.target = target
@@ -736,7 +787,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 			if(answerer)
 				watch_answerer(answerer)
 				log_game("op [key]: question [R.type] put to [key_name(answerer)] on behalf of [key_name(A.actor)]")
-			R.waiting = result // ALLOW(ownership): the caller's plain record: the request hands it back to test_answer()
+			rel_set(R, nameof(R.waiting), A.result)
 			suspend_act()
 			return
 		cursor++
@@ -800,6 +851,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return
 	var/datum/request/R = RA.request
 	rel_clear(src, nameof(request))
+	rel_take(R, nameof(R.waiting)) // the op's record moves on to the next question (or its caller): the answered request lets go of it first
 	var/datum/entry/part/asks/Q = oplan.steps[cursor - 1]
 	// asks(optional = TRUE): a cancel or a timeout takes the declared default and the workflow goes on, as for a real answer.
 	var/defaulted = R.outcome != REQ_ANSWERED && Q.args["optional"] && (R.outcome == REQ_CANCELLED || R.outcome == REQ_TIMED_OUT)
@@ -1041,7 +1093,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		watch_collect(next, pair)
 	for(var/index in watch_extra?.Copy())
 		var/list/extra = watch_extra[index]
-		var/datum/extra_owner = length(extra) == 2 ? resolve_token(extra[1]) : null
+		var/datum/extra_owner = length(extra) == 2 ? handle_get(extra[1]) : null
 		if(!extra_owner)
 			watch_extra -= index
 			continue
@@ -1052,7 +1104,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		if(index in next)
 			continue
 		var/list/pair = watch_index[index]
-		var/datum/D = resolve_token(pair[1])
+		var/datum/D = handle_get(pair[1])
 		if(D)
 			rx_watch_adjust(D, pair[2], -1)
 		var/list/on = GLOB.op_watchers[index]
@@ -1064,7 +1116,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		if(watch_index && (index in watch_index))
 			continue
 		var/list/pair = next[index]
-		var/datum/D = resolve_token(pair[1])
+		var/datum/D = handle_get(pair[1])
 		if(!D)
 			continue // the read's owner was deleted since it was collected: nothing to subscribe to
 		rx_watch_adjust(D, pair[2], 1)
@@ -1082,7 +1134,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	var/datum/read_owner = length(pair) == 2 && isdatum(pair[1]) ? pair[1] : null
 	if(length(pair) != 2 || !read_owner || QDELETED(read_owner))
 		return
-	rows["[REF(read_owner)]|[pair[2]]"] = list(ref_token(read_owner), pair[2]) // the row holds its owner by handle: a long wait must not keep a deleted entity alive
+	rows["[REF(read_owner)]|[pair[2]]"] = list(handle_of(read_owner), pair[2]) // the row holds its owner by handle: a long wait must not keep a deleted entity alive
 
 /datum/pending_op/proc/watch_begin(datum/act/op/A)
 	if(watch_ready)
@@ -1095,7 +1147,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	if(!D || QDELETED(D))
 		return
 	var/index = "[REF(D)]|[key_name]"
-	var/list/row = list(ref_token(D), key_name)
+	var/list/row = list(handle_of(D), key_name)
 	LAZYSET(watch_extra, index, row)
 	if(watch_index && (index in watch_index))
 		return
@@ -1120,7 +1172,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		rel_clear(src, nameof(lookup_scope))
 	for(var/index in watch_index)
 		var/list/pair = watch_index[index]
-		var/datum/D = resolve_token(pair[1])
+		var/datum/D = handle_get(pair[1])
 		if(D)
 			rx_watch_adjust(D, pair[2], -1)
 		var/list/on = GLOB.op_watchers[index]
@@ -1250,7 +1302,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	if(request)
 		var/datum/request/R = request
 		rel_clear(src, nameof(request))
-		R.waiting = null // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+		rel_take(R, nameof(R.waiting)) // the op's caller keeps the record
 		request_end(R, REQ_CANCELLED, null)
 	// The op is over: the record lets go of the four entities (their reverse links go with the relations) and of the act; its caller deletes it.
 	rel_clear(src, nameof(holder))
@@ -1258,7 +1310,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	rel_clear(src, nameof(actor))
 	rel_clear(src, nameof(held))
 	rel_clear(src, nameof(kept))
-	act = null // ALLOW(ownership): a pooled act the pending op no longer carries
+	rel_clear(src, nameof(act)) // the pooled act is the caller's again: the op no longer carries it
 
 /// Cancels the op with feedback: the actor is told, the result carries the reason, nothing was spent (costs are reserved after the last step).
 /datum/pending_op/proc/cancel(reason)
@@ -1266,7 +1318,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return
 	var/datum/act/op/A = act
 	if(!A || QDELETED(A))
-		active = FALSE
+		end_pending() // the op must still leave its registries and give up its claim
+		drop_record()
 		return
 	var/mob/M = actor
 	if(oplan.interrupted && resume_act())
@@ -1277,6 +1330,28 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	// the actor's relation may already be gone: the act's snapshot names carry the feedback
 	op_end(A, ACT_REFUSED, reason, M)
 	drop_record()
+
+/// The op's target was deleted while it waits (K8): its on_interrupt() runs, with the reason and no target, before the record is deleted with the target
+/// (OTHER_DELETE_ME). A deleted holder cannot be called, and a deleted actor has nobody to tell: those end the op without it.
+/datum/pending_op/proc/borrow_ended(datum/act/notice_act)
+	var/datum/notice/borrow_ended/N = notice_act
+	if(!active || lost_target_heard || N.relation != nameof(target))
+		return
+	var/datum/act/op/A = act
+	if(!A || QDELETED(A) || !oplan?.interrupted)
+		return
+	lost_target_heard = TRUE
+	if(!resume_act(TRUE))
+		log_qdel("pending op: [oplan.key] lost its target ([N.other_type]) but its holder or actor is gone too; on_interrupt() not run")
+		return
+	A.reason = /datum/msg/op/target_gone
+	log_qdel("pending op: [oplan.key] lost its target ([N.other_type]); running on_interrupt()")
+	try
+		op_call(A, oplan.interrupted)
+	catch(var/exception/interrupt_fault)
+		report_caught_exception(interrupt_fault, "on_interrupt() of [oplan.key] after its target was deleted")
+	if(act && !QDELETED(act))
+		suspend_act()
 
 /// The pending op is deleted: one of its four entities is gone (OTHER_DELETE_ME) or the record is dropped. Before the reservation that cancels the op.
 /datum/pending_op/on_destroy(force)
@@ -1290,7 +1365,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		watch_end()
 		if(request)
 			var/datum/request/R = request
-			R.waiting = null // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+			rel_take(R, nameof(R.waiting)) // the op's caller keeps the record
 			request_end(R, REQ_CANCELLED, null)
 		if(A && !QDELETED(A))
 			A.pending = null // ALLOW(ownership): a pooled transient: reset on release
@@ -1526,9 +1601,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		else
 			A.actor.op_feedback_message_lines(target, msg, A.held_provider(), others, blind)
 		return
-	if(islist(msg) && length(msg) == 4 && msg[1] == "msg_text")
+	if(islist(msg) && length(msg) == 5 && msg[1] == "msg_text")
 		var/list/text_lines = msg
-		A.actor.op_feedback_lines(target, text_lines[2], text_lines[3] || others, text_lines[4] || blind, A.held_provider())
+		A.actor.op_feedback_lines(target, text_lines[2], text_lines[3] || others, text_lines[4] || blind, A.held_provider(), text_lines[5])
 
 /datum/entry/part/plays/proc/feedback(datum/act/op/A)
 	var/atom/where = istype(A.target, /atom) ? A.target : A.actor
@@ -1548,7 +1623,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 			return
 	if(!committed && !(A.started || P.log_type))
 		return
-	var/text = "[A.actor_name || "something"] [op_label(P)] [A.target_name || "it"]"
+	var/text = "[A.actor_name || A.actor || "something"] [op_label(P)] [A.target_name || A.target || "it"]"
 	if(!committed)
 		text += " ([outcome == ACT_REPLACED ? "replaced" : "refused"]: [reason_text(reason)])"
 	else if(!A.rolled)
@@ -1741,7 +1816,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /mob/proc/op_feedback_message_lines(atom/target, msg, obj/held, others, blind)
 	return
 /// A message built at run time (msg_text()).
-/mob/proc/op_feedback_lines(atom/target, self, others, blind, obj/held)
+/mob/proc/op_feedback_lines(atom/target, self, others, blind, obj/held, chat_type)
 	return
 /atom/proc/op_feedback_sound(sfx, volume = null)
 	return

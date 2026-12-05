@@ -17,7 +17,7 @@ FIXTURE_PARTS = {"unit_tests", "benchmarks"}
 
 
 def find_instance_declarations(root: Path) -> list[str]:
-    manifest = (root / "deepquarry.dme").read_text(encoding="utf-8", errors="replace")
+    manifest = (root / "fluffstation.dme").read_text(encoding="utf-8", errors="replace")
     failures: list[str] = []
     for include in INCLUDE.findall(manifest):
         relative = Path(include.replace("\\", "/"))

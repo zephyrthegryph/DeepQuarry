@@ -12,7 +12,7 @@
 
 	var/obj/item/tank/jetpack/thrust = get_jetpack()
 	if(thrust && (!check_drift || (check_drift && thrust.stabilization_on)) && thrust.do_thrust(0.01))
-		sparse_set_or(src, inertia_dir, 0, 0)
+		STATE_SET(src, mob_misc, inertia_dir, 0)
 		return 1
 
 	return 0
@@ -74,14 +74,14 @@
 					to_chat(cleaned_human, span_warning("[src] cleans your face!"))
 
 
-//CHOMP reagent vore belly sloshing
+//FLUFF reagent vore belly sloshing
 /* This is an ELEMENT now
 /mob/living/silicon/robot
 	var/step_count = 0
 
 /mob/living/silicon/robot/handle_footstep(turf/T)
 	if(step_count++ % 2)
-		check_vorefootstep(I_RUN, T) //CHOMPstation edit: sloshing reagent belly walk system
+		check_vorefootstep(I_RUN, T)
 
 // Handle footstep sounds
 /mob/living/silicon/robot/handle_vorefootstep(m_intent, turf/T)

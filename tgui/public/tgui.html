@@ -2,6 +2,8 @@
 <html>
   <head>
     <meta charset="utf-8" />
+    <!-- Dark from the first frame, before any stylesheet arrives (a body with an unresolved var() is transparent). -->
+    <style>html { background-color: #202020; color: #b3cce6; }</style>
 
     <!-- Inlined metadata -->
     <meta id="tgui:windowId" content="[tgui:windowId]" />
@@ -56,7 +58,10 @@ o8o        `8    "888"  `Y8bood8P'  8""88888P'
     </noscript>
 
     <script>
+      // The whole body is parsed here: let held bundles in before anything leaves the page.
+      if (Byond.releaseHeldAssets) Byond.releaseHeldAssets('body-end');
       // Signal tgui that we're ready to receive updates
+      if (Byond.crumb) Byond.crumb('ready-sent');
       Byond.sendMessage('ready');
     </script>
   </body>

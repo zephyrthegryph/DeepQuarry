@@ -27,7 +27,6 @@
 	var/heat_proof = FALSE // For glass airlocks/opacity firedoors
 	var/air_properties_vary_with_direction = 0
 	max_integrity = 300
-	integrity_failure = 0.25
 	var/min_force = 10 //minimum amount of force needed to damage the door with a melee weapon
 	var/hitsound = SFX_WEAPONS_SMASH //sound door makes when hit with a weapon
 	var/block_air_zones = 1 //If set, air zones cannot merge across the door even when it is opened.
@@ -58,6 +57,7 @@ MSG_DEF(door/repaired, "You finish repairing the damage to %T%.", "%U% repairs %
 MSG_DEF(door/unreinforced, "You remove the plasteel from %T%.", "%U% removes the plasteel from %T%.")
 
 CAPABILITIES(/obj/machinery/door)
+	configure(atom_rules(integrity_failure = 0.25))
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(on_broken)))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_UNIQUE))
 	configure(atom_shielding(announce_bands = TRUE))
@@ -184,16 +184,16 @@ CAPABILITIES(/obj/machinery/door)
 /obj/machinery/door/proc/bump_reaches(mob/M)
 	if(panel_is_open(src) || operating)
 		return FALSE
-	if(stamp_elapsed(M, last_bumped, CLOCK_WORLD) <= 1 SECOND)
+	if((TIME_NOW(CLOCK_WORLD, M) - STATE_PEEK(M, cooldowns, last_bumped)) <= 1 SECOND)
 		return FALSE //Can bump-open one airlock per second. This is to prevent shock spam.
-	stamp_now(M, last_bumped, CLOCK_WORLD)
+	STATE_SET(M, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, M))
 	return bump_allowed(M)
 
 /// bump_reaches() without the stamp: what a takeover asks before it answers the bump itself (the airlock's shock).
 /obj/machinery/door/proc/bump_reaches_without_stamp(mob/M)
 	if(panel_is_open(src) || operating)
 		return FALSE
-	if(stamp_elapsed(M, last_bumped, CLOCK_WORLD) <= 1 SECOND)
+	if((TIME_NOW(CLOCK_WORLD, M) - STATE_PEEK(M, cooldowns, last_bumped)) <= 1 SECOND)
 		return FALSE
 	return bump_allowed(M)
 
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/machinery/door)
 // CanZASPass was a ZAS zone-graph hook that controlled whether the door
 // allowed adjacent zones to merge. LINDA tracks adjacency via /turf flags and
 // SSair.add_to_active, not through this hook. The override is dead under LINDA;
-// stub returns the old block-zones semantics so any callers from CHOMP machinery
+// stub returns the old block-zones semantics so any callers from FLUFF machinery
 // still get a meaningful answer (matters until they're migrated to LINDA APIs).
 // was `proc/CanZASPass` declaration; the parent proc lives on /atom in
 // code/atmospherics/tg_infra_stubs.dm. This is the door override.

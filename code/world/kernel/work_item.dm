@@ -20,6 +20,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/name
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
 	var/key
+	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
+	var/ledger_cat = KM_CAT_SYSTEM
 	/// The datum type whose handler this is: a /datum/system type (its singleton is the owner), or any type with a
 	/// global singleton the caller resolves through `owner_resolver`.
 	var/owner_type
@@ -42,7 +44,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/lane = LANE_SIMULATION
 	/// TRUE when kernel_urgent() may pull one member's run forward.
 	var/urgent = FALSE
-	/// TRUE for an item that runs ahead of the rest of its phase (or lane) list: the OM scheduler's pieces (sched_items.dm).
+	/// TRUE for an item that runs ahead of the rest of its phase (or lane) list: the scheduler's pieces (sched_items.dm).
 	var/first = FALSE
 	/// TRUE for an item that belongs to the live graph and to a test's alike (the scheduler's pieces: a test slot runs them on its own scheduler).
 	var/shared_graph = FALSE
@@ -64,6 +66,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	// ---- runtime state (kernel-owned)
 	/// world.time the item is next due.
 	var/next_run = 0
+	/// A rest asked for by system/postpone() (from inside the run, say): after the run the item is due no earlier than this. 0: none.
+	var/postponed_to = 0
 	/// Member cursor of a sweep that yielded (or, for a spread item, of the sweep in progress); 0 when no sweep is open.
 	var/cursor = 0
 	/// TRUE: a member sweep is spread across the interval (each member keeps its phase: the sweep takes the share of
@@ -73,7 +77,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/sweep_began = 0
 	/// TRUE when a memberless step returned STEP_YIELD: it resumes next pass ahead of its interval.
 	var/yielded = FALSE
+	/// TRUE while the item is off the schedule: idle (its step returned STEP_PARK or PROCESS_KILL) or fault-parked.
 	var/parked = FALSE
+	/// TRUE when the item was parked for KERNEL_FAULT_PARK runtimes in a row: wake() does not revive it; the walk revives it
+	/// (fault_revive()) once `next_run` (the end of its rest) has passed, and reset_fault() revives it at once.
+	var/fault_parked = FALSE
+	/// Fault parks in a row (a revived item that faults again parks for twice as long). Cleared by a clean run.
+	var/fault_parks = 0
+	/// The member's handle (handle_of) -> its runtimes in a row (only members that faulted are listed).
+	var/alist/member_faults
+	/// The member's handle -> the time its quarantine ends: a member that faulted KERNEL_MEMBER_QUARANTINE runs in a row is skipped until then.
+	var/alist/member_quarantine
+	/// Members quarantined over the item's life (telemetry).
+	var/quarantines = 0
+	/// Wakes refused while fault-parked (the first is logged).
+	var/refused_wakes = 0
 	var/runs = 0
 	/// Runs where run_when answered FALSE.
 	var/skips = 0
@@ -88,8 +106,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	/// member (or owner for a memberless item) -> world.time of its last run: the execution token. A cadence pass
 	/// and an urgent run share it, so an elapsed stretch of time is applied once, never twice.
 	var/list/last_at
-	/// Pending urgent requests: member (or owner) -> /datum/urgent_request. Dedup lives here.
-	var/list/urgent_pending
+	/// Pending urgent requests: the member's slot ("owner" for a memberless item) -> /datum/urgent_request. Dedup lives here.
+	var/alist/urgent_pending
 	/// The membership store's list for `members` (members_of(members), kept: the store never replaces a key's list),
 	/// so the engine can see an empty sweep without a call. Null for a memberless item.
 	var/list/member_list
@@ -127,6 +145,72 @@ CAPABILITIES(/datum/work_item)
 /// `member` left the item's membership key: its execution token goes with it (a token holds a reference).
 /datum/work_item/proc/forget(datum/member)
 	last_at?.Remove(member)
+	if(member_faults || member_quarantine)
+		var/handle = handle_of(member)
+		if(handle)
+			member_faults_drop(handle)
+			member_quarantine_drop(handle)
+
+/// Ends the fault streak filed under member handle `handle`.
+/datum/work_item/proc/member_faults_drop(handle)
+	if(!member_faults)
+		return
+	member_faults -= handle
+	if(!length(member_faults))
+		member_faults = null
+
+/// Ends the quarantine filed under member handle `handle`.
+/datum/work_item/proc/member_quarantine_drop(handle)
+	if(!member_quarantine)
+		return
+	member_quarantine -= handle
+	if(!length(member_quarantine))
+		member_quarantine = null
+
+/// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
+/datum/work_item/proc/member_held(datum/member, now)
+	var/handle = handle_of(member)
+	var/until = ALAZYACCESS(member_quarantine, handle)
+	if(isnull(until))
+		return FALSE
+	if(now < until)
+		return TRUE
+	// Its streak stays: one more fault quarantines it again, for twice as long; a clean run ends it (member_clean()).
+	member_quarantine_drop(handle)
+	log_world("Kernel: work item [key] lets quarantined member [member] ([member.type]) back in after its rest.")
+	return FALSE
+
+/// Counts a runtime against `member`: logged with the item and member; KERNEL_MEMBER_QUARANTINE in a row quarantine it
+/// (it is skipped until the rest ends; the rest of the sweep runs). Returns the fault line, for the caller's report.
+/datum/work_item/proc/member_fault(datum/controller/kernel/K, datum/member, exception/e, now)
+	faults++
+	var/handle = handle_of(member)
+	// Rows of members that are gone (deleted without leaving) are dropped here, on the fault path, so the tables never grow.
+	var/list/gone
+	for(var/old in member_faults)
+		if(old != handle && !handle_get(old))
+			LAZYADD(gone, old)
+	for(var/old in gone)
+		member_faults_drop(old)
+		member_quarantine_drop(old)
+	var/streak = (ALAZYACCESS(member_faults, handle) || 0) + 1
+	if(handle)
+		ALAZYSET(member_faults, handle, streak)
+	. = "work item [key] member [member] ([member?.type]) runtime ([streak] in a row): [e] ([e?.file]:[e?.line])"
+	K.note_fault(.)
+	if(streak < KERNEL_MEMBER_QUARANTINE)
+		return
+	quarantines++
+	var/rest = KERNEL_FAULT_REST(streak - KERNEL_MEMBER_QUARANTINE + 1)
+	if(handle)
+		ALAZYSET(member_quarantine, handle, now + rest)
+	var/msg = "Kernel: work item [key] quarantined member [member] ([member?.type]) for [rest / 10] s after [streak] runtimes in a row; the rest of the sweep runs."
+	log_world(msg)
+	message_admins(msg)
+
+/// A member's step ran clean: its fault streak (if any) ends.
+/datum/work_item/proc/member_clean(datum/member)
+	member_faults_drop(handle_of(member))
 
 /// The datum whose handler runs: the singleton of `owner_type`. Overridden by adapters.
 /datum/work_item/proc/owner()
@@ -181,16 +265,48 @@ CAPABILITIES(/datum/work_item)
 		return spread ? K.run_item_spread(src, owner, limit_abs, now) : K.run_item_members(src, owner, limit_abs, now)
 	return K.run_item_once(src, owner, now)
 
-/// Puts a parked item back on the schedule.
+/// Puts an idle-parked item back on the schedule. A fault-parked item stays parked (logged): only reset_fault() revives it.
+/// Returns TRUE when the item is on the schedule afterwards.
 /datum/work_item/proc/wake()
+	if(fault_parked)
+		refused_wakes++
+		if(refused_wakes == 1) // once per fault park: a dispatch item may be woken many times a tick
+			log_world("Kernel: wake of work item [key] refused: it is fault-parked after [consecutive_faults] faults in a row (revived at [next_run], or by reset_fault()).")
+		return FALSE
 	parked = FALSE
 	consecutive_faults = 0
 	next_run = 0
 	kernel().work_due_reset() // its list may be resting on an earlier walk's due date
+	return TRUE
+
+/// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
+/// again, for twice as long (fault_parks).
+/datum/work_item/proc/fault_revive(now)
+	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
+	log_world(msg)
+	message_admins(msg)
+	fault_parked = FALSE
+	refused_wakes = 0
+	parked = FALSE
+	consecutive_faults = KERNEL_FAULT_PARK - 1
+	next_run = now
+	return TRUE
+
+/// The explicit admin/reset path: clears a fault park and puts the item back on the schedule. `by` names who reset it, for the log.
+/datum/work_item/proc/reset_fault(by)
+	var/was_faulted = fault_parked
+	fault_parked = FALSE
+	fault_parks = 0
+	refused_wakes = 0
+	if(was_faulted)
+		var/msg = "Kernel: work item [key] fault park reset[by ? " by [by]" : ""] after [consecutive_faults] faults in a row."
+		log_world(msg)
+		message_admins(msg)
+	return wake()
 
 /// Telemetry for the profiler (Kernel.metrics()).
 /datum/work_item/proc/metrics()
-	return alist("key" = key, "phase" = phase, "lane" = lane, "interval" = interval, "runs" = runs, "skips" = skips, "faults" = faults, "member_runs" = member_runs, "total_ms" = total_ms, "cost" = cost, "parked" = parked)
+	return alist("key" = key, "phase" = phase, "lane" = lane, "interval" = interval, "runs" = runs, "skips" = skips, "faults" = faults, "member_runs" = member_runs, "total_ms" = total_ms, "cost" = cost, "parked" = parked, "fault_parked" = fault_parked, "fault_parks" = fault_parks, "quarantined" = length(member_quarantine), "quarantines" = quarantines)
 
 // ---- clocks are sources
 
@@ -259,3 +375,6 @@ CAPABILITIES(/datum/work_item)
 		return STEP_DONE
 	pipeline_stage_run_now(member, stage_type)
 	return STEP_DONE
+
+/// The tick ledger category a run is charged to is assigned from a table lookup at registration (kernel/measure/ledger.dm).
+SCHEMA(/datum/work_item, ledger_cat, int())

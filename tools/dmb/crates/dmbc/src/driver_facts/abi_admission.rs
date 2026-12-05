@@ -70,6 +70,25 @@ pub(in crate::driver_facts) fn changed(
     current: &Current<'_>,
     admission: Option<&Admission<'_>>,
 ) -> Option<Query> {
+    changed_with(reads, current, admission, false)
+}
+/// [`changed`] for a receipt whose semantic leaves this session proved against the answer table at the table's current
+/// generation (`QueryDb::answers_generation`): every answer they read is the one it was then, so they are delivered as
+/// admitted without being asked again. Producer inputs (the `Inputs` leaf: definition, ancestry, metadata, predecessor,
+/// boundary, engine and policies) are compared as always.
+pub(in crate::driver_facts) fn changed_after_proof(
+    reads: &Reads,
+    current: &Current<'_>,
+    admission: &Admission<'_>,
+) -> Option<Query> {
+    changed_with(reads, current, Some(admission), true)
+}
+fn changed_with(
+    reads: &Reads,
+    current: &Current<'_>,
+    admission: Option<&Admission<'_>>,
+    semantic_proven: bool,
+) -> Option<Query> {
     let Some(admission) = admission else {
         return dm_session::observations::first_changed_iter(
             reads.iter(),
@@ -88,7 +107,9 @@ pub(in crate::driver_facts) fn changed(
                 matches!(read.query, Query::Semantic(_))
                     && matches!(read.domain, Domain::Semantic(_))
             });
-            if semantic && admission.allows_certificate_reuse() {
+            if semantic && semantic_proven && admission.has_oracle() {
+                admission.deliver_proven(leaf);
+            } else if semantic && admission.allows_certificate_reuse() {
                 changed = admission.first_changed_receipted(&Reads::from(leaf.clone()), |_| {});
             } else {
                 // Producer inputs are candidate-specific: compared here, never a shared leaf verdict.

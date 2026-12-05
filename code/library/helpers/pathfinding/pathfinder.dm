@@ -20,19 +20,11 @@
 
 //default_ai_pathfinding was a /datum/ai_brain helper. The modern
 // brain has its own wrapper in code/modules/combat_ai/brain/pathing.dm
-// (`dq_pathfind`). The legacy proc has no remaining callers and is removed.
+// (`pathfind`). The legacy proc has no remaining callers and is removed.
 
 /proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1, max_path = 128, list/access)
 	var/datum/pathfinding/jps/instance = new(assembly, get_turf(assembly), goal, min_dist, max_path)
 	instance.ss13_with_access = access.Copy()
-	return jps_output_turfs(SSpathing.run_pathfinding(instance))
-
-/proc/path_for_bot(mob/living/bot/bot, turf/goal, min_dist = 1, max_path = 128)
-	var/turf/start = get_turf(bot)
-	if(!istype(start) || !istype(goal) || start.z != goal.z)
-		return null
-	var/datum/pathfinding/jps/instance = new(bot, start, goal, min_dist, max_path)
-	instance.ss13_with_access = bot.botcard.access?.Copy()
 	return jps_output_turfs(SSpathing.run_pathfinding(instance))
 
 /proc/astar_debug(mob/user, turf/target)

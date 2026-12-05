@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/material/shard)
 			if(H.species.flags & NO_MINOR_CUT)
 				return
 
-			to_chat(H, span_danger("You step on \the [src]!"))
+			to_chat(H, span_danger("You step on \the [src]!"), type = MESSAGE_TYPE_WARNING)
 
 			var/list/check = list(BP_L_FOOT, BP_R_FOOT)
 			while(check.len)

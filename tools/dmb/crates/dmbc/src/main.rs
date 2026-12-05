@@ -12,6 +12,7 @@ static ALLOCATOR: dm_profile::CountingAllocator = dm_profile::CountingAllocator;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    dmbc::client_marks::begin();
     dmbc::cache_maintenance::install_write_accounting();
     if std::panic::catch_unwind(main_inner).is_err() {
         eprintln!("internal compiler panic");
@@ -19,9 +20,56 @@ fn main() {
     }
     dmbc::cache_maintenance::finish_process();
 }
-fn main_inner() {
-    // Below normal priority before any worker thread or daemon exists (DMB_PRIORITY=normal opts out).
+/// `analyze` is this executable under another name (the build links `tools/analyze/target/<profile>/analyze` to the compiler), so
+/// every caller of the analyze binary runs `dmbc analyze`. A link beside its `<name>.target` file (the compiler's own path, written
+/// by the build) hands the run to that compiler, which is the published one whose daemon every worktree shares.
+fn analyze_alias() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().eq_ignore_ascii_case("analyze")))
+        .unwrap_or(false)
+}
+
+fn run_analyze_alias() -> ! {
+    if let Ok(exe) = std::env::current_exe() {
+        let target_file = exe.with_extension(if cfg!(windows) { "exe.target" } else { "target" });
+        if let Ok(target) = std::fs::read_to_string(&target_file) {
+            let target = std::path::PathBuf::from(target.trim());
+            if target.is_file() {
+                match std::process::Command::new(&target).arg("analyze").args(std::env::args_os().skip(1)).status() {
+                    Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+                    Err(error) => eprintln!("analyze: could not run the compiler {}: {error}; running this copy", target.display()),
+                }
+            }
+        }
+    }
     dmbc::priority::apply_from_env();
+    let code = analyze_core::cli::main_args(std::env::args().collect(), Vec::new());
+    std::process::exit(exit_code(code));
+}
+
+fn exit_code(code: std::process::ExitCode) -> i32 {
+    if code == std::process::ExitCode::SUCCESS {
+        0
+    } else {
+        (0..=255u8).find(|n| std::process::ExitCode::from(*n) == code).map(i32::from).unwrap_or(1)
+    }
+}
+
+fn main_inner() {
+    // Analysis inside the compiler may take its model from this front end (`ANALYZE_PARSE=dmbc`).
+    dmbc::analysis_tree::register_analysis_provider();
+    // `analyze dreamchecker` checks this front end's own tree (dreamchecker::native).
+    dmbc::dreamchecker_input::register_native_checker();
+    if analyze_alias() && std::env::args().nth(1).as_deref() != Some("--serve-daemon") {
+        run_analyze_alias();
+    }
+    // `dmbc steps ...`: the build tool's pre-compile steps (crates/dm-buildsteps). No daemon, no forwarding: a short file-tree job.
+    if std::env::args().nth(1).as_deref() == Some("steps") {
+        dmbc::priority::apply_from_env();
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(dm_buildsteps::cli::main(&rest));
+    }
     // One latest compiler: an executable of a superseded published version hands the whole invocation to the current one (same
     // arguments, same standard streams and exit status), so a process that resolved an older version still reaches the one
     // daemon. A daemon never forwards (it retires itself), and the forwarded process is never forwarded again.
@@ -39,6 +87,55 @@ fn main_inner() {
             dmbc::daemon::resident::isolate_development_build(identity);
         }
     }
+    if std::env::args().nth(1).as_deref() == Some("syntax-coverage") {
+        let dme = std::env::args().nth(2).unwrap_or_else(|| "fluffstation.dme".into());
+        if let Err(e) = dmbc::syntax_coverage::run(std::path::Path::new(&dme)) {
+            eprintln!("syntax-coverage: {e}");
+            std::process::exit(1);
+        }
+        std::process::exit(0);
+    }
+    if std::env::args().nth(1).as_deref() == Some("slot-shuffle-check") {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        let dme = rest.iter().find(|a| a.ends_with(".dme")).cloned().unwrap_or_else(|| "fluffstation.dme".into());
+        let seed = rest.iter().find_map(|a| a.parse::<u64>().ok()).unwrap_or(7);
+        if let Err(e) = dmbc::slot_shuffle_check::run(std::path::Path::new(&dme), seed) {
+            eprintln!("slot-shuffle-check: {e}");
+            std::process::exit(1);
+        }
+        std::process::exit(0);
+    }
+    if std::env::args().nth(1).as_deref() == Some("analysis-parity") {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        let tree = rest.iter().any(|a| a == "--tree");
+        let dme = rest.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| "fluffstation.dme".into());
+        let result = if tree {
+            dmbc::analysis_parity::run_tree(std::path::Path::new(&dme))
+        } else {
+            dmbc::analysis_parity::run(std::path::Path::new(&dme))
+        };
+        if let Err(e) = result {
+            eprintln!("analysis-parity: {e}");
+            std::process::exit(1);
+        }
+        std::process::exit(0);
+    }
+    // `dmbc analyze ...`: the lint and analysis engine (tools/analyze), the same command line as the `analyze` binary.
+    if std::env::args().nth(1).as_deref() == Some("analyze") {
+        dmbc::priority::apply_from_env();
+        let mut argv: Vec<String> = std::env::args().collect();
+        argv.remove(1);
+        // The daemon serves it when it can (one resident program for compile and analysis); otherwise it runs here.
+        if let Some(code) = dmbc::daemon::analyze_client(&argv) {
+            std::process::exit(i32::from(code));
+        }
+        let code = analyze_core::cli::main_args(argv, vec!["analyze".to_string()]);
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        std::process::exit(exit_code(code));
+    }
+    // Below normal priority before any worker thread or daemon exists (DMB_PRIORITY=normal opts out).
+    dmbc::priority::apply_from_env();
+    dmbc::client_marks::mark("main.priority_applied", String::new);
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let compile_result = match dmbc::output_cli::extract_compile_result(&mut arguments) {
         Ok(path) => path,
@@ -89,7 +186,7 @@ fn main_inner() {
         return;
     }
     if arguments.first().map(String::as_str) == Some("--cache-gc") {
-        // One pass of the shared per-file cache's size and age caps (tools/dq_cache_prune.sh); a running daemon runs the same pass.
+        // One pass of the shared per-file cache's size and age caps (tools/cache_prune.sh); a running daemon runs the same pass.
         println!("{}", dmbc::daemon::cache_gc_once());
         return;
     }
@@ -119,22 +216,6 @@ fn main_inner() {
         }
         return;
     }
-    if arguments.first().map(String::as_str) == Some("query") {
-        let result = dmbc::cli::parse(&arguments).and_then(|command| match command {
-            dmbc::request::Command::Query { request, jsonl } => {
-                dmbc::daemon::query::run_file(&request, jsonl)
-            }
-            dmbc::request::Command::QueryExport { request, limits } => {
-                dmbc::daemon::query::semantic_client::run_export_file(&request, limits)
-            }
-            _ => Err("invalid query command".into()),
-        });
-        if let Err(error) = result {
-            eprintln!("{error}");
-            std::process::exit(dmbc::request_failure::exit_code(error.as_ref()));
-        }
-        return;
-    }
     if arguments == ["--serve-daemon"] {
         if let Err(error) = dmbc::daemon::serve() {
             eprintln!("native daemon: {error}");
@@ -153,6 +234,7 @@ fn main_inner() {
                         dmbc::request::CommandOutcome::Build(outcome),
                     )
                 });
+                dmbc::client_marks::mark("main.finished", || format!("ok={}", result.is_ok()));
                 if let Err(error) = result {
                     report_failure(error.as_ref());
                 }
@@ -183,6 +265,10 @@ fn main_inner() {
             std::process::exit(1);
         }
     };
+    if profile.is_some() {
+        // Named, so a traced run can attribute the CPU of work run on rayon's global pool (no profiling context there).
+        let _ = rayon::ThreadPoolBuilder::new().thread_name(|index| format!("rayon-global-{index}")).build_global();
+    }
     let parse_profile = dm_profile::stage("cli.parse");
     let command = dmbc::cli::parse(&arguments);
     drop(parse_profile);
@@ -190,6 +276,13 @@ fn main_inner() {
         .and_then(dmbc::request_runner::run)
         .and_then(|outcome| dmbc::output_cli::finish_command(compile_result.as_deref(), outcome));
     if let Some(profile) = profile {
+        // CPU of every live thread by name, for the CPU no stage covers (`dm_profile::thread_cpu`).
+        for row in dm_profile::thread_cpu::live_threads() {
+            eprintln!(
+                "native thread cpu: {} threads={} user={:.3}s kernel={:.3}s",
+                row.name, row.threads, row.user_s, row.kernel_s
+            );
+        }
         let finished = dmbc::profile_host::finish(profile, result.is_ok());
         if let Err(error) = finished {
             eprintln!("native profile finalization failed: {error}");

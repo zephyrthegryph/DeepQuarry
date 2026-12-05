@@ -20,7 +20,7 @@
 // A bite is one RES_REAGENTS transaction (REAGENT_FLOW_INGEST) like a drink's sip. What a bite leaves behind (a finished food's trash, a tiny person who is
 // swallowed, a contract event) is the holder's On_Consume(eater, feeder), called a moment after the bite has gone in (edible_aftermath()).
 
-CAPABILITY_TYPE(edible, CAP_EDIBLE, /datum/capability/lib/edible, key = NONE, bite = 1, taken = null, sound = null, survival = null, shut = null, feed_wait = 30, whole_wait = 50, other_wait = 30, fullness_limit = 6000)
+CAPABILITY_TYPE(edible, CAP_EDIBLE, /datum/capability/lib/edible, key = NONE, bite = 1, taken = null, sound = null, survival = null, shut = null, feed_wait = 3 SECONDS, whole_wait = 5 SECONDS, other_wait = 3 SECONDS, fullness_limit = 6000)
 
 MSG_DEF_SELF(edible/wrapped, "The package is in the way!")
 MSG_DEF_SELF(edible/sealed, "The can is closed!")
@@ -81,7 +81,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /// The one clicking feeds things whole to others (a pref of theirs).
 /datum/capability/lib/edible/proc/feeds_whole(datum/act/op/A)
 	var/mob/living/feeder = A.actor
-	return isliving(feeder) && sparse_get_or(feeder, stuffing_feeder, FALSE)
+	return isliving(feeder) && STATE_GET(feeder, vore_fx, stuffing_feeder)
 
 /datum/capability/lib/edible/proc/is_carbon_target(datum/act/op/A)
 	return iscarbon(A.target)
@@ -105,8 +105,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 
 /// What is in it may be given to this one: a mob that does not take what a belly made refuses it.
 /datum/capability/lib/edible/proc/belly_free(datum/act/op/A)
-	var/mob/target = A.target
-	return (!istype(target) || target.vore_prefs.consume_liquid_belly || !reagents_from_belly(A.holder)) ? null : /datum/msg/edible/from_belly
+	return belly_liquid_refused(A.holder, A.target) ? /datum/msg/edible/from_belly : null
 
 /// The one eaten by has a mouth (only a person can lack one).
 /datum/capability/lib/edible/proc/mouth_present(datum/act/op/A)
@@ -188,7 +187,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /datum/capability/lib/edible/proc/fullness_line(mob/living/eater, atom/holder, fullness)
 	switch(fullness)
 		if(-INFINITY to 50)
-			to_chat(eater, span_danger("You hungrily chew out a piece of [holder] and gobble it!"))
+			to_chat(eater, span_danger("You hungrily chew out a piece of [holder] and gobble it!"), type = MESSAGE_TYPE_INFO)
 		if(50 to 150)
 			to_chat(eater, span_notice("You hungrily begin to eat [holder]."))
 		if(150 to 350)
@@ -202,9 +201,9 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 		if(1000 to 3000)
 			to_chat(eater, span_notice("You swallow down the hunk of [holder]. Surely you have to have some limits?"))
 		if(3000 to 5500)
-			to_chat(eater, span_danger("You force the piece of [holder] down. You can feel your stomach getting firm as it reaches its limits."))
+			to_chat(eater, span_danger("You force the piece of [holder] down. You can feel your stomach getting firm as it reaches its limits."), type = MESSAGE_TYPE_WARNING)
 		if(5500 to 6000)
-			to_chat(eater, span_danger("You glug down the bite of [holder], you are reaching the very limits of what you can eat, but maybe a few more bites could be managed..."))
+			to_chat(eater, span_danger("You glug down the bite of [holder], you are reaching the very limits of what you can eat, but maybe a few more bites could be managed..."), type = MESSAGE_TYPE_WARNING)
 
 /// A bite counted, heard, and (a moment after it has gone in) what it did to the food: the holder's On_Consume.
 /datum/capability/lib/edible/proc/bitten(datum/act/op/A, mob/living/eater, mob/feeder)

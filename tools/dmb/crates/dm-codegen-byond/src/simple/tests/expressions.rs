@@ -38,7 +38,7 @@ fn shifts_fold_native_unsigned_24_bit_values_and_leave_unsafe_cases_to_runtime()
     }
 }
 
-/// Value tags of builtin-family type paths, measured on the DeepQuarry production build with DreamMaker 516.1687
+/// Value tags of builtin-family type paths, measured on the FluffStation production build with DreamMaker 516.1687
 /// (`dmb-equiv dump-proc ... | grep path`): `/atom` and `/turf/...` are 10, `/atom/movable/...` and `/obj/...` 9,
 /// `/area/...` 11, `/datum/...` 32. This compiler used to tag `/atom` itself as 9 (317 sites in the production tree).
 #[test]
@@ -348,7 +348,7 @@ fn constant_folds_match_dreammaker() {
         ("(3 | 4) ? 16 : 32", Some(16.0)),
         // DreamMaker rejects these, or leaves them to the runtime.
         ("-1 ** 0.5", None),
-        ("0 ** -1", None),
+        ("0 ** -1", Some(f32::INFINITY)),
         ("3 == 3", None),
         ("3 < 4", None),
         ("1 && x", None),

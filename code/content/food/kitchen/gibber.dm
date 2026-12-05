@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	op("gibber_interaction_hand", hand(), priority(OP_PRIORITY_DEFAULT - 2), ungated(), label("Start gibbing"), needs(req(PROC_REF(can_start_gibbing))), then(PROC_REF(gibber_interaction_hand)))
 	op("gibber_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_feed_grab))), starts(PROC_REF(stuff_started)), begins(PROC_REF(grab_stuff_begins)), wait(PROC_REF(grab_stuff_time)), then(PROC_REF(gibber_interaction_item)))
 	op("gibber_interaction_drag", item(/mob), priority(OP_PRIORITY_DEFAULT - 1), gesture(GESTURE_DRAG), label("Put inside"), starts(PROC_REF(stuff_started)), begins(PROC_REF(drag_stuff_begins)), wait(PROC_REF(drag_stuff_time)), then(PROC_REF(gibber_interaction_drag)))
-	op("gibber_verb_eject", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Empty Gibber"), needs(req_adjacent(), req_capable()), then(PROC_REF(gibber_verb_eject)))
+	op("gibber_verb_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Empty Gibber"), needs(req_adjacent(), req_capable()), then(PROC_REF(gibber_verb_eject)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
 /// Requirement: the gibber isn't already running (an inoperable one is ignored silently by the effect).
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /obj/machinery/gibber/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	set_emagged(!emagged())
-	to_chat(user, span_danger("You [emagged() ? "disable" : "enable"] the gibber safety guard."))
+	to_chat(user, span_danger("You [emagged() ? "disable" : "enable"] the gibber safety guard."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /// Old attackby.
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /obj/machinery/gibber/proc/move_into_gibber(mob/user,mob/living/victim)
 	var/refusal = stuffing_refusal(victim)
 	if(refusal)
-		to_chat(user, span_danger(refusal))
+		to_chat(user, span_danger(refusal), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!victim.Adjacent(src) || !user.Adjacent(src) || !victim.Adjacent(user))
 		return
@@ -220,8 +220,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	var/mob/living/occupant = src?.slot_item(OCCUPANT_SLOT_GIBBER)
 	if(operating || !occupant)
 		return
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/O in contents_of(src))
 		O.forceMove(src.loc)
 	slot_remove(occupant, get_turf(src))
 	return
@@ -231,11 +230,11 @@ CAPABILITIES(/obj/machinery/gibber)
 	if(src.operating)
 		return
 	if(!occupant)
-		visible_message(span_danger("You hear a loud metallic grinding sound."))
+		visible_message(span_danger("You hear a loud metallic grinding sound."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 
 	use_power(1000)
-	visible_message(span_danger("You hear a loud [HAS_SYNTHETIC_BIOLOGY(occupant) ? "metallic" : "squelchy"] grinding sound."))
+	visible_message(span_danger("You hear a loud [HAS_SYNTHETIC_BIOLOGY(occupant) ? "metallic" : "squelchy"] grinding sound."), chat_type = MESSAGE_TYPE_WARNING)
 	set_operating(1)
 
 	var/slab_name = occupant.name
@@ -288,8 +287,7 @@ CAPABILITIES(/obj/machinery/gibber)
 
 				byproducts[path] -= 1
 
-	latent_materialize_all() // a walk needs real things (C5)
-	for (var/obj/thing in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for (var/obj/thing in contents)
 		// There's a chance that the gibber will fail to destroy or butcher some evidence.
 		if(istype(thing,/obj/item/organ) && prob(80))
 			var/obj/item/organ/OR = thing

@@ -1,6 +1,6 @@
 /// Cell self-use rows preserve exact active/inactive hand admission, and admission is fresh on every menu read.
-/datum/unit_test/dq_hc_struct/cell_hand_menu_admission
-/datum/unit_test/dq_hc_struct/cell_hand_menu_admission/run_gate()
+/datum/unit_test/hc_struct/cell_hand_menu_admission
+/datum/unit_test/hc_struct/cell_hand_menu_admission/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/item/cell/C = allocate(/obj/item/cell, tile(3, 2))
 	check_cell_hand_rows(H, C, FALSE)
@@ -15,7 +15,7 @@
 	TEST_ASSERT(H.drop_from_inventory(C), "the actual actor releases the inactive cell")
 	check_cell_hand_rows(H, C, FALSE)
 
-/datum/unit_test/dq_hc_struct/cell_hand_menu_admission/proc/check_cell_hand_rows(mob/H, obj/item/cell/C, expected)
+/datum/unit_test/hc_struct/cell_hand_menu_admission/proc/check_cell_hand_rows(mob/H, obj/item/cell/C, expected)
 	var/list/rows = op_menu(H, C, H.get_active_hand())
 	for(var/key in list("electrovore_charge", "electrovore_drain"))
 		var/list/found

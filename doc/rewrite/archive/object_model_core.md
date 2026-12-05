@@ -10,8 +10,8 @@ Rust interop and dm-health.
 
 Code: `code/datums/om/`, `code/__defines/om.dm`,
 `code/controllers/subsystems/behaviours.dm`. Tests:
-`code/modules/unit_tests/dq_om_core_tests.dm`,
-`code/modules/unit_tests/dq_om_pipeline_tests.dm`. Benchmark:
+`code/modules/unit_tests/om_core_tests.dm`,
+`code/modules/unit_tests/om_pipeline_tests.dm`. Benchmark:
 `code/modules/benchmarks/om_dispatch.dm`. Users: mob Life
 ([life_on_om.md](life_on_om.md)) and the machines in
 `code/game/machinery/machine_pipeline.dm` (rechargers, cell chargers, APCs, SMES).
@@ -348,7 +348,7 @@ simulation state (gas, heat, power, networks) or on time, or thousands of object
 shared state.
 
 **Tests and metrics.** `om_world_wake_test(owner, change)` is the wake test for any owner: held
-steady it must not wake, after `change` it must (`dq_om_world_watch_tests.dm`, with the probe
+steady it must not wake, after `change` it must (`om_world_watch_tests.dm`, with the probe
 domain's `WORLD_HANDLE(VG_KIND_PROBE, cell)`). `om_world_diagnostics()` gives wakes delivered and
 dropped, wakes by owner type (bounded at `OM_MAX_STAT_TYPES`, the rest under `other`), queued
 wakes per lane, step time and the Rust counters; the profiler records it as
@@ -665,7 +665,7 @@ make that impossible by construction for the vars they cover:
   (`build_stages()`/`build_behaviours()`), so the two can't drift; `wake_on` lists only the extra
   channels that aren't field reads (a stage whose only wakes are its reads sets `wake_on = 0` to
   drop an inherited mask). `check_field_reads()` still fails boot (and
-  `dq_om_declared_fields_cover_reads`) on a read of an undeclared field.
+  `om_declared_fields_cover_reads`) on a read of an undeclared field.
 - **Linted everywhere.** `tools/ci/field_write_lint.py` (count `field_write` in `api_lints.py`,
   ceiling 0) finds every write to a declared field that isn't its generated setter or its initial
   value (the OM_FIELD default, a subtype's type-body override): `on = x`, `src.on = x`, `on |= x`,
@@ -1093,7 +1093,7 @@ deadline wheel; nothing polls. `om_ui_rate(R)` returns
 
 ## 12. Bug classes removed
 
-Each has a regression test in `dq_om_core_tests.dm`.
+Each has a regression test in `om_core_tests.dm`.
 
 | Bug class | Why it can't happen |
 |---|---|
@@ -1236,11 +1236,11 @@ qdel(M)
 
 Destroying an object is the lifecycle transaction (`code/datums/lifecycle/transaction.dm`, `doc/rewrite/lifecycle.md`). Four checks keep its failures loud instead of silent.
 
-**Caught exceptions are reported.** Every `try`/`catch` either rethrows, calls `dq_report_caught(e, "context")` (or the scheduler's `report_caught(e, msg)`), `stack_trace`/`CRASH`, or (outside the core directories) logs. `dq_report_caught()` writes a context line and hands the exception to `world/Error`, so its file, line and stack reach the runtime log and it counts as a runtime: a test run with one fails. The OM sleep-guard trampoline reports a runtime its callee raises after sleeping (nobody is left to rethrow it to). `tools/ci/silent_catch_lint.py` (in `check_ratchets.sh`) rejects a silent catch; in `code/datums/om/`, `code/datums/lifecycle/`, `code/controllers/` and the error handler a plain log is not enough. A catch of an *expected* failure (malformed user JSON) says so: `// ALLOW(silent_catch): reason`.
+**Caught exceptions are reported.** Every `try`/`catch` either rethrows, calls `report_caught_exception(e, "context")` (or the scheduler's `report_caught(e, msg)`), `stack_trace`/`CRASH`, or (outside the core directories) logs. `report_caught_exception()` writes a context line and hands the exception to `world/Error`, so its file, line and stack reach the runtime log and it counts as a runtime: a test run with one fails. The OM sleep-guard trampoline reports a runtime its callee raises after sleeping (nobody is left to rethrow it to). `tools/ci/silent_catch_lint.py` (in `check_ratchets.sh`) rejects a silent catch; in `code/datums/om/`, `code/datums/lifecycle/`, `code/controllers/` and the error handler a plain log is not enough. A catch of an *expected* failure (malformed user JSON) says so: `// ALLOW(silent_catch): reason`.
 
 **Ownership is a tree.** An owned entity has exactly one owner, stamped on it; adopting a value another holder owns is refused, and a child names its owner with a one-sided relation view, never a second ownership ([ownership.md](ownership.md) §1). The orphan audit (`own_audit()`) reports owned values their owner no longer names and entities kept alive only by their own OM record.
 
-**The destroy postcondition.** After links, `Destroy()` and scrub, `dq_lifecycle_postcondition()` (`leak_check.dm`) looks at every var of the object (tmp included) for a deleted datum, directly or in a list as a member or a value, that still reaches the object back through one of its own vars. BYOND frees by reference count, so such a cycle between deleted objects is never freed, and a reference search from live roots can't find it (the `reagent_by_id` bug: a holder's id index kept its reagents, each reagent's `holder` kept the holder). Each is reported as `LIFECYCLE LEAK: [type].[var] still holds [what] after Destroy`, a runtime, so a test run fails. Exempt: BYOND built-ins, the qdel bookkeeping vars, vars equal to their initial value, text (handles), numbers, type paths, and `KEEP_AFTER_DESTROY` vars; a registered singleton is skipped only when proven registered. The per-type var list is cached; a back-reference scan runs only for a deleted object that is held. It is on in `UNIT_TESTS` builds and off on servers; the admin verb "Toggle Lifecycle Leak Check" cycles off / deleted cycles / strict (strict also reports any non-tmp var still holding any datum: noisy on legacy types, a debugging aid).
+**The destroy postcondition.** After links, `Destroy()` and scrub, `lifecycle_postcondition()` (`leak_check.dm`) looks at every var of the object (tmp included) for a deleted datum, directly or in a list as a member or a value, that still reaches the object back through one of its own vars. BYOND frees by reference count, so such a cycle between deleted objects is never freed, and a reference search from live roots can't find it (the `reagent_by_id` bug: a holder's id index kept its reagents, each reagent's `holder` kept the holder). Each is reported as `LIFECYCLE LEAK: [type].[var] still holds [what] after Destroy`, a runtime, so a test run fails. Exempt: BYOND built-ins, the qdel bookkeeping vars, vars equal to their initial value, text (handles), numbers, type paths, and `KEEP_AFTER_DESTROY` vars; a registered singleton is skipped only when proven registered. The per-type var list is cached; a back-reference scan runs only for a deleted object that is held. It is on in `UNIT_TESTS` builds and off on servers; the admin verb "Toggle Lifecycle Leak Check" cycles off / deleted cycles / strict (strict also reports any non-tmp var still holding any datum: noisy on legacy types, a debugging aid).
 
 **The GC report names the cycle.** When SSgarbage fails to collect an object it logs that object's `LIFECYCLE LEAK` lines under its "unable to be GC'd" line.
 

@@ -3,7 +3,6 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x2"
 	anchored = TRUE
-	simulated = FALSE
 	invisibility = INVISIBILITY_ABSTRACT
 	var/delete_me = FALSE
 	/// The first part of its tag (landmark_tag()).
@@ -15,6 +14,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark, REGISTRY_LATEJOIN)
 
 CAPABILITIES(/obj/effect/landmark)
 	configure(movable_motion(unacidable = TRUE))
+	configure(atom_rules(simulated = FALSE))
 	setup(PROC_REF(simulate_latejoin))
 	setup(PROC_REF(record_named_coordinate))
 	setup(PROC_REF(record_special_coordinates))
@@ -51,8 +51,6 @@ CAPABILITIES(/obj/effect/landmark)
 			return GLOB.newplayer_start
 		if("JoinLateGateway")
 			return GLOB.latejoin_gateway
-		if("JoinLateTeleporter")
-			return GLOB.latejoin_teleporter
 		if("JoinLateStationGateway")
 			return GLOB.latejoin_gatewaystation
 		if("JoinLateSifPlains")
@@ -96,7 +94,7 @@ CAPABILITIES(/obj/effect/landmark)
 /// The latejoin landmark is simulated, since its spawn point has to move (setup hook; always use the registry with get_turf).
 /obj/effect/landmark/proc/simulate_latejoin()
 	if(name == "JoinLate")
-		simulated = TRUE
+		set_simulated(TRUE)
 
 // Landmarks survive deletion unless flagged delete_me or forced.
 /obj/effect/landmark/lifecycle_keep(force)
@@ -140,7 +138,7 @@ CAPABILITIES(/obj/effect/landmark/costume/madscientist)
 		all = list(
 			/obj/item/clothing/under/suit_jacket/green,
 			/obj/item/clothing/head/flatcap,
-			/obj/item/clothing/suit/storage/toggle/labcoat/mad,
+			VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/mad),
 			/obj/item/clothing/glasses/gglasses)))
 /obj/effect/landmark/costume/elpresidente
 CAPABILITIES(/obj/effect/landmark/costume/elpresidente)
@@ -178,19 +176,19 @@ CAPABILITIES(/obj/effect/landmark/costume/prig)
 			loot_sub(1, list(/obj/item/clothing/head/bowler, /obj/item/clothing/head/that)),
 			/obj/item/clothing/shoes/black,
 			/obj/item/cane,
-			/obj/item/clothing/under/sl_suit,
+			VARIANT(/obj/item/clothing/under/sl_suit),
 			/obj/item/clothing/mask/fakemoustache)))
 /obj/effect/landmark/costume/plaguedoctor
 CAPABILITIES(/obj/effect/landmark/costume/plaguedoctor)
 	configure(loot(all = list(/obj/item/clothing/suit/bio_suit/plaguedoctorsuit, /obj/item/clothing/head/plaguedoctorhat)))
 /obj/effect/landmark/costume/nightowl
 CAPABILITIES(/obj/effect/landmark/costume/nightowl)
-	configure(loot(all = list(/obj/item/clothing/under/owl, /obj/item/clothing/mask/gas/owl_mask)))
+	configure(loot(all = list(VARIANT(/obj/item/clothing/under/owl), /obj/item/clothing/mask/gas/owl_mask)))
 /obj/effect/landmark/costume/waiter
 CAPABILITIES(/obj/effect/landmark/costume/waiter)
 	configure(loot(
 		all = list(
-			/obj/item/clothing/under/waiter,
+			VARIANT(/obj/item/clothing/under/waiter),
 			loot_sub(1, list(/obj/item/clothing/head/kitty, /obj/item/clothing/head/rabbitears)),
 			/obj/item/clothing/suit/storage/apron)))
 /obj/effect/landmark/costume/pirate
@@ -203,13 +201,16 @@ CAPABILITIES(/obj/effect/landmark/costume/pirate)
 			/obj/item/clothing/glasses/eyepatch)))
 /obj/effect/landmark/costume/commie
 CAPABILITIES(/obj/effect/landmark/costume/commie)
-	configure(loot(all = list(/obj/item/clothing/under/soviet, /obj/item/clothing/head/ushanka)))
+	configure(loot(all = list(VARIANT(/obj/item/clothing/under/soviet), /obj/item/clothing/head/ushanka)))
 /obj/effect/landmark/costume/imperium_monk
 CAPABILITIES(/obj/effect/landmark/costume/imperium_monk)
 	configure(loot(all = list(/obj/item/clothing/suit/imperium_monk, /loot/costume/cyborg_mask)))
 /obj/effect/landmark/costume/holiday_priest
 CAPABILITIES(/obj/effect/landmark/costume/holiday_priest)
 	configure(loot(all = list(/obj/item/clothing/suit/holidaypriest)))
+/obj/effect/landmark/costume/marisawizard
+CAPABILITIES(/obj/effect/landmark/costume/marisawizard)
+	configure(loot(all = list(/obj/item/clothing/head/wizard/marisa, /obj/item/clothing/suit/wizrobe/marisa)))
 /obj/effect/landmark/costume/marisawizard/fake
 CAPABILITIES(/obj/effect/landmark/costume/marisawizard/fake)
 	configure(loot(all = list(/obj/item/clothing/head/wizard/marisa/fake, /obj/item/clothing/suit/wizrobe/marisa/fake)))

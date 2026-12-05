@@ -170,6 +170,7 @@ the artifact triggers the rage.
 	client_color = "#FF0000" // Make everything red!
 	mob_overlay_state = "berserk"
 
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("You feel an intense and overwhelming rage overtake you as you go berserk! \
 	Unfortunately, your lifeless body cannot benefit from this. You feel reckless...")
 	on_expired_text = span_notice("The blaze of rage inside your mind has ran out.")
@@ -228,6 +229,7 @@ the artifact triggers the rage.
 	desc = "You feel yourself freezing up. Its hard to move."
 	mob_overlay_state = "chilled"
 
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("You feel like you're going to freeze! It's hard to move.")
 	on_expired_text = span_warning("You feel somewhat warmer and more mobile now.")
 	stacks = MODIFIER_STACK_EXTEND
@@ -335,7 +337,7 @@ the artifact triggers the rage.
 	on_expired_text = span_warning("You feel the life drain from your body.")
 	stacks = MODIFIER_STACK_EXTEND
 
-/// Only running out kills: curing or removing the doom (curea) lifts it.
+/// Only running out kills: removing the doom lifts it.
 /datum/body_effect/doomed/on_end(mob/living/L, expired)
 	if(expired && L.stat != DEAD)
 		act_message(L, null, others = span_alien("%U% collapses, the life draining from their body."))
@@ -377,6 +379,7 @@ the artifact triggers the rage.
 	name = "entangled"
 	desc = "Its hard to move."
 
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("You're caught in something! It's hard to move.")
 	on_expired_text = span_warning("Your movement is freed.")
 	stacks = MODIFIER_STACK_EXTEND

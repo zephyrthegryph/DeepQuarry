@@ -31,7 +31,7 @@ ADMIN_VERB(air_report, R_DEBUG, "Show Air Report", "Displays the current atmos s
 "}
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Airreport", output)
+	admin_report_html(user, "Airreport", output)
 
 ADMIN_VERB(radio_report, R_DEBUG, "Radio report", "Displays a radio report.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	var/output = "<b>Radio Report</b><hr>"
@@ -54,7 +54,7 @@ ADMIN_VERB(radio_report, R_DEBUG, "Radio report", "Displays a radio report.", AD
 				output += "&nbsp;&nbsp;&nbsp;&nbsp;[device]<br>"
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Radioreport", output)
+	admin_report_html(user, "Radioreport", output)
 	feedback_add_details("admin_verb","RR") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(reload_admins, R_SERVER, "Reload Admins", "Reloads admins from the file or database.", ADMIN_CATEGORY_DEBUG_SERVER)

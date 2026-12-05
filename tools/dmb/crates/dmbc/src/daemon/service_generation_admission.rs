@@ -2,9 +2,14 @@
 use super::*;
 
 /// Issued only while this exact daemon's retirement barrier remains open.
-/// Connections already account for queued work and terminal reply delivery;
-/// this certificate adds no separate queue, counter or capacity reservation.
+/// It counts in `Shared::accepted` while it lives, so retirement drains it (queued work holds no permit); it reserves no
+/// capacity of its own.
 pub(super) struct AcceptedRequest(Arc<Shared>);
+impl Drop for AcceptedRequest {
+    fn drop(&mut self) {
+        self.0.accepted.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 impl Shared {
     pub(super) fn accept_request(self: &Arc<Self>) -> io::Result<AcceptedRequest> {
@@ -18,7 +23,20 @@ impl Shared {
         if self.retiring.load(Ordering::Acquire) {
             return Err(io::Error::other("daemon retiring"));
         }
+        self.accepted.fetch_add(1, Ordering::AcqRel);
         Ok(AcceptedRequest(Arc::clone(self)))
+    }
+
+    /// When a retiring daemon may exit, and why. It drains every accepted request first (queued ones hold no permit, so
+    /// `running` alone let a queued build's client lose its connection); idle connections that were never accepted (a Hello)
+    /// do not hold it. `resident::retire_exit_due` bounds a request that never ends.
+    pub(super) fn retire_exit_due(&self, incoming: bool, retiring_for: Duration) -> Option<String> {
+        if incoming {
+            return None;
+        }
+        let running = *self.running.lock().unwrap_or_else(|error| error.into_inner());
+        let accepted = self.accepted.load(Ordering::Acquire);
+        super::super::resident::retire_exit_due(retiring_for, running, accepted)
     }
 
     pub(super) fn retire(&self) {

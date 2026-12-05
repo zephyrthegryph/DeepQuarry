@@ -68,26 +68,17 @@ CAPABILITIES(/datum/pipe_port)
 	var/rust_device_id = 0
 	/// The budget group this machine's filter / mixer legs share (rust_set_budget_leg()); 0 until it has one.
 	var/rust_budget_group = 0
-	/// This device's one flow law, if it has one: the bare `DeviceFlow`
-	/// row's entity handle (`rust_architecture.md` §8.5 step 6's
-	/// pipe-device redesign) -- not a DM object, never placed on the map;
-	/// 0 means none registered yet.
-	var/rust_flow_entity = 0
-	/// This device's valve gate, if it has one: a bare `DeviceValve` row's
-	/// entity handle, same pattern as `rust_flow_entity`.
-	var/rust_valve_entity = 0
 	/// A multi-port device's (filter, mixer) device edges, one per named
 	/// slot (an arbitrary string key the caller picks, e.g. "filtered"/
 	/// "clean", or "a"/"b") -- the N-edges-per-machine extension of
 	/// `rust_device_id` (`rust_set_device_n()` and friends, below).
 	var/list/rust_device_ids
-	/// Per slot, that edge's `DeviceFlow` row entity (`rust_flow_entity`'s
-	/// N-edge counterpart).
+	/// Per slot, that edge's `DeviceFlow` row entity (a budget leg).
 	var/list/rust_flow_entities
 
 CAPABILITIES(/obj/machinery/atmospherics)
 	configure(movable_motion(unacidable = TRUE))
-	setup(PROC_REF(settle_pipe_color))
+	setup(PROC_REF(settle_pipe_color), early = TRUE) // before the chain: the root then sees no mapper colour to apply and take off again
 	configure(uses_power(idle = 0, active = 0, channel = ENVIRON))
 	blast_contents() // a ventcrawler in the pipes takes the full blast
 	ref_one(nameof(node1))
@@ -115,6 +106,15 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		air = new(max(rust_pipe_port_volume(index), 1))
 		rel_add(src, nameof(rust_unbound_port_air), air, "[index]")
 	return air
+
+/// Whether port `index` joins the boot upsert (setup_rust_pipenets()): a port with air.
+/obj/machinery/atmospherics/proc/rust_pipe_port_present(index)
+	return !!rust_pipe_port_air(index)
+
+/// The gas port `index` brings to its region at the boot upsert: its air, or null for none (Rust then starts the port empty, at TCMB, as an empty
+/// mixture would).
+/obj/machinery/atmospherics/proc/rust_pipe_port_seed_air(index)
+	return rust_pipe_port_air(index)
 
 /obj/machinery/atmospherics/proc/rust_pipe_port_volume(index)
 	return 0
@@ -214,12 +214,12 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		var/port_id = rust_pipe_port_ids[index]
 		var/port_volume = rust_pipe_port_volume(index)
 		var/turf/open/release_turf = get_turf(src)
-		var/release_to = port_volume > 0 && release_turf?.air ? release_turf.air : 0
+		var/release_to = port_volume > 0 && release_turf?.turf_air() ? release_turf.turf_air() : 0
 		// Batched destroy: one removal call for the whole doomed set (init_and_turfs.md §4.4).
-		if(dq_pipe_port_remove(src, port_id, release_to))
+		if(pipe_port_remove(src, port_id, release_to))
 			continue
 		if(release_to)
-			SSair?.rust_queue_pipe_operation(RUST_PIPE_OP_REMOVE_TO_MIXTURE, port_id, release_to, release_turf.air.return_volume())
+			SSair?.rust_queue_pipe_operation(RUST_PIPE_OP_REMOVE_TO_MIXTURE, port_id, release_to, release_turf.turf_air().return_volume())
 		else
 			SSair?.rust_queue_pipe_operation(RUST_PIPE_OP_REMOVE, port_id)
 		rust_free_pipe_port(port_id)
@@ -260,8 +260,8 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	if(!rust_pipe_topology_dirty)
 		return
 	// Inside a batched destroy the topology commits once, after the batch's
-	// one port removal call (dq_batch_flush()).
-	if(dq_batch_defer_pipe_commit())
+	// one port removal call (batch_flush()).
+	if(batch_defer_pipe_commit())
 		return
 	rust_pipe_topology_dirty = FALSE
 	rust_apply_pipe_commit()
@@ -307,17 +307,26 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// Allocates `src`'s stable device id on first use.
 /obj/machinery/atmospherics/proc/rust_ensure_device_id()
 	if(!rust_device_id)
-		rust_device_id = rust_new_pipe_device(src)
+		if(rust_device_binds_self())
+			rust_device_id = vg_entity
+			SSair.rust_pipe_device_count++ // counted like any device edge: the step hook and the profile read the count
+		else
+			rust_device_id = rust_new_pipe_device(src)
 	return rust_device_id
+
+/// Whether this machine's device edge is its own entity (vg_entity): true for a device whose flow law is a Rust component on
+/// that entity (the pump's Pump row), which the staging reads directly, so it needs no edge handle of its own.
+/obj/machinery/atmospherics/proc/rust_device_binds_self()
+	return FALSE
 
 /// Registers (or replaces) `machine`'s device edge between its two ports
 /// `port_index_a`/`port_index_b` (1-based, `rust_pipe_port_ids` indices).
-/// Carries no flow law of its own -- `rust_set_device_flow()`/
-/// `rust_set_device_valve()` attach that afterward.
+/// Carries no flow law of its own: a single-edge device's law is its own Rust component on its entity (rust_device_binds_self()).
 /obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b)
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
-	rust_ensure_device_id()
+	if(!rust_ensure_device_id())
+		return FALSE
 	SSair.rust_queue_device_operation(RUST_DEVICE_OP_SET, rust_device_id, rust_pipe_port_ids[port_index_a], rust_pipe_port_ids[port_index_b])
 	SSair.rust_commit_pending_devices()
 	return TRUE
@@ -330,7 +339,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air)
 	if(!rust_pipe_port_ids || port_index > length(rust_pipe_port_ids) || !turf_air)
 		return FALSE
-	// Space, walls and unsimulated turfs hand back a shared immutable vacuum
+	// Space, walls and fixed-fabric turfs hand back a shared immutable vacuum
 	// whose handle lives in the main arena; Rust turf devices can only address
 	// turf-arena cells. A device on (or moved onto) such a tile has no turf edge.
 	var/turf_arena_id = turf_air.arena_id()
@@ -343,59 +352,27 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	SSair.rust_commit_pending_devices()
 	return TRUE
 
-/// Sets (creating the row on first use) `machine`'s device edge's one flow
-/// law: `gases` a `1 << gas_id` bitset (0: every gas), `rate_kind`/
-/// `direction`/`stop_cmp` the `RUST_FLOW_*`/`RUST_DIR_*`/`RUST_STOP_*`
-/// wire values (`atmospherics.dm`), `stop_side` `RUST_SIDE_A`/`_B`. The row
-/// is a bare Rust entity with no backing DM object at all (never an
-/// `/obj/effect` placed on the map): `vg_bind_device_flow()` is the
-/// bindings generator's free-function accessor for a component with no
-/// `dm` type (`DeviceFlow`, `verdigris/domains/gas/src/kind/device.rs`),
-/// taking the entity number directly instead of a per-type instance.
-/// The row names its device by the device entity's slot index.
-/// `limit_*`: a second target that only caps the flow (device.rs `Flow::limit`); `limit_cmp` RUST_STOP_NONE: none.
-/obj/machinery/atmospherics/proc/rust_set_device_flow(gases, rate_kind, rate, direction, stop_side = RUST_SIDE_A, stop_cmp = RUST_STOP_NONE, stop_kpa = 0, limit_side = RUST_SIDE_A, limit_cmp = RUST_STOP_NONE, limit_kpa = 0)
-	if(!rust_device_id)
-		return FALSE
-	var/device_index = vg_entity_index(rust_device_id)
-	rust_flow_entity = vg_bind_device_flow(rust_flow_entity, device_index, gases, rate_kind, rate, direction, stop_side, stop_cmp, stop_kpa, limit_side, limit_cmp, limit_kpa, 0, 0, 0, 0, 1)
-	return rust_flow_entity != 0
-
-/// Sets (creating the row on first use) `machine`'s device edge's valve
-/// gate (a valve or shutoff valve: equalizes while `open`, blocks
-/// otherwise). Same bare-entity, generated-free-proc pattern as
-/// `rust_set_device_flow()`.
-/obj/machinery/atmospherics/proc/rust_set_device_valve(open)
-	if(!rust_device_id)
-		return FALSE
-	var/device_index = vg_entity_index(rust_device_id)
-	rust_valve_entity = vg_bind_device_valve(rust_valve_entity, device_index, open)
-	return rust_valve_entity != 0
-
 /// Binds many DeviceFlow rows in one FFI call (round-start registration; runtime edits stay
-/// single via rust_set_device_flow()). `rows` is flat, nine values per row: row entity (0: a new
+/// single via rust_set_device_flow_n()). `rows` is flat, nine values per row: row entity (0: a new
 /// one), device entity index, gases, rate_kind (RUST_FLOW_*), rate, direction, stop_side,
 /// stop_cmp, stop_kpa. Returns the row entity handles in row order.
 /proc/rust_bind_device_flow_list(list/rows)
 	return vg_component_bind_list(VG_KIND_DEVICEFLOW, list(VG_DEVICEFLOW_FIELD_DEVICE, VG_DEVICEFLOW_FIELD_GASES, VG_DEVICEFLOW_FIELD_RATE_KIND, VG_DEVICEFLOW_FIELD_RATE, VG_DEVICEFLOW_FIELD_DIRECTION, VG_DEVICEFLOW_FIELD_STOP_SIDE, VG_DEVICEFLOW_FIELD_STOP_CMP, VG_DEVICEFLOW_FIELD_STOP_KPA), rows)
 
 /obj/machinery/atmospherics/proc/rust_unregister_device()
-	if(rust_flow_entity)
-		vg_entity_unbind(rust_flow_entity)
-		rust_flow_entity = 0
-	if(rust_valve_entity)
-		vg_entity_unbind(rust_valve_entity)
-		rust_valve_entity = 0
 	if(!rust_device_id)
 		return
 	SSair.rust_queue_device_operation(RUST_DEVICE_OP_REMOVE, rust_device_id)
-	rust_free_pipe_device(src, rust_device_id)
+	if(rust_device_binds_self())
+		SSair.rust_pipe_device_count = max(SSair.rust_pipe_device_count - 1, 0)
+	else
+		rust_free_pipe_device(src, rust_device_id)
 	rust_device_id = 0
 	SSair.rust_commit_pending_devices()
 
 // ---- N device edges per machine (filter, mixer: rust_architecture.md §8.5
 // step 6's filter/mixer slice) -- the same shape as rust_device_id/
-// rust_set_device()/rust_set_device_flow()/rust_unregister_device() above,
+// rust_set_device()/rust_unregister_device() above,
 // keyed by an arbitrary per-machine slot string instead of being the one
 // implicit edge, so one machine can register several (a filter's source-
 // >filtered and source->clean edges; a mixer's two input->output edges).
@@ -418,7 +395,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	SSair.rust_commit_pending_devices()
 	return TRUE
 
-/// `rust_set_device_flow()`'s N-edge counterpart: sets (creating on first
+/// A budget leg's flow: sets (creating on first
 /// use) `slot`'s one flow law.
 /obj/machinery/atmospherics/proc/rust_set_device_flow_n(slot, gases, rate_kind, rate, direction, stop_side = RUST_SIDE_A, stop_cmp = RUST_STOP_NONE, stop_kpa = 0, limit_side = RUST_SIDE_A, limit_cmp = RUST_STOP_NONE, limit_kpa = 0, group = 0, role = 0, ratio = 0, power_w = 0, efficiency = 1)
 	LAZYINITLIST(rust_device_ids)
@@ -475,19 +452,24 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	// (init_and_turfs.md §3.3 step 4), not one call per port and edge.
 	var/list/upserts = list()
 	var/list/edges = list()
+	var/phase_started = REALTIMEOFDAY
+	var/list/phase_s = list()
 
 	for(var/obj/machinery/atmospherics/machine in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		machine.rust_allocate_pipe_ports()
 		for(var/index = 1 to machine.rust_pipe_port_count())
-			var/datum/gas_mixture/port_air = machine.rust_pipe_port_air(index)
-			if(!port_air)
+			if(!machine.rust_pipe_port_present(index))
 				continue
 			upserts += machine.rust_pipe_port_ids[index]
-			upserts += port_air
+			upserts += machine.rust_pipe_port_seed_air(index)
 			upserts += machine.rust_pipe_port_volume(index)
 
+	phase_s["ports and port air"] = (REALTIMEOFDAY - phase_started) / 10
+	phase_started = REALTIMEOFDAY
 	if(length(upserts))
 		vg_pipe_upsert_list(upserts)
+	phase_s["upsert"] = (REALTIMEOFDAY - phase_started) / 10
+	phase_started = REALTIMEOFDAY
 
 	for(var/obj/machinery/atmospherics/machine in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		for(var/index = 1 to machine.rust_pipe_port_count())
@@ -510,32 +492,41 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			edges += machine.rust_pipe_port_ids[first_index]
 			edges += machine.rust_pipe_port_ids[second_index]
 
+	phase_s["edges"] = (REALTIMEOFDAY - phase_started) / 10
+	phase_started = REALTIMEOFDAY
 	if(length(edges))
 		vg_pipe_connect_list(edges)
+	phase_s["connect"] = (REALTIMEOFDAY - phase_started) / 10
+	phase_started = REALTIMEOFDAY
 	rust_pipe_topology_dirty = TRUE
 	rust_commit_pending_pipenets()
+	phase_s["commit"] = (REALTIMEOFDAY - phase_started) / 10
+	var/list/parts = list()
+	for(var/name in phase_s)
+		parts += "[name] [phase_s[name]]s"
+	log_world("AIR_INIT: rust pipenets for [length(upserts) / 3] port(s), [length(edges) / 2] edge(s): [jointext(parts, ", ")]")
 
-/// Commits this batch of topology edits to the Rust pipe network (R7) and
-/// rebuilds the compatibility wrappers of every region whose membership
-/// changed. Gas never passes through DM: the network pools, splits and
-/// releases it, and each region's air datum is bound to the region's gas handle.
-/datum/system/air/proc/rust_apply_pipe_commit()
-	var/commit_start = TICK_USAGE
-	var/list/result = vg_pipe_commit()
-	var/native_ms = TICK_USAGE_TO_MS(commit_start)
-	if(!islist(result))
-		CRASH("Rust pipenet topology did not return a region list")
+/// Reads the region list vg_pipe_commit() returned: list(transitions, retired regions, explicitly retired regions, fault). Each transition is a list with the
+/// "region" handle, its "ports" and its "volume". A truncated tail is dropped, not crashed on: `fault` is then what was wrong with it (else null).
+/datum/system/air/proc/rust_read_pipe_commit(list/result)
 	var/list/transitions = list()
 	var/alist/retired_regions = alist()
 	var/alist/explicit_retired = alist()
+	var/fault = null
 	var/cursor = 1
 	while(cursor <= length(result))
+		// Rust drained its transitions to produce this list, so a bad tail can't be asked for again: the regions read so far are still applied (a crash here
+		// would leave every wrapper of the batch unbuilt).
 		if(length(result) - cursor + 1 < 4)
-			CRASH("Rust pipenet topology returned a truncated region header")
+			fault = "a truncated region header ([length(result) - cursor + 1] of 4 values left); the regions after it were not applied"
+			break
 		var/region = result[cursor++]
 		var/port_count = result[cursor++]
 		var/prior_count = result[cursor++]
 		var/volume = result[cursor++]
+		if(cursor + port_count + prior_count > length(result) + 1)
+			fault = "a truncated region [region] (needs [port_count] port(s) and [prior_count] prior region(s), [length(result) - cursor + 1] values left); it and the regions after it were not applied"
+			break
 		var/list/ports = result.Copy(cursor, cursor + port_count)
 		cursor += port_count
 		var/list/prior_regions = result.Copy(cursor, cursor + prior_count)
@@ -547,6 +538,25 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			explicit_retired[region] = TRUE
 			continue
 		transitions += list(list("region" = region, "ports" = ports, "volume" = volume))
+	return list(transitions, retired_regions, explicit_retired, fault)
+
+/// Commits this batch of topology edits to the Rust pipe network (R7) and
+/// rebuilds the compatibility wrappers of every region whose membership
+/// changed. Gas never passes through DM: the network pools, splits and
+/// releases it, and each region's air datum is bound to the region's gas handle.
+/datum/system/air/proc/rust_apply_pipe_commit()
+	var/commit_start = TICK_USAGE
+	var/list/result = vg_pipe_commit()
+	var/native_ms = TICK_USAGE_TO_MS(commit_start)
+	if(!islist(result))
+		rust_pipe_topology_dirty = TRUE // nothing came back to apply: the batch is still pending, and the next commit asks again
+		CRASH("Rust pipenet topology did not return a region list")
+	var/list/parsed = rust_read_pipe_commit(result)
+	var/list/transitions = parsed[1]
+	var/alist/retired_regions = parsed[2]
+	var/alist/explicit_retired = parsed[3]
+	if(parsed[4])
+		stack_trace("Rust pipenet topology returned [parsed[4]]") // reported, and the rest of the batch goes on
 
 	// A region Rust kept under its own handle (the larger half of a split, the region a merge pooled into) keeps its wrapper, its mixture and its pipeline:
 	// only the ports that left or joined it are touched (rust_update_pipe_region()), so a valve closing in a pipenet of thousands of ports no longer
@@ -621,9 +631,9 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		new_set[port_handle] = TRUE
 		var/datum/pipe_port/staying_port = rust_pipe_port_of(port_handle)
 		if(staying_port?.machine)
-			// Keyed by text, never by the object: BYOND's alist keeps a reference to an object key when the alist is freed (dq_alist_object_key_refs), so
+			// Keyed by text, never by the object: BYOND's alist keeps a reference to an object key when the alist is freed (alist_object_key_refs), so
 			// this local leaked one reference per commit to every machine on the line, and they hard-deleted when destroyed.
-			staying_machines[OWN_KEY(staying_port.machine)] = TRUE
+			staying_machines[SLOT(staying_port.machine)] = TRUE
 	var/datum/gas_mixture/region_air = network.air
 	var/datum/pipeline/pipeline = network.line_members?[1]
 	var/changed = 0
@@ -633,7 +643,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		changed++
 		var/datum/pipe_port/left_port = rust_pipe_port_of(port_handle)
 		var/obj/machinery/atmospherics/left = left_port?.machine
-		if(!left || staying_machines[OWN_KEY(left)])
+		if(!left || staying_machines[SLOT(left)])
 			continue
 		if(istype(left, /obj/machinery/atmospherics/pipe))
 			rel_remove(network, nameof(network.leaks), left)
@@ -663,8 +673,9 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			rel_clear(pipeline, nameof(pipeline.leaks))
 			rel_set(pipeline, nameof(pipeline.network), network)
 			network.add_line_member(pipeline)
+		// One write for the lot (rel_set_many(): the pipeline's members list is read and appended once); the per-pipe rel_set() cost 0.11 ms a pipe.
+		rel_set_many(joined_pipes, nameof(/obj/machinery/atmospherics/pipe::parent), pipeline)
 		for(var/obj/machinery/atmospherics/pipe/pipe as anything in joined_pipes)
-			rel_set(pipe, nameof(pipe.parent), pipeline)
 			if(pipe.leaking)
 				rel_add(pipeline, nameof(pipeline.leaks), pipe)
 				rel_add(network, nameof(network.leaks), pipe)
@@ -731,8 +742,8 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		atmos_air_set(pipeline, "air", region_air)
 		rel_clear(pipeline, nameof(pipeline.leaks))
 		rel_set(pipeline, nameof(pipeline.network), network)
+		rel_set_many(region_pipes, nameof(/obj/machinery/atmospherics/pipe::parent), pipeline) // two-sided: adds the pipes to pipeline.members, in one write
 		for(var/obj/machinery/atmospherics/pipe/pipe as anything in region_pipes)
-			rel_set(pipe, nameof(pipe.parent), pipeline) // two-sided: adds the pipe to pipeline.members
 			if(pipe.leaking)
 				rel_add(pipeline, nameof(pipeline.leaks), pipe)
 				rel_add(network, nameof(network.leaks), pipe)
@@ -757,6 +768,14 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	if(!air_temporary)
 		rel_set(src, nameof(air_temporary), new /datum/gas_mixture(max(volume, 1)))
 	return air_temporary
+
+/// A fixed pipe is always a port; it seeds its region with gas only when it has some (a mapped tank, a pipeline's share): an empty pipe gets no
+/// throwaway mixture (10 k of them were made and destroyed at boot).
+/obj/machinery/atmospherics/pipe/rust_pipe_port_present(index)
+	return TRUE
+
+/obj/machinery/atmospherics/pipe/rust_pipe_port_seed_air(index)
+	return parent?.air || air_temporary
 
 /obj/machinery/atmospherics/pipe/rust_pipe_port_volume(index)
 	return volume

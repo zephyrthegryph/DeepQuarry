@@ -622,7 +622,7 @@ fn indexed_assignment_expression_preserves_new_value_for_following_local() {
 }
 #[test]
 fn indexed_assignment_accepts_pure_computed_key() {
-    // Paired dq_latent_type_snapshot line 98:
+    // Paired latent_type_snapshot line 98:
     // snapshot[count + w] = tag_words[w].
     let od = [
         0x87, 3, 0, 0, 0, 9, 3, 9, 1, 9, 6, 0x08, 0x87, 2, 0, 0, 0, 9, 5, 9, 6, 0x69, 0x85, 7, 0x10,

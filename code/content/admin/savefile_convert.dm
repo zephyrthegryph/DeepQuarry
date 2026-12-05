@@ -81,13 +81,13 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	// because the server may overwrite the converted file on the next auto-save.
 	for(var/client/C as anything in GLOB.clients)
 		if(C.ckey == target_ckey)
-			to_chat(user, span_danger("[target_ckey] is currently logged in. Tell them to log off before you try again."))
+			to_chat(user, span_danger("[target_ckey] is currently logged in. Tell them to log off before you try again."), type = MESSAGE_TYPE_WARNING)
 			message_admins("[key_name_admin(user)] attempted to convert [target_ckey]'s save file, but that player is online.")
 			return
 
 	// Also block if they connected at any point this round, even if currently offline.
 	if(persistent_client_for(target_ckey))
-		to_chat(user, span_danger("[target_ckey] has connected this round. Their save may have been written by the server since then. Wait until next round to convert."))
+		to_chat(user, span_danger("[target_ckey] has connected this round. Their save may have been written by the server since then. Wait until next round to convert."), type = MESSAGE_TYPE_WARNING)
 		message_admins("[key_name_admin(user)] attempted to convert [target_ckey]'s save file, but that player connected this round.")
 		return
 
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	var/has_json = fexists("[save_dir]/preferences.json")
 
 	if(!has_sav && !has_json)
-		to_chat(user, span_danger("No save files found for '[target_ckey]'. Check that the ckey is correct."))
+		to_chat(user, span_danger("No save files found for '[target_ckey]'. Check that the ckey is correct."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	// Let the admin pick the conversion direction.
@@ -127,7 +127,7 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	// Re-verify the player is still offline immediately before touching any files.
 	for(var/client/C as anything in GLOB.clients)
 		if(C.ckey == target_ckey)
-			to_chat(user, span_danger("[target_ckey] is now online. Conversion aborted. Tell them to log off and try again."))
+			to_chat(user, span_danger("[target_ckey] is now online. Conversion aborted. Tell them to log off and try again."), type = MESSAGE_TYPE_WARNING)
 			message_admins("[key_name_admin(user)] attempted to convert [target_ckey]'s save file, but that player came online during the confirmation. Blocked.")
 			return
 

@@ -95,7 +95,7 @@ CAPABILITIES(/datum/prompt/choice/hose_socket)
 	if(!proximity)
 		return
 	if(in_use)
-		to_chat(user, span_danger("You must choose which connector this hose will connect to before you can attach the hose to something else."))
+		to_chat(user, span_danger("You must choose which connector this hose will connect to before you can attach the hose to something else."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/datum/hose_connector/REMB = remembered

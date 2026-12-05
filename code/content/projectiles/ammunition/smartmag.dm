@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/ammo_magazine/smart)
 	// You can remove the power cell from the magazine by hand, but it's way slower than using a screwdriver
 	op("smart_cell_out", hand(), ungated(), priority(OP_PRIORITY_NORMAL + 1), label("Remove the cell"), when(req(PROC_REF(cell_removable))),
 		starts(PROC_REF(realize_rounds)), begins(PROC_REF(struggle_text)), wait(4 SECONDS), then(PROC_REF(cell_removed)))
-	op("clear_data", menu(), label("Clear Ammo Data"), needs(carried(), req_empty(nameof(stored_ammo), because = MSG(smartmag/not_empty))), then(PROC_REF(smartmag_verb_clear_data)))
+	op("clear_data", menu(button = "Clear Ammo Data"), label("Clear Ammo Data"), needs(carried(), req_empty(nameof(stored_ammo), because = MSG(smartmag/not_empty))), then(PROC_REF(smartmag_verb_clear_data)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Remove the cell"), needs(req(PROC_REF(cell_refusal), silent = TRUE)), begins(PROC_REF(cell_removal_begins)), wait(1 SECOND), then(PROC_REF(screwdriver_act_tool_done)))
 	ref_one(nameof(holding_gun))
 
@@ -55,7 +55,6 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	return (read_once(A.actor.get_inactive_hand()) == src && !!read_once(attached_cell())) ? null : /datum/msg/req_failed
 
 /obj/item/ammo_magazine/smart/proc/realize_rounds(datum/act/op/A)
-	make_rounds_real()
 	return OP_OK
 
 /obj/item/ammo_magazine/smart/proc/struggle_text(datum/act/op/A)
@@ -101,7 +100,6 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 /obj/item/ammo_magazine/smart/proc/smart_interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
-	make_rounds_real()
 	if(istype(I, /obj/item/ammo_magazine) || istype(I, /obj/item/ammo_casing))
 		scan_ammo(I, user)
 

@@ -15,8 +15,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	":u" = CHANNEL_SUPPLY,		".u" = CHANNEL_SUPPLY,
 	":v" = CHANNEL_SERVICE,		".v" = CHANNEL_SERVICE,
 	":p" = CHANNEL_AI_PRIVATE,	".p" = CHANNEL_AI_PRIVATE,
-	":y" = CHANNEL_EXPLORATION,	".y" = CHANNEL_EXPLORATION,	//CHOMP keep explo
-	":a" = CHANNEL_TALON,		".a" = CHANNEL_TALON, //CHOMP keep explo
+	":y" = CHANNEL_EXPLORATION,	".y" = CHANNEL_EXPLORATION,
+	":a" = CHANNEL_TALON,		".a" = CHANNEL_TALON,
 	":g" = CHANNEL_CASINO,	".g" = CHANNEL_CASINO,
 
 	":R" = "right ear",	".R" = "right ear",
@@ -35,8 +35,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	":U" = CHANNEL_SUPPLY,		".U" = CHANNEL_SUPPLY,
 	":V" = CHANNEL_SERVICE,		".V" = CHANNEL_SERVICE,
 	":P" = CHANNEL_AI_PRIVATE,	".P" = CHANNEL_AI_PRIVATE,
-	":Y" = CHANNEL_EXPLORATION,	".Y" = CHANNEL_EXPLORATION, //CHOMP keep explo
-	":A" = CHANNEL_TALON,		".A" = CHANNEL_TALON, //CHOMP keep explo
+	":Y" = CHANNEL_EXPLORATION,	".Y" = CHANNEL_EXPLORATION,
+	":A" = CHANNEL_TALON,		".A" = CHANNEL_TALON,
 	":G" = CHANNEL_CASINO,	".G" = CHANNEL_CASINO,
 
 	// Cyrillic characters on the same keys on the Russian QWERTY (phonetic) layout
@@ -57,8 +57,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	":г" = CHANNEL_SUPPLY,        ".г" = CHANNEL_SUPPLY,
 	":м" = CHANNEL_SERVICE,        ".м" = CHANNEL_SERVICE,
 	":з" = CHANNEL_AI_PRIVATE,    ".з" = CHANNEL_AI_PRIVATE,
-	":н" = CHANNEL_EXPLORATION,    ".н" = CHANNEL_EXPLORATION, //CHOMP keep explo
-	":ф" = CHANNEL_TALON,        ".ф" = CHANNEL_TALON, //CHOMP keep explo
+	":н" = CHANNEL_EXPLORATION,    ".н" = CHANNEL_EXPLORATION,
+	":ф" = CHANNEL_TALON,        ".ф" = CHANNEL_TALON,
 	":п" = CHANNEL_CASINO,	".п" = CHANNEL_CASINO,
 ))
 
@@ -115,7 +115,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 			S.message = stutter(S.message)
 			verb = pick("stammers","stutters")
 			. = 1
-		if(sparse_get_or(src, muffled, FALSE))
+		if(STATE_GET(src, mob_misc, muffled))
 			verb = pick("muffles")
 			whispering = 1
 			. = 1
@@ -160,7 +160,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 
 	//Redirect to say_dead if talker is dead
 	if(stat)
-		if(stat == DEAD && !sparse_get_or(src, forbid_seeing_deadchat, FALSE))
+		if(stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat))
 			return say_dead(message)
 		return
 	if(mob_rules_of(src).forced_psay)
@@ -174,7 +174,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 
 /mob/living/direct_say(message, datum/language/speaking = null, whispering = 0)
 	// Handle automatic whispering mode
-	if(sparse_get_or(src, autowhisper, FALSE))
+	if(STATE_GET(src, connection, autowhisper))
 		whispering = 1
 
 	//Parse the radio code and consume it
@@ -200,9 +200,6 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	// and autopunctuation is turned on, add a period.
 	// This must be done right here, before parse_languages is called, to make sure it's in the last multilingual say piece.
 	if(contains_az09(copytext(message, length(message))))
-		if(client?.prefs?.read_preference(/datum/preference/toggle/autopunctuation))
-			message += "."
-
 	//Parse the language code and consume it
 	var/list/message_pieces = parse_languages(message)
 	if(istype(message_pieces, /datum/multilingual_say_piece)) // Little quark for dealing with hivemind/signlang languages.
@@ -217,12 +214,12 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	// If you're muzzled, you can only speak sign language
 	// However, sign language is handled above.
 	if(is_muzzled())
-		to_chat(src, span_danger("You're muzzled and cannot speak!"))
+		to_chat(src, span_danger("You're muzzled and cannot speak!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	// A closed airway or failing lungs leave no breath to speak with.
 	if(action_blocked(ACTION_BLOCK_SPEECH))
-		to_chat(src, span_danger("You can't get enough breath to speak!"))
+		to_chat(src, span_danger("You can't get enough breath to speak!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	//Whisper vars
@@ -276,7 +273,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	var/message_range = world.view
 	var/italics = 0
 	var/do_sound = TRUE
-	if(!length(sparse_get(src, voice_sounds_list)))
+	if(!length(STATE_GET(src, mob_misc, voice_sounds_list)))
 		do_sound = FALSE
 
 	//Speaking into radios
@@ -348,55 +345,24 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	else
 		return 1 //If we're in nullspace, then forget it.
 
-	//Remember the speech images so we can remove them later and they can get GC'd
-	var/list/images_to_clients = list()
-
-	//The 'post-say' static speech bubble
-	var/speech_bubble_test = say_test(message)
-	var/speech_type = bio.custom_speech_bubble
-	if(!speech_type || speech_type == "default")
-		speech_type = speech_bubble_appearance()
-	var/image/speech_bubble = generate_speech_bubble(src, "[speech_type][speech_bubble_test]")
-	var/sb_alpha = 255
-	var/atom/loc_before_turf = src
-	if(isbelly(loc))
-		speech_bubble.pixel_y = -13 //teehee
-	while(loc_before_turf && !isturf(loc_before_turf.loc))
-		loc_before_turf = loc_before_turf.loc
-		sb_alpha -= 50
-		if(sb_alpha < 0)
-			break
-	image_anchor(speech_bubble, loc_before_turf)
-	speech_bubble.alpha = CLAMP(sb_alpha, 0, 255)
-	images_to_clients[speech_bubble] = list()
-
 	//Main 'say' and 'whisper' message delivery
 	for(var/mob/M in listening)
 		if(QDELETED(M))
 			continue
 
 		// Ghosts don't hear whispers
-		if(whispering && isobserver(M) && (!M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_see_whisubtle) || \
-		(!(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || (isbelly(M.loc) && src == M.loc:owner))  && !check_rights_for(M.client, R_HOLDER))))
+		if(whispering && isobserver(M) && (!M.client || \
+		(!(isbelly(M.loc) && src == M.loc:owner) && !check_rights_for(M.client, R_HOLDER))))
 			M.show_message(span_game(span_say(span_name(src.name) + " [w_not_heard].")), 2)
 			continue
 
 		var/dst = get_dist(get_turf(M),get_turf(src))
-		var/runechat_enabled = M.client?.prefs?.read_preference(/datum/preference/toggle/runechat_mob)
 
-		if(dst <= message_range || (M.stat == DEAD && !sparse_get_or(src, forbid_seeing_deadchat, FALSE))) //Inside normal message range, or dead with ears (handled in the view proc)
-			if(M.hear_say(message_pieces, verb, italics, src, speech_sound, sound_vol))
-				if(M.client && !runechat_enabled)
-					var/image/I1 = listening[M] || speech_bubble
-					images_to_clients[I1] |= M.client
-					M << I1
+		if(dst <= message_range || (M.stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat))) //Inside normal message range, or dead with ears (handled in the view proc)
+			M.hear_say(message_pieces, verb, italics, src, speech_sound, sound_vol)
 		if(whispering && !isobserver(M)) //Don't even bother with these unless whispering
 			if(dst > message_range && dst <= w_scramble_range) //Inside whisper scramble range
-				if(M.hear_say(stars_all(message_pieces), verb, italics, src, speech_sound, sound_vol*0.2))
-					if(M.client && !runechat_enabled)
-						var/image/I2 = listening[M] || speech_bubble
-						images_to_clients[I2] |= M.client
-						M << I2
+				M.hear_say(stars_all(message_pieces), verb, italics, src, speech_sound, sound_vol*0.2)
 			if(dst > w_scramble_range && dst <= world.view) //Inside whisper 'visible' range
 				M.show_message(span_game(span_say(span_name(name) + " [w_not_heard].")), 2)
 
@@ -408,23 +374,19 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 		if(dst <= message_range)
 			O.hear_talk(src, message_pieces, verb)
 
-	// Remove the speech images later. The global owner: the images must leave the clients'
-	// screens even if the speaker is deleted first.
-	queue_speech_images(images_to_clients)
-
 	//Log the message to file
 	if(message_mode)
 		message = "([message_mode == "headset" ? "Common" : capitalize(message_mode)]) [message]" //Adds radio keys used if available
 	if(whispering)
 		if(do_sound && message)
-			blooploop(message, extrarange = -6, volume = 25, sound_preference = /datum/preference/toggle/whisper_sounds)
-			// playsound(T, pick(voice_sounds_list), 25, TRUE, extrarange = -6, falloff = 1 , is_global = TRUE, frequency = voice_freq, ignore_walls = TRUE, preference = /datum/preference/toggle/whisper_sounds) // ignore_walls = TRUE
+			blooploop(message, extrarange = -6, volume = 25)
+			// playsound(T, pick(voice_sounds_list), 25, TRUE, extrarange = -6, falloff = 1 , is_global = TRUE, frequency = voice_freq, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VOICE) // ignore_walls = TRUE
 
 		log_talk(message, LOG_WHISPER, color="#aeaeae")
 	else
 		if(do_sound && message)
 			blooploop(message, volume = 75)
-			// playsound(T, pick(voice_sounds_list), 75, TRUE, falloff = 1 , is_global = TRUE, frequency = voice_freq, ignore_walls = TRUE, preference = /datum/preference/toggle/say_sounds) // ignore_walls = TRUE
+			// playsound(T, pick(voice_sounds_list), 75, TRUE, falloff = 1 , is_global = TRUE, frequency = voice_freq, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VOICE) // ignore_walls = TRUE
 		log_talk(message, LOG_SAY, color="#c0c0c0")
 	return 1
 
@@ -437,28 +399,28 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 #define BLOOPER_MAX_BLOOPERS 24
 #define BLOOPER_MAX_TIME (1.5 SECONDS)
 
-/mob/living/proc/blooper(extrarange = 0, volume, sound_preference = /datum/preference/toggle/bloop_sounds)
+/mob/living/proc/blooper(extrarange = 0, volume)
 	playsound(\
 		src,\
-		pick(sparse_get(src, voice_sounds_list)),\
+		pick(STATE_GET(src, mob_misc, voice_sounds_list)),\
 		volume,\
 		vary = TRUE,\
 		extrarange = extrarange,\
 		falloff = 1,\
 		is_global = TRUE,\
-		frequency = sparse_get_or(src, voice_freq, 42500) > 0 ? sparse_get_or(src, voice_freq, 42500) : null,\
+		frequency = STATE_GET(src, mob_misc, voice_freq) > 0 ? STATE_GET(src, mob_misc, voice_freq) : null,\
 		ignore_walls = TRUE,\
-		preference = sound_preference,
+		volume_channel = VOLUME_CHANNEL_VOICE,
 	) // Ignore_walls set to TRUE
 
-/mob/living/proc/blooploop(message, extrarange = 0, volume, sound_preference = /datum/preference/toggle/say_sounds, bloop_preference = /datum/preference/toggle/bloop_sounds)
+/mob/living/proc/blooploop(message, extrarange = 0, volume)
 	var/bloopers = min(round((LAZYLEN(message) / BLOOPER_SPEED)) + 1, BLOOPER_MAX_BLOOPERS)
 	var/total_delay
-	playsound(src, pick(sparse_get(src, voice_sounds_list)), volume, TRUE, extrarange = extrarange, falloff = 1 , is_global = TRUE, frequency = sparse_get_or(src, voice_freq, 42500) > 0 ? sparse_get_or(src, voice_freq, 42500) : null, ignore_walls = FALSE, preference = sound_preference)
+	playsound(src, pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume, TRUE, extrarange = extrarange, falloff = 1 , is_global = TRUE, frequency = STATE_GET(src, mob_misc, voice_freq) > 0 ? STATE_GET(src, mob_misc, voice_freq) : null, ignore_walls = FALSE, volume_channel = VOLUME_CHANNEL_VOICE)
 	for(var/i in 1 to bloopers)
 		if(total_delay > BLOOPER_MAX_TIME)
 			break
-		after(src, total_delay, PROC_REF(blooper), with = list(extrarange, volume, bloop_preference))
+		after(src, total_delay, PROC_REF(blooper), with = list(extrarange, volume))
 		total_delay += rand(\
 			DS2TICKS(BLOOPER_SPEED / BLOOPER_SPEED_BASELINE), \
 			DS2TICKS(BLOOPER_SPEED / BLOOPER_SPEED_BASELINE) + DS2TICKS(BLOOPER_SPEED / BLOOPER_SPEED_BASELINE)) TICKS

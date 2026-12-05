@@ -41,7 +41,7 @@ CAPABILITIES(/obj/machinery/contraband_scanner)
 					if(is_type_in_list(O2,contraband))
 						contraband_count++
 		if(contraband_count && COOLDOWN_FINISHED(src, trigger_cooldown))
-			visible_message(span_danger(trigger_message))
+			visible_message(span_danger(trigger_message), chat_type = MESSAGE_TYPE_WARNING)
 			playsound(src, trigger_sound, 25, 0, 4, volume_channel = VOLUME_CHANNEL_ALARMS)
 			for(var/obj/machinery/contraband_scanner/CS in area_contents_of_type(A, /obj/machinery/contraband_scanner))
 				COOLDOWN_START(CS, trigger_cooldown, CS.cooldown)	//set everyone's trigger time at once, to cut down on spam

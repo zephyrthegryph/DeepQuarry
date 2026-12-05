@@ -142,7 +142,7 @@ CAPABILITIES(/datum/system/expedition)
 		var/generated_destination_id = site.flight_destination_id
 		if(generated_destination_id && generated_destination_id != old_destination_id)
 			SSflight.unregister_destination(generated_destination_id)
-		destination.name = descriptor_name
+		destination.set_name(descriptor_name)
 		rel_set(destination, nameof(destination.expedition), site)
 		rel_set(destination, nameof(destination.target), site.overmap_sector())
 		SSflight.index_destination_target(destination)
@@ -570,7 +570,7 @@ CAPABILITIES(/datum/system/expedition)
 		var/is_player = M.client || M.ckey || M.mind
 		if(is_player && destination)
 			M.forceMove(destination)
-			to_chat(M, span_danger("The expedition site is being abandoned; you have been pulled back to safety."))
+			to_chat(M, span_danger("The expedition site is being abandoned; you have been pulled back to safety."), type = MESSAGE_TYPE_INFO)
 			relocated++
 		else if(is_player)
 			// No safe destination exists at all; leave the body untouched rather

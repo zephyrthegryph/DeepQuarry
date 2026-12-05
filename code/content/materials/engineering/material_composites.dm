@@ -18,13 +18,16 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 		return M.shared_cache_uid
 	return shared_cache_assign_uid(M)
 
+/// A material's physical vars changed after facts were read from it: every shared cache of material-derived facts clears.
+ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_changed)
+
 /// A material's physical vars changed after facts were read from it: every shared cache of
 /// material-derived facts clears (SC_ON_NOTICE; changes are rare). A material that was not yet
 /// registered when it got its cache id takes its registry id from now on.
 /datum/material/proc/material_facts_changed()
 	shared_cache_uid = null
 	shared_cache_notice(/datum/notice/material_facts_changed)
-	PUBLISH_LEGACY(OM_WORLD, /datum/notice/material_facts_changed)
+	PUBLISH(WORLD_NOTICE_BUS, material_facts_changed)
 
 /// Environmental load exerted by a gas mixture on an exposed material.  This
 /// is deliberately composition-based: no infrastructure class owns its own
@@ -74,7 +77,7 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 	return FALSE
 
 /obj/proc/material_environment_rupture()
-	if(uses_integrity && max_integrity > 0)
+	if(atom_rules_of(src).uses_integrity && max_integrity > 0)
 		take_damage(max_integrity, BRUTE)
 	else
 		spent(src)
@@ -128,8 +131,8 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 			var/heat = heat_conduct(internal, external, conductance, elapsed_seconds) // the exact pair solution, in Rust
 			active = abs(heat) > 0.01 || active
 
-	if(!service_owns_heat && structure && max(internal_temperature, external_temperature) >= structure.melting_point)
-		take_damage(max(1, (max(internal_temperature, external_temperature) - structure.melting_point) / 100) * elapsed_seconds, BURN)
+	if(!service_owns_heat && structure && max(internal_temperature, external_temperature) >= structure.melting_point())
+		take_damage(max(1, (max(internal_temperature, external_temperature) - structure.melting_point()) / 100) * elapsed_seconds, BURN)
 		active = TRUE
 	if(QDELETED(src))
 		return FALSE
@@ -168,7 +171,7 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 	var/datum/material_assembly/wear = material_assembly(src)
 	wear.exterior_integrity = max(0, wear.exterior_integrity - corrosion)
 	if(wear.exterior_integrity <= 0)
-		if(uses_integrity && max_integrity > 0)
+		if(atom_rules_of(src).uses_integrity && max_integrity > 0)
 			take_damage(max_integrity, BURN)
 		else
 			spent(src)
@@ -179,7 +182,7 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 
 /obj/item/reagent_containers/material_reaction_rate_multiplier()
 	var/datum/material/material = construction_liner_material()
-	return material ? 1 + material.catalytic_activity / 100 : 1
+	return material ? 1 + material.trait(MT_CATALYTIC) / 100 : 1
 
 /obj/item/reagent_containers/on_reagent_change()
 	. = ..()
@@ -192,7 +195,7 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 	material_service_of(src)?.contents_changed()
 
 /obj/item/reagent_containers/material_environment_rupture()
-	visible_message(span_danger("[src]'s liner perforates and the vessel spills apart!"))
+	visible_message(span_danger("[src]'s liner perforates and the vessel spills apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/spill_target = get_turf(src)
 	if(spill_target)
 		reagents?.splash(spill_target, reagents.total_volume)
@@ -200,6 +203,9 @@ PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoi
 
 /obj/item/reagent_containers/examine(mob/user)
 	. = ..()
+	var/vessel_text = vessel_description()
+	if(vessel_text)
+		. += span_notice(vessel_text)
 	var/datum/material/material = construction_liner_material()
 	if(material)
 		. += span_notice("Liner integrity [round(material_assembly_view(src).liner_integrity)]%; catalytic rate [round(material_reaction_rate_multiplier(), 0.01)]x.")

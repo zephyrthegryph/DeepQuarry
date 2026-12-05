@@ -3,16 +3,11 @@
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Box, Button, LabeledList, Section, Stack } from 'tgui-core/components';
-import type { BooleanLike } from 'tgui-core/react';
-
-type Data = {
-  master_mode: string;
-  secret_mode: BooleanLike;
-};
+import type { GamePanelActions, GamePanelData } from './generated/GamePanel';
 
 export const GamePanel = () => {
-  const { data, act } = useBackend<Data>();
-  const { master_mode, secret_mode } = data;
+  const { data, act } = useBackend<GamePanelData, GamePanelActions>();
+  const { master_mode } = data;
   return (
     <Window width={360} height={360} title="Game Panel">
       <Window.Content>
@@ -26,17 +21,6 @@ export const GamePanel = () => {
             <Button icon="exchange" onClick={() => act('change_mode')}>
               Change Game Mode
             </Button>
-            {secret_mode ? (
-              <Box mt={1}>
-                <Button
-                  icon="user-secret"
-                  color="bad"
-                  onClick={() => act('force_secret')}
-                >
-                  Force Secret Mode
-                </Button>
-              </Box>
-            ) : null}
           </Box>
         </Section>
 

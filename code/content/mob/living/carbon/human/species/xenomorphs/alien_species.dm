@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -73,17 +73,17 @@
 	var/weeds_plasma_rate = 5   // Plasma regen on weeds.
 
 	has_limbs = list(
-		BP_TORSO =  list("path" = /obj/item/organ/external/chest/unseverable/xeno),
-		BP_GROIN =  list("path" = /obj/item/organ/external/groin/unseverable/xeno),
-		BP_HEAD =   list("path" = /obj/item/organ/external/head/unseverable/xeno),
-		BP_L_ARM =  list("path" = /obj/item/organ/external/arm/unseverable/xeno),
-		BP_R_ARM =  list("path" = /obj/item/organ/external/arm/right/unseverable/xeno),
-		BP_L_LEG =  list("path" = /obj/item/organ/external/leg/unseverable/xeno),
-		BP_R_LEG =  list("path" = /obj/item/organ/external/leg/right/unseverable/xeno),
-		BP_L_HAND = list("path" = /obj/item/organ/external/hand/unseverable/xeno),
-		BP_R_HAND = list("path" = /obj/item/organ/external/hand/right/unseverable/xeno),
-		BP_L_FOOT = list("path" = /obj/item/organ/external/foot/unseverable/xeno),
-		BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right/unseverable/xeno)
+		BP_TORSO =  list("path" = /obj/item/organ/external/chest, "variant" = LIMB_VARIANT_UNSEVERABLE),
+		BP_GROIN =  list("path" = /obj/item/organ/external/groin, "variant" = LIMB_VARIANT_XENO_GROIN),
+		BP_HEAD =   list("path" = /obj/item/organ/external/head, "variant" = LIMB_VARIANT_XENO_HEAD),
+		BP_L_ARM =  list("path" = /obj/item/organ/external/arm, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_R_ARM =  list("path" = /obj/item/organ/external/arm/right, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_L_LEG =  list("path" = /obj/item/organ/external/leg, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_R_LEG =  list("path" = /obj/item/organ/external/leg/right, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_L_HAND = list("path" = /obj/item/organ/external/hand, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_R_HAND = list("path" = /obj/item/organ/external/hand/right, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_L_FOOT = list("path" = /obj/item/organ/external/foot, "variant" = LIMB_VARIANT_XENO_LIMB),
+		BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right, "variant" = LIMB_VARIANT_XENO_LIMB)
 		)
 
 /datum/species/xenos/get_bodytype()
@@ -104,8 +104,8 @@
 /datum/species/xenos/handle_post_spawn(mob/living/carbon/human/H)
 
 	if(H.mind)
-		H.mind.assigned_role = JOB_ALIEN
-		H.mind.special_role = JOB_ALIEN
+		H.mind.set_assigned_role(JOB_ALIEN)
+		H.mind.set_special_role(JOB_ALIEN)
 
 	alien_number++ //Keep track of how many aliens we've had so far.
 	H.set_real_name("xenomorph [caste_name] ([alien_number])")

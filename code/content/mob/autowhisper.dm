@@ -1,31 +1,24 @@
-/mob/living/verb/toggle_autowhisper()
-	set name = "Autowhisper Toggle"
-	set desc = "Toggle whether you will automatically whisper/subtle"
-	set category = VERB_CAT_IC_SETTINGS
-
-	sparse_set_or(src, autowhisper, !sparse_get_or(src, autowhisper, FALSE), FALSE)
+/// The Autowhisper HUD button: whether you automatically whisper/subtle.
+/mob/living/proc/toggle_autowhisper()
+	STATE_SET(src, connection, autowhisper, !STATE_GET(src, connection, autowhisper))
 	if(hud_used?.autowhisper_display)
-		hud_used?.autowhisper_display?.icon_state = "[sparse_get_or(src, autowhisper, FALSE) ? "autowhisper1" : "autowhisper"]"
+		hud_used?.autowhisper_display?.icon_state = "[STATE_GET(src, connection, autowhisper) ? "autowhisper1" : "autowhisper"]"
 
-	if(sparse_get(src, autowhisper_mode) == "Psay/Pme")
+	if(STATE_GET(src, connection, autowhisper_mode) == "Psay/Pme")
 		if(isbelly(loc) && absorbed)
 			var/obj/belly/b = loc
 			if(b.mode_flags & DM_FLAG_FORCEPSAY)
 				var/mes = "but you are affected by forced psay right now, so you will automatically use psay/pme instead of any other option."
-				to_chat(src, span_notice("autowhisper [sparse_get_or(src, autowhisper, FALSE) ? "enabled, [mes]" : "disabled, [mes]"]."))
+				to_chat(src, span_notice("autowhisper [STATE_GET(src, connection, autowhisper) ? "enabled, [mes]" : "disabled, [mes]"]."))
 				return
 		else
-			set_forced_psay(sparse_get_or(src, autowhisper, FALSE))
-			balloon_alert(src, "autowhisper [sparse_get_or(src, autowhisper, FALSE) ? "enabled, using psay/pme" : "disabled"]")
+			set_forced_psay(STATE_GET(src, connection, autowhisper))
+			balloon_alert(src, "autowhisper [STATE_GET(src, connection, autowhisper) ? "enabled, using psay/pme" : "disabled"]")
 	else
-		balloon_alert(src, "autowhisper [sparse_get_or(src, autowhisper, FALSE) ? "enabled" : "disabled"]")
+		balloon_alert(src, "autowhisper [STATE_GET(src, connection, autowhisper) ? "enabled" : "disabled"]")
 
-/mob/living/verb/autowhisper_mode()
-	set name = "Autowhisper Mode"
-	set desc = "Set the mode your emotes will default to while using Autowhisper"
-	set category = VERB_CAT_IC_SETTINGS
-
-
+/// The Autowhisper Mode HUD button: the mode your emotes default to while Autowhisper is on.
+/mob/living/proc/autowhisper_mode()
 	open_request(src, /datum/prompt/choice, PROC_REF(autowhisper_mode_chosen), answerer = src, title = "Custom Subtle Mode", question = "Select Custom Subtle Mode", choices = list("Adjacent Turfs (Default)", "My Turf", "My Table", "Current Belly (Prey)", "Specific Belly (Pred)", "Specific Person", "Psay/Pme"), timeout = 0)
 
 /mob/living/proc/autowhisper_mode_chosen(datum/act/request/A)
@@ -37,11 +30,11 @@
 			return
 		choice = "Adjacent Turfs (Default)"
 	if(!choice || choice == "Adjacent Turfs (Default)")
-		sparse_set(src, autowhisper_mode, null)
+		STATE_SET(src, connection, autowhisper_mode, null)
 		balloon_alert(src, "subtles returned to default setting")
 		return
 	if(choice == "Psay/Pme")
-		if(sparse_get_or(src, autowhisper, FALSE))
+		if(STATE_GET(src, connection, autowhisper))
 			if(isbelly(loc) && absorbed)
 				var/obj/belly/b = loc
 				if(b.mode_flags & DM_FLAG_FORCEPSAY)
@@ -49,5 +42,5 @@
 					return
 			set_forced_psay(TRUE)
 			to_chat(src, span_notice("As a note, this option will only work if you are in a situation where you can send psay/pme messages! Otherwise it will work as default whisper/subtle."))
-	sparse_set(src, autowhisper_mode, choice)
-	balloon_alert(src, "subtles set to [sparse_get(src, autowhisper_mode)]")
+	STATE_SET(src, connection, autowhisper_mode, choice)
+	balloon_alert(src, "subtles set to [STATE_GET(src, connection, autowhisper_mode)]")

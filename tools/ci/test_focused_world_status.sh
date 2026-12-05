@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduction/test for the "world 0 exited 127" bug in tools/dq_focused_test.sh: a world that printed every test and exited 0 was counted
+# Reproduction/test for the "world 0 exited 127" bug in tools/focused_test.sh: a world that printed every test and exited 0 was counted
 # as 127 because `wait` could not find the child. world_status() now takes the world's own recorded exit status (<log>.rc) and only falls
 # back to wait. This extracts the function from the script and drives it with a child bash has no record of (a pid that is not its
 # child makes `wait` return 127 exactly as in the failing run).
@@ -13,7 +13,7 @@ fails=0
 ok() { echo "ok: $*"; }
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
-eval "$(sed -n '/^world_status() {/,/^}/p' "$ROOT/tools/dq_focused_test.sh")"
+eval "$(sed -n '/^world_status() {/,/^}/p' "$ROOT/tools/focused_test.sh")"
 W_LABEL=(main)
 W_LOG=("$T/w0.log")
 : >"$T/w0.log"

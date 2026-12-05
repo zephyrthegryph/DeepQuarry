@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": 10,
+	"max_value": 50,
+	"min_value": 0,
+	"message": "How many sheets should be ejected?",
+	"round_value": true,
+	"title": "Eject",
+	"timeout": null
+}

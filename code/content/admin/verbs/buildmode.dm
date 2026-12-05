@@ -272,19 +272,18 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 	T.ChangeTurf(get_base_turf_by_area(T)) //Defaults to Z if area does not have a special base turf.
 	T.flags |= ADMIN_SPAWNED
 
-/// The selection marker a mob shows the admins who picked it in buildmode, made the first time one does.
-sparse(/mob/living, buildmode_selected_image, type = /image)
 
 /obj/effect/bmode/buildholder/proc/select_AI_mob(client/C, mob/living/unit)
 	rel_add(src, nameof(selected_mobs), unit)
-	var/image/selected = sparse_get(unit, buildmode_selected_image)
+	var/image/selected = STATE_GET(unit, living_misc, buildmode_selected_image)
 	if(!selected)
-		selected = sparse_set(unit, buildmode_selected_image, image(icon = GLOB.buildmode_hud, loc = unit, icon_state = "ai_sel"))
+		selected = image(icon = GLOB.buildmode_hud, loc = unit, icon_state = "ai_sel")
+		STATE_SET(unit, living_misc, buildmode_selected_image, selected)
 	C.images += selected
 
 /obj/effect/bmode/buildholder/proc/deselect_AI_mob(client/C, mob/living/unit)
 	rel_remove(src, nameof(selected_mobs), unit)
-	C.images -= sparse_get(unit, buildmode_selected_image)
+	C.images -= STATE_GET(unit, living_misc, buildmode_selected_image)
 
 /obj/effect/bmode/buildmode
 	icon_state = "buildmode1"
@@ -462,14 +461,14 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 					object.vars[holder.buildmode.varholder] = holder.buildmode.valueholder // ALLOW(api): admin buildmode var edits
 					object.datum_flags |= DF_VAR_EDITED
 				else
-					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"))
+					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 			if(pa.Find("right"))
 				if(object.vars.Find(holder.buildmode.varholder))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to initial state.")
 					object.vars[holder.buildmode.varholder] = initial(object.vars[holder.buildmode.varholder]) // ALLOW(api): admin buildmode var edits
 					object.datum_flags |= DF_VAR_EDITED
 				else
-					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"))
+					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 
 		if(BUILDMODE_THROW)
 			if(pa.Find("left"))
@@ -1002,7 +1001,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	if(!str || !length(str)) //cancel
 		return
 	newA = new /area/buildmode
-	newA.dynamic_lighting = FALSE // Without this it's pitch black if you build anywhere but space.
+	newA.set_dynamic_lighting(FALSE) // Without this it's pitch black if you build anywhere but space.
 	newA.luminosity = TRUE // Without this it's pitch black if you build anywhere but space.
 	newA.setup(str)
 	newA.has_gravity = oldA.has_gravity
@@ -1041,8 +1040,8 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			if (NT.loc != first.loc && !(get_area_type_buildmode(NT.loc) & allowedAreas))
 				// Edge of a protected area.  Lets stop here...
 				continue
-			if (!istype(NT, /turf/simulated))
-				// Great, unsimulated... eh, just stop searching here
+			if (!turf_buildable(NT))
+				// Fixed fabric or space: stop searching here
 				continue
 			// Okay, NT looks promising, lets continue the search there!
 			pending += NT

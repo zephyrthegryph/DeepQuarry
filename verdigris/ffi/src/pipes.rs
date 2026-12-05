@@ -42,8 +42,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use crate::gas::mix::{self, MixRef};
+use crate::held::HeldRead;
 use byondapi::prelude::*;
 use eyre::{Result, bail, eyre};
+use vg_core::component::Component;
 use vg_core::entity::EntityId;
 use vg_core::network::{Endpoint, RegionId, Side};
 use vg_core::slot::RawHandle;
@@ -51,12 +53,17 @@ use vg_core::world::World;
 use vg_gas::device::Flow;
 use vg_gas::kind::device::{DeviceFlow, DeviceValve};
 use vg_gas::kind::device::{rate_kind, role};
+use vg_gas::kind::devices::{
+    DpVentPump, OutletInjector, PassiveGate, Scrubber, VentPump, VolumePump,
+};
+use vg_gas::kind::pump::Pump;
 use vg_gas::laws::{BudgetJob, BudgetKind, BudgetLeg, DeviceJob, DeviceJobs, DeviceSide};
 use vg_gas::pipes::{PipeGas, Pipes};
 
+use crate::arg::num;
 use crate::entity;
 use crate::gas::REGION_SLOTS;
-use crate::world::{list, num, with_world};
+use crate::world::{list, with_world};
 
 thread_local! {
     /// A removed port's gas goes here if DM named a target mixture
@@ -125,7 +132,7 @@ fn pipe_upsert(
 /// skipped, not an error).
 #[auxmacros::bind("/proc/vg_pipe_upsert_list")]
 fn pipe_upsert_list(triples: ByondValue) -> Result<ByondValue> {
-    let values = triples.get_list_values()?;
+    let values = triples.held_list()?;
     if values.len() % 3 != 0 {
         bail!("triples must be a flat port, mixture_handle, volume list");
     }
@@ -191,7 +198,7 @@ fn pipe_remove(port: ByondValue, mixture_handle: ByondValue) -> Result<ByondValu
 /// topology edit. Zero/null or bad ports are skipped.
 #[auxmacros::bind("/proc/vg_pipe_remove_list")]
 fn pipe_remove_list(pairs: ByondValue) -> Result<ByondValue> {
-    let values = pairs.get_list_values()?;
+    let values = pairs.held_list()?;
     if values.len() % 2 != 0 {
         bail!("pairs must be a flat port, mixture_handle list");
     }
@@ -249,7 +256,7 @@ fn pipe_connect(port_a: ByondValue, port_b: ByondValue) -> Result<ByondValue> {
 /// `port_a, port_b, ...` list `pairs`, in one topology edit.
 #[auxmacros::bind("/proc/vg_pipe_connect_list")]
 fn pipe_connect_list(pairs: ByondValue) -> Result<ByondValue> {
-    let values = pairs.get_list_values()?;
+    let values = pairs.held_list()?;
     if values.len() % 2 != 0 {
         bail!("pairs must be a flat port_a, port_b list");
     }
@@ -415,7 +422,7 @@ fn pipe_device_set(id: ByondValue, port_a: ByondValue, port_b: ByondValue) -> Re
 /// many succeeded; a bad row is skipped, not an error.
 #[auxmacros::bind("/proc/vg_pipe_device_set_list")]
 fn pipe_device_set_list(triples: ByondValue) -> Result<ByondValue> {
-    let values = triples.get_list_values()?;
+    let values = triples.held_list()?;
     if values.len() % 3 != 0 {
         bail!("triples must be a flat device, port_a, port_b list");
     }
@@ -533,6 +540,15 @@ fn device_law_index(w: &World) -> (FxHashMap<u32, DeviceLaws>, BudgetGroups) {
             }
         }
     }
+    // A pump's, gate's, vent's... flow is its own component's settings (rust_bindings.md section 14): the device is that
+    // component's entity.
+    single_flow::<Pump>(w, &mut index, Pump::flow);
+    single_flow::<VolumePump>(w, &mut index, VolumePump::flow);
+    single_flow::<PassiveGate>(w, &mut index, PassiveGate::flow);
+    single_flow::<DpVentPump>(w, &mut index, DpVentPump::flow);
+    single_flow::<VentPump>(w, &mut index, VentPump::flow);
+    single_flow::<Scrubber>(w, &mut index, Scrubber::flow);
+    single_flow::<OutletInjector>(w, &mut index, OutletInjector::flow);
     for e in w.entities_with::<DeviceValve>() {
         if let Some(v) = w.read::<DeviceValve>(e) {
             let law = index.entry(v.device).or_default();
@@ -544,6 +560,21 @@ fn device_law_index(w: &World) -> (FxHashMap<u32, DeviceLaws>, BudgetGroups) {
         }
     }
     (index, groups)
+}
+
+/// Files the flow of every row of component `C` under its own entity: a device whose law is a component on its entity.
+fn single_flow<C: Component>(
+    w: &World,
+    index: &mut FxHashMap<u32, DeviceLaws>,
+    flow: impl Fn(&C) -> Option<Flow>,
+) {
+    for e in w.entities_with::<C>() {
+        if let Some(row) = w.read::<C>(e) {
+            let law = index.entry(e.index()).or_default();
+            law.flow_sig.add(w.row_stamp::<C>(e).unwrap_or(0));
+            law.flows.extend(flow(&row));
+        }
+    }
 }
 
 /// The gas mixture of the pipe region port `port` (a packed entity id) is in now: its DM-facing handle follows the port
@@ -558,7 +589,10 @@ pub(crate) fn port_mixture(w: &World, port: u32) -> Option<MixRef> {
 /// Who owns a staged side, and what it held when it was read (a side is written back only if the step changed it).
 enum SideOwner {
     /// A pipe region's payload.
-    Region { id: RegionId<Pipes>, before: PipeGas },
+    Region {
+        id: RegionId<Pipes>,
+        before: PipeGas,
+    },
     /// A turf's gas, written back as the difference from `before`.
     Turf { cell: u32, before: PipeGas },
 }
@@ -683,7 +717,9 @@ pub(crate) fn stage_devices(w: &mut World) -> Result<()> {
     lap.lap("stage_devices_list");
     let (laws, groups) = device_law_index(w);
     lap.lap("stage_law_index");
-    crate::metrics::registry().counter("stage.devices").add(devices.len() as u64);
+    crate::metrics::registry()
+        .counter("stage.devices")
+        .add(devices.len() as u64);
     // A budget leg's device: its entity and the regions across its edge.
     let mut legs: FxHashMap<u32, (EntityId, RegionId<Pipes>, RegionId<Pipes>)> =
         FxHashMap::default();
@@ -729,7 +765,9 @@ pub(crate) fn stage_devices(w: &mut World) -> Result<()> {
                 _ => None,
             },
             (Endpoint::Cell(cell), node @ Endpoint::Node(_))
-            | (node @ Endpoint::Node(_), Endpoint::Cell(cell)) => resolve(node).map(|r| (Ok(cell), r)),
+            | (node @ Endpoint::Node(_), Endpoint::Cell(cell)) => {
+                resolve(node).map(|r| (Ok(cell), r))
+            }
             _ => None,
         };
         let key = ends.as_ref().and_then(|&(first, region_b)| {
@@ -807,12 +845,22 @@ pub(crate) fn stage_devices(w: &mut World) -> Result<()> {
     settled.retain(|_, s| s.seen == pass);
     SETTLED.set(settled);
     STAGED_KEYS.set(keys);
-    crate::metrics::registry().counter("stage.jobs").add(jobs.len() as u64);
-    crate::metrics::registry().counter("stage.skipped").add(skipped);
-    crate::metrics::registry().counter("stage.sides").add(sides.len() as u64);
+    crate::metrics::registry()
+        .counter("stage.jobs")
+        .add(jobs.len() as u64);
+    crate::metrics::registry()
+        .counter("stage.skipped")
+        .add(skipped);
+    crate::metrics::registry()
+        .counter("stage.sides")
+        .add(sides.len() as u64);
     STAGED.with_borrow_mut(|s| *s = owners);
     let set = w
-        .set_global(DeviceJobs { sides, jobs, budgets })
+        .set_global(DeviceJobs {
+            sides,
+            jobs,
+            budgets,
+        })
         .map_err(|e| eyre!("{e}"));
     lap.lap("stage_set_global");
     set

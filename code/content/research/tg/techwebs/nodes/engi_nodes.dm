@@ -158,7 +158,7 @@
 		"powermonitor",
 		"circuit_imprinter",
 		"airlock_cycling",
-		"partslathe", // DQRestore — partslathe machinery + circuitboard exist again (circuitboards_vr.dm restored)
+		"partslathe",
 		"securedoor",
 		// "circuit_imprinter_offstation",
 		"solarcontrol",
@@ -366,7 +366,6 @@
 	description = "Reacting and distilling reagents into more complex and useful forms."
 	prereq_ids = list(TECHWEB_NODE_CHEM_SYNTHESIS)
 	design_ids = list(
-		"industrial_reagent_filter",
 		"industrial_reagent_furnace",
 		"industrial_reagent_grinder",
 		"industrial_reagent_hub",

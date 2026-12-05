@@ -7,7 +7,7 @@ pinned paired capture is run. No DreamDaemon or runtime result is issued.
 
 Run `tools/dmb/phase0/capture_lexical_shadowing.py` with explicit `--byond`,
 `--compiler`, `--compiler-sha256`, `--engine-template`,
-`--engine-template-sha256`, and a fresh `--output` beneath `E:/dq-cache`.
+`--engine-template-sha256`, and a fresh `--output` beneath `E:/fluff-cache`.
 The native executable SHA comes from its actual frozen build receipt; the
 template SHA must match its actual bytes. The BYOND executable is independently
 pinned to 516.1687 and its SHA/version are checked before and after capture.

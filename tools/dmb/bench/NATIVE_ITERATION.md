@@ -9,13 +9,13 @@ is functional/iteration evidence, not runtime parity or r6 CPU/memory admission.
 Example (explicit binary must already exist):
 
 ```powershell
-python tools/dmb/bench/native-iteration.py --compiler E:/path/dmbc.exe --inspector E:/path/dmb-inspect.exe --edits E:/dq-cache/dmb-native-v2/iteration-609/edits.json --workers 2
+python tools/dmb/bench/native-iteration.py --compiler E:/path/dmbc.exe --inspector E:/path/dmb-inspect.exe --edits E:/fluff-cache/dmb-native-v2/iteration-609/edits.json --workers 2
 ```
 
 For six real worktree sources, provide `--worktree-sources E:/path/roots.json`,
 an array of exactly six distinct E: Git checkout/worktree roots, and
-`--project deepquarry.dme` when those sources use the production manifest.
-Each worktree is independently isolated under a unique E:/dq-cache run root.
+`--project fluffstation.dme` when those sources use the production manifest.
+Each worktree is independently isolated under a unique E:/fluff-cache run root.
 Cold population is limited by the worker budget. After population, six retained
 clients are submitted concurrently per revision; the owned daemon enforces
 `DMB_DAEMON_MAX_WORKERS` from `--total-workers` (default two). The runner checks
@@ -69,7 +69,7 @@ watchdog; the overall deadline defaults to 1800 seconds. Workers are 2 or 8.
 
 Current `tools/build/lib/compiler_selection.ts` implements:
 
-- `DQ_COMPILER=byond` by default; native success avoids DreamMaker.
+- `DM_COMPILER=byond` by default; native success avoids DreamMaker.
 - Native DM source-error status 2 and cancellation status 75 never fall back.
 - Internal statuses 1/70 and launch/infrastructure exceptions fall back with a
   named reason. Other unexpected statuses do not silently fall back.

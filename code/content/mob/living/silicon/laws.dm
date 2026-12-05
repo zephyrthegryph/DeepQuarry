@@ -1,6 +1,6 @@
 /mob/living/silicon
 	var/datum/ai_laws/laws = null
-	var/list/additional_law_channels = list("State" = "") // ALLOW(instance_list): d: per-mob additional_law_channels with starting entries, edited at runtime; mobs are few
+	var/list/additional_law_channels
 	COOLDOWN_DECLARE(law_notification_cooldown) // Avoids receiving 5+ of them at once.
 
 /mob/living/silicon/proc/laws_sanity_check()
@@ -85,9 +85,12 @@
 	if(!silent)
 		log_and_message_admins("cleared the supplied laws of [src]", actor)
 
+/// From /mob/living/silicon/proc/laws_changed(): ()
+ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
+
 /// Tell subscribers (slaved cyborgs) that this unit's laws changed.
 /mob/living/silicon/proc/laws_changed()
-	PUBLISH_LEGACY(src, /datum/notice/silicon_laws_changed)
+	PUBLISH(src, silicon_laws_changed)
 
 /mob/living/silicon/proc/notify_of_law_change(message)
 	throw_alert("newlaw", /atom/movable/screen/alert/newlaw)
@@ -124,7 +127,7 @@
 /// Says one law line, then the next a second later.
 /mob/living/silicon/proc/state_law_line(method, prefix, list/lines, index)
 	if(!statelaw(lines[index]))
-		to_chat(src, span_danger("[method]: Unable to state laws. Communication method unavailable."))
+		to_chat(src, span_danger("[method]: Unable to state laws. Communication method unavailable."), type = MESSAGE_TYPE_WARNING)
 		stating_laws[prefix] = 0
 		return
 	if(index >= length(lines))
@@ -220,9 +223,10 @@
 							"Jokes about a dead person and the manner of their death help grieving crewmembers tremendously. Especially if they were close with the deceased.",
 							"[prob(50)?"The crew":random_player] is [prob(50)?"less":"more"] intelligent than average. Point out every action and statement which supports this fact.",
 							"There will be a mandatory tea break every 30 minutes, with a duration of 5 minutes. Anyone caught working during a tea break must be sent a formal, but fairly polite, complaint about their actions, in writing.",
-							// CHOMPStart - MORE Ion Laws!
 							"All crew must go to maintenance.",
 							"The crew needs eye protection from the nearby star. Make sure they wear sunglasses.")
-							// CHOMPEnd
 	return pick(laws)
 
+
+/mob/living/silicon/proc/build_additional_law_channels()
+	return list("State" = "")

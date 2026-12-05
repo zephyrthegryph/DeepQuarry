@@ -6,7 +6,7 @@
 /////// Grower Pod ///////
 /obj/machinery/clonepod/transhuman
 	name = "grower pod"
-	circuit = /obj/item/circuitboard/transhuman_clonepod
+	circuit = VARIANT(/obj/item/circuitboard/transhuman_clonepod)
 	var/obj/machinery/computer/transhuman/resleeving/resleeving_console //What console it's done up with (relation); `connected` is the cloning console's alone
 
 // The grower pod is one of the resleeving console's pods (two-sided; clears when either dies).
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 
 	//Get the DNA and generate a new mob
 	var/mob/living/carbon/human/H = current_project.produce_human_mob(src,FALSE,FALSE,"clone ([rand(0,999)])")
-	PUBLISH_LEGACY(H, /datum/notice/human_dna_finalized)
+	PUBLISH(H, human_dna_finalized)
 
 	//Give breathing equipment if needed
 	if(current_project.breath_type != null && current_project.breath_type != GAS_O2)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 
 	//Apply damage: the sleeve is grown out of genetic damage in the pod.
 	set_occupant(H)
-	H.body.afflict(/datum/affliction/genetic_damage, null, DQ_SLEEVE_GROWTH_LOAD)
+	H.body.afflict(/datum/affliction/genetic_damage, null, SLEEVE_GROWTH_LOAD)
 	H.status_at_least(STAT_PARALYZED, 4)
 	H.status_at_least(STAT_SLEEPING, 4)
 
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 		else if(clone_growth_load(occupant) > clone_release_load())
 
 			//Slowly get that clone healed and finished.
-			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / DQ_CLONE_GROWTH_SCALE)
+			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / CLONE_GROWTH_SCALE)
 
 			//Premature clones may have brain damage.
 			occupant.mend(TREAT_NEURAL_REPAIR, CEILING((0.5*heal_rate), 1))
@@ -130,11 +130,11 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	desc = "A rapid fabricator for synthetic bodies."
 	icon = 'icons/obj/machines/synthpod.dmi'
 	icon_state = "pod_0"
-	circuit = /obj/item/circuitboard/transhuman_synthprinter
+	circuit = VARIANT(/obj/item/circuitboard/transhuman_synthprinter)
 	density = TRUE
 	anchored = TRUE
 
-	var/list/stored_material =  list(MAT_STEEL = 30000, MAT_GLASS = 30000) // ALLOW(instance_list): d: edited in place per instance (3 writers)
+	var/list/stored_material
 	var/obj/machinery/computer/transhuman/resleeving/connected      //What console it's done up with (relation)
 	var/body_cost = 15000  //Cost of a cloned body (metal and glass ea.)
 	var/max_res_amount = 30000 //Max the thing can hold
@@ -144,22 +144,16 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	var/burn_value = 0 //Setting these to 0, if resleeving as organic with unupgraded sleevers gives them no damage, resleeving synths with unupgraded synthfabs should not give them potentially 105 damage.
 	var/brute_value = 0
 
-// This board declares no req_components, so its default parts are declared
-// here instead of read off the board (roadmap C6): still resolved lazily
-// into latent entries in CONTAINER_SLOT_INTERNALS, not eager objects.
+// This board declares no req_components, so its default parts are listed here instead of read off the board.
 /// Print progress (percent); 0 while idle.
 /obj/machinery/transhuman/synthprinter/var/busy = 0
-/obj/machinery/transhuman/synthprinter/latent_generator()
-	// `list(circuit = 1, ...)` would use the literal identifier "circuit" as
-	// the key (DM's named-argument list syntax), not circuit's value -- the
-	// key must be set by index instead to be the board's actual type path.
+/obj/machinery/transhuman/synthprinter/default_parts(obj/item/circuitboard/board)
 	var/list/gen = list(
 		/obj/item/stock_parts/matter_bin = 1,
 		/obj/item/stock_parts/scanning_module = 1,
 		/obj/item/stock_parts/manipulator = 2,
 		/obj/item/stack/cable_coil = 2,
 	)
-	gen[circuit] = 1
 	return gen
 
 /obj/machinery/transhuman/synthprinter/proc/prepare_empty_parts()
@@ -182,16 +176,12 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	var/store_rating = initial(max_res_amount)
 	for(var/obj/item/stock_parts/matter_bin/MB in slot_contents(CONTAINER_SLOT_INTERNALS))
 		store_rating = store_rating * MB.rating
-	for(var/datum/latent_entry/entry as anything in latent_entries(CONTAINER_SLOT_INTERNALS))
-		if(ispath(entry.path, /obj/item/stock_parts/matter_bin))
-			var/rating = dq_type_var(entry.path, "rating")
-			for(var/i in 1 to entry.count)
-				store_rating = store_rating * rating
 	max_res_amount = store_rating
 
 /// Prints while busy with a body; idle, it sleeps until one is queued.
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/transhuman/synthprinter)
+	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_empty_parts))
@@ -235,7 +225,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 	//Get the DNA and generate a new mob
 	var/mob/living/carbon/human/H = current_project.produce_human_mob(src,TRUE,FALSE,"synth ([rand(0,999)])")
-	PUBLISH_LEGACY(H, /datum/notice/human_dna_finalized)
+	PUBLISH(H, human_dna_finalized)
 
 	//Apply damage
 	H.injure(INJURY_BLUNT, brute_value, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
@@ -312,7 +302,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	desc = "Used to combine mind and body into one unit."
 	icon = 'icons/obj/machines/implantchair.dmi'
 	icon_state = "implantchair"
-	circuit = /obj/item/circuitboard/transhuman_resleever
+	circuit = VARIANT(/obj/item/circuitboard/transhuman_resleever)
 	density = TRUE
 	opacity = 0
 	anchored = TRUE
@@ -325,20 +315,14 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 	var/sleevecards = 2
 
-// This board declares no req_components, so its default parts are declared
-// here instead of read off the board (roadmap C6): still resolved lazily
-// into latent entries in CONTAINER_SLOT_INTERNALS, not eager objects.
-/obj/machinery/transhuman/resleever/latent_generator()
-	// `list(circuit = 1, ...)` would use the literal identifier "circuit" as
-	// the key (DM's named-argument list syntax), not circuit's value -- the
-	// key must be set by index instead to be the board's actual type path.
+// This board declares no req_components, so its default parts are listed here instead of read off the board.
+/obj/machinery/transhuman/resleever/default_parts(obj/item/circuitboard/board)
 	var/list/gen = list(
 		/obj/item/stock_parts/scanning_module = 2,
 		/obj/item/stock_parts/manipulator = 2,
 		/obj/item/stock_parts/console_screen = 1,
 		/obj/item/stack/cable_coil = 2,
 	)
-	gen[circuit] = 1
 	return gen
 
 /obj/machinery/transhuman/resleever/proc/prepare_empty_parts()
@@ -382,8 +366,8 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	ui_shape(occupied = bool(), name = schema_text(), health = num(), stat = num(), mindStatus = bool(), mindName = schema_text())
 	op("resleever_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(resleever_interaction_item)))
 	op("resleever_interaction_drag", item(/mob/living/carbon), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put inside"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), needs(req(PROC_REF(maintenance_panel_shut), because = /datum/msg/req_failed), req(PROC_REF(can_take_dragged_refusal))), then(PROC_REF(resleever_interaction_drag)))
-	op("resleever_verb_eject", menu(), label("EJECT Occupant"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_eject)))
-	op("resleever_verb_move_inside", menu(), label("Move INSIDE"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_move_inside)))
+	op("resleever_verb_eject", inputs(hand(), menu(), ui_act("eject")), ungated(), answers(INTENT_EJECT), label("EJECT Occupant"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_eject)))
+	op("resleever_verb_move_inside", menu(inspect_only = TRUE), label("Move INSIDE"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_move_inside)))
 	ref_one(nameof(sleever_occupant))
 
 /obj/machinery/transhuman/resleever/ui_prepare(mob/user, datum/tgui/ui)
@@ -491,7 +475,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		occupant.ghostize()
 
 	// The mind brings its identity (languages, OOC notes) by reference.
-	MR.mind_ref.active = 1 //Well, it's about to be.
+	MR.mind_ref.set_active(1) //Well, it's about to be.
 	transfer_mind(MR.mind_ref, occupant, "resleeved") //Does mind+ckey+client.
 	occupant.set_identifying_gender(MR.id_gender)
 
@@ -499,7 +483,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	if(MR.one_time)
 		var/how_long = round((world.time - MR.last_update)/10/60)
 		to_chat(occupant, span_danger("Your mind backup was a 'one-time' backup. \
-		You will not be able to remember anything since the backup, [how_long] minutes ago."))
+		You will not be able to remember anything since the backup, [how_long] minutes ago."), type = MESSAGE_TYPE_WARNING)
 
 	//Re-supply a NIF if one was backed up with them.
 	if(MR.nif_path)
@@ -508,10 +492,10 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		nif.set_durability(MR.nif_durability) //Restore backed up durability after restoring the softs.
 
 	// If it was a custom sleeve (not owned by anyone), update namification sequences
-	if(!sparse_get(occupant, original_player))
+	if(!STATE_GET(occupant, human_misc, original_player))
 		occupant.set_real_name(occupant.mind.name)
 		occupant.name = occupant.real_name
-		occupant.dna.real_name = occupant.real_name
+		occupant.dna.set_real_name(occupant.real_name)
 
 	//Give them a backup implant
 	var/obj/item/implant/backup/new_imp = new()
@@ -532,7 +516,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		log_runtime("[occupant] didn't have a mind to check for vore_death, which may be problematic.")
 
 	if(occupant.mind)
-		if(sparse_get(occupant, original_player) && ckey(occupant.mind.key) != sparse_get(occupant, original_player))
+		if(STATE_GET(occupant, human_misc, original_player) && ckey(occupant.mind.key) != STATE_GET(occupant, human_misc, original_player))
 			log_and_message_admins("is now a cross-sleeved character. Body originally belonged to [occupant.real_name]. Mind is now [occupant.mind.name].",occupant)
 		var/datum/antagonist/antag_data = SSantag.get_antag_data(occupant.mind.special_role)
 		if(antag_data)
@@ -572,10 +556,17 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	set_icon_state("implantchair_on")
 	return 1
 
+/// The occupant pressing a direction climbs out.
+/obj/machinery/transhuman/resleever/relaymove(mob/user, direction)
+	if(user.stat || user != get_occupant())
+		return
+	log_game("RESLEEVER: [key_name(user)] climbed out of [src] ([x],[y],[z]) by moving")
+	go_out()
+
 /// Old EJECT Occupant verb.
 /obj/machinery/transhuman/resleever/proc/resleever_verb_eject(datum/act/op/A)
 	var/mob/user = A.actor
-	if(user.stat != 0)
+	if(user.stat != CONSCIOUS)
 		return
 	go_out()
 	add_fingerprint(user)
@@ -584,7 +575,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 /// Old Move INSIDE verb.
 /obj/machinery/transhuman/resleever/proc/resleever_verb_move_inside(datum/act/op/A)
 	var/mob/user = A.actor
-	if(user.stat != 0 || !operable())
+	if(user.stat != CONSCIOUS || !operable())
 		return
 	put_mob(user, user)
 	return
@@ -592,3 +583,6 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 /// The fresh clone may be ejected now.
 /obj/machinery/clonepod/transhuman/proc/allow_eject()
 	eject_wait = 0
+
+/obj/machinery/transhuman/synthprinter/proc/build_stored_material()
+	return list(MAT_STEEL = 30000, MAT_GLASS = 30000)

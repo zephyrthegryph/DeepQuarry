@@ -98,7 +98,7 @@ CAPABILITIES(/datum/system/antag)
 	if(pay_energy(3000))
 		var/datum/technomancer_marker/marker = technomancer_marker_of(user) // Multiple technomancer support
 		if(!istype(marker))
-			to_chat(user, span_danger("There's no Mark!"))
+			to_chat(user, span_danger("There's no Mark!"), type = MESSAGE_TYPE_WARNING)
 			return 0
 		else
 			if(!allowed_to_teleport())
@@ -118,7 +118,7 @@ CAPABILITIES(/datum/system/antag)
 /obj/item/spell/recall/proc/recall_glow(mob/living/user, datum/technomancer_marker/marker, time_left, light_intensity)
 	if(user.incapacitated())
 		act_message(user, null, others = span_notice("%U%'s glow fades."))
-		to_chat(user, span_danger("You cannot Recall while incapacitated!"))
+		to_chat(user, span_danger("You cannot Recall while incapacitated!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(time_left > 0)
 		set_glow(src, GLOW(light_intensity, light_intensity, "#006AFF"))

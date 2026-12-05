@@ -164,4 +164,4 @@
 	if(internal)
 		hud_used?.internals?.icon_state = "internal1"
 	else
-		to_chat(src, span_danger("You forgot to turn on your internals! Quickly, toggle the valve!"))
+		to_chat(src, span_danger("You forgot to turn on your internals! Quickly, toggle the valve!"), type = MESSAGE_TYPE_WARNING)

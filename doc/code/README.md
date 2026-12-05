@@ -1,4 +1,4 @@
-# DQ Code Documentation
+# FluffStation Code Documentation
 
 This folder contains everything you should need to know to start coding on this codebase.
 

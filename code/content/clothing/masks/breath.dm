@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/clothing/mask/breath)
 	configure(item_protection(gas_transfer = 0.10, permeability = 0.50))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_COMPONENT, drop = SFX_ITEMS_DROP_COMPONENT))
 	op("breath_mask_adjust_self", in_hand(), label("Adjust"), then(PROC_REF(breath_mask_adjust_self)))
-	op("breath_toggle_verb", menu(), label("Adjust mask"), needs(carried()), then(PROC_REF(breath_toggle_verb)))
+	op("breath_toggle_verb", inputs(hand(), menu(button = "Adjust mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust mask"), when(carried()), then(PROC_REF(breath_toggle_verb)))
 
 /// Old attack_self.
 /obj/item/clothing/mask/breath/proc/breath_mask_adjust_self(datum/act/op/A)
@@ -75,17 +75,3 @@ CAPABILITIES(/obj/item/clothing/mask/breath/anesthetic)
 	name = "transparent breath mask"
 	item_state = "golem"  //This is dumb and hacky but was here when I got here.
 	sprite_sheets = null
-
-/obj/item/clothing/mask/altevian_breath
-	name = "Spacer Tuned Mask"
-	desc = "A mask designed for long-term use in areas where breathing comes at a premium."
-	icon_state = "altevian-mask"
-	sprite_sheets = null
-	item_state_slots = list(slot_r_hand_str = "breath", slot_l_hand_str = "breath")
-	w_class = ITEMSIZE_SMALL
-
-CAPABILITIES(/obj/item/clothing/mask/altevian_breath)
-	fits_as(FIT_ALTEVIAN)
-	configure(item_worn(flags = AIRTIGHT|FLEXIBLEMATERIAL, covers = FACE))
-	configure(item_protection(gas_transfer = 0.10, permeability = 0.50))
-	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_COMPONENT, drop = SFX_ITEMS_DROP_COMPONENT))

@@ -86,12 +86,12 @@
 
 	if(!ckey)
 		if(issmall(src))
-			act_message(user, src, others = span_danger("%U% chops up %T%!"))
+			act_message(user, src, others = span_danger("%U% chops up %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 			new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 			if(nature_of(src).gib_on_butchery)
 				destroyed(src, user, BRUTE)
 		else
-			act_message(user, src, others = span_danger("%U% butchers %T% messily!"))
+			act_message(user, src, others = span_danger("%U% butchers %T% messily!"), chat_type = MESSAGE_TYPE_WARNING)
 			if(nature_of(src).gib_on_butchery)
 				gib()
 

@@ -60,6 +60,11 @@
 
 	// Frozen airlocks and how to deice them
 	var/frozen = FALSE
+	/// The weather by it could freeze it shut (or thaw it, frozen): an outdoor tile beside it is cold (warm) enough. Its freeze check runs only
+	/// while this is set; otherwise a temperature watch on each outdoor tile beside it waits for the change (freeze_watch_arm()).
+	var/freeze_weather = FALSE
+	/// Those temperature watches.
+	var/list/datum/sense_sub/freeze_watches
 	var/static/list/deicing_tools = list(
 		/obj/item/ice_pick = 3,
 		/obj/item/tool/crowbar = 5,
@@ -128,6 +133,7 @@ MSG_DEF(airlock/holds_open, "You begin holding %T% open.", "%U% begins holding %
 // ---- what an airlock is, declared ----
 
 CAPABILITIES(/obj/machinery/door/airlock)
+	owns_many(nameof(freeze_watches), /datum/sense_sub)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC))
 	configure(obj_rules(explosion_resistance = 10))
 	setup(PROC_REF(secure_admin_wires))
@@ -197,7 +203,6 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	extend(/datum/act/op, instead(when(STAT_ELECTRIFIED, req_on_origin(ORIGIN_CLICK)), then(PROC_REF(shock_toucher)), order = ORDER_EARLY))
 	// Walking into a live door shocks you instead of opening it; a mech reports to the cycling controller.
 	extend(/datum/act/bump, instead(then(PROC_REF(bump_shocks)), order = ORDER_EARLY))
-	on_notice(/datum/notice/bumped, then(PROC_REF(mech_bumped_status)))
 
 	section(ctrl_click, "The ctrl-click on the door: hammer on it (combat), hold it open (grab), ring the bell (anything else)")
 	// A silicon's ctrl-click is its bolt button over the link (below), never a hand on the door.
@@ -210,6 +215,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 	section(controls, "The remote control window (an AI's, a cyborg's, an admin ghost's) and a silicon's gestures over its link")
 	interface("AiAirlock")
+	ui_shape(power = row(main = int(), main_timeleft = num(), backup = int(), backup_timeleft = num()), id_scanner = bool(), lights = bool(), opened = bool(), wires = row(main_1 = bool(), main_2 = bool(), backup_1 = bool(), backup_2 = bool(), shock = bool(), id_scanner = bool(), bolts = bool(), lights = bool(), safe = bool(), timing = bool()), bolted = bool(), electrified = bool(), electrified_left = num(), welded = bool(), emergency = bool(), safe = bool(), speed = bool())
 	extend("ui_open", inputs(remote())) // silicons only: remote() replaces the hand binding
 	without("silicon_hand") // a silicon's plain click opens the window (ui_open), never the hand's Use
 	extend(TAG_UI, needs(req_silicon_or_admin(because = MSG(airlock/not_for_you)), req_window_usable(remote = PROC_REF(ai_control_allowed), remote_because = MSG(airlock/not_for_you))))
@@ -487,7 +493,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	power["backup_timeleft"] = backup_carries(A) ? 0 : ((backup_power_out && !backup_cables_cut()) ? round(backup_left / 10, 1) : -1)
 	data["power"] = power
 	data["id_scanner"] = !aiDisabledIdScanner
-	data["lights"] = lights
+	data["lights"] = !!lights
 	data["opened"] = !density
 	var/list/wire = list()
 	wire["main_1"] = !wire_is_cut(src, WIRE_MAIN_POWER1)
@@ -501,8 +507,8 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	wire["safe"] = !wire_is_cut(src, WIRE_SAFETY)
 	wire["timing"] = !wire_is_cut(src, WIRE_SPEED)
 	data["wires"] = wire
-	data["bolted"] = bolted
-	data["electrified"] = electrified
+	data["bolted"] = !!bolted
+	data["electrified"] = !!electrified
 	var/shock_left = 0
 	for(var/source in held_by(src, STAT_ELECTRIFIED))
 		var/left = hold_left(src, STAT_ELECTRIFIED, source)
@@ -511,10 +517,10 @@ CAPABILITIES(/obj/machinery/door/airlock)
 			break
 		shock_left = max(shock_left, left)
 	data["electrified_left"] = shock_left > 0 ? round(shock_left / 10, 1) : (electrified ? -1 : 0)
-	data["welded"] = weld_shut_welded(src)
-	data["emergency"] = door_emergency_engaged(src)
+	data["welded"] = !!weld_shut_welded(src)
+	data["emergency"] = !!door_emergency_engaged(src)
 	data["safe"] = !!safe
-	data["speed"] = normalspeed
+	data["speed"] = !!normalspeed
 	return data
 
 // ---- the touch ----
@@ -598,7 +604,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		act_message(user, src, others = span_alium("%U% forces %T% open!"))
 		open(TRUE)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(TRUE)
 	return OP_OK
 
@@ -773,6 +779,61 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	else if(planet_temp > T0C) // Above 0 to have any chance at unfreezing
 		if(frozen && prob(20))
 			set_frozen(FALSE)
+	freeze_watch_arm() // the weather moved on: the check stops and the watches wait
+
+/// The outdoor tiles beside it whose air its freeze check reads.
+/obj/machinery/door/airlock/proc/freeze_ground()
+	. = list()
+	var/turf/our_turf = get_turf(src)
+	if(!our_turf)
+		return
+	for(var/check_dir in GLOB.cardinal)
+		var/turf/ground = get_step(our_turf, check_dir)
+		if(!ground || ground.density || !ground.is_outdoors() || isspace(ground))
+			continue
+		. += ground
+
+/// Points its freeze watches at the weather beside it now (it was placed, moved, froze or thawed, or a watch heard a crossing). Weather that
+/// could change it starts the freeze check; otherwise each outdoor tile beside it is watched for the temperature that could (below -15 C to
+/// freeze, above 0 C to thaw). A door with no outdoor tile beside it (most shuttle doors, in space or a hangar) watches nothing until it moves.
+/// The check ran every 15 seconds on every such door for the whole round (51 doors, about 1 ms a second on an idle station).
+/obj/machinery/door/airlock/proc/freeze_watch_arm()
+	rel_clear(src, nameof(freeze_watches))
+	if(!can_freeze_here())
+		set_freeze_weather(FALSE)
+		return
+	var/acting = FALSE
+	var/list/airs = list()
+	for(var/turf/ground as anything in freeze_ground())
+		var/datum/gas_mixture/air = ground.return_air()
+		var/temperature = air?.return_temperature()
+		if(isnull(temperature) || (frozen ? temperature > T0C : temperature < T0C - 15))
+			acting = TRUE
+			break
+		var/id = air.arena_id()
+		if(isnull(id))
+			acting = TRUE // no watchable air: the check reads it
+			break
+		airs += air
+	set_freeze_weather(acting)
+	if(acting)
+		return
+	// One level on each tile's temperature: the thaw point (strict: it must be past it) while frozen, the freeze point while not. The band
+	// it is in now is the quiet one, so the first change of band is the crossing.
+	for(var/datum/gas_mixture/air as anything in airs)
+		rel_add(src, nameof(freeze_watches), sense_gas(src, PROC_REF(freeze_weather_heard), air, CH_GAS_TEMPERATURE, list(frozen ? T0C : T0C - 15), list(frozen ? TRUE : FALSE)))
+
+/// A watched tile crossed the freezing (thawing) temperature.
+/obj/machinery/door/airlock/proc/freeze_weather_heard(band, was)
+	freeze_watch_arm()
+
+/// It moved (a shuttle flew), froze or thawed: the watches follow.
+/obj/machinery/door/airlock/proc/freeze_rearm(datum/act/A)
+	freeze_watch_arm()
+
+/// Its kind can freeze where it is (a subtype's freeze_exposed); the weather is freeze_weather.
+/obj/machinery/door/airlock/proc/can_freeze_here()
+	return FALSE
 
 /// Whether weather can reach `door`: it is on a planet's level, or in a shuttle (which may land on one).
 /proc/airlock_weather_exposed(obj/machinery/door/airlock/door)
@@ -878,28 +939,21 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		return FALSE
 	if(electrified)
 		if(!COOLDOWN_FINISHED(src, bump_zap_cooldown))
-			stamp_now(user, last_bumped, CLOCK_WORLD)
+			STATE_SET(user, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, user))
 			return TRUE // the shock just fired: the bump does nothing
 		if(shock(user, 100))
-			stamp_now(user, last_bumped, CLOCK_WORLD)
+			STATE_SET(user, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, user))
 			COOLDOWN_START(src, bump_zap_cooldown, 1 SECOND)
 			return TRUE
 		return FALSE
 	if(user.status_units(STAT_HALLUCINATING) > 50 && prob(10) && operating == 0)
-		stamp_now(user, last_bumped, CLOCK_WORLD)
-		to_chat(user, span_danger("You feel a powerful shock course through your body!"))
+		STATE_SET(user, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, user))
+		to_chat(user, span_danger("You feel a powerful shock course through your body!"), type = MESSAGE_TYPE_WARNING)
 		user.playsound_local(get_turf(user), get_sfx(SFX_SPARKS), vol = 75)
 		user.injure(INJURY_PAIN, 10, null, src)
 		user.status_adjust(STAT_STUNNED, 10)
 		return TRUE
 	return FALSE
-
-/// A mech whose pilot may use the door asks its controller to report the door's state (a cycling airlock's sensors).
-/obj/machinery/door/airlock/proc/mech_bumped_status(datum/act/A)
-	var/datum/notice/bumped/N = A
-	var/obj/mecha/mecha = N.bumper
-	if(istype(mecha) && density && radio_connection() && mecha.slot_item(MECHA_SLOT_PILOT) && (allowed(mecha.slot_item(MECHA_SLOT_PILOT)) || check_access_list(mecha.operation_req_access)))
-		send_status(1)
 
 /// A simple mob that smashes an airlock which has lost its power: through bolts or a weld it breaks into the internals (an op, so it takes its time),
 /// otherwise it forces the door open or shut at once. A door that works takes the smash as damage.
@@ -912,13 +966,13 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		act_message(user, src, others = span_notice("%U% strains fruitlessly to force %T% [density ? "open" : "closed"]."))
 		return OP_OK
 	if(bolted || weld_shut_welded(src))
-		act_message(user, src, others = span_danger("%U% begins breaking into %T% internals!"))
+		act_message(user, src, others = span_danger("%U% begins breaking into %T% internals!"), chat_type = MESSAGE_TYPE_WARNING)
 		perform_op(user, src, "break_in", origin = ORIGIN_SYSTEM)
 	else if(density)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		open(TRUE)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(TRUE)
 	return OP_OK
 
@@ -958,7 +1012,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	da.update_state()
 
 	if(operating == -1 || (broken_now()))
-		new /obj/item/circuitboard/broken(get_turf(src))
+		variant_new(VARIANT(/obj/item/circuitboard/broken), get_turf(src))
 		set_operating(0)
 	else
 		if (!electronics) create_electronics()
@@ -982,15 +1036,25 @@ CAPABILITIES(/obj/machinery/door/airlock)
 /obj/machinery/door/airlock/proc/play_motion_sound(opening)
 	var/powered = power_systems_on()
 	var/turf/here = get_turf(src)
-	for(var/mob/M in hearers(world.view * 2, here))
+	if(!here)
+		return
+	// Only a client hears it, so the view hearers() works out (a 29x29 square of turfs) is asked only when a client stands within its range.
+	var/range = world.view * 2
+	var/client_near = FALSE
+	for(var/client/C as anything in GLOB.clients)
+		var/turf/T = get_turf(C.mob)
+		if(T && T.z == here.z && get_dist(T, here) <= range)
+			client_near = TRUE
+			break
+	if(!client_near)
+		return
+	for(var/mob/M in hearers(range, here))
 		if(!M.client)
 			continue
 		var/sound
 		if(!powered)
 			sound = open_sound_unpowered
-		else if(M.read_preference(/datum/preference/toggle/old_door_sounds))
-			sound = opening ? legacy_open_powered : legacy_close_powered
-		else if(M.read_preference(/datum/preference/toggle/department_door_sounds) && (opening ? department_open_powered : department_close_powered))
+		else if((opening ? department_open_powered : department_close_powered))
 			sound = opening ? department_open_powered : department_close_powered
 		else
 			sound = opening ? open_sound_powered : close_sound_powered
@@ -1109,20 +1173,20 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// The airlocks of each closeOtherId, so a door joins its group at init without a scan of every machine (an airlock is keyed by its id_tag
 /// already, and a type has one key var: this index is the second key).
-GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the airlocks sharing it; each leaves it in on_destroy()
+GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airlocks sharing it; each leaves it in on_destroy()
 
 /// Links this airlock both ways with every airlock that shares its closeOtherId.
 /obj/machinery/door/airlock/proc/join_close_group()
 	if(isnull(closeOtherId))
 		return
-	for(var/obj/machinery/door/airlock/other as anything in LAZYACCESS(GLOB.airlock_close_groups, closeOtherId))
+	for(var/obj/machinery/door/airlock/other as anything in slot_datums(LAZYACCESS(GLOB.airlock_close_groups, closeOtherId)))
 		rel_add(src, nameof(close_others), other)
 		rel_add(other, nameof(close_others), src)
-	LAZYADDASSOCLIST(GLOB.airlock_close_groups, closeOtherId, src)
+	LAZYADDASSOCLIST(GLOB.airlock_close_groups, closeOtherId, SLOT(src))
 
 /obj/machinery/door/airlock/on_destroy(force)
 	if(!isnull(closeOtherId))
-		LAZYREMOVEASSOC(GLOB.airlock_close_groups, closeOtherId, src)
+		LAZYREMOVEASSOC(GLOB.airlock_close_groups, closeOtherId, SLOT_KNOWN(src))
 	..()
 
 // Most doors will never be deconstructed over the course of a round, so as an optimization defer the creation of electronics until the airlock is
@@ -1218,8 +1282,7 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the airlocks sharing 
 /obj/structure/closet/airlock_crush(crush_damage)
 	..()
 	take_damage(crush_damage, BRUTE)
-	latent_materialize_all() // crushing reaches the contents (C5)
-	for(var/atom/movable/AM in contents_of(src)) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+	for(var/atom/movable/AM in contents_of(src))
 		AM.airlock_crush()
 	return TRUE
 
@@ -1263,6 +1326,8 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the airlocks sharing 
 /datum/cap_data/wires/airlock
 
 CAPABILITIES(/datum/cap_data/wires/airlock)
+	interface("WiresAirlock", state = nameof(GLOB.tgui_physical_state))
+	ui_shape(wires = list_of(row(seen_color = schema_text(), color_name = schema_text(), color = schema_text(), wire = nullable(schema_text()), cut = bool(), attached = bool())), status = list_of(schema_text()), id_tag = nullable(schema_text()), frequency = nullable(num()), min_freq = num(), max_freq = num())
 	op("set_id_tag", ui_act(), needs(req_wires_in_reach()),
 		asks(/datum/prompt/text, fields = list("title" = "ID Tag", "question" = "Enter a new ID tag", "default" = computed(PROC_REF(id_tag_now)), "max_len" = 60)),
 		then(PROC_REF(id_tag_answered)))
@@ -1277,7 +1342,7 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	var/obj/machinery/door/airlock/door = owner
 	var/datum/prompt/R = A.answer
 	if(istype(door) && R?.value)
-		keyed_set_id(door, nameof(/datum/embedded_program::id_tag), R.value) // re-links the keyed relations matching on it
+		keyed_set_id(door, nameof(door.id_tag), R.value) // re-links the keyed relations matching on it
 	return OP_OK
 
 /datum/cap_data/wires/airlock/proc/frequency_set(datum/act/op/A, freq)
@@ -1316,7 +1381,7 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 /// Reaching into a live door's wires shocks anyone but a silicon, instead.
 /obj/machinery/door/airlock/proc/wire_touch_shocks(datum/act/A)
 	var/datum/act/touch_wires/T = A
-	if(!issilicon(T.user) && electrified && shock(T.user, 100)) // ALLOW(silicon_entry): moved from the deleted airlock wire datum unchanged: a silicon reaches the wires window with no hand on a live wire
+	if(!T.user?.is_silicon_unit() && electrified && shock(T.user, 100))
 		return OP_REFUSED
 	return HOOK_DECLINE
 

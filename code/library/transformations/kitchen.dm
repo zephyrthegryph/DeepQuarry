@@ -9,7 +9,7 @@
 //   cook_time  how long a machine cooks it
 //
 // Selection (cooking_select) is the old select_recipe(): every rule of the appliance whose reagents, items and fruit hold is a candidate, the one with the most
-// terms wins, and a tie goes to the later rule in the list (the order the types are declared in). dq_xform_select_pin pins it.
+// terms wins, and a tie goes to the later rule in the list (the order the types are declared in). xform_select_pin pins it.
 //
 // A rule that does more than make its result overrides the owner's hooks: before_cook(container) and after_cook(container) around a machine's cooking,
 // make_food(container) to change what is made (call ..() to make the result, then fix up what it returns).
@@ -148,8 +148,7 @@ CAPABILITIES(/transformation/kitchen)
 		checklist = cook_items.Copy() // You should really trust Copy
 		if(istype(container, /obj/machinery))
 			var/obj/machinery/machine = container
-			machine.latent_materialize_all() // a walk needs real things (C5)
-			for(var/obj/O in ((machine.contents - (machine.component_parts || list())) - machine.circuit)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+			for(var/obj/O in machine.loose_contents())
 				if(istype(O,/obj/item/reagent_containers/food/snacks/grown))
 					continue // Fruit is handled in cooking_check_fruit().
 				var/found = FALSE

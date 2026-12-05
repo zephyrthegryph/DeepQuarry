@@ -6,7 +6,7 @@
 	dir = NORTH
 
 	icon_state = "doppler"
-	circuit = /obj/item/circuitboard/doppler_array
+	circuit = VARIANT(/obj/item/circuitboard/doppler_array)
 
 	var/list/detected_explosions
 
@@ -24,7 +24,7 @@
 	)
 
 /obj/machinery/doppler_array/proc/listen_for_explosions()
-	observe(OM_WORLD, /datum/notice/world_explosion, src, then(PROC_REF(sense_explosion)))
+	observe(WORLD_NOTICE_BUS, /datum/notice/world_explosion, src, then(PROC_REF(sense_explosion)))
 	add_trait(src, TRAIT_ALT_CLICK_BLOCKER, ROUNDSTART_TRAIT)
 
 MSG_DEF_SELF(doppler/needs_parts, "needs a rapid part exchange device")
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/doppler_array)
 	if(our_turf.Distance(epicenter) > 100)
 		return
 	atom_say("Explosive disturbance detected - Epicenter at: grid ([x0],[y0],[z0]). Epicenter radius: [devastation_range]. Outer radius: [heavy_impact_range]. Shockwave radius: [light_impact_range]. Temporal displacement of tachyons: [seconds_taken] seconds.")
-	PUBLISH_LEGACY(src, /datum/notice/machinery_explosion_detected, epicenter, devastation_range, heavy_impact_range, light_impact_range, seconds_taken)
+	PUBLISH(src, machinery_explosion_detected, epicenter = epicenter, devastation_range = devastation_range, heavy_impact_range = heavy_impact_range, light_impact_range = light_impact_range, seconds_taken = seconds_taken)
 	LAZYINITLIST(detected_explosions); add_detected_explosions(list(
 		list(
 			"index" = length(detected_explosions),

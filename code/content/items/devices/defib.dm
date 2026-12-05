@@ -13,6 +13,7 @@
 	var/obj/item/cell/bcell = null
 
 CAPABILITIES(/obj/item/defib_kit)
+	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(grid_screwdriver_held))))
 	setup(PROC_REF(tether_paddles))
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_handling(preserve = 1))
@@ -116,23 +117,6 @@ CAPABILITIES(/obj/item/defib_kit)
 	var/used = emag_target(paddles, 1, A.actor, A.held)
 	return (used != EMAG_DECLINED && used > 0) ? OP_OK : OP_DECLINE
 
-//checks that the base unit is in the correct slot to be used
-/obj/item/defib_kit/proc/slot_check()
-	var/mob/M = loc
-	if(!istype(M))
-		return 0 //not equipped
-
-	if(HAS_TAG(src, TAG_WEAR_BACK) && M.get_equipped_item(SLOT_ID_BACK) == src)
-		return 1
-	if(HAS_TAG(src, TAG_WEAR_BELT) && M.get_equipped_item(SLOT_ID_BELT) == src)
-		return 1
-	if(HAS_TAG(src, TAG_WEAR_BACK) && M.get_equipped_item(SLOT_ID_SUIT_STORAGE) == src)
-		return 1
-	if(HAS_TAG(src, TAG_WEAR_BELT) && M.get_equipped_item(SLOT_ID_SUIT_STORAGE) == src)
-		return 1
-
-	return 0
-
 /*
 	Base Unit Subtypes
 */
@@ -212,19 +196,17 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	if(cooldown)
 		look.state("[stem][wielded]_cooldown")
 
-/obj/item/shockpaddles/proc/can_use(mob/user, mob/M)
+/// Why `user` cannot use the paddles now, or null when they can. It never prints: the attack that asked shows the reason once.
+/obj/item/shockpaddles/proc/use_refusal(mob/user)
 	if(op_claimed(src))
-		return 0
+		return "\The [src] are already in use."
 	if(!check_charge(chargecost))
-		to_chat(user, span_warning("\The [src] doesn't have enough charge left to do that."))
-		return 0
+		return "\The [src] doesn't have enough charge left to do that."
 	if(!wielded && !isrobot(user))
-		to_chat(user, span_warning("You need to wield the paddles with both hands before you can use them on someone!"))
-		return 0
+		return "You need to wield the paddles with both hands before you can use them on someone!"
 	if(cooldown)
-		to_chat(user, span_warning("\The [src] are re-energizing!"))
-		return 0
-	return 1
+		return "\The [src] are re-energizing!"
+	return null
 
 //Checks for various conditions to see if the mob is revivable
 /obj/item/shockpaddles/proc/can_defib(mob/living/carbon/human/H) //This is checked before doing the defib operation
@@ -275,7 +257,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	else if(H.has_mutation(HUSK)) //Husked! Need to fix their husk status first.
 		return "buzzes, \"Resuscitation failed - Anatomical structure malformation detected. 'De-Husk' surgery required.\""
 
-	else if(!sparse_get_or(H, can_defib, 1)) //We can frankensurgery them! Let's tell the user.
+	else if(!STATE_GET(H, human_misc, can_defib)) //We can frankensurgery them! Let's tell the user.
 		return "buzzes, \"Resuscitation failed - Severe neurological deformation detected. Brain-stem reattachment surgery required.\""
 
 	var/bad_vital_organ = H.check_vital_organs() //CONTRARY to what you may think, your HEART AND LUNGS ARE NOT VITAL. Only the brain is. This is here in case a species has a special vital organ they need to survive in addiition to their brain.
@@ -344,14 +326,21 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	if(!istype(H) || stance == I_HURT)
 		return ..() //Do a regular attack. Harm intent shocking happens as a hit effect
 
-	if(can_use(user, H))
+	var/refusal = use_refusal(user)
+	if(refusal)
+		to_chat(user, span_warning(refusal))
+	else
 		do_revive(H, user)
 
 	return ITEM_INTERACT_SUCCESS
 
 //Since harm-intent now skips the delay for deliberate placement, you have to be able to hit them in combat in order to shock people.
 /obj/item/shockpaddles/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
-	if(ishuman(target) && can_use(user, target))
+	if(ishuman(target))
+		var/refusal = use_refusal(user)
+		if(refusal)
+			to_chat(user, span_warning(refusal))
+			return ..()
 		do_electrocute(target, user, hit_zone)
 
 		return 1
@@ -686,15 +675,6 @@ CAPABILITIES(/obj/item/shockpaddles/standalone)
 		set_fail_counter(new_fail)
 
 /* From the Bay port, this doesn't seem to have a sprite.
-/obj/item/shockpaddles/standalone/traitor
-	name = "defibrillator paddles"
-	desc = "A pair of unusual looking paddles powered by an experimental miniaturized reactor. It possesses both the ability to penetrate armor and to deliver powerful shocks."
-	icon = 'icons/obj/weapons.dmi'
-	icon_state = "defibpaddles0"
-	item_state = "defibpaddles0"
-	combat = 1
-	safety = 0
-	chargetime = (1 SECONDS)
 */
 
 //FBP Defibs

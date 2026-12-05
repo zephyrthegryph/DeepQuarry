@@ -11,15 +11,15 @@
 // previously showed inline previews now show a "(photo attached)" notice
 // instead. Wiring this up to TGUI assets is a follow-up.
 
-/datum/admins/proc/dq_open_newscaster_panel()
+/datum/admins/proc/open_newscaster_panel()
 	if(!owner()?.mob)
 		return
-	if(!dq_newscaster_panel)
-		rel_set(src, nameof(dq_newscaster_panel), new /datum/newscaster_panel(src))
-	dq_newscaster_panel.tgui_interact(owner().mob)
+	if(!newscaster_panel)
+		rel_set(src, nameof(newscaster_panel), new /datum/newscaster_panel(src))
+	newscaster_panel.tgui_interact(owner().mob)
 
 /datum/admins
-	var/datum/newscaster_panel/dq_newscaster_panel
+	var/datum/newscaster_panel/newscaster_panel
 
 /datum/newscaster_panel
 	var/datum/admins/holder
@@ -28,12 +28,13 @@
 	..()
 	rel_set(src, nameof(holder), owner_holder)
 
-// The admin holder owns this panel (dq_newscaster_panel); holder is a plain relation back.
+// The admin holder owns this panel (newscaster_panel); holder is a plain relation back.
 
 CAPABILITIES(/datum/newscaster_panel)
 	ref_one(nameof(holder), /datum/admins)
 	extend(TAG_UI, needs(req(PROC_REF(ui_gate), silent = TRUE)))
 	interface("AdminNewscaster", title = "Admin Newscaster", rights = R_ADMIN|R_EVENT)
+	ui_shape(screen = int(), signature = schema_text(), company_name = schema_text(), has_wanted = bool(), channel = nullable(row(ref = schema_text(), name = schema_text(), author = schema_text(), locked = bool(), censored = bool(), is_admin_channel = bool())), message = nullable(row(ref = schema_text(), title = schema_text(), body = schema_text(), author = schema_text(), time_stamp = schema_text(), has_image = bool())), channels = list_of(row(ref = schema_text(), name = schema_text(), author = schema_text(), locked = bool(), censored = bool(), is_admin_channel = bool())), channel_messages = list_of(row(ref = schema_text(), title = schema_text(), body = schema_text(), author = schema_text(), time_stamp = schema_text(), has_image = bool())), wanted_issue = nullable(row(author = schema_text(), body = schema_text(), backup_author = schema_text(), has_image = bool())))
 	op("set_screen", ui_act("set_screen", arg("screen", schema_text(4096))), then(PROC_REF(ui_act_set_screen)))
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("close", ui_act("close"), then(PROC_REF(ui_act_close)))

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A character's glow and emissive blocker now draw above the blockers of floor objects such as catwalks, so a catwalk's mesh is no longer punched into the character's glow on some tiles"

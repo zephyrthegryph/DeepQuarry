@@ -44,7 +44,7 @@
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/command/hop
 
 	starts_with = list(
-		/obj/item/clothing/under/rank/head_of_personnel,
+		VARIANT(/obj/item/clothing/under/rank/head_of_personnel),
 		/obj/item/clothing/under/dress/dress_hop,
 		/obj/item/clothing/under/dress/dress_hr,
 		/obj/item/clothing/under/lawyer/female,
@@ -53,21 +53,21 @@
 		/obj/item/clothing/under/lawyer/red,
 		/obj/item/clothing/under/lawyer/red/skirt,
 		/obj/item/clothing/under/lawyer/oldman,
-		/obj/item/clothing/under/rank/neo_hop,
-		/obj/item/clothing/under/rank/neo_hop_skirt,
-		/obj/item/clothing/under/rank/neo_hop_parade_masc,
-		/obj/item/clothing/under/rank/neo_hop_parade_fem,
-		/obj/item/clothing/under/rank/neo_hop_turtle,
-		/obj/item/clothing/under/rank/neo_hop_turtle_skirt,
+		VARIANT(/obj/item/clothing/under/rank/neo_hop),
+		VARIANT(/obj/item/clothing/under/rank/neo_hop_skirt),
+		VARIANT(/obj/item/clothing/under/rank/neo_hop_parade_masc),
+		VARIANT(/obj/item/clothing/under/rank/neo_hop_parade_fem),
+		VARIANT(/obj/item/clothing/under/rank/neo_hop_turtle),
+		VARIANT(/obj/item/clothing/under/rank/neo_hop_turtle_skirt),
 		/obj/item/clothing/under/rank/neo_gorka/command,
-		/obj/item/clothing/suit/storage/toggle/labcoat/neo_hopformal,
-		/obj/item/clothing/suit/storage/toggle/labcoat/neo_civ_dep,
-		/obj/item/clothing/shoes/brown,
+		VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_hopformal),
+		VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_civ_dep),
+		VARIANT(/obj/item/clothing/shoes/brown),
 		/obj/item/clothing/shoes/black,
 		/obj/item/clothing/shoes/laceup,
 		/obj/item/clothing/shoes/laceup/brown,
 		/obj/item/clothing/shoes/white,
-		/obj/item/clothing/under/rank/head_of_personnel_whimsy,
+		VARIANT(/obj/item/clothing/under/rank/head_of_personnel_whimsy),
 		/obj/item/clothing/head/caphat/hop,
 		/obj/item/clothing/under/suit_jacket/teal,
 		/obj/item/clothing/under/suit_jacket/teal/skirt,
@@ -80,7 +80,8 @@
 /obj/structure/closet/secure_closet/hos
 	name = "head of security's locker"
 	req_access = list(ACCESS_HOS)
-	storage_capacity = 2.6 * MOB_MEDIUM
+	grid_w = 8
+	grid_h = 7 // was 2.6 * MOB_MEDIUM storage units
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
 
 	starts_with = list(
@@ -102,7 +103,7 @@
 		/obj/item/shield/riot/tele,
 		/obj/item/storage/box/holobadge/hos,
 		/obj/item/clothing/accessory/badge/holo/hos,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/tool/crowbar/red,
 		/obj/item/storage/box/flashbangs,
 		/obj/item/storage/belt/security,
@@ -138,7 +139,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/hos)
 
 /obj/structure/closet/secure_closet/warden
 	name = "warden's locker"
-	storage_capacity = 42
+	grid_w = 8
+	grid_h = 6 // was 42 storage units
 	req_access = list(ACCESS_ARMORY)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/warden
 
@@ -170,7 +172,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/hos)
 		/obj/item/clothing/accessory/badge/holo/warden,
 		/obj/item/storage/box/flashbangs,
 		/obj/item/storage/belt/security,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/melee/baton/loaded,
 		/obj/item/gun/energy/gun,
 		/obj/item/cell/device/weapon,
@@ -216,7 +218,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/warden)
 		/obj/item/radio/headset/headset_sec,
 		/obj/item/storage/belt/security,
 		/obj/item/flash,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/grenade/flashbang,
 		/obj/item/melee/baton/loaded,
 		/obj/item/clothing/glasses/sunglasses/sechud,
@@ -337,11 +339,11 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/courtroom
 
 	starts_with = list(
-		/obj/item/clothing/shoes/brown,
+		VARIANT(/obj/item/clothing/shoes/brown),
 		/obj/item/paper/Court = 3,
 		/obj/item/pen,
 		/obj/item/clothing/suit/judgerobe,
-		/obj/item/clothing/head/powdered_wig,
+		VARIANT(/obj/item/clothing/head/powdered_wig),
 		/obj/item/storage/briefcase)
 
 
@@ -359,8 +361,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	name = "head of security's attire"
 	req_access = list(ACCESS_HOS)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
-	storage_capacity = 2.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 7 // was 2.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/head/helmet/HoS,
 		/obj/item/clothing/head/helmet/HoS/hat,
@@ -382,8 +384,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 		/obj/item/clothing/under/rank/neo_hos_parade_blue,
 		/obj/item/clothing/under/rank/neo_hos_parade_blue_fem,
 		/obj/item/clothing/under/rank/neo_gorka/hos,
-		/obj/item/clothing/suit/storage/toggle/labcoat/neo_hos_parade,
-		/obj/item/clothing/suit/storage/toggle/labcoat/neo_hosformal_blue,
+		VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_hos_parade),
+		VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_hosformal_blue),
 		/obj/item/clothing/suit/storage/vest/wardencoat/neo_armsco_trench,
 		/obj/item/clothing/head/helmet/HoS/hat/blue,
 		/obj/item/clothing/head/helmet/dermal,
@@ -401,21 +403,21 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 		/obj/item/clothing/mask/gas/half,
 		/obj/item/clothing/head/helmet/HoS/hat/red,
 		/obj/item/clothing/suit/storage/vest/hoscoat/neo_hos_parade_jacket,
-		/obj/item/clothing/accessory/poncho/roles/cloak/neo_pcloak)
+		VARIANT(/obj/item/clothing/accessory/poncho/roles/cloak/neo_pcloak))
 
 /obj/structure/closet/secure_closet/hos2
 	name = "head of security's gear"
 	req_access = list(ACCESS_HOS)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
-	storage_capacity = 2.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 7 // was 2.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/cartridge/hos,
 		/obj/item/taperoll/police,
 		/obj/item/shield/riot/tele,
 		/obj/item/storage/box/holobadge/hos,
 		/obj/item/clothing/accessory/badge/holo/hos,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/tool/crowbar/red,
 		/obj/item/storage/box/flashbangs,
 		/obj/item/flash,
@@ -440,8 +442,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	name = "NanoTrasen security officer's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/security
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/suit/storage/vest/nanotrasen,
 		/obj/item/clothing/head/helmet,
@@ -451,7 +453,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 		/obj/item/radio/headset/earbud/headset_sec,
 		/obj/item/storage/belt/security,
 		/obj/item/flash,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/grenade/flashbang,
 		/obj/item/melee/baton/loaded,
 		/obj/item/clothing/glasses/sunglasses/sechud,
@@ -486,8 +488,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_security)
 	name = "NanoTrasen commander's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/commander
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/head/helmet/HoS,
 		/obj/item/clothing/suit/storage/vest/hos,
@@ -506,7 +508,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_security)
 		/obj/item/shield/riot/tele,
 		/obj/item/storage/box/holobadge/hos,
 		/obj/item/clothing/accessory/badge/holo/hos,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/tool/crowbar/red,
 		/obj/item/storage/box/flashbangs,
 		/obj/item/storage/belt/security,
@@ -540,8 +542,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_commander)
 	name = "NanoTrasen warden's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/warden
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/suit/storage/vest/warden,
 		/obj/item/clothing/under/nanotrasen/security/warden,
@@ -557,7 +559,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_commander)
 		/obj/item/clothing/accessory/badge/holo/warden,
 		/obj/item/storage/box/flashbangs,
 		/obj/item/storage/belt/security,
-		/obj/item/reagent_containers/spray/pepper,
+		VARIANT(/obj/item/reagent_containers/spray/pepper),
 		/obj/item/melee/baton/loaded,
 		/obj/item/gun/energy/gun,
 		/obj/item/cell/device/weapon,

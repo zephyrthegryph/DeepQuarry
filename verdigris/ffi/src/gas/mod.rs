@@ -9,12 +9,12 @@
 //! (`rust_architecture.md` §8.5 step 6); this module is the first slice.
 
 mod binds;
-pub(crate) use binds::take_observations;
 pub(crate) mod mix;
 mod parser;
 
 use std::cell::Cell;
 
+use crate::held::{Held, HeldRead};
 use byondapi::prelude::*;
 use eyre::{Context, Result, bail, eyre};
 use vg_core::field::{FieldConfig, FieldKey, FieldKind, Geom, Side};
@@ -114,7 +114,7 @@ std::thread_local! {
     /// The DM `/datum/gas_reaction` for each reaction id (the registry,
     /// `vg_gas::gate`, holds only its requirements). Reactions run in DM
     /// (`react_by_id`'s callback), so the live references are FFI state.
-    static REACTION_VALUES: std::cell::RefCell<std::collections::HashMap<u64, ByondValue>> =
+    static REACTION_VALUES: std::cell::RefCell<std::collections::HashMap<u64, Held>> =
         std::cell::RefCell::default();
 }
 
@@ -132,7 +132,8 @@ fn react_by_id(id: u64, src: ByondValue, holder: ByondValue) -> Result<ByondValu
             .get(&id)
             .ok_or_else(|| eyre!("Reaction with invalid id"))?;
         reaction
-            .call_id(byond_string!("react"), &[src, holder])
+            .held_call_id(byond_string!("react"), &[src, holder])
+            .map(Held::leak) // the reply goes straight back to DM, which owns it from here
             .wrap_err("calling byond side react in react_by_id")
     })
 }
@@ -141,13 +142,13 @@ fn react_by_id(id: u64, src: ByondValue, holder: ByondValue) -> Result<ByondValu
 /// first, caching each live reaction reference for [`react_by_id`].
 fn load_reactions() -> Result<()> {
     let gas_reactions = ByondValue::new_global_ref()
-        .read_var_id(byond_string!("SSair"))
+        .held_var_id(byond_string!("SSair"))
         .wrap_err("load_reactions: couldn't read global SSair")?
-        .read_var_id(byond_string!("gas_reactions"))
+        .held_var_id(byond_string!("gas_reactions"))
         .wrap_err("load_reactions: SSair has no gas_reactions var")?;
     let mut table: Vec<(f32, Requirement)> = Vec::new();
-    for (reaction, _) in gas_reactions
-        .iter()
+    for reaction in gas_reactions
+        .held_list()
         .wrap_err("load_reactions: SSair.gas_reactions is not a list")?
     {
         let priority = reaction
@@ -163,24 +164,20 @@ fn load_reactions() -> Result<()> {
             state.finish()
         };
         let Some(reqs) = reaction
-            .read_var_id(byond_string!("min_requirements"))
+            .held_var_id(byond_string!("min_requirements"))
             .ok()
-            .filter(ByondValue::is_list)
+            .filter(|v| v.is_list())
         else {
             return Err(eyre!(
                 "Reaction {string_id} doesn't have a gas requirements list!"
             ));
         };
-        let read = |key: &str| {
-            reqs.read_list_index(key)
-                .ok()
-                .and_then(|v| v.get_number().ok())
-        };
+        let read = |key: &str| reqs.held_index(key).ok().and_then(|v| v.get_number().ok());
         let gases = (0..gas::GAS_COUNT)
             .filter_map(|i| {
                 Some((
                     i,
-                    reqs.read_list_index(gas::gas_path(i)?)
+                    reqs.held_index(gas::gas_path(i)?)
                         .and_then(|v| v.get_number())
                         .ok()?,
                 ))
@@ -219,7 +216,7 @@ fn load_reactions() -> Result<()> {
 /// are Rust's own (`gas/ids.rs`); DM only supplies the data it declares.
 #[auxmacros::bind("/proc/auxtools_atmos_init")]
 fn hook_init(rows: ByondValue) -> Result<ByondValue> {
-    let rows = rows.get_list_values()?;
+    let rows = rows.held_list()?;
     if rows.len() != gas::GAS_COUNT {
         bail!(
             "gas registry needs one row per gas id ({} of {})",
@@ -231,7 +228,7 @@ fn hook_init(rows: ByondValue) -> Result<ByondValue> {
     for (idx, row) in rows.iter().enumerate() {
         let path = vg_gas::gas::ids::GAS_PATHS[idx];
         let values = row
-            .get_list_values()
+            .held_list()
             .map_err(|_| eyre!("{path} has no registry row"))?;
         let number = |i: usize| values.get(i).and_then(|v| v.get_number().ok());
         let specific_heat = number(0).ok_or_else(|| eyre!("{path}: no specific heat"))?;
@@ -286,7 +283,7 @@ fn react_hook(src: ByondValue, holder: ByondValue) -> Result<ByondValue> {
 #[auxmacros::bind("/proc/vg_turf_of")]
 fn turf_of(cell: ByondValue) -> Result<ByondValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let c = cell.get_number()? as u32;
+    let c = crate::arg::whole(&cell, "cell")?;
     Ok(ByondValue::new_ref(ValueType::Turf, c))
 }
 
@@ -343,6 +340,7 @@ pub(crate) fn register(b: &mut WorldBuilder) -> FieldKey<TurfGas> {
 pub(crate) fn install(key: FieldKey<TurfGas>) {
     TURF.with(|t| t.set(Some(key)));
     mix::reset_watches();
+    crate::sense::reset();
 }
 
 pub(crate) fn turf_key() -> Result<FieldKey<TurfGas>> {
@@ -361,6 +359,20 @@ fn geom_of(w: &World, key: FieldKey<TurfGas>, cell: u32) -> Geom {
 pub(crate) fn turf_read(w: &World, key: FieldKey<TurfGas>, cell: u32) -> Option<(GasCell, Geom)> {
     let g = w.sim().port_ref(key.geometry).read(cell)?;
     Some((w.read_cell(key, cell)?, g))
+}
+
+/// Submits a command to a turf's gas cell. Space and immutable air (a reservoir with no planet atmosphere) are never
+/// changed: a `Delta` for one is dropped here, where the geometry is known, and the cell stays the default vacuum value.
+/// Returns whether the command was submitted.
+pub(crate) fn submit_turf(w: &mut World, key: FieldKey<TurfGas>, cell: u32, cmd: GasCmd) -> bool {
+    if let GasCmd::Delta(_) = cmd {
+        if let Some((value, geom)) = turf_read(w, key, cell) {
+            if value.immutable_in(&geom) {
+                return false;
+            }
+        }
+    }
+    w.submit_cell(key, cell, cmd).is_ok()
 }
 
 /// Whether `cell` is inside the grid.
@@ -452,7 +464,7 @@ pub(crate) fn turf_device_probe(w: &World, cell: u32) -> Option<(PipeGas, f64)> 
     } else {
         CELL_VOLUME
     };
-    let mix = mix::mixture_of_cell(&c, volume);
+    let mix = mix::mixture_of_cell(&c, volume, c.immutable_in(&g));
     Some((
         PipeGas::from_amounts(&mix::amounts_of(&mix), mix.get_temperature()),
         f64::from(volume),
@@ -495,7 +507,7 @@ pub(crate) fn turf_device_apply(w: &mut World, cell: u32, before: &PipeGas, afte
         *o = x - y;
     }
     if d.iter().any(|v| *v != 0.0) {
-        let _ = w.submit_cell(key, cell, GasCmd::Delta(d));
+        submit_turf(w, key, cell, GasCmd::Delta(d));
     }
 }
 
@@ -505,7 +517,7 @@ pub(crate) fn turf_device_apply(w: &mut World, cell: u32, before: &PipeGas, afte
 fn set_z_links(links: ByondValue) -> Result<ByondValue> {
     // get_list_values, not iter(): iter() indexes the list by each item.
     let links = links
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(|v| v.get_number().unwrap_or(0.0) as u8)
         .collect::<Vec<_>>();
@@ -554,7 +566,10 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
         // turf's own datum is re-stamped, so the turf can register again; a turf
         // whose datum names this cell with an old stamp (a replaced turf's
         // leftover) may not unregister the new owner's cell.
-        let air = src.read_var_id(byond_string!("air")).ok().filter(|a| !a.is_null());
+        let air = src
+            .held_var_id(byond_string!("_air"))
+            .ok()
+            .filter(|a| !a.is_null());
         let named = air
             .as_ref()
             .and_then(|a| MixRef::of_unchecked(a).ok())
@@ -564,7 +579,7 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
         }
         mix::bump_turf_generation(cell);
         if let Some(mut a) = air.filter(|_| named.is_some()) {
-            MixRef::Turf(cell).store(&mut a)?;
+            MixRef::Turf(cell).store(&mut a.raw())?;
         }
         with_world(|w| {
             unregister_cell(w, key, cell);
@@ -574,11 +589,12 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
     if flag < 0 || is_set(src.read_number_id(byond_string!("blocks_air"))) {
         return unregister();
     }
-    let Ok(mut air) = src.read_var_id(byond_string!("air")) else {
+    let Ok(mut air) = src.held_var_id(byond_string!("_air")) else {
         return Ok(());
     };
     if air.is_null() {
-        return unregister();
+        // No datum yet (made on first read, turf_air()): the cell starts from the turf's air template, which stays DM's.
+        return register_from_template(src, cell, key, mask);
     }
     let planet = is_set(src.read_number_id(byond_string!("planetary_atmos")));
     let planet_key = || {
@@ -613,7 +629,6 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
     mix::bump_turf_generation(cell);
     let mut value = mix::cell_of_mixture(&mix);
     if mix.is_immutable() || is_set(src.read_number_id(byond_string!("immutable_atmos"))) {
-        value.flags |= vg_gas::cell::flags::IMMUTABLE;
         // Shared vacuum: the datum stays main-owned.
         return with_world(|w| {
             register_cell(w, key, cell, value, mix.volume, true, mask);
@@ -628,11 +643,108 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
         Ok(())
     })?;
     if let MixRef::Main(slot) = r {
-        // Watches armed on the pre-registration slot follow the gas to its cell.
-        mix::free_into_turf(slot, cell);
+        mix::free_into_turf(slot);
     }
-    MixRef::Turf(cell).store(&mut air)?;
+    MixRef::Turf(cell).store(&mut air.raw())?;
     Ok(())
+}
+
+thread_local! {
+    /// The air templates already asked for, by (turf type, initial_gas_mix string id, initial_temperature bits): a lazily
+    /// aired turf costs one DM call per distinct template, not one per turf.
+    static AIR_TEMPLATES: std::cell::RefCell<std::collections::HashMap<(u32, u32, u32), Held>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The mixture a turf without an air datum starts its cell from: `turf.air_template()`, cached per template key.
+fn air_template(src: &ByondValue) -> Result<ByondValue> {
+    let type_id = src
+        .held_var_id(byond_string!("type"))
+        .map(|t| unsafe { t.0.data.ref_ })
+        .unwrap_or(0);
+    let gas = src
+        .held_var_id(byond_string!("initial_gas_mix"))
+        .and_then(|g| g.get_strid())
+        .unwrap_or(0);
+    let temperature = src
+        .read_number_id(byond_string!("initial_temperature"))
+        .unwrap_or(0.0)
+        .to_bits();
+    let k = (type_id, gas, temperature);
+    if let Some(t) = AIR_TEMPLATES.with_borrow(|m| m.get(&k).map(Held::raw)) {
+        return Ok(t);
+    }
+    let template = src.held_call_id(byond_string!("air_template"), &[])?;
+    if template.is_null() {
+        return Ok(template.leak()); // null owns nothing
+    }
+    // The cache keeps the one reference per template for the life of the round: it is the owner, the callers borrow.
+    let borrowed = template.raw();
+    AIR_TEMPLATES.with_borrow_mut(|m| m.insert(k, template));
+    Ok(borrowed)
+}
+
+/// Registers a turf that has no air datum: its cell takes the template's gas. The template is DM's (shared by every
+/// turf of its kind), so nothing is moved or stamped; the turf's own datum, when something reads it, is bound to the
+/// cell then (`hook_bind_turf_air`).
+fn register_from_template(
+    src: ByondValue,
+    cell: u32,
+    key: FieldKey<TurfGas>,
+    mask: Option<u8>,
+) -> Result<()> {
+    let template = air_template(&src)?;
+    if template.is_null() {
+        return Ok(());
+    }
+    let r = MixRef::of(&template)?;
+    let Some(mix) = mix::load(r) else {
+        bail!("turf air template has no gas mixture ({r:?})");
+    };
+    mix::bump_turf_generation(cell);
+    let mut value = mix::cell_of_mixture(&mix);
+    let immutable =
+        mix.is_immutable() || is_set(src.read_number_id(byond_string!("immutable_atmos")));
+    let planet = is_set(src.read_number_id(byond_string!("planetary_atmos")));
+    if planet && !immutable {
+        let gas = src
+            .read_string_id(byond_string!("initial_gas_mix"))
+            .unwrap_or_default();
+        value.planet = vg_gas::planet::planet_id(&gas, value);
+    }
+    with_world(|w| {
+        register_cell(w, key, cell, value, mix.volume, immutable || planet, mask);
+        Ok(())
+    })
+}
+
+/// Binds a turf's newly made air datum to the turf's field cell (DM's turf_air(), on the first read after the turf
+/// registered): the datum's own arena slot is freed and the datum becomes a handle to the cell. Args: (turf, datum).
+/// Returns: TRUE when bound, FALSE when the turf has no cell (not registered yet: the datum keeps its own gas, and
+/// registration moves it into the cell as before).
+#[auxmacros::bind("/proc/_air_bind_turf_air")]
+fn hook_bind_turf_air(turf: ByondValue, datum: ByondValue) -> Result<ByondValue> {
+    let cell = turf.get_ref()?;
+    let key = turf_key()?;
+    let geom = with_world(|w| Ok(turf_read(w, key, cell).map(|(_, g)| g)))?;
+    let Some(geom) = geom.filter(Geom::is_node) else {
+        return Ok(false.into());
+    };
+    // A reservoir cell (space, immutable or planetary air) under a turf that holds its own air belongs to the turf this one replaced: a map
+    // load puts its turfs over a level's registered space without unregistering it (load_new_z() onto a level increment_max_z() registered
+    // whole). Bound to it, the turf's new datum would lose its gas and every write to it would be dropped as to vacuum. Refused here, the datum
+    // keeps its own gas and the turf's registration (update_air_ref()) moves it into the cell with the turf's own kind.
+    let own_reservoir = is_set(turf.read_number_id(byond_string!("immutable_atmos")))
+        || is_set(turf.read_number_id(byond_string!("planetary_atmos")));
+    if geom.reservoir && !own_reservoir {
+        return Ok(false.into());
+    }
+    let mut datum = datum;
+    if let Ok(MixRef::Main(slot)) = MixRef::of(&datum) {
+        mix::free(slot);
+    }
+    MixRef::Turf(cell).store(&mut datum)?;
+    Ok(true.into())
 }
 
 /// Args: (flag, mask). Registers (flag >= 0) or removes (flag < 0) this
@@ -641,7 +753,11 @@ fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
 /// initial_gas_mix.
 #[auxmacros::bind("/turf/proc/update_air_ref")]
 fn hook_register_turf(src: ByondValue, flag: ByondValue, mask: ByondValue) -> Result<ByondValue> {
-    register_turf(src, flag.get_number()? as i32, mask_from_value(&mask))?;
+    register_turf(
+        src,
+        crate::arg::signed(&flag, "flag")?,
+        mask_from_value(&mask),
+    )?;
     Ok(ByondValue::null())
 }
 
@@ -649,15 +765,211 @@ fn hook_register_turf(src: ByondValue, flag: ByondValue, mask: ByondValue) -> Re
 /// where `turfs` is an assoc list of turf -> air-block mask.
 #[auxmacros::bind("/proc/_auxmos_register_turfs_bulk")]
 fn hook_register_turfs_bulk(list: ByondValue, flag: ByondValue) -> Result<ByondValue> {
-    let flag = flag.get_number()? as i32;
-    let rows = list.iter()?.collect::<Vec<_>>();
+    let flag = crate::arg::signed(&flag, "flag")?;
+    let rows = list.held_pairs()?;
     with_bulk(|| {
-        for (turf, mask) in rows {
-            register_turf(turf, flag, mask_from_value(&mask))?;
+        for (turf, mask) in &rows {
+            register_turf(**turf, flag, mask_from_value(mask))?;
         }
         Ok(())
     })?;
     Ok(ByondValue::null())
+}
+
+/// The `can_atmos_pass` values (`ATMOS_PASS_*`, code/defines/content/atmospherics_linda/atmos_core.dm).
+const ATMOS_PASS_NO: f32 = 0.0;
+const ATMOS_PASS_PROC: f32 = -1.0;
+const ATMOS_PASS_DENSITY: f32 = -2.0;
+/// The DOWN face bit of an air-block mask (BYOND's DOWN direction).
+const FACE_DOWN: u8 = 32;
+
+/// One turf's round-start row: its air cell, its air-block mask, its solid-heat cell.
+struct BootTurf {
+    turf: ByondValue,
+    cell: u32,
+    mask: u8,
+    heat_kind: i32,
+    capacity: f32,
+    conductivity: f32,
+    temperature: f32,
+    has_air: bool,
+}
+
+/// Reads one turf's round-start row, or `None` when it carries no air (`init_air` off, not an open turf, or an airless
+/// non-blocking tile). The air-block mask is what `/turf/open/air_block_mask()` computes, except for the faces that an
+/// object asking its own `can_atmos_pass()` blocks: `asks` is set and DM adds those.
+fn boot_turf(turf: ByondValue, asks: &mut bool) -> Option<BootTurf> {
+    if !is_set(turf.read_number_id(byond_string!("init_air"))) {
+        return None;
+    }
+    // Only the presence of `_air` is read: a turf with no datum yet registers from its air template (register_from_template).
+    let has_air_var = turf.held_var_id(byond_string!("_air")).is_ok(); // only open turfs carry `_air`
+    if !has_air_var {
+        return None;
+    }
+    let blocks = is_set(turf.read_number_id(byond_string!("blocks_air")));
+    let mut mask = 0u8;
+    if blocks {
+        mask = AIR_BLOCK_ALL;
+    } else {
+        // Air crosses a z-boundary only through a hole: a turf's floor (its DOWN face) is open only when the turf is
+        // openspace (`air_z_open`); its UP face is the floor of the turf above, which that turf blocks.
+        if !is_set(turf.read_number_id(byond_string!("air_z_open"))) {
+            mask |= FACE_DOWN;
+        }
+        // Every element read out of the contents list is a persistent reference the `Held` releases on drop (a
+        // map-placed lattice kept one reference a `new` one did not).
+        if let Ok(contents_list) = turf.held_var_id(byond_string!("contents")) {
+            let contents = contents_list.held_list().unwrap_or_default();
+            for thing in &contents {
+                if mask != AIR_BLOCK_ALL && thing.get_type() == ValueType::Obj as u8 {
+                    // Destroyed but not yet collected: it no longer seals anything.
+                    let destroyed = thing
+                        .held_var_id(byond_string!("gc_destroyed"))
+                        .is_ok_and(|g| !g.is_null());
+                    if !destroyed {
+                        let pass = thing
+                            .read_number_id(byond_string!("can_atmos_pass"))
+                            .unwrap_or(1.0);
+                        if pass == ATMOS_PASS_NO
+                            || (pass == ATMOS_PASS_DENSITY
+                                && is_set(thing.read_number_id(byond_string!("density"))))
+                        {
+                            mask = AIR_BLOCK_ALL;
+                        } else if pass == ATMOS_PASS_PROC {
+                            *asks = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let immutable = is_set(turf.read_number_id(byond_string!("immutable_atmos")));
+    let heat_kind = if is_set(turf.read_number_id(byond_string!("heat_space_cell"))) {
+        crate::heat::HEAT_CELL_SPACE
+    } else if immutable {
+        crate::heat::HEAT_CELL_PLANET
+    } else {
+        crate::heat::HEAT_CELL_SOLID
+    };
+    Some(BootTurf {
+        cell: turf.get_ref().ok()?,
+        turf,
+        mask,
+        heat_kind,
+        capacity: turf
+            .read_number_id(byond_string!("heat_capacity"))
+            .unwrap_or(1.0),
+        conductivity: turf
+            .read_number_id(byond_string!("thermal_conductivity"))
+            .unwrap_or(0.05),
+        temperature: turf
+            .read_number_id(byond_string!("initial_temperature"))
+            .unwrap_or(293.15),
+        has_air: !blocks,
+    })
+}
+
+/// Round-start turf air and heat for the whole map in one call: every turf's air cell, air-block mask (with the z rule)
+/// and solid-heat cell, read and registered here instead of a DM loop calling three procs per turf. Args: (max_x,
+/// max_y, max_z). Returns the turfs holding an object that decides air passage in a proc (`ATMOS_PASS_PROC`: windows,
+/// doors, firedoors): DM asks those objects and republishes their masks. byondapi reads are main-thread only, so the
+/// reads are serial; each field's cells are written in one bulk pass.
+#[auxmacros::bind("/proc/_air_register_world_turfs")]
+fn hook_register_world_turfs(
+    max_x: ByondValue,
+    max_y: ByondValue,
+    max_z: ByondValue,
+) -> Result<ByondValue> {
+    let count = crate::arg::whole(&max_x, "max_x")?
+        .checked_mul(crate::arg::whole(&max_y, "max_y")?)
+        .and_then(|n| n.checked_mul(crate::arg::whole(&max_z, "max_z").ok()?))
+        .ok_or_else(|| eyre!("world turf count overflows"))?;
+    register_turf_ids(0..count)
+}
+
+/// Registers one z-level's turfs in one call, as `hook_register_world_turfs` does for the map: a level made after the
+/// atmos core started (`/world/proc/increment_max_z()`), whose turfs skip their own registration while it is made. Args:
+/// (z, max_x, max_y). Returns the turfs DM must ask for air passage.
+#[auxmacros::bind("/proc/_air_register_level_turfs")]
+fn hook_register_level_turfs(
+    z: ByondValue,
+    max_x: ByondValue,
+    max_y: ByondValue,
+) -> Result<ByondValue> {
+    let (z, level) = (
+        crate::arg::whole(&z, "z")?,
+        crate::arg::whole(&max_x, "max_x")?
+            .checked_mul(crate::arg::whole(&max_y, "max_y")?)
+            .ok_or_else(|| eyre!("level turf count overflows"))?,
+    );
+    register_turf_ids(level * (z.max(1) - 1)..level * z.max(1))
+}
+
+/// One turf made after the map loaded, as [`register_turf_ids`] does a level's: its air cell, air-block mask (the z rule from
+/// `air_z_open`) and solid-heat cell, read and registered in one call instead of the DM chain (`update_air_ref()`,
+/// `air_block_mask()`, `zAirOut()`/`zAirIn()`, `update_heat_cell()`, `thermal_properties()`). Returns 1 when registered, 0 when
+/// an object on it decides air passage in a proc (DM registers it the long way), -1 when it carries no air.
+#[auxmacros::bind("/proc/_air_register_one_turf")]
+fn hook_register_one_turf(turf: ByondValue) -> Result<ByondValue> {
+    let mut asks = false;
+    let Some(row) = boot_turf(turf, &mut asks) else {
+        return Ok((-1.0f32).into());
+    };
+    if asks && row.mask != AIR_BLOCK_ALL {
+        return Ok(0.0f32.into());
+    }
+    register_turf(row.turf, i32::from(DM_SIMULATION_ANY), Some(row.mask))?;
+    crate::heat::set_turf(
+        crate::heat::field()?,
+        row.cell,
+        row.heat_kind,
+        row.capacity,
+        row.conductivity,
+        vg_heat::consts::DEFAULT_EMISSIVITY,
+        row.temperature,
+        row.has_air,
+    )?;
+    Ok(1.0f32.into())
+}
+
+/// Registers the turfs with these ref ids (air cell, mask, solid-heat cell) and returns the ones DM must ask for air passage.
+fn register_turf_ids(ids: std::ops::Range<u32>) -> Result<ByondValue> {
+    let mut rows = Vec::new();
+    let mut asking = Vec::new();
+    for id in ids {
+        let turf = ByondValue::new_ref(ValueType::Turf, id);
+        let mut asks = false;
+        if let Some(row) = boot_turf(turf, &mut asks) {
+            if asks && row.mask != AIR_BLOCK_ALL {
+                asking.push(row.turf);
+            }
+            rows.push(row);
+        }
+    }
+    with_bulk(|| {
+        for row in &rows {
+            register_turf(row.turf, i32::from(DM_SIMULATION_ANY), Some(row.mask))?;
+        }
+        Ok(())
+    })?;
+    let field = crate::heat::field()?;
+    crate::heat::with_bulk(field, || {
+        for row in &rows {
+            crate::heat::set_turf(
+                field,
+                row.cell,
+                row.heat_kind,
+                row.capacity,
+                row.conductivity,
+                vg_heat::consts::DEFAULT_EMISSIVITY,
+                row.temperature,
+                row.has_air,
+            )?;
+        }
+        Ok(())
+    })?;
+    Ok(crate::held::hand_list(&asking)?)
 }
 
 /// Turf gas rows buffered by a bulk bind ([`with_bulk`]).
@@ -702,12 +1014,13 @@ fn hook_air_revision(src: ByondValue) -> Result<ByondValue> {
     Ok(((rev & 0x00FF_FFFF) as f32).into())
 }
 
-fn turf_list(cells: Vec<u32>) -> Result<ByondValue> {
+/// A new list of turfs, owned: the caller hands it to DM with `leak()` or writes it into another list and lets it drop.
+fn turf_list(cells: Vec<u32>) -> Result<Held> {
     let items = cells
         .into_iter()
         .map(|c| ByondValue::new_ref(ValueType::Turf, c))
         .collect::<Vec<_>>();
-    let list = ByondValue::new_list()?;
+    let list = Held::new_list()?;
     list.write_list(&items)?;
     Ok(list)
 }
@@ -716,14 +1029,14 @@ fn turf_list(cells: Vec<u32>) -> Result<ByondValue> {
 #[auxmacros::bind("/proc/atmos_adjacent_turfs")]
 fn atmos_adjacent_turfs(turf: ByondValue) -> Result<ByondValue> {
     let cell = turf.get_ref()?;
-    turf_list(with_world(|w| Ok(open_neighbors(w, turf_key()?, cell)))?)
+    Ok(turf_list(with_world(|w| Ok(open_neighbors(w, turf_key()?, cell)))?)?.leak())
 }
 
 /// Batched form of `atmos_adjacent_turfs`: a list of lists, one per turf.
 #[auxmacros::bind("/proc/atmos_adjacent_turfs_bulk")]
 fn atmos_adjacent_turfs_bulk(turfs: ByondValue) -> Result<ByondValue> {
     let cells = turfs
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(ByondValue::get_ref)
         .collect::<Result<Vec<_>, _>>()?;
@@ -734,13 +1047,13 @@ fn atmos_adjacent_turfs_bulk(turfs: ByondValue) -> Result<ByondValue> {
             .map(|&c| open_neighbors(w, key, c))
             .collect::<Vec<_>>())
     })?;
-    let out = lists
+    let inner = lists
         .into_iter()
         .map(turf_list)
         .collect::<Result<Vec<_>>>()?;
-    let list = ByondValue::new_list()?;
-    list.write_list(&out)?;
-    Ok(list)
+    // The outer list takes its own reference to each inner list; ours are released when `inner` drops.
+    let out = inner.iter().map(Held::raw).collect::<Vec<_>>();
+    Ok(crate::held::hand_list(&out)?)
 }
 
 /// Returns: the direction bits (NORTH..DOWN) across which this turf shares air.
@@ -757,7 +1070,7 @@ fn atmos_open_dirs(turf: ByondValue) -> Result<ByondValue> {
     Ok(f32::from(bits).into())
 }
 
-/// Diagnostic: list(registered, mask, z-level links, zero-based z).
+/// Diagnostic: list(registered, mask, z-level links, zero-based z, reservoir: the cell holds immutable or planetary air).
 #[auxmacros::bind("/proc/atmos_cell_info")]
 fn atmos_cell_info(turf: ByondValue) -> Result<ByondValue> {
     let cell = turf.get_ref()?;
@@ -774,6 +1087,7 @@ fn atmos_cell_info(turf: ByondValue) -> Result<ByondValue> {
             f32::from(grid.blocked(BlockKind::Air, cell).0),
             f32::from(links),
             (cell / grid.dims().layer_len()) as f32,
+            f32::from(u8::from(geom_of(w, key, cell).reservoir)),
         ])
     })?;
     crate::world::list(info)
@@ -795,12 +1109,19 @@ fn atmos_turfs_share(first: ByondValue, second: ByondValue) -> Result<ByondValue
 #[auxmacros::bind("/proc/_auxmos_topology_matches")]
 fn topology_matches(src: ByondValue) -> Result<ByondValue> {
     let cell = src.get_ref()?;
-    let r = MixRef::of(&src.read_var_id(byond_string!("air"))?).ok();
+    let r = src
+        .held_var_id(byond_string!("_air"))
+        .ok()
+        .filter(|a| !a.is_null())
+        .and_then(|a| MixRef::of(&a).ok());
     let matches = with_world(|w| {
         let Some((value, geom)) = turf_read(w, turf_key()?, cell) else {
             return Ok(false);
         };
-        Ok((r == Some(MixRef::Turf(cell)) || value.is_immutable()) && geom.is_node())
+        Ok(
+            (r.is_none() || r == Some(MixRef::Turf(cell)) || value.immutable_in(&geom))
+                && geom.is_node(),
+        )
     })?;
     Ok(matches.into())
 }
@@ -917,6 +1238,19 @@ impl DomainRegistry for GasDomain {
 
     fn unwatch(&mut self, port: u8, id: WatchId) {
         mix::unwatch(port, id);
+    }
+
+    fn add_entry(
+        &mut self,
+        port: u8,
+        id: WatchId,
+        entry: vg_core::watch::SetEntry,
+    ) -> std::result::Result<(), String> {
+        mix::add_entry(port, id, entry).map_err(|e| e.to_string())
+    }
+
+    fn remove_entry(&mut self, port: u8, id: WatchId, payload: u32) {
+        mix::remove_entry(port, id, payload);
     }
 
     fn take_wakes(&mut self, out: &mut Vec<Wake>) {

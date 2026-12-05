@@ -8,23 +8,29 @@
 mod abi;
 mod adjacency;
 pub mod allocator;
+pub mod arg;
 mod bulk;
 mod chem;
+mod corners;
 pub mod entity;
 pub mod frame;
 mod gas;
+pub use auxcallback::held;
 mod heat;
 mod heat_net;
 mod heat_regulator;
 mod jobs;
 mod layout;
 mod lifecycle;
+mod log_writer;
 mod metrics;
 mod pipes;
 mod power;
 pub mod propagate;
 pub mod registry;
 mod sched;
+pub mod sense;
+mod sight;
 pub mod world;
 
 #[cfg(test)]

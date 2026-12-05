@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Your own mob's menu-only powers and settings (blob, borer, leech, demon, slime, AI, pAI, borg, sleep, look up, give, hide headset, pull punches and the rest) are Abilities tab buttons with keybindings of their own; settings sit in a General section, and powers you do not have are not listed."
+  - qol: "An animal's digestion and gurgle toggles and a swoopie's settings are actions in the Inspect tab instead of verbs."
+  - bugfix: "The interaction menu no longer lists another mob's own verbs as things to do to it."
+  - bugfix: "Another player can no longer break a cyborg's restraining bolt, refill its extinguishers or hand a golem its spells from the menu."

@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/storage/wallet/casino)
 		/obj/item/storage/pill_bottle/dice,
 		/obj/item/storage/pill_bottle/dice_nerd,
 		/obj/item/storage/dicecup/loaded)))
-	op("casino_toggle_design_effect", menu(), label("Toggle design"), needs(carried()), then(PROC_REF(casino_toggle_design_effect)))
+	op("casino_toggle_design_effect", menu(button = "Toggle design"), label("Toggle design"), needs(carried()), then(PROC_REF(casino_toggle_design_effect)))
 
 /obj/item/storage/wallet/casino/proc/casino_toggle_design_effect(datum/act/op/A)
 

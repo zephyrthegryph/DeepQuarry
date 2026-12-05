@@ -37,7 +37,7 @@ CAPABILITY_DEF(shadekin_dark, CAP_SHADEKIN_DARK, key = NONE)
 				req(TYPE_PROC_REF(/mob/living, ability_can_afford_20), because = MSG(shadekin_ability/low_energy))),
 			wait(1 SECOND),
 			then(TYPE_PROC_REF(/mob/living, ability_dark_maw))),
-		op("clear_dark_maws", label("Dispel dark maws"), menu(button = "Dispel dark maws", bind = "ability_shadekin_clear_dark_maws"),
+		op("clear_dark_maws", label("Dispel dark maws"), menu(button = "Dispel dark maws"),
 			when(req_self()), needs(req(TYPE_PROC_REF(/mob/living, ability_is_shadekin), because = MSG(shadekin_ability/not_shadekin))),
 			then(TYPE_PROC_REF(/mob/living, ability_clear_dark_maws))))
 
@@ -216,8 +216,11 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 			return
 	. = ..()
 
-/obj/effect/energy_net/dark/periodic_step()
-	. = ..()
+// The tangle fades in light, checked every 2 seconds (SSobj's old step, lost with the cadences).
+CAPABILITIES(/obj/effect/energy_net/dark)
+	every(2 SECONDS, then(PROC_REF(dark_net_step)))
+
+/obj/effect/energy_net/dark/proc/dark_net_step(datum/act/A)
 	var/turf/T = get_turf(src)
 	if(!istype(T) || T.get_lumcount() >= 0.6)
 		visible_message(span_notice("The tangle of dark tendrils fades away in the light."))

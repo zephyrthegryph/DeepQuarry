@@ -16,15 +16,23 @@
 	return subject
 
 
+/// Whether the turf is part of the map's fixed fabric: the RCD, acid, occult rites and the room tools leave it alone.
+/proc/turf_indestructible(turf/T)
+	return !!(T.flags & TURF_INDESTRUCTIBLE)
+
+/// Whether the turf is station fabric that people build, break and clean: an open turf that is neither space nor fixed fabric.
+/proc/turf_buildable(turf/T)
+	return istype(T, /turf/open) && !T.is_space() && !(T.flags & TURF_INDESTRUCTIBLE)
+
 /proc/iswall(turf/T)
-	return (istype(T, /turf/simulated/wall) || istype(T, /turf/unsimulated/wall) || istype(T, /turf/simulated/shuttle/wall))
+	return (istype(T, /turf/simulated/wall) || istype(T, /turf/open/fixed/wall) || istype(T, /turf/simulated/shuttle/wall))
 
 /proc/isfloor(turf/T)
-	return (istype(T, /turf/simulated/floor) || istype(T, /turf/unsimulated/floor) || istype(T, /turf/simulated/shuttle/floor))
+	return (istype(T, /turf/simulated/floor) || istype(T, /turf/open/fixed/floor) || istype(T, /turf/simulated/shuttle/floor))
 
 /proc/turf_clear(turf/T)
 	for(var/atom/A in turf_contents_of_type(T, /atom))
-		if(A.simulated)
+		if(atom_rules_of(A).simulated)
 			return 0
 	return 1
 
@@ -84,36 +92,6 @@
 
 	return turf_map
 
-/proc/translate_turfs(list/translation, area/base_area = null, turf/base_turf)
-	var/list/changed_turfs = list()
-	for(var/turf/source in translation)
-
-		var/turf/target = translation[source]
-
-		if(target)
-			if(base_area) ChangeArea(target, get_area(source))
-			var/leave_turf = base_turf ? base_turf : get_base_turf_by_area(base_area ? base_area : source)
-			var/source_x = source.x
-			var/source_y = source.y
-			var/source_z = source.z
-			var/turf/new_destination = translate_turf(source, target, leave_turf)
-			if(new_destination)
-				changed_turfs |= new_destination
-			changed_turfs |= locate(source_x, source_y, source_z)
-			if(base_area) ChangeArea(source, base_area)
-
-	// ChangeTurf initially sees each destination before the shuttle's blocking
-	// objects have been relocated onto it. Republish every moved turf's air-block
-	// mask only after every wall, window, and door is in its final location.
-	// Rust derives each face from the masks on both sides, so the stationary
-	// neighbours need no update of their own.
-	for(var/turf/changed as anything in changed_turfs)
-		changed.air_update_turf(TRUE, FALSE)
-
-	//change the old turfs (Currently done by translate_turf for us)
-	//for(var/turf/source in translation)
-	//	source.ChangeTurf(base_turf ? base_turf : get_base_turf_by_area(source), 1, 1)
-
 // Parmaters for stupid historical reasons are:
 // T - Origin
 // B - Destination
@@ -167,7 +145,7 @@
 
 	//Move the objects. Not forceMove because the object isn't "moving" really, it's supposed to be on the "same" turf.
 	for(var/obj/O in turf_contents_of_type(T, /obj))
-		if(O.simulated)
+		if(atom_rules_of(O).simulated)
 			O.forceMove(X)
 			if(atom_rules_of(O).light_system == STATIC_LIGHT)
 				O.update_light()

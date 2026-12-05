@@ -133,11 +133,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", required=True)
     parser.add_argument("--template", required=True)
-    parser.add_argument("--output-root", default="E:/dq-cache/dmb-lifecycle")
+    parser.add_argument("--output-root", default="E:/fluff-cache/dmb-lifecycle")
     args = parser.parse_args()
     root = iteration.safe_e(args.output_root) / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
-    if not root.is_relative_to(Path("E:/dq-cache")):
-        raise ValueError("owned outputs must be beneath E:/dq-cache")
+    if not root.is_relative_to(Path("E:/fluff-cache")):
+        raise ValueError("owned outputs must be beneath E:/fluff-cache")
     compiler, template = iteration.safe_e(args.compiler), iteration.safe_e(args.template)
     iteration.regular(compiler); iteration.regular(template)
     compiler_sha256 = iteration.sha(compiler)

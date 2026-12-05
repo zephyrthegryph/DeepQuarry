@@ -27,9 +27,6 @@
 	return TRUE
 
 
-/mob/living/simple_mob/homunculus/update_icons()
-	return
-
 /mob/living/simple_mob/homunculus/evil
 	var/seen_melee
 	var/seen_gun
@@ -114,6 +111,6 @@ CAPABILITIES(/mob/living/simple_mob/homunculus/evil)
 				projectile_accuracy = 20
 			var/obj/item/clothing/suit/S = H.get_equipped_item(SLOT_ID_SUIT)
 			if(istype(S,/obj/item/clothing/suit/armor) || istype(S,/obj/item/clothing/suit/space/rig/))
-				set_armor(dq_armor(list(melee = 40, bullet = 30, laser = 30, energy = 10, bomb = 10, bio = 100, rad = 100)))
+				set_armor(make_armor(list(melee = 40, bullet = 30, laser = 30, energy = 10, bomb = 10, bio = 100, rad = 100)))
 			transformed = 1
 			return TRUE

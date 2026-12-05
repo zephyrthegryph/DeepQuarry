@@ -43,7 +43,7 @@
 		return
 	life_hud_full_refresh()
 	if(client)
-		after(src, max(1 SECONDS, cooldown_left(src, hud_full_refresh_at)), PROC_REF(life_hud_full_refresh_rewake), key = LIFE_HUD_FULL_REFRESH_REWAKE, clock = CLOCK_WORLD)
+		after(src, max(1 SECONDS, COOLDOWN_TIMELEFT(cooldowns_view(src), hud_full_refresh_at)), PROC_REF(life_hud_full_refresh_rewake), key = LIFE_HUD_FULL_REFRESH_REWAKE, clock = CLOCK_WORLD)
 
 /mob/living/carbon/human/proc/life_hud_full_refresh_rewake()
 	if(QDELETED(src) || !life_hud_wanted())
@@ -53,8 +53,8 @@
 /mob/living/carbon/human/proc/life_hud_full_refresh()
 	// The periodic safety refresh is intentionally rare (once a minute); state-changing
 	// code continues to set its exact HUD dirty bits.
-	if(cooldown_ready(src, hud_full_refresh_at))
-		cooldown_start(src, hud_full_refresh_at, 1 MINUTES)
+	if(COOLDOWN_FINISHED(cooldowns_view(src), hud_full_refresh_at))
+		STATE_SET(src, cooldowns, hud_full_refresh_at, world.time + (1 MINUTES))
 		set_hud_updateflag((1 << TOTAL_HUDS) - 1)
 		PUBLISH_CHANGE(src, MOB_KEY_HUD_FLAGS)
 
@@ -74,7 +74,7 @@
 /// Event-driven: moving, equipment, status and the ground changing (MOB_KEY_GROUND) wake it. Only a flier hovering over
 /// open space has per-frame work (flight tires it), so only it comes back on the next frame.
 /mob/living/carbon/human/proc/life_fall_rewake()
-	if(!stat_value(src, STAT_FLYING) || !isturf(src.loc))
+	if(!src.flying || !isturf(src.loc))
 		return 0
 	var/turf/T = src.loc
 	return T.CanZPass(src, DOWN) ? LIFE_CYCLE : 0
@@ -95,9 +95,9 @@
 	// A metric past its trigger: the affliction's severity follows the value continuously, so it is re-read every cycle.
 	if(src.radiation || src.accumulated_rads() >= 100)
 		return TRUE
-	var/normal = src.dq_normal_body_temperature()
+	var/normal = src.normal_body_temperature()
 	var/body_temp = src.body_temperature()
-	if(body_temp <= normal - DQ_COLD_EXPOSURE_KELVIN || body_temp >= normal + DQ_HEAT_EXPOSURE_KELVIN)
+	if(body_temp <= normal - COLD_EXPOSURE_KELVIN || body_temp >= normal + HEAT_EXPOSURE_KELVIN)
 		return TRUE
 	return src.oxygen_debt() >= MEDICAL_STAGE_ISCHEMIA_DEBT
 
@@ -111,8 +111,8 @@
 		src.handle_allergic_reaction(src.allergy)
 
 	life_medical_side_effects()
-	src.dq_check_ischemic_damage()
-	src.dq_process_dirty_medical_conditions()
+	src.check_ischemic_damage()
+	src.process_dirty_medical_conditions()
 
 /// Species NPC behaviour for client-less humans.
 /// MED-6: a player, or a species with nothing to do for this body, has no NPC work.
@@ -237,16 +237,16 @@
 			src.status_set(STAT_BLURRY, 10)
 	if(brain_damage >= 35)
 		if(7 <= rn && rn <= 9) if(src.get_active_hand())
-			to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+			to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 			src.drop_item()
 	if(brain_damage >= 45)
 		if(10 <= rn && rn <= 12)
 			if(prob(50))
-				to_chat(src, span_danger("You suddenly black out!"))
+				to_chat(src, span_danger("You suddenly black out!"), type = MESSAGE_TYPE_WARNING)
 				src.status_at_least(STAT_PARALYZED, 10)
 				src.status_at_least(STAT_SLEEPING, 10)
 			else if(!src.lying)
-				to_chat(src, span_danger("Your legs won't respond properly, you fall down!"))
+				to_chat(src, span_danger("Your legs won't respond properly, you fall down!"), type = MESSAGE_TYPE_WARNING)
 				src.status_at_least(STAT_WEAKENED, 10)
 
 /mob/living/carbon/human/life_mutations_due()
@@ -322,7 +322,7 @@
 	// one writer instead of each drug writing the dose itself.
 	var/antirad = src.body?.treatment_levels()?[TREAT_ANTIRADIATION]
 	if(antirad)
-		src.purge_radiation(antirad * DQ_ANTIRAD_RADS_PER_LEVEL)
+		src.purge_radiation(antirad * ANTIRAD_RADS_PER_LEVEL)
 	if(!src.radiation)
 		src.clear_alert("irradiated")
 		if(src.accumulated_rads())
@@ -380,7 +380,7 @@
 				life_radiation_sickness_lethal(damage, rad_mod)
 
 	damage *= rad_mod
-	src.injure(INJURY_TOXIN, damage * RADIATION_SPEED_COEFFICIENT, null, null, 0, /datum/affliction/radiation_poisoning, INJURE_CONTINUOUS)
+	src.injure(INJURY_TOXIN, damage * RADIATION_SPEED_COEFFICIENT, null, null, 0, null, INJURE_CONTINUOUS)
 	if(organic && length(src.organs))
 		var/obj/item/organ/external/O = pick(src.organs)
 		if(istype(O))
@@ -494,7 +494,7 @@
 	if(!src.has_status(STAT_PARALYZED) && prob(30) && prob(100 * RADIATION_SPEED_COEFFICIENT)) //CNS is shutting down.
 		life_radiation_seizure()
 	if(src.get_active_hand() && prob(15)) //CNS is shutting down.
-		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 		src.drop_item()
 	life_radiation_irradiate_organ(organ_damage, "Radiation Induced Cancerous Growth")
 
@@ -524,7 +524,7 @@
 			to_chat(src, span_warning("Your feel exhausted."))
 			src.status_adjust(STAT_WEAKENED, 3)
 	if(rads > 300 && src.get_active_hand() && prob(15) && prob(100 * RADIATION_SPEED_COEFFICIENT)) // (6Gy) CNS is shutting down.
-		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 		src.drop_item()
 	if(rads > 700 && !src.has_status(STAT_PARALYZED) && prob(1) && prob(100 * RADIATION_SPEED_COEFFICIENT)) // (12Gy) 1 in 1000 chance per tick.
 		life_radiation_seizure()
@@ -569,15 +569,15 @@
 	if(in_godmode(src))
 		return 0	// Cancelled by a component
 
-	if(sparse_get_or(src, suiciding, 0))
+	if(STATE_GET(src, mob_misc, suiciding))
 		// Holding the breath: nothing is drawn in.
-		sparse_set_or(src, failed_last_breath, 1, 0)
+		STATE_SET(src, breath_hazard, failed_last_breath, 1)
 		src.body?.set_breath_quality(0)
-		sparse_set(src, suiciding, sparse_get_or(src, suiciding, 0) - 1)
+		STATE_SET(src, mob_misc, suiciding, STATE_GET(src, mob_misc, suiciding) - 1)
 		return 0
 
 	if(src.get_equipped_item(SLOT_ID_MASK) && (worn_of(src.get_equipped_item(SLOT_ID_MASK)).flags & INFINITE_AIR))
-		sparse_set_or(src, failed_last_breath, 0, 0)
+		STATE_SET(src, breath_hazard, failed_last_breath, 0)
 		src.body?.set_breath_quality(1)
 		return
 
@@ -586,7 +586,7 @@
 	var/breath_moles = breath ? breath.total_moles() : 0
 	if(!breath_moles)
 		// Nothing to breathe: a closed airway, apnea, or vacuum.
-		sparse_set_or(src, failed_last_breath, 1, 0)
+		STATE_SET(src, breath_hazard, failed_last_breath, 1)
 		src.body?.set_breath_quality(0)
 		src.throw_alert("oxy", /atom/movable/screen/alert/not_enough_atmos)
 		return 0
@@ -599,13 +599,14 @@
 	var/exhale_quality = life_breathing_exhaled_gas_buildup(breath, breath_moles, breath_pressure)
 	var/quality = inhale_quality * exhale_quality * life_breathing_methane_displacement(breath, breath_moles, breath_pressure)
 	src.breathe_poison(breath, src.species.poison_type || GAS_PHORON, breath_moles, breath_pressure)
+	src.breathe_irritant_gases(breath, breath_moles, breath_pressure)
 	src.breathe_sleeping_gas(breath, breath_moles, breath_pressure)
 	life_breathing_hallucinated_breath_alerts()
 
 	// Were we able to breathe?
 	var/failed_inhale = inhale_quality < 1
 	var/failed_exhale = exhale_quality < 1
-	sparse_set_or(src, failed_last_breath, (failed_inhale || failed_exhale) ? 1 : 0, 0)
+	STATE_SET(src, breath_hazard, failed_last_breath, (failed_inhale || failed_exhale) ? 1 : 0)
 	src.body?.set_breath_quality(quality)
 
 	life_breathing_suit_breath_sounds(failed_inhale, failed_exhale)
@@ -645,7 +646,7 @@
 		src.clear_alert("oxy")
 
 	var/inhaled_gas_used = inhaling/6
-	breath.adjust_gas(breath_type, -inhaled_gas_used, update = 0) //update afterwards
+	breath.adjust_gas(breath_type, -inhaled_gas_used)
 	if(src.species.exhale_type)
 		breath.adjust_gas_temp(src.species.exhale_type, inhaled_gas_used, src.body_temperature(), update = 0) //update afterwards
 
@@ -663,7 +664,7 @@
 		src.set_breath_hazard(TRUE)
 		if (prob(15))
 			var/word = pick("extremely dizzy","short of breath","faint","confused")
-			to_chat(src, span_danger("You feel [word]."))
+			to_chat(src, span_danger("You feel [word]."), type = MESSAGE_TYPE_WARNING)
 		// Hypercapnia: the exhaled gas crowds out the breath.
 		return 0.4
 	if(exhaled_pp > safe_exhaled_max * 0.7)
@@ -699,7 +700,7 @@
 		. = 1 - clamp(methane_pp / (safe_toxins_max * 20), 0.1, 0.8)
 		if(prob(20))
 			src.emote("gasp")
-		breath.adjust_gas(GAS_CH4, -poison_methane/6, update = 0) // update after
+		breath.adjust_gas(GAS_CH4, -poison_methane/6)
 		src.throw_alert("methane_in_air", /atom/movable/screen/alert/methane_in_air)
 	else
 		src.clear_alert("methane_in_air")
@@ -718,9 +719,9 @@
 	var/obj/item/organ/internal/lungs/L = src.organ_in(O_LUNGS)
 	if(!L || L.is_robotic() || !is_below_sound_pressure(get_turf(src)))
 		return
-	if(!failed_inhale && cooldown_ready(src, breath_sound_cooldown)) // Were we able to inhale successfully? Play inhale.
+	if(!failed_inhale && COOLDOWN_FINISHED(cooldowns_view(src), breath_sound_cooldown)) // Were we able to inhale successfully? Play inhale.
 		src.play_inhale(src, failed_exhale) // Pass through if we passed exhale or not
-		cooldown_start(src, breath_sound_cooldown, 7 SECONDS)
+		STATE_SET(src, cooldowns, breath_sound_cooldown, world.time + (7 SECONDS))
 
 /// Hot or cold breath: burns or frostbite to the airway, temperature alerts, and a little body heat exchange.
 /mob/living/carbon/human/proc/life_breathing_breath_temperature_effects(datum/gas_mixture/breath, breath_moles)
@@ -734,10 +735,10 @@
 
 	if(breath_temperature <= S.breath_cold_level_1)
 		if(prob(20))
-			to_chat(src, span_danger("You feel your face freezing and icicles forming in your lungs!"))
+			to_chat(src, span_danger("You feel your face freezing and icicles forming in your lungs!"), type = MESSAGE_TYPE_WARNING)
 	else if(breath_temperature >= S.breath_heat_level_1)
 		if(prob(20))
-			to_chat(src, span_danger("You feel your face burning and a searing heat in your lungs!"))
+			to_chat(src, span_danger("You feel your face burning and a searing heat in your lungs!"), type = MESSAGE_TYPE_WARNING)
 
 	if(breath_temperature >= S.heat_discomfort_level)
 		if(breath_temperature >= S.breath_heat_level_3)
@@ -827,7 +828,7 @@
 		/datum/species/xenomorph_hybrid,
 		/datum/species/xenos,
 	))
-	if(!sparse_get_or(src, environment_steady, FALSE) || !src.air_watched() || src.alerts?["pressure"])
+	if(!STATE_GET(src, human_misc, environment_steady) || !src.air_watched() || src.alerts?["pressure"])
 		return TRUE
 	if(LAZYLEN(src.species.env_traits) || is_type_in_typecache(src.species, active_environment_species))
 		return TRUE
@@ -838,7 +839,7 @@
 
 /// P2-F1: body vs environment, split into heat exchange, temperature harm and pressure harm.
 /mob/living/carbon/human/life_environment_exchange(datum/gas_mixture/environment)
-	sparse_set(src, environment_steady, FALSE)
+	STATE_SET(src, human_misc, environment_steady, FALSE)
 	if(!environment)
 		return
 
@@ -858,7 +859,7 @@
 		var/loc_temp = life_environment_location_temperature(environment)
 		if(adjusted_pressure < src.species.warning_high_pressure && adjusted_pressure > src.species.warning_low_pressure && abs(loc_temp - src.body_temperature()) < 20 && src.body_temperature() < src.species.heat_level_1 && src.body_temperature() > src.species.cold_level_1 && (!isbelly(src.loc) || !src.vore_prefs.allowtemp))
 			src.clear_alert("pressure")
-			sparse_set(src, environment_steady, TRUE)
+			STATE_SET(src, human_misc, environment_steady, TRUE)
 			src.set_surroundings(0, 0) // inside its comfort range the body trades no heat with the room (intended_changes.md)
 			return // Temperatures are within normal ranges, fuck all this processing. ~Ccomp
 		life_environment_convect(loc_temp, environment)
@@ -898,7 +899,7 @@
 /mob/living/carbon/human/proc/life_environment_plume_temperature(turf/T, datum/gas_mixture/environment)
 	var/total = environment.return_temperature()
 	var/count = 1
-	for(var/turf/N as anything in vg_atmos_adjacent_turfs(T))
+	for(var/turf/N as anything in atmos_adjacent_turfs_of(T))
 		if(N.z != T.z || !N.heat_has_air())
 			continue
 		var/datum/gas_mixture/air = N.return_air()
@@ -1088,7 +1089,7 @@
 	// B15: thermoregulating drugs (leporazine) act through their tag, here.
 	var/thermo = src.body?.treatment_levels()?[TREAT_THERMOREGULATION]
 	if(thermo)
-		var/step = min(abs(body_temperature_difference), thermo * DQ_THERMOREG_K_PER_LEVEL)
+		var/step = min(abs(body_temperature_difference), thermo * THERMOREG_K_PER_LEVEL)
 		watts += (body_temperature_difference > 0 ? step : -step) * per_kelvin
 		body_temperature_difference -= body_temperature_difference > 0 ? step : -step
 		if (abs(body_temperature_difference) < 0.5)
@@ -1154,8 +1155,8 @@
 	// nutrition decrease, for the biological time since the last one (the stage idles between
 	// reagents and comes back on its rewake to catch up). Species controls hunger rate for humans.
 	var/bio_now = clock_now(src, CLOCK_BIO)
-	var/hunger_cycles = sparse_get_or(src, nutrition_drained_at, 0) ? clamp((bio_now - sparse_get_or(src, nutrition_drained_at, 0)) / LIFE_CYCLE, 0, NUTRITION_CATCHUP_CYCLES) : 1
-	sparse_set(src, nutrition_drained_at, bio_now)
+	var/hunger_cycles = STATE_GET(src, human_misc, nutrition_drained_at) ? clamp((bio_now - STATE_GET(src, human_misc, nutrition_drained_at)) / LIFE_CYCLE, 0, NUTRITION_CATCHUP_CYCLES) : 1
+	STATE_SET(src, human_misc, nutrition_drained_at, bio_now)
 	if(nutrition_of(src) > 0 && src.stat != DEAD)
 		var/nutrition_reduction = src.species.hunger_factor * hunger_cycles
 		// Metabolism above or below the species' own (hunger_factor already
@@ -1171,19 +1172,19 @@
 	if(src.vore_prefs.noisy == TRUE && nutrition_of(src) < 250 && prob(10))
 		var/sound/growlsound = sound(get_sfx(SFX_HUNGER_SOUNDS))
 		var/growlmultiplier = 100 - (nutrition_of(src) / 250 * 100)
-		playsound(src, growlsound, vol = growlmultiplier, vary = 1, falloff = 0.1, ignore_walls = TRUE, preference = /datum/preference/toggle/digestion_noises)
+		playsound(src, growlsound, vol = growlmultiplier, vary = 1, falloff = 0.1, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VORE)
 	if(nutrition_of(src) > 500 && src.vore_prefs.noisy_full == TRUE)
 		var/belch_prob = 5 //Maximum belch prob.
 		if(nutrition_of(src) < 4075)
 			belch_prob = ((nutrition_of(src)-500)/3575)*5 //Scale belch prob with fullness if not already at max. If editing make sure the multiplier matches the max prob above.
 		if(prob(belch_prob))
 			src.emote("belch")
-	if(src.darksight && sparse_get_or(src, chemical_darksight, 0) == 0)
+	if(src.darksight && STATE_GET(src, human_misc, chemical_darksight) == 0)
 		src.recalculate_vis()
-		sparse_set(src, chemical_darksight, 1)
-	if(!src.darksight && sparse_get_or(src, chemical_darksight, 0) == 1)
+		STATE_SET(src, human_misc, chemical_darksight, 1)
+	if(!src.darksight && STATE_GET(src, human_misc, chemical_darksight) == 1)
 		src.recalculate_vis()
-		sparse_set(src, chemical_darksight, 0)
+		STATE_SET(src, human_misc, chemical_darksight, 0)
 
 	// TODO: stomach and bloodstream organ.
 	if(!HAS_SYNTHETIC_BIOLOGY(src))
@@ -1196,7 +1197,7 @@
 /mob/living/carbon/human/life_chemicals_due()
 	if(src.touching?.total_volume || src.ingested?.total_volume || src.bloodstr?.total_volume)
 		return TRUE
-	if(!src.darksight != !sparse_get_or(src, chemical_darksight, 0))
+	if(!src.darksight != !STATE_GET(src, human_misc, chemical_darksight))
 		return TRUE
 	if((src.vore_prefs.noisy && nutrition_of(src) < 250) || (src.vore_prefs.noisy_full && nutrition_of(src) > 500))
 		return TRUE
@@ -1307,10 +1308,10 @@
 	if(!fear)
 		return
 	PUBLISH_CHANGE(src, MOB_KEY_STATUS) // the HUD's fear band follows the count down
-	if(fear >= 80 && src.client?.prefs?.read_preference(/datum/preference/toggle/play_ambience))
-		if(cooldown_ready(src, fear_sound_cooldown))
+	if(fear >= 80)
+		if(COOLDOWN_FINISHED(cooldowns_view(src), fear_sound_cooldown))
 			src << sound('sound/effects/Heart Beat.ogg',0,0,0,25)
-			cooldown_start(src, fear_sound_cooldown, 51 SECONDS)
+			STATE_SET(src, cooldowns, fear_sound_cooldown, world.time + (51 SECONDS))
 	if(!(src.biology() & BIOLOGY_ORGANIC))
 		return
 	if(fear >= 80)
@@ -1397,6 +1398,8 @@
 
 /// Ears: disability deafness holds; ear damage heals, faster under earmuffs.
 /mob/living/carbon/human/proc/life_status_update_hearing()
+	if(src.ear_damage >= 5 && src.stat == CONSCIOUS && prob(2)) // a patient cue: damaged ears ring and muffle
+		to_chat(src, span_warning(src.ear_damage >= 15 ? pick("Your ears ring painfully and everything sounds muffled.", "You can barely hear anything over the ringing.") : pick("Your ears are ringing.", "Sounds seem faint and far away.")))
 	if(src.sdisabilities & DEAF)	//disabled-deaf, doesn't get better on its own
 		src.status_at_least(STAT_DEAFENED, 1)
 		src.deaf_loop.start(skip_start_sound = TRUE) // Ear Ringing/Deafness
@@ -1419,8 +1422,8 @@
 			src.status_at_least(STAT_PARALYZED, 5)
 	// If you're dirty, your gloves will become dirty, too.
 	var/obj/item/gloves = src.get_equipped_item(SLOT_ID_GLOVES)
-	if(gloves && src.germ_level > gloves.germ_level && prob(10))
-		gloves.germ_level += 1
+	if(gloves && prob(10) && germs() > gloves.germs())
+		gloves.adjust_germ_level(1)
 
 
 /// A24: nothing for others to see (no hud_updateflag) and nothing on our own screen that moves
@@ -1430,7 +1433,7 @@
 		return FALSE
 	if(!src.client)
 		return TRUE
-	if(src.stat != CONSCIOUS || src.is_critical() || src.oxygen_debt() || sparse_get_or(src, damageoverlaytemp, 0))
+	if(src.stat != CONSCIOUS || src.is_critical() || src.oxygen_debt() || STATE_GET(src, mob_misc, damageoverlaytemp))
 		return FALSE
 	if(src.status_units(STAT_TIREDNESS) || src.status_units(STAT_FEAR) || src.has_status(STAT_BLINDED))
 		return FALSE
@@ -1443,12 +1446,16 @@
 /// P2-F1: the human screen, one proc per overlay family below.
 /mob/living/carbon/human/life_hud()
 	if(src.hud_updateflag) // update our mob's hud overlays, AKA what others see flaoting above our head
+		var/list_started = TICK_USAGE
+		var/list_flags = src.hud_updateflag
 		life_hud_list()
+		KM_SLOW_INNER(list_started, "life_hud_list flags [list_flags] on human")
 
 	// now handle what we see on our screen
 	. = ..()
 	if(!.)
 		return
+	var/screen_started = TICK_USAGE
 
 	if(istype(src.client.eye,/obj/machinery/camera))
 		var/obj/machinery/camera/cam = src.client.eye
@@ -1472,6 +1479,7 @@
 			src.claim_global_hud(GLOB.global_hud.darkMask)
 
 	src.reconcile_global_huds()
+	KM_SLOW_INNER(screen_started, "life_hud screen overlays on human")
 
 /// Severity band of `value` against ascending `thresholds`: 0 below the first, n at or past the nth.
 /mob/living/carbon/human/proc/life_hud_overlay_band(value, list/thresholds)
@@ -1500,8 +1508,8 @@
 		src.clear_fullscreen("oxy")
 
 	//Fire and Brute damage overlay (BSSR)
-	var/hurtdamage = src.injury_load(INJURY_CATEGORY_PHYSICAL) + src.injury_load(INJURY_CATEGORY_THERMAL) + sparse_get_or(src, damageoverlaytemp, 0)
-	sparse_set(src, damageoverlaytemp, 0) // We do this so we can detect if someone hits us or not.
+	var/hurtdamage = src.injury_load(INJURY_CATEGORY_PHYSICAL) + src.injury_load(INJURY_CATEGORY_THERMAL) + STATE_GET(src, mob_misc, damageoverlaytemp)
+	STATE_SET(src, mob_misc, damageoverlaytemp, 0) // We do this so we can detect if someone hits us or not.
 	if(hurtdamage)
 		src.overlay_fullscreen("brute", /atom/movable/screen/fullscreen/brute, life_hud_overlay_band(hurtdamage, hurt_bands))
 	else
@@ -1596,7 +1604,7 @@
 
 	if(src.stat == DEAD || (src.status_flags & FAKEDEATH)) //Dead
 		hud_used?.healths?.icon_state = "health7"	//DEAD healthmeter
-		sparse_set(src, health_doll_key, null)
+		STATE_SET(src, human_misc, health_doll_key, null)
 		return
 
 	if(src.is_critical()) //Crit
@@ -1604,7 +1612,7 @@
 
 	if(src.analgesia > 100)
 		hud_used?.healths?.icon_state = "health_numb"
-		sparse_set(src, health_doll_key, null)
+		STATE_SET(src, human_misc, health_doll_key, null)
 		return
 
 	// A by-limb health display. The doll is only rebuilt when what it shows changes: each limb's
@@ -1624,12 +1632,12 @@
 		if(no_damage && (E.get_trauma() || E.get_burn()))
 			no_damage = 0
 		var/image/limb_image = E.get_damage_hud_image(limb_trauma_val)
-		key += "|[ref_token(E)][limb_image.color]" // a limb's hud image is made once and kept, so the limb names it
+		key += "|[handle_text(handle_of(E))][limb_image.color]" // a limb's hud image is made once and kept, so the limb names it
 	var/show_pain = trauma_val && src.can_feel_pain()
 	key += "|[show_pain && trauma_val > 0.7][show_pain && trauma_val >= 1][!trauma_val && no_damage]"
-	if(key == sparse_get(src, health_doll_key))
+	if(key == STATE_GET(src, human_misc, health_doll_key))
 		return
-	sparse_set(src, health_doll_key, key)
+	STATE_SET(src, human_misc, health_doll_key, key)
 
 	var/mutable_appearance/healths_ma = new(hud_used?.healths)
 	healths_ma.icon_state = "blank"
@@ -1675,13 +1683,13 @@
 			src.see_in_dark = 8
 			if(!src.has_status(STAT_DRUGGED))		src.see_invisible = SEE_INVISIBLE_LEVEL_TWO
 
-		if(sparse_get_or(src, seer, 0)==1)
+		if(STATE_GET(src, mob_misc, seer)==1)
 			var/obj/effect/rune/R = locate_within(src.loc, /obj/effect/rune)
 			if(R && R.word1 == GLOB.cultwords["see"] && R.word2 == GLOB.cultwords["hell"] && R.word3 == GLOB.cultwords["join"])
 				src.see_invisible = SEE_INVISIBLE_CULT
 			else
 				src.see_invisible = see_invisible_default
-				sparse_set_or(src, seer, 0, 0)
+				STATE_SET(src, mob_misc, seer, 0)
 
 		if(!src.seedarkness)
 			src.sight = src.species.get_vision_flags(src)
@@ -1724,7 +1732,7 @@
 
 		if(!glasses_processed && (src.species.get_vision_flags(src) > 0))
 			src.sight |= src.species.get_vision_flags(src)
-		if(!sparse_get_or(src, seer, 0) && !glasses_processed && src.seedarkness)
+		if(!STATE_GET(src, mob_misc, seer) && !glasses_processed && src.seedarkness)
 			src.see_invisible = see_invisible_default
 
 		var/mob/observer/eye/eyeobj = src?.active_eye()
@@ -1745,13 +1753,13 @@
 		if(G.vision_flags)
 			sight |= G.vision_flags
 			. = TRUE
-		if(istype(G,/obj/item/clothing/glasses/night) && !sparse_get_or(src, seer, 0))
+		if(istype(G,/obj/item/clothing/glasses/night) && !STATE_GET(src, mob_misc, seer))
 			see_invisible = SEE_INVISIBLE_MINIMUM
 
 		if(G.see_invisible >= 0)
 			see_invisible = G.see_invisible
 			. = TRUE
-		else if(!has_status(STAT_DRUGGED) && !sparse_get_or(src, seer, 0))
+		else if(!has_status(STAT_DRUGGED) && !STATE_GET(src, mob_misc, seer))
 			see_invisible = see_invisible_default
 
 /mob/living/carbon/human/proc/process_nifsoft_vision(datum/nifsoft/NS)
@@ -1774,7 +1782,7 @@
 		if (toxic_load >= 30 && HAS_SYNTHETIC_BIOLOGY(src))
 			if(!src.has_status(STAT_CONFUSED))
 				if(prob(5))
-					to_chat(src, span_danger("You lose directional control!"))
+					to_chat(src, span_danger("You lose directional control!"), type = MESSAGE_TYPE_WARNING)
 					src.status_at_least(STAT_CONFUSED, 10)
 		if (toxic_load >= 45 && !HAS_SYNTHETIC_BIOLOGY(src))
 			after(src, 0, TYPE_PROC_REF(/mob/living, vomit))
@@ -1880,20 +1888,20 @@
 
 	if(src.shock_stage == 40)
 		if(src.current_pain() >= 80)
-			to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+			to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 
 	if (src.shock_stage >= 60)
 		if(src.shock_stage == 60 && !isbelly(src.loc))
 			src.automatic_custom_emote(VISIBLE_MESSAGE, "'s body becomes limp.", check_stat = TRUE)
 		if (prob(2))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 			src.status_at_least(STAT_WEAKENED, 20)
 
 	if(src.shock_stage >= 80)
 		if (prob(5))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 				if(prob(20) && !isbelly(src.loc))
 					src.emote("pain")
 			src.status_at_least(STAT_WEAKENED, 20)
@@ -1901,7 +1909,7 @@
 	if(src.shock_stage >= 120)
 		if (prob(2))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("You black out", "You feel like you could die any moment now", "You are about to lose consciousness")]!"))
+				to_chat(src, span_danger("[pick("You black out", "You feel like you could die any moment now", "You are about to lose consciousness")]!"), type = MESSAGE_TYPE_WARNING)
 				if(prob(40) && !isbelly(src.loc))
 					src.emote("pain")
 			src.status_at_least(STAT_PARALYZED, 5)
@@ -2016,17 +2024,17 @@
 	if(!H || (H.is_robotic()))
 		return
 
-	if(src.pulse >= PULSE_2FAST || src.shock_stage >= 10 || (istype(get_turf(src), /turf/space) && src.read_preference(/datum/preference/toggle/play_ambience)))
+	if(src.pulse >= PULSE_2FAST || src.shock_stage >= 10 || (istype(get_turf(src), /turf/space)))
 		//PULSE_THREADY - maximum value for pulse, currently it 5.
 		//High pulse value corresponds to a fast rate of heartbeat.
 		//Divided by 2, otherwise it is too slow.
 		var/rate = (PULSE_THREADY - src.pulse)/2
 
-		if(sparse_get_or(src, heartbeat, 0) >= rate)
-			sparse_set_or(src, heartbeat, 0, 0)
+		if(STATE_GET(src, human_misc, heartbeat) >= rate)
+			STATE_SET(src, human_misc, heartbeat, 0)
 			src << sound('sound/effects/singlebeat.ogg',0,0,0,50)
 		else
-			sparse_set_or(src, heartbeat, sparse_get_or(src, heartbeat, 0) + 1, 0)
+			STATE_SET(src, human_misc, heartbeat, STATE_GET(src, human_misc, heartbeat) + 1)
 
 /*
 	Called by life(), instead of having the individual hud items update icons each tick and check for status changes
@@ -2252,8 +2260,8 @@
 // === merged from life_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 /// MED-6: neither gaining (well fed, gain on, under the cap) nor losing (starving, loss on).
 /mob/living/carbon/human/proc/life_weight_due()
-	var/gaining = sparse_get_or(src, weight_gain, 1) && nutrition_of(src) > MIN_NUTRITION_TO_GAIN && sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) < MAX_MOB_WEIGHT
-	var/losing = sparse_get_or(src, weight_loss, 0.5) && nutrition_of(src) <= MAX_NUTRITION_TO_LOSE && sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) > MIN_MOB_WEIGHT
+	var/gaining = STATE_GET(src, bodyweight, weight_gain) && nutrition_of(src) > MIN_NUTRITION_TO_GAIN && STATE_GET(src, bodyweight, weight) < MAX_MOB_WEIGHT
+	var/losing = STATE_GET(src, bodyweight, weight_loss) && nutrition_of(src) <= MAX_NUTRITION_TO_LOSE && STATE_GET(src, bodyweight, weight) > MIN_MOB_WEIGHT
 	return gaining || losing
 
 /// Nutrition is written through set_nutrition() (MOB_KEY_NUTRITION). This is the fallback (weight preferences).
@@ -2263,11 +2271,11 @@
 /// Weight gain and loss from nutrition.
 /mob/living/carbon/human/proc/life_weight(datum/seq_frame/life/F)
 	if (nutrition_of(src) >= 0 && src.stat != 2)
-		if (nutrition_of(src) > MIN_NUTRITION_TO_GAIN && sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) < MAX_MOB_WEIGHT && sparse_get_or(src, weight_gain, 1))
-			sparse_set_or(src, weight, sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) + (src.species.metabolism*(0.01*sparse_get_or(src, weight_gain, 1))), DEFAULT_MOB_WEIGHT)
+		if (nutrition_of(src) > MIN_NUTRITION_TO_GAIN && STATE_GET(src, bodyweight, weight) < MAX_MOB_WEIGHT && STATE_GET(src, bodyweight, weight_gain))
+			STATE_SET(src, bodyweight, weight, STATE_GET(src, bodyweight, weight) + (src.species.metabolism*(0.01*STATE_GET(src, bodyweight, weight_gain))))
 
-		else if (nutrition_of(src) <= MAX_NUTRITION_TO_LOSE && src.stat != 2 && sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) > MIN_MOB_WEIGHT && sparse_get_or(src, weight_loss, 0.5))
-			sparse_set_or(src, weight, sparse_get_or(src, weight, DEFAULT_MOB_WEIGHT) - (src.species.metabolism*(0.01*sparse_get_or(src, weight_loss, 0.5))), DEFAULT_MOB_WEIGHT) // starvation weight loss
+		else if (nutrition_of(src) <= MAX_NUTRITION_TO_LOSE && src.stat != 2 && STATE_GET(src, bodyweight, weight) > MIN_MOB_WEIGHT && STATE_GET(src, bodyweight, weight_loss))
+			STATE_SET(src, bodyweight, weight, STATE_GET(src, bodyweight, weight) - (src.species.metabolism*(0.01*STATE_GET(src, bodyweight, weight_loss)))) // starvation weight loss
 
 //Our call for the NIF to do whatever
 /// MED-6: no NIF, nothing to run.
@@ -2284,17 +2292,22 @@
 //Overriding carbon move proc that forces default hunger factor
 /mob/living/carbon/Moved(atom/old_loc, direction, forced = FALSE)
 	. = ..()
-	breath_check_moved()
+	MOVE_COST_BEGIN(body_started)
 
 	// Technically this does mean being dragged takes nutrition
+	// One write per step (a run burns twice a walk's share): each write publishes the nutrition key.
 	if(stat != DEAD)
-		adjust_nutrition(hunger_rate_of(src)/-10)
-		if(m_intent == I_RUN)
-			adjust_nutrition(hunger_rate_of(src)/-10)
+		MOVE_COST_BEGIN(nutrition_started)
+		adjust_nutrition(hunger_rate_of(src) / -10 * (m_intent == I_RUN ? 2 : 1))
+		MOVE_COST_END(MOVE_COST_BODY_NUTRITION, nutrition_started)
 
 	// Moving around increases germ_level faster
-	if(germ_level < GERM_LEVEL_MOVE_CAP && prob(8))
-		germ_level++
+	// The roll first: the slot read stays off most moves.
+	if(prob(8))
+		var/germs = germs()
+		if(germs < GERM_LEVEL_MOVE_CAP)
+			set_germs(germs + 1)
+	MOVE_COST_END(MOVE_COST_BODY, body_started)
 
 
 /mob/living/carbon

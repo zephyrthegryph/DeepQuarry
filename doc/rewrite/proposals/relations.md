@@ -1,5 +1,7 @@
 # Proposal: finishing the relations layer and the stored-reference migration (design only)
 
+> Superseded in part: latent contents (latent entries, latent-safe types, collapse, pins, the latency policy, REQ_READS_TYPE and SLOT_DROP_TO_LATENT) were removed; contents are always real things. Every mention of them below is history.
+
 Status: decisions D1 to D21 approved by the user (2026-10-17), with three final calls written in below (D6 hot paths, D11 native built-ins, D17 `SPILL_FRACTION`); this document is the written form. Docs only: no code, and `final_api.html`
 is not edited (section 11 lists the edits it needs).
 Scope: doc section 6 (`final_api.html`: "Relations", "Storing references", "Naming an entity in data"), `proposals/reference_storage.md`,
@@ -17,7 +19,7 @@ say so; they are approximate, never the lint's numbers.
    and the lint is blind to untyped vars, assoc keys and text keys (D8, D9, D12).
 2. **Two storage kinds stay** (relation, weak ref), but the weak ref becomes a *relation option* (`weak = TRUE`) instead of a hand-written handle in a var. A
    token (a plain value) remains only in data that is saved, pinned or sent to a UI (D5).
-3. **One naming scheme in content** (`entity_handle`, later `ref_token`); `own_key`, `adj_handle` and `vg_entity` are engine-only; a stored `REF()` or
+3. **One naming scheme in content** (`handle_of` / `handle_get`); `own_key`, `adj_handle` and `vg_entity` are engine-only; a stored `REF()` or
    `locate()` text is banned (D9).
 4. **Destroy policy is stated once** (D17): `SPILL` is the default for anything that sits in a slot; `SPILL_FRACTION(f)` (default 25%) spills a share and deletes
    the rest (vending stock uses it); `DELETE` only for the holder's own construction; anything with a mind or client (and the nuke disk) survives a container's
@@ -34,10 +36,10 @@ D3 to D4, D4 to D5, D5 to D7, D6 to D8, D7 to D10, D8 to D21.
 | Fact | Where |
 |---|---|
 | `ref_one/ref_many(var, type, on_other_deleted, on_unlink, by, key, target_key)`; `owns_one/owns_many(..., on_destroy = ON_DESTROY_DELETE default, copy_on_write, starts...)`; `links(a_end, b_end, hot, a_many, b_many, ..., sparse, holds_while, ..., conflict = REPLACE)`; `slot(id, accepts, capacity, exposure, at, on_destroy, starts)` | `code/engine/declare/entries.dm:73-200` |
-| The legacy `ownership()` and `relations()` table procs, `own_set/own_add/own_put`, `om_link` are hard-banned | `tools/ci/lint_scopes.toml:1090-1095,1355`, and the `banned` list at 724 |
+| The legacy `ownership()` and `relations()` table procs, `own_set/own_add/own_put`, `link` are hard-banned | `tools/ci/lint_scopes.toml:1090-1095,1355`, and the `banned` list at 724 |
 | An undeclared `rel_set` / `rel_add` does not fail: `own_entry_of_kind()` records an implicit `OWNK_REL` entry `list(OWNK_REL, RELS_PLAIN, null, null, is_list, null, CLEAR, ...)` with no report (an undeclared *owned* var is reported) | `code/engine/refs/table.dm:434-451` (the learn branch is 439-443) |
 | `rel_view_set` on a var with no entry writes it raw; its comment ("undeclared view, reported above") is stale: nothing was reported | `code/engine/refs/views.dm:177-188` |
-| A second owner is refused with `OWN_REPORT`: `own_stamp()` reports "already owned by ..., needs own_transfer()" and returns FALSE | `code/engine/refs/ownership.dm:116-127`; `OWN_REPORT` is `dq_lifecycle_report` (a once-per-message `stack_trace`, `lifecycle_links.dm:37-46`), a runtime that fails a test run |
+| A second owner is refused with `OWN_REPORT`: `own_stamp()` reports "already owned by ..., needs own_transfer()" and returns FALSE | `code/engine/refs/ownership.dm:116-127`; `OWN_REPORT` is `lifecycle_report` (a once-per-message `stack_trace`, `lifecycle_links.dm:37-46`), a runtime that fails a test run |
 | Deleting an owned value from elsewhere clears the owner's var (`own_release_from_owner`), with no report | `ownership.dm:540-555` |
 | `owner_of(D)` is a text `locate()` plus a membership check, not a stored reference | `ownership.dm:74-80` |
 | Handles: `entity_handle(D)` ("id:gen"), `resolve_handle(h)`, `entity_handle_park/unpark` | `code/engine/time/handles.dm:49,171,134` |
@@ -46,7 +48,7 @@ D3 to D4, D4 to D5, D5 to D7, D6 to D8, D7 to D10, D8 to D21.
 | Pooled types: `/datum/act`, `/datum/seq_frame`'s state, operation context, damage packet; an unforced `qdel` of a pooled record is refused | `code/contracts/acts/context.dm:22`, `code/engine/kernel/sequence_state.dm:64`, `code/engine/parts/operation_context.dm:3`, `code/engine/refs/damage_packet.dm:16`; `code/engine/state/pool.dm:60-80` |
 | `slot()` drop policy defaults to SPILL; only `on_destroy = ON_DESTROY_DELETE` is read from the entry (other values are ignored) | `code/engine/refs/containment/slot_def.dm:50,172-190,290` |
 | `SLOT_DROP_DELETE` runs `spent(thing)` with no check of what the thing is | `code/engine/refs/containment/lifecycle.dm:111-113` |
-| `is_mind_slot` / phase 0.5 is a no-op: no slot sets it outside one test | `lifecycle.dm:14-16`; `code/tests/unit_tests/dq_destroy_transaction_tests.dm:191` |
+| `is_mind_slot` / phase 0.5 is a no-op: no slot sets it outside one test | `lifecycle.dm:14-16`; `code/tests/unit_tests/destroy_transaction_tests.dm:191` |
 | Collapse into a latent entry treats relation views naming the node as accounted for ("collapse parks them and they re-link") | `code/engine/state/collapse.dm:144-150`; `rel_go_dormant` / `rel_wake` at `views.dm:588,605` |
 | `stored_refs` treats `/turf /area /client /image /mutable_appearance /list ...` as non-references; an untyped var (`declared` empty) is not a reference | `tools/analyze/src/lints/stored_refs.rs:74, 91-93` |
 | Baseline: 691 sites, var 523, list 168 | `tools/ci/stored_refs_baseline.txt` |
@@ -66,7 +68,7 @@ Counts (grep, approximate, non-test): `owns_one/owns_many(` 1606 lines, `ref_one
 | Keyed | `ref_*(by = nameof(id))` | points at the live target whose id var matches | re-links on id write / materialize | view cleared |
 | Native (new) | the existing kinds (`ref_one`, `ref_many`, `links`, `slot`) declared by the engine on the base types over BYOND's built-in vars and lists, with native storage (D11) | what a built-in holds: `vis_contents`/`vis_locs`, `client.screen`, `client.images`, `image.loc`, `client.eye`/`perspective`, `mob.client`/`key`, `atom.particles` | removed from the built-in list or var by generated teardown | its entries removed |
 | Membership | `membership()` / `registry()` | engine-owned store of live members | member leaves | leaves on dematerialize |
-| Token | `entity_handle` / later `ref_token` in **data** only | a plain value in saves, pins, UI payloads | resolves null | n/a |
+| Handle | `handle_of` / `handle_get` in **data** only | a plain value in saves, pins, UI payloads | resolves null | n/a |
 
 Engine-internal (never written by content): grants, listeners, members, timers, contained items, `own_key`, `adj_handle`, `vg_entity` (D9).
 
@@ -112,7 +114,7 @@ its own accessor per site, and it hides from the lint (a text var is not a refer
 - (b) Keep hand-stored handles.
 
 **Recommend (a).** Test per site (kept from the first draft): if the old code nulled the var on target death, or a stale-ref null check gated behaviour, it is a normal relation; if it only null-checks at use,
-it is `weak = TRUE`. `nttransfer::remote` is a **relation**, not a handle: it is written by `rel_set` today and its holder expects the clear. Tokens (`ref_token`, `entity_handle` until the rename) stay only for **data**: saves, pins,
+it is `weak = TRUE`. `nttransfer::remote` is a **relation**, not a handle: it is written by `rel_set` today and its holder expects the clear. Handles (`handle_of`) stay only for **data**: saves, pins,
 UI payloads, circuit pins, request fields. Resolve once per proc, never per tick per member (a repeat `entity_handle` costs about 1.6 us and `resolve_handle` 4 us, `reference_storage.md`).
 A weak relation to a latent (collapsed) entity resolves null until it re-materializes (`entity_handle_park`, `handles.dm:134-143`, resolve at 178-181).
 
@@ -140,21 +142,20 @@ Pooled types (`/datum/pooled` subtypes: acts, sequence state, operation context,
 
 ### D9. One naming scheme for an entity (approved item 5)
 Today an entity is named by: `own_key` ("id:num:type", `ownership.dm:33-55`), `entity_handle` ("id:gen"), raw `REF()` text (508 `REF(` sites and 474 `\ref[` sites outside tests, about 70 of the `REF(` lines are hrefs; the rest is unclassified **(grep, approximate)**), `adj_handle` (`code/engine/lifeforms/adjacency.dm:40`, an index into the adjacency table), and `vg_entity` (a Rust entity id, `VG_ENTITY_INDEX_MASK`, `code/__defines/verdigris/_bindings.dm:574`).
-- **Content uses only `entity_handle`** (later `ref_token`).
+- **Content uses only `handle_of` / `handle_get`.**
 - `own_key` is internal to the relation engine; `adj_handle` and `vg_entity` are engine-only Rust handles, never in content.
 - **Stored `REF()` / `locate(text)` is banned.** A REF text may be built and resolved inside one request (a Topic href `?src=[REF(src)]`). Lint `ref_text`: a `REF()` / `\ref[` result assigned to a var, list, assoc key or deferred argument is reported; ratchet on `\ref[`; a `locate()` whose argument is such a value is reported. Known stored-text sites to convert: `mob_chunk` watchers and `living_refs` (`code/modules/mob/mob_chunks.dm:18-23, 33-34`), pack `sightings` ("ref text of a mob", `code/modules/combat_ai/pack/pack.dm:33`), the `REF(host)` key in `SStgui.modals` (`code/controllers/subsystems/tgui.dm:745`), `contracts.dm:105`, and the engine's own staleness keys (`code/engine/change/staleness.dm`, `refresh.dm`: engine, exempt by path).
 
-**D9a. One handle: `ref_token()` (coordinator decision, 2026-10-27).** The round-stable, deletion-safe name of an entity is `ref_token(D)` ("id:gen"
-for a datum, the turf key for a turf, "@ckey#connection" for a client), resolved with `resolve_token(h)` (`code/engine/time/handles.dm`). There is no
+**D9a. One handle: `handle_of()` (coordinator decision, 2026-10-27; spelled `ref_token()` until 2026-11-05, when the text handle became one number).** The round-stable, deletion-safe name of an entity is `handle_of(D)` (one number, slot + 2^19 * generation, for a datum; the turf key for a turf, "@ckey#connection" for a client), resolved with `handle_get(h)` (`code/engine/refs/slots.dm`). There is no
 second uid scheme for the same purpose: one way to name an entity.
-- **Why one handle.** It is already the engine's name for an entity everywhere: about 850 `ref_token(` calls in 268 files under `code/` (41 in
-  `code/engine/`: timers and their keyed forms, I/O callbacks, timed actions, prompts and requests) and about 160 `resolve_token(` calls
+- **Why one handle.** It is already the engine's name for an entity everywhere: about 850 `handle_of(` calls (then `ref_token(`) in 268 files under `code/` (41 in
+  `code/engine/`: timers and their keyed forms, I/O callbacks, timed actions, prompts and requests) and about 160 `handle_get(` calls
   **(grep, 2026-10-27)**; the `entity_handle` name it replaced has no callers left. A second scheme would make every reader ask which one a key is.
 - **Why it is safe.** A deleted datum's slot is freed and its generation bumped, so a stale handle resolves null, never to whatever reuses the slot or the
   address; the slot table holds text, so a handle never keeps its target alive; a turf handle carries its z-level's generation, a client handle its
   connection. A counter-minted id or a `REF()` text has none of this: nothing clears it when its entity goes, and a `REF()` text can name the next datum at
   the same address.
-- **What stays: serials.** A number that is player-facing or saved data rather than a way to find the entity again (a contract's "DQ-12", an NTNet card id, a
+- **What stays: serials.** A number that is player-facing or saved data rather than a way to find the entity again (a contract's "FS-12", an NTNet card id, a
   cell's number in a UI list, a SQL round number) is a record field, not a handle, and it uses the one declared serial form
   (`code/engine/refs/serials.dm`, `code/__defines/engine/serials.dm`): `SERIAL_DEF(kind, first, persisted)` beside the owner, `next_serial(kind)` to take a
   number (`next_serial_keyed(kind, key)` for one run per key), `serial_reset(kind)`, and `serial_seed(kind, last_issued)` for a persisted kind. There is one
@@ -179,7 +180,7 @@ becomes a relation end declared **once, in the engine, on the base type**, using
 teardown around it). Each end is declared with its inverse where BYOND has one, and its teardown is generated into the destroy transaction (phase 5, with `client.screen` release), so the holder or the held thing leaving always removes the entry.
 Writes go only through `rel_*` verbs or an engine choke point; a raw `+=`, `-=`, `=` or `.Add()` on one of these built-ins outside the engine is a lint finding (`native_ref_write`, seeded baseline in its own commit, ratchet then hard ban).
 
-Master today: a dying **movable's** own `vis_contents` is cleared and it is removed from its `vis_locs` holders (`code/game/atoms_movable.dm:140-143`); nothing declares the rest. The reference finder and leak check skip `vis_*`
+Master today: a dying **movable's** own `vis_contents` is cleared and it is removed from its `vis_locs` holders (`code/domains/world_model/atom/atoms_movable.dm:140-143`); nothing declares the rest. The reference finder and leak check skip `vis_*`
 (`code/modules/admin/view_variables/reference_tracking.dm:162-163`, `code/datums/lifecycle/leak_check.dm:40`), and `/image` is in `NOT_REFS`.
 
 **Inventory** (grep counts approximate; every row is covered before the wave closes):
@@ -224,9 +225,9 @@ Assoc lists keyed by datum are references the lint does not see. Verified long-l
 - **ordered keys:** a key declared ordered keeps join order (leave is a list removal, as `/datum/registry` does now); system keys stay swap-remove.
   `REGISTRY_MEMBERS(id)`, `registry_get` (first member) and `registry_all` keep their order, so their readers see no change;
 - **sub-indexes per key:** by registry key, by z, by area (what `lifeform_index` and the keyed `/datum/registry` hold), maintained by the store;
-- **one leave path:** `keys_of[member]` covers every key, so `member_teardown()` replaces `leave_registries()`, `dq_lifecycle_leave_registries()`
+- **one leave path:** `keys_of[member]` covers every key, so `member_teardown()` replaces `leave_registries()`, `lifecycle_leave_registries()`
   and `registry_unfile()`; the batch destroy's `remove_many` becomes the store's bulk leave;
-- **one GC-sweep subject:** `dq_gc_sweep` asserts the store holds no swept subject.
+- **one GC-sweep subject:** `gc_sweep` asserts the store holds no swept subject.
 
 **Phases** (each behaviour-preserving, pinned by the existing registry and membership tests):
 1. `/datum/registry` add/remove/has go through the store under `"registry:<id>"` (ordered); its `members` var is the store's list for that key.
@@ -276,14 +277,14 @@ Master today: `slot()` defaults to **SPILL** (`slot_def.dm:50,290`); `owns_one/o
 - **DELETE only for parts that are the holder's own construction** (a limb's organs and child limbs, a hidden uplink the type makes with `starts =`, a machine's own board and components). If the holder does not create it with `starts =` or by its plan, it is not its construction.
 - `owns_*` (no location) keeps DELETE: it is not a slot.
 - Consequence: the storage slot, folder pages and the implant site change to SPILL, and vending stock to `SPILL_FRACTION(0.25)` (a behaviour change, **flagged**). **Vending stock does not take plain SPILL: it uses `SPILL_FRACTION(0.25)`** (decided by the user: a destroyed vendor spills about a quarter of its stock and the rest is lost). `SLOT_DROP_HOLDER` is removed with its six users.
-- **Lifecycle property `survives_container`** (a proc on the thing, default FALSE; TRUE for a mob with a mind or client, for a brain/MMI holding a mind, and for items like the nuke disk): phase 3 (`dq_lifecycle_resolve_slot_entry`) checks it **before** the DELETE branch (`lifecycle.dm:111-113`) and spills instead, whatever the slot's policy; the same check applies to latent entries (`lifecycle.dm:~159`) and to `consume`/cascade `spent()` calls from a container's transaction. No slot-level mob flag (`is_mind_slot` stays only for the ghost/MMI resolver of a destroyed *body*, phase 0.5).
+- **Lifecycle property `survives_container`** (a proc on the thing, default FALSE; TRUE for a mob with a mind or client, for a brain/MMI holding a mind, and for items like the nuke disk): phase 3 (`lifecycle_resolve_slot_entry`) checks it **before** the DELETE branch (`lifecycle.dm:111-113`) and spills instead, whatever the slot's policy; the same check applies to latent entries (`lifecycle.dm:~159`) and to `consume`/cascade `spent()` calls from a container's transaction. No slot-level mob flag (`is_mind_slot` stays only for the ghost/MMI resolver of a destroyed *body*, phase 0.5).
 
 ### D18. Organs and limbs (approved item 16)
-Master already has most of the shape: nested keyed slots per limb (`SLOT_ID_PART_CHILD`, `SLOT_ID_PART_ORGANS`, keyed by `organ_tag`; root on the humanoid plan), internal organs only in those slots (organ_slots lint, ceiling 0), subtree adopt and release (`code/domains/body/parts/part_slots.dm`, `attach.dm`), and a sever-and-reattach test between two humans (`code/tests/unit_tests/dq_part_lifecycle_tests.dm:51-93`). What is not declared:
-- raw `mob.organs` / `organs_by_name` caches (`code/modules/mob/living/organs.dm:4-5`; `organs` has a `ref_many` only in the combat_ai file, `code/modules/combat_ai/integration/mob_living.dm:44`; `human_defines.dm:3-4` initialises them to `list()`), filled by `dq_part_cache()` (`attach.dm:170-185`);
+Master already has most of the shape: nested keyed slots per limb (`SLOT_ID_PART_CHILD`, `SLOT_ID_PART_ORGANS`, keyed by `organ_tag`; root on the humanoid plan), internal organs only in those slots (organ_slots lint, ceiling 0), subtree adopt and release (`code/domains/body/parts/part_slots.dm`, `attach.dm`), and a sever-and-reattach test between two humans (`code/tests/unit_tests/part_lifecycle_tests.dm:51-93`). What is not declared:
+- raw `mob.organs` / `organs_by_name` caches (`code/modules/mob/living/organs.dm:4-5`; `organs` has a `ref_many` only in the combat_ai file, `code/modules/combat_ai/integration/mob_living.dm:44`; `human_defines.dm:3-4` initialises them to `list()`), filled by `part_cache()` (`attach.dm:170-185`);
 - `organ.owner` is a stored var written by `adopt_part` with `rel_set(part, nameof(part.owner), owner)` (`attach.dm:233`); `resolve_owner()` already derives it by walking the ledger (`attach.dm:108-125`).
 - **Target:** owner is derived from the slot (`owner_of` along the tree, D6) and the var is removed; the `organs`/`organs_by_name` caches become generated reads of the tree (or the one derived cache, declared); organ effects (`joined_body`, restrictions, verbs) are `while_slotted` activations scoped to the part's time in the slot (final_api section 6 "A slot entry is an activation scope"), so release revokes them by the one teardown path.
-- **Replant test** (new): detach a limb with organs, put it in a bag, attach it to a second body; assert the first body released every link and stat the limb gave (no `organs` entry, no hold, no activation), the second body gained them, and bag and bodies leave no surplus reference in the GC sweep. The existing test (`dq_part_sever_and_reattach`) has no bag step and does not check stats **(read from its header comment, not run)**.
+- **Replant test** (new): detach a limb with organs, put it in a bag, attach it to a second body; assert the first body released every link and stat the limb gave (no `organs` entry, no hold, no activation), the second body gained them, and bag and bodies leave no surplus reference in the GC sweep. The existing test (`part_sever_and_reattach`) has no bag step and does not check stats **(read from its header comment, not run)**.
 - Part slots stay `DELETE` (own construction, D17); the implant site (stuck-in items) becomes SPILL.
 
 ### D19. Latent contents (approved item 17)
@@ -294,9 +295,9 @@ Master already has most of the shape: nested keyed slots per limb (`SLOT_ID_PART
 - Cost: fewer collapses (anything referenced stays real). The size of the loss is **(unverified)**; measure with the boot census at integration (no benches during the rewrite).
 
 ### D20. Ownership conflicts, deletes from elsewhere, GC coverage (approved item 18, corrects the first draft's D9)
-- A **second owner** is already refused by `own_stamp()` (`ownership.dm:116-127`, `OWN_REPORT`): this becomes a **hard test failure** (the report is a `stack_trace`, deduplicated by message in live worlds; the test harness captures through `GLOB.dq_lifecycle_report_capture`, `lifecycle_links.dm:37-41`).
+- A **second owner** is already refused by `own_stamp()` (`ownership.dm:116-127`, `OWN_REPORT`): this becomes a **hard test failure** (the report is a `stack_trace`, deduplicated by message in live worlds; the test harness captures through `GLOB.lifecycle_report_capture`, `lifecycle_links.dm:37-41`).
 - **`qdel` of an owned value from elsewhere** keeps the doc behaviour (final_api section 6: the var clears): `own_release_from_owner()` clears (`ownership.dm:540-555`) and **adds a debug report** (a log line, not a runtime) so such deletes are findable.
-- **GC sweep (D12 of the user's numbering):** every converted type joins `dq_gc_sweep_build()` (`code/tests/unit_tests/dq_gc_sweep_tests.dm:165-217`; today a representative set) and the debug hard-delete counter (`code/controllers/subsystems/garbage.dm:94-124`) is asserted zero for it. **Handle slots are counted too:** the sweep compares live slots (`length(GLOB.om_handle_slots) - length(GLOB.om_handle_free)`) before and after, because a `weak` relation leaks a slot, not an object, when its target's phase-5 release is skipped.
+- **GC sweep (D12 of the user's numbering):** every converted type joins `gc_sweep_build()` (`code/tests/unit_tests/gc_sweep_tests.dm:165-217`; today a representative set) and the debug hard-delete counter (`code/controllers/subsystems/garbage.dm:94-124`) is asserted zero for it. **Handle slots are counted too:** the sweep compares live slots (`length(GLOB.handle_slots) - length(GLOB.handle_free)`) before and after, because a `weak` relation leaks a slot, not an object, when its target's phase-5 release is skipped.
 
 ### D21. Tracked-ness, performance, spelling (was D8)
 Reads through a relation are generated hops; accept reactive hops for content; `hot = TRUE` stays engine/domain. Plain lists over 24 members are reverse-indexed, alist sets are O(1); hot lists (`all_doors`, radio tuning, adjacency) become alist sets. Benchmarks only at integration. The sweep writes `entity_handle`/`resolve_handle`; `ref_token`/`resolve_token` is a final mechanical rename with the old names banned.
@@ -320,7 +321,7 @@ Reads through a relation are generated hops; accept reactive hops for content; `
 | saves | ids, ckeys, names | `saved_handle` lint (D10) |
 | Rust-held ids | generation tokens | D15 test + sweep |
 | membership / registry store | one store, leave on dematerialize | sweep subjects (D12, D20) |
-| anything else, anywhere | -- | `dq_gc_sweep` over every converted type + hard-delete counter + handle-slot count (D20) |
+| anything else, anywhere | -- | `gc_sweep` over every converted type + hard-delete counter + handle-slot count (D20) |
 
 The engine's own tables (relation indexes, handle slots, membership) hold references by design and are exempt by path (`lint_scopes.toml:1438-1439`); they are covered by the sweep and the counters, not the lint.
 
@@ -337,7 +338,7 @@ Each wave edits everything first, then one compile and one focused test batch, t
 | 4 | targets and mob/item: projectiles, antagonist, vore, nifsoft, pda, xenoarch, tgui, resleeving; folds (D13, D16: mob_chunk, tgui, radio, packs, observer events deleted) | ~170 | ceiling 0 for those dirs; `OBSERVER_EVENT_*` deleted (hard ban); `player_link` ratchet |
 | 5 | client/session, `bind_player`, reflective writes, scripting (D13, D14); the 97 to 104 `key/ckey/client` writes | ~60 | `player_link` hard ban; `ALLOW(api)` `vars[...]` keeps in content gone |
 | 6 | native built-in ends (D11), organs/limbs (D18), latents (D19), Rust handle generations (D15), destroy-policy flips and `SPILL_FRACTION` (D17) | n/a (new rules) | `native_ref_write` ratchet then ban; `SLOT_DROP_HOLDER` removed (hard ban); replant test and sweep extended |
-| 7 | baseline empty: `stored_refs` becomes a hard ban; `ref_token`/`resolve_token` rename (mechanical) | rest | no baseline file; old handle names banned; `ref_text` hard ban |
+| 7 | baseline empty: `stored_refs` becomes a hard ban; `handle_of`/`handle_get` rename (mechanical) | rest | no baseline file; old handle names banned; `ref_text` hard ban |
 
 After wave 0, waves 1 to 5 can run in parallel by directory; wave 6 items are independent of each other. A file moves into the new tree only when fully migrated (AGENTS.md section 3c).
 
@@ -363,14 +364,14 @@ After wave 0, waves 1 to 5 can run in parallel by directory; wave 6 items are in
 - **Reviewed transient types** (2026-10-18): one resolution's or one call's records (`op_cand`, `op_resolution`, `op_src`, `prov`, `present_row`, `make_args`, `state_context`) are listed in `[lint.stored_refs.lists] transient_types` (D8 "scratch under a reviewed type").
 
 ## 7a. Implementation status (2026-10-18, branch rewrite/relations)
-- Wave 0 done except the turf handle (already generation-checked on master) and the `ref_text` / `saved_handle` / `untyped` lints, which are seeded (their baselines in `tools/ci/`); `rel_write_undeclared` is a hard ban at 0 and now also scans the `nameof(/type::var)` form; `weak = TRUE` (D5, `code/engine/refs/weak.dm`, accessors generated by `analyze gen declare`); `links(conflict = REFUSE)` on var pairs with `rel_try_set` / `rel_try_add`; the `by =` pin (`dq_relation_keyed_by_pin`); client handles carry their connection (`@ckey#n`).
+- Wave 0 done except the turf handle (already generation-checked on master) and the `ref_text` / `saved_handle` / `untyped` lints, which are seeded (their baselines in `tools/ci/`); `rel_write_undeclared` is a hard ban at 0 and now also scans the `nameof(/type::var)` form; `weak = TRUE` (D5, `code/engine/refs/weak.dm`, accessors generated by `analyze gen declare`); `links(conflict = REFUSE)` on var pairs with `rel_try_set` / `rel_try_add`; the `by =` pin (`relation_keyed_by_pin`); client handles carry their connection (`@ckey#n`).
 - Wave 1: pooled-record rule, compiled definition types kept (`LIFECYCLE_KEEP_UNLESS_FORCED`), reviewed transient types, kernel queues and run-state records exempt by path. `code/engine` keeps 5 sites (`definition_event::entity`, `relation_edge::source/target`, `centry::item`, the look builder); the ceiling is not 0 yet.
 - Wave 2 (started): shared prototypes and system definitions kept (pai software, sprite accessories, traits, weaver recipes, trait sources, card states, departments, contract and persistence definitions, loadout gear); the kernel loop and meter exempt by path. The antagonist singletons are not marked: master reverted that mark once. The membership-store merge (D12) is not started.
 - Waves 3-4 (started): content references declared (shield walls, tickets, mining and resleeving pairs, gun, mecha, nifsoft, ...); a subtype's `links()` end refines an ancestor's plain `ref_one`; init-only params (`param(keep = FALSE)`) are not stored refs; dead NTSL statement nodes deleted.
 - Wave 5: D13 done: `bind_player(mob, value, as_ckey)` (`code/modules/mob/bind_player.dm`) is the one native player link; `player_link` is a hard ban. Client-owned panels are not converted yet (the client tears them down by hand in `/client/Destroy()`).
 - Wave 6: D11 started: engine verbs `vis_add/vis_remove`, `client_screen_add/remove`, `client_images_add/remove` (`code/engine/present/native_ends.dm`) are the write path; `native_ref_write` ratchet 345 -> 116. The reverse index and generated teardown for `client.images` are not built.
 - Wave 5: client connection-scoped vars (panels, windows, tooltips, skybox, screentip, session) are declared `ref_one` on `/client` and written through `rel_set`; the global click catcher stays.
-- Wave 7: D21 done: `ref_token` / `resolve_token`; `entity_handle` / `resolve_handle` are banned names (`legacy_forms`).
+- Wave 7: D21 done: `handle_of` / `handle_get` (`ref_token` / `resolve_token` are deleted); `entity_handle` / `resolve_handle` are banned names (`legacy_forms`).
 - D12 (membership merge) not started: `SSatoms.after_init_pending` and the materialize frames are per-init transient tables on a hot boot path; the merge needs its own design pass.
 - NTSL: the dead object-statement path, `VariableDeclaration` and `ForLoop` (never built by the grammar) are deleted; a compound assignment no longer double-owns its identifier.
 - Ratchet: `stored_refs` 691 -> 149.
@@ -388,7 +389,7 @@ Sources compared: `proposals/reference_storage.md` (RS), `lifecycle.md` (LC), `f
 | Item | Original | Now | Why |
 |---|---|---|---|
 | Weak ref | hand-stored handle in a var; "no third kind" | relation option `weak = TRUE`, accessor generated | hand handles hid from the lint and each had its own accessor; D5 |
-| Tokens | `ref_token` for any naming in data and for stored weak refs | tokens only in data; stored weak refs are relations | one meaning per form |
+| Handles | `handle_of` for any naming in data and for stored weak refs | handles only in data; stored weak refs are relations | one meaning per form |
 | "Not references, so free: turfs and areas, values like /image" (RS, API6) | free | turf and client are handles (z recycle and reconnect change identity); `/image` with `loc`, `vis_contents`, `client.images` are references | master's `NOT_REFS` hid real pins (`stored_refs.rs:74`) |
 | Client handle | `"@ckey"` resolves to the current client | resolves null after disconnect, never to the reconnected client | `handles.dm:55-58, 202-203` |
 | Pooled record (RS: "holds its entities for one delivery, reset on release") | exempt | never a relation target; structural reset check | LC section 4.1 text is stale (`POOL_DECLARE`); the live form is `/datum/pooled` |

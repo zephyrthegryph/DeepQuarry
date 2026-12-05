@@ -76,7 +76,7 @@
 	var/list/published_papers
 	/**
 	  * Assoc list of nodes queued for automatic research when there are enough points available
-	  * research_queue_nodes[node_id] = ref_token(user_enqueued) (a handle: the queue never keeps a mob alive; read the name with queue_node_names())
+	  * research_queue_nodes[node_id] = handle_of(user_enqueued) (a handle: the queue never keeps a mob alive; read the name with queue_node_names())
 	*/
 	var/list/research_queue_nodes
 
@@ -174,6 +174,10 @@ CAPABILITIES(/datum/techweb)
 /datum/techweb/proc/add_design_by_id(id, custom = FALSE, list/add_to)
 	return add_design(SSresearch.techweb_design_by_id(id), custom, add_to)
 
+/// Called when a techweb design is researched (researched_design: the /datum/design_techweb, custom). The field is typed /datum: a field typed
+/// with a REGISTRY_TYPE type gets an ownership annotation from the actions generator that the ownership lint never uses (doc/rewrite/native_compiler_issues.md).
+ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /datum/notice/techweb_add_design)
+
 /datum/techweb/proc/add_design(datum/design_techweb/design, custom = FALSE, list/add_to)
 	if(!istype(design))
 		return FALSE
@@ -181,7 +185,7 @@ CAPABILITIES(/datum/techweb)
 	// An unregistered design ID means SSresearch state is inconsistent with what is being unlocked.
 	if(design.id != DESIGN_ID_IGNORE && !SSresearch.techweb_designs[design.id])
 		CRASH("add_design called with unregistered design ID '[design.id]' ([design.type]) on techweb '[id]' — design is not in SSresearch.techweb_designs")
-	PUBLISH_LEGACY(src, /datum/notice/techweb_add_design, design, custom)
+	PUBLISH(src, techweb_add_design, researched_design = design, custom = custom)
 	if(custom)
 		LAZYSET(custom_designs, design.id, TRUE)
 
@@ -285,7 +289,7 @@ CAPABILITIES(/datum/techweb)
 	return result_text
 
 /datum/techweb/proc/enqueue_node(id, mob/user)
-	var/user_h = ref_token(user)
+	var/user_h = handle_of(user)
 	var/queue_first = FALSE
 	if(istype(user, /mob/living/carbon/human))
 		var/mob/living/carbon/human/human_user = user
@@ -313,13 +317,13 @@ CAPABILITIES(/datum/techweb)
 /datum/techweb/proc/queue_node_names()
 	. = list()
 	for(var/node_id in research_queue_nodes)
-		var/mob/queued_by = resolve_token(research_queue_nodes[node_id])
+		var/mob/queued_by = handle_get(research_queue_nodes[node_id])
 		.[node_id] = queued_by ? "[queued_by]" : "unknown"
 
 /datum/techweb/proc/dequeue_node(id, mob/user)
 	if(!(id in research_queue_nodes))
 		return FALSE
-	if(LAZYACCESS(research_queue_nodes, id) != ref_token(user))
+	if(LAZYACCESS(research_queue_nodes, id) != handle_of(user))
 		return FALSE
 
 	remove_research_queue_nodes(id)

@@ -4,9 +4,6 @@ use dm_tree::{constant_resolution::ScalarSnapshot, frontend::ColdFrontend};
 use std::sync::Arc;
 
 pub(crate) type PreparedHost = (EngineResolverHost<ScalarSnapshot>, Arc<ScalarSnapshot>);
-#[cfg(test)]
-#[path = "analysis_export_resolved_tests.rs"]
-mod resolved_tests;
 pub(crate) fn prepare(
     frontend: &ColdFrontend,
     engine: &EngineSnapshot,

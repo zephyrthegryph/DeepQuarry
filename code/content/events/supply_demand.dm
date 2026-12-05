@@ -43,11 +43,11 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 	for(var/datum/supply_demand_order/order in required_items)
 		total_quantity += order.qty_orig
 	emit_contract_event(CONTRACT_EVENT_SUPPLY_SHORTAGE_DECLARED, list(
-		"shortage_id" = ref_token(src),
+		"shortage_id" = handle_of(src),
 		"quantity_target" = max(4, total_quantity),
 		"variety_target" = max(2, min(length(required_items), 6)),
 		"detail" = "A live supply-shortage request opened for [total_quantity] units across [length(required_items)] categories.",
-	), "supply-shortage-declared:[ref_token(src)]")
+	), "supply-shortage-declared:[handle_text(handle_of(src))]")
 
 /datum/event/supply_demand/announce()
 	var/message = "[using_map.company_short] is comparing accounts and the bean counters found our division "
@@ -71,7 +71,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 
 	// Also announce over main comms so people know to look
 	GLOB.command_announcement.Announce("An order for the [using_map.facility_type] to deliver supplies to [command_name()] has been delivered to all supply Request Consoles", my_department, ANNOUNCER_MSG_SUPPLYORDER)
-	observe(OM_WORLD, /datum/notice/world_supply_shuttle_depart, src, then(PROC_REF(handle_supply_demand_sell_shuttle)))
+	observe(WORLD_NOTICE_BUS, /datum/notice/world_supply_shuttle_depart, src, then(PROC_REF(handle_supply_demand_sell_shuttle)))
 
 /datum/event/supply_demand/tick()
 	if(length(required_items) == 0)
@@ -79,7 +79,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 
 /datum/event/supply_demand/end()
 	registry_leave(REGISTRY_DEMAND_EVENTS, src)
-	unobserve(OM_WORLD, /datum/notice/world_supply_shuttle_depart, src)
+	unobserve(WORLD_NOTICE_BUS, /datum/notice/world_supply_shuttle_depart, src)
 	// Check if the crew succeeded or failed!
 	if(length(required_items) == 0)
 		// Success!
@@ -146,12 +146,12 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 			var/delivered_quantity = max(1, quantity_before - meta.qty_need)
 			emit_contract_event(CONTRACT_EVENT_SUPPLY_SHORTAGE_DELIVERY, list(
 				"department" = DEPARTMENT_CARGO,
-				"shortage_id" = ref_token(src),
+				"shortage_id" = handle_of(src),
 				"item_type" = meta.type,
 				"item_name" = meta.name,
 				"metrics" = list("quantity" = delivered_quantity),
 				"detail" = "Delivered [delivered_quantity] [meta.name] toward the live shortage response.",
-			), "supply-shortage-delivery:[ref_token(src)]:[REF(meta)]:[quantity_before]:[meta.qty_need]")
+			), "supply-shortage-delivery:[handle_text(handle_of(src))]:[REF(meta)]:[quantity_before]:[meta.qty_need]")
 			if(meta.qty_need <= 0)
 				own_take_member(src, nameof(required_items), meta)
 			return 1

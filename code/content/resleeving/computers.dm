@@ -6,7 +6,7 @@
 	name = "resleeving control console"
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
-	circuit = /obj/item/circuitboard/resleeving_control
+	circuit = VARIANT(/obj/item/circuitboard/resleeving_control)
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/list/pods //Linked grower pods (REL_LIST).
 	var/list/spods //Linked synthfabs (REL_LIST).
@@ -90,7 +90,7 @@
 		rel_set(src, nameof(current_br), brDisk.stored)
 		to_chat(user, span_notice("\The [src] loads the body record from \the [W] before ejecting it."))
 		attack_hand(user)
-		view_b_rec(ref_token(brDisk.stored))
+		view_b_rec(handle_of(brDisk.stored))
 		return OP_PASS
 	return OP_DECLINE
 
@@ -144,7 +144,7 @@
 		else if(occupant && !pod.power_lost())
 			status = "cloning"
 		clonepods += list(list(
-			"pod" = ref_token(pod),
+			"pod" = handle_of(pod),
 			"name" = sanitize(capitalize(pod.name)),
 			"biomass" = pod.get_biomass(),
 			"status" = status,
@@ -155,9 +155,9 @@
 	var/list/synthpods = list()
 	for(var/obj/machinery/transhuman/synthprinter/spod in spods)
 		synthpods += list(list(
-			"spod" = ref_token(spod),
+			"spod" = handle_of(spod),
 			"name" = sanitize(capitalize(spod.name)),
-			"busy" = spod.busy,
+			"busy" = spod.busy ? TRUE : FALSE,
 			"steel" = spod.stored_material[MAT_STEEL],
 			"glass" = spod.stored_material[MAT_GLASS]
 		))
@@ -166,26 +166,26 @@
 	var/list/resleevers = list()
 	for(var/obj/machinery/transhuman/resleever/resleever in sleevers)
 		resleevers += list(list(
-			"sleever" = ref_token(resleever),
+			"sleever" = handle_of(resleever),
 			"name" = sanitize(capitalize(resleever.name)),
 			"occupied" = !!resleever.get_occupant(),
 			"occupant" = resleever.get_occupant() ? resleever.get_occupant().real_name : "None"
 		))
 	data["sleevers"] = resleevers
 
-	data["coredumped"] = our_db().core_dumped
-	data["emergency"] = disk()
+	data["coredumped"] = our_db().core_dumped ? TRUE : FALSE
+	data["emergency"] = disk() ? TRUE : FALSE
 	data["temp"] = temp
-	data["selected_pod"] = ref_token(selected_pod())
-	data["selected_printer"] = ref_token(selected_printer())
-	data["selected_sleever"] = ref_token(selected_sleever())
+	data["selected_pod"] = handle_of(selected_pod())
+	data["selected_printer"] = handle_of(selected_printer())
+	data["selected_sleever"] = handle_of(selected_sleever())
 
 	var/list/bodyrecords_list_ui = list()
 	for(var/N in our_db().body_scans)
 		var/datum/transhuman/body_record/BR = our_db().body_scans[N]
 		bodyrecords_list_ui += list(list(
 			"name" = N,
-			"recref" = ref_token(BR)
+			"recref" = handle_of(BR)
 		))
 	data["bodyrecords"] = bodyrecords_list_ui
 
@@ -194,7 +194,7 @@
 		var/datum/transhuman/mind_record/MR = our_db().backed_up[N]
 		mindrecords_list_ui += list(list(
 			"name" = N,
-			"recref" = ref_token(MR)
+			"recref" = handle_of(MR)
 		))
 	data["mindrecords"] = mindrecords_list_ui
 
@@ -202,7 +202,6 @@
 	var/datum/transhuman/body_record/active_br = current_br
 	if(active_br)
 		data["active_b_rec"] = list(
-			activerecord = ref_token(active_br),
 			realname = sanitize(active_br.mydna.name),
 			species = active_br.speciesname ? active_br.speciesname : active_br.mydna.dna.species,
 			sex = active_br.bodygender,
@@ -216,7 +215,6 @@
 	var/datum/transhuman/mind_record/active_mr = current_mr
 	if(active_mr)
 		data["active_m_rec"] = list(
-			activerecord = ref_token(active_mr),
 			realname = sanitize(active_mr.mindname),
 			obviously_dead = active_mr.dead_state == MR_DEAD ? "Past-due" : "Current",
 			oocnotes = active_mr.mind_ref?.identity?.ooc_notes || "None.",
@@ -405,7 +403,7 @@
 				return
 			var/list/subtargets = list()
 			for(var/mob/living/carbon/human/H in sleever.get_occupant())
-				if(sparse_get(H, resleeve_lock) && active_mr.ckey != sparse_get(H, resleeve_lock))
+				if(STATE_GET(H, human_misc, resleeve_lock) && active_mr.ckey != STATE_GET(H, human_misc, resleeve_lock))
 					continue
 				subtargets += H
 			if(subtargets.len)
@@ -496,9 +494,9 @@
 	var/mob/living/carbon/human/occupant = sleever.get_occupant()
 	if(!occupant)
 		return "Error: Resleeving pod is not occupied."
-	if(sparse_get(occupant, resleeve_lock) && active_mr.ckey != sparse_get(occupant, resleeve_lock)) //OOC body lock thing.
+	if(STATE_GET(occupant, human_misc, resleeve_lock) && active_mr.ckey != STATE_GET(occupant, human_misc, resleeve_lock)) //OOC body lock thing.
 		return "Error: Mind incompatible with body."
-	if(sparse_get(occupant, changeling_locked) && !is_changeling(active_mr.mind_ref))
+	if(STATE_GET(occupant, human_misc, changeling_locked) && !is_changeling(active_mr.mind_ref))
 		return "Error: Mind incompatible with body"
 	return null
 
@@ -517,7 +515,7 @@
 		I.name += " ([active_br.mydna.name] - Resequencer)"
 		I.desc = "Resequences structural enzymes to match the body record this was created from."
 		rel_set(I, nameof(I.buf), active_br.mydna.copy())
-		I.buf.types = DNA2_BUF_SE
+		I.buf.set_types(DNA2_BUF_SE)
 		I.has_radiation = FALSE // SAFE!
 		atom_say("Beginning injector synthesis.")
 		after(src, 10 SECONDS, PROC_REF(dispense_injector), with = list(I), keeps_dead = TRUE)
@@ -601,7 +599,7 @@ CAPABILITIES(/obj/item/disk/transcore)
 	return ui_member(ref, listed, /datum/transhuman/mind_record)
 
 /obj/machinery/computer/transhuman/resleeving/proc/view_b_rec(ref)
-	if(!length(ref))
+	if(isnull(ref))
 		return
 
 	var/datum/transhuman/body_record/active_br = body_record_of(ref)
@@ -631,7 +629,7 @@ CAPABILITIES(/obj/item/disk/transcore)
 		show_temp("Error: Record missing.", "danger")
 
 /obj/machinery/computer/transhuman/resleeving/proc/view_m_rec(ref)
-	if(!length(ref))
+	if(isnull(ref))
 		return
 
 	var/datum/transhuman/mind_record/active_mr = mind_record_of(ref)
@@ -702,13 +700,14 @@ CAPABILITIES(/obj/machinery/computer/transhuman/resleeving)
 	links(/obj/machinery/computer/transhuman/resleeving::sleevers, /obj/machinery/transhuman/resleever::connected, a_many = TRUE)
 	owns_one(nameof(disk), on_destroy = ON_DESTROY_SPILL)
 	interface("ResleevingConsole", title = "Resleeving Console")
+	ui_shape(menu = int(1, 3), pods = list_of(row(pod = num(), name = schema_text(), biomass = num(), status = schema_text(), progress = num())), spods = list_of(row(spod = num(), name = schema_text(), busy = bool(), steel = num(), glass = num())), sleevers = list_of(row(sleever = num(), name = schema_text(), occupied = bool(), occupant = schema_text())), coredumped = bool(), emergency = bool(), temp = nullable(row(text = schema_text(), style = schema_text())), selected_pod = nullable(num()), selected_printer = nullable(num()), selected_sleever = nullable(num()), bodyrecords = list_of(row(name = schema_text(), recref = num())), mindrecords = list_of(row(name = schema_text(), recref = num())), active_b_rec = nullable(row(realname = schema_text(), species = schema_text(), sex = schema_text(), mind_compat = schema_text(), synthetic = bool(), oocnotes = schema_text(), can_grow_active = bool())), active_m_rec = nullable(row(realname = schema_text(), obviously_dead = schema_text(), oocnotes = schema_text(), can_sleeve_active = bool())))
 	without("ui_open")
-	op("view_b_rec", ui_act("view_b_rec", arg("ref")), then(PROC_REF(ui_act_view_b_rec)))
-	op("view_m_rec", ui_act("view_m_rec", arg("ref")), then(PROC_REF(ui_act_view_m_rec)))
+	op("view_b_rec", ui_act("view_b_rec", arg("ref", num())), then(PROC_REF(ui_act_view_b_rec)))
+	op("view_m_rec", ui_act("view_m_rec", arg("ref", num())), then(PROC_REF(ui_act_view_m_rec)))
 	op("coredump", ui_act("coredump"), then(PROC_REF(ui_act_coredump)))
-	op("selectpod", ui_act("selectpod", arg("ref", schema_text(32))), then(PROC_REF(ui_act_selectpod)))
-	op("selectprinter", ui_act("selectprinter", arg("ref", schema_text(32))), then(PROC_REF(ui_act_selectprinter)))
-	op("selectsleever", ui_act("selectsleever", arg("ref", schema_text(32))), then(PROC_REF(ui_act_selectsleever)))
+	op("selectpod", ui_act("selectpod", arg("ref", num())), then(PROC_REF(ui_act_selectpod)))
+	op("selectprinter", ui_act("selectprinter", arg("ref", num())), then(PROC_REF(ui_act_selectprinter)))
+	op("selectsleever", ui_act("selectsleever", arg("ref", num())), then(PROC_REF(ui_act_selectsleever)))
 	op("menu", ui_act("menu", arg("num", num(1, 3))), then(PROC_REF(ui_act_menu)))
 	op("sleeve", ui_act("sleeve", arg("mode", num())), then(PROC_REF(act_sleeve)))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))

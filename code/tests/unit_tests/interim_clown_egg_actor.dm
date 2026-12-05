@@ -10,7 +10,7 @@
 	var/visible_text_seen
 	var/visible_calls = 0
 
-/obj/structure/ghost_pod/manual/clegg/interim_actor_probe/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "")
+/obj/structure/ghost_pod/manual/clegg/interim_actor_probe/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "", chat_type)
 	visible_text_seen = message
 	visible_calls++
 	return ..()

@@ -12,12 +12,9 @@
 
 /// Everything a datum holds for the reaction layer, allocated on first use (most datums never have one).
 /datum/rx_state
-	/// Containment demand and lifecycle state, allocated with the holder's reactions.
-	var/list/containment_pins
+	/// Containment lifecycle state, allocated with the holder's reactions.
 	var/containment_move_hooks = 0
 	var/atom/movable/containment_successor
-	var/containment_declared = FALSE
-	var/containment_policy_disabled = FALSE
 	/// Cache of the last applied appearance and derived verb decisions.
 	var/look_key
 	/// How many looks show this atom worn or held (look.watch_worn()): while any does, every write of it is read (rx_readers()).
@@ -32,6 +29,7 @@
 	var/refresh_swept = FALSE
 	var/look_set_bits = 0
 	var/list/look_filters
+	/// The slots of the shared visuals this draw put in vis_contents (slot_datums() reads them back).
 	var/list/look_vis
 	/// kind -> what -> source -> count (rx_ledger_*).
 	var/list/ledger
@@ -47,12 +45,13 @@
 	var/list/bands
 	/// urgent on_cross reaction sig -> list(band, previous_band) waiting for its work item's run (work.dm).
 	var/list/cross_pending
-	/// after(key = ...): key -> list(timer id, token, clock) of the pending keyed timer.
-	var/list/timer_ids
 	/// on_change(at_most =): reaction sig -> when it was last delivered (the scheduler's clock).
 	var/list/at_most_last
 	/// on_change(at_most =): reaction sig -> the keys held until its window ends.
 	var/list/at_most_held
+	/// Silent construction (refresh.dm): held record key ("rx", or the var of the atom that owns it) -> the var names written under the atom's
+	/// construction, published once at its birth.
+	var/list/construction_held
 
 /datum
 	/// The reaction layer's per-datum state, or null (see /datum/rx_state).
@@ -67,7 +66,7 @@
 	return D.rx
 
 /// The relation key a ledger kind publishes on its holder (and "<key>_of" on the partner it names).
-GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener", "rel_member", "rel_timer", "rel_contained"))
+GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener", "rel_member", null, "rel_contained"))
 
 // ---------------------------------------------------------------- READERS
 
@@ -85,8 +84,9 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 			return TRUE
 	if(E.rx?.observed?[key])
 		return TRUE
-	if(E.rx?.worn_watched)
-		return TRUE // a human's draw shows E worn or held (look.watch_worn()): it composes whatever E shows, so every write of E reaches it
+	if(E.rx?.worn_watched && key != HOP_TURF && key != HOP_AREA)
+		return TRUE // a human's draw shows E worn or held (look.watch_worn()): it composes whatever E shows, so every write of E reaches it; not
+		// where E is (the turf and area hops are no part of what it shows: its own reads of them are its type's, above)
 	if((bits & PLAN_READ_LIFEFORM) && lifeform_watching(E, key))
 		return TRUE // a lifecycle form follows the var: a registry key, a radio frequency, a derives() input (code/engine/lifeforms/forms.dm)
 	if(bits & PLAN_READ_HOOK)
@@ -96,7 +96,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	return FALSE
 
 /// The tracked var `var_name` of E state_changed (TRACKED setters, a hand-written SETTER): its key is published when
-/// someone reads it (READERS) and the outputs that read it re-derive (state_changed(), refresh.dm). No OM channel is raised.
+/// someone reads it (READERS) and the outputs that read it re-derive (state_changed(), refresh.dm). No channel is raised.
 /proc/tracked_changed(datum/E, var_name)
 	READS_FROM()
 	state_changed(E, 0, var_name)
@@ -118,6 +118,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		S.observed -= key
 	if(!length(S.observed))
 		S.observed = null
+	hop_readers_changed(key)
 
 /**
  * `key` of `E` changed. Delivers to the type's on_change / on_cross reactions and to observe()rs of the key
@@ -160,7 +161,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	// A pending operation watching this read re-checks now (a cheap no-op while nothing is pending).
 	if(length(GLOB.op_watchers))
 		op_reads_changed(E, key)
-	// Sequence steps that read the key wake (code/controllers/kernel/sequence.dm).
+	// Sequence steps that read the key wake (code/engine/kernel/sequence.dm).
 	if(E.seq_states)
 		seq_publish(E, key)
 
@@ -357,18 +358,21 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	var/datum/rx_state/S = D.rx
 	if(!S)
 		return
-	if(S.look_key && isatom(D))
-		look_worn_release(D) // a look that dies shows nothing worn or held any more
+	if(isatom(D))
+		look_worn_release(D) // a look that dies shows nothing worn or held any more; a draw that showed nothing still watched (look_key is null then)
 	if(S.every_hop_on)
 		every_hop_forget(D)
 	for(var/datum/rx_listener/L as anything in S.listeners?.Copy())
 		rx_listener_remove(L)
 	for(var/datum/rx_listener/L as anything in S.listening?.Copy())
 		rx_listener_remove(L)
-	GLOB.rx_pending -= D
+	// A queued change for D is not removed here: the next rx_drain() skips any entry whose handle no longer resolves (delivery.dm), which drops it.
 	if(S.lookup_scope)
 		rel_clear(S, nameof(S.lookup_scope))
 	if(S.containment_ledger)
 		rel_clear(S, nameof(S.containment_ledger))
 	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
 	D.rx = null
+	// The state is dead and nothing names it any more: the slot it took (its relations) goes with it, or the slot table would keep it alive.
+	if(S.handle_slot)
+		slot_release(S)

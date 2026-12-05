@@ -4,7 +4,6 @@
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, T)
 	var/datum/hud/hud = allocate(/datum/hud, actor)
-	hud.build_action_groups()
 	var/atom/movable/screen/right = hud.r_hand_hud_object
 	var/atom/movable/screen/left = hud.l_hand_hud_object
 	TEST_ASSERT_NOTNULL(right, "the actual HUD supplies its right hand target")
@@ -24,8 +23,8 @@
 	TEST_ASSERT(!bystander.item_is_in_hands(box), "unrelated actor gains no held storage")
 	TEST_ASSERT_EQUAL(box.handle_inventory_drop(actor, actor), TRUE, "actual self target consumes native drag")
 	TEST_ASSERT_EQUAL(actor.s_active, box, "actual opening selects the explicit actor's storage viewer")
-	TEST_ASSERT((actor in box.is_seeing), "actual storage records the explicit viewer")
-	TEST_ASSERT(!(actor in previous.is_seeing), "actual opening closes the previous storage viewer")
+	TEST_ASSERT((actor in cell_grid_viewers(box)), "actual storage records the explicit viewer")
+	TEST_ASSERT(!(actor in cell_grid_viewers(previous)), "actual opening closes the previous storage viewer")
 	box.close(actor)
 	actor.set_stat(UNCONSCIOUS)
 	TEST_ASSERT_EQUAL(actor.stat, UNCONSCIOUS, "the original explicit stat guard is genuinely enabled")

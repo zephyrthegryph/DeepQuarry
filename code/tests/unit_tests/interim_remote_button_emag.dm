@@ -1,6 +1,6 @@
 /// The remote button's emag removes both access modes, making its previously refused press usable without changing wiring or pressing it.
 /datum/unit_test/interim_remote_button_emag_access
-	parent_type = /datum/unit_test/dq_p2_door
+	parent_type = /datum/unit_test/p2_door
 
 /datum/unit_test/interim_remote_button_emag_access/run_gate()
 	var/obj/machinery/button/remote/button = allocate(/obj/machinery/button/remote, tile(4, 2))

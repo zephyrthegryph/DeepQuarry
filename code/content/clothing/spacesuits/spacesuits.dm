@@ -7,7 +7,6 @@
 	icon_state = "space"
 	desc = "A special helmet designed for work in a hazardous, low-pressure environment."
 	flags = PHORONGUARD
-	armor_spec = "bio=100;rad=50;cold=60"
 	flash_protection = FLASH_PROTECTION_MAJOR
 	valid_accessory_slots = null
 	resistance_flags = FIRE_PROOF | ACID_PROOF
@@ -18,6 +17,7 @@
 	light_overlay = "helmet_light"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space)
+	configure(atom_rules(armor_spec = "bio=100;rad=50;cold=60"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_helmet_light)))
 	configure(item_handling(randpixel = 0, center_x = 0, center_y = 0, preserve = 1))
 	fits_as(FIT_NO_DIONA)
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	configure(item_worn(flags = THICKMATERIAL | AIRTIGHT | ALLOW_SURVIVALFOOD, hides = HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE|BLOCKHAIR, covers = HEAD|FACE|EYES))
 	configure(item_protection(permeability = 0, min_cold = SPACE_HELMET_MIN_COLD_PROTECTION_TEMPERATURE, min_pressure = 0 * ONE_ATMOSPHERE, max_pressure = 2 * ONE_ATMOSPHERE, siemens = 0.9))
 	owns_one(nameof(camera), /obj/machinery/camera)
-	verb_entry(/obj/item/clothing/head/helmet/space/proc/toggle_camera, when = nameof(camera_networks))
+	op("toggle_helmet_camera", menu(button = "Toggle Helmet Camera", desc = "Turn your helmet's camera on or off."), label("Toggle Helmet Camera"), when(nameof(camera_networks)), needs(carried(), req_capable()), then(PROC_REF(toggle_camera_chosen)))
 	setup(PROC_REF(refit_teshari_sprites))
 
 
@@ -33,13 +33,10 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	if(type == /obj/item/clothing/head/helmet/space) // use the specially refitted sprites by KBraid. Done this way to avoid breaking subtypes.
 		LAZYSET(sprite_sheets, SPECIES_TESHARI, 'icons/inventory/head/mob_teshari.dmi')
 
-/obj/item/clothing/head/helmet/space/proc/toggle_camera()
-	set name = "Toggle Helmet Camera"
-	set desc = "Turn your helmet's camera on or off."
-	set category = VERB_CAT_HARDSUIT
-	set src in usr
-	if(usr.stat || usr.restrained() || usr.incapacitated())
-		return
+/obj/item/clothing/head/helmet/space/proc/toggle_camera_chosen(datum/act/op/A)
+	var/mob/user = A.actor
+	if(user.stat || user.restrained() || user.incapacitated())
+		return OP_FAILED
 
 	if(!camera)
 		rel_set(src, nameof(camera), new /obj/machinery/camera(src))
@@ -48,11 +45,12 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 
 	if(camera.status == TRUE)
 		camera.set_status(FALSE)
-		to_chat(usr, span_blue("Camera deactivated."))
+		to_chat(user, span_blue("Camera deactivated."))
 	else
 		camera.set_status(TRUE)
-		camera.c_tag = usr.name
-		to_chat(usr, span_blue("User scanned as [camera.c_tag]. Camera activated."))
+		camera.c_tag = user.name
+		to_chat(user, span_blue("User scanned as [camera.c_tag]. Camera activated."))
+	return OP_OK
 
 /obj/item/clothing/head/helmet/space/examine(mob/user)
 	. = ..()
@@ -66,7 +64,6 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	icon_state = "space"
 	w_class = ITEMSIZE_HUGE // So you can't fit this in your bag and be prepared at all times.
 	flags = PHORONGUARD
-	armor_spec = "bio=100;rad=50;cold=60"
 	valid_accessory_slots = (ACCESSORY_SLOT_OVER | ACCESSORY_SLOT_ARMBAND | ACCESSORY_SLOT_DECOR)
 	var/supports_limbs = FALSE //If TRUE, automatically splints breaks. Checked when removing the suit.
 	var/list/supporting_limbs //The limbs it is splinting now (a relation list: a deleted limb leaves it).

@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Button, Section, Stack, Table } from 'tgui-core/components';
+import { EmptyState } from './common/EmptyState';
+import type {
+  PlayerNotesActions,
+  PlayerNotesData,
+} from './generated/PlayerNotes';
 
-type Data = {
-  device_theme: string;
-  filter: string;
-  pages: number;
-  ckeys: { name: string; desc: string }[];
-};
+type Data = PlayerNotesData;
 
 export const PlayerNotes = (props) => {
-  const { act, data } = useBackend<Data>();
-  const { device_theme, filter, pages, ckeys } = data;
+  const { act, data } = useBackend<Data, PlayerNotesActions>();
+  const { filter, pages, ckeys = [] } = data;
 
   const [activePage, setActivePage] = useState(1);
 
@@ -21,12 +21,7 @@ export const PlayerNotes = (props) => {
   };
 
   return (
-    <Window
-      title={'Player Notes'}
-      theme={device_theme}
-      width={400}
-      height={500}
-    >
+    <Window title={'Player Notes'} width={400} height={500}>
       <Window.Content>
         <Section fill title="Player notes">
           <Stack fill vertical>
@@ -77,6 +72,9 @@ export const PlayerNotes = (props) => {
             <Stack.Divider />
             <Stack.Item grow>
               <Section fill scrollable>
+                {ckeys.length === 0 && (
+                  <EmptyState>No players have notes on this page.</EmptyState>
+                )}
                 <Table>
                   {ckeys.map((ckey) => (
                     <Table.Row key={ckey.name}>

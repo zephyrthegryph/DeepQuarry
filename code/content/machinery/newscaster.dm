@@ -38,11 +38,11 @@ CAPABILITIES(/datum/feed_channel)
 /datum/feed_message/proc/clear()
 	set_author("")
 	set_body("")
-	src.caption = ""
+	set_caption("")
 	set_img(null)
 	set_time_stamp("")
 	src.backup_body = ""
-	src.backup_author = ""
+	set_backup_author("")
 	src.backup_caption = ""
 	src.backup_img = null
 	parent_channel().update()
@@ -53,11 +53,11 @@ CAPABILITIES(/datum/feed_channel)
 /datum/feed_channel/proc/clear()
 	set_channel_name("")
 	rel_set(src, nameof(messages), list())
-	src.locked = 0
+	set_locked(0)
 	set_author("")
 	src.backup_author = ""
 	set_censored(0)
-	src.is_admin_channel = 0
+	set_is_admin_channel(0)
 	src.announcement = ""
 	update()
 
@@ -77,8 +77,8 @@ CAPABILITIES(/datum/feed_network)
 	var/datum/feed_channel/newChannel = new /datum/feed_channel
 	newChannel.set_channel_name(channel_name)
 	newChannel.set_author(author)
-	newChannel.locked = locked
-	newChannel.is_admin_channel = adminChannel
+	newChannel.set_locked(locked)
+	newChannel.set_is_admin_channel(adminChannel)
 	if(announcement_message)
 		newChannel.announcement = announcement_message
 	else
@@ -95,12 +95,12 @@ CAPABILITIES(/datum/feed_network)
 		newMsg.set_title(title)
 	else
 		newMsg.set_title("News Update")
-	newMsg.post_time = round_duration_in_ds // Should be almost universally unique
+	newMsg.set_post_time(round_duration_in_ds) // Should be almost universally unique
 	if(message_type)
 		newMsg.set_message_type(message_type)
 	if(photo)
 		newMsg.set_img(photo.img)
-		newMsg.caption = photo.scribble
+		newMsg.set_caption(photo.scribble)
 	for(var/datum/feed_channel/FC in network_channels)
 		if(FC.channel_name == channel_name)
 			insert_message_in_channel(FC, newMsg) //Adding message to the network's appropriate feed_channel
@@ -125,7 +125,6 @@ CAPABILITIES(/datum/feed_network)
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
-	integrity_failure = 0.5
 	var/ispowered = 1 //starts powered, changes with power_change()
 	//var/list/datum/feed_channel/channel_list = list() //This list will contain the names of the feed channels. Each name will refer to a data region where the messages of the feed channels are stored.
 	//OBSOLETE: We're now using a global news network
@@ -153,12 +152,13 @@ CAPABILITIES(/datum/feed_network)
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE
 	var/obj/machinery/exonet_node/node
-	circuit = /obj/item/circuitboard/newscaster
+	circuit = VARIANT(/obj/item/circuitboard/newscaster)
 	// TGUI
 	var/list/temp = null
 
 CAPABILITIES(/obj/machinery/newscaster)
-	configure(movable_motion(blocks_emissive = NONE))
+	configure(atom_rules(integrity_failure = 0.5))
+	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE))
 	setup(PROC_REF(allocate_unit_number))
 	after_init(0, then(PROC_REF(connect_exonet)))
 	after_init(0, then(PROC_REF(follow_wanted)))
@@ -169,6 +169,7 @@ CAPABILITIES(/obj/machinery/newscaster)
 		then(PROC_REF(ui_act_set_attachment)))
 	owns_one(nameof(photo_data), /datum/news_photo)
 	interface("Newscaster")
+	ui_shape(user = schema_text(), wanted_issue = nullable(row(author = schema_text(), criminal = schema_text(), desc = schema_text(), img = nullable(schema_text()))), securityCaster = bool(), channels = list_of(row(admin = bool(), ref = int(), name = schema_text(), censored = bool())), photo_data = bool(), total_num = int(), active_num = int(), message_num = int(), viewing_channel = nullable(row(name = schema_text(), author = schema_text(), censored = bool(), messages = list_of(row(title = nullable(schema_text()), body = schema_text(), img = nullable(schema_text()), type = schema_text(), caption = nullable(schema_text()), author = schema_text(), timestamp = schema_text(), ref = int())), ref = int())), company = schema_text(), temp = nullable(row(text = schema_text(), style = schema_text())), channel_name = schema_text(), c_locked = bool(), msg = schema_text(), title = schema_text(), paper_remaining = int())
 	op("set_channel_name", ui_act("set_channel_name", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_channel_name)))
 	op("submit_new_channel", ui_act("submit_new_channel"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no/news_channel_create, fields = list("title" = "Network Channel Handler", "question" = "Please confirm Feed channel creation", "author" = computed(PROC_REF(channel_author)), "channel" = computed(PROC_REF(channel_prompt_name)), "locked" = computed(PROC_REF(channel_prompt_locked)), "timeout" = 0), when = PROC_REF(channel_can_create)), then(PROC_REF(ui_act_submit_new_channel)))
 	op("set_channel_receiving", ui_act("set_channel_receiving"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Network Channel Handler", "question" = "Choose receiving Feed Channel", "choices" = computed(PROC_REF(receiving_channels)), "timeout" = 0)), then(PROC_REF(ui_act_set_channel_receiving)))
@@ -215,7 +216,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		look.state("newscaster_off")
 		look.overlay("crack3", broken_now())
 		return
-	look.glow(GLOW(2, 0.9, "#00ff00"))
+	look.glow(GLOW(2, 0.25, "#00ff00"))
 	if(wanted_up)
 		look.state("newscaster_wanted")
 		look.glow("newscaster_wanted_ov")
@@ -261,7 +262,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 
 	if(!node() || !node().on || !node().allow_external_newscasters)
 		to_chat(user, span_danger("Error: Cannot connect to external content.  Please try again in a few minutes.  If this error persists, please \
-		contact the system administrator."))
+		contact the system administrator."), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 
 	if(!user.IsAdvancedToolUser())
@@ -315,7 +316,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 	for(var/datum/feed_channel/FC in GLOB.news_network.network_channels)
 		network_channels.Add(list(list(
 			"admin" = FC.is_admin_channel,
-			"ref" = ref_token(FC),
+			"ref" = handle_of(FC),
 			"name" = FC.channel_name,
 			"censored" = FC.censored,
 		)))
@@ -349,7 +350,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 			"author" = viewing_channel().author,
 			"censored" = viewing_channel().censored,
 			"messages" = messages,
-			"ref" = ref_token(viewing_channel()),
+			"ref" = handle_of(viewing_channel()),
 		)
 		if(!viewing_channel().censored)
 			var/datum/feed_channel/viewed_channel = viewing_channel()
@@ -362,7 +363,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 					"caption" = null,
 					"author" = M.author,
 					"timestamp" = M.time_stamp,
-					"ref" = ref_token(M),
+					"ref" = handle_of(M),
 				)
 				if(M.img)
 					msgdata["img"] = icon2base64(M.img)
@@ -375,7 +376,6 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 	data["company"] = using_map.company_name
 
 	data["temp"] = temp
-	data["unit_no"] = unit_no
 	data["channel_name"] = channel_name
 	data["c_locked"] = c_locked
 	data["msg"] = msg
@@ -551,7 +551,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		tgui_alert_async(user, "This message was created by a [using_map.company_name] Officer. You cannot censor its author.")
 		return
 	if(MSG.author != "\[REDACTED\]")
-		MSG.backup_author = MSG.author
+		MSG.set_backup_author(MSG.author)
 		MSG.set_author("\[REDACTED\]")
 	else
 		MSG.set_author(MSG.backup_author)
@@ -573,11 +573,11 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		MSG.backup_caption = MSG.caption
 		MSG.backup_img = MSG.img
 		MSG.set_body("\[REDACTED\]")
-		MSG.caption = "\[REDACTED\]"
+		MSG.set_caption("\[REDACTED\]")
 		MSG.set_img(null)
 	else
 		MSG.set_body(MSG.backup_body)
-		MSG.caption = MSG.caption
+		MSG.set_caption(MSG.backup_caption)
 		MSG.set_img(MSG.backup_img)
 
 	MSG.parent_channel().update()
@@ -677,11 +677,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		if(GLOB.news_network.wanted_issue() && GLOB.news_network.wanted_issue().is_admin_message)
 			tgui_alert_async(user, "The wanted issue has been distributed by a [using_map.company_name] higherup. You cannot edit it.")
 			return
-		GLOB.news_network.wanted_issue().author = channel_name
-		GLOB.news_network.wanted_issue().body = msg
-		GLOB.news_network.wanted_issue().backup_author = scanned_user
+		var/datum/feed_message/wanted = GLOB.news_network.wanted_issue()
+		wanted.set_author(channel_name)
+		wanted.set_body(msg)
+		wanted.set_backup_author(scanned_user)
 		if(photo_data)
-			GLOB.news_network.wanted_issue().img = photo_data.photo().img
+			wanted.set_img(photo_data.photo().img)
 		show_temp("Wanted issue for [channel_name] successfully edited.", "success", FALSE)
 		SStgui.update_uis(src)
 		return
@@ -689,7 +690,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 	var/datum/feed_message/WANTED = new /datum/feed_message
 	WANTED.set_author(channel_name)
 	WANTED.set_body(msg)
-	WANTED.backup_author = scanned_user //I know, a bit wacky
+	WANTED.set_backup_author(scanned_user) //I know, a bit wacky
 	if(photo_data)
 		WANTED.set_img(photo_data.photo().img)
 	rel_set(GLOB.news_network, nameof(/datum/feed_network::wanted_issue_owned), WANTED)
@@ -792,7 +793,7 @@ CAPABILITIES(/datum/news_photo)
 /datum/feed_message/proc/parent_channel() as /datum/feed_channel
 	return parent_channel
 
-/// DECLARE_REF(..., OWNED): created for and owned by this holder; deleted with it.
+/// owns_one(): created for and owned by this holder; deleted with it.
 /datum/feed_network/proc/wanted_issue() as /datum/feed_message
 	return wanted_issue_owned
 

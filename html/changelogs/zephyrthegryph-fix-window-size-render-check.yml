@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "List prompts no longer hide the end of their message under the search toggle."
+  - bugfix: "Text prompts open wide enough to type in, and a multi-line text prompt keeps room for several lines."
+  - code_imp: "tgui-fit renders the prompt windows with many message and button variants and fails on empty space, cut-off content or clipped text."

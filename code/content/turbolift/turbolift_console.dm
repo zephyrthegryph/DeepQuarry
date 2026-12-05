@@ -26,7 +26,7 @@
 /obj/structure/lift/proc/pressed(mob/user, stance = I_HELP)
 	if(!istype(user, /mob/living/silicon))
 		if(stance == I_HURT)
-			act_message(user, null, others = span_danger("%U% hammers on the lift button!"))
+			act_message(user, null, others = span_danger("%U% hammers on the lift button!"), chat_type = MESSAGE_TYPE_WARNING)
 		else
 			act_message(user, null, others = span_infoplain(span_bold("%U%") + " presses the lift button."))
 
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/structure/lift/button)
 			return OP_PASS
 		lift().update_fire_mode(!lift().fire_mode)
 		if(lift().fire_mode)
-			audible_message(span_danger("Firefighter Mode Activated.  Door safeties disabled.  Manual control engaged."), runemessage = "SCREECH")
+			audible_message(span_danger("Firefighter Mode Activated.  Door safeties disabled.  Manual control engaged."), runemessage = "SCREECH", chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(src, SFX_MACHINES_AIRALARM, volume_channel = VOLUME_CHANNEL_ALARMS)
 		else
 			audible_message(span_warning("Firefighter Mode Deactivated. Door safeties enabled.  Automatic control engaged."), runemessage = "ding")
@@ -168,6 +168,7 @@ CAPABILITIES(/obj/structure/lift/panel)
 	op("interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_item)))
 	op("interact", observer(), label("View"), then(TYPE_PROC_REF(/atom, op_interact)))
 	interface("Turbolift")
+	ui_shape(doors_open = bool(), fire_mode = bool(), floors = list_of(row(id = int(), ref = num(), queued = bool(), target = bool(), current = bool(), label = nullable(schema_text()), name = nullable(schema_text()))))
 	without("ui_open")
 	op("move_to_floor", ui_act("move_to_floor", arg("ref", schema_text(32))), then(PROC_REF(ui_act_move_to_floor)))
 	op("toggle_doors", ui_act("toggle_doors"), then(PROC_REF(ui_act_toggle_doors)))
@@ -177,16 +178,16 @@ CAPABILITIES(/obj/structure/lift/panel)
 /obj/structure/lift/panel/ui_data(datum/act/eval/A)
 	var/list/data = list()
 
-	data["doors_open"] = lift().doors_are_open()
-	data["fire_mode"] = lift().fire_mode
+	data["doors_open"] = !!lift().doors_are_open()
+	data["fire_mode"] = !!lift().fire_mode
 
 	var/list/floors = list()
 	for(var/i in lift().floors.len to 1 step -1)
 		var/datum/turbolift_floor/floor = lift().floors[i]
 		floors.Add(list(list(
 			"id" = i,
-			"ref" = ref_token(floor),
-			"queued" = (floor in lift().queued_floors),
+			"ref" = handle_of(floor),
+			"queued" = !!(floor in lift().queued_floors),
 			"target" = (lift().target_floor() == floor),
 			"current" = (lift().current_floor() == floor),
 			"label" = floor.label,

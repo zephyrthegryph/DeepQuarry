@@ -1,6 +1,6 @@
-//CHOMPNOTE - if upstream edits the sprite lists it will have to be manually copied into our station_vr file, anything else is just read from here
 /* Other, unaffiliated modules */
 /obj/item/robot_module/robot/malf
+	desc = "A module of a cyborg gone rogue."
 	hide_on_manifest = TRUE
 	ui_theme = "malfunction"
 	idcard_type = /obj/item/card/id/lost
@@ -48,7 +48,7 @@
 /obj/item/robot_module/robot/malf/lost/handle_special_unlocks(mob/living/silicon/robot/owner_robot)
 	if(!owner_robot.emag_items)
 		owner_robot.scramble_hardware(20)
-	if (sparse_get_or(owner_robot, churn_count, 0) == 5)
+	if (STATE_GET(owner_robot, living_misc, churn_count) == 5)
 		rel_add(src, nameof(emag), new /obj/item/self_repair_system/advanced(src))
 		owner_robot.hud_used.update_robot_modules_display()
 
@@ -163,11 +163,11 @@
 
 	var/obj/item/stack/material/cyborg/plastic/PL = new (src)
 	PL.add_synth(plastic)
-	rel_add(src, nameof(modules), PL) //CHOMEdit End
+	rel_add(src, nameof(modules), PL)
 
 /obj/item/robot_module/robot/malf/gravekeeper/handle_special_unlocks(mob/living/silicon/robot/owner_robot)
 	if(!owner_robot.emag_items)
 		owner_robot.scramble_hardware(10)
-	if (sparse_get_or(owner_robot, churn_count, 0) == 5)
+	if (STATE_GET(owner_robot, living_misc, churn_count) == 5)
 		rel_add(src, nameof(emag), new /obj/item/self_repair_system/advanced(src))
 		owner_robot.hud_used.update_robot_modules_display()

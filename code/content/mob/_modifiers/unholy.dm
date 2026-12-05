@@ -134,7 +134,7 @@
 			if(!iscultist(H))
 				H.apply_effect(2, AGONY)
 			if(prob(10))
-				to_chat(H, span_danger("It feels as though your body is being torn apart!"))
+				to_chat(H, span_danger("It feels as though your body is being torn apart!"), type = MESSAGE_TYPE_WARNING)
 
 /datum/body_effect/gluttonyregeneration
 	tick_interval = 2 SECONDS

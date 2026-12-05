@@ -86,21 +86,6 @@ MOD_TEMPBAN_MAX 1440
 ## Maximum mod job tempban duration (in minutes)
 MOD_JOB_TEMPBAN_MAX 4320
 
-## probablities for game modes chosen in "secret" and "random" modes
-##
-## default probablity is 1, increase to make that mode more likely to be picked
-## set to 0 to disable that mode
-PROBABILITIES EXTENDED 1
-PROBABILITIES MALFUNCTION 0
-PROBABILITIES MERCENARY 0
-PROBABILITIES WIZARD 0
-PROBABILITIES CHANGELING 0
-PROBABILITIES CULT 0
-PROBABILITIES EXTEND-A-TRAITORMONGOUS 0
-PROBABILITIES LIZARD 0
-PROBABILITIES INTRIGUE 0
-PROBABILITIES VISITORS 0
-
 ## Hash out to disable random events during the round.
 ALLOW_RANDOM_EVENTS
 
@@ -124,9 +109,6 @@ PROTECT_ROLES_FROM_ANTAGONIST
 
 ## Uncomment this to DISABLE maploaded trash/paper/etc from being saved by the persistence system.
 #PERSISTENCE_IGNORE_MAPLOAD
-
-## Comment this out to stop admins being able to choose their personal ooccolor
-ALLOW_ADMIN_OOCCOLOR
 
 ## If metadata is supported
 ALLOW_METADATA
@@ -686,3 +668,7 @@ DRIFT_PROFILE_DELAY 150
 ## machines) and logs OM_AUDIT: MISSED WAKE when one should have been woken. A debugging aid; leave
 ## off on live servers.
 #OM_PIPELINE_AUDIT
+
+## Uncomment to write the per-event client lighting diagnostics to the game log (every flat light recolour,
+## reach change and opacity flush). A profiling and play-testing aid; leave off on live servers.
+#LIGHTING_TRACE

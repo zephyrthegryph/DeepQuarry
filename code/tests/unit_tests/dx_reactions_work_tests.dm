@@ -288,8 +288,8 @@
 	TEST_ASSERT(W.event, "a notice reaction registers an event item")
 	TEST_ASSERT(!(W in K.items_of_phase(KERNEL_PHASE_P)), "which the kernel never schedules")
 	var/runs = W.runs
-	PUBLISH_LEGACY(F, /datum/notice/rx_fx, 1)
-	PUBLISH_LEGACY(F, /datum/notice/rx_fx, 2)
+	PUBLISH(F, rx_fx_noted, mark = 1)
+	PUBLISH(F, rx_fx_noted, mark = 2)
 	TEST_ASSERT_EQUAL(jointext(F.notes, ","), "1,2", "delivered in publish order")
 	TEST_ASSERT_EQUAL(W.runs, runs + 2, "each delivery is counted on the item")
 	TEST_ASSERT(W.total_ms >= 0 && !isnull(W.cost), "with its cost")
@@ -301,10 +301,10 @@
 /datum/unit_test/dx_work_notice_pooled
 
 /datum/unit_test/dx_work_notice_pooled/Run()
-	var/datum/notice/rx_fx/N = take_notice(/datum/notice/rx_fx, 9)
+	var/datum/notice/rx_fx/N = notice_take(/datum/notice/rx_fx)
+	N.mark = 9
 	TEST_ASSERT(N.is_pooled(), "a notice is a /datum/pooled")
 	TEST_ASSERT_EQUAL(N.pool_state, POOL_STATE_TAKEN, "taken")
-	TEST_ASSERT_EQUAL(N.mark, 9, "filled by take_notice")
 	N.source = N
 	N.release()
 	TEST_ASSERT_NULL(N.mark, "the base reset the field")
@@ -322,14 +322,14 @@
 	var/list/entry = own_table_of(A).entries[nameof(A.partner)]
 	TEST_ASSERT_EQUAL(entry[OWNE_TYPE], /datum/rxw_typed, "the declaration recorded its type")
 	var/list/capture = list()
-	set_global("dq_lifecycle_report_capture", capture)
+	set_global("lifecycle_report_capture", capture)
 	TEST_ASSERT_NULL(rel_link(A, nameof(A.partner), S), "a rel_one write of another type is refused")
 	TEST_ASSERT_NULL(A.partner, "and nothing was written")
 	TEST_ASSERT_NULL(rel_link(A, nameof(A.others), S), "a rel_many write of another type is refused")
 	TEST_ASSERT(!length(A.others), "and nothing was added")
 	TEST_ASSERT_NULL(rel_set(A, nameof(A.kept), S), "an owned write of another type is refused")
 	TEST_ASSERT_NULL(A.kept, "and nothing was owned")
-	set_global("dq_lifecycle_report_capture", null)
+	set_global("lifecycle_report_capture", null)
 	TEST_ASSERT_EQUAL(length(capture), 3, "each refusal was reported: [json_encode(capture)]")
 	TEST_ASSERT(findtext(capture[1], "declared"), "naming the declaration")
 	TEST_ASSERT_EQUAL(rel_link(A, nameof(A.partner), B), B, "the declared type is written")

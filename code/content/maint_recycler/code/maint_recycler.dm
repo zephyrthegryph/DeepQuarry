@@ -7,7 +7,7 @@
 
 	//icon etc are self contained because it's dumb that they not to begin with.
 	//it's not a MODULE if everything required for it to work is thrown everywhere. grr.
-	icon = 'code/modules/maint_recycler/icons/maint_recycler.dmi'
+	icon = 'code/content/maint_recycler/icons/maint_recycler.dmi'
 	icon_state = "default"
 
 	desc = "A long since abandoned recycling kiosk. Now featuring a state of the art, monochrome holographic tube display!"
@@ -95,9 +95,9 @@
 	) //an active list of things that'll make the machine mad at you. Will refuse service, make an annoucement over sec comms (akin to the tipped medibot over med comms), and blast with a stun or two. no recycling scugs. Think of this as a super high priority no-touchy list.
 
 	var/static/list/success_sounds = list(
-		'code/modules/maint_recycler/sfx/voice/thankyou/reduce-reuse-recycle.ogg',
-		'code/modules/maint_recycler/sfx/voice/thankyou/thankyouforkeepingclean.ogg',
-		'code/modules/maint_recycler/sfx/voice/thankyou/the-ecosystem-thanks-you.ogg'
+		'code/content/maint_recycler/sfx/voice/thankyou/reduce-reuse-recycle.ogg',
+		'code/content/maint_recycler/sfx/voice/thankyou/thankyouforkeepingclean.ogg',
+		'code/content/maint_recycler/sfx/voice/thankyou/the-ecosystem-thanks-you.ogg'
 	)
 
 	var/static/angry_sounds = SFX_RECYCLER_DENIED_MIX
@@ -107,6 +107,7 @@
 	/// filter curve EQ w/ telephone preset
 
 CAPABILITIES(/obj/machinery/maint_recycler)
+	cell_grid(w = 2, h = 3, holds = nameof(inserted_item))
 	configure(atom_rules(description_fluff = "While the original owners stopped their partnership with NT after a data theft scandal, the machine itself has been adopted by endless hoardes of vintage hardware enthusiasts to \"Keep Maint Clean™️\" and facilitate what has to be the galaxy's most neurodivergent black market "))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_RECYCLER_TYPING))
@@ -119,6 +120,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	owns_one(nameof(hatch), /obj/effect/overlay/recycler, starts = /obj/effect/overlay/recycler, starts_args = NO_LOC)
 	owns_one(nameof(monitor_screen), /obj/effect/overlay/recycler, starts = /obj/effect/overlay/recycler, starts_args = NO_LOC)
 	interface("RecyclerInterface")
+	ui_shape(heldItemName = nullable(schema_text()), heldItemValue = nullable(num()), userName = schema_text(), userBalance = num(), itemIcon = schema_text())
 	without("ui_open")
 	op("eject", ui_act("eject"), then(PROC_REF(ui_act_eject)))
 	op("recycle", ui_act("recycle"), then(PROC_REF(ui_act_recycle)))
@@ -133,7 +135,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 
 /obj/machinery/maint_recycler/proc/init_hatch()
 	//init hatch
-	hatch.icon = 'code/modules/maint_recycler/icons/maint_recycler.dmi'
+	hatch.icon = 'code/content/maint_recycler/icons/maint_recycler.dmi'
 	hatch.icon_state = "door closed"
 	hatch.layer = src.layer+0.1
 
@@ -401,16 +403,22 @@ TGUI PROCS
 	data["heldItemName"] = inserted_item?.name
 	data["heldItemValue"] = try_get_obj_value(inserted_item)
 	data["userName"] = user.name
-	data["userBalance"] = user_balance(user)
+	data["userBalance"] = user_balance(user) || 0
 
-	var/icon/display
-	if(inserted_item)
-		display = getFlatIcon(inserted_item) //dogshit! fix this! grr!
-	else
-		display = icon(src.icon,"NoItem")
-
-	data["itemIcon"] = "'data:image/png;base64,[icon2base64(display)]'"
+	// The inserted item's picture from the shared portrait cache (drawn off the tick; the empty slot until it lands, then the window
+	// draws again), instead of a flatten on every push. The empty slot's own picture is one constant state.
+	var/display_b64 = inserted_item ? portrait_request(inserted_item, SOUTH, src, PROC_REF(item_picture_landed))?.b64 : null
+	if(!display_b64)
+		var/static/no_item_b64
+		if(!no_item_b64)
+			no_item_b64 = icon2base64(icon(icon, "NoItem"))
+		display_b64 = no_item_b64
+	data["itemIcon"] = "data:image/png;base64,[display_b64]"
 	return data
+
+/// The inserted item's picture landed: the window shows it.
+/obj/machinery/maint_recycler/proc/item_picture_landed(datum/portrait/P)
+	SStgui.update_uis(src)
 
 /obj/machinery/maint_recycler/ui_assets(mob/user)
 	return list(

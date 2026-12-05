@@ -28,6 +28,10 @@
 	var/autoupdate = FALSE
 	/// If the UI has been initialized yet.
 	var/initialized = FALSE
+	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
+	var/ping_rounds = 0
+	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
+	var/ping_document
 	/// Time of opening the window.
 	var/opened_at = 0
 	/// Stops further updates when close() was called.
@@ -87,7 +91,9 @@
 		rel_set(src, nameof(window), window)
 		src.window_key = window.id
 	else
-		src.window_key = "[REF(src_object)]-main"
+		// One saved place and size per interface, shared by every instance of it: a key per object (its ref) never matched the next
+		// object's window, so no size was ever recalled, and each new key pushed a saved one out of the page's recent list.
+		src.window_key = "[interface]-main"
 
 /**
  * public
@@ -118,19 +124,22 @@
 	if(status < STATUS_UPDATE)
 		return FALSE
 	if(!window())
-		rel_set(src, nameof(window), SStgui.request_pooled_window(user))
+		// A docked interface opens in the right-hand column's page (column_part.dm), anything else in a pooled native window.
+		rel_set(src, nameof(window), dock_window() || SStgui.request_pooled_window(user))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	startup_profile["pool_acquired_ms"] = rustg_time_milliseconds(startup_timer)
 	#endif
 	if(!window())
 		return FALSE
 	STAMP(src, opened_at, CLOCK_WORLD)
+	tgui_count_open(interface)
 	var/list/default_geometry = SStgui.get_default_geometry(interface)
 	window().acquire_lock(src, default_geometry)
+	dock_on_open()
 	if(!window().is_ready() && !preinitialized)
 		window().initialize(
 			strict_mode = TRUE,
-			fancy = user.read_preference(/datum/preference/toggle/tgui_fancy),
+			fancy = TRUE,
 			assets = list(
 				SStgui.get_current_asset_generation().shell_assets(),
 				))
@@ -192,6 +201,9 @@
 	window().send_message("update", get_payload(
 		with_data = TRUE,
 		with_static_data = TRUE))
+	// A window floated out of the column opens under the pointer once (window_dock.dm); later updates leave it where it is.
+	float_at = null
+
 
 /// Queues this UI's assets. Returns TRUE when the caller must wait for the client's ack.
 /datum/tgui/proc/send_assets(list/startup_profile, startup_timer)
@@ -254,6 +266,8 @@
 		child.close(can_be_suspended, logout)
 	// If we don't have window_id, open proc did not have the opportunity
 	// to finish, therefore it's safe to skip this whole block.
+	if(docked)
+		dock_on_close()
 	if(window())
 		// Windows you want to keep are usually blue screens of death
 		// and we want to keep them around, to allow user to read
@@ -341,6 +355,9 @@
 /datum/tgui/proc/send_full_update(custom_data, force)
 	if(!user?.client || !initialized || closing)
 		return
+	if(view_hidden)
+		view_stale = TRUE // docked off screen: one full update when shown (window_dock.dm)
+		return
 	var/should_update_data = force || status >= STATUS_UPDATE
 	window().send_message("update", get_payload(
 		custom_data,
@@ -358,10 +375,14 @@
 /datum/tgui/proc/send_update(custom_data, force)
 	if(!user?.client || !initialized || closing)
 		return
+	if(view_hidden)
+		view_stale = TRUE
+		return
 	var/should_update_data = force || status >= STATUS_UPDATE
+	// A data push the page already shows (the reads that marked the window changed, the data did not) is dropped by the window.
 	window().send_message("update", get_payload(
 		custom_data,
-		with_data = should_update_data))
+		with_data = should_update_data), same_key = "update")
 
 /**
  * private
@@ -401,8 +422,8 @@
 		"window" = list(
 			"key" = window_key,
 			"size" = window_size,
-			"fancy" = user.read_preference(/datum/preference/toggle/tgui_fancy),
-			"locked" = user.read_preference(/datum/preference/toggle/tgui_lock),
+			"fancy" = TRUE,
+			"locked" = FALSE,
 			"scale" = user.read_preference(/datum/preference/toggle/ui_scale),
 			"prewarmed" = window()?.prewarmed ? TRUE : FALSE,
 			"generation" = window()?.generation || 0,
@@ -410,9 +431,19 @@
 			"default_geometry" = default_geometry,
 			"geometry_preapplied" = window()?.geometry_preapplied ? TRUE : FALSE,
 			"preapplied_geometry" = window()?.preapplied_geometry,
+			"docked" = docked ? TRUE : FALSE,
+			"float_at" = float_at,
+			"dockable" = dockable() ? TRUE : FALSE,
+			// Docked: whether the column offers float for it (never for an always-docked interface such as the stat panel).
+			"floatable" = GLOB.window_dock_always_docked[interface] ? FALSE : TRUE,
+			// Docked: whether an entry holding it can fold to its header (never an always-docked interface).
+			"collapsible" = GLOB.window_dock_always_docked[interface] ? FALSE : TRUE,
+			// Docked: whether the column offers close (and float, with floatable) buttons and a drag out for it (never an always-docked or always-open interface).
+			"closable" = (GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface]) ? FALSE : TRUE,
 		),
 		"client" = list(
 			"ckey" = user.client.ckey,
+			"chatlog_token" = user.client.chatlog_token || "",
 			"address" = user.client.address,
 			"computer_id" = user.client.computer_id,
 			// The development cache handshake is the explicit live-profiling switch
@@ -448,7 +479,7 @@
 	#endif
 	if(data)
 		json_data["data"] = data
-	var/static_data = with_static_data && src_object().tgui_static_data(user)
+	var/static_data = with_static_data && present_tgui_static_data(src_object(), user, tgui_is_observer_view(user, src))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	if(startup_profile)
 		startup_profile["static_data_ms"] = rustg_time_milliseconds(startup_timer)
@@ -490,7 +521,7 @@
 		return
 	// Update status only
 	var/needs_update = process_status()
-	if(status <= STATUS_CLOSE)
+	if(status <= STATUS_CLOSE && !keeps_open("status check"))
 		close()
 		return
 	if(needs_update)
@@ -521,9 +552,36 @@
 		return FALSE
 	return TRUE
 
-/// Arms the one zombie-window timer (cancelled when the window reports ready, or closes).
+/// Arms the one zombie-window timer (cancelled when the window reports ready, or closes). It times the document the window holds now:
+/// a column window gets longer than a native one, its page may still be starting, and a core column window backs off each round.
 /datum/tgui/proc/arm_ping_timeout()
-	after(src, TGUI_PING_TIMEOUT, PROC_REF(ping_timeout), key = "ping", clock = CLOCK_WORLD)
+	ping_document = window()?.document_id
+	var/delay = TGUI_PING_TIMEOUT
+	if(istype(window(), /datum/tgui_window/column_part))
+		delay = TGUI_COLUMN_PING_TIMEOUT
+	if(ping_rounds)
+		delay = min(delay * (2 ** ping_rounds), TGUI_PING_BACKOFF_MAX)
+	after(src, delay, PROC_REF(ping_timeout), key = "ping", clock = CLOCK_WORLD)
+
+/// The window holds a new document (the column page reloaded and the window was opened in it again): the old document's timer is
+/// void, the new one starts now, when the page that must answer is up.
+/datum/tgui/proc/ping_new_document()
+	if(closing || initialized || QDELETED(src))
+		return
+	log_tgui_lifecycle(user, "Ping timer restarted for [interface]: window [window()?.id] now holds document [window()?.document_id] (was [ping_document || "none"]).", window = window(), context = "tgui/ping_timeout")
+	ping_rounds = 0
+	arm_ping_timeout()
+
+/// Whether this UI is one of the two columns the player must always have (the stat panel and the chat): nothing closes them.
+/datum/tgui/proc/core_column()
+	return !!(GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface])
+
+/// A close that comes from a check (status, a stale timer) is refused for a core column: logged, and the caller carries on.
+/datum/tgui/proc/keeps_open(why)
+	if(!core_column())
+		return FALSE
+	log_tgui_lifecycle(user, "Core column [interface] kept open: [why] (window [window()?.id], status [status]).", window = window(), context = "tgui/keeps_open")
+	return TRUE
 
 /// Sends the window its current status and data.
 /datum/tgui/proc/send_status_update()
@@ -540,7 +598,33 @@
 /datum/tgui/proc/ping_timeout()
 	if(closing || initialized || QDELETED(src))
 		return
-	log_tgui(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
+	// A column window answers through the column page (the chat's browser): while that page is still loading the window cannot have
+	// answered, so its time has not started. Killing it then closed the stat panel at login on a slow page load and nothing reopened it.
+	var/datum/tgui_window/column_part/part = window()
+	if(istype(part))
+		var/datum/tgui_window/host = part.host()
+		if(host && host.status == TGUI_WINDOW_LOADING)
+			log_tgui_lifecycle(user, "Ping timer deferred: column window [part.id] ([interface]) waits on its column page [host.id], still loading; opened_at [opened_at] world.time [world.time].", context = "tgui/ping_timeout")
+			arm_ping_timeout()
+			return
+		// The timer was armed for an earlier document: the page has since been given a new one, which has had no time of its own yet.
+		if(part.document_id != ping_document)
+			log_tgui_lifecycle(user, "Ping timer fired for document [ping_document || "none"] but [part.id] holds [part.document_id]: timing the new one.", window = part, context = "tgui/ping_timeout")
+			arm_ping_timeout()
+			return
+	// The stat panel and the chat are never closed: an unanswered one is logged and opened in the page again, each round later than the last.
+	if(core_column())
+		ping_rounds++
+		log_tgui_lifecycle(user, "Core column [interface] has not answered (round [ping_rounds]): window [window()?.id] status [window()?.status] host status [istype(part) ? part.host()?.status : "none"] opened_at [opened_at] world.time [world.time]; opening it again, not closing it.", window = window(), context = "tgui/ping_timeout")
+		if(istype(part))
+			var/rounds = ping_rounds
+			part.reinitialize() // a new document restarts the timer (ping_new_document()); the backoff stays
+			ping_rounds = rounds
+		else if(window())
+			window().send_message("ping")
+		arm_ping_timeout()
+		return
+	log_tgui_lifecycle(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] interface: [interface] window status: [window()?.status] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
 	close(can_be_suspended = FALSE)
 
 /**
@@ -580,14 +664,26 @@
 			if(initialized)
 				send_full_update()
 			initialized = TRUE
+			ping_rounds = 0
 			cancel_after(src, "ping")
+			log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
+		if("wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
+			dock_message(type, payload)
+		if("wm/error")
+			log_tgui_client_error(user, payload, window(), href_list?["document_id"])
 		if("ping/reply")
 			initialized = TRUE
 			cancel_after(src, "ping")
 		if("suspend")
+			if(keeps_open("the page asked to suspend it"))
+				return TRUE
 			close(can_be_suspended = TRUE)
 			return TRUE
 		if("close")
+			// A docked window the column must keep (always docked, or its last) is not closed from the page.
+			if(docked && !may_leave_column(TRUE))
+				log_tgui(user, "Refused to close [interface]: the column keeps it.", window = window())
+				return TRUE
 			close(can_be_suspended = FALSE)
 			return TRUE
 		if("log")
@@ -597,15 +693,8 @@
 		if("setSharedState")
 			if(status != STATUS_INTERACTIVE)
 				return
-			var/datum/shared_state_owner = src_object()
-			LAZYINITLIST(shared_state_owner.tgui_shared_states)
-			shared_state_owner.tgui_shared_states[href_list["key"]] = href_list["value"]
-			SStgui.update_uis(src_object())
-		if("fallback")
-			#ifdef TGUI_DEBUGGING
-			log_tgui(user, "Fallback Triggered: [href_list["payload"]], Window: [window().id], Source: [src_object()]")
-			#endif
-			src_object().tgui_fallback(payload, user)
+			if(set_shared_state(href_list["key"], href_list["value"]))
+				SStgui.update_uis(src_object())
 		if(TGUI_MANAGED_BYONDUI_TYPE_RENDER)
 			var/byond_ui_id = payload[TGUI_MANAGED_BYONDUI_PAYLOAD_ID]
 			if(!byond_ui_id || LAZYLEN(open_byondui_elements) > TGUI_MANAGED_BYONDUI_LIMIT)
@@ -618,6 +707,41 @@
 				return
 
 			LAZYREMOVE(open_byondui_elements, byond_ui_id)
+		else
+			// A window with a protocol of its own (the stat panel): its host handles what tgui does not.
+			if(type && src_object()?.ui_raw_message(user, type, payload))
+				return TRUE
+
+/**
+ * Stores one client-sent shared state (useSharedState) on the host datum, bounded: the key and value must be text, the key at most
+ * TGUI_SHARED_STATE_MAX_KEY_LEN and the value at most TGUI_SHARED_STATE_MAX_VALUE_LEN characters, and a new key is refused once the host
+ * holds TGUI_SHARED_STATE_MAX_KEYS. Every refusal is logged. Returns TRUE when the value was stored.
+ */
+/datum/tgui/proc/set_shared_state(key, value)
+	var/datum/shared_state_owner = src_object()
+	var/reason = shared_state_refusal(shared_state_owner, key, value)
+	if(reason)
+		log_tgui(user, "Refused setSharedState: [reason].", window = window(), src_object = shared_state_owner)
+		return FALSE
+	LAZYINITLIST(shared_state_owner.tgui_shared_states)
+	shared_state_owner.tgui_shared_states[key] = value
+	return TRUE
+
+/// Why a client's shared state may not be stored on `owner`, or null when it may.
+/datum/tgui/proc/shared_state_refusal(datum/owner, key, value)
+	if(!owner)
+		return "no host"
+	if(!istext(key) || !length(key))
+		return "key is not text"
+	if(!istext(value))
+		return "value for [copytext(key, 1, 33)] is not text"
+	if(length(key) > TGUI_SHARED_STATE_MAX_KEY_LEN)
+		return "key of [length(key)] characters over [TGUI_SHARED_STATE_MAX_KEY_LEN]"
+	if(length(value) > TGUI_SHARED_STATE_MAX_VALUE_LEN)
+		return "value for [key] of [length(value)] characters over [TGUI_SHARED_STATE_MAX_VALUE_LEN]"
+	if(!(key in owner.tgui_shared_states) && LAZYLEN(owner.tgui_shared_states) >= TGUI_SHARED_STATE_MAX_KEYS)
+		return "new key [key] past the [TGUI_SHARED_STATE_MAX_KEYS] key limit"
+	return null
 
 /// Wrapper for behavior to potentially wait until the next tick if the server is overloaded
 /datum/tgui/proc/on_act_message(act_type, payload, state)
@@ -669,3 +793,72 @@ CAPABILITIES(/datum/tgui)
 	if(unit)
 		lookup_reads_prepare(unit, A, lookup_scope)
 	A.release()
+
+/// Where the open counts of every interface are kept across rounds (the chunk prefetch ranks by them).
+#define TGUI_OPEN_COUNTS_FILE "data/tgui_open_counts.json"
+/// How many of the most opened interfaces have their chunks prefetched first.
+#define TGUI_PREFETCH_TOP 30
+/// The counts are written back to disk every this many opens (and lost at most that many on a crash).
+#define TGUI_OPEN_COUNTS_FLUSH_EVERY 20
+
+/// Interface name -> how many times players opened it, over every round so far (read once from TGUI_OPEN_COUNTS_FILE).
+/proc/tgui_open_counts()
+	var/static/alist/counts
+	if(!counts)
+		counts = alist()
+		var/raw = rustg_file_exists(TGUI_OPEN_COUNTS_FILE) ? rustg_file_read(TGUI_OPEN_COUNTS_FILE) : null
+		var/list/saved = raw ? json_decode(raw) : null
+		for(var/interface in saved)
+			if(isnum(saved[interface]))
+				counts[interface] = saved[interface]
+	return counts
+
+/// Counts a window open of `interface` (kept across rounds) and logs it with this round's running count (the tgui log, "TGUI OPEN <interface> <n>").
+/proc/tgui_count_open(interface)
+	var/static/alist/round_counts = alist()
+	var/static/unsaved = 0
+	var/count = (round_counts[interface] || 0) + 1
+	round_counts[interface] = count
+	var/alist/counts = tgui_open_counts()
+	counts[interface] = (counts[interface] || 0) + 1
+	logger.Log(LOG_CATEGORY_HREF_TGUI, "TGUI OPEN [interface] [count]")
+	if(++unsaved >= TGUI_OPEN_COUNTS_FLUSH_EVERY)
+		unsaved = 0
+		var/list/plain = list()
+		for(var/name in counts)
+			plain[name] = counts[name]
+		rustg_file_write(json_encode(plain), TGUI_OPEN_COUNTS_FILE)
+	return count
+
+/// The chunk files of `generation` in prefetch order: the TGUI_PREFETCH_TOP most opened interfaces' chunks first (most opened first), then every
+/// other chunk in manifest order. list(files, how many of them are the top interfaces').
+/proc/tgui_ranked_chunk_files(datum/tgui_asset_generation/generation)
+	var/list/manifest = generation?.chunk_manifest
+	var/list/all_files = generation?.chunk_files || list()
+	if(!islist(manifest))
+		return list(all_files, 0)
+	var/alist/counts = tgui_open_counts()
+	var/list/ranked_names = list()
+	for(var/interface in manifest)
+		if(counts[interface])
+			ranked_names[interface] = counts[interface]
+	ranked_names = sortTim(ranked_names, GLOBAL_PROC_REF(cmp_numeric_dsc), associative = TRUE)
+	var/list/files = list()
+	var/list/seen = list()
+	var/taken = 0
+	for(var/interface in ranked_names)
+		if(++taken > TGUI_PREFETCH_TOP)
+			break
+		for(var/filename in manifest[interface])
+			if(!seen[filename])
+				seen[filename] = TRUE
+				files += filename
+	var/priority = length(files)
+	for(var/filename in all_files)
+		if(!seen[filename])
+			files += filename
+	return list(files, priority)
+
+#undef TGUI_OPEN_COUNTS_FILE
+#undef TGUI_PREFETCH_TOP
+#undef TGUI_OPEN_COUNTS_FLUSH_EVERY

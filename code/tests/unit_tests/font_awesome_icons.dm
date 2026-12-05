@@ -6,7 +6,9 @@
 	var/list/allowed_icons
 
 /datum/unit_test/font_awesome_icons/Run()
-	var/font_awesome_file = file('html/font-awesome/css/all.min.css')
+	// The full stylesheet: html/font-awesome/ ships only the icons the code names (tools/fontawesome/subset.py), but FA_ICON_* lists them all.
+	// A runtime path, so the file is not packed into the resource file.
+	var/font_awesome_file = file("tools/fontawesome/full/all.min.css")
 	if(isnull(font_awesome_file))
 		TEST_FAIL("Font Awesome CSS file could not be found!")
 		return
@@ -33,7 +35,7 @@
  * verify_quirk_icons() — INTENTIONALLY ABSENT, NOT A TODO.
  *
  * The /tg/ original validated /datum/quirk icons against the Font Awesome icon
- * list. This fork (DeepQuarry, descended from Baystation/Polaris/VOREStation) has
+ * list. This fork (FluffStation, descended from Baystation/Polaris/VOREStation) has
  * NO /datum/quirk type at all — there are no quirks, and therefore no quirk.icon /
  * quirk.abstract_parent_type vars to validate. The only remaining `/datum/quirk`
  * references in the tree are dead, commented-out blocks (a VV hook in human.dm).

@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/gun/energy/ionrifle/pistol)
 CAPABILITIES(/obj/item/gun/energy/floragun)
 	configure(atom_rules(description_fluff = "The floral somatoray is a relatively recent invention of the NanoTrasen corporation, turning a process that once involved transferring plants to massive mutating racks, into a remote interface. Do not look directly into the transmission end."))
 	op("screwdriver_work", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 2), wait(0), then(PROC_REF(screwdriver_worked)))
-	op("floragun_verb_select_gene", menu(), label("Select Gene"), asks(/datum/prompt/choice, fields = list("question" = "Choose a gene to modify.", "title" = "Gene Choice", "choices" = computed(PROC_REF(floragun_verb_select_gene_k108_choices)), "timeout" = 0), step = "k108"), then(PROC_REF(floragun_verb_select_gene)))
+	op("floragun_verb_select_gene", menu(button = "Select Gene"), label("Select Gene"), asks(/datum/prompt/choice, fields = list("question" = "Choose a gene to modify.", "title" = "Gene Choice", "choices" = computed(PROC_REF(floragun_verb_select_gene_k108_choices)), "timeout" = 0), step = "k108"), then(PROC_REF(floragun_verb_select_gene)))
 	owns_one(nameof(emitter), starts = /obj/item/stock_parts/micro_laser, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old Select Gene verb.
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/item/gun/energy/staff)
 
 /obj/item/gun/energy/staff/handle_click_empty(mob/user = null)
 	if (user)
-		act_message(user, null, MSG_SELF(span_danger("*fizzle*")), MSG_OTHERS("*fizzle*"))
+		act_message(user, null, MSG_SELF(span_danger("*fizzle*")), MSG_OTHERS("*fizzle*"), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.visible_message("*fizzle*")
 	play_sfx(src, SFX_EFFECTS_SPARKS1)
@@ -409,6 +409,10 @@ CAPABILITIES(/obj/item/gun/energy/maghowitzer)
 CAPABILITIES(/obj/item/gun/energy/medigun)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_combat(force = 5))
+
+/// A medigun heals: its holder may fire it at themselves in any stance.
+/obj/item/gun/energy/medigun/self_fire_safe()
+	return TRUE
 
 /obj/item/gun/energy/bfgtaser
 	name = "9000-series Ball Lightning Taser"

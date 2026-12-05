@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -28,7 +28,7 @@
 	density = TRUE
 	var/datum/gas_mixture/air_contents	// internal reservoir
 	/// While a charging bin sleeps: a gas watch on the air of its turf, which it draws from (gas_watch_many()).
-	var/list/datum/native_watch/gas/intake_watches
+	var/list/datum/native_watch/world/intake_watches
 	mode = DISPOSALMODE_CHARGING
 	var/flush = FALSE	// true if flush handle is pulled
 	var/flushing = FALSE	// true if flushing in progress
@@ -37,20 +37,28 @@
 	var/stat_tracking = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 
+MSG_DEF_SELF(disposal/controls_inside, "You cannot reach the controls from inside.")
+MSG_DEF_SELF(disposal/controls_unpowered, "The disposal units power is disabled.")
+
 CAPABILITIES(/obj/machinery/disposal)
+	// Its bin is a cell grid: a person (4x5) and the trash around them (8x6). Flushing empties it as ever.
+	cell_grid(w = 8, h = 6, slot = CONTAINER_SLOT_DISPOSAL)
 	setup(PROC_REF(join_network), mapload = TRUE)
 	on_notice(/datum/notice/disposal_receive, then(PROC_REF(on_disposal_receive)))
 	configure(uses_power(active = 2200, idle = 100))
 	silicon_ui()
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	owns_one(nameof(air_contents), /datum/gas_mixture)
-	owns_many(nameof(intake_watches), /datum/native_watch/gas)
+	owns_many(nameof(intake_watches), /datum/native_watch/world)
 	interface("DisposalBin")
+	ui_shape(flushing = bool(), isAI = bool(), mode = int(), pressure = num())
 	without("ui_open")
-	op("pumpOn", ui_act("pumpOn"), then(PROC_REF(ui_act_pumpon)))
-	op("pumpOff", ui_act("pumpOff"), then(PROC_REF(ui_act_pumpoff)))
-	op("engageHandle", ui_act("engageHandle"), then(PROC_REF(ui_act_engagehandle)))
-	op("disengageHandle", ui_act("disengageHandle"), then(PROC_REF(ui_act_disengagehandle)))
+	extend(TAG_UI, needs(req(PROC_REF(controls_reach_refusal)), req(PROC_REF(controls_idle_refusal), silent = TRUE)))
+	extend(TAG_UI, then(PROC_REF(controls_touched), early = TRUE))
+	op("pumpOn", ui_act("pumpOn"), needs(req(PROC_REF(controls_power_refusal))), then(PROC_REF(ui_act_pumpon)))
+	op("pumpOff", ui_act("pumpOff"), needs(req(PROC_REF(controls_power_refusal))), then(PROC_REF(ui_act_pumpoff)))
+	op("engageHandle", ui_act("engageHandle"), needs(req(PROC_REF(controls_power_refusal))), then(PROC_REF(ui_act_engagehandle)))
+	op("disengageHandle", ui_act("disengageHandle"), needs(req(PROC_REF(controls_power_refusal))), then(PROC_REF(ui_act_disengagehandle)))
 	op("eject", ui_act("eject"), then(PROC_REF(ui_act_eject)))
 	param(nameof(built_from_construct), pos = 1, apply = PROC_REF(take_construct), keep = FALSE, overrides = TRUE)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), needs(req(PROC_REF(multitool_mode_refusal), silent = TRUE), req(PROC_REF(multitool_empty_refusal))), starts(PROC_REF(multitool_started)),
@@ -65,7 +73,7 @@ CAPABILITIES(/obj/machinery/disposal)
 	op("disposal_drag_insert", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), then(PROC_REF(interaction_disposal_drag_insert)))
 	op("disposal_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_disposal_use)))
 	op("disposal_flush", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle flush"), then(PROC_REF(interaction_disposal_flush)))
-	op("disposal_force_eject", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Force Eject"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_disposal_force_eject)))
+	op("disposal_force_eject", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Force Eject"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_disposal_force_eject)))
 
 // C11: one slot, accepting anything (any movable dropped, thrown or grabbed
 // into the bin before a flush). Drop policy is left to this type's own
@@ -77,6 +85,22 @@ CAPABILITIES(/obj/machinery/disposal)
 	name = "contents"
 	drop_policy = SLOT_DROP_HOLDER
 	exposure = SLOT_EXPOSURE_INTERNAL
+
+/// What goes in the bin needs a free rectangle of its cell grid, besides what the bin asked before.
+/datum/relation_definition/slot/disposal_bin/accepts_requirements()
+	var/list/before = ..()
+	. = islist(before) ? before.Copy() : (before ? list(before) : list())
+	. += part_make(/datum/entry/part/req/storage/cells)
+
+/// Every move in or out of the bin: a newcomer gets the first free cell, a leaver (flushed, climbed out) gives its cell up.
+/obj/machinery/disposal/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_DISPOSAL)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 // create a new disposal
 // find the attached trunk (if present) and init gas resvr.
@@ -100,7 +124,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	add_disposal_connection()
 	face(dir)
 	if(trunk)
-		PUBLISH_LEGACY(src, /datum/notice/disposal_link, trunk)
+		PUBLISH(src, disposal_link, trunk = trunk)
 
 	// air_contents is declared (DECLARE_GAS). Map-loaded bins are installed infrastructure, not freshly constructed
 	// empty vessels. Prime their tiny reservoir from the mapped room atmosphere
@@ -120,7 +144,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 // it unlinks and ejects its contents.
 /obj/machinery/disposal/on_destroy(force)
 	clear_gas_dependency()
-	PUBLISH_LEGACY(src, /datum/notice/disposal_unlink)
+	PUBLISH(src, disposal_unlink)
 	eject()
 	..()
 
@@ -148,7 +172,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	gas_watch_many(src, nameof(intake_watches), list(environment), GAS_DEPENDENCY_PRESSURE, PROC_REF(intake_heard))
 
 /// The turf's air changed: the bin wakes when it can draw from it now (its own eligibility rule, not every change).
-/obj/machinery/disposal/proc/intake_heard(datum/native_watch/gas/W, mixture_id, change_mask, list/observation, observation_index)
+/obj/machinery/disposal/proc/intake_heard(datum/native_watch/world/W, reason, source, source_kind)
 	if(gas_wake_condition())
 		wake_from_gas()
 
@@ -169,7 +193,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	if(!air_contents || !environment || environment.return_temperature() <= 0 || environment.total_moles() < MINIMUM_MOLES_TO_PUMP)
 		return FALSE
 	var/transfer_moles = min(environment.total_moles(), (PUMP_MAX_FLOW_RATE / environment.return_volume()) * environment.total_moles())
-	var/specific_power = vg_specific_power(environment, air_contents) / ATMOS_PUMP_EFFICIENCY
+	var/specific_power = atmos_specific_power(environment, air_contents) / ATMOS_PUMP_EFFICIENCY
 	if(specific_power > 0)
 		transfer_moles = min(transfer_moles, power_of(src).active / specific_power)
 	return transfer_moles >= MINIMUM_MOLES_TO_PUMP
@@ -509,7 +533,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 /obj/machinery/disposal/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["flushing"] = flush
+	data["flushing"] = flush ? TRUE : FALSE
 	var/list/merged_1 = ui_data_obj_machinery_disposal(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
@@ -520,59 +544,54 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /obj/machinery/disposal/proc/ui_data_obj_machinery_disposal(mob/user, datum/tgui/ui, datum/tgui_state/state)
 	var/list/data = list()
 
-	data["isAI"] = ui_viewer_fact(user, "ai")
+	data["isAI"] = ui_viewer_fact(user, "ai") ? TRUE : FALSE
 	data["mode"] = mode
 	data["pressure"] = round(clamp(100* air_contents.return_pressure() / (SEND_PRESSURE), 0, 100),1)
 
 	return data
 
-/obj/machinery/disposal/proc/ui_gate(datum/act/op/A)
-	var/mob/user = A.actor
-	var/action = A.window_action()
-	if(user.loc == src)
-		to_chat(user, span_warning("You cannot reach the controls from inside."))
-		return FALSE
-	if(mode == DISPOSALMODE_EJECTONLY && action != "eject") // If the mode is -1, only allow ejection
-		to_chat(user, span_warning("The disposal units power is disabled."))
-		return FALSE
-	if(broken_now())
-		return FALSE
-	add_fingerprint(user)
-	if(flushing)
-		return FALSE
-	return TRUE
+/// The window's controls are out of reach from inside the bin.
+/obj/machinery/disposal/proc/controls_reach_refusal(datum/act/op/A)
+	if(A.actor?.loc == src)
+		return /datum/msg/disposal/controls_inside
+	return null
+
+/// With the power switched off (eject-only mode) only the eject button works.
+/obj/machinery/disposal/proc/controls_power_refusal(datum/act/op/A)
+	if(mode == DISPOSALMODE_EJECTONLY)
+		return /datum/msg/disposal/controls_unpowered
+	return null
+
+/// A broken or flushing bin ignores its controls without a word.
+/obj/machinery/disposal/proc/controls_idle_refusal(datum/act/op/A)
+	if(broken_now() || flushing)
+		return /datum/msg/req_silent
+	return null
+
+/obj/machinery/disposal/proc/controls_touched(datum/act/op/A)
+	add_fingerprint(A.actor)
 
 /obj/machinery/disposal/proc/ui_act_pumpon(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	set_mode(DISPOSALMODE_CHARGING)
 	wake_for_state_change()
 	return TRUE
 
 /obj/machinery/disposal/proc/ui_act_pumpoff(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	set_mode(DISPOSALMODE_OFF)
 	wake_for_state_change()
 	return TRUE
 
 /obj/machinery/disposal/proc/ui_act_engagehandle(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	set_flush(TRUE)
 	wake_for_state_change()
 	return TRUE
 
 /obj/machinery/disposal/proc/ui_act_disengagehandle(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	set_flush(FALSE)
 	wake_for_state_change()
 	return TRUE
 
 /obj/machinery/disposal/proc/ui_act_eject(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	eject()
 	wake_for_state_change()
 	return TRUE
@@ -684,7 +703,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 // perform a flush
 /obj/machinery/disposal/proc/flush()
-	flushing = TRUE
+	set_flushing(TRUE)
 	flush_animation()
 	//Bit of a nasty way to do this. But sleep()s are nastier.
 	after(src, 1 SECOND, PROC_REF(flush_startup))
@@ -721,7 +740,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 			packet_expel(src, flushed_items, air_contents)
 
 	rel_set(src, nameof(air_contents), new /datum/gas_mixture(PRESSURE_TANK_VOLUME)) // new empty gas resv. Disposal packet takes ownership of the original one!
-	flushing = FALSE
+	set_flushing(FALSE)
 
 	// now reset disposal state
 	flush = FALSE
@@ -812,7 +831,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	for(var/atom/movable/AM in slot_contents(CONTAINER_SLOT_DISPOSAL))
 		AM.forceMove(T)
 	//..() //*cough
-	PUBLISH_LEGACY(src, /datum/notice/disposal_unlink)
+	PUBLISH(src, disposal_unlink)
 	destroyed(src, null, "deconstructed") //Parent above should do this, but that's not a thing as of writing this.
 
 /obj/machinery/disposal/proc/clean_items()
@@ -870,5 +889,5 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 /// Whether its work starts at initialization (started_work(starts =)).
 /obj/machinery/disposal/step_start_condition()
-	return mode == 1 || flush || contents_count(src) || has_latent() // ALLOW(latent): latent entries checked
+	return mode == 1 || flush || contents_count(src)
 

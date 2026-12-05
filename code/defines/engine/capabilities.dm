@@ -38,6 +38,28 @@
 /// are its accessors (base_vars records_data_only), so its set_<field>() is its setter by name: VV and record_copy() call it.
 #define TRACKED_DATA(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; record_changed(src, #V); return TRUE }
 
+/// A var of a lazy owned state (owns_one(lazy = TRUE), code/engine/declare/lazy_state.dm). The build writes it for the state types: the setter publishes the
+/// var on the state datum and its holder's relation var, so a draw, stat or on_change reading `holder.burn?.fuel` follows the write.
+#define TRACKED_STATE(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
+
+/// Reads a field of a lazy owned state (owns_one(nameof(omen), /datum/omen_state, lazy = TRUE)): the field, or the state type's own default while no
+/// state exists. `A` is evaluated twice, so it is a var or a path (the codemod hoists a call first). No proc is added to the holder's type.
+#define STATE_GET(A, S, F) ((A).S ? (A).S.F : /datum/##S##_state::F)
+
+/// The table-form read (`lazy_state(feature, /datum/feature_state)` in a CAPABILITIES block, code/engine/declare/lazy_state.dm): the field, or the state type's default.
+#define STATE_PEEK(A, S, F) lazy_state_get(A, #S, #F, /datum/##S##_state::F)
+/// Writes a field of a lazy state, either form, through the generated `S_write()`: it makes the state on a non-default value, does nothing for a default value
+/// when there is no state, and drops the state when its last non-default field returns to the default.
+#define STATE_SET(A, S, F, V) S##_write(A, V, /datum/##S##_state::F, TYPE_PROC_REF(/datum/##S##_state, set_##F))
+/// Reads a weak reference field of a lazy state (`ref_one(nameof(F), /type, weak = TRUE)` in the state type's CAPABILITIES block, either form): the datum it names, or null
+/// when it is unset or gone. Allocates nothing.
+#define STATE_REF(A, S, F) (S##_peek(A)?.F())
+/// Points a weak reference field of a lazy state at `V` (null clears it): the state is made for a target and goes when its last non-default field is cleared.
+#define STATE_REF_SET(A, S, F, V) S##_ref_write(A, #F, V)
+
+/// Declares a table-form lazy state on the type whose CAPABILITIES block holds it (no var): `lazy_state(burn, /datum/burn_state)`.
+#define lazy_state(name, type, params...)
+
 /**
  * Registers a hand-written `T/proc/set_<V>(value)` as V's setter (a setter with side effects):
  * admin var edits go through it, and tools/ci/tracked_lint.py treats V as tracked (writes only in the
@@ -77,9 +99,7 @@
 
 // ---- emag() modes ----
 /// The emag works once: a second swipe is refused with already_say.
-#define EMAG_ONCE 0
 /// The emag works every time (its effect runs again).
-#define EMAG_REPEATABLE 1
 
 // ---- tool arguments ----
 /// cover(open_tool = BY_HAND): opened with an empty hand. (DM substitutes a default for an explicit
@@ -90,23 +110,15 @@
 #define TYPE_DERIVES_CAPS (1<<0)
 #define TYPE_DERIVES_LOOK (1<<1)
 #define TYPE_DERIVES_VERBS (1<<2)
-/// Not yet known: the type's first refresh fills in LOOK and VERBS.
+/// Not yet known: the generated override tables are not built yet (very early boot); every output counts as possible.
 #define TYPE_DERIVES_PENDING (1<<3)
 /// type_verbs() lists something.
 #define TYPE_DERIVES_TYPE_VERBS (1<<4)
 /// The type declares its dependencies (derived()): its instances join the relation index at init.
 #define TYPE_DERIVES_DEPS (1<<5)
-/// The type overrides a refresh side effect (on_state_changed() or push_to_rust()), or its probe could not rule it out:
+/// The type overrides a refresh side effect (on_state_changed() or push_to_rust()), per the generated table:
 /// a refresh of it does work even when it draws and hides nothing, so its refreshes are never skipped.
 #define TYPE_DERIVES_SIDE (1<<6)
-
-// ---- periodic cadences (periodic_cadence = CADENCE_*; periodic_step(delta) gets the interval in ds) ----
-/// Every 2 seconds.
-#define CADENCE_SLOW /datum/cadence/slow
-/// Every second.
-#define CADENCE_SECOND /datum/cadence/second
-/// Every 0.2 seconds (continuous lanes need a reason).
-#define CADENCE_FAST /datum/cadence/fast
 
 // ---- power_channels() / powered_by() / cell_bay() / cap_wall_mount() ----
 /// power_channels(): channel indices (Rust's channel order).
@@ -115,9 +127,6 @@
 #define POWER_CHANNEL_ENVIRON 2
 /// powered_by(/datum/system/power, role =): what the holder is to the power system.
 #define POWER_ROLE_AREA_SUPPLY "area_supply"
-#define POWER_ROLE_PRODUCER "producer"
-#define POWER_ROLE_STORAGE "storage"
-#define POWER_ROLE_CONSUMER "consumer"
 /// The power capability's tracked "powered" state (G8): a machine's NOPOWER, written only by set_powered()
 /// (power_change()); published to its readers on a change. The draw mode is the tracked var nameof(use_power).
 #define MACHINE_KEY_POWERED "machine_powered"
@@ -127,7 +136,3 @@
 #define INTEGRITY_KEY_BROKEN "integrity_broken"
 /// cell_bay(): at or below this charge (percent) cap_cell_charged() refuses.
 #define CELL_BAY_LOW_PERCENT 15
-/// cap_wall_mount(): pixels from the turf centre into the wall.
-#define WALL_MOUNT_OFFSET 26
-/// Every minute.
-#define CADENCE_MINUTE /datum/cadence/minute

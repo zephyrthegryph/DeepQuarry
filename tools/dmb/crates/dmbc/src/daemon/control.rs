@@ -27,6 +27,8 @@ pub(crate) struct Binding;
 pub(super) fn bind(token: Cancellation) -> Binding {
     bind_inner(token, None)
 }
+// Deadlines were only set by retained queries (removed 2026-11-30); the tests below still exercise expiry.
+#[cfg(test)]
 pub(super) fn bind_with_deadline(token: Cancellation, deadline: Instant) -> Binding {
     bind_inner(token, Some(deadline))
 }

@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::sem::decls::Decls;
 use crate::sem::gen::{GenCx, GenOut, Generator};
 use crate::sem::graph::DepGraph;
-use crate::sem::reads::{Annotations, LookupArgument, LookupRead, ReadKind, ReadsEngine};
+use crate::sem::reads::{Annotations, GlobalRead, LookupArgument, LookupRead, ReadKind, ReadsEngine};
 
 use crate::sem::reads::ENGINE_DIRS;
 
@@ -62,18 +62,82 @@ impl Generator for Reads {
         "reads.dm"
     }
 
+    /// The declarations (handlers, READ_LOOKUP markers, defines) and the test-only types; the model answers the walk contexts, a proof of
+    /// every walk the table reads (`walk_cache::proof`), which files define the outputs it scans and where each derive_ proc sits.
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        Some(crate::incr::FoldInputs::new().key("decls", Decls::get(cx.tree).key).value("test-types", &crate::sem::gen::test_only_types(cx.tree)))
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        let Some(sem) = cx.sem() else { return Vec::new() };
+        let decls = Decls::get(cx.tree);
+        match q.first().map(|s| s.as_str()) {
+            Some("model") => crate::incr::ser(&true).unwrap_or_default(),
+            // A model whose walks are not kept has no proofs: a nonce, so a render on it is never held.
+            Some("cacheable") => {
+                let kept = sem.cacheable() && crate::sem::walk_cache::on();
+                let nonce = if kept { 0 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) };
+                crate::incr::ser(&(kept, nonce)).unwrap_or_default()
+            }
+            Some("context") => {
+                let ann = Annotations::shared(cx.tree, &sem, &decls);
+                crate::incr::ser(&ReadsEngine::new(&sem, &decls, &ann).closed_shared(cx.tree).context()).unwrap_or_default()
+            }
+            Some("context_plain") => {
+                let ann = Annotations::shared(cx.tree, &sem, &decls);
+                crate::incr::ser(&ReadsEngine::new(&sem, &decls, &ann).context()).unwrap_or_default()
+            }
+            Some("walk") => crate::incr::ser(&q.get(1).map(|k| crate::sem::walk_cache::proof(k, &sem)).unwrap_or(0)).unwrap_or_default(),
+            Some("output_defs") => {
+                // Which files define the outputs (without proc_defs' per-file header scan): the engine's are left out of the scan.
+                let mut rows: Vec<(String, String, String)> = Vec::new();
+                for ty in sem.objtree.iter_types() {
+                    let owner = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
+                    for name in OUTPUT_PROCS {
+                        let Some(tp) = ty.get().procs.get(*name) else { continue };
+                        for v in tp.value.iter().filter(|v| v.code.has_body()) {
+                            if let Some(rel) = sem.file_of(v.location) {
+                                rows.push((owner.clone(), name.to_string(), rel.to_string()));
+                            }
+                        }
+                    }
+                }
+                rows.sort();
+                crate::incr::ser(&rows).unwrap_or_default()
+            }
+            Some("derive_locs") => {
+                let mut rows: Vec<(String, String, String, u32)> = Vec::new();
+                for (ty, proc) in derive_procs(&sem) {
+                    if let Some(p) = sem.proc_ref(&ty, &proc) {
+                        let b = sem.proc_body(p);
+                        rows.push((ty, proc, b.file.to_string(), b.line));
+                    }
+                }
+                crate::incr::ser(&rows).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let handlers: Vec<_> = cx.handlers().into_iter().filter(|h| h.role.reads_covered() && !h.owner.is_empty()).collect();
         let mut rows: BTreeMap<String, Vec<Row>> = BTreeMap::new();
         let mut ranks: BTreeMap<String, u32> = BTreeMap::new();
         let mut capability_keys = BTreeSet::new();
+        // The var names a per-tick path writes (crate::sem::globals TICK_PROCS, a system's procs) among the links and fields of global chains: a
+        // draw does not bind a chain through one (every instance would redraw every tick).
+        let mut per_tick: BTreeSet<String> = BTreeSet::new();
         let defines = Decls::get(cx.tree).defines.iter().cloned().collect();
         if !handlers.is_empty() || cx.markers("READ_LOOKUP").next().is_some() {
+            // Whether there is a model at all (a render without one is not held once there is).
+            let _ = cx.ask::<()>(&["model".to_string()]);
             if let Some(sem) = cx.sem() {
                 let decls = Decls::get(cx.tree);
                 let ann = Annotations::shared(cx.tree, &sem, &decls);
                 capability_keys.extend(ann.capkey_accessors.values().cloned());
                 let eng = ReadsEngine::new(&sem, &decls, &ann).closed_shared(cx.tree);
+                // Every walk the table reads, asked as a lookup once the table is built (a held render stands while each still proves the same).
+                let mut walks: Vec<String> = Vec::new();
                 for marker in decls.markers_named("READ_LOOKUP") {
                     let name = marker.args.first().and_then(|p| p.strip_prefix("/proc/"));
                     let Some(decl) = name.and_then(|n| ann.lookups.get(n)) else {
@@ -85,7 +149,9 @@ impl Generator for Reads {
                             out.diag(&marker.rel, marker.line, format!("READ_LOOKUP provider {proc_name} does not exist"));
                             continue;
                         }
-                        let body = ReadsEngine::new(&sem, &decls, &ann).analyze("/", proc_name);
+                        let plain = ReadsEngine::new(&sem, &decls, &ann);
+                        walks.push(plain.walk_key("/", proc_name));
+                        let body = plain.analyze("/", proc_name);
                         for effect in body.effects {
                             out.diag(&marker.rel, marker.line, format!("READ_LOOKUP provider {proc_name} is not pure: {} {}", effect.kind, effect.name));
                         }
@@ -105,6 +171,7 @@ impl Generator for Reads {
                         jobs.push(i);
                     }
                 }
+                walks.extend(jobs.iter().map(|&i| eng.walk_key_handler(&handlers[i].owner, &handlers[i].proc, handlers[i].ctx.type_path())));
                 let walked = crate::sem::par_map_deep(&jobs, |&i| eng.analyze_handler_shared(&handlers[i].owner, &handlers[i].proc, handlers[i].ctx.type_path()));
                 let mut walked_by_handler: std::collections::HashMap<usize, std::sync::Arc<crate::sem::reads::ReadSet>> = jobs.into_iter().zip(walked).collect();
                 for (i, h) in handlers.iter().enumerate() {
@@ -118,7 +185,10 @@ impl Generator for Reads {
                     }
                     let set = match walked_by_handler.remove(&i) {
                         Some(set) => set,
-                        None => eng.analyze_handler_shared(&h.owner, &h.proc, h.ctx.type_path()),
+                        None => {
+                            walks.push(eng.walk_key_handler(&h.owner, &h.proc, h.ctx.type_path()));
+                            eng.analyze_handler_shared(&h.owner, &h.proc, h.ctx.type_path())
+                        }
                     };
                     for d in &set.diags {
                         // The closed walk enters the engine's own bodies. What it cannot resolve there (a `vars[]` dispatcher, an unannotated engine
@@ -132,8 +202,29 @@ impl Generator for Reads {
                     v.sort();
                     rows.insert(id, v);
                 }
-                extend_lookup_outputs(&mut rows, &sem, &eng, out);
+                extend_lookup_outputs(&mut rows, &sem, &eng, out, &mut walks);
+                for reads in rows.values() {
+                    for r in reads {
+                        if let ReadKind::Global(g) = &r.1 {
+                            for name in g.chain.steps.iter().filter(|st| !st.call).map(|st| &st.name).chain(std::iter::once(&g.field)) {
+                                if eng.globals().field_written_per_tick(name) {
+                                    per_tick.insert(name.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                walks.extend(derive_procs(&sem).iter().map(|(ty, proc)| eng.walk_key(ty, proc)));
                 let graph = DepGraph::from_derives(&sem, &eng);
+                let _ = cx.ask::<(bool, u128)>(&["cacheable".to_string()]);
+                for q in ["context", "context_plain", "output_defs", "derive_locs"] {
+                    let _ = cx.ask::<()>(&[q.to_string()]);
+                }
+                walks.sort();
+                walks.dedup();
+                for k in walks {
+                    let _ = cx.ask::<u64>(&["walk".to_string(), k]);
+                }
                 match graph.ranks() {
                     Ok(r) => ranks = r,
                     Err(cycles) => {
@@ -144,7 +235,7 @@ impl Generator for Reads {
                     }
                 }
             } else {
-                out.diag("deepquarry.dme", 1, "the semantic model could not be built; reads cannot be generated");
+                out.diag("fluffstation.dme", 1, "the semantic model could not be built; reads cannot be generated");
             }
         }
 
@@ -165,7 +256,7 @@ impl Generator for Reads {
                     ReadKind::Accessor => 1,
                     ReadKind::Native => 2,
                     ReadKind::System => 3,
-                    ReadKind::Lookup(_) => 4,
+                    ReadKind::Lookup(_) | ReadKind::Global(_) => 4,
                 };
                 let mut parts = vec![roots.id(root).to_string(), kind_id.to_string(), names.id(&canonical_read_key(kind, var, &capability_keys, &defines)).to_string()];
                 for h in hops {
@@ -202,26 +293,47 @@ impl Generator for Reads {
         out.blank();
         out.doc("Chunked read rows; one global initializer assembles the complete table.");
         out.line(read_table_initializer(&entries));
-        emit_lookup_methods(out, &rows, &crate::sem::gen::test_only_types(cx.tree));
+        emit_lookup_methods(out, &rows, &crate::sem::gen::test_only_types(cx.tree), &per_tick);
     }
+}
+
+/// The outputs [`extend_lookup_outputs`] scans for lookup reads.
+const OUTPUT_PROCS: &[&str] = &["draw", "ui_data", "ui_static_data", "tgui_data", "hidden_verbs", "push_to_rust", "should_run"];
+
+/// The `derive_<var>` procs with a body, by type, as `DepGraph::from_derives` walks them.
+fn derive_procs(sem: &crate::sem::Sem) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for ty in sem.objtree.iter_types() {
+        let path = ty.get().path.clone();
+        if path.is_empty() {
+            continue;
+        }
+        for (name, tp) in ty.get().procs.iter() {
+            if name.starts_with("derive_") && tp.value.iter().any(|v| v.code.has_body()) {
+                out.push((path.clone(), name.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// Actual implicit output definitions need lookup metadata even without a declared callback.
 /// Ordinary output reads/diagnostics stay with their existing generators; only declared
 /// lookup descriptors and structured lookup-contract failures are handled here.
-fn extend_lookup_outputs(rows: &mut BTreeMap<String, Vec<Row>>, sem: &crate::sem::Sem, eng: &ReadsEngine<'_>, out: &mut GenOut) {
-    let outputs = crate::sem::procs::proc_defs(sem, &["draw", "ui_data", "tgui_data", "hidden_verbs", "push_to_rust", "should_run"]);
+fn extend_lookup_outputs(rows: &mut BTreeMap<String, Vec<Row>>, sem: &crate::sem::Sem, eng: &ReadsEngine<'_>, out: &mut GenOut, walks: &mut Vec<String>) {
+    let outputs = crate::sem::procs::proc_defs(sem, OUTPUT_PROCS);
     let mut seen = BTreeSet::new();
     for output in outputs {
         if output.owner == "/" || ENGINE_DIRS.iter().any(|prefix| output.rel.starts_with(prefix)) { continue; }
         let id = format!("{}::{}", output.owner, output.name);
         if !seen.insert(id.clone()) || rows.contains_key(&id) { continue; }
+        walks.push(eng.walk_key_handler(&output.owner, &output.name, "/datum/act/eval"));
         let set = eng.analyze_handler(&output.owner, &output.name, "/datum/act/eval");
         for diagnostic in &set.lookup_diags {
             out.diag(&diagnostic.rel, diagnostic.line, format!("{}: {}", diagnostic.rule, diagnostic.msg));
         }
         let mut lookups: Vec<Row> = set.reads.iter()
-            .filter(|read| matches!(&read.kind, ReadKind::Lookup(_)))
+            .filter(|read| matches!(&read.kind, ReadKind::Lookup(_) | ReadKind::Global(_)))
             .map(|read| (read.root.clone(), read.kind.clone(), read.var.clone(), read.hops.clone(), read.owner.clone()))
             .collect();
         if lookups.is_empty() { continue; }
@@ -242,17 +354,47 @@ fn lookup_descriptor(read: &LookupRead) -> String {
         dm_text(&read.key()), read.binding.registry, read.binding.identity_key, read.binding.lookup,
         dm_text(&root), path.iter().map(|p| dm_text(p)).collect::<Vec<_>>().join(", "), literal, is_literal, dm_text(&read.field))
 }
-fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test_types: &BTreeSet<String>) {
+/// A read through a chain rooted at global state, as the runtime binds it (code/engine/change/lookup_reads.dm `rebind_global()`): the global var,
+/// each link (name, is a call, iterates a list, what a call reads on its receiver) and the field.
+///
+/// `bound_by_holder`: the read sits in a draw (or hidden_verbs()): the runtime binds it in the holder's own scope from the holder's attach, as a
+/// window binds it under its scope while open (code/engine/change/lookup_reads.dm `lookup_reads_for()`, the `static` flag).
+fn global_descriptor(read: &GlobalRead, bound_by_holder: bool) -> String {
+    let steps: Vec<String> = read.chain.steps.iter().map(|st| format!("list({}, {}, {}, list({}))", dm_text(&st.name), if st.call { "TRUE" } else { "FALSE" }, if st.each { "TRUE" } else { "FALSE" }, st.watch.iter().map(|w| dm_text(w)).collect::<Vec<_>>().join(", "))).collect();
+    format!("list(\"key\" = {}, \"root\" = \"holder\", \"is_literal\" = TRUE, \"global\" = {}, \"chain\" = list({}), \"field\" = {}{})", dm_text(&read.key()), dm_text(&read.chain.global), steps.join(", "), dm_text(&read.field), if bound_by_holder { ", \"static\" = TRUE" } else { "" })
+}
+
+/// A global chain read in a draw scope binds on the holder unless a link or the field is written on a per-tick path.
+fn draw_binds(read: &GlobalRead, per_tick: &BTreeSet<String>) -> bool {
+    !per_tick.contains(&read.field) && !read.chain.steps.iter().any(|st| !st.call && per_tick.contains(&st.name))
+}
+fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test_types: &BTreeSet<String>, per_tick: &BTreeSet<String>) {
     let mut owners: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
+    let (mut draw_bound, mut draw_tick) = (0usize, BTreeSet::new());
     for (id, reads) in rows {
         let Some((owner, name)) = id.rsplit_once("::") else { continue };
+        let draw = matches!(name, "draw" | "hidden_verbs");
         let descriptors: Vec<_> = reads.iter().filter_map(|r| match &r.1 {
             ReadKind::Lookup(read) => Some(lookup_descriptor(read)),
+            ReadKind::Global(read) => {
+                let binds = draw && draw_binds(read, per_tick);
+                if draw && binds {
+                    draw_bound += 1;
+                } else if draw {
+                    draw_tick.insert(format!("{}.{}", read.chain.display(), read.field));
+                }
+                Some(global_descriptor(read, binds))
+            }
             _ => None,
         }).collect();
         if !descriptors.is_empty() {
             owners.entry(owner.to_string()).or_default().insert(name.to_string(), descriptors);
         }
+    }
+    // The count is part of the generated file, so a run shows what draws bind and which chains the per-tick guard leaves unbound.
+    out.line(format!("// Global chain reads in draws bound on their holder: {draw_bound}; left unbound (a link or field written per tick): {}", draw_tick.len()));
+    for chain in &draw_tick {
+        out.line(format!("//   per tick: {chain}"));
     }
     for (owner, methods) in owners {
         let test_only = test_types.contains(&owner);
@@ -261,13 +403,22 @@ fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test
         out.line(format!("{owner}/generated_lookup_reads(proc_name = null)"));
         out.line("\tif(isnull(proc_name))");
         out.line("\t\t. = ..()");
-        let all: Vec<_> = methods.values().flatten().cloned().collect();
-        out.line(format!("\t\t. += list({})", all.join(", ")));
+        // One descriptor per line: a type whose outputs read many chains would otherwise make a line past the preprocessor's column limit.
+        let mut all: Vec<String> = methods.values().flatten().cloned().collect();
+        all.sort();
+        all.dedup();
+        for d in &all {
+            out.line(format!("\t\t. += list({})", d));
+        }
         out.line("\t\treturn");
         out.line("\tswitch(proc_name)");
         for (name, descriptors) in &methods {
             out.line(format!("\t\tif({})", dm_text(&name)));
-            out.line(format!("\t\t\treturn list({})", descriptors.join(", ")));
+            out.line("\t\t\t. = list()");
+            for d in descriptors {
+                out.line(format!("\t\t\t. += list({})", d));
+            }
+            out.line("\t\t\treturn");
         }
         out.line("\treturn ..()");
         let mut output_entries = Vec::new();
@@ -275,15 +426,24 @@ fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test
             let call = match name.as_str() {
                 "draw" | "hidden_verbs" => Some("drawn_from"),
                 "ui_data" | "tgui_data" => Some("ui_from"),
+                "ui_static_data" => Some("ui_static_from"),
                 "push_to_rust" => Some("rust_push"),
                 "should_run" => Some("runs_while"),
                 _ => None,
             };
             if let Some(call) = call {
-                let keys: Vec<_> = rows[&format!("{owner}::{name}")].iter().filter_map(|r| match &r.1 { ReadKind::Lookup(read) => Some(dm_text(&read.key())), _ => None }).collect();
-                output_entries.push(format!("\t. += {call}({})", keys.join(", ")));
+                let keys: Vec<_> = rows[&format!("{owner}::{name}")].iter().filter_map(|r| match &r.1 { ReadKind::Lookup(read) => Some(dm_text(&read.key())), ReadKind::Global(read) => Some(dm_text(&read.key())), _ => None }).collect();
+                let mut keys = keys;
+                keys.sort();
+                keys.dedup();
+                for chunk in keys.chunks(200) {
+                    output_entries.push(format!("\t. += {call}({})", chunk.join(", ")));
+                }
             } else if let Some(var) = name.strip_prefix("derive_") {
-                let keys: Vec<_> = rows[&format!("{owner}::{name}")].iter().filter_map(|r| match &r.1 { ReadKind::Lookup(read) => Some(dm_text(&read.key())), _ => None }).collect();
+                let keys: Vec<_> = rows[&format!("{owner}::{name}")].iter().filter_map(|r| match &r.1 { ReadKind::Lookup(read) => Some(dm_text(&read.key())), ReadKind::Global(read) => Some(dm_text(&read.key())), _ => None }).collect();
+                let mut keys = keys;
+                keys.sort();
+                keys.dedup();
                 output_entries.push(format!("\t. += derive(nameof({var}), {})", keys.join(", ")));
             }
             let _ = descriptors;
@@ -417,7 +577,7 @@ mod tests {
         use crate::sem::Sem;
         use crate::sem::decls::Decls;
         use crate::sem::reads::{Annotations, ReadsEngine};
-        let root = std::env::temp_dir().join(format!("dq-output-lookup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("output-lookup-{}", std::process::id()));
         std::fs::create_dir_all(root.join("code/content")).unwrap();
         let source = r#"#define READ_LOOKUP(P,A...)
 #define TRACKED(T,V)
@@ -476,7 +636,7 @@ TRACKED(/datum/invalid_output, grid_id)
         let mut rows = std::collections::BTreeMap::new();
         rows.insert("/datum/fixture::ready".to_string(), ready.reads.iter().map(|read| (read.root.clone(),read.kind.clone(),read.var.clone(),read.hops.clone(),read.owner.clone())).collect());
         let mut out = crate::sem::gen::GenOut::default();
-        super::extend_lookup_outputs(&mut rows, &sem, &eng, &mut out);
+        super::extend_lookup_outputs(&mut rows, &sem, &eng, &mut out, &mut Vec::new());
         for name in ["draw", "ui_data"] {
             assert!(rows[&format!("/datum/fixture::{name}")].iter().any(|read| matches!(&read.1, ReadKind::Lookup(bound) if bound.field == "avail")));
         }
@@ -486,7 +646,7 @@ TRACKED(/datum/invalid_output, grid_id)
         }
         assert!(out.diags.iter().any(|diagnostic| diagnostic.msg.contains("lookup grid_lookup argument")), "invalid standalone lookup argument must fail generation");
         assert!(!out.diags.iter().any(|diagnostic| diagnostic.msg.contains("unannotated_unrelated_global")), "ordinary unrelated output diagnostics remain outside this generator");
-        super::emit_lookup_methods(&mut out, &rows, &BTreeSet::new());
+        super::emit_lookup_methods(&mut out, &rows, &BTreeSet::new(), &BTreeSet::new());
         assert!(out.text().contains("/datum/fixture/generated_lookup_output_reads()"));
         assert!(out.text().contains("/datum/standalone/generated_lookup_output_reads()"));
         assert!(out.text().contains(". += drawn_from(\"lookup_read_"));

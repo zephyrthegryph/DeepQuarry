@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A flipped table now refuses to stand up while someone is on its tile, by checking the tile's contents directly"

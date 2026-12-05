@@ -95,3 +95,116 @@ fn a_bulk_edit_and_the_edit_back_never_corrupt_the_retained_session() {
     let fresh = published(crate::request_runner::run_build(fresh_request).unwrap(), &destination);
     assert_equivalent_outputs(&reshaped_build, &fresh, "reshaped tree vs a fresh compile");
 }
+
+/// A session with a patch base serves only a stored record of the base's image, so a record of another image is ruled out
+/// from its pair manifest before its inputs are proven: the revert proves only the edited build's record (the base's image),
+/// not the initial one, and is still patched from the base and equal to a fresh compile.
+#[test]
+fn records_of_another_image_than_the_patch_base_are_not_proven() {
+    let tree = "/proc/anchor()\n    return 0\n/proc/first(a)\n    return a + 1\n";
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    roots.edit(0, tree);
+    build(&shared, &roots);
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    roots.edit(0, &tree.replace("return a + 1", "return a + 2"));
+    build(&shared, &roots);
+    let start = applied();
+    roots.edit(0, tree);
+    let proven = crate::session::RECORDS_PROVEN.with(|proven| proven.get());
+    let reverted = build(&shared, &roots);
+    let proven = crate::session::RECORDS_PROVEN.with(|counted| counted.get()) - proven;
+    assert_eq!(proven, 1, "only the record of the patch base's image is proven");
+    assert_eq!(applied(), start + 1, "the revert is applied from the patch base");
+    let fresh_request = request(&roots, 0, true);
+    let destination = fresh_request.artifact_directory.as_ref().unwrap().clone();
+    let _oracle = control::bind(control::Cancellation::default());
+    let fresh = published(crate::request_runner::run_build(fresh_request).unwrap(), &destination);
+    assert_equivalent_outputs(&reverted, &fresh, "revert vs a fresh compile");
+}
+
+/// A worktree switch on one shared root: the session's patch base is the other worktree's image, and this request's inputs
+/// are those of a stored record of another image. More than one file changed against the newest record, so the record is
+/// proven and answered (a hit, no compile); a hot edit of one file still leaves records of other images unproven (above).
+#[test]
+fn a_switch_back_to_a_stored_state_is_answered_from_its_record() {
+    let first = "/proc/anchor()\n    return 0\n/proc/first(a)\n    return a + 1\n";
+    let second = "/proc/second(a)\n    return a * 2\n";
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    let dme = roots.manifest(0);
+    std::fs::write(&dme, "#include \"probe.dm\"\n#include \"extra.dm\"\n").unwrap();
+    let extra = dme.with_file_name("extra.dm");
+    roots.edit(0, first);
+    std::fs::write(&extra, second).unwrap();
+    let state_a = build(&shared, &roots);
+    // The other worktree: both files differ.
+    roots.edit(0, &first.replace("return a + 1", "return a + 3"));
+    std::fs::write(&extra, second.replace("a * 2", "a * 5")).unwrap();
+    let state_b = build(&shared, &roots);
+    assert_ne!(state_a.0, state_b.0);
+    // Back to the first worktree's files.
+    roots.edit(0, first);
+    std::fs::write(&extra, second).unwrap();
+    crate::compile_stats::begin();
+    let back = build(&shared, &roots);
+    assert_eq!(crate::compile_stats::taken_path(), Some(crate::compile_stats::PathTaken::Hit), "the stored record answers");
+    assert_eq!(back.0, state_a.0, "the stored output of that state");
+}
+
+/// The procedure table order is runtime-observable (`typesof(/T/proc)`; `callHook` runs a hook type's procs in that order),
+/// so an appended proc or verb takes the index a fresh build gives it, not the next free one: each append below is patched
+/// (not compiled whole) and its output equals a fresh compile's without any procedure-table order difference, then a body
+/// edit after it and a revert do too.
+#[test]
+fn appended_procs_take_their_fresh_procedure_table_index() {
+    let tree = "/hook\n/hook/startup\n/hook/startup/proc/first_hook()\n    return 1\n/hook/startup/proc/last_hook()\n    return 1\n/datum/base\n    var/value = 7\n    proc/result()\n        return value\n    proc/helper()\n        return 1\n/datum/base/child\n    var/own = 2\n/mob\n    verb/wave()\n        return 1\n/proc/anchor()\n    return 0\n/proc/probe()\n    var/datum/base/child/item = new\n    return item.result() + item.helper()\n/proc/other()\n    return 3\n";
+    let cases: [(&str, String); 6] = [
+        ("added type proc", tree.replace("    proc/helper()\n", "    proc/middle_probe()\n        return 5\n    proc/helper()\n")),
+        ("added /hook proc", tree.replace("/hook/startup/proc/last_hook()", "/hook/startup/proc/middle_hook()\n    return 1\n/hook/startup/proc/last_hook()")),
+        ("added global proc", tree.replace("/proc/probe()", "/proc/added_global()\n    return 4\n/proc/probe()")),
+        ("added verb", tree.replace("    verb/wave()\n", "    verb/bow()\n        return 2\n    verb/wave()\n")),
+        ("added override", tree.replace("/datum/base/child\n    var/own = 2\n", "/datum/base/child\n    var/own = 2\n/datum/base/child/helper()\n    return 9\n")),
+        ("added proc at the end", format!("{tree}/datum/base/proc/tail_probe()\n    return 6\n")),
+    ];
+    let fresh = |roots: &Roots| {
+        let request = request(roots, 0, true);
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _oracle = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(request).unwrap(), &destination)
+    };
+    let in_fresh_order = |label: &str, retained: &(crate::publish::OutputPair, Vec<u8>, Vec<u8>), roots: &Roots| {
+        let oracle = fresh(roots);
+        if retained.0 == oracle.0 {
+            return;
+        }
+        let report = dmb_equiv::compare_bytes(&retained.1, Some(&retained.2), &oracle.1, Some(&oracle.2), &dmb_equiv::Options::default())
+            .unwrap_or_else(|error| panic!("{label}: decode failed: {error}"));
+        assert!(
+            report.equivalent() || report.categories.keys().all(|name| name == "order.var_name_strings"),
+            "{label}: the patched output differs from a fresh compile beyond string order\n{}",
+            report.render_text()
+        );
+    };
+    for (label, edited) in cases {
+        let roots = Roots::new();
+        let mut shared = shared();
+        Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+        roots.edit(0, tree);
+        build(&shared, &roots);
+        let applied = || crate::retained_output::applied(&roots.manifest(0));
+        let start = applied();
+        roots.edit(0, &edited);
+        let added = build(&shared, &roots);
+        assert_eq!(applied(), start + 1, "{label}: the append is patched");
+        in_fresh_order(label, &added, &roots);
+        roots.edit(0, &edited.replace("return 3\n", "return 8\n"));
+        let after = build(&shared, &roots);
+        in_fresh_order(&format!("{label}, body edit after it"), &after, &roots);
+        roots.edit(0, tree);
+        let reverted = build(&shared, &roots);
+        in_fresh_order(&format!("{label}, revert"), &reverted, &roots);
+    }
+}

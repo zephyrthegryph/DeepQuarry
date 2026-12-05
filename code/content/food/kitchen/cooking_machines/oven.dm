@@ -10,7 +10,7 @@
 	/// The icon_state family the oven draws: "<prefix>open", "<prefix>closed_off", "<prefix>closed_on", "<prefix>closed_cooking".
 	var/state_prefix = "oven"
 	var/datum/looping_sound/oven/oven_loop
-	circuit = /obj/item/circuitboard/oven
+	circuit = VARIANT(/obj/item/circuitboard/oven)
 	heating_power = 6 KILOWATTS
 	//Based on a double deck electric convection oven
 
@@ -41,6 +41,7 @@
 		)
 
 CAPABILITIES(/obj/machinery/appliance/cooker/oven)
+	ui_shape(is_open = bool(), state_prefix = schema_text())
 	click_order(BIND_HAND, "toggle_door_alt", "toggle_door_alt_no_touch")
 	configure(uses_power(active = 6 KILOWATTS, idle = 2 KILOWATTS))
 	on_change(nameof(open), ANY, then(PROC_REF(loop_sync)))
@@ -55,6 +56,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 /obj/machinery/appliance/cooker/oven/ui_data(datum/act/eval/A)
 	var/list/data = ..()
 	data["is_open"] = open
+	data["state_prefix"] = state_prefix
 	return data
 
 /obj/machinery/appliance/cooker/oven/proc/ui_act_toggle_door(datum/act/op/A)

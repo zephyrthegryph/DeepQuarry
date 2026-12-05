@@ -80,20 +80,20 @@
 	desc = "An old friend of Officer Beep O'sky.  He prescribes beatings to rowdy slimes so that real doctors don't need to treat the xenobiologists."
 	endurance = 130
 
-/mob/living/bot/secbot/update_icons()
+/// The sprite follows the switch and the work; a switched-on bot glows with its baton.
+/mob/living/bot/secbot/draw(datum/look/look)
+	..()
 	if(on && bot_busy())
-		set_icon_state("[default_icon_state]-c")
+		look.state("[default_icon_state]-c")
 	else
-		set_icon_state("[default_icon_state][on]")
-
+		look.state("[default_icon_state][on]")
 	if(on)
-		set_glow(src, GLOW(2, 1, baton_glow))
-	else
-		set_glow(src, GLOW(0, null, null))
+		look.glow(2, 1, baton_glow)
 
 CAPABILITIES(/mob/living/bot/secbot)
 	on_notice(/datum/notice/living_injured, then(PROC_REF(on_injured)))
 	interface("Secbot")
+	ui_shape(on = bool(), open = bool(), locked = bool(), idcheck = nullable(bool()), check_records = nullable(bool()), check_arrest = nullable(bool()), arrest_type = nullable(bool()), declare_arrests = nullable(bool()), bot_patrolling = nullable(bool()), patrol = nullable(bool()))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("idcheck", ui_act("idcheck"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_idcheck)))
 	op("ignorerec", ui_act("ignorerec"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_ignorerec)))
@@ -115,7 +115,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	data["arrest_type"] = null
 	data["declare_arrests"] = null
 	data["bot_patrolling"] = null
-	data["will_patrol"] = null
+	data["patrol"] = null
 
 	if(settings_unlocked(A))
 		data["idcheck"] = idcheck
@@ -221,7 +221,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	if(preparing_arrest_sounds)
 		playsound(src, preparing_arrest_sounds, 50)
 	// Register to be told when the target moves
-	dq_add_recursive_move(target)
+	add_recursive_move(target)
 	global.observe(target, /datum/notice/movable_attempted_move, src, then(PROC_REF(target_moved)))
 
 // Callback invoked if the registered target moves
@@ -334,8 +334,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 			H.stun_effect_act(0, stun_strength, null, electric = TRUE)
 			play_sfx(src, SFX_WEAPONS_EGLOVES)
 			do_attack_animation(H)
-			bot_hold(2, PROC_REF(update_icons))
-			update_icons()
+			bot_hold(2)
 			act_message(H, src, others = span_warning("%U% was prodded by %T% with a stun baton!"))
 			insult(H)
 		else
@@ -347,8 +346,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		L.injure(INJURY_BLUNT, xeno_harm_strength, null, src)
 		do_attack_animation(M)
 		play_sfx(src, SFX_SWING_HIT, 2)
-		bot_hold(2, PROC_REF(update_icons))
-		update_icons()
+		bot_hold(2)
 		act_message(M, src, others = span_warning("%U% was beaten by %T% with a stun baton!"))
 		insult(L)
 
@@ -405,6 +403,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 //Secbot Construction
 
 CAPABILITIES(/obj/item/clothing/head/helmet)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	configure(item_worn(hides = HIDEEARS|BLOCKHEADHAIR))
 	configure(item_protection(min_cold = HELMET_MIN_COLD_PROTECTION_TEMPERATURE, max_heat = HELMET_MAX_HEAT_PROTECTION_TEMPERATURE, siemens = 0.7))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HELM, pickup = SFX_ITEMS_PICKUP_HELM))

@@ -32,13 +32,13 @@
 				continue
 			TEST_FAIL("[test_mob] uses a non existing belly_fullscreen [test_fullscreen].")
 		log_test("vbo: [test_path] bellies checked, deleting")
-		// Per-phase lifecycle tracing (GLOB.dq_lifecycle_trace_depth) wrote
+		// Per-phase lifecycle tracing (GLOB.lifecycle_trace_depth) wrote
 		// ~250 log lines per mob and was ~1 s of each mob's 1.3 s cost; it is
 		// opt-in via trace_lifecycle. The per-mob log_test lines still localise
 		// a hang to one type.
 		if(trace_lifecycle)
-			GLOB.dq_lifecycle_trace_depth++
+			GLOB.lifecycle_trace_depth++
 		qdel(test_mob)
 		if(trace_lifecycle)
-			GLOB.dq_lifecycle_trace_depth--
+			GLOB.lifecycle_trace_depth--
 		log_test("vbo: [test_path] deleted at [(REALTIMEOFDAY - started) / 10]s")

@@ -3,14 +3,16 @@
 //! are held by `fixtures.rs` with every other lint; these tests hold what a findings list cannot
 //! show: the exact reads a handler generates, and the generated files.
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use dq_analyze::run::{Engine, Options};
-use dq_analyze::sem::decls::Decls;
-use dq_analyze::sem::gen::{self, GenCx, State};
-use dq_analyze::sem::graph::{render_ranks, DepGraph};
-use dq_analyze::sem::reads::{Annotations, ReadsEngine};
+use analyze_core::run::{Engine, Options};
+use analyze_core::sem::decls::Decls;
+use analyze_core::sem::gen::{self, GenCx, State};
+use analyze_core::sem::graph::{render_ranks, DepGraph};
+use analyze_core::sem::reads::{Annotations, ReadsEngine};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
@@ -22,10 +24,10 @@ fn fixture(name: &str) -> PathBuf {
 
 fn engine_on(dir: &Path) -> Engine {
     let opts = Options { root: dir.to_path_buf(), lints: vec!["sem/keys".to_string()], no_cache: true, raw: true, scopes_from: Some(repo_root()), ..Default::default() };
-    Engine::new(dq_analyze::run::registry(), opts).expect("engine")
+    Engine::new(analyze_core::run::registry(), opts).expect("engine")
 }
 
-fn keys(set: &dq_analyze::sem::reads::ReadSet) -> BTreeSet<String> {
+fn keys(set: &analyze_core::sem::reads::ReadSet) -> BTreeSet<String> {
     set.keys()
 }
 
@@ -35,8 +37,9 @@ fn want(items: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn generated_reads_on_fixture_handlers_are_exact() {
+    common::production_parse();
     let engine = engine_on(&fixture("sem__reads"));
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("model");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("model");
     let decls = Decls::get(&engine.tree);
     let ann = Annotations::get(&sem, &decls);
     let eng = ReadsEngine::new(&sem, &decls, &ann);
@@ -70,8 +73,9 @@ fn generated_reads_on_fixture_handlers_are_exact() {
 
 #[test]
 fn requirement_protocol_preserves_reads_and_validates_each_callback_return_shape() {
+    common::production_parse();
     let engine = engine_on(&fixture("sem__requirement_protocol"));
-    let analysis = dq_analyze::sem::handlers::analyzed(&engine.tree).expect("requirement handlers analyzed");
+    let analysis = analyze_core::sem::handlers::analyzed(&engine.tree).expect("requirement handlers analyzed");
     let handler = |name: &str| analysis.handlers.iter().find(|handler| handler.h.proc == name).expect("fixture callback resolved");
     for name in ["null_answer", "bare_answer", "text_answer", "datum_answer", "old_boolean", "old_reason"] {
         assert!(handler(name).proc_found, "{} resolves", name);
@@ -80,8 +84,8 @@ fn requirement_protocol_preserves_reads_and_validates_each_callback_return_shape
     for name in ["boolean_answer", "list_answer", "old_text"] {
         assert_eq!(handler(name).returns.len(), 1, "{} has one invalid return", name);
     }
-    assert_eq!(handler("old_boolean").h.role, dq_analyze::sem::hooks::Role::BooleanRequirement);
-    assert_eq!(handler("old_reason").h.role, dq_analyze::sem::hooks::Role::Reason);
+    assert_eq!(handler("old_boolean").h.role, analyze_core::sem::hooks::Role::BooleanRequirement);
+    assert_eq!(handler("old_reason").h.role, analyze_core::sem::hooks::Role::Reason);
     for name in ["text_answer", "old_boolean"] {
         let reads = handler(name).set.as_ref().expect("callback reads analyzed");
         assert!(reads.reads.iter().any(|read| read.var == "available"), "{} keeps tracked reads", name);
@@ -90,8 +94,9 @@ fn requirement_protocol_preserves_reads_and_validates_each_callback_return_shape
 
 #[test]
 fn a_cycle_is_named_and_has_no_order() {
+    common::production_parse();
     let engine = engine_on(&fixture("sem__reads"));
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("model");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("model");
     let decls = Decls::get(&engine.tree);
     let ann = Annotations::get(&sem, &decls);
     let eng = ReadsEngine::new(&sem, &decls, &ann);
@@ -104,9 +109,10 @@ fn a_cycle_is_named_and_has_no_order() {
 
 #[test]
 fn ranks_follow_the_golden() {
+    common::production_parse();
     let dir = fixture("sem__ranks");
     let engine = engine_on(&dir);
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("model");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("model");
     let decls = Decls::get(&engine.tree);
     let ann = Annotations::get(&sem, &decls);
     let eng = ReadsEngine::new(&sem, &decls, &ann);
@@ -118,6 +124,7 @@ fn ranks_follow_the_golden() {
 
 #[test]
 fn a_handlers_rank_is_one_past_the_deepest_derived_value_it_reads() {
+    common::production_parse();
     let dir = fixture("sem__ranks");
     let (text, diags) = gen_text(&dir, "reads");
     assert_eq!(diags, 0);
@@ -144,6 +151,7 @@ fn golden_or_bless(dir: &Path, file: &str, actual: &str) -> String {
 
 #[test]
 fn the_reads_generator_matches_its_golden() {
+    common::production_parse();
     let dir = fixture("sem__reads");
     let (text, diags) = gen_text(&dir, "reads");
     // The fixture's unannotated/dynamic handlers are the generator's diagnostics too.
@@ -153,6 +161,7 @@ fn the_reads_generator_matches_its_golden() {
 
 #[test]
 fn the_system_accessor_generator_matches_its_golden_and_names_bad_accessors() {
+    common::production_parse();
     let dir = fixture("sem__keys");
     let (text, diags) = gen_text(&dir, "system_accessors");
     assert_eq!(diags, 2, "lamps_dim (no var) and ghost_value (no system)");
@@ -161,8 +170,9 @@ fn the_system_accessor_generator_matches_its_golden_and_names_bad_accessors() {
 
 #[test]
 fn a_stale_generated_file_fails_the_check_and_a_rewrite_freshens_it() {
+    common::production_parse();
     let src = fixture("sem__keys");
-    let tmp = std::env::temp_dir().join(format!("dq-gen-stale-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("gen-stale-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     copy_dir(&src, &tmp);
     let engine = engine_on(&tmp);
@@ -201,7 +211,8 @@ fn copy_dir(from: &Path, to: &Path) {
 
 #[test]
 fn a_tree_that_declares_no_handler_is_never_parsed_by_the_semantic_lints() {
-    let tmp = std::env::temp_dir().join(format!("dq-no-handlers-{}", std::process::id()));
+    common::production_parse();
+    let tmp = std::env::temp_dir().join(format!("no-handlers-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(tmp.join("code")).unwrap();
     std::fs::write(tmp.join("code/a.dm"), "STAT(/atom, density, TOP)
@@ -210,12 +221,13 @@ SOURCE_DEF(status)
 	name = \"x\"
 ").unwrap();
     let engine = engine_on(&tmp);
-    assert!(dq_analyze::sem::handlers::analyzed(&engine.tree).is_none());
+    assert!(analyze_core::sem::handlers::analyzed(&engine.tree).is_none());
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
 #[test]
 fn the_ui_types_generator_writes_the_typescript_of_a_declared_window() {
+    common::production_parse();
     let dir = fixture("sem__ui");
     let engine = engine_on(&dir);
     let cx = GenCx::new(&engine.tree, &dir);

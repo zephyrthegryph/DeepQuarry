@@ -84,7 +84,7 @@
 	return check_rights_for(user.client, R_ADMIN|R_EVENT) != 0
 
 /**
- * Moved into its own file as part of port from CHOMP.
+ * Moved into its own file as part of port from FLUFF.
  *
 /proc/hsl2rgb(h, s, l)
 	return //TODO: Implement
@@ -413,19 +413,17 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 			else
 				name = realname
 
-	if(subject && sparse_get_or(subject, forbid_seeing_deadchat, FALSE) && !check_rights_for(subject.client, R_HOLDER))
+	if(subject && STATE_GET(subject, mob_misc, forbid_seeing_deadchat) && !check_rights_for(subject.client, R_HOLDER))
 		return // Can't talk in deadchat if you can't see it.
 
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || (check_rights_for(M.client, R_HOLDER) && M.client?.prefs?.read_preference(/datum/preference/toggle/holder/show_staff_dsay))) && M.client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
+		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || check_rights_for(M.client, R_HOLDER)))
 			var/follow
 			var/lname
-			if(sparse_get_or(M, forbid_seeing_deadchat, FALSE) && !check_rights_for(M.client, R_HOLDER))
+			if(STATE_GET(M, mob_misc, forbid_seeing_deadchat) && !check_rights_for(M.client, R_HOLDER))
 				continue
 
 			if(subject)
-				if(M.is_key_ignored(subject.client.key)) // If we're ignored, do nothing.
-					continue
 				if(subject != M)
 					follow = "([ghost_follow_link(subject, M)]) "
 				if(M.stat != DEAD && check_rights_for(M.client, R_HOLDER))
@@ -447,10 +445,10 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 
 /proc/say_dead_object(message, obj/subject = null)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || (check_rights_for(M.client, R_HOLDER) && M.client?.prefs?.read_preference(/datum/preference/toggle/holder/show_staff_dsay))) && M.client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
+		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || check_rights_for(M.client, R_HOLDER)))
 			var/follow
 			var/lname = "Game Master"
-			if(sparse_get_or(M, forbid_seeing_deadchat, FALSE) && !check_rights_for(M.client, R_HOLDER))
+			if(STATE_GET(M, mob_misc, forbid_seeing_deadchat) && !check_rights_for(M.client, R_HOLDER))
 				continue
 
 			if(subject)
@@ -515,11 +513,13 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 /mob/proc/is_client_active(active = 1)
 	return client && client.inactivity < active MINUTES
 
-/mob/proc/can_eat()
-	return 1
+/// Why this mob cannot eat `food` itself, or null when it can (overrides check the mouth). Never prints.
+/mob/proc/eat_refusal(food)
+	return null
 
-/mob/proc/can_force_feed()
-	return 1
+/// Why `feeder` cannot feed this mob `food`, or null when it can. Never prints.
+/mob/proc/force_feed_refusal(feeder, food)
+	return null
 
 #define SAFE_PERP -50
 /mob/living/proc/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
@@ -654,7 +654,7 @@ GLOBAL_LIST_INIT(organ_rel_size, list(
 		hud_used?.plane_holder?.set_vis(VIS_CH_STOMACH,FALSE)
 		hud_used?.vis_enabled -= VIS_CH_STOMACH
 
-	if(sparse_get_or(src, vantag_hud, 0))
+	if(STATE_GET(src, mob_misc, vantag_hud))
 		if(!(VIS_CH_VANTAG in hud_used?.vis_enabled))
 			hud_used?.plane_holder?.set_vis(VIS_CH_VANTAG,TRUE)
 			hud_used?.vis_enabled += VIS_CH_VANTAG
@@ -780,25 +780,6 @@ GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EA
 			var/partial_end   = copytext(haystack,pos+length(filter),length(haystack)+1)
 			haystack = "[partial_start][pick("BEEP","BLEEP","BOINK","BEEEEEP")][partial_end]"
 	return haystack
-
-/mob/verb/toggle_stomach_vision()
-	set name = "Toggle Stomach Sprites"
-	set category = VERB_CAT_PREFERENCES_VORE
-	set desc = "Toggle the ability to see stomachs or not"
-
-	open_request(src, /datum/prompt/yes_no, PROC_REF(stomach_vision_chosen), answerer = src, title = "Visible Tummy?", question = "Would you like to see visible stomachs?", timeout = 0)
-
-/mob/proc/stomach_vision_chosen(datum/act/request/A)
-	if(!A.answer)
-		return
-	if(A.answer.value)
-		client?.prefs.write_preference_by_type(/datum/preference/toggle/tummy_sprites,TRUE) //Simple! Easy!
-		to_chat(src, "You can now see stomachs!")
-	else
-		client?.prefs.write_preference_by_type(/datum/preference/toggle/tummy_sprites,FALSE)
-		to_chat(src, "You will no longer see stomachs!")
-	recalculate_vis()
-
 
 /// Nearsighted for good (the disability) or for a while (STAT_NEARSIGHTED: a flash, a sting).
 /mob/proc/is_nearsighted()

@@ -1,6 +1,5 @@
 //generic procs copied from obj/effect/alien
 /obj/effect/spider
-	uses_integrity = TRUE
 	name = "web"
 	desc = "it's stringy and sticky"
 	icon = 'icons/effects/effects.dmi'
@@ -16,6 +15,7 @@
 	return TRUE
 
 CAPABILITIES(/obj/effect/spider)
+	configure(atom_rules(uses_integrity = TRUE))
 	op("melee_hit", item(/obj/item), hostile(), priority(OP_PRIORITY_DEFAULT - 9), label("Hit"), then(PROC_REF(melee_hit)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
@@ -343,7 +343,7 @@ CAPABILITIES(/obj/effect/spider/cocoon)
 // === merged from spiders_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 /obj/effect/spider/spiderling/virgo
 
-// === merged from spiders_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from spiders_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 //Eggs
 
 TYPE_TABLE(/obj/effect/spider/spiderling/virgo, spiderling_grow_as, list(/mob/living/simple_mob/animal/giant_spider/event, /mob/living/simple_mob/animal/giant_spider/hunter/event))

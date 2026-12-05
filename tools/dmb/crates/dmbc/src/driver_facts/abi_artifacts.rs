@@ -45,12 +45,12 @@ pub struct AbiArtifacts {
     pub(super) reused: AtomicUsize,
     recomputed: AtomicUsize,
     pub(super) provisional_reused: AtomicUsize,
-    /// Whole-batch replay validates every retained receipt sequentially (~3 s on DeepQuarry);
+    /// Whole-batch replay validates every retained receipt sequentially (~3 s on FluffStation);
     /// the parallel per-unit admission is the default. DMB_ABI_BATCH_REPLAY=1 restores it.
     pub(super) batch_replay: bool,
     /// Build the batch recipe after each successful batch. Only whole-batch replay (and tests of
     /// the recipe itself) read it; the per-unit scheduler finds the same rows through the
-    /// exact-key index, and building the recipe costs 0.5-0.8 s per edit on DeepQuarry.
+    /// exact-key index, and building the recipe costs 0.5-0.8 s per edit on FluffStation.
     pub(super) batch_recipes: bool,
     batch_reused: AtomicUsize,
     pub(super) scheduled_reused: AtomicUsize,
@@ -58,6 +58,28 @@ pub struct AbiArtifacts {
     pub(super) candidate_rows_collected: AtomicUsize,
     /// The retained session's query database: semantic receipts are certified by its answers.
     pub(crate) query_db: Option<Arc<crate::query_db::QueryDb>>,
+    /// Rows the scheduler proved against `query_db`'s answers, and the answer generation they were proved at
+    /// (`abi_scheduler::admitted`).
+    pub(super) proven: std::sync::Mutex<ProvenRows>,
+    /// Rows admitted without asking their answers again (`ProvenRows`), over the store's life.
+    pub(super) proven_reused: AtomicUsize,
+    /// Fingerprint of the unit key set the store was last pruned to (`prune`); cleared by any other prune.
+    pruned: std::sync::Mutex<Option<u128>>,
+}
+/// Candidate rows (the stored unit and its receipt, by unit key) whose every read held at one answer generation. While the
+/// table stays at that generation no answer they read has moved, so the same unit with the same receipt needs only its
+/// producer inputs compared again.
+#[derive(Default)]
+pub(super) struct ProvenRows {
+    pub(super) generation: Option<(u64, u64)>,
+    pub(super) rows: BTreeMap<crate::lowering::UnitIdentity, ProvenRow>,
+}
+/// One proven row: the unit's store key, the stored unit with its receipt, and the variant the session claimed.
+pub(super) struct ProvenRow {
+    pub(super) key: Arc<[u8]>,
+    pub(super) unit: Arc<UnitArtifact>,
+    pub(super) reads: admission::Reads,
+    pub(super) value: Option<Arc<Artifact>>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -81,6 +103,9 @@ impl Default for AbiArtifacts {
             batch_rows_selected: AtomicUsize::new(0),
             candidate_rows_collected: AtomicUsize::new(0),
             query_db: None,
+            proven: Default::default(),
+            proven_reused: AtomicUsize::new(0),
+            pruned: Default::default(),
         }
     }
 }
@@ -91,6 +116,9 @@ impl AbiArtifacts {
         let report = self
             .store
             .prune_for_pressure(bytes, Self::compact_payload_charge);
+        // The proven rows hold their units and receipts: let what the store dropped go (the next request proves again).
+        *self.proven.lock().unwrap_or_else(|error| error.into_inner()) = ProvenRows::default();
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.groups.prune();
         report
     }
@@ -181,6 +209,9 @@ impl AbiArtifacts {
     pub fn scheduled_reused(&self) -> usize {
         self.scheduled_reused.load(Ordering::Relaxed)
     }
+    pub fn proven_reused(&self) -> usize {
+        self.proven_reused.load(Ordering::Relaxed)
+    }
     pub fn batch_reused(&self) -> usize {
         self.batch_reused.load(Ordering::Relaxed)
     }
@@ -190,11 +221,30 @@ impl AbiArtifacts {
             self.recomputed.load(Ordering::Relaxed),
         )
     }
+    /// Keep only this request's unit keys. A hot edit's roster is the previous one's, so the same key set is retained again:
+    /// the fingerprint of the last retained set skips that pass (a write-locked sweep of the whole store, about 0.12 s on
+    /// FluffStation). Only keys of the current roster are ever inserted between two prunes, so an equal set retains nothing new.
     pub(super) fn prune(&self, keys: &Mutex<Vec<Arc<[u8]>>>) {
         let keys = keys.lock().unwrap_or_else(|error| error.into_inner());
+        let fingerprint = {
+            let mut sorted: Vec<&[u8]> = keys.iter().map(|key| key.as_ref()).collect();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let mut hash = xxhash_rust::xxh3::Xxh3::new();
+            for key in sorted {
+                hash.update(&(key.len() as u64).to_le_bytes());
+                hash.update(key);
+            }
+            hash.digest128()
+        };
+        if *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) == Some(fingerprint) {
+            return;
+        }
         self.prune_keys(keys.iter().map(|key| key.as_ref()));
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = Some(fingerprint);
     }
     pub(super) fn prune_keys<'a>(&self, keys: impl IntoIterator<Item = &'a [u8]>) {
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.store.retain_current_keys(keys);
         self.groups.prune();
     }

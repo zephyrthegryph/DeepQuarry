@@ -7,24 +7,10 @@ import {
   ProgressBar,
   Section,
 } from 'tgui-core/components';
-import type { BooleanLike } from 'tgui-core/react';
-
-type Data = {
-  on: BooleanLike;
-  tank: BooleanLike;
-  tankVolume: number;
-  tankMaxVolume: number;
-  locked: BooleanLike;
-  waters_trays: BooleanLike;
-  refills_water: BooleanLike;
-  uproots_weeds: BooleanLike;
-  replaces_nutriment: BooleanLike;
-  collects_produce: BooleanLike;
-  removes_dead: BooleanLike;
-};
+import type { FarmbotActions, FarmbotData } from './generated/Farmbot';
 
 export const Farmbot = (props) => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<FarmbotData, FarmbotActions>();
 
   const {
     on,
@@ -36,8 +22,6 @@ export const Farmbot = (props) => {
     refills_water,
     uproots_weeds,
     replaces_nutriment,
-    collects_produce,
-    removes_dead,
   } = data;
 
   return (
@@ -117,28 +101,6 @@ export const Farmbot = (props) => {
                 </LabeledList.Item>
               </LabeledList>
             </Section>
-            {/* VOREStation Edit: No automatic hydroponics with the lagbot */}
-            {/* <Section title="Plant controls">
-              <LabeledList>
-                <LabeledList.Item label="Collect produce">
-                  <Button
-                    icon={collects_produce ? "toggle-on" : "toggle-off"}
-                    selected={collects_produce}
-                    onClick={() => act("collect")}>
-                    {collects_produce ? "Yes" : "No"}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="Remove dead plants">
-                  <Button
-                    icon={removes_dead ? "toggle-on" : "toggle-off"}
-                    selected={removes_dead}
-                    onClick={() => act("removedead")}>
-                    {removes_dead ? "Yes" : "No"}
-                  </Button>
-                </LabeledList.Item>
-              </LabeledList>
-            </Section> */}
-            {/* VOREStation Edit End */}
           </Section>
         )) ||
           null}

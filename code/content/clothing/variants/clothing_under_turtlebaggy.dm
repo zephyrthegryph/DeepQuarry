@@ -1,6 +1,6 @@
 // Auto-generated. 11 variants of /obj/item/clothing/under/turtlebaggy.
 
-GLOBAL_LIST_INIT(dq_variants_under_turtlebaggy, list(
+GLOBAL_LIST_INIT(variants_under_turtlebaggy, list(
 	"cream_fem" = list("name" = "feminine cream baggy turtleneck", "icon_state" = "bb_turtle_fem"),
 	"purple" = list("name" = "purple baggy turtleneck", "icon_state" = "bb_turtlepur"),
 	"purple_fem" = list("name" = "feminine purple baggy turtleneck", "icon_state" = "bb_turtlepur_fem"),
@@ -16,8 +16,8 @@ GLOBAL_LIST_INIT(dq_variants_under_turtlebaggy, list(
 
 CAPABILITIES(/obj/item/clothing/under/turtlebaggy)
 	configure(item_worn(covers = CHEST|ARMS))
-	variants(nameof(variant), PROC_REF(variant_table))
+	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/under/turtlebaggy/proc/variant_table()
-	return GLOB.dq_variants_under_turtlebaggy
+/obj/item/clothing/under/turtlebaggy/proc/own_variant_table()
+	return GLOB.variants_under_turtlebaggy

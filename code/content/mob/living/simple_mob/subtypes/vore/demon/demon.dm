@@ -58,8 +58,7 @@
 	var/laugh = SFX_MISC_DEMONLAUGH //Yknow maybe someone wants a custom laugh, you never know.
 	injury_enrages = TRUE
 
-	// ALLOW(instance_list): d: per-mob alt_demon_appearances with starting entries, edited at runtime; mobs are few
-	var/list/alt_demon_appearances = list("boxfox","eater","engorge","wendigo","zellic","avarn","covern","ira","ire","laxel","lutra","brutola","ignia") // Allow extra decals
+	var/list/alt_demon_appearances
 
 /mob/living/simple_mob/vore/demon/load_default_bellies()
 	. = ..()
@@ -113,7 +112,7 @@
 		var/mob/living/L = A
 		if(L.reagents)
 			var/target_zone = pick(BP_TORSO,BP_TORSO,BP_TORSO,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_HEAD)
-			if(L.can_inject(src, null, target_zone))
+			if(!L.inject_refusal(src, target_zone))
 				inject_poison(L, target_zone)
 
 /mob/living/simple_mob/vore/demon/proc/inject_poison(mob/living/L, target_zone)
@@ -126,15 +125,16 @@
 	..()
 
 CAPABILITIES(/mob/living/simple_mob/vore/demon)
-	op("alt_appearance", menu(desc = "Change your sprite to an alternative one."), label("Toggle Alernate Appearance"), needs(req_self(), req(PROC_REF(alt_appearance_ready))), then(PROC_REF(alt_appearance_op)))
-	op("sizespell", menu(desc = "Shrink/Grow someone nearby! (60 second cooldown)"), label("Shrink/Grow Prey"), needs(req_self(), req(PROC_REF(grabbed_prey_ready))), then(PROC_REF(sizespell_op)))
-	op("demon_bite", menu(desc = "Inject mindbreaker into your grabbed prey!"), label("Mindbreaker Bite"), needs(req_self(), req(PROC_REF(grabbed_prey_ready))), then(PROC_REF(demon_bite_op)))
-	op("toggle_sizespell", menu(desc = "Changes the amount you grow/shrink people."), label("Shrink/Grow Amount"), needs(req_self()), then(PROC_REF(toggle_sizespell_op)))
-	op("manual_laugh", menu(desc = "Plays the laugh track."), label("Laugh"), needs(req_self()), then(PROC_REF(manual_laugh_op)))
-	op("toggle_laugh", menu(desc = "Toggles whether the demon will automatically laugh when interacted with."), label("Toggle Auto Laugh"), needs(req_self()), then(PROC_REF(toggle_laugh_op)))
-	op("blood_burst", menu(desc = "Spawn bloody remains from your past hunts."), label("Blood burst"), needs(req_self(), req(PROC_REF(blood_burst_ready))), then(PROC_REF(blood_burst_op)))
-	op("demonic_phase_shift", menu(desc = "Shift out of reality temporarily"), label("Phase Shift"), needs(req_self(), req(PROC_REF(demonic_phase_shift_ready))), then(PROC_REF(demonic_phase_shift_op)))
-	op("blood_crawl", menu(desc = "Shift out of reality using blood as your gateway"), label("Bloodcrawl"), needs(req_self(), req(PROC_REF(blood_crawl_ready))), then(PROC_REF(blood_crawl_op)))
+	per_type(nameof(alt_demon_appearances), PROC_REF(build_alt_demon_appearances), copy_on_write = TRUE)
+	op("alt_appearance", menu(button = "Toggle Alternate Appearance", desc = "Change your sprite to an alternative one.", category = ABILITY_CATEGORY_GENERAL), label("Toggle Alernate Appearance"), needs(req_self(), req(PROC_REF(alt_appearance_ready))), then(PROC_REF(alt_appearance_op)))
+	op("sizespell", menu(button = "Shrink/Grow Prey", desc = "Shrink/Grow someone nearby! (60 second cooldown)"), label("Shrink/Grow Prey"), needs(req_self(), req(PROC_REF(grabbed_prey_ready))), then(PROC_REF(sizespell_op)))
+	op("demon_bite", menu(button = "Mindbreaker Bite", bind = "ability_demon_bite", desc = "Inject mindbreaker into your grabbed prey!"), label("Mindbreaker Bite"), needs(req_self(), req(PROC_REF(grabbed_prey_ready))), then(PROC_REF(demon_bite_op)))
+	op("toggle_sizespell", menu(button = "Shrink/Grow Amount", desc = "Changes the amount you grow/shrink people."), label("Shrink/Grow Amount"), needs(req_self()), then(PROC_REF(toggle_sizespell_op)))
+	op("manual_laugh", menu(button = "Laugh", desc = "Plays the laugh track."), label("Laugh"), needs(req_self()), then(PROC_REF(manual_laugh_op)))
+	op("toggle_laugh", menu(button = "Toggle Auto Laugh", desc = "Toggles whether the demon will automatically laugh when interacted with.", category = ABILITY_CATEGORY_GENERAL), label("Toggle Auto Laugh"), needs(req_self()), then(PROC_REF(toggle_laugh_op)))
+	op("blood_burst", menu(button = "Blood Burst", bind = "ability_blood_burst", desc = "Spawn bloody remains from your past hunts."), label("Blood burst"), needs(req_self(), req(PROC_REF(blood_burst_ready))), then(PROC_REF(blood_burst_op)))
+	op("demonic_phase_shift", menu(button = "Phase Shift", bind = "ability_demonic_phase_shift", desc = "Shift out of reality temporarily"), label("Phase Shift"), needs(req_self(), req(PROC_REF(demonic_phase_shift_ready))), then(PROC_REF(demonic_phase_shift_op)))
+	op("blood_crawl", menu(button = "Bloodcrawl", bind = "ability_blood_crawl", desc = "Shift out of reality using blood as your gateway"), label("Bloodcrawl"), needs(req_self(), req(PROC_REF(blood_crawl_ready))), then(PROC_REF(blood_crawl_op)))
 	configure(mob_rules(faction = FACTION_DEMON))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(laugh_at_hit)))
 	on_notice(/datum/notice/hit, then(PROC_REF(laugh_at_thrown)))
@@ -225,3 +225,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/demon)
 			set_icon('icons/mob/demon_alt.dmi')
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
+
+/mob/living/simple_mob/vore/demon/proc/build_alt_demon_appearances()
+	return list("boxfox","eater","engorge","wendigo","zellic","avarn","covern","ira","ire","laxel","lutra","brutola","ignia")

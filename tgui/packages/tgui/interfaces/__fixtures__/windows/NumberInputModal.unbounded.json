@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": 0,
+	"max_value": null,
+	"min_value": null,
+	"message": "Offset in tiles.",
+	"round_value": true,
+	"title": "Offset",
+	"timeout": null
+}

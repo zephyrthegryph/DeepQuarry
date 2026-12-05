@@ -193,10 +193,32 @@
 /proc/remote()
 	return part_make(/datum/entry/part/bind/remote)
 
-/// menu(button =, bind =, desc =): chosen by key: an ability's button and keybind, or a target's menu entry. `desc` is the hover text the Menu shows beside
-/// the label (what a verb's `set desc` was); op_menu() carries it as the row's "desc".
-/proc/menu(button = null, bind = null, desc = null)
-	return part_make(/datum/entry/part/bind/menu, list("button" = button, "bind" = bind, "desc" = desc))
+/// menu(button =, bind =, desc =, category =): chosen by key: an ability's button and keybind, or a target's menu entry. `desc` is the hover text the Menu shows beside
+/// the label (what a verb's `set desc` was); op_menu() carries it as the row's "desc". `category` (ABILITY_CATEGORY_*) is the Abilities tab section the button
+/// goes in when it is the mob's own op (ABILITY_CATEGORY_GENERAL for its settings; the species' section when not given); a carried item's, a ridden vehicle's
+/// or a piloted exosuit's button goes in that source's section (op_ability.dm).
+/// hotkey = TRUE opts the ability in to a number-key hotkey slot (ability_bindable()) without a key of its own: for a carried item's or a vehicle's op, whose
+/// dedicated key (bind =) would act on the mob. An ability is bindable only when it says so, by `hotkey = TRUE` or by a `bind` that names a registered
+/// keybinding (keybindings/abilities.dm): a passive, one-off or silly ability gets no key.
+/// hint_tool = TRUE beside a tool() binding is no input of its own: the op's tool line stays hidden when the held item does not match, except that
+/// this op is listed greyed, "needs a <tool>", so a player can discover the step (construction() ladders).
+/// A menu() with no button and no other input of its op (a click, a drag, a double click, an Alt intent, the Alt + right click, a window button, in_hand())
+/// is reached only from the shift-click Inspect tab's Actions list. The orphan guard (menu_orphan_guard.dm) fails on such an op unless it says why:
+/// inspect_only = TRUE: the Inspect actions are its home on purpose (a rare setting, a second action of a type whose Alt-click is taken, a medical action
+/// on a body row); by_key = TRUE: the game's own input names it by key (perform_op(), inbox_menu(): a container window's button, a HUD button, a right click).
+/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null, inspect_only = FALSE, by_key = FALSE, hotkey = FALSE)
+	var/list/menu_args = list("button" = button, "bind" = bind, "desc" = desc)
+	if(istext(category))
+		menu_args["category"] = category
+	if(hint_tool)
+		menu_args["hint_tool"] = TRUE
+	if(inspect_only)
+		menu_args["inspect_only"] = TRUE
+	if(by_key)
+		menu_args["by_key"] = TRUE
+	if(hotkey)
+		menu_args["hotkey"] = TRUE
+	return part_make(/datum/entry/part/bind/menu, menu_args)
 
 /// ai(): an AI controller or a script calls the op by key.
 /proc/ai()
@@ -825,9 +847,9 @@
 	stages = PART_STAGE_DO
 
 /// msg_text(self, others, blind): a message built at run time, for a begins()/says() handler to return (begins(PROC_REF(x)), x(datum/act/op/A)): the lines
-/// may name the held item, the victims or a material. Tokens (%U%, %T%, %I%) are filled as in a /datum/msg.
-/proc/msg_text(self = null, others = null, blind = null)
-	return list("msg_text", self, others, blind)
+/// may name the held item, the victims or a material. Tokens (%U%, %T%, %I%) are filled as in a /datum/msg. `chat_type` is the chat category (MESSAGE_TYPE_*) of the lines.
+/proc/msg_text(self = null, others = null, blind = null, chat_type = null)
+	return list("msg_text", self, others, blind, chat_type)
 
 /// begins(msg_type | PROC_REF(x), others =, blind =): the message the actor and onlookers get when the op starts its first wait (the one who begins to
 /// inject someone is seen to), where says() is what they get when it commits. Like says(), the msg may be a proc that answers the message type.
@@ -900,7 +922,8 @@
 
 /// on_interrupt(PROC_REF(x)): x(datum/act/op/A) runs when the op's wait or question is broken before the effects (a keep broke, a requirement refused, the
 /// answerer said no or ran out of time), with the reason in A.reason and the actor, holder and held item still named. It does not run when the op is
-/// refused before it waits, when it completes, or when its holder or target is gone. A cleanup, never a second try: nothing was spent.
+/// refused before it waits, when it completes, or when its holder or actor is gone. When the target is deleted mid-wait it runs once, with A.target null
+/// (the borrower hears /datum/notice/borrow_ended). A cleanup, never a second try: nothing was spent.
 /proc/on_interrupt(handler)
 	return part_make(/datum/entry/part/on_interrupt, list("handler" = handler))
 
@@ -932,8 +955,8 @@
 	stages = PART_STAGE_WAIT
 
 /// req_unclaimed(because =): no claiming op is waiting on the holder (an op without claims() of its own that must not run over one that does).
-/proc/req_unclaimed(because = null)
-	return part_make(/datum/entry/part/req/unclaimed, list("because" = because))
+/proc/req_unclaimed(because = null, fails = null)
+	return req_fails_wrap(part_make(/datum/entry/part/req/unclaimed, list("because" = because)), fails)
 
 /datum/entry/part/req/unclaimed
 	part_name = "req_unclaimed"
@@ -944,9 +967,10 @@
 
 // ---- metadata ----
 
-/// label("Text"): the op's menu name.
-/proc/label(text)
-	return part_make(/datum/entry/part/label, list("text" = text))
+/// label("Text"): the op's menu name. label("Lock", state = LOCK_LOCKED, state_text = "Unlock") reads `state_text` instead while that state key is set on the
+/// holder (a toggle names what it will do now).
+/proc/label(text, state = null, state_text = null)
+	return part_make(/datum/entry/part/label, list("text" = text, "state" = state, "state_text" = state_text))
 
 /datum/entry/part/label
 	part_name = "label"
@@ -1007,7 +1031,7 @@
 /// the input and to remote() at the lowest tier: what a type does when nothing more specific answers. `state` is the tgui state the window uses (who may see
 /// and use it): `nameof(GLOB.tgui_physical_state)`, the name of a state global (read when the window opens, so the declaration never depends on the global init
 /// order), or a /datum/tgui_state; `rights` (an R_* mask, at least one of them) with no state is ADMIN_STATE(rights). Neither: the default state, or the
-/// host's own `tgui_window_state` var / `ui_rights` (interface_state() in code/datums/sys/ui.dm). A state that depends on the instance stays a
+/// host's own `tgui_window_state` var / `ui_rights` (interface_state() in code/library/sys/ui.dm). A state that depends on the instance stays a
 /// tgui_state() override. `forwards` (nameof(var): a var of the holder that holds the datum, or a list of them) is where a window action the holder has no
 /// op for goes: the sleeper console's window is its sleeper's panel, so every button of it is an op of the sleeper (the old UI_ACT_FORWARD). The target's
 /// op answers as if its own window sent the button; the actor's reach to the target is not asked (a window's ops have none).

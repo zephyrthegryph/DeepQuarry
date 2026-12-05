@@ -101,6 +101,9 @@ SYSTEM_DEF(db)
 
 /// Starts a read for a panel; on_rows(result, error, key) runs on `owner` with the answer.
 /proc/sql_view(owner, key, sql, list/arguments, on_rows)
+	if(!isnull(arguments) && !islist(arguments))
+		stack_trace("sql_view: the arguments of [key] must be a list or null, got [arguments] (is the arguments argument missing from the call?)")
+		return 0
 	return sql_ask(owner, sql, arguments, on_rows, key)
 
 /// The rows of an sql_view() answer (positional lists), or null (logged) on an error.

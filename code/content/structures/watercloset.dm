@@ -20,7 +20,6 @@
 	anchored = TRUE
 	var/open = FALSE			//if the lid is up
 	var/cistern = FALSE			//if the cistern bit is open
-	var/w_items = 0				//the combined w_class of all the items in the cistern
 
 	/// Used to both track the crystal needed to upgrade the toilet, and to tell if the toilet is teleplumbed. Set to True in subtypes or mapping if you'd like it to be teleplumbed on init.
 	var/obj/item/teleplumb_crystal = null
@@ -45,6 +44,9 @@
 	return teleplumb_crystal ? "The BS-500, a bluespace rift-rotation-based waste disposal unit for small matter. This one seems remarkably clean." : desc
 
 CAPABILITIES(/obj/structure/toilet)
+	cell_grid(w = 5, h = 2, slot = CONTAINER_SLOT_CISTERN)
+	slot(CONTAINER_SLOT_INTERNALS) // the default slot: the bin, the crystal and what is flushed in; the cistern's own is the one below
+	slot(CONTAINER_SLOT_CISTERN, fits = part_make(/datum/entry/part/req/storage/cells))
 	setup(PROC_REF(connect_initial_plumbing))
 	hose_sockets(list(/datum/hose_connector/endless_drain))
 	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin))
@@ -82,7 +84,7 @@ CAPABILITIES(/obj/structure/toilet)
 	var/obj/structure/disposalpipe/trunk/trunk = locate_on(get_turf(src), /obj/structure/disposalpipe/trunk)
 	add_disposal_connection(FALSE) //Dont show our disposal connection, and we want to handle failed flushes on our own.
 	if(trunk)
-		PUBLISH_LEGACY(src, /datum/notice/disposal_link, trunk)
+		PUBLISH(src, disposal_link, trunk = trunk)
 
 // non-basic bins, the teleplumb crystal and flushed objects drop out
 // (before phase 4 deletes the owned bin).
@@ -110,17 +112,19 @@ CAPABILITIES(/obj/structure/toilet)
 /obj/structure/toilet/proc/offers_crystal(datum/act/op/A)
 	return cistern && !open && teleplumb_crystal && ishuman(A.actor) && !swirlie_mob && !cistern_loot_count()
 
-/// What lies in the cistern besides its bin and its crystal.
+/// What lies in the cistern (not its bin and its crystal: those are its internals).
 /obj/structure/toilet/proc/cistern_loot_count()
-	. = 0
-	FOR_REAL_CONTENTS(var/atom/movable/AM, src)
-		if(AM != bin && AM != teleplumb_crystal)
-			.++
+	return length(slot_contents(CONTAINER_SLOT_CISTERN))
 READS_AS(/obj/structure/toilet/proc/cistern_loot_count, TOILET_CISTERN_KEY)
 
 /// What is in the toilet changed: a hand that would look for the crystal asks again.
 /obj/structure/toilet/on_slot_changed(slot_id, atom/movable/thing, inserted)
 	. = ..()
+	if(slot_id == CONTAINER_SLOT_CISTERN)
+		if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+			cell_place_set(thing, null, null)
+		if(inserted)
+			cell_grid_of(src)?.settle(src)
 	PUBLISH_CHANGE(src, TOILET_CISTERN_KEY)
 
 /// The crystal question was answered: a yes takes it.
@@ -153,11 +157,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		return OP_OK
 
 	if(cistern && !open)
-		var/list/cistern_loot = list()
-		for(var/atom/movable/AM in contents)
-			if(AM == bin || AM == teleplumb_crystal)
-				continue
-			cistern_loot += AM
+		var/list/cistern_loot = slot_contents(CONTAINER_SLOT_CISTERN)
 
 		if(!length(cistern_loot))
 			//You can take the bluespace crystal out if there's nothing else in the cistern.
@@ -173,7 +173,6 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		else
 			I.forceMove(get_turf(src))
 		to_chat(user, span_notice("You find \an [I] in the cistern."))
-		w_items -= I.w_class
 		return OP_OK
 
 	set_open(!open)
@@ -211,12 +210,11 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		if(I.w_class > ITEMSIZE_NORMAL) //3
 			to_chat(user, span_notice("\The [I] does not fit."))
 			return OP_OK
-		if(w_items + I.w_class > ITEMSIZE_COST_TINY * 5) // 5 tiny or 2 small and 1 tiny
+		if(!cell_grid_of(src)?.room_for(src, I))
 			to_chat(user, span_notice("The cistern is full."))
 			return OP_OK
-		if(!own_bring_in(src, nameof(contents), I, null, user, TRUE, null, FALSE))
+		if(!move_into(src, CONTAINER_SLOT_CISTERN, I, user))
 			return OP_OK
-		w_items += I.w_class
 		to_chat(user, "You carefully place \the [I] into the cistern.")
 		return OP_OK
 	return OP_DECLINE
@@ -256,7 +254,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 			GM.body?.add_restriction(src, STAT_AIRWAY, 0, 5 SECONDS) // a faceful of water
 		if(GM.size_multiplier <= 0.75)
 			act_message(GM, src, MSG_SELF(span_userdanger("You get sucked into %T%!")), \
-				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")))
+				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")), chat_type = MESSAGE_TYPE_WARNING)
 			GM.forceMove(get_turf(src))
 			GM.status_at_least(STAT_WEAKENED, 5)
 		flush()
@@ -410,7 +408,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 			if(teleplumb_crystal && teleplumb_dest)
 				if(isliving(flushed))
 					var/mob/living/m = flushed
-					to_chat(m, span_danger("You're glunked down by \the [src] through a series of extradimensional bluespace pipeworks!"))
+					to_chat(m, span_danger("You're glunked down by \the [src] through a series of extradimensional bluespace pipeworks!"), type = MESSAGE_TYPE_WARNING)
 				flushed.forceMove(teleplumb_dest)
 
 	var/datum/gas_mixture/air_contents = new(1) //1 liter of nothing, ig.
@@ -445,7 +443,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 	if(!length(received_items))
 		visible_message(span_warning("The water in \the [src] gurgles and bubbles ominously..."), span_notice("You hear a wet gurgling and spluttering..."), runemessage = "glurgles")
 		return
-	visible_message(span_danger("\The [src] gurgles for a moment, before spewing forth a bunch of stuff in a wave of toilet water!"), "GLORGLONCH!")
+	visible_message(span_danger("\The [src] gurgles for a moment, before spewing forth a bunch of stuff in a wave of toilet water!"), "GLORGLONCH!", chat_type = MESSAGE_TYPE_WARNING)
 	for(var/atom/movable/AM in received_items)
 		var/turf/target_turf = get_offset_target_turf(loc, rand(-2, 2), rand(-2, 2))
 
@@ -718,10 +716,10 @@ MSG_DEF_SELF(toilet/refilling, span_notice("Wait for %T% to finish refilling..."
 			if(ishuman(L))
 				var/mob/living/carbon/human/H = L
 				if(temperature >= H.species.heat_level_1)
-					to_chat(L, span_danger("The water is searing hot!"))
+					to_chat(L, span_danger("The water is searing hot!"), type = MESSAGE_TYPE_WARNING)
 					L.injure(INJURY_BURN, 5, null, src)
 			else //Sorry, simplemobs just get Burnt
-				to_chat(L, span_danger("The water is searing hot!"))
+				to_chat(L, span_danger("The water is searing hot!"), type = MESSAGE_TYPE_WARNING)
 				L.injure(INJURY_BURN, 5, null, src)
 		else
 			if(L.body_temperature() < 288) // 15C
@@ -944,15 +942,6 @@ CAPABILITIES(/obj/item/bikehorn/rubberducky/white)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/grenade/anti_photon/rubberducky/black
-	desc = "Good work NanoTrasen Employee, you struck fear within the Syndicate."
-	name = "rubber ducky"
-	icon = 'icons/obj/watercloset.dmi'
-	icon_state = "rubberducky_black"
-	item_state = "rubberducky_black"
-	light_sound = SFX_VOICE_QUACK
-	blast_sound = SFX_VOICE_QUACK
-
 /obj/item/bikehorn/rubberducky/gold
 	name = "rubber ducky"
 	desc = "You could give your very life for this duck."
@@ -1096,14 +1085,14 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 		var/mob/living/carbon/human/H = user
 		if(H.get_equipped_item(SLOT_ID_GLOVES))
 			H.get_equipped_item(SLOT_ID_GLOVES).wash(CLEAN_SCRUB)
-			H.get_equipped_item(SLOT_ID_GLOVES).germ_level = 0
+			H.get_equipped_item(SLOT_ID_GLOVES).set_germs(0)
 		else
 			if(H.get_equipped_item(SLOT_ID_HAND_R))
 				H.get_equipped_item(SLOT_ID_HAND_R).wash(CLEAN_SCRUB)
 			if(H.get_equipped_item(SLOT_ID_HAND_L))
 				H.get_equipped_item(SLOT_ID_HAND_L).wash(CLEAN_SCRUB)
-			sparse_set_or(H, bloody_hands, 0, 0)
-			H.germ_level = 0
+			STATE_SET(H, mob_misc, bloody_hands, 0)
+			H.set_germs(0)
 			H.set_hand_blood_color(null)
 			H.forensic_data?.wash(CLEAN_SCRUB)
 	else
@@ -1170,7 +1159,7 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 				else
 					B.deductcharge(B.hitcost)
 				act_message(user, null, MSG_SELF(span_userdanger("%U% was stunned by %THEIR% wet [O]!")), \
-					MSG_OTHERS(span_danger("%U% was stunned by %THEIR% wet [O]!")))
+					MSG_OTHERS(span_danger("%U% was stunned by %THEIR% wet [O]!")), chat_type = MESSAGE_TYPE_WARNING)
 				return OP_OK
 	else if(istype(O, /obj/item/mop))
 		O.reagents.add_reagent(REAGENT_ID_WATER, 5)

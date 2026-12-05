@@ -28,7 +28,7 @@
 	wreckage = /obj/effect/decal/mecha_wreckage/gunpod
 
 	stomp_sound = 'sound/mecha/fighter/engine_mid_fighter_move.ogg'
-	stomp_sound_2 = 'sound/mecha/fighter/engine_mid_fighter_move.ogg' // Fix for additional move sound on Chomp mecha.
+	stomp_sound_2 = 'sound/mecha/fighter/engine_mid_fighter_move.ogg' // Fix for additional move sound on Fluff mecha.
 	swivel_sound = SFX_MECHA_FIGHTER_ENGINE_MID_BOOST_01
 
 	bound_height = 64
@@ -235,19 +235,19 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 		var/amplitude = 2 //maximum displacement from original position
 		var/period = 36 //time taken for the mob to go up >> down >> original position, in deciseconds. Should be multiple of 4
 
-		var/top = old_y + amplitude
-		var/bottom = old_y - amplitude
+		var/top = amplitude
+		var/bottom = -amplitude
 		var/half_period = period / 2
 		var/quarter_period = period / 4
 
 		animate(src, pixel_y = top, time = quarter_period, easing = SINE_EASING | EASE_OUT, loop = -1)		//up
 		animate(pixel_y = bottom, time = half_period, easing = SINE_EASING, loop = -1)						//down
-		animate(pixel_y = old_y, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
+		animate(pixel_y = 0, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
 
 /obj/mecha/combat/fighter/proc/stop_hover()
 	if(ion_trail?.on) // ion_trail is an owned child, already gone when Destroy() runs go_out()
 		ion_trail.stop()
-		animate(src, pixel_y = old_y, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
+		animate(src, pixel_y = 0, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
 
 /obj/mecha/combat/fighter/check_for_support()
 	if (has_charge(step_energy_drain) && landing_gear_raised)
@@ -255,7 +255,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 
 	var/list/things = orange(1, src)
 
-	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/unsimulated))
+	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/open/fixed))
 		return 1
 	else
 		return 0

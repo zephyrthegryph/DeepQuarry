@@ -1,0 +1,8 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The escape menu opens centered over the map instead of the screen, and can no longer be docked into the side panel"
+  - qol: "Escape closes the focused window (in a text field the first Escape leaves the field, the next closes the window)"
+  - bugfix: "A window's size and place are remembered per window type instead of per object, so they come back the next time it opens"
+  - bugfix: "Resizing one window no longer stops the next window opened in the same shell from fitting itself to its content"
+  - bugfix: "Windows and prompts open at a size that fits their content, and cannot be dragged smaller than their content needs"

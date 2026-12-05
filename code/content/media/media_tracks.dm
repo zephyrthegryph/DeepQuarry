@@ -11,7 +11,7 @@
 	var/genre		// Musical genre
 	var/secret		// Show up in regular playlist or secret playlist?
 	var/lobby		// Be one of the choices for lobby music?
-	var/casino		// CHOMP Music for casino jukebox  - Jack
+	var/casino
 
 /datum/track/New(url, title, duration, artist = "", genre = "", secret = 0, lobby = 0)
 	src.url = url
@@ -21,7 +21,7 @@
 	src.duration = duration
 	src.secret = secret
 	src.lobby = lobby
-	src.casino = casino	// CHOMP Music for casino jukebox
+	src.casino = casino
 
 /datum/track/proc/display()
 	var str = "\"[title]\""
@@ -30,4 +30,4 @@
 	return str
 
 /datum/track/proc/toTguiList()
-	return list("ref" = ref_token(src), "title" = title, "artist" = artist, "genre" = genre, "duration" = duration)
+	return list("ref" = handle_of(src), "title" = title, "artist" = artist, "genre" = genre, "duration" = duration)

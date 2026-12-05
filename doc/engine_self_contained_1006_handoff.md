@@ -38,10 +38,10 @@ The strict engine-layering rule has no baseline or ALLOW escape. The corrected s
 
 New focused tests cover periodic phases/lanes/parking, revoked activations and sweeps, yielding member rechecks, action/legacy policy adapters, binding ranking, held-provider identity/deletion/pool reuse, inherited type metadata, and appearance cache allocation/take-back. Relevant new names include:
 
-- dq_every_options/phase_lane_and_parking; revoke_ready_activation; system_members; member_sweep_yields_and_rechecks; revoke_member_sweep_continuation.
-- dq_engine_policy_callback_compatibility; request_context; biological_clock; insert_transport; binding_ranking; tool_provider.
-- dq_type_metadata_inheritance; dq_look_cache_lifetime.
-- dq_destroy_transaction_runtime_ledger_order; dq_destroy_transaction_runtime_ledger_abort; dq_capability_runtime_aborted_data_cleanup; dq_destroy_transaction_late_abort_hook_once.
+- every_options/phase_lane_and_parking; revoke_ready_activation; system_members; member_sweep_yields_and_rechecks; revoke_member_sweep_continuation.
+- engine_policy_callback_compatibility; request_context; biological_clock; insert_transport; binding_ranking; tool_provider.
+- type_metadata_inheritance; look_cache_lifetime.
+- destroy_transaction_runtime_ledger_order; destroy_transaction_runtime_ledger_abort; capability_runtime_aborted_data_cleanup; destroy_transaction_late_abort_hook_once.
 
 Existing foundation, timing, containment, codec, lifecycle, operation, world-wake, appearance, UI and storage tests were selected as appropriate by the root agent. Exact focus manifests/logs are under data/codex-self-contained.
 

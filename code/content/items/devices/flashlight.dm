@@ -32,6 +32,7 @@ MATERIAL_MIX(/obj/item/flashlight, list(MAT_STEEL = 50,MAT_GLASS = 20))
 	var/special_handling = FALSE
 
 CAPABILITIES(/obj/item/flashlight)
+	cell_grid(w = 1, h = 2, holds = nameof(cell))
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_flashlight)))
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = -7))
@@ -43,7 +44,7 @@ CAPABILITIES(/obj/item/flashlight)
 	// Battery drain runs while a powered light is on.
 	every(2 SECONDS, then(PROC_REF(flashlight_step)), when = all_of(nameof(on), nameof(power_use)))
 	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
-	drag_onto(PROC_REF(mousedrop_input))
+	drag_onto(PROC_REF(drag_to_hand_input))
 	op("switch", in_hand(), needs(req(PROC_REF(can_switch))), then(PROC_REF(interaction_self)))
 	// held in the other hand, an empty hand takes the cell out (otherwise the click declines to pick up); a device cell goes in
 	op("take_cell", hand(), label("Remove cell"), then(PROC_REF(interaction_hand)))
@@ -110,6 +111,9 @@ CAPABILITIES(/obj/item/flashlight)
 /// Old attack_self: switch the light (a flare or a glowstick says more, in its override of switch_light()).
 /obj/item/flashlight/proc/interaction_self(datum/act/op/A)
 	return switch_light(A.actor) ? OP_OK : OP_DECLINE
+
+/obj/item/flashlight/action_toggle_state(actiontype)
+	return on ? TRUE : FALSE
 
 /obj/item/flashlight/proc/switch_light(mob/user)
 	if(single_use && on)
@@ -187,42 +191,6 @@ CAPABILITIES(/obj/item/flashlight)
 		return OP_OK
 	return OP_DECLINE
 
-/// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/flashlight/proc/mousedrop_input(datum/act/input/A)
-	if(!handle_inventory_drop(A.actor, A.over))
-		return INPUT_FALLTHROUGH
-
-/obj/item/flashlight/proc/handle_inventory_drop(mob/user, obj/over_object)
-	if(!canremove)
-		return TRUE
-
-	if (ishuman(user) || issmall(user)) //so monkeys can take off their backpacks -- Urist
-
-		if (istype(user.loc,/obj/mecha)) // stops inventory actions in a mech. why?
-			return TRUE
-
-		if (!( istype(over_object, /atom/movable/screen) ))
-			return FALSE
-
-		//makes sure that the thing is equipped, so that we can't drag it into our hand from miles away.
-		//there's got to be a better way of doing this.
-		if (!(src.loc == user) || (src.loc && src.loc.loc == user))
-			return TRUE
-
-		if (( user.restrained() ) || ( user.stat ))
-			return TRUE
-
-		if ((src.loc == user) && !(istype(over_object, /atom/movable/screen)) && !user.unEquip(src))
-			return TRUE
-
-		switch(over_object.name)
-			if("r_hand")
-				user.put_in_r_hand(src)
-			if("l_hand")
-				user.put_in_l_hand(src)
-		src.add_fingerprint(user)
-	return TRUE
-
 /// Old attackby: a device cell goes into a powered light.
 /obj/item/flashlight/proc/interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -263,10 +231,11 @@ CAPABILITIES(/obj/item/flashlight)
 	set_flickering(TRUE)
 	var/original_color = glow_of(src).color
 	var/original_on = on
+	add_movable_light() // a flashlight that is off has no overlay light yet (light_changed() makes it when the light first casts)
 	var/datum/overlay_lighting/OL = overlay_light //BEWARE, ESOTERIC BULLSHIT HERE.
 	if(flicker_color && glow_of(src).color != flicker_color)
 		set_light_color(flicker_color)
-		OL.directional_atom.color = flicker_color
+		OL.directional_atom.set_color(flicker_color)
 	do_flicker(amount, flicker_color, original_color, original_on, OL, 1)
 
 /// Args:
@@ -347,18 +316,6 @@ CAPABILITIES(/obj/item/flashlight/maglight)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_combat(force = 10, attack_verbs = list ("smacked", "thwacked", "thunked")))
 	configure(item_sounds(hit = SFX_SWING_HIT))
-
-/obj/item/flashlight/drone
-	name = "low-power flashlight"
-	desc = "A miniature lamp, that might be used by small robots."
-	icon_state = "penlight"
-	item_state = null
-	w_class = ITEMSIZE_TINY
-	power_use = 0
-	cell_type = null
-
-CAPABILITIES(/obj/item/flashlight/drone)
-	configure(light_glow(range = 2))
 
 /*
  * Lamps
@@ -570,4 +527,4 @@ CAPABILITIES(/obj/item/flashlight/lamp)
 	configure(item_handling(center_x = 13, center_y = 11))
 	configure(light_glow(range = 5))
 	configure(item_combat(force = 10))
-	op("lamp_toggle_light_effect", menu(), label("Toggle light"), then(PROC_REF(lamp_toggle_light_effect)))
+	op("lamp_toggle_light_effect", inputs(hand(), menu(button = "Toggle light", hotkey = TRUE)), answers(INTENT_TOGGLE), label("Toggle light"), then(PROC_REF(lamp_toggle_light_effect)))

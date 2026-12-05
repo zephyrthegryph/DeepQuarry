@@ -28,7 +28,7 @@
 	. = ..()
 	if(istype(thrower) && thrower.combat_mode)
 		violent_throw = TRUE
-		sparse_ref_set(src, throw_source, get_turf(thrower))
+		STATE_REF_SET(src, movable_misc, throw_source, get_turf(thrower))
 
 /obj/item/reagent_containers/food/drinks/bottle/throw_impact(atom/hit_atom)
 	..()
@@ -42,7 +42,7 @@
 			src.smash(loc, hit_atom)
 
 	violent_throw = FALSE
-	sparse_ref_set(src, throw_source, null)
+	STATE_REF_SET(src, movable_misc, throw_source, null)
 
 /obj/item/reagent_containers/food/drinks/bottle/proc/smash_check(distance)
 	if(!isGlass || !smash_duration)
@@ -111,10 +111,10 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 	without("open")
 	op("bottle_self", in_hand(), then(PROC_REF(bottle_self)))
 	op("bottle_item", item(/obj/item), then(PROC_REF(bottle_item)))
-	op("smash", menu(), label("Smash Bottle"), needs(carried()),
+	op("spin", menu(button = "Spin The Bottle"), label("Spin The Bottle"), then(PROC_REF(spin_bottle_effect)))
+	op("smash", menu(button = "Smash Bottle"), label("Smash Bottle"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("question" = "Select what you want to smash the bottle on.", "title" = "SMASH!", "choices" = computed(PROC_REF(smash_choices)), "timeout" = 0), step = "target"),
 		then(PROC_REF(smash_bottle_effect)))
-	op("spin", menu(), label("Spin The Bottle"), then(PROC_REF(spin_bottle_effect)))
 	owns_one(nameof(rag), on_destroy = ON_DESTROY_SPILL)
 
 /// Old attackby. A decline falls to the drinks handling, as the old ..() did.
@@ -764,6 +764,6 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle/snaps)
 	configure(reagents(add = list(REAGENT_ID_SNAPS = 100)))
 
 /obj/item/reagent_containers/food/drinks/bottle/proc/finish_spin(spin_rotation)
-	sparse_set_or(src, icon_rotation, spin_rotation, DEFAULT_ICON_ROTATION)
+	STATE_SET(src, movable_misc, icon_rotation, spin_rotation)
 	update_transform()
 

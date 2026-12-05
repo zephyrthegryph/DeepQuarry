@@ -66,7 +66,7 @@ BONUS
 		if(prob(base_message_chance) || A.stage >= 4)
 			to_chat(M, span_warning(pick("Your head hurts.", "Your head pounds.")))
 	if(power >= 2 && A.stage >= 4)
-		to_chat(M, span_danger(pick("Your head hurts a lot.", "Your head pounds incessantly.")))
+		to_chat(M, span_danger(pick("Your head hurts a lot.", "Your head pounds incessantly.")), type = MESSAGE_TYPE_WARNING)
 		M.status_at_least(STAT_WEAKENED, 10)
 	if(power >= 3 && A.stage >= 5)
 		to_chat(M, span_userdanger(pick("Your head hurts!", "You feel a burning knife inside your brain!", "A wave of pain fills your brain!")))

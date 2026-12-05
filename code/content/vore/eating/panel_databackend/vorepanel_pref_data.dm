@@ -32,7 +32,7 @@
 		"liq_rec" = owner.vore_prefs.receive_reagents,
 		"liq_giv" = owner.vore_prefs.give_reagents,
 		"liq_apply" = owner.vore_prefs.apply_reagents,
-		"autotransferable" = sparse_get_or(owner, autotransferable, TRUE),
+		"autotransferable" = STATE_PEEK(owner, movable_misc, autotransferable),
 		"noisy_full" = owner.vore_prefs.noisy_full, //Belching while full
 
 		"allow_mind_transfer" = owner.vore_prefs.allow_mind_transfer,
@@ -42,10 +42,10 @@
 		"throw_vore" = owner.vore_prefs.throw_vore,
 		"phase_vore" = owner.vore_prefs.phase_vore,
 		"food_vore" = owner.vore_prefs.food_vore,
-		"spont_belly_rear" = sparse_get(owner, spont_belly_rear),
-		"spont_belly_left" = sparse_get(owner, spont_belly_left),
-		"spont_belly_front" = sparse_get(owner, spont_belly_front),
-		"spont_belly_right" = sparse_get(owner, spont_belly_right),
+		"spont_belly_rear" = STATE_GET(owner, spont_belly, spont_belly_rear),
+		"spont_belly_left" = STATE_GET(owner, spont_belly, spont_belly_left),
+		"spont_belly_front" = STATE_GET(owner, spont_belly, spont_belly_front),
+		"spont_belly_right" = STATE_GET(owner, spont_belly, spont_belly_right),
 		"consume_liquid_belly" = owner.vore_prefs.consume_liquid_belly,
 		"digest_pain" = owner.vore_prefs.digest_pain,
 		"eating_privacy_global" = owner.vore_prefs.eating_privacy_global,
@@ -63,8 +63,6 @@
 		)
 	)
 
-#define SET_TASTE "Set Taste"
-#define SET_SMELL "Set Smell"
 #define SET_NUTRITION_EX "Set Nutrition Examine"
 #define SET_WEIGHT_EX "Set Weight Examine"
 
@@ -77,31 +75,16 @@
 		"vore_sprite_color" = owner.vore_prefs.vore_sprite_color,
 		"vore_sprite_multiply" = owner.vore_prefs.vore_sprite_multiply,
 		"vore_icon_options" = living_rules_of(owner).vore_icon_bellies,
-		// spont options
-		"spont_rear" = sparse_get(owner, spont_belly_rear),
-		"spont_front" = sparse_get(owner, spont_belly_front),
-		"spont_left" = sparse_get(owner, spont_belly_left),
-		"spont_right" = sparse_get(owner, spont_belly_right)
 	)
 
 /datum/vore_look/proc/compile_aesthetic_messages(mob/owner)
 	if(!aset_message_subtab)
-		set_aset_message_subtab(SET_TASTE)
+		set_aset_message_subtab(SET_NUTRITION_EX)
 	var/list/tab_data = list(
-		"possible_messages" = list(SET_TASTE, SET_SMELL, SET_NUTRITION_EX, SET_WEIGHT_EX),
+		"possible_messages" = list(SET_NUTRITION_EX, SET_WEIGHT_EX),
 		"aest_subtab" = aset_message_subtab
 		)
 	switch(aset_message_subtab)
-		if(SET_TASTE)
-			tab_data["max_length"] = FLAVOR_MAX
-			tab_data["active_message"] = owner.vore_prefs.vore_taste
-			tab_data["set_action"] = TASTE_FLAVOR
-			tab_data["tooltip"] = "What your character tastes like. This text will be printed to the pred after 'X tastes of...' so just put something like 'strawberries and cream'"
-		if(SET_SMELL)
-			tab_data["max_length"] = FLAVOR_MAX
-			tab_data["active_message"] = owner.vore_prefs.vore_smell
-			tab_data["set_action"] = SMELL_FLAVOR
-			tab_data["tooltip"] = "What your character smells like. This text will be printed to the pred after 'X smells of...' so just put something like 'strawberries and cream'"
 		if(SET_NUTRITION_EX)
 			tab_data["max_length"] = BELLIES_EXAMINE_MAX
 			tab_data["active_message"] = owner.vore_prefs.nutrition_messages
@@ -124,7 +107,5 @@
 			tab_data["button_tooltip"] = "the weight messages on examine." // those will automatically be preceeded by Enables / Disables!
 	return tab_data
 
-#undef SET_TASTE
-#undef SET_SMELL
 #undef SET_NUTRITION_EX
 #undef SET_WEIGHT_EX

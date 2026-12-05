@@ -1,5 +1,5 @@
 // Fixtures of the timed-action forms: starts(), plays(at_start), msg_text(), asks(ends_on_no), captures() on a wait, claims(), ORIGIN_SYSTEM pendings,
-// hold_busy() and every_running(). Compiled under UNIT_TESTS only; code/tests/unit_tests/dq_timed_forms_tests.dm drives them.
+// hold_busy() and every_running(). Compiled under UNIT_TESTS only; code/tests/unit_tests/timed_forms_tests.dm drives them.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
@@ -64,14 +64,5 @@ CAPABILITIES(/obj/tf_site)
 
 /obj/tf_site/proc/hold_ended()
 	ended++
-
-/// Periodic work on a cadence: counts its steps.
-/obj/tf_periodic
-	name = "timed forms periodic"
-	var/steps = 0
-
-/obj/tf_periodic/periodic_step(delta)
-	steps++
-	return null
 
 #endif

@@ -90,7 +90,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 	if(pred_mind && pred_body.mind == pred_mind)
 		dominate_predator()
 		return
-	if(mind == pred_mind && sparse_get_or(pred_body, prey_controlled, FALSE))
+	if(mind == pred_mind && STATE_GET(pred_body, vore_fx, prey_controlled))
 		open_request(src, /datum/prompt/choice/dominated_brain_confirm, PROC_REF(resist_domination_confirmed), answerer = src, title = "Regain Control", question = "Do you want to wrest control over your body back from \the [prey_name]?")
 	else
 		to_chat(src, span_warning("\The [pred_body] is already dominated, and cannot be controlled at this time."))
@@ -103,7 +103,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 
 /// The "resist_control" op is offered while a predator's mind holds this brain's body and this brain wields it.
 /mob/living/dominated_brain/proc/resisting_control(datum/act/op/A)
-	return read_once(!(pred_mind && pred_body.mind == pred_mind) && mind == pred_mind && sparse_get_or(pred_body, prey_controlled, FALSE))
+	return read_once(!(pred_mind && pred_body.mind == pred_mind) && mind == pred_mind && STATE_GET(pred_body, vore_fx, prey_controlled))
 
 /// The "resist_control_dominate" op is offered while the predator's mind is in its own body (resisting means dominating it back).
 /mob/living/dominated_brain/proc/dominating_predator(datum/act/op/A)
@@ -113,8 +113,8 @@ CAPABILITIES(/mob/living/dominated_brain)
 	dominate_predator()
 
 /mob/living/dominated_brain/proc/resist_control_started(datum/act/op/A)
-	to_chat(src, span_danger("You begin to resist \the [prey_name]'s control!!!"))
-	to_chat(pred_body, span_danger("You feel the captive mind of [src] begin to resist your control."))
+	to_chat(src, span_danger("You begin to resist \the [prey_name]'s control!!!"), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred_body, span_danger("You feel the captive mind of [src] begin to resist your control."), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/dominated_brain/proc/resist_control_done(datum/act/op/A)
 	restore_control()
@@ -125,7 +125,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 
 /mob/living/dominated_brain/proc/restore_control(ask = TRUE)
 
-	if(ask && sparse_get(src, disconnect_time) || client && ((client.inactivity / 10) / 60 > 10))
+	if(ask && STATE_GET(src, connection, disconnect_time) || client && ((client.inactivity / 10) / 60 > 10))
 		open_request(src, /datum/prompt/choice/dominated_brain_confirm, PROC_REF(restore_control_confirmed), answerer = src, title = "Release Control", question = "Your predator's mind does not seem to be active presently. Releasing control in this state may leave you stuck in whatever state you find yourself in. Are you sure?")
 		return
 	restore_control_now()
@@ -152,7 +152,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 
 		prey_goes_here = ndb
 		prey_goes_here.set_real_name(src.prey_name)
-		remove_languages(sparse_get(src, temp_languages))
+		remove_languages(STATE_GET(src, living_misc, temp_languages))
 		prey_goes_here.include_languages(src.prey_langs)
 
 	else		//The prey body does not exist, let's put them in the back seat instead!
@@ -162,7 +162,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 		rel_set(ndb, nameof(ndb.pred_mind), pred_mind)
 
 		prey_goes_here = ndb
-		remove_languages(sparse_get(src, temp_languages))
+		remove_languages(STATE_GET(src, living_misc, temp_languages))
 		prey_goes_here.include_languages(src.prey_langs)
 		prey_goes_here.set_real_name(src.prey_name)
 
@@ -180,14 +180,14 @@ CAPABILITIES(/mob/living/dominated_brain)
 	move_player_mind(returning_pred, pred_body, "regained control of own body from [prey_name]")
 	log_and_message_admins("is now controlled by [pred_body.ckey]. They were restored to control through prey domination, and had been controlled by [returning_prey?.key].", pred_body)
 	pred_body.absorb_langs()
-	sparse_set(pred_body, prey_controlled, FALSE)
+	STATE_SET(pred_body, vore_fx, prey_controlled, FALSE)
 	dissolved(src)
 
 /mob/living/proc/absorb_langs()		//This should be called on the predator in the exchange
 	var/list/langlist = list()
 
-	remove_languages(sparse_get(src, temp_languages))
-	sparse_set(src, temp_languages, null)
+	remove_languages(STATE_GET(src, living_misc, temp_languages))
+	STATE_SET(src, living_misc, temp_languages, null)
 	for(var/mob/living/L in contents)
 		if(istype(L,/mob/living/dominated_brain))
 			if(L.ckey)
@@ -202,15 +202,15 @@ CAPABILITIES(/mob/living/dominated_brain)
 		for(var/datum/language/L in langlist)
 			if(L.flags & HIVEMIND)
 				grant(src, granted_verb(/mob/proc/adjust_hive_range), src)
-		var/list/held_languages = sparse_get(src, temp_languages)
+		var/list/held_languages = STATE_GET(src, living_misc, temp_languages)
 		if(!held_languages)
-			held_languages = sparse_set(src, temp_languages, list())
+			held_languages = list()
+			STATE_SET(src, living_misc, temp_languages, held_languages)
 		held_languages |= langlist
 		include_languages(langlist)
 
 //Welcome to the adapted borer code.
 /mob/proc/dominate_predator()
-	set category = VERB_CAT_ABILITIES_VORE
 	set name = "Dominate Predator"
 	set desc = "Connect to and dominate the brain of your predator."
 
@@ -239,10 +239,10 @@ CAPABILITIES(/mob/living/dominated_brain)
 	if(isrobot(pred) && jobban_isbanned(prey, JOB_CYBORG))
 		to_chat(prey, span_warning("Forces beyond your comprehension forbid you from taking control of [pred]."))
 		return
-	if(sparse_get_or(prey, prey_controlled, FALSE))
+	if(STATE_GET(prey, vore_fx, prey_controlled))
 		to_chat(prey, span_warning("You are already controlling someone, you can't control anyone else at this time."))
 		return
-	if(sparse_get_or(pred, prey_controlled, FALSE))
+	if(STATE_GET(pred, vore_fx, prey_controlled))
 		to_chat(prey, span_warning("\The [pred] is already dominated, and cannot be controlled at this time."))
 		return
 	// The predator, when it's a player, consents twice.
@@ -362,7 +362,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 /mob/proc/dominate_predator_agreed(datum/control_transfer_review/dominate_predator/seq)
 	var/mob/living/prey = src
 	var/mob/living/pred = seq.pred
-	if(prey.stat == DEAD || sparse_get_or(prey, prey_controlled, FALSE) || sparse_get_or(pred, prey_controlled, FALSE) || !pred.vore_prefs.allow_mind_transfer)
+	if(prey.stat == DEAD || STATE_GET(prey, vore_fx, prey_controlled) || STATE_GET(pred, vore_fx, prey_controlled) || !pred.vore_prefs.allow_mind_transfer)
 		return
 	if(!pred.client && ishuman(pred)) //check if the body belonged to a player and give proper log about it while preparing it
 		log_and_message_admins("[key_name_admin(prey)] is taking control over [pred] while they are out of their body.", src)
@@ -379,8 +379,8 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 		dominate_predator_mob_failed(A)
 		return
 
-	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."))
-	to_chat(pred, span_danger("You feel your body move on its own, as you are pushed to the background, and an alien consciousness displaces yours."))
+	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred, span_danger("You feel your body move on its own, as you are pushed to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "prey domination")
 
 /mob/proc/dominate_predator_mob_failed(datum/act/op/A)
@@ -391,7 +391,6 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 		to_chat(pred, span_notice("The dominant sensation fades away..."))
 
 /mob/proc/release_predator()
-	set category = VERB_CAT_ABILITIES_VORE
 	set name = "Restore Control"
 	set desc = "Release control of your predator's body."
 
@@ -405,11 +404,10 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 				return
 			else
 				continue
-	to_chat(src, span_danger("You haven't been taken over, and shouldn't have this verb. I'll clean that up for you. Report this on the github, it is a bug."))
+	to_chat(src, span_danger("You haven't been taken over, and shouldn't have this verb. I'll clean that up for you. Report this on the github, it is a bug."), type = MESSAGE_TYPE_WARNING)
 	revoke(src, granted_verb(/mob/proc/release_predator), src)
 
 /mob/living/proc/dominate_prey()
-	set category = VERB_CAT_ABILITIES_VORE
 	set name = "Dominate Prey"
 	set desc = "Connect to and dominate the brain of your prey."
 
@@ -574,7 +572,6 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	to_chat(src, span_warning("Your attempt to regain your body has been interrupted..."))
 
 /mob/living/proc/lend_prey_control()
-	set category = VERB_CAT_ABILITIES_VORE
 	set name = "Give Prey Control"
 	set desc = "Allow prey control of your body."
 
@@ -590,31 +587,27 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(lend_prey_control_chosen), answerer = src, title = "Give Prey Control", question = "Select a mob to give control:", choices = possible_mobs, timeout = 0)
 
-/// Whether we can hand our body to `prey` right now; says why not.
-/mob/living/proc/can_lend_prey_control(mob/living/prey)
-	var/mob/living/pred = src
+/// Why we cannot hand our body to `prey` right now, or null when we can. Never prints: the two steps of the player's choice show it.
+/mob/living/proc/lend_prey_control_refusal(mob/living/prey)
 	if(prey.stat == DEAD)
-		to_chat(pred, span_warning("You cannot do that to this prey."))
-		return FALSE
+		return span_warning("You cannot do that to this prey.")
 	if(!prey.ckey)
-		to_chat(pred, span_notice("\The [prey] cannot take control."))
-		return FALSE
-	if(isrobot(pred) && jobban_isbanned(prey, JOB_CYBORG))
-		to_chat(pred, span_warning("Forces beyond your comprehension prevent you from giving [prey] control."))
-		return FALSE
-	if(sparse_get_or(prey, prey_controlled, FALSE))
-		to_chat(pred, span_warning("\The [prey] is already under someone's control and cannot be given control of your body."))
-		return FALSE
-	if(sparse_get_or(pred, prey_controlled, FALSE))
-		to_chat(pred, span_warning("You are already controlling someone's body."))
-		return FALSE
-	return TRUE
+		return span_notice("\The [prey] cannot take control.")
+	if(isrobot(src) && jobban_isbanned(prey, JOB_CYBORG))
+		return span_warning("Forces beyond your comprehension prevent you from giving [prey] control.")
+	if(STATE_GET(prey, vore_fx, prey_controlled))
+		return span_warning("\The [prey] is already under someone's control and cannot be given control of your body.")
+	if(STATE_GET(src, vore_fx, prey_controlled))
+		return span_warning("You are already controlling someone's body.")
+	return null
 
 /mob/living/proc/lend_prey_control_chosen(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/mob/living/prey = A.answer.value
-	if(!can_lend_prey_control(prey))
+	var/lend_refusal = lend_prey_control_refusal(prey)
+	if(lend_refusal)
+		to_chat(src, lend_refusal)
 		return
 	var/datum/control_transfer_review/lend_prey_control/review = new
 	rel_set(review, nameof(review.actor), src)
@@ -661,7 +654,9 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 /mob/living/proc/lend_prey_control_agreed(datum/control_transfer_review/lend_prey_control/seq)
 	var/mob/living/prey = seq.prey
 	var/mob/living/pred = src
-	if(!can_lend_prey_control(prey))
+	var/lend_refusal = lend_prey_control_refusal(prey)
+	if(lend_refusal)
+		to_chat(src, lend_refusal)
 		return
 	to_chat(pred, span_warning("You diminish your will, reducing it and allowing will of your prey to take over..."))
 	to_chat(prey, span_warning("You can feel the will of your host diminishing as you are given control over them!"))
@@ -674,8 +669,8 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 		lend_prey_control_living_failed(A)
 		return
 
-	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."))
-	to_chat(pred, span_danger("You feel your body move on its own, as you move to the background, and an alien consciousness displaces yours."))
+	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred, span_danger("You feel your body move on its own, as you move to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "pred submission")
 
 /mob/living/proc/lend_prey_control_living_failed(datum/act/op/A)
@@ -705,7 +700,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	pred_brain.set_real_name(pred.real_name)
 	var/list/preylangs = list()
 	preylangs |= prey.languages
-	preylangs -= sparse_get(prey, temp_languages)
+	preylangs -= STATE_GET(prey, living_misc, temp_languages)
 	pred_brain.prey_langs |= preylangs
 	pred_brain.pred_body.absorb_langs()
 
@@ -713,7 +708,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 
 	move_player_mind(pred_brain.pred_mind, pred_brain, "pushed back by [prey] ([method])", share = TRUE)
 	move_player_mind(pred_brain.prey_mind, pred, "took control of [pred] ([method])", share = TRUE)
-	sparse_set(pred, prey_controlled, TRUE)
+	STATE_SET(pred, vore_fx, prey_controlled, TRUE)
 	log_and_message_admins("is now controlled by [pred.ckey], they were taken over via [method], and were originally controlled by [pred_brain.pred_mind?.key].", pred)
 	if(punished_prey)
 		spent(punished_prey)
@@ -728,7 +723,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	rel_set(db, nameof(db.prey_mind), M.ensure_mind())
 	rel_set(db, nameof(db.pred_mind), mind)
 
-	M.remove_languages(sparse_get(M, temp_languages))
+	M.remove_languages(STATE_GET(M, living_misc, temp_languages))
 	db.include_languages(M.languages)
 
 	absorb_langs()

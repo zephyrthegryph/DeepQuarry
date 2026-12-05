@@ -21,7 +21,7 @@ protocol = module("protocol")
 
 class ReuseChecks(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(dir="E:/dq-cache/dmb-protocol-checks")
+        self.temporary = tempfile.TemporaryDirectory(dir="E:/fluff-cache/dmb-protocol-checks")
         self.root = Path(self.temporary.name)
         self.identity = reuse.key(inspector_sha256="i", expected_dmb_sha256="b",
             actual_dmb_sha256="n", actual_rsc_sha256="r", snapshot_id="s", configuration_sha256="c")

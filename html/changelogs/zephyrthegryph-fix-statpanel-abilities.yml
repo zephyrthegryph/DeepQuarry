@@ -1,0 +1,8 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "A custom event now shows as a line in the Status tab, only while one is set; the Custom Event Info verb is gone."
+  - rscdel: "Removed the Join Trader Visit and Join Response Team verbs. A dispatched trader ship or response team now drafts willing ghosts."
+  - qol: "The Abilities tab shows no icons next to abilities, and long ability names wrap instead of being cut off."
+  - qol: "Item actions you cannot do right now (unconscious, stunned, restrained, lying down, refused by the item) are no longer listed in the Abilities tab."
+  - qol: "Only abilities that opt in can be bound to hotkeys and get number-key slots: combat, spell and toggle abilities such as flashlights, jetpacks, magboots and shields. Saved keys for the rest are dropped."

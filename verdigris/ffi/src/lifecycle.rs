@@ -28,12 +28,20 @@ const VERSION_STRING: &str = const_format!(
 // DreamDaemon.
 #[auxmacros::bind("/proc/verdigris_version")]
 fn verdigris_version() -> Result<ByondValue> {
-    Ok(ByondValue::new_str(VERSION_STRING)?)
+    Ok(crate::held::Held::new_str(VERSION_STRING)?.leak())
+}
+
+/// The library's bind-set hash. Side-effect free: the generated bindings call
+/// it on first use, before any other bind, and refuse a DLL from another bind
+/// set (compiled-map atoms call in before `world/New()` runs `verdigris_init`).
+#[auxmacros::bind("/proc/verdigris_abi")]
+fn verdigris_abi() -> Result<ByondValue> {
+    Ok(crate::held::Held::new_str(crate::abi::ABI)?.leak())
 }
 
 #[auxmacros::bind("/proc/verdigris_features")]
 fn verdigris_features() -> Result<ByondValue> {
-    Ok(ByondValue::new_str(CRATE_FEATURES)?)
+    Ok(crate::held::Held::new_str(CRATE_FEATURES)?.leak())
 }
 
 #[auxmacros::bind("/proc/verdigris_allocator_diagnostics")]
@@ -43,9 +51,7 @@ fn verdigris_allocator_diagnostics() -> Result<ByondValue> {
         .into_iter()
         .map(|value| ByondValue::from(value as f32))
         .collect::<Vec<_>>();
-    let list = ByondValue::new_list()?;
-    list.write_list(&values)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&values)?)
 }
 
 /// One-time global state init and the version handshake. DM calls this in
@@ -62,11 +68,12 @@ fn verdigris_init(dm_abi: ByondValue) -> Result<ByondValue> {
             dm_abi
         );
     }
+    vg_core::panic_site::install();
     // A soft reboot ran `world/Del()` (vg_world_shutdown) but kept the DLL.
     crate::world::revive()?;
     crate::entity::reset_all()?;
     crate::adjacency::reset();
-    Ok(ByondValue::new_str(crate::abi::ABI)?)
+    Ok(crate::held::Held::new_str(crate::abi::ABI)?.leak())
 }
 
 /// Drop transient Rust-side state for a clean `/world/New()`

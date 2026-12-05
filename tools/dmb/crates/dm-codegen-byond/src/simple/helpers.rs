@@ -269,7 +269,7 @@ pub(super) fn fold_literal_string_expression(expr: &Expr) -> Option<Vec<u8>> {
 
 /// One shared literal parser for emission and source registration. Expression
 /// nodes exist only for this literal's interpolation leaves, never a whole body.
-fn string_literal_parts(raw: &str) -> Result<Option<(Vec<u8>, Vec<Expr>)>, String> {
+pub(super) fn string_literal_parts(raw: &str) -> Result<Option<(Vec<u8>, Vec<Expr>)>, String> {
     // DreamMaker drops every carriage return from a literal, so a CRLF source file and a
     // lone CR give the same text as an LF file (checked against dm.exe, 516.1681).
     let stripped;
@@ -609,47 +609,14 @@ fn interpolation_starts_sentence(mut prefix: &[u8]) -> bool {
     }
 }
 
-/// Bits DreamMaker's constant folder sees for a number: positive values saturate at 32 bits, negative ones at `i32::MIN`
-/// (pinned 516.1687: `1.#INF | 1` is 16777215, `2147483648 | 1` is 1, `4294967296 | 1` is 16777215).
-fn fold_bits(number: f32) -> Option<u32> {
-    if number.is_nan() {
-        return None;
-    }
-    Some(if number >= 0.0 {
-        (number as u64).min(u64::from(u32::MAX)) as u32
-    } else {
-        (number as i64).max(i64::from(i32::MIN)) as i32 as u32
-    })
-}
-
-/// Bitwise results are 24 bits wide.
-const FOLD_MASK: u32 = 0x00ff_ffff;
-
-/// A shift count: negative counts act as 0 and the rest is taken modulo 32.
-fn fold_shift_count(number: f32) -> Option<u32> {
-    if number.is_nan() {
-        return None;
-    }
-    Some(if number < 0.0 {
-        0
-    } else {
-        (number as u64 & 31) as u32
-    })
-}
-
 /// The value DreamMaker's constant folder gives a numeric expression, or `None` where DreamMaker does not fold (comparisons, strings,
-/// non-constant operands) or reports an error (`x % 0.5`, `0 ** -1`, `-1 ** 0.5`). Numbers are 32-bit floats.
+/// non-constant operands) or reports an error (`x % 0.5`, `5 %% 0`, `-1 ** 0.5`). Numbers are 32-bit floats.
 pub(super) fn fold_number(expr: &Expr) -> Option<f32> {
     match &expr.kind {
-        ExprKind::Literal(value) if value == "1.#INF" => Some(f32::INFINITY),
         ExprKind::Literal(value) if value == "TRUE" => Some(1.0),
         ExprKind::Literal(value) if value == "FALSE" => Some(0.0),
-        ExprKind::Literal(value) if value.starts_with("0x") || value.starts_with("0X") => {
-            u64::from_str_radix(&value[2..].replace('_', ""), 16)
-                .ok()
-                .map(|number| number as f32)
-        }
-        ExprKind::Literal(value) => value.parse().ok(),
+        // Literals and arithmetic fold through the one numeric folder declaration values use (dm-ir `numeric_fold`).
+        ExprKind::Literal(value) => dm_ir::numeric_fold::number_literal(value),
         ExprKind::Unary { op, value } if op == "!" && fold_number(value).is_none() => {
             // `!"text"`: DreamMaker folds the negation of a plain text literal.
             let mut inner = value.as_ref();
@@ -665,15 +632,8 @@ pub(super) fn fold_number(expr: &Expr) -> Option<f32> {
             let text = decode_constant_string_literal(raw).ok().flatten()?;
             Some(if text.is_empty() { 1.0 } else { 0.0 })
         }
-        ExprKind::Unary { op, value } => {
-            let a = fold_number(value)?;
-            match op.as_str() {
-                "-" => Some(-a),
-                "!" => Some(if a == 0.0 { 1.0 } else { 0.0 }),
-                // Negative operands count as 0 here, as they do for `<<`.
-                "~" => Some((!(if a < 0.0 { 0 } else { fold_bits(a)? }) & FOLD_MASK) as f32),
-                _ => None,
-            }
+        ExprKind::Unary { op, value } if matches!(op.as_str(), "-" | "!" | "~") => {
+            dm_ir::numeric_fold::fold_unary(op, fold_number(value)?)
         }
         ExprKind::Group(value) => fold_number(value),
         ExprKind::Call { callee, args } => {
@@ -718,42 +678,7 @@ pub(super) fn fold_number(expr: &Expr) -> Option<f32> {
             }
         }
         ExprKind::Binary { op, lhs, rhs } => {
-            let a = fold_number(lhs)?;
-            let b = fold_number(rhs)?;
-            Some(match op.as_str() {
-                "+" => a + b,
-                "-" => a - b,
-                "*" => a * b,
-                "/" if b != 0.0 => a / b,
-                "%" => {
-                    // DM's % truncates both operands; %% is the real-valued modulo operator. A divisor that truncates to 0 is a
-                    // compile error, and DreamMaker's own folder crashes on i32::MIN % -1, so neither is folded.
-                    let (x, y) = (fold_bits_signed(a)?, fold_bits_signed(b)?);
-                    if y == 0 || (x == i64::from(i32::MIN) && y == -1) {
-                        return None;
-                    }
-                    (x % y) as f32
-                }
-                "**" => {
-                    if (a < 0.0 && b.fract() != 0.0) || (a == 0.0 && b < 0.0) {
-                        return None;
-                    }
-                    (f64::from(a)).powf(f64::from(b)) as f32
-                }
-                "&" => ((fold_bits(a)? & fold_bits(b)?) & FOLD_MASK) as f32,
-                "|" => ((fold_bits(a)? | fold_bits(b)?) & FOLD_MASK) as f32,
-                "^" => ((fold_bits(a)? ^ fold_bits(b)?) & FOLD_MASK) as f32,
-                "<<" => {
-                    // Negative values shift to 0.
-                    if a < 0.0 {
-                        0.0
-                    } else {
-                        (fold_bits(a)?.wrapping_shl(fold_shift_count(b)?) & FOLD_MASK) as f32
-                    }
-                }
-                ">>" => ((fold_bits(a)? & FOLD_MASK) >> fold_shift_count(b)?) as f32,
-                _ => return None,
-            })
+            dm_ir::numeric_fold::fold_binary(op, fold_number(lhs)?, fold_number(rhs)?)
         }
         _ => None,
     }
@@ -866,18 +791,6 @@ pub(super) fn fold_builtin_call(name: &str, values: &[f32]) -> Option<f32> {
         _ => return None,
     };
     Some(result as f32)
-}
-
-/// `%` operands: positive values saturate at 32 bits unsigned, negative ones at `i32::MIN`, as 64-bit integers.
-fn fold_bits_signed(number: f32) -> Option<i64> {
-    if number.is_nan() {
-        return None;
-    }
-    Some(if number >= 0.0 {
-        (number as u64).min(u64::from(u32::MAX)) as i64
-    } else {
-        (number as i64).max(i64::from(i32::MIN))
-    })
 }
 
 pub(super) fn is_output_target(expr: &Expr) -> bool {

@@ -49,23 +49,6 @@
 	//Traits like anxiety won't apply here, but that's the issue with them being a subtype of Promethean.
 	return
 
-/mob/living/carbon/human/proc/shapeshifter_change_opacity()
-
-	set name = "Toggle Opacity"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
-
-	if(stat || !cooldown_ready(src, last_special))
-		return
-
-	cooldown_start(src, last_special, 1 SECOND)
-
-	if(src.icon_state == "promethean")
-		set_icon_state(lowertext(src.species.get_bodytype(src)))
-		shapeshifter_change_species("Virtual Reality [src.species.get_bodytype(src)]")
-	else
-		set_icon_state("promethean")
-		shapeshifter_change_species(SPECIES_VR)
-
 // enter_vr is called on the original mob, and puts the mind into the supplied vr mob
 /// The real mob a VR avatar's client belongs to, or null (a sparse link, LK_VR_HOLDER).
 /mob/living/carbon/human/proc/vr_holder() as /mob/living/carbon/human
@@ -81,7 +64,7 @@
 
 	// Link the two mobs for client transfer
 	link_make(avatar, LK_VR_HOLDER, src)
-	sparse_ref_set(src, teleop, avatar)
+	STATE_REF_SET(src, mob_misc, teleop, avatar)
 	link_make(src, LK_VR_LINK, avatar) // Can't reuse vr_holder so that death can automatically eject users from VR
 
 	// Move the mind
@@ -92,7 +75,6 @@
 // exit_vr is called on the vr mob, and puts the mind back into the original mob
 /mob/living/carbon/human/proc/perform_exit_vr()
 	set name = "Exit Virtual Reality"
-	set category = VERB_CAT_ABILITIES_VR
 	exit_vr(TRUE)
 
 /mob/living/carbon/human/proc/exit_vr(player_initated)
@@ -126,13 +108,13 @@
 
 	// Maintain a link with the mob, but don't use teleop
 	link_make(vr_body, LK_VR_LINK, src)
-	sparse_ref_set(vr_body, teleop, null)
+	STATE_REF_SET(vr_body, mob_misc, teleop, null)
 
 	if(player_initated && istype(vr_body.loc, /obj/machinery/vr_sleeper))
 		var/obj/machinery/vr_sleeper/V = vr_body.loc
 		V.perform_exit()
 
-	if(sparse_get_or(src, died_in_vr, FALSE))
+	if(STATE_GET(src, vr_state, died_in_vr))
 		after(src, 300 SECONDS, PROC_REF(cleanup_vr)) //Delete the body after 5 minutes
 
 /mob/living/carbon/human/proc/cleanup_vr()

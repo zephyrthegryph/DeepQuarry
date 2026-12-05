@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Large characters standing in front of a wall no longer show a hard lighting line across their sprite where it overlaps the wall tile."

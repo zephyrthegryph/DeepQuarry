@@ -347,6 +347,7 @@ CAPABILITIES(/obj/item/projectile)
 	//If no angle needs to resolve it from xo/yo!
 	if(direct_target)
 		if(loc?.release_refusal(src))
+			spent(src) // its holder won't let it go, so it never leaves: a projectile nobody can fire is used up, not left behind
 			return
 		if(bump_targets)
 			var/impact_result = direct_target.bullet_act(src, def_zone)
@@ -526,7 +527,7 @@ CAPABILITIES(/obj/item/projectile)
 	// dying projectile adopts nothing): the cache is made detached and handed to the timer.
 	var/datum/beam_components_cache/drawn = new
 	if(tracer_type)
-		var/tempref = ref_token(src)
+		var/tempref = handle_of(src)
 		for(var/i in 1 to length(points) - 1)
 			generate_tracer_between_points(points[i], points[i + 1], drawn, tracer_type, color, duration, hitscan_light_range, hitscan_light_color_override, hitscan_light_intensity, tempref)
 	if(muzzle_type && duration > 0)
@@ -658,6 +659,8 @@ CAPABILITIES(/obj/item/projectile)
 		trajectory_ignore_forcemove = FALSE
 		return FALSE
 
+	if(QDELETED(src))
+		return TRUE // the hit already used it up (a stun round ends in bullet_act())
 	if(A && bump_targets)
 		on_impact(A)
 	consume(src)
@@ -766,6 +769,8 @@ CAPABILITIES(/obj/item/projectile)
 
 	if(!istype(target_mob))
 		return FALSE // Mob deleted itself or something.
+	if(QDELETED(src))
+		return TRUE // bullet_act() used the projectile up: the hit is done, and its messages, log and sound would read a deleted object
 
 	// Safe to add the target to the list that is soon to be poofed. No double jeopardy, pixel projectiles.
 	if(islist(impacted_mobs))
@@ -923,7 +928,7 @@ CAPABILITIES(/obj/item/projectile)
 				// Otherwise it'll be random.
 				hit_x = A.pixel_x + rand(-8, 8)
 				hit_y = A.pixel_y + rand(-8, 8)
-		new impact_effect_type(get_turf(A), src, hit_x, hit_y)
+		new impact_effect_type(get_turf(A) || get_turf(src), src, hit_x, hit_y) // the target may be gone by now (a hit that destroyed it)
 
 /obj/item/projectile/proc/impact_sounds(atom/A)
 	if(hitsound_wall && !ismob(A)) // Mob sounds are handled in attack_mob().
@@ -948,7 +953,7 @@ CAPABILITIES(/obj/item/projectile)
 CAPABILITIES(/obj/item/projectile/bullet/pellet/shotgun/silver)
 	configure(item_combat(embed_chance = -1))
 
-// === merged from projectile_chomp.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
+// === merged from projectile_fluff.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
 /obj/item/projectile
 	speed = 1.5 // Movespeed is in Deciseconds per movement. Lower is faster. default was 0.8, but we had it at 3.0 for a while.
 

@@ -45,6 +45,7 @@
 // its area takes the window over, and the silicons' firewall (ailock) keeps them out. Its own work below: targeting and firing.
 
 /obj/machinery/porta_turret
+	desc = "A turret that shoots at whoever its controls tell it to."
 	name = "turret"
 	icon = 'icons/obj/turrets.dmi'
 	icon_state = "turret_cover_normal"
@@ -152,6 +153,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 
 	section(window, "The turret's window, its buttons, and who may use them")
 	interface("PortableTurret")
+	ui_shape(locked = bool(), on = bool(), targetting_is_configurable = bool(), lethal = bool(), lethal_is_configurable = bool(), check_weapons = bool(), neutralize_noaccess = bool(), neutralize_norecord = bool(), neutralize_criminals = bool(), neutralize_all = bool(), neutralize_nonsynth = bool(), neutralize_unidentified = bool(), neutralize_down = bool())
 	extend("ui_open", needs(req(PROC_REF(uncontrolled), because = MSG(porta_turret/controlled)), req_is(nameof(anchored), because = MSG(porta_turret/unsecured))))
 	extend(TAG_UI, needs(req(PROC_REF(uncontrolled), because = MSG(porta_turret/controlled)), req_window_usable(remote = PROC_REF(firewall_open), remote_because = MSG(porta_turret/firewall))))
 	op("power", ui_act(), toggles(nameof(enabled)))
@@ -217,8 +219,14 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	else
 		after(src, rand(0 SECONDS, 1.5 SECONDS), PROC_REF(power_off_delayed), key = "power_loss")
 
-/obj/machinery/porta_turret/area_gives_power(datum/act/A)
+/obj/machinery/porta_turret/area_gives_equip(datum/act/A)
 	return TRUE // the capacitors' reading (power_held) is the turret's own
+
+/obj/machinery/porta_turret/area_gives_light(datum/act/A)
+	return TRUE
+
+/obj/machinery/porta_turret/area_gives_environ(datum/act/A)
+	return TRUE
 
 /obj/machinery/porta_turret/proc/power_off_delayed()
 	set_power_held(FALSE)
@@ -419,7 +427,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	// What the look can target: a living mob on the map (the chunks' index), or a pilot, whose mech is on the map while the pilot is not. A mob in a closet is not seen.
 	for(var/datum/mob_chunk/chunk as anything in mob_chunks_around(here, range))
 		for(var/key in chunk.living_refs)
-			var/mob/living/L = resolve_token(key)
+			var/mob/living/L = handle_get(key)
 			if(L && L.z == here.z && abs(L.x - here.x) <= range && abs(L.y - here.y) <= range)
 				return TRUE
 	for(var/obj/mecha/mech as anything in REGISTRY_MEMBERS(REGISTRY_MECHAS))
@@ -451,7 +459,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	set_mob_near(TRUE)
 
 /// One look around while armed: it fires at the best target it sees (the cover comes down `timeout` frames after its last shot). With nobody
-/// near and nothing engaged it stops scanning until a mob stirs its chunks.
+/// near and nothing engaged, or only mobs it will not shoot and no player among them, it stops scanning until a mob stirs its chunks.
 /obj/machinery/porta_turret/proc/scan(datum/act/timer/A)
 	if(!engaging && !mob_nearby(world.view + 1))
 		set_mob_near(FALSE)
@@ -459,10 +467,15 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	if(!last_fired) // We cannot fire anyway until our cooldown ends.
 		var/list/targets = list()			//list of primary targets
 		var/list/secondarytargets = list()	//targets that are least important
+		var/player_seen = FALSE
 		for(var/mob/M in scan_candidates())
 			assess_and_assign(M, targets, secondarytargets)
-		if(!tryToShootAt(targets))
-			tryToShootAt(secondarytargets)
+			if(M.client)
+				player_seen = TRUE
+		if(!tryToShootAt(targets) && !tryToShootAt(secondarytargets) && !engaging && !player_seen)
+			// Only mobs it will not shoot (a silicon, a friend, an animal), none of them a player who could draw a weapon where they stand:
+			// it looks again when a mob stirs its chunks or its settings change.
+			set_mob_near(FALSE)
 
 /// Nothing was left to shoot for `timeout` frames: the cover goes down.
 /obj/machinery/porta_turret/proc/stand_down()
@@ -611,6 +624,7 @@ CAPABILITIES(/obj/machinery/porta_turret/industrial)
 
 /obj/machinery/porta_turret/lasertag
 	name = "lasertag turret"
+	desc = "A turret that fires harmless lasertag beams at players of the other team."
 	turret_type = "normal"
 	req_one_access = list()
 	installation = /obj/item/gun/energy/lasertag/omni
@@ -682,17 +696,6 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 				return TURRET_PRIORITY_TARGET
 		return TURRET_NOT_TARGET
 
-/// A lasertag turret's window shows only the settings it has (the parent's list of targets does not apply to it).
-/obj/machinery/porta_turret/lasertag/ui_data(datum/act/eval/A)
-	var/list/data = list(
-		"locked" = lock_locked(src),
-		"on" = enabled, // is turret turned on?
-		"lethal" = lethal,
-		"lethal_is_configurable" = lethal_is_configurable
-	)
-	return data
-
-
 /obj/machinery/porta_turret/proc/setup()
 	var/obj/item/gun/energy/E = installation	//All energy-based weapons are applicable
 	var/projectile_path = initial(E.projectile_type) // a type path
@@ -756,6 +759,17 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 			shot_sound = SFX_WEAPONS_TASER
 
 
+/// A turret spares a silicon unless told to shoot everything: with access checks on, one whose ID the turret accepts (an emagged turret spares none).
+/obj/machinery/porta_turret/proc/spares_silicon(mob/living/L)
+	if(check_all || !L.is_silicon_unit())
+		return FALSE
+	if(!check_access)
+		return TRUE
+	if(emag_emagged(src))
+		return FALSE
+	var/mob/living/silicon/robot/R = L
+	return !istype(R) || check_access(R.idcard)
+
 /obj/machinery/porta_turret/proc/assess_living(mob/living/L)
 	if(!istype(L))
 		return TURRET_NOT_TARGET
@@ -766,8 +780,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	if(faction && mob_rules_of(L).faction == faction)
 		return TURRET_NOT_TARGET
 
-	// ALLOW(silicon_entry): a target filter, not an op: a turret spares silicons unless told to shoot everything
-	if((!emag_emagged(src) && siliconaccess(L) && check_all == FALSE) || (issilicon(L) && !check_access && !check_all))	// Don't target silica, unless told to neutralize everything.
+	if(spares_silicon(L))	// Don't target silica, unless told to neutralize everything.
 		return TURRET_NOT_TARGET
 
 	if(L.stat == DEAD && !emag_emagged(src))		//if the perp is dead, no need to bother really
@@ -906,6 +919,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 /obj/machinery/porta_turret/proc/setState(datum/turret_checks/TC)
 	if(controllock)
 		return
+	set_mob_near(TRUE) // what it would shoot may have changed
 	set_enabled(TC.enabled)
 	set_lethal(TC.lethal)
 	set_check_synth(TC.check_synth)
@@ -962,6 +976,7 @@ MSG_DEF_SELF(turret_frame/stuck_gun, "It is stuck to your hand, you cannot put i
 			spawns(/obj/item/stack/material/steel, 5)))
 
 /obj/machinery/porta_turret_construct
+	desc = "An unfinished turret."
 	name = "turret frame"
 	icon = 'icons/obj/turrets.dmi'
 	icon_state = "turret_frame"
@@ -1048,7 +1063,7 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 	auto_repair = TRUE
 	can_salvage = FALSE
 
-// === merged from portable_turret_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from portable_turret_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /obj/machinery/porta_turret/rcd
 	desc = "A cheap turret printed by a rapid construction device with its own power supply. Not very sturdy, but it still hurts."
 	use_power = FALSE

@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver)
 	but after the formation of the SCG rebranded and relocated to Mars where they remain based to this day. \
 	The company was acquired by Hephaestus in the mid 23rd century, and its branding used to present an image of historical prestige and Solar unity for their latest product line. \
 	MarsTech operates production facilities out of many of the SCG’s larger colonies."))
-	op("revolver_verb_spin_cylinder", menu(), label("Spin cylinder"), needs(carried()), then(PROC_REF(revolver_verb_spin_cylinder)))
+	op("revolver_verb_spin_cylinder", menu(button = "Spin cylinder"), label("Spin cylinder"), needs(carried()), then(PROC_REF(revolver_verb_spin_cylinder)))
 
 /// Old Spin cylinder verb: Fun when you're bored out of your skull.
 /obj/item/gun/projectile/revolver/proc/revolver_verb_spin_cylinder(datum/act/op/A)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver)
 
 CAPABILITIES(/obj/item/gun/projectile/revolver/detective)
 	configure(atom_rules(description_fluff = "The leading civilian-sector high-quality small arms brand of Hephaestus Industries, MarsTech has been the provider of choice for law enforcement and security forces for over 300 years."))
-	op("rename", menu(), label("Name Gun"), needs(carried()),
+	op("rename", item(/obj/item/pen), label("Name Gun"), needs(carried()),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name the gun?", "title" = "Rename Revolver", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "name"),
 		then(PROC_REF(det_revolver_verb_rename)))
 
@@ -108,10 +108,10 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/detective)
 	max_shells = 6
 
 CAPABILITIES(/obj/item/gun/projectile/revolver/detective45)
-	op("rename", menu(), label("Name Gun"), needs(carried()),
+	op("rename", item(/obj/item/pen), label("Name Gun"), needs(carried()),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name the gun?", "title" = "Rename Revolver", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "name"),
 		then(PROC_REF(det45_revolver_verb_rename)))
-	op("reskin", menu(), label("Resprite gun"), needs(carried()),
+	op("reskin", menu(button = "Resprite gun"), label("Resprite gun"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("question" = "Choose your sprite!", "title" = "Resprite Gun", "choices" = computed(PROC_REF(reskin_choices)), "timeout" = 0), step = "sprite"),
 		then(PROC_REF(det45_revolver_verb_reskin)))
 
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/lemat)
 	the Mako was a notable exception, so original examples are much sought after."))
 	owns_many(nameof(secondary_loaded), starts = PROC_REF(make_secondary_loaded))
 	owns_many(nameof(tertiary_loaded))
-	op("lemat_verb_swap_firing_mode", menu(), label("Swap Firing Mode"), needs(carried()), then(PROC_REF(lemat_verb_swap_firing_mode)))
+	op("lemat_verb_swap_firing_mode", inputs(hand(), menu(button = "Swap Firing Mode")), answers(INTENT_TOGGLE), label("Swap Firing Mode"), when(carried()), then(PROC_REF(lemat_verb_swap_firing_mode)))
 
 
 /// The starting secondary shells (owns_many(starts =)): a full cylinder.

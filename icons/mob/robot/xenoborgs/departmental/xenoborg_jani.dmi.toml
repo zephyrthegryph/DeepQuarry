@@ -1,4 +1,4 @@
-# Generated from xenoborg_jani.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from xenoborg_jani.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 64
 height = 64
 cols = 6

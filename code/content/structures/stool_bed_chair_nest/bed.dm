@@ -195,11 +195,7 @@ CAPABILITIES(/obj/structure/bed)
 	if(padding_material)
 		padding_material.place_sheet(get_turf(src), 1)
 
-/obj/structure/bed/ghosts_can_use_rotate_verbs()
-	return CONFIG_GET(flag/ghost_interaction)
 
-/obj/structure/bed/can_use_rotate_verbs_while_anchored()
-	return TRUE
 
 /obj/structure/bed/psych
 	name = "psychiatrist's couch"
@@ -227,10 +223,10 @@ CAPABILITIES(/obj/structure/bed)
 /obj/structure/bed/double/post_buckle_mob(mob/living/M as mob)
 	if(M?.buckled_to() == src)
 		M.set_pixel_y(13)
-		M.old_y = 13
+		STATE_SET(M, mob_misc, buckle_pixel_y, 13)
 	else
 		M.set_pixel_y(0)
-		M.old_y = 0
+		STATE_SET(M, mob_misc, buckle_pixel_y, 0)
 
 /*
  * Roller beds
@@ -350,12 +346,12 @@ CAPABILITIES(/obj/item/roller_holder)
 /obj/structure/bed/roller/post_buckle_mob(mob/living/M as mob)
 	if(M?.buckled_to() == src)
 		M.set_pixel_y(6)
-		M.old_y = 6
+		STATE_SET(M, mob_misc, buckle_pixel_y, 6)
 		set_density(TRUE)
 		set_icon_state("[initial(icon_state)]_up")
 	else
 		M.set_pixel_y(0)
-		M.old_y = 0
+		STATE_SET(M, mob_misc, buckle_pixel_y, 0)
 		set_density(FALSE)
 		set_icon_state("[initial(icon_state)]")
 	return ..()

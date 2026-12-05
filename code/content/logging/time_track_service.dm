@@ -69,7 +69,6 @@ SYSTEM_DEF(time_track)
 			"maptick",
 			"num_timers",
 			"air_turf_cost",
-			"air_gas_events_cost",
 			"air_highpressure_cost",
 			"air_superconductivity_cost",
 			"air_pipenets_cost",
@@ -93,7 +92,6 @@ SYSTEM_DEF(time_track)
 			"machines_subsystem_cost",
 			"machines_subsystem_ticks",
 			"machines_subsystem_overrun",
-			"machines_dirty_gases",
 			"machines_gas_wakes",
 			"behaviours_subsystem_cost",
 			"behaviours_subsystem_ticks",
@@ -165,7 +163,6 @@ SYSTEM_DEF(time_track)
 			MAPTICK_LAST_INTERNAL_TICK_USAGE,
 			0, // SStimer timers: gone (after() timers live on their owners)
 			air_profile_cost_turfs(),
-			air_profile_cost_gas_events(),
 			air_profile_cost_highpressure(),
 			air_profile_cost_superconductivity(),
 			air_profile_cost_pipenets(),
@@ -189,7 +186,6 @@ SYSTEM_DEF(time_track)
 			SSmachines.profile_fire_cost(),
 			SSmachines.cycles_run(),
 			0, // tick overrun: the machine service runs inside SSbehaviours' budget
-			machines_gas_dirty_last(),
 			machines_gas_woken_last(),
 			SSbehaviours.profile_fire_cost(),
 			SSbehaviours.profile_ticks(),

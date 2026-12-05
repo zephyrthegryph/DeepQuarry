@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/stack/material/smolebricks)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "smolestorage"
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // most code copied from toolbox
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_SMOLECASE
 	starts_with = list( /obj/item/stack/material/smolebricks,
 	/obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks,
@@ -121,8 +121,8 @@ CAPABILITIES(/obj/item/storage/smolebrickcase)
 CAPABILITIES(/obj/structure/smoletrack)
 	rotatable()
 	op("smoletrack_dismantle_hand", hand(), ungated(), stance(I_DISARM), priority(OP_PRIORITY_DEFAULT - 1), label("Take apart"), then(PROC_REF(smoletrack_dismantle_hand)))
-	op("smoletrack_verb_color", menu(), label("Use Color Pieces"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color/smole_paint, fields = list("default" = nameof(color)), step = "colour"), then(PROC_REF(smoletrack_verb_color)))
-	op("smoletrack_verb_dismantle", menu(), label("Take Road Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smoletrack_verb_dismantle)))
+	op("smoletrack_verb_color", menu(inspect_only = TRUE), label("Use Color Pieces"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color/smole_paint, fields = list("default" = nameof(color)), step = "colour"), then(PROC_REF(smoletrack_verb_color)))
+	op("smoletrack_verb_dismantle", inputs(hand(), menu()), answers(INTENT_EJECT), label("Take Road Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smoletrack_verb_dismantle)))
 
 /// Old attack_hand, disarm: take the piece apart.
 /obj/structure/smoletrack/proc/smoletrack_dismantle_hand(datum/act/op/A)
@@ -137,8 +137,6 @@ CAPABILITIES(/obj/structure/smoletrack)
 	destroyed(src, user, "deconstructed")
 	return OP_OK
 
-/obj/structure/smoletrack/ghosts_can_use_rotate_verbs()
-	return CONFIG_GET(flag/ghost_interaction)
 
 //color roads
 /// Old Use Color Pieces verb.
@@ -203,6 +201,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 //buildings code
 //Defining building actions
 /obj/structure/smolebuilding
+	desc = "A tiny model building."
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	density = TRUE
 	anchored = TRUE
@@ -248,7 +247,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 
 /// Stomped flat: the building leaves ruins.
 /obj/structure/smolebuilding/handle_deconstruct(disassembled = TRUE)
-	visible_message(span_danger("\The [src] falls apart!"))
+	visible_message(span_danger("\The [src] falls apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYED, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/structure/smoleruins(loc)
 //results of attacks will remove building and spawn in ruins.
@@ -264,7 +263,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 CAPABILITIES(/obj/structure/smolebuilding)
 	configure(obj_rules(micro_target = TRUE))
 	on_ending(TYPE_PROC_REF(/obj, micro_occupants_out))
-	// The micro waits of a micro-enterable object (micro_interact(), code/game/objects/micro_structures.dm).
+	// The micro waits of a micro-enterable object (micro_interact_op(), code/content/vore/micro_structures.dm).
 	op("micro_reach_wait", ai(), takes("contained_mobs"), wait(3 SECONDS), on_interrupt(PROC_REF(micro_reach_failed)), then(PROC_REF(micro_reach_done)))
 	op("micro_move_wait", ai(), takes("contained_mobs", "choice"), wait(10 SECONDS), then(PROC_REF(micro_interact_timed_done)))
 	op("micro_climb_wait", ai(), takes("contained_mobs"), wait(10 SECONDS), on_interrupt(PROC_REF(micro_interact_timed_failed2)), then(PROC_REF(micro_interact_timed_done2)))
@@ -275,15 +274,15 @@ CAPABILITIES(/obj/structure/smolebuilding)
 	op("smolebuilding_dismantle", hand(), ungated(), stance(I_DISARM), priority(OP_PRIORITY_DEFAULT - 1), label("Take apart"), then(PROC_REF(smolebuilding_dismantle_hand)))
 	op("smolebuilding_knock_grab", hand(), ungated(), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 1), label("Knock on"), then(PROC_REF(smolebuilding_knock)))
 	op("smolebuilding_bang", hand(), ungated(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Bang on"), then(PROC_REF(smolebuilding_bang_hand)))
-	op("smolebuilding_verb_color", menu(), label("Use Color Pieces"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color/smole_paint, fields = list("default" = nameof(color)), step = "colour"), then(PROC_REF(smolebuilding_verb_color)))
-	op("smolebuilding_verb_dismantle", menu(), label("Take Building Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smolebuilding_verb_dismantle)))
+	op("smolebuilding_verb_color", menu(inspect_only = TRUE), label("Use Color Pieces"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color/smole_paint, fields = list("default" = nameof(color)), step = "colour"), then(PROC_REF(smolebuilding_verb_color)))
+	op("smolebuilding_verb_dismantle", inputs(hand(), menu()), answers(INTENT_EJECT), label("Take Building Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smolebuilding_verb_dismantle)))
 
 /obj/structure/smolebuilding/proc/smolebuilding_shot(datum/act/hit/projectile/A)
 	displode()
 	return OP_OK
 //is the same as dismaintal but instead of ruins it just makes it all explode
 /obj/structure/smolebuilding/proc/displode()
-	visible_message(span_danger("\The [src] explodes into pieces!"))
+	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
 	replace_with(src, /obj/item/stack/material/smolebricks)
@@ -321,7 +320,7 @@ CAPABILITIES(/obj/structure/smoleruins)
 	return OP_OK
 
 /obj/structure/smoleruins/proc/displode()
-	visible_message(span_danger("\The [src] explodes into pieces!"))
+	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
 	replace_with(src, /obj/item/stack/material/smolebricks)
@@ -384,24 +383,6 @@ CAPABILITIES(/obj/structure/smoleruins)
 ///obj/item/smolecar
 ///obj/structure/smolecar
 ///obj/structure/bed/chair/wheelchair/smolecar/buckle_refusal(mob/living/M, authority = null)
-/obj/item/trash/candychunk
-	icon = 'icons/vore/smoleworld_vr.dmi'
-	icon_state = "sp_sugarchunk"
-	name = "chunk of candy"
-	desc = "A solid chunk of candy crumbs, looks like it could be messy."
-
-/obj/item/trash/Asteroidlarge
-	icon = 'icons/vore/smoleworld_vr.dmi'
-	icon_state = "sp_asteriodA"
-	name = "asteriod"
-	desc = "A solid chunk of candy crumb that looks like a asteriod."
-
-/obj/item/trash/Asteroidmulti
-	icon = 'icons/vore/smoleworld_vr.dmi'
-	icon_state = "sp_asteriodC"
-	name = "asteriod"
-	desc = "Several chunks of sugar crumbs that looks like asteriods."
-
 /obj/item/bikehorn/tinytether
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "tether_trash"
@@ -440,7 +421,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/snackplanet/virgo3b)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "sp_phoron"
 	bitesize = 3
-	trash = /obj/item/trash/candychunk
+	trash = VARIANT(/obj/item/trash/candychunk)
 	nutriment_amt = 2
 	nutriment_desc = list("spicy" = 2)
 
@@ -453,7 +434,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/snackplanet/phoron)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "sp_virgoprime"
 	bitesize = 3
-	trash = /obj/item/trash/candychunk
+	trash = VARIANT(/obj/item/trash/candychunk)
 	nutriment_amt = 2
 	nutriment_desc = list("salty" = 2)
 
@@ -466,7 +447,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/snackplanet/virgoprime)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "sp_storage"
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // most code copied from toolbox
+	grid_w = 4
 	starts_with = list(/obj/item/reagent_containers/food/snacks/snackplanet/phoron,
 	/obj/item/reagent_containers/food/snacks/snackplanet/virgo3b,/obj/item/reagent_containers/food/snacks/snackplanet/moon,
 	/obj/item/reagent_containers/food/snacks/snackplanet/virgoprime

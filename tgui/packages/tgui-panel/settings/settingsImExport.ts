@@ -3,13 +3,13 @@ import { chatPagesRecordAtom, mainPage } from '../chat/atoms';
 import { startChatStateMigration } from '../chat/migration';
 import type { Page, StoredChatSettings } from '../chat/types';
 import { store } from '../events/store';
-import { storedSettingsAtom } from './atoms';
+import { settingsAtom } from './atoms';
 import { startSettingsMigration } from './migration';
 import type { ExportedSettings } from './types';
 
 export function exportChatSettings(): void {
   const chatPages = store.get(chatPagesRecordAtom);
-  const settings = store.get(storedSettingsAtom);
+  const settings = store.get(settingsAtom);
 
   const exportObject = { ...settings, chatPages };
 

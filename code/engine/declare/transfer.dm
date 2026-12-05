@@ -40,10 +40,10 @@
 		return "it is gone"
 	var/atom/movable/thing = item
 	var/is_var = move_into_var_place(holder, slot_id)
-	if(!is_var && isatom(holder) && !dq_slot_defs_for(holder))
+	if(!is_var && isatom(holder) && !slot_defs_for(holder))
 		return "[holder] can't hold anything"
 	if(!is_var && thing.loc == holder) // between the holder's own ledger slots (an equip slot to another): only the slot rules apply
-		return dq_ledger_refusal(thing, holder, ledger_slot || slot_id, actor, units = units)
+		return ledger_refusal(thing, holder, ledger_slot || slot_id, actor, units = units)
 	return own_transfer_refusal(holder, thing, is_var ? ledger_slot : (ledger_slot || slot_id), actor, units)
 
 /// Puts `item` into `holder`'s place `slot_id`: the one transfer. TRUE when it is there now (or already was; a quantity move answers the units that
@@ -123,7 +123,7 @@
 	if(moves)
 		var/landed = FALSE
 		if(!is_var && from == holder) // already in the holder: the ledger slot changes, nothing is released
-			landed = dq_ledger_commit(thing, holder, into_slot)
+			landed = ledger_commit(thing, holder, into_slot)
 			if(!landed)
 				transfer_feedback_provider().send(actor, holder, thing, "\The [thing] won't go into \the [holder].", raw = TRUE)
 		else
@@ -162,7 +162,7 @@
 /// most the `amount` asked (QUANTITY_ALL: everything) and at most what the thing carries.
 /proc/move_into_units(datum/holder, slot_id, atom/movable/thing, amount)
 	var/atom/place = holder
-	var/datum/ledger/L = isatom(place) ? dq_ledger(place) : null
+	var/datum/ledger/L = isatom(place) ? ledger_probe(place) : null
 	var/datum/relation_definition/slot/def = L?.def_by_id(slot_id || L.default_id)
 	if(!def?.quantity)
 		return null

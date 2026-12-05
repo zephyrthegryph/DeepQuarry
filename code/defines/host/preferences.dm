@@ -1,9 +1,3 @@
-// Modes for examine text output
-#define EXAMINE_MODE_SLIM		 "Slim"
-#define EXAMINE_MODE_VERBOSE	 "Verbose"
-#define EXAMINE_MODE_SWITCH_TO_PANEL "Switch To Panel"
-
-
 // Modes for parsing multilingual speech
 #define MULTILINGUAL_DEFAULT			"Default"
 #define MULTILINGUAL_SPACE				"Space"
@@ -90,6 +84,9 @@
 /// Will be put under the game preferences window.
 #define PREFERENCE_CATEGORY_GAME_PREFERENCES "game_preferences"
 
+/// The windows the Game options window opens with a button (the ui op "open_tool").
+#define PREF_TOOL_VOLUME "volume"
+
 /// These will show in the list to the right of the character preview.
 #define PREFERENCE_CATEGORY_SECONDARY_FEATURES "secondary_features"
 
@@ -111,6 +108,11 @@
 /// Force list layout, even if default is a grid.
 #define TGUI_LAYOUT_LIST "list"
 
+/// The kinds of body a character can be set up as. A character keeps one saved look per kind (hair, markings, colours, species, size...), so switching kind and back loses nothing.
+#define BODY_KIND_ORGANIC "organic"
+#define BODY_KIND_ROBOT "robot"
+#define BODY_KIND_PAI "pai"
+
 #define WRITE_PREF_NORMAL 1
 #define WRITE_PREF_INSTANT 2
 #define WRITE_PREF_MANUAL 3
@@ -122,4 +124,4 @@
 #define DEFAULT_LATEJOIN_LOCATION /datum/spawnpoint/arrivals
 
 /// The key of a robotic-by-species body's one colour in the limb_colors preference.
-#define DQ_LIMB_COLOR_BODY "body"
+#define LIMB_COLOR_BODY "body"

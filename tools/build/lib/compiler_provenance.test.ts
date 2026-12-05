@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function receiptDirectory() {
-  const root = 'E:/dq-cache/build-provenance-tests';
+  const root = 'E:/fluff-cache/build-provenance-tests';
   fs.mkdirSync(root, { recursive: true });
   return fs.mkdtempSync(path.join(root, 'compiler-receipt-'));
 }

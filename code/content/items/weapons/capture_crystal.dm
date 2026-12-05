@@ -34,10 +34,10 @@ CAPABILITIES(/obj/item/capture_crystal)
 		asks(/datum/prompt/choice, fields = list("title" = "Claim ownership", "question" = computed(PROC_REF(claim_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_claim)),
 		then(PROC_REF(interaction_self)))
 	// the old object verbs
-	op("follow", menu(), label("Toggle Follow"), needs(carried()), then(PROC_REF(verb_follow)))
-	op("destroy", menu(), label("Destroy Crystal"), needs(carried()), then(PROC_REF(verb_destroy)))
-	op("release", menu(), label("Release Ownership"), needs(carried()), then(PROC_REF(verb_release)))
-	op("invite_ghosts", menu(), label("Enhance (Toggle Ghost Join)"), needs(carried()),
+	op("follow", menu(button = "Toggle Follow"), label("Toggle Follow"), needs(carried()), then(PROC_REF(verb_follow)))
+	op("release", menu(button = "Release Ownership"), label("Release Ownership"), needs(carried()), then(PROC_REF(verb_release)))
+	op("destroy", menu(button = "Destroy Crystal"), label("Destroy Crystal"), needs(carried()), then(PROC_REF(verb_destroy)))
+	op("invite_ghosts", menu(button = "Enhance (Toggle Ghost Join)"), label("Enhance (Toggle Ghost Join)"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("title" = "Invite ghosts?", "question" = computed(PROC_REF(ghost_invite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_ghost_invite)),
 		then(PROC_REF(invite_ghost_effect)))
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		if(bound_mob in contents)
 			unleash()
 		to_chat(bound_mob, span_notice("You feel like yourself again. You are no longer under the influence of \the [src]'s command."))
-		sparse_set(bound_mob, capture_caught, FALSE)
+		STATE_SET(bound_mob, capture, capture_caught, FALSE)
 	..()
 
 /obj/item/capture_crystal/examine(user)
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	var/mob/living/M = A.request.answerer
 	var/transmit_msg = A.answer.value
 	if(length(transmit_msg) >= MAX_MESSAGE_LEN)
-		to_chat(M, span_danger("Your message was TOO LONG!:[transmit_msg]"))
+		to_chat(M, span_danger("Your message was TOO LONG!:[transmit_msg]"), type = MESSAGE_TYPE_WARNING)
 		return
 	transmit_msg = sanitize(transmit_msg, max_length = MAX_MESSAGE_LEN)
 	if(isnull(transmit_msg))
@@ -345,7 +345,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 
 //The basic capture command does most of the registration work.
 /obj/item/capture_crystal/proc/capture(mob/living/M, mob/living/U)
-	if(!sparse_get_or(M, capture_crystal, TRUE) || sparse_get_or(M, capture_caught, FALSE))
+	if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 		return
@@ -356,7 +356,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		S.revivedby = U.name
 	if(!bound_mob)
 		rel_set(src, nameof(bound_mob), M)
-		sparse_set(bound_mob, capture_caught, TRUE)
+		STATE_SET(bound_mob, capture, capture_caught, TRUE)
 		set_persist_storable(FALSE)
 	desc = "A glowing crystal in what appears to be some kind of steel housing."
 
@@ -411,7 +411,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	if(jobban_isbanned(M, JOB_GHOSTROLES))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
-	else if(!sparse_get_or(M, capture_crystal, TRUE) || sparse_get_or(M, capture_caught, FALSE))
+	else if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 	else
@@ -450,7 +450,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	if(!istype(M) || M.stat != CONSCIOUS)
 		return "not conscious"
 	var/obj/item/capture_crystal/crystal = owner
-	if(crystal.bound_mob || !sparse_get_or(M, capture_crystal, TRUE) || sparse_get_or(M, capture_caught, FALSE) || get_dist(capturer, M) > 7)
+	if(crystal.bound_mob || !STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught) || get_dist(capturer, M) > 7)
 		return "not catchable"
 	return null
 
@@ -488,7 +488,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	SHOULD_NOT_SLEEP(TRUE)
 	unobserve(bound_mob, /datum/notice/qdeleting, src)
 	unobserve(owner, /datum/notice/qdeleting, src)
-	sparse_set(bound_mob, capture_caught, FALSE)
+	STATE_SET(bound_mob, capture, capture_caught, FALSE)
 	rel_clear(src, nameof(bound_mob))
 	rel_clear(src, nameof(owner))
 	active = FALSE
@@ -524,7 +524,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	else if(isliving(target))						//So we don't have a mob, let's try to claim one! Is the target a mob?
 		var/mob/living/M = target
 		start_activate_cooldown()
-		if(sparse_get_or(M, capture_caught, FALSE))					//Can't capture things that were already caught.
+		if(STATE_GET(M, capture, capture_caught))					//Can't capture things that were already caught.
 			play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 			to_chat(user, span_notice("\The [src] clicks unsatisfyingly... \The [M] is already under someone else's control."))
 			return
@@ -998,8 +998,6 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 /obj/item/capture_crystal/random/proc/roll_mob_type(datum/roller/R)
 	return R.weighted(R.weighted(possible_mob_types))
 
-/// If TRUE (the default), the mob is capturable. Otherwise it isn't.
-sparse(/mob/living, capture_crystal, type = bool)
 
 /obj/item/capture_crystal/loadout
 	active = TRUE
@@ -1022,7 +1020,7 @@ sparse(/mob/living, capture_crystal, type = bool)
 
 //The basic capture command does most of the registration work.
 /obj/item/capture_crystal/cheap/capture(mob/living/M, mob/living/U)
-	if(!sparse_get_or(M, capture_crystal, TRUE) || sparse_get_or(M, capture_caught, FALSE))
+	if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture with this crystal."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 		return
@@ -1034,7 +1032,7 @@ sparse(/mob/living, capture_crystal, type = bool)
 	rel_set(src, nameof(owner), U)
 	if(!bound_mob)
 		rel_set(src, nameof(bound_mob), M)
-		sparse_set(bound_mob, capture_caught, TRUE)
+		STATE_SET(bound_mob, capture, capture_caught, TRUE)
 		set_persist_storable(FALSE)
 	desc = "A silent, unassuming crystal in what appears to be some kind of steel housing. This one seems to be cheaply made and can only handle a willing mind."
 
@@ -1061,7 +1059,7 @@ sparse(/mob/living, capture_crystal, type = bool)
 	else if(isliving(target))						//So we don't have a mob, let's try to claim one! Is the target a mob?
 		var/mob/living/M = target
 		start_activate_cooldown()
-		if(sparse_get_or(M, capture_caught, FALSE))					//Can't capture things that were already caught.
+		if(STATE_GET(M, capture, capture_caught))					//Can't capture things that were already caught.
 			play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 			to_chat(user, span_notice("\The [src] clicks unsatisfyingly... \The [M] is already under someone else's control."))
 			return

@@ -153,9 +153,20 @@ impl io::Write for Stream {
             self.remaining()?;
             let chunk = &bytes[..bytes.len().min(IO_CHUNK)];
             match io::Write::write(&mut self.file, chunk) {
+                // PIPE_NOWAIT reports a full pipe quota as zero bytes written: the peer is alive and slow, try again.
+                // A closed peer can also read as zero bytes written: peek to tell a slow client from a departed one.
+                Ok(0) if !peer_alive(self) => {
+                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, "daemon peer closed the pipe"))
+                }
                 Ok(0) => std::thread::sleep(std::time::Duration::from_millis(2)),
-                Err(error) if matches!(error.raw_os_error(), Some(232 | 536)) => {
-                    std::thread::sleep(std::time::Duration::from_millis(2))
+                // ERROR_NO_DATA (232), ERROR_BROKEN_PIPE (109) and ERROR_PIPE_NOT_CONNECTED (233) on a write mean the peer closed
+                // its end; it never comes back. Retrying them held a departed client's request (its slot, permit and memory
+                // claim) until the 30-min build deadline. ERROR_PIPE_LISTENING (536) is an instance with no client at all.
+                Err(error) if matches!(error.raw_os_error(), Some(109 | 232 | 233 | 536)) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        format!("daemon peer closed the pipe ({error})"),
+                    ))
                 }
                 result => return result,
             }
@@ -164,6 +175,23 @@ impl io::Write for Stream {
     fn flush(&mut self) -> io::Result<()> {
         self.remaining()
     }
+}
+/// Whether the other end of a connected stream is still there, without consuming anything. A client that exits (Ctrl-C, a run
+/// cap, a killed shell) closes its end; PeekNamedPipe on ours then fails with ERROR_BROKEN_PIPE (109) or ERROR_NO_DATA (232).
+/// Buffered bytes the client sent before closing still count as alive: they are its request.
+pub(in crate::daemon) fn peer_alive(stream: &Stream) -> bool {
+    let mut available = 0;
+    let ok = unsafe {
+        PeekNamedPipe(
+            stream.file.as_raw_handle(),
+            ptr::null_mut(),
+            0,
+            ptr::null_mut(),
+            &mut available,
+            ptr::null_mut(),
+        )
+    } != 0;
+    ok || !matches!(io::Error::last_os_error().raw_os_error(), Some(109 | 232 | 233))
 }
 pub(in crate::daemon) fn set_timeout(
     stream: &mut Stream,

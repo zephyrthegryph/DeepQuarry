@@ -2,7 +2,7 @@
   "scope": "uncached-compiler-cli",
   "compiler_sha256": "0FFC1D1B96BB8431D2FB9985D6A27BAD576B28719C65CDEDD42E4D5596E03207",
   "engine_sha256": "9221528EFB715BE5B8DF23020989E0C2A53EA32BFF9894747166DBE04D785540",
-  "project": "C:\\Users\\bmene\\.codex\\worktrees\\native-v2\\CHOMPStation2\\deepquarry.dme",
+  "project": "C:\\Users\\bmene\\.codex\\worktrees\\native-v2\\CHOMPStation2\\fluffstation.dme",
   "defines": [
     "DM_VERSION=516",
     "DM_BUILD=1687",

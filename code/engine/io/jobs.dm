@@ -1,5 +1,5 @@
 // I/O jobs: the transport under the /datum/io requests (doc/rewrite/final_api.html section 2, "Requests and waiting"; code/engine/io/db.dm).
-// Moved here from the object model (code/datums/om/io.dm) when it was retired.
+// Moved here from the engine when the old single-file io layer was retired.
 //
 // Gameplay never waits on I/O. A job is started with
 //
@@ -175,10 +175,23 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/io_lane)
 	var/seq = 0
 	/// Poll cursor: the lane resumes here when the budget ran out mid-list.
 	var/cursor = 1
+	/// Passes that stopped for the tick limit or IO_POLL_BUDGET_MS with jobs left (trace).
+	var/poll_cut = 0
+	/// Passes in a row that delivered nothing because the tick was already spent when they began (after IO_POLL_SKIPS_MAX the next one runs).
+	var/poll_skips = 0
+	/// Passes held back that way since boot.
+	var/poll_held = 0
+	/// Answers whose callback took IO_SLOW_DELIVERY_MS or more, the dearest one's ms and what it was.
+	var/slow_deliveries = 0
+	var/slow_ms_max = 0
+	var/slow_what = ""
 	/// Per backend name: list(started, completed, errors, dropped, latency total ms, latency max ms).
 	var/list/stats
 
 GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
+
+CAPABILITIES(/datum/io_lane)
+	owns_many(nameof(jobs), /datum/io_job) // the lane owns its pending jobs: a job leaves the list (rel_take) when it is answered
 
 #define IO_STAT_STARTED 1
 #define IO_STAT_COMPLETED 2
@@ -208,11 +221,17 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 		CRASH("io_job: [backend_type] is not an I/O backend")
 	if(length(args) < 3 + K.arg_count)
 		CRASH("io_job: [backend_type] takes [K.arg_count] request args and a callback")
+	// A callback is a PROC_REF/TYPE_PROC_REF name or a GLOBAL_PROC_REF path. Anything else (a misplaced argument, null) would run the
+	// query and drop the answer without a word, so refuse it where the mistake is made.
+	var/callback = args[3 + K.arg_count]
+	if(!istext(callback) && (isnull(callback) || copytext("[callback]", 1, 7) != "/proc/"))
+		stack_trace("io_job: [backend_type] was given [isnull(callback) ? "no callback" : "[callback] as its callback"] (an argument left out of the call?); the job was not started")
+		return 0
 	var/owner_h = null
 	if(!isnull(E))
 		if(QDELETED(E))
 			return 0
-		owner_h = ref_token(E) // the IO lane keeps its own queue and a deletion-safe handle to the job owner
+		owner_h = handle_of(E) // the IO lane keeps its own queue and a deletion-safe handle to the job owner
 		if(!owner_h)
 			return 0
 	var/datum/io_job/J = new
@@ -229,17 +248,27 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 	var/datum/io_lane/lane = GLOB.io_lane
 	J.id = ++lane.seq
 	J.queued_at = REALTIMEOFDAY
-	LAZYADD(lane.jobs, J) // ALLOW(ownership): the IO lane keeps its own queue and a deletion-safe handle to the job owner
+	rel_add(lane, nameof(lane.jobs), J)
 	io_try_start(lane, K, J)
 	io_lane_wake(lane)
 	return J.id
 
-/// Cancels job `id`. The rust-g job still finishes; its result is discarded.
+/// Cancels job `id`. A job still queued (not yet handed to rust-g) never starts: it leaves the lane at once, so a cancelled write is
+/// never run. A job rust-g already runs cannot be stopped: it finishes and its result is discarded (logged, so a cancelled write that
+/// still ran is visible).
 /proc/io_job_cancel(id)
-	for(var/datum/io_job/J as anything in GLOB.io_lane.jobs)
-		if(J.id == id)
-			J.on_done = null
-			return TRUE
+	var/datum/io_lane/lane = GLOB.io_lane
+	for(var/datum/io_job/J as anything in lane.jobs)
+		if(J.id != id)
+			continue
+		J.on_done = null
+		if(isnull(J.job_id) && !J.preset_error)
+			rel_take(lane, nameof(lane.jobs), J)
+			lane.count_stat(io_backend(J.backend_type), IO_STAT_DROPPED)
+			spent(J)
+		else
+			log_world("IO: job [id] cancelled while rust-g runs it ([J.backend_type]); it finishes and its result is discarded")
+		return TRUE
 	return FALSE
 
 /proc/io_job_pending(id)
@@ -283,9 +312,24 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 		return
 	after(lane, 0.1 SECONDS, TYPE_PROC_REF(/datum/io_lane, poll_pass), key = "io_poll", clock = CLOCK_WORLD)
 
+/// Server milliseconds one pass of an I/O lane may spend once it has delivered an answer, whatever the tick's limit says.
+#define IO_POLL_BUDGET_MS 6
+/// Passes in a row that may find the tick already spent and wait for the next one; the one after that runs, so an answer is never held for ever.
+#define IO_POLL_SKIPS_MAX 3
+/// A delivery (decode and the owner's callback) this long (ms) is logged with its backend and callback: the callback is the part nothing here can split.
+#define IO_SLOW_DELIVERY_MS 10
+
 /// The lane's after(): one pass, then the next while jobs are pending.
 /datum/io_lane/proc/poll_pass()
-	io_poll(src)
+	// A delivery runs the owner's callback whole, which can take tens of ms: a pass that begins on a tick already spent waits for the next one (a few passes
+	// in a row at most, then it runs, so an answer is never held for ever).
+	if(Kernel?.processing && TICK_USAGE >= Kernel.current_ticklimit && poll_skips < IO_POLL_SKIPS_MAX)
+		poll_skips++
+		poll_held++
+		poll_cut++
+	else
+		poll_skips = 0
+		io_poll(src)
 	if(length(jobs))
 		io_lane_wake(src)
 
@@ -300,6 +344,8 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 		lane.cursor = 1
 	var/checked = 0
 	var/total = length(jobs)
+	var/started = TICK_USAGE_REAL
+	var/delivered = 0
 	while(checked < total && length(lane.jobs))
 		jobs = lane.jobs
 		if(lane.cursor > length(jobs))
@@ -323,11 +369,26 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 		if(!answered)
 			lane.cursor++
 		else
-			jobs.Cut(lane.cursor, lane.cursor + 1)
-			if(!length(jobs))
-				lane.jobs = null
+			rel_take(lane, nameof(lane.jobs), J)
+			var/deliver_started = TICK_USAGE_REAL
 			io_deliver(lane, K, J, raw)
+			var/deliver_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - deliver_started)
+			if(deliver_ms >= IO_SLOW_DELIVERY_MS)
+				lane.slow_deliveries++
+				var/what = "[K.name] job [J.id] -> [J.on_done]"
+				if(deliver_ms > lane.slow_ms_max)
+					lane.slow_ms_max = deliver_ms
+					lane.slow_what = what
+				log_world("IO_SLOW: delivering [what] took [round(deliver_ms, 0.1)] ms (decode and the owner's callback; this pass held back [lane.poll_held] time(s) so far, [length(lane.jobs)] job(s) still pending)")
+			spent(J)
+			delivered++
 		if(Kernel?.processing && TICK_USAGE >= Kernel.current_ticklimit)
+			lane.poll_cut++
+			break
+		// A delivery runs its owner's callback (a baked shape is copied into the resource cache: tens of ms seen): the pass stops once it has spent its own share, the cursor
+		// keeps the place and the next tick goes on. At least one job is checked a pass.
+		if(delivered && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= IO_POLL_BUDGET_MS)
+			lane.poll_cut++
 			break
 	if(lane.cursor > length(lane.jobs))
 		lane.cursor = 1
@@ -347,7 +408,7 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 		return
 	var/datum/E = null
 	if(J.owner_h)
-		E = resolve_token(J.owner_h) // the IO lane keeps its own queue and a deletion-safe handle to the job owner
+		E = handle_get(J.owner_h) // the IO lane keeps its own queue and a deletion-safe handle to the job owner
 		if(!E)
 			lane.count_stat(K, IO_STAT_DROPPED)
 			log_qdel("IO: dropped [K.name] callback [J.on_done]: its owner was deleted")
@@ -363,7 +424,7 @@ GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 	try
 		deferred_guarded_call(E, J.on_done, call_args)
 	catch(var/exception/e)
-		dq_report_caught(e, "io [K.name] callback [J.on_done] on [E]")
+		report_caught_exception(e, "io [K.name] callback [J.on_done] on [E]")
 
 /// Per backend: started, completed, errors, dropped, pending, queued and latency.
 /proc/io_diagnostics()

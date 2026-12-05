@@ -223,7 +223,7 @@ CAPABILITIES(/atom/movable/screen/alert/leash_pet)
 	leash_linked(new_pet, new_holder)
 	act_message(new_pet, new_holder, MSG_SELF(span_danger("The leash clicks onto your collar!")), MSG_OTHERS(span_danger("%T% puts a leash on %U%!")))
 	to_chat(new_pet, span_userdanger("You have been leashed!"))
-	to_chat(new_pet, span_danger("(You can use OOC escape to detach the leash)"))
+	to_chat(new_pet, span_danger("(You can use OOC escape to detach the leash)"), type = MESSAGE_TYPE_INFO)
 	return TRUE
 
 //Called when the leash is used in hand

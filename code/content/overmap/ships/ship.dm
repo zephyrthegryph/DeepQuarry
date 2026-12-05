@@ -233,9 +233,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 /// The vector overlay points along the heading while under way, and rests (pointing south) when still.
 /obj/effect/overmap/visitable/ship/proc/look_effect_vector(heading)
 	if(isnull(heading))
-		vector_overlay().dir = SOUTH
+		vector_overlay().set_dir(SOUTH)
 		return
-	vector_overlay().dir = NORTH
+	vector_overlay().set_dir(NORTH)
 	vector_overlay().transform = matrix().Turn(heading)
 
 /// The look is the one writer of the heading: set_dir() keeps every other caller facing north.
@@ -341,7 +341,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 /obj/effect/overmap/visitable/ship/proc/get_people_in_ship()
 	. = list()
 	for(var/mapz in map_z)
-		var/list/thatz = GLOB.players_by_zlevel[mapz]
+		var/list/thatz = slot_datums(GLOB.players_by_zlevel[mapz])
 		. += thatz
 
 /obj/effect/overmap/visitable/ship/hear_talk(mob/talker, list/message_pieces, verb)
@@ -351,12 +351,12 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	for(var/mob/M as anything in listeners)
 		M.hear_say(message_pieces, verb, FALSE, talker)
 
-/obj/effect/overmap/visitable/ship/show_message(msg, type, alt, alt_type)
+/obj/effect/overmap/visitable/ship/show_message(msg, type, alt, alt_type, chat_type)
 	. = ..()
 
 	var/list/listeners = get_people_in_ship()
 	for(var/mob/M as anything in listeners)
-		M.show_message(msg, type, alt, alt_type)
+		M.show_message(msg, type, alt, alt_type, chat_type)
 
 /obj/effect/overmap/visitable/ship/see_emote(source, message, m_type)
 	. = ..()

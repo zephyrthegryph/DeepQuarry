@@ -6,7 +6,7 @@
 
 // ---- Mind: show_memory (player-facing memory viewer) ----------------------
 
-/datum/mind/proc/dq_open_memory_panel(mob/recipient)
+/datum/mind/proc/open_memory_panel(mob/recipient)
 	if(!recipient)
 		return
 	var/datum/mind_memory_panel/panel = new(src, recipient)
@@ -24,7 +24,8 @@
 CAPABILITIES(/datum/mind_memory_panel)
 	ref_one(nameof(source))
 	ref_one(nameof(recipient))
-	interface("MindMemory", title = "Memory", state = nameof(GLOB.tgui_always_state))
+	interface("MindMemory", title = "Notes", state = nameof(GLOB.tgui_always_state))
+	op("add_note", ui_act("add_note"), needs(req(PROC_REF(req_own_memory))), asks(/datum/prompt/text, fields = list("title" = "Add Note", "question" = "Add a note, stored for this round only.", "max_len" = MAX_MESSAGE_LEN, "multiline" = TRUE, "timeout" = 0), step = "note"), then(PROC_REF(ui_act_add_note)))
 	ui_shape(name = any, memory = bool(), ambitions = bool(), objectives = list_of())
 
 /datum/mind_memory_panel/ui_prepare(mob/user, datum/tgui/ui)
@@ -46,12 +47,24 @@ CAPABILITIES(/datum/mind_memory_panel)
 	data["objectives"] = objectives
 	return data
 
+/// Requirement: the notes are the viewer's own.
+/datum/mind_memory_panel/proc/req_own_memory(datum/act/op/A)
+	return (A.actor == recipient() && source()) ? null : MSG(req_silent)
+
+/// Add Note: the answered text joins the round's notes (the memory the antagonist panels also write to).
+/datum/mind_memory_panel/proc/ui_act_add_note(datum/act/op/A)
+	var/note = sanitize(A.step_value("note"))
+	if(!note)
+		return OP_REFUSED
+	source().store_memory(note)
+	return OP_OK
+
 /datum/mind/show_memory(mob/recipient)
-	dq_open_memory_panel(recipient)
+	open_memory_panel(recipient)
 
 // ---- Tag Menu (admin tagged-datums list) ---------------------------------
 
-/datum/admins/proc/dq_open_tag_menu(mob/user)
+/datum/admins/proc/open_tag_menu(mob/user)
 	if(!user)
 		return
 	var/datum/tag_menu_panel/panel = new(src)
@@ -67,6 +80,7 @@ CAPABILITIES(/datum/mind_memory_panel)
 CAPABILITIES(/datum/tag_menu_panel)
 	ref_one(nameof(holder))
 	interface("TagMenu", title = "Tag Menu", rights = R_ADMIN)
+	ui_shape(entries = list_of(row(index = int(), ref = num(), name = schema_text(), type = schema_text(), area_coord = schema_text(), health = schema_text(), is_marked = bool())))
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("untag", ui_act("untag", arg("ref", schema_text(4096))), then(PROC_REF(ui_act_untag)))
 	op("mark", ui_act("mark", arg("ref", schema_text(4096))), then(PROC_REF(ui_act_mark)))
@@ -95,7 +109,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 			health_info = "Vitality: [round(L.vitality() * 100)]%"
 		rows += list(list(
 			"index" = index,
-			"ref" = ref_token(d),
+			"ref" = handle_of(d),
 			"name" = "[d]",
 			"type" = "[d.type]",
 			"area_coord" = area_coord,
@@ -157,41 +171,41 @@ CAPABILITIES(/datum/tag_menu_panel)
 
 // ---- ToRban list ---------------------------------------------------------
 
-/datum/dq_torban_panel
+/datum/torban_panel
 	var/list/addresses
 
-/datum/dq_torban_panel/New(list/addr)
+/datum/torban_panel/New(list/addr)
 	..()
 	addresses = addr || list()
 
-CAPABILITIES(/datum/dq_torban_panel)
+CAPABILITIES(/datum/torban_panel)
 	interface("TorbanList", title = "Torban", rights = R_ADMIN|R_SERVER)
 	ui_shape(addresses = bool())
 
-/// /datum/dq_torban_panel's window data.
-/datum/dq_torban_panel/ui_data(datum/act/eval/A)
+/// /datum/torban_panel's window data.
+/datum/torban_panel/ui_data(datum/act/eval/A)
 	return list("addresses" = addresses || list())
 
 // ---- Admin Investigate log viewer ----------------------------------------
 
-/datum/dq_investigate_panel
+/datum/investigate_panel
 	var/subject = ""
 	var/log_text = ""
 
-/datum/dq_investigate_panel/New(subj, text)
+/datum/investigate_panel/New(subj, text)
 	..()
 	subject = subj
 	log_text = text
 
-CAPABILITIES(/datum/dq_investigate_panel)
+CAPABILITIES(/datum/investigate_panel)
 	interface("InvestigateLog", rights = R_ADMIN|R_MOD|R_SERVER)
 	ui_shape(subject = schema_text(), log_text = schema_text())
 
-/datum/dq_investigate_panel/ui_title(mob/user)
+/datum/investigate_panel/ui_title(mob/user)
 	return "Investigate: [subject]"
 
-/// /datum/dq_investigate_panel's window data.
-/datum/dq_investigate_panel/ui_data(datum/act/eval/A)
+/// /datum/investigate_panel's window data.
+/datum/investigate_panel/ui_data(datum/act/eval/A)
 	return list(
 		"subject" = subject,
 		"log_text" = log_text,
@@ -199,7 +213,7 @@ CAPABILITIES(/datum/dq_investigate_panel)
 
 // ---- NewBan Unban panel --------------------------------------------------
 
-/datum/admins/proc/dq_open_unban_panel(mob/user)
+/datum/admins/proc/open_unban_panel(mob/user)
 	if(!user)
 		return
 	var/datum/unban_panel/panel = new(src)
@@ -217,6 +231,7 @@ CAPABILITIES(/datum/dq_investigate_panel)
 CAPABILITIES(/datum/unban_panel)
 	ref_one(nameof(holder))
 	interface("UnbanPanel", title = "Unban", rights = R_ADMIN)
+	ui_shape(bans = list_of(row(key_id = schema_text(), key = schema_text(), id = schema_text(), ip = schema_text(), reason = schema_text(), by = schema_text(), expiry = schema_text())), count = int())
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("unban", ui_act("unban", arg("key_id", schema_text(4096))), then(PROC_REF(ui_act_unban)))
 	op("edit", ui_act("edit", arg("key_id", schema_text(4096))), then(PROC_REF(ui_act_edit)))
@@ -306,17 +321,17 @@ CAPABILITIES(/datum/unban_panel)
 
 // ---- Job-Ban Panel (admin) ----------------------------------------------
 
-/// Open panels: "holder-target" key -> the panel's ref_token (a panel deleted elsewhere stops resolving).
-GLOBAL_LIST_EMPTY(dq_jobban_panels)
+/// Open panels: "holder-target" key -> the panel's handle (a panel deleted elsewhere stops resolving).
+GLOBAL_LIST_EMPTY(jobban_panels)
 
-/datum/admins/proc/dq_open_jobban_panel(mob/target)
+/datum/admins/proc/open_jobban_panel(mob/target)
 	if(!owner()?.mob || !target)
 		return
-	var/key = "[ref_token(src)]-[ref_token(target)]"
-	var/datum/jobban_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_jobban_panels, key))
+	var/key = "[handle_text(handle_of(src))]-[handle_text(handle_of(target))]"
+	var/datum/jobban_panel/panel = handle_get(LAZYACCESS(GLOB.jobban_panels, key))
 	if(!panel)
 		panel = new(src, target)
-		GLOB.dq_jobban_panels[key] = ref_token(panel)
+		GLOB.jobban_panels[key] = handle_of(panel)
 	panel.tgui_interact(owner().mob)
 
 /datum/jobban_panel
@@ -332,12 +347,13 @@ GLOBAL_LIST_EMPTY(dq_jobban_panels)
 /datum/jobban_panel/lifecycle_dematerialize()
 	..()
 	if(holder() && target())
-		GLOB.dq_jobban_panels -= "[ref_token(holder())]-[ref_token(target())]"
+		GLOB.jobban_panels -= "[handle_text(handle_of(holder()))]-[handle_text(handle_of(target()))]"
 
 CAPABILITIES(/datum/jobban_panel)
 	ref_one(nameof(holder))
 	ref_one(nameof(target))
 	interface("JobBanPanel", rights = R_ADMIN|R_MOD)
+	ui_shape(target_name = schema_text(), target_ref = num(), departments = list_of(row(title = schema_text(), color = schema_text(), dept_bantype = nullable(schema_text()), is_dept_banned = bool(), jobs = list_of(row(title = schema_text(), display = nullable(schema_text()), is_banned = bool())))))
 	op("toggle_job", ui_act("toggle_job", arg("title", schema_text(4096))), then(PROC_REF(ui_act_toggle_job)))
 	op("toggle_dept", ui_act("toggle_dept", arg("bantype", schema_text(4096))), then(PROC_REF(ui_act_toggle_dept)))
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
@@ -396,6 +412,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	for(var/title in get_dept_job_titles(dept_const))
 		jobs += list(list(
 			"title" = title,
+			"display" = null,
 			"is_banned" = !!jobban_isbanned(target(), title),
 		))
 	return list(
@@ -412,7 +429,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	if(!target())
 		return data
 	data["target_name"] = target().name
-	data["target_ref"] = ref_token(target())
+	data["target_ref"] = handle_of(target())
 	var/list/departments = list()
 	for(var/list/layout_entry in GLOB.jobban_dept_layout)
 		departments += list(build_dept_block(layout_entry["dept_const"], layout_entry["title"], layout_entry["dept_bantype"], layout_entry["color"]))
@@ -422,6 +439,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	for(var/title in GLOBAL_TABLE_GET(jobban_offmap_job_titles))
 		offmap_block_jobs += list(list(
 			"title" = title,
+			"display" = null,
 			"is_banned" = !!jobban_isbanned(target(), title),
 		))
 	departments += list(list(
@@ -437,6 +455,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	var/list/civ_jobs = civilian["jobs"]
 	civ_jobs += list(list(
 		"title" = JOB_INTERNAL_AFFAIRS_AGENT,
+		"display" = null,
 		"is_banned" = !!jobban_isbanned(target(), JOB_INTERNAL_AFFAIRS_AGENT),
 	))
 	civilian["jobs"] = civ_jobs
@@ -469,6 +488,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	for(var/entry in misc_roles)
 		misc_jobs += list(list(
 			"title" = entry,
+			"display" = null,
 			"is_banned" = !!jobban_isbanned(target(), entry),
 		))
 	departments += list(list(
@@ -492,7 +512,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	if(!ui_gate(A))
 		return FALSE
 	var/title = "[title_arg]"
-	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = title, "jobban4" = ref_token(target())))
+	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = title, "jobban4" = handle_of(target())))
 	return TRUE
 
 /datum/jobban_panel/proc/ui_act_toggle_dept(datum/act/op/A, bantype_arg)
@@ -500,7 +520,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	if(!ui_gate(A))
 		return FALSE
 	var/bantype = "[bantype_arg]"
-	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = bantype, "jobban4" = ref_token(target())))
+	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = bantype, "jobban4" = handle_of(target())))
 	return TRUE
 
 /datum/jobban_panel/proc/ui_act_refresh(datum/act/op/A)
@@ -510,26 +530,26 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 
 // ---- Vending log viewer --------------------------------------------------
 
-/datum/dq_vending_log_panel
+/datum/vending_log_panel
 	var/machine_name = ""
 	var/user_name = ""
 	var/list/entries
 
-/datum/dq_vending_log_panel/New(mach_name, viewer_name, list/log_entries)
+/datum/vending_log_panel/New(mach_name, viewer_name, list/log_entries)
 	..()
 	machine_name = mach_name
 	user_name = viewer_name
 	entries = log_entries || list()
 
-CAPABILITIES(/datum/dq_vending_log_panel)
+CAPABILITIES(/datum/vending_log_panel)
 	interface("VendingLog", state = nameof(GLOB.tgui_default_state))
 	ui_shape(machine_name = schema_text(), user_name = schema_text(), entries = list_of())
 
-/datum/dq_vending_log_panel/ui_title(mob/user)
+/datum/vending_log_panel/ui_title(mob/user)
 	return "[machine_name] Vending Log"
 
-/// /datum/dq_vending_log_panel's window data.
-/datum/dq_vending_log_panel/ui_data(datum/act/eval/A)
+/// /datum/vending_log_panel's window data.
+/datum/vending_log_panel/ui_data(datum/act/eval/A)
 	return list(
 		"machine_name" = machine_name,
 		"user_name" = user_name,
@@ -543,39 +563,40 @@ CAPABILITIES(/datum/dq_vending_log_panel)
 
 // ---- admin_verbs Delete Book (library admin) -----------------------------
 
-/datum/dq_delete_book_panel
+/datum/delete_book_panel
 	var/tmp/obj/machinery/librarycomp/our_comp
 	var/list/books
 	var/error_msg = ""
 
 
-/datum/dq_delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error)
+/datum/delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error)
 	..()
 	rel_set(src, nameof(our_comp), comp)
 	set_books(book_rows || list())
 	set_error_msg(error || "")
 
-CAPABILITIES(/datum/dq_delete_book_panel)
+CAPABILITIES(/datum/delete_book_panel)
 	ref_one(nameof(our_comp))
 	interface("DeleteBookPanel", title = "Delete Book", rights = R_ADMIN)
+	ui_shape(books = list_of(row(id = schema_text(), author = schema_text(), title = schema_text(), category = schema_text())), error = schema_text(), sort_by = schema_text())
 	op("sort", ui_act("sort", arg("by", schema_text(4096))), then(PROC_REF(ui_act_sort)))
 	op("order_by_id", ui_act("order_by_id"), then(PROC_REF(ui_act_order_by_id)))
 	op("delete", ui_act("delete", arg("id", schema_text(4096))), then(PROC_REF(ui_act_delete)))
 
-/// /datum/dq_delete_book_panel's window data.
-/datum/dq_delete_book_panel/ui_data(datum/act/eval/A)
+/// /datum/delete_book_panel's window data.
+/datum/delete_book_panel/ui_data(datum/act/eval/A)
 	return list(
 		"books" = books,
 		"error" = error_msg,
 		"sort_by" = our_comp() ? our_comp().sortby : "",
 	)
 
-/datum/dq_delete_book_panel/proc/ui_gate(datum/act/op/A)
+/datum/delete_book_panel/proc/ui_gate(datum/act/op/A)
 	if(!our_comp())
 		return FALSE
 	return TRUE
 
-/datum/dq_delete_book_panel/proc/ui_act_sort(datum/act/op/A, by_arg)
+/datum/delete_book_panel/proc/ui_act_sort(datum/act/op/A, by_arg)
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -584,7 +605,7 @@ CAPABILITIES(/datum/dq_delete_book_panel)
 	our_comp().tgui_act("sort", list("field" = by), ui, ui.state())
 	return TRUE
 
-/datum/dq_delete_book_panel/proc/ui_act_order_by_id(datum/act/op/A)
+/datum/delete_book_panel/proc/ui_act_order_by_id(datum/act/op/A)
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -592,7 +613,7 @@ CAPABILITIES(/datum/dq_delete_book_panel)
 	our_comp().tgui_act("orderbyid", list(), ui, ui.state())
 	return TRUE
 
-/datum/dq_delete_book_panel/proc/ui_act_delete(datum/act/op/A, id_arg)
+/datum/delete_book_panel/proc/ui_act_delete(datum/act/op/A, id_arg)
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -605,6 +626,7 @@ CAPABILITIES(/datum/dq_delete_book_panel)
 
 CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	interface("SyndicateBeacon", title = "Ominous Beacon", state = nameof(GLOB.tgui_default_state))
+	ui_shape(temp = schema_text(), selfdestructing = bool(), charges = int(), recognized = bool(), connection_severed = bool(), user_ref = nullable(num()), user_name = schema_text(), honorific = schema_text())
 	without("ui_open")
 	op("transfer_supplies", ui_act("transfer_supplies", arg("mob_ref", schema_ref(/mob))), then(PROC_REF(ui_act_transfer_supplies)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT), ungated(), label("Use"), then(PROC_REF(interaction_use)))
@@ -626,7 +648,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	if(ui_viewer_fact(user, "person_console"))
 		data["recognized"] = !!is_special_character(user)
 		data["connection_severed"] = (charges < 1) && !is_special_character(user)
-		data["user_ref"] = ref_token(user)
+		data["user_ref"] = handle_of(user)
 		data["user_name"] = user.name
 		var/honorific = "Mr."
 		if(user.gender == FEMALE)
@@ -635,7 +657,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	else
 		data["recognized"] = FALSE
 		data["connection_severed"] = TRUE
-		data["user_ref"] = ""
+		data["user_ref"] = null
 		data["user_name"] = ""
 		data["honorific"] = ""
 	return data
@@ -669,7 +691,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	return recipient
 
 /// The our_comp this refers to (a relation view: null once that is deleted).
-/datum/dq_delete_book_panel/proc/our_comp() as /obj/machinery/librarycomp
+/datum/delete_book_panel/proc/our_comp() as /obj/machinery/librarycomp
 	return our_comp
 
 /// The holder this refers to (a relation view: null once that is deleted).

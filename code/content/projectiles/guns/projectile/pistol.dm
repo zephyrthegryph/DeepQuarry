@@ -21,10 +21,10 @@
 	magazine_type = /obj/item/ammo_magazine/m45/rubber
 
 CAPABILITIES(/obj/item/gun/projectile/colt/detective)
-	op("rename", menu(), label("Name Gun"), needs(carried()),
+	op("rename", item(/obj/item/pen), label("Name Gun"), needs(carried()),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name the gun?", "title" = "Rename Gun", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "name"),
 		then(PROC_REF(det_colt_verb_rename)))
-	op("reskin", menu(), label("Resprite gun"), needs(carried()),
+	op("reskin", menu(button = "Resprite gun"), label("Resprite gun"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("question" = "Choose your sprite!", "title" = "Resprite Gun", "choices" = computed(PROC_REF(reskin_choices)), "timeout" = 0), step = "sprite"),
 		then(PROC_REF(det_colt_verb_reskin)))
 

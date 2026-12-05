@@ -24,6 +24,7 @@ MSG_DEF(body_scanner/buffered, "You store %T% in your multitool's buffer.", "")
 #define BODY_SCAN_LIGHT_POWER 2
 
 /obj/machinery/bodyscanner
+	desc = "A scanner a patient lies in for a full scan of their body, read on its console."
 	locked = null
 	name = "Body Scanner"
 	icon = 'icons/obj/Cryogenic2.dmi'
@@ -31,7 +32,7 @@ MSG_DEF(body_scanner/buffered, "You store %T% in your multitool's buffer.", "")
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = /obj/item/circuitboard/body_scanner
+	circuit = VARIANT(/obj/item/circuitboard/body_scanner)
 	use_power = USE_POWER_IDLE
 	var/obj/machinery/body_scanconsole/console
 	var/scan_level = SCANNABLE_DIFFICULT //By default, we start with level 2 scanning level.
@@ -55,6 +56,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	on_notice(/datum/notice/pod_left, then(PROC_REF(scan)))
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(scan)))
 	interface("BodyScanner", title = "Body Scanner")
+	ui_shape(occupied = bool(), occupant = nullable(row(name = schema_text(), species = schema_text(), stat = int(), fakedeath = bool(), healthBand = enum(list("uninjured", "minor", "moderate", "severe", "critical")), hasVirus = int(), paralysisSeconds = num(), hasBorer = bool(), colourblind = nullable(int()), reagents = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), ingested = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), blind = int(), nearsighted = bool(), brokenspine = int(), livingPrey = int(), humanPrey = int(), objectPrey = int(), weight = num(), husked = bool(), hasWithdrawl = bool(), hasAllergens = bool(), allergens = nullable(list_of(schema_text())), diagnosis = diagnosis_report(), worstFinding = enum(list("uninjured", "minor", "moderate", "severe", "critical"))))) // occupant is null while nobody is scanned
 	op("ejectify", ui_act("ejectify"), then(PROC_REF(eject_from_window)), logs(LOG_GAME))
 	op("print_p", ui_act("print_p"), then(PROC_REF(print_report)))
 	default_parts()
@@ -90,9 +92,9 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 /obj/machinery/bodyscanner/ui_data(datum/act/eval/A)
 	// qualitative scanner output. The old block dumped exact
 	// damage numbers and every affliction's name; the new builder
-	// returns qualitative bands plus DQ scanner-audience findings.
+	// returns qualitative bands plus FluffStation scanner-audience findings.
 	// Implementation lives in code/modules/medical/bodyscanner/.
-	return dq_build_tgui_data()
+	return build_tgui_data()
 
 /// The window's print button: a sheet with the scan, registered as contract evidence when a person was scanned.
 /obj/machinery/bodyscanner/proc/print_report(datum/act/op/A)
@@ -181,7 +183,8 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 			dat += "[capitalize(E.name)]: unknown body present."
 	for(var/obj/item/organ/internal/malignant/M in occupant.internal_organ_list())
 		var/obj/item/organ/external/parent = LAZYACCESS(occupant.organs_by_name, M.parent_organ)
-		dat += span_red("Unknown anatomy detected[parent ? " in the [parent.name]" : ""]!")
+		var/growth = istype(M, /obj/item/organ/internal/malignant/tumor) ? "Abnormal tissue mass" : istype(M, /obj/item/organ/internal/malignant/parasite) ? "Parasitic organism" : "Unidentified growth"
+		dat += span_red("[growth] detected[parent ? " in the [parent.name]" : ""], surgical removal indicated!")
 	for(var/organ_tag in occupant.species.has_organ)
 		if(!occupant.organ_in(organ_tag))
 			var/obj/item/organ/O = occupant.species.has_organ[organ_tag]
@@ -192,7 +195,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 		dat += span_red("Retinal misalignment detected.")
 	for(var/addic in occupant.get_all_addictions())
 		var/level = occupant.get_addiction_to_reagent(addic)
-		if(level > 0 && level < 80)
+		if(level > 0 && level < 80 && !occupant.reading_hidden(HIDE_SYMPTOM_SUPPRESSION))
 			var/datum/reagent/R = SSchemistry.ready().chemical_reagents[addic]
 			dat += span_red("Experiencing withdrawal symptoms: [R.name]")
 			break
@@ -215,7 +218,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	incoming["livingPrey"] = livingprey
 	incoming["humanPrey"] = humanprey
 	incoming["objectPrey"] = objectprey
-	incoming["weight"] = sparse_get_or(H, weight, DEFAULT_MOB_WEIGHT)
+	incoming["weight"] = STATE_GET(H, bodyweight, weight)
 
 	return incoming
 
@@ -257,13 +260,14 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 
 //Body Scan Console
 /obj/machinery/body_scanconsole
+	desc = "The console of the body scanner: it shows the scan of the patient lying in it."
 	name = "Body Scanner Console"
 	icon = 'icons/obj/Cryogenic2.dmi'
 	icon_state = "scanner_terminal_off"
 	dir = 8
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/scanner_console
+	circuit = VARIANT(/obj/item/circuitboard/scanner_console)
 	var/obj/machinery/bodyscanner/scanner
 	/// The reading its scanner last showed (the scanner's scan_ratio, mirrored by scan()).
 	var/scan_ratio = BODY_SCAN_EMPTY
@@ -274,6 +278,7 @@ CAPABILITIES(/obj/machinery/body_scanconsole)
 	machine_basics(repair = NONE)
 	paired_console(/obj/machinery/bodyscanner, nameof(scanner), faces = TRUE)
 	interface("BodyScanner", title = "Body Scanner", forwards = nameof(scanner))
+	ui_shape(occupied = bool(), occupant = nullable(row(name = schema_text(), species = schema_text(), stat = int(), fakedeath = bool(), healthBand = enum(list("uninjured", "minor", "moderate", "severe", "critical")), hasVirus = int(), paralysisSeconds = num(), hasBorer = bool(), colourblind = nullable(int()), reagents = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), ingested = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), blind = int(), nearsighted = bool(), brokenspine = int(), livingPrey = int(), humanPrey = int(), objectPrey = int(), weight = num(), husked = bool(), hasWithdrawl = bool(), hasAllergens = bool(), allergens = nullable(list_of(schema_text())), diagnosis = diagnosis_report(), worstFinding = enum(list("uninjured", "minor", "moderate", "severe", "critical"))))) // the scanner's data, forwarded
 	extend("ui_open", binds(item(/obj/item)), needs(req_paired(nameof(scanner)), req(PROC_REF(scanner_panel_closed))))
 	op("link_scanner", tool(TOOL_MULTITOOL), label("Link"), wait(0), then(PROC_REF(multitool_link)))
 

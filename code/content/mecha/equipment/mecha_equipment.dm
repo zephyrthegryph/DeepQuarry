@@ -260,7 +260,7 @@ MSG_DEF_SELF(mecha/weapon_needs_combat, "Only a combat exosuit can mount a weapo
 			if(EQUIP_SPECIAL)
 				rel_remove(chassis, nameof(chassis.special_equipment), src)
 			// ition begin: MICROMECHS
-			if(EQUIP_MICRO_UTILITY)//CHOMPstation edit - This was improperly named bugging detaching on my equipment fix.
+			if(EQUIP_MICRO_UTILITY)
 				rel_remove(chassis, nameof(chassis.micro_utility_equipment), src)
 			if(EQUIP_MICRO_WEAPON)
 				rel_remove(chassis, nameof(chassis.micro_weapon_equipment), src)
@@ -283,10 +283,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment)
 	update_equip_info()
 	return
 
-/obj/item/mecha_parts/mecha_equipment/proc/occupant_message(message)
+/obj/item/mecha_parts/mecha_equipment/proc/occupant_message(message, chat_type)
 	if(chassis)
 		var/mob/living/_tmp_occ_3 = chassis?.slot_item(MECHA_SLOT_PILOT)
-		chassis.occupant_message("[icon2html(src, _tmp_occ_3?.client)] [message]")
+		chassis.occupant_message("[icon2html(src, _tmp_occ_3?.client)] [message]", chat_type)
 	return
 
 /obj/item/mecha_parts/mecha_equipment/proc/mecha_log_message(message)

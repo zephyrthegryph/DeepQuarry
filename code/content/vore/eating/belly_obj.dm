@@ -365,12 +365,12 @@ CAPABILITIES(/obj/belly)
 	if(owner && istype(owner.loc,/turf/simulated) && !cycle_sloshed && reagents.total_volume > 0)
 		var/S = pick(GLOB.slosh)
 		if(S)
-			playsound(owner.loc, S, sound_volume * (reagents.total_volume / 100), FALSE, frequency = noise_freq, preference = /datum/preference/toggle/digestion_noises)
+			playsound(owner.loc, S, sound_volume * (reagents.total_volume / 100), FALSE, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 			cycle_sloshed = TRUE
-	if(dq_get_belly_cycles(thing)) // Reset only a count that exists: no component per eaten thing.
-		dq_set_belly_cycles(thing, 0) //reset cycle count
-	if(istype(thing, /mob/observer)) //Ports CHOMPStation PR#3072
-		if(desc) //Ports CHOMPStation PR#4772
+	if(get_belly_cycles(thing)) // Reset only a count that exists: no component per eaten thing.
+		assign_belly_cycles(thing, 0) //reset cycle count
+	if(istype(thing, /mob/observer))
+		if(desc)
 			//Allow ghosts see where they are if they're still getting squished along inside.
 			to_chat(thing, span_vnotice(span_bold("[belly_format_string(desc, thing)]")))
 
@@ -380,7 +380,7 @@ CAPABILITIES(/obj/belly)
 		return //Someone getting reformed most likely (And if not, uh... shouldn't happen anyways?)
 
 	//Generic entered message
-	if(!sparse_get_or(owner, mute_entry, FALSE) && entrance_logs)
+	if(!STATE_GET(owner, living_misc, mute_entry) && entrance_logs)
 		if(!istype(thing, /mob/observer))	//Don't have ghosts announce they're reentering the belly on death
 			if(ELAPSED(src, last_transfer_log, CLOCK_WORLD) > ENTRY_MESSAGE_INTERVAL)
 				STAMP(src, last_transfer_log, CLOCK_WORLD)
@@ -402,7 +402,7 @@ CAPABILITIES(/obj/belly)
 		if(special_entrance_sound) // Custom sound set by mob's init_vore or ingame varedits.
 			soundfile = special_entrance_sound
 		if(soundfile)
-			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, preference = /datum/preference/toggle/eating_noises, volume_channel = VOLUME_CHANNEL_VORE)
+			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 			recent_sound = TRUE
 
 	if(reagents.total_volume >= 5 && !isliving(thing) && (item_digest_mode == IM_DIGEST || item_digest_mode == IM_DIGEST_PARALLEL))
@@ -532,7 +532,7 @@ CAPABILITIES(/obj/belly)
 		else
 			soundfile = GLOB.fancy_release_sounds[release_sound]
 		if(soundfile)
-			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, preference = /datum/preference/toggle/eating_noises, volume_channel = VOLUME_CHANNEL_VORE)
+			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 
 	return count
 
@@ -553,16 +553,16 @@ CAPABILITIES(/obj/belly)
 		p.undo_prey_takeover(FALSE)
 		return 0
 	for(var/mob/living/L in contents_of(M))
-		sparse_set_or(L, muffled, FALSE, FALSE)
+		STATE_SET(L, mob_misc, muffled, FALSE)
 		L.set_forced_psay(FALSE)
 
 	for(var/obj/item/holder/H in contents_of(M))
-		sparse_set_or(H.held_mob, muffled, FALSE, FALSE)
+		STATE_SET(H.held_mob, mob_misc, muffled, FALSE)
 		H.held_mob.set_forced_psay(FALSE)
 
 	if(isliving(M))
 		var/mob/living/slip = M
-		cooldown_start(slip, slip_protect, 2.5 SECONDS) // This is to prevent slipping back into your pred if they stand on soap or something.
+		STATE_SET(slip, cooldowns, slip_protect, world.time + (2.5 SECONDS)) // This is to prevent slipping back into your pred if they stand on soap or something.
 	//Place them into our drop_location
 	belly_release_to(M, drop_location())
 	rel_remove(src, nameof(items_preserved), M)
@@ -573,8 +573,8 @@ CAPABILITIES(/obj/belly)
 		var/mob/living/OW = owner
 		if(ML.client)
 			ML.stop_sound_channel(CHANNEL_PREYLOOP) //Stop the internal loop, it'll restart if the isbelly check on next tick anyway
-		if(sparse_get_or(ML, muffled, FALSE))
-			sparse_set_or(ML, muffled, FALSE, FALSE)
+		if(STATE_GET(ML, mob_misc, muffled))
+			STATE_SET(ML, mob_misc, muffled, FALSE)
 		if(mob_rules_of(ML).forced_psay)
 			ML.set_forced_psay(FALSE)
 		if(ML.absorbed)
@@ -618,7 +618,7 @@ CAPABILITIES(/obj/belly)
 		else
 			soundfile = GLOB.fancy_release_sounds[release_sound]
 		if(soundfile)
-			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, preference = /datum/preference/toggle/eating_noises, volume_channel = VOLUME_CHANNEL_VORE)
+			playsound(src, soundfile, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 
 	if(!owner.ckey && escape_stun)
 		owner.status_at_least(STAT_WEAKENED, escape_stun)
@@ -764,7 +764,7 @@ CAPABILITIES(/obj/belly)
 				view.remove_language(LANGUAGE_ROBOT_TALK)
 				rel_take(R, nameof(R.mmi))
 		else if(!R.shell) // Shells don't have brainmobs in their MMIs.
-			to_chat(R, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."))
+			to_chat(R, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."), type = MESSAGE_TYPE_WARNING)
 		if(R.shell) // Let the standard procedure for shells handle this.
 			dissolved(R, M)
 			return
@@ -925,8 +925,8 @@ CAPABILITIES(/obj/belly)
 /obj/belly/proc/transfer_contents(atom/movable/content, obj/belly/target, silent = FALSE)
 	if(!(content?.loc == src) || !istype(target))
 		return
-	if(dq_get_belly_cycles(content)) // Reset only a count that exists: no component per eaten thing.
-		dq_set_belly_cycles(content, 0)
+	if(get_belly_cycles(content)) // Reset only a count that exists: no component per eaten thing.
+		assign_belly_cycles(content, 0)
 	var/old_entrance_logs = target.entrance_logs
 	if(silent)
 		target.set_entrance_logs(FALSE)
@@ -971,7 +971,7 @@ CAPABILITIES(/obj/belly)
 
 //Autotransfer callback
 /obj/belly/proc/check_autotransfer(atom/movable/prey, list/transfer_locations)
-	if(!(prey in contents) || !sparse_get_or(prey, autotransferable, TRUE))
+	if(!(prey in contents) || !STATE_PEEK(prey, movable_misc, autotransferable))
 		return FALSE
 	var/obj/belly/dest_belly
 	if(length(transfer_locations["secondary"]))
@@ -987,8 +987,8 @@ CAPABILITIES(/obj/belly)
 			if(isitem(prey) && autotransfer_filter(prey, autotransfer_whitelist_items, autotransfer_blacklist_items))
 				dest_belly = pick(transfer_locations["primary"])
 	if(!dest_belly) // Didn't transfer, so wait before retrying
-		if(dq_get_belly_cycles(prey)) // Reset only a count that exists: no component per eaten thing.
-			dq_set_belly_cycles(prey, 0)
+		if(get_belly_cycles(prey)) // Reset only a count that exists: no component per eaten thing.
+			assign_belly_cycles(prey, 0)
 		return FALSE
 	if(ismob(prey))
 		var/autotransfer_owner_message
@@ -1174,22 +1174,19 @@ CAPABILITIES(/obj/belly)
 	if(istype(O, /obj/item/ore))
 		var/obj/item/ore/ore = O
 		for(var/obj/item/ore_chunk/C in contents)
-			C.stored_ore[ore.material]++
+			C.set_stored_ore_at(ore.material, C.stored_ore[ore.material] + 1)
 			return TRUE
 		var/obj/item/ore_chunk/newchunk = new /obj/item/ore_chunk(src)
-		newchunk.stored_ore[ore.material]++
+		newchunk.set_stored_ore_at(ore.material, newchunk.stored_ore[ore.material] + 1)
 		return TRUE
 	else
 		var/list/modified_mats = list()
-		var/trash = 1
-		if(istype(O,/obj/item/trash))
-			trash = 5
-		if(istype(O,/obj/item/stack))
-			var/obj/item/stack/S = O
-			trash = S.amount
+		var/units = breakdown_units(O)
 		var/list/item_matter = O.material_totals()
 		for(var/mat in item_matter)
-			modified_mats[mat] = item_matter[mat] * trash
+			modified_mats[mat] = item_matter[mat] * units
+		if(GLOB.fab_trace)
+			log_world("FAB: [src] digested [O] ([units] unit\s) into debris: [fab_matter_text(item_matter, units)]")
 		for(var/obj/item/debris_pack/digested/D in contents)
 			D.add_materials(modified_mats)
 			if(O.w_class > D.w_class)

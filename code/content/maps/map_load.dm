@@ -73,6 +73,8 @@ GLOBAL_DATUM(map_load_active, /datum/map_load)
 	var/datum/parsed_map/parsed
 	/// The parsed map new_z loads copy from (GLOB.cached_maps), while it is still being parsed and cached.
 	var/datum/parsed_map/source
+	/// A parse this load made for itself and no template or cache keeps (a working copy of the cached map): deleted when the load is over.
+	var/datum/parsed_map/scratch
 	var/cache_key
 	var/datum/atom_init_job/init_job
 	var/list/init_ctx
@@ -82,7 +84,8 @@ CAPABILITIES(/datum/map_load)
 	ref_one(nameof(template), /datum/map_template)
 	ref_one(nameof(parsed), /datum/parsed_map)
 	ref_one(nameof(source), /datum/parsed_map)
-	ref_one(nameof(init_job), /datum/atom_init_job)
+	owns_one(nameof(scratch), /datum/parsed_map)
+	owns_one(nameof(init_job), /datum/atom_init_job)
 
 /datum/map_load/New(datum/map_template/template, mode, centered, turf/at, then, datum/then_owner, list/then_with)
 	rel_set(src, nameof(template), template)
@@ -132,11 +135,15 @@ CAPABILITIES(/datum/map_load)
 	if(!GLOB.map_load_active && map_load_queue_length())
 		var/datum/map_load/next = map_load_queue_next() // out of the queue, not disposed: start_job() makes it the active load
 		next.start_job()
+	var/datum/map_template/owner_template = template
+	if(istype(owner_template) && !QDELETED(owner_template))
+		rel_remove(owner_template, nameof(owner_template.loads), src) // last: the template owns the load, and this is its end
 
 /// Drops what the finished load held.
 /datum/map_load/proc/release()
 	rel_clear(src, nameof(parsed))
 	rel_clear(src, nameof(source))
+	rel_clear(src, nameof(scratch))
 	rel_clear(src, nameof(init_job))
 	init_ctx = null
 
@@ -166,7 +173,7 @@ CAPABILITIES(/datum/map_load)
 			if(MAP_LOAD_POST)
 				more = do_post(T)
 	catch(var/exception/e)
-		dq_report_caught(e, "map load ([T.name], phase [phase])")
+		report_caught_exception(e, "map load ([T.name], phase [phase])")
 		return abandon()
 	return more
 
@@ -180,11 +187,17 @@ CAPABILITIES(/datum/map_load)
 		var/datum/map_template/T = template
 		T?.init_bounds_end(init_ctx)
 	result = FALSE
+	if(mode == MAP_LOAD_NEW_Z && new_z && SSatoms.is_initialized() != INITIALIZATION_INSSATOMS)
+		// A level that never got its template still has its uninitialized turfs: they initialize now, in one go.
+		SSatoms.InitializeAtoms(uninitialized_z_turfs(null))
 	release()
 	return JOB_DONE
 
 /// PREPARE: where it goes and what gets in the way.
 /datum/map_load/proc/do_prepare(datum/map_template/T, sync)
+	// The world's size is fixed after boot (world_size.dm): a template that does not fit is refused before it allocates anything.
+	if(!world_size_admits(T))
+		return abandon()
 	started_at = REALTIMEOFDAY
 	if(mode == MAP_LOAD_AT)
 		var/turf/origin = locate(origin_x, origin_y, origin_z)
@@ -205,11 +218,16 @@ CAPABILITIES(/datum/map_load)
 		// Accept cached maps, but don't save them automatically - we don't want
 		// ruins clogging up memory for the whole round.
 		var/datum/parsed_map/P = T.parsed_map
+		var/made = FALSE
 		if(!P)
-			P = new /datum/parsed_map()
+			P = new /datum/parsed_map/working()
+			made = TRUE
 		rel_set(src, nameof(parsed), P)
 		rel_set(src, nameof(source), P)
-		rel_set(T, nameof(T.parsed_map), T.keep_cached_map ? P : null)
+		if(made && !T.keep_cached_map)
+			rel_set(src, nameof(scratch), P) // nobody keeps it: it goes with the load
+		else
+			rel_set(T, nameof(T.parsed_map), T.keep_cached_map ? P : null)
 		phase = P.bounds ? MAP_LOAD_CACHE : MAP_LOAD_PARSE
 		if(phase == MAP_LOAD_PARSE)
 			P.parse_begin(file(T.mappath), -INFINITY, INFINITY, -INFINITY, INFINITY, -INFINITY, INFINITY, FALSE)
@@ -228,12 +246,15 @@ CAPABILITIES(/datum/map_load)
 	// A freshly allocated template z is an independent level unless its own
 	// map_data landmarks explicitly describe a multiz stack. While old_top_z
 	// was the top of the world, HasAbove(old_top_z) masked any stale TRUE entry
-	// in GLOB.z_levels. Growing world.maxz would otherwise activate that latent
+	// in the level map. Growing world.maxz would otherwise activate that latent
 	// edge and vertically join an unrelated shuttle/sector z to this template.
-	if(length(GLOB.z_levels) < old_top_z)
-		GLOB.z_levels.len = old_top_z
-	GLOB.z_levels[old_top_z] = FALSE
+	SSmapping.link_level_up(old_top_z, FALSE)
+	// The builtin makes every turf of the level in this one call: they wait for the chunked init (finish_place()) instead of
+	// initializing inside it, where a full-size level held the world for ten seconds with no chance to yield.
+	var/grow_source = "new z [REF(src)]"
+	SSatoms.map_loader_begin(grow_source)
 	new_z = world.increment_max_z()
+	SSatoms.map_loader_stop(grow_source)
 	timing_inc_z = REALTIMEOFDAY
 	place_x = x
 	place_y = y
@@ -271,7 +292,12 @@ CAPABILITIES(/datum/map_load)
 		if(!(cache_key in GLOB.cached_maps))
 			GLOB.cached_maps[cache_key] = P
 		var/datum/parsed_map/cached = GLOB.cached_maps[cache_key]
-		rel_set(src, nameof(parsed), isnull(cached.bounds) ? cached : cached.copy())
+		if(isnull(cached.bounds))
+			rel_set(src, nameof(parsed), cached)
+		else
+			var/datum/parsed_map/mine = cached.copy()
+			rel_set(src, nameof(scratch), mine) // this load's own copy: it goes with the load
+			rel_set(src, nameof(parsed), mine)
 	phase = MAP_LOAD_BEGIN
 	return JOB_MORE
 
@@ -312,11 +338,26 @@ CAPABILITIES(/datum/map_load)
 	if(!init_ctx)
 		phase = MAP_LOAD_POST
 		return JOB_MORE
+	if(mode == MAP_LOAD_NEW_Z)
+		// The level's turfs outside the template's bounds were made uninitialized too: they follow the areas, before any movable.
+		var/list/targets = init_ctx["targets"]
+		targets.Insert(length(init_ctx["areas"]) + 1, uninitialized_z_turfs(bounds))
 	var/datum/atom_init_job/I = new
 	I.atoms = init_ctx["targets"]
 	rel_set(src, nameof(init_job), I)
 	phase = MAP_LOAD_INIT
 	return JOB_MORE
+
+/// The new level's turfs that no map cell placed and nothing has initialized yet (those inside `bounds` are the template's own).
+/datum/map_load/proc/uninitialized_z_turfs(list/within)
+	var/list/rest = list()
+	for(var/turf/T as anything in block(locate(1, 1, new_z), locate(world.maxx, world.maxy, new_z)))
+		if(T.flags & ATOM_INITIALIZED)
+			continue
+		if(within && T.x >= within[MAP_MINX] && T.x <= within[MAP_MAXX] && T.y >= within[MAP_MINY] && T.y <= within[MAP_MAXY])
+			continue
+		rest += T
+	return rest
 
 /// SSatoms initializes the new atoms, one chunk per step, through the same frame InitializeAtoms() opens.
 /datum/map_load/proc/do_init(datum/map_template/T, sync)

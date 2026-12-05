@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The build's code generation step (analyze gen) no longer re-parses the whole codebase when a proc is added or removed or a unit test type is added, or when a generated file's defines change; it re-parses only the edited files and says which and why."
+  - code_imp: "A read-ahead in the shared analysis daemon now gives way to a waiting request instead of holding it for minutes."

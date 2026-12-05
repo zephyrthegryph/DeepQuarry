@@ -19,7 +19,7 @@
 	icon_state = "biogen-stand"
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/biogenerator
+	circuit = VARIANT(/obj/item/circuitboard/biogenerator)
 	use_power = USE_POWER_IDLE
 	var/processing = 0
 	var/obj/item/reagent_containers/glass/beaker = null
@@ -73,11 +73,11 @@
 		BIOGEN_ITEM("Robust Harvest", /obj/item/reagent_containers/glass/bottle/robustharvest, 5, 50),
 		BIOGEN_ITEM("Diethylamine", /obj/item/reagent_containers/glass/bottle/diethylamine, 5, 60),
 		BIOGEN_ITEM("Mutagen", /obj/item/reagent_containers/glass/bottle/mutagen, 15, 50),
-		BIOGEN_ITEM("Plant-B-Gone", /obj/item/reagent_containers/spray/plantbgone, 5, 50),
+		BIOGEN_ITEM("Plant-B-Gone", VARIANT(/obj/item/reagent_containers/spray/plantbgone), 5, 50),
 	)
 	.["Exotic Seeds"] = list(
 		BIOGEN_ITEM("Mystery seed pack", /obj/item/seeds/random, 5, 150),
-		BIOGEN_ITEM("Kudzu seed pack", /obj/item/seeds/kudzuseed, 5, 100),
+		BIOGEN_ITEM("Kudzu seed pack", VARIANT(/obj/item/seeds/kudzuseed), 5, 100),
 	)
 	.["Leather Products"] = list(
 		BIOGEN_ITEM("Wallet", /obj/item/storage/wallet, 1, 100),
@@ -95,7 +95,7 @@
 		BIOGEN_ITEM("Winter Coat", /obj/item/clothing/suit/storage/hooded/wintercoat, 1, 500),
 	)
 
-/obj/machinery/biogenerator/tgui_static_data(mob/user)
+/obj/machinery/biogenerator/ui_static_data(datum/act/eval/A)
 	var/list/static_data = list()
 
 	// Available items - in static data because we don't wanna compute this list every time! It hardly changes.
@@ -126,6 +126,8 @@
 
 
 CAPABILITIES(/obj/machinery/biogenerator)
+	cell_grid(w = 6, h = 4, slot = CONTAINER_SLOT_BIOGENERATOR, holds = nameof(beaker))
+	slot(CONTAINER_SLOT_BIOGENERATOR, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 40))
 	reagents(1000)
@@ -133,6 +135,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	per_type(nameof(item_list), PROC_REF(build_item_list))
 	configure(uses_power(idle = 40))
 	interface("Biogenerator")
+	ui_shape(items = map_of(schema_text(), map_of(schema_text(), row(name = schema_text(), price = num(), max_amount = num(), reagent = nullable(bool())))), beaker = bool(), build_eff = num(), points = num(), processing = bool())
 	op("activate", ui_act("activate"), then(PROC_REF(ui_act_activate)))
 	op("detach", ui_act("detach"), then(PROC_REF(ui_act_detach)))
 	op("purchase", ui_act("purchase", arg("amount", num()), arg("cat", schema_text(4096)), arg("name", schema_text(4096))), then(PROC_REF(ui_act_purchase)))
@@ -175,11 +178,11 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		if(cost < 1) //No going below 1 cost.
 			cost = 1
 		if(cost * amount > points)
-			to_chat(user, span_danger("Insufficient biomass."))
+			to_chat(user, span_danger("Insufficient biomass."), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		var/amt_to_actually_dispense = round(min(beaker.reagents.get_free_space(), amount))
 		if(amt_to_actually_dispense <= 0)
-			to_chat(user, span_danger("The loaded beaker is full!"))
+			to_chat(user, span_danger("The loaded beaker is full!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		set_points(points - cost * amt_to_actually_dispense)
 		beaker.reagents.add_reagent(br.reagent_id, amt_to_actually_dispense)
@@ -191,7 +194,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 
 	var/cost = round(bi.cost / build_eff)
 	if(cost > points)
-		to_chat(user, span_danger("Insufficient biomass."))
+		to_chat(user, span_danger("Insufficient biomass."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	set_points(points - cost * amount)
@@ -201,7 +204,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		return TRUE
 
 	for(var/i in 1 to amount)
-		new bi.equipment_path(loc)
+		variant_new(bi.equipment_path, loc)
 		play_sfx(src, SFX_MACHINES_VENDING_VENDING_DROP)
 	return TRUE
 
@@ -226,35 +229,26 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	else if(processing)
 		to_chat(user, span_notice("\The [src] is currently processing."))
 	else if(istype(O, /obj/item/storage/bag/plants))
-		var/i = 0
-		latent_materialize_all() // a walk needs real things (C5)
-		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
-			i++
-		if(i >= 10)
+		var/moved = 0
+		var/full = FALSE
+		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(O))
+			if(!move_into(src, CONTAINER_SLOT_BIOGENERATOR, G, user))
+				full = TRUE
+				break
+			moved++
+		if(full && !moved)
 			to_chat(user, span_notice("\The [src] is already full! Activate it."))
+		else if(full)
+			to_chat(user, span_notice("You fill \the [src] to its capacity."))
 		else
-			for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(O))
-				if(!own_bring_in(src, nameof(contents), G, null, user, TRUE, null, FALSE))
-					continue
-				i++
-				if(i >= 10)
-					to_chat(user, span_notice("You fill \the [src] to its capacity."))
-					break
-			if(i < 10)
-				to_chat(user, span_notice("You empty \the [O] into \the [src]."))
-
-
+			to_chat(user, span_notice("You empty \the [O] into \the [src]."))
 	else if(!istype(O, /obj/item/reagent_containers/food/snacks/grown))
 		to_chat(user, span_notice("You cannot put this in \the [src]."))
 	else
-		var/i = 0
-		latent_materialize_all() // a walk needs real things (C5)
-		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
-			i++
-		if(i >= 10)
+		if(!cell_grid_of(src)?.room_for(src, O))
 			to_chat(user, span_notice("\The [src] is full! Activate it."))
 		else
-			if(!own_bring_in(src, nameof(contents), O, null, user, TRUE, null, FALSE))
+			if(!move_into(src, CONTAINER_SLOT_BIOGENERATOR, O, user))
 				return TRUE
 			to_chat(user, span_notice("You put \the [O] in \the [src]"))
 	return TRUE
@@ -275,8 +269,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		to_chat(user, span_notice("The biogenerator is in the process of working."))
 		return
 	var/S = 0
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/item/reagent_containers/food/snacks/grown/I in contents) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/item/reagent_containers/food/snacks/grown/I in slot_contents(CONTAINER_SLOT_BIOGENERATOR))
 		S += 5
 		if(I.reagents.get_reagent_amount(REAGENT_ID_NUTRIMENT) < 0.1)
 			set_points(points + 1)
@@ -295,6 +288,16 @@ CAPABILITIES(/obj/machinery/biogenerator)
 /obj/machinery/biogenerator/proc/finish_processing()
 	set_processing(0)
 	play_sfx(src, SFX_MACHINES_BIOGENERATOR_END)
+
+/// Every move in or out of the plant slot: a newcomer gets the first free cell, a leaver gives its cell up.
+/obj/machinery/biogenerator/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_BIOGENERATOR)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 /obj/machinery/biogenerator/RefreshParts()
 	..()

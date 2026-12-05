@@ -1,0 +1,13 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "Alpha",
+	"items": [
+		"Alpha",
+		"Bravo",
+		"Charlie"
+	],
+	"message": "",
+	"title": "Pick",
+	"timeout": null
+}

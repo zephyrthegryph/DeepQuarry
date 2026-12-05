@@ -23,13 +23,16 @@ CAPABILITIES(/obj/machinery/implantchair)
 	setup(PROC_REF(add_implants))
 	owns_many(nameof(implant_list), /obj/item/implant/loyalty)
 	interface("ImplantChair", title = "Implanter Status", state = nameof(GLOB.tgui_default_state))
+	ui_shape(has_occupant = bool(), occupant_name = nullable(schema_text()), health_text = nullable(schema_text()), dead = nullable(bool()), damaged = nullable(bool()), implants_left = int(), ready = bool())
 	op("implant", ui_act("implant"), then(PROC_REF(ui_act_implant)))
 	op("replenish", ui_act("replenish"), then(PROC_REF(ui_act_replenish)))
 	// a grabbed carbon goes into the chair
 	op("put_in", item(/obj/item/grab), label("Put in chair"), then(PROC_REF(interaction_insert)))
 	// the old verbs
-	op("get_out", menu(), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
-	op("move_inside", menu(), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
+	op("get_out", inputs(hand(), menu(), ui_act("get_out")), ungated(), answers(INTENT_EJECT), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
+	op("move_inside", menu(inspect_only = TRUE), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
+	// a person dragging themselves onto the chair sits in it, as "Move Inside" does (the occupant cannot let themselves out: go_out())
+	op("climb_in", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Move Inside"), when(PROC_REF(self_dragged)), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	op("open_ui_impl", hand(), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 
 /// Sealed occupant slot (C8a, containment.md §10).
@@ -139,6 +142,10 @@ CAPABILITIES(/obj/machinery/implantchair)
 	src.go_out(user)
 	add_fingerprint(user)
 	return OP_OK
+
+/// The mob dragged onto the chair is the one dragging: climbing in.
+/obj/machinery/implantchair/proc/self_dragged(datum/act/op/A)
+	return isliving(A.held) && A.held == A.actor
 
 /obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A)
 	var/mob/user = A.actor

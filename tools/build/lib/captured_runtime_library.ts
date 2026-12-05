@@ -75,7 +75,7 @@ export function verifyCapturedRuntimeLibrary(proof: CapturedRuntimeLibrary): str
       || build.bindings.path !== path.join(build.sourceRoot, 'code', '__defines', 'verdigris', '_bindings.dm')
       || build.rustAbi.path !== path.join(build.sourceRoot, 'verdigris', 'ffi', 'src', 'abi.rs')) throw new Error('Captured generated ABI authority differs');
   if (command[0] !== build.cargo.path || path.resolve(build.cwd) !== path.join(path.resolve(build.sourceRoot), 'verdigris')
-      || !path.resolve(build.targetDirectory).toLowerCase().startsWith('e:\\dq-cache\\')
+      || !path.resolve(build.targetDirectory).toLowerCase().startsWith('e:\\fluff-cache\\')
       || proof.library.path !== path.join(path.resolve(build.targetDirectory), 'i686-pc-windows-msvc', 'release', 'verdigris.dll')) throw new Error('Captured runtime build paths differ');
   let configurations: any[] | undefined;
   for (const evidence of [...source.configuration_evidence, source.byond_version_evidence]) {

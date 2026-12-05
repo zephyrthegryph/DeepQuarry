@@ -196,8 +196,9 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	*/
 	var/datum/gas_mixture/environment = loc.return_air()
 	if (environment)
-		var/ratio = min(environment.return_pressure()/ONE_ATMOSPHERE, 1)
-		var/ambient = environment.return_temperature() - T20C
+		var/list/room = read_gas_levels(list(environment))
+		var/ratio = min(room[GAS_LEVEL_PRESSURE]/ONE_ATMOSPHERE, 1)
+		var/ambient = room[GAS_LEVEL_TEMPERATURE] - T20C
 		lower_limit += ambient*ratio
 		upper_limit += ambient*ratio
 
@@ -229,8 +230,9 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 		var/turf/T = loc
 		environment = T.return_air()
 	if(environment)
-		var/ratio = min(environment.return_pressure()/ONE_ATMOSPHERE, 1)
-		var/ambient = environment.return_temperature() - T20C
+		var/list/room = read_gas_levels(list(environment))
+		var/ratio = min(room[GAS_LEVEL_PRESSURE]/ONE_ATMOSPHERE, 1)
+		var/ambient = room[GAS_LEVEL_TEMPERATURE] - T20C
 		cooling_temperature += ambient*ratio
 	return cooling_temperature
 
@@ -241,8 +243,9 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	var/cooling_temperature = 20
 	var/datum/gas_mixture/environment = loc.return_air()
 	if(environment)
-		var/ratio = min(environment.return_pressure()/ONE_ATMOSPHERE, 1)
-		var/ambient = environment.return_temperature() - T20C
+		var/list/room = read_gas_levels(list(environment))
+		var/ratio = min(room[GAS_LEVEL_PRESSURE]/ONE_ATMOSPHERE, 1)
+		var/ambient = room[GAS_LEVEL_TEMPERATURE] - T20C
 		cooling_temperature += ambient*ratio
 
 	// Ambient temperature crosses the Rust FFI as a float, so tiny rounding
@@ -333,6 +336,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	op("add_fuel", item(/obj/item/stack/material), label("Add fuel"), wait(0), when(PROC_REF(sheet_match)),
 		needs(req(PROC_REF(has_room), because = MSG(pacman/full))), then(PROC_REF(sheets_added)))
 	interface("PortableGenerator")
+	ui_shape(anchored = bool(), temperature_current = num(), temperature_max = num(), temperature_overheat = num(), active = bool(), sheet_name = schema_text(), fuel_stored = num(), fuel_capacity = num(), fuel_usage = num(), connected = bool(), ready_to_boot = bool(), power_generated = schema_text(), power_output = schema_text(), unsafe_output = bool(), power_available = schema_text())
 	extend("ui_open", when(nameof(anchored)))
 	extend(TAG_UI, needs(req(PROC_REF(not_broken), because = MSG(pacman/broken))))
 	op("toggle_power", ui_act("toggle_power"), then(PROC_REF(ui_act_toggle_power)))
@@ -345,25 +349,23 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 
 /obj/machinery/power/port_gen/pacman/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["anchored"] = anchored
+	data["anchored"] = anchored ? TRUE : FALSE
 	data["temperature_current"] = core_temperature
 	data["temperature_max"] = max_temperature
 	data["temperature_overheat"] = overheating
-	data["active"] = active
-
-	data["is_ai"] = !A.actor?.Adjacent(src) // worked from afar (a silicon's link): no hands on the hopper
+	data["active"] = active ? TRUE : FALSE
 
 	data["sheet_name"] = capitalize(sheet_name)
 	data["fuel_stored"] = round((sheets * 1000) + (sheet_left * 1000))
 	data["fuel_capacity"] = round(max_sheets * 1000, 0.1)
 	data["fuel_usage"] = active ? round((power_output / time_per_sheet) * 1000) : 0
 
-	data["connected"] = (power_region ? 1 : 0)
-	data["ready_to_boot"] = anchored && HasFuel()
+	data["connected"] = power_region ? TRUE : FALSE
+	data["ready_to_boot"] = (anchored && HasFuel()) ? TRUE : FALSE
 	data["power_generated"] = DisplayPower(power_gen)
 	data["power_output"] = DisplayPower(power_gen * power_output)
-	data["unsafe_output"] = power_output > max_safe_output
-	data["power_available"] = (!power_region ? 0 : DisplayPower(avail()))
+	data["unsafe_output"] = (power_output > max_safe_output) ? TRUE : FALSE
+	data["power_available"] = power_region ? DisplayPower(avail()) : ""
 	// 1 sheet = 1000cm3?
 
 	return data
@@ -562,7 +564,7 @@ CAPABILITIES(/obj/machinery/power/rtg)
 	// Wipe old parts for new ones!
 	if(parts_found.len == 0)
 		return
-	materialize_parts()
+	adopt_parts()
 	if(locate_in_list(parts_found, /obj/item/stock_parts/capacitor))
 		while(TRUE)
 			var/obj/item/stock_parts/capacitor/C = locate_in_list(component_parts, /obj/item/stock_parts/capacitor)
@@ -667,7 +669,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 		return
 	going_kaboom = TRUE
 	visible_message(span_danger("\The [src] lets out an shower of sparks as it starts to lose stability!"),\
-		span_warningplain("You hear a loud electrical crack!"))
+		span_warningplain("You hear a loud electrical crack!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
 	tesla_zap(src, 5, power_gen * 0.05, current_jumps = 1)
 	after(null, 10 SECONDS, GLOBAL_PROC_REF(explosion), with = list(get_turf(src), 2, 3, 4, 8)) // Not a normal explosion.
@@ -679,6 +681,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 		asplod()
 
 CAPABILITIES(/obj/machinery/power/rtg/abductor)
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_operable()))
 	owns_one(nameof(cell), /obj/item/cell/void, starts = nameof(starting_cell))
 	op("take_cell", hand(), label("Take out"), wait(0), when(req_empty_hand()), when(nameof(cell)), needs(req_operable()), then(PROC_REF(cell_taken)))
 	op("insert_cell", item(/obj/item/cell/void), label("Insert void cell"), wait(0), when(not(nameof(cell))), put_in(nameof(cell)), then(PROC_REF(cell_inserted)))
@@ -763,7 +766,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 
 /obj/machinery/power/rtg/kugelblitz/proc/asplod()
 	visible_message(span_danger("\The [src] lets out an shower of sparks as it starts to lose stability!"),\
-		span_warningplain("You hear a loud electrical crack!"))
+		span_warningplain("You hear a loud electrical crack!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
 	var/turf/T = get_turf(src)
 	spent(src)
@@ -998,7 +1001,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 /obj/machinery/power/rtg/antimatter_core
 
 /obj/machinery/power/rtg/antimatter_core/proc/asplod()
-	visible_message(span_danger("\The [src] ruptures!"), span_danger("You hear a loud reverberating bang!"))
+	visible_message(span_danger("\The [src] ruptures!"), span_danger("You hear a loud reverberating bang!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/T = get_turf(src)
 	spent(src)
 	if(T)

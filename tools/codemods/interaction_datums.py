@@ -5,7 +5,7 @@ r"""Lowers datum interactions to the compact spec form, so tools/dx/codemods/int
 
 The machinery bases (code/game/machinery/machinery_interactions.dm) lower too: machine_hand -> INTERACT_HAND (the compact hand is behind the
 machine's hand gate, so the base's can_operate_by_hand() clause goes), machine_hand/ungated -> INTERACT_HAND_UNGATED, machine_item -> ITEM /
-INSERT, machine_alt -> ALT, machine_drag -> DRAG, machine_verb -> VERB with the base's dq_actor_can_act() clause. A datum's `category` steered
+INSERT, machine_alt -> ALT, machine_drag -> DRAG, machine_verb -> VERB with the base's actor_may_act() clause. A datum's `category` steered
 only the legacy menu and is dropped. The shared machine datums lower by name: machine_hand/open_ui and its ungated twin open the window
 (dropped on a type whose own or inherited CAPABILITIES block declares interface(): its ui_open op already does), machine_item/part_replacement
 swaps parts; their shared effects (code/datums/interactions/shared_effects.dm) become the shared op handlers in interact_declare.py.
@@ -14,7 +14,7 @@ The unit is one `T/declare_interactions(list/into)` override that ends in `..()`
 expands to) and whose statements are only
 
     into += list(/datum/interaction/<entry>/<x>, ...)          each a simple entry datum (below)
-    into += dq_interaction_from_spec(type, INTERACT_...(...))  a compact spec, kept as it is
+    into += interaction_from_spec(type, INTERACT_...(...))  a compact spec, kept as it is
     ..()
 
 It becomes `EXTEND_INTERACTIONS(T, <specs in the same order>)` and the datum types are deleted. A datum lowers when it is
@@ -62,7 +62,7 @@ BASES.update({
     "machine_verb": "VERB",
 })
 # a base's own requirement the compact spec must carry (the compact builder adds only the reach)
-BASE_REQS = {"machine_verb": ["REQ_PROC(/proc/dq_actor_can_act, \"you can't do that right now\")"]}
+BASE_REQS = {"machine_verb": ["REQ_PROC(/proc/actor_may_act, \"you can't do that right now\")"]}
 # a requirement clause the compact form already applies (the machine hand gate is the compact hand's)
 REDUNDANT_REQS = {"REQ_ON(PRED_TARGET, /obj/machinery/proc/can_operate_by_hand, null)"}
 # the shared machine datums (machinery_interactions.dm): their spec, or None to drop it on a type with an interface()
@@ -242,7 +242,7 @@ def main(argv):
                     why = "statement"
                     break
                 expr = sm.group(1).strip()
-                fm = re.match(r"^dq_interaction_from_spec\(type,\s*(.*)\)$", expr, re.S)
+                fm = re.match(r"^interaction_from_spec\(type,\s*(.*)\)$", expr, re.S)
                 if fm:
                     specs.append(fm.group(1).strip())
                     continue

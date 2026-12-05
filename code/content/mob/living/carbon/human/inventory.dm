@@ -83,7 +83,7 @@ This saves us from having to call add_fingerprint() any time something is put in
 	// The placeholder isn't worn on its own merits: the ear slot's own rules
 	// (a two-ear item needs the other ear free) would refuse it, so it is
 	// committed straight into the slot.
-	dq_ledger_commit(O, src, other)
+	ledger_commit(O, src, other)
 	O.hud_layerise()
 
 /mob/living/carbon/human/proc/drop_all_clothing(remove_underwear = FALSE)
@@ -95,3 +95,10 @@ This saves us from having to call add_fingerprint() any time something is put in
 		for(var/datum/category_group/underwear/UWC in read_once(GLOB.global_underwear.categories))
 			set_hide_underwear_at(UWC.name, TRUE)
 		underwear_edited()
+
+/// A human's hand works only while its hand part is attached, not a stump, and usable (not dead or mutated).
+/mob/living/carbon/human/hand_works(left)
+	if(!..())
+		return FALSE
+	var/obj/item/organ/external/E = organs_by_name[left ? BP_L_HAND : BP_R_HAND]
+	return E && !E.is_stump() && E.is_usable()

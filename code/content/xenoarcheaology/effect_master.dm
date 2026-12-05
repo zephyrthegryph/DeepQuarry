@@ -31,28 +31,6 @@
 /// The artifact state of an anomalous atom (was the artifact_master component). Owned by it.
 /atom/var/datum/artifact_master/artifact_master
 
-CAPABILITIES(/atom)
-	atom_rules(bubble_icon = "normal", throwpass = 0, emp_integrity_factor = 0, emp_protection = NONE, light_system = STATIC_LIGHT)
-	atom_shielding(deflection = 0, damage_wear = "scrapes and dents", announce_bands = FALSE, rad_thickness_mm = 0) // how it takes hits and shields radiation: a type trait (code/game/atom/atom_shielding.dm)
-	light_glow(range = 0, power = 1, color = COLOR_WHITE) // the light it casts while light_on: a type trait (code/modules/lighting/glow.dm)
-	ref_many(nameof(light_sources))
-	stamps(last_bumped) // when a mover last bumped this one (doors rate-limit their bump-open by it)
-	owns_one(nameof(artifact_master), /datum/artifact_master)
-	owns_one(nameof(forensic_data), /datum/forensics_crime)
-	owns_one(nameof(light), /datum/light_source)
-	owns_one(nameof(reagents), /datum/reagents)
-	links(LINK_END(/atom, LK_RX_NODE), LINK_END(/datum/dq_rx_node, LK_RX_NODE_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the rules engine's heat node of the atom, gone with it (rx_node_of())
-	owns_many(nameof(alt_appearances_owned))
-	op("statpanel_item_click", topic("statpanel_item_click", arg("statpanel_item_click", schema_text(8), optional = TRUE), arg("statpanel_item_shiftclick", schema_text(8), optional = TRUE), arg("statpanel_item_ctrlclick", schema_text(8), optional = TRUE), arg("statpanel_item_altclick", schema_text(8), optional = TRUE)), then(PROC_REF(topic_statpanel_click)))
-	op("vv_explode", topic_in(VV_TOPIC, VV_HK_TRIGGER_EXPLOSION), then(PROC_REF(vv_topic_explosion)))
-	op("vv_empulse", topic_in(VV_TOPIC, VV_HK_TRIGGER_EMP), then(PROC_REF(vv_topic_emp)))
-	op("vv_atom_transform", topic_in(VV_TOPIC, VV_HK_MODIFY_TRANSFORM), needs(req_rights(R_VAREDIT)), then(PROC_REF(vv_topic_modify_transform)))
-	op("vv_atom_spin", topic_in(VV_TOPIC, VV_HK_SPIN_ANIMATION), needs(req_rights(R_VAREDIT)), then(PROC_REF(vv_topic_spin_animation)))
-	op("vv_stop_animations", topic_in(VV_TOPIC, VV_HK_STOP_ALL_ANIMATIONS), needs(req_rights(R_VAREDIT)), asks(/datum/prompt/yes_no, fields = list("title" = "Stop Animating", "question" = "Are you sure?", "rights" = R_VAREDIT, "timeout" = 0), step = "sure"), then(PROC_REF(vv_topic_stop_animations)))
-	op("vv_auto_rename", topic_in(VV_TOPIC, VV_HK_AUTO_RENAME), needs(req_rights(R_VAREDIT)), asks(/datum/prompt/text, fields = list("title" = "Automatic Rename", "question" = "What do you want to rename this to?", "rights" = R_VAREDIT, "timeout" = 0), step = "name"), then(PROC_REF(vv_topic_auto_rename)))
-	op("vv_edit_filters", topic_in(VV_TOPIC, VV_HK_EDIT_FILTERS), needs(req_rights(R_VAREDIT)), then(PROC_REF(vv_topic_edit_filters)))
-	op("vv_test_matrixes", topic_in(VV_TOPIC, VV_HK_TEST_MATRIXES), needs(req_rights(R_VAREDIT)), then(PROC_REF(vv_topic_test_matrixes)))
-	ref_many(nameof(managed_vis_overlays))
 /// Pinned in the saved state (code/datums/state/codecs.dm, /datum/state_codec/pinned).
 
 /datum/artifact_master
@@ -111,7 +89,7 @@ CAPABILITIES(/datum/artifact_master)
 	observe(H, /datum/act/shoot, src, instead(then(PROC_REF(on_bullet))))
 	observe(H, /datum/notice/hand_attacked, src, then(PROC_REF(on_attack_hand)))
 	observe(H, /datum/notice/movable_bump, src, then(PROC_REF(on_bump)))
-	observe(H, /datum/notice/atom_bumped, src, then(PROC_REF(on_bumped)))
+	observe(H, /datum/notice/bumped, src, then(PROC_REF(on_bumped)))
 	observe(H, /datum/notice/moved, src, then(PROC_REF(on_moved)))
 	observe(H, /datum/notice/reagent_expose_obj, src, then(PROC_REF(on_reagent)))
 
@@ -278,7 +256,7 @@ CAPABILITIES(/datum/artifact_master)
 /datum/artifact_master/proc/on_bump(datum/act/notice/N)
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/movable_bump/event = N
-	var/atom/bumped = event.atom
+	var/atom/bumped = event.bumped_into
 	var/warn = FALSE
 	for(var/datum/artifact_effect/my_effect in my_effects)
 		if(isitem(bumped))
@@ -302,8 +280,8 @@ CAPABILITIES(/datum/artifact_master)
 
 /datum/artifact_master/proc/on_bumped(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_bumped/event = A
-	bumped_by(event.bumped)
+	var/datum/notice/bumped/event = A
+	bumped_by(event.bumper)
 
 /// Something bumped (or is pulling) the holder.
 /datum/artifact_master/proc/bumped_by(atom/movable/M)
@@ -402,7 +380,7 @@ CAPABILITIES(/datum/artifact_master)
 
 		//If we weren't hit by energy, let's see if we were hit by a lighter or welding tool and if we are heat.
 		else if (istype(W,/obj/item/flame) && W:lit ||\
-				dq_held_welder_lit(null, null, W))
+				held_welder_lit(null, null, W))
 			if(my_effect.trigger == TRIGGER_HEAT)
 				my_effect.ToggleActivate()
 
@@ -473,9 +451,9 @@ CAPABILITIES(/datum/artifact_master)
 			trigger_hot = 1
 
 	for(var/datum/artifact_effect/my_effect in my_effects)
-		my_effect.artifact_id = artifact_id
+		my_effect.set_artifact_id(artifact_id)
 
-		my_effect.periodic_step()
+		my_effect.effect_tick()
 
 		//COLD ACTIVATION
 		if(my_effect.trigger == TRIGGER_COLD && (trigger_cold ^ my_effect.activated))
@@ -502,7 +480,10 @@ CAPABILITIES(/datum/artifact_master)
 /datum/artifact_master/proc/holder() as /atom
 	return holder
 
-/// Preserve the old containment-ledger delete position between forensics and light.
+/// The containment ledger outlives the forensic cleanup and goes right after it (the order of the other owned fields is not part of this).
 /atom/ownership_field_disposed(var_name)
 	if(var_name == nameof(forensic_data))
 		clear_containment_ledger()
+
+CAPABILITIES_PART(/atom, xenoarch)
+	owns_one(nameof(artifact_master), /datum/artifact_master)

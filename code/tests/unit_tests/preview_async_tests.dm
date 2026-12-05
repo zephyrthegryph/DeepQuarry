@@ -1,46 +1,46 @@
 // Async character previews (doc/rewrite/fixes.md Q4).
 
 /// Clientless prefs stub: skips the client/savefile New() chain.
-/datum/preferences/dq_preview_test_stub
+/datum/preferences/preview_test_stub
 
-/datum/preferences/dq_preview_test_stub/New()
+/datum/preferences/preview_test_stub/New()
 	return
 
-/datum/preferences/dq_preview_test_stub/update_preview_icon(south_only = FALSE)
+/datum/preferences/preview_test_stub/update_preview_icon(south_only = FALSE)
 	return
 
 /// Queuing a render doesn't sleep, keeps the old preview until the job lands,
 /// and a stale render's result is discarded.
-/datum/unit_test/dq_preview_async_discards_stale
+/datum/unit_test/preview_async_discards_stale
 
-/datum/unit_test/dq_preview_async_discards_stale/Run()
-	var/datum/preferences/dq_preview_test_stub/prefs = new()
-	var/datum/dq_preview_flattener/flattener = new
+/datum/unit_test/preview_async_discards_stale/Run()
+	var/datum/preferences/preview_test_stub/prefs = new()
+	var/datum/preview_flattener/flattener = new
 	var/list/flat_result = flattener.flatten(image('icons/effects/effects.dmi', "nothing"), SOUTH)
 	TEST_ASSERT_NULL(flattener.unsupported, "flattener rejected a plain DMI image: [flattener.unsupported]")
 	TEST_ASSERT_NOTNULL(flat_result, "flattener returned nothing for a plain DMI image")
 
 	var/start_time = world.time
-	var/stale_generation = prefs.dq_queue_preview_render(list("south" = flat_result[1]), list("bg" = "stale"))
-	var/fresh_generation = prefs.dq_queue_preview_render(list("south" = flat_result[1]), list("bg" = "fresh"))
+	var/stale_generation = prefs.queue_preview_render(list("south" = flat_result[1]), list("bg" = "stale"))
+	var/fresh_generation = prefs.queue_preview_render(list("south" = flat_result[1]), list("bg" = "fresh"))
 	TEST_ASSERT_EQUAL(world.time, start_time, "queuing a preview render slept in the caller")
 	TEST_ASSERT_NULL(prefs.character_preview_b64, "the preview changed before the async job finished")
 
 	var/deadline = world.time + 30 SECONDS
-	UNTIL(!prefs.dq_preview_jobs_in_flight || world.time > deadline)
-	TEST_ASSERT_EQUAL(prefs.dq_preview_jobs_in_flight, 0, "preview jobs never finished")
+	UNTIL(!prefs.preview_jobs_in_flight || world.time > deadline)
+	TEST_ASSERT_EQUAL(prefs.preview_jobs_in_flight, 0, "preview jobs never finished")
 	TEST_ASSERT_NOTNULL(prefs.character_preview_b64, "the fresh render was never applied")
 	TEST_ASSERT_EQUAL(prefs.character_preview_b64["bg"], "fresh", "a stale render overwrote the fresh one")
 	TEST_ASSERT(length(prefs.character_preview_b64["south"]), "the fresh render has no south image")
-	TEST_ASSERT(!prefs.dq_apply_preview_result(stale_generation, list("bg" = "stale")), "a stale result was applied")
-	TEST_ASSERT(prefs.dq_apply_preview_result(fresh_generation, list("bg" = "fresh")), "the latest result was refused")
+	TEST_ASSERT(!prefs.apply_preview_result(stale_generation, list("bg" = "stale")), "a stale result was applied")
+	TEST_ASSERT(prefs.apply_preview_result(fresh_generation, list("bg" = "fresh")), "the latest result was refused")
 	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture
 
 /// The iconforge preview matches getFlatIcon pixel for pixel on a real mannequin,
 /// including a colour-matrix overlay and an offset overlay that forces a crop.
-/datum/unit_test/dq_preview_async_matches_getflaticon
+/datum/unit_test/preview_async_matches_getflaticon
 
-/datum/unit_test/dq_preview_async_matches_getflaticon/Run()
+/datum/unit_test/preview_async_matches_getflaticon/Run()
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = allocate(/mob/living/carbon/human/dummy/mannequin)
 	refresh_flush() // the human draws through the refresh queue; nothing redraws on regenerate_icons()
 	mannequin.ImmediateOverlayUpdate()
@@ -57,7 +57,7 @@
 	mannequin.add_overlay(list(matrix_overlay, tinted_overlay))
 	mannequin.ImmediateOverlayUpdate()
 
-	var/datum/dq_preview_flattener/flattener = new
+	var/datum/preview_flattener/flattener = new
 	for(var/dir in GLOB.cardinal)
 		mannequin.set_dir(dir)
 		mannequin.ImmediateOverlayUpdate()
@@ -67,8 +67,8 @@
 		var/list/flat_result = flattener.flatten(mannequin, dir)
 		TEST_ASSERT_NULL(flattener.unsupported, "dir [dir]: fell back to getFlatIcon: [flattener.unsupported]")
 		TEST_ASSERT_NOTNULL(flat_result, "dir [dir]: flattener returned nothing")
-		dq_preview_ensure_dirs()
-		var/out_path = "data/dq_previews/test_[dir].png"
+		preview_ensure_dirs()
+		var/out_path = "data/previews/test_[dir].png"
 		var/list/headless = rustg_iconforge_generate_headless(out_path, json_encode(list("preview" = flat_result[1])), TRUE)
 		TEST_ASSERT(!length(headless["error"]), "dir [dir]: iconforge error: [headless["error"]]")
 		TEST_ASSERT(rustg_file_exists(out_path), "dir [dir]: iconforge wrote no file ([json_encode(headless)])")
@@ -81,7 +81,7 @@
 		var/worst = 0
 		for(var/x in 1 to expected.Width())
 			for(var/y in 1 to expected.Height())
-				var/diff = dq_test_pixel_difference(expected.GetPixel(x, y, "", SOUTH, 1), actual.GetPixel(x, y))
+				var/diff = test_pixel_difference(expected.GetPixel(x, y, "", SOUTH, 1), actual.GetPixel(x, y))
 				worst = max(worst, diff)
 				// Allow off-by-a-few rounding in alpha compositing.
 				if(diff > 3)
@@ -90,7 +90,7 @@
 		fdel(out_path)
 
 /// Largest per-channel difference between two GetPixel results. Colour is ignored where both are transparent.
-/proc/dq_test_pixel_difference(expected, actual)
+/proc/test_pixel_difference(expected, actual)
 	var/list/a = expected ? rgb2num(expected) : list(0, 0, 0, 0)
 	var/list/b = actual ? rgb2num(actual) : list(0, 0, 0, 0)
 	var/alpha_a = length(a) >= 4 ? a[4] : 255
@@ -104,10 +104,10 @@
 
 /// The real preview proc draws the mannequin itself: a freshly made mannequin has nothing drawn until the refresh queue runs,
 /// and update_character_previews() must not flatten that blank look.
-/datum/unit_test/dq_preview_draws_mannequin_before_flatten
+/datum/unit_test/preview_draws_mannequin_before_flatten
 
-/datum/unit_test/dq_preview_draws_mannequin_before_flatten/Run()
-	var/datum/preferences/dq_preview_test_stub/prefs = new()
+/datum/unit_test/preview_draws_mannequin_before_flatten/Run()
+	var/datum/preferences/preview_test_stub/prefs = new()
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = allocate(/mob/living/carbon/human/dummy/mannequin)
 	TEST_ASSERT(!length(mannequin.overlays), "the mannequin already had overlays before the preview ran")
 	prefs.update_character_previews(mannequin, TRUE)
@@ -116,9 +116,9 @@
 	TEST_ASSERT(drawn, "update_character_previews flattened a mannequin that was never drawn")
 
 /// draw_now() builds the look of a mob that was made in the same call, and follows a direction change.
-/datum/unit_test/dq_draw_now_draws_fresh_human
+/datum/unit_test/draw_now_draws_fresh_human
 
-/datum/unit_test/dq_draw_now_draws_fresh_human/Run()
+/datum/unit_test/draw_now_draws_fresh_human/Run()
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = allocate(/mob/living/carbon/human/dummy/mannequin)
 	TEST_ASSERT(!length(mannequin.overlays), "a fresh mannequin already had overlays")
 	draw_now(mannequin)
@@ -128,9 +128,9 @@
 
 /// State-name caches are keyed by file text, so two dynamic rsc icons (which stringify alike) must never share an entry:
 /// each reports its own states, and a runtime icon is never cached at all.
-/datum/unit_test/dq_icon_states_cache_runtime_icons
+/datum/unit_test/icon_states_cache_runtime_icons
 
-/datum/unit_test/dq_icon_states_cache_runtime_icons/Run()
+/datum/unit_test/icon_states_cache_runtime_icons/Run()
 	var/icon/first = icon('icons/effects/effects.dmi')
 	var/icon/second = icon('icons/obj/items.dmi')
 	var/list/first_expected = icon_states(first)

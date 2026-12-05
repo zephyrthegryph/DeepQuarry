@@ -199,7 +199,7 @@ CAPABILITIES(/obj/effect/rune)
 	w_class = ITEMSIZE_SMALL
 	unique = 1
 	var/tomedat = ""
-	var/list/words = list("ire" = "ire", "ego" = "ego", "nahlizet" = "nahlizet", "certum" = "certum", "veri" = "veri", "jatkaa" = "jatkaa", "balaq" = "balaq", "mgar" = "mgar", "karazet" = "karazet", "geeri" = "geeri") // ALLOW(instance_list): d: edited in place per instance (1 writers)
+	var/list/words
 	occult_tier = 1
 
 	tomedat = {"<html>
@@ -320,11 +320,12 @@ CAPABILITIES(/obj/effect/rune)
 	M.injure(INJURY_BURN, rand(5, 20), source = src) //really lucky - 5 hits for a crit
 	for(var/mob/O in viewers(M, null))
 		O.show_message(span_warning("\The [user] beats \the [M] with \the [src]!"), 1)
-	to_chat(M, span_danger("You feel searing heat inside!"))
+	to_chat(M, span_danger("You feel searing heat inside!"), type = MESSAGE_TYPE_WARNING)
 	return ITEM_INTERACT_SUCCESS
 
 
 CAPABILITIES(/obj/item/book/tome)
+	per_type(nameof(words), PROC_REF(build_words), copy_on_write = TRUE)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	setup(PROC_REF(learn_cultwords))
 	op("tome", in_hand(), label("Read"),
@@ -374,7 +375,7 @@ CAPABILITIES(/obj/item/book/tome)
 	switch(answer.value)
 		if("Read it")
 			// structured TGUI AdminReport.
-			dq_admin_report_html(user, "Arcane Tome", "[tomedat]")
+			admin_report_html(user, "Arcane Tome", "[tomedat]")
 		if("Scribe a rune")
 			tome_scribe(user)
 
@@ -384,7 +385,7 @@ CAPABILITIES(/obj/item/book/tome)
 	var/list/english = list()
 	for (var/entry in words)
 		if (words[entry] != entry)
-			english += list(words[entry] = entry)
+			english[words[entry]] = entry
 	var/list/scribewords = list("none")
 	var/list/dictionary = GLOB.tome_rune_dictionary
 	for (var/entry in dictionary)
@@ -454,8 +455,8 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 
 /obj/item/book/tome/proc/begin_drawing(mob/living/user, list/english, chosen_rune, destination)
 	for (var/mob/V in viewers(src))
-		V.show_message(span_danger("\The [user] slices open a finger and begins to chant and paint symbols on the floor."), 3, span_danger("You hear chanting."), 2)
-	to_chat(user, span_danger("You slice open one of your fingers and begin drawing a rune on the floor whilst chanting the ritual that binds your life essence with the dark arcane energies flowing through the surrounding world."))
+		V.show_message(span_danger("\The [user] slices open a finger and begins to chant and paint symbols on the floor."), 3, span_danger("You hear chanting."), 2, chat_type = MESSAGE_TYPE_INFO)
+	to_chat(user, span_danger("You slice open one of your fingers and begin drawing a rune on the floor whilst chanting the ritual that binds your life essence with the dark arcane energies flowing through the surrounding world."), type = MESSAGE_TYPE_INFO)
 	user.injure(INJURY_CUT, (rand(9)+1)/10, user.hand ? BP_L_HAND : BP_R_HAND, src) // 0.1 to 1.0 damage
 	perform_op(user, src, "scribe", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("english" = english, "chosen_rune" = chosen_rune, "destination" = destination))
 
@@ -495,6 +496,8 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 	occult_tier = 2
 	var/cultistsonly = 1
 CAPABILITIES(/obj/item/book/tome/imbued)
+	// An imbued tome only scribes: its use-in-hand is the rune picker, not the tome's reading menu (both took in_hand at one tier).
+	without("tome")
 	op("imbued", in_hand(), label("Scribe a rune"),
 		asks(/datum/prompt/choice/imbued_rune/pick, fields = list("question" = "Choose a rune to scribe", "choices" = computed(PROC_REF(imbued_rune_choices))), step = "rune", when = PROC_REF(imbued_askable)),
 		asks(/datum/prompt/choice/imbued_rune, fields = list("question" = "Select the last rune", "choices" = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "balaq", "mgar", "karazet", "geeri")), step = "beacon", when = PROC_REF(imbued_needs_beacon)),
@@ -709,3 +712,6 @@ GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armo
 	for(var/mob/living/silicon/ai/our_ai in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(our_ai.client)
 			client_images_add(our_ai.client, blood_image)
+
+/obj/item/book/tome/proc/build_words()
+	return list("ire" = "ire", "ego" = "ego", "nahlizet" = "nahlizet", "certum" = "certum", "veri" = "veri", "jatkaa" = "jatkaa", "balaq" = "balaq", "mgar" = "mgar", "karazet" = "karazet", "geeri" = "geeri")

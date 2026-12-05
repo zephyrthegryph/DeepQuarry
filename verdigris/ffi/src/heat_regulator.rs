@@ -34,9 +34,7 @@ pub const MODE_COOL: i32 = 1;
 /// @dm-define REGULATOR_MODE_BOTH
 pub const MODE_BOTH: i32 = 2;
 
-fn num(v: &ByondValue) -> Result<f32> {
-    Ok(v.get_number()?)
-}
+use crate::arg::num;
 
 fn mode_of(v: f32) -> RegulatorMode {
     match v as i32 {
@@ -93,13 +91,11 @@ fn heat_regulator_step(
         Kelvin::from(num(&other_temp)?),
     );
     let step = regulator.step(controlled, other, num(&dt)?);
-    let list = ByondValue::new_list()?;
-    list.write_list(&[
+    Ok(crate::held::hand_list(&[
         ByondValue::from(step.work),
         ByondValue::from(step.moved),
         ByondValue::from(step.other),
-    ])?;
-    Ok(list)
+    ])?)
 }
 
 /// Just the cooling-side Carnot-bounded COP (`cold`/`hot` in K), for a

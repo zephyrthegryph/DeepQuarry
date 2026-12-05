@@ -5,7 +5,6 @@ it needs to create more trails.A beaker could have a steam_trail_follow system s
 would spawn and follow the beaker, even if it is carried or thrown.
 */
 /obj/effect
-	uses_integrity = FALSE
 
 /obj/effect/effect
 	name = "effect"
@@ -269,7 +268,11 @@ CAPABILITIES(/obj/effect/effect/smoke/illumination)
 	color = "#000000"
 	time_to_live = 600
 
-/obj/effect/effect/smoke/bad/burntfood/periodic_step()
+// It chokes whoever stands in it every 2 seconds, not only on entering (SSobj's old step, lost with the cadences).
+CAPABILITIES(/obj/effect/effect/smoke/bad/burntfood)
+	every(2 SECONDS, then(PROC_REF(burntfood_step)))
+
+/obj/effect/effect/smoke/bad/burntfood/proc/burntfood_step(datum/act/A)
 	for(var/mob/living/L in get_turf(src))
 		affect(L)
 
@@ -366,6 +369,8 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 /datum/effect/effect/system/smoke_spread/proc/emit_one_smoke(color_override)
 	if(holder)
 		rel_set(src, nameof(location), get_turf(holder))
+	if(!src.get_location())
+		return // a source in nullspace (a slime extract in a test, a held-in-nothing item) has no air to fill: a puff made there is placed nowhere, owned by no one, with timers running
 	var/obj/effect/effect/smoke/smoke = new smoke_type(src.get_location())
 	src.total_smoke++
 	if(color_override)
@@ -723,3 +728,10 @@ CAPABILITIES(/datum/effect/effect/system/ion_trail_follow)
 
 CAPABILITIES(/datum/effect/effect/system/steam_trail_follow)
 	ref_one(nameof(oldposition))
+
+// Mops and soap on an effect (decals, runes, overlays) go straight to their afterattack
+// cleaning: nothing else about the effect (signals, less specific interactions) reacts.
+CAPABILITIES(/obj/effect)
+	configure(atom_rules(uses_integrity = FALSE))
+	// effects are not things to swing at: a decal, a spark, a gas cloud (the few that take a blow, the web and the weeds, declare melee_hit again)
+	without("melee_hit")

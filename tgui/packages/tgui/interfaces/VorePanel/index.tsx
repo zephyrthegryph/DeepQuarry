@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Button, Icon, NoticeBox, Stack, Tabs } from 'tgui-core/components';
-
+import { EmptyState } from '../common/EmptyState';
+import type { VorePanelActions } from '../generated/VorePanel';
 import type { Data } from './types';
 import { VoreBellySelectionAndCustomization } from './VorePanelMainTabs/VoreBellySelectionAndCustomization';
 import { VoreInsidePanel } from './VorePanelMainTabs/VoreInsidePanel';
 import { VoreSoulcatcher } from './VorePanelMainTabs/VoreSoulcatcher';
 import { VoreUserGeneral } from './VorePanelMainTabs/VoreUserGeneral';
-import { VoreUserPreferences } from './VorePanelMainTabs/VoreUserPreferences';
 import { VoreContentsPreyPanel } from './VoreSelectedBellyTabs/VoreContentsPreyPanel';
 
 /**
@@ -20,7 +20,7 @@ import { VoreContentsPreyPanel } from './VoreSelectedBellyTabs/VoreContentsPreyP
  */
 
 export const VorePanel = () => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<Data, VorePanelActions>();
 
   const {
     active_tab,
@@ -31,7 +31,6 @@ export const VorePanel = () => {
     selected,
     soulcatcher,
     abilities,
-    prefs,
     show_pictures,
     icon_overflow,
     prey_abilities,
@@ -96,12 +95,9 @@ export const VorePanel = () => {
       general_pref_data={general_pref_data}
       our_bellies={our_bellies}
       editMode={editMode}
-      toggleEditMode={setEditMode}
-      persist_edit_mode={persist_edit_mode}
       presets={presets}
     />
   );
-  tabs[4] = prefs && <VoreUserPreferences prefs={prefs} />;
 
   return (
     <Window width={1030} height={760} theme="abstract">
@@ -145,7 +141,7 @@ export const VorePanel = () => {
                 Bellies
                 <Icon name="list" ml={0.5} />
               </Tabs.Tab>
-              {!!inside.ref && (
+              {!!inside?.ref && (
                 <Tabs.Tab
                   selected={active_tab === 1}
                   onClick={() => act('change_tab', { tab: 1 })}
@@ -168,16 +164,13 @@ export const VorePanel = () => {
                 General
                 <Icon name="user-circle" ml={0.5} />
               </Tabs.Tab>
-              <Tabs.Tab
-                selected={active_tab === 4}
-                onClick={() => act('change_tab', { tab: 4 })}
-              >
-                Preferences
-                <Icon name="user-cog" ml={0.5} />
-              </Tabs.Tab>
             </Tabs>
           </Stack.Item>
-          <Stack.Item grow>{tabs[active_tab] || 'Error'}</Stack.Item>
+          <Stack.Item grow>
+            {tabs[active_tab] || (
+              <EmptyState>This tab's data has not arrived yet.</EmptyState>
+            )}
+          </Stack.Item>
         </Stack>
       </Window.Content>
     </Window>

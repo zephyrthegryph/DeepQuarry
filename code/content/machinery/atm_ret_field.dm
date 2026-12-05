@@ -7,7 +7,6 @@
 	opacity = FALSE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	integrity_failure = 0.5
 	var/ispowered = TRUE
 	var/isactive = FALSE
 	var/wasactive = FALSE		//controls automatic reboot after power-loss
@@ -17,7 +16,7 @@
 	var/hatch_open = FALSE
 	var/wires_intact = TRUE
 	var/field_type = /obj/structure/atmospheric_retention_field
-	circuit = /obj/item/circuitboard/arf_generator
+	circuit = VARIANT(/obj/item/circuitboard/arf_generator)
 
 /obj/machinery/atmospheric_field_generator/impassable
 	desc = "An older model of ARF-G that generates an impassable retention field. Works just as well as the modern variety, but is slightly more energy-efficient.<br><br>Note: prolonged immersion in active atmospheric retention fields may have negative long-term health consequences."
@@ -106,6 +105,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 		disable_field()
 
 CAPABILITIES(/obj/machinery/atmospheric_field_generator)
+	configure(atom_rules(integrity_failure = 0.5))
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(field_broken)))
 	keeps_if(PROC_REF(no_duplicate_generator))
 	configure(uses_power(channel = ENVIRON, idle = 10, active = 2500))

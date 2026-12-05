@@ -1,6 +1,6 @@
 /// Real native sprayer requests configure its original state without painting unrelated surfaces.
 /datum/unit_test/round2_floor_painter_config_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_floor_painter_config_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

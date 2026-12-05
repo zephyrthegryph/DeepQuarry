@@ -30,7 +30,7 @@
 		firing.throw_at(target,fire_force,fire_distance)
 	else
 		if(H.get_equipped_item(SLOT_ID_HAND_L) && H.get_equipped_item(SLOT_ID_HAND_R))
-			to_chat(H, span_danger("Your hands are full."))
+			to_chat(H, span_danger("Your hands are full."), type = MESSAGE_TYPE_WARNING)
 		else
 			var/obj/item/new_weapon = new fabrication_type()
 			new_weapon.forceMove(H)

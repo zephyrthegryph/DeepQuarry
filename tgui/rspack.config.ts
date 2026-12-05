@@ -19,8 +19,8 @@ const windowGeometryManifest = buildWindowGeometryManifest(
  * interface chunk bundles its own submodules).
  *
  * Interface name is derived the same way routes.tsx resolves it: strip `interfaces/`,
- * an optional `chompstation/` prefix, and a trailing `/index` — chompstation entries
- * win over root entries of the same name (routes.tsx searches chompstation first).
+ * an optional `fluffstation/` prefix, and a trailing `/index` — fluffstation entries
+ * win over root entries of the same name (routes.tsx searches fluffstation first).
  */
 export class TguiChunkManifestPlugin {
   private outFile: string;
@@ -39,12 +39,12 @@ export class TguiChunkManifestPlugin {
         source: false,
       });
       // Match an interface ENTRY module path: `interfaces/Name.tsx`,
-      // `interfaces/Name/index.tsx`, or the `chompstation/` variants. The entry name
+      // `interfaces/Name/index.tsx`, or the `fluffstation/` variants. The entry name
       // segment is followed by either `/index.ext` or `.ext` immediately, so deeper
       // submodules (`interfaces/Name/sub/foo.tsx`) never match. `\b` after the ext
       // tolerates the "… + N modules" suffix that production module concatenation adds.
       const entryRe =
-        /(?:^|[/\\])interfaces[/\\](chompstation[/\\])?([^/\\]+?)(?:[/\\]index)?\.(?:tsx?|jsx?)\b/;
+        /(?:^|[/\\])interfaces[/\\](fluffstation[/\\])?([^/\\]+?)(?:[/\\]index)?\.(?:tsx?|jsx?)\b/;
       // Collect every module name in a chunk, expanding concatenated modules — the
       // concatenation "root" reported at the top level is not always the entry.
       const collectNames = (mods: any[], out: string[]) => {
@@ -56,7 +56,7 @@ export class TguiChunkManifestPlugin {
       type Candidate = {
         chunk: any;
         files: string[];
-        fromChompstation: boolean;
+        fromFluffStation: boolean;
         size: number;
       };
       const candidates: Record<string, Candidate[]> = {};
@@ -74,12 +74,12 @@ export class TguiChunkManifestPlugin {
           const match = name.match(entryRe);
           if (!match) continue;
           const iface = match[2];
-          const isChomp = Boolean(match[1]);
+          const isFluff = Boolean(match[1]);
           if (!candidates[iface]) candidates[iface] = [];
           candidates[iface].push({
             chunk,
             files,
-            fromChompstation: isChomp,
+            fromFluffStation: isFluff,
             size: (chunk.modules || []).reduce(
               (total: number, module: any) => total + (module.size || 0),
               0,
@@ -114,10 +114,10 @@ export class TguiChunkManifestPlugin {
         // route (CrewManifest is embedded in PDA, for example), so it appears in
         // several self-contained chunks. Its own context chunk is the smallest
         // candidate; importer chunks necessarily add their own entry and modules.
-        // Preserve the existing chompstation-over-root precedence first.
+        // Preserve the existing fluffstation-over-root precedence first.
         choices.sort(
           (left, right) =>
-            Number(right.fromChompstation) - Number(left.fromChompstation) ||
+            Number(right.fromFluffStation) - Number(left.fromFluffStation) ||
             left.size - right.size,
         );
         manifest[iface] = dependencyFiles(choices[0].chunk);
@@ -163,8 +163,6 @@ export default defineConfig({
   entry: {
     tgui: './packages/tgui',
     'tgui-panel': './packages/tgui-panel',
-    'tgui-say': './packages/tgui-say',
-    'tgui-statpanel': './packages/tgui-panel/statpanel',
   },
   mode: 'production',
   module: {
@@ -250,7 +248,32 @@ export default defineConfig({
     // interface a player actually opens, deduped per client) for a delivery model that
     // cannot half-load. Shared library code (React/tgui-core) still lives once in the
     // always-loaded entry bundle, not duplicated here.
-    splitChunks: false,
+    //
+    // The one split is between the two ENTRIES: the tgui shell (pooled windows) and the
+    // tgui-panel page (chat, stat panel) each used to carry their own copy of React,
+    // tgui-core, jotai and the tgui layouts. `chunks: 'initial'` keeps async interface
+    // chunks out of it; every module both entries use goes to `tgui-shared.bundle.js`,
+    // a plain asset the DM side lists in BOTH entries' asset datums (tgui.dm), so a client
+    // downloads it once. JS only: the stylesheets are one module per entry (load-css), so
+    // splitting them saves little and reorders the cascade. The shared file is deferred in
+    // document order and webpack's startup waits for it, so the entry bundle may arrive
+    // before or after it; a missing file fails through the same retry and fatal-error
+    // path as the entry bundle (helpers.js loadAsset).
+    splitChunks: {
+      chunks: 'initial',
+      cacheGroups: {
+        defaultVendors: false,
+        default: false,
+        shared: {
+          name: 'tgui-shared',
+          test: (module: { type?: string }) =>
+            Boolean(module.type?.startsWith('javascript')),
+          minChunks: 2,
+          enforce: true,
+          priority: 10,
+        },
+      },
+    },
   },
   output: {
     path: path.resolve(dirname, 'public'),
@@ -305,7 +328,6 @@ export default defineConfig({
     alias: {
       tgui: path.resolve(dirname, './packages/tgui'),
       'tgui-panel': path.resolve(dirname, './packages/tgui-panel'),
-      'tgui-say': path.resolve(dirname, './packages/tgui-say'),
       'tgui-dev-server': path.resolve(dirname, './packages/tgui-dev-server'),
     },
   },

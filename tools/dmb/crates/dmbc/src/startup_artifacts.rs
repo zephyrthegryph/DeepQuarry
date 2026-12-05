@@ -29,6 +29,8 @@ pub struct StartupArtifacts {
     pub declined: AtomicU64,
     pub inventory_hits: AtomicU64,
     pub inventory_recomputed: AtomicU64,
+    /// Syntax hits over the retained store's life, every request view of it counted (tests read it on the retained store).
+    lifetime_hits: Arc<AtomicU64>,
 }
 impl Default for StartupArtifacts {
     fn default() -> Self {
@@ -41,6 +43,7 @@ impl Default for StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            lifetime_hits: Default::default(),
         }
     }
 }
@@ -106,7 +109,12 @@ impl StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            lifetime_hits: Arc::clone(&self.lifetime_hits),
         })
+    }
+    #[cfg(test)]
+    pub(crate) fn lifetime_hits(&self) -> u64 {
+        self.lifetime_hits.load(Ordering::Relaxed)
     }
     pub(crate) fn publish_successful(&self) -> bool {
         self.values.publish_successful()
@@ -163,6 +171,7 @@ impl StartupArtifacts {
             return None;
         };
         self.hits.fetch_add(1, Ordering::Relaxed);
+        self.lifetime_hits.fetch_add(1, Ordering::Relaxed);
         Some(Arc::clone(payload))
     }
     pub(super) fn remember(&self, key: Vec<u8>, receipt: &Arc<IssuedStaticPlan>) {

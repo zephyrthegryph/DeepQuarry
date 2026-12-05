@@ -4,7 +4,7 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "robot"
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = /obj/item/circuitboard/robotics
+	circuit = VARIANT(/obj/item/circuitboard/robotics)
 	var/safety = 1
 
 MSG_DEF_SELF(robotics/access_denied, "Access denied.")
@@ -115,11 +115,12 @@ MSG_DEF_SELF(robotics/other_cyborg_control, "Cyborgs cannot control other cyborg
 CAPABILITIES(/obj/machinery/computer/robotics)
 	configure(light_glow(color = "#a97faa"))
 	interface("RoboticsControlConsole")
+	ui_shape(safety = bool(), auth = bool(), can_hack = bool(), cyborgs = list_of(row(name = schema_text(), ref = int(), locked_down = bool(), locstring = schema_text(), status = int(), health = num(), charge = nullable(num()), cell_capacity = nullable(num()), module = schema_text(), synchronization = nullable(schema_text()), is_hacked = bool(), emagged = bool(), hackable = bool())), show_detonate_all = bool())
 	op("arm", ui_act("arm"), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = MSG(robotics/silicon_denied))), then(PROC_REF(ui_act_arm)))
 	op("nuke", ui_act("nuke"), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = MSG(robotics/silicon_denied))), then(PROC_REF(ui_act_nuke)))
-	op("killbot", ui_act("killbot", arg("ref", schema_text(32))), needs(req(/mob, of = ON_ACTOR, silent = TRUE), req(PROC_REF(control_target_available), silent = TRUE), any_of(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(robotics/unlinked_control)), req(PROC_REF(control_linked_to_actor))), any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/other_cyborg_control)), req(PROC_REF(control_is_actor)))), then(PROC_REF(ui_act_killbot)))
-	op("stopbot", ui_act("stopbot", arg("ref", schema_text(32))), needs(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/access_denied))), needs(req(/mob, of = ON_ACTOR, silent = TRUE), req(PROC_REF(control_target_available), silent = TRUE), any_of(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(robotics/unlinked_control)), req(PROC_REF(control_linked_to_actor))), any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/other_cyborg_control)), req(PROC_REF(control_is_actor)))), then(PROC_REF(ui_act_stopbot)))
-	op("hackbot", ui_act("hackbot", arg("ref", schema_text(32))), needs(req(PROC_REF(hack_possible))), asks(/datum/prompt/yes_no, fields = list("title" = "Hack?", "question" = "Really hack this cyborg? This cannot be undone.")), then(PROC_REF(ui_act_hackbot)))
+	op("killbot", ui_act("killbot", arg("ref", num())), needs(req(/mob, of = ON_ACTOR, silent = TRUE), req(PROC_REF(control_target_available), silent = TRUE), any_of(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(robotics/unlinked_control)), req(PROC_REF(control_linked_to_actor))), any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/other_cyborg_control)), req(PROC_REF(control_is_actor)))), then(PROC_REF(ui_act_killbot)))
+	op("stopbot", ui_act("stopbot", arg("ref", num())), needs(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/access_denied))), needs(req(/mob, of = ON_ACTOR, silent = TRUE), req(PROC_REF(control_target_available), silent = TRUE), any_of(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(robotics/unlinked_control)), req(PROC_REF(control_linked_to_actor))), any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = MSG(robotics/other_cyborg_control)), req(PROC_REF(control_is_actor)))), then(PROC_REF(ui_act_stopbot)))
+	op("hackbot", ui_act("hackbot", arg("ref", num())), needs(req(PROC_REF(hack_possible))), asks(/datum/prompt/yes_no, fields = list("title" = "Hack?", "question" = "Really hack this cyborg? This cannot be undone.")), then(PROC_REF(ui_act_hackbot)))
 	extend(TAG_UI, needs(req(PROC_REF(ui_authenticated))))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("robotics_console_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(robotics_console_robot_use)))
@@ -127,9 +128,9 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 /obj/machinery/computer/robotics/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = list()
-	data["safety"] = safety
-	data["auth"] = is_authenticated(user)
-	data["can_hack"] = can_hack_any(user)
+	data["safety"] = !!safety
+	data["auth"] = !!is_authenticated(user)
+	data["can_hack"] = !!can_hack_any(user)
 	data["cyborgs"] = list()
 	for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(!console_shows(R))
@@ -138,21 +139,21 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 		var/turf/T = get_turf(R)
 		var/list/cyborg_data = list(
 			name = R.name,
-			ref = ref_token(R),
-			locked_down = R.lockcharge,
+			ref = handle_of(R),
+			locked_down = !!R.lockcharge,
 			locstring = "[cyborg_area.name] ([T.x], [T.y])",
 			status = R.stat,
 			health = round(R.vitality() * 100, 0.1),
 			charge = R.cell ? round(R.cell.percent()) : null,
 			cell_capacity = R.cell ? R.cell.maxcharge : null,
 			module = R.module ? R.module.name : "No Module Detected",
-			synchronization = R.connected_ai,
-			is_hacked =  R.connected_ai && R.emagged,
-			emagged = R.emagged,
-			hackable = can_hack(user, R),
+			synchronization = R.connected_ai?.name,
+			is_hacked = !!(R.connected_ai && R.emagged),
+			emagged = !!R.emagged,
+			hackable = !!can_hack(user, R),
 		)
 		data["cyborgs"] += list(cyborg_data)
-	data["show_detonate_all"] = (data["auth"] && length(data["cyborgs"]) > 0 && ishuman(user))
+	data["show_detonate_all"] = !!(data["auth"] && length(data["cyborgs"]) > 0 && ishuman(user))
 	return data
 
 /// Every button needs the operator to be authenticated (the old window guard).
@@ -161,12 +162,11 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 
 /obj/machinery/computer/robotics/proc/ui_act_arm(datum/act/op/A)
 	set_safety(!safety)
-	to_chat(A.actor, span_notice("You [safety ? "disarm" : "arm"] the emergency self destruct."))
 	. = TRUE
 
 /obj/machinery/computer/robotics/proc/ui_act_nuke(datum/act/op/A)
 	if(safety)
-		to_chat(A.actor, span_danger("Self-destruct aborted - safety active"))
+		to_chat(A.actor, span_danger("Self-destruct aborted - safety active"), type = MESSAGE_TYPE_WARNING)
 		return
 	message_admins(span_notice("[key_name_admin(A.actor)] detonated all cyborgs!"))
 	log_game(span_notice("[key_name(A.actor)] detonated all cyborgs!"))
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 		// Ignore antagonistic cyborgs
 		if(R.scrambledcodes)
 			continue
-		to_chat(R, span_danger("Self-destruct command received."))
+		to_chat(R, span_danger("Self-destruct command received."), type = MESSAGE_TYPE_WARNING)
 		if(R.connected_ai)
 			to_chat(R.connected_ai, "<br><br>[span_alert("ALERT - Cyborg detonation detected: [R.name]")]<br>")
 		R.self_destruct()
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	var/turf/T = get_turf(R)
 	message_admins(span_notice("[key_name_admin(A.actor)] detonated [key_name_admin(R)] ([ADMIN_COORDJMP(T)])!"))
 	log_game(span_notice("[key_name(A.actor)] detonated [key_name(R)]!"))
-	to_chat(R, span_danger("Self-destruct command received."))
+	to_chat(R, span_danger("Self-destruct command received."), type = MESSAGE_TYPE_WARNING)
 	if(R.connected_ai)
 		to_chat(R.connected_ai, "<br><br>[span_alert("ALERT - Cyborg detonation detected: [R.name]")]<br>")
 	R.self_destruct()

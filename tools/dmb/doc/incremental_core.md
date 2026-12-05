@@ -75,7 +75,7 @@ also gives fresh numbering and output equal to a cold compile.
    end and the 9 s floor goes away. Subsumes `retained_frontend.md` stages 4-7 and the F1-F5 frontend revision steps.
 4. Delete `body_patch`, the append patch, the default patch and the code-motion map once the query path passes the equivalence
    suite: add proc, remove proc, add var, remove var, change parent, rename type, add `#define`, the test-build switch
-   (`deepquarry.test.dme`) and a worktree switch.
+   (`fluffstation.test.dme`) and a worktree switch.
 5. Only if the numbers justify them: stable-ID slot tables for procs, vars, strings and classes, and incremental link and
    section-wise publication (the sections above describe them).
 
@@ -777,7 +777,7 @@ commit) retain one image; unequal outputs (the test variant) share nothing.
 ## Test variant as an increment over the game build (design, 2026-10-26)
 
 **Today.** The unit-test world is a define set (`-DCBT -DCIBUILDING -DCITESTING -DDEBUG`; `CIBUILDING` defines `UNIT_TESTS`) on the
-same `deepquarry.dme`. `runner_host::switch_variant` stashes the define-dependent state and the test build retains its own copy of
+same `fluffstation.dme`. `runner_host::switch_variant` stashes the define-dependent state and the test build retains its own copy of
 nearly everything: about +3.5 GB over the game session (audit 2026-10-26: link relocations 100-300 MB, codec output buffers 75,
 `OutputBase` 145, lowering leases 160-440, lowering rebinding 150, directive plan 137, initializer classification 119, ABI artifacts
 81, `RequestAnswers` 67-80, preprocessor plan items 119, joined text 60). Two things make it a near-duplicate rather than an
@@ -922,7 +922,7 @@ old relocation HashMap's unknown bytes; the test now asserts the dense slice is 
 
 ## Design option: the include spec as the project input (2026-10-27, lane `tools/generated-dme`)
 
-Not built; recorded for the query-core work. `deepquarry.dme` is generated now (`tools/build/gen_dme.py` from the files on disk and the
+Not built; recorded for the query-core work. `fluffstation.dme` is generated now (`tools/build/gen_dme.py` from the files on disk and the
 ordering spec `tools/build/dme_spec.txt`: `scan` roots, `skip`s, `first`/`last` groups, `before` rules, each with its reason; the
 order dependences were found by compiling the generated order against the old hand order and comparing with dmb-equiv,
 `tools/ci/dme_order_equiv.sh`). The `.dme` stays on disk because DreamMaker, DreamChecker, the analyzer and CI read it.

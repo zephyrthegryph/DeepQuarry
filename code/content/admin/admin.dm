@@ -13,16 +13,11 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 					html = msg, // its links carry HREF_TOKEN_PLACEHOLDER, which the chat system fills with each admin's own token
 					confidential = TRUE)
 
-/proc/msg_admin_attack(text) //Toggleable Attack Messages
+/// Attack messages go to every admin and moderator's chat, always: there is no preference to switch them (the attack itself is logged by its caller).
+/proc/msg_admin_attack(text)
 	var/rendered = span_filter_attacklog(span_log_message(span_prefix("ATTACK:") + span_message("[text]")))
-	for(var/client/C in GLOB.admins)
-		if(check_rights_for(C, (R_ADMIN|R_MOD)))
-			if(C.prefs?.read_preference(/datum/preference/toggle/show_attack_logs))
-				var/msg = rendered
-				to_chat(C,
-						type = MESSAGE_TYPE_ATTACKLOG,
-						html = msg,
-						confidential = TRUE)
+	for(var/client/C in attack_log_recipients())
+		to_chat(C, type = MESSAGE_TYPE_ATTACKLOG, html = rendered, confidential = TRUE)
 
 /proc/admin_notice(message, rights)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -35,7 +30,7 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 			continue
 
 		if(check_rights_for(C, rights))
-			to_chat(C, message)
+			to_chat(C, message, type = MESSAGE_TYPE_ADMINLOG)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////Panels
 
@@ -47,7 +42,7 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(show_player_panel, R_HOLDER, "Show Player Panel", m
 	if(!player)
 		to_chat(user, "You seem to be selecting a mob that doesn't exist anymore.")
 		return
-	admin_holder_of(user)?.dq_open_edit_player_panel(player)
+	admin_holder_of(user)?.open_edit_player_panel(player)
 	feedback_add_details("admin_verb","SPP")
 
 
@@ -88,7 +83,7 @@ ADMIN_VERB(show_player_info, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Show Player Info", 
 // in /datum/admins.Topic still own state transitions, and the panel
 // refreshes after each click via SStgui.update_uis().
 ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "Allows you to view, add and edit news feeds.", ADMIN_CATEGORY_FUN_EVENT_KIT)
-	admin_holder_of(user)?.dq_open_newscaster_panel()
+	admin_holder_of(user)?.open_newscaster_panel()
 
 
 /datum/admins/proc/Jobbans() // rights (R_BAN) are declared by the jobbans ADMIN_VERB
@@ -101,7 +96,7 @@ ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "A
 	dat += "</table>"
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(owner(), "Job Bans", dat, src)
+	admin_report_html(owner(), "Job Bans", dat, src)
 
 /datum/admins/proc/Game()
 	if(!admin_require(owner(), 0, "Game", TRUE))	return
@@ -492,7 +487,7 @@ ADMIN_VERB(togglepersistence, R_SERVER, "Toggle Persistent Data", "Whether persi
 	world.update_status()
 	feedback_add_details("admin_verb","TPD") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-ADMIN_VERB(toggle_aliens, R_FUN|R_SERVER, "Toggle Aliens", "Toggle alien mobs.", ADMIN_CATEGORY_SERVER_GAME)
+ADMIN_VERB(toggle_aliens, R_FUN|R_SERVER|R_DEBUG, "Toggle Aliens", "Toggle alien mobs.", ADMIN_CATEGORY_SERVER_GAME)
 	CONFIG_SET(flag/aliens_allowed, !CONFIG_GET(flag/aliens_allowed))
 	log_admin("[key_name(user)] toggled Aliens to [CONFIG_GET(flag/aliens_allowed)].")
 	message_admins("[key_name_admin(user)] toggled Aliens [CONFIG_GET(flag/aliens_allowed) ? "on" : "off"].")
@@ -661,8 +656,10 @@ ADMIN_VERB(spawn_atom, R_SPAWN, "Spawn", "(atom path) Spawn an atom", ADMIN_CATE
 	if(object)
 		preparsed = splittext(object, ":")
 		var/list/matches = filter_fancy_list(atom_types, preparsed[1])
-		if(length(matches) == 1)
-			chosen_path = matches[1]
+		// The old paths of collapsed families (variants) match too, and make the parent with the row.
+		var/list/variant_matches = filter_fancy_list(variant_alias_names(), preparsed[1])
+		if(length(matches) + length(variant_matches) == 1)
+			chosen_path = length(matches) ? matches[1] : admin_spawn_target(variant_matches[1])
 
 	if(!chosen_path)
 		var/datum/spawn_menu/menu = admin_holder_of(user).spawn_menu
@@ -678,14 +675,14 @@ ADMIN_VERB(spawn_atom, R_SPAWN, "Spawn", "(atom path) Spawn an atom", ADMIN_CATE
 		amount = clamp(text2num(preparsed[2]), 1, ADMIN_SPAWN_CAP)
 
 	var/turf/target_turf = get_turf(user.mob)
-	if(ispath(chosen_path, /turf))
-		target_turf.ChangeTurf(chosen_path)
+	if(ispath(saved_type_path(chosen_path), /turf))
+		target_turf.ChangeTurf(saved_type_path(chosen_path))
 	else
 		for(var/i in 1 to amount)
-			var/atom/spawned = new chosen_path(target_turf)
+			var/atom/spawned = variant_new(chosen_path, target_turf)
 			spawned.flags |= ADMIN_SPAWNED
 
-	log_and_message_admins("spawned [amount] x [chosen_path] at [AREACOORD(user.mob)]", user)
+	log_and_message_admins("spawned [amount] x [islist(chosen_path) ? "[chosen_path[1]]/[chosen_path[2]]" : chosen_path] at [AREACOORD(user.mob)]", user)
 	feedback_add_details("admin_verb","SA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB_AND_CONTEXT_MENU(show_traitor_panel, R_ADMIN|R_FUN|R_EVENT, "Show Traitor Panel", "Edit mobs's memory and role", ADMIN_CATEGORY_EVENTS, mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -825,7 +822,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 		var/mob/body = frommob.mind.current
 		if(body)
 			if(body.teleop())
-				sparse_ref_set(body, teleop, tomob)
+				STATE_REF_SET(body, mob_misc, teleop, tomob)
 	message_admins(span_adminnotice("[key_name_admin(admin)] has put [frommob.ckey] in control of [tomob.name]."))
 	log_admin("[key_name(admin)] stuffed [frommob.ckey] into [tomob.name].")
 	feedback_add_details("admin_verb","CGD")
@@ -913,7 +910,7 @@ ADMIN_VERB(set_tcrystals, R_ADMIN|R_EVENT, "Set Telecrystals", "Allows admins to
 	var/client/user = ask.answerer.client
 	var/crystals = ask.value
 	if (!isnull(crystals))
-		human_mob.mind.tcrystals = crystals
+		human_mob.mind.set_tcrystals(crystals)
 		var/msg = "[key_name(user)] has modified [human_mob.ckey]'s telecrystals to [crystals]."
 		message_admins(msg)
 
@@ -934,7 +931,7 @@ ADMIN_VERB(add_tcrystals, R_ADMIN|R_EVENT, "Add Telecrystals", "Allows admins to
 	var/client/user = ask.answerer.client
 	var/crystals = ask.value
 	if (!isnull(crystals))
-		human_mob.mind.tcrystals += crystals
+		human_mob.mind.set_tcrystals(human_mob.mind.tcrystals + crystals)
 		var/msg = "[key_name(user)] has added [crystals] to [human_mob.ckey]'s telecrystals."
 		message_admins(msg)
 
@@ -1089,12 +1086,12 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 			log_admin("[key_name(src.owner())] replied to a fax message from [key_name(P.sender())]")
 			for(var/client/C in GLOB.admins)
 				if(check_rights_for(C, (R_ADMIN | R_MOD | R_EVENT)))
-					to_chat(C, span_log_message("[span_prefix("FAX LOG:")][key_name_admin(src.owner())] replied to a fax message from [key_name_admin(P.sender())] (<a href='byond://?_src_=holder;[HrefToken(C)];AdminFaxView=[REF(rcvdcopy)]'>VIEW</a>)"))
+					to_chat(C, span_log_message("[span_prefix("FAX LOG:")][key_name_admin(src.owner())] replied to a fax message from [key_name_admin(P.sender())] (<a href='byond://?_src_=holder;[HrefToken(C)];AdminFaxView=[REF(rcvdcopy)]'>VIEW</a>)"), type = MESSAGE_TYPE_ADMINLOG)
 		else
 			log_admin("[key_name(src.owner())] has sent a fax message to [destination.department]")
 			for(var/client/C in GLOB.admins)
 				if(check_rights_for(C, (R_ADMIN | R_MOD | R_EVENT)))
-					to_chat(C, span_log_message("[span_prefix("FAX LOG:")][key_name_admin(src.owner())] has sent a fax message to [destination.department] (<a href='byond://?_src_=holder;[HrefToken(C)];AdminFaxView=[REF(rcvdcopy)]'>VIEW</a>)"))
+					to_chat(C, span_log_message("[span_prefix("FAX LOG:")][key_name_admin(src.owner())] has sent a fax message to [destination.department] (<a href='byond://?_src_=holder;[HrefToken(C)];AdminFaxView=[REF(rcvdcopy)]'>VIEW</a>)"), type = MESSAGE_TYPE_ADMINLOG)
 
 		var/plaintext_title = P.sender() ? "replied to [key_name(P.sender())]'s fax" : "sent a fax message to [destination.department]"
 		var/fax_text = paper_html_to_plaintext(P.info)
@@ -1123,7 +1120,7 @@ ADMIN_VERB(set_uplink, R_ADMIN|R_DEBUG, "Set Uplink", "Allows admins to set up a
 	var/mob/living/carbon/human/traitor_human = A.request.value
 	var/client/user = A.request.answerer.client
 	antag_traitors().spawn_uplink(traitor_human)
-	traitor_human.mind.tcrystals = DEFAULT_TELECRYSTAL_AMOUNT
+	traitor_human.mind.set_tcrystals(DEFAULT_TELECRYSTAL_AMOUNT)
 	traitor_human.mind.accept_tcrystals = 1
 	message_admins("[key_name(user)] has given [traitor_human.ckey] an uplink.")
 
@@ -1483,3 +1480,16 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	if(!user)
 		return
 	world.push_usr(actor, new /datum/callback(SSadmin_verbs, TYPE_PROC_REF(/datum/system/admin_verbs, dynamic_invoke_verb)), user, src.type, A.answer)
+
+/// The clients msg_admin_attack() tells: those whose admin record holds R_ADMIN or R_MOD.
+/proc/attack_log_recipients()
+	RETURN_TYPE(/list)
+	var/list/recipients = list()
+	for(var/client/C in GLOB.admins)
+		if(admin_holder_of(C)?.receives_attack_logs())
+			recipients += C
+	return recipients
+
+/// Whether this admin record is one attack messages are shown to.
+/datum/admins/proc/receives_attack_logs()
+	return check_for_rights(R_ADMIN|R_MOD)

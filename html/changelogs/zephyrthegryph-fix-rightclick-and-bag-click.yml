@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The right-click menu is built on a fresh element each connection, so a menu left over from before a server restart no longer stops it showing."
+  - qol: "A bag you carry opens on a double click; a single click no longer opens it (or takes a worn one off your back)."

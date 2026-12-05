@@ -63,9 +63,9 @@ CAPABILITIES(/obj/item/areaeditor)
 		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(donor_title)), "question" = computed(PROC_REF(charges_question)), "default" = computed(PROC_REF(missing_charges)), "min_value" = 0, "max_value" = computed(PROC_REF(donor_charges)), "timeout" = 0), when = PROC_REF(asks_charges)),
 		then(PROC_REF(interaction_item)))
 	// the old object verbs
-	op("room_colors", menu(), label("Show Room Colors"), needs(carried()), then(PROC_REF(verb_room_colors)))
-	op("area_colors", menu(), label("Show Area Colors"), needs(carried()), then(PROC_REF(verb_area_colors)))
-	op("remove_colors", menu(), label("Remove Area Colors"), needs(carried()), then(PROC_REF(verb_remove_colors)))
+	op("room_colors", menu(button = "Show Room Colors"), label("Show Room Colors"), needs(carried()), then(PROC_REF(verb_room_colors)))
+	op("area_colors", menu(button = "Show Area Colors"), label("Show Area Colors"), needs(carried()), then(PROC_REF(verb_area_colors)))
+	op("remove_colors", menu(button = "Remove Area Colors"), label("Remove Area Colors"), needs(carried()), then(PROC_REF(verb_remove_colors)))
 	op("create_area", topic("create_area"), then(PROC_REF(topic_create_area)))
 	op("create_area_whole", topic("create_area_whole"), then(PROC_REF(topic_create_area_whole)))
 
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/wire_reader)
 		. += view_station_wire_set(user, legend)
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "[src]", ., src)
+	admin_report_html(user, "[src]", ., src)
 
 
 /obj/item/wire_reader/proc/topic_view_wireset(datum/act/op/A, href_view_wireset)
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/wire_reader)
 			. += "<a href='byond://?src=[REF(src)];view_legend=1'><< Back</a>"
 			. += view_wire_set(user, legend)
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "[src]", ., src)
+	admin_report_html(user, "[src]", ., src)
 
 CAPABILITIES(/obj/item/areaeditor/blueprints)
 	op("edit_area", topic("edit_area"), then(PROC_REF(topic_edit_area)))
@@ -427,10 +427,6 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	return TRUE
 
 //Blueprint Subtypes
-
-/obj/item/areaeditor/blueprints/cyborg
-	name = "station schematics"
-	desc = "A digital copy of the station blueprints stored in your memory."
 
 /proc/set_area_machinery(area/area, title, oldtitle)
 	if(!oldtitle) // or replacetext goes to infinite loop
@@ -575,7 +571,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	oldA.power_check() //Simply makes the area turn the power off if you nicked an APC from it.
 	to_chat(creator, span_notice("You have created a new area, named [newA.name]. It is now weather proof, and constructing an APC will allow it to be powered."))
 	if(annoy_admins)
-		message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(creator))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
+		message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(creator)))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 	if(AO && istype(AO,/obj/item/areaeditor))
 		if(AO.uses_charges)
@@ -634,7 +630,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	for(var/i in 1 to length(nearby_turfs_to_check))
 		var/area/place = get_area(nearby_turfs_to_check[i])
 		if(GLOB.blacklisted_areas[place.type])
-			if(!creator.lastarea != place) //Stops them from merging a blacklisted area to make it larger. Allows them to merge a blacklisted area into an allowed area. (Expansion!)
+			if(creator.lastarea == place) //Stops them from merging a blacklisted area to make it larger. Allows them to merge a blacklisted area into an allowed area. (Expansion!)
 				continue
 		if(!GLOB.BUILDABLE_AREA_TYPES[place.type]) //TODOTODOTODO
 			can_make_new_area = 0
@@ -722,7 +718,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	set_area_machinery(newA, newA.name, oldA.name)
 	oldA.power_check() //Simply makes the area turn the power off if you nicked an APC from it.
 	to_chat(creator, span_notice("You have created a new area, named [newA.name]. It is now weather proof, and constructing an APC will allow it to be powered."))
-	message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(creator))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
+	message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(creator)))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 	set_charges(charges - (5))
 
@@ -764,8 +760,8 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 			if (NT.loc != first.loc && !(get_area_type(NT.loc) & allowedAreas))
 				// Edge of a protected area.  Lets stop here...
 				continue
-			if (!istype(NT, /turf/simulated))
-				// Great, unsimulated... eh, just stop searching here
+			if (!turf_buildable(NT))
+				// Fixed fabric or space: stop searching here
 				continue
 			// Okay, NT looks promising, lets continue the search there!
 			pending += NT
@@ -789,7 +785,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 				to_chat(user, span_warning("The new area too large!"))
 				return
 			else
-				to_chat(user, span_danger("Error! Please notify administration!"))
+				to_chat(user, span_danger("Error! Please notify administration!"), type = MESSAGE_TYPE_WARNING)
 				return
 	// Okay we got a room, lets color it
 	seeAreaColors_remove_effect(user)
@@ -891,8 +887,8 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 				if (NT.loc != first.loc && !(get_new_area_type(NT.loc) & 1))
 					// Edge of a protected area.  Lets stop here...
 					continue
-				if (!istype(NT, /turf/simulated))
-					// Great, unsimulated... eh, just stop searching here
+				if (!turf_buildable(NT))
+					// Fixed fabric or space: stop searching here
 					continue
 				// Okay, NT looks promising, lets continue the search there!
 				pending += NT
@@ -999,7 +995,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	set_area_machinery(newA, newA.name, oldA.name)
 	oldA.power_check() //Simply makes the area turn the power off if you nicked an APC from it.
 	to_chat(creator, span_notice("You have created a new area, named [newA.name]. It is now weather proof, and constructing an APC will allow it to be powered."))
-	message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(creator))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
+	message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(creator)))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 
 	var/list/zLevels = using_map.station_levels.Copy()

@@ -4,7 +4,7 @@
 /mob/living/carbon/human/interim_ic_beep_listener
 	var/beeps_heard = 0
 
-/mob/living/carbon/human/interim_ic_beep_listener/show_message(msg, type, alt, alt_type)
+/mob/living/carbon/human/interim_ic_beep_listener/show_message(msg, type, alt, alt_type, chat_type)
 	if(istext(msg) && findtext(msg, "*beep* *beep*"))
 		beeps_heard++
 	return ..()

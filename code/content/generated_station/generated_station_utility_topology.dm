@@ -235,10 +235,10 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 	if(!engineering_owner)
 		plan.errors += "Utility planning requires an engineering department."
 		return FALSE
-	var/list/smes = planned_utility_pair(plan, engineering_owner, reserved)
-	var/list/generator = planned_utility_pair(plan, engineering_owner, reserved)
-	var/list/supply_tank = planned_utility_pair(plan, engineering_owner, reserved)
-	var/list/scrub_tank = planned_utility_pair(plan, engineering_owner, reserved)
+	var/list/smes = planned_utility_pair(plan, engineering_owner, reserved, exclusive = TRUE)
+	var/list/generator = planned_utility_pair(plan, engineering_owner, reserved, exclusive = TRUE)
+	var/list/supply_tank = planned_utility_pair(plan, engineering_owner, reserved, exclusive = TRUE)
+	var/list/scrub_tank = planned_utility_pair(plan, engineering_owner, reserved, exclusive = TRUE)
 	if(!smes || !generator || !supply_tank || !scrub_tank)
 		plan.errors += "Engineering has no complete source fixture set."
 		return FALSE
@@ -293,10 +293,14 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 		return intent
 	return null
 
-/datum/generated_station_materializer/proc/planned_utility_pair(datum/generated_station_tile_plan/plan, owner_id, list/reserved, zone_id)
+/datum/generated_station_materializer/proc/planned_utility_pair(datum/generated_station_tile_plan/plan, owner_id, list/reserved, zone_id, exclusive = FALSE)
 	for(var/datum/generated_station_tile_intent/device in plan.utility_floors(owner_id, zone_id))
 		var/key = plan.coordinate_key(device.local_x, device.local_y)
 		if(device.owner_id != owner_id || (zone_id && device.zone_id != zone_id) || device.structure_kind != GENERATED_STATION_TILE_FLOOR || device.door_type || reserved[key])
+			continue
+		// A source machine (SMES, generator, tank) takes its whole tile: wall fixtures and
+		// vents already planned there would make claim_utility_fixture refuse it.
+		if(exclusive && plan.has_visible_utility_fixture(device))
 			continue
 		for(var/list/offset in list(list(1, 0), list(-1, 0), list(0, 1), list(0, -1)))
 			var/datum/generated_station_tile_intent/connector = plan.tile(device.local_x + offset[1], device.local_y + offset[2])
@@ -590,7 +594,7 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 		var/datum/generated_station_tile_intent/intent = materialization().tile_plan.tiles?[key]
 		if(GENERATED_STATION_UTILITY_POWER_ROUTE in intent.utility_intents)
 			var/turf/T = materialization().world_turf(intent.local_x, intent.local_y)
-			route[ref_token(T)] = T
+			route[handle_of(T)] = T
 	return route
 
 /datum/generated_station_utility_builder/proc/build_planned_lights()
@@ -633,13 +637,13 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 	return null
 
 /datum/generated_station_utility_builder/proc/add_external_connection(list/connections, turf/T, direction)
-	var/key = ref_token(T)
+	var/key = handle_of(T)
 	connections[key] = (connections[key] || 0) | direction
 
 /datum/generated_station_utility_builder/proc/path_directions(list/path, turf/T)
 	var/directions = 0
 	for(var/direction in GLOB.cardinal)
-		if(path[ref_token(get_step(T, direction))])
+		if(path[handle_of(get_step(T, direction))])
 			directions |= direction
 	return directions
 
@@ -696,10 +700,10 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 	while(length(queue))
 		var/turf/current = queue[1]
 		queue.Cut(1, 2)
-		var/current_key = ref_token(current)
+		var/current_key = handle_of(current)
 		for(var/direction in GLOB.cardinal)
 			var/turf/neighbor = get_step(current, direction)
-			var/neighbor_key = ref_token(neighbor)
+			var/neighbor_key = handle_of(neighbor)
 			if(!path[neighbor_key] || visited[neighbor_key])
 				continue
 			visited[neighbor_key] = TRUE

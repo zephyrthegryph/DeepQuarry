@@ -25,7 +25,7 @@ fn issued_static_roster_is_shared_after_exact_current_source_bind() {
         ProcedureCapture::Empty(_) => panic!("expected issued static declaration"),
     };
     assert!(Arc::ptr_eq(&roster(&first), &roster(&second)));
-    assert_ne!(first.plan.origins, second.plan.origins);
+    assert_ne!(first.plan().origins, second.plan().origins);
     assert!(Arc::ptr_eq(
         &first.static_inventory,
         &second.static_inventory
@@ -51,9 +51,9 @@ fn whole_inventory_reuses_after_current_body_rebind_and_releases_on_change() {
         &first.static_inventory,
         &reused.static_inventory
     ));
-    assert_eq!(reused.plan.writes, fresh.plan.writes);
-    assert_eq!(reused.plan.origins, fresh.plan.origins);
-    assert_ne!(first.plan.origins, reused.plan.origins);
+    assert_eq!(reused.plan().writes, fresh.plan().writes);
+    assert_eq!(reused.plan().origins, fresh.plan().origins);
+    assert_ne!(first.plan().origins, reused.plan().origins);
     assert_eq!(store.inventory_hits.load(Ordering::Relaxed), 1);
     drop(first);
     drop(reused);
@@ -136,10 +136,10 @@ fn unchanged_static_payload_rebinds_current_origins_without_parsing_or_retagging
     let reused = capture(&current, &pool, &current_arena, Some(&store));
     let fresh_arena = dm_tree::frontend::BodyArena::new(&current);
     let fresh = capture(&current, &pool, &fresh_arena, None);
-    assert_eq!(reused.plan.writes, fresh.plan.writes);
-    assert_eq!(reused.plan.identity, fresh.plan.identity);
-    assert_eq!(reused.plan.origins, fresh.plan.origins);
-    assert_ne!(before.plan.origins, reused.plan.origins);
+    assert_eq!(reused.plan().writes, fresh.plan().writes);
+    assert_eq!(reused.plan().identity, fresh.plan().identity);
+    assert_eq!(reused.plan().origins, fresh.plan().origins);
+    assert_ne!(before.plan().origins, reused.plan().origins);
     assert!(before.view_revision(&current).is_err());
     reused.view_revision(&current).unwrap();
     let mut retained = 0;
@@ -172,8 +172,8 @@ fn shifted_array_and_nested_static_expressions_match_independent_fresh_capture()
     let reused = capture(&current, &pool, &arena, Some(&store));
     let fresh_arena = dm_tree::frontend::BodyArena::new(&current);
     let fresh = capture(&current, &pool, &fresh_arena, None);
-    assert_eq!(reused.plan.writes, fresh.plan.writes);
-    assert_eq!(reused.plan.origins, fresh.plan.origins);
+    assert_eq!(reused.plan().writes, fresh.plan().writes);
+    assert_eq!(reused.plan().origins, fresh.plan().origins);
     let old_plan = &*before.procedures[0].1;
     let current_plan = &*reused.procedures[0].1;
     assert_eq!(old_plan.declarations, current_plan.declarations);
@@ -216,7 +216,7 @@ fn changed_static_body_and_deleted_procedure_replace_current_roster_without_sour
     let changed_facts = capture(&changed, &pool, &arena, Some(&store));
     let fresh_arena = dm_tree::frontend::BodyArena::new(&changed);
     let fresh = capture(&changed, &pool, &fresh_arena, None);
-    assert_eq!(changed_facts.plan.writes, fresh.plan.writes);
+    assert_eq!(changed_facts.plan().writes, fresh.plan().writes);
     assert_eq!(store.recomputed.load(Ordering::Relaxed), 2);
     let empty = revision("/datum/replacement\n    var/value = 1\n");
     let arena = dm_tree::frontend::BodyArena::new(&empty);

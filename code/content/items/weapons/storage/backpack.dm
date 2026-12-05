@@ -12,7 +12,7 @@
 		SPECIES_WEREBEAST = 'icons/inventory/back/mob_werebeast.dmi'
 		)
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 	var/flippable = 0
 	var/side = 0 //0 = right, 1 = left
 
@@ -24,29 +24,14 @@ CAPABILITIES(/obj/item/storage/backpack)
 	configure(storage(max_size = ITEMSIZE_LARGE))
 
 /obj/item/storage/backpack/equipped(mob/user, slot)
-	if (slot == SLOT_ID_BACK && src.use_sound)
-// Chomp edit
+	if(slot == SLOT_ID_BACK && use_sound)
+		var/muffled = FALSE
 		if(isbelly(user.loc))
 			var/obj/belly/B = user.loc
-			if(B.mode_flags & DM_FLAG_MUFFLEITEMS)
-				return
-		else
-// Chomp edit end
-			playsound(src, src.use_sound, 50, 1, -5)
-
+			muffled = B.mode_flags & DM_FLAG_MUFFLEITEMS
+		if(!muffled)
+			playsound(src, use_sound, 50, 1, -5)
 	..(user, slot)
-
-/*
-/obj/item/storage/backpack/dropped(mob/user, equipping, slot)
-	if (loc == user && src.use_sound)
-		if(isbelly(user.loc))
-			var/obj/belly/B = user.loc
-			if(B.mode_flags & DM_FLAG_MUFFLEITEMS)
-				return
-		else
-			playsound(src, src.use_sound, 50, 1, -5)
-	..(user, equipping, slot)
-*/
 
 /*
  * Backpack Types
@@ -56,7 +41,8 @@ CAPABILITIES(/obj/item/storage/backpack)
 	name = "bag of holding"
 	desc = "A backpack that opens into a localized pocket of Blue Space."
 	icon_state = "holdingpack"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 14 // 56
+	grid_w = 10
+	grid_h = 3
 
 
 /obj/item/storage/backpack/holding/duffle
@@ -69,7 +55,7 @@ CAPABILITIES(/obj/item/storage/backpack)
 	return tilted ? "[icon_state]_tilted" : icon_state
 
 CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
-	op("tilt", menu(), label("Adjust Duffelbag Angle"), needs(carried()), then(PROC_REF(duffle_tilt_effect)))
+	op("tilt", menu(button = "Adjust Duffelbag Angle"), label("Adjust Duffelbag Angle"), needs(carried()), then(PROC_REF(duffle_tilt_effect)))
 	rolls(nameof(tilted), chance(50))
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
@@ -88,7 +74,8 @@ CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
 	return OP_OK
 
 CAPABILITIES(/obj/item/storage/backpack/holding)
-	configure(item_rules(storage_cost = INVENTORY_STANDARD_SPACE + 1))
+	// Wider than a backpack's grid (7x2) and within a duffel bag's (9x2), as its storage cost was more than a backpack holds and less than a duffel.
+	configure(item_rules(storage_cost = INVENTORY_STANDARD_SPACE + 1, footprint = list(8, 2)))
 	configure(storage(refuses = list(/obj/item/storage/backpack/holding)))
 	op("conflict", item(/obj/item/storage/backpack/holding), label("Put in"), then(PROC_REF(bluespace_conflict)))
 
@@ -175,7 +162,7 @@ CAPABILITIES(/obj/item/storage/backpack/holding)
 	icon_state = "duffle"
 	var/tilted = 0
 	var/can_tilt = 1
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 /// Rolled before init (rolls()): half the bags lie tilted.
 /obj/item/storage/backpack/dufflebag/proc/roll_tilted_look(datum/roller/R)
@@ -185,7 +172,7 @@ MSG_DEF_SELF(backpack/cant_tilt, "It can't be adjusted like that.")
 
 CAPABILITIES(/obj/item/storage/backpack/dufflebag)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
-	op("tilt", menu(), label("Adjust Duffelbag Angle"), needs(carried(), req(PROC_REF(can_adjust_tilt))), then(PROC_REF(dufflebag_tilt_effect)))
+	op("tilt", menu(button = "Adjust Duffelbag Angle"), label("Adjust Duffelbag Angle"), needs(carried(), req(PROC_REF(can_adjust_tilt))), then(PROC_REF(dufflebag_tilt_effect)))
 	rolls(nameof(tilted), chance(50))
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
@@ -344,7 +331,7 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag/syndie)
 	name = "emergency response team backpack"
 	desc = "A spacious backpack with lots of pockets, used by members of the Emergency Response Team."
 	icon_state = "ert_commander"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 //Commander
 /obj/item/storage/backpack/ert/commander
@@ -483,7 +470,7 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag/syndie)
 	icon_state = "purse"
 	item_state_slots = list(slot_r_hand_str = "lgpurse", slot_l_hand_str = "lgpurse")
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 
 CAPABILITIES(/obj/item/storage/backpack/purse)
 	configure(storage(max_size = ITEMSIZE_NORMAL))
@@ -495,32 +482,32 @@ CAPABILITIES(/obj/item/storage/backpack/purse)
 	desc = "A specially made backpack, designed to help one survive jumping from incredible heights. It sacrifices some storage space for that added functionality."
 	icon_state = "parachute"
 	item_state_slots = list(slot_r_hand_str = "backpack", slot_l_hand_str = "backpack")
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
-	/// Packed and ready to open (movement reads the same fact through dq_get_parachute()).
+	grid_w = 5
+	/// Packed and ready to open (movement reads the same fact through get_parachute()).
 	var/packed = FALSE
 
 
 /obj/item/storage/backpack/parachute/examine(mob/user)
 	. = ..()
 	if(Adjacent(user))
-		if(dq_get_parachute(src))
+		if(get_parachute(src))
 			. += "It seems to be packed."
 		else
 			. += "It seems to be unpacked."
 
 /obj/item/storage/backpack/parachute/handleParachute()
 	set_packed(FALSE)
-	dq_set_parachute(src, FALSE)	//If you dq_get_parachute(src) in, the dq_get_parachute(src) has probably been used.
+	assign_parachute(src, FALSE)	//If you get_parachute(src) in, the get_parachute(src) has probably been used.
 
 MSG_DEF_SELF(parachute/worn, "How do you expect to work on it while it's on your back?")
 MSG_DEF(parachute/packed, "You finish packing %T%!", "%U% finishes packing %T%!")
 MSG_DEF(parachute/unpacked, "You finish unpacking %T%!", "%U% finishes unpacking %T%!")
 
 CAPABILITIES(/obj/item/storage/backpack/parachute)
-	op("pack", menu(), when(PROC_REF(is_unpacked)), label("Pack Parachute"),
+	op("pack", menu(button = "Pack Parachute"), when(PROC_REF(is_unpacked)), label("Pack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(5 SECONDS),
 		then(PROC_REF(pack_it)), says(MSG(parachute/packed), blind = span_infoplain("You hear the shuffling of cloth.")))
-	op("unpack", menu(), when(PROC_REF(is_packed)), label("Unpack Parachute"),
+	op("unpack", menu(button = "Unpack Parachute"), when(PROC_REF(is_packed)), label("Unpack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(2.5 SECONDS),
 		then(PROC_REF(unpack_it)), says(MSG(parachute/unpacked), blind = span_infoplain("You hear the shuffling of cloth.")))
 
@@ -532,12 +519,12 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 
 /obj/item/storage/backpack/parachute/proc/pack_it(datum/act/op/A)
 	set_packed(TRUE)
-	dq_set_parachute(src, TRUE)
+	assign_parachute(src, TRUE)
 	return OP_OK
 
 /obj/item/storage/backpack/parachute/proc/unpack_it(datum/act/op/A)
 	set_packed(FALSE)
-	dq_set_parachute(src, FALSE)
+	assign_parachute(src, FALSE)
 	return OP_OK
 
 /obj/item/storage/backpack/satchel/ranger
@@ -554,7 +541,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	desc = "A saddle that holds items. Seems slightly bulky."
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE //Saddlebags can hold more, like dufflebags
+	grid_w = 9
 	var/taurtype = /datum/sprite_accessory/tail/taur/horse //Acceptable taur type to be wearing this
 	var/no_message = "You aren't the appropriate taur type to wear this!"
 
@@ -564,11 +551,6 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	return (istype(H) && istype(H.tail_style, taurtype)) ? null : lowertext(no_message)
 
 /* If anyone wants to make some... this is how you would.
-/obj/item/storage/backpack/saddlebag/spider
-	name = "Drider Saddlebags"
-	item_state = "saddlebag_drider"
-	icon_state = "saddlebag_drider"
-	var/taurtype = /datum/sprite_accessory/tail/taur/spider
 */
 
 /obj/item/storage/backpack/saddlebag_common //Shared bag for other taurs with sturdy backs
@@ -577,7 +559,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
 	var/icon_base = "saddlebag"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE //Saddlebags can hold more, like dufflebags
+	grid_w = 9
 	var/no_message = "You aren't the appropriate taur type to wear this!"
 
 
@@ -604,7 +586,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	item_state = "taurvest"
 	icon_state = "taurvest"
 	icon_base = "taurvest"
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -707,7 +689,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest)
 /obj/item/storage/backpack/saddlebag_common/lightweight
 	name = "Taur Saddlebags (Light)"
 	desc = "A saddle that holds items. Lighter than its heavier cousin, as the cost of storage space."
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/lightweight)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -715,7 +697,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/lightweight)
 /obj/item/storage/backpack/saddlebag_common/robust/lightweight
 	name = "Lightweight Saddlebags"
 	desc = "A saddle that holds items. Lighter than it's robust cousin, at the cost of storage space.."
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/robust/lightweight)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -723,7 +705,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/robust/lightweight)
 /obj/item/storage/backpack/saddlebag_common/vest/heavy
 	name = "Taur Duty Vest (Heavy)"
 	desc = "An armored vest with the armor modules replaced with various handy compartments with decent storage capacity. Useless for protection though. Holds more than its lighter cousin.."
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest/heavy)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))

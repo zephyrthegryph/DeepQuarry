@@ -29,8 +29,8 @@
 /datum/rx_fx/proc/on_note(datum/notice/rx_fx/N)
 	notes += N.mark
 	if(republish && N.mark == 1)
-		publish(src, take_notice(/datum/notice/rx_fx, 2))
-		publish(src, take_notice(/datum/notice/rx_fx, 3))
+		PUBLISH(src, rx_fx_noted, mark = 2)
+		PUBLISH(src, rx_fx_noted, mark = 3)
 
 /datum/rx_fx/proc/veto_op(ctx)
 	seen_ops += "before:[ctx]"
@@ -42,12 +42,8 @@
 /datum/rx_fx/proc/on_level(band, previous)
 	crossings += list(list(band, previous))
 
-/// An occurrence with a named field.
-/datum/notice/rx_fx
-	var/mark
-
-/datum/notice/rx_fx/fill(mark)
-	src.mark = mark
+/// An occurrence with a named field: its notice is /datum/notice/rx_fx, generated with `mark`.
+ACTION(rx_fx_noted, mark, FIXED, notice = /datum/notice/rx_fx)
 
 /// A second notice type nothing listens for.
 /datum/notice/rx_fx_other
@@ -106,12 +102,11 @@
 	F.republish = TRUE
 	TEST_ASSERT(WANTS(F, /datum/notice/rx_fx), "the type wants its notice")
 	TEST_ASSERT(!WANTS(F, /datum/notice/rx_fx_other), "and not one it doesn't listen for")
-	PUBLISH_LEGACY(F, /datum/notice/rx_fx, 1)
-	PUBLISH_LEGACY(F, /datum/notice/rx_fx, 3)
-	PUBLISH_LEGACY(F, /datum/notice/rx_fx_other)
+	PUBLISH(F, rx_fx_noted, mark = 1)
+	PUBLISH(F, rx_fx_noted, mark = 3)
 	TEST_ASSERT_EQUAL(jointext(F.notes, ","), "1,2,3,3", "1 first, its two republishes next (2 then 3), then the second 3: none merged")
-	var/datum/notice/rx_fx/N = take_notice(/datum/notice/rx_fx, 7)
-	TEST_ASSERT_EQUAL(N.mark, 7, "a notice is filled by take_notice")
+	var/datum/notice/rx_fx/N = notice_take(/datum/notice/rx_fx)
+	N.mark = 7
 	N.release()
 	TEST_ASSERT(isnull(N.mark), "and cleared when released")
 
@@ -167,18 +162,18 @@
 	TEST_ASSERT_EQUAL(length(F.crossings), 3, "each band change is delivered in order")
 	TEST_ASSERT_EQUAL(F.crossings[3][1], 0, "back below the first threshold")
 
-/// The one timer: a keyed timer is a TIMER relation, replaced by the same key and cancelled by key.
+/// The one timer: a keyed timer is kept by key in its owner's record, replaced by the same key and cancelled by key.
 /datum/unit_test/dx_reactions_after_keyed/Run()
 	var/datum/rx_fx/F = allocate(/datum/rx_fx)
 	var/first = after(F, 100, TYPE_PROC_REF(/datum/rx_fx, did_op), key = "settle", with = list("a"))
 	TEST_ASSERT(first, "scheduled")
 	TEST_ASSERT(after_pending(F, "settle"), "pending")
-	TEST_ASSERT(rx_ledger_has(F, RELK_TIMER, "settle"), "a TIMER relation")
+	TEST_ASSERT_EQUAL(length(F.sched_rec.timer_keys), 1, "the key is in the owner's record")
 	after(F, 100, TYPE_PROC_REF(/datum/rx_fx, did_op), key = "settle", with = list("b"))
-	TEST_ASSERT_EQUAL(length(rx_ledger_sources(F, RELK_TIMER, "settle")), 1, "the same key replaced it: one pending")
+	TEST_ASSERT_EQUAL(time_scheduler().timer_count(F), 1, "the same key replaced it: one pending")
 	TEST_ASSERT(cancel_after(F, "settle"), "cancelled")
 	TEST_ASSERT(!after_pending(F, "settle"), "not pending")
-	TEST_ASSERT(!rx_ledger_has(F, RELK_TIMER, "settle"), "and the relation is gone")
+	TEST_ASSERT(isnull(F.sched_rec.timer_keys), "and the key is gone from the record")
 	TEST_ASSERT(!cancel_after(F, "settle"), "nothing left to cancel")
 
 /// rel_one/rel_many take a kind; occurrences are not coalesced by default.

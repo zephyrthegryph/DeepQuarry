@@ -33,7 +33,7 @@ use std::{
 };
 
 /// Bump with any change to the stored layout or to a stored type: an old file is then ignored (and ages out).
-const VERSION: u32 = 2;
+const VERSION: u32 = 5;
 const MAGIC: &[u8; 8] = b"DMBSPIL1";
 const EXTENSION: &str = "spill";
 const DEFAULT_BUDGET_GB: u64 = 4;
@@ -52,14 +52,17 @@ pub(crate) fn directory(cache_root: &Path) -> PathBuf {
     cache_root.join("variant-spill")
 }
 
-/// The file of one variant: its project, defines and the compiler/engine policy (which carries the compiler identity, so a new
-/// compiler never reads an old compiler's file).
+/// The file of one variant: its manifest's name, defines and the compiler/engine policy (which carries the compiler identity, so a
+/// new compiler never reads an old compiler's file). The manifest's directory is left out: the compile roots of one project (one per
+/// concurrent compile, `tools/build/lib/compile_root.ts`) and a worktree compiled in place are one variant, so a root's first build
+/// restores the base another root stored. That is sound because a stored base is only a hint: admission compares its source half
+/// with the request exactly, whichever directory stored it.
 pub(crate) fn key(project: &Path, defines: &BTreeMap<String, String>, policy: u128) -> u128 {
     let mut hash = xxhash_rust::xxh3::Xxh3::new();
-    hash.update(b"dm-variant-spill-key-v1\0");
+    hash.update(b"dm-variant-spill-key-v2\0");
     hash.update(&VERSION.to_le_bytes());
     hash.update(&policy.to_le_bytes());
-    hash.update(project.as_os_str().as_encoded_bytes());
+    hash.update(project.file_name().unwrap_or(project.as_os_str()).as_encoded_bytes());
     for (name, value) in defines {
         hash.update(b"\0");
         hash.update(name.as_bytes());
@@ -69,14 +72,25 @@ pub(crate) fn key(project: &Path, defines: &BTreeMap<String, String>, policy: u1
     hash.digest128()
 }
 
-/// The file of a variant's base with this program text (`OutputBase::text_key`): a base a full build replaced with one of
-/// other text, kept so a compile root that alternates between trees with different declarations finds it again.
-pub(crate) fn text_key(variant: u128, text: (u128, usize)) -> u128 {
+/// The file of a variant's base with this program text (`OutputBase::text_key`) and declaration identity
+/// (`OutputBase::declarations`): a base a full build replaced with one of other text, kept so a compile root that alternates
+/// between trees with different declarations finds it again. The text key leaves procedure names out, so two declaration
+/// sets can share it; a restored base is admitted only by its own declarations, so each set has a file of its own (one
+/// shared file was overwritten by every rename and restored, decoded and declined by the next: about 1 GB held through
+/// that whole compile).
+pub(crate) fn text_key(variant: u128, text: (u128, usize), declarations: Option<u128>) -> u128 {
     let mut hash = xxhash_rust::xxh3::Xxh3::new();
-    hash.update(b"dm-variant-spill-text-v1\0");
+    hash.update(b"dm-variant-spill-text-v2\0");
     hash.update(&variant.to_le_bytes());
     hash.update(&text.0.to_le_bytes());
     hash.update(&(text.1 as u64).to_le_bytes());
+    match declarations {
+        Some(identity) => {
+            hash.update(&[1]);
+            hash.update(&identity.to_le_bytes());
+        }
+        None => hash.update(&[0]),
+    }
     hash.digest128()
 }
 
@@ -89,10 +103,15 @@ fn path_of(dir: &Path, key: u128) -> PathBuf {
 pub(crate) struct Header {
     pub version: u32,
     pub key: u128,
+    /// The variant (`key`) the base was stored for: a request of the variant may take the base of another declaration
+    /// set of it as its predecessor (`of_variant`).
+    pub variant: u128,
     /// Digest of the stored image: what `OutputBase::dmb_hash` will be.
     pub dmb_hash: u128,
     /// `SourceShape::text_key` and body count of the stored build: a request whose program text differs cannot patch on it.
     pub text_key: (u128, u64),
+    /// `OutputBase::declarations` of the stored build: a request of other declarations cannot be admitted on it.
+    pub declarations: Option<u128>,
     pub image_bytes: u64,
     pub written_unix: u64,
 }
@@ -148,6 +167,31 @@ fn open_checked(path: &Path) -> Result<fs::File, String> {
         return Err("not a stored patch base".into());
     }
     Ok(file)
+}
+
+/// The headers of every current-format file stored for `variant` (its own file and the bases of other program texts),
+/// newest first.
+pub(crate) fn of_variant(dir: &Path, variant: u128) -> Vec<Header> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut headers: Vec<(Header, Option<std::time::SystemTime>)> = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let stem = name.to_str()?.strip_suffix(&format!(".{EXTENSION}"))?;
+            let key = u128::from_str_radix(stem, 16).ok()?;
+            let modified = entry.metadata().ok().and_then(|metadata| metadata.modified().ok());
+            peek(dir, key).filter(|header| header.variant == variant).map(|header| (header, modified))
+        })
+        .collect();
+    // `written_unix` is in seconds: two bases stored within one second (a whole compile right after another) tie, and the
+    // newest must still come first (it names the tree a new process takes as its predecessor), so the file's own
+    // modification time breaks the tie before the key does.
+    headers.sort_by(|(a, a_modified), (b, b_modified)| {
+        b.written_unix.cmp(&a.written_unix).then(b_modified.cmp(a_modified)).then(a.key.cmp(&b.key))
+    });
+    headers.into_iter().map(|(header, _)| header).collect()
 }
 
 /// The header of `key`'s file, if there is a current-format one.
@@ -206,6 +250,7 @@ fn image_parts(image: &PatchImage) -> Result<ImageParts, String> {
 pub(crate) fn write(
     dir: &Path,
     key: u128,
+    variant: u128,
     base: &OutputBase,
     link: &PatchLink,
     fields: Option<&crate::class_projection::FieldRecords>,
@@ -221,11 +266,13 @@ pub(crate) fn write(
     let header = Header {
         version: VERSION,
         key,
+        variant,
         dmb_hash,
         text_key: {
             let (text, bodies) = base.text_key();
             (text, bodies as u64)
         },
+        declarations: base.declarations(),
         image_bytes: image.rows.image().len() as u64,
         written_unix: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     };
@@ -245,8 +292,11 @@ pub(crate) fn write(
         // One part at a time: each is built, written and dropped before the next, so a store made under memory
         // pressure holds one part's copy beside the retained state, not all of them.
         total += frame(&mut out, 1, &base.to_parts(workers).ok_or("the source half cannot be stored")?)?;
+        dm_profile::request_mark("variant_spill.source_half");
         total += frame(&mut out, 2, &link_parts(link, fields, initializers))?;
+        dm_profile::request_mark("variant_spill.link");
         total += frame(&mut out, 3, &image_parts(image)?)?;
+        dm_profile::request_mark("variant_spill.image_parts");
         let bytes = image.rows.image().bytes();
         out.write_all(&(bytes.len() as u64).to_le_bytes()).map_err(|e| e.to_string())?;
         out.write_all(bytes).map_err(|e| e.to_string())?;
@@ -427,15 +477,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_separate_projects_defines_and_policies() {
+    fn keys_separate_manifests_defines_and_policies_not_directories() {
         let none = BTreeMap::new();
         let test = BTreeMap::from([("CITESTING".to_owned(), "1".to_owned())]);
-        let project = Path::new("E:/a/deepquarry.dme");
+        let project = Path::new("E:/a/fluffstation.dme");
         let base = key(project, &none, 1);
         assert_eq!(base, key(project, &none, 1));
         assert_ne!(base, key(project, &test, 1));
         assert_ne!(base, key(project, &none, 2));
-        assert_ne!(base, key(Path::new("E:/b/deepquarry.dme"), &none, 1));
+        assert_ne!(base, key(Path::new("E:/a/fluffstation.test.dme"), &none, 1));
+        // Another compile root of the same project is the same variant: its first build restores this root's base.
+        assert_eq!(base, key(Path::new("E:/b/fluffstation.dme"), &none, 1));
     }
 
     #[test]

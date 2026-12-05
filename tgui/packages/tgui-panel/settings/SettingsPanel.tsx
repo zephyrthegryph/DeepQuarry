@@ -7,12 +7,7 @@
 import { Section, Stack, Tabs } from 'tgui-core/components';
 import { ChatPageSettings } from '../chat/ChatPageSettings';
 import { SETTINGS_TABS } from './constants';
-import { AdminSettings } from './SettingTabs/AdminSettings';
 import { ExportTab } from './SettingTabs/ExportTab';
-import { MessageLimits } from './SettingTabs/MessageLimits';
-import { SettingsGeneral } from './SettingTabs/SettingsGeneral';
-import { SettingsStatPanel } from './SettingTabs/SettingsStatPanel';
-import { TextHighlightSettings } from './SettingTabs/TextHighlightSettings';
 import { TTSSettings } from './SettingTabs/TTSSettings';
 import { useSettings } from './use-settings';
 
@@ -24,7 +19,7 @@ export const SettingsPanel = (props) => {
   const { activeTab } = view;
 
   return (
-    <Stack fill>
+    <Stack fill className="ChatSettings">
       <Stack.Item>
         <Section fitted fill minHeight="8em">
           <Tabs vertical>
@@ -48,13 +43,8 @@ export const SettingsPanel = (props) => {
         </Section>
       </Stack.Item>
       <Stack.Item grow basis={0}>
-        {activeTab === 'general' && <SettingsGeneral />}
-        {activeTab === 'adminSettings' && <AdminSettings />}
-        {activeTab === 'limits' && <MessageLimits />}
         {activeTab === 'export' && <ExportTab />}
-        {activeTab === 'textHighlight' && <TextHighlightSettings />}
         {activeTab === 'chatPage' && <ChatPageSettings />}
-        {activeTab === 'statPanel' && <SettingsStatPanel />}
         {activeTab === 'ttsSettings' && <TTSSettings />}
       </Stack.Item>
     </Stack>

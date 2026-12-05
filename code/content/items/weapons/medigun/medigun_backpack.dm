@@ -48,6 +48,7 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	owns_one(nameof(smodule), /obj/item/stock_parts/scanning_module, starts = nameof(smodule))
 	owns_one(nameof(bcell), starts = nameof(bcell), starts_set = list("charge" = 0)) // starts empty
 	interface("Medigun")
+	ui_shape(maintenance = bool(), generator = num(), gridstatus = int(), tankmax = num(), power_cell_status = nullable(num()), cell_status = nullable(num()), bruteheal_charge = nullable(num()), burnheal_charge = nullable(num()), toxheal_charge = nullable(num()), bruteheal_vol = nullable(num()), burnheal_vol = nullable(num()), toxheal_vol = nullable(num()), patient_name = nullable(schema_text()), patient_health = nullable(num()), patient_diagnosis = nullable(diagnosis_report()), blood_status = nullable(row(volume = num(), max_volume = num())), patient_status = nullable(int()), organ_damage = nullable(bool()), inner_bleeding = nullable(bool()), examine_data = row(smodule = nullable(row(name = schema_text(), range = num(), rating = num())), smanipulator = nullable(row(name = schema_text(), rating = num())), slaser = nullable(row(name = schema_text(), rating = num())), scapacitor = nullable(row(name = schema_text(), chargecap = num(), rating = num())), sbin = nullable(row(name = schema_text(), chemcap = num(), tankmax = num(), rating = num())))) // patient_diagnosis is a /datum/diagnosis report_data(); its TS type is common/Diagnosis
 	without("ui_open")
 	op("celleject", ui_act("celleject"), then(PROC_REF(ui_act_celleject)))
 	op("cancel_healing", ui_act("cancel_healing"), then(PROC_REF(ui_act_cancel_healing)))
@@ -542,18 +543,6 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 					play_sfx(src, SFX_WEAPONS_EMPTY)
 				. = TRUE
 	return
-
-//checks that the base unit is in the correct slot to be used
-/obj/item/medigun_backpack/proc/slot_check()
-	var/mob/M = loc
-	if(!istype(M))
-		return FALSE //not equipped
-
-	if(HAS_TAG(src, TAG_WEAR_BACK) && M.get_equipped_item(SLOT_ID_BACK) == src)
-		return TRUE
-	if(HAS_TAG(src, TAG_WEAR_BACK) && M.get_equipped_item(SLOT_ID_SUIT_STORAGE) == src)
-		return TRUE
-	return FALSE
 
 /obj/item/medigun_backpack/dropped(mob/user, equipping, slot)
 	..()

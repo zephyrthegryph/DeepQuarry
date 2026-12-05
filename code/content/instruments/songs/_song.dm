@@ -37,7 +37,7 @@
 	var/min_volume = 1
 
 	/// What instruments our built in picker can use. The picker won't show unless this is longer than one.
-	var/list/allowed_instrument_ids = list("r3grand") // ALLOW(instance_list): d: replaced per instance at runtime (3 assignments)
+	var/list/allowed_instrument_ids
 
 	//////////// Cached instrument variables /////////////
 	/// Instrument we are currently using
@@ -193,7 +193,7 @@
 	//we can not afford to runtime, since we are going to be doing sound channel reservations and if we runtime it means we have a channel allocation leak.
 	//wrap the rest of the stuff to ensure stop_playing() is called.
 	do_hearcheck()
-	PUBLISH_LEGACY(parent(), /datum/notice/instrument_start, src, user)
+	PUBLISH(parent(), instrument_start, starting_song = src, player = user)
 	elapsed_delay = 0
 	delay_by = 0
 	current_chord = 1
@@ -217,7 +217,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 			continue
 		// copies the main song info to target songs
 		other_instrument.set_lines(lines.Copy())
-		other_instrument.max_repeats = max_repeats
+		other_instrument.set_max_repeats(max_repeats)
 		other_instrument.set_tempo(tempo)
 		other_instrument.start_playing(other_player)
 
@@ -239,7 +239,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 	set_playing(FALSE)
 	if(!debug_mode)
 		compiled_chords = null
-	PUBLISH_LEGACY(parent(), /datum/notice/instrument_end, finished)
+	PUBLISH(parent(), instrument_end, finished = finished)
 	terminate_all_sounds(TRUE)
 	rel_clear(src, nameof(hearing_mobs))
 	rel_clear(src, nameof(music_player))
@@ -426,6 +426,7 @@ SETTER(/datum/song, volume)
 	return music_player
 
 CAPABILITIES(/datum/song)
+	per_type(nameof(allowed_instrument_ids), PROC_REF(build_allowed_instrument_ids), copy_on_write = TRUE)
 	ref_one(nameof(parent), /atom)
 	every(1 TICK, then(PROC_REF(song_step)), when = nameof(playing))
 	ref_one(nameof(music_player), /atom)
@@ -433,6 +434,7 @@ CAPABILITIES(/datum/song)
 	op("toggle_sustain_hold_indefinitely", ui_act(), then(PROC_REF(ui_act_toggle_sustain_hold_indefinitely)))
 	ref_many(nameof(hearing_mobs))
 	interface("InstrumentEditor")
+	ui_shape(id = schema_text(), using_instrument = schema_text(), note_shift_min = num(), note_shift_max = num(), note_shift = num(), octaves = num(), sustain_modes = list_of(schema_text()), sustain_mode = schema_text(), sustain_mode_button = schema_text(), sustain_mode_duration = num(), instrument_ready = nullable(bool()), volume = num(), volume_dropoff_threshold = num(), min_volume = num(), max_volume = num(), sustain_indefinitely = bool(), sustain_mode_min = num(), sustain_mode_max = num(), playing = bool(), max_repeats = int(), repeat = int(), bpm = num(), lines = list_of(row(line_count = int(), line_text = schema_text())), can_switch_instrument = bool(), possible_instruments = list_of(row(name = schema_text(), id = schema_text())), max_line_chars = int(), max_lines = int())
 	op("play_music", ui_act("play_music"), then(PROC_REF(ui_act_play_music)))
 	op("set_instrument_id", ui_act("set_instrument_id", arg("id", schema_text(4096))), then(PROC_REF(ui_act_set_instrument_id)))
 	op("change_instrument", ui_act("change_instrument", arg("new_instrument", schema_text(4096))), then(PROC_REF(ui_act_change_instrument)))
@@ -449,3 +451,6 @@ CAPABILITIES(/datum/song)
 	op("set_dropoff_volume", ui_act("set_dropoff_volume", arg("amount", num())), then(PROC_REF(ui_act_set_dropoff_volume)))
 	op("set_repeat_amount", ui_act("set_repeat_amount", arg("amount", num())), then(PROC_REF(ui_act_set_repeat_amount)))
 	op("edit_sustain_mode", ui_act("edit_sustain_mode", arg("amount", num())), then(PROC_REF(ui_act_edit_sustain_mode)))
+
+/datum/song/proc/build_allowed_instrument_ids()
+	return list("r3grand")

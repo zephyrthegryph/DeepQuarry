@@ -3,12 +3,13 @@
 //
 //   sprite_sheets_obj   its per-species object sprite sheets
 //   actions_types   the action buttons it grants
+//   footprint       list(w, h): the cells it takes in a cell grid (code/library/containers/cell_grid.dm), where its w_class says it wrong; null: by w_class
 
 STATIC_ENTRY(item_rules)
 
-/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null)
+/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null)
 	RETURN_TYPE(/datum/entry)
-	return entry_make(ENTRY_ITEM_RULES, null, list("sprite_sheets_obj" = sprite_sheets_obj, "actions_types" = actions_types, "storage_cost" = storage_cost, "climbing_delay" = climbing_delay, "abstract" = abstract, "digestable" = digestable))
+	return entry_make(ENTRY_ITEM_RULES, null, list("sprite_sheets_obj" = sprite_sheets_obj, "actions_types" = actions_types, "storage_cost" = storage_cost, "climbing_delay" = climbing_delay, "abstract" = abstract, "digestable" = digestable, "footprint" = footprint))
 
 /datum/type_trait/item_rules
 	var/list/sprite_sheets_obj = null
@@ -18,6 +19,8 @@ STATIC_ENTRY(item_rules)
 	var/abstract = FALSE
 	/// FALSE: a belly never digests the item.
 	var/digestable = TRUE
+	/// list(w, h) cells in a cell grid, or null to take them from w_class (cell_footprint()).
+	var/list/footprint = null
 
 /datum/type_trait/item_rules/copy_values(datum/type_trait/item_rules/into)
 	into.sprite_sheets_obj = sprite_sheets_obj
@@ -26,13 +29,14 @@ STATIC_ENTRY(item_rules)
 	into.climbing_delay = climbing_delay
 	into.abstract = abstract
 	into.digestable = digestable
+	into.footprint = footprint
 
 /datum/entry_engine/type_trait/item_rules
 	kind = ENTRY_ITEM_RULES
 	trait_type = /datum/type_trait/item_rules
 	publish_key = ITEM_RULES_KEY
 	base_type = /obj/item
-	var_names = list("sprite_sheets_obj" = "sprite_sheets_obj", "actions_types" = "actions_types", "storage_cost" = "storage_cost", "climbing_delay" = "climbing_delay", "abstract" = "abstract", "digestable" = "digestable")
+	var_names = list("sprite_sheets_obj" = "sprite_sheets_obj", "actions_types" = "actions_types", "storage_cost" = "storage_cost", "climbing_delay" = "climbing_delay", "abstract" = "abstract", "digestable" = "digestable", "footprint" = "footprint")
 
 /// The holder's item_rules values (its own once one was set at run time). Read only.
 READS_AS(/proc/item_rules_of, ITEM_RULES_KEY)
@@ -62,3 +66,13 @@ READS_AS(/proc/item_rules_of, ITEM_RULES_KEY)
 
 /obj/item/proc/set_digestable(value)
 	return set_trait(src, ENTRY_ITEM_RULES, "digestable", value)
+
+/obj/item/proc/set_footprint(value)
+	return set_trait(src, ENTRY_ITEM_RULES, "footprint", value)
+
+/// The cells it takes in a cell grid (code/library/containers/cell_grid.dm): its declared footprint, else its w_class's.
+/obj/item/grid_footprint()
+	var/list/declared = item_rules_of(src).footprint
+	if(length(declared) == 2)
+		return declared
+	return cell_footprint_of_size(w_class)

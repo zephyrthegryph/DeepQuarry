@@ -1,4 +1,4 @@
-# Generated from status_indicators.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from status_indicators.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 16
 height = 16
 cols = 8

@@ -1,27 +1,21 @@
 import { useBackend } from 'tgui/backend';
 import { Button, Section, Stack } from 'tgui-core/components';
-import type { BooleanLike } from 'tgui-core/react';
 import type { BellyData, GeneralPrefData } from '../types';
 import { VoreUserPreferencesAesthetic } from '../VoreUserGeneralTabs/VoreUserPreferencesAesthetic';
-import { VoreUserPreferencesSpont } from '../VoreUserGeneralTabs/VoreUserPreferencesSpont';
 /**
  * Subtemplate of VoreBellySelectionAndCustomization
  */
 export const VoreUserGeneral = (props: {
   general_pref_data?: GeneralPrefData;
   editMode: boolean;
-  persist_edit_mode: BooleanLike;
   our_bellies: BellyData[];
-  toggleEditMode: React.Dispatch<React.SetStateAction<boolean>>;
   presets: string;
 }) => {
   const { act } = useBackend();
   const {
     general_pref_data,
     editMode,
-    persist_edit_mode,
     our_bellies,
-    toggleEditMode,
     presets,
   } = props;
 
@@ -29,20 +23,6 @@ export const VoreUserGeneral = (props: {
     <Section fill>
       <Stack vertical fill>
         {!!general_pref_data && (
-          <>
-            <Stack.Item>
-              <VoreUserPreferencesSpont
-                editMode={editMode}
-                persist_edit_mode={persist_edit_mode}
-                toggleEditMode={toggleEditMode}
-                active_belly={general_pref_data.active_belly}
-                our_bellies={our_bellies}
-                spont_rear={general_pref_data.spont_rear}
-                spont_front={general_pref_data.spont_front}
-                spont_left={general_pref_data.spont_left}
-                spont_right={general_pref_data.spont_right}
-              />
-            </Stack.Item>
             <Stack.Item grow>
               <VoreUserPreferencesAesthetic
                 editMode={editMode}
@@ -56,7 +36,6 @@ export const VoreUserGeneral = (props: {
                 presets={presets}
               />
             </Stack.Item>
-          </>
         )}
         <Stack.Divider />
         <Stack.Item>
@@ -70,6 +49,48 @@ export const VoreUserGeneral = (props: {
               <Stack.Item basis="49%" grow>
                 <Button fluid icon="undo" onClick={() => act('reloadprefs')}>
                   Reload Prefs
+                </Button>
+              </Stack.Item>
+            </Stack>
+            <Stack mt={1}>
+              <Stack.Item basis="49%">
+                <Button
+                  fluid
+                  icon="droplet"
+                  onClick={() => act('check_belly_liquid')}
+                >
+                  Check Belly Liquid
+                </Button>
+              </Stack.Item>
+              <Stack.Item basis="49%" grow>
+                <Button
+                  fluid
+                  icon="right-left"
+                  onClick={() => act('transfer_liquid')}
+                >
+                  Transfer Liquid
+                </Button>
+              </Stack.Item>
+            </Stack>
+            <Stack mt={1}>
+              <Stack.Item basis="49%">
+                <Button
+                  fluid
+                  icon="broom"
+                  tooltip="Clears vore effects that linger after you left a belly."
+                  onClick={() => act('fix_vore_effects')}
+                >
+                  Fix Vore Effects
+                </Button>
+              </Stack.Item>
+              <Stack.Item basis="49%" grow>
+                <Button
+                  fluid
+                  icon="print"
+                  tooltip="Prints your belly messages into chat for copying."
+                  onClick={() => act('print_belly_settings')}
+                >
+                  Print Belly Settings
                 </Button>
               </Stack.Item>
             </Stack>

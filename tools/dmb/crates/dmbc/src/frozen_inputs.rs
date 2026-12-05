@@ -526,13 +526,50 @@ impl SnapshotProvider for ProofStampedInputs<'_> {
     fn read_verified(&self, path: &Path) -> io::Result<CapturedInputRead> {
         self.inner.read_verified(path)
     }
+    /// Listings come from the adopted proofs too (a captured directory's complete membership; others are read live): the
+    /// resource validation listed 1,689 folders the session validation had just proven (0.29 s of a one-shot edit).
     fn list(&self, path: &Path) -> io::Result<FolderListing> {
-        self.inner.list(path)
+        match self.proofs.get() {
+            Some(proofs) => proofs.list(path),
+            None => self.inner.list(path),
+        }
     }
     fn digest(&self, path: &Path) -> io::Result<(Stamp, u128)> {
         self.inner.digest(path)
     }
     fn digest_many(&self, paths: &[&PathBuf]) -> Vec<io::Result<(Stamp, u128)>> {
         self.inner.digest_many(paths)
+    }
+}
+#[cfg(all(test, windows))]
+mod proof_stamped_tests {
+    use super::*;
+    /// Once proofs are adopted, a captured directory is listed from them (as its stamps are answered), and a directory the
+    /// proofs did not capture is listed live.
+    #[test]
+    fn adopted_proofs_answer_listings_of_captured_directories() {
+        let root = crate::test_scratch::dir("proof-listing");
+        let captured = root.join("captured");
+        let other = root.join("other");
+        fs::create_dir_all(&captured).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(captured.join("a.dmi"), b"a").unwrap();
+        fs::write(other.join("b.dmi"), b"b").unwrap();
+        let inputs = Inputs::Live;
+        let stamped = ProofStampedInputs::new(&inputs);
+        let live = stamped.list(&captured).unwrap();
+        let proofs = std::sync::Arc::new(crate::filesystem_proofs::BulkFileSystemProofs::capture(
+            [captured.join("a.dmi")],
+            [captured.clone()],
+        ));
+        stamped.adopt(Some(std::sync::Arc::clone(&proofs)));
+        assert_eq!(stamped.list(&captured).unwrap(), live, "a proven listing differs from the live one");
+        // Proven at capture: a later file is publication's restat to find, not this provider's.
+        fs::write(captured.join("late.dmi"), b"late").unwrap();
+        assert_eq!(stamped.list(&captured).unwrap(), live);
+        assert!(proofs.counts().folder_hits >= 2);
+        // Not captured: listed live.
+        fs::write(other.join("c.dmi"), b"c").unwrap();
+        assert_eq!(stamped.list(&other).unwrap(), Inputs::Live.list(&other).unwrap());
     }
 }

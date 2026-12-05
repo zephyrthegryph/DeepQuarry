@@ -311,9 +311,9 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 	var/identifying_gender
 
 CAPABILITIES(/mob/living/carbon/brain/caught_soul)
-	op("ar_project", menu(desc = "Project your form into Augmented Reality for those around your predator with the appearance of your loaded character."), label("AR/SR Project"), needs(req_self()), then(PROC_REF(ar_project_op)))
-	op("jump_to_owner", menu(desc = "Jump your projection back to the owner of the soulcatcher you're inside."), label("Jump to Owner"), needs(req_self()), then(PROC_REF(jump_to_owner_op)))
-	op("reenter_soulcatcher", menu(desc = "Leave AR projection and drop back into the soulcatcher."), label("Re-enter Soulcatcher"), needs(req_self()), then(PROC_REF(reenter_soulcatcher_op)))
+	op("ar_project", menu(button = "AR/SR Project", desc = "Project your form into Augmented Reality for those around your predator with the appearance of your loaded character."), label("AR/SR Project"), needs(req_self()), then(PROC_REF(ar_project_op)))
+	op("jump_to_owner", menu(button = "Jump to Owner", desc = "Jump your projection back to the owner of the soulcatcher you're inside."), label("Jump to Owner"), needs(req_self()), then(PROC_REF(jump_to_owner_op)))
+	op("reenter_soulcatcher", menu(button = "Re-enter Soulcatcher", desc = "Leave AR projection and drop back into the soulcatcher."), label("Re-enter Soulcatcher"), needs(req_self()), then(PROC_REF(reenter_soulcatcher_op)))
 	configure(mob_rules(universal_understand = TRUE))
 	configure(mob_kind(use_me = 1))
 	ref_one(nameof(nif))
@@ -374,17 +374,17 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	//If they're deaf
 	if(src.ext_deaf)
 		src.status_set(STAT_DEAFENED, 5)
-		src.deaf_loop.start(skip_start_sound = TRUE) // CHOMPEnable: Ear Ringing/Deafness
+		src.deaf_loop.start(skip_start_sound = TRUE)
 	else
 		src.status_set(STAT_DEAFENED, 0)
-		src.deaf_loop.stop() // CHOMPEnable: Ear Ringing/Deafness
+		src.deaf_loop.stop()
 
 /mob/living/carbon/brain/caught_soul/hear_say()
 	if(ext_deaf || !client)
 		return FALSE
 	.=..()
 
-/mob/living/carbon/brain/caught_soul/show_message(msg, type, alt, alt_type)
+/mob/living/carbon/brain/caught_soul/show_message(msg, type, alt, alt_type, chat_type)
 	if(ext_blind || !client)
 		return FALSE
 	..()
@@ -474,7 +474,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	set_real_name(brainmob.real_name) //And the OTHER name
 
 	forceMove(get_turf(parent_human()))
-	dq_add_recursive_move(parent_human())
+	add_recursive_move(parent_human())
 	global.observe(parent_human(), /datum/notice/movable_attempted_move, src, then(PROC_REF(human_moved)))
 	return INITIALIZE_HINT_NORMAL
 

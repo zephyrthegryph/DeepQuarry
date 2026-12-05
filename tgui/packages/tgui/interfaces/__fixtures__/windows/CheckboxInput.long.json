@@ -1,0 +1,15 @@
+{
+	"items": [
+		"Engineering",
+		"Medical",
+		"Security",
+		"Science"
+	],
+	"min_checked": 1,
+	"max_checked": 3,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "You are about to scrap the whole expedition manifest. Every route the survey team plotted, every sample tag and every crew assignment on it will be lost.",
+	"title": "Select departments",
+	"timeout": null
+}

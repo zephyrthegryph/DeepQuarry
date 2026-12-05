@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/nullrod)
 	user.do_attack_animation(M)
 
 	if(!user.IsAdvancedToolUser())
-		to_chat(user, span_danger("You don't have the dexterity to do this!"))
+		to_chat(user, span_danger("You don't have the dexterity to do this!"), type = MESSAGE_TYPE_WARNING)
 		return ITEM_INTERACT_FAILURE
 
 	if(CLUMSY_HARM_CHANCE(user))
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/nullrod)
 
 	if(M.stat != DEAD)
 		if(user?.mind?.assigned_role != JOB_CHAPLAIN)
-			to_chat(user, span_danger("You feel that only a chaplain can wield the null rod's true power!"))
+			to_chat(user, span_danger("You feel that only a chaplain can wield the null rod's true power!"), type = MESSAGE_TYPE_WARNING)
 			..()
 			return ITEM_INTERACT_FAILURE
 
@@ -171,9 +171,12 @@ CAPABILITIES(/obj/effect/energy_net)
 
 	var/size_increment = 0.01
 
-/obj/effect/energy_net/shrink/periodic_step()
-	..()
-	for(var/A in src?.buckled_mob_list())
-		if(istype(A, /mob/living))
-			var/mob/living/L = A
+// The net shrinks whoever it holds every 2 seconds (SSobj's old step, lost with the cadences).
+CAPABILITIES(/obj/effect/energy_net/shrink)
+	every(2 SECONDS, then(PROC_REF(shrink_step)))
+
+/obj/effect/energy_net/shrink/proc/shrink_step(datum/act/A)
+	for(var/M in src?.buckled_mob_list())
+		if(istype(M, /mob/living))
+			var/mob/living/L = M
 			L.resize((L.size_multiplier - size_increment), uncapped = L.has_large_resize_bounds(), aura_animation = FALSE)

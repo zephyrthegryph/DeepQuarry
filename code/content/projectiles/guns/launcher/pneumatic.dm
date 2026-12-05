@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -15,7 +15,8 @@
 
 	var/fire_pressure									// Used in fire checks/pressure checks.
 	var/hopper_size = ITEMSIZE_NORMAL					// Hopper intake size.
-	var/max_storage_space = ITEMSIZE_COST_NORMAL * 5	// Total internal storage size.
+	/// How many hopper-sized things the hopper holds (its cell grid is sized for them).
+	var/hopper_count = 5
 	var/tmp/obj/item/tank/tank	// Tank of gas for use in firing the cannon.
 
 	var/obj/item/storage/item_storage
@@ -31,7 +32,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 	configure(item_worn(slots = SLOT_BELT))
 	owns_one(nameof(item_storage), starts = /obj/item/storage)
 	op("pneumatic_hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
-	op("pneumatic_verb_set_pressure", menu(), label("Set Valve Pressure"), needs(carried()),
+	op("pneumatic_verb_set_pressure", menu(button = "Set Valve Pressure"), label("Set Valve Pressure"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("question" = "Percentage of tank used per shot:", "title" = computed(PROC_REF(pressure_title)), "choices" = nameof(possible_pressure_amounts), "timeout" = 0), step = "pressure"),
 		then(PROC_REF(pneumatic_verb_set_pressure)))
 	ref_one(nameof(tank))
@@ -39,7 +40,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 /obj/item/gun/launcher/pneumatic/proc/configure_hopper()
 	item_storage.name = "hopper"
 	item_storage.restrict_hold(null, hopper_size)
-	item_storage.max_storage_space = max_storage_space
+	item_storage.size_grid_for(hopper_count, hopper_size)
 	item_storage.use_sound = null
 
 /// The pressure question's title.

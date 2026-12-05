@@ -38,7 +38,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
         parser.add_argument("--" + name + "-sha256", required=True)
     parser.add_argument("--output-root", type=Path,
-                        default=Path("E:/dq-cache/dmb-parameter-diagnostics"))
+                        default=Path("E:/fluff-cache/dmb-parameter-diagnostics"))
     args = parser.parse_args()
     if os.name != "nt":
         raise ValueError("pinned Windows compiler fixture requires Windows")

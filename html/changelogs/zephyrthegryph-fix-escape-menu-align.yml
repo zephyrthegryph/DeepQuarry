@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Escape menu buttons line up: icons share one fixed slot and every label starts at the same left edge"

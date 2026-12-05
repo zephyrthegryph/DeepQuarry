@@ -24,8 +24,8 @@ export const COMPONENT_SCHEMAS_DM = 'code/__defines/verdigris/_component_schemas
 /** Object-model schema output (COMPONENT_SCHEMAS_DM, idempotent vg_bind). Off by
  * default: it needs /datum/object_model/rust_component, om_emit() event datums and
  * a vg_entity_component_kind() bind, none of which exist in the current tree.
- * Set DQ_VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */
-const OBJECT_MODEL_SCHEMAS = process.env.DQ_VG_OBJECT_MODEL_SCHEMAS === '1';
+ * Set VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */
+const OBJECT_MODEL_SCHEMAS = process.env.VG_OBJECT_MODEL_SCHEMAS === '1';
 export const ABI_RS = 'verdigris/ffi/src/abi.rs';
 const SCAN_ROOTS = [
   'verdigris/core',
@@ -40,6 +40,8 @@ type Bind = {
   name: string;
   path: string;
   args: string[] | null; // null = variadic
+  /** Parameter types and return type, whitespace-normalized: part of the ABI hash, so a changed signature with the same arity is caught. */
+  signature: string;
   docs: string[];
   file: string;
 };
@@ -170,6 +172,10 @@ export function scan(root: string): { binds: Bind[]; defines: Define[] } {
           if (rest[j] === ')') depth--;
         }
         const params = splitTopLevel(rest.slice(start, j - 1));
+        const brace = rest.indexOf('{', j);
+        const ret = /^\s*->\s*([^{]*)/.exec(rest.slice(j, brace < 0 ? undefined : brace));
+        const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+        const signature = `${params.map((p) => norm(p.split(':').slice(1).join(':'))).join(',')}->${ret ? norm(ret[1]) : '()'}`;
         const features = cfgFeatures(lines, i - 1);
         if (features.length && !rel.startsWith(GAS_CRATE)) {
           throw new Error(`${rel}:${i + 1}: feature-gated binds are only supported in vg-gas`);
@@ -181,6 +187,7 @@ export function scan(root: string): { binds: Bind[]; defines: Define[] } {
           args: m[1] === 'bind_raw_args' ? null : params.map(argName),
           docs: precedingDocs(lines, i - 1),
           file: rel,
+          signature,
         });
         continue;
       }
@@ -649,15 +656,19 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
   }
   dm += '\n';
 
+  // The per-domain bind/reconcile stubs live on /atom/movable, not /datum: their only
+  // callers are /atom/movable's vg_bind()/vg_reconcile() below, and every per-type
+  // override is an /atom/movable subtype (checked where it is emitted). BYOND keeps a
+  // slot for every (type, inherited proc) pair, so a /datum stub costs ~1.2 MB each.
   for (const domain of byDomain.keys()) {
-    dm += `/// Binds this datum's ${domain} component (if the type declares one) and\n`;
+    dm += `/// Binds this atom's ${domain} component (if the type declares one) and\n`;
     dm += `/// returns the (possibly newly created) entity handle. Overridden per\n`;
     dm += `/// bound type below.\n`;
-    dm += `/datum/proc/vg_bind_${domain}(entity)\n\treturn entity\n\n`;
-    dm += `/// Reconciler (§7): mismatches between this datum's declared inputs and\n`;
+    dm += `/atom/movable/proc/vg_bind_${domain}(entity)\n\treturn entity\n\n`;
+    dm += `/// Reconciler (§7): mismatches between this atom's declared inputs and\n`;
     dm += `/// what Rust has stored for its ${domain} component, repairing as it goes.\n`;
     dm += `/// Overridden per bound type below.\n`;
-    dm += `/datum/proc/vg_reconcile_${domain}()\n\treturn list()\n\n`;
+    dm += `/atom/movable/proc/vg_reconcile_${domain}()\n\treturn list()\n\n`;
   }
 
   for (const comp of components) {
@@ -801,6 +812,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
       ...configFields.filter((f) => !f.array).map((f) => `${fid(f)}, init_${f.name}`),
       ...inputFields.map((f) => `${fid(f)}, ${lower}_input_${f.name}()`),
     ];
+    if (dmType !== '/atom/movable' && !dmAncestors(dmType).includes('/atom/movable')) {
+      throw new Error(`${comp.file}: #[vg::component] binds per type on \`${dmType}\`, which is not an /atom/movable; the vg_bind_<domain> stubs live on /atom/movable (bind a non-atom through a free-function row)`);
+    }
     dm += `${dmType}/vg_bind_${domain}(entity)\n\treturn vg_component_bind(entity, ${codeDefine}, list(${init.join(', ')}))\n\n`;
 
     if (inputFields.length) {
@@ -939,7 +953,7 @@ function domainEventsCanonical(d: DomainEvents): string {
 
 function abiOf(binds: Bind[], defines: Define[], components: Component[], domainEvents: DomainEvents[]): string {
   const canonical = [
-    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})`),
+    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})${b.signature}`),
     ...defines.map((d) => `${d.name}=${d.value}`),
     ...components.map(componentCanonical),
     ...domainEvents.map(domainEventsCanonical),
@@ -1029,11 +1043,25 @@ export function render(root: string): {
 
 /* This comment bypasses grep checks */ /var/__verdigris
 
+/// Bind-set hash shared with verdigris/ffi/src/abi.rs; checked by __detect_verdigris()
+/// before the first call and again by verdigris_init().
+#define VERDIGRIS_ABI "${abi}"
+
+/// Resolves the library path and checks its bind-set hash before any other
+/// call goes through it (compiled-map atoms call in before world/New()). The
+/// path stays unset on a mismatch, so every call fails until the DLL matches.
 /proc/__detect_verdigris()
+	var/path
 	if (world.system_type == UNIX)
-		return __verdigris = (fexists("./libverdigris.so") ? "./libverdigris.so" : "libverdigris")
+		path = (fexists("./libverdigris.so") ? "./libverdigris.so" : "libverdigris")
 	else
-		return __verdigris = "verdigris"
+		path = "verdigris"
+	var/library_abi = call_ext(load_ext(path, "byond:verdigris_abi_ffi"))()
+	if(library_abi != VERDIGRIS_ABI)
+		var/abi_error = "FATAL: verdigris library ABI [library_abi || "(none)"] does not match the DM build's VERDIGRIS_ABI [VERDIGRIS_ABI]. Rebuild verdigris.dll and the DM from the same tree (tools/build/build.sh)."
+		world.log << abi_error
+		CRASH(abi_error)
+	return __verdigris = path
 
 #define VERDIGRIS (__verdigris || __detect_verdigris())
 
@@ -1046,9 +1074,6 @@ export function render(root: string): {
 #else
 #define VG_COUNT_FFI_CALL
 #endif
-
-/// Bind-set hash shared with verdigris/ffi/src/abi.rs; checked by verdigris_init().
-#define VERDIGRIS_ABI "${abi}"
 
 // Numeric registry (@dm-define constants in the Rust sources).
 `;

@@ -22,7 +22,14 @@ pub struct CapturedStartup<'a> {
 /// revision. No resolver or reference into a movable frontend is retained.
 pub struct StartupFacts {
     issuance: Option<dm_tree::frontend::FrontendIssuance>,
-    plan: InitializerPlan,
+    /// The snapshot the facts were captured from and the symbols (tree symbols, the captures' local spellings, the
+    /// compilation spellings) every consumer reads; the initializer plan shares this very table.
+    source: dm_tree::TreeSnapshot,
+    symbols: std::sync::Arc<dm_ir::SymbolTable>,
+    /// The ordered declaration ledger (writes and origins, with expanded spans and positions). Only the initializer stage of
+    /// a whole compile reads it; a patched request never does, so the patch-capable path defers it (`PlanMode::Deferred`)
+    /// and builds it from the capture's frontend on first use (`CapturedStartup::plan`, `StartupFacts::plan_for`).
+    plan: std::sync::OnceLock<InitializerPlan>,
     procedures: Vec<(OccurrenceId, ProcedureCapture)>,
     procedure_index: std::collections::HashMap<OccurrenceId, usize>,
     static_inventory: std::sync::Arc<dm_tree::procedure_statics::StaticInventory>,
@@ -64,8 +71,33 @@ impl StartupFacts {
         &self.procedures
     }
 
+    /// The initializer plan. Panics for facts captured with a deferred plan that no caller built yet: use
+    /// `CapturedStartup::plan` or [`Self::plan_for`] where the plan may be deferred.
     pub fn plan(&self) -> &InitializerPlan {
-        &self.plan
+        self.plan.get().expect("deferred startup plan read without its frontend (use plan_for)")
+    }
+    /// The initializer plan, built from `frontend` (the frontend these facts were captured from) when it was deferred.
+    pub fn plan_for(&self, frontend: &ColdFrontend) -> Result<&InitializerPlan, String> {
+        if let Some(plan) = self.plan.get() {
+            return Ok(plan);
+        }
+        if frontend.snapshot.tree.identity() != self.source.tree.identity()
+            || frontend.snapshot.occurrences.tree_identity() != self.source.occurrences.tree_identity()
+        {
+            return Err("deferred startup plan asked for another frontend".into());
+        }
+        let plan = build_plan(frontend, &self.procedures, &self.symbols)?;
+        Ok(self.plan.get_or_init(|| plan))
+    }
+    /// The initializer plan when it was built (eagerly, or by an earlier `plan_for`).
+    pub(crate) fn deferred_plan(&self) -> Option<&InitializerPlan> {
+        self.plan.get()
+    }
+    pub fn symbols(&self) -> &std::sync::Arc<dm_ir::SymbolTable> {
+        &self.symbols
+    }
+    pub fn source(&self) -> &dm_tree::TreeSnapshot {
+        &self.source
     }
     pub fn procedure(&self, occurrence: OccurrenceId) -> Option<&StaticPlan> {
         self.procedure_index
@@ -85,7 +117,7 @@ impl StartupFacts {
         self: &std::sync::Arc<Self>,
         frontend: &'a ColdFrontend,
     ) -> Result<CapturedStartup<'a>, String> {
-        validate(frontend, &self.plan)?;
+        validate(frontend, self.plan_for(frontend)?)?;
         Ok(CapturedStartup {
             frontend,
             revision: None,
@@ -101,7 +133,7 @@ impl StartupFacts {
                 return Err("startup capture belongs to a different frontend".into())
             }
             Some(_) => (),
-            None => validate(revision, &self.plan)?,
+            None => validate(revision, self.plan_for(revision)?)?,
         }
         Ok(CapturedStartup {
             frontend: revision,
@@ -145,7 +177,7 @@ fn capture_impl_with_bodies(
     bodies: &dm_tree::frontend::BodyArena<'_>,
     prefilter: bool,
 ) -> Result<StartupFacts, String> {
-    capture_impl_with_bodies_and_artifacts(frontend, executor, bodies, prefilter, None, None)
+    capture_impl_with_bodies_and_artifacts(frontend, executor, bodies, prefilter, None, None, PlanMode::Eager)
 }
 fn capture_impl_with_bodies_and_artifacts(
     frontend: &ColdFrontend,
@@ -154,6 +186,7 @@ fn capture_impl_with_bodies_and_artifacts(
     prefilter: bool,
     artifacts: Option<&StartupArtifacts>,
     prepared: Option<&crate::lowering::PreparedBodyRoster<'_>>,
+    mode: PlanMode,
 ) -> Result<StartupFacts, String> {
     let prepared = prepared.filter(|roster| roster.authenticates(frontend));
     let units = match artifacts {
@@ -300,21 +333,11 @@ fn capture_impl_with_bodies_and_artifacts(
         procedures.extend(result?);
     }
     dm_profile::request_mark("startup.procs_collected");
-    let draft_timer = dm_profile::detail_timer("startup.declaration_draft");
-    let base = dm_tree::initializers::capture_declaration_draft(
-        &frontend.snapshot,
-        &frontend.emission_order,
-    )
-    .map_err(|e| format!("startup declarations: {e:?}"))?;
-    drop(draft_timer);
-    let finish_timer = dm_profile::detail_timer("startup.finish_draft");
-    let plan = dm_tree::initializers::finish_declaration_draft(
-        base,
-        procedures
-            .iter()
-            .map(|(occurrence, plan)| (*occurrence, &**plan)),
-    )?;
-    drop(finish_timer);
+    let symbols = std::sync::Arc::new(capture_symbols(frontend, &procedures)?);
+    let plan = std::sync::OnceLock::new();
+    if mode == PlanMode::Eager {
+        let _ = plan.set(build_plan(frontend, &procedures, &symbols)?);
+    }
     dm_profile::request_mark("startup.plan_done");
     let procedure_index = procedures
         .iter()
@@ -343,12 +366,54 @@ fn capture_impl_with_bodies_and_artifacts(
     dm_profile::request_mark("startup.inventory_done");
     Ok(StartupFacts {
         issuance: None,
+        source: frontend.snapshot.clone(),
+        symbols,
         plan,
         procedures,
         procedure_index,
         static_inventory,
         unit_members: units,
     })
+}
+/// Whether a capture builds the initializer plan now or on first use (see `StartupFacts::plan`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanMode {
+    Eager,
+    Deferred,
+}
+/// The symbol table the initializer plan carries (`dm_tree::initializers::assemble_procedure_rows`): the tree's shared
+/// symbols overlaid with every capture's local spellings, in capture order. Computed on its own so a deferred plan leaves
+/// the symbols every other consumer reads unchanged.
+fn capture_symbols(
+    frontend: &ColdFrontend,
+    procedures: &[(OccurrenceId, ProcedureCapture)],
+) -> Result<dm_ir::SymbolTable, String> {
+    let mut symbols = dm_ir::SymbolTable::overlay(frontend.snapshot.tree.shared_symbols());
+    for (_, capture) in procedures {
+        for (_, text) in capture.symbols.ordered() {
+            symbols.intern(text).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(symbols)
+}
+/// The ordered declaration ledger over `procedures`, sharing `symbols` (the table it would build is the same, see
+/// `capture_symbols`).
+fn build_plan(
+    frontend: &ColdFrontend,
+    procedures: &[(OccurrenceId, ProcedureCapture)],
+    symbols: &std::sync::Arc<dm_ir::SymbolTable>,
+) -> Result<InitializerPlan, String> {
+    let draft_timer = dm_profile::detail_timer("startup.declaration_draft");
+    let base = dm_tree::initializers::capture_declaration_draft(&frontend.snapshot, &frontend.emission_order)
+        .map_err(|e| format!("startup declarations: {e:?}"))?;
+    drop(draft_timer);
+    let _finish_timer = dm_profile::detail_timer("startup.finish_draft");
+    let mut plan = dm_tree::initializers::finish_declaration_draft(
+        base,
+        procedures.iter().map(|(occurrence, plan)| (*occurrence, &**plan)),
+    )?;
+    plan.symbols = std::sync::Arc::clone(symbols);
+    Ok(plan)
 }
 /// Extend only the compilation spelling dictionary. Captured declarations,
 /// source provenance and semantic identity remain the original source model.
@@ -402,6 +467,7 @@ pub(crate) fn capture_with_prepared_bodies<'a>(
     bodies: &dm_tree::frontend::BodyArena<'_>,
     artifacts: Option<&StartupArtifacts>,
     prepared: &crate::lowering::PreparedBodyRoster<'_>,
+    mode: PlanMode,
 ) -> Result<CapturedStartup<'a>, String> {
     if revision.is_some_and(|revision| !std::ptr::eq::<ColdFrontend>(&**revision, frontend)) {
         return Err("startup revision belongs to another current frontend".into());
@@ -413,6 +479,7 @@ pub(crate) fn capture_with_prepared_bodies<'a>(
         bodies,
         artifacts,
         Some(prepared),
+        mode,
     )?;
     if let Some(revision) = revision {
         std::sync::Arc::get_mut(&mut facts)
@@ -443,7 +510,7 @@ pub fn capture_revision_facts_with_executor_and_bodies_and_artifacts(
     artifacts: Option<&StartupArtifacts>,
 ) -> Result<std::sync::Arc<StartupFacts>, String> {
     let mut facts = capture_facts_with_executor_and_bodies_and_artifacts(
-        revision, spellings, executor, bodies, artifacts, None,
+        revision, spellings, executor, bodies, artifacts, None, PlanMode::Eager,
     )?;
     std::sync::Arc::get_mut(&mut facts)
         .expect("new startup facts are exclusively owned")
@@ -495,7 +562,7 @@ fn capture_facts_with_executor_and_bodies(
     bodies: &dm_tree::frontend::BodyArena<'_>,
 ) -> Result<std::sync::Arc<StartupFacts>, String> {
     capture_facts_with_executor_and_bodies_and_artifacts(
-        frontend, spellings, executor, bodies, None, None,
+        frontend, spellings, executor, bodies, None, None, PlanMode::Eager,
     )
 }
 fn capture_facts_with_executor_and_bodies_and_artifacts(
@@ -505,12 +572,13 @@ fn capture_facts_with_executor_and_bodies_and_artifacts(
     bodies: &dm_tree::frontend::BodyArena<'_>,
     artifacts: Option<&StartupArtifacts>,
     prepared: Option<&crate::lowering::PreparedBodyRoster<'_>>,
+    mode: PlanMode,
 ) -> Result<std::sync::Arc<StartupFacts>, String> {
     let mut startup = capture_impl_with_bodies_and_artifacts(
-        frontend, executor, bodies, true, artifacts, prepared,
+        frontend, executor, bodies, true, artifacts, prepared, mode,
     )?;
     dm_profile::request_mark("startup.impl_done");
-    let mut symbols = dm_ir::SymbolTable::overlay(startup.plan.symbols.clone());
+    let mut symbols = dm_ir::SymbolTable::overlay(startup.symbols.clone());
     for (expected, bytes) in spellings {
         let text =
             std::str::from_utf8(bytes).map_err(|_| "captured symbol spelling is not UTF-8")?;
@@ -521,7 +589,10 @@ fn capture_facts_with_executor_and_bodies_and_artifacts(
             return Err("captured spelling does not match symbolic identity".into());
         }
     }
-    startup.plan.symbols = std::sync::Arc::new(symbols);
+    startup.symbols = std::sync::Arc::new(symbols);
+    if let Some(plan) = startup.plan.get_mut() {
+        plan.symbols = std::sync::Arc::clone(&startup.symbols);
+    }
     dm_profile::request_mark("startup.spellings_done");
     Ok(std::sync::Arc::new(startup))
 }
@@ -529,9 +600,9 @@ fn capture_facts_with_executor_and_bodies_and_artifacts(
 /// This rejects stale same-tree plans after an executable static declaration edit.
 pub fn validate(frontend: &ColdFrontend, plan: &InitializerPlan) -> Result<(), String> {
     let current = capture(frontend)?;
-    if current.plan.identity != plan.identity
-        || current.plan.writes.as_ref() != plan.writes.as_ref()
-        || current.plan.origins.as_ref() != plan.origins.as_ref()
+    if current.plan().identity != plan.identity
+        || current.plan().writes.as_ref() != plan.writes.as_ref()
+        || current.plan().origins.as_ref() != plan.origins.as_ref()
     {
         return Err("startup plan differs from current captured declarations or bodies".into());
     }
@@ -678,6 +749,17 @@ impl CapturedStartup<'_> {
     pub fn facts(&self) -> std::sync::Arc<StartupFacts> {
         std::sync::Arc::clone(&self.facts)
     }
+    /// The initializer plan, built from this capture's frontend when it was deferred. A deferred plan that cannot be built
+    /// is reported by [`Self::complete_plan`], which the whole-program path calls before it reads the plan.
+    pub fn plan(&self) -> &InitializerPlan {
+        self.facts
+            .plan_for(self.frontend)
+            .expect("deferred startup plan failed after complete_plan")
+    }
+    /// Build a deferred initializer plan now, reporting a failure as the capture would have.
+    pub fn complete_plan(&self) -> Result<(), String> {
+        self.facts.plan_for(self.frontend).map(|_| ())
+    }
     /// Issued facts are immutable and borrow the exact frontend throughout use.
     /// Independently supplied generic plans still use the strict recapture API.
     pub fn validate_for(&self, frontend: &ColdFrontend) -> Result<(), String> {
@@ -699,8 +781,8 @@ impl CapturedStartup<'_> {
         host: &'a R,
     ) -> Result<dm_tree::procedure_statics::StaticResolver<'a, R>, String> {
         self.validate_for(frontend)?;
-        if self.plan.source.tree.identity() != frontend.snapshot.tree.identity()
-            || self.plan.source.occurrences.tree_identity()
+        if self.source.tree.identity() != frontend.snapshot.tree.identity()
+            || self.source.occurrences.tree_identity()
                 != frontend.snapshot.occurrences.tree_identity()
         {
             return Err("static resolver belongs to another frontend".into());
@@ -758,9 +840,9 @@ mod spelling_tests {
                 .unwrap();
         let serial = capture_with_workers(&frontend, 1).unwrap();
         let parallel = capture_with_workers(&frontend, 2).unwrap();
-        assert_eq!(serial.plan.identity, parallel.plan.identity);
-        assert_eq!(serial.plan.writes.as_ref(), parallel.plan.writes.as_ref());
-        assert_eq!(serial.plan.origins.as_ref(), parallel.plan.origins.as_ref());
+        assert_eq!(serial.plan().identity, parallel.plan().identity);
+        assert_eq!(serial.plan().writes.as_ref(), parallel.plan().writes.as_ref());
+        assert_eq!(serial.plan().origins.as_ref(), parallel.plan().origins.as_ref());
         assert_eq!(serial.procedures.len(), 2);
         for ((left_id, left), (right_id, right)) in
             serial.procedures.iter().zip(&parallel.procedures)
@@ -783,7 +865,7 @@ mod spelling_tests {
         let first = capture_revision_facts_with_executor(&revision, &[], &executor).unwrap();
         let second = capture_revision_facts_with_executor(&revision, &[], &executor).unwrap();
         let serial = capture(&revision).unwrap();
-        assert_eq!(first.plan.identity, serial.plan.identity);
+        assert_eq!(first.plan().identity, serial.plan().identity);
         assert_eq!(
             first.unit_members().as_ref(),
             &crate::driver_facts::unit_members(&revision).unwrap()
@@ -793,8 +875,8 @@ mod spelling_tests {
             first.unit_members(),
             view.unit_members()
         ));
-        assert_eq!(first.plan.writes.as_ref(), second.plan.writes.as_ref());
-        assert_eq!(first.plan.origins.as_ref(), second.plan.origins.as_ref());
+        assert_eq!(first.plan().writes.as_ref(), second.plan().writes.as_ref());
+        assert_eq!(first.plan().origins.as_ref(), second.plan().origins.as_ref());
         first
             .view_revision(&revision)
             .unwrap()
@@ -817,11 +899,11 @@ mod spelling_tests {
         let issued =
             capture_with_spellings(&frontend, &[(alias, Arc::from(b"asset.txt".as_slice()))])
                 .unwrap();
-        assert_eq!(issued.plan.symbols.text(alias), Some("asset.txt"));
+        assert_eq!(issued.plan().symbols.text(alias), Some("asset.txt"));
         assert!(frontend.snapshot.tree.symbols().text(alias).is_none());
-        assert_eq!(issued.plan.identity, original.plan.identity);
-        assert_eq!(issued.plan.writes.as_ref(), original.plan.writes.as_ref());
-        validate(&frontend, &issued.plan).unwrap();
+        assert_eq!(issued.plan().identity, original.plan().identity);
+        assert_eq!(issued.plan().writes.as_ref(), original.plan().writes.as_ref());
+        validate(&frontend, issued.plan()).unwrap();
         assert!(
             capture_with_spellings(&frontend, &[(alias, Arc::from(b"other.txt".as_slice()))])
                 .is_err()
@@ -841,9 +923,9 @@ mod spelling_tests {
         let full = capture_impl(&frontend, 1, false).unwrap();
         for workers in [1, 2] {
             let filtered = capture_impl(&frontend, workers, true).unwrap();
-            assert_eq!(filtered.plan.identity, full.plan.identity);
-            assert_eq!(filtered.plan.writes.as_ref(), full.plan.writes.as_ref());
-            assert_eq!(filtered.plan.origins.as_ref(), full.plan.origins.as_ref());
+            assert_eq!(filtered.plan().identity, full.plan().identity);
+            assert_eq!(filtered.plan().writes.as_ref(), full.plan().writes.as_ref());
+            assert_eq!(filtered.plan().origins.as_ref(), full.plan().origins.as_ref());
             for ((left_id, left), (right_id, right)) in
                 filtered.procedures.iter().zip(&full.procedures)
             {

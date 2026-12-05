@@ -52,7 +52,6 @@ use crate::pat;
 use crate::tree::{Select, SourceFile};
 use crate::util::py_strip;
 
-const BASELINE: &str = "tools/ci/base_vars_baseline.txt";
 
 static META: Meta = Meta {
     name: "base_vars",
@@ -62,16 +61,7 @@ static META: Meta = Meta {
     // The vars are parsed from `glob.glob` files (non-hidden); the singleton scan is `os.walk`.
     select: Select { roots: &[("code", "dm")], hidden: true },
     scan: ScanKind::Tree,
-    policy: Policy::Sites {
-        baseline: BASELINE,
-        header: &[
-            "Base-type vars and `= list()` instance vars (unified plan sec 2.16). rule<TAB>file<TAB>text.",
-            "tools/ci/base_vars_lint.py fails on a site not listed here. A site with",
-            "`// ALLOW(base_vars): <reason>` doesn't count.",
-            "Shrink-only: after a sweep, `python tools/ci/base_vars_lint.py --update`.",
-        ],
-        banned: &["records_data_only", "hot_home"],
-    },
+    policy: Policy::Hard,
     rules: &[
         RuleMeta {
             name: "base_var",
@@ -113,7 +103,7 @@ struct BaseVars;
 /// A var that can produce a site: not free of instance cost, not kept by `ALLOW(base_vars)`, and
 /// either on a base type (`base`) or an `= list()` candidate for `list_init` (`cand`: the instance
 /// list rule's own exemptions that depend only on the file and the type are already applied).
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct RVar {
     owner: String,
     /// The var's name: with `owner` it is the declaration identity the baseline row stores (`owner::name`).
@@ -126,7 +116,7 @@ struct RVar {
 /// One file's contribution: every owner it declares a var for with its first var's line, the vars
 /// that can matter (in the schema's order: owners by first line, vars in file order), and the types
 /// its `GLOBAL_DATUM_INIT`s make singletons.
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct Facts {
     owners: Vec<(String, u32)>,
     vars: Vec<RVar>,
@@ -148,7 +138,7 @@ fn homes_in(text: &str, macros: &[String], relations: &[String]) -> Vec<(String,
     if relations.is_empty() {
         return out;
     }
-    let block = pat!(r"^CAPABILITIES\(\s*(/[\w/]+)\s*\)");
+    let block = pat!(r"^CAPABILITIES(?:_PART)?\(\s*(/[\w/]+)\s*[,)]");
     let entry = pat!(r"\b([a-z_]+)\(\s*nameof\(\s*(?:(/[\w/]+)::|(?:src|[A-Za-z_]\w*)\.)?(\w+)\s*\)");
     let link_end = pat!(r"(/[\w/]+)::(\w+)");
     let mut owner: Option<String> = None;
@@ -183,9 +173,8 @@ fn facts_of(f: &SourceFile, exempt_prefixes: &[String], exempt_files: &[String],
         let text = f.raw().text.as_str();
         out.homes = homes_in(f.code().text.as_str(), macros, relations);
         if text.contains("GLOBAL_DATUM_INIT") {
-            // The trailing `\x08` is the Python's literal backspace (see dm/singletons.rs).
             let mut set: BTreeSet<String> = BTreeSet::new();
-            for m in pat!(r"GLOBAL_DATUM_INIT\(\s*\w+\s*,\s*(/[\w/]+)\s*,\s*new\x08").captures_iter(text) {
+            for m in pat!(r"GLOBAL_DATUM_INIT\(\s*\w+\s*,\s*(/[\w/]+)\s*,\s*new\b").captures_iter(text) {
                 set.insert(m.s(1).to_string());
             }
             out.singles = set.into_iter().collect();
@@ -203,8 +192,7 @@ fn facts_of(f: &SourceFile, exempt_prefixes: &[String], exempt_files: &[String],
         return out; // the vars come from the non-hidden files only
     }
     let mut decls: HashMap<String, Vec<Var>> = HashMap::new();
-    let mut latent: HashMap<String, bool> = HashMap::new();
-    parse_file(&f.rel, f.code(), &mut decls, &mut latent);
+    parse_file(&f.rel, f.code(), &mut decls);
     let mut owners: Vec<(String, Vec<Var>)> = decls.into_iter().filter(|(_, vars)| !vars.is_empty()).collect();
     owners.sort_by(|a, b| a.1[0].line.cmp(&b.1[0].line));
     let list_init = pat!(r"=\s*list\(\s*\)\s*(?:$|//|/\*)");
@@ -237,7 +225,7 @@ fn facts_of(f: &SourceFile, exempt_prefixes: &[String], exempt_files: &[String],
 }
 
 /// A var a type declares, from the model: `(file, line, owner, on a base type, an `= list()` candidate)`.
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct TypedVar {
     rel: String,
     line: u32,
@@ -438,7 +426,7 @@ impl Lint for BaseVars {
     }
 
     fn parity(&self) -> Option<Parity> {
-        let mut p = Parity::ratchet(&["tools/ci/base_vars_lint.py"], &[BASELINE]);
+        let mut p = Parity::ratchet(&["tools/ci/base_vars_lint.py"], &[]);
         p.update = Some(&["tools/ci/base_vars_lint.py", "--update"]);
         p.seed = Some(&["tools/ci/base_vars_lint.py", "--seed"]);
         Some(p)

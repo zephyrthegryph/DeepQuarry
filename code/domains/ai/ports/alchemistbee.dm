@@ -51,7 +51,7 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 // Mirrors the legacy tallies that walked list_targets() with can_attack().
 // ---------------------------------------------------------------------------
 
-/proc/dq_alchemistbee_count_near(datum/ai_brain/brain, atom/center, radius)
+/proc/alchemistbee_count_near(datum/ai_brain/brain, atom/center, radius)
 	. = 0
 	if(!center)
 		return 0
@@ -69,8 +69,8 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 
 /datum/ai_behavior/alchemistbee_chemblast
 	name = "alchemist vial blast"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 10 SECONDS
 	min_range = 1
 	max_range = 14
@@ -85,21 +85,21 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 		return null
 	if(!B.can_special_attack(threat))
 		return null
-	var/surrounded = dq_alchemistbee_count_near(brain, B, ALCHEMISTBEE_CHEMBLAST_RADIUS) >= ALCHEMISTBEE_CHEMBLAST_THRESHOLD
+	var/surrounded = alchemistbee_count_near(brain, B, ALCHEMISTBEE_CHEMBLAST_RADIUS) >= ALCHEMISTBEE_CHEMBLAST_THRESHOLD
 	var/target_in_blast = get_dist(B, threat) <= ALCHEMISTBEE_CHEMBLAST_RADIUS
 	if(!surrounded && !target_in_blast)
 		return null
 	// Surrounded is the strongest case (legacy preferred DISARM first).
-	return DQAI_RESULT(surrounded ? 85 : 72, threat)
+	return AI_RESULT(surrounded ? 85 : 72, threat)
 
 /datum/ai_behavior/alchemistbee_chemblast/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vr/alchemistbee/B = brain.holder
 	if(!istype(B) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
 	B.chemblast(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // 2. Dangerbolt (legacy I_GRAB) — the micro-singulo nuke. Old logic: after
@@ -110,8 +110,8 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 
 /datum/ai_behavior/alchemistbee_dangerbolt
 	name = "alchemist dangerbolt"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 10 SECONDS
 	min_range = 1
 	max_range = 14
@@ -139,16 +139,16 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 				tally++
 	if(tally < ALCHEMISTBEE_DANGERBOLT_THRESHOLD)
 		return null
-	return DQAI_RESULT(78, threat)
+	return AI_RESULT(78, threat)
 
 /datum/ai_behavior/alchemistbee_dangerbolt/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vr/alchemistbee/B = brain.holder
 	if(!istype(B) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
 	B.dangerbolt(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // 3. Homing cluster (legacy I_HURT) — the catch-all rocket barrage. The old
@@ -158,8 +158,8 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 
 /datum/ai_behavior/alchemistbee_homingcluster
 	name = "alchemist homing cluster"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 10 SECONDS
 	min_range = 1
 	max_range = 14
@@ -176,16 +176,16 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 		return null
 	// Always eligible as the fallback special; scored below the situational two
 	// so they win when their conditions hold (legacy "else" branch).
-	return DQAI_RESULT(60, threat)
+	return AI_RESULT(60, threat)
 
 /datum/ai_behavior/alchemistbee_homingcluster/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vr/alchemistbee/B = brain.holder
 	if(!istype(B) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
 	B.homingcluster(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // 4. AoE backpedal — legacy on_engagement made the bee step away when it was
@@ -197,9 +197,9 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 
 /datum/ai_behavior/alchemistbee_aoe_backpedal
 	name = "alchemist backpedal"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_TARGET_CHANGED)
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_TARGET_CHANGED)
 	cooldown = 1 SECOND
 
 /datum/ai_behavior/alchemistbee_aoe_backpedal/applicable_to(mob/living/owner)
@@ -217,22 +217,22 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 		return null
 	// Only backpedal if an AoE special is actually available to fire soon —
 	// otherwise the bee should close the distance, not retreat.
-	var/datum/ai_behavior/homing = dq_get_behavior(/datum/ai_behavior/alchemistbee_homingcluster)
-	var/datum/ai_behavior/bolt = dq_get_behavior(/datum/ai_behavior/alchemistbee_dangerbolt)
+	var/datum/ai_behavior/homing = get_behavior(/datum/ai_behavior/alchemistbee_homingcluster)
+	var/datum/ai_behavior/bolt = get_behavior(/datum/ai_behavior/alchemistbee_dangerbolt)
 	if(!homing.is_off_cooldown(brain, null) && !bolt.is_off_cooldown(brain, null))
 		return null
-	return DQAI_RESULT(68, threat)
+	return AI_RESULT(68, threat)
 
 /datum/ai_behavior/alchemistbee_aoe_backpedal/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/danger_range = max(ALCHEMISTBEE_HOMINGCLUSTER_RADIUS, ALCHEMISTBEE_DANGERBOLT_RADIUS) + 3
 	var/turf/away = get_step_away(owner, target, danger_range)
 	if(away && !away.density)
 		brain.act_step(away)
 	owner.face_atom(target)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 #undef ALCHEMISTBEE_CHEMBLAST_RADIUS
 #undef ALCHEMISTBEE_DANGERBOLT_RADIUS

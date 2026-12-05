@@ -8,7 +8,7 @@ impl Builder<'_> {
         let mut headers_by_path = HashMap::<String, (u32, u8)>::new();
         // Dream Maker imports icons named by a skin even when DM code never
         // references them. OpenDream's Resources array omits these DMF-only
-        // dependencies. The paired DeepQuarry archive contains ss13_64.png
+        // dependencies. The paired FluffStation archive contains ss13_64.png
         // from interface/skin.dmf for precisely this reason.
         if let Some(interface) = self.input.interface.as_ref().filter(|s| !s.is_empty()) {
             if !paths
@@ -90,7 +90,7 @@ impl Builder<'_> {
                 .unwrap_or("")
                 .to_ascii_lowercase();
             let kind = match extension.as_str() {
-                // Full DeepQuarry Dream Maker RSC confirms browser assets,
+                // Full FluffStation Dream Maker RSC confirms browser assets,
                 // including WOFF2, WebP, and MP4, use text/generic kind 0.
                 "dmf" | "dm" | "txt" | "html" | "htm" | "css" | "js" | "json" | "woff2"
                 | "webp" | "mp4" => 0,

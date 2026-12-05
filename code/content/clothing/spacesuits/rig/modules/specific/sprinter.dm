@@ -38,6 +38,6 @@
 
 	var/mob/living/carbon/human/H = holder.wearer()
 
-	to_chat(H, span_danger("Your hardsuit returns to normal speed."))
+	to_chat(H, span_danger("Your hardsuit returns to normal speed."), type = MESSAGE_TYPE_INFO)
 
 	holder.set_worn_factor(STAT_ITEM_ENCUMBRANCE, holder.default_worn_factor(STAT_ITEM_ENCUMBRANCE))

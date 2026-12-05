@@ -25,7 +25,7 @@
 		// Glow accents and decals. Emissive overlays go on first so everything else layers over them.
 		if(sprite_datum.has_glow_sprites && glowy_enabled)
 			look.overlay(look_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src)))
-			look.overlay(emissive_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src)))
+			look.overlay(emissive_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src), EMISSIVE_MOB_LAYER))
 		if(LAZYLEN(robotdecal_on) && LAZYLEN(sprite_datum.sprite_decals) && has_eyes())
 			for(var/enabled_decal in robotdecal_on)
 				look.overlay(sprite_datum.get_robotdecal_overlay(src, enabled_decal))
@@ -51,7 +51,6 @@
 	if(default_pixel_x != sprite_datum.pixel_x)
 		set_default_pixel_x(sprite_datum.pixel_x)
 		set_pixel_x(sprite_datum.pixel_x)
-		old_x = sprite_datum.pixel_x
 	if(!(rest_style in sprite_datum.rest_sprite_options))
 		set_rest_style("Default")
 
@@ -61,9 +60,8 @@
 
 /// Fullness a belly class shows. Components (the sleeper belly) may adjust it.
 /mob/living/silicon/robot/proc/belly_display_fullness(belly_class)
-	var/list/fullness_ref = list(vore_fullness_ex[belly_class] || 0)
-	PUBLISH_LEGACY(src, /datum/notice/robot_belly_fullness, belly_class, fullness_ref)
-	return fullness_ref[1]
+	var/fullness = vore_fullness_ex[belly_class] || 0
+	return robot_belly ? robot_belly.display_fullness(belly_class, fullness) : fullness
 
 /// The belly overlays now shown, from the tracked fullness and belly lights.
 /mob/living/silicon/robot/proc/belly_look_states()
@@ -81,7 +79,7 @@
 			belly_state = sprite_datum.get_belly_overlay(src, vs_fullness, belly_class)
 		if(glowy_enabled)
 			. += look_appearance(sprite_datum.sprite_icon, belly_state, appearance_flags = KEEP_APART)
-			. += emissive_appearance(sprite_datum.sprite_icon, belly_state)
+			. += emissive_appearance(sprite_datum.sprite_icon, belly_state, EMISSIVE_MOB_LAYER)
 		else
 			. += belly_state
 

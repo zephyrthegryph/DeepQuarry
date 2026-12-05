@@ -8,6 +8,8 @@ SYSTEM_DEF(ticker)
 
 	/// state of current round (used by process()) Use the defines GAME_STATE_* !
 	var/current_state = GAME_STATE_STARTUP
+	/// How many times the lobby windows were pushed (a state change or an immediate-start change); tests read it.
+	var/lobby_refreshes = 0
 	/// Boolean to track if round should be forcibly ended next ticker tick.
 	/// Set by admin intervention ([ADMIN_FORCE_END_ROUND])
 	/// or a "round-ending" event, like summoning Nar'Sie, a blob victory, the nuke going off, etc. ([FORCE_END_ROUND])
@@ -19,10 +21,7 @@ SYSTEM_DEF(ticker)
 	/// Boolean to track and check if our subsystem setup is done.
 	var/setup_done = FALSE
 
-	var/hide_mode = FALSE
 	var/datum/game_mode/mode = null
-
-	var/round_end_sound_sent = TRUE //If all clients have loaded it
 
 	var/list/datum/mind/minds = list() //The characters in the game. Used for objective tracking.
 
@@ -31,6 +30,10 @@ SYSTEM_DEF(ticker)
 	var/ready_for_reboot = FALSE //all roundend preparation done with, all that's left is reboot
 
 	var/tipped = FALSE //Did we broadcast the tip of the day yet?
+
+	/// The stage setup() is in, and when it began (setup_stage()).
+	var/setup_stage_name
+	var/setup_stage_at = 0
 
 	var/timeLeft //pregame timer
 	COOLDOWN_DECLARE(start_at)
@@ -66,8 +69,6 @@ SYSTEM_DEF(ticker)
 	var/restart_timeleft
 	/// world.time of last restart warning.
 	var/last_restart_notify = 0
-	/// When Reboot() began waiting for the round-end sound.
-	var/tmp/reboot_wait_started = 0
 
 /// Time left until a scheduled reboot; announce_countdown() counts it down while it is above zero.
 /datum/system/ticker/var/tmp/reboot_countdown_left = 0
@@ -99,7 +100,7 @@ SYSTEM_DEF(ticker)
 			to_chat(world, span_boldnotice("Welcome to [station_name()]!"))
 			for(var/channel_tag in CONFIG_GET(str_list/channel_announce_new_game))
 				send2chat(new /datum/tgs_message_content("New round starting on [using_map.full_name] ([using_map.name])!"), channel_tag)
-			current_state = GAME_STATE_PREGAME
+			set_current_state(GAME_STATE_PREGAME)
 
 			round_step(0)
 		if(GAME_STATE_PREGAME)
@@ -130,7 +131,7 @@ SYSTEM_DEF(ticker)
 			if(timeLeft <= 0 && round_start_blocked())
 				return
 			if(timeLeft <= 0)
-				current_state = GAME_STATE_SETTING_UP
+				set_current_state(GAME_STATE_SETTING_UP)
 				Kernel.SetRunLevel(RUNLEVEL_SETUP)
 				if(start_immediately)
 					round_step(0)
@@ -138,7 +139,7 @@ SYSTEM_DEF(ticker)
 		if(GAME_STATE_SETTING_UP)
 			if(!setup())
 				//setup failed
-				current_state = GAME_STATE_STARTUP
+				set_current_state(GAME_STATE_STARTUP)
 				COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
 				timeLeft = null
 				Kernel.SetRunLevel(RUNLEVEL_LOBBY)
@@ -150,7 +151,7 @@ SYSTEM_DEF(ticker)
 				return // wait until explosion is done.
 
 			if(force_ending)
-				current_state = GAME_STATE_FINISHED
+				set_current_state(GAME_STATE_FINISHED)
 				mode.set_mode_running(FALSE)
 				declare_completion(force_ending)
 				Kernel.SetRunLevel(RUNLEVEL_POSTGAME)
@@ -167,7 +168,7 @@ SYSTEM_DEF(ticker)
 
 				if(game_finished && mode_finished)
 					end_game_state = END_GAME_READY_TO_END
-					current_state = GAME_STATE_FINISHED
+					set_current_state(GAME_STATE_FINISHED)
 					mode.set_mode_running(FALSE)
 					Kernel.SetRunLevel(RUNLEVEL_POSTGAME)
 					declare_completion() // its SQL and TGS chat run off-thread (io_job, send2chat)
@@ -194,16 +195,21 @@ SYSTEM_DEF(ticker)
 #endif
 
 	CHECK_TICK
+	setup_stage("choose the game mode")
 	setup_choose_gamemode()
 	// TODO
 
 	CHECK_TICK
+	setup_stage("economy")
 	setup_economy()
+	setup_stage("create the characters")
 	create_characters() //Create player characters
+	setup_stage("collect the minds")
 	collect_minds()
+	setup_stage("equip the characters")
 	equip_characters()
 
-
+	setup_stage("round start events")
 	for(var/list/row as anything in round_start_events)
 		round_start_fire(row)
 	LAZYCLEARLIST(round_start_events)
@@ -214,7 +220,9 @@ SYSTEM_DEF(ticker)
 	SSserver_metrics.round_started()
 
 	// Spawn randomized items
+	setup_stage("multi point items")
 	spawn_multi_point_items()
+	setup_stage("AI cores, docking codes, solars")
 
 	// Place empty AI cores once we know who is playing AI
 	for(var/obj/effect/landmark/start/S in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
@@ -230,13 +238,14 @@ SYSTEM_DEF(ticker)
 	for(var/obj/machinery/power/solar_control/SC as anything in REGISTRY_MEMBERS(REGISTRY_SOLAR_CONTROLS))
 		SC.auto_start()
 
+	setup_stage(null)
 	log_world("Game start took [(world.timeofday - init_start)/10]s")
 	SSdbcore.SetRoundStart() // an io_job write; returns at once
 
 	to_chat(world, span_notice(span_bold("Welcome to [station_name()], enjoy your stay!")))
 	play_simple_announcement(world, ANNOUNCER_MSG_ROUND_START)
 
-	current_state = GAME_STATE_PLAYING
+	set_current_state(GAME_STATE_PLAYING)
 	mode.set_mode_running(TRUE)
 	Kernel.SetRunLevel(RUNLEVEL_GAME)
 
@@ -252,6 +261,14 @@ SYSTEM_DEF(ticker)
 #endif
 
 	return TRUE
+
+/// The stage of setup() that begins now (null: setup is over): the one before it is closed and its real time logged, so a round start that holds the
+/// server (82 s on 2026-11-13, most of it five logins of one player) names where. Real time, not tick usage: a stage can run over several ticks.
+/datum/system/ticker/proc/setup_stage(stage)
+	if(setup_stage_name)
+		log_world("ROUND_SETUP: [setup_stage_name] took [round((REALTIMEOFDAY - setup_stage_at) / 10, 0.1)] s")
+	setup_stage_name = stage
+	setup_stage_at = REALTIMEOFDAY
 
 /datum/system/ticker/proc/PostSetup()
 	mode.post_setup()
@@ -292,24 +309,7 @@ SYSTEM_DEF(ticker)
 // Formerly the first half of setup() - The part that chooses the game mode.
 // Returns 0 if failed to pick a mode, otherwise 1
 /datum/system/ticker/proc/setup_choose_gamemode()
-	//Create and announce mode
-	if(GLOB.master_mode == "secret")
-		src.hide_mode = TRUE
-
-	var/list/runnable_modes = config.get_runnable_modes()
-	if((GLOB.master_mode == "random") || (GLOB.master_mode == "secret"))
-		if(!length(runnable_modes))
-			to_chat(world, span_filter_system(span_bold("Unable to choose playable game mode.") + " Reverting to pregame lobby."))
-			return 0
-		if(GLOB.secret_force_mode != "secret")
-			rel_set(src, nameof(mode), config.pick_mode(GLOB.secret_force_mode))
-		if(!src.mode)
-			var/list/weighted_modes = list()
-			for(var/datum/game_mode/GM in runnable_modes)
-				weighted_modes[GM.config_tag] = CONFIG_GET(keyed_list/probabilities)[GM.config_tag]
-			rel_set(src, nameof(mode), config.gamemode_cache[pickweight(weighted_modes)])
-	else
-		rel_set(src, nameof(mode), config.pick_mode(GLOB.master_mode))
+	rel_set(src, nameof(mode), config.pick_mode(GLOB.master_mode))
 
 	if(!src.mode)
 		to_chat(world, span_boldannounce("Serious error in mode setup! Reverting to pregame lobby.")) //Uses setup instead of set up due to computational context.
@@ -327,17 +327,7 @@ SYSTEM_DEF(ticker)
 		SSjob.reset_occupations()
 		return 0
 
-	if(hide_mode)
-		to_chat(world, span_world(span_notice("The current game mode is - Secret!")))
-		if(length(runnable_modes))
-			var/list/tmpmodes = list()
-			for (var/datum/game_mode/M in runnable_modes)
-				tmpmodes+=M.name
-			tmpmodes = sortList(tmpmodes)
-			if(length(tmpmodes))
-				to_chat(world, span_filter_system(span_bold("Possibilities:") + " [english_list(tmpmodes, and_text= "; ", comma_text = "; ")]"))
-	else
-		src.mode.announce()
+	src.mode.announce()
 	return 1
 
 // Called during GAME_STATE_FINISHED (RUNLEVEL_POSTGAME)
@@ -371,7 +361,7 @@ SYSTEM_DEF(ticker)
 			if(!player.spawn_checks_vr(player.mind.assigned_role))
 				var/datum/job/job_datum = SSjob.get_job(J.title)
 				job_datum.current_positions--
-				player.mind.assigned_role = null
+				player.mind.set_assigned_role(null)
 				continue
 
 			// Snowflakey AI treatment
@@ -448,7 +438,6 @@ SYSTEM_DEF(ticker)
 				Kernel.SetRunLevel(RUNLEVEL_POSTGAME)
 
 /datum/system/ticker/proc/Reboot(reason, end_string, delay, client/admin)
-	set waitfor = FALSE // ALLOW(scheduler): UNTIL waits on the round-end sound before arming the reboot timer
 	if(admin && !admin_require(admin, R_SERVER, "ticker.reboot"))
 		return
 
@@ -464,9 +453,7 @@ SYSTEM_DEF(ticker)
 
 	to_chat(world, span_boldannounce("Rebooting World in [DisplayTimeText(delay)]. [reason]"))
 
-	STAMP(src, reboot_wait_started, CLOCK_WORLD)
-	UNTIL(round_end_sound_sent || ELAPSED(src, reboot_wait_started, CLOCK_WORLD) > (delay * 2)) //don't wait forever
-	after(src, delay - ELAPSED(src, reboot_wait_started, CLOCK_WORLD), PROC_REF(reboot_callback), key = "reboot_timer", with = list(reason, end_string))
+	after(src, delay, PROC_REF(reboot_callback), key = "reboot_timer", with = list(reason, end_string))
 
 /// The wait before the next countdown step: a minute, or what is left of the last one.
 /datum/system/ticker/proc/reboot_countdown_delay()

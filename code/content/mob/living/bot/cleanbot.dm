@@ -133,7 +133,7 @@
 
 /mob/living/bot/cleanbot/proc/cleaned_target(datum/act/op/A)
 	var/atom/D = A.target
-	var/cleaned_target_id = ref_token(D)
+	var/cleaned_target_id = handle_of(D)
 	if(istype(loc, /turf/simulated))
 		var/turf/simulated/f = loc
 		f.dirt = 0
@@ -147,21 +147,21 @@
 			"method" = "cleanbot",
 			"cleaned_units" = 1,
 			"detail" = "[src] removed a station contaminant.",
-		), "sanitation-bot:[ref_token(src)]:[cleaned_target_id]:[world.time]", src)
+		), "sanitation-bot:[handle_text(handle_of(src))]:[handle_text(cleaned_target_id)]:[world.time]", src)
 		emit_contract_event(CONTRACT_EVENT_AUTOMATION_TASK_COMPLETED, list(
 			"department" = DEPARTMENT_SYNTHETIC,
-			"bot_id" = ref_token(src),
+			"bot_id" = handle_of(src),
 			"task_kind" = "sanitation",
 			"target_id" = cleaned_target_id,
 			"successful" = TRUE,
 			"work_units" = 1,
 			"detail" = "[src] completed an autonomous sanitation task.",
-		), "automation:[ref_token(src)]:sanitation:[world.time]", src)
+		), "automation:[handle_text(handle_of(src))]:sanitation:[world.time]", src)
 	if(D == target)
 		registry_leave(REGISTRY_CLEANBOT_RESERVED_TURFS, target)
 		rel_clear(src, nameof(target))
 /mob/living/bot/cleanbot/proc/cleaned_floor(datum/act/op/A)
-	var/cleaned_turf_id = ref_token(loc)
+	var/cleaned_turf_id = handle_of(loc)
 	if(blood)
 		wash(CLEAN_TYPE_BLOOD)
 	if(istype(loc, /turf/simulated))
@@ -177,16 +177,16 @@
 			"method" = "cleanbot",
 			"cleaned_units" = 1,
 			"detail" = "[src] sanitized a station floor.",
-		), "sanitation-bot:[ref_token(src)]:[cleaned_turf_id]:[world.time]", src)
+		), "sanitation-bot:[handle_text(handle_of(src))]:[handle_text(cleaned_turf_id)]:[world.time]", src)
 		emit_contract_event(CONTRACT_EVENT_AUTOMATION_TASK_COMPLETED, list(
 			"department" = DEPARTMENT_SYNTHETIC,
-			"bot_id" = ref_token(src),
+			"bot_id" = handle_of(src),
 			"task_kind" = "sanitation",
 			"target_id" = cleaned_turf_id,
 			"successful" = TRUE,
 			"work_units" = 1,
 			"detail" = "[src] completed an autonomous sanitation task.",
-		), "automation:[ref_token(src)]:sanitation:[world.time]", src)
+		), "automation:[handle_text(handle_of(src))]:sanitation:[world.time]", src)
 
 /mob/living/bot/cleanbot/explode()
 	set_on(0)
@@ -201,15 +201,17 @@
 	fx_sparks(src, 3)
 	return ..()
 
-/mob/living/bot/cleanbot/update_icons()
+/mob/living/bot/cleanbot/draw(datum/look/look)
+	..()
 	if(bot_busy())
-		set_icon_state("cleanbot-c")
+		look.state("cleanbot-c")
 	else
-		set_icon_state("cleanbot[on]")
+		look.state("cleanbot[on]")
 
 CAPABILITIES(/mob/living/bot/cleanbot)
 	after_init(0, then(PROC_REF(cleanbot_targets_ready)))
 	interface("Cleanbot")
+	ui_shape(on = bool(), open = bool(), locked = bool(), blood = bool(), vocal = bool(), wet_floors = bool(), spray_blood = bool(), version = schema_text(), rgbpanel = bool(), red_switch = bool(), green_switch = bool(), blue_switch = bool())
 	op("start", ui_act("start"), then(PROC_REF(ui_act_start)))
 	op("blood", ui_act("blood"), then(PROC_REF(ui_act_blood)))
 	op("patrol", ui_act("patrol"), then(PROC_REF(ui_act_patrol)))
@@ -224,11 +226,15 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 	data["open"] = open
 	data["locked"] = locked
 	data["blood"] = blood
-	data["patrol"] = will_patrol
 	data["vocal"] = vocal
 	data["wet_floors"] = wet_floors
 	data["spray_blood"] = spray_blood
 	data["version"] = "v2.0"
+	// The ED-CLN's switch panel (it sets these over the base values); the plain cleanbot has none.
+	data["rgbpanel"] = FALSE
+	data["red_switch"] = FALSE
+	data["green_switch"] = FALSE
+	data["blue_switch"] = FALSE
 	return data
 
 /mob/living/bot/cleanbot/proc/ui_act_start(datum/act/op/A)
@@ -253,12 +259,10 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 
 /mob/living/bot/cleanbot/proc/ui_act_wet_floors(datum/act/op/A)
 	set_wet_floors(!wet_floors)
-	to_chat(A.actor, span_notice("You twiddle the screw."))
 	. = TRUE
 
 /mob/living/bot/cleanbot/proc/ui_act_spray_blood(datum/act/op/A)
 	set_spray_blood(!spray_blood)
-	to_chat(A.actor, span_notice("You press the weird button."))
 	. = TRUE
 
 /mob/living/bot/cleanbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)

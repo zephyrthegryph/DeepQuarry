@@ -17,7 +17,7 @@
 		return holopad_talk(message, verb, speaking)
 	else if(message_mode)
 		if (aiRadio.disabledAi || aiRestorePowerRoutine || stat)
-			to_chat(src, span_danger("System Error - Transceiver Disabled."))
+			to_chat(src, span_danger("System Error - Transceiver Disabled."), type = MESSAGE_TYPE_WARNING)
 			return 0
 		if(message_mode == "general")
 			message_mode = null

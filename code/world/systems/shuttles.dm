@@ -10,6 +10,7 @@
 CAPABILITIES(/datum/system/shuttles)
 	owns_many(nameof(specops_announcers))
 	ref_many(nameof(process_shuttles), /datum/shuttle)
+	ref_many(nameof(waiting_for_passengers), /datum/shuttle)
 	ref_many(nameof(landmarks_awaiting_sector), /obj/effect/shuttle_landmark/automatic)
 
 SYSTEM_DEF(shuttles)
@@ -26,14 +27,14 @@ SYSTEM_DEF(shuttles)
 	var/list/shuttles = list()                     // Maps shuttle tags to shuttle datums, so that they can be looked up.
 	var/list/process_shuttles = list()             // Simple list of shuttles, for processing
 
-	var/list/registered_shuttle_landmarks = list() // Maps shuttle landmark tags to ref_token()s of the instances (get_landmark() resolves)
+	var/list/registered_shuttle_landmarks = list() // Maps shuttle landmark tags to handle_of()s of the instances (get_landmark() resolves)
 	var/last_landmark_registration_time = 0 // world.time of most recent addition to registered_shuttle_landmarks
 	var/list/shuttle_logs = list()                 // (Not Implemented) Keeps records of shuttle movement, format is list(datum/shuttle = datum/shuttle_log)
 	var/list/shuttle_areas = list()                // All the areas of all shuttles.
-	var/list/docking_registry = list()             // Docking controller tag -> ref_token() of the docking controller program, mostly for init purposes (docking_program() resolves).
+	var/list/docking_registry = list()             // Docking controller tag -> handle_of() of the docking port, mostly for init purposes (docking_port() resolves).
 
 	var/list/landmarks_awaiting_sector = list()    // Stores automatic landmarks that are waiting for a sector to finish loading.
-	var/list/landmarks_still_needed = list()       // Stores landmark_tags that need to be assigned to the sector (landmark_tag = ref_token() of the sector) when registered.
+	var/list/landmarks_still_needed = list()       // Stores landmark_tags that need to be assigned to the sector (landmark_tag = handle_of() of the sector) when registered.
 	var/list/shuttles_to_initialize                // A queue for shuttles to initialize at the appropriate time.
 	var/list/sectors_to_initialize                 // Used to find all sector objects at the appropriate time.
 	var/block_init_queue = TRUE                    // Block initialization of new shuttles/sectors
@@ -49,6 +50,8 @@ SYSTEM_DEF(shuttles)
 	var/profile_bad_entries = 0
 	var/profile_yields = 0
 	var/list/profile_type_cost_ms = list()
+	/// Shuttles waiting for passengers (arrivals: await_passengers()): a mob entering one of their areas wakes them (/area/Entered()).
+	var/list/waiting_for_passengers
 	var/list/profile_type_calls = list()
 
 /datum/system/shuttles/initialize()
@@ -133,10 +136,10 @@ SYSTEM_DEF(shuttles)
 	if (get_landmark(shuttle_landmark_tag))
 		CRASH("Attempted to register shuttle landmark with tag [shuttle_landmark_tag], but it is already registered!")
 	if (istype(shuttle_landmark))
-		registered_shuttle_landmarks[shuttle_landmark_tag] = ref_token(shuttle_landmark)
+		registered_shuttle_landmarks[shuttle_landmark_tag] = handle_of(shuttle_landmark)
 		STAMP(src, last_landmark_registration_time, CLOCK_WORLD)
 
-		var/obj/effect/overmap/visitable/O = resolve_token(landmarks_still_needed[shuttle_landmark_tag])
+		var/obj/effect/overmap/visitable/O = handle_get(landmarks_still_needed[shuttle_landmark_tag])
 		if(O) //These need to be added to sectors, which we handle.
 			try_add_landmark_tag(shuttle_landmark_tag, O)
 			landmarks_still_needed -= shuttle_landmark_tag
@@ -147,12 +150,12 @@ SYSTEM_DEF(shuttles)
 			else
 				rel_add(src, nameof(landmarks_awaiting_sector), shuttle_landmark)
 
-/// The docking controller program registered under `tag`, or null (no program, or it was deleted).
-/datum/system/shuttles/proc/docking_program(tag)
-	return resolve_token(docking_registry[tag])
+/// The docking port registered under `tag`, or null (no port, or it was deleted).
+/datum/system/shuttles/proc/docking_port(tag)
+	return handle_get(docking_registry[tag])
 
 /datum/system/shuttles/proc/get_landmark(shuttle_landmark_tag)
-	return resolve_token(registered_shuttle_landmarks[shuttle_landmark_tag])
+	return handle_get(registered_shuttle_landmarks[shuttle_landmark_tag])
 
 //Checks if the given sector's landmarks have initialized; if so, registers them with the sector, if not, marks them for assignment after they come in.
 //Also adds automatic landmarks that were waiting on their sector to spawn.
@@ -161,12 +164,12 @@ SYSTEM_DEF(shuttles)
 
 	for(var/landmark_tag in given_sector.initial_generic_waypoints)
 		if(!try_add_landmark_tag(landmark_tag, given_sector))
-			landmarks_still_needed[landmark_tag] = ref_token(given_sector) // Landmark isn't registered yet, queue it to be added once it is.
+			landmarks_still_needed[landmark_tag] = handle_of(given_sector) // Landmark isn't registered yet, queue it to be added once it is.
 
 	for(var/shuttle_name in given_sector.initial_restricted_waypoints)
 		for(var/landmark_tag in given_sector.initial_restricted_waypoints[shuttle_name])
 			if(!try_add_landmark_tag(landmark_tag, given_sector))
-				landmarks_still_needed[landmark_tag] = ref_token(given_sector) // Landmark isn't registered yet, queue it to be added once it is.
+				landmarks_still_needed[landmark_tag] = handle_of(given_sector) // Landmark isn't registered yet, queue it to be added once it is.
 
 	var/landmarks_to_check = landmarks_awaiting_sector.Copy()
 	for(var/obj/effect/shuttle_landmark/automatic/landmark as anything in landmarks_to_check)
@@ -188,13 +191,21 @@ SYSTEM_DEF(shuttles)
 			given_sector.add_landmark(landmark, shuttle_name)
 			. = 1
 
+/// A shuttle was created and registered with the shuttles system.
+ACTION(observer_shuttle_added, datum/shuttle/shuttle, FIXED, notice = /datum/notice/observer_shuttle_added)
+
 /datum/system/shuttles/proc/initialize_shuttle(shuttle_type)
 	var/datum/shuttle/shuttle = shuttle_type
 	if(initial(shuttle.category) != shuttle_type) // Skip if its an "abstract class" datum
+		var/start_tag = shuttle_start_tag(shuttle_type)
+		if(!istype(get_landmark(start_tag), /obj/effect/shuttle_landmark))
+			// Its home map is not here: New() would skip registering it and nothing would own it, so it is not made.
+			log_shuttle("Shuttle type [shuttle_type] not initialized: no landmark '[start_tag]'.")
+			return null
 		shuttle = new shuttle()
 		shuttle_areas |= shuttle.shuttle_area
 		log_world("Initialized shuttle [shuttle] ([shuttle.type])")
-		PUBLISH_LEGACY(src, /datum/notice/observer_shuttle_added, shuttle)
+		PUBLISH(src, observer_shuttle_added, shuttle = shuttle)
 		return shuttle
 		// Historical note:  No need to call shuttle.init_docking_controllers(), controllers register themselves
 		// and shuttles fetch refs in New().  Shuttles also dock() themselves in new if they want.
@@ -206,7 +217,7 @@ SYSTEM_DEF(shuttles)
 			var/datum/shuttle/mothership = shuttles[S.mothershuttle]
 			if(mothership)
 				S.motherdock = S.current_location().landmark_tag
-				mothership.shuttle_area |= S.shuttle_area
+				mothership.include_shuttle_area(S.shuttle_area)
 			else
 				log_world("## ERROR Shuttle [S] was unable to find mothership [mothership]!")
 
@@ -219,3 +230,21 @@ SYSTEM_DEF(shuttles)
 /datum/system/shuttles/stat_entry(msg)
 	msg = "Shuttles:[length(process_shuttles)]/[length(shuttles)], Ships:[REGISTRY_COUNT(REGISTRY_OVERMAP_SHIPS)], L:[length(registered_shuttle_landmarks)][overmap_halted ? ", HALT" : ""]"
 	return ..()
+
+/// `shuttle` waits for a mob to enter one of its areas (FALSE: it stops waiting).
+/datum/system/shuttles/proc/watch_for_passengers(datum/shuttle/shuttle, waiting)
+	if(waiting)
+		rel_add(src, nameof(waiting_for_passengers), shuttle)
+	else
+		rel_remove(src, nameof(waiting_for_passengers), shuttle)
+
+/// `AM` entered `A`: a shuttle waiting for passengers there wakes when it is a mob or carries one.
+/datum/system/shuttles/proc/area_entered(area/A, atom/movable/AM)
+	for(var/datum/shuttle/autodock/ferry/arrivals/S as anything in waiting_for_passengers)
+		if((A in S.shuttle_area) && (isliving(AM) || locate_within(AM, /mob/living)))
+			S.passenger_entered()
+
+/// A body was made in place (a late joiner on the arrivals shuttle): it never moved into its area, so area/Entered did not run for it; tell a shuttle waiting there.
+/datum/system/shuttles/proc/body_placed(mob/living/M)
+	if(length(waiting_for_passengers))
+		area_entered(get_area(M), M)

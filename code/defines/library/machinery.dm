@@ -28,6 +28,10 @@
 #define ENTRY_USES_POWER "uses_power"
 /// The change key a machine's uses_power() values publish under when one is set at run time (power_of() reads as it).
 #define USES_POWER_KEY "uses_power"
+/// The keys of a machine's three channel draws on its area's demand (contributes_to() in /obj/machinery's block): unpowered_machine() drops them by these.
+#define MACHINE_DEMAND_EQUIP_KEY "power_demand_equip"
+#define MACHINE_DEMAND_LIGHT_KEY "power_demand_light"
+#define MACHINE_DEMAND_ENVIRON_KEY "power_demand_environ"
 #define TOTAL   4 // For total power used only.
 
 // Bitflags for machine stat variable.
@@ -54,11 +58,8 @@
 #define AALARM_MODE_FILL		5 //emergency fill
 #define AALARM_MODE_OFF			6 //Shuts it all down.
 
-// A vent pump's pressure checks (its pressure_checks bits).
-/// Never past its external bound in the room.
-#define VENT_CHECK_EXTERNAL 1
-/// Never past its internal bound in its pipe.
-#define VENT_CHECK_INTERNAL 2
+// A vent pump's pressure checks (its pressure_checks bits) are VENT_CHECK_EXTERNAL and VENT_CHECK_INTERNAL, defined from the Rust constants
+// (verdigris/domains/gas/src/kind/devices.rs) in the generated bindings.
 
 // Used by firelocks
 #define FIREDOOR_OPEN 1
@@ -151,8 +152,8 @@
 /*
  *	Atmospherics Machinery.
 */
-#define MAX_SIPHON_FLOWRATE   2500 // L/s. This can be used to balance how fast a room is siphoned. Anything higher than CELL_VOLUME has no effect.
-#define MAX_SCRUBBER_FLOWRATE 200  // L/s. Max flow rate when scrubbing from a turf.
+// MAX_SIPHON_FLOWRATE (L/s; balances how fast a room is siphoned, anything higher than CELL_VOLUME has no effect) and MAX_SCRUBBER_FLOWRATE (L/s; the
+// most a scrubber pulls from a turf while scrubbing) are the Rust constants (verdigris/domains/gas/src/kind/devices.rs), defined in the generated bindings.
 
 // These balance how easy or hard it is to create huge pressure gradients with pumps and filters.
 // Lower values means it takes longer to create large pressures differences.
@@ -217,8 +218,11 @@ if (!(Datum.datum_flags & DF_ISPROCESSING)) {\
 /// The longest a brig door timer can be set, in deciseconds.
 #define MAX_TIMER 36000
 
-// GAS_DEPENDENCY_PRESSURE/TEMPERATURE/COMPOSITION and GAS_DEPENDENCY_OBSERVATION_STRIDE
-// are generated from the Rust constants in code/__defines/verdigris/_bindings.dm.
+// The parts of a gas change a gas watch (code/domains/atmos/gas_watch.dm) listens to; each is a channel of the mixture's gas handle
+// (gas_dependency_channels()).
+#define GAS_DEPENDENCY_PRESSURE 1
+#define GAS_DEPENDENCY_TEMPERATURE 2
+#define GAS_DEPENDENCY_COMPOSITION 4
 #define GAS_DEPENDENCY_ALL (GAS_DEPENDENCY_PRESSURE|GAS_DEPENDENCY_TEMPERATURE|GAS_DEPENDENCY_COMPOSITION)
 
 // Computer login types
@@ -245,13 +249,13 @@ if (!(Datum.datum_flags & DF_ISPROCESSING)) {\
 #define BOMB_TESTER_MODE_DOUBLE 2
 #define BOMB_TESTER_MODE_CANISTER 3
 
-/// The entry kind of item_sounds() (code/game/objects/items.dm) and the key its run-time writes publish.
+/// The entry kind of item_sounds() (code/content/items/items.dm) and the key its run-time writes publish.
 #define ENTRY_ITEM_SOUNDS "item_sounds"
 #define ITEM_SOUNDS_KEY "item_sounds"
 /// The entry kind of light_glow() (code/modules/lighting/glow.dm) and the key its run-time writes publish.
 #define ENTRY_LIGHT_GLOW "light_glow"
 #define LIGHT_GLOW_KEY "light_glow"
-/// The entry kind of passable() (code/game/atom/_atom.dm, by CanPass) and the key its run-time writes publish.
+/// The entry kind of passable() (code/content/atom/_atom.dm, by CanPass) and the key its run-time writes publish.
 #define ENTRY_PASSABLE "passable"
 #define PASSABLE_KEY "passable"
 /// The entry kind of item_combat() (code/game/objects/items/item_combat.dm) and the key its run-time writes publish.
@@ -315,6 +319,6 @@ if (!(Datum.datum_flags & DF_ISPROCESSING)) {\
 #define ENTRY_ITEM_RULES "item_rules"
 #define ITEM_RULES_KEY "item_rules"
 
-/// The entry kind of item_protection() (code/game/objects/items.dm) and the key its run-time writes publish.
+/// The entry kind of item_protection() (code/content/items/items.dm) and the key its run-time writes publish.
 #define ENTRY_ITEM_PROTECTION "item_protection"
 #define ITEM_PROTECTION_KEY "item_protection"

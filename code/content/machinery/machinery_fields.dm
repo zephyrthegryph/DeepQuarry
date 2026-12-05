@@ -69,7 +69,6 @@
 // locked: instance storage belongs to the machine families that use it.
 /obj/machinery/ai_slipper/var/locked = FALSE
 /obj/machinery/bodyscanner/var/locked = FALSE
-/obj/machinery/cash_register/var/locked = FALSE
 /obj/machinery/clonepod/var/locked = FALSE
 /obj/machinery/dna_scannernew/var/locked = FALSE
 /obj/machinery/navbeacon/var/locked = FALSE
@@ -85,7 +84,7 @@
 /obj/machinery/door/unpowered/var/locked = FALSE
 
 /// Machine conditions are stats held by sources (code/contracts/ids/stats.dm):
-///   has_power      false while the area's channel is dark (area_gives_power(): the grid's reading) or SRC_GRID holds it (set_grid_power(), a shim)
+///   has_power      false while the area's channel is dark (area_gives_equip() and its siblings: the grid's reading) or SRC_GRID holds it (set_grid_power(), a shim)
 ///   intact         false while SRC_DAMAGE holds it (atom_break() until atom_fix())
 ///   in_maintenance true while SRC_MAINTENANCE holds it (an open service hatch: set_maintenance())
 ///   switched_on    false while SRC_SWITCH holds it (the machine's own switch: set_switched_on())
@@ -144,16 +143,16 @@ READS_AS(/obj/machinery/proc/has_condition, MACHINE_KEY_STAT)
 	state_changed(src)
 
 /// COMPATIBILITY SHIM (tests, the benchmark's old path): forces a machine's power by hand. The grid does not write has_power: it is the area's channel
-/// read (area_gives_power(), machinery_power.dm). Forcing it dark is a SRC_GRID hold; forcing it on a machine whose area is dark sets `power_forced`.
+/// read (area_gives_equip() and its siblings, machinery_power.dm). Forcing it dark is a SRC_GRID hold; forcing it on a machine whose area is dark is a SRC_GRID override of the stat.
 /// TRUE when the machine's power changed.
 /obj/machinery/proc/set_grid_power(powered)
 	var/was = power_lost()
 	if(powered)
 		condition_hold(STAT_HAS_POWER, SRC_GRID, FALSE)
 		if(power_lost())
-			set_power_forced(TRUE)
+			hold_override(src, STAT_HAS_POWER, TRUE, SRC_GRID)
 	else
-		set_power_forced(FALSE)
+		release(src, STAT_HAS_POWER, SRC_GRID)
 		condition_hold(STAT_HAS_POWER, SRC_GRID, TRUE)
 	var/flipped = was != power_lost()
 	if(flipped)

@@ -31,6 +31,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	owns_one(nameof(SUIT), /obj/item/clothing/suit/space, starts = nameof(suit_type))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(suit_storage_blast))))
 	interface("SuitStorageUnit", state = nameof(GLOB.tgui_notcontained_state))
+	ui_shape(helmet = nullable(schema_text()), suit = nullable(schema_text()), mask = nullable(schema_text()), occupied = bool(), broken = bool(), panelopen = bool(), locked = bool(), open = bool(), safeties = bool(), uv_active = bool(), uv_super = int())
 	op("door", ui_act("door"), then(PROC_REF(ui_act_door)))
 	op("dispense", ui_act("dispense", arg("item", schema_text(4096))), then(PROC_REF(ui_act_dispense)))
 	op("uv", ui_act("uv"), then(PROC_REF(ui_act_uv)))
@@ -40,8 +41,10 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	op("togglesafeties", ui_act("togglesafeties"), then(PROC_REF(ui_act_togglesafeties)))
 	extend(TAG_UI, needs(req(PROC_REF(ui_gate), silent = TRUE)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
-	op("get_out", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Suit Storage Unit"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_get_out)))
-	op("move_inside", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
+	op("get_out", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Suit Storage Unit"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_get_out)))
+	op("move_inside", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
+	// a person dragging themselves onto the unit hides in it, as "Hide in Suit Storage Unit" does
+	op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), when(PROC_REF(self_dragged)), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
 	op("use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Load"), needs(req(PROC_REF(storage_grab_powered), silent = TRUE), req(PROC_REF(storage_grab_reason))), starts(PROC_REF(storage_grab_started)), wait(PROC_REF(storage_load_duration)), then(PROC_REF(interaction_use_item)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 
@@ -106,7 +109,6 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		data["mask"] = MASK.name
 	else
 		data["mask"] = null
-	data["storage"] = null
 	if(OCCUPANT)
 		data["occupied"] = TRUE
 	else
@@ -185,10 +187,8 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 
 	else  //welp, the guy is protected, we can continue
 		if(issuperUV)
-			to_chat(user, span_info("You slide the dial back towards \"185nm\"."))
 			set_issuperUV(0)
 		else
-			to_chat(user, span_info("You crank the dial all the way up to \"15nm\"."))
 			set_issuperUV(1)
 		return
 
@@ -198,7 +198,6 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return
 
 	else
-		to_chat(user, span_info("You push the button. The coloured LED next to it changes."))
 		set_safetieson(!safetieson)
 
 
@@ -279,7 +278,6 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	if(!HELMET && !MASK && !SUIT && !OCCUPANT) //shit's empty yo
 		to_chat(user, span_warning("Unit storage bays empty. Nothing to disinfect -- Aborting."))
 		return
-	to_chat(user, span_notice("You start the Unit's cauterisation cycle."))
 	cycletime_left = 20
 	set_isUV(1)
 	if(OCCUPANT && !islocked)
@@ -320,7 +318,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 			if(MASK)
 				destroyed(MASK, src, BURN)
 				rel_take(src, nameof(MASK))
-			visible_message(span_danger("With a loud whining noise, the Suit Storage Unit's door grinds open. Puffs of ashen smoke come out of its chamber."), 3)
+			visible_message(span_danger("With a loud whining noise, the Suit Storage Unit's door grinds open. Puffs of ashen smoke come out of its chamber."), 3, chat_type = MESSAGE_TYPE_WARNING)
 			set_isbroken(1)
 			set_isopen(1)
 			set_islocked(0)
@@ -375,6 +373,17 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	if(slot_item(OCCUPANT_SLOT_SUIT_STORAGE) || HELMET || SUIT)
 		return "it's too cluttered inside for you to fit in"
 	return null
+
+/// The mob dragged onto the unit is the one dragging: climbing in.
+/obj/machinery/suit_storage_unit/proc/self_dragged(datum/act/op/A)
+	return isliving(A.held) && A.held == A.actor
+
+/// The one hiding inside pressing a direction climbs out (a locked unit keeps them: eject_occupant() refuses).
+/obj/machinery/suit_storage_unit/relaymove(mob/user, direction)
+	if(user.stat || user != slot_item(OCCUPANT_SLOT_SUIT_STORAGE))
+		return
+	log_game("SUIT_STORAGE: [key_name(user)] tried to climb out of [src] ([x],[y],[z]) by moving[islocked ? " (locked)" : ""]")
+	eject_occupant(user)
 
 /obj/machinery/suit_storage_unit/proc/storage_conscious(datum/act/op/A)
 	return (A.actor.stat == CONSCIOUS) ? null : MSG(req_failed)

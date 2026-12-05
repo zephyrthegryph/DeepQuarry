@@ -22,20 +22,20 @@
 
 	var/obj/item/organ/internal/xenos/plasmavessel/P = organ_in(O_PLASMA)
 	if(!istype(P))
-		to_chat(src, span_danger("Your plasma vessel has been removed!"))
+		to_chat(src, span_danger("Your plasma vessel has been removed!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(needs_organ)
 		var/obj/item/organ/internal/I = organ_in(needs_organ)
 		if(!I)
-			to_chat(src, span_danger("Your [needs_organ] has been removed!"))
+			to_chat(src, span_danger("Your [needs_organ] has been removed!"), type = MESSAGE_TYPE_WARNING)
 			return
 		else if((I.status & ORGAN_CUT_AWAY) || I.is_broken())
-			to_chat(src, span_danger("Your [needs_organ] is too damaged to function!"))
+			to_chat(src, span_danger("Your [needs_organ] is too damaged to function!"), type = MESSAGE_TYPE_WARNING)
 			return
 
 	if(P.stored_plasma < cost)
-		to_chat(src, span_danger("We lack the plasma reserves to perform that task.")) // It's PLASMA, not PHORON. Fuck I hate mass edits.
+		to_chat(src, span_danger("We lack the plasma reserves to perform that task."), type = MESSAGE_TYPE_WARNING) // It's PLASMA, not PHORON. Fuck I hate mass edits.
 		return 0
 
 	if(needs_foundation)
@@ -46,17 +46,16 @@
 			if(!(istype(T,/turf/space)))
 				has_foundation = 1
 		if(!has_foundation)
-			to_chat(src, span_danger("You need a solid foundation to do that on."))
+			to_chat(src, span_danger("You need a solid foundation to do that on."), type = MESSAGE_TYPE_WARNING)
 			return 0
 
 	P.stored_plasma -= cost
 	return 1
 
 // Free abilities.
-/mob/living/carbon/human/proc/transfer_plasma(mob/living/carbon/human/M as mob in oview())
+/mob/living/carbon/human/proc/transfer_plasma(mob/living/carbon/human/M)
 	set name = "Transfer Plasma"
 	set desc = "Transfer Plasma to another alien"
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if (get_dist(src,M) <= 1)
 		to_chat(src, span_alium("You need to be closer."))
@@ -112,7 +111,6 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 
 	set name = "Lay Egg (500)" //Cost is entire queen reserve, to compensate being able to reproduce on it's own
 	set desc = "Lay an egg that will eventually hatch into a new xenomorph larva. Life finds a way."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(!CONFIG_GET(flag/aliens_allowed))
 		to_chat(src, "You begin to lay an egg, but hesitate. You suspect it isn't allowed.")
@@ -133,7 +131,6 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 /mob/living/carbon/human/proc/evolve()
 	set name = "Evolve (500)"
 	set desc = "Produce an internal egg sac capable of spawning children. Only one queen can exist at a time."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(alien_queen_exists())
 		to_chat(src, span_notice("We already have an active queen."))
@@ -148,7 +145,6 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 /mob/living/carbon/human/proc/plant()
 	set name = "Plant Weeds (50)"
 	set desc = "Plants some alien weeds"
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(check_alien_ability(50,1,O_RESIN))
 		act_message(src, null, others = span_alium(span_bold("%U% has planted some alien weeds!")))
@@ -156,11 +152,11 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	return
 
 /mob/living/carbon/human/proc/Spit(atom/A)
-	if(!cooldown_ready(src, spit_cooldown)) //To prevent YATATATATATAT spitting.
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), spit_cooldown)) //To prevent YATATATATATAT spitting.
 		to_chat(src, span_warning("You have not yet prepared your chemical glands. You must wait before spitting again."))
 		return
 	else
-		cooldown_start(src, spit_cooldown, 1 SECONDS)
+		STATE_SET(src, cooldowns, spit_cooldown, world.time + (1 SECONDS))
 
 	if(spitting && incapacitated(INCAPACITATION_DISABLED))
 		to_chat(src, "You cannot spit in your current state.")
@@ -170,18 +166,17 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		if(!check_alien_ability(20,0,O_ACID))
 			set_spitting(0)
 			return
-		act_message(src, A, MSG_SELF(span_alium("You spit [sparse_get(src, spit_name)] at %T%.")), MSG_OTHERS(span_warning("%U% spits [sparse_get(src, spit_name)] at %T%!")))
-		var/spit_path = sparse_get(src, spit_projectile)
+		act_message(src, A, MSG_SELF(span_alium("You spit [STATE_GET(src, human_misc, spit_name)] at %T%.")), MSG_OTHERS(span_warning("%U% spits [STATE_GET(src, human_misc, spit_name)] at %T%!")))
+		var/spit_path = STATE_GET(src, human_misc, spit_projectile)
 		var/obj/item/projectile/P = new spit_path(get_turf(src))
 		rel_set(P, nameof(P.firer), src)
 		P.old_style_target(A)
 		P.fire()
 		play_sfx(src, SFX_WEAPONS_ALIEN_SPITACID)
 
-/mob/living/carbon/human/proc/corrosive_acid(O as obj|turf in oview(1)) //If they right click to corrode, an error will flash if its an invalid target./N
+/mob/living/carbon/human/proc/corrosive_acid(atom/O)
 	set name = "Corrosive Acid (200)"
 	set desc = "Drench an object in acid, destroying it over time."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(!(O in oview(1)))
 		to_chat(src, span_alium("[O] is too far away."))
@@ -218,7 +213,6 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 /mob/living/carbon/human/proc/neurotoxin()
 	set name = "Toggle Neurotoxic Spit (40)"
 	set desc = "Readies a neurotoxic spit, which paralyzes the target for a short time if they are not wearing protective gear."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(spitting)
 		to_chat(src, span_alium("You stop preparing to spit."))
@@ -230,16 +224,15 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		return
 
 	else
-		cooldown_start(src, spit_cooldown, 1 SECONDS)
+		STATE_SET(src, cooldowns, spit_cooldown, world.time + (1 SECONDS))
 		set_spitting(1)
-		sparse_set(src, spit_projectile, /obj/item/projectile/energy/neurotoxin)
-		sparse_set(src, spit_name, "neurotoxin")
+		STATE_SET(src, human_misc, spit_projectile, /obj/item/projectile/energy/neurotoxin)
+		STATE_SET(src, human_misc, spit_name, "neurotoxin")
 		to_chat(src, span_alium("You prepare to spit neurotoxin."))
 
 /mob/living/carbon/human/proc/acidspit()
 	set name = "Toggle Acid Spit (50)"
 	set desc = "Readies an acidic spit, which burns the target if they are not wearing protective gear."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	if(spitting)
 		to_chat(src, span_alium("You stop preparing to spit."))
@@ -251,16 +244,15 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		return
 
 	else
-		cooldown_start(src, spit_cooldown, 1 SECONDS)
+		STATE_SET(src, cooldowns, spit_cooldown, world.time + (1 SECONDS))
 		set_spitting(1)
-		sparse_set(src, spit_projectile, /obj/item/projectile/energy/acid)
-		sparse_set(src, spit_name, "acid")
+		STATE_SET(src, human_misc, spit_projectile, /obj/item/projectile/energy/acid)
+		STATE_SET(src, human_misc, spit_name, "acid")
 		to_chat(src, span_alium("You prepare to spit acid."))
 
 /mob/living/carbon/human/proc/resin() //Gurgs : Refactored resin ability, big thanks to Jon.
 	set name = "Secrete Resin (75)"
 	set desc = "Secrete tough malleable resin."
-	set category = VERB_CAT_ABILITIES_ALIEN
 
 	var/list/options = list("resin door","resin wall","resin membrane","nest","resin blob")
 	for(var/option in options)
@@ -313,11 +305,10 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	return
 
 /mob/living/carbon/human/proc/leap()
-	set category = VERB_CAT_ABILITIES_ALIEN
 	set name = "Leap"
 	set desc = "Leap at a target and grab them aggressively."
 
-	if(!cooldown_ready(src, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
 	if(stat || has_status(STAT_PARALYZED) || has_status(STAT_STUNNED) || has_status(STAT_WEAKENED) || lying || restrained() || src?.buckled_to())
@@ -339,18 +330,18 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 
 	if(get_dist(get_turf(T), get_turf(src)) > 4) return
 
-	if(!cooldown_ready(src, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
 	if(stat || has_status(STAT_PARALYZED) || has_status(STAT_STUNNED) || has_status(STAT_WEAKENED) || lying || restrained() || src?.buckled_to())
 		to_chat(src, "You cannot leap in your current state.")
 		return
 
-	cooldown_start(src, last_special, 7.5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (7.5 SECONDS))
 	set_status_flags(status_flags | LEAPING)
 
 	act_message(src, T, others = span_danger("%U% leaps at %T%!"))
-	src.throw_at(get_step(get_turf(T),get_turf(src)), 4, 1, src)
+	src.throw_at(get_step(get_turf(T), get_dir(src, T)), 4, 1, src)
 	play_sfx(src, SFX_VOICE_HISS5)
 	after(src, 0.5 SECONDS, PROC_REF(leap_land), with = list(T), keeps_dead = TRUE)
 
@@ -367,7 +358,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	var/use_hand = "left"
 	if(get_equipped_item(SLOT_ID_HAND_L))
 		if(get_equipped_item(SLOT_ID_HAND_R))
-			to_chat(src, span_danger("You need to have one hand free to grab someone."))
+			to_chat(src, span_danger("You need to have one hand free to grab someone."), type = MESSAGE_TYPE_WARNING)
 			return
 		else
 			use_hand = "right"
@@ -384,27 +375,26 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	G.synch()
 
 /mob/living/carbon/human/proc/gut()
-	set category = VERB_CAT_ABILITIES_ALIEN
 	set name = "Slaughter"
 	set desc = "While grabbing someone aggressively, rip their guts out or tear them apart."
 
-	if(!cooldown_ready(src, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
 	if(stat || has_status(STAT_PARALYZED) || has_status(STAT_STUNNED) || has_status(STAT_WEAKENED) || lying)
-		to_chat(src, span_danger("You cannot do that in your current state."))
+		to_chat(src, span_danger("You cannot do that in your current state."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/obj/item/grab/G = locate_within(src, /obj/item/grab)
 	if(!G || !istype(G))
-		to_chat(src, span_danger("You are not grabbing anyone."))
+		to_chat(src, span_danger("You are not grabbing anyone."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(G.state < GRAB_AGGRESSIVE)
-		to_chat(src, span_danger("You must have an aggressive grab to slaughter your prey!"))
+		to_chat(src, span_danger("You must have an aggressive grab to slaughter your prey!"), type = MESSAGE_TYPE_WARNING)
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	act_message(src, null, others = span_warning(span_bold("%U%") + " rips viciously at \the [G?.grab_target()]'s body with its claws!"))
 

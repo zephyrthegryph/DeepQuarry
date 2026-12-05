@@ -36,7 +36,6 @@
 	open_pod()
 	own_clear(newPred, nameof(newPred.ai_brain), OWN_DELETE)
 	//newPred.movement_cooldown = 0			// The "needless artificial speed cap" exists for a reason
-	// R.has_hands = TRUE // Downstream
 	if(M.mind)
 		M.mind.transfer_to(newPred)
 	to_chat(M, span_notice("You are " + span_bold("[newPred]") + ", somehow having gotten aboard the station in search of food. \
@@ -69,7 +68,7 @@
 		return
 
 	var/mob/living/simple_mob/vore/morph/newMorph = new /mob/living/simple_mob/vore/morph(get_turf(src))
-	newMorph.voremob_loaded = TRUE // On-demand belly loading.
+	newMorph.set_voremob_loaded(TRUE) // On-demand belly loading.
 	if(M.mind)
 		M.mind.transfer_to(newMorph)
 	to_chat(M, span_notice("You are a " + span_bold("Morph") + ", somehow having gotten aboard the station in your wandering. \
@@ -152,7 +151,7 @@ DECLARE_REGISTRY(/obj/structure/ghost_pod/ghost_activated/maintpred/redgate, REG
 	new_character.sync_addictions()
 	bind_player(new_character, M.key)
 	new_character.mind.loaded_from_ckey = picked_ckey
-	new_character.mind.loaded_from_slot = picked_slot
+	new_character.mind.set_loaded_from_slot(picked_slot)
 
 	SSjob.equip_rank(new_character, JOB_MAINT_LURKER, 1)
 
@@ -162,7 +161,7 @@ DECLARE_REGISTRY(/obj/structure/ghost_pod/ghost_activated/maintpred/redgate, REG
 			if(is_lang_whitelisted(M, chosen_language) || (new_character.species && (chosen_language.name in new_character.species.secondary_langs)))
 				new_character.add_language(lang)
 
-	PUBLISH_LEGACY(new_character, /datum/notice/human_dna_finalized)
+	PUBLISH(new_character, human_dna_finalized)
 
 
 	new_character.update_transform()

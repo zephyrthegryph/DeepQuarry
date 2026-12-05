@@ -42,7 +42,6 @@
 		)
 	icon_state = "detective"
 	item_state = "gun"
-	MATERIAL_BULK(MAT_STEEL, 2000)
 	w_class = ITEMSIZE_NORMAL
 
 	var/automatic = 0	//If set, holding LMB sustains fire: the trigger is re-pulled
@@ -117,15 +116,14 @@ CAPABILITIES(/obj/item/gun)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GUN, pickup = SFX_ITEMS_PICKUP_GUN))
 	owns_many(nameof(firemodes), starts = PROC_REF(starting_firemodes))
 	owns_one(nameof(firemode_selector), starts = /datum/gun_firemode_selector)
-	drag_onto(PROC_REF(mousedrop_input))
+	drag_onto(PROC_REF(drag_to_hand_input))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	op("gun_item", item(/obj/item), label("Fit"), then(PROC_REF(gun_item)))
 	op("suicide", ai(), wait(4 SECONDS), on_interrupt(PROC_REF(suicide_reconsidered)), then(PROC_REF(suicide_trigger)))
-	op("gun_self", in_hand(), stance(I_HELP, I_DISARM, I_GRAB), label("Operate"), then(PROC_REF(gun_self)))
-	op("gun_self_hurt", in_hand(), stance(I_HURT), label("Operate"), then(PROC_REF(gun_self)))
-	op("gun_verb_give_dna", menu(), label("Give DNA"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_give_dna)))
-	op("gun_verb_remove_dna", menu(), label("Remove DNA"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_remove_dna)))
-	op("gun_verb_allow_dna", menu(), label("Toggle DNA Samples Allowance"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_allow_dna)))
+	op("gun_self", in_hand(), label("Operate"), then(PROC_REF(gun_self)))
+	op("gun_verb_give_dna", menu(inspect_only = TRUE), label("Give DNA"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_give_dna)))
+	op("gun_verb_remove_dna", menu(inspect_only = TRUE), label("Remove DNA"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_remove_dna)))
+	op("gun_verb_allow_dna", menu(inspect_only = TRUE), label("Toggle DNA Samples Allowance"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_allow_dna)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Remove the DNA lock"), needs(req(PROC_REF(lock_refusal))),
 		begins(PROC_REF(lock_removal_begins)), plays(SFX_ITEMS_SCREWDRIVER, at_start = TRUE), wait(2.5 SECONDS), then(PROC_REF(lock_removed)))
 	owns_one(nameof(attached_lock), starts = when(nameof(dna_lock), /obj/item/dnalockingchip), on_destroy = ON_DESTROY_CONTAINED)
@@ -225,17 +223,17 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	if(dna_lock && attached_lock.stored_dna)
 		if(!authorized_user(user))
 			if(attached_lock.safety_level == 0)
-				to_chat(M, span_danger("\The [src] buzzes in dissapointment and displays an invalid DNA symbol."))
+				to_chat(M, span_danger("\The [src] buzzes in dissapointment and displays an invalid DNA symbol."), type = MESSAGE_TYPE_WARNING)
 				return FALSE
 			if(!attached_lock.exploding)
 				if(attached_lock.safety_level == 1)
-					to_chat(M, span_danger("\The [src] hisses in dissapointment."))
+					to_chat(M, span_danger("\The [src] hisses in dissapointment."), type = MESSAGE_TYPE_WARNING)
 					visible_message(span_game(span_say(span_name("\The [src]") + " announces, \"Self-destruct occurring in ten seconds.\"")), span_game(span_say(span_name("\The [src]") + " announces, \"Self-destruct occurring in ten seconds.\"")))
 					attached_lock.exploding = 1
 					after(src, 10 SECONDS, PROC_REF(lock_explosion))
 					return FALSE
 	if(M.has_mutation(HULK))
-		to_chat(M, span_danger("Your fingers are much too large for the trigger guard!"))
+		to_chat(M, span_danger("Your fingers are much too large for the trigger guard!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	if(CLUMSY_HARM_CHANCE(M)) //Clumsy handling
 		var/obj/P = consume_next_projectile(user)
@@ -264,7 +262,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		PreFire(A,user,params) //They're using the new gun system, locate what they're aiming at.
 		return
 
-	if(user && stance == I_HELP && user.client?.prefs?.read_preference(/datum/preference/toggle/safefiring)) //regardless of what happens, refuse to shoot out of combat mode
+	if(user && stance == I_HELP) //regardless of what happens, refuse to shoot out of combat mode
 		to_chat(user, span_warning("You refrain from firing your [src] as you are out of combat mode."))
 		return
 
@@ -290,9 +288,23 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	Fire(A,user,params) //Otherwise, fire normally.
 */
 
+/// Does this gun harm no one it is fired at, so its holder may fire it at themselves in any stance (a size gun, a medigun)? A gun that does harm is fired at
+/// its holder only in combat mode.
+/obj/item/gun/proc/self_fire_safe()
+	return FALSE
+
 /obj/item/gun/attack(mob/living/A, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
 	if (A == user && hud_of(user)?.zone_sel?.selecting == O_MOUTH && !mouthshoot)
 		handle_suicide(user)
+		return ITEM_INTERACT_SUCCESS
+	else if(stance != I_HURT && self_fire_safe())
+		// A gun that harms no one (a size gun, a medigun) fires at whoever is clicked, its holder included, in any stance.
+		Fire(A, user, null, 1, 0, stance)
+		return ITEM_INTERACT_SUCCESS
+	else if(A == user && stance != I_HURT)
+		// A gun that does harm is fired at its holder only in combat mode: say so, so the click is never just dropped.
+		to_chat(user, span_warning("You refrain from pointing \the [src] at yourself out of combat mode."))
+		log_input("Input: [key_name(user)] clicked themselves with [src] ([type]) out of combat mode: refused, the gun is not safe to fire at its holder.")
 		return ITEM_INTERACT_SUCCESS
 	else if(stance == I_HURT) //point blank shooting
 		if(user && user.client && user.aiming && user.aiming.active && user.aiming.aiming_at != A && A != user)
@@ -351,42 +363,6 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		attached_lock.stored_dna = list()
 		return OP_OK
 	return OP_DECLINE
-
-/// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/gun/proc/mousedrop_input(datum/act/input/A)
-	if(!handle_inventory_drop(A.actor, A.over))
-		return INPUT_FALLTHROUGH
-
-/obj/item/gun/proc/handle_inventory_drop(mob/user, obj/over_object)
-	if(!canremove)
-		return TRUE
-
-	if (ishuman(user) || issmall(user)) //so monkeys can take off their backpacks -- Urist
-
-		if (istype(user.loc,/obj/mecha)) // stops inventory actions in a mech. why?
-			return TRUE
-
-		if (!( istype(over_object, /atom/movable/screen) ))
-			return FALSE
-
-		//makes sure that the thing is equipped, so that we can't drag it into our hand from miles away.
-		//there's got to be a better way of doing this.
-		if (!(src.loc == user) || (src.loc && src.loc.loc == user))
-			return TRUE
-
-		if (( user.restrained() ) || ( user.stat ))
-			return TRUE
-
-		if ((src.loc == user) && !(istype(over_object, /atom/movable/screen)) && !user.unEquip(src))
-			return TRUE
-
-		switch(over_object.name)
-			if("r_hand")
-				user.put_in_r_hand(src)
-			if("l_hand")
-				user.put_in_l_hand(src)
-		src.add_fingerprint(user)
-	return TRUE
 
 /// `stance` is the firer's stance from the input that pulled the trigger (I_HURT for machines, AI and reflex shots).
 /obj/item/gun/proc/Fire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, stance = I_HURT)
@@ -465,7 +441,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 				if(one_handed_penalty >= 20)
 					to_chat(user, span_warning("You struggle to keep \the [src] pointed at the correct position with just one hand!"))
 
-			if(!sparse_get_or(src, zoom, FALSE)) //If we're not zoomed, reset our accuracy to our initial accuracy.
+			if(!STATE_PEEK(src, item_misc, zoom)) //If we're not zoomed, reset our accuracy to our initial accuracy.
 				accuracy = initial(accuracy) //Reset our accuracy
 			note_shot()
 			user.hud_used?.update_ammo_hud(user, src)
@@ -479,9 +455,9 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 						micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
 						if(!istype(src,/obj/item/gun/energy))
 							micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
-							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"))
+							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
 						else
-							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"))
+							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
 
 			if(!(target && target.loc))
 				target = targloc
@@ -581,7 +557,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 //called if there was no projectile to shoot
 /obj/item/gun/proc/handle_click_empty(mob/user)
 	if (user)
-		act_message(user, null, MSG_SELF(span_danger("*click*")), MSG_OTHERS("*click click*"))
+		act_message(user, null, MSG_SELF(span_danger("*click*")), MSG_OTHERS("*click click*"), chat_type = MESSAGE_TYPE_WARNING)
 		user.hud_used?.update_ammo_hud(user, src)
 		// Running dry ends any held-trigger autofire immediately, so a dropped
 		// magazine turns into one click instead of a stream of them.
@@ -798,7 +774,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	var/scoped_accuracy_mod = zoom_offset
 
 	zoom(user, zoom_offset, view_size)
-	if(sparse_get_or(src, zoom, FALSE))
+	if(STATE_PEEK(src, item_misc, zoom))
 		accuracy = scoped_accuracy + scoped_accuracy_mod
 		if(recoil)
 			recoil = round(recoil*zoom_amount+1) //recoil is worse when looking through a scope
@@ -806,7 +782,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 //make sure accuracy and recoil are reset regardless of how the item is unzoomed.
 /obj/item/gun/zoom(mob/living/M, tileoffset = 14, viewsize = 9)
 	..()
-	if(!sparse_get_or(src, zoom, FALSE))
+	if(!STATE_PEEK(src, item_misc, zoom))
 		accuracy = initial(accuracy)
 		recoil = initial(recoil)
 
@@ -838,7 +814,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 	return new_mode
 
-/// Old attack_self (the "gun_self" op, "gun_self_hurt" in a hostile stance). `callback` is the projectile gun's re-entry flag (l6_saw). A decline
+/// Old attack_self (the "gun_self" op, in every stance). `callback` is the projectile gun's re-entry flag (l6_saw). A decline
 /// (as the old chain's falsy return) leaves the self-use unhandled. A gun type overrides this and
 /// calls ..() the way the old attack_self chain did.
 /obj/item/gun/proc/gun_self(datum/act/op/A)

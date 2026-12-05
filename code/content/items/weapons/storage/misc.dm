@@ -33,7 +33,7 @@ GLOBAL_LIST_INIT(random_weighted_donuts, list(
 	icon_state = "donutbox"
 	name = "donut box"
 	desc = "A box that holds tasty donuts, if you're lucky."
-	max_storage_space = ITEMSIZE_COST_SMALL * 6
+	grid_w = 3
 	foldable = /obj/item/stack/material/cardboard
 	//starts_with = list(/obj/item/reagent_containers/food/snacks/donut/normal = 6)
 
@@ -74,7 +74,8 @@ READS_AS(/obj/item/storage/box/donut/proc/donut_overlays, STORAGE_CONTENTS_KEY)
 	icon_state = "wormcan"
 	name = "can of worms"
 	desc = "You probably do want to open this can of worms."
-	max_storage_space = ITEMSIZE_COST_TINY * 6
+	grid_w = 3
+	grid_h = 1
 	starts_with = list(/obj/item/reagent_containers/food/snacks/worm = 6)
 
 
@@ -93,7 +94,6 @@ CAPABILITIES(/obj/item/storage/box/wormcan)
 	icon_state = "wormcan_sickly"
 	name = "can of sickly worms"
 	desc = "You probably don't want to open this can of worms."
-	max_storage_space = ITEMSIZE_COST_TINY * 6
 	starts_with = list(/obj/item/reagent_containers/food/snacks/wormsickly = 6)
 
 /obj/item/storage/box/wormcan/sickly/draw(datum/look/look)
@@ -105,7 +105,6 @@ CAPABILITIES(/obj/item/storage/box/wormcan)
 	icon_state = "wormcan_deluxe"
 	name = "can of deluxe worms"
 	desc = "You absolutely want to open this can of worms."
-	max_storage_space = ITEMSIZE_COST_TINY * 6
 	starts_with = list(/obj/item/reagent_containers/food/snacks/wormdeluxe = 6)
 
 /obj/item/storage/box/wormcan/deluxe/draw(datum/look/look)

@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Putting an item on the bottom row or last column of a grid no longer turns it: it is shifted back inside the grid, lying as it lies."
+  - bugfix: "The placement preview and the close button of a grid window now actually show in the client."
+  - bugfix: "Double clicking a bag, a worn backpack's slot, or a machine with an item in hand only opens or closes its grid; it no longer puts the item in."
+  - qol: "With an item in hand, right click (or R) over an open grid turns the item before you place it; left click places it the way you turned it."

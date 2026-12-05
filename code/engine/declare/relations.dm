@@ -3,7 +3,7 @@
 // store, with teardown's destroy transaction; LIST_STATE with its four dimensions; init forms").
 //
 // The relation entries of a CAPABILITIES list (ref_one, ref_many, owns_one, owns_many, link) are turned into the entries of today's
-// ownership table (code/datums/ownership/table.dm), so the destroy transaction, the reverse indexes and the teardown guard keep working
+// ownership table (code/engine/refs/table.dm), so the destroy transaction, the reverse indexes and the teardown guard keep working
 // unchanged: a declared owned var is torn down by its on_destroy, a reference is cleared when the other end dies. The write verbs
 // below are the design's one set: each dispatches on the declared kind, so the caller never remembers how a var was declared.
 
@@ -202,6 +202,11 @@
 		return null
 	return length(when_entry.children) ? when_entry.children[1] : null
 
+/// The op context condition_holds() reuses (taken once, at its first evaluation, and never released: one in its pool's count is out for good), held
+/// the way a Menu read holds its shared act (R.menu_scratch); and whether an evaluation holds it now.
+GLOBAL_LIST_EMPTY(condition_shared_act)
+GLOBAL_VAR_INIT(condition_shared_busy, FALSE)
+
 /// A condition of section 5 evaluated now on `holder`: nameof(v) (a truthy var), a stat or key id, not()/all_of()/any_of(), PROC_REF, a requirement.
 /// One evaluator (admission.md wave 8): this is op_cond() in a pooled context whose holder is `holder`. A null condition does not hold.
 PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
@@ -216,13 +221,30 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 		return condition_id_holds(holder, cond)
 	if(ctx) // the caller's context for this holder: it keeps and releases it, a run of gates shares one
 		return op_cond(ctx, cond)
-	var/datum/act/op/A = pooled_op_context(holder)
+	// One context serves every evaluation that is not nested in another (a condition asking a condition takes its own): pointed at the holder,
+	// asked, pointed away. Conditions read the context and never write it, as a Menu read's shared act relies on (resolve.dm).
+	if(!length(GLOB.condition_shared_act))
+		GLOB.condition_shared_act += take(/datum/act/op)
+	var/datum/act/op/A = GLOB.condition_shared_act[1]
+	if(GLOB.condition_shared_busy)
+		A = pooled_op_context(holder)
+		try
+			. = op_cond(A, cond)
+		catch(var/exception/fault)
+			A.release()
+			throw fault
+		A.release()
+		return
+	GLOB.condition_shared_busy = TRUE
+	op_context_point(A, holder)
 	try
 		. = op_cond(A, cond)
 	catch(var/exception/fault)
-		A.release()
+		op_context_point(A, null)
+		GLOB.condition_shared_busy = FALSE
 		throw fault
-	A.release()
+	op_context_point(A, null)
+	GLOB.condition_shared_busy = FALSE
 
 /// A numeric condition id: a capability state key (CAPKEY_ID) or, once E3 lands, a stat id. The default reads the key on the holder.
 /proc/condition_id_holds(datum/holder, id)
@@ -467,7 +489,8 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 
 // ---- LIST_STATE: a per-instance list declared with four independent policies ----
 // LIST_STATE(T, var, alloc = ALLOC_LAZY | ALLOC_EAGER, kind = KIND_LIST | KIND_SET | KIND_MAP, owns = OWNS_NONE | OWNS_ROWS,
-//            share = SHARE_NONE | SHARE_COW_TABLE, row = /datum/record/x, empty_differs = TRUE)
+//            row = /datum/record/x, empty_differs = TRUE)
+// A shared starting list is not a LIST_STATE policy: it is per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE) (code/engine/lifeforms/per_type.dm).
 
 
 
@@ -482,7 +505,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/list_state)
 	var/alloc = ALLOC_LAZY
 	var/kind = KIND_LIST
 	var/owns = OWNS_NONE
-	var/share = SHARE_NONE
 	var/row
 	var/empty_differs = FALSE
 
@@ -503,7 +525,6 @@ GLOBAL_VAR_INIT(list_states_built, FALSE)
 		S.alloc = opts["alloc"] || ALLOC_LAZY
 		S.kind = opts["kind"] || KIND_LIST
 		S.owns = opts["owns"] || OWNS_NONE
-		S.share = opts["share"] || SHARE_NONE
 		S.row = opts["row"]
 		S.empty_differs = !!opts["empty_differs"]
 		if(S.owns == OWNS_ROWS && !S.row)
@@ -540,21 +561,13 @@ GLOBAL_VAR_INIT(list_states_built, FALSE)
 
 GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or null) // ALLOW(cache): the declaration engine's per-type lookup memo, not a shared cache of values
 
-/// The list to write into: allocated on first use, or copied from a shared table (share = SHARE_COW_TABLE) on the first write.
+/// The list to write into: allocated on first use.
 /proc/list_state_writable(datum/E, var_name, datum/list_state/S)
 	var/list/L = E.vars[var_name]
 	if(isnull(L))
 		L = list()
 		E.vars[var_name] = L // ALLOW(api): this proc is the accessor for a LIST_STATE var: the one place allowed to write this var by name
-	else if(S.share == SHARE_COW_TABLE && !E.rx?.cow_private?[var_name])
-		L = L.Copy()
-		E.vars[var_name] = L // ALLOW(api): copy on first write of a shared per-type table
-		LAZYSET(rx_of(E).cow_private, var_name, TRUE)
 	return L
-
-/datum/rx_state
-	/// Which SHARE_COW_TABLE lists this instance has copied already.
-	var/list/cow_private
 
 /// A write finished on a LIST_STATE var: a lazy list that emptied goes back to null (unless empty_differs), and the change publishes.
 /proc/list_state_written(datum/E, var_name, datum/list_state/S)
@@ -607,18 +620,13 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 			if(isdatum(row))
 				own_unstamp(row)
 				qdel(row) // ALLOW(lifecycle): an owned row is disposed of by the list that owned it
-	if(S.share == SHARE_COW_TABLE && !E.rx?.cow_private?[var_name])
-		E.vars[var_name] = null // ALLOW(api): clearing a shared table drops the reference, never edits the table
-	else
-		L.Cut()
+	L.Cut()
 	list_state_written(E, var_name, S)
 
 /proc/list_state_set(datum/E, var_name, value, datum/list_state/S)
 	if(!islist(value) && !isnull(value))
 		declare_report("rel_set([E.type].[var_name]): a LIST_STATE var takes a list or null")
 		return null
-	E.vars[var_name] = value // ALLOW(api): replacing a shared table is rel_set on the declared list var
-	if(S.share == SHARE_COW_TABLE && E.rx)
-		LAZYREMOVE(E.rx.cow_private, var_name)
+	E.vars[var_name] = value // ALLOW(api): rel_set is the one writer that replaces a LIST_STATE var by name
 	list_state_written(E, var_name, S)
 	return value

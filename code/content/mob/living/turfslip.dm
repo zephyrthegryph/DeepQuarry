@@ -110,7 +110,7 @@ CAPABILITIES(/datum/turfslip)
 
 /datum/turfslip/proc/next_slip()
 	// check tile for next slip
-	sparse_set(owner, is_slipping, TRUE)
+	STATE_SET(owner, mob_misc, is_slipping, TRUE)
 	if(!step(owner, slipping_dir) || dirtslip) // done sliding, failed to move, dirt also only slips once
 		slip_dist = 0
 		end_slip()
@@ -124,8 +124,8 @@ CAPABILITIES(/datum/turfslip)
 /datum/turfslip/lifecycle_prerelease()
 	..()
 	if(owner)
-		sparse_set_or(owner, inertia_dir, 0, 0)
-		sparse_set(owner, is_slipping, FALSE)
+		STATE_SET(owner, mob_misc, inertia_dir, 0)
+		STATE_SET(owner, mob_misc, is_slipping, FALSE)
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Helper proc

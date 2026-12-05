@@ -1,6 +1,6 @@
 # Verdigris
 
-In-tree Rust extension for DeepQuarry. BYOND loads it through `call_ext`
+In-tree Rust extension for FluffStation. BYOND loads it through `call_ext`
 ([`byondapi`](https://crates.io/crates/byondapi)). DM never calls `call_ext`
 itself: every Rust function declared with `#[auxmacros::bind]` gets a generated
 `/proc/vg_<fn>(args)` in `code/__defines/verdigris/_bindings.dm`, which caches
@@ -89,6 +89,12 @@ verdigris/                  <- workspace root (this dir)
 | `vg-core` `network` | R7 network framework: nodes/edges/regions in arenas, incremental merges and lockstep multi-source splits, conserving region payloads (`NetworkKind::split`/`merge`), batched commits, device edges between regions and cells, and `network::host` (frame task, `NetworkPort`, copy-on-write `NetworkView`, outbox events, region-channel mirror for watches). |
 | `vg-core` `field` | R6 field framework: a `FieldKind` cells domain plus a `Geometry<K>` domain (capacity, blocked mask, reservoir flag), explicit chunk-parallel exchange with antisymmetric fluxes, stiffness sub-steps, active-chunk sleep/wake, a reservoir ledger; `field::kernel` (conduction, diffusion, pressure flow) and `field::toy` (reference heat and two-component gas). |
 
+### Owning references the Byondapi hands out
+
+- Since BYOND 516.1674 every reference a Byondapi call returns (a list element, a var read, a proc result, a created list) is persistent and stays pinned until `ByondValue_DecRef()`; `ByondValue` is `Copy` with no `Drop`, so a forgotten release leaks the DM object (a map atom read out of a turf's contents did, as a GC LEAK). Null, numbers and turfs are not refcounted.
+- `auxcallback::held` (re-exported as `vg_ffi::held`) is the one place that releases. `Held` owns one value and releases it on drop; `HeldList` owns a list read; `HeldRead` is the read API on every `ByondValue` (`held_list`, `held_values`, `held_pairs`, `held_var_id`, `held_var`, `held_index`, `held_call_id`, `held_call`), and `held_call_global_id`, `Held::new_list` and `hand_list` (a new list returned to DM) cover the rest. A value Rust must keep leaves through `Held::raw` while a cache owns the `Held`, or `Held::leak` when the receiver owns the release (a bind's return value). Arguments DM passes to a bind are the caller's and are plain `ByondValue`s.
+- `tools/ci/check_byond_refs.py` (in `check_ratchets.sh`, with a self-test) rejects the raw reading methods, `ByondValue::new_list`, the raw list iterators and hand-written `decrement_ref` anywhere under `verdigris/` except `held.rs`. There is no annotation for it.
+
 ### FFI call counter and error surfacing
 
 - Every `#[auxmacros::bind]` counts its calls and errors (two relaxed atomic adds; `auxcallback::panic_guard::BindStats`, one `static` per bind, registered on first call). `verdigris_metrics()` reports `ffi.calls.<bind>`, `ffi.calls_total`, `ffi.errors.<bind>` and `ffi.errors_total`. `verdigris_metrics_list()` in DM adds `dm.deliveries.*` (the change adapter) and `dm.errors.<bind>`.
@@ -114,18 +120,20 @@ verdigris/                  <- workspace root (this dir)
 - **Physics contract.** `FieldKind::flux(a, b, dt)` is the a-to-b flux; the framework applies it once with each sign, sums a cell's fluxes before applying them, and adds reservoir inflow to `FieldState::ledger`. Kernels must clamp to the pair equilibrium and to `Side::share` of the donor (positivity when sub-steps are capped), and report `stiffness` so `n = ceil(dt * faces * stiffness)` sub-steps are monotone.
 - **Sleep.** Commands, geometry changes and other tasks' writes wake chunks by CoW pointer diff; an edge into a sleeping chunk flows only once it is unsettled (so sleeping chunks are never written); a chunk sleeps when all its live edges are `settled` or the whole step left it `quiet` (the f32 fixed point).
 - **Channels need capacity.** Extractors see only the cell, so a kind caches intensive values (temperature, pressure) in `refresh`, which runs on every touched cell after a step.
+- **Chunk kinds.** A `CowStore` chunk is default (every cell `T::default()`, never allocated), uniform (one shared value; `ChunkView::uniform`) or dense. The first write densifies; the field step stores a chunk that goes to sleep with exactly one value in every cell as uniform (`compact_chunks`, equality is `T`'s `==`), and bulk registration does the same for what it touched. `CowStore::memory()` reports distinct allocations by kind and `memory.store.<port>.*` gauges carry it (`boot_memory_tests` prints the table for a synthetic Southern Cross, sealed and breached). Vacuum is the default `GasCell`; space and immutable air are cells whose `Geom.reservoir` is set and `planet == 0` (`GasCell::immutable_in`), and a `Delta` for one is refused at submit (`gas::submit_turf`), not by a flag in the cell.
 - **Precision.** Cells are f32: each step conserves to rounding (checked per step at 2e-6 relative), and long near-equilibrium runs random-walk at roughly 1e-8 relative per step.
 
 ### M3 notes (for S5, H4 and material power)
 
-- **Wiring.** DM owns dense power keys (`power_key_alloc`). Cables send
-  `POWER_OP_CABLE` (turf, `d1`, `d2`, the z-levels above/below for vertical
-  pieces, an ender link id); power machines send `POWER_OP_MACHINE` and join
-  every knot on their turf. Edits queue in `SSmachines.power_ops` and go in one
-  `vg_power_edit()`; an explosion epoch holds them (`power_batch_begin/end`),
-  so a blast is one commit. `vg_power_step()` runs once per machinery tick
-  (the `SSMACHINES_POWERNETS` stage) and returns `POWER_EV_*` records: machine
-  rebinds, region numbers, retirements, APC and SMES state, brownouts.
+- **Wiring.** A cable or power machine binds its own node: `vg_power_bind_cable`
+  (shape `[x, y, z, d1, d2, up, down, link]`; entity `0` mints a handle) and
+  `vg_power_bind_machine`, with `_list` forms for batches and
+  `vg_power_unbind_node` to remove one. Turf coordinates must fit the packed
+  key (x and y at most 1023); a larger one is refused. Edits take effect at
+  `vg_power_commit()`; an explosion epoch holds the commit so a blast is one
+  rebuild. Region numbers come from `vg_power_region_of`, and a region's
+  ledger from `vg_power_region_read`/`_members`/`_size`/`_draw`. Machine
+  and APC/SMES fields go through the generic `vg_component_*` binds.
 - **Ledger.** Per region and step: `avail` = registered supply
   (`set_power_supply`, persistent) + pulses (`add_avail`, one step) + SMES
   output offered; draws (`vg_power_draw`) never exceed `avail - load`. APCs run
@@ -193,7 +201,7 @@ verdigris/                  <- workspace root (this dir)
 - **Constants (H1).** `consts.rs` entries marked `/// @dm-define` are the DM
   defines (T0C, BODYTEMP_NORMAL, HUMAN_HEAT_CAPACITY, the THERMAL_* defaults,
   …); DM must not redefine them (check_grep.sh). `vg_heat_constants()` returns
-  the same values at runtime for `dq_heat_constants_match_rust`.
+  the same values at runtime for `heat_constants_match_rust`.
 
 ### M1b notes (for M2, M3, S2 and H4)
 
@@ -240,8 +248,8 @@ verdigris/                  <- workspace root (this dir)
   (`vg_ffi::reactor::ExternalDomain`): turf handles go to the field's watch port
   (evaluated in the frame), main-owned mixtures to a synchronous port evaluated
   at each reactor step. DM: `om_world_on_change` / `om_world_when` on `WORLD_GAS_HANDLE(mixture)`
-  with the `CH_GAS_*` channels. Pipe regions are not watchable until M2 moves
-  them into the frame.
+  with the `CH_GAS_*` channels. Pipe regions are watched through a mirror that a
+  drain refreshes from the network's own region revision.
 - **Heat.** `world::HeatGas` is the heat world's `GasExchange`: probes read the
   pinned gas views (and main-owned probes refreshed each gas tick), energy is
   queued and applied as gas commands at the next gas tick, and the `gas:post`
@@ -250,7 +258,7 @@ verdigris/                  <- workspace root (this dir)
 - **Test hook.** `vg_gas_run_frames(n)` (DM: `SSair.run_gas_frames(n)`) runs
   `n` frames to completion, one after another, and returns their events: atmos
   tests no longer wait on the wall clock.
-- **Overlay or fallback.** Overlay. `DQ_GAS_FALLBACK=<budget cells>` builds the
+- **Overlay or fallback.** Overlay. `GAS_FALLBACK=<budget cells>` builds the
   field in fallback mode for measurement. `tests::overlay_vs_fallback` (release,
   a 20x20 breached room, DM writing a sixth of the cells every tick, 200 ticks):
   overlay 74 us average / 191 us p99 main-thread time per tick and conserves
@@ -263,11 +271,11 @@ verdigris/                  <- workspace root (this dir)
   `Command` (gas deltas) and an overlay for region payloads, and integrate device
   flows in a task between the pipe network and the gas field. Region channels
   then mirror into a cell domain for watches (R7 notes).
-- **Left for M2/S2.** `machines.dm`'s gas subscribers still use the dirty
-  observations (`watch_dirty_gas_mixture`, `drain_dirty_gas_observations`),
-  which the gas world keeps: main and pipe writes are checked as they happen,
-  watched turf cells once per gas tick against the pinned view. Moving them to
-  gas watches is S2's.
+- **Gas watches for DM.** There is one kind: a world watch on a gas handle (`world_watch_changed` on `VG_GAS_HANDLES`; thresholds and bands are `sense_gas()`), whatever
+  the holder wants (a changed channel, a threshold, a band). The old dirty observations (`watch_dirty_gas_mixture`, `drain_dirty_gas_observations`,
+  the second mirror port and the turf mirror refresh that served them) are gone: a holder that slept on a gas change (`gas_watch()`) is woken by a
+  change watch and reads what it needs (`read_gas_mixtures()`, one call); a holder that only needs a level reads `watched(A, WATCH_GAS, levels, ...)`
+  (band watch, armed on first read). Turf cells are watched in the field's frame (a DM write reaches a turf watch at the end of the next frame).
 
 ## Building
 
@@ -376,6 +384,14 @@ The BYOND VM is single-threaded. `rayon` is fine *inside* Rust between FFI
 calls. **Never** hold a `ByondValue`, call into DM, or read DM state from a
 worker thread. The pattern for "Rust needs DM to do something" is a callback
 queue that DM drains on the main thread (see `auxcallback::byond_callback_sender`).
+
+### Rule 6 — The world's x/y size is fixed once Rust is configured
+
+A cell id is BYOND's turf ref, `(x - 1) + (y - 1) * max_x + (z - 1) * max_x * max_y` (`core/src/grid.rs`), and every per-turf table is keyed by it: the heat field,
+the gas arena's `turf_cell`, watches and the power network. `vg_configure_world` sizes them once and later calls are ignored (only z has headroom). Growing `maxx`
+or `maxy` afterwards renumbers every turf, so every cell then belongs to another one; nothing remaps them. Do not add growth. The DM side holds the rule
+(`code/content/maps/world_size.dm`): the world is grown once, before `vg_configure_world`, to hold the largest expedition template, and after that a template that
+does not fit is refused and `increase_max_x` / `increase_max_y` fail. A new per-cell table needs no remap code because the size never changes.
 
 ## CI
 

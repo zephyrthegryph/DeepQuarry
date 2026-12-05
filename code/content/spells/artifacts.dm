@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/scrying)
 /// Old attack_self.
 
 /obj/item/scrying/proc/interaction_self(datum/act/op/A)
-	var/refusal = dq_actor_is_wizard_or_mindless(A.actor, src, A.held)
+	var/refusal = actor_is_wizard_or_mindless(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
 			to_chat(A.actor, span_warning(refusal))
@@ -25,8 +25,8 @@ CAPABILITIES(/obj/item/scrying)
 	var/mob/user = A.actor
 
 	to_chat(user, span_info("You can see... everything!"))
-	act_message(user, src, others = span_danger("%U% stares into %T%, %THEIR% eyes glazing over."))
+	act_message(user, src, others = span_danger("%U% stares into %T%, %THEIR% eyes glazing over."), chat_type = MESSAGE_TYPE_INFO)
 
-	sparse_ref_set(user, teleop, user.ghostize(1))
+	STATE_REF_SET(user, mob_misc, teleop, user.ghostize(1))
 	announce_ghost_joinleave(user.teleop(), 1, "You feel that they used a powerful artifact to [pick("invade","disturb","disrupt","infest","taint","spoil","blight")] this place with their presence.")
 	return TRUE

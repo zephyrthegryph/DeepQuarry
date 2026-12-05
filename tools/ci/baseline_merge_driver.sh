@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git merge driver for tools/ci/*_baseline.txt (.gitattributes: merge=dq-baseline).
+# Git merge driver for tools/ci/*_baseline.txt (.gitattributes: merge=baseline).
 #
 #   baseline_merge_driver.sh BASE OURS THEIRS [PATH]     # git passes %O %A %B %P; the result is written over OURS
 #
@@ -8,7 +8,7 @@
 # is removed). Supported format: '#' comment lines, blank lines, tab-separated rows, and ceiling lines "word number".
 # Anything else falls back to a normal text merge (git merge-file), which conflicts as before, as does a side that changed the comment lines differently: the driver never guesses.
 #
-# Installed per command, not per clone, by tools/dq_git_safe.sh (sourced by every merge tool), so a fresh worktree needs no setup.
+# Installed per command, not per clone, by tools/git_safe.sh (sourced by every merge tool), so a fresh worktree needs no setup.
 set -u
 O="$1"; A="$2"; B="$3"
 

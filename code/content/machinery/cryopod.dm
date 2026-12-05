@@ -13,7 +13,7 @@
 	desc = "An interface between crew and the cryogenic storage oversight systems."
 	icon = 'icons/obj/Cryogenic2.dmi'
 	icon_state = "cellconsole"
-	circuit = /obj/item/circuitboard/cryopodcontrol
+	circuit = VARIANT(/obj/item/circuitboard/cryopodcontrol)
 	density = FALSE
 	mode = null
 
@@ -40,7 +40,7 @@
 	desc = "An interface between crew and the robotic storage systems"
 	icon = 'icons/obj/robot_storage.dmi'
 	icon_state = "console"
-	circuit = /obj/item/circuitboard/robotstoragecontrol
+	circuit = VARIANT(/obj/item/circuitboard/robotstoragecontrol)
 
 	storage_type = "cyborgs"
 	storage_name = "Robotic Storage Control"
@@ -49,7 +49,7 @@
 /obj/machinery/computer/cryopod/dorms
 	name = "residential oversight console"
 	desc = "An interface between visitors and the residential oversight systems tasked with keeping track of all visitors in the deeper section of the colony."
-	circuit = /obj/item/circuitboard/dormscontrol
+	circuit = VARIANT(/obj/item/circuitboard/dormscontrol)
 
 	storage_type = "visitors"
 	storage_name = "Residential Oversight Control"
@@ -58,14 +58,14 @@
 /obj/machinery/computer/cryopod/travel
 	name = "docking oversight console"
 	desc = "An interface between visitors and the docking oversight systems tasked with keeping track of all visitors who enter or exit from the docks."
-	circuit = /obj/item/circuitboard/travelcontrol
+	circuit = VARIANT(/obj/item/circuitboard/travelcontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
 	allow_items = 1
 
 /obj/machinery/computer/cryopod/gateway
-	circuit = /obj/item/circuitboard/gatewaycontrol
+	circuit = VARIANT(/obj/item/circuitboard/gatewaycontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
@@ -108,31 +108,6 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 
 	data["allow_items"] = allow_items
 	return data
-
-/obj/item/circuitboard/cryopodcontrol
-	name = T_BOARD("Cryogenic Oversight Console")
-	build_path = /obj/machinery/computer/cryopod
-	hidden = TRUE // todo - Make properly constructable in round
-
-/obj/item/circuitboard/robotstoragecontrol
-	name = T_BOARD("Robotic Storage Console")
-	build_path = /obj/machinery/computer/cryopod/robot
-	hidden = TRUE // todo - Make properly constructable in round
-
-/obj/item/circuitboard/dormscontrol
-	name = T_BOARD("Residential Oversight Console")
-	build_path = /obj/machinery/computer/cryopod/dorms
-	hidden = TRUE // todo - Make properly constructable in round
-
-/obj/item/circuitboard/travelcontrol
-	name = T_BOARD("Travel Oversight Console - Docks")
-	build_path = /obj/machinery/computer/cryopod/travel
-	hidden = TRUE // todo - Make properly constructable in round
-
-/obj/item/circuitboard/gatewaycontrol
-	name = T_BOARD("Travel Oversight Console - Gateway")
-	build_path = /obj/machinery/computer/cryopod/gateway
-	hidden = TRUE // todo - Make properly constructable in round
 
 //Decorative structures to go alongside cryopods.
 /obj/structure/cryofeed
@@ -296,16 +271,19 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 CAPABILITIES(/obj/machinery/cryopod)
 	configure(movable_motion(unacidable = TRUE))
 	setup(PROC_REF(find_control_computer))
-	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(cryopod_occupied))
+	started_work(step = PROC_REF(work_step), starts = PROC_REF(cryopod_occupied))
 	op("cryopod_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put grabbed victim in"), needs(req(PROC_REF(can_take_occupant))), needs(req(PROC_REF(loading_passenger_allowed), silent = TRUE)), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
-	op("cryopod_eject", menu(), label("Eject Pod"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
-	op("cryopod_enter", menu(), label("Enter Pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(self_entry_allowed), silent = TRUE), req(PROC_REF(can_enter))), starts(PROC_REF(self_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_enter)))
+	op("cryopod_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Pod"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
+	op("cryopod_enter", menu(inspect_only = TRUE), label("Enter Pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(self_entry_allowed), silent = TRUE), req(PROC_REF(can_enter))), starts(PROC_REF(self_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_enter)))
 	op("cryopod_drag_in", item(/mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put in pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(loading_drag_adjacent), silent = TRUE), req(PROC_REF(loading_passenger_allowed), silent = TRUE), req(PROC_REF(can_take_occupant))), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
 	ref_one(nameof(control_computer), /obj/machinery/computer/cryopod)
 	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
 
+/// The despawn watch over an occupant: it stops once the pod is empty, and an occupant moving in starts it again (work_start() beside each time_entered stamp).
 /obj/machinery/cryopod/proc/work_step(datum/act/timer/A)
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
+	if(!occupant)
+		return PROCESS_KILL
 	if(occupant)
 		if(occupant.loc != src)
 			go_out(TRUE)
@@ -453,11 +431,11 @@ CAPABILITIES(/obj/machinery/cryopod)
 		//Handle job slot/tater cleanup.
 		var/job = to_despawn.mind.assigned_role
 		SSjob.free_role(job)
-		to_despawn.mind.assigned_role = null
+		to_despawn.mind.set_assigned_role(null)
 
 		if(to_despawn.mind.objectives.len)
 			rel_clear(to_despawn.mind, nameof(/datum/mind::objectives))
-			to_despawn.mind.special_role = null
+			to_despawn.mind.set_special_role(null)
 
 		// Delete them from datacore.
 
@@ -506,7 +484,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 			depart_announce = FALSE
 
 		if(depart_announce)
-			announce.autosay("[to_despawn.real_name][departing_job ? ", [departing_job], " : " "][on_store_message]", "[on_store_name]", announce_channel, using_map.get_map_levels(z, TRUE, om_range = DEFAULT_OVERMAP_RANGE))
+			announce.autosay("[to_despawn.real_name][departing_job ? ", [departing_job], " : " "][on_store_message]", "[on_store_name]", announce_channel, using_map.get_map_levels(z, TRUE, overmap_range = DEFAULT_OVERMAP_RANGE))
 			visible_message(span_notice("\The [initial(name)] [on_store_visible_message_1] [to_despawn.real_name] [on_store_visible_message_2]"), 3)
 
 	// begin: Dont delete mobs-in-mobs
@@ -542,12 +520,22 @@ CAPABILITIES(/obj/machinery/cryopod)
 	return null
 
 /obj/machinery/cryopod/proc/interaction_eject(datum/act/op/A)
-	var/mob/user = A.actor
+	return eject_pod(A.actor)
+
+/// The occupant pressing a direction climbs out, as the eject would let them out.
+/obj/machinery/cryopod/relaymove(mob/user, direction)
+	if(user.stat || user != slot_item(OCCUPANT_SLOT_CRYOPOD))
+		return
+	log_game("CRYOPOD: [key_name(user)] climbed out of [src] ([x],[y],[z]) by moving")
+	eject_pod(user)
+
+/// Lets the occupant out (with whatever else ended up inside): the eject op's effect and the occupant's own way out.
+/obj/machinery/cryopod/proc/eject_pod(mob/user)
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 	set_icon_state(base_icon_state)
 
-	//Eject any items that aren't meant to be in the pod.
-	var/list/items = contents
+	//Eject any items that aren't meant to be in the pod. A copy: taking the occupant out of the pod's own contents list put them in nullspace.
+	var/list/items = contents.Copy()
 	if(occupant) items -= occupant
 	if(announce) items -= announce
 
@@ -599,6 +587,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	to_chat(user, span_boldnotice("If you ghost, log out or close your client now, your character will shortly be permanently removed from the round."))
 
 	STAMP(src, time_entered, CLOCK_WORLD)
+	work_start(src) // the despawn watch runs while it is occupied
 
 	add_fingerprint(user)
 
@@ -667,6 +656,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	to_chat(M, span_boldnotice("If you ghost, log out or close your client now, your character will shortly be permanently removed from the round."))
 	set_occupant(M)
 	STAMP(src, time_entered, CLOCK_WORLD)
+	work_start(src) // the despawn watch runs while it is occupied
 	if(isliving(M) && applies_stasis)
 		var/mob/living/L = M
 		L.set_stasis(/datum/body_effect/stasis/total, src)
@@ -756,8 +746,8 @@ CAPABILITIES(/obj/machinery/cryopod)
 	// Best effort key aquisition
 	if(ishuman(to_despawn))
 		var/mob/living/carbon/human/H = to_despawn
-		if(sparse_get(H, original_player))
-			loaded_from_key = sparse_get(H, original_player)
+		if(STATE_GET(H, human_misc, original_player))
+			loaded_from_key = STATE_GET(H, human_misc, original_player)
 
 	if(!loaded_from_key && to_despawn.mind && to_despawn.mind.loaded_from_ckey)
 		loaded_from_key = to_despawn.mind.loaded_from_ckey

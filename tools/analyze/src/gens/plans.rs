@@ -10,7 +10,7 @@
 //! ```
 //!
 //! Step 2 generates the plan from the same analysis `gen deps` uses (`deps::analyzed`) so that the runtime can answer "who reads this key" from one
-//! table; the parity test (`dq_change_plan_parity`) proves the plan and today's tables agree for every type before step 3 deletes the tables.
+//! table; the parity test (`change_plan_parity`) proves the plan and today's tables agree for every type before step 3 deletes the tables.
 //! Kept in its own module: `gen deps` and the analyzer core are being reworked elsewhere.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,11 +61,35 @@ impl Generator for Plans {
         "plans.dm"
     }
 
+    /// The deps analysis (itself a fold), the markers, the defines and tracked vars of the declarations, and each file's reader lines
+    /// ([`reader_lines`]); the model answers which types define the procs the tables name and the bodies of the reaction procs.
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        let decls = crate::sem::decls::Decls::get(cx.tree);
+        let defines: BTreeSet<&String> = decls.defines.iter().collect();
+        let tracked: BTreeSet<(&String, &String)> = decls.tracked.iter().flat_map(|(t, vs)| vs.iter().map(move |v| (t, v))).collect();
+        Some(
+            crate::incr::FoldInputs::new()
+                .value("deps", &*deps::analyzed(cx.tree))
+                .key("markers", decls.markers_key())
+                .value("defines", &defines)
+                .value("tracked", &tracked)
+                .value("reader-lines", &*reader_lines(cx.tree)),
+        )
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        match q.first().map(|s| s.as_str()) {
+            Some("owners") => crate::incr::ser(&cx.sem().map(|sem| owners_defining(&sem, &q[1..]))).unwrap_or_default(),
+            Some("reader_bodies") => crate::incr::ser(&cx.sem().map(|sem| reader_bodies(cx, &sem))).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let _ = cx.sem();
         let an = deps::analyzed(cx.tree);
         let Some(an) = an.as_ref().as_ref() else {
-            out.diag("deepquarry.dme", 1, "the semantic model could not be built; the change graph's plans cannot be generated");
+            out.diag("fluffstation.dme", 1, "the semantic model could not be built; the change graph's plans cannot be generated");
             return;
         };
         // Per type: var -> PLAN bits as DM text.
@@ -167,19 +191,45 @@ impl Generator for Plans {
         out.doc("\"<capability type>\" -> TRUE: a capability that overrides the legacy draw(holder, look) or hidden_verbs(holder): its reads of the holder");
         out.doc("are not in any plan, so a holder carrying one keeps redrawing on every write (plan_spares_build(), code/engine/change/plan.dm).");
         let mut legacy: BTreeSet<String> = BTreeSet::new();
-        if let Some(sem) = cx.sem() {
-            for d in crate::sem::procs::proc_defs(&sem, &["draw", "hidden_verbs"]) {
-                if d.owner.starts_with("/datum/capability/") {
-                    legacy.insert(d.owner.clone());
-                }
+        for owner in ask_owners(cx, &["draw", "hidden_verbs"]) {
+            if owner.starts_with("/datum/capability/") {
+                legacy.insert(owner);
             }
         }
         let rows: Vec<(String, String)> = legacy.iter().map(|t| (quote(t), "TRUE".to_string())).collect();
         emit_table(out, "generated_capability_legacy_outputs", &rows);
+        out.blank();
+        out.doc("\"<type>\" -> TRUE: a type that defines push_to_rust() or on_state_changed() with a body (subtypes inherit). A datum of such a type has side");
+        out.doc("effects a refresh must run; a datum of any other type, with no derived() table, has no live output (datum_derive_flags(), refresh.dm).");
+        let mut side: BTreeSet<String> = BTreeSet::new();
+        for owner in ask_owners(cx, &["push_to_rust", "on_state_changed"]) {
+            if owner != "/datum" && owner != "/" {
+                side.insert(owner);
+            }
+        }
+        let rows: Vec<(String, String)> = side.iter().map(|t| (quote(t), "TRUE".to_string())).collect();
+        emit_table(out, "generated_side_overrides", &rows);
+        // What an atom type derives, from its declared overrides: draw() (TYPE_DERIVES_LOOK) and hidden_verbs()/granted_verbs()
+        // (TYPE_DERIVES_VERBS). type_derive_flags() (code/engine/change/type_derive.dm) reads these instead of probing a first refresh.
+        for (table, names, what) in [
+            ("generated_look_overrides", &["draw"][..], "draw()"),
+            ("generated_verb_overrides", &["hidden_verbs", "granted_verbs"][..], "hidden_verbs() or granted_verbs()"),
+        ] {
+            let mut owners: BTreeSet<String> = BTreeSet::new();
+            for owner in ask_owners(cx, names) {
+                if owner.starts_with("/atom/") || owner.starts_with("/obj/") || owner.starts_with("/mob/") || owner.starts_with("/turf/") || owner.starts_with("/area/") || owner == "/obj" || owner == "/mob" || owner == "/turf" || owner == "/area" {
+                    owners.insert(owner);
+                }
+            }
+            out.blank();
+            out.doc(format!("\"<type>\" -> TRUE: an atom type that defines {} with a body (subtypes inherit).", what));
+            let rows: Vec<(String, String)> = owners.iter().map(|t| (quote(t), "TRUE".to_string())).collect();
+            emit_table(out, table, &rows);
+        }
         // The stat layer's input names (step 3 of the change graph, the stats fold): over-inclusive by design. Every nameof() and every
         // `reads = list(...)` item of a declaration block can feed a contribution (entry-building procs such as heat_pump() take them as
         // arguments, which no static rule can follow), so all of them are inputs; the runtime adds the holder reads of the generated handler
-        // rows (stat_input_names_build(), code/engine/change/plan.dm). dq_stat_index_oracle proves this covers every key the stat builder
+        // rows (stat_input_names_build(), code/engine/change/plan.dm). stat_index_oracle proves this covers every key the stat builder
         // registers.
         let decls = crate::sem::decls::Decls::get(cx.tree);
         let mut inputs: BTreeSet<String> = BTreeSet::new();
@@ -277,7 +327,7 @@ fn proc_body(text: &str, header: u32) -> String {
 /// a tracked write consults the reaction tables, the on_change() hook index and the lifecycle forms only for a name one of them can read.
 /// Over-inclusive like the stat inputs: every name a declaration block (hooks, forms, sequences, stats) can name is PLAN_READ_ALL, every name a
 /// reactions() or derived() body names is PLAN_READ_REACT, and the runtime adds the names of the generated handler reads (plan_reader_keys_build(),
-/// code/engine/change/plan.dm). dq_change_reader_plan_oracle proves it covers every key the runtime tables register.
+/// code/engine/change/plan.dm). change_reader_plan_oracle proves it covers every key the runtime tables register.
 fn emit_reader_keys(cx: &GenCx, decls: &crate::sem::decls::Decls, out: &mut GenOut) {
     let mut keys: ReaderKeys = BTreeMap::new();
     const ALL: u8 = 7;
@@ -301,34 +351,14 @@ fn emit_reader_keys(cx: &GenCx, decls: &crate::sem::decls::Decls, out: &mut GenO
             }
         }
     }
-    if let Some(sem) = cx.sem() {
-        let mut texts: BTreeMap<String, String> = BTreeMap::new();
-        for d in crate::sem::procs::proc_defs(&sem, &["reactions", "derived", "generated_reads", "derived_reads"]) {
-            let text = texts.entry(d.rel.clone()).or_insert_with(|| crate::sem::incremental::text_of(cx.tree, &d.rel));
-            let body = proc_body(text, d.header);
-            // A generated_reads() body's reaction_reads() also feed the hooks whose then() is that handler (change_generated_reads()).
-            let bits = if d.name == "generated_reads" { REACT | HOOK } else { REACT };
-            reader_names(&body, &decls.defines, reader_owner(&d.owner), &mut keys, bits);
-        }
+    for (owner, name, body) in cx.ask::<Option<Vec<(String, String, String)>>>(&["reader_bodies".to_string()]).unwrap_or_default() {
+        // A generated_reads() body's reaction_reads() also feed the hooks whose then() is that handler (change_generated_reads()).
+        let bits = if name == "generated_reads" { REACT | HOOK } else { REACT };
+        reader_names(&body, &decls.defines, reader_owner(&owner), &mut keys, bits);
     }
-    // Sequence steps (seq_step(..., reads = ...)) are declared in plain procs, and their read lists are often defines (LIFE_CONDITION_READS): every
-    // seq_step() line and every define that names a var are mined too, for every type.
-    // A plain global proc that returns declaration entries without being an entry proc (`return adjacency(...)`, a helper building on_change()
-    // or registry() entries) hands them to whichever type names it: its entry lines are mined for every type.
-    for f in cx.tree.select(&crate::tree::CODE_DM) {
-        let mut in_global_proc = false;
-        for line in f.text().lines() {
-            if !line.starts_with('\t') && !line.starts_with(' ') && !line.trim().is_empty() {
-                in_global_proc = line.starts_with("/proc/");
-            }
-            let t = line.trim_start();
-            if t.contains("seq_step(") || (t.starts_with("#define") && t.contains("nameof(")) {
-                reader_names(t, &decls.defines, "", &mut keys, REACT);
-            } else if in_global_proc
-                && ["on_change(", "on_cross(", "adjacency(", "registry(", "radio_listen(", "derives(", "lives_while("].iter().any(|c| t.contains(c))
-            {
-                reader_names(t, &decls.defines, "", &mut keys, ALL);
-            }
+    for (_, lines) in reader_lines(cx.tree).iter() {
+        for (t, all) in lines {
+            reader_names(t, &decls.defines, "", &mut keys, if *all { ALL } else { REACT });
         }
     }
     out.blank();
@@ -368,6 +398,71 @@ fn emit_reader_keys(cx: &GenCx, decls: &crate::sem::decls::Decls, out: &mut GenO
     for n in 0..rows.chunks(300).count() {
         out.line(format!("\t. |= generated_tracked_names_chunk_{}()", n));
     }
+}
+
+/// The lines of each file the reader keys mine for every type, in file order (files with none left out), each with whether it is a
+/// declaration entry line (all bits) or a sequence step or define (reactions only): a function of the file's text, kept per file.
+/// Sequence steps (seq_step(..., reads = ...)) are declared in plain procs, and their read lists are often defines (LIFE_CONDITION_READS):
+/// every seq_step() line and every define that names a var are mined. A plain global proc that returns declaration entries without being
+/// an entry proc (`return adjacency(...)`, a helper building on_change() or registry() entries) hands them to whichever type names it: its
+/// entry lines are mined too.
+fn reader_lines(tree: &crate::tree::Tree) -> std::sync::Arc<Vec<(String, Vec<(String, bool)>)>> {
+    tree.memo("plans/reader-lines", || {
+        let files = tree.select(&crate::tree::CODE_DM);
+        let per: Vec<Vec<(String, bool)>> = crate::incr::facts("plans-reader-lines", &files, |f| {
+            let mut out = Vec::new();
+            let mut in_global_proc = false;
+            for line in f.text().lines() {
+                if !line.starts_with('\t') && !line.starts_with(' ') && !line.trim().is_empty() {
+                    in_global_proc = line.starts_with("/proc/");
+                }
+                let t = line.trim_start();
+                if t.contains("seq_step(") || (t.starts_with("#define") && t.contains("nameof(")) {
+                    out.push((t.to_string(), false));
+                } else if in_global_proc
+                    && ["on_change(", "on_cross(", "adjacency(", "registry(", "radio_listen(", "derives(", "lives_while("].iter().any(|c| t.contains(c))
+                {
+                    out.push((t.to_string(), true));
+                }
+            }
+            out
+        });
+        files.iter().zip(per).filter(|(_, l)| !l.is_empty()).map(|(f, l)| (f.rel.clone(), l)).collect()
+    })
+}
+
+/// The types that define one of `names` with a body (`/` for a global proc), sorted: what `sem::procs::proc_defs` names as owners, without
+/// reading the files for their header lines.
+fn owners_defining(sem: &crate::sem::Sem, names: &[String]) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for ty in sem.objtree.iter_types() {
+        let owner = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
+        for name in names {
+            let Some(tp) = ty.get().procs.get(name.as_str()) else { continue };
+            if tp.value.iter().any(|v| v.code.has_body() && sem.file_of(v.location).is_some()) {
+                out.insert(owner.clone());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// The owners [`owners_defining`] answers, asked as a lookup (none without a model).
+fn ask_owners(cx: &GenCx, names: &[&str]) -> Vec<String> {
+    let mut q = vec!["owners".to_string()];
+    q.extend(names.iter().map(|n| n.to_string()));
+    cx.ask::<Option<Vec<String>>>(&q).unwrap_or_default()
+}
+
+/// The body of every reactions(), derived(), generated_reads() and derived_reads() definition: (owner, name, body).
+fn reader_bodies(cx: &GenCx, sem: &crate::sem::Sem) -> Vec<(String, String, String)> {
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
+    let mut out = Vec::new();
+    for d in crate::sem::procs::proc_defs(sem, &["reactions", "derived", "generated_reads", "derived_reads"]) {
+        let text = texts.entry(d.rel.clone()).or_insert_with(|| crate::sem::incremental::text_of(cx.tree, &d.rel));
+        out.push((d.owner.clone(), d.name.clone(), proc_body(text, d.header)));
+    }
+    out
 }
 
 pub fn register(reg: &mut Vec<Box<dyn Generator>>) {

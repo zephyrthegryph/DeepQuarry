@@ -22,9 +22,6 @@
 GLOBAL_LIST_EMPTY(hivemind_bank)
 
 /mob/proc/changeling_hiveupload()
-	set category = VERB_CAT_CHANGELING
-	set name = "Hive Channel (10)"
-	set desc = "Allows you to channel DNA in the airwaves to allow other changelings to absorb it."
 
 	return changeling_hiveupload_review()
 
@@ -35,7 +32,7 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 
 	var/list/names = list()
 	for(var/datum/absorbed_dna/DNA in changeling.absorbed_dna)
-		if(!(ref_token(DNA) in GLOB.hivemind_bank))
+		if(!(handle_of(DNA) in GLOB.hivemind_bank))
 			names += DNA.name
 
 	if(names.len <= 0)
@@ -56,15 +53,12 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 		return
 
 	changeling.chem_charges -= 10
-	GLOB.hivemind_bank += ref_token(chosen_dna)
+	GLOB.hivemind_bank += handle_of(chosen_dna)
 	to_chat(src, span_notice("We channel the DNA of [S] to the air."))
 	feedback_add_details("changeling_powers","HU")
 	return TRUE
 
 /mob/proc/changeling_hivedownload()
-	set category = VERB_CAT_CHANGELING
-	set name = "Hive Absorb (20)"
-	set desc = "Allows you to absorb DNA that is being channeled in the airwaves."
 
 	return changeling_hivedownload_review()
 
@@ -75,7 +69,7 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 
 	var/list/names = list()
 	for(var/bank_handle in GLOB.hivemind_bank.Copy())
-		var/datum/absorbed_dna/DNA = resolve_token(bank_handle)
+		var/datum/absorbed_dna/DNA = handle_get(bank_handle)
 		if(!DNA)
 			GLOB.hivemind_bank -= bank_handle // the DNA was deleted with its changeling
 			continue

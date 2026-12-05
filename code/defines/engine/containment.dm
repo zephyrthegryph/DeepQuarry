@@ -13,7 +13,7 @@
 #define CONTAINER_SLOT_INTERNALS "internals"
 /// A storage item's interior (/obj/item/storage, C4).
 #define CONTAINER_SLOT_STORAGE "storage"
-/// An organ's implant site: keyed by implant type (OM relations step 2).
+/// An organ's implant site: keyed by implant type (relations step 2).
 #define ORGAN_SLOT_IMPLANTS "implants"
 /// A disposal bin's or in-transit holder's contents (C11).
 #define CONTAINER_SLOT_DISPOSAL "disposal"
@@ -21,6 +21,12 @@
 #define CONTAINER_SLOT_VEHICLE_CAGE "vehicle"
 /// The wood and logs a bonfire or a fireplace burns.
 #define CONTAINER_SLOT_FUEL "fuel"
+/// The ingredients a microwave cooks (its own parts stay in its internals).
+#define CONTAINER_SLOT_MICROWAVE "microwave"
+/// The grown plants a biogenerator holds to process (its parts and beaker stay out of it).
+#define CONTAINER_SLOT_BIOGENERATOR "biogenerator"
+/// What a toilet's cistern holds (not a var name: "cistern" is the toilet's open-cistern flag).
+#define CONTAINER_SLOT_CISTERN "cistern_items"
 /// A transit tube pod's rider(s) (C11).
 #define CONTAINER_SLOT_TRANSIT_POD "transit_pod"
 /// What a glass jar or tank holds: coins, a creature or a spiderling.
@@ -66,10 +72,9 @@
 /// The sealed occupant slot of a mech-mounted sleeper equipment item.
 #define OCCUPANT_SLOT_MECHA_SLEEPER "mecha_sleeper_occupant"
 /// The sealed occupant slot of a Tyr project stasis prop.
-#define OCCUPANT_SLOT_TYR_PROP "tyr_prop_occupant"
 /// The sealed occupant slot of a suit cycler.
 #define OCCUPANT_SLOT_SUIT_CYCLER "suit_cycler_occupant"
-/// The occupant pod test fixtures' slot (code/tests/unit_tests/dq_medpod_library_tests.dm).
+/// The occupant pod test fixtures' slot (code/tests/unit_tests/medpod_library_tests.dm).
 #define OCCUPANT_SLOT_TEST_FIXTURE "test_fixture_occupant"
 /// A mecha's sealed pilot slot.
 #define MECHA_SLOT_PILOT "mecha_pilot"
@@ -78,7 +83,7 @@
 /// A mecha's internal cargo compartment slot.
 #define MECHA_SLOT_CARGO "mecha_cargo"
 
-// ---- Body slots (C3, code/modules/body/slots.dm): a mob's slots, per body plan ----
+// ---- Body slots (C3, code/domains/body/slots.dm): a mob's slots, per body plan ----
 /// Everything inside a mob that isn't equipment: organs, implants, bellies,
 /// held abilities. The default slot, so legacy moves into a mob land here.
 #define SLOT_ID_BODY "body"
@@ -139,8 +144,6 @@
 #define SLOT_LAYER_UNDERSUIT 10
 #define SLOT_LAYER_UNIFORM 20
 #define SLOT_LAYER_SUIT 30
-#define SLOT_LAYER_HARDSUIT 40
-#define SLOT_LAYER_PLATE 50
 
 // ---- Propagation paths (containment.md §3.2, roadmap C2) ----
 #define PATH_EFFECT_HEAT 1
@@ -179,13 +182,9 @@
 /// Deprecated (doc/rewrite/lifecycle.md §3: "SLOT_DROP_HOLDER is removed").
 /// Left to the holder's own Destroy(), unmigrated. Restricted to the two
 /// remaining owners outside this track's scope: body equipment/organ slots
-/// (DQ Medical, O2/O4) and machine internals (stock.dm, C6). Nothing else
+/// (FluffStation Medical, O2/O4) and machine internals (stock.dm, C6). Nothing else
 /// may add a new use.
 #define SLOT_DROP_HOLDER 4
-/// Contents fold into latent entries on a declared successor instead of
-/// staying real (doc/rewrite/lifecycle.md §3's TO_LATENT): debris, wreckage.
-/// /datum/relation_definition/slot/proc/latent_successor(holder) names it.
-#define SLOT_DROP_TO_LATENT 5
 /// Moves into a slot of replace_with()'s successor (doc/rewrite/lifecycle.md
 /// §3's KEEP_WITH(slot)); falls back to SPILL when nothing is replacing the
 /// holder. /datum/relation_definition/slot/proc/keep_with_slot() names the destination slot.
@@ -198,16 +197,15 @@
 /// The thing's `slot_key()` at insert time, for a keyed slot (J4). Null for
 /// an unkeyed slot, or a keyed slot whose thing has no key right now.
 #define LEDGER_E_KEY 4
-#define LEDGER_E_LEN 4
 
 /// Separates a slot id from the serial in an entry id: "interior#12".
 #define LEDGER_ENTRY_SEPARATOR "#"
 
 // ---- slot_remove() flags (J2) ----
 /// Skip the removal refusal, the acceptance refusal and both pre signals.
-/// The commit bookkeeping (note_exit/note_enter, the slot_* OM events, on_slotted/
+/// The commit bookkeeping (note_exit/note_enter, the slot_* events, on_slotted/
 /// on_unslotted) still runs. Used to spill or transfer a holder's contents
-/// while it is being destroyed (dq_lifecycle_resolve_contents(), L1), where
+/// while it is being destroyed (lifecycle_resolve_contents(), L1), where
 /// the move must not be refusable.
 #define LEDGER_MOVE_FORCED (1<<0)
 /// L1 (doc/rewrite/lifecycle.md §3): this move is the destroy transaction
@@ -231,13 +229,9 @@
 // MOVE_HOOK_SUBTREE means "walk my contents; something inside is hooked",
 // kept accurate by the ledger's note_enter()/note_exit() (an O(1) counter,
 // not a rescan) the same way it already bubbles aggregate changes.
-/// DQ Medical's clock framework (K1): a holder-provided clock following
+/// FluffStation Medical's clock framework (K1): a holder-provided clock following
 /// this thing. Reserved here; K1 writes the handler.
 #define MOVE_HOOK_CLOCK (1<<0)
-/// C10 (latency policy): reserved here; C10 writes the handler. C10's
-/// dq_latent_touch in note_enter stays unconditional -- only its
-/// collapse-cancel uses this bit.
-#define MOVE_HOOK_LATENCY (1<<1)
 /// Set (by the ledger, not by hand) on any holder with a hooked descendant
 /// somewhere in its slots, so a move of the holder itself knows to walk in
 /// and fire that descendant's hooks too, since the descendant's own `loc`
@@ -250,11 +244,7 @@
 /// `FOR_CONTENTS(var/atom/movable/AM as anything, T)`
 #define FOR_CONTENTS(decl, holder) for(decl in (holder).contents)
 
-/// Walk over only the *materialized* direct contents of `holder`: never resolves a latent
-/// generator and never materializes an entry (doc/rewrite/systems.md section 18). The read for
-/// UI data and examine text, which must not change what exists by looking at it; show latent
-/// things from type data (latent_names(), latent_count()) and materialize in the action that
-/// takes them. Non-copying: the body must not move things in or out.
+/// Walk over the direct contents of `holder` (UI data and examine text read this way). Non-copying: the body must not move things in or out.
 /// `FOR_REAL_CONTENTS(var/obj/item/I as anything, src)`
 #define FOR_REAL_CONTENTS(decl, holder) for(decl in (holder).contents)
 

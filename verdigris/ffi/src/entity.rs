@@ -3,6 +3,7 @@
 //! [`vg_core::world::World`]'s; this module only encodes handles and walks
 //! an entity's domain slots through the registry (the world's own
 //! components sit behind [`vg_core::entity::WORLD_DOMAIN`]).
+use crate::held::HeldRead;
 use byondapi::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::entity::{ComponentRef, EntityError, EntityId};
@@ -64,7 +65,7 @@ pub fn attach(entity: EntityId, domain: usize, comp: ComponentRef) -> Result<(),
 /// domain's [`registry::DomainRegistry::detach`]: the caller is the domain,
 /// and has already dropped its own row.
 pub fn release(entity: EntityId) {
-    let _ = with_world(|w| {
+    let _ = crate::world::with_world_reported(|w| {
         let t = w.entities_mut();
         let Ok(slots) = t.components(entity) else {
             return Ok(());
@@ -108,9 +109,7 @@ pub fn resolve(entity_v: f32, domain: usize, kind: u16) -> Result<ComponentRef> 
     })
 }
 
-fn num(v: &ByondValue) -> Result<f32> {
-    Ok(v.get_number()?)
-}
+use crate::arg::num;
 
 /// Batched destroy's one unbind call (`doc/rewrite/init_and_turfs.md` §4.4):
 /// [`entity_unbind`] for every handle in `entities`, a list of `vg_entity`
@@ -118,8 +117,8 @@ fn num(v: &ByondValue) -> Result<f32> {
 /// after every earlier one has been freed.
 #[auxmacros::bind("/proc/entity_unbind_list")]
 fn entity_unbind_list(entities: ByondValue) -> Result<ByondValue> {
-    for entity in entities.get_list_values()? {
-        entity_unbind(entity)?;
+    for entity in &entities.held_list()? {
+        entity_unbind(*entity)?;
     }
     Ok(ByondValue::null())
 }
@@ -170,7 +169,7 @@ fn entity_spawn() -> Result<ByondValue> {
 fn entity_describe(entity: ByondValue) -> Result<ByondValue> {
     let v = num(&entity)?;
     if v == 0.0 {
-        return Ok(ByondValue::new_str("(unbound)")?);
+        return Ok(crate::held::Held::new_str("(unbound)")?.leak());
     }
     let id = decode(v)?;
     let slots = with_world(|w| w.entities().components(id).map_err(|e| eyre!("{e}")))?;
@@ -190,7 +189,7 @@ fn entity_describe(entity: ByondValue) -> Result<ByondValue> {
             ));
         }
     }
-    Ok(ByondValue::new_str(parts.join("; "))?)
+    Ok(crate::held::Held::new_str(parts.join("; "))?.leak())
 }
 
 /// Per-frame maintenance for hosts not yet on the world's pacer (the world
@@ -239,9 +238,7 @@ fn yes(b: bool) -> ByondValue {
 
 fn list(values: &[f32]) -> Result<ByondValue> {
     let items: Vec<ByondValue> = values.iter().copied().map(ByondValue::from).collect();
-    let list = ByondValue::new_list()?;
-    list.write_list(&items)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&items)?)
 }
 
 /// World reset (`verdigris_init`/`verdigris_cleanup`): every registered

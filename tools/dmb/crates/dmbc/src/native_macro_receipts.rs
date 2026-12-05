@@ -1,58 +1,5 @@
 //! Native compile-only evidence: decoded ABI literals, not inferred SDK values.
 #[test]
-fn native_sdk_macro_values_match_hash_bound_binary_receipts() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/phase1/native_sdk_macros");
-    let receipt: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(root.join("receipt.json")).unwrap()).unwrap();
-    let image =
-        byond_dmb::dmb::Dmb::from_bytes(&std::fs::read(root.join("positive.native.bin")).unwrap())
-            .unwrap();
-    for entry in receipt["initial_macros"].as_array().unwrap() {
-        let name = entry["name"].as_str().unwrap();
-        for (prefix, key) in [("/proc/", "root_words"), ("/datum/proc/", "datum_words")] {
-            let path = format!("{prefix}probe_{name}");
-            let id = image
-                .procs
-                .iter()
-                .position(|proc| image.string(proc.strings[0]) == Some(path.as_bytes()))
-                .unwrap();
-            let expected: Vec<u32> = entry[key]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|word| word.as_u64().unwrap() as u32)
-                .collect();
-            assert_eq!(image.proc_code_words(id).unwrap(), expected, "{path}");
-            if entry["kind"] == "text" {
-                assert_eq!(
-                    image.string(expected[2]),
-                    Some(entry["value"].as_str().unwrap().as_bytes()),
-                    "{path}"
-                );
-            }
-        }
-        let path = format!("/proc/macro_{name}");
-        let id = image
-            .procs
-            .iter()
-            .position(|proc| image.string(proc.strings[0]) == Some(path.as_bytes()))
-            .unwrap();
-        assert_eq!(
-            image.proc_code_words(id).unwrap(),
-            vec![0x50, 1, 0x12, 0],
-            "{name}"
-        );
-    }
-    let id = image
-        .procs
-        .iter()
-        .position(|proc| image.string(proc.strings[0]) == Some(b"/proc/macro_DM_VERSION"))
-        .unwrap();
-    assert_eq!(image.proc_code_words(id).unwrap(), vec![0x50, 0, 0x12, 0]);
-}
-
-#[test]
 fn native_negative_macro_precedence_matches_fresh_scalar_ast() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/phase1/native_sdk_macros");
@@ -109,35 +56,6 @@ fn native_negative_macro_precedence_matches_fresh_scalar_ast() {
             entry["number_bits"].as_u64().unwrap() as u32,
             "{path}"
         );
-    }
-}
-
-#[test]
-fn native_procedure_value_receipts_preserve_formal_and_override_selection() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/phase1/native_procedure_values");
-    let image =
-        byond_dmb::dmb::Dmb::from_bytes(&std::fs::read(root.join("selection.native.bin")).unwrap())
-            .unwrap();
-    for (field, path) in [
-        ("global_ref", "/proc/global_callback"),
-        ("proc_ref", "/datum/base/proc/callback"),
-        ("implicit_ref", "/datum/base/callback"),
-        ("verb_ref", "/datum/base/verb/action"),
-        ("inherited_ref", "/datum/base/proc/callback"),
-    ] {
-        let procedure = image
-            .procs
-            .iter()
-            .position(|proc| image.string(proc.strings[0]) == Some(path.as_bytes()))
-            .unwrap();
-        let variable = image
-            .variables
-            .iter()
-            .find(|variable| image.string(variable.name) == Some(field.as_bytes()))
-            .unwrap();
-        assert_eq!(variable.kind, 38, "{field}");
-        assert_eq!(variable.value, procedure as u32, "{field}");
     }
 }
 

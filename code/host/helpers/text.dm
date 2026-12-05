@@ -197,13 +197,6 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
  * Text searches
  */
 
-//Checks the beginning of a string for a specified sub-string
-//Returns the position of the substring or 0 if it was not found
-/proc/dd_hasprefix(text, prefix)
-	var/start = 1
-	var/end = length(prefix) + 1
-	return findtext(text, prefix, start, end)
-
 //Checks the beginning of a string for a specified sub-string. This proc is case sensitive
 //Returns the position of the substring or 0 if it was not found
 //Checks the end of a string for a specified substring.
@@ -318,12 +311,6 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 		if(a == character)
 			count++
 	return count
-
-/proc/reverse_text(text = "")
-	var/new_text = ""
-	for(var/i = length(text); i > 0; i--)
-		new_text += copytext(text, i, i+1)
-	return new_text
 
 //Used in preferences' SetFlavorText and human's set_flavor verb
 //Previews a string of len or less length
@@ -484,44 +471,6 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 
 #define gender2text(gender) capitalize(gender)
-
-/**
- * Used to get a properly sanitized input. Returns null if cancel is pressed.
- *
- * Arguments
- ** user - Target of the input prompt.
- ** message - The text inside of the prompt.
- ** title - The window title of the prompt.
- ** max_length - If you intend to impose a length limit - default is 1024.
- ** no_trim - Prevents the input from being trimmed if you intend to parse newlines or whitespace.
-*/
-/proc/stripped_input(mob/user, message = "", title = "", default = "", max_length=MAX_MESSAGE_LEN, no_trim=FALSE)
-	var/user_input = input(user, message, title, default) as text|null // ALLOW(scheduler): the blocking prompt API itself (the non-tgui fallback om_prompt never uses)
-	if(isnull(user_input)) // User pressed cancel
-		return
-	if(no_trim)
-		return copytext_char(html_encode(user_input), 1, max_length)
-	else
-		return trim(html_encode(user_input), max_length) //trim is "outside" because html_encode can expand single symbols into multiple symbols (such as turning < into &lt;)
-
-/**
- * Used to get a properly sanitized input in a larger box. Works very similarly to stripped_input.
- *
- * Arguments
- ** user - Target of the input prompt.
- ** message - The text inside of the prompt.
- ** title - The window title of the prompt.
- ** max_length - If you intend to impose a length limit - default is 1024.
- ** no_trim - Prevents the input from being trimmed if you intend to parse newlines or whitespace.
-*/
-/proc/stripped_multiline_input(mob/user, message = "", title = "", default = "", max_length=MAX_MESSAGE_LEN, no_trim=FALSE)
-	var/user_input = input(user, message, title, default) as message|null // ALLOW(scheduler): the blocking prompt API itself (the non-tgui fallback om_prompt never uses)
-	if(isnull(user_input)) // User pressed cancel
-		return
-	if(no_trim)
-		return copytext_char(html_encode(user_input), 1, max_length)
-	else
-		return trim(html_encode(user_input), max_length)
 
 #define NO_CHARS_DETECTED 0
 #define SPACES_DETECTED 1
@@ -705,3 +654,12 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 /proc/text_or_null(value)
 	return isnull(value) ? null : "[value]"
+
+/// Whether two tokens are the same text. The length is public (every token has one), and the characters are compared without stopping at the first difference.
+/proc/token_matches(supplied, expected)
+	if(!istext(supplied) || !istext(expected) || !length(expected) || length(supplied) != length(expected))
+		return FALSE
+	var/difference = 0
+	for(var/i in 1 to length(expected))
+		difference |= text2ascii(supplied, i) ^ text2ascii(expected, i)
+	return difference == 0

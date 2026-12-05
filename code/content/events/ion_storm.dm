@@ -55,7 +55,7 @@
 		if(target.deployed_shell)
 			var/mob/living/silicon/robot/shell = target.deployed_shell
 			if(!shell.emagged) // emagged ignores law updates
-				to_chat(shell, span_danger("You have detected a change in your laws information:"))
+				to_chat(shell, span_danger("You have detected a change in your laws information:"), type = MESSAGE_TYPE_WARNING)
 				to_chat(shell, law)
 				var/org_lu = shell.lawupdate // force a law update due to controlling AI being changed
 				shell.set_lawupdate(TRUE)
@@ -63,7 +63,7 @@
 				shell.set_lawupdate(org_lu)
 				shell.show_laws()
 		else
-			to_chat(target, span_danger("You have detected a change in your laws information:"))
+			to_chat(target, span_danger("You have detected a change in your laws information:"), type = MESSAGE_TYPE_WARNING)
 			to_chat(target, law)
 			target.show_laws()
 		ionBorgs = FALSE
@@ -77,7 +77,7 @@
 				if(R.shell && !R.emagged) // unless emagged shell
 					continue
 			var/law = target.generate_ion_law()
-			to_chat(target, span_danger("You have detected a change in your laws information:"))
+			to_chat(target, span_danger("You have detected a change in your laws information:"), type = MESSAGE_TYPE_WARNING)
 			to_chat(target, law)
 			target.add_ion_law(law)
 			target.show_laws()

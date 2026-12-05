@@ -36,7 +36,6 @@
 	// The chassis uses integrity. Below integrity_failure the computer ceases to
 	// operate; at zero it breaks apart.
 	max_integrity = 100
-	integrity_failure = 0.5
 
 	// Important hardware (must be installed for computer to work)
 	var/obj/item/computer_hardware/processor_unit/processor_unit				// CPU. Without it the computer won't run. Better CPUs can run more programs at once.
@@ -72,6 +71,7 @@
 MSG_DEF_SELF(modular_computer/already_on, "it is already on")
 
 CAPABILITIES(/obj/item/modular_computer)
+	configure(atom_rules(integrity_failure = 0.5))
 	on_notice(/datum/notice/atom_broken, then(PROC_REF(chassis_broken)))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE))
 	setup(PROC_REF(install_presets))
@@ -90,8 +90,9 @@ CAPABILITIES(/obj/item/modular_computer)
 	owns_one(nameof(portable_drive), /obj/item/computer_hardware/hard_drive/portable)
 	owns_one(nameof(tesla_link), /obj/item/computer_hardware/tesla_link)
 	every(2 SECONDS, then(PROC_REF(modular_computer_step)), when = nameof(enabled))
-	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
 	interface("NtosMain", autoupdate = TRUE)
+	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), login = row(IDName = nullable(schema_text()), IDJob = nullable(schema_text())), removable_media = list_of(schema_text()), programs = list_of(row(name = schema_text(), desc = schema_text(), icon = schema_text(), running = bool(), autorun = bool())))
 	// A welder repairs the casing: as long as the damage says, for the fuel the damage says, both fixed when the weld starts.
 	op("weld_repair", tool(TOOL_WELDER), label("Repair"), needs(req(PROC_REF(needs_repair), because = MSG(modular_computer/no_repairs))), begins(MSG(modular_computer/welding)), costs(RES_FUEL, PROC_REF(weld_fuel), locked = TRUE), wait(PROC_REF(weld_time)), says(MSG(modular_computer/welded)), then(PROC_REF(weld_repair_done)))
 	without("ui_open")
@@ -111,9 +112,9 @@ CAPABILITIES(/obj/item/modular_computer)
 	op("modular_computer_ghost_view", observer(), label("View"), when(req_is(nameof(enabled))), then(PROC_REF(modular_computer_ghost_view)))
 	op("modular_computer_ghost_power", observer(), priority(OP_PRIORITY_NORMAL + 1), label("View"), needs(req_is(nameof(enabled), FALSE, because = MSG(modular_computer/already_on)), req_rights(R_ADMIN|R_EVENT|R_DEBUG)), asks(/datum/prompt/choice, fields = list("question" = "This computer is turned off. Would you like to turn it on?", "title" = "Admin Override", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k98"), then(PROC_REF(modular_computer_ghost_power)))
 	op("modular_computer_ghost_nothing", observer(), priority(OP_PRIORITY_DEFAULT - 1), then(TYPE_PROC_REF(/atom, op_swallow)))
-	op("computer_emergency_shutdown", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Forced Shutdown"), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_emergency_shutdown)))
-	op("computer_verb_eject_id", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID"), when(req(PROC_REF(pred_computer_has_card_slot))), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_verb_eject_id)))
-	op("computer_verb_eject_usb", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Portable Storage"), when(req(PROC_REF(pred_computer_has_drive))), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_verb_eject_usb)))
+	op("computer_emergency_shutdown", menu(button = "Forced Shutdown"), priority(OP_PRIORITY_DEFAULT - 1), label("Forced Shutdown"), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_emergency_shutdown)))
+	op("computer_verb_eject_id", inputs(hand(), menu(button = "Eject ID")), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID"), when(req(PROC_REF(pred_computer_has_card_slot))), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_verb_eject_id)))
+	op("computer_verb_eject_usb", menu(button = "Eject Portable Storage"), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Portable Storage"), when(req(PROC_REF(pred_computer_has_drive))), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_verb_eject_usb)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(computer_emp_damage)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	owns_one(nameof(processor_unit), on_destroy = ON_DESTROY_CONTAINED)

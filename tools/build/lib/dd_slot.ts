@@ -8,48 +8,59 @@
  * ones.
  *
  * Protocol (must stay in sync with the scratchpad's dd-slot.sh):
- * - `DQ_DD_SLOT_COUNT` (default 5) directory locks named `${base}${1..N}`.
- * - The last `DQ_DD_PRIORITY_RESERVED` (default 3) slots are reserved for
- *   callers that pass `priority: true` (DQ_DD_PRIORITY=1 for shell callers).
- * - `DQ_DD_SLOT_BASE` gives the lock directory prefix; with nothing set,
+ * - `DD_SLOT_COUNT` (default 5) directory locks named `${base}${1..N}`.
+ * - The last `DD_PRIORITY_RESERVED` (default 2) slots are reserved for
+ *   callers that pass `priority: true` (DD_PRIORITY=1 for shell callers).
+ * - `DD_SLOT_BASE` gives the lock directory prefix; with nothing set,
  *   dd-slot.sh falls back to a directory beside the checkout (not shared
  *   across worktrees) -- mirrored here for the same not-shared behavior.
- * - A slot directory holds a `pid` file; a stale lock (owner pid gone) is
- *   reclaimed.
- * - An exclusive bench lock directory (`DQ_BENCH_EXCLUSIVE_LOCK`) blocks all
+ * - A slot directory holds a `pid` file; a stale lock (owner pid gone, or a
+ *   node holder whose `beat` marker was not touched for 10 minutes: a reused
+ *   pid) is reclaimed. The slot is created atomically with its `pid` file in
+ *   place, reaped under a guard that re-checks, and released only while it is
+ *   still ours (lib/claim_lock.ts, the one claim protocol).
+ * - An exclusive bench lock directory (`BENCH_EXCLUSIVE_LOCK`) blocks all
  *   acquisition while held (see lib/bench.ts's acquireBenchExclusiveLock()),
  *   unless it's older than 20 minutes (stale).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { claimDir, ownerlessExpired, pidAlive, reapDir, releaseDirIfMine, sweepClaims } from './claim_lock';
 
-const SLOT_COUNT = Number(process.env.DQ_DD_SLOT_COUNT ?? 5);
-const PRIORITY_RESERVED = Number(process.env.DQ_DD_PRIORITY_RESERVED ?? 3);
+const SLOT_COUNT = Number(process.env.DD_SLOT_COUNT ?? 5);
+const PRIORITY_RESERVED = Number(process.env.DD_PRIORITY_RESERVED ?? 2);
 const EXCLUSIVE_MAX_AGE_SECONDS = 1200; // matches dd-slot.sh and lib/bench.ts's default
 const POLL_INTERVAL_MS = 2000;
 
 function defaultBaseParent(): string {
-  if (process.env.DQ_BENCH_STORE) return path.dirname(process.env.DQ_BENCH_STORE);
+  if (process.env.BENCH_STORE) return path.dirname(process.env.BENCH_STORE);
   // Not shared across worktrees, same fallback dd-slot.sh uses.
   return path.resolve(__dirname, '..', '..', '..');
 }
 
 function slotBase(): string {
-  return process.env.DQ_DD_SLOT_BASE ?? path.join(defaultBaseParent(), '.dq-dd-slot-');
+  return process.env.DD_SLOT_BASE ?? path.join(defaultBaseParent(), '.dd-slot-');
 }
 
 function exclusiveLockPath(): string {
-  return process.env.DQ_BENCH_EXCLUSIVE_LOCK ?? path.join(defaultBaseParent(), '.dq-bench-exclusive');
+  return process.env.BENCH_EXCLUSIVE_LOCK ?? path.join(defaultBaseParent(), '.bench-exclusive');
 }
 
-function isAlive(pid: number): boolean {
-  if (!pid || Number.isNaN(pid)) return false;
+const BEAT_MS = 15_000;
+const BEAT_STALE_MS = 600_000;
+
+function slotDead(dir: string): boolean {
+  const pidFile = path.join(dir, 'pid');
+  if (!fs.existsSync(pidFile)) return ownerlessExpired(dir);
+  const pid = Number(fs.readFileSync(pidFile, 'utf-8').trim());
+  if (!pidAlive(pid)) return true;
+  // a node holder writes `beat` and touches it; a holder that stopped beating on a pid that was reused is dead
+  const beat = path.join(dir, 'beat');
   try {
-    process.kill(pid, 0);
-    return true;
+    return Date.now() - fs.statSync(beat).mtimeMs > BEAT_STALE_MS;
   } catch {
-    return false;
+    return false; // a shell holder (dd-slot.sh) has no beat marker: its pid is the whole record
   }
 }
 
@@ -94,8 +105,7 @@ export function countFreeDdSlots(priority: boolean): number {
       continue;
     }
     try {
-      const pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf-8').trim());
-      if (!isAlive(pid)) free++;
+      if (slotDead(dir)) free++;
     } catch {
       // Unreadable pid file: treat the slot as occupied rather than guess.
     }
@@ -106,43 +116,50 @@ export function countFreeDdSlots(priority: boolean): number {
 /**
  * Blocks until one machine-wide DreamDaemon slot is held, then returns it.
  * Call `release()` once that slot's DreamDaemon has exited. `priority` mirrors
- * `DQ_DD_PRIORITY=1` for shell callers -- true reaches every slot, false only
+ * `DD_PRIORITY=1` for shell callers -- true reaches every slot, false only
  * the non-reserved ones.
  */
 export async function acquireDdSlot(priority: boolean): Promise<DdSlot> {
   const base = slotBase();
   const top = priority ? SLOT_COUNT : Math.max(SLOT_COUNT - PRIORITY_RESERVED, 1);
+  sweepClaims(path.dirname(`${base}1`), path.basename(base));
   for (;;) {
     if (!exclusiveHeld()) {
       for (let i = 1; i <= top; i++) {
         const dir = `${base}${i}`;
-        try {
-          fs.mkdirSync(dir);
-          fs.writeFileSync(path.join(dir, 'pid'), String(process.pid));
-          let released = false;
-          return {
-            index: i,
-            release: () => {
-              if (released) return;
-              released = true;
-              try {
-                fs.rmSync(dir, { recursive: true, force: true });
-              } catch {
-                // best-effort: a slower cleanup on Windows shouldn't fail the run
-              }
-            },
-          };
-        } catch (err: unknown) {
-          const code = (err as NodeJS.ErrnoException)?.code;
-          if (code !== 'EEXIST') throw err;
+        const token = `${process.pid}-${Date.now()}`;
+        let taken = claimDir(dir, { pid: String(process.pid), token, beat: token });
+        if (!taken) {
           try {
-            const pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf-8').trim());
-            if (!isAlive(pid)) fs.rmSync(dir, { recursive: true, force: true });
+            if (slotDead(dir) && reapDir(dir, () => slotDead(dir))) taken = claimDir(dir, { pid: String(process.pid), token, beat: token });
           } catch {
-            // Slot directory vanished mid-check, or its pid file is unreadable:
-            // leave it for the next poll rather than risk deleting a live slot.
+            // vanished or unreadable mid-check: leave it for the next poll rather than risk deleting a live slot
           }
         }
+        if (!taken) continue;
+        const beat = setInterval(() => {
+          try {
+            const now = new Date();
+            fs.utimesSync(path.join(dir, 'beat'), now, now);
+          } catch {
+            clearInterval(beat);
+          }
+        }, BEAT_MS);
+        beat.unref();
+        let released = false;
+        return {
+          index: i,
+          release: () => {
+            if (released) return;
+            released = true;
+            clearInterval(beat);
+            try {
+              releaseDirIfMine(dir, () => fs.readFileSync(path.join(dir, 'token'), 'utf-8') === token);
+            } catch {
+              // best-effort: a slower cleanup on Windows shouldn't fail the run
+            }
+          },
+        };
       }
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));

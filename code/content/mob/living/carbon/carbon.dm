@@ -22,19 +22,20 @@
 	var/now = clock_now(src, CLOCK_BIO)
 	// Charged for elapsed biological time only: a roll with no bio time behind it (a rewake or
 	// frame while the clock is stopped by stasis) charges nothing, so re-runs cannot add creep.
-	var/cycles = !isnull(sparse_get(src, germs_rolled_at)) ? clamp((now - sparse_get(src, germs_rolled_at)) / LIFE_CYCLE, 0, GERM_CATCHUP_CYCLES) : 1
-	sparse_set(src, germs_rolled_at, now)
-	if(src.germ_level >= GERM_LEVEL_AMBIENT)	//if you're just standing there, you shouldn't get more germs beyond an ambient level
+	var/cycles = !isnull(STATE_GET(src, carbon_misc, germs_rolled_at)) ? clamp((now - STATE_GET(src, carbon_misc, germs_rolled_at)) / LIFE_CYCLE, 0, GERM_CATCHUP_CYCLES) : 1
+	STATE_SET(src, carbon_misc, germs_rolled_at, now)
+	var/germs = germs()
+	if(germs >= GERM_LEVEL_AMBIENT)	//if you're just standing there, you shouldn't get more germs beyond an ambient level
 		return
 	var/expected = cycles * 0.3
 	var/gain = round(expected) + (prob((expected - round(expected)) * 100) ? 1 : 0)
 	if(gain)
-		src.germ_level = min(GERM_LEVEL_AMBIENT, src.germ_level + gain)
+		set_germs(min(GERM_LEVEL_AMBIENT, germs + gain))
 
 /// Lazy: germs creep up on the rewake; washing lowers them, and the next roll resumes the creep.
 
 /mob/living/carbon/proc/life_germs_rewake()
-	return src.germ_level < GERM_LEVEL_AMBIENT ? GERM_RESAMPLE : 0
+	return germs() < GERM_LEVEL_AMBIENT ? GERM_RESAMPLE : 0
 
 
 /mob/living/carbon/rejuvenate()
@@ -54,8 +55,8 @@
 		src.adjust_bodytemperature(2)
 
 	// Moving around increases germ_level faster
-	if(germ_level < GERM_LEVEL_MOVE_CAP && prob(8))
-		germ_level++
+	if(prob(8) && germs() < GERM_LEVEL_MOVE_CAP)
+		set_germs(germs() + 1)
 */
 /mob/living/carbon/gib()
 	for(var/mob/M in contents_of(src))
@@ -66,7 +67,7 @@
 	..()
 
 /mob/living/carbon/unarmed_touch(mob/living/M, stance = I_HELP)
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
 		if(src != M)
 			if(istype(M,/mob/living))
 				var/mob/living/L = M
@@ -106,18 +107,18 @@
 		to_chat(src, span_bolddanger("*BZZZT*"))
 		switch(severity)
 			if(EMP_HEAVY)
-				to_chat(src, span_danger("DANGER: Extreme EM flux detected!"))
+				to_chat(src, span_danger("DANGER: Extreme EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_MEDIUM)
-				to_chat(src, span_danger("Danger: High EM flux detected!"))
+				to_chat(src, span_danger("Danger: High EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_LIGHT)
-				to_chat(src, span_danger("Warning: Moderate EM flux detected!"))
+				to_chat(src, span_danger("Warning: Moderate EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_HARMLESS)
-				to_chat(src, span_danger("Warning: Minor EM flux detected!"))
+				to_chat(src, span_danger("Warning: Minor EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 		if(prob(90-(10*severity))) //50-80% chance to fire an emote. most are harmless, but vomit might reduce your nutrition level which could suck (so the whole thing is padded out with extras)
 			src.emote(pick("twitch", "twitch_v", "choke", "pale", "blink", "blink_r", "shiver", "sneeze", "vomit", "gasp", "cough", "drool"))
 		//stun effects block, effects vary wildly
 		if(species.emp_sensitivity & EMP_PAIN)
-			to_chat(src, span_danger("A wave of intense pain washes over you."))
+			to_chat(src, span_danger("A wave of intense pain washes over you."), type = MESSAGE_TYPE_WARNING)
 			injure(INJURY_PAIN, agony_str)
 		if(species.emp_sensitivity & EMP_BLIND)
 			if(blind_dur >= 1) //don't flash them unless they actually roll a positive blind duration
@@ -129,11 +130,11 @@
 			src.deaf_loop.start() // Ear Ringing/Deafness
 		if(species.emp_sensitivity & EMP_CONFUSE)
 			if(confuse_dur >= 1)
-				to_chat(src, span_danger("Oh god, everything's spinning!"))
+				to_chat(src, span_danger("Oh god, everything's spinning!"), type = MESSAGE_TYPE_WARNING)
 			status_at_least(STAT_CONFUSED, max(0,confuse_dur))
 		if(species.emp_sensitivity & EMP_WEAKEN)
 			if(weaken_dur >= 1)
-				to_chat(src, span_danger("Your limbs go slack!"))
+				to_chat(src, span_danger("Your limbs go slack!"), type = MESSAGE_TYPE_WARNING)
 			status_at_least(STAT_WEAKENED, max(0,weaken_dur))
 		//physical damage block, deals (minor-4) 5-15, 10-20, 15-25, 20-30 (extreme-1) of *each* type
 		if(species.emp_sensitivity & EMP_BRUTE_DMG)
@@ -164,7 +165,7 @@
 	if (shock_damage > 15)
 		act_message(src, null, MSG_SELF(span_danger("You feel a powerful shock course through your body!")), \
 			MSG_OTHERS(span_warning("%U% was electrocuted[source ? " by the [source]" : ""]!")), \
-			MSG_BLIND(span_warning("You hear a heavy electrical crack.")))
+			MSG_BLIND(span_warning("You hear a heavy electrical crack.")), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		act_message(src, null, MSG_SELF(span_warning("You feel a shock course through your body.")), \
 			MSG_OTHERS(span_warning("%U% was shocked[source ? " by the [source]" : ""].")), \
@@ -304,7 +305,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 	M.ignite_mob()
 	if (stat_value(M, STAT_ON_FIRE))
 		act_message(M, src, MSG_SELF(span_danger("The fire spreads to you as well!")), \
-			MSG_OTHERS(span_danger("The fire spreads from %T% to %U%!")))
+			MSG_OTHERS(span_danger("The fire spreads from %T% to %U%!")), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.adjust_fire_stacks(-0.5) //Less effective than stop, drop, and roll - also accounting for the fact that it takes half as long.
 		if (fire_stacks_of(src) <= 0)
@@ -391,14 +392,14 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 	return
 
 /mob/living/carbon/slip(slipped_on,stun_duration=8)
-	PUBLISH_LEGACY(src, /datum/notice/carbon_slip, slipped_on, stun_duration)
+	PUBLISH(src, carbon_slip, slipped_on = slipped_on, stun_duration = stun_duration)
 	if(src?.buckled_to())
 		return FALSE
 	stop_pulling()
 	to_chat(src, span_warning("You slipped on [slipped_on]!"))
 	play_sfx(src, SFX_MISC_SLIP, 2, extrarange = -3)
 	if(has_trait(src, SLIP_REFLEX_TRAIT) && !lying)
-		if(cooldown_ready(src, next_emote))
+		if(COOLDOWN_FINISHED(cooldowns_view(src), next_emote))
 			src.emote("sflip")
 			return TRUE
 	status_at_least(STAT_WEAKENED, FLOOR(stun_duration/2, 1))
@@ -503,7 +504,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 		if(get_equipped_item(SLOT_ID_MASK))						//if the mob is not human, it cleans the mask without asking for bitflags
 			get_equipped_item(SLOT_ID_MASK).wash(clean_types)
 
-/mob/living/carbon/proc/food_preference(allergen_type) //RS edit
+/mob/living/carbon/proc/food_preference(allergen_type)
 	if(!species) // carbon/brains have no species
 		return FALSE
 

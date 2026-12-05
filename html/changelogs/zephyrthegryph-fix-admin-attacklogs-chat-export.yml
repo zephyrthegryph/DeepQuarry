@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The chat panel's settings are back: the settings gear and panel, highlights, tabs, font, export and archive"
+  - bugfix: "Attack logs reach admins and moderators in chat again, with no preference to turn them on"
+  - qol: "The music player button in the chat only shows while music is playing"

@@ -6,7 +6,7 @@
 	applies_to = /obj/item
 
 /datum/property_provider/material/type_value(path, list/variant_vars)
-	return from_matter(dq_property_type_matter(path))
+	return from_matter(property_type_matter(path))
 
 /datum/property_provider/material/instance_value(datum/D)
 	// Composition is derived from the blueprint plus this instance's saved overrides.
@@ -30,8 +30,8 @@
 
 /// A type's material totals from its declared blueprint and total, read without an
 /// instance. The one place per-type composition is read.
-/proc/dq_property_type_matter(path)
-	return dq_type_material_totals(path)
+/proc/property_type_matter(path)
+	return type_material_totals(path)
 
 // ---- Behaviours ----
 
@@ -54,10 +54,10 @@
 
 /datum/property_provider/equipment/contribute(datum/D)
 	var/mob/M = D
-	return dq_property_aggregate(property, M.get_equipped_items())
+	return property_aggregate(property, M.get_equipped_items())
 
 /datum/property_environment/variant_values(path, variant)
-	return dq_variant_vars(path, variant)
+	return variant_vars(path, variant)
 
 /datum/property_environment/validate_rules()
-	return dq_rules_validate()
+	return rules_validate()

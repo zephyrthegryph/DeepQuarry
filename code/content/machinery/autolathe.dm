@@ -20,7 +20,7 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	circuit = /obj/item/circuitboard/autolathe
+	circuit = VARIANT(/obj/item/circuitboard/autolathe)
 
 	/// A map's word that the lathe starts hacked: its hack wire starts cut (mending it unhacks the lathe).
 	var/hacked_at_start = FALSE
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 
 	section(window, "The window: its designs, its materials and the print button (fabricator())")
 	interface("Autolathe")
-	ui_shape(materialtotal = num(), materialsmax = num(), active = bool(), materials = list_of(row()), materialChoices = list_of(row()))
+	ui_shape(materialtotal = num(), materialsmax = num(), active = bool(), materials = list_of(lathe_material()), materialChoices = list_of(lathe_material_choice()), SHEET_MATERIAL_AMOUNT = num(), designs = list_of(fabricator_design()))
 	extend("ui_open", needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
 	extend(TAG_UI, needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
 
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 	set_creation_efficiency(max(0.6, round(1.1 - (man_rating * 0.1), 0.1))) // creation_efficiency goes 1 -> 0.9 -> 0.8 -> 0.7 -> 0.6 per level of manipulator efficiency
 	lathe_build_rate = 0.85 - (man_rating * 0.05) // lathe_build_rate goes 0.8 -> 0.75 -> 0.7 -> 0.65 -> 0.6 per level of manipulator efficiency
 
-/// DECLARE_REF(..., STATIC): a shared definition/flyweight, held strongly and never cleared.
+/// ref_one(): a shared definition/flyweight, held strongly and never cleared.
 /obj/machinery/autolathe/proc/stored_research() as /datum/techweb/autounlocking
 	return stored_research_static
 
@@ -137,8 +137,8 @@ CAPABILITIES(/obj/machinery/autolathe)
 			continue
 		. += list(fabricator_design_row(design, creation_efficiency))
 
-/obj/machinery/autolathe/tgui_static_data(mob/user)
-	var/list/data = materials.tgui_static_data()
+/obj/machinery/autolathe/ui_static_data(datum/act/eval/A)
+	var/list/data = present_tgui_static_data(materials, null)
 	data["designs"] = handle_designs(stored_research().researched_designs)
 	data["designs"] += handle_designs(imported_designs)
 	return data
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 			if(!blueprint || LAZYACCESS(imported_designs, blueprint.id) || LAZYACCESS(stored_research().researched_designs, blueprint.id))
 				continue
 			if(blueprint.build_type & AUTOLATHE)
-				LAZYSET(imported_designs, blueprint.id, TRUE)
+				set_imported_designs_at(blueprint.id, TRUE)
 				design_count++
 			else
 				LAZYADD(not_imported, blueprint.name)
@@ -201,13 +201,12 @@ CAPABILITIES(/obj/machinery/autolathe)
 				continue
 			// failed designs are not named: a tech disk can hold a whole web
 			if(blueprint.build_type & AUTOLATHE)
-				LAZYSET(imported_designs, blueprint.id, TRUE)
+				set_imported_designs_at(blueprint.id, TRUE)
 				design_count++
 	if(design_count)
 		to_chat(user, span_notice("[design_count] design\s imported."))
 	if(not_imported)
 		to_chat(user, span_warning("The following design[length(not_imported) > 1 ? "s" : ""] couldn't be imported: [english_list(not_imported)]"))
-	update_static_data_for_all_viewers()
 	return OP_OK
 
 // ---- the look ----

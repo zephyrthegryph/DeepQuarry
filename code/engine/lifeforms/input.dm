@@ -28,8 +28,11 @@
 	return entry_make(ENTRY_INPUT, "input:[INPUT_CLICK_ON]", list("input" = INPUT_CLICK_ON, "handler" = handler))
 
 /// double_click_on(PROC_REF(x)): x(datum/act/input/A) on the native DblClick of the holder.
-/proc/double_click_on(handler)
-	return entry_make(ENTRY_INPUT, "input:[INPUT_DOUBLE_CLICK]", list("input" = INPUT_DOUBLE_CLICK, "handler" = handler))
+/// `via = PROC_REF(y)`: the holder stands in for another atom's double click (a HUD inventory slot for the item in it, a grid piece for its thing):
+/// y(mob/actor) returns that atom or null, and a plain click on the holder is held for a double click only when that atom declares one of its own
+/// (input_click_waits_for_double()), so a click on the holder of nothing that opens is never delayed. x forwards the double click to it.
+/proc/double_click_on(handler, via = null)
+	return entry_make(ENTRY_INPUT, "input:[INPUT_DOUBLE_CLICK]", list("input" = INPUT_DOUBLE_CLICK, "handler" = handler, "via" = via))
 
 /proc/drag_onto(handler, onto = null)
 	return entry_make(ENTRY_INPUT, "input:[INPUT_DRAG_ONTO]", list("input" = INPUT_DRAG_ONTO, "handler" = handler, "onto" = onto))
@@ -61,7 +64,7 @@
 
 /// The lifeform plan of `holder`'s type (the declared inputs and the tooltip), or null for a type that declares nothing the engine runs.
 /proc/input_plan_of(atom/holder)
-	var/datum/type_table/T = type_table_cache()[holder.type] || table_of(holder)
+	var/datum/type_table/T = type_table_store?[holder.type] || table_of(holder)
 	if(!(T.hook_flags & ENGINE_HOOK_LIFEFORMS))
 		return null
 	return lifeform_plan_of(holder)
@@ -98,7 +101,12 @@
 			A.release()
 			return reply != INPUT_FALLTHROUGH
 		if(istext(handler))
-			perform_op(actor, holder, handler, null, ORIGIN_CLICK)
+			// A double click names its op the way a menu pick does (an op bound with menu(), which takes no plain
+			// click): it runs as chosen by key, through the same gates as a click. Every other input's op runs as the click it is.
+			var/origin = input == INPUT_DOUBLE_CLICK ? ORIGIN_MENU : ORIGIN_CLICK
+			var/datum/op_result/result = perform_op(actor, holder, handler, null, origin)
+			if(result?.outcome == ACT_REFUSED)
+				log_input("Input: [key_name(actor)]'s [input] on [holder] ([holder.type]) ran its op \"[handler]\": refused ([reason_text(result.reason)])")
 			return TRUE
 	return .
 

@@ -1,17 +1,6 @@
 // Object pools (doc/rewrite/lifecycle.md §4.1).
 //
-// A pooled type is declared once, next to the type:
-//
-//     POOL_DECLARE(/datum/damage_packet)
-//     DECLARE_REF(/datum/damage_packet, "source", TRANSIENT, null)  (one line per field)
-//
-// Take one with pool_take(type), give it back with pool_release(obj) or
-// obj.release(). Release resets every DECLARE_REF(..., TRANSIENT) field to its initial value
-// from the declaration, so no hand-written clearing can forget a reference.
-// Releasing twice crashes. Pooled objects refuse a normal qdel (POOL_DECLARE
-// overrides Destroy()).
-//
-// The new form is /datum/pooled: a pooled type is a subtype of it and declares nothing.
+// A pooled type is a subtype of /datum/pooled and declares nothing:
 //
 //     /datum/damage_packet
 //         parent_type = /datum/pooled
@@ -20,6 +9,8 @@
 //
 //     var/datum/damage_packet/P = take(/datum/damage_packet)
 //     ... P.release()
+//
+// Releasing twice crashes. A pooled object refuses a normal qdel.
 //
 // Release resets every field of the type to its initial value automatically (no per-field declaration
 // to forget), then calls reset() for anything a field cannot express. pool_max_free caps how many free
@@ -35,7 +26,7 @@
 /// Type -> its /datum/object_pool, created on first take.
 GLOBAL_LIST_EMPTY(object_pools)
 /// When TRUE, released objects are poisoned instead of recycled.
-#ifdef UNIT_TESTS
+#if defined(UNIT_TESTS) && !defined(BENCHMARK)
 GLOBAL_VAR_INIT(pool_poison, TRUE)
 #else
 GLOBAL_VAR_INIT(pool_poison, FALSE)
@@ -49,7 +40,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 	/// Unset on almost every datum, so it costs no per-instance memory.
 	var/tmp/pool_state
 
-/// TRUE for types declared with POOL_DECLARE.
+/// TRUE for a /datum/pooled type.
 /datum/proc/is_pooled()
 	return FALSE
 
@@ -146,16 +137,22 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 /// One per pooled type: the free list, the per-use fields and the counters.
 /datum/object_pool
 	var/pool_type
-	/// Released objects waiting to be taken again. The pool owns them.
+	/// The handles of the released objects waiting to be taken again (handle_of(): the slot table keeps a pooled object until it is taken or deleted).
 	var/list/free = list() // ALLOW(instance_list): one pool per pooled type (a handful per round), always used as the free list
-	/// The type's DECLARE_REF(..., TRANSIENT) names, read once from the first instance.
-	var/list/transient
 	/// From pool_reset_plan(), for a /datum/pooled type.
 	var/list/plan
 	/// The declared initial value of each POOL_RESET_VALUE var of `plan` (GLOB.pool_initial_values).
 	var/list/initials
 	/// name -> the list contents a fresh instance had, for each POOL_RESET_LIST var of `plan` (pool_list_templates, read once: a release looks a var up by name).
 	var/list/templates
+	/// The POOL_RESET_VALUE vars of `plan` and their initial values, as two parallel flat lists: a release walks them by index, so a field costs one
+	/// read of the object's var (and a write only when it differs) instead of two table lookups and a write (387 k releases at a full-map boot).
+	var/list/value_names
+	var/list/value_initials
+	/// The POOL_RESET_LIST vars of `plan`.
+	var/list/list_names
+	/// Releases whose compiled reset (pool_reset_direct()) was checked against the generic one (test builds).
+	var/direct_checked = 0
 	var/max_free = POOL_DEFAULT_MAX_FREE
 	var/dropped = 0
 	var/created = 0
@@ -172,14 +169,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 /datum/object_pool/New(pool_type)
 	src.pool_type = pool_type
 
-/// The pool for `type`, created on first use. Null (with a crash) when `type`
-/// isn't declared with POOL_DECLARE.
+/// The pool for `type`, created on first use. Crashes (registering nothing) when `type` is not a /datum/pooled type.
 /proc/object_pool_for(type)
 	var/datum/object_pool/pool = GLOB.object_pools[type]
 	if(pool)
 		return pool
-	if(!ispath(type, /datum))
-		CRASH("pool_take: [type] is not a datum type.")
+	if(!ispath(type, /datum/pooled))
+		CRASH("pool_take: [type] is not a /datum/pooled type.")
 	pool = new /datum/object_pool(type)
 	GLOB.object_pools[type] = pool
 	return pool
@@ -192,27 +188,29 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		return null
 	var/datum/D
 	var/list/free = pool.free
-	if(length(free))
-		D = free[length(free)]
+	while(length(free) && !D)
+		D = handle_get(free[length(free)]) // null when the pooled object was deleted while it waited
 		free.len--
-	else
-		D = new type
-		if(!D.is_pooled())
-			CRASH("pool_take: [type] is not declared with POOL_DECLARE.")
+	if(!D)
+		var/datum/pooled/P = new type
+		D = P
 		pool.created++
-		if(isnull(pool.transient))
-			// The table is a shared cache entry: the pool keeps its own copy.
-			var/list/reset_names = own_table_of(D).pool_reset_vars
-			pool.transient = reset_names ? reset_names.Copy() : list()
-			if(istype(D, /datum/pooled))
-				var/datum/pooled/P = D
-				pool.plan = pool_reset_plan(P)
-				pool.initials = GLOB.pool_initial_values[D.type]
-				pool.templates = list()
-				for(var/name in pool.plan)
-					if(pool.plan[name] == POOL_RESET_LIST)
-						pool.templates[name] = GLOB.pool_list_templates["[D.type]:[name]"]
-				pool.max_free = P.pool_max_free
+		if(isnull(pool.plan))
+			pool.plan = pool_reset_plan(P)
+			pool.initials = GLOB.pool_initial_values[P.type]
+			pool.templates = list()
+			pool.value_names = list()
+			pool.value_initials = list()
+			pool.list_names = list()
+			for(var/name in pool.plan)
+				if(pool.plan[name] == POOL_RESET_LIST)
+					pool.templates[name] = GLOB.pool_list_templates["[P.type]:[name]"]
+					pool.list_names += name
+				else
+					pool.value_names += name
+					pool.value_initials.len++
+					pool.value_initials[length(pool.value_initials)] = pool.initials[name]
+			pool.max_free = P.pool_max_free
 	D.pool_state = POOL_STATE_TAKEN
 	pool.taken++
 	pool.out++
@@ -220,8 +218,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		pool.peak_out = pool.out
 	return D
 
-/// Give `D` back: reset its DECLARE_REF(..., TRANSIENT) fields and put it in its pool (or
-/// poison it). Releasing an object that isn't taken crashes.
+/// Give `D` back: reset its fields and put it in its pool (or poison it). Releasing an object that isn't taken crashes.
 /proc/pool_release(datum/D)
 	if(!D)
 		return
@@ -230,24 +227,34 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		if(pool)
 			pool.double_releases++
 		CRASH("pool_release: [D.type] released while not taken (state [isnull(D.pool_state) ? "unpooled" : D.pool_state]).")
-	for(var/name in pool.transient)
-		D.vars[name] = initial(D.vars[name]) // ALLOW(api): pool_release(): resets the DECLARE_REF(..., TRANSIENT) vars named by the declaration
-	if(pool.plan)
-		var/list/plan = pool.plan
-		var/list/initials = pool.initials
+	var/datum/pooled/direct = D
+	if(pool.plan && direct.pool_reset_direct())
+		// The type's compiled reset (direct var writes, no lookups by name). Test builds prove it leaves what the generic reset would, on each type's
+		// first releases: a field added to the type and missed by its compiled reset fails there.
+		#if defined(UNIT_TESTS)
+		if(pool.direct_checked < 3)
+			pool.direct_checked++
+			pool_direct_reset_check(D, pool)
+		#endif
+		direct.reset()
+	else if(pool.plan)
 		// One vars list for the whole release: D.vars builds a fresh list object per evaluation.
 		var/list/fields = D.vars
-		for(var/name in plan)
-			if(plan[name] == POOL_RESET_LIST)
-				var/list/kept = fields[name]
-				if(kept)
-					var/list/template = pool.templates[name]
-					if(length(kept) || length(template)) // an empty list that should be empty is already reset
-						kept.Cut()
-						if(length(template))
-							kept += pool_deep_copy(template)
-			else
-				fields[name] = initials[name]
+		var/list/names = pool.value_names
+		var/list/values = pool.value_initials
+		for(var/i in 1 to length(names))
+			var/name = names[i]
+			var/value = values[i]
+			if(fields[name] != value) // most fields of a context are never written: a read is cheaper than a write, and the write would store the default
+				fields[name] = value
+		for(var/name in pool.list_names)
+			var/list/kept = fields[name]
+			if(kept)
+				var/list/template = pool.templates[name]
+				if(length(kept) || length(template)) // an empty list that should be empty is already reset
+					kept.Cut()
+					if(length(template))
+						kept += pool_deep_copy(template)
 		var/datum/pooled/P = D
 		P.reset()
 	pool.released++
@@ -264,7 +271,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		qdel(D, TRUE)
 		return
 	D.pool_state = POOL_STATE_FREE
-	pool.free += D
+	pool.free += handle_of(D)
 
 /// POOL_ASSERT_LIVE failed: `D` was used after its release.
 /proc/pool_use_after_release(datum/D)
@@ -304,3 +311,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 			"use_after_release" = pool.use_after_release,
 			"refused_qdels" = pool.refused_qdels,
 		)
+
+/// A pooled type's compiled reset: put every field its reset plan lists back to its initial value with direct writes and return TRUE. FALSE (the
+/// default) leaves the release to the generic reset by name. An override covers every field of its type and its ancestors below /datum/pooled; test
+/// builds check each type's first releases against the generic reset (pool_direct_reset_check()).
+/datum/pooled/proc/pool_reset_direct()
+	return FALSE
+
+/// Test builds: after a compiled reset, every field of the reset plan holds what the generic reset would have written. CRASH names the first that does not.
+/proc/pool_direct_reset_check(datum/D, datum/object_pool/pool)
+	var/list/fields = D.vars
+	for(var/i in 1 to length(pool.value_names))
+		var/name = pool.value_names[i]
+		if(fields[name] != pool.value_initials[i])
+			CRASH("pool_reset_direct() of [D.type] left [name] = [fields[name]]: the compiled reset misses a field")
+	for(var/name in pool.list_names)
+		var/list/kept = fields[name]
+		if(length(kept) != length(pool.templates[name]))
+			CRASH("pool_reset_direct() of [D.type] left list [name] with [length(kept)] entries")

@@ -64,7 +64,7 @@
 	if(!get_equipped_item(SLOT_ID_SUIT))
 		return
 	act_message(src, null, MSG_SELF(span_notice("You successfully remove \the [get_equipped_item(SLOT_ID_SUIT)].")), \
-		MSG_OTHERS(span_danger("%U% manages to remove \the [get_equipped_item(SLOT_ID_SUIT)]!")))
+		MSG_OTHERS(span_danger("%U% manages to remove \the [get_equipped_item(SLOT_ID_SUIT)]!")), chat_type = MESSAGE_TYPE_INFO)
 	drop_from_inventory(get_equipped_item(SLOT_ID_SUIT))
 
 #undef RESIST_ATTACK_DEFAULT
@@ -86,7 +86,7 @@
 		return
 
 	act_message(src, null, MSG_SELF(span_warning("You successfully rip your [get_equipped_item(SLOT_ID_SUIT).name].")), \
-		MSG_OTHERS(span_danger("%U% manages to rip \the [get_equipped_item(SLOT_ID_SUIT)]!")))
+		MSG_OTHERS(span_danger("%U% manages to rip \the [get_equipped_item(SLOT_ID_SUIT)]!")), chat_type = MESSAGE_TYPE_INFO)
 
 	if(has_mutation(HULK))
 		say(pick(";RAAAAAAAARGH!", ";HNNNNNNNNNGGGGGGH!", ";GWAAAAAAAARRRHHH!", "NNNNNNNNGGGGGGGGHH!", ";AAAAAAARRRGH!", "RAAAAAAAARGH!", "HNNNNNNNNNGGGGGGH!", "GWAAAAAAAARRRHHH!", "AAAAAAARRRGH!" ))

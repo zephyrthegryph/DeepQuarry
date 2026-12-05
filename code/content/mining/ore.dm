@@ -1,17 +1,32 @@
 /obj/item/ore
+	desc = "A lump of ore. The material processor smelts it into sheets."
 	name = "small rock"
 	icon = 'icons/obj/mining.dmi'
 	icon_state = "ore2"
 	w_class = ITEMSIZE_SMALL
 	var/datum/geosample/geologic_data
 	var/material
+	/// The vein this ore lies in (the level and the eight-tile block it was found in, and its kind): one vein carries one set of rolled traces, found when the ore is
+	/// ground or smelted (trace_roll(), code/domains/world_model/reagents/trace_sources.dm). Hidden until assayed.
+	var/lot_key
 
 CAPABILITIES(/obj/item/ore)
+	setup(PROC_REF(assign_lot))
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	configure(item_handling(randpixel = 8))
 	owns_one(nameof(geologic_data), /datum/geosample)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(PROC_REF(randpixel_range)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
+
+/// The vein this ore came out of, named by where it lies: a lot of its own for the traces.
+/obj/item/ore/proc/assign_lot()
+	var/turf/here = get_turf(src)
+	lot_key = here ? "vein [here.z]:[round(here.x / 8)]:[round(here.y / 8)] [material]" : "loose [material]"
+
+/// The source this ore's traces are rolled as: the material it smelts to, else the reagent it grinds to, else its own name.
+/obj/item/ore/proc/trace_source_id()
+	var/datum/ore/data = GLOB.ore_data[material]
+	return data?.smelts_to || data?.reagent || material
 
 /obj/item/ore/archeology_debris
 	name = "rocky debris"
@@ -50,7 +65,7 @@ CAPABILITIES(/obj/item/ore/glass)
 	..()
 	var/mob/living/carbon/human/H = hit_atom
 	if(istype(H) && H.has_eyes() && prob(85))
-		to_chat(H, span_danger("Some of \the [src] gets in your eyes!"))
+		to_chat(H, span_danger("Some of \the [src] gets in your eyes!"), type = MESSAGE_TYPE_WARNING)
 		H.status_at_least(STAT_BLINDED, 5)
 		H.status_adjust(STAT_BLURRY, 10)
 		after(src, 0.1 SECONDS, PROC_REF(scatter_if_dropped))
@@ -96,7 +111,7 @@ CAPABILITIES(/obj/item/ore/glass)
 	..()
 	var/mob/living/carbon/human/H = hit_atom
 	if(istype(H) && H.has_eyes() && prob(85))
-		to_chat(H, span_danger("Some of \the [src] gets in your eyes!"))
+		to_chat(H, span_danger("Some of \the [src] gets in your eyes!"), type = MESSAGE_TYPE_WARNING)
 		H.status_at_least(STAT_BLINDED, 10)
 		H.status_adjust(STAT_BLURRY, 15)
 		after(src, 0.1 SECONDS, PROC_REF(scatter_if_dropped))
@@ -195,29 +210,10 @@ CAPABILITIES(/obj/item/ore/glass)
 	icon = 'icons/obj/mining_ore.dmi'
 	icon_state = "ore2"
 	w_class = ITEMSIZE_LARGE
-	var/list/stored_ore = list( // ALLOW(instance_list): d: edited in place per instance (11 writers)
-		ORE_SAND = 0,
-		ORE_HEMATITE = 0,
-		ORE_CARBON = 0,
-		ORE_COPPER = 0,
-		ORE_TIN = 0,
-		ORE_VOPAL = 0,
-		ORE_PAINITE = 0,
-		ORE_QUARTZ = 0,
-		ORE_BAUXITE = 0,
-		ORE_PHORON = 0,
-		ORE_SILVER = 0,
-		ORE_GOLD = 0,
-		ORE_MARBLE = 0,
-		ORE_URANIUM = 0,
-		ORE_DIAMOND = 0,
-		ORE_PLATINUM = 0,
-		ORE_LEAD = 0,
-		ORE_MHYDROGEN = 0,
-		ORE_VERDANTIUM = 0,
-		ORE_RUTILE = 0)
+	var/list/stored_ore
 
 CAPABILITIES(/obj/item/ore_chunk)
+	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
 	configure(item_handling(randpixel = 8))
 
 /obj/item/ore_chunk/examine(mob/user)
@@ -241,3 +237,26 @@ CAPABILITIES(/obj/item/ore_chunk)
 /obj/item/ore/proc/scatter_if_dropped()
 	if(isturf(loc))
 		consume(src)
+
+/obj/item/ore_chunk/proc/build_stored_ore()
+	return list(
+			ORE_SAND = 0,
+			ORE_HEMATITE = 0,
+			ORE_CARBON = 0,
+			ORE_COPPER = 0,
+			ORE_TIN = 0,
+			ORE_VOPAL = 0,
+			ORE_PAINITE = 0,
+			ORE_QUARTZ = 0,
+			ORE_BAUXITE = 0,
+			ORE_PHORON = 0,
+			ORE_SILVER = 0,
+			ORE_GOLD = 0,
+			ORE_MARBLE = 0,
+			ORE_URANIUM = 0,
+			ORE_DIAMOND = 0,
+			ORE_PLATINUM = 0,
+			ORE_LEAD = 0,
+			ORE_MHYDROGEN = 0,
+			ORE_VERDANTIUM = 0,
+			ORE_RUTILE = 0)

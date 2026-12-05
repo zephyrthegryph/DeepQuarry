@@ -46,7 +46,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		op("climb", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(is_self_drag)), label("Climb"), \
 			needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
 			begins(MSG(climb/start)), wait(CAP_PROC(climb_time)), on_interrupt(CAP_PROC(climb_interrupted)), then(CAP_PROC(climb_over)), says(CAP_PROC(done_message)), logs(LOG_GAME)),
-		op("climb_menu", menu(), label("Climb"), \
+		op("climb_menu", menu(inspect_only = TRUE), label("Climb"), \
 			needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
 			begins(MSG(climb/start)), wait(CAP_PROC(climb_time)), on_interrupt(CAP_PROC(climb_interrupted)), then(CAP_PROC(climb_over)), says(CAP_PROC(done_message)), logs(LOG_GAME)))
 
@@ -169,7 +169,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	READS_FROM() // who is climbing is the engine's record of waiting ops, never cached
 	var/list/found = list()
 	for(var/ref in GLOB.op_pending_all)
-		var/datum/pending_op/P = resolve_token(GLOB.op_pending_all[ref])
+		var/datum/pending_op/P = handle_get(GLOB.op_pending_all[ref])
 		if(!P || !P.active || QDELETED(P) || P.holder != holder || !istype(P.cap, /datum/capability/lib/climb))
 			continue
 		if(P.actor)
@@ -203,7 +203,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	if(M.pulling_target() == holder) // pulling stuff up stairs can get weird
 		return FALSE
 	M.status_at_least(STAT_WEAKENED, 3)
-	to_chat(M, span_danger("You topple as you are shaken off \the [holder]!"))
+	to_chat(M, span_danger("You topple as you are shaken off \the [holder]!"), type = MESSAGE_TYPE_WARNING)
 	if(prob(25))
 		climb_tumble(M)
 	return TRUE
@@ -213,15 +213,15 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	var/damage = rand(10, 20)
 	var/mob/living/carbon/human/H = M
 	if(!istype(H))
-		to_chat(M, span_danger("You land heavily!"))
+		to_chat(M, span_danger("You land heavily!"), type = MESSAGE_TYPE_WARNING)
 		M.injure(INJURY_BLUNT, damage)
 		return
 	var/obj/item/organ/external/affecting = H.get_organ(pick(BP_ALL))
 	if(affecting)
-		to_chat(H, span_danger("You land heavily on your [affecting.name]!"))
+		to_chat(H, span_danger("You land heavily on your [affecting.name]!"), type = MESSAGE_TYPE_WARNING)
 		H.injure(INJURY_BLUNT, damage, affecting.organ_tag)
 		return
-	to_chat(H, span_danger("You land heavily!"))
+	to_chat(H, span_danger("You land heavily!"), type = MESSAGE_TYPE_WARNING)
 	H.injure(INJURY_BLUNT, damage)
 
 // ---- what stands on the tile ----

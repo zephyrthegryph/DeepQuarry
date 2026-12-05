@@ -17,6 +17,9 @@
 	var/obj/item/key/key
 	var/key_type = /obj/item/key/cargo_train
 
+/obj/item/key
+	desc = "A key for a vehicle or a lock."
+
 /obj/item/key/cargo_train
 	name = "key"
 	desc = "A keyring with a small steel key, and a yellow fob reading \"Choo Choo!\"."
@@ -76,9 +79,9 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	setup(PROC_REF(stop_initial_engine))
 	op("engine_key", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Insert key"), then(PROC_REF(interaction_engine_key)))
 	op("engine_remove_key_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove key"), then(PROC_REF(interaction_engine_remove_key)))
-	op("engine_start_engine", menu(), label("Start engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), FALSE, because = MSG(vehicle/already_running))), then(PROC_REF(engine_start_engine)))
-	op("engine_stop_engine", menu(), label("Stop engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), TRUE, because = MSG(vehicle/already_stopped))), then(PROC_REF(engine_stop_engine)))
-	op("engine_remove_key", menu(), label("Remove key"), needs(req_on_holder_turf(), req_capable(), req(PROC_REF(pred_engine_has_key_holds))), then(PROC_REF(engine_remove_key)))
+	op("engine_start_engine", menu(button = "Start engine"), label("Start engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), FALSE, because = MSG(vehicle/already_running))), then(PROC_REF(engine_start_engine)))
+	op("engine_stop_engine", menu(button = "Stop engine"), label("Stop engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), TRUE, because = MSG(vehicle/already_stopped))), then(PROC_REF(engine_stop_engine)))
+	op("engine_remove_key", menu(button = "Remove key"), label("Remove key"), needs(req_on_holder_turf(), req_capable(), req(PROC_REF(pred_engine_has_key_holds))), then(PROC_REF(engine_remove_key)))
 	owns_one(nameof(key), starts = nameof(key_type), on_destroy = ON_DESTROY_CONTAINED)
 	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
@@ -126,7 +129,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	var/obj/machinery/door/D = Obstacle
 	var/mob/living/carbon/human/H = load
 	if(istype(D) && istype(H))
-		D.Bumped(H)		//a little hacky, but hey, it works, and respects access rights
+		H.bump_into(D)		// the rider walks into the door: the bump action asks the door's access
 
 	..()
 
@@ -312,7 +315,8 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	rel_set(src, nameof(load), dummy_load)
 
 	if(!load)
-		return
+		spent(dummy_load)
+		return 0
 	rel_set(dummy_load, nameof(dummy_load.actual_load), C)
 	C.forceMove(src)
 

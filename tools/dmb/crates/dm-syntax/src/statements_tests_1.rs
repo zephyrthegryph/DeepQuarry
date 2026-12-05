@@ -460,3 +460,60 @@ fn var_block_comma_leaves_are_native_source_errors() {
     assert!(body.diagnostics.is_empty());
     assert_eq!(body.statements.len(), 2);
 }
+
+#[test]
+fn for_in_over_a_member_named_to_is_not_a_range() {
+    let ast = parse("/proc/test(V)\n    for(var/entry in V.to)\n        return entry\n");
+    let body = parse_proc_body(&ast.items[0]);
+    assert!(body.diagnostics.is_empty(), "{:?}", body.diagnostics);
+    let StatementKind::For { control, .. } = &body.statements[0].kind else {
+        panic!("expected for")
+    };
+    assert!(matches!(control, ForControl::Each { .. }), "{control:?}");
+}
+
+#[test]
+fn empty_else_is_told_from_no_else() {
+    let ast = parse("/proc/test(x)\n    if(x)\n        return 1\n    else\n    if(x)\n        return 2\n");
+    let body = parse_proc_body(&ast.items[0]);
+    let StatementKind::If { else_branch, has_else, .. } = &body.statements[0].kind else {
+        panic!("expected if")
+    };
+    assert!(*has_else && else_branch.is_empty());
+    let StatementKind::If { has_else, .. } = &body.statements[1].kind else {
+        panic!("expected second if")
+    };
+    assert!(!*has_else);
+}
+
+/// `var/x = a in L` in a local declaration, as dm.exe 516.1687 compiles it: with a constant `list(...)` or `to` range the
+/// local gets `a`; any other right side is "unexpected 'in' expression".
+#[test]
+fn local_initializer_in_clause_matches_dreammaker() {
+    for (body, accepted) in [
+        ("var/x = a in list(1, 2)", true),
+        ("var/x = a in 1 to 5", true),
+        ("var/x = a + 1 in list(1)", true),
+        ("var/x = (a in L)", true),
+        ("var/x = a in L", false),
+        ("var/x = a in world", false),
+        ("var/x = a in view()", false),
+        ("var/x = a in L[1]", false),
+        ("var/x = a in typesof(/datum)", false),
+        ("var/x = a in list(1) + L", false),
+    ] {
+        let source = format!("/proc/test(a, L)\n    {body}\n");
+        let ast = parse(&source);
+        let parsed = parse_proc_body(&ast.items[0]);
+        assert_eq!(parsed.diagnostics.is_empty(), accepted, "{body}: {:?}", parsed.diagnostics);
+        if accepted {
+            let StatementKind::Var { value: Some(value), .. } = &parsed.statements[0].kind else {
+                panic!("{body}: expected an initialized local");
+            };
+            assert!(
+                !matches!(&value.kind, ExprKind::Binary { op, .. } if op == "in"),
+                "{body}: the local takes the value before `in`"
+            );
+        }
+    }
+}

@@ -69,6 +69,7 @@
 
 
 /obj/item/book/manual/supermatter_engine
+	desc = "The operating manual of the supermatter engine: startup, cooling and ejection."
 	name = "Supermatter Engine Operating Manual"
 	icon_state = "bookSupermatter"
 	item_state = "book15"
@@ -143,7 +144,7 @@
 				<h2>EJECTION PROCEDURE</h2>
 				<ol>
 				<li>Ensure the engine room has power. The blast doors and ejection platform are unresponsive without power.</li>
-				<li>Press Engine Ventilatory Control button to open engine core blast door to space. (In CE Office and next to the reactor shroud)</li>
+				<li>Press the Engine Ventillatory Control button (in the CE's office) or the Reactor Ventillatory Control button (in the engine room) to open the engine core blast door to space.</li>
 				<li>Press Emergency Core Eject button to eject supermatter crystal. (In CE Office, only) NOTE: Attempting crystal ejection while engine core vent is closed will result in ejection failure.</li>
 				<li>In event of ejection failure, "} + span_italics("good luck.") + {"</li>
 				</ol>
@@ -186,6 +187,16 @@
 				<p>Tesla Coils will attract the energy ball&apos;s bolts. They will take half the power of the bolt (if they are connected to a wire node), pump it into the powernet it is hooked to, and then will send the other half of the power to the next available conductor, which follows the criteria listed above. Preferably, this will be another coil to harness more of the power and pump it into the grid.</p>
 				<p>Grounding Rods are safety precautions to prevent the tesla bolts from hitting machinery or personnel. If the tesla is loose, being near one will usually keep you safe from direct shocks.</p>
 				<br>
+				<h2>COIL TYPES</h2>
+				A multitool behind a coil's open panel turns it into another kind, keeping its parts. Better capacitors make a coil produce more and arc sooner.
+				<ul>
+				<li>Tesla coil: turns half of each bolt into power on its cable network and arcs the rest on.</li>
+				<li>Relay coil: moves power along without making any.</li>
+				<li>Prism coil: splits a bolt between several targets.</li>
+				<li>Amplifier coil: strengthens a bolt passing through it, with diminishing returns the more relays the bolt has crossed.</li>
+				<li>Recaster coil: extends the reach of the bolts it sends on.</li>
+				<li>Collector coil: collects power very efficiently and does not arc on.</li>
+				</ul>
 				<h2>STARTUP PROCEDURE</h2>
 				<ol>
 				<li>Bolt and weld down the Field Generators, ensuring they form a complete rectangle.</li>
@@ -224,6 +235,7 @@
 //R-UST port
 /obj/item/book/manual/rust_engine // Updating the R-UST manual
 	name = "R-UST Operating Manual"
+	desc = "The operating manual of the R-UST fusion reactor."
 	icon = 'icons/obj/library_ch.dmi'
 	icon_state = "bookRusty" // Changed this to a new unique R-UST manual icon rather than just re-using the Supermatter book cover sprite
 	item_state = "book15"
@@ -370,32 +382,23 @@
 				<head>
 				<style>
 				h1 {font-size: 18px; margin: 15px 0px 5px;}
-				h2 {font-size: 15px; margin: 15px 0px 5px;}
 				li {margin: 2px 0px 2px 15px;}
-				ul {margin: 5px; padding: 0px;}
 				ol {margin: 5px; padding: 0px 15px;}
 				body {font-size: 13px; font-family: Verdana;}
 				</style>
 				</head>
 				<body>
-				<h3>Growing a Diona</h3>
-
+				<h1>Growing a Diona</h1>
 				Growing a Diona is easy!
-				<p>
 				<ol>
-					<li>Take a syringe of blood from the body you wish to turn into a Diona.</li>
-					<li>Inject 5 units of blood into the pack of dionaea-replicant seeds.</li>
-					<li>Plant the seeds.</li>
-					<li>Tend to the plants water and nutrition levels until it is time to harvest the Diona.</li>
+				<li>Plant a packet of replicant pod nodes in a hydroponics tray.</li>
+				<li>Tend to its water and nutrients until the pod is ripe.</li>
+				<li>When it is ripe, a willing spirit can take the pod: it opens, and they wake in it as a diona nymph. A pod harvested by hand before anyone takes it gives a nymph with no mind, which does not live.</li>
 				</ol>
-				<p>
-				Note that for a successful harvest, the body from which the blood was taken from must be dead BEFORE harvesting the pod, however the pod can be growing while they are still alive. Otherwise, the soul would not be able to migrate to the new Diona body.<br><br>
-
-				It really is that easy! Good luck!
-
+				Replicant pods never mutate. Be patient: wait for someone to answer the pod before you harvest it.
 				</body>
 				</html>
-				"}
+			"}
 
 
 /obj/item/book/manual/medical_cloning
@@ -451,13 +454,10 @@
 				<a name='4'><h3>Step 4: Scan body</h3>
 				Go onto the computer and scan the body by pressing 'Scan - &lt;Subject Name Here&gt;.' If you're successful, they will be added to the records (note that this can be done at any time, even with living people,
 				so that they can be cloned without a body in the event that they are lying dead on port solars and didn't turn on their suit sensors)!
-				If not, and it says "Error: Mental interface failure.", then they have left their bodily confines and are one with the spirits. If this happens, just shout at them to get back in their body,
-				click 'Refresh' and try scanning them again. If there's no success, threaten them with gibbing.
-				Still no success? Skip over to Step 7 and don't continue after it, as you have an unresponsive body and it cannot be cloned.
-				If you got "Error: Unable to locate valid genetic data.", you are trying to clone a monkey - start over.
+				If the scan fails, the console says why: "Subject's brain is not responding" means they have left their body for now, so shout at them to come back and try again after a short delay. "No brain detected", "Subject has committed suicide" and "Subject species is not scannable" cannot be scanned at all: skip to Step 7.
 
 				<a name='5'><h3>Step 5: Clone body</h3>
-				Now that the body has a record, click 'View Records,' click the subject's name, and then click 'Clone' to start the cloning process. Congratulations! You're halfway there.
+				Now that the body has a record, click 'View Records,' click the subject's name, and then click 'Clone' to start the cloning process. Congratulations! You're halfway there. Each clone takes 30 units of biomass from the beakers loaded in the pod, so keep them stocked.
 				Remember not to 'Eject' the cloning pod as this will kill the developing clone and you'll have to start the process again.
 
 				<a name='6'><h3>Step 6: Get clean SEs for body</h3>
@@ -494,6 +494,7 @@
 
 /obj/item/book/manual/ripley_build_and_repair
 	name = "APLU \"Ripley\" Construction and Operation Manual"
+	desc = "How to build, operate and repair the APLU Ripley exosuit."
 	icon_state ="book"
 	item_state = "book"
 	author = "Randall Varn, Einstein Engines Senior Mechanic"		 // Who wrote the thing, can be changed by pen or PC. It is not automatically assigned
@@ -548,10 +549,10 @@
 					<li>Secure the mainboard with a screwdriver.</li>
 					<li>Install the peripherals control module (Not included. Use supplied datadisk to create one).</li>
 					<li>Secure the peripherals control module with a screwdriver.</li>
-					<li>Install the internal armor plating (Not included due to corporate regulations. Can be made using 5 metal sheets).</li>
+					<li>Install the internal armor plating (Not included due to corporate regulations: 5 steel sheets).</li>
 					<li>Secure the internal armor plating with a wrench.</li>
 					<li>Weld the internal armor plating to the chassis.</li>
-					<li>Install the external reinforced armor plating (Not included due to corporate regulations. Can be made using 5 reinforced metal sheets).</li>
+					<li>Install the external reinforced armor plating (Not included due to corporate regulations: 5 plasteel sheets).</li>
 					<li>Secure the external reinforced armor plating with a wrench.</li>
 					<li>Weld the external reinforced armor plating to the chassis.</li>
 				</ol>
@@ -580,21 +581,38 @@
 	dat = {"<html>
 				<head>
 				<style>
-				h1 {font-size: 21px; margin: 15px 0px 5px;}
-				h2 {font-size: 18px; margin: 15px 0px 5px;}
-				h3 {font-size: 15px; margin: 15px 0px 5px;}
+				h1 {font-size: 18px; margin: 15px 0px 5px;}
+				h2 {font-size: 15px; margin: 15px 0px 5px;}
 				li {margin: 2px 0px 2px 15px;}
 				ul {margin: 5px; padding: 0px;}
-				ol {margin: 5px; padding: 0px 15px;}
 				body {font-size: 13px; font-family: Verdana;}
 				</style>
 				</head>
 				<body>
-
 				<h1>Science For Dummies</h1>
-				So you want to further SCIENCE? Good man/woman/thing! However, SCIENCE is a complicated process even though it's quite easy. For the most part, it's a three step process:
-				<ol>
-					<li>"} + span_bold("Deconstruct") + {" items in the Destructive Analyzer to advance technology or improve the design.</li>
+				Research is a tree of nodes. Each node costs research points, needs the nodes before it, and unlocks designs the lathes can then print. Every lab shares one tree through the research servers.
+
+				<h2>The R&D Console</h2>
+				The research console is where you spend points on nodes, read what a node unlocks, and see the experiments on offer. Every console on the network shows the same tree: losing one console loses nothing.
+
+				<h2>The Research Servers</h2>
+				The servers hold the station's research and produce points over time. Keep them powered (an EMP or a broken server stops it); they heat the room they stand in. The server control console manages them.
+
+				<h2>Earning points</h2>
+				<ul>
+				<li>The servers produce points steadily while they run.</li>
+				<li>Experiments, listed on the console, pay points and can unlock nodes of their own: scanning things, analysing them, testing them.</li>
+				<li>The Destructive Analyzer destroys an object to learn from it. It earns points and can reveal the nodes the object belongs to.</li>
+				</ul>
+
+				<h2>The Protolathe and Circuit Imprinter</h2>
+				The protolathe prints the devices research unlocks; the circuit imprinter prints circuit boards. Both take materials (and some designs take reagents). What a design costs and where it is printed is on its page in the station wiki.
+
+				<h2>Building a Better Machine</h2>
+				Machines built from a board in a machine frame need parts: capacitors, matter bins, manipulators, lasers, scanning modules. Research unlocks better versions, and a machine built with them works better: an autolathe with better matter bins holds more, for example.
+				</body>
+				</html>
+			"} + span_bold("Deconstruct") + {" items in the Destructive Analyzer to advance technology or improve the design.</li>
 					<li>"} + span_bold("Build") + {" unlocked designs in the Protolathe and Circuit Imprinter.</li>
 					<li>"} + span_bold("Repeat") + {"!</li>
 				</ol>
@@ -640,6 +658,7 @@
 			"}
 
 /obj/item/book/manual/robotics_cyborgs
+	desc = "A guide to building, maintaining and repairing cyborgs."
 	name = JOB_CYBORG + "s for Dummies"
 	icon_state = "borgbook"
 	item_state = "book1"
@@ -687,65 +706,7 @@
 
 
 				<h2><a name="Modules">Cyborg Modules</h2>
-				When a cyborg is created it picks out of an array of modules to designate its purpose. There are 6 different cyborg modules.
-
-				<h3>Standard Cyborg</h3>
-				The standard cyborg module is a multi-purpose cyborg. It is equipped with various modules, allowing it to do basic tasks.<br>A Standard Cyborg comes with:
-				<ul>
-				  <li>Crowbar</li>
-				  <li>Stun Baton</li>
-				  <li>Health Analyzer</li>
-				  <li>Fire Extinguisher</li>
-				</ul>
-
-				<h3>Engineering Cyborg</h3>
-				The Engineering cyborg module comes equipped with various engineering-related tools to help with engineering-related tasks.<br>An Engineering Cyborg comes with:
-				<ul>
-				  <li>A basic set of engineering tools</li>
-				  <li>Metal Synthesizer</li>
-				  <li>Reinforced Glass Synthesizer</li>
-				  <li>An RCD</li>
-				  <li>Wire Synthesizer</li>
-				  <li>Fire Extinguisher</li>
-				  <li>Built-in Optical Meson Scanners</li>
-				</ul>
-
-				<h3>Mining Cyborg</h3>
-				The Mining Cyborg module comes equipped with the latest in mining equipment. They are efficient at mining due to no need for oxygen, but their power cells limit their time in the mines.<br>A Mining Cyborg comes with:
-				<ul>
-				  <li>Jackhammer</li>
-				  <li>Shovel</li>
-				  <li>Mining Satchel</li>
-				  <li>Built-in Optical Meson Scanners</li>
-				</ul>
-
-				<h3>Security Cyborg</h3>
-				The Security Cyborg module is equipped with effective security measures used to apprehend and arrest criminals without harming them a bit.<br>A Security Cyborg comes with:
-				<ul>
-				  <li>Stun Baton</li>
-				  <li>Handcuffs</li>
-				  <li>Taser</li>
-				</ul>
-
-				<h3>Janitor Cyborg</h3>
-				The Janitor Cyborg module is equipped with various cleaning-facilitating devices.<br>A Janitor Cyborg comes with:
-				<ul>
-				  <li>Mop</li>
-				  <li>Hand Bucket</li>
-				  <li>Cleaning Spray Synthesizer and Spray Nozzle</li>
-				</ul>
-
-				<h3>Service Cyborg</h3>
-				The service cyborg module comes ready to serve your human needs. It includes various entertainment and refreshment devices. Occasionally some service cyborgs may have been referred to as "Bros."<br>A Service Cyborg comes with:
-				<ul>
-				  <li>Shaker</li>
-				  <li>Industrial Dropper</li>
-				  <li>Platter</li>
-				  <li>Beer Synthesizer</li>
-				  <li>Zippo Lighter</li>
-				  <li>Rapid-Service-Fabricator (Produces various entertainment and refreshment objects)</li>
-				  <li>Pen</li>
-				</ul>
+				When a cyborg is activated it picks one module, which sets its purpose and the tools it is built with. The station's modules are Standard, Engineering, Miner, Research, Crisis and Surgeon (medical), Security and Combat, Exploration, Service, Clerical, Command, Janitor and Clown. What each one carries changes as Robotics upgrades it: read the module itself, or ask the cyborg.
 
 				<h2><a name="Construction">Cyborg Construction</h2>
 				Cyborg construction is a rather easy process, requiring a decent amount of metal and a few other supplies.<br>The required materials to make a cyborg are:
@@ -845,6 +806,7 @@
 		"}
 
 /obj/item/book/manual/chef_recipes
+	desc = "An old recipe book. Its recipes are out of date; the kitchen's appliances list what they make."
 	name = JOB_CHEF + " Recipes"
 	icon_state = "cooked_book"
 	item_state = "book16"
@@ -936,7 +898,7 @@
 				Mix vodka and Kahlua into a glass.
 
 				<h3>Cafe Latte:</h3>
-				Mix milk and coffee into a glass.
+				Mix milk and flat white coffee into a glass.
 
 				<h3>Classic Martini:</h3>
 				Mix vermouth and gin into a glass.
@@ -963,50 +925,6 @@
 			</html>
 			"}
 
-
-/obj/item/book/manual/detective
-	name = "The Film Noir: Proper Procedures for Investigations"
-	icon_state ="bookDetective"
-	item_state = "book8"
-	author = "The Company"
-	title = "The Film Noir: Proper Procedures for Investigations"
-
-	dat = {"<html>
-				<head>
-				<style>
-				h1 {font-size: 18px; margin: 15px 0px 5px;}
-				h2 {font-size: 15px; margin: 15px 0px 5px;}
-				li {margin: 2px 0px 2px 15px;}
-				ul {margin: 5px; padding: 0px;}
-				ol {margin: 5px; padding: 0px 15px;}
-				body {font-size: 13px; font-family: Verdana;}
-				</style>
-				</head>
-				<body>
-				<h1>Detective Work</h1>
-
-				Between your bouts of self-narration and drinking whiskey on the rocks, you might get a case or two to solve.<br>
-				To have the best chance to solve your case, follow these directions:
-				<p>
-				<ol>
-					<li>Go to the crime scene. </li>
-					<li>Take your scanner and scan EVERYTHING (Yes, the doors, the tables, even the dog). </li>
-					<li>Once you are reasonably certain you have every scrap of evidence you can use, find all possible entry points and scan them, too. </li>
-					<li>Return to your office. </li>
-					<li>Using your forensic scanning computer, scan your scanner to upload all of your evidence into the database.</li>
-					<li>Browse through the resulting dossiers, looking for the one that either has the most complete set of prints, or the most suspicious items handled. </li>
-					<li>If you have 80% or more of the print (The print is displayed), go to step 10, otherwise continue to step 8.</li>
-					<li>Look for clues from the suit fibres you found on your perpetrator, and go about looking for more evidence with this new information, scanning as you go. </li>
-					<li>Try to get a fingerprint card of your perpetrator, as if used in the computer, the prints will be completed on their dossier.</li>
-					<li>Assuming you have enough of a print to see it, grab the biggest complete piece of the print and search the security records for it. </li>
-					<li>Since you now have both your dossier and the name of the person, print both out as evidence and get security to nab your baddie.</li>
-					<li>Give yourself a pat on the back and a bottle of the ship's finest vodka, you did it!</li>
-				</ol>
-				<p>
-				It really is that easy! Good luck!
-
-				</body>
-			</html>"}
 
 /obj/item/book/manual/nuclear
 	name = "Fission Mailed: Nuclear Sabotage 101"
@@ -1061,6 +979,7 @@
 			"}
 
 /obj/item/book/manual/atmospipes
+	desc = "A guide to the station's pipes, pumps, valves and filters."
 	name = "Pipes and You: Getting To Know Your Scary Tools"
 	icon_state = "pipingbook"
 	item_state = "book3"
@@ -1148,7 +1067,7 @@
 				<li>"} + span_bold("Gas mixer:") + {" Two sides are input, one side is output. Mixes the gases pumped into it at the ratio defined. The side perpendicular to the other two is "node 2," for reference, on non-mirrored mixers..
 				Output is controlled by flow rate. There is also an "omni" variant that allows you to set input and output sections freely..</li>
 				<li>"} + span_bold("Gas filter:") + {" Essentially the opposite of a gas mixer. One side is input. The other two sides are output. One gas type will be filtered into the perpendicular output pipe,
-				the rest will continue out the other side. Can also output from 0-4500 kPa. The "omni" vairant allows you to set input and output sections freely.</li>
+				the rest will continue out the other side. Its flow rate can be set up to the volume of its input. The "omni" vairant allows you to set input and output sections freely.</li>
 				</ul>
 
 				<h1><a name="HES">"} + span_bold("Heat Exchange Systems") + {"</a></h1>
@@ -1170,6 +1089,7 @@
 			"}
 
 /obj/item/book/manual/evaguide
+	desc = "A guide to suits, internals and working outside the station."
 	name = "EVA Gear and You: Not Spending All Day Inside, 2nd Edition"
 	icon_state = "evabook"
 	item_state = "book14"
@@ -1274,7 +1194,7 @@
 				There's a variety of equipment that can modify hardsuits to fit species that can't fit into them, making life quite a bit easier.<BR><BR>
 
 				The first piece of equipment is a suit cycler. This is a large machine resembling the storage pods that are in place in some places. These are machines that will automatically tailor a suit to certain specifications.
-				The largest uses of them are for their cleaning functions and their ability to tailor suits for a species. Do not enter them physically. You will die from any of the functions being activated, and it will hurt the whole time you're dying.
+				The largest uses of them are for their cleaning functions and their ability to tailor suits for a species. Do not enter them physically: the stronger UV settings burn whoever is inside.
 				These machines can both tailor a suit between species, and between types. This means you can convert engineering hardsuits to atmospherics, or the other way. This is useful. Use it if you can.<BR><BR>
 
 				There's also modification kits that let you modify suits yourself. These are extremely difficult to use unless you understand the actual construction of the suit. I do not reccomend using them unless no other option is available.<BR><BR>
@@ -1295,549 +1215,8 @@
 			</html>
 			"}
 
-/obj/item/book/manual/virology
-	name = "Sneezes and Coughs: A Guide To Virology, 1st Edition"
-	icon_state = "bookvirology"
-	item_state = "book5"
-	author = "James Simpson, Chief " + JOB_ALT_VIROLOGIST
-	title = "Sneezes and Coughs: A Guide To Virology, 1st Edition"
-	dat = {"<html>
-				<head>
-				<style>
-				h1 {font-size: 21px; margin: 15px 0px 5px;}
-				h2 {font-size: 15px; margin: 15px 0px 5px;}
-				li {margin: 2px 0px 2px 15px;}
-				ul {margin: 5px; padding: 0px;}
-				ol {margin: 5px; padding: 0px 15px;}
-				b {font-size: 12px}
-				body {font-size: 13px; font-family: Verdana;}
-				table {font-family: arial, sans-serif;
-						border-collapse: collapse;
-						width: 50%;
-						font-size: 13px;}
-				td, th {border: 1px solid #000000;
-						text-align: left;
-						padding: 8px;}
-				tr:nth-child(even) {background-color: #dddddd;}
-				padding {padding-bottom: 50px;}
-				</style>
-				</head>
-				<body>
-				<h1>A Guide to Virology, 1st Edition</h1>
-				Welcome to virology! <br><br>
-
-				A virologist spends much of their time isolated in the virology department fiddling with deadly and annoying plagues. This guide will get you on the right path to properly<br>
-				creating and curing the worst of the worst.<br><br>
-
-				<h2>Anatomy of a Virus</h2>
-				Before you jump in to making the next Black Death, you need to understand what's what. When you pop a tray into the disease analyzer you'll get a paper listing quite a few<br>
-				things about that virus!<br><br>
-
-				"} + span_bold("Antigens") + {"<br>
-				The first thing you might notice on this analysis is the listed antigens of a virus. This, essentially, is what you need for cures. When a patient develops an antibody that<br>
-				matches a disease's antigen, they'll be immune to the virus.<br><br>
-
-				"} + span_bold("Transmission") + {"<br>
-				This will list one of three methods of transmission: airborne, contact, or blood. Airborne viruses will spread through the air, meaning if a patient is coughing or sneezing<br>
-				it will spread quicker. Contactviruses need some sort of, well, contact. Blood on the floor, mucus, and vomit should all be cleaned up. Blood-transmission viruses will only<br>
-				spread through actual blood contact, meaning an injection of the virus would be necessary to spread it.<br><br>
-
-				"} + span_bold("Species") + {"<br>
-				Not all viruses are compatible with all species! This will list off what can be infected by a particular virus. This can be changed through splicing. In rare cases you will<br>
-				get a virus that has infected crewmembers but cannot infect your lab monkeys. In these cases, you will likely have to splice different species data to safely make a cure.<br><br>
-
-				"} + span_bold("Symptoms") + {"<br>
-				This lists what all the virus does, along with the strength of the symptoms and their aggressiveness. A full list of symptoms and their stages can be found below.<br><br>
-
-				<h2>Protection</h2>
-				First off, any good virologist needs to gear up!<br><br>
-				Your virology lab should have the following:
-				<ul>
-					<li>Two (2) Level-3 Bio Hoods</li>
-					<li>Two (2) Level-3 Bio Suits</li>
-					<li>Two (2) sets of sealed internals</li>
-					<li>One (1) box of sterile masks</li>
-					<li>One (1) box of latex gloves</li>
-				</ul><br>
-				"} + span_bold("Make sure to gear up appropriately and take precautions to not bring the virus out of the lab!") + {"<br><br>
-				What needs to be worn varies from race to race, as some species cannot be affected by a virus, but<br>
-				precautions should always be taken to prevent accidentally carrying the virus out of containment.<br><br>
-
-				<h2>Machinery</h2>
-				These are the types of machines that you will be expected to use in this department. Study them, know them, and make sure you use them correctly!<br><br>
-
-				"} + span_bold("Antibody Scanner") + {"<br>
-				A device similar to a health analyzer, when scanned over a patient it will tell you any present antibodies in their bloodstream.<br><br>
-
-				"} + span_bold("Pathogenic Isolator") + {"<br>
-				This device can be loaded with blood samples via a syringe. It will tell you if there is a present viral pathogen, and if so it can isolate the pathogen,<br>
-				producing a virus dish for further research. This is the primary means of creating virus dishes.<br><br>
-
-				"} + span_bold("Pathogenic Incubator") + {"<br>
-				One of the most important machines, you'll be sitting here a lot. Virus trays you produce will start small, and you will need to grow them to get anywhere.<br>
-				Load it with virus food (diluted milk, found in a wall mounted dispenser nearby) as well as a virus dish and turn it on. It will slowly grow the virus<br>
-				for analysis, splicing, or whatever other use you might find for it. It can also inject the virus into other chemicals (i.e. blood) which will allow you<br>
-				to artificially infect a blood sample to infect test subjects.<br><br>
-
-				Additionally, it can irradiate a virus dish to cause mutation. This randomly alters the syndromes, allowing you to collect new data.<br><br>
-
-				"} + span_bold("Disease Analyser") + {"<br>
-				Virus dishes may be placed into this machine after it has been incubated sufficiently. It will create a reading of the virus' symptoms, species targeted,<br>
-				associated antibodies, and so on. It will also update the disease into the digital database, allowing it to be detected via Medical HUD or health analyzer.<br><br>
-
-				"} + span_bold("Isolation Centrifuge") + {"<br>
-				Inserting a vial of blood into this machine will allow it to take a present pathogen or antibody, turning it into a pure virus or pure cure for your use.<br>
-				It will automatically detect if either are in the blood sample, so it is useful for determining if a sample is infected. The sample will be reusable if creating<br>
-				more of the virus, but will be expended upon creating antibodies.<br><br>
-
-				"} + span_bold("Disease Splicer") + {"<br>
-				As it's name implied, this machine is for splicing the disease symptoms and creating new viruses. Insert an analyzed virus sample to take a symptom which can<br>
-				then be saved on a GNA disk (created by the machine), or use an existing disk on the machine to load up a symptom and splice it in.<br><br>
-
-				<h2>Syndromes</h2>
-				While curing patients is the obvious side to virology, there's more you can do! For a variety of reasons you may wish to engineer your own virus through mutations<br>
-				and splicing. Keep in mind that infecting the whole station with a deadly virus is generally frowned upon in most societies, and even in an antagonistic role simply<br>
-				infecting everyone with a very deadly virus is not ideal.<br><br>
-
-				"} + span_bold("Obtaining a Sample") + {"<br>
-				The first step to making your own virus is to find a virus to start tinkering with. There are two ways of doing this: grabbing the pre-spawned virus dish from the<br>
-				freezer create in your laboratory, or taking a blood sample from an infected patient that you haven't cured yet and running it through the Pathogenic Isolator to<br>
-				produce a virus dish.<br><br>
-
-				In either case, you'll then need to incubate the virus in the Pathogenic Incubator until it is of sufficient size for you to work with, and ideally also run it<br>
-				through the Disease Analyzer to get an idea of what it does. This will also keep the rest of Medical from getting on your case about not giving them the ability to<br>
-				detect viral outbreaks without you, and will help prevent public lynchings if someone sneezes.<br><br>
-
-				Once that's all done, you're ready to start the real work.<br><br>
-
-				"} + span_bold("Obtaining a Sample") + {"<br>
-				Sometimes you just need to infect somebody. Usually, this is because you're doing some splicing work and want to make sure that you'll have some copies of a virus<br>
-				in reserve for future study. Fortunately, the process of deliberately infecting patients, as well as creating backups of your viruses, is actually very simple.<br><br>
-
-				If you have a virus dish and wish to infect a patient, place the dish into the "} + span_bold("Pathogenic Incubator") + {" along with a beaker full of blood. Ideally, this is the<br>
-				patient's (or test monkey's) blood, though anyone's will do in a pinch - just be aware of the possibility of blood rejection, and be ready to deal with it accordingly.<br>
-				The incubator can inject a sample of the virus into the blood, which you can then inject into the patient to infect them. Alternatively, once a blood sample is infected<br>
-				you may place it in either the "} + span_bold("Pathogenic Isolator") + {" or "} + span_bold("Isolation Centrifuge") + {" to make as many samples of that virus you need without destroying the sample.<br>
-				No infections necessary!<br><br>
-
-				"} + span_bold("Splicing") + {"<br>
-				To understand splicing, you must know that every virus has 4 GNA strands, each of which is tied to one of the syndromes that it can manifest. Each syndrome, and thus each<br>
-				strand, is ranked in order of its appearance when symptoms begin to manifest in a patient, and higher-ranked (and thus slower to appear) syndromes are likely to be more<br>
-				powerful than lower-ranked ones. (1) is the lowest, first symptom to manifest, and (4) is the highest, final symptom to manifest.<br><br>
-
-				The Disease Splicer will allow you to examine and manipulate a virus' GNA strands to create a virus with any syndromes that you want.<br><br>
-
-				The splicer has main three functions which allow you to modify viruses and define which GNA strands they contain. The first of these functions is the splicing function,<br>
-				which copies a GNA strand from an inserted virus tray to the disease splicer buffer. This is done by selecting the desired GNA strand under "Reverse Engineering".<br>
-				Doing so will destroy the virus tray in the process, so be sure that you have more samples of the virus on hand if you want to preserve it.<br><br>
-
-				The disease splicer’s second function is to copy whatever strand it has stored in its buffer to a disk the machine creates. These disks can be re-inserted into<br>
-				the disease splicer later, making their stored GNA strand immediately available for use. Unlike virus trays, disks can be reused without destroying them.<br><br>
-
-				The final function of the disease splicer is to copy over a GNA strand of its loaded virus dish with the corresponding GNA strand that is currently stored in<br>
-				its buffer. This effectively allows you to give a virus any set of symptoms you want, so long as it follows the rules of the ranking. A rank (1) symptom can fill<br>
-				any slot, while a (3) can only fill 3 and up, and a (4) can only be in the fourth slot.<br><br>
-
-				"} + span_bold("Mutating") + {"<br>
-				Sometimes you just don't have any of the symptoms you want. Fortunately, mutating a virus dish is very simple. Simply place a dish in the "} + span_bold("Pathogenic Incubator") + {"<br>
-				to get started and click 'add radiation'. This will fill up the radiation bar with each press. When the machine is on, this bar will slowly tick down as the radiation<br>
-				is applied to the sample. For any significant mutation the radiation should be over 500k, meaning at least half the bar. When a mutation occurs -- and multiple<br>
-				mutations can occur in a single sample -- there will be a ping from the machine. Once it's done growing and mutating, throw it into the analyzer and see what you got!<br><br>
-
-				With these functions in mind, the process in order for you to develop your own virus is as follows:
-				<ol>
-					<li>Create lots of virus sample dishes.</li>
-					<li>If the virus dishes you have already created don't contain the syndromes that you want in<br>
-					your custom virus, irradiate them in the Pathogenic Incubator until they do.</li>
-					<li>Create backup dishes of your new viruses.</li>
-					<li>Strip the GNA strands that you want from your virus dishes, saving each one onto a disk.</li>
-					<li>Load a new virus dish into the Disease Splicer.</li>
-					<li>Copy over the virus dish's GNA strands with your disks.</li>
-					<li>Once you have your final product, you can use the Pathogenic Incubator to create a beaker<br>
-					of blood containing the virus. Congratulations! You are now officially a bioweapon<br>
-					manufacturer.</li>
-				</ol>
-
-				<h2>Curing</h2>
-				Curing a virus is relatively simple, but the below will leave you without a sample to work with. If this is a concern, see 'obtaining a sample' above. Alternatively to<br>
-				the below, spacecillin can be used in a pinch to attempt to treat a virus if no virologist is present and someone decided to roll around in mucus. However this is not<br>
-				guaranteed to work, and can in fact simply make the virus more resistant to spacecillin.<br><br>
-
-				"} + span_bold("Quarantine") + {"<br>
-				If you or a crew member becomes infected by a virus, your first concern should be to isolate them as quickly as possible to prevent the disease from spreading. Ideally,<br>
-				this means getting the patient back to Virology and into a holding cell, but failing that, it's important to get them into an isolated room, shut the door, and keep anyone<br>
-				else from entering. It is also important to clean up any blood, vomit, or mucus left behind by the patient, as it may spread the virus as well.<br><br>
-
-				"} + span_bold("Antibodies") + {"<br>
-				Now that your patient is safely hidden away where they can't infect people without your permission, you want to cure them. The basic idea behind that is to get them to start<br>
-				synthesizing antibodies.<br><br>
-
-				Antibodies are produced by living organisms that have started to fight off a virus in their bloodstream. An organism that has produced antibodies is effectively<br>
-				immune to any virus that is weak to those antibodies, which are generally denoted by a short string of letters (say, "KM" or similar) to let you know which viruses they<br>
-				are effective against. Even better, once an organism has synthesized antibodies for itself, you can take a blood sample and use that to create more antibodies, which you<br>
-				can then inject into other people to cure the virus in them, or even to prevent them from catching it in the first place. And you can take blood samples from those people<br>
-				to make even more antibodies.<br><br>
-
-				The issue is that, most of the time, a patient's immune system is not powerful enough to create antibodies on its own (space plagues are nasty things), so you have to do that<br>
-				for them. You do that by injecting them with Radium.<br><br>
-
-				Since Radium is radioactive, this is obviously not something that you want to do to your actual patients. It'll cause major toxin damage when an antibody is<br>
-				made and quickly lead to organ failure. You get around this by using monkeys, which you can get from the box of monkey cubes very handily left on the desk in Virology for<br>
-				this very purpose.<br><br>
-
-				So the process of curing diseases is, really, quite simple. Find an infected patient. Make a monkey (ideally, strap this monkey to a bed in an isolation cell to make the<br>
-				rest of this process easier). Take a blood sample from the infected patient, then inject it into the monkey to infect the monkey. Inject the monkey with Radium. Use the antibody<br>
-				scanner on the monkey every few seconds until it says that the monkey has begun producing antibodies, then take a blood sample (or two or three or four) from the<br>
-				monkey. Put the blood sample(s) into a vial, then put the vial into the isolation centrifuge and isolate the antibodies. Voila: a bottle of virus cure. Inject it into as many<br>
-				people as you like, then throw the (likely dead) monkey into the disposals chute to eject its disease-ridden body into space and clean the isolation cell. Or, if you're on<br>
-				the ball and wish to be conservative with your limited monkey cubes, save the monkey, too.<br><br>
-
-				Congratulations! You have now cured a disease.<br><br>
-
-				The important thing to remember is that anyone injected with antibodies becomes a source of those antibodies for the future. You can take a sample of their blood<br>
-				and put it into the isolation centrifuge just like you did with the monkey's to produce more antibodies if you ever run out. For this reason, and because you might have<br>
-				gotten infected yourself in the process of synthesizing a cure, most Virologists will inject themselves with any antibodies they produce.<br><br>
-
-				<h2>Syndromes</h2>
-				Below are the possible syndromes of a virus and the stages they can appear at. A stage covers that stage and higher, so a stage 1 syndrome can appear at stage 4.<br>
-				A stage 4 syndrome, however, cannot appear any earlier than stage 4.<br><br>
-
-				<table>
-				<caption> "} + span_bold("Syndromes") + {" </caption>
-				<tr>
-				<th scope="col"> Stage</th>
-				<th scope="col"> Name</th>
-				<th scope="col" class="unsortable"> Effects
-				</th></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Sneezing </td>
-				<td> Makes the patient sneeze. "} + span_bold("Spreads airborne disease!") + {"
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Mucus Buildup </td>
-				<td> Makes the patient's throat fill with mucus.
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Salivary Gland Stimulation </td>
-				<td> Makes the patient drool. "} + span_bold("Spreads the disease!") + {"
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Involuntary Twitching </td>
-				<td> Makes the patient twitch.
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Headache </td>
-				<td> Gives the patient a headache.
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Mlemington's Syndrome </td>
-				<td> Makes the patient 'mlem' uncontrollably.
-				</td></tr>
-				<tr>
-				<td> 1 </td>
-				<td> Spyndrome </td>
-				<td> Makes the patient spin uncontrollably.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Involuntary Vocalization </td>
-				<td> Makes the patient scream.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Vomiting </td>
-				<td> Makes the patient vomit. "} + span_bold("Spreads the disease!") + {"
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Excessive Sleepiness </td>
-				<td> Makes the patient drowsy.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Narcolepsy </td>
-				<td> Makes the patient pass out at random.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Vision Loss </td>
-				<td> Causes partial blindness.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Severe Cough </td>
-				<td> Causes coughing. "} + span_bold("Spreads airborne disease!") + {"
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Digestive Inefficiency </td>
-				<td> Makes the patient always hungry.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Reduced Circulation </td>
-				<td> Makes the patient shiver.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Hair Loss </td>
-				<td> Causes the patient's hair to fall out.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Overactive Adrenal Gland </td>
-				<td> Makes the patient jittery, but also faster.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Tinnitus </td>
-				<td> Causes ringing in the patient's ears.
-				</td></tr>
-				<tr>
-				<td> 2 </td>
-				<td> Lingual Dissocation </td>
-				<td> Scrambles the patients language center of their brain.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Hyperacidity </td>
-				<td> Causes small amounts of toxin damage.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Nervous Motor Instability </td>
-				<td> Makes the patient shaky.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Pineal Gland Decalcification </td>
-				<td> Gives the patient telepathy.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Neurodegeneration </td>
-				<td> Causes brain damage.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Hallucination </td>
-				<td> Causes hallucinations.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Hearing Loss </td>
-				<td> A less severe hearing damage.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Topographical Cretinism </td>
-				<td> Makes the patient incapable of walking straight.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Uncontrolled Laughter </td>
-				<td> Causes the patient to laugh uncontrollably.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> DNA Degradation </td>
-				<td> Causes genetic damage.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Phantom Aches </td>
-				<td> Causes groaning.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Chemical Synthesis </td>
-				<td> Causes the synthesis of a certain chemical in the patient's bloodstream.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Genetic Chameleonism </td>
-				<td> Prevents the patient from experiencing organ rejection.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Mass Revectoring </td>
-				<td> Causes the patient to suddenly change size.
-				</td></tr>
-				<tr>
-				<td> 3 </td>
-				<td> Flipponov's Disease </td>
-				<td> Causes the patient to uncontrollably do a flip.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Gibbingtons </td>
-				<td> Gibs the patients slowly.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Radian's Syndrome </td>
-				<td> Irradiates the patient from the inside.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Deafness </td>
-				<td> Causes complete deafness.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Genome Regression </td>
-				<td> Turns the patient into the primitive form of their species.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Windpipe Contraction </td>
-				<td> Causes the patient to involuntarily hold their breath.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Autoimmune Response </td>
-				<td> Adds toxins to the patient's bloodstream.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Catastrophic DNA Degeneration </td>
-				<td> Causes genetic damage and scrambles the patient's genes.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Limb Paralysis </td>
-				<td> Temporary loss of use in the patient's individual arms and legs.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Organ Shutdown </td>
-				<td> Slowly causes internal organ damage at random.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Hyperaccelerated Aging </td>
-				<td> Ages the patient, causing external damage.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Brittle Bones </td>
-				<td> Causes bones to break more easily.
-				</td></tr>
-				<tr>
-				<td> 4 </td>
-				<td> Organic Ignition </td>
-				<td> Slowly causes the patient to burst into flames.
-				</td></tr></table>
-				<br>
-				</body>
-			</html>
-				"}
-
 
 // Chemical Refinery
-/obj/item/book/manual/chem_refinery
-	name = "Chemical Refinery Basic Operations"
-	icon_state ="bookrefinery"
-	item_state = "book15"
-	author = "Engineering Encyclopedia"
-	title = "Chemical Refinery Basic Operations"
-
-	dat = {"<html>
-				<head>
-					<style>
-					h1 {font-size: 18px; margin: 15px 0px 5px;}
-					h2 {font-size: 15px; margin: 15px 0px 5px;}
-					li {margin: 2px 0px 2px 15px;}
-					ul {margin: 5px; padding: 0px;}
-					ol {margin: 5px; padding: 0px 15px;}
-					body {font-size: 13px; font-family: Verdana;}
-					</style>
-				</head>
-				<body>
-					<h1>OPERATING MANUAL FOR MK 1 INDUSTRIAL REAGENT REFINERY EQUIPMENT</h1>
-					<br>
-					<h2>OPERATING PRINCIPLES</h2>
-					<p>The chemical refinery is not a single machine, but instead many machines connected together to perform the complex, multi-step, reactions needed for production of high value industrial reagents for export from the station.</p>
-					<p>Unlike a traditional chemistry department where reagents are created at small scales for local use; A chemical refinery is often dedicated to one or two types of reagents, produced at massive quantities. Each cargo train tanker will need to be filled full of a single reagent to be properly sold by cargo.</p>
-					<p>To achieve this, the refinery has many unique machines, each with a role to play. Multiple of the same type of machine will often be needed. As reagents often need many steps to filter and react them to their final forms.</p>
-					<br>
-					<h2>MACHINERY OVERVIEW</h2>
-					<p>In order of importance in refinery operations:</p>
-					<h3>Pipes:</h3>
-					<p>Pipes form the inexpensive backbone of reagent transfer in a refinery, and connect more complex modules of a refinery together. Pipes do not require power to transport reagents, but do so only in one direction. The red pipe marks an input connection from another machine. Arrows are also pressed into the hull of the pipe to indicate flow.</p>
-
-					<h3>Filters:</h3>
-					<p>Similar to pipes, a filter allows reagents to flow from one machine to the next. With a red pipe as input. Once reagents are present in a filter, one of them may be chosen. Once chosen the reagent will be filtered to the purple marked outlet on the filter's side. The filter will not move any reagents if no filtered reagent is selected. It can also be configured to filter out nothing, or everything, if the filter is being used as a way divert flow or purge upstream machinery.</p>
-
-					<h3>Hubs:</h3>
-					<p>Hubs are an automatic quick connect solution to pumping reagents from the refinery into cargo train tankers. Once a tanker is moved onto a hub's pad, it will begin filling or draining after a small delay. A hub's mode of operation depends entirely on if a machine's output points into it, or not. If a machine's output points into a hub, it will fill cargo tankers on the pad. If the hub connects to a machine's input instead, it will drain cargo tankers into that machine.</p>
-
-					<h3>Grinders:</h3>
-					<p>Solid materials such as metal sheets, ores, and plants may be ground down for use in the refinery. Though this method of reagent production is generally slower, and requires manual input. The grinder only has a single output.</p>
-
-					<h3>Vats:</h3>
-					<p>Vats are your primary reagent storage tanks. They hold large volumes of reagents. Like any part of the refinery, once reagents are flowing inside them, they can react with other reagents. Separation, filtering, and careful mixing is critical for the construction of a seamlessly operating refinery. Vats only have a single output, all other sides are considered inputs.</p>
-
-					<h3>Reactors:</h3>
-					<p>Reactors are the most complex machine in the refinery. It is capable of distilling reagents that require complex atmospheric conditions. A reactor only has a single output, all other sides are considered inputs. Reagents inside a reactor are separated into internal pressurized tanks, and only react during the machine's distillation cycle. The reactor will automatically shift between pumping and distilling once it detects chemical input. The results will often require filtering and reprocessing, as the input reagents are used to flush the reaction chamber each cycle.</p>
-					<p>Reactors are compatible with portable atmospherics pads, and may be anchored on top of one to automatically connect it to a gas network. The gas network will provide the specific pressure and temperature required for the reaction within the machine. Many reactions require specific conditions to progress, and some input reagents may have different reactions depending on temperature and gas composition. Consult a trained chemist for insights on enhancing your refinery layout.</p>
-
-					<h3>Sintering Furnaces:</h3>
-					<p>Sintering is the process of heating a material under high pressure, causing it to weld together into a cohesive form. Unfortunately, this can only be done with pure materials, as the correctly mixed ratios required for proper alloy production are not possible. Only base materials such as iron, gold, or silver may be formed. Though some reagents may produce other results. It is inadvisable to attempt sintering on flammable or explosive reagents.</p>
-
-					<h3>Pumps:</h3>
-					<p>Pumps allow for the high volume exchange of reagents from one machine to another, but they are also useful for their multiple hose connectors. Allowing you to pump reagents from any other hose connector equipped tool. With this feature, they can serve as the input connection for long distance fracking networks.</p>
-
-					<h3>Mixers:</h3>
-					<p>While not required for reagents to react together, a mixing vat will allow you to easily control the portion of reagents mixed. Mixers will take input from three directions, and output in the last direction. The mixing arm will stop at each input, and will not proceed until it has recieved the reagents.</p>
-					<p>Using a pump, the amount of reagents transfered can be configured much more finely compared to handling reactions in vats. A mixer will refuse to take inputs if it cannot fully empty itself on a complete rotation. The rotation direction may be swapped at any time.</p>
-
-					<h3>Fluid Pumps:</h3>
-					<p>While not directly a refinery machine, they serve a core function outside of the refinery. Fluid pumps will extract eroded ores from bodies of water near mineral rich deposits. Discussion of high value ores with an experienced miner is recommended. Ores must remain intact near a body of water to be collected by the pump.</p>
-					<p>Fluid pumps operate on an internal power cell, protected behind a water proof panel. A crowbar is handy for opening it. Hoses can be connected to a fluid pump, allowing it to connect to long distance tube networks.</p>
-					<p>Rarely, large cracks can be found underground, these complex networks of micro fractures can be pumped and drained repeatedly to expand them, and extract the dissolved ores deep within the ground. This process is described as fracking.</p>
-
-					<h3>Pump Relay:</h3>
-					<p>The location of external fluid pumps are often very far away from the chemical refinery they are destined for. Pump relays allow two input hoses, and one output hose. Active as a passive, no power required pump. Using the pressure of the other pumps at the head of the network. Pump relays may be spaced far apart, unlike refinery piping, saving crews time and expensive parts.</p>
-
-					<h3>Waste Processors:</h3>
-					<p>Many reagents have little use in huge quantities, such as water from a pumped river. This waste reagent may be disposed of quickly in a waste processor. Shredding it to an atomic level and dispersing it through nearby bluespace. Similar to what happens to opens dropped out of a shuttles bluespace shielding during flight.</p>
-
-					<br>
-					<h2>OPERATIONAL GOALS</h2>
-					<p>With the provided knowledge, anything is possible with the right reagents and machines. Reagents produced by the refinery are intended for sale from the station's cargo department. Reagents must be sold pure, and in a full cargo tanker. Each reagent has a different value and purpose on the market. For methods of reagent production, consult a trained chemist, or one of our trusted exonet partners; Such as BINGLE.</p>
-				</body>
-			</html>
-			"}
-
-
-/obj/item/book/manual/chemistry_guide
-	name = "Chemical Recipes and Refreshers"
-	desc = "A lengthy guide on the most commonly used chemicals on a modern orbital facility"
-	icon_state = "bookMedical"
-	icon = 'icons/obj/library.dmi'
-	author = "NanoTrasen"
-	title = "Chemical Recipes and Refreshers"
-	dat = {"
-				<head>
-				<style>
-				h1 {font-size: 18px; margin: 15px 0px 5px;}
-				h2 {font-size: 15px; margin: 15px 0px 5px;}
-				li {margin: 2px 0px 2px 15px;}
-				ul {margin: 5px; padding: 0px;}
-				ol {margin: 5px; padding: 0px 15px;}
-				body {font-size: 13px; font-family: Verdana;}
-				</style>
-				</head>
-				<body>
-				<h1>((https://wiki.chompstation13.net/index.php?title=Guide_to_Chemistry))</h1>
-			"}
 
 
 /obj/item/book/manual/standard_operating_procedure
@@ -1855,18 +1234,6 @@ CAPABILITIES(/obj/item/book/manual/standard_operating_procedure)
 
 
 
-/obj/item/book/manual/command_guide
-	wiki_frame_page = "Chain_of_Command"
-	name = "The Chain of Command"
-	desc = "A set of corporate guidelines outlining the entire command structure of NanoTrasen from top to bottom."
-	icon_state = "commandGuide"
-	icon = 'icons/obj/library.dmi'
-	author = "Jeremiah Acacius"
-	title = "Corporate Regulations"
-	
-
-CAPABILITIES(/obj/item/book/manual/command_guide)
-	derives(nameof(dat), PROC_REF(wiki_frame))
 
 
 
@@ -1914,7 +1281,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 		<h3>Tofu Creation:</h3>
 		Same as cheese, but with Soymilk!
 		<h3>Meatball Creation:</h3>
-		Mix Animal protein and Flour, to create Animal Protein grind down some Meat in the grinder, then remove the beaker and add Flour.
+		Mix 3 units of Animal Protein and 5 units of Flour with Universal Enzyme in the beaker (the enzyme is not used up): three meatballs pop out. To get Animal Protein, grind some Meat in the grinder.
 		<h3>Meat Uses:</h3>
 		Full pieces of Meat can be cut for Raw Cutlets, which can be cut once more to make Raw Bacon. Though be sure not to cut all of your meat, plenty of recipes need a full uncut piece!
 				<h2>Part 2: Putting It All Together</h2>
@@ -1922,15 +1289,15 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 		<h4>Warning: recipes are upscale able, so you can add multiple of the same ingredients in the same ratio to cook lots of food at once!</h4>
 		<h4>Warning: do not try and cook multiple recipes at once as it is very likely it will default to a different recipe or will just cook the one and just "grill, bake, etc." the rest of the ingredients.</h4>
 		<h2>Burgers:</h2>
-		<b>The cornerstone of basic food:</b> to prepare these, microwave a piece of Dough to get a bun and grab a piece of Meat. Open the Grill, remove the Rack, and add both Bun and Meat to the Rack. Then, place the Rack back into the Grill to cook and remove it once finished. If you feel fancy, you can add cheese afterwards for a cheeseburger.
+		<b>The cornerstone of basic food:</b> to prepare these, bake a piece of Dough with 1 unit of Salt in the Oven to get three buns, and grab a piece of Meat. Open the Grill, remove the Rack, and add both Bun and Meat to the Rack. Then, place the Rack back into the Grill to cook and remove it once finished. If you feel fancy, you can add cheese afterwards for a cheeseburger.
 		<h2>Meat Pie:</h2>
 		Flat Dough and Meat in an Oven Pan, same way you use the Grill; take the Pan out, put the ingredients in, and place it back to cook. Simple, but very good looking and tasty!
 		<h2>Burritos:</h2>
-		Burritos: A personal favorite due to flexibility of options: Use a Tortilla as a base for all of these. For a Chili one, add 2 Meatballs and 1 Space Spice (found near the Flour) to the Microwave; very simple and filling! Add a Cheese Wedge instead of the spice to make a queso burrito. For a Breakfast Wrap, add a whole Egg, Cooked Bacon (Raw Bacon cooked in the Microwave), and Cheese in with the Tortilla. For Vegan Burritos, just cook a Tortilla and Tofu together in the Microwave.
+		Burritos: A personal favorite due to flexibility of options: Use a Tortilla as a base for all of these. For a Chili one, add 2 Meatballs and 1 Space Spice (found near the Flour) to the Microwave; very simple and filling! For a queso burrito, use two Cheese Wedges and a Soybean from Botany with the Tortilla instead. For a Breakfast Wrap, add a whole Egg, Cooked Bacon (Raw Bacon cooked in the Microwave), and Cheese in with the Tortilla. For Vegan Burritos, just cook a Tortilla and Tofu together in the Microwave.
 		<h2>Tacos:</h2>
 		Use a tortilla then 1 cooked Cutlet, and a Cheese Wedge. Very easy to mass produce, great in a pinch!
 		<h2>Cheesy Nachos:</h2>
-		Tortilla, Cheese and 1 unit of Salt in the microwave, the perfect Finger Food!
+		First make chips: a Tortilla and 1 unit of Salt in the Microwave. Then Microwave the chips with a Cheese Wedge. The perfect Finger Food!
 		<h2>Spaghetti:</h2>
 		Without Tomato's from Botany it's not going to be the flashiest, but one can make Boiled Spaghetti with Spaghetti and Water in the Microwave. Kitsune Udon can be made with Spaghetti, Egg Yolk (crack egg in beaker then add to microwave), and Tofu. Spaghetti and Meatballs can be made by doing the Boiled Spaghetti Recipe and adding 2 Meatballs; adding 4 Meatballs into the initial mix makes Spesslaw. Lastly, Spaghetti, Milk, and Cheese in the Oven makes Macaroni and Cheese.
 		<h2>Steak:</h2>
@@ -1942,7 +1309,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 		<h2>Part 3: Final Notes</h2>
 		<p>These recipes only scratch the surface, but it's all things that can be done with what is pre-provided. If you have a partner in Botany, feel free to request more meat or any other supplies to try new recipes!</p>
 		<p>The Fryer, CondiMaster3000, and other nearby devices have been deliberately left out of this guide; as you get more advanced feel free to experiment with them, though be careful with the Fryer especially as it's the #1 source of fires for learning chefs, myself included. The one other machine that is worth understanding is the <b>Gibber</b> in the freezer room. If you are delivered fish or such they can be gibbed for extra Meat, though you may need to butcher the parts with a Knife afterwards to get usable Meat! Though if the meat is purple or comes from Koi or Spacecarp <b>do not directly serve it to crew!</b> It contains toxins that are better taken care of by other departments. </p>
-		<p>Some wonderful websites share recipes and tips for learning chefs on the Extranet! Look on your PDA or preferred device at https://wiki.vore-station.net/Guide_to_Food_and_Drink and https://vore-station.net/infodump/recipes_food.html for further tips, though do note the latter is more accurate in regard to recipes. Happy cooking!</p>
+		<p>Some wonderful websites share recipes and tips for learning chefs on the Extranet! Every dish has a page in the station wiki, with its appliance, ingredients and cooking time. Happy cooking!</p>
 		<h4>Pro Tips:</h4>
 		<h4>((The Food Bags in the Chef's Closet are great for moving a lot of food at once!))</h4>
 		<h4>((Stay out of the Freezer if you're Cold Blooded!))</h4>
@@ -1989,7 +1356,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				<h3>Baloon:</h3>
 				1 part Cream, 1 part Miss Blue Curacao
 				<h3>Gin and Tonic:</h3>
-				1 part Gin, 1 part Tonic
+				2 parts Gin, 1 part Tonic Water
 				<h3>Appletini:</h3>
 				2 parts Apple Juice, 1 part Vodka
 				<h1>Medium Alcohol</h1>
@@ -2003,10 +1370,12 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				1 part Berry Juice, 1 Part Lemon Juice, 3 parts Gin
 				<h3>Cold Front:</h3>
 				1 part Iced Coffee, 1 part Whiskey, 1 part Mint <b>(Allergy Warning: do not give to any species with less cold tolerance than Teshari, they will die if you do, if unsure do not serve)</b>
-				<h3>Cuba Libre (Often called Rum and Coke):</h3>
-				1 part Space Cola, 2 parts Rum.
+				<h3>Rum and Cola:</h3>
+				2 parts Rum, 1 part Space Cola.
+				<h3>Cuba Libre:</h3>
+				3 parts Rum and Cola, 1 part Lime Juice.
 				<h3>Negroni Sbagliato:</h3>
-				1 part Wine, 1 part Bermouth, 1 part Soda Water
+				1 part Red Wine, 1 part Vermouth, 1 part Soda Water
 				<h3>Slow Comfortable Screw Against the Wall (Stop giggling!):</h3>
 				3 parts Screwdriver, 1 part Rum, 1 part Whiskey, 1 part Gin
 				<h3>Space Bulldog:</h3>
@@ -2082,7 +1451,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				<h3>B-52:</h3>
 				1 part Irish Cream, 1 part Cognac, 1 part Kahlua
 				<h3>Long Island Iced Tea:</h3>
-				3 part Cuba Libre, 1 part Vodka, 1 part Gin, 1 part Tequila
+				3 parts Rum and Cola, 1 part Vodka, 1 part Gin, 1 part Tequila
 				<h3>Vodka Martini:</h3>
 				2 parts Vodka, 1 part Vermouth
 				<h3>Changeling Sting:</h3>
@@ -2098,8 +1467,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				<h3>Euphoria:</h3>
 				1 part Special Blend Whiskey, 2 part Cognac
 				<h3>Screaming Viking:</h3>
-				Vodka, Vermouth, Lime Juice, Rum, Gin, and Tonic
-				<h6>Good Luck figuring out the order and ratio :)</h6>
+				2 parts Classic Martini, 2 parts Vodka and Tonic, 1 part Lime Juice, 1 part Rum
 				<h3>Fire Punch:</h3>
 				1 part Sugar, 2 part Rum <b>(Technically the strongest thing you can make, but it metabolizes slowish so it's slightly less dangerous than some others)</b>
 
@@ -2115,15 +1483,15 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				<h3>Brown Star:</h3>
 				2 parts Orange Juice, 1 part Space Cola
 				<h3>Cafe Latte:</h3>
-				1 part Coffee, 1 part Milk
+				1 part Flat White Coffee, 1 part Milk
 				<h3>Coffee Milkshake:</h3>
 				1 part Milkshake, 1 part Coffee
 				<h3>Driver's Punch:</h3>
-				1 part Appleade, 1 part Orange Juice, 1 part Mint, 1 part Soda Water
+				2 parts Appleade, 1 part Orange Juice, 1 part Mint, 1 part Soda Water
 				<h3>Graveyard:</h3>
 				All 4 Sodas in your Soft Drink Dispenser in equal parts, haha it go woosh.
 				<h3>Grenadine Syrup:</h3>
-				10 parts berry juice, 5 parts Universal Enzyme <b>(Get Enzyme from Kitchen)</b>
+				10 parts Berry Juice with 5 parts Universal Enzyme added (the enzyme is not used up) <b>(Get Enzyme from Kitchen)</b>
 				<h3>Iced Coffee:</h3>
 				1 part Ice, 2 parts Coffee
 				<h3>Kira Special:</h3>
@@ -2136,7 +1504,7 @@ CAPABILITIES(/obj/item/book/manual/command_guide)
 				1 part Cream, 2 parts Ice, 2 parts Milk
 				<h3>Sweet Tea:</h3>
 				2 parts Ice Tea, 1 part Sugar
-				<p><b>Note:</b> There are many more drinks you can mix, these are just ones using resources you will almost always have available, the Extranet has good websites to check found here: https://wiki.vore-station.net/Guide_to_Food_and_Drink ass well as here: https://vore-station.net/infodump/recipes_drinks.html
+				<p><b>Note:</b> There are many more drinks you can mix, these are just ones using resources you will almost always have available, every drink has its own page and recipe in the station wiki
 
 				<h1>Part 1: The Basics</h1>
 				<p>First and foremost, making drinks is about understanding measurements. Drinks are measured in units a pint is 60 units, a half pint 30, and ratios of those units can create certain drinks.</p>

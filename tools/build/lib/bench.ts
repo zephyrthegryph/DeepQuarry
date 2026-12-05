@@ -30,7 +30,7 @@ export type RunIdentity = {
 };
 
 export function git(...args: string[]): string {
-  const result = spawnSync('git', args, { encoding: 'utf-8' });
+  const result = spawnSync('git', args, { windowsHide: true, encoding: 'utf-8' });
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
@@ -92,11 +92,11 @@ const MB = 1024 * 1024;
 // One long-lived PowerShell loop is far cheaper than spawning per sample.
 const WINDOWS_SAMPLER = `
 $ErrorActionPreference = 'SilentlyContinue'
-$p = Get-Process -Id ([int]$env:DQ_BENCH_PID)
+$p = Get-Process -Id ([int]$env:BENCH_PID)
 while ($p -and -not $p.HasExited) {
   $p.Refresh()
   Write-Output ("{0} {1} {2}" -f $p.PrivateMemorySize64, $p.WorkingSet64, $p.TotalProcessorTime.TotalSeconds)
-  Start-Sleep -Milliseconds ([int]$env:DQ_BENCH_INTERVAL_MS)
+  Start-Sleep -Milliseconds ([int]$env:BENCH_INTERVAL_MS)
 }
 `;
 
@@ -139,7 +139,7 @@ export class ProcessSampler {
         {
           stdio: ['ignore', 'pipe', 'ignore'],
           windowsHide: true,
-          env: { ...process.env, DQ_BENCH_PID: String(pid), DQ_BENCH_INTERVAL_MS: String(this.intervalMs) },
+          env: { ...process.env, BENCH_PID: String(pid), BENCH_INTERVAL_MS: String(this.intervalMs) },
         },
       );
       let buffer = '';
@@ -404,6 +404,11 @@ export const GATES: Gate[] = [
   { pattern: /^input_p99_ticks$/, label: 'input_p99 must not rise', rule: 'no_rise', absTolerance: 0.001 },
   // A behaviour whose slot started later than its max interval, per system and in total.
   { pattern: /(^|\.)breaches$/, label: 'breaches must not rise', rule: 'no_rise' },
+  // Idle stutter: the slowest 1 percent of idle ticks (percent of a tick) and the idle ticks over budget. p99 may
+  // not rise by more than a quarter and 8 points of a tick (the machine's own jitter sits below that); an overrun
+  // is a tick the clients felt, so the count may not rise beyond one.
+  { pattern: /^idle_tick_p99$/, label: 'idle_tick_p99 rose over 25%', rule: 'flag_pct', pct: 25, absTolerance: 8 },
+  { pattern: /^idle_overruns$/, label: 'idle_overruns must not rise', rule: 'no_rise', absTolerance: 1 },
   // A system's p99 ms per tick rising by more than a fifth is named.
   { pattern: /^system\..+\.p99_ms$/, label: 'system p99_ms rose over 20%', rule: 'flag_pct', pct: 20, absTolerance: 0.05 },
 ];
@@ -578,7 +583,7 @@ export class LoadSampler {
     } else {
       const sampleOnce = () => {
         try {
-          const psOut = spawnSync('ps', ['-eo', 'comm='], { encoding: 'utf-8' }).stdout ?? '';
+          const psOut = spawnSync('ps', ['-eo', 'comm='], { windowsHide: true, encoding: 'utf-8' }).stdout ?? '';
           const names = psOut.split(/\r?\n/).map((n) => n.trim().toLowerCase());
           const dd = names.filter((n) => n.includes('dreamdaemon')).length;
           const dmc = names.filter((n) => n === 'dm' || n === 'dreammaker').length;
@@ -652,7 +657,7 @@ export type ExclusiveLock = { release(): void };
 /** Acquires the exclusive bench lock, waiting out any other holder (including a stale one). */
 export async function acquireBenchExclusiveLock(maxHoldMs = 20 * 60 * 1000, pollMs = 5000): Promise<ExclusiveLock> {
   const dir = benchExclusiveLockDir();
-  // The lock dir's parent (e.g. DQ_BENCH_STORE) may not exist yet on a fresh
+  // The lock dir's parent (e.g. BENCH_STORE) may not exist yet on a fresh
   // machine/store -- create it up front so the mkdirSync below fails with
   // EEXIST (contended, the case we want to detect and wait out) rather than
   // ENOENT (missing parent, which looked identical to contention and would
@@ -700,7 +705,7 @@ export async function acquireBenchExclusiveLock(maxHoldMs = 20 * 60 * 1000, poll
  * the timeout elapses. Returns whether it drained.
  *
  * When this process is itself running inside a dd-slot.sh-held slot
- * (DQ_DD_SLOT_HELD=1, set by dd-slot.sh around "$@"), that slot's directory
+ * (DD_SLOT_HELD=1, set by dd-slot.sh around "$@"), that slot's directory
  * never looks empty -- it's occupied by the wrapper's own pid for the whole
  * invocation -- so waiting on it would just burn the full timeout every
  * time. dd-slot.sh already bounds machine-wide DreamDaemon concurrency in
@@ -708,7 +713,7 @@ export async function acquireBenchExclusiveLock(maxHoldMs = 20 * 60 * 1000, poll
  * happen.
  */
 export async function waitForDreamDaemonsToDrain(timeoutMs = 5 * 60 * 1000, pollMs = 5000, log: (msg: string) => void = () => {}): Promise<boolean> {
-  if (process.env.DQ_DD_SLOT_HELD === '1') return true;
+  if (process.env.DD_SLOT_HELD === '1') return true;
   const base = ddSlotBaseDir();
   const deadline = Date.now() + timeoutMs;
   let announced = false;
@@ -748,15 +753,15 @@ export const TEST_RUNS_DIR = 'data/test-runs';
 /**
  * Benchmark runs are per-worktree by default (data/ is gitignored and lives
  * inside each worktree), so a branch worktree has no access to a master
- * baseline unless it re-runs one itself. Setting DQ_BENCH_STORE to a
+ * baseline unless it re-runs one itself. Setting BENCH_STORE to a
  * directory outside any worktree (e.g. a sibling of the checkouts) turns
  * runs/, the exclusive-bench lock and the DreamDaemon slot directory it looks
  * for into shared, machine-wide state that every worktree on that machine can
- * read and write. Nothing here hardcodes a path — an unset DQ_BENCH_STORE
+ * read and write. Nothing here hardcodes a path — an unset BENCH_STORE
  * just falls back to the old per-worktree data/bench/runs behaviour.
  */
 export function benchStoreDir(): string | null {
-  return process.env.DQ_BENCH_STORE || null;
+  return process.env.BENCH_STORE || null;
 }
 
 export function benchRunsDir(): string {
@@ -766,7 +771,7 @@ export function benchRunsDir(): string {
 
 /** Where the `bench --exclusive` lock directory lives (see BenchExclusiveLock). */
 export function benchExclusiveLockDir(): string {
-  return process.env.DQ_BENCH_EXCLUSIVE_LOCK || path.join(benchStoreDir() || 'data/bench', '.dq-bench-exclusive');
+  return process.env.BENCH_EXCLUSIVE_LOCK || path.join(benchStoreDir() || 'data/bench', '.bench-exclusive');
 }
 
 /**
@@ -774,14 +779,14 @@ export function benchExclusiveLockDir(): string {
  * tools/ci/dd-slot.sh (and the scratchpad copy agents use) hand out as
  * `${base}1` .. `${base}5`. Configurable so the shared-store layout isn't
  * assumed; defaults to a sibling of the bench store so the default
- * DQ_BENCH_STORE=E:/projects/.dq-bench pairs with the slots agents already
- * use at E:/projects/.dq-dd-slot-N.
+ * BENCH_STORE=E:/projects/.bench pairs with the slots agents already
+ * use at E:/projects/.dd-slot-N.
  */
 export function ddSlotBaseDir(): string {
-  if (process.env.DQ_DD_SLOT_BASE) return process.env.DQ_DD_SLOT_BASE;
+  if (process.env.DD_SLOT_BASE) return process.env.DD_SLOT_BASE;
   const store = benchStoreDir();
   const parent = store ? path.dirname(store) : path.resolve('data/bench');
-  return path.join(parent, '.dq-dd-slot-');
+  return path.join(parent, '.dd-slot-');
 }
 
 export function listRuns(dir: string): string[] {
@@ -817,6 +822,18 @@ export function resolveRun(dir: string, ref: string): string {
 // ---------------------------------------------------------------------------
 // Baseline lookup: the master ancestor to compare a branch bench against.
 
+/**
+ * The ref a branch is measured against: `origin/master` when it exists, else `master`. A pool worktree's local `master`
+ * is whatever it was when the slot was made and is never advanced, so its merge-base with HEAD is an old commit that has
+ * no stored run (or a run from before the code under test existed); the lane branches off and merges `origin/master`.
+ */
+export function masterRef(): string {
+  for (const ref of ['origin/master', 'master']) {
+    if (git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`)) return ref;
+  }
+  return 'master';
+}
+
 export type BaselineLookup = { file: string; run: BenchRun; commit: string; isMergeBase: boolean };
 
 /**
@@ -828,7 +845,7 @@ export type BaselineLookup = { file: string; run: BenchRun; commit: string; isMe
  * was found within the walked history.
  */
 export function findBaselineRun(map: string, opts: { label?: string | null; historyDepth?: number } = {}): BaselineLookup | null {
-  const mergeBase = git('merge-base', 'HEAD', 'master');
+  const mergeBase = git('merge-base', 'HEAD', masterRef());
   if (!mergeBase) return null;
   const depth = opts.historyDepth ?? 1000;
   const ancestors = git('log', '--format=%H', `-${depth}`, mergeBase)

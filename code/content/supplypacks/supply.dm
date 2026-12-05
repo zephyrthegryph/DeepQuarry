@@ -71,7 +71,7 @@
 			/obj/item/clothing/suit/caution = 4,
 			/obj/item/storage/bag/trash,
 			/obj/item/lightreplacer,
-			/obj/item/reagent_containers/spray/cleaner,
+			VARIANT(/obj/item/reagent_containers/spray/cleaner),
 			/obj/item/reagent_containers/glass/rag,
 			/obj/item/grenade/chem_grenade/cleaner = 3,
 			/obj/item/vac_attachment,
@@ -86,7 +86,7 @@
 	name = "Shipping supplies"
 	desc = "Equipment and supplies needed for shipping supplies."
 	contains = list(
-				/obj/fiftyspawner/cardboard,
+				VARIANT(/obj/fiftyspawner/cardboard),
 				/obj/item/packageWrap = 4,
 				/obj/item/wrapping_paper = 2,
 				/obj/item/destTagger,
@@ -142,7 +142,7 @@
 			/obj/item/storage/backpack/satchel/eng,
 			/obj/item/clothing/suit/storage/hooded/wintercoat/miner,
 			/obj/item/radio/headset/miner,
-			/obj/item/clothing/under/rank/miner,
+			VARIANT(/obj/item/clothing/under/rank/miner),
 			/obj/item/clothing/gloves/black,
 			/obj/item/clothing/shoes/black,
 			/obj/item/analyzer,
@@ -221,7 +221,7 @@
 	cost=25
 	containertype = /obj/structure/closet/crate/secure/xion
 	containername = JOB_EXPLORER + " equipment"
-	access = ACCESS_EXPLORER //CHOMP explo keep
+	access = ACCESS_EXPLORER
 
 /datum/supply_pack/pilotgear
 	name= JOB_PILOT + " gear"
@@ -235,7 +235,7 @@
 					/obj/item/stack/marker_beacon/thirty,
 					/obj/item/gps/explorer,
 					/obj/item/clothing/gloves/fingerless,
-					/obj/item/cataloguer/compact, //CHOMP explo keep
+					/obj/item/cataloguer/compact,
 					/obj/item/clothing/suit/storage/toggle/bomber/pilot,
 					/obj/item/clothing/shoes/boots/winter/explorer,
 					/obj/item/flashlight,
@@ -303,10 +303,18 @@
 	containername = "Postal Service crate"
 
 
-/datum/supply_pack/supply/freezer
-	name = "Freezer crate"
-	desc = "An empty freezer for storing perishable items."
-	contains = list()
-	cost = 20
-	containertype = /obj/structure/closet/crate/freezer
-	containername = "Freezer crate"
+/datum/supply_pack/supply/salvage_lot
+	name = "Salvage lot"
+	desc = "An unsorted lot of scrap electronics, parts and odds and ends from decommissioned stations, sold as seen. Appraise it, resell it or break it down."
+	lot_table = /loot/cargo_lot/salvage
+	cost = 25
+	containertype = /obj/structure/closet/crate
+	containername = "Salvage lot crate"
+
+/datum/supply_pack/supply/surplus_lot
+	name = "Surplus freight lot"
+	desc = "Unclaimed general freight, sold unopened: boxes of whatever was in them, sundries and medicine. Appraise it, resell it or break it down."
+	lot_table = /loot/cargo_lot/surplus
+	cost = 15
+	containertype = /obj/structure/closet/crate
+	containername = "Surplus freight lot crate"

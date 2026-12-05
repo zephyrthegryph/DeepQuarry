@@ -88,7 +88,7 @@ The repaired `final10` trusted server completes initialization in **106.713
 seconds**, remains alive afterward, and is stopped after capture. Shared power
 errors remain. Playable-round and client-interaction parity are still unverified.
 
-Final artifact: `D:/opendream-diagnostic/deepquarry-final11.dmb`, SHA256
+Final artifact: `D:/opendream-diagnostic/fluffstation-final11.dmb`, SHA256
 `2DEF9A99D2B702907B0A88422060184C893DBD5AB2E5073AD57D41B998D38AB4`.
 All **62,318 emitted procedures** decode, with zero failures or reserved
 instructions. Both DMB and RSC round-trip byte for byte. Its final trusted
@@ -103,7 +103,7 @@ not establish clean runtime parity.
 ## Previous static integration — 2026-09-28
 
 The latest completed package gate passes **539 tests (447 core)**.
-The current `deepquarry-iteration3` checkpoint pairs all **59,465 procedures**:
+The current `fluffstation-iteration3` checkpoint pairs all **59,465 procedures**:
 **24,327 normalized matches**, **35,138 structural differences**, and no unmatched
 procedures. Maps match. One newly exposed metadata difference is under repair:
 the exporter's builtin list/client `.type` declarations must remain runtime
@@ -137,7 +137,7 @@ strict Clippy with warnings denied, and formatting checks. This includes authore
 and continue budget checks, frozen receivers used by `initial`/`issaved`, lazy
 multi-argument `pick`, and weighted Pick compilation-context regressions.
 
-The current `deepquarry-final` classified comparison against a fresh native
+The current `fluffstation-final` classified comparison against a fresh native
 compile pairs all **59,465 procedures**: **23,564 normalized matches** and
 **35,901 structural differences**, with no unmatched procedures. Metadata and
 maps have zero compared differences. All **62,318 emitted procedures** decode
@@ -186,7 +186,7 @@ limits prevent a claim of complete semantic equivalence.
 This section records an earlier snapshot. Artifact filenames have subsequently
 been reused; the active integration section above identifies current bytes.
 
-The `deepquarry-final` artifacts under `D:/opendream-diagnostic/` use the
+The `fluffstation-final` artifacts under `D:/opendream-diagnostic/` use the
 original game expressions and the current patched OpenDream exporter.
 All 59,982 exported procedures pass lowering. All 62,318 emitted procedure
 records decode and reassemble, every checked branch lands on an instruction
@@ -295,7 +295,7 @@ build. No DreamDaemon execution was used.
 
 ## After correctness fixes
 
-The latest translated artifact is D:/opendream-diagnostic/deepquarry-fixed-debug.dmb with its matching RSC. The full debug lowering audit passes all 59,982 exported procedures. All 373 package tests, Clippy with warnings denied, and the formatting check pass. All 62,318 emitted procedure records decode and reassemble without word changes.
+The latest translated artifact is D:/opendream-diagnostic/fluffstation-fixed-debug.dmb with its matching RSC. The full debug lowering audit passes all 59,982 exported procedures. All 373 package tests, Clippy with warnings denied, and the formatting check pass. All 62,318 emitted procedure records decode and reassemble without word changes.
 
 | Area | Latest result |
 | --- | --- |
@@ -396,8 +396,8 @@ differences and up to three differences for each differing bytecode pair.
 
 Artifacts from this run:
 
-- Native: `D:\dmb-matched-reference-0996c651\deepquarry-static-ref.dmb`
-- Translated: `D:\opendream-diagnostic\deepquarry-translated.dmb`
+- Native: `D:\dmb-matched-reference-0996c651\fluffstation-static-ref.dmb`
+- Translated: `D:\opendream-diagnostic\fluffstation-translated.dmb`
 - Summary: `D:\opendream-diagnostic\output-parity-summary.txt`
 - Detailed differences: `D:\opendream-diagnostic\output-parity.ndjson`
 

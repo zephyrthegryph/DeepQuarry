@@ -9,7 +9,7 @@ GLOBAL_PROTECT(AdminProcCallHandler)
 	name = "ProcCall Handler"
 	desc = "If you are seeing this, tell a coder."
 
-	var/list/callers = list() // ALLOW(instance_list): one instance (GLOB.AdminProcCallHandler), so one list
+	var/list/callers = list()
 
 	invisibility = INVISIBILITY_ABSTRACT
 	density = FALSE
@@ -130,7 +130,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 		return ASK_STOP
 	var/datum/target = value["value"]
 	if(!istype(target))
-		to_chat(src, span_danger("Invalid target."), confidential = TRUE)
+		to_chat(src, span_danger("Invalid target."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return ASK_STOP
 	asked.targetselected = TRUE
 	asked.put("target_w", rerun_wrap(target))
@@ -286,7 +286,7 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 
 	GLOB.LastAdminCalledProc = procname
 	if(target != GLOBAL_PROC)
-		GLOB.LastAdminCalledTargetRef = ref_token(target)
+		GLOB.LastAdminCalledTargetRef = handle_of(target)
 
 	if(!is_remote_handler)
 		GLOB.AdminProcCaller = user_identifier //if this runtimes, too bad for you

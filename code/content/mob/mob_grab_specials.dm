@@ -41,6 +41,10 @@
 		to_chat(user, span_warning("You find [E.get_wounds_desc()]"))
 	else
 		to_chat(user, span_notice("You find no visible wounds."))
+	var/list/open_lines = surgical_inspection_lines(H, E)
+	if(length(open_lines))
+		to_chat(user, span_notice(jointext(open_lines, "<br>")))
+		log_game("SURGERY: [key_name(user)] inspected the open [E] of [key_name(H)]: [length(open_lines) - 1] lines")
 	inspect_bones(H, user, target_zone, E)
 
 /obj/item/grab/proc/inspect_bones(mob/living/carbon/human/H, mob/user, target_zone, obj/item/organ/external/E)
@@ -133,7 +137,7 @@
 	if(appendicitis)
 		var/pain_check = (H.stat && (H.can_feel_pain() || H.synth_cosmetic_pain) && H.analgesia < 60)
 		if(pain_check) //They can feel pain.
-			to_chat(user, span_danger("[H] jolts when you let go of their [E.name], indicating appendicitis!"))
+			to_chat(user, span_danger("[H] jolts when you let go of their [E.name], indicating appendicitis!"), type = MESSAGE_TYPE_INFO)
 			H.custom_pain("You feel pure agony as [user] pushes down on your [E.name]!", 200)
 
 /obj/item/grab/proc/inspect_skin_failed(datum/act/op/A)
@@ -172,14 +176,14 @@
 		bad = 1
 	else if(E.germ_level > INFECTION_LEVEL_ONE)
 		if(E.germ_level > INFECTION_LEVEL_TWO)
-			to_chat(user, span_danger("[H]'s [E.name] shows signs of a severe infection!"))
+			to_chat(user, span_danger("[H]'s [E.name] shows signs of a severe infection!"), type = MESSAGE_TYPE_INFO)
 			bad = 1
 		else
 			to_chat(user, span_warning("[H] shows signs of infection in the [E.name]."))
 			bad = 1
 	for(var/datum/affliction/wound/W as anything in E.get_wounds())
 		if(W.internal)
-			to_chat(user, span_danger("You find a large, swelling hematoma in the skin")) //INTERNAL BLEEDING, BE VERY AFRAID.
+			to_chat(user, span_danger("You find a large, swelling hematoma in the skin"), type = MESSAGE_TYPE_INFO) //INTERNAL BLEEDING, BE VERY AFRAID.
 			break
 	if(!bad)
 		to_chat(user, span_notice("[H]'s skin is normal."))
@@ -227,10 +231,10 @@
 		return
 	for(var/obj/item/protection in list(target.get_equipped_item(SLOT_ID_HEAD), target.get_equipped_item(SLOT_ID_MASK), target.get_equipped_item(SLOT_ID_EYES)))
 		if(protection && (worn_of(protection).covers & EYES))
-			to_chat(attacker, span_danger("You're going to need to remove the eye covering first."))
+			to_chat(attacker, span_danger("You're going to need to remove the eye covering first."), type = MESSAGE_TYPE_WARNING)
 			return
 	if(!target.has_eyes())
-		to_chat(attacker, span_danger("You cannot locate any eyes on [target]!"))
+		to_chat(attacker, span_danger("You cannot locate any eyes on [target]!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	add_attack_logs(attacker,target,"Eye gouge using grab")

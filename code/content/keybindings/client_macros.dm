@@ -16,14 +16,14 @@
 /// What the player bound right-click to.
 /client/proc/right_click_binding()
 	var/binding = prefs?.right_click_binding
-	return (binding in RIGHT_CLICK_BINDINGS) ? binding : INPUT_ACTION_MENU
+	return (binding in RIGHT_CLICK_BINDINGS) ? binding : INPUT_ACTION_NONE
 
 /**
  * The winset() calls that put `macros` into the skin's macro set, replacing the
  * `old_count` elements made last time: a list of list(control id, params).
  *
  * A macro element is created by naming it as winset()'s control argument with a
- * `parent` param. The single null-control form ("dqkb1.parent=default") only sets
+ * `parent` param. The single null-control form ("kb1.parent=default") only sets
  * params of controls that already exist, so it never created the macros and every
  * key fell through to the client (keys did nothing and the client beeped).
  */
@@ -53,8 +53,8 @@
 	var/list/overrides = keybinding_overrides()
 	var/list/macros = keybinding_macros(profile, overrides)
 
-	// Right-click always reaches the router: Menu opens the interaction menu,
-	// which replaces BYOND's native verb popup.
+	// Right-click always reaches the input layer (BYOND's native verb popup stays off): a container opens on it, and anything else does what the
+	// player bound right-click to (nothing by default).
 	for(var/list/call_args as anything in keybinding_winset_calls(macros, keybind_macro_count))
 		winset(src, call_args[1], call_args[2])
 
@@ -71,27 +71,3 @@
 			rel_clear(mob, nameof(/mob::hovered_atom_view))
 		clear_screentip()
 
-/// Lists the current bindings in chat. Replaces the old hand-written hotkey help.
-/client/verb/hotkeys_help()
-	set name = "hotkeys-help"
-	set category = VERB_CAT_OOC_RESOURCES
-
-	var/profile = mob?.keybind_profile() || KEYBIND_PROFILE_DEFAULT
-	var/list/overrides = keybinding_overrides()
-	var/list/lines = list("<b>Your keybindings</b> ([profile == KEYBIND_PROFILE_ROBOT ? "cyborg" : "default"]). Change them with the Keybindings verb.")
-	var/last_category
-	for(var/id in GLOB.keybindings)
-		var/datum/keybinding/binding = GLOB.keybindings[id]
-		if(binding.category == KEYBIND_CAT_ADMIN && !check_rights_for(src, R_HOLDER))
-			continue
-		var/list/keys = keybinding_keys(binding, profile, overrides)
-		if(!length(keys))
-			continue
-		if(binding.category != last_category)
-			last_category = binding.category
-			lines += "<b>[last_category]</b>"
-		lines += "\t[jointext(keys, ", ")] = [binding.name]"
-	lines += "<b>Mouse</b>"
-	lines += "\tClick = use; Shift+Click = examine; Alt+Click = alternate; Ctrl+Click = pull"
-	lines += "\tRight-click = [right_click_binding() == INPUT_ACTION_MENU ? "menu" : "alternate"]"
-	to_chat(src, span_purple(jointext(lines, "\n")))

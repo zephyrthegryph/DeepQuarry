@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/material/star)
 
 /obj/item/material/star/throw_impact(atom/hit_atom)
 	..()
-	if(dq_material_radioactivity(material) > 0 && isliving(hit_atom)) // radioactivity is a component now.
+	if(material_radioactivity(material) > 0 && isliving(hit_atom)) // radioactivity is a component now.
 		var/mob/living/M = hit_atom
 		M.injure(INJURY_RADIATION, rand(20,40), source = src)
 

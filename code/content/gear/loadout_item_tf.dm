@@ -1,5 +1,5 @@
 // file modified by multiple recent fork commits:
-//   - fd3e36a673 (DeepQuarry preferences + loadout rewrite): Bay preference_setup framework deleted; /datum/gear loadout catalog relocated from code/modules/client/preference_setup/loadout/ to code/datums/gear/.
+//   - fd3e36a673 (FluffStation preferences + loadout rewrite): Bay preference_setup framework deleted; /datum/gear loadout catalog relocated from code/modules/client/preference_setup/loadout/ to code/datums/gear/.
 //   - cc0126f33e (polymorphic gear_tweak inline dispatch): /datum/gear_tweak gained get_inline_choices() + validate_inline_value() virtual procs; subtypes override them instead of the loadout editor doing istype chains.
 // Per-line archaeology lives in those commits; this header marker
 // is here so an upstream merge knows to investigate.
@@ -55,7 +55,7 @@
 		I.item_tf_spawnpoint_set()
 	else if(metadata["state"] == "Only Specific Players")
 		I.item_tf_spawnpoint_set()
-		sparse_set(I, ckeys_allowed_itemspawn, metadata["valid"])
+		STATE_SET(I, item_misc, ckeys_allowed_itemspawn, metadata["valid"])
 
 // React inline-edit accepts a boolean: TRUE -> "Anyone" with empty valid list,
 // FALSE -> "Not Enabled". The per-ckey gating (Only Specific Players) needs the

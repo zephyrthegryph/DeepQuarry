@@ -30,18 +30,22 @@
 	var/list/virtual
 	/// stat id ("[id]") -> TRUE while the stat waits in the marked queue.
 	var/list/marked
+	/// "[stat id]" -> the stat def whose settle the running init frame queued for this entity (stat_settle_defer()); null with nothing queued.
+	var/list/pending
 	/// A stat's map-edited constant: "[id]" -> the value the var held when the entity initialized, when it differed from the type's.
 	var/list/constants
 	/// TRUE once the entity's stats have been computed silently at init.
 	var/inited = FALSE
-	/// contributes_to entries: "[serial]" -> the entity currently holding this entity's contribution.
+	/// contributes_to entries: "[serial]" -> the slot of the entity currently holding this entity's contribution.
 	var/list/ct_targets
-	/// The entities holding rows that name this datum as their source (so its deletion can release them).
+	/// The slots of the entities holding rows that name this datum as their source (so its deletion can release them; slot_datums() reads them back).
 	var/list/held_on
 	/// Hop readers naming this datum through a single-valued relation: rel var -> the readers (the reverse of what the readers' relation vars name).
 	var/list/hop_in
-	/// What this datum's own hop relations name now: rel var -> target, so a change finds the list to leave.
+	/// What this datum's own hop relations name now: rel var -> the target's slot, so a change finds the list to leave.
 	var/list/hop_targets
+	/// clock (as text) -> the expiry its stat_expiry timer is armed for (stat_expiry_arm()).
+	var/list/expiry_armed
 
 /datum/rx_state
 	/// The stat layer's record, or null.
@@ -125,6 +129,9 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 	var/problem = stat_hold_refusal(E, def, source, value, lasts, clock, override, key)
 	if(!problem && override && def.rule == STAT_RULE_SET)
 		problem = "a SET stat has no override: grant or revoke instead"
+	// An untimed hold that outlives its source would have no source, no end and nothing release() can name once the source dies.
+	if(!problem && outlives_source && isnull(lasts) && isnull(until))
+		problem = "outlives_source = TRUE needs lasts = or until =: an untimed hold that outlived its source could never be released"
 	if(problem)
 		declare_report("hold([E?.type], [def ? def.name : stat]): [problem]")
 		return null
@@ -160,7 +167,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 		stat_rows_add(rec, row)
 		if(isdatum(source))
 			var/datum/stat_record/src_rec = stat_record_of(source)
-			LAZYOR(src_rec.held_on, E)
+			LAZYOR(src_rec.held_on, SLOT(E))
 	if(expires)
 		stat_expiry_reschedule(E)
 	TEST_REC_DELTA(E, "hold:[def.name]", null, value)
@@ -298,7 +305,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 		stat_settle_def(E, def)
 	return removed
 
-/// Releases everything one source holds on E. A source holding more than HOLD_RELEASE_BATCH holds releases in slices (stat_release_slice, phase G).
+/// Releases everything one source holds on E, all at once: the slicing this once did left the rest held (its drain was deleted with the subsystems).
 /proc/release_all(datum/E, source)
 	var/datum/stat_record/rec = E?.rx?.stats
 	if(!rec?.holds)
@@ -309,11 +316,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 			mine += list(row)
 	if(!length(mine))
 		return 0
-	var/list/to_release = mine
-	if(length(mine) > HOLD_RELEASE_BATCH)
-		to_release = mine.Copy(1, HOLD_RELEASE_BATCH + 1)
-		stat_release_queue_add(E, source)
-	return stat_release_rows(E, rec, to_release)
+	return stat_release_rows(E, rec, mine)
 
 /// Removes rows and settles each stat they touched once.
 /proc/stat_release_rows(datum/E, datum/stat_record/rec, list/rows)
@@ -326,14 +329,6 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 	stat_expiry_reschedule(E)
 	stat_settle(E, touched)
 	return length(rows)
-
-GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for their next slice
-
-/proc/stat_release_queue_add(datum/E, source)
-	for(var/list/pending as anything in GLOB.stat_release_queue)
-		if(pending[1] == E && pending[2] == source)
-			return
-	GLOB.stat_release_queue += list(list(E, source))
 
 /// Takes one row out of the record, and its source's index of where it holds.
 /proc/stat_hold_remove(datum/E, datum/stat_record/rec, list/row)
@@ -360,7 +355,7 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 					still = TRUE
 					break
 			if(!still)
-				src_rec.held_on -= E
+				src_rec.held_on -= SLOT_KNOWN(E)
 				if(!length(src_rec.held_on))
 					src_rec.held_on = null
 	if(row[H_STAT] == HOLD_STANDING)
@@ -412,24 +407,48 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 
 // ---- expiry ----
 
-/// The entity's next deadline is one timer per clock. Arms it for the earliest hold that has one.
-/proc/stat_expiry_reschedule(datum/E)
+/// The entity's next deadline is one timer per clock. Arms it for the earliest hold that has one. The expiry each timer is armed for is kept on the
+/// record, so a hold that lands after the earliest one (the usual case) or a release of another row touches no timer: only a changed earliest expiry
+/// (or none left) re-arms or cancels. `rearm` forces every timer to be set again (a clock rate moved under it).
+/proc/stat_expiry_reschedule(datum/E, rearm = FALSE)
 	var/datum/stat_record/rec = E.rx?.stats
-	var/list/earliest = list() // clock -> remaining
+	var/world_at
+	var/own_at
+	var/bio_at
 	for(var/list/row as anything in rec?.holds)
-		if(!row[H_EXPIRES])
+		var/at = row[H_EXPIRES]
+		if(!at)
 			continue
-		var/clock = row[H_CLOCK]
-		var/remaining = max(row[H_EXPIRES] - stat_clock_now(E, clock), 1)
-		if(isnull(earliest["[clock]"]) || remaining < earliest["[clock]"])
-			earliest["[clock]"] = remaining
-	for(var/clock in list(HOLD_CLOCK_WORLD, HOLD_CLOCK_OWN, HOLD_CLOCK_BIO))
-		var/key = "stat_expiry:[clock]"
-		var/remaining = earliest["[clock]"]
-		if(isnull(remaining))
+		switch(row[H_CLOCK])
+			if(HOLD_CLOCK_WORLD)
+				if(isnull(world_at) || at < world_at)
+					world_at = at
+			if(HOLD_CLOCK_OWN)
+				if(isnull(own_at) || at < own_at)
+					own_at = at
+			if(HOLD_CLOCK_BIO)
+				if(isnull(bio_at) || at < bio_at)
+					bio_at = at
+	stat_expiry_arm(E, rec, HOLD_CLOCK_WORLD, world_at, rearm)
+	stat_expiry_arm(E, rec, HOLD_CLOCK_OWN, own_at, rearm)
+	stat_expiry_arm(E, rec, HOLD_CLOCK_BIO, bio_at, rearm)
+
+/// The timer of `clock` on E, set for the earliest expiry `at` (null: no timed hold on that clock) unless it is armed for that expiry already.
+/proc/stat_expiry_arm(datum/E, datum/stat_record/rec, clock, at, rearm)
+	var/key = "stat_expiry:[clock]"
+	var/armed = rec?.expiry_armed?["[clock]"]
+	if(isnull(at))
+		if(!isnull(armed) || rearm)
 			cancel_after(E, key)
-		else
-			after(E, remaining, GLOBAL_PROC_REF(stat_expire), key = key, clock = (clock == HOLD_CLOCK_WORLD ? CLOCK_WORLD : CLOCK_OWN), with = list(E, clock), keeps_dead = TRUE)
+			if(rec?.expiry_armed)
+				rec.expiry_armed -= "[clock]"
+		return
+	if(!rearm && armed == at)
+		return
+	var/remaining = max(at - stat_clock_now(E, clock), 1)
+	after(E, remaining, GLOBAL_PROC_REF(stat_expire), key = key, clock = (clock == HOLD_CLOCK_WORLD ? CLOCK_WORLD : CLOCK_OWN), with = list(E, clock), keeps_dead = TRUE)
+	if(rec)
+		LAZYSET(rec.expiry_armed, "[clock]", at)
 
 /// A deadline fired: every hold of that clock that is due ends, and its stats settle.
 /proc/stat_expire(datum/E, clock)
@@ -438,6 +457,8 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 	var/datum/stat_record/rec = E.rx?.stats
 	if(!rec?.holds)
 		return
+	if(rec.expiry_armed) // this timer has fired: nothing is armed on the clock until the reschedule below sets it again
+		rec.expiry_armed -= "[clock]"
 	var/now = stat_clock_now(E, clock)
 	var/list/due = list()
 	for(var/list/row as anything in rec.holds)
@@ -450,13 +471,23 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 
 // ---- teardown ----
 
+/// Takes a destroyed entity out of the reader sets of the systems it reads through a SYSTEM_ACCESSOR (the sets hold a strong ref).
+/proc/stat_sys_forget(datum/E)
+	var/datum/stat_type_info/I = stat_type_of(E)
+	if(!I)
+		return
+	for(var/datum/stat_hop/sys as anything in I.hops["sys"])
+		var/list/readers = GLOB.stat_sys_index[sys.system]
+		if(readers)
+			readers -= E
+
 /// The destroy transaction's call for a dying datum, as a source and as a holder. As a source: every hold it keeps on any
 /// entity ends, unless it was placed with outlives_source = TRUE (its source is then forgotten). As a holder: its rows go, and the sources' indexes forget it.
 /proc/stat_sources_teardown(datum/D)
 	var/datum/stat_record/rec = D.rx?.stats
 	if(!rec)
 		return
-	for(var/datum/target as anything in rec.held_on?.Copy())
+	for(var/datum/target as anything in slot_datums(rec.held_on))
 		if(QDELETED(target))
 			continue
 		var/datum/stat_record/trec = target.rx?.stats
@@ -474,6 +505,7 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 		if(length(gone))
 			stat_release_rows(target, trec, gone)
 	rec.held_on = null
+	stat_sys_forget(D)
 	stat_hop_teardown(D, rec)
 	// As a holder.
 	for(var/list/row as anything in rec.holds)
@@ -482,7 +514,7 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 			var/datum/src_datum = source
 			var/datum/stat_record/src_rec = src_datum.rx?.stats
 			if(src_rec?.held_on)
-				src_rec.held_on -= D
+				src_rec.held_on -= SLOT_KNOWN(D)
 	rec.holds = null
 	rec.by_stat = null
 	rec.sum_cache = null

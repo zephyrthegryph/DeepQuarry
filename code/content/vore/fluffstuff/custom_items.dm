@@ -498,12 +498,12 @@ CAPABILITIES(/obj/item/clothing/suit/armor/vest/wolftaur/serdy)
 	valid_accessory_slots = (ACCESSORY_SLOT_HELM_C)
 	restricted_accessory_slots = (ACCESSORY_SLOT_HELM_C)
 	flags = THICKMATERIAL
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"
 	icon_override = 'icons/vore/custom_clothes_vr.dmi'
 	w_class = ITEMSIZE_NORMAL
 	ear_protection = 1
 
 CAPABILITIES(/obj/item/clothing/head/serdyhelmet)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	configure(item_protection(min_cold = HELMET_MIN_COLD_PROTECTION_TEMPERATURE, max_heat = HELMET_MAX_HEAT_PROTECTION_TEMPERATURE, siemens = 0.7))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HELM))
 
@@ -529,7 +529,7 @@ CAPABILITIES(/obj/item/clothing/head/serdyhelmet)
 
 CAPABILITIES(/obj/item/clothing/suit/fluff/purp_robes)
 	configure(item_worn(hides = HIDEJUMPSUIT|HIDETIE|HIDEHOLSTER))
-	op("purp_robes_toggle_verb", menu(), label("Toggle coat buttons"), needs(carried()), then(PROC_REF(purp_robes_toggle_verb)))
+	op("purp_robes_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(purp_robes_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
 /obj/item/clothing/suit/fluff/purp_robes/proc/purp_robes_toggle_verb(datum/act/op/A)
@@ -677,8 +677,8 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 	icon_state = "khlifebox"
 	desc = "This case can only hold the VM-LC91-1 and a manual."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 2
-	max_storage_space = ITEMSIZE_COST_SMALL * 2
+	grid_w = 2
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
 
 
@@ -848,7 +848,7 @@ CAPABILITIES(/obj/item/clothing/accessory/flops)
 
 /obj/item/clothing/accessory/badge/holo/detective/ruda/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	act_message(user, M, MSG_SELF(span_danger("You invade %T%'s personal space, thrusting [src] into their face with an insistent huff.")), \
-		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face with an insistent huff.")))
+		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face with an insistent huff.")), chat_type = MESSAGE_TYPE_INFO)
 	user.do_attack_animation(M)
 	user.setClickCooldown(DEFAULT_QUICK_COOLDOWN) //to prevent spam
 	return ITEM_INTERACT_SUCCESS
@@ -1024,7 +1024,8 @@ CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 	item_icons = list(slot_back_str = 'icons/vore/custom_clothes_mob.dmi', slot_l_hand_str = 'icons/vore/custom_items_left_hand_vr.dmi', slot_r_hand_str = 'icons/vore/custom_items_right_hand_vr.dmi')
 
 	w_class = ITEMSIZE_HUGE
-	max_storage_space = 16
+	grid_w = 3
+	grid_h = 3
 
 
 CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
@@ -1075,7 +1076,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	if (active)
 		if (CLUMSY_HARM_CHANCE(user))
 			act_message(user, src, MSG_SELF(span_danger("You accidentally cut yourself with %T%.")), \
-				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")))
+				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")), chat_type = MESSAGE_TYPE_WARNING)
 			user.injure(INJURY_CUT, 5, source = src)
 			user.injure(INJURY_BURN, 5, source = src)
 		deactivate(user)
@@ -1216,7 +1217,6 @@ CAPABILITIES(/obj/item/clothing/glasses/welding/tiemgogs)
 	suit_type = "probably not magical"
 	icon_state = "nikkicape"
 	w_class = ITEMSIZE_SMALL // It is after all only a necklace
-	armor_spec = "" // this isn't armor, it's a dorky frickin cape
 	offline_slowdown = 0
 	offline_vision_restriction = 0
 	chest_type = /obj/item/clothing/suit/fluff/nikki
@@ -1230,6 +1230,7 @@ CAPABILITIES(/obj/item/clothing/glasses/welding/tiemgogs)
 
 
 CAPABILITIES(/obj/item/rig/nikki)
+	configure(atom_rules(armor_spec = ""))
 	configure(item_worn(worn_factors = TRAIT_NONE))
 	extend(/datum/act/equip, needs(req_wearer_ckey("ryumi", because = MSG(custom_items/the_necklace_never_quite_gets))))
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS, POCKET_STORAGE))
@@ -1323,7 +1324,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/glass2/fluff/claraflask)
 	desc = "A SkyTron 3000 cigarette case with no additional functions. The buttons and CRT monitor are completely for show and have no functions. Seriously. "
 	icon_state = "charlotte"
 	icon = 'icons/vore/custom_items_vr.dmi'
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 	icon_type = "charlotte"
 	open_state = "charlotte0"
 	closed_state = "charlotte"
@@ -1385,7 +1387,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette
 
 /// Its knife and vial loops, with a knife and a vial in them (setup()).
 /obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette/proc/stock_loops()
-	hold.max_storage_space = ITEMSIZE_COST_SMALL * 2
+	hold.size_grid_for(2, ITEMSIZE_SMALL)
 	var/static/list/holds = list(/obj/item/material/knife, /obj/item/reagent_containers/glass/bottle)
 	hold.restrict_hold(holds)
 

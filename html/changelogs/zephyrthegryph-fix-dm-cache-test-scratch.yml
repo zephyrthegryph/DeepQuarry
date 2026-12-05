@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "check_test_scratch no longer flags the machine cache root convention in dm-cache; it gained a selftest"

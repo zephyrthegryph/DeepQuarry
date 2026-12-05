@@ -1,7 +1,7 @@
 # Balance baseline
 
 Reference numbers from the medical and combat balance harness
-(`code/modules/balance/`), run on 2026-09-23 against master `9c9626a0c3` on the
+(`code/tests/balance/`), run on 2026-09-23 against master `9c9626a0c3` on the
 unit-test map (`virgo_minitest`), BYOND 516.1687. The harness changes nothing; it
 measures. Run it before and after a balance change:
 
@@ -10,7 +10,7 @@ tools/build/build.sh balance                       # every scenario; stored in d
 tools/build/build.sh balance --arg=scenarios=ttk   # a subset
 tools/build/build.sh balance-compare               # previous run against the latest
 tools/build/build.sh balance-compare --base=<run> --head=<run> --threshold=5
-bash tools/dq_focused_test.sh /datum/unit_test/dq_balance_harness   # the same run as a test
+bash tools/focused_test.sh /datum/unit_test/balance_harness   # the same run as a test
 ```
 
 Every run writes `data/balance/results.json`: one flat key per number

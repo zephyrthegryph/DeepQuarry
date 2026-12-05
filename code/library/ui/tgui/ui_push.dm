@@ -20,8 +20,8 @@
 SYSTEM_DEF(ui_push)
 	name = "UI Push"
 	wait = 1
-	/// Windows waiting for their push this tick (ref_token(window) -> UI_PUSH_* bits), or null when none is. Handles, so a queued window that is deleted is dropped, never kept alive.
-	var/list/pending
+	/// Windows waiting for their push this tick (handle_of(window) -> UI_PUSH_* bits), or null when none is. Handles, so a queued window that is deleted is dropped, never kept alive.
+	var/alist/pending
 
 /datum/system/ui_push/reactions()
 	. = ..()
@@ -36,11 +36,11 @@ SYSTEM_DEF(ui_push)
 	var/datum/system/ui_push/S = SSui_push
 	if(!S)
 		return FALSE
-	var/ui_h = ref_token(ui)
+	var/ui_h = handle_of(ui)
 	if(!ui_h)
 		return FALSE // a deleted window is owed nothing
 	. = !(ui_h in S.pending)
-	LAZYSET(S.pending, ui_h, (S.pending?[ui_h] || 0) | owed)
+	ALAZYSET(S.pending, ui_h, (S.pending?[ui_h] || 0) | owed)
 
 /// The datum whose windows an answer to a question this datum asked can change: itself, and for a window its host (a handler on /datum/tgui).
 /datum/proc/ui_push_host()
@@ -64,20 +64,30 @@ SYSTEM_DEF(ui_push)
 		ui_push_queue(ui, UI_PUSH_DATA)
 		.++
 
+/// A coalesced push that takes this long (ms) is traced (UI_PUSH_SLOW).
+#define UI_PUSH_SLOW_MS 10
+
 /// Delivers every queued push now (the phase R step; refresh_flush() for tests and admin tools).
 /proc/ui_push_flush()
 	var/datum/system/ui_push/S = SSui_push
-	var/list/batch = S?.pending
+	var/alist/batch = S?.pending
 	if(!batch)
 		return 0
 	S.pending = null // a push that marks another window queues it for the next pass
 	. = 0
 	for(var/ui_h in batch)
-		var/datum/tgui/ui = resolve_token(ui_h)
+		var/datum/tgui/ui = handle_get(ui_h)
 		if(!ui)
 			continue // deleted while queued
-		if(ui.push_coalesced(batch[ui_h]))
+		var/push_started = TICK_USAGE_REAL
+		var/owed = batch[ui_h]
+		var/was_status = ui.status
+		if(ui.push_coalesced(owed))
 			.++
+		var/push_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - push_started)
+		// One push that costs a tenth of a tick is named with what it was (a live round had one phase R of 790 ms with no span under it).
+		if(push_ms >= UI_PUSH_SLOW_MS)
+			log_world("UI_PUSH_SLOW: [round(push_ms, 0.1)] ms pushing [ui.interface || "no interface"] of [ui.src_object()?.type || "no host"] to [ui.user] (owed [owed], status [was_status] -> [ui.status], closing [!!ui.closing], [length(batch)] window(s) in this pass, tick usage [round(TICK_USAGE_REAL, 1)]%)")
 
 /// One coalesced delivery: the status is re-checked (a window whose host or user went away closes), then what the window is owed goes out.
 /// A data push runs ui_data() inside it, as an output: it must not write state. TRUE when data went out (or the interact re-ran).
@@ -89,12 +99,17 @@ SYSTEM_DEF(ui_push)
 	var/datum/host = src_object()
 	if(QDELETED(host) || QDELETED(user))
 		return FALSE
+	if(view_hidden && (owed & (UI_PUSH_DATA|UI_PUSH_INTERACT)))
+		view_stale = TRUE // docked off screen: no ui_data() until shown (window_dock.dm)
+		if(process_status() && status <= STATUS_CLOSE && !keeps_open("status check while hidden"))
+			close()
+		return FALSE
 	if(owed & UI_PUSH_INTERACT)
 		// An update_uis() request: re-run the host's interact, as the old inline push did.
 		process(TRUE)
 		return TRUE
 	var/was = status
-	if(process_status() && status <= STATUS_CLOSE)
+	if(process_status() && status <= STATUS_CLOSE && !keeps_open("status check"))
 		log_tgui(user, "status [was] -> [status]: closing", context = "ui_push/push_coalesced")
 		close()
 		return FALSE

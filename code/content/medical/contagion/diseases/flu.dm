@@ -12,8 +12,8 @@
 	medical_name = "Influenza"
 	max_stages = 3
 	spread_text = "Airborne"
-	cure_text = REAGENT_SPACEACILLIN
-	cures = list(REAGENT_ID_SPACEACILLIN, REAGENT_ID_CHICKENSOUP, REAGENT_ID_CHICKENNOODLESOUP)
+	cure_text = "Bed rest, fluids (" + REAGENT_IRONSALINE + ") or " + REAGENT_SPACEACILLIN
+	cures = list(REAGENT_ID_SPACEACILLIN, REAGENT_ID_IRONSALINE)
 	virus_modifiers = NONE //Does NOT have needs_all_cures
 	cure_chance = 10
 	agent = "H13N1 flu virion"
@@ -34,11 +34,11 @@
 			if(prob(1))
 				host.emote("cough")
 			if(prob(1))
-				to_chat(host, span_danger("Your muscles ache."))
+				to_chat(host, span_danger("Your muscles ache."), type = MESSAGE_TYPE_WARNING)
 				if(prob(20))
 					host.injure(INJURY_PAIN, 1) // muscle aches
 			if(prob(1))
-				to_chat(host, span_danger("Your stomach hurts."))
+				to_chat(host, span_danger("Your stomach hurts."), type = MESSAGE_TYPE_WARNING)
 				host.injure(INJURY_TOXIN, 1)
 		if(3)
 			if(host.lying && prob(15))
@@ -50,10 +50,10 @@
 			if(prob(1))
 				host.emote("cough")
 			if(prob(1))
-				to_chat(host, span_danger("Your muscles ache."))
+				to_chat(host, span_danger("Your muscles ache."), type = MESSAGE_TYPE_WARNING)
 				if(prob(20))
 					host.injure(INJURY_PAIN, 1) // muscle aches
 			if(prob(1))
-				to_chat(host, span_danger("Your stomach hurts."))
+				to_chat(host, span_danger("Your stomach hurts."), type = MESSAGE_TYPE_WARNING)
 				host.injure(INJURY_TOXIN, 1)
 	return

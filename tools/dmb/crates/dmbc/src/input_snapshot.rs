@@ -215,15 +215,21 @@ pub(crate) use handle::{isolated_output_stamp, stamp_handle};
 mod nontext;
 #[path = "input_prepared.rs"]
 pub mod prepared;
-pub use prepared::{PreparedInputArtifacts, PreparedInputPayload};
+pub use prepared::{PreparedInputArtifacts, PreparedInputPayload, PreparedSourceDisk};
 
 pub struct RecordingInputs<P = FileSystemInputs> {
     provider: P,
     /// Watcher position at creation: every fact recorded later was observed after it.
     created: Option<crate::fs_watch::WatchToken>,
     snapshot: Mutex<InputSnapshot>,
+    /// The snapshot's `scanned_ns` (the validation time of every reused input), readable without the snapshot lock: every
+    /// prepared input read it under that lock, which the merges of 6,922 entries contend for. Only `merge_snapshot` lowers
+    /// it, under the lock.
+    scanned: std::sync::atomic::AtomicU64,
     exact_reuse: bool,
     prepared: Option<std::sync::Arc<PreparedInputArtifacts>>,
+    /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
+    prepared_disk: Option<std::sync::Arc<prepared::PreparedSourceDisk>>,
     prepared_keys: Mutex<Vec<std::sync::Arc<[u8]>>>,
 }
 impl<P: SnapshotProvider> RecordingInputs<P> {
@@ -237,10 +243,23 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             created,
             provider,
             snapshot: Mutex::new(snapshot),
+            scanned: std::sync::atomic::AtomicU64::new(u64::try_from(scanned_ns).unwrap_or(u64::MAX)),
             exact_reuse: false,
             prepared: None,
+            prepared_disk: None,
             prepared_keys: Mutex::new(Vec::new()),
         }
+    }
+    /// The capture's `scanned_ns`, without taking the snapshot lock.
+    pub(crate) fn scanned_ns(&self) -> u128 {
+        u128::from(self.scanned.load(std::sync::atomic::Ordering::Acquire))
+    }
+    /// Merge a refreshed part into the capture (`InputSnapshot::merge`), keeping `scanned_ns` readable without the lock.
+    pub(crate) fn merge_snapshot(&self, other: &InputSnapshot) -> io::Result<()> {
+        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        snapshot.merge(other)?;
+        self.scanned.store(u64::try_from(snapshot.scanned_ns).unwrap_or(u64::MAX), std::sync::atomic::Ordering::Release);
+        Ok(())
     }
     pub fn with_exact_reuse(mut self, exact: bool) -> Self {
         self.exact_reuse = exact;
@@ -346,7 +365,8 @@ fn decode_owned_source(bytes: Vec<u8>) -> String {
             if text.starts_with('\u{feff}') {
                 text.drain(..3);
             }
-            text
+            // CRLF and LF checkouts decode to the same text (`dm_preprocess::canonical_line_endings`).
+            dm_preprocess::canonical_line_endings(text)
         }
         Err(error) => dm_preprocess::decode_source_bytes(&error.into_bytes()),
     }
@@ -450,6 +470,9 @@ pub struct InputSnapshot {
 pub struct Validation {
     pub changed: Vec<PathBuf>,
     pub rehashed: usize,
+    /// Files whose stamp differs from the recorded one: one or two for an edit, nearly every file when another worktree's
+    /// checkout of the same tree took this one's place.
+    pub restamped: usize,
 }
 
 impl Validation {
@@ -578,39 +601,113 @@ impl InputSnapshot {
     /// unchanged: a listing only matters through what it resolved, and an icon repack that rewrites
     /// unreferenced files changes listings without changing any resolution.
     pub(crate) fn non_text_difference_with(&self, other: &Self, listings: bool) -> Option<String> {
+        match self.non_text_content_changes(other, listings) {
+            Err(difference) => Some(difference),
+            Ok(changed) => changed.first().map(|path| format!("{} content", path.display())),
+        }
+    }
+    /// The non-text files (outside `.dm`, `.dme`) whose content differs between two snapshots that otherwise agree: the
+    /// same non-text files, the same generated outputs and, with `listings`, the same folder listings and negative lookups.
+    /// `Err` names the first other difference. A patch admits content changes it can classify (a resource whose alias
+    /// roster is unchanged, see `retained_output::resource_rename`); any other difference is a whole compile.
+    pub(crate) fn non_text_content_changes(&self, other: &Self, listings: bool) -> Result<Vec<PathBuf>, String> {
         let text = |path: &Path| {
             path.extension().is_some_and(|extension| {
                 extension.eq_ignore_ascii_case("dm") || extension.eq_ignore_ascii_case("dme")
             })
         };
-        let left = self.files.iter().filter(|(path, _)| !text(path));
-        let mut right = other.files.iter().filter(|(path, _)| !text(path));
-        for (path, file) in left {
+        // Two compile roots of one project (one per concurrent compile, tools/build/lib/compile_root.ts) hold the same inputs
+        // under different directories: compare paths below each snapshot's project directory relative to it, so a root's first
+        // build may patch the base another root built. Paths outside the project compare as they are.
+        let (mine, theirs) = (self.project_directory(), other.project_directory());
+        let relative = |root: Option<&Path>, path: &Path| -> PathBuf {
+            root.and_then(|root| path.strip_prefix(root).ok()).map_or_else(|| path.to_path_buf(), Path::to_path_buf)
+        };
+        let same_root = mine == theirs;
+        let sorted = |root: Option<&Path>, snapshot: &Self| -> Vec<(PathBuf, PathBuf, u128)> {
+            let mut rows: Vec<_> = snapshot
+                .files
+                .iter()
+                .filter(|(path, _)| !text(path))
+                .map(|(path, file)| (relative(root, path), path.clone(), file.content))
+                .collect();
+            if !same_root {
+                rows.sort_by(|a, b| a.0.cmp(&b.0));
+            }
+            rows
+        };
+        let left = sorted(mine, self);
+        let mut right = sorted(theirs, other).into_iter();
+        let mut changed = Vec::new();
+        for (key, path, content) in left {
             match right.next() {
-                Some((other_path, other_file)) if other_path == path => {
-                    if other_file.content != file.content {
-                        return Some(format!("{} content", path.display()));
+                Some((other_key, _, other_content)) if other_key == key => {
+                    if other_content != content {
+                        changed.push(path);
                     }
                 }
-                Some((other_path, _)) => {
-                    return Some(format!("{} / {} roster", path.display(), other_path.display()))
+                Some((other_key, _, _)) => {
+                    return Err(format!("{} / {} roster", key.display(), other_key.display()))
                 }
-                None => return Some(format!("{} added", path.display())),
+                None => return Err(format!("{} added", key.display())),
             }
         }
-        if let Some((path, _)) = right.next() {
-            return Some(format!("{} removed", path.display()));
+        if let Some((key, _, _)) = right.next() {
+            return Err(format!("{} removed", key.display()));
         }
+        let set = |root: Option<&Path>, paths: &mut dyn Iterator<Item = &PathBuf>| -> BTreeSet<PathBuf> {
+            paths.map(|path| relative(root, path)).collect()
+        };
         if listings && self.folders != other.folders {
-            return Some("resource folder listing".into());
+            // The first folder whose listing differs, named in the decline (relative to the project when the roots differ).
+            let map = |root: Option<&Path>, folders: &BTreeMap<PathBuf, FolderListing>| -> BTreeMap<PathBuf, FolderListing> {
+                folders.iter().map(|(path, listing)| (relative(root, path), listing.clone())).collect()
+            };
+            let (left, right) = (map(mine, &self.folders), map(theirs, &other.folders));
+            if left != right {
+                let differing = left
+                    .iter()
+                    .find(|(path, listing)| right.get(*path) != Some(listing))
+                    .map(|(path, _)| path.display().to_string())
+                    .or_else(|| right.keys().find(|path| !left.contains_key(*path)).map(|path| path.display().to_string()));
+                return Err(format!("resource folder listing ({})", differing.unwrap_or_default()));
+            }
         }
-        if listings && self.negative_files != other.negative_files {
-            return Some("negative file lookups".into());
+        if listings
+            && (if same_root {
+                self.negative_files != other.negative_files
+            } else {
+                set(mine, &mut self.negative_files.iter()) != set(theirs, &mut other.negative_files.iter())
+            })
+        {
+            return Err("negative file lookups".into());
         }
-        if self.generated_outputs != other.generated_outputs {
-            return Some("generated outputs".into());
+        let (outputs, other_outputs) = (set(mine, &mut self.generated_outputs.iter()), set(theirs, &mut other.generated_outputs.iter()));
+        if outputs != other_outputs {
+            let first = |a: &BTreeSet<PathBuf>, b: &BTreeSet<PathBuf>| a.difference(b).next().map(|path| path.display().to_string());
+            return Err(format!(
+                "generated outputs ({:?} / {:?})",
+                first(&outputs, &other_outputs),
+                first(&other_outputs, &outputs)
+            ));
         }
-        None
+        Ok(changed)
+    }
+    /// The directory of the snapshot's manifest, the project the other paths are relative to: the directory of its shallowest
+    /// `.dme` input (a project may include other `.dme` files below it, `code/genesis_call.dme`), when that is one directory.
+    fn project_directory(&self) -> Option<&Path> {
+        let manifests: Vec<&PathBuf> = self
+            .files
+            .keys()
+            .filter(|path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme")))
+            .collect();
+        let depth = manifests.iter().map(|path| path.components().count()).min()?;
+        let mut directories = manifests
+            .iter()
+            .filter(|path| path.components().count() == depth)
+            .filter_map(|path| path.parent());
+        let directory = directories.next()?;
+        directories.all(|other| other == directory).then_some(directory)
     }
     pub fn files(&self) -> impl Iterator<Item = &FileInput> {
         self.files.values()
@@ -660,7 +757,7 @@ impl InputSnapshot {
         // `other` passed `check_structure` above: its paths are canonical, its listings sorted
         // leaf names, and (the policies being equal) already free of generated outputs. Merging
         // therefore compares and inserts; re-filtering every listing name through
-        // `canonical_path` cost about 0.5 s per request on DeepQuarry's resource folders.
+        // `canonical_path` cost about 0.5 s per request on FluffStation's resource folders.
         drop(_timer);
         let _timer = dm_profile::detail_timer("snapshot.merge.negatives");
         // Both sets are ordered: one linear walk finds a negative that is also a file, where a
@@ -932,6 +1029,7 @@ impl InputSnapshot {
                 }
                 Err(error) => return Err(error),
             };
+            report.restamped += usize::from(stamp != old.stamp);
             if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
                 to_hash.push((path, old));
             } else {

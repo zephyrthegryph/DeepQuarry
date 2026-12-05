@@ -49,10 +49,10 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 		return
 	rel_set(src, nameof(actor), user.mob)
 	if(ticker_current_state() <= GAME_STATE_PREGAME)
-		to_chat(user, span_danger("The round hasn't started yet!"))
+		to_chat(user, span_danger("The round hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(GLOB.send_beruang)
-		to_chat(user, span_danger("The Beruang has already been sent this round!"))
+		to_chat(user, span_danger("The Beruang has already been sent this round!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(stage == 0)
 		open_request(src, /datum/prompt/choice/admin_trader_dispatch, PROC_REF(answered), answerer = actor)
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 		if(_answer_a2 != "Yes")
 			return
 	if(GLOB.send_beruang)
-		to_chat(user, span_danger("Looks like somebody beat you to it!"))
+		to_chat(user, span_danger("Looks like somebody beat you to it!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	message_admins("[key_name_admin(user)] is dispatching the Beruang.")
@@ -102,26 +102,6 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 	parent_type = /datum/prompt/choice/admin_trader_dispatch
 	question = "The station is in red alert. Do you still want to send traders?"
 
-/client/verb/JoinTraders()
-	set name = "Join Trader Visit"
-	set category = VERB_CAT_IC_EVENT
-
-	if(!MayRespawn(TRUE))
-		to_chat(src, span_warning("You cannot join the traders."))
-		return
-
-	if(!isobserver(mob) && !isnewplayer(mob))
-		to_chat(src, "You need to be an observer or new player to use this.")
-		return
-
-	if(!GLOB.send_beruang)
-		to_chat(src, "The Beruang is not currently heading to the station.")
-		return
-	if(length(antag_traders().current_antagonists) >= antag_traders().hard_cap)
-		to_chat(src, "The number of trader slots is already full!")
-		return
-	antag_traders().create_default(mob)
-
 /proc/trigger_trader_visit()
 	if(!GLOB.can_call_traders)
 		return
@@ -133,6 +113,8 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 	GLOB.can_call_traders = FALSE // Only one call per round.
 	GLOB.send_beruang = TRUE
 	consider_trader_load()
+	// Ghosts who opted in to Be Operative are drafted (there is no Join Trader Visit verb).
+	antag_traders().attempt_random_spawn()
 
 	after(null, 300 SECONDS, GLOBAL_PROC_REF(close_trader_visit))
 

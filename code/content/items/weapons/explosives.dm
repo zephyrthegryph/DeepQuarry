@@ -89,10 +89,10 @@ CAPABILITIES(/obj/item/plastique)
 	to_chat(A.actor, "Timer set for [timer] seconds.")
 	return OP_OK
 
-/// What a charge cannot be planted on: a mob, unsimulated or shuttle ground, storage and clothing.
+/// What a charge cannot be planted on: a mob, fixed-fabric or shuttle ground, storage and clothing.
 /obj/item/plastique/proc/plantable(datum/act/op/A)
 	var/atom/target = A.target
-	return !(ismob(target) || istype(target, /turf/unsimulated) || istype(target, /turf/simulated/shuttle) || istype(target, /obj/item/storage/) || istype(target, /obj/item/clothing/accessory/storage/) || istype(target, /obj/item/clothing/under))
+	return !(ismob(target) || istype(target, /turf/open/fixed) || istype(target, /turf/simulated/shuttle) || istype(target, /obj/item/storage/) || istype(target, /obj/item/clothing/accessory/storage/) || istype(target, /obj/item/clothing/under))
 
 /obj/item/plastique/proc/plant_started(datum/act/op/A)
 	A.actor.do_attack_animation(A.target)
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/plastique)
 		add_attack_logs(user, target, "planted [name] on with [timer] second fuse")
 		act_message(user, target, others = span_danger("%U% finished planting an explosive on %T%!"))
 	else
-		message_admins("[key_name(user, user.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(user))]'>?</A>) planted [src.name] on [target.name] at ([target.x],[target.y],[target.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[target.x];Y=[target.y];Z=[target.z]'>JMP</a>) with [timer] second fuse")
+		message_admins("[key_name(user, user.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(user)))]'>?</A>) planted [src.name] on [target.name] at ([target.x],[target.y],[target.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[target.x];Y=[target.y];Z=[target.z]'>JMP</a>) with [timer] second fuse")
 		log_game("[key_name(user)] planted [src.name] on [target.name] at ([target.x],[target.y],[target.z]) with [timer] second fuse")
 
 	grant(target, /datum/capability/planted_charge, src)
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/item/plastique)
 
 	var/turf/T = get_turf(target_ref())
 	if((T.z in using_map.station_levels) || (T.z in using_map.admin_levels))
-		target_ref().visible_message(span_danger("\The [src] lets out a loud beep as safeties trigger, before imploding and falling apart."))
+		target_ref().visible_message(span_danger("\The [src] lets out a loud beep as safeties trigger, before imploding and falling apart."), chat_type = MESSAGE_TYPE_WARNING)
 		revoke(target_ref(), /datum/capability/planted_charge, src)
 		consume(src)
 		return 0

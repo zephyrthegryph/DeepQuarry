@@ -221,7 +221,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 		return
 	new /obj/effect/temp_visual/circle_wave/dirt(get_turf(src))
 	for(var/mob/living/carbon/human/person in view(get_turf(src), 2))
-		person.germ_level += rand(5, 10)
+		person.adjust_germ_level(rand(5, 10))
 		if(HAS_SYNTHETIC_BIOLOGY(person))
 			continue
 		if(person.is_mouth_covered())
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 		person.body?.add_restriction(src, STAT_GAS_EXCHANGE, 0.3, 15 SECONDS) // dust coats the lungs
 		if(prob(15))
 			person.status_at_least(STAT_STUNNED, 2)
-			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")))
+			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")), type = MESSAGE_TYPE_WARNING)
 			after(src, 3 SECONDS, PROC_REF(extraCough), with = list(person))
 
 /obj/item/assembly/signaler/anomaly/dust/proc/extraCough(mob/living/coughing)

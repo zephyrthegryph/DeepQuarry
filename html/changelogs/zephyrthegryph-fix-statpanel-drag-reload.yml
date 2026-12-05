@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Dragging the Status panel (or any window) to a new place in the right-hand column no longer reloads it; its content stays mounted."

@@ -1,7 +1,7 @@
 // This is something of an intermediary species used for species that
 // need to emulate the appearance of another race. Currently it is only
 // used for slimes but it may be useful for changelings later.
-GLOBAL_LIST_EMPTY(wrapped_species_by_ref)
+GLOBAL_ALIST_EMPTY(wrapped_species_by_ref)
 
 CAPABILITY_TYPE(wrapped_species_form, CAP_WRAPPED_SPECIES_FORM, /datum/capability/lib/wrapped_species_form, key = NONE)
 /datum/capability/lib/wrapped_species_form
@@ -24,7 +24,7 @@ SETTER(/datum/cap_data/wrapped_species_form, bodytype)
 		return FALSE
 	bodytype = value
 	if(holder)
-		GLOB.wrapped_species_by_ref[ref_token(holder)] = value
+		GLOB.wrapped_species_by_ref[handle_of(holder)] = value
 	tracked_changed(src, nameof(bodytype))
 	return TRUE
 /mob/living/carbon/human/proc/wrapped_species_state(create = FALSE)
@@ -113,12 +113,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_select_hair()
 
 	set name = "Select Hair"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 1 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS))
 
 	var/list/valid_hairstyles = list()
 	var/list/valid_facialhairstyles = list()
@@ -220,12 +219,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_select_gender()
 
 	set name = "Select Gender"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	open_request(src, /datum/prompt/choice, PROC_REF(shapeshifter_gender_picked), answerer = src, title = "Shapeshifter Gender", question = "Please select a gender.", choices = list(FEMALE, MALE, NEUTER, PLURAL), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
@@ -254,12 +252,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_select_shape()
 
 	set name = "Select Body Shape"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	open_request(src, /datum/prompt/choice/shapeshifter_form, PROC_REF(shapeshifter_shape_chosen), answerer = src, choices = species.get_valid_shapeshifter_forms(src))
 
@@ -290,19 +287,18 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 	if(!new_species)
 		return
 
-	GLOB.wrapped_species_by_ref[ref_token(src)] = new_species
+	GLOB.wrapped_species_by_ref[handle_of(src)] = new_species
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " shifts and contorts, taking the form of \a [new_species]!"))
 */
 
 /mob/living/carbon/human/proc/shapeshifter_select_colour()
 
 	set name = "Select Body Colour"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	open_request(src, /datum/prompt/color, PROC_REF(shapeshifter_colour_chosen), answerer = src, title = "Shapeshifter Colour", question = "Please select a new body color.", default = looks.skin_color, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
@@ -323,12 +319,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_select_hair_colors()
 
 	set name = "Select Hair Colors"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	// Each colour applies as soon as it is picked; a cancel stops there.
 	open_request(src, /datum/prompt/color, PROC_REF(shapeshifter_hair_color_step), answerer = src, title = "Hair Colour", question = "Please select a new hair color.", ask_flags = ASK_CONSCIOUS, timeout = 0)
@@ -411,12 +406,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_select_eye_colour()
 
 	set name = "Select Eye Color"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	var/current_color = looks.eyes_color
 	open_request(src, /datum/prompt/color, PROC_REF(shapeshifter_eye_colour_chosen), answerer = src, title = "Eye Color", question = "Pick a new color for your eyes.", default = current_color, ask_flags = ASK_CONSCIOUS, timeout = 0)
@@ -439,12 +433,11 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 
 /mob/living/carbon/human/proc/shapeshifter_select_ears()
 	set name = "Select Ears"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 1 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS))
 	shapeshifter_select_accessory("ears")
 
 // Ears, tail and wings share one flow: a style, up to three colours (the second and third only
@@ -615,11 +608,10 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 
 /mob/living/carbon/human/proc/shapeshifter_select_secondary_ears()
 	set name = "Select Secondary Ears"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
-	cooldown_start(src, last_special, 1 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS))
 
 	// Construct the list of names allowed for this user.
 	var/list/pretty_ear_styles = list("Normal" = null)
@@ -693,33 +685,30 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 
 /mob/living/carbon/human/proc/shapeshifter_select_tail()
 	set name = "Select Tail"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 1 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS))
 	shapeshifter_select_accessory("tail")
 
 /mob/living/carbon/human/proc/shapeshifter_select_wings()
 	set name = "Select Wings"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 1 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS))
 	shapeshifter_select_accessory("wings")
 
 /mob/living/carbon/human/proc/promethean_select_opaqueness()
 
 	set name = "Toggle Transparency"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	for(var/obj/item/organ/external/L as anything in src.organs)
 		L.set_transparent(!L.transparent)
@@ -743,7 +732,6 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_regenerate()
 	set name = "Fully Reform"
 	set desc = "Reload your appearance from whatever character slot you have loaded."
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reformation", question = "Do you want to copy the appearance data of your currently loaded save slot?", choices = list("Reform", "Cancel"), finish_proc = PROC_REF(shapeshifter_regenerate_answered))
 
 /// "Are you sure?", then whether to include flavour text and OOC notes.
@@ -775,18 +763,17 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 
 /mob/living/carbon/human/proc/shapeshifter_regenerate_answered(flavour, oocnotes)
 	to_chat(src, span_notify("You begin to reform. You will need to remain still."))
-	act_message(src, null, MSG_SELF(span_danger("You begin to reform.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(src, null, MSG_SELF(span_danger("You begin to reform.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(src, src, "shapeshifter_regenerate", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("flavour" = flavour, "oocnotes" = oocnotes))
 
 /mob/living/carbon/human/proc/shapeshifter_regenerate_human_done(datum/act/op/A)
 	if(client?.prefs)	//Make sure we didn't d/c
 		client.prefs.vanity_copy_to(src, FALSE, A.arg("flavour"), A.arg("oocnotes"), FALSE, FALSE)
-		act_message(src, null, MSG_SELF(span_danger("You have reformed.")), MSG_OTHERS(span_notify("%U% adopts a new form!")))
+		act_message(src, null, MSG_SELF(span_danger("You have reformed.")), MSG_OTHERS(span_notify("%U% adopts a new form!")), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/carbon/human/proc/shapeshifter_copy_body()
 	set name = "Copy Form"
 	set desc = "If you are aggressively grabbing someone, with their consent, you can turn into a copy of them. (Without their name)."
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 	var/mob/living/character = src
 
 	var/grabbing_but_not_enough
@@ -923,7 +910,7 @@ CAPABILITIES(/datum/prompt/choice/copy_body_flavour)
 	var/flavour = input == "Yes"
 
 	to_chat(src, span_notify("You begin to reassemble into [victim]. You will need to remain still."))
-	act_message(src, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(src, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(src, src, "shapeshifter_copy_body", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = victim, "flavour" = flavour, "from" = victim.loc))
 
 /mob/living/carbon/human/proc/copy_body_done(datum/act/op/A)
@@ -936,30 +923,29 @@ CAPABILITIES(/datum/prompt/choice/copy_body_flavour)
 		return
 	if(client)	//Make sure we didn't d/c
 		transform_into_other_human(victim, new /datum/human_transform_options(copy_flavour = flavour, apply_bloodtype = FALSE))
-		act_message(src, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")))
+		act_message(src, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")), chat_type = MESSAGE_TYPE_INFO)
 
 
 /mob/living/carbon/human/proc/shapeshifter_reassemble()
 
 	set name = "Complete Reform"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 
-	if(stat || !cooldown_ready(src, last_special))
+	if(stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
 	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reform", question = "Are you sure you want to reform yourself? This will reset you to what you look like in your current preferences slot.", choices = list("Yes", "Cancel"), finish_proc = PROC_REF(shapeshifter_reassemble_answered))
 
 /mob/living/carbon/human/proc/shapeshifter_reassemble_answered(flavour, oocnotes)
 	to_chat(src, span_notify("You begin to reform. You will need to remain still."))
-	act_message(src, null, MSG_SELF(span_danger("You begin to reform.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(src, null, MSG_SELF(span_danger("You begin to reform.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(src, src, "shapeshifter_reassemble", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("flavour" = flavour, "oocnotes" = oocnotes))
 
 /mob/living/carbon/human/proc/shapeshifter_reassemble_human_done(datum/act/op/A)
 	if (client?.prefs)
 		client.prefs.vanity_copy_to(src, FALSE, A.arg("flavour"), A.arg("oocnotes"), FALSE)
-		act_message(src, null, MSG_SELF(span_danger("You have reformed.")), MSG_OTHERS(span_notify("%U% adopts a new form!")))
+		act_message(src, null, MSG_SELF(span_danger("You have reformed.")), MSG_OTHERS(span_notify("%U% adopts a new form!")), chat_type = MESSAGE_TYPE_INFO)
 
 /// Sets one colour channel set of an ears/tail/wings accessory. `slot` is "" / "2" / "3"; `rgb` is a hex2rgb() list.
 /mob/living/carbon/human/proc/set_accessory_color(kind, slot, list/rgb)

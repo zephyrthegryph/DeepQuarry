@@ -8,35 +8,56 @@ import {
   type ComponentProps,
   type PropsWithChildren,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { UI_DISABLED, UI_INTERACTIVE } from 'tgui/constants';
-import { type Box, KeyListener } from 'tgui-core/components';
+import { type Box, Button, KeyListener } from 'tgui-core/components';
 import type { KeyEvent } from 'tgui-core/events';
-import { KEY_ALT } from 'tgui-core/keycodes';
+import { KEY_ALT, KEY_ESCAPE } from 'tgui-core/keycodes';
 import { type BooleanLike, classes } from 'tgui-core/react';
 import { decodeHtmlEntities } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import {
+  centerOverMap as centerOverMapPlace,
   dragStartHandler,
   growWindowHeight,
   type ResolvedWindowGeometry,
   recallWindowGeometry,
   resizeStartHandler,
+  resizeWindowBy,
+  resizeWindowHeightBy,
   setWindowKey,
   setWindowPosition,
   storeWindowGeometry,
+  windowUserSized,
 } from '../drag';
+import { EmbeddedContext } from '../embedded';
 import { suspendStart } from '../events/handlers/suspense';
+import { parseFloatAt, underPointer } from '../floatPlacement';
+import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
 import { profileTransition } from '../profiling/transitions';
-import { claimReveal, revealWindow } from '../reveal';
+import { claimReveal, isProfiling, revealWindow, traceAlpha } from '../reveal';
 import { getStaticWindowGeometry } from '../windowGeometry';
-import { fitOverflow, measureContentBottom } from './fitWindow';
+import { resolveTheme, useConsoleScanlines } from './consoleTheme';
+import {
+  FIT_MIN_HEIGHT,
+  fitOverflow,
+  fitTarget,
+  fitWidthDelta,
+  fitWidthTarget,
+  measureFitHeight,
+  measureFitWidth,
+  measureMinSize,
+  measureNaturalBottom,
+  raiseDelta,
+  raiseToContent,
+} from './fitWindow';
 import { Layout } from './Layout';
 import { TitleBar } from './TitleBar';
 
@@ -57,6 +78,18 @@ function parsePreappliedGeometry(geometry?: {
   };
 }
 
+let floatDoneSubscribed = false;
+
+/** The column page finished a live drag of this window (it floated with the button down): its place is kept like any other drag's. */
+function ensureFloatDoneSubscription(): void {
+  if (floatDoneSubscribed) return;
+  floatDoneSubscribed = true;
+  Byond.subscribeTo('floatdone', () => {
+    logger.log('live float drag done, storing geometry');
+    storeWindowGeometry();
+  });
+}
+
 function ensureResetPositionSubscription(): void {
   if (resetPositionSubscribed) return;
   resetPositionSubscribed = true;
@@ -74,13 +107,164 @@ type Props = Partial<{
   title: string;
   width: number;
   fitted: boolean;
+  /** The page draws the window's frame (the chat): the title bar has no status icon, border or glow of its own. */
+  framed: boolean;
+  /** An out-of-world window (menu, settings, character setup): never gated by distance or state, so the title bar shows no status eye. */
+  hideStatus: boolean;
   /** Grow the window until all of its content shows (see fitWindow.ts). */
   fitContent: boolean;
+  /**
+   * Fit the window's height to its content (default on; see fitWindow.ts measureFitHeight): on open and whenever the content
+   * changes, clamped to the screen, never after the player resized the window. Off for a window whose content fills
+   * whatever it is given (a camera or map view).
+   */
+  autoFit: boolean;
+  /**
+   * A window whose content changes shape by tab or page names the one on show here. Each time it changes the window refits its
+   * width as well as its height to the new content (and one the player sized is only raised to the content's minimum, never
+   * shrunk). Without it the width is fitted on open only.
+   */
+  fitKey: string;
+  /** The shortest the auto-fit may make the window (CSS px of window height). */
+  minHeight: number;
+  /** Opens centred over the play area (the map pane, not the whole main window or the screen), whatever place was kept for it. */
+  centerOverMap: boolean;
   scrollbars: boolean;
 }> &
   PropsWithChildren;
 
+/**
+ * A tgui window. In its own native window it is the full frame (title bar,
+ * geometry, reveal, resize); embedded in the right-hand column's page
+ * (EmbeddedInterface) it is only its content, and the column's window manager
+ * draws the frame, as it does for the chat and the stat panel.
+ */
 export function Window(props: Props) {
+  return useContext(EmbeddedContext) ? (
+    <EmbeddedWindow {...props} />
+  ) : (
+    <NativeWindow {...props} />
+  );
+}
+
+function EmbeddedWindow(props: Props) {
+  const { theme, children, autoFit = true } = props;
+  const { config } = useBackend();
+  // No useConsoleScanlines: it sets a page-wide variable, and the column page keeps its own.
+  const showDimmer =
+    config.user &&
+    (config.user.observer
+      ? config.status < UI_DISABLED
+      : config.status < UI_INTERACTIVE);
+  const readOnly = !!config.user?.observer && config.status < UI_INTERACTIVE;
+  return (
+    <Layout
+      className={classes([
+        'Window',
+        'Window--embedded',
+        readOnly && 'Window--readonly',
+      ])}
+      theme={theme}
+    >
+      {/* data-autofit: the column fits a docked entry to its content unless the window keeps its size (Column.tsx). */}
+      <div className="Window__rest" data-autofit={autoFit ? undefined : 'off'}>
+        {children}
+        {showDimmer && <div className="Window__dimmer" />}
+      </div>
+    </Layout>
+  );
+}
+
+/**
+ * Runs `measure` in the window's own layout, not the narrow one (styles/kit/narrow.scss): the narrow layout is for a window squeezed
+ * below what the measures here give.
+ */
+function inWideLayout<T>(measure: () => T): T {
+  const root = document.documentElement;
+  const wasNarrow = root.classList.contains('tgui-narrow');
+  root.classList.remove('tgui-narrow');
+  try {
+    return measure();
+  } finally {
+    if (wasNarrow) root.classList.add('tgui-narrow');
+  }
+}
+
+/** The opening size (CSS px) a window fits to: its content's width and then its height at that width, clamped to the screen. */
+function openingFit(
+  declaredWidth: number,
+  minHeight?: number,
+): [number, number] | null {
+  return inWideLayout(() => openingFitIn(declaredWidth, minHeight));
+}
+
+/**
+ * A window size (physical px) raised to what the rendered content needs at that width (measureMinSize), so no recalled, kept or
+ * declared size opens with the content cut off. The size itself when it holds the content or the window cannot be measured.
+ */
+function raisedToContent(size: [number, number]): [number, number] {
+  const dpr = window.devicePixelRatio || 1;
+  const css: [number, number] = [size[0] / dpr, size[1] / dpr];
+  const min = inWideLayout(() => measureMinSize(document, css[0]));
+  const screen: [number, number] = [
+    Math.floor((window.screen?.availWidth || 1920) * 0.9),
+    Math.floor((window.screen?.availHeight || 1080) * 0.9),
+  ];
+  const raised = raiseToContent(css, min, screen);
+  if (raised[0] === css[0] && raised[1] === css[1]) return size;
+  logger.log('raised to its content', { from: css, to: raised, min });
+  return [Math.round(raised[0] * dpr), Math.round(raised[1] * dpr)];
+}
+
+/** What Escape does in a window: close it, as its close button does, unless the page already took the key. */
+export function escapeClosesWindow(key: KeyEvent, canClose: boolean): boolean {
+  return (
+    canClose &&
+    key.isDown() &&
+    key.code === KEY_ESCAPE &&
+    !key.hasModifierKeys() &&
+    !key.repeat &&
+    !key.event.defaultPrevented
+  );
+}
+
+/**
+ * Escape closes the focused window. The key never reaches the game while a window has focus (hotkeys.ts keeps it), so the game's
+ * escape menu stays for when none does. A fitted window has no title bar or close button of its own (the lobby, the chat, the side panel
+ * sit in a pane of the main window), so Escape never closes it: closing the lobby's pane left the new-player screen blank. A text field
+ * takes its own Escape first (it blurs; the page's key events never see a key typed in one), so the next Escape closes the window; a
+ * control that handles Escape itself prevents the default and keeps it.
+ */
+function EscapeCloses(props: { canClose: boolean }) {
+  const { canClose } = props;
+  useEffect(
+    () =>
+      listenForKeyEvents((key) => {
+        if (!escapeClosesWindow(key, canClose)) return;
+        logger.log('escape: closing the window');
+        key.event.preventDefault();
+        suspendStart();
+      }),
+    [canClose],
+  );
+  return null;
+}
+
+function openingFitIn(
+  declaredWidth: number,
+  minHeight?: number,
+): [number, number] | null {
+  const want = measureFitWidth(document);
+  if (!want) return null;
+  const screenW = Math.floor((window.screen?.availWidth || 1920) * 0.9);
+  const screenH = Math.floor((window.screen?.availHeight || 1080) * 0.9);
+  const w = fitWidthTarget(want, declaredWidth, screenW);
+  const h = measureFitHeight(document, 0, w);
+  if (h === null) return null;
+  return [w, Math.min(screenH, Math.max(minHeight ?? FIT_MIN_HEIGHT, h))];
+}
+
+function NativeWindow(props: Props) {
   const {
     canClose = true,
     theme,
@@ -90,11 +274,37 @@ export function Window(props: Props) {
     width: requestedWidth,
     height: requestedHeight,
     fitted,
+    framed,
+    hideStatus,
     fitContent,
+    autoFit = true,
+    fitKey,
+    minHeight,
+    centerOverMap,
     scrollbars = true,
   } = props;
 
   const { config, suspended, debug } = useBackend();
+  const [revealedGeometry, setRevealedGeometry] = useState(false);
+  // The width the window opened at for its content (its fitted width, else its declared one). Narrower than that, the
+  // player has squeezed it: the page takes the narrow layout (styles/kit/narrow.scss, :root.tgui-narrow).
+  const intrinsicWidth = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const update = () => {
+      const want = intrinsicWidth.current ?? requestedWidth ?? 0;
+      document.documentElement.classList.toggle(
+        'tgui-narrow',
+        want > 0 && window.innerWidth + 4 < want,
+      );
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      document.documentElement.classList.remove('tgui-narrow');
+    };
+  }, [requestedWidth, revealedGeometry]);
+  useConsoleScanlines(resolveTheme(theme));
   const defaultGeometry = getStaticWindowGeometry(config?.interface?.name);
   const width = requestedWidth ?? defaultGeometry?.width;
   const height = requestedHeight ?? defaultGeometry?.height;
@@ -114,6 +324,7 @@ export function Window(props: Props) {
     claimReveal();
     profileTransition('layout-hide-start');
     if (config?.window?.native_shell) {
+      traceAlpha(0, 'layout-hide');
       Byond.winset(Byond.windowId, { alpha: 0 });
     }
     Byond.winset(Byond.windowId, {
@@ -123,7 +334,15 @@ export function Window(props: Props) {
     if (!isReadyToRender) setIsReadyToRender(true);
   }, [config?.window?.native_shell]);
 
+  useEffect(ensureFloatDoneSubscription, []);
+
   const { scale } = config?.window || false;
+  // A float out of the column comes with one update (float_at); the next update clears it, and that must not cancel the
+  // placement of the reveal already under way. Held here until a reveal uses it.
+  const pendingFloat = useRef<string | null>(null);
+  if (config.window?.float_at) {
+    pendingFloat.current = config.window.float_at;
+  }
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -161,8 +380,78 @@ export function Window(props: Props) {
         if (cancelled) {
           return;
         }
+        const float = pendingFloat.current;
+        const kept = parseFloatAt(float)?.size ?? null;
+        if (kept) {
+          // It keeps the size it had in the column, not its saved or default floating size.
+          logger.log(
+            'floated from the dock keeping its size',
+            kept,
+            geometry?.size,
+          );
+          geometry = { ...geometry, size: kept };
+        }
+        const under = underPointer(float, geometry?.size);
+        if (under) {
+          // Pulled out of the dock: it opens under the pointer, as a popped-out chat does.
+          geometry = { ...geometry, pos: under };
+          logger.log('floated from the dock under the pointer', under);
+        }
         profileStartup('geometry_finished', config.interface?.name);
-        await revealWindow(config.window?.generation, geometry);
+        // Every floating reveal is traced (while profiling), not only a pull-out: a saved floating window at login comes this way too.
+        floatTrace('reveal-start', {
+          iface: config.interface?.name,
+          at: float,
+          under,
+          geometry,
+          screen: [window.screen.width, window.screen.height],
+          dpr: window.devicePixelRatio,
+        });
+        // Fit before showing (fitWindow.ts): measured at the width being fitted to, whatever the hidden shell's own size, so
+        // the window opens at its content's size instead of opening at its declared size and jumping.
+        if (autoFit && !fitted && !windowUserSized() && width) {
+          const fitted0 = openingFit(width, minHeight);
+          if (fitted0) {
+            intrinsicWidth.current = fitted0[0];
+            const dpr = window.devicePixelRatio || 1;
+            geometry = {
+              ...geometry,
+              size: [fitted0[0] * dpr, fitted0[1] * dpr],
+            };
+            logger.log('fit: opening at', fitted0, '(CSS px)');
+          }
+        }
+        // Never open with the content cut off, whatever size was recalled, kept from the column or declared.
+        if (!fitted && geometry?.size) {
+          geometry = { ...geometry, size: raisedToContent(geometry.size) };
+        }
+        // Centred over the play area, whatever place was kept (a window floated from the column keeps the pointer's).
+        if (centerOverMap && !under && geometry?.size) {
+          const centred = await centerOverMapPlace(geometry.size);
+          if (cancelled) {
+            return;
+          }
+          if (centred) {
+            geometry = { ...geometry, pos: centred };
+          }
+        }
+        const revealed = await revealWindow(
+          config.window?.generation,
+          geometry,
+        );
+        floatTrace('reveal-done', { revealed });
+        // The window has its opening size now: auto-fit may start (a fit sent before would be overwritten by the reveal).
+        setRevealedGeometry(true);
+        void floatTraceNative();
+        if (float) {
+          pendingFloat.current = null;
+          // Tells the column page this window is up, so a drag still going on moves it (wm/floated).
+          Byond.sendMessage('wm/floated', { window: Byond.windowId });
+        }
+        if (under) {
+          // Remembered, so the next geometry recall (float_at is sent once) keeps it there.
+          storeWindowGeometry();
+        }
         logger.log('set to visible');
       };
 
@@ -179,6 +468,7 @@ export function Window(props: Props) {
     };
   }, [
     canClose,
+    centerOverMap,
     config.interface?.name,
     config.window?.generation,
     config.window?.key,
@@ -200,9 +490,9 @@ export function Window(props: Props) {
     const fit = () => {
       const root =
         rest.querySelector<HTMLElement>('.Window__contentPadding') ?? rest;
-      const over = fitOverflow(measureContentBottom(root), window.innerHeight);
-      if (over > 0) {
-        growWindowHeight(over);
+      const grow = fitOverflow(measureNaturalBottom(root), window.innerHeight);
+      if (grow > 0) {
+        growWindowHeight(grow);
       }
     };
     fit();
@@ -214,7 +504,100 @@ export function Window(props: Props) {
     return () => observer.disconnect();
   }, [fitContent, suspended, isReadyToRender]);
 
+  // The fitKey the window was last fitted to (the width is refitted when it changes).
+  const fittedKey = useRef<string | undefined>(fitKey);
+  // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
+  useLayoutEffect(() => {
+    const rest = restRef.current;
+    // Read by the render checks (tools/tgui_preview): whether this window fits itself (a fitContent prompt fits on open).
+    document.documentElement.dataset.tguiAutofit =
+      autoFit && !fitted ? 'on' : 'off';
+    document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
+    if (
+      !autoFit ||
+      fitContent ||
+      fitted ||
+      !rest ||
+      suspended ||
+      !revealedGeometry
+    ) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fit = () => {
+      timer = undefined;
+      const screenW = Math.floor((window.screen?.availWidth || 1920) * 0.9);
+      const screenH = Math.floor((window.screen?.availHeight || 1080) * 0.9);
+      const keyChanged = fitKey !== undefined && fitKey !== fittedKey.current;
+      if (windowUserSized()) {
+        // The player's own size is kept; a new tab only raises it to what that tab's content needs.
+        if (!keyChanged) return;
+        fittedKey.current = fitKey;
+        const min = inWideLayout(() =>
+          measureMinSize(document, window.innerWidth),
+        );
+        const [dw, dh] = raiseDelta(
+          min,
+          [window.innerWidth, window.innerHeight],
+          [screenW, screenH],
+        );
+        logger.log('fit: sized by the player, raised for', fitKey, { dw, dh });
+        if (dw !== 0 || dh !== 0) resizeWindowBy(dw, dh);
+        return;
+      }
+      // A new tab or page: the width follows its content, and the height is measured at the width it will have.
+      let dw = 0;
+      if (keyChanged && width) {
+        fittedKey.current = fitKey;
+        const wantW = inWideLayout(() => measureFitWidth(document));
+        if (wantW) {
+          dw = fitWidthDelta(wantW, width, screenW, window.innerWidth);
+          if (dw !== 0) intrinsicWidth.current = window.innerWidth + dw;
+        }
+      }
+      const at = dw !== 0 ? window.innerWidth + dw : undefined;
+      const want = inWideLayout(() => measureFitHeight(document, 0, at));
+      if (want === null) return;
+      const delta = fitTarget(want, window.innerHeight, {
+        min: minHeight,
+        max: screenH,
+      });
+      if (dw !== 0) {
+        logger.log('fit: tab', fitKey, { dw, dh: delta });
+        resizeWindowBy(dw, delta);
+      } else if (delta !== 0) resizeWindowHeightBy(delta);
+    };
+    const later = () => {
+      if (timer === undefined) timer = setTimeout(fit, 60);
+    };
+    later();
+    const resize = new ResizeObserver(later);
+    const content = rest.querySelector('.Window__contentPadding') ?? rest;
+    resize.observe(content);
+    const mutate = new MutationObserver(later);
+    mutate.observe(rest, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => {
+      resize.disconnect();
+      mutate.disconnect();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [
+    autoFit,
+    fitContent,
+    fitted,
+    suspended,
+    revealedGeometry,
+    minHeight,
+    width,
+    fitKey,
+  ]);
+
   const fancy = config.window?.fancy;
+  const dockable = !!config.window?.dockable;
 
   // Determine when to show dimmer
   const showDimmer =
@@ -232,17 +615,36 @@ export function Window(props: Props) {
       className={classes(['Window', readOnly && 'Window--readonly'])}
       theme={theme}
     >
+      <EscapeCloses canClose={!!canClose && !fitted} />
       {!fitted && (
         <TitleBar
           className="Window__titleBar"
           title={title || decodeHtmlEntities(config.title)}
           status={config.status}
           fancy={fancy}
+          framed={framed}
+          hideStatus={hideStatus}
           onDragStart={dragStartHandler}
           onClose={suspendStart}
           canClose={canClose}
         >
           {buttons}
+          {dockable && (
+            <Button
+              icon="table-columns"
+              tooltip="Dock in the side panel"
+              tooltipPosition="bottom-start"
+              color="transparent"
+              onClick={() =>
+                // The body height goes with it: the column entry opens as tall as this window was.
+                Byond.sendMessage('wm/dock', {
+                  height: Math.round(
+                    restRef.current?.getBoundingClientRect().height ?? 0,
+                  ),
+                })
+              }
+            />
+          )}
         </TitleBar>
       )}
       <div
@@ -287,6 +689,7 @@ type ContentProps = Partial<{
 
 function WindowContent(props: ContentProps) {
   const { className, fitted, children, ...rest } = props;
+  const { config } = useBackend();
   const [altDown, setAltDown] = useState(false);
 
   useEffect(ensureResetPositionSubscription, []);
@@ -301,6 +704,7 @@ function WindowContent(props: ContentProps) {
     <Layout.Content
       onMouseDown={dragStartIfAltHeld}
       className={classes(['Window__content', className])}
+      scrollKey={config?.interface?.name}
       {...rest}
     >
       <KeyListener
@@ -326,3 +730,39 @@ function WindowContent(props: ContentProps) {
 }
 
 Window.Content = WindowContent;
+
+/**
+ * The window place that puts a screen point ("x,y", physical px) on the
+ * middle of the window's titlebar, or null when there is no point.
+ */
+/** One step of a float's reveal, in the server's tgui log: a float that never shows is diagnosed from these. */
+function floatTrace(step: string, detail: Record<string, unknown>): void {
+  if (!isProfiling()) return;
+  Byond.sendMessage('wm/log', {
+    float: step,
+    window: Byond.windowId,
+    ...detail,
+  });
+}
+
+/** What the client says the window is after the reveal, sampled so a later change shows (trace only: nothing acts on it). */
+async function floatTraceNative(): Promise<void> {
+  if (!isProfiling()) return;
+  let elapsed = 0;
+  for (const at of [0, 50, 500, 2000]) {
+    await new Promise((resolve) => setTimeout(resolve, at - elapsed));
+    elapsed = at;
+    try {
+      const state = await Byond.winget(Byond.windowId, [
+        'is-visible',
+        'alpha',
+        'pos',
+        'size',
+        'is-minimized',
+      ]);
+      floatTrace('native-after-reveal', { after_ms: at, state });
+    } catch (error) {
+      floatTrace('native-query-failed', { error: String(error) });
+    }
+  }
+}

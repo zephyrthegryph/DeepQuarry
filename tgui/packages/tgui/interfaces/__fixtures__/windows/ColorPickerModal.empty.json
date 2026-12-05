@@ -1,0 +1,10 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"title": "Color",
+	"default_color": "#6a8fb5",
+	"message": "",
+	"presets": null,
+	"timeout": null
+}

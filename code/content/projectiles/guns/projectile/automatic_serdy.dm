@@ -212,7 +212,7 @@
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hunter)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
-	op("serdy_hunter_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(serdy_hunter_verb_scope_op)))
+	op("serdy_hunter_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_hunter_verb_scope_op)))
 
 /// The serdy_hunter_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/automatic/serdy/hunter/proc/serdy_hunter_verb_scope_op(datum/act/op/A)
@@ -467,7 +467,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hunter)
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/mosin/scoped)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
-	op("serdy_mosin_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(serdy_mosin_verb_scope_op)))
+	op("serdy_mosin_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_mosin_verb_scope_op)))
 
 /// The serdy_mosin_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/automatic/serdy/mosin/scoped/proc/serdy_mosin_verb_scope_op(datum/act/op/A)
@@ -544,7 +544,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/mosin/scoped)
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/awp)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
-	op("serdy_awp_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(serdy_awp_verb_scope_op)))
+	op("serdy_awp_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_awp_verb_scope_op)))
 
 /// The serdy_awp_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/automatic/serdy/awp/proc/serdy_awp_verb_scope_op(datum/act/op/A)
@@ -591,7 +591,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/awp)
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hectate)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
-	op("serdy_hectate_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(serdy_hectate_verb_scope_op)))
+	op("serdy_hectate_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_hectate_verb_scope_op)))
 
 /// The serdy_hectate_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/automatic/serdy/hectate/proc/serdy_hectate_verb_scope_op(datum/act/op/A)
@@ -1434,7 +1434,6 @@ CAPABILITIES(/obj/item/gun/projectile/revolvingrifle)
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "winchester"
 	icon_expected_width = 64
-	pump_animation = "winchester-pump"
 	var/is64x32 = TRUE
 	var/is_picked_up = FALSE
 
@@ -1485,7 +1484,6 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 
 /obj/item/gun/projectile/shotgun/doublebarrel
 	desc = "A classic, external hammer double barrel shotgun. This one has Sif-blue furniture. Chambered in 12 gauge."
-	sawn_off = FALSE
 	var/shotgun_variant = "N"
 	manual_chamber = FALSE
 	icon = 'icons/obj/64x32guns_ch.dmi'
@@ -1504,6 +1502,8 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 MSG_DEF_SELF(doublebarrel/already_short, span_warning("%T% is already shortened!"))
 MSG_DEF_SELF(doublebarrel/saw_begins, span_notice("You begin to shorten the barrel of %T%."))
 MSG_DEF(doublebarrel/saw_misfire, span_danger("The shotgun goes off in your face!"), span_danger("The shotgun goes off!"))
+/datum/msg/doublebarrel/saw_misfire
+	chat_type = MESSAGE_TYPE_WARNING
 
 CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel)
 	configure(movable_motion(icon_height = 32))

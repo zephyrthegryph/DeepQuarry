@@ -97,7 +97,7 @@ Analyzer model: `sem` records a per-var `Decl::value_schema(kind, base)` from th
    so the five blocked rows get their homes.
 5. **Typing reads**: analyze types `new X(...)` where `X` is a var with `schema_path(B)` as `B`, so the object a `fish_type` makes is typed downstream. DreamChecker cannot see it; the
    analyzer can, and it is the one that judges `stored_refs`.
-6. **Runtime check**: `schema_check` runs at every boundary already. A unit test `dq_typed_values_defaults_fit` walks every type that has a `SCHEMA` and checks `initial(var)`
+6. **Runtime check**: `schema_check` runs at every boundary already. A unit test `typed_values_defaults_fit` walks every type that has a `SCHEMA` and checks `initial(var)`
    against its schema (one pass over the type tree, normal tier). A plain `debris_type = x` write is not checked at run time, like any plain var; the lint checks literals, the test
    checks defaults.
 

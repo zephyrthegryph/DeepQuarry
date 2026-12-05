@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/reagent_containers/food)
 	owns_many(nameof(food_inserted_micros), on_destroy = ON_DESTROY_SPILL)
 	op("blood_test", item(/obj/item), priority(OP_PRIORITY_TAKE_OUT), when(req(TYPE_PROC_REF(/obj/item/reagent_containers, blood_test_fits))), label("Test the blood"),
 		then(TYPE_PROC_REF(/obj/item/reagent_containers, blood_tested)))
-	op("rename", menu(), label("Rename food"), needs(req(PROC_REF(can_cook), because = MSG(food/cannot_cook))),
+	op("rename", item(/obj/item/pen), label("Rename food"), needs(req(PROC_REF(can_cook), because = MSG(food/cannot_cook))),
 		asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(rename_question)), "title" = "Food Naming", "default" = computed(PROC_REF(rename_default)), "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(renamed)))
 	extend("rename", needs(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot), because = MSG(food/cannot_cook))))

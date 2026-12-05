@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The Station Wiki is now a terminal: a prompt line with the current folder, folders and files listed like ls, a search prompt, and no icons"
+  - rscadd: "Every wiki folder has a README, shown first when the folder is opened"

@@ -19,7 +19,7 @@
 	var/identifier = "statue"
 	var/material = "stone"
 	var/adjective = "hardens"
-	var/list/tail_lower_dirs = list(NORTH, SOUTH) // ALLOW(instance_list): d: edited in place per instance (1 writers)
+	var/list/tail_lower_dirs
 	var/image/tail_image
 	/// The tinted snapshot of the petrified mob's layers, drawn as overlays (the tail is drawn from tail_image, its layer follows the facing).
 	var/list/statue_layers
@@ -31,6 +31,7 @@
 /obj/structure/gargoyle/var/mob/living/carbon/human/WR_gargoyle
 
 CAPABILITIES(/obj/structure/gargoyle)
+	per_type(nameof(tail_lower_dirs), PROC_REF(build_tail_lower_dirs), copy_on_write = TRUE)
 	on_ending(TYPE_PROC_REF(/obj, ending_consequences))
 	ref_one(nameof(WR_gargoyle))
 	every(1 SECOND, then(PROC_REF(gargoyle_step)), when = nameof(WR_gargoyle))
@@ -41,7 +42,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 	param(nameof(tint_ovr), pos = 5)
 	param(nameof(can_revert), pos = 6)
 	param(nameof(discard_clothes), pos = 7)
-	op("anchor", tool(TOOL_WRENCH), label("Use"), needs(req(PROC_REF(anchor_refusal))), starts(PROC_REF(anchoring_started)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
+	op("anchor", tool(TOOL_WRENCH), label("Wrench"), needs(req(PROC_REF(anchor_refusal))), starts(PROC_REF(anchoring_started)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
 	op("item", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), then(PROC_REF(interaction_item)))
 	op("item_cyborg", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot)), then(PROC_REF(interaction_item_cyborg)))
 
@@ -127,6 +128,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 			var/image/old_image = layers[i]
 			var/image/tinted = image(old_image)
 			tinted.color = tint_color
+			tinted.appearance_flags |= KEEP_TOGETHER // a layer made of parts (hair, a tail, the body) is tinted as one picture
 			tinted.layer = old_image.layer
 			new_image = tinted
 			if(i == TAIL_LOWER_LAYER || i == TAIL_UPPER_LAYER || i == TAIL_UPPER_LAYER_HIGH)
@@ -143,7 +145,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 	set_pixel_y(H.pixel_y)
 	set_dir(H.dir)
 	initial_lying = H.lying
-	initial_lying_prev = round(sparse_get_or(H, lying_prev, 0)) // a number: lying_prev holds the mob's lying (0 or 1)
+	initial_lying_prev = round(STATE_GET(H, resting_flags, lying_prev)) // a number: lying_prev holds the mob's lying (0 or 1)
 	H.set_sdisabilities(H.sdisabilities | MUTE)
 	if(H.appearance_flags & PIXEL_SCALE)
 		set_appearance_flags(appearance_flags | PIXEL_SCALE)
@@ -228,7 +230,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 		gargoyle.set_is_shifted(initial_is_shifted)
 		gargoyle.set_dir(dir)
 		gargoyle.set_lying(initial_lying)
-		sparse_set_or(gargoyle, lying_prev, initial_lying_prev, 0)
+		STATE_SET(gargoyle, resting_flags, lying_prev, initial_lying_prev)
 		gargoyle.toggle_tail(wagging, FALSE)
 		gargoyle.toggle_wing(flapping, FALSE)
 	gargoyle.set_sdisabilities(gargoyle.sdisabilities & (~MUTE))
@@ -294,11 +296,11 @@ CAPABILITIES(/obj/structure/gargoyle)
 	var/mob/living/user = A.actor
 	var/obj/item/W = A.held
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
-	if(may_feed && gargoyle && vore_selected_of(gargoyle) && sparse_get_or(gargoyle, trash_catching, FALSE))
+	if(may_feed && gargoyle && vore_selected_of(gargoyle) && STATE_GET(gargoyle, living_misc, trash_catching))
 		if(istype(W, /obj/item/grab) || istype(W, /obj/item/holder))
 			gargoyle.vore_attackby(W, user, I_HELP) // feeding the statue its catch is a peaceful use
 			return OP_OK
-		if(living_rules_of(gargoyle).adminbus_trash || is_type_in_list(W, GLOB.edible_trash) && sparse_get_or(W, trash_eatable, TRUE) && !is_type_in_list(W, GLOB.item_vore_blacklist))
+		if(living_rules_of(gargoyle).adminbus_trash || edible_trash_item(W) && STATE_PEEK(W, item_misc, trash_eatable) && !is_type_in_list(W, GLOB.item_vore_blacklist))
 			to_chat(user, span_warning("You slip [W] into [gargoyle]'s [lowertext(vore_selected_of(gargoyle).name)] ."))
 			user.drop_item()
 			vore_selected_of(gargoyle).nom_atom(W)
@@ -328,9 +330,9 @@ CAPABILITIES(/obj/structure/gargoyle)
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
 	if(!gargoyle)
 		return
-	if(isitem(source) && vore_selected_of(gargoyle) && sparse_get_or(gargoyle, trash_catching, FALSE))
+	if(isitem(source) && vore_selected_of(gargoyle) && STATE_GET(gargoyle, living_misc, trash_catching))
 		var/obj/item/I = source
-		if(living_rules_of(gargoyle).adminbus_trash || is_type_in_list(I, GLOB.edible_trash) && sparse_get_or(I, trash_eatable, TRUE) && !is_type_in_list(I, GLOB.item_vore_blacklist))
+		if(living_rules_of(gargoyle).adminbus_trash || edible_trash_item(I) && STATE_PEEK(I, item_misc, trash_eatable) && !is_type_in_list(I, GLOB.item_vore_blacklist))
 			gargoyle.hitby(source, throwingdatum)
 			return
 	else if(isliving(source))
@@ -346,3 +348,5 @@ CAPABILITIES(/obj/structure/gargoyle)
 			return
 	return ..()
 
+/obj/structure/gargoyle/proc/build_tail_lower_dirs()
+	return list(NORTH, SOUTH)

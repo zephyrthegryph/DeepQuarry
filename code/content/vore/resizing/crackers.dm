@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/cracker)
 		if(DRUGGED_CRACKER)
 			winner.status_at_least(STAT_DRUGGED, 50)
 		if(INVISIBLE_CRACKER)
-			if(!dq_get_cloaked(winner))
+			if(!get_cloaked(winner))
 				act_message(winner, null, others = span_bold("%U%") + " vanishes from sight.")
 				winner.cloak()
 			after(winner, 1 MINUTE, TYPE_PROC_REF(/mob/living, glamour_cloak_expires))
@@ -169,9 +169,9 @@ CAPABILITIES(/obj/item/cracker)
 	item_state = "paper_crown_blue"
 	item_icons = list(slot_head_str = 'icons/inventory/head/mob.dmi')
 	desc = "A paper crown so thin that you can see through it."
-	armor_spec = ""
 
 CAPABILITIES(/obj/item/clothing/head/paper_crown)
+	configure(atom_rules(armor_spec = ""))
 	configure(item_worn(hides = 0, covers = 0))
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 

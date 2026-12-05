@@ -59,7 +59,7 @@
 		if(I)
 
 			if(is_path_in_list(I.type, blacklisted_items))
-				to_chat(user, span_danger("You can't use \the [I] while warping!"))
+				to_chat(user, span_danger("You can't use \the [I] while warping!"), type = MESSAGE_TYPE_WARNING)
 				return
 
 			if(istype(I, /obj/item))

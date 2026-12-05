@@ -51,11 +51,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 	var/obj/item/communicator/commlink/comm		// The commlink requires this
 
-	var/list/starting_software = list( // ALLOW(instance_list): d: replaced per instance at runtime (1 assignments)
-		/datum/nifsoft/commlink,
-		/datum/nifsoft/soulcatcher,
-		/datum/nifsoft/ar_civ
-	)
+	var/list/starting_software
 
 	var/global/icon/big_icon
 	var/global/click_sound = 'sound/items/nif_click.ogg'
@@ -145,7 +141,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 		if(starting_software)
 			for(var/path in starting_software)
 				new path(src)
-			starting_software = null
+			set_starting_software(null)
 		register_human()
 		return TRUE
 
@@ -206,7 +202,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 		if(human)
 			notify("Danger! General system insta#^!($",TRUE)
-			to_chat(human,span_danger("Your NIF vision overlays disappear and your head suddenly seems very quiet..."))
+			to_chat(human,span_danger("Your NIF vision overlays disappear and your head suddenly seems very quiet..."), type = MESSAGE_TYPE_WARNING)
 
 //Repair update/check proc
 /obj/item/nif/proc/repair(repair = 0)
@@ -316,7 +312,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 					human.custom_pain(message,35)
 				if(2)
 					human.status_at_least(STAT_WEAKENED, 5)
-					to_chat(human,span_danger("A wave of weakness rolls over you."))
+					to_chat(human,span_danger("A wave of weakness rolls over you."), type = MESSAGE_TYPE_WARNING)
 				/*if(3)
 					human.status_at_least(STAT_SLEEPING, 5) //Disabled for being boring
 					to_chat(human,span_danger("You suddenly black out!"))*/
@@ -378,7 +374,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 
 	set_last_notification(message) // TGUI Hook
 
-	to_chat(human,span_filter_nif(span_bold("\[[icon2html(src.big_icon, human.client)]NIF\]") + " displays, " + (alert ? span_danger(message) : span_notice(message))))
+	to_chat(human,span_filter_nif(span_bold("\[[icon2html(src.big_icon, human.client)]NIF\]") + " displays, " + (alert ? span_danger(message) : span_notice(message))), type = MESSAGE_TYPE_NIF)
 	if(prob(1)) act_message(human, null, others = span_notice("%U% [pick(GLOB.nif_look_messages)]."))
 	if(alert)
 		human << bad_sound
@@ -412,8 +408,8 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 /// Why the NIF cannot take the software (a /datum/msg type), or null. Reads only: a shop asks it before it sells.
 /// req_nif_takes(): the NIF (the holder) can take this software (the candidate: a /datum/nifsoft instance or its type path) now. One rule for the
 /// shop, the install and anything that asks first (admission.md D2g); it reads the NIF's state, its installed set and the wearer's biology.
-/proc/req_nif_takes()
-	return part_make(/datum/entry/part/req/nif_takes)
+/proc/req_nif_takes(fails = null)
+	return req_fails_wrap(part_make(/datum/entry/part/req/nif_takes), fails)
 
 /datum/entry/part/req/nif_takes
 	part_name = "req_nif_takes"
@@ -726,7 +722,6 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 /mob/living/carbon/human/proc/set_nif_examine()
 	set name = "NIF Appearance"
 	set desc = "If your NIF alters your appearance in some way, describe it here."
-	set category = VERB_CAT_OOC_GAME_SETTINGS
 
 	if(!nif)
 		// The NIF granted this verb; its unimplant or deletion already revoked it.
@@ -769,3 +764,11 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	// No mid-round save: NIF data persists on death, round end and leaving the round.
 
 // The implanted human and its NIF name each other (the NIF lives in an organ's implants).
+
+
+/obj/item/nif/proc/build_starting_software()
+	return list(
+			/datum/nifsoft/commlink,
+			/datum/nifsoft/soulcatcher,
+			/datum/nifsoft/ar_civ
+		)

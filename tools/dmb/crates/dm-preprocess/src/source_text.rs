@@ -43,12 +43,26 @@ pub struct WeakSourceText {
     backing: Weak<Backing>,
     range: Range<usize>,
 }
+impl fmt::Debug for WeakSourceText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "WeakSourceText({:p}, {:?})", Weak::as_ptr(&self.backing), self.range)
+    }
+}
 impl WeakSourceText {
     pub fn upgrade(&self) -> Option<SourceText> {
         Some(SourceText {
             backing: self.backing.upgrade()?,
             range: self.range.clone(),
         })
+    }
+    /// Whether `text` is this exact view of the same storage (`SourceText::same_view`), without upgrading. A weak reference keeps
+    /// its allocation, so the address cannot have been reused by other text while this exists.
+    pub fn is_view_of(&self, text: &SourceText) -> bool {
+        std::ptr::eq(Weak::as_ptr(&self.backing), Arc::as_ptr(&text.backing)) && self.range == text.range
+    }
+    /// Whether both are the same view of the same storage.
+    pub fn same_storage(&self, other: &Self) -> bool {
+        Weak::ptr_eq(&self.backing, &other.backing) && self.range == other.range
     }
 }
 /// Borrow actual backing allocations for a deduplicated retained-owner census.
@@ -153,6 +167,20 @@ impl SourceText {
     pub(crate) fn shares_backing(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.backing, &other.backing)
     }
+    /// This view's byte range within `arena`, when both are views of the same storage and the view lies inside it.
+    pub(crate) fn range_in(&self, arena: &SourceText) -> Option<Range<usize>> {
+        if !Arc::ptr_eq(&self.backing, &arena.backing)
+            || self.range.start < arena.range.start
+            || self.range.end > arena.range.end
+        {
+            return None;
+        }
+        Some(self.range.start - arena.range.start..self.range.end - arena.range.start)
+    }
+    /// The whole storage this view is part of.
+    pub(crate) fn whole_storage(&self) -> Self {
+        Self { backing: Arc::clone(&self.backing), range: 0..self.backing.text().len() }
+    }
     pub(crate) fn view(&self, range: Range<usize>) -> Self {
         // Views are issued only at validated UTF-8 boundaries by the planner.
         let _ = &self.as_str()[range.clone()];
@@ -214,7 +242,9 @@ impl fmt::Debug for SourceText {
 }
 impl PartialEq for SourceText {
     fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
+        // The same view of the same storage is the same text: no byte compare (an unchanged region's output piece is shared
+        // between revisions, so the grammar roster's answer compare is O(pieces), not O(bytes)).
+        self.same_view(other) || self.as_str() == other.as_str()
     }
 }
 impl Eq for SourceText {}

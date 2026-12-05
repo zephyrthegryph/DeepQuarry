@@ -1,4 +1,5 @@
 /obj/item/fuel_assembly
+	desc = "A fuel rod for the R-UST fusion reactor's injectors."
 	name = "fuel rod assembly"
 	icon = 'icons/obj/machines/power/fusion.dmi'
 	icon_state = "fuel_assembly"
@@ -14,7 +15,7 @@
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	var/active = null
 
-/// Radioactive rods pulse radiation (periodic_step()) for as long as they are radioactive.
+/// Radioactive rods pulse radiation (fuel_assembly_step()) for as long as they are radioactive.
 /obj/item/fuel_assembly/var/radioactivity = 0
 CAPABILITIES(/obj/item/fuel_assembly)
 	setup(PROC_REF(prepare_fuel_material))
@@ -50,8 +51,8 @@ CAPABILITIES(/obj/item/fuel_assembly)
 		set_fuel_colour(material.icon_colour)
 		set_fuel_type(material.use_name)
 		// radioactivity / luminescence moved to components on /datum/material.
-		var/mat_rad = dq_material_radioactivity(material)
-		var/mat_lum = dq_material_luminescence(material)
+		var/mat_rad = material_radioactivity(material)
+		var/mat_lum = material_luminescence(material)
 		if(mat_rad)
 			set_radioactivity(mat_rad)
 			desc += " It is warm to the touch."
@@ -160,7 +161,7 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 	if(istype(G) && ((G.flags & THICKMATERIAL && prob(70)) || istype(G, /obj/item/clothing/gloves/gauntlets)))
 		return
 
-	act_message(src, H, others = span_danger("%U% flashes as it scorches %T%'s hand!"))
+	act_message(src, H, others = span_danger("%U% flashes as it scorches %T%'s hand!"), chat_type = MESSAGE_TYPE_WARNING)
 
 	if(H.hand)
 		H.injure(INJURY_BURN, 7, BP_L_HAND, src)

@@ -8,8 +8,6 @@
 	icon_living = "ddraig"
 	icon_state = "ddraig"
 	icon_rest = "ddraig_rest"
-	old_x = -32
-	old_y = 0
 	vis_height = 92
 	melee_damage_lower = 20
 	melee_damage_upper = 15
@@ -170,7 +168,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	// Do the actual leap.
 	set_status_flags(status_flags | LEAPING) // Lets us pass over everything.
 	visible_message(span_critical("\The [src] leaps at \the [L]!"))
-	throw_at(get_step(L, get_turf(src)), special_attack_max_range+1, 1, src)
+	throw_at(get_step(L, get_dir(src, L)), special_attack_max_range+1, 1, src)
 	playsound(src, leap_sound, 75, 1)
 
 	after(src, 0.5 SECONDS, PROC_REF(lunge_2), with = list(L), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
@@ -281,7 +279,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 /mob/living/proc/polymorph()
 	set name = "Polymorph"
 	set desc = "Take the form of a non-humanoid creature."
-	set category = VERB_CAT_ABILITIES
 
 	var/static/list/beast_options = list("Rabbit" = /mob/living/simple_mob/vore/rabbit,
 									"Red Panda" = /mob/living/simple_mob/vore/redpanda,
@@ -362,13 +359,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 /mob/living/proc/glamour_invisibility()
 	set name = "Invisibility"
 	set desc = "Change your appearance to match your surroundings, becoming completely invisible to the naked eye."
-	set category = VERB_CAT_ABILITIES
 
 	if(stat)
 		to_chat(src, span_warning("You can't go invisible when weakened like this."))
 		return
 
-	if(!dq_get_cloaked(src))
+	if(!get_cloaked(src))
 		cloak()
 		to_chat(src, span_warning("Your skin shimmers and shifts around you, hiding you from the naked eye."))
 	else

@@ -1,5 +1,5 @@
 // One boot, four phases, CPU and memory in each: startup, idle, a supermatter-sized blast, and what the world looks like after it.
-//   DQ_BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=server_phases -DCITESTING_FULL_MAP [--arg=idle=300] [--arg=post=300] [--profile]
+//   BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=server_phases -DCITESTING_FULL_MAP [--arg=idle=300] [--arg=post=300] [--profile]
 //   python tools/ci/bench_phases_report.py [run.json]
 // A blast defaults to the numbers of a minimum-power delamination (explode_effects() in supermatter.dm: 6/12/24/48), since the live map has no crystal to detonate.
 
@@ -81,9 +81,9 @@
 		metric("startup_init_ms_[name]", systems[name], "ms")
 	wait_for_assets()
 	// First draws left after init (the boot drain deferred to the presentation lane): how many, and how long the lane takes to finish them.
-	metric("startup_draws_left", length(GLOB.refresh_queue), "draws")
+	metric("startup_draws_left", length(GLOB.refresh_queue) + draw_depth(), "draws")
 	var/drain_started = REALTIMEOFDAY
-	while(length(GLOB.refresh_queue) > 100 && REALTIMEOFDAY - drain_started < 5 MINUTES)
+	while(length(GLOB.refresh_queue) + draw_depth() > 100 && REALTIMEOFDAY - drain_started < 5 MINUTES)
 		stoplag()
 	metric("startup_draws_finish_s", (REALTIMEOFDAY - drain_started) / 10, "s")
 	wait_fires(SSair, 10)
@@ -124,7 +124,7 @@
 	close_phase("idle")
 	if(attribute)
 		GLOB.census_on = FALSE
-		var/list/km_report = km_diagnostics(GLOB.om_live_sched)
+		var/list/km_report = km_diagnostics(GLOB.live_scheduler)
 		km_report["elapsed_s"] = km_meter().live.elapsed_seconds()
 		detail("idle_km_systems", km_report["systems"])
 		detail("idle_km_elapsed_s", km_report["elapsed_s"])

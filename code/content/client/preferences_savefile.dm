@@ -44,6 +44,10 @@
 	lastnews		= sanitize_text(lastnews, initial(lastnews))
 	lastlorenews	= sanitize_text(lastlorenews, initial(lastlorenews))
 	key_bindings	= sanitize_keybinding_overrides(key_bindings)
+	// A binding no longer offered goes back to the default: a savefile from before the right-click popup's removal (2026-12) holds its "menu" choice,
+	// which is "nothing" now (containers still open on a right click; the popup's actions are the Inspect tab's). Written back on the next save.
+	if(!isnull(right_click_binding) && !(right_click_binding in RIGHT_CLICK_BINDINGS))
+		log_input("Preferences: [client_ckey || "an unknown player"]'s right-click binding \"[right_click_binding]\" is no longer offered; it is now \"[initial(right_click_binding)]\".")
 	right_click_binding	= text_or_null(sanitize_inlist(right_click_binding, RIGHT_CLICK_BINDINGS, initial(right_click_binding)))
 
 /datum/preferences/proc/save_early_prefs()
@@ -74,6 +78,8 @@
 		if(client())
 			to_chat(client(), span_warning("Your savefile is from an incompatible upstream version and could not be loaded. A backup was saved to your data directory; please re-create your characters. If you believe this is an error, contact server staff."))
 		return FALSE
+
+	drop_retired_player_keys(savefile.get_entry())
 
 	if(!skip_client)
 		apply_all_client_preferences()
@@ -171,6 +177,9 @@
 		return FALSE
 
 	var/palette_new_character = !length(save_data)
+	// The read loop below writes a default for a missing body_stores; whether the slot had one is asked before it.
+	var/needs_body_stores = !palette_new_character && isnull(save_data["body_stores"])
+	migrate_retired_character_keys(save_data)
 	// Read everything into cache (pre-migrations, as migrations should have access to deserialized data)
 	// Uses priority order as some values may rely on others for creating default values
 	for(var/datum/preference/preference as anything in get_preferences_in_priority_order())
@@ -184,11 +193,8 @@
 	migrate_limb_colors()
 	link_skin_and_eyes()
 	migrate_robotic_parts()
-	// Markings always draw on robotic limbs now: the old Synth Markings toggle has no reader.
-	var/list/retired_keys = get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
-	if(islist(retired_keys))
-		retired_keys -= "synth_markings"
-		retired_keys -= "Private_Notes" // private notes are gone; the save drops them
+	if(needs_body_stores)
+		migrate_body_stores()
 
 	// Bay player_setup.load_character chain deleted; pre-cache loop above already
 	// loaded every PREFERENCE_CHARACTER pref from save_data via read_preference().
@@ -199,7 +205,7 @@
 		update_character(needs_update, save_data) //needs_update == savefile_version if we need an update (positive integer
 
 	clear_character_previews()
-	dq_invalidate_all_catalogs()
+	invalidate_all_catalogs()
 	return TRUE
 
 /datum/preferences/proc/save_character(override)
@@ -261,19 +267,207 @@
 	//
 	// Sanitizers commonly mutate list values in place and return the same reference, so
 	// `sanitized != current` would be a same-ref comparison → always FALSE → the cleanup
-	// would silently drop. For list values we unconditionally write; the cost is one
-	// batched flush on load (dwarfed by the load itself), and the correctness gain is
-	// that stale data actually leaves the savefile.
+	// would silently drop. For list values we compare their encoded form from before and after the
+	// sanitizer, so stale data leaves the savefile while a clean list costs no write: every write of
+	// a character pref redraws the preview (copy_to runs this on every spawn: about 7 redraws a join).
 	begin_update_batch()
 	for(var/pref_type in GLOB.preference_entries)
 		var/datum/preference/pref = GLOB.preference_entries[pref_type]
 		if(pref.savefile_identifier != PREFERENCE_CHARACTER)
 			continue
 		var/current = read_preference_raw(pref_type) // the stored form: a palette link is not a stale value
+		// A sanitizer that cleans a list in place leaves `current` the same reference as `sanitized`, so compare what the list held before with what it holds now.
+		var/before = islist(current) ? json_encode(current) : null
 		var/sanitized = pref.sanitize(current, src)
-		if(islist(sanitized) || sanitized != current)
+		if(islist(sanitized) ? json_encode(sanitized) != before : sanitized != current)
 			update_preference_by_type(pref_type, sanitized)
 	end_update_batch()
 	return TRUE
 
 #undef SAVEFILE_VERSION_MAX
+
+/// Account settings that were deleted (doc/rewrite/proposals/settings_audit.md). A save that still holds one drops it on load.
+GLOBAL_LIST_INIT(retired_player_pref_keys, list(
+	// The chat settings: the default serves (admin attack logs off; prayers, radio, remote LOOC and deadchat on; OOC colour unset).
+	"CHAT_ATTACKLOGS",
+	"CHAT_PRAYER",
+	"CHAT_RADIO",
+	"CHAT_RLOOC",
+	"CHAT_ADSAY",
+	"ooccolor",
+	"CHAT_DEBUGLOGS", // no reader
+	"vvdark", // no reader
+	"vvgfi", // no reader
+	"NEWS_POPUP", // no reader; the lore news popup is gone
+	"HUD_HOTKEYS", // no reader
+	"SHOW_PROGRESS", // no reader; progress bars always show
+	"SOUND_INSTRUMENT", // no reader; the Instruments volume (sound_instruments) is the setting
+	"BROWSER_STYLED", // no reader
+	// The second audit (doc/rewrite/proposals/settings_audit.md): the default serves almost everyone, or a volume channel replaced it.
+	"ATTACK_ICONS",
+	"AUTO_AFK",
+	"AutoPunctuation",
+	"BELCH_NOISES",
+	"BLOOP_SOUNDS",
+	"BellyEntranceLogs",
+	"CHAT_GHOSTRADIO",
+	"CHAT_GHOSTSIGHT",
+	"CHAT_INLINE_INPUT",
+	"CHAT_SHOWICONS",
+	"DIGEST_NOISES",
+	"EATING_NOISES",
+	"EMOTE_NOISES",
+	"EMOTE_SOUNDS",
+	"EMOTE_VARY",
+	"GHOST_SEE_WHISUBTLE",
+	"HardsuitActivation",
+	"HotkeyButtons",
+	"INV_TOOLTIPS",
+	"LiquidbellyVisuals",
+	"MOB_TOOLTIPS",
+	"MULTI_LANGUAGE_YAP_MODE",
+	"MessengerEmbeds",
+	"PAIN_FREQUENCY",
+	"PRECISE_PLACEMENT",
+	"RADIO_SOUNDS",
+	"RECEIVE_TIPS",
+	"RUNECHAT_BALLOON_MESSAGES",
+	"RUNECHAT_BORDER",
+	"RUNECHAT_LONG",
+	"RUNECHAT_OBJ",
+	"SAFE_FIRING",
+	"SAY_SOUNDS",
+	"SHOW_STATUS",
+	"SHOW_TYPING_SUBTLE",
+	"SLEEP_MUSIC",
+	"SOUND_AIRPUMP",
+	"SOUND_ALARMLOOP",
+	"SOUND_AMBIENCE",
+	"SOUND_DEPARTMENTDOORS",
+	"SOUND_DROPPED",
+	"SOUND_FRIDGEHUM",
+	"SOUND_JUKEBOX",
+	"SOUND_OLDDOORS",
+	"SOUND_PICKED",
+	"SOUND_SUPERMATTER",
+	"SOUND_WEATHER",
+	"SUBTLE_SOUNDS",
+	"ShowNutrition",
+	"TGUI_SAY",
+	"TGUI_SAY_LIGHT_MODE",
+	"TGUI_SAY_PREVIEW",
+	"UI_style_alpha",
+	"UI_style_color",
+	"VCHAT_ENABLE",
+	"VORE_HEALTH_BARS",
+	"WHISPER_SOUNDS",
+	"ambience_chance",
+	"ambience_freq",
+	"auto_fit_viewport",
+	"obfuscate_job",
+	"obfuscate_key",
+	"tgui_fancy",
+	"tgui_input_mode",
+	"tgui_large_buttons",
+	"tgui_lock",
+	"tgui_say_emotes",
+	"tgui_say_height",
+	"tgui_say_width",
+	"tgui_swapped_buttons",
+	"tooltipstyle",
+	// The Game Options cleanup: always on, always off or fixed to the default.
+	"AMBIENT_OCCLUSION_PREF", // ambient occlusion is gone
+	"AUTOTRANSCORE", // the transcore is always notified
+	"CHAT_DEAD", // deadchat is always shown
+	"CHAT_GHOSTEARS", // ghosts always hear everything
+	"CHAT_LOOC", // LOOC is always shown
+	"CHAT_MENTION", // name mentions are always emphasized
+	"CHAT_OOC", // OOC is always shown
+	"EXAMINE_IN_CHAT", // examining always opens the Inspect panel
+	"EXAMINE_MODE", // examining is always the verbose block
+	"RUNECHAT_MOB", // runechat is always on
+	"SHOW_TYPING", // the typing indicator is always shown
+	"WHISUBTLE_VIS", // ghosts never see whispers and subtles
+	"ignored_players", // the ignore list is gone
+))
+
+/// Character settings that were deleted. A slot that still holds one drops it on load.
+GLOBAL_LIST_INIT(retired_character_pref_keys, list(
+	"synth_markings", // markings always draw on robotic limbs
+	"Private_Notes", // private notes are gone
+	"vantag_volunteer", // no reader; vantag_preference is the setting
+	"equip_preview_mob", // the preview always wears the loadout and job outfit
+	// The second audit cut these: the default serves almost everyone, or the field duplicated another.
+	"antag_faction",
+	"antag_vis",
+	"bday_announce",
+	"communicator_visibility",
+	"custom_link",
+	"exploit_record",
+	"name_is_always_random",
+	"ttone",
+	"uplinklocation",
+))
+
+/// A per-sound toggle that was switched off mutes the volume channel that replaced it.
+GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
+	"BELCH_NOISES" = VOLUME_CHANNEL_VORE,
+	"BLOOP_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"DIGEST_NOISES" = VOLUME_CHANNEL_VORE,
+	"EATING_NOISES" = VOLUME_CHANNEL_VORE,
+	"EMOTE_NOISES" = VOLUME_CHANNEL_VOICE,
+	"EMOTE_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"RADIO_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"SAY_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"SOUND_AIRPUMP" = VOLUME_CHANNEL_MACHINERY_IDLE,
+	"SOUND_ALARMLOOP" = VOLUME_CHANNEL_ALARMS,
+	"SOUND_AMBIENCE" = VOLUME_CHANNEL_AMBIENCE,
+	"SOUND_FRIDGEHUM" = VOLUME_CHANNEL_MACHINERY_IDLE,
+	"SOUND_SUPERMATTER" = VOLUME_CHANNEL_MACHINERY,
+	"SOUND_WEATHER" = VOLUME_CHANNEL_WEATHER,
+	"SUBTLE_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"WHISPER_SOUNDS" = VOLUME_CHANNEL_VOICE,
+	"SOUND_JUKEBOX" = null, // media_volume
+))
+
+/datum/preferences/proc/drop_retired_player_keys(list/save_data)
+	if(!islist(save_data))
+		return
+	for(var/key in GLOB.retired_sound_toggle_channels)
+		if(isnull(save_data[key]) || text2num("[save_data[key]]"))
+			continue
+		var/channel = GLOB.retired_sound_toggle_channels[key]
+		if(!channel)
+			save_data["media_volume"] = 0
+			continue
+		var/list/volumes = save_data["volume_channels"]
+		if(!islist(volumes))
+			volumes = list()
+			save_data["volume_channels"] = volumes
+		volumes[channel] = 0
+	save_data -= GLOB.retired_player_pref_keys
+
+/// Drops every retired key from the slot.
+/datum/preferences/proc/migrate_retired_character_keys(list/save_data)
+	if(!islist(save_data))
+		return
+	save_data -= GLOB.retired_character_pref_keys
+	migrate_glowing_eyes_trait(save_data)
+
+/// The trait that made a character's eyes glow was removed: a slot that took it keeps the glow as the full emissive level of its eye colour.
+/datum/preferences/proc/migrate_glowing_eyes_trait(list/save_data)
+	var/list/traits = save_data["neu_traits"]
+	if(!islist(traits))
+		return
+	var/static/retired_trait = "/datum/trait/neutral/glowing_eyes" // saved by name: the type is gone
+	var/had_trait = FALSE
+	for(var/entry in traits.Copy())
+		if("[entry]" == retired_trait)
+			traits -= entry
+			had_trait = TRUE
+	if(!had_trait)
+		return
+	var/list/levels = islist(save_data["color_glow"]) ? save_data["color_glow"] : list()
+	levels["eyes_color"] = 100
+	save_data["color_glow"] = levels
+	log_world("PREFS: [client_ckey] had the Glowing Eyes trait; its eye colour now glows at 100%")

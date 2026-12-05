@@ -30,9 +30,9 @@ GLOBAL_DATUM_INIT(tickets, /datum/tickets, new)
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 /datum/tickets
-	var/list/active_tickets = list() // ALLOW(instance_list): d: ticket singleton; ListInsert() writes through an alias
-	var/list/closed_tickets = list() // ALLOW(instance_list): d: ticket singleton; ListInsert() writes through an alias
-	var/list/resolved_tickets = list() // ALLOW(instance_list): d: ticket singleton; ListInsert() writes through an alias
+	var/list/active_tickets = list()
+	var/list/closed_tickets = list()
+	var/list/resolved_tickets = list()
 
 	// The stat-panel buttons, made on the first stat_entry(): a statclick takes its state as a param(), which the lifecycle forms cannot apply
 	// while the globals (this singleton among them) are still being made.
@@ -89,11 +89,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	var/list/dat = list("<html><head><title>[title]</title></head>")
 	dat += "<A href='byond://?_src_=holder;[HrefToken(user)];tickets=[state]'>Refresh</A><br><br>"
 	for(var/datum/ticket/T as anything in l2b)
-		dat += span_adminnotice(span_adminhelp("Ticket #[T.id]") + ": <A href='byond://?_src_=holder;ticket=[ref_token(T)];[HrefToken(user)];ticket_action=ticket'>[T.initiator_key_name]: [T.name]</A>") + "<br>"
+		dat += span_adminnotice(span_adminhelp("Ticket #[T.id]") + ": <A href='byond://?_src_=holder;ticket=[handle_text(handle_of(T))];[HrefToken(user)];ticket_action=ticket'>[T.initiator_key_name]: [T.name]</A>") + "<br>"
 	dat += "</html>"
 	// structured TGUI AdminReport (fallback path; primary tickets
 	// UI is the dedicated TGUI module).
-	dq_admin_report_html(user, title, dat.Join(), src)
+	admin_report_html(user, title, dat.Join(), src)
 
 //Tickets statpanel
 /datum/tickets/proc/stat_entry(client/target)
@@ -255,6 +255,7 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 CAPABILITIES(/datum/ticket)
 	owns_one(nameof(statclick), /obj/effect/statclick/ticket)
 	interface("Ticket", state = nameof(GLOB.tgui_mentor_state))
+	ui_shape(id = int(), name = schema_text(), ticket_ref = num(), state = schema_text(), level = int(), handler = schema_text(), opened_at = num(), closed_at = num(), opened_at_date = schema_text(), closed_at_date = schema_text(), actions = schema_text(), log = nullable(map_of(schema_text(), schema_text())))
 	op("retitle", ui_act("retitle"), then(PROC_REF(ui_act_retitle)))
 	op("reopen", ui_act("reopen"), then(PROC_REF(ui_act_reopen)))
 	op("legacy", ui_act("legacy"), then(PROC_REF(ui_act_legacy)))
@@ -349,7 +350,7 @@ CAPABILITIES(/datum/ticket)
 // the ticket panel reads this too
 /datum/ticket/proc/FullMonty(ref_src, admin_commands = FALSE)
 	if(!ref_src)
-		ref_src = ref_token(src)
+		ref_src = handle_of(src)
 	if(initiator() && initiator().mob)
 		if(admin_commands)
 			. = ADMIN_FULLMONTY_NONAME(initiator().mob)
@@ -361,38 +362,38 @@ CAPABILITIES(/datum/ticket)
 //private
 /datum/ticket/proc/ClosureLinks(ref_src)
 	if(!ref_src)
-		ref_src = ref_token(src)
+		ref_src = handle_of(src)
 
 	if(level == 1)
-		. = " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=reject'>REJT</A>)"
-		. += " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=icissue'>IC</A>)"
-		. += " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=close'>CLOSE</A>)"
-		. += " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=resolve'>RSLVE</A>)"
-		. += " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=handleissue'>HANDLE</A>)"
+		. = " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=reject'>REJT</A>)"
+		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=icissue'>IC</A>)"
+		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=close'>CLOSE</A>)"
+		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=resolve'>RSLVE</A>)"
+		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=handleissue'>HANDLE</A>)"
 	else
-		. = " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=resolve'>RSLVE</A>)"
-		. += " (<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=escalate'>ESCALATE</A>)"
+		. = " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=resolve'>RSLVE</A>)"
+		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=escalate'>ESCALATE</A>)"
 
 // the ticket panel reads this too
 /datum/ticket/proc/LinkedReplyName(ref_src)
 	if(!ref_src)
-		ref_src = ref_token(src)
-	return "<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=reply'>[initiator_key_name]</A>"
+		ref_src = handle_of(src)
+	return "<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=reply'>[initiator_key_name]</A>"
 
 //private
 /datum/ticket/proc/TicketHref(msg, ref_src, action = "ticket")
 	if(!ref_src)
-		ref_src = ref_token(src)
-	return "<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=[action]'>[msg]</A>"
+		ref_src = handle_of(src)
+	return "<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=[action]'>[msg]</A>"
 
 /*
-	var/chat_msg = span_notice("(<A href='byond://?_src_=holder;ticket=[ref_src];[HREF_TOKEN_PLACEHOLDER];ticket_action=escalate'>ESCALATE</A>) Ticket [TicketHref("#[id]", ref_src)]" + span_bold(": [LinkedReplyName(ref_src)]:") + " [msg]")
+	var/chat_msg = span_notice("(<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=escalate'>ESCALATE</A>) Ticket [TicketHref("#[id]", ref_src)]" + span_bold(": [LinkedReplyName(ref_src)]:") + " [msg]")
 	 */
 
 //message from the initiator without a target, all admins will see this
 //won't bug irc
 /datum/ticket/proc/MessageNoRecipient(msg)
-	var/ref_src = ref_token(src)
+	var/ref_src = handle_of(src)
 
 	AddInteraction(span_red("[LinkedReplyName(ref_src)]: [msg]"))
 	//send this msg to all admins
@@ -409,8 +410,7 @@ CAPABILITIES(/datum/ticket)
 				var/chat_msg = span_admin_pm_notice(span_adminhelp("Ticket [TicketHref("#[id]", ref_src)] (Admin)") + span_bold(": [LinkedReplyName(ref_src)] [FullMonty(ref_src, check_rights_for(X, (R_ADMIN|R_SERVER|R_MOD)))]:") + msg)
 				if(!check_rights_for(X, R_HOLDER))
 					continue
-				if(X.prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-					X << 'sound/effects/adminhelp.ogg'
+				X << 'sound/effects/adminhelp.ogg'
 				window_flash(X)
 				to_chat(X, chat_msg)
 
@@ -504,8 +504,7 @@ CAPABILITIES(/datum/ticket)
 		return
 
 	if(initiator())
-		if(initiator().prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-			initiator() << 'sound/effects/adminhelp.ogg'
+		initiator() << 'sound/effects/adminhelp.ogg'
 
 		to_chat(initiator(), span_filter_pm("[span_red(span_huge(span_bold("- AdminHelp Rejected! -")))]<br>\
 							[span_red(span_bold("Your admin help was rejected."))]<br>\
@@ -791,7 +790,7 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 							if(found.mind && found.mind.special_role)
 								is_antag = 1
 							founds += "Name: [found.name]([found.real_name]) Ckey: [found.ckey] [is_antag ? "(Antag)" : null] "
-							var/textentry = "(<A href='byond://?_src_=holder;[token_actor ? HrefTokenFor(token_actor) : HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(found))]'>?</A>|<A href='byond://?_src_=holder;[token_actor ? HrefTokenFor(token_actor) : HREF_TOKEN_PLACEHOLDER];adminplayerobservefollow=[url_encode(ref_token(found))]'>F</A> "
+							var/textentry = "(<A href='byond://?_src_=holder;[token_actor ? HrefTokenFor(token_actor) : HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(found)))]'>?</A>|<A href='byond://?_src_=holder;[token_actor ? HrefTokenFor(token_actor) : HREF_TOKEN_PLACEHOLDER];adminplayerobservefollow=[url_encode(handle_text(handle_of(found)))]'>F</A> "
 							msg += "[original_word]" + span_small((is_antag ? span_red(textentry) : span_black(textentry)))
 							continue
 		msg += "[original_word] "

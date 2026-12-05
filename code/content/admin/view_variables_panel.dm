@@ -15,7 +15,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(debug_variables, (R_DEBUG|R_SERVER|R_ADMIN|R_SPAWN|R
 
 /client
 	/// Cached VV panel datum, lazily created the first time debug_variables runs.
-	var/datum/view_variables_panel/dq_vv_panel
+	var/datum/view_variables_panel/vv_panel
 
 /// A list being viewed: the panel's target is always a datum, and a list is wrapped in one (the list itself cannot be held by a typed var).
 /datum/vv_list_target
@@ -33,13 +33,14 @@ ADMIN_VERB_AND_CONTEXT_MENU(debug_variables, (R_DEBUG|R_SERVER|R_ADMIN|R_SPAWN|R
 
 /datum/view_variables_panel/New(client/owner_client)
 	..()
-	owner = owner_client // a client, not a datum: the client owns us by design (dq_vv_panel)
+	owner = owner_client // a client, not a datum: the client owns us by design (vv_panel)
 
 // clears the client's cached panel (clients aren't datums).
 
 CAPABILITIES(/datum/view_variables_panel)
 	ref_one(nameof(thing), /datum)
 	interface("ViewVariables", title = "Variables", rights = R_HOLDER)
+	ui_shape(has_target = bool(), is_list = bool(), type = schema_text(), ref_for_paste = schema_text(), title = schema_text(), coords = nullable(row(x = int(), y = int(), z = int())), marked = bool(), tagged_index = int(), varedited = bool(), gc_destroyed = bool(), header = list_of(schema_text()), dropdown = list_of(row(name = schema_text(), link = schema_text(), is_separator = bool())), variables = list_of(row(index = nullable(int()), name = schema_text(), value_html = schema_text())))
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("forward_topic", ui_act("forward_topic", arg("href", schema_text(4096))), then(PROC_REF(ui_act_forward_topic)))
 	op("dropdown_select", ui_act("dropdown_select", arg("link", schema_text(4096))), then(PROC_REF(ui_act_dropdown_select)))
@@ -94,7 +95,6 @@ CAPABILITIES(/datum/view_variables_panel)
 
 /datum/view_variables_panel/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["ref"] = refid()
 	var/list/merged_1 = ui_data_datum_view_variables_panel(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
@@ -186,8 +186,8 @@ CAPABILITIES(/datum/view_variables_panel)
 					"name" = varname,
 					"value_html" = "[thing_datum.vv_get_var(varname, user)]",
 				))
-		// Its sparse slots (every one its type declares, set or not), edited through the sparse writer.
-		var/list/slot_fields = sparse_slots_of(thing_datum)
+		// Its lazy state fields (every one its type can hold, set or not), edited through the feature's writer.
+		var/list/slot_fields = vv_slots_of(thing_datum)
 		for(var/slot_label in slot_fields)
 			variables += list(list(
 				"name" = slot_label,
@@ -246,7 +246,7 @@ CAPABILITIES(/datum/view_variables_panel)
 /client/proc/debug_variables(datum/thing in world, mob/requester)
 	requester = requester || mob
 	if(!requester?.client || !check_rights_for(requester.client, R_HOLDER))
-		to_chat(requester, span_danger("You need to be an administrator to access this."), confidential = TRUE)
+		to_chat(requester, span_danger("You need to be an administrator to access this."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 	if(!thing)
 		return
@@ -255,11 +255,11 @@ CAPABILITIES(/datum/view_variables_panel)
 	var/islist = islist(thing) || (!isdatum(thing) && hascall(thing, "Cut"))
 	if(!islist && !isdatum(thing))
 		return
-	if(!dq_vv_panel)
-		rel_set(src, nameof(dq_vv_panel), new /datum/view_variables_panel(src))
-	dq_vv_panel.set_view_target(thing)
-	dq_vv_panel.tgui_interact(requester)
-	SStgui.update_uis(dq_vv_panel)
+	if(!vv_panel)
+		rel_set(src, nameof(vv_panel), new /datum/view_variables_panel(src))
+	vv_panel.set_view_target(thing)
+	vv_panel.tgui_interact(requester)
+	SStgui.update_uis(vv_panel)
 
 /client/proc/vv_update_display(datum/thing, span, content)
 	// Legacy callers ping us for live single-span updates. Since the
@@ -267,8 +267,8 @@ CAPABILITIES(/datum/view_variables_panel)
 	// just trigger an update if the open VV is on this same target.
 	if(!thing || QDELETED(thing) || !mob)
 		return
-	if(dq_vv_panel && dq_vv_panel.view_target() == thing)
-		SStgui.update_uis(dq_vv_panel)
+	if(vv_panel && vv_panel.view_target() == thing)
+		SStgui.update_uis(vv_panel)
 
 
 /// The client this panel belongs to.

@@ -4,6 +4,9 @@
 // connected: Machine we're in, type unchecked so I doubt it's used beyond monkeying
 // flags: See below, bitfield.
 
+/// From /proc/domutcheck(): ()
+ACTION(mob_dna_mutation, FIXED, notice = /datum/notice/mob_dna_mutation)
+
 /proc/domutcheck(mob/living/M, connected=null, flags=0)
 	// Traitgenes NO_DNA and Synthetics cannot be mutated
 	if(HAS_SYNTHETIC_BIOLOGY(M))
@@ -19,7 +22,7 @@
 		if(!M || !M.dna)
 			return
 		if(gene.block)
-			if((gene.name in sparse_get(M, active_genes)) || gene.flags & GENE_ALWAYS_ACTIVATE)
+			if((gene.name in STATE_GET(M, mob_misc, active_genes)) || gene.flags & GENE_ALWAYS_ACTIVATE)
 				enabled_genes.Add(gene)
 			else
 				disabled_genes.Add(gene)
@@ -39,7 +42,7 @@
 			gene_active = M.dna.GetSEState(gene.block)
 
 		// Prior state
-		var/gene_prior_status = (gene.name in sparse_get(M, active_genes)) // Traitgenes Use name instead, cannot use type with dynamically setup traitgenes
+		var/gene_prior_status = (gene.name in STATE_GET(M, mob_misc, active_genes)) // Traitgenes Use name instead, cannot use type with dynamically setup traitgenes
 		var/changed = gene_active != gene_prior_status || (gene.flags & GENE_ALWAYS_ACTIVATE)
 
 		// If gene state has changed:
@@ -63,4 +66,4 @@
 				if(M)
 					gene.mark_active(M, FALSE)
 	// Inform anything attached of our mutation
-	PUBLISH_LEGACY(M, /datum/notice/mob_dna_mutation)
+	PUBLISH(M, mob_dna_mutation)

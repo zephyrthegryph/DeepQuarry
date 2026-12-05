@@ -26,6 +26,10 @@ impl SymbolId {
     pub const fn bits(self) -> u64 {
         self.0
     }
+    /// The id a stored record wrote with `bits` (`exact_codec`); a symbol is only ever made from text otherwise.
+    pub const fn from_stored_bits(bits: u64) -> Self {
+        Self(bits)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

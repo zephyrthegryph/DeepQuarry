@@ -26,7 +26,7 @@
 	for (var/mob/M in REGISTRY_MEMBERS(REGISTRY_DEAD_MOBS))
 		if(!isnewplayer(M) && !istype(M,/mob/living/carbon/brain)) //No meta-evesdropping
 			var/message_to_send = span_binarysay("[message_start] ([ghost_follow_link(speaker, M)]) [message_body]")
-			if(M.check_mentioned(message) && M.client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+			if(M.check_mentioned(message))
 				message_to_send = span_large(span_bold("[message_to_send]"))
 			M.show_message(message_to_send, 2)
 
@@ -39,7 +39,7 @@
 			continue
 
 		var/message_to_send = span_binarysay("[message_start] [message_body]")
-		if(S.check_mentioned(message) && S.client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+		if(S.check_mentioned(message))
 			message_to_send = span_large(span_bold("[message_to_send]"))
 		S.show_message(message_to_send, 2)
 

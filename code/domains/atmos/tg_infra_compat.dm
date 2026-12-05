@@ -2,46 +2,34 @@
 //
 // The vendored LINDA atmos files (SSair, LINDA_*, reactions, gas_mixture)
 // reference /tg/-side infrastructure (var declarations, GLOB lists, helper
-// procs, /atom base hooks) that CHOMP doesn't natively provide. Rather than
+// procs, /atom base hooks) that FLUFF doesn't natively provide. Rather than
 // modify the vendored files, this layer declares the surface they expect.
 //
 // Each entry is either:
-//   - a real implementation bridging to a CHOMP-side equivalent
-//     (record_feedback → feedback_add_details, wet_floor → CHOMP wet_floor,
-//      analyze_gases, fire_nuclear_particle → SSradiation.irradiate)
+//   - a real implementation bridging to a FLUFF-side equivalent
+//     (freeze_turf → FLUFF wet_floor)
 //   - a real base no-op for a /tg/ hook that subtypes override
 //     (process_atmos, apply_fire_protection)
 //   - a var/list scaffold (multiz_levels, z_list, electrolyzer_reactions)
 //
-// CHOMP atmos MACHINERY (vents, scrubbers, pipes, canisters, alarms) is
-// restored in code/ATMOSPHERICS/ and code/game/machinery/atmoalter/ — do not
+// FLUFF atmos MACHINERY (vents, scrubbers, pipes, canisters, alarms) is
+// in code/domains/atmos/ and code/content/machinery/atmoalter/ — do not
 // add machinery declarations here.
 
-// === /tg/ SSblackbox telemetry — wired to CHOMP's feedback_add_details ===
+// === SSblackbox: kept as a system for the boot-order tests; nothing records through it ===
 SYSTEM_DEF(blackbox)
 	name = "Blackbox"
 	// Feedback-recording compat shim only: no periodic work, nothing to boot.
 	var/sealed = FALSE
 
-/datum/system/blackbox/proc/record_feedback(key_type, key_name, increment_by = 1, data = null)
-	if(!GLOB.blackbox)
-		return
-	var/value = !isnull(data) ? "[data]" : "[increment_by]"
-	feedback_add_details(key_name, "[key_type]:[value]")
 
 
 
 // === /tg/ globals SSair expects ===
-GLOBAL_LIST_EMPTY(active_turfs_startlist)
 GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff"))
 
 
 // === /tg/-specific vars on /obj/machinery and /obj/item ===
-// atmos_processing removed alongside SSair.atmos_machinery.
-/obj/machinery
-
-
-
 // === /tg/ hud + debug viz ===
 /datum/hud
 	var/atmos_debug_overlays
@@ -59,7 +47,7 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 	var/gas_string = ""
 	var/temperature = T20C
 
-// === SSmapping multi-z helpers (CHOMP doesn't expose these as GLOB lists) ===
+// === SSmapping multi-z helpers (FLUFF doesn't expose these as GLOB lists) ===
 /datum/system/mapping
 	var/list/z_list = list() // subsystem singleton; one entry per z-level
 	var/max_plane_offset = 0
@@ -100,12 +88,9 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 	return min(150, (temp - 3000) * 150 / 1500)
 
 
-// === /tg/ smoothing junction stubs ===
+// === /tg/ direction setter (the LINDA fire and the draw tests still call it) ===
 /atom/proc/setDir(new_dir)
 	set_dir(new_dir)
-
-/atom/proc/set_smoothed_icon_state(new_junction)
-	return
 
 
 // SSair admin TGUI procs override the fork's tgui_state/tgui_interact/tgui_data/
@@ -115,11 +100,11 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 
 // get_rebuild_targets — used to be needed by /tg/'s centralized pipenet
 // rebuild subsystem; removed when we dropped that subsystem in favour of
-// CHOMP's per-machine build_network(). No callers remain.
+// FLUFF's per-machine build_network(). No callers remain.
 
 
 // /atom.CanZASPass — real impl lives in xgm_compat.dm (routes to can_atmos_pass
-// so CHOMP overrides on doors/windows/airlocks influence LINDA adjacency).
+// so FLUFF overrides on doors/windows/airlocks influence LINDA adjacency).
 
 
 // /turf/proc/apply_fire_protection — flame-retardant tiles call this to mark
@@ -183,32 +168,19 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 
 // /tg/'s electrolyzer scaffolding (GLOB.electrolyzer_reactions, /datum/
 // electrolyzer_reaction) was removed alongside /datum/gas_mixture/proc/
-// electrolyze in gasmixtures/gas_mixture.dm — DQ has no electrolyzer
+// electrolyze in gasmixtures/gas_mixture.dm — FluffStation has no electrolyzer
 // machinery to populate or consume them.
 
 
-// atmosanalyzer_scan + analyze_gases live in code/_helpers/atmospherics.dm.
-/proc/analyze_gases(obj/source, mob/user)
-	if(!source || !user)
-		return
-	var/datum/gas_mixture/air = isturf(source) ? source.return_air() : (source.loc?.return_air())
-	if(!air)
-		to_chat(user, span_warning("No atmospheric readings available."))
-		return
-	for(var/line in atmosanalyzer_scan(source, air, user))
-		to_chat(user, line)
 
+// === /atom/movable move_resist (lazy state field, code/datums/sparse_vars/movable_misc.dm) + force defines ===
 
-// === /atom/movable move_resist (sparse slot, code/datums/sparse_vars/movable_misc.dm) + force defines ===
-
-#define MOVE_RESIST_DEFAULT 100
 #define MOVE_FORCE_DEFAULT 50
 #define MOVE_FORCE_PUSH_RATIO 1
 #define MOVE_FORCE_FORCEPUSH_RATIO 1
 
 
 // === Multi-z helpers ===
-#define GET_Z_PLANE_OFFSET(z) 0
 
 GLOBAL_LIST_INIT(cardinals_multiz, list(NORTH, SOUTH, EAST, WEST, UP, DOWN))
 GLOBAL_LIST_INIT(diagonals_multiz, list(NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWEST, UP|NORTH, UP|SOUTH, UP|EAST, UP|WEST, DOWN|NORTH, DOWN|SOUTH, DOWN|EAST, DOWN|WEST))
@@ -240,32 +212,21 @@ GLOBAL_LIST_INIT(diagonals_multiz, list(NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWE
 // (openspace) tile — i.e. the UPPER turf of the vertical pair must be the hole.
 // (istype instead of the isopenspace() macro: this compat file parses before
 // is_helpers.dm in the .dme, so the macro isn't defined yet here.)
+/// Whether this turf is a hole air falls through (openspace): its floor, its DOWN face, lets air pass. Type data, read by
+/// the Rust atmos core when it registers the map's turfs (vg_hook_register_world_turfs()), so DM asks nothing per turf.
+/turf/var/air_z_open = FALSE
+/turf/simulated/open/air_z_open = TRUE
+
 /turf/proc/zAirIn(direction, turf/source)
 	// Air rises UP into src from below only if src itself is a hole (no floor).
 	if(direction & UP)
-		return istype(src, /turf/simulated/open)
+		return air_z_open
 	return TRUE
 
 /turf/proc/zAirOut(direction, turf/source)
 	// Air falls DOWN out of src's bottom only if src itself is a hole (no floor).
 	if(direction & DOWN)
-		return istype(src, /turf/simulated/open)
-	return TRUE
-
-/turf/proc/return_analyzable_air()
-	return return_air()
-
-// /datum/component/wet_floor + TURF_WET_PERMAFROST removed alongside
-// the matching branch in gasmixtures/reactions.dm. CHOMP keeps wetness on
-// /turf/simulated.wet directly; no component-based tracking.
-
-/turf/proc/water_vapor_gas_act()
-	if(istype(src, /turf/space) || istype(src, /turf/simulated/open))
-		return FALSE
-	if(istype(src, /turf/simulated))
-		var/turf/simulated/S = src
-		if(hascall(S, "wet_floor"))
-			S.wet_floor()
+		return air_z_open
 	return TRUE
 
 // /turf/proc/freeze_turf — called by the water_vapor reaction when ambient
@@ -281,52 +242,7 @@ GLOBAL_LIST_INIT(diagonals_multiz, list(NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWE
 	wet_floor(TURFSLIP_ICE)
 	return TRUE
 
-/turf/proc/fire_nuclear_particle()
-	if(SSradiation)
-		SSradiation.irradiate(src, 50)
-	return
-
-/proc/isgroundlessturf(turf/T)
-	return istype(T, /turf/space) || istype(T, /turf/simulated/open)
-
-/proc/isnoslipturf(turf/T)
-	if(!T)
-		return FALSE
-	// No turf is currently flagged no-slip, so water vapor can wet any floor
-	// (water_vapor_gas_act, which itself only wets /turf/simulated). Was hardcoded TRUE,
-	// which silently disabled steam/condensation wetting everywhere — the reaction burned
-	// moles but never slicked a floor. (Trait-based opt-out isn't used; the TRAIT_NO_SLIP_*
-	// constants also aren't defined this early in include order — atmos compat parses first.)
-	return FALSE
-
-/proc/visible_hallucination_pulse(atom/center, range, hallucination_amount, duration)
-	if(!center || !range)
-		return
-	for(var/mob/living/carbon/human/H in range(range, center))
-		if(H.species && (H.species.flags & (NO_POISON | IS_PLANT | NO_HALLUCINATION)))
-			continue
-		H.status_at_least(STAT_HALLUCINATING, (hallucination_amount || 10))
-	return
-
-// /tg/'s vendored reactions reference foam types in this tree
-// (halon-combustion resin is the live caller; gasmixtures/reactions.dm:897).
-// Declared as thin marker types so type paths resolve at compile; do_foam
-// ignores the foam_type arg and always spawns CHOMP's /obj/effect/effect/foam.
-/datum/effect_system/fluid_spread/foam
-/datum/effect_system/fluid_spread/foam/metal/resin/halon
-
-// /tg/'s vendored reactions call do_foam with named args
-// (amount, holder, location, foam_type). The fork doesn't implement the
-// /tg/ foam tree, so foam_type is ignored — every call spawns CHOMP's
-// /obj/effect/effect/foam. holder is accepted to match the call shape.
-/proc/do_foam(amount, holder, location, foam_type)
-	if(!location || !amount)
-		return
-	for(var/i in 1 to min(amount, 10))
-		new /obj/effect/effect/foam(get_turf(location))
-	return
-
-// /obj/item/stack/sheet doesn't exist on this fork (CHOMP uses
+// /obj/item/stack/sheet doesn't exist on this fork (FLUFF uses
 // /obj/item/stack/material for sheets). Declare /obj/item/stack/sheet as a
 // thin shell parent so /tg/-shaped paths like /obj/item/stack/sheet/hot_ice
 // resolve, and give hot_ice a real (not "stub") item so the freon-cooling

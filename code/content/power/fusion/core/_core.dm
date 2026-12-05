@@ -14,7 +14,7 @@
 	use_power = USE_POWER_IDLE
 	anchored = FALSE
 
-	circuit = /obj/item/circuitboard/fusion_core
+	circuit = VARIANT(/obj/item/circuitboard/fusion_core)
 
 	var/field_strength = 1//0.01
 	var/target_field_strength = 1
@@ -40,6 +40,7 @@ MSG_DEF(fusion_core/sample_loaded, "You secure %I% in %T%'s shielded treatment c
 // replacer works and a multitool sets its ident.
 
 CAPABILITIES(/obj/machinery/power/fusion_core)
+	cell_grid(w = 1, h = 2, holds = nameof(material_sample), access = needs(req_empty(nameof(owned_field), because = MSG(fusion_core/field_on))))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 50, active = 500))
 	default_parts()
@@ -72,7 +73,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		Shutdown() // clears owned_field through own_clear(): the declaration stops the work
 		return
 
-	PUBLISH_LEGACY(src, /datum/notice/hose_forcepump)
+	PUBLISH(src, hose_forcepump)
 
 	set_strength(target_field_strength)
 	process_material_sample()
@@ -160,7 +161,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	var/field_work = clamp(round(field_strength / 25 + owned_field.plasma_temperature / 2500), 2, 30)
 	var/old_fusion_strength = LAZYACCESS(batch.field_treatments, MATERIAL_FIELD_FUSION) || 0
 	batch.add_field_treatment(MATERIAL_FIELD_FUSION, field_work)
-	batch.homogeneity = clamp(batch.homogeneity + round(field_work / 6), 0, 100)
+	batch.refine(round(field_work / 6))
 	batch.add_batch_heat(max(100, owned_field.plasma_temperature * batch.amount * 0.04), HEAT_SOURCE_DEVICE)
 	batch.record_electricity(power_of(src).active * 5)
 	var/phoron_key
@@ -174,10 +175,10 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	var/phoron = phoron_key ? (owned_field.dormant_reactant_quantities[phoron_key] || 0) : 0
 	var/hydrogen = hydrogen_key ? (owned_field.dormant_reactant_quantities[hydrogen_key] || 0) : 0
 	if(phoron > 5)
-		batch.add_dissolved_gas("fusion phoron", min(phoron / 50, field_work))
+		batch.add_substance("phoron gas", min(phoron / 50, field_work) * 0.01, 0, MATERIAL_COST_MEDIA)
 		owned_field.dormant_reactant_quantities[phoron_key] = max(0, phoron - 5)
 	if(hydrogen > 5)
-		batch.add_dissolved_gas("fusion hydrogen", min(hydrogen / 50, field_work))
+		batch.add_substance("hydrogen", min(hydrogen / 50, field_work) * 0.01, 0, MATERIAL_COST_MEDIA)
 		owned_field.dormant_reactant_quantities[hydrogen_key] = max(0, hydrogen - 5)
 	var/obj/item/stack/material/processed_alloy/replacement = replace_processed_stack(material_sample, batch, src)
 	rel_set(src, nameof(material_sample), replacement)

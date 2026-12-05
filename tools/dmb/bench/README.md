@@ -1,4 +1,4 @@
-# dmb-bench — revision 6 protocol
+# dmb-bench â€” revision 6 protocol
 
 This harness does not build compilers or launch DreamDaemon. Historical revision 5 receipts retain their original interpretation; they are not upgraded to revision 6 acceptance evidence.
 

@@ -1,9 +1,15 @@
-// The expedition system's API (code/modules/expedition/expedition_controller.dm declares the system).
+// The expedition system's API (code/content/expedition/expedition_controller.dm declares the system).
 //
 //   SSexpedition.plot_for_vessel(user, vessel, payout_source, contract, threat_band) / abandon_assignment(user, vessel)   a vessel's assignment
 //   SSexpedition.create_site_descriptor(mission, difficulty, ...)    survey a site that is not generated yet
 //   SSexpedition.generate_site(mission, ...) / materialize_site(site, plan) / release_site(site, reason)
 //   SSexpedition.generate_debug_station(seed, ...)                   admin: a generated station on an expedition z-level
+//   SSexpedition.site_on_level(z)                                    the site generated on a level, or null
+
+/// The expedition site generated on level `z`, or null: what a thing made on that level is a lot of (trace_lot_at(), code/domains/world_model/reagents/trace_sources.dm).
+/datum/system/expedition/proc/site_on_level(z)
+	RETURN_TYPE(/datum/expedition_site)
+	return sites?["[z]"]
 
 /// Why a vessel cannot be given an expedition assignment (a message for its pilot), or null when it can.
 /datum/system/expedition/proc/plot_refusal(datum/flight_vessel/vessel)
@@ -160,7 +166,7 @@
 		return TRUE
 	plan.generation_progress = 5
 	plan.generation_stage = "Allocating planetary survey area"
-	INVOKE_ASYNC(src, PROC_REF(materialize_site_async), site, plan) // ALLOW(scheduler): site generation allocates/wipes z-levels and yields (stoplag); callers run on the non-sleeping flight lane
+	materialize_site_async(site, plan)
 	return TRUE
 
 /datum/system/expedition/proc/release_site(datum/expedition_site/site, reason = "unspecified")

@@ -12,18 +12,11 @@ import './styles/themes/spookyconsole.scss';
 import './styles/themes/nuclear.scss';
 import './styles/themes/hackerman.scss';
 import './styles/themes/crtsoul.scss';
+import './styles/themes/console.scss';
 import './styles/themes/malfunction.scss';
 import './styles/themes/neutral.scss';
 import './styles/themes/ntos.scss';
-import './styles/themes/ntos_cat.scss';
-import './styles/themes/ntos_darkmode.scss';
-import './styles/themes/ntos_lightmode.scss';
-import './styles/themes/ntOS95.scss';
-import './styles/themes/ntos_synth.scss';
-import './styles/themes/ntos_terminal.scss';
-import './styles/themes/ntos_spooky.scss';
 import './styles/themes/paper.scss';
-import './styles/themes/pda-retro.scss';
 import './styles/themes/retro.scss';
 import './styles/themes/syndicate.scss';
 import './styles/themes/wizard.scss';
@@ -39,12 +32,20 @@ import { setupHotReloading } from 'tgui-dev-server/link/client';
 import { App } from './App';
 import { setDebugHotKeys } from './debug/use-debug';
 import { setupDrag } from './drag';
+import {
+  guardedDispatch,
+  installErrorReporting,
+  reportBreadcrumb,
+} from './errors';
 import { bus } from './events/listeners';
 import { setupHotKeys } from './hotkeys';
 import { DevelopmentProfiler } from './profiling/DevelopmentProfiler';
 import { profileStartup } from './profiling/hooks';
 import { render } from './renderer';
 import { createStackAugmentor } from './stack';
+
+installErrorReporting('tgui window');
+reportBreadcrumb('bundle-start', `readyState=${document.readyState}`);
 
 function renderApp(): void {
   render(
@@ -61,6 +62,7 @@ function setupApp() {
     return;
   }
 
+  reportBreadcrumb('document-ready');
   window.__augmentStack__ = createStackAugmentor();
   profileStartup('document_ready');
   profileStartup('geometry_probe_started');
@@ -75,7 +77,9 @@ function setupApp() {
   });
   captureExternalLinks();
 
-  Byond.subscribe((type, payload) => bus.dispatch({ type, payload }));
+  Byond.subscribe((type, payload) =>
+    guardedDispatch(type, () => bus.dispatch({ type, payload })),
+  );
 
   // Keep the profiler wrapper in the guaranteed main bundle. Its observers and
   // overlay remain dormant unless the server marks this as a local development

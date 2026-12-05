@@ -1,6 +1,7 @@
-MATERIAL_MIX(/obj/item/implanter, list(MAT_STEEL = 1000, MAT_GLASS = 1000))
+MATERIAL_MIX(/obj/item/implanter, list(MAT_STEEL = 500, MAT_GLASS = 500))
 /obj/item/implanter
 	name = "implanter"
+	desc = "A one-shot injector that places an implant under the skin. Load an implant case, aim at the patient and use it."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "implanter0_1"
 	item_state = "syringe_0"
@@ -13,7 +14,7 @@ MATERIAL_MIX(/obj/item/implanter, list(MAT_STEEL = 1000, MAT_GLASS = 1000))
 CAPABILITIES(/obj/item/implanter)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	op("toggle", in_hand(), label("Toggle"), then(PROC_REF(implanter_self)))
-	op("remove_implant", menu(), label("Remove Implant"), needs(carried()), then(PROC_REF(remove_implant_effect)))
+	op("remove_implant", inputs(hand(), menu(button = "Remove Implant")), answers(INTENT_EJECT), label("Remove Implant"), when(carried()), then(PROC_REF(remove_implant_effect)))
 	// Implanting the target: at once into yourself, else five seconds while it holds still (it has to be on the tile it was on when the work began).
 	op("implant", ai(), takes("patient", "start_turf"), wait(PROC_REF(implant_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(implant_done)))
 	owns_one(nameof(imp), on_destroy = ON_DESTROY_CONTAINED)
@@ -193,24 +194,6 @@ CAPABILITIES(/obj/item/implanter/compressed)
 		scanned_item.moveToNullspace()
 		update()
 
-/obj/item/implanter/restrainingbolt
-	name = "implanter (bolt)"
-
-CAPABILITIES(/obj/item/implanter/restrainingbolt)
-	owns_one(nameof(imp), starts = /obj/item/implant/restrainingbolt, on_destroy = ON_DESTROY_CONTAINED)
-
-/obj/item/implanter/restrainingbolt
-	icon_state = "implanter1_1" // loaded: what update() would show
-
 
 // universal translator implant.
-
-/obj/item/implanter/vrlanguage
-	name = "implanter-language"
-
-CAPABILITIES(/obj/item/implanter/vrlanguage)
-	owns_one(nameof(imp), starts = /obj/item/implant/vrlanguage, on_destroy = ON_DESTROY_CONTAINED)
-
-/obj/item/implanter/vrlanguage
-	icon_state = "implanter1_1" // loaded: what update() would show
 

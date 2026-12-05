@@ -12,13 +12,13 @@
 // sleeping breather take one breath per BREATH_CYCLE_PERIOD wakes (every two minutes), so a room
 // filling with phoron, N2O or CO2 went unnoticed.
 /mob/living/carbon/life_breathing(datum/seq_frame/life/F)
-	sparse_set(src, breath_cycle, (sparse_get_or(src, breath_cycle, 0) + 1) % BREATH_CYCLE_PERIOD)
+	STATE_SET(src, carbon_misc, breath_cycle, (STATE_GET(src, carbon_misc, breath_cycle) + 1) % BREATH_CYCLE_PERIOD)
 	var/datum/physiology/P = src.body?.physiology
-	var/breath_due = !sparse_get_or(src, breath_cycle, 0) || (P && stamp_elapsed(src, last_breath_at, CLOCK_OWN) >= (BREATH_CYCLE_PERIOD - 0.5) * LIFE_CYCLE)
+	var/breath_due = !STATE_GET(src, carbon_misc, breath_cycle) || (P && (TIME_NOW(CLOCK_OWN, src) - STATE_PEEK(src, cooldowns, last_breath_at)) >= (BREATH_CYCLE_PERIOD - 0.5) * LIFE_CYCLE)
 	// A hazardous breath (poison, N2O) is taken every frame: what it carries acts at once, not one breath in four.
-	if(breath_due || P?.air_stale || P?.breath_hazard || sparse_get_or(src, failed_last_breath, 0) || src.is_critical()) // First, resolve location and get a breath
+	if(breath_due || P?.air_stale || P?.breath_hazard || STATE_GET(src, breath_hazard, failed_last_breath) || src.is_critical()) // First, resolve location and get a breath
 		if(P)
-			stamp_now(src, last_breath_at, CLOCK_OWN)
+			STATE_SET(src, cooldowns, last_breath_at, TIME_NOW(CLOCK_OWN, src))
 			P.air_stale = FALSE
 		life_breathing_breathe()
 	src.air_watch_arm()
@@ -34,7 +34,7 @@
 /mob/living/carbon/life_breathing_due()
 	if(!src.breathes())
 		return FALSE
-	if(src.body?.physiology?.air_stale || src.body?.physiology?.breath_hazard || src.losebreath() || sparse_get_or(src, failed_last_breath, 0) || src.internal || !src.air_watched())
+	if(src.body?.physiology?.air_stale || src.body?.physiology?.breath_hazard || src.losebreath() || STATE_GET(src, breath_hazard, failed_last_breath) || src.internal || !src.air_watched())
 		return TRUE
 	if(src.alerts?["oxy"] || src.alerts?["tox_in_air"] || src.alerts?["methane_in_air"])
 		return TRUE
@@ -43,61 +43,20 @@
 		return TRUE
 	return src.is_critical()
 
-/// The air this mob breathes crossed a level its breath acts on (its air watch, delivered on the urgent lane the frame
-/// after the gas changed), or it moved into air it can't breathe: the breath step runs now, not on the next Life frame
-/// (up to LIFE_CYCLE away), so the alert, the gasp and the first damage tick start at once. Damage pacing stays on the
-/// Life cycle: this is one extra breath at the change, and the scheduled frames keep breathing as before. One per tick:
-/// several crossings in the same tick take one breath.
-/mob/living/carbon/proc/breath_soon(reason)
-	if(!src.breathes() || src.stat == DEAD)
-		return
-	if(sparse_get_or(src, breath_now_at, -1) == world.time)
-		return
-	sparse_set(src, breath_now_at, world.time)
-	breath_now(reason)
+/// The carbon's air steps run at once (air_hazard_now()): a breath first (the oxygen alert, the gasp, the first
+/// breath damage), then the environment exchange.
+/mob/living/carbon/air_hazard_steps(reason, breath, environment)
+	if(breath && src.stat != DEAD && src.breathes())
+		var/datum/physiology/P = src.body?.physiology
+		if(P)
+			P.air_stale = TRUE
+		run_step_now(src, PROC_REF(life_breathing), /datum/sequence/life)
+	..()
 
-/mob/living/carbon/proc/breath_now(reason)
-	if(QDELETED(src) || !src.loc || src.transforming || src.stat == DEAD || !src.breathes())
-		return
-	if(src.clock_rate_bio < 1)
-		return // in stasis the scheduled frames pace the breath (life_breathing's when = "!in_stasis")
-	var/datum/physiology/P = src.body?.physiology
-	if(P)
-		P.air_stale = TRUE
-	log_game("BREATH_NOW: [src] ([src.type]) breathes at once: [reason]")
-	run_step_now(src, PROC_REF(life_breathing), /datum/sequence/life)
-
-/// Whether `air` (what this mob would breathe here, or null for none) is unbreathable to it: too little of its breath
-/// gas, too much poison, or pressure toward vacuum. The move check (Moved()); the air watch covers air changing in place.
-/mob/living/carbon/proc/air_unbreathable(datum/gas_mixture/air)
-	return FALSE
-
-/mob/living/carbon/human/air_unbreathable(datum/gas_mixture/air)
-	var/datum/species/S = src.species
-	if(!S)
-		return FALSE
-	if(!air || air.total_moles() <= 0)
-		return TRUE
-	if(air.return_pressure() < S.hazard_low_pressure)
-		return TRUE
-	var/datum/breath_profile/profile = src.breath_profile()
-	if(profile && !profile.uses_lungs)
-		if(S.minimum_breath_pressure > 0 && air_watch_reading(air, CH_GAS_O2_CO2_KPA) < S.minimum_breath_pressure)
-			return TRUE
-	else
-		var/ch = air_watch_gas_channel(S.breath_type || GAS_O2)
-		if(ch && S.minimum_breath_pressure > 0 && air_watch_reading(air, ch) < S.minimum_breath_pressure)
-			return TRUE
-	var/poison = air_watch_gas_channel(S.poison_type || GAS_PHORON)
-	return poison && air_watch_reading(air, poison) > BREATH_TOXINS_MIN
-
-/// Moving into air this mob can't breathe takes a breath at once (breath_soon()), unless it is already short of air
-/// (an oxygen alert up: the frames are breathing it every cycle) or on internals. Called from Moved().
-/mob/living/carbon/proc/breath_check_moved()
-	if(src.internal || src.alerts?["oxy"] || !src.loc || isbelly(src.loc) || !src.breathes())
-		return
-	if(air_unbreathable(src.loc.return_air()))
-		breath_soon("moved into unbreathable air")
+/// The valve opened or closed (a tank, a pump, a rig): what this mob breathes changed, so it breathes at once. Closing the valve in
+/// poisoned air otherwise left the sleeping breath step waiting for its resample, the room's air long past its watch levels.
+/mob/living/carbon/proc/internal_changed(datum/act/A)
+	air_hazard_now("its internals changed")
 
 /mob/living/carbon/life_breathing_rewake()
 	return src.breathes() ? BREATH_STEADY_RESAMPLE : 0
@@ -188,6 +147,34 @@
 			//maybe check air pressure here or something to see if breathing in smoke is even possible.
 			// I dunno, maybe the reagents enter the blood stream through the lungs?
 			break // If they breathe in the nasty stuff once, no need to continue checking
+	life_breathing_inhale_vapour()
+
+/// Vapour of a reagent that is not an atmos gas (code/world/systems/chem_vapour.dm) on the breather's tile goes into the blood a breath at a time, where the reagent acts as
+/// it normally does; a tile with a lot of it tints the breather's view. Same masks as smoke: the callers return before this when one blocks it.
+/mob/living/carbon/proc/life_breathing_inhale_vapour()
+	var/turf/T = src.loc
+	if(!isturf(T))
+		set_fullscreen(FALSE, "chem_vapour")
+		return
+	var/present = chem_vapour_total_at(T)
+	if(present <= 0)
+		set_fullscreen(FALSE, "chem_vapour")
+		return
+	if(present >= VAPOUR_TINT_UNITS)
+		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[chem_vapour_main_reagent_at(T)]
+		var/atom/movable/screen/fullscreen/vapour/tint = src.overlay_fullscreen("chem_vapour", /atom/movable/screen/fullscreen/vapour)
+		if(tint && R)
+			tint.set_color(R.color)
+	else
+		set_fullscreen(FALSE, "chem_vapour")
+	var/list/taken = chem_vapour_take(T, VAPOUR_INHALE_FRACTION, VAPOUR_INHALE_MAX)
+	if(!length(taken) || !src.bloodstr)
+		return
+	for(var/id in taken)
+		src.bloodstr.add_reagent(id, taken[id], safety = 1)
+	src.bloodstr.handle_reactions()
+	if(GLOB.chem_trace)
+		log_world("CHEM: [src] breathed vapour into the blood ([present] units on the tile)")
 
 /// Gas exchange for one breath (species breath and poison gases, oxygenation).
 /mob/living/carbon/proc/life_breathing_exchange(datum/gas_mixture/breath)

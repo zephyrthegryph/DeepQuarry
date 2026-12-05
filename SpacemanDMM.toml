@@ -1,5 +1,4 @@
-# DQEdit — renamed from vorestation.dme
-environment = "deepquarry.dme"
+environment = "fluffstation.dme"
 
 [langserver]
 dreamchecker = true

@@ -65,7 +65,6 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 //verbs or action buttons...?
 /mob/living/carbon/human/proc/gargoyle_transformation()
 	set name = "Gargoyle - Petrification"
-	set category = VERB_CAT_ABILITIES_GARGOYLE
 	set desc = "Turn yourself into (or back from) being a gargoyle."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_transformation()
@@ -74,7 +73,7 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 	if(gargoyle().stat == DEAD)
 		return
 	if(energy <= 0 && isturf(gargoyle().loc))
-		to_chat(gargoyle(), span_danger("You suddenly turn into a [identifier] as you run out of energy!"))
+		to_chat(gargoyle(), span_danger("You suddenly turn into a [identifier] as you run out of energy!"), type = MESSAGE_TYPE_WARNING)
 	else if(!COOLDOWN_FINISHED(src, cooldown))
 		var/time_to_wait = (cooldown - world.time) / (1 SECONDS)
 		to_chat(gargoyle(), span_warning("You can't transform just yet again! Wait for another [round(time_to_wait,0.1)] seconds!"))
@@ -86,7 +85,6 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 
 /mob/living/carbon/human/proc/gargoyle_pause()
 	set name = "Gargoyle - Pause"
-	set category = VERB_CAT_ABILITIES_GARGOYLE
 	set desc = "Pause your energy while standing still, so you don't use up any more, though you will lose a small amount upon moving again."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_pause()
@@ -102,7 +100,6 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 
 /mob/living/carbon/human/proc/gargoyle_checkenergy()
 	set name = "Gargoyle - Check Energy"
-	set category = VERB_CAT_ABILITIES_GARGOYLE
 	set desc = "Check how much energy you have remaining as a gargoyle."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_checkenergy()
@@ -111,7 +108,7 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 	to_chat(owner, span_notice("You have [round(energy,0.01)] energy remaining. It is currently [paused ? "stable" : (transformed ? "increasing" : "decreasing")]."))
 
 /// Trait system: gargoyle energy.
-/// One Life step per cycle while attached (doc/rewrite/om_retirement.md L1).
+/// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
 /datum/trait_state/gargoyle/life_steps()
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_gargoyle"))
 

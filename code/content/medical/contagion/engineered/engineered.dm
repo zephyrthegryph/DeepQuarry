@@ -7,7 +7,7 @@ GLOBAL_LIST_INIT(advance_cures, list(
 	list(REAGENT_ID_ANTITOXIN, REAGENT_ID_ETHYLREDOXRAZINE, REAGENT_ID_FUEL, REAGENT_ID_CLEANER),
 	list(REAGENT_ID_SPACEACILLIN, REAGENT_ID_MINDBREAKER, REAGENT_ID_CRYOXADONE),
 	list(REAGENT_ID_TRAMADOL, REAGENT_ID_KELOTANE, REAGENT_INAPROVALINE),
-	list(REAGENT_ID_LEPORAZINE, REAGENT_ID_HOLYWATER, REAGENT_ID_ALKYSINE),
+	list(REAGENT_ID_LEPORAZINE, REAGENT_ID_SYNAPTIZINE, REAGENT_ID_ALKYSINE),
 	list(REAGENT_ID_PAROXETINE, REAGENT_ID_RADIUM, REAGENT_ID_PHORON),
 	list(REAGENT_ID_ADRANOL, REAGENT_ID_MUTAGEN, REAGENT_ID_ARITHRAZINE),
 	list(REAGENT_ID_LIPOZINE, REAGENT_ID_LUBE, REAGENT_ID_SACID),
@@ -146,7 +146,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 
 	var/list/possible_symptoms = list()
 	for(var/symp in GLOB.viral_trait_types)
-		var/datum/viral_trait/S = dq_proto(symp)
+		var/datum/viral_trait/S = proto_of(symp)
 		if(S.threat >= sev_min && S.threat <= sev_max)
 			if(!HasSymptom(S))
 				possible_symptoms += S
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	// Generate symptoms. By default, we only choose non-deadly symptoms.
 	var/list/possible_symptoms = list()
 	for(var/symp in GLOB.viral_trait_types)
-		var/datum/viral_trait/S = dq_proto(symp)
+		var/datum/viral_trait/S = proto_of(symp)
 		if(S.level >= level_min && S.level <= level_max)
 			if(!HasSymptom(S))
 				possible_symptoms += S

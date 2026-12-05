@@ -1,6 +1,6 @@
 # Precomputing the per-type tables (boot-speed item 4)
 
-Measured 2026-10-13 on boot-speed/keys (`DQ_WORLD_PARAMS=boot_profile=1 tools/dq_focused_test.sh --boot`, profiled, so about 1.35x real).
+Measured 2026-10-13 on boot-speed/keys (`WORLD_PARAMS=boot_profile=1 tools/focused_test.sh --boot`, profiled, so about 1.35x real).
 Atoms boot 51.9 s. `build_own_table` 15.8 s over 3,721 types, of which `table_of`/`table_build` 10.3 s; `table_compile` 8.6 s over 569 blocks, of
 which `table_validate` 6.9 s (`op_index_build` 4.7 s, the O(n^2) op clash check about 2 s).
 

@@ -577,7 +577,7 @@ CAPABILITIES(/obj/soulgem)
 			return
 		if(_answer_a3 != "Yes")
 			return release_mob(M)
-	to_chat(M, span_danger("[delete_message]"))
+	to_chat(M, span_danger("[delete_message]"), type = MESSAGE_TYPE_WARNING)
 	own_take_member(src, nameof(brainmobs), M)
 	var/mob/observer/dead/ghost = M.ghostize(FALSE)
 	ghost.abandon_mob()

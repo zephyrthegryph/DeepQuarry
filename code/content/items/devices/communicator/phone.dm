@@ -120,7 +120,7 @@
 			to_chat(new_voice, span_infoplain(span_bold("If you want to end the call, use the 'Hang Up' verb.  The other person can also hang up at any time.")))
 			to_chat(new_voice, span_infoplain(span_bold("Remember, your character does not know anything you've learned from observing!")))
 			if(new_voice.mind)
-				new_voice.mind.assigned_role = JOB_DISEMBODIED_VOICE
+				new_voice.mind.set_assigned_role(JOB_DISEMBODIED_VOICE)
 			if(user)
 				to_chat(user, span_notice("[icon2html(src,new_voice.client)] Your communicator is now connected to [candidate_name]'s communicator."))
 
@@ -135,8 +135,8 @@
 	for(var/mob/living/voice/voice in voice_mobs?.Copy()) //Handle ghost-callers
 		if(target && voice != target) //If no target is inputted, it deletes all of them.
 			continue
-		to_chat(voice, span_danger("[icon2html(src,voice.client)] [reason]."))
-		visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."))
+		to_chat(voice, span_danger("[icon2html(src,voice.client)] [reason]."), type = MESSAGE_TYPE_WARNING)
+		visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."), chat_type = MESSAGE_TYPE_WARNING)
 		rel_remove(src, nameof(voice_mobs), voice)
 
 	for(var/obj/item/communicator/comm in communicating) //Now we handle real communicators.
@@ -144,8 +144,8 @@
 			continue
 		src.del_communicating(comm)
 		comm.del_communicating(src)
-		comm.visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."))
-		visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."))
+		comm.visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."), chat_type = MESSAGE_TYPE_WARNING)
+		visible_message(span_danger("[icon2html(src,viewers(src))] [reason]."), chat_type = MESSAGE_TYPE_WARNING)
 		if(comm.camera && video_source == comm.camera) //We hung up on the person on video
 			end_video()
 		if(camera && comm.video_source == camera) //We hung up on them while they were watching us
@@ -266,7 +266,7 @@
 // Proc: show_message()
 // Parameters: 4 (msg - the message, type - number to determine if message is visible or audible, alt - unknown, alt_type - unknown)
 // Description: Relays the message to all linked communicators.
-/obj/item/communicator/show_message(msg, type, alt, alt_type)
+/obj/item/communicator/show_message(msg, type, alt, alt_type, chat_type)
 
 	for(var/obj/item/communicator/comm in communicating)
 		var/turf/T = get_turf(comm)
@@ -275,26 +275,19 @@
 		var/list/mobs_to_relay = in_range["mobs"]
 		var/rendered = "[icon2html(src, mobs_to_relay)] " + span_message("[msg]")
 		for(var/mob/mob in mobs_to_relay)
-			mob.show_message(rendered)
+			mob.show_message(rendered, chat_type = chat_type)
 	..()
 
 // Verb: join_as_voice()
 // Parameters: None
 // Description: Allows ghosts to call communicators, if they meet all the requirements.
-/mob/observer/dead/verb/join_as_voice()
-	set category = VERB_CAT_GHOST_MESSAGE
-	set name = "Call Communicator"
-	set desc = "If there is a communicator available, send a request to speak through it.  This will reset your respawn timer, if someone picks up."
-
+/mob/observer/dead/proc/join_as_voice()
 	if(ticker_current_state() < GAME_STATE_PLAYING)
-		to_chat(src, span_danger("The game hasn't started yet!"))
+		to_chat(src, span_danger("The game hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if (!src.stat)
 		return
-
-	if (usr != src)
-		return //something is terribly wrong
 
 	var/prefs_name = src.client.prefs.read_preference(/datum/preference/name/real_name)
 	open_request(src, /datum/prompt/choice/join_as_voice, PROC_REF(join_as_voice_confirmed), answerer = src, question = "Would you like to talk as [prefs_name], over a communicator? This will reset your respawn timer, if someone answers.", prefs_name = prefs_name)
@@ -316,18 +309,18 @@
 	var/prefs_name = ask.prefs_name
 
 	if(CONFIG_GET(flag/antag_hud_restricted) && has_enabled_antagHUD == 1)
-		to_chat(src, span_danger("You have used the antagHUD and cannot respawn or use communicators!"))
+		to_chat(src, span_danger("You have used the antagHUD and cannot respawn or use communicators!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_MOBS)) //Simple check so you don't have dead people calling.
 		if(prefs_name == L.real_name)
-			to_chat(src, span_danger("Your identity is already present in the game world.  Please load in a different character first."))
+			to_chat(src, span_danger("Your identity is already present in the game world.  Please load in a different character first."), type = MESSAGE_TYPE_WARNING)
 			return
 
 	var/obj/machinery/exonet_node/E = get_exonet_node()
 	if(!E || !E.on || !E.allow_external_communicators)
 		to_chat(src, span_danger("The Exonet node at telecommunications is down at the moment, or is actively blocking you, \
-		so your call can't go through."))
+		so your call can't go through."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/list/choices = list()
@@ -337,7 +330,7 @@
 		choices.Add(comm)
 
 	if(!choices.len)
-		to_chat(src, span_danger("There are no available communicators, sorry."))
+		to_chat(src, span_danger("There are no available communicators, sorry."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	open_request(src, /datum/prompt/choice, PROC_REF(voice_request_target_chosen), answerer = src, title = "Recipient Choice", question = "Send a voice request to whom?", choices = choices, timeout = 0)
@@ -359,15 +352,15 @@
 	if((!user) || (!comm) || user.stat) return //KO or dead, or already in a video
 
 	if(video_source) //Already in a video
-		to_chat(user, span_danger("You are already connected to a video call!"))
+		to_chat(user, span_danger("You are already connected to a video call!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(user.blinded) //User is blinded
-		to_chat(user, span_danger("You cannot see well enough to do that!"))
+		to_chat(user, span_danger("You cannot see well enough to do that!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(!(src in comm.communicating) || !comm.camera) //You called someone with a broken communicator or one that's fake or yourself or something
-		to_chat(user, span_danger("[icon2html(src, user.client)]ERROR: Video failed. Either bandwidth is too low, or the other communicator is malfunctioning."))
+		to_chat(user, span_danger("[icon2html(src, user.client)]ERROR: Video failed. Either bandwidth is too low, or the other communicator is malfunctioning."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	to_chat(user, span_notice("[icon2html(src, user.client)] Attempting to start video over existing call."))
@@ -379,10 +372,10 @@
 	to_chat(user, span_notice("[icon2html(src, user.client)] Please wait..."))
 
 	rel_set(src, nameof(video_source), comm.camera)
-	comm.visible_message(span_danger("[icon2html(src,viewers(src))] New video connection from [comm]."))
+	comm.visible_message(span_danger("[icon2html(src,viewers(src))] New video connection from [comm]."), chat_type = MESSAGE_TYPE_INFO)
 	update_active_camera_screen()
 	observe(video_source, /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
-	dq_add_recursive_move(video_source)
+	add_recursive_move(video_source)
 
 // Proc: end_video()
 // Parameters: reason - the text reason to print for why it ended

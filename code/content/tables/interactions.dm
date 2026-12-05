@@ -71,12 +71,12 @@
 			var/obj/item/item_to_drop = robot_gripper.get_wrapped_item()
 			robot_gripper.drop_item_nm(loc)
 			item_to_drop.do_drop_animation(user)
-			auto_align(item_to_drop, dq_interaction_click_params(user))
+			auto_align(item_to_drop, interaction_click_params(user))
 		return OP_OK
 	// Placing stuff on tables
-	if(user.unEquip(W, 0, src.loc) && user.client?.prefs?.read_preference(/datum/preference/toggle/precision_placement))
+	if(user.unEquip(W, 0, src.loc))
 		W.do_drop_animation(user)
-		auto_align(W, dq_interaction_click_params(user))
+		auto_align(W, interaction_click_params(user))
 	return OP_OK
 
 /// An energy blade or a changeling's arm blade cuts the table apart.
@@ -125,7 +125,7 @@
 		if((isliving(user)) && (Adjacent(user)) && !(user.incapacitated()))
 			if(O.w_class <= movement_of(user).pull_size)
 				O.forceMove(loc)
-				auto_align(I, dq_interaction_click_params(user), TRUE)
+				auto_align(I, interaction_click_params(user), TRUE)
 			else
 				to_chat(user, span_warning("\The [I] is too big for you to move!"))
 	return OP_OK
@@ -148,7 +148,7 @@
 	if(!A.actor.Adjacent(M))
 		return OP_REFUSED
 	if(G.state < 2)
-		to_chat(A.actor, span_danger("You need a better grip to do that!"))
+		to_chat(A.actor, span_danger("You need a better grip to do that!"), type = MESSAGE_TYPE_WARNING)
 	else if(G.state > GRAB_AGGRESSIVE || COOLDOWN_FINISHED(G, upgrade_cooldown))
 		M.forceMove(get_turf(src))
 		M.status_at_least(STAT_WEAKENED, 5)

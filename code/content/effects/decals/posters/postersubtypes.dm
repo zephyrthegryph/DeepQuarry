@@ -49,6 +49,6 @@
 
 /// Old object verbs.
 CAPABILITIES(/obj/item/poster/custom)
-	op("select_poster_effect", menu(), label("Set Poster type"), needs(carried()),
+	op("select_poster_effect", menu(button = "Set Poster type"), label("Set Poster type"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("title" = "Customize Poster", "question" = "Choose a poster!", "choices" = computed(PROC_REF(poster_options)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "poster"),
 		then(PROC_REF(select_poster_effect)))

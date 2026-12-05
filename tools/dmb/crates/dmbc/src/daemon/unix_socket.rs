@@ -233,6 +233,23 @@ pub(in crate::daemon) fn available_physical_bytes() -> Option<u64> {
     Some(kib * 1024)
 }
 
+/// Whether the other end of a connected stream is still there, without consuming anything: a nonblocking peek reads 0 bytes
+/// only at end of stream (the client closed). Bytes it sent before closing still count as alive.
+pub(in crate::daemon) fn peer_alive(stream: &Stream) -> bool {
+    if stream.socket.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let alive = match stream.socket.peek(&mut [0]) {
+        Ok(0) => false,
+        Ok(_) => true,
+        Err(error) => !matches!(
+            error.kind(),
+            io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset | io::ErrorKind::NotConnected
+        ),
+    };
+    let _ = stream.socket.set_nonblocking(false);
+    alive
+}
 pub(in crate::daemon) fn set_timeout(
     stream: &mut Stream,
     timeout: std::time::Duration,

@@ -68,7 +68,7 @@
 		return
 	if(light <= 0)
 		return
-	var/boost = sparse_get_or(owner, photosynthesis_boost, 0)
+	var/boost = STATE_GET(owner, living_misc, photosynthesis_boost)
 	feed(light, boost)
 	if(shock_relief_per_light && iscarbon(owner))
 		var/mob/living/carbon/C = owner
@@ -124,6 +124,6 @@
 			. *= sealed_mult
 
 /// Trait system: photosynthesis. Paused stasis frames and dead bodies skip it (P2-S6).
-/// One Life step per cycle while attached (doc/rewrite/om_retirement.md L1).
+/// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
 /datum/trait_state/photosynth/life_steps()
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_photosynth", when = list("!in_stasis", "alive")))

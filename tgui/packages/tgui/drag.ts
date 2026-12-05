@@ -7,7 +7,17 @@
 import { storage } from 'common/storage';
 import type { BooleanLike } from 'tgui-core/react';
 import { vecAdd, vecMultiply, vecScale, vecSubtract } from 'tgui-core/vector';
+import { mainBounds, measureColumn } from 'tgui-panel/layout/geometry';
+import type { Rect } from 'tgui-panel/layout/model';
+import { configAtom, store } from './events/store';
+import { centeredIn, dragFrame, mapRect } from './floatPlacement';
+import {
+  measureMinSize,
+  RESTORE_FLOOR,
+  resizeLimit,
+} from './layouts/fitWindow';
 import { createLogger } from './logging';
+import { snapToScreen } from './snap';
 
 export type Point = [number, number];
 type GeometryPayload = Partial<{
@@ -16,16 +26,34 @@ type GeometryPayload = Partial<{
 }>;
 
 const logger = createLogger('drag');
-const pixelRatio = window.devicePixelRatio ?? 1;
+/**
+ * The page's pixel density now. It changes when the window is dragged onto a monitor of another scale; a value read once at load made
+ * every later position and size wrong by that factor, so a window was resized by dragging.
+ */
+const ratioNow = () => window.devicePixelRatio || 1;
 let windowKey = Byond.windowId;
 let dragging = false;
 let resizing = false;
+/** Screen x lines the dragged window's right edge sticks to (the right-hand panel's left edge), set while a drag runs. */
+let columnStops: number[] = [];
+/** The column's screen rect, measured as the drag began, and whether the page is showing its drop hint now. */
+let columnRect: Rect | null = null;
+let hintShown = false;
 let screenOffset: Point = [0, 0];
 let screenOffsetPromise: Promise<Point> | undefined;
+let screenOffsetKnown = false;
 let dragPointOffset: Point;
 let resizeMatrix: Point;
 let initialSize: Point;
+/** The size the window had when the drag began (the page's measure), and the native size winget gave for it: a drag keeps both. */
+let heldSize: Point = [0, 0];
+let heldNative: string | undefined;
+let driftLogged = false;
 let size: Point;
+/** The smallest the window may be dragged to (physical px): what its content needs, measured as the resize drag began. */
+let resizeMin: Point = [150, 50];
+/** Whether the window was the player's own size before this resize drag began: a click on a grip that moved nothing keeps it. */
+let sizedBeforeResize = false;
 
 export type ResolvedWindowGeometry = Partial<{
   pos: Point;
@@ -34,8 +62,50 @@ export type ResolvedWindowGeometry = Partial<{
 
 type StoredWindowGeometry = {
   pos: Point;
-  size: Point;
+  size?: Point;
+  /** The player resized this window: its size is theirs, and auto-fit (layouts/fitWindow.ts) leaves it alone. */
+  sized?: boolean;
+  /** The pixel density the geometry was saved at: physical px of another density mean something else now. */
+  dpr?: number;
 };
+
+/**
+ * What a saved geometry is allowed to restore (physical px, `dpr` now). A size is the player's only when they resized the window
+ * (`sized`): an automatic fit's size is never kept, so a size measured before the content arrived, at another scale or squeezed
+ * by a transient state cannot come back. A kept size under the window floor (RESTORE_FLOOR) is discarded, as is everything saved
+ * at another pixel density. Null when nothing is left to restore.
+ */
+export function usableStoredGeometry(
+  stored: StoredWindowGeometry | null | undefined,
+  dpr: number,
+): StoredWindowGeometry | null {
+  if (!stored || !Array.isArray(stored.pos) || !Array.isArray(stored.size)) {
+    return null;
+  }
+  if (stored.dpr !== undefined && Math.abs(stored.dpr - dpr) > 0.01) {
+    return null;
+  }
+  const finite = (v: Point) => v.every((n) => Number.isFinite(n));
+  if (!finite(stored.pos)) return null;
+  const sizeOk =
+    !!stored.sized &&
+    finite(stored.size) &&
+    stored.size[0] >= RESTORE_FLOOR[0] * dpr &&
+    stored.size[1] >= RESTORE_FLOOR[1] * dpr;
+  // Without a size of the player's own the window opens at its fitted or declared size; only where it sat is kept.
+  return {
+    pos: stored.pos,
+    size: sizeOk ? stored.size : undefined,
+    sized: sizeOk,
+    dpr: stored.dpr,
+  };
+}
+
+/** The player resized this window in this session (a resize drag), or a saved size says they did. */
+let userSized = false;
+export function windowUserSized(): boolean {
+  return userSized || !!geometryCache.get(windowKey)?.sized;
+}
 
 const geometryCache = new Map<string, StoredWindowGeometry | null>();
 const geometryRequestCache = new Map<
@@ -47,7 +117,10 @@ async function readStoredGeometry(
   key: string,
 ): Promise<StoredWindowGeometry | null> {
   const query = storage.get(key).then((value) => {
-    const geometry = (value as StoredWindowGeometry | undefined) || null;
+    const geometry = usableStoredGeometry(
+      value as StoredWindowGeometry | undefined,
+      ratioNow(),
+    );
     geometryCache.set(key, geometry);
     return geometry;
   });
@@ -115,12 +188,16 @@ function flushWinsetNow(): void {
 
 // Set the window key
 export function setWindowKey(key: string): void {
+  if (key !== windowKey) {
+    // A pooled window page serves one interface after another: that the player sized the last one says nothing of this one.
+    userSized = false;
+  }
   windowKey = key;
 }
 
 // Get window position
 export function getWindowPosition(): Point {
-  return [window.screenLeft * pixelRatio, window.screenTop * pixelRatio];
+  return [window.screenLeft * ratioNow(), window.screenTop * ratioNow()];
 }
 
 /** Native-coordinate position observable without a BYOND winget round trip. */
@@ -130,17 +207,41 @@ export function getNativeWindowPosition(): Point {
 
 // Get window size
 export function getWindowSize(): Point {
-  return [window.innerWidth * pixelRatio, window.innerHeight * pixelRatio];
+  return [window.innerWidth * ratioNow(), window.innerHeight * ratioNow()];
 }
 
 /** Grow the window by `deltaCss` CSS pixels of height, keeping its width. */
 export function growWindowHeight(deltaCss: number): void {
   const [width, height] = getWindowSize();
-  const next = Math.round(height + deltaCss * pixelRatio);
+  const next = Math.round(height + deltaCss * ratioNow());
   logger.log(
-    `fit: growing window ${height} -> ${next} (native px, ratio ${pixelRatio})`,
+    `fit: growing window ${height} -> ${next} (native px, ratio ${ratioNow()})`,
   );
   setWindowSizeBatched([width, next]);
+}
+
+/** Auto-fit: changes the window's height by a CSS-px delta (either sign); never marks the size as the player's. */
+export function resizeWindowHeightBy(deltaCss: number): void {
+  const [width, height] = getWindowSize();
+  const next = Math.max(
+    Math.round(50 * ratioNow()),
+    Math.round(height + deltaCss * ratioNow()),
+  );
+  logger.log(`fit: window height ${height} -> ${next} (native px)`);
+  setWindowSizeBatched([width, next]);
+}
+
+/** Auto-fit: changes the window's width and height by CSS-px deltas (either sign) in one resize; never marks the size as the player's. */
+export function resizeWindowBy(deltaWidthCss: number, deltaHeightCss: number): void {
+  const [width, height] = getWindowSize();
+  const next: Point = [
+    Math.max(Math.round(120 * ratioNow()), Math.round(width + deltaWidthCss * ratioNow())),
+    Math.max(Math.round(50 * ratioNow()), Math.round(height + deltaHeightCss * ratioNow())),
+  ];
+  logger.log(
+    `fit: window size ${width}x${height} -> ${next[0]}x${next[1]} (native px)`,
+  );
+  setWindowSizeBatched(next);
 }
 
 // Set window position
@@ -162,16 +263,31 @@ function setWindowSizeBatched(vec: Point): void {
   scheduleWinset();
 }
 
+/** The largest side a recalled window keeps (physical px), whatever monitor it was sized on. */
+const MAX_WINDOW_SIDE = 8000;
+
 // Get screen position
 function getScreenPosition(): Point {
   return [0 - screenOffset[0], 0 - screenOffset[1]];
 }
 
+/** The top-left of the screen this window is on (its available area), in the pixels window.screenLeft uses. */
+function getScreenOrigin(): Point {
+  const screen = window.screen as Screen & {
+    availLeft?: number;
+    availTop?: number;
+  };
+  return [
+    (screen.availLeft ?? 0) * ratioNow(),
+    (screen.availTop ?? 0) * ratioNow(),
+  ];
+}
+
 // Get screen size
 function getScreenSize(): Point {
   return [
-    window.screen.availWidth * pixelRatio,
-    window.screen.availHeight * pixelRatio,
+    window.screen.availWidth * ratioNow(),
+    window.screen.availHeight * ratioNow(),
   ];
 }
 
@@ -210,9 +326,16 @@ export async function storeWindowGeometry(): Promise<void> {
   const geometry = {
     pos: getWindowPosition(),
     size: getWindowSize(),
+    sized: windowUserSized(),
+    dpr: ratioNow(),
   };
   geometryCache.set(windowKey, geometry);
   storage.set(windowKey, geometry);
+  // A popped-out window's size is kept by the column page too (saved with its layout), so the next pop out opens at it.
+  Byond.sendMessage('wm/geometry', {
+    size: geometry.size.map(Math.round),
+    pos: geometry.pos.map(Math.round),
+  });
   // Update the list of stored geometries
   const [geometries, trimmedKey] = touchRecents(
     (await storage.get('geometries')) || [],
@@ -236,22 +359,35 @@ export async function recallWindowGeometry(
   options: RecallOptions = {},
   preapplied?: ResolvedWindowGeometry,
 ): Promise<ResolvedWindowGeometry> {
+  // The server's pre-applied geometry is where this interface was last revealed, not where the player left it: a window moved or sized
+  // after its reveal would come back there. What the player kept (usableStoredGeometry) wins; the pre-applied one stands only without.
   if (preapplied) {
-    // The server has already applied this exact native geometry while the
-    // pooled shell was hidden. Preserve the normal scale/drag initialization,
-    // but skip persistent storage and coordinate recomputation.
-    if (!options.scale) {
-      document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
-      document.documentElement.style.setProperty(
-        '--scaling-amount',
-        window.devicePixelRatio.toString(),
-      );
-    } else {
-      document.body.style.zoom = '';
-      document.documentElement.style.setProperty('--scaling-amount', null);
+    const kept =
+      geometryCache.get(windowKey) ??
+      (await prepareWindowGeometry(windowKey)) ??
+      geometryCache.get(windowKey) ??
+      null;
+    if (!kept) {
+      // The server has already applied this exact native geometry while the
+      // pooled shell was hidden. Preserve the normal scale/drag initialization,
+      // but skip persistent storage and coordinate recomputation.
+      if (!options.scale) {
+        document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
+        document.documentElement.style.setProperty(
+          '--scaling-amount',
+          window.devicePixelRatio.toString(),
+        );
+      } else {
+        document.body.style.zoom = '';
+        document.documentElement.style.setProperty('--scaling-amount', null);
+      }
+      await setupDrag();
+      return preapplied;
     }
-    await setupDrag();
-    return preapplied;
+    logger.log('kept geometry wins over the pre-applied one', {
+      kept,
+      preapplied,
+    });
   }
   let geometry = geometryCache.get(windowKey);
   if (geometry === undefined) {
@@ -269,7 +405,7 @@ export async function recallWindowGeometry(
   let size = geometry?.size || options.size;
   // Convert size from css-pixels to display-pixels
   if (!geometry?.size && options.scale && size) {
-    size = [size[0] * pixelRatio, size[1] * pixelRatio];
+    size = [size[0] * ratioNow(), size[1] * ratioNow()];
   }
 
   if (!options.scale) {
@@ -290,10 +426,11 @@ export async function recallWindowGeometry(
   // Resolve window size without mutating the native window yet. Size,
   // position, and visibility are committed together by revealWindow().
   if (size) {
-    // Constraint size to not exceed available screen area
+    // Only a sanity cap: the window may have been sized on a larger second
+    // monitor, and window.screen is just the monitor this page is on.
     size = [
-      Math.min(areaAvailable[0], size[0]),
-      Math.min(areaAvailable[1], size[1]),
+      Math.min(MAX_WINDOW_SIDE, size[0]),
+      Math.min(MAX_WINDOW_SIDE, size[1]),
     ];
     resolved.size = size;
   }
@@ -329,21 +466,27 @@ export function setupDrag(): Promise<Point> {
   // Calculate screen offset caused by the windows taskbar
   const windowPosition = getWindowPosition();
 
-  const offsetQuery = Byond.winget(Byond.windowId, 'pos')
-    .then(
-      (pos): Point => [pos.x - windowPosition[0], pos.y - windowPosition[1]],
-    )
-    .catch((error): Point => {
-      logger.error('failed to query screen offset', error);
-      return [0, 0];
-    })
-    .then((offset) => offset);
-  const timeout = new Promise<Point>((resolve) => {
-    setTimeout(() => resolve([0, 0]), 500);
-  });
-  screenOffsetPromise = Promise.race([offsetQuery, timeout]).then((offset) => {
-    screenOffset = offset;
+  const offsetQuery = Byond.winget(Byond.windowId, 'pos').then((pos): Point => {
+    screenOffset = [pos.x - windowPosition[0], pos.y - windowPosition[1]];
+    screenOffsetKnown = true;
     logger.debug('screen offset', screenOffset);
+    return screenOffset;
+  });
+  const timeout = new Promise<Point>((resolve) => {
+    setTimeout(() => resolve(screenOffset), 500);
+  });
+  screenOffsetPromise = Promise.race([
+    offsetQuery.catch((error): Point => {
+      logger.error('failed to query screen offset', error);
+      return screenOffset;
+    }),
+    timeout,
+  ]).then((offset) => {
+    if (!screenOffsetKnown) {
+      // A slow or failed query is not a measurement: the zero offset stands in
+      // for now, and the query is asked again on the next use.
+      screenOffsetPromise = undefined;
+    }
     return offset;
   });
   return screenOffsetPromise;
@@ -375,10 +518,40 @@ function constraintPosition(pos: Point, size: Point): [boolean, Point] {
 
 // Start dragging the window
 export function dragStartHandler(event): void {
-  logger.log('drag start');
+  heldSize = getWindowSize();
+  heldNative = undefined;
+  driftLogged = false;
+  // A new drag starts from what the window is now, not from what an earlier one sent.
+  lastSentWinset = {};
+  logger.log('drag start', {
+    size: heldSize,
+    pos: getWindowPosition(),
+    ratio: ratioNow(),
+  });
+  Byond.winget(Byond.windowId, 'size')
+    .then((got) => {
+      if (dragging && got && Number.isFinite(got.x) && Number.isFinite(got.y)) {
+        heldNative = `${got.x}x${got.y}`;
+        logger.log('drag holds native size', heldNative);
+      }
+    })
+    .catch(() => undefined);
   dragging = true;
+  // The right-hand panel's left edge is a place to rest against; measured once as the drag begins.
+  columnStops = [];
+  columnRect = null;
+  hintShown = false;
+  mainBounds()
+    .then((main) => measureColumn(main))
+    .then((column) => {
+      if (dragging && column) {
+        columnStops = [column.x];
+        columnRect = column;
+      }
+    })
+    .catch(() => undefined);
   dragPointOffset = vecSubtract(
-    [event.screenX * pixelRatio, event.screenY * pixelRatio],
+    [event.screenX * ratioNow(), event.screenY * ratioNow()],
     getWindowPosition(),
   ) as Point;
   // Focus click target
@@ -390,13 +563,103 @@ export function dragStartHandler(event): void {
 
 // End dragging the window
 function dragEndHandler(event): void {
-  logger.log('drag end');
+  logger.log('drag end', {
+    size: getWindowSize(),
+    held: heldSize,
+    ratio: ratioNow(),
+  });
   dragMoveHandler(event);
   flushWinsetNow();
   document.removeEventListener('mousemove', dragMoveHandler);
   document.removeEventListener('mouseup', dragEndHandler);
   dragging = false;
+  sendDropHint(null);
   storeWindowGeometry();
+  dockIfOverPanel([event.screenX * ratioNow(), event.screenY * ratioNow()]);
+}
+
+/** Half the width of the seam's hit zone, in CSS px: the pointer must be within this of the column's left edge. */
+export const SEAM_ZONE_CSS = 8;
+
+/**
+ * Whether the pointer (screen pixels) is right over the seam: the column's
+ * left edge, the boundary between the map and the side panes. The zone is
+ * SEAM_ZONE_CSS either side of the line at the current scale (`ratio`), and
+ * as tall as the column. Where the window lies does not count, so passing
+ * over or near the column never docks; only a drop on the seam does.
+ */
+export function pointerOnSeam(
+  column: Rect | null,
+  pointer: [number, number],
+  ratio: number,
+): boolean {
+  if (!column) return false;
+  const zone = SEAM_ZONE_CSS * ratio;
+  return (
+    Math.abs(pointer[0] - column.x) <= zone &&
+    pointer[1] >= column.y &&
+    pointer[1] <= column.y + column.h
+  );
+}
+
+/**
+ * A floating window's titlebar drag ended: when the pointer is right over
+ * the seam (pointerOnSeam), the server asks the column's page where in its
+ * window list the point falls, and docks the window there
+ * (doc/rewrite/proposals/window_system.md section 12). A drop anywhere else
+ * sends nothing, and a window that may not dock (config.window.dockable
+ * false: character setup, the lobby, admin tools) never asks.
+ */
+async function dockIfOverPanel(pointer: [number, number]): Promise<void> {
+  if (!store.get(configAtom)?.window?.dockable) {
+    return;
+  }
+  const column = await measureColumn(await mainBounds());
+  if (!pointerOnSeam(column, pointer, ratioNow())) {
+    logger.log('drop off the seam', pointer);
+    return;
+  }
+  Byond.sendMessage('wm/dropped', {
+    pointer: pointInColumn(column, pointer),
+  });
+}
+
+/**
+ * The point the column page judges: the page decides where in its list a
+ * point falls, and the window's overlap has already decided, so the point
+ * is the pointer held inside the column. The drop and the drop hint send
+ * the same point, so they name the same index.
+ */
+export function pointInColumn(
+  column: Rect | null,
+  pointer: [number, number],
+): { x: number; y: number } {
+  const [px, py] = column
+    ? [
+        Math.min(Math.max(pointer[0], column.x), column.x + column.w),
+        Math.min(Math.max(pointer[1], column.y), column.y + column.h),
+      ]
+    : pointer;
+  return { x: Math.round(px), y: Math.round(py) };
+}
+
+/** Tells the column page where the dragged window would land (a point), or that there is no landing (null). Sent only on a change of shown or hidden, and on each new point. */
+function sendDropHint(point: { x: number; y: number } | null): void {
+  if (!point && !hintShown) return;
+  hintShown = !!point;
+  Byond.sendMessage('wm/drophint', { pointer: point });
+}
+
+/** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is on the seam, else takes it down. */
+function updateDropHint(pointer: [number, number]): void {
+  if (
+    !store.get(configAtom)?.window?.dockable ||
+    !pointerOnSeam(columnRect, pointer, ratioNow())
+  ) {
+    sendDropHint(null);
+    return;
+  }
+  sendDropHint(pointInColumn(columnRect, pointer));
 }
 
 // Move the window while dragging
@@ -405,12 +668,85 @@ function dragMoveHandler(event: MouseEvent): void {
     return;
   }
   event.preventDefault();
-  setWindowPositionBatched(
+  const pos = snapToScreen(
     vecSubtract(
-      [event.screenX * pixelRatio, event.screenY * pixelRatio],
+      [event.screenX * ratioNow(), event.screenY * ratioNow()],
       dragPointOffset,
     ) as Point,
+    heldSize,
+    getScreenSize(),
+    undefined,
+    getScreenOrigin(),
+    columnStops,
   );
+  // Only the place moves. When the window no longer has the size the drag began with (the system rescaled it on a monitor of another
+  // density), its size is put back in the same transaction.
+  const frame = dragFrame(pos, heldSize, getWindowSize());
+  setWindowPositionBatched(pos);
+  updateDropHint([event.screenX * ratioNow(), event.screenY * ratioNow()]);
+  if (frame.drift) {
+    if (!driftLogged) {
+      driftLogged = true;
+      logger.log('drag: size drifted, restoring', {
+        held: heldSize,
+        now: getWindowSize(),
+        ratio: ratioNow(),
+      });
+    }
+    pendingWinset.size = heldNative ?? frame.size;
+    // The window no longer matches what was last sent, so the size goes out even if it equals that.
+    lastSentWinset = { ...lastSentWinset, size: undefined };
+    scheduleWinset();
+  }
+}
+
+/**
+ * The smallest size (physical px) a resize drag may reach: the rendered content's own minimum (a window shrunk under it cuts its
+ * content off), never past where the window already is (layouts/fitWindow.ts resizeLimit).
+ */
+function resizeMinimum(current: Point): Point {
+  const ratio = ratioNow();
+  let min: { width: number; height: number } | null = null;
+  try {
+    min = measureMinSize(document, window.innerWidth);
+  } catch (error) {
+    logger.error('failed to measure the window minimum', error);
+  }
+  const limit = (
+    measured: number | undefined,
+    now: number,
+    floor: number,
+    screen: number,
+  ) => Math.round(resizeLimit(measured, now / ratio, floor, screen) * ratio);
+  const result: Point = [
+    limit(min?.width, current[0], RESTORE_FLOOR[0], window.screen.availWidth),
+    limit(min?.height, current[1], RESTORE_FLOOR[1], window.screen.availHeight),
+  ];
+  logger.log('resize minimum', { content: min, limit: result, ratio });
+  return result;
+}
+
+/**
+ * Where (native pixels) a window of `size` (physical px) sits centred over the play area: the main window's client area left of the
+ * right-hand column, kept on the screen. Null when the main window cannot be measured (the caller keeps its own placement).
+ */
+export async function centerOverMap(size: Point): Promise<Point | null> {
+  const main = await mainBounds();
+  if (!main) {
+    return null;
+  }
+  const column = await measureColumn(main);
+  await setupDrag();
+  const origin = getScreenOrigin();
+  const area = mapRect(main.client, column);
+  const [x, y] = centeredIn(area, size, {
+    x: origin[0],
+    y: origin[1],
+    w: getScreenSize()[0],
+    h: getScreenSize()[1],
+  });
+  logger.log('centred over the map', { area, size, at: [x, y] });
+  return vecAdd([x, y], screenOffset) as Point;
 }
 
 // Start resizing the window
@@ -419,12 +755,15 @@ export const resizeStartHandler =
   (event: MouseEvent): void => {
     resizeMatrix = [x, y];
     logger.log('resize start', resizeMatrix);
+    sizedBeforeResize = userSized;
+    userSized = true;
     resizing = true;
     dragPointOffset = vecSubtract(
-      [event.screenX * pixelRatio, event.screenY * pixelRatio],
+      [event.screenX * ratioNow(), event.screenY * ratioNow()],
       getWindowPosition(),
     ) as Point;
     initialSize = getWindowSize();
+    resizeMin = resizeMinimum(initialSize);
     // Focus click target
     (event.target as HTMLElement)?.focus();
     document.addEventListener('mousemove', resizeMoveHandler);
@@ -440,6 +779,14 @@ function resizeEndHandler(event: MouseEvent): void {
   document.removeEventListener('mousemove', resizeMoveHandler);
   document.removeEventListener('mouseup', resizeEndHandler);
   resizing = false;
+  // A grip pressed and released without moving is not a size the player chose: the fit keeps following the content.
+  if (
+    size &&
+    Math.abs(size[0] - initialSize[0]) <= 3 &&
+    Math.abs(size[1] - initialSize[1]) <= 3
+  ) {
+    userSized = sizedBeforeResize;
+  }
   storeWindowGeometry();
 }
 
@@ -450,7 +797,7 @@ function resizeMoveHandler(event: MouseEvent): void {
   }
   event.preventDefault();
   const currentOffset = vecSubtract(
-    [event.screenX * pixelRatio, event.screenY * pixelRatio],
+    [event.screenX * ratioNow(), event.screenY * ratioNow()],
     getWindowPosition(),
   );
   const delta = vecSubtract(currentOffset, dragPointOffset);
@@ -460,7 +807,7 @@ function resizeMoveHandler(event: MouseEvent): void {
     number,
   ];
   // Sane window size values
-  size[0] = Math.max(size[0], 150 * pixelRatio);
-  size[1] = Math.max(size[1], 50 * pixelRatio);
+  size[0] = Math.max(size[0], resizeMin[0]);
+  size[1] = Math.max(size[1], resizeMin[1]);
   setWindowSizeBatched(size);
 }

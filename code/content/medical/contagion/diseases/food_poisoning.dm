@@ -15,9 +15,9 @@
 	stage_prob = 5
 	spread_text = "Non-Contagious"
 	spread_flags = DISEASE_SPREAD_NON_CONTAGIOUS
-	cure_text = "Sleep"
+	cure_text = "Sleep, fluids (" + REAGENT_IRONSALINE + "), " + REAGENT_SPACEACILLIN + " or " + REAGENT_ANTITOXIN
 	agent = REAGENT_SALMONELLA
-	cures = list(REAGENT_ID_CHICKENSOUP, REAGENT_ID_CHICKENNOODLESOUP)
+	cures = list(REAGENT_ID_IRONSALINE, REAGENT_ID_SPACEACILLIN, REAGENT_ID_ANTITOXIN)
 	virus_modifiers = NONE // Does NOT need all the cures
 	cure_chance = 10
 	desc = "Nausea, sickness, and vomiting."
@@ -33,9 +33,9 @@
 	switch(stage)
 		if(1)
 			if(prob(5))
-				to_chat(host, span_danger("Your stomach feels weird."))
+				to_chat(host, span_danger("Your stomach feels weird."), type = MESSAGE_TYPE_WARNING)
 			if(prob(5))
-				to_chat(host, span_danger("You feel queasy."))
+				to_chat(host, span_danger("You feel queasy."), type = MESSAGE_TYPE_WARNING)
 		if(2)
 			if(host.stat == UNCONSCIOUS && prob(40))
 				to_chat(host, span_notice("You feel better."))
@@ -46,9 +46,9 @@
 			if(prob(10))
 				host.emote("groan")
 			if(prob(5))
-				to_chat(host, span_danger("Your stomach aches."))
+				to_chat(host, span_danger("Your stomach aches."), type = MESSAGE_TYPE_WARNING)
 			if(prob(5))
-				to_chat(host, span_danger("You feel nauseous"))
+				to_chat(host, span_danger("You feel nauseous"), type = MESSAGE_TYPE_WARNING)
 		if(3)
 			if(host.stat == UNCONSCIOUS && prob(25))
 				to_chat(host, span_notice("You feel better."))
@@ -63,14 +63,14 @@
 			if(prob(10))
 				host.emote("groan")
 			if(prob(1))
-				to_chat(host, span_danger("Your stomach hurts."))
+				to_chat(host, span_danger("Your stomach hurts."), type = MESSAGE_TYPE_WARNING)
 			if(prob(1))
-				to_chat(host, span_danger("You feel sick."))
+				to_chat(host, span_danger("You feel sick."), type = MESSAGE_TYPE_WARNING)
 			if(prob(5))
 				if(nutrition_of(host) > 10)
 					host.emote("vomit")
 				else
-					to_chat(host, span_danger("Your stomach lurches painfully"))
-					act_message(host, null, others = span_danger("%U% gags and retches!"))
+					to_chat(host, span_danger("Your stomach lurches painfully"), type = MESSAGE_TYPE_WARNING)
+					act_message(host, null, others = span_danger("%U% gags and retches!"), chat_type = MESSAGE_TYPE_WARNING)
 					host.status_at_least(STAT_STUNNED, rand(4, 8))
 					host.status_at_least(STAT_WEAKENED, rand(4, 8))

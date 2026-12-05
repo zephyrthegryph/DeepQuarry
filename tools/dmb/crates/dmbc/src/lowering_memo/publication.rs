@@ -115,6 +115,20 @@ impl ProcedureMemo {
         let _timer = dm_profile::detail_timer("memo.publish.procedures");
         self.publish_procedures();
     }
+    /// After an output patched onto the retained one: publish only the stores whose request view is complete for this
+    /// request. The startup capture runs over every current body (hits and recaptures alike, `StartupArtifacts::retain_keys`
+    /// keeps exactly the current roster), so its view is what a whole compile would publish; left unpublished, a session that
+    /// began from a restored patch base never had a startup hit and recaptured every static-bearing body on each edit. The
+    /// procedure and the other stores hold only what the patch relowered, so publishing them would evict the rest.
+    pub(crate) fn publish_after_patch(&self) {
+        if !self.publishable {
+            return;
+        }
+        if let Some(owner) = &self.startup {
+            let _timer = dm_profile::detail_timer("memo.publish.startup");
+            owner.publish_successful();
+        }
+    }
     pub(crate) fn publish_procedures(&self) -> bool {
         self.rich_attempt
             .as_ref()

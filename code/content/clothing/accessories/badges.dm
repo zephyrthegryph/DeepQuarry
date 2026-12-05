@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/cord)
 
 /obj/item/clothing/accessory/badge/holo/proc/on_emag(datum/act/op/A)
 	set_emagged(TRUE)
-	to_chat(A.actor, span_danger("You crack the holobadge security checks."))
+	to_chat(A.actor, span_danger("You crack the holobadge security checks."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 CAPABILITIES(/obj/item/clothing/accessory/badge/holo)
@@ -319,6 +319,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/sheriff)
 /obj/item/clothing/accessory/dosimeter/var/obj/item/dosimeter_film/current_film
 
 CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
+	cell_grid(w = 1, h = 1, holds = nameof(current_film))
 	setup(PROC_REF(show_initial_film_state))
 	configure(item_worn(slots = SLOT_TIE))
 	owns_one(nameof(current_film), /obj/item/dosimeter_film, starts = /obj/item/dosimeter_film)
@@ -424,8 +425,8 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	icon = 'icons/inventory/accessory/item.dmi'
 	icon_state = "dosimeter_case"
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 5
-	max_storage_space = (ITEMSIZE_COST_SMALL * 4) + (ITEMSIZE_COST_TINY * 1)
+	grid_w = 5
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
 
 CAPABILITIES(/obj/item/storage/box/dosimeter)

@@ -138,7 +138,7 @@
 	hat_offset = DRAKE_HAT_OFFSET
 
 // Tall sprites
-//CHOMPNote -- many of the lines in this is overriden in modular
+//FLUFFNote -- many of the lines in this is overriden in modular
 /datum/robot_sprite/dogborg/tall/mining
 	module_type = "Miner"
 	sprite_icon = 'icons/mob/robot/mining_large.dmi'

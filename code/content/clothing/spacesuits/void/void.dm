@@ -4,7 +4,6 @@
 	desc = "A high-tech dark red space suit helmet. Used for AI satellite maintenance."
 	icon_state = "void"
 	item_state_slots = list(slot_r_hand_str = "syndicate", slot_l_hand_str = "syndicate")
-	armor_spec = "melee=30;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20;cold=60"
 
 
 	//Species-specific stuff.
@@ -20,7 +19,6 @@
 	icon_state = "void"
 	item_state_slots = list(slot_r_hand_str = "space_suit_syndicate", slot_l_hand_str = "space_suit_syndicate")
 	desc = "A high-tech dark red space suit. Used for AI satellite maintenance."
-	armor_spec = "melee=30;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20;cold=60"
 	special_hood_handling = TRUE
 	sprite_sheets = ALL_SPRITE_SHEETS_SUIT_MOB
 
@@ -52,6 +50,7 @@ MSG_DEF_SELF(void/nothing_to_eject, "There is no tank or cooling unit inserted."
 MSG_DEF_SELF(void/no_helmet, "There is no helmet installed.")
 
 CAPABILITIES(/obj/item/clothing/suit/space/void)
+	configure(atom_rules(armor_spec = "melee=30;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20;cold=60"))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_helmet), sprite_sheets_obj = SPECIES_SPRITE_SHEETS_SUIT_ITEM))
 	suit_storage(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS))
@@ -60,9 +59,9 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	owns_one(nameof(hood), /obj/item/clothing/head, starts = nameof(hood))
 	op("voidsuit_eject_tank_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject tank"), needs(any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(voidsuit_eject_tank_alt)))
 	op("voidsuit_install_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Voidsuit install item"), when(req(PROC_REF(install_item_applies))), needs(req_not_worn(SLOT_ID_SUIT, because = MSG(void/worn))), then(PROC_REF(voidsuit_install_item)))
-	op("void_toggle_helmet_verb", menu(), label("Toggle Helmet"), needs(carried(), req_is(nameof(hood), TRUE, because = MSG(void/no_helmet))), then(PROC_REF(void_toggle_helmet_verb)))
+	op("void_toggle_helmet_verb", menu(button = "Toggle Helmet"), label("Toggle Helmet"), needs(carried(), req_is(nameof(hood), TRUE, because = MSG(void/no_helmet))), then(PROC_REF(void_toggle_helmet_verb)))
 	op("voidsuit_remove_component", tool(TOOL_SCREWDRIVER), label("Remove component"), needs(req_actor_kind(/mob/living), req_not_worn(SLOT_ID_SUIT, because = MSG(void/worn)), req(PROC_REF(has_removable_component), because = MSG(void/nothing_installed))), asks(/datum/prompt/choice, fields = list("question" = "What component would you like to remove?", "title" = "Remove Component", "choices" = computed(PROC_REF(removable_components)), "timeout" = 0), step = "component"), then(PROC_REF(remove_component)))
-	op("void_eject_tank_verb", menu(), label("Eject Voidsuit Tank/Cooler"), needs(carried(), any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(void_eject_tank_verb)))
+	op("void_eject_tank_verb", menu(button = "Eject Voidsuit Tank/Cooler"), label("Eject Voidsuit Tank/Cooler"), needs(carried(), any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(void_eject_tank_verb)))
 	owns_one(nameof(boots), starts = nameof(boots), on_destroy = ON_DESTROY_CONTAINED)
 	owns_one(nameof(tank), starts = nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
 	owns_one(nameof(cooler), on_destroy = ON_DESTROY_CONTAINED)
@@ -145,14 +144,14 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 
 	if(!move_into(src, nameof(src.hood), helm))
 		return
-	helm.set_light_flags(sparse_get_or(helm, light_flags, NONE) | LIGHT_ATTACHED)
+	helm.set_light_flags(STATE_PEEK(helm, atom_misc, light_flags) | LIGHT_ATTACHED)
 
 /obj/item/clothing/suit/space/void/proc/remove_helmet()
 	if(!hood)
 		return
 
 	hood.forceMove(get_turf(src))
-	hood.set_light_flags(sparse_get_or(hood, light_flags, NONE) & ~LIGHT_ATTACHED)
+	hood.set_light_flags(STATE_PEEK(hood, atom_misc, light_flags) & ~LIGHT_ATTACHED)
 	rel_take(src, nameof(hood))
 
 /obj/item/clothing/suit/space/void/ui_action_click(mob/living/user, action_name)
@@ -190,7 +189,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 		play_sfx(src.loc, SFX_MACHINES_CLICK2)
 	else
 		if(H.get_equipped_item(SLOT_ID_HEAD))
-			to_chat(H, span_danger("You cannot deploy your helmet while wearing \the [H.get_equipped_item(SLOT_ID_HEAD)]."))
+			to_chat(H, span_danger("You cannot deploy your helmet while wearing \the [H.get_equipped_item(SLOT_ID_HEAD)]."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(H.equip_to_slot_if_possible(hood, SLOT_ID_HEAD))
 			hood.set_canremove(FALSE)
@@ -234,7 +233,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	else
 		removing = cooler
 		rel_take(src, nameof(cooler))
-	to_chat(H, span_danger("You press the emergency release, ejecting \the [removing] from your suit."))
+	to_chat(H, span_danger("You press the emergency release, ejecting \the [removing] from your suit."), type = MESSAGE_TYPE_WARNING)
 	play_sfx(src.loc, SFX_MACHINES_CLICK, 1.5)
 	removing.set_canremove(TRUE)
 	H.drop_from_inventory(removing)
@@ -299,7 +298,6 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	desc = "Hostile Environiment Cross-Kinetic Helmet: A helmet designed to withstand the wide variety of hazards from \[REDACTED\]. It wasn't enough for its last owner."
 	icon_state = "hostile_env"
 	item_state = "hostile_env"
-	armor_spec = "melee=60;bullet=35;laser=35;energy=15;bomb=55;bio=100;rad=20;cold=60"
 
 
 /obj/item/clothing/head/helmet/space/void/heck/apply_accessories(image/standing)
@@ -313,9 +311,9 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	desc = "Hostile Environment Cross-Kinetic Suit: A suit designed to withstand the wide variety of hazards from \[REDACTED\]. It wasn't enough for its last owner."
 	icon_state = "hostile_env"
 	item_state = "hostile_env"
-	armor_spec = "melee=60;bullet=35;laser=35;energy=15;bomb=55;bio=100;rad=20;cold=60"
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/heck)
+	configure(atom_rules(armor_spec = "melee=60;bullet=35;laser=35;energy=15;bomb=55;bio=100;rad=20;cold=60"))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 1.5)))
 
 /obj/item/clothing/head/helmet/space/void/syndicate_contract
@@ -323,10 +321,10 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/heck)
 	desc = "A free helmet, gifted you by your new not-quite-corporate master!"
 	icon_state = "syndicate-contract"
 	item_state = "syndicate-contract"
-	armor_spec = "melee=60;bullet=50;laser=30;energy=15;bomb=35;bio=100;rad=60;cold=60"
 	camera_networks = list(NETWORK_MERCENARY)
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/syndicate_contract)
+	configure(atom_rules(armor_spec = "melee=60;bullet=50;laser=30;energy=15;bomb=35;bio=100;rad=60;cold=60"))
 	configure(item_protection(siemens = 0.6))
 
 /obj/item/clothing/suit/space/void/syndicate_contract
@@ -334,9 +332,9 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/syndicate_contract)
 	desc = "A free suit, gifted you by your new not-quite-corporate master!"
 	icon_state = "syndicate-contract"
 	item_state = "syndicate-contract"
-	armor_spec = "melee=60;bullet=50;laser=30;energy=15;bomb=35;bio=100;rad=60;cold=60"
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/syndicate_contract)
+	configure(atom_rules(armor_spec = "melee=60;bullet=50;laser=30;energy=15;bomb=35;bio=100;rad=60;cold=60"))
 	configure(item_protection(siemens = 0.6))
 
 /obj/item/clothing/head/helmet/space/void/chrono
@@ -357,13 +355,13 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/syndicate_contract)
 	icon_state = "autoloksuit"
 	item_state = "autoloksuit"
 	item_state_slots = list(slot_r_hand_str = "space_suit_syndicate", slot_l_hand_str = "space_suit_syndicate")
-	armor_spec = "melee=15;bullet=5;laser=5;energy=5;bomb=5;bio=100;rad=80;cold=60"
 	breach_threshold = 6 //this thing is basically tissue paper
 	w_class = ITEMSIZE_NORMAL //if it's snug, high-tech, and made of relatively soft materials, it should be much easier to store!
 	sprite_sheets = ALL_SPRITE_SHEETS_SUIT_MOB
 	hood = /obj/item/clothing/head/helmet/space/void/autolok // autoinstall the helmet
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/autolok)
+	configure(atom_rules(armor_spec = "melee=15;bullet=5;laser=5;energy=5;bomb=5;bio=100;rad=80;cold=60"))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
 	configure(item_rules(sprite_sheets_obj = TRAIT_NONE))
 	fits_as(FIT_NO_DIONA_VOX)
@@ -445,7 +443,6 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/autolok)
 
 
 /obj/item/clothing/suit/space
-	armor_spec = "cold=60"
 
 	can_breach = 0 //disabling breaching as a general mechanic
 
@@ -459,3 +456,6 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/autolok)
 /obj/item/clothing/head/helmet/space/void/heck/draw(datum/look/look)
 	..()
 	look.overlay(look_overlay_image(icon, "hostile_env_glass", appearance_flags = RESET_COLOR))
+
+CAPABILITIES(/obj/item/clothing/head/helmet/space/void/heck)
+	configure(atom_rules(armor_spec = "melee=60;bullet=35;laser=35;energy=15;bomb=55;bio=100;rad=20;cold=60"))

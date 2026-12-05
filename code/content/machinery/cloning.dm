@@ -26,11 +26,11 @@
 #define MINIMUM_HEAL_LEVEL 40
 // Clone growth runs on genetic damage (0..100). The old pool was 1.5x endurance
 // deep; growth rates are scaled by this so cycles take as long as before.
-#define DQ_CLONE_GROWTH_SCALE 1.5
+#define CLONE_GROWTH_SCALE 1.5
 // Genetic damage above which the pod refuses an early unlock (old: health < -20).
-#define DQ_CLONE_UNLOCK_LOAD 80
+#define CLONE_UNLOCK_LOAD 80
 // Genetic damage a resleeving pod grows a new sleeve out of (old: 0.75x endurance).
-#define DQ_SLEEVE_GROWTH_LOAD 75
+#define SLEEVE_GROWTH_LOAD 75
 
 /obj/machinery/clonepod
 	name = "cloning pod"
@@ -38,7 +38,7 @@
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = /obj/item/circuitboard/clonepod
+	circuit = VARIANT(/obj/item/circuitboard/clonepod)
 	icon = 'icons/obj/cloning.dmi'
 	icon_state = "pod_0"
 	req_access = list(ACCESS_GENETICS) // For premature unlocking.
@@ -69,10 +69,10 @@
 	go_out()
 	..()
 
-/// Sealed occupant slot (C8, containment.md §10, OM relations step 3): the
+/// Sealed occupant slot (C8, containment.md §10, relations step 3): the
 /// pod grows and displays the clone through this, same as before the ledger
 /// tracked the move. Not a target_ref_field slot -- like the DNA scanner and
-/// resleever, this machine already tracked its occupant through an OM handle
+/// resleever, this machine already tracked its occupant through an handle
 /// (set_occupant()/get_occupant()) rather than a bare var, so on_link() below
 /// is what keeps it current instead.
 /datum/relation_definition/slot/occupant/clonepod
@@ -80,11 +80,11 @@
 	slot_id = OCCUPANT_SLOT_CLONEPOD
 	name = "cloning pod"
 
-/datum/relation_definition/slot/occupant/clonepod/on_link(mob/living/source, obj/machinery/clonepod/target, datum/relation_edge/edge)
+/datum/relation_definition/slot/occupant/clonepod/on_link(mob/living/source, obj/machinery/clonepod/target)
 	..()
 	target.set_occupant(source)
 
-/datum/relation_definition/slot/occupant/clonepod/on_unlink(mob/living/source, obj/machinery/clonepod/target, datum/relation_edge/edge)
+/datum/relation_definition/slot/occupant/clonepod/on_unlink(mob/living/source, obj/machinery/clonepod/target)
 	..()
 	if(target.get_occupant() == source)
 		target.set_occupant(null)
@@ -106,6 +106,7 @@
 	return occupant_mob
 
 CAPABILITIES(/obj/machinery/clonepod)
+	cell_grid(w = nameof(container_limit), h = 2, holds = nameof(containers))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
 	links(/obj/machinery/clonepod::connected, /obj/machinery/computer/cloning::pods, b_many = TRUE)
@@ -116,8 +117,8 @@ CAPABILITIES(/obj/machinery/clonepod)
 	op("clonepod_interaction_hand", hand(), then(PROC_REF(clonepod_interaction_hand)))
 	op("load_container", item(/obj/item/reagent_containers/glass), needs(req(PROC_REF(container_space))), wait(1 SECOND), then(PROC_REF(load_container_done)))
 	op("clonepod_interaction_item", item(/obj/item), then(PROC_REF(clonepod_interaction_item)))
-	op("clonepod_eject", menu(), label("Eject Cloner"), then(PROC_REF(clonepod_eject)))
-	op("clonepod_empty_beakers", menu(), label("Eject Beakers"), then(PROC_REF(clonepod_empty_beakers)))
+	op("clonepod_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Cloner"), then(PROC_REF(clonepod_eject)))
+	op("clonepod_empty_beakers", menu(inspect_only = TRUE), label("Eject Beakers"), then(PROC_REF(clonepod_empty_beakers)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(clonepod_emp))))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
@@ -141,7 +142,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 /obj/machinery/clonepod/proc/growclone(datum/transhuman/body_record/BR)
 	if(mess || attempting)
 		return 0
-	var/datum/mind/clonemind = resolve_token(BR.mydna.mind)
+	var/datum/mind/clonemind = handle_get(BR.mydna.mind)
 
 	if(!istype(clonemind, /datum/mind))	//not a mind
 		return 0
@@ -181,7 +182,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	if(!H)
 		attempting = 0
 		return
-	PUBLISH_LEGACY(H, /datum/notice/human_dna_finalized)
+	PUBLISH(H, human_dna_finalized)
 
 	//Get the clone body ready: a fresh clone is saturated with genetic damage and
 	// the pod grows it out. Seeded directly (not injure()) so the fresh body
@@ -213,7 +214,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	// internal_producebody()), so it landed in the pod's default slot
 	// (machine_internals) rather than its occupant slot -- move it to the
 	// right one now. set_occupant() itself now happens through the slot's
-	// own on_link() (OM relations step 3).
+	// own on_link() (relations step 3).
 	move_into(src, OCCUPANT_SLOT_CLONEPOD, H)
 	attempting = 0
 
@@ -229,7 +230,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 		return PROCESS_KILL
 
 	if((occupant) && (occupant.loc == src))
-		if((occupant.stat == DEAD) || (sparse_get_or(occupant, suiciding, 0)) || !occupant.key)  //Autoeject corpses and suiciding dudes.
+		if((occupant.stat == DEAD) || (STATE_GET(occupant, mob_misc, suiciding)) || !occupant.key)  //Autoeject corpses and suiciding dudes.
 			set_locked(0)
 			go_out()
 			connected_message("Clone Rejected: Deceased.")
@@ -240,7 +241,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 			occupant.status_at_least(STAT_SLEEPING, 4)
 
 			//Slowly get that clone healed and finished.
-			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / DQ_CLONE_GROWTH_SCALE)
+			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / CLONE_GROWTH_SCALE)
 
 			//Premature clones may have brain damage.
 			occupant.mend(TREAT_NEURAL_REPAIR, CEILING(0.5*heal_rate, 1))
@@ -297,7 +298,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 			return TRUE
 		if((!locked) || (isnull(occupant)))
 			return TRUE
-		if((clone_growth_load(occupant) > DQ_CLONE_UNLOCK_LOAD) && (occupant.stat != DEAD))
+		if((clone_growth_load(occupant) > CLONE_UNLOCK_LOAD) && (occupant.stat != DEAD))
 			to_chat(user, span_warning("Access Refused."))
 			return TRUE
 		set_locked(0)
@@ -359,7 +360,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	if(!message)
 		return 0
 
-	connected().temp = "[name] : [message]"
+	connected().set_temp("[name] : [message]")
 	return 1
 
 /obj/machinery/clonepod/RefreshParts()
@@ -380,7 +381,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 /// scanners (higher heal_level) grow the clone out further before release:
 /// heal_level 20 releases at ~53, heal_level 100 only when fully grown.
 /obj/machinery/clonepod/proc/clone_release_load()
-	return clamp((100 - heal_level) / DQ_CLONE_GROWTH_SCALE, 0, AFFLICTION_SEVERITY_TERMINAL)
+	return clamp((100 - heal_level) / CLONE_GROWTH_SCALE, 0, AFFLICTION_SEVERITY_TERMINAL)
 
 /obj/machinery/clonepod/proc/get_completion()
 	var/mob/living/occupant = get_occupant()
@@ -556,29 +557,6 @@ CAPABILITIES(/obj/machinery/clonepod/full)
 /*
  *	Manual -- A big ol' manual.
  */
-
-/obj/item/paper/Cloning
-	name = "H-87 Cloning Apparatus Manual"
-	info = {"<h4>Getting Started</h4>
-	Congratulations, your station has purchased the H-87 industrial cloning device!<br>
-	Using the H-87 is almost as simple as brain surgery! Simply insert the target humanoid into the scanning chamber and select the scan option to create a new profile!<br>
-	<b>That's all there is to it!</b><br>
-	<i>Notice, cloning system cannot scan inorganic life or small primates.  Scan may fail if subject has suffered extreme brain damage.</i><br>
-	<p>Clone profiles may be viewed through the profiles menu. Scanning implants a complementary HEALTH MONITOR IMPLANT into the subject, which may be viewed from each profile.
-	Profile Deletion has been restricted to \[Station Head\] level access.</p>
-	<h4>Cloning from a profile</h4>
-	Cloning is as simple as pressing the CLONE option at the bottom of the desired profile.<br>
-	Per your company's EMPLOYEE PRIVACY RIGHTS agreement, the H-87 has been blocked from cloning crewmembers while they are still alive.<br>
-	<br>
-	<p>The provided CLONEPOD SYSTEM will produce the desired clone.  Standard clone maturation times (With SPEEDCLONE technology) are roughly 90 seconds.
-	The cloning pod may be unlocked early with any \[Medical Researcher\] ID after initial maturation is complete.</p><br>
-	<i>Please note that resulting clones may have a small DEVELOPMENTAL DEFECT as a result of genetic drift.</i><br>
-	<h4>Profile Management</h4>
-	<p>The H-87 (as well as your station's standard genetics machine) can accept STANDARD DATA DISKETTES.
-	These diskettes are used to transfer genetic information between machines and profiles.
-	A load/save dialog will become available in each profile if a disk is inserted.</p><br>
-	<i>A good diskette is a great way to counter aforementioned genetic drift!</i><br>
-	<br>"} + span_small("This technology produced under license from Thinktronic Systems, LTD.")
 
 //SOME SCRAPS I GUESS
 /* EMP grenade/spell effect

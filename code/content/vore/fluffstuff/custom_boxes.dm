@@ -5,16 +5,21 @@
 /obj/item/storage/box/fluff
 	name = "Undefined Fluff Box"
 	desc = "This should have a description. Tell an admin."
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 	var/list/has_items
 
 CAPABILITIES(/obj/item/storage/box/fluff)
-	rolls(nameof(storage_slots), PROC_REF(roll_storage_slots))
+	rolls(nameof(grid_w), PROC_REF(roll_grid_w))
+	rolls(nameof(grid_h), PROC_REF(roll_grid_h))
 	initial_contents(PROC_REF(roll_fluff_items))
 
-/// A kit has a slot for each of its items.
-/obj/item/storage/box/fluff/proc/roll_storage_slots(datum/roller/R)
-	return length(has_items)
+/// A kit has cells for each of its items, side by side.
+/obj/item/storage/box/fluff/proc/roll_grid_w(datum/roller/R)
+	return cell_grid_size_for(length(has_items), ITEMSIZE_NORMAL)[1]
+
+/obj/item/storage/box/fluff/proc/roll_grid_h(datum/roller/R)
+	return cell_grid_size_for(length(has_items), ITEMSIZE_NORMAL)[2]
 
 /// A kit holds the items it lists.
 /obj/item/storage/box/fluff/proc/roll_fluff_items(datum/roller/R)
@@ -180,7 +185,8 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag/sec/fluff/katarina)
 	desc = "A little capsule where a designer's swimsuit is stored."
 	icon = 'icons/vore/custom_items_vr.dmi'
 	icon_state = "capsule"
-	storage_slots = 1
+	grid_w = 1
+	grid_h = 2
 	foldable = null
 	w_class = ITEMSIZE_SMALL
 	has_items = list(/obj/item/clothing/under/swimsuit/fluff/penelope)
@@ -247,7 +253,8 @@ Swimsuits, for general use, to avoid arriving to work with your swimsuit.
 /obj/item/storage/box/fluff/swimsuit
 	name = "Black Swimsuit capsule"
 	desc = "A little capsule where a swimsuit is usually stored."
-	storage_slots = 1
+	grid_w = 1
+	grid_h = 2
 	icon = 'icons/vore/custom_items_vr.dmi'
 	icon_state = "capsule"
 	foldable = null

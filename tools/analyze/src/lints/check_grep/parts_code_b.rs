@@ -91,7 +91,7 @@ pub fn parts() -> Vec<Part> {
             line(r"^/[A-Za-z0-9_/]*/fire_act\("),
         )
         // The entry-point adapters (atom, obj, mob/living) are where fire exposure lands and is published; they are not overrides.
-        .flt(vec![Flt::DropLit("code/game/atom/_atom.dm"), Flt::DropLit("code/content/objects/obj_defense.dm"), Flt::DropLit("code/content/mob/living/living_fire.dm")]),
+        .flt(vec![Flt::DropLit("code/domains/world_model/atom/atom.dm"), Flt::DropLit("code/domains/damage/obj_defense.dm"), Flt::DropLit("code/content/mob/living/living_fire.dm")]),
         // Hard ban (temperature and energy writes outside code/domains): DM outside the gas and heat domains never writes a gas's or a solid's temperature or energy.
         Part::new(
             "heat_raw_temperature_writes",
@@ -110,7 +110,7 @@ pub fn parts() -> Vec<Part> {
             line(r"^/(atom|obj|mob|area)[A-Za-z0-9_/]*/ex_act\("),
         )
         // The entry-point adapters (atom, obj, mob/living) start the explosion action and deliver the packet; they are not overrides.
-        .flt(vec![Flt::DropLit("code/game/atom/_atom.dm"), Flt::DropLit("code/content/objects/obj_defense.dm"), Flt::DropLit("code/content/mob/living/living_defense.dm")]),
+        .flt(vec![Flt::DropLit("code/domains/world_model/atom/atom.dm"), Flt::DropLit("code/domains/damage/obj_defense.dm"), Flt::DropLit("code/content/mob/living/living_defense.dm")]),
         Part::new(
             "damage_ratchet_on_atom_break_set_broken_overrides_d4",
             "damage: ratchet on atom_break()/set_broken() overrides (D4)",
@@ -119,7 +119,7 @@ pub fn parts() -> Vec<Part> {
             line(r"^/[A-Za-z0-9_/]*/(atom_break|set_broken)\("),
         )
         // The entry-point adapters (atom, obj, machinery) are the one place the break is written and published; they are not overrides.
-        .flt(vec![Flt::DropLit("code/game/atom/atom_defense.dm"), Flt::DropLit("code/content/objects/obj_defense.dm"), Flt::DropLit("code/game/machinery/machinery.dm")]),
+        .flt(vec![Flt::DropLit("code/domains/damage/atom_defense.dm"), Flt::DropLit("code/domains/damage/obj_defense.dm"), Flt::DropLit("code/domains/world_model/machinery.dm")]),
         Part::new(
             "generic_hit_ratchet_on_attack_generic_overrides",
             "generic hit: ratchet on attack_generic() overrides",
@@ -224,7 +224,7 @@ pub fn parts() -> Vec<Part> {
             "legacy field forms: banned in converted folders",
             "Use TRACKED or the actual capability state setter; these folders completed their field migration.",
             Files::Code,
-            line(r"^(OM_FIELD(_[A-Z_]+)?|OM_DERIVE_FIELD|OM_FLAG_FIELD)\("),
+            line(r"^(OM_FIELD(_[A-Z_]+)?|OM_FLAG_FIELD)\("),
         )
         .flt(vec![Flt::KeepPaths("legacy_fields_converted")])
         .allow(Allow::None),
@@ -316,13 +316,13 @@ pub fn parts() -> Vec<Part> {
             "equip slot ids",
             "a numeric equip slot. Use SLOT_ID_* ids and get_equipped_item()/inventory_slot_id().",
             Files::Code,
-            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|dq_slot_num|dq_slot_id)\b)"#),
+            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|legacy_slot_num|legacy_slot_id)\b)"#),
         )
         .allow(Allow::Strict),
         Part::new(
             "interned_armour",
             "interned armour",
-            "an armour list detected. Declare armor_spec = \"key=value;...\" and read get_armor().value(key) (code/game/atom/armor.dm).",
+            "an armour list detected. Declare armor_spec = \"key=value;...\" and read get_armor().value(key) (code/domains/damage/armor.dm).",
             Files::Code,
             line(r"(^\s*(var/(list/)?)?armor\s*=\s*list\s*\(|\barmor\??\[|\.armor\b\s*(=|\[|\?)|\b(own_armor|roll_armor_variance)\b)"),
         )
@@ -339,7 +339,7 @@ pub fn parts() -> Vec<Part> {
             "diagnosis: no four-number readouts",
             "a four-number (brute/burn/tox/oxy) readout detected. Render a diagnosis instead: M.diagnose(/datum/diagnostic_profile/...) and its render_chat() / report_data().",
             Files::Under(&["code", "tgui/packages/tgui/interfaces"], &["dm", "ts", "tsx"]),
-            line(r"\b(bruteLoss|oxyLoss|toxLoss|fireLoss|patient_brute|patient_burn|patient_tox|patient_oxy|physicalLoad|asphyxiaLoad|toxicLoad|thermalLoad|damagePanel|scannerFindings|dq_qualitative_damage_panel|dq_qualitative_scanner_findings|dq_crude_scan_readout|dq_externally_visible_symptom_lines)\b|Damage Specifics|Suffocation/Toxin/Burns/Brute"),
+            line(r"\b(bruteLoss|oxyLoss|toxLoss|fireLoss|patient_brute|patient_burn|patient_tox|patient_oxy|physicalLoad|asphyxiaLoad|toxicLoad|thermalLoad|damagePanel|scannerFindings|qualitative_damage_panel|qualitative_scanner_findings|crude_scan_readout|externally_visible_symptom_lines)\b|Damage Specifics|Suffocation/Toxin/Burns/Brute"),
         ),
         Part::new(
             "diagnosis_automation_decides_from_treatment_demand",
@@ -518,7 +518,7 @@ pub fn parts() -> Vec<Part> {
         Part::new(
             "legacy_equip_restriction_vars__slot_flags",
             "legacy equip restriction vars",
-            "new raw slot_flags check. Use dq_item_fits_slot_flags() / the wearable constraints.",
+            "new raw slot_flags check. Use item_fits_slot_flags() / the wearable constraints.",
             Files::Code,
             Find::Tree,
         )

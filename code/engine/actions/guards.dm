@@ -5,7 +5,7 @@
 // non-operation call site that may be refused (a move, a fall, a thrown hit, a crossing) asks guard() instead, which
 // runs the same before_op reactions of that guard key, static (the holder's composed reactions table, capabilities
 // included) then observers (observe(source, before_op(GUARD_X), listener, handler)), and returns the first refusal.
-// It replaces the om `before/*` veto events (om_emit() == EVENT_VETO).
+// It replaces the om `before/*` veto events (the old veto emit).
 //
 // No entity asks a guard any more: a refusable world event is an action (ACT_ATTEMPT(src, stumbled_into, M) with an
 // extend(/datum/act/stumbled_into, instead(...)) in the holder's CAPABILITIES block), and reactions() is a system's.
@@ -16,7 +16,7 @@
 // holder first, then the context (x(holder, ctx)). Handlers do not sleep. Nothing is allocated unless something guards the
 // key on that holder (guarded()).
 
-/// What a guard handler sees: an act context (code/contracts/acts/context.dm), pooled and released when guard() returns, so handlers never
+/// What a guard handler sees: an act context (code/host/acts/context.dm), pooled and released when guard() returns, so handlers never
 /// keep it. `target` (the holder being asked, the one that may refuse) and `actor` (who does it) are the act's own fields.
 /datum/guard_ctx
 	parent_type = /datum/act/action

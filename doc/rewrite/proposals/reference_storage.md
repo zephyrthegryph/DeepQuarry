@@ -12,7 +12,7 @@ Every stored reference to an atom or datum is one of two kinds:
 | Kind | Forms | On delete |
 |---|---|---|
 | Declared relation | `owns_one`, `owns_many`, `ref_one`, `ref_many`, `links()`, `slot()` in the type's `CAPABILITIES` block (the legacy `owns()` / `rel_one()` / `rel_many()` tables and `OWN`/`REL` lines still declare them on master) | the destroy transaction clears both ends; owned values are disposed of by `on_destroy` |
-| Weak ref | `entity_handle(x)` read back with `resolve_handle(h)` (the final spelling is `ref_token` / `resolve_token`, final_api.html section 6) | nothing to clear: the handle stops resolving |
+| Weak ref | `handle_of(x)` read back with `handle_get(h)` (final_api.html section 6) | nothing to clear: the handle stops resolving |
 
 "Stored" covers every place a value outlives the proc that put it there:
 
@@ -64,7 +64,7 @@ Seeded 2026-10-12: 1,768 sites (var 1,391, list 377); 1,737 after generated outp
 
 ## The GC sweep test
 
-`/datum/unit_test/dq_gc_sweep` (normal tier, `code/tests/unit_tests/dq_gc_sweep_tests.dm`) creates and
+`/datum/unit_test/gc_sweep` (normal tier, `code/tests/unit_tests/gc_sweep_tests.dm`) creates and
 deletes a representative set (machines, items, a human with an outfit, simple mobs, a window datum opened
 and closed, HUD screens, lights) and, once the collector's filter pass has run, checks that no subject is
 left in its check queue with any reference besides the queue's own. A surplus reference fails the test and
@@ -77,7 +77,7 @@ Two things the test depends on, both learned the hard way:
   object (`D.gc_destroyed`) holds one more reference to it until the frame returns, so a count taken in
   the middle of a loop that also reads the object is one too high for every subject. That once looked like
   a hidden reference in machines, bags and living mobs (none of them had one) and was worked around with
-  per-family baselines, a dropped cat and a throwaway last mob. `dq_gc_sweep_controls()` proves the count
+  per-family baselines, a dropped cat and a throwaway last mob. `gc_sweep_controls()` proves the count
   is exact (zero for a datum only its queue entry names, one for a datum a variable also holds) before the
   sweep trusts it.
 - The sweep also checks `GLOB.latency_sweep_holders`: a deleted holder leaves it in
@@ -141,5 +141,5 @@ everywhere. What changed is where the text work is done: once, when a slot is ta
 A turf handle is the turf's key (no new string) once the level has been released and reused it carries `#<generation>`; a handle to a
 deleted datum stays dead when its slot is reused (the slot's text carries the generation, and a freed slot's text leaves the index).
 
-The cost passes are `dq_rel_perf_*` (`code/tests/unit_tests/dq_rel_perf_*.dm`): microseconds per operation at two sizes, no thresholds.
-`dq_rel_core_*` is the correctness set: long lists, sets, numeric tables, deletion of members and holders, handle reuse.
+The cost passes are `rel_perf_*` (`code/tests/unit_tests/rel_perf_*.dm`): microseconds per operation at two sizes, no thresholds.
+`rel_core_*` is the correctness set: long lists, sets, numeric tables, deletion of members and holders, handle reuse.

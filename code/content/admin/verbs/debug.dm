@@ -93,14 +93,14 @@ ADMIN_VERB(debug_atmospherics, R_DEBUG, "Debug Atmospherics", "Opens the SSair d
 ADMIN_VERB_AND_CONTEXT_MENU(trace_injury_mitigation, R_DEBUG, "Trace Injury Mitigation", "Toggle a per-hit breakdown of a mob's injury mitigation (armour, shields, factors, species) in your chat and the debug log.", ADMIN_CATEGORY_DEBUG_INVESTIGATE, mob/living/target in REGISTRY_MEMBERS(REGISTRY_MOBS))
 	if(!istype(target))
 		return
-	var/list/tracers = sparse_get(target, injury_trace)
+	var/list/tracers = STATE_GET(target, living_misc, injury_trace)
 	if(user in tracers)
 		tracers -= user
-		sparse_set(target, injury_trace, length(tracers) ? tracers : null)
+		STATE_SET(target, living_misc, injury_trace, length(tracers) ? tracers : null)
 		to_chat(user, span_notice("No longer tracing injury mitigation on [target]."))
 	else
 		LAZYADD(tracers, user)
-		sparse_set(target, injury_trace, tracers)
+		STATE_SET(target, living_misc, injury_trace, tracers)
 		to_chat(user, span_notice("Tracing injury mitigation on [target]: every injure() call reports each stage."))
 	log_admin("[key_name(user)] toggled injury mitigation tracing on [key_name(target)].")
 	feedback_add_details("admin_verb","TRACEINJ") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
@@ -225,12 +225,6 @@ ADMIN_VERB(cmd_debug_make_powernets, R_DEBUG, "Make Powernets", "Send every cabl
 	message_admins("[key_name_admin(user)] has remade the power network.")
 	feedback_add_details("admin_verb","MPWN") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-ADMIN_VERB(cmd_debug_tog_aliens, R_DEBUG, "Toggle Aliens", "Toggle if aliens are allowed.", ADMIN_CATEGORY_SERVER_GAME)
-	CONFIG_SET(flag/aliens_allowed, !CONFIG_GET(flag/aliens_allowed))
-	log_admin("[key_name(user)] has turned aliens [CONFIG_GET(flag/aliens_allowed) ? "on" : "off"].")
-	message_admins("[key_name_admin(user)] has turned aliens [CONFIG_GET(flag/aliens_allowed) ? "on" : "off"].")
-	feedback_add_details("admin_verb","TAL") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
-
 ADMIN_VERB(cmd_display_del_log, R_DEBUG, "Display del() Log", "Display del's log of everything that's passed through it.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	var/list/dellog = list(span_bold("List of things that have gone through qdel this round") + "<BR><BR><ol>")
 	sortTim(garbage_items(), cmp=/proc/cmp_qdel_item_time, associative = TRUE)
@@ -239,6 +233,8 @@ ADMIN_VERB(cmd_display_del_log, R_DEBUG, "Display del() Log", "Display del's log
 		dellog += "<li><u>[path]</u><ul>"
 		if (I.failures)
 			dellog += "<li>Failures: [I.failures]</li>"
+		if (I.leaks)
+			dellog += "<li>Leaks (still referenced after qdel): [I.leaks]</li>"
 		dellog += "<li>qdel() Count: [I.qdels]</li>"
 		dellog += "<li>Destroy() Cost: [I.destroy_time]ms</li>"
 		if (I.hard_deletes)
@@ -255,11 +251,11 @@ ADMIN_VERB(cmd_display_del_log, R_DEBUG, "Display del() Log", "Display del's log
 	dellog += "</ol>"
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "qdel() Log", dellog.Join())
+	admin_report_html(user, "qdel() Log", dellog.Join())
 
 ADMIN_VERB(cmd_display_init_log, R_DEBUG, "Display Initialize() Log", "Displays a list of things that didn't handle Initialize() properly.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Initialize() Log", replacetext(SSatoms.InitLog(), "\n", "<br>"))
+	admin_report_html(user, "Initialize() Log", replacetext(SSatoms.InitLog(), "\n", "<br>"))
 
 ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSoverlays log of everything that's passed through it.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	render_stats(overlays_stats(), user)
@@ -275,7 +271,7 @@ ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSo
 
 	if (user)
 		// structured TGUI AdminReport.
-		dq_admin_report_lines(user, "Stats", lines)
+		admin_report_lines(user, "Stats", lines)
 	else
 		. = lines.Join("\n")
 

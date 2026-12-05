@@ -36,8 +36,8 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 	list( // EXP_LOOT_UNCOMMON
 		/obj/random/awayloot/looseloot = 10,
 		/obj/item/aliencoin/silver = 8,
-		/obj/fiftyspawner/silver = 6,
-		/obj/fiftyspawner/gold = 4,
+		VARIANT(/obj/fiftyspawner/silver) = 6,
+		VARIANT(/obj/fiftyspawner/gold) = 4,
 		/obj/random/contraband = 4,
 		/obj/item/salvage/loot/syndicate = 5,
 		/obj/item/capture_crystal = 4,
@@ -47,16 +47,18 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 		/obj/item/aliencoin/gold = 8,
 		/obj/random/bluespace = 6,
 		/obj/item/capture_crystal/great = 5,
-		/obj/fiftyspawner/platinum = 4,
+		VARIANT(/obj/fiftyspawner/platinum) = 4,
 		/obj/item/perfect_tele = 3,
 		/obj/item/bluespace_harpoon = 3,
 		/obj/item/denecrotizer = 4,
-		/obj/fiftyspawner/diamond = 2,
+		VARIANT(/obj/fiftyspawner/diamond) = 2,
 		/obj/item/stack/material/exotic_feedstock/random = 6,
+		/obj/item/reagent_containers/glass/beaker/vial/relic_ichor = 3,
+		/obj/item/reagent_containers/glass/beaker/vial/void_amber = 3,
 	),
 	list( // EXP_LOOT_EXOTIC
 		/obj/item/aliencoin/phoron = 6,
-		/obj/fiftyspawner/phoron = 5,
+		VARIANT(/obj/fiftyspawner/phoron) = 5,
 		/obj/item/capture_crystal/ultra = 4,
 		/obj/item/cell/infinite = 3,
 		/obj/item/cell/void = 3,
@@ -128,8 +130,8 @@ GLOBAL_LIST_INIT(expedition_cave_decor_pool, list(
 ))
 
 // Scatter `count` pieces of decoration on walkable floors
-// within `radius` of a centre.
-/proc/expedition_decorate(turf/center, radius, count)
+// within `radius` of a centre, leaving out the turfs of `exclude` (turf -> TRUE).
+/proc/expedition_decorate(turf/center, radius, count, list/exclude = null)
 	if(!isturf(center))
 		return
 	var/list/pool = GLOB.expedition_cave_decor_pool
@@ -137,7 +139,7 @@ GLOBAL_LIST_INIT(expedition_cave_decor_pool, list(
 		return
 	var/list/spots = list()
 	for(var/turf/T in range(radius, center))
-		if(expedition_is_walkable(T))
+		if(expedition_is_walkable(T) && !exclude?[T])
 			spots += T
 	for(var/i in 1 to count)
 		if(!length(spots))

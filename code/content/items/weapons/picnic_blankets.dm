@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 	configure(item_combat(attack_verbs = list("flicked", "whipped", "swooshed"), force = 0.5))
 	configure(item_sounds(hit = SFX_WEAPONS_TOWELWHIP, drop = SFX_ITEMS_DROP_CLOTH, pickup = SFX_ITEMS_PICKUP_CLOTH))
 	// the old object verb: spread it out where the carrier stands
-	op("fold_out", menu(), label("Fold out"), needs(carried(), req(PROC_REF(can_unfold))), then(PROC_REF(picnic_blankets_carried_fold_out_effect)))
+	op("fold_out", menu(button = "Fold out"), label("Fold out"), needs(carried(), req(PROC_REF(can_unfold))), then(PROC_REF(picnic_blankets_carried_fold_out_effect)))
 
 /// A refused carried blanket must stay folded without allocating floor structures.
 /obj/item/picnic_blankets_carried/proc/can_unfold(datum/act/op/A)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 CAPABILITIES(/obj/structure/picnic_blanket_deployed)
 	owns_many(nameof(attached_blankets))
 	// the old object verb: pack it up from the center
-	op("fold_up", menu(), label("Fold up"), needs(req(PROC_REF(pred_can_fold_up), because = MSG(picnic_blanket/center))), then(PROC_REF(picnic_blanket_deployed_fold_up_effect)))
+	op("fold_up", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Fold up"), needs(req(PROC_REF(pred_can_fold_up), because = MSG(picnic_blanket/center))), then(PROC_REF(picnic_blanket_deployed_fold_up_effect)))
 
 MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 
@@ -63,7 +63,7 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 /obj/structure/picnic_blanket_deployed/proc/pred_can_fold_up(datum/act/op/A)
 	return (blanket_type == CENTER) ? null : MSG(picnic_blanket/center)
 
-/obj/structure/picnic_blanket_deployed/proc/unfold(mob/user)
+/obj/structure/picnic_blanket_deployed/proc/unfold(mob/user = null)
 	var/dirs = GLOB.alldirs
 	var/isTableTop //Controls whether to spawn things across tables, or on ground
 	var/doWeHaveTable //Helper var set to true if ANY obj is a table

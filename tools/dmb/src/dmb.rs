@@ -1,6 +1,6 @@
 //! BYOND 516 compiled-world container reader and writer.
 //!
-//! Table boundaries and field widths are validated on DeepQuarry's v516 DMB.
+//! Table boundaries and field widths are validated on FluffStation's v516 DMB.
 //! Unknown fields retain their exact numeric values. Procedure bytecode is
 //! stored as list words; semantic opcode decoding is a separate layer.
 use crate::hash::nqcrc;
@@ -27,6 +27,8 @@ mod word_lists;
 mod remap;
 #[path = "dmb_renumber.rs"]
 mod renumber;
+#[path = "dmb_resource_remap.rs"]
+mod resource_remap;
 #[path = "dmb_list_rows.rs"]
 mod list_rows;
 pub use list_rows::ListRowImage;
@@ -63,7 +65,7 @@ pub struct ProcArgument {
     pub value_source: u32,
     /// VarID of the declared parameter (whose variable record owns the name).
     pub variable_id: u32,
-    /// Zero in all arguments observed in the two DeepQuarry builds.
+    /// Zero in all arguments observed in the two FluffStation builds.
     pub reserved: u32,
 }
 

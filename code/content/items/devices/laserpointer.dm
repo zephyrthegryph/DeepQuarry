@@ -1,4 +1,4 @@
-MATERIAL_MIX(/obj/item/laser_pointer, list(MAT_GLASS = 500, MAT_STEEL = 500))
+MATERIAL_MIX(/obj/item/laser_pointer, list(MAT_GLASS = 75, MAT_STEEL = 75))
 /obj/item/laser_pointer
 	name = "laser pointer"
 	desc = "Don't shine it in your eyes!"
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 							eye_message = span_danger("A blinding light burns your eyes!")
 					if(severity > 4)
 						eye_message = span_bolddanger("It feels like the sun is being beamed directly into your eyes!") //Bolddanger because you are taking MASSIVE eye damage.
-					to_chat(H, eye_message)
+					to_chat(H, eye_message, type = MESSAGE_TYPE_WARNING)
 			else
 				outmsg = span_notice("You shine the [src] at [H], but miss their eyes.")
 

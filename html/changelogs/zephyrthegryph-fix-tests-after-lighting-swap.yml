@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Two unit tests no longer fail on a dark fixture's idle draw and a hop-cache counter leak"

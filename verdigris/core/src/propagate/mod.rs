@@ -8,9 +8,11 @@
 //! reusable scratch, so a frame task can keep one scratch per worker and run
 //! floods or rays without allocating once the scratch has warmed up.
 
+pub mod corners;
 pub mod emp;
 pub mod radiation;
 pub mod ray;
+pub mod view;
 pub mod wavefront;
 
 pub use radiation::RadiationField;

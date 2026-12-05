@@ -1,4 +1,4 @@
-# Generated from power_vrx96.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from power_vrx96.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 96
 height = 96
 cols = 3

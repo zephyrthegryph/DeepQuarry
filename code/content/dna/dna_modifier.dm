@@ -66,7 +66,7 @@ CAPABILITIES(/datum/dna2/record)
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/clonescanner
+	circuit = VARIANT(/obj/item/circuitboard/clonescanner)
 	locked = 0
 	VAR_PRIVATE/mob/living/occupant = null
 	var/obj/item/reagent_containers/glass/beaker = null
@@ -103,8 +103,8 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	ref_one(nameof(occupant), /mob/living)
 	op("dna_scanner_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(dna_scanner_interaction_item)))
 	op("dna_scanner_interaction_drag", item(/atom/movable), priority(OP_PRIORITY_DEFAULT - 1), gesture(GESTURE_DRAG), label("Put inside"), then(PROC_REF(dna_scanner_interaction_drag)))
-	op("dna_scannernew_eject_effect", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_eject_effect)))
-	op("dna_scannernew_move_inside_effect", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Enter DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_move_inside_effect)))
+	op("dna_scannernew_eject_effect", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_eject_effect)))
+	op("dna_scannernew_move_inside_effect", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Enter DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_move_inside_effect)))
 	owns_one(nameof(beaker), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/dna_scannernew/on_destroy(force)
@@ -151,12 +151,11 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 /obj/machinery/dna_scannernew/proc/eject_occupant()
 	var/mob/living/carbon/WC = get_occupant()
 	go_out()
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
-		if((!istype(O,/obj/item/reagent_containers)) && (!istype(O,/obj/item/circuitboard/clonescanner)) && (!istype(O,/obj/item/stock_parts)) && (!istype(O,/obj/item/stack/cable_coil)))
+	for(var/obj/O in contents_of(src))
+		if((!istype(O,/obj/item/reagent_containers)) && (!variant_is(O, VARIANT(/obj/item/circuitboard/clonescanner))) && (!istype(O,/obj/item/stock_parts)) && (!istype(O,/obj/item/stack/cable_coil)))
 			O.forceMove(get_turf(src)) //Ejects items that manage to get in there (exluding the components)
 	if(!WC)
-		for(var/mob/M in contents_of(src))//Failsafe so you can get mobs out // ALLOW(latent): mobs are never latent
+		for(var/mob/M in contents_of(src))//Failsafe so you can get mobs out
 			M.forceMove(get_turf(src))
 
 /// Old MouseDrop_T: allows borgs to clone people without external assistance.
@@ -312,8 +311,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	if((!WC || locked))
 		return
 	if(istype(WC,/mob/living/carbon/brain))
-		latent_materialize_all() // a walk needs real things (C5)
-		for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+		for(var/obj/O in contents_of(src))
 			if(istype(O,/obj/item/organ/internal/brain))
 				O.forceMove(get_turf(src))
 				slot_remove(WC, O)
@@ -330,7 +328,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
 	density = TRUE
-	circuit = /obj/item/circuitboard/scan_consolenew
+	circuit = VARIANT(/obj/item/circuitboard/scan_consolenew)
 	var/selected_ui_block = 1.0
 	var/selected_ui_subblock = 1.0
 	var/selected_se_block = 1.0
@@ -361,6 +359,7 @@ MSG_DEF_SELF(dna_console/not_standing, "You need to stand at the console.")
 // of a block injector) are asks() steps of the bufferOption op, shown as the window's modal. Every button wants the scanner connected, the
 // console not irradiating and the user standing on a tile; opening it wants a connected scanner and a user outside it.
 CAPABILITIES(/obj/machinery/computer/scan_consolenew)
+	cell_grid(w = 1, h = 1, holds = nameof(disk), access = needs(req(PROC_REF(user_standing))))
 	setup(PROC_REF(create_buffers))
 	finds(nameof(connected), /obj/machinery/dna_scannernew) // the scanner next to it (it keeps its own facing)
 	configure(uses_power(idle = 10, active = 400))
@@ -369,6 +368,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	owns_many(nameof(buffers), /datum/transhuman/body_record)
 	ref_one(nameof(connected), /obj/machinery/dna_scannernew)
 	interface("DNAModifier")
+	ui_shape(selectedMenuKey = schema_text(), isInjectorReady = bool(), radiationIntensity = num(), radiationDuration = num(), irradiating = num(), selectedSEBlock = int(), selectedSESubBlock = int(), locked = bool(), hasOccupant = bool(), hasDisk = bool(), disk = row(data = nullable(list_of(int())), owner = nullable(schema_text()), label = nullable(schema_text()), type = nullable(schema_text()), ue = bool()), buffers = list_of(row(data = nullable(list_of(int())), owner = nullable(schema_text()), label = nullable(schema_text()), type = nullable(schema_text()), ue = bool())), dnaBlockSize = int(), occupant = row(name = nullable(schema_text()), stat = nullable(int()), isViableSubject = nullable(bool()), health = nullable(num()), maxHealth = nullable(num()), uniqueEnzymes = nullable(schema_text()), uniqueIdentity = nullable(schema_text()), structuralEnzymes = nullable(schema_text()), radiationLevel = nullable(num())), isBeakerLoaded = bool(), beakerLabel = nullable(schema_text()), beakerVolume = num(), modal = nullable(row(id = schema_text(), text = schema_text(), args = row(), type = schema_text(), value = nullable(schema_text())))) // modal args are whatever the opening call passed
 	extend("ui_open", needs(req(PROC_REF(scanner_connected)), req(PROC_REF(not_the_occupant))))
 	extend(TAG_UI, needs(req(PROC_REF(scanner_connected)), req(PROC_REF(not_irradiating))))
 	extend(TAG_UI, then(PROC_REF(window_touched), early = TRUE))
@@ -485,16 +485,11 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	data["radiationIntensity"] = radiation_intensity
 	data["radiationDuration"] = radiation_duration
 	data["irradiating"] = irradiating
-	data["selectedUIBlock"] = selected_ui_block
-	data["selectedUISubBlock"] = selected_ui_subblock
 	data["selectedSEBlock"] = selected_se_block
 	data["selectedSESubBlock"] = selected_se_subblock
-	data["selectedUITarget"] = selected_ui_target
-	data["selectedUITargetHex"] = selected_ui_target_hex
-	if(!connected())
-		return data
-	data["locked"] = src.connected().locked
-	data["hasOccupant"] = connected().get_occupant() ? 1 : 0
+	// No scanner linked: the same keys, empty, so the window draws its empty state.
+	data["locked"] = connected()?.locked || FALSE
+	data["hasOccupant"] = connected()?.get_occupant() ? 1 : 0
 
 	data["hasDisk"] = disk ? 1 : 0
 
@@ -529,7 +524,6 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 		occupantData["isViableSubject"] = null
 		occupantData["health"] = null
 		occupantData["maxHealth"] = null
-		occupantData["minHealth"] = null
 		occupantData["uniqueEnzymes"] = null
 		occupantData["uniqueIdentity"] = null
 		occupantData["structuralEnzymes"] = null
@@ -551,17 +545,16 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 		// Vitality is reported as a 0..100 percentage; the UI bar reads health / maxHealth.
 		occupantData["health"] = round(WC.vitality() * 100)
 		occupantData["maxHealth"] = 100
-		occupantData["minHealth"] = 0
 		occupantData["uniqueEnzymes"] = WC.dna.unique_enzymes
 		occupantData["uniqueIdentity"] = WC.dna.GetUniIdentity()
 		occupantData["structuralEnzymes"] = WC.dna.GetStrucEnzymes()
 		occupantData["radiationLevel"] = WC.radiation
 	data["occupant"] = occupantData;
 
-	data["isBeakerLoaded"] = connected().beaker ? 1 : 0
+	data["isBeakerLoaded"] = connected()?.beaker ? 1 : 0
 	data["beakerLabel"] = null
 	data["beakerVolume"] = 0
-	if(connected().beaker)
+	if(connected()?.beaker)
 		data["beakerLabel"] = connected().beaker.label_text ? connected().beaker.label_text : null
 		if(connected().beaker.reagents && connected().beaker.reagents.reagent_list.len)
 			for(var/datum/reagent/R in connected().beaker.reagents.reagent_list)
@@ -673,10 +666,10 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 				// Traitgenes Properly clone records
 				var/datum/transhuman/body_record/databuf = new /datum/transhuman/body_record()
 				databuf.init_from_mob(WC)
-				databuf.mydna.types = DNA2_BUF_SE // structurals only
+				databuf.mydna.set_types(DNA2_BUF_SE) // structurals only
 				if(ishuman(WC))
 					var/mob/living/carbon/human/H = WC
-					databuf.mydna.dna.real_name = H.dna.real_name
+					databuf.mydna.dna.set_real_name(H.dna.real_name)
 					databuf.mydna.gender = H.gender
 				rel_add(src, nameof(/obj/machinery/computer/scan_consolenew::buffers), databuf, bufferId)
 			return TRUE
@@ -694,7 +687,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 			play_sfx(src, SFX_KEYBOARD)
 			var/label = A.step_value("label")
 			if(!isnull(label))
-				buffer.mydna.name = text_or_null(label) // Traitgenes Use bodyrecords
+				buffer.mydna.set_name(text_or_null(label)) // Traitgenes Use bodyrecords
 			return TRUE
 		if("transfer")
 			var/mob/living/carbon/WC = connected()?.get_occupant()
@@ -726,7 +719,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 			// Traitgenes Properly clone records
 			var/datum/transhuman/body_record/databuf = new /datum/transhuman/body_record()
 			databuf.init_from_br(disk.stored)
-			databuf.mydna.types = DNA2_BUF_SE // structurals only
+			databuf.mydna.set_types(DNA2_BUF_SE) // structurals only
 			rel_add(src, nameof(/obj/machinery/computer/scan_consolenew::buffers), databuf, bufferId)
 		if("saveDisk")
 			play_sfx(src, SFX_KEYBOARD)
@@ -736,7 +729,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 			// Traitgenes Properly clone records
 			rel_set(disk, nameof(disk.stored), new /datum/transhuman/body_record())
 			disk.stored.init_from_br(buf)
-			disk.stored.mydna.types = DNA2_BUF_UI|DNA2_BUF_UE|DNA2_BUF_SE // DNA disks need to maintain their data
+			disk.stored.mydna.set_types(DNA2_BUF_UI|DNA2_BUF_UE|DNA2_BUF_SE) // DNA disks need to maintain their data
 			disk.name = "Body Design Disk ('[buf.mydna.name]')"
 			return TRUE
 		if("sleeveDisk")
@@ -780,7 +773,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	// Create it
 	var/datum/transhuman/body_record/buf = buffers[buffer_id] // Traitgenes Use bodyrecords
 	var/obj/item/dnainjector/I = new()
-	buf.mydna.types = DNA2_BUF_SE // Traitgenes SE only, use the designer for UI and UEs, super broken in this codebase due to years of no one respecting genetics...
+	buf.mydna.set_types(DNA2_BUF_SE) // Traitgenes SE only, use the designer for UI and UEs, super broken in this codebase due to years of no one respecting genetics...
 	I.forceMove(loc)
 	I.name += " ([buf.mydna.name])"
 	if(copy_buffer)
@@ -802,40 +795,40 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 /obj/machinery/computer/scan_consolenew/proc/print_sleeve(mob/user, datum/transhuman/body_record/active_br)
 	//deleted record
 	if(!istype(active_br))
-		to_chat(user, span_danger( "Error: Data corruption."))
+		to_chat(user, span_danger( "Error: Data corruption."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Trying to make an fbp
 	if(active_br.synthetic )
-		to_chat(user, span_danger( "Error: Cannot grow synthetic."))
+		to_chat(user, span_danger( "Error: Cannot grow synthetic."), type = MESSAGE_TYPE_WARNING)
 		return
 	//No pods
 	var/obj/machinery/clonepod/pod = locate_within(get_area(src), /obj/machinery/clonepod)
 	if(!pod)
-		to_chat(user, span_danger( "Error: No growpods detected."))
+		to_chat(user, span_danger( "Error: No growpods detected."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Already doing someone.
 	if(pod.get_occupant())
-		to_chat(user, span_danger( "Error: Growpod is currently occupied."))
+		to_chat(user, span_danger( "Error: Growpod is currently occupied."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Not enough materials.
 	if(pod.get_biomass() < CLONE_BIOMASS)
-		to_chat(user, span_danger( "Error: Not enough biomass."))
+		to_chat(user, span_danger( "Error: Not enough biomass."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Gross pod (broke mid-cloning or something).
 	if(pod.mess)
-		to_chat(user, span_danger( "Error: Growpod malfunction."))
+		to_chat(user, span_danger( "Error: Growpod malfunction."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Disabled in config.
 	if(!CONFIG_GET(flag/revival_cloning))
-		to_chat(user, span_danger( "Error: Unable to initiate growing cycle."))
+		to_chat(user, span_danger( "Error: Unable to initiate growing cycle."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Invalid genes!
 	if(active_br.mydna.name == "Empty" || active_br.mydna.id == null)
-		to_chat(user, span_danger( "Error: Data corruption."))
+		to_chat(user, span_danger( "Error: Data corruption."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Do the cloning!
 	if(!pod.growclone(active_br))
-		to_chat(user, span_danger( "Initiating growing cycle... Error: Post-initialisation failed. Growing cycle aborted."))
+		to_chat(user, span_danger( "Initiating growing cycle... Error: Post-initialisation failed. Growing cycle aborted."), type = MESSAGE_TYPE_WARNING)
 		return
 	to_chat(user, span_notice( "Initiating growing cycle..."))
 
@@ -910,7 +903,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	var/datum/transhuman/body_record/buf = buffers[bufferId] // Traitgenes- Use bodyrecords
 	if(buf.mydna.types & DNA2_BUF_SE)
 		// Apply SEs only to the current occupant!
-		WC.dna.SE = buf.mydna.dna.SE.Copy()
+		WC.dna.set_SE(buf.mydna.dna.SE.Copy())
 		WC.dna.UpdateSE()
 		domutcheck(WC,connected(), MUTCHK_FORCED | MUTCHK_HIDEMSG) // TOO MANY MUTATIONS FOR MESSAGES
 		WC.UpdateAppearance()

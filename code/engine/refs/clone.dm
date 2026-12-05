@@ -1,7 +1,7 @@
 // entity_clone (doc/rewrite/ownership.md §1.4): a deep, ownership-correct copy.
 //
 // The owned subtree is serialised with the declared codecs (state.md; the ownership codecs in
-// code/datums/state/codecs.dm) and re-materialised: owned children become new owned children,
+// code/engine/state/codecs.dm) and re-materialised: owned children become new owned children,
 // shared and proto references are copied by id, relations inside the subtree are rewired to the
 // clones and relations leaving it are dropped. Replaces DuplicateObject's shallow var copy,
 // which aliased every owned child between the original and the copy.
@@ -26,7 +26,7 @@
 		clone = state_materialize(blob, loc || (ismovable(A) ? A.loc : null), STATE_FULL, errors)
 	else
 		var/datum/state_context/ctx = new(NONE)
-		ctx.ids = list()
+		ctx.ids = alist()
 		var/list/nested = ctx.serialize_datum(D, NONE)
 		if(nested)
 			clone = ctx.materialize_datum(nested)

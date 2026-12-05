@@ -2,9 +2,11 @@
 //! fixture tree must produce exactly the recorded findings (recorded by `analyze parity --bless`
 //! from the legacy script, which is what makes this a parity test that outlives the script).
 
+mod common;
+
 use std::path::PathBuf;
 
-use dq_analyze::parity::{engine_on_fixture, fixture_dir, format_expected, read_expected};
+use analyze_core::parity::{engine_on_fixture, fixture_dir, format_expected, read_expected};
 
 fn repo_root() -> PathBuf {
     // tools/analyze -> repo root
@@ -13,8 +15,9 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn every_fixture_matches_its_expected_findings() {
+    common::production_parse();
     let root = repo_root();
-    let reg = dq_analyze::run::registry();
+    let reg = analyze_core::run::registry();
     let mut checked = 0;
     let mut failures = Vec::new();
     for lint in &reg.lints {
@@ -44,7 +47,8 @@ fn every_fixture_matches_its_expected_findings() {
 
 #[test]
 fn every_lint_selftest_passes() {
-    let reg = dq_analyze::run::registry();
+    common::production_parse();
+    let reg = analyze_core::run::registry();
     let mut failures = Vec::new();
     for lint in &reg.lints {
         if let Err(e) = lint.selftest() {
@@ -56,7 +60,8 @@ fn every_lint_selftest_passes() {
 
 #[test]
 fn every_lint_declares_consistent_metadata() {
-    let reg = dq_analyze::run::registry();
+    common::production_parse();
+    let reg = analyze_core::run::registry();
     let mut names = std::collections::HashSet::new();
     for lint in &reg.lints {
         let m = lint.meta();
@@ -71,6 +76,7 @@ fn every_lint_declares_consistent_metadata() {
 
 #[test]
 fn runtime_capability_payload_keeps_holder_identity() {
+    common::production_parse();
     let root = repo_root();
     let dir = fixture_dir(&root, "sys/dx_reactive");
     let findings = engine_on_fixture(&dir, Some(&root), "sys/dx_reactive").expect("fixture engine");
@@ -82,11 +88,12 @@ fn runtime_capability_payload_keeps_holder_identity() {
 /// The `untyped` lint names every line that assigns an offending value, not only the declaration.
 #[test]
 fn untyped_findings_list_every_assigning_line() {
-    use dq_analyze::run::{Engine, Options};
+    common::production_parse();
+    use analyze_core::run::{Engine, Options};
     let root = repo_root();
     let dir = fixture_dir(&root, "untyped");
     let opts = Options { root: dir, lints: vec!["untyped".to_string()], no_cache: true, raw: true, scopes_from: Some(root.clone()), ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
     let lint = engine.reg.find("untyped").expect("untyped lint");
     let (run, _, _) = engine.scan(lint);
     let msg_of = |var: &str| run.sites.iter().find(|s| s.ident.ends_with(var)).map(|s| s.msg.clone()).unwrap_or_default();

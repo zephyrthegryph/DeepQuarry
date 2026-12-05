@@ -7,7 +7,7 @@
 		return
 	if(ishuman(src)) // . Floating code.
 		var/mob/living/carbon/human/H = src
-		if(stat_value(H, STAT_FLYING))
+		if(H.flying)
 			make_floating(1)
 			return
 	var/turf/turf = get_turf(src)
@@ -32,36 +32,36 @@
 
 /mob/proc/make_floating(n)
 	if(src?.buckled_to())
-		if(sparse_get_or(src, is_floating, 0))
+		if(STATE_GET(src, mob_misc, is_floating))
 			stop_floating()
 		return
-	sparse_set(src, floatiness, n)
+	STATE_SET(src, mob_misc, floatiness, n)
 
-	if(sparse_get_or(src, floatiness, 0) && !sparse_get_or(src, is_floating, 0))
+	if(STATE_GET(src, mob_misc, floatiness) && !STATE_GET(src, mob_misc, is_floating))
 		start_floating()
-	else if(!sparse_get_or(src, floatiness, 0) && sparse_get_or(src, is_floating, 0))
+	else if(!STATE_GET(src, mob_misc, floatiness) && STATE_GET(src, mob_misc, is_floating))
 		stop_floating()
 
 /mob/proc/start_floating()
 
-	sparse_set_or(src, is_floating, 1, 0)
+	STATE_SET(src, mob_misc, is_floating, 1)
 
 	var/amplitude = 2 //maximum displacement from original position
 	var/period = 36 //time taken for the mob to go up >> down >> original position, in deciseconds. Should be multiple of 4
 
-	var/top = old_y + amplitude
-	var/bottom = old_y - amplitude
+	var/top = MOB_REST_PIXEL_Y(src) + amplitude
+	var/bottom = MOB_REST_PIXEL_Y(src) - amplitude
 	var/half_period = period / 2
 	var/quarter_period = period / 4
 
 	animate(src, pixel_y = top, time = quarter_period, easing = SINE_EASING | EASE_OUT, loop = -1)		//up
 	animate(pixel_y = bottom, time = half_period, easing = SINE_EASING, loop = -1)						//down
-	animate(pixel_y = old_y, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
+	animate(pixel_y = MOB_REST_PIXEL_Y(src), time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
 
 /mob/proc/stop_floating()
-	animate(src, pixel_y = old_y, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
+	animate(src, pixel_y = MOB_REST_PIXEL_Y(src), time = 5, easing = SINE_EASING | EASE_IN) //halt animation
 	//reset the pixel offsets to zero
-	sparse_set_or(src, is_floating, 0, 0)
+	STATE_SET(src, mob_misc, is_floating, 0)
 
 /atom/movable/proc/fade_towards(atom/A,time = 2)
 
@@ -150,8 +150,7 @@
 	//Check for clients with pref enabled
 	var/list/viewing = list()
 	for(var/mob/M as anything in viewers(A))
-		if(M.client?.prefs?.read_preference(/datum/preference/toggle/attack_icons))
-			viewing += M.client
+		viewing += M.client
 
 	//Animals attacking each other in the distance, probably. Forgeddaboutit.
 	if(!viewing.len)
@@ -169,7 +168,7 @@
 		return FALSE //Didn't find an item, not doing animation.
 
 	// If we were without gravity, the bouncing animation got stopped, so we make sure we restart the bouncing after the next movement.
-	sparse_set_or(src, is_floating, 0, 0)
+	STATE_SET(src, mob_misc, is_floating, 0)
 
 	var/image/I
 

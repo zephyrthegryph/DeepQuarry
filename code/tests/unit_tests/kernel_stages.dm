@@ -1,5 +1,5 @@
 // Stages and per-entity loops on the kernel: the periodic cadences and the hotspot burn are kernel work now, and every
-// stage still on the object-model engine can be adapted into a work item the kernel's graph validator accepts.
+// stage still on the engine engine can be adapted into a work item the kernel's graph validator accepts.
 
 /// How far from the burning tile the hotspot test restores air and floor heat (the burn's hot gas and fire spread past the first few tiles).
 #define KERNEL_HOTSPOT_TEST_REACH 8
@@ -21,7 +21,7 @@
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	var/turf/simulated/T
 	for(var/turf/simulated/sim_turf in world)
-		if(sim_turf.air)
+		if(sim_turf.turf_air())
 			T = sim_turf
 			break
 	TEST_ASSERT_NOTNULL(T, "no simulated turf for the hotspot test")
@@ -32,7 +32,7 @@
 	// and spreads fire to the tiles around it that goes on burning after this hotspot is gone. None of that is for a later test to inherit: the air
 	// goes back through the atmos snapshot at teardown, the fire and the floors' heat in the deferred cleanup.
 	for(var/turf/open/near in range(KERNEL_HOTSPOT_TEST_REACH, T))
-		dq_atmos_test_snapshot_air(near)
+		atmos_test_snapshot_air(near)
 	defer_cleanup(null, GLOBAL_PROC_REF(kernel_hotspot_test_cleanup), T)
 	var/datum/gas_mixture/air = T.return_air()
 	air.adjust_gas(/datum/gas/plasma, 20)
@@ -50,7 +50,7 @@
 	qdel(H)
 	T.active_hotspot = null
 
-/// Every stage still on the object-model engine adapts into a kernel work item, and the adapted graph (the stages'
+/// Every stage still on the engine engine adapts into a kernel work item, and the adapted graph (the stages'
 /// after-edges within a phase) passes the same validator the boot DAG and the live work graph use: nothing missing,
 /// no cycle, no edge into a later phase. This is the gate a pipeline passes before its stages move off the engine.
 /datum/unit_test/kernel_stage_adapter_graph

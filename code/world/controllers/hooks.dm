@@ -23,7 +23,7 @@
  * @param hook	Identifier of the hook to call.
  * @returns		1 if all hooked code runs successfully, 0 otherwise.
  */
-GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order: dq_startup_hooks_exist_and_run reads it
+GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order: startup_hooks_exist_and_run reads it
 
 /proc/callHook(hook, list/arguments=null)
 	var/hook_path = text2path("/hook/[hook]")

@@ -49,8 +49,8 @@ pub fn build_with_expansion_memo<P: SourceProvider>(
 }
 
 /// `DMB_FRONTEND_VERIFY=1` also runs the full directive pass and the full expansion and logs any
-/// difference from the incremental ones (the full results are used). Off by default.
-fn verify_enabled() -> bool {
+/// difference from the incremental ones (on a difference the full results are used). Off by default.
+pub(super) fn verify_enabled() -> bool {
     std::env::var_os("DMB_FRONTEND_VERIFY").is_some_and(|value| value == "1")
 }
 
@@ -100,14 +100,30 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let previous = semantic_state
         .as_ref()
         .and_then(|state| state.previous_frontend(project, defines));
-    let (mut plan, mut plan_reuse) = dm_preprocess::regions::plan_regions_incremental(
-        project,
-        &captured,
-        defines,
-        memo,
-        previous.as_ref().map(|previous| &previous.plan),
-    );
-    if verify_enabled() && previous.is_some() {
+    // A state that remembers no frontend (a new process, a daemon session's first request) takes the newest stored plan of
+    // the project as the previous plan (`plan_codec`): the ordered pass adopts what it proves unchanged from it. Read through
+    // the request's provider directly: restoring is no read of the request; adopting a subtree reads its files as usual.
+    let restored_plan = match (&previous, semantic_state.as_ref()) {
+        (None, Some(state)) => state.restore_plan(project, defines, provider),
+        _ => None,
+    };
+    let previous_plan = previous
+        .as_ref()
+        .map(|previous| &previous.plan)
+        .or(restored_plan.as_ref().map(|(restored, _)| &restored.plan));
+    // A restored plan knows which of its files changed (their digests): the patch plans only their subtrees again.
+    let (mut plan, mut plan_reuse) = match &restored_plan {
+        Some((restored, _)) => dm_preprocess::regions::plan_regions_after(
+            project,
+            &captured,
+            defines,
+            memo,
+            &restored.plan,
+            &restored.changed,
+        ),
+        None => dm_preprocess::regions::plan_regions_incremental(project, &captured, defines, memo, previous_plan),
+    };
+    if verify_enabled() && previous_plan.is_some() {
         let full = match memo {
             Some(memo) => {
                 dm_preprocess::regions::plan_regions_with_memo(project, provider, defines, memo)
@@ -127,13 +143,21 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
             }
         }
     }
+    // The next process starts from this plan, unless this state remembers a frontend (a retained session stores none) or
+    // the plan is the restored one's.
+    if previous.is_none() {
+        if let Some(state) = semantic_state.as_ref() {
+            state.store_plan(project, defines, plan.clone(), restored_plan.as_ref().map(|(_, digest)| *digest));
+        }
+    }
+    drop(restored_plan);
     // Files a patched or adopted plan did not request from the provider are the previous plan's.
     let seed_started = Instant::now();
-    if plan_reuse.replanned > 0 || plan_reuse.subtrees > 0 {
-        // The plan holds the text of every file it read, whether it asked the provider again or
-        // adopted the previous plan's reads; a clone has no path comparisons to make.
-        *captured.sources.borrow_mut() = plan.source_texts.clone();
-    }
+    // The plan holds the text of every file it read, whether it asked the provider again or adopted the previous plan's
+    // reads: a patched or adopted plan's own map is the capture (no copy of 8k paths).
+    // A patched plan (`rebuilt_files`) asked the provider for nothing outside its changed subtrees, which may be none at all
+    // (a restored plan of the same inputs).
+    let sources_from_plan = plan_reuse.rebuilt_files.is_some() || plan_reuse.replanned > 0 || plan_reuse.subtrees > 0;
     let seeded = seed_started.elapsed();
     crate::change_set::record_outcome(format!(
         "frontend plan: {} replanned, {} subtrees adopted ({} occurrences, {} regions of {} copied, {} more matched); declined files={} state={} context={} visits={}; {:.3}s",
@@ -151,7 +175,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     ));
     let t = plan_reuse.timings;
     crate::change_set::record_outcome(format!(
-        "frontend plan detail: seed={:.3}s adopt={:.3}s (touch={:.3}s state={:.3}s copy={:.3}s) occurrences={:.3}s visit={:.3}s matching={:.3}s patch (replan={:.3}s assemble={:.3}s)",
+        "frontend plan detail: seed={:.3}s adopt={:.3}s (touch={:.3}s state={:.3}s copy={:.3}s) occurrences={:.3}s visit={:.3}s matching={:.3}s patch (replan={:.3}s assemble={:.3}s: copy={:.3}s trace={:.3}s maps={:.3}s)",
         seeded.as_secs_f64(),
         t.adopt.as_secs_f64(),
         t.touch.as_secs_f64(),
@@ -162,9 +186,13 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         t.matching.as_secs_f64(),
         t.replan.as_secs_f64(),
         t.assemble.as_secs_f64(),
+        t.assemble_copy.as_secs_f64(),
+        t.assemble_trace.as_secs_f64(),
+        t.assemble_maps.as_secs_f64(),
     ));
     dm_profile::request_mark("frontend.plan_done");
     timings.directive_planning = stage_start.elapsed();
+    timings.phase("plan", stage_start);
     observe(
         config,
         FrontendStage::DirectivePlanning,
@@ -201,17 +229,21 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
             if verify_enabled() {
                 let full = full_expansion();
                 match dm_preprocess::regions::expansions_equal(&expansion, &full) {
-                    Ok(()) => crate::change_set::record_outcome(
-                        "frontend verify: reusing expansion equals the full expansion".into(),
-                    ),
+                    // Equal: the reusing expansion goes on, so what reads its carried spans downstream is verified too.
+                    Ok(()) => {
+                        crate::change_set::record_outcome(
+                            "frontend verify: reusing expansion equals the full expansion".into(),
+                        );
+                        (expansion, Some(stats))
+                    }
                     Err(why) => {
                         eprintln!("frontend verify: EXPANSION MISMATCH: {why}");
                         crate::change_set::record_outcome(format!(
                             "frontend verify: EXPANSION MISMATCH: {why}"
                         ));
+                        (full, Some(stats))
                     }
                 }
-                (full, Some(stats))
             } else {
                 (expansion, Some(stats))
             }
@@ -219,15 +251,17 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         None => (full_expansion(), None),
     };
     timings.expansion = stage_start.elapsed();
+    timings.phase("expansion", stage_start);
     crate::change_set::record_outcome(match expansion_reuse {
         Some(stats) => format!(
-            "frontend expansion: {} regions reused ({} rows moved), {} expanded; prepare={:.3}s expand={:.3}s text={:.3}s rows={:.3}s; {:.3}s",
+            "frontend expansion: {} regions reused ({} rows moved), {} expanded; prepare={:.3}s expand={:.3}s text={:.3}s ({} bytes) rows={:.3}s; {:.3}s",
             stats.reused,
             stats.rows_moved,
             stats.expanded,
             stats.prepare.as_secs_f64(),
             stats.expand.as_secs_f64(),
             stats.text.as_secs_f64(),
+            expanded.text.len(),
             stats.rows.as_secs_f64(),
             timings.expansion.as_secs_f64()
         ),
@@ -256,7 +290,8 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         plan.occurrences.len(),
     );
     let profile_stage = dm_profile::stage("frontend.source_indexing");
-    let sources = captured.sources.into_inner();
+    let captured_sources = captured.sources.into_inner();
+    let sources = if sources_from_plan { &plan.source_texts } else { &captured_sources };
     // A patched plan has the previous plan's occurrences at the same places, so the previous
     // source index stands except for the files that were requested again.
     let index_started = Instant::now();
@@ -294,8 +329,9 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let source_index_reused = reused_index.is_some();
     let (files, by_path) = match reused_index {
         Some(index) => index,
-        None => build_source_index(&plan, &sources)?,
+        None => build_source_index(&plan, sources)?,
     };
+    timings.phase("source_index", index_started);
     crate::change_set::record_outcome(format!(
         "frontend source index {}: {:.3}s",
         if source_index_reused { "reused" } else { "built" },
@@ -309,6 +345,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         by_path: &by_path,
         hints: Default::default(),
     };
+    let diagnostics_started = Instant::now();
     let mut text_expression_files = std::collections::HashSet::new();
     let mut diagnostics: Vec<_> = expanded
         .diagnostics
@@ -345,6 +382,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
             }]
         })
         .collect();
+    timings.phase("preprocess_diagnostics", diagnostics_started);
     // Chunk the joined encounter stream at grammar-safe top-level boundaries,
     // not include boundaries. Every declaration is accepted regardless of size;
     // a large declaration consumes its own chunk rather than changing algorithms.
@@ -370,6 +408,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let profile_stage = dm_profile::stage("frontend.declaration_parsing");
     let ParsedDeclarations {
         syntax,
+        interior_chunks,
         diagnostics: syntax_diagnostics,
         mut adapted,
         allocation_ledger,
@@ -424,6 +463,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
             .collect());
     }
     timings.declaration_parsing = parse_start.elapsed();
+    timings.phase("declaration_parsing", parse_start);
     observe(
         config,
         FrontendStage::DeclarationParsing,
@@ -443,12 +483,53 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     );
     let profile_stage = dm_profile::stage("frontend.declaration_origins");
     let provenance_start = Instant::now();
-    let expanded_spans: Vec<_> = adapted.origins.iter().map(|origin| origin.span).collect();
-    // Hash each original region once, not once for every declaration in it.
+    // Every declaration's span in the joined text (`OriginRoster::iter`), leaf by leaf in parallel.
+    let expanded_spans: Vec<dm_ir::Span> = match adapted.origins.bound_leaves() {
+        Some(leaves) => {
+            let spans = super::parallel::chunked_map(executor, leaves, |_, part| {
+                Ok::<_, std::convert::Infallible>(
+                    part.iter()
+                        .flat_map(|(leaf, offset)| {
+                            let shift = *offset as u32;
+                            leaf.relative_origins().iter().map(move |origin| {
+                                let mut span = origin.span;
+                                span.start += shift;
+                                span.end += shift;
+                                span
+                            })
+                        })
+                        .collect(),
+                )
+            });
+            match spans {
+                Ok(spans) => spans,
+                Err(never) => match never {},
+            }
+        }
+        None => adapted.origins.iter().map(|origin| origin.span).collect(),
+    };
+    let spans_elapsed = provenance_start.elapsed();
+    // What the previous revision's origins can be reused for: its files are this revision's at the same ids (the source
+    // index was reused) and the plan says which regions are verbatim copies of which previous ones.
+    // A rebuilt index (the ordered pass adopted subtrees instead of patching) still qualifies when it numbers the same files
+    // the same way.
+    let origin_base = previous.as_ref().filter(|previous| {
+        plan_reuse.regions.len() == plan.regions.len()
+            && (source_index_reused
+                || (previous.files.len() == files.len()
+                    && previous.files.iter().zip(files.iter()).all(|(was, now)| {
+                        Arc::ptr_eq(&was.path, &now.path) || was.path == now.path
+                    })))
+    });
+    // Hash each original region once, not once for every declaration in it; a copied region's hash is the previous one.
     let region_hashes: Vec<_> = plan
         .regions
         .iter()
-        .map(|region| {
+        .enumerate()
+        .map(|(index, region)| {
+            if let Some(hash) = origin_base.and_then(|base| plan_reuse.regions[index].and_then(|old| base.region_hashes.get(old))) {
+                return Ok(*hash);
+            }
             let path = plan.occurrences[region.occurrence].path.as_ref();
             let file = by_path
                 .get(path)
@@ -456,14 +537,48 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
                 .ok_or_else(|| vec![internal("include region has no captured source")])?;
             file.text
                 .span_fingerprint(region.source_span.range())
-                .ok_or_else(|| vec![internal("include region lies outside captured source")])
+                .ok_or_else(|| {
+                    vec![internal(&format!(
+                        "include region lies outside captured source: region {index} of {} at {:?}, {} bytes captured{}",
+                        path.display(),
+                        region.source_span,
+                        file.text.len(),
+                        if file.captured { "" } else { " (no captured text)" }
+                    ))]
+                })
         })
         .collect::<Result<Vec<_>, Vec<Diagnostic>>>()?;
-    let mut declaration_regions = Vec::with_capacity(adapted.origins.len());
-    let mut current_origins = Vec::with_capacity(adapted.origins.len());
-    for origin in adapted.origins.iter() {
+    timings.phase("region_hashes", provenance_start);
+    let origins_started = Instant::now();
+    // A declaration in a copied region has the previous revision's origin (same file, span, region text and macro
+    // trace) with this plan's occurrence; only the others are looked up.
+    let reused_origins = origin_base
+        .and_then(|base| super::origin_reuse::plan(base, &plan_reuse.regions, &expanded.receipts, &expanded_spans));
+    let reused_count = reused_origins.as_ref().map_or(0, |rows| rows.iter().filter(|row| row.is_some()).count());
+    let reuse_plan_elapsed = origins_started.elapsed();
+    // Every declaration's origin, in parallel chunks (each with its own lookup hints), joined in declaration order.
+    let parts = mapping.parts();
+    let (declaration_regions, current_origins): (Vec<usize>, Vec<crate::Provenance>) = super::parallel::chunked_columns(executor, &expanded_spans, |first, part| {
+    let mapping = parts.mapping();
+    let (mut regions, mut rows) = (Vec::with_capacity(part.len()), Vec::with_capacity(part.len()));
+    for (index, origin_span) in (first..).zip(part) {
+        if let Some((region, old)) = reused_origins.as_ref().and_then(|rows| rows[index]) {
+            let base = origin_base.expect("reused origins have a base");
+            let mut provenance = base
+                .snapshot
+                .occurrences
+                .get(OccurrenceId(old))
+                .ok_or_else(|| vec![internal("reused origin has no previous occurrence")])?
+                .provenance
+                .clone();
+            provenance.include_occurrence = u32::try_from(plan.regions[region].occurrence)
+                .map_err(|_| vec![internal("too many include occurrences")])?;
+            regions.push(region);
+            rows.push(provenance);
+            continue;
+        }
         let expanded_origin = mapping
-            .origin(origin.span.start as usize)
+            .origin(origin_span.start as usize)
             .ok_or_else(|| vec![internal("declaration has no current expansion origin")])?;
         // Declaration provenance needs the source span and occurrence, not a
         // complete diagnostic location (which also allocates an include chain).
@@ -471,20 +586,55 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         let file = mapping
             .file_of(expanded_origin.origin.path)
             .ok_or_else(|| vec![internal("declaration has no captured source file")])?;
-        declaration_regions.push(expanded_origin.region);
         let span = source_span(file, expanded_origin.source_span)?;
         let include_occurrence = u32::try_from(plan.regions[expanded_origin.region].occurrence)
             .map_err(|_| vec![internal("too many include occurrences")])?;
         let region = region_hashes[expanded_origin.region];
         let expansion_stack = mapping.expansion_stack(expanded_origin.macro_expansions)?;
-        current_origins.push(crate::Provenance {
+        regions.push(expanded_origin.region);
+        rows.push(crate::Provenance {
             span,
             include_occurrence,
             region,
             expansion_stack,
         });
     }
+    Ok::<_, Vec<Diagnostic>>((regions, rows))
+    })?;
+    let rows_elapsed = origins_started.elapsed();
+    if verify_enabled() && reused_count > 0 {
+        // The full lookup for every declaration: a reused origin must equal it.
+        let full = mapping.parts().mapping();
+        let mismatch = expanded_spans.iter().zip(&current_origins).zip(&declaration_regions).position(|((span, reused), region)| {
+            full.origin(span.start as usize).is_none_or(|origin| {
+                origin.region != *region
+                    || full.file_of(origin.origin.path).is_none_or(|file| {
+                        source_span(file, origin.source_span).ok() != Some(reused.span)
+                            || full.expansion_stack(origin.macro_expansions).ok().as_ref() != Some(&reused.expansion_stack)
+                    })
+                    || reused.region != region_hashes[origin.region]
+                    || reused.include_occurrence as usize != plan.regions[origin.region].occurrence
+            })
+        });
+        match mismatch {
+            None => crate::change_set::record_outcome(format!("frontend verify: {reused_count} reused origins equal the full lookup")),
+            Some(index) => {
+                eprintln!("frontend verify: ORIGIN MISMATCH at declaration {index}");
+                crate::change_set::record_outcome(format!("frontend verify: ORIGIN MISMATCH at declaration {index}"));
+            }
+        }
+    }
+    timings.reused_origins = reused_count;
+    crate::change_set::record_outcome(format!(
+        "frontend origins: {reused_count} of {} reused from the previous revision; spans={:.3}s reuse_plan={:.3}s rows={:.3}s rest={:.3}s",
+        current_origins.len(),
+        spans_elapsed.as_secs_f64(),
+        reuse_plan_elapsed.as_secs_f64(),
+        (rows_elapsed - reuse_plan_elapsed).as_secs_f64(),
+        (origins_started.elapsed() - rows_elapsed).as_secs_f64(),
+    ));
     adapted.origins = current_origins.into();
+    timings.phase("origins", origins_started);
     timings.provenance_and_body_indexing += provenance_start.elapsed();
     observe(
         config,
@@ -525,6 +675,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     }
     .map_err(|_| resolution_diagnostic.expect("resolution failure must notify observer"))?;
     timings.tree_resolution = resolution_start.elapsed();
+    timings.phase("tree", resolution_start);
     observe(
         config,
         FrontendStage::TreeResolution,
@@ -544,34 +695,75 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     );
     let profile_stage = dm_profile::stage("frontend.body_indexing");
     let provenance_start = Instant::now();
-    let declarations_by_start: HashMap<_, _> = expanded_spans
-        .iter()
-        .enumerate()
-        .filter_map(|(index, span)| match snapshot.tree.declarations()[index] {
-            Target::Member(member)
-                if matches!(
-                    snapshot.tree.member(member)?.kind,
-                    MemberKind::Proc | MemberKind::Verb
-                ) =>
-            {
-                Some((span.start as usize, (OccurrenceId(index as u32), member)))
-            }
-            _ => None,
-        })
-        .collect();
+    // Declaration starts in output order: a body finds its declaration by binary search (`collect_bodies`).
+    let mut declaration_starts_now: Vec<(usize, usize)> =
+        expanded_spans.iter().enumerate().map(|(index, span)| (span.start as usize, index)).collect();
+    // Almost always already in order; a stable sort keeps declarations that start together in index order.
+    if declaration_starts_now.windows(2).any(|pair| pair[0].0 > pair[1].0) {
+        declaration_starts_now.sort_by_key(|&(start, _)| start);
+    }
+    // The previous revision's bodies stand for the bodies of declarations whose origin was reused, when the tree is the
+    // previous one (member ids are the same).
+    let body_reuse = match (origin_base, reused_origins.as_ref()) {
+        (Some(base), Some(origins)) if Arc::ptr_eq(&base.snapshot.tree, &snapshot.tree) => {
+            Some(BodyReuse { base, origins, plan: &plan })
+        }
+        _ => None,
+    };
+    timings.phase("body_starts", provenance_start);
+    let collect_started = Instant::now();
     let mut bodies = Vec::new();
     let mut issued_settings = Vec::new();
     let mut body_codes = Vec::new();
-    collect_bodies(
+    // For each body: the previous revision's body it took its location from (`BodyReuse`).
+    let mut previous_bodies = Vec::new();
+    let reused_bodies = collect_bodies(
         &syntax,
         &snapshot.tree,
-        &declarations_by_start,
+        &declaration_starts_now,
         &mapping,
         &mut bodies,
         &mut issued_settings,
         &mut body_codes,
+        executor,
+        body_reuse.as_ref(),
+        &mut previous_bodies,
     )?;
-    let callable_roster = match semantic_state {
+    if verify_enabled() && reused_bodies > 0 {
+        let (mut full_bodies, mut full_settings, mut full_codes) = (Vec::new(), Vec::new(), Vec::new());
+        collect_bodies(
+            &syntax,
+            &snapshot.tree,
+            &declaration_starts_now,
+            &mapping,
+            &mut full_bodies,
+            &mut full_settings,
+            &mut full_codes,
+            executor,
+            None,
+            &mut Vec::new(),
+        )?;
+        let same = full_bodies.len() == bodies.len()
+            && full_bodies.iter().zip(&bodies).all(|(a, b)| {
+                a.declaration == b.declaration
+                    && a.member == b.member
+                    && a.expanded_span == b.expanded_span
+                    && a.source == b.source
+                    && a.setting_context_origins == b.setting_context_origins
+            })
+            && full_settings.iter().zip(&issued_settings).all(|(a, b)| a == b);
+        let line = if same {
+            format!("frontend verify: {reused_bodies} reused bodies equal the full indexing")
+        } else {
+            eprintln!("frontend verify: BODY MISMATCH");
+            "frontend verify: BODY MISMATCH".to_string()
+        };
+        crate::change_set::record_outcome(line);
+    }
+    crate::change_set::record_outcome(format!("frontend bodies: {reused_bodies} of {} reused", bodies.len()));
+    timings.phase("collect_bodies", collect_started);
+    let roster_started = Instant::now();
+    let callable_roster = match semantic_state.as_deref_mut() {
         Some(state) => state.bind_callable_roster(&snapshot.tree, &bodies),
         None => CallableRoster::issue(&snapshot.tree, &bodies),
     }
@@ -589,11 +781,14 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
                     })
                 })
     });
+    timings.phase("callable_roster", roster_started);
+    let order_started = Instant::now();
     let mut ranks = vec![0; plan.regions.len()];
     for (rank, region) in expanded.emission_regions.iter().enumerate() {
         ranks[*region] = rank;
     }
     let emission_order = emission_order::ordered_occurrences(&declaration_regions, &ranks);
+    timings.phase("emission_order", order_started);
     timings.provenance_and_body_indexing += provenance_start.elapsed();
     observe(
         config,
@@ -604,23 +799,89 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         bodies.len(),
     );
     drop(profile_stage);
-    timings.total = total_start.elapsed();
+    let codes_started = Instant::now();
     let bodies: Arc<[BodyOccurrence]> = bodies.into();
     if let Some(request) = &declaration_request {
         request.publish_successful();
     }
-    let issued_body_codes = bodies
-        .iter()
-        .zip(body_codes)
-        .map(|(body, identity)| body_code::BodyCodeOwner {
-            identity,
-            termination: dm_syntax::termination_after_with_context(
-                &expanded.text,
-                body.expanded_span.end,
-                &|offset| syntax.declaration_header_at(offset),
-            ),
-        })
+    // A body in an interior carried chunk (`ParsedDeclarations::interior_chunks`) whose previous body ended at the same
+    // place in the copied text has the previous body's termination: what follows its end up to the next chunk's first
+    // declaration, and the syntax there, are the previous revision's.
+    let previous_terminations: Vec<Option<dm_syntax::BodyTermination>> = match (origin_base, interior_chunks.is_empty()) {
+        (Some(base), false) if previous_bodies.len() == bodies.len() => {
+            let carried = expanded.carried.as_deref();
+            let mut out = Vec::with_capacity(bodies.len());
+            let mut body = 0usize;
+            for (chunk, count) in syntax.body_counts().enumerate() {
+                for _ in 0..count {
+                    let reused = (interior_chunks.get(chunk) == Some(&true))
+                        .then_some(())
+                        .and(previous_bodies.get(body).copied().flatten())
+                        .and_then(|at| {
+                            let (old, owner) = (base.bodies.get(at)?, base.issued_body_codes.get(at)?);
+                            let end = bodies[body].expanded_span.end;
+                            let run = carried?.run_holding(end, 0)?;
+                            (dm_preprocess::regions::CarriedText::previous_offset(run, end) == old.expanded_span.end)
+                                .then_some(owner.termination)
+                        });
+                    out.push(reused);
+                    body += 1;
+                }
+            }
+            if body == bodies.len() { out } else { Vec::new() }
+        }
+        _ => Vec::new(),
+    };
+    let reused_terminations = previous_terminations.iter().filter(|termination| termination.is_some()).count();
+    let terminations = super::parallel::chunked_map(executor, &bodies, |first, part| {
+        Ok::<_, std::convert::Infallible>(
+            (first..)
+                .zip(part)
+                .map(|(index, body)| {
+                    previous_terminations.get(index).copied().flatten().unwrap_or_else(|| {
+                        dm_syntax::termination_after_with_context(
+                            &expanded.text,
+                            body.expanded_span.end,
+                            &|offset| syntax.declaration_header_at(offset),
+                        )
+                    })
+                })
+                .collect(),
+        )
+    });
+    if verify_enabled() && reused_terminations > 0 {
+        let mismatch = previous_terminations.iter().zip(bodies.iter()).position(|(reused, body)| {
+            reused.is_some_and(|reused| {
+                reused
+                    != dm_syntax::termination_after_with_context(&expanded.text, body.expanded_span.end, &|offset| {
+                        syntax.declaration_header_at(offset)
+                    })
+            })
+        });
+        crate::change_set::record_outcome(match mismatch {
+            None => format!("frontend verify: {reused_terminations} reused body terminations equal the lexed ones"),
+            Some(index) => {
+                eprintln!("frontend verify: TERMINATION MISMATCH at body {index}");
+                format!("frontend verify: TERMINATION MISMATCH at body {index}")
+            }
+        });
+    }
+    timings.reused_terminations = reused_terminations;
+    crate::change_set::record_outcome(format!(
+        "frontend body terminations: {reused_terminations} of {} reused",
+        bodies.len()
+    ));
+    let terminations = match terminations {
+        Ok(terminations) => terminations,
+        Err(never) => match never {},
+    };
+    let issued_body_codes = body_codes
+        .into_iter()
+        .zip(terminations)
+        .map(|(identity, termination)| body_code::BodyCodeOwner { identity, termination })
         .collect();
+    timings.phase("body_codes", codes_started);
+    let export_started = Instant::now();
     let files: Arc<[SourceFile]> = files.into();
     let source_by_path = by_path;
     let source_export_mapping = Arc::new(source_export_mapping::SourceExportMapping::capture(
@@ -631,7 +892,24 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         &snapshot.occurrences,
         &snapshot.tree,
     ));
-    Ok(ColdFrontend {
+    timings.phase("export_mapping", export_started);
+    let body_index_started = Instant::now();
+    let body_by_declaration = Arc::new(BodyIndex::new(&bodies));
+    timings.phase("body_by_declaration", body_index_started);
+    timings.total = total_start.elapsed();
+    crate::change_set::record_outcome(format!(
+        "frontend phases: {} total={:.3}s",
+        timings.phase_summary(),
+        timings.total.as_secs_f64()
+    ));
+    let declaration_regions: Arc<[u32]> = declaration_regions.iter().map(|&region| region as u32).collect();
+    let declaration_starts: Arc<[u32]> = expanded_spans.iter().map(|span| span.start).collect();
+    let mut frontend = ColdFrontend {
+        declaration_regions,
+        declaration_starts,
+        region_hashes: region_hashes.into(),
+        revision: 0,
+        delta: None,
         source_export_mapping,
         callable_roster,
         abi_settings_complete,
@@ -653,19 +931,33 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         snapshot,
         files,
         source_by_path,
-        body_by_declaration: Arc::new(
-            bodies
-                .iter()
-                .enumerate()
-                .map(|(index, body)| (body.declaration, index))
-                .collect(),
-        ),
+        body_by_declaration,
         issued_bodies: Arc::clone(&bodies),
         issued_body_codes,
         issued_settings: issued_settings.into(),
         bodies,
         emission_order: emission_order.into(),
-    })
+    };
+    if let Some(state) = semantic_state {
+        let delta_started = Instant::now();
+        frontend.revision = state.next_revision();
+        frontend.delta = previous.as_ref().and_then(|previous| {
+            delta::compute(previous, &frontend, &plan_reuse.regions, previous.revision, frontend.revision)
+        });
+        crate::change_set::record_outcome(match &frontend.delta {
+            Some(delta) => format!(
+                "frontend delta {}->{}: files={} declarations={} bodies={} in {:.3}s",
+                delta.base,
+                delta.revision,
+                delta.files.len(),
+                delta.declarations.len(),
+                delta.bodies.len(),
+                delta_started.elapsed().as_secs_f64()
+            ),
+            None => format!("frontend delta: none (revision {})", frontend.revision),
+        });
+    }
+    Ok(frontend)
 }
 
 /// Every distinct file of the plan, in the order its first occurrence appears, with the text the

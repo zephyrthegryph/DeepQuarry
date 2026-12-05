@@ -1,4 +1,4 @@
-// DQ-migrated scalar prefs.
+// migrated scalar prefs.
 //   custom_base — custom species base reference (text)
 //   dirty_synth / gross_meatbag — body-type categorical toggles
 //   custom_link — examine-text profile link
@@ -41,16 +41,3 @@
 /datum/preference/toggle/human/gross_meatbag/apply_to_human(mob/living/carbon/human/target, value)
 	return
 
-
-/datum/preference/text/human/custom_link
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "custom_link"
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-	maximum_value_length = 100
-
-/datum/preference/text/human/custom_link/create_default_value()
-	return null
-
-/datum/preference/text/human/custom_link/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set(target, custom_link, text_or_null(value))

@@ -34,12 +34,13 @@ CAPABILITIES(/obj/item/electronic_assembly)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("assembly_item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("assembly_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(assembly_robot_use)))
-	op("assembly_rename", menu(), label("Rename Circuit"), needs(carried()), then(PROC_REF(assembly_rename_op)))
+	op("assembly_rename", item(/obj/item/pen), label("Rename Circuit"), needs(carried()), then(PROC_REF(assembly_rename_op)))
 	interface("ICAssembly", state = nameof(GLOB.tgui_physical_state))
+	ui_shape(max_components = int(), max_complexity = int(), assembly_name = schema_text(), total_parts = int(), total_complexity = int(), battery_charge = num(), battery_max = num(), net_power = num(), circuits = list_of(row(name = schema_text(), desc = schema_text(), displayed_name = schema_text(), removable = bool(), complexity = num(), power_draw_idle = num(), power_draw_per_use = num(), extended_desc = schema_text(), ref = num(), inputs = list_of(ic_pin()), outputs = list_of(ic_pin()), activators = list_of(ic_pin()))), component_positions = list_of(row(ref = num(), x = num(), y = num())))
 	without("ui_open")
 	op("export_circuit", ui_act("export_circuit"), then(PROC_REF(ui_act_export_circuit)))
 	op("rename", ui_act("rename"), then(PROC_REF(ui_act_rename)))
-	op("remove_cell", ui_act("remove_cell"), then(PROC_REF(ui_act_remove_cell)))
+	op("remove_cell", ui_act("remove_cell"), needs(req(PROC_REF(cell_removal_refusal))), then(PROC_REF(ui_act_remove_cell)))
 	op("wire_internal", ui_act("wire_internal", arg("pin1", schema_ref(/datum/integrated_io)), arg("pin2", schema_ref(/datum/integrated_io))), then(PROC_REF(ui_act_wire_internal)))
 	op("remove_all_wires", ui_act("remove_all_wires", arg("pin", schema_ref(/datum/integrated_io))), then(PROC_REF(ui_act_remove_all_wires)))
 	op("open_circuit", ui_act("open_circuit", arg("ref", schema_ref(/obj/item/integrated_circuit))), then(PROC_REF(ui_act_open_circuit)))
@@ -150,9 +151,6 @@ CAPABILITIES(/obj/item/electronic_assembly)
 	data["battery_max"] = round(battery?.maxcharge, 0.1)
 	data["net_power"] = net_power / CELLRATE
 
-	// Include export data - the UI component will handle displaying it if needed
-	data["export_data"] = serialize_electronic_assembly()
-
 	var/list/circuits = list()
 	FOR_REAL_CONTENTS(var/obj/item/integrated_circuit/circuit, src)
 		UNTYPED_LIST_ADD(circuits, circuit.tgui_data(user))
@@ -201,8 +199,9 @@ CAPABILITIES(/datum/ic_export_view)
 	var/mob/user = A.actor
 	return assembly()?.tgui_data(user) || list()
 
-/datum/ic_export_view/tgui_static_data(mob/user)
-	return assembly()?.tgui_static_data(user) || list()
+/datum/ic_export_view/ui_static_data(datum/act/eval/A)
+	var/mob/user = A.actor
+	return present_tgui_static_data(assembly(), user) || list()
 
 // Actual assembly actions
 
@@ -211,11 +210,12 @@ CAPABILITIES(/datum/ic_export_view)
 	electronic_assembly_verb_rename(user)
 	return TRUE
 
+/// Why there is no cell to take out, or null.
+/obj/item/electronic_assembly/proc/cell_removal_refusal(datum/act/op/A)
+	return battery ? null : msg_reason("there's no power cell to remove from \the [src]")
+
 /obj/item/electronic_assembly/proc/ui_act_remove_cell(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!battery)
-		to_chat(user, span_warning("There's no power cell to remove from \the [src]."))
-		return FALSE
 	var/turf/T = get_turf(src)
 	var/obj/item/cell/device/removed = rel_take(src, nameof(/obj/item/electronic_assembly::battery))
 	removed.forceMove(T)
@@ -303,14 +303,14 @@ CAPABILITIES(/datum/ic_export_view)
 	// Find existing position entry or create new one
 	var/found = FALSE
 	for(var/list/pos_data in component_positions)
-		if(pos_data["ref"] == ref_token(C))
+		if(pos_data["ref"] == handle_of(C))
 			pos_data["x"] = new_x
 			pos_data["y"] = new_y
 			found = TRUE
 			break
 
 	if(!found)
-		UNTYPED_LIST_ADD(component_positions, list("ref" = ref_token(C), "x" = new_x, "y" = new_y))
+		UNTYPED_LIST_ADD(component_positions, list("ref" = handle_of(C), "x" = new_x, "y" = new_y))
 
 	return TRUE
 // End TGUI

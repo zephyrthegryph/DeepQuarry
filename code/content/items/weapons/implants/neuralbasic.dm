@@ -79,7 +79,7 @@ Implant Specifics:<BR>"}
 			if(prob(80))
 				L.injure(INJURY_NEURAL, 3, my_brain(), src)
 				if(!robotic_brain)
-					to_chat(L, span_danger("It feels like something is digging into your [brain_location]!"))
+					to_chat(L, span_danger("It feels like something is digging into your [brain_location]!"), type = MESSAGE_TYPE_WARNING)
 				else
 					to_chat(L, span_warning("Fault detected in [brain_location]."))
 		if(3)

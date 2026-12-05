@@ -44,7 +44,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 	else
 		set_material_mix(new_matter)
 
-	if(!(material.conductive))
+	if(!(material.conductive()))
 		src.flags |= NOCONDUCT
 
 /obj/item/material/get_material()
@@ -67,11 +67,11 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 	else
 		if(named_from_material)
 			name = "[material.display_name] [initial(name)]"
-		set_max_integrity(max(1, round(material.integrity/10)) * MATERIAL_WEAR_UNIT)
+		set_max_integrity(max(1, round(material.toughness * MATERIAL_HP_PER_TOUGHNESS / 10)) * MATERIAL_WEAR_UNIT)
 		update_integrity(max_integrity)
 		if(applies_material_colour)
 			set_color(material.icon_colour)
-		material.dq_apply_material_behaviors(src) // light + a self-processing rad/tox component.
+		material.apply_material_behaviors(src) // light + a self-processing rad/tox component.
 		update_force()
 
 /obj/item/material/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier)
@@ -82,7 +82,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 	if(!unbreakable)
 		if(material.is_brittle())
 			material_wear(get_integrity())
-		else if(!prob(material.hardness))
+		else if(!prob(material.strength))
 			material_wear(MATERIAL_WEAR_UNIT)
 
 /obj/item/material/throw_impact(atom/hit_atom)
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/material)
 	if(loc?.release_refusal(src))
 		return
 	var/turf/T = get_turf(src)
-	T.visible_message(span_danger("\The [src] [material.destruction_desc]!"))
+	T.visible_message(span_danger("\The [src] [material.destruction_desc]!"), chat_type = MESSAGE_TYPE_WARNING)
 	if(isliving(loc))
 		var/mob/living/M = loc
 		M.drop_from_inventory(src)
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/material)
 
 /obj/item/material/proc/dull()
 	var/turf/T = get_turf(src)
-	T.visible_message(span_danger("\The [src] goes dull!"))
+	T.visible_message(span_danger("\The [src] goes dull!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SHATTER)
 	dulled = 1
 	if(is_sharp(src) || has_edge(src))

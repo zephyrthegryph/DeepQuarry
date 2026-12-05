@@ -211,7 +211,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/snake/python/noodle)
 	desc = "A box containing Noodle's special sugermouse treats."
 	icon = 'icons/mob/snake_vr.dmi'
 	icon_state = "sneksnakbox"
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/snakesnack)
 	configure(reagents(add = list(REAGENT_ID_SUGAR = 2)))

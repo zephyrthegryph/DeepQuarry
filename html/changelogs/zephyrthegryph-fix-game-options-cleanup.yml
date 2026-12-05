@@ -1,0 +1,9 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Fixed the error in the Game Options window"
+  - qol: "Game Options now has one tab per category"
+  - rscdel: "Removed MultiShock, the ignore list, the Chat section, ambient occlusion, and the volume mixer and keybinding entries from Game Options (keybindings and the mixer still work elsewhere)"
+  - rscdel: "Removed the Examine in chat setting"
+  - qol: "Automatic transcore, ghost ears and mob runechat are always on; ghost whispers and subtles are always off"
+  - qol: "A character's taste and smell are now set in character setup and saved with the character; old vore-save text carries over once"

@@ -13,7 +13,8 @@
 // What the machine core still keeps until the machine track (phase 4): the stat bits (BROKEN, NOPOWER, ...) read through machine_basics()'s one
 // bridge contribution, set_use_power(), and the circuit board.
 //
-//	ALL THE VENDING MACHINES ARE IN vending_machines.dm now!
+//	ALL THE VENDING MACHINES ARE IN vending_machines.dm now! Their stock (products, contraband, premium, prices) is data in
+//	strings/vending/catalog.json, keyed by the vendor's type; a vendor whose type sets none of a list itself takes the nearest parent type's.
 //
 
 MSG_DEF_SELF(vending/busy, "It is busy!")
@@ -114,10 +115,11 @@ STAT(/obj/machinery/vending, scan_id, TOP, base = TRUE)
 /// Fire items at customers! The throw wire cut, a pulse, a brand intelligence (item_throw()).
 STAT(/obj/machinery/vending, shoot_inventory, ANY)
 
-// Its slogans are ambient: they run only while a player is near (STAT_RELEVANCE, code/controllers/subsystems/proximity.dm).
+// Its slogans are ambient: they run only while a player is near (STAT_RELEVANCE, code/world/systems/proximity.dm).
 /obj/machinery/vending/proximity_tracked = TRUE
 
 CAPABILITIES(/obj/machinery/vending)
+	cell_grid(w = 1, h = 1, holds = nameof(coin))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON))
 	click_order(BIND_HAND, "ui_open", "check_logs")
@@ -150,6 +152,7 @@ CAPABILITIES(/obj/machinery/vending)
 
 	section(window, "The vendor's window and the buttons in it")
 	interface("Vending")
+	ui_shape(chargesMoney = bool(), products = list_of(row()), coin = any, actively_vending = schema_text(), panel = bool(), speaker = bool(), guestNotice = schema_text(), userMoney = num(), user = any)
 	extend("ui_open", when(PROC_REF(bare_touch)), needs(req_on_authority(AUTH_PHYSICAL), req_operable()), then(PROC_REF(shock_guard), early = TRUE), then(PROC_REF(open_wires_beside_the_window)))
 	extend(TAG_UI, needs(req_operable(), req(PROC_REF(customer_capable))))
 	op("vend", ui_act(arg("vend")),
@@ -160,6 +163,7 @@ CAPABILITIES(/obj/machinery/vending)
 			req(PROC_REF(vend_access_for_actor)),
 			req(PROC_REF(vend_in_stock)),
 			req(PROC_REF(vend_coin_ready)),
+			with_reason(any_of(req(PROC_REF(vend_is_free)), req_actor_kind(/mob/living/silicon, not = TRUE)), MSG(vending/lawed)),
 			req(PROC_REF(vend_payment_refusal))),
 		asks(/datum/prompt/number, fields = list("question" = "Enter pin code"), when = PROC_REF(pin_wanted)),
 		costs(RES_CREDITS, PROC_REF(vend_price)),
@@ -193,7 +197,154 @@ CAPABILITIES(/obj/machinery/vending)
 	if(length(slogan_list))
 		COOLDOWN_START(src, slogan_cooldown, slogan_delay + rand(0, slogan_delay))
 
-GLOBAL_LIST_EMPTY(vending_products)
+/// Every product type any vendor type stocks, read from the catalog (VENDING_CATALOG_FILE holds every vendor type's stock), so no vendor is made
+/// to list them: type -> TRUE.
+/proc/vending_catalog_product_types()
+	. = list()
+	for(var/vendor_type in subtypesof(/obj/machinery/vending))
+		for(var/section in list("products", "contraband", "premium"))
+			for(var/entry in vending_catalog_section(vendor_type, section))
+				.[entry] = TRUE
+
+// ---- Product pictures: each product's own small asset (the vendor window lists them; the sheet of every vendor's stock is gone) ----
+
+/// The picture of a vendor product (a path, or a VARIANT() reference: the picture is the parent's): list(icon file, state, colour to multiply
+/// or null, whether the state exists), or null for a reference that is no atom. A state that does not exist is logged; the picture is a blank.
+/proc/vending_product_icon_spec(product_ref)
+	var/atom/item = saved_type_path(product_ref)
+	if(!ispath(item, /atom))
+		return null
+	var/icon_file = initial(item.icon)
+	var/icon_state = initial(item.icon_state)
+	// I really don't like the fact that I have to do this, but what the hell else *can* I do to make all of these
+	// random special items work?
+	if(ispath(item, /obj/item/reagent_containers/food/drinks/glass2) && !ispath(item, /obj/item/reagent_containers/food/drinks/glass2/fitnessflask))
+		var/obj/item/reagent_containers/food/drinks/glass2/G = item
+		icon_state = initial(G.base_icon)
+	if(ispath(item, /obj/item/reagent_containers/hypospray/autoinjector))
+		icon_state += "0"
+	if(ispath(item, /obj/item/melee/shock_maul))
+		icon_state += "0"
+	var/c = initial(item.color)
+	var/list/states = icon_states_fast(icon_file)
+	var/valid = (icon_state in states)
+	if(!valid)
+		// Logged, not thrown: the picture is built inside a window's data output, where a runtime would cost the whole window its data.
+		log_world("vending product picture: [item] does not have a valid icon state, icon=[icon_file], icon_state=[json_encode(icon_state)]; using a blank")
+	return list(icon_file, icon_state, (!isnull(c) && c != "#FFFFFF") ? c : null, valid)
+
+/// The product's picture as an asset of its own (cut, coloured, hashed and registered once for the life of the world): its asset name. What the
+/// vendor window shows, so opening a vendor sends a few small pictures and not the whole sheet of every vendor's stock.
+/// Where iconforge writes the recoloured product pictures (one file per file, state and colour, kept for the world).
+#define VENDPROD_DIR "data/vendprod/"
+
+DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_product_asset), SC_NEVER)
+
+/proc/build_vending_product_asset(product_ref)
+	var/list/spec = vending_product_icon_spec(product_ref)
+	// A coloured picture is cut and recoloured by rust-g iconforge into a PNG (no /icon Blend, no copy-to-file hash); the rest is the plain state.
+	var/forged = spec?[3] && spec[4] ? vending_product_forge(spec) : null
+	if(forged)
+		return forged
+	return vending_product_asset_byond(spec)
+
+/// The coloured product picture through iconforge: its asset name, or null when iconforge cannot read the file (the BYOND path draws it then).
+/proc/vending_product_forge(list/spec)
+	var/dmi_path = get_icon_dmi_path(spec[1])
+	dmi_path = dmi_path && resolve_icon_dmi_path(dmi_path) // a repacked DMI lives under icons/gen/
+	if(!dmi_path || !rustg_file_exists(dmi_path)) // not on disk: only BYOND has it
+		return null
+	var/static/dir_made = FALSE
+	if(!dir_made)
+		rustg_file_write("", "[VENDPROD_DIR].keep")
+		dir_made = TRUE
+	var/out_path = "[VENDPROD_DIR][md5("[dmi_path]|[spec[2]]|[spec[3]]")].png"
+	if(!rustg_file_exists(out_path))
+		var/list/sprite = list("icon_file" = dmi_path, "icon_state" = spec[2], "dir" = SOUTH, "frame" = 1,
+			"transform" = list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = spec[3], "blend_mode" = ICON_MULTIPLY)))
+		var/list/result = rustg_iconforge_generate_headless(out_path, json_encode(list("picture" = sprite)), TRUE)
+		if(length(result?["error"]) || !rustg_file_exists(out_path))
+			log_world("vending product picture: iconforge could not draw [dmi_path] [spec[2]] ([json_encode(result)]); drawn by BYOND")
+			return null
+	var/hash = rustg_hash_file(RUSTG_HASH_MD5, out_path)
+	var/key = "vendprod.[hash].png"
+	if(!SSassets.cached_asset(key))
+		SSassets.register_asset(key, fcopy_rsc(file(out_path)), hash)
+	return key
+
+/// The product picture drawn with BYOND /icon procs (the path before iconforge; kept for what iconforge cannot read, and for the bench).
+/proc/vending_product_asset_byond(list/spec)
+	var/icon/picture = (spec && spec[4]) ? icon(spec[1], spec[2], SOUTH, 1) : icon('icons/turf/floors.dmi', "", SOUTH, 1)
+	if(spec?[3])
+		picture.Blend(spec[3], ICON_MULTIPLY)
+	// An uncoloured state of a compiled-in file hashes its rsc copy directly; a coloured one needs the slower copy-to-file hash.
+	var/icon_path = (spec && spec[4] && !spec[3]) ? get_icon_dmi_path(spec[1]) : null
+	var/list/name_and_ref = generate_and_hash_rsc_file(picture, icon_path)
+	var/key = "vendprod.[name_and_ref[3]].png"
+	if(!SSassets.cached_asset(key))
+		SSassets.register_asset(key, name_and_ref[1], name_and_ref[2], icon_path)
+	return key
+
+/// The address of the product's picture for `viewer`, the picture sent to that client (once: the transport remembers what it sent).
+/proc/vending_product_image_url(product_ref, client/viewer)
+	if(!viewer)
+		return null
+	var/key = CACHED_KEY(vending_product_asset, "[product_ref]", product_ref)
+	SSassets.send_assets(viewer, key)
+	return SSassets.get_asset_url(key)
+
+#define VENDING_CATALOG_FILE "strings/vending/catalog.json"
+
+/// The stock of the vendors in vending_machines.dm, read once from VENDING_CATALOG_FILE: vendor type text -> section (products, contraband,
+/// premium, prices) -> list(item path = amount or price). The lists are shared by every vendor of a type and never edited.
+GLOBAL_LIST_EMPTY(vending_catalog)
+
+PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: nothing a look could follow
+/proc/vending_catalog_load()
+	if(length(GLOB.vending_catalog))
+		return GLOB.vending_catalog
+	var/list/raw = json_decode(file2text(VENDING_CATALOG_FILE))
+	var/list/catalog = list()
+	for(var/type_text in raw)
+		var/list/sections = raw[type_text]
+		var/list/row = list()
+		for(var/section in sections)
+			var/list/source = sections[section]
+			var/list/entries = list()
+			for(var/path_text in source)
+				var/path = saved_type(path_text) // a path, or a VARIANT() reference for the old path of a collapsed type
+				if(!path)
+					WARNING("vending catalog: [type_text] [section] names [path_text], which is not a type")
+					continue
+				entries[path] = source[path_text]
+			row[section] = entries
+		catalog[type_text] = row
+	GLOB.vending_catalog = catalog
+	log_world("VENDING CATALOG: [length(catalog)] vendor types read from [VENDING_CATALOG_FILE]")
+	return catalog
+
+/// One list (products, contraband, premium or prices) of the catalog for a vendor type: its own row's, else the nearest parent type's that has it. Null when none does.
+/proc/vending_catalog_section(vendor_type, section)
+	var/list/catalog = vending_catalog_load()
+	var/path = vendor_type
+	while(path && path != /obj/machinery/vending)
+		var/list/row = catalog["[path]"]
+		if(row && (section in row))
+			return row[section]
+		var/datum/parent_of = path
+		path = initial(parent_of.parent_type)
+	return null
+
+/// A vendor takes the lists its own type did not set from the catalog (a list set on the type or by the map wins).
+/obj/machinery/vending/proc/load_catalog_stock()
+	if(isnull(products))
+		products = vending_catalog_section(type, "products")
+	if(isnull(contraband))
+		contraband = vending_catalog_section(type, "contraband")
+	if(isnull(premium))
+		premium = vending_catalog_section(type, "premium")
+	if(isnull(prices))
+		prices = vending_catalog_section(type, "prices")
 /**
  *  Build produdct_records from the products lists
  *
@@ -202,6 +353,7 @@ GLOBAL_LIST_EMPTY(vending_products)
  *  product_records.
  */
 /obj/machinery/vending/proc/build_inventory()
+	load_catalog_stock()
 	var/list/all_products = list(
 		list(products, CAT_NORMAL),
 		list(contraband, CAT_HIDDEN),
@@ -212,7 +364,7 @@ GLOBAL_LIST_EMPTY(vending_products)
 
 		for(var/entry in current_list[1])
 			// list values may be list(count, variant). Resolve them.
-			var/list/spec = dq_resolve_spawn_value(current_list[1][entry])
+			var/list/spec = resolve_spawn_value(current_list[1][entry])
 			var/datum/stored_item/vending_product/product = new/datum/stored_item/vending_product(src, entry)
 
 			product.set_price((entry in prices) ? prices[entry] : 0)
@@ -221,7 +373,6 @@ GLOBAL_LIST_EMPTY(vending_products)
 			product.set_category(category)
 
 			rel_add(src, nameof(product_records), product)
-			GLOB.vending_products[entry] = 1
 
 	if(LAZYLEN(prices))
 		set_has_prices(TRUE)
@@ -266,12 +417,12 @@ GLOBAL_LIST_EMPTY(vending_products)
 		if(!current_product)
 			continue
 		else
-			// Restocking adds to the latent count; nothing is created.
-			var/list/spec = dq_resolve_spawn_value(refill[entry])
+			// Restocking adds to the count; nothing is created.
+			var/list/spec = resolve_spawn_value(refill[entry])
 			current_product.refill_products(spec["count"])
 
 // Stock is a stock slot (roadmap C9, code/datums/containment/stock.dm): each
-// product is a record with a latent count, and a real item is made only when
+// product is a record with a count, and a real item is made only when
 // one is vended. Items stocked by hand stay real when their state is their own.
 /obj/machinery/vending/stock_records()
 	return product_records
@@ -389,14 +540,12 @@ GLOBAL_LIST_EMPTY(vending_products)
 
 /// The log button (a vendor that keeps a log, someone with its access): the log panel opens.
 /obj/machinery/vending/proc/check_logs_op(datum/act/op/A)
-	var/datum/dq_vending_log_panel/panel = new(name, A.actor.name, log)
+	var/datum/vending_log_panel/panel = new(name, A.actor.name, log)
 	panel.tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/vending/ui_assets(mob/user)
-	return list(
-		get_asset_datum(/datum/asset/spritesheet_batched/vending),
-	)
+// No ui_assets: the window shows each product's own picture (vending_product_image_url()), sent as it is listed, not the sheet of every vendor's
+// stock (a megabyte on a client's first vendor).
 
 /// The window's data: products of the shown categories, the coin, the panel and the customer.
 /obj/machinery/vending/ui_data(datum/act/eval/A)
@@ -419,6 +568,7 @@ GLOBAL_LIST_EMPTY(vending_products)
 			"color" = I.display_color,
 			"isatom" = ispath(I.item_path, /atom),
 			"path" = replacetext(replacetext("[I.item_path]", "/obj/item/", ""), "/", "-"),
+			"image" = ispath(I.item_path, /atom) ? vending_product_image_url(I.item_path, A.actor?.client) : null,
 			"amount" = I.get_amount()
 		)))
 
@@ -502,13 +652,15 @@ GLOBAL_LIST_EMPTY(vending_products)
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	return R ? max(R.price, 0) : 0
 
-/// needs: a product that costs money can be paid for here: no law-bound unit buys, the vendor account is up, and the customer has cash or a card.
+/// needs (with req_actor_kind: no law-bound unit buys a product that costs money): the chosen product is free.
+/obj/machinery/vending/proc/vend_is_free(datum/act/op/A)
+	return vend_price(A) <= 0 ? null : /datum/msg/req_failed
+
+/// needs: a product that costs money can be paid for here: the vendor account is up, and the customer has cash or a card.
 /// Why the customer cannot pay for the product, or null (a free product needs nothing).
 /obj/machinery/vending/proc/vend_payment_refusal(datum/act/op/A)
 	if(vend_price(A) <= 0)
 		return null
-	if(issilicon(A.actor)) // ALLOW(silicon_entry): a law-bound unit may not buy: the rule is about what the buyer is, not how the button was pressed
-		return /datum/msg/vending/lawed
 	if(!read_once(GLOB.vendor_account) || read_once(GLOB.vendor_account.suspended))
 		return /datum/msg/vending/no_account
 	if(!credits_source(A.actor))

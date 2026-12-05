@@ -10,7 +10,7 @@
 	icon_keyboard = "security_key"
 	icon_screen = "security"
 	req_one_access = list(ACCESS_SECURITY, ACCESS_FORENSICS_LOCKERS, ACCESS_LAWYER)
-	circuit = /obj/item/circuitboard/secure_data
+	circuit = VARIANT(/obj/item/circuitboard/secure_data)
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
@@ -85,6 +85,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 	per_type(nameof(field_edit_choices), PROC_REF(build_field_edit_choices))
 	ref_one(nameof(active2), /datum/data/record)
 	interface("SecurityRecords", title = "Security Records")
+	ui_shape(temp = any, scan = schema_text(), authenticated = bool(), rank = schema_text(), screen = num(), printing = bool(), isAI = bool(), isRobot = bool(), records = list_of(row()), general = any, security = any, modal = any)
 	extend("ui_open", priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(record_open_touch)))
 	op("cleartemp", ui_act("cleartemp"), then(PROC_REF(ui_act_cleartemp)))
 	op("scan", ui_act("scan"), then(PROC_REF(ui_act_scan)))
@@ -114,7 +115,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 		asks(/datum/prompt/text/security_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_text", when = PROC_REF(edit_by_text)),
 		then(PROC_REF(modal_edit)))
 	op("add_c", ui_act("modal:add_c", arg("arguments")), asks(/datum/prompt/text, fields = list("question" = "Please enter your message:", "inline" = TRUE, "timeout" = 0), step = "comment"), then(PROC_REF(modal_add_comment)))
-	op("secure_data_eject_id", menu(), label("Eject ID Card"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_secure_data_eject_id)))
+	op("secure_data_eject_id", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject ID Card"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_secure_data_eject_id)))
 	op("secure_data_insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT), label("Insert ID"), when(req_empty(nameof(scan))), then(PROC_REF(interaction_secure_data_insert_id)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_data_emp)))
 	ref_one(nameof(active1), /datum/data/record)
@@ -154,7 +155,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 								criminal = M.fields["criminal"]
 								break
 						records[++records.len] = list(
-							"ref" = ref_token(R),
+							"ref" = handle_of(R),
 							"id" = R.fields["id"],
 							"name" = R.fields["name"],
 							"color" = color,
@@ -649,28 +650,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 	if(!operable())
 		return
 
-	for(var/datum/data/record/R in GLOB.data_core.security)
-		if(prob(10/packet.severity))
-			switch(rand(1,6))
-				if(1)
-					R.set_fields_at("name", "[pick(pick(GLOB.first_names_male), pick(GLOB.first_names_female))] [pick(GLOB.last_names)]")
-				if(2)
-					R.set_fields_at("sex", pick("Male", "Female"))
-				if(3)
-					R.set_fields_at("age", rand(5, 85))
-				if(4)
-					R.set_fields_at("criminal", pick("None", "*Arrest*", "Incarcerated", "Parolled", "Released"))
-				if(5)
-					R.set_fields_at("p_stat", pick("*Unconcious*", "Active", "Physically Unfit"))
-					if(GLOB.PDA_Manifest.len)
-						GLOB.PDA_Manifest.Cut()
-				if(6)
-					R.set_fields_at("m_stat", pick("*Insane*", "*Unstable*", "*Watch*", "Stable"))
-			continue
-
-		else if(prob(1))
-			destroyed(R, null, "emp")
-			continue
+	GLOB.data_core.emp_scramble(GLOB.data_core.security, packet.severity, TRUE)
 
 /obj/machinery/computer/secure_data/detective_computer
 	icon_state = "forensic"

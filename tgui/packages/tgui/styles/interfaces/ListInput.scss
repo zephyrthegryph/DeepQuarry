@@ -8,6 +8,9 @@
 
 .ListInput__Section .Section__title {
   flex-shrink: 0;
+  // The search toggle sits over the title's right end (Section__buttons is absolute): keep the message, and the width
+  // the window fits to, clear of it.
+  padding-right: 3em;
 }
 
 .ListInput__Section .Section__titleText {

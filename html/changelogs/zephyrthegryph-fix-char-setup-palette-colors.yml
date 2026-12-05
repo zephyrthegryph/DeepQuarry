@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Character setup colour swatches open again, so palette slot colours can be changed with a colour picker"
+  - qol: "Every character setup colour field opens one popup: the five palette slots by name and colour, or Custom"
+  - rscdel: "Removed the palette painting (brush) mode from character setup"

@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/spell/shield)
 		damage_to_energy_cost *= 0.50
 
 	if(!pay_energy(damage_to_energy_cost))
-		to_chat(owner_ref(), span_danger("Your shield fades due to lack of energy!"))
+		to_chat(owner_ref(), span_danger("Your shield fades due to lack of energy!"), type = MESSAGE_TYPE_WARNING)
 		consume(src, user)
 		return 0
 

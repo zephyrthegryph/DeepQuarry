@@ -1,4 +1,4 @@
-//This is old chomp code that will need updating to re-add to our game.
+//This is old fluff code that will need updating to re-add to our game.
 // Shuttle 3, Sif-bound exploration shuttle for the exploration outpost, Hangar 3, and the wilderness.
 //Created so pilots stop stealing the autopilot shuttles and making station-planet travel more burdensome.
 

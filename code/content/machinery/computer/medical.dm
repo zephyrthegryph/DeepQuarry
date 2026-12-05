@@ -33,16 +33,18 @@ MSG_DEF(records/inserted_id, "You insert %I%.", "")
 MSG_DEF(records/ejected_id, "You remove %I% from %T%.", "")
 
 CAPABILITIES(/obj/machinery/computer/med_data)
+	cell_grid(w = 1, h = 1, holds = nameof(scan), access = needs(req(PROC_REF(scan_removable))))
 	configure(light_glow(color = "#315ab4"))
 	per_type(nameof(field_edit_questions), PROC_REF(build_field_edit_questions))
 	per_type(nameof(field_edit_choices), PROC_REF(build_field_edit_choices))
 	ref_one(nameof(active2), /datum/data/record)
 	owns_one(nameof(scan), /obj/item/card/id)
 	interface("MedicalRecords", title = "Medical Records")
+	ui_shape(temp = any, scan = schema_text(), authenticated = bool(), rank = schema_text(), screen = num(), printing = bool(), isAI = bool(), isRobot = bool(), records = list_of(row()), general = any, medical = any, virus = list_of(row()), medbots = any, modal = any)
 	// Keep the existing plain-click ranking: the computer's generic item op wins;
 	// this named insertion is also offered by the context menu.
 	op("insert_scan", inputs(item(/obj/item/card/id), menu()), authority(AUTH_PHYSICAL | AUTH_REMOTE_ACCESS | AUTH_AI), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID card"), when(not(nameof(scan))), needs(req(/obj/item/card/id, because = MSG(records/id_required)), any_of(req(PROC_REF(records_slot_reachable)), all_of(req_actor_kind(/mob/living/silicon), req(PROC_REF(records_remote_slot_allowed)))), req_capable(), req_held_releasable()), then(PROC_REF(insert_scan)))
-	op("eject_scan_menu", menu(), authority(AUTH_PHYSICAL | AUTH_REMOTE_ACCESS | AUTH_AI), ungated(), label("Eject ID Card"), when(nameof(scan)), needs(any_of(req(PROC_REF(records_slot_reachable)), all_of(req_actor_kind(/mob/living/silicon), req(PROC_REF(records_remote_slot_allowed)))), req_capable(), req(PROC_REF(scan_removable))), then(PROC_REF(eject_scan)))
+	op("eject_scan_menu", inputs(hand(), menu()), answers(INTENT_EJECT), authority(AUTH_PHYSICAL | AUTH_REMOTE_ACCESS | AUTH_AI), ungated(), label("Eject ID Card"), when(nameof(scan)), needs(any_of(req(PROC_REF(records_slot_reachable)), all_of(req_actor_kind(/mob/living/silicon), req(PROC_REF(records_remote_slot_allowed)))), req_capable(), req(PROC_REF(scan_removable))), then(PROC_REF(eject_scan)))
 	op("open_records", inputs(menu(), hand()), by(NONE), reach(REACH_ANY), authority(AUTH_PHYSICAL | AUTH_REMOTE_ACCESS | AUTH_AI), priority(OP_PRIORITY_DEFAULT - 1), label("Open records"), when(any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(records_plain_hand)))), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = MSG(records/no_provider)), req(PROC_REF(records_open_admission))), then(PROC_REF(open_records)))
 	op("cleartemp", ui_act("cleartemp"), then(PROC_REF(ui_act_cleartemp)))
 	op("scan", ui_act("scan"), then(PROC_REF(ui_act_scan)))
@@ -188,7 +190,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 					var/list/records = list()
 					data["records"] = records
 					for(var/datum/data/record/R in sortRecord(GLOB.data_core.general))
-						records[++records.len] = list("ref" = ref_token(R), "id" = R.fields["id"], "name" = R.fields["name"])
+						records[++records.len] = list("ref" = handle_of(R), "id" = R.fields["id"], "name" = R.fields["name"])
 			if(MED_DATA_RECORD)
 				var/list/general = list()
 				data["general"] = general
@@ -684,4 +686,4 @@ CAPABILITIES(/obj/machinery/computer/med_data/laptop)
 		var/datum/data/record/v = GLOB.virusDB[virus_id]
 		if(!istype(v))
 			continue
-		. += list(list("name" = v.fields["name"], "D" = ref_token(v)))
+		. += list(list("name" = v.fields["name"], "D" = handle_of(v)))

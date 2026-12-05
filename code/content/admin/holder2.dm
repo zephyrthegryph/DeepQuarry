@@ -71,8 +71,8 @@ CAPABILITIES(/datum/admins)
 	owns_one(nameof(admincaster_feed_message), /datum/feed_message)
 	owns_one(nameof(admincaster_scratch_channel), /datum/feed_channel)
 	owns_one(nameof(custom_rank), /datum/admin_rank)
-	owns_one(nameof(dq_newscaster_panel), /datum/newscaster_panel)
-	owns_one(nameof(dq_permissions_panel), /datum/permissions_panel)
+	owns_one(nameof(newscaster_panel), /datum/newscaster_panel)
+	owns_one(nameof(permissions_panel), /datum/permissions_panel)
 	owns_one(nameof(faxreply), /obj/item/paper/admin)
 	owns_one(nameof(filteriffic), /datum/filter_editor)
 	owns_one(nameof(particle_test), /datum/particle_editor)
@@ -81,6 +81,7 @@ CAPABILITIES(/datum/admins)
 	owns_one(nameof(spawn_panel), /datum/spawnpanel)
 	owns_one(nameof(tgui_game_panel), /datum/game_panel)
 	owns_one(nameof(tgui_player_panel), /datum/player_panel)
+	owns_one(nameof(verb_browser), /datum/admin_verb_browser)
 	op("unbanf", topic("unbanf", arg("unbanf", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = computed(PROC_REF(unbanf_question)), "title" = "Confirmation", "choices" = list("Yes", "No")), step = "confirm"), then(PROC_REF(topic_unbanf)))
 	op("warn", topic("warn", arg("warn", schema_text(), optional = TRUE)), needs(req_rights(R_MOD|R_ADMIN)), then(PROC_REF(topic_warn)))
 	op("unbane", topic("unbane", arg("unbane", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No")), step = "temp"), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)? (Default: 1440)", "title" = "Ban time", "default" = computed(PROC_REF(unbane_default_minutes))), step = "minutes", when = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "reason", "default" = computed(PROC_REF(unbane_default_reason))), step = "reason"), then(PROC_REF(topic_unbane)))
@@ -170,9 +171,7 @@ CAPABILITIES(/datum/admins)
 	op("edit_shuttle_time", topic("edit_shuttle_time"), needs(req_rights(R_SERVER)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle launch countdown (seconds):", "title" = "Edit Shuttle Launch Time", "default" = computed(PROC_REF(shuttle_launch_default)), "timeout" = 0), step = "launch", when = PROC_REF(shuttle_is_launching)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle arrival time (seconds):", "title" = "Edit Shuttle Arrival Time", "default" = computed(PROC_REF(shuttle_arrival_default)), "timeout" = 0), step = "arrive", when = PROC_REF(shuttle_is_arriving)), then(PROC_REF(topic_edit_shuttle_time)))
 	op("delay_round_end", topic("delay_round_end"), needs(req_rights(R_SERVER)), then(PROC_REF(topic_delay_round_end)))
 	op("c_mode", topic("c_mode"), needs(req_rights(R_ADMIN|R_EVENT), req(PROC_REF(round_not_started))), asks(/datum/prompt/choice/admin_round_mode_topic, fields = list("question" = computed(PROC_REF(c_mode_question)), "title" = "Game Mode", "choices" = computed(PROC_REF(c_mode_labels))), step = "mode"), then(PROC_REF(topic_c_mode)))
-	op("f_secret", topic("f_secret"), needs(req_rights(R_ADMIN|R_EVENT), req(PROC_REF(round_not_started)), req(PROC_REF(round_is_secret))), asks(/datum/prompt/choice/admin_round_mode_topic, fields = list("question" = computed(PROC_REF(f_secret_question)), "title" = "Force Secret", "choices" = computed(PROC_REF(f_secret_labels))), step = "mode"), then(PROC_REF(topic_f_secret)))
 	op("c_mode2", topic("c_mode2", arg("c_mode2", schema_text(), optional = TRUE)), then(PROC_REF(topic_c_mode2)))
-	op("f_secret2", topic("f_secret2", arg("f_secret2", schema_text(), optional = TRUE)), then(PROC_REF(topic_f_secret2)))
 	op("check_antagonist", topic("check_antagonist"), then(PROC_REF(topic_check_antagonist)))
 	op("secretsadmin_check_antagonist", topic("secretsadmin=check_antagonist"), then(PROC_REF(topic_check_antagonist)))
 	op("viewruntime", topic("viewruntime", arg("viewruntime", schema_ref(/datum/error_viewer), optional = TRUE), arg("viewruntime_backto", schema_ref(/datum/error_viewer), optional = TRUE), arg("viewruntime_linear", schema_text(), optional = TRUE)), then(PROC_REF(topic_viewruntime)))
@@ -229,7 +228,7 @@ CAPABILITIES(/datum/admins)
 	name = "[ckey]'s admin datum ([join_admin_ranks(ranks)])"
 	set_ranks(ranks)
 	admincaster_signature = "[using_map.company_name] Officer #[rand(0,9)][rand(0,9)][rand(0,9)]"
-	href_token = GenerateToken()
+	href_token = GenerateToken(ckey)
 	if(protected)
 		GLOB.protected_admins[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
 	activate()
@@ -247,7 +246,7 @@ CAPABILITIES(/datum/admins)
 		return
 	GLOB.deadmins -= target
 	GLOB.admin_datums[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
-	deadmined = FALSE
+	set_deadmined(FALSE)
 	if (GLOB.directory[target])
 		associate(GLOB.directory[target]) //find the client for a ckey if they are connected and associate them with us
 
@@ -257,7 +256,7 @@ CAPABILITIES(/datum/admins)
 		return
 	GLOB.deadmins[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
 	GLOB.admin_datums -= target
-	deadmined = TRUE
+	set_deadmined(TRUE)
 
 	var/client/client = owner() || GLOB.directory[target]
 
@@ -447,10 +446,19 @@ CAPABILITIES(/datum/admins)
 	READS_FROM()
 	return admin_can(subject, rights_required)
 
-/proc/GenerateToken()
-	. = ""
-	for(var/I in 1 to 32)
-		. += "[rand(10)]"
+/// A new admin href token: 64 hex characters hashed from everything the server can offer that an observer cannot reproduce. BYOND has no secure
+/// random source, so the token does not rest on one PRNG draw: it hashes a run of 32 draws together with the clock, the tick's load, the
+/// server's cpu use and the previous token's hash (a chain), and `salt` (who the token is for). md5 is the hash BYOND has on hand at global init
+/// (before rust-g is promised); what protects the token is the unobservable input, not the hash.
+/proc/GenerateToken(salt = "")
+	var/static/last_hash = ""
+	var/list/sources = list(salt, last_hash, world.realtime, world.timeofday, world.time, world.tick_usage, world.cpu, world.map_cpu)
+	for(var/draw in 1 to 32)
+		sources += rand(0, 16777215)
+	var/joined = sources.Join("|")
+	var/token = "[md5("a|[joined]")][md5("b|[joined]|[last_hash]")]"
+	last_hash = token
+	return token
 
 /// The admin token a link carries: the `viewer`'s own (a client or a mob), the admin the panel is built for. The viewer is required: a link
 /// with no admin to show it to carries HREF_TOKEN_PLACEHOLDER (check_grep rejects a call with no argument).

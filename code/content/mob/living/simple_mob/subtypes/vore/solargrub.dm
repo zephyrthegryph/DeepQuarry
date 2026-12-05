@@ -1,5 +1,5 @@
 /*
-A work in progress, lore will go here later. "Later." // Chompstation snrk, Rykka waz here. *pawstamp*
+A work in progress, lore will go here later. "Later."
 List of things solar grubs should be able to do:
 1. What happened to item 1? Did one of you dorks eat it? :T -Ace
 2. have three stages of growth depending on time. (Or energy drained altho that seems like a hard one to code)
@@ -93,9 +93,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/solargrub)
 				if(istype(T.master(), /obj/machinery/power/apc))
 					var/obj/machinery/power/apc/A = T.master()
 					if(A.operating && A.cell)
-						var/cur_charge = A.cell.charge / CELLRATE
+						var/cur_charge = A.charge_now() / CELLRATE
 						var/drain_val = min(apc_drain_rate, cur_charge)
-						A.set_cell_charge(A.cell.charge - drain_val * CELLRATE) // the cell and the power domain's charge together
+						A.set_cell_charge(A.charge_now() - drain_val * CELLRATE) // the cell and the power domain's charge together
 		else if(!src.attached && src.anchored)
 			src.set_anchored(FALSE)
 			src.PN = 0
@@ -140,7 +140,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/solargrub)
 		else
 			if(L.reagents)
 				var/target_zone = pick(BP_TORSO,BP_TORSO,BP_TORSO,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_HEAD)
-				if(L.can_inject(src, null, target_zone))
+				if(!L.inject_refusal(src, target_zone))
 					inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.

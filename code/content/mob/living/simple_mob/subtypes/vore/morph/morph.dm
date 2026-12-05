@@ -235,23 +235,17 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 		return
 	..()
 
-/mob/living/simple_mob/vore/morph/update_icons()
-	if(morphed)
-		return
-	return ..()
-
 /mob/living/simple_mob/vore/morph/update_transform()
 	if(morphed)
 		var/matrix/M = matrix()
 		M.Scale(icon_scale_x, icon_scale_y)
-		M.Turn(sparse_get_or(src, icon_rotation, DEFAULT_ICON_ROTATION))
+		M.Turn(STATE_PEEK(src, movable_misc, icon_rotation))
 		src.transform = M
 	else
 		..()
 
 /mob/living/simple_mob/vore/morph/proc/morph_color()
 	set name = "Pick Color"
-	set category = VERB_CAT_ABILITIES_SETTINGS
 	set desc = "You can set your color!"
 	open_request(src, /datum/prompt/color, PROC_REF(morph_color_picked), answerer = src, question = "Choose a color.", default = color, timeout = 0)
 
@@ -264,7 +258,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 /mob/living/simple_mob/vore/morph/proc/take_over_prey()
 	set name = "Take Over Prey"
-	set category = VERB_CAT_ABILITIES_MORPH
 	set desc = "Take command of your prey's body."
 	if(morphed)
 		to_chat(src, span_warning("You must restore to your original form first!"))
@@ -387,7 +380,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(!prey_mind)
 		return
 	prey_body.forceMove(get_turf(parent_morph))
-	sparse_set_or(prey_body, muffled, FALSE, FALSE)
+	STATE_SET(prey_body, mob_misc, muffled, FALSE)
 	prey_body.absorbed = FALSE
 	set_absorbed(TRUE)
 	// Both keep their own identity while in the other's seat.

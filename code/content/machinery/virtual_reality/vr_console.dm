@@ -9,8 +9,8 @@
 
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/vr_sleeper
-	// No view fields (OM relations step 3): `occupant` is still an ordinary
+	circuit = VARIANT(/obj/item/circuitboard/vr_sleeper)
+	// No view fields (relations step 3): `occupant` is still an ordinary
 	// var every reader here uses, but this slot's own on_link()/on_unlink()
 	// (below) are its only writer now.
 	var/mob/living/carbon/human/avatar
@@ -40,14 +40,14 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	op("vr_sleeper_scan", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(interaction_scan)))
 	op("vr_sleeper_enter", item(/mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), when(req(PROC_REF(drag_meant))), needs(req(PROC_REF(vr_entry_reason))), starts(PROC_REF(vr_entry_started)), wait(2 SECONDS, keeps = TARGET_PRESENT | STAY | ADJACENT), then(PROC_REF(interaction_enter)))
-	op("vr_sleeper_eject", menu(), label("Eject VR Capsule"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
-	op("vr_sleeper_climb_in", menu(), label("Enter VR Capsule"), needs(req_adjacent(), req_capable(), req(PROC_REF(vr_entry_reason))), starts(PROC_REF(vr_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_climb_in)))
+	op("vr_sleeper_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject VR Capsule"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
+	op("vr_sleeper_climb_in", menu(inspect_only = TRUE), label("Enter VR Capsule"), needs(req_adjacent(), req_capable(), req(PROC_REF(vr_entry_reason))), starts(PROC_REF(vr_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_climb_in)))
 	ref_one(nameof(avatar), /mob/living/carbon/human)
 
 /obj/machinery/vr_sleeper/perfect
 	perfect_replica = TRUE
 
-/// Sealed occupant slot (C8, containment.md §10, OM relations step 3).
+/// Sealed occupant slot (C8, containment.md §10, relations step 3).
 /datum/relation_definition/slot/occupant/vr_pod
 	holder = /obj/machinery/vr_sleeper
 	slot_id = OCCUPANT_SLOT_VR_POD
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		if(prob(15 / ( severity / 4 )) && occupant.species.has_organ[O_BRAIN] && occupant.organ_in(O_BRAIN))
 			var/obj/item/organ/O = occupant.organ_in(O_BRAIN)
 			occupant.injure(INJURY_NEURAL, severity * 2, O, src)
-			visible_message(span_danger("\The [src]'s internal lighting flashes rapidly, before the hatch swings open with a cloud of smoke."))
+			visible_message(span_danger("\The [src]'s internal lighting flashes rapidly, before the hatch swings open with a cloud of smoke."), chat_type = MESSAGE_TYPE_WARNING)
 			smoke.set_up(severity, 0, src)
 			smoke.start("#202020")
 		perform_exit()
@@ -355,7 +355,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		avatar().sync_organ_dna()
 		avatar().initialize_vessel()
 
-	PUBLISH_LEGACY(avatar(), /datum/notice/human_dna_finalized)
+	PUBLISH(avatar(), human_dna_finalized)
 
 	if(tf)
 		var/mob/living/new_form = avatar().transform_into_mob(tf, TRUE) // No need to check prefs when the occupant already chose to transform.

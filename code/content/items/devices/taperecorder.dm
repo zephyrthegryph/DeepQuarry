@@ -15,6 +15,7 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	COOLDOWN_DECLARE(canprint)
 
 CAPABILITIES(/obj/item/taperecorder)
+	cell_grid(w = 1, h = 1, holds = nameof(mytape), access = needs(req(PROC_REF(tape_reachable))))
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
@@ -24,7 +25,7 @@ CAPABILITIES(/obj/item/taperecorder)
 	// The tape fills one second at a time while recording.
 	every(1 SECOND, then(PROC_REF(record_tick)), when = nameof(recording))
 	owns_one(nameof(mytape), /obj/item/rectape, starts = nameof(mytape))
-	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
 	// a tape goes in when there is none
 	op("insert_tape", item(/obj/item/rectape), label("Insert tape"), needs(req(PROC_REF(has_no_tape))), then(PROC_REF(interaction_item)))
 	// held in the other hand, an empty hand takes the tape out (otherwise the click declines to pick up)
@@ -32,15 +33,12 @@ CAPABILITIES(/obj/item/taperecorder)
 	// the old attack_self: stop playing or recording, or start recording
 	op("use", in_hand(), label("Record or stop"), needs(req(PROC_REF(use_self_refusal))), then(PROC_REF(interaction_self)))
 	// the old object verbs
-	op("eject", menu(), label("Eject Tape"), needs(carried(), req(PROC_REF(eject_refusal))), then(PROC_REF(verb_eject)))
-	op("record", menu(), label("Start Recording"), needs(carried(), req(PROC_REF(record_refusal))), then(PROC_REF(verb_record)))
-	op("stop", menu(), label("Stop"), needs(carried()), then(PROC_REF(verb_stop)))
-	op("wipe", menu(), label("Wipe Tape"), needs(carried(), req(PROC_REF(wipe_refusal))), then(PROC_REF(verb_wipe)))
-	op("playback", menu(), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
-	op("print", menu(), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
-
-/obj/item/taperecorder/empty
-	mytape = null
+	op("eject", inputs(hand(), menu(button = "Eject Tape")), answers(INTENT_EJECT), when(carried()), label("Eject Tape"), needs(req(PROC_REF(eject_refusal))), then(PROC_REF(verb_eject)))
+	op("record", menu(button = "Start Recording"), label("Start Recording"), needs(carried(), req(PROC_REF(record_refusal))), then(PROC_REF(verb_record)))
+	op("stop", menu(button = "Stop"), label("Stop"), needs(carried()), then(PROC_REF(verb_stop)))
+	op("wipe", menu(button = "Wipe Tape"), label("Wipe Tape"), needs(carried(), req(PROC_REF(wipe_refusal))), then(PROC_REF(verb_wipe)))
+	op("playback", menu(button = "Playback Tape"), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
+	op("print", menu(button = "Print Transcript"), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
 
 /obj/item/taperecorder/var/recording = 0
 // The requirements as op parts: each old check is TRUE or why not.
@@ -50,6 +48,13 @@ CAPABILITIES(/obj/item/taperecorder)
 
 MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 
+
+/// Requirement for the cell grid: the tape comes out as the eject does (can_eject(): a jammed recorder keeps it).
+/obj/item/taperecorder/proc/tape_reachable(datum/act/op/A)
+	if(!mytape)
+		return null
+	var/reason = can_eject(A.actor, src, null)
+	return reason == TRUE ? null : reason
 
 /obj/item/taperecorder/proc/hand_eject_refusal(datum/act/op/A)
 	var/reason = can_hand_eject(A.actor, src, A.held)
@@ -233,7 +238,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	if(mytape && recording)
 		mytape.record_speech("[strip_html_properly(text)]")
 
-/obj/item/taperecorder/show_message(msg, type, alt, alt_type)
+/obj/item/taperecorder/show_message(msg, type, alt, alt_type, chat_type)
 	var/recordedtext
 	if (msg && type == 2) //must be hearable
 		recordedtext = msg
@@ -244,22 +249,21 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	if(mytape && recording)
 		mytape.record_noise("[strip_html_properly(recordedtext)]")
 
+/// Why the recorder can't be emagged, or null.
+/obj/item/taperecorder/proc/emag_refusal(datum/act/op/A)
+	return emagged ? msg_reason("It is already emagged!") : null
+
 /obj/item/taperecorder/proc/on_emag(datum/act/op/A)
-	var/mob/user = A.actor
-	if(emagged == 0)
-		set_emagged(1)
-		set_recording(0)
-		to_chat(user, span_warning("PZZTTPFFFT"))
-		return OP_OK
-	else
-		to_chat(user, span_warning("It is already emagged!"))
-	return OP_DECLINE
+	set_emagged(1)
+	set_recording(0)
+	to_chat(A.actor, span_warning("PZZTTPFFFT"))
+	return OP_OK
 
 /obj/item/taperecorder/proc/explode()
 	var/turf/T = get_turf(loc)
 	if(ismob(loc))
 		var/mob/M = loc
-		to_chat(M, span_danger("\The [src] explodes!"))
+		to_chat(M, span_danger("\The [src] explodes!"), type = MESSAGE_TYPE_WARNING)
 	if(T)
 		T.hotspot_expose(700,125)
 		explosion(T, -1, -1, 0, 4)

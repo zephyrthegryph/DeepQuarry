@@ -1052,8 +1052,12 @@
 /area/expoutpost/rnd)
 "aTL" = (
 /obj/structure/table/rack/shelf,
-/obj/fiftyspawner/plastic,
-/obj/fiftyspawner/plastic,
+/obj/fiftyspawner{
+	variant = "plastic"
+	},
+/obj/fiftyspawner{
+	variant = "plastic"
+	},
 /obj/effect/floor_decal/borderfloorblack{
 	dir = 8
 	},
@@ -1416,8 +1420,12 @@
 /area/expoutpost/secoffice)
 "biJ" = (
 /obj/structure/table/rack/shelf,
-/obj/fiftyspawner/glass,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/effect/floor_decal/borderfloorblack{
 	dir = 10
 	},
@@ -1462,7 +1470,9 @@
 /area/expoutpost/lowersternhallway)
 "bkH" = (
 /obj/structure/closet,
-/obj/item/clothing/under/bathrobe,
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
 /obj/item/towel/random,
 /turf/simulated/floor/tiled/white,
 /area/expoutpost/commanderroom)
@@ -3521,7 +3531,9 @@
 /obj/effect/floor_decal/borderfloorblack,
 /obj/effect/floor_decal/corner/red/border,
 /obj/fiftyspawner/steel,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /turf/simulated/floor/tiled,
 /area/expoutpost/secarmory)
 "dal" = (
@@ -4646,7 +4658,8 @@
 /obj/effect/floor_decal/techfloor{
 	dir = 8
 	},
-/obj/structure/sign/department/miner_dock{
+/obj/structure/sign/department{
+	variant = "miner_dock";
 	pixel_x = -32
 	},
 /obj/machinery/light{
@@ -5461,7 +5474,7 @@
 	dir = 10
 	},
 /obj/effect/landmark/start{
-	name = "Search and Rescue"
+	name = "Field Medic"
 	},
 /obj/machinery/atmospherics/pipe/simple/hidden/scrubbers{
 	dir = 10
@@ -5798,7 +5811,8 @@
 /area/expoutpost/hangarsix)
 "eTT" = (
 /obj/effect/floor_decal/techfloor,
-/obj/structure/sign/department/engine{
+/obj/structure/sign/department{
+	variant = "engine";
 	pixel_y = -32
 	},
 /obj/machinery/light,
@@ -6064,7 +6078,9 @@
 /obj/structure/window/basic{
 	dir = 8
 	},
-/obj/item/clothing/under/bathrobe,
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
 /obj/item/towel/random,
 /turf/simulated/floor/tiled/white,
 /area/expoutpost/suite2)
@@ -6816,7 +6832,9 @@
 /turf/simulated/floor,
 /area/shuttle/baby_mammoth)
 "fLd" = (
-/obj/structure/sign/directions/bridge,
+/obj/structure/sign/directions{
+	variant = "bridge"
+	},
 /turf/simulated/wall/r_wall,
 /area/expoutpost/portqpadjunction)
 "fLC" = (
@@ -7384,7 +7402,8 @@
 "gki" = (
 /obj/structure/table/standard,
 /obj/item/defib_kit/loaded,
-/obj/item/reagent_containers/spray/cleaner{
+/obj/item/reagent_containers/spray{
+	variant = "cleaner";
 	desc = "Someone has crossed out the Space from Space Cleaner and written in Surgery. 'Do not remove under punishment of death!!!' is scrawled on the back.";
 	name = "Surgery Cleaner";
 	pixel_x = 2;
@@ -8216,7 +8235,8 @@
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging{
 	dir = 6
 	},
-/obj/structure/sign/warning/radioactive{
+/obj/structure/sign/warning{
+	variant = "radioactive";
 	pixel_y = 32
 	},
 /turf/space,
@@ -8445,7 +8465,9 @@
 /turf/simulated/floor/tiled/techfloor,
 /area/expoutpost/secureaccess)
 "hiI" = (
-/obj/item/clothing/under/bathrobe,
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
 /obj/structure/closet,
 /obj/item/towel/random,
 /turf/simulated/floor/tiled/white,
@@ -9389,7 +9411,7 @@
 	pixel_y = 1;
 	power_rating = 30000;
 	use_power = 1;
-	volume_rate = 700
+	init_volume_rate = 700
 	},
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
@@ -9515,7 +9537,8 @@
 /obj/effect/floor_decal/techfloor{
 	dir = 4
 	},
-/obj/structure/sign/department/sci{
+/obj/structure/sign/department{
+	variant = "sci";
 	pixel_x = 32
 	},
 /obj/machinery/light{
@@ -9816,7 +9839,9 @@
 "inK" = (
 /obj/structure/table/reinforced,
 /obj/fiftyspawner/steel,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/effect/floor_decal/borderfloorwhite{
 	dir = 1
 	},
@@ -10114,8 +10139,12 @@
 /area/expoutpost/atmospherics)
 "ixR" = (
 /obj/structure/table/rack/shelf,
-/obj/fiftyspawner/rods,
-/obj/fiftyspawner/rods,
+/obj/fiftyspawner{
+	variant = "rods"
+	},
+/obj/fiftyspawner{
+	variant = "rods"
+	},
 /obj/effect/floor_decal/borderfloorblack{
 	dir = 8
 	},
@@ -10289,7 +10318,8 @@
 /obj/effect/floor_decal/techfloor{
 	dir = 4
 	},
-/obj/structure/sign/department/eng{
+/obj/structure/sign/department{
+	variant = "eng";
 	pixel_x = 32
 	},
 /turf/simulated/floor/tiled/dark,
@@ -10577,7 +10607,9 @@
 /turf/simulated/floor,
 /area/expoutpost/reactoraccess)
 "iVO" = (
-/obj/structure/sign/department/armory,
+/obj/structure/sign/department{
+	variant = "armory"
+	},
 /turf/simulated/wall/r_wall,
 /area/expoutpost/exploarmory)
 "iVX" = (
@@ -10701,7 +10733,9 @@
 	dir = 4
 	},
 /obj/structure/closet,
-/obj/item/clothing/under/bathrobe,
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
 /obj/item/towel/random,
 /turf/simulated/floor/tiled/white,
 /area/expoutpost/suite1)
@@ -12723,7 +12757,9 @@
 	},
 /obj/structure/table/rack/shelf,
 /obj/fiftyspawner/steel,
-/obj/fiftyspawner/rods,
+/obj/fiftyspawner{
+	variant = "rods"
+	},
 /turf/simulated/floor/tiled/dark,
 /area/expoutpost/staginghangar)
 "kQm" = (
@@ -13595,7 +13631,8 @@
 /turf/simulated/floor/tiled/white,
 /area/expoutpost/starqpadjunction)
 "lzn" = (
-/obj/structure/sign/directions/shuttle_bay{
+/obj/structure/sign/directions{
+	variant = "shuttle_bay";
 	dir = 10
 	},
 /turf/simulated/wall/r_wall,
@@ -13710,7 +13747,7 @@
 	dir = 5
 	},
 /obj/effect/landmark/start{
-	name = "Search and Rescue"
+	name = "Field Medic"
 	},
 /obj/machinery/atmospherics/pipe/simple/hidden/scrubbers{
 	dir = 4
@@ -14050,8 +14087,12 @@
 	dir = 8
 	},
 /obj/structure/table/rack/shelf,
-/obj/fiftyspawner/glass,
-/obj/fiftyspawner/plastic,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
+/obj/fiftyspawner{
+	variant = "plastic"
+	},
 /turf/simulated/floor/tiled/dark,
 /area/expoutpost/staginghangar)
 "lPb" = (
@@ -14720,7 +14761,8 @@
 /area/expoutpost/explodorm1)
 "mmQ" = (
 /obj/effect/floor_decal/techfloor,
-/obj/structure/sign/department/atmos{
+/obj/structure/sign/department{
+	variant = "atmos";
 	pixel_y = -32
 	},
 /turf/simulated/floor/tiled/dark,
@@ -15711,7 +15753,8 @@
 	map_pad_link_id = "aeg_bridge_padin";
 	name = "Bridge Q-Pad"
 	},
-/obj/structure/sign/department/bridge{
+/obj/structure/sign/department{
+	variant = "bridge";
 	pixel_y = 32
 	},
 /obj/structure/cable/green{
@@ -16687,7 +16730,9 @@
 /obj/effect/floor_decal/industrial/outline/yellow,
 /obj/structure/closet/crate/engineering,
 /obj/fiftyspawner/steel,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/item/tank/phoron,
 /obj/item/tank/phoron,
 /obj/item/storage/toolbox/mechanical,
@@ -18005,8 +18050,12 @@
 /obj/item/grenade/chem_grenade/cleaner,
 /obj/item/grenade/chem_grenade/cleaner,
 /obj/item/grenade/chem_grenade/cleaner,
-/obj/item/reagent_containers/spray/cleaner,
-/obj/item/reagent_containers/spray/cleaner,
+/obj/item/reagent_containers/spray{
+	variant = "cleaner"
+	},
+/obj/item/reagent_containers/spray{
+	variant = "cleaner"
+	},
 /turf/simulated/floor/tiled/dark,
 /area/expoutpost/janitorial)
 "oLH" = (
@@ -18224,7 +18273,8 @@
 /obj/effect/floor_decal/techfloor{
 	dir = 4
 	},
-/obj/structure/sign/department/medbay{
+/obj/structure/sign/department{
+	variant = "medbay";
 	pixel_x = 32
 	},
 /turf/simulated/floor/tiled/dark,
@@ -18513,7 +18563,9 @@
 "plo" = (
 /obj/structure/closet/crate/engineering,
 /obj/fiftyspawner/steel,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/item/tank/phoron,
 /obj/item/tank/phoron,
 /obj/item/storage/toolbox/mechanical,
@@ -19375,7 +19427,8 @@
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging{
 	dir = 10
 	},
-/obj/structure/sign/warning/radioactive{
+/obj/structure/sign/warning{
+	variant = "radioactive";
 	pixel_y = 32
 	},
 /turf/space,
@@ -20656,7 +20709,9 @@
 /turf/simulated/floor/tiled/techfloor,
 /area/expoutpost/starbowhallway)
 "qZg" = (
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/structure/table/reinforced,
 /turf/simulated/floor/tiled,
 /area/expoutpost/staginghangar)
@@ -20836,7 +20891,8 @@
 /obj/effect/floor_decal/techfloor{
 	dir = 8
 	},
-/obj/structure/sign/department/medbay{
+/obj/structure/sign/department{
+	variant = "medbay";
 	pixel_x = -32
 	},
 /turf/simulated/floor/tiled/dark,
@@ -22692,7 +22748,9 @@
 /turf/simulated/floor/tiled/dark,
 /area/expoutpost/reactorcr)
 "sAR" = (
-/obj/structure/sign/warning/airlock,
+/obj/structure/sign/warning{
+	variant = "airlock"
+	},
 /turf/simulated/wall/r_wall,
 /area/expoutpost/starsternairlock)
 "sAX" = (
@@ -23340,8 +23398,12 @@
 /area/expoutpost/portlowermaint)
 "tdp" = (
 /obj/structure/table/steel_reinforced,
-/obj/fiftyspawner/rods,
-/obj/fiftyspawner/rods,
+/obj/fiftyspawner{
+	variant = "rods"
+	},
+/obj/fiftyspawner{
+	variant = "rods"
+	},
 /obj/machinery/recharger/wallcharger{
 	pixel_x = -27;
 	pixel_y = -4
@@ -23557,13 +23619,13 @@
 	},
 /obj/machinery/atmospherics/unary/vent_pump{
 	dir = 1;
-	external_pressure_bound = 0;
+	init_external_pressure_bound = 0;
 	external_pressure_bound_default = 0;
 	icon_state = "map_vent_in";
 	initialize_directions = 1;
-	internal_pressure_bound = 4000;
+	init_internal_pressure_bound = 4000;
 	internal_pressure_bound_default = 4000;
-	pressure_checks = 2;
+	init_pressure_checks = 2;
 	pressure_checks_default = 2;
 	pump_direction = 0;
 	use_power = 1
@@ -23842,7 +23904,7 @@
 "tBo" = (
 /obj/machinery/atmospherics/unary/vent_pump/engine{
 	dir = 4;
-	external_pressure_bound = 100;
+	init_external_pressure_bound = 100;
 	external_pressure_bound_default = 0;
 	frequency = 1439;
 	icon_state = "map_vent_in";
@@ -24011,7 +24073,8 @@
 /turf/simulated/floor/tiled/milspec,
 /area/shuttle/echidna)
 "tHQ" = (
-/obj/structure/sign/department/medbay{
+/obj/structure/sign/department{
+	variant = "medbay";
 	pixel_y = -32
 	},
 /turf/simulated/floor/tiled/dark,
@@ -24417,7 +24480,9 @@
 /turf/simulated/floor/tiled/steel_dirty,
 /area/expoutpost/botany)
 "tXk" = (
-/obj/structure/sign/warning/airlock,
+/obj/structure/sign/warning{
+	variant = "airlock"
+	},
 /turf/simulated/wall/r_wall,
 /area/expoutpost/portsternairlock)
 "tXN" = (
@@ -26131,10 +26196,10 @@
 	},
 /obj/machinery/atmospherics/unary/vent_pump{
 	dir = 2;
-	external_pressure_bound = 140;
+	init_external_pressure_bound = 140;
 	external_pressure_bound_default = 140;
 	icon_state = "map_vent_out";
-	pressure_checks = 0;
+	init_pressure_checks = 0;
 	pressure_checks_default = 0;
 	use_power = 1
 	},
@@ -27572,9 +27637,15 @@
 /area/expoutpost/starfuelstorage)
 "wpp" = (
 /obj/structure/closet,
-/obj/item/clothing/under/bathrobe,
-/obj/item/clothing/under/bathrobe,
-/obj/item/clothing/under/bathrobe,
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
+/obj/item/clothing/under{
+	variant = "bathrobe"
+	},
 /obj/item/towel/random,
 /obj/item/towel/random,
 /obj/item/towel/random,
@@ -28147,7 +28218,9 @@
 /obj/item/storage/toolbox/mechanical,
 /obj/item/tank/phoron,
 /obj/item/tank/phoron,
-/obj/fiftyspawner/glass,
+/obj/fiftyspawner{
+	variant = "glass"
+	},
 /obj/fiftyspawner/steel,
 /obj/effect/floor_decal/industrial/outline/yellow,
 /turf/simulated/floor/tiled/red,
@@ -29474,7 +29547,8 @@
 /turf/simulated/floor/carpet,
 /area/expoutpost/pathfinderroom)
 "xOL" = (
-/obj/structure/sign/directions/eva{
+/obj/structure/sign/directions{
+	variant = "eva";
 	dir = 1
 	},
 /turf/simulated/wall/r_wall,
@@ -30222,6 +30296,12 @@
 /obj/structure/flora/ausbushes/fullgrass,
 /turf/simulated/floor/grass2,
 /area/expoutpost/slingcarrierdock)
+"aac" = (
+/obj/effect/landmark/start{
+	name = "Pathfinder"
+	},
+/turf/simulated/floor/tiled,
+/area/expoutpost/explobriefroom)
 
 (1,1,1) = {"
 cwA
@@ -57483,7 +57563,7 @@ liP
 liP
 liP
 liP
-liP
+aac
 liP
 qLk
 gOD
@@ -57742,7 +57822,7 @@ tis
 jGJ
 liP
 liP
-liP
+aac
 lyU
 xfE
 eoO

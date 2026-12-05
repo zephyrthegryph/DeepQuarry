@@ -1,21 +1,25 @@
 # BYOND compiled format tooling
 
-## Native v2 (Phase 1 closed 2026-10-12)
+## Native compiler (`dmbc`)
 
-[DESIGN.md](DESIGN.md) defines the replacement architecture;
-[STATUS.md](STATUS.md) records current evidence and unfinished gates.
-The new uncached command uses captured semantic inputs and publishes an
-immutable DMB/RSC pair before installing the conventional manifest output paths:
+[STATUS.md](STATUS.md) is the current state; [DESIGN.md](DESIGN.md) is the design record (its §3 notes
+where the code differs). A compile publishes an immutable DMB/RSC pair before installing the conventional
+manifest output paths:
 
 ```powershell
-cargo run -j1 --manifest-path tools/dmb/Cargo.toml -p dmbc -- compile deepquarry.dme --workers 2 -DCITESTING=1 --progress
+cargo run -j1 --manifest-path tools/dmb/Cargo.toml -p dmbc -- compile fluffstation.dme --workers 2 -DCITESTING=1 --progress
 ```
 
-This path is experimental. Captured historical DeepQuarry builds complete and
-match independent fresh-native outputs; that does not establish BYOND runtime
-parity or current-master admission. Unsupported semantics fail before output
-publication. The CLI and daemon share the request pipeline; `--no-daemon` selects
-a one-shot host. Retained sessions reuse admitted source, semantic, query and
+`dmbc` is the default compiler of every local build (`tools/build/build.sh dm`, `dm-test`,
+`focused_test.sh`) and of CI (`tools/ci/compile_and_run.sh`); `DM_COMPILER=dreammaker` selects
+DreamMaker, and the automatic DreamMaker fallback on an internal error is opt-in (`DM_COMPILER_FALLBACK=1`).
+CI's DreamMaker cross-check (`tools/ci/dm_equiv.sh`, `dmb-equiv`) compares the production and unit-test
+worlds both compilers build. The workspace's Rust tests run in `.github/workflows/dm_compiler_invariants.yml`.
+Unsupported semantics fail before output publication. The CLI and daemon share the request pipeline; `--no-daemon` selects
+a one-shot host. With the disk cache, a one-shot compile restores the stored patch
+base of its program text and declarations and patches a body edit on it, and a whole
+compile stores its base for the next process (on by default; `DMB_ONE_SHOT_PATCH_BASE=0`
+takes the plain one-shot host, which stores and restores nothing). Retained sessions reuse admitted source, semantic, query and
 procedure artifacts, but full output projection and several global stages remain.
 The pinned target is BYOND 516.1687; the driver
 supplies its default version macros and accepts explicit source defines.
@@ -41,10 +45,12 @@ measured receipts in `phase0/migration_checkpoint_20261009.json` for validation 
 hash and ids. Native compiler crates depend on it directly. `crates/dmb-opendream` holds the old
 OpenDream-output translator (`od_lower`, `od_emit`, `translate`), the structural comparator
 (`compare`), the `dmb-inspect` tool and the format-investigation examples
-(`cargo run -p dmb-opendream --example NAME`). There are no Cargo features to select.
+(`cargo run -p dmb-opendream --example NAME`). No compiler crate depends on it; the build tool's
+`DM_COMPILER=shadow` mode runs `dmb-inspect structural-diff` (named by `DMB_INSPECT`). There are no Cargo
+features to select.
 
 On Windows, pairs share `%LOCALAPPDATA%/dmbd/pairs` on that drive and
-`<drive>:\dq-cache\dmbd\pairs` on other drives (it used to be `<drive>:\.dmbd\pairs`; the first
+`<drive>:\fluff-cache\dmbd\pairs` on other drives (it used to be `<drive>:\.dmbd\pairs`; the first
 compile moves an existing one).
 `--output-store PATH` selects an alternative store and is required for network
 volumes. Other platforms currently use `.dmbc/outputs` beside the project.
@@ -60,6 +66,45 @@ request error and does not trigger BYOND fallback. The CLI resolves its own path
 before routing. Session and worker admission share a bounded wait; cancellation
 or expiry returns status 75. These safeguards do not establish the six-worktree
 concurrency acceptance gate.
+
+## Build profiles
+
+| Profile | Command | Use it for |
+|---|---|---|
+| `release` | `cargo build --release -p dmbc` | The published compiler every checkout runs (the build tool always builds this one for publication), CI, benchmarks and any compile-speed or memory number. Thin LTO, 16 codegen units, not incremental. |
+| `dev-fast` | `cargo build --profile dev-fast -p dmbc` | Compiler development: the edit, rebuild, run loop. Release optimisation (`opt-level = 3`) without LTO, 256 codegen units and incremental for the workspace crates and `analyze-core`; registry dependencies and the vendored parser stay at release code generation. Never published. |
+
+Run a dev-fast build with `DMBC_BIN=<target>/dev-fast/dmbc.exe` (it takes a private daemon namespace by itself), or let the build tool
+build it: a checkout with uncommitted compiler sources builds privately, and `DMBC_PROFILE=dev-fast bash tools/build/build.sh dmbc`
+(or any target that needs the compiler) makes that private build dev-fast; `DMBC_DEV_DIR=<lane>/tools/dmb/target` keeps it in the
+lane's own target, where its incremental state is not evicted (the default private target is under `E:/fluff-cache/dmb-dev`, capped at
+4 GB for all checkouts). A committed tree always builds and publishes `release`, whatever `DMBC_PROFILE` says.
+
+Measured 2026-11-28 on the 5070 Ti machine, `CARGO_BUILD_JOBS=8`, below-normal priority, exclusive (no other build running):
+
+Rebuild after a one-line edit (a log string inside a function), `cargo build -p dmbc` wall time:
+
+| Edit in | `release` | `dev-fast` 1st / 2nd / 3rd |
+|---|---|---|
+| `crates/dmbc` (lib) | 5 min 7 s | 11.5 s / 10.4 s / 9.8 s |
+| `tools/analyze` | 5 min 37 s | 15.7 s / 15.4 s / 15.6 s |
+
+`release` is not incremental, so every release rebuild repeats the same work; dev-fast pays from the first rebuild after a dev-fast
+build of the same tree (its incremental cache is written by that build). From scratch: `release` 13 min 32 s, `dev-fast` 6 min 2 s
+(not exclusive). Target directory: `release` 2.0 GB, `dev-fast` 2.9 GB (1.5 GB of it incremental state).
+
+Where a release rebuild goes (`cargo build --timings`): after a dmbc edit, the `dmbc` library front end 96 s, then the `dmbc` binary
+208 s (thin-LTO code generation of the whole program and the link; the libraries emit only bitcode, so this step is the program's code
+generation), `dmbd` 5 s. After an analyzer edit: `analyze-core` front end 59 s, `dmbc` library front end 76 s (it depends on
+`analyze-core`, so it is checked again), `dmbc` binary 201 s. In dev-fast the same edits cost: `dmbc` 7-8 s (front end 5-6 s,
+code generation 2 s), `analyze-core` 6.5 s, the link 2-2.4 s. Splitting crates would not pay: under release the 200 s whole-program
+code generation stays whatever the crate graph is (a split saves at most part of the 60-100 s front end of the untouched half, about
+a fifth of the rebuild); under dev-fast the whole rebuild is 10-16 s and a split could save a few seconds of front end.
+
+The dev-fast binary is slower: compiling `fluffstation.dme` through a private daemon (`build.sh dm`, interleaved runs), a full cold
+compile took 111-112 s of daemon CPU with release and 143-148 s with dev-fast (wall 52-85 s against 71-80 s: too noisy to rank); a
+body edit 13.6-17.9 s CPU (5.8-6.5 s wall) against 20.4-23.1 s CPU (7.4 s wall); a no-change compile 3.3 s against 4.0 s. About 30%
+more CPU: use dev-fast to iterate, release for every number you report.
 
 ## Preserved compiler reference
 
@@ -109,13 +154,13 @@ From the repository root:
 ```powershell
 python tools/dmb/check_source_shape.py
 cargo test --manifest-path tools/dmb/Cargo.toml -p byond-dmb -p dmb-opendream
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-info deepquarry.rsc
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-copy deepquarry.rsc copied.rsc
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- dmb-info deepquarry.dmb
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- dmb-copy deepquarry.dmb copied.dmb
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- pair-info deepquarry.dmb deepquarry.rsc
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- opcode-audit deepquarry.dmb
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-id-audit deepquarry.rsc
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-info fluffstation.rsc
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-copy fluffstation.rsc copied.rsc
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- dmb-info fluffstation.dmb
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- dmb-copy fluffstation.dmb copied.dmb
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- pair-info fluffstation.dmb fluffstation.rsc
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- opcode-audit fluffstation.dmb
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- rsc-id-audit fluffstation.rsc
 ```
 
 The source fixture in `fixtures/v516_builtins.dme` can be compiled with
@@ -129,7 +174,7 @@ opcode names and operand shapes were derived from compiler output.
 `fixtures/hidden_initializer.dme` shows runtime initialized variable markers;
 and `fixtures/movement_mode.dme` exercises the optional header word.
 
-The original local BYOND 516 `deepquarry.rsc` sample has 3,911 named entries and 347 opaque
+The original local BYOND 516 `fluffstation.rsc` sample has 3,911 named entries and 347 opaque
 entries. The `rsc-copy` output was SHA-256 identical to the 247,868,564-byte
 input. This verifies lossless parsing and serialization of the outer archive,
 including preservation of invalid entries. The BYOND 516 DMB also rewrites
@@ -226,11 +271,11 @@ lists, branches, calls, inheritance, a map with an object override, and a file
 asset. All seven translated DMB/RSC pairs produced the expected startup log
 lines in bounded DreamDaemon 516.1687 checks on 2026-09-26. The OpenDream JSON
 loader parses real compiler output, and the DMB/RSC reader/writer round-trips
-the two DeepQuarry builds byte for byte. These checks cover the constructs in
+the two FluffStation builds byte for byte. These checks cover the constructs in
 the fixtures; they do not prove general semantic equivalence. The translator
 retains explicit errors for unproved OpenDream bytecode and constant forms.
 Native probes identify the header fields observed in these builds. The historical
-translated DeepQuarry export passed lowering for all 59,982 procedures. Its complete
+translated FluffStation export passed lowering for all 59,982 procedures. Its complete
 DMB/RSC emission passed reference, instruction and branch audits. That historical
 package gate passed 564 tests (453 core), including the
 wide-string-ID regression. Resource registration order matches all 3,856
@@ -276,7 +321,7 @@ files. This retains case, dot segments, and slash/backslash aliases without
 using an external physical path as the archive name. Identical payloads share
 one DMB resource reference while the RSC retains every authored name. Native runtime resource identity is the content CRC alone: even aliases with different file extensions share the first resource reference and its kind, while each RSC entry retains its own extension kind.
 The preprocessor honors `#pragma multiple`, which restores the nine
-DeepQuarry turfpack classes absent from stock OpenDream JSON; absolute argument
+FluffStation turfpack classes absent from stock OpenDream JSON; absolute argument
 paths also create implicit class entries, including `/datum/disease/advance/A`.
 The
 exporter also writes the interface path with `/` separators so its resource
@@ -314,12 +359,12 @@ OpenDream's warnings and is translated by the DMB writer. The counted warning
 families are in [`doc/audits/OPENDREAM_WARNING_AUDIT.md`](doc/audits/OPENDREAM_WARNING_AUDIT.md).
 
 With generated icons available, a temporary diagnostic manifest can produce
-full DeepQuarry JSON without changing game source:
+full FluffStation JSON without changing game source:
 
 ```powershell
-& tools/dmb/scripts/compile-deepquarry-opendream.ps1 `
+& tools/dmb/scripts/compile-fluffstation-opendream.ps1 `
     -Compiler C:\path\to\OpenDream\bin\DMCompiler\DMCompiler.exe `
-    -OutputJson D:\opendream-diagnostic\deepquarry-diagnostic.json `
+    -OutputJson D:\opendream-diagnostic\fluffstation-diagnostic.json `
     -ScratchRoot D:\opendream-diagnostic
 ```
 
@@ -372,7 +417,7 @@ bytecode lowering, and cross-table references without reading or compressing
 resource payloads. It writes no DMB/RSC files:
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-diagnostic `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-diagnostic `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root
 ```
@@ -385,7 +430,7 @@ When the full diagnostic stops at the first unsupported procedure,
 first lowering error. It writes no output files:
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-lowering-audit `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-lowering-audit `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root --examples=10
 ```
@@ -410,11 +455,11 @@ Add `--semantic-values` to either command to compare objects within each map
 cell regardless of their storage order and to compare straight-line constant
 instance overrides by final field value. Initializers with calls, branches, or
 reads still require exact bytecode parity.
-With the pinned exporter patch, the full DeepQuarry map passes this semantic
+With the pinned exporter patch, the full FluffStation map passes this semantic
 comparison against its native BYOND 516 DMB.
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-map-audit `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-map-audit `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root `
     C:\path\to\reference.dmb
@@ -433,12 +478,12 @@ and stops the process it started:
 
 ## Documents
 
-Current: [STATUS.md](STATUS.md) (state, numbers, lanes), [DESIGN.md](DESIGN.md) (binding design and
+Current: [STATUS.md](STATUS.md) (state and how it is tested), [DESIGN.md](DESIGN.md) (design and
 decision record), contract files [PREPROCESS.md](PREPROCESS.md), [LINK.md](LINK.md),
-[PUBLISH.md](PUBLISH.md), [QUERY.md](QUERY.md), [PARALLEL.md](PARALLEL.md),
-[PERFORMANCE.md](PERFORMANCE.md), and the format notes [FORMAT.md](FORMAT.md),
+[PUBLISH.md](PUBLISH.md), [PARALLEL.md](PARALLEL.md), and the format notes [FORMAT.md](FORMAT.md),
 [RSC_TIMESTAMPS.md](RSC_TIMESTAMPS.md), [RESOURCE_FILENAME_ENCODING.md](RESOURCE_FILENAME_ENCODING.md),
 [HUB_PASSWORD_FORMAT.md](HUB_PASSWORD_FORMAT.md), [CLIENT_HEADER_PROBES.md](CLIENT_HEADER_PROBES.md),
 [OPENDREAM_OPCODE_MATRIX.md](OPENDREAM_OPCODE_MATRIX.md). Translator-era notes live beside the
-translator in `crates/dmb-opendream/doc/`. Superseded plans, the pre-2026-10-12 status log and the
-7 October review are in `archive/`.
+translator in `crates/dmb-opendream/doc/`. Superseded plans, the pre-2026-10-12 status log, the
+7 October review, the 1 October prototype's measurements (`archive/PERFORMANCE_prototype_20261001.md`)
+and the removed semantic query export's contract (`archive/QUERY_semantic_export.md`) are in `archive/`.

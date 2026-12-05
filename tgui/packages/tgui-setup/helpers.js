@@ -34,6 +34,68 @@
   // Backwards compatibility
   window.__windowId__ = Byond.windowId;
 
+  // Page lifecycle breadcrumbs. The bundle reports them (tgui/errors.ts) once it can; a failure
+  // report carries the latest, so a page that never got that far still says where it stopped.
+  const MAX_CRUMBS = 60;
+  Byond.crumbs = [];
+  Byond.crumb = function (stage, detail) {
+    Byond.crumbs.push({
+      stage: stage,
+      at: Math.round(window.performance ? performance.now() : 0),
+      detail: detail,
+      sent: false,
+    });
+    if (Byond.crumbs.length > MAX_CRUMBS) {
+      Byond.crumbs.shift();
+    }
+  };
+  Byond.crumb('script-start', 'readyState=' + document.readyState);
+  document.addEventListener('DOMContentLoaded', function () {
+    Byond.crumb('dom-content-loaded');
+  });
+
+  // Early lifecycle report, from the page's own setup script: the bundle's reporter (tgui/errors.ts) can only speak once the bundle has
+  // run, so a bundle that never ran left no trace at all. These go to the server's tgui log as plain `log` messages (ns "lifecycle"):
+  // script start, DOMContentLoaded, and, if the bundle has not started by then, a line saying so with the page's trail.
+  const crumbText = function () {
+    return Byond.crumbs
+      .slice(-12)
+      .map(function (c) {
+        return c.stage + '@' + c.at + (c.detail ? '(' + c.detail + ')' : '');
+      })
+      .join(' ');
+  };
+  const reportEarly = function (what) {
+    try {
+      Byond.sendMessage({
+        type: 'log',
+        ns: 'lifecycle',
+        message: what + ' | ' + crumbText(),
+      });
+    } catch (e) {
+      // The reporter must never be what breaks the page.
+    }
+  };
+  Byond.reportEarly = reportEarly;
+  const bundleStarted = function () {
+    return Byond.crumbs.some(function (c) {
+      return c.stage === 'bundle-start';
+    });
+  };
+  setTimeout(function () {
+    reportEarly('script-start');
+  }, 0);
+  document.addEventListener('DOMContentLoaded', function () {
+    reportEarly('dom-content-loaded');
+  });
+  [4000, 12000].forEach(function (wait) {
+    setTimeout(function () {
+      if (!bundleStarted()) {
+        reportEarly('bundle-not-started after ' + wait + 'ms');
+      }
+    }, wait);
+  });
+
   // Trident engine version
   Byond.TRIDENT = (function () {
     const groups = navigator.userAgent.match(/Trident\/(\d+).+?;/i);
@@ -73,6 +135,42 @@
     return value;
   };
 
+  // A `byond://` call is a navigation. Navigations started in the same task replace one another (only the last
+  // one survives), so a page that sends several messages in one go (its startup reports, the replies to a burst of
+  // server messages) lost all but one, or all of them when a winget/winset came last. Calls therefore leave one per
+  // task: the first at once, the others MIN_CALL_GAP_MS after the one before, in the order they were made.
+  const MIN_CALL_GAP_MS = 4;
+  const pendingNavigations = [];
+  let lastNavigationAt = -MIN_CALL_GAP_MS;
+  let navigationTimer = null;
+  const clockNow = function () {
+    return window.performance ? performance.now() : Date.now();
+  };
+  // The one place the page navigates to BYOND (replaceable: a test records what would be sent).
+  Byond.navigate = function (href) {
+    location.href = href;
+  };
+  const drainNavigations = function () {
+    navigationTimer = null;
+    const wait = lastNavigationAt + MIN_CALL_GAP_MS - clockNow();
+    if (wait > 0) {
+      navigationTimer = setTimeout(drainNavigations, wait);
+      return;
+    }
+    const href = pendingNavigations.shift();
+    lastNavigationAt = clockNow();
+    Byond.navigate(href);
+    if (pendingNavigations.length) {
+      navigationTimer = setTimeout(drainNavigations, MIN_CALL_GAP_MS);
+    }
+  };
+  const paceNavigation = function (href) {
+    pendingNavigations.push(href);
+    if (navigationTimer === null) {
+      drainNavigations();
+    }
+  };
+
   // Makes a BYOND call.
   // See: https://secure.byond.com/docs/ref/skinparams.html
   Byond.call = function (path, params) {
@@ -106,7 +204,7 @@
 
     // Perform a standard call via location.href
     if (url.length < 2048) {
-      location.href = `byond://${url}`;
+      paceNavigation(`byond://${url}`);
       return;
     }
     // Send an HTTP request to DreamSeeker's HTTP server.
@@ -281,6 +379,57 @@
     ref.parentNode.insertBefore(node, ref.nextSibling);
   };
 
+  // Sync assets asked for while the document is still parsing wait here, in the order asked for.
+  // DOMContentLoaded is not reliable in the 516 WebView2 (a byond:// navigation made while parsing
+  // can abort the document before it fires), so the release has several triggers and runs once:
+  // DOMContentLoaded, readystatechange, #react-root having been parsed (polled), an explicit call
+  // from the end of the page body, and a timeout.
+  const HELD_POLL_MS = 50;
+  const HELD_TIMEOUT_MS = 1500;
+  const heldNodes = [];
+  let heldReleased = false;
+  let heldArmed = false;
+  Byond.releaseHeldAssets = function (reason) {
+    if (heldReleased) {
+      return;
+    }
+    heldReleased = true;
+    Byond.crumb('assets-released', reason + ' n=' + heldNodes.length);
+    while (heldNodes.length) {
+      injectNode(heldNodes.shift());
+    }
+  };
+  const armHeldRelease = function () {
+    if (heldArmed) {
+      return;
+    }
+    heldArmed = true;
+    const started = Date.now();
+    document.addEventListener('DOMContentLoaded', function () {
+      Byond.releaseHeldAssets('dom-content-loaded');
+    });
+    document.addEventListener('readystatechange', function () {
+      if (document.readyState !== 'loading') {
+        Byond.releaseHeldAssets('readystatechange');
+      }
+    });
+    const poll = function () {
+      if (heldReleased) {
+        return;
+      }
+      if (document.getElementById('react-root')) {
+        Byond.releaseHeldAssets('react-root');
+        return;
+      }
+      if (Date.now() - started >= HELD_TIMEOUT_MS) {
+        Byond.releaseHeldAssets('timeout');
+        return;
+      }
+      setTimeout(poll, HELD_POLL_MS);
+    };
+    setTimeout(poll, HELD_POLL_MS);
+  };
+
   const loadAsset = function (options) {
     const url = options.url;
     const type = options.type;
@@ -292,20 +441,23 @@
     loadedAssetByUrl[url] = options;
     // Generic retry function
     const retry = function () {
-      if (attempt >= RETRY_ATTEMPTS) {
-        let errorMessage = `Error: Failed to load the asset '${url}' after several attempts.`;
-        if (type === 'css') {
-          errorMessage += `\nStylesheet was either not found, or you're trying to load an empty stylesheet that has no CSS rules in it.`;
-        }
-        throw new Error(errorMessage);
+      // The asset may still be on its way (browse_rsc at join), so loading never gives up;
+      // one log line tells the server when it has not arrived after several attempts
+      // (a webroot helper that is not running looks exactly like this from the page).
+      if (attempt === RETRY_ATTEMPTS) {
+        Byond.sendMessage({
+          type: 'log',
+          message: `tgui_error: asset '${url}' failed to load after ${attempt} attempts; still retrying.`,
+        });
       }
       setTimeout(
         () => {
           loadedAssetByUrl[url] = null;
-          options.attempt += 1;
+          options.attempt = attempt + 1;
           loadAsset(options);
         },
-        RETRY_WAIT_INITIAL + attempt * RETRY_WAIT_INCREMENT
+        RETRY_WAIT_INITIAL +
+          Math.min(attempt, RETRY_ATTEMPTS) * RETRY_WAIT_INCREMENT
       );
     };
     // JS specific code
@@ -314,17 +466,25 @@
       node.type = 'text/javascript';
       node.crossOrigin = 'anonymous';
       node.src = url;
-      if (sync) {
-        node.defer = true;
-      } else {
-        node.async = true;
-      }
+      // Dynamic scripts keep their insertion order only with async switched off.
+      node.async = !sync;
       node.onerror = function () {
         node.onerror = null;
         node.parentNode.removeChild(node);
         node = null;
         retry();
       };
+      // A script added from script is async whatever `defer` says: it runs the moment it
+      // arrives, and from the cache that can be before the parser has reached the page's
+      // root element, so the bundle found no #react-root and mounted nothing. A sync asset
+      // waits for the parsed document, and the sync ones still run in the order they were
+      // asked for.
+      if (sync && !heldReleased && document.readyState === 'loading') {
+        Byond.crumb('asset-held', url.slice(-40));
+        heldNodes.push(node);
+        armHeldRelease();
+        return;
+      }
       injectNode(node);
       return;
     }

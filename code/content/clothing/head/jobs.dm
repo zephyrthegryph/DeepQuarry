@@ -1,18 +1,5 @@
 
 //Bartender
-/obj/item/clothing/head/chefhat
-	name = "chef's hat"
-	desc = "It's a hat used by chefs to keep hair out of your food. Judging by the food in the mess, they don't work."
-	icon_state = "chefhat"
-
-/obj/item/clothing/head/hairnet
-	name = "hairnet"
-	desc = "A hairnet used to keep the hair out of the way and out of the food."
-	icon_state = "hairnet"
-	sprite_sheets = list(
-		SPECIES_TAJARAN = 'icons/inventory/head/mob_tajaran.dmi'
-		)
-
 //Captain
 /obj/item/clothing/head/caphat
 	name = "site manager's hat"
@@ -168,10 +155,10 @@ CAPABILITIES(/obj/item/clothing/head/helmet/dermal)
 	desc = "A specially designed fedora that is woven with protective fibers. It also makes you look cool."
 	icon_state = "fedora_brown"
 	item_state_slots = list(slot_r_hand_str = "detective", slot_l_hand_str = "detective")
-	armor_spec = "melee=10;bullet=10;laser=15;energy=10"
 	valid_accessory_slots = null
 
 CAPABILITIES(/obj/item/clothing/head/det)
+	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=15;energy=10"))
 	configure(obj_rules(show_examine = FALSE))
 	suit_storage(list(POCKET_SLEUTH))
 	configure(item_protection(siemens = 0.9))
@@ -303,11 +290,6 @@ CAPABILITIES(/obj/item/clothing/head/surgery)
 	name = "quartermaster's beret"
 	desc = "This headwear shows off your Cargonian leadership."
 	icon_state = "beretqm"
-
-/obj/item/clothing/head/mailman2
-	name = "mailman hat"
-	desc = "A hat used by the mailman to show who's the delivery person here."
-	icon_state = "mailman2"
 
 
 /obj/item/clothing/head/helmet/detective_alt

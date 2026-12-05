@@ -84,10 +84,12 @@ CAPABILITIES(/obj/structure/table)
 		then(PROC_REF(carpet_laid)), says(MSG(table/carpeted)))
 	op("uncarpet", tool(TOOL_CROWBAR), wait(0), label("Remove carpet"), when(nameof(carpeted)),
 		then(PROC_REF(carpet_lifted)), says(MSG(table/uncarpeted)))
-	op("flip", menu(), label("Flip table"), when(req(PROC_REF(is_flippable))),
+	// Alt + right click flips a standing table over (rotatable()'s gesture: GESTURE_ALT_RIGHT), and the same gesture on a flipped one puts it back:
+	// when(not(flipped)) / when(flipped) never hold at once, which the build's clash check reads as mutually exclusive.
+	op("flip", inputs(hand(), menu()), gesture(GESTURE_ALT_RIGHT), label("Flip table"), when(not(nameof(flipped))), when(req(PROC_REF(is_flippable))),
 		needs(req(PROC_REF(actor_can_flip)), req(PROC_REF(can_flip_away))),
 		then(PROC_REF(flip_over)), says(MSG(table/flipped)))
-	op("put_back", menu(), label("Put table back"), when(req(PROC_REF(is_flipped_up))),
+	op("put_back", inputs(hand(), menu()), gesture(GESTURE_ALT_RIGHT), label("Put table back"), when(nameof(flipped)), when(req(PROC_REF(is_flipped_up))),
 		needs(req(PROC_REF(actor_can_flip)), req(PROC_REF(can_put_back))),
 		then(PROC_REF(put_back)), says(MSG(table/put_back)))
 	extend("flip", needs(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(table/hands_busy))))
@@ -194,18 +196,18 @@ CAPABILITIES(/obj/structure/table)
 
 /// The strength of the table follows what it is made of.
 /obj/structure/table/proc/update_material()
-	var/old_max = max_integrity
+	// The damage taken so far, read before the maximum changes: an intact table reports its maximum, so reading it after would count the new maximum twice.
+	var/damage = max_integrity - get_integrity()
 	if(!material())
 		set_max_integrity(10)
 	else
-		set_max_integrity(material().integrity / 2)
+		set_max_integrity(material().toughness * MATERIAL_HP_PER_TOUGHNESS / 2)
 
 		if(reinforced())
-			set_max_integrity(max_integrity + (reinforced().integrity / 2))
+			set_max_integrity(max_integrity + (reinforced().toughness * MATERIAL_HP_PER_TOUGHNESS / 2))
 
-	// Preserve absolute damage accrued so far when the max changes (mirrors the old
-	// `health += maxhealth - old_maxhealth` behaviour).
-	update_integrity(get_integrity() + (max_integrity - old_max))
+	// Preserve absolute damage accrued so far when the max changes.
+	update_integrity(max_integrity - damage)
 
 /obj/structure/table/proc/update_desc()
 	if(material())

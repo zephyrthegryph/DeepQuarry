@@ -286,6 +286,7 @@ fn encoded_record_requires_current_source_digest_and_retains_encoded_bytes() {
             named: named.into(),
         },
         source_digest: Sha256::digest(b"source").into(),
+        consumed: Default::default(),
     }];
     let policy = CapturePolicy::default();
     let source = expanded("/proc/p()\n    return 'picture.png'\n");
@@ -404,4 +405,51 @@ fn piecewise_literal_discovery_equals_the_whole_text_scan() {
     let whole_error = format!("{:?}", discover_literals(broken).unwrap_err());
     let piece_error = format!("{:?}", discover_literals_in_pieces(broken, &[split]).unwrap_err());
     assert_eq!(whole_error, piece_error);
+}
+/// A skin is read as text: its payload is the decoded text (LF line breaks), and the record says so. Capture binds it to
+/// the file by decoding the captured bytes the same way, so a CRLF checkout's skin is its current source, while a record
+/// of other text, or one that claims to be the file's bytes, is not.
+#[test]
+fn a_decoded_text_record_is_bound_to_the_crlf_bytes_it_was_decoded_from() {
+    let crlf = b"window \"main\"\r\n\telem \"main\"\r\n\t\ttype = MAIN\r\n";
+    let text = dm_preprocess::decode_source_bytes(crlf);
+    assert!(!text.contains('\r'));
+    let provider = memory(&[("game/skin.dmf", crlf)]);
+    let policy = crate::encoding::byond516_raw_policy();
+    let request = ResourceRequest {
+        archive_name: "skin.dmf".into(),
+        disk_path: PathBuf::from("game/skin.dmf"),
+    };
+    let source = expanded("/proc/p()\n    return 0\n");
+    let capture = |encoded: &[EncodedResourceInput]| {
+        capture_expanded(
+            &plan(),
+            &source,
+            CaptureConfig {
+                policy: &policy,
+                encoded,
+                additional: std::slice::from_ref(&request),
+            },
+            &provider,
+        )
+    };
+    let decoded = crate::encoding::encode_decoded_text(request.clone(), &text, &policy).unwrap();
+    let captured = capture(std::slice::from_ref(&decoded)).unwrap();
+    assert_eq!(captured.resources.inputs[0].named.asset_bytes().unwrap(), text.as_bytes(), "the payload is the decoded text");
+    // The same text recorded as if it were the file's bytes does not describe this CRLF file.
+    let as_bytes = crate::encoding::encode_raw(request.clone(), text.as_bytes(), &policy).unwrap();
+    assert!(matches!(capture(std::slice::from_ref(&as_bytes)), Err(CaptureError::Invalid(_))));
+    // Text decoded from another file does not either.
+    let other = crate::encoding::encode_decoded_text(request.clone(), "window \"other\"\n", &policy).unwrap();
+    assert!(matches!(capture(std::slice::from_ref(&other)), Err(CaptureError::Invalid(_))));
+    // An LF checkout of the same skin is bound to the same record and gives the same payload.
+    let lf = memory(&[("game/skin.dmf", text.as_bytes())]);
+    let again = capture_expanded(
+        &plan(),
+        &source,
+        CaptureConfig { policy: &policy, encoded: std::slice::from_ref(&decoded), additional: std::slice::from_ref(&request) },
+        &lf,
+    )
+    .unwrap();
+    assert_eq!(again.resources.inputs[0].named.asset_bytes().unwrap(), text.as_bytes());
 }

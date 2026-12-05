@@ -6,18 +6,14 @@
 // Target actions: run through the target's interactions.
 /// The default interaction. Left click.
 #define INPUT_ACTION_USE "use"
-/// The secondary interaction. Alt-click, and right-click when bound.
+/// The secondary interaction. Alt-click, and a plain right click when the player binds it so.
 #define INPUT_ACTION_ALTERNATE "alternate"
 /// Alt plus right-click: the secondary alternate interaction.
 #define INPUT_ACTION_ALTERNATE_SECONDARY "alternate_secondary"
-/// List every interaction, with availability and reasons: the interaction menu (code/datums/interactions/menu.dm).
-#define INPUT_ACTION_MENU "menu"
 /// Examine. Shift-click.
 #define INPUT_ACTION_INSPECT "inspect"
 /// Move or transfer one thing onto another. Drag and drop.
-#define INPUT_ACTION_DRAG "drag"
 /// Use the held item on itself. Z, or clicking the held item.
-#define INPUT_ACTION_SELF_USE "self_use"
 /// Ctrl+shift click: the quick interaction (AI door bolts and the like).
 #define INPUT_ACTION_QUICK "quick"
 /// Alt+shift click: open the target's inventory (loot) panel.
@@ -32,13 +28,8 @@
 #define INPUT_ACTION_SWAP_HANDS "swap_hands"
 /// Ctrl+middle click: admins tag the datum, everyone else pulls.
 #define INPUT_ACTION_TAG "tag"
-#define INPUT_ACTION_THROW "throw"
-#define INPUT_ACTION_RESIST "resist"
-#define INPUT_ACTION_REST "rest"
-#define INPUT_ACTION_COMBAT_MODE "combat_mode"
-#define INPUT_ACTION_MOVE "move"
 
-/// The click is swallowed (the extra mouse buttons).
+/// The click is swallowed (the extra mouse buttons, and by default a plain right click on what no right click of its own answers: input_right_click()).
 #define INPUT_ACTION_NONE "none"
 /// Click-table marker: use whatever the player bound right-click to.
 #define INPUT_ACTION_RIGHT_CLICK_BINDING "right_click_binding"
@@ -58,8 +49,9 @@
 
 #define INTERACTION_CATEGORIES list(INTERACTION_CAT_TOGGLE, INTERACTION_CAT_OPEN, INTERACTION_CAT_EJECT, INTERACTION_CAT_INSERT, INTERACTION_CAT_LOCK, INTERACTION_CAT_CONFIGURE, INTERACTION_CAT_REPAIR, INTERACTION_CAT_MAINTAIN, INTERACTION_CAT_ATTACK)
 
-/// What right-click can be bound to: the interaction menu, or the Alternate action.
-#define RIGHT_CLICK_BINDINGS list(INPUT_ACTION_MENU, INPUT_ACTION_ALTERNATE)
+/// What a plain right click can be bound to: nothing (the default), or the Alternate action. Either way a container's own right click opens it first
+/// (atom/proc/input_right_click(), the inbox). The right-click interaction popup is gone (2026-12): its ops are the Inspect tab's actions.
+#define RIGHT_CLICK_BINDINGS list(INPUT_ACTION_NONE, INPUT_ACTION_ALTERNATE)
 
 // Keybinding profiles: which default set a mob gets.
 #define KEYBIND_PROFILE_DEFAULT "default"
@@ -79,10 +71,20 @@
 #define KEYBIND_CAT_ADMIN "Admin"
 #define KEYBIND_CAT_ABILITIES "Abilities"
 
+// What one press of the Escape key (the escape_menu binding) did (code/content/client/escape_menu.dm).
+/// It cancelled a mode the player was in (aiming, throw mode, an admin placement mode).
+#define ESCAPE_CANCELLED "cancelled"
+/// It opened the escape menu.
+#define ESCAPE_MENU_OPENED "opened"
+/// It closed the escape menu.
+#define ESCAPE_MENU_CLOSED "closed"
+/// The keybinding id of the Escape key's row.
+#define ESCAPE_MENU_BINDING "escape_menu"
+
 /// The one skin macro set every client uses; bindings are added to it with winset.
 #define KEYBIND_MACRO_SET "default"
 /// Prefix of the macro elements created per client.
-#define KEYBIND_MACRO_PREFIX "dqkb"
+#define KEYBIND_MACRO_PREFIX "kb"
 /// Longest key name a player can bind (e.g. "CTRL+SHIFT+NUMPAD8+REP").
 #define KEYBIND_MAX_KEY_LENGTH 32
 /// Most keys one binding can hold.
@@ -90,6 +92,8 @@
 
 /// Minimum time between two hover updates for one client.
 #define INPUT_HOVER_THROTTLE (0.2 SECONDS)
+/// How long the mouse rests on an inventory item before its name tooltip opens.
+#define ITEM_TOOLTIP_DELAY (0.2 SECONDS)
 
 /// The singleton capability adapter of a type, e.g. INPUT_ADAPTER(telekinesis).
 #define INPUT_ADAPTER(adapter_name) (GLOB.input_adapters[/datum/input_adapter/##adapter_name])

@@ -1,7 +1,7 @@
 // Material behaviours — the working implementation.
 //
 // A material's three active behaviours (luminescence, radioactivity, toxicity)
-// are plain numeric magnitudes on /datum/material (see material.dm). This file
+// are traits of /datum/material (see material.dm). This file
 // owns: the read API, the item-side application, and the component that actually
 // makes the behaviour happen. It replaces the earlier half-wired component layer
 // (which only carried magnitudes and never irradiated/poisoned anything). The old
@@ -11,27 +11,27 @@
 // Canonical accessors; structural readers (walls, girders, doors, fuel) go
 // through these so the storage can change without touching every site.
 
-/proc/dq_material_luminescence(datum/material/M)
-	return M ? M.luminescence : 0
+/proc/material_luminescence(datum/material/M)
+	return M ? M.trait(MT_LUMINESCENT) : 0
 
-/proc/dq_material_radioactivity(datum/material/M)
-	return M ? M.radioactivity : 0
+/proc/material_radioactivity(datum/material/M)
+	return M ? M.trait(MT_RADIOACTIVE) : 0
 
-/proc/dq_material_toxicity(datum/material/M)
-	return M ? M.toxicity : 0
+/proc/material_toxicity(datum/material/M)
+	return M ? M.trait(MT_TOXIC) : 0
 
 // ---- Item application ------------------------------------------------------
 // Called from each material item's set_material once the material is assigned.
 // Configures the item's emissions (light now; rad/tox while carried).
 
-/datum/material/proc/dq_apply_material_behaviors(obj/item/I)
+/datum/material/proc/apply_material_behaviors(obj/item/I)
 	if(!I)
 		return
 	// Geometry-specific consumers can override thickness; ordinary fabricated
 	// items use a five-millimeter representative path through their material.
 	I.set_rad_insulation(radiation_transmission(5))
-	I.configure_material_behaviors(luminescence, radioactivity, toxicity, icon_colour)
-	dq_apply_material_responses(I)
+	I.configure_material_behaviors(trait(MT_LUMINESCENT), trait(MT_RADIOACTIVE), trait(MT_TOXIC), icon_colour)
+	apply_material_responses(I)
 
 // ---- The emission behaviour ------------------------------------------------
 //. The magnitudes live on the item;
@@ -49,17 +49,20 @@ CAPABILITY_TYPE(material_emission, CAP_MATERIAL_EMISSION, /datum/capability/mate
 	I.material_emission_step()
 
 /obj/item/proc/configure_material_behaviors(_lum = 0, _rad = 0, _tox = 0, colour = null)
-	var/old_luminescence = sparse_get_or(src, mat_luminescence, 0)
-	sparse_set(src, mat_luminescence, _lum)
-	sparse_set(src, mat_radioactivity, _rad)
-	sparse_set(src, mat_toxicity, _tox)
-	if(sparse_get_or(src, mat_luminescence, 0) > 0)
-		var/range = clamp(sparse_get_or(src, mat_luminescence, 0) / 20, 0.5, 4)
-		var/power = clamp(sparse_get_or(src, mat_luminescence, 0) / 30, 0.3, 2)
+	var/old_luminescence = STATE_PEEK(src, item_material, mat_luminescence)
+	// A material that glows, irradiates and poisons nothing, on an item that never did: nothing to write, light or grant or revoke.
+	if(!_lum && !_rad && !_tox && !old_luminescence && !STATE_PEEK(src, item_material, mat_radioactivity) && !STATE_PEEK(src, item_material, mat_toxicity))
+		return
+	STATE_SET(src, item_material, mat_luminescence, _lum)
+	STATE_SET(src, item_material, mat_radioactivity, _rad)
+	STATE_SET(src, item_material, mat_toxicity, _tox)
+	if(STATE_PEEK(src, item_material, mat_luminescence) > 0)
+		var/range = clamp(STATE_PEEK(src, item_material, mat_luminescence) / 20, 0.5, 4)
+		var/power = clamp(STATE_PEEK(src, item_material, mat_luminescence) / 30, 0.3, 2)
 		set_glow(src, GLOW(range, power, colour))
 	else if(old_luminescence > 0)
 		set_glow(src, GLOW(0, null, null))
-	if(sparse_get_or(src, mat_radioactivity, 0) > 0 || sparse_get_or(src, mat_toxicity, 0) > 0)
+	if(STATE_PEEK(src, item_material, mat_radioactivity) > 0 || STATE_PEEK(src, item_material, mat_toxicity) > 0)
 		grant(src, /datum/capability/material_emission, src)
 	else
 		revoke(src, /datum/capability/material_emission, src)
@@ -72,18 +75,18 @@ CAPABILITY_TYPE(material_emission, CAP_MATERIAL_EMISSION, /datum/capability/mate
 	var/obj/item/I = src
 	if(QDELETED(I))
 		return
-	if(sparse_get_or(src, mat_radioactivity, 0) > 0)
+	if(STATE_PEEK(src, item_material, mat_radioactivity) > 0)
 		radiation_pulse(
 			I,
 			max_range = 3,
 			threshold = RAD_LIGHT_INSULATION,
-			chance = round(sparse_get_or(src, mat_radioactivity, 0) * 0.5, 1),
+			chance = round(STATE_PEEK(src, item_material, mat_radioactivity) * 0.5, 1),
 			minimum_exposure_time = URANIUM_RADIATION_MINIMUM_EXPOSURE_TIME,
-			strength = sparse_get_or(src, mat_radioactivity, 0),
+			strength = STATE_PEEK(src, item_material, mat_radioactivity),
 		)
-	if(sparse_get_or(src, mat_toxicity, 0) > 0)
+	if(STATE_PEEK(src, item_material, mat_toxicity) > 0)
 		// Sub-lethal but real, only while held bare in hand (loc is the mob). Dose is
 		// per fixed 2 s tick; deliberately not scaled by dt.
 		var/mob/living/carbon/human/H = I.loc
 		if(istype(H))
-			H.injure(INJURY_TOXIN, sparse_get_or(src, mat_toxicity, 0) * 0.01, null, I, 0, null, INJURE_SILENT)
+			H.injure(INJURY_TOXIN, STATE_PEEK(src, item_material, mat_toxicity) * 0.01, null, I, 0, null, INJURE_SILENT)

@@ -10,9 +10,6 @@
 
 //Hide us from anyone who would do us harm.
 /mob/proc/changeling_visible_camouflage()
-	set category = VERB_CAT_CHANGELING
-	set name = "Visible Camouflage (10)"
-	set desc = "Turns yourself almost invisible, as long as you move slowly."
 	var/datum/changeling/changeling = changeling_power(0,0,100,CONSCIOUS)
 	if(!changeling)
 		return
@@ -20,8 +17,8 @@
 	if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 
-		if(dq_get_cloaked(changeling))
-			dq_set_cloaked(changeling, FALSE)
+		if(get_cloaked(changeling))
+			assign_cloaked(changeling, FALSE)
 			return TRUE
 		if(H.has_body_effect(/datum/body_effect/changeling_camouflage)) //If they double-clicked the button while invis.
 			to_chat(H, span_warning("We are already camouflaged!"))
@@ -35,7 +32,7 @@
 		changeling.chem_charges -= 10
 
 		to_chat(H, span_notice("We vanish from sight, and will remain hidden, so long as we move carefully."))
-		dq_set_cloaked(changeling, TRUE)
+		assign_cloaked(changeling, TRUE)
 		if(changeling.recursive_enhancement)
 			to_chat(src, span_notice("We may move at our normal speed while hidden."))
 			H.apply_body_effect(/datum/body_effect/changeling_camouflage/recursive, 0)
@@ -73,13 +70,13 @@
 		MSG_OTHERS(span_warning("%U% suddenly fades in, seemingly from nowhere!")))
 	L.set_m_intent(I_RUN)
 	if(comp)
-		dq_set_cloaked(comp, FALSE)
+		assign_cloaked(comp, FALSE)
 		comp.chem_recharge_rate = L.body_effect_state(type) || 0
 
 /datum/body_effect/changeling_camouflage/on_tick(mob/living/L)
 	var/datum/changeling/comp = L.get_changeling_state()
 	// Moving too fast, losing the cloak, being dead, unconscious or stunned uncloaks you.
-	if(!comp || (L.m_intent != I_WALK && must_walk) || !dq_get_cloaked(comp) || L.stat || L.incapacitated(INCAPACITATION_DISABLED))
+	if(!comp || (L.m_intent != I_WALK && must_walk) || !get_cloaked(comp) || L.stat || L.incapacitated(INCAPACITATION_DISABLED))
 		L.end_body_effect(type, TRUE)
 		return
 	if(comp.chem_recharge_rate != 0) //Without this, there is an exploit that can be done, if one buys engorged chem sacks while cloaked.

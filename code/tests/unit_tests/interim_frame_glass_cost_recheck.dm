@@ -1,13 +1,13 @@
 /// The real delayed glass-panel construction rechecks a shrinking held stack before paying its two-sheet cost.
-/datum/unit_test/om/interim_frame_glass_cost_recheck
-	parent_type = /datum/unit_test/dq_round3_frame_construction
+/datum/unit_test/engine/interim_frame_glass_cost_recheck
+	parent_type = /datum/unit_test/round3_frame_construction
 
-/datum/unit_test/om/interim_frame_glass_cost_recheck/run_gate()
+/datum/unit_test/engine/interim_frame_glass_cost_recheck/run_gate()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	user.enable_godmode()
 	var/obj/structure/frame/computer/frame = allocate(/obj/structure/frame/computer, T)
-	var/obj/item/circuitboard/crew/board = allocate(/obj/item/circuitboard/crew, T)
+	var/obj/item/circuitboard/board = own(variant_new(VARIANT(/obj/item/circuitboard/crew), T))
 	var/obj/item/stack/cable_coil/cable = allocate(/obj/item/stack/cable_coil, T, 6)
 	var/obj/item/stack/material/glass/glass = allocate(/obj/item/stack/material/glass, T, 3)
 	TEST_ASSERT(frame.anchored, "the actual computer-frame subtype starts anchored")

@@ -12,7 +12,7 @@
 	var/split_amount = 5 // Amount of children we will normally have. Half of that for dead adult slimes. Is NOT carried across generations.
 	var/untamable = FALSE //Makes slime untamable via discipline.
 	var/untamable_inheirit = FALSE //Makes slime inheirit its untamability.
-	var/list/slime_mutation = list( // ALLOW(instance_list): c: interned per subtype by shared_type_list() in Initialize(), so instances share one list
+	var/list/slime_mutation = list( // ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
 		/mob/living/simple_mob/slime/xenobio/orange,
 		/mob/living/simple_mob/slime/xenobio/metal,
 		/mob/living/simple_mob/slime/xenobio/blue,
@@ -41,11 +41,6 @@
 		stop_consumption() // Unbuckle us from our victim.
 	..()
 
-//body lives in code/domains/ai/ports/slime_mob_overrides.dm where it
-// uses /datum/slime_state instead of the deleted ai_brain. Empty stub here so
-// any direct caller still finds the proc.
-/mob/living/simple_mob/slime/xenobio/proc/inherit_information(mob/living/simple_mob/slime/xenobio/predecessor)
-	return
 // TRUE while it is feeding on something.
 /mob/living/simple_mob/slime/xenobio
 	var/consuming = FALSE
@@ -123,10 +118,6 @@
 	name = "[slime_color] [is_adult ? "adult" : "baby"] [initial(name)] ([number])"
 	set_real_name(name)
 
-//body lives in code/domains/ai/ports/slime_mob_overrides.dm where it
-// reads /datum/slime_state instead of the deleted ai_holder.
-/mob/living/simple_mob/slime/xenobio/update_mood()
-	return
 
 /mob/living/simple_mob/slime/proc/update_allowed_vore_types(allowed, harmless)
 	if(harmless) // If we're harmless, we should always be able to be eaten.
@@ -137,16 +128,8 @@
 	vore_prefs.drop_vore = allowed
 	vore_prefs.throw_vore = allowed
 
-//enrage / relax / pacify bodies live in
-// code/domains/ai/ports/slime_mob_overrides.dm; they now drive slime_state.
-/mob/living/simple_mob/slime/xenobio/proc/enrage()
-	return
 
-/mob/living/simple_mob/slime/xenobio/proc/relax()
-	return
 
-/mob/living/simple_mob/slime/xenobio/proc/pacify()
-	return
 
 // These are verbs so that player slimes can evolve/split.
 /mob/living/simple_mob/slime/xenobio/proc/evolve_ready(datum/act/op/A)

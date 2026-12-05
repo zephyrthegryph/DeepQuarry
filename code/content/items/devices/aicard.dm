@@ -25,6 +25,7 @@ CAPABILITIES(/obj/item/aicard)
 	configure(item_worn(slots = SLOT_BELT))
 	op("view_ai", in_hand(), opens_ui())
 	interface("AICard", state = nameof(GLOB.tgui_inventory_state))
+	ui_shape(has_ai = bool(), name = schema_text(), integrity = num(), backup_capacitor = num(), radio = bool(), wireless = bool(), flushing = bool(), laws = list_of(schema_text()), has_laws = bool())
 	without("ui_open")
 	// Transferring an AI in: started by grab_ai() from the AI's own verb, the AI fixer and the rig module, which pass the AI.
 	op("grab_ai", ai(), takes("ai"), wait(10 SECONDS), then(PROC_REF(grab_ai_timed_done)))
@@ -35,7 +36,17 @@ CAPABILITIES(/obj/item/aicard)
 
 /// /obj/item/aicard's window data.
 /obj/item/aicard/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data = list(
+		"has_ai" = FALSE,
+		"name" = "",
+		"integrity" = 0,
+		"backup_capacitor" = 0,
+		"radio" = FALSE,
+		"wireless" = FALSE,
+		"flushing" = FALSE,
+		"laws" = list(),
+		"has_laws" = FALSE,
+	)
 
 	data["has_ai"] = carded_ai() != null
 	if(carded_ai())
@@ -44,7 +55,6 @@ CAPABILITIES(/obj/item/aicard)
 		data["backup_capacitor"] = carded_ai().backup_capacitor()
 		data["radio"] = !carded_ai().aiRadio.disabledAi
 		data["wireless"] = !carded_ai().control_disabled
-		data["operational"] = carded_ai().stat != DEAD
 		data["flushing"] = flush
 
 		var/list/laws = list()
@@ -106,11 +116,11 @@ CAPABILITIES(/obj/item/aicard)
 
 /obj/item/aicard/proc/grab_ai(mob/living/silicon/ai/ai, mob/living/user)
 	if(!ai.client && !ai.deployed_shell)
-		to_chat(user, span_danger("ERROR:") + " AI [ai.name] is offline. Unable to transfer.")
+		to_chat(user, span_danger("ERROR:") + " AI [ai.name] is offline. Unable to transfer.", type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(carded_ai())
-		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.")
+		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.", type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(!user.IsAdvancedToolUser() && isanimal(user))
@@ -130,7 +140,7 @@ CAPABILITIES(/obj/item/aicard)
 	if(QDELETED(ai))
 		return OP_REFUSED
 	if(carded_ai())
-		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.")
+		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.", type = MESSAGE_TYPE_WARNING)
 		return OP_FAILED
 	if(istype(ai.loc, /turf/))
 		new /obj/structure/AIcore/deactivated(get_turf(ai))
@@ -157,7 +167,7 @@ CAPABILITIES(/obj/item/aicard)
 
 /obj/item/aicard/proc/clear()
 	if(carded_ai() && istype(carded_ai().loc, /turf))
-		carded_ai().canmove = 0
+		carded_ai().set_canmove(0)
 		carded_ai().carded = 0
 	name = initial(name)
 	rel_clear(src, nameof(carded_ai))
@@ -168,10 +178,10 @@ CAPABILITIES(/obj/item/aicard)
 		carded_ai().show_message(rendered, 2)
 	..()
 
-/obj/item/aicard/show_message(msg, type, alt, alt_type)
+/obj/item/aicard/show_message(msg, type, alt, alt_type, chat_type)
 	if(carded_ai() && carded_ai().client)
 		var/rendered = span_message("[msg]")
-		carded_ai().show_message(rendered, type)
+		carded_ai().show_message(rendered, type, chat_type = chat_type)
 	..()
 
 /obj/item/aicard/relaymove(mob/user, direction)
@@ -184,7 +194,7 @@ CAPABILITIES(/obj/item/aicard)
 /obj/item/aicard/proc/wipe_ai()
 	var/mob/living/silicon/ai/our_ai = carded_ai()
 	set_flush(TRUE)
-	sparse_set(our_ai, suiciding, TRUE)
+	STATE_SET(our_ai, mob_misc, suiciding, TRUE)
 	to_chat(our_ai, "Your power has been disabled!")
 	wipe_ai_tick(our_ai, 0)
 

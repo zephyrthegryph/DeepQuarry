@@ -39,12 +39,12 @@ The cuffs and storage actor outcomes must otherwise match the old capture.
 
 ## New focused coverage
 
-* dq_silicon/physical_inventory_and_work
-* dq_silicon/physical_flash_guard
-* dq_silicon/physical_shell_credential
-* dq_silicon/physical_restraint_evidence
-* dq_silicon/physical_storage_dump
-* dq_silicon/physical_railing_ops
+* silicon/physical_inventory_and_work
+* silicon/physical_flash_guard
+* silicon/physical_shell_credential
+* silicon/physical_restraint_evidence
+* silicon/physical_storage_dump
+* silicon/physical_railing_ops
 
 Fixtures use actual actors, native storage insertion and drop, actual grab construction,
 and native railing menu dispatch. Their results remain unverified pending root's one

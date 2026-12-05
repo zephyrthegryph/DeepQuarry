@@ -3,7 +3,7 @@
 //! compiler version (the endpoint is keyed by image identity), a development build runs in a private namespace, and a daemon
 //! leaves only for idleness, for being a superseded version nobody uses, or on an explicit retire request.
 //!
-//! State lives under `DMB_DAEMON_DIR` (default `E:/dq-cache/dmb-daemon`, else `~/.cache/dq/dmb-daemon`):
+//! State lives under `DMB_DAEMON_DIR` (default `E:/fluff-cache/dmb-daemon`, else `~/.cache/fluff/dmb-daemon`):
 //! - `lifecycle.log`: stderr of every daemon; rotated to `lifecycle.log.1` when a daemon starts and it is over 1 MiB.
 //! - `live/<pid>.json`: one record per daemon (heartbeat, busy flag, last activity).
 //! - `live/<pid>.retire`: a request, from outside the process, that the daemon drain and exit.
@@ -36,13 +36,13 @@ pub fn state_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("DMB_DAEMON_DIR").filter(|dir| !dir.is_empty()) {
         return PathBuf::from(dir);
     }
-    if cfg!(windows) && Path::new("E:/dq-cache").is_dir() {
-        return PathBuf::from("E:/dq-cache/dmb-daemon");
+    if let Some(machine) = dm_cache::machine_cache_root() {
+        return machine.join("dmb-daemon");
     }
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map_or_else(std::env::temp_dir, PathBuf::from);
-    home.join(".cache").join("dq").join("dmb-daemon")
+    home.join(".cache").join("fluff").join("dmb-daemon")
 }
 
 fn parse_idle(value: Option<&str>) -> io::Result<Option<Duration>> {
@@ -174,7 +174,7 @@ pub enum Provenance {
     Candidate,
     /// A published version that is neither current nor the candidate: a newer compiler is current.
     Superseded,
-    /// Anything else: a worktree build, a cargo output, an explicit `DQ_DMBC_BIN`, a test fixture.
+    /// Anything else: a worktree build, a cargo output, an explicit `DMBC_BIN`, a test fixture.
     Development,
 }
 
@@ -302,11 +302,24 @@ pub fn same_binary_draining() -> bool {
     })
 }
 
-/// A retiring daemon with no running build for this long exits even if clients still hold connections (queued or hung
-/// ones get an error and start again). Without a running build there is nothing to drain.
+/// A retiring daemon exits once it has been retiring this long with no running build and no accepted request (queued ones
+/// included: their clients do not retry). Idle connections that were never accepted do not hold it.
 pub(super) const RETIRE_GRACE: Duration = Duration::from_secs(30);
-pub(super) fn retire_exit_due(retiring_for: Duration, running: usize) -> bool {
-    running == 0 && retiring_for >= RETIRE_GRACE
+/// An accepted request ends by itself within its build deadline (and at once when its client goes away), so a retiring daemon
+/// still holding one past this has a hung request: it exits anyway rather than live forever.
+pub(super) const RETIRE_HARD_LIMIT: Duration =
+    Duration::from_secs(super::transport::BUILD_DEADLINE.as_secs() + 120);
+pub(super) fn retire_exit_due(retiring_for: Duration, running: usize, accepted: usize) -> Option<String> {
+    if retiring_for >= RETIRE_HARD_LIMIT {
+        Some(format!(
+            "retiring for {}s with {running} running and {accepted} accepted request(s) still open (hard limit)",
+            retiring_for.as_secs()
+        ))
+    } else if running == 0 && accepted == 0 && retiring_for >= RETIRE_GRACE {
+        Some(format!("retiring for {}s with no running build and no accepted request", retiring_for.as_secs()))
+    } else {
+        None
+    }
 }
 
 fn read_records(dir: &Path) -> Vec<Record> {
@@ -404,11 +417,11 @@ mod tests {
             "next" => Some("aaaaaaaaaaaaaaaa".to_owned()),
             _ => None,
         };
-        let exe = |id: &str| PathBuf::from(format!("E:/dq-cache/dmb-bin/v/{id}/dmbc.exe"));
+        let exe = |id: &str| PathBuf::from(format!("E:/fluff-cache/dmb-bin/v/{id}/dmbc.exe"));
         assert_eq!(provenance_of(&exe("ebfc6fb0e7c801a8"), pointers), Provenance::Current);
         assert_eq!(provenance_of(&exe("aaaaaaaaaaaaaaaa"), pointers), Provenance::Candidate);
         assert_eq!(provenance_of(&exe("3ac37341c288ea49"), pointers), Provenance::Superseded);
-        assert_eq!(provenance_of(&PathBuf::from("E:/dq-cache/dmb-bin/dmbc.exe"), pointers), Provenance::Development);
+        assert_eq!(provenance_of(&PathBuf::from("E:/fluff-cache/dmb-bin/dmbc.exe"), pointers), Provenance::Development);
         assert_eq!(provenance_of(&PathBuf::from("E:/projects/dq-wt/x/tools/dmb/target/release/dmbc.exe"), pointers), Provenance::Development);
         assert_eq!(provenance_of(&exe("not-a-version-id!"), pointers), Provenance::Development);
         assert_eq!(provenance_of(&exe("ebfc6fb0e7c801a8"), |_: &Path, _: &str| None), Provenance::Development);
@@ -440,30 +453,33 @@ mod tests {
         let fresh = now - 1_000;
         let cur = "643a75e76011938e";
         let old = "ebfc6fb0e7c801a8";
-        let own = PathBuf::from(exe("E:/dq-cache/dmb-bin", cur));
+        let own = PathBuf::from(exe("E:/fluff-cache/dmb-bin", cur));
         let records = vec![
-            record(1, exe("E:/dq-cache/dmb-bin", old), idle, fresh, false, false),
-            record(2, exe("E:/dq-cache/dmb-bin", old), now - 60_000, fresh, false, false),
-            record(3, exe("E:/dq-cache/dmb-bin", old), idle, fresh, true, false),
-            record(4, exe("E:/dq-cache/dmb-bin", old), idle, fresh, false, true),
-            record(5, exe("E:/dq-cache/dmb-bin", old), idle, now - 60_000, false, false),
+            record(1, exe("E:/fluff-cache/dmb-bin", old), idle, fresh, false, false),
+            record(2, exe("E:/fluff-cache/dmb-bin", old), now - 60_000, fresh, false, false),
+            record(3, exe("E:/fluff-cache/dmb-bin", old), idle, fresh, true, false),
+            record(4, exe("E:/fluff-cache/dmb-bin", old), idle, fresh, false, true),
+            record(5, exe("E:/fluff-cache/dmb-bin", old), idle, now - 60_000, false, false),
             record(6, exe("E:/other-bin", old), idle, fresh, false, false),
-            record(7, exe("E:/dq-cache/dmb-bin", cur), idle, fresh, false, false),
+            record(7, exe("E:/fluff-cache/dmb-bin", cur), idle, fresh, false, false),
             record(8, "E:/projects/dq-wt/x/tools/dmb/target/release/dmbc.exe".to_owned(), idle, fresh, false, false),
-            record(9, exe("E:/dq-cache/dmb-bin", "D6FFBB1A7A4FA369"), idle, fresh, false, false),
+            record(9, exe("E:/fluff-cache/dmb-bin", "D6FFBB1A7A4FA369"), idle, fresh, false, false),
         ];
         // Only 1 (idle, alive, other version) and 9 (another old version, id compared case-blind) qualify.
         assert_eq!(superseded_peers(&records, &own, cur, 99, now), vec![1, 9]);
         // A daemon that is itself superseded, or a development build, asks nobody.
-        assert!(superseded_peers(&records, &PathBuf::from(exe("E:/dq-cache/dmb-bin", old)), cur, 99, now).is_empty());
+        assert!(superseded_peers(&records, &PathBuf::from(exe("E:/fluff-cache/dmb-bin", old)), cur, 99, now).is_empty());
         assert!(superseded_peers(&records, Path::new("E:/projects/x/target/release/dmbc.exe"), cur, 99, now).is_empty());
     }
 
     #[test]
     fn retiring_daemon_without_builds_exits_after_the_grace_never_during_a_build() {
-        assert!(!retire_exit_due(RETIRE_GRACE - Duration::from_secs(1), 0));
-        assert!(retire_exit_due(RETIRE_GRACE, 0));
-        assert!(!retire_exit_due(Duration::from_secs(3600), 1));
+        assert!(retire_exit_due(RETIRE_GRACE - Duration::from_secs(1), 0, 0).is_none());
+        assert!(retire_exit_due(RETIRE_GRACE, 0, 0).is_some());
+        assert!(retire_exit_due(Duration::from_secs(600), 1, 1).is_none());
+        // A queued accepted request holds no permit, and it still holds the exit.
+        assert!(retire_exit_due(Duration::from_secs(600), 0, 1).is_none());
+        assert!(retire_exit_due(RETIRE_HARD_LIMIT, 1, 2).is_some());
     }
 
     #[test]

@@ -95,7 +95,7 @@ Of the 345 newly visible sites, **15** sit in engine-internal files (the directo
 | `code/modules/shuttles/emergency_shuttle_api.dm` | 3 |
 | `code/_helpers/stack_trace.dm` | 2 |
 | `code/_onclick/adjacent.dm` | 2 |
-| `code/controllers/subsystems/overlays.dm` | 2 |
+| `code/world/systems/overlays.dm` | 2 |
 
 ## Constructs the walk cannot resolve inside the engine (want a `PROC_SUMMARY`)
 
@@ -144,12 +144,12 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - draw_untracked | code/ATMOSPHERICS/_atmos_setup.dm:163 | `GLOB.icon_manager.underlays` | 7
 - draw_untracked | code/ATMOSPHERICS/_atmos_setup.dm:167 | `GLOB.icon_manager.underlays` | 7
 - draw_untracked | code/ATMOSPHERICS/components/omni_devices/mixer.dm:90 | `inputs[].concentration` | 1
-- draw_untracked | code/_helpers/icons.dm:842 | `GLOB.dq_resolved_icon_path_cache` | 8
-- draw_untracked | code/_helpers/icons.dm:843 | `GLOB.dq_resolved_icon_path_cache` | 8
-- draw_untracked | code/_helpers/icons.dm:849 | `GLOB.dq_resolved_icon_path_cache` | 8
+- draw_untracked | code/_helpers/icons.dm:842 | `GLOB.resolved_icon_path_cache` | 8
+- draw_untracked | code/_helpers/icons.dm:843 | `GLOB.resolved_icon_path_cache` | 8
+- draw_untracked | code/_helpers/icons.dm:849 | `GLOB.resolved_icon_path_cache` | 8
 - draw_untracked | code/_helpers/icons.dm:880 | `hat.sprite_sheets[].icon_file` | 1
-- draw_untracked | code/_helpers/icons.dm:884 | `GLOB.dq_icon_metadata_cache` | 8
-- draw_untracked | code/_helpers/icons.dm:892 | `GLOB.dq_icon_metadata_cache` | 8
+- draw_untracked | code/_helpers/icons.dm:884 | `GLOB.icon_metadata_cache` | 8
+- draw_untracked | code/_helpers/icons.dm:892 | `GLOB.icon_metadata_cache` | 8
 - draw_untracked | code/_helpers/icons.dm:904 | `GLOB.icon_states_cache_lookup` | 8
 - draw_untracked | code/_helpers/icons.dm:906 | `GLOB.icon_states_cache_lookup` | 8
 - draw_untracked | code/_helpers/icons.dm:912 | `GLOB.icon_states_cache` | 3
@@ -160,7 +160,7 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - draw_untracked | code/_helpers/icons.dm:924 | `GLOB.icon_states_cache_lookup` | 8
 - draw_untracked | code/_helpers/icons.dm:927 | `GLOB.icon_states_cache` | 8
 - draw_untracked | code/_helpers/icons.dm:928 | `GLOB.icon_states_cache_lookup` | 8
-- draw_untracked | code/_helpers/stack_trace.dm:20 | `GLOB.dq_caught_capture` | 1
+- draw_untracked | code/_helpers/stack_trace.dm:20 | `GLOB.caught_capture` | 1
 - draw_untracked | code/_helpers/time.dm:101 | `GLOB.rollovercheck_last_timeofday` | 3
 - draw_untracked | code/_helpers/time.dm:103 | `GLOB.rollover_safety_date` | 3
 - draw_untracked | code/_helpers/time.dm:104 | `GLOB.midnight_rollovers` | 3
@@ -243,12 +243,12 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - draw_untracked | code/modules/clothing/clothing_icons.dm:21 | `GLOB.light_overlay_cache` | 1
 - draw_untracked | code/modules/clothing/clothing_icons.dm:22 | `GLOB.light_overlay_cache` | 1
 - draw_untracked | code/modules/clothing/clothing_icons.dm:23 | `GLOB.light_overlay_cache` | 1
-- draw_untracked | code/modules/heat/heat.dm:30 | `GLOB.dq_heat_bind_pending` | 1
+- draw_untracked | code/modules/heat/heat.dm:30 | `GLOB.heat_bind_pending` | 1
 - draw_untracked | code/modules/heat/heat.dm:31 | `?ffi_call` | 1
-- draw_untracked | code/modules/heat/heat_bind_batch.dm:80 | `GLOB.dq_heat_bind_pending` | 1
-- draw_untracked | code/modules/heat/heat_bind_batch.dm:98 | `GLOB.dq_heat_bind_flushes` | 1
+- draw_untracked | code/modules/heat/heat_bind_batch.dm:80 | `GLOB.heat_bind_pending` | 1
+- draw_untracked | code/modules/heat/heat_bind_batch.dm:98 | `GLOB.heat_bind_flushes` | 1
 - draw_untracked | code/modules/heat/heat_bind_batch.dm:99 | `?ffi_call` | 1
-- draw_untracked | code/modules/heat/heat_bind_batch.dm:99 | `GLOB.dq_heat_bind_configured` | 1
+- draw_untracked | code/modules/heat/heat_bind_batch.dm:99 | `GLOB.heat_bind_configured` | 1
 - draw_untracked | code/modules/hydroponics/grown.dm:142 | `SSplants.plant_icon_cache` | 1
 - draw_untracked | code/modules/hydroponics/grown.dm:150 | `SSplants.plant_icon_cache` | 1
 - draw_untracked | code/modules/hydroponics/grown.dm:151 | `SSplants.plant_icon_cache` | 1
@@ -310,11 +310,11 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - draw_untracked | code/modules/vore/fluffstuff/custom_items.dm:1041 | `base_icon` | 1
 - stat_input_untracked | code/__defines/verdigris/_bindings_types.dm:1074 | `?ffi_call` | 2
 - stat_input_untracked | code/_helpers/game.dm:74 | `using_map.player_levels` | 2
-- stat_input_untracked | code/_helpers/icons.dm:842 | `GLOB.dq_resolved_icon_path_cache` | 4
-- stat_input_untracked | code/_helpers/icons.dm:843 | `GLOB.dq_resolved_icon_path_cache` | 4
-- stat_input_untracked | code/_helpers/icons.dm:849 | `GLOB.dq_resolved_icon_path_cache` | 4
-- stat_input_untracked | code/_helpers/icons.dm:884 | `GLOB.dq_icon_metadata_cache` | 4
-- stat_input_untracked | code/_helpers/icons.dm:892 | `GLOB.dq_icon_metadata_cache` | 4
+- stat_input_untracked | code/_helpers/icons.dm:842 | `GLOB.resolved_icon_path_cache` | 4
+- stat_input_untracked | code/_helpers/icons.dm:843 | `GLOB.resolved_icon_path_cache` | 4
+- stat_input_untracked | code/_helpers/icons.dm:849 | `GLOB.resolved_icon_path_cache` | 4
+- stat_input_untracked | code/_helpers/icons.dm:884 | `GLOB.icon_metadata_cache` | 4
+- stat_input_untracked | code/_helpers/icons.dm:892 | `GLOB.icon_metadata_cache` | 4
 - stat_input_untracked | code/_helpers/icons.dm:904 | `GLOB.icon_states_cache_lookup` | 4
 - stat_input_untracked | code/_helpers/icons.dm:906 | `GLOB.icon_states_cache_lookup` | 4
 - stat_input_untracked | code/_helpers/icons.dm:912 | `GLOB.icon_states_cache` | 4
@@ -328,7 +328,7 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/_helpers/icons.dm:969 | `GLOB.icon_dimensions` | 4
 - stat_input_untracked | code/_helpers/icons.dm:979 | `GLOB.icon_dimensions` | 4
 - stat_input_untracked | code/_helpers/icons.dm:981 | `GLOB.icon_dimensions` | 4
-- stat_input_untracked | code/_helpers/stack_trace.dm:20 | `GLOB.dq_caught_capture` | 4
+- stat_input_untracked | code/_helpers/stack_trace.dm:20 | `GLOB.caught_capture` | 4
 - stat_input_untracked | code/_onclick/adjacent.dm:82 | `?hop_not_relation` | 1
 - stat_input_untracked | code/_onclick/adjacent.dm:83 | `?hop_not_relation` | 1
 - stat_input_untracked | code/_onclick/hud/alert.dm:20 | `?hop_not_relation` | 4
@@ -338,8 +338,8 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/controllers/subsystems/job.dm:116 | `SSjob.department_datums` | 3
 - stat_input_untracked | code/controllers/subsystems/job.dm:143 | `SSjob.department_datums` | 1
 - stat_input_untracked | code/controllers/subsystems/job.dm:148 | `SSjob.department_datums` | 1
-- stat_input_untracked | code/controllers/subsystems/overlays.dm:90 | `SSoverlays.stats` | 4
-- stat_input_untracked | code/controllers/subsystems/overlays.dm:111 | `SSoverlays.stats` | 4
+- stat_input_untracked | code/world/systems/overlays.dm:90 | `SSoverlays.stats` | 4
+- stat_input_untracked | code/world/systems/overlays.dm:111 | `SSoverlays.stats` | 4
 - stat_input_untracked | code/controllers/subsystems/tgui.dm:494 | `open_tguis` | 1
 - stat_input_untracked | code/controllers/subsystems/tgui.dm:498 | `open_tguis[].user` | 1
 - stat_input_untracked | code/datums/containment/latency_policy.dm:24 | `flags` | 4
@@ -354,7 +354,7 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/engine/refs/containment/ledger.dm:53 | `contents` | 4
 - stat_input_untracked | code/engine/refs/containment/ledger.dm:53 | `loc.contents` | 2
 - stat_input_untracked | code/engine/refs/containment/spatial.dm:115 | `contents` | 1
-- stat_input_untracked | code/game/atom/_atom.dm:509 | `?hop_not_relation` | 4
+- stat_input_untracked | code/domains/world_model/atom/atom.dm:509 | `?hop_not_relation` | 4
 - stat_input_untracked | code/game/gamemodes/technomancer/catalog.dm:280 | `using_map.player_levels` | 1
 - stat_input_untracked | code/game/jobs/whitelist.dm:154 | `GLOB.whitelist` | 10
 - stat_input_untracked | code/game/jobs/whitelist.dm:156 | `GLOB.whitelist` | 10
@@ -380,8 +380,8 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/game/objects/items/weapons/RCD.dm:220 | `?hop_not_relation` | 1
 - stat_input_untracked | code/content/items/weapons/scrolls.dm:32 | `GLOB.wizards` | 1
 - stat_input_untracked | code/game/objects/items/weapons/storage/wallets.dm:162 | `?hop_not_relation` | 8
-- stat_input_untracked | code/game/turfs/simulated/floor.dm:124 | `?hop_not_relation` | 1
-- stat_input_untracked | code/game/turfs/simulated/floor.dm:124 | `flooring.can_engrave` | 1
+- stat_input_untracked | code/content/turfs/simulated/floor.dm:124 | `?hop_not_relation` | 1
+- stat_input_untracked | code/content/turfs/simulated/floor.dm:124 | `flooring.can_engrave` | 1
 - stat_input_untracked | code/game/turfs/simulated/walls.dm:368 | `?hop_not_relation` | 1
 - stat_input_untracked | code/game/turfs/simulated/walls.dm:368 | `material.hardness` | 1
 - stat_input_untracked | code/library/mob/silicon.dm:55 | `?hop_not_relation` | 1
@@ -405,7 +405,7 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/modules/clothing/spacesuits/rig/rig.dm:938 | `malfunction_delay` | 1
 - stat_input_untracked | code/modules/clothing/under/miscellaneous.dm:1901 | `original_size` | 2
 - stat_input_untracked | code/modules/clothing/under/miscellaneous.dm:1942 | `original_size` | 2
-- stat_input_untracked | code/content/economy/Accounts.dm:124 | `GLOB.department_accounts` | 1
+- stat_input_untracked | code/content/economy/accounts.dm:124 | `GLOB.department_accounts` | 1
 - stat_input_untracked | code/modules/economy/vending.dm:512 | `GLOB.vendor_account` | 1
 - stat_input_untracked | code/modules/economy/vending.dm:512 | `GLOB.vendor_account.suspended` | 1
 - stat_input_untracked | code/modules/ghosttrap/trap.dm:8 | `GLOB.ghost_traps` | 1
@@ -439,8 +439,8 @@ Verdigris FFI procs a handler or draw reaches (5): `vg_component_get`, `vg_entit
 - stat_input_untracked | code/modules/modular_computers/file_system/programs/research/ntmonitor.dm:64 | `GLOB.ntnet_global` | 1
 - stat_input_untracked | code/modules/modular_computers/file_system/programs/research/ntmonitor.dm:64 | `GLOB.ntnet_global.setting_disabled` | 1
 - stat_input_untracked | code/modules/modular_computers/file_system/programs/research/ntmonitor.dm:98 | `GLOB.ntnet_global` | 1
-- stat_input_untracked | code/content/overmap/helpers.dm:2 | `using_map.use_overmap` | 1
-- stat_input_untracked | code/content/overmap/helpers.dm:3 | `GLOB.map_sectors` | 1
+- stat_input_untracked | code/content/overmap/sector_lookup.dm:2 | `using_map.use_overmap` | 1
+- stat_input_untracked | code/content/overmap/sector_lookup.dm:3 | `GLOB.map_sectors` | 1
 - stat_input_untracked | code/modules/paperwork/faxmachine.dm:71 | `GLOB.last_fax_role_request` | 1
 - stat_input_untracked | code/content/pda/contracts.dm:109 | `SScontracts.contracts_by_id` | 1
 - stat_input_untracked | code/modules/power/port_gen.dm:232 | `?hop_not_relation` | 1

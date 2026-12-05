@@ -1,21 +1,21 @@
 import { storage } from 'common/storage';
 import { gameAtom } from 'tgui-panel/game/atoms';
-import { settingsAtom } from 'tgui-panel/settings/atoms';
 import { store } from '../events/store';
 import {
   allChatAtom,
   chatLoadedAtom,
   chatPagesAtom,
   chatPagesRecordAtom,
-  currentPageAtom,
+  currentPageIdAtom,
   exportEndAtom,
   exportStartAtom,
   lastRoundIDAtom,
   scrollTrackingAtom,
   storedRoundsAtom,
 } from './atoms';
-import { canPageAcceptType, serializeMessage } from './model';
-import { chatRenderer } from './renderer';
+import { saveLogMark } from './log';
+import { serializeMessage, unreadAfterBatch } from './model';
+import { chatRenderer, PERSISTENT_MESSAGE_LIMIT } from './renderer';
 import type { SerializedMessage, StoredChatSettings } from './types';
 
 chatRenderer.events.on(
@@ -32,40 +32,22 @@ chatRenderer.events.on(
 
 function updateMessageCount(countByType: Record<string, number>): void {
   const pagesRecord = store.get(chatPagesRecordAtom);
-  const pages = store.get(chatPagesAtom);
-  const currentPage = store.get(currentPageAtom);
-  const scrollTracking = store.get(scrollTrackingAtom);
-
-  const draftpagesRecord = { ...pagesRecord };
-
-  for (const pageId of pages) {
-    const page = pagesRecord[pageId];
-    let unreadCount = 0;
-
-    for (const type in countByType) {
-      /// Message does not belong here
-      if (!canPageAcceptType(page, type)) continue;
-
-      // Current page scroll tracked
-      if (page === currentPage && scrollTracking) continue;
-
-      // This page received the same message which we can read on the current
-      // page
-      if (page !== currentPage && canPageAcceptType(currentPage, type)) {
-        continue;
-      }
-      unreadCount += countByType[type];
-    }
-
-    if (unreadCount > 0) {
-      draftpagesRecord[page.id] = {
-        ...page,
-        unreadCount: page.unreadCount + unreadCount,
-      };
-    }
+  const added = unreadAfterBatch(
+    store.get(chatPagesAtom),
+    pagesRecord,
+    store.get(currentPageIdAtom),
+    store.get(scrollTrackingAtom),
+    countByType,
+  );
+  if (!Object.keys(added).length) return;
+  const draft = { ...pagesRecord };
+  for (const pageId in added) {
+    draft[pageId] = {
+      ...draft[pageId],
+      unreadCount: draft[pageId].unreadCount + added[pageId],
+    };
   }
-
-  store.set(chatPagesRecordAtom, draftpagesRecord);
+  store.set(chatPagesRecordAtom, draft);
 }
 
 export function saveChatToStorage(): void {
@@ -75,7 +57,6 @@ export function saveChatToStorage(): void {
 }
 
 function saveChatMessages(): void {
-  const settings = store.get(settingsAtom);
   const game = store.get(gameAtom);
   const allChat = store.get(allChatAtom);
   storage.set('chat-state', allChat);
@@ -83,7 +64,7 @@ function saveChatMessages(): void {
   if (!game.databaseBackendEnabled) {
     const fromIndex = Math.max(
       0,
-      chatRenderer.messages.length - settings.persistentMessageLimit,
+      chatRenderer.messages.length - PERSISTENT_MESSAGE_LIMIT,
     );
 
     const messages = chatRenderer.messages
@@ -91,6 +72,8 @@ function saveChatMessages(): void {
       .map((message) => serializeMessage(message));
 
     storage.set('chat-messages', messages);
+    // With the log, the last message it holds: the next chat window asks the server for what follows (chat/log.ts).
+    saveLogMark();
     storage.set(
       'chat-messages-archive',
       chatRenderer.archivedMessages.map((message) => serializeMessage(message)),

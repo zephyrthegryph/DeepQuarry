@@ -179,6 +179,7 @@ CAPABILITIES(/obj/machinery/nuclearbomb)
 	setup(PROC_REF(seed_wire_states))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	interface("NuclearBomb", title = "Nuclear Fission Explosive")
+	ui_shape(wire_view = bool(), lighthack = bool(), wires = list_of(row(name = schema_text(), cut = bool())), auth = bool(), yes_code = bool(), timing = bool(), safety = bool(), anchored = bool(), status_label = schema_text(), code_display = schema_text(), timeleft = num())
 	op("auth", ui_act("auth"), then(PROC_REF(ui_act_auth)))
 	op("type", ui_act("type", arg("key", schema_text(4096))), then(PROC_REF(ui_act_type)))
 	op("time", ui_act("time", arg("delta", num())), then(PROC_REF(ui_act_time)))
@@ -202,7 +203,7 @@ CAPABILITIES(/obj/machinery/nuclearbomb)
 		stage_step(1, 0, tool(TOOL_SCREWDRIVER), label("Screw the control panel on"), wait(0), then(PROC_REF(panel_closed)), key = "close_panel"))
 	op("insert_disk", item(/obj/item/disk/nuclear), priority(OP_PRIORITY_DEFAULT - 1), label("Insert authentication disk"), when(req(PROC_REF(is_extended))), then(PROC_REF(interaction_insert_disk)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
-	op("make_deployable", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Make Deployable"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act)), req(PROC_REF(can_make_deployable))), then(PROC_REF(interaction_make_deployable)))
+	op("make_deployable", inputs(hand(), menu()), ungated(), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 1), label("Make Deployable"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act)), req(PROC_REF(can_make_deployable))), then(PROC_REF(interaction_make_deployable)))
 	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(wire_tool_used)))
 	ref_one(nameof(auth), /obj/item/disk/nuclear)
 
@@ -305,11 +306,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	return TRUE
 
 /obj/machinery/nuclearbomb/proc/ui_act_timer(datum/act/op/A)
-	var/mob/user = A.actor
-	if(!auth() || !yes_code || timing == -1.0)
-		return TRUE
-	if(safety)
-		to_chat(user, span_warning("The safety is still on."))
+	if(!auth() || !yes_code || timing == -1.0 || safety) // the window greys the button while the safety is on
 		return TRUE
 	set_timing(!timing)
 	if(timing)
@@ -537,7 +534,7 @@ REGISTRY_MEMBERSHIP(/obj/item/disk/nuclear, REGISTRY_NUKE_DISKS)
 /obj/machinery/nuclearbomb/proc/auth() as /obj/item/disk/nuclear
 	return auth
 
-/obj/machinery/nuclearbomb/proc/dq_actor_can_act(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/actor_may_act(datum/act/op/A)
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())

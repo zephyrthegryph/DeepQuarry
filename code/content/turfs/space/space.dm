@@ -8,6 +8,9 @@
 	name = "\proper space"
 	icon_state = "default"
 	dynamic_lighting = 0
+	// Shown without dynamic lighting: the value turf_instance_setup() would write. The skybox's space appearances carry it too (skybox_service.dm),
+	// so a space turf that takes one in space_appearance() needs no set_luminosity() call at init.
+	luminosity = 1
 	plane = SPACE_PLANE
 	flags = TURF_ACID_IMMUNE
 	initial_temperature = T20C
@@ -18,7 +21,6 @@
 	var/keep_sprite = FALSE
 	var/edge = FALSE //If we're an edge
 	var/forced_dirs = 0 //Force this one to pretend it's an overedge turf
-	init_from_table = TRUE
 
 /// Starlight and the edge/dust sprite, picked from the turf's position.
 /turf/space/proc/space_appearance()
@@ -30,29 +32,34 @@
 	if(keep_sprite)
 		return
 
+	// ~310 k space turfs run this at boot: the map size and the skybox system are read once per turf, into locals.
+	var/max_x = world.maxx
+	var/max_y = world.maxy
+	var/my_edge = edge
+	var/my_forced = forced_dirs
+
 	//We might be an edge
-	if(y == world.maxy || forced_dirs & NORTH)
-		edge |= NORTH
-	else if(y == 1 || forced_dirs & SOUTH)
-		edge |= SOUTH
+	if(y == max_y || my_forced & NORTH)
+		my_edge |= NORTH
+	else if(y == 1 || my_forced & SOUTH)
+		my_edge |= SOUTH
 
-	if(x == 1 || forced_dirs & WEST)
-		edge |= WEST
-	else if(x == world.maxx || forced_dirs & EAST)
-		edge |= EAST
+	if(x == 1 || my_forced & WEST)
+		my_edge |= WEST
+	else if(x == max_x || my_forced & EAST)
+		my_edge |= EAST
 
-	// ~310 k space turfs run this at boot: one service lookup per turf.
-	if(edge) //Magic edges
-		var/datum/system/skybox/edge_sky = SSskybox.ready()
-		appearance = edge_sky.mapedge_appearance("[edge]")
+	var/datum/system/skybox/sky = SSskybox.ready()
+	if(my_edge) //Magic edges
+		edge = my_edge
+		appearance = sky.mapedge_appearance("[my_edge]")
 	else //Dust
 		var/dust = ((x + y) ^ ~(x * y) + z) % 25
-		var/datum/system/skybox/dust_sky = SSskybox.ready()
-		var/list/dust_by_index = dust_sky.dust_appearance_index()
+		var/list/dust_by_index = sky.dust_appearance_index()
 		if(dust >= 0 && dust < length(dust_by_index))
 			appearance = dust_by_index[dust + 1]
 		else
-			appearance = dust_sky.dust_appearance("[dust]")
+			appearance = sky.dust_appearance("[dust]")
 
 /turf/space/proc/toggle_transit(direction)
 	if(edge) //Not a great way to do this yet. Maybe we'll come up with one. We could pre-make sprites... or tile the overlay over it?
@@ -71,7 +78,7 @@
 		appearance = sky.speedspace_cache["EW_[transit_state]"]
 
 	for(var/atom/movable/AM in turf_contents_of_type(src, /atom/movable))
-		if (!AM.simulated)
+		if (!atom_rules_of(AM).simulated)
 			continue
 
 		if(!AM.anchored)
@@ -98,65 +105,75 @@
 
 CAPABILITIES(/turf/space)
 	setup(PROC_REF(space_appearance), early = TRUE) // assigning appearance replaces the whole appearance: before the chain applies the mapper colour
-	op("space_build", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Build"), then(PROC_REF(space_build)))
+	// Rods build a lattice (or upgrade the one here to a catwalk), floor tiles plate a lattice, roofing patches the ceiling above.
+	op("space_build_lattice", stack(/obj/item/stack/rods, 1), when(not(PROC_REF(has_lattice))), priority(OP_PRIORITY_DEFAULT - 2), label("Build lattice"),
+		then(PROC_REF(build_lattice)))
+	op("space_upgrade_lattice", item(/obj/item/stack/rods), when(PROC_REF(has_lattice)), priority(OP_PRIORITY_DEFAULT - 2), label("Build catwalk"),
+		then(PROC_REF(upgrade_lattice))) // item(), not stack(): the lattice's upgrade() spends the rod itself
+	op("space_plate", stack(/obj/item/stack/tile/floor, 1), priority(OP_PRIORITY_DEFAULT - 2), label("Lay plating"),
+		needs(req(PROC_REF(lattice_support), because = MSG(space/needs_support))), then(PROC_REF(plate)))
+	// The level above comes from the level map (the mapping system's z_links_up, tracked), so its checks are requirements.
+	op("space_patch_ceiling", stack(/obj/item/stack/tile/roofing, 1), priority(OP_PRIORITY_DEFAULT - 2), label("Patch ceiling"),
+		needs(req(PROC_REF(ceiling_level_above), because = MSG(space/no_level_above)),
+			req(PROC_REF(ceiling_hole_above), because = MSG(space/no_ceiling_hole)),
+			req(PROC_REF(ceiling_anchor_above), because = MSG(space/no_ceiling_anchor))),
+		then(PROC_REF(patch_ceiling)))
 
-/// Old attackby: rods build a lattice, tiles plate it, roofing patches the ceiling.
-/turf/space/proc/space_build(datum/act/op/act)
-	var/mob/user = act.actor
-	var/obj/item/C = act.held
+MSG_DEF_SELF(space/needs_support, span_warning("The plating is going to need some support."))
+MSG_DEF_SELF(space/no_level_above, span_warning("There is no ceiling above to patch."))
+MSG_DEF_SELF(space/no_ceiling_hole, span_warning("There aren't any holes in the ceiling to patch here."))
+MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach the ceiling to!"))
 
-	if(istype(C, /obj/item/stack/rods))
-		var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
-		if(L)
-			L.upgrade(C, user)
-			return OP_PASS
-		var/obj/item/stack/rods/R = C
-		if (R.use(1))
-			to_chat(user, span_notice("Constructing support lattice ..."))
-			play_sfx(src, SFX_WEAPONS_GENHIT)
-			ReplaceWithLattice()
-		return OP_PASS
+/// Condition: a lattice is on this turf.
+/turf/space/proc/has_lattice(datum/act/op/A)
+	return !isnull(locate(/obj/structure/lattice, src))
 
-	if(istype(C, /obj/item/stack/tile/floor))
-		var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
-		if(L)
-			var/obj/item/stack/tile/floor/S = C
-			if (S.get_amount() < 1)
-				return OP_PASS
-			spent(L, user)
-			play_sfx(src, SFX_WEAPONS_GENHIT)
-			S.use(1)
-			ChangeTurf(/turf/simulated/floor/airless)
-			return OP_PASS
-		else
-			to_chat(user, span_warning("The plating is going to need some support."))
+/// Requirement: plating needs a lattice to rest on.
+/turf/space/proc/lattice_support(datum/act/op/A)
+	return has_lattice(A) ? null : MSG(space/needs_support)
 
-	if(istype(C, /obj/item/stack/tile/roofing))
-		var/turf/T = GetAbove(src)
-		var/obj/item/stack/tile/roofing/R = C
+/turf/space/proc/build_lattice(datum/act/op/A)
+	to_chat(A.actor, span_notice("Constructing support lattice ..."))
+	play_sfx(src, SFX_WEAPONS_GENHIT)
+	ReplaceWithLattice()
+	return OP_OK
 
-		// Patch holes in the ceiling
-		if(T)
-			if(isopenturf(T))
-				// Must be build adjacent to an existing floor/wall, no floating floors
-				var/turf/simulated/A = locate_in_list(T.CardinalTurfs(), /turf/simulated/floor)
-				if(!A)
-					A = locate_in_list(T.CardinalTurfs(), /turf/simulated/wall)
-				if(!A)
-					to_chat(user, span_warning("There's nothing to attach the ceiling to!"))
-					return OP_PASS
+/turf/space/proc/upgrade_lattice(datum/act/op/A)
+	var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
+	L?.upgrade(A.held, A.actor)
+	return OP_OK
 
-				if(R.use(1)) // Cost of roofing tiles is 1:1 with cost to place lattice and plating
-					T.ReplaceWithLattice()
-					T.ChangeTurf(/turf/simulated/floor)
-					play_sfx(src, SFX_WEAPONS_GENHIT)
-					act_message(user, null, MSG_SELF(span_notice("You expand the ceiling.")), MSG_OTHERS(span_notice("%U% expands the ceiling.")))
-			else
-				to_chat(user, span_warning("There aren't any holes in the ceiling to patch here."))
-				return OP_PASS
-		// Space shouldn't have weather of the sort planets with atmospheres do.
-		// If that's changed, then you'll want to swipe the rest of the roofing code from code/game/turfs/simulated/floor_attackby.dm
-	return OP_PASS
+/turf/space/proc/plate(datum/act/op/A)
+	var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
+	spent(L, A.actor)
+	play_sfx(src, SFX_WEAPONS_GENHIT)
+	ChangeTurf(/turf/simulated/floor/airless)
+	return OP_OK
+
+/// Requirement: the level map joins this level to one above.
+/turf/space/proc/ceiling_level_above(datum/act/op/A)
+	return HasAbove(z) ? null : MSG(space/no_level_above)
+
+/// Requirement: the turf above is open (a hole to patch).
+/turf/space/proc/ceiling_hole_above(datum/act/op/A)
+	return isopenturf(GetAbove(src)) ? null : MSG(space/no_ceiling_hole)
+
+/// Requirement: the patch attaches to a floor or wall beside the hole; no floating floors.
+/turf/space/proc/ceiling_anchor_above(datum/act/op/A)
+	var/turf/T = GetAbove(src)
+	if(T && (locate_in_list(T.CardinalTurfs(), /turf/simulated/floor) || locate_in_list(T.CardinalTurfs(), /turf/simulated/wall)))
+		return null
+	return MSG(space/no_ceiling_anchor)
+
+/// Roofing costs 1:1 with a lattice and its plating. Space has no weather of the sort planets with atmospheres do; if that changes, take the rest of the
+/// roofing code from code/content/turfs/simulated/floor_attackby.dm.
+/turf/space/proc/patch_ceiling(datum/act/op/A)
+	var/turf/T = GetAbove(src)
+	T.ReplaceWithLattice()
+	T.ChangeTurf(/turf/simulated/floor)
+	play_sfx(src, SFX_WEAPONS_GENHIT)
+	act_message(A.actor, null, MSG_SELF(span_notice("You expand the ceiling.")), MSG_OTHERS(span_notice("%U% expands the ceiling.")))
+	return OP_OK
 
 /turf/space/Entered(atom/movable/A)
 	. = ..()

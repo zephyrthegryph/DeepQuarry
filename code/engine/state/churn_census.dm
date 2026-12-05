@@ -2,7 +2,7 @@
 // many procs for a profile to name the source. Framework points count into GLOB.churn_census (each count is
 // one assoc increment), and the churn metrics source reports the busiest keys of each kind every sample:
 //  - draw: entities refreshed by the refresh drain (their look, verbs and windows), by type
-//  - timer: OM timers fired, by owner type and proc
+//  - timer: timers fired, by owner type and proc
 //  - signal: radio signals posted, by frequency and sender type
 //  - light: light sources updated by the lighting queue, by source atom type
 //  - power_edit: cable network topology edits (power_topology_edited()), by what made them
@@ -22,6 +22,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/churn_census)
 /datum/churn_census/New()
 	. = ..()
 	take()
+
+/// The counts of every kind in the current window, without ending it (the MC Health panel reads them while the churn source owns the window).
+/// The lists are the live ones: read them, never write them.
+/datum/churn_census/proc/peek()
+	return list("draw" = draws, "timer" = timers, "signal" = signals, "light" = lights, "power_edit" = power_edits)
 
 /// The counts of every kind since the last call, as list(kind = list(key = count)); starts the next window.
 /datum/churn_census/proc/take()

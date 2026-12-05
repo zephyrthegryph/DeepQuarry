@@ -1,6 +1,6 @@
 /// Actual beaker lid interactions gate the public help-pour path without discarding liquid or unrelated flags.
 /datum/unit_test/interim_beaker_lid_transfer
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_beaker_lid_transfer/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -14,11 +14,12 @@
 
 /// The gesture a click's params mean, for the gestures the new resolver takes: a plain left click, an alt-, shift-, ctrl- and middle-click. A
 /// shift-, ctrl- or middle-click that no op answers (no op pins it, as a silicon's remote controls do) goes on to the legacy click (shift
-/// examines, ctrl pulls, middle points). null: the legacy click alone handles it (a right click, a combination of modifiers).
+/// examines, ctrl pulls, middle points). An alt + right click is GESTURE_ALT_RIGHT (rotatable()'s turn); one no op answers goes on to the
+/// legacy click_alt_secondary(). null: the legacy click alone handles it (a plain right click, a combination of modifiers).
 /proc/op_gesture_of_params(params)
 	var/list/modifiers = params2list(params)
 	if(modifiers["right"])
-		return null
+		return (modifiers["alt"] && !modifiers["shift"] && !modifiers["ctrl"] && !modifiers["middle"]) ? GESTURE_ALT_RIGHT : null
 	var/held_down = !!modifiers["shift"] + !!modifiers["ctrl"] + !!modifiers["alt"]
 	if(held_down > 1)
 		return null
@@ -43,12 +44,18 @@
 	E.publish_compatibility_click()
 	var/gesture = op_gesture_of_params(E.params)
 	var/obj/held = actor?.held_for_ops()
+	// A plain click on an item in one of your own slots or hands runs its alt action (an op that pins the Alt-click) when it has one; with none, it is the click it always was.
+	if(gesture == GESTURE_CLICK && actor?.clicks_own_item(target) && op_has_ops(target))
+		var/datum/op_result/alt_result = op_resolve_click_with_params(actor, target, held, GESTURE_ALT, ORIGIN_CLICK, E.params, TRUE, TRUE)
+		if(alt_result)
+			log_input("Input: [key_name(actor)]'s click on their own [target] ([target.type]) ran its alt action [alt_result.key || "an op"].")
+			return alt_result
 	if(!isnull(gesture) && target && (op_has_ops(target) || op_has_ops(held) || op_has_click_ops(actor)))
 		var/datum/op_result/result = op_resolve_click_with_params(actor, target, held, gesture, ORIGIN_CLICK, E.params, TRUE, TRUE)
 		if(result)
 			return result
 	// The ops had their say: the mob's click handling below must not resolve them a second time (the router's route_click() only classifies and performs).
-	var/actor_key = ref_token(actor)
+	var/actor_key = handle_of(actor)
 	GLOB.op_click_resolved[actor_key] = TRUE
 	try
 		E.actor.op_compatibility_click(E.target, E.params)
@@ -60,9 +67,9 @@
 
 /// Actors whose click the inbox already resolved among the ops (it is in the mob's own click handling now). A click that reaches the router any other
 /// way (the router entry of an AI hotkey, a pAI card, a test) is not resolved among the ops by the router (route_click() only classifies and performs): submit it through input_submit().
-GLOBAL_LIST_EMPTY(op_click_resolved)
+GLOBAL_ALIST_EMPTY(op_click_resolved)
 
-/// op_resolve_click() with the click's parameters readable by the effects it runs, through dq_interaction_click_params(actor): an item put on a table
+/// op_resolve_click() with the click's parameters readable by the effects it runs, through interaction_click_params(actor): an item put on a table
 /// aligns to where it was clicked. The previous parameters come back when the resolution is done.
 /proc/op_resolve_click_with_params(mob/actor, atom/target, obj/held, gesture, origin, params, quiet = FALSE, defer_legacy = FALSE)
 	RETURN_TYPE(/datum/op_result)
@@ -105,9 +112,12 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 /// Resolves a click among the candidates and runs the winner. Returns its /datum/op_result, or null when nothing resolved (and `quiet`: nothing was said).
 /// `defer_legacy`: when every candidate declines or passes, the result is null, so the mob's own click handling takes the input from there, as it
 /// did before the type declared an op. A player's click takes it; a driver-built one does not.
+/// The winner comes from the compiled click (dispatch.dm) when it takes the input, else from the full resolver; why nothing answered is asked of
+/// the full resolver only when it is to be told.
 /proc/op_resolve_click(mob/actor, atom/target, obj/held, gesture, origin, quiet = FALSE, defer_legacy = FALSE, quality = null, no_tool = FALSE)
 	RETURN_TYPE(/datum/op_result)
-	var/datum/op_resolution/R = op_resolve(actor, target, held, origin, actor_authority(actor), gesture, null)
+	var/authority = actor_authority(actor)
+	var/datum/op_resolution/R = op_click_resolution(actor, target, held, origin, authority, gesture) || op_resolve(actor, target, held, origin, authority, gesture, null)
 	var/datum/op_cand/winner = op_resolution_winner(R)
 	// `quality` / `no_tool`: a tool's own act (crowbar_act) or an item's plain use (item_interaction) asks for the winner of that kind only; any other winner is
 	// not this call's to run.
@@ -117,12 +127,15 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 		if(no_tool && winner.binding?.bind_kind == BIND_TOOL)
 			return null
 	if(!winner)
-		if(!quiet && length(R.all))
-			// nothing survived: show the best near-miss's reason (rate limited), so a click never just does nothing
-			var/why = op_resolution_refusal(R)
-			op_gate_feedback(actor, why)
+		if(!quiet)
+			if(R.fast)
+				R = op_resolve(actor, target, held, origin, authority, gesture, null) // the reasons: every candidate and the filter that dropped it
+			if(length(R.all))
+				// nothing survived: show the best near-miss's reason (rate limited), so a click never just does nothing
+				var/why = op_resolution_refusal(R)
+				op_gate_feedback(actor, why)
 		return null
-	var/datum/op_result/result = op_begin(winner, R, null, FALSE)
+	var/datum/op_result/result = op_begin(winner, R, null, FALSE, TRUE)
 	// OP_DECLINE: the handler said "not handled": the next candidate whose conditions hold gets the click, then the next, until one takes it. Nothing
 	// was committed, told or published by the ones that declined; when every one declines a player's click is as if none had answered (null) and a driver-built click returns the last declined result.
 	var/datum/op_cand/tried = winner
@@ -131,20 +144,12 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 		// the click is spent.
 		if(op_input_consumed(R))
 			return result
-		var/datum/op_cand/next = null
-		var/seen = FALSE
-		for(var/datum/op_cand/C as anything in R.ordered)
-			if(C == tried)
-				seen = TRUE
-				continue
-			if(seen && op_cand_when(R, C))
-				next = C
-				break
+		var/datum/op_cand/next = op_resolution_next(R, tried)
 		if(!next)
 			return defer_legacy ? null : result
 		winner = next
 		tried = next
-		result = op_begin(next, R, null, FALSE)
+		result = op_begin(next, R, null, FALSE, TRUE)
 	return op_passes_chain(winner, result, R, defer_legacy)
 
 /// passes(): an op that ends committed and passes does not use the input up. The next candidate whose conditions hold runs, then the next, until one
@@ -157,18 +162,10 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 		// What ran used the input up (a consumed grenade, a cigarette trodden into a butt): nothing is left to hand to the next candidate.
 		if(op_input_consumed(R))
 			return result
-		var/datum/op_cand/next = null
-		var/seen = FALSE
-		for(var/datum/op_cand/C as anything in R.ordered)
-			if(C == last)
-				seen = TRUE
-				continue
-			if(seen && op_cand_when(R, C))
-				next = C
-				break
+		var/datum/op_cand/next = op_resolution_next(R, last)
 		if(!next)
 			return defer_legacy ? null : result
-		result = op_begin(next, R, null, FALSE)
+		result = op_begin(next, R, null, FALSE, TRUE)
 		last = next
 	return result
 
@@ -310,8 +307,13 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 			values[name] = null // arg(optional = TRUE): a value the link may leave out reaches the handler as null
 			continue
 		var/among = arg_part.args["among"]
-		if(!isnull(among) && istext(value) && S)
-			var/found = holder.op_topic_resolve_ref(value, S.type_of, among) // arg(among =): the ref is looked up in its source, never anywhere locate() reaches
+		if(!isnull(among) && !isnull(value))
+			// arg(among =) holds for every kind of value a client can send (a ref text, a handle number, anything else is refused): the ref is
+			// looked up in its source, never anywhere locate() or a handle reaches
+			if(!istext(value) && !isnum(value))
+				schema_log(holder, name, "[name] is not a reference among [among]: input refused")
+				return /datum/msg/op/bad_args
+			var/found = holder.op_topic_resolve_ref(value, S?.type_of, among)
 			if(isnull(found))
 				schema_log(holder, name, "[name] names nothing among [among]: input refused")
 				return /datum/msg/op/bad_args

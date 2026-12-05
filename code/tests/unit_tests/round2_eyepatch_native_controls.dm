@@ -1,6 +1,6 @@
 /// Real inventory menu choices switch all three original eyepatch appearances and back.
 /datum/unit_test/round2_eyepatch_native_controls
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_eyepatch_native_controls/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

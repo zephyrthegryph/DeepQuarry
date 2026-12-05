@@ -79,7 +79,7 @@ ADMIN_VERB(cmd_check_new_players, R_HOLDER, "Check new Players", "Check the acco
 
 	if(msg != "")
 		// structured TGUI AdminReport.
-		dq_admin_report_html(user, "Player Age Check", msg)
+		admin_report_html(user, "Player Age Check", msg)
 		return
 	to_chat(user, "No matches for that age range found.")
 
@@ -396,8 +396,6 @@ ADMIN_VERB(toggle_antagHUD_use, R_ADMIN, "Toggle antagHUD usage", "Toggles antag
 	var/action=""
 	if(CONFIG_GET(flag/antag_hud_allowed))
 		for(var/mob/observer/dead/dead_mob in user.get_ghosts())
-			if(!check_rights_for(dead_mob.client, R_HOLDER))						//Remove the verb from non-admin ghosts
-				grant(dead_mob, granted_verb(/mob/observer/dead/verb/toggle_antagHUD, hidden = TRUE), verb_source(VERB_SOURCE_CONFIG))
 			if(dead_mob.antagHUD)
 				dead_mob.antagHUD = 0						// Disable it on those that have it enabled
 				dead_mob.has_enabled_antagHUD = 2				// We'll allow them to respawn
@@ -407,8 +405,6 @@ ADMIN_VERB(toggle_antagHUD_use, R_ADMIN, "Toggle antagHUD usage", "Toggles antag
 		action = "disabled"
 	else
 		for(var/mob/observer/dead/dead_mob in user.get_ghosts())
-			if(!check_rights_for(dead_mob.client, R_HOLDER))						// Add the verb back for all non-admin ghosts
-				revoke(dead_mob, granted_verb(/mob/observer/dead/verb/toggle_antagHUD, hidden = TRUE), verb_source(VERB_SOURCE_CONFIG))
 			to_chat(dead_mob, span_boldnotice("The Administrator has enabled AntagHUD"))	// Notify all observers they can now use AntagHUD
 		CONFIG_SET(flag/antag_hud_allowed, TRUE)
 		action = "enabled"
@@ -800,7 +796,7 @@ CAPABILITIES(/datum/respawn_review)
 
 	if(new_character.mind)
 		new_character.mind.loaded_from_ckey = picked_ckey
-		new_character.mind.loaded_from_slot = picked_slot
+		new_character.mind.set_loaded_from_slot(picked_slot)
 
 	for(var/lang in picked_client.prefs.read_preference(/datum/preference/alternate_languages)) // migrated language pref
 		var/datum/language/chosen_language = GLOB.all_languages[lang]
@@ -808,14 +804,14 @@ CAPABILITIES(/datum/respawn_review)
 			if(is_lang_whitelisted(src,chosen_language) || (new_character.species && (chosen_language.name in new_character.species.secondary_langs)))
 				new_character.add_language(lang)
 
-	PUBLISH_LEGACY(new_character, /datum/notice/human_dna_finalized)
+	PUBLISH(new_character, human_dna_finalized)
 
 	//If desired, apply equipment.
 	if(equipment)
 		if(charjob)
 			SSjob.equip_rank(new_character, charjob, 1)
 			if(new_character.mind)
-				new_character.mind.assigned_role = text_or_null(charjob)
+				new_character.mind.set_assigned_role(text_or_null(charjob))
 				new_character.mind.role_alt_title = SSjob.get_player_alt_title(new_character, charjob)
 			equip_custom_items(new_character) // readded to enable custom_item.txt
 
@@ -828,7 +824,7 @@ CAPABILITIES(/datum/respawn_review)
 		for(var/obj/item/pda/player_pda in contents_of(new_character))
 			player_pda.name = "PDA-[character_name] ([custom_job_title])"
 			player_pda.set_ownjob(custom_job_title)
-		new_character.mind.assigned_role = custom_job_title
+		new_character.mind.set_assigned_role(custom_job_title)
 		new_character.mind.role_alt_title = custom_job_title
 		to_chat(new_character, "Your job title has been changed to [custom_job_title].")
 
@@ -1219,7 +1215,7 @@ ADMIN_VERB(despawn_player, R_ADMIN|R_EVENT, "Cryo Player", "Removes a player fro
 		return
 	var/datum/prompt/choice/admin_cryo_review/ask = context.answer
 	var/mob/target_mob = ask.subject
-	var/list/pods = cryopods(issilicon(target_mob)) // ALLOW(silicon_entry): classifies the cryo target to select compatible pods after admin authorization
+	var/list/pods = cryopods(target_mob.is_silicon_unit())
 	var/obj/machinery/cryopod/selected_cryopod = pods[ask.value]
 	if(!selected_cryopod)
 		return
@@ -1255,9 +1251,9 @@ ADMIN_VERB(despawn_player, R_ADMIN|R_EVENT, "Cryo Player", "Removes a player fro
 		open_request(src, /datum/prompt/choice/admin_cryo_review, PROC_REF(cryopod_chosen), answerer = admin, title = "Cryopod Choice", question = "Select a cryopod to use", choices = human_cryopods, subject = target_mob)
 		return
 
-	else if(issilicon(target_mob)) // ALLOW(silicon_entry): selects the cryo target retirement path after the admin confirmed it
-		if(isAI(target_mob)) // ALLOW(silicon_entry): selects AI target retirement and empty core creation after admin confirmation
-			var/mob/living/silicon/ai/ai = target_mob
+	else if(target_mob.is_silicon_unit())
+		var/mob/living/silicon/ai/ai = target_mob
+		if(istype(ai))
 			registry_join(REGISTRY_EMPTY_AI_CORES, new /obj/structure/AIcore/deactivated(ai.loc))
 			GLOB.global_announcer.autosay("[ai] has been moved to intelligence storage.", "Artificial Intelligence Oversight")
 			ai.clear_client()
@@ -1369,7 +1365,7 @@ ADMIN_VERB(toggle_vantag_hud_global, R_EVENT|R_SERVER|R_ADMIN, "Toggle Global Ev
 	if(GLOB.global_vantag_hud)
 		for(var/mob/living/living_target in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 			if(living_target.ckey)
-				sparse_set(living_target, vantag_hud, TRUE)
+				STATE_SET(living_target, mob_misc, vantag_hud, TRUE)
 				living_target.recalculate_vis()
 
 	to_chat(user, span_warning("Global Event HUD has been turned [GLOB.global_vantag_hud ? "on" : "off"]."))
@@ -1547,13 +1543,13 @@ ADMIN_VERB(cmd_admin_z_narrate, (R_ADMIN|R_MOD|R_EVENT), "Z Narrate", "Narrates 
 	feedback_add_details("admin_verb","GLNA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB_AND_CONTEXT_MENU(toggle_vantag_hud, R_EVENT|R_ADMIN|R_SERVER, "Give/Remove Event HUD", "Give a mob the event hud, which shows them other people's event preferences, or remove it from them.", ADMIN_CATEGORY_FUN_EVENT_KIT, mob/target in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-	if(sparse_get_or(target, vantag_hud, 0))
-		sparse_set(target, vantag_hud, FALSE)
+	if(STATE_GET(target, mob_misc, vantag_hud))
+		STATE_SET(target, mob_misc, vantag_hud, FALSE)
 		target.recalculate_vis()
 		to_chat(user, "You removed the event HUD from [key_name(target)].")
 		to_chat(target, "You no longer have the event HUD.")
 	else
-		sparse_set(target, vantag_hud, TRUE)
+		STATE_SET(target, mob_misc, vantag_hud, TRUE)
 		target.recalculate_vis()
 		to_chat(user, "You gave the event HUD to [key_name(target)].")
 		to_chat(target, "You now have the event HUD.  Icons will appear next to characters indicating if they prefer to be killed(red crosshairs), devoured(belly), or kidnapped(blue crosshairs) by event characters.")

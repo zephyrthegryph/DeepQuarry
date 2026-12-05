@@ -13,15 +13,14 @@
 	var/first_volume = first.reagents.total_volume
 	var/second_volume = second.reagents.total_volume
 	TEST_ASSERT_EQUAL(length(bag.slot_contents(CONTAINER_SLOT_STORAGE)), 2, "the actual bag ledger records both original fruits")
-	TEST_ASSERT_EQUAL(bag.slot_used(CONTAINER_SLOT_STORAGE), first.get_storage_cost() + second.get_storage_cost(), "the real bag charges both original storage costs")
+	TEST_ASSERT(cell_placement(first, bag) && cell_placement(second, bag), "the real bag gives both original fruits a cell")
 	bag.show_to(user)
-	TEST_ASSERT_NOTNULL(bag.hud, "the actual storage display creates its real HUD without a fabricated client")
-	TEST_ASSERT(first.plane != initial(first.plane) || first.layer != initial(first.layer), "the actual displayed fruit has storage HUD appearance")
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(bag, user), "the actual storage display creates its grid window without a fabricated client")
 	test_op_handler(generator, "interaction_insert", user, bag)
 	TEST_ASSERT_EQUAL(first.loc, generator, "actual bulk insertion moves the first original fruit into the generator")
 	TEST_ASSERT_EQUAL(second.loc, generator, "actual bulk insertion moves the second original fruit into the generator")
 	TEST_ASSERT_EQUAL(length(bag.slot_contents(CONTAINER_SLOT_STORAGE)), 0, "actual bulk insertion empties the real source ledger")
-	TEST_ASSERT_EQUAL(bag.slot_used(CONTAINER_SLOT_STORAGE), 0, "actual bulk insertion refunds all source capacity")
+	TEST_ASSERT_EQUAL(cell_grid_free_cells(bag), bag.grid_w * bag.grid_h, "actual bulk insertion frees every cell of the source")
 	TEST_ASSERT_EQUAL(first.plane, initial(first.plane), "actual bulk release resets the first fruit's HUD plane")
 	TEST_ASSERT_EQUAL(first.layer, initial(first.layer), "actual bulk release resets the first fruit's HUD layer")
 	TEST_ASSERT_EQUAL(second.plane, initial(second.plane), "actual bulk release resets the second fruit's HUD plane")

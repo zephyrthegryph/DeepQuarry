@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -7,6 +7,7 @@
 // Gas mixer - omni variant
 //--------------------------------------------
 /obj/machinery/atmospherics/omni/mixer
+	desc = "A mixer with four configurable sides: it combines gas from its inputs in set proportions into its output."
 	port_volume = ATMOS_DEFAULT_VOLUME_MIXER
 	name = "omni gas mixer"
 	icon_state = "map_mixer"
@@ -100,11 +101,11 @@
 	if(QDELETED(src))
 		return
 	rust_unregister_all_devices_n()
-	if(!operable() || !use_power || !output || length(inputs) < 2) // ALLOW(derived_reads): set_use_power() and power_change() bump rust_device_rev, as do port binds and disconnect() (nodes, ports, modes)
+	if(!operable() || !use_power || !output || length(inputs) < 2)
 		return
 	var/available_power = material_pump_power(power_rating) // ALLOW(derived_reads): fixed by the material
 	var/efficiency = ATMOS_FILTER_EFFICIENCY * (material_pump_efficiency() / 0.8)
-	var/output_index = ports.Find(output) // ALLOW(derived_reads): set_use_power() and power_change() bump rust_device_rev, as do port binds and disconnect() (nodes, ports, modes)
+	var/output_index = ports.Find(output)
 	for(var/datum/omni_port/P in inputs)
 		if(!P.concentration)
 			continue
@@ -121,7 +122,7 @@
 /// The Rust group is pushed (once per frame) when the rate or (through wake_for_state_change()) a port or share changes.
 /obj/machinery/atmospherics/omni/mixer/derived()
 	. = ..()
-	. += rust_push(nameof(rust_device_rev), nameof(set_flow_rate))
+	. += rust_push(nameof(use_power), nameof(output), nameof(inputs), nameof(ports), nameof(set_flow_rate))
 
 CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	setup(PROC_REF(apply_mapper_concentrations))
@@ -150,9 +151,9 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 		portData[++portData.len] = list("dir" = dir_name(P.dir, capitalize = 1), "concentration" = P.concentration, "input" = P.mode == ATM_INPUT, "output" = P.mode == ATM_OUTPUT, "con_lock" = P.con_lock)
 	if(portData.len)
 		data["ports"] = portData
-	if(output)
-		data["set_flow_rate"] = round(set_flow_rate)
-		data["last_flow_rate"] = round(last_flow_rate)
+	// Always sent: the window shows both rates whether or not an output port is set.
+	data["set_flow_rate"] = round(set_flow_rate)
+	data["last_flow_rate"] = round(last_flow_rate)
 	return data
 
 /// The ports, the rate and the shares are changed only while configuring with the mixer off (silent, as the old early returns were).

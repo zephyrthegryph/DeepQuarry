@@ -19,13 +19,16 @@ SYSTEM_DEF(mapping)
 	var/list/shelter_templates = list()
 	/// Async map loads waiting behind the running one, oldest first (code/modules/maps/map_load.dm): owned here, so a queued load lives until it starts.
 	var/list/map_load_queue
+	/// The levels joined to the level above them (a multi-z stack), by z number. Tracked: HasAbove()/HasBelow() read it through
+	/// mapping_z_links_up(), and a requirement that needs a level above (patching a ceiling from space) holds on it.
+	var/list/z_links_up
 
 	// TODO: Implement Later
 	var/datum/map/current_map
 
 CAPABILITIES(/datum/system/mapping)
 	ref_one(nameof(current_map))
-	owns_many(nameof(map_load_queue), /datum/map_load)
+	ref_many(nameof(map_load_queue), /datum/map_load) // the template owns each load; this is the order they wait in
 	ref_one(nameof(engine_loader), /obj/effect/landmark/engine_loader)
 
 

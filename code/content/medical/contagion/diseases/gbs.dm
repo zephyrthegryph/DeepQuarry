@@ -36,27 +36,14 @@
 			else if(prob(5))
 				host.emote("gasp")
 			if(prob(10))
-				to_chat(host, span_danger("You're starting to feel very weak..."))
+				to_chat(host, span_danger("You're starting to feel very weak..."), type = MESSAGE_TYPE_WARNING)
 		if(4)
 			if(prob(10))
 				host.emote("cough")
 			host.injure(INJURY_TOXIN, 5, affliction = /datum/affliction/cytolytic_toxaemia)
 		if(5)
-			to_chat(host, span_danger("Your body feels as if it's trying to rip itself open..."))
+			to_chat(host, span_danger("Your body feels as if it's trying to rip itself open..."), type = MESSAGE_TYPE_WARNING)
 			if(prob(50))
 				host.delayed_gib()
 		else
 			return
-
-/datum/affliction/contagion/gbs/curable
-	name = "Non-Contagious GBS"
-	medical_name = "Non-Contagious Guillain-Barré Syndrome"
-	desc = "If left untreated death will occur."
-	stage_prob = 5
-	spread_text = "Non-contagious"
-	spread_flags = DISEASE_SPREAD_NON_CONTAGIOUS
-	cure_text = REAGENT_CRYOXADONE
-	cures = list(REAGENT_ID_CRYOXADONE)
-	cure_chance = 10
-	agent = "gibbis"
-	disease_flags = CURABLE|CAN_NOT_POPULATE

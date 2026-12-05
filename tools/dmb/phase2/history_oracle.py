@@ -81,7 +81,7 @@ def main():
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--ref", default="HEAD")
     parser.add_argument("--count", type=int, default=300)
-    parser.add_argument("--manifest", default="deepquarry.dme")
+    parser.add_argument("--manifest", default="fluffstation.dme")
     parser.add_argument("--define", action="append", default=[])
     parser.add_argument("--seconds", type=int, default=300)
     parser.add_argument("--memory-bytes", type=int, default=4_000_000_000)
@@ -98,10 +98,10 @@ def main():
     repo, compiler = args.repo.resolve(), args.compiler.resolve()
     if sha(compiler) != args.compiler_sha256:
         parser.error("compiler pin mismatch")
-    allowed = Path("E:/dq-cache").resolve()
+    allowed = Path("E:/fluff-cache").resolve()
     scratch = safe(args.scratch, allowed)
     if scratch == allowed or scratch.exists():
-        parser.error("fresh dedicated E:/dq-cache scratch required")
+        parser.error("fresh dedicated E:/fluff-cache scratch required")
     manifest = archive_relative(args.manifest)
     scratch.mkdir(parents=True)
     tree = scratch / "source"

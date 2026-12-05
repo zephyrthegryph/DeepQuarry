@@ -4,7 +4,7 @@
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()
 	var/obj/structure/frame/frame = allocate(/obj/structure/frame, T)
-	var/obj/item/circuitboard/board = allocate(board_type, T)
+	var/obj/item/circuitboard/board = own(variant_new(board_type, T))
 	rel_set(frame, nameof(frame.frame_type), frame_type_copy(board.board_type))
 	frame.set_dir(WEST)
 	frame.set_pixel_x(7)
@@ -22,13 +22,13 @@
 		TEST_ASSERT(interim_native_frame_step(frame, actor, "construction.build:machine_frame_paneled.add_glass", glass), "Computer construction must install its glass panel")
 		TEST_ASSERT_EQUAL(glass.get_amount(), 1, "Panel installation must consume exactly two glass sheets")
 		finish_type = "construction.build:machine_frame_finished.connect_monitor"
-	var/old_handle = ref_token(frame)
+	var/old_handle = handle_of(frame)
 	var/completed = interim_native_frame_step(frame, actor, finish_type)
 	// Generated successors must be registered even if a following assertion fails.
 	own_turf_contents(T)
 	TEST_ASSERT(completed, "The real final construction edge must complete")
 	TEST_ASSERT(QDELETED(frame), "Completing construction must destroy the original frame")
-	TEST_ASSERT_NULL(resolve_token(old_handle), "The frame identity must terminate for a successor outside the structure/frame family")
+	TEST_ASSERT_NULL(handle_get(old_handle), "The frame identity must terminate for a successor outside the structure/frame family")
 	var/obj/machinery/successor = locate_within(T, expected_type)
 	TEST_ASSERT(successor, "Completion must build the exact board-declared machinery type")
 	TEST_ASSERT_EQUAL(successor.circuit, board, "The successor must own the player's exact circuit board")
@@ -41,7 +41,7 @@
 /datum/unit_test/interim_alarm_frame_finalization/Run()
 	test_driver_begin()
 	defer_cleanup(src, PROC_REF(interim_native_frame_driver_end))
-	interim_finish_console_frame(/obj/item/circuitboard/firealarm, TRUE)
+	interim_finish_console_frame(VARIANT(/obj/item/circuitboard/firealarm), TRUE)
 
 /datum/unit_test/interim_computer_frame_finalization/Run()
 	test_driver_begin()

@@ -48,42 +48,42 @@ Baseline fingerprints versus master `eac3bc655d`: base_vars 981→912; instance_
 - `/datum/unit_test/read_once_machinery_admission/helmet_customisation`
 - `/datum/unit_test/read_once_machinery_admission/suit_customisation`
 - `/datum/unit_test/read_once_machinery_admission/camera_injury_kind`
-- `/datum/unit_test/dq_hc_struct/cell_hand_menu_admission`
+- `/datum/unit_test/hc_struct/cell_hand_menu_admission`
 - `/datum/unit_test/round2_gravity_teardown/damage`
 - `/datum/unit_test/round2_gravity_teardown/main_destroy`
 - `/datum/unit_test/round2_gravity_teardown/part_destroy`
 - `/datum/unit_test/kernel_work_stage_adapter`
 - `/datum/unit_test/kernel_stage_adapter_graph`
-- `/datum/unit_test/dq_interaction_domain_snapshot/i7_bulk`
+- `/datum/unit_test/interaction_domain_snapshot/i7_bulk`
 - `/datum/unit_test/interim_airlock_wire_electrify_actor`
 - `/datum/unit_test/round2_robot_fabricator_consumption`
 - `/datum/unit_test/round2_robot_fabricator_consumption/stale`
-- `/datum/unit_test/dq_om_wake_status_display`
+- `/datum/unit_test/wake_status_display`
 - `/datum/unit_test/interim_large_parcel_unwrap`
-- `/datum/unit_test/dq_eg2/interim_domination_native_cancel`
-- `/datum/unit_test/dq_e2/input_kinds`
-- `/datum/unit_test/dq_pp/gravgen_spin_up`
-- `/datum/unit_test/dq_pp/gravgen_spin_down`
-- `/datum/unit_test/dq_pp/gravgen_breaker`
-- `/datum/unit_test/om/interim_gear_pack_actor_refusal`
+- `/datum/unit_test/eg2/interim_domination_native_cancel`
+- `/datum/unit_test/e2/input_kinds`
+- `/datum/unit_test/pp/gravgen_spin_up`
+- `/datum/unit_test/pp/gravgen_spin_down`
+- `/datum/unit_test/pp/gravgen_breaker`
+- `/datum/unit_test/engine/interim_gear_pack_actor_refusal`
 - `/datum/unit_test/read_once_machinery_admission/floor_light_custody`
-- `/datum/unit_test/dq_hc_struct/shuttle_authorize_menu_parity`
-- `/datum/unit_test/dq_hc_struct/cycler_missing_item_menu_parity`
-- `/datum/unit_test/dq_hc_struct/recharger_missing_item_menu_parity`
-- `/datum/unit_test/dq_hc_computers/round2_borgupload_empty_selection`
-- `/datum/unit_test/dq_hc_computers/round2_sync_answer_chain`
+- `/datum/unit_test/hc_struct/shuttle_authorize_menu_parity`
+- `/datum/unit_test/hc_struct/cycler_missing_item_menu_parity`
+- `/datum/unit_test/hc_struct/recharger_missing_item_menu_parity`
+- `/datum/unit_test/hc_computers/round2_borgupload_empty_selection`
+- `/datum/unit_test/hc_computers/round2_sync_answer_chain`
 - `/datum/unit_test/dx_menu_order`
 
-- `/datum/unit_test/dq_hc_computers/round2_borg_module_click`
-- `/datum/unit_test/dq_hc_computers/round2_ai_module_click`
+- `/datum/unit_test/hc_computers/round2_borg_module_click`
+- `/datum/unit_test/hc_computers/round2_ai_module_click`
 
-- `/datum/unit_test/dq_hc_struct/camera_missing_item_menu_parity`
-- `/datum/unit_test/dq_hc_struct/doppler_missing_item_menu_parity`
+- `/datum/unit_test/hc_struct/camera_missing_item_menu_parity`
+- `/datum/unit_test/hc_struct/doppler_missing_item_menu_parity`
 - `/datum/unit_test/round2_menu_refusal_restore/status_display`
 - `/datum/unit_test/round2_menu_refusal_restore/pandemic/beaker`
 - `/datum/unit_test/round2_menu_refusal_restore/pandemic/syringe`
-- `/datum/unit_test/dq_hc_computers/syndicate_pod_public_access_gate`
-- `/datum/unit_test/dq_hc_computers/prison_public_window_access_and_break_gate`
+- `/datum/unit_test/hc_computers/syndicate_pod_public_access_gate`
+- `/datum/unit_test/hc_computers/prison_public_window_access_and_break_gate`
 
 ## Remaining legacy and ownership
 
@@ -180,7 +180,7 @@ These are separate UI, admin, construction or consent request paths, not the sev
 - Line 455, `/obj/machinery/media/jukebox/ghost/proc/manual_track_remove(mob/user)`: retained separate request path; existing UI/admin/construction entry or action requires its own chained-asks migration rather than changing the already-converted listed seven.
   `open_request(src, /datum/prompt/text, PROC_REF(manual_track_removal_entered), answerer = user, title = "Remove Track", question = "Input track title or URL to remove (must be exact)", rights = R_FUN|R_ADMIN, timeout = 0)`
 
-## code/game/machinery/machinery.dm (2)
+## code/content/machinery/machinery.dm (2)
 - Line 688, `/obj/machinery/proc/ask_frequency(mob/user, current)`: retained separate request path; existing UI/admin/construction entry or action requires its own chained-asks migration rather than changing the already-converted listed seven.
   `open_request(src, /datum/prompt/number, PROC_REF(frequency_entered), answerer = user, title = "[src] frequency", question = "[src] has a frequency of [current]. What would you like it to be?", default = current, max_value = RADIO_HIGH_FREQ, min_value = RADIO_LOW_FREQ, ask_flags = ASK_ADJACENT | ASK_CAPABLE, timeout = 0)`
 - Line 700, `/obj/machinery/proc/ask_text_var(mob/user, var_name, message, title, max_length = MAX_NAME_LEN)`: retained separate request path; existing UI/admin/construction entry or action requires its own chained-asks migration rather than changing the already-converted listed seven.

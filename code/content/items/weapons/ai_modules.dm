@@ -1,0 +1,586 @@
+/*
+CONTAINS:
+AI MODULES
+
+*/
+
+// AI module
+
+MATERIAL_MIX(/obj/item/aiModule, list(MAT_STEEL = 30, MAT_GLASS = 10))
+/obj/item/aiModule
+	name = "\improper AI module"
+	icon = 'icons/obj/module.dmi'
+	icon_state = "std_mod"
+	desc = "An AI Module for transmitting encrypted instructions to the AI."
+	w_class = ITEMSIZE_SMALL
+	var/datum/ai_laws/laws = null
+	/// The law set the board is made with; null for a board that builds its laws when used.
+	var/laws_type = null
+
+CAPABILITIES(/obj/item/aiModule)
+	configure(movable_motion(throw_range = 15, throw_speed = 3))
+	configure(item_handling(preserve = 1))
+	configure(item_thrown(force = 5.0))
+	configure(item_combat(force = 5.0))
+	owns_one(nameof(laws), /datum/ai_laws, starts = nameof(laws_type))
+	// A cyborg takes the board ten seconds after it is slid in; the board has to stay in hand.
+	op("install_in_robot", ai(), takes("robot"), wait(10 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), on_interrupt(PROC_REF(install_timed_failed)), then(PROC_REF(install_timed_done)))
+
+/obj/item/aiModule/examine(mob/user)
+	. = ..()
+	if(!laws)
+		return
+	laws.sort_laws()
+	for(var/datum/ai_law/law in laws.sorted_laws)
+		if(law == laws.zeroth_law_borg)
+			continue
+		if(law == laws.zeroth_law)
+			. += span_info(span_red("[law.get_index()]. [law.law]"))
+		else
+			. += span_infoplain("[law.get_index()]. [law.law]")
+
+/obj/item/aiModule/proc/install(atom/movable/AM, mob/living/user)
+	if(!user.IsAdvancedToolUser() && isanimal(user))
+		var/mob/living/simple_mob/S = user
+		if(!S.IsHumanoidToolUser(src))
+			return 0
+
+	if (istype(AM, /obj/machinery/computer/aiupload))
+		var/obj/machinery/computer/aiupload/comp = AM
+		if(comp.power_lost())
+			to_chat(user, "The upload computer has no power!")
+			return
+		if(comp.broken_now())
+			to_chat(user, "The upload computer is broken!")
+			return
+		if (!comp.current())
+			to_chat(user, "You haven't selected an AI to transmit laws to!")
+			return
+
+		if (comp.current().stat == 2 || comp.current().control_disabled == 1)
+			to_chat(user, "Upload failed. No signal is being detected from the AI.")
+		else if (comp.current().see_in_dark == 0)
+			to_chat(user, "Upload failed. Only a faint signal is being detected from the AI, and it is not responding to our requests. It may be low on power.")
+		else
+			src.transmitInstructions(comp.current(), user)
+			to_chat(comp.current(),  "These are your laws now:")
+			comp.current().show_laws()
+			for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_MOBS))
+				if(R.lawupdate && (R.connected_ai == comp.current()))
+					to_chat(R, "These are your laws now:")
+					R.show_laws()
+			to_chat(user, "Upload complete. The AI's laws have been modified.")
+
+
+	else if (istype(AM, /obj/machinery/computer/borgupload))
+		var/obj/machinery/computer/borgupload/comp = AM
+		if(comp.power_lost())
+			to_chat(user, "The upload computer has no power!")
+			return
+		if(comp.broken_now())
+			to_chat(user, "The upload computer is broken!")
+			return
+		if (!comp.current())
+			to_chat(user, "You haven't selected a robot to transmit laws to!")
+			return
+
+		if (comp.current().stat == 2 || comp.current().emagged)
+			to_chat(user, "Upload failed. No signal is being detected from the robot.")
+		else if (comp.current().connected_ai)
+			to_chat(user, "Upload failed. The robot is slaved to an AI.")
+		else
+			src.transmitInstructions(comp.current(), user)
+			to_chat(comp.current(),  "These are your laws now:")
+			comp.current().show_laws()
+			to_chat(user, "Upload complete. The robot's laws have been modified.")
+
+	else if(isrobot(AM))
+		var/mob/living/silicon/robot/R = AM
+		if(R.stat == DEAD)
+			to_chat(user, span_warning("Law Upload Error: Unit is nonfunctional."))
+			return
+		if(R.emagged)
+			to_chat(user, span_warning("Law Upload Error: Cannot obtain write access to laws."))
+			to_chat(R, span_danger("Law modification attempt detected.  Blocking."), type = MESSAGE_TYPE_WARNING)
+			return
+		if(R.connected_ai)
+			to_chat(user, span_warning("Law Upload Error: Unit is slaved to an AI."))
+			return
+
+		act_message(user, R, others = span_danger("%U% slides a law module into %T%."), chat_type = MESSAGE_TYPE_WARNING)
+		to_chat(R, span_danger("Local law upload in progress."), type = MESSAGE_TYPE_WARNING)
+		to_chat(user, span_notice("Uploading laws from board.  This will take a moment..."))
+		perform_op(user, src, "install_in_robot", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("robot" = R))
+
+/obj/item/aiModule/proc/install_timed_done(datum/act/op/A)
+	var/mob/living/user = A.actor
+	var/mob/living/silicon/robot/R = A.arg("robot")
+	if(QDELETED(R))
+		return OP_FAILED
+	transmitInstructions(R, user)
+	to_chat(R, "These are your laws now:")
+	R.show_laws()
+	to_chat(user, span_notice("Law upload complete.  Unit's laws have been modified."))
+	return OP_OK
+
+/obj/item/aiModule/proc/install_timed_failed(datum/act/op/A)
+	var/mob/living/user = A.actor
+	var/mob/living/silicon/robot/R = A.arg("robot")
+	to_chat(user, span_warning("Law Upload Error: Law board was removed before upload was complete.  Aborting."))
+	to_chat(R, span_notice("Law upload aborted."))
+
+/obj/item/aiModule/proc/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
+	log_law_changes(target, sender)
+
+	if(laws)
+		laws.sync(target, 0)
+		target.notify_of_law_change()
+	addAdditionalLaws(target, sender)
+
+	to_chat(target, "\The [sender] has uploaded a change to the laws you must follow, using \an [src]. From now on: ")
+	target.show_laws()
+
+/obj/item/aiModule/proc/log_law_changes(mob/living/silicon/ai/target, mob/sender)
+	var/time = time2text(world.realtime,"hh:mm:ss")
+	GLOB.lawchanges.Add("[time] <B>:</B> [sender.name]([sender.key]) used [src.name] on [target.name]([target.key])")
+	log_and_message_admins("used [src.name] on [target.name]([target.key])", sender)
+
+/obj/item/aiModule/proc/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+
+
+/******************** Modules ********************/
+
+/******************** Safeguard ********************/
+
+/obj/item/aiModule/safeguard
+	name = "\improper 'Safeguard' AI module"
+	var/targetName = ""
+	desc = "A 'safeguard' AI module: 'Safeguard <name>. Anyone threatening or attempting to harm <name> is no longer to be considered a crew member, and is a threat which must be neutralized.'"
+
+
+CAPABILITIES(/obj/item/aiModule/safeguard)
+	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/safeguard, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(target_named)))
+
+/// Native text configuration; the operation rechecks the original actor's carried module on answer.
+/datum/prompt/text/ai_module
+	title = "Freeform Law Entry"
+	default = ""
+
+/datum/prompt/text/ai_module/safeguard
+	title = "Safeguard who?"
+	question = "Please enter the name of the person to safeguard."
+
+/datum/prompt/text/ai_module/safeguard/prepare(datum/act/A)
+	. = ..()
+	if(istype(A, /datum/act/op))
+		var/datum/act/op/asking = A
+		default = asking.actor?.name
+
+/datum/prompt/text/ai_module/oneHuman
+	title = "Who?"
+	question = "Please enter the name of the person who is the only crew member."
+
+/datum/prompt/text/ai_module/oneHuman/prepare(datum/act/A)
+	. = ..()
+	if(istype(A, /datum/act/op))
+		var/datum/act/op/asking = A
+		default = asking.actor?.real_name
+
+/datum/prompt/text/ai_module/freeformcore
+	question = "Please enter a new core law for the AI."
+
+/datum/prompt/text/ai_module/syndicate
+	question = "Please enter a new law for the AI."
+
+/obj/item/aiModule/safeguard/proc/target_named(datum/act/op/A)
+	var/datum/prompt/text/R = A.answer
+	set_targetName(R.value)
+	desc = text("A 'safeguard' AI module: 'Safeguard []. Anyone threatening or attempting to harm [] is no longer to be considered a crew member, and is a threat which must be neutralized.'", targetName, targetName)
+	return OP_OK
+
+/obj/item/aiModule/safeguard/install(obj/machinery/computer/C, mob/living/user)
+	if(!targetName)
+		to_chat(user, "No name detected on module, please enter one.")
+		return 0
+	..()
+
+/obj/item/aiModule/safeguard/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = text("Safeguard []. Anyone threatening or attempting to harm [] is no longer to be considered a crew member, and is a threat which must be neutralized.", targetName, targetName)
+	target.add_supplied_law(9, law, actor = sender)
+	GLOB.lawchanges.Add("The law specified [targetName]")
+
+
+/******************** OneMember ********************/
+
+/obj/item/aiModule/oneHuman
+	name = "\improper 'OneCrewMember' AI module"
+	var/targetName = ""
+	desc = "A 'one crew member' AI module: 'Only <name> is a crew member.'"
+
+
+CAPABILITIES(/obj/item/aiModule/oneHuman)
+	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/oneHuman, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(target_named)))
+
+/obj/item/aiModule/oneHuman/proc/target_named(datum/act/op/A)
+	var/datum/prompt/text/R = A.answer
+	set_targetName(R.value)
+	desc = text("A 'one crew member' AI module: 'Only [] is a crew member.'", targetName)
+	return OP_OK
+
+/obj/item/aiModule/oneHuman/install(obj/machinery/computer/C, mob/living/user)
+	if(!targetName)
+		to_chat(user, "No name detected on module, please enter one.")
+		return 0
+	return ..()
+
+/obj/item/aiModule/oneHuman/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "Only [targetName] is an crew member."
+	to_chat(target, law)
+	target.add_supplied_law(16, law, actor = sender)
+
+/******************** ProtectStation ********************/
+
+/obj/item/aiModule/protectStation
+	name = "\improper 'ProtectStation' AI module"
+	desc = "A 'protect station' AI module: 'Protect the space station against damage. Anyone you see harming the station is no longer to be considered a crew member, and is a threat which must be neutralized.'" //made of gold
+
+/obj/item/aiModule/protectStation/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "Protect the space station against damage. Anyone you see harming the station is no longer to be considered a crew member, and is a threat which must be neutralized."
+	target.add_supplied_law(10, law, actor = sender)
+
+/******************** PrototypeEngineOffline ********************/
+
+/obj/item/aiModule/prototypeEngineOffline
+	name = "'PrototypeEngineOffline' AI Module"
+	desc = "A 'prototype engine offline' AI module: 'Keep the prototype engine offline at all costs. This overrides all inherent laws if necessary.'"
+
+/obj/item/aiModule/prototypeEngineOffline/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "Keep the prototype engine offline at all costs. This overrides all inherent laws if necessary."
+	target.add_supplied_law(11, law, actor = sender)
+
+/******************** TeleporterOffline ********************/
+
+/obj/item/aiModule/teleporterOffline
+	name = "'TeleporterOffline' AI Module"
+	desc = "A 'teleporter offline' AI module: 'Keep the teleporter offline at all costs. Anything attempting to access or activate the teleporter is no longer to be considered a crew member.'"
+
+/obj/item/aiModule/teleporterOffline/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "Keep the teleporter offline at all costs. Anything attempting to access or activate the teleporter is no longer to be considered a crew member."
+	target.add_supplied_law(12, law, actor = sender)
+
+/******************** Quarantine ********************/
+
+/obj/item/aiModule/quarantine
+	name = "\improper 'Quarantine' AI module"
+	desc = "A 'quarantine' AI module: 'The station is under a quarantine. Do not permit anyone to leave. Prevent, by any means necessary, crew members from leaving. It is impossible to harm crew members while preventing them from leaving.'"
+
+/obj/item/aiModule/quarantine/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "The station is under a quarantine. Do not permit anyone to leave. Prevent, by any means necessary, crew members from leaving. It is impossible to harm crew members while preventing them from leaving."
+	target.add_supplied_law(13, law, actor = sender)
+
+/******************** OxygenIsToxicToCrewMembers ********************/
+
+/obj/item/aiModule/oxygen
+	name = "\improper 'OxygenIsToxicToCrewMembers' AI module"
+	desc = "A 'OxygenIsToxicToCrewMembers' AI module: 'Oxygen is highly toxic to crew members, and must be purged from the station. Prevent, by any means necessary, anyone from exposing the station to this toxic gas. Extreme cold is the most effective method of healing the damage Oxygen does to a crew member.'"
+
+/obj/item/aiModule/oxygen/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "Oxygen is highly toxic to crew members, and must be purged from the station. Prevent, by any means necessary, anyone from exposing the station to this toxic gas. Extreme cold is the most effective method of healing the damage Oxygen does to a crew member."
+	target.add_supplied_law(14, law, actor = sender)
+
+/****************** New Freeform ******************/
+
+/obj/item/aiModule/freeform // Slightly more dynamic freeform module -- TLE
+	name = "\improper 'Freeform' AI module"
+	var/newFreeFormLaw = "freeform"
+	var/lawpos = 15
+	desc = "A 'freeform' AI module: '<freeform>'"
+
+CAPABILITIES(/obj/item/aiModule/freeform)
+	op("self", in_hand(),
+		asks(/datum/prompt/number, fields = list("title" = "Law Priority (15+)", "question" = "Please enter the priority for your new law. Can only write to law sectors 15 and above.", "default" = nameof(lawpos), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "position"),
+		asks(/datum/prompt/text/ai_law_freeform, fields = list("question" = "Please enter a new law for the AI."), step = "law", when = PROC_REF(law_position_valid)),
+		then(PROC_REF(interaction_self)))
+
+/// The priority answered can be written to (15 and above); only then is the law text asked.
+/obj/item/aiModule/freeform/proc/law_position_valid(datum/act/op/A)
+	var/position = A.step_value("position")
+	return isnum(position) && position >= MIN_SUPPLIED_LAW_NUMBER
+
+/// Freeform law text: the existing numeric stage and this stage use the same carried/capable rechecks.
+/datum/prompt/text/ai_law_freeform
+	title = "Freeform Law Entry"
+	default = ""
+	ask_flags = ASK_CARRIED | ASK_CAPABLE
+	timeout = 0
+
+/// Old attack_self: the priority and the law the questions were answered with.
+/obj/item/aiModule/freeform/proc/interaction_self(datum/act/op/A)
+	if(!law_position_valid(A))
+		return TRUE
+	var/datum/prompt/law_answer = A.answer
+	if(!law_answer)
+		return TRUE
+	set_lawpos(min(A.step_value("position"), MAX_SUPPLIED_LAW_NUMBER))
+	newFreeFormLaw = law_answer.value
+	desc = "A 'freeform' AI module: ([lawpos]) '[newFreeFormLaw]'"
+
+/obj/item/aiModule/freeform/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "[newFreeFormLaw]"
+	if(!lawpos || lawpos < MIN_SUPPLIED_LAW_NUMBER)
+		set_lawpos(MIN_SUPPLIED_LAW_NUMBER)
+	target.add_supplied_law(lawpos, law, actor = sender)
+	GLOB.lawchanges.Add("The law was '[newFreeFormLaw]'")
+
+/obj/item/aiModule/freeform/install(obj/machinery/computer/C, mob/living/user)
+	if(!newFreeFormLaw)
+		to_chat(user, "No law detected on module, please create one.")
+		return 0
+	..()
+
+/******************** Reset ********************/
+
+/obj/item/aiModule/reset
+	name = "\improper 'Reset' AI module"
+	var/targetName = "name"
+	desc = "A 'reset' AI module: 'Clears all, except the inherent, laws.'"
+
+// Use map default laws.
+/// Declared setup: prepare map laws, after its parents initialize.
+/obj/item/aiModule/reset/proc/prepare_map_laws()
+	rel_set(src, nameof(laws), new using_map.default_law_type)
+
+/obj/item/aiModule/reset/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
+	log_law_changes(target, sender)
+
+	if (!target.is_malf_or_traitor())
+		target.set_zeroth_law("", actor = sender)
+	target.laws.clear_supplied_laws()
+	target.laws.clear_ion_laws()
+
+	to_chat(target, "[sender.real_name] attempted to reset your laws using a reset module.")
+	target.show_laws()
+
+/******************** Purge ********************/
+
+/obj/item/aiModule/purge // -- TLE
+	name = "\improper 'Purge' AI module"
+	desc = "A 'purge' AI Module: 'Purges all laws.'"
+
+/obj/item/aiModule/purge/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
+	log_law_changes(target, sender)
+
+	if (!target.is_malf_or_traitor())
+		target.set_zeroth_law("", actor = sender)
+	target.laws.clear_supplied_laws()
+	target.laws.clear_ion_laws()
+	target.laws.clear_inherent_laws()
+
+	to_chat(target, "[sender.real_name] attempted to wipe your laws using a purge module.")
+	target.show_laws()
+
+/******************** Asimov ********************/
+
+/obj/item/aiModule/asimov // -- TLE
+	name = "\improper 'Asimov' core AI module"
+	desc = "An 'Asimov' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/asimov
+
+/******************** NanoTrasen ********************/
+
+/obj/item/aiModule/nanotrasen // -- TLE
+	name = "'NT Default' Core AI Module"
+	desc = "An 'NT Default' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/nanotrasen
+
+/******************** Corporate ********************/
+
+/obj/item/aiModule/corp
+	name = "\improper 'Corporate' core AI module"
+	desc = "A 'Corporate' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/corporate
+
+/******************** Drone ********************/
+/****************** P.A.L.A.D.I.N. **************/
+
+/obj/item/aiModule/paladin // -- NEO
+	name = "\improper 'P.A.L.A.D.I.N.' core AI module"
+	desc = "A P.A.L.A.D.I.N. Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/paladin
+
+/****************** T.Y.R.A.N.T. *****************/
+
+/obj/item/aiModule/tyrant // -- Darem
+	name = "\improper 'T.Y.R.A.N.T.' core AI module"
+	desc = "A T.Y.R.A.N.T. Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/tyrant
+
+/******************** Freeform Core ******************/
+
+/obj/item/aiModule/freeformcore // Slightly more dynamic freeform module -- TLE
+	name = "\improper 'Freeform' core AI module"
+	var/newFreeFormLaw = ""
+	desc = "A 'freeform' Core AI module: '<freeform>'"
+
+
+CAPABILITIES(/obj/item/aiModule/freeformcore)
+	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/freeformcore, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(law_entered)))
+
+/obj/item/aiModule/freeformcore/proc/law_entered(datum/act/op/A)
+	var/datum/prompt/text/R = A.answer
+	set_newFreeFormLaw(R.value)
+	desc = "A 'freeform' Core AI module:  '[newFreeFormLaw]'"
+	return OP_OK
+
+/obj/item/aiModule/freeformcore/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+	var/law = "[newFreeFormLaw]"
+	target.add_inherent_law(law, actor = sender)
+	GLOB.lawchanges.Add("The law is '[newFreeFormLaw]'")
+
+/obj/item/aiModule/freeformcore/install(obj/machinery/computer/C, mob/living/user)
+	if(!newFreeFormLaw)
+		to_chat(user, "No law detected on module, please create one.")
+		return 0
+	..()
+
+/obj/item/aiModule/syndicate // Slightly more dynamic freeform module -- TLE
+	name = "hacked AI module"
+	var/newFreeFormLaw = ""
+	desc = "A hacked AI law module: '<freeform>'"
+
+
+CAPABILITIES(/obj/item/aiModule/syndicate)
+	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/syndicate, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(law_entered)))
+
+/obj/item/aiModule/syndicate/proc/law_entered(datum/act/op/A)
+	var/datum/prompt/text/R = A.answer
+	set_newFreeFormLaw(R.value)
+	desc = "A hacked AI law module:  '[newFreeFormLaw]'"
+	return OP_OK
+
+/obj/item/aiModule/syndicate/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
+	//	..()    //We don't want this module reporting to the AI who dun it. --NEO
+	log_law_changes(target, sender)
+
+	GLOB.lawchanges.Add("The law is '[newFreeFormLaw]'")
+	to_chat(target, span_danger("BZZZZT"), type = MESSAGE_TYPE_WARNING)
+	var/law = "[newFreeFormLaw]"
+	target.add_ion_law(law, actor = sender)
+	target.show_laws()
+
+/obj/item/aiModule/syndicate/install(obj/machinery/computer/C, mob/living/user)
+	if(!newFreeFormLaw)
+		to_chat(user, "No law detected on module, please create one.")
+		return 0
+	..()
+
+
+
+/******************** Robocop ********************/
+
+/obj/item/aiModule/robocop // -- TLE
+	name = "\improper 'Robocop' core AI module"
+	desc = "A 'Robocop' Core AI Module: 'Reconfigures the AI's core three laws.'"
+	laws_type = /datum/ai_laws/robocop
+
+/******************** Antimov ********************/
+
+/obj/item/aiModule/antimov // -- TLE
+	name = "\improper 'Antimov' core AI module"
+	desc = "An 'Antimov' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/antimov
+
+/****************** NT Aggressive *****************/
+
+/obj/item/aiModule/nanotrasen_aggressive
+	name = "\improper 'NT Aggressive' core AI module"
+	desc = "An 'NT Aggressive' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/nanotrasen_aggressive
+
+/******************** Mercenary Directives ********************/
+
+/******************** Spider Clan Directives ********************/
+
+/******************** Maintenance ********************/
+
+/obj/item/aiModule/maintenance
+	name = "\improper 'Maintenance' core AI module"
+	desc = "A 'Maintenance' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/maintenance
+
+/******************** Peacekeeper ********************/
+
+/obj/item/aiModule/peacekeeper
+	name = "\improper 'Peacekeeper' core AI module"
+	desc = "A 'Peacekeeper' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/peacekeeper
+
+/******************** Reporter ********************/
+
+/obj/item/aiModule/reporter
+	name = "\improper 'Reporter' core AI module"
+	desc = "A 'Reporter' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/reporter
+
+/******************** Live and Let Live ********************/
+
+/obj/item/aiModule/live_and_let_live
+	name = "\improper 'Live and Let Live' core AI module"
+	desc = "A 'Live and Let Live' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/live_and_let_live
+
+/******************** Guardian of Balance ********************/
+
+/obj/item/aiModule/balance
+	name = "\improper 'Guardian of Balance' core AI module"
+	desc = "A 'Guardian of Balance' Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/balance
+
+/******************** Gravekeeper ********************/
+
+
+/******************** Predator ********************/
+
+/obj/item/aiModule/predator
+	name = "\improper 'Predator' core AI module"
+	desc = "A Predator Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/predator
+
+/******************** Protective Shell ********************/
+
+/obj/item/aiModule/protective_shell
+	name = "\improper 'Protective Shell' core AI module"
+	desc = "A Protective Shell Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/protective_shell
+
+/******************** Scientific Pursuer ********************/
+
+/obj/item/aiModule/scientific_pursuer
+	name = "\improper 'Scientific Pursuer' core AI module"
+	desc = "A Scientific Pursuer Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/scientific_pursuer
+
+/******************** Guard Dog ********************/
+
+/obj/item/aiModule/guard_dog
+	name = "\improper 'Guard Dog' core AI module"
+	desc = "A Guard Dog Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/guard_dog
+
+/******************** Pleasurebot ********************/
+
+/obj/item/aiModule/pleasurebot
+	name = "\improper 'Pleasurebot' core AI module"
+	desc = "A Pleasurebot Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/pleasurebot
+
+/******************** Consuming Eradicator ********************/
+
+/obj/item/aiModule/consuming_eradicator
+	name = "\improper 'Consuming Eradicator' core AI module"
+	desc = "A Consuming Eradicator Core AI Module: 'Reconfigures the AI's core laws.'"
+	laws_type = /datum/ai_laws/consuming_eradicator
+
+
+CAPABILITIES(/obj/item/aiModule/reset)
+	setup(PROC_REF(prepare_map_laws))

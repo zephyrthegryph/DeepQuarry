@@ -1,6 +1,6 @@
 /// Actual camera reset disposes its owned child through the owner accessor and preserves other pairings.
 /datum/unit_test/interim_camera_bug_reset_ownership
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/bug_type = /obj/item/camerabug
 	var/camera_type = /obj/machinery/camera/bug
 	var/network_id = NETWORK_SECURITY

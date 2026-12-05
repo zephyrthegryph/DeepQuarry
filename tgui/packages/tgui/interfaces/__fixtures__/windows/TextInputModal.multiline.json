@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"max_length": 2000,
+	"message": "Write the report body.",
+	"multiline": true,
+	"placeholder": "",
+	"title": "Incident report",
+	"spellcheck": true,
+	"timeout": null
+}

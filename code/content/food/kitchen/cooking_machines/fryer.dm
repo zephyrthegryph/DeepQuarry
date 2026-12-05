@@ -9,7 +9,7 @@
 	food_color = "#FFAD33"
 	cooked_sound = SFX_MACHINES_DING
 	var/datum/looping_sound/deep_fryer/fry_loop
-	circuit = /obj/item/circuitboard/fryer
+	circuit = VARIANT(/obj/item/circuitboard/fryer)
 	appliancetype = FRYER
 	heating_power = 12 KILOWATTS
 
@@ -35,6 +35,7 @@
 	var/optimal_oil = 2500 //25 litres of cooking oil
 
 CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
+	ui_shape(reagents = any)
 	configure(uses_power(active = 12 KILOWATTS, idle = 3.6 KILOWATTS))
 	hose_sockets(list(/datum/hose_connector/input/fryer))
 	owns_one(nameof(fry_loop), /datum/looping_sound/deep_fryer, starts = /datum/looping_sound/deep_fryer)
@@ -57,7 +58,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 			message += span_warning(" UNDERFILLED")
 		else if(oil_level > 1.05) //A little bit of wiggle room
 			message += span_warning(" OVERFILLED")
-		to_chat(user, message)
+		. += message
 
 /obj/machinery/appliance/cooker/fryer/ui_data(datum/act/eval/A)
 	var/list/data = ..()
@@ -135,6 +136,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 		oil.trans_to_holder(buffer, min(0.5, CI.max_oil - CI.oil))
 		CI.oil += buffer.total_volume
 		CI.container().soak_reagent(buffer)
+		spent(buffer)
 
 //To solve any odd logic problems with results having oil as part of their compiletime ingredients.
 //Upon finishing a recipe the fryer will analyse any oils in the result, and replace them with our oil
@@ -167,6 +169,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 			var/datum/reagents/buffer = new /datum/reagents(INFINITY)
 			oil.trans_to_holder(buffer, total_oil - total_our_oil)
 			CI.container().soak_reagent(buffer)
+			spent(buffer)
 		else if (total_our_oil > total_oil)
 
 			//If we have more than the maximum allowed then we delete some.

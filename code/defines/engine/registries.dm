@@ -16,7 +16,7 @@
 // A keyed registry also answers REGISTRY_KEYED(id, key).
 //
 // New registries: add an id here and a REGISTRY_DECLARE() line in
-// code/datums/registries.dm. tools/ci/registry_lint.py refuses new ad-hoc
+// code/content/registries/registries.dm. tools/ci/registry_lint.py refuses new ad-hoc
 // global lists of instances.
 
 /// The live member list of a registry, in join order. Read-only.
@@ -64,6 +64,7 @@
 #define REGISTRY_CABLES "cable_list"
 #define REGISTRY_CAMERAS "cameras"
 #define REGISTRY_CASTERS "allCasters"
+#define REGISTRY_CLIENT_FLAT_LIT "client_flat_lit"
 #define REGISTRY_CATALOGUERS "all_cataloguers"
 #define REGISTRY_CHEM_IMPLANTS "all_chem_implants"
 #define REGISTRY_CHICKENS "chickens"
@@ -139,6 +140,7 @@
 #define REGISTRY_RANDOM_MAPS "random_maps"
 #define REGISTRY_PLAYERS "player_list"
 #define REGISTRY_POINTDEFENSE_CONTROLLERS "pointdefense_controllers"
+#define REGISTRY_POWER_MONITORS "power_monitors"
 #define REGISTRY_POINTDEFENSE_TURRETS "pointdefense_turrets"
 #define REGISTRY_TURRETS "porta_turrets"
 #define REGISTRY_COMPUTERS "computers"

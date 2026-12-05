@@ -394,6 +394,11 @@ impl ProcedureMemo {
         memo.resident_retention = ResidentRetention::DiskOnly;
         memo
     }
+    /// Keep lowered units on disk only, as the one-shot facade does: for a host that serves one request (an opted-in one-shot
+    /// compile), retaining every decoded unit for a next request that never comes cost peak memory and CPU.
+    pub(crate) fn set_disk_only(&mut self) {
+        self.resident_retention = ResidentRetention::DiskOnly;
+    }
     pub fn resident_retention(&self) -> ResidentRetention {
         self.resident_retention
     }

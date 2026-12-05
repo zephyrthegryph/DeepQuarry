@@ -33,7 +33,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 
 /datum/belly_overlay_tgui/ui_assets(mob/user)
 	// Belly overlay files are registered + sent lazily via
-	// dq_send_belly_overlay_urls() in show(), not as a static bundle.
+	// send_belly_overlay_urls() in show(), not as a static bundle.
 	return list()
 
 /// Renders in the client's `mapwindow.belly_overlay` browser element.
@@ -56,12 +56,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	var/client/C = owner().client
 	winset(C, SKIN_BELLY_OVERLAY, "is-visible=true;inner-background-color=#00000000")
 	if(!active_ui)
-		// Opening the window touches blocking BYOND UI calls (winexists / asset
-		// stoplag). This UI can be reached from no-sleep contexts (e.g. a death
-		// triggered during atom Initialize), so fire the open asynchronously — it
-		// is inherently fire-and-forget — to keep those callers non-blocking.
-		// ui_opening() records active_ui before the first sleep.
-		INVOKE_ASYNC(src, PROC_REF(tgui_interact), owner()) // ALLOW(scheduler): tgui open may block on asset/window setup
+		tgui_interact(owner())
 
 /datum/belly_overlay_tgui/proc/build_show_signature(obj/belly/B, mob/prey)
 	// Cheap signature of everything that affects the rendered layer set. Continuous
@@ -74,7 +69,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 		alpha = min(alpha, prey.vore_prefs.max_voreoverlay_alpha)
 	. = "[B.belly_fullscreen]|[alpha]|[B.belly_fullscreen_color]|[B.belly_fullscreen_color2]|[B.belly_fullscreen_color3]|[B.belly_fullscreen_color4]|[B.digest_mode]|[B.item_digest_mode]"
 	var/mob/living/lp = prey
-	if(istype(lp) && B.show_liquids && sparse_get_or(lp, liquidbelly_visuals, TRUE))
+	if(istype(lp) && B.show_liquids && STATE_GET(lp, vore_fx, liquidbelly_visuals))
 		var/mush_content = B.owner ? (nutrition_of(B.owner) + LAZYLEN(B.contents) * B.item_mush_val) : 0
 		// max/min_mush, max_liquid_level and custom_max_volume are runtime-editable
 		// (VorePanel liq-attribute setters) and feed the layers' pixel_y/alpha math —
@@ -112,7 +107,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 			for(var/list/pair in states)
 				var/icon_state = pair[1]
 				var/color = pair[2]
-				var/url = dq_get_belly_overlay_url(dmi, icon_state)
+				var/url = get_belly_overlay_url(dmi, icon_state)
 				if(url)
 					layers += list(list(
 						"url"    = url,
@@ -124,7 +119,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 			// is on /mob/living; pixel_y is driven by belly contents at
 			// runtime — the React side applies the translate via CSS.
 			var/mob/living/lp = prey
-			if(istype(lp) && B.show_liquids && sparse_get_or(lp, liquidbelly_visuals, TRUE))
+			if(istype(lp) && B.show_liquids && STATE_GET(lp, vore_fx, liquidbelly_visuals))
 				var/icon/bubbles = 'icons/mob/vore_fullscreens/bubbles.dmi'
 				if(B.mush_overlay && (nutrition_of(B.owner) > 0 || B.max_mush == 0 || B.min_mush > 0 \
 						|| (LAZYLEN(B.contents) * B.item_mush_val) > 0))
@@ -133,7 +128,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 					var/pixel_y = -450 + (450 / max(B.max_mush, 1) * max(min(B.max_mush, mush_content), 1))
 					if(pixel_y < -450 + (450 / 100 * B.min_mush))
 						pixel_y = -450 + (450 / 100 * B.min_mush)
-					var/mush_url = dq_get_belly_overlay_url(bubbles, "mush")
+					var/mush_url = get_belly_overlay_url(bubbles, "mush")
 					if(mush_url)
 						layers += list(list(
 							"url"    = mush_url,
@@ -148,7 +143,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 						liquid_alpha = B.custom_reagentalpha
 					var/liquid_color = B.custom_reagentcolor || B.reagentcolor
 					var/pixel_y = -450 + min((450 / max(B.custom_max_volume, 1) * B.reagents.total_volume), 450 / 100 * B.max_liquid_level)
-					var/liquid_url = dq_get_belly_overlay_url(bubbles, liquid_state)
+					var/liquid_url = get_belly_overlay_url(bubbles, liquid_state)
 					if(liquid_url)
 						layers += list(list(
 							"url"    = liquid_url,
@@ -161,7 +156,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 			var/list/urls_to_send = list()
 			for(var/list/L in layers)
 				urls_to_send += L["url"]
-			dq_send_belly_overlay_urls(owner().client, urls_to_send)
+			send_belly_overlay_urls(owner().client, urls_to_send)
 	set_overlay_state(list(
 		"visible" = length(layers) > 0,
 		"layers"  = layers,

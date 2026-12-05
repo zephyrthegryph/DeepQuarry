@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/gun/magic)
 
 /obj/item/gun/magic/handle_click_empty(mob/user)
 	if (user)
-		act_message(user, null, MSG_SELF(span_danger("The [name] whizzles quietly.")), MSG_OTHERS("*wzhzhzh*"))
+		act_message(user, null, MSG_SELF(span_danger("The [name] whizzles quietly.")), MSG_OTHERS("*wzhzhzh*"), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.visible_message("*wzhzh*")
 	play_sfx(src, SFX_WEAPONS_EMPTY, 2)

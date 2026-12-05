@@ -1,0 +1,529 @@
+// The station wiki (interfaces/StationWiki.tsx), drawn as a terminal: black screen, monospace, green text with amber folders and
+// a prompt line on top. Runs under the hackerman window theme (green on black chrome). No icons: folders end in a slash, files
+// have no mark, callouts carry a bracketed label.
+
+$wiki-bg: #050a05;
+$wiki-panel: rgba(60, 255, 90, 0.05);
+$wiki-panel-hover: rgba(60, 255, 90, 0.13);
+$wiki-line: rgba(60, 255, 90, 0.28);
+$wiki-text: #b6f2b6;
+$wiki-dim: #5e9a63;
+$wiki-green: #4cff6a;
+$wiki-amber: #ffb938;
+$wiki-link: #7df0ff;
+$wiki-font: 'Consolas', 'Lucida Console', 'Courier New', monospace;
+
+$callouts: (
+  'info': #5ab8f0,
+  'tip': #4cff6a,
+  'warning': #ffb938,
+  'danger': #ff5a52,
+);
+
+$tones: (
+  'good': #4cff6a,
+  'green': #4cff6a,
+  'average': #ffb938,
+  'yellow': #ffb938,
+  'orange': #ff9a3a,
+  'bad': #ff5a52,
+  'red': #ff5a52,
+  'grey': #7f9a82,
+  'label': #7f9a82,
+  'blue': #5ab8f0,
+  'teal': #4fe0d0,
+  'purple': #c08cf0,
+);
+
+.StationWiki {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $wiki-bg;
+  color: $wiki-text;
+  font-family: $wiki-font;
+  font-weight: normal;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid $wiki-line;
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+
+    &:focus-visible {
+      outline: 1px dashed $wiki-green;
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  // ---- the prompt bar ----
+
+  &__bar {
+    flex: none;
+    padding: 0.4em 0.7em 0.5em;
+    border-bottom: 1px solid $wiki-line;
+    background: rgba(60, 255, 90, 0.04);
+  }
+
+  &__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9em;
+    margin-bottom: 0.3em;
+  }
+
+  &__navButton {
+    color: $wiki-amber !important;
+
+    &:hover:not(:disabled) {
+      color: #fff !important;
+      background: $wiki-panel-hover;
+    }
+  }
+
+  &__ps1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: $wiki-dim;
+  }
+
+  &__user {
+    color: $wiki-green;
+    font-weight: bold;
+  }
+
+  &__dollar {
+    color: $wiki-green;
+  }
+
+  &__cmd {
+    color: #fff;
+  }
+
+  &__crumb {
+    color: $wiki-amber !important;
+
+    &:hover {
+      color: #fff !important;
+      text-decoration: underline;
+    }
+  }
+
+  &__search {
+    display: flex;
+    align-items: center;
+    margin-top: 0.3em;
+
+    .Input {
+      flex: 1;
+      margin-left: 0.2em;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px dashed $wiki-line;
+      border-radius: 0;
+      color: #fff;
+      font-family: $wiki-font;
+    }
+
+    .Input__input {
+      color: #fff;
+      font-family: $wiki-font;
+    }
+  }
+
+  // ---- the screen ----
+
+  &__scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.4em 0.9em 1.2em;
+  }
+
+  &__body {
+    max-width: 62em;
+    margin: 0 auto;
+  }
+
+  &__title {
+    margin: 0.5em 0 0.2em;
+    font-size: 1.5em;
+    font-weight: bold;
+    color: $wiki-green;
+    text-shadow: 0 0 6px rgba(76, 255, 106, 0.45);
+    word-break: break-word;
+  }
+
+  &__titleCount {
+    margin-left: 0.8em;
+    font-size: 0.55em;
+    font-weight: normal;
+    color: $wiki-dim;
+    text-shadow: none;
+  }
+
+  &__summary {
+    margin-bottom: 0.9em;
+    color: $wiki-dim;
+    font-style: italic;
+  }
+
+  &__cmdline {
+    margin: 1em 0 0.3em;
+    color: $wiki-green;
+  }
+
+  &__readme {
+    padding: 0.4em 0.9em;
+    border-left: 3px solid $wiki-green;
+    background: $wiki-panel;
+    white-space: pre-wrap;
+  }
+
+  // ---- ls -l ----
+
+  &__listing {
+    margin-bottom: 0.5em;
+  }
+
+  &__total {
+    color: $wiki-dim;
+  }
+
+  &__ls {
+    display: flex;
+    align-items: baseline;
+    gap: 1.2em;
+    width: 100%;
+    padding: 0.05em 0.3em;
+
+    &:hover {
+      background: $wiki-panel-hover;
+    }
+
+    &--current {
+      background: $wiki-panel;
+      border-left: 2px solid $wiki-green;
+    }
+  }
+
+  &__mode {
+    flex: none;
+    color: $wiki-dim;
+  }
+
+  &__size {
+    flex: none;
+    width: 3.5em;
+    text-align: right;
+    color: $wiki-dim;
+  }
+
+  &__dir {
+    flex: none;
+    color: $wiki-amber;
+    font-weight: bold;
+  }
+
+  &__file {
+    flex: none;
+    max-width: 22em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: $wiki-text;
+  }
+
+  &__lsnote {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: $wiki-dim;
+  }
+
+  &__more {
+    margin-top: 0.3em;
+    color: $wiki-amber !important;
+
+    &:hover {
+      color: #fff !important;
+    }
+  }
+
+  &__related {
+    clear: both;
+    margin-top: 1.2em;
+    padding-top: 0.2em;
+    border-top: 1px dashed $wiki-line;
+  }
+
+  // ---- search ----
+
+  &__resultCount,
+  &__empty {
+    margin: 0.5em 0;
+    color: $wiki-dim;
+  }
+
+  &__result {
+    display: block;
+    width: 100%;
+    padding: 0.2em 0.4em;
+    border-left: 2px solid transparent;
+
+    &:hover,
+    &--cursor {
+      background: $wiki-panel-hover;
+      border-left-color: $wiki-green;
+    }
+
+    &--current {
+      background: $wiki-panel;
+    }
+  }
+
+  &__resultPath {
+    color: $wiki-dim;
+  }
+
+  &__resultTitle {
+    color: $wiki-amber;
+    font-weight: bold;
+  }
+
+  &__resultSnippet {
+    display: block;
+    color: $wiki-dim;
+    padding-left: 1.5em;
+  }
+
+  &__mark {
+    background: rgba(255, 185, 56, 0.35);
+    color: #fff;
+  }
+
+  // ---- article text ----
+
+  &__p {
+    margin: 0 0 0.9em;
+  }
+
+  &__h {
+    margin: 1.2em 0 0.4em;
+    font-size: 1.1em;
+    font-weight: bold;
+    color: $wiki-amber;
+
+    &::before {
+      content: '## ';
+      color: $wiki-dim;
+    }
+  }
+
+  &__list {
+    margin: 0 0 0.9em;
+    padding-left: 1.6em;
+
+    li {
+      margin: 0.15em 0;
+    }
+  }
+
+  &__link {
+    color: $wiki-link;
+    text-decoration: underline;
+
+    &:hover {
+      color: #fff;
+    }
+  }
+
+  &__deadLink {
+    color: $wiki-dim;
+    text-decoration: line-through;
+    cursor: help;
+  }
+
+  @each $name, $color in $callouts {
+    &__callout--#{$name} {
+      border-left-color: $color;
+
+      .StationWiki__calloutLabel {
+        color: $color;
+      }
+    }
+  }
+
+  &__callout {
+    display: flex;
+    gap: 0.7em;
+    margin: 0.2em 0 0.9em;
+    padding: 0.4em 0.8em;
+    border-left: 3px solid $wiki-line;
+    background: $wiki-panel;
+  }
+
+  &__calloutLabel {
+    flex: none;
+    font-weight: bold;
+  }
+
+  &__facts {
+    border-collapse: collapse;
+    margin: 0.2em 0 0.9em;
+    width: 100%;
+
+    th,
+    td {
+      padding: 0.25em 0.6em;
+      vertical-align: top;
+      border-bottom: 1px dotted $wiki-line;
+      text-align: left;
+    }
+
+    th {
+      width: 1%;
+      white-space: nowrap;
+      color: $wiki-dim;
+      font-weight: normal;
+    }
+  }
+
+  &__tableWrap {
+    overflow-x: auto;
+    margin: 0.4em 0 1em;
+    border: 1px solid $wiki-line;
+  }
+
+  &__table {
+    border-collapse: collapse;
+    width: 100%;
+
+    th,
+    td {
+      padding: 0.3em 0.7em;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: $wiki-panel-hover;
+      color: $wiki-amber;
+      font-weight: bold;
+      white-space: nowrap;
+      border-bottom: 1px solid $wiki-line;
+    }
+
+    tr:nth-child(even) td {
+      background: $wiki-panel;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 1em;
+    row-gap: 0.4em;
+    margin: 0.4em 0 1em;
+    align-items: baseline;
+  }
+
+  &__rowLabel {
+    color: $wiki-dim;
+    max-width: 14em;
+  }
+
+  &__rowItems {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em 0.6em;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.4em;
+    color: $wiki-text;
+
+    &::before {
+      content: '[';
+      color: $wiki-dim;
+    }
+
+    &::after {
+      content: ']';
+      color: $wiki-dim;
+    }
+
+    &--live {
+      color: $wiki-link;
+      cursor: pointer;
+
+      &:hover {
+        color: #fff;
+      }
+    }
+  }
+
+  @each $name, $color in $tones {
+    &__chip--#{$name} {
+      color: $color;
+    }
+  }
+
+  &__chipNote {
+    color: $wiki-dim;
+    font-size: 0.9em;
+  }
+
+  &__tabs {
+    margin-top: 0.8em;
+    clear: both;
+  }
+
+  &__tabBody {
+    padding-top: 0.6em;
+  }
+
+  &__infobox {
+    float: right;
+    width: 18em;
+    margin: 0 0 0.8em 1.2em;
+    padding: 0.5em 0.7em 0.3em;
+    border: 1px solid $wiki-line;
+    background: $wiki-panel;
+
+    .StationWiki__facts {
+      margin-bottom: 0.2em;
+    }
+
+    .StationWiki__facts th {
+      white-space: normal;
+      width: 40%;
+    }
+  }
+
+  &__infoboxTitle {
+    font-weight: bold;
+    text-align: center;
+    color: $wiki-amber;
+  }
+
+  &__infoboxArt {
+    margin: 0.4em 0;
+    text-align: center;
+  }
+}

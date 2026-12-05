@@ -51,25 +51,25 @@
 			to_chat(src, span_warning("You cannot send IC messages (muted)."))
 			return
 
-		if(!cooldown_ready(src, next_emote))
+		if(!COOLDOWN_FINISHED(cooldowns_view(src), next_emote))
 			to_chat(src, span_warning("You cannot use another emote yet."))
 			return
 		if(mob_rules_of(src).forced_psay)
 			pme(message)
 			return
-		if(sparse_get_or(src, autowhisper, FALSE))
+		if(STATE_GET(src, connection, autowhisper))
 			return me_verb_subtle(message)
 
 		if(act == "help")
-			if(cooldown_ready(src, next_emote_refresh))
+			if(COOLDOWN_FINISHED(cooldowns_view(src), next_emote_refresh))
 				var/list/usable_emotes = list()
-				cooldown_start(src, next_emote_refresh, EMOTE_REFRESH_SPAM_COOLDOWN)
+				STATE_SET(src, cooldowns, next_emote_refresh, world.time + (EMOTE_REFRESH_SPAM_COOLDOWN))
 				for(var/emote in get_available_emotes())
 					var/datum/decl/emote/emote_datum = GLOB.decls_repository.get_decl(emote)
 					if(emote_datum.mob_can_use(src))
 						usable_emotes[emote_datum.key] = emote_datum
-				sparse_set(src, last_emote_summary, english_list(sortAssoc(usable_emotes)))
-			to_chat(src,span_bold("Usable emotes:") + " [sparse_get(src, last_emote_summary)].")
+				STATE_SET(src, mob_misc, last_emote_summary, english_list(sortAssoc(usable_emotes)))
+			to_chat(src,span_bold("Usable emotes:") + " [STATE_GET(src, mob_misc, last_emote_summary)].")
 			return
 
 		if(!can_emote(m_type))
@@ -123,7 +123,7 @@
 	if(m_type != use_emote.message_type && use_emote.conscious && stat != CONSCIOUS)
 		return
 
-	cooldown_start(src, next_emote, use_emote.emote_delay)
+	STATE_SET(src, cooldowns, next_emote, world.time + (use_emote.emote_delay))
 	if(use_emote.message_type == AUDIBLE_MESSAGE && is_muzzled())
 		var/muffle_message = use_emote.emote_message_muffled || "makes a muffled sound."
 		audible_message(span_bold("\The [src]") + " [muffle_message]", runemessage = "[muffle_message]")

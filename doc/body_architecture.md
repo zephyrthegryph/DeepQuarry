@@ -25,7 +25,7 @@ declared — not special-cased with `isSynthetic()` at call sites.
 | **Biology** | `BIOLOGY_*` bitflag | What a part (or the whole body) is made of: organic, synthetic, nanoform. |
 | **Injury** | `INJURY_*` int | *What happened*: blunt, cut, pierce, burn, frostbite, corrosive, electric, toxin, radiation, cellular, neural, pain, digestion. Replaces BRUTE/BURN/TOX/CLONE/HALLOSS for mobs. There is no asphyxia injury: lack of oxygen is computed by the physiology (§10). |
 | **Affliction** | `/datum/affliction` | A root-cause problem with a severity (0–100) or a load (points), stages, progression, symptoms and treatments. Was `/datum/medical_issue/condition`. Wounds are afflictions too. |
-| **Trigger** | `/datum/affliction_trigger` | Data rule that *creates* afflictions (injury events, organ integrity thresholds, progression gates, metrics). Was `/datum/dq_cause`. |
+| **Trigger** | `/datum/affliction_trigger` | Data rule that *creates* afflictions (injury events, organ integrity thresholds, progression gates, metrics). Was `/datum/cause`. |
 | **Symptom** | `/datum/affliction_symptom` | Stateless presentation (flyweight singleton per type, `affliction_symptom(type)`). Was `/datum/medical_symptom`. |
 | **Treatment tag** | `TREAT_*` string | A healing mechanism. Afflictions list the tags that help/hurt them; reagents, tools, machines and powers provide tags. |
 
@@ -151,7 +151,7 @@ A welder on a synthetic arm is `mend(TREAT_PLATING_REPAIR, 15, BP_L_ARM)`.
 
 | Plan | Mobs | Parts | Death | Unconsciousness |
 |---|---|---|---|---|
-| `humanoid` | `/mob/living/carbon/human` (organic, FBP, protean, diona…) | external + internal organs | brain dead / missing; vital part destroyed (`DQ_VITAL_PART_LETHAL_MULT`× integrity) | consciousness ≤ 0 (§5) |
+| `humanoid` | `/mob/living/carbon/human` (organic, FBP, protean, diona…) | external + internal organs | brain dead / missing; vital part destroyed (`VITAL_PART_LETHAL_MULT`× integrity) | consciousness ≤ 0 (§5) |
 | `simple` | simple mobs, bots, pAI, alien larva/diona nymph, brainmob, other living | whole body | total load ≥ `endurance` | never (simple creatures fight to the end) — `stunned` etc. still apply |
 | `robot` | cyborgs, drones | robot components | total load ≥ 2×`endurance`, or core component destroyed | consciousness from component state (power/processor) |
 | `ai` | AI core | whole body | load ≥ 2×`endurance`, or hardware/backup failure | — |
@@ -206,7 +206,7 @@ Invalidation is one bitfield, `body.dirty` (`BODY_DIRTY_*`), set through
 `body.invalidate()`: `VITALS` (the cached vitals), `TREATMENT` (the treatment
 snapshot: reagent change, affliction add/remove, every tick), and the trigger
 domains `ORGANS` / `METRICS` / `CHEMS` that the human's
-`dq_process_dirty_medical_conditions()` consumes once per Life cycle (organ
+`process_dirty_medical_conditions()` consumes once per Life cycle (organ
 integrity changes, scalar metrics, the base `/mob/living/on_reagent_change()`).
 
 Each Life tick, `body.life_tick()`:
@@ -479,7 +479,7 @@ Admin: "Release Virus", "Create Advanced Virus", "Debug Contagions".
 | `limb.take_damage(brute, burn, sharp, edge)` | `injure(INJURY_BLUNT/CUT/PIERCE/BURN, x, limb, source)` |
 | `organ.heal_damage(x, LESION_HEAL_*)`, `limb.heal_damage(b, u)` | `mend(tag, x, organ_or_limb)`; admin/magic/species: `TREAT_RESTORATION` |
 | passive organ healing, `organ_decay/brain.dm` | `TREAT_REGENERATION`; brain swelling as lesion drift |
-| `dq_medical_dirty` / `DQ_MEDICAL_DIRTY_*` | `body.dirty` / `BODY_DIRTY_*` |
+| `medical_dirty` / `MEDICAL_DIRTY_*` | `body.dirty` / `BODY_DIRTY_*` |
 | `apply_damage(x, TYPE, zone, blocked, sharp, edge, src)` | `injure(kind, x, zone, src, blocked)` |
 | `take_overall_damage(b, f)` | `injure(...)` per kind with `zone = null` |
 | `health`, `health/maxHealth` | `vitality()` |
@@ -491,7 +491,7 @@ Admin: "Release Virus", "Create Advanced Virus", "Debug Contagions".
 | `brute_dam` / `burn_dam` (limb) | `get_trauma()` / `get_burn()` (read-only) |
 | `/datum/wound` | `/datum/affliction/wound` |
 | `/datum/medical_issue/condition` | `/datum/affliction` |
-| `/datum/dq_cause` | `/datum/affliction_trigger` |
+| `/datum/cause` | `/datum/affliction_trigger` |
 | `/datum/medical_symptom` | `/datum/affliction_symptom` |
 | `/datum/disease` | `/datum/affliction/contagion` |
 | `/datum/disease/advance`, `/datum/symptom` | `/datum/affliction/contagion/engineered`, `/datum/viral_trait` |
@@ -582,14 +582,14 @@ closed airway.
 
 **Consequences.** The debt is mirrored by `tissue_hypoxia`, whose severity is
 the debt (capped at 100; consciousness fails at 50). Past
-`DQ_HYPOXIA_BRAIN_DAMAGE` the physiology grows ischemic lesions on the brain
+`HYPOXIA_BRAIN_DAMAGE` the physiology grows ischemic lesions on the brain
 through `apply_lesion_damage()` (halved by `BF_STABILIZATION`); death comes
 through `is_brain_dead()`, the body's single decision point. Past
 `PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD`, `tissue_hypoxia` also raises
 `BF_CARDIAC_IRRITABILITY` (up to `PHYSIOLOGY_HYPOXIA_IRRITABILITY_MAX` at 100),
 which scales how fast `cardiac_arrhythmia` deteriorates (tachycardia's
 progression, VF's decay to asystole). The emergent
-ischemia path (`dq_check_ischemic_damage()`) reads `oxygen_debt()` for the
+ischemia path (`check_ischemic_damage()`) reads `oxygen_debt()` for the
 other organs.
 
 **Healing acts on the mechanism.** `TREAT_OXYGENATION` (dexalin, the oxygen
@@ -644,16 +644,33 @@ body holds only while there is work, and it integrates over the elapsed time (at
 
 ## 11. Surgery
 
-`code/modules/surgery/`. A procedure is access (incise, retract, saw, pry;
-unscrew and open a panel), operate, then close. Access state is the limb's
+`code/content/surgery/`. There are no fixed procedures. The only fixed steps are the bookends: access (incise, retract, saw,
+pry; unscrew and open a panel) and closing. Access state is the limb's
 `/datum/affliction/surgical_incision`: its `depth` is the only record of how
 far a limb is open (the limb's `open` var caches it). The site bleeds until
-clamped (`TREAT_HEMOSTATIC`) and gathers germs by the sterility of the
-surface it was opened on until it is closed (`TREAT_BONE_SETTING` closes a
-sawn bone layer, then `TREAT_SURGICAL_CLOSURE` / `TREAT_PANEL_CLOSURE`).
-A fracture is the `untreated_fracture` affliction on the limb: `fracture()`
-afflicts it, `E.is_fractured()` asks for it, and set-bone's
-`TREAT_BONE_SETTING` mends it. There is no broken-bone status flag.
+clamped (`TREAT_HEMOSTATIC`), by how well the patient clots (`incision.bleed_rate()`:
+`INCISION_BLEED_RATE` x `STAT_BLEEDING`, so an anticoagulant makes it bleed harder),
+and gathers germs by its sterility until it is closed. Sterility is set when the
+site is cut (`surgical_site_sterility()`): the surface, less what a bare-handed
+surgeon and unscrubbed skin (the limb's germ level) cost it. Closing is
+`TREAT_BONE_SETTING` for a sawn bone layer, then `TREAT_SURGICAL_CLOSURE` /
+`TREAT_PANEL_CLOSURE`. A fracture is the `untreated_fracture` affliction on the
+limb: `fracture()` afflicts it, `E.is_fractured()` asks for it, and set-bone's
+`TREAT_BONE_SETTING` mends it. A fracture that healed crooked is `/datum/affliction/malunion`:
+it can't be set, so Break Bone Again (`surgical_step/rebreak_bone`) cures it and
+fractures the limb afresh, and Set Bone then answers to that. There is no
+broken-bone status flag.
+
+**Findings** (`findings.dm`). Retracting a limb reveals what is in it. A finding
+is never stored: each `/datum/surgical_step` with `finds` says what it answers to
+in a limb (`findings()`: by default every affliction in scope that lists one of its
+treatment tags; the extraction, clamp, foreign-body and re-break steps name their own),
+and `surgical_findings(patient, limb)` merges the rows by source. Organs show once the
+limb is open to its organs. The surgeon reads them from the Survey Surgical Site entry
+on the patient's menu, the report printed on retracting (`reveal_surgical_findings()`,
+also logged), and the operating computer. The medical book's Surgeries tab is built
+from the same steps (`surgeries_tab.dm`): one entry for opening and closing, one per
+finding step, with its tools and the conditions it answers to.
 
 Each step is an op `surgery_<step>` on the patient (`surgery_ops.dm`): its state checks are the op's `when()`, the
 organ choice and drastic-step confirmation are `asks()`, the patient is `claims()`ed while the step waits, and the roll
@@ -663,18 +680,22 @@ organs, or one chosen organ) and delivers them through `mend()`. A step offers
 itself only when an affliction in scope responds to its mechanism, so a
 condition that needs surgery declares the surgical tag in `treated_by`
 (`TREAT_BONE_SETTING`, `TREAT_VESSEL_REPAIR`, `TREAT_TENDON_REPAIR`,
-`TREAT_DECOMPRESSION`, `TREAT_RESECTION`, `TREAT_FOREIGN_BODY_REMOVAL`, ...).
+`TREAT_DECOMPRESSION`, `TREAT_RESECTION`, `TREAT_FOREIGN_BODY_REMOVAL`, ...); one
+with no tag of its own (a crooked bone, embedded shrapnel, a growth, an inflamed
+appendix) is a step's own `is_needed()` and `findings()`.
 Success is tool quality x surface x surgeon (department, `BF_MOTOR_CONTROL`,
-self-surgery) x patient (a conscious patient flinches unless `BF_ANALGESIA` /
-`BF_SEDATION` cover the step's pain). A failed step injures with a specific
+self-surgery). The patient is not a die roll: when the step lands, a patient who
+still feels it (`felt_pain()`: the step's pain less `STAT_ANALGESIA` and
+`STAT_SEDATION`, nothing when unconscious, pain-immune or prosthetic) flinches and the
+step goes wrong with its complication (`flinch()`). Anaesthesia, sleep and painkillers
+only have to bring `felt_pain()` to 0. A failed step injures with a specific
 complication (a slipped suture lacerates the organ; a slipped vessel repair
 opens an arterial bleed). Organ removal and insertion go through
 `removed()` / `replaced()`, so an organ's lesions travel with it. An organ
 whose `is_beyond_repair()` is true still takes the step; the surgeon perceives
 why (`beyond_repair_perception()`) and nothing heals. Synthetic and nanoform
 parts use the same steps with repair tags; a step's `part_biology` defaults to
-the biologies its tags work on. `/datum/dq_surgery` records are the medical
-book's entries and name the steps that perform them.
+the biologies its tags work on.
 
 ## 12. Equipment slots & worn protection
 

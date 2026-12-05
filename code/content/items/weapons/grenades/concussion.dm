@@ -68,14 +68,14 @@
 					H.deaf_loop.start() // Ear Ringing/Deafness
 
 				if(H.ear_damage >= 15)
-					to_chat(H, span_danger("Your ears start to ring badly!"))
+					to_chat(H, span_danger("Your ears start to ring badly!"), type = MESSAGE_TYPE_WARNING)
 					H.deaf_loop.start() // Ear Ringing/Deafness
 
 					if(prob(H.ear_damage - 5))
-						to_chat(H, span_danger("You can't hear anything!"))
+						to_chat(H, span_danger("You can't hear anything!"), type = MESSAGE_TYPE_WARNING)
 						H.set_sdisabilities(H.sdisabilities | (DEAF))
 				else if(H.ear_damage >= 5)
-					to_chat(H, span_danger("Your ears start to ring!"))
+					to_chat(H, span_danger("Your ears start to ring!"), type = MESSAGE_TYPE_WARNING)
 					H.deaf_loop.start() // Ear Ringing/Deafness
 			if(isrobot(L))
 				var/mob/living/silicon/robot/R = L

@@ -1,11 +1,10 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
 
-#define REGULATE_NONE	0
-#define REGULATE_INPUT	1	//shuts off when input side is below the target pressure
-#define REGULATE_OUTPUT	2	//shuts off when output side is above the target pressure
+// REGULATE_NONE / REGULATE_INPUT (shuts off when the input side is below the target pressure) / REGULATE_OUTPUT (shuts off when the output
+// side is above it) are the Rust regulate_mode values (verdigris/domains/gas/src/kind/devices.rs, generated into the DM defines).
 
 /obj/machinery/atmospherics/binary/passive_gate
 	air2_volume = ATMOS_DEFAULT_VOLUME_PUMP * 2.5
@@ -22,10 +21,11 @@
 	use_power = USE_POWER_OFF
 
 	var/unlocked = 0	//If 0, then the valve is locked closed, otherwise it is open(-able, it's a one-way valve so it closes if gas would flow backwards).
-	var/target_pressure = ONE_ATMOSPHERE
+	// The settings are the gate's Rust component's (get_/set_ over native_write()): there is no var for them.
+	init_target_pressure = ONE_ATMOSPHERE
 	var/max_pressure_setting = 15000	//kPa
-	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP * 2.5
-	var/regulate_mode = REGULATE_OUTPUT
+	init_set_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP * 2.5
+	init_regulate_mode = REGULATE_OUTPUT
 
 	var/flowing = 0	//for icons - becomes zero if the valve closes itself due to regulation mode
 
@@ -33,40 +33,42 @@
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
-// M2 (simulation.md §5): the flow law lives on the Rust device edge and runs
-// every gas tick regardless of DM's process() scheduling. rust_bind_pipe_port
-// fires once per port, after that port's region exists in Rust (map setup's
-// setup_rust_pipenets() and runtime construction's rust_register_pipe_topology()
-// both commit topology before binding), so re-publishing the device edge once
-// the second port is bound is the earliest point both of its ports are live.
+/// The gate's flow law is its own PassiveGate component (rust_bindings.md section 14); the device edge is the gate's entity, registered between
+/// its two ports, registered each time the second port is bound (a pipe comes or goes). Only its running input (unlocked) is DM's.
 /obj/machinery/atmospherics/binary/passive_gate/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 2)
-		rust_device_dirty()
+		rust_set_device(1, 2)
+		rust_push_running()
 
-/obj/machinery/atmospherics/binary/passive_gate/push_to_rust()
+/obj/machinery/atmospherics/binary/passive_gate/rust_device_binds_self()
+	return TRUE
+
+/// The three settings have no DM var, so each has one hand setter over the one write door. Rust clamps; the stored value is returned.
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_target_pressure(value)
+	return native_write(src, NATIVE_PASSIVEGATE_TARGET_PRESSURE, value)
+
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_set_flow_rate(value)
+	return native_write(src, NATIVE_PASSIVEGATE_SET_FLOW_RATE, value)
+
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_regulate_mode(value)
+	return native_write(src, NATIVE_PASSIVEGATE_REGULATE_MODE, value)
+
+/// It flows while its valve is unlocked.
+/obj/machinery/atmospherics/binary/passive_gate/passive_gate_input_running()
+	return !!unlocked
+
+/obj/machinery/atmospherics/binary/passive_gate/rust_push_running()
+	if(vg_entity)
+		push_running(passive_gate_input_running())
 	if(!unlocked)
-		rust_unregister_device()
 		set_flowing(FALSE)
-		return
-	rust_set_device(1, 2)
-	switch(regulate_mode)
-		if(REGULATE_INPUT)
-			rust_set_device_flow(0, RUST_FLOW_VOLUME, set_flow_rate, RUST_DIR_FORCED, RUST_SIDE_A, RUST_STOP_AT_MOST, target_pressure)
-		if(REGULATE_OUTPUT)
-			rust_set_device_flow(0, RUST_FLOW_VOLUME, set_flow_rate, RUST_DIR_FORCED, RUST_SIDE_B, RUST_STOP_AT_LEAST, target_pressure)
-		else
-			rust_set_device_flow(0, RUST_FLOW_VOLUME, set_flow_rate, RUST_DIR_DOWNHILL, RUST_SIDE_A, RUST_STOP_NONE, 0)
 
 /obj/machinery/atmospherics/binary/passive_gate/rust_device_stepped(moles, power_w, target_reached)
 	atmos_note_flow_rate(src, abs(moles))
 	var/new_flowing = (moles != 0)
 	if(new_flowing != flowing)
 		set_flowing(new_flowing)
-
-/obj/machinery/atmospherics/binary/passive_gate/disconnect(obj/machinery/atmospherics/reference)
-	rust_device_dirty()
-	return ..()
 
 /obj/machinery/atmospherics/binary/passive_gate/draw(datum/look/look)
 	..()
@@ -111,9 +113,9 @@
 		"tag" = id,
 		"device" = "AGP",
 		"power" = unlocked,
-		"target_output" = target_pressure,
-		"regulate_mode" = regulate_mode,
-		"set_flow_rate" = set_flow_rate,
+		"target_output" = get_target_pressure(),
+		"regulate_mode" = get_regulate_mode(),
+		"set_flow_rate" = get_set_flow_rate(),
 		"sigtype" = "status"
 	)
 
@@ -150,6 +152,8 @@
 // ---- the controls ----
 
 CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
+	pipe_device_port()
+	on_change(nameof(unlocked), ANY, then(TYPE_PROC_REF(/obj/machinery/atmospherics, pipe_port_resync)))
 	configure(machine_usage(interact_offline = TRUE))
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
@@ -159,10 +163,10 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 	op("regulate_mode", ui_act("regulate_mode", arg("mode", schema_text(16))), then(PROC_REF(ui_set_regulate_mode)))
 	// "set" asks for the value; "min" and "max" set it at once
 	op("set_press", ui_act("set_press", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = nameof(target_pressure), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_press)))
 	op("set_flow_rate", ui_act("set_flow_rate", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = nameof(set_flow_rate), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = computed(PROC_REF(set_flow_default)), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_flow_rate)))
 
 /// A regulator runs while its valve is open: the wrench waits for it to be shut.
@@ -177,12 +181,12 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 /obj/machinery/atmospherics/binary/passive_gate/ui_data(datum/act/eval/A)
 	return list(
 		"on" = unlocked,
-		"pressure_set" = round(target_pressure*100),	//Nano UI can't handle rounded non-integers, apparently.
+		"pressure_set" = round(get_target_pressure()*100),	//Nano UI can't handle rounded non-integers, apparently.
 		"max_pressure" = max_pressure_setting,
 		"input_pressure" = round(air1.return_pressure()*100),
 		"output_pressure" = round(air2.return_pressure()*100),
-		"regulate_mode" = regulate_mode,
-		"set_flow_rate" = round(set_flow_rate*10),
+		"regulate_mode" = get_regulate_mode(),
+		"set_flow_rate" = round(get_set_flow_rate()*10),
 		"last_flow_rate" = round(last_flow_rate*10),
 	)
 
@@ -205,6 +209,12 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 
 /obj/machinery/atmospherics/binary/passive_gate/proc/set_press_question(datum/act/op/A)
 	return "Enter new output pressure (0-[max_pressure_setting]kPa)"
+
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_press_default(datum/act/op/A)
+	return get_target_pressure()
+
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_default(datum/act/op/A)
+	return get_set_flow_rate()
 
 /obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_question(datum/act/op/A)
 	return "Enter new flow rate limit (0-[flow_limit(A)]L/s)"
@@ -233,18 +243,12 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 			set_set_flow_rate(between(0, A.step_value("gate_flow"), air1.return_volume()))
 	return OP_OK
 
-#undef REGULATE_NONE
-#undef REGULATE_INPUT
-#undef REGULATE_OUTPUT
-
 /obj/machinery/atmospherics/binary/passive_gate/on
 	unlocked = 1
 	icon_state = "on"
 
 
 
-/// The Rust device law is pushed (once per frame) when any of these change.
 /obj/machinery/atmospherics/binary/passive_gate/derived()
 	. = ..()
-	. += rust_push(nameof(rust_device_rev), nameof(unlocked), nameof(target_pressure), nameof(set_flow_rate), nameof(regulate_mode))
 	. += drawn_from(nameof(unlocked), nameof(flowing))

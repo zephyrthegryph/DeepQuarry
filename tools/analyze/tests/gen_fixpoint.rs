@@ -3,6 +3,8 @@
 //! `tracked_lists.dm` the same pass rewrites, so this guards that no stage-1 output depends on another stage-1 file's earlier content.
 //! The shared store and the memo are off: they would hand back a good run's files and prove nothing.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +17,9 @@ const SOURCE: &str = "/datum/look
 \tvar/hue = 1
 /obj/thing/draw(datum/look/look)
 \tlook.state(\"x[items]-[glow]\")
+\trefill()
+/obj/thing/proc/refill()
+\tadd_items(0)
 /obj/thing/proc/put(x)
 \titems += x
 \tglow = 1
@@ -47,20 +52,25 @@ fn make_tree(base: &Path, name: &str, repo: &Path) -> PathBuf {
 
 #[test]
 fn gen_output_is_the_same_fresh_seeded_and_on_a_second_run() {
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
-    let base = std::env::temp_dir().join(format!("dq-gen-fixpoint-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("gen-fixpoint-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
-    std::env::set_var("DQ_GEN_STORE", "off");
+    std::env::set_var("GEN_STORE", "off");
     let fresh = make_tree(&base, "fresh", repo);
-    std::env::set_var("DQ_ANALYZE_CACHE", base.join("cache-fresh"));
-    let _ = dq_analyze::sem::cli::gen(&[], &fresh);
+    std::env::set_var("ANALYZE_CACHE", base.join("cache-fresh"));
+    let _ = analyze_core::sem::cli::gen(&[], &fresh);
     let want = read_all(&fresh);
     assert!(want.get("code/engine/_generated/tracked_lists.dm").is_some_and(|t| t.contains("add_items")), "the fixture must make stage 1 write list mutators");
+    // The fixture's draw calls a generated list mutator (`add_items`), so what `reads` and `plans` write depends on what `tracked_lists`
+    // (all stage 1) declares: a cold run writes `tracked_lists.dm`, then `reads.dm`, then `plans.dm` in successive stage 1 passes. A cold
+    // run that stopped after one stage 1 pass (master's, 2026-11-28) left `reads.dm` and `plans.dm` behind, and the second run below
+    // rewrote them.
 
     // A second run on the same tree: nothing changes.
-    std::env::set_var("DQ_ANALYZE_CACHE", base.join("cache-second"));
-    let _ = dq_analyze::sem::cli::gen(&[], &fresh);
+    std::env::set_var("ANALYZE_CACHE", base.join("cache-second"));
+    let _ = analyze_core::sem::cli::gen(&[], &fresh);
     assert_eq!(read_all(&fresh), want, "a second gen run changed a file");
 
     // Seeded with stale, empty and half-written generated files, then run twice.
@@ -71,11 +81,11 @@ fn gen_output_is_the_same_fresh_seeded_and_on_a_second_run() {
         for f in want.keys() {
             std::fs::write(tree.join(f), seed.1).unwrap();
         }
-        std::env::set_var("DQ_ANALYZE_CACHE", base.join(format!("cache-seed{n}")));
-        let _ = dq_analyze::sem::cli::gen(&[], &tree);
+        std::env::set_var("ANALYZE_CACHE", base.join(format!("cache-seed{n}")));
+        let _ = analyze_core::sem::cli::gen(&[], &tree);
         let first = read_all(&tree);
         assert_eq!(first, want, "a tree seeded with {:?} generated files differs from a fresh one after one run", seed.0);
-        let _ = dq_analyze::sem::cli::gen(&[], &tree);
+        let _ = analyze_core::sem::cli::gen(&[], &tree);
         assert_eq!(read_all(&tree), want, "the second run on a seeded tree changed a file");
     }
     let _ = std::fs::remove_dir_all(&base);

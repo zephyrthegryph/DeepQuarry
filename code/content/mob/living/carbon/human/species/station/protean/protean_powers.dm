@@ -67,32 +67,29 @@ CAPABILITIES(/datum/protean_power)
 	if(!F)
 		to_chat(H, span_warning("You don't have a nanite swarm to do that with."))
 		return FALSE
-	if(!can_use(H, F))
+	var/refusal = use_refusal(H, F)
+	if(refusal)
+		to_chat(H, span_warning(refusal))
 		return FALSE
 	activate(H, F)
 	return TRUE
 
-/datum/protean_power/proc/can_use(mob/living/carbon/human/H, datum/forms/protean/F)
+/// Why `H` cannot use this power in form `F` now, or null when they can. It never prints: the player action that asked shows the reason.
+/datum/protean_power/proc/use_refusal(mob/living/carbon/human/H, datum/forms/protean/F)
 	if(F.is_dormant())
-		to_chat(H, span_warning("You need to be repaired first before you can act!"))
-		return FALSE
+		return "You need to be repaired first before you can act!"
 	if(needs_conscious && H.stat)
-		to_chat(H, span_warning("You must be awake to do that!"))
-		return FALSE
+		return "You must be awake to do that!"
 	var/folded = F.in_rig()
 	if(rig_only && !folded)
-		to_chat(H, span_warning("You need to be folded into your control cluster to do that."))
-		return FALSE
+		return "You need to be folded into your control cluster to do that."
 	if(folded && !usable_in_rig)
-		to_chat(H, span_warning("You can't do that while folded into your control cluster."))
-		return FALSE
+		return "You can't do that while folded into your control cluster."
 	if(!(F.current.form_flag & allowed_forms))
-		to_chat(H, span_warning("You can't do that in your current form."))
-		return FALSE
+		return "You can't do that in your current form."
 	if(needs_turf && !isturf(H.loc))
-		to_chat(H, span_warning("You need more space to perform this action!"))
-		return FALSE
-	return TRUE
+		return "You need more space to perform this action!"
+	return null
 
 /datum/protean_power/proc/activate(mob/living/carbon/human/H, datum/forms/protean/F)
 	return
@@ -184,7 +181,6 @@ CAPABILITIES(/datum/protean_power/blobform)
 /mob/living/carbon/human/proc/nano_change_fitting()
 	set name = "Change Species Fit"
 	set desc = "Tweak your shape to change what suits you fit into (and their sprites!)."
-	set category = VERB_CAT_ABILITIES_PROTEAN
 
 	if(stat)
 		to_chat(src, span_warning("You must be awake and standing to perform this action!"))
@@ -232,7 +228,6 @@ CAPABILITIES(/datum/protean_power/blobform)
 /mob/living/carbon/human/proc/prot_hide()
 	set name = "Hide Self"
 	set desc = "Disperses your mass into a thin veil, making a trap to snatch prey with, or simply hide."
-	set category = VERB_CAT_ABILITIES_PROTEAN
 	activate_protean_power(/datum/protean_power/hide_self)
 
 // --- Refactory ------------------------------------------------------------------------
@@ -276,7 +271,9 @@ CAPABILITIES(/datum/prompt/choice/protean_power)
 	. = ..()
 	if(.)
 		return
-	return !QDELETED(power) && !QDELETED(form) && power.can_use(answerer, form) ? null : "can't use"
+	if(QDELETED(power) || QDELETED(form))
+		return "can't use"
+	return power.use_refusal(answerer, form)
 
 /datum/prompt/yes_no/protean_power
 	timeout = 0
@@ -301,7 +298,9 @@ CAPABILITIES(/datum/prompt/yes_no/protean_power)
 	. = ..()
 	if(.)
 		return
-	return !QDELETED(power) && !QDELETED(form) && power.can_use(answerer, form) ? null : "can't use"
+	if(QDELETED(power) || QDELETED(form))
+		return "can't use"
+	return power.use_refusal(answerer, form)
 
 /datum/protean_power/reform_limb/proc/limb_chosen(datum/act/request/context)
 	var/datum/prompt/choice/protean_power/ask = context.request
@@ -358,9 +357,9 @@ CAPABILITIES(/datum/prompt/yes_no/protean_power)
 	if(!refactory || !refactory.use_stored_material(MAT_STEEL, PER_LIMB_STEEL_COST))
 		return
 	F.set_form(/datum/form/protean_blob)
-	sparse_set(H, active_regen, TRUE)
+	STATE_SET(H, regen, active_regen, TRUE)
 	perform_op(H, src, "regrow_limb", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("refactory" = refactory, "choice" = choice))
-	sparse_set(H, active_regen, FALSE)
+	STATE_SET(H, regen, active_regen, FALSE)
 
 CAPABILITIES(/datum/protean_power/reform_limb)
 	op("regrow_limb", ai(), needs(req_capable()), takes("refactory", "choice"), wait(5 SECONDS), on_interrupt(PROC_REF(regrow_limb_reform_limb_failed)), then(PROC_REF(regrow_limb_reform_limb_done)))
@@ -373,8 +372,7 @@ CAPABILITIES(/datum/protean_power/reform_limb)
 		oldlimb.removed()
 		replaced_by(oldlimb, H)
 	var/list/limblist = H.species.has_limbs[choice]
-	var/limbpath = limblist["path"]
-	var/obj/item/organ/external/new_eo = new limbpath(H) // joins onto its parent limb
+	var/obj/item/organ/external/new_eo = species_limb_new(limblist, H) // joins onto its parent limb
 	new_eo.robotize(H.synthetic ? H.synthetic.company : null)
 	new_eo.sync_colour_to_human(H)
 
@@ -462,7 +460,7 @@ CAPABILITIES(/datum/protean_power/reform_body)
 	var/flavour = ask.flavour
 	var/oocnotes = ask.value
 	to_chat(H, span_notify("You begin to reassemble. You will need to remain still."))
-	act_message(H, null, MSG_SELF(span_danger("You begin to reassemble.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(H, null, MSG_SELF(span_danger("You begin to reassemble.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(H, src, "reassemble", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("flavour" = flavour, "oocnotes" = oocnotes))
 
 /datum/protean_power/reform_body/proc/activate_reform_body_done3(datum/act/op/A)
@@ -472,7 +470,7 @@ CAPABILITIES(/datum/protean_power/reform_body)
 	if(!(H.client?.prefs))
 		return
 	H.client.prefs.vanity_copy_to(H, FALSE, flavour == "Yes", oocnotes == "Yes", TRUE, FALSE)
-	act_message(H, null, MSG_SELF(span_danger("You have reassembled.")), MSG_OTHERS(span_notify("%U% adopts a new form!")))
+	act_message(H, null, MSG_SELF(span_danger("You have reassembled.")), MSG_OTHERS(span_notify("%U% adopts a new form!")), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/carbon/human/proc/nano_regenerate()
 	set name = "Total Reassembly"
@@ -599,7 +597,7 @@ CAPABILITIES(/datum/protean_copy_review)
 		to_chat(H, span_warning("You lost your grip on [victim]!"))
 		return
 	to_chat(H, span_notify("You begin to reassemble into [victim]. You will need to remain still."))
-	act_message(H, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(H, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(H, src, "copy_form", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = victim, "input" = input))
 	return TRUE
 
@@ -615,7 +613,7 @@ CAPABILITIES(/datum/protean_power/copy_form)
 		return
 	if(H.client)
 		H.transform_into_other_human(victim, new /datum/human_transform_options(copy_flavour = (input == "Yes"), convert_to_prosthetics = TRUE, apply_bloodtype = FALSE))
-		act_message(H, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")))
+		act_message(H, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/carbon/human/proc/nano_copy_body()
 	set name = "Copy Form"
@@ -730,7 +728,6 @@ CAPABILITIES(/datum/prompt/number/protean_store)
 
 /mob/living/carbon/human/proc/chest_transparency_toggle()
 	set name = "transparency toggle (chest only)"
-	set category = VERB_CAT_ABILITIES_PROTEAN
 	activate_protean_power(/datum/protean_power/chest_transparency)
 
 /datum/protean_power/transparency
@@ -746,13 +743,12 @@ CAPABILITIES(/datum/prompt/number/protean_store)
 
 /mob/living/carbon/human/proc/transparency_toggle()
 	set name = "Toggle Transparency"
-	set category = VERB_CAT_ABILITIES_PROTEAN
 	activate_protean_power(/datum/protean_power/transparency)
 
 /mob/living/carbon/human/proc/toggle_limb_transparency(include_head)
-	if(!cooldown_ready(src, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
-	cooldown_start(src, last_special, 5 SECONDS)
+	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 	for(var/obj/item/organ/external/limb as anything in organs)
 		if(!include_head && limb.organ_tag == BP_HEAD)
 			continue
@@ -768,25 +764,25 @@ CAPABILITIES(/datum/prompt/number/protean_store)
 	verb_path = /mob/living/carbon/human/proc/absorb_implant
 
 /datum/protean_power/absorb_implant/activate(mob/living/carbon/human/H, datum/forms/protean/F)
-	if(!cooldown_ready(H, last_special))
+	if(!COOLDOWN_FINISHED(cooldowns_view(H), last_special))
 		return
-	cooldown_start(H, last_special, 5 SECONDS)
+	STATE_SET(H, cooldowns, last_special, world.time + (5 SECONDS))
 	var/obj/item/organ/internal/augment/A = H.get_active_hand()
 	if(!istype(A))
-		to_chat(H, span_danger("You cannot integrate this into your body."))
+		to_chat(H, span_danger("You cannot integrate this into your body."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!(ORGAN_NANOFORM in A.target_parent_classes))
-		to_chat(H, span_danger("This implant is incompatible with our nanoform."))
+		to_chat(H, span_danger("This implant is incompatible with our nanoform."), type = MESSAGE_TYPE_WARNING)
 		return
 	var/obj/item/organ/external/target_organ = H.get_organ(hud_of(H)?.zone_sel?.selecting)
 	if(!istype(target_organ) || target_organ.is_stump())
-		to_chat(H, span_danger("Your [target_organ] is currently unsuitable for implants."))
+		to_chat(H, span_danger("Your [target_organ] is currently unsuitable for implants."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(target_organ.organ_tag != A.parent_organ)
-		to_chat(H, span_danger("[A] does not go in [target_organ]."))
+		to_chat(H, span_danger("[A] does not go in [target_organ]."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!H.unEquip(A))
-		to_chat(H, span_danger("[A] is stuck to your hand."))
+		to_chat(H, span_danger("[A] is stuck to your hand."), type = MESSAGE_TYPE_WARNING)
 		return
 	A.replaced(H, target_organ)
 	to_chat(H, span_notice("You absorb [A] into your [target_organ]."))
@@ -794,7 +790,6 @@ CAPABILITIES(/datum/prompt/number/protean_store)
 
 /mob/living/carbon/human/proc/absorb_implant()
 	set name = "Absorb Implant"
-	set category = VERB_CAT_ABILITIES_PROTEAN
 	activate_protean_power(/datum/protean_power/absorb_implant)
 
 #undef PER_LIMB_STEEL_COST

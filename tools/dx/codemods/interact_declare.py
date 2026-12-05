@@ -119,7 +119,7 @@ CONVERTED_NAMES = {"item": "Use", "hand": "Use", "self": "Use", "alt": "Alternat
 
 
 def legacy_name(spec, vars_by_type):
-    """dq_interaction_name_from_effect() / dq_interaction_insert_name() of a spec with a null name, or None when it cannot be known here."""
+    """interaction_name_from_effect() / interaction_insert_name() of a spec with a null name, or None when it cannot be known here."""
     if spec["kind"] == "INSERT":
         held = spec["held"]
         parts = held.split("/")

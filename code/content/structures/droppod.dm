@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 		after(src, 2 SECONDS, PROC_REF(open_pod), with = list(TRUE))
 	else
 		for(var/mob/M in contents_of(src))
-			to_chat(M, span_danger("You've landed! Open the hatch if you think it's safe! \The [src] has enough air to last for a while..."))
+			to_chat(M, span_danger("You've landed! Open the hatch if you think it's safe! \The [src] has enough air to last for a while..."), type = MESSAGE_TYPE_INFO)
 
 /obj/structure/drop_pod/proc/open_pod(dropped)
 	if(dropped)

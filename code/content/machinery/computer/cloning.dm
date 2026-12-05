@@ -2,11 +2,12 @@
 #define MENU_RECORDS 2
 
 /obj/machinery/computer/cloning
+	desc = "The console that runs the cloning pod."
 	name = "cloning console"
 	icon = 'icons/obj/computer.dmi'
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
-	circuit = /obj/item/circuitboard/cloning
+	circuit = VARIANT(/obj/item/circuitboard/cloning)
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/obj/machinery/dna_scannernew/scanner //Linked scanner. For scanning.
 	var/list/pods = null //Linked cloning pods.
@@ -26,12 +27,14 @@
 
 
 CAPABILITIES(/obj/machinery/computer/cloning)
+	cell_grid(w = 1, h = 1, holds = nameof(diskette))
 	setup(PROC_REF(prepare_scan_modules))
 	configure(light_glow(color = "#315ab4"))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(autoprocess), wakes_on = list(nameof(autoprocess)))
 	owns_one(nameof(loaded_BR), /datum/transhuman/body_record)
 	owns_many(nameof(records))
 	interface("CloningConsole", title = "Cloning Console")
+	ui_shape(menu = int(), loading = bool(), autoprocess = bool(), scan_mode = bool(), temp = nullable(row(text = schema_text(), style = schema_text())), scantemp = nullable(row(text = schema_text(), color = schema_text())), disk = bool(), scanner = schema_text(), numberofpods = int(), pods = list_of(row(pod = int(), name = schema_text(), biomass = num(), status = enum(list("idle", "mess", "cloning")), progress = num())), can_brainscan = bool(), autoallowed = bool(), occupant = bool(), locked = bool(), selected_pod = nullable(int()), records = list_of(row(record = int(), realname = schema_text())), podready = bool(), modal = nullable(row(id = schema_text(), text = schema_text(), type = schema_text(), args = row(activerecord = int(), realname = schema_text(), health = schema_text(), unidentity = schema_text(), strucenzymes = schema_text()))))
 	op("scan", ui_act("scan"), then(PROC_REF(ui_act_scan)))
 	op("autoprocess", ui_act("autoprocess", arg("on", num())), then(PROC_REF(ui_act_autoprocess)))
 	op("lock", ui_act("lock"), then(PROC_REF(ui_act_lock)))
@@ -178,32 +181,30 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	data["scan_mode"] = scan_mode
 	data["temp"] = temp
 	data["scantemp"] = scantemp
-	data["disk"] = diskette
+	data["disk"] = !!diskette
 	data["scanner"] = sanitize("[scanner()]")
+	data["numberofpods"] = length(pods)
 
 	var/canpodautoprocess = 0
-	if(length(pods))
-		data["numberofpods"] = length(pods)
+	var/list/tempods = list()
+	for(var/obj/machinery/clonepod/pod in pods)
+		if(pod.efficiency > 5)
+			canpodautoprocess = 1
 
-		var/list/tempods = list()
-		for(var/obj/machinery/clonepod/pod in pods)
-			if(pod.efficiency > 5)
-				canpodautoprocess = 1
-
-			var/mob/living/occupant = pod.get_occupant()
-			var/status = "idle"
-			if(pod.mess)
-				status = "mess"
-			else if(occupant && !pod.power_lost())
-				status = "cloning"
-			tempods.Add(list(list(
-				"pod" = ref_token(pod),
-				"name" = sanitize(capitalize(pod.name)),
-				"biomass" = pod.get_biomass(),
-				"status" = status,
-				"progress" = (occupant && occupant.stat != DEAD) ? pod.get_completion() : 0
-			)))
-			data["pods"] = tempods
+		var/mob/living/occupant = pod.get_occupant()
+		var/status = "idle"
+		if(pod.mess)
+			status = "mess"
+		else if(occupant && !pod.power_lost())
+			status = "cloning"
+		tempods.Add(list(list(
+			"pod" = handle_of(pod),
+			"name" = sanitize(capitalize(pod.name)),
+			"biomass" = pod.get_biomass(),
+			"status" = status,
+			"progress" = (occupant && occupant.stat != DEAD) ? pod.get_completion() : 0
+		)))
+	data["pods"] = tempods
 
 	data["can_brainscan"] = can_brainscan() // You'll need tier 4s for this
 
@@ -211,14 +212,13 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		data["autoallowed"] = 1
 	else
 		data["autoallowed"] = 0
-	if(scanner())
-		data["occupant"] = scanner().get_occupant()
-		data["locked"] = scanner().locked
-	data["selected_pod"] = ref_token(selected_pod())
+	data["occupant"] = !!scanner()?.get_occupant()
+	data["locked"] = !!scanner()?.locked
+	data["selected_pod"] = handle_of(selected_pod())
 	var/list/temprecords = list()
 	for(var/datum/transhuman/body_record/BR in records)
 		var tempRealName = BR.mydna.dna.real_name
-		temprecords.Add(list(list("record" = ref_token(BR), "realname" = sanitize(tempRealName))))
+		temprecords.Add(list(list("record" = handle_of(BR), "realname" = sanitize(tempRealName))))
 	data["records"] = temprecords
 
 	if(selected_pod() && (selected_pod() in pods) && selected_pod().get_biomass() >= CLONE_BIOMASS)
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	var/mob/living/carbon/human/scanner_occupant = scanner()?.get_occupant()
 	if(isnull(scanner()) || !scanner_occupant) //No locking an open scanner.
 		return
-	scanner().locked = !scanner().locked
+	scanner().set_locked(!scanner().locked)
 	add_fingerprint(A.actor)
 
 /// The record in this console's own list that a handle names.
@@ -271,9 +271,9 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		else
 			var/obj/item/implant/health/H = null
 			if(active_BR().mydna.implant)
-				H = resolve_token(active_BR().mydna.implant)
+				H = handle_get(active_BR().mydna.implant)
 			var/list/payload = list(
-				activerecord = ref_token(active_BR()),
+				activerecord = handle_of(active_BR()),
 				health = (H && istype(H)) ? H.sensehealth() : "",
 				realname = sanitize(active_BR().mydna.dna.real_name),
 				unidentity = active_BR().mydna.dna.GetUniIdentity(),
@@ -446,7 +446,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 			set_scan_temp("No brain detected in subject.", "bad")
 		SStgui.update_uis(src)
 		return
-	if(sparse_get_or(subject, suiciding, 0))
+	if(STATE_GET(subject, mob_misc, suiciding))
 		set_scan_temp("Subject has committed suicide and is not scannable.", "bad")
 		SStgui.update_uis(src)
 		return
@@ -478,13 +478,13 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	if (isnull(imp))
 		imp = new /obj/item/implant/health(subject)
 		imp.implanted = TRUE
-		BR.mydna.implant = ref_token(imp)
+		BR.mydna.implant = handle_of(imp)
 	//Update it if needed
 	else
-		BR.mydna.implant = ref_token(imp)
+		BR.mydna.implant = handle_of(imp)
 
 	if (!isnull(subject.mind)) //Save that mind so traitors can continue traitoring after cloning.
-		BR.mydna.mind = ref_token(subject.mind)
+		BR.mydna.mind = handle_of(subject.mind)
 
 	rel_add(src, nameof(records), BR)
 	set_scan_temp("Subject successfully scanned.", "good")

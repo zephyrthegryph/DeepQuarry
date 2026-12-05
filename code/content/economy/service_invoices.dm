@@ -88,7 +88,7 @@
 	var/verified_amount = 0
 	var/verified_item_count = 0
 	var/list/verified_item_types
-	/// Handles (ref_token) of the scanned items; a deleted item stops resolving.
+	/// Handles of the scanned items; a deleted item stops resolving.
 	var/list/verified_items
 	/// Closed accounting periods are final evidence and cannot be refunded.
 	var/settled = FALSE
@@ -154,10 +154,10 @@
 	var/list/remaining_by_name = items?.Copy() || list()
 	var/remaining_personal_payment = max(0, invoice.personal)
 	for(var/sale_handle in verified_sale_items)
-		var/obj/sale_item = resolve_token(sale_handle)
-		if(!sale_item || QDELETED(sale_item) || sparse_get_or(sale_item, economic_sale_invoice_id, 0) || !remaining_by_name[sale_item.name] || remaining_personal_payment <= 0)
+		var/obj/sale_item = handle_get(sale_handle)
+		if(!sale_item || QDELETED(sale_item) || STATE_PEEK(sale_item, economy, economic_sale_invoice_id) || !remaining_by_name[sale_item.name] || remaining_personal_payment <= 0)
 			continue
-		if(!(provider.department_id in list(DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN)) && sparse_get(sale_item, economic_department) != provider.department_id)
+		if(!(provider.department_id in list(DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN)) && STATE_PEEK(sale_item, economy, economic_department) != provider.department_id)
 			continue
 		var/scanned_value = verified_sale_items[sale_handle]
 		if(!isnum(scanned_value) || scanned_value <= 0)
@@ -165,8 +165,8 @@
 		var/credited_value = min(round(scanned_value), remaining_personal_payment)
 		if(credited_value <= 0)
 			continue
-		sparse_set(sale_item, economic_sale_invoice_id, invoice.id)
-		invoice.verified_items += ref_token(sale_item)
+		STATE_SET(sale_item, economy, economic_sale_invoice_id, invoice.id)
+		invoice.verified_items += handle_of(sale_item)
 		invoice.verified_item_types["[sale_item.type]"] = TRUE
 		invoice.verified_amount += credited_value
 		invoice.verified_item_count++
@@ -278,10 +278,10 @@
 	invoice.refund_accounting_period = service_accounting_period
 	invoice.contract_revision++
 	for(var/sale_handle in invoice.verified_items)
-		var/obj/sale_item = resolve_token(sale_handle)
-		if(!sale_item || QDELETED(sale_item) || sparse_get_or(sale_item, economic_sale_invoice_id, 0) != invoice.id)
+		var/obj/sale_item = handle_get(sale_handle)
+		if(!sale_item || QDELETED(sale_item) || STATE_PEEK(sale_item, economy, economic_sale_invoice_id) != invoice.id)
 			continue
-		sparse_set(sale_item, economic_sale_invoice_id, 0)
+		STATE_SET(sale_item, economy, economic_sale_invoice_id, 0)
 		if(isitem(sale_item))
 			var/obj/item/sold_item = sale_item
 			if(sold_item.economic_adoption)
@@ -373,15 +373,15 @@ CAPABILITIES(/datum/economic_adoption)
 		"department" = provider_department,
 		"customer_department" = customer_department,
 		"invoice_id" = invoice_id,
-		"physical_item_id" = ref_token(item),
+		"physical_item_id" = handle_of(item),
 		"item_type" = item.type,
 		"item_name" = item.name,
-		"fact_id" = "equipment-adoption:[ref_token(item)]",
+		"fact_id" = "equipment-adoption:[handle_text(handle_of(item))]",
 		"fact_revision" = active ? 1 : 2,
 		"fact_active" = active,
 		"metrics" = list("value" = active ? value : 0),
 		"detail" = active ? "[item.name] entered operational use in [customer_department]." : "[item.name]'s sale was reversed before settlement.",
-	), "equipment-adoption:[ref_token(item)]:[active ? 1 : 2]", item, user)
+	), "equipment-adoption:[handle_text(handle_of(item))]:[active ? 1 : 2]", item, user)
 
 /datum/system/supply/proc/service_invoice_summary(department, accounting_period = 0)
 	var/list/summary = list(
@@ -540,6 +540,13 @@ CAPABILITIES(/datum/economic_adoption)
 	if(choice == "Confirm + [twenty_percent] Th tip")
 		return twenty_percent
 	return null
+
+/proc/service_quote_text(list/quote, description, ten_percent_tip = 0, twenty_percent_tip = 0)
+	var/itemization = strip_html_simple(replacetext(description || "Service purchase", "<br>", "\n"), 500)
+	return "[itemization]\n\nTotal: [quote["total"]] Thalers\nPersonal account: [quote["personal"]] Thalers\nStation subsidy: [quote["subsidy"]] Thalers\nOptional tips: [ten_percent_tip] Th (10%) / [twenty_percent_tip] Th (20%)\n\nConfirm this itemized Service purchase?"
+
+/proc/service_checkout_confirmation_valid(atom/terminal, mob/user, snapshot_revision, current_revision, snapshot_amount, current_amount, expected_account, presented_account, datum/money_account/expected_provider, datum/money_account/current_provider, expected_staff_account = 0, current_staff_account = 0)
+	return !QDELETED(terminal) && user && snapshot_revision == current_revision && snapshot_amount == current_amount && expected_account == presented_account && expected_provider == current_provider && expected_staff_account == current_staff_account && (terminal.loc == user || terminal.Adjacent(user))
 
 /proc/complete_service_checkout(datum/money_account/customer, datum/money_account/provider, amount, purpose, terminal_id, list/items, list/prices, staff_account_number, staff_name, tip, list/verified_sale_items)
 	var/canonical_total = service_ticket_total(items, prices)

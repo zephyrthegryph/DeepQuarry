@@ -5,6 +5,7 @@
  */
 
 import { createRoot } from 'react-dom/client';
+import { reportUiError } from 'tgui/errors';
 import { createLogger } from 'tgui/logging';
 import { Tooltip } from 'tgui-core/components';
 import { EventEmitter } from 'tgui-core/events';
@@ -18,27 +19,45 @@ import {
   IMAGE_RETRY_MESSAGE_AGE,
   MESSAGE_PRUNE_INTERVAL,
   MESSAGE_TYPE_INTERNAL,
-  MESSAGE_TYPE_UNKNOWN,
-  MESSAGE_TYPES,
 } from './constants';
 import { createMessageNode } from './messageNode';
 import {
-  adminPageOnly,
   canPageAcceptType,
   canStoreType,
+  resolveMessageType,
   createMessage,
   isSameMessage,
   serializeMessage,
-  typeIsImportant,
 } from './model';
-import { highlightNode, linkifyNode } from './replaceInTextNode';
+import { linkifyNode } from './replaceInTextNode';
+import {
+  anchoredScrollTop,
+  type ResizeSnapshot,
+  recallChatScroll,
+  rememberChatScroll,
+} from './scrollState';
 import type { Page, SerializedMessage } from './types';
+
+/** How long a restored scroll is held while the log lays out. */
+const RESTORE_HOLD_MS = 2000;
 
 const logger = createLogger('chatRenderer');
 
 // We consider this as the smallest possible scroll offset
 // that is still trackable.
 const SCROLL_TRACKING_TOLERANCE = 24;
+
+/**
+ * The chat's fixed limits (no setting changes them): how many lines the chat
+ * box keeps, how many are kept to restore after a reload, and how far back and
+ * how recently an identical message is folded into the previous one.
+ */
+export const VISIBLE_MESSAGE_LIMIT = 2500;
+export const PERSISTENT_MESSAGE_LIMIT = 1000;
+export const COMBINE_MESSAGE_LIMIT = 5;
+export const COMBINE_INTERVAL_SECONDS = 5;
+/** Seconds between saves of the stored log. */
+export const SAVE_INTERVAL_SECONDS = 10;
 
 // List of injectable component names to the actual type
 export const TGUI_CHAT_COMPONENTS = {
@@ -52,29 +71,6 @@ export const TGUI_CHAT_ATTRIBUTES_TO_PROPS = {
   content: 'content',
 };
 
-function createHighlightNode(text: string, color: string): HTMLElement {
-  const node = document.createElement('span');
-  node.className = 'Chat__highlight';
-  node.setAttribute('style', `background-color:${color}`);
-  node.textContent = text;
-  return node;
-}
-
-function interleaveMessage(
-  node: HTMLElement,
-  interleave: boolean,
-  color: string,
-): HTMLElement {
-  if (interleave) {
-    node.setAttribute('style', `background-color:${color}`);
-    node.setAttribute('display', 'block');
-  } else {
-    node.removeAttribute('style');
-    node.removeAttribute('display');
-  }
-  return node;
-}
-
 function stripNewLineFlood(text: string): string {
   text = text.replace(/((\n)\2{2})\2+/g, '$1');
   return text;
@@ -87,21 +83,6 @@ function createReconnectedNode(): HTMLElement {
   label.textContent = 'Reconnected';
   node.appendChild(label);
   return node;
-}
-
-function getChatTimestamp(message: SerializedMessage): string {
-  let stamp = '';
-  if (message.createdAt) {
-    const dateTime = new Date(message.createdAt);
-    stamp =
-      '[' +
-      dateTime.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }) +
-      ']&nbsp;';
-  }
-  return stamp;
 }
 
 function handleImageError(e: ErrorEvent) {
@@ -153,38 +134,22 @@ class ChatRenderer {
   visibleMessages: SerializedMessage[];
   page: Page | null;
   events: EventEmitter;
-  prependTimestamps: boolean;
-  visibleMessageLimit: number;
-  combineMessageLimit: number;
-  combineIntervalLimit: number;
-  persistentMessageLimit: number;
   logLimit: number;
   logEnable: boolean;
   roundId: null | number;
   storedTypes: Record<string, boolean>;
-  interleave: boolean;
-  interleaveEnabled: boolean;
-  interleaveColor: string;
-  hideImportantInAdminTab: boolean;
   scrollNode: HTMLElement | null;
+  /** True while a restored scroll position is being held (restoreScroll). */
+  restoring = false;
   scrollTracking: boolean;
   handleScroll: (type: any) => void;
   ensureScrollTracking: () => void;
-  highlightParsers:
-    | {
-        highlightWords: string[];
-        highlightRegex: RegExp;
-        highlightColor: string;
-        highlightWholeMessage: boolean;
-        highlightBlacklist: boolean;
-        blacklistregex: RegExp;
-        enabled: boolean;
-      }[]
-    | null;
   databaseBackendEnabled: boolean;
   lastScrollHeight: number;
-  ttsVoice: string;
-  ttsCategories: Record<string, boolean>;
+  sizeSnapshot: ResizeSnapshot;
+  sizeObserver: ResizeObserver | null;
+  ttsVoice = '';
+  ttsCategories: Record<string, boolean> = {};
 
   constructor() {
     this.loaded = false;
@@ -196,23 +161,17 @@ class ChatRenderer {
     this.page = null;
     this.events = new EventEmitter();
     // Adjustables
-    this.prependTimestamps = false;
-    this.visibleMessageLimit = 2500;
-    this.combineMessageLimit = 5;
-    this.combineIntervalLimit = 5;
     this.logLimit = 0;
     this.logEnable = true;
     this.roundId = null;
     this.storedTypes = {};
-    this.interleave = false;
-    this.interleaveEnabled = false;
-    this.interleaveColor = '#909090';
-    this.hideImportantInAdminTab = false;
     this.databaseBackendEnabled = false;
     // Scroll handler
     this.scrollNode = null;
     this.scrollTracking = true;
     this.lastScrollHeight = 0;
+    this.sizeSnapshot = { height: 0, top: 0, tracking: true };
+    this.sizeObserver = null;
     this.handleScroll = (evt) => {
       const node = this.scrollNode;
       if (!node) {
@@ -228,6 +187,18 @@ class ChatRenderer {
         store.set(scrollTrackingAtom, scrollTracking);
         logger.debug('tracking', this.scrollTracking);
       }
+      // Only while the box keeps its height: a resize's own clamped scroll is not where the player had been (watchResize()).
+      if (node.clientHeight === this.sizeSnapshot.height) {
+        this.sizeSnapshot = {
+          height: node.clientHeight,
+          top: node.scrollTop,
+          tracking: scrollTracking,
+        };
+      }
+      // The restore's own scrolls are not the player's: they must not overwrite what is being restored.
+      if (!this.restoring) {
+        rememberChatScroll({ top: node.scrollTop, tracking: scrollTracking });
+      }
     };
     // Periodic message pruning
     setInterval(() => this.pruneMessages(), MESSAGE_PRUNE_INTERVAL);
@@ -238,9 +209,14 @@ class ChatRenderer {
   }
 
   mount(node) {
-    // Mount existing root node on top of the new node
-    if (this.rootNode) {
-      node.appendChild(this.rootNode);
+    // The chat moves to a new element (popped out and back in): the messages go into it. The old root is not nested inside the new
+    // one, which would pad the text twice (both are the .Chat box).
+    if (this.rootNode && this.rootNode !== node) {
+      const old = this.rootNode;
+      while (old.firstChild) {
+        node.appendChild(old.firstChild);
+      }
+      this.rootNode = node;
     }
     // Initialize the root node
     else {
@@ -250,6 +226,49 @@ class ChatRenderer {
     this.tryFindScrollable();
     // Flush the queue
     this.tryFlushQueue();
+    this.restoreScroll();
+  }
+
+  /**
+   * Puts the scroll back where the chat was left (scrollState.ts): at the newest line when it was pinned, else at its position. The
+   * log arrives and lays out after the mount, so the restore holds for a moment and stops at the player's first wheel or drag.
+   */
+  restoreScroll() {
+    const node = this.scrollNode;
+    if (!node) return;
+    this.restoring = true;
+    recallChatScroll().then((state) => {
+      if (!state || this.scrollNode !== node) {
+        this.restoring = false;
+        return;
+      }
+      const until = Date.now() + RESTORE_HOLD_MS;
+      const apply = () => {
+        if (state.tracking) {
+          node.scrollTop = node.scrollHeight;
+        } else {
+          node.scrollTop = state.top;
+        }
+      };
+      const stop = () => {
+        this.restoring = false;
+        observer.disconnect();
+        node.removeEventListener('wheel', stop);
+        node.removeEventListener('pointerdown', stop);
+      };
+      const observer = new ResizeObserver(() => {
+        if (Date.now() > until) {
+          stop();
+          return;
+        }
+        apply();
+      });
+      if (this.rootNode) observer.observe(this.rootNode);
+      node.addEventListener('wheel', stop, { passive: true });
+      node.addEventListener('pointerdown', stop);
+      apply();
+      setTimeout(stop, RESTORE_HOLD_MS);
+    });
   }
 
   onStateLoaded() {
@@ -277,141 +296,6 @@ class ChatRenderer {
     }
   }
 
-  setHighlight(highlightSettings, highlightSettingById) {
-    this.highlightParsers = null;
-    if (!highlightSettings) {
-      return;
-    }
-    highlightSettings.forEach((id) => {
-      const setting = highlightSettingById[id];
-      const text = setting.highlightText;
-      const blacklist = setting.blacklistText;
-      const highlightColor = setting.highlightColor;
-      const highlightBlacklist = setting.highlightBlacklist;
-      const highlightWholeMessage = setting.highlightWholeMessage;
-      const matchWord = setting.matchWord;
-      const matchCase = setting.matchCase;
-      const enabled = setting.enabled;
-      const allowedRegex = /^[a-zа-яё0-9_\-$/^[\s\]\\]+$/gi;
-      const regexEscapeCharacters = /[!#$%^&*)(+=.<>{}[\]:;'"|~`_\-\\/]/g;
-      // Reset lastIndex so it does not mess up the next word
-      allowedRegex.lastIndex = 0;
-      const lines = String(text)
-        .split(',')
-        .map((str) => str.trim())
-        .filter(
-          (str) =>
-            // Must be longer than one character
-            str &&
-            str.length > 1 &&
-            // Must be alphanumeric (with some punctuation)
-            allowedRegex.test(str),
-        );
-      let highlightWords;
-      let highlightRegex;
-      // Nothing to match, reset highlighting
-      if (lines.length === 0) {
-        return;
-      }
-      // Reset lastIndex so it does not mess up the next word
-      allowedRegex.lastIndex = 0;
-      const blacklistLines = String(blacklist)
-        .split(',')
-        .map((str) => str.trim())
-        .filter(
-          (str) =>
-            // Must be longer than one character
-            str &&
-            str.length > 1 &&
-            // Must be alphanumeric (with some punctuation)
-            allowedRegex.test(str),
-        );
-      let blacklistregex;
-      if (highlightBlacklist && blacklistLines.length > 0) {
-        const blacklistRegexExpressions: string[] = [];
-        for (let line of blacklistLines) {
-          // Regex expression syntax is /[exp]/
-          if (line.charAt(0) === '/' && line.charAt(line.length - 1) === '/') {
-            const expr = line.substring(1, line.length - 1);
-            // Check if this is more than one character
-            if (/^(\[.*\]|\\.|.)$/.test(expr)) {
-              continue;
-            }
-            blacklistRegexExpressions.push(expr);
-          } else {
-            // We're not going to let regex characters fuck up our RegEx operation.
-            line = line.replace(regexEscapeCharacters, '\\$&');
-
-            blacklistRegexExpressions.push(`^${line}`);
-          }
-        }
-        const regexStrBL = blacklistRegexExpressions.join('|');
-        const flagsBL = 'i';
-        // We wrap this in a try-catch to ensure that broken regex doesn't break
-        // the entire chat.
-        try {
-          blacklistregex = new RegExp(`(${regexStrBL})`, flagsBL);
-        } catch {
-          // We just reset it if it's invalid.
-          blacklistregex = null;
-        }
-      }
-      const regexExpressions: string[] = [];
-      // Organize each highlight entry into regex expressions and words
-      for (let line of lines) {
-        // Regex expression syntax is /[exp]/
-        if (line.charAt(0) === '/' && line.charAt(line.length - 1) === '/') {
-          const expr = line.substring(1, line.length - 1);
-          // Check if this is more than one character
-          if (/^(\[.*\]|\\.|.)$/.test(expr)) {
-            continue;
-          }
-          regexExpressions.push(expr);
-        } else {
-          // Lazy init
-          if (!highlightWords) {
-            highlightWords = [];
-          }
-          // We're not going to let regex characters fuck up our RegEx operation.
-          line = line.replace(regexEscapeCharacters, '\\$&');
-
-          highlightWords.push(line);
-        }
-      }
-      const regexStr = regexExpressions.join('|');
-      const flags = `g${matchCase ? '' : 'i'}`;
-      // We wrap this in a try-catch to ensure that broken regex doesn't break
-      // the entire chat.
-      try {
-        // setting regex overrides matchword
-        if (regexStr) {
-          highlightRegex = new RegExp(`(${regexStr})`, flags);
-        } else {
-          const pattern = `${matchWord ? '\\b' : ''}(${highlightWords.join(
-            '|',
-          )})${matchWord ? '\\b' : ''}`;
-          highlightRegex = new RegExp(pattern, flags);
-        }
-      } catch {
-        // We just reset it if it's invalid.
-        highlightRegex = null;
-      }
-      // Lazy init
-      if (!this.highlightParsers) {
-        this.highlightParsers = [];
-      }
-      this.highlightParsers.push({
-        enabled,
-        highlightWords,
-        highlightRegex,
-        highlightColor,
-        highlightWholeMessage,
-        highlightBlacklist,
-        blacklistregex,
-      });
-    });
-  }
-
   scrollToBottom() {
     // scrollHeight is always bigger than scrollTop and is
     // automatically clamped to the valid range.
@@ -422,37 +306,54 @@ class ChatRenderer {
 
   tryFindScrollable() {
     // Find scrollable parent
+    this.scrollNode?.removeEventListener('scroll', this.handleScroll);
     this.scrollNode = document.getElementById('chat-pane');
     this.scrollNode?.addEventListener('scroll', this.handleScroll);
+    this.watchResize();
   }
 
-  setVisualChatLimits(
-    visibleMessageLimit: number,
-    combineMessageLimit: number,
-    combineIntervalLimit: number,
+  /**
+   * The log's box gets taller or shorter (the column boundary dragged, the window resized): the bottom stays where it was. A log
+   * pinned to the newest line stays pinned; one scrolled up keeps its bottom-edge message at the same distance from the bottom edge
+   * (anchoredScrollTop), so nothing scrolls up as the pane grows.
+   */
+  watchResize() {
+    this.sizeObserver?.disconnect();
+    this.sizeObserver = null;
+    const node = this.scrollNode;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    this.sizeSnapshot = {
+      height: node.clientHeight,
+      top: node.scrollTop,
+      tracking: this.scrollTracking,
+    };
+    this.sizeObserver = new ResizeObserver(() => {
+      const before = this.sizeSnapshot;
+      const height = node.clientHeight;
+      if (height === before.height) return;
+      this.sizeSnapshot = { ...before, height };
+      // A first measure, or a restore in progress (its own observer holds the position): nothing to anchor.
+      if (before.height === 0 || this.restoring) return;
+      const top = anchoredScrollTop(before, height, node.scrollHeight);
+      logger.debug('resize', before.height, '->', height, 'top', top);
+      node.scrollTop = top;
+    });
+    this.sizeObserver.observe(node);
+  }
+
+  setChatOptions(
     logEnable: boolean,
     logLimit: number,
     storedTypes: Record<string, boolean>,
     roundId: number | null,
-    prependTimestamps: boolean,
-    hideImportantInAdminTab: boolean,
-    interleaveEnabled: boolean,
-    interleaveColor: string,
     databaseBackendEnabled: boolean,
     ttsVoice: string,
     ttsCategories: Record<string, boolean>,
   ) {
-    this.visibleMessageLimit = visibleMessageLimit;
-    this.combineMessageLimit = combineMessageLimit;
-    this.combineIntervalLimit = combineIntervalLimit;
     this.logEnable = logEnable;
     this.logLimit = logLimit;
     this.storedTypes = storedTypes;
     this.roundId = roundId;
-    this.prependTimestamps = prependTimestamps;
-    this.hideImportantInAdminTab = hideImportantInAdminTab;
-    this.interleaveEnabled = interleaveEnabled;
-    this.interleaveColor = interleaveColor;
     this.databaseBackendEnabled = databaseBackendEnabled;
     this.ttsVoice = ttsVoice;
     this.ttsCategories = ttsCategories;
@@ -474,21 +375,8 @@ class ChatRenderer {
     const fragment = document.createDocumentFragment();
     let node;
     for (const message of this.messages) {
-      if (
-        canPageAcceptType(page, message.type) &&
-        !(
-          adminPageOnly(page) &&
-          typeIsImportant(message.type) &&
-          this.hideImportantInAdminTab
-        )
-      ) {
+      if (canPageAcceptType(page, message.type)) {
         node = message.node;
-        node = interleaveMessage(
-          node,
-          this.interleaveEnabled && this.interleave,
-          this.interleaveColor,
-        );
-        this.interleave = !this.interleave;
         fragment.appendChild(node);
         this.visibleMessages.push(message);
       }
@@ -503,7 +391,7 @@ class ChatRenderer {
     const now = Date.now();
     const len = this.visibleMessages.length;
     const from = len - 1;
-    const to = Math.max(0, len - this.combineMessageLimit);
+    const to = Math.max(0, len - COMBINE_MESSAGE_LIMIT);
     for (let i = from; i >= to; i--) {
       const message = this.visibleMessages[i];
 
@@ -513,7 +401,7 @@ class ChatRenderer {
         // Text payload must fully match
         isSameMessage(message, predicate) &&
         // Must land within the specified time window
-        now < message.createdAt + this.combineIntervalLimit * 1000;
+        now < message.createdAt + COMBINE_INTERVAL_SECONDS * 1000;
       if (matches) {
         return message;
       }
@@ -585,18 +473,20 @@ class ChatRenderer {
         // Payload is plain text
         if (message.text) {
           message.text = stripNewLineFlood(message.text); // Do not allow more than 3 new lines in a row
-          node.textContent = this.prependTimestamps
-            ? getChatTimestamp(message) + message.text
-            : message.text;
+          node.textContent = message.text;
         }
         // Payload is HTML
         else if (message.html) {
           message.html = stripNewLineFlood(message.html); // Do not allow more than 3 new lines in a row
-          node.innerHTML = this.prependTimestamps
-            ? getChatTimestamp(message) + message.html
-            : message.html;
+          node.innerHTML = message.html;
         } else {
           logger.error('Error: message is missing text payload', message);
+          reportUiError({
+            kind: 'chat-message',
+            name: 'Chat',
+            error: 'message is missing text payload',
+            outcome: 'continued',
+          });
         }
         // Get all nodes in this message that want to be rendered like jsx
         const nodes = node.querySelectorAll('[data-component]');
@@ -649,35 +539,6 @@ class ChatRenderer {
           );
         }
 
-        // Highlight text
-        if (!message.avoidHighlighting && this.highlightParsers) {
-          this.highlightParsers
-            .filter((parser) => parser.enabled)
-            .forEach((parser) => {
-              const ourUser = node.getElementsByClassName('name');
-              const isEmote = node.getElementsByClassName('emote');
-              if (
-                !(
-                  parser.highlightBlacklist &&
-                  parser.blacklistregex &&
-                  ((ourUser.length > 0 &&
-                    parser.blacklistregex.test(ourUser[0].textContent)) ||
-                    (isEmote.length > 0 &&
-                      parser.blacklistregex.test(isEmote[0].textContent)))
-                )
-              ) {
-                const highlighted = highlightNode(
-                  node,
-                  parser.highlightRegex,
-                  parser.highlightWords,
-                  (text) => createHighlightNode(text, parser.highlightColor),
-                );
-                if (highlighted && parser.highlightWholeMessage) {
-                  node.className += ' ChatMessage--highlighted';
-                }
-              }
-            });
-        }
         // Linkify text
         const linkifyNodes = node.querySelectorAll('.linkify');
         for (let i = 0; i < linkifyNodes.length; ++i) {
@@ -695,12 +556,12 @@ class ChatRenderer {
       // Store the node in the message
       message.node = node;
       // Query all possible selectors to find out the message type
-      if (!message.type) {
-        const typeDef = MESSAGE_TYPES.find(
-          (typeDef) => typeDef.selector && node.querySelector(typeDef.selector),
-        );
-        message.type = typeDef?.type || MESSAGE_TYPE_UNKNOWN;
-      }
+      // A type DM set is kept; else the selectors sort it; else it is filed as Info
+      message.type = resolveMessageType(
+        message.type,
+        node,
+        (message.text || message.html || '').toString().slice(0, 120),
+      );
       updateMessageBadge(message);
       if (!countByType[message.type]) {
         countByType[message.type] = 0;
@@ -738,21 +599,7 @@ class ChatRenderer {
         }
         this.archivedMessages.push(serializeMessage(message, true)); // TODO: Actually having a better message archiving maybe for exports?
       }
-      if (
-        this.page &&
-        canPageAcceptType(this.page, message.type) &&
-        !(
-          adminPageOnly(this.page) &&
-          typeIsImportant(message.type) &&
-          this.hideImportantInAdminTab
-        )
-      ) {
-        node = interleaveMessage(
-          node,
-          this.interleaveEnabled && this.interleave,
-          this.interleaveColor,
-        );
-        this.interleave = !this.interleave;
+      if (this.page && canPageAcceptType(this.page, message.type)) {
         fragment.appendChild(node);
         this.visibleMessages.push(message);
       }
@@ -787,7 +634,7 @@ class ChatRenderer {
     // Visible messages
     {
       const messages = this.visibleMessages;
-      const fromIndex = Math.max(0, messages.length - this.visibleMessageLimit);
+      const fromIndex = Math.max(0, messages.length - VISIBLE_MESSAGE_LIMIT);
       if (fromIndex > 0) {
         this.visibleMessages = messages.slice(fromIndex);
         for (let i = 0; i < fromIndex; i++) {
@@ -810,36 +657,13 @@ class ChatRenderer {
     {
       const fromIndex = Math.max(
         0,
-        this.messages.length - this.persistentMessageLimit,
+        this.messages.length - PERSISTENT_MESSAGE_LIMIT,
       );
       if (fromIndex > 0) {
         this.messages = this.messages.slice(fromIndex);
         logger.log(`pruned ${fromIndex} stored messages`);
       }
     }
-  }
-
-  rebuildChat(rebuildLimit: number) {
-    if (!this.isReady()) {
-      return;
-    }
-    // Make a copy of messages
-    const fromIndex = Math.max(0, this.messages.length - rebuildLimit);
-    const messages = this.messages.slice(fromIndex);
-    // Remove existing nodes
-    for (const message of messages) {
-      message.node = undefined;
-    }
-    // Fast clear of the root node
-    if (this.rootNode) {
-      this.rootNode.textContent = '';
-    }
-    this.messages = [];
-    this.visibleMessages = [];
-    // Repopulate the chat log
-    this.processBatch(messages, {
-      notifyListeners: false,
-    });
   }
 
   /**
@@ -894,7 +718,6 @@ class ChatRenderer {
         cssText,
         startRound,
         endRound,
-        this.prependTimestamps,
         this.page,
       );
     } else {

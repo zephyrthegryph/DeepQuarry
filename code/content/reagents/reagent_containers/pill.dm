@@ -375,14 +375,6 @@ CAPABILITIES(/obj/item/reagent_containers/pill/arithrazine)
 CAPABILITIES(/obj/item/reagent_containers/pill/corophizine)
 	configure(reagents(add = list(REAGENT_ID_COROPHIZINE = 5), tint = TRUE))
 
-/obj/item/reagent_containers/pill/vermicetol
-	name = REAGENT_VERMICETOL + " (15u)"
-	desc = "An extremely potent drug to treat physical injuries."
-	icon_state = "pill1"
-
-CAPABILITIES(/obj/item/reagent_containers/pill/vermicetol)
-	configure(reagents(add = list(REAGENT_ID_VERMICETOL = 15), tint = TRUE))
-
 /obj/item/reagent_containers/pill/healing_nanites
 	name = REAGENT_HEALINGNANITES + " (30u)"
 	desc = "Miniature medical robots that swiftly restore bodily damage."
@@ -408,7 +400,7 @@ CAPABILITIES(/obj/item/reagent_containers/pill/airlock)
 	configure(reagents(add = list(REAGENT_ID_ANTITOXIN = 15, REAGENT_ID_PARACETAMOL = 5)))
 
 
-// === merged from firstaid_chomp.dm (methylphenidate pill re-open; placed by its definer so the override wins) ===
+// === merged from firstaid_fluff.dm (methylphenidate pill re-open; placed by its definer so the override wins) ===
 /obj/item/reagent_containers/pill/methylphenidate
 	name =  REAGENT_METHYLPHENIDATE + " (10u)"
 	desc = "A pill to help you concentrate."

@@ -1,4 +1,4 @@
-# Generated from dropship_preview.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from dropship_preview.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 640
 height = 640
 cols = 3

@@ -43,8 +43,8 @@
 	..()
 	if(QDELETED(src) || !owner)
 		return
-	// C16: capped — past DQ_COOLANT_LEAK_MAX_TEMP the heat is thermal runaway's job.
-	owner.adjust_bodytemperature(1.5 * severity / AFFLICTION_SEVERITY_TERMINAL, max_temp = max(owner.body_temperature(), DQ_COOLANT_LEAK_MAX_TEMP))
+	// C16: capped — past COOLANT_LEAK_MAX_TEMP the heat is thermal runaway's job.
+	owner.adjust_bodytemperature(1.5 * severity / AFFLICTION_SEVERITY_TERMINAL, max_temp = max(owner.body_temperature(), COOLANT_LEAK_MAX_TEMP))
 
 // --- Thermal runaway ------------------------------------------------------------
 /datum/affliction/synthetic/thermal_runaway
@@ -120,6 +120,7 @@
 
 /datum/affliction_symptom/synthetic
 	category = "Synthetic"
+	abstract_type = /datum/affliction_symptom/synthetic
 
 /datum/affliction_symptom/synthetic/coolant_drip
 	name = "coolant leaking"
@@ -217,7 +218,7 @@ TYPE_TABLE(/datum/affliction_symptom/synthetic/power_warning, get_patient_messag
 
 
 // --- Triggers ----------------------------------------------------------------------------
-// Synthetic-part injuries (see dq_dispatch_damage_event's biology filter).
+// Synthetic-part injuries (see dispatch_damage_event's biology filter).
 
 /datum/affliction_trigger/injury/synthetic_sharp_torso
 	name = "Breach of a synthetic torso"
@@ -274,6 +275,7 @@ TYPE_TABLE(/datum/affliction_symptom/synthetic/power_warning, get_patient_messag
 
 /datum/affliction_trigger/progression/coolant_to_runaway
 	name = "Coolant loss becomes thermal runaway"
+	description = "A synthetic that keeps leaking coolant loses the means to shed its heat. Past a point the chassis overheats faster than it can cool and goes into thermal runaway."
 	subcategory = "Synthetic"
 	source_condition = /datum/affliction/synthetic/coolant_leak
 	threshold = 60

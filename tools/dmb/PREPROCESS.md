@@ -221,7 +221,7 @@ Inspected at `ac1af55d1a`, `dm-preprocess/src/lib.rs`:
 | FILE_DIR ordered roots and restored definition | `file_dirs_keep_active_order_through_leaf_disk_replay`, `undef_file_dir_restores_previous_definition`, `cached_undef_file_dir_restores_previous_macro` |
 | Recursive macros disabled without infinite recursion | `recursive_macro_names_are_disabled_without_copying_the_table` |
 | Continuation origin is first physical source line | `continued_source_line_origin_is_first_physical_line` |
-| Variadic macros and token pasting | `deepquarry_token_paste_and_variadic_macros` |
+| Variadic macros and token pasting | `fluffstation_token_paste_and_variadic_macros` |
 | Deferred DME text expands at encounter | `manifest_dm_is_deferred_but_macros_expand_at_encounter` |
 
 `dm-preprocess/tests/native_semantics.rs` additionally asserts nested macros,

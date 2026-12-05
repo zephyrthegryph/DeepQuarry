@@ -43,7 +43,7 @@ class SpriteIndex:
         self._scan_types()
 
     def _scan_types(self):
-        manifest = (ROOT / "deepquarry.dme").read_text(encoding="utf-8", errors="replace")
+        manifest = (ROOT / "fluffstation.dme").read_text(encoding="utf-8", errors="replace")
         includes = re.findall(r'^#include\s+"([^"]+\.dm)"', manifest, re.MULTILINE)
         for include in includes:
             source = ROOT / include.replace("\\", "/")

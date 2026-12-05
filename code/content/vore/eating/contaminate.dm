@@ -28,10 +28,10 @@ GLOBAL_LIST_INIT(gurgled_overlays, list(
 		set_gurgled_color(contamination_color)
 		var/list/pickfrom = GLOB.contamination_flavors[contamination_flavor]
 		var/gurgleflavor = pick(pickfrom)
-		sparse_set(src, cleanname, src.name)
-		sparse_set(src, cleandesc, src.desc)
-		name = "[gurgleflavor] [sparse_get(src, cleanname)]"
-		desc = "[sparse_get(src, cleandesc)] It seems to be covered in ominously foul residue and needs a wash."
+		STATE_SET(src, item_clean, cleanname, src.name)
+		STATE_SET(src, item_clean, cleandesc, src.desc)
+		name = "[gurgleflavor] [STATE_PEEK(src, item_clean, cleanname)]"
+		desc = "[STATE_PEEK(src, item_clean, cleandesc)] It seems to be covered in ominously foul residue and needs a wash."
 		return TRUE
 
 /obj/item/proc/can_gurgle()
@@ -88,21 +88,19 @@ MSG_DEF(sink/washed_gurgled, span_notice("You wash %I% using %T%."), span_notice
 
 /obj/item/storage/box/gurgle_contaminate(atom/movable/item_storage = null)
 	if((. = ..()))
-		name = "soggy [sparse_get(src, cleanname)]"
+		name = "soggy [STATE_PEEK(src, item_clean, cleanname)]"
 		desc = "This soggy box is about to fall apart any time."
 
 //Storages that contaminate contents
 /obj/item/storage/backpack/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
-	make_contents_real()
 	if(contents)
-		for(var/obj/item/O in contents) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+		for(var/obj/item/O in contents)
 			O.gurgle_contaminate(item_storage, contamination_flavor, contamination_color)
 	..()
 
 /obj/item/storage/belt/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
-	make_contents_real()
 	if(contents)
-		for(var/obj/item/O in contents) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+		for(var/obj/item/O in contents)
 			O.gurgle_contaminate(item_storage, contamination_flavor, contamination_color)
 	..()
 

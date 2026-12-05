@@ -20,6 +20,7 @@ CAPABILITIES(/datum/plane_holder)
 	// 'Utility' planes
 	rel_add(src, nameof(plane_masters), new /atom/movable/screen/plane_master/fullbright, VIS_FULLBRIGHT) //Lighting system (lighting_overlay objects)
 	rel_add(src, nameof(plane_masters), new /atom/movable/screen/plane_master/lighting, VIS_LIGHTING) //Lighting system (but different!)
+	client_glow_master_compose(plane_masters[VIS_LIGHTING]) // adds the floor plane and the wall spread (client_lighting_screen.dm)
 	rel_add(src, nameof(plane_masters), new /atom/movable/screen/plane_master/o_light_visual, VIS_O_LIGHT) //Object lighting (using masks)
 	rel_add(src, nameof(plane_masters), new /atom/movable/screen/plane_master/emissive, VIS_EMISSIVE) //Emissive overlays
 	rel_add(src, nameof(plane_masters), new /atom/movable/screen/plane_master/openspace, VIS_OPENSPACE) //Openspace drop shadows mostly
@@ -93,13 +94,6 @@ CAPABILITIES(/datum/plane_holder)
 		stack_trace("Tried to alter [which] in plane_holder on [my_mob]!")
 	PM.set_desired_alpha(new_alpha)
 
-/datum/plane_holder/proc/set_ao(which = null, enabled = FALSE)
-	ASSERT(which)
-	var/atom/movable/screen/plane_master/PM = plane_masters[which]
-	if(!PM)
-		stack_trace("Tried to set_ao [which] in plane_holder on [my_mob]!")
-	PM.set_ambient_occlusion(enabled)
-
 /datum/plane_holder/proc/alter_values(which = null, list/values = null)
 	ASSERT(which)
 	var/atom/movable/screen/plane_master/PM = plane_masters[which]
@@ -128,6 +122,8 @@ CAPABILITIES(/datum/plane_holder)
 			set_alpha(new_alpha)
 
 /atom/movable/screen/plane_master/proc/set_visibility(want = FALSE)
+	if(plane == PLANE_LIGHTING)
+		log_world("lighting plane master: visibility [want], alpha [alpha]") // the darkness blinking for a frame would show here
 	//Invisibility-managed
 	if(invis_toggle)
 		if(want && invisibility)
@@ -147,11 +143,6 @@ CAPABILITIES(/datum/plane_holder)
 	if(new_alpha != alpha)
 		new_alpha = sanitize_integer(new_alpha, 0, 255, 255)
 		return ..(new_alpha)
-
-/atom/movable/screen/plane_master/proc/set_ambient_occlusion(enabled = FALSE)
-	filters -= AMBIENT_OCCLUSION
-	if(enabled)
-		filters += AMBIENT_OCCLUSION
 
 /atom/movable/screen/plane_master/proc/alter_plane_values()
 	return //Stub

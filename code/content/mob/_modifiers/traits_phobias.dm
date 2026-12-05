@@ -32,6 +32,7 @@
 
 	// Handle messages.  safepick() is used so that if no messages are defined, it just does nothing, verses runtiming.
 	var/message = null
+	var/chat_type = MESSAGE_TYPE_WARNING // fear is a state of the body, not a fight: the Warnings tab, except the all-clear below
 	if(amount > 0) // Increase in spooks.
 		if(current_fear == max_fear && last_fear < max_fear)
 			message = safepick(full_fear_up)
@@ -46,9 +47,10 @@
 			message = safepick(half_fear_down)
 		else if(last_fear > 0 && current_fear == 0)
 			message = safepick(zero_fear_down)
+			chat_type = null // the relief lines are notices: the panel files them by their span class
 
 	if(message)
-		to_chat(holder, message)
+		to_chat(holder, message, type = chat_type)
 
 // Override for specific fears, e.g. seeing blood or spiders.
 /datum/body_effect/trait/phobia/proc/should_fear(mob/living/holder)
@@ -132,7 +134,7 @@
 				var/mob/living/carbon/human/H = thing
 				var/self_multiplier = H == holder ? 2 : 1
 				var/human_blood_fear_amount = 0
-				if(!H.get_equipped_item(SLOT_ID_GLOVES) && sparse_get_or(H, bloody_hands, 0) && H.hand_blood_color != SYNTH_BLOOD_COLOUR)
+				if(!H.get_equipped_item(SLOT_ID_GLOVES) && STATE_GET(H, mob_misc, bloody_hands) && H.hand_blood_color != SYNTH_BLOOD_COLOUR)
 					human_blood_fear_amount += 1
 				if(!H.get_equipped_item(SLOT_ID_SHOES) && H.feet_blood_color && H.feet_blood_color != SYNTH_BLOOD_COLOUR)
 					human_blood_fear_amount += 1
@@ -143,7 +145,7 @@
 					clothing_slots += list(H.get_equipped_item(SLOT_ID_POCKET_L), H.get_equipped_item(SLOT_ID_POCKET_R))
 
 				for(var/obj/item/clothing/C in clothing_slots)
-					if(C.forensic_data?.has_blooddna() && dq_get_blood_color(C) && dq_get_blood_color(C) != SYNTH_BLOOD_COLOUR)
+					if(C.forensic_data?.has_blooddna() && get_blood_color(C) && get_blood_color(C) != SYNTH_BLOOD_COLOUR)
 						human_blood_fear_amount += 1
 
 				// This is divided, since humans can wear so many items at once.
@@ -153,7 +155,7 @@
 		// Bloody objects are also bad.
 		if(istype(thing, /obj))
 			var/obj/O = thing
-			if(O.forensic_data?.has_blooddna() && dq_get_blood_color(O) && dq_get_blood_color(O) != SYNTH_BLOOD_COLOUR)
+			if(O.forensic_data?.has_blooddna() && get_blood_color(O) && get_blood_color(O) != SYNTH_BLOOD_COLOUR)
 				fear_amount++
 
 	return fear_amount

@@ -62,7 +62,7 @@ READS_AS(/proc/capability_extras, OP_KEY_CAP_EXTRAS)
 		try
 			ended_with(value, holder)
 		catch(var/exception/data_error)
-			dq_report_caught(data_error, "ending capability data of [holder.type]")
+			report_caught_exception(data_error, "ending capability data of [holder.type]")
 	ended_with(runtime, holder)
 
 /atom/proc/capability_declarations()

@@ -59,7 +59,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers)
 	op("interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), then(PROC_REF(interaction_item)))
 	extend("melee_hit", when(not(req(/obj/item/reagent_containers)))) // a container click on a tank taps it, hostile or not, instead of hitting it
 	op("interaction_alt", hand(), ungated(), gesture(GESTURE_ALT), then(PROC_REF(interaction_alt)))
-	op("reagent_dispenser_set_aptft", menu(), label("Set transfer amount"), when(PROC_REF(has_transfer_amounts)), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(reagent_dispenser_set_aptft_a1_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "a1"), then(PROC_REF(reagent_dispenser_set_aptft)))
+	op("reagent_dispenser_set_aptft", menu(inspect_only = TRUE), label("Set transfer amount"), when(PROC_REF(has_transfer_amounts)), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(reagent_dispenser_set_aptft_a1_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "a1"), then(PROC_REF(reagent_dispenser_set_aptft)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(dispenser_blob_burst))))
 
 /// A blob bursts the tank outright.
@@ -122,6 +122,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/watertank/high)
 	var/obj/item/assembly_holder/rig = null
 
 CAPABILITIES(/obj/structure/reagent_dispensers/fueltank)
+	cell_grid(w = 1, h = 1, holds = nameof(rig))
 	owns_one(nameof(rig), /obj/item/assembly_holder)
 	configure(reagents(add = list(REAGENT_ID_FUEL = 1000)))
 	climb()
@@ -553,7 +554,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/cookingoil)
 
 /obj/structure/reagent_dispensers/cookingoil/proc/explode()
 	reagents.splash_area(get_turf(src), 3)
-	visible_message(span_danger("The [src] bursts open, spreading oil all over the area."))
+	visible_message(span_danger("The [src] bursts open, spreading oil all over the area."), chat_type = MESSAGE_TYPE_WARNING)
 	destroyed(src, null, BRUTE)
 
 /obj/structure/reagent_dispensers/bloodbarrel

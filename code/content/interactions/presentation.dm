@@ -1,10 +1,10 @@
-/// The screentip for `target`: what Click and Alt-click would do to it (the op engine's screentip_for()), under its name.
-/// Null when no op answers either gesture: a bare name is not a screentip, so nothing is shown.
+/// The screentip for `target`: what Click, Alt-click and Alt + right click would do to it (the op engine's screentip_for()), under its name.
+/// Null when no op answers any of them: a bare name is not a screentip, so nothing is shown.
 /proc/interaction_screentip_text(mob/user, atom/target, obj/item/held)
 	if(!user || !target)
 		return null
 	var/list/parts = list()
-	for(var/gesture in list(GESTURE_CLICK, GESTURE_ALT))
+	for(var/gesture in list(GESTURE_CLICK, GESTURE_ALT, GESTURE_ALT_RIGHT))
 		var/line = screentip_for(user, target, held, gesture)
 		if(line)
 			parts += line

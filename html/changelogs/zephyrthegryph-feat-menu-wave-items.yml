@@ -1,0 +1,9 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "What you can do with a carried or worn item (coat buttons, visors, masks, gun scopes and modes, device settings, chameleon looks) is now an ability button in the Items section while you carry it, instead of a right-click menu entry."
+  - qol: "Alt-click (and the toggle/eject keys) now does an item's main toggle or eject: buttoning a coat, flipping a welding visor, a gun's scope, ejecting a tape or an implant. With an accessory pinned on, Alt-click still takes the accessory off first."
+  - qol: "Renaming food, plushies, figures, data cards, circuits, cartridges and detective guns is now a click with a pen."
+  - qol: "The hardsuit window has a Deploy all button; its pieces, seals and modules are worked from the window. The PDA settings have Remove pen and Reset PDA buttons."
+  - qol: "Vehicle controls (engine, kickstand, brushes, key) are rider ability buttons; Alt-click takes the key out of a rover or security train engine and unhitches a towed car."
+  - qol: "Exosuit controls are pilot ability buttons, and only the features that exosuit has (defence mode, smoke, zoom, phasing...) get one. Get in by dragging yourself onto it."

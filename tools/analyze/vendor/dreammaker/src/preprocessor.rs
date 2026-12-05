@@ -91,7 +91,7 @@ pub enum StoredDefine {
     Function { params: Vec<Ident>, subst: Vec<Token>, variadic: bool, docs: DocCollection },
 }
 
-/// A [`DefineHistory`] as plain data (DeepQuarry's analyzer keeps it beside its stored model, `tools/analyze/src/sem/model_store.rs`):
+/// A [`DefineHistory`] as plain data (FluffStation's analyzer keeps it beside its stored model, `tools/analyze/src/sem/model_store.rs`):
 /// the macro state at the start of any file of the parse, without parsing what came before it.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct StoredDefineHistory {
@@ -519,6 +519,24 @@ impl<'ctx> Preprocessor<'ctx> {
             docs_in: Default::default(),
             in_interp_string: 0,
             annotations: None,
+        }
+    }
+
+    /// Replace every predefined macro with `defines` (name, parameters for a function-like macro, replacement text): a caller-supplied
+    /// build environment (`dmbc analysis-parity` parses with the native compiler's predefines). Call before reading any token.
+    pub fn replace_environment_defines(&mut self, defines: &[(String, Option<Vec<String>>, String)]) {
+        self.defines = DefineMap::default();
+        for (name, params, text) in defines {
+            let subst: Vec<Token> = Lexer::new(self.context, Location::builtins().file, text.as_bytes().to_vec())
+                .map(|t| t.token)
+                .filter(|t| !t.is_whitespace())
+                .collect();
+            let define = match params {
+                Some(params) => Define::Function { params: params.clone(), subst, variadic: false, docs: Default::default() },
+                None => Define::Constant { subst, docs: Default::default() },
+            };
+            while self.defines.remove(name).is_some() {}
+            self.defines.insert(name.clone(), (Location::builtins(), define));
         }
     }
 

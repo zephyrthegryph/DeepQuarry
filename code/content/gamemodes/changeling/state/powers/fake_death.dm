@@ -9,8 +9,6 @@
 
 //Fake our own death and fully heal. You will appear to be dead but regenerate fully after a short delay.
 /mob/proc/changeling_fakedeath()
-	set category = VERB_CAT_CHANGELING
-	set name = "Regenerative Stasis (20)"
 
 	return changeling_fakedeath_stage()
 
@@ -23,7 +21,7 @@
 	var/mob/living/carbon/C = src
 
 	if(changeling.max_geneticpoints < 0) //Absorbed by another ling
-		to_chat(src, span_danger("We have no genomes, not even our own, and cannot regenerate."))
+		to_chat(src, span_danger("We have no genomes, not even our own, and cannot regenerate."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(!selected_ready)
@@ -38,15 +36,15 @@
 	C.update_canmove()
 	changeling.chem_charges -= CHANGELING_STASIS_COST
 
-	if(sparse_get_or(C, suiciding, 0))
-		sparse_set(C, suiciding, FALSE)
+	if(STATE_GET(C, mob_misc, suiciding))
+		STATE_SET(C, mob_misc, suiciding, FALSE)
 
 	C.set_does_not_breathe(FALSE)	//This means they don't autoheal the oxy damage from the next step
 
 	if(C.stat != DEAD)
 		C.add_oxygen_debt(PHYSIOLOGY_DEBT_MAX, "changeling fake death")
 
-	sparse_set(C, forbid_seeing_deadchat, TRUE)
+	STATE_SET(C, mob_misc, forbid_seeing_deadchat, TRUE)
 
 	var/resurrection_time = rand(2 MINUTES, 4 MINUTES)
 	changeling.set_cooldown(FAKE_DEATH, resurrection_time)

@@ -15,7 +15,7 @@ A var is tracked because reactive code reads it, not because someone declared it
    after the last reader goes. The call scan types unqualified calls, `src.`, parameters and typed locals; when none is typed it falls back to the name if no
    unrelated type owns a hand-written `set_v`. `[lint.auto_tracked.lists] include` names the few vars whose callers reach them through an accessor.
 
-Left alone (`DQ_AUTO_REPORT=1 analyze gen auto_tracked` lists them): built-in vars (they publish from engine choke points), `static`/`const`, non-`/datum`
+Left alone (`AUTO_REPORT=1 analyze gen auto_tracked` lists them): built-in vars (they publish from engine choke points), `static`/`const`, non-`/datum`
 types, profile records (`TRACKED_DATA`), engine-internal state, vars on an ancestor that is tracked, vars whose type or ancestor already defines `set_v`
 (a subtype override that calls `..()` is fine), the `exclude` lists, and Rust-owned values (`watched()`).
 
@@ -73,4 +73,4 @@ A window host's `ui_data(A)` is reactive code like a draw: `gens/deps.rs` counts
 the var is tracked and written through its generated setter, and the host's open windows are pushed after a write (`ui_push.dm`). `untracked_ui_read` is a hard ban with no
 exemption list. A ui read is fine when the var is tracked, a stat, a derived value or a declared relation (`ref_one`/`ref_many`/`owns_one`/`owns_many`, `link()`), or when nothing
 writes it (a `static`/`const` var, or one no proc writes outside a setter and no `set_v()` call names). A hand `set_v(...)` with another meaning blocks the generated setter (rename it,
-for example `show_temp()`); a hand setter that is a real setter publishes with `tracked_changed()` and is registered with `SETTER(T, v)`. `dq_ui_outputs_swept_*` pin the refresh.
+for example `show_temp()`); a hand setter that is a real setter publishes with `tracked_changed()` and is registered with `SETTER(T, v)`. `ui_outputs_swept_*` pin the refresh.

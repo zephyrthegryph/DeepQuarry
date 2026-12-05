@@ -1,6 +1,6 @@
 /// Each actual hardware repair uses the real click/timer path and consumes its original replacement before granting functionality.
 /datum/unit_test/round2_paicard_hardware_repair
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 	var/part_type = /obj/item/paiparts/processor
 	var/hardware_key = nameof(/obj/item/paicard::processor)
 	var/refuse_release = TRUE

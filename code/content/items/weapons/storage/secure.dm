@@ -25,7 +25,7 @@
 	/// The lock is being shorted out: the sparks show until it gives.
 	var/sparking = FALSE
 	w_class = ITEMSIZE_NORMAL
-	max_storage_space = ITEMSIZE_SMALL * 7
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BRIEFCASE
 	special_handling = TRUE
 
@@ -39,6 +39,7 @@ CAPABILITIES(/obj/item/storage/secure)
 	click_order(BIND_HAND, "alt_open", "storage.toggle_open")
 	click_order(BIND_ITEM, "storage.put_in", "locked_click")
 	interface("SecureSafe")
+	ui_shape(locked = bool(), code = nullable(schema_text()), emagged = bool(), l_setshort = bool(), l_set = bool())
 	emag(then(PROC_REF(on_emag)))
 	extend("storage.put_in", when(not(nameof(locked))))
 	extend("storage.refuse", when(not(nameof(locked))))
@@ -175,7 +176,6 @@ CAPABILITIES(/obj/item/storage/secure)
 	item_state_slots = list(slot_r_hand_str = "case", slot_l_hand_str = "case")
 	desc = "A large briefcase with a digital locking system."
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 4
 
 // A briefcase's keypad is its use in hand.
 CAPABILITIES(/obj/item/storage/secure/briefcase)

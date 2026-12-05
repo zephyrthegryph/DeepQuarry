@@ -59,7 +59,7 @@ latent entry made or used (`latent_set_count()`), and the holder declaring its g
 declared generator when the holder has not declared it yet, else it opens the ledger. It never rolls the generator into things and never materializes.
 
 A gotcha of the builders' own calls: a state whose name is also a named argument of the call (`look_overlay_image(icon, "color", color = x)`) loses its state, because BYOND reads the
-positional string as a key. Name the state (`icon_state = "color"`). `dq_draw_final_overlay_image_keeps_a_state_named_color` pins the named form.
+positional string as a key. Name the state (`icon_state = "color"`). `draw_final_overlay_image_keeps_a_state_named_color` pins the named form.
 
 ## 3. Checks and tooling
 
@@ -70,7 +70,7 @@ positional string as a key. Name the state (`icon_state = "color"`). `dq_draw_fi
 
 - **Unit test:** for each type, lists the standard parts it should have and lacks. A per-type
   `look_lacks()` allowlist records intentional gaps (a machine with no panel art).
-- **Rename tool:** `tools/dq_icons/rename_states.py` renames states in `dmi.toml` and updates
+- **Rename tool:** `tools/icon_repack/rename_states.py` renames states in `dmi.toml` and updates
   string references in code and maps in one pass. It has not been run on content except the APC (`apco3-*` is the APC's charge lamp, `charge-<n>`; only `apco0-2` are channels; the coverless frames
   are `apc0-cover-removed[-broken][-cell]` variants and `apcmaint` is the `maintenance` part).
   `icons/gen/` is never hand-edited.
@@ -101,3 +101,9 @@ around it, and each one's `edges_changed()` writes its own TRACKED masks through
 
 What a neighbour reads of a floor's sprite is `edge_look_state()`, a function of the floor's tracked state (`flooring`, `flooring_override`, damage,
 scorch), never of another turf's drawn `icon_state`. Nothing in these chains calls `update_icon()`, `changed(src)` or `appearance_notify_neighbours()`.
+
+## 6. When a look is drawn, and the appearance cache
+
+A look is drawn when it changes, not when it is seen: a change files the atom in the draw queue and a budgeted drain draws it, nearest a client first
+([draw_on_change.md](draw_on_change.md)). A draw whose inputs match a finished look held in the appearance cache (`code/engine/present/look_cache.dm`) assigns
+that look and runs no `draw()`; what may be cached, and how test builds verify every hit, is in draw_on_change.md section 2.

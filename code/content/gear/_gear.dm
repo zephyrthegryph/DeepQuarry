@@ -164,7 +164,7 @@ CAPABILITIES(/datum/gear)
 	// propagate variant from gear to gear_data so tweaks can override it.
 	gd.variant = variant
 	// key metadata by 1-based gear_tweaks index instead of `"[gt]"` (the datum's
-	// runtime text rep), so values persist across server restarts. The DQ loadout editor
+	// runtime text rep), so values persist across server restarts. The FluffStation loadout editor
 	// also writes by index.
 	if(length(gear_tweaks) && metadata)
 		for(var/i in 1 to length(gear_tweaks))
@@ -172,6 +172,9 @@ CAPABILITIES(/datum/gear)
 			gt.tweak_gear_data(metadata["[i]"], gd)
 	// spawn via helper to apply variant.
 	var/item = spawn_with_variant(gd.path, gd.location, gd.variant)
+	if(!item)
+		WARNING("loadout gear [type] ([display_name]) names [gd.path ? "[gd.path]" : "null"], which makes nothing; skipped")
+		return null
 	if(length(gear_tweaks) && metadata)
 		for(var/i in 1 to length(gear_tweaks))
 			var/datum/gear_tweak/gt = LAZYACCESS(gear_tweaks, i)

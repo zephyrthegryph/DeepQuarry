@@ -1,4 +1,4 @@
-# DeepQuarry migration guide
+# FluffStation migration guide
 
 This is the single document an agent needs to convert code to the new framework. It contains:
 - **Part F:** the foundation design's old-to-new table (read first).
@@ -34,17 +34,17 @@ the old ones and does not migrate callers.
 
 | Old form [built] | New form | Branch | Chapter |
 |---|---|---|---|
-| `om_after(E, delay, proc, args...)`, `after_slot(E, "name", ...)`, `rx_after(...)`, `OWN_TIMER` | `after(owner, delay, handler, key =, clock =, with = list(args...))` (no varargs); `after_pending` / `cancel_after` / `after_left`; `OWN_TIMER` is deleted (timers are TIMER relations). The old procs are wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) ง4 |
-| `om_hook(source, event, listener, proc)` / `om_hooked()` | `observe(source, on_notice(/datum/notice/x), listener, handler)` / `unobserve()` (dynamic), or `on_notice` in `reactions()` (static); a `before/*` veto becomes `before_op(GUARD_X, h)` + `guard(E, GUARD_X, ...)`. Per-event targets: F5 **[built on master, A1]** | a1 | [reactions.md](reactions.md) ง3, ง3a |
-| `DAMAGE_REACTION(type, kind, proc)` / `DAMAGE_REACTION_AFTER`, `REFLECTS`, `EMP_DISABLE` | `before_op(damage(kind), h)` (may block) / `after_op(damage(kind), h)` in `reactions()`; `CAPABILITY(T, reflects(kinds, chance))`, `CAPABILITY(T, emp_disable(duration))`. The macros are thin wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) ง1b |
+| `om_after(E, delay, proc, args...)`, `after_slot(E, "name", ...)`, `rx_after(...)`, `OWN_TIMER` | `after(owner, delay, handler, key =, clock =, with = list(args...))` (no varargs); `after_pending` / `cancel_after` / `after_left`; `OWN_TIMER` is deleted (timers are TIMER relations). The old procs are wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) ยง4 |
+| `om_hook(source, event, listener, proc)` / `om_hooked()` | `observe(source, on_notice(/datum/notice/x), listener, handler)` / `unobserve()` (dynamic), or `on_notice` in `reactions()` (static); a `before/*` veto becomes `before_op(GUARD_X, h)` + `guard(E, GUARD_X, ...)`. Per-event targets: F5 **[built on master, A1]** | a1 | [reactions.md](reactions.md) ยง3, ยง3a |
+| `DAMAGE_REACTION(type, kind, proc)` / `DAMAGE_REACTION_AFTER`, `REFLECTS`, `EMP_DISABLE` | `before_op(damage(kind), h)` (may block) / `after_op(damage(kind), h)` in `reactions()`; `CAPABILITY(T, reflects(kinds, chance))`, `CAPABILITY(T, emp_disable(duration))`. The macros are thin wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) ยง1b |
 | `derived()` with `runs_while`, `drawn_from`, `ui_from`, `derive`, `rust_push` | `reactions()`: the same sugar over `on_change`, plus generated reads. Old `derived()` entries are folded in | f-reactions | [reactions.md](reactions.md) |
 | `ownership()` / `OWN(type, var, policy)` | `relations()` with `rel_one`/`rel_many` and `kind = OWNED` | f-reactions | [state_and_relations.md](state_and_relations.md) |
 | `relations()` with `rel_one`/`rel_many` untyped | the same table with `kind = REF \| PAIRED \| OWNED` | f-reactions | [state_and_relations.md](state_and_relations.md) |
-| `TRACKED(type, var, channel)`, `changed(E, channel, var)`, `OM_FIELD` | `TRACKED(type, var)` (publishes only when read); `TRACKED_BRIDGED(type, var, CHANNEL)` only while an OM stage `wake_on` or `om_watch()` reads the channel (removed with S4); `PUBLISH_CHANGE(E, key)` for a fact that is not one var. `OM_FIELD` setters publish their var key too **[built on master, A1]** | a1 | [state_and_relations.md](state_and_relations.md) ง1 |
-| Event/`om_emit` occurrences, `signal`-style notifications | `PUBLISH(src, /datum/notice/x, ...)` and `on_notice`; the notice types are generated (`code/_generated/om_notices.dm`) with the mapping table `tools/dx/codemods/om_event_map.json` | a1 | [reactions.md](reactions.md) ง3 |
+| `TRACKED(type, var, channel)`, `changed(E, channel, var)`, `OM_FIELD` | `TRACKED(type, var)` (publishes only when read); `TRACKED_BRIDGED(type, var, CHANNEL)` only while an OM stage `wake_on` or `om_watch()` reads the channel (removed with S4); `PUBLISH_CHANGE(E, key)` for a fact that is not one var. `OM_FIELD` setters publish their var key too **[built on master, A1]** | a1 | [state_and_relations.md](state_and_relations.md) ยง1 |
+| Event/`om_emit` occurrences, `signal`-style notifications | `PUBLISH(src, /datum/notice/x, ...)` and `on_notice`; the notice types are generated (`code/_generated/om_notices.dm`) with the mapping table `tools/dx/codemods/om_event_map.json` | a1 | [reactions.md](reactions.md) ยง3 |
 | `on_channel(bits, h)` (S2 bridge) | `on_change(list(keys...), h, at_most =, when =)`; producers publish `MOB_KEY_*` (deleted with the channel bridge) | a1 | [reactions.md](reactions.md) |
 | `om_grant(T, GRANT_VERB / GRANT_VERB_HIDE / GRANT_CAPABILITY, id, src)`, `om_revoke` | `grant(T, verb_path \| hidden_verb(path) \| capability_type, source, duration)` / `revoke()`; `om_attach(E, behaviour)` -> capabilities, `reactions()` or relations (F5) | a1 | [state_and_relations.md](state_and_relations.md) |
-| `shares(nameof(v))`, `proto(nameof(v))` | no declaration: type the var (registry or flyweight type); `rel_one(nameof(v), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)` | a1 | [state_and_relations.md](state_and_relations.md) ง2 |
+| `shares(nameof(v))`, `proto(nameof(v))` | no declaration: type the var (registry or flyweight type); `rel_one(nameof(v), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)` | a1 | [state_and_relations.md](state_and_relations.md) ยง2 |
 | a data-only `capabilities()` override | `CAPABILITY(T, entry)` one line; `refine(CAP_REAGENTS, add =)` merges, `starts =` replaces | a1 | [lifecycle.md](lifecycle.md) |
 | `periodic_cadence` + `should_run()` + `periodic_step(dt)`; `DECLARE_PERIODIC_WHILE`; `DECLARE_REPEAT`; pipelines and stages | `every(interval, handler, when=, members=, phase=, after=, budget=)`; stages are work items with `after` edges | f-reactions / f-kernel | [reactions.md](reactions.md), [scheduling_and_kernel.md](scheduling_and_kernel.md) |
 | `idle` / `wake_on` / `rewake_delay` on a stage | `should_run` with declared reads (adapters keep old stages running) | f-kernel | [scheduling_and_kernel.md](scheduling_and_kernel.md) |
@@ -113,7 +113,7 @@ the hook. Vetoes -> guard keys:
 
 An emit site that reads the result (`reads_result` in the map) cannot become a notice: it is a guard or a review.
 Events with no listener are deleted with their emit sites (A1 deleted 7; `handle_mutations`, `turf_prepare_step_sound`
-and the two `dqai_target_*` are expression emits left for A4).
+and the two `ai_target_*` are expression emits left for A4).
 
 Worked examples: dry galoshes (`/datum/om/behaviour/dry` + `before/shoes_step_action` -> `on_notice(/datum/notice/shoes_step)`
 in the galoshes' `reactions()`), squeaky shoes (`om_hook` -> `observe(owner, on_notice(...), src, PROC_REF(on_step))`),
@@ -191,7 +191,6 @@ spontaneous vore (an om behaviour attached with `DECLARE_BEHAVIOUR` and `om_atta
 ```dm
 /obj/item/laser_pointer/derived()
 	. = ..()
-	. += runs_while(nameof(energy))          // should_run(): re-checked when energy changes; wakes or parks the cadence
 	. += drawn_from(nameof(pointing))        // draw() and hidden_verbs()
 	. += ui_from(nameof(energy))             // tgui_data(): the open windows are pushed
 	. += derive(nameof(power_state), nameof(stat), rel(nameof(power_area), nameof(/area::equip_on)))  // cached var, computed by derive_power_state()
@@ -344,10 +343,10 @@ Current implementation excerpt ([code/game/machinery/floodlight.dm](../../code/g
 Library capabilities draw their layer as a part, so a type's icon just needs the standard states: `broken`, `cover-open`, `panel-open`, `wires`, `locked`, `dark`, `lid`, `cell`, `bolts`, `welded`, `emergency`. `look_missing_standard_parts(A)` lists what a type's icon lacks; a type says what it knowingly lacks with `look_lacks()` and opts in to the unit test's enforcement with `look_checked()` (a checked type with a gap fails the test). The rename tool maps legacy states to the convention:
 
 ```
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --map apc_frame=frame --refs code/modules/power   # dry run
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --map-file renames.txt --apply
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --check                                          # states off the convention
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --standard --refs code/modules/power             # legacy names -> standard (panel_open, apco*, <base>-panel), states plus quoted references
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --map apc_frame=frame --refs code/modules/power   # dry run
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --map-file renames.txt --apply
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --check                                          # states off the convention
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --standard --refs code/modules/power             # legacy names -> standard (panel_open, apco*, <base>-panel), states plus quoted references
 ```
 
 ## A6. Periodic work and verbs
@@ -559,7 +558,7 @@ Every form that goes away is listed here with its count on `integrate/b17` and t
 
 | # | Old form | Count | Lint rule | New form | Section |
 |---|---|---|---|---|---|
-| B1 | `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS`, `INTERACT_*`, `/datum/interaction/*` subtypes, `declare_interactions()`, `dq_interaction_from_spec` | 3,269 | `old_interaction_decl` | `capabilities()` | A3 |
+| B1 | `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS`, `INTERACT_*`, `/datum/interaction/*` subtypes, `declare_interactions()`, `interaction_from_spec` | 3,269 | `old_interaction_decl` | `capabilities()` | A3 |
 | B2 | `*_act` tool procs (`screwdriver_act`, `crowbar_act`โ€ฆ) | 603 | `old_tool_act` | `cap_tool` or a library capability | A3, A4 |
 | B3 | `emag_act`, `DECLARE_EMAG*`, the `emagged` var | 78 | `old_emag` | `cap_emag` | A4 |
 | B4 | `REQ_*`, `/datum/predicate` (non-slot), `ASK_*`, `PROMPT_*`, `requires` | 902 + 451 + 224 + 497 | `old_requirement` | `needs =` | A11 |
@@ -1116,7 +1115,7 @@ Current implementation excerpt ([code/modules/expedition/api.dm](../../code/modu
 
 `mingle_with_turf()` is `pipeline.leak_into()`, one `vg_batch_mingle_hook` call. `temperature_interact()` is `pipeline.exchange_heat_with_turf()`, whose every branch (open turf, wall, special-temperature surface, unsimulated turf) is `vg_thermal_exchange()`, the one Rust formula. A pipe as a heat body coupled to the turf (the heat domain's `GasCoupling`) is the eventual form; it needs a body whose capacity follows its gas.
 
-**Rate models.** There is one DM API: `om_rate_*`. The `dq_rx_rate_*` wrappers are deleted (rules call `om_rate_*`). There is one Rust implementation, `vg_core::rate::RateModel`.
+**Rate models.** There is one DM API: `om_rate_*`. The `rx_rate_*` wrappers are deleted (rules call `om_rate_*`). There is one Rust implementation, `vg_core::rate::RateModel`.
 
 ## B26. Rust โ’ DM changes: one door, the frame outbox [built on `rewrite/f-rust`]
 
@@ -1187,7 +1186,7 @@ Gating booleans become capabilities and numbers become factors, read through `fa
 
 - **Convert one whole folder at a time.** A folder is either converted (no old forms at all) or untouched. Add it to `tools/ci/converted_folders.txt` [planned] when it's done.
 - **Stop and report if you need a [planned] API.** Don't invent it, and don't leave a half-converted file.
-- **Work on your own branch and worktree off the current framework branch.** Set `DQ_PREBUILT_VERDIGRIS=1` and copy the matching `verdigris.dll`.
+- **Work on your own branch and worktree off the current framework branch.** Set `PREBUILT_VERDIGRIS=1` and copy the matching `verdigris.dll`.
 
 ## C2. Order inside a file
 
@@ -1204,7 +1203,7 @@ Gating booleans become capabilities and numbers become factors, read through `fa
 
 - Compile with 0 errors.
 - `tools/build/build.sh lint`: DreamChecker 0, and no Part B form left in your folder (`git grep` the form).
-- Focused tests for every type you touched: `bash tools/dq_focused_test.sh ...`. Add a test for each capability entry you wrote: that it works, that it refuses when it should, and that the look and UI change.
+- Focused tests for every type you touched: `bash tools/focused_test.sh ...`. Add a test for each capability entry you wrote: that it works, that it refuses when it should, and that the look and UI change.
 - The refresh sweep in test builds fails on a missed change mark. **Don't silence it; find the write.**
 
 ## C4. Report

@@ -66,6 +66,27 @@ impl SegmentLines {
             Repr::Owned(_) => None,
         }
     }
+    /// The prepared source and the runs of line indexes these lines take (`[start, end)` each), when they are indexed: the
+    /// stored plan's form of a segment (`plan_codec`).
+    pub(super) fn index_runs(&self) -> Option<(&Arc<PreparedSource>, Vec<(u32, u32)>)> {
+        match &self.0 {
+            Repr::Indexed { source, runs, .. } => Some((source, runs.iter().map(|run| (run.start, run.end)).collect())),
+            Repr::Owned(_) => None,
+        }
+    }
+    /// Lines `runs` of `source`; `None` when a run is empty or reaches past the source's lines.
+    pub(super) fn from_index_runs(source: Arc<PreparedSource>, runs: &[(u32, u32)]) -> Option<Self> {
+        let count = source.lines().len();
+        let mut len = 0usize;
+        for &(start, end) in runs {
+            if start >= end || end as usize > count {
+                return None;
+            }
+            len += (end - start) as usize;
+        }
+        let runs: Arc<[LineRun]> = runs.iter().map(|&(start, end)| LineRun { start, end }).collect();
+        Some(Self(Repr::Indexed { source, runs, len }))
+    }
     #[cfg(test)]
     pub(crate) fn from_lines(lines: Vec<RegionLine>) -> Self {
         Self(Repr::Owned(lines.into()))

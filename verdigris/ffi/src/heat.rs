@@ -21,6 +21,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use crate::held::HeldRead;
 use byondapi::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::field::{FieldKey, Geom};
@@ -34,8 +35,9 @@ use vg_heat::{
     BodyCoupling, GasCoupling, HeatBody, MobHeat, Regulator, SolidCell, SolidCoupling, SolidHeat,
 };
 
+use crate::arg::num;
 use crate::entity;
-use crate::world::{list, num, with_world};
+use crate::world::{list, with_world};
 
 thread_local! {
     static FIELD: Cell<Option<FieldKey<SolidHeat>>> = const { Cell::new(None) };
@@ -48,7 +50,7 @@ thread_local! {
     /// the coupling's own law (`LawCtx::emit`'s entity is always the
     /// anchor, never the `Foreign`-joined body), so draining it needs this
     /// to find which body to release.
-    static COUPLING_BODY: RefCell<HashMap<u32, vg_core::entity::EntityId>> = RefCell::new(HashMap::new());
+    static COUPLING_BODY: RefCell<HashMap<vg_core::entity::EntityId, vg_core::entity::EntityId>> = RefCell::new(HashMap::new());
     /// Solid cell -> the `SolidCoupling` entities targeting it, so an
     /// external turf write (`heat_set_turf`/`heat_add_turf`/
     /// `heat_set_turf_temperature`) can wake them: a coupling anchored on
@@ -60,6 +62,17 @@ thread_local! {
     /// *other* side, so a write to that body (any `heat_body_*` bind)
     /// wakes them too, not only the couplings it owns.
     static BODY_AS_OTHER: RefCell<HashMap<u32, Vec<vg_core::entity::EntityId>>> = RefCell::new(HashMap::new());
+    /// Coupling entity -> the [`CELL_COUPLINGS`] cell and [`BODY_AS_OTHER`]
+    /// body it was registered under, so dropping it touches only those two
+    /// vectors instead of scanning every table row.
+    static COUPLING_LINKS: RefCell<HashMap<vg_core::entity::EntityId, CouplingLink>> = RefCell::new(HashMap::new());
+}
+
+/// Where a coupling entity is registered in the reverse side tables.
+#[derive(Clone, Copy, Default)]
+struct CouplingLink {
+    cell: Option<u32>,
+    other: Option<u32>,
 }
 
 /// Coupling-slot kinds DM sends, matching the pre-existing `HEAT_TARGET_*`
@@ -318,7 +331,7 @@ pub(crate) fn with_bulk<T>(field: FieldKey<SolidHeat>, f: impl FnOnce() -> Resul
 
 #[auxmacros::bind("/proc/heat_set_turfs_bulk")]
 fn heat_set_turfs_bulk(records: ByondValue) -> Result<ByondValue> {
-    let values = records.get_list_values()?;
+    let values = records.held_list()?;
     let field = field()?;
     with_bulk(field, || set_turfs(field, &values)).map(|set| ByondValue::from(set as f32))
 }
@@ -385,7 +398,7 @@ fn heat_turf_temperature(turf: ByondValue) -> Result<ByondValue> {
 #[auxmacros::bind("/proc/heat_turf_temperatures")]
 fn heat_turf_temperatures(turfs: ByondValue) -> Result<ByondValue> {
     let cells = turfs
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(|t| t.get_ref().ok())
         .collect::<Vec<_>>();
@@ -416,13 +429,15 @@ fn heat_turf_temperatures(turfs: ByondValue) -> Result<ByondValue> {
             .map(ByondValue::from)
             .collect::<Vec<_>>())
     })?;
-    let list = ByondValue::new_list()?;
-    list.write_list(&values)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&values)?)
 }
 
 /// The solid temperature of one turf cell as `heat_turf_temperatures` reports it: K, or -1 for a cell with no node in the heat field or a value that is not finite.
-fn solid_kelvin(w: &mut vg_core::world::World, field: &FieldKey<SolidHeat>, cell: Option<u32>) -> f32 {
+fn solid_kelvin(
+    w: &mut vg_core::world::World,
+    field: &FieldKey<SolidHeat>,
+    cell: Option<u32>,
+) -> f32 {
     let Some(cell) = cell else {
         return -1.0;
     };
@@ -449,12 +464,12 @@ fn solid_kelvin(w: &mut vg_core::world::World, field: &FieldKey<SolidHeat>, cell
 #[auxmacros::bind("/proc/heat_turf_moves")]
 fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> Result<ByondValue> {
     let cells = turfs
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(|t| t.get_ref().ok())
         .collect::<Vec<_>>();
     let was = was
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(|v| v.get_number().unwrap_or(f32::NAN))
         .collect::<Vec<_>>();
@@ -473,9 +488,7 @@ fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> R
         }
         Ok(moves)
     })?;
-    let list = ByondValue::new_list()?;
-    list.write_list(&moves)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&moves)?)
 }
 
 #[auxmacros::bind("/turf/proc/heat_add_turf")]
@@ -554,8 +567,12 @@ fn heat_turf_properties(turf: ByondValue) -> Result<ByondValue> {
 
 fn coupling_kind_for(target_kind: i32) -> Result<i32> {
     match target_kind {
-        HEAT_TARGET_NONE | HEAT_TARGET_SOLID | HEAT_TARGET_TURF_AIR | HEAT_TARGET_MIXTURE
-        | HEAT_TARGET_BODY | HEAT_TARGET_PIPE_PORT => Ok(target_kind),
+        HEAT_TARGET_NONE
+        | HEAT_TARGET_SOLID
+        | HEAT_TARGET_TURF_AIR
+        | HEAT_TARGET_MIXTURE
+        | HEAT_TARGET_BODY
+        | HEAT_TARGET_PIPE_PORT => Ok(target_kind),
         other => Err(eyre!("bad heat target kind {other}")),
     }
 }
@@ -563,36 +580,53 @@ fn coupling_kind_for(target_kind: i32) -> Result<i32> {
 /// Detaches (body, slot)'s current coupling entity, if any.
 fn drop_coupling(w: &mut vg_core::world::World, body: u32, slot: u8) {
     if let Some((_, e)) = COUPLINGS.with(|c| c.borrow_mut().remove(&(body, slot))) {
-        COUPLING_BODY.with(|c| c.borrow_mut().remove(&e.index()));
-        CELL_COUPLINGS.with(|c| {
-            for v in c.borrow_mut().values_mut() {
-                v.retain(|&x| x != e);
-            }
-        });
-        BODY_AS_OTHER.with(|c| {
-            for v in c.borrow_mut().values_mut() {
-                v.retain(|&x| x != e);
-            }
-        });
+        COUPLING_BODY.with(|c| c.borrow_mut().remove(&e));
+        let link = COUPLING_LINKS
+            .with(|c| c.borrow_mut().remove(&e))
+            .unwrap_or_default();
+        if let Some(cell) = link.cell {
+            CELL_COUPLINGS.with(|c| {
+                let mut c = c.borrow_mut();
+                if let Some(v) = c.get_mut(&cell) {
+                    v.retain(|&x| x != e);
+                    if v.is_empty() {
+                        c.remove(&cell);
+                    }
+                }
+            });
+        }
+        if let Some(other) = link.other {
+            BODY_AS_OTHER.with(|c| {
+                let mut c = c.borrow_mut();
+                if let Some(v) = c.get_mut(&other) {
+                    v.retain(|&x| x != e);
+                    if v.is_empty() {
+                        c.remove(&other);
+                    }
+                }
+            });
+        }
         let _ = w.despawn(e);
     }
 }
 
 /// Records `coupling`'s owning body for [`drain_settled_bodies`].
 fn track_coupling_owner(coupling: vg_core::entity::EntityId, body: vg_core::entity::EntityId) {
-    COUPLING_BODY.with(|c| c.borrow_mut().insert(coupling.index(), body));
+    COUPLING_BODY.with(|c| c.borrow_mut().insert(coupling, body));
 }
 
 /// Records that `coupling` (a `SolidCoupling`) targets `cell`, for
 /// [`wake_cell_couplings`].
 fn track_cell_coupling(cell: u32, coupling: vg_core::entity::EntityId) {
     CELL_COUPLINGS.with(|c| c.borrow_mut().entry(cell).or_default().push(coupling));
+    COUPLING_LINKS.with(|c| c.borrow_mut().entry(coupling).or_default().cell = Some(cell));
 }
 
 /// Records that `coupling` (a `BodyCoupling`) names `other` as its other
 /// side, for [`wake_body_couplings`].
 fn track_body_coupling(other: u32, coupling: vg_core::entity::EntityId) {
     BODY_AS_OTHER.with(|c| c.borrow_mut().entry(other).or_default().push(coupling));
+    COUPLING_LINKS.with(|c| c.borrow_mut().entry(coupling).or_default().other = Some(other));
 }
 
 /// Wakes every `SolidCoupling` targeting `cell` (an external turf write).
@@ -614,10 +648,10 @@ pub(crate) fn wake_cell_couplings(w: &mut vg_core::world::World, cell: u32) {
 /// `release`), so a coupling that had settled and gone to sleep notices.
 pub(crate) fn wake_body_couplings(w: &mut vg_core::world::World, body: u32) {
     let owned = COUPLINGS.with(|c| {
-        c.borrow()
+        let c = c.borrow();
+        [0u8, 1u8]
             .iter()
-            .filter(|&(&(b, _), _)| b == body)
-            .map(|(_, &(kind, e))| (kind, e))
+            .filter_map(|&slot| c.get(&(body, slot)).copied())
             .collect::<Vec<_>>()
     });
     for (kind, e) in owned {
@@ -895,7 +929,7 @@ pub(crate) struct Reserved {
 thread_local! {
     /// Body entity index -> [`Reserved`], for bodies handed out by
     /// [`heat_body_reserve`] and not yet configured.
-    static RESERVED: RefCell<HashMap<u32, Reserved>> = RefCell::new(HashMap::new());
+    static RESERVED: RefCell<HashMap<vg_core::entity::EntityId, Reserved>> = RefCell::new(HashMap::new());
 }
 
 /// A reserved body's placeholder: kept (so it never relaxes away), uncoupled,
@@ -920,7 +954,7 @@ pub(crate) fn reserve_bodies(
         let e = w
             .bind_value(None, reserved_placeholder())
             .map_err(|e| eyre!("{e}"))?;
-        RESERVED.with_borrow_mut(|r| r.insert(e.index(), Reserved::default()));
+        RESERVED.with_borrow_mut(|r| r.insert(e, Reserved::default()));
         out.push(e);
     }
     Ok(out)
@@ -929,7 +963,7 @@ pub(crate) fn reserve_bodies(
 /// Records a write on `e` if it is still reserved (a no-op otherwise).
 pub(crate) fn note_reserved(e: vg_core::entity::EntityId, f: impl FnOnce(&mut Reserved)) {
     RESERVED.with_borrow_mut(|r| {
-        if let Some(flags) = r.get_mut(&e.index()) {
+        if let Some(flags) = r.get_mut(&e) {
             f(flags);
         }
     });
@@ -938,7 +972,7 @@ pub(crate) fn note_reserved(e: vg_core::entity::EntityId, f: impl FnOnce(&mut Re
 /// Whether `e` is reserved and not yet configured.
 #[cfg(test)]
 pub(crate) fn is_reserved(e: vg_core::entity::EntityId) -> bool {
-    RESERVED.with_borrow(|r| r.contains_key(&e.index()))
+    RESERVED.with_borrow(|r| r.contains_key(&e))
 }
 
 /// One reserved body's configuration.
@@ -964,7 +998,7 @@ pub(crate) fn configure_bodies(
             if !(spec.capacity.is_finite() && spec.capacity > 0.0) {
                 return None;
             }
-            let flags = RESERVED.with_borrow_mut(|r| r.remove(&spec.e.index()))?;
+            let flags = RESERVED.with_borrow_mut(|r| r.remove(&spec.e))?;
             let mut b = w.read::<HeatBody>(spec.e)?;
             let temperature = if flags.temperature_set {
                 b.energy / b.capacity.max(f64::MIN_POSITIVE)
@@ -999,9 +1033,7 @@ fn heat_body_reserve(n: ByondValue) -> Result<ByondValue> {
         .into_iter()
         .map(|e| ByondValue::from(entity::entity_value(e)))
         .collect();
-    let list = ByondValue::new_list()?;
-    list.write_list(&handles)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&handles)?)
 }
 
 /// Bulk bind, step 2: configures reserved bodies from `args`, flattened 7 per
@@ -1010,7 +1042,7 @@ fn heat_body_reserve(n: ByondValue) -> Result<ByondValue> {
 /// reserved body are skipped. Returns how many were configured.
 #[auxmacros::bind("/proc/heat_body_configure_list")]
 fn heat_body_configure_list(args: ByondValue) -> Result<ByondValue> {
-    let args = args.get_list_values()?;
+    let args = args.held_list()?;
     if args.len() % 7 != 0 {
         bail!("args must hold 7 values per body");
     }
@@ -1060,7 +1092,10 @@ fn heat_body_temperature(h: ByondValue) -> Result<ByondValue> {
     let Some(e) = body(&h)? else {
         return Ok(ByondValue::null());
     };
-    let t = with_world(|w| Ok(w.read::<HeatBody>(e).map(|b| body_temperature_now(w, e, &b))))?;
+    let t = with_world(|w| {
+        Ok(w.read::<HeatBody>(e)
+            .map(|b| body_temperature_now(w, e, &b)))
+    })?;
     Ok(t.map_or_else(ByondValue::null, |t| ByondValue::from(t as f32)))
 }
 
@@ -1068,11 +1103,16 @@ fn heat_body_temperature(h: ByondValue) -> Result<ByondValue> {
 /// model's anchor (the coupling law sleeps until the model is due, up to
 /// `RELAX_MAX_INTERVAL` later), so its temperature is the model's value at
 /// the world's time, read without settling it.
-fn body_temperature_now(w: &vg_core::world::World, e: vg_core::entity::EntityId, body: &HeatBody) -> f64 {
+fn body_temperature_now(
+    w: &vg_core::world::World,
+    e: vg_core::entity::EntityId,
+    body: &HeatBody,
+) -> f64 {
     if !body.relax {
         return body.temperature();
     }
-    let Some((kind, coupling_e)) = COUPLINGS.with(|c| c.borrow().get(&(e.index(), 0)).copied()) else {
+    let Some((kind, coupling_e)) = COUPLINGS.with(|c| c.borrow().get(&(e.index(), 0)).copied())
+    else {
         return body.temperature();
     };
     let conductance = match kind {
@@ -1081,7 +1121,10 @@ fn body_temperature_now(w: &vg_core::world::World, e: vg_core::entity::EntityId,
         2 => w.read::<BodyCoupling>(coupling_e).map(|c| c.conductance),
         _ => None,
     };
-    conductance.map_or_else(|| body.temperature(), |g| vg_heat::laws::relax_temperature_at(body, g, w.now()))
+    conductance.map_or_else(
+        || body.temperature(),
+        |g| vg_heat::laws::relax_temperature_at(body, g, w.now()),
+    )
 }
 
 #[auxmacros::bind("/proc/heat_body_add")]
@@ -1292,7 +1335,7 @@ fn heat_body_drop(h: ByondValue) -> Result<ByondValue> {
 
 fn release_one(h: &ByondValue) -> Result<()> {
     if let Some(e) = body(h)? {
-        RESERVED.with_borrow_mut(|r| r.remove(&e.index()));
+        RESERVED.with_borrow_mut(|r| r.remove(&e));
         let body_i = e.index();
         with_world(|w| {
             drop_body(w, e)?;
@@ -1311,7 +1354,7 @@ fn release_one(h: &ByondValue) -> Result<()> {
 #[auxmacros::bind("/proc/heat_body_drop_list")]
 fn heat_body_drop_list(bodies: ByondValue) -> Result<ByondValue> {
     RELEASE_NOTES.with_borrow_mut(Vec::clear);
-    for h in bodies.get_list_values()? {
+    for h in bodies.held_list()? {
         release_one(&h)?;
     }
     take_release_notes()
@@ -1359,9 +1402,8 @@ fn drop_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> Res
     };
     if let Some(t) = env_t {
         #[allow(clippy::cast_possible_truncation)]
-        let baseline = f64::from(
-            vg_core::thermo::phase_energy(t, b.capacity as f32, b.phase()).max(0.0),
-        );
+        let baseline =
+            f64::from(vg_core::thermo::phase_energy(t, b.capacity as f32, b.phase()).max(0.0));
         let excess = b.energy - baseline;
         note_release(
             &format!(
@@ -1404,7 +1446,7 @@ fn drain_settled_bodies(w: &mut vg_core::world::World) {
                 .flatten()
         })
         .filter_map(|coupling_e| {
-            COUPLING_BODY.with(|c| c.borrow().get(&coupling_e.index()).copied())
+            COUPLING_BODY.with(|c| c.borrow().get(&coupling_e).copied())
         })
         .collect();
     for body_e in settled {
@@ -1470,7 +1512,7 @@ impl vg_core::registry::DomainRegistry for HeatCells {
     }
 
     fn unwatch(&mut self, _port: u8, id: WatchId) {
-        let _ = with_world(|w| Ok(w.unwatch_cells::<SolidHeat>(id)));
+        let _ = crate::world::with_world_reported(|w| Ok(w.unwatch_cells::<SolidHeat>(id)));
     }
 
     fn add_entry(&mut self, _port: u8, id: WatchId, entry: SetEntry) -> Result<(), String> {
@@ -1482,12 +1524,14 @@ impl vg_core::registry::DomainRegistry for HeatCells {
     }
 
     fn remove_entry(&mut self, _port: u8, id: WatchId, payload: u32) {
-        let _ = with_world(|w| Ok(w.remove_field_watch_entry::<SolidHeat>(id, payload)));
+        let _ = crate::world::with_world_reported(|w| {
+            Ok(w.remove_field_watch_entry::<SolidHeat>(id, payload))
+        });
     }
 
     /// Cell watch wakes, the source the cell's ref (low 24 bits).
     fn take_wakes(&mut self, out: &mut Vec<Wake>) {
-        let _ = with_world(|w| {
+        let _ = crate::world::with_world_reported(|w| {
             let mut wakes = Vec::new();
             w.drain_field_wakes::<SolidHeat>(&mut wakes);
             out.extend(wakes.into_iter().map(|wk| Wake {
@@ -1510,7 +1554,8 @@ pub(crate) fn take_crossings(
 ) -> Result<Vec<(Subscriber, u32, bool, u32)>> {
     with_world(|w| {
         let mut out = Vec::new();
-        for c in w.drain_threshold_crossings() {
+        // Sense sets are claimed by their payload flag first: their watches share table indices with the ledger's.
+        for c in crate::sense::claim(w.drain_threshold_crossings()) {
             let Some(&sub) = owners.get(&c.watch) else {
                 continue;
             };
@@ -1547,6 +1592,11 @@ fn heat_constants() -> Result<ByondValue> {
 #[auxmacros::bind("/proc/heat_reset")]
 fn heat_reset() -> Result<ByondValue> {
     COUPLINGS.with(|c| c.borrow_mut().clear());
+    COUPLING_BODY.with(|c| c.borrow_mut().clear());
+    CELL_COUPLINGS.with(|c| c.borrow_mut().clear());
+    BODY_AS_OTHER.with(|c| c.borrow_mut().clear());
+    COUPLING_LINKS.with(|c| c.borrow_mut().clear());
+    RESERVED.with_borrow_mut(HashMap::clear);
     crate::heat_net::reset();
     Ok(ByondValue::null())
 }
@@ -1569,7 +1619,7 @@ fn take_release_notes() -> Result<ByondValue> {
     if notes.is_empty() {
         return Ok(ByondValue::null());
     }
-    Ok(ByondValue::new_str(notes.join("; "))?)
+    Ok(crate::held::Held::new_str(notes.join("; "))?.leak())
 }
 
 /// A turf's gas temperature, heat capacity and whether it is a reservoir, if it has gas.
@@ -1594,13 +1644,16 @@ fn turf_gas_heat(w: &mut vg_core::world::World, cell: u32, joules: f64) {
         d[vg_gas::cell::N] = joules as f32;
     }
     if joules != 0.0 {
-        let _ = w.submit_cell(key, cell, vg_gas::cell::GasCmd::Delta(d));
+        crate::gas::submit_turf(w, key, cell, vg_gas::cell::GasCmd::Delta(d));
     }
 }
 
 /// The mixture a [`GasCoupling::probe_key`] names: an arena mixture by id, or the pipe region a port (a packed entity id with
 /// [`gas_kind::PORT_KEY`] set) is in now.
-pub(crate) fn probe_mixture(w: &vg_core::world::World, key: u32) -> Option<crate::gas::mix::MixRef> {
+pub(crate) fn probe_mixture(
+    w: &vg_core::world::World,
+    key: u32,
+) -> Option<crate::gas::mix::MixRef> {
     if key & gas_kind::PORT_KEY == 0 {
         return crate::gas::mix::MixRef::from_id(key);
     }
@@ -1626,7 +1679,12 @@ pub(crate) fn mixture_probes() -> vg_heat::laws::MixtureProbes {
         .into_iter()
         .filter_map(|(key, mixture)| {
             let m = crate::gas::mix::load(mixture?)?;
-            Some((key, m.get_temperature(), m.heat_capacity(), m.is_immutable()))
+            Some((
+                key,
+                m.get_temperature(),
+                m.heat_capacity(),
+                m.is_immutable(),
+            ))
         })
         .collect();
     probes.sort_unstable_by_key(|p| p.0);
@@ -1640,7 +1698,9 @@ pub(crate) fn apply_mixture_heat(events: &vg_core::event::EventSink) {
     for (_, e) in events.decoded::<vg_heat::laws::HeatEvent>() {
         let (key, joules) = match e {
             vg_heat::laws::HeatEvent::MixtureHeat { target, joules } => (target, joules),
-            vg_heat::laws::HeatEvent::PortHeat { port, joules } => (gas_kind::PORT_KEY | port, joules),
+            vg_heat::laws::HeatEvent::PortHeat { port, joules } => {
+                (gas_kind::PORT_KEY | port, joules)
+            }
             vg_heat::laws::HeatEvent::Settled => continue,
         };
         if let Some(r) = with_world(|w| Ok(probe_mixture(w, key))).ok().flatten() {
@@ -1705,8 +1765,13 @@ mod tests {
         })
         .unwrap();
         let key = gas_kind::PORT_KEY | a.bits();
-        let resolve = |e: vg_core::entity::EntityId| with_world(|w| Ok(probe_mixture(w, gas_kind::PORT_KEY | e.bits()))).unwrap();
-        let apart = (resolve(a).expect("a is in a region"), resolve(b).expect("b is in a region"));
+        let resolve = |e: vg_core::entity::EntityId| {
+            with_world(|w| Ok(probe_mixture(w, gas_kind::PORT_KEY | e.bits()))).unwrap()
+        };
+        let apart = (
+            resolve(a).expect("a is in a region"),
+            resolve(b).expect("b is in a region"),
+        );
         assert_ne!(apart.0, apart.1, "two ports, two pipelines");
 
         // Merge: the coupling resolves to the one surviving region, the same as the other port's.
@@ -1717,8 +1782,15 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        assert_eq!(resolve(a), resolve(b), "merged: the coupling follows the surviving region");
-        assert!(mix::load(resolve(a).unwrap()).unwrap().total_moles() > 49.0, "and its gas is the merged pipeline's");
+        assert_eq!(
+            resolve(a),
+            resolve(b),
+            "merged: the coupling follows the surviving region"
+        );
+        assert!(
+            mix::load(resolve(a).unwrap()).unwrap().total_moles() > 49.0,
+            "and its gas is the merged pipeline's"
+        );
 
         // Split: the coupling stays with the port's side; the other port is alone again.
         with_world(|w| {
@@ -1734,7 +1806,10 @@ mod tests {
         let before = mix::load(resolve(a).unwrap()).unwrap().get_temperature();
         for _ in 0..10 {
             let probes = mixture_probes();
-            assert!(probes.0.iter().any(|p| p.0 == key), "the port's coupling is probed under its key");
+            assert!(
+                probes.0.iter().any(|p| p.0 == key),
+                "the port's coupling is probed under its key"
+            );
             let events = with_world(|w| {
                 w.set_global(probes).map_err(|e| eyre!("{e}"))?;
                 w.step_blocking();
@@ -1744,7 +1819,10 @@ mod tests {
             apply_mixture_heat(&events);
         }
         let after = mix::load(resolve(a).unwrap()).unwrap().get_temperature();
-        assert!(after > before + 1.0, "the hot body warmed the pipeline: {before} -> {after}");
+        assert!(
+            after > before + 1.0,
+            "the hot body warmed the pipeline: {before} -> {after}"
+        );
         let _ = body;
     }
 
@@ -1856,6 +1934,7 @@ mod tests {
                     limit: vg_core::channel::Quantity::new(320.0, vg_core::channel::Unit::Kelvin),
                     hysteresis: None,
                     edge: Edge::Enter,
+                    start: None,
                 },
             )
             .map_err(|e| eyre!("{e}"))?;
@@ -1950,7 +2029,7 @@ mod tests {
             let bodies = reserve_bodies(w, 2)?;
             let foreign = body_at(w, 300.0, 0.0);
             // Released while pending: its handle stops resolving.
-            RESERVED.with_borrow_mut(|r| r.remove(&bodies[1].index()));
+            RESERVED.with_borrow_mut(|r| r.remove(&bodies[1]));
             let _ = w.despawn(bodies[1]);
             assert!(
                 w.read::<HeatBody>(bodies[1]).is_none(),
@@ -1980,6 +2059,18 @@ mod tests {
         .unwrap();
         assert_eq!(outcome.0, vec![Some(true), None, None]);
         assert_eq!(outcome.1, vec![None]);
+    }
+
+    #[test]
+    fn reset_forgets_reservations_and_coupling_side_tables() {
+        let e = with_world(|w| Ok(reserve_bodies(w, 1)?[0])).unwrap();
+        assert!(is_reserved(e));
+        heat_reset().unwrap();
+        assert!(!is_reserved(e), "a reservation never outlives heat_reset");
+        assert!(CELL_COUPLINGS.with(|c| c.borrow().is_empty()));
+        assert!(BODY_AS_OTHER.with(|c| c.borrow().is_empty()));
+        assert!(COUPLING_BODY.with(|c| c.borrow().is_empty()));
+        assert!(COUPLING_LINKS.with(|c| c.borrow().is_empty()));
     }
 
     #[test]

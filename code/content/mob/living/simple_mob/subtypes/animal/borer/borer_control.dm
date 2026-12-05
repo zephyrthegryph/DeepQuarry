@@ -30,39 +30,39 @@
 		return
 
 	to_chat(src, span_alien("You plunge your probosci deep into the cortex of the host brain, interfacing directly with their nervous system."))
-	to_chat(host, span_danger("You feel a strange shifting sensation behind your eyes as an alien consciousness displaces yours."))
+	to_chat(host, span_danger("You feel a strange shifting sensation behind your eyes as an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	host.add_language("Cortical Link")
 
 	// host -> brain
-	var/h2b_id = sparse_get(host, computer_id)
-	var/h2b_ip= sparse_get(host, lastKnownIP)
-	sparse_set(host, computer_id, null)
-	sparse_set(host, lastKnownIP, null)
+	var/h2b_id = STATE_GET(host, connection, computer_id)
+	var/h2b_ip= STATE_GET(host, connection, lastKnownIP)
+	STATE_SET(host, connection, computer_id, null)
+	STATE_SET(host, connection, lastKnownIP, null)
 
 	rel_set(src, nameof(host_brain), new /mob/living/captive_brain(src)) // replaces (and deletes) any old one
 	host_brain.name = host.name
 	// The host's mind is pushed aside into the captive brain, keeping its identity.
 	move_player(host, host_brain, "pushed aside by borer [src]", share = TRUE)
 
-	if(!sparse_get(host_brain, computer_id))
-		sparse_set(host_brain, computer_id, h2b_id)
+	if(!STATE_GET(host_brain, connection, computer_id))
+		STATE_SET(host_brain, connection, computer_id, h2b_id)
 
-	if(!sparse_get(host_brain, lastKnownIP))
-		sparse_set(host_brain, lastKnownIP, h2b_ip)
+	if(!STATE_GET(host_brain, connection, lastKnownIP))
+		STATE_SET(host_brain, connection, lastKnownIP, h2b_ip)
 
 	// self -> host
-	var/s2h_id = sparse_get(src, computer_id)
-	var/s2h_ip= sparse_get(src, lastKnownIP)
-	sparse_set(src, computer_id, null)
-	sparse_set(src, lastKnownIP, null)
+	var/s2h_id = STATE_GET(src, connection, computer_id)
+	var/s2h_ip= STATE_GET(src, connection, lastKnownIP)
+	STATE_SET(src, connection, computer_id, null)
+	STATE_SET(src, connection, lastKnownIP, null)
 
 	// The borer wears the host's body without rewriting the host's identity.
 	move_player(src, host, "borer [src] took control of [host]", share = TRUE)
 
-	if(!sparse_get(host, computer_id))
-		sparse_set(host, computer_id, s2h_id)
-	if(!sparse_get(host, lastKnownIP))
-		sparse_set(host, lastKnownIP, s2h_ip)
+	if(!STATE_GET(host, connection, computer_id))
+		STATE_SET(host, connection, computer_id, s2h_id)
+	if(!STATE_GET(host, connection, lastKnownIP))
+		STATE_SET(host, connection, lastKnownIP, s2h_ip)
 	set_controlling(TRUE)
 
 	grant(host, granted_verb(/mob/living/carbon/proc/release_control), src)
@@ -86,7 +86,7 @@
 
 	to_chat(src, span_alien("You begin disconnecting from [host]'s synapses and prodding at their internal ear canal."))
 	if(!host.stat)
-		to_chat(host, span_danger("An odd, uncomfortable pressure begins to build inside your skull, behind your ear..."))
+		to_chat(host, span_danger("An odd, uncomfortable pressure begins to build inside your skull, behind your ear..."), type = MESSAGE_TYPE_WARNING)
 
 	after(src, 10 SECONDS, PROC_REF(finish_release_host))
 
@@ -107,8 +107,8 @@
 	to_chat(src, span_alien("You wiggle out of [host]'s ear and plop to the ground."))
 	if(host.mind)
 		if(!host.stat)
-			to_chat(host, span_danger("Something slimy wiggles out of your ear and plops to the ground!"))
-		to_chat(host, span_danger("As though waking from a dream, you shake off the insidious mind control of the brain worm. Your thoughts are your own again."))
+			to_chat(host, span_danger("Something slimy wiggles out of your ear and plops to the ground!"), type = MESSAGE_TYPE_WARNING)
+		to_chat(host, span_danger("As though waking from a dream, you shake off the insidious mind control of the brain worm. Your thoughts are your own again."), type = MESSAGE_TYPE_WARNING)
 
 	detatch()
 	leave_host()

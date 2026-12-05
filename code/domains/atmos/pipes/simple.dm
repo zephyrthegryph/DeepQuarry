@@ -43,9 +43,8 @@
 /obj/machinery/atmospherics/pipe/proc/process_engineered_material_exposure(datum/gas_mixture/mixture)
 	if(!mixture)
 		return FALSE
-	var/now = world.time
-	var/elapsed_seconds = material_last_exposure ? clamp((now - material_last_exposure) / 10, 0, 30) : 0
-	material_last_exposure = now
+	var/elapsed_seconds = material_last_exposure ? clamp(ELAPSED(src, material_last_exposure, CLOCK_WORLD) / (1 SECONDS), 0, 30) : 0
+	STAMP(src, material_last_exposure, CLOCK_WORLD)
 	material_service_of(src)?.schedule(0)
 	var/active = FALSE
 	material_liner_integrity = material_assembly_view(src).liner_integrity
@@ -56,13 +55,13 @@
 	var/plasma_moles = mixture.get_moles(/datum/gas/plasma)
 	var/plasma_fraction = plasma_moles / total_moles
 	if(plasma_fraction > 0.01 && elapsed_seconds > 0 && material)
-		if(material.gas_sorption_capacity > material_sorbed_moles && plasma_moles > 0)
-			var/captured = min(plasma_moles, material.gas_sorption_capacity - material_sorbed_moles, elapsed_seconds * 0.1)
+		if(material.sorbed_gas() > material_sorbed_moles && plasma_moles > 0)
+			var/captured = min(plasma_moles, material.sorbed_gas() - material_sorbed_moles, elapsed_seconds * 0.1)
 			var/energy_before = mixture.thermal_energy()
 			mixture.adjust_moles(/datum/gas/plasma, -captured)
 			material_sorbed_moles += captured
 			material_sorbed_thermal_energy += max(0, energy_before - mixture.thermal_energy())
-			active = material_sorbed_moles < material.gas_sorption_capacity
+			active = material_sorbed_moles < material.sorbed_gas()
 	return active
 
 /obj/machinery/atmospherics/pipe/simple/init_dir()
@@ -317,4 +316,4 @@
 	level = 2
 
 CAPABILITIES(/obj/machinery/atmospherics/pipe/simple)
-	setup(PROC_REF(prepare_pipe_renderer))
+	setup(PROC_REF(prepare_pipe_renderer), early = TRUE) // the renderer's icon is set before the chain reads the sprite

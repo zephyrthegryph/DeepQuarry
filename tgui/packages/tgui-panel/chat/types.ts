@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import * as z from 'zod/mini';
 
 export type ChatPages = {
   chatPages: Record<string, Page>;
@@ -13,7 +13,6 @@ export type SerializedMessage = {
   html: string;
   times: number;
   node?: HTMLElement | string;
-  avoidHighlighting: boolean;
 }>;
 
 export type Page = {

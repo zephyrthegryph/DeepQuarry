@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The character preview now renders when Character setup is opened from the escape menu"
+  - qol: "The hair and facial hair lists offer None first instead of Bald and Shaved"
+  - bugfix: "Colour pickers stay open while the pointer moves from the swatch to the popup; they close on an outside click or Escape"
+  - qol: "Pointing at a marking tries it on the player's own character, and the hint texts beside the marking list are gone"

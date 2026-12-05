@@ -49,6 +49,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	op("remote_power", remote(), gesture(GESTURE_CTRL), when(req_actor_kind(/mob/living/silicon/ai)), label("Toggle power"),
 		wait(0), then(PROC_REF(remote_power)))
 	interface(null, window_var = nameof(tgui_id))
+	ui_shape(on = bool(), safety = bool(), selected_option = any, output_options = any, containersRemovable = bool(), our_contents = list_of())
 	without("ui_open")
 	op("toggle_power", ui_act("toggle_power"), then(PROC_REF(ui_act_toggle_power)))
 	op("toggle_safety", ui_act("toggle_safety"), then(PROC_REF(ui_act_toggle_safety)))
@@ -59,7 +60,7 @@ CAPABILITIES(/obj/machinery/appliance)
 		then(PROC_REF(ui_act_remove_menu)))
 	op("appliance_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_take_item_holds))), then(PROC_REF(appliance_interaction_item)))
 	op("appliance_interaction_hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(appliance_interaction_hand)))
-	op("appliance_toggle_power_effect", menu(), label("Toggle Power"), needs(req_adjacent(), req_capable(), req(PROC_REF(can_toggle_power_verb_holds))), then(PROC_REF(appliance_toggle_power_effect)))
+	op("appliance_toggle_power_effect", inputs(hand(), menu()), ungated(), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle Power"), needs(req_adjacent(), req_capable(), req(PROC_REF(can_toggle_power_verb_holds))), then(PROC_REF(appliance_toggle_power_effect)))
 	default_parts()
 	on_change(nameof(cooking), ANY, then(PROC_REF(loop_sync)))
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(loop_sync)))
@@ -581,6 +582,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	CI.container().set_food_items(CI.container().food_items + 1)
 	buffer.trans_to_holder(result.reagents, buffer.total_volume)	//trans_to doesn't handle food items well, so
 																	//just call trans_to_holder instead
+	spent(buffer)
 
 	// Reagent-only foods.
 	if(reagents_determine_color)
@@ -640,7 +642,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	new /obj/item/reagent_containers/food/snacks/badrecipe(CI.container())
 
 	// Produce nasty smoke.
-	visible_message(span_danger("\The [src] vomits a gout of rancid smoke!"))
+	visible_message(span_danger("\The [src] vomits a gout of rancid smoke!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/datum/effect/effect/system/smoke_spread/bad/burntfood/smoke = new /datum/effect/effect/system/smoke_spread/bad/burntfood
 	play_sfx(src, SFX_EFFECTS_SMOKE, 0.4, extrarange = 0)
 	smoke.attach(src)
@@ -845,13 +847,13 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	if (isanimal(src))
 		var/mob/living/simple_mob/SA = src
 		if(butchery_of(SA).meat_amount)
-			sparse_set(src, composition_reagent_quantity, butchery_of(SA).meat_amount*2*9)
+			STATE_SET(src, living_misc, composition_reagent_quantity, butchery_of(SA).meat_amount*2*9)
 
 		//The quantity of protein is based on the meat_amount, but multiplied by 2
 
 	var/size_reagent = (src.mob_size * src.mob_size) * 3//The quantity of protein is set to 3x mob size squared
-	if (size_reagent > sparse_get(src, composition_reagent_quantity))//We take the larger of the two
-		sparse_set(src, composition_reagent_quantity, size_reagent)
+	if (size_reagent > STATE_GET(src, living_misc, composition_reagent_quantity))//We take the larger of the two
+		STATE_SET(src, living_misc, composition_reagent_quantity, size_reagent)
 
 //This function creates a food item which represents a dead mob
 /obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI)
@@ -866,7 +868,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	var/obj/item/reagent_containers/food/snacks/variable/mob/result = new /obj/item/reagent_containers/food/snacks/variable/mob(CI.container())
 	result.set_w_class(victim.mob_size)
-	result.reagents.add_reagent(living_rules_of(victim).composition_reagent, sparse_get(victim, composition_reagent_quantity))
+	result.reagents.add_reagent(living_rules_of(victim).composition_reagent, STATE_GET(victim, living_misc, composition_reagent_quantity))
 
 	if (victim.reagents)
 		victim.reagents.trans_to_holder(result.reagents, victim.reagents.total_volume)

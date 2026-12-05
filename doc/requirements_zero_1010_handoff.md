@@ -23,7 +23,7 @@ changed line and no fingerprint was re-keyed.
 
 ## Old behavior and checks
 
-Before production edits, `dq_conversion_pin` passed all **979 recorded types**;
+Before production edits, `conversion_pin` passed all **979 recorded types**;
 the boot gate was clean and the test compile reported zero errors. Six new
 old-code pins were recorded and committed separately (`211cbe14ab`): laundry
 basket, omni filter, omni mixer, shutoff valve, airlock and battery rack.

@@ -87,7 +87,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 		if(new_ai)
 			to_chat(new_ai, span_danger("<h2>You've run into a unfixable bug with AI eye code. \
 In order to create a new multicam, you will have to select a different camera first before trying to add one, or ask an admin to fix you. \
-Whatever you did that made the last camera window disappear-- don't do that again.</h2>"))
+Whatever you did that made the last camera window disappear-- don't do that again.</h2>"), type = MESSAGE_TYPE_WARNING)
 		spent(src)
 		return
 	if(ai)
@@ -105,7 +105,7 @@ Whatever you did that made the last camera window disappear-- don't do that agai
 
 //Turf, area, and landmark for the viewing room
 
-/turf/unsimulated/ai_visible
+/turf/open/fixed/ai_visible
 	name = ""
 	icon = 'icons/hud/pic_in_pic.dmi'
 	icon_state = "room_background"

@@ -8,7 +8,7 @@ NC="\033[0m"
 python3 tools/ci/check_skin_defines.py || { echo -e "${RED}A SKIN_* define names a control that is not in interface/skin.dmf.${NC}"; exit 1; }
 
 # A TEST_FOCUS(...) line makes the unit-test run execute only the focused tests.
-# dq_focus.dm is the scratch file for local focused runs and must be committed
+# test_focus.dm is the scratch file for local focused runs and must be committed
 # empty; anywhere else, TEST_FOCUS must sit inside an #if/#ifdef block so it is
 # only active for opt-in builds.
 if ! python3 - <<'PY'
@@ -24,14 +24,14 @@ for path in glob.glob("code/**/*.dm", recursive=True):
             elif s.startswith("#endif"):
                 depth = max(0, depth - 1)
             elif s.startswith("TEST_FOCUS("):
-                if path.replace("\\", "/").endswith("unit_tests/dq_focus.dm") or depth == 0:
+                if path.replace("\\", "/").endswith("unit_tests/test_focus.dm") or depth == 0:
                     bad.append(f"{path}:{number}: {s}")
 if bad:
     print("\n".join(bad))
     sys.exit(1)
 PY
 then
-	echo -e "${RED}ERROR: committed TEST_FOCUS found. Empty code/tests/unit_tests/dq_focus.dm or guard the line with #ifdef.${NC}"
+	echo -e "${RED}ERROR: committed TEST_FOCUS found. Empty code/tests/unit_tests/test_focus.dm or guard the line with #ifdef.${NC}"
 	exit 1
 fi
 echo "No committed test focus."

@@ -264,11 +264,11 @@ CAPABILITIES(/datum/remote_view)
 	// Only continue to observe if their view location is the same as their turf. otherwise they are doing their own ACTUALLY-REMOTE viewing
 	// we just won't update it if you're trying to look at the remote view target of another mob as they remote view someone else!
 	if(get_turf(remote_view_mob) != get_turf(remote_view_mob.client.eye))
-		host_mob.client.eye = remote_view_mob
+		host_mob.client.set_eye(remote_view_mob)
 		host_mob.client.perspective = MOB_PERSPECTIVE
 		return
 	// Copy the view, do not use reset_perspective, because it will fire our reset event and end our view!
-	host_mob.client.eye = remote_view_mob.client.eye
+	host_mob.client.set_eye(remote_view_mob.client.eye)
 	host_mob.client.perspective = remote_view_mob.client.perspective
 
 /datum/remote_view/proc/end_view()
@@ -359,7 +359,7 @@ CAPABILITIES(/datum/remote_view/item_zoom)
 	observe(host_item, /datum/notice/remote_view_clear, src, then(PROC_REF(on_forced_endview_event)))
 	// Unfortunately too many things read this to control item state for me to remove this.
 	// Oh well! better than looking the view up everywhere. Lets just manage item/zoom in this datum though...
-	sparse_set(our_item, zoom, TRUE)
+	STATE_SET(our_item, item_misc, zoom, TRUE)
 	// Offset view
 	var/tilesize = 32
 	var/viewoffset = tilesize * tileoffset
@@ -388,7 +388,7 @@ CAPABILITIES(/datum/remote_view/item_zoom)
 		// Feedback
 		if(show_message)
 			host_mob.visible_message(span_filter_notice("[handling_of(host_item).zoom_name ? "[host_mob] looks up from the [host_item.name]" : "[host_mob] lowers the [host_item.name]"]."))
-		sparse_set_or(host_item, zoom, FALSE, FALSE)
+		STATE_SET(host_item, item_misc, zoom, FALSE)
 		if(host_mob.client)
 			host_mob.client.pixel_x = 0
 			host_mob.client.pixel_y = 0
@@ -441,7 +441,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	rel_set(src, nameof(view_coordinator), coordinator)
 	view_coordinator.look(host_mob)
 	if("viewers" in view_coordinator.vars)
-		rel_add(view_coordinator, nameof(/datum/action::viewers), host_mob)
+		rel_add(view_coordinator, nameof(/datum/tgui_module/ship::viewers), host_mob)
 	observe(view_coordinator, /datum/notice/remote_view_clear, src, then(PROC_REF(on_forced_endview_event)))
 
 // The view coordinator stops showing to this viewer.
@@ -449,7 +449,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	if(host_mob && view_coordinator)
 		view_coordinator.unlook(host_mob, FALSE)
 		if("viewers" in view_coordinator.vars)
-			rel_remove(view_coordinator, nameof(/datum/action::viewers), host_mob)
+			rel_remove(view_coordinator, nameof(/datum/tgui_module/ship::viewers), host_mob)
 	rel_clear(src, nameof(view_coordinator))
 	. = ..()
 
@@ -474,7 +474,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	if(!.)
 		return
 	// Items can be nested deeply, so we need to update on any parent reorganization or actual move.
-	dq_add_recursive_move(host_mob)
+	add_recursive_move(host_mob)
 	observe(host_mob, /datum/notice/movable_attempted_move, src, then(PROC_REF(on_recursive_moved_event))) // Doesn't need override, basetype only ever hooks this if we're looking at a turf
 	// Check our inmob state
 	if(ismob(find_topmost_atom()))
@@ -509,7 +509,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 			decouple_view_to_turf( host_mob, top_most)
 		return
 	if(ismob(top_most) || ismecha(top_most)) // Mobs and mechas both do this
-		dq_add_recursive_move(host_mob) // Will rebuild parent chain.
+		add_recursive_move(host_mob) // Will rebuild parent chain.
 		needs_to_decouple = TRUE
 		return
 
@@ -530,6 +530,9 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 		log_runtime("REMOTE_VIEW: Turf search hit recursion limit. ([host_mob]) ([host_mob.type])")
 	return null
 
+/// /datum/remote_view event that can be sent from the mob remote viewing, the viewed mob, or object being used to view to forcibly end all related remote viewing components
+ACTION(remote_view_clear, FIXED, notice = /datum/notice/remote_view_clear)
+
 /// Makes a new remote view focused on the release_turf argument. This remote view ends as soon as any movement happens. Even if we are inside many levels of objects due to our recursive_move listener
 /datum/remote_view/mob_holding_item/proc/decouple_view_to_turf(mob/cache_mob, turf/release_turf)
 	if(needs_to_decouple)
@@ -539,9 +542,9 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 		// Yes, two loops is faster. Because we skip typechecking byondcode side and instead do it engine side when getting the contents of the mob,
 		// we also skip typechecking every /obj in the mob on the byondcode side... Evil wizard knowledge.
 		for(var/obj/belly/check_belly in contents_of(cache_mob))
-			PUBLISH_LEGACY(check_belly, /datum/notice/remote_view_clear)
+			PUBLISH(check_belly, remote_view_clear)
 		for(var/obj/item/dogborg/sleeper/check_sleeper in contents_of(cache_mob))
-			PUBLISH_LEGACY(check_sleeper, /datum/notice/remote_view_clear)
+			PUBLISH(check_sleeper, remote_view_clear)
 	spent(src)
 
 /// We were forcibly disconnected, this situation is probably a recursive hellscape, so just decouple entirely and fix it when someone moves.
@@ -559,7 +562,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 		cache_mob.reset_perspective()
 		return
 	cache_mob.begin_remote_view(/datum/remote_view, release_turf, null, /datum/remote_view_config/turf_decoupling)
-	cache_mob.client.eye = release_turf // Yes--
+	cache_mob.client.set_eye(release_turf) // Yes--
 	cache_mob.client.perspective = EYE_PERSPECTIVE // --this is required too.
 	if(!isturf(cache_mob.loc)) // For stuff like paicards
-		dq_add_recursive_move(cache_mob) // Will rebuild parent chain.
+		add_recursive_move(cache_mob) // Will rebuild parent chain.

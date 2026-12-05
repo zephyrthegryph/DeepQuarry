@@ -3,22 +3,26 @@
 // scalar via /datum/affliction_trigger/metric (see causes); toxin,
 // hypoxia and genetic damage are the old damage pools themselves.
 
-// --- Acute radiation sickness -------------------------------------------
+// --- Radiation sickness -------------------------------------------------
 //
-// One staged condition. Stage chosen by the metric dispatcher reading
-// the `radiation` value against per-outcome thresholds in the
+// One staged condition for every radiation dose: a high single dose, the
+// poisoning of the dead cells it leaves (a toxin injury, so antitoxin clears
+// the debris) and the accumulated dose that lingers after it. Stage chosen by
+// the metric dispatcher reading the radiation load (the live dose, or half the
+// accumulated dose when that is higher) against per-outcome thresholds in the
 // /datum/affliction_trigger/metric/acute_radiation cause. Symptoms
 // fully swap when stage changes (no carryover).
 
 /datum/affliction/acute_radiation
-	name = "acute radiation sickness"
+	name = "radiation sickness"
 	category = "Radiation"
-	clinical_description = "Symptoms of high-dose radiation exposure. Mild doses cause nausea and fatigue; severe doses produce spontaneous bleeding as the body's blood-forming tissues fail."
+	clinical_description = "Symptoms of high-dose or long-lingering radiation exposure. Mild doses cause nausea and fatigue; severe doses produce spontaneous bleeding as the body's blood-forming tissues fail."
 	progression_rate = 0
 	// Arithrazine is the strong anti-rad drug but harsh on the body;
 	// hyronalin is gentler but slower. Authoring the strong one first
-	// makes the encyclopedia surface it as the primary treatment.
-	treated_by = list(TREAT_ANTIRADIATION = 1.2)
+	// makes the encyclopedia surface it as the primary treatment. Rezadone
+	// repairs the cellular damage of a long-lingering dose at the genomic level.
+	treated_by = list(TREAT_ANTIRADIATION = 1.2, TREAT_GENETIC_REPAIR = 0.3)
 
 TYPE_TABLE(/datum/affliction/acute_radiation, affliction_stages, list( \
 	"Mild" = list( \
@@ -64,30 +68,6 @@ TYPE_TABLE(/datum/affliction/acute_radiation, affliction_stages, list( \
 ))
 
 
-// --- Chronic radiation accumulation ------------------------------------
-//
-// Long-term cumulative dose (upstream `accumulated_rads`). Less acute
-// but lingers after the acute exposure clears. Loss of taste, fatigue.
-
-/datum/affliction/chronic_radiation
-	name = "chronic radiation accumulation"
-	category = "Radiation"
-	clinical_description = "Accumulated radiation dose from sustained exposure. Slow to clear and subtle in presentation — vague fatigue, mild GI complaints."
-	progression_rate = 0
-	// Chronic dose responds to the gentler chems; arithrazine is too
-	// harsh for slow steady clearance. Rezadone repairs cellular damage
-	// at the genomic level.
-	treated_by = list(TREAT_ANTIRADIATION = 1.6, TREAT_GENETIC_REPAIR = 0.3)
-	symptom_pool = list(
-		/datum/affliction_symptom/fatigue            = 80,
-		/datum/affliction_symptom/nausea             = 50,
-		/datum/affliction_symptom/headache           = 40,
-		/datum/affliction_symptom/radiation_reading  = 80,
-	)
-	min_symptoms = 2
-	max_symptoms = 3
-
-
 // --- Toxic poisoning ---------------------------------------------------
 //
 // The toxin pool: every INJURY_TOXIN on a humanoid lands here as
@@ -119,7 +99,7 @@ TYPE_TABLE(/datum/affliction/acute_radiation, affliction_stages, list( \
 //
 // The oxygen debt made visible: the physiology (body/physiology.dm) sets
 // its severity from the debt. At severity 50 (consciousness_at_max) the
-// patient passes out; past DQ_HYPOXIA_BRAIN_DAMAGE the brain starts dying.
+// patient passes out; past HYPOXIA_BRAIN_DAMAGE the brain starts dying.
 // Distinct from acute respiratory_failure (a lung-failure condition): this is
 // the systemic consequence of any shortfall in oxygen delivery, whether the
 // airway, the lungs, the air, the blood, the heart or a poison is to blame.
@@ -203,10 +183,9 @@ TYPE_TABLE(/datum/affliction/acute_radiation, affliction_stages, list( \
 /datum/affliction/genetic_damage
 	name = "genetic damage"
 	category = "Genetic"
-	clinical_description = "Damage at the cellular level — DNA strands disrupted by radiation, cloning errors, or other catalytic insult. Outwardly subtle; treated with ryetalyn."
+	clinical_description = "Damage at the cellular level — DNA strands disrupted by radiation, cloning errors, or other catalytic insult. Outwardly subtle; treated with rezadone."
 	progression_rate = 0
-	// Rezadone is the strong cellular-repair chem; ryetalyn is the
-	// older genetic-only fix and still works but more slowly.
+	// Rezadone is the cellular-repair chem.
 	treated_by = list(TREAT_GENETIC_REPAIR = 1.2)
 	symptom_pool = list(
 		/datum/affliction_symptom/fatigue              = 60,

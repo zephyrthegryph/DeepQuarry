@@ -26,8 +26,8 @@ CAPABILITIES(/obj/item/ghost_trap)
 	op("deactivate", hand(), priority(OP_PRIORITY_PART), label("Deactivate"), when(req(PROC_REF(can_deactivate))), begins(MSG(ghost_trap/deactivating)), plays(SFX_MACHINES_CLICK, at_start = TRUE), wait(6 SECONDS), then(PROC_REF(trap_deactivated)))
 	op("deploy", in_hand(), priority(OP_PRIORITY_PART), label("Deploy"), when(req(PROC_REF(can_deploy))), begins(MSG(ghost_trap/deploying)), wait(6 SECONDS), then(PROC_REF(trap_deployed)))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
-	op("release_occupant_effect", menu(), label("Relase Entity"), needs(req_adjacent(), req_capable()), then(PROC_REF(release_occupant_effect)))
-	op("ghost_trap_hidden_vore_effect", menu(), label("Eat Entity"), needs(req_adjacent(), req_capable()), then(PROC_REF(ghost_trap_hidden_vore_effect)))
+	op("release_occupant_effect", inputs(hand(), menu(button = "Release Entity")), answers(INTENT_EJECT), label("Release Entity"), needs(req_adjacent(), req_capable()), then(PROC_REF(release_occupant_effect)))
+	op("ghost_trap_hidden_vore_effect", menu(button = "Eat Entity"), label("Eat Entity"), needs(req_adjacent(), req_capable()), then(PROC_REF(ghost_trap_hidden_vore_effect)))
 
 ///The entity we currently have captured (a relation view).
 /obj/item/ghost_trap/var/mob/captured_entity
@@ -95,9 +95,6 @@ CAPABILITIES(/obj/item/ghost_trap)
 		return
 	look.state(initial(icon_state))
 
-/obj/item/ghost_trap/start_active
-	deployed = TRUE
-
 /// Watches its catch every 2 s while it holds one (declared above); empty, it sleeps.
 /obj/item/ghost_trap/proc/ghost_trap_step(datum/act/timer/A)
 	if(captured_entity)
@@ -116,10 +113,18 @@ CAPABILITIES(/obj/item/ghost_trap)
 	return (user.IsAdvancedToolUser() && !isAI(user) && !user.stat && !user.restrained())
 
 MSG_DEF(ghost_trap/deploying, span_danger("You begin deploying %T%!"), span_danger("%U% starts to deploy %T%."))
+/datum/msg/ghost_trap/deploying
+	chat_type = MESSAGE_TYPE_WARNING
 MSG_DEF(ghost_trap/deployed, span_danger("You have deployed %T%!"), span_danger("%U% has deployed %T%."))
+/datum/msg/ghost_trap/deployed
+	chat_type = MESSAGE_TYPE_WARNING
 MSG_DEF(ghost_trap/freeing, span_notice("You carefully begin to free something from %T%."), span_notice("%U% begins freeing something from %T%."))
 MSG_DEF(ghost_trap/deactivating, span_notice("You begin deactivate %T%!"), span_danger("%U% starts to deactivate %T%."))
+/datum/msg/ghost_trap/deactivating
+	chat_type = MESSAGE_TYPE_WARNING
 MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_danger("%U% has deactivated %T%."))
+/datum/msg/ghost_trap/deactivated
+	chat_type = MESSAGE_TYPE_WARNING
 
 /// Old attack_self: a trap with something inside will not be used (a moment to deploy it is the "deploy" op).
 /obj/item/ghost_trap/proc/interaction_self(datum/act/op/A)
@@ -149,7 +154,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 /obj/item/ghost_trap/container_resist(mob/living/escapee)
 	if(!ismob(escapee))
 		return
-	visible_message(span_danger("Lights flicker and buzzers beep from \the [src], alerting that a containment breach is imminent!"))
+	visible_message(span_danger("Lights flicker and buzzers beep from \the [src], alerting that a containment breach is imminent!"), chat_type = MESSAGE_TYPE_WARNING)
 	perform_op(escapee, src, "break_out", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
 /obj/item/ghost_trap/proc/container_resist_timed_done(datum/act/op/A)
@@ -158,7 +163,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	rel_clear(src, nameof(captured_entity))
 	escapee.forceMove(get_turf(src))
 	announce_escape(escapee)
-	visible_message(span_danger("A loud buzzer rings out as \the [src] suddenly opens, alerting that a containment breach has ocurred!"))
+	visible_message(span_danger("A loud buzzer rings out as \the [src] suddenly opens, alerting that a containment breach has ocurred!"), chat_type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /// Something is buckled to the trap and the actor can work it.
@@ -181,6 +186,9 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	set_deployed(FALSE)
 	set_anchored(FALSE)
 
+/// Called when a ghost or phaser is captured by a ghosttrap: (mob/passing_entity)
+ACTION(world_ghost_captured, atom/movable/passing_entity, FIXED, notice = /datum/notice/world_ghost_captured)
+
 /obj/item/ghost_trap/proc/catch_ghost(mob/passing_entity)
 	if(!ismob(passing_entity)) //wtf did you do
 		return
@@ -196,17 +204,20 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	ghost_reporter.autosay("Attention: Spectral event detected. Trap activated at [our_area.name]", "Spectral Trap", "Science", using_map.get_map_levels(z))
 	add_trait(passing_entity, TRAIT_NO_TRANSFORM, src)
 
-	to_chat(passing_entity, span_danger("You feel a sudden sensation pulling you into \the [src]!"))
+	to_chat(passing_entity, span_danger("You feel a sudden sensation pulling you into \the [src]!"), type = MESSAGE_TYPE_WARNING)
 	if(isobserver(passing_entity))
 		to_chat(passing_entity, span_info("((You are incapable of moving or 'jumping' to turf by clicking, but can still escape via teleport or orbit!))"))
 
-	PUBLISH_LEGACY(src, /datum/notice/world_ghost_captured, passing_entity)
+	PUBLISH(src, world_ghost_captured, passing_entity = passing_entity)
+
+/// Called when a shadow wright passes by a ghosttrap: (obj/effect/shadow_wight)
+ACTION(world_wight_captured, atom/movable/shadow_wight, FIXED, notice = /datum/notice/world_wight_captured)
 
 /obj/item/ghost_trap/Crossed(atom/movable/AM)
 
 	if(istype(AM, /obj/effect/shadow_wight))
-		PUBLISH_LEGACY(src, /datum/notice/world_wight_captured, AM)
-		visible_message(span_danger("A flurry of beams shoot into the air from \the [src] and into [AM], capturing and disintegrating it!"))
+		PUBLISH(src, world_wight_captured, shadow_wight = AM)
+		visible_message(span_danger("A flurry of beams shoot into the air from \the [src] and into [AM], capturing and disintegrating it!"), chat_type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(!ismob(AM)) //Only affects mobs!
@@ -224,7 +235,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 		return
 
 	if(deployed)
-		visible_message(span_danger("A flurry of beams shoot into the air from \the [src]!"))
+		visible_message(span_danger("A flurry of beams shoot into the air from \the [src]!"), chat_type = MESSAGE_TYPE_WARNING)
 		SSmotiontracker.ping(src,100) // Clunk!
 		catch_ghost(passing_entity)
 		set_deployed(FALSE)

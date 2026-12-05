@@ -475,6 +475,15 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 		else
 			return /datum
 
+/// The type `child` inherits from, honouring `parent_type` (/datum/prompt sets parent_type = /datum/request, so its parent is /datum/request,
+/// not /datum). type2parent() splits the path text and is right only for a type that does not set parent_type; anything that walks the
+/// inheritance chain (declaration tables, proc lookups) uses this one.
+/proc/type_parent_of(child)
+	if(!ispath(child, /datum) || child == /datum)
+		return null
+	var/datum/typed = child
+	return initial(typed.parent_type)
+
 
 //checks if a file exists and contains text
 //returns text as a string if these conditions are met
@@ -496,22 +505,6 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 /// for use inside of browse() calls to html assets that might be loaded on a cdn.
 /proc/url2htmlloader(url)
 	return {"<html><head><meta http-equiv="refresh" content="0;URL='[url]'"/></head><body onLoad="parent.location='[url]'"></body></html>"}
-
-/// Returns a list with all keys turned into paths
-/proc/text2path_list(list/L)
-	. = list()
-	for(var/key in L)
-		var/path = key
-		if(!ispath(path))
-			path = text2path(key)
-		if(!isnull(L[path]))
-			.[path] = L[path]
-			continue
-		if(!isnull(L[key]))
-			.[path] = L[key]
-			continue
-		if(!isnull(path))
-			. += path
 
 /proc/path2text_list(list/L)
 	. = list()

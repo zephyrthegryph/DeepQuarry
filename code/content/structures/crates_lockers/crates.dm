@@ -4,6 +4,9 @@
 	icon = 'icons/obj/closets/bases/crate.dmi'
 	closet_appearance = /datum/decl/closet_appearance/crate
 	dir = 4 //Spawn facing 'forward' by default.
+	// A crate held forty things of any size: forty normal items' cells.
+	grid_w = 10
+	grid_h = 8
 	var/points_per_crate = 5
 	/// A cable runs from the lid to an electropack inside: whoever opens it is shocked. Written through set_rigged().
 	var/rigged = 0
@@ -77,7 +80,7 @@ CAPABILITIES(/obj/structure/closet/crate)
 		return 0
 
 	playsound(src, close_sound, 50, 1, -3)
-	// Each object costs one unit (storage_cost_of); the ledger stops at storage_capacity.
+	// Each object takes its footprint's cells; what has no free rectangle stays out.
 	for(var/obj/O in get_turf(src))
 		if(O.density || O.anchored || istype(O,/obj/structure/closet) || istype(O,/obj/effect/abstract))
 			continue
@@ -88,10 +91,6 @@ CAPABILITIES(/obj/structure/closet/crate)
 		move_into(src, null, O)
 
 	set_opened(FALSE)
-	return 1
-
-/// Crates count objects, not sizes.
-/obj/structure/closet/crate/storage_cost_of(atom/movable/thing)
 	return 1
 
 /// A crate takes no person a grab holds.
@@ -139,9 +138,8 @@ MSG_DEF_SELF(crate/inside, "You can't reach the lock from inside.")
 // has the access works the lock of a shut one, as a card does. It holds somebody in only while it is both locked and sealed.
 CAPABILITIES(/obj/structure/closet/crate/secure)
 	click_order(BIND_HAND, "door", "lock.toggle_worn")
-	lock(starts_locked = nameof(locked))
+	lock(starts_locked = nameof(locked), touch = TRUE)
 	extend(CAP_LOCK, needs(req_is(nameof(opened), FALSE, because = MSG(crate/close_first)), req_is(nameof(broken), FALSE, because = MSG(crate/broken)), req(PROC_REF(actor_outside), because = MSG(crate/inside))))
-	extend("lock.toggle_worn", binds(menu()), label("Toggle Lock"))
 	extend("door", when(not(LOCK_LOCKED)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	extend("emag.use", needs(req_is(nameof(broken), FALSE, because = MSG(emag/already))))
@@ -248,7 +246,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 
 	starts_with = list(
 		/obj/item/solar_assembly = 21,
-		/obj/item/circuitboard/solar_control,
+		VARIANT(/obj/item/circuitboard/solar_control),
 		/obj/item/tracker_electronics,
 		/obj/item/paper/solar)
 
@@ -678,7 +676,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 
 /obj/structure/closet/crate/hydroponics/prespawned
 	starts_with = list(
-		/obj/item/reagent_containers/spray/plantbgone = 2,
+		VARIANT(/obj/item/reagent_containers/spray/plantbgone) = 2,
 		/obj/item/material/minihoe)
 
 //Laundry Cart
@@ -746,7 +744,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 				consume(src)
 			if(2 to 4)
 				visible_message(span_boldwarning("The anti-tamper mechanism of [src] causes a small fire!"))
-				for(var/i in 1 to length(slot_contents()) + latent_count()) // For every item in the box, we spawn a pile of ash.
+				for(var/i in 1 to length(slot_contents())) // For every item in the box, we spawn a pile of ash.
 					new /obj/effect/decal/cleanable/ash(src.loc)
 				replace_with(src, /obj/effect/hotspot)
 			if(5)

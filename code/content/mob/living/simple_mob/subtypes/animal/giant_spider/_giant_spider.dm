@@ -135,7 +135,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 		var/mob/living/L = A
 		if(L.reagents)
 			var/target_zone = pick(BP_TORSO,BP_TORSO,BP_TORSO,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_HEAD)
-			if(L.can_inject(src, null, target_zone))
+			if(!L.inject_refusal(src, target_zone))
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
@@ -168,7 +168,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 	// Do the actual leap.
 	set_status_flags(status_flags | LEAPING) // Lets us pass over everything.
 	visible_message(span_danger("\The [src] leaps at \the [A]!"))
-	throw_at(get_step(get_turf(A), get_turf(src)), 4, 1, src)
+	throw_at(get_step(get_turf(A), get_dir(src, A)), 4, 1, src)
 	playsound(src, warning_sound, 75, 1)
 
 	after(src, 0.5 SECONDS, PROC_REF(warning_finish), with = list(A)) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.

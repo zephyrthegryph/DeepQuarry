@@ -160,13 +160,13 @@ CAPABILITIES(/obj/item/spell)
 	if(!core)
 		rel_set(src, nameof(core), locate_within(owner_ref(), /obj/item/technomancer_core))
 		if(!core)
-			to_chat(owner_ref(), span_danger("You need to be wearing a core on your back!"))
+			to_chat(owner_ref(), span_danger("You need to be wearing a core on your back!"), type = MESSAGE_TYPE_WARNING)
 			return 0
 	if(core.loc != owner_ref() || owner_ref().get_equipped_item(SLOT_ID_BACK) != core) //Make sure the core's being worn.
-		to_chat(owner_ref(), span_danger("You need to be wearing a core on your back!"))
+		to_chat(owner_ref(), span_danger("You need to be wearing a core on your back!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 	if(!antag_technomancers().is_antagonist(owner_ref().mind) && !core.universal) // Now make sure the person using this is the actual antag. // Universal cores
-		to_chat(owner_ref(), span_danger("You can't seem to figure out how to make the machine work properly."))
+		to_chat(owner_ref(), span_danger("You can't seem to figure out how to make the machine work properly."), type = MESSAGE_TYPE_WARNING)
 		return 0
 	return 1
 

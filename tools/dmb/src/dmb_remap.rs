@@ -182,19 +182,45 @@ impl Dmb {
         for cell in &self.grid {
             claim(cell.contents, Role::Other)?;
         }
-        // Rewrite rows (each once).
-        for (&id, &role) in &roles {
-            let Some(words) = self.lists.get(id as usize) else {
-                continue;
-            };
-            let rewritten = match role {
-                Role::ProcIds => words.iter().map(|&p| mapped(map, p)).collect(),
-                Role::Code => code(map, words)?,
-                Role::Values => values_list(map, words)?,
-                Role::Other => continue,
-            };
-            if &rewritten != words {
-                *self.lists.get_mut(id as usize).expect("listed row") = rewritten;
+        // Rewrite rows (each once). Decoding every code row is the cost (about 1 s for 105k procedures on one thread), and
+        // rows are independent: rewrite them on up to 8 threads, then write the changed ones back in row order.
+        let mut rows: Vec<(u32, Role)> = roles.into_iter().filter(|(_, role)| *role != Role::Other).collect();
+        rows.sort_unstable_by_key(|(id, _)| *id);
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8);
+        let chunk = rows.len().div_ceil(threads).max(1);
+        let lists = &self.lists;
+        let rewritten: Vec<io::Result<Vec<(u32, Vec<u32>)>>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = rows
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        let mut changed = Vec::new();
+                        for &(id, role) in part {
+                            let Some(words) = lists.get(id as usize) else {
+                                continue;
+                            };
+                            let rewritten = match role {
+                                Role::ProcIds => words.iter().map(|&p| mapped(map, p)).collect(),
+                                Role::Code => code(map, words)?,
+                                Role::Values => values_list(map, words)?,
+                                Role::Other => continue,
+                            };
+                            if &rewritten != words {
+                                changed.push((id, rewritten));
+                            }
+                        }
+                        Ok(changed)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap_or_else(|_| Err(invalid("procedure remap worker panicked"))))
+                .collect()
+        });
+        for part in rewritten {
+            for (id, words) in part? {
+                *self.lists.get_mut(id as usize).expect("listed row") = words;
             }
         }
         for class in &mut self.classes {

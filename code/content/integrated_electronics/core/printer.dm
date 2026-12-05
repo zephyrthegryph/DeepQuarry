@@ -13,7 +13,6 @@
 	var/upgraded = FALSE		// When hit with an upgrade disk, will turn true, allowing it to print the higher tier circuits.
 	var/illegal_upgraded = FALSE // When hit with an illegal upgrade disk, will turn true, allowing it to print the illegal circuits.
 	var/can_clone = FALSE		// Same for above, but will allow the printer to duplicate a specific assembly.
-	var/dirty_items = FALSE
 
 	// Printing state variables
 	var/is_printing = FALSE		// If true, printer is busy cloning.
@@ -34,15 +33,6 @@
 	rel_clear(src, nameof(queued_assembly))
 	set_is_printing(FALSE)
 	set_print_end_time(0)
-
-/obj/item/integrated_circuit_printer/all_upgrades
-	upgraded = TRUE
-	illegal_upgraded = TRUE
-	can_clone = TRUE
-
-/obj/item/integrated_circuit_printer/illegal
-	illegal_upgraded = TRUE
-	can_clone = TRUE
 
 /obj/item/integrated_circuit_printer/upgraded
 	upgraded = TRUE
@@ -98,7 +88,6 @@
 			return TRUE
 		to_chat(user, span_notice("You install \the [O] into  \the [src]."))
 		set_upgraded(TRUE)
-		dirty_items = TRUE
 		attack_self(user)
 		return TRUE
 
@@ -107,8 +96,7 @@
 			to_chat(user, span_warning("\The [src] already has this upgrade."))
 			return TRUE
 		to_chat(user, span_notice("You install \the [O] into  \the [src]."))
-		illegal_upgraded = TRUE
-		dirty_items = TRUE
+		set_illegal_upgraded(TRUE)
 		attack_self(user)
 		return TRUE
 
@@ -123,12 +111,6 @@
 
 	return OP_DECLINE
 
-/obj/item/integrated_circuit_printer/vv_edit_var(var_name, var_value)
-	// Gotta update the static data in case an admin VV's the upgraded var for some reason..!
-	if(var_name == "upgraded")
-		dirty_items = TRUE
-	return ..()
-
 /// Old attack_self.
 /obj/item/integrated_circuit_printer/proc/interaction_self(datum/act/op/A)
 	var/mob/user = A.actor
@@ -138,6 +120,7 @@
 CAPABILITIES(/obj/item/integrated_circuit_printer)
 	ref_one(nameof(queued_assembly), /obj/item/electronic_assembly)
 	interface("ICPrinter", state = nameof(GLOB.tgui_physical_state))
+	ui_shape(categories = list_of(row(name = schema_text(), items = list_of(row(name = schema_text(), desc = schema_text(), can_build = bool(), cost = num(), path = schema_path())))), metal = num(), max_metal = num(), metal_per_sheet = num(), upgraded = bool(), can_clone = bool())
 	without("ui_open")
 	op("import_circuit", ui_act("import_circuit"), then(PROC_REF(ui_act_import_circuit)))
 	op("build", ui_act("build", arg("build", schema_path(/datum))), then(PROC_REF(ui_act_build)))
@@ -145,14 +128,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("circuit_printer_robot_open", remote(), when(req(/mob/living/silicon/robot, of = ON_ACTOR)), label("Open"), then(PROC_REF(circuit_printer_robot_open)))
 
-/obj/item/integrated_circuit_printer/ui_prepare(mob/user, datum/tgui/ui)
-	// Update static data if need be
-	if(dirty_items)
-		update_tgui_static_data(user, ui)
-		dirty_items = FALSE
-	return TRUE
-
-/obj/item/integrated_circuit_printer/tgui_static_data(mob/user)
+/obj/item/integrated_circuit_printer/ui_static_data(datum/act/eval/A)
 	var/list/data = ..()
 
 	var/list/categories = list()
@@ -201,9 +177,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	data["metal"] = metal
 	data["max_metal"] = max_metal
 	data["metal_per_sheet"] = metal_per_sheet
-	data["debug"] = debug
 	data["upgraded"] = upgraded
-	data["is_printing"] = is_printing
 	var/list/merged_1 = ui_data_obj_item_integrated_circuit_printer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
@@ -215,7 +189,6 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	var/list/data = list()
 
 	data["can_clone"] = can_clone && !is_printing // Can not clone while printing
-	data["print_time_remaining"] = is_printing ? max(0, print_end_time - world.time) : 0
 
 	return data
 
@@ -285,8 +258,15 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	if(!user || user.stat || user.restrained() || !Adjacent(user))
 		return
 
-	var/input_file = input(user, "Please choose a circuit JSON file to import.", "Import Circuit") as file // ALLOW(scheduler): file uploads need the BYOND file dialog
-	if(!input_file)
+	open_request(src, /datum/prompt/file, PROC_REF(circuit_file_chosen), answerer = user, question = "Please choose a circuit JSON file to import.", title = "Import Circuit", max_bytes = 1048576 / 4, ask_flags = ASK_ADJACENT)
+
+/// The player's file arrived (the printer's import prompt): the import carries on from here.
+/obj/item/integrated_circuit_printer/proc/circuit_file_chosen(datum/act/request/A)
+	if(!A.answer)
+		return
+	var/mob/user = A.request.answerer
+	var/input_file = A.answer.value
+	if(!istype(user) || !input_file || !can_clone || is_printing)
 		return
 
 	var/file_size = length(file2text(input_file))
@@ -461,7 +441,10 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		return
 
 	// Calculate assembly cost based on w_class (1 metal per size level)
-	var/assembly_w_class = assembly_data["w_class"] || ITEMSIZE_SMALL  // Default to SMALL if not specified
+	var/assembly_w_class = circuit_json_size_class(assembly_data["w_class"]) // SMALL when not specified
+	if(isnull(assembly_w_class))
+		to_chat(user, span_warning("Invalid circuit data! The assembly size class is out of range."))
+		return
 	var/assembly_cost = assembly_w_class * 10
 
 	total_cost += assembly_cost
@@ -482,7 +465,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	if(!assembly)
 		to_chat(user, span_warning("Failed to create assembly!"))
 		if(!debug)
-			set_metal(metal + total_cost)
+			set_metal(metal + total_cost / 2)
 		return
 
 	// Add components to assembly
@@ -491,7 +474,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		to_chat(user, span_warning("Failed to add components to assembly! No components were created."))
 		spent(assembly, user)
 		if(!debug)
-			set_metal(metal + total_cost)
+			set_metal(metal + total_cost / 2)
 		return
 
 	// Restore wiring, and appearance

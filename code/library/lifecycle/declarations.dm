@@ -7,14 +7,21 @@
 	if(!length(registries))
 		registries = null
 
-/mob/lifecycle_can_login()
-	return TRUE
-
 // ---- init ----
 
 /// Runs the init declarations on A. Called at the end of /atom/Initialize() and from
 /// table_initialize(); a non-atom datum with declarations calls it from its own New().
 /proc/lifecycle_decls_init(datum/D, mapload = FALSE)
+	// The atom InitAtom() is initializing reads its construction plan (code/engine/declare/ctor_plan.dm): no table is asked.
+	var/plan = CTOR_PLAN_FOR(D)
+	if(plan)
+		if(plan & CTOR_PREINIT)
+			engine_holder_preinit(D, mapload)
+		if(plan & CTOR_STARTS)
+			own_init_starts(D, null, mapload)
+		if(plan & CTOR_DECLS_INIT)
+			lifecycle_decls_of(D).create_gas(D)
+		return
 	// Starting occupants first (the old step 1, default children): gas, reagents and a subtype's
 	// Initialize() after `. = ..()` may read them. Every atom passes here (~500k at boot): the table read is the
 	// shared cache's fast path, inlined, and the proc runs only for a type that declares one.
@@ -28,8 +35,6 @@
 		return
 	if(decls.gas)
 		decls.create_gas(D)
-	if(decls.verbs_always || decls.verbs_if || decls.verbs_hidden)
-		verb_store_apply_declared(D, decls)
 
 /datum/lifecycle_decls/proc/create_gas(datum/D)
 	var/var_name = gas[1]
@@ -44,13 +49,10 @@
 		mix.adjust_gas(gas_id, gases[gas_id] * volume / (R_IDEAL_GAS_EQUATION * temperature))
 	rel_set(D, var_name, mix) // the holder owns its mixture (its arena slot goes with it)
 
-
-// ---- verbs ----
-
 // ---- materialize / dematerialize ----
 
 /// Runs the materialize declarations. /atom/on_materialize() calls it last, after the
-/// core registries, rules and OM start.
+/// core registries, rules and scheduler start.
 /proc/lifecycle_decls_materialize(atom/A, datum/lifecycle_decls/decls)
 	for(var/id in decls.registries)
 		registry_join(id, A)
@@ -68,7 +70,7 @@
 		var/datum/target = GLOB.vars[service[1]]
 		if(target && service[3])
 			call(target, service[3])(A)
-	// A destroy already released them in phase 1; this covers collapse into a latent entry.
+	// A destroy already released them in phase 1.
 	if(decls.binders && !QDELING(A))
 		lifecycle_decls_unbind(A)
 

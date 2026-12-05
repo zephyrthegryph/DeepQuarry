@@ -1,4 +1,4 @@
-// Dynamic hooks on an action (observe(source, /datum/act/x, listener, parts...)): the fixtures of dq_veto_tests.dm. Compiled under UNIT_TESTS only.
+// Dynamic hooks on an action (observe(source, /datum/act/x, listener, parts...)): the fixtures of veto_tests.dm. Compiled under UNIT_TESTS only.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 

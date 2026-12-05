@@ -1,58 +1,35 @@
 //AEIOU
 //
-//THIS FILE CONTAINS THE CODE TO ADD THE HUD BUTTONS AND THE MECH ACTIONS THEMSELVES.
+// THIS FILE CONTAINS THE MECH ACTIONS: the abilities the pilot has in the Abilities tab while inside the mech.
 //
 //
 // I better get some free food for this..
 
 //
-/// Adding the buttons things to the player. The interactive, top left things, at least at time of writing.
+/// Adding the abilities to the pilot.
 /// If you want it to be only for a special mech, you have to go and make an override like in the durand mech.
 //
 
-/obj/mecha/proc/GrantActions(mob/living/user, human_occupant = 0)
-	if(human_occupant)
-		eject_action.Grant(user, src)
-	internals_action.Grant(user, src)
-	cycle_action.Grant(user, src)
-	lights_action.Grant(user, src)
-	stats_action.Grant(user, src)
-	strafing_action.Grant(user, src)//The defaults.
+/// The exosuit's button ops (menu(button =) on /obj/mecha) are its pilot's abilities while they sit in the pilot seat (op_ability.dm), in the
+/// Vehicle section beside the innate mech actions below.
+/mob/living/op_ability_sources(obj/item/leaving = null)
+	. = ..()
+	var/obj/mecha/suit = loc
+	if(istype(suit) && suit.slot_item(MECHA_SLOT_PILOT) == src)
+		.[suit] = ABILITY_CATEGORY_VEHICLE
 
-	if(defence_mode_possible)
-		defence_action.Grant(user, src)
-	if(overload_possible)
-		overload_action.Grant(user, src)
-	if(smoke_possible)
-		smoke_action.Grant(user, src)
-	if(zoom_possible)
-		zoom_action.Grant(user, src)
-	if(thrusters_possible)
-		thrusters_action.Grant(user, src)
-	if(phasing_possible)
-		phasing_action.Grant(user, src)
-	if(switch_dmg_type_possible)
-		switch_damtype_action.Grant(user, src)
-	if(cloak_possible)
-		cloak_action.Grant(user, src)
+/// The pilot seat filled or emptied: the pilot gains or loses the exosuit's button ops as abilities.
+/obj/mecha/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id == MECHA_SLOT_PILOT && ismob(thing))
+		var/mob/pilot = thing
+		pilot.op_abilities_source_changed(src, leaving = !inserted)
+
+/obj/mecha/proc/GrantActions(mob/living/user, human_occupant = 0)
+	cycle_action.Grant(user, src)
 
 /obj/mecha/proc/RemoveActions(mob/living/user, human_occupant = 0)
-	if(human_occupant)
-		revoke_action(eject_action, user)
-	revoke_action(internals_action, user)
 	revoke_action(cycle_action, user)
-	revoke_action(lights_action, user)
-	revoke_action(stats_action, user)
-	revoke_action(strafing_action, user)
-
-	revoke_action(defence_action, user)
-	revoke_action(smoke_action, user)
-	revoke_action(zoom_action, user)
-	revoke_action(thrusters_action, user)
-	revoke_action(phasing_action, user)
-	revoke_action(switch_damtype_action, user)
-	revoke_action(overload_action, user)
-	revoke_action(cloak_action, user)
 
 /// Revokes one of our action buttons from `user` (a local, so an action's Remove() is not
 /// mistaken for a list write).
@@ -65,9 +42,8 @@
 
 /datum/action/innate/mecha
 	check_flags = AB_CHECK_RESTRAINED | AB_CHECK_STUNNED | AB_CHECK_CONSCIOUS
-	background_icon = 'icons/effects/actions_mecha.dmi'
 	button_icon = 'icons/effects/actions_mecha.dmi'
-	overlay_icon = 'icons/effects/actions_mecha.dmi'
+	ability_category = ABILITY_CATEGORY_ITEMS
 	var/obj/mecha/chassis
 
 CAPABILITIES(/datum/action/innate/mecha)
@@ -77,92 +53,6 @@ CAPABILITIES(/datum/action/innate/mecha)
 	if(M)
 		rel_set(src, nameof(chassis), M)
 	..()
-
-/datum/action/innate/mecha/mech_toggle_lights
-	name = "Toggle Lights"
-	button_icon_state = "mech_lights_off"
-
-/datum/action/innate/mecha/mech_toggle_lights/Activate()
-	button_icon_state = "mech_lights_[chassis.lights ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.lights(action_owner())
-
-/datum/action/innate/mecha/mech_toggle_internals
-	name = "Toggle Internal Airtank Usage"
-	button_icon_state = "mech_internals_off"
-
-/datum/action/innate/mecha/mech_toggle_internals/Activate()
-	button_icon_state = "mech_internals_[chassis.use_internal_tank ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.internal_tank(action_owner())
-
-/datum/action/innate/mecha/mech_view_stats
-	name = "View stats"
-	button_icon_state = "mech_view_stats"
-
-/datum/action/innate/mecha/mech_view_stats/Activate()
-	chassis.view_stats(action_owner())
-
-/datum/action/innate/mecha/mech_eject
-	name = "Eject From Mech"
-	button_icon_state = "mech_eject"
-
-/datum/action/innate/mecha/mech_eject/Activate()
-	chassis.go_out()
-
-/datum/action/innate/mecha/strafe
-	name = "Toggle Mech Strafing"
-	button_icon_state = "mech_strafe_off"
-
-/datum/action/innate/mecha/strafe/Activate()
-	button_icon_state = "mech_strafe_[chassis.strafing ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.strafing(action_owner())
-
-/datum/action/innate/mecha/mech_defence_mode
-	name = "Toggle Mech defence mode"
-	button_icon_state = "mech_defense_mode_off"
-
-/datum/action/innate/mecha/mech_defence_mode/Activate()
-	button_icon_state = "mech_defense_mode_[chassis.defence_mode ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.defence_mode(action_owner())
-
-/datum/action/innate/mecha/mech_overload_mode
-	name = "Toggle Mech Leg Overload"
-	button_icon_state = "mech_overload_off"
-
-/datum/action/innate/mecha/mech_overload_mode/Activate()
-	button_icon_state = "mech_overload_[chassis.overload ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.overload(action_owner())
-
-/datum/action/innate/mecha/mech_smoke
-	name = "Toggle Mech Smoke"
-	button_icon_state = "mech_smoke_off"
-
-/datum/action/innate/mecha/mech_smoke/Activate()
-	//button_icon_state = "mech_smoke_[chassis.smoke ? "off" : "on"]"
-	//build_all_button_icons()	//Dual colors notneeded ATM
-	chassis.smoke(action_owner())
-
-/datum/action/innate/mecha/mech_zoom
-	name = "Toggle Mech Zoom"
-	button_icon_state = "mech_zoom_off"
-
-/datum/action/innate/mecha/mech_zoom/Activate()
-	button_icon_state = "mech_zoom_[chassis.zoom ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.zoom(action_owner())
-
-/datum/action/innate/mecha/mech_toggle_thrusters
-	name = "Toggle Mech thrusters"
-	button_icon_state = "mech_thrusters_off"
-
-/datum/action/innate/mecha/mech_toggle_thrusters/Activate()
-	button_icon_state = "mech_thrusters_[chassis.thrusters ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.thrusters(action_owner())
 
 /datum/action/innate/mecha/mech_cycle_equip	//I'll be honest, i don't understand this part, buuuuuut it works!
 	name = "Cycle Equipment"
@@ -184,7 +74,7 @@ CAPABILITIES(/datum/action/innate/mecha)
 		chassis.occupant_message("You select [chassis.selected]")
 		SStgui.update_uis(chassis)
 		button_icon_state = "mech_cycle_equip_on"
-		build_all_button_icons()
+		ability_changed()
 		return
 	var/number = 0
 	for(var/A in available_equipment)
@@ -199,36 +89,8 @@ CAPABILITIES(/datum/action/innate/mecha)
 				chassis.occupant_message("You switch to [chassis.selected]")
 				button_icon_state = "mech_cycle_equip_on"
 			SStgui.update_uis(chassis)
-			build_all_button_icons()
+			ability_changed()
 			return
-
-/datum/action/innate/mecha/mech_switch_damtype
-	name = "Reconfigure arm microtool arrays"
-	button_icon_state = "mech_damtype_brute"
-
-/datum/action/innate/mecha/mech_switch_damtype/Activate()
-	button_icon_state = "mech_damtype_[chassis.melee_damtype_icon()]"
-	play_sfx(src, SFX_MECHA_MECHMOVE01)
-	build_all_button_icons()
-	chassis.query_damtype(action_owner())
-
-/datum/action/innate/mecha/mech_toggle_phasing
-	name = "Toggle Mech phasing"
-	button_icon_state = "mech_phasing_off"
-
-/datum/action/innate/mecha/mech_toggle_phasing/Activate()
-	button_icon_state = "mech_phasing_[chassis.phasing ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.phasing(action_owner())
-
-/datum/action/innate/mecha/mech_toggle_cloaking
-	name = "Toggle Mech phasing"
-	button_icon_state = "mech_phasing_off"
-
-/datum/action/innate/mecha/mech_toggle_cloaking/Activate()
-	button_icon_state = "mech_phasing_[dq_get_cloaked(chassis) ? "off" : "on"]"
-	build_all_button_icons()
-	chassis.toggle_cloaking(action_owner())
 
 /////
 /////
@@ -411,12 +273,12 @@ CAPABILITIES(/datum/action/innate/mecha)
 	if(user!=src?.slot_item(MECHA_SLOT_PILOT))
 		return
 
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		uncloak()
 	else
 		cloak()
 
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		src.occupant_message(span_blue("Enabled cloaking."))
 	else
 		src.occupant_message(span_red("Disabled cloaking."))
@@ -437,3 +299,7 @@ CAPABILITIES(/datum/action/innate/mecha)
 		src.occupant_message(span_red("Disabled weapons only cycling."))
 	return
 
+// ---- What each toggle shows in the Abilities tab: whether the mech has it on ----
+
+/datum/action/innate/mecha/mech_cycle_equip/ability_toggled()
+	return chassis.selected ? TRUE : FALSE

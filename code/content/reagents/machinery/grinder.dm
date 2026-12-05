@@ -6,7 +6,7 @@
 	density = FALSE
 	anchored = FALSE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/grinder
+	circuit = VARIANT(/obj/item/circuitboard/grinder)
 	var/obj/item/reagent_containers/beaker = null
 	var/limit = 10
 	var/list/holdingitems
@@ -20,6 +20,7 @@ STAT(/obj/machinery/reagentgrinder, grinding, ANY)
 SOURCE_DEF(grind)
 
 CAPABILITIES(/obj/machinery/reagentgrinder)
+	cell_grid(w = 6, h = 2, holds = list(nameof(beaker), nameof(holdingitems)))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 5, active = 100))
 	owns_many(nameof(holdingitems))
@@ -113,7 +114,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 
 		return TRUE
 
-	if(!grinding_rule_for(O.type) && (!O.reagents || !O.reagents.total_volume))
+	if(!item_grindable(O))
 		to_chat(user, "\The [O] is not suitable for blending.")
 		return TRUE
 

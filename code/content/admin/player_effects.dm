@@ -12,6 +12,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(player_effects, R_FUN, "Player Effects", "Modify a p
 
 CAPABILITIES(/datum/eventkit/player_effects)
 	interface("PlayerEffects", title = "Player Effects", rights = R_ADMIN|R_EVENT|R_DEBUG)
+	ui_shape(real_name = schema_text(), player_ckey = nullable(schema_text()))
 	ref_one(nameof(target), /mob)
 	extend(TAG_UI, needs(req_rights(R_SPAWN)))
 	extend(TAG_UI, then(PROC_REF(ui_log_use), early = TRUE))
@@ -109,12 +110,11 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	op("stop-orbits", ui_act("stop-orbits"), then(PROC_REF(ui_act_stop_orbits)))
 	op("revert-mob-tf", ui_act("revert-mob-tf"), then(PROC_REF(ui_act_revert_mob_tf)))
 
-/datum/eventkit/player_effects/tgui_static_data(mob/user)
+/datum/eventkit/player_effects/ui_static_data(datum/act/eval/A)
 	var/list/data = list()
 
 	data["real_name"] = target().name;
 	data["player_ckey"] = target().ckey;
-	data["target_mob"] = target();
 
 	return data
 
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 		return
 	Tar.adjust_fire_stacks(10)
 	Tar.ignite_mob()
-	Tar.visible_message(span_danger("[target()] bursts into flames!"))
+	Tar.visible_message(span_danger("[target()] bursts into flames!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_lightning_strike(datum/act/op/A)
 	var/mob/living/carbon/human/Tar = target()
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	var/turf/T = get_step(get_step(target(), NORTH), NORTH)
 	T.Beam(target(), icon_state="lightning[rand(1,12)]", time = 5)
 	Tar.electrocute_act(75,def_zone = BP_HEAD)
-	target().visible_message(span_danger("[target()] is struck by lightning!"))
+	target().visible_message(span_danger("[target()] is struck by lightning!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_shadekin_attack(datum/act/op/A)
 	var/turf/Tt = get_turf(target()) //Turf for target
@@ -251,7 +251,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		return //Can't nom when not exposed
 
 	//Begin abuse
-	target().transforming = TRUE //Cheap hack to stop them from moving
+	target().set_transforming(TRUE) //Cheap hack to stop them from moving
 	var/mob/living/simple_mob/shadekin/shadekin = new kin_type(Tt)
 	shadekin.set_real_name(shadekin.name)
 	shadekin.init_vore(TRUE)
@@ -327,7 +327,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	target().SpinAnimation(speed, loops, direction)
 
 /datum/eventkit/player_effects/proc/ui_act_squish(datum/act/op/A)
-	var/is_squished = sparse_get(target(), tf_scale_x) || sparse_get(target(), tf_scale_y)
+	var/is_squished = STATE_PEEK(target(), tf_xform, tf_scale_x) || STATE_PEEK(target(), tf_xform, tf_scale_y)
 	play_sfx(target(), SFX_ITEMS_HOOH)
 	if(!is_squished)
 		target().SetTransform(null, (target().size_multiplier * 1.2), (target().size_multiplier * 0.5))
@@ -339,7 +339,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	new/obj/effect/decal/cleanable/pie_smudge(get_turf(target()))
 	play_sfx(target(), SFX_EFFECTS_SLIME_SQUISH, 2, extrarange = get_rand_frequency(), falloff = 5)
 	target().status_at_least(STAT_WEAKENED, 1)
-	target().visible_message(span_danger("[target()] is struck by pie!"))
+	target().visible_message(span_danger("[target()] is struck by pie!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_spicy_air(datum/act/op/A)
 	to_chat(target(), span_warning("Spice spice baby!"))
@@ -982,9 +982,9 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 		L.status_adjust(STAT_SLEEPING, -100)
 
 /datum/eventkit/player_effects/proc/ui_act_cloaking(datum/act/op/A)
-	if(dq_get_cloaked(target()))
+	if(get_cloaked(target()))
 		target().uncloak()
-	else if(!dq_get_cloaked(target()))
+	else if(!get_cloaked(target()))
 		target().cloak()
 
 /datum/eventkit/player_effects/proc/has_target(datum/act/op/A)

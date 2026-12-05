@@ -2,7 +2,6 @@
 	name = "hailer face mask"
 	desc = "A compact, durable gas mask that can be connected to an air supply. This one possesses a security hailer."
 	icon_state = "halfgas"
-	armor_spec = "melee=10;bullet=10;laser=10;bio=55"
 	var/obj/item/hailer/hailer
 	COOLDOWN_DECLARE(hail_cooldown)
 	var/phrase = 1
@@ -56,12 +55,13 @@ CAPABILITIES(/obj/item/clothing/mask/gas/sechailer/swat)
 
 
 CAPABILITIES(/obj/item/clothing/mask/gas/sechailer)
+	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=10;bio=55"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/halt)))
 	owns_one(nameof(hailer), /obj/item/hailer)
 	configure(item_worn(covers = FACE))
 	op("sechailer_phrase_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Select phrase"), then(PROC_REF(sechailer_phrase_alt)))
-	op("sechailer_selectphrase_verb", menu(), label("Select gas mask phrase"), needs(carried()), then(PROC_REF(sechailer_selectphrase_verb_op)))
-	op("sechailer_halt_verb", menu(), label("HALT!"), needs(carried()), then(PROC_REF(sechailer_halt_verb_op)))
+	op("sechailer_selectphrase_verb", menu(button = "Select gas mask phrase"), label("Select gas mask phrase"), needs(carried()), then(PROC_REF(sechailer_selectphrase_verb_op)))
+	op("sechailer_halt_verb", menu(button = "HALT!"), label("HALT!"), needs(carried()), then(PROC_REF(sechailer_halt_verb_op)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	// the aggressiveness restrictor: the screwdriver turns it 1 -> 2 -> 3 -> 4 -> 1 (each with its opening phrase); wirecutters break it (5)
 	stages(nameof(aggressiveness),

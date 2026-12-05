@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Non-combat red messages (refusals, machine faults, hazards, falls, reagent and disease effects, door forcing) are filed under Warnings instead of the Combat Log; real attacks stay in Combat"
+  - bugfix: "Information-only red lines (scans, hoist attach/detach, flavour) are filed under Info"
+  - code_imp: "visible_message, audible_message, act_message, show_message, msg_text, MSG templates and occupant_message take an explicit chat type"

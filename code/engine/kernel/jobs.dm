@@ -42,7 +42,7 @@ CAPABILITIES(/datum/kernel_job)
 	SSkernel_jobs.start(J)
 	return J
 
-/// A cursor job (what the OM's lane slices were): `slice`, a PROC_REF on the owner called as slice(cursor), does one bounded slice and
+/// A cursor job (what the scheduler's lane slices were): `slice`, a PROC_REF on the owner called as slice(cursor), does one bounded slice and
 /// returns the next cursor (lists pass as they are), or null when the work is done; then `on_done` (a PROC_REF on the owner, called with `done_with`)
 /// runs. Slices run back to back while the job's budget lasts. Before the kernel runs (world init), or with `now`, every slice runs
 /// at once. Deleting the owner drops the rest.
@@ -86,10 +86,13 @@ SYSTEM_DEF(kernel_jobs)
 	var/started = 0
 	var/finished = 0
 	var/dropped = 0
+	/// Jobs whose step (or then()) threw.
+	var/faulted = 0
 	/// Where the next run starts, so a budget that ends mid-list does not always favour the same jobs.
 	var/datum/kernel_job/next_job
 
 CAPABILITIES(/datum/system/kernel_jobs)
+	ref_many(nameof(jobs), /datum/kernel_job)
 	ref_one(nameof(next_job)) // a job deleted while the pass waited is simply not found: the next pass starts at the first
 
 /datum/system/kernel_jobs/reactions()
@@ -100,7 +103,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 	return length(jobs) > 0
 
 /datum/system/kernel_jobs/proc/start(datum/kernel_job/J)
-	jobs += J // ALLOW(ownership): the kernel's own queue, appended and drained by this system only
+	rel_add(src, nameof(jobs), J)
 	started++
 
 /// One kernel pass: every job runs steps inside its own budget, until the pass's limit is reached.
@@ -119,11 +122,16 @@ CAPABILITIES(/datum/system/kernel_jobs)
 			continue
 		var/datum/owner = J.owner
 		if(!owner || QDELETED(owner))
-			jobs -= J
+			job_remove(J)
 			dropped++
 			continue
 		run_job(J, owner, pass_limit)
 	return STEP_DONE
+
+/// `J` leaves the queue and is deleted: its slot goes with it.
+/datum/system/kernel_jobs/proc/job_remove(datum/kernel_job/J)
+	rel_remove(src, nameof(jobs), J)
+	qdel(J) // ALLOW(lifecycle): a job is a plain record with no lifecycle verb: a job that left the queue is deleted
 
 /// Runs `J`'s steps until it is done, its budget is spent, or the pass's limit is.
 /datum/system/kernel_jobs/proc/run_job(datum/kernel_job/J, datum/owner, pass_limit)
@@ -136,14 +144,21 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		A.dt = world.time - J.last_step
 		J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
 		var/step_start = TICK_USAGE
-		if(istype(J, /datum/kernel_job/cursor))
-			var/datum/kernel_job/cursor/C = J
-			C.cursor = call(owner, C.slice)(C.cursor)
-			result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
-		else if(istext(J.step))
-			result = call(owner, J.step)(A)
-		else
-			result = call(J.step)(owner, A)
+		try
+			if(istype(J, /datum/kernel_job/cursor))
+				var/datum/kernel_job/cursor/C = J
+				C.cursor = call(owner, C.slice)(C.cursor)
+				result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
+			else if(istext(J.step))
+				result = call(owner, J.step)(A)
+			else
+				result = call(J.step)(owner, A)
+		catch(var/exception/e)
+			// A step that throws would throw again at the head of every pass and starve the jobs behind it: it is
+			// dropped (a half-done job is not retried), its act goes back to the pool, and the pass goes on.
+			A.release()
+			report_caught_exception(e, job_fault(J, owner, e))
+			return
 		J.total_ms += TICK_USAGE_TO_MS(step_start)
 		J.steps++
 		A.release()
@@ -154,22 +169,45 @@ CAPABILITIES(/datum/system/kernel_jobs)
 	if(result != JOB_MORE && result != JOB_DONE)
 		var/message = "job: [J.step] on [owner.type] returned [isnull(result) ? "nothing" : result] (a step returns JOB_MORE or JOB_DONE): the job is dropped"
 		kernel().report_fault(new /exception(message, "jobs.dm", 0), message)
-		jobs -= J
+		job_remove(J)
 		dropped++
 		return
 	if(result == JOB_DONE)
-		jobs -= J
 		finished++
 		if(istype(J, /datum/kernel_job/cursor))
 			var/datum/kernel_job/cursor/C = J
+			var/on_done = C.on_done
+			var/done_with = C.done_with
+			job_remove(J)
 			if(!QDELETED(owner))
-				job_cursor_done(owner, C.on_done, C.done_with)
+				job_cursor_done(owner, on_done, done_with)
 			return
-		if(J.then && !QDELETED(owner))
+		var/then = J.then
+		job_remove(J)
+		if(then && !QDELETED(owner))
 			var/datum/act/timer/D = take(/datum/act/timer)
 			D.holder = owner // ALLOW(ownership): a transient reference: the job is dropped when its owner is deleted, and the act is pooled and reset on release
-			call(owner, J.then)(D)
+			try
+				call(owner, then)(D)
+			catch(var/exception/e)
+				report_caught_exception(e, "job: then() [then] on [owner.type] threw; the job had finished")
+				faulted++
 			D.release()
+
+/// `J`'s step threw: the job is dropped (logged with the job and its owner), so one bad job never stops the rest.
+/// Returns the context line for the report.
+/datum/system/kernel_jobs/proc/job_fault(datum/kernel_job/J, datum/owner, exception/e)
+	faulted++
+	var/step = J.step
+	if(istype(J, /datum/kernel_job/cursor))
+		var/datum/kernel_job/cursor/C = J
+		step = C.slice
+	var/message = "job: step [step] on [owner?.type] threw after [J.steps] steps: [e] ([e?.file]:[e?.line]); the job is dropped, the other jobs run"
+	log_world(message)
+	if(!QDELETED(J))
+		job_remove(J)
+	dropped++
+	return message
 
 /datum/system/kernel_jobs/metrics()
 	. = ..()
@@ -177,3 +215,4 @@ CAPABILITIES(/datum/system/kernel_jobs)
 	.["started"] = started
 	.["finished"] = finished
 	.["dropped"] = dropped
+	.["faulted"] = faulted

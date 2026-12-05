@@ -27,12 +27,15 @@ use crate::{pat, pat_match};
 
 const DISPATCHER: &str = "code/library/capabilities/ui_actions.dm";
 const INTERFACES: &str = "tgui/packages/tgui/interfaces";
-const BASELINE: &str = "tools/ci/ui_actions_baseline.txt";
 const CAP_ROOT: &str = "/datum/capability";
 const CAPS_DIR: &str = "code/library/capabilities/";
 /// Framework types whose act_ procs every host inherits (the modal actions).
 const BUILTIN_HOSTS: [&str; 2] = ["/datum", "/atom"];
 const VALIDATORS: [&str; 7] = ["ui_number", "ui_text", "ui_choice", "ui_ref", "ui_token", "ui_member", "ui_bool"];
+
+/// Window actions the engine answers for every window: the layout toggle (code/library/ui/tgui/external.dm, tgui_act()) and a modal's
+/// open (OP_UI_MODAL_OPEN, code/engine/parts/inputs.dm), answer and close (OP_UI_MODAL_ANSWER / OP_UI_MODAL_CLOSE, tgui_act()).
+const ENGINE_ACTIONS: [&str; 4] = ["change_ui_state", "modal_open", "modal_answer", "modal_close"];
 
 const R_UNSENT: &str = "ui_unsent_param";
 const R_UNVALIDATED: &str = "ui_unvalidated_param";
@@ -54,11 +57,7 @@ static META: Meta = Meta {
         hidden: false,
     },
     scan: ScanKind::Tree,
-    policy: Policy::Sites {
-        baseline: BASELINE,
-        header: &["ui_actions_lint C1/C2 baseline (design review C1, C2); shrink-only, target 0"],
-        banned: &[R_PROBLEM],
-    },
+    policy: Policy::Hard,
     rules: &[
         RuleMeta {
             name: R_UNSENT,
@@ -540,7 +539,7 @@ struct PInfo {
 
 /// One dm file's contribution: hosts, the procs read by index, the identity hash of every proc
 /// (`names`: name hash and content hash, in file order), and the lines an `ALLOW(ui_actions)` keeps.
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct DmFacts {
     ids: Vec<(String, String)>,
     legacy: Vec<String>,
@@ -1018,6 +1017,55 @@ impl<'a> Analysis<'a> {
         problems
     }
 
+    /// The hard failures of the op path: an `act('x')` in a window's own sources that no `ui_act()` op of the window's holders, no act_
+    /// proc and no engine action answers. A window whose action set is open (it forwards, or an op answers every action) is not judged.
+    fn check_ops(&self, windows: &BTreeMap<String, crate::sem::ui_windows::WinModel>) -> Vec<(String, usize, String)> {
+        let mut problems = Vec::new();
+        let cap_names: HashSet<&String> = self.hosts.cap_acts.iter().flat_map(|(_, m)| m.keys.iter()).collect();
+        for (name, w) in windows {
+            if w.open.is_some() {
+                continue;
+            }
+            let ops = w.names();
+            let mut named: HashSet<String> = HashSet::new();
+            for h in &w.holders {
+                named.extend(self.hosts.actions_of(h).keys().cloned());
+            }
+            for b in BUILTIN_HOSTS {
+                if let Some(m) = self.hosts.acts.get(b) {
+                    named.extend(m.keys.iter().cloned());
+                }
+            }
+            for call in self.acts.for_interface(Some(name)) {
+                let raw = &call.raw_action;
+                if ops.contains(raw) || ENGINE_ACTIONS.contains(&raw.as_str()) {
+                    continue;
+                }
+                if let Some(k) = &call.nkey {
+                    if named.contains(k) || cap_names.contains(k) {
+                        continue;
+                    }
+                }
+                let mut known: Vec<&String> = ops.iter().collect();
+                known.sort();
+                let near = known.iter().find(|k| k.eq_ignore_ascii_case(raw) || k.replace('_', "") == raw.replace('_', "").to_lowercase());
+                problems.push((
+                    call.rel.clone(),
+                    call.line,
+                    format!(
+                        "act('{}'): no ui_act() op of window {} answers it ({}:{}){}",
+                        raw,
+                        name,
+                        w.rel,
+                        w.line,
+                        near.map(|n| format!("; did you mean '{}'?", n)).unwrap_or_default()
+                    ),
+                ));
+            }
+        }
+        problems
+    }
+
     /// The act_ procs a client can reach: on a UI host's lineage or below it (not legacy), and
     /// every capability's act_ procs.
     fn ui_procs(&self) -> Vec<usize> {
@@ -1214,7 +1262,7 @@ impl<'a> Analysis<'a> {
     }
 }
 
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct TsxFacts {
     calls: Vec<RawCall>,
 }
@@ -1229,12 +1277,12 @@ impl Lint for UiActions {
     fn scan_tree(&self, cx: &Cx, out: &mut Sink) {
         let files = cx.files();
         let dm: Vec<&SourceFile> = files.iter().copied().filter(|f| f.ext() == "dm").collect();
-        let Some(dispatcher) = cx.tree.get(DISPATCHER) else { return };
-        let norm = match normaliser_from(dispatcher.text()) {
+        // The act_ dispatcher is retired (window buttons are ui_act() ops); its key normalisation stays fixed for the act_ analysis below, which
+        // finds no act_ procs on master and fails any that come back through the legacy_forms ban.
+        let norm = match normaliser_from(DISPATCHER_FIXTURE) {
             Ok(n) => n,
             Err(msg) => {
                 out.note(msg.clone());
-                out.site_in_msg(R_PROBLEM, DISPATCHER, 1, msg);
                 return;
             }
         };
@@ -1279,7 +1327,9 @@ impl Lint for UiActions {
             }
         });
         c2_save(old_len, &c2);
-        let problems = an.check();
+        let mut problems = an.check();
+        let windows = crate::sem::ui_windows::windows(cx.tree, &crate::sem::decls::Decls::get(cx.tree));
+        problems.extend(an.check_ops(&windows));
         for (rel, line) in unsent {
             out.site_in(R_UNSENT, &rel, line);
         }
@@ -1300,11 +1350,11 @@ impl Lint for UiActions {
         Some(Parity {
             old: &["tools/ci/ui_actions_lint.py"],
             old_raw: &[],
-            blank: &[BASELINE],
+            blank: &[],
             parse: ParseKind::FileLine,
             update: Some(&["tools/ci/ui_actions_lint.py", "--update"]),
             seed: Some(&["tools/ci/ui_actions_lint.py", "--seed"]),
-            files: &[BASELINE],
+            files: &[],
             selftest: Some(&["tools/ci/ui_actions_lint.py", "--selftest"]),
         })
     }
@@ -1420,15 +1470,7 @@ fn selftest() -> Result<(), String> {
     let want: HashSet<String> = ["user", "src", "usr", "ui", "state", "holder"].iter().map(|s| s.to_string()).collect();
     ensure(norm.reserved == want, || format!("reserved {:?}", norm.reserved))?;
     ensure(normaliser_from("nothing here").is_err(), || "a dispatcher without the regexes must fail".to_string())?;
-    // The live dispatcher must still parse (lint/dispatcher parity), where the source is reachable.
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for cand in [std::path::PathBuf::from(DISPATCHER), manifest.join("../..").join(DISPATCHER)] {
-        if let Ok(text) = std::fs::read_to_string(&cand) {
-            let live = normaliser_from(&text)?;
-            ensure(live.key("bolt-toggle").as_deref() == Some("bolt_toggle"), || "the live ui_action_key() no longer matches".to_string())?;
-            break;
-        }
-    }
+
 
     let calls = tsx_calls(TSX_FIXTURE);
     let strs = |v: &[&str]| Some(v.iter().map(|s| s.to_string()).collect::<Vec<_>>());

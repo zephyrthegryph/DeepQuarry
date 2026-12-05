@@ -13,6 +13,7 @@
 //! `CellId` `Cables` uses, and a cable's reach (the cells its directions
 //! lead to, following DM's explicit z links) is computed here at bind.
 
+use crate::held::HeldRead;
 use byondapi::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::Dir;
@@ -21,8 +22,9 @@ use vg_core::slot::RawHandle;
 use vg_power::kind::{Cables, PowerNode};
 use vg_power::{Cable, PowerLedger};
 
+use crate::arg::{num, whole};
 use crate::entity;
-use crate::world::{list, num, whole, with_world};
+use crate::world::{list, with_world};
 
 /// Node kinds in the graph (an opaque tag `NetworkHost` stores per node;
 /// power does not read it back, only DM's own bookkeeping might).
@@ -92,7 +94,12 @@ fn reach(p: u32, d1: u8, d2: u8, up: u32, down: u32) -> Vec<(u32, u8)> {
 }
 
 fn cell(x: &ByondValue, y: &ByondValue, z: &ByondValue) -> Result<u32> {
-    Ok(pos(whole(x, "x")?, whole(y, "y")?, whole(z, "z")?))
+    let (x, y, z) = (whole(x, "x")?, whole(y, "y")?, whole(z, "z")?);
+    // A coordinate past its field would alias another turf, not fail.
+    if x > XY_MASK || y > XY_MASK || z >= 1 << (32 - 2 * XY_BITS) {
+        bail!("power cell ({x}, {y}, {z}) does not fit the packed turf key (x, y <= {XY_MASK})");
+    }
+    Ok(pos(x, y, z))
 }
 
 /// Binds (or rebinds) `entity`'s node as a cable piece: `shape` is
@@ -100,8 +107,8 @@ fn cell(x: &ByondValue, y: &ByondValue, z: &ByondValue) -> Result<u32> {
 /// cable has no component of its own). Returns the entity handle.
 #[auxmacros::bind("/proc/vg_power_bind_cable")]
 fn power_bind_cable(entity: ByondValue, shape: ByondValue) -> Result<ByondValue> {
-    let v = shape.get_list_values()?;
-    let [x, y, z, d1, d2, up, down, link] = v.as_slice() else {
+    let v = shape.held_list()?;
+    let [x, y, z, d1, d2, up, down, link] = &v[..] else {
         bail!("shape must be [x, y, z, d1, d2, up, down, link]");
     };
     let e = entity::bind_or_reuse(num(&entity)?)?;
@@ -129,8 +136,8 @@ fn power_bind_cable(entity: ByondValue, shape: ByondValue) -> Result<ByondValue>
 /// order.
 #[auxmacros::bind("/proc/vg_power_bind_cable_list")]
 fn power_bind_cable_list(entities: ByondValue, shapes: ByondValue) -> Result<ByondValue> {
-    let entities = entities.get_list_values()?;
-    let shapes = shapes.get_list_values()?;
+    let entities = entities.held_list()?;
+    let shapes = shapes.held_list()?;
     if shapes.len() != entities.len() * 8 {
         bail!("shapes must hold 8 values per entity");
     }
@@ -160,9 +167,7 @@ fn power_bind_cable_list(entities: ByondValue, shapes: ByondValue) -> Result<Byo
         })
         .map_err(|err| eyre!("{err}"))
     })?;
-    let list = ByondValue::new_list()?;
-    list.write_list(&handles)?;
-    Ok(list)
+    Ok(crate::held::hand_list(&handles)?)
 }
 
 /// Binds (or rebinds) `entity`'s node as a plain machine terminal at
@@ -195,8 +200,8 @@ fn power_bind_machine(
 /// Returns how many nodes were bound.
 #[auxmacros::bind("/proc/vg_power_bind_machine_list")]
 fn power_bind_machine_list(entities: ByondValue, coords: ByondValue) -> Result<ByondValue> {
-    let entities = entities.get_list_values()?;
-    let coords = coords.get_list_values()?;
+    let entities = entities.held_list()?;
+    let coords = coords.held_list()?;
     if coords.len() != entities.len() * 3 {
         bail!("coords must hold 3 values per entity");
     }
@@ -242,7 +247,7 @@ fn power_unbind_node(entity: ByondValue) -> Result<ByondValue> {
 #[auxmacros::bind("/proc/vg_power_unbind_node_list")]
 fn power_unbind_node_list(entities: ByondValue) -> Result<ByondValue> {
     let mut doomed = Vec::new();
-    for v in entities.get_list_values()? {
+    for v in entities.held_list()? {
         // Zero/null or bad handles are skipped (the rest still go).
         if let Ok(e) = num(&v).and_then(entity::decode) {
             doomed.push(e);

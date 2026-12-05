@@ -5,7 +5,7 @@
 // (emitter_step()): bursts of burst_shots shots burst_delay apart, then a random min_burst_delay..max_burst_delay pause. Steel sheets repair it,
 // an anomaly scanner switches it to anomalous particles, and a multitool picks the particle.
 //
-// SAFETY: the shot energy and the burst pattern are pinned in code/tests/unit_tests/dq_power_plants_behaviour.dm (emitter_*).
+// SAFETY: the shot energy and the burst pattern are pinned in code/tests/unit_tests/power_plants_behaviour.dm (emitter_*).
 
 MSG_DEF_SELF(emitter/unwelded, "It needs to be firmly secured to the floor first.")
 MSG_DEF_SELF(emitter/controls_locked, "The controls are locked!")
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	if(active == 1)
 		set_active(0)
 		balloon_alert_visible("turned off")
-		message_admins("Emitter turned off by [key_name(user, user?.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(user))]'>?</A>) in ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)",0,1)
+		message_admins("Emitter turned off by [key_name(user, user?.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(user)))]'>?</A>) in ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)",0,1)
 		log_game("EMITTER([x],[y],[z]) OFF by [key_name(user)]")
 		investigate_log("turned " + span_red("off") + " by [user?.key]","singulo")
 	else
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 		balloon_alert_visible("turned on")
 		shot_number = 0
 		fire_delay = get_initial_fire_delay()
-		message_admins("Emitter turned on by [key_name(user, user?.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(ref_token(user))]'>?</A>) in ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
+		message_admins("Emitter turned on by [key_name(user, user?.client)](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(user)))]'>?</A>) in ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 		log_game("EMITTER([x],[y],[z]) ON by [key_name(user)]")
 		investigate_log("turned " + span_green("on") + " by [user?.key]","singulo")
 
@@ -242,10 +242,10 @@ CAPABILITIES(/obj/machinery/power/emitter)
 
 /obj/machinery/power/emitter/atom_destruction(damage_flag)
 	if(power_region && avail(power_of(src).active))
-		visible_message(src, span_danger("\The [src] explodes violently!"), span_danger("You hear an explosion!"))
+		visible_message(src, span_danger("\The [src] explodes violently!"), span_danger("You hear an explosion!"), chat_type = MESSAGE_TYPE_WARNING)
 		explosion(get_turf(src), 1, 2, 4)
 	else
-		visible_message(span_danger("\The [src] crumples apart!"), span_warning("You hear metal collapsing."))
+		visible_message(span_danger("\The [src] crumples apart!"), span_warning("You hear metal collapsing."), chat_type = MESSAGE_TYPE_WARNING)
 	return ..()
 
 /obj/machinery/power/emitter/examine(mob/user)

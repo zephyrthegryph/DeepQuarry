@@ -15,10 +15,6 @@ Pipelines + Other Objects -> Pipe network
 	anchored = TRUE
 	var/nodealert = 0
 	var/power_rating //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
-	/// Bumped (rust_device_dirty()) when the device's Rust law changed for a reason that is no DM var of its own:
-	/// a port bound, a neighbour gone, power or a weld. A device's push_to_rust() reads it with the vars its law
-	/// is built from, so the push is one coalesced run per frame.
-	var/rust_device_rev = 0
 
 	layer = ATMOS_LAYER
 	plane = PLATING_PLANE
@@ -75,14 +71,14 @@ Pipelines + Other Objects -> Pipe network
 	var/atom/A = holder
 	if(istype(A) && cap_of(A, CAP_GAS_WATCH))
 		gas_watch_arm(A) // a gas_watch() follows its mixture
-	if(istype(A) && cap_of(A, CAP_GAS_LEVEL))
-		gas_level_rearm_all(A) // so does a gas_level()
+	if(istype(A) && cap_of(A, CAP_SENSED))
+		sensed_rearm_all(A) // and a sensed()
 
 /proc/atmos_air_assign(datum/holder, var_name, datum/gas_mixture/value)
 	var/datum/gas_mixture/old = holder.vars[var_name]
 	if(old == value)
 		return value
-	if(!value || !value.own_holder_ref || (value.own_holder_ref == own_key(holder) && value.own_slot == var_name) || !owner_of(value))
+	if(!value || !value.own_holder_ref || (value.own_holder_ref == SLOT(holder) && value.own_slot == var_name) || !owner_of(value))
 		return proto_set(holder, var_name, value)
 	proto_set(holder, var_name, null)
 	holder.vars[var_name] = value // ALLOW(api): a PROTO gas port naming the network-owned mixture (ownership.md §3, gas mixtures); proto_teardown leaves it to the network
@@ -112,7 +108,8 @@ Pipelines + Other Objects -> Pipe network
 		var/datum/material/material = engineered_material()
 		. += span_notice("Pressure construction: [material?.display_name || engineered_material_id]; exposed liner integrity [round(material_liner_integrity)]%.")
 
-/// A pipe device takes its colour (or none it cannot show) and sets up its connection directions.
+/// A pipe device takes its colour (or none it cannot show) and sets up its connection directions. Phase 0 (setup(early = TRUE)): the mapper's colour
+/// becomes pipe_color before /atom/Initialize() would apply it as an atom colour.
 /obj/machinery/atmospherics/proc/settle_pipe_color()
 	if(!pipe_color)
 		set_pipe_color(color)
@@ -329,7 +326,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 		var/datum/gas_mixture/env_air = loc.return_air()
 		pressures = int_air.return_pressure() - env_air.return_pressure()
 
-	act_message(user, null, MSG_SELF(span_userdanger("The pressure sends you flying!")), MSG_OTHERS(span_danger("%U% is sent flying by pressure!")))
+	act_message(user, null, MSG_SELF(span_userdanger("The pressure sends you flying!")), MSG_OTHERS(span_danger("%U% is sent flying by pressure!")), chat_type = MESSAGE_TYPE_WARNING)
 
 	// if get_dir(src, user) is not 0, target is the edge_target_turf on that dir
 	// otherwise, edge_target_turf uses a random cardinal direction
@@ -361,18 +358,22 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 
 
 
-/// The device's Rust law needs re-publishing (see rust_device_rev): push_to_rust() runs once this frame.
+/// The device's edge needs publishing again for a reason that is no DM var of its own (a port bound, a turf change):
+/// push_to_rust() runs once this frame, however many of these and of the vars it reads changed. The pipe neighbours are not marked
+/// by hand: the node relations are tracked and named in the device's rust_push(). What the Rust law reads is not pushed here: the
+/// settings are the component's own, and its running input follows the power switch and the machine's operability through
+/// pipe_device_port().
 /obj/machinery/atmospherics/proc/rust_device_dirty()
-	set_rust_device_rev(rust_device_rev + 1)
+	native_resync(src)
 
-/// A power-mode change re-derives the device law (a device that is off is unregistered).
-/obj/machinery/atmospherics/set_use_power(new_use_power)
-	. = ..()
-	if(.)
-		rust_device_dirty()
+/// What the device's Rust component takes as its running input changed (power, maintenance, emp, the power switch): it is pushed.
+/obj/machinery/atmospherics/proc/pipe_port_resync(datum/act/A)
+	rust_push_running()
 
-/// Losing or regaining power changes whether the device runs.
-/obj/machinery/atmospherics/power_change()
-	. = ..()
-	if(.)
-		rust_device_dirty()
+/// Pushes every input DM owns to the device's Rust component (a device with more than its running input overrides this).
+/obj/machinery/atmospherics/proc/rust_push_inputs()
+	rust_push_running()
+
+/// Pushes the device's running input to its Rust component (a device with a flow law there overrides this: push_running(<kind>_input_running())).
+/obj/machinery/atmospherics/proc/rust_push_running()
+	return

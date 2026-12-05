@@ -60,6 +60,6 @@ CAPABILITIES(/obj/item/batterer)
 		M.status_at_least(STAT_WEAKENED, rand(10,20))
 		if(prob(25))
 			M.status_at_least(STAT_STUNNED, rand(5,10))
-		to_chat(M, span_danger("You feel a tremendous, paralyzing wave flood your mind."))
+		to_chat(M, span_danger("You feel a tremendous, paralyzing wave flood your mind."), type = MESSAGE_TYPE_WARNING)
 	else
-		to_chat(M, span_danger("You feel a sudden, electric jolt travel through your head."))
+		to_chat(M, span_danger("You feel a sudden, electric jolt travel through your head."), type = MESSAGE_TYPE_WARNING)

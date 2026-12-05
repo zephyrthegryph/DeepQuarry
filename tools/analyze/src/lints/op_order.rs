@@ -19,7 +19,7 @@
 //! * `relative_priority`: a hand-written priority(above(...)) or priority(below(...)). Each one is a per-type patch for an order a bundle
 //!   should declare once (click_order()); the count is a ceiling that can only fall.
 //!
-//! Both are counted against ceilings in `tools/ci/op_order_baseline.txt` (`analyze baseline --update --lint op_order` lowers them).
+//! Both are hard bans (no baseline).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -37,13 +37,7 @@ static META: Meta = Meta {
     legacy: "",
     select: CODE_DM,
     scan: ScanKind::Both,
-    policy: Policy::Ceilings {
-        baseline: "tools/ci/op_order_baseline.txt",
-        header: &[
-            "op_order ceilings: `relative_priority` counts hand-written priority(above/below(...)), `unordered_clash` the ops a type composes that",
-            "answer one input at one tier with no order. Shrink-only: `analyze baseline --update --lint op_order` lowers them.",
-        ],
-    },
+    policy: Policy::Hard,
     rules: &[RuleMeta { name: "unordered_clash", hint: H_CLASH }, RuleMeta { name: "relative_priority", hint: H_REL }],
     allow: &["op_order"],
     lists: &[],
@@ -71,7 +65,7 @@ impl Lint for OpOrder {
 
     fn scan_tree(&self, cx: &Cx, out: &mut Sink) {
         let decls = Decls::get(cx.tree);
-        let model = Model::build(cx, &decls);
+        let model = Model::build(cx.tree, &decls);
         for m in decls.markers_named("CAPABILITIES") {
             if cx.exempt(&m.rel) || m.rel.starts_with("code/engine/_generated/") {
                 continue;
@@ -193,6 +187,77 @@ struct Composition {
     extends: Vec<(Vec<String>, Vec<String>)>,
     /// click_order(input, ranks...): the input, then each rank's patterns.
     chains: Vec<(String, Vec<Vec<String>>)>,
+    /// Every op's argument text as composed (constructor params substituted), bound or not: the window model reads its ui_act() parts
+    /// (crate::sem::ui_windows).
+    raw_ops: Vec<String>,
+}
+
+/// Each file's `entries()` bodies and global proc bodies (is entries, name, params, body), in file order, files with none left out:
+/// a function of its text, kept per file (`crate::incr`; reading and stripping every file took 1.5-1.9 s on one core per run).
+pub fn body_facts(tree: &crate::tree::Tree) -> std::sync::Arc<Vec<(String, Vec<(bool, String, Vec<String>, String)>)>> {
+    tree.memo("op_order/body-facts", || {
+        let files: Vec<&crate::tree::SourceFile> = tree.select(&CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
+        let per_file: Vec<Vec<(bool, String, Vec<String>, String)>> = crate::incr::facts("op-order-bodies", &files, |f| {
+            let mut found: Vec<(bool, String, Vec<String>, String)> = Vec::new();
+            let text = f.text();
+            if !text.contains("entries()") && !text.contains("/proc/") {
+                return found;
+            }
+            let stripped = strip_comments_keep_strings(text);
+            let mut cur: Option<(bool, String, Vec<String>)> = None;
+            let mut body = String::new();
+            let flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String, found: &mut Vec<(bool, String, Vec<String>, String)>| {
+                if let Some((is_entries, name, params)) = cur.take() {
+                    found.push((is_entries, name, params, std::mem::take(body)));
+                }
+                body.clear();
+            };
+            for line in stripped.split('\n') {
+                if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
+                    flush(&mut cur, &mut body, &mut found);
+                    if let Some(m) = crate::pat_match!(r"^(/datum/[\w/]+)/entries\(\)").captures(line) {
+                        cur = Some((true, m.s(1).to_string(), Vec::new()));
+                    } else if let Some(m) = crate::pat_match!(r"^/proc/(\w+)\(([^)]*)\)").captures(line) {
+                        let params = m
+                            .s(2)
+                            .split(',')
+                            .map(|p| p.split('=').next().unwrap_or("").trim().rsplit('/').next().unwrap_or("").to_string())
+                            .filter(|p| !p.is_empty())
+                            .collect();
+                        cur = Some((false, m.s(1).to_string(), params));
+                    }
+                    continue;
+                }
+                if cur.is_some() {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+            flush(&mut cur, &mut body, &mut found);
+            found
+        });
+        files.iter().zip(per_file).filter(|(_, f)| !f.is_empty()).map(|(f, p)| (f.rel.clone(), p)).collect()
+    })
+}
+
+/// The `op(...)` argument texts each CAPABILITIES block composes, its capabilities' and bundles' included (params substituted): (type,
+/// rel, line, op args).
+pub fn composed_ops(tree: &crate::tree::Tree, decls: &Decls) -> Vec<(String, String, u32, Vec<String>)> {
+    let model = Model::build(tree, decls);
+    let mut out = Vec::new();
+    for m in decls.markers_named("CAPABILITIES") {
+        if m.rel.starts_with("code/engine/_generated/") {
+            continue;
+        }
+        let Some(ty) = m.args.first() else { continue };
+        let mut comp = Composition::default();
+        let mut seen = HashSet::new();
+        for entry in m.args.iter().skip(1) {
+            model.expand(entry, "", &HashMap::new(), &mut comp, &mut seen, 0);
+        }
+        out.push((ty.trim().to_string(), m.rel.clone(), m.line, comp.raw_ops));
+    }
+    out
 }
 
 fn unquote(s: &str) -> Option<String> {
@@ -335,53 +400,20 @@ fn bind_args(params: &[(String, String)], args_text: &str) -> HashMap<String, St
 }
 
 impl Model {
-    fn build(cx: &Cx, decls: &Decls) -> Model {
+    fn build(tree: &crate::tree::Tree, decls: &Decls) -> Model {
         // entries() bodies by datum type, global proc bodies by name
         let mut entries: HashMap<String, String> = HashMap::new();
         let mut procs: HashMap<String, (Vec<String>, String)> = HashMap::new();
-        for f in cx.all_files() {
-            if f.rel.starts_with("code/engine/_generated/") {
-                continue;
-            }
-            let text = f.text();
-            if !text.contains("entries()") && !text.contains("/proc/") {
-                continue;
-            }
-            let stripped = strip_comments_keep_strings(text);
-            let mut cur: Option<(bool, String, Vec<String>)> = None;
-            let mut body = String::new();
-            let mut flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String| {
-                if let Some((is_entries, name, params)) = cur.take() {
-                    if is_entries {
-                        entries.insert(name, std::mem::take(body));
-                    } else {
-                        procs.insert(name, (params, std::mem::take(body)));
-                    }
-                }
-                body.clear();
-            };
-            for line in stripped.split('\n') {
-                if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
-                    flush(&mut cur, &mut body);
-                    if let Some(m) = crate::pat_match!(r"^(/datum/[\w/]+)/entries\(\)").captures(line) {
-                        cur = Some((true, m.s(1).to_string(), Vec::new()));
-                    } else if let Some(m) = crate::pat_match!(r"^/proc/(\w+)\(([^)]*)\)").captures(line) {
-                        let params = m
-                            .s(2)
-                            .split(',')
-                            .map(|p| p.split('=').next().unwrap_or("").trim().rsplit('/').next().unwrap_or("").to_string())
-                            .filter(|p| !p.is_empty())
-                            .collect();
-                        cur = Some((false, m.s(1).to_string(), params));
-                    }
-                    continue;
-                }
-                if cur.is_some() {
-                    body.push_str(line);
-                    body.push('\n');
+        // Each file's entries() and global proc bodies are a function of its text: kept per file (`crate::incr`; reading and stripping
+        // every file took 1.5-1.9 s on one core per run), folded in file order (a later definition of a name wins, as before).
+        for (_, found) in body_facts(tree).iter() {
+            for (is_entries, name, params, body) in found.iter().cloned() {
+                if is_entries {
+                    entries.insert(name, body);
+                } else {
+                    procs.insert(name, (params, body));
                 }
             }
-            flush(&mut cur, &mut body);
         }
         let mut caps = HashMap::new();
         for m in decls.markers.iter().filter(|m| m.name == "CAPABILITY_TYPE" || m.name == "CAPABILITY_DEF") {
@@ -437,6 +469,7 @@ impl Model {
         for (name, args) in calls(&text) {
             match name.as_str() {
                 "op" => {
+                    comp.raw_ops.push(args.clone());
                     if let Some(op) = self.parse_op(&args, prefix, 0) {
                         if !comp.ops.contains_key(&op.key) {
                             comp.order.push(op.key.clone());

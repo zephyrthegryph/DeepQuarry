@@ -31,6 +31,26 @@ impl Generator for UiTypes {
 
     fn generate(&self, _cx: &GenCx, _out: &mut GenOut) {}
 
+    /// The markers (schemas, blocks, bundles, capabilities), the text defines, the `entries()` and global proc bodies blocks compose
+    /// ops from; the model answers the var-named windows ([`Generator::lookup`]).
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        let all = crate::sem::ui_windows::text_defines(cx.tree);
+        let defines: BTreeMap<&String, &String> = all.iter().collect();
+        Some(
+            crate::incr::FoldInputs::new()
+                .key("markers", cx.decls().markers_key())
+                .value("text-defines", &defines)
+                .value("op-bodies", &*crate::lints::op_order::body_facts(cx.tree)),
+        )
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        match q {
+            [kind, owner, var] if kind == "window_var" => crate::incr::ser(&crate::sem::ui_windows::window_var_values(cx.tree, owner, var)).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     fn files(&self, cx: &GenCx, out: &mut GenOut) -> Vec<(String, String)> {
         // The schemas: (type, var) -> the schema expression as written.
         let mut schemas: BTreeMap<(String, String), String> = BTreeMap::new();
@@ -41,119 +61,77 @@ impl Generator for UiTypes {
                 }
             }
         }
-        // Entry procs (a global proc returning a list of entries): a CAPABILITIES entry `name()` stands for them.
-        let bundles: BTreeMap<String, Vec<String>> = cx.markers(crate::sem::decls::ENTRY_PROC).filter_map(|m| m.args.first().map(|n| (n.trim().to_string(), m.args[1..].to_vec()))).collect();
+        // Named shapes (`UI_SCHEMA(name, schema)`): a nested shape several windows share, written `name()` inside a ui_shape().
+        let mut named: BTreeMap<String, String> = BTreeMap::new();
+        for m in cx.markers("UI_SCHEMA") {
+            if let (Some(n), Some(sch)) = (m.args.first(), m.args.get(1)) {
+                named.insert(n.trim().to_string(), sch.trim().to_string());
+            }
+        }
+        NAMED.with(|cell| *cell.borrow_mut() = named.clone());
+        // The window model (crate::sem::ui_windows): each window's holders and the ui_act() ops they answer, capabilities and bundles included.
+        let t0 = std::time::Instant::now();
+        let model = crate::sem::ui_windows::windows_resolving(cx.tree, cx.decls(), &|owner, var| {
+            cx.ask::<Option<Vec<(String, String)>>>(&["window_var".to_string(), owner.to_string(), var.to_string()])
+        });
+        if hostio::var_os("UI_TRACE").is_some() {
+            eprintln!("ui_types: windows {:.1?}", t0.elapsed());
+        }
         let mut windows: BTreeMap<String, Window> = BTreeMap::new();
-        let mut empty: Vec<(String, u32, String, String)> = Vec::new();
-        for m in cx.markers("CAPABILITIES") {
-            let Some(owner) = m.args.first() else { continue };
-            let mut window_name: Option<String> = None;
-            let mut forwards = false;
-            let mut fields: Vec<(String, Option<String>)> = Vec::new();
-            let mut acts: Vec<Act> = Vec::new();
-            let mut list: Vec<String> = Vec::new();
-            expand_bundles(&m.args[1..], &bundles, &mut list, 0);
-            for raw in list.iter() {
-                let entry = clean(raw);
-                let Some((fname, body)) = call_of(&entry) else { continue };
-                match fname {
-                    "interface" => {
-                        let parts = split_top(body);
-                        // A window named by a var of the host (window_var =, each subtype its own) has no name to type here.
-                        if let Some(first) = parts.first().filter(|f| f.trim().starts_with('"')) {
-                            window_name = Some(first.trim().trim_matches('"').to_string());
-                        }
-                        forwards = parts.iter().skip(1).any(|p| p.trim_start().starts_with("forwards"));
+        for (name, wm) in &model {
+            let mut w = Window { owner: wm.owner.clone(), rel: wm.rel.clone(), line: wm.line, fields: Vec::new(), acts: Vec::new(), open: wm.open.clone() };
+            for (owner, body) in &wm.shapes {
+                for part in split_top(body) {
+                    let (fname, explicit) = if let Some((n, schema)) = part.split_once('=').filter(|(n, _)| is_ident(n.trim())) {
+                        (n.trim().to_string(), Some(schema.trim().to_string()))
+                    } else if is_ident(part.trim()) {
+                        (part.trim().to_string(), None)
+                    } else {
+                        continue;
+                    };
+                    if w.fields.iter().any(|f| f.name == fname) {
+                        continue;
                     }
-                    "ui_shape" => {
-                        for part in split_top(body) {
-                            if let Some((name, schema)) = part.split_once('=').filter(|(n, _)| is_ident(n.trim())) {
-                                fields.push((name.trim().to_string(), Some(schema.trim().to_string())));
-                            } else if is_ident(part.trim()) {
-                                fields.push((part.trim().to_string(), None));
-                            }
-                        }
+                    let schema = explicit.or_else(|| schemas.get(&(owner.clone(), fname.clone())).cloned());
+                    if schema.is_none() {
+                        out.diag(&wm.rel, wm.line, format!("ui_shape({}) of {}: `{}` has no schema (TRACKED_SCHEMA or SCHEMA) to type it from", fname, owner, fname));
                     }
-                    "op" => {
-                        let parts = split_top(body);
-                        let Some(key) = parts.first().map(|k| k.trim().trim_matches('"').to_string()) else { continue };
-                        for p in parts.iter().skip(1) {
-                            if let Some(act) = ui_act_of(p, &key) {
-                                acts.push(act);
-                            }
-                        }
-                    }
-                    _ => {}
+                    w.fields.push(Field { name: fname, schema });
                 }
             }
-            let Some(name) = window_name else { continue };
-            if fields.is_empty() && acts.is_empty() {
-                // A window that forwards its buttons and declares nothing of its own (the sleeper console) shows its target's window, typed there.
-                if forwards {
-                    continue;
-                }
-                // A subtype that declares an inherited window again (its own tgui state) is typed where the window's buttons are; judged after
-                // every block is read.
-                empty.push((m.rel.clone(), m.line, name, owner.clone()));
-                continue;
+            for (owner, rel, line) in &wm.unshaped {
+                out.diag(rel, *line, format!("interface(\"{}\") of {}: declare ui_shape(...) on this host too (every host of a window states the data it sends)", name, owner));
             }
-            let w = windows.entry(name.clone()).or_insert_with(|| Window { owner: owner.clone(), rel: m.rel.clone(), line: m.line, fields: Vec::new(), acts: Vec::new() });
-            for (fname, explicit) in fields {
-                if w.fields.iter().any(|f| f.name == fname) {
-                    continue;
-                }
-                let schema = explicit.or_else(|| schemas.get(&(owner.clone(), fname.clone())).cloned());
-                if schema.is_none() {
-                    out.diag(&m.rel, m.line, format!("ui_shape({}) of {}: `{}` has no schema (TRACKED_SCHEMA or SCHEMA) to type it from", fname, owner, fname));
-                }
-                w.fields.push(Field { name: fname, schema });
-            }
-            for act in acts {
-                if w.acts.iter().any(|a| a.name == act.name) {
-                    continue;
+            for wa in &wm.acts {
+                let Some(mut act) = ui_act_of(&wa.part, &wa.name) else { continue };
+                act.name = wa.name.clone();
+                for arg in &mut act.args {
+                    if let Some(from) = arg.from.clone() {
+                        arg.schema = schemas.get(&(wa.owner.clone(), from.clone())).cloned();
+                        if arg.schema.is_none() {
+                            out.diag(&wa.rel, wa.line, format!("arg(\"{}\", from = nameof({})) of {}: `{}` has no schema", arg.name, from, wa.owner, from));
+                        }
+                    }
                 }
                 w.acts.push(act);
             }
-            // Resolve each action argument's `from = nameof(v)` against the owner's schemas.
-            for act in &mut w.acts {
-                for arg in &mut act.args {
-                    if let Some(from) = arg.from.clone() {
-                        arg.schema = schemas.get(&(owner.clone(), from.clone())).cloned();
-                        if arg.schema.is_none() {
-                            out.diag(&m.rel, m.line, format!("arg(\"{}\", from = nameof({})) of {}: `{}` has no schema", arg.name, from, owner, from));
-                        }
-                    }
-                }
-            }
+            windows.insert(name.clone(), w);
         }
-        for (rel, line, name, owner) in empty {
-            if !windows.contains_key(&name) {
-                out.diag(&rel, line, format!("interface(\"{}\") of {} declares no ui_shape() and no ui_act() op: nothing to type", name, owner));
-            }
+        if hostio::var_os("UI_TRACE").is_some() {
+            eprintln!("ui_types: window table {:.1?}", t0.elapsed());
         }
         let mut files = Vec::new();
+        if !named.is_empty() {
+            let mut t = String::from("// GENERATED by tools/analyze: `analyze gen ui_types`. The named shapes (UI_SCHEMA) windows share; not committed.\n\n");
+            for (n, sch) in &named {
+                t.push_str(&format!("/** {} */\nexport type {} = {};\n\n", n, pascal(n), ts_type(sch)));
+            }
+            files.push((format!("{}/_schemas.d.ts", UI_TYPES_OUT), t));
+        }
         for (name, w) in &windows {
             files.push((format!("{}/{}.d.ts", UI_TYPES_OUT, name), render_window(name, w)));
         }
         files
-    }
-}
-
-/// The entries with each `name()` of an entry proc replaced by the proc's entries (nested ones too).
-fn expand_bundles(entries: &[String], bundles: &BTreeMap<String, Vec<String>>, out: &mut Vec<String>, depth: usize) {
-    for raw in entries {
-        let entry = clean(raw);
-        if depth < 8 {
-            if let Some((name, body)) = call_of(&entry) {
-                if body.trim().is_empty() {
-                    if let Some(inner) = bundles.get(name) {
-                        expand_bundles(inner, bundles, out, depth + 1);
-                        continue;
-                    }
-                }
-            }
-        }
-        out.push(raw.clone());
     }
 }
 
@@ -179,9 +157,39 @@ struct Window {
     line: u32,
     fields: Vec<Field>,
     acts: Vec<Act>,
+    /// Why the window's action set is not known from the declarations (it forwards, or an op answers every action).
+    open: Option<String>,
+}
+
+thread_local! {
+    /// The UI_SCHEMA shapes of the run, by name (set by `files()` before any type is rendered).
+    static NAMED: std::cell::RefCell<BTreeMap<String, String>> = std::cell::RefCell::new(BTreeMap::new());
+    /// The named shapes the type being rendered refers to (its imports).
+    static USED: std::cell::RefCell<std::collections::BTreeSet<String>> = std::cell::RefCell::new(std::collections::BTreeSet::new());
+}
+
+/// `diagnosis_report` -> `DiagnosisReport`.
+fn pascal(n: &str) -> String {
+    n.split('_').filter(|p| !p.is_empty()).map(|p| {
+        let mut c = p.chars();
+        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    }).collect()
 }
 
 fn render_window(name: &str, w: &Window) -> String {
+    USED.with(|u| u.borrow_mut().clear());
+    let body = render_window_body(name, w);
+    let used: Vec<String> = USED.with(|u| u.borrow().iter().cloned().collect());
+    if used.is_empty() {
+        return body;
+    }
+    // The header's two comment lines, then the imports of the named shapes the window uses.
+    let mut lines = body.splitn(3, '\n');
+    let (a, b, rest) = (lines.next().unwrap_or(""), lines.next().unwrap_or(""), lines.next().unwrap_or(""));
+    format!("{}\n{}\nimport type {{ {} }} from './_schemas';\n{}", a, b, used.join(", "), rest)
+}
+
+fn render_window_body(name: &str, w: &Window) -> String {
     let mut s = String::new();
     s.push_str("// GENERATED by tools/analyze: `analyze gen ui_types`. Do not edit by hand; edit the declarations it reads.\n");
     s.push_str(&format!("// Window {}: the ui_shape() and ui_act() ops of {} ({}:{}); not committed: every build regenerates it (`analyze gen`).\n\n", name, w.owner, w.rel, w.line));
@@ -197,6 +205,10 @@ fn render_window(name: &str, w: &Window) -> String {
     }
     s.push_str("};\n\n");
     s.push_str(&format!("export type {}Actions = {{\n", name));
+    if let Some(why) = &w.open {
+        s.push_str(&format!("  /** Open action set: {} */\n", why));
+        s.push_str("  [action: string]: Record<string, unknown>;\n");
+    }
     for a in &w.acts {
         if a.args.is_empty() {
             s.push_str(&format!("  {}: Record<string, never>;\n", quote_key(&a.name)));
@@ -207,7 +219,7 @@ fn render_window(name: &str, w: &Window) -> String {
             match &arg.schema {
                 Some(schema) => {
                     s.push_str(&format!("    /** {} */\n", describe(schema)));
-                    s.push_str(&format!("    {}: {};\n", arg.name, ts_type(schema)));
+                    s.push_str(&format!("    {}: {};\n", arg.name, boundary_type(&ts_type(schema))));
                 }
                 None => s.push_str(&format!("    {}: unknown;\n", arg.name)),
             }
@@ -218,6 +230,16 @@ fn render_window(name: &str, w: &Window) -> String {
     s
 }
 
+/// An action argument's type as the boundary takes it: schema_check() turns a number sent for a text arg into its text and a text sent for
+/// a number into the number (code/engine/declare/schema.dm), json_decode() makes true/false 1/0, and a null is an absent value.
+fn boundary_type(t: &str) -> String {
+    match t {
+        "string" | "number" => "string | number | boolean | null".to_string(),
+        "boolean" => "boolean | number | null".to_string(),
+        _ => format!("{} | null", t),
+    }
+}
+
 fn quote_key(k: &str) -> String {
     if is_ident(k) {
         k.to_string()
@@ -226,11 +248,6 @@ fn quote_key(k: &str) -> String {
     }
 }
 
-/// A marker argument as one line: the backslash that continued the previous line and the line breaks inside it are not part of the expression.
-fn clean(s: &str) -> String {
-    let joined: String = s.chars().map(|c| if c == '\\' { ' ' } else { c }).collect();
-    joined.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// The `ui_act(...)` an op part is, if it is one: the window action's name (the first argument when it is text, else the op key) and its args.
 fn ui_act_of(part: &str, key: &str) -> Option<Act> {
@@ -415,8 +432,34 @@ fn ts_type(expr: &str) -> String {
             (Some(_), Some(v)) => format!("Record<string, {}>", ts_type(v)),
             _ => "Record<string, unknown>".into(),
         },
-        "row" => "Record<string, unknown>".into(),
-        _ => "unknown".into(),
+        // row(name = schema, ...): an object with those fields; row() with no fields is any object.
+        "row" => {
+            let fields: Vec<String> = args
+                .iter()
+                .filter_map(|a| a.split_once('=').filter(|(n, _)| is_ident(n.trim())).map(|(n, v)| format!("{}: {}", n.trim(), ts_type(v.trim()))))
+                .collect();
+            if fields.is_empty() {
+                "Record<string, unknown>".into()
+            } else {
+                format!("{{ {} }}", fields.join("; "))
+            }
+        }
+        // nullable(schema): the field may be null (an optional block of the window's data).
+        "nullable" => match args.first() {
+            Some(inner) => format!("{} | null", paren_union(&ts_type(inner))),
+            None => "unknown".into(),
+        },
+        // one_of(a, b, ...): any of the schemas (a recipe or a group of recipes).
+        "one_of" if !args.is_empty() => args.iter().map(|a| paren_union(&ts_type(a))).collect::<Vec<_>>().join(" | "),
+        // A named shape (UI_SCHEMA): its exported type, by name (generated/_schemas.d.ts), so a shape may name itself (a tree).
+        other => {
+            if args.is_empty() && NAMED.with(|cell| cell.borrow().contains_key(other)) {
+                USED.with(|u| u.borrow_mut().insert(pascal(other)));
+                pascal(other)
+            } else {
+                "unknown".into()
+            }
+        }
     }
 }
 
@@ -452,6 +495,9 @@ mod tests {
         assert_eq!(ts_type("enum(list(\"off\", \"on\"))"), "'off' | 'on'");
         assert_eq!(ts_type("list_of(int(0, 3))"), "number[]");
         assert_eq!(ts_type("schema_text(8)"), "string");
+        assert_eq!(ts_type("list_of(row(name = schema_text(), n = int()))"), "{ name: string; n: number }[]");
+        assert_eq!(ts_type("row()"), "Record<string, unknown>");
+        assert_eq!(ts_type("nullable(row(name = schema_text()))"), "{ name: string } | null");
     }
 
     #[test]

@@ -132,6 +132,8 @@ GLOBAL_ALIST_INIT(logtype_to_string, alist(
 // HREF categories
 #define LOG_CATEGORY_HREF "href"
 #define LOG_CATEGORY_HREF_TGUI "href-tgui"
+/// What the tgui pages themselves report (errors, breadcrumbs), and the server-side page lifecycle beside them: tgui.log.
+#define LOG_CATEGORY_TGUI_CLIENT "tgui"
 
 // PDA categories
 #define LOG_CATEGORY_PDA "pda"
@@ -155,6 +157,7 @@ GLOBAL_ALIST_INIT(logtype_to_string, alist(
 #define SEND_TEXT(target, text) DIRECT_OUTPUT(target, text)
 #define WRITE_FILE(file, text) DIRECT_OUTPUT(file, text)
 #define READ_FILE(file, text) DIRECT_INPUT(file, text)
-//This is an external call, "true" and "false" are how rust parses out booleans
-#define WRITE_LOG(log, text) rustg_log_write(log, text, "true")
-#define WRITE_LOG_NO_FORMAT(log, text) rustg_log_write(log, text, "false")
+/// Appends a timestamped line to a log file through the async writer (code/host/helpers/logging/async_log.dm).
+#define WRITE_LOG(log, text) log_file_append(log, text, TRUE)
+/// Appends `text` to a log file exactly as given (the caller ends the line).
+#define WRITE_LOG_NO_FORMAT(log, text) log_file_append(log, text, FALSE)

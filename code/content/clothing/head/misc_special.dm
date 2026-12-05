@@ -20,7 +20,6 @@ MATERIAL_MIX(/obj/item/clothing/head/welding, list(MAT_STEEL = 3000, MAT_GLASS =
 	icon_state = "welding"
 	item_state_slots = list(slot_r_hand_str = "welding", slot_l_hand_str = "welding")
 	var/up = 0
-	armor_spec = "melee=10"
 	w_class = ITEMSIZE_NORMAL
 	var/base_state
 	flash_protection = FLASH_PROTECTION_MAJOR
@@ -29,12 +28,13 @@ MATERIAL_MIX(/obj/item/clothing/head/welding, list(MAT_STEEL = 3000, MAT_GLASS =
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/head/welding)
+	configure(atom_rules(armor_spec = "melee=10"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/flip_welding_mask)))
 	configure(item_worn(hides = (HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE), covers = HEAD|FACE|EYES))
 	configure(item_protection(siemens = 0.9))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HELM, pickup = SFX_ITEMS_PICKUP_HELM))
 	op("welding_mask_flip_self", in_hand(), label("Flip"), then(PROC_REF(welding_mask_flip_self)))
-	op("head_welding_toggle_verb", menu(), label("Adjust welding mask"), needs(carried()), then(PROC_REF(head_welding_toggle_verb_op)))
+	op("head_welding_toggle_verb", inputs(hand(), menu(button = "Adjust welding mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust welding mask"), when(carried()), then(PROC_REF(head_welding_toggle_verb_op)))
 
 /// The head_welding_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/head/welding/proc/head_welding_toggle_verb_op(datum/act/op/A)
@@ -275,8 +275,8 @@ CAPABILITIES(/obj/item/clothing/head/psy_crown)
 /obj/item/clothing/head/psy_crown/proc/activate_ability(mob/living/wearer)
 	COOLDOWN_START(src, cooldown, cooldown_duration)
 	if(flavor_activate)
-		to_chat(wearer, flavor_activate)
-	to_chat(wearer, span_danger("The inside of your head hurts..."))
+		to_chat(wearer, flavor_activate, type = MESSAGE_TYPE_WARNING)
+	to_chat(wearer, span_danger("The inside of your head hurts..."), type = MESSAGE_TYPE_WARNING)
 	wearer.injure(INJURY_NEURAL, brainloss_cost, null, src)
 
 /obj/item/clothing/head/psy_crown/equipped(mob/living/carbon/human/user)
@@ -343,9 +343,9 @@ CAPABILITIES(/obj/item/clothing/head/psy_crown)
 	icon_state = "cone"
 	item_state = "cone"
 	w_class = ITEMSIZE_SMALL
-	armor_spec = "melee=5"
 
 CAPABILITIES(/obj/item/clothing/head/cone)
+	configure(atom_rules(armor_spec = "melee=5"))
 	configure(movable_motion(throw_range = 5, throw_speed = 2))
 	configure(item_worn(covers = HEAD))
 	configure(item_thrown(force = 3))

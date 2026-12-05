@@ -1,0 +1,185 @@
+{
+	"title": "Atom flags",
+	"flags": [
+		{
+			"name": "Opaque",
+			"bit": 1,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Airtight",
+			"bit": 2,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Anchored",
+			"bit": 4,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Flammable",
+			"bit": 8,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Conductive",
+			"bit": 16,
+			"checked": false,
+			"editable": false
+		},
+		{
+			"name": "Heavy",
+			"bit": 32,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Fragile",
+			"bit": 64,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Sharp",
+			"bit": 128,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Hot",
+			"bit": 256,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Cold",
+			"bit": 512,
+			"checked": true,
+			"editable": false
+		},
+		{
+			"name": "Radioactive",
+			"bit": 1024,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Slippery",
+			"bit": 2048,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Magnetic",
+			"bit": 4096,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Sticky",
+			"bit": 8192,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Explosive",
+			"bit": 16384,
+			"checked": false,
+			"editable": false
+		},
+		{
+			"name": "Toxic",
+			"bit": 32768,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Opaque 16",
+			"bit": 65536,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Airtight 17",
+			"bit": 131072,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Anchored 18",
+			"bit": 262144,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Flammable 19",
+			"bit": 524288,
+			"checked": false,
+			"editable": false
+		},
+		{
+			"name": "Conductive 20",
+			"bit": 1048576,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Heavy 21",
+			"bit": 2097152,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Fragile 22",
+			"bit": 4194304,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Sharp 23",
+			"bit": 8388608,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Hot 24",
+			"bit": 16777216,
+			"checked": true,
+			"editable": false
+		},
+		{
+			"name": "Cold 25",
+			"bit": 33554432,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Radioactive 26",
+			"bit": 67108864,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Slippery 27",
+			"bit": 134217728,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Magnetic 28",
+			"bit": 268435456,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Sticky 29",
+			"bit": 536870912,
+			"checked": false,
+			"editable": false
+		}
+	]
+}

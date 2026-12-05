@@ -7,9 +7,9 @@
 	item_state = "electronic"
 	MATERIAL_BULK(MAT_STEEL, 150)
 
-	/// Scanned atom handle (ref_token) -> the invisibility it had before the scan.
+	/// Scanned atom handle text -> the invisibility it had before the scan.
 	var/list/scanned
-	/// Scanned atom handle (ref_token) -> the alpha it had before the scan.
+	/// Scanned atom handle text -> the alpha it had before the scan.
 	var/list/stored_alpha
 	var/list/reset_objects
 
@@ -41,23 +41,23 @@ CAPABILITIES(/obj/item/uv_light)
 /obj/item/uv_light/proc/clear_last_scan()
 	if(length(scanned))
 		for(var/object_handle in scanned)
-			var/atom/O = resolve_token(object_handle) // a deleted atom stops resolving
+			var/atom/O = handle_get(object_handle) // a deleted atom stops resolving
 			if(!O)
 				continue
 			O.set_invisibility(LAZYACCESS(scanned, object_handle))
-			if(dq_get_fluorescent(O) == 2) dq_set_fluorescent(O, 1)
+			if(get_fluorescent(O) == 2) assign_fluorescent(O, 1)
 		clear_scanned()
 	if(length(stored_alpha))
 		for(var/object_handle in stored_alpha)
-			var/atom/O = resolve_token(object_handle)
+			var/atom/O = handle_get(object_handle)
 			if(!O)
 				continue
 			O.set_alpha(LAZYACCESS(stored_alpha, object_handle))
-			if(dq_get_fluorescent(O) == 2) dq_set_fluorescent(O, 1)
+			if(get_fluorescent(O) == 2) assign_fluorescent(O, 1)
 		LAZYCLEARLIST(stored_alpha)
 	if(length(reset_objects))
 		for(var/obj/item/I in reset_objects)
-			if(dq_get_fluorescent(I) == 2) dq_set_fluorescent(I, 1)
+			if(get_fluorescent(I) == 2) assign_fluorescent(I, 1)
 		rel_clear(src, nameof(reset_objects))
 
 /obj/item/uv_light/proc/uv_light_step(datum/act/timer/tick)
@@ -70,14 +70,14 @@ CAPABILITIES(/obj/item/uv_light)
 		for(var/turf/T in range(range, origin))
 			var/use_alpha = 255 - (step_alpha * get_dist(origin, T))
 			for(var/atom/A in contents_of(T))
-				if(dq_get_fluorescent(A) == 1)
-					dq_set_fluorescent(A, 2) //To prevent light crosstalk.
+				if(get_fluorescent(A) == 1)
+					assign_fluorescent(A, 2) //To prevent light crosstalk.
 					if(A.invisibility)
-						set_scanned_at(ref_token(A), A.invisibility)
+						set_scanned_at("[handle_text(handle_of(A))]", A.invisibility)
 						A.set_invisibility(INVISIBILITY_NONE)
-						LAZYSET(stored_alpha, ref_token(A), A.alpha)
+						LAZYSET(stored_alpha, "[handle_text(handle_of(A))]", A.alpha)
 						A.set_alpha(use_alpha)
 					if(istype(A, /obj/item))
 						var/obj/item/O = A
-						if(dq_get_was_bloodied(O))
+						if(get_was_bloodied(O))
 							rel_add(src, nameof(reset_objects), O) // its look draws the glow while the light scans it (fluorescent 2): /obj/item/draw()

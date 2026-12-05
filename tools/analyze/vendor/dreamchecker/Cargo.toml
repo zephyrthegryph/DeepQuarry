@@ -1,0 +1,19 @@
+[package]
+name = "dreamchecker"
+version = "1.11.0"
+authors = ["Tad Hardesty <tad@platymuus.com>"]
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Output and environment per request (dmbc daemon hosting): hostio/src/lib.rs.
+hostio = { path = "../../hostio" }
+dreammaker = { path = "../dreammaker" }
+# The compiler front end's typed statements, which the native checker (src/native) reads.
+dm-syntax = { path = "../../../dmb/crates/dm-syntax" }
+foldhash = "0.2.0"
+# The per-proc results (src/native/facts.rs) encode, so they can be kept between runs.
+serde = { version = "1", features = ["derive"] }

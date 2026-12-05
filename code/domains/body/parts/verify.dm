@@ -13,7 +13,7 @@
 	var/list/tree = list()
 	var/obj/item/organ/root = M.slot_item(SLOT_ID_PART_ROOT)
 	if(root)
-		tree = dq_part_subtree(root)
+		tree = part_subtree(root)
 	else
 		for(var/obj/item/organ/O in M.slot_contents(SLOT_ID_BODY))
 			tree += O
@@ -37,7 +37,7 @@
 				. += "organ_in([part.organ_tag]) is [M.organ_in(part.organ_tag)], not [part]"
 		var/obj/item/organ/external/E = part
 		if(istype(E))
-			. += dq_verify_limb_links(E)
+			. += verify_limb_links(E)
 
 	// Nothing else is cached.
 	for(var/obj/item/organ/O as anything in M.organs)
@@ -51,11 +51,12 @@
 			. += "organs_by_name\[[tag]] holds [M.organs_by_name[tag]], which is not in the tree"
 
 	// Located afflictions sit on attached parts.
-	for(var/location in M.body.afflictions_by_location)
+	for(var/location_slot in M.body.afflictions_by_location)
+		var/datum/location = slot_datum(location_slot)
 		var/obj/item/organ/O = location
 		if(istype(O) && !(O in tree))
 			. += "an affliction on [O] ([O.type]) is in [M]'s body, but [O] is not attached"
-		for(var/datum/affliction/A as anything in M.body.afflictions_by_location[location])
+		for(var/datum/affliction/A as anything in slot_datums(M.body.afflictions_by_location[location_slot]))
 			if(A.location != location || A.owner != M)
 				. += "[A.type] is indexed on [location] but sits on [A.location] owned by [A.owner]"
 
@@ -65,7 +66,7 @@
 			. += "[part] ([part.type]) is in nullspace"
 
 /// The faults in one limb's tree caches against its slots.
-/proc/dq_verify_limb_links(obj/item/organ/external/E)
+/proc/verify_limb_links(obj/item/organ/external/E)
 	. = list()
 	var/list/kids = E.slot_contents(SLOT_ID_PART_CHILD)
 	var/list/inner = E.slot_contents(SLOT_ID_PART_ORGANS)
@@ -82,7 +83,7 @@
 /// afflictions ride it detached.
 /proc/verify_detached_part(obj/item/organ/part)
 	. = list()
-	for(var/obj/item/organ/O as anything in dq_part_subtree(part))
+	for(var/obj/item/organ/O as anything in part_subtree(part))
 		if(O.owner)
 			. += "[O] ([O.type]) is detached but owned by [O.owner]"
 		for(var/datum/affliction/A as anything in O.detached_afflictions)

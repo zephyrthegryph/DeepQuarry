@@ -163,7 +163,7 @@ pub fn lower_frontend_completed_input_on_execution<
         policy.current_local_inputs(
             frontend,
             startup.map_or(frontend.snapshot.tree.symbols(), |startup| {
-                startup.plan().symbols.as_ref()
+                startup.symbols().as_ref()
             }),
         )
     });

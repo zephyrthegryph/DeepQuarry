@@ -13,7 +13,7 @@
 //
 // Called from /obj/item/organ/process() after handle_germ_effects().
 
-/obj/item/organ/proc/dq_bridge_germ_to_condition()
+/obj/item/organ/proc/bridge_germ_to_condition()
 	if(!owner || !ishuman(owner))
 		return
 	if(is_robotic())

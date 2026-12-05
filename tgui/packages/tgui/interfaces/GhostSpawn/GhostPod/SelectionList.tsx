@@ -2,17 +2,21 @@ import { useEffect, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Button, Input, Section, Stack } from 'tgui-core/components';
 import { createSearch } from 'tgui-core/string';
-
+import { EmptyState } from '../../common/EmptyState';
+import type {
+  GhostSpawnActions,
+  GhostSpawnData,
+} from '../../generated/GhostSpawn';
 import type { PodData } from '../types';
 
 export const SelectionList = (props: {
   allPods: PodData[];
   userZ: number;
   selectedType: string;
-  selectedPod: string;
-  onSelectedPod: React.Dispatch<React.SetStateAction<string>>;
+  selectedPod: number | null;
+  onSelectedPod: React.Dispatch<React.SetStateAction<number | null>>;
 }) => {
-  const { act } = useBackend();
+  const { act } = useBackend<GhostSpawnData, GhostSpawnActions>();
   const { allPods, userZ, selectedType, selectedPod, onSelectedPod } = props;
 
   const [searchText, setSearchText] = useState<string>('');
@@ -82,6 +86,9 @@ export const SelectionList = (props: {
         <Stack.Item grow>
           <Section fill scrollable>
             <Stack vertical fill>
+              {!filtered?.length && (
+                <EmptyState>No pods of this type are active.</EmptyState>
+              )}
               {!!filtered &&
                 filtered.map((our_pod) => (
                   <Stack.Item key={our_pod.ref}>

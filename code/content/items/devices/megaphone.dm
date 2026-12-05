@@ -11,24 +11,21 @@
 
 TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!", "I'M A TERRORIST!", "ALL SECURITY TO SHOOT ME ON SIGHT!", "I HAVE A BOMB!", "CAPTAIN IS A COMDOM!", "GLORY TO ALMACH!"))
 
-/obj/item/megaphone/proc/can_broadcast(mob/living/user)
-	if(user.client)
-		if(user.client.prefs.muted & MUTE_IC)
-			to_chat(user, span_warning("You cannot speak in IC (muted)."))
-			return FALSE
+/// Why `user` cannot shout through the megaphone now, or null when they can. It never prints: shout_entered() shows the reason once.
+/obj/item/megaphone/proc/broadcast_refusal(mob/living/user)
+	if(user.client?.prefs.muted & MUTE_IC)
+		return "You cannot speak in IC (muted)."
 	if(!(ishuman(user) || HAS_SYNTHETIC_BIOLOGY(user)))
-		to_chat(user, span_warning("You don't know how to use this!"))
-		return FALSE
+		return "You don't know how to use this!"
 	if(user.has_status(STAT_MUTED))
-		return FALSE
+		return "You can't speak!"
 	if(!COOLDOWN_FINISHED(src, spamcheck))
-		to_chat(user, span_warning("[src] needs to recharge!"))
-		return FALSE
+		return "[src] needs to recharge!"
 	if(loc != user)
-		return FALSE
+		return "You need to hold [src] to use it."
 	if(user.stat != CONSCIOUS)
-		return FALSE
-	return TRUE
+		return "You can't use [src] right now."
+	return null
 
 /obj/item/megaphone/proc/do_broadcast(mob/living/user, message)
 	if(emagged)
@@ -48,7 +45,9 @@ TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!"
 		return OP_OK
 	var/message = capitalize(A.answer.value)
 
-	if(!can_broadcast(user))
+	var/refusal = broadcast_refusal(user)
+	if(refusal)
+		to_chat(user, span_warning(refusal))
 		return OP_OK
 
 	COOLDOWN_START(src, spamcheck, 2 SECONDS)
@@ -76,9 +75,9 @@ CAPABILITIES(/obj/item/megaphone)
 	var/broadcast_font = "verdana"
 	var/broadcast_size = 3
 	var/broadcast_color = "#000000" //Black by default.
-	var/list/volume_options = list(2, 3, 4) // ALLOW(instance_list): d: replaced per instance at runtime (1 assignments)
-	var/list/font_options = list("times new roman", "times", "verdana", "sans-serif", "serif", "georgia") // ALLOW(instance_list): d: replaced per instance at runtime (1 assignments)
-	var/list/color_options= list("#000000", "#ff0000", "#00ff00", "#0000ff") // ALLOW(instance_list): d: replaced per instance at runtime (1 assignments)
+	var/list/volume_options
+	var/list/font_options
+	var/list/color_options
 
 TYPE_TABLE(/obj/item/megaphone/super, megaphone_insults, list("HONK?!", "HONK!", "HOOOOOOOONK!", "...!", "HUNK.", "Honk?"))
 
@@ -154,6 +153,18 @@ TYPE_TABLE(/obj/item/megaphone/super, megaphone_insults, list("HONK?!", "HONK!",
 
 /// Were INTERACT_VERB (object verbs): menu ops, no gesture reaches them: the Menu, the radial and the command bar name them. Only while carried.
 CAPABILITIES(/obj/item/megaphone/super)
-	op("change_volume", menu(), label("Change Volume"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(volume_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "volume"), then(PROC_REF(volume_chosen)))
-	op("change_font", menu(), label("Change... Pronunciation?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(font_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "font"), then(PROC_REF(font_chosen)))
-	op("change_color", menu(), label("Change... Tune?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(color_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "color"), then(PROC_REF(color_chosen)))
+	per_type(nameof(volume_options), PROC_REF(build_volume_options), copy_on_write = TRUE)
+	per_type(nameof(font_options), PROC_REF(build_font_options), copy_on_write = TRUE)
+	per_type(nameof(color_options), PROC_REF(build_color_options), copy_on_write = TRUE)
+	op("change_volume", menu(button = "Change Volume"), label("Change Volume"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(volume_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "volume"), then(PROC_REF(volume_chosen)))
+	op("change_font", menu(button = "Change... Pronunciation?"), label("Change... Pronunciation?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(font_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "font"), then(PROC_REF(font_chosen)))
+	op("change_color", menu(button = "Change... Tune?"), label("Change... Tune?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(color_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "color"), then(PROC_REF(color_chosen)))
+
+/obj/item/megaphone/super/proc/build_volume_options()
+	return list(2, 3, 4)
+
+/obj/item/megaphone/super/proc/build_font_options()
+	return list("times new roman", "times", "verdana", "sans-serif", "serif", "georgia")
+
+/obj/item/megaphone/super/proc/build_color_options()
+	return list("#000000", "#ff0000", "#00ff00", "#0000ff")

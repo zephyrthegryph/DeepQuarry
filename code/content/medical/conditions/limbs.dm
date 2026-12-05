@@ -61,7 +61,7 @@
 	if(location)
 		var/obj/item/organ/external/E = location
 		if(istype(E))
-			. *= dq_damage_scale(E.get_trauma(), 10, 50, 0.7, 2.2)
+			. *= damage_scale(E.get_trauma(), 10, 50, 0.7, 2.2)
 	if(owner && istype(owner, /mob/living/carbon/human))
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
@@ -69,7 +69,7 @@
 			var/blood_max = H.species.blood_volume
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
-				. *= dq_damage_scale(lost_frac, 0, 0.4, 1.0, 1.8)
+				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 1.8)
 
 // Tendon severed. Surgical fix only — chems can't repair it.
 // progression_rate=0 means the condition stays at whatever severity it

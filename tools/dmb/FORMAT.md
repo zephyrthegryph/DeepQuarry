@@ -1,6 +1,6 @@
 # BYOND 516 compiled format notes
 
-This describes the dialect checked against DeepQuarry's Dream Maker 516 output.
+This describes the dialect checked against FluffStation's Dream Maker 516 output.
 All binary integer fields are little-endian. The normal body starts with two ASCII lines terminated with LF. An optional
 executor prefix precedes them: `#!` plus executor bytes and LF. Native executor
 text may contain UTF-8, formatting controls or additional LF characters, so the
@@ -243,7 +243,7 @@ The procedure source kind is `0` for default, `1` for `src in view`,
 `8` for `src in usr`, and `32` for `src = usr`. The companion byte is the
 view/range radius when given; `125` appears for `view()` with no explicit
 radius, `127` for `in usr`, and `255` where no numeric radius applies.
-Isolated `set src` fixtures reproduce every source kind in DeepQuarry.
+Isolated `set src` fixtures reproduce every source kind in FluffStation.
 
 Mob records store the `sight` mask in one byte until bit `0x80` signals
 an extended `u32` mask plus `see_in_dark` and `see_invisible` bytes.
@@ -267,7 +267,7 @@ match isolated assignments. `see_infrared = 1` emits extended bit
 | `0x80000` | `MouseMove` handler | Set when the type defines `MouseMove` |
 | `0x100000` | `MouseWheel` handler | Set when the type defines `MouseWheel` or `MouseMove` |
 
-All low class flag bits present in the two DeepQuarry builds now have identified
+All low class flag bits present in the two FluffStation builds now have identified
 purposes. Other bit positions have not been emitted by these builds. The byte
 between `client.control_freak` and `client.script` is zero in both builds and
 in isolated client settings fixtures for `show_popup_menus`, `macro_mode`,

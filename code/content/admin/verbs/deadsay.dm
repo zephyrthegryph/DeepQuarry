@@ -3,10 +3,6 @@ ADMIN_VERB(dsay, R_HOLDER, "Dsay", "Speak to the dead.", ADMIN_CATEGORY_CHAT, ms
 		to_chat(user, span_warning("You cannot send DSAY messages (muted)."))
 		return
 
-	if(!user.prefs?.read_preference(/datum/preference/toggle/show_dsay))
-		to_chat(user, span_warning("You have deadchat muted."))
-		return
-
 	var/stafftype = uppertext(admin_rank_names(user))
 
 	msg = sanitize(msg)

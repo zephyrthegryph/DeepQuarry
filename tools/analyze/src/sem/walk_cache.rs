@@ -11,8 +11,12 @@
 //! The walk records the first two as it goes (a thread-local frame per walk and per memoized node, [`record`]); the third is one digest
 //! per run and engine kind ([`context`]). `data/analyze-cache/walks.bin` keeps each walk's result with the digests of what it read. A
 //! later run serves a walk from it when its context digest is unchanged and every proc body and var declaration it read digests the same
-//! (a body moved down by an edit above it digests differently: its lines are in the result). `DQ_WALK_VERIFY=1` walks everything anyway
-//! and counts the stored results that differ (it must print 0); `DQ_WALK_CACHE=off` disables it.
+//! (a body moved down by an edit above it digests differently: its lines are in the result). `WALK_VERIFY=1` walks everything anyway
+//! and counts the stored results that differ (it must print 0); `WALK_CACHE=off` disables it.
+//!
+//! A process that serves many runs (the dmbc daemon) keeps the store decoded between them ([`Resident`]): the end of a run folds its walks
+//! into it, and the next run of the same cache directory and engine takes it instead of reading and decoding the files. The files are
+//! still written, so a new process starts warm.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -33,6 +37,10 @@ pub enum Dep {
     Proc(String, String),
     /// `Sem::var_decl(ty, name)`.
     Var(String, String),
+    /// A proc looked up by name on some type (`Sem::proc_ref`, `Sem::global_proc`, `ReadsEngine::overrides`): every type's entry for
+    /// it (`Sem::proc_name_digest`). The walk context holds the types and vars only (`Sem::type_digest`), so a proc added or removed
+    /// changes only the walks that looked its name up.
+    ProcName(String),
 }
 
 fn dep_id(d: &Dep) -> u64 {
@@ -50,12 +58,16 @@ fn dep_id(d: &Dep) -> u64 {
             h.update(b"|");
             h.update(b.as_bytes());
         }
+        Dep::ProcName(a) => {
+            h.update(b"N");
+            h.update(a.as_bytes());
+        }
     }
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap())
 }
 
 /// Every dependency id seen this run, with what it names.
-static DEPS: OnceLock<RwLock<HashMap<u64, Dep>>> = OnceLock::new();
+static DEPS: crate::host::RunCell<RwLock<HashMap<u64, Dep>>> = crate::host::RunCell::new();
 
 fn deps() -> &'static RwLock<HashMap<u64, Dep>> {
     DEPS.get_or_init(Default::default)
@@ -67,16 +79,16 @@ thread_local! {
 }
 
 fn enabled() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| !matches!(std::env::var("DQ_WALK_CACHE").as_deref(), Ok("off") | Ok("0")) && crate::incr::dir().is_some())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| !matches!(hostio::var("WALK_CACHE").as_deref(), Ok("off") | Ok("0")) && crate::incr::dir().is_some())
 }
 
 fn verify() -> bool {
-    std::env::var_os("DQ_WALK_VERIFY").is_some()
+    hostio::var_os("WALK_VERIFY").is_some()
 }
 
 fn trace() -> bool {
-    std::env::var_os("DQ_ANALYZE_TRACE").is_some()
+    hostio::var_os("ANALYZE_TRACE").is_some()
 }
 
 /// Records a dependency of the walk (or memoized node) running on this thread, if any.
@@ -167,6 +179,7 @@ struct EntryRef<'a> {
 type Kept = (u128, Vec<(u64, u64)>, LazySet);
 
 /// A stored result: its encoded bytes, decoded on first use (by the walk thread that asks, so a store is read without decoding it).
+#[derive(Clone)]
 pub struct LazySet {
     raw: Option<Box<[u8]>>,
     cell: OnceLock<Arc<ReadSet>>,
@@ -224,9 +237,39 @@ struct Loaded {
     delta: HashMap<String, Kept>,
 }
 
-static LOADED: OnceLock<Option<Loaded>> = OnceLock::new();
+/// The store as the last run of a cache directory left it, kept decoded for the next run of the same directory and engine: every walk with
+/// the digests of what it read (each is validated when it is asked for, as a stored one is), and the dependency table they index.
+struct Resident {
+    dir: std::path::PathBuf,
+    engine: String,
+    deps: HashMap<u64, Dep>,
+    walks: HashMap<String, Kept>,
+}
+
+static RESIDENT: Mutex<Option<Resident>> = Mutex::new(None);
+
+/// The kept store, when it belongs to `dir` and this engine (it is moved into the run that takes it).
+fn take_resident(dir: &std::path::Path) -> Option<Resident> {
+    let mut g = RESIDENT.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_ref().is_some_and(|r| r.dir == dir && r.engine == engine()) {
+        return g.take();
+    }
+    None
+}
+
+/// Drops the kept store (the host sheds memory; the files on disk are current).
+pub fn shed() {
+    *RESIDENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Whether a host keeps stores between runs (the walks then stay decoded for the next run).
+fn keep_resident() -> bool {
+    crate::incr::hosted()
+}
+
+static LOADED: crate::host::RunCell<Option<Loaded>> = crate::host::RunCell::new();
 /// The walks this run made: key -> (context, dep ids, result).
-static FRESH: OnceLock<Mutex<HashMap<String, (u128, Vec<u64>, LazySet)>>> = OnceLock::new();
+static FRESH: crate::host::RunCell<Mutex<HashMap<String, (u128, Vec<u64>, LazySet)>>> = crate::host::RunCell::new();
 static HITS: AtomicUsize = AtomicUsize::new(0);
 static MISSES: AtomicUsize = AtomicUsize::new(0);
 static DIFFERED: AtomicUsize = AtomicUsize::new(0);
@@ -263,12 +306,24 @@ fn loaded() -> Option<&'static Loaded> {
             }
             let t0 = std::time::Instant::now();
             let dir = crate::incr::dir()?;
+            if let Some(r) = take_resident(&dir) {
+                {
+                    let mut table = deps().write().unwrap();
+                    for (id, d) in r.deps {
+                        table.entry(id).or_insert(d);
+                    }
+                }
+                if trace() {
+                    eprintln!("analyze: walk cache: took {} walks kept in memory in {:.1?}", r.walks.len(), t0.elapsed());
+                }
+                return Some(Loaded { base: r.walks, delta: HashMap::new() });
+            }
             let (base, delta) = std::thread::scope(|s| {
                 let b = s.spawn(|| read_file(&dir.join(FILE)));
                 let d = read_file(&dir.join(DELTA));
                 (b.join().unwrap_or_default(), d)
             });
-            if std::env::var_os("DQ_WALK_SIZES").is_some() {
+            if hostio::var_os("WALK_SIZES").is_some() {
                 let mut by: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
                 for (k, (_, _, set)) in base.iter() {
                     let flavor = k.splitn(3, '|').take(3).collect::<Vec<_>>().join("|");
@@ -287,6 +342,16 @@ fn loaded() -> Option<&'static Loaded> {
             Some(Loaded { base, delta })
         })
         .as_ref()
+}
+
+/// Reads the store and decodes every stored walk (a warm worker does this before its request: `crate::warm`).
+pub fn prewarm() {
+    if let Some(l) = loaded() {
+        let sets: Vec<&LazySet> = l.base.values().chain(l.delta.values()).map(|(_, _, s)| s).collect();
+        super::par_map(&sets, |s| {
+            let _ = s.get();
+        });
+    }
 }
 
 /// Starts reading the store on a side thread (it is read while the model loads).
@@ -363,12 +428,13 @@ fn digest_dep(sem: &Sem, d: &Dep) -> u64 {
             Some(v) => h64(format!("{}|{}|{}|{}|{}|{}", v.declared, v.is_static, v.is_const, v.is_tmp, v.file, v.line).as_bytes()) | 1,
             None => 2,
         },
+        Dep::ProcName(name) => sem.proc_name_digest(name),
     }
 }
 
 /// A stored result for `key`, when its context and every dependency still digest the same.
 fn lookup(key: &str, context: u128, sem: &Sem, digests: &Digests) -> Option<Arc<ReadSet>> {
-    let why = std::env::var_os("DQ_WALK_WHY").is_some();
+    let why = hostio::var_os("WALK_WHY").is_some();
     let l = loaded()?;
     let Some((ctx, ds, set)) = l.delta.get(key).or_else(|| l.base.get(key)) else {
         if why {
@@ -437,10 +503,48 @@ pub fn walk(key: impl FnOnce() -> String, context: impl FnOnce() -> u128, sem: &
     set
 }
 
+/// What stands behind the result a walk of `key` has this run, without decoding it: a digest of the context it was walked in and of
+/// every dependency it read with that dependency's digest now, for a walk this run made or a stored one every dependency of which still
+/// digests the same (the stored result then serves this run). Two runs with one proof for a key have one result for it. 0 when the
+/// cache is off or nothing valid is kept for the key (a later walk would walk it again).
+pub fn proof(key: &str, sem: &Sem) -> u64 {
+    if !enabled() {
+        return 0;
+    }
+    let digests = digests();
+    let of = |ctx: u128, ds: &mut Vec<(u64, u64)>| -> u64 {
+        ds.sort_unstable();
+        let mut h = blake3::Hasher::new();
+        h.update(key.as_bytes());
+        h.update(&ctx.to_le_bytes());
+        for (id, g) in ds.iter() {
+            h.update(&id.to_le_bytes());
+            h.update(&g.to_le_bytes());
+        }
+        u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap()) | 1
+    };
+    if let Some((ctx, ids)) = fresh().lock().unwrap().get(key).map(|(c, ids, _)| (*c, ids.clone())) {
+        let mut ds: Vec<(u64, u64)> = ids.iter().map(|id| (*id, digests.get(sem, *id))).collect();
+        return of(ctx, &mut ds);
+    }
+    let Some(l) = loaded() else { return 0 };
+    let Some((ctx, ds, _)) = l.delta.get(key).or_else(|| l.base.get(key)) else { return 0 };
+    if ds.iter().any(|(id, g)| digests.get(sem, *id) != *g) {
+        return 0;
+    }
+    let mut ds = ds.clone();
+    of(*ctx, &mut ds)
+}
+
+/// Whether walks are kept between runs (a [`proof`] means something).
+pub fn on() -> bool {
+    enabled()
+}
+
 static T_CTX: AtomicUsize = AtomicUsize::new(0);
 static T_LOOKUP: AtomicUsize = AtomicUsize::new(0);
 
-/// `DQ_WALK_VERIFY`: walks a served key anyway and counts a difference.
+/// `WALK_VERIFY`: walks a served key anyway and counts a difference.
 fn walk_verify(key: String, cached: Arc<ReadSet>, run: impl FnOnce() -> ReadSet) -> Arc<ReadSet> {
     push_frame();
     let set = run();
@@ -455,8 +559,8 @@ fn walk_verify(key: String, cached: Arc<ReadSet>, run: impl FnOnce() -> ReadSet)
     Arc::new(set)
 }
 
-static DIGESTS: OnceLock<Digests> = OnceLock::new();
-static MODEL: OnceLock<std::sync::Arc<super::SemBox>> = OnceLock::new();
+static DIGESTS: crate::host::RunCell<Digests> = crate::host::RunCell::new();
+static MODEL: crate::host::RunCell<std::sync::Arc<super::SemBox>> = crate::host::RunCell::new();
 
 /// The run's dependency digests (one full model per process).
 pub fn digests() -> &'static Digests {
@@ -505,9 +609,9 @@ fn write(path: &std::path::Path, entries: &[Row<'_>], sem: &Sem) -> usize {
         if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, path).is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
-        std::mem::forget(bytes);
+        hostio::discard(bytes);
     }
-    std::mem::forget(st);
+    hostio::discard(st);
     n
 }
 
@@ -518,13 +622,20 @@ pub fn finish() {
         eprintln!("analyze: walk cache: context {} ms, lookups {} ms (validate {} ms, decode {} ms; summed over threads)", T_CTX.load(Ordering::Relaxed) / 1000, T_LOOKUP.load(Ordering::Relaxed) / 1000, T_VALIDATE.load(Ordering::Relaxed) / 1000, T_DECODE.load(Ordering::Relaxed) / 1000);
         eprintln!("analyze: walk cache: {} walks served, {} walked{}", hits, misses, if verify() { format!(", {} differed", DIFFERED.load(Ordering::Relaxed)) } else { String::new() });
     }
+    let Some(dir) = crate::incr::dir() else { return };
     if misses == 0 {
+        keep(&dir, HashMap::new());
         return;
     }
     let Some(sem) = MODEL.get().and_then(|b| b.sem.as_ref()) else { return };
-    let Some(dir) = crate::incr::dir() else { return };
     let t0 = std::time::Instant::now();
     let fresh = std::mem::take(&mut *fresh().lock().unwrap());
+    if keep_resident() {
+        let digests = digests();
+        let kept: HashMap<String, Kept> =
+            fresh.iter().map(|(k, (c, ids, set))| (k.clone(), (*c, ids.iter().map(|id| (*id, digests.get(sem, *id))).collect(), set.clone()))).collect();
+        keep(&dir, kept);
+    }
     let digests = digests();
     let empty = Loaded { base: HashMap::new(), delta: HashMap::new() };
     let l = loaded().unwrap_or(&empty);
@@ -554,15 +665,56 @@ pub fn finish() {
         all.sort_by(|a, b| a.0.cmp(b.0));
         let n = write(&dir.join(FILE), &all, sem);
         let _ = std::fs::remove_file(dir.join(DELTA));
-        std::mem::forget(all);
+        hostio::discard(all);
         ("base", n)
     } else {
         let n = write(&dir.join(DELTA), &delta, sem);
-        std::mem::forget(delta);
+        hostio::discard(delta);
         ("delta", n)
     };
-    std::mem::forget(fresh);
+    hostio::discard(fresh);
     if trace() {
         eprintln!("analyze: walk cache: wrote the {} ({} walks) in {:.1?}", what, n, t0.elapsed());
+    }
+}
+
+/// Folds this run's walks (`fresh`, with their digests) into the store this run read and keeps it decoded for the next run of `dir`
+/// (hosted only). A stored walk is kept as it is: it is validated when a later run asks for it.
+fn keep(dir: &std::path::Path, fresh: HashMap<String, Kept>) {
+    if !keep_resident() || !enabled() {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let mut walks: HashMap<String, Kept> = HashMap::new();
+    if let Some(l) = loaded() {
+        walks.reserve(l.base.len() + l.delta.len() + fresh.len());
+        for (k, v) in l.base.iter().chain(l.delta.iter()) {
+            walks.insert(k.clone(), v.clone());
+        }
+    }
+    let n_fresh = fresh.len();
+    walks.extend(fresh);
+    let table = deps().read().unwrap().clone();
+    let n = walks.len();
+    *RESIDENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Resident { dir: dir.to_path_buf(), engine: engine(), deps: table, walks });
+    if trace() {
+        eprintln!("analyze: walk cache: kept {} walks in memory ({} new) in {:.1?}", n, n_fresh, t0.elapsed());
+    }
+}
+
+/// Lets go of the run's model (the end of a hosted run hands it to `model_store::keep_resident`).
+pub(crate) fn release_model() {
+    crate::host::clear(&MODEL);
+}
+
+/// Run state for `crate::host::reset_run_state`.
+pub(crate) fn reset() {
+    crate::host::clear(&DEPS);
+    crate::host::clear(&LOADED);
+    crate::host::clear(&FRESH);
+    crate::host::clear(&DIGESTS);
+    crate::host::clear(&MODEL);
+    for c in [&HITS, &MISSES, &DIFFERED, &T_VALIDATE, &T_DECODE, &T_CTX, &T_LOOKUP] {
+        c.store(0, Ordering::Relaxed);
     }
 }

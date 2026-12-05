@@ -1,8 +1,8 @@
 // Private Notes / OOC Notes — structured TGUI panels via dedicated panel datums.
 // Owner edits gated to user==host; OOC view is open to anyone.
 
-/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
-GLOBAL_LIST_EMPTY(dq_ooc_notes_panels)
+/// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
+GLOBAL_ALIST_EMPTY(ooc_notes_panels)
 
 // ---- OOC Notes ------------------------------------------------------------
 
@@ -16,11 +16,12 @@ GLOBAL_LIST_EMPTY(dq_ooc_notes_panels)
 /datum/ooc_notes_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.dq_ooc_notes_panels -= ref_token(host)
+		GLOB.ooc_notes_panels -= handle_of(host)
 
 CAPABILITIES(/datum/ooc_notes_panel)
 	ref_one(nameof(host), /mob/living)
 	interface("OocNotes", state = nameof(GLOB.tgui_default_state))
+	ui_shape(owner = schema_text(), is_owner = bool(), ooc_notes = schema_text(), ooc_likes = schema_text(), ooc_dislikes = schema_text(), ooc_favs = schema_text(), ooc_maybes = schema_text(), ooc_style = bool(), markers = map_of(schema_text(), schema_text()))
 	op("print", ui_act("print"), then(PROC_REF(ui_act_print)))
 	op("save", ui_act("save"), then(PROC_REF(ui_act_save)))
 	op("toggle_style", ui_act("toggle_style"), then(PROC_REF(ui_act_toggle_style)))
@@ -47,10 +48,10 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	data["owner"] = host.name
 	data["is_owner"] = (user == host)
 	data["ooc_notes"] = html_decode(host.identity().ooc_notes || "")
-	data["ooc_likes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_likes) || "")
-	data["ooc_dislikes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_dislikes) || "")
-	data["ooc_favs"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_favs) || "")
-	data["ooc_maybes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_maybes) || "")
+	data["ooc_likes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_likes) || "")
+	data["ooc_dislikes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_dislikes) || "")
+	data["ooc_favs"] = html_decode(sorted_note_lines(host.identity().ooc_notes_favs) || "")
+	data["ooc_maybes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_maybes) || "")
 	data["ooc_style"] = !!host.identity().ooc_notes_style
 	data["markers"] = GLOB.speech_toppings // the chat's emphasis markers, applied as the say preview applies them
 	return data
@@ -128,10 +129,10 @@ CAPABILITIES(/datum/ooc_notes_panel)
 /mob/living/proc/ooc_notes_window(mob/user, datum/tgui_state/custom_state = null, always = FALSE)
 	if(!identity().ooc_notes && !always)
 		return
-	var/key = ref_token(src)
-	var/datum/ooc_notes_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_ooc_notes_panels, key))
+	var/key = handle_of(src)
+	var/datum/ooc_notes_panel/panel = handle_get(ALAZYACCESS(GLOB.ooc_notes_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_ooc_notes_panels[key] = ref_token(panel)
+		GLOB.ooc_notes_panels[key] = handle_of(panel)
 	panel.tgui_interact(user, custom_state = custom_state)
 

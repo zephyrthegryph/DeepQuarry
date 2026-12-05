@@ -69,6 +69,8 @@ pub const SPECIFIC_HEATS: [f32; N] = [
 	1.0,    // antinoblium
 	34.0,   // methane
 	30.0,   // volatile fuel
+	34.0,   // chlorine
+	36.0,   // ammonia
 ];
 
 /// Bulk-flow conductance, mol/(s kPa) per unit `p/n`: the pair's pressure
@@ -99,8 +101,6 @@ const PLANET_RELAX: f32 = 0.25;
 
 /// Cell flags.
 pub mod flags {
-	/// Space and immutable air: commands never change it.
-	pub const IMMUTABLE: u8 = 1;
 	/// DM changed the cell since the last frame (its visuals must be
 	/// refreshed even if the frame's start and end look alike).
 	pub const TOUCHED: u8 = 4;
@@ -155,7 +155,9 @@ impl Default for GasCell {
 			temperature: TCMB,
 			pressure: 0.0,
 			total: 0.0,
-			bands: vg_core::watch::revision::BandRevision::new(),
+			// Baseline at vacuum's own values, so a registered vacuum cell is equal to the default (its chunk is
+			// never allocated) instead of being bumped once away from it.
+			bands: vg_core::watch::revision::BandRevision::starting_at([0.0, TCMB, 0.0]),
 			flags: 0,
 			planet: 0,
 			vis: 0,
@@ -192,9 +194,6 @@ impl vg_core::thermo::Thermal for GasCell {
 
 	/// Never cools below TCMB; marks the cell touched like a DM write.
 	fn add_heat(&mut self, joules: f32, volume: f32) {
-		if self.is_immutable() {
-			return;
-		}
 		self.energy = (self.energy + joules).max(self.heat_capacity() * TCMB);
 		self.refresh_in(volume);
 	}
@@ -249,9 +248,12 @@ impl GasCell {
 		self.total_moles() * R_IDEAL_GAS_EQUATION * self.temperature_now() / volume
 	}
 
+	/// Whether commands never change this cell: space and immutable air are reservoirs (the geometry's flag, so a
+	/// vacuum cell is the default value and its chunk is never allocated) with no planet atmosphere to relax back to.
+	/// A planet cell is a reservoir DM may disturb.
 	#[must_use]
-	pub fn is_immutable(&self) -> bool {
-		self.flags & flags::IMMUTABLE != 0
+	pub fn immutable_in(&self, geom: &vg_core::field::Geom) -> bool {
+		geom.reservoir && self.planet == 0
 	}
 
 	/// Recomputes the cached values for `volume`, bumping the revision if
@@ -333,9 +335,8 @@ impl Domain for TurfGas {
 	fn apply(value: &mut GasCell, cmd: &GasCmd) -> Applied {
 		match cmd {
 			GasCmd::Delta(d) => {
-				if value.is_immutable() {
-					return Applied::default();
-				}
+				// Space and immutable air are refused where the command is submitted (`immutable_in`): the cell
+				// does not know its geometry.
 				let shortfall = value.add_amounts(d);
 				let (t, n) = (value.temperature_now(), value.total_moles());
 				value.band_check(None, t, n);
@@ -484,8 +485,14 @@ impl FieldKind for TurfGas {
 
 	fn relative_change(before: &GasCell, after: &GasCell) -> f32 {
 		let size: f32 = before.moles.iter().sum::<f32>().max(1.0e-3);
-		let moved: f32 = before.moles.iter().zip(&after.moles).map(|(&x, &y)| (x - y).abs()).sum();
-		let energy = (before.energy - after.energy).abs() / before.energy.abs().max(after.energy.abs()).max(1.0);
+		let moved: f32 = before
+			.moles
+			.iter()
+			.zip(&after.moles)
+			.map(|(&x, &y)| (x - y).abs())
+			.sum();
+		let energy = (before.energy - after.energy).abs()
+			/ before.energy.abs().max(after.energy.abs()).max(1.0);
 		(moved / size).max(energy)
 	}
 
@@ -520,7 +527,7 @@ vg_core::channels! { pub mod gas_ch for TurfGas {
 	OXYGEN: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_OXYGEN],
 	PLASMA: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_PLASMA],
 	CARBON_DIOXIDE: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_CARBON_DIOXIDE],
-	COMPOSITION: Vector(22)<Moles> hysteresis 0.05 => |c, o| o.copy_from_slice(&c.moles),
+	COMPOSITION: Vector(24)<Moles> hysteresis 0.05 => |c, o| o.copy_from_slice(&c.moles),
 	// Partial pressures (kPa) of the gases a breather's lungs and skin react to: what a breather's band watch
 	// (code/modules/mob/living/carbon/breath_watch.dm) follows, so a turf reports only the crossings of the levels
 	// its breathers care about. Appended after COMPOSITION: the channels above keep their ids (CH_GAS_* in DM).
@@ -537,8 +544,13 @@ vg_core::channels! { pub mod gas_ch for TurfGas {
 	// A combined band: oxygen and CO2 partial pressures summed. A skin breather (alraune) lives on either, so its
 	// breath fails only when the two together fall under its minimum.
 	O2_CO2_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_OXYGEN) + c.partial_pressure(crate::gas::ids::GAS_CARBON_DIOXIDE),
+	// Nitrous oxide and volatile fuel partial pressures summed: an air alarm's "other" trace-gas limit (code/content/machinery/air_alarm.dm).
+	TRACE_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_NITROUS_OXIDE) + c.partial_pressure(crate::gas::ids::GAS_VOLATILE_FUEL),
+	// The chemistry gases a breather's lungs react to (code/domains/body/breath_profile.dm breathe_irritant_gases()).
+	CL2_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_CHLORINE),
+	NH3_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_AMMONIA),
 }}
-const _: () = assert!(N == 22, "gas_ch::COMPOSITION's width is the gas count");
+const _: () = assert!(N == 24, "gas_ch::COMPOSITION's width is the gas count");
 
 /// Visible-gas signature: which gases are visible and at which step. The
 /// thresholds are registry data (`gate.rs`); a zero signature is "nothing
@@ -643,10 +655,24 @@ mod tests {
 		let applied = TurfGas::apply(&mut c, &GasCmd::Delta(d));
 		assert_eq!(c.moles[GAS_OXYGEN], 0.0);
 		assert!((applied.shortfall - 8.2).abs() < 1e-3);
-		let mut space = GasCell::default();
-		space.flags |= flags::IMMUTABLE;
-		d[GAS_OXYGEN] = 5.0;
-		TurfGas::apply(&mut space, &GasCmd::Delta(d));
-		assert_eq!(space.total_moles(), 0.0);
+	}
+
+	#[test]
+	fn vacuum_is_the_default_cell_and_immutability_is_the_geometrys() {
+		use vg_core::field::Geom;
+		let space = GasCell::new([0.0; N], TCMB);
+		assert_eq!(
+			space,
+			GasCell::default(),
+			"a registered vacuum cell is the default value"
+		);
+		assert!(space.immutable_in(&Geom::reservoir(2500.0)));
+		assert!(!space.immutable_in(&Geom::cell(2500.0)));
+		let mut planet = space;
+		planet.planet = 3;
+		assert!(
+			!planet.immutable_in(&Geom::reservoir(2500.0)),
+			"planet cells are reservoirs DM may disturb"
+		);
 	}
 }

@@ -9,8 +9,8 @@ mod implied_type_recovery;
 mod declaration_error_recovery;
 #[path = "six_session_contract_tests/retirement_pipe_tests.rs"]
 mod retirement_pipe;
-#[path = "six_session_contract_tests/query_failure_state_tests.rs"]
-mod query_failure_state;
+#[path = "six_session_contract_tests/concurrent_roots_tests.rs"]
+mod concurrent_roots;
 #[path = "six_session_contract_tests/structural_change_tests.rs"]
 mod structural_change;
 #[path = "six_session_contract_tests/shared_store_tests.rs"]
@@ -19,6 +19,10 @@ mod shared_store;
 mod revert_rebase;
 #[path = "variant_spill_tests.rs"]
 mod variant_spill;
+#[path = "resource_patch_tests.rs"]
+mod resource_patch;
+#[path = "declaration_switch_tests.rs"]
+mod declaration_switch;
 
 const SOURCE: &str = "/datum/base\n    var/value = 7\n    proc/result()\n        return value\n/proc/probe()\n    var/datum/base/item = new\n    return item.result()\n";
 

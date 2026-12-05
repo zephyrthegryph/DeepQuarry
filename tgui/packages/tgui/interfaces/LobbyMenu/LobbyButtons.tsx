@@ -1,6 +1,6 @@
 import { useBackend } from 'tgui/backend';
 import { Box, Section, Stack } from 'tgui-core/components';
-
+import type { LobbyMenuActions } from '../generated/LobbyMenu';
 import { LobbyButton, TimedDivider } from './LobbyElements';
 import type { LobbyData } from './types';
 
@@ -9,7 +9,7 @@ export const LobbyButtons = (props: {
   readonly hidden: boolean;
   readonly setHidden: (_: boolean) => void;
 }) => {
-  const { act, data } = useBackend<LobbyData>();
+  const { act, data } = useBackend<LobbyData, LobbyMenuActions>();
   const { setModal, hidden, setHidden } = props;
 
   const {
@@ -30,7 +30,7 @@ export const LobbyButtons = (props: {
 
   return (
     <Section
-      p={3}
+      p={2}
       className="sectionLoad"
       style={{ opacity: hidden ? '0' : '1' }}
     >
@@ -47,7 +47,8 @@ export const LobbyButtons = (props: {
                 />
               </Box>
             </Stack.Item>
-            <Stack.Item minWidth="200px">
+            {/* Grows into the space beside the logo and cuts a long line with an ellipsis instead of running off the edge. */}
+            <Stack.Item grow basis={0} style={{ minWidth: 0 }}>
               <Stack vertical fill>
                 <Stack.Item>
                   <Box className="typeEffect">Welcome to {server_name}.</Box>
@@ -60,8 +61,9 @@ export const LobbyButtons = (props: {
                 </Stack.Item>
                 <Stack.Item>
                   <Box className="typeEffect">
-                    Round Duration:{' '}
-                    {round_start ? 'Initializing...' : round_time}{' '}
+                    Round Time: {round_start
+                      ? 'Initializing...'
+                      : round_time}{' '}
                   </Box>
                 </Stack.Item>
               </Stack>
@@ -86,10 +88,6 @@ export const LobbyButtons = (props: {
           View Crew Manifest
         </LobbyButton>
 
-        <LobbyButton index={3} onClick={() => act('open_guide')} icon="book">
-          Guide
-        </LobbyButton>
-
         {can_submit_feedback ? (
           <LobbyButton
             index={3}
@@ -109,7 +107,11 @@ export const LobbyButtons = (props: {
         </LobbyButton>
 
         {show_station_news ? (
-          <LobbyButton index={5} onClick={() => act('')} icon="newspaper">
+          <LobbyButton
+            index={5}
+            onClick={() => act('open_station_news')}
+            icon="newspaper"
+          >
             Show Station News {new_station_news ? '(NEW!)' : null}
           </LobbyButton>
         ) : null}

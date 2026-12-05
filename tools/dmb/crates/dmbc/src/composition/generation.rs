@@ -412,12 +412,25 @@ impl RetainedGeneration {
                 );
                 drop(current);
                 let mut slot = self.patch.lock().unwrap_or_else(|e| e.into_inner());
+                let left = Self::left_base(&slot, base.text_key());
                 slot.link = Some(Arc::new(link));
                 slot.base = Some(Arc::new(base.with_output_hash(encoded.content_hash())));
                 slot.image = Some(Arc::new(PatchImage { rows, proc_code }));
+                drop(slot);
+                if let Some(left) = left {
+                    self.spill_replaced(left);
+                }
                 Ok(encoded)
             })
             .unwrap_or_else(|| Err("generation attempt is not pending".into()))
+    }
+    /// The patch base a patch is about to replace, when the patch changes its program text (an appended proc, an edited
+    /// default): it is stored under its own text (`spill_replaced`) so a compile root that switches back to it patches
+    /// again, as a whole compile's replaced base is.
+    fn left_base(slot: &PatchSlot, text: (u128, usize)) -> Option<Arc<PatchSlot>> {
+        let base = slot.base.as_ref()?;
+        (slot.image.is_some() && slot.link.is_some() && base.text_key() != text)
+            .then(|| Arc::new(PatchSlot { replaced: None, ..slot.clone() }))
     }
     /// Attach the source half of the patch base to this request's generation
     /// and detach the row image of the model it just encoded.
@@ -517,6 +530,7 @@ impl RetainedGeneration {
                 let encoded = spliced.image().clone();
                 validate_encoded(&encoded).map_err(|error| format!("{error:?}"))?;
                 let mut slot = self.patch.lock().unwrap_or_else(|e| e.into_inner());
+                let left = Self::left_base(&slot, base.text_key());
                 slot.base = Some(Arc::new(base.with_output_hash(encoded.content_hash())));
                 if let (Some(initializers), Some(link)) = (initializers, slot.link.as_ref()) {
                     // Shifted initializer origins are the next patch's baseline.
@@ -530,6 +544,10 @@ impl RetainedGeneration {
                     rows: spliced,
                     proc_code: Arc::clone(&image.proc_code),
                 }));
+                drop(slot);
+                if let Some(left) = left {
+                    self.spill_replaced(left);
+                }
                 Ok(encoded)
             })
             .unwrap_or_else(|| Err("generation attempt is not pending".into()))

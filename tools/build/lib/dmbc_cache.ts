@@ -1,58 +1,76 @@
 // Content-addressed cache of the built native compiler (tools/dmb: dmbc and dmbd), shared by every
 // checkout and worktree on the machine, so a fresh worktree copies the executables instead of running a
 // 3-5 minute `cargo build` and keeping its own multi-GB tools/dmb/target. Same scheme as the Verdigris
-// cache (verdigris_cache.ts): the key is the git tree/blob ids at HEAD of every input the compiler is built
-// from plus the platform and profile, and a checkout whose inputs differ from HEAD bypasses the cache.
+// cache (verdigris_cache.ts): the key is the git blob ids at HEAD of every file the compiler is built from (dmbcInputs,
+// derived from the build graph) plus the platform and profile, and a checkout whose inputs differ from HEAD bypasses the cache.
 //
 // Layout: <cache>/<key>/release/{dmbc[.exe], dmbd[.exe], manifest.json}
-// Env: DQ_DMBC_CACHE=<dir> overrides the location; DQ_DMBC_CACHE=off disables it.
+// Env: DMBC_CACHE=<dir> overrides the location; DMBC_CACHE=off disables it.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { dmbcBuildInputs, isDmbcInput, type DmbcInputs } from './dmbc_inputs';
 import { storeVerdigris, dropVerdigris, type CacheKey } from './verdigris_cache';
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
-// Everything tools/dmb/build.rs, Cargo and the `include_bytes!` of the engine template read.
-export const DMBC_CACHE_INPUTS = [
-  'tools/dmb/Cargo.toml',
-  'tools/dmb/Cargo.lock',
-  'tools/dmb/build.rs',
-  'tools/dmb/src',
-  'tools/dmb/crates',
-  'tools/dmb/patches',
-  'tools/dmb/fixtures/native_template.bin',
-];
+// The inputs are derived from the build graph (dmbc_inputs.ts): dmbc's path dependencies, their non-test sources, build.rs reads
+// and include_bytes!/include_str! targets. A test-only edit, or an edit to a crate dmbc does not depend on, keeps the key.
+const inputsMemo = new Map<string, DmbcInputs>();
+export function dmbcInputs(root: string): DmbcInputs {
+  const id = path.resolve(root).toLowerCase();
+  let inputs = inputsMemo.get(id);
+  if (!inputs) {
+    inputs = dmbcBuildInputs(root);
+    inputsMemo.set(id, inputs);
+  }
+  return inputs;
+}
+
+/** The lines of git output (`--name-only`, porcelain, ls-tree) whose path is a compiler input. */
+function inputLines(root: string, out: string, pathOf: (line: string) => string): string[] {
+  const inputs = dmbcInputs(root);
+  return out
+    .split('\n')
+    .map((l) => l.replace(/\r$/, ''))
+    .filter((l) => l.trim() && isDmbcInput(inputs, pathOf(l)));
+}
+
+/** Whether commits `a` and `b` have the same compiler inputs. */
+function sameCompilerInputs(root: string, a: string, b: string): boolean {
+  const out = git(root, ['-c', 'core.quotepath=off', 'diff', '--name-only', a, b, '--', ...dmbcInputs(root).roots]);
+  return out !== null && inputLines(root, out, (l) => l.trim()).length === 0;
+}
 
 export function dmbcCacheDir(): string | null {
-  const env = process.env.DQ_DMBC_CACHE;
+  const env = process.env.DMBC_CACHE;
   if (env === 'off' || env === '0') return null;
   if (env) return path.resolve(env);
-  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/dq-cache/dmbc';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmbc');
+  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/fluff-cache/dmbc';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmbc');
 }
 
 /**
  * The one compiler binary every checkout and worktree on the machine runs, so they all share one compiler identity and
- * therefore one resident daemon: `<bin>/{dmbc,dmbd}[.exe]`, default E:/dq-cache/dmb-bin. It is a published copy, never a
- * cargo output dir: other agents point CARGO_TARGET_DIR at E:/dq-cache/dmb-target and rewrite its dmbc.exe while a compile
- * is using it (the merge gates saw ENOENT on it mid-compile). `DQ_DMBC_BIN_DIR` relocates it; `DQ_DMBC_BIN` names an
+ * therefore one resident daemon: `<bin>/{dmbc,dmbd}[.exe]`, default E:/fluff-cache/dmb-bin. It is a published copy, never a
+ * cargo output dir: other agents point CARGO_TARGET_DIR at E:/fluff-cache/dmb-target and rewrite its dmbc.exe while a compile
+ * is using it (the merge gates saw ENOENT on it mid-compile). `DMBC_BIN_DIR` relocates it; `DMBC_BIN` names an
  * explicit dmbc executable instead (see `dmbcBinOverride`).
  */
 export function sharedDmbcBinDir(): string {
-  if (process.env.DQ_DMBC_BIN_DIR) return path.resolve(process.env.DQ_DMBC_BIN_DIR).split(path.sep).join('/');
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-bin';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-bin').split(path.sep).join('/');
+  if (process.env.DMBC_BIN_DIR) return path.resolve(process.env.DMBC_BIN_DIR).split(path.sep).join('/');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-bin';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-bin').split(path.sep).join('/');
 }
 
 /** Private cargo target the shared binary is built in on a cache miss (path-dependent, so shared by name not by content). */
 export function sharedDmbcBuildTarget(): string {
-  if (process.env.DQ_DMBC_BUILD_DIR) return path.resolve(process.env.DQ_DMBC_BUILD_DIR).split(path.sep).join('/');
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-build';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-build').split(path.sep).join('/');
+  if (process.env.DMBC_BUILD_DIR) return path.resolve(process.env.DMBC_BUILD_DIR).split(path.sep).join('/');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-build';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-build').split(path.sep).join('/');
 }
 
 const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -95,25 +113,54 @@ export function pinnedDmbcVersion(binDir: string = sharedDmbcBinDir()): string |
 export function unpinDmbcVersion(_binDir: string = sharedDmbcBinDir()): void {}
 
 /** Private build directory of a checkout that develops the compiler (never shared, never published). */
-export function devCompilerDir(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): string {
+export function devCompilerDir(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): string {
+  // DMBC_DEV_DIR: the cargo target of the private build (a lane's own tools/dmb/target, where its incremental state lives).
+  if (process.env.DMBC_DEV_DIR) return path.resolve(process.env.DMBC_DEV_DIR).split(path.sep).join('/');
   const normal = path.resolve(root).split(path.sep).join('/').toLowerCase();
-  const base = process.platform === 'win32' && fs.existsSync('E:/dq-cache') ? 'E:/dq-cache' : path.join(os.homedir(), '.cache', 'dq');
+  const base = process.platform === 'win32' && fs.existsSync('E:/fluff-cache') ? 'E:/fluff-cache' : path.join(os.homedir(), '.cache', 'fluff');
   return `${base.split(path.sep).join('/')}/dmb-dev/${createHash('sha256').update(normal).digest('hex').slice(0, 16)}`;
 }
 
 const dirtyMemo = new Map<string, boolean>();
+const keyMemo = new Map<string, CacheKey>();
+/** dmbcCacheKey, computed once per process and checkout (three git calls, 0.2-0.3 s on a loaded machine). The build's start asked it
+ * twice (here and in build.ts's cache check) for the same sources; a build never changes its own HEAD or compiler sources. */
+export function dmbcCacheKeyOnce(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): CacheKey {
+  const id = path.resolve(root).toLowerCase();
+  let key = keyMemo.get(id);
+  if (!key) {
+    key = dmbcCacheKey(root);
+    keyMemo.set(id, key);
+  }
+  return key;
+}
 /** True when the checkout's compiler sources differ from HEAD (compiler development). Decided once per process. */
-export function compilerSourcesDirty(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): boolean {
+export function compilerSourcesDirty(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): boolean {
   if (!dirtyMemo.has(root)) {
-    const key = dmbcCacheKey(root);
+    const key = dmbcCacheKeyOnce(root);
     dirtyMemo.set(root, 'bypass' in key && key.bypass.startsWith('uncommitted'));
   }
   return dirtyMemo.get(root) ?? false;
 }
 
+/**
+ * The cargo profile of a checkout's private compiler build (tools/dmb/README.md "Build profiles"). `DMBC_PROFILE=dev-fast`: release
+ * optimisation without LTO, 256 codegen units and incremental, so a one-line edit rebuilds in a fraction of the release time. Only a
+ * private build (uncommitted compiler sources) takes it; the published compiler every other checkout runs is always `release`.
+ */
+export const DMBC_PROFILES = ['release', 'dev-fast'] as const;
+export type DmbcProfile = (typeof DMBC_PROFILES)[number];
+export function privateDmbcProfile(): DmbcProfile {
+  const want = process.env.DMBC_PROFILE || 'release';
+  return (DMBC_PROFILES as readonly string[]).includes(want) ? (want as DmbcProfile) : 'release';
+}
+
+/** `cargo build` arguments that select a profile. */
+export const cargoProfileArgs = (profile: DmbcProfile): string[] => (profile === 'release' ? ['--release'] : ['--profile', profile]);
+
 export function sharedDmbcExe(name: 'dmbc' | 'dmbd' = 'dmbc'): string {
   if (compilerSourcesDirty()) {
-    const own = `${devCompilerDir()}/release/${name}${EXE_SUFFIX}`;
+    const own = `${devCompilerDir()}/${privateDmbcProfile()}/${name}${EXE_SUFFIX}`;
     if (fs.existsSync(own)) return own;
   }
   const binDir = sharedDmbcBinDir();
@@ -126,25 +173,31 @@ export function sharedDmbcPointer(): string {
   return `${sharedDmbcBinDir()}/current`;
 }
 
-/** DQ_DMBC_BIN: run this dmbc instead of the shared binary (it is never rebuilt or restored over). */
+/** DMBC_BIN: run this dmbc instead of the shared binary (it is never rebuilt or restored over). */
 export function dmbcBinOverride(): string | undefined {
-  return process.env.DQ_DMBC_BIN ? path.resolve(process.env.DQ_DMBC_BIN) : undefined;
+  return process.env.DMBC_BIN ? path.resolve(process.env.DMBC_BIN) : undefined;
 }
 
 function git(root: string, args: string[]): string | null {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return r.error || r.status !== 0 ? null : r.stdout.trim();
 }
 
 /** The cache key for this checkout, or why the cache cannot be used. */
 export function dmbcCacheKey(root: string): CacheKey {
-  const dirty = git(root, ['status', '--porcelain', '--untracked-files=all', '--', ...DMBC_CACHE_INPUTS]);
-  if (dirty === null) return { bypass: 'not a git checkout' };
-  if (dirty) return { bypass: `uncommitted changes in compiler inputs (${dirty.split('\n')[0].trim()}...)` };
-  // A directory entry's id covers its whole subtree; `-d` keeps the listing to one line per input.
-  const ids = git(root, ['ls-tree', 'HEAD', '--', ...DMBC_CACHE_INPUTS]);
+  const roots = dmbcInputs(root).roots;
+  const status = git(root, ['-c', 'core.quotepath=off', 'status', '--porcelain', '--untracked-files=all', '--', ...roots]);
+  if (status === null) return { bypass: 'not a git checkout' };
+  // Porcelain lines are `XY path` (a rename is `XY old -> new`: the new path is the one built).
+  // (git() trims the output, so the first line may have lost the leading space of its status code.)
+  const dirty = inputLines(root, status, (l) => l.replace(/^\s*\S{1,2}\s+/, '').replace(/^"|"$/g, '').split(' -> ').pop() ?? '');
+  if (dirty.length) return { bypass: `uncommitted changes in compiler inputs (${dirty[0].trim()}...)` };
+  // One blob id per input file, from HEAD's tree.
+  const listing = git(root, ['-c', 'core.quotepath=off', 'ls-tree', '-r', 'HEAD', '--', ...roots]);
   const commit = git(root, ['rev-parse', 'HEAD']);
-  if (!ids || !commit) return { bypass: 'cannot resolve compiler inputs at HEAD' };
+  if (!listing || !commit) return { bypass: 'cannot resolve compiler inputs at HEAD' };
+  const ids = inputLines(root, listing, (l) => l.split('\t')[1] ?? '').join('\n');
+  if (!ids) return { bypass: 'cannot resolve compiler inputs at HEAD' };
   const key = createHash('sha256')
     .update([`v${CACHE_VERSION}`, process.platform, process.arch, 'release', ids].join('\0'))
     .digest('hex')
@@ -182,9 +235,9 @@ function writePointer(file: string, text: string): void {
   renameWithRetry(tmpPointer, file);
 }
 
-/** The ref `current` must stay on: master as the shared remote has it. `DQ_DMBC_MASTER_REF` overrides it (tests). */
+/** The ref `current` must stay on: master as the shared remote has it. `DMBC_MASTER_REF` overrides it (tests). */
 export function dmbcMasterRef(): string {
-  return process.env.DQ_DMBC_MASTER_REF || 'origin/master';
+  return process.env.DMBC_MASTER_REF || 'origin/master';
 }
 
 function revParse(root: string, ref: string): string | null {
@@ -192,8 +245,15 @@ function revParse(root: string, ref: string): string | null {
   return out && /^[0-9a-f]{40}$/.test(out) ? out : null;
 }
 
+/** Whether `ancestor` is an ancestor of (or equal to) `descendant`, as `git merge-base --is-ancestor` answers it, but in one
+ * `git merge-base` call: an ancestor of the descendant is exactly its own best common ancestor with it. `--is-ancestor` walked
+ * all of master's history when the answer was no (a lane with commits of its own, asked whether it is in master): 3 s per
+ * call on this repository, twice per build start (2026-11-28); merge-base stops where the two histories meet (0.16 s). */
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
-  return spawnSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: root, encoding: 'utf8' }).status === 0;
+  const base = spawnSync('git', ['merge-base', ancestor, descendant], { windowsHide: true, cwd: root, encoding: 'utf8' });
+  if (base.error || base.status !== 0) return false; // no common history
+  const full = /^[0-9a-f]{40}$/.test(ancestor) ? ancestor : revParse(root, ancestor);
+  return !!full && base.stdout.trim() === full;
 }
 
 /**
@@ -207,8 +267,7 @@ export function publishableCommit(root: string, commit: string, masterRef: strin
   const master = revParse(root, masterRef);
   if (!master) return commit;
   if (isAncestor(root, commit, master)) return commit;
-  const diff = spawnSync('git', ['diff', '--quiet', commit, master, '--', ...DMBC_CACHE_INPUTS], { cwd: root, encoding: 'utf8' });
-  return diff.status === 0 ? master : null;
+  return sameCompilerInputs(root, commit, master) ? master : null;
 }
 
 /**
@@ -235,7 +294,7 @@ export function mayAdvanceCurrent(root: string, commit: string, binDir: string =
   if (master && !isAncestor(root, recorded, master)) {
     // current names a commit that is on no path of master: it can never advance by ancestry. Replace it from a checkout whose
     // compiler sources are master's (or master's own commit at the tip).
-    const same = pub === master || spawnSync('git', ['diff', '--quiet', pub, master, '--', ...DMBC_CACHE_INPUTS], { cwd: root }).status === 0;
+    const same = pub === master || sameCompilerInputs(root, pub, master);
     console.log(`dmbc: current.commit ${recorded.slice(0, 10)} is not in ${masterRef}; ${same ? 'replacing it' : 'keeping it (this tree is behind master compiler sources)'}`);
     return same;
   }

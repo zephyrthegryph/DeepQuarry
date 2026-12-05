@@ -16,7 +16,6 @@
 	w_class = ITEMSIZE_HUGE
 
 	// These values are passed on to all component pieces.
-	armor_spec = "melee=40;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20"
 
 	var/default_mob_icon = 'icons/mob/rig_back.dmi'
 
@@ -99,6 +98,8 @@
 SCHEMA(/obj/item/rig, offline_slowdown, num())
 
 CAPABILITIES(/obj/item/rig)
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
+	configure(atom_rules(armor_spec = "melee=40;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/hardsuit_interface, /datum/action/item_action/toggle_heatsink)))
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_handling(preserve = 1))
@@ -127,6 +128,7 @@ CAPABILITIES(/obj/item/rig)
 	on_wire(WIRE_RIG_INTERFACE_LOCK, pulse = PROC_REF(interface_lock_wire_pulsed))
 	on_wire(WIRE_RIG_INTERFACE_SHOCK, cut = PROC_REF(shock_wire_cut), pulse = PROC_REF(shock_wire_pulsed))
 	interface(null, state = nameof(GLOB.tgui_inventory_state), window_var = nameof(interface_path))
+	ui_shape(interface_intro = schema_text(), cooling = num(), sealing = any, emagged = num(), coverlock = num(), interfacelock = num(), aicontrol = num(), aioverride = num(), securitycheck = num(), malf = num(), primarysystem = nullable(schema_text()), ai = bool(), sealed = bool(), helmet = schema_text(), gauntlets = schema_text(), boots = schema_text(), chest = schema_text(), helmetDeployed = bool(), gauntletsDeployed = bool(), bootsDeployed = bool(), chestDeployed = bool(), charge = num(), maxcharge = num(), chargestatus = num(), modules = list_of())
 	without("ui_open")
 	op("toggle_seals", ui_act("toggle_seals"), then(PROC_REF(ui_act_toggle_seals)))
 	op("toggle_cooling", ui_act("toggle_cooling"), then(PROC_REF(ui_act_toggle_cooling)))
@@ -142,19 +144,7 @@ CAPABILITIES(/obj/item/rig)
 	op("put_on", ai(), wait(PROC_REF(seal_wait), keeps = STAY | ALIVE), on_interrupt(PROC_REF(put_on_cancelled)), then(PROC_REF(put_on_finished)))
 	op("install_module", ai(), wait(4 SECONDS, keeps = HELD | STAY | TARGET_PRESENT), then(PROC_REF(install_module_done)))
 	op("rig_shock_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Rig shock hand"), then(PROC_REF(rig_shock_hand)))
-	op("rig_hardsuit_interface_verb", menu(), label("Open Hardsuit Interface"), needs(carried()), then(PROC_REF(rig_hardsuit_interface_verb)))
-	op("rig_toggle_vision_verb", menu(), label("Toggle Visor"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn)), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_is(nameof(visor), TRUE, because = MSG(rig/visor))), then(PROC_REF(rig_toggle_vision_verb)))
-	op("rig_toggle_helmet_verb", menu(), label("Toggle Helmet"), needs(carried(), req(PROC_REF(pred_has_helmet_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_helmet_verb)))
-	op("rig_toggle_chest_verb", menu(), label("Toggle Chestpiece"), needs(carried(), req(PROC_REF(pred_has_chest_holds))), then(PROC_REF(rig_toggle_chest_verb)))
-	op("rig_toggle_gauntlets_verb", menu(), label("Toggle Gauntlets"), needs(carried(), req(PROC_REF(pred_has_gauntlets_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_gauntlets_verb)))
-	op("rig_toggle_boots_verb", menu(), label("Toggle Boots"), needs(carried(), req(PROC_REF(pred_has_boots_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_boots_verb)))
-	op("rig_deploy_suit_verb", menu(), label("Deploy Hardsuit"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_deploy_suit_verb)))
-	op("rig_toggle_seals_verb", menu(), label("Toggle Hardsuit"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_seals_verb)))
-	op("rig_switch_vision_mode_verb", menu(), label("Switch Vision Mode"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_is(nameof(visor), TRUE, because = MSG(rig/visor))), then(PROC_REF(rig_switch_vision_mode_verb)))
-	op("rig_alter_voice_verb", menu(), label("Configure Voice Synthesiser"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn)), req_is(nameof(speech), TRUE, because = MSG(rig/speech))), then(PROC_REF(rig_alter_voice_verb)))
-	op("rig_select_module_verb", menu(), label("Select Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_select_module_verb)))
-	op("rig_toggle_module_verb", menu(), label("Toggle Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_module_verb)))
-	op("rig_engage_module_verb", menu(), label("Engage Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_engage_module_verb)))
+	op("deploy_suit", ui_act("deploy_suit"), needs(req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(ui_act_deploy_suit)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
@@ -166,27 +156,8 @@ CAPABILITIES(/obj/item/rig)
 	owns_many(nameof(installed_modules))
 	owns_one(nameof(rig_storage), on_destroy = ON_DESTROY_CONTAINED)
 
+MSG_DEF_SELF(rig/panel_shut, "The access panel is shut.")
 MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
-MSG_DEF_SELF(rig/not_active, "The suit is not active.")
-MSG_DEF_SELF(rig/visor, "The hardsuit does not have a configurable visor.")
-
-MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_helmet_holds(datum/act/op/A)
-	return helmet ? null : "it has no helmet"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_chest_holds(datum/act/op/A)
-	return chest ? null : "it has no chestpiece"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_gauntlets_holds(datum/act/op/A)
-	return gloves ? null : "it has no gauntlets"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_boots_holds(datum/act/op/A)
-	return boots ? null : "it has no boots"
 
 /obj/item/rig/proc/configure_rig_systems()
 
@@ -356,7 +327,7 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 
 	if(!seal_target && !suit_is_deployed())
 		act_message(M, null, MSG_SELF(span_danger("Your suit flashes an error light. It can't function properly without being fully deployed.")), \
-			MSG_OTHERS(span_danger("%U%'s suit flashes an error light.")))
+			MSG_OTHERS(span_danger("%U%'s suit flashes an error light.")), chat_type = MESSAGE_TYPE_WARNING)
 		play_sfx(src, SFX_MACHINES_RIG_RIGERROR)
 		seal_finish(M, seal_target, booting_L, booting_R, TRUE)
 		return 0
@@ -607,7 +578,7 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 		malfunction()
 
 	for(var/obj/item/rig_module/module in installed_modules)
-		draw_power(module.periodic_step() * 10 / CELLRATE, module, partial = TRUE)
+		draw_power(module.module_tick() * 10 / CELLRATE, module, partial = TRUE)
 
 /obj/item/rig/proc/check_power_cost(mob/living/user, cost, use_unconcious, obj/item/rig_module/mod, user_is_ai)
 
@@ -685,20 +656,20 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 			return 0
 		else if(!src.allowed(user))
 			if(do_message)
-				to_chat(user, span_danger("Unauthorized user. Access denied."))
+				to_chat(user, span_danger("Unauthorized user. Access denied."), type = MESSAGE_TYPE_WARNING)
 			return 0
 
 	else if(!ai_override_enabled)
 		if(do_message)
-			to_chat(user, span_danger("Synthetic access disabled. Please consult hardware provider."))
+			to_chat(user, span_danger("Synthetic access disabled. Please consult hardware provider."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	return 1
 
-/obj/item/rig/proc/notify_ai(message)
+/obj/item/rig/proc/notify_ai(message, chat_type)
 	for(var/obj/item/rig_module/ai_container/module in installed_modules)
 		if(module.integrated_ai() && module.integrated_ai().client && !module.integrated_ai().stat)
-			to_chat(module.integrated_ai(), "[message]")
+			to_chat(module.integrated_ai(), "[message]", type = chat_type)
 			. = 1
 
 /obj/item/rig/equipped(mob/living/carbon/human/M)
@@ -717,6 +688,12 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 		perform_op(M, src, "put_on", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 		return
 	put_on_done(M)
+
+/// Requirement for the cell grid: the cell is reached through the open access panel, and taken out with a screwdriver (rig_attackby.dm).
+/obj/item/rig/proc/cell_reachable(datum/act/op/A)
+	if(!open)
+		return MSG(rig/panel_shut)
+	return grid_screwdriver_held(A)
 
 /obj/item/rig/proc/put_on_cancelled(datum/act/op/A)
 	put_on_failed(A.actor)
@@ -798,7 +775,7 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 			if(!H.equip_to_slot_if_possible(use_obj, equip_to, 0, 1))
 				use_obj.forceMove(src)
 				if(check_slot)
-					to_chat(H, span_danger("You are unable to deploy \the [piece] as \the [check_slot] [check_slot.gender == PLURAL ? "are" : "is"] in the way."))
+					to_chat(H, span_danger("You are unable to deploy \the [piece] as \the [check_slot] [check_slot.gender == PLURAL ? "are" : "is"] in the way."), type = MESSAGE_TYPE_WARNING)
 					return
 			else
 				rel_set(use_obj, nameof(use_obj.master_rig), src)   // the piece now knows its controller, so it can free itself
@@ -916,7 +893,7 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 
 	if(wearer())
 		if(dam_module.damage >= 2)
-			to_chat(wearer(), span_danger("The [source] has disabled your [dam_module.interface_name]!"))
+			to_chat(wearer(), span_danger("The [source] has disabled your [dam_module.interface_name]!"), type = MESSAGE_TYPE_WARNING)
 		else
 			to_chat(wearer(), span_warning("The [source] has damaged your [dam_module.interface_name]!"))
 	dam_module.deactivate()
@@ -924,9 +901,9 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 /obj/item/rig/proc/malfunction_check(mob/living/carbon/human/user)
 	if(malfunction_delay)
 		if(offline)
-			to_chat(user, span_danger("The suit is completely unresponsive."))
+			to_chat(user, span_danger("The suit is completely unresponsive."), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(user, span_danger("ERROR: Hardware fault. Rebooting interface..."))
+			to_chat(user, span_danger("ERROR: Hardware fault. Rebooting interface..."), type = MESSAGE_TYPE_WARNING)
 		return 1
 	return 0
 
@@ -1071,7 +1048,7 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 	else
 		return null
 
-/atom/proc/get_voidsuit()
+/mob/living/carbon/proc/get_voidsuit()
 	return null
 
 /mob/living/carbon/human/get_voidsuit()

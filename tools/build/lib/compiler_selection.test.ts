@@ -12,36 +12,36 @@ import { withCompiledOutput } from './native_pair';
 import { createHash } from 'node:crypto';
 const originalEnvironment = { ...process.env };
 afterEach(() => {
-  for (const name of ['DQ_COMPILER', 'DQ_COMPILER_STRICT', 'DQ_COMPILER_FALLBACK', 'DQ_NATIVE_COMPILER', 'DQ_NATIVE_ENGINE_TEMPLATE', 'DQ_NATIVE_WORKERS', 'DMB_WORKERS', 'DQ_NATIVE_NO_DAEMON', 'DQ_SHADOW_ROOT', 'DQ_DMB_INSPECT', 'DQ_NATIVE_RUN_ROOT', 'DQ_BUILD_ROOT']) {
+  for (const name of ['DM_COMPILER', 'DM_COMPILER_STRICT', 'DM_COMPILER_FALLBACK', 'NATIVE_COMPILER', 'NATIVE_ENGINE_TEMPLATE', 'NATIVE_WORKERS', 'DMB_WORKERS', 'NATIVE_NO_DAEMON', 'SHADOW_ROOT', 'DMB_INSPECT', 'NATIVE_RUN_ROOT', 'CHECKOUT_BUILD_ROOT']) {
     if (originalEnvironment[name] === undefined) delete process.env[name];
     else process.env[name] = originalEnvironment[name];
   }
 });
-test('unset DQ_COMPILER selects native when a compiler is configured', () => {
-  delete process.env.DQ_COMPILER;
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
+test('unset DM_COMPILER selects native when a compiler is configured', () => {
+  delete process.env.DM_COMPILER;
+  process.env.NATIVE_COMPILER = 'native-compiler';
   expect(compilerMode()).toBe('native');
 });
 test('dreammaker selects the BYOND path, retains one BYOND call and unknown modes are rejected', async () => {
-  process.env.DQ_COMPILER = 'dreammaker';
+  process.env.DM_COMPILER = 'dreammaker';
   expect(compilerMode()).toBe('byond');
   let calls = 0;
   await selectedCompiler('project.dme', {}, async () => { calls++; });
   expect(calls).toBe(1);
   expect(compilerCacheIdentity()).toBe('byond');
-  process.env.DQ_COMPILER = 'typo';
-  expect(() => compilerMode()).toThrow('Unknown DQ_COMPILER');
+  process.env.DM_COMPILER = 'typo';
+  expect(() => compilerMode()).toThrow('Unknown DM_COMPILER');
 });
 test('native uses current manifest/defines and successful compilation does not run BYOND', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_NATIVE_WORKERS = '6';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.NATIVE_WORKERS = '6';
   let recorded: string[] = [];
   const execute = async (_executable: string, args: string[]) => {
     recorded = args;
     const receipt = args[args.indexOf('--compile-result-file') + 1];
-    fs.writeFileSync(receipt, JSON.stringify({ schema_version: 1, kind: 'native_pair', store: path.resolve('E:/dq-cache/fixture-store'), pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32), dmb_bytes: 1, rsc_bytes: 2, output_project: path.resolve('project.dme') }));
+    fs.writeFileSync(receipt, JSON.stringify({ schema_version: 1, kind: 'native_pair', store: path.resolve('E:/fluff-cache/fixture-store'), pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32), dmb_bytes: 1, rsc_bytes: 2, output_project: path.resolve('project.dme') }));
     return { code: 0, combined: '', stdout: '', stderr: '', signal: null };
   };
   let byondCalls = 0;
@@ -58,9 +58,9 @@ test('native uses current manifest/defines and successful compilation does not r
   expect(recorded.filter(argument => argument === '--progress')).toHaveLength(1);
 });
 test('native infrastructure status never falls back', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   const execute = async () => ({ code: 1, combined: 'diagnostic', stdout: '', stderr: 'diagnostic', signal: null });
   let byondCalls = 0;
   const failure = await selectedCompiler('project.dme', {}, async () => { byondCalls++; }, execute).then(() => null, error => error);
@@ -70,9 +70,9 @@ test('native infrastructure status never falls back', async () => {
 });
 
 test('typed source and cancellation statuses never fall back', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   for (const code of [2, 75]) {
     const execute = async () => ({ code, combined: 'diagnostic', stdout: '', stderr: 'diagnostic', signal: null });
     let byondCalls = 0;
@@ -82,10 +82,10 @@ test('typed source and cancellation statuses never fall back', async () => {
 });
 
 test('signalled native children preserve termination identity and never invoke BYOND', async () => {
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   for (const mode of ['native', 'shadow']) {
-    process.env.DQ_COMPILER = mode;
+    process.env.DM_COMPILER = mode;
     for (const code of [null, 70, 0]) {
       let byondCalls = 0;
       const failure = await selectedCompiler('project.dme', {}, async () => { byondCalls++; },
@@ -100,18 +100,18 @@ test('signalled native children preserve termination identity and never invoke B
 });
 
 test('successful native status without machine pair result never falls back', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let fallback = 0;
   await expect(selectedCompiler('project.dme', {}, async () => { fallback++; }, async () => ({ code: 0, combined: '' }))).rejects.toThrow('without an authenticated pair result');
   expect(fallback).toBe(0);
 });
 
 test('native cannot silently discard a requested compiler version', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   for (const options of [
     { namedDmVersion: 'pinned-reference' },
   ]) {
@@ -127,14 +127,14 @@ test('native cannot silently discard a requested compiler version', async () => 
 });
 
 test('native receives the requested warning policy as dmbc flags', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let recorded: string[] = [];
   const execute = async (_executable: string, args: string[]) => {
     recorded = args;
     const receipt = args[args.indexOf('--compile-result-file') + 1];
-    fs.writeFileSync(receipt, JSON.stringify({ schema_version: 1, kind: 'native_pair', store: path.resolve('E:/dq-cache/fixture-store'), pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32), dmb_bytes: 1, rsc_bytes: 2, output_project: path.resolve('project.dme') }));
+    fs.writeFileSync(receipt, JSON.stringify({ schema_version: 1, kind: 'native_pair', store: path.resolve('E:/fluff-cache/fixture-store'), pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32), dmb_bytes: 1, rsc_bytes: 2, output_project: path.resolve('project.dme') }));
     return { code: 0, combined: '', stdout: '', stderr: '', signal: null };
   };
   await selectedCompiler('project.dme', { warningsAsErrors: true, ignoreWarningCodes: ['unused_var', 'no_parent'] }, async () => {}, execute);
@@ -143,12 +143,12 @@ test('native receives the requested warning policy as dmbc flags', async () => {
 });
 
 test('shadow rejects unsupported configuration before either compiler executes', async () => {
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const ownedRoot = fs.mkdtempSync('E:/dq-cache/shadow-policy-fixture-');
-  process.env.DQ_SHADOW_ROOT = ownedRoot;
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const ownedRoot = fs.mkdtempSync('E:/fluff-cache/shadow-policy-fixture-');
+  process.env.SHADOW_ROOT = ownedRoot;
   let nativeCalls = 0;
   let byondCalls = 0;
   try {
@@ -207,10 +207,10 @@ test('shadow rejects malformed, contradictory and unrelated receipts', () => {
 
 
 test('native internal status 70 falls back once and propagates BYOND failure', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_COMPILER_FALLBACK = '1'; // fallback is opt-in; the default is strict
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.DM_COMPILER_FALLBACK = '1'; // fallback is opt-in; the default is strict
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let calls = 0;
   const expected = new Juke.ExitCode(37);
   const failure = await selectedCompiler('project.dme', {}, async () => {
@@ -223,15 +223,15 @@ test('native internal status 70 falls back once and propagates BYOND failure', a
 });
 
 test('explicit native one-shot option preserves defaults and configuration identity', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  delete process.env.DQ_NATIVE_NO_DAEMON;
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  delete process.env.NATIVE_NO_DAEMON;
   const defaultIdentity = compilerCacheIdentity();
   let byondCalls = 0;
   for (const setting of [undefined, '0', '1']) {
-    if (setting === undefined) delete process.env.DQ_NATIVE_NO_DAEMON;
-    else process.env.DQ_NATIVE_NO_DAEMON = setting;
+    if (setting === undefined) delete process.env.NATIVE_NO_DAEMON;
+    else process.env.NATIVE_NO_DAEMON = setting;
     let argumentsSeen: string[] = [];
     const failure = await selectedCompiler('project.dme', {}, async () => { byondCalls++; }, async (_executable, args) => {
       argumentsSeen = args;
@@ -247,26 +247,26 @@ test('explicit native one-shot option preserves defaults and configuration ident
 });
 
 test('invalid native one-shot option rejects before launching either compiler', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let calls = 0;
   for (const value of ['', 'true', '2', '-1', ' 1', '01']) {
-    process.env.DQ_NATIVE_NO_DAEMON = value;
+    process.env.NATIVE_NO_DAEMON = value;
     await expect(selectedCompiler('project.dme', {}, async () => { calls++; }, async () => {
       calls++;
       return { code: 0, combined: '' };
-    })).rejects.toThrow('DQ_NATIVE_NO_DAEMON must be 0 or 1');
-    expect(() => compilerCacheIdentity()).toThrow('DQ_NATIVE_NO_DAEMON must be 0 or 1');
+    })).rejects.toThrow('NATIVE_NO_DAEMON must be 0 or 1');
+    expect(() => compilerCacheIdentity()).toThrow('NATIVE_NO_DAEMON must be 0 or 1');
   }
   expect(calls).toBe(0);
 });
 
 test('successful internal fallback records BYOND as the actual test compiler', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_COMPILER_STRICT = '0';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.DM_COMPILER_STRICT = '0';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   const output = await selectedCompiler('project.dme', { defines: ['DEBUG', 'X=1', 'X=2'] }, async () => ({ invocation: {
     command: ['dm', 'project.dme'], version: 516, build: 1687,
   } }), async () => ({ code: 70, combined: 'internal' }));
@@ -278,10 +278,10 @@ test('successful internal fallback records BYOND as the actual test compiler', a
 });
 
 test('strict native gate preserves internal status and never invokes BYOND', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_COMPILER_STRICT = '1';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.DM_COMPILER_STRICT = '1';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   for (const code of [70, 2, 64, 75]) {
     let nativeCalls = 0;
     let byondCalls = 0;
@@ -296,56 +296,56 @@ test('strict native gate preserves internal status and never invokes BYOND', asy
 });
 
 test('strict is the default: unset and one agree, an explicit fallback request differs', () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  delete process.env.DQ_COMPILER_STRICT;
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  delete process.env.DM_COMPILER_STRICT;
   const defaultIdentity = compilerCacheIdentity();
-  process.env.DQ_COMPILER_STRICT = '1';
+  process.env.DM_COMPILER_STRICT = '1';
   expect(compilerCacheIdentity()).toBe(defaultIdentity);
-  process.env.DQ_COMPILER_STRICT = '0';
+  process.env.DM_COMPILER_STRICT = '0';
   const fallbackIdentity = compilerCacheIdentity();
   expect(fallbackIdentity).not.toBe(defaultIdentity);
-  delete process.env.DQ_COMPILER_STRICT;
-  process.env.DQ_COMPILER_FALLBACK = '1';
+  delete process.env.DM_COMPILER_STRICT;
+  process.env.DM_COMPILER_FALLBACK = '1';
   expect(compilerCacheIdentity()).toBe(fallbackIdentity);
 });
 
 test('invalid strict native policy rejects before either compiler and leaves BYOND mode alone', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let calls = 0;
   for (const value of ['', 'true', '2', '-1', ' 1']) {
-    process.env.DQ_COMPILER_STRICT = value;
-    expect(() => compilerCacheIdentity()).toThrow('DQ_COMPILER_STRICT must be 0 or 1');
+    process.env.DM_COMPILER_STRICT = value;
+    expect(() => compilerCacheIdentity()).toThrow('DM_COMPILER_STRICT must be 0 or 1');
     await expect(selectedCompiler('project.dme', {}, async () => { calls++; },
       async () => { calls++; return { code: 70, combined: '' }; }))
-      .rejects.toThrow('DQ_COMPILER_STRICT must be 0 or 1');
+      .rejects.toThrow('DM_COMPILER_STRICT must be 0 or 1');
   }
   expect(calls).toBe(0);
-  process.env.DQ_COMPILER = 'byond';
+  process.env.DM_COMPILER = 'byond';
   expect(compilerCacheIdentity()).toBe('byond');
   await selectedCompiler('project.dme', {}, async () => { calls++; });
   expect(calls).toBe(1);
 });
 
 test('native setup and transport failures preserve errors without fallback', async () => {
-  process.env.DQ_COMPILER = 'native';
+  process.env.DM_COMPILER = 'native';
   let calls = 0;
   let executions = 0;
-  delete process.env.DQ_NATIVE_COMPILER;
-  delete process.env.DQ_NATIVE_ENGINE_TEMPLATE;
-  process.env.DQ_BUILD_ROOT = os.tmpdir();
-  process.env.DQ_DMBC_BIN_DIR = path.join(os.tmpdir(), 'no-such-dmb-bin'); // no shared compiler either
+  delete process.env.NATIVE_COMPILER;
+  delete process.env.NATIVE_ENGINE_TEMPLATE;
+  process.env.CHECKOUT_BUILD_ROOT = os.tmpdir();
+  process.env.DMBC_BIN_DIR = path.join(os.tmpdir(), 'no-such-dmb-bin'); // no shared compiler either
   await expect(selectedCompiler('project.dme', {}, async () => { calls++; }, async () => {
     executions++;
     return { code: 70, combined: '' };
-  })).rejects.toThrow('requires DQ_NATIVE_COMPILER');
+  })).rejects.toThrow('requires NATIVE_COMPILER');
   expect(executions).toBe(0);
-  delete process.env.DQ_DMBC_BIN_DIR;
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  delete process.env.DMBC_BIN_DIR;
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   const transport = new Error('cannot start native compiler');
   const failure = await selectedCompiler('project.dme', {}, async () => { calls++; }, async () => {
     throw transport;
@@ -355,9 +355,9 @@ test('native setup and transport failures preserve errors without fallback', asy
 });
 
 test('typed and unknown native statuses preserve exact exit and never fall back', async () => {
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   for (const code of [2, 64, 75, 3, 42, 124]) {
     let calls = 0;
     const failure = await selectedCompiler('project.dme', {}, async () => { calls++; },
@@ -369,14 +369,14 @@ test('typed and unknown native statuses preserve exact exit and never fall back'
 });
 
 for (const captured of [false, true]) test(`shadow inspects acquired generation and rejects unproven closure (captured=${captured})`, async () => {
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const ownedRoot = fs.mkdtempSync('E:/dq-cache/shadow-pair-fixture-');
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_DMB_INSPECT = 'fixture-inspector';
-  process.env.DQ_SHADOW_ROOT = path.join(ownedRoot, 'shadow');
-  process.env.DQ_NATIVE_RUN_ROOT = path.join(ownedRoot, 'run');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const ownedRoot = fs.mkdtempSync('E:/fluff-cache/shadow-pair-fixture-');
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DMB_INSPECT = 'fixture-inspector';
+  process.env.SHADOW_ROOT = path.join(ownedRoot, 'shadow');
+  process.env.NATIVE_RUN_ROOT = path.join(ownedRoot, 'run');
   const projectRoot = captured ? path.join(ownedRoot, 'captured', 'nested') : ownedRoot;
   fs.mkdirSync(projectRoot, { recursive: true });
   const project = path.join(projectRoot, 'probe.dme');
@@ -413,21 +413,21 @@ for (const captured of [false, true]) test(`shadow inspects acquired generation 
       acquisition++;
       slot = path.join(args[args.indexOf('--slots') + 1], 'owned-slot');
       fs.mkdirSync(slot);
-      fs.writeFileSync(path.join(slot, 'deepquarry.dmb'), 'D');
-      fs.writeFileSync(path.join(slot, 'deepquarry.rsc'), 'RS');
+      fs.writeFileSync(path.join(slot, 'fluffstation.dmb'), 'D');
+      fs.writeFileSync(path.join(slot, 'fluffstation.rsc'), 'RS');
       fs.writeFileSync(path.join(slot, 'slot-complete'), '1'.repeat(32));
       fs.writeFileSync(args[args.indexOf('--result-file') + 1], JSON.stringify({
         schema_version: 1, kind: 'acquired_pair', store: args[args.indexOf('--output-store') + 1],
         pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32),
-        dmb_bytes: 1, rsc_bytes: 2, slot, dmb: path.join(slot, 'deepquarry.dmb'),
-        rsc: path.join(slot, 'deepquarry.rsc'),
+        dmb_bytes: 1, rsc_bytes: 2, slot, dmb: path.join(slot, 'fluffstation.dmb'),
+        rsc: path.join(slot, 'fluffstation.rsc'),
       }));
     } else {
       inspected++;
       const resource = args[0] === 'rsc-diff';
-      expect(args[2]).toBe(path.join(slot, resource ? 'deepquarry.rsc' : 'deepquarry.dmb'));
+      expect(args[2]).toBe(path.join(slot, resource ? 'fluffstation.rsc' : 'fluffstation.dmb'));
       expect(fs.readFileSync(args[2], 'utf8')).toBe(resource ? 'RS' : 'D');
-      expect(fs.existsSync(path.join(slot, 'deepquarry.dmb'))).toBe(true);
+      expect(fs.existsSync(path.join(slot, 'fluffstation.dmb'))).toBe(true);
       const report = resource ? {
         schema_version: 1, snapshot_id: args[4], complete: true,
         expected_resources: 1, actual_resources: 1, differences: 0, unknown_wrappers: 0, examples: [],
@@ -449,7 +449,7 @@ for (const captured of [false, true]) test(`shadow inspects acquired generation 
     expect(acquisition).toBe(1);
     expect(inspected).toBe(2);
     expect(fs.existsSync(slot)).toBe(false);
-    const artifact = path.join(process.env.DQ_SHADOW_ROOT!, fs.readdirSync(process.env.DQ_SHADOW_ROOT!)[0]);
+    const artifact = path.join(process.env.SHADOW_ROOT!, fs.readdirSync(process.env.SHADOW_ROOT!)[0]);
     const admission = JSON.parse(fs.readFileSync(path.join(artifact, 'structural-admission.json'), 'utf8'));
     expect(admission.structuralAdmission.status).toBe('parity');
     expect(admission.resourceAdmission.status).toBe('parity');
@@ -469,8 +469,8 @@ for (const captured of [false, true]) test(`shadow inspects acquired generation 
 });
 
 test('DreamMaker identity hashes only an explicit resolved executable and marks PATH lookup unknown', () => {
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const owned = fs.mkdtempSync('E:/dq-cache/byond-identity-fixture-');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const owned = fs.mkdtempSync('E:/fluff-cache/byond-identity-fixture-');
   try {
     const executable = path.join(owned, 'dm.exe');
     fs.writeFileSync(executable, 'actual binary bytes');
@@ -491,9 +491,9 @@ test('DreamMaker identity hashes only an explicit resolved executable and marks 
 });
 
 test('shadow unsupported policy rejects before prepared DreamMaker callback', async () => {
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
   let prepared = 0;
   let executed = 0;
   await expect(selectedCompiler('project.dme', { namedDmVersion: 'pinned-reference' }, async () => {
@@ -508,13 +508,13 @@ test('shadow unsupported policy rejects before prepared DreamMaker callback', as
 
 
 test('shadow cancellation preserves status and evidence without BYOND or inspector', async () => {
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_DMB_INSPECT = 'fixture-inspector';
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const ownedRoot = fs.mkdtempSync('E:/dq-cache/shadow-cancel-fixture-');
-  process.env.DQ_SHADOW_ROOT = ownedRoot;
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.DMB_INSPECT = 'fixture-inspector';
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const ownedRoot = fs.mkdtempSync('E:/fluff-cache/shadow-cancel-fixture-');
+  process.env.SHADOW_ROOT = ownedRoot;
   let byondCalls = 0;
   const children: string[] = [];
   try {
@@ -538,7 +538,7 @@ test('shadow cancellation preserves status and evidence without BYOND or inspect
 
 
 test('shadow output capture freezes stable bytes without invocation authority and rejects races', () => {
-  const directory = fs.mkdtempSync('E:/dq-cache/shadow-output-fixture-');
+  const directory = fs.mkdtempSync('E:/fluff-cache/shadow-output-fixture-');
   const project = path.join(directory, 'probe.dme');
   const copies = path.join(directory, 'captured');
   fs.mkdirSync(copies);
@@ -568,12 +568,12 @@ test('shadow output capture freezes stable bytes without invocation authority an
 
 
 test('shadow records both rejected compiler outputs and rethrows original reference failure', async () => {
-  const root = fs.mkdtempSync('E:/dq-cache/shadow-rejection-fixture-');
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_SHADOW_ROOT = path.join(root, 'shadow');
-  process.env.DQ_NATIVE_RUN_ROOT = path.join(root, 'run');
+  const root = fs.mkdtempSync('E:/fluff-cache/shadow-rejection-fixture-');
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.SHADOW_ROOT = path.join(root, 'shadow');
+  process.env.NATIVE_RUN_ROOT = path.join(root, 'run');
   const output = 'source.dm:2:error: value: duplicate definition\n';
   const failure = new ByondCompileFailure(2, observedCompileOutcome(2, output));
   try {
@@ -608,8 +608,8 @@ test('compiler outcomes preserve warning policy and signal exits without invente
 });
 
 test('captured native launch, provenance and acquisition use the same caller-resolved executable', async () => {
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const owned = fs.mkdtempSync('E:/dq-cache/native-executable-binding-');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const owned = fs.mkdtempSync('E:/fluff-cache/native-executable-binding-');
   try {
     const callerCompiler = path.join(owned, 'caller', 'compiler.exe');
     const capturedRoot = path.join(owned, 'captured');
@@ -619,10 +619,10 @@ test('captured native launch, provenance and acquisition use the same caller-res
     fs.writeFileSync(path.join(capturedRoot, 'compiler.exe'), 'different captured compiler');
     const actualCompiler = fs.realpathSync.native(callerCompiler);
     const expectedSha = createHash('sha256').update(fs.readFileSync(callerCompiler)).digest('hex');
-    process.env.DQ_COMPILER = 'native';
-    process.env.DQ_NATIVE_COMPILER = path.relative(process.cwd(), callerCompiler);
-    process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-    process.env.DQ_NATIVE_RUN_ROOT = path.join(owned, 'run');
+    process.env.DM_COMPILER = 'native';
+    process.env.NATIVE_COMPILER = path.relative(process.cwd(), callerCompiler);
+    process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+    process.env.NATIVE_RUN_ROOT = path.join(owned, 'run');
     const launched: string[] = [];
     const execute = async (executable: string, args: string[], options?: { cwd?: string }) => {
       launched.push(executable);
@@ -638,13 +638,13 @@ test('captured native launch, provenance and acquisition use the same caller-res
         expect(args[0]).toBe('acquire');
         const slot = path.join(args[args.indexOf('--slots') + 1], 'owned-slot');
         fs.mkdirSync(slot);
-        fs.writeFileSync(path.join(slot, 'deepquarry.dmb'), 'D');
-        fs.writeFileSync(path.join(slot, 'deepquarry.rsc'), 'RS');
+        fs.writeFileSync(path.join(slot, 'fluffstation.dmb'), 'D');
+        fs.writeFileSync(path.join(slot, 'fluffstation.rsc'), 'RS');
         fs.writeFileSync(path.join(slot, 'slot-complete'), '1'.repeat(32));
         fs.writeFileSync(args[args.indexOf('--result-file') + 1], JSON.stringify({
           schema_version: 1, kind: 'acquired_pair', store: path.join(owned, 'store'),
           pair_id: '1'.repeat(32), dmb_hash: '2'.repeat(32), rsc_hash: '3'.repeat(32),
-          dmb_bytes: 1, rsc_bytes: 2, slot, dmb: path.join(slot, 'deepquarry.dmb'), rsc: path.join(slot, 'deepquarry.rsc'),
+          dmb_bytes: 1, rsc_bytes: 2, slot, dmb: path.join(slot, 'fluffstation.dmb'), rsc: path.join(slot, 'fluffstation.rsc'),
         }));
       }
       return { code: 0, combined: '', signal: null };
@@ -665,12 +665,12 @@ test('captured native launch, provenance and acquisition use the same caller-res
 
 
 test('shadow preserves native rejection evidence when observed BYOND compilation succeeds', async () => {
-  const root = fs.mkdtempSync('E:/dq-cache/shadow-native-rejection-fixture-');
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_SHADOW_ROOT = path.join(root, 'shadow');
-  process.env.DQ_NATIVE_RUN_ROOT = path.join(root, 'run');
+  const root = fs.mkdtempSync('E:/fluff-cache/shadow-native-rejection-fixture-');
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.SHADOW_ROOT = path.join(root, 'shadow');
+  process.env.NATIVE_RUN_ROOT = path.join(root, 'run');
   const output = 'source.dm:2:error: value: undefined var\n';
   try {
     const reference = { outcome: observedCompileOutcome(0, '0 errors, 0 warnings\n') } as ByondCompilationResult;
@@ -693,12 +693,12 @@ test('shadow preserves native rejection evidence when observed BYOND compilation
 
 
 test('shadow legacy successful callback does not fabricate reference diagnostics', async () => {
-  const root = fs.mkdtempSync('E:/dq-cache/shadow-unobserved-reference-fixture-');
-  process.env.DQ_COMPILER = 'shadow';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_SHADOW_ROOT = path.join(root, 'shadow');
-  process.env.DQ_NATIVE_RUN_ROOT = path.join(root, 'run');
+  const root = fs.mkdtempSync('E:/fluff-cache/shadow-unobserved-reference-fixture-');
+  process.env.DM_COMPILER = 'shadow';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.SHADOW_ROOT = path.join(root, 'shadow');
+  process.env.NATIVE_RUN_ROOT = path.join(root, 'run');
   try {
     await expect(selectedCompiler(path.join(root, 'probe.dme'), {}, async () => ({ invocation: {
       command: ['dm', 'probe.dme'], version: 516, build: 1687,
@@ -713,11 +713,11 @@ test('shadow legacy successful callback does not fabricate reference diagnostics
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 test('failed native publication ignores leftover pair receipts and preserves old output files', async () => {
-  const root = fs.mkdtempSync('E:/dq-cache/native-failed-publication-fixture-');
-  process.env.DQ_COMPILER = 'native';
-  process.env.DQ_NATIVE_COMPILER = 'native-compiler';
-  process.env.DQ_NATIVE_ENGINE_TEMPLATE = 'engine-template';
-  process.env.DQ_NATIVE_RUN_ROOT = path.join(root, 'requests');
+  const root = fs.mkdtempSync('E:/fluff-cache/native-failed-publication-fixture-');
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine-template';
+  process.env.NATIVE_RUN_ROOT = path.join(root, 'requests');
   const project = path.join(root, 'probe.dme');
   const dmb = path.join(root, 'probe.dmb');
   const rsc = path.join(root, 'probe.rsc');
@@ -762,11 +762,11 @@ test('failed native publication ignores leftover pair receipts and preserves old
   }
 });
 
-test('native workers default to 4; DMB_WORKERS wins over DQ_NATIVE_WORKERS', () => {
+test('native workers default to 4; DMB_WORKERS wins over NATIVE_WORKERS', () => {
   delete process.env.DMB_WORKERS;
-  delete process.env.DQ_NATIVE_WORKERS;
+  delete process.env.NATIVE_WORKERS;
   expect(nativeWorkers()).toBe('4');
-  process.env.DQ_NATIVE_WORKERS = '6';
+  process.env.NATIVE_WORKERS = '6';
   expect(nativeWorkers()).toBe('6');
   process.env.DMB_WORKERS = '2';
   expect(nativeWorkers()).toBe('2');

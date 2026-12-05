@@ -1,0 +1,41 @@
+{
+	"title": "Object flags",
+	"flags": [
+		{
+			"name": "Opaque",
+			"bit": 1,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Airtight",
+			"bit": 2,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Anchored",
+			"bit": 4,
+			"checked": false,
+			"editable": true
+		},
+		{
+			"name": "Flammable",
+			"bit": 8,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Conductive",
+			"bit": 16,
+			"checked": false,
+			"editable": false
+		},
+		{
+			"name": "Heavy",
+			"bit": 32,
+			"checked": false,
+			"editable": true
+		}
+	]
+}

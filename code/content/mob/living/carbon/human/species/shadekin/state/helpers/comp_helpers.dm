@@ -192,7 +192,7 @@
 ///Returns TRUE if we try to do something forbidden
 /datum/shadekin/proc/special_considerations(allow_vr)
 	if(!allow_vr && istype(get_area(owner), /area/vr))
-		to_chat(owner, span_danger("The VR systems cannot comprehend this power! This is useless to you!"))
+		to_chat(owner, span_danger("The VR systems cannot comprehend this power! This is useless to you!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	return FALSE
 

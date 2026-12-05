@@ -113,7 +113,7 @@ CAPABILITIES(/obj/structure/catwalk)
 	return OP_OK
 
 /obj/structure/catwalk/atom_destruction(damage_flag)
-	if(dq_destroy_effects_once(src))
+	if(destroy_effects_once(src))
 		visible_message(span_warning("\The [src] breaks down!"))
 		play_sfx(src, SFX_EFFECTS_GRILLEHIT)
 	return ..()

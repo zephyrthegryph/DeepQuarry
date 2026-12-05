@@ -8,17 +8,16 @@
 #define LATENCY_L2 2
 #define LATENCY_L3 3
 
-// ---- the step protocol: what periodic_step(dt) and a world service step return. None equals PROCESS_KILL.
-/// The step is finished; stay on the cadence.
+// ---- the step protocol: what a system's every() handler returns. None equals PROCESS_KILL.
+/// The step is finished; keep running.
 #define STEP_DONE 2
-/// The step ran out of budget: the kernel resumes it on the next tick, ahead of the next cadence frame.
+/// The step ran out of budget: the kernel resumes it on the next tick, ahead of the next interval.
 #define STEP_YIELD 27
-/// Leave the cadence until wake_periodic() (or a change that makes should_run() true) puts it back.
+/// Park the work until its when condition wakes it.
 #define STEP_PARK 28
 
-// ---- cadences: CADENCE_* are the periodic pipelines (__defines/capabilities.dm).
 
-// ---- latency and shedding (code/controllers/kernel/latency.dm)
+// ---- latency and shedding (code/world/kernel/latency.dm)
 /// Consecutive overrun ticks (tick usage over 100) before L3 work is shed.
 #define KERNEL_SHED_STREAK 3
 /// Consecutive ticks with no overrun before shedding ends.
@@ -53,6 +52,14 @@
 #define INPUT_MAX_WAIT_FEEDBACK (0.2 SECONDS)
 /// A wheel notch scrolls or zooms what is under the cursor now; a late one acts on something else.
 #define INPUT_MAX_WAIT_WHEEL (0.3 SECONDS)
+/// How long a plain click on an atom that tells a double click apart (input_click_waits_for_double()) is held for the DblClick that may follow
+/// before it runs as a single click. The wait is every single click's delay (putting an item in a bag), so it is short: a real client's DblClick
+/// follows its first Click within about 0.1 s of a quick double press (seen in the test server's input log), and the trailing Click of the second
+/// release about 0.1 s after the DblClick, so 0.3 s holds the click for a quick double click and still drops its trailing Click
+/// (SSinput.take_double_tail() uses the same window from the DblClick). A slower double press (up to Windows' 500 ms) arrives after the click already
+/// ran as a single click, and then does both. A DblClick on the same target from the same client inside the window drops the held click
+/// (code/engine/kernel/inbox.dm, SSinput.hold_click()).
+#define INPUT_DOUBLE_CLICK_WINDOW (0.3 SECONDS)
 /// Tick usage under which a click resolves on the spot; above it the click waits for phase K.
 #define INPUT_CLICK_THRESHOLD 95
 /// The same for every other input (a verb, a Topic, a tgui action, say).
@@ -66,7 +73,7 @@
 /// A waiter with no timeout.
 #define WAITER_NO_TIMEOUT 0
 
-// ---- the kernel tick (code/controllers/kernel/kernel.dm): phases run in this order every tick.
+// ---- the kernel tick (code/world/kernel/kernel.dm): phases run in this order every tick.
 /// K: host systems (the input inbox first), capped at KERNEL_INPUT_CAP.
 #define KERNEL_PHASE_K 1
 /// S: simulation sync. Everything Rust needs from DM, pushed right before the native step. Never shed.
@@ -88,13 +95,19 @@
 #define KERNEL_PHASE_LETTERS list("K", "S", "N", "U", "D", "P", "R", "G")
 
 /// The most of a tick one non-ticker host service (tgui, dbcore, profiler, garbage) may take in its phase, in percent.
-#define KERNEL_HOST_SLICE 10
 /// Share of the kernel's budget reserved for phase U.
 #define KERNEL_URGENT_SHARE 0.1
 /// Elapsed ticks a native frame may cover in one call (a long stall does not step the world for minutes).
 #define KERNEL_NATIVE_MAX_CATCHUP NATIVE_MAX_CATCHUP
 /// A work item that faults this many runs in a row is parked and admins are told.
 #define KERNEL_FAULT_PARK 5
+/// A fault-parked item is revived (logged) this long after it parked; each further park in a row doubles the rest, up to 16x.
+#define KERNEL_FAULT_COOLDOWN (1 MINUTES)
+/// A member (of a sweep), job or dispatch row that faults this many runs in a row is quarantined for the fault
+/// cool-down: it is skipped and the rest of the sweep runs. It is let back in after the rest; one more fault re-quarantines it.
+#define KERNEL_MEMBER_QUARANTINE 3
+/// The rest before a fault-parked item or a quarantined member is let back in, after `parks` parks in a row.
+#define KERNEL_FAULT_REST(parks) (KERNEL_FAULT_COOLDOWN * (2 ** clamp((parks) - 1, 0, 4)))
 /// A spread member sweep (work_item.spread) that fell behind catches up by at most this many passes' share per pass,
 /// so a stall is paid back over several ticks instead of in one.
 #define KERNEL_SPREAD_CATCHUP 4
@@ -159,3 +172,10 @@
 #define CURRENT_MINUTE 3
 #define MINUTE_COUNT 4
 #define ADMINSWARNED_AT 5
+
+/// The budget a client topic counts against (topic_rate_class() in code/library/ui/tgui/external.dm).
+#define TOPIC_RATE_NORMAL "normal"
+#define TOPIC_RATE_STAT_PANEL "stat panel"
+#define TOPIC_RATE_CHUNK "payload chunk"
+/// The stat panel's budget is the normal one times this: it sends a burst of messages while its tabs fill.
+#define TOPIC_STAT_PANEL_LIMIT_SCALE 8

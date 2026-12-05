@@ -90,7 +90,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 			water_breath.adjust_gas(gasid, BREATH_MOLES) // They have no oxygen, but non-zero moles and temp
 			heat_set(water_breath, above_air.return_temperature())
 			return water_breath
-	if(L && L.is_bad_swimmer() && depth >= 2 && !L.buckled() && !stat_value(L, STAT_FLYING))
+	if(L && L.is_bad_swimmer() && depth >= 2 && !L.buckled() && !L.flying)
 		if(prob(10))
 			act_message(L, null, MSG_SELF(span_warning("You struggle to keep your head above the water!")), MSG_OTHERS(span_notice("%U% splashes wildly.")))
 		if(L.can_breathe_water())
@@ -116,7 +116,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 /turf/simulated/floor/water/Entered(atom/movable/AM, atom/oldloc)
 	if(isliving(AM))
 		var/mob/living/L = AM
-		if(dq_get_hovering(L) || stat_value(L, STAT_FLYING) || L.is_incorporeal())
+		if(get_hovering(L) || L.flying || L.is_incorporeal())
 			return
 		L.refresh_submersion()
 		if(L.check_submerged() <= 0)
@@ -129,7 +129,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 /turf/simulated/floor/water/Exited(atom/movable/AM, atom/newloc)
 	if(isliving(AM))
 		var/mob/living/L = AM
-		if(dq_get_hovering(L) || stat_value(L, STAT_FLYING) || L.is_incorporeal())
+		if(get_hovering(L) || L.flying || L.is_incorporeal())
 			return
 		L.refresh_submersion()
 		if(L.check_submerged() <= 0)
@@ -148,16 +148,24 @@ CAPABILITIES(/turf/simulated/floor/water)
 	depth = 2
 	special_temperature = T0C - 5.5 //as cool as the atmosphere outside, if someone asks, its the phoron solved in the water that stops the freezing
 
+// The southern_cross map seeds every /turf/simulated/floor/water with Sif's thin, -30 C air (maps/southern_cross/turfs/outdoors.dm). A pool is inside the
+// station, so it starts at station air and room temperature; left at the Sif seed it sits 45 K under the floors around it and warms them for minutes.
 /turf/simulated/floor/water/pool
 	name = "pool"
 	desc = "Don't worry, it's not closed."
 	under_state = "pool"
 	outdoors = OUTDOORS_NO
+	oxygen = MOLES_O2STANDARD
+	nitrogen = MOLES_N2STANDARD
+	initial_temperature = T20C
 
 /turf/simulated/floor/water/deep/pool
 	name = "deep pool"
 	desc = "Don't worry, it's not closed."
 	outdoors = OUTDOORS_NO
+	oxygen = MOLES_O2STANDARD
+	nitrogen = MOLES_N2STANDARD
+	initial_temperature = T20C
 
 /mob/living/proc/can_breathe_water()
 	return FALSE
@@ -178,8 +186,8 @@ CAPABILITIES(/turf/simulated/floor/water)
 /mob/living/proc/check_submerged()
 	if(src?.buckled_to())
 		return 0
-	if(dq_get_hovering(src) || stat_value(src, STAT_FLYING) || is_incorporeal())
-		if(stat_value(src, STAT_FLYING))
+	if(get_hovering(src) || src.flying || is_incorporeal())
+		if(src.flying)
 			adjust_nutrition(-0.5)
 		return 0
 	if(locate_within(loc, /obj/structure/catwalk))

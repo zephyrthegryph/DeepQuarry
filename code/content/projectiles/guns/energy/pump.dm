@@ -5,7 +5,6 @@
 	icon_state = "ge_pistol"
 	item_state = "ge_pistol"
 	w_class = ITEMSIZE_NORMAL
-	MATERIAL_BULK(MAT_STEEL, 2000)
 	fire_sound = SFX_WEAPONS_MANDALORIAN
 	projectile_type = /obj/item/projectile/beam/imperial
 
@@ -243,7 +242,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/carbine)
 
 CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
-	op("frontier_rifle_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(frontier_rifle_verb_scope_op)))
+	op("frontier_rifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(frontier_rifle_verb_scope_op)))
 
 /// The frontier_rifle_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/energy/locked/frontier/rifle/proc/frontier_rifle_verb_scope_op(datum/act/op/A)

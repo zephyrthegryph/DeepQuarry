@@ -1,6 +1,6 @@
 /// Real multi-step customization changes only the original carried decorative card.
 /datum/unit_test/round2_decorative_card_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_decorative_card_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

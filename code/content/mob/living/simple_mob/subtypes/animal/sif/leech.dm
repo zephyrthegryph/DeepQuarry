@@ -1,6 +1,6 @@
 // Small creatures that will embed themselves in unsuspecting victim's bodies, drink their blood, and/or eat their organs. Steals some things from borers.
 
-/// A leech doses its host once a demand is at least this urgent (_dq_band_rank).
+/// A leech doses its host once a demand is at least this urgent (_band_rank).
 #define LEECH_TREAT_URGENCY 2
 
 /datum/category_item/catalogue/fauna/iceleech
@@ -69,7 +69,6 @@
 
 	organ_names = /datum/decl/mob_organ_names/leech
 
-	armor_spec = "melee=10;bullet=15;laser=-10;bomb=10;bio=100;rad=100"
 
 
 /mob/living/simple_mob/animal/sif/leech/IIsAlly(mob/living/L)
@@ -79,7 +78,7 @@
 	if(!istype(H))
 		return .
 
-	if(istype(L?.buckled_to(), /obj/vehicle) || dq_get_hovering(L) || stat_value(L, STAT_FLYING)) // Ignore people dq_get_hovering(src) or on boats.
+	if(istype(L?.buckled_to(), /obj/vehicle) || get_hovering(L) || L.flying) // Ignore people get_hovering(src) or on boats.
 		return TRUE
 
 	if(!.)
@@ -95,12 +94,12 @@
 	emote_hear = list("chitters", "clicks", "gurgles")
 
 CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
-	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/iceleech)))
-	op("feed_on_organ", menu(desc = "Extend probosci to feed on a piece of your host's organs."), label("Feed on Organ"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(feed_on_organ_op)))
-	op("medicate_host", menu(desc = "Inject your host with possibly beneficial chemicals, to keep the blood flowing."), label("Produce Chemicals (50)"), needs(req_self(), req(PROC_REF(medicate_host_ready))), then(PROC_REF(medicate_host_op)))
-	op("inject_victim", menu(desc = "Inject an organic host with an incredibly painful mixture of chemicals."), label("Incapacitate Potential Host"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(inject_victim_op)))
-	op("uninfest", menu(desc = "Leave your current host."), label("Uninfest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(uninfest_op)))
-	op("infest_host", menu(desc = "Infest a suitable humanoid host."), label("Infest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(infest_op)))
+	configure(atom_rules(armor_spec = "melee=10;bullet=15;laser=-10;bomb=10;bio=100;rad=100", catalogue_data = list(/datum/category_item/catalogue/fauna/iceleech)))
+	op("feed_on_organ", menu(button = "Feed on Organ", desc = "Extend probosci to feed on a piece of your host's organs."), label("Feed on Organ"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(feed_on_organ_op)))
+	op("medicate_host", menu(button = "Produce Chemicals (50)", bind = "ability_medicate_host", desc = "Inject your host with possibly beneficial chemicals, to keep the blood flowing."), label("Produce Chemicals (50)"), needs(req_self(), req(PROC_REF(medicate_host_ready))), then(PROC_REF(medicate_host_op)))
+	op("inject_victim", menu(button = "Incapacitate Potential Host", bind = "ability_inject_victim", desc = "Inject an organic host with an incredibly painful mixture of chemicals."), label("Incapacitate Potential Host"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(inject_victim_op)))
+	op("uninfest", menu(button = "Uninfest", desc = "Leave your current host."), label("Uninfest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(uninfest_op)))
+	op("infest_host", menu(button = "Infest", bind = "ability_infest_host", desc = "Infest a suitable humanoid host."), label("Infest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(infest_op)))
 	configure(mob_rules(faction = FACTION_LEECH))
 	configure(living_rules(say_list_type = /datum/say_list/leech, use_modern_ai = TRUE))
 	configure(mob_rules(universal_understand = 1))
@@ -108,7 +107,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	ref_one(nameof(host), /mob/living/carbon)
 	after_init(0, then(PROC_REF(leech_pest_ready)))
 	immune_to_incapacitation()
-	op("infest", ai(), reach(REACH_RANGE(1)), wait(0.2 SECONDS), then(PROC_REF(do_infest_leech_done)), on_interrupt(PROC_REF(do_infest_leech_failed)))
+	op("infest", ai(), reach(REACH_RANGE(1)), needs(req_conscious()), wait(0.2 SECONDS), then(PROC_REF(do_infest_leech_done)), on_interrupt(PROC_REF(do_infest_leech_failed)))
 	verb_entry(/mob/living/proc/ventcrawl)
 	verb_entry(/mob/living/proc/hide)
 
@@ -293,10 +292,6 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	var/mob/living/carbon/M = A.target
 
 	if(!M || !src)
-		return
-
-	if(src.stat)
-		to_chat(user, span_warning("We cannot infest a target in your current state."))
 		return
 
 	if(M in view(1, src))

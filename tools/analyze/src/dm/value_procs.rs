@@ -39,6 +39,16 @@
 //! The answer is the greatest fixpoint: every definition starts as a value-returning one and loses the title when a return path does
 //! not qualify, until nothing changes. Recursion therefore terminates (the set only shrinks) and a cycle with no other way out stays
 //! as it is, since it returns nothing at all.
+//!
+//! It is solved with a worklist: each evaluation records the facts it read (another definition's answer, the definitions of a name, a
+//! var's verdict); when a fact turns false, only its readers are evaluated again, and a definition whose parameters lose a position is
+//! evaluated again. An evaluation that read nothing that changed gives the same answer and the same narrowing, so this is the fixpoint
+//! the round-by-round loop (`VALUE_PROCS_VERIFY=1` runs both and compares) reaches, without re-reading every body each round.
+//!
+//! Between runs the solution is kept (`data/analyze-cache/value-procs.bin`) with who read each fact and who would take each one out.
+//! When only bodies changed (same structure, same starting candidates), the facts the changed definitions took out are put back, and
+//! with them every fact only definitions affected by those took out, and just those definitions are evaluated again. Any other
+//! change solves from the start.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -98,24 +108,87 @@ pub(crate) struct ValueProcs<'a, 'k> {
     /// The final definition of each type's own proc `name`, for finding overrides.
     finals: HashMap<String, Vec<(String, usize)>>,
     targets: RefCell<HashMap<(String, String), Target>>,
-    /// Set while a definition is evaluated: it read another definition's answer.
-    touched: RefCell<bool>,
     /// Var names that still hold only values (candidates start in; an assignment of a non-value takes a name out).
     vars: RefCell<HashMap<String, bool>>,
     /// Var name -> every key of `vars` with that name, for a write whose receiver cannot be typed.
     var_keys: HashMap<String, Vec<String>>,
-    /// Set when a var name left `vars` during this pass: the definitions that read it must be looked at again.
-    vars_changed: RefCell<bool>,
     /// Per definition, per parameter position: still known to receive only values at every call that can reach it. A call reaches the
     /// definitions its receiver's static type finds (and their overrides); only a call whose receiver cannot be typed, a string naming the
     /// proc and a `call()` reach every definition of a name.
     params: RefCell<Vec<Vec<bool>>>,
     /// The name of each definition.
     def_names: Vec<String>,
+    /// Name -> its definitions, in id order (a call on a receiver of unknown type, a name a string spells).
+    by_name: HashMap<String, Vec<usize>>,
     /// Names of the procs the tree itself defines with a body or declaration (not the DM builtin types').
     tree_names: HashSet<String>,
     /// Names of the procs the DM builtin types define.
     builtin_names: HashSet<String>,
+    /// The definition being evaluated, whose reads are recorded (worklist mode).
+    current: std::cell::Cell<Option<usize>>,
+    /// Who read a fact: the definitions to evaluate again when it turns false.
+    readers: RefCell<HashMap<Fact, Vec<usize>>>,
+    /// Definitions to evaluate again (a fact they read turned false, or their parameters narrowed).
+    queue: RefCell<std::collections::VecDeque<usize>>,
+    queued: RefCell<Vec<bool>>,
+    /// Who would take a fact out (a var or a parameter position), whether or not it is still in: what may put it back after an edit.
+    takers: RefCell<HashMap<Fact, Vec<usize>>>,
+}
+
+/// A fact an evaluation reads or takes out.
+#[derive(Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+enum Fact {
+    /// A definition's answer.
+    Value(usize),
+    /// Every definition of a name (a call on a receiver of unknown type).
+    Name(String),
+    /// A var's verdict (`var_key`).
+    Var(String),
+    /// A parameter position of a definition.
+    Param(usize, usize),
+    /// The bodies of one type's procs (read by `config_class_clean`).
+    TypeBodies(String),
+}
+
+/// The kept solution (see the module doc).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    stamp: String,
+    structure: u128,
+    defs: Vec<DefKey>,
+    bodies: Vec<u128>,
+    init_vars: Vec<(String, bool)>,
+    init_params: Vec<Vec<bool>>,
+    value: Vec<bool>,
+    vars: Vec<(String, bool)>,
+    params: Vec<Vec<bool>>,
+    readers: Vec<(Fact, Vec<u32>)>,
+    takers: Vec<(Fact, Vec<u32>)>,
+}
+
+fn sorted_vars(v: &HashMap<String, bool>) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = v.iter().map(|(k, b)| (k.clone(), *b)).collect();
+    out.sort();
+    out
+}
+
+fn pack(m: &HashMap<Fact, Vec<usize>>) -> Vec<(Fact, Vec<u32>)> {
+    m.iter()
+        .map(|(f, v)| {
+            let mut ids: Vec<u32> = v.iter().map(|i| *i as u32).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            (f.clone(), ids)
+        })
+        .collect()
+}
+
+fn unpack(v: Vec<(Fact, Vec<u32>)>) -> HashMap<Fact, Vec<usize>> {
+    v.into_iter().map(|(f, ids)| (f, ids.into_iter().map(|i| i as usize).collect())).collect()
+}
+
+fn saved_path() -> Option<std::path::PathBuf> {
+    crate::incr::dir().map(|d| d.join("value-procs.bin"))
 }
 
 struct Ctx<'c> {
@@ -130,6 +203,13 @@ fn type_key(path: &str) -> String {
 
 impl<'a, 'k> ValueProcs<'a, 'k> {
     pub(crate) fn build(sem: &'a Sem, w: &'a Walker<'a, 'k>) -> Self {
+        let trace = hostio::var_os("ANALYZE_TRACE").is_some();
+        let t0 = std::time::Instant::now();
+        let lap = |what: &str| {
+            if trace {
+                eprintln!("value_procs: {what} after {:.2?}", t0.elapsed());
+            }
+        };
         let mut ids: HashMap<DefKey, usize> = HashMap::new();
         let mut refs: Vec<ProcRef<'a>> = Vec::new();
         let mut finals: HashMap<String, Vec<(String, usize)>> = HashMap::new();
@@ -158,7 +238,9 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
             }
         }
         let parent: Vec<Option<usize>> = refs.iter().map(|r| r.parent_proc().filter(|p| !p.is_builtin()).and_then(|p| ids.get(&(type_key(&p.ty().get().path), p.name().to_string(), p.index())).copied())).collect();
+        lap("definitions");
         let vars = value_var_candidates(sem);
+        lap("var candidates");
         let mut var_keys: HashMap<String, Vec<String>> = HashMap::new();
         for k in vars.keys() {
             if let Some((_, n)) = k.rsplit_once("::") {
@@ -166,7 +248,12 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
             }
         }
         let def_names: Vec<String> = refs.iter().map(|r| r.name().to_string()).collect();
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, n) in def_names.iter().enumerate() {
+            by_name.entry(n.clone()).or_default().push(i);
+        }
         let (params, names, proc_refs) = param_candidates(sem, &refs);
+        lap("parameter candidates");
         let tree_names: HashSet<String> = refs.iter().filter(|r| !r.is_builtin() && !r.get().location.is_builtins()).map(|r| r.name().to_string()).collect();
         let mut builtin_names: HashSet<String> = HashSet::new();
         for ty in sem.objtree.iter_types() {
@@ -176,9 +263,9 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
                 }
             }
         }
-        let mut me = ValueProcs { sem, w, ids, value: vec![true; refs.len()], parent, finals, targets: RefCell::new(HashMap::new()), touched: RefCell::new(false), vars: RefCell::new(vars), var_keys, vars_changed: RefCell::new(false), params: RefCell::new(params), def_names, tree_names, builtin_names };
+        let mut me = ValueProcs { sem, w, ids, value: vec![true; refs.len()], parent, finals, targets: RefCell::new(HashMap::new()), vars: RefCell::new(vars), var_keys, params: RefCell::new(params), by_name, def_names, tree_names, builtin_names, current: std::cell::Cell::new(None), readers: RefCell::new(HashMap::new()), queue: RefCell::new(std::collections::VecDeque::new()), queued: RefCell::new(vec![false; refs.len()]), takers: RefCell::new(HashMap::new()) };
         for n in names.iter() {
-            let ids: Vec<usize> = me.def_names.iter().enumerate().filter(|(_, d)| *d == n).map(|(i, _)| i).collect();
+            let ids: Vec<usize> = me.defs_named(n).to_vec();
             me.bar(&ids);
         }
         for (owner, name) in proc_refs.iter() {
@@ -186,32 +273,304 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
                 Target::Defs(d) => me.bar(&d),
                 // A reference to a name no definition is found for on that type: judged by name, the safe side.
                 Target::Builtin => {
-                    let ids: Vec<usize> = me.def_names.iter().enumerate().filter(|(_, d)| *d == name).map(|(i, _)| i).collect();
+                    let ids: Vec<usize> = me.defs_named(name).to_vec();
                     me.bar(&ids);
                 }
             }
         }
-        let mut live: Vec<usize> = (0..refs.len()).collect();
-        loop {
-            let mut changed = false;
-            *me.vars_changed.borrow_mut() = false;
-            let mut next = Vec::new();
-            for id in live {
-                *me.touched.borrow_mut() = false;
-                let ok = me.eval_def(id, refs[id]);
-                if !ok {
-                    me.value[id] = false;
-                    changed = true;
-                } else if *me.touched.borrow() {
-                    next.push(id);
-                }
-            }
-            if !changed && !*me.vars_changed.borrow() {
-                break;
-            }
-            live = next;
+        lap("barred");
+        let init_vars = me.vars.borrow().clone();
+        let init_params = me.params.borrow().clone();
+        let keep = sem.cacheable();
+        let structure = if keep { sem.structure_digest() } else { 0 };
+        let defs: Vec<DefKey> = refs.iter().map(|r| (type_key(&r.ty().get().path), r.name().to_string(), r.index())).collect();
+        let bodies: Vec<u128> = refs.iter().map(|r| sem.location_key(r.get().location)).collect();
+        let stamp = crate::incr::stamp().unwrap_or_default();
+        let saved = if keep { Self::load(&stamp, structure, &defs, &init_vars, &init_params) } else { None };
+        let incremental = saved.is_some();
+        match saved {
+            Some(saved) => me.solve_from(&refs, saved, &bodies),
+            None => me.solve_worklist(&refs),
+        }
+        lap(if incremental { "fixpoint (kept, changed bodies only)" } else { "fixpoint" });
+        if hostio::var_os("VALUE_PROCS_VERIFY").is_some() {
+            me.verify(&refs, &init_vars, &init_params, incremental);
+        }
+        if keep {
+            me.save(stamp, structure, defs, bodies, &init_vars, init_params);
         }
         me
+    }
+
+    /// The kept solution, when it was made for this structure and these starting candidates.
+    fn load(stamp: &str, structure: u128, defs: &[DefKey], init_vars: &HashMap<String, bool>, init_params: &[Vec<bool>]) -> Option<Saved> {
+        let bytes = std::fs::read(saved_path()?).ok()?;
+        let saved: Saved = crate::incr::de(&bytes).ok()?;
+        (saved.stamp == stamp && saved.structure == structure && saved.defs == defs && saved.init_vars == sorted_vars(init_vars) && saved.init_params == init_params)
+            .then_some(saved)
+    }
+
+    fn save(&self, stamp: String, structure: u128, defs: Vec<DefKey>, bodies: Vec<u128>, init_vars: &HashMap<String, bool>, init_params: Vec<Vec<bool>>) {
+        let Some(path) = saved_path() else { return };
+        let saved = Saved {
+            stamp,
+            structure,
+            defs,
+            bodies,
+            init_vars: sorted_vars(init_vars),
+            init_params,
+            value: self.value.clone(),
+            vars: sorted_vars(&self.vars.borrow()),
+            params: self.params.borrow().clone(),
+            readers: pack(&self.readers.borrow()),
+            takers: pack(&self.takers.borrow()),
+        };
+        if let Ok(bytes) = crate::incr::ser(&saved) {
+            let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+            if std::fs::write(&tmp, &bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        }
+    }
+
+    /// From the kept solution: put back what the changed definitions (and, in turn, what they affected) took out, evaluate those again.
+    fn solve_from(&mut self, refs: &[ProcRef<'a>], saved: Saved, bodies: &[u128]) {
+        self.value = saved.value;
+        *self.vars.borrow_mut() = saved.vars.into_iter().collect();
+        *self.params.borrow_mut() = saved.params;
+        *self.readers.borrow_mut() = unpack(saved.readers);
+        *self.takers.borrow_mut() = unpack(saved.takers);
+        let init_vars: HashMap<String, bool> = saved.init_vars.into_iter().collect();
+        let init_params = saved.init_params;
+        // What each definition would take out.
+        let mut takes: Vec<Vec<Fact>> = vec![Vec::new(); refs.len()];
+        for (f, ids) in self.takers.borrow().iter() {
+            for &d in ids {
+                takes[d].push(f.clone());
+            }
+        }
+        let changed: Vec<usize> = (0..refs.len()).filter(|&i| saved.bodies.get(i) != Some(&bodies[i])).collect();
+        let mut affected = vec![false; refs.len()];
+        let mut back: HashSet<Fact> = HashSet::new();
+        let mut stack: Vec<usize> = changed.clone();
+        // A changed body changes what `config_class_clean` reads of its type.
+        for &d in &changed {
+            let ty = type_key(&refs[d].ty().get().path);
+            if let Some(r) = self.readers.borrow().get(&Fact::TypeBodies(ty)) {
+                stack.extend(r.iter().copied());
+            }
+        }
+        while let Some(d) = stack.pop() {
+            if affected[d] {
+                continue;
+            }
+            affected[d] = true;
+            let mut facts: Vec<Fact> = takes[d].clone();
+            facts.push(Fact::Value(d));
+            for f in facts {
+                if back.contains(&f) {
+                    continue;
+                }
+                let out = match &f {
+                    Fact::Value(i) => !self.value[*i],
+                    Fact::Var(k) => !self.vars.borrow().get(k).copied().unwrap_or(true) && init_vars.get(k).copied().unwrap_or(false),
+                    Fact::Param(i, j) => {
+                        !self.params.borrow()[*i].get(*j).copied().unwrap_or(true) && init_params[*i].get(*j).copied().unwrap_or(false)
+                    }
+                    _ => false,
+                };
+                if !out {
+                    continue;
+                }
+                // Out only by affected definitions: it may come back. A taker that is not affected still takes it out.
+                let all_affected = match &f {
+                    Fact::Value(_) => true,
+                    _ => self.takers.borrow().get(&f).is_none_or(|t| t.iter().all(|t| affected[*t])),
+                };
+                if !all_affected {
+                    continue;
+                }
+                back.insert(f.clone());
+                let readers = self.readers.borrow();
+                if let Some(r) = readers.get(&f) {
+                    stack.extend(r.iter().copied());
+                }
+                match &f {
+                    Fact::Value(i) => {
+                        if let Some(r) = readers.get(&Fact::Name(self.def_names[*i].clone())) {
+                            stack.extend(r.iter().copied());
+                        }
+                    }
+                    Fact::Param(i, _) => stack.push(*i),
+                    _ => {}
+                }
+            }
+            // A taker that joins later may free a fact an earlier one held: look at its facts' other takers again.
+            for f in &takes[d] {
+                if let Some(t) = self.takers.borrow().get(f) {
+                    for &o in t {
+                        if affected[o] && o != d {
+                            stack.push(o);
+                        }
+                    }
+                }
+            }
+        }
+        // The facts come back as they started; the affected definitions forget what they would take out and are evaluated again.
+        for f in &back {
+            match f {
+                Fact::Value(i) => self.value[*i] = true,
+                Fact::Var(k) => {
+                    self.vars.borrow_mut().insert(k.clone(), true);
+                }
+                Fact::Param(i, j) => self.params.borrow_mut()[*i][*j] = true,
+                _ => {}
+            }
+        }
+        {
+            let mut takers = self.takers.borrow_mut();
+            for ids in takers.values_mut() {
+                ids.retain(|d| !affected[*d]);
+            }
+            takers.retain(|_, ids| !ids.is_empty());
+        }
+        let queue: Vec<usize> = (0..refs.len()).filter(|&d| affected[d]).collect();
+        if hostio::var_os("ANALYZE_TRACE").is_some() {
+            eprintln!("value_procs: {} changed bodies, {} definitions affected, {} facts put back", changed.len(), queue.len(), back.len());
+        }
+        self.run_queue(refs, queue);
+    }
+
+    /// `VALUE_PROCS_VERIFY`: the answer must be the plain repeat-until-stable fixpoint from the same start.
+    fn verify(&mut self, refs: &[ProcRef<'a>], init_vars: &HashMap<String, bool>, init_params: &[Vec<bool>], incremental: bool) {
+        let got = (self.value.clone(), self.vars.borrow().clone(), self.params.borrow().clone());
+        let tables = (self.readers.borrow().clone(), self.takers.borrow().clone());
+        self.value = vec![true; refs.len()];
+        *self.vars.borrow_mut() = init_vars.clone();
+        *self.params.borrow_mut() = init_params.to_vec();
+        self.solve_rounds(refs);
+        let want = (self.value.clone(), self.vars.borrow().clone(), self.params.borrow().clone());
+        let same = got == want;
+        eprintln!("value_procs verify: {} and rounds {}", if incremental { "kept solution" } else { "worklist" }, if same { "agree" } else { "DIFFER" });
+        if !same {
+            let count = |v: &[bool]| v.iter().filter(|b| **b).count();
+            eprintln!("  values true: got {} want {}", count(&got.0), count(&want.0));
+            for (i, (a, b)) in got.0.iter().zip(want.0.iter()).enumerate().filter(|(_, (a, b))| a != b).take(8) {
+                eprintln!("  def {} {}: got {} want {}", i, refs[i], a, b);
+            }
+            for (k, b) in want.1.iter().filter(|(k, b)| got.1.get(*k) != Some(*b)).take(8) {
+                eprintln!("  var {}: got {:?} want {}", k, got.1.get(k), b);
+            }
+            let gp: usize = got.2.iter().map(|v| count(v)).sum();
+            let wp: usize = want.2.iter().map(|v| count(v)).sum();
+            eprintln!("  params true: got {} want {}", gp, wp);
+        }
+        assert!(same, "value_procs: the solution differs from the round-by-round fixpoint");
+        self.value = got.0;
+        *self.vars.borrow_mut() = got.1;
+        *self.params.borrow_mut() = got.2;
+        *self.readers.borrow_mut() = tables.0;
+        *self.takers.borrow_mut() = tables.1;
+    }
+
+    /// The fixpoint by worklist (see the module doc).
+    fn solve_worklist(&mut self, refs: &[ProcRef<'a>]) {
+        self.run_queue(refs, (0..refs.len()).collect());
+    }
+
+    /// Evaluates `start` (in order), then whatever their changes wake, until the queue is empty.
+    fn run_queue(&mut self, refs: &[ProcRef<'a>], start: Vec<usize>) {
+        {
+            let mut q = self.queue.borrow_mut();
+            let mut queued = self.queued.borrow_mut();
+            for id in start {
+                if !queued[id] {
+                    q.push_back(id);
+                    queued[id] = true;
+                }
+            }
+        }
+        let mut evaluations = 0usize;
+        loop {
+            let next = self.queue.borrow_mut().pop_front();
+            let Some(id) = next else { break };
+            evaluations += 1;
+            self.queued.borrow_mut()[id] = false;
+            // A definition that already lost the title is still evaluated: its var writes and calls narrow the vars and parameters
+            // whatever it returns, and with the facts it read gone false they may narrow more.
+            self.current.set(Some(id));
+            let ok = self.eval_def(id, refs[id]);
+            self.current.set(None);
+            if !ok && self.value[id] {
+                self.value[id] = false;
+                self.wake(&Fact::Value(id));
+                let name = self.def_names[id].clone();
+                self.wake(&Fact::Name(name));
+            }
+        }
+        if hostio::var_os("ANALYZE_TRACE").is_some() {
+            eprintln!("value_procs: {} evaluations of {} definitions", evaluations, refs.len());
+        }
+    }
+
+    /// The reference fixpoint for `VALUE_PROCS_VERIFY`: every definition is evaluated again, round after round, until a round changes
+    /// no fact. (The loop this replaced stopped evaluating a definition once it lost the title, so the narrowing its writes and calls
+    /// would make under later facts was lost and the answer depended on the order of the definitions.)
+    fn solve_rounds(&mut self, refs: &[ProcRef<'a>]) {
+        loop {
+            let before = (self.value.clone(), self.vars.borrow().clone(), self.params.borrow().clone());
+            for id in 0..refs.len() {
+                let ok = self.eval_def(id, refs[id]);
+                if !ok {
+                    self.value[id] = false;
+                }
+            }
+            if before == (self.value.clone(), self.vars.borrow().clone(), self.params.borrow().clone()) {
+                break;
+            }
+        }
+    }
+
+    /// Records that the definition being evaluated read `fact`.
+    fn read(&self, fact: Fact) {
+        if let Some(c) = self.current.get() {
+            let mut r = self.readers.borrow_mut();
+            let v = r.entry(fact).or_default();
+            if v.last() != Some(&c) {
+                v.push(c);
+            }
+        }
+    }
+
+    /// Records that the definition being evaluated would take `fact` out.
+    fn take(&self, fact: Fact) {
+        if let Some(c) = self.current.get() {
+            let mut t = self.takers.borrow_mut();
+            let v = t.entry(fact).or_default();
+            if v.last() != Some(&c) {
+                v.push(c);
+            }
+        }
+    }
+
+    /// `fact` turned false: queue its readers.
+    fn wake(&self, fact: &Fact) {
+        let readers = self.readers.borrow_mut().remove(fact);
+        for id in readers.into_iter().flatten() {
+            self.enqueue(id);
+        }
+    }
+
+    fn enqueue(&self, id: usize) {
+        let mut queued = self.queued.borrow_mut();
+        if !queued[id] {
+            queued[id] = true;
+            self.queue.borrow_mut().push_back(id);
+        }
+    }
+
+    fn defs_named(&self, name: &str) -> &[usize] {
+        self.by_name.get(name).map(|v| v.as_slice()).unwrap_or(&[])
     }
 
     fn id_of(&self, r: ProcRef<'a>) -> Option<usize> {
@@ -250,8 +609,13 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
     }
 
     fn defs_value(&self, defs: &[usize]) -> bool {
-        *self.touched.borrow_mut() = true;
-        defs.iter().all(|d| self.value[*d])
+        for d in defs {
+            self.read(Fact::Value(*d));
+            if !self.value[*d] {
+                return false;
+            }
+        }
+        true
     }
 
     fn call_value(&self, owner: &str, name: &str, builtin_ok: bool) -> bool {
@@ -319,7 +683,7 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
                     },
                     Term::SelfCall(_) => match ctx.def {
                         Some(id) => {
-                            *self.touched.borrow_mut() = true;
+                            self.read(Fact::Value(id));
                             self.value[id]
                         }
                         None => false,
@@ -381,6 +745,7 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
             if type_key(&cur.get().path) == class {
                 return true;
             }
+            self.read(Fact::TypeBodies(type_key(&cur.get().path)));
             for (_, tp) in cur.get().procs.iter() {
                 for v in tp.value.iter() {
                     let Some(code) = v.code.as_ref() else { continue };
@@ -407,10 +772,18 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
 
     /// Whether the var `name` read on type `ty` holds only values.
     fn var_value(&self, ty: &str, name: &str) -> bool {
-        *self.touched.borrow_mut() = true;
         let Some(sig) = self.sem.var_decl(ty, name) else { return false };
         let Some(owner) = self.sem.var_owner(ty, name) else { return false };
-        sig.declared.is_empty() && self.vars.borrow().get(&var_key(&owner, name)).copied().unwrap_or(false)
+        if !sig.declared.is_empty() {
+            return false;
+        }
+        let key = var_key(&owner, name);
+        let v = self.vars.borrow().get(&key).copied();
+        if v.is_some() {
+            // Read whether in or out: a var that is put back after an edit must wake whoever saw it out.
+            self.read(Fact::Var(key));
+        }
+        v.unwrap_or(false)
     }
 
     /// Takes out of `vars` every var that `code` assigns a non-value to. A write through a receiver of known type (or to the proc's own var)
@@ -445,17 +818,30 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
                 Some(o) => vec![var_key(&o, &name)],
                 None => self.var_keys.get(&name).cloned().unwrap_or_default(),
             };
-            if keys.is_empty() || !keys.iter().any(|k| self.vars.borrow().get(k).copied().unwrap_or(false)) {
+            let keys: Vec<String> = keys.into_iter().filter(|k| self.vars.borrow().contains_key(k)).collect();
+            if keys.is_empty() {
                 return;
             }
+            // Judged even when every var it reaches is already out: who would take a var out is what may put it back after an edit.
             if !self.value_expr(ctx, rhs) {
-                let mut vars = self.vars.borrow_mut();
-                for k in keys {
-                    if let Some(b) = vars.get_mut(&k) {
-                        *b = false;
+                let mut killed = Vec::new();
+                {
+                    for k in &keys {
+                        self.take(Fact::Var(k.clone()));
+                    }
+                    let mut vars = self.vars.borrow_mut();
+                    for k in keys {
+                        if let Some(b) = vars.get_mut(&k) {
+                            if *b {
+                                *b = false;
+                                killed.push(k);
+                            }
+                        }
                     }
                 }
-                *self.vars_changed.borrow_mut() = true;
+                for k in killed {
+                    self.wake(&Fact::Var(k));
+                }
             }
         });
     }
@@ -463,23 +849,15 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
     /// A method call `x.name()` whose receiver has no static type: it runs some definition named `name`, so it is a value when every
     /// definition of that name in the tree is and no DM builtin type has a proc of that name.
     fn any_receiver_value(&self, name: &str) -> bool {
-        *self.touched.borrow_mut() = true;
         if self.builtin_names.contains(name) {
             return false;
         }
         if BUILTIN_VALUE_METHODS.contains(&name) && !self.tree_names.contains(name) {
             return true;
         }
-        let mut any = false;
-        for (i, n) in self.def_names.iter().enumerate() {
-            if n == name {
-                any = true;
-                if !self.value[i] {
-                    return false;
-                }
-            }
-        }
-        any
+        self.read(Fact::Name(name.to_string()));
+        let defs = self.defs_named(name);
+        !defs.is_empty() && defs.iter().all(|i| self.value[*i])
     }
 
     /// `id` and the definitions its `..()` reaches: a call that reaches `id` hands the same arguments up the chain.
@@ -505,18 +883,28 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
 
     /// Takes a parameter position (all of them: None) of a definition and of the definitions above it out of `params` for good.
     fn kill_def(&self, id: usize, i: Option<usize>) {
-        let mut ps = self.params.borrow_mut();
-        let mut hit = false;
-        for d in self.up_chain(id) {
-            for (j, b) in ps[d].iter_mut().enumerate() {
-                if *b && i.is_none_or(|i| i == j) {
-                    *b = false;
-                    hit = true;
+        let mut narrowed = Vec::new();
+        {
+            let mut ps = self.params.borrow_mut();
+            for d in self.up_chain(id) {
+                let mut hit = false;
+                for (j, b) in ps[d].iter_mut().enumerate() {
+                    if i.is_none_or(|i| i == j) {
+                        self.take(Fact::Param(d, j));
+                        if *b {
+                            *b = false;
+                            hit = true;
+                        }
+                    }
+                }
+                if hit {
+                    narrowed.push(d);
                 }
             }
         }
-        if hit {
-            *self.vars_changed.borrow_mut() = true;
+        // A definition reads its own parameters' verdicts: evaluate it again.
+        for d in narrowed {
+            self.enqueue(d);
         }
     }
 
@@ -533,7 +921,7 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
     fn call_site(&self, ctx: &Ctx, defs: Option<Vec<usize>>, name: &str, args: &[Expression]) {
         let ids: Vec<usize> = match defs {
             Some(d) => d,
-            None => self.def_names.iter().enumerate().filter(|(_, n)| *n == name).map(|(i, _)| i).collect(),
+            None => self.defs_named(name).to_vec(),
         };
         if ids.is_empty() {
             return;
@@ -610,7 +998,6 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
         let mut locals: HashMap<String, (String, Option<crate::lints::stored_refs::Place>)> = HashMap::new();
         let mut bad: HashSet<String> = HashSet::new();
         let mut value_params: Vec<String> = Vec::new();
-        *self.touched.borrow_mut() = true;
         let flags = self.params.borrow()[id].clone();
         for (i, p) in v.parameters.iter().enumerate() {
             locals.insert(p.name.to_string(), (path_of(&p.var_type.type_path), None));
@@ -844,53 +1231,13 @@ fn param_candidates(sem: &Sem, refs: &[ProcRef]) -> ParamCandidates {
                 texts.push((p.name.to_string(), t));
             }
         }
-        let own = type_key(&r.ty().get().path);
-        if let Some(code) = v.code.as_ref() {
-            for_each_var_init(code, &mut |n, e| {
-                if let Some(t) = literal_text(e) {
-                    texts.push((n.to_string(), t));
-                }
-            });
-            for_each_expr(code, &mut |e| {
-                if let Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } = e {
-                    if let (Some(n), Some(t)) = (target_name(lhs), literal_text(rhs)) {
-                        texts.push((n, t));
-                    }
-                }
-                let Expression::Base { term, follow } = e else { return };
-                match &term.elem {
-                    Term::DynamicCall(args, _) => {
-                        for a in args.iter() {
-                            if let Some(t) = literal_text(a) {
-                                named.insert(t);
-                            } else if let Some(n) = target_name(a) {
-                                dynamic.insert(n);
-                            }
-                        }
-                    }
-                    Term::Call(n, args) if n == "call" || n == "hascall" => {
-                        for a in args.iter() {
-                            if let Some(t) = literal_text(a) {
-                                named.insert(t);
-                            } else if let Some(n) = target_name(a) {
-                                dynamic.insert(n);
-                            }
-                        }
-                    }
-                    Term::Prefab(p) | Term::NewPrefab { prefab: p, .. } => {
-                        if let Some(pr) = proc_ref_of(p, &own) {
-                            proc_refs.push(pr);
-                        }
-                    }
-                    _ => {}
-                }
-                for fo in follow.iter() {
-                    if let Follow::ProcReference(n) = &fo.elem {
-                        named.insert(n.to_string());
-                    }
-                }
-            });
-        }
+    }
+    // What the bodies name: a function of each file's bodies, cached per file.
+    for names in crate::sem::procs::per_file(sem, "value-procs-body-names", |_rel, defs| body_names(defs)) {
+        texts.extend(names.texts);
+        named.extend(names.named);
+        dynamic.extend(names.dynamic);
+        proc_refs.extend(names.proc_refs);
     }
     for (n, t) in texts {
         if dynamic.contains(&n) {
@@ -898,6 +1245,68 @@ fn param_candidates(sem: &Sem, refs: &[ProcRef]) -> ParamCandidates {
         }
     }
     (out, named, proc_refs)
+}
+
+/// What one file's bodies name, for [`param_candidates`]: literal texts assigned to a name, names a dynamic call spells, names whose
+/// value reaches a dynamic call, and the procs a type path literal refers to.
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct BodyNames {
+    texts: Vec<(String, String)>,
+    named: Vec<String>,
+    dynamic: Vec<String>,
+    proc_refs: Vec<(String, String)>,
+}
+
+fn body_names(defs: &[(String, &dreammaker::objtree::ProcValue)]) -> BodyNames {
+    let mut out = BodyNames::default();
+    for (own, v) in defs {
+        let Some(code) = v.code.as_ref() else { continue };
+        for_each_var_init(code, &mut |n, e| {
+            if let Some(t) = literal_text(e) {
+                out.texts.push((n.to_string(), t));
+            }
+        });
+        for_each_expr(code, &mut |e| {
+            if let Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } = e {
+                if let (Some(n), Some(t)) = (target_name(lhs), literal_text(rhs)) {
+                    out.texts.push((n, t));
+                }
+            }
+            let Expression::Base { term, follow } = e else { return };
+            match &term.elem {
+                Term::DynamicCall(args, _) => {
+                    for a in args.iter() {
+                        if let Some(t) = literal_text(a) {
+                            out.named.push(t);
+                        } else if let Some(n) = target_name(a) {
+                            out.dynamic.push(n);
+                        }
+                    }
+                }
+                Term::Call(n, args) if n == "call" || n == "hascall" => {
+                    for a in args.iter() {
+                        if let Some(t) = literal_text(a) {
+                            out.named.push(t);
+                        } else if let Some(n) = target_name(a) {
+                            out.dynamic.push(n);
+                        }
+                    }
+                }
+                Term::Prefab(p) | Term::NewPrefab { prefab: p, .. } => {
+                    if let Some(pr) = proc_ref_of(p, own) {
+                        out.proc_refs.push(pr);
+                    }
+                }
+                _ => {}
+            }
+            for fo in follow.iter() {
+                if let Follow::ProcReference(n) = &fo.elem {
+                    out.named.push(n.to_string());
+                }
+            }
+        });
+    }
+    out
 }
 
 /// The text a literal string expression spells.

@@ -19,9 +19,6 @@
 
 //A flashy ability, good for crowd control and sewing chaos.
 /mob/proc/changeling_resonant_shriek()
-	set category = VERB_CAT_CHANGELING
-	set name = "Resonant Shriek (20)"
-	set desc = "Emits a high-frequency sound that confuses and deafens organics, blows out nearby lights, and overloads synthetics' sensors."
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 	if(!changeling)
@@ -31,13 +28,13 @@
 		return
 
 	if(is_muzzled())
-		to_chat(src, span_danger("Mmmf mrrfff!"))
+		to_chat(src, span_danger("Mmmf mrrfff!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(H.has_status(STAT_MUTED))
-			to_chat(src, span_danger("You can't speak!"))
+			to_chat(src, span_danger("You can't speak!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 
@@ -91,22 +88,19 @@
 
 //EMP version
 /mob/proc/changeling_dissonant_shriek()
-	set category = VERB_CAT_CHANGELING
-	set name = "Dissonant Shriek (20)"
-	set desc = "We shift our vocal cords to release a high-frequency sound that overloads nearby electronics."
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 	if(!changeling)
 		return FALSE
 
 	if(is_muzzled())
-		to_chat(src, span_danger("Mmmf mrrfff!"))
+		to_chat(src, span_danger("Mmmf mrrfff!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(H.has_status(STAT_MUTED))
-			to_chat(src, span_danger("You can't speak!"))
+			to_chat(src, span_danger("You can't speak!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 	if(changeling.is_on_cooldown(CHANGELING_SCREECH))

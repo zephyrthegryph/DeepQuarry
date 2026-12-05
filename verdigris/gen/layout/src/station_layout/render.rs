@@ -304,7 +304,7 @@ pub fn render_blueprint_sprites(
             missing_previews.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
-    let scale = std::env::var("DQ_SPRITE_SCALE")
+    let scale = std::env::var("SPRITE_SCALE")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(2)

@@ -46,7 +46,7 @@
 	B.desc = "It's thick and gooey. Perhaps it's the chef's cooking?"
 	B.set_dryname("dried something")
 	B.set_drydesc("It's dry and crusty. The janitor isn't doing their job.")
-	dq_set_fluorescent(B, 0)
+	assign_fluorescent(B, 0)
 	B.set_invisibility(INVISIBILITY_NONE)
 
 /datum/trait_state/drippy/proc/create_color(datum/act/notice/A)
@@ -56,6 +56,6 @@
 		blood_color = temp_human.looks.skin_color
 
 /// Trait system: dripping.
-/// One Life step per cycle while attached (doc/rewrite/om_retirement.md L1).
+/// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
 /datum/trait_state/drippy/life_steps()
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_drippy", when = list("placed", "!in_stasis", "alive")))

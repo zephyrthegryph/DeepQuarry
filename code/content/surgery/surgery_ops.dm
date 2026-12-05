@@ -2,7 +2,7 @@
 //
 // Every /datum/surgical_step is one op on the patient, "surgery_<step>": the surgeon's held tool, a help-style stance, and
 // the step's own state checks over the limb (depth, biology, coverage, something to treat) as the op's match. The op asks
-// which organ when several need the step, asks for confirmation on a drastic one (amputation, a cavity implant), claims the
+// the most urgent organ when several need the step, asks for confirmation on a drastic one (amputation, a cavity implant), claims the
 // patient while it waits, and on completion rolls the step's chance: perform() on success, complicate() on a slip. The step
 // datums stay the data (tools, depths, treatments, texts); this file is how a person does them.
 
@@ -34,8 +34,6 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 			priority(SURGERY_OP_PRIORITY + initial(S.priority) * 100 - order),
 			when(TYPE_PROC_REF(/mob/living/carbon/human, surgery_offered)),
 			needs(req(TYPE_PROC_REF(/mob/living/carbon/human, surgery_hands_steady), because = MSG(surgery/unsteady))),
-			asks(/datum/prompt/choice, fields = list("question" = "Which organ do you want to work on?", "title" = initial(S.name), "choices" = computed(TYPE_PROC_REF(/mob/living/carbon/human, surgery_target_names)), "timeout" = 0),
-				step = "target", when = TYPE_PROC_REF(/mob/living/carbon/human, surgery_target_asked)),
 			surgery_confirms(),
 			claims(),
 			begins(TYPE_PROC_REF(/mob/living/carbon/human, surgery_begins)),
@@ -58,7 +56,7 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 /datum/body/humanoid
 	/// REF(surgeon) -> list(zone, cleanliness, REF(work target), chance) of the step that surgeon has under way on this body. Refs, not
 	/// entities: a step's record never keeps a surgeon or an organ alive.
-	var/list/surgery_records
+	var/alist/surgery_records
 
 /// The zone the surgeon is working on: their selected zone.
 /proc/surgery_zone(mob/living/user)
@@ -89,22 +87,18 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 
 // --- The questions ------------------------------------------------------------------------------
 
-/// What the step can work on in the selected limb: name -> organ, or null when it works on the limb itself.
-/mob/living/carbon/human/proc/surgery_target_choices(datum/act/op/A)
+/// What the step works on in the selected limb: the organ its tool use lands on, or null when it works on the limb itself. The
+/// surgeon is never asked: the most urgent finding goes first (`ordered_target_choices()`), and the choice is logged.
+/mob/living/carbon/human/proc/surgery_target_pick(datum/act/op/A, obj/item/organ/external/part)
 	var/datum/surgical_step/S = surgery_step_for_key(A.key)
-	var/obj/item/organ/external/part = get_organ(surgery_zone(A.actor))
 	if(!S || !part)
 		return null
-	return S.target_choices(A.actor, src, part, A.held)
-
-/mob/living/carbon/human/proc/surgery_target_names(datum/act/op/A)
-	var/list/choices = surgery_target_choices(A)
-	. = list()
-	for(var/name in choices)
-		. += name
-
-/mob/living/carbon/human/proc/surgery_target_asked(datum/act/op/A)
-	return length(surgery_target_choices(A)) > 1
+	var/list/choices = S.ordered_target_choices(A.actor, src, part, A.held)
+	if(!length(choices))
+		return null
+	var/picked = choices[1]
+	log_game("SURGERY: [key_name(A.actor)] [S.name] on [key_name(src)] [part] works on [picked] first (of [english_list(choices)])")
+	return choices[picked]
 
 /mob/living/carbon/human/proc/surgery_confirm_text(datum/act/op/A)
 	var/datum/surgical_step/S = surgery_step_for_key(A.key)
@@ -124,15 +118,14 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 	var/zone = surgery_zone(user)
 	var/obj/item/organ/external/part = get_organ(zone)
 	var/atom/work_target = part
-	var/list/choices = part ? S.target_choices(user, src, part, tool) : null
-	if(length(choices))
-		var/picked = A.step_value("target")
-		work_target = choices[picked || choices[1]]
+	var/atom/picked = surgery_target_pick(A, part)
+	if(picked)
+		work_target = picked
 	var/cleanliness = clamp(get_surgery_cleanliness(user) + material_build_view(tool).surgery_cleanliness_bonus, 0, 100)
 	if(user == src)
 		to_chat(user, span_critical("You focus on attempting to perform surgery upon yourself."))
 	var/datum/body/humanoid/B = body
-	LAZYSET(B.surgery_records, ref_token(user), list(zone, cleanliness, ref_token(work_target), S.success_chance(user, src, part, tool, cleanliness)))
+	ALAZYSET(B.surgery_records, handle_of(user), list(zone, cleanliness, handle_of(work_target), S.success_chance(user, src, part, tool, cleanliness)))
 	S.begin(user, src, part, tool, work_target)
 	return null
 
@@ -147,7 +140,7 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 
 /mob/living/carbon/human/proc/surgery_record(mob/living/user)
 	var/datum/body/humanoid/B = body
-	return istype(B) ? LAZYACCESS(B.surgery_records, ref_token(user)) : null
+	return istype(B) ? ALAZYACCESS(B.surgery_records, handle_of(user)) : null
 
 /mob/living/carbon/human/proc/surgery_record_end(mob/living/user)
 	var/datum/body/humanoid/B = body
@@ -173,7 +166,9 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 		return
 	var/zone = record[1]
 	var/obj/item/organ/external/part = get_organ(zone)
-	var/atom/work_target = resolve_token(record[3])
+	var/atom/work_target = handle_get(record[3])
 	if(part && !S.target_still_valid(src, part, work_target))
 		return
-	surgical_step_ended(prob(record[4]), A.held, S, user, zone, record[2], part, work_target, record[4])
+	// The patient's state is checked as the step lands: a patient who still feels it flinches (felt_pain()), whatever the roll.
+	var/felt = part ? S.felt_pain(src, part) : 0
+	surgical_step_ended(prob(record[4]), A.held, S, user, zone, record[2], part, work_target, record[4], felt)

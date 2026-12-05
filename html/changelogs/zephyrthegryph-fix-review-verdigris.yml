@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Gas mixture math binds refuse NaN, infinity and zero divisors instead of poisoning a mixture; power cells beyond 1023 are refused"
+  - code_imp: "Heat coupling lookups are indexed, heat reset clears every side table, and the Verdigris ABI is checked before first use"

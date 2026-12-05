@@ -1,5 +1,3 @@
-/// The pipe images this ventcrawler has been shown (sparse slot pipes_shown, a list of /image).
-sparse(/mob/living, pipes_shown, type = list)
 
 /mob/living/proc/can_ventcrawl()
 	if(!client)
@@ -30,7 +28,7 @@ sparse(/mob/living, pipes_shown, type = list)
 /mob/living/Login()
 	. = ..()
 	//login during ventcrawl
-	if(sparse_get_or(src, is_ventcrawling, FALSE) && istype(loc, /obj/machinery/atmospherics)) //attach us back into the pipes
+	if(STATE_GET(src, vent_crawl, is_ventcrawling) && istype(loc, /obj/machinery/atmospherics)) //attach us back into the pipes
 		remove_ventcrawl()
 		add_ventcrawl(loc)
 		client_screen_add(client, GLOB.global_hud.centermarker)
@@ -42,9 +40,6 @@ sparse(/mob/living, pipes_shown, type = list)
 	. = ..()
 
 /mob/living/proc/is_allowed_vent_crawl_item(obj/carried_item)
-	//Ability master easy test for allowed (cheaper than istype)
-	if(carried_item == ability_master)
-		return TRUE
 	if(isanimal(src))
 		var/mob/living/simple_mob/S = src
 		if(carried_item == S.myid)
@@ -52,8 +47,8 @@ sparse(/mob/living, pipes_shown, type = list)
 	//Try to find it in our allowed list (istype includes subtypes)
 	var/listed = FALSE
 	var/list/vent_allow = TYPE_TABLE_COPY(src, ventcrawl_get_item_whitelist)
-	if(islist(sparse_get(src, ventcraw_item_admin_allow))) // If mob has a list varedited onto it, we allow anything in this list as well
-		vent_allow += sparse_get(src, ventcraw_item_admin_allow)
+	if(islist(STATE_GET(src, mob_misc, ventcraw_item_admin_allow))) // If mob has a list varedited onto it, we allow anything in this list as well
+		vent_allow += STATE_GET(src, mob_misc, ventcraw_item_admin_allow)
 	for(var/test_type in vent_allow)
 		if(istype(carried_item,test_type))
 			listed = TRUE
@@ -173,25 +168,25 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 
 				switch(vent_found.air_contents.return_temperature())
 					if(0 to BODYTEMP_COLD_DAMAGE_LIMIT)
-						to_chat(src, span_danger("You feel a painful freeze coming from the vent!"))
+						to_chat(src, span_danger("You feel a painful freeze coming from the vent!"), type = MESSAGE_TYPE_WARNING)
 					if(BODYTEMP_COLD_DAMAGE_LIMIT to T0C)
 						to_chat(src, span_warning("You feel an icy chill coming from the vent."))
 					if(T0C + 40 to BODYTEMP_HEAT_DAMAGE_LIMIT)
 						to_chat(src, span_warning("You feel a hot wash coming from the vent."))
 					if(BODYTEMP_HEAT_DAMAGE_LIMIT to INFINITY)
-						to_chat(src, span_danger("You feel a searing heat coming from the vent!"))
+						to_chat(src, span_danger("You feel a searing heat coming from the vent!"), type = MESSAGE_TYPE_WARNING)
 
 				switch(vent_found.air_contents.return_pressure())
 					if(0 to HAZARD_LOW_PRESSURE)
-						to_chat(src, span_danger("You feel a rushing draw pulling you into the vent!"))
+						to_chat(src, span_danger("You feel a rushing draw pulling you into the vent!"), type = MESSAGE_TYPE_WARNING)
 					if(HAZARD_LOW_PRESSURE to WARNING_LOW_PRESSURE)
 						to_chat(src, span_warning("You feel a strong drag pulling you into the vent."))
 					if(WARNING_HIGH_PRESSURE to HAZARD_HIGH_PRESSURE)
 						to_chat(src, span_warning("You feel a strong current pushing you away from the vent."))
 					if(HAZARD_HIGH_PRESSURE to (HAZARD_HIGH_PRESSURE*2))
-						to_chat(src, span_danger("You feel a roaring wind pushing you away from the vent!"))
+						to_chat(src, span_danger("You feel a roaring wind pushing you away from the vent!"), type = MESSAGE_TYPE_WARNING)
 					if((HAZARD_HIGH_PRESSURE*2) to INFINITY) // A little too crazy to enter
-						to_chat(src, span_danger("You're pushed away by the extreme pressure in the vent!"))
+						to_chat(src, span_danger("You're pushed away by the extreme pressure in the vent!"), type = MESSAGE_TYPE_WARNING)
 						return
 
 			// Handle animation delay
@@ -204,14 +199,14 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 		to_chat(src, "You must be standing on or beside an air vent to enter it.")
 
 /mob/living/proc/add_ventcrawl(obj/machinery/atmospherics/starting_machine)
-	sparse_set_or(src, is_ventcrawling, TRUE, FALSE)
+	STATE_SET(src, vent_crawl, is_ventcrawling, TRUE)
 	var/datum/pipe_network/network = starting_machine.return_network(starting_machine)
 	if(!network)
 		return
-	var/list/shown = sparse_get(src, pipes_shown)
+	var/list/shown = STATE_GET(src, living_misc, pipes_shown)
 	if(!shown)
 		shown = list()
-		sparse_set(src, pipes_shown, shown)
+		STATE_SET(src, living_misc, pipes_shown, shown)
 	for(var/datum/pipeline/pipeline in network.line_members)
 		for(var/obj/machinery/atmospherics/A in (pipeline.members || pipeline.edges))
 			if(!A.pipe_image)
@@ -224,12 +219,12 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 		client_screen_add(client, GLOB.global_hud.centermarker)
 
 /mob/living/proc/remove_ventcrawl()
-	sparse_set_or(src, is_ventcrawling, FALSE, FALSE)
+	STATE_SET(src, vent_crawl, is_ventcrawling, FALSE)
 	if(client)
-		for(var/image/current_image in sparse_get(src, pipes_shown))
+		for(var/image/current_image in STATE_GET(src, living_misc, pipes_shown))
 			client_images_remove(client, current_image)
 		client_screen_remove(client, GLOB.global_hud.centermarker)
 		reset_perspective(src)
 
-	sparse_set(src, pipes_shown, null)
+	STATE_SET(src, living_misc, pipes_shown, null)
 

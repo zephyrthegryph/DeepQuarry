@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -185,7 +185,7 @@ CAPABILITIES(/datum/seed)
 		var/obj/item/organ/external/E = target.get_organ(target.hand ? BP_L_HAND : BP_R_HAND)
 		if(istype(E) && !E.is_robotic() && fruit)
 			var/injecting = min(5,max(1,get_trait(TRAIT_POTENCY)/5))
-			to_chat(target, span_danger("You are stung by \the [fruit]!"))
+			to_chat(target, span_danger("You are stung by \the [fruit]!"), type = MESSAGE_TYPE_WARNING)
 			for(var/chem in chems)
 				target.reagents.add_reagent(chem,injecting)
 				if (fruit.reagents)
@@ -280,7 +280,7 @@ CAPABILITIES(/datum/seed)
 				apply_special_effect(M)
 			splatter(T,thrown)
 		if(origin_turf)
-			origin_turf.visible_message(span_danger("The [thrown.name] explodes!"))
+			origin_turf.visible_message(span_danger("The [thrown.name] explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 		destroyed(thrown, null, BRUTE)
 		return
 
@@ -307,7 +307,7 @@ CAPABILITIES(/datum/seed)
 			if(environment && environment.total_moles() && LINDA_GAS_AMT(environment, gas) && \
 				LINDA_GAS_AMT(environment, gas) >= consume_gasses[gas])
 				if(!check_only)
-					environment.adjust_gas(gas,-consume_gasses[gas],1)
+					environment.adjust_gas(gas, -consume_gasses[gas])
 			else
 				missing_gas++
 
@@ -584,7 +584,7 @@ CAPABILITIES(/datum/seed)
 		switch(rand(0,11))
 			if(0) //Plant cancer!
 				set_trait(TRAIT_ENDURANCE,get_trait(TRAIT_ENDURANCE)-rand(10,20),null,0)
-				source_turf.visible_message(span_danger("\The [display_name] withers rapidly!"))
+				source_turf.visible_message(span_danger("\The [display_name] withers rapidly!"), chat_type = MESSAGE_TYPE_WARNING)
 			if(1)
 				set_trait(TRAIT_NUTRIENT_CONSUMPTION,get_trait(TRAIT_NUTRIENT_CONSUMPTION)+rand(-(degree*0.1),(degree*0.1)),5,0)
 				set_trait(TRAIT_WATER_CONSUMPTION,   get_trait(TRAIT_WATER_CONSUMPTION)   +rand(-degree,degree),50,0)
@@ -793,7 +793,7 @@ CAPABILITIES(/datum/seed)
 
 	if(!force_amount && get_trait(TRAIT_YIELD) == 0 && !harvest_sample)
 		if(istype(user))
-			to_chat(user, span_danger("You fail to harvest anything useful."))
+			to_chat(user, span_danger("You fail to harvest anything useful."), type = MESSAGE_TYPE_WARNING)
 	else
 		if(istype(user))
 			to_chat(user, span_filter_notice("You [harvest_sample ? "take a sample" : "harvest"] from the [display_name]."))
@@ -858,7 +858,7 @@ CAPABILITIES(/datum/seed)
 				handle_living_product(product)
 
 		if(SScontracts && total_yield > 0)
-			var/mob/living/harvester = user
+			var/mob/living/harvester = isliving(user) ? user : null // a fruit spawner harvests with its closet or tile as the harvester
 			emit_contract_event(CONTRACT_EVENT_CROP_HARVESTED, list(
 				"department" = DEPARTMENT_CIVILIAN,
 				"crop_id" = name,

@@ -1,7 +1,8 @@
 /obj/item/storage/wallet
 	name = "wallet"
 	desc = "It can hold a few small and personal things."
-	storage_slots = 10
+	grid_w = 8
+	grid_h = 1
 	icon = 'icons/obj/wallet.dmi'
 	icon_state = "wallet-orange"
 	w_class = ITEMSIZE_SMALL
@@ -115,8 +116,7 @@ CAPABILITIES(/obj/item/storage/wallet/random)
 
 // The colour is chosen from a window: an op of the wallet, reached from the verb a carrier has.
 CAPABILITIES(/obj/item/storage/wallet/poly)
-	held_verb(/obj/item/storage/wallet/poly/proc/change_color, SLOT_ANY_CARRIED)
-	op("recolor", menu(), needs(carried(), req_capable()), label("Change wallet color"),
+	op("recolor", menu(button = "Change wallet color"), needs(carried(), req_capable()), label("Change wallet color"),
 		asks(/datum/prompt/color, fields = list("question" = "Pick a new color", "title" = "Wallet Color", "default" = nameof(color))),
 		then(PROC_REF(recolored)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(poly_wallet_emp)))
@@ -126,13 +126,6 @@ CAPABILITIES(/obj/item/storage/wallet/poly)
 /obj/item/storage/wallet/poly/proc/roll_colour(datum/roller/R)
 	return R.hex_colour()
 
-/obj/item/storage/wallet/poly/proc/change_color()
-	set name = "Change Wallet Color"
-	set category = VERB_CAT_OBJECT
-	set desc = "Change the color of the wallet."
-	set src in usr
-
-	perform_op(usr, src, "recolor", null, ORIGIN_VERB)
 
 /// The picked colour becomes the wallet's.
 /obj/item/storage/wallet/poly/proc/recolored(datum/act/op/A)

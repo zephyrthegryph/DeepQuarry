@@ -470,10 +470,17 @@ fn nested_function_macros_and_object_alias_calls_rescan_correctly() {
 
 #[test]
 fn function_macros_preserve_defined_operand_names() {
-    let files = fixture(&[("game.dme", "#define PRESENT 0\n#define ALIAS UNDEFINED\n#define CHECK(x) defined(x)\n#define BARE(x) defined x\n#define WRAP(x) CHECK(x)\n#if CHECK(PRESENT) && CHECK(ALIAS) && !CHECK(MISSING) && BARE(PRESENT) && WRAP(PRESENT)\n/obj/selected\n#endif\n")]);
+    let files = fixture(&[("game.dme", "#define PRESENT 0\n#define ALIAS UNDEFINED\n#define CHECK(x) defined(x)\n#define BARE(x) defined x\n#define WRAP(x) CHECK(x)\n#if CHECK(PRESENT) && CHECK(ALIAS) && !CHECK(MISSING) && WRAP(PRESENT)\n/obj/selected\n#endif\n")]);
     let output = preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new());
     assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
     assert!(output.text.contains("/obj/selected"), "{}", output.text);
+    // dm.exe 516.1687: a macro that expands to `defined x` (no parentheses) is "expected (".
+    let files = fixture(&[(
+        "game.dme",
+        "#define PRESENT 0\n#define BARE(x) defined x\n#if BARE(PRESENT)\n/obj/selected\n#endif\n",
+    )]);
+    let output = preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new());
+    assert!(!output.diagnostics.is_empty(), "{}", output.text);
 }
 
 #[test]
@@ -777,4 +784,10 @@ fn open_macro_call_never_closed_still_reports_per_line() {
     assert_eq!(output.diagnostics.len(), 1, "{:?}", output.diagnostics);
     assert!(output.diagnostics[0].message.contains("missing )"));
     assert!(output.text.contains("return 2"), "{}", output.text);
+}
+#[test]
+fn decoded_sources_hold_lf_line_breaks_only() {
+    assert_eq!(decode_source_bytes(b"a\r\nb\r\n"), "a\nb\n");
+    assert_eq!(decode_source_bytes(b"\xef\xbb\xbfa\r\n\x93q\x94\r\n"), "a\n\u{201c}q\u{201d}\n");
+    assert_eq!(canonical_line_endings("lone\rcr\n".into()), "lone\rcr\n");
 }

@@ -5,6 +5,7 @@
  */
 
 import { storage } from 'common/storage';
+import { reportBreadcrumb } from 'tgui/errors';
 import { createLogger } from 'tgui/logging';
 import { store } from '../events/store';
 import { userDataAtom } from '../game/atoms';
@@ -45,6 +46,7 @@ export function telemetryRequest(payload: TelemetryRequestPayload): void {
 export function testTelemetryCommand() {
   setTimeout(() => {
     if (!telemetry) {
+      reportBreadcrumb('ready-sent', 'panel page');
       Byond.sendMessage('ready');
     }
   }, 500);

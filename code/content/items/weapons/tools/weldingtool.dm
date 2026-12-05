@@ -2,7 +2,7 @@
 /*
  * Welding Tool
  */
-MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 70, MAT_GLASS = 30))
+MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 /obj/item/weldingtool
 	name = "\improper welding tool"
 	icon = 'icons/obj/tools.dmi'
@@ -92,7 +92,7 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 70, MAT_GLASS = 30))
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_SCREWDRIVER))
 		if(welding)
-			to_chat(user, span_danger("Stop welding first!"))
+			to_chat(user, span_danger("Stop welding first!"), type = MESSAGE_TYPE_WARNING)
 			return OP_PASS
 		status = !status
 		if(status)
@@ -145,8 +145,8 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 70, MAT_GLASS = 30))
 		else
 			message_admins("[key_name_admin(user)] triggered a fueltank explosion with a welding tool.")
 			log_game("[key_name(user)] triggered a fueltank explosion with a welding tool.")
-			to_chat(user, span_danger("You begin welding on the fueltank and with a moment of lucidity you realize... you are doomed."))
-			var/obj/structure/reagent_dispensers/fueltank/tank = O // CHOMPS edit - Readds welderbombing
+			to_chat(user, span_danger("You begin welding on the fueltank and with a moment of lucidity you realize... you are doomed."), type = MESSAGE_TYPE_WARNING)
+			var/obj/structure/reagent_dispensers/fueltank/tank = O
 			tank.explode()
 			return
 	if (src.welding)
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/weldingtool)
 	every(2 SECONDS, then(PROC_REF(weldingtool_step)), when = PROC_REF(burner_active))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
-	drag_onto(PROC_REF(mousedrop_input))
+	drag_onto(PROC_REF(drag_to_hand_input))
 	reagents(nameof(max_fuel), starts = list(REAGENT_ID_FUEL = nameof(max_fuel)))
 
 /// Old attack_self.
@@ -227,42 +227,6 @@ CAPABILITIES(/obj/item/weldingtool)
 		ratio = CEILING(ratio * 4, 1) * 25
 		look.overlay("[initial(icon_state)][ratio]")
 
-/// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/weldingtool/proc/mousedrop_input(datum/act/input/A)
-	if(!handle_inventory_drop(A.actor, A.over))
-		return INPUT_FALLTHROUGH
-
-/obj/item/weldingtool/proc/handle_inventory_drop(mob/user, obj/over_object)
-	if(!canremove)
-		return TRUE
-
-	if (ishuman(user) || issmall(user)) //so monkeys can take off their backpacks -- Urist
-
-		if (istype(user.loc,/obj/mecha)) // stops inventory actions in a mech. why?
-			return TRUE
-
-		if (!( istype(over_object, /atom/movable/screen) ))
-			return FALSE
-
-		//makes sure that the thing is equipped, so that we can't drag it into our hand from miles away.
-		//there's got to be a better way of doing this.
-		if (!(src.loc == user) || (src.loc && src.loc.loc == user))
-			return TRUE
-
-		if (( user.restrained() ) || ( user.stat ))
-			return TRUE
-
-		if ((src.loc == user) && !(istype(over_object, /atom/movable/screen)) && !user.unEquip(src))
-			return TRUE
-
-		switch(over_object.name)
-			if("r_hand")
-				user.put_in_r_hand(src)
-			if("l_hand")
-				user.put_in_l_hand(src)
-		src.add_fingerprint(user)
-	return TRUE
-
 //Sets the welding state of the welding tool. If you see W.welding = 1 anywhere, please change it to W.setWelding(1)
 //so that the welding tool updates accordingly
 /obj/item/weldingtool/proc/setWelding(set_welding, mob/M)
@@ -275,7 +239,7 @@ CAPABILITIES(/obj/item/weldingtool)
 			if(M)
 				to_chat(M, span_notice("You switch the [src] on."))
 			else if(T)
-				T.visible_message(span_danger("\The [src] turns on."))
+				T.visible_message(span_danger("\The [src] turns on."), chat_type = MESSAGE_TYPE_INFO)
 			playsound(src, acti_sound, 50, 1)
 			src.set_force(15)
 			src.set_injury_kind(INJURY_BURN)
@@ -327,7 +291,7 @@ CAPABILITIES(/obj/item/weldingtool)
 				if(E.damage > 10)
 					H.injure(INJURY_BURN, rand(4, 10), E, src, flags = INJURE_SILENT)
 			if(-1)
-				to_chat(user, span_danger("Your thermals intensify the welder's glow. Your eyes itch and burn severely."))
+				to_chat(user, span_danger("Your thermals intensify the welder's glow. Your eyes itch and burn severely."), type = MESSAGE_TYPE_WARNING)
 				user.status_adjust(STAT_BLURRY, rand(12,20))
 				H.injure(INJURY_BURN, rand(12, 16), E, src, flags = INJURE_SILENT)
 		if(safety<2)
@@ -336,10 +300,10 @@ CAPABILITIES(/obj/item/weldingtool)
 				to_chat(user, span_warning("Your eyes are really starting to hurt. This can't be good for you!"))
 
 			if (E.damage >= E.min_broken_damage)
-				to_chat(user, span_danger("You go blind!"))
+				to_chat(user, span_danger("You go blind!"), type = MESSAGE_TYPE_WARNING)
 				user.set_sdisabilities(user.sdisabilities | (BLIND))
 			else if (E.damage >= E.min_bruised_damage)
-				to_chat(user, span_danger("You go blind!"))
+				to_chat(user, span_danger("You go blind!"), type = MESSAGE_TYPE_WARNING)
 				user.status_at_least(STAT_BLINDED, 5)
 				user.status_set(STAT_BLURRY, 5)
 				user.status_at_least(STAT_NEARSIGHTED, 2)
@@ -355,7 +319,7 @@ MATERIAL_MIX(/obj/item/weldingtool/largetank, list(MAT_STEEL = 70, MAT_GLASS = 6
 	icon_state = "indwelder"
 	max_fuel = 40
 
-MATERIAL_MIX(/obj/item/weldingtool/hugetank, list(MAT_STEEL = 70, MAT_GLASS = 120))
+MATERIAL_MIX(/obj/item/weldingtool/hugetank, list(MAT_STEEL = 25, MAT_GLASS = 15))
 /obj/item/weldingtool/hugetank
 	name = "upgraded welding tool"
 	desc = "A much larger welder with a huge tank."
@@ -363,7 +327,7 @@ MATERIAL_MIX(/obj/item/weldingtool/hugetank, list(MAT_STEEL = 70, MAT_GLASS = 12
 	max_fuel = 80
 	w_class = ITEMSIZE_NORMAL
 
-MATERIAL_MIX(/obj/item/weldingtool/mini, list(MAT_METAL = 30, MAT_GLASS = 10))
+MATERIAL_MIX(/obj/item/weldingtool/mini, list(MAT_STEEL = 20, MAT_GLASS = 5))
 /obj/item/weldingtool/mini
 	name = "emergency welding tool"
 	desc = "A miniature welder used during emergencies."
@@ -375,9 +339,6 @@ MATERIAL_MIX(/obj/item/weldingtool/mini, list(MAT_METAL = 30, MAT_GLASS = 10))
 
 CAPABILITIES(/obj/item/weldingtool/mini)
 	configure(item_tooling(speed = 2))
-
-/obj/item/weldingtool/mini/two
-	icon_state = "miniwelder2"
 
 /datum/category_item/catalogue/anomalous/precursor_a/alien_welder
 	name = "Precursor Alpha Object - Self Refueling Exothermic Tool"

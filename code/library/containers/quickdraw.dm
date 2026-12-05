@@ -4,7 +4,7 @@
 //
 // State key QUICKDRAW_DRAWS. While it is on, an empty hand on a case the person carries hands over its first item instead of opening it; off, the case
 // is an ordinary storage. A case in a pocket opens on a touch whatever the mode (a pocketed storage otherwise comes to the hand). Alt-clicking a
-// carried case opens or closes it and switches the mode, and the menu entry "Switch Quickdraw Mode" switches it alone. `starts` is TRUE, or the name
+// carried case opens or closes it and switches the mode, and the grid window's Quick button (cell_grid.dm) or the Inspect tab's "Switch Quickdraw Mode" switches it alone. `starts` is TRUE, or the name
 // of a holder var that says whether the case starts in quickdraw mode.
 //
 // Ops (all keyed "quickdraw.<name>"): draw, switch_alt, switch.
@@ -21,11 +21,11 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 
 /datum/capability/lib/quickdraw/entries()
 	return list(
-		click_order(BIND_HAND, "quickdraw.draw", "storage.open"),
+		click_order(BIND_HAND, "quickdraw.draw", "hold", "storage.open"), // "hold": a storage's single click on itself (code/content/items/weapons/storage/storage.dm)
 		click_order(BIND_HAND, "quickdraw.switch_alt", "storage.toggle_open"),
 		op("draw", hand(), when(CAP_PROC(draws_by_hand)), label("Draw"), then(CAP_PROC(draw_or_open))),
 		op("switch_alt", hand(), answers(INTENT_TOGGLE), when(CAP_PROC(carried_by_actor)), label("Switch quickdraw mode"), then(CAP_PROC(alt_switch))),
-		op("switch", menu(), label("Switch Quickdraw Mode"), needs(carried()), toggles(QUICKDRAW_DRAWS), says(CAP_PROC(switched_message))))
+		op("switch", menu(by_key = TRUE), label("Switch Quickdraw Mode"), needs(carried()), toggles(QUICKDRAW_DRAWS), says(CAP_PROC(switched_message))))
 
 /// A case that starts in quickdraw mode is in it from the moment its holder initializes.
 /datum/capability/lib/quickdraw/on_holder_init(datum/act/eval/A)
@@ -45,14 +45,13 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 	var/obj/item/storage/S = A.holder
 	if(!istype(H) || S.loc != H || !isnull(A.held) || H.get_active_hand())
 		return FALSE
-	if(quickdraw_draws(S) && (length(S.slot_contents(CONTAINER_SLOT_STORAGE)) || S.has_latent()))
+	if(quickdraw_draws(S) && length(S.slot_contents(CONTAINER_SLOT_STORAGE)))
 		return TRUE
 	return H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S
 
 /datum/capability/lib/quickdraw/proc/draw_or_open(datum/act/op/A)
 	var/mob/living/carbon/human/H = A.actor
 	var/obj/item/storage/S = A.holder
-	S.make_contents_real()
 	if(quickdraw_draws(S) && length(S.slot_contents(CONTAINER_SLOT_STORAGE)))
 		var/first_item = S.slot_contents(CONTAINER_SLOT_STORAGE)[1]
 		if(first_item)

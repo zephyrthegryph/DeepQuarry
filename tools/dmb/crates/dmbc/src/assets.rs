@@ -80,9 +80,10 @@ pub fn discover_extra(
             archive_name,
             disk_path: skin.path.as_ref().clone(),
         };
-        let encoded = dm_resources::encoding::encode_raw(
+        // The skin was read as text (decoded, canonical line endings): its payload is that text, bound to the file by it.
+        let encoded = dm_resources::encoding::encode_decoded_text(
             request.clone(),
-            skin.source.as_bytes(),
+            &skin.source,
             &dm_resources::encoding::byond516_raw_policy(),
         )
         .map_err(|source| CaptureError::Io {
@@ -222,6 +223,16 @@ pub struct ResourceProjection {
     pub archive: ResourceArchive,
     pub records: Vec<(u128, byond_dmb::dmb::ResourceRef)>,
     pub inventory: Vec<dm_link::Entry>,
+    /// Every archived alias in archive order (duplicates of one content included): what a retained output compares to
+    /// tell a resource whose content changed from any other resource change (`retained_output::resource_rename`).
+    pub roster: Arc<[ResourceRow]>,
+}
+/// One archived alias: its name, the file it was read from (canonical, as input snapshots key files) and its content key.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ResourceRow {
+    pub alias: SymbolId,
+    pub disk: std::path::PathBuf,
+    pub content: u128,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum ResourceArchive {
@@ -311,6 +322,7 @@ fn project_resource_rows(
     let mut inventory = Vec::new();
     let mut runtime_ids = BTreeMap::<u32, (u128, &[u8])>::new();
     let mut hashes = BTreeMap::<u128, &[u8]>::new();
+    let mut roster = Vec::with_capacity(archive_order.len());
     for ordinal in archive_order {
         if !seen.insert(*ordinal) {
             return Err(ResourceOutputError::InvalidOrder);
@@ -358,6 +370,11 @@ fn project_resource_rows(
         {
             return Err(ResourceOutputError::ContentCollision);
         }
+        roster.push(ResourceRow {
+            alias: SymbolId::of(&input.archive_name),
+            disk: dm_preprocess::regions::canonical_path(&input.disk_path),
+            content,
+        });
         if let Some((previous_content, previous)) = runtime_ids.get(&input.named.id) {
             if *previous_content != content || *previous != payload {
                 return Err(ResourceOutputError::RuntimeIdCollision);
@@ -397,6 +414,7 @@ fn project_resource_rows(
         archive,
         records,
         inventory,
+        roster: roster.into(),
     })
 }
 /// The catalog was issued from validated bytes; archive authentication and input
@@ -414,16 +432,22 @@ pub fn project_retained_resources(
     let mut ids = BTreeMap::new();
     let mut records = Vec::new();
     let mut inventory = Vec::new();
+    let mut roster = Vec::with_capacity(archive_order.len());
     for ordinal in archive_order {
         if !seen.insert(*ordinal) {
             return Err(ResourceOutputError::InvalidOrder);
         }
-        let row = &catalog
+        let alias = catalog
             .record()
             .aliases
             .get(*ordinal)
-            .ok_or(ResourceOutputError::InvalidOrder)?
-            .facts;
+            .ok_or(ResourceOutputError::InvalidOrder)?;
+        let row = &alias.facts;
+        roster.push(ResourceRow {
+            alias: row.alias,
+            disk: dm_preprocess::regions::canonical_path(&alias.disk_path),
+            content: row.content,
+        });
         if let Some(previous) = ids.insert(row.runtime_content_id, (row.content, row.payload_len)) {
             if previous != (row.content, row.payload_len) {
                 return Err(ResourceOutputError::RuntimeIdCollision);
@@ -446,6 +470,7 @@ pub fn project_retained_resources(
         archive: ResourceArchive::Retained(archive),
         records,
         inventory,
+        roster: roster.into(),
     })
 }
 /// Record composition only: no filesystem, alias resolution or mutable semantic

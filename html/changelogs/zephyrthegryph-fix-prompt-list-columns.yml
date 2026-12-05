@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Long list prompts (list input, checkbox and bitfield prompts) lay their entries out in columns and widen the window instead of scrolling a tall narrow one"
+  - bugfix: "Removed the doubled line under the title bar of every window, and the blank gap a confirmation window left when it had no message"

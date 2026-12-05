@@ -27,19 +27,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	/// Departments that the cycler can paint suits to look like. Null assumes all except specially excluded ones.
 	/// No idea why these particular suits are the default cycler's options.
-	var/list/limit_departments = list( // ALLOW(instance_list): d: replaced per instance at runtime (1 assignments)
-		/datum/suit_cycler_choice/department/eng/standard,
-		/datum/suit_cycler_choice/department/crg/mining,
-		/datum/suit_cycler_choice/department/med/standard,
-		/datum/suit_cycler_choice/department/sec/standard,
-		/datum/suit_cycler_choice/department/eng/atmospherics,
-		/datum/suit_cycler_choice/department/eng/hazmat,
-		/datum/suit_cycler_choice/department/eng/construction,
-		/datum/suit_cycler_choice/department/med/biohazard,
-		/datum/suit_cycler_choice/department/med/emt,
-		/datum/suit_cycler_choice/department/sec/riot,
-		/datum/suit_cycler_choice/department/sec/eva
-	)
+	var/list/limit_departments
 
 	/// Species that the cycler can refit suits for. Null assumes all except specially excluded ones.
 	var/list/limit_species
@@ -54,7 +42,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	var/obj/item/clothing/suit/space/void/suit = null
 	var/obj/item/clothing/head/helmet/space/helmet = null
 
-/// Sealed occupant slot (C8, containment.md §10, OM relations step 3). The
+/// Sealed occupant slot (C8, containment.md §10, relations step 3). The
 /// suit and helmet stay their own typed vars in raw contents, same as the
 /// suit storage unit -- only the person inside is a slot.
 /datum/relation_definition/slot/occupant/suit_cycler
@@ -142,7 +130,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 		return null // the effect declines silently
 	if(locked)
 		return "the suit cycler is locked"
-	if(contents_count(src) > 0 || has_latent()) // ALLOW(latent): latent entries checked
+	if(contents_count(src) > 0)
 		return "there is no room inside the cycler for [grabbed.name]"
 	return null
 
@@ -261,7 +249,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 /obj/machinery/suit_cycler/proc/on_emag(datum/act/op/A)
 	//Clear the access reqs, disable the safeties, and open up all paintjobs.
-	to_chat(A.actor, span_danger("You run the sequencer across the interface, corrupting the operating protocols."))
+	to_chat(A.actor, span_danger("You run the sequencer across the interface, corrupting the operating protocols."), type = MESSAGE_TYPE_WARNING)
 
 	set_emagged(1)
 	hold(src, STAT_SAFETIES, null, src) // the corrupted protocols keep the safeties off for good
@@ -292,14 +280,16 @@ MSG_DEF_SELF(suit_cycler/needs_helmet, "needs a void helmet")
 MSG_DEF_SELF(suit_cycler/needs_suit, "needs a voidsuit")
 
 CAPABILITIES(/obj/machinery/suit_cycler)
+	per_type(nameof(limit_departments), PROC_REF(build_limit_departments), copy_on_write = TRUE)
 	setup(PROC_REF(compile_cycler_choices))
 	op("cycler_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put in cycler"), needs(req(/obj/item/grab, because = MSG(suit_cycler/needs_grab)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_grabbed))), starts(PROC_REF(insertion_shock)), begins(PROC_REF(insertion_message)), wait(2 SECONDS), then(PROC_REF(interaction_insert_grab)))
 	op("cycler_insert_helmet", inputs(item(/obj/item/clothing/head/helmet/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit helmet"), when(PROC_REF(cycler_helmet_offered)), needs(req(/obj/item/clothing/head/helmet/space/void, because = MSG(suit_cycler/needs_helmet)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_helmet))), then(PROC_REF(interaction_insert_helmet)))
 	op("cycler_insert_suit", inputs(item(/obj/item/clothing/suit/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit voidsuit"), needs(req(/obj/item/clothing/suit/space/void, because = MSG(suit_cycler/needs_suit)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_suit))), then(PROC_REF(interaction_insert_suit)))
 	op("cycler_use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
-	op("cycler_leave", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Cycler"), needs(req_adjacent(), req_capable(), req(PROC_REF(cycler_actor_can_act), because = MSG(suit_cycler/cannot_leave))), then(PROC_REF(interaction_leave)))
+	op("cycler_leave", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Cycler"), needs(req_adjacent(), req_capable(), req(PROC_REF(cycler_actor_can_act), because = MSG(suit_cycler/cannot_leave))), then(PROC_REF(interaction_leave)))
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(cycler_has_work), wakes_on = list(nameof(active), nameof(irradiating)), gate_waits = TRUE)
 	interface("SuitCycler", state = nameof(GLOB.tgui_notcontained_state))
+	ui_shape(userHasAccess = bool(), locked = bool(), active = bool(), uv_active = bool(), max_uv_level = int(), helmet = nullable(schema_text()), suit = nullable(schema_text()), damage = nullable(num()), occupied = bool(), model_text = schema_text(), can_repair = bool(), safeties = bool(), uv_level = int(), departments = list_of(schema_text()), species = list_of(schema_text()))
 	space(SPACE_PANEL, door = nameof(panel_open))
 	wires(name = "Suit storage unit", count = 3, tools = FALSE, status_lines = PROC_REF(wire_lights))
 	extend(/datum/act/touch_wires, instead(then(PROC_REF(wire_touch_shocks))))
@@ -336,13 +326,8 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		data["helmet"] = helmet.name
 	else
 		data["helmet"] = null
-	if(suit)
-		data["suit"] = suit.name
-		if(istype(suit) && can_repair)
-			data["damage"] = suit.damage
-	else
-		data["suit"] = null
-		data["damage"] = null
+	data["suit"] = suit?.name
+	data["damage"] = suit && can_repair ? suit.damage : null
 	if(occupant)
 		data["occupied"] = TRUE
 	else
@@ -354,7 +339,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	data["uv_level"] = radiation_level
 	return data
 
-/obj/machinery/suit_cycler/tgui_static_data(mob/user)
+/obj/machinery/suit_cycler/ui_static_data(datum/act/eval/A)
 	var/list/data = list()
 
 	// tgui gets angy if you pass values too
@@ -426,9 +411,8 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	var/mob/user = A.actor
 	if(allowed(user))
 		set_locked(!locked)
-		to_chat(user, "You [locked ? "" : "un"]lock \the [src].")
 	else
-		to_chat(user, span_danger("Access denied."))
+		to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 	. = TRUE
 
 /obj/machinery/suit_cycler/proc/ui_act_eject_guy(datum/act/op/A)
@@ -440,7 +424,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_SUIT_CYCLER)
 	if(safeties && occupant)
-		to_chat(user, span_danger("The cycler has detected an occupant. Please remove the occupant before commencing the decontamination cycle."))
+		to_chat(user, span_danger("The cycler has detected an occupant. Please remove the occupant before commencing the decontamination cycle."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	set_active(1)
@@ -560,11 +544,11 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	finished_job(user)
 
 
-/// DECLARE_REF(..., STATIC): a shared definition/flyweight, held strongly and never cleared.
+/// ref_one(): a shared definition/flyweight, held strongly and never cleared.
 /obj/machinery/suit_cycler/proc/target_department() as /datum/suit_cycler_choice/department
 	return target_department_static
 
-/// DECLARE_REF(..., STATIC): a shared definition/flyweight, held strongly and never cleared.
+/// ref_one(): a shared definition/flyweight, held strongly and never cleared.
 /obj/machinery/suit_cycler/proc/target_species() as /datum/suit_cycler_choice/species
 	return target_species_static
 
@@ -601,3 +585,18 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	if(!isliving(actor) || actor.incapacitated())
 		return "you can't do that right now"
 	return null
+
+/obj/machinery/suit_cycler/proc/build_limit_departments()
+	return list(
+			/datum/suit_cycler_choice/department/eng/standard,
+			/datum/suit_cycler_choice/department/crg/mining,
+			/datum/suit_cycler_choice/department/med/standard,
+			/datum/suit_cycler_choice/department/sec/standard,
+			/datum/suit_cycler_choice/department/eng/atmospherics,
+			/datum/suit_cycler_choice/department/eng/hazmat,
+			/datum/suit_cycler_choice/department/eng/construction,
+			/datum/suit_cycler_choice/department/med/biohazard,
+			/datum/suit_cycler_choice/department/med/emt,
+			/datum/suit_cycler_choice/department/sec/riot,
+			/datum/suit_cycler_choice/department/sec/eva
+		)

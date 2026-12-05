@@ -1,4 +1,4 @@
-# Generated from survival_pod_vend.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from survival_pod_vend.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 32
 height = 36
 cols = 3

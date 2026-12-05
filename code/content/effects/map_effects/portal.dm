@@ -231,7 +231,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	..()
 
 // Allows portals to transfer visible messages.
-/obj/effect/map_effect/portal/master/show_message(msg, type, alt, alt_type)
+/obj/effect/map_effect/portal/master/show_message(msg, type, alt, alt_type, chat_type)
 	if(!counterpart)
 		return
 	var/rendered = span_message("[msg]")
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	var/list/mobs_to_relay = in_range["mobs"]
 
 	for(var/mob/mob as anything in mobs_to_relay)
-		mob.show_message(rendered)
+		mob.show_message(rendered, chat_type = chat_type)
 
 	..()
 

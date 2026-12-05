@@ -17,7 +17,7 @@ import {
   Stack,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
-
+import type { PreferencesMenuActions } from '../../../generated/PreferencesMenu';
 import { createSetPreference, type PreferencesMenuData } from '../../data';
 import { ServerPreferencesFetcher } from '../../ServerPreferencesFetcher';
 
@@ -35,7 +35,10 @@ export type Feature<
 > = {
   name: string;
   component: FeatureValue<TReceiving, TSending, TServerData>;
+  /** The tab it sits on in the Game options window (gameOptionsLayout.ts TAB_ORDER). */
   category?: string;
+  /** The panel it is grouped into on that tab: settings that belong together share one (GROUP_ORDER). */
+  group?: string;
   description?: string;
 };
 
@@ -217,7 +220,7 @@ export const FeatureValueInput = (props: {
 
   act: typeof sendAct;
 }) => {
-  const { data } = useBackend<PreferencesMenuData>();
+  const { data } = useBackend<PreferencesMenuData, PreferencesMenuActions>();
 
   const feature = props.feature;
 

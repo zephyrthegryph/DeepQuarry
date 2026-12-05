@@ -20,51 +20,54 @@
 // size slider uses BYOND's Scale() exactly as before.
 
 /// Where iconforge writes preview sheets. Each file is deleted once read.
-#define DQ_PREVIEW_JOB_DIR "data/dq_previews/"
+#define PREVIEW_JOB_DIR "data/previews/"
 /// Content-addressed copies of runtime-generated icons, so iconforge can read them.
-#define DQ_PREVIEW_RUNTIME_ICON_DIR "tmp/dq_preview_icons/"
+#define PREVIEW_RUNTIME_ICON_DIR "tmp/preview_icons/"
 /// A job that hasn't finished by then is treated as failed (sync fallback).
-#define DQ_PREVIEW_JOB_TIMEOUT (30 SECONDS)
+#define PREVIEW_JOB_TIMEOUT (30 SECONDS)
 /// The blank canvas getFlatIcon starts from.
-#define DQ_PREVIEW_BLANK_ICON "icons/effects/effects.dmi"
-#define DQ_PREVIEW_BLANK_STATE "nothing"
+#define PREVIEW_BLANK_ICON "icons/effects/effects.dmi"
+#define PREVIEW_BLANK_STATE "nothing"
 
 /datum/preferences
 	/// Bumped for every preview render. Only the latest generation's result is applied.
-	var/dq_preview_generation = 0
+	var/preview_generation = 0
 	/// Number of async preview renders whose poller hasn't finished yet.
-	var/dq_preview_jobs_in_flight = 0
+	var/preview_jobs_in_flight = 0
 	/// Set after an async render failed: the next render uses getFlatIcon for every direction.
-	var/dq_preview_force_sync = FALSE
+	var/preview_force_sync = FALSE
 	/// Why the most recent direction fell back to getFlatIcon, for debugging.
-	var/dq_last_preview_fallback
+	var/last_preview_fallback
 
 /// rust-g won't create output directories, so make sure ours exist.
-/proc/dq_preview_ensure_dirs()
+/proc/preview_ensure_dirs()
 	var/static/done = FALSE
 	if(done)
 		return
-	rustg_file_write("", "[DQ_PREVIEW_JOB_DIR].keep")
-	rustg_file_write("", "[DQ_PREVIEW_RUNTIME_ICON_DIR].keep")
+	rustg_file_write("", "[PREVIEW_JOB_DIR].keep")
+	rustg_file_write("", "[PREVIEW_RUNTIME_ICON_DIR].keep")
 	done = TRUE
 
+/// Runtime icon -> the path of its on-disk DMI copy, for every render (bounded: the oldest half is dropped past 1024).
+GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
+
 /// Translates an appearance tree into an iconforge sprite, following getFlatIcon exactly.
-/datum/dq_preview_flattener
+/datum/preview_flattener
 	/// Set to a reason string when the appearance can't be expressed exactly.
 	var/unsupported
 	/// runtime icon file -> on-disk DMI copy, shared by every direction of one render.
 	var/list/runtime_paths
 
 /// A sprite object in the rust-g iconforge format. Always frame 1, like getFlatIcon(no_anim = TRUE).
-/datum/dq_preview_flattener/proc/make_sprite(icon_key, icon_state, dir)
+/datum/preview_flattener/proc/make_sprite(icon_key, icon_state, dir)
 	return list("icon_file" = resolve_icon_dmi_path(icon_key), "icon_state" = icon_state, "dir" = dir, "frame" = 1, "transform" = list())
 
-/datum/dq_preview_flattener/proc/blank()
-	var/list/dims = get_icon_dimensions(DQ_PREVIEW_BLANK_ICON)
-	return list(make_sprite(DQ_PREVIEW_BLANK_ICON, DQ_PREVIEW_BLANK_STATE, SOUTH), dims["width"], dims["height"])
+/datum/preview_flattener/proc/blank()
+	var/list/dims = get_icon_dimensions(PREVIEW_BLANK_ICON)
+	return list(make_sprite(PREVIEW_BLANK_ICON, PREVIEW_BLANK_STATE, SOUTH), dims["width"], dims["height"])
 
 /// Returns a DMI path string rust-g can read for an appearance's icon, or null (setting unsupported).
-/datum/dq_preview_flattener/proc/icon_key_for(icon_ref)
+/datum/preview_flattener/proc/icon_key_for(icon_ref)
 	if(istype(icon_ref, /icon))
 		unsupported = "/icon datum used as an appearance icon"
 		return null
@@ -74,24 +77,33 @@
 			unsupported = "non-DMI icon file [icon_string]"
 			return null
 		return icon_string
-	// Runtime-generated icon (a dyn.rsc cache reference). Copy it to disk under its hash.
+	// Runtime-generated icon (a dyn.rsc cache reference). Copy it to disk under its hash, once for the world: a human's body icons are runtime
+	// icons, and copying them again for every render cost about 100 ms of a portrait request (portrait_cache).
 	if(LAZYACCESS(runtime_paths, icon_ref))
 		return LAZYACCESS(runtime_paths, icon_ref)
-	dq_preview_ensure_dirs()
-	var/staging = "[DQ_PREVIEW_RUNTIME_ICON_DIR]staging-[rand(1, 999999)].dmi"
+	var/list/copied = GLOB.preview_runtime_icon_paths
+	var/known = copied[icon_ref]
+	if(known)
+		LAZYSET(runtime_paths, icon_ref, known)
+		return known
+	preview_ensure_dirs()
+	var/staging = "[PREVIEW_RUNTIME_ICON_DIR]staging-[rand(1, 999999)].dmi"
 	if(!fcopy(icon_ref, staging))
 		unsupported = "couldn't copy a runtime icon to disk"
 		return null
 	var/file_hash = rustg_hash_file(RUSTG_HASH_MD5, staging)
-	var/path = "[DQ_PREVIEW_RUNTIME_ICON_DIR][file_hash].dmi"
+	var/path = "[PREVIEW_RUNTIME_ICON_DIR][file_hash].dmi"
 	if(!rustg_file_exists(path))
 		fcopy(staging, path)
 	fdel(staging)
 	LAZYSET(runtime_paths, icon_ref, path)
+	if(length(copied) >= 1024)
+		copied.Cut(1, 513) // the oldest half: a copy dropped is only made again
+	copied[icon_ref] = path
 	return path
 
 /// Number of dirs an icon state has, from rust-g metadata. Null (and unsupported) if unknown.
-/datum/dq_preview_flattener/proc/state_dir_count(icon_key, icon_state)
+/datum/preview_flattener/proc/state_dir_count(icon_key, icon_state)
 	var/list/metadata = icon_metadata(icon_key)
 	if(islist(metadata))
 		for(var/list/state_data as anything in metadata["states"])
@@ -101,7 +113,7 @@
 	return null
 
 /// Appends an appearance colour (string or matrix) to a sprite, as getFlatIcon's Blend/MapColors would.
-/datum/dq_preview_flattener/proc/apply_color(list/sprite, color)
+/datum/preview_flattener/proc/apply_color(list/sprite, color)
 	var/list/transforms = sprite["transform"]
 	if(!islist(color))
 		transforms += list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = color, "blend_mode" = ICON_MULTIPLY))
@@ -133,18 +145,58 @@
 		"r0" = m[17], "g0" = m[18], "b0" = m[19], "a0" = m[20],
 	))
 
-/datum/dq_preview_flattener/proc/apply_alpha(list/sprite, alpha)
+/datum/preview_flattener/proc/apply_alpha(list/sprite, alpha)
 	var/list/transforms = sprite["transform"]
 	transforms += list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = rgb(255, 255, 255, alpha), "blend_mode" = ICON_MULTIPLY))
+
+/// The state of one flatten() between its layers: flatten_open() sets it up, each flatten_step() draws one layer of the appearance into it, and
+/// when `done` its `result` is what flatten() returns. The portrait cache steps it one layer per job step (portrait_cache.dm), so a dressed human
+/// is translated over a few ticks instead of in one call.
+/datum/flatten_frame
+	var/done = FALSE
+	var/list/result
+	var/image/appearance
+	/// The layers in draw order (the keys of getFlatIcon's `layers`), and the next one to draw.
+	var/list/layers
+	var/next_layer = 1
+	var/image/copy
+	var/curicon
+	var/curstate
+	var/curdir
+	var/curblend
+	var/icon_key
+	var/base_icon_dir
+	var/list/flat
+	var/list/flat_transforms
+	var/flatX1 = 1
+	var/flatX2
+	var/flatY1 = 1
+	var/flatY2
+
+SCHEMA(/datum/flatten_frame, icon_key, schema_text())
+
+/datum/flatten_frame/proc/finish(list/with_result)
+	result = with_result
+	done = TRUE
 
 /**
  * Mirror of getFlatIcon(appearance, defdir, ..., no_anim = TRUE).
  * Returns list(sprite, width, height), or null when getFlatIcon would return null.
  * Check `unsupported` afterwards: when set, the result must not be used.
  */
-/datum/dq_preview_flattener/proc/flatten(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
+/datum/preview_flattener/proc/flatten(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
+	var/datum/flatten_frame/F = flatten_open(appearance, defdir, deficon, defstate, defblend, start)
+	while(!F.done)
+		flatten_step(F)
+	return F.result
+
+/// The first part of flatten(): everything up to drawing the layers. The frame is `done` when the appearance needed none.
+/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
+	RETURN_TYPE(/datum/flatten_frame)
+	var/datum/flatten_frame/F = new
+	F.appearance = appearance
 	// Same layer sort as getFlatIcon's PROCESS_OVERLAYS_OR_UNDERLAYS.
-	#define DQ_SORT_LAYERS(process, base_layer) \
+	#define SORT_LAYERS(process, base_layer) \
 		for (var/i in 1 to process.len) { \
 			var/image/current = process[i]; \
 			if (!current) { \
@@ -156,7 +208,8 @@
 			var/current_layer = current.layer; \
 			if (current_layer < 0) { \
 				if (current_layer <= -1000) { \
-					return blank(); \
+					F.finish(blank()); \
+					return F; \
 				} \
 				current_layer = base_layer + appearance.layer + current_layer / 1000; \
 			} \
@@ -171,9 +224,11 @@
 		}
 
 	if(unsupported)
-		return null
+		F.finish(null)
+		return F
 	if(!appearance || appearance.alpha <= 0)
-		return blank()
+		F.finish(blank())
+		return F
 	if(start)
 		if(!defdir)
 			defdir = appearance.dir
@@ -193,7 +248,8 @@
 	if(render_icon)
 		icon_key = icon_key_for(curicon)
 		if(unsupported)
-			return null
+			F.finish(null)
+			return F
 		if(!icon_exists(icon_key, curstate))
 			if(icon_exists(icon_key, ""))
 				curstate = ""
@@ -204,7 +260,8 @@
 	if(render_icon && curdir != SOUTH)
 		var/dir_count = state_dir_count(icon_key, curstate)
 		if(unsupported)
-			return null
+			F.finish(null)
+			return F
 		if(dir_count == 1)
 			base_icon_dir = SOUTH
 	if(!base_icon_dir)
@@ -215,7 +272,6 @@
 	if(length(appearance.overlays) || length(appearance.underlays))
 		var/list/blank_result = blank()
 		var/list/flat = blank_result[1]
-		var/list/flat_transforms = flat["transform"]
 		var/list/layers = list()
 		var/image/copy
 		if(render_icon)
@@ -224,61 +280,24 @@
 			copy.blend_mode = curblend
 			layers[copy] = appearance.layer
 
-		DQ_SORT_LAYERS(appearance.underlays, 0)
-		DQ_SORT_LAYERS(appearance.overlays, 1)
+		SORT_LAYERS(appearance.underlays, 0)
+		SORT_LAYERS(appearance.overlays, 1)
 
-		var/flatX1 = 1
-		var/flatX2 = blank_result[2]
-		var/flatY1 = 1
-		var/flatY2 = blank_result[3]
-
-		for(var/image/layer_image as anything in layers)
-			if(layer_image.alpha == 0)
-				continue
-			var/list/add
-			if(layer_image == copy)
-				curblend = BLEND_OVERLAY
-				var/list/dims = get_icon_dimensions(icon_key)
-				add = list(make_sprite(icon_key, curstate, base_icon_dir), dims["width"], dims["height"])
-			else
-				add = flatten(layer_image, curdir, curicon, curstate, curblend, FALSE)
-			if(unsupported)
-				return null
-			if(!add)
-				continue
-
-			var/addX1 = min(flatX1, layer_image.pixel_x + 1)
-			var/addX2 = max(flatX2, layer_image.pixel_x + add[2])
-			var/addY1 = min(flatY1, layer_image.pixel_y + 1)
-			var/addY2 = max(flatY2, layer_image.pixel_y + add[3])
-			if(addX1 != flatX1 || addX2 != flatX2 || addY1 != flatY1 || addY2 != flatY2)
-				flat_transforms += list(list(
-					"type" = RUSTG_ICONFORGE_CROP,
-					"x1" = addX1 - flatX1 + 1,
-					"y1" = addY1 - flatY1 + 1,
-					"x2" = addX2 - flatX1 + 1,
-					"y2" = addY2 - flatY1 + 1,
-				))
-				flatX1 = addX1
-				flatX2 = addX2
-				flatY1 = addY1
-				flatY2 = addY2
-
-			flat_transforms += list(list(
-				"type" = RUSTG_ICONFORGE_BLEND_ICON,
-				"icon" = add[1],
-				"blend_mode" = blendMode2iconMode(curblend),
-				"x" = layer_image.pixel_x + 2 - flatX1,
-				"y" = layer_image.pixel_y + 2 - flatY1,
-			))
-
-		if(appearance.color)
-			apply_color(flat, appearance.color)
-		if(appearance.alpha < 255)
-			apply_alpha(flat, appearance.alpha)
-		if(unsupported)
-			return null
-		return list(flat, flatX2 - flatX1 + 1, flatY2 - flatY1 + 1)
+		F.flat = flat
+		F.flat_transforms = flat["transform"]
+		F.flatX2 = blank_result[2]
+		F.flatY2 = blank_result[3]
+		F.layers = layers
+		F.copy = copy
+		F.curicon = curicon
+		F.curstate = curstate
+		F.curdir = curdir
+		F.curblend = curblend
+		F.icon_key = icon_key
+		F.base_icon_dir = base_icon_dir
+		if(!length(layers))
+			flatten_close(F)
+		return F
 
 	if(render_icon)
 		var/list/dims = get_icon_dimensions(icon_key)
@@ -288,14 +307,75 @@
 		if(appearance.color)
 			apply_color(final_sprite, appearance.color)
 		if(unsupported)
-			return null
-		return list(final_sprite, dims["width"], dims["height"])
+			F.finish(null)
+			return F
+		F.finish(list(final_sprite, dims["width"], dims["height"]))
+		return F
 
-	return null
-	#undef DQ_SORT_LAYERS
+	F.finish(null)
+	return F
+	#undef SORT_LAYERS
+
+/// Draws the next layer of `F` (one overlay, with everything under it) into its flat sprite.
+/datum/preview_flattener/proc/flatten_step(datum/flatten_frame/F)
+	if(F.done)
+		return
+	if(F.next_layer > length(F.layers))
+		flatten_close(F)
+		return
+	var/image/layer_image = F.layers[F.next_layer++]
+	if(layer_image.alpha != 0)
+		var/list/add
+		if(layer_image == F.copy)
+			F.curblend = BLEND_OVERLAY
+			var/list/dims = get_icon_dimensions(F.icon_key)
+			add = list(make_sprite(F.icon_key, F.curstate, F.base_icon_dir), dims["width"], dims["height"])
+		else
+			add = flatten(layer_image, F.curdir, F.curicon, F.curstate, F.curblend, FALSE)
+		if(unsupported)
+			F.finish(null)
+			return
+		if(add)
+			var/addX1 = min(F.flatX1, layer_image.pixel_x + 1)
+			var/addX2 = max(F.flatX2, layer_image.pixel_x + add[2])
+			var/addY1 = min(F.flatY1, layer_image.pixel_y + 1)
+			var/addY2 = max(F.flatY2, layer_image.pixel_y + add[3])
+			if(addX1 != F.flatX1 || addX2 != F.flatX2 || addY1 != F.flatY1 || addY2 != F.flatY2)
+				F.flat_transforms += list(list(
+					"type" = RUSTG_ICONFORGE_CROP,
+					"x1" = addX1 - F.flatX1 + 1,
+					"y1" = addY1 - F.flatY1 + 1,
+					"x2" = addX2 - F.flatX1 + 1,
+					"y2" = addY2 - F.flatY1 + 1,
+				))
+				F.flatX1 = addX1
+				F.flatX2 = addX2
+				F.flatY1 = addY1
+				F.flatY2 = addY2
+
+			F.flat_transforms += list(list(
+				"type" = RUSTG_ICONFORGE_BLEND_ICON,
+				"icon" = add[1],
+				"blend_mode" = blendMode2iconMode(F.curblend),
+				"x" = layer_image.pixel_x + 2 - F.flatX1,
+				"y" = layer_image.pixel_y + 2 - F.flatY1,
+			))
+	if(F.next_layer > length(F.layers))
+		flatten_close(F)
+
+/// Every layer is drawn: the appearance's own colour and alpha go on, and the frame is done.
+/datum/preview_flattener/proc/flatten_close(datum/flatten_frame/F)
+	if(F.appearance.color)
+		apply_color(F.flat, F.appearance.color)
+	if(F.appearance.alpha < 255)
+		apply_alpha(F.flat, F.appearance.alpha)
+	if(unsupported)
+		F.finish(null)
+		return
+	F.finish(list(F.flat, F.flatX2 - F.flatX1 + 1, F.flatY2 - F.flatY1 + 1))
 
 /// Scales a flattened preview by the size slider (exactly as before Q4) and base-64 encodes it.
-/proc/dq_preview_icon_to_b64(icon/flat, scale_x, scale_y)
+/proc/preview_icon_to_b64(icon/flat, scale_x, scale_y)
 	if(scale_x != 1 || scale_y != 1)
 		flat.Scale(max(1, round(flat.Width() * scale_x)), max(1, round(flat.Height() * scale_y)))
 	return icon2base64(flat)
@@ -309,30 +389,30 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
  * synchronously. Everything is applied together, and only if no newer render
  * started meanwhile. Never sleeps. Returns this render's generation.
  */
-/datum/preferences/proc/dq_queue_preview_render(list/sprites, list/ready, scale_x = 1, scale_y = 1)
+/datum/preferences/proc/queue_preview_render(list/sprites, list/ready, scale_x = 1, scale_y = 1)
 	SHOULD_NOT_SLEEP(TRUE)
-	var/generation = ++dq_preview_generation
+	var/generation = ++preview_generation
 	if(!length(sprites))
-		dq_apply_preview_result(generation, ready)
+		apply_preview_result(generation, ready)
 		return generation
-	dq_preview_ensure_dirs()
+	preview_ensure_dirs()
 	var/list/jobs = list()
 	for(var/dir_key in sprites)
 		var/sheet_name = "preview_[next_serial(preview_sheet)]_[dir_key]"
-		var/job_id = rustg_iconforge_generate_async(DQ_PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprites[dir_key])), FALSE, FALSE, TRUE)
+		var/job_id = rustg_iconforge_generate_async(PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprites[dir_key])), FALSE, FALSE, TRUE)
 		jobs[dir_key] = list(job_id, sheet_name)
-	dq_preview_jobs_in_flight++
-	INVOKE_ASYNC(src, PROC_REF(dq_poll_preview_jobs), generation, jobs, ready, scale_x, scale_y, !!client()) // ALLOW(scheduler): polls rust-g preview jobs (blocking external I/O)
+	preview_jobs_in_flight++
+	INVOKE_ASYNC(src, PROC_REF(poll_preview_jobs), generation, jobs, ready, scale_x, scale_y, !!client()) // ALLOW(scheduler): polls rust-g preview jobs (blocking external I/O)
 	return generation
 
 /// Waits for a render's iconforge jobs, then applies them unless the render went stale.
 /// Polls four times a second on its declared every() (S10b: was a stoplag() loop). The character setup
 /// service owns each poll and the poll names the preferences through a relation view, so the
 /// job PNGs are still cleaned up when the preferences are deleted mid-render.
-/datum/preferences/proc/dq_poll_preview_jobs(generation, list/jobs, list/ready, scale_x, scale_y, had_client)
-	var/datum/dq_preview_poll/poll = new
+/datum/preferences/proc/poll_preview_jobs(generation, list/jobs, list/ready, scale_x, scale_y, had_client)
+	var/datum/preview_poll/poll = new
 	poll.state = list(generation, jobs, ready, scale_x, scale_y, had_client, list())
-	COOLDOWN_START(poll, timeout_at, DQ_PREVIEW_JOB_TIMEOUT)
+	COOLDOWN_START(poll, timeout_at, PREVIEW_JOB_TIMEOUT)
 	rel_set(poll, nameof(poll.prefs), src)
 	rel_add(SScharacter_setup, nameof(/datum/system/character_setup::preview_polls), poll)
 	// The declared repeat polls once a tick while this holds, starting next tick: never in the
@@ -341,7 +421,7 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 	poll.set_polling(TRUE)
 
 /// One in-flight character preview render: owned by the character setup service.
-/datum/dq_preview_poll
+/datum/preview_poll
 	/// The preferences the render is for (a relation view: null once they are deleted)
 	var/datum/preferences/prefs
 	/// generation, jobs, ready, scale_x, scale_y, had_client, outputs.
@@ -350,18 +430,18 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 	COOLDOWN_DECLARE(timeout_at)
 
 /// Jobs still outstanding: poll_step() runs once a tick while set.
-/datum/dq_preview_poll/var/polling = FALSE
+/datum/preview_poll/var/polling = FALSE
 
-CAPABILITIES(/datum/dq_preview_poll)
+CAPABILITIES(/datum/preview_poll)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling)) // a render takes tens of ms: a poll each tick (40 a second) cost 12-97 ms a tick while one ran
 	ref_one(nameof(prefs))
 
-/datum/dq_preview_poll/New()
+/datum/preview_poll/New()
 	..()
 	lifecycle_decls_init(src) // a non-atom has no materialize
 
 /// One poll of a render's iconforge jobs.
-/datum/dq_preview_poll/proc/poll_step(datum/act/timer/tick)
+/datum/preview_poll/proc/poll_step(datum/act/timer/tick)
 	var/list/jobs = state[2]
 	var/list/outputs = state[7]
 	for(var/dir_key in jobs)
@@ -374,18 +454,18 @@ CAPABILITIES(/datum/dq_preview_poll)
 		return // the declared repeat polls again next tick
 	set_polling(FALSE)
 	if(prefs)
-		prefs.dq_finish_preview_jobs(state)
+		prefs.finish_preview_jobs(state)
 		own_remove(SScharacter_setup, nameof(/datum/system/character_setup::preview_polls), src)
 		return
 	// The preferences are gone: only clean up the job output.
 	for(var/dir_key in outputs)
-		var/png_path = dq_preview_job_png(jobs[dir_key][2], outputs[dir_key])
+		var/png_path = preview_job_png(jobs[dir_key][2], outputs[dir_key])
 		if(png_path)
 			fdel(png_path)
 	own_remove(SScharacter_setup, nameof(/datum/system/character_setup::preview_polls), src)
 
 /// Applies a render's finished iconforge jobs unless the render went stale.
-/datum/preferences/proc/dq_finish_preview_jobs(list/state)
+/datum/preferences/proc/finish_preview_jobs(list/state)
 	var/generation = state[1]
 	var/list/jobs = state[2]
 	var/list/ready = state[3]
@@ -393,31 +473,37 @@ CAPABILITIES(/datum/dq_preview_poll)
 	var/scale_y = state[5]
 	var/had_client = state[6]
 	var/list/outputs = state[7]
-	dq_preview_jobs_in_flight--
+	preview_jobs_in_flight--
 
-	var/current = !QDELETED(src) && generation == dq_preview_generation && (!had_client || client())
+	var/current = !QDELETED(src) && generation == preview_generation && (!had_client || client())
 	var/list/result = current ? (ready ? ready.Copy() : list()) : null
 	var/failed = length(outputs) < length(jobs)
 	for(var/dir_key in outputs)
-		var/png_path = dq_preview_job_png(jobs[dir_key][2], outputs[dir_key])
+		var/png_path = preview_job_png(jobs[dir_key][2], outputs[dir_key])
 		if(!png_path)
 			failed = TRUE
 			continue
 		if(result && !failed)
-			result[dir_key] = dq_preview_icon_to_b64(icon(file(png_path)), scale_x, scale_y)
+			result[dir_key] = preview_icon_to_b64(icon(file(png_path)), scale_x, scale_y)
 		fdel(png_path)
 	if(!current)
 		return
 	if(failed)
 		// Don't show a half-rendered or wrong preview: redo it the old synchronous way.
-		dq_last_preview_fallback = "iconforge job failed"
-		dq_preview_force_sync = TRUE
+		last_preview_fallback = "iconforge job failed"
+		preview_force_sync = TRUE
 		update_preview_icon()
 		return
-	dq_apply_preview_result(generation, result)
+	apply_preview_result(generation, result)
+
+/// Starts one off-thread iconforge composite of `sprite`; returns list(job id, sheet name). Read it back with preview_job_png().
+/proc/preview_start_job(list/sprite, label)
+	preview_ensure_dirs()
+	var/sheet_name = "[label]_[next_serial(preview_sheet)]"
+	return list(rustg_iconforge_generate_async(PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprite)), FALSE, FALSE, TRUE), sheet_name)
 
 /// Path of the PNG a finished iconforge job wrote, or null if the job failed.
-/proc/dq_preview_job_png(sheet_name, output)
+/proc/preview_job_png(sheet_name, output)
 	if(output == RUSTG_JOB_ERROR || output == RUSTG_JOB_NO_SUCH_JOB || !findtext(output, "{", 1, 2))
 		stack_trace("Character preview iconforge job failed: [output]")
 		return null
@@ -427,25 +513,30 @@ CAPABILITIES(/datum/dq_preview_poll)
 	var/list/sprite_data = data["sprites"]?["preview"]
 	if(!sprite_data)
 		return null
-	var/png_path = "[DQ_PREVIEW_JOB_DIR][sheet_name]_[sprite_data["size_id"]].png"
+	var/png_path = "[PREVIEW_JOB_DIR][sheet_name]_[sprite_data["size_id"]].png"
 	if(!rustg_file_exists(png_path))
 		return null
 	return png_path
 
 /// Applies a finished render if it's still the latest one. Returns TRUE if applied.
-/datum/preferences/proc/dq_apply_preview_result(generation, list/result)
-	if(generation != dq_preview_generation)
+/datum/preferences/proc/apply_preview_result(generation, list/result)
+	if(generation != preview_generation)
+		log_world("preferences preview ([client_ckey]): a finished render (generation [generation]) was dropped, the latest is [preview_generation]")
 		return FALSE
+	var/list/frame_keys = list()
+	for(var/frame_key in result)
+		frame_keys += "[frame_key]"
+	log_world("preferences preview ([client_ckey]): render applied (generation [generation], frames [jointext(frame_keys, ",")], windows open [length(open_tguis)])")
 	LAZYINITLIST(character_preview_b64)
 	for(var/key in result)
 		set_character_preview_b64_at(key, result[key])
-	set_dq_preview_version(dq_preview_version + 1)
-	set_dq_preview_unsent(TRUE)
-	dq_schedule_data_push()
+	set_preview_version(preview_version + 1)
+	set_preview_unsent(TRUE)
+	schedule_data_push()
 	return TRUE
 
-#undef DQ_PREVIEW_JOB_DIR
-#undef DQ_PREVIEW_RUNTIME_ICON_DIR
-#undef DQ_PREVIEW_JOB_TIMEOUT
-#undef DQ_PREVIEW_BLANK_ICON
-#undef DQ_PREVIEW_BLANK_STATE
+#undef PREVIEW_JOB_DIR
+#undef PREVIEW_RUNTIME_ICON_DIR
+#undef PREVIEW_JOB_TIMEOUT
+#undef PREVIEW_BLANK_ICON
+#undef PREVIEW_BLANK_STATE

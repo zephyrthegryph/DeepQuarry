@@ -30,7 +30,7 @@
 		if(istype(E))
 			// A badly traumatised limb heals its bruising more slowly (the drift is negative,
 			// so the scale divides).
-			. /= dq_damage_scale(E.get_trauma(), 5, 50, 0.5, 2.0)
+			. /= damage_scale(E.get_trauma(), 5, 50, 0.5, 2.0)
 
 /datum/affliction/internal_hemorrhage
 	name = "internal hemorrhage"
@@ -79,7 +79,7 @@
 	if(location)
 		var/obj/item/organ/external/E = location
 		if(istype(E))
-			. *= dq_damage_scale(E.get_trauma(), 5, 60, 0.6, 2.5)
+			. *= damage_scale(E.get_trauma(), 5, 60, 0.6, 2.5)
 	if(owner && istype(owner, /mob/living/carbon/human))
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
@@ -87,7 +87,7 @@
 			var/blood_max = H.species.blood_volume
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
-				. *= dq_damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
+				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
 
 /datum/affliction/hypovolemic_shock
 	factors = alist(STAT_O2_SAT = -5)
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 				// At 0% lost the patient isn't actually in shock — barely
 				// progresses. At 50%+ lost it races. Strongest scaler we
 				// have because shock IS the loss.
-				. *= dq_damage_scale(lost_frac, 0, 0.5, 0.3, 3.0)
+				. *= damage_scale(lost_frac, 0, 0.5, 0.3, 3.0)
 
 // --- Fracture / blunt ---
 
@@ -193,11 +193,12 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 	treated_by = list(TREAT_BONE_REPAIR = 1.2, TREAT_BONE_SETTING = 1)
 	worsened_by_tags = list(TREAT_STIMULANT = 0.5)
 	symptom_pool = list(
+		/datum/affliction_symptom/bone_crepitus = 100,
 		/datum/affliction_symptom/sharp_pain    = 80,
 		/datum/affliction_symptom/throbbing_pain = 60,
 	)
 	min_symptoms = 1
-	max_symptoms = 2
+	max_symptoms = 3
 
 /// Fracture pain and slowdown are body factors, by region and by whether a
 /// splint holds the bone still. A splint doesn't knit the bone; it cuts the
@@ -206,7 +207,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	"Unset leg" = list( \
 		"name" = "untreated fracture", \
 		"description" = "A broken leg bone, unset and unsupported. Every step grinds the fragments.", \
-		"symptom_pool" = list(/datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
+		"symptom_pool" = list(/datum/affliction_symptom/bone_crepitus = 100, /datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
 		"factors" = alist(STAT_SLOWDOWN = 1.5, STAT_PAIN = 15), \
 	), \
 	"Splinted leg" = list( \
@@ -218,7 +219,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	"Unset arm" = list( \
 		"name" = "untreated fracture", \
 		"description" = "A broken arm bone, unset and unsupported.", \
-		"symptom_pool" = list(/datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
+		"symptom_pool" = list(/datum/affliction_symptom/bone_crepitus = 100, /datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
 		"factors" = alist(STAT_ACCURACY = -15, STAT_PAIN = 15), \
 	), \
 	"Splinted arm" = list( \
@@ -230,7 +231,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	"Unset" = list( \
 		"name" = "untreated fracture", \
 		"description" = "A broken bone, unset and unsupported.", \
-		"symptom_pool" = list(/datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
+		"symptom_pool" = list(/datum/affliction_symptom/bone_crepitus = 100, /datum/affliction_symptom/sharp_pain = 80, /datum/affliction_symptom/throbbing_pain = 60), \
 		"factors" = alist(STAT_SLOWDOWN = 0.5, STAT_PAIN = 15), \
 	), \
 	"Splinted" = list( \
@@ -256,12 +257,28 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 				region = " arm"
 	_apply_stage("[(istype(E) && E.splinted) ? "Splinted" : "Unset"][region]")
 
+/// A fracture that knitted crooked. The bone is no longer loose, so it can't be set: a surgeon has to open the limb, break it
+/// again (`surgical_step/rebreak_bone`) and set it straight. Nothing a drug does reaches it.
+/datum/affliction/malunion
+	name = "crooked fracture"
+	category = "Bone"
+	clinical_description = "A broken bone that healed crooked. It can't be set while it is healed over: the surgeon has to break it again, and then set it straight."
+	progression_rate = 0
+	initial_severity = 40
+	symptom_pool = list(
+		/datum/affliction_symptom/throbbing_pain = 60,
+		/datum/affliction_symptom/limb_weakness  = 50,
+	)
+	min_symptoms = 1
+	max_symptoms = 2
+	factors = alist(STAT_PAIN = 10, STAT_ACCURACY = -5)
+
 /datum/affliction/untreated_fracture/damage_scaling()
 	. = 1.0
 	if(location)
 		var/obj/item/organ/external/E = location
 		if(istype(E))
-			. *= dq_damage_scale(E.get_trauma(), 10, 60, 0.6, 1.8)
+			. *= damage_scale(E.get_trauma(), 10, 60, 0.6, 1.8)
 
 // Mild head trauma. A single concussion is mostly an inconvenience —
 // dead-end cascade, self-heals over time, just symptoms + mild
@@ -407,7 +424,7 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 /datum/affliction/burn_shock/damage_scaling()
 	. = 1.0
 	if(ishuman(owner))
-		. *= dq_damage_scale(total_burn(), 20, 150, 0.6, 3.0)
+		. *= damage_scale(total_burn(), 20, 150, 0.6, 3.0)
 
 // --- Infection ---
 

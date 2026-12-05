@@ -228,7 +228,6 @@
 
 	var/move_trail = /obj/effect/decal/cleanable/blood/tracks/footprints // What marks are left when walking
 	var/has_floating_eyes = 0								// Whether the eyes can be shown above other icons
-	var/has_glowing_eyes = 0								// Whether the eyes are shown above all lighting
 	var/water_movement = 0									// How much faster or slower the species is in water
 	var/snow_movement = 0									// How much faster or slower the species is on snow
 	var/dirtslip = FALSE									// If we slip over dirt or not.
@@ -368,7 +367,7 @@
 	var/can_climb = FALSE
 	var/climbing_delay = 1.5	// We climb with a quarter delay
 
-	var/list/food_preference //RS edit. Lazy.
+	var/list/food_preference
 	var/food_preference_bonus = 0
 
 	var/list/species_component // Per-mob state this species adds: /datum/trait_state, /datum/forms, /datum/shadekin or /datum/xenochimera paths.
@@ -518,6 +517,11 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 /// its parent's slot (code/modules/body/parts/), so no list is written here.
 /datum/species/proc/create_organs(mob/living/carbon/human/H) //Handles creation of mob organs.
 
+	var/phase_started = TICK_USAGE_REAL
+	var/old_parts_ms = 0
+	var/limbs_ms = 0
+	var/organs_ms = 0
+	var/limb_count = 0
 	H.set_mob_size(mob_size)
 	var/obj/item/organ/old_root = H.slot_item(SLOT_ID_PART_ROOT)
 	if(old_root)
@@ -527,6 +531,8 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		replaced_by(stray, H)
 	for(var/obj/item/organ/stray as anything in H.internal_organ_list())
 		replaced_by(stray, H)
+	old_parts_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	phase_started = TICK_USAGE_REAL
 
 	// Parent first, whatever order the table lists them in.
 	var/list/pending = has_limbs.Copy()
@@ -540,7 +546,8 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 				continue
 			pending -= limb_type
 			placed++
-			var/obj/item/organ/O = new limb_path(H)
+			limb_count++
+			var/obj/item/organ/O = species_limb_new(organ_data, H)
 			// "has_children" is precomputed (resolve_limb_table); a private copy may keep the built
 			// limb's own name, a registered species' table stays untouched.
 			if(!is_registered(src))
@@ -548,6 +555,8 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		if(!placed)
 			log_runtime("PARTS: [name] has_limbs has a parent cycle or a missing parent: [jointext(pending, ", ")]")
 			break
+	limbs_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	phase_started = TICK_USAGE_REAL
 
 	for(var/organ_tag in has_organ)
 		var/organ_type = has_organ[organ_tag]
@@ -556,11 +565,17 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			WARNING("[O.type] has a default organ tag \"[O.organ_tag]\" that differs from the species' organ tag \"[organ_tag]\". Updating organ_tag to match.")
 			O.set_organ_tag(organ_tag)
 
+	organs_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	phase_started = TICK_USAGE_REAL
+
 	// set butcherable meats from species
 	for(var/obj/item/organ/O in H.organs)
 		O.set_initial_meat()
 	for(var/obj/item/organ/O in H.internal_organ_list())
 		O.set_initial_meat()
+	var/total_ms = old_parts_ms + limbs_ms + organs_ms + TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	if(total_ms >= JOIN_BODY_SLOW_MS)
+		log_world("JOIN_TIMING_HUMAN: create_organs for [name]: [round(total_ms, 0.1)] ms (clearing the old parts [round(old_parts_ms, 0.1)] ms, [limb_count] limb(s) with the organs the limbs carry [round(limbs_ms, 0.1)] ms, [length(has_organ)] organ(s) [round(organs_ms, 0.1)] ms, butcher meats [round(total_ms - old_parts_ms - limbs_ms - organs_ms, 0.1)] ms)")
 
 /datum/species/proc/hug(mob/living/carbon/human/H, mob/living/target)
 
@@ -582,13 +597,13 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			if(FEMALE)
 				t_him = "her"
 
-	if(sparse_get(target, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE)
+	if(STATE_GET(target, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PERSONAL_BUBBLE)
 		act_message(H, target, MSG_SELF(span_notice("%T% moves to avoid being touched by you!")), \
 			MSG_OTHERS(span_notice("%T% moves to avoid being touched by %U%!")))
 		return
 
 	var/covered_mouth = FALSE
-	if((sparse_get(target, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && ishuman(target)) // No need to test this for now if they don't have the trait
+	if((STATE_GET(target, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && ishuman(target)) // No need to test this for now if they don't have the trait
 		var/mob/living/carbon/human/M = target
 		if(M.get_equipped_item(SLOT_ID_HEAD))
 			if((worn_of(M.get_equipped_item(SLOT_ID_HEAD)).covers & FACE) || (worn_of(M.get_equipped_item(SLOT_ID_HEAD)).hides & HIDEFACE)) // Need to check both because a lot of items set one or the other, rather than both as you'd expect
@@ -600,7 +615,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		covered_mouth = TRUE
 
 	if(hud_of(H)?.zone_sel?.selecting == BP_HEAD)
-		if((sparse_get(target, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && !covered_mouth)
+		if((STATE_GET(target, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && !covered_mouth)
 			act_message(H, target, MSG_SELF(span_warning("%T% reflexively bites your hand!")), \
 				MSG_OTHERS(span_warning("%T% reflexively bites the hand of %U% to prevent head patting!")))
 			H.injure(INJURY_PIERCE, 1, H.hand ? BP_L_HAND : BP_R_HAND, target) // Bitten
@@ -609,7 +624,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	else if(hud_of(H)?.zone_sel?.selecting == BP_R_HAND || hud_of(H)?.zone_sel?.selecting == BP_L_HAND)
 		act_message(H, target, MSG_SELF(span_notice("You shake %T%'s hand.")), MSG_OTHERS(span_notice("%U% shakes %T%'s hand.")))
 	else if(hud_of(H)?.zone_sel?.selecting == "mouth")
-		if((sparse_get(target, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && !covered_mouth)
+		if((STATE_GET(target, living_misc, touch_reaction_flags) & SPECIES_TRAIT_PATTING_DEFENCE) && !covered_mouth)
 			act_message(H, target, MSG_SELF(span_warning("%T% reflexively bites your hand!")), \
 				MSG_OTHERS(span_warning("%T% reflexively bites the hand of %U% to prevent nose booping!")))
 			H.injure(INJURY_PIERCE, 1, H.hand ? BP_L_HAND : BP_R_HAND, target) // Bitten
@@ -784,8 +799,8 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	if(has_trait(src, TRAIT_HEAVY_LANDING))
 
 		if(!silent)
-			to_chat(H, span_danger("You land with a heavy crash!"))
-			landing.visible_message(span_danger(span_bold("\The [H]") + " crashes down from above!"))
+			to_chat(H, span_danger("You land with a heavy crash!"), type = MESSAGE_TYPE_WARNING)
+			landing.visible_message(span_danger(span_bold("\The [H]") + " crashes down from above!"), chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(H, SFX_EFFECTS_METEORIMPACT, volume = 75, extrarange = 3)
 			for(var/i = 1 to 10)
 				H.injure(INJURY_BLUNT, rand((0), (10)), null, landing)
@@ -808,24 +823,16 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		var/datum/species/S = GLOB.all_species[custom_base]
 
 		//extract default eye data from species datum
-		var/baseHeadPath = S.has_limbs[BP_HEAD]["path"] //has_limbs is a list of lists
-
-		if(!baseHeadPath)
+		var/list/base_head = S.has_limbs[BP_HEAD] //has_limbs is a list of lists
+		if(!base_head?["path"])
 			return // exit if we couldn't find a head path from the base.
-
-		var/obj/item/organ/external/head/baseHead = new baseHeadPath()
-		if(!baseHead)
-			return // exit if we didn't create the base properly
 
 		var/obj/item/organ/external/head/targetHead = H.get_organ(BP_HEAD)
 		if(!targetHead)
 			return // don't bother if target mob has no head for whatever reason
 
-		targetHead.set_eye_icon(baseHead.eye_icon)
-		targetHead.eye_icon_location = baseHead.eye_icon_location
-
-		if(!QDELETED(baseHead) && baseHead)
-			spent(baseHead, H)
+		targetHead.set_eye_icon(species_head_eye_icon(base_head))
+		targetHead.set_eye_icon_location(species_head_eye_icon_location(base_head))
 	return
 
 /// Call it on a mob's private copy (proto_private(H, "species")), never on the registered species.

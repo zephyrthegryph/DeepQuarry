@@ -105,7 +105,7 @@ CAPABILITIES(/datum/system/radiation)
 	synced_maxz = world.maxz
 	profile_shielding_flushes++
 	profile_shielding_cells += length(cells) / 4
-	vg_radiation_set_cells(world.maxx, world.maxy, cells)
+	native_radiation_set_cells(world.maxx, world.maxy, cells)
 	return !length(dirty_turfs)
 
 /// Collects the pulse's targets on the source's z-level and computes the
@@ -127,7 +127,7 @@ CAPABILITIES(/datum/system/radiation)
 				coords += target_turf.y
 				coords += z
 	pulse_information.targets = targets
-	pulse_information.transmissions = length(targets) ? vg_radiation_pulse(source_turf.x, source_turf.y, source_turf.z, pulse_information.max_range, pulse_information.threshold, coords) : list()
+	pulse_information.transmissions = length(targets) ? native_radiation_pulse(source_turf.x, source_turf.y, source_turf.z, pulse_information.max_range, pulse_information.threshold, coords) : list()
 	if(!islist(pulse_information.transmissions) || length(pulse_information.transmissions) != length(targets))
 		pulse_information.targets = list()
 		pulse_information.transmissions = list()
@@ -146,24 +146,24 @@ CAPABILITIES(/datum/system/radiation)
 			continue
 		if(istype(target_atom, /obj/machinery/power/rad_collector))
 			profile_signal_dispatches++
-			PUBLISH_LEGACY(target_atom, /datum/notice/in_range_of_irradiation, pulse_information, 1)
+			PUBLISH(target_atom, in_range_of_irradiation, pulse_information = pulse_information, insulation_to_target = 1)
 			continue
 		if(istype(target_atom, /obj/item/geiger))
 			profile_signal_dispatches++
-			PUBLISH_LEGACY(target_atom, /datum/notice/in_range_of_irradiation, pulse_information, current_insulation)
+			PUBLISH(target_atom, in_range_of_irradiation, pulse_information = pulse_information, insulation_to_target = current_insulation)
 			continue
 
 		if(istype(target_atom, /obj/item))
 			if(current_insulation > pulse_information.threshold)
 				profile_signal_dispatches++
-				PUBLISH_LEGACY(target_atom, /datum/notice/in_range_of_irradiation, pulse_information, current_insulation)
+				PUBLISH(target_atom, in_range_of_irradiation, pulse_information = pulse_information, insulation_to_target = current_insulation)
 			continue
 
 		var/mob/living/target = target_atom
 		if(!istype(target) || !can_irradiate_basic(target))
 			continue
 		profile_signal_dispatches++
-		PUBLISH_LEGACY(target, /datum/notice/in_range_of_irradiation, pulse_information, current_insulation)
+		PUBLISH(target, in_range_of_irradiation, pulse_information = pulse_information, insulation_to_target = current_insulation)
 		if(has_trait(target, TRAIT_IRRADIATED) || current_insulation <= pulse_information.threshold)
 			continue
 		var/perceived_chance = 100

@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Clicking an ability in the Abilities tab, or a button in the Inspect tab, did nothing: the stat panel sent its clicks to the column page instead of its own window."
+  - qol: "Ghost and OOC Escape are buttons of the escape menu (above Disconnect) instead of the Status tab."
+  - qol: "Item abilities (suit sensors, shoe layer, hoods, visors, goggles) are in the item's Inspect tab; the Abilities tab lists only a mob's own abilities and the frequent item toggles that have a number key."

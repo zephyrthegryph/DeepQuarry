@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Windows no longer reopen too small or at a stale size: only a size you dragged is remembered (never an automatic fit), tiny or other-scale saved sizes are discarded, and a window keeps where you last left it"
+  - qol: "The escape menu is a plain list of buttons with no headings, helper text or tooltips, and fits without a scrollbar"
+  - qol: "Game options are grouped into panels (Display, Windows, Music and media, Alerts, Chat...) on Interface, Sound, Adult content and Admin tabs, with no hover tooltips"

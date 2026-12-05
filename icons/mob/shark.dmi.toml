@@ -1,4 +1,4 @@
-# Generated from shark.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from shark.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 120
 height = 50
 cols = 3

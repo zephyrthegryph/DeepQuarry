@@ -105,7 +105,7 @@
 		if(kind_of(L).mob_class & allowed_mob_classes)
 			if(!(L in controlled_mobs)) //Selecting
 				if(L.client)
-					to_chat(user, span_danger("\The [L] seems to resist you!"))
+					to_chat(user, span_danger("\The [L] seems to resist you!"), type = MESSAGE_TYPE_WARNING)
 					return 0
 				if(!(L.ai_brain != null))
 					to_chat(user, span_warning("\The [L] seems too dim for this to work on them."))

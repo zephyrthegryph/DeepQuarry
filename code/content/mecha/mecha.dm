@@ -100,13 +100,7 @@
 
 
 // Mech Components, similar to Cyborg, but Bigger.
-	var/list/internal_components = list( // ALLOW(instance_list): d: edited in place per instance (2 writers)
-		MECH_HULL = null,
-		MECH_ACTUATOR = null,
-		MECH_ARMOR = null,
-		MECH_GAS = null,
-		MECH_ELECTRIC = null
-		)
+	var/list/internal_components
 
 //Working exosuit vars
 	var/list/cargo
@@ -149,23 +143,9 @@
 
 	var/cloak_possible = FALSE		// Can this exosuit innately cloak?
 
-////All of those are for the HUD buttons in the top left. See Grant and Remove procs in mecha_actions.
-
-	var/datum/action/innate/mecha/mech_eject/eject_action
-	var/datum/action/innate/mecha/mech_toggle_internals/internals_action
-	var/datum/action/innate/mecha/mech_toggle_lights/lights_action
-	var/datum/action/innate/mecha/mech_view_stats/stats_action
-	var/datum/action/innate/mecha/strafe/strafing_action
-
-	var/datum/action/innate/mecha/mech_defence_mode/defence_action
-	var/datum/action/innate/mecha/mech_overload_mode/overload_action
-	var/datum/action/innate/mecha/mech_smoke/smoke_action
-	var/datum/action/innate/mecha/mech_zoom/zoom_action
-	var/datum/action/innate/mecha/mech_toggle_thrusters/thrusters_action
+// The pilot's controls are the exosuit's button ops below (op_ability.dm: a piloted exosuit's button ops are its pilot's abilities); the one
+// innate action left is the equipment cycle (mecha_actions.dm), which no op does.
 	var/datum/action/innate/mecha/mech_cycle_equip/cycle_action
-	var/datum/action/innate/mecha/mech_switch_damtype/switch_damtype_action
-	var/datum/action/innate/mecha/mech_toggle_phasing/phasing_action
-	var/datum/action/innate/mecha/mech_toggle_cloaking/cloak_action
 
 	var/weapons_only_cycle = FALSE	//So combat mechs don't switch to their equipment at times.
 
@@ -184,6 +164,7 @@
 MSG_DEF_SELF(mecha_passenger/none, "There are no passengers to remove.")
 
 CAPABILITIES(/obj/mecha)
+	per_type(nameof(internal_components), PROC_REF(build_internal_components), copy_on_write = TRUE)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	configure(movable_motion(unacidable = TRUE))
 	setup(PROC_REF(assemble_mecha))
@@ -213,23 +194,11 @@ CAPABILITIES(/obj/mecha)
 	owns_many(nameof(internal_components))
 	ref_many(nameof(cargo), /obj)
 	owns_one(nameof(radio), /obj/item/radio)
-	owns_one(nameof(eject_action), /datum/action/innate/mecha/mech_eject, starts = /datum/action/innate/mecha/mech_eject)
-	owns_one(nameof(internals_action), /datum/action/innate/mecha/mech_toggle_internals, starts = /datum/action/innate/mecha/mech_toggle_internals)
-	owns_one(nameof(lights_action), /datum/action/innate/mecha/mech_toggle_lights, starts = /datum/action/innate/mecha/mech_toggle_lights)
-	owns_one(nameof(stats_action), /datum/action/innate/mecha/mech_view_stats, starts = /datum/action/innate/mecha/mech_view_stats)
 	every(2 SECONDS, then(PROC_REF(mecha_step)), when = PROC_REF(cabin_gate))
-	owns_one(nameof(strafing_action), /datum/action/innate/mecha/strafe, starts = /datum/action/innate/mecha/strafe)
-	owns_one(nameof(defence_action), /datum/action/innate/mecha/mech_defence_mode, starts = /datum/action/innate/mecha/mech_defence_mode)
-	owns_one(nameof(overload_action), /datum/action/innate/mecha/mech_overload_mode, starts = /datum/action/innate/mecha/mech_overload_mode)
-	owns_one(nameof(smoke_action), /datum/action/innate/mecha/mech_smoke, starts = /datum/action/innate/mecha/mech_smoke)
-	owns_one(nameof(zoom_action), /datum/action/innate/mecha/mech_zoom, starts = /datum/action/innate/mecha/mech_zoom)
-	owns_one(nameof(thrusters_action), /datum/action/innate/mecha/mech_toggle_thrusters, starts = /datum/action/innate/mecha/mech_toggle_thrusters)
 	owns_one(nameof(cycle_action), /datum/action/innate/mecha/mech_cycle_equip, starts = /datum/action/innate/mecha/mech_cycle_equip)
-	owns_one(nameof(switch_damtype_action), /datum/action/innate/mecha/mech_switch_damtype, starts = /datum/action/innate/mecha/mech_switch_damtype)
-	owns_one(nameof(phasing_action), /datum/action/innate/mecha/mech_toggle_phasing, starts = /datum/action/innate/mecha/mech_toggle_phasing)
-	owns_one(nameof(cloak_action), /datum/action/innate/mecha/mech_toggle_cloaking, starts = /datum/action/innate/mecha/mech_toggle_cloaking)
 	owns_one(nameof(smoke_system), /datum/effect/effect/system/smoke_spread, starts = /datum/effect/effect/system/smoke_spread)
 	interface("MechaInterface", autoupdate = TRUE)
+	ui_shape(view = enum(list("main", "log", "access", "maint")), title = schema_text(), main = nullable(row(damage_reports = list_of(row(key = schema_text(), label = schema_text(), has_repair = bool())), high_pressure = bool(), has_armor = bool(), armor_percent = num(), has_hull = bool(), hull_percent = num(), integrity_percent = num(), cell_percent = nullable(num()), use_internal_tank = bool(), tank_pressure = nullable(num()), tank_temp_k = nullable(num()), tank_temp_c = nullable(num()), cabin_pressure = num(), cabin_temp_k = num(), cabin_temp_c = num(), lights = bool(), dna_lock = schema_text(), defence_mode_possible = bool(), defence_mode = bool(), overload_possible = bool(), overload = bool(), smoke_possible = bool(), smoke_reserve = num(), thrusters_possible = bool(), thrusters = bool(), cargo = list_of(row(id = num(), name = schema_text())), radio_mic = bool(), radio_spk = bool(), radio_freq = schema_text(), airtank_disconnect = bool(), airtank_connect = bool(), id_upload_locked = bool(), maint_access = bool(), equipment = list_of(row(id = num(), name = schema_text(), kind = schema_text(), ready = bool(), selected = bool(), info_lines = list_of(schema_text()), controls = list_of(row(key = schema_text(), label = schema_text(), value = nullable(num()))))), commands = list_of(row(key = schema_text(), label = schema_text())), slots = list_of(row(label = schema_text(), used = int(), max = int())), can_eject = bool())), log_entries = nullable(list_of(row(time = schema_text(), year = int(), message = schema_text()))), access = nullable(row(current = list_of(row(id = num(), name = nullable(schema_text()))), available = list_of(row(id = num(), name = schema_text())))), maint = nullable(row(can_req_access = bool(), can_maint_access = bool(), can_set_air = bool(), can_remove_passenger = bool())))
 	without("ui_open")
 	op("rfreq", ui_act("rfreq", arg("delta", num())), then(PROC_REF(ui_act_rfreq)))
 	op("drop_from_cargo", ui_act("drop_from_cargo", arg("id", schema_text(32))), then(PROC_REF(ui_act_drop_from_cargo)))
@@ -274,25 +243,26 @@ CAPABILITIES(/obj/mecha)
 	op("mecha_hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_mecha_hand)))
 	op("mecha_drag", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Enter exosuit"), then(PROC_REF(interaction_mecha_drag)))
 	op("mecha_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle strafing"), then(PROC_REF(interaction_mecha_alt)))
-	op("mecha_enter", menu(), label("Enter Exosuit"), then(PROC_REF(mecha_enter_op)))
-	op("mecha_enter_passenger", menu(), label("Enter Passenger Compartment"), then(PROC_REF(mecha_enter_passenger_op)))
-	op("mecha_sleeper_release", menu(), label("Sleeper Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot)), req(PROC_REF(sleeper_occupied), silent = TRUE)), then(PROC_REF(mecha_sleeper_release_op)))
-	op("mecha_eject", menu(), label("Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_eject_op)))
-	op("mecha_stats", menu(), label("View Stats"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_stats_op)))
-	op("mecha_lights", menu(), label("Toggle Lights"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_lights_op)))
-	op("mecha_strafing", menu(), label("Toggle strafing"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_strafing_op)))
-	op("mecha_airtank", menu(), label("Toggle internal airtank usage"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_airtank_op)))
-	op("mecha_connect", menu(), label("Connect to port"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_connect_op)))
-	op("mecha_disconnect", menu(), label("Disconnect from port"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_disconnect_op)))
-	op("mecha_defence", menu(), label("Toggle defence mode"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_defence_op)))
-	op("mecha_overload", menu(), label("Toggle leg actuators overload"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_overload_op)))
-	op("mecha_smoke", menu(), label("Activate Smoke"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_smoke_op)))
-	op("mecha_zoom", menu(), label("Zoom"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_zoom_op)))
-	op("mecha_thrusters", menu(), label("Toggle thrusters"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_thrusters_op)))
-	op("mecha_damtype", menu(), label("Change melee damage type"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_damtype_op)))
-	op("mecha_phasing", menu(), label("Toggle phasing"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_phasing_op)))
-	op("mecha_cloak", menu(), label("Toggle cloaking"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_cloak_op)))
-	op("mecha_weapons_cycle", menu(), label("Toggle weapons only cycling"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_weapons_cycle_op)))
+	// The pilot's buttons while in the seat (op_ability.dm: a piloted exosuit's button ops are its pilot's abilities; a feature this exosuit lacks,
+	// when(nameof(x_possible)), gives no button). Getting in is a drag of yourself onto it (mecha_drag); a passenger gets in from the Inspect actions.
+	op("mecha_enter_passenger", menu(inspect_only = TRUE), label("Enter Passenger Compartment"), then(PROC_REF(mecha_enter_passenger_op)))
+	op("mecha_sleeper_release", menu(button = "Sleeper eject"), label("Sleeper Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot)), req(PROC_REF(sleeper_occupied), silent = TRUE)), then(PROC_REF(mecha_sleeper_release_op)))
+	op("mecha_eject", menu(button = "Eject"), label("Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_eject_op)))
+	op("mecha_stats", menu(button = "View stats"), label("View Stats"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_stats_op)))
+	op("mecha_lights", menu(button = "Toggle lights", hotkey = TRUE), label("Toggle Lights"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_lights_op)))
+	op("mecha_strafing", menu(button = "Toggle strafing"), label("Toggle strafing"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_strafing_op)))
+	op("mecha_airtank", menu(button = "Toggle internal airtank", hotkey = TRUE), label("Toggle internal airtank usage"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_airtank_op)))
+	op("mecha_connect", menu(button = "Connect to port"), label("Connect to port"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_connect_op)))
+	op("mecha_disconnect", menu(button = "Disconnect from port"), label("Disconnect from port"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_disconnect_op)))
+	op("mecha_defence", menu(button = "Toggle defence mode"), label("Toggle defence mode"), when(nameof(defence_mode_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_defence_op)))
+	op("mecha_overload", menu(button = "Toggle leg overload"), label("Toggle leg actuators overload"), when(nameof(overload_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_overload_op)))
+	op("mecha_smoke", menu(button = "Activate smoke"), label("Activate Smoke"), when(nameof(smoke_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_smoke_op)))
+	op("mecha_zoom", menu(button = "Toggle zoom"), label("Zoom"), when(nameof(zoom_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_zoom_op)))
+	op("mecha_thrusters", menu(button = "Toggle thrusters"), label("Toggle thrusters"), when(nameof(thrusters_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_thrusters_op)))
+	op("mecha_damtype", menu(button = "Change melee damage type"), label("Change melee damage type"), when(nameof(switch_dmg_type_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_damtype_op)))
+	op("mecha_phasing", menu(button = "Toggle phasing"), label("Toggle phasing"), when(nameof(phasing_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_phasing_op)))
+	op("mecha_cloak", menu(button = "Toggle cloaking"), label("Toggle cloaking"), when(nameof(cloak_possible)), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_cloak_op)))
+	op("mecha_weapons_cycle", menu(button = "Toggle weapons-only cycling"), label("Toggle weapons only cycling"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_weapons_cycle_op)))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(mecha_blast))))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(mecha_blast_afflictions)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(mecha_emp)))
@@ -485,7 +455,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 	..()
 
-/// These control what toggleable processes are executed within periodic_step() (MECHA_PROC_*).
+/// These control what toggleable processes are executed within mecha_step() (MECHA_PROC_*).
 /obj/mecha/var/current_processes = MECHA_PROC_INT_TEMP
 /// Derived field: the cabin simulation has something to advance -- a pilot, or inertial movement /
 /// internal damage. An empty parked mech with neither does not tick. Pilot entry/exit raise the
@@ -622,7 +592,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 /obj/mecha/proc/check_for_support()
 	var/list/things = orange(1, src)
 
-	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/unsimulated))
+	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/open/fixed))
 		return 1
 	else
 		return 0
@@ -1104,13 +1074,6 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /// A paint kit customises the mech (the handler is declared with the kit's code, paintkit.dm).
 /obj/mecha/proc/mecha_paint_kit_op(datum/act/op/A)
 	interaction_mecha_paint_kit(A.actor, A.held)
-	return OP_OK
-
-/// The Enter Exosuit menu entry (old set src in oview(1)).
-/obj/mecha/proc/mecha_enter_op(datum/act/op/A)
-	if(A.actor.loc == src)
-		return OP_DECLINE
-	mecha_verb_enter(A.actor)
 	return OP_OK
 
 /// The Enter Passenger Compartment menu entry.
@@ -1671,7 +1634,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 				occupant_message(span_notice("\The [name] connects to the port."))
 				return
 			else
-				occupant_message(span_danger("\The [name] failed to connect to the port."))
+				occupant_message(span_danger("\The [name] failed to connect to the port."), chat_type = MESSAGE_TYPE_WARNING)
 				return
 		else
 			occupant_message("Nothing happens")
@@ -1688,7 +1651,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(disconnect())
 		occupant_message(span_notice("[name] disconnects from the port."))
 	else
-		occupant_message(span_danger("[name] is not connected to the port at the moment."))
+		occupant_message(span_danger("[name] is not connected to the port at the moment."), chat_type = MESSAGE_TYPE_WARNING)
 
 /// Old verb "Toggle Lights".
 /obj/mecha/proc/mecha_verb_toggle_lights(mob/user, obj/item/held)
@@ -1757,10 +1720,6 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	move_inside(user)
 	return OP_OK
 
-/// Old verb "Enter Exosuit".
-/obj/mecha/proc/mecha_verb_enter(mob/user, obj/item/held)
-	move_inside(user)
-
 //returns an equipment object if we have one of that type, useful since is_type_in_list won't return the object
 //since is_type_in_list uses caching, this is a slower operation, so only use it if needed
 /obj/mecha/proc/get_equipment(equip_type)
@@ -1782,10 +1741,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(iscarbon(user))
 		var/mob/living/carbon/C = user
 		if(C.get_equipped_item(SLOT_ID_HANDCUFFED))
-			to_chat(user, span_danger("Kinda hard to climb in while handcuffed don't you think?"))
+			to_chat(user, span_danger("Kinda hard to climb in while handcuffed don't you think?"), type = MESSAGE_TYPE_WARNING)
 			return
 	if (src?.slot_item(MECHA_SLOT_PILOT))
-		to_chat(user, span_danger("The [src.name] is already occupied!"))
+		to_chat(user, span_danger("The [src.name] is already occupied!"), type = MESSAGE_TYPE_WARNING)
 		src.log_append_to_last("Permission denied.")
 		return
 /*
@@ -1852,8 +1811,8 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		update_damage_alerts()
 		set_dir(dir_in)
 		play_sfx(src, SFX_MACHINES_DOOR_WINDOWDOOR, 0.5)
-		if(occupant.client && dq_get_cloaked_selfimage(src))
-			client_images_add(occupant.client, dq_get_cloaked_selfimage(src))
+		if(occupant.client && cloaked_selfimage_of(src))
+			client_images_add(occupant.client, cloaked_selfimage_of(src))
 		play_entered_noise(occupant)
 		return 1
 	else
@@ -1924,8 +1883,8 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		src.mecha_log_message("[mob_container] moved out.")
 		// TGUI: close the exosuit interface on eject.
 		SStgui.close_uis(src)
-		if(occupant.client && dq_get_cloaked_selfimage(src))
-			client_images_remove(occupant.client, dq_get_cloaked_selfimage(src))
+		if(occupant.client && cloaked_selfimage_of(src))
+			client_images_remove(occupant.client, cloaked_selfimage_of(src))
 		if(istype(mob_container, /obj/item/mmi))
 			var/obj/item/mmi/mmi = mob_container
 			mmi.forceMove(src.loc)
@@ -1942,7 +1901,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		var/mob/living/_tmp_occ_6 = src?.slot_item(MECHA_SLOT_PILOT)
 		if(src?.slot_item(MECHA_SLOT_PILOT) && _tmp_occ_6.client)
 			var/mob/living/_tmp_occ_7 = src?.slot_item(MECHA_SLOT_PILOT)
-			_tmp_occ_7.client.view = world.view
+			_tmp_occ_7.set_viewsize(world.view)
 			src.zoom = 0
 
 		strafing = 0
@@ -2008,48 +1967,56 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	/// Relation view: the id card the open access/maintenance dialog acts for.
 	var/obj/item/card/id/active_id_card
 
+/// The window's data: the title and the view shown, and the data of that view alone (the other three read null).
 /obj/mecha/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	data["view"] = tgui_subview
-	data["smoke_reserve"] = smoke_reserve
-	var/list/merged_1 = ui_data_obj_mecha(A.actor, null, null)
-	if(islist(merged_1))
-		for(var/merged_key_1 in merged_1)
-			data[merged_key_1] = merged_1[merged_key_1]
-	return data
-
-/// /obj/mecha's window data.
-/obj/mecha/proc/ui_data_obj_mecha(mob/user, datum/tgui/_ui, datum/tgui_state/_state)
-	var/list/data = list()
-	data["title"] = "[name]"
+	var/list/data = list("view" = tgui_subview, "title" = "[name]", "main" = null, "log_entries" = null, "access" = null, "maint" = null)
 	switch(tgui_subview)
 		if("log")
 			data["log_entries"] = get_log_tgui()
-			return data
 		if("access")
-			var/obj/item/card/id/id_card = active_id_card
-			var/list/cur = list()
-			for(var/a in operation_req_access)
-				cur += list(list("id" = a, "name" = SSaccess.get_access_desc(a)))
-			data["access_current"] = cur
-			var/list/avail = list()
-			if(id_card)
-				for(var/a in id_card.GetAccess())
-					if(a in operation_req_access)
-						continue
-					var/aname = SSaccess.get_access_desc(a)
-					if(!aname)
-						continue
-					avail += list(list("id" = a, "name" = aname))
-			data["access_available"] = avail
-			return data
+			var/list/access = list()
+			ui_data_access(access)
+			data["access"] = access
 		if("maint")
-			data["maint_can_req_access"] = !!add_req_access
-			data["maint_can_maint_access"] = !!maint_access
-			data["maint_can_set_air"] = (state > 0)
-			data["maint_can_remove_passenger"] = (state > 0) && !!locate_within(src, /obj/item/mecha_parts/mecha_equipment/tool/passenger)
-			return data
-	// Damage banner.
+			var/list/maint = list()
+			ui_data_maint(maint)
+			data["maint"] = maint
+		else
+			var/list/main = list("smoke_reserve" = smoke_reserve)
+			ui_data_status(main)
+			ui_data_cabin(main)
+			ui_data_cargo_and_radio(main)
+			ui_data_equipment(main)
+			data["main"] = main
+	return data
+
+/// The access view: the access the exosuit asks for, and what the open id card could add.
+/obj/mecha/proc/ui_data_access(list/data)
+	var/obj/item/card/id/id_card = active_id_card
+	var/list/cur = list()
+	for(var/a in operation_req_access)
+		cur += list(list("id" = a, "name" = SSaccess.get_access_desc(a)))
+	data["current"] = cur
+	var/list/avail = list()
+	if(id_card)
+		for(var/a in id_card.GetAccess())
+			if(a in operation_req_access)
+				continue
+			var/aname = SSaccess.get_access_desc(a)
+			if(!aname)
+				continue
+			avail += list(list("id" = a, "name" = aname))
+	data["available"] = avail
+
+/// The maintenance view: what the maintenance panel allows right now.
+/obj/mecha/proc/ui_data_maint(list/data)
+	data["can_req_access"] = !!add_req_access
+	data["can_maint_access"] = !!maint_access
+	data["can_set_air"] = (state > 0)
+	data["can_remove_passenger"] = (state > 0) && !!locate_within(src, /obj/item/mecha_parts/mecha_equipment/tool/passenger)
+
+/// The main view's status: the damage banner, integrity and the cell.
+/obj/mecha/proc/ui_data_status(list/data)
 	var/list/dam = list()
 	for(var/datum/mech_affliction/A as anything in mech_body_plan().active_afflictions(src))
 		dam += list(list(
@@ -2070,12 +2037,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	// Power.
 	var/cell_charge = get_charge()
 	data["cell_percent"] = isnull(cell_charge) ? null : cell.percent()
-	// Atmos.
+
+/// The main view's cabin: the tank, the cabin air and the exosuit's switches.
+/obj/mecha/proc/ui_data_cabin(list/data)
 	data["use_internal_tank"] = !!use_internal_tank
-	data["tank_pressure"] = internal_tank ? round(internal_tank.return_pressure(), 0.01) : "None"
+	data["tank_pressure"] = internal_tank ? round(internal_tank.return_pressure(), 0.01) : null
 	var/tt = internal_tank?.air_contents?.return_temperature()
-	data["tank_temp_k"] = tt == null ? "Unknown" : round(tt, 0.1)
-	data["tank_temp_c"] = tt == null ? "Unknown" : round(tt - T0C, 0.1)
+	data["tank_temp_k"] = isnull(tt) ? null : round(tt, 0.1)
+	data["tank_temp_c"] = isnull(tt) ? null : round(tt - T0C, 0.1)
 	data["cabin_pressure"] = round(return_pressure(), 0.01)
 	data["cabin_temp_k"] = round(get_interior_temperature(), 0.1)
 	data["cabin_temp_c"] = round(get_interior_temperature() - T0C, 0.1)
@@ -2088,10 +2057,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	data["smoke_possible"] = !!smoke_possible
 	data["thrusters_possible"] = !!thrusters_possible
 	data["thrusters"] = !!thrusters
-	// Cargo.
+
+/// The main view's cargo compartment, radio, air tank connection and permissions.
+/obj/mecha/proc/ui_data_cargo_and_radio(list/data)
 	var/list/cargo_list = list()
 	for(var/obj/O in cargo)
-		cargo_list += list(list("id" = ref_token(O), "name" = "[O]"))
+		cargo_list += list(list("id" = handle_of(O), "name" = "[O]"))
 	data["cargo"] = cargo_list
 	// Radio / airtank.
 	data["radio_mic"] = !!radio.broadcasting
@@ -2102,7 +2073,9 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	// Permissions.
 	data["id_upload_locked"] = !!add_req_access
 	data["maint_access"] = !!maint_access
-	// Equipment.
+
+/// The main view's mounted equipment, its commands, the slot capacity and the pilot.
+/obj/mecha/proc/ui_data_equipment(list/data)
 	var/list/equip = list()
 	var/static/list/equip_kinds = list(
 		list("hull_equipment", "Hull"),
@@ -2117,7 +2090,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		var/list/L = vars[k[1]]
 		for(var/obj/item/mecha_parts/mecha_equipment/W as anything in L)
 			equip += list(list(
-				"id" = ref_token(W),
+				"id" = handle_of(W),
 				"name" = W.name,
 				"kind" = k[2],
 				"ready" = !!W.equip_ready,
@@ -2138,13 +2111,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		list("label" = "Special",       "used" = length(special_equipment),       "max" = max_special_equip),
 	)
 	data["can_eject"] = !!slot_item_real(MECHA_SLOT_PILOT)
-	return data
 
-/// The equipment mounted on this exosuit that `id` (the ref_token() the window was sent) names; null for anything else.
+/// The equipment mounted on this exosuit that `id` (the handle_of() the window was sent) names; null for anything else.
 /obj/mecha/proc/equipment_of(id)
 	return ui_token(id, equipment, /obj/item/mecha_parts/mecha_equipment)
 
-/// The item in the cargo compartment that `id` (the ref_token() the window was sent) names; null for anything else.
+/// The item in the cargo compartment that `id` (the handle_of() the window was sent) names; null for anything else.
 /obj/mecha/proc/cargo_of(id)
 	return ui_token(id, cargo, /obj)
 
@@ -2286,12 +2258,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /////// Messages and Log ///////
 ////////////////////////////////
 
-/obj/mecha/proc/occupant_message(message as text)
+/obj/mecha/proc/occupant_message(message as text, chat_type)
 	if(message)
 		var/mob/living/_tmp_occ_8 = src?.slot_item(MECHA_SLOT_PILOT)
 		if(src?.slot_item(MECHA_SLOT_PILOT) && _tmp_occ_8.client)
 			var/mob/living/_tmp_occ_9 = src?.slot_item(MECHA_SLOT_PILOT)
-			to_chat(src?.slot_item(MECHA_SLOT_PILOT), "[icon2html(src, _tmp_occ_9.client)] [message]")
+			to_chat(src?.slot_item(MECHA_SLOT_PILOT), "[icon2html(src, _tmp_occ_9.client)] [message]", type = chat_type)
 	return
 
 /obj/mecha/proc/mecha_log_message(message as text,red=null)
@@ -2637,13 +2609,13 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /obj/mecha/cloak()
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	. = ..()
-	if(occupant && occupant.client && dq_get_cloaked_selfimage(src))
-		client_images_add(occupant.client, dq_get_cloaked_selfimage(src))
+	if(occupant && occupant.client && cloaked_selfimage_of(src))
+		client_images_add(occupant.client, cloaked_selfimage_of(src))
 
 /obj/mecha/uncloak()
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
-	if(occupant && occupant.client && dq_get_cloaked_selfimage(src))
-		client_images_remove(occupant.client, dq_get_cloaked_selfimage(src))
+	if(occupant && occupant.client && cloaked_selfimage_of(src))
+		client_images_remove(occupant.client, cloaked_selfimage_of(src))
 	return ..()
 
 /obj/mecha/proc/update_cell_alerts()
@@ -2752,3 +2724,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /obj/mecha/proc/on_player_level(datum/act/A)
 	var/turf/T = get_turf(src)
 	return T && isPlayerLevel(T.z)
+
+/obj/mecha/proc/build_internal_components()
+	return list(
+			MECH_HULL = null,
+			MECH_ACTUATOR = null,
+			MECH_ARMOR = null,
+			MECH_GAS = null,
+			MECH_ELECTRIC = null
+			)

@@ -93,9 +93,6 @@
 // FIXME: Unused
 ///datum/config_entry/string/nudge_script_path // where the nudge.py script is located
 
-/// allows admins with relevant permissions to have their own ooc colour
-/datum/config_entry/flag/allow_admin_ooccolor
-
 /// allow votes to restart
 /datum/config_entry/flag/allow_vote_restart
 
@@ -271,18 +268,8 @@
 /// Ghosts that turn on Antagovision cannot rejoin the round.
 /datum/config_entry/flag/antag_hud_restricted
 
-/// relative probability of each mode
-/datum/config_entry/keyed_list/probabilities
-	key_mode = KEY_MODE_TEXT
-	value_mode = VALUE_MODE_NUM
-
 /// Overrides for how many players readied up a gamemode needs to start.
 /datum/config_entry/keyed_list/player_requirements
-	key_mode = KEY_MODE_TEXT
-	value_mode = VALUE_MODE_NUM
-
-/// Same as above, but for the secret gamemode.
-/datum/config_entry/keyed_list/player_requirements_secret
 	key_mode = KEY_MODE_TEXT
 	value_mode = VALUE_MODE_NUM
 
@@ -805,6 +792,12 @@
 /datum/config_entry/number/drift_dump_threshold
 	default = 4 SECONDS
 
+/// A tick that runs past this percentage of a tick is written to the debug log with every piece of work that ran in it and its time
+/// (code/world/kernel/measure/slow_tick.dm). 0 turns the trace off.
+/datum/config_entry/number/slow_tick_trace_percent
+	default = 200
+	min_val = 0
+
 /datum/config_entry/number/drift_profile_delay
 	default = 2 MINUTES
 
@@ -828,9 +821,14 @@
 /datum/config_entry/flag/allow_tracy_queue
 	protection = CONFIG_ENTRY_LOCKED
 
-/// Run the missed-wake audit of object-model pipelines and kernel sequences every 30 s. Debugging aid; always
+/// Run the missed-wake audit of engine pipelines and kernel sequences every 30 s. Debugging aid; always
 /// on in unit test builds. Admins can also turn it on for a round with "Toggle Pipeline Audit".
-/datum/config_entry/flag/om_pipeline_audit
+/datum/config_entry/flag/pipeline_audit
 
 /// log vore interactions
 /datum/config_entry/flag/log_vore
+
+/// Per-event client lighting diagnostics (a flat light recolour, a reach change, an opacity flush) are written to the game log. Off by default: they run
+/// on every light change. Warnings and anomalies are written regardless.
+/datum/config_entry/flag/lighting_trace
+

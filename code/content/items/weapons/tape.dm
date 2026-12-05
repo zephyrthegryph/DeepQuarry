@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/tape_roll)
 		if(stance == I_HELP)
 			return ITEM_INTERACT_FAILURE
 		if(!can_place(H, user))
-			to_chat(user, span_danger("You need to have a firm grip on [H] before you can use \the [src]!"))
+			to_chat(user, span_danger("You need to have a firm grip on [H] before you can use \the [src]!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 		else
 			if(hud_of(user)?.zone_sel?.selecting == BP_R_HAND || hud_of(user)?.zone_sel?.selecting == BP_L_HAND)

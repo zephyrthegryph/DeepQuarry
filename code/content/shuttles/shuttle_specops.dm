@@ -198,12 +198,12 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	if (!location)	//just arrived home
 		for(var/turf/T in get_area_turfs(shuttle_area))
 			var/mob/M = locate_within(T, /mob)
-			to_chat(M, span_danger("You have arrived at [using_map.boss_name]. Operation has ended!"))
+			to_chat(M, span_danger("You have arrived at [using_map.boss_name]. Operation has ended!"), type = MESSAGE_TYPE_INFO)
 	else	//just left for the station
 		launch_mauraders()
 		for(var/turf/T in get_area_turfs(shuttle_area))
 			var/mob/M = locate_within(T, /mob)
-			to_chat(M, span_danger("You have arrived at [station_name()]. Commence operation!"))
+			to_chat(M, span_danger("You have arrived at [station_name()]. Commence operation!"), type = MESSAGE_TYPE_INFO)
 
 			var/obj/machinery/light/small/readylight/light = locate_within(T, /obj/machinery/light/small/readylight)
 			if(light) light.set_state(1)

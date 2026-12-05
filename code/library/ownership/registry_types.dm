@@ -1,5 +1,5 @@
 // Registry types (doc/rewrite/ownership.md §2): each getter returns the registered instance D
-// stands for, so D is shared iff getter(D) == D. This replaced the fiat OM_STATIC_TYPE list:
+// stands for, so D is shared iff getter(D) == D. This replaced the fiat the static type list list:
 // a per-holder copy of a registry type (a mob's species copy, a mutated seed, a holder's
 // reagent) is not registered and must be owned (or PROTO) by its holder.
 
@@ -13,8 +13,8 @@ REGISTRY_TYPE(/datum/planet, GLOBAL_PROC_REF(registry_planet))
 REGISTRY_TYPE(/datum/asset, GLOBAL_PROC_REF(registry_asset))
 REGISTRY_TYPE(/datum/log_category, GLOBAL_PROC_REF(registry_log_category))
 REGISTRY_TYPE(/datum/decl, GLOBAL_PROC_REF(registry_decl))
-REGISTRY_TYPE(/datum/definition_decl, GLOBAL_PROC_REF(registry_om_decl))
-REGISTRY_TYPE(/datum/work_stage, GLOBAL_PROC_REF(registry_om_stage))
+REGISTRY_TYPE(/datum/definition_decl, GLOBAL_PROC_REF(registry_definition_decl))
+REGISTRY_TYPE(/datum/work_stage, GLOBAL_PROC_REF(registry_stage))
 REGISTRY_TYPE(/datum/material, GLOBAL_PROC_REF(registry_material))
 REGISTRY_TYPE(/datum/body_effect, GLOBAL_PROC_REF(registry_body_effect))
 REGISTRY_TYPE(/datum/body_factor_def, GLOBAL_PROC_REF(registry_body_factor_def))
@@ -38,10 +38,17 @@ REGISTRY_TYPE(/datum/map_template, GLOBAL_PROC_REF(registry_map_template))
 REGISTRY_TYPE(/datum/suit_cycler_choice, GLOBAL_PROC_REF(registry_suit_cycler_choice))
 REGISTRY_TYPE(/datum/trade_destination, GLOBAL_PROC_REF(registry_trade_destination))
 REGISTRY_TYPE(/datum/reagent, GLOBAL_PROC_REF(registry_reagent))
+REGISTRY_TYPE(/datum/chem_structure, GLOBAL_PROC_REF(registry_chem_structure))
+REGISTRY_TYPE(/datum/chem_route, GLOBAL_PROC_REF(registry_chem_route))
 REGISTRY_TYPE(/datum/seed, GLOBAL_PROC_REF(registry_seed))
 REGISTRY_TYPE(/datum/robot_sprite, GLOBAL_PROC_REF(registry_robot_sprite))
 REGISTRY_TYPE(/datum/ai_icon, GLOBAL_PROC_REF(registry_ai_icon))
 REGISTRY_TYPE(/datum/robolimb, GLOBAL_PROC_REF(registry_robolimb))
+REGISTRY_TYPE(/datum/time_scheduler, GLOBAL_PROC_REF(registry_time_scheduler))
+REGISTRY_TYPE(/datum/time_scheduler_factory, GLOBAL_PROC_REF(registry_time_scheduler_factory))
+REGISTRY_TYPE(/datum/tick_meter, GLOBAL_PROC_REF(registry_tick_meter))
+REGISTRY_TYPE(/datum/timer_owner, GLOBAL_PROC_REF(registry_timer_owner))
+REGISTRY_TYPE(/datum/cadence_ring, GLOBAL_PROC_REF(registry_cadence_ring))
 
 /// Enumerators for the DEF freeze (shared.dm): each returns a list (or assoc) of registered
 /// instances whose vars must not change after boot. Services with round state (controllers,
@@ -71,10 +78,10 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 	return null
 
 /proc/registry_property_registry(datum/D)
-	return dq_property_registry()
+	return property_registry()
 
 /proc/registry_property_def(datum/property_def/D)
-	return dq_property_registry().defs[D.id]
+	return property_registry().defs[D.id]
 
 /// Only the round's techwebs (science, admin, autounlock) are registered; a disk's or a
 /// console's scratch web is owned by its holder.
@@ -83,6 +90,33 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 
 /proc/registry_planet(datum/D)
 	return (D in SSplanets?.planets) ? D : null
+
+/// The schedulers (the live one and a test's home one) are held for as long as they run and never deleted; their meter, global timer owner and rings
+/// are theirs (code/engine/time/).
+/proc/registry_time_scheduler(datum/time_scheduler/D)
+	if(D == GLOB.home_scheduler || D == GLOB.live_scheduler)
+		return D
+	return null
+
+/proc/registry_time_scheduler_factory(datum/D)
+	return GLOB.time_scheduler_factory
+
+/proc/registry_tick_meter(datum/tick_meter/D)
+	if(D == GLOB.home_scheduler?.meter || D == GLOB.live_scheduler?.meter || D == km_meter())
+		return D
+	return null
+
+/proc/registry_timer_owner(datum/timer_owner/D)
+	if(D == GLOB.home_scheduler?.global_owner || D == GLOB.live_scheduler?.global_owner)
+		return D
+	return null
+
+/proc/registry_cadence_ring(datum/cadence_ring/D)
+	for(var/datum/time_scheduler/sched in list(GLOB.home_scheduler, GLOB.live_scheduler))
+		for(var/list/mine in sched.rings)
+			if(D in mine)
+				return D
+	return null
 
 /proc/registry_asset(datum/D)
 	return GLOB.asset_datums[D.type]
@@ -93,10 +127,10 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 /proc/registry_decl(datum/D)
 	return GET_DECL(D.type)
 
-/proc/registry_om_decl(datum/D)
+/proc/registry_definition_decl(datum/D)
 	return (D in definition_registry().decls) ? D : null
 
-/proc/registry_om_stage(datum/D)
+/proc/registry_stage(datum/D)
 	return definition_registry().stage_by_type[D.type]
 
 /proc/registry_material(datum/material/D)
@@ -128,10 +162,10 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 	return D // every tgui state is a GLOB.tgui_*_state singleton; nothing else makes one
 
 /proc/registry_rule(datum/D)
-	return GLOBAL_TABLE_GET(dq_rules)[D.type]
+	return GLOBAL_TABLE_GET(rule_table)[D.type]
 
 /proc/registry_rule_type_table(datum/rule_type_table/D)
-	return dq_rule_table_for(D.rules) == D ? D : null
+	return rule_table_for(D.rules) == D ? D : null
 
 /proc/registry_job(datum/D)
 	return SSjob?.type_occupations[D.type]
@@ -178,6 +212,12 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 
 /proc/registry_reagent(datum/reagent/D)
 	return SSchemistry.ready()?.chemical_reagents[D.id]
+
+/proc/registry_chem_structure(datum/chem_structure/D)
+	return GLOB.chem_structures[D.reagent_id] == D ? D : null // a structure a process makes along the way is not registered
+
+/proc/registry_chem_route(datum/chem_route/D)
+	return GLOB.chem_routes[D.id] == D ? D : null
 
 /proc/registry_seed(datum/seed/D)
 	return SSplants?.seeds[D.name]

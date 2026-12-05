@@ -5,7 +5,7 @@
 
 [allow]
 # ALLOW names read by lints that are not (yet) engine lints; the engine's own lints declare theirs.
-known = ["api", "cache", "check_grep", "containment", "cooldown", "doc_snippets", "decl", "derived_reads", "init", "instance_list", "interactions", "latent", "lifecycle", "om_internal", "ownership", "organ_slots", "pollers", "radial", "registry", "scheduler", "silent_catch", "spatial", "tracked", "system_boundary", "verb_category", "subsystem_fire", "ui_actions"]
+known = ["api", "cache", "check_grep", "containment", "cooldown", "doc_snippets", "decl", "derived_reads", "init", "instance_list", "interactions", "lifecycle", "engine_internal", "ownership", "organ_slots", "pollers", "radial", "registry", "scheduler", "silent_catch", "spatial", "tracked", "system_boundary", "verb_category", "subsystem_fire", "ui_actions"]
 
 [lint.sys]
 # sys_lint.py EXEMPT: tests and benchmarks build the forbidden things on purpose; code/engine/_generated/ is written by `analyze gen`.
@@ -21,7 +21,7 @@ exempt_files = [
   "code/world/systems/dbcore.dm",
   "code/world/systems/sqlite.dm",
   "code/datums/om/flow_io.dm",
-  "code/content/admin/IsBanned.dm",
+  "code/content/admin/is_banned.dm",
 ]
 
 [lint."sys/dx_raw_overlays"]
@@ -32,7 +32,7 @@ exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tes
 exempt_files = [
   "code/engine/present/appearance_builder.dm",
   "code/content/lighting/emissive_blocker_overlays.dm",
-  "code/controllers/subsystems/overlays.dm",
+  "code/world/systems/overlays.dm",
   "code/defines/base/overlay.dm",
 ]
 
@@ -56,9 +56,9 @@ write_exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/"]
 # declare pooled types and release).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/engine/state/pool.dm"]
 
-[lint.om_internal]
+[lint.engine_internal]
 # om_internal_lint.py SKIP: the scheduler core and the macros that map the public API onto it.
-exempt_prefixes = ["code/datums/om/", "code/defines/engine/om.dm"]
+exempt_prefixes = ["code/datums/om/", "code/defines/engine/scheduler.dm"]
 
 [lint.stance_examine.lists]
 # stance_examine_lint.py INPUT_STANCE_READERS: the input layer, the only readers of a mob's stance
@@ -75,7 +75,7 @@ input_stance_readers = [
     "code/content/mob/living/living_movement.dm",
     "code/content/vore/eating/belly_obj_resist.dm",
     "code/modules/combat_ai/",
-    "code/content/ai/",
+    "code/domains/ai/",
     "code/domains/ai/",
     "code/tests/unit_tests/",
     "code/tests/unit_tests/",
@@ -104,7 +104,7 @@ exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_list
 # E1's tests name unknown keys and text sources on purpose (the build errors they prove), its fixtures stand in for op() with entry_of("op", ...),
 # and code/engine/_generated/ holds copies of declarations the lints already read at their source.
 [lint."sem/keys"]
-exempt_files = ["code/tests/unit_tests/dq_e0_proofs_tests.dm", "code/tests/unit_tests/dx_op_resolution_tests.dm", "code/tests/unit_tests/dq_e1_declare_tests.dm", "code/tests/engine/e1_fixtures.dm"]
+exempt_files = ["code/tests/unit_tests/e0_proofs_tests.dm", "code/tests/unit_tests/dx_op_resolution_tests.dm", "code/tests/unit_tests/e1_declare_tests.dm", "code/tests/engine/e1_fixtures.dm"]
 exempt_prefixes = ["code/engine/_generated/"]
 
 [lint."sem/handlers".lists]
@@ -127,7 +127,7 @@ exempt_files = ["code/defines/host/tgs.dm"]
 # one. Engine lifecycle state whose writes are on the qdel and bridge hot paths and which reactive code reads only through QDELETED() and
 # its siblings; the destroy itself publishes through on_destroy().
 exclude = ["gc_destroyed", "vg_entity", "datum_flags", "/datum/km_hist::count", "/datum/km_depth_hist::count"]
-# (datum_flags: lifecycle bits the engine sets inside a refresh (cadence_start) and during destroy; a setter would mark the holder from its own refresh.)
+# (datum_flags: lifecycle bits the engine sets inside a refresh and during destroy; a setter would mark the holder from its own refresh.)
 # (km_hist/km_depth_hist count: the kernel meter bumps it for every sample of every system each tick, ~11k writes in 133 s idle; only the report reads it, so a tracked write was pure overhead.)
 # Vars the inference tracks although no reactive code reads them in a way it can see, or no `set_v()` call is typed to their type: their callers reach the
 # machine through an accessor the call scan cannot type (`connected().set_locked(...)`, `machine().set_active(...)`) while another type owns a
@@ -139,10 +139,10 @@ include = ["/obj/machinery/ion_engine::on", "/obj/machinery/shieldwall::active",
 exclude_memo = ["/obj/item/cell::material_discharge_credit", "/atom::flags"]
 # (atom flags: lifecycle bits (ATOM_INITIALIZED, ATOM_MATERIALIZED) set while an atom is materialized, which can happen inside a draw.)
 # Test fixtures that count their own draws from inside draw(): an output must not write tracked state (PURITY), and the counter is the test's probe.
-exclude_fixtures = ["/obj/gdeps_probe::raw_ok", "/obj/dq_small_look_composer::draws", "/obj/machinery/dq_idle_redraw_probe::draws", "/obj/item/remote_scene_tool/voodoo_doll/dq_small_counting::draws", "/obj/cap_fixture/dx_deps_derive::draw_calls", "/obj/cap_fixture/dx_deps_laser::draw_calls", "/obj/cap_fixture/dx_deps_legacy::draw_calls", "/obj/cap_fixture/dx_deps_watcher::draw_calls"]
+exclude_fixtures = ["/obj/gdeps_probe::raw_ok", "/obj/fixture_small_look_composer::draws", "/obj/machinery/fixture_idle_redraw_probe::draws", "/obj/item/remote_scene_tool/voodoo_doll/fixture_small_counting::draws", "/obj/cap_fixture/dx_deps_derive::draw_calls", "/obj/cap_fixture/dx_deps_laser::draw_calls", "/obj/cap_fixture/dx_deps_legacy::draw_calls", "/obj/cap_fixture/dx_deps_watcher::draw_calls"]
 
 [lint.untracked_inputs]
-# Test fixtures read untracked state on purpose (dq_generated_deps_tests.dm proves an untracked stat is never cached).
+# Test fixtures read untracked state on purpose (generated_deps_tests.dm proves an untracked stat is never cached).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/tests/"]
 
 [lint.cooldown]
@@ -165,7 +165,7 @@ list_init_exempt_files = ["code/defines/host/tgs.dm"]
 # (`TRACKED(/mob, stat)`), or whose declared type is under a home type path (the HUD datum, the profile records,
 # the sparse and cooldown stores), is not a `base_var` site. A lane that lands a new home adds it here.
 base_var_home_macros = ["TRACKED", "TRACKED_SCHEMA", "TRACKED_DATA", "SETTER", "STAT"]
-base_var_home_types = ["/datum/hud", "/datum/record", "/datum/sparse_slots", "/datum/cooldown_table"]
+base_var_home_types = ["/datum/hud", "/datum/record"]
 # A var declared as a relation on its own type is homed (base_vars.md: references live in relations): an entry of one of these
 # kinds naming it in the CAPABILITIES block of the type that declares it, or an end of links(/A::a, /B::b).
 base_var_home_relations = ["ref_one", "ref_many", "owns_one", "owns_many", "links", "slot"]
@@ -180,15 +180,15 @@ record_accessor_prefixes = ["set_", "get_"]
 # instances, not per-type constant data (that is a trait block), not rare (that is a sparse slot). The justification is at
 # least 40 characters and names the hot reader (a .dm file and the proc); a row whose var no longer exists fails (`hot_home`).
 "/atom/can_atmos_pass" = "read per turf update for each object on the turf: air_block_mask folds it (code/domains/atmos/environmental/LINDA_system.dm:58)"
-"/atom/movable/pressure_resistance" = "read per spacewind move: experience_pressure_difference move_prob (code/domains/atmos/environmental/LINDA_turf_tile.dm:338)"
-"/atom/flags" = "read on every move and bump scan: ON_BORDER tests in /turf/Enter and contains_dense_objects (code/content/turfs/turf.dm:349), held by all atoms"
-"/atom/pass_flags" = "read on every CanPass test of every move and projectile pass: pass_flags & passflag (code/game/atom/_atom.dm:439), held by all atoms"
-"/atom/movable/movement_type" = "read per entering mover: CHECK_BITFIELD(mover.movement_type, UNSTOPPABLE) in /turf/Enter (code/content/turfs/turf.dm:335)"
-"/atom/movable/moving_diagonally" = "read and written on every diagonal step: the state machine in Move() (code/game/atoms_movable.dm:232-250), held by all movables"
-"/atom/movable/l_move_time" = "read on every Move(): move_speed = world.time - l_move_time (code/game/atoms_movable.dm:294), held by all movables"
+"/atom/movable/pressure_resistance" = "read per spacewind move: experience_pressure_difference move_prob (code/domains/atmos/environmental/linda_turf_tile.dm:338)"
+"/atom/flags" = "read on every move and bump scan: ON_BORDER tests in /turf/Enter and contains_dense_objects (code/domains/world_model/turf/turf.dm:349), held by all atoms"
+"/atom/pass_flags" = "read on every CanPass test of every move and projectile pass: pass_flags & passflag (code/domains/world_model/atom/atom.dm:439), held by all atoms"
+"/atom/movable/movement_type" = "read per entering mover: CHECK_BITFIELD(mover.movement_type, UNSTOPPABLE) in /turf/Enter (code/domains/world_model/turf/turf.dm:335)"
+"/atom/movable/moving_diagonally" = "read and written on every diagonal step: the state machine in Move() (code/domains/world_model/atom/atoms_movable.dm:232-250), held by all movables"
+"/atom/movable/l_move_time" = "read on every Move(): move_speed = world.time - l_move_time (code/domains/world_model/atom/atoms_movable.dm:294), held by all movables"
 "/mob/m_intent" = "read on every step: walk-versus-run delay in living_movement.dm (code/content/mob/living/living_movement.dm:20) and mob_movement.dm:21"
 "/mob/living/now_pushing" = "read on every bump into a movable: the push guard in living_movement.dm (code/content/mob/living/living_movement.dm:51) and carbon.dm:382"
-"/mob/track_blood" = "read on every human footstep: blood tracking in /turf/simulated/Entered (code/content/turfs/simulated.dm:108-116), held by all mobs"
+"/mob/track_blood" = "read on every human footstep: blood tracking in /turf/simulated/Entered (code/domains/world_model/turf/simulated.dm:108-116), held by all mobs"
 
 [lint.decl]
 # decl_lint.py EXEMPT: tests and benchmarks build the forbidden things on purpose. (No TGS exemption here:
@@ -221,10 +221,6 @@ init_roots = [
 # The GLOBAL_DATUM_INIT singleton scan still reads these files (cx.all_files()).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/"]
 exempt_files = ["code/defines/host/tgs.dm"]
-
-[lint.latent]
-# latent_lint.py SKIP_DIRS: os.walk prunes any directory named unit_tests.
-exempt_contains = ["/unit_tests/"]
 
 [lint.lifecycle_counts.lists]
 # lifecycle_counts_lint.py: a path listed here has its qdel( sites uncounted but is still checked for
@@ -274,7 +270,7 @@ api_files = ["code/defines/engine/containment.dm"]
 # defines, the unit tests, and the external-I/O datums whose process() is not gameplay polling (tgui, dbcore).
 # This script does not call exempt_path(): benchmarks and the TGS DMAPI are counted.
 exempt_prefixes = ["code/controllers/", "code/world/kernel/", "code/world/systems/", "code/world/configuration/", "code/world/controllers/", "code/datums/om/", "code/__defines/", "code/defines/engine/", "code/defines/library/", "code/defines/host/", "code/defines/base/", "code/defines/content/", "code/tests/unit_tests/", "code/tests/unit_tests/"]
-exempt_files = ["code/library/ui/tgui/tgui.dm", "code/world/systems/dbcore.dm", "code/engine/kernel/cadences.dm"]
+exempt_files = ["code/library/ui/tgui/tgui.dm", "code/world/systems/dbcore.dm", "code/engine/kernel/process.dm"]
 [lint.pollers.lists]
 # check_step_coverage(): unit-test probes join the machine pipeline lazily through MACHINE_WAKE(); every other
 # file (the exempt ones above included) is checked.
@@ -343,8 +339,8 @@ factors_converted = []
 # The files (a directory ends in `/`, else an exact file) with no SStgui.update_uis() and no hand changed() mark left: a window there updates because its
 # ui_data(A) re-runs when something it reads changes. A hard ban there. Files are only ever added.
 ui_push_converted = [
-  "code/content/tgui/modules/agentcard.dm",
-  "code/content/tgui/modules/appearance_changer.dm",
+  "code/content/tgui_modules/agentcard.dm",
+  "code/content/tgui_modules/appearance_changer.dm",
   "code/content/vore/eating/panel_databackend/vorepanel_set_attribute.dm",
   "code/content/mob/living/notes_panels.dm",
   "code/content/admin/admin_newscaster_panel.dm",
@@ -353,7 +349,7 @@ ui_push_converted = [
   "code/content/admin/magnetic_console_panel.dm",
   "code/content/admin/edit_memory_panel.dm",
   "code/content/admin/traffic_control_panel.dm",
-  "code/content/machinery/CableLayer.dm",
+  "code/content/machinery/cable_layer.dm",
   "code/content/machinery/atm_ret_field.dm",
   "code/content/machinery/biogenerator.dm",
   "code/content/machinery/bioprinter.dm",
@@ -382,13 +378,12 @@ legacy_forms_converted = [
   "code/content/power/",
   "code/domains/power/",
   "code/ATMOSPHERICS/",
-  "code/content/atmos/",
+  "code/domains/atmos/",
   "code/domains/atmos/",
   "code/_global_vars/",
-  "code/content/_global_vars/",
-  "code/host/helpers/", "code/library/helpers/", "code/content/helpers/",
+  
+  "code/host/helpers/", "code/library/helpers/",
   "code/_onclick/hud/",
-  "code/content/_onclick/hud/",
   "code/controllers/", "code/world/kernel/", "code/world/systems/", "code/world/configuration/", "code/world/controllers/",
   "code/library/datum/",
   "code/content/core/",
@@ -406,7 +401,6 @@ legacy_forms_converted = [
   "code/datums/gear/",
   "code/content/gear/",
   "code/datums/helper_datums/",
-  "code/content/helper_datums/",
   "code/content/interfaces/",
   "code/library/lifecycle/",
   "code/datums/locations/",
@@ -526,8 +520,8 @@ legacy_forms_converted = [
   "code/content/turfs/snow/",
   "code/game/turfs/space/",
   "code/content/turfs/space/",
-  "code/game/turfs/unsimulated/",
-  "code/content/turfs/unsimulated/",
+  "code/game/turfs/fixed/",
+  "code/content/turfs/fixed/",
   "code/js/",
   "code/content/js/",
   "code/library/",
@@ -542,12 +536,11 @@ legacy_forms_converted = [
   "code/modules/assembly/",
   "code/content/assembly/",
   "code/modules/asset_cache/",
-  "code/content/asset_cache/",
+  "code/library/ui/asset_cache/",
   "code/modules/autowiki/",
   "code/content/autowiki/",
   "code/content/awaymissions/",
-  "code/modules/balance/",
-  "code/content/balance/",
+  "code/tests/balance/",
   "code/content/balloon_alert/",
   "code/modules/belly_overlay/",
   "code/content/belly_overlay/",
@@ -575,7 +568,6 @@ legacy_forms_converted = [
   "code/modules/crafting/",
   "code/content/crafting/",
   "code/content/customitems/",
-  "code/content/datums/",
   "code/content/debugging/",
   "code/modules/detectivework/",
   "code/content/detectivework/",
@@ -590,9 +582,7 @@ legacy_forms_converted = [
   "code/modules/error_handler/",
   "code/content/error_handler/",
   "code/modules/event/",
-  "code/content/event/",
   "code/modules/eventkit/",
-  "code/content/eventkit/",
   "code/content/events/",
   "code/content/events/",
   "code/content/examine/",
@@ -623,13 +613,13 @@ legacy_forms_converted = [
   "code/modules/halloween/",
   "code/content/halloween/",
   "code/domains/heat/",
-  "code/content/heat/",
+  "code/domains/heat/",
   "code/domains/heat/",
   "code/content/holodeck/",
   "code/content/holodeck/",
   "code/modules/holomap/",
   "code/content/holomap/",
-  "code/content/hydro/",
+  "code/content/hydroponics/",
   "code/modules/hydroponics/",
   "code/content/hydroponics/",
   "code/modules/identification/",
@@ -644,7 +634,6 @@ legacy_forms_converted = [
   "code/content/library/",
   "code/content/lighting/",
   "code/content/lighting/",
-  "code/content/living/",
   "code/modules/logging/",
   "code/content/logging/",
   "code/content/looking_glass/",
@@ -712,58 +701,58 @@ legacy_forms_converted = [
   "code/content/mob/living/silicon/robot/sprites/",
   "code/content/mob/living/silicon/robot/subtypes/exploration/",
   "code/content/mob/living/simple_mob/subtypes/animal/borer/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/borer/",
-  "code/content/mob/living/simple_mob/subtypes/animal/farm animals/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/farm animals/",
+  "code/content/mob/living/simple_mob/subtypes/animal/borer/",
+  "code/content/mob/living/simple_mob/subtypes/animal/farm_animals/",
+  "code/content/mob/living/simple_mob/subtypes/animal/farm_animals/",
   "code/content/mob/living/simple_mob/subtypes/animal/giant_spider/",
   "code/content/mob/living/simple_mob/subtypes/animal/giant_spider/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/giant_spider/",
+  "code/content/mob/living/simple_mob/subtypes/animal/giant_spider/",
   "code/content/mob/living/simple_mob/subtypes/animal/hyena/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/hyena/",
+  "code/content/mob/living/simple_mob/subtypes/animal/hyena/",
   "code/content/mob/living/simple_mob/subtypes/animal/passive/",
   "code/content/mob/living/simple_mob/subtypes/animal/passive/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/passive/",
+  "code/content/mob/living/simple_mob/subtypes/animal/passive/",
   "code/content/mob/living/simple_mob/subtypes/animal/sif/",
   "code/content/mob/living/simple_mob/subtypes/animal/sif/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/sif/",
+  "code/content/mob/living/simple_mob/subtypes/animal/sif/",
   "code/content/mob/living/simple_mob/subtypes/animal/space/",
   "code/content/mob/living/simple_mob/subtypes/animal/space/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/space/",
+  "code/content/mob/living/simple_mob/subtypes/animal/space/",
   "code/content/mob/living/simple_mob/subtypes/animal/tyr/",
-  "code/content/mobs/living/simple_mob/subtypes/animal/tyr/",
+  "code/content/mob/living/simple_mob/subtypes/animal/tyr/",
   "code/modules/mob/living/simple_mob/subtypes/blob/",
   "code/content/mob/living/simple_mob/subtypes/blob/",
   "code/content/mob/living/simple_mob/subtypes/bullet_heck/",
-  "code/content/mobs/living/simple_mob/subtypes/bullet_heck/",
+  "code/content/mob/living/simple_mob/subtypes/bullet_heck/",
   "code/modules/mob/living/simple_mob/subtypes/gateway/",
   "code/content/mob/living/simple_mob/subtypes/gateway/",
   "code/modules/mob/living/simple_mob/subtypes/glamour/",
   "code/content/mob/living/simple_mob/subtypes/glamour/",
   "code/modules/mob/living/simple_mob/subtypes/horror/",
-  "code/content/mobs/living/simple_mob/subtypes/horror/",
+  "code/content/mob/living/simple_mob/subtypes/horror/",
   "code/content/mob/living/simple_mob/subtypes/humanoid/",
-  "code/content/mobs/living/simple_mob/subtypes/humanoid/",
+  "code/content/mob/living/simple_mob/subtypes/humanoid/",
   "code/content/mob/living/simple_mob/subtypes/illusion/",
   "code/modules/mob/living/simple_mob/subtypes/mechanical/",
   "code/content/mob/living/simple_mob/subtypes/mechanical/",
-  "code/content/mobs/living/simple_mob/subtypes/mechanical/",
+  "code/content/mob/living/simple_mob/subtypes/mechanical/",
   "code/modules/mob/living/simple_mob/subtypes/metroid/",
   "code/content/mob/living/simple_mob/subtypes/metroid/",
   "code/content/mob/living/simple_mob/subtypes/occult/",
-  "code/content/mobs/living/simple_mob/subtypes/occult/",
+  "code/content/mob/living/simple_mob/subtypes/occult/",
   "code/content/mob/living/simple_mob/subtypes/plant/",
   "code/content/mob/living/simple_mob/subtypes/slime/feral/",
   "code/modules/mob/living/simple_mob/subtypes/slimess/",
   "code/content/mob/living/simple_mob/subtypes/slimess/",
   "code/modules/mob/living/simple_mob/subtypes/vore/",
   "code/content/mob/living/simple_mob/subtypes/vore/",
-  "code/content/mobs/living/simple_mob/subtypes/vore/",
+  "code/content/mob/living/simple_mob/subtypes/vore/",
   "code/content/mob/living/voice/",
   "code/content/mob/new_player/",
   "code/content/mob/new_player/",
   "code/modules/modular_computers/",
   "code/content/modular_computers/",
-  "code/content/multi-tile/",
+  "code/content/multi_tile/",
   "code/content/multiz/",
   "code/content/multiz/",
   "code/modules/news/",
@@ -815,7 +804,7 @@ legacy_forms_converted = [
   "code/modules/scripting/",
   "code/content/scripting/",
   "code/modules/security levels/",
-  "code/content/security levels/",
+  "code/content/security_levels/",
   "code/content/shieldgen/",
   "code/content/shieldgen/",
   "code/modules/shuttles/",
@@ -832,15 +821,11 @@ legacy_forms_converted = [
   "code/content/telesci/",
   "code/content/tension/",
   "code/modules/tgchat/",
-  "code/content/tgchat/",
+  "code/library/ui/tgchat/",
   "code/content/tgs_commands/",
   "code/library/ui/tgui/",
-  "code/content/tgui/modules/",
-  "code/content/tgui/",
-  "code/library/ui/tgui_input/",
-  "code/content/tgui_input/",
   "code/library/ui/tgui_panel/",
-  "code/content/tgui_panel/",
+  "code/library/ui/tgui_panel/",
   "code/modules/tickets/",
   "code/content/tickets/",
   "code/modules/tooltip/",
@@ -867,6 +852,161 @@ legacy_forms_converted = [
   "code/content/xenoarcheaology/tools/",
   "code/modules/xenobio/",
   "code/content/xenobio/",
+  "code/content/admin/permission_alerts.dm",
+  "code/content/admin/view_variables/bitfields.dm",
+  "code/content/admin/view_variables/color_vars.dm",
+  "code/content/admin/view_variables/datum_vars.dm",
+  "code/content/admin/view_variables/special_lists.dm",
+  "code/content/admin/view_variables/trait_listing.dm",
+  "code/content/ai_laws/ai_law_sets.dm",
+  "code/content/ai_laws/ai_laws.dm",
+  "code/content/announcements/ooc_announcements.dm",
+  "code/content/atom/adjacent.dm",
+  "code/content/atom/concealment.dm",
+  "code/content/atom/reactive_icon_update.dm",
+  "code/content/atom/typecaches.dm",
+  "code/content/catalogue/category_collection.dm",
+  "code/content/changelog/changelog_globals.dm",
+  "code/content/client/client_globals.dm",
+  "code/content/datacore/data_records.dm",
+  "code/content/datacore/datacore.dm",
+  "code/content/datacore/record_sorting.dm",
+  "code/content/debugging/stack_end_detector.dm",
+  "code/content/declarations/hierarchy.dm",
+  "code/content/detectivework/forensics_crime.dm",
+  "code/content/effects/beam.dm",
+  "code/content/effects/effect_remover.dm",
+  "code/content/event_bus/events.dm",
+  "code/content/exonet/exonet_protocol.dm",
+  "code/content/flufftext/scary_sounds.dm",
+  "code/content/ghosttrap/ghost_notices.dm",
+  "code/content/ghosttrap/ghost_query.dm",
+  "code/content/ghosttrap/ghost_spawn.dm",
+  "code/content/ghosttrap/ghost_spawn_options.dm",
+  "code/content/hud/ability_screen_objects.dm",
+  "code/content/hud/action/action.dm",
+  "code/content/hud/action/action_group.dm",
+  "code/content/hud/action/action_group_helpers.dm",
+  "code/content/hud/action/action_screen_objects.dm",
+  "code/content/hud/action/innate_action.dm",
+  "code/content/hud/action/item_action.dm",
+  "code/content/hud/action/positioning.dm",
+  "code/content/hud/action/types/item.dm",
+  "code/content/hud/ai.dm",
+  "code/content/hud/alert.dm",
+  "code/content/hud/alien_larva.dm",
+  "code/content/hud/cogbar.dm",
+  "code/content/hud/fullscreen.dm",
+  "code/content/hud/ghost.dm",
+  "code/content/hud/gun_mode.dm",
+  "code/content/hud/hud.dm",
+  "code/content/hud/human.dm",
+  "code/content/hud/map_popups.dm",
+  "code/content/hud/map_view.dm",
+  "code/content/hud/minihud.dm",
+  "code/content/hud/minihud_mapper.dm",
+  "code/content/hud/minihud_rigmech.dm",
+  "code/content/hud/movable_screen_objects.dm",
+  "code/content/hud/other_mobs.dm",
+  "code/content/hud/picture_in_picture.dm",
+  "code/content/hud/popups.dm",
+  "code/content/hud/progressbar.dm",
+  "code/content/hud/radial.dm",
+  "code/content/hud/robot.dm",
+  "code/content/hud/screen_loc.dm",
+  "code/content/hud/soulcatcher_guest.dm",
+  "code/content/hud/spell_screen_objects.dm",
+  "code/content/items/devices/radio/radio_channels.dm",
+  "code/content/items/squeak.dm",
+  "code/content/logging/log_helpers.dm",
+  "code/content/logging/log_lists.dm",
+  "code/content/logging/log_paths.dm",
+  "code/content/mining/silo_globals.dm",
+  "code/content/mob/character_identity.dm",
+  "code/content/mob/living/carbon/human/ai_controlled/greytide.dm",
+  "code/content/mob/living/carbon/human/species/species_lists.dm",
+  "code/content/mob/mind.dm",
+  "code/content/mob/mob_utilities.dm",
+  "code/content/mob/soul_link.dm",
+  "code/content/movement/connect_containers.dm",
+  "code/content/movement/connect_range.dm",
+  "code/content/movement/position_point_vector.dm",
+  "code/content/movement/range_watch.dm",
+  "code/content/movement/recursive_move.dm",
+  "code/content/movement/thrownthing.dm",
+  "code/content/movement/topturfcrossed.dm",
+  "code/content/names/name_lists.dm",
+  "code/content/names/word_lists.dm",
+  "code/content/observation/remote_view_config.dm",
+  "code/content/power/apc_modules.dm",
+  "code/content/power/sun.dm",
+  "code/content/radiation/geiger_sound.dm",
+  "code/content/radiation/radiation_levels.dm",
+  "code/content/radiation/radiation_pulse.dm",
+  "code/content/refinery/grinding.dm",
+  "code/content/registries/registries.dm",
+  "code/content/registries/registry_declarations.dm",
+  "code/content/roundstats/roundstats.dm",
+  "code/content/runechat/chat_message.dm",
+  "code/content/runechat/runechat_api.dm",
+  "code/content/runechat/runechat_service.dm",
+  "code/content/skybox/skybox_screen.dm",
+  "code/content/sorting/comparators.dm",
+  "code/content/state/engine_adapters.dm",
+  "code/content/teleport/teleport.dm",
+  "code/content/tgs_commands/chat.dm",
+  "code/content/traits/trait_sources.dm",
+  "code/content/vehicles/riding.dm",
+  "code/content/vis_overlays/vis_overlay_api.dm",
+  "code/content/vis_overlays/vis_overlay_service.dm",
+  "code/content/vore/vore_checks.dm",
+  "code/domains/atmos/gas_analysis.dm",
+  "code/host/helpers/regexes.dm",
+  "code/host/helpers/time_vars.dm",
+  "code/host/http_request.dm",
+  "code/library/helpers/json_savefile.dm",
+  "code/library/helpers/icons/icon_html.dm",
+  "code/library/prompts/prompt_workflow.dm",
+  "code/library/ui/tgchat/chat_payload.dm",
+  "code/library/ui/tgchat/text_tags.dm",
+  "code/world/configuration/config_globals.dm",
+  "code/world/getrev.dm",
+  "code/world/tgs_event_handler.dm",
+  "code/world/world_notice_bus.dm",
+  "code/content/admin/news_hash.dm",
+  "code/content/admin/verbs/custom_event_msg.dm",
+  "code/content/admin/verbs/tri_ai_flag.dm",
+  "code/content/admin/view_variables/fancy_type_lists.dm",
+  "code/content/area/area_contents.dm",
+  "code/content/atom/use_check.dm",
+  "code/content/client/verbs/character_directory_tags.dm",
+  "code/content/datacore/datacore_globals.dm",
+  "code/content/economy/station_departments.dm",
+  "code/content/effects/landmark_lists.dm",
+  "code/content/error_handler/error_globals.dm",
+  "code/content/events/gravity_state.dm",
+  "code/content/explosions/explosion_limits.dm",
+  "code/content/gamemodes/endgame/universe_global.dm",
+  "code/content/hud/hud_globals.dm",
+  "code/content/items/devices/radio/global_announcer.dm",
+  "code/content/items/tool_checks.dm",
+  "code/content/lighting/light_and_color.dm",
+  "code/content/maps/global_map.dm",
+  "code/content/materials/split_materials.dm",
+  "code/content/metric/metric_global.dm",
+  "code/content/mob/hit_appends.dm",
+  "code/content/mob/living/silicon/ai/ai_selection.dm",
+  "code/content/mob/living/silicon/robot/module_types.dm",
+  "code/content/mob/mob_lists.dm",
+  "code/content/mob/renaming.dm",
+  "code/content/mob/speech_toppings.dm",
+  "code/content/power/apc_module_globals.dm",
+  "code/content/recycling/tagger_locations.dm",
+  "code/content/surgery/surgery_checks.dm",
+  "code/content/teleport/teleport_locations.dm",
+  "code/content/turfs/turf_blocking.dm",
+  "code/content/uplink/uplink_locations.dm",
+  "code/content/ventcrawl/safe_target.dm",
 ]
 call_ext_allow = [
   "code/__defines/verdigris/_bindings.dm",
@@ -883,7 +1023,7 @@ verdigris_defines_allow = ["code/__defines/verdigris/"]
 bindings_file_allow = ["code/__defines/verdigris/_bindings.dm"]
 # only the core pipeline runner and the kernel work engine change idle/park state
 pipelines_allow = ["code/datums/om/", "code/world/kernel/", "code/engine/kernel/sequence.dm", "code/engine/time/pipelines.dm", "code/tests/unit_tests/", "code/tests/unit_tests/"]
-relation_fields_allow = ["code/datums/om/", "code/engine/refs/edges.dm", "code/engine/_generated/actions.dm"]
+relation_fields_allow = ["code/datums/om/", "code/engine/_generated/actions.dm"]
 timer_handles_allow = ["code/datums/om/", "code/engine/time/handles.dm", "code/engine/time/timers.dm"]
 # creation/deletion bookkeeping for the one revive path
 revive_allow = [
@@ -904,7 +1044,7 @@ input_ladder_allow = ["code/content/keybindings/router.dm", "code/engine/parts/i
 # the act context's .holder is the entity an op runs on, not an admin holder: engine and library code read it by design
 admin_holder_allow = ["code/engine/", "code/datums/interactions/native_resolution_adapter.dm", "code/tests/engine/", "code/library/", "code/tests/library/", "code/domains/power/powered.dm"]
 # the compiled-table golden is a raw string whose lines are indented two spaces by explain_type()
-space_indent_allow = ["code/tests/unit_tests/dq_e1_declare_tests.dm"]
+space_indent_allow = ["code/tests/unit_tests/e1_declare_tests.dm"]
 # type-specific tool checks and domains converted later (mecha: I5; surgery and medical machines)
 tool_istype_allow = [
   "code/datums/wires/wires.dm",
@@ -929,16 +1069,16 @@ i7_verb_allow = [
   "code/content/mob/living/silicon/robot/subtypes/thinktank/thinktank_module.dm",
   "code/content/pda/ai.dm",
 ]
-bodytemp_allow = ["code/content/heat/heat_mobs.dm"]
+bodytemp_allow = ["code/domains/heat/heat_mobs.dm"]
 # the heat and gas domains own every temperature and energy write
 heat_writes_allow = ["code/domains/", "code/__defines/verdigris/_bindings.dm"]
 weapon_damage_type_allow = ["code/content/medical/conditions/wounds.dm"]
-organ_damage_allow = ["code/modules/body/", "code/content/body/"]
+organ_damage_allow = ["code/domains/body/", "code/content/body/"]
 rust_state_allow = ["code/__defines/verdigris/_bindings.dm"]
 slot_flags_allow = ["code/datums/properties/", "code/content/properties/"]
 # the volatile abductor RTG's asplod lifecycle; the generic machinery explosion damage itself
 machinery_qdel_allow = ["code/content/power/port_gen.dm"]
-machinery_ex_act_allow = ["code/game/machinery/machinery.dm"]
+machinery_ex_act_allow = ["code/domains/world_model/machinery.dm"]
 
 # The count ratchets of check_grep.sh: a rule over its ceiling fails (`analyze baseline --update`
 # lowers a ceiling, never raises it). The colour-macro count is MACRO_COUNT in dependencies.sh.
@@ -957,7 +1097,7 @@ damage_ratchet_on_non_turf_ex_act_overrides_d5 = 0
 damage_ratchet_on_atom_break_set_broken_overrides_d4 = 0
 improper_atom_new_usage = 2
 legacy_equip_restriction_vars__slot_flags = 0
-bump_ratchet_on_bumped_overrides = 1
+bump_ratchet_on_bumped_overrides = 0
 transform_ratchet_on_bespoke_then_tails = 0
 generic_hit_ratchet_on_attack_generic_overrides = 0
 
@@ -989,18 +1129,235 @@ banned_outside = [
   "state_changed @ code/engine/;code/library/capabilities/;code/content/machinery/machinery_fields.dm;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/benchmarks/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/ = the engine's own mark. A write publishes through its tracked var, a relation, a stat or a hold; a key that is not one var is PUBLISH_CHANGE(E, key) (doc/rewrite/final_api.html section 7)",
   "CHANGE_EXPLICIT @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a plain mark: a write publishes through its tracked var, relation, stat or hold, and a key that is not one var is PUBLISH_CHANGE(E, key)",
   "CHANGE_RELATED @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a forwarded change: watch the key of the thing that changed",
-  "CHANGE_RELATION_ADDED @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a relation edge: a slot or a relation write publishes its key",
-  "CHANGE_RELATION_REMOVED @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a relation edge: a slot or a relation write publishes its key",
-  "OM_DERIVE_FIELD @ code/datums/om/;code/defines/engine/om.dm;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/;code/tests/benchmarks/;code/world/kernel/measure/ = a tracked read; only the sys periodic gate tests still derive a field",
+  "vg_* except vg_entity @ code/ATMOSPHERICS/;code/__defines/;code/_generated/;code/_global_vars/;code/controllers/;code/datums/;code/defines/;code/domains/;code/engine/;code/game/;code/host/;code/library/;code/matrices/;code/modules/;code/tests/;code/world/;code/world.dm = content calls its domain's api (heat_body_*, power_net_*, native_*, atmos_*), never the native bind; the domains keep vg_ (doc/rewrite/rust_bindings.md)",
 ]
 # Names of forms that no longer exist (a hard ban, no baseline): `name = hint`.
 banned = [
+  "periodic_cadence = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "periodic_interval = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "periodic_step = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "periodic_pipe = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "cadence_start = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "cadence_stop = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "member_cadence = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "member_step = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "member_should_run = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "wake_periodic = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "park_periodic = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "runs_while = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "cap_should_run = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "cap_periodic_step = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "PERIODIC_SLOW = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "PERIODIC_SECOND = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "PERIODIC_FAST = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "CADENCE_SLOW = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "CADENCE_SECOND = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "CADENCE_FAST = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "CADENCE_MINUTE = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "DEP_RUN = periodic work is every(interval, then(PROC_REF(x_step)), when = ...) in the type CAPABILITIES block (code/engine/actions/reactions.dm); the cadences and their should_run()/periodic_step() hooks are deleted (doc/rewrite/final_api.html section 3)",
+  "relation_edge = the slot ledger is the only record of a slot membership: a slot definition's on_link()/on_unlink() hooks run from the ledger (entity_slot_entered/entity_slot_left), a relation is a declared view or link (doc/rewrite/final_api.html section 6)",
+  "relation_link = the slot ledger is the only record of a slot membership: a slot definition's on_link()/on_unlink() hooks run from the ledger (entity_slot_entered/entity_slot_left), a relation is a declared view or link (doc/rewrite/final_api.html section 6)",
+  "relation_unlink = the slot ledger is the only record of a slot membership: a slot definition's on_link()/on_unlink() hooks run from the ledger (entity_slot_entered/entity_slot_left), a relation is a declared view or link (doc/rewrite/final_api.html section 6)",
+  "relation_unlink_edge = the slot ledger is the only record of a slot membership: a slot definition's on_link()/on_unlink() hooks run from the ledger (entity_slot_entered/entity_slot_left), a relation is a declared view or link (doc/rewrite/final_api.html section 6)",
+  "CHANGE_RELATION_ADDED = there is no relation edge to publish: a slot publishes SLOT_OCCUPANCY_KEY, a view its var",
+  "CHANGE_RELATION_REMOVED = there is no relation edge to publish: a slot publishes SLOT_OCCUPANCY_KEY, a view its var",
+  "sparse_get = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_get_or = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_set = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_set_or = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_has = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_ref = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_ref_set = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "shared_type_list = a copy-on-write or per-type shared table is per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE), or TYPE_PROC_REF(/datum, per_type_own) for the type's own list (code/engine/lifeforms/per_type.dm, doc/rewrite/storage_contract.md)",
+  "SHARE_COW_TABLE = a copy-on-write or per-type shared table is per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE), or TYPE_PROC_REF(/datum, per_type_own) for the type's own list (code/engine/lifeforms/per_type.dm, doc/rewrite/storage_contract.md)",
+  "SHARE_NONE = a copy-on-write or per-type shared table is per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE), or TYPE_PROC_REF(/datum, per_type_own) for the type's own list (code/engine/lifeforms/per_type.dm, doc/rewrite/storage_contract.md)",
+  "cow_private = a copy-on-write or per-type shared table is per_type(nameof(v), PROC_REF(build), copy_on_write = TRUE), or TYPE_PROC_REF(/datum, per_type_own) for the type's own list (code/engine/lifeforms/per_type.dm, doc/rewrite/storage_contract.md)",
+  "_sparse_get = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "_sparse_set = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "_sparse_ref = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "_sparse_ref_set = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_slots = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "sparse_slot_rows = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "cooldown_table = a rare per-instance value is a field of a lazy state: STATE_GET/STATE_PEEK to read, STATE_SET to write, STATE_REF/STATE_REF_SET for a weak reference (code/engine/declare/lazy_state.dm, doc/rewrite/storage_contract.md)",
+  "cooldown_start = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_ready = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_end = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_left = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_started = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_reset = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "cooldown_set_end = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_now = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_elapsed = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_set = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_point = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_has = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "stamp_clear = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "_cooldown_set = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "_cooldown_start = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "_stamp_set = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "_stamp_clear = a base type keeps its cooldowns and stamps as fields of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm): ready is STATE_PEEK(D, cooldowns, f) < world.time, start is STATE_SET(D, cooldowns, f, world.time + delay), a stamp is STATE_SET(D, cooldowns, f, TIME_NOW(clock, D)) read as TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, f)",
+  "/turf/unsimulated* = gone with the simulated/unsimulated split: the map's fixed fabric is /turf/open/fixed (TURF_INDESTRUCTIBLE, blocks_air); ask turf_indestructible(T) or turf_buildable(T) instead of a type check (doc/rewrite/proposals/one_turf_model.md)",
+  "skip_init = gone with /turf/unsimulated: the init_from_table rows in atom_type_table.dm choose the cheap initialization",
+  "OM_DERIVE_FIELD = renamed to DERIVE_FIELD (the object-model name is gone)",
+  "om_rec = renamed to sched_rec (the object-model name is gone)",
+  "om_hid = renamed to handle_slot (the object-model name is gone)",
+  "om_live_sched = renamed to live_scheduler (the object-model name is gone)",
+  "om_sched = renamed to home_scheduler (the object-model name is gone)",
+  "om_resolve_nulled = renamed to handle_resolve_nulled (the object-model name is gone)",
+  "om_handle_slots = gone: the slot table is handle_gens / handle_ta / handle_ib (code/engine/refs/slots.dm)",
+  "own_key = gone: a datum is named by its slot, slot_of(D) (code/engine/refs/slots.dm); a slot is a whole number, so a table keyed by it is an alist",
+  "own_locate = gone: slot_datum(slot) turns a slot back into its datum (code/engine/refs/slots.dm)",
+  "OWN_KEY = gone: SLOT(D) reads the slot inline (code/defines/engine/ownership.dm)",
+  "own_key_text = gone: a datum's slot is handle_slot, read through SLOT(D) or slot_of(D)",
+  "om_handle_texts = renamed to handle_texts (the object-model name is gone)",
+  "om_handle_types = renamed to handle_types (the object-model name is gone)",
+  "om_handle_ids = renamed to handle_ids (the object-model name is gone)",
+  "om_handle_gens = renamed to handle_gens (the object-model name is gone)",
+  "om_handle_free = renamed to handle_free (the object-model name is gone)",
+  "om_handle_ta = renamed to handle_ta (the object-model name is gone)",
+  "om_handle_ib = renamed to handle_ib (the object-model name is gone)",
+  "om_turf_pos = renamed to handle_turf_pos (the object-model name is gone)",
+  "om_z_generations = renamed to z_generations (the object-model name is gone)",
+  "OM_HANDLE_PARKED = renamed to HANDLE_PARKED (the object-model name is gone)",
+  "om_listen = renamed to change_listen (the object-model name is gone)",
+  "om_refs_in = renamed to refs_in (the object-model name is gone)",
+  "om_reg = renamed to definition_store (the object-model name is gone)",
+  "om_charged_ms = renamed to charged_ms (the object-model name is gone)",
+  "om_usage = renamed to sched_usage (the object-model name is gone)",
+  "om_traced = renamed to pipeline_traced (the object-model name is gone)",
+  "om_traced_bits = renamed to pipeline_traced_bits (the object-model name is gone)",
+  "om_pipeline_trace = renamed to pipeline_trace_on (the object-model name is gone)",
+  "om_sleepers = renamed to pipeline_sleepers (the object-model name is gone)",
+  "om_parking_enabled = renamed to pipeline_parking_enabled (the object-model name is gone)",
+  "om_audit_first_wake_skips = renamed to pipeline_audit_first_wake_skips (the object-model name is gone)",
+  "om_pipeline_audit = renamed to pipeline_audit (the object-model name is gone)",
+  "om_expect_sleep = renamed to timer_expect_sleep (the object-model name is gone)",
+  "om_capture_args = renamed to capture_args (the object-model name is gone)",
+  "cmp_om_stage_variant = renamed to cmp_stage_variant (the object-model name is gone)",
+  "cmp_om_stage_pos = renamed to cmp_stage_pos (the object-model name is gone)",
+  "cmp_om_stage_order = renamed to cmp_stage_order (the object-model name is gone)",
+  "cmp_om_behaviour_name = renamed to cmp_behaviour_name (the object-model name is gone)",
+  "cmp_om_behaviour_id = renamed to cmp_behaviour_id (the object-model name is gone)",
+  "state_om_slot_refs = renamed to state_slot_refs (the object-model name is gone)",
+  "registry_om_stage = renamed to registry_stage (the object-model name is gone)",
+  "registry_om_decl = renamed to registry_definition_decl (the object-model name is gone)",
+  "lifecycle_om_teardown = renamed to lifecycle_release_records (the object-model name is gone)",
+  "om_world = renamed to world_notice_bus (the object-model name is gone)",
+  "OM_WORLD = renamed to WORLD_NOTICE_BUS (the object-model name is gone)",
+  "OM_WORLD_MAX_CATCHUP = renamed to NATIVE_WAKE_MAX_CATCHUP (the object-model name is gone)",
+  "OM_WORLD_MIN_PER_PASS = renamed to NATIVE_WAKE_MIN_PER_PASS (the object-model name is gone)",
+  "OM_LANE_COUNT = renamed to LANE_COUNT (the object-model name is gone)",
+  "OM_PARK = renamed to RELEVANCE_PARK (the object-model name is gone)",
+  "OM_REL_REPLACE = renamed to REL_REPLACE (the object-model name is gone)",
+  "OM_REL_REFUSE = renamed to REL_REFUSE (the object-model name is gone)",
+  "OM_END_UNLINK = renamed to REL_END_UNLINK (the object-model name is gone)",
+  "OM_END_DELETE_OTHER = renamed to REL_END_DELETE_OTHER (the object-model name is gone)",
+  "OM_ATT_STARTED = renamed to ATT_STARTED (the object-model name is gone)",
+  "OM_ATT_REQ_OK = renamed to ATT_REQ_OK (the object-model name is gone)",
+  "OM_ATT_PARKED = renamed to ATT_PARKED (the object-model name is gone)",
+  "OM_DL_SUB = renamed to DEADLINE_SUB (the object-model name is gone)",
+  "OM_DL_THROTTLE = renamed to DEADLINE_SUB_THROTTLE (the object-model name is gone)",
+  "OM_DL_STAGE = renamed to DEADLINE_SUB_STAGE (the object-model name is gone)",
+  "OM_ABORT_FRAME = renamed to ABORT_FRAME (the object-model name is gone)",
+  "OM_ABORT_REST = renamed to ABORT_REST (the object-model name is gone)",
+  "OM_PIPE_MODE_HOOKS = renamed to PIPE_MODE_HOOKS (the object-model name is gone)",
+  "OM_PIPE_MODE_FACTS = renamed to PIPE_MODE_FACTS (the object-model name is gone)",
+  "OM_PIPE_MODE_PROFILING = renamed to PIPE_MODE_PROFILING (the object-model name is gone)",
+  "OM_PIPE_MODE_REACTIVE = renamed to PIPE_MODE_REACTIVE (the object-model name is gone)",
+  "OM_PIPE_MODE_PARKS = renamed to PIPE_MODE_PARKS (the object-model name is gone)",
+  "OM_PIPE_WORD = renamed to PIPE_WORD (the object-model name is gone)",
+  "OM_PIPE_BIT = renamed to PIPE_BIT (the object-model name is gone)",
+  "OM_AUDIT_INTERVAL = renamed to PIPE_AUDIT_INTERVAL (the object-model name is gone)",
+  "OM_AUDIT_PARKED_SAMPLE = renamed to PIPE_AUDIT_PARKED_SAMPLE (the object-model name is gone)",
+  "OM_AUDIT_AWAKE_SAMPLE = renamed to PIPE_AUDIT_AWAKE_SAMPLE (the object-model name is gone)",
+  "OM_PIPELINE_AUDIT = renamed to PIPELINE_AUDIT (the object-model name is gone)",
+  "OM_AUDIT = renamed to PIPELINE_AUDIT_FLAG (the object-model name is gone)",
+  "OM_RUN_STAGE = renamed to PIPE_RUN_STAGE (the object-model name is gone)",
+  "OM_RUN_FRAME = renamed to PIPE_RUN_FRAME (the object-model name is gone)",
+  "OM_NO_STAGE_PROFILE = renamed to NO_STAGE_PROFILE (the object-model name is gone)",
+  "OM_SLOT_DS = renamed to SCHED_SLOT_DS (the object-model name is gone)",
+  "OM_DEADLINE_BUCKETS = renamed to SCHED_DEADLINE_BUCKETS (the object-model name is gone)",
+  "OM_DEADLINE_SHARE = renamed to SCHED_DEADLINE_SHARE (the object-model name is gone)",
+  "OM_MAX_SUBSTEPS = renamed to SCHED_MAX_SUBSTEPS (the object-model name is gone)",
+  "OM_MAX_STAT_TYPES = renamed to SCHED_MAX_STAT_TYPES (the object-model name is gone)",
+  "OM_SLOT_FAST = renamed to SCHED_LOOP_FAST (the object-model name is gone)",
+  "OM_SLOT_STEP = renamed to SCHED_LOOP_STEP (the object-model name is gone)",
+  "OM_SLOT_SLOW = renamed to SCHED_LOOP_SLOW (the object-model name is gone)",
+  "OM_SLOW_STEP_USAGE = renamed to SCHED_SLOW_STEP_USAGE (the object-model name is gone)",
+  "OM_PROFILE_CALLS = renamed to SCHED_PROFILE_CALLS (the object-model name is gone)",
+  "OM_DERIVED_AUDIT = renamed to DERIVED_AUDIT (the object-model name is gone)",
+  "OM_CALLEE_SLEPT = renamed to CALLEE_SLEPT (the object-model name is gone)",
+  "__om_callee_slept = renamed to __callee_slept (the object-model name is gone)",
+  "OM_CAPTURE_MAX_DEPTH = renamed to CAPTURE_MAX_DEPTH (the object-model name is gone)",
+  "OM_CAPTURED_MARK = renamed to CAPTURED_MARK (the object-model name is gone)",
+  "OM_TIMER_STRIDE = renamed to SCHED_TIMER_STRIDE (the object-model name is gone)",
+  "OM_TIMER_HEAP_STRIDE = renamed to SCHED_TIMER_HEAP_STRIDE (the object-model name is gone)",
+  "OM_TIMER_HEAP_SLACK = renamed to SCHED_TIMER_HEAP_SLACK (the object-model name is gone)",
+  "OM_TIMER_GLOBAL = renamed to SCHED_TIMER_GLOBAL (the object-model name is gone)",
+  "OM_TIMER_NULLS_FOR_GONE = renamed to SCHED_TIMER_NULLS_FOR_GONE (the object-model name is gone)",
+  "OM_TIMER_OWNER_FIRST = renamed to SCHED_TIMER_OWNER_FIRST (the object-model name is gone)",
+  "OM_UI_THROTTLE = renamed to UI_PUSH_THROTTLE (the object-model name is gone)",
+  "OM_STAT_RUNS = renamed to SCHED_STAT_RUNS (the object-model name is gone)",
+  "OM_STAT_MS = renamed to SCHED_STAT_MS (the object-model name is gone)",
+  "OM_STAT_LATE_MAX = renamed to SCHED_STAT_LATE_MAX (the object-model name is gone)",
+  "OM_STAT_DEFERRALS = renamed to SCHED_STAT_DEFERRALS (the object-model name is gone)",
+  "OM_STAT_BREACHES = renamed to SCHED_STAT_BREACHES (the object-model name is gone)",
+  "OM_STAT_WAKES = renamed to SCHED_STAT_WAKES (the object-model name is gone)",
+  "OM_STAT_DEADLINES = renamed to SCHED_STAT_DEADLINES (the object-model name is gone)",
+  "OM_STAT_ERRORS = renamed to SCHED_STAT_ERRORS (the object-model name is gone)",
+  "OM_STAT_CALL_MAX = renamed to SCHED_STAT_CALL_MAX (the object-model name is gone)",
+  "OM_STAT_PARKS = renamed to SCHED_STAT_PARKS (the object-model name is gone)",
+  "OM_STAT_UNPARKS = renamed to SCHED_STAT_UNPARKS (the object-model name is gone)",
+  "OM_STAT_MISSED = renamed to SCHED_STAT_MISSED (the object-model name is gone)",
+  "OM_STAT_LEN = renamed to SCHED_STAT_LEN (the object-model name is gone)",
+  "OM_HOOK_TICK = renamed to SCHED_HOOK_TICK (the object-model name is gone)",
+  "OM_HOOK_WAKE = renamed to SCHED_HOOK_WAKE (the object-model name is gone)",
+  "OM_HOOK_DEADLINE = renamed to SCHED_HOOK_DEADLINE (the object-model name is gone)",
+  "OM_HOOK_STEP = renamed to SCHED_HOOK_STEP (the object-model name is gone)",
+  "OM_HOOK_START = renamed to SCHED_HOOK_START (the object-model name is gone)",
+  "OM_HOOK_STOP = renamed to SCHED_HOOK_STOP (the object-model name is gone)",
+  "OM_HOOK_NATIVE = renamed to SCHED_HOOK_NATIVE (the object-model name is gone)",
+  "OM_HOOK_KEYED = renamed to SCHED_HOOK_KEYED (the object-model name is gone)",
+  "OM_HOOK_DESTROY = renamed to SCHED_HOOK_DESTROY (the object-model name is gone)",
+  "TYPE_TABLE_HAS_OM = renamed to TYPE_TABLE_HAS_SCHED (the object-model name is gone)",
+  "KM_SYS_OM_CORE = renamed to KM_SYS_SCHED_CORE (the object-model name is gone)",
+  "KM_SYS_OM_APPEARANCE = renamed to KM_SYS_APPEARANCE (the object-model name is gone)",
+  "KM_SYS_OM_NATIVE = renamed to KM_SYS_NATIVE_STEP (the object-model name is gone)",
+  "KM_KEY_OM_CORE = renamed to KM_KEY_SCHED_CORE (the object-model name is gone)",
+  "KM_KEY_OM_APPEARANCE = renamed to KM_KEY_APPEARANCE (the object-model name is gone)",
+  "KM_KEY_OM_NATIVE = renamed to KM_KEY_NATIVE_STEP (the object-model name is gone)",
+  "KM_KIND_OM = renamed to KM_KIND_SCHED (the object-model name is gone)",
+  "om_core = renamed to sched_core (the object-model name is gone)",
+  "om_appearance = renamed to appearance_drain (the object-model name is gone)",
+  "om_native = renamed to native_step (the object-model name is gone)",
+  "OmProfiler = renamed to SchedulerProfiler (the object-model name is gone)",
+  "om_profiler = renamed to scheduler_profiler (the object-model name is gone)",
+  "om_types = renamed to scheduler_types (the object-model name is gone)",
+  "om_test_entity = renamed to engine_test_entity (the object-model name is gone)",
+  "run_om = renamed to run_engine (the object-model name is gone)",
+  "OM_TEST_WAIT_UNTIL = renamed to TEST_WAIT_UNTIL (the object-model name is gone)",
+  "om_wait_i = renamed to wait_i (the object-model name is gone)",
+  "om_wake_test_subscriber = renamed to wake_test_subscriber (the object-model name is gone)",
+  "om_io_test_ready = renamed to io_test_ready (the object-model name is gone)",
+  "om_io_test_seq = renamed to io_test_seq (the object-model name is gone)",
+  "om_notice_fx = renamed to notice_fx (the object-model name is gone)",
+  "om_notice_fx_listener = renamed to notice_fx_listener (the object-model name is gone)",
+  "om_notice_fx_state_left = renamed to notice_fx_state_left (the object-model name is gone)",
+  "om_notice_fault_fx = renamed to notice_fault_fx (the object-model name is gone)",
+  "om_fx_release_fault = renamed to fx_release_fault (the object-model name is gone)",
+  "window_om_deadlines = renamed to window_sched_deadlines (the object-model name is gone)",
+  "benchmark_om_deadline_count = renamed to benchmark_deadline_count (the object-model name is gone)",
+  "om_handles_live = renamed to handles_live (the object-model name is gone)",
+  "om_handle_targets = renamed to handle_targets (the object-model name is gone)",
+  "om_rec_audit_index = renamed to sched_rec_audit_index (the object-model name is gone)",
+  "life_on_om_benchmark = renamed to life_sequence_benchmark (the object-model name is gone)",
+  "datum/unit_test/om = renamed to /datum/unit_test/engine (the object-model name is gone)",
   "ELAPSED_SINCE = ELAPSED(D, var, clock) on a declared var; a time kept per row is a small /datum record the holder owns (owns_many/owns_one) whose var is STAMPed (code/defines/engine/time_now.dm)",
   "BEFORE = ELAPSED(D, var, clock) < duration: keep the start with STAMP and the length beside it, or use COOLDOWN_* for a rate limit (code/defines/engine/time_now.dm)",
   "LEFT_UNTIL = COOLDOWN_TIMELEFT(D, var) reads the time left on a deadline var (COOLDOWN_TIMELEFT_OWN on the datum's own clock; code/defines/engine/cooldowns.dm)",
-  "EXPIRY_STAMP = STAMP(D, var, clock) records now in a var (code/defines/engine/time_now.dm); a base type stamps with stamp_now(D, name, clock)",
-  "EXPIRY_DECLARE = COOLDOWN_DECLARE(var) for an end time; a start time (a STAMP var) is a plain var, and a base type uses cooldowns()/stamps() names (code/defines/engine/cooldowns.dm)",
-  "EXPIRY_TMP_DECLARE = a plain var/tmp for a stamp; a base type uses stamps() (code/defines/engine/declare/sparse_slots.dm)",
+  "EXPIRY_STAMP = STAMP(D, var, clock) records now in a var (code/defines/engine/time_now.dm); a base type stamps with STATE_SET(D, cooldowns, name, TIME_NOW(clock, D))",
+  "EXPIRY_DECLARE = COOLDOWN_DECLARE(var) for an end time; a start time (a STAMP var) is a plain var, and a base type uses a field of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm)",
+  "EXPIRY_TMP_DECLARE = a plain var/tmp for a stamp; a base type uses a field of the cooldowns lazy state (code/library/atom/states/cooldowns_state.dm)",
   "STATIC_EXPIRY_DECLARE = STATIC_COOLDOWN_DECLARE(var) (code/defines/engine/cooldowns.dm)",
   "EXPIRY_SET = COOLDOWN_START(D, var, delay), or COOLDOWN_START_OWN on the datum's own clock (code/defines/engine/cooldowns.dm)",
   "EXPIRY_EXTEND = COOLDOWN_EXTEND(D, var, delay), or COOLDOWN_EXTEND_OWN (code/defines/engine/cooldowns.dm)",
@@ -1010,22 +1367,26 @@ banned = [
   "EXPIRY_ON_LAPSE = after(owner, delay, PROC_REF(x), key =) armed where the deadline starts, or hold(lasts =) when a stat holds the state (code/engine/time/)",
   "EXPIRY_AT = TIME_NOW(CLOCK_WORLD) for a world-clock \"now\" (add the delay yourself); TIME_NOW(CLOCK_OWN, owner) on a datum's own clock (code/defines/engine/time_now.dm)",
   "EXPIRY_NOW = TIME_NOW(clock, owner), the one clock read (code/defines/engine/time_now.dm)",
-  "STAMP_ELAPSED = ELAPSED(D, var, clock) reads a var stamp; a base type's table stamp is stamp_elapsed(D, name, clock) (code/defines/engine/declare/sparse_slots.dm)",
-  "STAMP_AT = stamp_set(D, name, point) (code/defines/engine/declare/sparse_slots.dm)",
-  "STAMP_POINT = stamp_point(D, name) (code/defines/engine/declare/sparse_slots.dm)",
-  "STAMPED = stamp_has(D, name) (code/defines/engine/declare/sparse_slots.dm)",
-  "STAMP_CLEAR = stamp_clear(D, name) (code/defines/engine/declare/sparse_slots.dm)",
-  "definition_event = the om events (code/datums/om_events/) are deleted: an occurrence is a /datum/notice published with PUBLISH_LEGACY(E, /datum/notice/x, fields...) or an ACTION() notice, heard with on_notice(/datum/notice/x, ...) in CAPABILITIES or observe(source, /datum/notice/x, listener, then(...)); a veto is before_op(GUARD_X, ...) asked with guard() (doc/rewrite/reactions.md section 3)",
-  "entity_handle = ref_token(D) (code/engine/time/handles.dm): the final name of a token (doc/rewrite/proposals/relations.md D21)",
-  "resolve_handle = resolve_token(token) (code/engine/time/handles.dm): the final name (doc/rewrite/proposals/relations.md D21)",
+  "STAMP_ELAPSED = ELAPSED(D, var, clock) reads a var stamp; a base type's stamp is TIME_NOW(clock, D) - STATE_PEEK(D, cooldowns, name) (code/library/atom/states/cooldowns_state.dm)",
+  "STAMP_AT = STATE_SET(D, cooldowns, name, point) (code/library/atom/states/cooldowns_state.dm)",
+  "STAMP_POINT = STATE_PEEK(D, cooldowns, name) (code/library/atom/states/cooldowns_state.dm)",
+  "STAMPED = !isnull(STATE_PEEK(D, cooldowns, name)) (code/library/atom/states/cooldowns_state.dm)",
+  "STAMP_CLEAR = STATE_SET(D, cooldowns, name, 0) (code/library/atom/states/cooldowns_state.dm)",
+  "definition_event = the om events (code/datums/om_events/) are deleted: an occurrence is a /datum/notice published with PUBLISH(E, x, field = v) from a FIXED ACTION(x, fields..., FIXED) or announced by an ACTION() notice, heard with on_notice(/datum/notice/x, ...) in CAPABILITIES or observe(source, /datum/notice/x, listener, then(...)); a veto is before_op(GUARD_X, ...) asked with guard() (doc/rewrite/reactions.md section 3)",
+  "PUBLISH_LEGACY = ACTION(x, fields..., FIXED, notice = /datum/notice/x) and PUBLISH(E, x, field = v), guarded by WANTS(E, /datum/notice/x) on a per-move path (doc/rewrite/final_api.html sections 8 and 10)",
+  "take_notice = notice_take(/datum/notice/x) and notice_publish(), or PUBLISH(E, x, field = v) from an ACTION()",
+  "entity_handle = handle_of(D) (code/engine/refs/slots.dm): a number for a datum, text for a turf or client",
+  "resolve_handle = handle_get(h) (code/engine/refs/slots.dm): takes the number or its text",
+  "ref_token = handle_of(D) (code/engine/refs/slots.dm): the handle is one number now (text only for a turf or client); a table keyed by it is an alist (ALAZYSET, ALAZYACCESS)",
+  "resolve_token = handle_get(h) (code/engine/refs/slots.dm): takes the handle number, or its text from a href",
   "datum/gas_reaction = a gas reaction is a transformation: a type under /transformation/gas with a transformation(medium = MEDIUM_GAS, takes = list(gas(type, moles)), holds = temperature_in(lo, hi)) entry (code/domains/atmos/gasmixtures/reactions.dm)",
   "init_reqs = takes = list(gas(type, moles), ...) and holds = temperature_in(lo, hi) in the transformation() entry",
   "build_min_requirements = the compiled rule reads gas_takes, min_temp and max_temp (code/library/transformations/transformation_entry.dm)",
   "init_gas_reactions = SSair.gas_rules is xform_rules_in(MEDIUM_GAS, REGIME_GAS)",
   "init_factors = factors() on the /transformation/gas type",
   "priority_group = every gas reaction runs in declaration order; a priority = PRIORITY_X in the transformation() entry would order them",
-  "sheet_reagents = a sheet that grinds into reagents is a /transformation/grinding rule: takes = list(stack_term(type, 1)), makes = list(reagent(id, 1), ...) (code/content/helpers/refinery.dm); grinding_sheet_rule_for(type)",
-  "ore_reagents = an ore that grinds into reagents is a /transformation/grinding rule: takes = list(item_term(type, 1)), makes = list(reagent(id, 1), ...) (code/content/helpers/refinery.dm); grinding_ore_rule_for(type)",
+  "sheet_reagents = a sheet that grinds into reagents is a /transformation/grinding rule: takes = list(stack_term(type, 1)), makes = list(reagent(id, 1), ...) (code/content/refinery/grinding.dm); grinding_sheet_rule_for(type)",
+  "ore_reagents = an ore that grinds into reagents is a /transformation/grinding rule: takes = list(item_term(type, 1)), makes = list(reagent(id, 1), ...) (code/content/refinery/grinding.dm); grinding_ore_rule_for(type)",
 
   "datum/decl/fusion_reaction = a fusion reaction is a transformation: a type under /transformation/fusion with a transformation(takes = list(reagent(a, 1), reagent(b, 1)), makes = ..., energy_in = ..., energy_out = ...) entry (code/modules/power/fusion/fusion_reactions.dm)",
   "datum/stack_recipe = a stack recipe is a transformation: a type under /transformation/stack with takes = list(stack_term(STACK_SELF, n)), makes = list(item_term(type, n)) and chosen(...) (code/library/transformations/stack_recipes.dm)",
@@ -1109,8 +1470,8 @@ banned = [
   "can_accept_item = recyclers ask recycle_refusal(O): null or a reason; a conveyed item it does not take goes to divert_item() (doc/rewrite/proposals/admission.md wave 6)",
   "ignore_obstruction = an equip that leaves the covering check out passes authority = a /datum/authority_grant with SKIP_COVERING (skip_authority(), GLOB.authority_dressing) (doc/rewrite/proposals/admission.md wave 6b)",
   "ignore_obstructions = equip_to_slot_if_possible(authority =): GLOB.authority_dressing skips the covering check, null checks everything (doc/rewrite/proposals/admission.md wave 6b)",
-  "dq_equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
-  "dq_equip_item_refusal = the item's own wearer constraints are wearer_constraint_refusal(M, slot, actor) (doc/rewrite/proposals/admission.md wave 6b)",
+  "legacy_equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
+  "equip_item_refusal = the item's own wearer constraints are wearer_constraint_refusal(M, slot, actor) (doc/rewrite/proposals/admission.md wave 6b)",
   "is_alien_whitelisted = alien_whitelist_refusal(C, species): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",
   "is_job_whitelisted = job_whitelist_refusal(M, rank): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",
   "IsJobAvailable = job_join_refusal(rank): the join gates in order, null or the reason that failed (doc/rewrite/proposals/admission.md wave 7, D7)",
@@ -1157,6 +1518,7 @@ banned = [
   "ownership() = owns_one() / owns_many() (on_destroy = DELETE | SPILL | PRIVATE_COPY | CONTAINED, starts =, only_if =), ref_one() / ref_many() and links() in the type's CAPABILITIES block (doc/rewrite/final_api.html section 6); the table proc is gone",
   "relations() = ref_one() / ref_many() (by =, target_key =), links() for a pair and owns_one() / owns_many() for an owned value, in the type's CAPABILITIES block (doc/rewrite/final_api.html section 6); the table proc is gone",
   "update_icon( = draw(datum/look/look) over tracked state: a tracked write redraws by itself (doc/rewrite/final_api.html section 13)",
+  "update_icons( = draw(datum/look/look) over tracked state: a tracked write redraws by itself (doc/rewrite/final_api.html section 13)",
   "DECLARE_APPEARANCE = a draw(datum/look/look) override: look.state(), look.overlay()",
   "APPEARANCE_TEMPLATE = a draw(datum/look/look) override: look.state()",
   "APPEARANCE_LEVEL = a draw(datum/look/look) override: look.state() over a tracked level",
@@ -1282,19 +1644,19 @@ banned = [
   "om_field_written = the stat layer hears tracked writes itself",
   "om_world_dropped = world_wake_dropped()",
   "om_world_tick_of = world_tick_of()",
-  "om_test_ticks = dq_test_ticks(), the unit-test helper (no om_ name is left)",
-  "om_test_wait_for = dq_test_wait_for(), the unit-test helper (no om_ name is left)",
-  "om_test_has_arrived = dq_test_has_arrived(), the unit-test helper (no om_ name is left)",
-  "om_test_all_woken = dq_test_all_woken(), the unit-test helper (no om_ name is left)",
-  "om_wake_test = dq_wake_test(), the unit-test helper (no om_ name is left)",
-  "om_wakes_pending = dq_wakes_pending(), the unit-test helper (no om_ name is left)",
-  "om_settle = dq_settle(), the unit-test helper (no om_ name is left)",
-  "om_wait_for_wake = dq_wait_for_wake(), the unit-test helper (no om_ name is left)",
-  "om_test_global_hit = dq_test_global_hit(), the unit-test helper (no om_ name is left)",
-  "om_cf_global_hit = dq_cf_global_hit(), the unit-test helper (no om_ name is left)",
+  "om_test_ticks = test_ticks(), the unit-test helper (no om_ name is left)",
+  "om_test_wait_for = test_wait_for(), the unit-test helper (no om_ name is left)",
+  "om_test_has_arrived = test_has_arrived(), the unit-test helper (no om_ name is left)",
+  "om_test_all_woken = test_all_woken(), the unit-test helper (no om_ name is left)",
+  "om_wake_test = wake_test(), the unit-test helper (no om_ name is left)",
+  "om_wakes_pending = wakes_pending(), the unit-test helper (no om_ name is left)",
+  "om_settle = settle_ticks(), the unit-test helper (no om_ name is left)",
+  "om_wait_for_wake = wait_for_wake(), the unit-test helper (no om_ name is left)",
+  "om_test_global_hit = test_global_hit(), the unit-test helper (no om_ name is left)",
+  "om_cf_global_hit = cf_global_hit(), the unit-test helper (no om_ name is left)",
   "om_unlink = rel_set(holder, nameof(var), null) on the declared link, link_break() on a sparse one, or slot_release(thing) for a thing that stays in a holder but leaves its slot",
   "om_world_on_change = world_watch_changed(owner, handle, mask, proc, lane)",
-  "om_world_when = world_watch_when(owner, condition, proc, lane)",
+  "om_world_when = sense_gas(owner, PROC_REF(x), mixture, channel, list(levels)) or a sensed() declaration (code/domains/verdigris/sense.dm)",
   "om_world_on_rate = a rule's hold_for is a keyed kernel timer (after(key = \"hold:<i>\")); the Rust rate models have no DM caller",
   "om_world_new_watch = world_watch_new(owner, proc, lane)",
   "om_world_rust_lane = world_rust_lane(lane)",
@@ -1314,7 +1676,7 @@ banned = [
   "EXTEND_INTERACTIONS = op(...) in the subtype CAPABILITIES block; entries accumulate down the type tree",
   "get_interactions = op(...) in the type CAPABILITIES block",
   "declare_interactions = op(...) in the type CAPABILITIES block",
-  "dq_interaction_from_spec = op(...) in the type CAPABILITIES block",
+  "interaction_from_spec = op(...) in the type CAPABILITIES block",
   "run_interaction_entry = the op engine resolves the click before the legacy attackby/attack_hand chain (code/engine/parts/inputs.dm)",
   "DECLARE_EMAG = emag(then(PROC_REF(on_emag))) in the type CAPABILITIES block",
   "DECLARE_EMAG_REPEATABLE = emag(then(PROC_REF(on_emag)), repeatable = TRUE) in the type CAPABILITIES block",
@@ -1396,7 +1758,27 @@ banned = [
   "rerun_ask_on = asks(/datum/prompt/kind, fields = list(...), step = \"name\", answerer = PROC_REF(x)) on the op",
   "topic_rerun_ask = asks(/datum/prompt/kind, fields = list(...), step = \"name\") on the topic op; read the answer with A.step_value(\"name\")",
   "ban_topic_ask = asks(/datum/prompt/kind, fields = list(...), step = \"name\") on the op; repeat a step with repeats = PROC_REF(x)",
+  "gas_level = sensed(id = ..., reading = CH_GAS_*, bands = list(...), changed = PROC_REF(x)) (code/domains/verdigris/sense.dm); the handler sets the holder's var from the band",
+  "gas_level_rearm_all = sensed_rearm_all() (code/domains/verdigris/sense.dm)",
+  "WATCH_GAS = declare sensed(reading = CH_GAS_*, ...) on the holder (code/domains/verdigris/sense.dm); watched() reads heat, lum and charge only",
+  "gas_level_read = gas_reading() (code/domains/atmos/gas_reading.dm)",
+  "COND_BANDS = sense_gas() for a cell you pick as you go, or a sensed() declaration (code/domains/verdigris/sense.dm); a band is how many levels a value is at or over",
+  "world_watch_when = sense_gas(owner, PROC_REF(x), mixture, channel, list(levels)) for a cell you pick as you go, or a sensed() declaration (code/domains/verdigris/sense.dm); the handler is x(band, was)",
+  "COND_ABOVE = a level of sense_gas() or sensed(); a band is how many levels a value is at or over",
+  "COND_BELOW = a level of sense_gas() or sensed(); a band is how many levels a value is at or over",
+  "COND_ABOVE_H = sense_gas(..., hysteresis = h)",
+  "COND_BELOW_H = sense_gas(..., hysteresis = h)",
+  "COND_ABOVE_EDGES = a level of sense_gas(); every band change is heard",
+  "COND_BAND = sense_gas() with the levels",
+  "COND_DIFFERENCE = sense each side with sense_gas() and compare in the handler",
+  "heat_watch_threshold = sense_heat(owner, PROC_REF(x), atom, list(level)) (code/domains/heat/heat_sense.dm); the handler is x(band, was)",
+  "heat_watch_band = sense_heat(owner, PROC_REF(x), atom, list(levels)) (code/domains/heat/heat_sense.dm)",
+  "heat_watch_set = sense_heat(owner, PROC_REF(x), atom, list(levels)) (code/domains/heat/heat_sense.dm); a crossing is a band change",
+  "watched_strict_levels = a strict level is a flag of sensed() (limits_from / strict), compared in Rust; DM never nudges a level (code/domains/verdigris/sense.dm)",
+  "GAS_WATCH_LEVELS_MAX = gone with the merged gas band watch; sensed() registers each reader's own levels (code/domains/verdigris/sense.dm)",
   "om_after = after(owner, delay, PROC_REF(handler), with = list(args)) (code/engine/time/after.dm)",
+  "om_changed = state is tracked setters and generated reads; watch it with on_change(nameof(v), ...)",
+  "om_raise_change = a write publishes through its tracked var; a key that is not one var is PUBLISH_CHANGE(E, key)",
   "om_after_realtime = after(null, delay, GLOBAL_PROC_REF(handler), clock = CLOCK_WORLD, with = list(args))",
   "grant_hold = grant(holder, capability, source) for a capability, ability or verb; hold(E, STAT_X, 1, source, key = K) for a keyed set",
   "grant_release = revoke(holder, capability, source); release(E, STAT_X, source, K) for a keyed set",
@@ -1850,21 +2232,32 @@ banned = [
   "factors_equal = hold_tables_end() reports which stats moved",
   "factor_dep = a derived read of a stat var is nameof(stat) like any tracked var",
   "derived_factors_recomputed = a factor stat publishes like any stat var",
-  "RULE_REPLACES_INTEGRITY_BREAK = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/game/atom/atom_defense.dm)",
-  "RULE_REPLACES_INTEGRITY_DESTRUCTION = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/game/atom/atom_defense.dm)",
-  "RULES_REPLACE = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/game/atom/atom_defense.dm)",
-  "dq_rules_binding_replacing = the break/destroy default is native and binds nothing; take_damage() has one path (code/game/atom/atom_defense.dm)",
-  "dq_rules_replace_flags = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/game/atom/atom_defense.dm)",
-  "dq_rules_settle = no rule watches integrity: take_damage() runs settle_integrity_crossings() natively (code/game/atom/atom_defense.dm)",
+  "RULE_REPLACES_INTEGRITY_BREAK = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/domains/damage/atom_defense.dm)",
+  "RULE_REPLACES_INTEGRITY_DESTRUCTION = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/domains/damage/atom_defense.dm)",
+  "RULES_REPLACE = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/domains/damage/atom_defense.dm)",
+  "rules_binding_replacing = the break/destroy default is native and binds nothing; take_damage() has one path (code/domains/damage/atom_defense.dm)",
+  "rules_replace_flags = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/domains/damage/atom_defense.dm)",
+  "rules_settle = no rule watches integrity: take_damage() runs settle_integrity_crossings() natively (code/domains/damage/atom_defense.dm)",
   "integrity_breaks = breaking at integrity_failure is settle_integrity_crossings() in take_damage(), not a rule",
   "integrity_destroyed = destruction at zero is settle_integrity_crossings() in take_damage(), not a rule",
-  "damage_flavour = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
-  "rule_enter_damage_band = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
-  "rule_leave_damage_band = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "damage_flavour = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "rule_enter_damage_band = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "rule_leave_damage_band = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "ui_named_dispatch = a window button is an op with a ui_act() binding: op(key, ui_act(key, arg(...)), needs(...), then(...)) (code/engine/parts/inputs.dm)",
+  "ui_action_key = a window button is an op with a ui_act() binding; its name is the binding's, matched as written",
+  "ui_logged_actions = a window button is an op; an op is logged by its own run (act_log())",
+  "act_modal_open = a modal opens through the host's op bound to \"modal:<id>\" (asks(..., inline))",
+  "act_modal_answer = the engine window action modal_answer: tgui_modal_window_answer(host, user, id, answer)",
+  "act_modal_close = the engine window action modal_close: tgui_modal_window_close(host)",
+  "tgui_fallback = no client sends a fallback message: a window that cannot render shows its error screen (ReloadBoundary)",
+  "tgui_static_data = a window's rarely changing data is the output ui_static_data(datum/act/eval/A); its reads resend it (doc/rewrite/proposals/ui_static_data.md)",
 ]
 
 # Generated scaffolding is derived build output; source dependencies remain checked.
 [lint.engine_layering]
+exempt_prefixes = ["code/engine/_generated/"]
+
+[lint.library_layering]
 exempt_prefixes = ["code/engine/_generated/"]
 
 [lint.requirement_bool]
@@ -1964,23 +2357,30 @@ retired_macros = [
 # get_compound_icon() turns the root appearance it hands to get_flat_icon(); that appearance is never an overlay.
 exempt_files = ["code/library/helpers/icons/flatten.dm"]
 
+# (D1 step 8: code/engine/time/ and code/engine/parts/run.dm are no longer exempt. A scheduler record names its owner, and the queues, rings and cross-entity lists name records and entities, by handle;
+# the entity owns its record (sched_rec) and the record owns its pipeline frames; the pending op borrows its act and holds no reference to the caller's result.)
 [lint.stored_refs]
-exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/", "code/tests/", "code/engine/refs/", "code/engine/time/", "code/library/ownership/", "code/datums/om/", "code/library/lifecycle/", "code/world/systems/garbage.dm", "code/content/admin/view_variables/reference_tracking.dm", "code/engine/_generated/", "code/engine/change/", "code/engine/lifeforms/", "code/engine/stats/", "code/world/kernel/", "code/world/kernel/measure/"] # (and the kernel loop and its meter) # change delivery, lifeform and stat machinery: engine tables (relations proposal section 4)
-exempt_files = ["code/defines/host/tgs.dm", "code/content/datums/registries.dm", "code/world/kernel/membership.dm", "code/domains/verdigris/entities.dm", "code/engine/declare/link_state.dm", "code/engine/actions/change.dm", "code/engine/actions/every.dm", "code/engine/actions/notices.dm", "code/engine/actions/reactions.dm", "code/engine/kernel/jobs.dm", "code/engine/io/jobs.dm", "code/engine/state/pool.dm", "code/engine/state/serializer.dm", "code/engine/present/type_verbs.dm", "code/engine/declare/capability_tables.dm", "code/engine/present/native_ends.dm", "code/engine/kernel/requests.dm", "code/engine/kernel/inbox.dm", "code/engine/kernel/sequence.dm", "code/engine/parts/run.dm", "code/engine/parts/resource.dm", "code/engine/declare/activation.dm", "code/engine/actions/hooks.dm", "code/engine/hooks/native_watch.dm"] # (run-state records the kernel sweeps: requests, input events, pending ops, reservations, activations, hooks, native watches; relations proposal section 7) the registry/membership/relation storage, and the kernel's own queues and tables (relations proposal section 4: engine tables are exempt by path and covered by dq_gc_sweep and the hard-delete counter)
+exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/", "code/tests/", "code/content/admin/view_variables/reference_tracking.dm", "code/engine/_generated/"] # (and the kernel loop and its meter) # change delivery, lifeform and stat machinery: engine tables (relations proposal section 4)
+exempt_files = ["code/defines/host/tgs.dm", "code/world/kernel/membership.dm", "code/engine/refs/slots.dm", "code/content/registries/registries.dm", "code/domains/verdigris/entities.dm"] # (run-state records the kernel sweeps: requests, input events, pending ops, reservations, activations, hooks, native watches; relations proposal section 7) the registry/membership/relation storage, and the kernel's own queues and tables (relations proposal section 4: engine tables are exempt by path and covered by gc_sweep and the hard-delete counter)
 [lint.stored_refs.lists]
 # /datum/gear_tweak: a loadout tweak is a stateless flyweight (a colour, a name prompt): a reference to one names behaviour, not a world entity.
-exempt_types = ["/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter"]
+# Engine records and singletons that are never qdel()ed (reviewed): /datum/authority_grant (a skip-authority token; the two globals hold constants), /datum/containment_slot_factory and /datum/transfer_outputs (one lazy singleton each), /datum/serial (one counter per SERIAL_DEF kind). code/engine/refs/slots.dm is the handle table itself: it names a datum strongly until the destroy transaction has released its slot. /datum/activation (a grant's record, dropped by activation_end(); its holder is a slot), /datum/cap_data (an activation's typed data, dropped with it), /datum/entry_engine (one flyweight per entry kind), /datum/link_watcher (the one holds_while listener), /datum/capability_runtime (a holder's capability bits, removed by its lifecycle cleanup).
+# Flyweight definitions built once from their types and kept for the round, never qdel()ed (an abstract or empty instance is spent at once, before it is indexed): /datum/affliction_trigger (the cause index), /datum/property_provider (a property registry's providers), /datum/contract_opportunity_rule (the contracts system's rules). A reference to one cannot pin a deleted object.
+exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_scope", "/datum/every_hop_watch", "/datum/rx_table", "/datum/notice", "/datum/destroy_batch", "/datum/urgent_request", "/datum/system_stats", "/datum/stat_record", "/datum/authority_grant", "/datum/containment_slot_factory", "/datum/transfer_outputs", "/datum/serial", "/datum/activation", "/datum/cap_data", "/datum/entry_engine", "/datum/link_watcher", "/datum/capability_runtime", "/datum/affliction_trigger", "/datum/property_provider", "/datum/contract_opportunity_rule", "/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter", "/datum/work_plan", "/datum/qdel_item", "/datum/state_schema"]
 # Reviewed non-entity and singleton types (a reference to one cannot pin a deleted world entity; none is ever qdel()led, grep qdel across code/):
 # /datum/gas_mixture: an opaque handle to the native arena (meter::watched_air, the air system's mix caches).
 # /datum/counter: a diagnostic count (code/engine/state/counter.dm) holds one number and no reference.
+# /datum/work_plan (a pipeline's compiled stage plan, built once per plan key), /datum/state_schema (a type's serializer schema, built from the first instance) and /datum/qdel_item
+# (the per-type qdel statistics, SSgarbage.items) are flyweights or counters kept for the round: none is ever qdel()led, and none holds a world entity.
 # /datum/debugger, /datum/tracy: tooling singletons behind the Debugger and Tracy globals. /datum/admins, /datum/persistent_client: per-player records held for the process
 # lifetime (client::holder, client::persistent_client, admin_datums). /datum/player_tips: the stateless tip picker. /datum/announcement: message flyweights
 # (priority_announcement, command_announcement). /mob/dview, /mob/proccall_handler: the single dview and admin proc-call helper mobs behind their globals.
 # /datum/look (the shared look_builder), /datum/dispatch_context (dispatch_context_now), /datum/materialize_batch (active_batch): per-call records held by one global or system var for the call.
 # Holder types whose instances live for one call or one resolution and are dropped with it (relations proposal D8, reviewed per type):
 # one emitted event (code/engine/declare/definition_types.dm), a draw's look builder (one draw), one SQL request and its answer rows (code/engine/io/db.dm),
-# a relation edge (engine relation storage, ended with its relation; covered by dq_gc_sweep), a materialize frame (open only while one load initializes, code/world/systems/atoms_batch.dm), a reservation (lives until its op ends; the subtypes outside code/engine/parts/resource.dm too), one dispatch's context (code/library/capabilities/dispatch.dm), op candidates, the resolution record, op sources and provider rows (code/engine/parts/resolve.dm, provider.dm), examine rows
+# a relation edge (engine relation storage, ended with its relation; covered by gc_sweep), a materialize frame (open only while one load initializes, code/world/systems/atoms_batch.dm), a reservation (lives until its op ends; the subtypes outside code/engine/parts/resource.dm too), one dispatch's context (code/library/capabilities/dispatch.dm), op candidates, the resolution record, op sources and provider rows (code/engine/parts/resolve.dm, provider.dm), examine rows
 # (code/engine/present/examine.dm), constructor arguments (code/engine/lifeforms/params.dm), one serializer run's context (code/engine/state/serializer.dm).
+# /datum/destroy_batch is the record of one batched destroy (code/library/lifecycle/batch.dm): it is made for the call, holds the doomed set while the transactions run, and is dropped with the call; the global that names it is nulled when the batch ends. /datum/stat_record is the per-entity stat record, never deleted by itself. /datum/urgent_request (a kernel request, dropped when it runs or its member is deleted; the member is a slot) and /datum/system_stats (the meter's per-system accumulators) are kernel records. code/world/kernel/membership.dm is the registry membership store: it keys its tables by member until the member leaves (the destroy transaction's member_teardown()).
 # A system's hot work queues ("type::var"), reviewed per var (relations proposal wave 2): each entry is drained within a tick or two and
 # the drain skips a deleted member (QDELETED), so a queue never pins a deleted object past its next drain. A declared relation here would
 # add a reverse-index write to every enqueue (thousands per tick for lighting).
@@ -1988,9 +2388,15 @@ exempt_types = ["/datum/system", "/datum/shared_cache", "/datum/controller", "/d
 # after_init_pending / after_init_loose: instances awaiting after_init(); the first drops each when its Initialize() returns, the flush skips QDELETED. sectors_to_initialize: one-shot boot queue, nulled once drained.
 # Registries of never-deleted records or data: system-owned records removed explicitly (contracts identities/rules/windows, proximity cells/eyes), gas-mixture and asset-cache items, tgui asset generations (kept for the process lifetime),
 # wiki spoiler entries (type paths), virusDB / archive_diseases (disease records and copies), department_accounts, mob_chunks, belly overlay asset items, construction frame flyweights, signal and reagent `data` payload lists, asset/simple::assets.
-# Hot reverse indexes where a declared relation would add a write per change: /datum::open_tguis (every ui open and close) and /datum/lighting_corner::affecting (every light update); both are cleared by their owner's own teardown.
-work_queues = ["/datum/system/lighting::sources_queue", "/datum/system/radiation::dirty_turfs", "/datum/system/atoms::after_init_pending", "/datum/system/atoms::after_init_loose", "/datum/system/shuttles::sectors_to_initialize", "/datum/system/air::planetary", "/datum/system/assets::cache", "/datum/system/tgui::asset_generations", "/datum/system/internal_wiki::spoiler_entries", "/datum/system/contracts::subject_identities", "/datum/system/contracts::opportunity_rules", "/datum/system/contracts::opportunity_windows", "/datum/system/proximity::cells", "/datum/system/proximity::eyes", "/datum/controller/global_vars::virusDB", "/datum/controller/global_vars::department_accounts", "/datum/controller/global_vars::archive_diseases", "/datum/controller/global_vars::mob_chunks", "/datum/controller/global_vars::dq_belly_overlay_aci_by_name", "/datum/controller/global_vars::construction_frame_wall", "/datum/controller/global_vars::construction_frame_floor", "/datum/signal::data", "/datum/reagent::data", "/datum/asset/simple::assets", "/datum::open_tguis", "/datum/lighting_corner::affecting"] # each pinned by relations_work_queue_* (enqueue, delete, drain)
-transient_types = ["/datum/look", "/datum/io/sql", "/datum/relation_edge", "/datum/materialize_batch", "/datum/reservation", "/datum/dispatch_context", "/datum/op_cand", "/datum/op_resolution", "/datum/op_src", "/datum/prov", "/datum/present_row", "/datum/make_args", "/datum/state_context", "/datum/centry"] # /datum/centry: compiled once from the declarations and never deleted; its item is an entry or capability definition (both exempt types), so the var cannot pin a deleted object
+# Hot reverse indexes where a declared relation would add a write per change: /datum::open_tguis (every ui open and close), cleared by its owner's own teardown.
+# The lifeform machinery's per-call records (code/engine/lifeforms/), reviewed per var. Each is bounded by one call: make_pending and derives_running within one make() /
+# one derives() compute, param_early_done / param_given / param_drop_pending / init_discard_pending / setup_pending / roll_rollers while one instance runs its Initialize()
+# (ending_announce(), lifetimes.dm, also drops the instance if it is deleted mid-init), ending_causes between a caused ending and the qdel() right after it. None outlives
+# the call that fills it. The lifeform indexes that last as long as an instance (adjacency_members, lives_in, lives_scope_of, radio_listen_*, lifeform_index::filed) hold slots,
+# not references, so they are not listed.
+work_queues = ["/datum/controller/global_vars::atom_initializing", "/datum/controller/global_vars::atoms_init_outer", "/datum/controller/global_vars::refresh_running", "/datum/controller/global_vars::refresh_applying", "/datum/controller/global_vars::refresh_queue_at", "/datum/controller/global_vars::refresh_push_queue", "/datum/controller/global_vars::look_effects_due", "/datum/rx_state::containment_successor", "/datum/controller/global_vars::derives_running", "/::init_discard_pending", "/::ending_causes", "/datum/controller/global_vars::make_pending", "/::param_given", "/::param_early_done", "/::param_drop_pending", "/datum/controller/global_vars::roll_rollers", "/::setup_pending", "/datum/system/lighting::sources_queue", "/datum/system/radiation::dirty_turfs", "/datum/system/atoms::after_init_pending", "/datum/system/atoms::after_init_loose", "/datum/system/shuttles::sectors_to_initialize", "/datum/system/air::planetary", "/datum/system/assets::cache", "/datum/system/tgui::asset_generations", "/datum/system/internal_wiki::spoiler_entries", "/datum/system/contracts::subject_identities", "/datum/system/contracts::opportunity_rules", "/datum/system/contracts::opportunity_windows", "/datum/system/proximity::cells", "/datum/system/proximity::eyes", "/datum/controller/global_vars::virusDB", "/datum/controller/global_vars::department_accounts", "/datum/controller/global_vars::archive_diseases", "/datum/controller/global_vars::mob_chunks", "/datum/controller/global_vars::belly_overlay_aci_by_name", "/datum/controller/global_vars::construction_frame_wall", "/datum/controller/global_vars::construction_frame_floor", "/datum/signal::data", "/datum/reagent::data", "/datum/asset/simple::assets", "/datum::open_tguis"] # each pinned by relations_work_queue_* (enqueue, delete, drain)
+# /datum/input_event (and its subtypes): one input a client sent. Its lifetime is bounded by the inbox (INPUT_CLIENT_MAX queued per client, INPUT_MAX_WAIT_* before it is dropped as too late); it is never stored by a long-lived holder, is never slotted, and the actor and target it borrows are checked when it resolves (gate(): a deleted one ends the event, input_event_deleted_actor_is_dropped).
+transient_types = ["/datum/destroy_batch", "/datum/input_event", "/datum/look", "/datum/io/sql", "/datum/materialize_batch", "/datum/turf_placement", "/datum/reservation", "/datum/dispatch_context", "/datum/op_cand", "/datum/op_resolution", "/datum/op_src", "/datum/prov", "/datum/present_row", "/datum/make_args", "/datum/state_context", "/datum/centry"] # /datum/centry: compiled once from the declarations and never deleted; its item is an entry or capability definition (both exempt types), so the var cannot pin a deleted object
 
 # rel_write_undeclared (tools/analyze/src/lints/rel_write_undeclared.rs; doc/rewrite/proposals/relations.md D1): a hard ban. Generated scaffolding is derived output.
 [lint.rel_write_undeclared]
@@ -2037,6 +2443,11 @@ exempt_prefixes = ["code/engine/refs/weak.dm", "code/engine/_generated/", "code/
 exempt_prefixes = ["code/engine/_generated/"]
 
 # entity_ids (tools/analyze/src/lints/entity_ids.rs; doc/rewrite/proposals/relations.md D9, "One handle"): ad-hoc entity ids, counters minted as
-# ids and REF() text list keys; ref_token() is the one handle. The engine implements the handles and keeps ordering serials; tests and generated output are exempt.
+# ids and REF() text list keys; handle_of() is the one handle. The engine implements the handles and keeps ordering serials; tests and generated output are exempt.
 [lint.entity_ids]
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/", "code/tests/", "code/engine/"]
+
+# utf8 (tools/ci/check_utf8.py): tracked text source must be valid UTF-8. A fixture that carries invalid bytes on purpose is listed here.
+[lint.utf8]
+exempt_files = []
+exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]

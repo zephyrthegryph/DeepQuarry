@@ -213,6 +213,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	/// Tests: the RUNLEVEL_* bit to judge the run levels by instead of the live one.
 	var/test_runlevel
 
+CAPABILITIES(/datum/work_item/sequence)
+	ref_one(nameof(frame), /datum/seq_frame) // a pooled frame: it lives as long as the pool, so the borrow is bounded
+
 /datum/work_item/sequence/New(datum/sequence/seq)
 	def = seq
 	..("run_member", seq.interval, null, seq.type, KERNEL_PHASE_P, null, 0, seq.lane, FALSE, seq.clock)
@@ -300,7 +303,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	if(!F)
 		F = take(seq.frame_type)
 		F.seq = seq
-		frame = F
+		rel_set(src, nameof(frame), F)
 	var/hooks = seq.frame_hooks
 	var/world_clock = clock == CLOCK_WORLD
 	var/lag_floor = max(interval, world.tick_lag)
@@ -320,8 +323,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 						prev = at - lag_floor
 					state.last_at = at
 					if(at > prev)
+						var/member_started = TICK_USAGE
 						seq.run_member(M, at - prev, F)
 						member_runs++
+						var/member_ms = TICK_USAGE_TO_MS(member_started)
+						if(member_ms >= KM_SLOW_CALL_MS)
+							km_slow_call(M, "sequence [seq.type]: one member's turn", member_ms) // a turn this long is named: the ledger row only says which sequence
 		if(i - 1 > length(members_list) || members_list[i - 1] != M)
 			i--
 			target = min(target, length(members_list))
@@ -348,7 +355,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	if(!F)
 		F = take(def.frame_type)
 		F.seq = def
-		frame = F
+		rel_set(src, nameof(frame), F)
 	def.run_member(member, dt, F)
 	if(def.frame_hooks)
 		F.reset()
@@ -627,8 +634,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	if(!state)
 		return FALSE
 	seq_drop(E, state)
-	if(E.om_rec)
-		entity_recompute_listen(E.om_rec)
+	if(E.sched_rec)
+		entity_recompute_listen(E.sched_rec)
 	return TRUE
 
 /// The state's end: memberships left, rewakes cancelled, the slot emptied.
@@ -861,7 +868,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 
 /// The time rewakes are reckoned in: the member's own timer clock (what its after() timers run on).
 /proc/seq_rewake_now(datum/E)
-	return E.om_rec ? E.om_rec.sched.now() : time_scheduler().now()
+	return E.sched_rec ? E.sched_rec.sched.now() : time_scheduler().now()
 
 /// Arms step `S`'s rewake on `E` (it fell asleep). Each step keeps a due time on the member's state; the member has one
 /// timer, for the soonest (a TIMER relation keyed by entity and sequence), on its own clock. Falling asleep again moves

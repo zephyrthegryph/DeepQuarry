@@ -38,7 +38,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 /datum/state_codec/child/encode(datum/owner, var_name, value, datum/state_context/ctx)
 	if(isnull(value))
 		return null
-	var/value_handle = isdatum(value) && ctx.ids && ref_token(value)
+	var/value_handle = isdatum(value) && ctx.ids && handle_of(value)
 	if(!value_handle || !(value_handle in ctx.ids))
 		ctx.refuse("[owner.type].[var_name] refers to [value] outside the subtree")
 		return null
@@ -58,11 +58,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 	var/kind = entry?[OWNE_KIND]
 	if(!kind)
 		var/datum/V = value
-		if(isdatum(V) && V.own_holder_ref == own_key(D))
+		if(isdatum(V) && V.own_holder_ref == SLOT(D))
 			kind = OWNK_OWN
 		else if(islist(value))
 			for(var/datum/member in value)
-				if(member.own_holder_ref == own_key(D))
+				if(member.own_holder_ref == SLOT(D))
 					kind = OWNK_OWN
 				break
 	switch(kind)
@@ -158,7 +158,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 	var/list/targets = islist(value) ? value : list(value)
 	var/list/out = list()
 	for(var/datum/target as anything in targets)
-		var/target_handle = ctx.ids && ref_token(target)
+		var/target_handle = ctx.ids && handle_of(target)
 		if(target_handle && (target_handle in ctx.ids))
 			out += list(list(STATE_WRAP_CHILD = ctx.ids[target_handle]))
 	if(!length(out))

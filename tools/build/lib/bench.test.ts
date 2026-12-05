@@ -5,6 +5,7 @@ import { describe, expect, test, afterEach } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   acquireBenchExclusiveLock,
   benchRunsDir,
@@ -15,13 +16,14 @@ import {
   formatComparison,
   gateFor,
   loadSimilar,
+  masterRef,
   statsOf,
   BENCH_RUNS_DIR,
   type BenchRun,
   type LoadContext,
 } from './bench';
 
-const ENV_KEYS = ['DQ_BENCH_STORE', 'DQ_BENCH_EXCLUSIVE_LOCK', 'DQ_DD_SLOT_BASE'] as const;
+const ENV_KEYS = ['BENCH_STORE', 'BENCH_EXCLUSIVE_LOCK', 'DD_SLOT_BASE'] as const;
 const savedEnv: Record<string, string | undefined> = {};
 for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
 
@@ -33,23 +35,23 @@ afterEach(() => {
 });
 
 describe('shared store resolution', () => {
-  test('falls back to the local per-worktree dir when DQ_BENCH_STORE is unset', () => {
-    delete process.env.DQ_BENCH_STORE;
+  test('falls back to the local per-worktree dir when BENCH_STORE is unset', () => {
+    delete process.env.BENCH_STORE;
     expect(benchStoreDir()).toBeNull();
     expect(benchRunsDir()).toBe(BENCH_RUNS_DIR);
   });
 
-  test('DQ_BENCH_STORE redirects runs/, the exclusive lock and the dd-slot base', () => {
-    process.env.DQ_BENCH_STORE = '/shared/.dq-bench';
-    expect(benchRunsDir()).toBe(path.join('/shared/.dq-bench', 'runs'));
-    expect(benchExclusiveLockDir()).toBe(path.join('/shared/.dq-bench', '.dq-bench-exclusive'));
-    expect(ddSlotBaseDir()).toBe(path.join('/shared', '.dq-dd-slot-'));
+  test('BENCH_STORE redirects runs/, the exclusive lock and the dd-slot base', () => {
+    process.env.BENCH_STORE = '/shared/.bench';
+    expect(benchRunsDir()).toBe(path.join('/shared/.bench', 'runs'));
+    expect(benchExclusiveLockDir()).toBe(path.join('/shared/.bench', '.bench-exclusive'));
+    expect(ddSlotBaseDir()).toBe(path.join('/shared', '.dd-slot-'));
   });
 
   test('explicit overrides win over the derived defaults', () => {
-    process.env.DQ_BENCH_STORE = '/shared/.dq-bench';
-    process.env.DQ_BENCH_EXCLUSIVE_LOCK = '/other/lock';
-    process.env.DQ_DD_SLOT_BASE = '/other/slot-';
+    process.env.BENCH_STORE = '/shared/.bench';
+    process.env.BENCH_EXCLUSIVE_LOCK = '/other/lock';
+    process.env.DD_SLOT_BASE = '/other/slot-';
     expect(benchExclusiveLockDir()).toBe('/other/lock');
     expect(ddSlotBaseDir()).toBe('/other/slot-');
   });
@@ -248,6 +250,23 @@ describe('bench-compare gates', () => {
     expect(rows.find((r) => r.metric === 'system.machines.p99_ms')?.gate).toBeUndefined();
   });
 
+  test('idle p99 rising over a quarter and 8 points, or one more overrun, is a gated regression', () => {
+    const base = run({ server_phases: { idle_tick_p99: timing([40], '%'), idle_overruns: timing([2], 'ticks') } });
+    const head = run({ server_phases: { idle_tick_p99: timing([60], '%'), idle_overruns: timing([5], 'ticks') } });
+    const rows = compareRuns(base, head, 5);
+    expect(rows.find((r) => r.metric === 'idle_tick_p99')?.gate).toContain('idle_tick_p99');
+    expect(rows.find((r) => r.metric === 'idle_overruns')?.verdict).toBe('regression');
+    expect(rows.find((r) => r.metric === 'idle_overruns')?.gate).toContain('idle_overruns');
+  });
+
+  test('idle p99 moving by machine jitter or overruns by one is not gated', () => {
+    const base = run({ server_phases: { idle_tick_p99: timing([40], '%'), idle_overruns: timing([2], 'ticks') } });
+    const head = run({ server_phases: { idle_tick_p99: timing([46], '%'), idle_overruns: timing([3], 'ticks') } });
+    const rows = compareRuns(base, head, 5);
+    expect(rows.find((r) => r.metric === 'idle_tick_p99')?.gate).toBeUndefined();
+    expect(rows.find((r) => r.metric === 'idle_overruns')?.gate).toBeUndefined();
+  });
+
   test('a gated timing metric under dissimilar load is not comparable, not a regression', () => {
     const base = run({ idle: { input_p99: timing([1]) } }, quiet);
     const head = run({ idle: { input_p99: timing([50]) } }, busy);
@@ -263,7 +282,7 @@ describe('bench-compare gates', () => {
 
 describe('acquireBenchExclusiveLock', () => {
   // Regression test for a real deadlock found by actually running
-  // bench-baseline end-to-end: when DQ_BENCH_STORE's directory doesn't exist
+  // bench-baseline end-to-end: when BENCH_STORE's directory doesn't exist
   // yet (a fresh machine/store), the first fs.mkdirSync(lockDir) attempt used
   // to throw ENOENT (missing parent), which looked exactly like "someone else
   // holds the lock" (readIntFile() on the nonexistent pid/started files
@@ -271,8 +290,8 @@ describe('acquireBenchExclusiveLock', () => {
   // directory that never existed and immediately retried -- forever, never
   // creating the lock or the parent directory.
   test('creates its parent directory instead of looping forever when the store is missing', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-bench-lock-test-'));
-    process.env.DQ_BENCH_STORE = path.join(tmp, 'does', 'not', 'exist', 'yet');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-lock-test-'));
+    process.env.BENCH_STORE = path.join(tmp, 'does', 'not', 'exist', 'yet');
     try {
       expect(fs.existsSync(benchExclusiveLockDir())).toBe(false);
       const lock = await acquireBenchExclusiveLock();
@@ -285,8 +304,8 @@ describe('acquireBenchExclusiveLock', () => {
   });
 
   test('a second acquire waits for the first to release', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-bench-lock-test-'));
-    process.env.DQ_BENCH_STORE = tmp;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-lock-test-'));
+    process.env.BENCH_STORE = tmp;
     try {
       const first = await acquireBenchExclusiveLock();
       let secondAcquired = false;
@@ -303,5 +322,30 @@ describe('acquireBenchExclusiveLock', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('masterRef', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  function repo(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'masterref-'));
+    const run = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir });
+    run('init', '-q', '-b', 'master');
+    run('commit', '-q', '--allow-empty', '-m', 'one');
+    return dir;
+  }
+
+  test('a repo with only a local master measures against it', () => {
+    process.chdir(repo());
+    expect(masterRef()).toBe('master');
+  });
+
+  test('origin/master wins over a stale local master', () => {
+    const dir = repo();
+    spawnSync('git', ['update-ref', 'refs/remotes/origin/master', 'HEAD'], { cwd: dir });
+    process.chdir(dir);
+    expect(masterRef()).toBe('origin/master');
   });
 });

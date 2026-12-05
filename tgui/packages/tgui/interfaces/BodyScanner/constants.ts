@@ -6,7 +6,14 @@ export const stats: string[][] = [
   ['bad', 'DEAD'],
 ];
 
-export const abnormalities: (string | ((occupant: occupant) => string))[][] = [
+/** One abnormality line: the occupant flag that shows it, its colour, its text. */
+export type Abnormality = [
+  keyof occupant,
+  'bad' | 'average',
+  (occupant: occupant) => string,
+];
+
+export const abnormalities: Abnormality[] = [
   [
     'hasBorer',
     'bad',
@@ -86,7 +93,7 @@ export const BAND_INFO: Record<DamageBand, { label: string; color: string }> = {
 
 // Severity rank — higher = worse. Used by the occupant card to pick the
 // worse of (overall health, worst scanner finding) when escalating the
-// Condition row. Mirrors the DM-side _dq_band_rank helper.
+// Condition row. Mirrors the DM-side _band_rank helper.
 export const BAND_RANK: Record<DamageBand, number> = {
   uninjured: 0,
   minor: 1,

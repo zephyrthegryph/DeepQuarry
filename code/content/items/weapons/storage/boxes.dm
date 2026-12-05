@@ -27,7 +27,7 @@
 	item_state = "syringe_kit"
 	var/foldable = /obj/item/stack/material/cardboard	// BubbleWrap - if set, can be folded (when empty) into a sheet of cardboard
 	var/trash = null  // if set, can be crushed into a trash item when empty
-	max_storage_space = INVENTORY_BOX_SPACE
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BOX
 	resistance_flags = FLAMMABLE
 
@@ -71,7 +71,6 @@ CAPABILITIES(/obj/item/storage/box)
 /// Only in combat mode, and with things inside: the box is crushed and its contents spill.
 /obj/item/storage/box/proc/crush_it(datum/act/op/A)
 	var/mob/user = A.actor
-	make_contents_real()
 	act_message(user, src, MSG_SELF(span_danger("You crush %T%, spilling its contents everywhere!")), MSG_OTHERS(span_danger("%U% crushes %T%, spilling its contents everywhere!")))
 	spill()
 	make_trash(user)
@@ -135,18 +134,6 @@ CAPABILITIES(/obj/item/storage/box)
 	desc = "This box contains masks of sterility."
 	icon_state = "sterile"
 	starts_with = list(/obj/item/clothing/mask/surgical = 7)
-
-/obj/item/storage/box/masks/white
-	name = "box of sterile masks"
-	desc = "This box contains masks of sterility."
-	icon_state = "sterile"
-	starts_with = list(/obj/item/clothing/mask/surgical/white = 7)
-
-/obj/item/storage/box/masks/dust
-	name = "box of dust masks"
-	desc = "This box contains dust masks. Breathe easy."
-	icon_state = "sterile"
-	starts_with = list(/obj/item/clothing/mask/surgical/dust = 7)
 
 /obj/item/storage/box/syringes
 	name = "box of syringes"
@@ -294,15 +281,6 @@ CAPABILITIES(/obj/item/storage/box/frags_half_box)
 		/obj/item/implantpad
 	)
 
-/obj/item/storage/box/camerabug
-	name = "mobile camera pod box"
-	desc = "A box containing some mobile camera pods."
-	icon_state = "pda"
-	starts_with = list(
-		/obj/item/camerabug = 6,
-		/obj/item/bug_monitor
-	)
-
 /obj/item/storage/box/rxglasses
 	name = "box of prescription glasses"
 	desc = "This box contains nerd glasses."
@@ -335,7 +313,7 @@ CAPABILITIES(/obj/item/storage/box/frags_half_box)
 	name = "box of bread buns"
 	desc = "Freshly baked at some point in the past few months."
 	icon_state = "bun_box"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 	starts_with = list(/obj/item/reagent_containers/food/snacks/bun = 12)
 
 /obj/item/storage/box/monkeycubes
@@ -431,12 +409,6 @@ CAPABILITIES(/obj/item/storage/box/monkeycubes/pets)
 	icon_state = "handcuff"
 	starts_with = list(/obj/item/handcuffs = 7)
 
-/obj/item/storage/box/legcuffs
-	name = "box of spare legcuffs"
-	desc = "A box full of legcuffs."
-	icon_state = "handcuff"
-	starts_with = list(/obj/item/handcuffs/legcuffs = 7)
-
 /obj/item/storage/box/mousetraps
 	name = "box of Pest-B-Gon mousetraps"
 	desc = span_red(span_bold("WARNING:")) + " " + span_italics("Keep out of reach of children") + "."
@@ -499,8 +471,7 @@ CAPABILITIES(/obj/item/storage/box/matches)
 	icon_state = "light"
 	desc = "This box is shaped on the inside so that only light tubes and bulbs fit."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 24
-	max_storage_space = ITEMSIZE_COST_SMALL * 24 //holds 24 items of w_class 2
+	grid_w = 12
 	use_to_pickup = TRUE // for picking up broken bulbs, not that most people will try
 
 
@@ -538,7 +509,7 @@ CAPABILITIES(/obj/item/storage/box/lights)
 	icon_state = "portafreezer"
 	item_state_slots = list(slot_r_hand_str = "medicalpack", slot_l_hand_str = "medicalpack")
 	foldable = null
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5 // Formally 21.  Odd numbers are bad.
+	grid_w = 5
 	use_to_pickup = TRUE // for picking up broken bulbs, not that most people will try
 
 
@@ -548,9 +519,6 @@ CAPABILITIES(/obj/item/storage/box/freezer)
 		/obj/item/reagent_containers/blood,
 		/obj/item/reagent_containers/glass,
 		/obj/item/reagent_containers/food), max_size = ITEMSIZE_NORMAL))
-
-/obj/item/storage/box/freezer/red
-	icon_state = "portafreezer_red"
 
 /obj/item/storage/box/freezer/Entered(atom/movable/AM)
 	if(istype(AM, /obj/item/organ))
@@ -571,12 +539,12 @@ CAPABILITIES(/obj/item/storage/box/freezer)
 /obj/item/storage/box/ambrosia
 	name = "ambrosia seeds box"
 	desc = "Contains the seeds you need to get a little high."
-	starts_with = list(/obj/item/seeds/ambrosiavulgarisseed = 7)
+	starts_with = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 7)
 
 /obj/item/storage/box/ambrosiadeus
 	name = "ambrosia deus seeds box"
 	desc = "Contains the seeds you need to get a proper healthy high."
-	starts_with = list(/obj/item/seeds/ambrosiadeusseed = 7)
+	starts_with = list(VARIANT(/obj/item/seeds/ambrosiadeusseed) = 7)
 
 /obj/item/storage/box/capguntoy
 	name = "\improper AlliCo \"Zipper\" Cap Gun"
@@ -584,7 +552,7 @@ CAPABILITIES(/obj/item/storage/box/freezer)
 	icon_state = "cap_gun_box"
 	desc = "This box is shaped on the inside so that only the \"Zipper\" Capgun and extra caps can fit."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 2
+	grid_w = 2
 	starts_with = list(
 		/obj/item/gun/projectile/revolver/capgun = 1,
 		/obj/item/ammo_magazine/ammo_box/cap = 1
@@ -671,7 +639,7 @@ CAPABILITIES(/obj/item/storage/box/capguntoy)
 	name = "\improper BrainzSnax box"
 	icon_state = "brainzsnax_box"
 	desc = "A box designed to hold canned food. This one has BrainzSnax branding printed on it."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 6
+	grid_w = 6
 	starts_with = list(/obj/item/reagent_containers/food/snacks/canned/brainzsnax = 6)
 
 
@@ -683,16 +651,6 @@ CAPABILITIES(/obj/item/storage/box/brainzsnax)
 
 /obj/item/storage/box/freezer
 
-/obj/item/storage/box/altevian_ammo
-	name = "SAM .48 ammo box"
-	desc = "A box of ratty ammo."
-	icon_state = "secbox"
-	starts_with = list(/obj/item/ammo_magazine/sam48 = 3)
-	max_storage_space = ITEMSIZE_COST_NORMAL * 3
-
-CAPABILITIES(/obj/item/storage/box/altevian_ammo)
-	configure(item_sounds(drop = SFX_ITEMS_DROP_AMMOBOX, pickup = SFX_ITEMS_PICKUP_AMMOBOX))
-
 /obj/item/storage/box/weapon_cells
 	name = "box of weapon cells"
 	desc = "A box full of weapon power cells. For all your portable energy storage needs."
@@ -700,11 +658,6 @@ CAPABILITIES(/obj/item/storage/box/altevian_ammo)
 	starts_with = list(/obj/item/cell/device/weapon = 7)
 
 
-/obj/item/storage/box/casino
-	name = "prize box"
-	desc = "It's a lovely golden tinted cardboard box, maybe theres something valuable inside?"
-	icon = 'icons/obj/storage_ch.dmi'
-	icon_state = "box_casino"
 
 /obj/item/storage/box/casino/foamcrossbow
 	name = "foam crossbow"
@@ -738,7 +691,7 @@ CAPABILITIES(/obj/item/storage/box/altevian_ammo)
 	starts_with = list(
 	/obj/item/clothing/mask/gas/sexymime,
 	/obj/item/clothing/under/sexymime,
-	/obj/item/clothing/shoes/mime,
+	VARIANT(/obj/item/clothing/shoes/mime),
 	/obj/item/clothing/head/soft/mime
 	)
 
@@ -758,13 +711,6 @@ CAPABILITIES(/obj/item/storage/box/altevian_ammo)
 	/obj/item/clothing/head/kitty
 	)
 
-/obj/item/storage/box/casino/costume_wizard
-	name = "wizard costume"
-	starts_with = list(
-	/obj/item/clothing/suit/wizrobe/fake,
-	/obj/item/clothing/head/wizard/fake,
-	/obj/item/staff
-	)
 
 /obj/item/storage/box/casino/costume_chicken
 	name = "chicken costume"

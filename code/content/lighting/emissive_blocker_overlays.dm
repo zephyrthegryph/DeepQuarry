@@ -14,6 +14,8 @@
 		if(motion_of(src).blocks_emissive == EMISSIVE_BLOCK_UNIQUE)
 			render_target = ref(src)
 			rel_set(src, nameof(/atom/movable::em_block), new /atom/movable/emissive_blocker(null, src))
+			if(ismob(src))
+				em_block.set_layer(EMISSIVE_MOB_LAYER) // a mob's blocker sorts over every floor object's, whatever plane they are on
 			add_overlay(list(em_block), TRUE)
 			observe(em_block, /datum/notice/qdeleting, src, then(PROC_REF(emblocker_gc)))
 	else
@@ -48,3 +50,11 @@ DECLARE_SHARED_CACHE(emissive_blocker_generic, GLOBAL_PROC_REF(emissive_blocker_
 	unobserve(source, /datum/notice/qdeleting, src)
 	cut_overlay(source)
 	// A blocker deleted from outside leaves em_block in its destroy's phase 2.
+
+/// The client flat light is the second priority overlay a movable keeps outside the look builder (client_flat_light.dm): it must sit
+/// above every layer a look draws, so its raw overlay writes live here with the blocker.
+/atom/movable/proc/flat_light_overlay_add()
+	add_overlay(list(flat_light), TRUE)
+
+/atom/movable/proc/flat_light_overlay_cut()
+	cut_overlay(list(flat_light), TRUE) // also out of the priority list, or a later wipe-and-redraw brings the old snapshot back

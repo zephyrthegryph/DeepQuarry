@@ -1,6 +1,6 @@
 // Auto-generated. 10 variants of /obj/item/clothing/accessory/poncho/roles/cloak/shroud.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_poncho_roles_cloak_shroud, list(
+GLOBAL_LIST_INIT(variants_accessory_poncho_roles_cloak_shroud, list(
 	"cap" = list("name" = "site manager shroud", "icon_state" = "capshroud", "item_state" = "capshroud"),
 	"hop" = list("name" = "head of personnel shroud", "icon_state" = "hopshroud", "item_state" = "hopshroud"),
 	"security" = list("name" = "security shroud", "icon_state" = "secshroud", "item_state" = "secshroud"),
@@ -14,8 +14,8 @@ GLOBAL_LIST_INIT(dq_variants_accessory_poncho_roles_cloak_shroud, list(
 ))
 
 CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/shroud)
-	variants(nameof(variant), PROC_REF(variant_table))
+	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/accessory/poncho/roles/cloak/shroud/proc/variant_table()
-	return GLOB.dq_variants_accessory_poncho_roles_cloak_shroud
+/obj/item/clothing/accessory/poncho/roles/cloak/shroud/proc/own_variant_table()
+	return GLOB.variants_accessory_poncho_roles_cloak_shroud

@@ -38,7 +38,7 @@
 	TEST_ASSERT(user.put_in_active_hand(carried), "the refused blanket starts in a real hand")
 	var/obj/item/pen/other = allocate(/obj/item/pen, T)
 	TEST_ASSERT(user.put_in_inactive_hand(other), "the other hand contains an independent item")
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
 	TEST_ASSERT_NOTNULL(test_op_handler(carried, "can_unfold", user), "the requirement rejects real source release refusal with its reason")

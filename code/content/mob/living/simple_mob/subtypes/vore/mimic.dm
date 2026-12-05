@@ -54,17 +54,15 @@ CAPABILITIES(/obj/structure/closet/crate/mimic)
 
 /// A blast makes the mimic swallow what it held and vanish (its subtypes store the contents for later).
 /obj/structure/closet/crate/mimic/proc/blast_consume(datum/act/A)
-	latent_discard()
-	for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents are being thrown away, so a latent entry that never materializes does not matter
+	for(var/obj/O in contents_of(src))
 		consume(O)
 	consumed(src)
 	return TRUE
 
 /obj/structure/closet/crate/mimic/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
-	if(contents_count(src) || has_latent()) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+	if(contents_count(src))
 		visible_message(span_bolddanger("[src] makes out a crunchy noise as its contents are destroyed!"))
-		latent_discard()
-		for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents are being thrown away, so a latent entry that never materializes does not matter
+		for(var/obj/O in contents_of(src))
 			consume(O)
 	return ..()
 
@@ -191,10 +189,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 		return ..()
 
 /obj/structure/closet/crate/mimic/airlock/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
-	if(contents_count(src) || has_latent()) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+	if(contents_count(src))
 		visible_message(span_bolddanger("The [src] let's out an enraged screach!"))
-		latent_discard()
-		for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents are being thrown away, so a latent entry that never materializes does not matter
+		for(var/obj/O in contents_of(src))
 			consume(O)
 	return ..()
 
@@ -223,7 +220,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	melee_damage_upper = 8
 	attack_armor_pen = 0
 
-	armor_spec = "melee=10;bullet=10;laser=10;energy=10;bomb=10;bio=100;rad=100" //Its an airlock.
 
 /mob/living/simple_mob/vore/aggressive/mimic/airlock/will_show_tooltip()
 	return FALSE
@@ -273,10 +269,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 		return ..()
 
 /obj/structure/closet/crate/mimic/closet/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
-	if(contents_count(src) || has_latent()) // ALLOW(latent): walk reviewed: reads what is materialized on purpose
+	if(contents_count(src))
 		visible_message(span_bolddanger("The [src] makes out a crunchy noise as its contents are destroyed!"))
-		latent_discard()
-		for(var/obj/O in contents_of(src)) // ALLOW(latent): the contents are being thrown away, so a latent entry that never materializes does not matter
+		for(var/obj/O in contents_of(src))
 			consume(O)
 	return ..()
 
@@ -306,7 +301,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	melee_damage_upper = 8
 	attack_armor_pen =  25 // NOM NOM
 
-	armor_spec = "melee=10;bullet=20;laser=20;energy=20;bomb=20;bio=100;rad=100"
 
 /mob/living/simple_mob/vore/aggressive/mimic/closet/will_show_tooltip()
 	return FALSE
@@ -314,6 +308,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 /mob/living/simple_mob/vore/aggressive/mimic/closet
 
 CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
+	configure(atom_rules(armor_spec = "melee=10;bullet=20;laser=20;energy=20;bomb=20;bio=100;rad=100"))
 	configure(living_rules(delete_on_death = TRUE))
 
 /mob/living/simple_mob/vore/aggressive/mimic/closet/on_death(gibbed)
@@ -349,7 +344,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	if(!isliving(victim))
 		return
 	var/mob/living/L = victim
-	if(dq_get_hovering(L))
+	if(get_hovering(L))
 		return
 	awaken(L)
 
@@ -504,3 +499,5 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/floor/plating)
 	configure(mob_rules(faction = "mimic"))
 	configure(mob_kind(attack_cooldown = 10))
 
+CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/airlock)
+	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=10;energy=10;bomb=10;bio=100;rad=100"))

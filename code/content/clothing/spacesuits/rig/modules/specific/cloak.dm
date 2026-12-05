@@ -43,7 +43,7 @@
 
 	var/mob/living/carbon/human/H = holder.wearer()
 
-	to_chat(H, span_danger("You are now visible."))
+	to_chat(H, span_danger("You are now visible."), type = MESSAGE_TYPE_WARNING)
 
 	anim(get_turf(H), H,'icons/mob/mob.dmi',,"uncloak",,H.dir)
 	anim(get_turf(H), H, 'icons/effects/effects.dmi', "electricity",null,20,null)

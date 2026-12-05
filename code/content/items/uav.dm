@@ -39,6 +39,7 @@
 	var/no_masters_time = 0
 
 CAPABILITIES(/obj/item/uav)
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(grid_screwdriver_held))))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 1.5)))
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = 5))
@@ -122,16 +123,25 @@ CAPABILITIES(/obj/item/uav)
 				to_chat(user,span_warning("Turn [nickname] off or pack it first!"))
 		// Can disasemble or reassemble from packed or off (and this one takes time)
 		if("(Dis)Assemble")
-			if(can_transition_to(state == UAV_PACKED ? UAV_OFF : UAV_PACKED, user))
+			var/refusal = transition_refusal(state == UAV_PACKED ? UAV_OFF : UAV_PACKED)
+			if(refusal)
+				to_chat(user, span_warning(refusal))
+			else
 				act_message(user, src, MSG_SELF(span_info("You start [state == UAV_PACKED ? "unpacking" : "packing"] [src].")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " starts [state == UAV_PACKED ? "unpacking" : "packing"] [src].")))
 				perform_op(user, src, "repack", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 		// Can toggle power from on and off
 		if("Toggle Power")
-			if(can_transition_to(state == UAV_ON ? UAV_OFF : UAV_ON, user))
+			var/refusal = transition_refusal(state == UAV_ON ? UAV_OFF : UAV_ON)
+			if(refusal)
+				to_chat(user, span_warning(refusal))
+			else
 				toggle_power(user)
 		// Can pair when off
 		if("Pairing Mode")
-			if(can_transition_to(state == UAV_PAIRING ? UAV_OFF : UAV_PAIRING, user))
+			var/refusal = transition_refusal(state == UAV_PAIRING ? UAV_OFF : UAV_PAIRING)
+			if(refusal)
+				to_chat(user, span_warning(refusal))
+			else
 				toggle_pairing(user)
 	return OP_OK
 
@@ -193,25 +203,22 @@ CAPABILITIES(/obj/item/uav)
 	cell.forceMove(get_turf(src))
 	rel_take(src, nameof(cell))
 
-/obj/item/uav/proc/can_transition_to(new_state, mob/user)
+/// Why the drone cannot go from its state to `new_state`, or null when it can. Never prints: the menu choice that asked shows it.
+/obj/item/uav/proc/transition_refusal(new_state)
 	switch(state) //Current one
 		if(UAV_ON)
 			if(new_state == UAV_OFF || new_state == UAV_PACKED)
-				. = TRUE
+				return null
 		if(UAV_OFF)
 			if(new_state == UAV_ON || new_state == UAV_PACKED || new_state == UAV_PAIRING)
-				. = TRUE
+				return null
 		if(UAV_PAIRING)
 			if(new_state == UAV_OFF)
-				. = TRUE
+				return null
 		if(UAV_PACKED)
 			if(new_state == UAV_OFF)
-				. = TRUE
-
-	if(!.)
-		if(user)
-			to_chat(user, span_warning("You can't do that while [nickname] is in this state."))
-		return FALSE
+				return null
+	return "You can't do that while [nickname] is in this state."
 
 /obj/item/uav/proc/appearance_uav_suffix()
 	switch(state)
@@ -314,7 +321,7 @@ CAPABILITIES(/obj/item/uav)
 
 /obj/item/uav/relaymove(mob/user, direction, signal = 1)
 	if(signal && state == UAV_ON && (user in masters))
-		if(cooldown_ready(src, next_move))
+		if(COOLDOWN_FINISHED(cooldowns_view(src), next_move))
 			COOLDOWN_START(src, next_move, (1 SECOND/signal))
 			step(src, direction)
 		return TRUE // Even if we couldn't step, we're taking credit for absorbing the move
@@ -339,19 +346,19 @@ CAPABILITIES(/obj/item/uav)
 		var/amplitude = 2 //maximum displacement from original position
 		var/period = 36 //time taken for the mob to go up >> down >> original position, in deciseconds. Should be multiple of 4
 
-		var/top = old_y + amplitude
-		var/bottom = old_y - amplitude
+		var/top = amplitude
+		var/bottom = -amplitude
 		var/half_period = period / 2
 		var/quarter_period = period / 4
 
 		animate(src, pixel_y = top, time = quarter_period, easing = SINE_EASING | EASE_OUT, loop = -1)		//up
 		animate(pixel_y = bottom, time = half_period, easing = SINE_EASING, loop = -1)						//down
-		animate(pixel_y = old_y, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
+		animate(pixel_y = 0, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
 
 /obj/item/uav/proc/stop_hover()
 	if(ion_trail.on)
 		ion_trail.stop()
-		animate(src, pixel_y = old_y, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
+		animate(src, pixel_y = 0, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
 
 /obj/item/uav/hear_talk(mob/M, list/message_pieces, verb)
 	var/name_used = M.GetVoice()
@@ -366,17 +373,17 @@ CAPABILITIES(/obj/item/uav)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[text]"))))
 		master.show_message(rendered, 2)
 
-/obj/item/uav/show_message(msg, type, alt, alt_type)
+/obj/item/uav/show_message(msg, type, alt, alt_type, chat_type)
 	for(var/mob/master as anything in masters)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[msg]"))))
-		master.show_message(rendered, type)
+		master.show_message(rendered, type, chat_type = chat_type)
 
 /obj/item/uav/atom_destruction(damage_flag)
 	. = ..()
 	die()
 
 /obj/item/uav/proc/die()
-	visible_message(span_danger("[src] shorts out and explodes!"))
+	visible_message(span_danger("[src] shorts out and explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 	power_down()
 	var/turf/T = get_turf(src)
 	destroyed(src)

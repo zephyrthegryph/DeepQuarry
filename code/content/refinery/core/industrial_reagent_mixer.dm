@@ -5,7 +5,7 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/industrial_reagent_mixer
+	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_mixer)
 	default_max_vol = 240 // Two large beakers of volume
 	var/mixer_angle = 0
 	var/mixer_rotation_rate = 45
@@ -82,7 +82,7 @@
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_SINGLEOUTPUT, .)
 
-/obj/machinery/reagent_refinery/mixer/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate, filter_id = "")
+/obj/machinery/reagent_refinery/mixer/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
 	// no back/forth, filters don't use just their forward, they send the side too!
 	if(mixer_angle % 90 != 0) // Only handle proper directions
 		return 0
@@ -93,7 +93,7 @@
 	if(get_turf(origin_machine) != get_step(src,angle2dir(mixer_angle))) // Check if the mixer arm is pointing at the machine too!
 		return 0
 
-	. = ..(origin_machine, RT, source_forward_dir, transfer_rate, filter_id)
+	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
 	// If we transfered anything, then inform process() of it!
 	if(.)
@@ -115,4 +115,4 @@ CAPABILITIES(/obj/machinery/reagent_refinery/mixer)
 	configure(uses_power(idle = 0, active = 50))
 	without("reagent_refinery_set_transfer_amount")
 	op("set_rotation", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_set_rotation)))
-	op("set_rotation_2", menu(), label("Set Mixer Rotation"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_set_rotation)))
+	op("set_rotation_2", menu(inspect_only = TRUE), label("Set Mixer Rotation"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_set_rotation)))

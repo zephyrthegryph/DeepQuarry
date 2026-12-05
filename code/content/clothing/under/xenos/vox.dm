@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/vox)
 
 /// Sizes the mesh's storage for its pockets.
 /obj/item/clothing/accessory/storage/vox/proc/size_storage()
-	hold.max_storage_space = slots * ITEMSIZE_COST_NORMAL
+	hold.size_grid_for(slots, ITEMSIZE_NORMAL)
 	hold.restrict_hold(null, ITEMSIZE_NORMAL)
 
 

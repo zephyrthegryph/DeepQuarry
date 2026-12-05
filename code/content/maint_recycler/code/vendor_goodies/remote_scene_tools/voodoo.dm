@@ -6,7 +6,7 @@
 /obj/item/remote_scene_tool/voodoo_doll
 	name = "voodoo doll"
 	desc = "A dubiously cursed-esq Voodoo doll that mimics whoever is wearing its matching necklace via built in hardlight projection."
-	icon = 'code/modules/maint_recycler/icons/goodies/remote_scene_tools.dmi'
+	icon = 'code/content/maint_recycler/icons/goodies/remote_scene_tools.dmi'
 	icon_state = "voodoo_doll_inactive"
 	icon_root = "voodoo_doll"
 
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/storage/box/remote_scene_tools/voodoo)
 
 
 CAPABILITIES(/obj/item/remote_scene_tool/voodoo_doll)
-	op("voodoo_doll_verb_toggle_fun", menu(), label("Disable Special Rendering"), needs(carried()), then(PROC_REF(voodoo_doll_verb_toggle_fun)))
+	op("voodoo_doll_verb_toggle_fun", menu(button = "Disable Special Rendering"), label("Disable Special Rendering"), needs(carried()), then(PROC_REF(voodoo_doll_verb_toggle_fun)))
 
 /// Old Disable Special Rendering verb: Disables the displacement-based rendering on the doll, leaving it as just a doll at all times.
 /obj/item/remote_scene_tool/voodoo_doll/proc/voodoo_doll_verb_toggle_fun(datum/act/op/A)
@@ -106,6 +106,7 @@ CAPABILITIES(/obj/item/remote_scene_tool/voodoo_doll)
 		return null
 	input = image(input, dir = SOUTH) // the wearer's layers are shared images: the doll turns and outlines its own copy (a dir set after the copy is lost on an overlay)
 
+	input.appearance_flags |= KEEP_TOGETHER // a layer made of parts takes the transform and the filters as one picture
 	input.transform = newtransform
 	input.layer = FLOAT_LAYER
 	if(outline_width > 0)

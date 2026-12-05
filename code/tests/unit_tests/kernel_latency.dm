@@ -85,3 +85,25 @@
 	TEST_ASSERT(!kernel_admit_lane(LANE_PRESENTATION), "a second pass inside the floor is shed")
 	TEST_ASSERT(kernel_admit_lane(LANE_BACKGROUND), "each lane has its own floor")
 	TEST_ASSERT(kernel_admit_lane(LANE_SIMULATION), "a deferrable lane is never shed")
+
+/// While shedding, the kernel's lane gate (run_lane_phase()) spends a shed lane's floor pass, and the lane's scheduler piece
+/// runs it without asking again: asking twice spent the floor and then refused it, so a shed lane never ran.
+/datum/unit_test/kernel_shed_lane_floor_admits_once
+	boot_needs = list()
+
+/datum/unit_test/kernel_shed_lane_floor_admits_once/Run()
+	var/datum/kernel_latency/live = kernel_latency()
+	set_var(live, "enabled", TRUE)
+	set_var(live, "shedding", TRUE)
+	set_var(live, "floor_pass", list())
+	set_var(live, "shed_by_class", list(0, 0, 0, 0))
+	var/datum/time_scheduler/S = kernel().sched
+	TEST_ASSERT(S, "the kernel has its scheduler")
+	// The kernel's gate, as run_lane_phase() asks it.
+	TEST_ASSERT(live.admit(kernel_lane_class(LANE_BACKGROUND), "lane [LANE_BACKGROUND]"), "the shed lane's floor pass is admitted by the kernel gate")
+	// The lane piece passes admitted = TRUE: the scheduler does not ask again.
+	TEST_ASSERT(S.lane_admitted(LANE_BACKGROUND, TRUE), "the piece runs the lane the kernel admitted")
+	TEST_ASSERT_EQUAL(live.shed_by_class[LATENCY_L3 + 1], 0, "nothing was shed: the floor was spent once")
+	// The scheduler's own pass (run_pass(), no kernel gate before it) still asks.
+	TEST_ASSERT(!S.lane_admitted(LANE_BACKGROUND), "a second ask inside the floor is still shed")
+	TEST_ASSERT_EQUAL(live.shed_by_class[LATENCY_L3 + 1], 1, "and counted")

@@ -4,6 +4,16 @@
 
 #[path = "frontend_callable_roster.rs"]
 mod callable_roster;
+#[path = "frontend_parallel.rs"]
+pub(crate) mod parallel;
+#[path = "frontend_delta.rs"]
+mod delta;
+#[path = "frontend_origin_reuse.rs"]
+mod origin_reuse;
+pub use delta::{Change, DeclarationKey, FrontendDelta};
+#[cfg(test)]
+#[path = "frontend_delta_tests.rs"]
+mod delta_tests;
 #[path = "frontend_procedure_delta.rs"]
 mod procedure_delta;
 pub use procedure_delta::ProcedureInputDelta;
@@ -37,6 +47,12 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 #[path = "frontend_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "frontend_eol_tests.rs"]
+mod eol_tests;
+#[cfg(test)]
+#[path = "frontend_plan_store_tests.rs"]
+mod plan_store_tests;
 
 #[derive(Clone, Debug)]
 pub struct SourceFile {
@@ -110,6 +126,29 @@ pub struct FrontendTimings {
     pub provenance_and_body_indexing: Duration,
     pub total: Duration,
     pub declaration_reuse: DeclarationReuseStats,
+    /// Every step of the build in order, each with its own wall time (the stages above group several of them). The daemon
+    /// and `dmbc analyze` print it (`phase_summary`) so a request shows which tree-wide step an edit still pays for.
+    pub phases: Vec<(&'static str, Duration)>,
+    /// Declarations whose origin was taken from the previous revision (`frontend_origin_reuse.rs`).
+    pub reused_origins: usize,
+    /// Procedure body terminations taken from the previous revision (interior carried chunks).
+    pub reused_terminations: usize,
+}
+impl FrontendTimings {
+    pub(crate) fn phase(&mut self, name: &'static str, started: Instant) {
+        self.phases.push((name, started.elapsed()));
+    }
+    /// `name=0.012s name=...` in build order.
+    pub fn phase_summary(&self) -> String {
+        let mut out = String::new();
+        for (name, elapsed) in &self.phases {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&format!("{name}={:.3}s", elapsed.as_secs_f64()));
+        }
+        out
+    }
 }
 /// Worker durations are summed across workers, not stage elapsed.
 #[derive(Clone, Debug, Default)]
@@ -119,6 +158,9 @@ pub struct DeclarationReuseStats {
     pub independent_hits: usize,
     pub facts_hits: usize,
     pub parsed_chunks: usize,
+    /// Chunks whose bytes the expansion copied from the previous revision: their key and bound contribution were taken
+    /// from the previous request's chunk table instead of hashing and comparing the bytes.
+    pub carried_chunks: usize,
     pub descriptor_scan: Duration,
     pub worker_lookup_decode_and_parse: Duration,
     pub worker_fresh_facts: Duration,
@@ -222,7 +264,7 @@ pub struct ColdFrontend {
     pub bodies: Arc<[BodyOccurrence]>,
     callable_roster: Arc<CallableRoster>,
     abi_settings_complete: bool,
-    body_by_declaration: Arc<HashMap<OccurrenceId, usize>>,
+    body_by_declaration: Arc<BodyIndex>,
     issued_bodies: Arc<[BodyOccurrence]>,
     issued_body_codes: Arc<[body_code::BodyCodeOwner]>,
     issued_settings: Arc<[Option<Arc<dm_ir::ProcedureMetadata>>]>,
@@ -232,9 +274,24 @@ pub struct ColdFrontend {
     /// or reorders origins independently from their declaration targets.
     pub emission_order: Arc<[OccurrenceId]>,
     source_export_mapping: Arc<source_export_mapping::SourceExportMapping>,
+    /// The plan region of every declaration (by declaration index), for the delta and the origin reuse of the next revision.
+    declaration_regions: Arc<[u32]>,
+    /// The expanded offset every declaration starts at, for the origin reuse of the next revision.
+    declaration_starts: Arc<[u32]>,
+    /// The source text hash of every plan region (`Provenance::region`).
+    region_hashes: Arc<[u128]>,
+    /// This revision's number in its session (`RetainedSemanticTree`), 0 for a one-shot build.
+    pub revision: u64,
+    /// What changed against the revision this one was built from; `None` when it was built without one (or its plan
+    /// copied nothing), so a consumer recomputes everything.
+    pub delta: Option<FrontendDelta>,
 }
 
 impl ColdFrontend {
+    /// The expanded offset every declaration starts at, by declaration index (`TreeSnapshot::declarations` order).
+    pub fn declaration_starts(&self) -> &[u32] {
+        &self.declaration_starts
+    }
     pub fn settings_owner_storage(&self) -> &Arc<[Option<Arc<dm_ir::ProcedureMetadata>>]> {
         &self.issued_settings
     }
@@ -415,6 +472,32 @@ impl ColdFrontend {
             hints: Default::default(),
         }
         .debug_site(expanded_offset)
+    }
+
+    /// [`Self::debug_site`] with a 1-based byte column: where the offset falls in its source line when the expanded text there is a
+    /// verbatim copy of the source, else (a macro expansion) the column of the origin's start, the invocation.
+    /// A mapper for many [`Self::debug_site_column`] questions in a row: it remembers where the last answer was, so questions asked in
+    /// source order (a body's tokens) skip the search over every origin.
+    pub fn site_mapper(&self) -> SiteMapper<'_> {
+        SiteMapper(Mapping {
+            projection: Default::default(),
+            plan: &self.plan,
+            expanded: &self.expanded,
+            files: &self.files,
+            by_path: &self.source_by_path,
+            hints: Default::default(),
+        })
+    }
+    pub fn debug_site_column(&self, expanded_offset: usize) -> Option<(Arc<str>, usize, usize)> {
+        Mapping {
+            projection: Default::default(),
+            plan: &self.plan,
+            expanded: &self.expanded,
+            files: &self.files,
+            by_path: &self.source_by_path,
+            hints: Default::default(),
+        }
+        .debug_site_column(expanded_offset)
     }
     pub fn source(&self, id: FileId) -> Option<&SourceFile> {
         self.files.get(id.index())
@@ -643,7 +726,9 @@ mod semantic_state;
 #[path = "frontend_symbol_catalog.rs"]
 pub(crate) mod symbol_catalog;
 pub use crate::owner_normalization::NormalizationStorageView;
-pub use semantic_state::RetainedSemanticTree;
+pub use semantic_state::{RetainedSemanticTree, StoredTrees};
+/// The format version of a stored front-end tree (part of its cache key).
+pub const STORED_TREE_VERSION: u32 = crate::tree_codec::VERSION;
 #[path = "frontend_grammar_roster.rs"]
 mod grammar_roster;
 pub use grammar_roster::{GrammarAnswer, GrammarDescriptors, GrammarQuery};
@@ -720,6 +805,79 @@ mod source_export_mapping;
 pub use source_export_mapping::SourceExportMapping;
 #[path = "frontend_source_projection.rs"]
 mod source_projection;
+#[path = "frontend_expansion_site.rs"]
+mod expansion_site;
+pub use expansion_site::InvocationOutput;
+/// See [`ColdFrontend::site_mapper`].
+pub struct SiteMapper<'a>(Mapping<'a>);
+impl SiteMapper<'_> {
+    pub fn debug_site_column(&self, expanded_offset: usize) -> Option<(Arc<str>, usize, usize)> {
+        self.0.debug_site_column(expanded_offset)
+    }
+    /// The macro invocation written in the source whose expansion holds the expanded byte at `expanded_offset`
+    /// (`frontend_expansion_site.rs`); `None` for a byte copied from the source or a row it cannot align.
+    pub fn invocation_output(&self, expanded_offset: usize) -> Option<InvocationOutput<'_>> {
+        self.0.invocation_output(expanded_offset)
+    }
+}
+#[derive(Clone, Copy)]
+struct MappingParts<'a> {
+    plan: &'a DirectivePlan,
+    expanded: &'a ExpandedRegions,
+    files: &'a [SourceFile],
+    by_path: &'a HashMap<PathBuf, FileId>,
+}
+impl<'a> MappingParts<'a> {
+    fn mapping(self) -> Mapping<'a> {
+        Mapping {
+            projection: Default::default(),
+            plan: self.plan,
+            expanded: self.expanded,
+            files: self.files,
+            by_path: self.by_path,
+            hints: Default::default(),
+        }
+    }
+}
+/// Where an invocation whose name ends at `name_end` ends in `source`: after its parenthesized arguments when it has them (strings and
+/// nested parentheses skipped), else at its name.
+fn invocation_end(source: &[u8], name_end: usize) -> usize {
+    let mut i = name_end;
+    while i < source.len() && matches!(source[i], b' ' | b'\t') {
+        i += 1;
+    }
+    if source.get(i) != Some(&b'(') {
+        return name_end;
+    }
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    while i < source.len() {
+        let b = source[i];
+        match quote {
+            Some(q) => {
+                if b == b'\\' {
+                    i += 1;
+                } else if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'(' | b'[' => depth += 1,
+                b')' | b']' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return i + 1;
+                    }
+                }
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    name_end
+}
+
 struct Mapping<'a> {
     projection: source_projection::CurrentSourceProjection,
     plan: &'a DirectivePlan,
@@ -736,7 +894,12 @@ struct MappingHints {
     row: std::cell::Cell<usize>,
 }
 
-impl Mapping<'_> {
+impl<'a> Mapping<'a> {
+    /// What the mapping reads, without its lookup hints and projection cache: a worker of a parallel pass makes its own
+    /// mapping from it (`MappingParts::mapping`).
+    fn parts(&self) -> MappingParts<'a> {
+        MappingParts { plan: self.plan, expanded: self.expanded, files: self.files, by_path: self.by_path }
+    }
     fn origin(&self, offset: usize) -> Option<ExpandedOriginView<'_>> {
         let index = self
             .expanded
@@ -770,6 +933,183 @@ impl Mapping<'_> {
             self.plan.occurrences[occurrence].semantic_path.clone(),
             origin.origin.source_line,
         ))
+    }
+    fn debug_site_column(&self, offset: usize) -> Option<(Arc<str>, usize, usize)> {
+        let (path, line) = self.debug_site(offset)?;
+        let origin = self.origin(offset)?;
+        let file = self.file_of(origin.origin.path)?;
+        let starts = &self.files.get(file.index())?.line_starts;
+        let (out, src) = (origin.output_span, origin.source_span);
+        let source_len = src.end - src.start;
+        let delta = offset.saturating_sub(out.start);
+        // Only the invocations written in this statement's own source: an expansion nested in a replacement or an argument rescan
+        // carries a span in that text, not in the source, so its name is not found at the position it names.
+        let source_text = self.files.get(file.index())?.text.as_str().as_bytes();
+        let expansions: Vec<_> = origin
+            .macro_expansions
+            .iter()
+            .filter(|e| source_text.get(src.start + e.invocation_span.start..).is_some_and(|rest| rest.starts_with(e.name.as_bytes())))
+            .collect();
+        // Text before the first macro invocation and after the last one is copied verbatim: measure from the origin's start or
+        // end. Inside an expansion, dreammaker places the tokens at the invocation.
+        let from_start = src.start + delta.min(source_len);
+        let from_end = src.end.saturating_sub(out.end.saturating_sub(offset));
+        // Invocation spans are relative to the origin's source start.
+        let first = expansions.iter().map(|e| src.start + e.invocation_span.start).min();
+        let last = expansions.iter().map(|e| src.start + e.invocation_span.end).max();
+        let _ = last;
+        // A candidate source position is right when the source text there is the expanded text at `offset` (a window of a few
+        // bytes): before the first invocation measure from the origin's start, after an expansion from its end.
+        let expanded = self.expanded.text.as_str().as_bytes();
+        let source = self.files.get(file.index())?.text.as_str().as_bytes();
+        let window = 6usize;
+        let matches = |p: usize| {
+            let a = expanded.get(offset..(offset + window).min(expanded.len()));
+            let b = source.get(p..(p + window).min(source.len()));
+            matches!((a, b), (Some(a), Some(b)) if !a.is_empty() && a.len() == b.len() && a == b)
+        };
+        let leading = expansions.is_empty() || first.is_some_and(|f| from_start < f);
+        // The expander may lay a statement over several lines out on other rows (`animate(\n\t\ta,\n...)`): walk the expanded
+        // text and the source together from the origin's start, or back from its end, matching the non-blank bytes, up to the
+        // first (from the end: last) invocation. Exact where the text was copied verbatim, whatever its whitespace.
+        let is_blank = |b: u8| b == b' ' || b == b'\t' || b == b'\r' || b == b'\n' || b == b'\\';
+        let invocation_at = |p: usize| expansions.iter().any(|e| (src.start + e.invocation_span.start..src.start + e.invocation_span.end).contains(&p));
+        // Bounded: an origin of a long statement (a big list) is placed by the estimate below instead.
+        const WALK_LIMIT: usize = 8192;
+        // An output row may map the whole statement's source span (one origin per row of a statement laid out over several), so
+        // the row is aligned where its own text is: the first source position, outside any invocation, from which the row's
+        // non-blank bytes match up to the row's end (or an invocation). The walk then reads `offset`'s place on the way.
+        let walk_forward = || -> Option<usize> {
+            if offset.saturating_sub(out.start) > WALK_LIMIT {
+                return None;
+            }
+            let row_end = out.end.min(expanded.len());
+            let s_end = src.end.min(source.len());
+            let mut row = out.start;
+            while row < offset && is_blank(expanded[row]) {
+                row += 1;
+            }
+            let lead = *expanded.get(row)?;
+            let try_from = |start: usize| -> Option<usize> {
+                let (mut e, mut s) = (row, start);
+                let mut at = None;
+                loop {
+                    while e < row_end && is_blank(expanded[e]) {
+                        e += 1;
+                    }
+                    while s < s_end && is_blank(source[s]) {
+                        s += 1;
+                    }
+                    if e >= offset && at.is_none() {
+                        if e != offset {
+                            return None;
+                        }
+                        at = Some(s);
+                    }
+                    if e >= row_end || (s < s_end && invocation_at(s)) {
+                        return at;
+                    }
+                    if s >= s_end || expanded[e] != source[s] {
+                        return None;
+                    }
+                    e += 1;
+                    s += 1;
+                }
+            };
+            let mut budget = WALK_LIMIT;
+            let mut c = src.start;
+            while c < s_end && budget > 0 {
+                if source[c] == lead && !invocation_at(c) {
+                    if let Some(found) = try_from(c) {
+                        return Some(found);
+                    }
+                    budget = budget.saturating_sub(64);
+                }
+                c += 1;
+            }
+            None
+        };
+        let walk_back = || -> Option<usize> {
+            // Pointers one past the byte compared next.
+            let (mut e, mut s) = (out.end.min(expanded.len()), src.end.min(source.len()));
+            if offset >= e || e - offset > WALK_LIMIT {
+                return None;
+            }
+            loop {
+                while e > offset + 1 && is_blank(expanded[e - 1]) {
+                    e -= 1;
+                }
+                while s > src.start && is_blank(source[s - 1]) {
+                    s -= 1;
+                }
+                if s <= src.start || invocation_at(s - 1) {
+                    return None;
+                }
+                if expanded[e - 1] != source[s - 1] {
+                    return None;
+                }
+                if e - 1 == offset {
+                    return Some(s - 1);
+                }
+                e -= 1;
+                s -= 1;
+            }
+        };
+        let aligned = if expanded.get(offset).copied().is_some_and(is_blank) { None } else { walk_forward().or_else(walk_back) };
+        let found = if let Some(p) = aligned {
+            Some(p)
+        } else if leading && matches(from_start) {
+            Some(from_start)
+        } else if matches(from_end) {
+            Some(from_end)
+        } else {
+            // The expander may lay one source span (a statement over several lines) out as several output rows, so offsets from the
+            // origin's start drift: find the expanded text itself in the source span, nearest the estimate, outside any invocation.
+            let rest = expanded.get(offset..).unwrap_or(&[]);
+            let end = rest.iter().take(16).position(|&b| b == b'\n' || b == b'\r').unwrap_or(16.min(rest.len()));
+            let needle = &rest[..end];
+            let inside = |p: usize| expansions.iter().any(|e| (src.start + e.invocation_span.start..src.start + e.invocation_span.end).contains(&p));
+            let hay = source.get(src.start..src.end.min(source.len())).unwrap_or(&[]);
+            let found = (needle.len() >= 3)
+                .then(|| {
+                    hay.windows(needle.len())
+                        .enumerate()
+                        .filter(|(_, w)| *w == needle)
+                        .map(|(i, _)| src.start + i)
+                        .filter(|&p| !inside(p))
+                        .min_by_key(|&p| p.abs_diff(from_start))
+                })
+                .flatten();
+            found.or(expansions.is_empty().then_some(from_start))
+        };
+        if let Ok(probe) = std::env::var("SITE_COLUMN_TRACE") {
+            if probe == "1" || path.ends_with(&probe) {
+                eprintln!("site {offset} {path}:{line}: output {:?} source {:?} found {found:?}", origin.output_span, origin.source_span);
+            }
+        }
+        // A position inside an invocation written in the source (a function-like macro's argument, copied into its expansion): dreammaker
+        // places every token of an expansion at the invocation.
+        let found = found.map(|pos| {
+            expansions
+                .iter()
+                .map(|e| (src.start + e.invocation_span.start, invocation_end(source, src.start + e.invocation_span.end)))
+                .find(|&(start, end)| start < pos && pos < end)
+                .map_or(pos, |(start, _)| start)
+        });
+        // Found: the physical line and column. Otherwise (inside an expansion) dreammaker places the token at the invocation: the
+        // nearest invocation start before the position, on `debug_site`'s line.
+        let (line, column) = match found {
+            Some(pos) => {
+                let row = starts.partition_point(|&s| s <= pos).saturating_sub(1);
+                (row + 1, pos - starts.get(row).copied().unwrap_or(0) + 1)
+            }
+            None => {
+                let pos = expansions.iter().map(|e| src.start + e.invocation_span.start).filter(|&s| s <= from_start).max().unwrap_or(src.start);
+                let row = starts.partition_point(|&s| s <= pos).saturating_sub(1);
+                if row + 1 == line { (line, pos - starts.get(row).copied().unwrap_or(0) + 1) } else { (line, 1) }
+            }
+        };
+        Some((path, line, column))
     }
     fn output(&self, offset: usize) -> Option<SourceLocation> {
         let origin = self.origin(offset)?;
@@ -902,50 +1242,215 @@ fn resolution_error(
 mod resolution_messages;
 use resolution_messages::{authored_ancestry, plain_datum_owner, resolution_message};
 
+/// What `collect_bodies` may take from the previous revision: its bodies, for the declarations whose origin was reused
+/// (`origins[index] = (region, previous declaration)`), when the tree is the previous one.
+struct BodyReuse<'a> {
+    base: &'a ColdFrontend,
+    origins: &'a [Option<(usize, u32)>],
+    plan: &'a DirectivePlan,
+}
+impl BodyReuse<'_> {
+    /// The source location of declaration `index`'s body, from the previous revision's body of the same declaration, with
+    /// this plan's place: when the member and the body length are the same.
+    fn source<'b>(
+        &'b self,
+        index: usize,
+        member: MemberId,
+        span: dm_syntax::Span,
+        mapping: &Mapping<'_>,
+    ) -> Option<(SourceLocation, &'b BodyOccurrence, usize)> {
+        let (region, previous) = (*self.origins.get(index)?)?;
+        let at = *self.base.body_by_declaration.get(&OccurrenceId(previous))?;
+        let old = self.base.bodies.get(at)?;
+        if old.member != member || old.expanded_span.end - old.expanded_span.start != span.end - span.start {
+            return None;
+        }
+        let region_now = self.plan.regions.get(region)?;
+        let occurrence = region_now.occurrence;
+        let mut source = old.source.clone();
+        source.encounter_ordinal = region_now.encounter_ordinal;
+        if source.include_occurrence != occurrence {
+            source.include_occurrence = occurrence;
+            source.path = Arc::clone(&self.plan.occurrences[occurrence].path);
+            source.semantic_path = Arc::clone(&self.plan.occurrences[occurrence].semantic_path);
+            source.include_chain = mapping.include_chain(occurrence);
+        }
+        Some((source, old, at))
+    }
+}
+
+/// The declaration whose expanded span starts at `start` and is a proc or verb (the last such one, by index, when several
+/// start there), by binary search over `(start, declaration)` sorted by start and then index.
+/// For bodies asked in ascending order, `cursor` remembers where the previous search ended, and the next
+/// one walks forward from there (a few declarations lie between two bodies) instead of searching all 374k starts again, whose
+/// cache misses were most of body indexing.
+fn body_declaration_from(
+    tree: &crate::SemanticTree,
+    starts: &[(usize, usize)],
+    start: usize,
+    cursor: &mut Option<usize>,
+) -> Option<(OccurrenceId, MemberId)> {
+    const WALK: usize = 64;
+    let first = match *cursor {
+        Some(from) if from <= starts.len() && (from == 0 || starts[from - 1].0 < start) => {
+            let window = &starts[from..(from + WALK).min(starts.len())];
+            match window.iter().position(|&(at, _)| at >= start) {
+                Some(offset) => from + offset,
+                None if from + WALK >= starts.len() => starts.len(),
+                None => from + WALK + starts[from + WALK..].partition_point(|&(at, _)| at < start),
+            }
+        }
+        _ => starts.partition_point(|&(at, _)| at < start),
+    };
+    *cursor = Some(first);
+    let mut found = None;
+    for &(at, index) in &starts[first..] {
+        if at != start {
+            break;
+        }
+        if let Target::Member(member) = tree.declarations()[index] {
+            if tree.member(member).is_some_and(|node| matches!(node.kind, MemberKind::Proc | MemberKind::Verb)) {
+                found = Some((OccurrenceId(index as u32), member));
+            }
+        }
+    }
+    found
+}
+
+/// Each declaration's body ordinal, by declaration id: a dense table (one slot per declaration up to the last with a body), so
+/// building it is a fill, not 120k hashed inserts.
+#[derive(Debug, Default)]
+pub struct BodyIndex {
+    slots: Vec<usize>,
+    len: usize,
+}
+impl BodyIndex {
+    const NONE: usize = usize::MAX;
+    pub(crate) fn new(bodies: &[BodyOccurrence]) -> Self {
+        let size = bodies.iter().map(|body| body.declaration.0 as usize + 1).max().unwrap_or(0);
+        let mut slots = vec![Self::NONE; size];
+        for (index, body) in bodies.iter().enumerate() {
+            // A declaration with two bodies keeps the last, as the map this replaces did.
+            slots[body.declaration.0 as usize] = index;
+        }
+        let len = slots.iter().filter(|&&slot| slot != Self::NONE).count();
+        Self { slots, len }
+    }
+    pub fn get(&self, declaration: &OccurrenceId) -> Option<&usize> {
+        self.slots.get(declaration.0 as usize).filter(|&&slot| slot != Self::NONE)
+    }
+    /// How many declarations have a body.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    /// The table's slots (for the heap census).
+    pub fn capacity(&self) -> usize {
+        self.slots.capacity()
+    }
+}
+impl std::ops::Index<&OccurrenceId> for BodyIndex {
+    type Output = usize;
+    fn index(&self, declaration: &OccurrenceId) -> &usize {
+        self.get(declaration).expect("declaration has a body")
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn collect_bodies(
     syntax: &DeclarationSyntax,
     tree: &crate::SemanticTree,
-    declarations: &HashMap<usize, (OccurrenceId, MemberId)>,
+    starts: &[(usize, usize)],
     mapping: &Mapping<'_>,
     bodies: &mut Vec<BodyOccurrence>,
     settings: &mut Vec<Option<Arc<dm_ir::ProcedureMetadata>>>,
     codes: &mut Vec<Arc<BodyCodeIdentity>>,
-) -> Result<(), Vec<Diagnostic>> {
-    for recipe in syntax.body_recipes() {
-        codes.push(recipe.code_identity());
-        let span = recipe.span();
-        let declaration = declarations
-            .get(&span.start)
-            .copied()
-            .ok_or_else(|| vec![internal("procedure body has no resolved declaration")])?;
-        let source = mapping
-            .output(span.start)
-            .ok_or_else(|| vec![internal("procedure body has no source origin")])?;
-        let setting_context_origins = recipe
-            .settings()
-            .map(|span| {
-                mapping
+    executor: &dm_exec::BuildExecutor,
+    reuse: Option<&BodyReuse<'_>>,
+    previous_bodies: &mut Vec<Option<usize>>,
+) -> Result<usize, Vec<Diagnostic>> {
+    let started = std::time::Instant::now();
+    let recipes: Vec<_> = syntax.body_recipes().collect();
+    let recipes_elapsed = started.elapsed();
+    let parts = mapping.parts();
+    let reused = std::sync::atomic::AtomicUsize::new(0);
+    // Every body in parallel chunks (each with its own lookup hints), joined in body order.
+    let (previous, codes_out, settings_out, bodies_out): (Vec<_>, Vec<_>, Vec<_>, Vec<_>) =
+        parallel::chunked_columns(executor, &recipes, |_, part| {
+        let mapping = parts.mapping();
+        let mut rows: (Vec<_>, Vec<_>, Vec<_>, Vec<_>) = parallel::Columns::with_capacity(part.len());
+        let mut cursor = None;
+        for recipe in part {
+            let code = recipe.code_identity();
+            let span = recipe.span();
+            let declaration = body_declaration_from(tree, starts, span.start, &mut cursor)
+                .ok_or_else(|| vec![internal("procedure body has no resolved declaration")])?;
+            // A body without setting origins in a reused declaration takes its source location from the previous body.
+            let reused_source = if recipe.settings().next().is_none() {
+                reuse.and_then(|reuse| reuse.source(declaration.0 .0 as usize, declaration.1, span, &mapping))
+            } else {
+                None
+            };
+            if reused_source.is_some() {
+                reused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            // The previous body's path, when it is this body's (no new allocation for an unchanged body).
+            let ast_path = match &reused_source {
+                Some((_, old, _)) if recipe.has_path(&old.ast_path) => Arc::clone(&old.ast_path),
+                _ => recipe.path(),
+            };
+            let previous = reused_source.as_ref().map(|(_, _, at)| *at);
+            let source = match reused_source {
+                Some((source, _, _)) => source,
+                None => mapping
                     .output(span.start)
-                    .ok_or_else(|| vec![internal("procedure setting has no current source origin")])
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        settings.push(recipe.settings_owner().and_then(|issued| {
-            let current = tree.member(declaration.1)?.metadata.procedure.as_ref()?;
-            (Arc::ptr_eq(&issued.settings, &current.settings)
-                || issued.settings.as_ref() == current.settings.as_ref())
-            .then(|| Arc::clone(current))
-        }));
-        bodies.push(BodyOccurrence {
-            stored_candidates: recipe.stored_candidates(),
-            declaration: declaration.0,
-            member: declaration.1,
-            ast_path: recipe.path(),
-            expanded_span: span,
-            source,
-            setting_context_origins: setting_context_origins.into(),
-        });
-    }
-    Ok(())
+                    .ok_or_else(|| vec![internal("procedure body has no source origin")])?,
+            };
+            let setting_context_origins = recipe
+                .settings()
+                .map(|span| {
+                    mapping
+                        .output(span.start)
+                        .ok_or_else(|| vec![internal("procedure setting has no current source origin")])
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let setting = recipe.settings_owner().and_then(|issued| {
+                let current = tree.member(declaration.1)?.metadata.procedure.as_ref()?;
+                (Arc::ptr_eq(&issued.settings, &current.settings)
+                    || issued.settings.as_ref() == current.settings.as_ref())
+                .then(|| Arc::clone(current))
+            });
+            rows.0.push(previous);
+            rows.1.push(code);
+            rows.2.push(setting);
+            rows.3.push(
+                BodyOccurrence {
+                    stored_candidates: recipe.stored_candidates(),
+                    declaration: declaration.0,
+                    member: declaration.1,
+                    ast_path,
+                    expanded_span: span,
+                    source,
+                    setting_context_origins: setting_context_origins.into(),
+                },
+            );
+        }
+        Ok::<_, Vec<Diagnostic>>(rows)
+    })?;
+    let rows_elapsed = started.elapsed();
+    *previous_bodies = previous;
+    *codes = codes_out;
+    *settings = settings_out;
+    *bodies = bodies_out;
+    crate::change_set::record_outcome(format!(
+        "frontend bodies detail: recipes={:.3}s rows={:.3}s split={:.3}s",
+        recipes_elapsed.as_secs_f64(),
+        (rows_elapsed - recipes_elapsed).as_secs_f64(),
+        (started.elapsed() - rows_elapsed).as_secs_f64(),
+    ));
+    Ok(reused.into_inner())
 }
 
 #[cfg(test)]

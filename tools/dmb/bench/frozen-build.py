@@ -68,8 +68,8 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--prepare-only", action="store_true",
                         help="prepare the pinned source for focused builds; produces no compiler binary")
-    parser.add_argument("--cache", default="E:/dq-cache/dmb-native-v2/frozen-build")
-    parser.add_argument("--cargo-home", default="E:/dq-cache/dmb-native-v2/cargo-home")
+    parser.add_argument("--cache", default="E:/fluff-cache/dmb-native-v2/frozen-build")
+    parser.add_argument("--cargo-home", default="E:/fluff-cache/dmb-native-v2/cargo-home")
     parser.add_argument("--seconds", type=int, default=300)
     parser.add_argument("--memory-bytes", type=int, default=4_000_000_000,
                         help="Windows owned Job commit limit; not a private-memory ceiling")
@@ -91,7 +91,7 @@ def main():
     if os.name != "nt":
         raise ValueError("frozen Cargo builds require Windows owned Job containment")
     cache = Path(os.path.abspath(args.cache))
-    allowed = Path("E:/dq-cache").resolve()
+    allowed = Path("E:/fluff-cache").resolve()
     safe(cache, allowed)
     cargo_home = safe(Path(args.cargo_home), allowed)
     if cargo_home == allowed:
@@ -171,7 +171,7 @@ def main():
             print(json.dumps(receipt))
             return 0
         env = dict(os.environ, CARGO_HOME=str(cargo_home),
-                   CARGO_TARGET_DIR="E:/dq-cache/dmb-native-v2/cargo-target",
+                   CARGO_TARGET_DIR="E:/fluff-cache/dmb-native-v2/cargo-target",
                    CARGO_PROFILE_RELEASE_LTO="false")
         command = ["E:/cargo/bin/cargo.exe", "build", "--release", "--locked",
                    "--offline", "-j1", "-p", "dmbc", "--bin", "dmbc",

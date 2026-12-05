@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The chat has a drag bar on its top edge: drag it to size the chat against the stat panel above it (kept in your saved layout)"

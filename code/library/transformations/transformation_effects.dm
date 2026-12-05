@@ -261,7 +261,7 @@
 				if(row.audit)
 					log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 				if(row.tell)
-					subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"))
+					subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"), chat_type = MESSAGE_TYPE_WARNING)
 				if(row.sfx)
 					xform_play_sfx(subject, row.sfx, row.sfx_volume)
 				after(subject, row.delay, row.handler, with = list(subject))
@@ -297,7 +297,7 @@
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.tell)
-		subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"))
+		subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"), chat_type = MESSAGE_TYPE_WARNING)
 	if(row.sfx)
 		xform_play_sfx(subject, row.sfx, row.sfx_volume)
 	if(row.delay)
@@ -482,7 +482,7 @@
 				to_chat(S, span_warning("A chill is felt around you, however it cannot harm you."))
 				continue
 			if(S.client)
-				to_chat(S, span_danger("You feel your body crystalize as an intense chill overwhelms you!"))
+				to_chat(S, span_danger("You feel your body crystalize as an intense chill overwhelms you!"), type = MESSAGE_TYPE_WARNING)
 				S.inflict_cold_damage(row.slime_damage[1])
 			else
 				S.inflict_cold_damage(row.slime_damage[2])
@@ -499,7 +499,7 @@
 			else if(row.temperature > now)
 				H.set_bodytemperature(now + (row.temperature - now) * exposure)
 		if(protection < 0.7)
-			to_chat(H, span_danger((cold ? "A chilling wave of cold overwhelms you!" : "A scalding wave of heat overwhelms you!")))
+			to_chat(H, span_danger((cold ? "A chilling wave of cold overwhelms you!" : "A scalding wave of heat overwhelms you!")), type = MESSAGE_TYPE_WARNING)
 		else
 			to_chat(H, span_warning((cold ? "A chilling wave of cold passes by you, as your armor protects you from it." : "A scalding wave of heat passes by you, as your armor protects you from it.")))
 	var/datum/gas_mixture/env = T.return_air()

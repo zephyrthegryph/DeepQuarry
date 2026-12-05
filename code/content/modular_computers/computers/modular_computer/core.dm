@@ -39,7 +39,7 @@
 	if(active_program())
 		if(active_program().program_state != PROGRAM_STATE_KILLED)
 			active_program().ntnet_status = get_ntnet_status()
-			active_program().computer_emagged = computer_emagged
+			active_program().set_computer_emagged(computer_emagged)
 			active_program().process_tick()
 		else
 			rel_clear(src, nameof(active_program))
@@ -80,15 +80,14 @@
 		ended_with(CH, src)
 	..()
 
+/// Why the computer can't be emagged, or null.
+/obj/item/modular_computer/proc/emag_refusal(datum/act/op/A)
+	return computer_emagged ? msg_reason("\The [src] was already emagged.") : null
+
 /obj/item/modular_computer/proc/on_emag(datum/act/op/A)
-	var/mob/user = A.actor
-	if(computer_emagged)
-		to_chat(user, "\The [src] was already emagged.")
-		return OP_DECLINE
-	else
-		computer_emagged = 1
-		to_chat(user, "You emag \the [src]. It's screen briefly shows a \"OVERRIDE ACCEPTED: New software downloads available.\" message.")
-		return OP_OK
+	set_computer_emagged(1)
+	to_chat(A.actor, "You emag \the [src]. It's screen briefly shows a \"OVERRIDE ACCEPTED: New software downloads available.\" message.")
+	return OP_OK
 
 /// The state a covered computer shows instead of its screen (null: the screen shows). A subtype answers this rather than overriding draw().
 /obj/item/modular_computer/proc/draw_covered_state()
@@ -203,7 +202,7 @@
 		P = hard_drive.find_file_by_name(prog)
 
 	if(!P || !istype(P)) // Program not found or it's not executable program.
-		to_chat(user, span_danger("\The [src]'s screen shows \"I/O ERROR - Unable to run [prog]\" warning."))
+		to_chat(user, span_danger("\The [src]'s screen shows \"I/O ERROR - Unable to run [prog]\" warning."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	rel_set(P, nameof(P.computer), src)
@@ -221,7 +220,7 @@
 		return
 
 	if(P.requires_ntnet && !get_ntnet_status(P.requires_ntnet_feature)) // The program requires NTNet connection, but we are not connected to NTNet.
-		to_chat(user, span_danger("\The [src]'s screen shows \"NETWORK ERROR - Unable to connect to NTNet. Please retry. If problem persists contact your system administrator.\" warning."))
+		to_chat(user, span_danger("\The [src]'s screen shows \"NETWORK ERROR - Unable to connect to NTNet. Please retry. If problem persists contact your system administrator.\" warning."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(active_program())

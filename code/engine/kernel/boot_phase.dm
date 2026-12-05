@@ -1,5 +1,10 @@
 /// TRUE while the boot phase timers run (`-params boot_phase_timers=1`, code/defines/engine/boot_phase.dm).
-GLOBAL_VAR_INIT(boot_phase_on, text2num(world.params?["boot_phase_timers"] || "0"))
+GLOBAL_VAR_INIT(boot_phase_on, text2num(world.params?["boot_phase_timers"] || world.params?["bench_boot_phase_timers"] || "0")) // bench_ : `build.sh bench --arg=boot_phase_timers=1`
+#if defined(BENCHMARK)
+/// TRUE (`build.sh bench --arg=cow_lists_eager=1`) makes every copy_on_write starting list bind a private copy at init instead of the shared table: the old per-instance
+/// allocation, in the same build, so a boot with and without the sharing can be timed side by side (code/engine/lifeforms/per_type.dm). Bench builds only; production has no such path.
+GLOBAL_VAR_INIT(cow_lists_eager, text2num(world.params?["bench_cow_lists_eager"] || "0"))
+#endif
 /// phase -> microseconds, and phase -> calls.
 GLOBAL_LIST_EMPTY(boot_phase_us)
 GLOBAL_LIST_EMPTY(boot_phase_calls)
@@ -8,6 +13,13 @@ GLOBAL_LIST_EMPTY(boot_phase_calls)
 GLOBAL_LIST_EMPTY(boot_phase_type_us)
 /// phase -> microseconds spent by the first instance of each type that ran it: the once-per-type warm-up (a table built on first use), not per-instance work.
 GLOBAL_LIST_EMPTY(boot_phase_first_us)
+
+/// " (space)", " (turf)", " (mob)" or " (obj)": the row suffix BOOT_KIND() gives an atom (a turf says whether it is space through is_space()).
+/proc/boot_kind(atom/A)
+	if(isturf(A))
+		var/turf/T = A
+		return T.is_space() ? " (space)" : " (turf)"
+	return ismob(A) ? " (mob)" : " (obj)"
 
 /// Adds one timed phase of `A` (an atom, or null).
 /proc/boot_phase_add(phase, us, atom/A)
@@ -40,7 +52,9 @@ GLOBAL_LIST_EMPTY(boot_phase_counts)
 		if(totals[phase] < 50000) // under 0.05 s: the rows are many (a relation row per type and var) and these are timer noise
 			break
 		var/calls = GLOB.boot_phase_calls[phase]
-		log_world("Atoms boot phase ([label]): [phase] [round(totals[phase] / 1000000, 0.01)]s over [calls] calls ([round(totals[phase] / max(calls, 1), 0.1)] us each, [round(GLOB.boot_phase_first_us[phase] / 1000000, 0.01)]s of it the first call of each type)")
+		var/phase_line = "Atoms boot phase ([label]): [phase] [round(totals[phase] / 1000000, 0.01)]s over [calls] calls ([round(totals[phase] / max(calls, 1), 0.1)] us each, [round(GLOB.boot_phase_first_us[phase] / 1000000, 0.01)]s of it the first call of each type)"
+		log_world(phase_line)
+		text2file("[phase_line]\n", "[GLOB.log_directory]/boot_phase.log") // the bench harness keeps no world log: the timed rows are kept here with the counted row below
 	// The types that spend the most in each of the forty longest phases.
 	var/shown = 0
 	for(var/phase in totals)
@@ -56,9 +70,10 @@ GLOBAL_LIST_EMPTY(boot_phase_counts)
 		log_world("Atoms boot phase ([label]): top types of [phase]:[line]")
 	var/list/counted = sortTim(GLOB.boot_phase_counts.Copy(), GLOBAL_PROC_REF(cmp_numeric_desc), associative = TRUE)
 	var/count_line = ""
-	for(var/i in 1 to min(25, length(counted)))
+	for(var/i in 1 to min(80, length(counted)))
 		count_line += " [counted[i]]=[counted[counted[i]]]"
 	log_world("Atoms boot phase ([label]): counted:[count_line]")
+	text2file("Atoms boot phase ([label]): counted:[count_line]\n", "[GLOB.log_directory]/boot_phase.log") // the bench harness keeps no world log; this file is what a counted run reads
 	log_world("Atoms boot phase ([label]): counters: state_changed pre-init skips [GLOB.state_changed_preinit_skipped], own_field_changed memo spared [GLOB.own_field_memo_spared], reader probes [GLOB.plan_reader_probes]")
 
 /// The shared caches that missed most so far (name, misses, builds, entries), longest first: a cache whose misses far exceed its entries has keys that never hit.
@@ -74,3 +89,38 @@ GLOBAL_LIST_EMPTY(boot_phase_counts)
 		line += " [misses[i]]=[C.misses]m/[C.builds]b/[C.entry_count()]e"
 	log_world("Atoms boot phase ([label]): shared cache misses/builds/entries:[line]")
 	log_world("Atoms boot phase ([label]): op plans built [GLOB.op_plans_built], shared from a parent table's index [GLOB.op_plans_inherited]")
+
+// ---- The boot split (always on): where the boot map load's InitializeAtoms() time goes, in run order ----
+// One line, `Atoms boot split (map atoms): ...`, logged by the atoms system after the boot map load. The rows are exclusive and add up to the run:
+// the atom inits by kind of the outermost atom (its nested inits count to it; the map scan meets the kinds in long runs, so a clock read is taken
+// only where the kind changes), then each step of closing the load frame. A lazily initialized system that first booted inside the run (chemistry
+// from the first holder that reads it) is named with its own seconds, which are part of the row that triggered it.
+
+/// Boot map load only: step -> microseconds, in run order (the atoms system fills it while `booting`).
+GLOBAL_LIST_EMPTY(atoms_boot_split)
+/// Boot map load only: kind of the outermost atom -> atoms initialized by the map scan.
+GLOBAL_LIST_EMPTY(atoms_boot_split_counts)
+/// System name -> deciseconds of its lazy initialize() (datum/system/proc/ready()). A real global: a lazy system may be first used while the globals are made.
+GLOBAL_REAL_VAR(list/lazy_system_init_ds)
+
+/// Adds the microseconds since `since` (an ATOMS_SPLIT_CLOCK reading) to the boot split row `step` and returns the clock now, the next step's start.
+/proc/atoms_boot_split_add(step, since)
+	var/now = rustg_time_microseconds(ATOMS_SPLIT_CLOCK)
+	GLOB.atoms_boot_split[step] += now - since
+	return now
+
+/// The boot split as one line: each row's seconds (with the atom count of a kind row), the total, then the lazy system inits that ran inside the run.
+/proc/atoms_boot_split_text(list/lazy_before)
+	var/list/parts = list()
+	var/total = 0
+	for(var/step in GLOB.atoms_boot_split)
+		var/us = GLOB.atoms_boot_split[step]
+		total += us
+		var/count = GLOB.atoms_boot_split_counts[step]
+		parts += "[step] [round(us / 1000000, 0.01)]s[count ? " ([count] atoms)" : ""]"
+	var/list/lazy = list()
+	for(var/name in lazy_system_init_ds)
+		var/ds = lazy_system_init_ds[name] - (lazy_before?[name] || 0)
+		if(ds > 0)
+			lazy += "[name] [ds / 10]s"
+	return "[jointext(parts, ", ")]; total [round(total / 1000000, 0.01)]s[length(lazy) ? "; lazy system inits inside it: [jointext(lazy, ", ")]" : ""]"

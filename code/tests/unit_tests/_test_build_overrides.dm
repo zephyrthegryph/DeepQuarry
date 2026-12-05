@@ -1,5 +1,5 @@
 // Test-build behaviour as appended overrides (engine/test-guards-out). Each definition here replaces or wraps a game proc only in
-// a test build, so the game files carry no UNIT_TESTS branch for it. This file is the LAST include of deepquarry.dme: an override must
+// a test build, so the game files carry no UNIT_TESTS branch for it. This file is the LAST include of fluffstation.dme: an override must
 // be compiled after the definition it overrides (the later definition of a type's proc is the one that runs, and its ..() calls the
 // earlier). Keep it last.
 
@@ -93,8 +93,8 @@
 		return
 	return ..()
 
-/mob/show_message(msg, type, alt, alt_type)
-	test_chat_note(src, msg) // a test mob has no client: the driver keeps what it would have been shown
+/mob/show_message(msg, type, alt, alt_type, chat_type)
+	test_chat_note(src, msg, chat_type) // a test mob has no client: the driver keeps what it would have been shown
 	return ..()
 
 /world/Error(exception/E, datum/e_src)
@@ -132,7 +132,7 @@
 	SSticker.request_immediate_start(TRUE)
 	CONFIG_SET(number/round_end_countdown, 0)
 	var/after_start
-	dq_test_shard_init()
+	test_shard_init()
 	after_start = GLOBAL_PROC_REF(start_unit_tests)
 	var/start_delay = 10 SECONDS
 	// The full suite keeps upstream's 10 s round-start settle so CI and local full runs see the same world. A focused run starts at once:
@@ -180,7 +180,7 @@
 	enabled = FALSE // the harness drives input itself: no latency sampling in a test world
 
 // System procs only tests call (here, not code/tests: system_boundary B3 exempts code/tests/unit_tests).
-// from code/ATMOSPHERICS/rust_pipenets.dm
+// from code/domains/atmos/rust_pipenets.dm
 /// Test hook: steps every pipe device now, as a frame does once a period, and delivers their reports.
 /datum/system/air/proc/rust_step_pipe_devices()
 	if(!rust_pipe_device_count)

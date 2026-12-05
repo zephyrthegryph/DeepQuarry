@@ -14,7 +14,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/pointdefense, REGISTRY_POINTDEFENSE_TURRETS)
 	use_power = USE_POWER_ACTIVE
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/pointdefense_control
+	circuit = VARIANT(/obj/item/circuitboard/pointdefense_control)
 	/// Meteors being engaged by associated batteries (a relation view: meteors leave when they die).
 	var/list/obj/effect/meteor/targets
 	var/id_tag = null
@@ -38,6 +38,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	setup(PROC_REF(register_controller_identity))
 	configure(uses_power(channel = EQUIP, active = 5 KILOWATTS))
 	interface("PointDefenseControl")
+	ui_shape(id = nullable(schema_text()), turrets = list_of(row(id = schema_text(), ref = int(), active = bool(), effective_range = schema_text(), reaction_wheel_delay = schema_text(), recharge_time = schema_text())))
 	op("toggle_active", ui_act("toggle_active", arg("target", schema_text(32))), then(PROC_REF(ui_act_toggle_active)))
 	ref_many(nameof(targets))
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
@@ -74,7 +75,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 				continue
 			var/list/turret = list()
 			turret["id"] =          "#[i]"
-			turret["ref"] =         ref_token(PD)
+			turret["ref"] =         handle_of(PD)
 			turret["active"] =       PD.active
 			turret["effective_range"] = PD.active ? "[PD.kill_range] meter\s" : "OFFLINE."
 			turret["reaction_wheel_delay"] = PD.active ? "[(PD.rotation_speed / (1 SECONDS))] second\s" : "OFFLINE."
@@ -116,7 +117,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	desc = "A Kuiper pattern anti-meteor battery. Capable of destroying most threats in a single salvo."
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/pointdefense
+	circuit = VARIANT(/obj/item/circuitboard/pointdefense)
 	appearance_flags = PIXEL_SCALE
 	active = TRUE
 	var/charge_cooldown = 1 SECOND  //time between it can fire at different targets

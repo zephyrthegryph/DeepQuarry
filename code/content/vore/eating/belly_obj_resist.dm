@@ -5,7 +5,7 @@
 		if(!prey_item)
 			return  // User is not in this belly
 
-	living_prey.setClickCooldown(50)
+	living_prey.setClickCooldown(5 SECONDS)
 	// The resist entry: the struggling prey's input stance, read once.
 	var/stance = living_prey.input_stance()
 
@@ -128,10 +128,10 @@
 			struggle_snuggle = sound(get_sfx(SFX_CLASSIC_STRUGGLE_SOUNDS))
 		else
 			struggle_snuggle = sound(get_sfx(SFX_FANCY_PREY_STRUGGLE))
-		playsound(src, struggle_snuggle, vary = 1, vol = 75, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, preference = /datum/preference/toggle/digestion_noises, volume_channel = VOLUME_CHANNEL_VORE)
+		playsound(src, struggle_snuggle, vary = 1, vol = 75, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 		return
 	var/sound/struggle_rustle = sound(get_sfx(SFX_RUSTLE))
-	playsound(src, struggle_rustle, vary = 1, vol = 75, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, preference = /datum/preference/toggle/digestion_noises, volume_channel = VOLUME_CHANNEL_VORE)
+	playsound(src, struggle_rustle, vary = 1, vol = 75, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 
 /obj/belly/proc/resist_check_escapechance(mob/living/living_prey, obj/item/prey_item)
 	if(!prob(escapechance)) //Let's have it check to see if the prey escapes first.
@@ -274,7 +274,7 @@
 	if (!(living_prey in contents) || !living_prey.absorbed)
 		return  // User is not in this belly or isn't actually absorbed
 
-	living_prey.setClickCooldown(50)
+	living_prey.setClickCooldown(5 SECONDS)
 
 	if(displayed_message_flags & MS_FLAG_STRUGGLE_ABSORBED_OUTSIDE)
 		absorbed_resist_struggle_outside(living_prey)

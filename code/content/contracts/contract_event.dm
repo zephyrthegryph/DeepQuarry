@@ -75,11 +75,11 @@
 		subject_id ||= identity?.id
 		subject_name ||= subject.real_name
 	if(source)
-		source_ref = ref_token(source)
+		source_ref = handle_of(source)
 		source_type = source.type
 		var/turf/source_turf = get_turf(source)
 		if(source_turf)
-			location_ref = ref_token(source_turf)
+			location_ref = handle_of(source_turf)
 			x = source_turf.x
 			y = source_turf.y
 			z = source_turf.z
@@ -174,11 +174,11 @@
 		),
 		CONTRACT_EVENT_MATERIAL_PROCESSED = list(
 			"required" = list("department", "process", "fingerprint", "amount"),
-			"numeric" = list("amount", "purity", "hardness", "toughness", "brittleness", "conductivity", "heat_resistance", "corrosion_resistance", "composition_count", "yield", "energy_cost", "production_cost", "unit_cost", "waste_value", "recovery_value", "defect_fraction", "oxidation"),
+			"numeric" = list("amount", "quality", "strength", "toughness", "brittleness", "conductivity", "heat_resistance", "corrosion_resistance", "composition_count", "energy_cost", "production_cost", "unit_cost", "waste_value", "recovery_value", "flaws"),
 		),
 		CONTRACT_EVENT_MATERIAL_CERTIFIED = list(
-			"required" = list("department", "fingerprint", "purity", "hardness", "toughness"),
-			"numeric" = list("amount", "purity", "hardness", "toughness", "brittleness", "conductivity", "heat_resistance", "corrosion_resistance", "composition_count", "yield", "energy_cost", "production_cost", "unit_cost", "waste_value", "recovery_value", "defect_fraction", "oxidation"),
+			"required" = list("department", "fingerprint", "quality", "strength", "toughness"),
+			"numeric" = list("amount", "quality", "strength", "toughness", "brittleness", "conductivity", "heat_resistance", "corrosion_resistance", "composition_count", "energy_cost", "production_cost", "unit_cost", "waste_value", "recovery_value", "flaws"),
 		),
 		CONTRACT_EVENT_SUPPLY_ORDER_FULFILLED = list(
 			"required" = list("fact_id", "fact_revision", "order_id", "pack_type", "funding_department", "value"),

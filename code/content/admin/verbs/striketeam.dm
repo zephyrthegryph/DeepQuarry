@@ -12,8 +12,8 @@
 		to_chat(usr, span_red("The game hasn't started yet!"))
 		return
 
-	if(world.time < 6000)
-		to_chat(usr, span_red("There are [(6000-world.time)/10] seconds remaining before it may be called."))
+	if(world.time < 10 MINUTES)
+		to_chat(usr, span_red("There are [(10 MINUTES - world.time) / (1 SECONDS)] seconds remaining before it may be called."))
 		return
 
 	mob?.ask_admin_strike_team()
@@ -93,10 +93,10 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 			replay_answers = resumed.captured.Copy()
 			replay_answers[resumed.step_name] = resumed.value
 	if(ticker_current_state() <= GAME_STATE_PREGAME)
-		to_chat(user, span_danger("The round hasn't started yet!"))
+		to_chat(user, span_danger("The round hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(GLOB.send_emergency_team)
-		to_chat(user, span_danger("[using_map.boss_name] has already dispatched an emergency response team!"))
+		to_chat(user, span_danger("[using_map.boss_name] has already dispatched an emergency response team!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!("a1" in replay_answers))
 		open_request(src, /datum/prompt/choice/admin_response_team_replay, PROC_REF(response_team_replay_answered), answerer = user.mob, captured = replay_answers.Copy(), step_name = "a1", buttons = TRUE, question = "Do you want to dispatch an Emergency Response Team?", title = "ERT", choices = list("Yes","No"))
@@ -124,36 +124,13 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 		if(_answer_a3 != "Yes")
 			return
 	if(GLOB.send_emergency_team)
-		to_chat(user, span_danger("Looks like somebody beat you to it!"))
+		to_chat(user, span_danger("Looks like somebody beat you to it!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	message_admins("[key_name_admin(user)] is dispatching an Emergency Response Team.")
 	admin_chat_message(message = "[key_name(user)] is dispatching an Emergency Response Team", color = "#CC2222")
 	log_admin("[key_name(user)] used Dispatch Response Team.")
 	trigger_armed_response_team(TRUE)
-
-/client/verb/JoinResponseTeam()
-
-	set name = "Join Response Team"
-	set category = VERB_CAT_IC_EVENT
-
-	if(!MayRespawn(1))
-		to_chat(usr, span_warning("You cannot join the response team at this time."))
-		return
-
-	if(isobserver(usr) || isnewplayer(usr))
-		if(!GLOB.send_emergency_team)
-			to_chat(usr, "No emergency response team is currently being sent.")
-			return
-		if(jobban_isbanned(usr, JOB_SYNDICATE) || jobban_isbanned(usr, JOB_EMERGENCY_RESPONSE_TEAM) || jobban_isbanned(usr, JOB_SECURITY_OFFICER))
-			to_chat(usr, span_danger("You are jobbanned from the emergency reponse team!"))
-			return
-		if(length(antag_ert().current_antagonists) >= antag_ert().hard_cap)
-			to_chat(usr, "The emergency response team is already full!")
-			return
-		antag_ert().create_default(usr)
-	else
-		to_chat(usr, "You need to be an observer or new player to use this.")
 
 // returns a number of dead players in %
 /proc/percentage_dead()
@@ -225,6 +202,8 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	GLOB.can_call_ert = 0 // Only one call per round, gentleman.
 	GLOB.send_emergency_team = 1
 	consider_ert_load()
+	// Ghosts who opted in to Be Operative are drafted, as a strike team's are (there is no Join Response Team verb).
+	antag_ert().attempt_random_spawn()
 
 	after(null, 5 MINUTES, GLOBAL_PROC_REF(close_armed_response_team))
 

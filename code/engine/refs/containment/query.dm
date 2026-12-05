@@ -16,9 +16,9 @@
 		return total
 	var/list/residents = slots[slot_id]
 	for(var/atom/movable/thing as anything in residents)
-		var/list/entry = entries[thing]
+		var/list/entry = entries[slot_known(thing)]
 		if(entry && entry[LEDGER_E_SLOT] == slot_id)
-			total += def.cost(holder, thing) - entry[LEDGER_E_COST]
+			total += def.cost(holder(), thing) - entry[LEDGER_E_COST]
 	return total
 
 
@@ -35,7 +35,7 @@
 
 // Engine structural collector: records both source and destination even when
 // the first refusal currently hides a later requirement. No effects are run.
-/proc/dq_ledger_read_keys(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE)
+/proc/ledger_read_keys(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE)
 	. = list()
 	if(!thing || QDELETED(thing) || !holder || QDELETED(holder))
 		return
@@ -43,7 +43,7 @@
 	for(var/atom/A = holder; A; A = A.loc)
 		. += list(list(A, ATOM_KEY_LOC))
 	. += list(list(holder, SLOT_OCCUPANCY_KEY))
-	var/datum/ledger/dest = dq_ledger(holder)
+	var/datum/ledger/dest = ledger_probe(holder)
 	var/id = isnull(slot_id) ? dest?.default_id : slot_id
 	var/datum/relation_definition/slot/def = dest?.def_by_id(id)
 	if(def)
@@ -55,9 +55,9 @@
 				. += def.cost_read_keys(holder, resident)
 		. += op_transfer_read_keys(holder, /datum/act/insert, thing, id, actor)
 	if(check_removal)
-		. += dq_ledger_removal_read_keys(thing, actor)
+		. += ledger_removal_read_keys(thing, actor)
 
-/proc/dq_ledger_removal_read_keys(atom/movable/thing, mob/actor)
+/proc/ledger_removal_read_keys(atom/movable/thing, mob/actor)
 	. = list()
 	if(!thing || QDELETED(thing))
 		return
@@ -66,8 +66,8 @@
 	if(!source)
 		return
 	. += list(list(source, SLOT_OCCUPANCY_KEY))
-	var/datum/ledger/from = dq_ledger(source)
-	var/list/entry = from?.entries[thing]
+	var/datum/ledger/from = ledger_probe(source)
+	var/list/entry = from?.entries[slot_known(thing)]
 	if(!entry)
 		return
 	var/id = entry[LEDGER_E_SLOT]

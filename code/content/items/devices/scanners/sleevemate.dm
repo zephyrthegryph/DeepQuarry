@@ -32,7 +32,7 @@ GLOBAL_DATUM(sleevemate_mob, /mob/living/carbon/human/dummy/mannequin)
 	rel_clear(stored_mind(), nameof(/datum/mind::current))
 
 /obj/item/sleevemate/proc/put_mind(mob/living/M)
-	stored_mind().active = TRUE
+	stored_mind().set_active(TRUE)
 	transfer_mind(stored_mind(), M, "sleevemate upload")
 	M.vore_prefs.soulcatcher_pref_flags = soulcatcher_pref_flags
 	clear_mind()
@@ -338,11 +338,11 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 
 	if(ishuman(target))
 		var/mob/living/carbon/human/H = target
-		if(sparse_get(H, resleeve_lock) && stored_mind().loaded_from_ckey != sparse_get(H, resleeve_lock))
+		if(STATE_GET(H, human_misc, resleeve_lock) && stored_mind().loaded_from_ckey != STATE_GET(H, human_misc, resleeve_lock))
 			to_chat(user,span_warning("\The [H] is protected from impersonation!"))
 			return
 		//Changeling bodies. Only changelings can be put in them.
-		if(sparse_get(H, changeling_locked) && !is_changeling(stored_mind()))
+		if(STATE_GET(H, human_misc, changeling_locked) && !is_changeling(stored_mind()))
 			to_chat(user,span_warning("\The [H] is too complex to put this mind into!"))
 			return
 
@@ -465,7 +465,7 @@ CAPABILITIES(/datum/prompt/choice/sleevemate_mindsteal)
 	var/choice = R?.value
 	if(!(choice in list("Body Snatcher","Mind Binder")))
 		return OP_DECLINE
-	to_chat(A.actor, span_danger("You hack [src]!"))
+	to_chat(A.actor, span_danger("You hack [src]!"), type = MESSAGE_TYPE_WARNING)
 	// the device is replaced once the emag op has finished with it (the library marks and pays on the holder after this effect)
 	after(src, 0, PROC_REF(hacked_into), with = list(choice))
 	return OP_OK

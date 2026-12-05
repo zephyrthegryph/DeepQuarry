@@ -2,31 +2,7 @@
 #define AI_CHECK_RADIO 2
 
 GLOBAL_LIST_INIT(ai_verbs_default, list(
-	// /mob/living/silicon/ai/proc/ai_recall_shuttle,
-	/mob/living/silicon/ai/proc/ai_emergency_message,
-	/mob/living/silicon/ai/proc/ai_goto_location,
-	/mob/living/silicon/ai/proc/ai_remove_location,
-	/mob/living/silicon/ai/proc/ai_hologram_change,
-	/mob/living/silicon/ai/proc/ai_network_change,
-	/mob/living/silicon/ai/proc/ai_statuschange,
-	/mob/living/silicon/ai/proc/ai_store_location,
-	/mob/living/silicon/ai/proc/control_integrated_radio,
-	/mob/living/silicon/ai/proc/pick_icon,
-	/mob/living/silicon/ai/proc/sensor_mode,
-	/mob/living/silicon/ai/proc/show_laws_verb,
-	/mob/living/silicon/ai/proc/toggle_acceleration,
-	/mob/living/silicon/ai/proc/toggle_hologram_movement,
-	/mob/living/silicon/ai/proc/ai_announcement,
-	/mob/living/silicon/ai/proc/ai_call_shuttle,
-	/mob/living/silicon/ai/proc/ai_camera_track,
-	/mob/living/silicon/ai/proc/ai_camera_list,
-	/mob/living/silicon/ai/proc/ai_checklaws,
-	/mob/living/silicon/ai/proc/toggle_camera_light,
-	/mob/living/silicon/ai/proc/take_image,
-	/mob/living/silicon/ai/proc/view_images,
-	/mob/living/silicon/ai/proc/delete_images,
-	/mob/living/silicon/ai/proc/toggle_multicam_verb,
-	/mob/living/silicon/ai/proc/add_multicam_verb
+	/mob/living/silicon/ai/proc/ai_panel
 ))
 
 //Not sure why this is necessary...
@@ -50,7 +26,7 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	density = TRUE
 	status_flags = CANPUSH
 	shouldnt_see = list(/mob/observer/eye, /obj/effect/rune)
-	var/list/network = list(NETWORK_DEFAULT) // ALLOW(instance_list): d: per-mob network with starting entries, edited at runtime; mobs are few
+	var/list/network
 	var/obj/machinery/camera/camera = null
 	var/aiRestorePowerRoutine = 0
 	/// Backup capacitor charge, 0..AI_BACKUP_CAPACITY. Drains while the core is
@@ -58,6 +34,8 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/backup_charge = AI_BACKUP_CAPACITY
 	var/viewalerts = 0
 	var/icon/holo_icon				//Default is assigned when AI is created.
+	/// A hologram being drawn (request_holo_compound): list(dir -> landed picture, dir -> portrait key still drawing); null when none.
+	var/list/holo_compound
 	var/holo_color = null
 	var/list/connected_robots = list() // ALLOW(instance_list): d: per-mob connected_robots, filled at runtime; mobs are few
 	var/obj/item/pda/ai/aiPDA = null
@@ -103,13 +81,14 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	canmove = 0
 
 CAPABILITIES(/mob/living/silicon/ai)
+	per_type(nameof(network), PROC_REF(build_network), copy_on_write = TRUE)
 	configure(living_rules(life_set = LIFE_SET_AI))
-	op("holo_nom_menu", menu(desc = "Wrap up a person in hardlight holograms."), label("Hardlight Nom"), needs(req_self(), req(PROC_REF(holo_nom_menu_ready))), then(PROC_REF(holo_nom_menu_op)))
-	op("store_core", menu(desc = "Enter intelligence storage. This is functionally equivalent to cryo or robotic storage, freeing up your job slot."), label("Store Core"), needs(req_self(), req(PROC_REF(store_core_ready))), then(PROC_REF(store_core_op)))
+	op("holo_nom_menu", menu(button = "Hardlight Nom", desc = "Wrap up a person in hardlight holograms."), label("Hardlight Nom"), needs(req_self(), req(PROC_REF(holo_nom_menu_ready))), then(PROC_REF(holo_nom_menu_op)))
+	op("store_core", menu(button = "Store Core", desc = "Enter intelligence storage. This is functionally equivalent to cryo or robotic storage, freeing up your job slot.", category = ABILITY_CATEGORY_GENERAL), label("Store Core"), needs(req_self(), req(PROC_REF(store_core_ready))), then(PROC_REF(store_core_op)))
 	// Local HUD questions are operations on the AI itself, independent of its wireless link.
-	op("hud_camera_list", menu(), label("Show Camera List"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+	op("hud_camera_list", menu(by_key = TRUE), label("Show Camera List"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick Camera:", "title" = "Camera Choice", "choices" = computed(PROC_REF(hud_camera_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_camera_chosen)))
-	op("hud_camera_track", menu(), label("Track With Camera"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+	op("hud_camera_track", menu(by_key = TRUE), label("Track With Camera"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick Mob:", "title" = "Mob Choice", "choices" = computed(PROC_REF(hud_track_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_track_chosen)))
 	configure(mob_kind(can_be_antagged = TRUE))
 	configure(mob_kind(can_be_antagged = TRUE, death_message = "gives one shrill beep before falling lifeless."))
@@ -195,13 +174,9 @@ CAPABILITIES(/mob/living/silicon/ai)
 /mob/living/silicon/ai/proc/add_ai_verbs()
 	for(var/granted_path in GLOB.ai_verbs_default)
 		grant(src, granted_verb(granted_path), src)
-	for(var/granted_path in silicon_subsystems)
-		grant(src, granted_verb(granted_path), src)
 
 /mob/living/silicon/ai/proc/remove_ai_verbs()
 	for(var/granted_path in GLOB.ai_verbs_default)
-		revoke(src, granted_verb(granted_path), src)
-	for(var/granted_path in silicon_subsystems)
 		revoke(src, granted_verb(granted_path), src)
 
 /// The brain an AI is made from (its constructor param, read before its parents' init).
@@ -281,7 +256,7 @@ CAPABILITIES(/mob/living/silicon/ai)
 
 	// Meta Info for AI's. Mostly used for Holograms
 	if (client)
-		identity().ooc_notes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes))
+		identity().set_ooc_notes(text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes)))
 		identity().ooc_notes_likes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_likes))
 		identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 		identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
@@ -423,8 +398,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		set_use_power(USE_POWER_ACTIVE)
 
 /mob/living/silicon/ai/proc/pick_icon()
-	set category = VERB_CAT_AI_SETTINGS
-	set name = "Set AI Core Display"
 	if(stat || aiRestorePowerRoutine)
 		return
 
@@ -442,8 +415,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 
 /mob/living/silicon/ai/var/announcement_cooldown = 0
 /mob/living/silicon/ai/proc/ai_announcement()
-	set category = VERB_CAT_AI_STATION_COMMANDS
-	set name = "Make Station Announcement"
 	if(check_unable(AI_CHECK_WIRELESS | AI_CHECK_RADIO))
 		return
 
@@ -463,8 +434,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	COOLDOWN_START(src, announcement_cooldown, 1 MINUTE)
 
 /mob/living/silicon/ai/proc/ai_call_shuttle()
-	set category = VERB_CAT_AI_STATION_COMMANDS
-	set name = "Call Emergency Shuttle"
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
 
@@ -485,8 +454,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		post_status(src, "shuttle", user = src)
 
 /mob/living/silicon/ai/proc/ai_recall_shuttle()
-	set category = VERB_CAT_AI_STATION_COMMANDS
-	set name = "Recall Emergency Shuttle"
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
@@ -501,8 +468,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 /mob/living/silicon/ai/var/emergency_message_cooldown = 0
 
 /mob/living/silicon/ai/proc/ai_emergency_message()
-	set category = VERB_CAT_AI_STATION_COMMANDS
-	set name = "Send Emergency Message"
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
@@ -616,8 +581,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	return 1
 
 /mob/living/silicon/ai/cancel_camera()
-	set category = VERB_CAT_AI_CAMERA_CONTROL
-	set name = "Cancel Camera View"
 	view_core()
 
 //Replaces /mob/living/silicon/ai/verb/change_network() in ai.dm & camera.dm
@@ -640,8 +603,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 
 /mob/living/silicon/ai/proc/ai_network_change(network in get_camera_network_list())
 	var/mob/observer/eye/eyeobj = src?.active_eye()
-	set category = VERB_CAT_AI_CAMERA_CONTROL
-	set name = "Jump To Network"
 	unset_machine()
 
 	if(!network)
@@ -651,7 +612,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		view_core()
 		return
 
-	src.network = network
+	set_network(network)
 
 	for(var/obj/machinery/camera/C in REGISTRY_MEMBERS(REGISTRY_CAMERAS))
 		if(!C.can_use())
@@ -663,8 +624,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 //End of code by Mord_Sith
 
 /mob/living/silicon/ai/proc/ai_statuschange()
-	set category = VERB_CAT_AI_SETTINGS
-	set name = "AI Status"
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
@@ -675,15 +634,48 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 //I am the icon meister. Bow fefore me.	//>fefore
 /mob/living/silicon/ai/proc/hologram_from_dummy(mob/living/carbon/human/dummy/dummy)
 	draw_now(dummy)
-	var/new_holo = getHologramIcon(getCompoundIcon(dummy))
-	spent(holo_icon)
+	request_holo_compound(dummy) // its look is read now; the dummy can go
 	spent(dummy)
+
+/// The hologram of `A`: its four directions, animated, from the shared portrait cache (drawn off the tick, as getCompoundIcon drew them on
+/// it). The old hologram stays until all four land (holo_compound_landed); a newer request replaces an older one still drawing.
+/mob/living/silicon/ai/proc/request_holo_compound(atom/A)
+	var/list/pictures = list()
+	var/list/waiting = list()
+	holo_compound = list(pictures, waiting)
+	for(var/dir in list(NORTH, SOUTH, EAST, WEST))
+		var/datum/portrait/P = portrait_request(A, dir, src, PROC_REF(holo_compound_landed), animated = TRUE)
+		if(P)
+			pictures["[dir]"] = P.picture
+		else
+			waiting["[dir]"] = portrait_key_of(A, dir, animated = TRUE)
+	if(!length(waiting))
+		holo_compound_finish()
+
+/mob/living/silicon/ai/proc/holo_compound_landed(datum/portrait/P)
+	if(!holo_compound)
+		return
+	var/list/pictures = holo_compound[1]
+	var/list/waiting = holo_compound[2]
+	for(var/dir in waiting.Copy())
+		if(P.answers(waiting[dir]))
+			pictures[dir] = P.picture
+			waiting -= dir
+	if(!length(waiting))
+		holo_compound_finish()
+
+/// All four directions landed: the hologram is their compound icon (as getCompoundIcon built it), through getHologramIcon.
+/mob/living/silicon/ai/proc/holo_compound_finish()
+	var/list/pictures = holo_compound[1]
+	holo_compound = null
+	var/icon/full = icon('icons/effects/effects.dmi', "icon_state" = "nothing") // starts blank, as getCompoundIcon does
+	for(var/dir in list(NORTH, SOUTH, EAST, WEST))
+		full.Insert(icon(pictures["[dir]"]), dir = dir) // copies: the cached pictures are shared
+	var/new_holo = getHologramIcon(full)
+	spent(holo_icon)
 	set_holo_icon(new_holo)
 
 /mob/living/silicon/ai/proc/ai_hologram_change()
-	set name = "Change Hologram"
-	set desc = "Change the default hologram available to AI to something else."
-	set category = VERB_CAT_AI_SETTINGS
 
 	if(check_unable())
 		return
@@ -764,9 +756,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	var/list/targets = trackable_mobs()
 	if(!targets[input])
 		return
-	var/new_holo = getHologramIcon(getCompoundIcon(targets[input]))
-	spent(holo_icon)
-	set_holo_icon(new_holo)
+	request_holo_compound(targets[input])
 
 /mob/living/silicon/ai/proc/hologram_premade_chosen(datum/act/request/A)
 	if(!A.answer)
@@ -826,9 +816,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 
 //Toggles the luminosity and applies it by re-entereing the camera.
 /mob/living/silicon/ai/proc/toggle_camera_light()
-	set name = "Toggle Camera Light"
-	set desc = "Toggles the light on the camera the AI is looking through."
-	set category = VERB_CAT_AI_CAMERA_CONTROL
 	if(check_unable())
 		return
 
@@ -893,9 +880,6 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	act_message(A.actor, src, others = span_notice("%U% decides not to [anchored ? "unbolt" : "bolt"] %T%."))
 
 /mob/living/silicon/ai/proc/control_integrated_radio()
-	set name = "Radio Settings"
-	set desc = "Allows you to change settings of your radio."
-	set category = VERB_CAT_AI_SETTINGS
 
 	if(check_unable(AI_CHECK_RADIO))
 		return
@@ -905,17 +889,11 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		src.aiRadio.interact(src)
 
 /mob/living/silicon/ai/proc/sensor_mode()
-	set name = "Toggle Sensor Augmentation"
-	set category = VERB_CAT_AI_SETTINGS
-	set desc = "Augment visual feed with internal sensor overlays"
 	sensor_type = !sensor_type
 	to_chat(src, "You [sensor_type ? "enable" : "disable"] your sensors.")
 	toggle_sensor_mode()
 
 /mob/living/silicon/ai/proc/toggle_hologram_movement()
-	set name = "Toggle Hologram Movement"
-	set category = VERB_CAT_AI_SETTINGS
-	set desc = "Toggles hologram movement based on moving with your virtual eye."
 
 	hologram_follow = !hologram_follow
 	// Required to stop movement because we use walk_to(wards) in hologram.dm
@@ -1110,13 +1088,9 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 	show_message(rendered, 2)
 
 /mob/living/silicon/ai/proc/toggle_multicam_verb()
-	set name = "Toggle Multicam"
-	set category = VERB_CAT_AI_CAMERA_CONTROL
 	toggle_multicam()
 
 /mob/living/silicon/ai/proc/add_multicam_verb()
-	set name = "Add Multicam Viewport"
-	set category = VERB_CAT_AI_CAMERA_CONTROL
 	drop_new_multicam()
 
 //Special subtype kept around for global announcements. GLOB.autospeaker is made once at boot (SSradio) and nothing deletes it.
@@ -1172,3 +1146,6 @@ CAPABILITIES(/mob/living/silicon/ai/announcer)
 
 /mob/living/silicon/ai/proc/hud_track_chosen(datum/act/op/A)
 	ai_camera_track(A.answer.value)
+
+/mob/living/silicon/ai/proc/build_network()
+	return list(NETWORK_DEFAULT)

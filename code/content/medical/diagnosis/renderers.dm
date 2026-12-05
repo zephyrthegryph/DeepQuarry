@@ -39,12 +39,18 @@
 		TREAT_SURGICAL_REPAIR = "surgical repair",
 		TREAT_RESECTION = "surgical resection",
 		TREAT_AIRWAY = "airway management",
-		TREAT_VENTILATION = "assisted ventilation",
 		TREAT_DECOMPRESSION = "chest decompression",
 		TREAT_DEFIBRILLATION = "defibrillation",
 		TREAT_CHEST_COMPRESSION = "chest compressions",
 		TREAT_VASOPRESSOR = "vasopressor",
 		TREAT_DIGESTIVE = "digestive repair",
+		TREAT_ANTIEMETIC = "antiemetic",
+		TREAT_HYDRATION = "rehydration",
+		TREAT_ANTICONVULSANT = "anticonvulsant",
+		TREAT_OPIOID_ANTAGONIST = "opioid antagonist",
+		TREAT_BURN_DEEP = "deep burn care",
+		TREAT_ANTIEDEMA = "anti-edema",
+		TREAT_SOULMEND = "soul mending",
 	)
 	return labels[tag] || tag
 
@@ -143,6 +149,8 @@
 
 // --- TGUI ------------------------------------------------------------------------
 
+UI_SCHEMA(diagnosis_report, row(status = enum(list("alive", "critical", "dead")), band = enum(list("uninjured", "minor", "moderate", "severe", "critical")), vitals = row(heartRate = nullable(num()), bloodPressure = nullable(list_of(num())), oxygenation = nullable(num()), respiratoryRate = nullable(num()), heartRhythm = nullable(enum(list("sinus", "post_arrest", "tachy", "vfib", "asystole"))), temperature = nullable(num()), consciousness = nullable(schema_text()), bloodPercent = nullable(num())), findings = list_of(row(name = schema_text(), kind = enum(list("condition", "sign", "lesion", "wound")), band = enum(list("uninjured", "minor", "moderate", "severe", "critical")), location = schema_text(), description = nullable(schema_text()), trend = nullable(enum(list("new", "worsening", "improving", "stable"))), hint = nullable(schema_text()))), parts = list_of(row(name = schema_text(), kind = nullable(enum(list("external", "internal"))), band = enum(list("uninjured", "minor", "moderate", "severe", "critical")), flags = list_of(schema_text()), implants = nullable(list_of(schema_text())))), hints = list_of(row(tag = schema_text(), label = schema_text(), band = enum(list("uninjured", "minor", "moderate", "severe", "critical"))))))
+
 /datum/diagnosis/proc/report_data()
 	var/list/finding_data = list()
 	for(var/datum/diagnosis_finding/F as anything in findings)
@@ -155,6 +163,9 @@
 			"trend" = F.trend,
 			"hint" = F.hint,
 		))
+	var/list/part_data = list()
+	for(var/list/P as anything in parts) // every key the shape names, so a part a producer wrote short still reads whole
+		part_data += list(list("name" = P["name"], "kind" = P["kind"], "band" = P["band"], "flags" = P["flags"] || list(), "implants" = P["implants"]))
 	var/list/hint_data = list()
 	for(var/tag in hints)
 		hint_data += list(list("tag" = tag, "label" = treatment_tag_label(tag), "band" = hints[tag]))
@@ -172,7 +183,7 @@
 			"bloodPercent" = blood_percent,
 		),
 		"findings" = finding_data,
-		"parts" = parts || list(),
+		"parts" = part_data,
 		"hints" = hint_data,
 	)
 
@@ -196,7 +207,7 @@
 			return "dead"
 		if(DIAG_STATUS_CRITICAL)
 			return "critical"
-	return _dq_band_rank(band) >= _dq_band_rank(DIAG_BAND_SEVERE) ? "ill" : "healthy"
+	return _band_rank(band) >= _band_rank(DIAG_BAND_SEVERE) ? "ill" : "healthy"
 
 /// Coarse suit-sensor status from vitality and criticality alone.
 /proc/sensor_status(mob/living/L)
@@ -204,7 +215,7 @@
 		return DIAG_STATUS_DEAD
 	if(L.is_critical())
 		return DIAG_STATUS_CRITICAL
-	return dq_qualitative_vitality_band(L.vitality())
+	return qualitative_vitality_band(L.vitality())
 
 /// Examine lines for a machine chassis (cyborgs, AI cores): what the naked eye
 /// sees of its structural and thermal load.
@@ -214,12 +225,12 @@
 	var/dent = DIAG_BAND_NONE
 	var/char = DIAG_BAND_NONE
 	for(var/datum/diagnosis_finding/F as anything in D?.findings)
-		if(ispath(F.source_type, /datum/affliction/load/trauma) && _dq_band_rank(F.band) > _dq_band_rank(dent))
+		if(ispath(F.source_type, /datum/affliction/load/trauma) && _band_rank(F.band) > _band_rank(dent))
 			dent = F.band
-		else if(ispath(F.source_type, /datum/affliction/load/burn) && _dq_band_rank(F.band) > _dq_band_rank(char))
+		else if(ispath(F.source_type, /datum/affliction/load/burn) && _band_rank(F.band) > _band_rank(char))
 			char = F.band
 	spent(D, L)
 	if(dent != DIAG_BAND_NONE)
-		. += _dq_band_rank(dent) >= _dq_band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely dented!") : span_warning("It looks slightly dented.")
+		. += _band_rank(dent) >= _band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely dented!") : span_warning("It looks slightly dented.")
 	if(char != DIAG_BAND_NONE)
-		. += _dq_band_rank(char) >= _dq_band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely burnt and heat-warped!") : span_warning("It looks slightly charred.")
+		. += _band_rank(char) >= _band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely burnt and heat-warped!") : span_warning("It looks slightly charred.")

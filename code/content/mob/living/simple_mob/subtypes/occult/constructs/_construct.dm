@@ -6,7 +6,7 @@
 	icon = 'icons/mob/construct.dmi'
 	name = "Construct"
 	real_name = "Construct"
-	desc = ""
+	desc = "A shell of stone and metal animated by a cult's power."
 	tt_desc = "Error"
 
 	icon_living = "shade"
@@ -42,7 +42,6 @@
 	shock_resist = 0.1 //Electricity isn't very effective on stone, especially that from hell.
 	poison_resist = 1.0
 
-	armor_spec = "melee=10;bullet=10;laser=10;energy=10;bomb=10;bio=100;rad=100"
 
 
 	supernatural = TRUE
@@ -88,6 +87,7 @@
 
 // Each construct is numbered.
 CAPABILITIES(/mob/living/simple_mob/construct)
+	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=10;energy=10;bomb=10;bio=100;rad=100"))
 	configure(mob_rules(faction = FACTION_CULT))
 	configure(living_rules(delete_on_death = TRUE))
 	configure(mob_nature(can_pain_emote = FALSE))
@@ -102,7 +102,7 @@ CAPABILITIES(/mob/living/simple_mob/construct)
 /// Declared setup: prepare construct spells, after the complete parent chain.
 /mob/living/simple_mob/construct/proc/prepare_construct_spells()
 	for(var/spell in construct_spells)
-		src.add_spell(new spell, "const_spell_ready")
+		src.add_spell(new spell)
 
 /mob/living/simple_mob/construct
 

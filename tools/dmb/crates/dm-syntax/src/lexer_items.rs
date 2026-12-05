@@ -1,7 +1,9 @@
 use super::*;
 
+/// DM identifiers are ASCII: `dm.exe` 516.1687 rejects any other character outside text and comments ("unexpected
+/// character (ascii 208)" for a Cyrillic `а`, also inside a name like `xé`).
 fn ident_start(c: char) -> bool {
-    c == '_' || c.is_alphabetic()
+    c == '_' || c.is_ascii_alphabetic()
 }
 pub(super) fn ident_continue(c: char) -> bool {
     ident_start(c) || c.is_ascii_digit()
@@ -197,6 +199,13 @@ pub fn visit_tokens_while(
             } else if "+-*%=!<>|&^~".contains(c) {
                 TokenKind::Operator
             } else {
+                if !c.is_ascii() {
+                    diagnostics.push(Diagnostic {
+                        span: Span::new(pos, pos + c.len_utf8()),
+                        kind: DiagnosticKind::Lexical,
+                        message: format!("unexpected character {c:?} (identifiers are ASCII)"),
+                    });
+                }
                 TokenKind::Unknown
             };
             (kind, pos + c.len_utf8(), false)

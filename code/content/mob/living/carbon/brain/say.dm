@@ -24,5 +24,5 @@
 				message_mode = null
 			return R.radio.talk_into(src, message, message_mode, verb, speaking)
 		else
-			to_chat(src, span_danger("Your radio is disabled."))
+			to_chat(src, span_danger("Your radio is disabled."), type = MESSAGE_TYPE_WARNING)
 			return 0

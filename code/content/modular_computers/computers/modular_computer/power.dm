@@ -1,6 +1,6 @@
 /obj/item/modular_computer/proc/power_failure(malfunction = 0)
 	if(enabled) // Shut down the computer
-		visible_message(span_danger("\The [src]'s screen flickers briefly and then goes dark."))
+		visible_message(span_danger("\The [src]'s screen flickers briefly and then goes dark."), chat_type = MESSAGE_TYPE_WARNING)
 		broadcast_event(COMPUTER_EVENT_POWERFAILURE)
 		shutdown_computer(0)
 

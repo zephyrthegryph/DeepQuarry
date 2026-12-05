@@ -11,20 +11,25 @@ import {
   Table,
 } from 'tgui-core/components';
 import { createSearch } from 'tgui-core/string';
+import { EmptyState } from './common/EmptyState';
+import type {
+  MaterialStackActions,
+  MaterialStackData,
+} from './generated/MaterialStack';
 
-type Data = { amount: number; recipes: Record<string, recipe>[] };
+type RecipeTree = MaterialStackData['recipes'];
+type Entry = RecipeTree[string];
+type recipe = Exclude<Entry, RecipeTree>;
 
-type recipe = {
-  res_amount: number;
-  max_res_amount: number;
-  req_amount: number;
-  ref: string;
-};
+/** A recipe (it has a ref) rather than a group of further entries. */
+const isRecipe = (entry: Entry): entry is recipe =>
+  typeof entry.ref === 'number';
 
 export const MaterialStack = (props) => {
-  const { data } = useBackend<Data>();
+  const { data } = useBackend<MaterialStackData, MaterialStackActions>();
 
-  const { amount, recipes } = data;
+  const { amount } = data;
+  const recipes = data.recipes ?? {};
   const [searchText, setSearchText] = useState('');
 
   return (
@@ -41,6 +46,9 @@ export const MaterialStack = (props) => {
               />
             </Stack.Item>
             <Stack.Item>
+              {Object.keys(recipes).length === 0 && (
+                <EmptyState>Nothing can be made from this stack.</EmptyState>
+              )}
               <RecipeList recipes={recipes} searchText={searchText} />
             </Stack.Item>
           </Stack>
@@ -50,10 +58,7 @@ export const MaterialStack = (props) => {
   );
 };
 
-const RecipeList = (props: {
-  recipes: Record<string, recipe>[];
-  searchText: string;
-}) => {
+const RecipeList = (props: { recipes: RecipeTree; searchText: string }) => {
   const { recipes, searchText } = props;
 
   const sortedKeys = Object.keys(recipes).sort();
@@ -69,8 +74,6 @@ const RecipeList = (props: {
   // let nonCategories = sortedKeys.filter(item => recipes[item].ref !== undefined);
   // let categories = sortedKeys.filter(item => recipes[item].ref === undefined);
 
-
-
   return filteredKeys.map((title, index) => {
     // if (title === "--DIVIDER--") {
     //   return (
@@ -80,9 +83,9 @@ const RecipeList = (props: {
     //   );
     // }
     const recipe = recipes[title];
-    if (recipe.ref === undefined) {
+    if (!isRecipe(recipe)) {
       return (
-        <Collapsible key={index} ml={1} mb={-0.7} color="label" title={title}>
+        <Collapsible key={index} title={title}>
           <Box ml={1}>
             <RecipeList recipes={recipe} searchText={searchText} />
           </Box>
@@ -103,7 +106,7 @@ const buildMultiplier = (recipe: recipe, amount: number) => {
 };
 
 const Multipliers = (props) => {
-  const { act, data } = useBackend();
+  const { act, data } = useBackend<MaterialStackData, MaterialStackActions>();
 
   const { recipe, maxMultiplier } = props;
 
@@ -120,6 +123,7 @@ const Multipliers = (props) => {
     if (maxM >= multiplier) {
       finalResult.push(
         <Button
+          key={multiplier}
           onClick={() =>
             act('make', {
               ref: recipe.ref,
@@ -136,6 +140,7 @@ const Multipliers = (props) => {
   if (multipliers.indexOf(maxM) === -1) {
     finalResult.push(
       <Button
+        key="max"
         onClick={() =>
           act('make', {
             ref: recipe.ref,
@@ -152,7 +157,7 @@ const Multipliers = (props) => {
 };
 
 const Recipe = (props: { recipe: recipe; title: string }) => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<MaterialStackData, MaterialStackActions>();
 
   const { amount } = data;
 
@@ -179,6 +184,7 @@ const Recipe = (props: { recipe: recipe; title: string }) => {
           <Table.Cell>
             <Button
               fluid
+              textAlign="left"
               disabled={!maxMultiplier}
               icon="wrench"
               onClick={() =>
@@ -192,7 +198,7 @@ const Recipe = (props: { recipe: recipe; title: string }) => {
             </Button>
           </Table.Cell>
           {max_res_amount > 1 && maxMultiplier > 1 && (
-            <Table.Cell collapsing>
+            <Table.Cell collapsing style={{ whiteSpace: 'nowrap' }}>
               <Multipliers recipe={recipe} maxMultiplier={maxMultiplier} />
             </Table.Cell>
           )}

@@ -51,5 +51,5 @@ CAPABILITIES(/obj/item/paper/carbon/cursedform)
 	if(isliving(user))
 		var/mob/living/L = user
 		act_message(L, src, MSG_SELF(span_critical("You convulse, the very letters of %T% searing themselves into your eyes!")), \
-			MSG_OTHERS(span_danger("%U% convulses, the very letters of %T% searing themselves into their eyes!")))
+			MSG_OTHERS(span_danger("%U% convulses, the very letters of %T% searing themselves into their eyes!")), chat_type = MESSAGE_TYPE_WARNING)
 		L.apply_body_effect(/datum/body_effect/grievous_wounds, 10 MINUTES)

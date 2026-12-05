@@ -103,7 +103,7 @@ CAPABILITIES(/datum/anomalous_weather)
 		return
 
 	if(prob(5))
-		to_chat(affected_mob, span_danger(drench_message))
+		to_chat(affected_mob, span_danger(drench_message), type = MESSAGE_TYPE_WARNING)
 
 	if(!reagent_id) // No reagent was given, no need to continue.
 		return
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/anomalous_weather)
 	if(prob(0.01))
 		var/mob/living/cat_or_dog = pick(/mob/living/simple_mob/animal/passive/cat, /mob/living/simple_mob/animal/passive/dog)
 		new cat_or_dog(T.loc)
-		T.visible_message(span_danger("A [cat_or_dog.name] falls from within the strange clouds!"))
+		T.visible_message(span_danger("A [cat_or_dog.name] falls from within the strange clouds!"), chat_type = MESSAGE_TYPE_INFO)
 */
 
 SCHEMA(/datum/anomalous_weather, weather_colour, schema_text())

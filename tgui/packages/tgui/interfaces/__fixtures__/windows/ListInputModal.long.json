@@ -1,0 +1,14 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "Engineering",
+	"items": [
+		"Engineering",
+		"Medical",
+		"Security",
+		"Science"
+	],
+	"message": "You are about to scrap the whole expedition manifest. Every route the survey team plotted, every sample tag and every crew assignment on it will be lost.",
+	"title": "Select",
+	"timeout": null
+}

@@ -22,15 +22,15 @@ are not counted; a problem worth fixing is logged with `WARNING()`.
 - `tests.log`: `::error title=Boot gate::Boot was not clean: N runtime(s) and M warning(s) before the first test`,
   then the first warnings.
 - `data/logs/<run>/boot_report.json`: the counts and the first 20 warnings.
-- The build (`dm-test`, so `tools/dq_focused_test.sh`): a `BOOT GATE:` error line after the log tails, the first
+- The build (`dm-test`, so `tools/focused_test.sh`): a `BOOT GATE:` error line after the log tails, the first
   warnings and the start of `runtime-errors.log`.
 - The run's verdict: `FinishTestRun()` adds the reason, so `clean_run.lk` is not written.
 
 ## Checking boot alone
 
 ```sh
-bash tools/dq_focused_test.sh --boot              # the test map; runs only dq_boot_gate
-bash tools/dq_focused_test.sh --boot --full-map   # Southern Cross
+bash tools/focused_test.sh --boot              # the test map; runs only boot_gate
+bash tools/focused_test.sh --boot --full-map   # Southern Cross
 ```
 
 ## Fixing a trip
@@ -45,5 +45,5 @@ the change under test runs at boot.
 - `load_jobwhitelist()` warned on every `#` comment line of `config/jobwhitelist.txt` (11 warnings).
 - `default_use_hicell()` created the high-capacity cell inside the machine and then moved it in again
   ("MOVE_INTO ... refused: it is already there", every recharge station and fluid pump).
-- The suite itself started as a scheduler callback that slept ("OM: SLEPT /proc/RunUnitTests"); it now
+- The suite itself started as a scheduler callback that slept ("scheduler: SLEPT /proc/RunUnitTests"); it now
   starts through `start_unit_tests()`, which returns at once.

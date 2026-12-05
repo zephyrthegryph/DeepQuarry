@@ -85,7 +85,7 @@ fn post_frontend_pruning_keeps_current_callable_owner_and_releases_detached_pred
     assert!(Arc::ptr_eq(&owner, &host.startup.as_ref().unwrap().1));
     assert!(Arc::ptr_eq(
         &successor.snapshot.tree,
-        host.query_tree().unwrap()
+        host.semantic.as_ref().unwrap().snapshot_tree().unwrap()
     ));
     host.prune_foreign_callable_index();
     let mut entries = 0;

@@ -4,7 +4,7 @@
 // read_preference_raw() is the stored form, for code that reads, edits and writes back.
 
 /// The slot pref of a slot name, or null when `name` is not one. Every linkable field stores one of these names or a hex.
-/proc/dq_color_slot_type(name)
+/proc/color_slot_type(name)
 	var/static/list/slots = list(
 		"primary" = /datum/preference/color/human/color_slot/primary,
 		"secondary" = /datum/preference/color/human/color_slot/secondary,
@@ -16,7 +16,7 @@
 
 /// The hex a stored colour (slot name or hex) stands for.
 /datum/preferences/proc/resolve_color_link(stored)
-	var/slot_type = dq_color_slot_type(stored)
+	var/slot_type = color_slot_type(stored)
 	return slot_type ? read_preference(slot_type) : stored
 
 /datum/preference/color/human/color_slot
@@ -150,19 +150,19 @@
 			continue
 		for(var/zone in zones)
 			if(zone == "color")
-				if(dq_color_slot_type(old_zones[zone]) && lowertext(resolve_color_link(old_zones[zone])) == lowertext(zones[zone]))
+				if(color_slot_type(old_zones[zone]) && lowertext(resolve_color_link(old_zones[zone])) == lowertext(zones[zone]))
 					zones[zone] = old_zones[zone]
 				continue
 			var/list/entry = zones[zone]
 			var/list/old_entry = old_zones[zone]
-			if(!islist(entry) || !islist(old_entry) || !dq_color_slot_type(old_entry["color"]))
+			if(!islist(entry) || !islist(old_entry) || !color_slot_type(old_entry["color"]))
 				continue
 			if(lowertext(resolve_color_link(old_entry["color"])) == lowertext(entry["color"]))
 				entry["color"] = old_entry["color"]
 	return update_preference_by_type(/datum/preference/body_markings, incoming)
 
 /// The colour fields a character links, in the order that decides which spare colours become Extra 1 and Extra 2.
-GLOBAL_LIST_INIT(dq_palette_fields_table, list(
+GLOBAL_LIST_INIT(palette_fields_table, list(
 		/datum/preference/color/human/skin_color = "primary",
 		/datum/preference/color/human/hair_color = "secondary",
 		/datum/preference/color/human/eyes_color = "tertiary",
@@ -179,12 +179,12 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 		/datum/preference/color/human/wing_color3 = "tertiary",
 ))
 
-/proc/dq_palette_fields()
-	return GLOB.dq_palette_fields_table
+/proc/palette_fields()
+	return GLOB.palette_fields_table
 
 /// The multiply colour closest to an old skin tone (an offset on the shaded sprite): per-channel fit against r_human's
 /// body sprites. A tone above 0 brightened, which a multiply cannot: it becomes white, the unshaded sprite.
-/proc/dq_skin_tone_to_color(tone)
+/proc/skin_tone_to_color(tone)
 	var/static/list/tones = list(-185, -150, -115, -75, -40, -20, 0)
 	var/static/list/fits = list(list(56, 2, 0), list(94, 50, 12), list(131, 98, 69), list(174, 152, 134), list(212, 200, 190), list(234, 228, 222), list(255, 255, 255))
 	tone = clamp(tone, -185, 0)
@@ -205,7 +205,7 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 	if(save_data?["palette_linked"] || (!islist(save_data) && !new_character))
 		return
 	begin_update_batch()
-	var/list/fields = dq_palette_fields()
+	var/list/fields = palette_fields()
 	if(new_character)
 		for(var/field in fields)
 			update_preference_by_type(field, fields[field])
@@ -214,7 +214,7 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 		seed_spare_slots(save_data)
 		var/list/slot_of_hex = list()
 		for(var/slot in list("extra2", "extra1", "tertiary", "secondary", "primary")) // the first slot wins a shared colour
-			slot_of_hex[lowertext(read_preference(dq_color_slot_type(slot)))] = slot
+			slot_of_hex[lowertext(read_preference(color_slot_type(slot)))] = slot
 		for(var/field in fields)
 			var/stored = read_preference_raw(field)
 			var/slot = istext(stored) ? slot_of_hex[lowertext(stored)] : null
@@ -275,7 +275,7 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 	return
 
 /// Whether a species' own limbs are robotic: it has no Cybernetic rows, its whole body takes one colour.
-/proc/dq_species_robotic_body(species_name)
+/proc/species_robotic_body(species_name)
 	var/datum/species/species = GLOB.all_species[species_name]
 	if(!species)
 		return FALSE
@@ -291,8 +291,8 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 /datum/preferences/proc/apply_limb_colors(mob/living/carbon/human/target)
 	var/list/colors = read_preference(/datum/preference/limb_colors)
 	var/fallback
-	if(dq_species_robotic_body(read_preference(/datum/preference/choiced/species)))
-		fallback = colors[DQ_LIMB_COLOR_BODY] || read_preference(/datum/preference/color/human/color_slot/tertiary)
+	if(species_robotic_body(read_preference(/datum/preference/choiced/species)))
+		fallback = colors[LIMB_COLOR_BODY] || read_preference(/datum/preference/color/human/color_slot/tertiary)
 	for(var/name in target.organs_by_name)
 		var/obj/item/organ/external/limb = target.organs_by_name[name]
 		if(!istype(limb) || !limb.is_robotic())
@@ -314,9 +314,9 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 	var/value = (save_data?["synth_color"] && istext(old_rgb) && findtext(old_rgb, GLOB.is_color)) ? lowertext(sanitize_hexcolor(old_rgb)) : "tertiary"
 	var/list/colors = list()
 	var/list/organ_data = read_preference(/datum/preference/organ_data)
-	var/robotic_body = dq_species_robotic_body(read_preference(/datum/preference/choiced/species))
+	var/robotic_body = species_robotic_body(read_preference(/datum/preference/choiced/species))
 	if(robotic_body)
-		colors[DQ_LIMB_COLOR_BODY] = value
+		colors[LIMB_COLOR_BODY] = value
 	for(var/limb in list(BP_TORSO, BP_HEAD, BP_GROIN, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT))
 		if(organ_data?[limb] == "cyborg")
 			colors[limb] = value
@@ -331,21 +331,21 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 	var/tone = save_data["skin_tone"]
 	var/static/list/tone_species = list(SPECIES_EVENT1, "Virtual Reality Human")
 	if(isnum(tone) && (read_preference(/datum/preference/choiced/species) in tone_species))
-		update_preference_by_type(/datum/preference/color/human/skin_color, dq_skin_tone_to_color(tone))
+		update_preference_by_type(/datum/preference/color/human/skin_color, skin_tone_to_color(tone))
 		// Primary was seeded from the old skin colour, which these species never showed.
-		update_preference_by_type(/datum/preference/color/human/color_slot/primary, dq_skin_tone_to_color(tone))
+		update_preference_by_type(/datum/preference/color/human/color_slot/primary, skin_tone_to_color(tone))
 
 /// Extra 1 and 2, when no old palette set them: the next most used colours among the fields.
 /datum/preferences/proc/seed_spare_slots(list/save_data)
 	var/list/old_palette = save_data["color_palette"]
 	var/list/taken = list()
 	for(var/slot in list("primary", "secondary", "tertiary"))
-		taken += lowertext(read_preference(dq_color_slot_type(slot)))
+		taken += lowertext(read_preference(color_slot_type(slot)))
 	var/list/counts = list()
-	var/list/fields = dq_palette_fields()
+	var/list/fields = palette_fields()
 	for(var/field in fields)
 		var/stored = read_preference_raw(field)
-		if(istext(stored) && !dq_color_slot_type(stored) && !(lowertext(stored) in taken))
+		if(istext(stored) && !color_slot_type(stored) && !(lowertext(stored) in taken))
 			counts[lowertext(stored)] += 1
 	for(var/datum/preference/color/human/color_slot/slot_type as anything in list(/datum/preference/color/human/color_slot/extra1, /datum/preference/color/human/color_slot/extra2))
 		if(islist(old_palette) && length(old_palette) >= initial(slot_type.old_palette_index))
@@ -395,7 +395,7 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 		if(read_preference_raw(field) == slot)
 			continue
 		var/shown = lowertext(read_preference(field))
-		var/slot_type = dq_color_slot_type(slot)
+		var/slot_type = color_slot_type(slot)
 		var/old_hex = lowertext(read_preference(slot_type))
 		begin_update_batch()
 		if(shown != old_hex)
@@ -407,7 +407,7 @@ GLOBAL_LIST_INIT(dq_palette_fields_table, list(
 
 /// Everything linked to a palette slot takes this colour as its own.
 /datum/preferences/proc/pin_slot_links(slot, hex)
-	var/list/fields = dq_palette_fields()
+	var/list/fields = palette_fields()
 	for(var/field in fields)
 		if(read_preference_raw(field) == slot)
 			update_preference_by_type(field, hex)

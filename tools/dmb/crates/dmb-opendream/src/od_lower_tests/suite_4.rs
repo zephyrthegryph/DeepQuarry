@@ -350,7 +350,7 @@ fn prompt_text_reorders_arguments_like_dreammaker() {
         lower_proc_bytecode(&od, &Ids).unwrap(),
         [0x33, 0xffd9, 0, 0x60, 6, 440, 0x60, 6, 439, 0x60, 6, 438, 0xc1, 4, 0, 0, 0xba, 0x12, 0]
     );
-    // DeepQuarry stripped_multiline_input uses the same argument shape
+    // FluffStation stripped_multiline_input uses the same argument shape
     // with `as message|null`; native Input carries mask 2176.
     let mut message_or_null = od;
     let type_at = message_or_null.len() - 5;
@@ -365,7 +365,7 @@ fn prompt_text_reorders_arguments_like_dreammaker() {
 }
 #[test]
 fn indexed_assignment_after_local_capture_reloads_list_after_value() {
-    // Paired DeepQuarry ___TraitAdd: OD retains the captured list on the
+    // Paired FluffStation ___TraitAdd: OD retains the captured list on the
     // stack, while DreamMaker stores and reloads it after NewList(source).
     let od = [
         0x06, 8, 0, // list

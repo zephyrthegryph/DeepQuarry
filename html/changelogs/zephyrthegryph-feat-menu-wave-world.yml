@@ -1,0 +1,10 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Machines eject on Alt-click (and the eject key): DNA scanner, cryopod, recharger, VR pod, ID consoles, fax, gibber, microwave, processor, sleeper-style pods and more."
+  - qol: "Machine and structure toggles answer Alt-click (and the toggle key): IV drip and stand modes, vitals monitor beeping, distillery heating, electric chair, fire axe cabinet, appliances, hoist, inflatables, picnic blanket, santa sack."
+  - qol: "Drag yourself onto a suit storage unit or implant chair to get in; move to climb out of a cryopod, suit storage unit or resleever."
+  - qol: "Alt + right click flips a table over and puts it back."
+  - qol: "A container's grid window has Empty, Gather and Quickdraw buttons beside its close button."
+  - qol: "Drag yourself onto a climbable wall to climb it."
+  - qol: "The implant chair and resleever windows have an eject button."

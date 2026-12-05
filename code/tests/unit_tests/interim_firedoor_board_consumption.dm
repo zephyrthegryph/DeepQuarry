@@ -1,6 +1,6 @@
 /// Actual board insertion must honor removal refusal before creating a completed firedoor.
 /datum/unit_test/interim_firedoor_board_consumption
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/glass_case = FALSE
 
 /datum/unit_test/interim_firedoor_board_consumption/glass
@@ -27,10 +27,10 @@
 	TEST_ASSERT(p2_firedoor_assembly_wired(frame), "Actual cable insertion must complete the wired stage")
 	TEST_ASSERT_EQUAL(cable.amount, 1, "Wiring must consume exactly one length of cable")
 	actor.drop_item()
-	var/obj/item/circuitboard/airalarm/board = allocate(/obj/item/circuitboard/airalarm, T)
+	var/obj/item/circuitboard/board = own(variant_new(VARIANT(/obj/item/circuitboard/airalarm), T))
 	TEST_ASSERT(actor.put_in_active_hand(board), "The actor must hold the actual air-alarm board")
 	var/list/before = turf_contents_of_type(T, /obj/machinery/door/firedoor)
-	var/frame_handle = ref_token(frame)
+	var/frame_handle = handle_of(frame)
 	add_trait(board, TRAIT_NODROP, "interim_firedoor_board_consumption")
 	rc_click(actor, frame, board, I_HELP, FALSE)
 	own_turf_contents(T)
@@ -54,4 +54,4 @@
 	var/expected_type = glass_case ? /obj/machinery/door/firedoor/glass : /obj/machinery/door/firedoor
 	TEST_ASSERT_EQUAL(door.type, expected_type, "Successful insertion must preserve the chosen glass configuration")
 	TEST_ASSERT_EQUAL(door.loc, T, "The completed firedoor must remain on the secured assembly floor")
-	TEST_ASSERT_NULL(resolve_token(frame_handle), "A structure assembly handle must terminate for its cross-family firedoor successor")
+	TEST_ASSERT_NULL(handle_get(frame_handle), "A structure assembly handle must terminate for its cross-family firedoor successor")

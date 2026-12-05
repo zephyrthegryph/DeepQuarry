@@ -33,12 +33,12 @@
 				to_chat(src, span_warning("The [S] pulls \the [hand] from your grip!"))
 
 	if(!lying && (!get_equipped_item(SLOT_ID_SHOES) || !(worn_of(get_equipped_item(SLOT_ID_SHOES)).flags & NOSLIP)) && (!species || !(species.flags & NOSLIP)) && prob(current_size*5))
-		to_chat(src, span_danger("A strong gravitational force slams you to the ground!"))
+		to_chat(src, span_danger("A strong gravitational force slams you to the ground!"), type = MESSAGE_TYPE_WARNING)
 		status_at_least(STAT_WEAKENED, current_size)
 	..()
 
 /obj/singularity_act()
-	if(simulated)
+	if(atom_rules_of(src).simulated)
 		ex_act(1)
 		if(src)
 			spent(src)
@@ -77,7 +77,7 @@
 	if(forensic_data?.get_hiddenprints())
 		prints = ", all touchers : " + forensic_data?.get_hiddenprints()
 
-	SSturf_cascade.start_cascade(get_turf(src), /turf/unsimulated/wall/supermatter)
+	SSturf_cascade.start_cascade(get_turf(src), /turf/open/fixed/wall/supermatter)
 	SetUniversalState(/datum/universal_state/supermatter_cascade)
 	log_admin("New super singularity made by eating a SM crystal [prints]. Last touched by [forensic_data?.get_lastprint()].")
 	message_admins("New super singularity made by eating a SM crystal [prints]. Last touched by [forensic_data?.get_lastprint()].")

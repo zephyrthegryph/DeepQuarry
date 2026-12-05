@@ -46,6 +46,9 @@ fn expression_view(
         ) {
             continue;
         }
+        // The spelling is exactly the token's bytes: `SymbolicExpression::source_text` reads it back by its relative span.
+        // CRLF line breaks never reach here (prepared text has LF ones, `PreparedSource::from_text`); a lone carriage return
+        // stays in the spelling, and the literal decoder drops it from the value as DreamMaker does.
         tokens.push(ExpressionToken {
             kind: token.kind,
             text: intern(symbols, view.spelling(token))?,
@@ -395,7 +398,10 @@ pub(crate) fn parse_setting(
             | "background"
             | "instant"
             | "popup_menu"
-    ) {
+    ) && !name.starts_with("SpacemanDMM_")
+    {
+        // `SpacemanDMM_*` settings exist only under `SPACEMAN_DMM` (the analysis build of the tree, never BYOND's): they are
+        // annotations the analyzer reads, kept so its model sees them.
         return Err(format!("unknown procedure setting: {name}"));
     }
     Ok(ProcedureSetting {

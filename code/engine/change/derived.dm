@@ -1,12 +1,11 @@
 // Declared dependencies (doc/rewrite/dx_conventions.md, "Declared dependencies"; defines in
 // code/defines/engine/derived.dm).
 //
-// should_run(), draw() (with hidden_verbs()), tgui_data() and push_to_rust() are derived from state.
+// draw() (with hidden_verbs()), tgui_data() and push_to_rust() are derived from state.
 // A type lists what each reads in derived(), a per-type block built once, like capabilities():
 //
 //	/obj/item/laser_pointer/derived()
 //		. = ..()
-//		. += runs_while(nameof(energy))     // should_run(): re-checked when energy changes
 //		. += drawn_from(nameof(pointing))   // draw() and hidden_verbs()
 //		. += ui_from(nameof(energy))        // tgui_data()
 //		. += derive(nameof(power_state), nameof(stat), rel(nameof(power_area), nameof(/area::equip_on)))
@@ -15,8 +14,8 @@
 // A read is a var name, a hop through a declared relation (rel(link, remote_var) for a REL / OWN view,
 // rel_each(list_link, remote_var) for a REL_LIST / OWN list). derive(var, reads...)
 // keeps a cached var, recomputed by derive_<var>() (pure) only when a read changed; it is tracked, so
-// other entries can read it. A capability contributes the reads of its own draw / ui_data /
-// cap_should_run through derived_reads(holder); the holder declares only what its own code reads.
+// other entries can read it. A capability contributes the reads of its own draw / ui_data
+// through derived_reads(holder); the holder declares only what its own code reads.
 //
 // A tracked write (a TRACKED setter, timed_set, an ownership accessor) names its var:
 // state_changed(E, channel, var). A type that declares anything is EXACT: such a change re-derives only the
@@ -76,10 +75,6 @@
 /proc/derived_entry_implicit(datum/derived_entry/E)
 	return E.implicit ? E : derived_entry(E.kind, E.name, E.reads, TRUE)
 
-/// should_run() reads these: a change re-checks it and wakes or parks the cadence.
-/proc/runs_while(...)
-	return derived_entry(DKIND_RUNS, null, args.Copy())
-
 /// draw() and hidden_verbs() read these: a change re-draws.
 /proc/drawn_from(...)
 	return derived_entry(DKIND_DRAWN, null, args.Copy())
@@ -87,6 +82,10 @@
 /// tgui_data() reads these: a change pushes the open windows.
 /proc/ui_from(...)
 	return derived_entry(DKIND_UI, null, args.Copy())
+
+/// ui_static_data() reads these: a change resends the open windows' static data (a full update).
+/proc/ui_static_from(...)
+	return derived_entry(DKIND_UI_STATIC, null, args.Copy())
 
 /// push_to_rust() reads these: a change runs it, once per frame however many of them changed.
 /proc/rust_push(...)
@@ -120,13 +119,13 @@
 	return H
 
 /// What this type's derived procs read (see the header). Built once per type like capabilities() and
-/// shared: `. = ..()` then `. += runs_while(...)` and so on. Pure: read no instance state.
+/// shared: `. = ..()` then `. += drawn_from(...)` and so on. Pure: read no instance state.
 /datum/proc/derived()
 	SHOULD_CALL_PARENT(TRUE)
 	RETURN_TYPE(/list)
 	return list()
 
-/// Capabilities carry their own reads: what each contributes (its draw / ui_data / cap_should_run
+/// Capabilities carry their own reads: what each contributes (its draw / ui_data
 /// read on the holder) is merged in, so a holder declares only what its own code reads.
 /atom/derived()
 	. = ..()
@@ -136,8 +135,8 @@
 			. += derived_entry_implicit(E)
 	. += present_derived(src) // the reads of the layers and window data the engine's capabilities declare (code/engine/present/outputs.dm)
 
-/// The entries a capability contributes to its holder's derived(): drawn_from / ui_from / runs_while
-/// of the holder vars its draw(), ui_data() and cap_should_run() read. Pure.
+/// The entries a capability contributes to its holder's derived(): drawn_from / ui_from
+/// of the holder vars its draw() and ui_data() read. Pure.
 /datum/capability/proc/derived_reads(atom/holder)
 	return null
 
@@ -145,9 +144,6 @@
 /// its reads state_changed (and after every plain state_changed()). Read state, push it, write nothing.
 /datum/proc/push_to_rust()
 	SHOULD_NOT_SLEEP(TRUE)
-	if(GLOB.derive_side_probing && !derive_called_by_override(callee.caller, "push_to_rust"))
-		// The derive probe notes the base was reached directly; it runs only while probing
-		GLOB.derive_side_base_reached = TRUE
 	return
 
 // ---- the compiled table (one per exact type) ----
@@ -190,9 +186,9 @@ GLOBAL_LIST_EMPTY(derived_read_vars)
 GLOBAL_LIST_EMPTY(derived_link_vars)
 /// var name -> TRUE: some table reads it through a hop (a change notifies the dependents).
 GLOBAL_LIST_EMPTY(derived_remote_vars)
-/// Reverse index of REL views a hop follows: target key (own_key()) -> source key -> link var (or a list
-/// of them). Weak keys, so nothing here keeps a datum alive; stale entries are pruned when read.
-GLOBAL_LIST_EMPTY(derived_watch)
+/// Reverse index of REL views a hop follows: target slot (slot_of()) -> source slot -> link var (or a list
+/// of them). Weak slots, so nothing here keeps a datum alive; stale entries are pruned when read.
+GLOBAL_ALIST_EMPTY(derived_watch)
 /// Compile errors (tests read them).
 GLOBAL_LIST_EMPTY(derived_errors)
 GLOBAL_VAR_INIT(derived_error_expected, FALSE)
@@ -256,12 +252,12 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 
 /proc/derived_entry_label(datum/derived_entry/E)
 	switch(E.kind)
-		if(DKIND_RUNS)
-			return "runs_while"
 		if(DKIND_DRAWN)
 			return "drawn_from"
 		if(DKIND_UI)
 			return "ui_from"
+		if(DKIND_UI_STATIC)
+			return "ui_static_from"
 		if(DKIND_PUSH)
 			return "rust_push"
 	return "derive([E.name])"
@@ -298,12 +294,12 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 		var/bit
 		var/datum/derived_var/V
 		switch(E.kind)
-			if(DKIND_RUNS)
-				bit = DEP_RUN
 			if(DKIND_DRAWN)
 				bit = DEP_DRAW
 			if(DKIND_UI)
 				bit = DEP_UI
+			if(DKIND_UI_STATIC)
+				bit = DEP_UI_STATIC
 			if(DKIND_PUSH)
 				bit = DEP_PUSH
 			if(DKIND_DERIVE)
@@ -440,12 +436,12 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 // ---- the reverse index (REL views), kept by views.dm ----
 
 /proc/derived_index_add(datum/target, datum/source, link)
-	var/target_key = OWN_KEY(target)
-	var/list/index = GLOB.derived_watch[target_key]
+	var/target_key = SLOT(target)
+	var/alist/index = GLOB.derived_watch[target_key]
 	if(!index)
-		index = list()
+		index = alist()
 		GLOB.derived_watch[target_key] = index
-	var/source_key = OWN_KEY(source)
+	var/source_key = SLOT(source)
 	var/current = index[source_key]
 	if(isnull(current))
 		index[source_key] = link
@@ -456,11 +452,11 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 		index[source_key] = list(current, link)
 
 /proc/derived_index_remove(datum/target, datum/source, link)
-	var/target_key = OWN_KEY(target)
-	var/list/index = GLOB.derived_watch[target_key]
+	var/target_key = SLOT(target)
+	var/alist/index = GLOB.derived_watch[target_key]
 	if(!index)
 		return
-	var/source_key = OWN_KEY(source)
+	var/source_key = SLOT(source)
 	var/current = index[source_key]
 	if(isnull(current))
 		return
@@ -473,8 +469,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 			index -= source_key
 	else if(current == link)
 		index -= source_key
-	if(!length(index))
-		GLOB.derived_watch -= target_key
+	// An emptied row stays until the target's teardown removes it (rel_teardown): emptiness of an alist is a walk of its keys.
 
 /// The relation layer indexed source.link -> target (_rel_index(), only reached for a relation var some
 /// table hops over): index it, and re-derive what reads through that hop.
@@ -526,19 +521,17 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 		var/datum/holder = owner_of(target)
 		if(holder)
 			derived_mark_hop(holder, target.own_slot, var_name)
-	var/list/index = GLOB.derived_watch[OWN_KEY(target)]
+	var/alist/index = GLOB.derived_watch[SLOT(target)]
 	if(!index)
 		return
 	for(var/source_key in index.Copy())
-		var/datum/source = own_locate(source_key)
+		var/datum/source = slot_datum(source_key)
 		var/names = index[source_key]
 		if(!isdatum(source) || !_rel_source_names(source, names, target))
 			index -= source_key // freed without qdel, or no longer names the target
 			continue
 		for(var/link in (islist(names) ? names : list(names)))
 			derived_mark_hop(source, link, var_name)
-	if(!length(index))
-		GLOB.derived_watch -= OWN_KEY(target)
 
 /// `dependent` reads `remote` through its relation var `link`: mark what that feeds.
 /proc/derived_mark_hop(datum/dependent, link, remote)
@@ -563,7 +556,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 	. = derived_mask_of(E, var_name)
 	// A window opening or closing changes who is shown the host's data, not the data: it never pushes the host's windows.
 	if(var_name == nameof(/datum::open_tguis))
-		. &= ~DEP_UI
+		. &= ~(DEP_UI | DEP_UI_STATIC)
 
 /// derived_mask() before the rule that a change of the window list pushes no window.
 /proc/derived_mask_of(datum/E, var_name)
@@ -634,9 +627,24 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 		return " (its type declares its dependencies: a read missing from derived(), or a var written without its setter)"
 	return ""
 
-/// An output (draw, should_run, hidden_verbs, a derive_<var>, push_to_rust, a window's data) threw: the evaluation context goes back to the depth it
+/// An output (draw, hidden_verbs, a derive_<var>, push_to_rust, a window's data) threw: the evaluation context goes back to the depth it
 /// had before the output ran (the caller then rethrows), so the engine is not left "inside an output" (every later write, message and publication would be reported as a purity
 /// violation), and the runtime is logged with the type and the output before it goes on to whoever catches it.
 /proc/output_failed(datum/D, output_name, exception/fault, depth)
 	GLOB.derived_evaluating = depth
 	log_world("OUTPUT RUNTIME: [D?.type].[output_name]: [fault] ([fault.file]:[fault.line])")
+
+/// Runs the output `proc_name` of D (with `arg` when given) inside an evaluation context: a tracked write while it runs is reported, and a runtime in it
+/// puts the context back (output_failed()) and goes on to whoever catches it. The one place an output is called, so none of them is missing the guard.
+/proc/call_output(datum/D, output_name, proc_name, arg = null)
+	var/eval_depth = GLOB.derived_evaluating
+	DERIVED_EVAL_BEGIN
+	try
+		if(isnull(arg))
+			. = call(D, proc_name)()
+		else
+			. = call(D, proc_name)(arg)
+	catch(var/exception/fault)
+		output_failed(D, output_name, fault, eval_depth)
+		throw fault
+	DERIVED_EVAL_END

@@ -129,14 +129,14 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 		else
 			Activate(user)
 	else
-		to_chat(user, span_danger("You need to screw the beacon to the floor first!"))
+		to_chat(user, span_danger("You need to screw the beacon to the floor first!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/machinery/power/singularity_beacon/proc/screwdriver_used(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(active)
-		to_chat(user, span_danger("You need to deactivate the beacon first!"))
+		to_chat(user, span_danger("You need to deactivate the beacon first!"), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 	if(anchored)
 		set_anchored(FALSE)
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/machinery/power/singularity_beacon)
 		var/mob/living/carbon/human/N = M
 		to_chat(N, span_infoplain(span_bold("Access granted, here are the supplies!")))
 		antag_traitors().spawn_uplink(N)
-		N.mind.tcrystals = DEFAULT_TELECRYSTAL_AMOUNT
+		N.mind.set_tcrystals(DEFAULT_TELECRYSTAL_AMOUNT)
 		N.mind.accept_tcrystals = 1
 		message_admins("[N]/([N.ckey]) has received an uplink and telecrystals from the syndicate beacon.")
 

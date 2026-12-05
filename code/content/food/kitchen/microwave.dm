@@ -34,16 +34,21 @@
 	var/loop_cycles = 0
 	var/loop_wait = 1 SECOND
 
-	var/item_capacity = 20
+	/// Columns and rows of its ingredient grid (RefreshParts() sizes them from its matter bins).
+	var/grid_w = 10
+	var/grid_h = 2
 	var/appliancetype = MICROWAVE
 	var/datum/looping_sound/microwave/soundloop
 
 	var/visible_action = "turns on"
 	var/audible_action = null
 
+MSG_DEF_SELF(microwave/running, "it is running")
 MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its contents."), span_notice("%U% tries to open %T% and remove its contents."))
 
 CAPABILITIES(/obj/machinery/microwave)
+	cell_grid(w = nameof(/obj/machinery/microwave::grid_w), h = nameof(/obj/machinery/microwave::grid_h), slot = CONTAINER_SLOT_MICROWAVE)
+	slot(CONTAINER_SLOT_MICROWAVE, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 30))
@@ -53,9 +58,10 @@ CAPABILITIES(/obj/machinery/microwave)
 	owns_one(nameof(soundloop), /datum/looping_sound/microwave, starts = /datum/looping_sound/microwave)
 	every(PROC_REF(loop_delay), then(PROC_REF(cook_loop_step)), when = nameof(loop_running))
 	interface("Microwave")
+	ui_shape(broken = int(), operating = bool(), dirty = bool(), items = list_of(row(name = schema_text(), amt = int(), extra = schema_text(), icon = row(icon = schema_text(), icon_state = schema_text()))), reagents = list_of(row(name = schema_text(), amt = num(), extra = schema_text(), color = schema_text())), recipe = nullable(schema_text()), recipe_name = nullable(schema_text()))
 	without("ui_open")
-	op("cook", ui_act("cook"), then(PROC_REF(ui_act_cook)))
-	op("dispose", ui_act("dispose"), then(PROC_REF(ui_act_dispose)))
+	op("cook", ui_act("cook"), needs(req_is(nameof(operating), FALSE, because = MSG(microwave/running))), then(PROC_REF(ui_act_cook)))
+	op("dispose", ui_act("dispose"), needs(req_is(nameof(operating), FALSE, because = MSG(microwave/running))), then(PROC_REF(ui_act_dispose)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), when(not(nameof(panel_open))), begins(PROC_REF(secure_begins)), wait(PROC_REF(secure_time)), on_interrupt(PROC_REF(secure_interrupted)), then(PROC_REF(secure_done)))
 	op("clean", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Clean"), when(req(PROC_REF(can_clean))), begins(MSG(microwave/clean_begins)), wait(2 SECONDS), then(PROC_REF(clean_done)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), label("Fix"), when(PROC_REF(kinda_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(fully_repaired)))
@@ -63,7 +69,7 @@ CAPABILITIES(/obj/machinery/microwave)
 	op("microwave_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(microwave_interaction_item)))
 	op("microwave_interaction_eject_pai", hand(), ungated(), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 1), label("Eject pAI"), then(PROC_REF(microwave_interaction_eject_pai)))
 	op("microwave_interaction_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(microwave_interaction_hand)))
-	op("microwave_verb_eject", menu(), label("Eject content"), needs(req_adjacent(), req_capable()), begins(MSG(microwave/ejecting)), wait(1 SECOND), then(PROC_REF(eject_done)))
+	op("microwave_verb_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject content"), needs(req_adjacent(), req_capable()), begins(MSG(microwave/ejecting)), wait(1 SECOND), then(PROC_REF(eject_done)))
 
 /obj/machinery/microwave/advanced
 	name = "deluxe microwave"
@@ -94,7 +100,10 @@ CAPABILITIES(/obj/machinery/microwave)
 		set_icon('icons/obj/kitchen.dmi')
 
 	// Upgrade the microwave based on the ratings of its components
-	item_capacity = (advanced_microwave ? 40 : 10) * mbrating
+	// What the old item count allowed ((40 or 10) per bin rating) is the number of cells, ten to a row, as many rows as the grid can have.
+	var/cells = max(1, (advanced_microwave ? 40 : 10) * mbrating)
+	set_grid_w(min(cells, 10))
+	set_grid_h(min(CEILING(cells / grid_w, 1), CELL_GRID_MAX_H))
 	reagents.maximum_volume = (advanced_microwave ? 200 : 40) * mbrating
 	efficiency = mlrating
 	set_active_power_usage(max(100, 2000 / caprating))
@@ -210,7 +219,7 @@ CAPABILITIES(/obj/machinery/microwave)
 	if(dirty < MAX_MICROWAVE_DIRTINESS)
 		return FALSE
 
-	if(!is_type_in_list(O, list(/obj/item/soap, /obj/item/reagent_containers/spray/cleaner, /obj/item/reagent_containers/glass/rag)))
+	if(!is_type_in_list(O, list(/obj/item/soap, /obj/item/reagent_containers/spray, /obj/item/reagent_containers/glass/rag)))
 		to_chat(user, span_warning("It's dirty!"))
 		return TRUE
 
@@ -220,7 +229,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 
 /// Requirement: a full dirty, unbroken microwave and a cleaner in hand (anything else falls through to handle_dirty()'s refusal).
 /obj/machinery/microwave/proc/can_clean(datum/act/op/A)
-	return (dirty >= MAX_MICROWAVE_DIRTINESS && broken <= NOT_BROKEN && is_type_in_list(A.held, list(/obj/item/soap, /obj/item/reagent_containers/spray/cleaner, /obj/item/reagent_containers/glass/rag))) ? null : /datum/msg/req_failed
+	return (dirty >= MAX_MICROWAVE_DIRTINESS && broken <= NOT_BROKEN && is_type_in_list(A.held, list(/obj/item/soap, /obj/item/reagent_containers/spray, /obj/item/reagent_containers/glass/rag))) ? null : /datum/msg/req_failed
 
 /obj/machinery/microwave/proc/clean_done(datum/act/op/A)
 	act_message(A.actor, src, MSG_SELF(span_notice("You have cleaned %T%.")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " has cleaned %T%.")))
@@ -230,34 +239,38 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 	post_state_change()
 	return OP_OK
 
+/// Whether the ingredient grid has a free rectangle for `thing`.
+/obj/machinery/microwave/proc/has_room_for(atom/movable/thing)
+	return !!cell_grid_of(src)?.room_for(src, thing)
+
+/// Old attackby ingredient loading: a kitchen ingredient (one of a stack) or a bag of plants goes into the ingredient grid, or is refused for want of room.
 /obj/machinery/microwave/proc/try_insert_item(obj/item/O, mob/user)
 	if(is_type_in_list(O, kitchen_acceptable_items()))
-		if(length(cookingContents()) >= (item_capacity))
+		if(!has_room_for(O))
 			to_chat(user, span_warning("\The [src] is full of ingredients, you cannot put more."))
 			return TRUE
 		var/obj/item/stack/our_stack = O
 		if(istype(our_stack) && our_stack.get_amount() > 0)
 			var/obj/item/stack/St = our_stack.split(1)
-			St.forceMove(src)
+			if(!move_into(src, CONTAINER_SLOT_MICROWAVE, St, user))
+				St.merge(our_stack) // it did not go in: the one taken off goes back on the stack
+				return TRUE
 			act_message(user, src, MSG_SELF(span_notice("You add one [O] to %T%.")), MSG_OTHERS(span_notice(span_bold("%U%") + " has added one [O] to %T%.")))
 			return TRUE
-		if(!own_bring_in(src, nameof(contents), O, null, user, TRUE, null, FALSE))
+		if(!move_into(src, CONTAINER_SLOT_MICROWAVE, O, user))
 			return TRUE
 		act_message(user, src, MSG_SELF(span_notice("You add %I% to %T%.")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " has added %I% to %T%.")), item = O)
 		return TRUE
 	if(istype(O, /obj/item/storage/bag/plants)) // There might be a better way about making plant bags dump their contents into a microwave, but it works.
-		var/obj/item/storage/bag/plants/bag = O
 		var/failed = 1
 		for(var/obj/item/G in contents_of(O))
 			if(!G.reagents || !G.reagents.total_volume)
 				continue
 			failed = 0
-			if(length(cookingContents()) >= (item_capacity))
+			if(!has_room_for(G))
 				to_chat(user, span_warning("\The [src] is full of ingredients, you cannot put more."))
 				return TRUE
-			bag.remove_from_storage(G, src)
-			if(length(cookingContents()) >= (item_capacity))
-				break
+			move_into(src, CONTAINER_SLOT_MICROWAVE, G, user)
 
 		if(failed)
 			to_chat(user, "Nothing in \the [O] can be used for cooking.")
@@ -327,7 +340,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 		get_asset_datum(/datum/asset/simple/microwave)
 	)
 
-/obj/machinery/microwave/tgui_static_data(mob/user)
+/obj/machinery/microwave/ui_static_data(datum/act/eval/A)
 	var/list/data = ..()
 
 	var/datum/xform/recipe = cooking_select(appliancetype, src)
@@ -394,21 +407,12 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 
 	return data
 
-/obj/machinery/microwave/proc/ui_gate(datum/act/op/A)
-	if(operating)
-		return FALSE
-	return TRUE
-
 /obj/machinery/microwave/proc/ui_act_cook(datum/act/op/A)
-	if(!ui_gate(A))
-		return FALSE
 	cook()
 	return TRUE
 
 /obj/machinery/microwave/proc/ui_act_dispose(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!ui_gate(A))
-		return FALSE
 	dispose(user = user)
 	return TRUE
 
@@ -529,7 +533,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 			valid = TRUE
 
 	for(var/atom/movable/R as anything in cooked_items)
-		R.forceMove(src) //Move everything from the buffer back to the container
+		move_into(src, CONTAINER_SLOT_MICROWAVE, R, force = TRUE) //Move everything from the buffer back to the container, as it always came back whatever its size
 
 	QDEL_NULL(temp)//Delete buffer object
 
@@ -648,24 +652,26 @@ CAPABILITIES(/transformation/kitchen/splat)
 /transformation/kitchen/splat/make_food(obj/container)
 	for(var/obj/item/holder/H in contents_of(container))
 		if(H.held_mob)
-			to_chat(H.held_mob, span_danger("You hear an earsplitting humming and your head aches!"))
+			to_chat(H.held_mob, span_danger("You hear an earsplitting humming and your head aches!"), type = MESSAGE_TYPE_WARNING)
 			destroyed(H.held_mob, src, BURN)
 			rel_clear(H, nameof(H.held_mob))
 			spent(H)
 
 	. = ..()
 
-/obj/machinery/microwave/proc/cookingContents() // this is a better way to deal with the contents of a microwave, since the previous method is stupid.
-	var/list/workingList = contents.Copy() // Using the copy proc because otherwise the two lists seem to become soul bonded.
-	if(component_parts)
-		workingList -= component_parts
-	workingList -= circuit
-	if(paicard)
-		workingList -= paicard
-	for(var/M in workingList)
-		if(istype(M, circuit)) // Yes, we remove circuit twice. Yes, it's necessary. Yes, it's stupid.
-			workingList -= M
-	return workingList
+/// What is being cooked: the things in the ingredient slot (its parts, board and pAI card are in its internals, not here). A fresh list.
+/obj/machinery/microwave/proc/cookingContents()
+	return slot_contents(CONTAINER_SLOT_MICROWAVE)
+
+/// Every move in or out of the ingredient slot: a newcomer gets the first free cell, a leaver gives its cell up.
+/obj/machinery/microwave/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_MICROWAVE)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 #undef MICROWAVE_FLAGS
 #undef MICROWAVE_NORMAL

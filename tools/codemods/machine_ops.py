@@ -358,7 +358,7 @@ def main(argv):
                     body.append(st)
                     k += 1
                 stmts = " ".join(body)
-                # into += list(a, b, ...) and into += dq_interaction_from_spec(type, SPEC)
+                # into += list(a, b, ...) and into += interaction_from_spec(type, SPEC)
                 rest = stmts
                 for m in re.finditer(r"into\s*\+=\s*list\(([^)]*)\)", stmts):
                     for p in [x.strip() for x in m.group(1).split(",") if x.strip()]:
@@ -378,7 +378,7 @@ def main(argv):
                     rest = rest.replace(m.group(0), "")
                     if why:
                         break
-                for m in re.finditer(r"into\s*\+=\s*dq_interaction_from_spec\(type,\s*(INTERACT_.*?\))\)\s*(?=into|\.\.\(\)|$)", stmts):
+                for m in re.finditer(r"into\s*\+=\s*interaction_from_spec\(type,\s*(INTERACT_.*?\))\)\s*(?=into|\.\.\(\)|$)", stmts):
                     got = parse_spec(m.group(1))
                     if isinstance(got, str):
                         why = got
@@ -807,7 +807,7 @@ def parse_spec(p):
             whens.append(om.group(1).strip())
         elif c == "REQ_IN_INVENTORY":
             return "spec_carried"
-        elif c in ("REQ_PROC(/proc/dq_actor_can_act, \"you can't do that right now\")", "REQ_INTERACTION_REACH"):
+        elif c in ("REQ_PROC(/proc/actor_may_act, \"you can't do that right now\")", "REQ_INTERACTION_REACH"):
             continue
         else:
             reqs.append(c)
@@ -837,7 +837,7 @@ def datum_item(path, d):
         rs = [x.strip() for x in split_args(lm.group(1)) if x.strip()]
         if rs and "REQ_INTERACTION_REACH" not in rs and "REQ_REACH_ADJACENT" not in rs:
             return "requires_reach"
-        rs = [x for x in rs if x not in ("REQ_INTERACTION_REACH", "REQ_REACH_ADJACENT", "REQ_ON(PRED_TARGET, /obj/machinery/proc/can_operate_by_hand, null)", 'REQ_PROC(/proc/dq_actor_can_act, "you can\'t do that right now")')]
+        rs = [x for x in rs if x not in ("REQ_INTERACTION_REACH", "REQ_REACH_ADJACENT", "REQ_ON(PRED_TARGET, /obj/machinery/proc/can_operate_by_hand, null)", 'REQ_PROC(/proc/actor_may_act, "you can\'t do that right now")')]
         reqs += rs
     if "also_requires" in f:
         lm = re.match(r"^list\((.*)\)$", f["also_requires"], re.S)

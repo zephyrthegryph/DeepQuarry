@@ -1,14 +1,4 @@
 // Toggles
-/datum/preference/toggle/human/bday_announce
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "bday_announce"
-	default_value = FALSE
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-
-/datum/preference/toggle/human/bday_announce/apply_to_human(mob/living/carbon/human/target, value)
-	return
-
 
 // Numerics
 /datum/preference/numeric/human/age
@@ -117,7 +107,7 @@
 	can_randomize = FALSE
 
 /datum/preference/text/living/ooc_notes/apply_to_living(mob/living/target, value)
-	target.identity().ooc_notes = text_or_null(value)
+	target.identity().set_ooc_notes(text_or_null(value))
 	return
 
 /datum/preference/text/living/ooc_notes_likes
@@ -175,16 +165,6 @@
 	target.identity().ooc_notes_favs = text_or_null(value)
 	return
 
-/datum/preference/toggle/human/name_is_always_random
-	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED
-	savefile_key = "name_is_always_random"
-	default_value = FALSE
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-
-/datum/preference/toggle/human/name_is_always_random/apply_to_human(mob/living/carbon/human/target, value)
-	return // handled in copy_to
-
 /datum/preference/choiced/living/spawnpoint
 	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED
 	savefile_key = "spawnpoint"
@@ -222,7 +202,7 @@
 TYPE_TABLE(/datum/preference/choiced/living/emote_sound_mode, pref_choices, list(EMOTE_SOUND_NO_FREQ, EMOTE_SOUND_VOICE_FREQ, EMOTE_SOUND_VOICE_LIST))
 
 /datum/preference/choiced/living/emote_sound_mode/apply_to_living(mob/living/target, value)
-	sparse_set_or(target, emote_sound_mode, value, EMOTE_SOUND_VOICE_FREQ)
+	STATE_SET(target, mob_misc, emote_sound_mode, value)
 
 /datum/preference/choiced/living/emote_sound_mode/create_informed_default_value(datum/preferences/preferences)
 	return EMOTE_SOUND_VOICE_FREQ

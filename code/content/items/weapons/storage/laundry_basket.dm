@@ -11,8 +11,8 @@
 	desc = "The peak of thousands of years of laundry evolution."
 
 	w_class = ITEMSIZE_HUGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 8
-	storage_slots = 20
+	grid_w = 12
+	grid_h = 8
 	use_to_pickup = TRUE
 	allow_quick_empty = 1
 	allow_quick_gather = 1

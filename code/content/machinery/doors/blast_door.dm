@@ -112,10 +112,10 @@ CAPABILITIES(/obj/machinery/door/blast)
 	var/mob/user = A.actor
 	play_sfx(src, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
 	if(density)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		force_open()
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		force_close()
 	return OP_OK
 
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 	var/damage = A.damage
 	if(!operable())
 		if(damage >= STRUCTURE_MIN_DAMAGE_THRESHOLD)
-			act_message(user, src, others = span_danger("%U% starts forcing %T% [density ? "open" : "closed"]!"))
+			act_message(user, src, others = span_danger("%U% starts forcing %T% [density ? "open" : "closed"]!"), chat_type = MESSAGE_TYPE_WARNING)
 			perform_op(user, src, "force_generic", origin = ORIGIN_SYSTEM)
 		else
 			act_message(user, src, others = span_notice("%U% strains fruitlessly to force %T% [density ? "open" : "closed"]."))
@@ -139,10 +139,10 @@ CAPABILITIES(/obj/machinery/door/blast)
 /obj/machinery/door/blast/proc/generic_forced(datum/act/op/A)
 	var/mob/user = A.actor
 	if(density)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		force_open()
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		force_close()
 	return OP_OK
 

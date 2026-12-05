@@ -145,7 +145,7 @@ pub fn called_candidates(tree: &Tree, sem: &crate::sem::Sem, eng: &ReadsEngine, 
             if v.declaration.is_none() {
                 continue;
             }
-            if let Ok(want) = std::env::var("DQ_AUTO_DEBUG") {
+            if let Ok(want) = hostio::var("AUTO_DEBUG") {
                 if *name == want {
                     eprintln!("auto_tracked debug typed: {:?} calls: {} {}", typed_set_calls(tree).get(&format!("remove_{want}")).or(typed_set_calls(tree).get(&format!("add_{want}"))), calls.contains(want.as_str()), calls.contains(&format!("{want}[]")));
                     eprintln!("auto_tracked debug: {}.{} called_here={} candidate={} declared_reactive={}", path, name, called_here(tree, sem, &defs, calls, &path, name), candidate(eng, written, calls, &path, name), declared_reactive(eng, &path, name));
@@ -287,9 +287,11 @@ pub fn called_here(tree: &Tree, sem: &crate::sem::Sem, defs: &HashMap<String, Ve
     // A call whose receiver has a static type speaks for that type only: `locked` is declared on forty types, and a typed
     // `door.set_locked()` says nothing about the other thirty-nine.
     let typed = typed_set_calls(tree);
-    let typed_for: Vec<&BTreeSet<String>> = names.iter().filter_map(|n| typed.get(n)).collect();
+    // A receiver the scan could not type (`company().set_v()`, UNTYPED) is not a typed call: counting it here would make the var's only call
+    // (the one `analyze fix` wrote through a call chain) speak for no type, drop the var and its setter, and leave the call not compiling.
+    let typed_for: Vec<&BTreeSet<String>> = names.iter().filter_map(|n| typed.get(n)).filter(|types| types.iter().any(|t| t != UNTYPED)).collect();
     if !typed_for.is_empty() {
-        return typed_for.iter().any(|types| types.iter().any(related));
+        return typed_for.iter().any(|types| types.iter().filter(|t| *t != UNTYPED).any(related));
     }
     // Only calls whose receiver could not be typed name it: the name is enough when no unrelated type owns a hand-written proc of it.
     names.iter().all(|n| defs.get(n).is_none_or(|types| types.iter().all(related)))
@@ -318,7 +320,7 @@ fn from_tracked_macro(tree: &Tree, sem: &crate::sem::Sem, loc: dreammaker::Locat
     let Some(f) = tree.get(rel) else { return false };
     f.raw().lines().nth((loc.line as usize).saturating_sub(1)).is_some_and(|l| {
         let t = l.trim_start();
-        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(")
+        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(") || t.starts_with("TRACKED_STATE(")
     })
 }
 
@@ -360,8 +362,7 @@ pub fn decide(tree: &Tree, sem: &crate::sem::Sem, candidates: &BTreeSet<(String,
             if sig.file == AUTO_REL {
                 return why("declared in the generated file");
             }
-            // code/content/tgui/modules/ holds window hosts (content); the rest of code/library/ui/tgui/ is the engine's own.
-            if crate::sem::reads::ENGINE_DIRS.iter().any(|d| sig.file.starts_with(d)) && !sig.file.starts_with("code/content/tgui/modules/") {
+            if crate::sem::reads::ENGINE_DIRS.iter().any(|d| sig.file.starts_with(d)) {
                 return why("engine-internal state: the framework's own bookkeeping publishes itself");
             }
             if sig.file.contains("benchmarks/") {
@@ -482,10 +483,10 @@ impl Generator for AutoTracked {
         out.doc("the `tracked` lint holds every write to that and `analyze fix` rewrites it.");
         let inf = inferred(cx.tree);
         let Some(set) = inf.as_ref().as_ref() else {
-            out.diag("deepquarry.dme", 1, "the semantic model could not be built; read-driven tracking cannot be generated");
+            out.diag("fluffstation.dme", 1, "the semantic model could not be built; read-driven tracking cannot be generated");
             return;
         };
-        if std::env::var("DQ_AUTO_REPORT").is_ok() {
+        if hostio::var("AUTO_REPORT").is_ok() {
             eprintln!("auto_tracked: {} tracked ({} lists), {} blocked", set.tracked.len(), set.tracked.iter().filter(|a| a.list).count(), set.blocked.len());
             for (t, v, why) in &set.blocked {
                 eprintln!("auto_tracked: blocked {}.{}: {}", t, v, why);
@@ -502,13 +503,23 @@ impl Generator for AutoTracked {
         }
         let tests = crate::sem::gen::test_only_types(cx.tree);
         let (test, content): (Vec<&Auto>, Vec<&Auto>) = set.tracked.iter().partition(|a| tests.contains(&a.ty));
+        // A var of a lazy owned state (owns_one(lazy = TRUE)) is written through a setter that also publishes the holder's relation var.
+        let lazy = super::declare::lazy_state_types(cx);
+        let sem = crate::sem::sem_for(cx.tree);
+        let form = |a: &Auto| -> &'static str {
+            if !a.list && sem.as_ref().is_some_and(|sem| lazy.iter().any(|l| sem.is_subtype(&a.ty, l))) {
+                "TRACKED_STATE"
+            } else {
+                "TRACKED"
+            }
+        };
         for a in &content {
-            out.line(format!("TRACKED({}, {})", a.ty, a.var));
+            out.line(format!("{}({}, {})", form(a), a.ty, a.var));
         }
         if !test.is_empty() {
             out.line(crate::sem::gen::TEST_GUARD);
             for a in &test {
-                out.line(format!("TRACKED({}, {})", a.ty, a.var));
+                out.line(format!("{}({}, {})", form(a), a.ty, a.var));
             }
             out.line("#endif");
         }

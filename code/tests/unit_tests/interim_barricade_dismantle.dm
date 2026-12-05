@@ -29,9 +29,9 @@
 
 /// The movement fast path (admission.md D7): a barricade's passable() pass flags let a PASSTABLE mover through; anything else is blocked
 /// while it stands, and a knocked-flat (non-dense) one blocks nothing.
-/datum/unit_test/dq_passable_fast_path
+/datum/unit_test/passable_fast_path
 
-/datum/unit_test/dq_passable_fast_path/Run()
+/datum/unit_test/passable_fast_path/Run()
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/structure/barricade/barrier = allocate(/obj/structure/barricade, T)
 	var/obj/effect/beam/beam = allocate(/obj/effect/beam, T)

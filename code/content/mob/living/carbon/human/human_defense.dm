@@ -103,10 +103,10 @@ emp_act
 					sum[key] += values[key] * weight
 				total += weight
 	if(!total || !length(sum))
-		return dq_armor_none()
+		return armor_none()
 	for(var/key in sum)
 		sum[key] /= total
-	return dq_armor(sum)
+	return make_armor(sum)
 
 /// The external limb a zone refers to: a BP_* zone, a limb, or an internal
 /// organ (its parent limb).
@@ -210,7 +210,7 @@ emp_act
 
 	var/obj/item/organ/external/affecting = get_organ(hit_zone)
 	if (!affecting || affecting.is_stump())
-		to_chat(user, span_danger("They are missing that limb!"))
+		to_chat(user, span_danger("They are missing that limb!"), type = MESSAGE_TYPE_WARNING)
 		return null
 
 	return hit_zone
@@ -310,16 +310,19 @@ emp_act
 		return 1
 	return 0
 
+/// Why the targeted limb can't be sabotaged, or null.
+/mob/living/carbon/human/proc/emag_refusal(datum/act/op/A)
+	var/obj/item/organ/external/affecting = get_organ(hud_of(A.actor)?.zone_sel?.selecting)
+	if(!affecting || !(affecting.is_robotic()))
+		return msg_reason("That limb isn't robotic.")
+	if(affecting.sabotaged)
+		return msg_reason("[src]'s [affecting.name] is already sabotaged!")
+	return null
+
 /// A sequencer on a robotic limb sabotages it (the emag capability in CAPABILITIES(/mob/living/carbon/human), code/library/mob/hands.dm).
 /mob/living/carbon/human/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/organ/external/affecting = get_organ(hud_of(user)?.zone_sel?.selecting)
-	if(!affecting || !(affecting.is_robotic()))
-		to_chat(user, span_warning("That limb isn't robotic."))
-		return OP_DECLINE
-	if(affecting.sabotaged)
-		to_chat(user, span_warning("[src]'s [affecting.name] is already sabotaged!"))
-		return OP_DECLINE
 	to_chat(user, span_notice("You sneakily slide [A.held] into the dataport on [src]'s [affecting.name] and short out the safeties."))
 	affecting.sabotaged = 1
 	return OP_OK
@@ -338,7 +341,7 @@ emp_act
 
 	if(isitem(source))
 		var/obj/item/thrown_object = source
-		if(sparse_get_or(src, in_throw_mode, 0) && speed <= THROWFORCE_SPEED_DIVISOR)	//empty active hand and we're in throw mode
+		if(STATE_GET(src, mob_misc, in_throw_mode) && speed <= THROWFORCE_SPEED_DIVISOR)	//empty active hand and we're in throw mode
 			if(canmove && !restrained() && !src.is_incorporeal())
 				if(isturf(thrown_object.loc) && can_catch(thrown_object))
 					if(!omen_blocks_catch(source, speed))
@@ -472,7 +475,7 @@ emp_act
 		gl.transfer_blood = amount
 	else
 		add_blood(source)
-		sparse_set_or(src, bloody_hands, amount, 0)
+		STATE_SET(src, mob_misc, bloody_hands, amount)
 
 /mob/living/carbon/human/proc/bloody_body(mob/living/source)
 	if(get_equipped_item(SLOT_ID_SUIT))
@@ -487,7 +490,7 @@ emp_act
 	if(category == INJURY_CATEGORY_PHYSICAL || category == INJURY_CATEGORY_THERMAL)
 		handle_suit_punctures(kind, amount, zone)
 		if(injury_is_located(kind))
-			sparse_set(src, damageoverlaytemp, 20)
+			STATE_SET(src, mob_misc, damageoverlaytemp, 20)
 		// A corpse burned past 3.5x its species health is husked.
 		if(stat == DEAD && category == INJURY_CATEGORY_THERMAL && injury_load(INJURY_CATEGORY_THERMAL) > species.total_health * 3.5)
 			ChangeToHusk()
@@ -523,7 +526,7 @@ emp_act
 /mob/living/carbon/human/reagent_permeability()
 	. = 0
 	var/list/worn = get_equipped_items()
-	var/alist/weights = dq_part_thermal_weights()
+	var/alist/weights = part_thermal_weights()
 	for(var/part in weights)
 		var/through = weights[part]
 		for(var/obj/item/clothing/C in worn)
@@ -555,7 +558,7 @@ emp_act
 	if(!..())
 		return 0
 
-	cooldown_start(user, next_move, 20)
+	STATE_SET(user, cooldowns, next_move, world.time + (20))
 	perform_op(user, src, "shank_twist", W, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	return TRUE
 

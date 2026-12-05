@@ -2,7 +2,7 @@
 //! (doc/rewrite/proposals/relations.md D9).
 //!
 //! A REF text may be built and resolved inside one request (a Topic href `?src=[REF(src)]`). It is never stored: a var, a list member or
-//! key, a deferred argument holds a relation (possibly `weak = TRUE`) in content, or an `ref_token()` token in data.
+//! key, a deferred argument holds a relation (possibly `weak = TRUE`) in content, or an `handle_of()` token in data.
 //!
 //! Rules:
 //! * `stored`: a `REF(...)` result assigned to a var, added to a list, or used as a list key.
@@ -14,9 +14,9 @@ use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::pat::Pat;
 use crate::tree::{SourceFile, CODE_DM};
 
-const H_STORED: &str = "do not store a REF() text: hold a relation (ref_one / ref_many, weak = TRUE when only a null check is needed) in content, or an ref_token() token in data; \
+const H_STORED: &str = "do not store a REF() text: hold a relation (ref_one / ref_many, weak = TRUE when only a null check is needed) in content, or a handle_of() token in data; \
 build and resolve a REF text inside one request only. doc/rewrite/proposals/relations.md D9";
-const H_MACRO: &str = "a \\ref[] text is built and resolved inside one request (a Topic href); anything that outlives the request holds a relation or an ref_token() token. \
+const H_MACRO: &str = "a \\ref[] text is built and resolved inside one request (a Topic href); anything that outlives the request holds a relation or a handle_of() token. \
 doc/rewrite/proposals/relations.md D9";
 
 static META: Meta = Meta {
@@ -26,14 +26,7 @@ static META: Meta = Meta {
     legacy: "",
     select: CODE_DM,
     scan: ScanKind::File,
-    policy: Policy::Sites {
-        baseline: "tools/ci/ref_text_baseline.txt",
-        header: &[
-            "Stored REF() texts and \\ref[] macros (doc/rewrite/proposals/relations.md D9). rule<TAB>file<TAB>normalized line.",
-            "Shrink-only: after a sweep run `analyze baseline --update --lint ref_text`; it drops fixed sites and never adds one.",
-        ],
-        banned: &[],
-    },
+    policy: Policy::Hard,
     rules: &[RuleMeta { name: "stored", hint: H_STORED }, RuleMeta { name: "ref_macro", hint: H_MACRO }],
     allow: &[],
     lists: &[],

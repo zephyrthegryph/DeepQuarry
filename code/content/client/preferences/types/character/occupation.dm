@@ -1,7 +1,7 @@
 // wholesale rewrite. The original file defined 15 bitfield prefs
 // (job_civilian_high/med/low, job_medsci_*, job_engsec_*, job_talon_*, job_other_*)
 // and a GetJobDepartment() helper that read them by department_flag. The whole bucket
-// model is gone in DQ. Job priorities now live in
+// model is gone in FluffStation. Job priorities now live in
 // /datum/preference/job_priorities (sparse assoc {title: "high"|"med"|"low"}) —
 // see code/content/client/preferences/types/character/job_priorities.dm.
 //

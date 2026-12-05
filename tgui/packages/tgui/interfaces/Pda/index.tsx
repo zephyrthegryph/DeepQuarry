@@ -7,36 +7,18 @@ import {
   Box,
   Button,
   Icon,
-  LabeledList,
   Section,
   Stack,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
-
-type Data = {
-  theme?: string;
-  owner: string;
-  ownjob: string;
-  idInserted: BooleanLike;
-  idLink: string;
-  useRetro: BooleanLike;
-  touch_silent: BooleanLike;
-  cartridge_name: string;
-  stationTime: string;
-  app: {
-    name: string;
-    icon: string;
-    template: string;
-    has_back: BooleanLike;
-    is_home: string | undefined;
-  };
-};
+import type { PdaActions, PdaData } from '../generated/Pda';
+import { PDASettings } from './PdaSettings';
 
 const requirePdaInterface = require.context('./pda_screens', false, /\.tsx$/);
 
-// Also check the chompstation pda_screens folder; it takes precedence over the base one.
+// Also check the fluffstation pda_screens folder; it takes precedence over the base one.
 const requirePdaInterfaceCh = require.context(
-  '../chompstation/Pda/pda_screens',
+  '../fluffstation/Pda/pda_screens',
   false,
   /\.tsx$/,
 );
@@ -65,7 +47,7 @@ function getPdaApp(name: string) {
 }
 
 export const Pda = (props) => {
-  const { data } = useBackend<Data>();
+  const { data } = useBackend<PdaData, PdaActions>();
 
   const { theme, app, owner, useRetro } = data;
 
@@ -73,7 +55,7 @@ export const Pda = (props) => {
 
   if (!owner) {
     return (
-      <Window width={580} height={670} theme={theme}>
+      <Window width={580} height={670} theme={theme ?? undefined}>
         <Window.Content>
           <Section stretchContents>
             Warning: No ID information found! Please swipe ID!
@@ -86,7 +68,11 @@ export const Pda = (props) => {
   const App = getPdaApp(app.template);
 
   return (
-    <Window width={580} height={670} theme={useRetro ? 'pda_retro' : theme}>
+    <Window
+      width={580}
+      height={670}
+      theme={useRetro ? 'pda_retro' : (theme ?? undefined)}
+    >
       <Window.Content scrollable>
         <PDAHeader
           settingsMode={settingsMode}
@@ -105,7 +91,6 @@ export const Pda = (props) => {
             <App />
           </Section>
         )}
-        <Box mb={8} />
         <PDAFooter onSettingsMode={setSettingsMode} />
       </Window.Content>
     </Window>
@@ -116,7 +101,7 @@ const PDAHeader = (props: {
   settingsMode: BooleanLike;
   onSettingsMode: React.Dispatch<React.SetStateAction<boolean>>;
 }) => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<PdaData, PdaActions>();
 
   const { idInserted, idLink, stationTime } = data;
 
@@ -150,60 +135,21 @@ const PDAHeader = (props: {
   );
 };
 
-const PDASettings = (props) => {
-  const { act, data } = useBackend<Data>();
-
-  const { idInserted, idLink, cartridge_name, touch_silent } = data;
-
-  return (
-    <Section title="Settings">
-      <LabeledList>
-        <LabeledList.Item label="R.E.T.R.O Mode">
-          <Button icon="cog" onClick={() => act('Retro')}>
-            Retro Theme
-          </Button>
-        </LabeledList.Item>
-        <LabeledList.Item label="Touch Sounds">
-          <Button
-            icon="cog"
-            selected={!touch_silent}
-            onClick={() => act('TouchSounds')}
-          >
-            {touch_silent ? 'Disabled' : 'Enabled'}
-          </Button>
-        </LabeledList.Item>
-        {!!cartridge_name && (
-          <LabeledList.Item label="Cartridge">
-            <Button icon="eject" onClick={() => act('Eject')}>
-              {cartridge_name}
-            </Button>
-          </LabeledList.Item>
-        )}
-        {!!idInserted && (
-          <LabeledList.Item label="ID Card">
-            <Button icon="eject" onClick={() => act('Authenticate')}>
-              {idLink}
-            </Button>
-          </LabeledList.Item>
-        )}
-      </LabeledList>
-    </Section>
-  );
-};
-
 const PDAFooter = (props: {
   onSettingsMode: React.Dispatch<React.SetStateAction<boolean>>;
 }) => {
-  const { act, data } = useBackend<Data>();
+  const { act, data } = useBackend<PdaData, PdaActions>();
 
   const { app, useRetro } = data;
 
   return (
+    // Sticky to the foot of the window's scroller, not fixed to the page: fixed, it sat at the bottom of the whole column
+    // page when docked, and a fitted window needed a spacer under the content for it.
     <Box
-      position="fixed"
-      bottom="0%"
-      left="0%"
-      right="0%"
+      position="sticky"
+      bottom={0}
+      mt={1}
+      style={{ zIndex: 1 }}
       backgroundColor={useRetro ? '#6f7961' : '#1b1b1b'}
     >
       <Stack>

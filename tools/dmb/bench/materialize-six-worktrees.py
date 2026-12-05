@@ -39,9 +39,9 @@ def normalized_path(value):
 
 def owned_output(value):
     path = existing_e(value)
-    parent = normalized_path("E:/dq-cache")
+    parent = normalized_path("E:/fluff-cache")
     if path == parent or not path.is_relative_to(parent) or path.exists():
-        raise ValueError("new owned E:/dq-cache output directory required")
+        raise ValueError("new owned E:/fluff-cache output directory required")
     return path
 
 

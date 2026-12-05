@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -27,6 +27,8 @@
 	var/network = "NULL" // the network of the machinery
 
 	var/list/freq_listening // list of frequencies to tune into: if none, will listen to all
+	/// Copies of signals this machine is holding until a delayed handler runs (defer_signal()); it ends each one when the handler is done.
+	var/list/datum/signal/held_signals
 
 	var/machinetype = 0 // just a hacky way of preventing alike machines from pairing
 	var/toggled = TRUE 	// switched on (it runs while switched on and working: STAT running)
@@ -59,6 +61,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 	configure(movable_motion(unacidable = TRUE))
 	after_init(0, then(PROC_REF(autolink)))
 	links(/obj/machinery/telecomms::links, /obj/machinery/telecomms::links, a_many = TRUE, b_many = TRUE)
+	owns_many(nameof(held_signals), /datum/signal)
 	owns_one(nameof(soundloop), /datum/looping_sound/tcomms, starts = pick_one(list(/datum/looping_sound/tcomms = 50, /datum/looping_sound/tcomms/two = 30, /datum/looping_sound/tcomms/three = 9, /datum/looping_sound/tcomms/four = 36))) // most hum the first midloop, the rest one of three others
 	contributes(STAT_RUNNING, nameof(toggled))
 	contributes(STAT_RUNNING, STAT_OPERABLE)
@@ -68,6 +71,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(emp_state_changed)))
 	section(window, "The multitool window and what a multitool and nanopaste do (machine_interactions.dm)")
 	interface("TelecommsMultitoolMenu", input = tool(TOOL_MULTITOOL))
+	ui_shape(temp = nullable(row(color = schema_text(), text = schema_text())), on = bool(), id = nullable(schema_text()), network = nullable(schema_text()), autolinkers = bool(), shadowlink = bool(), options = row(use_listening_level = bool(), use_broadcasting = bool(), use_receiving = bool(), listening_level = bool(), broadcasting = bool(), receiving = bool(), use_change_freq = bool(), change_freq = nullable(num()), use_broadcast_range = bool(), use_receive_range = bool(), range = nullable(num()), minRange = nullable(num()), maxRange = nullable(num())), linked = list_of(row(ref = num(), name = schema_text(), id = schema_text(), index = int())), filter = list_of(row(name = schema_text(), freq = int())), multitool = bool(), multitool_buffer = nullable(row(name = schema_text(), id = schema_text())))
 	extend(TAG_UI, needs(req_tcomms_multitool()))
 	extend("ui_open", needs(req_tcomms_multitool()))
 	extend(TAG_UI, then(PROC_REF(ui_fingerprint), early = TRUE))
@@ -132,6 +136,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 
 		if(copysig && copy)
 			machine.receive_information(copy, src)
+			signal_release(copy) // the machine read it; one that defers keeps a copy of its own (defer_signal())
 		else
 			machine.receive_information(signal, src)
 
@@ -139,6 +144,18 @@ CAPABILITIES(/obj/machinery/telecomms)
 		traffic++
 
 	return send_count
+
+/// Runs `handler` on a copy of `signal` after `delay`. The signal in delivery ends when its delivery returns, so the machine keeps a copy it owns
+/// (dropped with the machine) and ends it when the handler is done.
+/obj/machinery/telecomms/proc/defer_signal(datum/signal/signal, delay, handler)
+	var/datum/signal/held = signal.duplicate()
+	held.data -= "original" // the original ends with its delivery
+	signal_keep(src, nameof(held_signals), held)
+	after(src, delay, PROC_REF(run_deferred_signal), with = list(held, handler))
+
+/obj/machinery/telecomms/proc/run_deferred_signal(datum/signal/held, handler)
+	call(src, handler)(held)
+	spent(held)
 
 /obj/machinery/telecomms/proc/relay_direct_information(datum/signal/signal, obj/machinery/telecomms/machine)
 	// send signal directly to a machine
@@ -518,12 +535,15 @@ CAPABILITIES(/obj/machinery/telecomms/processor)
 	var/salt = "null"		// encryption salt: ie "123comsat"
 							// would add up to md5("password123comsat")
 	var/obj/item/radio/headset/server_radio = null
+	/// The radio a script's broadcast() speaks through when it names no source (an intercom).
+	var/obj/item/radio/script_radio = null
 
 
 CAPABILITIES(/obj/machinery/telecomms/server)
 	configure(uses_power(idle = 300))
 	owns_one(nameof(Compiler), /datum/TCS_Compiler, starts = PROC_REF(make_compiler))
 	owns_one(nameof(server_radio), /obj/item/radio/headset, starts = /obj/item/radio/headset)
+	owns_one(nameof(script_radio), /obj/item/radio, starts = /obj/item/radio)
 	owns_many(nameof(log_entries))
 
 /// The server's script compiler, held by it.
@@ -676,4 +696,4 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 	if(ad_hoc && src_z == dst_z)
 		return TRUE
 
-	return src_z in using_map.get_map_levels(dst_z, TRUE, om_range = DEFAULT_OVERMAP_RANGE)
+	return src_z in using_map.get_map_levels(dst_z, TRUE, overmap_range = DEFAULT_OVERMAP_RANGE)

@@ -9,9 +9,8 @@
 	..()
 
 // Simple nom proc for if you get ckey'd into a simple_mob mob! Avoids grabs.
-/mob/living/simple_mob/proc/animal_nom(mob/living/T in living_mobs_in_view(1))
+/mob/living/simple_mob/proc/animal_nom(mob/living/T)
 	set name = "Animal Nom"
-	set category = VERB_CAT_ABILITIES_VORE // Moving this to abilities from IC as it's more fitting there
 	set desc = "Since you can't grab, you get a verb!"
 
 	if(vore_active && !voremob_loaded) // On-demand belly loading.
@@ -40,15 +39,29 @@
 		init_vore(TRUE)
 		belly = vore_selected_of(src)
 	return ..()
-// Simple proc for animals to have their digestion toggled on/off externally
-// Added as a verb in /mob/living/simple_mob/init_vore() if vore is enabled for this mob.
-/mob/living/simple_mob/proc/toggle_digestion()
-	set name = "Toggle Animal's Digestion"
-	set desc = "Enables digestion on this mob for 20 minutes."
-	set category = VERB_CAT_OOC_MOB_SETTINGS
-	set src in oview(1)
 
-	return toggle_digestion_for(usr)
+// The vore toggles a player flips on an animal beside them (the toggle_animal_digestion / toggle_animal_gurgle ops of /mob/living/simple_mob,
+// listed in the Inspect tab's actions once the animal's bellies are loaded). They were verbs init_vore() granted, run on the animal by whoever
+// stood next to it (`set src in oview(1)`).
+
+/// Whether the animal offers its vore toggles to `A.actor`: its bellies are loaded (init_vore()), and the actor is someone else.
+/mob/living/simple_mob/proc/vore_toggles_offered(datum/act/op/A)
+	return A.actor != src && vore_active && voremob_loaded && !nature_of(src).no_vore
+
+/// Requirement: the animal has a selected belly to set.
+/mob/living/simple_mob/proc/vore_toggle_belly_ready(datum/act/op/A)
+	return vore_selected_of(src) ? null : span_warning("[src] isn't vore capable.")
+
+/mob/living/simple_mob/proc/toggle_digestion_op(datum/act/op/A)
+	log_input("Input: [key_name(A.actor)] toggled the digestion of [src] ([type]).")
+	toggle_digestion_for(A.actor)
+	return OP_OK
+
+/mob/living/simple_mob/proc/toggle_fancygurgle_op(datum/act/op/A)
+	var/obj/belly/B = vore_selected_of(src)
+	B.set_fancy_vore(!B.fancy_vore)
+	to_chat(A.actor, "[src] is now using [B.fancy_vore ? "Fancy" : "Classic"] vore sounds.")
+	return OP_OK
 
 /mob/living/simple_mob/proc/toggle_digestion_for(mob/living/carbon/human/user)
 	return toggle_digestion_stage(user, null, null)
@@ -65,30 +78,14 @@
 			open_request(src, /datum/prompt/choice/animal_digestion/enable, PROC_REF(animal_digestion_answered), answerer = user, question = "Enabling digestion on [name] will cause it to digest all stomach contents. Using this to break OOC prefs is against the rules. Digestion will reset after 20 minutes.", title = "Enabling [name]'s Digestion", enable_answer = enable_answer, disable_answer = disable_answer)
 			return
 		if(enable_answer == "Enable")
-			vore_selected_of(src).digest_mode = DM_DIGEST
+			vore_selected_of(src).set_digest_mode(DM_DIGEST)
 			after(vore_selected_of(src), 20 MINUTES, TYPE_PROC_REF(/obj/belly, reset_digest_mode), with = list(vore_default_mode))
 	else
 		if(isnull(disable_answer))
 			open_request(src, /datum/prompt/choice/animal_digestion/disable, PROC_REF(animal_digestion_answered), answerer = user, question = "This mob is currently set to process all stomach contents. Do you want to disable this?", title = "Disabling [name]'s Digestion", enable_answer = enable_answer, disable_answer = disable_answer)
 			return
 		if(disable_answer == "Disable")
-			vore_selected_of(src).digest_mode = DM_HOLD
-
-// Added as a verb in /mob/living/simple_mob/init_vore() if vore is enabled for this mob.
-/mob/living/simple_mob/proc/toggle_fancygurgle()
-	set name = "Toggle Animal's Gurgle sounds"
-	set desc = "Switches between Fancy and Classic sounds on this mob."
-	set category = VERB_CAT_OOC_MOB_SETTINGS
-	set src in oview(1)
-
-	var/mob/living/user = usr	//I mean, At least ghosts won't use it.
-	if(!istype(user) || user.stat) return
-	if(!vore_selected_of(src))
-		to_chat(user, span_warning("[src] isn't vore capable."))
-		return
-
-	vore_selected_of(src).fancy_vore = !vore_selected_of(src).fancy_vore
-	to_chat(user, "[src] is now using [vore_selected_of(src).fancy_vore ? "Fancy" : "Classic"] vore sounds.")
+			vore_selected_of(src).set_digest_mode(DM_HOLD)
 
 /mob/living/simple_mob/hit_with_item(obj/item/O, mob/user, attack_modifier)
 	if(istype(O, /obj/item/newspaper) && !(ckey || (ai_brain && ai_brain.hostile && mob_rules_of(src).faction != mob_rules_of(user).faction)) && isturf(user.loc))

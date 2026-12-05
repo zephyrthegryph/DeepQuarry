@@ -31,12 +31,12 @@ CAPABILITIES(/obj/item/matter_decompiler)
 	return read_once(istype(loc, /mob/living/silicon/robot) && !M.client)
 
 /obj/item/matter_decompiler/proc/decompile_drone_interrupted(datum/act/op/A)
-	to_chat(A.actor, span_danger("You need to remain still while decompiling such a large object."))
+	to_chat(A.actor, span_danger("You need to remain still while decompiling such a large object."), type = MESSAGE_TYPE_WARNING)
 
 /obj/item/matter_decompiler/proc/decompile_drone_done(datum/act/op/A)
 	var/mob/living/silicon/robot/D = A.actor
 	var/mob/M = A.target
-	to_chat(D, span_danger("You carefully and thoroughly decompile [M], storing as much of its resources as you can within yourself."))
+	to_chat(D, span_danger("You carefully and thoroughly decompile [M], storing as much of its resources as you can within yourself."), type = MESSAGE_TYPE_INFO)
 	spent(M)
 	new/obj/effect/decal/cleanable/blood/oil(get_turf(src))
 
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/matter_decompiler)
 
 	for(var/mob/M in turf_contents_of_type(T, /mob))
 		if(has_trait(M, TRAIT_AMBIENT_PEST_MOB))
-			src.loc.visible_message(span_danger("[src.loc] sucks [M] into its decompiler. There's a horrible crunching noise."),span_danger("It's a bit of a struggle, but you manage to suck [M] into your decompiler. It makes a series of visceral crunching noises."))
+			src.loc.visible_message(span_danger("[src.loc] sucks [M] into its decompiler. There's a horrible crunching noise."),span_danger("It's a bit of a struggle, but you manage to suck [M] into your decompiler. It makes a series of visceral crunching noises."), chat_type = MESSAGE_TYPE_WARNING)
 			new/obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 			consumed(M, src)
 			if(wood)
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/matter_decompiler)
 	if(grabbed_something)
 		to_chat(user, span_notice("You deploy your decompiler and clear out the contents of \the [T]."))
 	else
-		to_chat(user, span_danger("Nothing on \the [T] is useful to you."))
+		to_chat(user, span_danger("Nothing on \the [T] is useful to you."), type = MESSAGE_TYPE_WARNING)
 	return
 
 // The synths are the robot module's (the owned "synths" list).

@@ -85,6 +85,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 // The vial hypospray takes a 30-unit vial for its drug supply: a vial is loaded in three seconds (once), and an empty hand takes it out when the hypospray
 // is in the other hand. What the vial held is the hypospray's while it is in.
 CAPABILITIES(/obj/item/reagent_containers/hypospray/vial)
+	cell_grid(w = 1, h = 1, holds = nameof(loaded_vial))
 	setup(PROC_REF(prepare_starting_vial))
 	owns_one(nameof(loaded_vial), /obj/item/reagent_containers/glass/beaker/vial, starts = /obj/item/reagent_containers/glass/beaker/vial)
 	configure(injector(slow = nameof(prototype), vial = nameof(loaded_vial)))
@@ -102,7 +103,7 @@ MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 	var/mob/user = A.actor
 	if(!loaded_vial)
 		return OP_REFUSED
-	reagents.trans_to_holder(loaded_vial.reagents, volume)
+	reagents.trans_to_holder(loaded_vial.reagents, reagents.total_volume) // all of it: the cap is the vial's, not a size the first vial left behind
 	reagents.maximum_volume = 0
 	user.put_in_hands(loaded_vial)
 	rel_take(src, nameof(loaded_vial))
@@ -126,7 +127,7 @@ MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 	if(!move_into(src, nameof(src.loaded_vial), W, user))
 		return OP_REFUSED
 	reagents.maximum_volume = loaded_vial.reagents.maximum_volume
-	loaded_vial.reagents.trans_to_holder(reagents,volume)
+	loaded_vial.reagents.trans_to_holder(reagents, loaded_vial.reagents.total_volume)
 	balloon_alert_visible("[user] has loaded [W] into \the [src].", "loaded [W] into \the [src].")
 	play_sfx(src, SFX_WEAPONS_EMPTY)
 	return OP_OK
@@ -243,7 +244,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	name = "purity hypo"
 	desc = "A refined version of the standard autoinjector, allowing greater capacity.  This variant excels at \
 	resolving viruses, infections, radiation, and genetic maladies."
-	filled_reagents = list(REAGENT_ID_SPACEACILLIN = 4, REAGENT_ID_ARITHRAZINE = 5, REAGENT_ID_PRUSSIANBLUE = 5, REAGENT_ID_RYETALYN = 1)
+	filled_reagents = list(REAGENT_ID_SPACEACILLIN = 4, REAGENT_ID_ARITHRAZINE = 5, REAGENT_ID_PRUSSIANBLUE = 5, REAGENT_ID_REZADONE = 1)
 
 /obj/item/reagent_containers/hypospray/autoinjector/biginjector/pain
 	name = "pain hypo"
@@ -342,13 +343,6 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	ruin your genetic health, turn you into a Five Points violation, or both!"
 	filled_reagents = list(REAGENT_ID_MUTAGEN = 15)
 
-/obj/item/reagent_containers/hypospray/autoinjector/biginjector/lexorin
-	name = "lexorin injector"
-	desc = "A refined version of the standard autoinjector, allowing greater capacity. \
-	This contains lexorin, a dangerous toxin that stops respiration, and has been \
-	implicated in several high-profile assassinations in the past."
-	filled_reagents = list(REAGENT_ID_LEXORIN = 15)
-
 /obj/item/reagent_containers/hypospray/autoinjector/biginjector/healing_nanites
 	name = "medical nanite injector"
 	desc = "A refined version of the standard autoinjector, allowing greater capacity. \
@@ -402,7 +396,6 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	name = "box of emergency injectors"
 	desc = "Contains emergency autoinjectors."
 	icon_state = "syringe"
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // 14
 	starts_with = list(
 		/obj/item/reagent_containers/hypospray/autoinjector/trauma = 4,
 		/obj/item/reagent_containers/hypospray/autoinjector/detox = 2,

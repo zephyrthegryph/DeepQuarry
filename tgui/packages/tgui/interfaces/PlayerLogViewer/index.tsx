@@ -11,11 +11,19 @@ import {
   Stack,
   Tabs,
 } from 'tgui-core/components';
+import { EmptyState } from '../common/EmptyState';
+import type {
+  PlayerLogViewerActions,
+  PlayerLogViewerData,
+} from '../generated/PlayerLogViewer';
 import { displayTime, stripHtml } from './function';
-import type { Data, ExtendedLogEntry } from './types';
+import type { ExtendedLogEntry } from './types';
 
 export const PlayerLogViewer = (props) => {
-  const { data, act } = useBackend<Data>();
+  const { data, act } = useBackend<
+    PlayerLogViewerData,
+    PlayerLogViewerActions
+  >();
 
   const [activeTab, setActiveTab] = useState('');
   const [search, setSearch] = useState('');
@@ -26,12 +34,12 @@ export const PlayerLogViewer = (props) => {
   }
 
   const {
-    entries,
+    entries = {},
     name,
     ckey,
     special,
     on_cooldown,
-    all_clients,
+    all_clients = [],
     view_client,
   } = data;
 
@@ -71,7 +79,7 @@ export const PlayerLogViewer = (props) => {
                       searchInput
                       disabled={!!on_cooldown}
                       selected={view_client ? ckey : undefined}
-                      options={Object.keys(all_clients)}
+                      options={all_clients}
                       onSelected={(value) =>
                         act('select_client', { ckey: value })
                       }
@@ -178,6 +186,9 @@ export const PlayerLogViewer = (props) => {
               }
             >
               <Stack fill vertical>
+                {entriesWithAll[activeTab]?.length === 0 && (
+                  <EmptyState>This log has no entries yet.</EmptyState>
+                )}
                 {entriesWithAll[activeTab] ? (
                   entriesWithAll[activeTab]
                     .filter((entry) => {
@@ -218,9 +229,7 @@ export const PlayerLogViewer = (props) => {
                       </Stack.Item>
                     ))
                 ) : (
-                  <Box color="red" textAlign="center">
-                    No Entry Selected.
-                  </Box>
+                  <EmptyState>Pick a log above to read it.</EmptyState>
                 )}
               </Stack>
             </Section>

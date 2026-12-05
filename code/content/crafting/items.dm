@@ -4,15 +4,14 @@
 	stack_type = /obj/item/stack/material/wisp
 	icon_base = "solid"
 	icon_reinf = "reinf_mesh"
-	integrity = 30
-	density = 10
+	toughness = 15
+	weight = 10
 	ignition_point = T0C+600
-	melting_point = T0C+800
-	protectiveness = 5
-	conductive = 0
+	heat_resistance = 20.6
 	opacity = 0.5
 	reflectivity = 30
 	supply_conversion_value = 6
+	conductivity = 2
 
 /obj/item/stack/material/wisp
 	name = "Strange Wisp"
@@ -30,15 +29,14 @@
 	stack_type = /obj/item/stack/material/frostscale
 	icon_base = "solid"
 	icon_reinf = "reinf_mesh"
-	integrity = 250
-	density = 50
+	toughness = 125
+	weight = 50
 	ignition_point = T0C+20
-	melting_point = T0C+40
-	protectiveness = 30
-	conductive = 0
+	heat_resistance = 1.6
 	opacity = 0.5
 	reflectivity = 0
 	supply_conversion_value = 8
+	conductivity = 2
 
 /obj/item/stack/material/frostscale
 	name = "Frost Scale"
@@ -57,14 +55,13 @@
 	stack_type = /obj/item/stack/material/crystalscale
 	icon_base = "solid"
 	icon_reinf = "reinf_mesh"
-	integrity = 250
-	density = 10
+	toughness = 125
+	weight = 10
 	radiation_resistance = 25 //less then lead because it's lighter then lead.
-	protectiveness = 30
-	conductive = 0
 	opacity = 0.25
 	reflectivity = 0.6
 	supply_conversion_value = 4
+	conductivity = 2
 
 /obj/item/stack/material/crystalscale
 	name = "Crystak Scale"
@@ -83,11 +80,10 @@
 	stack_type = /obj/item/stack/material/dreamscale
 	icon_base = "solid"
 	icon_reinf = "reinf_mesh"
-	integrity = 200
-	density = 30
+	toughness = 100
+	weight = 30
 	ignition_point = T0C+200
-	melting_point = T0C+400
-	protectiveness = 60
+	heat_resistance = 10.6
 	reflectivity = 0.3
 	supply_conversion_value = 1
 
@@ -107,11 +103,10 @@
 	stack_type = /obj/item/stack/material/shellchitin
 	icon_base = "solid"
 	icon_reinf = "reinf_mesh"
-	integrity = 250
-	density = 70
+	toughness = 125
+	weight = 70
 	ignition_point = T0C+300
-	melting_point = T0C+600
-	protectiveness = 50
+	heat_resistance = 15.6
 	reflectivity = 0
 	supply_conversion_value = 1
 
@@ -135,9 +130,9 @@
 	icon = 'icons/inventory/accessory/item.dmi'
 	icon_state = "seccloak"
 	color = "#F13C00"
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"
 
 CAPABILITIES(/obj/item/clothing/suit/armor/firecloak)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO|LEGS|ARMS))
 	configure(item_protection(cold_parts = UPPER_TORSO|LOWER_TORSO|LEGS|ARMS))
 
@@ -236,10 +231,10 @@ CAPABILITIES(/obj/item/material/twohanded/sledgehammer/gravity)
 	desc = "A strange cloak, something about it feels off."
 	icon = 'icons/inventory/accessory/item.dmi'
 	icon_state = "seccloak" //custom sprite for this for sure.
-	armor_spec = ""
 	block_chance = 35
 
 CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
+	configure(atom_rules(armor_spec = ""))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = -0.5)))
 
 //uggg, why isnt this apart of the base material melee weapons
@@ -266,7 +261,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H && H.get_equipped_item(SLOT_ID_GLOVES) == src)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"))
+			to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("You feel a sharp pain in your hands!",1)
 	..()
 
@@ -274,7 +269,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"))
+			to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("Your hands hurt like hell!",1)
 	..()
 

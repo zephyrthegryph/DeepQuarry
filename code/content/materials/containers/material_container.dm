@@ -160,7 +160,7 @@ CAPABILITIES(/datum/material_container)
 		mats_consumed[MAT] = mat_amount
 		material_amount += mat_amount
 	if(length(mats_consumed))
-		PUBLISH_LEGACY(src, /datum/notice/matcontainer_item_consumed, source, primary_mat, mats_consumed, material_amount, context)
+		PUBLISH(src, matcontainer_item_consumed, item = source, primary_mat = primary_mat, mats_consumed = mats_consumed, material_amount = material_amount, context = context)
 
 	return primary_mat
 //===================================================================================
@@ -702,7 +702,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 		use_amount_mat(new_sheets.amount * SHEET_MATERIAL_AMOUNT, material)
 		sheet_amt -= new_sheets.amount
 		//send signal
-		PUBLISH_LEGACY(src, /datum/notice/matcontainer_stack_retrieved, new_sheets, context)
+		PUBLISH(src, matcontainer_stack_retrieved, new_stack = new_sheets, context = context)
 		//no point merging anything into an already full stack
 		if(new_sheets.amount == new_sheets.max_amount)
 			continue
@@ -743,10 +743,12 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 		return sheet_amt * SHEET_MATERIAL_AMOUNT
 	return FALSE
 
-/datum/material_container/tgui_static_data(mob/user)
+/datum/material_container/ui_static_data(datum/act/eval/A)
 	var/list/data = ..()
 	data["SHEET_MATERIAL_AMOUNT"] = SHEET_MATERIAL_AMOUNT
 	return data
+
+UI_SCHEMA(lathe_material, row(name = schema_text(), ref = num(), amount = num(), color = schema_text(), sheets = int(), removable = bool()))
 
 /// List format is list(list(name = ..., amount = ..., ref = ..., etc.), list(...))
 /// The stored materials as UI rows (a machine embeds them in its window data).
@@ -761,7 +763,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 
 		data += list(list(
 			"name" = material.name,
-			"ref" = ref_token(material),
+			"ref" = handle_of(material),
 			"amount" = amount,
 			"color" = material.icon_colour,
 			"sheets" = round(amount / SHEET_MATERIAL_AMOUNT),

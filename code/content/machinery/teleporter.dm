@@ -8,7 +8,7 @@ MSG_DEF_SELF(teleporter/data_card_required, "needs a data card")
 	desc = "Used to control a linked teleportation Hub and Station."
 	icon_keyboard = "teleport_key"
 	icon_screen = "teleport"
-	circuit = /obj/item/circuitboard/teleporter
+	circuit = VARIANT(/obj/item/circuitboard/teleporter)
 	dir = 4
 	var/id = null
 	var/one_time_use = 0	//Used for one-time-use teleport cards (such as clown planet coordinates.)
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	op("teleporter_computer_insert_card", inputs(item(/obj/item/card/data), menu()), priority(OP_PRIORITY_DEFAULT + 1), label("Insert data card"), needs(req(/obj/item/card/data, because = MSG(teleporter/data_card_required)), req_adjacent(), req_capable()), then(PROC_REF(interaction_insert_card)))
 	op("teleporter_computer_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("teleporter_silicon_use", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(teleporter_computer_silicon_use)))
-	op("teleporter_computer_set_id", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Set teleporter ID"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Set teleporter ID", "question" = "ID Tag:", "timeout" = 0), when = PROC_REF(teleporter_can_set_id)), then(PROC_REF(teleporter_id_entered)))
+	op("teleporter_computer_set_id", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Set teleporter ID"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Set teleporter ID", "question" = "ID Tag:", "timeout" = 0), when = PROC_REF(teleporter_can_set_id)), then(PROC_REF(teleporter_id_entered)))
 	owns_one(nameof(teleport_control), /datum/tgui_module/teleport_control, starts = /datum/tgui_module/teleport_control)
 
 /obj/machinery/computer/teleporter/proc/draw_console_wiring()
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 		return
 
 	if(com())
-		com().icon_state = "tele1"
+		com().set_icon_state("tele1")
 		use_power(5000)
 		set_use_power(USE_POWER_ACTIVE)
 		com().set_use_power(USE_POWER_ACTIVE)
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 		return
 
 	if(com())
-		com().icon_state = "tele0"
+		com().set_icon_state("tele0")
 		com().accurate = 0
 		com().set_use_power(USE_POWER_IDLE)
 		set_use_power(USE_POWER_IDLE)
@@ -267,7 +267,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 		set_icon_state("controller-p")
 
 		if(com())
-			com().icon_state = "tele0"
+			com().set_icon_state("tele0")
 	else
 		set_icon_state("controller")
 

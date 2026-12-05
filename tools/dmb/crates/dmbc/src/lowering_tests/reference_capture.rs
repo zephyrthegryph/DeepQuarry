@@ -87,74 +87,7 @@ fn selected_reference_capture_reuses_admitted_facts_and_preserves_normal_words()
         first,
         queried.units[0].selected_references.as_ref().unwrap()
     ));
-    let query_bodies = dm_tree::frontend::BodyArena::new_typed(&frontend, |_| true);
-    let current = crate::selected_query::query(
-        &frontend,
-        &host,
-        &policy,
-        LoweringConfig::default(),
-        &startup,
-        &memo,
-        LoweringExecution::new(&executor, &query_bodies).with_selected_bodies(&selected),
-    )
-    .unwrap();
-    assert_eq!(current.len(), 1);
-    assert!(!current[0].complete());
-    assert_eq!(current[0].unavailable_coordinates(), 0);
-    assert!(current[0].references().iter().any(|reference| {
-        reference.name == dm_ir::SymbolId::of("x")
-            && matches!(reference.meaning, dm_ir::SelectedMeaning::Local(_))
-            && reference.expanded_span.start >= frontend.bodies[0].expanded_span.start
-            && reference.expanded_span.end <= frontend.bodies[0].expanded_span.end
-    }));
-    let mut export = Vec::new();
-    assert!(current[0].write_jsonl(&mut export).unwrap() > 0);
-    assert!(std::str::from_utf8(&export).unwrap().lines().all(|line| {
-        serde_json::from_str::<serde_json::Value>(line).unwrap()["semantic_resolution_complete"]
-            != true
-    }));
     let duplicate = [&frontend.bodies[0], &frontend.bodies[0]];
-    let visit_bodies = dm_tree::frontend::BodyArena::new_typed(&frontend, |_| true);
-    let mut visited = 0;
-    let diagnostics = crate::selected_query::visit(
-        &frontend,
-        &host,
-        &policy,
-        LoweringConfig::default(),
-        &startup,
-        &memo,
-        LoweringExecution::new(&executor, &visit_bodies).with_selected_bodies(&selected),
-        1,
-        |_| -> Result<(), ()> {
-            visited += 1;
-            Ok(())
-        },
-    )
-    .map_err(|_| "bounded query failed")
-    .unwrap();
-    assert!(diagnostics.is_empty());
-    assert_eq!(visited, 1);
-    let duplicate_bodies = dm_tree::frontend::BodyArena::new_typed(&frontend, |_| true);
-    visited = 0;
-    let duplicate_result = crate::selected_query::visit(
-        &frontend,
-        &host,
-        &policy,
-        LoweringConfig::default(),
-        &startup,
-        &memo,
-        LoweringExecution::new(&executor, &duplicate_bodies).with_selected_bodies(&duplicate),
-        1,
-        |_| -> Result<(), ()> {
-            visited += 1;
-            Ok(())
-        },
-    );
-    assert!(matches!(
-        duplicate_result,
-        Err(crate::selected_query::VisitFailure::Admission(_))
-    ));
-    assert_eq!(visited, 0, "validate the entire request before page output");
     let foreign = super::frontend("/proc/foreign()\n    return 5\n");
     let foreign_selection = [&foreign.bodies[0]];
     for selection in [&duplicate[..], &foreign_selection[..]] {

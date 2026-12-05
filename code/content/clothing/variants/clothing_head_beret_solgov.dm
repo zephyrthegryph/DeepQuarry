@@ -1,6 +1,6 @@
 // Auto-generated. 13 variants of /obj/item/clothing/head/beret/solgov.
 
-GLOBAL_LIST_INIT(dq_variants_head_beret_solgov, list(
+GLOBAL_LIST_INIT(variants_head_beret_solgov, list(
 	"homeguard" = list("name" = "home guard beret", "desc" = "A red beret denoting service in the Sol Home Guard. For personnel that are more inclined towards style than safety."),
 	"gateway" = list("name" = "gateway administration beret", "desc" = "An orange beret denoting service in the Gateway Administration. For personnel that are more inclined towards style than safety."),
 	"customs" = list("name" = "customs and trade beret", "desc" = "A purple beret denoting service in the Customs and Trade Bureau. For personnel that are more inclined towards style than safety."),
@@ -14,11 +14,12 @@ GLOBAL_LIST_INIT(dq_variants_head_beret_solgov, list(
 	"ttc" = list("name" = "transgressive technologies beret", "icon_state" = "beret_purpleyellow", "desc" = "A purple beret denoting service in the Transgressive Technologies Commission. For g-men that are more inclined towards style than safety."),
 	"eio" = list("name" = "intelligence oversight beret", "icon_state" = "beret_blue", "desc" = "A blue beret denoting service in Emergent Intelligent Oversight. For g-men that are more inclined towards style than safety."),
 	"inspector" = list("name" = "\improper Solar Inspection Group beret", "icon_state" = "beret_graysilver", "desc" = "A grey beret with a silver insignia, denoting service in the Solar Inspection Group. For Almach-inspection personnel who are more inclined towards style than safety."),
+	"health" = list("name" = "health service beret", "desc" = "A white beret denoting service in the Interstellar Health Service. For medics that are more inclined towards style than safety."),
 ))
 
 CAPABILITIES(/obj/item/clothing/head/beret/solgov)
-	variants(nameof(variant), PROC_REF(variant_table))
+	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/head/beret/solgov/proc/variant_table()
-	return GLOB.dq_variants_head_beret_solgov
+/obj/item/clothing/head/beret/solgov/proc/own_variant_table()
+	return GLOB.variants_head_beret_solgov

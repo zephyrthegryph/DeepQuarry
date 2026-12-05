@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/sample/print)
 		return ITEM_INTERACT_FAILURE
 
 	if(user != H && H.combat_mode && !H.lying)
-		act_message(user, H, others = span_danger("%U% tries to take prints from %T%, but they move away."))
+		act_message(user, H, others = span_danger("%U% tries to take prints from %T%, but they move away."), chat_type = MESSAGE_TYPE_WARNING)
 		return ITEM_INTERACT_FAILURE
 
 	if(hud_of(user)?.zone_sel?.selecting == BP_R_HAND || hud_of(user)?.zone_sel?.selecting == BP_L_HAND)

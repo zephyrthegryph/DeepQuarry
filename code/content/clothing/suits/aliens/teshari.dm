@@ -13,101 +13,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak)
 	configure(item_worn(covers = UPPER_TORSO|ARMS))
 
 
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_red
-	name = "black and red cloak"
-	icon_state = "tesh_cloak_br"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_orange
-	name = "black and orange cloak"
-	icon_state = "tesh_cloak_bo"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_yellow
-	name = "black and yellow cloak"
-	icon_state = "tesh_cloak_by"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_green
-	name = "black and green cloak"
-	icon_state = "tesh_cloak_bgr"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_blue
-	name = "black and blue cloak"
-	icon_state = "tesh_cloak_bbl"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_purple
-	name = "black and purple cloak"
-	icon_state = "tesh_cloak_bp"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_pink
-	name = "black and pink cloak"
-	icon_state = "tesh_cloak_bpi"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_brown
-	name = "black and brown cloak"
-	icon_state = "tesh_cloak_bbr"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_grey
-	name = "black and grey cloak"
-	icon_state = "tesh_cloak_bg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_white
-	name = "black and white cloak"
-	icon_state = "tesh_cloak_bw"
-
 /obj/item/clothing/suit/storage/teshari/cloak/standard/white
 	name = "white cloak"
 	icon_state = "tesh_cloak_wn"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/white_grey
-	name = "white and grey cloak"
-	icon_state = "tesh_cloak_wg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/red_grey
-	name = "red and grey cloak"
-	icon_state = "tesh_cloak_rg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/orange_grey
-	name = "orange and grey cloak"
-	icon_state = "tesh_cloak_og"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/yellow_grey
-	name = "yellow and grey cloak"
-	icon_state = "tesh_cloak_yg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/green_grey
-	name = "green and grey cloak"
-	icon_state = "tesh_cloak_gg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/blue_grey
-	name = "blue and grey cloak"
-	icon_state = "tesh_cloak_blug"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/purple_grey
-	name = "purple and grey cloak"
-	icon_state = "tesh_cloak_pg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/pink_grey
-	name = "pink and grey cloak"
-	icon_state = "tesh_cloak_pig"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/brown_grey
-	name = "brown and grey cloak"
-	icon_state = "tesh_cloak_brg"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/rainbow
-	name = "rainbow cloak"
-	icon_state = "tesh_cloak_rainbow"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/orange
-	name = "orange cloak"
-	icon_state = "tesh_cloak_on"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/dark_retrowave
-	name = "dark aesthetic cloak"
-	icon_state = "tesh_cloak_dretrowave"
-
-/obj/item/clothing/suit/storage/teshari/cloak/standard/black_glow
-	name = "black and glowing cloak"
-	icon_state = "tesh_cloak_bglowing"
 
 // Job Cloaks
 /obj/item/clothing/suit/storage/teshari/cloak/jobs/cap
@@ -202,11 +110,11 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak)
 
 /obj/item/clothing/suit/storage/teshari/cloak/jobs/hos
 	name = "head of security cloak"
-	desc = "A soft Teshari cloak made for the " + JOB_HEAD_OF_SECURITY + ". This one is made with stronger fibers." //CHOMPedot
+	desc = "A soft Teshari cloak made for the " + JOB_HEAD_OF_SECURITY + ". This one is made with stronger fibers."
 	icon_state = "tesh_cloak_hos"
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10" // end
 
 CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak/jobs/hos)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_SECURITY))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO, flags = THICKMATERIAL))
 	configure(item_protection(siemens = 0.6))
@@ -216,9 +124,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak/jobs/hos)
 	name = "security cloak"
 	desc = "A soft Teshari cloak made for the Security department. This one is made with stronger fibers."
 	icon_state = "tesh_cloak_sec"
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10" // end
 
 CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak/jobs/sec)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_SECURITY))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO, flags = THICKMATERIAL))
 	configure(item_protection(siemens = 0.6))
@@ -509,9 +417,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/beltcloak)
 	name = "security belted cloak"
 	desc = "A soft Teshari cloak made for the Security department. This one is made with stronger fibers."
 	icon_state = "tesh_beltcloak_sec"
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10" // end
 
 CAPABILITIES(/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/sec)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_SECURITY))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO, flags = THICKMATERIAL))
 	configure(item_protection(siemens = 0.6))
@@ -541,9 +449,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/sec)
 	name = "security chief belted cloak"
 	desc = "A soft Teshari cloak made for the " + JOB_HEAD_OF_SECURITY + ". This one is made with stronger fibers."
 	icon_state = "tesh_beltcloak_hos"
-	armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10" // end
 
 CAPABILITIES(/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/hos)
+	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_SECURITY))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO, flags = THICKMATERIAL))
 	configure(item_protection(siemens = 0.6))

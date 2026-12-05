@@ -24,7 +24,6 @@ export type BellyManagementData = {
  * Consumed by VoreUserPreferences and VoreUserGeneral tabs.
  */
 export type VorePreferencesData = {
-  prefs?: PrefData | null;
   general_pref_data?: GeneralPrefData | null;
 };
 
@@ -75,7 +74,7 @@ export type InsideData = {
   belly_mode?: string;
   desc?: string;
   pred?: string;
-  ref?: string;
+  ref?: number;
   liq_lvl?: number;
   liq_reagent_type?: string;
   liuq_name?: string;
@@ -85,7 +84,7 @@ export type InsideData = {
 export type BellyData = {
   name: string;
   display_name: string;
-  ref: string;
+  ref: number;
   selected?: BooleanLike;
   digest_mode?: string;
   contents?: number;
@@ -233,7 +232,7 @@ export type ContentData = {
   name: string;
   absorbed: BooleanLike;
   stat: number;
-  ref: string;
+  ref: number;
   outside: BooleanLike;
   icon: string;
   our_type: string;
@@ -421,13 +420,13 @@ export type SoulcatcherData = {
 
 export type DropdownEntry = {
   displayText: string;
-  value: string;
+  value: string | number;
 };
 
 export type CheckBoxEntry = {
   label: string;
   selection: BooleanLike;
-  ref?: string;
+  ref?: number | string;
 };
 
 export type GeneralPrefData = {
@@ -437,10 +436,6 @@ export type GeneralPrefData = {
   vore_sprite_color: Record<string, string | undefined>;
   vore_sprite_multiply: Record<string, BooleanLike>;
   vore_icon_options: string[];
-  spont_rear: string | null;
-  spont_front: string | null;
-  spont_left: string | null;
-  spont_right: string | null;
 };
 
 export type AestMessageData = {

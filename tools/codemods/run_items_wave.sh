@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The items/structures wave: every codemod over the four folders, in order. Idempotent: a converted site no longer
 # matches. Types a codemod must leave are in tools/codemods/exclusions.txt. Afterwards: tools/build/build.sh dm,
-# bash tools/ci/check_ratchets.sh, bash tools/dq_focused_test.sh dq_conversion_pin.
+# bash tools/ci/check_ratchets.sh, bash tools/focused_test.sh conversion_pin.
 #
 #   bash tools/codemods/run_items_wave.sh [--check]
 set -euo pipefail

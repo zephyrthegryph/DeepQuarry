@@ -11,9 +11,6 @@
 
 //Recharge whatever's in our hand, or shock people.
 /mob/living/carbon/human/proc/changeling_bioelectrogenesis()
-	set category = VERB_CAT_CHANGELING
-	set name = "Bioelectrogenesis (20 + 10/shock)"
-	set desc = "Recharges anything in your hand, or shocks people."
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 
@@ -161,7 +158,7 @@ CAPABILITIES(/obj/item/electric_hand)
 			visible_message(span_warning("Arcs of electricity strike [S]!"),
 			span_warning("Our hand channels raw electricity into [S]"),
 			span_warningplain("You hear sparks!"))
-			to_chat(S, span_danger("Warning: Electrical surge detected!"))
+			to_chat(S, span_danger("Warning: Electrical surge detected!"), type = MESSAGE_TYPE_WARNING)
 		comp.chem_charges -= 10
 		return TRUE
 

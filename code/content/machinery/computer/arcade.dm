@@ -3,28 +3,11 @@
 	desc = "random arcade machine"
 	icon_state = "arcade1"
 	icon_keyboard = null
-	var/list/prizes = list(	/obj/item/storage/box/snappops					= 2, // ALLOW(instance_list): d: edited in place per instance (1 writers)
-							/obj/item/toy/blink										= 2,
-							/obj/item/clothing/under/syndicate/tacticool			= 2,
-							/obj/item/toy/sword										= 2,
-							/obj/item/storage/box/capguntoy					= 2,
-							/obj/item/gun/projectile/revolver/toy/crossbow	= 2,
-							/obj/item/clothing/suit/syndicatefake					= 2,
-							/obj/item/storage/fancy/crayons					= 2,
-							/obj/item/toy/spinningtoy								= 2,
-							/obj/random/mech_toy									= 1,
-							/obj/item/reagent_containers/spray/waterflower	= 1,
-							/obj/random/action_figure								= 1,
-							/obj/random/plushie										= 1,
-							/obj/item/toy/cultsword									= 1,
-							/obj/item/toy/bouquet/fake								= 1,
-							/obj/item/clothing/accessory/badge/sheriff				= 2,
-							/obj/item/clothing/head/cowboy/small				= 2,
-							/obj/item/toy/stickhorse								= 2
-							)
+	var/list/prizes
 	var/list/special_prizes // Holds instanced objects, intended for admins to shove surprises inside or something.
 
 CAPABILITIES(/obj/machinery/computer/arcade)
+	per_type(nameof(prizes), PROC_REF(build_prizes), copy_on_write = TRUE)
 	configure(machine_usage(interface_sound = TRAIT_NONE))
 	rolls(nameof(rolled_board), PROC_REF(roll_board), when = not(nameof(circuit)))
 	after_init(0, then(PROC_REF(become_rolled_board)))
@@ -39,13 +22,12 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 	return R.choose(subtypesof(/obj/item/circuitboard/arcade) - /obj/item/circuitboard/arcade/clawmachine)
 
 /obj/machinery/computer/arcade/proc/become_rolled_board(datum/act/A)
-	if(!rolled_board || circuit)
+	if(!rolled_board || holds_board())
 		return
-	var/obj/item/circuitboard/CB = new rolled_board()
-	replace_with(src, CB.build_path, CB)
+	replace_with(src, type_var_lookup(rolled_board, "build_path")) // the board stays a type: the machine it builds carries its own
 
 /obj/machinery/computer/arcade/proc/prizevend(mob/user)
-	PUBLISH_LEGACY(src, /datum/notice/arcade_prizevend, user)
+	PUBLISH(src, arcade_prizevend, user = user)
 
 	if(LAZYLEN(special_prizes)) // Downstream wanted the 'win things inside contents sans circuitboard' feature kept.
 		var/atom/movable/AM = pick_n_take(special_prizes)
@@ -127,6 +109,7 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	setup(PROC_REF(randomize_characters))
 	interface("ArcadeBattle")
+	ui_shape(temp = schema_text(), enemyAction = schema_text(), enemyName = schema_text(), playerHP = num(), playerMP = num(), enemyHP = num(), gameOver = bool())
 	op("newgame", ui_act("newgame"), then(PROC_REF(ui_act_newgame)))
 	op("attack", ui_act("attack"), then(PROC_REF(ui_act_attack)))
 	op(XENO_CHEM_HEAL, ui_act(XENO_CHEM_HEAL), then(PROC_REF(ui_act_heal)))
@@ -135,7 +118,6 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 
 /obj/machinery/computer/arcade/battle/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	data["name"] = name
 	data["temp"] = temp
 	data["enemyAction"] = enemy_action
 	data["enemyName"] = enemy_name
@@ -220,7 +202,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 				log_game("[key_name_admin(user)] has outbombed Cuban Pete and been awarded a bomb.")
 				randomize_characters()
 				set_emagged(0)
-			else if(!contents_count(src) && !has_latent()) // ALLOW(latent): latent entries checked
+			else if(!contents_count(src))
 				feedback_inc("arcade_win_normal")
 				prizevend(user)
 
@@ -330,16 +312,8 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	/// The current event's story, one line each (the window lists them; its choices are orion_event_actions()).
 	var/list/eventlines
 	var/event = null
-	var/list/settlers = list("Harry","Larry","Bob") // ALLOW(instance_list): d: edited in place per instance (5 writers)
-	var/list/events = list(ORION_TRAIL_RAIDERS		= 3, // ALLOW(instance_list): d: edited in place per instance (1 writers)
-						   ORION_TRAIL_FLUX			= 1,
-						   ORION_TRAIL_ILLNESS		= 3,
-						   ORION_TRAIL_BREAKDOWN	= 2,
-						   ORION_TRAIL_MUTINY		= 3,
-						   ORION_TRAIL_MALFUNCTION	= 2,
-						   ORION_TRAIL_COLLISION	= 1,
-						   ORION_TRAIL_SPACEPORT	= 2
-						   )
+	var/list/settlers
+	var/list/events
 	var/list/stops
 	var/list/stopblurbs
 	var/traitors_aboard = 0
@@ -409,7 +383,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 /// The emagged black hole pulls at the player four times, a second apart.
 /obj/machinery/computer/arcade/orion_trail/proc/blackhole_hurt(mob/living/L, hits)
 	if(!hits)
-		to_chat(L, span_danger("This is really starting to hurt!"))
+		to_chat(L, span_danger("This is really starting to hurt!"), type = MESSAGE_TYPE_WARNING)
 	if(istype(L))
 		L.injure(INJURY_BLUNT, 25, null, src)
 	if(hits < 3)
@@ -447,7 +421,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 						to_chat(user, span_warning("You hear battle shouts. The tramping of boots on cold metal. Screams of agony. The rush of venting air. Are you going insane?"))
 						M.status_adjust(STAT_HALLUCINATING, 30)
 					else
-						to_chat(user, span_danger("Something strikes you from behind! It hurts like hell and feel like a blunt weapon, but nothing is there..."))
+						to_chat(user, span_danger("Something strikes you from behind! It hurts like hell and feel like a blunt weapon, but nothing is there..."), type = MESSAGE_TYPE_WARNING)
 						M.injure(INJURY_BLUNT, 25, null, src)
 				if(ORION_TRAIL_ILLNESS)
 					var/severity = rand(1,3) //pray to RNGesus. PRAY, PIGS
@@ -471,7 +445,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 					if(prob(90) && !hull)
 						var/turf/simulated/floor/F = src.loc
 						F.ChangeTurf(/turf/space)
-						src.visible_message(span_danger("Something slams into the floor around \the [src], exposing it to space!"), "You hear something crack and break.")
+						src.visible_message(span_danger("Something slams into the floor around \the [src], exposing it to space!"), "You hear something crack and break.", chat_type = MESSAGE_TYPE_WARNING)
 					else
 						src.visible_message("Something slams into the floor around \the [src] - luckily, it didn't get through!", "You hear something crack.")
 				if(ORION_TRAIL_MALFUNCTION)
@@ -999,7 +973,7 @@ CAPABILITIES(/obj/item/orion_ship)
 			src.audible_message(span_bold("\The [src]") + " says, 'Oh, God! Code Eight! CODE EIGHT! IT'S GONNA BL-'")
 			after(src, 0.36 SECONDS, PROC_REF(countdown), with = list(3))
 		if(3)
-			src.visible_message(span_danger("[src] explodes!"))
+			src.visible_message(span_danger("[src] explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 			explosion(src.loc, 1,2,4)
 			destroyed(src, null, "explosion")
 
@@ -1164,6 +1138,7 @@ CAPABILITIES(/obj/item/orion_ship)
 CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 	op("clawmachine_card_pin", ai(), needs(req_adjacent(), req_capable()), asks(/datum/prompt/number/claw_pin, fields = list("account" = computed(PROC_REF(pin_account)), "timeout" = 0)), then(PROC_REF(card_pin_entered)))
 	interface("ClawMachine")
+	ui_shape(wintick = int(), instructions = schema_text(), gameStatus = enum(list("CLAWMACHINE_NEW", "CLAWMACHINE_ON", "CLAWMACHINE_END")), winscreen = schema_text())
 	op("newgame", ui_act("newgame"), then(PROC_REF(ui_act_newgame)))
 	op("return", ui_act("return"), then(PROC_REF(ui_act_return)))
 	op("pointless", ui_act("pointless"), then(PROC_REF(ui_act_pointless)))
@@ -1285,3 +1260,39 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 /obj/machinery/computer/arcade/clawmachine/proc/pin_account(datum/act/op/A)
 	var/obj/item/card/id/card = A.held
 	return read_once(card?.associated_account_number)
+
+
+/obj/machinery/computer/arcade/orion_trail/proc/build_events()
+	return list(ORION_TRAIL_RAIDERS		= 3,
+							   ORION_TRAIL_FLUX			= 1,
+							   ORION_TRAIL_ILLNESS		= 3,
+							   ORION_TRAIL_BREAKDOWN	= 2,
+							   ORION_TRAIL_MUTINY		= 3,
+							   ORION_TRAIL_MALFUNCTION	= 2,
+							   ORION_TRAIL_COLLISION	= 1,
+							   ORION_TRAIL_SPACEPORT	= 2
+							   )
+
+/obj/machinery/computer/arcade/orion_trail/proc/build_settlers()
+	return list("Harry","Larry","Bob")
+
+/obj/machinery/computer/arcade/proc/build_prizes()
+	return list(	/obj/item/storage/box/snappops					= 2,
+								/obj/item/toy/blink										= 2,
+								/obj/item/clothing/under/syndicate/tacticool			= 2,
+								/obj/item/toy/sword										= 2,
+								/obj/item/storage/box/capguntoy					= 2,
+								/obj/item/gun/projectile/revolver/toy/crossbow	= 2,
+								/obj/item/clothing/suit/syndicatefake					= 2,
+								/obj/item/storage/fancy/crayons					= 2,
+								/obj/item/toy/spinningtoy								= 2,
+								/obj/random/mech_toy									= 1,
+								/obj/item/reagent_containers/spray/waterflower	= 1,
+								/obj/random/action_figure								= 1,
+								/obj/random/plushie										= 1,
+								/obj/item/toy/cultsword									= 1,
+								/obj/item/toy/bouquet/fake								= 1,
+								/obj/item/clothing/accessory/badge/sheriff				= 2,
+								/obj/item/clothing/head/cowboy/small				= 2,
+								/obj/item/toy/stickhorse								= 2
+								)

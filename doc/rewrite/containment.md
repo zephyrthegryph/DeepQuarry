@@ -1,5 +1,7 @@
 # Containment (track C)
 
+> Latent contents (section 4, roadmap C5 and C10) were removed; every mention of latent entries, latent-safe types, materializing, collapse, pins and the latency policy below describes code that is gone.
+
 One system owns where everything is. It covers:
 - mob inventory and equipment, and held items;
 - storage and closets;
@@ -53,12 +55,12 @@ The code is in `code/datums/containment/`; defines are in `code/__defines/contai
   - `holder.slot_empty(slot_id, destination)` empties a slot.
   - `holder.slot_item(slot_id)` (J8) is the one thing in a single-item slot (null: the default slot), or null — the accessor for organ/equipment-style slots that never need a copied list.
   - `holder.slot_lookup(slot_id, key)` (J4) is the thing keyed `key` in a keyed slot, O(1), or null.
-  - `dq_ledger_refusal(thing, holder, slot_id, actor)` returns the reason a move would fail, or null.
+  - `ledger_refusal(thing, holder, slot_id, actor)` returns the reason a move would fail, or null.
   - Reads: `slot_contents`, `slot_used`, `slot_capacity`, `slot_item`, `slot_lookup`, `contents_property(id)`, `contents_has_tag(tag)`, `slot_entry_id(thing)` and `slot_find_entry(id)`.
 - **Checks before the commit.** The source slot's `removal_refusal()` and `COMSIG_SLOT_PRE_REMOVE` run first. Then the destination slot's acceptance predicate (P2, with the thing as `PRED_TARGET`), a keyed slot's duplicate-key check, its capacity and `COMSIG_SLOT_PRE_INSERT`. Either pre signal can return `COMPONENT_SLOT_BLOCK` to refuse the move. `LEDGER_MOVE_FORCED` skips this whole step.
 - **The commit** is a single `forceMove` (or, already inside the same holder, a `reslot()`).
 - **Bookkeeping lives in `doMove()`.** Right after the `loc` write, and before `Exited()`/`Entered()`, it calls `note_exit()`/`note_enter()` on the ledgers of the old and new locations. Those calls fire `COMSIG_SLOT_REMOVED`/`COMSIG_SLOT_INSERTED`, the holder's `on_slot_changed()`, and — when the thing's type opted in with `has_slot_hooks = TRUE` (J6) — the thing's own `on_unslotted(holder, slot_id)`/`on_slotted(holder, slot_id)`. `reslot()` fires the same four in order (leave the old slot, then enter the new one). Legacy `forceMove`s into a holder are therefore still accounted for, and land in the default slot.
-- **Keyed slots (J4).** A slot definition sets `keyed = TRUE`. At insert (and at `reslot()`, and on demand through `thing.ledger_rekey()`), the ledger reads `thing.slot_key()` and stores it on the entry (`LEDGER_E_KEY`); a lazy `keys[slot_id]` assoc on the ledger indexes key -> thing, so only holders with a keyed slot pay for it. A second thing with the same key in the same slot is refused in `dq_ledger_refusal()`, with the existing thing named in the reason. `verify()` recomputes the index from the entries and reports any mismatch or stale key.
+- **Keyed slots (J4).** A slot definition sets `keyed = TRUE`. At insert (and at `reslot()`, and on demand through `thing.ledger_rekey()`), the ledger reads `thing.slot_key()` and stores it on the entry (`LEDGER_E_KEY`); a lazy `keys[slot_id]` assoc on the ledger indexes key -> thing, so only holders with a keyed slot pay for it. A second thing with the same key in the same slot is refused in `ledger_refusal()`, with the existing thing named in the reason. `verify()` recomputes the index from the entries and reports any mismatch or stale key.
 - **Atoms created inside a holder** (`new X(holder)`) are recorded by `InitAtom`. The ledger's `sync()` catches anything else; it costs one `length(contents)` comparison when nothing is missing.
 - **Declaring slots.** A holder type overrides `slot_def_types()` and returns a list of `/datum/slot_def` paths. Each definition is a shared singleton with:
   - an id;
@@ -174,14 +176,14 @@ text.
 - **Domains explicitly left alone** for this pass, to avoid fighting other
   in-flight work: I7's interaction conversions (structures/items/mobs/turfs),
   M2 (`code/ATMOSPHERICS/`), C6 (machine parts), mobmem/mobsrc (mob list vars),
-  traitmem (`code/game/dna`, mutations), and DQ Medical's areas beyond
+  traitmem (`code/game/dna`, mutations), and FluffStation Medical's areas beyond
   mechanical API renames.
 
 ## 3. Slots
 
 A slot is a relation (`/datum/om/relation/slot`, `archive/object_model_core.md` §7) that
 also owns loc: linking a thing into a slot is a ledger move, and it is also an
-`om_link` to the holder, so a slot gets a relation's `changes` channels and
+`link` to the holder, so a slot gets a relation's `changes` channels and
 `contributes`/`grants` rows for free, on top of what a container needs. There
 are no view fields: a relation or slot IS the state, and nothing mirrors it
 into a var. The old mirrors are deleted -- a machine's or mech's `occupant`,
@@ -195,13 +197,13 @@ plus the named ones (`BUCKLED`, `BUCKLED_MOBS`, `PULLING`, `PULLED_BY`,
 `GRABBED_BY`, `GRAB_TARGET`, `GRAB_ASSAILANT`, `EYE_OWNER`, `EYES_OF`, `ACTIVE_EYE`, `ORBIT_TARGET`,
 `ORBITERS`, `FOLLOWING`, `FOLLOWERS`, `BORER_HOST`, `BORER_OF`, `LEASH_PET`,
 `LEASH_MASTER`, `LEASH_OF`, `TETHERED_HANDHELD`, `TETHER_HOST`). Writers go
-through `move_into()`/`slot_remove()` for a slot and `om_link()`/`om_unlink()`
+through `move_into()`/`slot_remove()` for a slot and `link()`/`om_unlink()`
 for a relation; a relation's `on_link()`/`on_unlink()` hold only real side
 effects (alerts, animations, signal registration). The macros expand to proc
 calls, so DM will not take `BUCKLED(M).x` or `BUCKLED(M)?.x`: read into a
 typed local first. A slot decl subclasses `/datum/om/relation/slot` and declares
 `holder` (a holder type, or list of them) instead of overriding a per-holder
-proc; the registry (`code/datums/om/registry.dm`,
+proc; the registry (`code/engine/registry.dm`,
 `build_slot_holders()`/`slot_group_for()`) builds each holder's slot list once,
 picking the most-derived declared holder type a holder's key
 (`slot_holder_key()`, its own type unless overridden -- a mob's is its body
@@ -251,21 +253,21 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
 - **Slot data.** Each `/datum/slot_def` also carries:
   - `layer`: a `SLOT_LAYER_*` value, higher is further out; `SLOT_LAYER_NONE` means the slot is not layered;
   - `heat_transmission` and `radiation_transmission`: what crosses the slot's own boundary;
-  - `damage_transmission`: the share of each `DAMAGE_*` kind that passes from a hit on the holder. Null takes the exposure's default from `dq_path_default_damage()`;
+  - `damage_transmission`: the share of each `DAMAGE_*` kind that passes from a hit on the holder. Null takes the exposure's default from `path_default_damage()`;
   - `reaches_mobs`: off by default, so living contents take no heat or damage along the path. They get heat from their environment (H2) and hits through occupant rules (C8).
 - **Default damage shares.** They are conservative:
   - External slots get 0 for every kind; equipment zones decide (C3, D2).
   - Internal slots let through 0.5 of pierce and 0.25 of corrosive. Sealed slots let through 0.5 of pierce and no corrosive.
   - Thermal and cold go by the heat path, and radiation by its own path.
   - Ionic and blast get 0, because `emp_act` recursion and D5's `explosion_contents_severity()` already reach contents.
-- **One step,** `dq_path_step(holder, child, effect, kind, penetration)`, multiplies three factors:
+- **One step,** `path_step(holder, child, effect, kind, penetration)`, multiplies three factors:
   1. the slot's own transmission;
   2. for internal and sealed slots, the holder's attenuation: `1 - PROP_INSULATION` for heat, or `1 - armour` for damage (the kind's armour key, after penetration) and for radiation (`"rad"`);
   3. the same attenuation from every thing in the holder's layers further out, outermost first.
 
-  Gas crosses a step unless the slot is sealed. `dq_path_share(child, from, ...)` multiplies the steps down a nested chain. A holder without slots passes nothing.
+  Gas crosses a step unless the slot is sealed. `path_share(child, from, ...)` multiplies the steps down a nested chain. A holder without slots passes nothing.
 - **Damage.** `/atom/receive_damage()` ends with `propagate_damage(packet)`, and each child gets a packet of its own through its own `receive_damage()`, so nested holders pass it on in turn. Point kinds (blunt, sharp, pierce) land on one thing per slot; the other kinds reach every thing. A holder destroyed by the hit has already spilled its contents, so they get nothing.
-- **Heat.** `/obj/fire_act()` calls `propagate_fire()` first. Each child is exposed at `ambient + (T - ambient) × share`, where the ambient temperature comes from `dq_heat_path_ambient()`. When M4 lands, `heat_coupling()`, `create_heat_body()` and `heat_recouple()` should pass the body's conductance through `heat_path_conductance()`, and `dq_heat_path_ambient()` becomes `get_interior_temperature()`. Latent entries get no bodies.
+- **Heat.** `/obj/fire_act()` calls `propagate_fire()` first. Each child is exposed at `ambient + (T - ambient) × share`, where the ambient temperature comes from `heat_path_ambient()`. When M4 lands, `heat_coupling()`, `create_heat_body()` and `heat_recouple()` should pass the body's conductance through `heat_path_conductance()`, and `heat_path_ambient()` becomes `get_interior_temperature()`. Latent entries get no bodies.
 - **Insulation** is `PROP_INSULATION`, a P1 property on a ratio scale, read from the `/obj/var/insulation` type var.
 - **Declared holders:**
 
@@ -274,7 +276,7 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
   | Closets, crates, lockers | internal (they share the room's air) | 0.5 | pierce 0.25, corrosive 0.25 |
   | Folders | internal | 0.1 | sharp 0.5, pierce 1, corrosive 0.5 |
 
-- **Tests** are in `dq_containment_path_tests.dm`:
+- **Tests** are in `containment_path_tests.dm`:
   - a closet and a freezer in a fire protect their contents per their insulation;
   - the path through a closet and then a folder;
   - weapon hits on a bag: blunt and cutting blows stay on the bag, a stab goes through, and armour and penetration change how much;
@@ -286,276 +288,19 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
 - **C3 (equipment).**
   - Declare body-part equipment slots with `layer` (`SLOT_LAYER_UNDERSUIT` .. `SLOT_LAYER_PLATE`) and external exposure. Pockets and the inside of a suit storage are internal.
   - Clothing sets `insulation` from its heat-protection data. `worn_factors` and zone armour then read the path instead of scanning.
-  - Route mob hits to the covering layers through `dq_path_step`, with zones (`zones covered` in §3 is not built yet).
+  - Route mob hits to the covering layers through `path_step`, with zones (`zones covered` in §3 is not built yet).
   - Decide `reaches_mobs` for anything that holds a mob.
 - **C4 (storage), done.** `/obj/item/storage` has an internal slot with no damage override, so bags take the default shares.
 - **C5 (latent).** A damage share that reaches a slot holding entries resolves them, with one roll per group (§4.2). Heat stays on the container's body.
 - **C6 (machine internals).** Internals are internal slots. Circuit boards and parts expressed as tiers take shares only once they are materialized.
 - **C7 (vore).** A belly is a sealed slot with `reaches_mobs = TRUE` and its own damage and heat rules, replacing digestion's direct damage.
 - **C8 (occupants and mechs).** Occupant slots set `reaches_mobs` and their shares, such as a pod's glass. D5's `explosion_contents_severity()` overrides become blast shares on those slots.
-- **D2** interns armour. `dq_path_armor()` is the single read to switch over.
+- **D2** interns armour. `path_armor()` is the single read to switch over.
 - **H2 and M4** wire in `heat_path_conductance()` as described above.
 
-## 4. Latent contents
+## 4. Latent contents (removed)
 
-### 4.1 Three stages
-
-| Stage | Held as | Moves on when |
-|---|---|---|
-| **Declared** | A generator: a spawn table, plus a seed if contents must be reproducible (state.md §9). Nothing is rolled yet. | Something needs exact facts about the contents |
-| **Resolved** | Entries: type, count and delta, using the Variants spawn format (`list(count, "variant")`) | Something needs a real object |
-| **Materialized** | Real atoms | Only back to resolved, by collapsing (§4.5) |
-
-**Rolls happen only when needed.** A container resolves its generators when:
-- a query needs exact facts: weight, "contains X", a scanner, a capability registry, an admin view;
-- or the container's own simulation state first departs from default: its heat node activates, or damage passes through.
-
-A closet at ambient temperature that nobody touches never rolls.
-
-### 4.2 How a container stands in for its contents
-
-- **Heat.**
-  - The container's heat node includes the entries' heat capacity (per-type heat capacity × count).
-  - It carries one `ThresholdSet` holding each entry group's thresholds. Crossing one fires a rule for that group: a data transform, or materialize and call the behaviour.
-  - Entries have no heat nodes of their own.
-- **Damage.**
-  - The container's damage model decides how much passes through.
-  - Each entry group is resolved from its type's integrity and resistances, with one binomial roll per group of identical items. Destroyed items are removed (with debris entries if needed); damaged items split off with an integrity delta.
-  - Types marked "materialize on damage" become real and run their own proc.
-- **Time.** Rot, discharge and slow reactions are caught up when an entry is materialized or queried. Timers exist only where something must happen at a specific moment.
-- **Queries.** Weight, size, counts, value, contraband checks and flag checks are answered from type properties × count plus deltas, without creating anything.
-- **Signals.** Type-level listeners materialize an entry when an event it listens for reaches its container ([state.md §8](state.md#8-signals)).
-
-### 4.3 When to materialize
-
-Materialize only what's needed, at these points:
-- a closet is opened (its contents land on the turf);
-- a storage UI is opened (§8);
-- a specific item is taken, clicked or examined;
-- an event whose rule is a behaviour;
-- deconstruction;
-- admin view-variables.
-
-A materialized item is its type plus its delta, and its implied state is taken from the container.
-
-### 4.4 Eligibility
-
-Only **latent-safe** types can be latent:
-- their `Initialize()` has no global side effects ([state.md §6](state.md#6-lifecycle));
-- their state serializes.
-
-Living things and anything that processes are never latent. PDAs, tracking implants, signalers, cameras and IDs become eligible once L2 and L3 move their registrations into `on_materialize()`.
-
-**Legacy code.** It walks `contents` directly (about 590 loops, plus `GetAllContents`), and BYOND can't intercept that. So latent contents are enabled per holder type, only after that holder's code paths use the slot API. A lint flags raw `contents` walks on latent-enabled holders.
-
-### 4.5 Collapsing back into entries
-
-Collapsing is opt-in, for simple items that are created and discarded in large numbers and whose identity doesn't matter: casings back into a magazine, pills back into a bottle, blank paper. An item collapses only when it serializes (so it holds no relationships or running behaviour) and it has no contents. BYOND tends to reuse freed memory rather than return it, so avoiding the startup peak matters more than collapsing later.
-
-### 4.6 Rollout
-
-Rolled out in this order, measuring boot_memory's census at each step:
-
-| Step | Holders | Estimated saving |
-|---|---|---|
-| 1 | Closets, crates, lockers | ~10k+ atoms |
-| 2 | Mapped storage (691 mapped, ~4.4k direct items, ~800 nested storages) | ~5k+ atoms |
-| 3 | Lights: bulb and emergency cell state kept on the fixture | ~2.6k objects |
-| 4 | Ammo: round counts in magazines and guns; casings on ejection; projectiles created when fired | ~3k atoms from mapped magazines |
-| 5 | Pills and pill bottles | ~46 containers per oxygen kit |
-| 6 | Radios, headsets and ID cards (after L2 and L3). Intercoms, uplinks and the prelinked bluespace handsets stay eager (an eager circuit child, an eager hidden uplink, or a one-time roundstart link); PDAs need on_materialize()-time app construction first, not just the flag — their ~14 app datums are built in a var initializer, ahead of `Initialize()` | Encryption keys; agent cards |
-
-### 4.7 Verified storability and the latency policy (C10)
-
-C5 opts a holder type in by hand (`latent_contents = TRUE`) and decides per type,
-by hand, whether it is `latent_safe`. That doesn't scale, and a hand-kept list
-drifts from the code: someone adds a registration to `Initialize()` and nothing
-notices until it ships stale state. C10 replaces the *type* side of that with a
-derived, checked-in fact, and adds the *policy* that decides, per atom, whether
-it should actually be collapsed right now.
-
-**Verified storability.** `latent_safe` stops being asserted by hand for the common
-case. `dq_storability_sandbox` (`code/tests/unit_tests/dq_storability_sandbox.dm`)
-is a CI/unit-test pass, in the same family as `dq_lifecycle_sandbox`
-(`state.md §6`), that for every candidate `/obj/item` and other candidate movable
-type:
-
-1. snapshots global state (`dq_lifecycle_snapshot()`), instantiates the type
-   unmaterialized, and diffs the snapshot — any registry, `GLOB` list, `SSradio`
-   device list, signal registration or timer/processing flag that changed fails it;
-2. `qdel()`s the instance and diffs again, so a leak on delete fails it too;
-3. serializes it (`state_serialize`, `STATE_FULL`), makes a fresh instance,
-   applies the blob, and compares the two serialized blobs — anything that
-   doesn't round-trip fails it.
-
-A type that passes all three is **storable**. `dq_storability_sandbox`'s primary
-job is to stop trusting `latent_safe_types.dm` and start *verifying* it: every
-type the codebase currently declares `latent_safe = TRUE` (by hand, or by
-inheriting a `TRUE` root such as `/obj/item/clothing`) must actually pass the
-sandbox, or the build fails — a type that stops passing (someone added a
-registration, or a var that no longer serializes) is caught the moment it
-happens instead of drifting until a saved blob goes stale.
-
-A second, opt-in mode (`GENERATE_LATENT_SAFE`, `tools/ci/generate_latent_safe.sh`)
-runs the same sandbox over every candidate type and writes
-`code/datums/state/latent_safe_candidates.dm`: the types that pass but are not
-yet declared `latent_safe = TRUE` by hand. That file is a **review queue**, not
-compiled into the build — a maintainer reads the diff and folds entries into
-`latent_safe_types.dm` (or leaves a type out, with a reason) rather than the
-sandbox silently widening what's latent-safe underneath live code. This is the
-first cut of the "derived list" the roadmap calls for; fully replacing
-`latent_safe_types.dm`'s 180-odd hand entries with a checked-in generated file
-that both asserts and is verified is follow-up work once a real sandbox run
-(this branch was written without a BYOND compile in the loop) has actually
-been reviewed against it.
-
-A type can still be excluded for reasons the sandbox can't see — semantics, not
-side effects (an admin fax mid-composition, a reagent that isn't wired up yet).
-`/atom/movable/proc/latent_unsafe_reason()` is that hook: a non-null string opts
-the type out and the sandbox reports it as an opt-out rather than a failure,
-regardless of what the mechanical checks found. New opt-outs should prefer this
-proc over a bare `latent_safe = FALSE`, since it carries the reason in the type
-itself; the existing hand-written `FALSE` declarations in `latent_safe_types.dm`
-are left as they are (each already carries a `//` comment reason) rather than
-mechanically rewritten, to avoid re-deciding ~170 cases without being able to
-compile and check each one.
-
-**Pins, not slot flags.** An earlier draft of this section put `rendered` and
-`interactive` facts on `/datum/slot_def`, so a slot's *kind* decided whether its
-contents could ever be latent. That special-cases every slot and still doesn't
-answer the real question: what an atom needs is not fixed by which slot it's in,
-it's demanded moment to moment by whatever actually needs it real. So C10 uses a
-generic demand model instead:
-
-- **Pins.** Anything that needs `A` to be a real atom takes a pin on it:
-  `A.latent_pin(reason)` / `A.latent_unpin(reason)` (`code/datums/containment/pin.dm`),
-  a reason-keyed refcount so independent holders of the same reason don't stomp
-  each other. `A` stays real while any pin is held, full stop — `can_be_latent()`
-  never has to know why. Explicit pin sources: rendering `A` as its own object in
-  `vis_contents`, a click target (a storage screen's catcher, C4), an open
-  screen or viewer on `A`'s holder, and a component or behaviour that specifically
-  needs a live atom rather than an entry (registered the same place the behaviour
-  itself is: `RegisterComponent`/`Initialize` pins, `Destroy`/removal unpins).
-  A slot may declare *default* pin sources for what it typically holds (a body
-  slot's equip signal registration pins on equip, unpins on unequip) — the rule
-  lives with the consumer, the slot just wires the common case up once.
-- **Implicit pins.** Two sources never need an explicit pin call because they're
-  cheap to compute on demand and always accurate: `state_collapse_blockers()`
-  is non-empty (running behaviour or an outside reference, §4.7 below), and `isturf(A.loc)` (sitting directly on a tile is itself being
-  rendered to everyone nearby — nobody needs to remember to pin it, leaving a
-  turf is nobody's job to unpin either). `dq_latent_pinned(A)` is the single read
-  combining both kinds: any explicit pin, or a non-empty `state_collapse_blockers()`,
-  or `isturf(A.loc)`.
-- **Appearance-only consumers don't pin.** A mob overlay, an inventory HUD icon
-  or a storage screen's icon can be drawn from the entry alone: type plus state
-  blob gives a cached appearance (not built by C10; see "first consumers"), same as any
-  other derived state (`state.md §1`). Clicking such a representation resolves
-  the slot to its entry and materializes on demand, then acts — the icon itself
-  never pinned anything. This means a worn or held item with no other pin *can*
-  collapse while its equipped overlay still draws from the entry; §13's fuzz
-  test exercises exactly that (a pinless worn item collapses and re-materializes
-  without its overlay ever glitching).
-- **First consumers.** C4's storage screen (`storage_hud`) pins/unpins each shown
-  item for as long as anyone has the storage open, wired at `show_to()`/`hide_from()`
-  and every `on_slot_changed()` layout pass. Turf rendering is implicit, as above,
-  so nothing new pins for it. Worn/held overlays sourced straight from entries
-  (skipping a pin) are correct under this model and cheap (about 15 items per
-  player), but are optional follow-up, not required for C10 to land — until then,
-  a worn/held item's own behaviour hooks (equip signals, most clothing) pin it
-  the ordinary way, so nothing regresses.
-
-**Viewers.** Covered by the pin model: `storage_hud`'s pin (above) and an open
-`tgui`/`browse` window on the holder itself (`length(holder.open_tguis)`, checked
-directly in `can_be_latent()` since a tgui window is not per-item) both keep
-contents real for as long as anyone is looking.
-
-**Refs.** Collapse already requires `state_collapse_blockers()` to be empty: no
-collapse blockers, no signal registrations reaching outside the subtree, and
-`refcount()` of everything in the subtree accounted for by loc, contents, ledger
-entries and subtree/element refs (`state.md §1`, `collapse.dm`). This tree has
-no `/datum/weakref` (weakrefs were removed with the OM refs work), so the
-weakref gap C10 closed on master does not exist here and its check was dropped
-during reconciliation.
-
-**Policy.** `can_be_latent(atom/movable/A)` (`code/datums/containment/latency_policy.dm`)
-is the single read that decides whether `A` may be latent right now:
-
-- `A`'s type is storable (`dq_latent_eligible(A.type)`);
-- `A` is not pinned (`dq_latent_pinned(A)`: no explicit pin, an empty
-  `state_collapse_blockers()`, and it is not sitting directly on a turf);
-- nobody has an open `tgui`/`browse` window on `A`'s holder itself;
-- `A` has been idle for at least the holder's configured delay.
-
-**Idle tracking: one seam, not scattered hooks.** `dq_latent_touch(A)`
-(`latency_policy.dm`) is the only place `latent_touched_at` is written, and it
-is called from exactly one place: `note_enter()`, the ledger's own move path
-(`ledger.dm`), which already covers an ordinary move, a slot transaction
-(`move_into()`/`slot_transfer()`, §2) and adoption on `sync()` -- which is what
-a materialized atom's arrival goes through, since `dq_latent_create()` places
-it straight into the holder. Nothing else calls it directly, so "idle" for now
-means "hasn't moved," not "hasn't been interacted with" (an item examined or
-clicked in place without moving keeps no fresher a timer than one nobody has
-looked at — acceptable for now; a viewer or a click still pins it separately,
-above). **This moves onto the joint ledger before/after-move transaction hook
-once DQ Medical and the lead land it** (`medical_frameworks.md`): that hook is
-shared with DQ Medical's holder-provided clocks, which settle time-based state
-before a holder change, on the same SSreactor-aligned design. Swapping this one
-call site onto it is meant to be the whole migration.
-
-**Ordered destruction (planned, not built here).** A ledger-owned pre-destroy
-phase before subtype `Destroy()`, with spill as a real ledger transaction, is
-planned alongside the joint move hook (same coordination). C10 does not build
-it and does not depend on the current `forceMove`-based spill for correctness:
-the sweep only ever calls `latent_collapse()` on atoms it has just checked are
-real and in a slot, and it forgets a holder the moment `QDELETED()` is true
-rather than assuming anything about how that holder's `Destroy()` disposed of
-its contents.
-
-**Sweep and hysteresis.** Materializing stays event-driven — the existing
-triggers (§4.3) plus a viewer arriving. Collapsing is a budgeted, low-priority
-sweep on the `PERIODIC_SLOW` lane (`/datum/latency_sweep/periodic_step()`; it was a
-`REACT_EVERY` before the reconciliation) over a round-robin queue of candidates
-registered by eligible holders; it spends a fixed budget of checks per run and
-collapses whatever passes `can_be_latent()`. An atom just materialized (by any
-trigger, including a failed collapse elsewhere) gets a fresh idle timer before
-the sweep can look at it again, so a busy holder doesn't thrash between
-materialize and collapse on consecutive sweeps.
-
-**Safety.** `CONFIG_GET(flag/latency_policy_enabled)` is the kill switch: off,
-`can_be_latent()` always refuses and the sweep is inert, so behaviour is
-byte-for-byte the old always-real behaviour. Independent of the global switch,
-`/atom/var/latency_policy_disabled` is a per-holder admin toggle (a verb, and the
-holder's own code can set it for a reason). Every collapse and materialize is
-logged to a bounded ring buffer (`GLOB.latency_policy_log`), admin-visible. In
-test and dev builds — gated the same way as the hibernation miss audit
-(`MOB_HIBERNATION_AUDIT` in `AGENTS.md`; here, always on in `UNIT_TESTS`, or the
-`LATENCY_ROUND_TRIP_AUDIT` config flag on a live server) materializing an atom
-that was collapsed compares its state against the blob taken just before
-collapse and fails loudly (`TEST_FAIL` in test builds, a logged error otherwise)
-on any mismatch. A type with elapsed-time behaviour (rot, discharge, slow
-reactions) stays real unless it declares a rate model that can catch up on
-materialize (`state.md`'s "evolving with a closed form" row); it is simply never
-offered to the sweep.
-
-**Rollout.** The sweep (`dq_latency_sweep_register()`) enrolls a holder the
-moment its ledger is built, for any holder with `latent_contents = TRUE` --
-closets, crates, lockers, mapped storage (C4), and now, with C6's machine
-internals landed, every `/obj/machinery`, since `/obj/machinery` itself sets
-`latent_contents = TRUE` for its `CONTAINER_SLOT_INTERNALS` slot (boards and
-parts, `machinery.dm`). That makes vending and smartfridge stock (C9) a
-per-**slot** exclusion rather than a per-holder one, since vending machines
-are machinery too: `can_be_latent()` refuses anything in a holder's
-`CONTAINER_SLOT_STOCK` slot (`stock.dm`'s own), because a vended item with
-unique state lives in `/datum/stored_item.instances`, collapsed and
-materialized through its own bespoke API (`dq_stock_blob()`), not the general
-ledger's `latent_entry`. Machine internals in `CONTAINER_SLOT_INTERNALS` are
-not excluded, so they get the sweep. Folding stock onto the same
-`latent_entry` mechanism, so a vended item's collapse goes through one path
-instead of two, is left as a TODO (`stock.dm`) rather than something this
-pass needed to unify. A future pass should also replace `latent_contents` as
-a type-level opt-in a maintainer sets by hand with automatic qualification
-from `tools/ci/latent_lint.py` (no raw `contents` walk); C10 did not change
-that lint or its allowlist.
+Removed. Latent contents (generators, entries, lazy materialization, collapse, the latency sweep and policy, the pins and the latent-safe type list) were measured on the full map to save 44 MB (2%) with no init-time gain, 2,148 entries after boot and no materialization in idle or input, and were deleted. Contents are always real things: a storage's or closet's `starts_with` is made at init (`create_spawn_contents()`), a machine's board and default parts are made with it (`start_circuit()`, `default_parts()`), light bulbs and cells and magazine rounds are real. Vending and smartfridge stock stays a record per product (section 4.6's stock slot, `/datum/stored_item`; hooks `record_used()` and `drop_records()`), which is not latent contents. The text of the old sections is in git history.
 
 ## 5. Machine internals (C6)
 
@@ -614,7 +359,7 @@ These are interactions that perform ledger moves, so each one is a single atomic
 - **The slot.** `/datum/slot_def/storage` (`storage.dm`): internal, units capacity (`get_storage_cost()` against `max_storage_space`), `holder_constraint = CONSTRAINT_HOLD`, delete policy (contents went with the bag before too). Its `refusal()` adds the count limit (`storage_slots`, through `count_used()`, which adds `latent_count()` for C5), "a container as big as this", no-drop and a held item that can't be let go. Nothing re-adds the contents.
   - The sheet snatcher declares `/datum/slot_def/storage/sheets`: sheets only, no units, counted by sheet.
 - **API** (`/obj/item/storage`):
-  - `insert_refusal(W, user)`: one `dq_ledger_refusal()` call.
+  - `insert_refusal(W, user)`: one `ledger_refusal()` call.
   - `insert_item(W, user, prevent_warning)`: checks, runs `stall_insertion()` when there is a user (pouch delays), checks again, then moves. A held item leaves through `remove_from_mob(W, src)` (mob inventory is C3's); anything else goes through `move_into()`.
   - `try_insert()`: the same, but it tells the user why a refused item didn't go in.
   - `remove_from_storage(W, dest, user)`: goes through `slot_remove()`. A null `dest` means the floor.
@@ -637,9 +382,9 @@ These are interactions that perform ledger moves, so each one is a single atomic
 - **Serialization.** The belly serializer becomes a client of the generic serializer.
 - **What stays in the vore module:** the vore UI, messages and preferences.
 
-**As built (C7).** Code: `code/modules/vore/eating/belly_slot.dm`, `belly_shared_lists.dm`, `vore_consent.dm`; tests in `code/tests/unit_tests/dq_vore_slot_tests.dm`.
+**As built (C7).** Code: `code/modules/vore/eating/belly_slot.dm`, `belly_shared_lists.dm`, `vore_consent.dm`; tests in `code/tests/unit_tests/vore_slot_tests.dm`.
 - **Slot.** `/datum/slot_def/belly_interior` (`BELLY_SLOT_INTERIOR`): sealed, `reaches_mobs`, no heat or damage share from outside (the belly's own modes act on its contents). Eating, releasing, transfers, absorbing, egging and in-belly spawning go through `belly_insert()` (`move_into`), `belly_release_to()` (`slot_remove`, falling back to the turf when a full holder refuses) and `slot_transfer()`. The ledger is made on first use.
-- **Scheduling.** SSbellies is deleted. `belly_reschedule()` arms one OM deadline (`/datum/om/behaviour/belly_cycle`, 6 s, 2 s in turbo) when something enters and re-arms it each cycle until the belly empties; an empty belly that makes liquid from nutrition waits on the same deadline for its next batch. Callers: `Initialize`, `Entered`/`Exited`, `state_post_apply`, the vore panel's attribute setters and the belly preview.
+- **Scheduling.** SSbellies is deleted. `belly_reschedule()` arms one deadline (`/datum/om/behaviour/belly_cycle`, 6 s, 2 s in turbo) when something enters and re-arms it each cycle until the belly empties; an empty belly that makes liquid from nutrition waits on the same deadline for its next batch. Callers: `Initialize`, `Entered`/`Exited`, `state_post_apply`, the vore panel's attribute setters and the belly preview.
 - **Rates.** `belly_cycle(seconds)` replaces `process()`. Every mode's per-cycle amount is a rate per `BELLY_BASELINE_TICK`, scaled by the elapsed seconds, so late and turbo cycles give the same totals (drain and resize exactly). Digestion damage goes through `injure()` as continuous harm (`INJURE_CONTINUOUS`): it grows an existing wound or lesion additively, with no per-hit rounding, thresholds or rolls, so turbo and normal digestion land the same injury over the same time. The belly's interior is the predator's body temperature (`/obj/belly/get_interior_temperature()`); prey who allow temperature play feel `bellytemperature` instead.
 - **Modes as rules.** A mode is trigger (the cycle), condition (its `consent` predicate) and effect (`process_mob()`). The mode datums stay: they do not fit P4's compiled watches, which need channel-backed properties.
 - **Consent.** `/datum/predicate/vore_devour`, `vore_digest`, `vore_absorb`, `vore_heal`, `vore_strip`, `vore_affect_worn`, with reasons. `vore_sanity_checks()` shows the devour reason; a prey who refuses the belly's mode is held, and the predator is told why on entry.
@@ -647,7 +392,7 @@ These are interactions that perform ledger moves, so each one is a single atomic
 
 ## 10. Occupants and mechs (C8, with the body rewrite)
 
-- **Occupant slots** are internal and sealed, and they define the occupant's environment (breathing and temperature). Landed (OM relations step 3), each its own `/datum/om/relation/slot/occupant` subtype with `move_into()`/`slot_remove()` replacing raw `forceMove()`:
+- **Occupant slots** are internal and sealed, and they define the occupant's environment (breathing and temperature). Landed (relations step 3), each its own `/datum/om/relation/slot/occupant` subtype with `move_into()`/`slot_remove()` replacing raw `forceMove()`:
   - Sleepers (`Sleeper.dm`, also the mech-mounted sleeper equipment), scanners (`adv_med.dm`'s body scanner, VR pods in `vr_console.dm`), cryo (`cryo.dm`), cryopods (`cryopod.dm`), the DNA modifier (`dna_modifier.dm`, landed earlier as C8a), the cloning pod (`cloning.dm`), recharge stations (`rechargestation.dm`), resleevers, the suit storage unit (`suit_storage.dm`) and cycler (`suit_cycler.dm`), the implant chair (`implantchair.dm`), the gibber (`gibber.dm`), the transport pod (`transportpod.dm`) and the mech passenger compartment (`passenger.dm`) all use them.
   - There is no separate occupant relation: the slot is the relation, and the machine has no `occupant` var.
   - The old "eject everything except a hand-kept exclude list" loops (sleeper, VR pod) are gone along with the sleeper's partial-eject bug: everything but the occupant lives in its own default `machine_internals` slot now, so `slot_remove()` on the occupant slot is the only thing that ever leaves on eject.

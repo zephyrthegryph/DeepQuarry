@@ -8,10 +8,10 @@ SYSTEM_DEF(flight)
 	needs = list(/datum/system/shuttles, /datum/system/expedition)
 	// rebuild_registry() registers any live expedition sites.
 	var/list/destinations = list()
-	var/list/destination_by_target = list()
+	var/alist/destination_by_target = alist()
 	var/list/vessels = list()
 	var/list/ports = list()
-	var/list/port_by_landmark = list()
+	var/alist/port_by_landmark = alist()
 	var/list/plans = list()
 	var/tmp/list/current_run
 	/// TRUE while a plan pass that ran out of budget waits to resume.
@@ -36,12 +36,12 @@ CAPABILITIES(/datum/system/flight)
 	if(!has_sif)
 		new /obj/effect/overmap/visitable/planet/sif/navigation(null)
 	var/datum/flight_destination/system = new
-	system.id = "system-vir"
-	system.name = "Vir"
-	system.description = "The Vir system primary."
-	system.kind = FLIGHT_DEST_SYSTEM
-	system.body_radius = 5
-	system.body_color = "#ffd36a"
+	system.set_id("system-vir")
+	system.set_name("Vir")
+	system.set_description("The Vir system primary.")
+	system.set_kind(FLIGHT_DEST_SYSTEM)
+	system.set_body_radius(5)
+	system.set_body_color("#ffd36a")
 	rel_add(src, nameof(destinations), system, system.id)
 	for(var/obj/effect/overmap/visitable/target as anything in REGISTRY_MEMBERS(REGISTRY_OVERMAP_VISITABLES))
 		register_destination(target)
@@ -75,40 +75,40 @@ CAPABILITIES(/datum/system/flight)
 /datum/system/flight/proc/register_destination(obj/effect/overmap/visitable/target)
 	if(!target || QDELETED(target))
 		return null
-	var/existing_id = destination_by_target[ref_token(target)]
+	var/existing_id = destination_by_target[handle_of(target)]
 	if(existing_id)
 		return destinations?[existing_id]
 	var/datum/flight_destination/destination = new
-	destination.id = make_id("destination", target.name)
-	destination.name = target.name
-	destination.description = target.desc
+	destination.set_id(make_id("destination", target.name))
+	destination.set_name(target.name)
+	destination.set_description(target.desc)
 	rel_set(destination, nameof(destination.target), target)
 	if(istype(target, /obj/effect/overmap/visitable/planet))
-		destination.kind = FLIGHT_DEST_SURFACE
-		destination.orbit_parent_id = "system-vir"
-		destination.required_capabilities = FLIGHT_CAP_STRATEGIC
-		destination.body_radius = 3.4
-		destination.body_color = "#5f9f8b"
-		destination.orbit_radius = 64
-		destination.orbit_period = 12 HOURS
-		destination.orbit_inclination = 4
+		destination.set_kind(FLIGHT_DEST_SURFACE)
+		destination.set_orbit_parent_id("system-vir")
+		destination.set_required_capabilities(FLIGHT_CAP_STRATEGIC)
+		destination.set_body_radius(3.4)
+		destination.set_body_color("#5f9f8b")
+		destination.set_orbit_radius(64)
+		destination.set_orbit_period(12 HOURS)
+		destination.set_orbit_inclination(4)
 	else
-		destination.kind = istype(target, /obj/effect/overmap/visitable/ship) ? FLIGHT_DEST_VESSEL : (target.base ? FLIGHT_DEST_STATION : FLIGHT_DEST_ORBIT)
-		destination.orbit_parent_id = first_planet_id()
-		destination.body_radius = destination.kind == FLIGHT_DEST_STATION ? 1.8 : 1.15
-		destination.body_color = destination.kind == FLIGHT_DEST_STATION ? "#bda5ff" : "#62d5ff"
-		destination.orbit_radius = destination.kind == FLIGHT_DEST_STATION ? 14 : 19
-		destination.orbit_period = destination.kind == FLIGHT_DEST_STATION ? 45 MINUTES : 60 MINUTES
-		destination.orbit_inclination = destination.kind == FLIGHT_DEST_STATION ? -7 : 9
-	destination.orbit_phase = 35
+		destination.set_kind(istype(target, /obj/effect/overmap/visitable/ship) ? FLIGHT_DEST_VESSEL : (target.base ? FLIGHT_DEST_STATION : FLIGHT_DEST_ORBIT))
+		destination.set_orbit_parent_id(first_planet_id())
+		destination.set_body_radius(destination.kind == FLIGHT_DEST_STATION ? 1.8 : 1.15)
+		destination.set_body_color(destination.kind == FLIGHT_DEST_STATION ? "#bda5ff" : "#62d5ff")
+		destination.set_orbit_radius(destination.kind == FLIGHT_DEST_STATION ? 14 : 19)
+		destination.set_orbit_period(destination.kind == FLIGHT_DEST_STATION ? 45 MINUTES : 60 MINUTES)
+		destination.set_orbit_inclination(destination.kind == FLIGHT_DEST_STATION ? -7 : 9)
+	destination.set_orbit_phase(35)
 	if(lowertext(destination.name) == "southern cross")
-		destination.orbit_radius = 13
-		destination.orbit_phase = 210
+		destination.set_orbit_radius(13)
+		destination.set_orbit_phase(210)
 	if(istype(target, /obj/effect/overmap/visitable/ship/exploration_carrier))
-		destination.orbit_radius = 19
-		destination.orbit_phase = 42
+		destination.set_orbit_radius(19)
+		destination.set_orbit_phase(42)
 	rel_add(src, nameof(destinations), destination, destination.id)
-	var/target_ref = ref_token(target) // lookup keyed by the target's token
+	var/target_ref = handle_of(target) // lookup keyed by the target's handle
 	destination_by_target[target_ref] = destination.id
 	return destination
 
@@ -138,10 +138,10 @@ CAPABILITIES(/datum/system/flight)
 	for(var/id in destinations)
 		var/datum/flight_destination/destination = destinations?[id]
 		if(destination.kind == FLIGHT_DEST_STATION)
-			destination.orbit_parent_id = sif_id
+			destination.set_orbit_parent_id(sif_id)
 		else if(destination.kind == FLIGHT_DEST_VESSEL || destination.kind == FLIGHT_DEST_ORBIT)
 			if(!destination.orbit_parent_id || destination.orbit_parent_id == "system-vir")
-				destination.orbit_parent_id = sif_id
+				destination.set_orbit_parent_id(sif_id)
 
 /datum/system/flight/proc/seed_expedition_catalog()
 	for(var/id in destinations.Copy())
@@ -175,27 +175,27 @@ CAPABILITIES(/datum/system/flight)
 		if(istype(vessel.ship(), /obj/effect/overmap/visitable/ship/exploration_carrier))
 			vessel.orbit_parent_id = sif_id
 			vessel.docked_port_id = null
-			destination.orbit_parent_id = sif_id
-			destination.orbit_radius = 19
-			destination.orbit_period = 60 MINUTES
-			destination.orbit_phase = 42
+			destination.set_orbit_parent_id(sif_id)
+			destination.set_orbit_radius(19)
+			destination.set_orbit_period(60 MINUTES)
+			destination.set_orbit_phase(42)
 		else
-			destination.orbit_parent_id = vessel.orbit_parent_id || sif_id
-			destination.orbit_radius = vessel.docked_port_id ? 0 : 11
-		destination.orbit_inclination = 0
+			destination.set_orbit_parent_id(vessel.orbit_parent_id || sif_id)
+			destination.set_orbit_radius(vessel.docked_port_id ? 0 : 11)
+		destination.set_orbit_inclination(0)
 		if(!istype(vessel.ship(), /obj/effect/overmap/visitable/ship/exploration_carrier))
-			destination.orbit_period = 600
+			destination.set_orbit_period(600)
 
 /datum/system/flight/proc/register_mapped_ports()
 	rel_clear(src, nameof(ports))
 	port_by_landmark.Cut()
 	if(length(using_map.station_levels))
 		var/station_z = using_map.station_levels[1]
-		if(!resolve_token(shuttles_registered_shuttle_landmarks()["hangar_3_expedition"]))
+		if(!handle_get(shuttles_registered_shuttle_landmarks()["hangar_3_expedition"]))
 			var/turf/general_berth = locate(161, 140, station_z)
 			if(istype(get_area(general_berth), /area/hangar/three))
 				new /obj/effect/shuttle_landmark/southern_cross/expedition_station/general(general_berth)
-		if(!resolve_token(shuttles_registered_shuttle_landmarks()["hangar_3_echidna"]))
+		if(!handle_get(shuttles_registered_shuttle_landmarks()["hangar_3_echidna"]))
 			var/turf/echidna_berth = locate(155, 141, station_z)
 			if(istype(get_area(echidna_berth), /area/hangar/three))
 				new /obj/effect/shuttle_landmark/southern_cross/expedition_station/echidna(echidna_berth)
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/system/flight)
 		"echidna_dock",
 	)
 	for(var/landmark_tag in shuttles_registered_shuttle_landmarks())
-		var/obj/effect/shuttle_landmark/landmark = resolve_token(shuttles_registered_shuttle_landmarks()[landmark_tag])
+		var/obj/effect/shuttle_landmark/landmark = handle_get(shuttles_registered_shuttle_landmarks()[landmark_tag])
 		if(!landmark)
 			continue
 		var/host_id
@@ -229,7 +229,7 @@ CAPABILITIES(/datum/system/flight)
 		if(host_id == station_id)
 			port.berth_group = "southern-cross-hangar-three"
 		rel_add(src, nameof(ports), port, port.id)
-		var/landmark_ref = ref_token(landmark) // lookup keyed by the landmark's token
+		var/landmark_ref = handle_of(landmark) // lookup keyed by the landmark's handle
 		port_by_landmark[landmark_ref] = port.id
 
 /datum/system/flight/proc/sync_vessel_ports()

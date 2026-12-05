@@ -271,7 +271,7 @@ CAPABILITIES(/obj/item/projectile/energy/plasmastun)
 	else
 		if (M.ear_damage >= 5)
 			to_chat(M, span_danger("Your ears start to ring!"))
-	M.update_icons() //Just to apply matrix transform for laying asap
+	M.update_transform() //Just to apply matrix transform for laying asap
 
 /obj/item/projectile/energy/plasmastun/on_hit(atom/target)
 	bang(target)
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/item/projectile/energy/blue_pellet)
 	configure(light_glow(color = "#00AAFF"))
 	configure(item_combat(armor_penetration = 75))
 
-/* ChompEdit, moving over to energy_ch.dm
+/* FluffEdit, moving over to energy_ch.dm
 /obj/item/projectile/energy/phase
 	name = "phase wave"
 	icon_state = "phase"

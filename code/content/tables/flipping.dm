@@ -74,8 +74,9 @@
 /// TRUE if the flipped table (and the flipped tables in line with it) can be put back, else why not.
 /obj/structure/table/proc/unflipping_check(direction)
 
-	for(var/mob/M in oview(src,0))
-		return "it won't budge"
+	for(var/mob/M in get_turf(src))
+		if(!istype(M, /mob/observer))
+			return "it won't budge"
 
 	var/obj/occupied = can_climb_turf(src)
 	if(occupied)

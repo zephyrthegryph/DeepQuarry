@@ -236,13 +236,7 @@ fn eval(
                     Err(error) => EncodedText(error.into_bytes()),
                 }
             } else {
-                let n = if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X"))
-                {
-                    u32::from_str_radix(hex, 16).ok()? as f32
-                } else {
-                    raw.parse::<f32>().ok()?
-                };
-                Number(n)
+                Number(crate::numeric_fold::number_literal(raw)?)
             }
         }
         ExprKind::Group(inner) => eval(
@@ -254,9 +248,7 @@ fn eval(
             )?;
             match op.as_str() {
                 "!" => boolean(!value.truth()),
-                "+" => Number(value.number()?),
-                "-" => Number(-value.number()?),
-                "~" => Number((!(value.number()? as i32) & 0xffffff) as f32),
+                "+" | "-" | "~" => Number(crate::numeric_fold::fold_unary(op, value.number()?)?),
                 _ => return None,
             }
         }
@@ -322,30 +314,12 @@ fn eval(
             let a = left.number()?;
             let b = right.number()?;
             match op.as_str() {
-                "+" => Number(a + b),
-                "-" => Number(a - b),
-                "*" => Number(a * b),
-                "/" if b != 0.0 => Number(a / b),
-                "%" if b != 0.0 => Number((a as i32).checked_rem(b as i32)? as f32),
-                "**" => Number(a.powf(b)),
                 "<" => boolean(a < b),
                 "<=" => boolean(a <= b),
                 ">" => boolean(a > b),
                 ">=" => boolean(a >= b),
-                "&" => Number(((a as i32 & b as i32) & 0xffffff) as f32),
-                "|" => Number(((a as i32 | b as i32) & 0xffffff) as f32),
-                "^" => Number(((a as i32 ^ b as i32) & 0xffffff) as f32),
-                "<<" => {
-                    if !a.is_finite() || !b.is_finite() || a >= 2147483648.0 || b >= 4294967296.0 {
-                        return None;
-                    }
-                    Number(
-                        ((a.max(0.0) as u32).wrapping_shl((b.max(0.0) as u32) & 31) & 0xffffff)
-                            as f32,
-                    )
-                }
-                ">>" => Number(((a as i32 & 0xffffff) >> ((b.max(0.0) as u32) & 31)) as f32),
-                _ => return None,
+                // The arithmetic DreamMaker folds, shared with procedure bodies (dm-codegen-byond `fold_number`).
+                _ => Number(crate::numeric_fold::fold_binary(op, a, b)?),
             }
         }
         ExprKind::Conditional {
@@ -492,6 +466,30 @@ mod tests {
             |_| None,
             |_| None,
         )
+    }
+    /// Declaration values fold as procedure bodies do (one folder, `numeric_fold`), with dm.exe 516.1687's results.
+    #[test]
+    fn declaration_arithmetic_matches_dreammaker() {
+        for (source, expected) in [
+            ("3000000000 % 7", 1.0),
+            ("3000000000 & 0xFFFF", 65535.0),
+            ("~3000000000", 3121663.0),
+            ("-3000000000 | 0", 1.0),
+            ("2147483648 % 1000003", -477207.0),
+            ("3000000000 << 0", 13655552.0),
+            ("2 ** 0.5", 1.414_213_5),
+            ("3 ** 0.3", 1.390_389_2),
+            ("0 ** -1", f32::INFINITY),
+            ("0 ** -2", 0.0),
+            ("7.5 %% 2", 1.5),
+            ("(-7) %% 3", -1.0),
+            ("0x123456789A", 1.311_768_5e18),
+        ] {
+            assert_eq!(evaluate(source), Some(Constant::Number(expected)), "{source}");
+        }
+        for source in ["5 % 0.5", "5 %% 0", "(-1) ** 0.5"] {
+            assert_eq!(evaluate(source), None, "{source}");
+        }
     }
     #[test]
     fn parsed_scalar_api_matches_string_values_and_callback_reads() {

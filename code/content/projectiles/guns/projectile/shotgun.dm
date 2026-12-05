@@ -4,7 +4,6 @@
 
 /obj/item/gun/projectile/shotgun/pump
 	name = "shotgun"
-//	desc = "The mass-produced MarsTech Meteor 29 shotgun is a favourite of police and security forces on many worlds. Uses 12g rounds." //CHOMP Disable
 	desc = "I used the shotgun. You know why? Cause the shotgun doesn't miss, and unlike the shitty hybrid taser it stops \
 	a criminal in their tracks in two hits. Bang, bang, and they're fucking done. I use four shots just to make damn sure. \
 	Because, once again, I'm not there to coddle a buncha criminal scum sucking losers, I'm there to 1) Survive the fucking round. \
@@ -12,7 +11,7 @@
 	the shotgun to apprehend criminals. Because it's quick, clean and effective as fuck. Why in the seven hells would I fuck around \
 	with the disabler shots, which take half a clip just to bring someone down, or with the tazer bolts which are slow as balls, \
 	impossible to aim and do about next to jack shit, fuck all. The shotgun is the superior law enforcement weapon. Because it stops crime. \
-	And it stops crime by reducing the number of criminals roaming the fucking halls." //CHOMP Add
+	And it stops crime by reducing the number of criminals roaming the fucking halls."
 	icon_state = "shotgun"
 	item_state = "shotgun"
 	max_shells = 4
@@ -25,7 +24,7 @@
 	COOLDOWN_DECLARE(pump_cooldown) 			//To prevent spammage
 	var/action_sound = SFX_WEAPONS_SHOTGUNPUMP
 	var/empty_sprite = 0 		//This is just a dirty var so it doesn't fudge up.
-	var/pump_animation = "shotgun-pump"	//You put the reference to the animation in question here. Frees up namming. Ex: "shotgun_old_pump" or "sniper_cycle"
+	var/pump_animation = "winchester-pump"	//You put the reference to the animation in question here. Frees up namming. Ex: "shotgun_old_pump" or "sniper_cycle"
 
 	special_weapon_handling = TRUE
 
@@ -272,7 +271,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/compact)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_stock)))
 	configure(item_worn(slots = SLOT_BELT|SLOT_BACK))
 	configure(item_combat(force = 10))
-	op("compact_shotgun_verb_toggle_stock", menu(), label("Toggle stock"), needs(carried(), req_actor_kind(/mob/living/silicon, not = TRUE, because = /datum/msg/req_silent)), then(PROC_REF(compact_shotgun_verb_toggle_stock)))
+	op("compact_shotgun_verb_toggle_stock", inputs(hand(), menu(button = "Toggle stock")), answers(INTENT_TOGGLE), when(carried()), label("Toggle stock"), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = /datum/msg/req_silent)), then(PROC_REF(compact_shotgun_verb_toggle_stock)))
 
 /// Old Toggle stock verb.
 /obj/item/gun/projectile/shotgun/compact/proc/compact_shotgun_verb_toggle_stock(datum/act/op/A)
@@ -332,19 +331,6 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/compact/warden)
 	name = "drum magazine (12 gauge beanbag)"
 	ammo_type = /obj/item/ammo_casing/a12g/beanbag
 
-/obj/item/ammo_magazine/m12gdrumjack/pellet
-	name = "drum magazine (12 gauge pellet)"
-	ammo_type = /obj/item/ammo_casing/a12g/pellet
-
-/obj/item/ammo_magazine/m12gdrumjack/flash
-	name = "drum magazine (12 gauge flash)"
-	ammo_type = /obj/item/ammo_casing/a12g/flash
-
-/obj/item/ammo_magazine/m12gdrumjack/empty
-	name = "drum magazine (12 gauge)"
-	initial_ammo = 0
-	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 1625) //Why these cost so much ? the normal ones have 13000 matter so i just multiplied by 1.25(default) don't know why it costs so much
-
 //scattering shots, old buckshot
 /obj/item/ammo_casing/a12g/scatter
 	name = "scatter shotgun shell"
@@ -354,20 +340,9 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/compact/warden)
 	projectile_type = /obj/item/projectile/scatter/shotgun
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 450)
 
-/obj/item/projectile/scatter/shotgun
-	name = "shotgun scatter projectile"
-	spread_submunition_damage = FALSE
-	submunition_spread_max = 100
-	submunition_spread_min = 90
-	submunitions = list(
-		/obj/item/projectile/bullet/shotgun/scatterprojectile = 6
-		)
 
 /obj/item/projectile/bullet/shotgun/scatterprojectile
-	name = "pellet"
 	icon_state = "bullet"
-	fire_sound = SFX_WEAPONS_GUNSHOT_SHOTGUN
-	damage = 13
 
 CAPABILITIES(/obj/item/projectile/bullet/shotgun/scatterprojectile)
 	configure(item_combat(armor_penetration = 0))
@@ -379,6 +354,3 @@ CAPABILITIES(/obj/item/projectile/bullet/shotgun/scatterprojectile)
 	icon_state = "scattershot_box"
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
 	starts_with = list(/obj/item/ammo_casing/a12g/scatter = 8)
-
-/obj/item/storage/box/scattershot/large
-	starts_with = list(/obj/item/ammo_casing/a12g/scatter = 16)

@@ -1,0 +1,13 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "Anomalous energy readings in the lower atrium, reported by the survey team on the third shift",
+	"items": [
+		"Anomalous energy readings in the lower atrium, reported by the survey team on the third shift",
+		"Hull breach, deck 2 starboard maintenance, unattended since the last drill",
+		"Missing sample crate, cold storage"
+	],
+	"message": "Which record?",
+	"title": "Records",
+	"timeout": null
+}

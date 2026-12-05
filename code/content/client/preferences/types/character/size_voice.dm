@@ -1,4 +1,4 @@
-// DQ-migrated: size + voice + footstep scalar prefs.
+// migrated: size + voice + footstep scalar prefs.
 
 /datum/preference/numeric/human/size_multiplier
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
@@ -33,7 +33,7 @@
 	return 137
 
 /datum/preference/numeric/human/weight_vr/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set_or(target, weight, value, DEFAULT_MOB_WEIGHT)
+	STATE_SET(target, bodyweight, weight, value)
 
 
 /datum/preference/numeric/human/weight_gain
@@ -50,7 +50,7 @@
 	return 100
 
 /datum/preference/numeric/human/weight_gain/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set_or(target, weight_gain, value, 1)
+	STATE_SET(target, bodyweight, weight_gain, value)
 
 
 /datum/preference/numeric/human/weight_loss
@@ -67,7 +67,7 @@
 	return 50
 
 /datum/preference/numeric/human/weight_loss/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set_or(target, weight_loss, value, 0.5)
+	STATE_SET(target, bodyweight, weight_loss, value)
 
 
 /datum/preference/toggle/human/fuzzy
@@ -75,6 +75,7 @@
 	savefile_key = "fuzzy"
 	default_value = FALSE
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 
 /datum/preference/toggle/human/fuzzy/apply_to_human(mob/living/carbon/human/target, value)
@@ -86,6 +87,7 @@
 	savefile_key = "offset_override"
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 
 /datum/preference/toggle/human/offset_override/apply_to_human(mob/living/carbon/human/target, value)
@@ -96,6 +98,7 @@
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "voice_freq"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	// was 0..999999 (every audible frequency ever); the useful range for voice
 	// pitching is roughly 20000-80000Hz with 42500 as the natural-sounding default.
@@ -107,13 +110,14 @@
 	return 42500
 
 /datum/preference/numeric/human/voice_freq/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set_or(target, voice_freq, value, 42500)
+	STATE_SET(target, mob_misc, voice_freq, value)
 
 
 /datum/preference/text/human/voice_sound
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "voice_sound"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = MAX_NAME_LEN
 
@@ -125,15 +129,16 @@
 
 /datum/preference/text/human/voice_sound/apply_to_human(mob/living/carbon/human/target, value)
 	if(!value)
-		sparse_set(target, voice_sounds_list, DEFAULT_TALK_SOUNDS)
+		STATE_SET(target, mob_misc, voice_sounds_list, DEFAULT_TALK_SOUNDS)
 	else
-		sparse_set(target, voice_sounds_list, get_talk_sound(value))
+		STATE_SET(target, mob_misc, voice_sounds_list, get_talk_sound(value))
 
 
 /datum/preference/text/human/custom_speech_bubble
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
 	savefile_key = "custom_speech_bubble"
 	savefile_identifier = PREFERENCE_CHARACTER
+	applies_live = TRUE
 	can_randomize = FALSE
 	maximum_value_length = MAX_NAME_LEN
 
@@ -145,6 +150,8 @@
 
 /datum/preference/text/human/custom_speech_bubble/apply_to_human(mob/living/carbon/human/target, value)
 	target.bio.custom_speech_bubble = text_or_null(value)
+	if(target.dna)
+		target.dna.custom_speech_bubble = text_or_null(value)
 
 
 /datum/preference/text/human/custom_footstep

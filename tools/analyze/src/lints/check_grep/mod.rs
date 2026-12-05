@@ -136,7 +136,6 @@ impl CheckGrep {
 /// Whether the root `.gitignore` names `rel` exactly (`/code/__defines/verdigris/_bindings_types.dm`): build output, not source, so the
 /// rules that judge committed code do not count its lines against their ceilings. A tree with no such `.gitignore` (a fixture) has none.
 fn ignored_output(root: &Path, rel: &str) -> bool {
-    static NAMED: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, std::collections::HashSet<String>>>> = std::sync::Mutex::new(None);
     let mut guard = NAMED.lock().unwrap_or_else(|e| e.into_inner());
     guard
         .get_or_insert_with(Default::default)
@@ -775,7 +774,6 @@ TRACKED(/obj/item/flagged, slot_flags)
         let fields = [
             "OM_FIELD(/obj/example, cell, 0)",
             "OM_FIELD_VIEW(/obj/example, cell, /datum, 0)",
-            "OM_DERIVE_FIELD(/obj/example, cell, PROC_REF(x))",
             "OM_FLAG_FIELD(/obj/example, cell, 0)",
         ];
         for (folder, declarations_banned, fields_banned) in [
@@ -860,7 +858,7 @@ TRACKED(/obj/item/flagged, slot_flags)
         };
         // the pinned example changelog passes; any other text fails
         w(CHANGELOG_EXAMPLE, &std::fs::read(root.join(CHANGELOG_EXAMPLE)).unwrap());
-        w("deepquarry.dme", b"#include \"maps\\southern_cross\\ok.dm\"\n#include \"maps\\virgo_minitest\\x.dm\"\n");
+        w("fluffstation.dme", b"#include \"maps\\southern_cross\\ok.dm\"\n#include \"maps\\virgo_minitest\\x.dm\"\n");
         w("config/example/config.txt", b"#TOAST_NOTIFICATION_ON_INIT\n");
         w("tgui/a/b.jsx", b"");
         w("tgui/.hidden/c.jsx", b"");
@@ -875,7 +873,7 @@ TRACKED(/obj/item/flagged, slot_flags)
         assert_eq!(
             got,
             vec![
-                (RULE_DME.to_string(), "deepquarry.dme".to_string(), 2),
+                (RULE_DME.to_string(), "fluffstation.dme".to_string(), 2),
                 (RULE_JSX.to_string(), "tgui/a/b.jsx".to_string(), 1),
             ]
         );
@@ -885,11 +883,19 @@ TRACKED(/obj/item/flagged, slot_flags)
         l.scan_tree(&cx, &mut out);
         let rules: Vec<&str> = out.sites.iter().map(|s| s.rule.as_str()).collect();
         assert!(rules.contains(&RULE_CHANGELOG) && rules.contains(&RULE_TOAST), "{:?}", rules);
-        assert_eq!(l.extra_inputs(&tree), vec!["deepquarry.dme", CHANGELOG_EXAMPLE, CONFIG_EXAMPLE, "tgui/a/b.jsx"]);
+        assert_eq!(l.extra_inputs(&tree), vec!["fluffstation.dme", CHANGELOG_EXAMPLE, CONFIG_EXAMPLE, "tgui/a/b.jsx"]);
     }
 
     #[test]
     fn selftest_passes() {
         assert_eq!(CheckGrep::new().selftest(), Ok(String::new()));
     }
+}
+
+/// The root `.gitignore`'s named outputs, read once per run (`ignored_output`).
+static NAMED: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, std::collections::HashSet<String>>>> = std::sync::Mutex::new(None);
+
+/// Run state for `crate::host::reset_run_state`.
+pub(crate) fn reset() {
+    *NAMED.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }

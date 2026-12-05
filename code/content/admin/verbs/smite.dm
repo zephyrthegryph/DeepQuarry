@@ -52,13 +52,13 @@
 		if(SMITE_SPONTANEOUSCOMBUSTION)
 			target.adjust_fire_stacks(10)
 			target.ignite_mob()
-			act_message(target, null, others = span_danger("%U% bursts into flames!"))
+			act_message(target, null, others = span_danger("%U% bursts into flames!"), chat_type = MESSAGE_TYPE_WARNING)
 
 		if(SMITE_LIGHTNINGBOLT)
 			var/turf/T = get_step(get_step(target, NORTH), NORTH)
 			T.Beam(target, icon_state="lightning[rand(1,12)]", time = 5)
 			target.electrocute_act(75,def_zone = BP_HEAD)
-			act_message(target, null, others = span_danger("%U% is struck by lightning!"))
+			act_message(target, null, others = span_danger("%U% is struck by lightning!"), chat_type = MESSAGE_TYPE_WARNING)
 
 		if(SMITE_SHADEKIN_ATTACK)
 			var/turf/Tt = get_turf(target) //Turf for target
@@ -140,7 +140,7 @@
 				return //Can't nom when not exposed
 
 			//Begin abuse
-			target.transforming = TRUE //Cheap hack to stop them from moving
+			target.set_transforming(TRUE) //Cheap hack to stop them from moving
 			var/mob/living/simple_mob/shadekin/shadekin = new kin_type(Tt)
 			shadekin.set_real_name(shadekin.name)
 			shadekin.init_vore(TRUE)
@@ -187,7 +187,7 @@
 			new/obj/effect/decal/cleanable/pie_smudge(get_turf(target))
 			play_sfx(target, SFX_EFFECTS_SLIME_SQUISH, 2, extrarange = get_rand_frequency(), falloff = 5)
 			target.status_at_least(STAT_WEAKENED, 1)
-			act_message(target, null, others = span_danger("%U% is struck by pie!"))
+			act_message(target, null, others = span_danger("%U% is struck by pie!"), chat_type = MESSAGE_TYPE_WARNING)
 
 		if(SMITE_SPICE)
 			to_chat(target, span_warning("Spice spice baby!"))
@@ -244,11 +244,14 @@ GLOBAL_VAR(redspace_abduction_z)
 		to_chat(user,span_warning("This is the first use of the verb this shift, it will take a minute to configure the abduction z-level. It will be z[world.maxz+1]."))
 		var/z = ++world.maxz
 		world.max_z_changed()
+		// One area for the whole level: every area registers by type and is never freed.
+		var/area/abduction_area = new /area/redspace_abduction(locate(1, 1, z))
 		for(var/x = 1 to world.maxx)
 			for(var/y = 1 to world.maxy)
 				var/turf/T = locate(x,y,z)
-				new /area/redspace_abduction(T)
-				T.ChangeTurf(/turf/unsimulated/fake_space)
+				if(T.loc != abduction_area)
+					ChangeArea(T, abduction_area)
+				T.ChangeTurf(/turf/open/fixed/fake_space)
 				T.set_plane(-100)
 				CHECK_TICK
 		GLOB.redspace_abduction_z = z
@@ -259,7 +262,7 @@ GLOBAL_VAR(redspace_abduction_z)
 	var/size_of_square = 26
 	var/halfbox = round(size_of_square*0.5)
 	target.set_transforming(TRUE)
-	to_chat(target,span_danger("You feel a strange tug, deep inside. You're frozen in momentarily..."))
+	to_chat(target,span_danger("You feel a strange tug, deep inside. You're frozen in momentarily..."), type = MESSAGE_TYPE_WARNING)
 	to_chat(user,span_notice("Beginning vis_contents copy to abduction site, player mob is frozen."))
 	after(target, 1 SECOND, GLOBAL_PROC_REF(redspace_abduction_copy), with = list(target, user, size_of_square, halfbox))
 
@@ -314,7 +317,7 @@ GLOBAL_VAR(redspace_abduction_z)
 				vis_clear(T)
 
 	target.forceMove(locate(target.x,target.y,GLOB.redspace_abduction_z))
-	to_chat(target,span_danger("The tug relaxes, but everything around you looks... slightly off."))
+	to_chat(target,span_danger("The tug relaxes, but everything around you looks... slightly off."), type = MESSAGE_TYPE_WARNING)
 	var/client/acting_client
 	if(ismob(user))
 		var/mob/actor = user
@@ -405,7 +408,7 @@ GLOBAL_VAR(redspace_abduction_z)
 				bind_player(shadekin, controller_ckey, as_ckey = TRUE)
 			else //Permakin'd
 				if(target)
-					to_chat(target,span_danger("You're carried off into The Dark by the [shadekin]. Who knows if you'll find your way back?"))
+					to_chat(target,span_danger("You're carried off into The Dark by the [shadekin]. Who knows if you'll find your way back?"), type = MESSAGE_TYPE_WARNING)
 					target.ghostize()
 					spent(target)
 				spent(shadekin)

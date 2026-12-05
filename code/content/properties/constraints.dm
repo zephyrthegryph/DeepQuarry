@@ -28,7 +28,7 @@
 	set_constraint_overrides(next)
 
 /// A query retains the wearer independently from the actual mover.
-/proc/dq_constraint_refusal(obj/item/I, kind, atom/thing, mob/actor, mob/mover = null)
+/proc/constraint_refusal(obj/item/I, kind, atom/thing, mob/actor, mob/mover = null)
 	var/mob/wearer = (kind == CONSTRAINT_FIT || kind == CONSTRAINT_SUIT_STORAGE) ? actor : null
 	return reason_text(acceptance_reason(I, kind, I, thing, wearer, mover || actor))
 
@@ -63,7 +63,7 @@
 		return
 	set_native_constraint(CONSTRAINT_FIT, acceptance(CONSTRAINT_FIT, fits((bodytypes[1] == "exclude") ? bodytypes.Copy(2) : bodytypes, exclude = bodytypes[1] == "exclude"), mode = ACCEPTANCE_REPLACE))
 
-/proc/dq_fit_bodytypes(obj/item/I)
+/proc/fit_bodytypes(obj/item/I)
 	READS_FROM(I)
 	var/datum/entry/part/acceptance_plan/native_plan = acceptance_plan_for(I, CONSTRAINT_FIT)
 	for(var/datum/entry/part/req/acceptance_leaf/fit/F as anything in native_plan?.children)
@@ -74,10 +74,10 @@
 		return length(result) ? result : null
 	return null
 
-/proc/dq_constraint_present(obj/item/I, kind)
+/proc/constraint_present(obj/item/I, kind)
 	return acceptance_declared(I, kind)
 
-/proc/dq_constraint_read_keys(obj/item/I, kind, atom/movable/thing, mob/actor, mob/mover = null)
+/proc/constraint_read_keys(obj/item/I, kind, atom/movable/thing, mob/actor, mob/mover = null)
 	var/mob/wearer = (kind == CONSTRAINT_FIT || kind == CONSTRAINT_SUIT_STORAGE) ? actor : null
 	return acceptance_read_keys(I, kind, I, thing, wearer, mover || actor)
 

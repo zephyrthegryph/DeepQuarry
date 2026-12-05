@@ -16,7 +16,7 @@
 	RETURN_TYPE(/obj/item/borg/upgrade)
 	if(!ispath(upgrade_type, /obj/item/borg/upgrade))
 		return null
-	return dq_proto(upgrade_type)
+	return proto_of(upgrade_type)
 
 // --- Basic: robot variables -----------------------------------------------------------------
 
@@ -85,7 +85,7 @@
 
 /obj/item/borg/upgrade/restricted/adv_mailbag/is_installed(mob/living/silicon/robot/R)
 	var/obj/item/storage/bag/mail/borg/letter_bag = R.has_upgrade_module(/obj/item/storage/bag/mail/borg)
-	return letter_bag && letter_bag.storage_slots > letter_bag::storage_slots
+	return letter_bag && letter_bag.grid_w * letter_bag.grid_h > letter_bag::grid_w * letter_bag::grid_h
 
 /obj/item/borg/upgrade/restricted/advrped/is_installed(mob/living/silicon/robot/R)
 	return !!R.has_upgrade_module(/obj/item/storage/part_replacer/adv)

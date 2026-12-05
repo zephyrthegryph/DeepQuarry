@@ -29,7 +29,7 @@ contribution store.
 Counts are from `git grep` on the branch.
 
 * `BF_*` references: **691 in production code** (excluding `code/__defines/body_factors.dm`; another 100 sit in `factors.dm` itself) and
-  **152 in 21 unit-test files** (70 of them in `dq_body_factor_tests.dm`). The brief's "~779" is roughly production plus the defines.
+  **152 in 21 unit-test files** (70 of them in `body_factor_tests.dm`). The brief's "~779" is roughly production plus the defines.
 * About 110 production read sites and 30+ source declaration files. Heaviest files: `factors.dm`, `reagents/content/medicine.dm` (28),
   `body/physiology.dm` (24), `medical/conditions/vital_systems.dm` (22), `human/life.dm` (21), `trauma.dm` (20),
   `_modifiers/{medical,traits,modifiers_misc}.dm`, `species/station/station.dm` (14).
@@ -114,7 +114,7 @@ table (`BF_X = value`); **reads** = direct `factor(BF_X)` / `get_factor` / `supp
 | BF_TISSUE_UPTAKE | MULT | 1 | 0..2 | 3 | 1 | 1 | 2 |
 | BF_CARDIAC_IRRITABILITY | MULT | 1 | 0..10 | 6 | 1 | 2 | 4 |
 | BF_STASIS | MAX | 0 | 0..1 | 17 | 6 | 3 | 13 |
-| BF_ARMOR(kind), `ARMOR_KIND_COUNT` ids | ADD | 0 | unbounded | 19 | 10 (one per kind) | 1 (`injury_armor`) | in `dq_harm_mitigation`, `dq_body_slot` |
+| BF_ARMOR(kind), `ARMOR_KIND_COUNT` ids | ADD | 0 | unbounded | 19 | 10 (one per kind) | 1 (`injury_armor`) | in `harm_mitigation`, `body_slot` |
 
 Notes. `BF_SLOWDOWN` dominates (114 table entries: nearly every species, modifier, trait, form, reagent and worn item that touches speed).
 `BF_INCOMING_*` (about 115 entries together) is almost all species `factor_baseline`. Four factors have no production use at all
@@ -131,7 +131,7 @@ float multiplication order):
 | 1 | afflictions | `factors` (value at severity 100) or the active stage's `"factors"` (52 stage tables) | `accumulate_factors()`; overridden by `airway`, `respiratory_arrest`, `hypovolemic_shock`, `tissue_hypoxia` | `severity / AFFLICTION_SEVERITY_TERMINAL`; stage tables at 1 | add/remove, a `BF_SEVERITY_BAND` (10) crossing (`affliction.dm:192-214,436`) |
 | 2 | body effects (modifiers are `/datum/body_effect` types) | `factors` per stack, or the application's own table (`set_body_effect_factors`, 1 user type each in `dark_respite.dm`, `cloak.dm`) | `accumulate_body_effect_factors()` (`body_effects.dm:423`), once per stack | 1 | effect start/end/stack, `set_/reset_body_effect_factors` |
 | 3 | stasis | level's `factors` (`BF_STASIS`, MAX) | `accumulate_stasis_factors()` (`stasis.dm:187`) | 1 | `set_stasis` (`stasis.dm:171`) |
-| 4 | reagents | `factors`; `species_factors` (22 sites, merged per species tag and cached); `accumulate_special_factors()` (ethanol, allergy, blood reagent) | `accumulate_reagent_factors()` | `dq_chem_dose_scale(volume)`; humanoid `chem_strength_pain` rescales `BF_ANALGESIA` | a dose *band* crossing (`update_reagent_factor_bands`, C12) |
+| 4 | reagents | `factors`; `species_factors` (22 sites, merged per species tag and cached); `accumulate_special_factors()` (ethanol, allergy, blood reagent) | `accumulate_reagent_factors()` | `chem_dose_scale(volume)`; humanoid `chem_strength_pain` rescales `BF_ANALGESIA` | a dose *band* crossing (`update_reagent_factor_bands`, C12) |
 | 5 | species, traits, perks | `factor_baseline` (35 species), `granted_factors` (`grant_factors()`/`revoke_factors()` from traits and perks), synthetic `BF_PAIN_IMMUNITY` grant for `NO_PAIN` | `accumulate_plan_factors()` (`plans/humanoid.dm:327`) | 1 | species set (`species.dm:931`), trait add/remove (`trait.dm:56,111`), `event.dm:210` |
 | 6 | forms | `/datum/form.factors` (protean) | `accumulate_plan_factors()` | 1 | `protean/forms.dm:79,87,114` |
 | 7 | worn items | `/obj/item.worn_factors` (one writer today: the headset slowdown, `headset.dm:731`) | `accumulate_plan_factors()` over `BODY_SLOT_WORN` | 1 | slot change of an item with `worn_factors` (`slots.dm:364,458`) |
@@ -267,7 +267,7 @@ Unchanged rows (same value) are a cheap compare with no recompute, which is what
   old fold clamps the composed value but lets individual contributions exceed it (an affliction at +30 slowdown, clamped to 20).
 * **`MAX`/`MIN` base (G4).** `BF_RULE_MAX` is `max(baseline, contributions)`; the stat rule is "the extreme contribution, or the base when none". They differ only
   when a contribution is below the base. Every MAX factor today (`HASTE`, `DARKSIGHT`, `PAIN_IMMUNITY`, `PULSE_SET` base -1, `STASIS`) has contributions at or above its
-  base. Declare `schema = num(base, hi)` on each, so a test build reports a violating hold, and add the table-driven rule test (`dq_e3_stats_tests`) for it. No engine change.
+  base. Declare `schema = num(base, hi)` on each, so a test build reports a violating hold, and add the table-driven rule test (`e3_stats_tests`) for it. No engine change.
 * **Eager, not lazy.** The old cache rebuilds lazily on the first read after an invalidation; the stat engine settles *before the writer's next line*. Reads
   therefore stop paying the stale check and the `factor() -> get_factor() -> factors_stale()` chain (three procs per read, on the movement and `injure()` paths): the
   hot path becomes one var read. The price is moved to the writer: see G5 for why that is no worse than today.
@@ -371,24 +371,24 @@ Order is chosen so each wave is mergeable on its own, leaves master green, and r
 
 | wave | content | proves balance-neutrality by | deletes |
 |---|---|---|---|
-| **0 engine** | G1 `hold_table`/`release_table`, G2 `bounds`, G3 fast paths and `rec.by_stat`, 70+family `STAT` lines (no readers), `factor_oracle` (test-only), pin generator. New table-driven rule tests (bounds, MAX/MIN base, scaled MULT, stacks, table swap). | `dq_e3_stats_tests` and the new rule tests; the **pin** `snapshots/factors/` committed from the OLD fold before any wave-1 edit: for every source type with a table x scale in {0, 0.25, 0.5, 1} x stacks in {1, 2, 3}, and every species, its 70-vector | nothing |
-| **1 sources onto the store** | `refresh_factor_sources()` replaces `recompute_factors()`; `factor(id)` becomes `stat_value()` of the translated id (legacy call kept, honestly counted, never aliased); `granted_factors` stays; flat `body.factors`, `factors_stale`, dirty flag handling for factors deleted. Reagent bands and affliction bands stay as triggers. | oracle runs at the end of every test and on the staleness sample; pins reproduced within 1e-5; existing `dq_body_factor_*` (13 tests), `dq_body_effect_tests`, `dq_stabilisation_tests`, `dq_property_tests` | `body.factors`, `get_factor`, `factors_equal`, `factor_dep`, `derived_factors_recomputed`, `body_factor_notifications.dm` |
-| **2a consumers: movement and combat out** | `factor(BF_SLOWDOWN/HASTE/PENALTY_SCALE/ACCURACY/DISPERSION/ATTACK_SPEED/MELEE_DAMAGE/EVASION/ICON_SCALE_*)` become var reads; `species.baseline_factor` cache; `evasion` writers converted; `scale_mult_*` | `dq_body_factor_movement`, `dq_body_factor_consumers`, `dq_harm_mitigation` (hit chance), a new `dq_factor_hot_reads` that asserts every converted read equals the oracle for 20 random sources | those `factor()` call sites |
-| **2b combat in** | `incoming_*`, `armor_*`, `disable_duration`, `healing_received`, `endurance_*`, `emp_shift`, `explosion_shift`, `siemens`, exposures | `dq_harm_mitigation`, `dq_body_factor_energy_shield`, `dq_surgery_tests`, injury trace snapshot (`Trace Injury Mitigation` output pinned per species) | |
-| **2c physiology, vitals, stasis** | the oxygen-transport chain, `heart_rate`, `bp_*`, `temperature`, `o2_sat`, `resp_rate`, `pulse_*`, `stasis`; the `on_change` group replaces `factors_equal` invalidation (optionally narrowed, D8) | `dq_physiology_tests`, `dq_vital_systems_tests`, `dq_medical_*` suites, a physiology vector pin per scenario (arrest, choking, CO, cyanide) | `factors_equal` remainder |
-| **2d medicine, organs, senses** | `analgesia pain sedation antimicrobial withdrawal hepatotoxicity stabilization neural_repair bleeding blood_regen progression antiemetic allergy darksight sight_flags pain_immunity motor_control` ... ; delete `factor()`; `legacy_forms` hard-bans `factor(` and `BF_` outside the compatibility table | `dq_medical_*`, `dq_stabilisation`, `dq_medpod_*`, withdrawal and liver tests; full `BF_` ratchet reaches only the data tables | `/mob/living/factor()`, `invalidate_factors()` callers except the refresh entry |
+| **0 engine** | G1 `hold_table`/`release_table`, G2 `bounds`, G3 fast paths and `rec.by_stat`, 70+family `STAT` lines (no readers), `factor_oracle` (test-only), pin generator. New table-driven rule tests (bounds, MAX/MIN base, scaled MULT, stacks, table swap). | `e3_stats_tests` and the new rule tests; the **pin** `snapshots/factors/` committed from the OLD fold before any wave-1 edit: for every source type with a table x scale in {0, 0.25, 0.5, 1} x stacks in {1, 2, 3}, and every species, its 70-vector | nothing |
+| **1 sources onto the store** | `refresh_factor_sources()` replaces `recompute_factors()`; `factor(id)` becomes `stat_value()` of the translated id (legacy call kept, honestly counted, never aliased); `granted_factors` stays; flat `body.factors`, `factors_stale`, dirty flag handling for factors deleted. Reagent bands and affliction bands stay as triggers. | oracle runs at the end of every test and on the staleness sample; pins reproduced within 1e-5; existing `body_factor_*` (13 tests), `body_effect_tests`, `stabilisation_tests`, `property_tests` | `body.factors`, `get_factor`, `factors_equal`, `factor_dep`, `derived_factors_recomputed`, `body_factor_notifications.dm` |
+| **2a consumers: movement and combat out** | `factor(BF_SLOWDOWN/HASTE/PENALTY_SCALE/ACCURACY/DISPERSION/ATTACK_SPEED/MELEE_DAMAGE/EVASION/ICON_SCALE_*)` become var reads; `species.baseline_factor` cache; `evasion` writers converted; `scale_mult_*` | `body_factor_movement`, `body_factor_consumers`, `harm_mitigation` (hit chance), a new `factor_hot_reads` that asserts every converted read equals the oracle for 20 random sources | those `factor()` call sites |
+| **2b combat in** | `incoming_*`, `armor_*`, `disable_duration`, `healing_received`, `endurance_*`, `emp_shift`, `explosion_shift`, `siemens`, exposures | `harm_mitigation`, `body_factor_energy_shield`, `surgery_tests`, injury trace snapshot (`Trace Injury Mitigation` output pinned per species) | |
+| **2c physiology, vitals, stasis** | the oxygen-transport chain, `heart_rate`, `bp_*`, `temperature`, `o2_sat`, `resp_rate`, `pulse_*`, `stasis`; the `on_change` group replaces `factors_equal` invalidation (optionally narrowed, D8) | `physiology_tests`, `vital_systems_tests`, `medical_*` suites, a physiology vector pin per scenario (arrest, choking, CO, cyanide) | `factors_equal` remainder |
+| **2d medicine, organs, senses** | `analgesia pain sedation antimicrobial withdrawal hepatotoxicity stabilization neural_repair bleeding blood_regen progression antiemetic allergy darksight sight_flags pain_immunity motor_control` ... ; delete `factor()`; `legacy_forms` hard-bans `factor(` and `BF_` outside the compatibility table | `medical_*`, `stabilisation`, `medpod_*`, withdrawal and liver tests; full `BF_` ratchet reaches only the data tables | `/mob/living/factor()`, `invalidate_factors()` callers except the refresh entry |
 | **3 content to declarations (blocked on `CAPABILITIES`)** | species, traits, modifiers, forms, items, reagents, afflictions declare `contributes(STAT_X, ...)`; `BF_` keys become `STAT_` keys; `granted_factors`, `body_effect_factors`, per-type stack counter, `refresh_factor_sources()` go; `severity_band`/`dose_band` become tracked reads | the pin again, plus an `intended_changes.md` entry for the within-band refresh change | the rest of `factors.dm` |
 
 Wave 3 is listed for completeness; nothing in it can be written until the one-block `CAPABILITIES` form exists on master. Waves 0 to 2 use only forms already on master.
 
 ### 4.3 Test and pin inventory
 
-Existing tests that already exercise factors and are the safety net: `dq_body_factor_tests.dm` (combine math, lazy storage, modifier recompute, affliction bands and stages,
-reagent dose, worn equipment, species baseline, consumers, movement, healing and blocks, energy shield, book text), `dq_body_effect_tests`, `dq_stabilisation_tests`, `dq_medical_*`
-(`p1`, `k_a`, `k_b`, `med7_expo`), `dq_physiology_tests`, `dq_vital_systems_tests`, `dq_surgery_tests`, `dq_harm_mitigation_tests`, `dq_property_tests`, `dx_deps_tests`.
-New (named, none written yet): `dq_factor_oracle_parity`, `dq_factor_table_pin` (the committed vector pin), `dq_factor_species_pin` (every species), `dq_factor_reagent_sweep` (every reagent with a table at 0.25x, 1x, 2x, 4x dose),
-`dq_factor_affliction_sweep` (every afflicted type at severity 10..100 and every stage), `dq_factor_effect_sweep` (every body effect and modifier, stacks 1..3), `dq_stat_hold_table` (G1 semantics: swap, scale, stacks,
-release, refresh no-op), `dq_stat_bounds`, `dq_stat_fast_paths` (fast path equals general path for every rule). All run with `bash tools/dq_focused_test.sh`; none needs the full suite.
+Existing tests that already exercise factors and are the safety net: `body_factor_tests.dm` (combine math, lazy storage, modifier recompute, affliction bands and stages,
+reagent dose, worn equipment, species baseline, consumers, movement, healing and blocks, energy shield, book text), `body_effect_tests`, `stabilisation_tests`, `medical_*`
+(`p1`, `k_a`, `k_b`, `med7_expo`), `physiology_tests`, `vital_systems_tests`, `surgery_tests`, `harm_mitigation_tests`, `property_tests`, `dx_deps_tests`.
+New (named, none written yet): `factor_oracle_parity`, `factor_table_pin` (the committed vector pin), `factor_species_pin` (every species), `factor_reagent_sweep` (every reagent with a table at 0.25x, 1x, 2x, 4x dose),
+`factor_affliction_sweep` (every afflicted type at severity 10..100 and every stage), `factor_effect_sweep` (every body effect and modifier, stacks 1..3), `stat_hold_table` (G1 semantics: swap, scale, stacks,
+release, refresh no-op), `stat_bounds`, `stat_fast_paths` (fast path equals general path for every rule). All run with `bash tools/focused_test.sh`; none needs the full suite.
 
 ## 5. Decisions
 
@@ -424,7 +424,7 @@ within-band change in `intended_changes.md`. The alternative, per-source trigger
 outputs because physiology derives from its declared reads.
 
 **D9. Delete dead factors.** **[approved 2026-10-16]** `ARRHYTHMIA_RISK`, `VISION` (one test reference), `HEARING`, and `SEDATION` (read, never written; keep only if a planned source exists). `INCOMING_NEURAL` is declared with 0 table entries but is a real category.
-Recommendation: delete `arrhythmia_risk`, `vision`, `hearing`; keep `sedation`, `incoming_neural`; fix the `dq_body_factor_book_text` test accordingly. This is dead code, not a behaviour change.
+Recommendation: delete `arrhythmia_risk`, `vision`, `hearing`; keep `sedation`, `incoming_neural`; fix the `body_factor_book_text` test accordingly. This is dead code, not a behaviour change.
 
 **D10. Hard ban.** **[approved 2026-10-16]** Recommendation: when wave 2d lands, add `factor(`, `BF_*` outside the compatibility translation table to the `legacy_forms` banned list with an empty baseline, per AGENTS.md section 3b ("the commit that lands a replacement adds its ban and converts the callers").
 
@@ -434,7 +434,7 @@ Recommendation: delete `arrhythmia_risk`, `vision`, `hearing`; keep `sedation`, 
 * `invalidate_factors()` call sites to route through `refresh_factor_sources()`: `affliction.dm:192,214,436`, `trauma.dm:169`, `body.dm:152,166`, `body_effects.dm:199,207,289,342,368,382`, `stasis.dm:171`,
   `human.dm:1425`, `species.dm:931`, `station.dm:666`, `event.dm:210`, `trait.dm:56,111`, `protean/forms.dm:79,87,114`, `slots.dm:364,458`, `attach.dm:218,261`.
 * `/mob/living`'s one `CAPABILITIES` block is in protected-AI code; use the library entry proc pattern from `proposals/mob_living_root.md` option B for the `on_change` group.
-* Per project policy: no benchmarks and no full suite during this work; run only the tests named per wave with `tools/dq_focused_test.sh`.
+* Per project policy: no benchmarks and no full suite during this work; run only the tests named per wave with `tools/focused_test.sh`.
 
 ## 7. Implementation notes (waves 0 to 2, 2026-10-16)
 
@@ -457,11 +457,11 @@ What was built, and where it departs from the text above. Wave 3 is not started.
   `invalidate_factors()` (`headset/event.equipped()`).
 * **D10.** `BF_*`, `factor(`, and the old fold's names are hard-banned (`legacy_forms`, empty baseline); `legacy_forms` gained prefix names (`BF_*`). The
   compatibility table existed through waves 1 to 2c (`code/modules/body/factor_compat.dm`); 2d renamed every table key `BF_X` to `STAT_X` and deleted it.
-* **The oracle stays.** `dq_factor_oracle.dm` is the old fold over the stat ids (its own accumulate and clamp), used by the end-of-test audit, the parity test, the
+* **The oracle stays.** `factor_oracle.dm` is the old fold over the stat ids (its own accumulate and clamp), used by the end-of-test audit, the parity test, the
   random-source test and the table pin. It is test code; deleting it is a choice for wave 3, when the tables become declarations.
 * **Behaviour that differs** is listed in `doc/rewrite/intended_changes.md` (when a factor settles; `tissue_hypoxia` follows its severity).
-* **Pre-existing failures** the runs showed on the base commit too (not caused by this work): `dq_body_pin/liver_toxin_overload`,
-  `dq_medical_trial_deferred_availability` (order dependent), `dq_mob_init_forms_bodies`, `dq_medpod/sleeper_injects` (a purity violation: a requirement
+* **Pre-existing failures** the runs showed on the base commit too (not caused by this work): `body_pin/liver_toxin_overload`,
+  `medical_trial_deferred_availability` (order dependent), `mob_init_forms_bodies`, `medpod/sleeper_injects` (a purity violation: a requirement
   reads `vitality()` while the vitals are dirty).
 
 ### 7.1 Boundary audit (D4)
@@ -514,7 +514,7 @@ Families converted so far, and how each source type carries its entry:
 * **Reagents**: each reagent in a body that can change a factor has a `/datum/reagent_dose` the body owns under the reagent id (`reagent_doses`, `sync_reagent_doses()`). It
   reads its volume through `body` from `reagent_volumes` (a one-hop read of a tracked list, so the tables follow the dose before the writer's next line), and carries six
   entries: the reagent's own table (gated by `acts_on_body()`), the humanoid species' analgesic share (`strength_table()`), and the patient-side parts of
-  `special_table(part, ...)` (allergy, blood, intoxication, hepatotoxicity). The dose bands (`DQ_CHEM_FACTOR_BAND`, `reagent_factor_bands`) are gone: no quantisation.
+  `special_table(part, ...)` (allergy, blood, intoxication, hepatotoxicity). The dose bands (`CHEM_FACTOR_BAND`, `reagent_factor_bands`) are gone: no quantisation.
   `refresh_reagent_volumes()` announces the in-place refill of `reagent_volumes` by hand (`collect_reagent_volumes()` reuses the list, which the setter would see as no change).
 * **Plans**: the species baseline, the tables traits granted it, the NO_PAIN grant, the form and each worn item are `/datum/factor_source` records the body owns under a key
   (`factor_sources`): `factors(nameof(table), to = nameof(holder))`, the table being what the body read at the trigger. `sync_species_factors()` (species set, trait grant or

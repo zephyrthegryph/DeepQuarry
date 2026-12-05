@@ -216,7 +216,7 @@ ${latest.failures.length ? `<p class="bad">Failures: ${latest.failures.map(escap
 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeepQuarry Benchmarks</title>
+<title>FluffStation Benchmarks</title>
 <style>
 :root { --bg:#fbfbfa; --fg:#1d1d1b; --muted:#6b6b66; --line:#dddcd6; --accent:#2f6fb0; --bad:#b3261e; --good:#1e7a3c; --card:#ffffff; }
 @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#e8e7e2; --muted:#9a9990; --line:#34332f; --accent:#7fb2e5; --bad:#f2847a; --good:#7ccf93; --card:#1f1f1d; } }
@@ -238,7 +238,7 @@ svg.timeline .phase { stroke:var(--muted); stroke-dasharray:3 3; } svg.timeline 
 code { font-size:13px; }
 details pre { max-height:400px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
 </style></head><body><main>
-<h1>DeepQuarry benchmarks</h1>
+<h1>FluffStation benchmarks</h1>
 <p class="muted">Generated ${escape(new Date().toISOString())} from ${benchRuns.length} benchmark run(s) and ${testRuns.length} test run(s) in <code>data/</code>. Regenerate with <code>tools/build/build.sh bench-report</code>.</p>
 ${sections.join('\n')}
 </main></body></html>

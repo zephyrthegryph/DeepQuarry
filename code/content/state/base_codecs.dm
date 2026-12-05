@@ -10,12 +10,6 @@
 		"artifact_master" = /datum/state_codec/pinned,
 	)
 
-/// Integrity starts at max_integrity (set by Initialize()), so it is only state once it differs.
-/atom/state_exclude()
-	. = ..()
-	if(atom_integrity == max_integrity)
-		. += "atom_integrity"
-
 // constraint_overrides holds immutable native acceptance plans shared by
 // declaration, not children owned by this item. Excluding these runtime plans
 // keeps a refitted suit or exact-fit box serializable under the existing policy.
@@ -26,7 +20,7 @@
 // Variants (code/datums/variants/): a variant's own vars are left out of the
 // delta, and restored by applying the variant before the delta is written.
 /obj/item/state_variant_baseline()
-	return dq_variant_vars(type, variant)
+	return variant_vars(type, variant)
 
 /obj/item/state_pre_apply(list/vars, flags)
 	..()
@@ -34,10 +28,6 @@
 		return
 	set_variant(vars["variant"])
 	apply_variant()
-
-// Generated in Initialize(), so a sampled pristine instance can't stand in for another's.
-/obj/item/clothing/head/fishing/state_nondeterministic_list_vars()
-	return ..() + list("item_state_slots")
 
 /obj/machinery/state_codecs()
 	return ..() + list(
@@ -56,7 +46,7 @@
 		return
 	if(alt_appearances_owned || alt_appearances_viewing)
 		return "has alternate appearances, which cannot be serialized"
-	if(sparse_has(src, observer_listeners))
+	if((!isnull(STATE_PEEK(src, atom_misc, observer_listeners))))
 		return "has observer-event listeners, which cannot be serialized"
 
 /atom/movable/state_refusal()
@@ -65,7 +55,7 @@
 		return
 	if(recursive_move)
 		return "has a recursive move relay, which cannot be serialized"
-	if(dq_movable_state_set(src))
+	if(movable_state_set(src))
 		return "has live movement state (sparse movable vars), which cannot be serialized"
 
 /// Owned children with live wiring pin their holder (/datum/state_codec/pinned).

@@ -5,7 +5,7 @@
 	icon_state = "qpad"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/quantumpad
+	circuit = VARIANT(/obj/item/circuitboard/quantumpad)
 	var/teleport_cooldown = 400 //30 seconds base due to base parts
 	var/teleport_speed = 50
 	COOLDOWN_DECLARE(teleport_cooldown_until) //to handle the cooldown
@@ -255,11 +255,6 @@ CAPABILITIES(/obj/item/quantum_pad_booster)
 
 	teleporting = 0
 	COOLDOWN_START(src, teleport_cooldown_until, teleport_cooldown)
-	/* CHOMP remove
-	sparks()
-	linked_pad.sparks()
-	*/
-
 	flick("qpad-beam-out", src)
 	flick("qpad-beam-in", linked_pad())
 

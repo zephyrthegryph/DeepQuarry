@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"max_length": 120,
+	"message": "Rename the bag.",
+	"multiline": false,
+	"placeholder": "A rather long existing description of the item that already runs past one line",
+	"title": "Rename",
+	"spellcheck": true,
+	"timeout": 60
+}

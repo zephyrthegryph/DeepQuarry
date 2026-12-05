@@ -26,7 +26,7 @@
 	var/obj/item/reagent_containers/glass/reagent_glass = null //Can be set to draw from this for reagents.
 	var/injection_amount = 15 //How much reagent do we inject at a time?
 	/// Treat when automated triage reports a demand at least this urgent
-	/// (_dq_band_rank: 1 minor .. 4 critical).
+	/// (_band_rank: 1 minor .. 4 critical).
 	var/min_urgency = 1
 	var/use_beaker = 0 //Use reagents in beaker instead of default treatment agents.
 	var/treatment_emag = REAGENT_ID_TOXIN
@@ -183,24 +183,22 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 	if(SScontracts)
 		emit_contract_event(CONTRACT_EVENT_AUTOMATION_TASK_COMPLETED, list(
 			"department" = DEPARTMENT_SYNTHETIC,
-			"bot_id" = ref_token(src),
+			"bot_id" = handle_of(src),
 			"task_kind" = "medical_assistance",
 			"target_id" = SScontracts.subject_identity(H)?.id,
 			"successful" = TRUE,
 			"work_units" = injection_amount,
 			"detail" = "[src] completed an autonomous treatment for [H].",
-		), "automation:[ref_token(src)]:medical:[ref_token(H)]:[world.time]", src, null, H)
+		), "automation:[handle_text(handle_of(src))]:medical:[handle_text(handle_of(H))]:[world.time]", src, null, H)
 
 /// The kit skin it was built from shows over the sprite.
 /mob/living/bot/medbot/draw(datum/look/look)
 	..()
-	look.overlay("medskin_[skin]", when = !!skin)
-
-/mob/living/bot/medbot/update_icons()
 	if(bot_busy())
-		set_icon_state("medibots")
+		look.state("medibots")
 	else
-		set_icon_state("medibot[on]")
+		look.state("medibot[on]")
+	look.overlay("medskin_[skin]", when = !!skin)
 
 
 MSG_DEF(medbot/tipping, span_warning("You begin tipping over %T%..."), span_danger("%U% begins tipping over %T%."))
@@ -240,6 +238,7 @@ MSG_DEF_SELF(medbot/has_beaker, "there is already a beaker inside")
 // The hand ops above open the controls (or tip the bot), so the window's own open op answers the menu and a remote user only.
 CAPABILITIES(/mob/living/bot/medbot)
 	interface("Medbot", input = menu())
+	ui_shape(on = bool(), open = bool(), locked = bool(), beaker = bool(), beaker_total = num(), beaker_max = num(), min_urgency = nullable(num()), urgency_bands = list_of(schema_text()), injection_amount_min = num(), injection_amount = nullable(num()), injection_amount_max = num(), use_beaker = nullable(bool()), declare_treatment = nullable(bool()), vocal = nullable(bool()))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("adj_urgency", ui_act("adj_urgency", arg("val", num())), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_adj_urgency)))
 	op("adj_inject", ui_act("adj_inject", arg("val", num(MEDBOT_MIN_INJECTION, MEDBOT_MAX_INJECTION))), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_adj_inject)))
@@ -262,11 +261,9 @@ CAPABILITIES(/mob/living/bot/medbot)
 	data["on"] = on
 	data["open"] = open
 	data["locked"] = locked
-	data["beaker"] = FALSE
-	if(reagent_glass)
-		data["beaker"] = TRUE
-		data["beaker_total"] = reagent_glass.reagents.total_volume
-		data["beaker_max"] = reagent_glass.reagents.maximum_volume
+	data["beaker"] = !!reagent_glass
+	data["beaker_total"] = reagent_glass ? reagent_glass.reagents.total_volume : 0
+	data["beaker_max"] = reagent_glass ? reagent_glass.reagents.maximum_volume : 0
 	data["min_urgency"] = null
 	data["urgency_bands"] = list(DIAG_BAND_MINOR, DIAG_BAND_MODERATE, DIAG_BAND_SEVERE, DIAG_BAND_CRITICAL)
 	data["injection_amount_min"] = MEDBOT_MIN_INJECTION
@@ -348,7 +345,6 @@ CAPABILITIES(/mob/living/bot/medbot)
 		bot_stop_work()
 		emagged = 1
 		set_on(1)
-		update_icons()
 		. = 1
 	rel_add(src, nameof(ignore_list), user)
 
@@ -461,7 +457,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 	if(H.stat == DEAD) // He's dead, Jim
 		return 0
 
-	if(sparse_get_or(H, suiciding, 0))
+	if(STATE_GET(H, mob_misc, suiciding))
 		return 0
 
 	if(emagged)

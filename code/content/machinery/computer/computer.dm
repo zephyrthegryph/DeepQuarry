@@ -12,7 +12,6 @@
 	var/light_range_on = 2
 	var/light_power_on = 1
 
-	integrity_failure = 0.5
 
 MSG_DEF(computer/gripper_use, "You use the gripper's tool with %T%.", "")
 MSG_DEF_SELF(computer/gripper_empty, "The gripper is not holding anything.")
@@ -22,6 +21,7 @@ MSG_DEF_SELF(computer/gripper_empty, "The gripper is not holding anything.")
 // (one time in five over severity), a blob hits it as a medium blast, a screwdriver disconnects the monitor into a frame with its board (a
 // broken one drops its glass), and any other item is the hand's use of it.
 CAPABILITIES(/obj/machinery/computer)
+	configure(atom_rules(integrity_failure = 0.5))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE, unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_KEYBOARD))
 	configure(uses_power(idle = 300, active = 300))
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/computer)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(computer_emp)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(computer_blob))))
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(screen_sound)))
-	op("disconnect", tool(TOOL_SCREWDRIVER), when(nameof(circuit)), wait(2 SECONDS), then(PROC_REF(disconnected)))
+	op("disconnect", tool(TOOL_SCREWDRIVER), when(TYPE_PROC_REF(/obj/machinery, holds_board)), wait(2 SECONDS), then(PROC_REF(disconnected)))
 	op("use_gripper", item(/obj/item/gripper), needs(req(PROC_REF(gripper_holds))), says(MSG(computer/gripper_use)), then(PROC_REF(gripper_used)))
 	op("use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), then(PROC_REF(used_as_hand)))
 

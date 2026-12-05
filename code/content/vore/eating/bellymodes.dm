@@ -79,7 +79,7 @@
 /////////////////////////// Make any noise ///////////////////////////
 	if(digestion_noise_chance && prob(digestion_noise_chance))
 		for(var/mob/M in contents)
-			if(M && M.check_sound_preference(/datum/preference/toggle/digestion_noises))
+			if(M && TRUE)
 				SEND_SOUND(M, prey_digest)
 		play_sound = pred_digest
 
@@ -142,13 +142,13 @@
 	if(!transfer_bellies)
 		return
 	for(var/atom/movable/M in contents)
-		if(!M || !sparse_get_or(M, autotransferable, TRUE))
+		if(!M || !STATE_PEEK(M, movable_misc, autotransferable))
 			continue
 		// If the prey can't pass the filter of at least one transfer location, skip it
 		if(ismob(M) && !(autotransfer_filter(M, autotransfer_secondary_whitelist, autotransfer_secondary_blacklist) || autotransfer_filter(M, autotransfer_whitelist, autotransfer_blacklist))) continue
 		if(isitem(M) && !(autotransfer_filter(M, autotransfer_secondary_whitelist_items, autotransfer_secondary_blacklist_items) || autotransfer_filter(M, autotransfer_whitelist_items, autotransfer_blacklist_items))) continue
-		dq_set_belly_cycles(M, dq_get_belly_cycles(M) + 1)
-		if(dq_get_belly_cycles(M) < autotransferwait / 60)
+		assign_belly_cycles(M, get_belly_cycles(M) + 1)
+		if(get_belly_cycles(M) < autotransferwait / 60)
 			continue
 		autotransferables += M
 	if(LAZYLEN(autotransferables) >= autotransfer_min_amount)
@@ -164,8 +164,6 @@
 /// Play a digestion sound to hearers outside the belly who allow it.
 /obj/belly/proc/play_external_belly_sound(sound/play_sound)
 	for(var/mob/M in hearers(VORE_SOUND_RANGE, get_turf(owner))) //so we don't fill the whole room with the sound effect
-		if(!M.check_sound_preference(/datum/preference/toggle/digestion_noises))
-			continue
 		if(isturf(M.loc) || (M.loc != src)) //to avoid people on the inside getting the outside sounds and their direct sounds + built in sound pref check
 			M.playsound_local(get_turf(owner), play_sound, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq)
 
@@ -209,11 +207,11 @@
 				L.status_at_least(STAT_WEAKENED, 5)
 
 			//Thickbelly flag
-			if((mode_flags & DM_FLAG_THICKBELLY) && !sparse_get_or(L, muffled, FALSE))
-				sparse_set_or(L, muffled, TRUE, FALSE)
+			if((mode_flags & DM_FLAG_THICKBELLY) && !STATE_GET(L, mob_misc, muffled))
+				STATE_SET(L, mob_misc, muffled, TRUE)
 			//Fix muffled sometimes being sticky.
-			else if(!(mode_flags & DM_FLAG_THICKBELLY) && sparse_get_or(L, muffled, FALSE))
-				sparse_set_or(L, muffled, FALSE, FALSE)
+			else if(!(mode_flags & DM_FLAG_THICKBELLY) && STATE_GET(L, mob_misc, muffled))
+				STATE_SET(L, mob_misc, muffled, FALSE)
 
 			//Force psay
 			if((mode_flags & DM_FLAG_FORCEPSAY) && !mob_rules_of(L).forced_psay && L.absorbed)
@@ -282,18 +280,14 @@
 /obj/belly/proc/prey_loop()
 	for(var/mob/living/M in belly_surrounding) //contents changed to belly_surrounding to loop sound for indirect viewers too
 		//We don't bother executing any other code if the prey doesn't want to hear the noises.
-		if(!M.check_sound_preference(/datum/preference/toggle/digestion_noises))
-			M.stop_sound_channel(CHANNEL_PREYLOOP) // sanity just in case, because byond is whack and you can't trust it
-			continue
-
 		// We don't want the sounds to overlap, but we do want them to steadily replay.
 		// We also don't want the sounds to play if the pred hasn't marked this belly as fleshy, or doesn't
 		// have the right sounds to play.
-		if(is_wet && wet_loop && (cooldown_ready(M, next_preyloop))) //Removed isbelly(M.loc) as some viewers might be indirectly in the belly
+		if(is_wet && wet_loop && (COOLDOWN_FINISHED(cooldowns_view(M), next_preyloop))) //Removed isbelly(M.loc) as some viewers might be indirectly in the belly
 			M.stop_sound_channel(CHANNEL_PREYLOOP)
 			var/sound/preyloop = sound('sound/vore/sunesound/prey/loop.ogg')
 			M.playsound_local(get_turf(src), preyloop, 80, 0, channel = CHANNEL_PREYLOOP, frequency = noise_freq)
-			cooldown_start(M, next_preyloop, 52 SECONDS)
+			STATE_SET(M, cooldowns, next_preyloop, world.time + (52 SECONDS))
 
 /obj/belly/proc/handle_digesting_item(obj/item/I, touchable_amount, delta_factor = 1)
 	var/did_an_item = FALSE
@@ -319,8 +313,8 @@
 
 /obj/belly/proc/handle_digestion_death(mob/living/M, instant = FALSE)
 	if(!instant && slow_digestion) // Gradual corpse digestion
-		if(!sparse_get_or(M, digestion_in_progress, FALSE))
-			sparse_set(M, digestion_in_progress, TRUE)
+		if(!STATE_GET(M, vore_fx, digestion_in_progress))
+			STATE_SET(M, vore_fx, digestion_in_progress, TRUE)
 			if(M.vore_digestion_load() < M.get_endurance() + (ishuman(M) ? 136 : 36))
 				to_chat(M, span_vnotice("(Your predator has enabled gradual body digestion. Stick around for a second round of churning to reach the true finisher.)"))
 		// Corpse is finished once its accumulated injury load reaches twice its endurance (simplemobs etc).
@@ -341,12 +335,12 @@
 									break
 							continue
 						if(vitals_only)
-							sparse_set(M, digestion_in_progress, FALSE)
+							STATE_SET(M, vore_fx, digestion_in_progress, FALSE)
 					else
-						sparse_set(M, digestion_in_progress, FALSE)
+						STATE_SET(M, vore_fx, digestion_in_progress, FALSE)
 			else
-				sparse_set(M, digestion_in_progress, FALSE)
-		if(sparse_get_or(M, digestion_in_progress, FALSE))
+				STATE_SET(M, vore_fx, digestion_in_progress, FALSE)
+		if(STATE_GET(M, vore_fx, digestion_in_progress))
 			return
 	var/digest_alert_owner = span_vnotice(belly_format_string(digest_messages_owner, M))
 	var/digest_alert_prey = span_vnotice(belly_format_string(digest_messages_prey, M))
@@ -361,7 +355,7 @@
 	if(M.ckey)
 		GLOB.prey_digested_roundstat++
 
-	sparse_set(owner, churn_count, sparse_get_or(owner, churn_count, 0) + 1)
+	STATE_SET(owner, living_misc, churn_count, STATE_GET(owner, living_misc, churn_count) + 1)
 	owner.handle_special_unlocks()
 
 	var/personal_nutrition_modifier = M.get_digestion_nutrition_modifier()
@@ -395,9 +389,9 @@
 			if(L.status_units(STAT_TIREDNESS) <= 93)
 				L.status_set(STAT_TIREDNESS, (L.status_units(STAT_TIREDNESS) + 6 * delta_factor))
 		if(drainmode == DR_WEIGHT && ishuman(L)) //Slowly drain your prey's weight and add it to your own
-			if(sparse_get_or(L, weight, DEFAULT_MOB_WEIGHT) > 70)
-				sparse_set_or(L, weight, sparse_get_or(L, weight, DEFAULT_MOB_WEIGHT) - ((0.01 * sparse_get_or(L, weight_loss, 0.5) * delta_factor)), DEFAULT_MOB_WEIGHT)
-				sparse_set_or(owner, weight, sparse_get_or(owner, weight, DEFAULT_MOB_WEIGHT) + ((0.01 * sparse_get_or(L, weight_loss, 0.5) * delta_factor)), DEFAULT_MOB_WEIGHT) //intentionally dependant on the prey's weight loss ratio rather than the preds weight gain to keep them in pace with one another.
+			if(STATE_GET(L, bodyweight, weight) > 70)
+				STATE_SET(L, bodyweight, weight, STATE_GET(L, bodyweight, weight) - ((0.01 * STATE_GET(L, bodyweight, weight_loss) * delta_factor)))
+				STATE_SET(owner, bodyweight, weight, STATE_GET(owner, bodyweight, weight) + ((0.01 * STATE_GET(L, bodyweight, weight_loss) * delta_factor))) //intentionally dependant on the prey's weight loss ratio rather than the preds weight gain to keep them in pace with one another.
 	if(nutrition_of(L) >= 100)
 		// Multiplicative drain: prey loses 5% of nutrition per baseline tick. Convert
 		// to a per-tick rate raised to delta_factor so a faster subsystem drains the

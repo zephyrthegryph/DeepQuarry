@@ -31,7 +31,7 @@ Candidate next landing: **118 rows**, **60 files**. The three machinery.dm remot
 - `/obj/machinery/door/blast` and `/door/firedoor` have independent same-named wielded_if_axe/pry_free helpers and different MSG namespaces. Keep both families exact.
 - Three eye_switch_allowed methods in glasses/hud.dm belong to three distinct eyepatch types. RIG *_holds/refusal adapters live in rig.dm; their underlying helpers live in rig_verbs.dm.
 - Syndicate beacon topic_usable refers to /obj in objects/objs.dm and overlaps the coordinator's interaction-boundary work. Either use the existing final req_topic_ok with identical topic-gate semantics or coordinate the shared callback conversion; do not quietly mutate the shared API.
-- `dq_actor_can_act_holds/refusal` in drill/filter is shared legacy actor logic. Compare actual actor restrictions against req_capable before replacing; preserve text or keep a direct null/reason helper if stronger restrictions remain.
+- `actor_can_act_holds/refusal` in drill/filter is shared legacy actor logic. Compare actual actor restrictions against req_capable before replacing; preserve text or keep a direct null/reason helper if stronger restrictions remain.
 - Scope counts exclude new small-form/rules and ratchet framework work. These candidates do not authorize broad rewrites of their neighbors.
 
 ## File and callback inventory
@@ -84,7 +84,7 @@ Candidate next landing: **118 rows**, **60 files**. The three machinery.dm remot
 | code/modules/food/kitchen/cooking_machines/container.dm | 1 | `has_room` |
 | code/modules/food/kitchen/smartfridge/smartfridge.dm | 2 | `is_powered_for_stocking_holds`, `ui_gate` |
 | code/modules/materials/engineering/material_machines.dm | 3 | `can_eject_contents_holds`, `can_load_stock_holds`, `can_use_furnace_holds` |
-| code/modules/mining/drilling/drill.dm | 2 | `can_work_on_holds`, `dq_actor_can_act_holds` |
+| code/modules/mining/drilling/drill.dm | 2 | `can_work_on_holds`, `actor_can_act_holds` |
 | code/modules/mining/machinery/machine_processing.dm | 1 | `lets_in_holds` |
 | code/modules/mining/mine_items.dm | 2 | `can_plant_holds` |
 | code/modules/mining/mine_turfs.dm | 1 | `actor_dexterous_holds` |
@@ -94,7 +94,7 @@ Candidate next landing: **118 rows**, **60 files**. The three machinery.dm remot
 | code/content/reagents/machinery/pump.dm | 1 | `battery_panel_open`, `no_cell` |
 | code/modules/reagents/reagent_containers/glass.dm | 1 | `/obj/item/reagent_containers, blood_test_fits` |
 | code/modules/reagents/reagent_containers/syringes.dm | 1 | `may_stab` |
-| code/modules/refinery/core/industrial_reagent_filter.dm | 2 | `dq_actor_can_act_holds` |
+| code/modules/refinery/core/industrial_reagent_filter.dm | 2 | `actor_can_act_holds` |
 | code/modules/refinery/core/industrial_reagent_grinder.dm | 1 | `has_room_holds` |
 | code/modules/research/anomaly/anomaly_core.dm | 1 | `releaser_fresh` |
 | code/modules/research/tg/machinery/destructive_analyzer.dm | 2 | `idle` |

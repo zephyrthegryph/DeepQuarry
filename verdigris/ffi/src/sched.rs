@@ -14,6 +14,7 @@
 // macro's own expansion, which an item-level allow does not reach.
 #![allow(clippy::too_many_arguments)]
 
+use crate::held::HeldRead;
 use byondapi::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::channel::{ChannelId, ChannelInfo, Quantity};
@@ -26,9 +27,10 @@ use vg_core::vg;
 use vg_core::watch::{Cmp, Cond, Edge, Level};
 use vg_core::world::{Subscription, World};
 
+use crate::arg::{num, whole};
 use crate::entity::{decode, entity_value};
 use crate::registry;
-use crate::world::{list, num, whole, with_world};
+use crate::world::{list, with_world};
 
 /// Numbers per wake returned by `vg_world_step`:
 /// `subscriber, lane, reason, source, source_kind`.
@@ -87,7 +89,11 @@ fn cmp(v: &ByondValue) -> Result<Cmp> {
     match whole(v, "cmp")? {
         0 => Ok(Cmp::Above),
         1 => Ok(Cmp::Below),
-        c => Err(eyre!("bad comparison {c} (0 above, 1 below)")),
+        2 => Ok(Cmp::AboveStrict),
+        3 => Ok(Cmp::BelowStrict),
+        c => Err(eyre!(
+            "bad comparison {c} (0 above, 1 below, 2 above strictly, 3 below strictly)"
+        )),
     }
 }
 
@@ -100,11 +106,6 @@ fn cell_arg(v: &ByondValue) -> Result<u32> {
     }
 }
 
-/// The cell of band `i`: the one shared cell, or that band's own. `cells` is empty when one is shared, so it must not be indexed then.
-fn band_cell(single: Option<u32>, cells: &[u32], i: usize) -> u32 {
-    single.unwrap_or_else(|| cells[i])
-}
-
 fn token(e: EntityId) -> ByondValue {
     ByondValue::from(entity_value(e))
 }
@@ -113,7 +114,7 @@ fn yes(b: bool) -> ByondValue {
     ByondValue::from(if b { 1.0f32 } else { 0.0 })
 }
 
-fn channels(code: u32) -> Result<Vec<ChannelInfo>> {
+pub(crate) fn channels(code: u32) -> Result<Vec<ChannelInfo>> {
     registry::with_domain(world_kind_domain(code), |d| d.channels())
         .ok_or_else(|| eyre!("code {code} has no watch port"))
 }
@@ -148,6 +149,11 @@ fn level(
         hysteresis: hysteresis(h)?,
         edge: if both { Edge::Both } else { Edge::Enter },
     })
+}
+
+/// Removes a watch the sense table registered under the hub (no scheduler subscription stands behind it).
+pub(crate) fn hub_unwatch(code: u32, port: u8, id: vg_core::outbox::WatchId) {
+    registry::with_domain(world_kind_domain(code), |d| d.unwatch(port, id));
 }
 
 fn unwatch(what: Subscription) {
@@ -212,6 +218,8 @@ pub(crate) fn step(
             .counter(&format!("frame.us.sched_domain_{id}"))
             .add(at.elapsed().as_micros() as u64);
     });
+    // The sense sets' wakes stay here: DM hears their crossings as band records (`crate::sense`), not as lane wakes.
+    watch_wakes.retain(|wk| wk.subscriber != crate::sense::SENSE_HUB);
     let owners = watch_wakes
         .iter()
         .map(|wk| (wk.watch.index, wk.subscriber))
@@ -232,8 +240,12 @@ pub(crate) fn step(
         // Cumulative, so a bench window's cost per part is the difference of two marks.
         #[allow(clippy::cast_possible_truncation)]
         {
-            metrics.counter("frame.us.sched_evaluate").add((t1 - t0).as_micros() as u64);
-            metrics.counter("frame.us.sched_step").add(t2.elapsed().as_micros() as u64);
+            metrics
+                .counter("frame.us.sched_evaluate")
+                .add((t1 - t0).as_micros() as u64);
+            metrics
+                .counter("frame.us.sched_step")
+                .add(t2.elapsed().as_micros() as u64);
         }
     }
     let mut out = Vec::with_capacity(wakes.len());
@@ -379,7 +391,7 @@ fn world_watch_band(
     let chans = channels(whole(&code, "code")?)?;
     let ch_id = channel(&chans, &ch)?;
     let levels = levels
-        .get_list_values()?
+        .held_list()?
         .iter()
         .map(|v| Ok(v.get_number()?))
         .collect::<Result<Vec<f32>>>()?;
@@ -392,61 +404,6 @@ fn world_watch_band(
         start: None,
     };
     watch(&code, &sub, &lane, &cond)
-}
-
-/// `om_world_when` bands on several channels of one cell, as one watch: wakes
-/// when any of `chs` moves into a different band of its own increasing list in
-/// `levels` (the same position). `starts` holds each channel's band as the
-/// watcher read it itself (how many of its levels are at or under the value):
-/// the watch starts there, so only a move out of it wakes, never the
-/// registration. `hysteresis`
-/// < 0 takes each channel's. A breather's air watch (one per breather, on its
-/// turf: oxygen, toxins, temperature and pressure levels its species reacts to).
-/// `cell` is one cell for every channel, or a list with one cell per channel
-/// (the air watch also follows the temperature of the turfs around the mob).
-#[auxmacros::bind("/proc/world_watch_bands")]
-fn world_watch_bands(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    cell: ByondValue,
-    chs: ByondValue,
-    levels: ByondValue,
-    starts: ByondValue,
-    hysteresis: ByondValue,
-) -> Result<ByondValue> {
-    let chans = channels(whole(&code, "code")?)?;
-    let cells = match cell.get_list_values() {
-        Ok(list) => list.iter().map(cell_arg).collect::<Result<Vec<u32>>>()?,
-        Err(_) => Vec::new(),
-    };
-    let single = if cells.is_empty() { Some(cell_arg(&cell)?) } else { None };
-    let starts = starts.get_list_values()?;
-    let hyst = self::hysteresis(&hysteresis)?;
-    let chs = chs.get_list_values()?;
-    let lists = levels.get_list_values()?;
-    if chs.len() != lists.len() || chs.len() != starts.len() || chs.is_empty() || (single.is_none() && cells.len() != chs.len()) {
-        bail!("world_watch_bands: {} channels, {} level lists, {} cells", chs.len(), lists.len(), cells.len());
-    }
-    let mut bands = Vec::with_capacity(chs.len());
-    for (i, ((ch, list), start)) in chs.iter().zip(&lists).zip(&starts).enumerate() {
-        let cell = band_cell(single, &cells, i);
-        let ch_id = channel(&chans, ch)?;
-        let levels = list
-            .get_list_values()?
-            .iter()
-            .map(|v| Ok(v.get_number()?))
-            .collect::<Result<Vec<f32>>>()?;
-        bands.push(Cond::Band {
-            cell,
-            ch: ch_id,
-            unit: chans[ch_id.index()].unit,
-            levels,
-            hysteresis: hyst,
-            start: Some(whole(start, "start")? as usize),
-        });
-    }
-    watch(&code, &sub, &lane, &Cond::Any(bands))
 }
 
 /// `om_world_when` difference: `a - b` (or `|a - b|` with `abs`) on channel
@@ -529,6 +486,7 @@ fn world_watch_set_add(
         } else {
             Edge::Enter
         },
+        start: None,
     };
     registry::with_domain(world_kind_domain(code), |d| d.add_entry(port, id, entry))
         .ok_or_else(|| eyre!("code {code} has no watch port"))?
@@ -727,17 +685,6 @@ fn world_rate_remove(model: ByondValue) -> Result<ByondValue> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn band_cell_shared_cell_does_not_index_the_empty_list() {
-        assert_eq!(super::band_cell(Some(7), &[], 0), 7);
-        assert_eq!(super::band_cell(Some(7), &[], 3), 7);
-    }
-
-    #[test]
-    fn band_cell_takes_each_bands_own_cell() {
-        assert_eq!(super::band_cell(None, &[4, 9], 1), 9);
-    }
-
     use super::*;
     use crate::gas::mix::{self, MixRef};
     use vg_gas::cell::gas_ch;
@@ -775,5 +722,62 @@ mod tests {
         mix::store(r, &tank, &after);
         let woke = step(2);
         assert_eq!(woke.len(), 1, "{woke:?}");
+    }
+
+    /// A band watch on a main-owned mixture's pressure (what `watched(A, WATCH_GAS, ...)` arms): the registration reports the starting
+    /// band once, a change inside a band wakes nothing, and a move into another band wakes once, up or down.
+    #[test]
+    fn a_gas_handle_band_watch_wakes_only_on_a_band_change() {
+        with_world(|_| Ok(())).unwrap();
+        let mut tank = Mixture::from_vol(70.0);
+        tank.set_moles(0, 10.0);
+        tank.set_temperature(293.15);
+        let r = MixRef::Main(mix::alloc(tank.clone()).unwrap());
+        let chans = channels(GAS_HANDLES).unwrap();
+        let ch = gas_ch::PRESSURE;
+        let cond = Cond::Band {
+            cell: r.id(),
+            ch,
+            unit: chans[ch.index()].unit,
+            levels: vec![100.0, 500.0],
+            hysteresis: None,
+            start: None,
+        };
+        let (port, id) = registry::with_domain(world_kind_domain(GAS_HANDLES), |d| {
+            d.watch(9, Lane::Urgent, &cond)
+        })
+        .unwrap()
+        .unwrap();
+        with_world(|w| {
+            w.sched_watch(9, GAS_HANDLES, port, id)
+                .map_err(|e| eyre!("{e}"))
+        })
+        .unwrap();
+        let step = |now| {
+            let mut wakes = Vec::new();
+            registry::for_each(|_, d| d.take_wakes(&mut wakes));
+            with_world(|w| Ok(w.sched_step(now, 100, &wakes))).unwrap()
+        };
+        let set = |from: &Mixture, moles: f32| {
+            let mut after = from.clone();
+            after.set_moles(0, moles);
+            mix::store(r, from, &after);
+            after
+        };
+        assert_eq!(
+            step(1).len(),
+            1,
+            "the registration reports the starting band"
+        );
+        assert!(step(2).is_empty(), "no change, no wake");
+        // 348 kPa -> 730 kPa: band 1 -> 2.
+        let up = set(&tank, 21.0);
+        assert_eq!(step(3).len(), 1, "a move into the next band wakes once");
+        // 730 kPa -> 696 kPa: still band 2.
+        let inside = set(&up, 20.0);
+        assert!(step(4).is_empty(), "a change inside a band wakes nothing");
+        // 696 kPa -> 70 kPa: band 2 -> 0.
+        let _ = set(&inside, 2.0);
+        assert_eq!(step(5).len(), 1, "a fall across two levels wakes once");
     }
 }

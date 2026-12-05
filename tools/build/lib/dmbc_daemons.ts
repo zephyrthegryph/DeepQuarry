@@ -12,7 +12,7 @@
  * machine-wide cap and no newcomer-retires-incumbent rule on the daemon side.
  *
  * `DMB_DAEMON_NAMESPACE` set by the caller still isolates that caller (a benchmark or an experiment build). Such a
- * namespace is bookkept here under `DQ_DMBC_DAEMON_DIR` (default E:/dq-cache/dmb-daemon/ns, else ~/.cache/dq/dmb-daemon/ns):
+ * namespace is bookkept here under `DMBC_DAEMON_DIR` (default E:/fluff-cache/dmb-daemon/ns, else ~/.cache/fluff/dmb-daemon/ns):
  * - `<ns>.json`: {namespace, root, lastUsed}, written when a compile in that namespace starts and ends.
  * - `<ns>.lease.<pid>`: one per running compile; live while the pid is alive and the heartbeat (mtime) is under 15 minutes.
  * Before a compile starts, if more namespaces are registered than the cap, the least recently used ones with no live lease are
@@ -22,10 +22,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tryDirLock } from './claim_lock';
 
 const LEASE_STALE_MS = 15 * 60 * 1000;
 const LEASE_BEAT_MS = 60 * 1000;
-const LOCK_STALE_MS = 2 * 60 * 1000;
+const LOCK_STALE_MS = 15 * 60 * 1000; // a holder whose pid is alive keeps its lock this long without touching it
 /** A caller-namespace daemon used within this long is never retired for the count: retirement is for idleness and memory. */
 const NAMESPACE_MIN_IDLE_MS = 10 * 60 * 1000;
 /** Memory a cold compile of a fresh namespace grows by (matches the daemon's cold growth default), and the reserve the shared daemon keeps free. */
@@ -44,14 +45,14 @@ export function memoryShortfallBytes(freeBytes: number = os.freemem()): number {
 }
 
 export function daemonRegistryDir(): string {
-  if (process.env.DQ_DMBC_DAEMON_DIR) return process.env.DQ_DMBC_DAEMON_DIR;
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-daemon/ns';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-daemon', 'ns');
+  if (process.env.DMBC_DAEMON_DIR) return process.env.DMBC_DAEMON_DIR;
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-daemon/ns';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-daemon', 'ns');
 }
 
 export function maxResidentDaemons(): number {
-  const raw = process.env.DQ_DMBC_MAX_DAEMONS ?? '2';
-  if (!/^[0-9]+$/.test(raw)) throw new Error('DQ_DMBC_MAX_DAEMONS must be a non-negative integer.');
+  const raw = process.env.DMBC_MAX_DAEMONS ?? '2';
+  if (!/^[0-9]+$/.test(raw)) throw new Error('DMBC_MAX_DAEMONS must be a non-negative integer.');
   return Number(raw);
 }
 
@@ -85,18 +86,18 @@ function liveLeases(dir: string, namespace: string): number {
 }
 
 function withLock<T>(dir: string, body: () => T): T {
+  // The one claim protocol (claim_lock.ts): atomic claim with an owner record, a stale break only for a dead pid (an alive holder's lock is
+  // never broken while it works: its body can run several 15 s retire calls), release only while the lock is still ours.
   const lock = path.join(dir, 'registry.lock');
   const deadline = Date.now() + 30_000;
   for (;;) {
-    try { fs.mkdirSync(lock); break; }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      try { if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) { fs.rmdirSync(lock); continue; } } catch { continue; }
-      if (Date.now() > deadline) return body(); // never block a build on bookkeeping
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    const held = tryDirLock(lock, LOCK_STALE_MS);
+    if (held) {
+      try { return body(); } finally { held.release(); }
     }
+    if (Date.now() > deadline) return body(); // never block a build on bookkeeping
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
-  try { return body(); } finally { try { fs.rmdirSync(lock); } catch { /* already gone */ } }
 }
 
 function writeEntry(dir: string, namespace: string, root: string): void {
@@ -126,9 +127,9 @@ function retire(executable: string, namespace: string): string {
 
 export type DaemonScope = { namespace: string | undefined; release(): void };
 
-/** Roots whose daemon is never evicted for the cap: `DQ_DMBC_KEEP_ROOTS` is a ';'-separated list (default none). */
+/** Roots whose daemon is never evicted for the cap: `DMBC_KEEP_ROOTS` is a ';'-separated list (default none). */
 function keptRoot(root: string): boolean {
-  const raw = process.env.DQ_DMBC_KEEP_ROOTS ?? '';
+  const raw = process.env.DMBC_KEEP_ROOTS ?? '';
   const norm = (p: string) => path.resolve(p).replace(/\\/g, '/').toLowerCase();
   return raw.split(';').filter(Boolean).some((keep) => norm(keep) === norm(root));
 }
@@ -138,16 +139,42 @@ function keptRoot(root: string): boolean {
  * the one machine-wide daemon and there is nothing to bookkeep (the daemon caps and retires itself). With a namespace it takes
  * a lease and evicts least-recently-used idle namespaces beyond the cap. Never throws: bookkeeping failure only loses the cap.
  */
+/** Git for Windows' bash.exe from PATH (never System32's WSL launcher or a WindowsApps alias); undefined when there is none. */
+export function gitBashPath(envPath: string = process.env.PATH ?? ''): string | undefined {
+  for (const dir of envPath.split(path.delimiter)) {
+    if (!dir || /[\\/]windows[\\/]system32/i.test(dir) || /WindowsApps/i.test(dir)) continue;
+    const candidate = path.join(dir, 'bash.exe');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 /**
- * The disk budget (tools/dq_disk_budget.sh, tools/ci/disk_budget.toml) is enforced whenever a compile enters a daemon scope, i.e. whenever a
+ * The disk budget (tools/disk_budget.sh, tools/ci/disk_budget.toml) is enforced whenever a compile enters a daemon scope, i.e. whenever a
  * dmbc daemon may start: detached, and the script itself throttles to once per 10 minutes, so a compile never waits for it. Never throws.
  */
 function enforceDiskBudget(root: string): void {
-  if (process.env.DQ_DISK_BUDGET === 'off') return;
+  if (process.env.DISK_BUDGET === 'off') return;
   try {
-    const script = path.join(path.resolve(root), 'tools', 'dq_disk_budget.sh');
+    const script = path.join(path.resolve(root), 'tools', 'disk_budget.sh');
     if (!fs.existsSync(script)) return;
-    const child = spawn('bash', [script, 'enforce', '--quiet', '--throttle', '10'], { detached: true, stdio: 'ignore', windowsHide: true });
+    // The script's own throttle (enforce.stamp, 10 minutes), checked here first so nine compiles of ten start nothing at all.
+    const cache = (process.env.TOOLS_CACHE_ROOT ?? 'E:/fluff-cache').replace(/[\\/]+$/, '');
+    const stamp = path.join(process.env.DISK_STATE ?? path.join(cache, 'disk-budget'), 'enforce.stamp');
+    try {
+      if (Date.now() - fs.statSync(stamp).mtimeMs < 10 * 60_000) return;
+    } catch { /* no stamp yet: the enforcement is due */ }
+    const args = [script, 'enforce', '--quiet', '--throttle', '10'];
+    // The enforcement outlives the build, so it is started through tools/lib/detach_process.sh: on Windows that gives it a hidden console of
+    // its own. Neither node's `detached: true` (no console: bash's first native child, git, then opens one, a visible window under
+    // Windows Terminal) nor `conhost --headless` (it exits early and takes the script with it) works. The bash that runs detach_process is an
+    // ordinary child sharing this build's console, and returns at once.
+    const detach = path.join(path.resolve(root), 'tools', 'lib', 'detach_process.sh');
+    const bash = process.platform === 'win32' ? gitBashPath() : 'bash';
+    if (!bash) return;
+    const child = fs.existsSync(detach)
+      ? spawn(bash, ['-c', 'source "$1"; shift; detach_process /dev/null bash "$@"', 'detach_process', detach, ...args], { stdio: 'ignore', windowsHide: true })
+      : spawn(bash, args, { stdio: 'ignore', windowsHide: true });
     child.on('error', () => { /* no bash on PATH: the lease and release hooks still enforce */ });
     child.unref();
   } catch { /* housekeeping only */ }
@@ -176,11 +203,11 @@ export function enterDaemonScope(root: string, executable: string): DaemonScope 
       let resident = others.length + 1;
       for (const entry of others) {
         if (resident <= cap) break;
-        if (keptRoot(entry.root)) { log(`keeping ${entry.namespace} (${entry.root}): DQ_DMBC_KEEP_ROOTS`); continue; }
+        if (keptRoot(entry.root)) { log(`keeping ${entry.namespace} (${entry.root}): DMBC_KEEP_ROOTS`); continue; }
         if (Date.now() - entry.lastUsed < NAMESPACE_MIN_IDLE_MS) { log(`keeping ${entry.namespace} (${entry.root}): used within the last ${NAMESPACE_MIN_IDLE_MS / 60000} minutes`); continue; }
         if (liveLeases(dir, entry.namespace) > 0) { log(`keeping ${entry.namespace} (${entry.root}): a build is running`); continue; }
         const outcome = retire(executable, entry.namespace);
-        log(`evicting idle ${entry.namespace} (${entry.root}) to stay within DQ_DMBC_MAX_DAEMONS=${cap}: ${outcome}`);
+        log(`evicting idle ${entry.namespace} (${entry.root}) to stay within DMBC_MAX_DAEMONS=${cap}: ${outcome}`);
         if (outcome.startsWith('failed')) continue; // still resident as far as we know: keep it registered
         try { fs.unlinkSync(path.join(dir, `${entry.namespace}.json`)); } catch { /* raced away */ }
         resident--;

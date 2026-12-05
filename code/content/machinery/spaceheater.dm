@@ -29,7 +29,7 @@
 	var/regulator_max_cop = 25
 	/// TRUE while it works the room's air: its heat pump exists exactly while this is set.
 	var/pumping = FALSE
-	circuit = /obj/item/circuitboard/space_heater
+	circuit = VARIANT(/obj/item/circuitboard/space_heater)
 
 // The cell comes from cell_type (null: none).
 
@@ -38,6 +38,7 @@ MSG_DEF_SELF(space_heater/hatch_closed, "the hatch must be open to insert a powe
 MSG_DEF_SELF(space_heater/cell_present, "there is already a power cell inside")
 
 CAPABILITIES(/obj/machinery/space_heater)
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(hatch_open))))
 	configure(atom_rules(bubble_icon = "engineering"))
 	configure(machine_usage(interface_sound = SFX_SWITCH, interact_offline = TRUE))
 	default_parts()
@@ -55,6 +56,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 	// pumping into the station's heat-rejection loop at a Carnot-bounded COP. Its work is paid from the cell (work_step()).
 	when(nameof(pumping), heat_pump(HEAT_AIR, HEAT_AMBIENT, nameof(heating_power), nameof(set_temperature), HEAT_PUMP_BOTH, TRUE, nameof(regulator_carnot_fraction), nameof(regulator_max_cop)))
 	interface("SpaceHeater", state = nameof(GLOB.tgui_physical_state))
+	ui_shape(temp = num(), minTemp = num(), maxTemp = num(), cell = bool(), power = num())
 	op("temp", ui_act("temp", arg("newtemp", num())), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_temp)))
 	op("cellremove", ui_act("cellremove"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellremove)))
 	op("cellinstall", ui_act("cellinstall"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellinstall)))
@@ -151,19 +153,8 @@ CAPABILITIES(/obj/machinery/space_heater)
 	data["temp"] = set_temperature
 	data["minTemp"] = min_temperature
 	data["maxTemp"] = max_temperature
-	var/list/merged_1 = ui_data_obj_machinery_space_heater(A.actor, null, null)
-	if(islist(merged_1))
-		for(var/merged_key_1 in merged_1)
-			data[merged_key_1] = merged_1[merged_key_1]
-	return data
-
-/// /obj/machinery/space_heater's window data.
-/obj/machinery/space_heater/proc/ui_data_obj_machinery_space_heater(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
-
 	data["cell"] = !!cell
 	data["power"] = round(cell?.percent(), 1)
-
 	return data
 
 /obj/machinery/space_heater/proc/ui_gate(datum/act/op/A)

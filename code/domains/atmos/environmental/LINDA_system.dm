@@ -5,7 +5,7 @@
 /atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE)
 	switch (can_atmos_pass)
 		if (ATMOS_PASS_PROC)
-			// route to CanZASPass so CHOMP overrides on doors,
+			// route to CanZASPass so FLUFF overrides on doors,
 			// windows, airlocks, blast doors, multi-tile doors, etc. take
 			// effect under LINDA without each needing its own can_atmos_pass
 			// proc override.
@@ -124,11 +124,6 @@
 	if(update)
 		air_structure_changed() // what blocks the air here changed: Rust rebuilt the adjacency, and the air watches beside it are stale
 
-/atom/movable/proc/move_update_air(turf/target_turf)
-	if(isturf(target_turf))
-		target_turf.air_update_turf(TRUE, FALSE) //You're empty now
-	air_update_turf(TRUE, TRUE) //You aren't
-
 /atom/proc/atmos_spawn_air(text) //because a lot of people loves to copy paste awful code lets just make an easy proc to spawn your plasma fires
 	var/turf/open/local_turf = get_turf(src)
 	if(!istype(local_turf))
@@ -136,11 +131,11 @@
 	local_turf.atmos_spawn_air(text)
 
 /turf/open/atmos_spawn_air(text)
-	if(!text || !air)
+	if(!text || !turf_air())
 		return
 
 	var/datum/gas_mixture/turf_mixture = SSair.parse_gas_string(text, /datum/gas_mixture/turf)
 
-	air.merge(turf_mixture)
+	turf_air().merge(turf_mixture)
 	// archive() removed — turf FDM archiving is Rust-side now.
 	SSair.add_to_active(src)

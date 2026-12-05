@@ -2,6 +2,7 @@
 // (the old "hardness" was integrity / 10; one hardness point is 10 integrity).
 
 /obj/structure/simple_door
+	desc = "A plain door that opens by hand."
 	name = "door"
 	density = TRUE
 	anchored = TRUE
@@ -49,7 +50,7 @@
 	set_material(get_material_by_name(material_name))
 	if(!material)
 		return
-	set_max_integrity(max(1,round(material.integrity/10)) * 10)
+	set_max_integrity(max(1,round(material.toughness * MATERIAL_HP_PER_TOUGHNESS / 10)) * 10)
 	update_integrity(max_integrity)
 	set_icon_state(material.door_icon_base)
 	name = "[material.display_name] door"
@@ -106,7 +107,7 @@ CAPABILITIES(/obj/structure/simple_door)
 		if(locked && state == 0)
 			to_chat(M,span_warning("It's locked!"))
 			return
-		if(stamp_elapsed(src, last_bumped, CLOCK_WORLD) <= 6 SECONDS)
+		if((TIME_NOW(CLOCK_WORLD, src) - STATE_PEEK(src, cooldowns, last_bumped)) <= 6 SECONDS)
 			return
 		if(M.client)
 			if(iscarbon(M))
@@ -189,6 +190,8 @@ CAPABILITIES(/obj/structure/simple_door)
 	return OP_OK
 
 MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
+/datum/msg/simple_door/digging
+	chat_type = MESSAGE_TYPE_WARNING
 
 /obj/structure/simple_door/proc/is_breakable(datum/act/op/A)
 	return (breakable) ? null : MSG(req_failed)
@@ -199,7 +202,7 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 	return digTool.digspeed * get_integrity() / 10
 
 /obj/structure/simple_door/proc/dug(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger("%U% finished digging %T%!"))
+	act_message(A.actor, src, others = span_danger("%U% finished digging %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 	Dismantle()
 
 /obj/structure/simple_door/proc/welder_used(datum/act/op/A)
@@ -239,8 +242,8 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 	visible_message(span_danger("The [src] is destroyed!"))
 
 /obj/structure/simple_door/proc/radiate_step(datum/act/A)
-	// material.radioactivity moved to a component; query the helper.
-	var/rad = dq_material_radioactivity(material)
+	// A material's radioactivity is a trait; query the helper.
+	var/rad = material_radioactivity(material)
 	if(!rad)
 		return
 	radiation_pulse(
@@ -398,10 +401,8 @@ CAPABILITIES(/obj/structure/simple_door/resin)
 	icon_base = "flock"
 	icon_reinf = "flock"
 	icon_colour = "#FFFFFF"
-	density = 30 // weight renamed to density.
-	hardness = 200
-	protectiveness = 5 // 20%
-	conductive = 0
+	weight = 30 // weight renamed to density.
+	strength = 200
 	conductivity = 0
 	door_icon_base = "flockdoor"
 	sheet_singular_name = "quanta"

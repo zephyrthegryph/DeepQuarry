@@ -5,7 +5,7 @@
 	if(istype(L) && stance != I_HELP)
 		if(ai_brain) // A disarm, grab or harm touch is considered a hostile action to the mob's AI.
 			ai_brain.react_to_attack(L)
-	if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
+	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
 		if(src != L)
 			L.injure(INJURY_PIERCE, 3, L.hand ? BP_L_HAND : BP_R_HAND, src)
 			act_message(L, src, MSG_SELF(span_warning("%T% is covered in sharp bits and it hurt when you touched them!")), \
@@ -75,8 +75,7 @@
 		// was already applied by stun_effect_act above; on_hit skips it for
 		// taser_effect projectiles so it is not applied twice.
 		P.on_hit(src, absorb, def_zone)
-		spent(P, src)
-		return
+		return // the projectile is used up by whoever fired it at us (Bump(), fire()), after its impact: not here, where the hit still has to be told
 
 	P.inflict_injury(src, def_zone)
 	P.on_hit(src, absorb, def_zone)
@@ -89,10 +88,13 @@
 		return 0
 
 
+/// A stun weapon hit this mob: its stun and agony amounts, the zone it hit, the weapon, and whether it was electric.
+ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, electric, FIXED, notice = /datum/notice/stun_effect)
+
 //Handles the effects of "stun" weapons
 /mob/living/proc/stun_effect_act(stun_amount, agony_amount, def_zone, used_weapon=null, electric = FALSE)
 	flash_pain()
-	PUBLISH_LEGACY(src, /datum/notice/stun_effect, stun_amount, agony_amount, def_zone, used_weapon, electric)
+	PUBLISH(src, stun_effect, stun_amount = stun_amount, agony_amount = agony_amount, def_zone = def_zone, used_weapon = used_weapon, electric = electric)
 
 	if (stun_amount)
 		status_at_least(STAT_STUNNED, stun_amount)
@@ -261,7 +263,6 @@
 /mob/living/proc/embed(obj/O, def_zone=null)
 	O.forceMove(src)
 	rel_add(src, nameof(embedded), O)
-	grant(src, granted_verb(/mob/proc/yank_out_object), src)
 	throw_alert("embeddedobject", /atom/movable/screen/alert/embeddedobject)
 
 //This is called when the mob is thrown into a dense turf
@@ -291,7 +292,7 @@
 	var/attack_message = A.attack_verb
 	if(istype(user,/mob/living))
 		var/mob/living/L = user
-		if(sparse_get(src, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
+		if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
 			if((src != L))
 				L.injure(INJURY_PIERCE, 3, L.hand ? BP_L_HAND : BP_R_HAND, src)
 				act_message(L, src, MSG_SELF(span_warning("%T% is covered in sharp bits and it hurt when you touched them!")), \
@@ -417,11 +418,6 @@
 	return injure(INJURY_TOXIN, amount, null, source, 0, paralytic ? /datum/affliction/venom/lingering_poison/paralytic : /datum/affliction/venom/lingering_poison)
 
 #undef LINGERING_POISON_CYCLE
-
-/// P2-S9: can `user` inject this mob at `target_zone` by `method` (INJECT_METHOD_*)?
-/// Every injector calls this one proc; overrides honour armour and hide.
-/mob/living/proc/can_inject(mob/user, error_msg, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE)
-	return 1
 
 /mob/living/proc/get_organ_target()
 	var/mob/shooter = src

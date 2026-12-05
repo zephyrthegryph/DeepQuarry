@@ -23,7 +23,7 @@ python tools/dmb/fixtures/native/compile_error_contract/run.py `
   --template-sha256 9221528efb715be5b8df23020989e0c2a53ea32bff9894747166dbe04d785540 `
   --dm "D:/Program Files (x86)/BYOND516/bin/dm.exe" `
   --dm-sha256 8cac7e8bd48219f8a7fb622535a1ce1a914d0a9a3e909bc9ceb84b3074709dc0 `
-  --output-root E:/dq-cache/dmb-compile-error-contract
+  --output-root E:/fluff-cache/dmb-compile-error-contract
 ```
 
 `--cases NAME ...` selects a bounded subset; `--backend byond-only` records
@@ -46,7 +46,7 @@ diagnostics to agree. No wording normalization, source-error whitelist, or
 assumed error-location golden is applied. A demonstrated and documented wording
 difference can be considered separately; source acceptance and rejection class
 must still agree. Actual paired evidence exists in
-`E:/dq-cache/dmb-compile-error-contract/20261011-4bf/df5ca5ee29e34857a489e631f4b16cc8/receipt.json`:
+`E:/fluff-cache/dmb-compile-error-contract/20261011-4bf/df5ca5ee29e34857a489e631f4b16cc8/receipt.json`:
 all 18 acceptance/rejection classes agree, while the missing modified type case
 had an additional BYOND recovery diagnostic. Exact diagnostics therefore did
 not all agree. Fresh reference investigation of identical source bytes did not

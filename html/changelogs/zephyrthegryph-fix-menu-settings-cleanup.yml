@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Removed the adminhelp sound setting; admins and players always hear the adminhelp sounds"
+  - qol: "Removed keybindings from Game options; they are edited from Hotkeys in the menu"
+  - bugfix: "Escape menu buttons center their icon and label as one group with aligned icons"
+  - qol: "Out-of-world windows (menu, settings, character setup) no longer show the status eye in the title bar"

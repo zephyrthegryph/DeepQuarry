@@ -17,33 +17,8 @@
 	// blocks_emissive (EMISSIVE_BLOCK_NONE, _GENERIC or _UNIQUE) is the movable_motion type trait: motion_of(A).blocks_emissive
 	///Internal holder for emissive blocker object, do not use directly use motion_of(A).blocks_emissive
 	var/tmp/atom/movable/emissive_blocker/em_block
-
-CAPABILITIES(/atom/movable)
-	cooldowns(latent_refused_until)
-	buckle_rules(movable = 0, dir = 0, lying = -1, require_restraints = 0, max_mobs = 1)
-	movable_motion(throw_speed = 2, icon_height = 32, does_spin = TRUE, unacidable = TRUE)
-	ref_many(nameof(swarm_members))
-	stamps(latent_touched_at) // the latency sweep's idle clock (code/engine/refs/containment/latency_policy.dm)
-	cooldowns(latent_refused_until) // when the sweep may offer this atom again after a refusal (latency_policy.dm)
-	ref_one(nameof(heat_fire_turf), /turf)
-	owns_one(nameof(em_block), /atom/movable/emissive_blocker)
-	owns_one(nameof(experiment_handler), /datum/experiment_handler)
-	owns_one(nameof(overlay_light), /datum/overlay_lighting)
-	owns_one(nameof(recursive_move), /datum/recursive_move)
-	owns_one(nameof(riding_datum), /datum/riding)
-	owns_many(nameof(hose_connectors))
-	// What a mob is buckled to, what a puller pulls, what a grab holds and what an orbiter circles: sparse pairs, because a base type takes no var for them (code/engine/declare/link_state.dm).
-	// Their writers are buckle_link(), pull_link() and the grab's grab_made(); their readers are buckled_to(), buckled_mob_list(), pulling_target(), pulled_by_mob(),
-	// grab_target() and grabbed_by_list() (code/datums/om/relation.dm).
-	links(LINK_END(/mob/living, LK_BUCKLED_TO), LINK_END(/atom/movable, LK_BUCKLED_MOBS), sparse = TRUE, b_many = TRUE, holds_while = PROC_REF(link_stays_seated), a_contributes = list(STAT_BUCKLED, TRUE), a_on_unlink = TYPE_PROC_REF(/mob/living, buckle_released), b_on_unlink = PROC_REF(buckle_vacated))
-	links(LINK_END(/atom/movable, LK_PULLING), LINK_END(/atom/movable, LK_PULLED_BY), sparse = TRUE, holds_while = PROC_REF(link_stays_in_pull_range), a_on_unlink = PROC_REF(pull_released))
-	links(LINK_END(/atom/movable, LK_ORBITING), LINK_END(/atom, LK_ORBITERS), sparse = TRUE, b_many = TRUE, a_on_unlink = PROC_REF(orbit_released))
-	links(LINK_END(/obj/item/grab, LK_GRABBING), LINK_END(/mob/living, LK_GRABBED_BY), sparse = TRUE, b_many = TRUE, a_on_other_deleted = OTHER_DELETE_ME, b_on_unlink = TYPE_PROC_REF(/mob/living, grab_released))
-	// the default drag of every movable: buckle the dragged mob (code/game/objects/buckling.dm)
-	op("drag_buckle", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT), label("Buckle"), when(all_of(nameof(can_buckle), nameof(drag_buckle))), then(PROC_REF(interaction_drag_buckle)))
-	op("vv_get_movable", topic_in(VV_TOPIC, VV_HK_GET_MOVABLE), needs(req_rights(R_ADMIN)), then(PROC_REF(vv_topic_get_movable)))
-	op("vv_edit_particles", topic_in(VV_TOPIC, VV_HK_EDIT_PARTICLES), needs(req_rights(R_VAREDIT)), then(PROC_REF(vv_topic_edit_particles)))
-	ref_one(nameof(throwing))
+	///The flat light a sprite bigger than a tile carries under client lighting (client_flat_light.dm).
+	var/tmp/atom/movable/client_flat_light/flat_light
 
 
 // Will update the light (duh).
@@ -105,30 +80,6 @@ SETTER(/atom, opacity)
 		return
 	recalculate_directional_opacity()
 
-/atom/proc/flash_lighting_fx(_range = FLASH_LIGHT_RANGE, _power = FLASH_LIGHT_POWER, _color = COLOR_WHITE, _duration = FLASH_LIGHT_DURATION)
-	return
-
-
-/turf/flash_lighting_fx(_range = FLASH_LIGHT_RANGE, _power = FLASH_LIGHT_POWER, _color = COLOR_WHITE, _duration = FLASH_LIGHT_DURATION)
-	if(!_duration)
-		stack_trace("Lighting FX obj created on a turf without a duration")
-	new /obj/effect/dummy/lighting_obj (src, _range, _power, _color, _duration)
-
-
-/obj/flash_lighting_fx(_range = FLASH_LIGHT_RANGE, _power = FLASH_LIGHT_POWER, _color = COLOR_WHITE, _duration = FLASH_LIGHT_DURATION)
-	if(!_duration)
-		stack_trace("Lighting FX obj created on a obj without a duration")
-	new /obj/effect/dummy/lighting_obj (get_turf(src), _range, _power, _color, _duration)
-
-
-/mob/living/flash_lighting_fx(_range = FLASH_LIGHT_RANGE, _power = FLASH_LIGHT_POWER, _color = COLOR_WHITE, _duration = FLASH_LIGHT_DURATION)
-	mob_light(_range, _power, _color, _duration)
-
-
-/mob/living/proc/mob_light(_range, _power, _color, _duration)
-	var/obj/effect/dummy/lighting_obj/moblight/mob_light_obj = new (src, _range, _power, _color, _duration)
-	return mob_light_obj
-
 /// Whether `A` casts light now: its switch is on and its glow has a range and a power. The one definition update_light() and the tests use.
 /proc/atom_casts_light(atom/A)
 	if(!A.light_on)
@@ -139,11 +90,26 @@ SETTER(/atom, opacity)
 /// A light input (the switch, the range, the power or the colour) changed: a static light's source follows it now. A movable not yet in the
 /// world is skipped (on_materialize() makes its source), as is anything before its Initialize(); overlay lights follow the notices.
 /atom/proc/light_changed()
-	if(atom_rules_of(src).light_system != STATIC_LIGHT || !(flags & ATOM_INITIALIZED))
+	if(!(flags & ATOM_INITIALIZED))
 		return
 	if(ismovable(src) && !(flags & ATOM_MATERIALIZED))
 		return
-	update_light()
+	if(atom_rules_of(src).light_system == STATIC_LIGHT)
+		update_light()
+	else if(ismovable(src) && atom_casts_light(src))
+		// The first time a movable light casts, its overlay light is made (on_materialize() makes none for a dark one); later changes follow its notices.
+		var/atom/movable/lamp = src
+		lamp.add_movable_light()
+
+/// Makes the overlay light of a movable that casts one (MOVABLE_LIGHT or MOVABLE_LIGHT_DIRECTIONAL) when it has none yet. Nothing for any other light system.
+/atom/movable/proc/add_movable_light()
+	if(overlay_light)
+		return
+	switch(atom_rules_of(src).light_system)
+		if(MOVABLE_LIGHT)
+			add_overlay_lighting(src, starts_on = light_on)
+		if(MOVABLE_LIGHT_DIRECTIONAL)
+			add_overlay_lighting(src, is_directional = TRUE, starts_on = light_on)
 
 /// Setter for the light power of this atom.
 /atom/proc/set_light_power(new_power)
@@ -151,7 +117,7 @@ SETTER(/atom, opacity)
 		return
 	. = glow_of(src).power
 	set_trait(src, ENTRY_LIGHT_GLOW, "power", new_power)
-	PUBLISH_LEGACY(src, /datum/notice/atom_update_light_power, .)
+	PUBLISH(src, atom_update_light_power, old_power = .)
 	light_changed()
 
 /// Setter for the light range of this atom.
@@ -160,7 +126,7 @@ SETTER(/atom, opacity)
 		return
 	. = glow_of(src).range
 	set_trait(src, ENTRY_LIGHT_GLOW, "range", new_range)
-	PUBLISH_LEGACY(src, /datum/notice/atom_update_light_range, .)
+	PUBLISH(src, atom_update_light_range, old_range = .)
 	light_changed()
 
 /// Setter for the light color of this atom.
@@ -169,7 +135,7 @@ SETTER(/atom, opacity)
 		return
 	. = glow_of(src).color
 	set_trait(src, ENTRY_LIGHT_GLOW, "color", new_color)
-	PUBLISH_LEGACY(src, /datum/notice/atom_update_light_color, .)
+	PUBLISH(src, atom_update_light_color, old_color = .)
 	light_changed()
 
 /// Setter for whether or not this atom's light is on.
@@ -179,35 +145,33 @@ SETTER(/atom, opacity)
 	. = light_on
 	light_on = new_value
 	tracked_changed(src, nameof(light_on)) // a drawn thing that shows its lamp redraws
-	PUBLISH_LEGACY(src, /datum/notice/atom_update_light_on, .)
+	PUBLISH(src, atom_update_light_on, old_value = .)
 	light_changed()
 SETTER(/atom, light_on)
 
-/// Bitflags of lighting-related atom properties (LIGHT_ATTACHED, ...): a sparse slot, since almost no atom has any. Read with sparse_get_or(A, light_flags, NONE).
-sparse(/atom, light_flags, type = num)
 
 /// Setter for the light flags of this atom.
 /atom/proc/set_light_flags(new_value)
-	var/old_value = sparse_get_or(src, light_flags, NONE)
+	var/old_value = STATE_PEEK(src, atom_misc, light_flags)
 	if(new_value == old_value)
 		return
 	. = old_value
-	sparse_set(src, light_flags, new_value || null)
-	PUBLISH_LEGACY(src, /datum/notice/atom_update_light_flags, .)
+	STATE_SET(src, atom_misc, light_flags, new_value)
+	PUBLISH(src, atom_update_light_flags, old_flags = .)
 
 ///Keeps track of the sources of dynamic luminosity and updates our visibility with the highest.
 /atom/movable/proc/update_dynamic_luminosity()
 	var/highest = 0
-	var/list/adl = dq_get_affected_dynamic_lights(src)
+	var/list/adl = get_affected_dynamic_lights(src)
 	for(var/i in adl)
 		if(adl[i] <= highest)
 			continue
 		highest = adl[i]
-	if(highest == sparse_get_or(src, affecting_dynamic_lumi, 0))
+	if(highest == STATE_PEEK(src, movable_misc, affecting_dynamic_lumi))
 		return
-	luminosity -= sparse_get_or(src, affecting_dynamic_lumi, 0)
-	sparse_set_or(src, affecting_dynamic_lumi, highest, 0)
-	luminosity += sparse_get_or(src, affecting_dynamic_lumi, 0)
+	luminosity -= STATE_PEEK(src, movable_misc, affecting_dynamic_lumi)
+	STATE_SET(src, movable_misc, affecting_dynamic_lumi, highest)
+	luminosity += STATE_PEEK(src, movable_misc, affecting_dynamic_lumi)
 
 
 ///Helper to change several lighting overlay settings.
@@ -219,3 +183,12 @@ sparse(/atom, light_flags, type = num)
 
 // em_block is owned (implicit OWN, DELETE): the blocker is made at a null loc for this movable's
 // overlay, and dies with it (Destroy() cuts the overlay first).
+
+/atom/look_light_key()
+	var/datum/type_trait/light_glow/glow = glow_of(src)
+	return "[glow.range]/[glow.power]/[glow.color]/[light_on]"
+
+CAPABILITIES_PART(/atom/movable, lighting)
+	owns_one(nameof(em_block), /atom/movable/emissive_blocker)
+	owns_one(nameof(flat_light), /atom/movable/client_flat_light)
+	owns_one(nameof(overlay_light), /datum/overlay_lighting)

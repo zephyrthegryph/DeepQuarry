@@ -11,7 +11,7 @@
 		var/obj/item/I = A
 		I.inhabit_item(src, object_name, src, allow_emotes)
 		var/mob/living/possessed_voice = I.possessed_voice
-		sparse_set(I, trash_eatable, vore_prefs.devourable)
+		STATE_SET(I, item_misc, trash_eatable, vore_prefs.devourable)
 		I.set_unacidable(!vore_prefs.digestable)
 		forceMove(possessed_voice)
 
@@ -112,7 +112,7 @@
 
 	if(tf_form_of(src) == ourmob)
 		if(tf_form_mind_of(src))
-			transfer_mind(tf_form_mind_of(src), src, "returned to shapeshift form [src]", sparse_get_or(src, tf_form_holds_key, FALSE))
+			transfer_mind(tf_form_mind_of(src), src, "returned to shapeshift form [src]", STATE_GET(src, living_misc, tf_form_holds_key))
 			set_tf_form_mind(src, null)
 		set_tf_form(ourmob, src)
 		src.forceMove(ourmob)
@@ -140,14 +140,14 @@
 
 	new_mob.share_identity(identity()) // the character's OOC notes, by reference
 	new_mob.set_appendage_color(living_rules_of(src).appendage_color)
-	sparse_set_or(new_mob, appendage_alt_setting, sparse_get_or(src, appendage_alt_setting, FALSE), FALSE)
+	STATE_SET(new_mob, vore_fx, appendage_alt_setting, STATE_GET(src, vore_fx, appendage_alt_setting))
 
 	record_copy(new_mob.vore_prefs, vore_prefs)
-	sparse_set(new_mob, spont_belly_rear, sparse_get(src, spont_belly_rear))
-	sparse_set(new_mob, spont_belly_left, sparse_get(src, spont_belly_left))
-	sparse_set(new_mob, spont_belly_front, sparse_get(src, spont_belly_front))
-	sparse_set(new_mob, spont_belly_right, sparse_get(src, spont_belly_right))
-	sparse_set_or(new_mob, autotransferable, sparse_get_or(src, autotransferable, TRUE), TRUE)
+	STATE_SET(new_mob, spont_belly, spont_belly_rear, STATE_GET(src, spont_belly, spont_belly_rear))
+	STATE_SET(new_mob, spont_belly, spont_belly_left, STATE_GET(src, spont_belly, spont_belly_left))
+	STATE_SET(new_mob, spont_belly, spont_belly_front, STATE_GET(src, spont_belly, spont_belly_front))
+	STATE_SET(new_mob, spont_belly, spont_belly_right, STATE_GET(src, spont_belly, spont_belly_right))
+	STATE_SET(new_mob, movable_misc, autotransferable, STATE_PEEK(src, movable_misc, autotransferable))
 
 // Requires a /mob/living type path for transformation. Returns the new mob on success, null in all other cases.
 // Just handles mob TF right now, but maybe we'll want to do something similar for items in the future.
@@ -176,7 +176,7 @@
 			act_message(src, null, others = span_warning("%U% twists and contorts, shapeshifting into a different form!"))
 			if(new_mob.ensure_mind())
 				set_tf_form_mind(new_mob, new_mob.mind)
-				sparse_set(new_mob, tf_form_holds_key, new_mob.key == new_mob.mind.key)
+				STATE_SET(new_mob, living_misc, tf_form_holds_key, new_mob.key == new_mob.mind.key)
 		else
 			if(isliving(new_form))
 				new_mob = new_form
@@ -198,7 +198,7 @@
 			var/datum/mind/form_mind = tf_form_mind_of(new_mob)
 			move_player(src, new_mob, "transformed into [new_mob]", share = TRUE)
 			if(form_mind)
-				transfer_mind(form_mind, src, "displaced from shapeshift form [new_mob] into [src]", sparse_get_or(new_mob, tf_form_holds_key, FALSE))
+				transfer_mind(form_mind, src, "displaced from shapeshift form [new_mob] into [src]", STATE_GET(new_mob, living_misc, tf_form_holds_key))
 			//legacy ai_holder state transfer between original and TF'd mob
 			// no longer needed; modern brain spawns fresh on the new mob.
 			forceMove(new_mob)
@@ -221,7 +221,6 @@
 
 /mob/living/proc/shapeshift_form()
 	set name = "Shapeshift Form"
-	set category = VERB_CAT_ABILITIES_SHAPESHIFT
 	set desc = "Shape shift between set mob forms. (Requires a spawned mob to be varedited into the user's tf_form var as mob reference.)"
 	if(!istype(tf_form_of(src), /mob/living))
 		to_chat(src, span_notice("No shapeshift form set. (Requires a spawned mob to be varedited into the user's tf_form var as mob reference.)"))

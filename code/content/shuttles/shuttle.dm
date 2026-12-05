@@ -116,6 +116,7 @@ CAPABILITIES(/datum/shuttle)
 /datum/shuttle/proc/set_process_state(new_state)
 	var/wrote = FALSE
 	if(process_state != new_state)
+		log_shuttle("Shuttle [src] process state [process_state] -> [new_state] (moving [moving_status])")
 		process_state = new_state
 		tracked_changed(src, nameof(process_state))
 		wrote = TRUE
@@ -311,6 +312,12 @@ SETTER(/datum/shuttle, process_state)
 * Shuttle Pre Move Handling * (Observer Pattern Implementation: Shuttle Pre Move)
 *****************/
 
+/// A shuttle finished moving: from old_location to destination.
+ACTION(observer_shuttle_moved, old_location, destination, FIXED, notice = /datum/notice/observer_shuttle_moved)
+
+/// A shuttle is about to move: from old_location to destination.
+ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /datum/notice/observer_shuttle_pre_move)
+
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
 /datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE)
@@ -333,7 +340,7 @@ SETTER(/datum/shuttle, process_state)
 
 	// Observer pattern pre-move
 	var/old_location = current_location()
-	PUBLISH_LEGACY(src, /datum/notice/observer_shuttle_pre_move, old_location, destination)
+	PUBLISH(src, observer_shuttle_pre_move, old_location = old_location, destination = destination)
 	current_location().shuttle_departed(src)
 
 	if(debug_logging)
@@ -349,7 +356,7 @@ SETTER(/datum/shuttle, process_state)
 
 	// Observer pattern post-move
 	destination.shuttle_arrived(src)
-	PUBLISH_LEGACY(src, /datum/notice/observer_shuttle_moved, old_location, destination)
+	PUBLISH(src, observer_shuttle_moved, old_location = old_location, destination = destination)
 
 	return TRUE
 
@@ -375,7 +382,7 @@ SETTER(/datum/shuttle, process_state)
 
 	// Move, gib, or delete everything in our way! Everything crushed goes as
 	// one batched destroy (code/datums/lifecycle/batch.dm).
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 	for(var/turf/src_turf in turf_translation)
 		var/turf/dst_turf = turf_translation[src_turf]
 		if(src_turf.is_solid_structure()) // in case someone put a hole in the shuttle and you were lucky enough to be under it
@@ -383,7 +390,7 @@ SETTER(/datum/shuttle, process_state)
 				//if(AM.movable_flags & MOVABLE_FLAG_DEL_SHUTTLE)
 				//	qdel(AM)
 				//	continue
-				if(!AM.simulated)
+				if(!atom_rules_of(AM).simulated)
 					continue
 				if(isobserver(AM) || isEye(AM))
 					continue
@@ -392,15 +399,18 @@ SETTER(/datum/shuttle, process_state)
 					bug.gib()
 				else
 					spent(AM) //it just gets atomized I guess? TODO throw it into space somewhere, prevents people from using shuttles as an atom-smasher
-	dq_destroy_collect_end()
-	var/list/radios = list()
-	for(var/area/A in shuttle_area)
-		// If there was a zlevel above our origin and we own the ceiling, erase our ceiling now we're leaving
-		if(ceiling_type && HasAbove(current_location().z))
+	destroy_collect_end()
+	// If there was a zlevel above our origin and we own the ceiling, erase our ceiling now we're leaving (one load for all of it)
+	var/list/ceiling_erase = list()
+	if(ceiling_type && HasAbove(current_location().z))
+		for(var/area/A in shuttle_area)
 			for(var/turf/TO in contents_of(A))
 				var/turf/TA = GetAbove(TO)
 				if(istype(TA, ceiling_type))
-					TA.ChangeTurf(get_base_turf_by_area(TA), 1, 1)
+					ceiling_erase[TA] = get_base_turf_by_area(TA)
+	if(length(ceiling_erase))
+		place_turfs(ceiling_erase, clear = FALSE, label = "shuttle ceiling erase", tell_universe = TRUE, force_lighting_update = TRUE)
+	for(var/area/A in shuttle_area)
 		if(knockdown)
 			for(var/mob/living/M in contents_of(A))
 				if(M.is_incorporeal())
@@ -418,8 +428,6 @@ SETTER(/datum/shuttle, process_state)
 						M.status_at_least(STAT_WEAKENED, 3)
 						if(move_direction)
 							throw_a_mob(M,move_direction)
-		for(var/obj/item/radio/intercom/I in contents_of(A))
-			radios |= I
 
 	// Update our base turfs before we move, so that transparent turfs look good.
 	var/new_base = destination.base_turf || /turf/space
@@ -427,36 +435,40 @@ SETTER(/datum/shuttle, process_state)
 		A.base_turf = new_base
 
 	// Actually do the movement of everything - This replaces origin.move_contents_to(destination)
+	var/translate_start = TICK_USAGE_REAL
 	translate_turfs(turf_translation, current_location().landing_area(), current_location().base_turf)
 	rel_set(src, nameof(current_location), destination)
+	var/translate_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - translate_start)
 
 	// If there's a zlevel above our destination, paint in a ceiling on it so we retain our air
 	if(ceiling_type && HasAbove(current_location().z))
+		var/list/ceiling_paint = list()
 		for(var/area/A in shuttle_area)
 			for(var/turf/TD in contents_of(A))
 				var/turf/TA = GetAbove(TD)
 				if(istype(TA, get_base_turf_by_area(TA)) || isopenspace(TA))
 					if(get_area(TA) in shuttle_area)
 						continue
-					TA.ChangeTurf(ceiling_type, TRUE, TRUE, TRUE)
+					ceiling_paint[TA] = ceiling_type
+		if(length(ceiling_paint))
+			place_turfs(ceiling_paint, clear = FALSE, label = "shuttle ceiling paint", tell_universe = TRUE, force_lighting_update = TRUE, preserve_outdoors = TRUE)
 
 	// translate_turfs() moves objects by loc, so cables and power machines send
 	// their new turfs to the power network here (one commit).
 	var/list/moved_turfs = list()
 	for(var/turf/source in turf_translation)
 		moved_turfs += turf_translation[source]
+	var/power_start = TICK_USAGE_REAL
 	SSmachines.power_reregister(moved_turfs)
-	for(var/obj/item/radio/intercom/I in radios)
-		if(istype(I))
-			I.update_broadcast_tiles()
+	log_world("SHUTTLE_MOVE_PROFILE: [src] to [destination]: translate_turfs [round(translate_ms, 0.1)] ms, power re-register of [length(moved_turfs)] turf(s) [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - power_start), 0.1)] ms")
 	// Adjust areas of mothershuttle so it doesn't try and bring us with it if it jumps while we aren't on it.
 	if(mothershuttle)
 		var/datum/shuttle/MS = shuttles_shuttles()[mothershuttle]
 		if(MS)
 			if(current_location().landmark_tag == motherdock)
-				MS.shuttle_area |= shuttle_area // We are now on mothershuttle! Bring us along!
+				MS.include_shuttle_area(shuttle_area) // We are now on mothershuttle! Bring us along!
 			else
-				MS.shuttle_area -= shuttle_area // We have left mothershuttle! Don't bring us along!
+				MS.remove_shuttle_area(shuttle_area) // We have left mothershuttle! Don't bring us along!
 
 	return
 

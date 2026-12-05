@@ -20,17 +20,4 @@ for (const key of requireFeature.keys()) {
   }
 }
 
-// Also collect the features under chompstation/PreferencesMenu.
-const requireAdditions = require.context(
-  '../../../chompstation/PreferencesMenu/preferences/features',
-  true,
-  /.tsx$/,
-);
-
-for (const key of requireAdditions.keys()) {
-  for (const [featureKey, feature] of Object.entries(requireAdditions(key))) {
-    features[featureKey] = feature as Feature<unknown>;
-  }
-}
-
 export default features;

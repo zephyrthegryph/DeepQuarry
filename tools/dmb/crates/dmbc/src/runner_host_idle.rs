@@ -85,24 +85,6 @@ impl BuildHost {
         if self.prepared_sources.is_some() {
             self.prepared_sources = Some(Arc::new(Default::default()));
         }
-        // Preserve current read-only query availability only for the exact
-        // retained semantic owner; no old snapshot can retain another tree.
-        let mut query = self
-            .query_state
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(snapshot) = query.snapshot.as_mut() {
-            snapshot.release_body_queries();
-        }
-        if query.snapshot.as_ref().is_some_and(|snapshot| {
-            self.semantic
-                .as_ref()
-                .and_then(|state| state.snapshot_tree())
-                .is_none_or(|tree| !snapshot.matches_tree(tree))
-        }) {
-            *query = Default::default();
-        }
-        drop(query);
         // Worker heaps have already been joined, and optional artifact owners
         // have been dropped. Reclaim freed pages before private-memory pressure
         // decides whether the surviving semantic owner must also be evicted.

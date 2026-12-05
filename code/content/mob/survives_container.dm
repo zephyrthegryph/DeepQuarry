@@ -6,17 +6,17 @@
 	return !!mind || !!client
 
 /// A holder of a mob with a mind or client (a brain, an MMI, a soulcatcher shell) survives with it.
-/proc/dq_holds_player(atom/movable/holder)
+/proc/holds_player(atom/movable/holder)
 	for(var/mob/inside in contents_of(holder))
 		if(inside.survives_container())
 			return TRUE
 	return FALSE
 
 /obj/item/mmi/survives_container()
-	return dq_holds_player(src)
+	return holds_player(src)
 
 /obj/item/organ/internal/brain/survives_container()
-	return dq_holds_player(src)
+	return holds_player(src)
 
 /obj/item/disk/nuclear/survives_container()
 	return TRUE

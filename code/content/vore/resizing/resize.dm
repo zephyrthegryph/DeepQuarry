@@ -38,21 +38,6 @@
 			return N
 
 /**
- * Scale up the size of a mob's icon by the size_multiplier. A human scales through update_transform() instead.
- */
-/mob/living/update_icons()
-	. = ..()
-	if(ishuman(src))
-		return // a human's transform is update_transform(), its look is its draw
-	var/cent_offset = center_offset
-	if(fuzzy || offset_override || dir == EAST || dir == WEST)
-		cent_offset = 0
-	var/matrix/M = matrix()
-	M.Scale(size_multiplier * icon_scale_x, size_multiplier * icon_scale_y)
-	M.Translate(cent_offset * size_multiplier * icon_scale_x, (vis_height/2)*(size_multiplier-1))
-	transform = M
-
-/**
  * Get the effective size of a mob.
  * Currently this is based only on size_multiplier for micro/macro stuff,
  * but in the future we may also incorporate the "mob_size", so that
@@ -210,7 +195,6 @@
 
 /mob/living/proc/set_size()
 	set name = "Adjust Mass"
-	set category = VERB_CAT_ABILITIES_GENERAL //Seeing as prometheans have an IC reason to be changing mass.
 
 	open_request(src, /datum/prompt/number/personal_mass, PROC_REF(personal_mass_answered), answerer = src, default = size_multiplier * 100)
 
@@ -239,13 +223,13 @@
 /mob/living/proc/attempt_to_scoop(mob/living/M, mob/living/G, ignore_size = FALSE, stance = I_HELP) //second one is for the Grabber, only exists for animals to self-grab; `stance` is M's (the scooper's) stance
 	if(src == M)
 		return FALSE
-	if(!(vore_prefs.pickup_pref && M.vore_prefs.pickup_pref && sparse_get_or(M, pickup_active, TRUE)))
+	if(!(vore_prefs.pickup_pref && M.vore_prefs.pickup_pref && STATE_GET(M, living_misc, pickup_active)))
 		return FALSE
 	if(stance != I_HELP)
 		return FALSE
 	var/size_diff = M.get_effective_size(FALSE) - get_effective_size(TRUE)
-	if(!sparse_get(src, holder_default) && holder_type)
-		sparse_set(src, holder_default, holder_type)
+	if(!STATE_GET(src, living_misc, holder_default) && holder_type)
+		STATE_SET(src, living_misc, holder_default, holder_type)
 	if(!istype(M))
 		return FALSE
 	if(isanimal(M))
@@ -293,7 +277,7 @@
 			src_message = "You carefully step over [tmob]."
 			tmob_message = "[src] steps over you carefully!"
 			var/mob/living/carbon/human/H = src
-			if(stat_value(H, STAT_FLYING))
+			if(H.flying)
 				return TRUE //Silently pass without a message.
 			if(istaurtail(H.tail_style))
 				var/datum/sprite_accessory/tail/taur/tail = H.tail_style
@@ -326,10 +310,10 @@
 /mob/living/proc/handle_micro_bump_other(mob/living/tmob, nofetish = 0, stance = I_HURT) // changed a lot in this whole proc tbh, to bring back micro combat balance
 	ASSERT(istype(tmob))
 	//If we're flying, don't do any special interactions.
-	if(stat_value(src, STAT_FLYING))
+	if(src.flying)
 		return
 	//If the prey is flying, don't smush them.
-	if(stat_value(tmob, STAT_FLYING))
+	if(tmob.flying)
 		return
 	//We can't be stepping on anyone
 	if(!canmove || src?.buckled_to())
@@ -380,8 +364,8 @@
 	forceMove(tmob.loc)
 	if(stance != I_HELP)
 		if(tmob.size_multiplier > 0.75 && nofetish) //So we can stun micros with step mechanics off, but prevent macros from stunning regular heights
-			to_chat(pred, span_danger("You pass over [tmob.name]."))
-			to_chat(prey, span_danger("[src.name] passes over you."))
+			to_chat(pred, span_danger("You pass over [tmob.name]."), type = MESSAGE_TYPE_INFO)
+			to_chat(prey, span_danger("[src.name] passes over you."), type = MESSAGE_TYPE_INFO)
 			return FALSE
 		tmob.set_resting(1)
 		tmob.status_at_least(STAT_WEAKENED, 3) // do both regardless of stance, dummy
@@ -470,14 +454,6 @@
 		to_chat(pred, span_danger("[message_pred]"))
 		to_chat(prey, span_danger("[message_prey]"))
 		return TRUE
-
-/mob/living/verb/toggle_pickups()
-	set name = "Toggle Micro Pick-up"
-	set desc = "Toggles whether your help (combat mode off) action attempts to pick up the micro or pet/hug/help them. Does not disable participation in pick-up mechanics entirely, refer to Vore Panel preferences for that."
-	set category = VERB_CAT_IC_SETTINGS
-
-	sparse_set(src, pickup_active, !sparse_get_or(src, pickup_active, TRUE))
-	to_chat(src, span_filter_notice("You will [sparse_get_or(src, pickup_active, TRUE) ? "now" : "no longer"] attempt to pick up mobs when clicking them with combat mode off."))
 
 #undef STEP_TEXT_OWNER
 #undef STEP_TEXT_PREY

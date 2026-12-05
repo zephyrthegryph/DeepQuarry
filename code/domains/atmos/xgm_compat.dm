@@ -1,13 +1,13 @@
 // XGM → LINDA compatibility layer.
 //
-// XGM was the gas API that CHOMP (via Baystation/Polaris/Virgo) used: gases
+// XGM was the gas API that FLUFF (via Baystation/Polaris/Virgo) used: gases
 // keyed by string id, flag bitmasks per gas, per-mixture entropy, "graphic"
 // overlays, the ZAS zone graph. LINDA stores gases keyed by /datum/gas type,
 // has no flag bitmask, and tracks active turfs / excited groups instead of
 // zones.
 //
 // This file is the bridge between the two: real implementations of the
-// XGM-shaped APIs that CHOMP-vintage machinery (pumps, scrubbers, canisters,
+// XGM-shaped APIs that FLUFF-vintage machinery (pumps, scrubbers, canisters,
 // tanks, fusion core, supermatter, gas thruster, overmap shuttle fuel, etc.)
 // still calls. Every proc here is a real implementation, not a no-op.
 //
@@ -40,20 +40,6 @@
 // 2. /datum/gas_mixture proc shims for XGM-style callers
 // =====================================================================
 
-// XGM: adjust_gas(gas_id_string, amount) — add/subtract moles by string id.
-// LINDA's native adjust_gas(gas_type, amount) takes a type path. Override here
-// to accept BOTH so CHOMP and LINDA call sites coexist while migration runs.
-/datum/gas_mixture/adjust_gas(gas, amount, update = 1)
-	if (istext(gas))
-		var/datum/gas/gas_type = get_xgm_id_for_gas(gas)
-		if (isnull(gas_type) || amount == 0)
-			return
-		adjust_moles(gas_type, amount)
-		return
-	if (amount == 0)
-		return
-	adjust_moles(gas, amount)
-
 // XGM: adjust_gas_temp(gas_id, moles, temp) — add moles + their heat.
 // Weighted thermal energy: T_new = (n_old*T_old + n_new*T_new) / (n_old+n_new).
 /datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1)
@@ -77,7 +63,7 @@
 		adjust_gas(L[i], L[i + 1])
 		i += 2
 
-// update_values() removed. Every CHOMP caller has been migrated
+// update_values() removed. Every FLUFF caller has been migrated
 // to drop the no-op call (LINDA auto-archives on read).
 
 // XGM: remove_volume(removed_volume) — remove a fraction by volume.
@@ -191,7 +177,7 @@
 // 4. ZAS turf-API bridges
 // =====================================================================
 
-// CHOMP code calls assume_gas(gas_id, moles, temp) directly on a TURF
+// FLUFF code calls assume_gas(gas_id, moles, temp) directly on a TURF
 // expecting it to absorb the gas into the turf's air. Forward through.
 /turf/proc/assume_gas(gas_id, amount, temp)
 	var/datum/gas_mixture/air = return_air()
@@ -251,17 +237,17 @@
 	return TRUE
 
 // ZAS: gas overlay refresh on a turf. /tg/'s /turf/open/floor renders gas
-// overlays through SSair's excited_group + per-turf update_visuals. CHOMP
+// overlays through SSair's excited_group + per-turf update_visuals. FLUFF
 // callers that hand-poked the overlay list are no-ops; the LINDA cycle picks
 // up the change on the next process_cell.
 /turf/proc/update_graphic(list/graphic_add = null, list/graphic_remove = null)
 	return
 
-// /atom.CanZASPass(T, is_zone) — CHOMP atoms (doors, windows, mobs, transit
+// /atom.CanZASPass(T, is_zone) — FLUFF atoms (doors, windows, mobs, transit
 // tubes, ceilings) override this to gate air passage. The base returns TRUE
 // ("passes") matching the old ZAS default. LINDA's CANATMOSPASS macro and
 // can_atmos_pass hook call this for objects with can_atmos_pass=ATMOS_PASS_PROC,
-// so the existing CHOMP CanZASPass overrides take effect under LINDA without
+// so the existing FLUFF CanZASPass overrides take effect under LINDA without
 // each needing a separate can_atmos_pass proc override.
 /atom/proc/CanZASPass(turf/T, is_zone)
 	return TRUE
@@ -273,17 +259,17 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xgm_gas_data)
 /datum/xgm_gas_data
-	var/list/name = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/specific_heat = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/molar_mass = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/gases = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/tile_overlay = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/molar_specific_volume = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/flags = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
-	var/list/overlay_limit = list() // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
+	var/list/name = list()
+	var/list/specific_heat = list()
+	var/list/molar_mass = list()
+	var/list/gases = list()
+	var/list/tile_overlay = list()
+	var/list/molar_specific_volume = list()
+	var/list/flags = list()
+	var/list/overlay_limit = list()
 	/// Rust turf visuals (update_visuals) reads GLOB.gas_data.overlays[GAS_ID + 1][vis_factor].
 	/// Positional by numeric gas ID; a null entry means the gas has no overlay.
-	var/list/overlays = new /list(GAS_ID_COUNT) // ALLOW(instance_list): d: gas data singleton (atmos compat), filled at init
+	var/list/overlays = new /list(GAS_ID_COUNT)
 
 // Real molar masses (kg/mol) for the LINDA-only /datum/gas subtypes that
 // don't have a matching /datum/decl/xgm_gas in code/defines/gases.dm. Real
@@ -292,7 +278,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xgm_gas_data)
 // noble-class heavier, hydrogen-class lighter). Used by specific_entropy_gas
 // and gas_thruster.get_mass — wrong values silently distort pump power-draw
 // and exhaust thrust.
-GLOBAL_LIST_INIT(dq_linda_only_molar_masses, list(
+GLOBAL_LIST_INIT(linda_only_molar_masses, list(
 	"water_vapor" = 0.018,        // H2O
 	"tritium" = 0.006,            // T2 (heavy hydrogen)
 	"hydrogen" = 0.002,           // H2
@@ -308,6 +294,8 @@ GLOBAL_LIST_INIT(dq_linda_only_molar_masses, list(
 	"zauker" = 0.040,             // fictional
 	"bz" = 0.150,                 // fictional anaesthetic
 	"antinoblium" = 0.300,        // fictional
+	"chlorine" = 0.071,           // Cl2
+	"ammonia" = 0.017,            // NH3
 ))
 
 // Populate every list from /datum/decl/xgm_gas/* subtypes (code/defines/gases.dm).
@@ -328,7 +316,7 @@ GLOBAL_LIST_INIT(dq_linda_only_molar_masses, list(
 		overlay_limit[id] = initial(d.overlay_limit)
 		molar_specific_volume[id] = 0.001
 	// Fill in /datum/gas LINDA subtypes that don't have a matching xgm_gas decl.
-	// Use real molar masses from dq_linda_only_molar_masses for accurate entropy
+	// Use real molar masses from linda_only_molar_masses for accurate entropy
 	// and exhaust-mass calculations. Tag /tg/ tritium/plasma/etc. as flammable
 	// so get_by_flag(XGM_GAS_FUEL) sees them.
 	for(var/datum/gas/g as anything in subtypesof(/datum/gas))
@@ -337,7 +325,7 @@ GLOBAL_LIST_INIT(dq_linda_only_molar_masses, list(
 			continue
 		name[id] = initial(g.name)
 		specific_heat[id] = initial(g.specific_heat)
-		molar_mass[id] = GLOB.dq_linda_only_molar_masses[id] || initial(g.specific_heat) * 0.05
+		molar_mass[id] = GLOB.linda_only_molar_masses[id] || initial(g.specific_heat) * 0.05
 		var/gas_type = g // a type path, not an instance
 		gases[id] = gas_type
 		molar_specific_volume[id] = 0.001
@@ -374,11 +362,11 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // 6. Specific entropy
 // =====================================================================
 //
-// Used by code/ATMOSPHERICS/_atmospherics_helpers.dm to compute the energy
+// Used by the pump power calculations to compute the energy
 // cost of a pump moving gas from source to sink: delta_S * T gives J/mol.
 // Direct port of the original Baystation/XGM impl in xgm_gas_mixture.dm —
 // reading volume, partial moles, temperature, plus per-gas molar_mass and
-// specific_heat from GLOB.gas_data. Matches CHOMP pump power-draw constants.
+// specific_heat from GLOB.gas_data. Matches FLUFF pump power-draw constants.
 //
 // Formula (from XGM):
 //   s_gas = R * (ln( (K_S * V / (n_gas * T)) * (M * Cp * T)^(2/3) + 1 ) + 15)
@@ -391,13 +379,17 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 	var/n_total = total_moles()
 	if(n_total <= 0)
 		return SPECIFIC_ENTROPY_VACUUM
+	var/temperature = return_temperature()
+	var/volume = return_volume()
+	if(temperature <= 0 || volume <= 0)
+		return SPECIFIC_ENTROPY_VACUUM
 	. = 0
 	var/list/cached = get_gases()
 	for(var/datum/gas/g as anything in cached)
 		var/n = cached[g]
 		if(n <= 0)
 			continue
-		. += n * specific_entropy_gas(g)
+		. += n * gas_entropy(g, n, temperature, volume)
 	. /= n_total
 
 /datum/gas_mixture/proc/specific_entropy_gas(gas_id_or_type)
@@ -411,12 +403,16 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 	var/n = get_moles(gas_type)
 	if(n <= 0)
 		return SPECIFIC_ENTROPY_VACUUM
+	return gas_entropy(gas_type, n, temperature, volume)
+
+/// Molar entropy of `n` moles of one gas at `temperature` in `volume`, from values the caller already read.
+/datum/gas_mixture/proc/gas_entropy(datum/gas/gas_type, n, temperature, volume)
 	var/gas_id = initial(gas_type.id)
 	var/molar_mass = GLOB.gas_data.molar_mass[gas_id]
 	var/specific_heat = GLOB.gas_data.specific_heat[gas_id]
 	if(molar_mass <= 0 || specific_heat <= 0)
 		// Fallback for gases without xgm_gas decl metadata.
-		return R_IDEAL_GAS_EQUATION * (log(volume / n) + 1.5 * log(temperature)) + 15
+		return R_IDEAL_GAS_EQUATION * (log(volume / n) + 1.5 * log(temperature) + 15)
 	return R_IDEAL_GAS_EQUATION * (log((IDEAL_GAS_ENTROPY_CONSTANT * volume / (n * temperature)) * (molar_mass * specific_heat * temperature) ** (2/3) + 1) + 15)
 
 
@@ -424,7 +420,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // 7. Legacy decls + vars
 // =====================================================================
 
-// group_multiplier removed. Every CHOMP read was rewritten to
+// group_multiplier removed. Every FLUFF read was rewritten to
 // drop the `* group_multiplier` (the value was always 1, so dropping it is
 // behaviour-preserving). XGM-era multi-tile zone scalar isn't needed under
 // LINDA, where every turf has its own gas_mixture.
@@ -434,7 +430,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // .gases[type][MOLES]. Confirmed via grep before deletion. If a stale
 // reader resurfaces, it should fail compile rather than silently read 0.
 
-// pipeline_expansion: CHOMP pipe subtypes (pipe_base.dm:60+) override this to
+// pipeline_expansion: FLUFF pipe subtypes (pipe_base.dm:60+) override this to
 // enumerate network neighbors. Base no-op is the canonical declaration.
 /obj/machinery/atmospherics/proc/pipeline_expansion(datum/pipeline/net)
 	return list()
@@ -442,9 +438,8 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // /datum/pipeline.building was a ZAS-era rebuild sentinel; zero
 // callers under LINDA, removed.
 
-// CHOMP datum_pipeline.dm calls multiply() during gas rebalancing. LINDA's
-// gas_mixture has multiply as a byondapi binding; this is the DM fallback
-// when running without verdigris.
+// FLUFF datum_pipeline.dm calls multiply() during gas rebalancing. LINDA's
+// gas_mixture has multiply as a byondapi binding; this forwards to it.
 /datum/gas_mixture/proc/multiply(num_val)
 	if(num_val == 1)
 		return
@@ -503,7 +498,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // Base /turf fire hooks
 // =====================================================================
 //
-// /turf/open implementations live in dq_linda_turf_air.dm. These base no-ops
+// /turf/open implementations live in linda_turf_air.dm. These base no-ops
 // catch calls on /turf (walls, untyped) so untyped turf var references compile.
 /turf/proc/lingering_fire()
 	return null

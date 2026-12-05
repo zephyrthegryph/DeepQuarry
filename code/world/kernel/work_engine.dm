@@ -7,6 +7,7 @@
 	if(!W.handler && !istype(W, /datum/work_item/stage))
 		CRASH("kernel_register_work: a work item for [owner_type] has no handler")
 	W.name ||= "[W.handler]"
+	W.ledger_cat = km_ledger_item_category(owner_type)
 	W.set_key(W.item_key(owner_type))
 	if(istype(W, /datum/work_item/stage))
 		var/datum/work_item/stage/S = W
@@ -107,7 +108,9 @@
 	var/list/head = list()
 	var/list/rest = list()
 	for(var/datum/work_item/W as anything in ordered)
-		if(W.first)
+		// The input items (the inbox drain, then the held keys that move every player) lead phase K with the scheduler's pieces: the lighting step, tgui, the
+		// database and the ticker take whatever budget the tick has left, so none of them can spend it before a step is taken or a click is served.
+		if(W.first || (W.phase == KERNEL_PHASE_K && istype(W.owner(), /datum/system/input)))
 			head += W
 		else
 			rest += W
@@ -115,13 +118,13 @@
 		ordered = head + rest
 	for(var/i in 1 to KERNEL_PHASE_COUNT)
 		phase_items[i] = list()
-	phase_lane_items = new /list(OM_LANE_COUNT)
-	for(var/lane in 1 to OM_LANE_COUNT)
+	phase_lane_items = new /list(LANE_COUNT)
+	for(var/lane in 1 to LANE_COUNT)
 		phase_lane_items[lane] = list()
 	for(var/datum/work_item/W as anything in ordered)
 		if(W.phase >= KERNEL_PHASE_K && W.phase <= KERNEL_PHASE_G)
 			phase_items[W.phase] += W
-			if(W.phase == KERNEL_PHASE_P && W.lane >= 1 && W.lane <= OM_LANE_COUNT)
+			if(W.phase == KERNEL_PHASE_P && W.lane >= 1 && W.lane <= LANE_COUNT)
 				phase_lane_items[W.lane] += W
 
 /// Runs the due items of `phase`, in order. `lane` (phase P) restricts the run to that lane. `limit_abs` is the
@@ -142,7 +145,14 @@
 		if(lane && W.lane != lane)
 			continue
 		if(W.parked)
-			continue
+			if(!W.fault_parked)
+				continue
+			// A fault park rests until next_run, then the item is revived (logged) and runs.
+			if(W.next_run > now)
+				if(W.next_run < soonest)
+					soonest = W.next_run
+				continue
+			W.fault_revive(now)
 		// Not due (run_item() asks the same first): most items most ticks, so they cost no call.
 		if(!W.cursor && !W.yielded && W.next_run > now)
 			if(W.next_run < soonest)
@@ -179,10 +189,10 @@
 /// or rescheduled from outside the walk.
 /datum/controller/kernel/proc/work_due_reset()
 	// In place: the live graph and a test's graph each keep their list, and both forget.
-	if(length(phase_due) != KERNEL_PHASE_COUNT + OM_LANE_COUNT)
-		phase_due = new /list(KERNEL_PHASE_COUNT + OM_LANE_COUNT)
-	if(length(test_due) != KERNEL_PHASE_COUNT + OM_LANE_COUNT)
-		test_due = new /list(KERNEL_PHASE_COUNT + OM_LANE_COUNT)
+	if(length(phase_due) != KERNEL_PHASE_COUNT + LANE_COUNT)
+		phase_due = new /list(KERNEL_PHASE_COUNT + LANE_COUNT)
+	if(length(test_due) != KERNEL_PHASE_COUNT + LANE_COUNT)
+		test_due = new /list(KERNEL_PHASE_COUNT + LANE_COUNT)
 	for(var/i in 1 to length(phase_due))
 		phase_due[i] = 0
 		test_due[i] = 0
@@ -190,7 +200,9 @@
 /// Runs one item if it is due and its latency class is admitted. Returns FALSE when it ran out of budget with work left.
 /datum/controller/kernel/proc/run_item(datum/work_item/W, limit_abs, now)
 	if(W.parked)
-		return TRUE
+		if(!W.fault_parked || W.next_run > now)
+			return TRUE
+		W.fault_revive(now)
 	if(!W.cursor && !W.yielded && W.next_run > now)
 		return TRUE
 	if(!W.admitted_now())
@@ -209,12 +221,15 @@
 		limit_abs = min(limit_abs, TICK_USAGE + W.budget)
 	var/started = TICK_USAGE
 	var/done = TRUE
+	// The ledger charges the item's own time to its category, by its key; what it runs inside (timer callbacks, drains, moves) takes its own out.
+	var/item_ledger = km_ledger_enter(W.ledger_cat, null, W.key)
 	// A fire() body (system.dm fire_step) and CHECK_TICK read the tick budget from here.
 	var/saved_ticklimit = Kernel.current_ticklimit
 	Kernel.current_ticklimit = limit_abs
 	try
 		done = W.sweep(src, owner, limit_abs, now)
 		W.consecutive_faults = 0
+		W.fault_parks = 0
 	catch(var/exception/e) // ALLOW(silent_catch): the fault is counted per work item and escalated by consecutive_faults
 		W.faults++
 		W.consecutive_faults++
@@ -225,10 +240,22 @@
 		report_fault(e, msg)
 		if(W.consecutive_faults >= KERNEL_FAULT_PARK)
 			W.parked = TRUE
-			var/park_msg = "Kernel: work item [W.key] parked after [W.consecutive_faults] faults in a row."
+			W.fault_parked = TRUE
+			W.fault_parks++
+			// It rests, then the walk revives it (fault_revive()); each park in a row doubles the rest.
+			var/rest = KERNEL_FAULT_REST(W.fault_parks)
+			W.next_run = now + rest
+			var/park_msg = "Kernel: work item [W.key] parked after [W.consecutive_faults] faults in a row; revived in [rest / 10] s (park [W.fault_parks] in a row)."
 			log_world(park_msg)
 			message_admins(park_msg)
 	Kernel.current_ticklimit = saved_ticklimit
+	km_ledger_leave(item_ledger)
+	// A rest the run asked for (system/postpone()) outlasts the due date the run just set.
+	if(W.postponed_to)
+		if(W.postponed_to > now)
+			W.next_run = max(W.next_run, W.postponed_to)
+		else
+			W.postponed_to = 0
 	var/ms = TICK_USAGE_TO_MS(started)
 	if(W.system_owned)
 		// What the tick's slow-tick record shows per system (the breakdown names who took the tick).
@@ -238,6 +265,8 @@
 		if(used > perf_tick_top_usage)
 			perf_tick_top_usage = used
 			perf_tick_top_name = costly.name
+	if(ms >= KM_SLOW_SPAN_MIN_MS)
+		km_meter().slow.span(KM_SPAN_ITEM, W.key, ms, W.phase)
 	W.total_ms += ms
 	W.current_ms += ms
 	// A spread sweep's slices add up to one run: it is counted when the sweep closes.
@@ -288,23 +317,45 @@
 	var/list/members = members_of(W.members)
 	var/i = W.cursor || 1
 	W.cursor = 0
-	while(i <= length(members))
-		var/datum/M = members[i]
-		i++
-		if(QDELETED(M))
-			continue
-		if(!W.token_current(M, now) && W.runnable(owner, M))
-			var/dt = W.take_dt(M, now)
-			if(dt > 0)
-				W.perform(owner, M, dt)
-				W.member_runs++
-		// A member that left during its own step (or one the step removed) took a swap-remove: the last member now
-		// sits in its slot. Look at that slot again so the moved member is not skipped this sweep.
-		if(i - 1 > length(members) || members[i - 1] != M)
-			i--
-		if(TICK_USAGE > limit_abs && i <= length(members))
-			W.cursor = i
-			return FALSE
+	var/datum/M
+	var/swept = FALSE
+	// Member faults are isolated per member, but the try is entered once per sweep, not once per member (the hot path
+	// pays nothing per member for it): a runtime in a member's step lands in the catch with `M` and `i` naming where it
+	// stopped, is counted against that member (work_item/member_fault() logs it and quarantines a member that keeps
+	// throwing), and the sweep re-enters the try at the next member. The whole item is never faulted for a member.
+	while(!swept)
+		try
+			while(i <= length(members))
+				M = members[i]
+				i++
+				if(QDELETED(M))
+					continue
+				if(W.member_quarantine && W.member_held(M, now))
+					continue
+				if(!W.token_current(M, now) && W.runnable(owner, M))
+					var/dt = W.take_dt(M, now)
+					if(dt > 0)
+						W.perform(owner, M, dt)
+						W.member_runs++
+						if(W.member_faults)
+							W.member_clean(M)
+				// A member that left during its own step (or one the step removed) took a swap-remove: the last member now
+				// sits in its slot. Look at that slot again so the moved member is not skipped this sweep.
+				if(i - 1 > length(members) || members[i - 1] != M)
+					i--
+				if(TICK_USAGE > limit_abs && i <= length(members))
+					W.cursor = i
+					return FALSE
+			swept = TRUE
+		catch(var/exception/e)
+			var/msg = W.member_fault(src, M, e, now)
+			if(!expect_errors)
+				report_caught_exception(e, "kernel: [msg]")
+			if(i - 1 > length(members) || members[i - 1] != M)
+				i--
+			if(TICK_USAGE > limit_abs && i <= length(members))
+				W.cursor = i
+				return FALSE
 	W.next_run = now + W.interval
 	return TRUE
 
@@ -330,23 +381,43 @@
 	var/due = CEILING(count * min(1, (now - W.sweep_began + world.tick_lag) / interval), 1)
 	var/target = min(due, W.cursor - 1 + share * KERNEL_SPREAD_CATCHUP, count)
 	var/i = W.cursor
-	while(i <= target && i <= length(members))
-		var/datum/M = members[i]
-		i++
-		if(QDELETED(M))
-			continue
-		if(!W.token_current(M, now) && W.runnable(owner, M))
-			var/dt = W.take_dt(M, now)
-			if(dt > 0)
-				W.perform(owner, M, dt)
-				W.member_runs++
-		// A member that left during its step took a swap-remove: look at its slot again.
-		if(i - 1 > length(members) || members[i - 1] != M)
-			i--
-			target = min(target, length(members))
-		if(TICK_USAGE > limit_abs && i <= target)
-			W.cursor = i
-			return FALSE
+	var/datum/M
+	var/swept = FALSE
+	// Isolated per member with one try per pass, as in run_item_members().
+	while(!swept)
+		try
+			while(i <= target && i <= length(members))
+				M = members[i]
+				i++
+				if(QDELETED(M))
+					continue
+				if(W.member_quarantine && W.member_held(M, now))
+					continue
+				if(!W.token_current(M, now) && W.runnable(owner, M))
+					var/dt = W.take_dt(M, now)
+					if(dt > 0)
+						W.perform(owner, M, dt)
+						W.member_runs++
+						if(W.member_faults)
+							W.member_clean(M)
+				// A member that left during its step took a swap-remove: look at its slot again.
+				if(i - 1 > length(members) || members[i - 1] != M)
+					i--
+					target = min(target, length(members))
+				if(TICK_USAGE > limit_abs && i <= target)
+					W.cursor = i
+					return FALSE
+			swept = TRUE
+		catch(var/exception/e)
+			var/msg = W.member_fault(src, M, e, now)
+			if(!expect_errors)
+				report_caught_exception(e, "kernel: [msg]")
+			if(i - 1 > length(members) || members[i - 1] != M)
+				i--
+				target = min(target, length(members))
+			if(TICK_USAGE > limit_abs && i <= target)
+				W.cursor = i
+				return FALSE
 	if(i <= length(members))
 		// This pass's share is done; the rest of the sweep is due on later passes.
 		W.cursor = i

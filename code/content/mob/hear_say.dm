@@ -69,7 +69,7 @@
 	if(!client && !teleop())
 		return FALSE
 
-	if(isobserver(src) && client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
+	if(isobserver(src) && client)
 		if(speaker && !speaker.client && !(speaker in view(src)))
 			//Does the speaker have a client?  It's either random stuff that observers won't care about (Experiment 97B says, 'EHEHEHEHEHEHEHE')
 			//Or someone snoring.  So we make it where they won't hear it.
@@ -111,7 +111,7 @@
 		if(speaker_name != speaker.real_name && speaker.real_name)
 			speaker_name = "[speaker.real_name] ([speaker_name])"
 		track = "([ghost_follow_link(speaker, src)]) "
-		if(client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) && (speaker in view(src)))
+		if(client && (speaker in view(src)))
 			message = span_bold("[message]")
 
 	if(is_deaf() && stat != DEAD) // Dead people should be able to hear stuff like ghosts can
@@ -122,7 +122,7 @@
 	else
 		var/message_to_send = null
 		message_to_send = span_name(speaker_name) + "[speaker.GetAltName()] [track][message]"
-		if(check_mentioned(multilingual_to_message(message_pieces)) && client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+		if(check_mentioned(multilingual_to_message(message_pieces)))
 			message_to_send = span_large(span_bold(message_to_send))
 
 		on_hear_say(message_to_send, speaker)
@@ -218,7 +218,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 /mob/proc/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
 	var/time = ""
 	var/final_message = "[part_b][speaker_name][part_c][formatted][part_d]"
-	if(check_mentioned(formatted) && client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+	if(check_mentioned(formatted))
 		final_message = "[time][part_a]" + span_large(span_bold("[final_message]")) + "[part_e]"
 	else
 		final_message = "[time][part_a][final_message][part_e]"
@@ -227,7 +227,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 /mob/observer/dead/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
 	var/time = ""
 	var/final_message = "[part_b][track][part_c][formatted][part_d]"
-	if(check_mentioned(formatted) && client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+	if(check_mentioned(formatted))
 		final_message = "[time][part_a]" + span_large(span_bold("[final_message]")) + "[part_e]"
 	else
 		final_message = "[time][part_a][final_message][part_e]"
@@ -236,7 +236,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 /mob/living/silicon/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
 	var/time = ""
 	var/final_message = "[part_b][speaker_name][part_c][formatted][part_d]"
-	if(check_mentioned(formatted) && client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+	if(check_mentioned(formatted))
 		final_message = "[time][part_a]" + span_large(span_bold("[final_message]")) + "[part_e]"
 	else
 		final_message = "[time][part_a][final_message][part_e]"
@@ -245,7 +245,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 /mob/living/silicon/ai/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
 	var/time = ""
 	var/final_message = "[part_b][track][part_c][formatted][part_d]"
-	if(check_mentioned(formatted) && client?.prefs?.read_preference(/datum/preference/toggle/check_mention))
+	if(check_mentioned(formatted))
 		final_message = "[time][part_a]" + span_large(span_bold("[final_message]")) + "[part_e]"
 	else
 		final_message = "[time][part_a][final_message][part_e]"

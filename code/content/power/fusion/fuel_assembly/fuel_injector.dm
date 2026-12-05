@@ -1,6 +1,7 @@
 
 /obj/machinery/fusion_fuel_injector
 	name = "fuel injector"
+	desc = "Injects fuel rods into an R-UST fusion field. Load a fuel assembly and link it to the fusion core's control computer."
 	icon = 'icons/obj/machines/power/fusion.dmi'
 	icon_state = "injector0"
 	density = TRUE
@@ -8,7 +9,7 @@
 	req_access = list(ACCESS_ENGINE)
 	use_power = USE_POWER_IDLE
 
-	circuit = /obj/item/circuitboard/fusion_injector
+	circuit = VARIANT(/obj/item/circuitboard/fusion_injector)
 
 	var/fuel_usage = 30
 	var/id_tag
@@ -27,6 +28,7 @@ MSG_DEF(fuel_injector/rod_in, "You insert %I% into %T%.", "%U% inserts %I% into 
 // only while it is off. A blitz rod asks first, and shakes it apart.
 
 CAPABILITIES(/obj/machinery/fusion_fuel_injector)
+	cell_grid(w = 1, h = 2, holds = nameof(cur_assembly), access = needs(req_is(nameof(injecting), FALSE, because = MSG(fuel_injector/running))))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 10, active = 500))
 	registry(REGISTRY_FUEL_INJECTORS, key = nameof(id_tag))

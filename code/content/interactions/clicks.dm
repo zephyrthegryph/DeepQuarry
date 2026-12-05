@@ -19,7 +19,7 @@
 /// A call's click through the op engine (op_resolve_click()): INTERACTION_TRY_RAN when an op ran or started, INTERACTION_TRY_BLOCKED when the winner refused,
 /// null when no op took it (or the inbox resolved this click already).
 /proc/try_engine(mob/actor, atom/target, obj/item/held, action, quality, no_tool)
-	if(GLOB.op_click_resolved[ref_token(actor)])
+	if(GLOB.op_click_resolved[handle_of(actor)])
 		return null
 	var/gesture = gesture_of_action(action, quality)
 	if(isnull(gesture) || !(op_has_ops(target) || op_has_ops(held) || op_has_click_ops(actor)))
@@ -37,6 +37,8 @@
 			return GESTURE_CLICK
 		if(INPUT_ACTION_ALTERNATE)
 			return quality ? GESTURE_RIGHT : GESTURE_ALT
+		if(INPUT_ACTION_ALTERNATE_SECONDARY)
+			return GESTURE_ALT_RIGHT
 	return null
 
 /// The tool_act path: the base *_act procs end here, so subtype overrides that call ..() reach it.
@@ -49,18 +51,41 @@
 			return ITEM_INTERACT_BLOCKING
 	return NONE
 
+/// The gesture a category key stands for: the toggle, open and eject keys are the three intents of an Alt-click (GESTURE_KEY_*); the other
+/// categories have none.
+/proc/gesture_of_category(category)
+	switch(category)
+		if(INTERACTION_CAT_TOGGLE)
+			return GESTURE_KEY_TOGGLE
+		if(INTERACTION_CAT_OPEN)
+			return GESTURE_KEY_OPEN
+		if(INTERACTION_CAT_EJECT)
+			return GESTURE_KEY_EJECT
+	return null
+
 /**
- * A category key on `target`. Ops carry no interaction category, so no op answers one: the key tells the
- * player there is nothing of that category there. Returns FALSE.
+ * A category key on `target`: the toggle, open and eject keys run the op an Alt-click would for that one intent (INTENT_TOGGLE, INTENT_OPEN,
+ * INTENT_EJECT), with what the actor holds. TRUE when an op ran or started, or refused (the actor was told why). A category no op answers, or
+ * a target with nothing of it, tells the player there is nothing of that category there and returns FALSE.
  */
 /proc/try_interaction_category(mob/actor, atom/target, category)
+	if(!actor || !target)
+		return FALSE
+	var/gesture = gesture_of_category(category)
+	var/obj/held = actor.held_for_ops()
+	if(gesture && (op_has_ops(target) || op_has_ops(held)))
+		var/datum/op_result/result = op_resolve_click(actor, target, held, gesture, ORIGIN_CLICK, TRUE)
+		if(result)
+			log_input("Input: [key_name(actor)]'s [category] key on [target] ([target.type]) ran [result.key || "an op"] ([result.outcome == ACT_REFUSED ? "refused" : "ran"]).")
+			return TRUE
+	log_input("Input: [key_name(actor)]'s [category] key on [target] ([target.type]) reached no op.")
 	to_chat(actor, span_notice("There is nothing to [category] on \the [target]."))
 	return FALSE
 
 /**
  * Reach for a physical route: adjacent; or a silicon the target lets use it remotely (its silicon_hand() op).
  */
-/proc/dq_interaction_reach(mob/actor, atom/target, obj/item/held)
+/proc/interaction_reach(mob/actor, atom/target, obj/item/held)
 	if(!actor || !target)
 		return FALSE
 	if(actor.Adjacent(target))
@@ -70,7 +95,7 @@
 	return FALSE
 
 /// Requirement clause: the actor is alive, conscious and not incapacitated (the old verbs' usr checks).
-/proc/dq_actor_can_act(mob/actor, atom/target, obj/item/held)
+/proc/actor_may_act(mob/actor, atom/target, obj/item/held)
 	READS_FROM(actor)
 	if(!isliving(actor))
 		return FALSE

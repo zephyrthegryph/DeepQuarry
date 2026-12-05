@@ -10,10 +10,9 @@
 	anchored = TRUE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/station_map
+	circuit = VARIANT(/obj/item/circuitboard/station_map)
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = ON_BORDER|WALL_ITEM
-	integrity_failure = 0.5
 
 	// TODO - Port use_auto_lights from /vg - for now declare here
 	var/light_power_on = 1
@@ -31,6 +30,7 @@
 
 
 CAPABILITIES(/obj/machinery/station_map)
+	configure(atom_rules(integrity_failure = 0.5))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_initial_holomap))
 	configure(light_glow(color = "#64C864"))
@@ -97,6 +97,17 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 	if(get_dir(mover, target) == GLOB.reverse_dir[dir])
 		return FALSE
 	return TRUE
+/// A machine whose setup ran before the holomaps were built (or that never got one) has no image yet: makes it now. FALSE when it has none.
+/obj/machinery/station_map/proc/ensure_map_image(mob/user)
+	if(!holomap_datum.station_map)
+		if(holomaps_holomaps_initialized())
+			setup_holomap()
+		else
+			holomap_datum.initialize_holomap_bogus()
+			set_bogus(TRUE)
+		log_game("Holomap [src] had no map image when [user ? key_name(user) : "someone"] looked; built it ([bogus ? "bogus" : "station"])")
+	return !!holomap_datum.station_map
+
 /obj/machinery/station_map/proc/startWatching(mob/user)
 	// Okay, does this belong on a screen thing or what?
 	// One argument is that this is an "in game" object becuase its in the world.
@@ -114,6 +125,8 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 	// TODO - This part!! ~Leshana
 	if(isliving(user) && anchored && operable())
 		if(user.client)
+			if(!ensure_map_image(user))
+				return
 			image_anchor(holomap_datum.station_map, GLOB.global_hud.holomap) // Put the image on the holomap hud
 			holomap_datum.station_map.alpha = 0 // Set to transparent so we can fade in
 			animate(holomap_datum.station_map, alpha = 255, time = 5, easing = LINEAR_EASING)
@@ -123,7 +136,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 			client_images_include(user.client, holomap_datum.station_map)
 
 			rel_set(src, nameof(watching_mob), user)
-			dq_add_recursive_move(watching_mob())
+			add_recursive_move(watching_mob())
 			observe(watching_mob(), /datum/notice/movable_attempted_move, src, then(PROC_REF(checkPosition)))
 			observe(watching_mob(), /datum/notice/qdeleting, src, then(PROC_REF(on_watcher_deleted)))
 			set_use_power(USE_POWER_ACTIVE)
@@ -204,7 +217,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 	frame_style = "wall"
 	x_offset = WORLD_ICON_SIZE
 	y_offset = WORLD_ICON_SIZE
-	circuit = /obj/item/circuitboard/station_map
+	circuit = VARIANT(/obj/item/circuitboard/station_map)
 	icon_override = 'icons/obj/machines/stationmap.dmi'
 
 /datum/frame/frame_types/station_map/get_icon_state(state)
@@ -212,12 +225,6 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 
 /obj/structure/frame
 	layer = ABOVE_WINDOW_LAYER
-
-/obj/item/circuitboard/station_map
-	name = T_BOARD("Station Map")
-	board_type = new /datum/frame/frame_types/station_map
-	build_path = /obj/machinery/station_map
-	req_components = list()
 
 /datum/holomap_marker
 	var/x

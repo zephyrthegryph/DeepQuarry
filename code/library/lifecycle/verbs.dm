@@ -36,8 +36,7 @@
 
 /// Creates `path` at `original`'s loc (in its holder's slot, if it has one),
 /// carries over its SLOT_DROP_KEEP_WITH contents (moved into the successor's
-/// declared slots) and SLOT_DROP_TO_LATENT contents (folded into the
-/// successor's latent entries), then destroys `original`. Replaces the
+/// declared slots), then destroys `original`. Replaces the
 /// `new X(); qdel(src)` pattern (deconstruction debris, item transforms).
 /// Returns the successor, or null if it couldn't be placed.
 ///
@@ -53,9 +52,9 @@
 	// alone would drop its heat (heat.dm), so it is carried here, explicitly.
 	var/inherited_k = isnull(original.heat_body) ? null : original.get_temperature()
 	var/slot_id
-	var/datum/ledger/L = dq_ledger_peek(holder)
-	if(L && dq_slot_defs_for(holder))
-		var/list/entry = L.entries[original]
+	var/datum/ledger/L = ledger_peek(holder)
+	if(L && slot_defs_for(holder))
+		var/list/entry = L.entries[slot_known(original)]
 		if(entry)
 			slot_id = entry[LEDGER_E_SLOT]
 	// Built on the turf when the original sits in a slot (a mob's hand, a
@@ -76,7 +75,7 @@
 	// arglist() can't be combined with a positional arg in the same call, so
 	// the loc goes into the same list as the rest of the constructor args.
 	var/list/ctor_args = list(where) + args.Copy(3)
-	var/atom/movable/successor = new path(arglist(ctor_args))
+	var/atom/movable/successor = istext(path) ? original.variant_make_at(path, where) : new path(arglist(ctor_args)) // a VARIANT() reference takes no constructor arguments here
 	if(QDELETED(successor))
 		return null
 	original.set_containment_successor(successor)
@@ -109,7 +108,7 @@
 /// now, cancelling any previous one. `expire(after)` with no
 /// `lifecycle_lifetime` set is how a one-off timed delete (a thrown effect,
 /// a spawner) declares it without a type-level lifetime var. The timer is
-/// owned by this atom (an OM timer on src, not on the global qdel proc), so
+/// owned by this atom (an timer on src, not on the global qdel proc), so
 /// deleting it first cancels the timer instead of leaving a queued strong
 /// reference behind -- the hard-delete trap QDEL_IN() works around with a
 /// handle. expire(null) only disarms (a ghost whose player came back).
@@ -135,16 +134,9 @@
 /// many were deleted.
 /atom/proc/slot_clear(slot_id)
 	. = 0
-	// DELETE never materializes a latent entry (lifecycle.md Â§3): drop them
-	// as data.
-	if(has_latent())
-		var/datum/ledger/L = dq_ledger(src)
-		for(var/datum/latent_entry/entry as anything in L?.latent_list(slot_id))
-			. += entry.count
-			L.latent_set_count(entry, 0)
 	// A holder without declared slots owns its plain contents: slot_clear()
 	// with no slot named deletes those, the loop this verb replaces.
-	var/list/things = (isnull(slot_id) && !dq_slot_defs_for(src)) ? contents.Copy() : slot_contents(slot_id)
+	var/list/things = (isnull(slot_id) && !slot_defs_for(src)) ? contents.Copy() : slot_contents(slot_id)
 	for(var/atom/movable/thing as anything in things)
 		if(QDELETED(thing))
 			continue
@@ -158,7 +150,7 @@
 /// at the point of gibbing, not a change to what the slot normally does.
 /// Returns how many things were affected.
 /atom/proc/ledger_empty(policy, slot_id)
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
 	var/atom/drop = drop_location()
@@ -171,31 +163,31 @@
 		for(var/atom/movable/thing as anything in slot_things.Copy())
 			if(QDELETED(thing))
 				continue
-			dq_lifecycle_apply_policy_now(src, def, thing, policy, drop)
+			lifecycle_apply_policy_now(src, def, thing, policy, drop)
 			.++
 
 /// Shared by ledger_empty(): applies `policy` (which may differ from `def`'s
 /// own declared drop_policy) to one thing, through the same forced-move
 /// machinery the destroy transaction's contents phase uses (L1,
 /// code/datums/containment/lifecycle.dm).
-/proc/dq_lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop)
+/proc/lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop)
 	var/flags = LEDGER_MOVE_FORCED
 	if(policy == SLOT_DROP_DELETE)
 		qdel(thing)
 		return
 	if(policy == SLOT_DROP_TRANSFER)
 		var/atom/target = def.drop_resolver(holder, thing, drop)
-		if(target && !QDELETED(target) && dq_ledger_force_move(thing, target, flags))
+		if(target && !QDELETED(target) && ledger_force_move(thing, target, flags))
 			return
 	if(drop && !QDELETED(drop))
-		dq_ledger_force_move(thing, drop, flags)
+		ledger_force_move(thing, drop, flags)
 	if(thing.loc == holder)
 		qdel(thing)
 
 // ---- delete_on_death ----
 
 // A mob that deletes itself when it dies (spores, shades) declares configure(living_rules(delete_on_death = TRUE)); it is read by the
-// final hook of DQ Medical's ordered death pipeline (O5) -- never a stat change. The destroy transaction never calls death() itself; this is
+// final hook of FluffStation Medical's ordered death pipeline (O5) -- never a stat change. The destroy transaction never calls death() itself; this is
 // the one place "dying" and "being destroyed" connect, and only for the types that opt in.
 
 /// The sealed death pipeline (/mob/proc/death(), code/modules/mob/death.dm)

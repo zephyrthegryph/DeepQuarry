@@ -4,7 +4,7 @@
 
 STAT(/obj/machinery, operable, ALL, virtual = TRUE)
 STAT(/obj/machinery, power_draw, SUM, virtual = TRUE)
-/// The machine has power for its controls: false while any source holds it down (its area channel is dark: area_gives_power(); SRC_GRID is the manual override set_powered() holds). The NOPOWER condition bit.
+/// The machine has power for its controls: false while any source holds it down (its area channel is dark: area_gives_equip() and its siblings; SRC_GRID is the manual override set_powered() holds). The NOPOWER condition bit.
 STAT(/obj/machinery, has_power, ALL, base = TRUE, virtual = TRUE)
 /// The machine is under maintenance (the MAINT bit): true while any source holds it so (SRC_MAINTENANCE: an open service hatch).
 STAT(/obj/machinery, in_maintenance, ANY, virtual = TRUE)
@@ -16,7 +16,7 @@ STAT(/obj/machinery, intact, ALL, base = TRUE, virtual = TRUE)
 STAT(/mob/living, body_effect_counts, SUM_PER_KEY, virtual = TRUE)
 /// Trait -> the number of sources holding it: hold(E, STAT_TRAIT_HOLDS, 1, source, key = trait) (code/_helpers/traits.dm).
 STAT(/datum, trait_holds, SUM_PER_KEY, virtual = TRUE)
-/// Cadence id -> holds on a publication step cadence (code/datums/om/cadence.dm).
+/// Cadence id -> holds on a publication step cadence (code/engine/cadence.dm).
 STAT(/datum, cadence_holds, SUM_PER_KEY, virtual = TRUE)
 STAT(/mob/living, can_act, ALL)
 STAT(/mob/living, can_move, ALL)

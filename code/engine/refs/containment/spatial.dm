@@ -1,6 +1,6 @@
 // The spatial API (doc/rewrite/containment.md Â§2a): tile queries, as opposed
 // to a holder's own contents (which go through the ledger read API in
-// api.dm/latent.dm). A turf's contents are engine-maintained -- BYOND updates
+// api.dm). A turf's contents are engine-maintained -- BYOND updates
 // them on every move and nothing here can intercept that -- so this is one
 // central, typed wrapper over the existing turf contents list, not a
 // ledger-backed structure. Centralizing call sites here means the
@@ -108,7 +108,7 @@ READS_AS(/proc/contents_count, SLOT_OCCUPANCY_KEY)
 	READS_FROM() // what a list holds is asked when a choice is made, never cached
 	if(!L)
 		return null
-	if(istext(what)) // a handle a window carried, else a plain ref text
+	if(istext(what) || isnum(what)) // a handle a window carried, else a plain ref text
 		var/datum/found = resolve_window_ref(what)
 		return (found in L) ? found : null
 	return locate(what) in L

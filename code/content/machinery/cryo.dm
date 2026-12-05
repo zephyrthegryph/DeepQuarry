@@ -64,6 +64,7 @@ MSG_DEF_SELF(cryo_cell/cold_liquid, "You feel a cold liquid surround you. Your s
 	return HEAT_TARGET_NONE
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
+	cell_grid(w = 1, h = 2, holds = nameof(beaker))
 	configure(buckle_rules(lying = FALSE, dir = SOUTH))
 	configure(machine_usage(interact_offline = 1, interface_sound = SFX_MACHINES_BUTTONBEEP, click_volume = 30))
 	setup(PROC_REF(face_initialize_directions))
@@ -82,6 +83,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	on_notice(/datum/notice/pod_left, then(PROC_REF(occupant_left)))
 	section(window, "the cell's window: its occupant takes no part in it (occupant_pod(controls_inside = FALSE)), and it opens unpowered")
 	interface("Cryo", title = "Cryo Cell")
+	ui_shape(isOperating = bool(), occupant = nullable(row(name = schema_text(), stat = int(), vitality = num(), critical = bool(), diagnosis = diagnosis_report(), bodyTemperature = num())), cellTemperature = num(), cellTemperatureStatus = enum(list("good", "average", "bad")), isBeakerLoaded = bool(), beakerLabel = nullable(schema_text()), beakerVolume = num())
 	extend("ui_open", ungated(), needs(req_closed(SPACE_PANEL), req(PROC_REF(actor_outside), silent = TRUE)))
 	extend(TAG_UI, then(PROC_REF(control_touched), early = TRUE))
 	op("switchOn", ui_act("switchOn"), then(PROC_REF(switch_on)))
@@ -211,27 +213,26 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	look.set_icon('icons/obj/cryogenics_split.dmi')
 	look.state("base")
 	if(cooling)
-		// ALLOW(sys_dx_untracked_read): the fluid takes the beaker's colour when the cell is switched on or its beaker changes, not as the mix drains
 		look.overlay(look_overlay_image('icons/obj/cryogenics_split.dmi', "tube_filler", layer = MOB_LAYER + 0.1, plane = MOB_PLANE, alpha = CRYO_GLASS_ALPHA, pixel_y = CRYO_GLASS_RAISE, color = beaker?.reagents.get_color())) //Below glass, above mob
 	look.overlay(look_overlay_image('icons/obj/cryogenics_split.dmi', "tank", layer = MOB_LAYER + 0.2, plane = MOB_PLANE, alpha = CRYO_GLASS_ALPHA, pixel_y = CRYO_GLASS_RAISE)) //Above fluid
 
 /obj/machinery/atmospherics/unary/cryo_cell/ui_data(datum/act/eval/A)
 	var/mob/living/carbon/occupant = occupant_of(src)
 	var/list/data = list()
-	data["isOperating"] = cooling
-	data["hasOccupant"] = occupant ? TRUE : FALSE
+	data["isOperating"] = !!cooling
 
-	var/list/occupantData = list()
+	data["occupant"] = null
 	if(occupant)
+		var/list/occupantData = list()
 		occupantData["name"] = occupant.name
 		occupantData["stat"] = occupant.stat
 		occupantData["vitality"] = round(occupant.vitality() * 100)
-		occupantData["critical"] = occupant.is_critical()
+		occupantData["critical"] = !!occupant.is_critical()
 		var/datum/diagnosis/D = occupant.diagnose(/datum/diagnostic_profile/automation)
 		occupantData["diagnosis"] = D.report_data()
 		spent(D)
 		occupantData["bodyTemperature"] = occupant.body_temperature()
-	data["occupant"] = occupantData
+		data["occupant"] = occupantData
 
 	var/air_temperature = air_contents.return_temperature()
 	data["cellTemperature"] = round(air_temperature)

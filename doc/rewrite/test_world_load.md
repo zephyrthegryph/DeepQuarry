@@ -52,4 +52,4 @@ Run-to-run noise on this machine is about 4 s. Removing 20,000 of the 34,000 com
 Conclusion: neither option pays. Compiled map atoms (about 1 s) and .rsc size (about 0 s) are not where the pre-`world/New` time goes, so neither the z2/z3 opt-in nor the sound-free test build was implemented.
 The no-z2/z3 boot also passed the boot gate with no tests that need those levels, so the remaining time is DreamDaemon startup work this note has not isolated (dmb load and proc tables, native DLL load, z1 atoms).
 
-Build quirks found: `compileDerived()` hashes the dme text, defines and compiler version only, so changing a resource file reuses the old .dmb; and DreamMaker keeps an existing .rsc, so a repack needs the old `deepquarry.test.rsc` deleted.
+Build quirks found: `compileDerived()` hashes the dme text, defines and compiler version only, so changing a resource file reuses the old .dmb; and DreamMaker keeps an existing .rsc, so a repack needs the old `fluffstation.test.rsc` deleted.

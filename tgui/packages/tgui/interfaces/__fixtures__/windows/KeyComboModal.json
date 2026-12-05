@@ -1,0 +1,8 @@
+{
+	"init_value": "Ctrl+F",
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "Press the key combination to bind.",
+	"title": "Bind key",
+	"timeout": null
+}

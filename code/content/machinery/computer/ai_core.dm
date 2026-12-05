@@ -6,13 +6,14 @@ MSG_DEF_SELF(ai_core/reinforced_glass, "needs reinforced glass")
 MSG_DEF_SELF(ai_core/wiring_start, "You start to add cables to the frame.")
 MSG_DEF_SELF(ai_core/glass_start, "You start to put in the glass panel.")
 /obj/structure/AIcore
+	desc = "An AI core frame: build it up with its parts and an AI's brain."
 	density = TRUE
 	anchored = FALSE
 	name = "\improper AI core"
 	icon = 'icons/mob/AI.dmi'
 	icon_state = "0"
 	var/state = 0
-	var/datum/ai_laws/laws = new /datum/ai_laws/nanotrasen
+	var/datum/ai_laws/laws
 	var/obj/item/circuitboard/circuit = null
 	var/obj/item/mmi/brain = null
 
@@ -52,7 +53,7 @@ CAPABILITIES(/obj/structure/AIcore)
 
 	switch(state)
 		if(1)
-			if(istype(P, /obj/item/circuitboard/aicore) && !circuit)
+			if(variant_is(P, VARIANT(/obj/item/circuitboard/aicore)) && !circuit)
 				play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 				to_chat(user, span_notice("You place the circuit board inside the frame."))
 				set_icon_state("1")
@@ -284,7 +285,7 @@ CAPABILITIES(/obj/structure/AIcore/deactivated)
 		if(transfer)
 			load_ai(transfer,card,user)
 		else
-			to_chat(user, span_danger("ERROR:") + " Unable to locate artificial intelligence.")
+			to_chat(user, span_danger("ERROR:") + " Unable to locate artificial intelligence.", type = MESSAGE_TYPE_WARNING)
 		return OP_PASS
 
 	return OP_DECLINE

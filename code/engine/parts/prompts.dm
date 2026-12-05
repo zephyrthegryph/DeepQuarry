@@ -103,7 +103,7 @@ CAPABILITIES(/datum/prompt)
 /datum/prompt/proc/focus_transport(mob/user, datum/shown)
 	return
 
-// ---- the inline form: a modal of the asking holder's window (code/engine/present/prompt_modals.dm) ----
+// ---- the inline form: a modal of the asking holder's window (code/engine/present/prompt_windows.dm) ----
 
 /// The modal type that shows this kind inline ("input", "choice", "boolean"), or null when the kind has none (it opens its own window).
 /datum/prompt/proc/inline_type()
@@ -214,7 +214,7 @@ CAPABILITIES(/datum/prompt)
 /datum/prompt/number/normalize(given)
 	if(!isnum(given))
 		given = text2num(given)
-	if(!isnum(given))
+	if(!isnum(given) || given != given || given >= INFINITY || given <= -INFINITY) // not a number, NaN, or infinite: no answer
 		return null
 	if(!isnull(step))
 		given = round(given, step)
@@ -225,7 +225,9 @@ CAPABILITIES(/datum/prompt)
 	return given
 
 /datum/prompt/number/refusal(given)
-	return isnum(given) ? null : "that is not a number"
+	if(!isnum(given) || given != given || given >= INFINITY || given <= -INFINITY)
+		return "that is not a number"
+	return null
 
 /datum/prompt/number/inline_type()
 	return "input"

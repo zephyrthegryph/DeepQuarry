@@ -170,10 +170,10 @@ pub fn thread_cpu_ms() -> u64 {
 
 static CPU_ACCOUNT: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Whether `DQ_CPU_ACCOUNT` is set: worker threads add their CPU time to a table printed at exit.
+/// Whether `CPU_ACCOUNTING` is set: worker threads add their CPU time to a table printed at exit.
 pub fn cpu_accounting() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DQ_CPU_ACCOUNT").is_some())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| hostio::var_os("CPU_ACCOUNTING").is_some())
 }
 
 pub fn cpu_account(tag: String, ms: u64) {
@@ -228,4 +228,9 @@ mod normalize_dots_tests {
         assert_eq!(normalize_dots("code/a/b.dm"), "code/a/b.dm");
         assert_eq!(normalize_dots("../x.dm"), "../x.dm");
     }
+}
+
+/// Run state for `crate::host::reset_run_state`.
+pub(crate) fn reset() {
+    CPU_ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }

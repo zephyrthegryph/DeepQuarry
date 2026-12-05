@@ -38,8 +38,7 @@ CAPABILITIES(/obj/item/storage/fancy)
 	. = ..()
 
 	if(Adjacent(user))
-		// Counted without materializing: real things plus latent entries (systems.md §18).
-		var/left = contents_count(src) + (has_latent() ? latent_count(CONTAINER_SLOT_STORAGE) : 0)
+		var/left = contents_count(src)
 		if(!left)
 			. += "There are no [icon_type]s left in the box."
 		else if(left == 1)
@@ -55,7 +54,9 @@ CAPABILITIES(/obj/item/storage/fancy)
 	icon_state = "eggbox"
 	icon_type = REAGENT_ID_EGG
 	name = "egg box"
-	storage_slots = 12
+	desc = "A carton that holds a dozen eggs."
+	grid_w = 8
+	grid_h = 1
 	starts_with = list(/obj/item/reagent_containers/food/snacks/egg = 12)
 
 
@@ -96,7 +97,8 @@ CAPABILITIES(/obj/item/storage/fancy/egg_box)
 	icon_state = "candlebox5"
 	icon_type = "candle"
 	item_state = "candlebox5"
-	max_storage_space = ITEMSIZE_COST_TINY * 5
+	grid_w = 3
+	grid_h = 1
 	starts_with = list(/obj/item/flame/candle = 5)
 
 
@@ -112,7 +114,8 @@ CAPABILITIES(/obj/item/storage/fancy/candle_box)
 	icon_state = "whitecandlebox5"
 	icon_type = "whitecandle"
 	item_state = "whitecandlebox5"
-	max_storage_space = ITEMSIZE_COST_TINY * 5
+	grid_w = 3
+	grid_h = 1
 	starts_with = list(/obj/item/flame/candle/white = 5)
 
 
@@ -128,7 +131,8 @@ CAPABILITIES(/obj/item/storage/fancy/whitecandle_box)
 	icon_state = "blackcandlebox5"
 	icon_type = "blackcandle"
 	item_state = "blackcandlebox5"
-	max_storage_space = ITEMSIZE_COST_TINY * 5
+	grid_w = 3
+	grid_h = 1
 	starts_with = list(/obj/item/flame/candle/black = 5)
 
 
@@ -228,7 +232,7 @@ CAPABILITIES(/obj/item/storage/fancy/markers)
 	icon = 'icons/obj/food.dmi'
 	icon_state = "crackerbox"
 	icon_type = "cracker"
-	max_storage_space = ITEMSIZE_COST_TINY * 6
+	grid_w = 3
 	w_class = ITEMSIZE_SMALL
 	starts_with = list(/obj/item/reagent_containers/food/snacks/cracker = 6)
 
@@ -246,7 +250,8 @@ CAPABILITIES(/obj/item/storage/fancy/crackers)
 	icon_state = "cigpacket"
 	item_state_slots = list(slot_r_hand_str = "cigpacket", slot_l_hand_str = "cigpacket")
 	w_class = ITEMSIZE_TINY
-	storage_slots = 6
+	grid_w = 6
+	grid_h = 1
 	icon_type = "cigarette"
 	starts_with = list(/obj/item/clothing/mask/smokable/cigarette = 6)
 	flags = NOREACT | OPENCONTAINER
@@ -266,7 +271,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 
 /// A pack's reagents: 15 units for each cigarette or cigar it holds (reagents()).
 /obj/item/storage/fancy/proc/pack_volume()
-	return 15 * storage_slots
+	return 15 * grid_w * grid_h
 
 /// Declared setup: brand initial cigarettes, after its parents initialize.
 /obj/item/storage/fancy/cigarettes/proc/brand_initial_cigarettes()
@@ -402,7 +407,8 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes/professionals)
 	icon_state = "cigarcase"
 	icon = 'icons/obj/cigarettes.dmi'
 	w_class = ITEMSIZE_TINY
-	storage_slots = 5
+	grid_w = 5
+	grid_h = 1
 	icon_type = "cigar"
 	starts_with = list(/obj/item/clothing/mask/smokable/cigarette/cigar = 5)
 	flags = NOREACT
@@ -445,21 +451,6 @@ CAPABILITIES(/obj/item/storage/fancy/cigar)
 	set_open(FALSE)
 	..()
 
-/obj/item/storage/fancy/cigar/choiba
-	name = "\improper Choiba cigar case"
-	desc = "A fancy case for holding your cigars when you are not smoking them."
-	icon_state = "cohibacase"
-	icon = 'icons/obj/cigarettes.dmi'
-	icon_type = "cigar"
-	starts_with = list(/obj/item/clothing/mask/smokable/cigarette/cigar/cohiba = 5)
-
-CAPABILITIES(/obj/item/storage/fancy/cigar/choiba)
-	configure(atom_rules(description_fluff = "The exquisite wooden case bears the markings of the \
-	Choiba cigar company based out of Cuba. The perfectly humidized case keeps \
-	the companies signature Cigars in premium condidtion even when traveling \
-	long distances within a vacuume. The custom case itself can sell for quite \
-	a lot in some places."))
-
 /obj/item/storage/fancy/cigar/havana
 	name = "\improper Havana cigar case"
 	desc = "A fancy case for holding your cigars when you are not smoking them."
@@ -477,7 +468,8 @@ CAPABILITIES(/obj/item/storage/fancy/cigar/choiba)
 	icon_state = "paperbox"
 	icon = 'icons/obj/cigarettes.dmi'
 	w_class = ITEMSIZE_TINY
-	storage_slots = 14
+	grid_w = 8
+	grid_h = 1
 	starts_with = list(/obj/item/reagent_containers/rollingpaper = 14)
 
 
@@ -490,7 +482,7 @@ CAPABILITIES(/obj/item/storage/rollingpapers)
 	name = "blunt wrap pack"
 	desc = "A small cardboard pack containing several folded blunt wraps."
 	icon_state = "bluntbox"
-	storage_slots = 7
+	grid_w = 7
 	starts_with = list(/obj/item/reagent_containers/rollingpaper/blunt = 7)
 
 CAPABILITIES(/obj/item/storage/rollingpapers/blunt)
@@ -506,7 +498,8 @@ CAPABILITIES(/obj/item/storage/rollingpapers/blunt)
 	icon_type = "vial"
 	name = "vial storage box"
 	desc = "A helpful rack to hold test tubes."
-	storage_slots = 6
+	grid_w = 6
+	grid_h = 1
 	starts_with = list(/obj/item/reagent_containers/glass/beaker/vial = 6)
 
 
@@ -519,8 +512,8 @@ CAPABILITIES(/obj/item/storage/fancy/vials)
 	icon = 'icons/obj/vialbox.dmi'
 	icon_state = "vialbox0"
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	max_storage_space = ITEMSIZE_COST_SMALL * 6 //The sum of the w_classes of all the items in this storage item.
-	storage_slots = 6
+	grid_w = 6
+	grid_h = 1
 	req_access = list(ACCESS_VIROLOGY)
 
 
@@ -544,10 +537,11 @@ CAPABILITIES(/obj/item/storage/lockbox/vials)
 /obj/item/storage/fancy/heartbox
 	icon_state = "heartbox"
 	name = "box of chocolates"
+	desc = "A heart-shaped box of chocolates."
 	icon_type = "chocolate"
 
 	var/startswith = 6
-	max_storage_space = ITEMSIZE_COST_SMALL * 6
+	grid_w = 3
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/chocolatepiece,
 		/obj/item/reagent_containers/food/snacks/chocolatepiece,

@@ -72,10 +72,10 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 	switch(action)
 		if(INPUT_ACTION_USE)
 			return use(user, target, modifiers, params)
-		if(INPUT_ACTION_MENU)
-			return open_interaction_menu(user, target, params)
-		if(INPUT_ACTION_ALTERNATE)
-			if(try_interaction(user, target, user.get_active_hand(), INPUT_ACTION_ALTERNATE))
+		if(INPUT_ACTION_ALTERNATE, INPUT_ACTION_ALTERNATE_SECONDARY)
+			// Alt-click and Alt + right click ask the ops first (a player's click was already resolved among them by the inbox, which try_engine()
+			// knows); what none answers goes on to click_alt() / click_alt_secondary().
+			if(try_interaction(user, target, user.get_active_hand(), action))
 				return TRUE
 	var/handler = handler_for(action)
 	if(handler)
@@ -197,7 +197,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 		user.RestrainedClickOn(A, user.input_stance())
 		currently_restrained = TRUE
 
-	if(!currently_restrained && sparse_get_or(user, in_throw_mode, 0) && (isturf(A) || isturf(A.loc)) && user.throw_item(A, user.input_stance()))
+	if(!currently_restrained && STATE_GET(user, mob_misc, in_throw_mode) && (isturf(A) || isturf(A.loc)) && user.throw_item(A, user.input_stance()))
 		user.trigger_aiming(TARGET_CAN_CLICK)
 		user.throw_mode_off()
 		return TRUE
@@ -428,6 +428,9 @@ TYPE_TABLE(/datum/input_adapter/ai, adapter_click_table, list( \
 		return FALSE
 	return TRUE
 
+/// Non TG signals: from the base of /mob/living/silicon/robot/ClickOn(): (var/atom/A, var/params)
+ACTION(robot_item_attack, obj/item/item, mob/living/silicon/robot/user, params, FIXED, notice = /datum/notice/robot_item_attack)
+
 /*
 	Cyborgs have no range restriction on empty-gripper Use, because it is basically an
 	AI click. They do have a range restriction on item use.
@@ -480,7 +483,7 @@ TYPE_TABLE(/datum/input_adapter/ai, adapter_click_table, list( \
 	var/sdepth = A.storage_depth_turf()
 	if(isturf(A) || isturf(A.loc) || (sdepth <= MAX_STORAGE_REACH))
 		if(A.Adjacent(user) || (W && W.attack_can_reach(user, A, combat_of(W).reach))) // see adjacent.dm, allows robots to use ranged melee weapons
-			PUBLISH_LEGACY(user, /datum/notice/robot_item_attack, W, user, params)
+			PUBLISH(user, robot_item_attack, item = W, user = user, params = params)
 			var/resolved = W.resolve_attackby(A, user, click_parameters = params)
 			if(!ITEM_INTERACT_CONSUMED(resolved) && A && W)
 				after_click(W, A, user, 1, params, user.input_stance())

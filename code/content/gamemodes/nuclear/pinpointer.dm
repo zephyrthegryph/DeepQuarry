@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/pinpointer)
 					if(isnull(targetitem))
 						return
 					var/datum/objective/steal/itemlist = new
-					rel_set(src, nameof(target), locate(itemlist.possible_items[targetitem]))
+					rel_set(src, nameof(target), variant_locate(itemlist.possible_items[targetitem]))
 					spent(itemlist)
 					if(!target_ref())
 						to_chat(user, "Failed to locate [targetitem]!")
@@ -275,6 +275,7 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 
 // This one only points to the ship.  Useful if there is no nuking to occur today.
 /obj/item/pinpointer/shuttle
+	desc = "A pinpointer that points to its shuttle."
 	var/shuttle_comp_id = null
 	var/obj/machinery/computer/shuttle_control/our_shuttle
 
@@ -348,7 +349,7 @@ CAPABILITIES(/obj/item/pinpointer/shuttle)
 /// Old object verbs.
 CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	ref_one(nameof(target))
-	op("advpinpointer_toggle_mode_effect", menu(), label("Toggle Pinpointer Mode"),
+	op("advpinpointer_toggle_mode_effect", inputs(hand(), menu(button = "Toggle Pinpointer Mode")), answers(INTENT_TOGGLE), when(carried()), label("Toggle Pinpointer Mode"),
 		asks(/datum/prompt/choice/pinpointer_carried/mode, fields = list("title" = "Pinpointer Mode Select", "question" = "Please select the mode you want to put the pinpointer in.", "choices" = list("Location", "Disk Recovery", "Other Signature"), "buttons" = TRUE), step = "mode"),
 		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when = PROC_REF(mode_is_location)),
 		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when = PROC_REF(mode_is_location)),

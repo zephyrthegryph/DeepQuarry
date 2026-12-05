@@ -7,7 +7,7 @@
 //! [`Decls`] is memoized on the tree.
 //!
 //! Also collected here, because they too leave no AST: relation declarations
-//! (`REL/OWN/...(/type, var)`), tracked-var declarations (`TRACKED/SETTER/OM_FIELD...`),
+//! (`REL/OWN/...(/type, var)`), tracked-var declarations (`TRACKED/SETTER`),
 //! `#define` names (for id resolution) and `PUBLISH_CHANGE(E, KEY)` producers.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -19,6 +19,7 @@ use crate::{pat, pat_match};
 /// Marker names the engine reads at the start of a statement.
 pub const MARKERS: &[&str] = &[
     "CAPABILITIES",
+    "CAPABILITIES_PART",
     "CAPABILITY_DEF",
     "CAPABILITY_TYPE",
     "cap_keys",
@@ -26,6 +27,7 @@ pub const MARKERS: &[&str] = &[
     "STAT",
     "SCHEMA",
     "TRACKED_SCHEMA",
+    "UI_SCHEMA",
     "SYSTEM_ACCESSOR",
     "sparse",
     "STAGE_DEF",
@@ -40,7 +42,7 @@ pub const MARKERS: &[&str] = &[
 ];
 
 /// Markers whose entries may follow as an indented block (doc/rewrite/final_api.html section 1).
-pub const BLOCK_MARKERS: &[&str] = &["CAPABILITIES", "CAPABILITY_DEF", "STATE_GRAPH"];
+pub const BLOCK_MARKERS: &[&str] = &["CAPABILITIES", "CAPABILITIES_PART", "CAPABILITY_DEF", "STATE_GRAPH"];
 
 /// The marker the scan makes for an entry proc: a global `/proc/name(...)` whose first statement is `return list(...)` of declaration
 /// entries (`op(`, `extend(`, `interface(`, ...). It is the plain-proc form of reuse (doc section 11): a CAPABILITIES block that names
@@ -130,6 +132,27 @@ pub fn block_body(text: &str, from: usize, close: usize, end: usize) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// The body of a `CAPABILITIES_PART(T, feature, entries...)` marker as a block body of T: the feature's text is blanked in the body (offsets and
+/// lines stay) and left out of the arguments. Returns (body, feature, args); a header without a feature gives an empty feature (the generator
+/// reports it).
+pub fn part_marker(body: &str) -> (String, String, Vec<String>) {
+    let args = split_args(body);
+    let feature = args.get(1).cloned().unwrap_or_default();
+    let mut text = body.to_string();
+    if !feature.is_empty() {
+        let from = body.find(args[0].as_str()).map(|p| p + args[0].len()).unwrap_or(0);
+        if let Some(p) = body[from..].find(feature.as_str()) {
+            let at = from + p;
+            text.replace_range(at..at + feature.len(), &" ".repeat(feature.len()));
+        }
+    }
+    let mut rest = split_args(&text);
+    if rest.len() > 1 && rest[1].is_empty() {
+        rest.remove(1);
+    }
+    (text, feature, rest)
+}
+
 /// One marker call: its name, raw argument text and top-level arguments, and where it starts.
 #[derive(Clone, Debug)]
 pub struct Marker {
@@ -141,6 +164,9 @@ pub struct Marker {
     pub body: String,
     /// `body` split at top-level commas, trimmed.
     pub args: Vec<String>,
+    /// For a `CAPABILITIES_PART(T, feature)` block: the feature name. The marker is named `CAPABILITIES` like a root, with `args[0]` the
+    /// type and the entries after it (the feature is not an argument), so everything that reads a type's blocks reads a part as one more block.
+    pub part: Option<String>,
     /// Absolute byte offset of `body` in the stripped file text (for line arithmetic).
     pub body_offset: usize,
     /// Line of each `\n` start inside the file, shared: `line_of(offset)` gives a 1-based line.
@@ -163,7 +189,7 @@ pub struct Decls {
     pub markers: Vec<Marker>,
     /// type path -> relation vars declared with REL/OWN/... (and `relations()` bodies).
     pub relations: HashMap<String, HashSet<String>>,
-    /// type path -> tracked vars (TRACKED / SETTER / OM_FIELD ...).
+    /// type path -> tracked vars (TRACKED / SETTER).
     pub tracked: HashMap<String, HashSet<String>>,
     /// `tracked` without what `analyze gen auto_tracked` itself declares (`gens::auto_tracked::AUTO_REL`): the declarations a person wrote.
     /// The inference reads this, so the file it writes is never an input of the next run.
@@ -180,6 +206,8 @@ pub struct Decls {
     pub entry_ops: Vec<(String, String)>,
     /// A digest of everything above as read from the files (the cache key of results derived from it).
     pub key: u128,
+    /// [`Decls::markers_key`], once asked.
+    markers_digest: std::sync::OnceLock<u128>,
 }
 
 /// What a key literal names, by the call it sits in (doc/rewrite/final_api.html section 4,
@@ -206,11 +234,11 @@ pub const CAP_KEY_CALLS: &[&str] = &["configure"];
 /// Calls whose `source =` argument must be a datum or SRC_*, never text or null.
 pub const SOURCE_CALLS: &[&str] = &["hold", "hold_until", "hold_override", "grant", "release", "status_end"];
 
-/// The position of each `#include`d file of `deepquarry.dme` (repo-relative, forward slashes). A file the dme does not include (generated
+/// The position of each `#include`d file of `fluffstation.dme` (repo-relative, forward slashes). A file the dme does not include (generated
 /// output) has no entry and sorts after every included file.
 pub fn dme_include_order(root: &std::path::Path) -> HashMap<String, usize> {
     let mut out = HashMap::new();
-    let Ok(text) = std::fs::read_to_string(root.join("deepquarry.dme")) else { return out };
+    let Ok(text) = std::fs::read_to_string(root.join("fluffstation.dme")) else { return out };
     for line in text.lines() {
         let line = line.trim();
         let Some(rest) = line.strip_prefix("#include") else { continue };
@@ -224,15 +252,41 @@ pub fn dme_include_order(root: &std::path::Path) -> HashMap<String, usize> {
 }
 
 impl Decls {
+    /// A digest of the markers alone (name, file, line, text, arguments, part and the line of every line of the text), in order: the
+    /// input of a generator that reads only markers. Unlike [`Decls::key`] it ignores the key literals, defines and publishers a body
+    /// edit can move.
+    pub fn markers_key(&self) -> u128 {
+        *self.markers_digest.get_or_init(|| {
+            let mut h = blake3::Hasher::new();
+            for m in &self.markers {
+                for part in [m.name.as_str(), m.rel.as_str(), m.body.as_str(), m.part.as_deref().unwrap_or("\u{1}")] {
+                    h.update(part.as_bytes());
+                    h.update(&[0xff]);
+                }
+                h.update(&m.line.to_le_bytes());
+                for a in &m.args {
+                    h.update(a.as_bytes());
+                    h.update(&[0xfe]);
+                }
+                h.update(&m.line_at(0).to_le_bytes());
+                for (i, _) in m.body.match_indices('\n') {
+                    h.update(&m.line_at(i + 1).to_le_bytes());
+                }
+                h.update(b"\n");
+            }
+            u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+        })
+    }
+
     pub fn get(tree: &Tree) -> Arc<Decls> {
         tree.memo("sem/decls", || {
             let t_decls = std::time::Instant::now();
             let files = tree.select(&CODE_DM);
             // Per file, cached on disk by content: a one-file edit rescans one file.
-            let stored: Vec<Stored> = crate::incr::facts("sem-decls", &files, |f| Stored::from(scan_file(f)));
+            let stored: Vec<Stored> = crate::incr::facts("sem-decls-2", &files, |f| Stored::from(scan_file(f)));
             let default = Stored::default();
             let nonempty: Vec<(&str, &Stored)> = files.iter().zip(stored.iter()).filter(|(_, s)| **s != default).map(|(f, s)| (f.rel.as_str(), s)).collect();
-            // Generated declarations follow `deepquarry.dme` include order, not file path: moving a file leaves the include in its
+            // Generated declarations follow `fluffstation.dme` include order, not file path: moving a file leaves the include in its
             // place, so it must not move the types and procs generated from its markers (typesof() and proc-table order follow them).
             let include_order = dme_include_order(&tree.root);
             let key = crate::incr::mix(&[crate::incr::ctx_key(&nonempty), crate::incr::ctx_key(&include_order.iter().collect::<std::collections::BTreeMap<_, _>>())]);
@@ -278,7 +332,7 @@ impl Decls {
             for (t, v) in found {
                 d.relations.entry(t).or_default().insert(v);
             }
-            if std::env::var("DQ_ANALYZE_TRACE").is_ok() {
+            if hostio::var("ANALYZE_TRACE").is_ok() {
                 eprintln!("analyze: Decls built in {:.0?} ({} markers, {} defines)", t_decls.elapsed(), d.markers.len(), d.defines.len());
             }
             d
@@ -295,12 +349,12 @@ impl Decls {
 }
 
 /// The on-disk form of a [`FileDecls`] (a marker's shared line table is stored once per file).
-#[derive(serde::Serialize, serde::Deserialize, Default, PartialEq)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, Default, PartialEq)]
 struct Stored {
     key_refs: Vec<(u8, String, String, String, u32)>,
     bad_sources: Vec<(String, u32, String)>,
     /// (name, rel, line, body, args, body_offset)
-    markers: Vec<(String, String, u32, String, Vec<String>, usize)>,
+    markers: Vec<(String, String, u32, String, Vec<String>, usize, Option<String>)>,
     line_starts: Vec<u32>,
     relations: Vec<(String, String)>,
     tracked: Vec<(String, String)>,
@@ -315,7 +369,7 @@ impl From<FileDecls> for Stored {
         Stored {
             key_refs: f.key_refs.into_iter().map(|k| (matches!(k.kind, KeyKind::Capability) as u8, k.key, k.call, k.rel, k.line)).collect(),
             bad_sources: f.bad_sources,
-            markers: f.markers.into_iter().map(|m| (m.name, m.rel, m.line, m.body, m.args, m.body_offset)).collect(),
+            markers: f.markers.into_iter().map(|m| (m.name, m.rel, m.line, m.body, m.args, m.body_offset, m.part)).collect(),
             line_starts,
             relations: f.relations,
             tracked: f.tracked,
@@ -332,7 +386,7 @@ impl From<Stored> for FileDecls {
         FileDecls {
             key_refs: s.key_refs.into_iter().map(|(k, key, call, rel, line)| KeyRef { kind: if k == 1 { KeyKind::Capability } else { KeyKind::Op }, key, call, rel, line }).collect(),
             bad_sources: s.bad_sources,
-            markers: s.markers.into_iter().map(|(name, rel, line, body, args, body_offset)| Marker { name, rel, line, body, args, body_offset, line_starts: starts.clone() }).collect(),
+            markers: s.markers.into_iter().map(|(name, rel, line, body, args, body_offset, part)| Marker { name, rel, line, body, args, part, body_offset, line_starts: starts.clone() }).collect(),
             relations: s.relations,
             tracked: s.tracked,
             defines: s.defines,
@@ -542,7 +596,7 @@ fn entry_proc(stripped: &str, starts: &Arc<Vec<u32>>, ln0: usize, line: &str, t:
     }
     let mut args = vec![name];
     args.extend(split_args(&body));
-    out.push(Marker { name: ENTRY_PROC.to_string(), rel: rel.to_string(), line: head_line, args, body, body_offset: open + 1, line_starts: starts.clone() });
+    out.push(Marker { name: ENTRY_PROC.to_string(), rel: rel.to_string(), line: head_line, args, part: None, body, body_offset: open + 1, line_starts: starts.clone() });
 }
 
 /// The CAP_ENTRIES marker of a capability datum's `entries()` whose first statement is `return list(...)`.
@@ -559,7 +613,7 @@ fn cap_entries(stripped: &str, starts: &Arc<Vec<u32>>, ln0: usize, line: &str, t
     let body = stripped[open + 1..close].to_string();
     let mut args = vec![ty];
     args.extend(split_args(&body));
-    out.push(Marker { name: CAP_ENTRIES.to_string(), rel: rel.to_string(), line: head_line, args, body, body_offset: open + 1, line_starts: starts.clone() });
+    out.push(Marker { name: CAP_ENTRIES.to_string(), rel: rel.to_string(), line: head_line, args, part: None, body, body_offset: open + 1, line_starts: starts.clone() });
 }
 
 fn scan_file(f: &SourceFile) -> FileDecls {
@@ -625,28 +679,31 @@ fn scan_file(f: &SourceFile) -> FileDecls {
                     Some(end) => block_body(&stripped, open + 1, close, end),
                     None => stripped[open + 1..close].to_string(),
                 };
+                // CAPABILITIES_PART(T, feature): a part of T's block, read as a CAPABILITIES block of T that carries its feature name.
+                let (name, body, part, args) = if name == "CAPABILITIES_PART" {
+                    let (body, part, args) = part_marker(&body);
+                    ("CAPABILITIES", body, Some(part), args)
+                } else {
+                    let args = split_args(&body);
+                    (name, body, None, args)
+                };
                 fd.markers.push(Marker {
                     name: name.to_string(),
                     rel: f.rel.clone(),
                     line: ln,
-                    args: split_args(&body),
+                    args,
+                    part,
                     body,
                     body_offset: open + 1,
                     line_starts: starts.clone(),
                 });
             }
         }
-        if let Some(m) = pat_match!(r"(?:TRACKED|TRACKED_DATA|SETTER)\(\s*(/[\w/]+)\s*,\s*(\w+)").captures(t) {
+        if let Some(m) = pat_match!(r"(?:TRACKED|TRACKED_DATA|TRACKED_STATE|SETTER)\(\s*(/[\w/]+)\s*,\s*(\w+)").captures(t) {
             fd.tracked.push((m.s(1).to_string(), m.s(2).to_string()));
         }
         if let Some(m) = pat_match!(r"(?:OWN|OWN_POLICY|OWN_IF|REL|REL_LIST|REL_PAIR|REL_PAIR_LIST|REL_SET|REL_KEYED|REL_KEYED_LIST)\(\s*(/[\w/]+)\s*,\s*(\w+)").captures(t) {
             fd.relations.push((m.s(1).to_string(), m.s(2).to_string()));
-        }
-        let om = pat_match!(r"(?:OM_FIELD|OM_FLAG_FIELD|OM_FLAG_FIELD_BITS|OM_FIELD_SETTER)\(\s*(/[\w/]+)\s*,\s*(\w+)")
-            .captures(t)
-            .or_else(|| pat_match!(r"OM_FIELD_TYPED\(\s*(/[\w/]+)\s*,\s*[\w/]+\s*,\s*(\w+)").captures(t));
-        if let Some(m) = om {
-            fd.tracked.push((m.s(1).to_string(), m.s(2).to_string()));
         }
         if t.contains("PUBLISH_CHANGE(") {
             for m in pat!(r"PUBLISH_CHANGE\(\s*[^,()]+,\s*([\w#]+)\s*\)").captures_iter(t) {
@@ -687,7 +744,7 @@ fn scan_runtime_observers(f: &SourceFile, text: &str, starts: &Arc<Vec<u32>>, fd
         if args.len() < 4 { continue; }
         let line = match starts.binary_search(&(start as u32)) { Ok(n) => n as u32 + 1, Err(n) => n as u32 };
         fd.markers.push(Marker { name: RUNTIME_OBSERVE.to_string(), rel: f.rel.clone(), line,
-            args, body, body_offset: open + 1, line_starts: starts.clone() });
+            args, part: None, body, body_offset: open + 1, line_starts: starts.clone() });
     }
 }
 
@@ -841,7 +898,7 @@ mod include_order_tests {
     fn include_order_is_the_dme_line_order_not_the_path_order() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join("deepquarry.dme"),
+            dir.path().join("fluffstation.dme"),
             r#"// comment
 #include "code\zeta\late.dm"
 #include "code\alpha\early.dm"

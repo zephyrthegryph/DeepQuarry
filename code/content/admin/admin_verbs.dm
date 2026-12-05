@@ -86,7 +86,7 @@ ADMIN_VERB(admin_ghost, R_HOLDER, "Aghost", "Ghost out of your body with the opt
 			log_and_message_admins("[key_name(user)] admin-ghosted.", usr) // Add logging.
 		user.init_verbs()
 		if(body)
-			sparse_ref_set(body, teleop, ghost)
+			STATE_REF_SET(body, mob_misc, teleop, ghost)
 			if(!body.key)
 				bind_player(body, "@[user.key]")	//Haaaaaaaack. But the people have spoken. If it breaks; blame adminbus
 		feedback_add_details("admin_verb","O") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
@@ -99,7 +99,7 @@ ADMIN_VERB(invisimin, R_ADMIN|R_MOD|R_EVENT, "Invisimin", "Toggles ghost-like in
 
 	if(mob.invisibility == INVISIBILITY_OBSERVER)
 		mob.invisibility = initial(mob.invisibility)
-		to_chat(mob, span_filter_system(span_danger("Invisimin off. Invisibility reset.")))
+		to_chat(mob, span_filter_system(span_danger("Invisimin off. Invisibility reset.")), type = MESSAGE_TYPE_WARNING)
 		mob.alpha = max(mob.alpha + 100, 255)
 		return
 
@@ -133,17 +133,19 @@ ADMIN_VERB(check_antagonists, R_HOLDER, "Check Antagonists", "Open the antagonis
 	feedback_add_details("admin_verb","CHA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(jobbans, R_BAN, "Display Job bans", "View job bans here.", ADMIN_CATEGORY_INVESTIGATE)
+	var/datum/admins/holder = admin_holder_of(user)
 	if(CONFIG_GET(flag/ban_legacy_system))
-		admin_holder_of(user).Jobbans()
+		holder.Jobbans()
 	else
-		admin_holder_of(user).DB_ban_panel(user)
+		holder.DB_ban_panel(user)
 	feedback_add_details("admin_verb","VJB") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(unban_panel, R_BAN, "Unbanning Panel", "Unban players here.", ADMIN_CATEGORY_GAME)
+	var/datum/admins/holder = admin_holder_of(user)
 	if(CONFIG_GET(flag/ban_legacy_system))
-		admin_holder_of(user).unbanpanel()
+		holder.unbanpanel()
 	else
-		admin_holder_of(user).DB_ban_panel(user)
+		holder.DB_ban_panel(user)
 	feedback_add_details("admin_verb","UBP") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(game_panel, R_ADMIN|R_SERVER|R_FUN, "Game Panel", "Look at the state of the game.", ADMIN_CATEGORY_GAME)
@@ -227,7 +229,7 @@ ADMIN_VERB(stealth, R_STEALTH, "Stealth Mode", "Toggle stealth.", ADMIN_CATEGORY
 		ban_unban_log_save("[ckey] warned [warned_ckey], resulting in a [AUTOBANTIME] minute autoban.")
 		if(C)
 			message_admins("[key_name_admin(src)] has warned [key_name_admin(C)] resulting in a [AUTOBANTIME] minute ban.")
-			to_chat(C, span_filter_system(span_danger("<BIG>You have been autobanned due to a warning by [ckey].</BIG><br>This is a temporary ban, it will be removed in [AUTOBANTIME] minutes.")))
+			to_chat(C, span_filter_system(span_danger("<BIG>You have been autobanned due to a warning by [ckey].</BIG><br>This is a temporary ban, it will be removed in [AUTOBANTIME] minutes.")), type = MESSAGE_TYPE_WARNING)
 			del(C) // ALLOW(scheduler): client: kicks the client
 		else
 			message_admins("[key_name_admin(src)] has warned [warned_ckey] resulting in a [AUTOBANTIME] minute ban.")
@@ -235,7 +237,7 @@ ADMIN_VERB(stealth, R_STEALTH, "Stealth Mode", "Toggle stealth.", ADMIN_CATEGORY
 		feedback_inc("ban_warn",1)
 	else
 		if(C)
-			to_chat(C, span_filter_system(span_danger("<BIG>You have been formally warned by an administrator.</BIG><br>Further warnings will result in an autoban.")))
+			to_chat(C, span_filter_system(span_danger("<BIG>You have been formally warned by an administrator.</BIG><br>Further warnings will result in an autoban.")), type = MESSAGE_TYPE_WARNING)
 			message_admins("[key_name_admin(src)] has warned [key_name_admin(C)]. They have [MAX_WARNS-D.warns] strikes remaining.")
 		else
 			message_admins("[key_name_admin(src)] has warned [warned_ckey] (DC). They have [MAX_WARNS-D.warns] strikes remaining.")
@@ -1011,7 +1013,7 @@ ADMIN_VERB(delbook, R_ADMIN, "Delete Book", "Permamently deletes a book from the
 
 	// Delete Book panel now opens a structured TGUI panel, once the book list arrives (io_job).
 	if(!SSdbcore.IsConnected())
-		var/datum/dq_delete_book_panel/offline_panel = new(our_comp, list(), "Unable to contact External Archive. Please contact your system administrator for assistance.")
+		var/datum/delete_book_panel/offline_panel = new(our_comp, list(), "Unable to contact External Archive. Please contact your system administrator for assistance.")
 		offline_panel.tgui_interact(user.mob)
 		return
 	// Map sortby to a fixed column literal so ORDER BY can never be injected.
@@ -1030,7 +1032,7 @@ ADMIN_VERB(delbook, R_ADMIN, "Delete Book", "Permamently deletes a book from the
 			"title" = "[row[3]]",
 			"category" = "[row[4]]",
 		))
-	var/datum/dq_delete_book_panel/panel = new(src, book_rows, error ? "The External Archive query failed." : "")
+	var/datum/delete_book_panel/panel = new(src, book_rows, error ? "The External Archive query failed." : "")
 	panel.tgui_interact(C.mob)
 
 ADMIN_VERB(toggle_spawning_with_recolour, R_ADMIN|R_EVENT|R_FUN, "Toggle Simple/Robot recolour verb", "Makes it so new robots/simple_mobs spawn with a verb to recolour themselves for this round. You must set them separately.", ADMIN_CATEGORY_SERVER_GAME)

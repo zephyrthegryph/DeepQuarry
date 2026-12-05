@@ -7,7 +7,7 @@
  * leaves in that frame's outbox.
  *
  * `bound` and `entities_by_index` (which atom a `vg_entity` belongs to) are maintained by
- * `on_materialize()`/`on_dematerialize()` (`code/game/atoms_movable.dm`), not by generated code:
+ * `on_materialize()`/`on_dematerialize()` (`code/content/atom/atoms_movable.dm`), not by generated code:
  * they track "this atom currently has a live vg_entity", independent of which components it holds.
  * A component event is resolved to its bound atom by `entity_lookup()` and checked against
  * `atom.vg_entity` before its handler is called, so a component detached between the event firing
@@ -38,8 +38,10 @@ GLOBAL_REAL(SSvg, /datum/system/native)
 	return ..()
 
 /// `register`/`unregister`: called from on_materialize()/on_dematerialize()
-/// (code/game/atoms_movable.dm), not generated code.
+/// (code/content/atom/atoms_movable.dm), not generated code.
 /datum/system/native/proc/register(atom/movable/mover)
+	if(QDELETED(mover))
+		stack_trace("SSvg.register(): a deleted [mover.type] was bound again; nothing would take it out of the entity table (a hard delete)")
 	if(!(mover in bound))
 		add_bound(mover)
 	var/slot = ((mover.vg_entity - 1) & VG_ENTITY_INDEX_MASK) + 1
@@ -55,9 +57,21 @@ GLOBAL_REAL(SSvg, /datum/system/native)
 	if(slot <= length(entities_by_index) && entities_by_index[slot] == mover)
 		entities_by_index[slot] = null
 
-/// unregister() for a whole doomed set (batched destroy): one pass over `bound`.
-/datum/system/native/proc/unregister_many(list/movers)
-	remove_bound(movers)
+/// unregister() for a whole doomed set (batched destroy) by entity handle: each handle's mover is read from the entity table (which still
+/// names it), its index cleared, and all of them leave `bound` in one pass.
+/datum/system/native/proc/unregister_entities(list/entities)
+	var/list/movers = list()
+	for(var/entity in entities)
+		var/slot = ((entity - 1) & VG_ENTITY_INDEX_MASK) + 1
+		if(slot > length(entities_by_index))
+			continue
+		var/atom/movable/mover = entities_by_index[slot]
+		if(!ismovable(mover))
+			continue
+		entities_by_index[slot] = null
+		movers += mover
+	if(length(movers))
+		remove_bound(movers)
 
 /// Gives `D` (any datum) its own entity handle, bound in `entities_by_index`
 /// like an atom's: `entity_lookup()` finds it. Returns the handle.

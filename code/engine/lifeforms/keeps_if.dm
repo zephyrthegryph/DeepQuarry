@@ -65,5 +65,5 @@ GLOBAL_REAL_VAR(list/init_discard_pending)
 		try
 			call(A, mark)()
 		catch(var/exception/e)
-			dq_report_caught(e, "keeps_if(instead = [mark]) on [A.type]")
+			report_caught_exception(e, "keeps_if(instead = [mark]) on [A.type]")
 	return TRUE

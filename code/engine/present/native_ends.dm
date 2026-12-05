@@ -16,6 +16,22 @@
 	else if(isturf(holder))
 		var/turf/T = holder
 		T.vis_contents += thing
+	else
+		// an /image is not a movable or a turf: it has its own verb, vis_image_add(). Dropping the write silently hid the radial ring from every client.
+		log_world("VIS: vis_add() on [holder] ([holder.type]) is neither a movable nor a turf, nothing was shown; an image takes vis_image_add()")
+
+/// Shows `thing` (an atom, or a list of them) through the image `holder`'s vis_contents. Returns how many things the image shows afterwards.
+/proc/vis_image_add(image/holder, thing)
+	if(!holder || isnull(thing))
+		return 0
+	if(islist(thing))
+		var/list/things = thing
+		for(var/atom/movable/shown as anything in things)
+			if(!datum_deleted(shown))
+				holder.vis_contents += shown
+	else if(!datum_deleted(thing))
+		holder.vis_contents += thing
+	return length(holder.vis_contents)
 
 /// Stops showing `thing` (an atom, or a list) through `holder`.
 /proc/vis_remove(atom/holder, thing)
@@ -96,7 +112,7 @@
 // client takes itself out of every image's viewers (client_images_client_gone(), from /client/Destroy). Images shown by a raw write are not
 // indexed (the native_ref_write ratchet counts those).
 
-GLOBAL_LIST_EMPTY(client_images_by_loc) // atom -> list of images riding on it that some client sees through client_images_add()
+GLOBAL_ALIST_EMPTY(client_images_by_loc) // atom slot -> list of images riding on that atom that some client sees through client_images_add() (a slot names the atom, it does not hold it)
 GLOBAL_LIST_EMPTY(client_image_viewers) // image -> list of the clients it was shown to
 
 /// Shows image `thing` (or a list) to client `C`.
@@ -117,9 +133,10 @@ GLOBAL_LIST_EMPTY(client_image_viewers) // image -> list of the clients it was s
 		viewers |= C
 		var/atom/rides = I.loc
 		if(isatom(rides))
-			var/list/riding = GLOB.client_images_by_loc[rides]
+			var/ride_slot = slot_of(rides)
+			var/list/riding = GLOB.client_images_by_loc[ride_slot]
 			if(!riding)
-				riding = GLOB.client_images_by_loc[rides] = list()
+				riding = GLOB.client_images_by_loc[ride_slot] = list()
 			riding |= I
 
 /// Shows image `thing` (or a list) to client `C` unless it is already shown (`|=`).
@@ -154,18 +171,20 @@ GLOBAL_LIST_EMPTY(client_image_viewers) // image -> list of the clients it was s
 		return
 	GLOB.client_image_viewers -= I
 	var/atom/rides = I.loc
-	var/list/riding = isatom(rides) ? GLOB.client_images_by_loc[rides] : null
+	var/ride_slot = isatom(rides) ? slot_known(rides) : 0
+	var/list/riding = ride_slot ? GLOB.client_images_by_loc[ride_slot] : null
 	if(riding)
 		riding -= I
 		if(!length(riding))
-			GLOB.client_images_by_loc -= rides
+			GLOB.client_images_by_loc -= ride_slot
 
 /// Teardown of a dying atom: every image riding on it leaves every client that sees it.
 /proc/client_images_drop_for(atom/A)
-	var/list/riding = GLOB.client_images_by_loc[A]
+	var/ride_slot = slot_known(A)
+	var/list/riding = ride_slot ? GLOB.client_images_by_loc[ride_slot] : null
 	if(!riding)
 		return
-	GLOB.client_images_by_loc -= A
+	GLOB.client_images_by_loc -= ride_slot
 	for(var/image/I as anything in riding)
 		for(var/client/C as anything in GLOB.client_image_viewers[I])
 			C.images -= I

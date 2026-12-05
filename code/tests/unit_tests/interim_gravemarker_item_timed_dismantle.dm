@@ -1,5 +1,5 @@
 /// The actual floor item's wrench action refunds one wood sheet only after its real scaled tool task consumes the original marker.
-/datum/unit_test/om/interim_gravemarker_item_timed_dismantle/run_om(list/made)
+/datum/unit_test/engine/interim_gravemarker_item_timed_dismantle/run_engine(list/made)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/material/gravemarker/marker = allocate(/obj/item/material/gravemarker, T, MAT_WOOD)
@@ -9,7 +9,7 @@
 	TEST_ASSERT_EQUAL(length(contents_of(T, /obj/item/stack/material/wood)), 0, "the actual fixture begins without refunded wood")
 	TEST_ASSERT(user.put_in_active_hand(wrench), "the actual dismantling actor holds the real wrench")
 	TEST_ASSERT(!user.incapacitated(INCAPACITATION_STUNNED | INCAPACITATION_KNOCKOUT), "the actual dismantling actor starts capable")
-	var/dismantle_delay = tool_delay(user, wrench, marker.material.hardness, TOOL_WRENCH)
+	var/dismantle_delay = tool_delay(user, wrench, marker.material.strength, TOOL_WRENCH)
 	TEST_ASSERT(dismantle_delay > 0, "the actual wooden marker has a positive scaled wrench delay")
 	test_click(user, marker, wrench)
 	TEST_ASSERT(length(op_pendings_of(user)), "the real wrench entry starts its actual timed dismantling op")
@@ -27,7 +27,7 @@
 	TEST_ASSERT_EQUAL(user.get_active_hand(), wrench, "actual timed dismantling preserves the exact held wrench")
 
 /// A real sticky item marker in the actor's other hand cannot be consumed or refunded when its actual wrench task completes.
-/datum/unit_test/om/interim_gravemarker_item_sticky_refusal/run_om(list/made)
+/datum/unit_test/engine/interim_gravemarker_item_sticky_refusal/run_engine(list/made)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/material/gravemarker/marker = allocate(/obj/item/material/gravemarker, T, MAT_WOOD)
@@ -40,7 +40,7 @@
 	add_trait(marker, TRAIT_NODROP, "interim_gravemarker_item_sticky_refusal")
 	TEST_ASSERT(user.release_refusal(marker, user), "the actual inventory genuinely refuses release of the sticky marker")
 	TEST_ASSERT(!user.incapacitated(INCAPACITATION_STUNNED | INCAPACITATION_KNOCKOUT), "the actual refusal actor starts capable")
-	var/dismantle_delay = tool_delay(user, wrench, marker.material.hardness, TOOL_WRENCH)
+	var/dismantle_delay = tool_delay(user, wrench, marker.material.strength, TOOL_WRENCH)
 	TEST_ASSERT(dismantle_delay > 0, "the actual sticky wooden marker has a positive scaled tool delay")
 	test_click(user, marker, wrench)
 	TEST_ASSERT(length(op_pendings_of(user)), "the real held-marker wrench entry starts its timed op")

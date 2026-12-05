@@ -1,0 +1,12 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": null,
+	"buttons": [
+		"I'm sure, assign me to the drone fabricator",
+		"Nevermind, return me to the lobby"
+	],
+	"message": "Are you sure you want to play as a Maintenance Drone?",
+	"title": "Drone request"
+}

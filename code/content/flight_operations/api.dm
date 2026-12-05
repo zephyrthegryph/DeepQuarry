@@ -55,18 +55,18 @@
 	if(site.flight_destination_id && destinations?[site.flight_destination_id])
 		return destinations?[site.flight_destination_id]
 	var/datum/flight_destination/destination = new
-	destination.id = make_id("expedition", site.name)
-	destination.name = site.name
-	destination.description = site.mission?.desc || "A procedurally surveyed expedition site."
-	destination.kind = FLIGHT_DEST_EXPEDITION
+	destination.set_id(make_id("expedition", site.name))
+	destination.set_name(site.name)
+	destination.set_description(site.mission?.desc || "A procedurally surveyed expedition site.")
+	destination.set_kind(FLIGHT_DEST_EXPEDITION)
 	rel_set(destination, nameof(destination.expedition), site)
 	rel_set(destination, nameof(destination.target), site.overmap_sector())
-	destination.required_capabilities = FLIGHT_CAP_EXPEDITION | FLIGHT_CAP_LAND
-	destination.orbit_parent_id = site.parent_destination_id || first_planet_id()
-	destination.body_radius = 0.45
-	destination.body_color = "#ffc45c"
-	destination.surface_latitude = rand(-75, 75)
-	destination.surface_longitude = rand(-180, 180)
+	destination.set_required_capabilities(FLIGHT_CAP_EXPEDITION | FLIGHT_CAP_LAND)
+	destination.set_orbit_parent_id(site.parent_destination_id || first_planet_id())
+	destination.set_body_radius(0.45)
+	destination.set_body_color("#ffc45c")
+	destination.set_surface_latitude(rand(-75, 75))
+	destination.set_surface_longitude(rand(-180, 180))
 	rel_add(src, nameof(destinations), destination, destination.id)
 	index_destination_target(destination)
 	site.flight_destination_id = destination.id
@@ -77,7 +77,7 @@
 	if(!destination)
 		return
 	if(destination.target())
-		destination_by_target -= ref_token(destination.target())
+		destination_by_target -= handle_of(destination.target())
 	own_take_member(src, nameof(destinations), id)
 	spent(destination)
 
@@ -85,7 +85,7 @@
 	RETURN_TYPE(/datum/flight_destination)
 	if(!target)
 		return null
-	var/id = destination_by_target[ref_token(target)]
+	var/id = destination_by_target[handle_of(target)]
 	return destinations?[id]
 
 /datum/system/flight/proc/reserve_arrival_port(datum/flight_plan/plan)
@@ -100,7 +100,7 @@
 	return null
 
 /datum/system/flight/proc/port_for_landmark(obj/effect/shuttle_landmark/landmark)
-	return ports?[port_by_landmark[ref_token(landmark)]]
+	return ports?[port_by_landmark[handle_of(landmark)]]
 
 /datum/system/flight/proc/create_plan(datum/flight_vessel/vessel, destination_id)
 	var/datum/flight_destination/destination = destinations?[destination_id]
@@ -133,4 +133,4 @@
 /// Makes a destination the one found for its overmap target.
 /datum/system/flight/proc/index_destination_target(datum/flight_destination/destination)
 	if(destination.target())
-		destination_by_target[ref_token(destination.target())] = destination.id
+		destination_by_target[handle_of(destination.target())] = destination.id

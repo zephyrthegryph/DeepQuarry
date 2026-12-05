@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Body markings in character setup are sorted into 17 categories (eyes, snouts, beaks, face, horns, chest, limbs, digitigrade legs, full-body patterns, tattoos, scars, bandages, augments, synthetic parts and more), headed by body region, and search looks through every category."
+  - qol: "Marking names are tidied (consistent capitals, no '(Only works with digitigrade legs)' suffixes, Nevrean and Teshari tags spelled out). Saved characters keep their markings."
+  - qol: "Duplicate markings were merged: per-part copies of panel sets, the Campbell tattoo, modular longsocks and Tyranid parts now come as one marking whose parts you toggle. Saved characters keep the same look."
+  - bugfix: "Bony Arm Plates, Bishop - Rook Lights, Tyranid Body (Armor) and Bacteriophage (Torso) no longer list body parts they have no sprite for."

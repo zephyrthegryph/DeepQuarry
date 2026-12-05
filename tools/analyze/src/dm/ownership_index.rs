@@ -42,7 +42,7 @@ pub const CORE_DIRS: &[&str] = &[
     "code/engine/refs/edges.dm",
     "code/engine/declare/checks.dm",
     "code/engine/declare/definition_registry.dm",
-    "code/engine/kernel/cadences.dm",
+    "code/engine/kernel/process.dm",
     "code/engine/kernel/sequence.dm",
     "code/engine/kernel/sequence_table.dm",
     "code/library/lifecycle/",
@@ -59,7 +59,7 @@ pub const CALLBACK_OK: &[&str] = &[
     "code/engine/refs/edges.dm",
     "code/engine/declare/checks.dm",
     "code/engine/declare/definition_registry.dm",
-    "code/engine/kernel/cadences.dm",
+    "code/engine/kernel/process.dm",
     "code/engine/kernel/sequence.dm",
     "code/engine/kernel/sequence_table.dm",
     "code/controllers/", "code/world/kernel/", "code/world/systems/", "code/world/configuration/", "code/world/controllers/",
@@ -74,7 +74,7 @@ pub const HANDLE_OK: &[&str] = &[
     "code/engine/refs/edges.dm",
     "code/engine/declare/checks.dm",
     "code/engine/declare/definition_registry.dm",
-    "code/engine/kernel/cadences.dm",
+    "code/engine/kernel/process.dm",
     "code/engine/kernel/sequence.dm",
     "code/engine/kernel/sequence_table.dm",
     "code/library/ownership/",
@@ -115,10 +115,6 @@ pub const OBJLIST_WRITES: &[&str] = &["+=", "|=", "[]=", "LAZYADD", "LAZYOR", "L
 re_m!(PROC_DEF, r"^(/[\w/]+?)/(?:(?:proc|verb)/)?(\w+)\s*\((.*)$");
 re_m!(TYPE_LINE, r"^(/[\w/]+)\s*(?:\{.*)?$");
 re_m!(MEMBER, r"^\s+(?:var|VAR_PRIVATE|VAR_PROTECTED|VAR_FINAL)/((?:[\w]+/)*)(\w+)\b");
-re_m!(
-    OM_FIELD_DECL,
-    r"^OM_FIELD(?:(?:_TYPED|_VIEW)\(\s*(/[\w/]+)\s*,\s*([\w/]+)\s*,|\(\s*(/[\w/]+)\s*,())\s*(\w+)\s*,"
-);
 re_m!(ABS_MEMBER, r"^(/[\w/]+?)/(?:var|VAR_PRIVATE|VAR_PROTECTED|VAR_FINAL)/((?:[\w]+/)*)(\w+)\b");
 re!(TYPED_NAME, r"(?:var/)?((?:/?\w+)(?:/\w+)+)/(\w+)\b");
 re_m!(DECLARE_HEAD, r"^(/[\w/]+)/(?:ownership|relations)\(\)");
@@ -164,7 +160,7 @@ re!(HANDLE_CALL, r"\bom_(handle|resolve|handle_of|handle_is|resolve_all)\(");
 re!(HANDLE_VAR, r"^\s*var/(?:[\w]+/)*(\w+_handle)\b|^(/[\w/]+?)/var/(?:[\w]+/)*(\w+_handle)\b");
 re!(
     REMOVED,
-    r"\b(DECLARE_REF|OM_STATIC_TYPE|REFKIND_\w+|link_set|link_clear|link_backlist_add|link_backlist_remove|WEAK_LIST_ADD|WEAK_LIST_REMOVE|WEAK_LIST_HAS|weak_list_live|DuplicateObject|dq_lifecycle_link_table|declared_refs|declared_ownership|own_declare|keyed_target_var|declared_keep_vars|declared_pool_reset|declared_forward_vars|declare_ownership)\b|\b(?:OWN|OWN_POLICY|OWN_IF|SHARED|PROTO|REL|REL_LIST|REL_PAIR|REL_PAIR_LIST|REL_SET|REL_KEYED|REL_KEYED_LIST|KEYED_TARGET|KEEP_AFTER_DESTROY|POOL_RESET|FORWARD_STATE)(?=\()"
+    r"\b(DECLARE_REF|OM_STATIC_TYPE|REFKIND_\w+|link_set|link_clear|link_backlist_add|link_backlist_remove|WEAK_LIST_ADD|WEAK_LIST_REMOVE|WEAK_LIST_HAS|weak_list_live|DuplicateObject|lifecycle_link_table|declared_refs|declared_ownership|own_declare|keyed_target_var|declared_keep_vars|declared_pool_reset|declared_forward_vars|declare_ownership)\b|\b(?:OWN|OWN_POLICY|OWN_IF|SHARED|PROTO|REL|REL_LIST|REL_PAIR|REL_PAIR_LIST|REL_SET|REL_KEYED|REL_KEYED_LIST|KEYED_TARGET|KEEP_AFTER_DESTROY|POOL_RESET|FORWARD_STATE)(?=\()"
 );
 re!(LOCAL_DECL, r"\bvar/(?:[\w]+/)*(\w+)");
 re!(OBJ_TOKEN, r#"(?<![\w."])(src|new|[A-Za-z_]\w*)(?![\w.\[(?:])"#);
@@ -324,7 +320,7 @@ fn shard_of(rel: &str) -> usize {
 /// through `sys::kept_recorded` are carried back to the calling thread.
 pub fn sharded_keyed<R>(name: &str, ctx: u128, files: &[&SourceFile], f: impl Fn(&SourceFile) -> R + Sync) -> Vec<R>
 where
-    R: Serialize + DeserializeOwned + Default + PartialEq + Send,
+    R: Serialize + DeserializeOwned + Default + PartialEq + Clone + Send + Sync + 'static,
 {
     let mut groups: Vec<Vec<usize>> = vec![Vec::new(); SHARDS];
     for (i, file) in files.iter().enumerate() {
@@ -358,13 +354,13 @@ where
 /// [`incr::facts`], sharded (see [`sharded_keyed`]).
 pub fn sharded_facts<F>(name: &str, files: &[&SourceFile], f: impl Fn(&SourceFile) -> F + Sync) -> Vec<F>
 where
-    F: Serialize + DeserializeOwned + Default + PartialEq + Send,
+    F: Serialize + DeserializeOwned + Default + PartialEq + Clone + Send + Sync + 'static,
 {
     sharded_keyed(name, 0, files, f)
 }
 
 /// One file's index facts and the keys of what a judgement reads of them (0 when it has none).
-#[derive(Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
 struct FileIdx {
     events: Vec<IdxEv>,
     h_members: u128,
@@ -599,14 +595,6 @@ pub fn file_events(rel: &str, raw: &View, code: &View) -> Vec<IdxEv> {
                 current = None;
                 continue;
             }
-            if let Some(m) = OM_FIELD_DECL.captures(line) {
-                // OM_FIELD(T, F, ...) / OM_FIELD_TYPED|_VIEW(T, VT, F, ...) declare T/var/F
-                let vt = if m.matched(2) && !m.s(2).is_empty() { format!("{}/", m.s(2).trim_matches('/')) } else { String::new() };
-                let owner = if !m.s(1).is_empty() { m.s(1) } else { m.s(3) };
-                ev.push(member_ev(owner, &vt, m.s(5)));
-                current = None;
-                continue;
-            }
             // GLOBAL_*(x, ...) declares a var of /datum/controller/global_vars through a macro.
             if let Some(m) = GLOBAL_DECL.captures(line) {
                 let (kind, name) = (m.s(1), m.s(2));
@@ -790,10 +778,10 @@ mod tests {
     }
 
     #[test]
-    fn index_reads_members_decls_and_fields() {
+    fn index_reads_members_and_decls() {
         let f = SourceFile::from_text(
             "code/a.dm",
-            "/obj/thing\n\tvar/datum/foo/bar\n\tvar/tmp/list/obj/items\n/obj/thing/ownership()\n\t. += owns(nameof(bar))\n\n/obj/thing/var/obj/baz\nOM_FIELD(/obj/thing, on, 1)\n",
+            "/obj/thing\n\tvar/datum/foo/bar\n\tvar/tmp/list/obj/items\n/obj/thing/ownership()\n\t. += owns(nameof(bar))\n\n/obj/thing/var/obj/baz\n",
         );
         let idx = Index::build(&[&f]);
         assert_eq!(idx.member("/obj/thing", "bar").unwrap().vtype, "/datum/foo");
@@ -801,7 +789,6 @@ mod tests {
         assert!(items.is_list && items.vtype == "/obj");
         assert_eq!(idx.decl("/obj/thing", "bar").unwrap().1.macro_name, "OWN");
         assert!(idx.member("/obj/thing", "baz").is_some());
-        assert!(idx.member("/obj/thing", "on").is_some());
     }
 
     #[test]

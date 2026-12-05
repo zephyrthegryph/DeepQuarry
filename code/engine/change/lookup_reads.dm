@@ -25,7 +25,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 
 /datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec)
 	READS_FROM()
-	var/key = "[ref_token(reader)]|[spec["key"]]|[root ? ref_token(root) : "literal"]"
+	var/key = "[handle_text(handle_of(reader))]|[spec["key"]]|[root ? handle_text(handle_of(root)) : "literal"]"
 	var/datum/lookup_read_binding/existing = bindings?[key]
 	if(existing)
 		return existing
@@ -79,7 +79,10 @@ CAPABILITIES(/datum/lookup_read_scope)
 		return
 	var/list/definitions = holder.generated_lookup_reads(proc_name)
 	for(var/list/spec as anything in definitions)
-		var/contextual = (spec["root"] in list("actor", "target", "held", "authority"))
+		// A read through global state (a GlobalRead) is bound only for a consumer that owns a scope (an open window, a pending op): every instance
+		// of a type whose window reads a chain would otherwise bind it from its creation, window or not. A draw's chain (`static`, written by
+		// tools/analyze/src/gens/reads.rs only where no link or field is written per tick) is the holder's own: it binds from the holder's attach.
+		var/contextual = (spec["global"] && !spec["static"]) || (spec["root"] in list("actor", "target", "held", "authority"))
 		if(contextual && !A)
 			continue
 		var/datum/root = lookup_read_root(holder, A, spec["root"])
@@ -115,8 +118,8 @@ CAPABILITIES(/datum/lookup_read_scope)
 
 /datum/lookup_read_binding/proc/bind(datum/reader, datum/root, list/definition)
 	READS_FROM()
-	reader_ref = ref_token(reader)
-	root_ref = root ? ref_token(root) : null
+	reader_ref = handle_of(reader)
+	root_ref = root ? handle_of(root) : null
 	spec = definition
 	rebind()
 
@@ -139,12 +142,12 @@ CAPABILITIES(/datum/lookup_read_scope)
 		return
 	readers += src
 	rx_watch_adjust(producer, key, 1)
-	LAZYADD(watching, list(list(ref_token(producer), key, index_key)))
+	LAZYADD(watching, list(list(handle_of(producer), key, index_key)))
 
 /datum/lookup_read_binding/proc/unbind()
 	READS_FROM()
 	for(var/list/read as anything in watching)
-		var/datum/producer = resolve_token(read[1])
+		var/datum/producer = handle_get(read[1])
 		if(producer?.rx)
 			rx_watch_adjust(producer, read[2], -1)
 		var/list/readers = GLOB.lookup_read_index[read[3]]
@@ -164,14 +167,18 @@ CAPABILITIES(/datum/lookup_read_scope)
 		return
 	rebinding = TRUE
 	unbind()
-	var/datum/reader = resolve_token(reader_ref)
+	var/datum/reader = handle_get(reader_ref)
 	if(!reader || QDELING(reader))
+		rebinding = FALSE
+		return
+	if(spec["global"])
+		rebind_global()
 		rebinding = FALSE
 		return
 	var/argument = spec["literal"]
 	var/resolved = TRUE
 	if(!spec["is_literal"])
-		var/datum/walk = resolve_token(root_ref)
+		var/datum/walk = handle_get(root_ref)
 		var/list/path = spec["path"]
 		argument = walk
 		for(var/name in path)
@@ -195,9 +202,51 @@ CAPABILITIES(/datum/lookup_read_scope)
 		add_read(selected, spec["field"])
 	rebinding = FALSE
 
+/// A read through a chain rooted at global state (`GLOB.news_network.wanted_issue().backup_author`, written by `analyze gen reads` from the
+/// reader's own body: tools/analyze/src/sem/reads.rs GlobalRead). Walks the chain from the global var, watching each var link, what each call link
+/// reads on its receiver and, on every datum the chain ends at, the field: a change of any of them republishes the read's key on the reader and
+/// walks the chain again (a new wanted issue, a channel added).
+/datum/lookup_read_binding/proc/rebind_global()
+	READS_FROM()
+	var/list/at = list(global.vars[spec["global"]])
+	for(var/list/step as anything in spec["chain"])
+		var/name = step[1]
+		var/list/next = list()
+		for(var/datum/D as anything in at)
+			if(!istype(D) || QDELING(D))
+				continue
+			var/value
+			if(step[2])
+				for(var/watched in step[4])
+					add_read(D, watched)
+				if(!hascall(D, name))
+					CRASH("global read [spec["key"]]: [D.type] has no proc [name]()")
+				value = call(D, name)()
+			else
+				if(!(name in D.vars))
+					CRASH("global read [spec["key"]]: [D.type] has no var [name]")
+				add_read(D, name)
+				value = D.vars[name]
+			if(step[3])
+				if(islist(value))
+					var/list/members = value
+					for(var/item in members)
+						if(isdatum(item))
+							next += item
+						else if(istext(item) && isdatum(members[item]))
+							next += members[item] // a keyed relation list: key -> member
+			else if(isdatum(value))
+				next += value
+		at = next
+		if(!length(at))
+			return // the chain ends short (no wanted issue): its links are watched, so a new one rebinds
+	for(var/datum/D as anything in at)
+		if(!QDELING(D) && (spec["field"] in D.vars))
+			add_read(D, spec["field"])
+
 /datum/lookup_read_binding/proc/changed()
 	READS_FROM()
-	var/datum/reader = resolve_token(reader_ref)
+	var/datum/reader = handle_get(reader_ref)
 	if(!reader || QDELING(reader))
 		unbind()
 		return

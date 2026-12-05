@@ -1,6 +1,6 @@
 // The fixtures of the phase-2 engine pieces: the hit bridge (receive_damage() runs the hit action of the engine, code/game/atom/damage_packet.dm) and
 // ruined() in a state-graph dismantle (code/engine/parts/graph_ops.dm). Test-only types, compiled under UNIT_TESTS only
-// (code/tests/unit_tests/dq_p2_engine_tests.dm drives them).
+// (code/tests/unit_tests/p2_engine_tests.dm drives them).
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
@@ -9,7 +9,6 @@
 /// A damageable object nothing hooks: it takes the damage as it always did.
 /obj/p2_hit
 	name = "p2 hit target"
-	uses_integrity = TRUE
 	max_integrity = 100
 	/// What the hooks and reactions counted.
 	var/took = 0
@@ -29,11 +28,18 @@ CAPABILITIES(/obj/p2_hit/taker)
 /obj/p2_hit/taker/proc/take_over(datum/act/A)
 	took++
 
+/// Halves every amount of a hit's packet.
+/proc/p2_hit_halve(datum/act/hit/A)
+	var/list/amounts = A.packet?.amounts
+	for(var/i in 1 to length(amounts))
+		if(isnum(amounts[i]) && amounts[i] > 0)
+			amounts[i] *= 0.5
+
 /// Halves every hit through the generic hit, and refuses fire.
 /obj/p2_hit/halver
 
 CAPABILITIES(/obj/p2_hit/halver)
-	extend(/datum/act/hit, adjusts("packet.amounts", scale = 0.5))
+	extend(/datum/act/hit, adjusts_with(GLOBAL_PROC_REF(p2_hit_halve)))
 	extend(/datum/act/hit/fire, needs(req(PROC_REF(never))))
 
 /obj/p2_hit/halver/proc/never(datum/act/A)
@@ -200,7 +206,7 @@ CAPABILITIES(/obj/machinery/p2_box/slasher)
 	name = "p2 drag target"
 	var/used = 0
 	var/dragged = 0
-	/// The click parameters the last op ran under (dq_interaction_click_params of its actor).
+	/// The click parameters the last op ran under (interaction_click_params of its actor).
 	var/seen_params
 
 CAPABILITIES(/obj/p2_dragtarget)
@@ -209,12 +215,12 @@ CAPABILITIES(/obj/p2_dragtarget)
 
 /obj/p2_dragtarget/proc/was_used(datum/act/op/A)
 	used++
-	seen_params = dq_interaction_click_params(A.actor)
+	seen_params = interaction_click_params(A.actor)
 	return OP_OK
 
 /obj/p2_dragtarget/proc/was_dragged(datum/act/op/A)
 	dragged++
-	seen_params = dq_interaction_click_params(A.actor)
+	seen_params = interaction_click_params(A.actor)
 	return OP_OK
 
 

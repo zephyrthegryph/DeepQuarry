@@ -54,7 +54,7 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	else
 		return 0
 
-/obj/item/rig_module/protean/syphon/periodic_step()
+/obj/item/rig_module/protean/syphon/module_tick()
 	if(active)
 		var/mob/living/carbon/human/H = holder.wearer()
 		if(!H)
@@ -137,9 +137,9 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 		temparmor["rad"] = 100
 		to_chat(user, span_boldnotice("You signal the suit to harden."))
 		to_chat(H, span_notice("Your suit hardens in response to physical trauma."))
-		holder.set_armor(dq_armor(temparmor))
+		holder.set_armor(make_armor(temparmor))
 		for(var/obj/item/piece in list(holder.gloves,holder.helmet,holder.boots,holder.chest))
-			piece.set_armor(dq_armor(temparmor))
+			piece.set_armor(make_armor(temparmor))
 		holder.set_worn_factor(STAT_ITEM_ENCUMBRANCE, worn_factor(STAT_ITEM_ENCUMBRANCE))
 		set_active(1)
 		H.worn_protection_changed()
@@ -150,9 +150,9 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	if(!..(1, user))
 		return 0
 	if(forced)
-		holder.set_armor(dq_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
+		holder.set_armor(make_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
 		for(var/obj/item/piece in list(holder.gloves,holder.helmet,holder.boots,holder.chest))
-			piece.set_armor(dq_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
+			piece.set_armor(make_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
 		holder.set_worn_factor(STAT_ITEM_ENCUMBRANCE, default_worn_factor(STAT_ITEM_ENCUMBRANCE))
 		set_active(0)
 		holder.wearer()?.worn_protection_changed()
@@ -161,16 +161,16 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	if(H)
 		to_chat(user, span_boldnotice("You signal the suit to relax."))
 		to_chat(H, span_warning("Your suit softens."))
-		holder.set_armor(dq_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
+		holder.set_armor(make_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
 		for(var/obj/item/piece in list(holder.gloves,holder.helmet,holder.boots,holder.chest))
-			piece.set_armor(dq_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
+			piece.set_armor(make_armor(list("melee" = 0, "bullet" = 0, "laser" = 0,"energy" = 0, "bomb" = 0, "bio" = 100, "rad" = 100)))
 		holder.set_worn_factor(STAT_ITEM_ENCUMBRANCE, default_worn_factor(STAT_ITEM_ENCUMBRANCE))
 		set_active(0)
 		H.worn_protection_changed()
 	else
 		return 0
 
-/obj/item/rig_module/protean/armor/periodic_step()
+/obj/item/rig_module/protean/armor/module_tick()
 	if(active)
 		var/mob/living/carbon/human/H = holder.wearer()
 		if(!H)
@@ -224,7 +224,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 
 /// Wound repair on the host, whatever it is made of, paid for in steel by what
 /// mend() actually repaired. Never touches lesions or dead organs (bug 11).
-/obj/item/rig_module/protean/healing/periodic_step()
+/obj/item/rig_module/protean/healing/module_tick()
 	if(!active)
 		return
 	var/mob/living/carbon/human/H = holder.wearer()

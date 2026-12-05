@@ -36,15 +36,15 @@ def read_text(file):
     return raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig")
 
 
-def expected_markers(values, labels=LABELS, prefix="DQ_CONTRACT"):
-    if not isinstance(prefix, str) or not re.fullmatch(r"DQ_[A-Z_]+", prefix):
+def expected_markers(values, labels=LABELS, prefix="PROBE_CONTRACT"):
+    if not isinstance(prefix, str) or not re.fullmatch(r"[A-Z][A-Z_]+", prefix):
         raise ValueError("invalid declared marker prefix")
     if not isinstance(values, list) or len(values) != len(labels) or any(type(value) is not int for value in values):
         raise ValueError("scenario must declare all declared integer expectations")
     return [f"{prefix} {name} {value}" for name, value in zip(labels, values)] + [f"{prefix} finished"]
 
 
-def observations(file, expected, prefix="DQ_CONTRACT"):
+def observations(file, expected, prefix="PROBE_CONTRACT"):
     text = read_text(file)
     markers = [line[line.index(prefix + " "):] for line in text.splitlines() if prefix + " " in line]
     errors = [line for line in text.splitlines()
@@ -64,7 +64,7 @@ def runtime_copies(acquired, hashes, directory, regular, sha):
         regular(source)
         if sha(source) != hashes[extension]["sha256"]:
             raise ValueError("authenticated acquisition changed before runtime copy: " + extension)
-        destination = directory / ("deepquarry." + extension)
+        destination = directory / ("fluffstation." + extension)
         # Exclusive creation prevents copying into an existing alias/inode.
         with source.open("rb") as reader, destination.open("xb") as writer:
             shutil.copyfileobj(reader, writer)
@@ -72,7 +72,7 @@ def runtime_copies(acquired, hashes, directory, regular, sha):
         if sha(destination) != hashes[extension]["sha256"] or sha(source) != hashes[extension]["sha256"]:
             raise ValueError("runtime copy failed authentication: " + extension)
         evidence[extension] = {"path": str(destination), "initial_sha256": sha(destination)}
-    return directory / "deepquarry.dmb", evidence
+    return directory / "fluffstation.dmb", evidence
 
 
 def apply_step(source, step):
@@ -117,7 +117,7 @@ def current_asset_hashes(original, copies, names, original_hashes, current_bytes
     return hashes
 
 
-def read_steps(file, labels=LABELS, prefix="DQ_CONTRACT"):
+def read_steps(file, labels=LABELS, prefix="PROBE_CONTRACT"):
     if file.stat().st_size > 64 * 1024:
         raise ValueError("scenario descriptor exceeds 64KiB")
     descriptor = json.loads(file.read_text(encoding="utf-8"))
@@ -153,13 +153,13 @@ def owned_daemon_route(h, cache, compiler, compiler_sha256, *, owned_job=None):
     return namespace, h.Endpoint(compiler, compiler_sha256, namespace, owned_job=owned_job), environment
 
 
-def main(*, fixture_directory=HERE, labels=LABELS, prefix="DQ_CONTRACT", asset_files=("contract-resource.txt",), scope="eleven standalone observations including resource replacement and type addition/deletion"):
+def main(*, fixture_directory=HERE, labels=LABELS, prefix="PROBE_CONTRACT", asset_files=("contract-resource.txt",), scope="eleven standalone observations including resource replacement and type addition/deletion"):
     fixture_directory = Path(fixture_directory).resolve(strict=True)
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("native", "template", "dm", "dd"):
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-sha256", required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("E:/dq-cache/dmb-incremental-runtime-contract"))
+    parser.add_argument("--output-root", type=Path, default=Path("E:/fluff-cache/dmb-incremental-runtime-contract"))
     args = parser.parse_args()
     if os.name != "nt":
         raise ValueError("the pinned daemon/runtime route requires Windows")
@@ -339,7 +339,7 @@ def main(*, fixture_directory=HERE, labels=LABELS, prefix="DQ_CONTRACT", asset_f
                 for extension in ("dmb", "rsc"):
                     if h.sha(Path(acquired[extension])) != hashes[extension]["sha256"]:
                         raise ValueError("acquired runtime input changed: " + mode + " " + extension)
-                    stored = output / "store/pairs" / result["pair_id"] / ("deepquarry." + extension)
+                    stored = output / "store/pairs" / result["pair_id"] / ("fluffstation." + extension)
                     h.regular(stored)
                     if h.sha(stored) != hashes[extension]["sha256"]:
                         raise ValueError("immutable published input changed: " + mode + " " + extension)

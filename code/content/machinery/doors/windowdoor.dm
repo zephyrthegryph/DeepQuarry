@@ -250,14 +250,14 @@ CAPABILITIES(/obj/machinery/door/window)
 	assembly.set_created_name(name)
 	graph_place(assembly, STAGE_WINDOOR_ASSEMBLY_BOARDED)
 	if(operating == -1)
-		rel_set(assembly, nameof(assembly.electronics), new /obj/item/circuitboard/broken(assembly))
+		rel_set(assembly, nameof(assembly.electronics), variant_new(VARIANT(/obj/item/circuitboard/broken), assembly))
 	else if(!electronics)
 		rel_set(assembly, nameof(assembly.electronics), new /obj/item/airlock_electronics(assembly))
 		if(LAZYLEN(req_access))
 			assembly.electronics.set_conf_access(req_access)
 		else if(LAZYLEN(req_one_access))
 			assembly.electronics.set_conf_access(req_one_access)
-			assembly.electronics.one_access = TRUE
+			assembly.electronics.set_one_access(TRUE)
 	else
 		var/obj/item/airlock_electronics/door_electronics = electronics
 		door_electronics.forceMove(assembly)

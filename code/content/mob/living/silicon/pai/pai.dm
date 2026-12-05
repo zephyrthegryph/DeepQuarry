@@ -93,17 +93,17 @@
 
 CAPABILITIES(/mob/living/silicon/pai)
 	configure(living_rules(life_set = LIFE_SET_PAI))
-	op("screen_message", menu(desc = "Allows you to display a message on your screen. This will show up in the chat of anyone who is holding your card."), label("Screen Message"), needs(req_self()), asks(/datum/prompt/text, fields = list("question" = "Enter text you would like to show on your screen.", "title" = "Screen Message", "encode" = FALSE, "timeout" = 0), step = "message"), then(PROC_REF(screen_message_op)))
-	op("paiInterface", menu(), label("Software Interface"), needs(req_self()), then(PROC_REF(paiInterface_op)))
-	op("pick_eye_color", menu(), label("Pick Eye Color"), needs(req_self(), req(PROC_REF(pick_eye_color_ready))), then(PROC_REF(pick_eye_color_op)))
-	op("toggle_eyeglow", menu(), label("Toggle Eye Glow"), needs(req_self(), req(PROC_REF(toggle_eyeglow_ready))), then(PROC_REF(toggle_eyeglow_op)))
-	op("pai_hide", menu(desc = "Allows to hide beneath tables or certain items. Toggled on or off."), label("Hide"), needs(req_self()), then(PROC_REF(pai_hide_op)))
-	op("toggle_gender_identity_vr", menu(desc = "Sets the pronouns when examined and performing an emote."), label("Set Gender Identity"), needs(req_self()), then(PROC_REF(toggle_gender_identity_vr_op)))
-	op("allowmodification", menu(desc = "Allows people to modify your access or block people from modifying your access."), label("Change Access Modifcation Permission"), needs(req_self()), then(PROC_REF(allowmodification_op)))
-	op("reset_record_view", menu(), label("Reset Records Software"), needs(req_self()), then(PROC_REF(reset_record_view_op)))
-	op("wipe_software", menu(desc = "Upload your personality to the cloud and wipe your software from the card. This is functionally equivalent to cryo or robotic storage, freeing up your job slot."), label("Enter Storage"), needs(req_self()), then(PROC_REF(wipe_software_op)))
-	op("fold_up", menu(), label("Collapse Chassis"), needs(req_self(), req(PROC_REF(fold_up_ready))), then(PROC_REF(fold_up_op)))
-	op("fold_out", menu(), label("Unfold Chassis"), needs(req_self(), req(PROC_REF(fold_out_ready))), then(PROC_REF(fold_out_op)))
+	op("screen_message", menu(button = "Screen Message", desc = "Allows you to display a message on your screen. This will show up in the chat of anyone who is holding your card."), label("Screen Message"), needs(req_self()), asks(/datum/prompt/text, fields = list("question" = "Enter text you would like to show on your screen.", "title" = "Screen Message", "encode" = FALSE, "timeout" = 0), step = "message"), then(PROC_REF(screen_message_op)))
+	op("paiInterface", menu(button = "Software Interface", desc = "Open your software interface."), label("Software Interface"), needs(req_self()), then(PROC_REF(paiInterface_op)))
+	op("pick_eye_color", menu(button = "Pick Eye Color", desc = "Pick the colour of your eyes.", category = ABILITY_CATEGORY_GENERAL), label("Pick Eye Color"), needs(req_self(), req(PROC_REF(pick_eye_color_ready))), then(PROC_REF(pick_eye_color_op)))
+	op("toggle_eyeglow", menu(button = "Toggle Eye Glow", desc = "Make your eyes glow, or stop them glowing.", category = ABILITY_CATEGORY_GENERAL), label("Toggle Eye Glow"), needs(req_self(), req(PROC_REF(toggle_eyeglow_ready))), then(PROC_REF(toggle_eyeglow_op)))
+	op("pai_hide", menu(button = "Hide", desc = "Allows to hide beneath tables or certain items. Toggled on or off."), label("Hide"), needs(req_self()), then(PROC_REF(pai_hide_op)))
+	op("toggle_gender_identity_vr", menu(button = "Set Gender Identity", desc = "Sets the pronouns when examined and performing an emote.", category = ABILITY_CATEGORY_GENERAL), label("Set Gender Identity"), needs(req_self()), then(PROC_REF(toggle_gender_identity_vr_op)))
+	op("allowmodification", menu(button = "Change Access Modification Permission", desc = "Allows people to modify your access or block people from modifying your access.", category = ABILITY_CATEGORY_GENERAL), label("Change Access Modifcation Permission"), needs(req_self()), then(PROC_REF(allowmodification_op)))
+	op("reset_record_view", menu(button = "Reset Records Software", desc = "Return your records software to its first page.", category = ABILITY_CATEGORY_GENERAL), label("Reset Records Software"), needs(req_self()), then(PROC_REF(reset_record_view_op)))
+	op("wipe_software", menu(button = "Enter Storage", desc = "Upload your personality to the cloud and wipe your software from the card. This is functionally equivalent to cryo or robotic storage, freeing up your job slot.", category = ABILITY_CATEGORY_GENERAL), label("Enter Storage"), needs(req_self()), then(PROC_REF(wipe_software_op)))
+	op("fold_up", menu(button = "Collapse Chassis", desc = "Collapse your holographic chassis back into your card."), label("Collapse Chassis"), needs(req_self(), req(PROC_REF(fold_up_ready))), then(PROC_REF(fold_up_op)))
+	op("fold_out", menu(button = "Unfold Chassis", desc = "Unfold your holographic chassis out of your card."), label("Unfold Chassis"), needs(req_self(), req(PROC_REF(fold_out_ready))), then(PROC_REF(fold_out_op)))
 	configure(living_rules(vore_capacity_ex = list("stomach" = 1), vore_capacity = 1))
 	setup(PROC_REF(setup_card))
 	ref_one(nameof(current), /obj/machinery/camera)
@@ -137,6 +137,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	op("pai_access_closed", item(/obj/item/card/id), label("Use"), when(req(PROC_REF(swipe_refused))), then(PROC_REF(access_closed)))
 	op("pai_hit", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Use"), then(PROC_REF(pai_item_hit)))
 	interface("pAIInterface", title = "pAI Software Interface", state = nameof(GLOB.tgui_self_state))
+	ui_shape(available_ram = num(), bought = list_of(row(name = schema_text(), id = schema_text(), on = bool())), not_bought = list_of(row(name = schema_text(), id = schema_text(), ram = num())), emotions = list_of(row(displayText = schema_text(), value = int())), current_emotion = int())
 	op("software", ui_act("software", arg("software", schema_text(4096))), then(PROC_REF(ui_act_software)))
 	op("purchase", ui_act("purchase", arg("purchase", schema_text(4096))), then(PROC_REF(ui_act_purchase)))
 	op("image", ui_act("image", arg("image", num())), then(PROC_REF(ui_act_image)))
@@ -164,7 +165,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	P.name = P.owner + " (" + P.ownjob + ")"
 	var/datum/data/pda/app/messenger/M = P.find_program(/datum/data/pda/app/messenger)
 	if(M)
-		M.toff = FALSE
+		M.set_toff(FALSE)
 	return P
 
 /// Its card and the card's radio, and its chassis when a subtype overrides the default (setup()).
@@ -187,12 +188,12 @@ CAPABILITIES(/mob/living/silicon/pai)
 /mob/living/silicon/pai/Login()
 	. = ..()
 	if(!holo_icon_south)
-		cooldown_start(src, last_special, 10 SECONDS) //Let's give get_character_icon time to work
+		STATE_SET(src, cooldowns, last_special, world.time + (10 SECONDS)) //Let's give get_character_icon time to work
 		get_character_icon()
 
 	// Meta Info for pAI
 	if (client.prefs)
-		identity().ooc_notes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes))
+		identity().set_ooc_notes(text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes)))
 		identity().ooc_notes_likes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_likes))
 		identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 		identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
@@ -246,7 +247,6 @@ CAPABILITIES(/mob/living/silicon/pai)
 
 /// Verb used to select a chassis from the list of available chassis
 /mob/living/silicon/pai/proc/choose_chassis()
-	set category = VERB_CAT_ABILITIES_PAI_COMMANDS
 	set name = "Choose Chassis"
 
 	pai_ui_chassis.tgui_interact(src)
@@ -306,9 +306,9 @@ CAPABILITIES(/mob/living/silicon/pai)
 
 	// Drops you if you change to a non-flying chassis
 	if(chassis_data.flying)
-		dq_set_hovering(src, TRUE)
+		assign_hovering(src, TRUE)
 	else
-		dq_set_hovering(src, FALSE)
+		assign_hovering(src, FALSE)
 		if(isopenspace(loc))
 			fall()
 
@@ -387,7 +387,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 /// Old attack_hand, disarm: boop it shut.
 /mob/living/silicon/pai/proc/pai_interaction_boop(datum/act/op/A)
 	var/mob/user = A.actor
-	act_message(user, src, others = span_danger("%U% boops %T% on the head."))
+	act_message(user, src, others = span_danger("%U% boops %T% on the head."), chat_type = MESSAGE_TYPE_INFO)
 	close_up()
 	return OP_OK
 

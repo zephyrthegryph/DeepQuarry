@@ -1,4 +1,4 @@
-// DeepQuarry preferences + loadout rewrite (commit fd3e36a673). Bay preference_setup framework deleted; /datum/gear loadout catalog relocated from code/modules/client/preference_setup/loadout/ to code/datums/gear/.
+// FluffStation preferences + loadout rewrite (commit fd3e36a673). Bay preference_setup framework deleted; /datum/gear loadout catalog relocated from code/modules/client/preference_setup/loadout/ to code/datums/gear/.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -7,24 +7,17 @@
 /mob/living/type_verbs()
 	. = ..()
 	. += type_verb(/mob/living/proc/escapeOOC, login = TRUE)
-	. += type_verb(/mob/living/proc/lick, login = TRUE)
-	. += type_verb(/mob/living/proc/smell, login = TRUE)
-	. += type_verb(/mob/living/proc/switch_scaling, login = TRUE)
-	. += type_verb(/mob/living/proc/center_offset, login = TRUE)
-	. += type_verb(/mob/living/proc/mute_entry, login = TRUE)
-	. += type_verb(/mob/living/proc/liquidbelly_visuals, login = TRUE)
 	. += type_verb(/mob/living/proc/fix_vore_effects, login = TRUE)
 	. += type_verb(/mob/living/proc/vore_transfer_reagents, login = TRUE) // If mob doesnt have bellies it cant use this verb for anything
 	. += type_verb(/mob/living/proc/vore_check_reagents, login = TRUE) // If mob doesnt have bellies it cant use this verb for anything
 	. += type_verb(/mob/proc/nsay_vore, login = TRUE)
 	. += type_verb(/mob/proc/nme_vore, login = TRUE)
-	. += type_verb(/mob/proc/nsay_vore_ch, login = TRUE)
-	. += type_verb(/mob/proc/nme_vore_ch, login = TRUE)
-	. += type_verb(/mob/proc/enter_soulcatcher, login = TRUE)
 
 /mob/living/Login()
 	..()
+	settle_active_hand() // never spawn or take a body with a missing hand selected
 	on_client_changed("login")
+	sync_game_settings()
 	//Mind updates
 	mind_initialize()	//updates the mind (or creates and initializes one if one doesn't exist)
 	mind.active = 1		//indicates that the mind is currently synced with a client
@@ -37,6 +30,7 @@
 	dsma.alpha = 0
 	dsma.plane = PLANE_LIGHTING
 	dsma.blend_mode = BLEND_ADD
+	dsma.color = DARKSIGHT_TINT // night vision is grey, not white light
 	dsoverlay.appearance = dsma
 	hud_used.dsoverlay = dsoverlay
 	client_images_include(client, dsoverlay)
@@ -55,12 +49,12 @@
 			add_vore_panel_button()
 
 
-	if(!length(sparse_get(src, voice_sounds_list)))
+	if(!length(STATE_GET(src, mob_misc, voice_sounds_list)))
 		if(client.prefs.read_preference(/datum/preference/text/human/voice_sound))
 			var/prefsound = client.prefs.read_preference(/datum/preference/text/human/voice_sound)
-			sparse_set(src, voice_sounds_list, get_talk_sound(prefsound))
+			STATE_SET(src, mob_misc, voice_sounds_list, get_talk_sound(prefsound))
 		else
-			sparse_set(src, voice_sounds_list, DEFAULT_TALK_SOUNDS)
+			STATE_SET(src, mob_misc, voice_sounds_list, DEFAULT_TALK_SOUNDS)
 	resize(size_multiplier, animate = FALSE, uncapped = has_large_resize_bounds(), ignore_prefs = TRUE, aura_animation = FALSE)
 	init_vore(TRUE)
 

@@ -8,7 +8,7 @@
 //   "/obj/item/clothing/x": {"move": {"aabbcc": 2, "112233": 0}}        move single colours: to channel 1-3, or 0 to lock (never recoloured)
 //
 // This is the only way clothing is recoloured: the loadout's channels tweak (/datum/gear_tweak/channels) and the in-game Recolour verb
-// both end here. An item with chosen colours carries them in the sparse slot clothing_channel_colors. Nothing else changes on it: the sprite is
+// both end here. An item with chosen colours carries them in the lazy state field clothing_channel_colors. Nothing else changes on it: the sprite is
 // resolved when it is drawn, so every sheet (species, in-hand, rolled states) works, and only the state in use is ever copied.
 // An item without chosen colours pays one null check when it is drawn.
 
@@ -16,7 +16,6 @@
 #define CLOTHING_CHANNELS_GENERATED "strings/clothing_channels/generated.json"
 #define CLOTHING_CHANNELS_OVERRIDES "strings/clothing_channels/overrides.json"
 
-sparse(/obj/item, clothing_channel_colors, type = text)
 
 /// The data, read on first use: a server where nobody recolours anything never parses it.
 GLOBAL_LIST_EMPTY(clothing_channel_data)
@@ -85,7 +84,7 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 			bases += length(text) ? "#[copytext(text, 1, 7)]" : ""
 	return bases
 
-/// A chosen list of colours as one canonical text ("#aabbcc||#112233"), null when nothing is chosen. The cache key and the sparse slot.
+/// A chosen list of colours as one canonical text ("#aabbcc||#112233"), null when nothing is chosen. The cache key and the lazy state field.
 /proc/clothing_channel_colors_key(list/colors)
 	if(!islist(colors))
 		return null
@@ -278,12 +277,19 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_item_sheets, GLOBAL_PROC_REF(build_clot
 			sheet.Insert(build_clothing_channel_icon(source_icon, name, swaps), name)
 	return fcopy_rsc(sheet)
 
+/// What the channel data is keyed by: the type's path, or for a row of a variant family the row's old path (a VARIANT() reference), which is the
+/// text the data was generated under.
+/obj/item/proc/channel_type()
+	if(variant && variant_vars(type, variant))
+		return variant_ref(type, variant)
+	return type
+
 PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, when the item spawns, before anything draws it
 /// The recoloured worn sprite of this item, or null: an item with no chosen colours stops at the first check.
 /obj/item/proc/clothing_channel_worn(source_icon, state, addblends)
-	if(!sparse_has(src, clothing_channel_colors))
+	if(!(!isnull(STATE_PEEK(src, item_misc, clothing_channel_colors))))
 		return null
-	return clothing_channel_icon(type, source_icon, state, sparse_get(src, clothing_channel_colors), addblends)
+	return clothing_channel_icon(channel_type(), source_icon, state, STATE_PEEK(src, item_misc, clothing_channel_colors), addblends)
 
 /// Gear metadata with every channel colour linked to a palette slot replaced by the slot's colour now. The saved metadata is never
 /// written to; metadata without channel colours comes back as it is.
@@ -304,16 +310,16 @@ PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, 
 /// Puts chosen colours on an item, or with no colour chosen takes them off. The item's own `color` goes: its channels are its colour.
 /obj/item/proc/apply_clothing_channels(list/colors)
 	var/colors_key = clothing_channel_colors_key(colors)
-	var/list/found = clothing_channels_of(type)
+	var/list/found = clothing_channels_of(channel_type())
 	if(!found)
 		return FALSE
-	var/had_colours = sparse_has(src, clothing_channel_colors)
+	var/had_colours = (!isnull(STATE_PEEK(src, item_misc, clothing_channel_colors)))
 	if(!colors_key)
 		if(had_colours)
-			sparse_set(src, clothing_channel_colors, null)
+			STATE_SET(src, item_misc, clothing_channel_colors, null)
 			set_icon(initial(icon))
 		return FALSE
-	sparse_set(src, clothing_channel_colors, colors_key)
+	STATE_SET(src, item_misc, clothing_channel_colors, colors_key)
 	set_color(null)
 	// Recolouring again starts from the type's own sheet: the current icon is already a recoloured copy.
 	var/source_icon = had_colours ? initial(icon) : icon

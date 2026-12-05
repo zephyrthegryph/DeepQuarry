@@ -5,6 +5,7 @@
 	icon_state = "bunsen0"
 	/// Heat the flame puts into the burner and what sits on it, W.
 	var/heat_power = BUNSEN_HEAT_POWER
+	circuit = VARIANT(/obj/item/circuitboard/bunsen_burner)
 	var/obj/item/reagent_containers/held_container
 
 /obj/machinery/bunsen_burner/var/heating = FALSE
@@ -77,8 +78,8 @@
 	visible_message(span_notice("\The [src] starts to heat \the [held_container]."))
 	set_heating(TRUE)
 	if(create_heat_body(TRUE))
-		vg_heat_body_keep(heat_body, TRUE)
-		vg_heat_body_power(heat_body, heat_power)
+		heat_body_keep(heat_body, TRUE)
+		heat_body_power(heat_body, heat_power)
 
 /obj/machinery/bunsen_burner/proc/drop_held_container()
 	if(!held_container)
@@ -89,7 +90,10 @@
 /// Boils its container; runs while heating (declared).
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/bunsen_burner)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_WRENCH))
+	cell_grid(w = 1, h = 2, holds = nameof(held_container))
+	tabletop(carry = TRUE)
+	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	default_parts()
 	owns_one(nameof(held_container), /obj/item/reagent_containers)
 	op("place_container", item(/obj/item), label("Place container"), then(PROC_REF(interaction_place_container)))
 	op("remove_container", hand(), label("Remove container"), then(PROC_REF(interaction_remove_container)))
@@ -117,6 +121,9 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 	// Slosh and toss. We use an internal distilling container, react it in there, then pass it back.
 	held_container.reagents.trans_to_obj(src, held_container.reagents.total_volume)
 	reagents.handle_reactions()
+	var/list/vapour = reagents.boil_step(MACHINE_SERVICE_INTERVAL / (1 SECONDS)) // what is above its boiling point leaves as vapour, into the air of the burner's tile (the condenser works with the hot plate)
+	if(length(vapour))
+		vent_vapour_at(get_turf(src), vapour, src)
 	reagents.trans_to_obj(held_container, reagents.total_volume)
 
 	// every 25 degree step, do a message to show we are working
@@ -144,8 +151,8 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 	set_heating(FALSE)
 	bunsen_last_temp = null
 	if(!isnull(heat_body))
-		vg_heat_body_power(heat_body, 0)
-		vg_heat_body_keep(heat_body, FALSE)
+		heat_body_power(heat_body, 0)
+		heat_body_keep(heat_body, FALSE)
 	visible_message(span_notice("\The [src] clicks."))
 
 /// The burner, what sits on it, and the flame while it heats.

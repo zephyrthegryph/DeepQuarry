@@ -1,0 +1,8 @@
+{
+	"init_value": "",
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "You are about to scrap the whole expedition manifest. Every route the survey team plotted, every sample tag and every crew assignment on it will be lost. Press the combination you want to use instead.",
+	"title": "Rebind",
+	"timeout": null
+}

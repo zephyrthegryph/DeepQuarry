@@ -10,8 +10,6 @@
 	icon_living = "scel_orange"
 	icon_state = "scel_orange"
 	icon_rest = "scel_orange-rest"
-	old_x = -48
-	old_y = 0
 	vis_height = 92
 	friendly = list("nudges", "sniffs on", "rumbles softly at", "nuzzles")
 	default_pixel_x = -48
@@ -41,13 +39,7 @@
 	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
 
 	var/random_skin = 1
-	var/list/skins = list( // ALLOW(instance_list): d: per-mob skins with starting entries, edited at runtime; mobs are few
-		"scel_orange",
-		"scel_blue",
-		"scel_purple",
-		"scel_red",
-		"scel_green"
-	)
+	var/list/skins
 
 
 /mob/living/simple_mob/vore/scel
@@ -66,6 +58,7 @@
 	vore_bump_emote = "tries to devour"
 
 CAPABILITIES(/mob/living/simple_mob/vore/scel)
+	per_type(nameof(skins), PROC_REF(build_skins), copy_on_write = TRUE)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/scel)))
 	configure(mob_rules(faction = FACTION_SCEL))
 	configure(living_rules(vore_capacity = 1, appendage_color = "#000000"))
@@ -170,7 +163,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	// Do the actual leap.
 	set_status_flags(status_flags | LEAPING) // Lets us pass over everything.
 	visible_message(span_critical("\The [src] leaps at \the [L]!"))
-	throw_at(get_step(L, get_turf(src)), special_attack_max_range+1, 1, src)
+	throw_at(get_step(L, get_dir(src, L)), special_attack_max_range+1, 1, src)
 	playsound(src, leap_sound, 75, 1)
 
 	after(src, 0.5 SECONDS, PROC_REF(lunge_2), with = list(L), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
@@ -241,3 +234,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	icon_state = "scel_red"
 	icon_rest = "scel_red-rest"
 	random_skin = 0
+
+/mob/living/simple_mob/vore/scel/proc/build_skins()
+	return list(
+			"scel_orange",
+			"scel_blue",
+			"scel_purple",
+			"scel_red",
+			"scel_green"
+		)

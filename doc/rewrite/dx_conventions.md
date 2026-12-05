@@ -1,4 +1,4 @@
-# DeepQuarry conventions: ordinary DM, three tables, enforced by CI
+# FluffStation conventions: ordinary DM, three tables, enforced by CI
 
 This page states the rules. [migration_guide.md](migration_guide.md) is the working reference: the
 API, tagged [built] / [in progress] / [planned], and every old form with its replacement (Part F

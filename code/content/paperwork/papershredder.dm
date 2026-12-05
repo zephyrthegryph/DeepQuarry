@@ -10,7 +10,7 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/papershredder
+	circuit = VARIANT(/obj/item/circuitboard/papershredder)
 	var/max_paper = 10
 	var/paperamount = 0
 	var/static/list/shred_amounts = list(
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/papershredder)
 	op("empty_into", item(/obj/item/storage), priority(OP_PRIORITY_DEFAULT - 1), label("Empty into"), then(PROC_REF(interaction_empty_into)))
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	op("shred", inputs(item(/obj/item/photo), item(/obj/item/shreddedp), item(/obj/item/paper), item(/obj/item/newspaper), item(/obj/item/card/id), item(/obj/item/paper_bundle)), priority(OP_PRIORITY_DEFAULT - 1), label("Shred"), then(PROC_REF(interaction_shred)))
-	op("empty", menu(), label("Empty bin"), needs(req_adjacent(), req_capable(), req_is(nameof(paperamount), TRUE, because = MSG(papershredder/empty))), then(PROC_REF(interaction_empty)))
+	op("empty", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Empty bin"), needs(req_adjacent(), req_capable(), req_is(nameof(paperamount), TRUE, because = MSG(papershredder/empty))), then(PROC_REF(interaction_empty)))
 	default_parts()
 
 MSG_DEF_SELF(papershredder/empty, "it is empty")
@@ -60,7 +60,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		play_sfx(src, SFX_ITEMS_PSHRED)
 		flick(shred_anim, src)
 		if(paperamount > max_paper)
-			to_chat(user,span_danger("\The [src] was too full, and shredded paper goes everywhere!"))
+			to_chat(user,span_danger("\The [src] was too full, and shredded paper goes everywhere!"), type = MESSAGE_TYPE_WARNING)
 			for(var/i=(paperamount-max_paper);i>0;i--)
 				var/obj/item/shreddedp/SP = get_shredded_paper()
 				SP.forceMove(get_turf(src))
@@ -80,7 +80,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 	if(empty_into && !istype(empty_into))
 		empty_into = null
 
-	if(empty_into && contents_count(empty_into) >= empty_into.storage_slots)
+	if(empty_into && !cell_grid_free_cells(empty_into))
 		to_chat(user, span_notice("\The [empty_into] is full."))
 		return
 
@@ -90,7 +90,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		if(empty_into)
 			if(!empty_into.insert_item(SP, user, TRUE))
 				break
-			if(contents_count(empty_into) >= empty_into.storage_slots)
+			if(!cell_grid_free_cells(empty_into))
 				break
 	if(empty_into)
 		if(paperamount)
@@ -174,7 +174,7 @@ MSG_DEF_SELF(shreddedp/not_lit, span_warning("%I% is not lit."))
 /obj/item/shreddedp/proc/burnpaper_done(datum/act/op/A)
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You burn right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), \
-		MSG_OTHERS(span_danger("%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")))
+		MSG_OTHERS(span_danger("%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), chat_type = MESSAGE_TYPE_WARNING)
 	FireBurn()
 
 /obj/item/shreddedp/proc/FireBurn()

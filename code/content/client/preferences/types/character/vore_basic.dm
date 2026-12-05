@@ -1,4 +1,4 @@
-// DQ-migrated: vore_egg_type + autohiss basic scalar prefs.
+// migrated: vore_egg_type + autohiss basic scalar prefs.
 
 /datum/preference/text/human/vore_egg_type
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
@@ -19,7 +19,7 @@
 	return (value in GLOB.global_vore_egg_types)
 
 /datum/preference/text/human/vore_egg_type/apply_to_human(mob/living/carbon/human/target, value)
-	sparse_set_or(target, vore_egg_type, value, "egg")
+	STATE_SET(target, vore_fx, vore_egg_type, value)
 
 
 /datum/preference/text/human/autohiss

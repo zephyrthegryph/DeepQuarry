@@ -28,7 +28,7 @@
 #define METRICS_CAT_STAFF "staff"
 #define METRICS_CAT_ERRORS "errors"
 #define METRICS_CAT_IO "io"
-/// What keeps an idle server busy (code/modules/metrics/metrics_churn.dm).
+/// What keeps an idle server busy (code/content/metrics/metrics_churn.dm).
 #define METRICS_CAT_CHURN "churn"
 /// Keys of each churn kind reported per sample, busiest first.
 #define METRICS_CHURN_TOP 8
@@ -42,8 +42,8 @@
 /// Work that ran this tick before the MC's iteration: resumed sleeping procs, verbs run on the spot,
 /// Topic calls, clicks, world/Tick callbacks.
 #define PERF_OUTSIDE_MC "Outside MC"
-/// Object-model work the tick meter charged (behaviours, world service lanes, the scheduler core).
-#define PERF_OBJECT_MODEL "Object model"
+/// engine work the tick meter charged (behaviours, world service lanes, the scheduler core).
+#define PERF_OBJECT_MODEL "engine"
 /// The rest of the MC's iteration: kernel phases and bookkeeping nothing charged.
 #define PERF_MC_OTHER "MC other"
 

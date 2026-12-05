@@ -40,7 +40,6 @@ GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list(
 	melee_damage_upper = 0 //This shouldn't attack people but if it does (admemes) no damage can be dealt.
 	melee_damage_lower = 0
 
-	armor_spec = "laser=-50;bio=-100;rad=100" // Okay fine fire type beats plant type // Poison kills the plant good.
 
 	var/fruit = FALSE //Has the pitcher produced a fruit?
 	var/meat = 0 //How many units of meat is the plant digesting? Separate from actual vore mechanics.
@@ -170,6 +169,7 @@ GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list(
 				adjust_nutrition(-NUTRITION_PITCHER)
 
 CAPABILITIES(/mob/living/simple_mob/vore/pitcher_plant)
+	configure(atom_rules(armor_spec = "laser=-50;bio=-100;rad=100"))
 	configure(mob_rules(faction = FACTION_PLANTS))
 	configure(living_rules(vore_capacity = 1))
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/pitcher_fruit, meat_amount = 1))
@@ -253,17 +253,17 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 			if(istype(L, /mob/living/carbon/human/monkey))
 				L.set_nutrition(0) //No stuffing monkeys with protein shakes for massive nutrition.
 			if(!L.vore_prefs.digestable)
-				vore_selected_of(src).digest_mode = DM_DRAIN
+				vore_selected_of(src).set_digest_mode(DM_DRAIN)
 				N = 1
 				hasindigestable = 1
 				continue
 			else
-				vore_selected_of(src).digest_mode = DM_DIGEST
+				vore_selected_of(src).set_digest_mode(DM_DIGEST)
 				N = 1
 				hasdigestable = 1
 				continue
 		if(hasdigestable && hasindigestable)
-			vore_selected_of(src).digest_mode = DM_DIGEST //Let's digest until we digest all the digestable prey, then move onto draining indigestable prey.
+			vore_selected_of(src).set_digest_mode(DM_DIGEST) //Let's digest until we digest all the digestable prey, then move onto draining indigestable prey.
 		if(!N)
 			vore_selected_of(src).release_all_contents() //If there's no prey, spit out everything.
 
@@ -301,7 +301,7 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 	icon = 'icons/obj/hydroponics_products.dmi'
 	icon_state = "treefruit-product"
 	color = "#a839a2"
-	trash = /obj/item/seeds/pitcherseed
+	trash = VARIANT(/obj/item/seeds/pitcherseed)
 	nutriment_amt = 1
 	nutriment_desc = list("pineapple" = 1)
 	w_class = ITEMSIZE_SMALL
@@ -334,9 +334,11 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/pitcher_fruit)
 	configure(reagents(add = list(REAGENT_ID_PITCHERNECTAR = 5, REAGENT_ID_PARALYZE_FLUID = 5)))
+	// A pitcher fruit is never wrapped: its use-in-hand is planting, not the snack's unwrap (both took in_hand at one tier).
+	without("unwrap")
 	op("pitcher_fruit_self", in_hand(), label("Plant"), then(PROC_REF(pitcher_fruit_self)))
 	derives(nameof(seed), PROC_REF(seed_of_pit))
-	owns_one(nameof(pit), starts = /obj/item/seeds/pitcherseed, on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(pit), starts = VARIANT(/obj/item/seeds/pitcherseed), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_self: plant the fruit.
 /obj/item/reagent_containers/food/snacks/pitcher_fruit/proc/pitcher_fruit_self(datum/act/op/A)

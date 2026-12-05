@@ -1,7 +1,7 @@
 /mob/living/carbon/human/gib()
 	set_transforming(1) //Tells the gib system to NOT SEND MESSAGES FOR EVERYTHING when we gib.
 	// Organs and limbs the gib deletes go as one batched destroy (batch.dm).
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 
 	//Drop the NIF, they're expensive, why not recover them?
 	release_vore_contents(silent = TRUE)
@@ -41,7 +41,7 @@
 
 	..(species.gibbed_anim) // uses the default mob.dmi file for these, so we only need to specify the first argument
 	gibs(loc, dna, null, species.get_flesh_colour(src), species.get_blood_colour(src), body_k)
-	dq_destroy_collect_end()
+	destroy_collect_end()
 
 /mob/living/carbon/human/dust()
 	if(species)
@@ -84,7 +84,7 @@
 		// If the ling is capable of revival, don't allow them to see deadchat.
 		if(comp.chem_charges >= CHANGELING_STASIS_COST)
 			if(comp.max_geneticpoints >= 0) // Absorbed lings don't count, as they can't revive.
-				sparse_set(src, forbid_seeing_deadchat, TRUE)
+				STATE_SET(src, mob_misc, forbid_seeing_deadchat, TRUE)
 
 	//Handle brain slugs.
 	var/obj/item/organ/external/Hd = get_organ(BP_HEAD)
@@ -126,18 +126,18 @@
 		if(!(A?.flag_check(AREA_BLOCK_SUIT_SENSORS)) && isbelly(loc))
 			if(!isbelly(loc) || !vore_prefs.vore_death_privacy)
 				for(var/mob/observer/dead/O in REGISTRY_MEMBERS(REGISTRY_MOBS))
-					if(O.client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
+					if(O.client)
 						to_chat(O, span_deadsay(span_bold("[src]") + " has died in " + span_bold(strip_improper("[A]")) + ". [ghost_follow_link(src, O)] "))
 
 	SSmobs.report_death(src)
 
 	var/obj/item/rig/worn_rig = wearing_rig()
 	if(worn_rig)
-		worn_rig.notify_ai(span_danger("Warning: user death event. Mobility control passed to integrated intelligence system."))
+		worn_rig.notify_ai(span_danger("Warning: user death event. Mobility control passed to integrated intelligence system."), chat_type = MESSAGE_TYPE_WARNING)
 
 	// If the body is in VR, move the mind back to the real world
 	if(vr_holder())
-		sparse_set(src, died_in_vr, TRUE) //so avatar.dm can delete bodies
+		STATE_SET(src, vr_state, died_in_vr, TRUE) //so avatar.dm can delete bodies
 		src.exit_vr()
 		link_break(src, LK_VR_HOLDER)
 		for(var/obj/item/W in contents_of(src))
@@ -149,7 +149,7 @@
 	if(vr_avatar)
 		vr_avatar.exit_vr()
 		link_break(src, LK_VR_LINK)
-		to_chat(src, span_danger("Everything abruptly stops."))
+		to_chat(src, span_danger("Everything abruptly stops."), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/carbon/human/proc/ChangeToHusk()
 	if(has_mutation(HUSK))	return

@@ -554,6 +554,7 @@ fn capture_with_resource_operation<
                 known_roots,
                 &prefix,
                 &suffix,
+                map_memo,
             )
         });
         match candidate {
@@ -623,6 +624,7 @@ fn capture_with_resource_operation<
                     known_roots,
                     &prefix,
                     &suffix,
+                    map_memo,
                 )
             })?;
             let resolver = timed(observer, CaptureStage::SymbolBinding, || {

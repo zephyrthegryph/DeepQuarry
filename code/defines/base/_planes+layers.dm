@@ -103,6 +103,11 @@ What is the naming convention for planes or layers?
 
 #define ABOVE_MOB_PLANE			-24
 
+/// The layer a mob's emissive-plane overlays (its blocker and its glows) draw at. The emissive plane flattens every plane into one, so a FLOAT_LAYER overlay
+/// takes its parent's layer and a floor object's blocker (a catwalk, DECAL_LAYER 10, on a plane far under the mobs) outranked a mob's (MOB_LAYER 4): its mesh
+/// was punched out of the mob's glow. Above every layer of the planes under the mobs, so a mob's emissive is never covered by something it stands on.
+#define EMISSIVE_MOB_LAYER		30
+
 // Invisible things plane
 #define CLOAKED_PLANE			-15
 
@@ -136,6 +141,11 @@ What is the naming convention for planes or layers?
 #define PLANE_PLANETLIGHTING	4 //Lighting on planets
 
 #define PLANE_LIGHTING			5 //Where the lighting (and darkness) lives
+/// Client lighting: a white tile on PLANE_LIGHTING, and the floor light's gradient underlays on PLANE_CLIENT_FLOOR. Ordinary layers, above the black screen base.
+#define CLIENT_GLOW_WHITE_LAYER 5
+#define CLIENT_GLOW_LAYER 6
+/// A character's flat silhouette on PLANE_CLIENT_FLAT: the lighting master lays that plane over the floor light and the wall spread, so it replaces the light under the sprite with its turf's level (client_flat_light.dm).
+#define CLIENT_GLOW_FLAT_LAYER 7
 	#define LIGHTING_RENDER_TARGET	"LIGHT_PLANE"
 
 #define PLANE_O_LIGHTING_VISUAL	6 //For masking the lighting plane
@@ -152,6 +162,12 @@ What is the naming convention for planes or layers?
 
 #define PLANE_GHOSTS			10 //Spooooooooky ghooooooosts
 #define PLANE_AI_EYE			11 //The AI eye lives here
+#define PLANE_CLIENT_VISIBLE	13 //One white tile on every turf this client sees (its area's overlay): a hidden render target that cuts the wall spread (client_lighting_screen.dm)
+	#define CLIENT_VISIBLE_RENDER_TARGET "*CLIENT_VISIBLE_PLANE"
+#define PLANE_CLIENT_WALLS		14 //One white tile on every opaque turf: a hidden render target limiting the wall spread to opaque tiles (client_lighting_screen.dm)
+	#define CLIENT_WALLS_RENDER_TARGET "*CLIENT_WALLS_PLANE"
+#define PLANE_CLIENT_SPREAD		25 //The floor plane cut to what this client sees, bloomed and cut to opaque tiles: a hidden render target added by the lighting master; a whole number: a fractional plane loses its master and the spread vanishes (client rig) (client_lighting_screen.dm)
+	#define CLIENT_SPREAD_RENDER_TARGET "*CLIENT_SPREAD_PLANE"
 
 // "Character HUDs", aka HUDs, but not the game's UI. Things like medhuds. I know Planes say they must be intergers, but it's lies.
 #define PLANE_CH_STATUS			15 //Status icon
@@ -173,6 +189,10 @@ What is the naming convention for planes or layers?
 
 #define PLANE_MESONS			30 //Stuff seen with mesons, like open ceilings. This is 30 for downstreams.
 #define PLANE_JANHUD			31 //Stuff seen with janiHUD. Mostly highlight of dirt.
+#define PLANE_CLIENT_FLOOR		32 //Client lighting's floor light (the corner gradient underlays): a hidden render target the lighting master adds, and the source of the wall spread (client_lighting_screen.dm)
+	#define CLIENT_FLOOR_RENDER_TARGET "*CLIENT_FLOOR_PLANE"
+#define PLANE_CLIENT_FLAT		34 //Client lighting's flat lights (characters' one-colour silhouettes, client_flat_light.dm): a hidden render target the lighting master lays OVER the floor and the wall spread, so a silhouette replaces both; kept off the floor plane, which the wall spread relays
+	#define CLIENT_FLAT_RENDER_TARGET "*CLIENT_FLAT_PLANE"
 
 #define PLANE_ADMIN2			33 //Purely for shenanigans (above lighting)
 

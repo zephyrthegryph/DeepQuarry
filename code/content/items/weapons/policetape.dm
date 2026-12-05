@@ -90,9 +90,6 @@ GLOBAL_LIST_EMPTY(tape_roll_applications)
 	tape_type = /obj/item/tape/engineering
 	color = COLOR_YELLOW
 
-/obj/item/taperoll/engineering/applied
-	apply_tape = TRUE
-
 /obj/item/tape/engineering
 	name = "engineering tape"
 	desc = "A length of engineering tape. Better not cross it."
@@ -272,7 +269,7 @@ CAPABILITIES(/obj/item/taperoll)
 			P.set_layer(WINDOW_LAYER)
 			to_chat(user, span_notice("You finish placing \the [src]."))
 
-	if (istype(A, /turf/simulated/floor) ||istype(A, /turf/unsimulated/floor))
+	if (istype(A, /turf/simulated/floor) ||istype(A, /turf/open/fixed/floor))
 		var/turf/F = A
 		var/direction = user.loc == F ? user.dir : turn(user.dir, 180)
 		var/icon/hazard_overlay = GLOB.hazard_overlays["[direction]"]

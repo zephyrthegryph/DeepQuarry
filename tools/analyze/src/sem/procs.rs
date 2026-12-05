@@ -73,36 +73,97 @@ fn walk_calls<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Expression)) {
 /// Every unscoped call `name(...)` (and `global.name(...)`) of a proc in `names`, in any proc body: `(file, line, name)`,
 /// sorted and unique.
 pub fn call_sites(sem: &Sem, names: &[&str]) -> Vec<(String, u32, String)> {
-    let mut out: BTreeSet<(String, u32, String)> = BTreeSet::new();
-    for ty in sem.objtree.iter_types() {
-        for (_, tp) in ty.get().procs.iter() {
-            for v in tp.value.iter() {
-                let Some(code) = v.code.as_ref() else { continue };
-                walk_calls(code, &mut |e| {
-                    if let Expression::Base { term, .. } = e {
-                        let n = match &term.elem {
-                            Term::Call(n, _) | Term::GlobalCall(n, _) => n.as_str(),
-                            _ => return,
-                        };
-                        if names.contains(&n) {
-                            if let Some(rel) = sem.file_of(term.location) {
-                                out.insert((rel.to_string(), engine_line(&sem.root, rel, term.location.line), n.to_string()));
-                            }
+    let store = format!("call-sites-{}", names.join("-"));
+    let per_file: Vec<Vec<(String, u32, String)>> = per_file(sem, &store, |_rel, defs| {
+        let mut out: Vec<(String, u32, String)> = Vec::new();
+        for (_, v) in defs {
+            let Some(code) = v.code.as_ref() else { continue };
+            walk_calls(code, &mut |e| {
+                if let Expression::Base { term, .. } = e {
+                    let n = match &term.elem {
+                        Term::Call(n, _) | Term::GlobalCall(n, _) => n.as_str(),
+                        _ => return,
+                    };
+                    if names.contains(&n) {
+                        if let Some(rel) = sem.file_of(term.location) {
+                            out.push((rel.to_string(), engine_line(&sem.root, rel, term.location.line), n.to_string()));
                         }
                     }
-                });
+                }
+            });
+        }
+        out
+    });
+    let out: BTreeSet<(String, u32, String)> = per_file.into_iter().flatten().collect();
+    out.into_iter().collect()
+}
+
+/// `f(rel, definitions)` over every file's proc definitions, each with its type's path (a definition belongs to the file of its location), cached per file in
+/// the `incr` store `name` by the file's content in the macro environment (`Sem::location_key`): after an edit `f` runs for the edited
+/// files only, and the other files' bodies are not even decoded. A model that is not the full one (a fixture, a partial model) computes
+/// everything. Results come in path order.
+pub fn per_file<R>(sem: &Sem, name: &str, f: impl Fn(&str, &[(String, &dreammaker::objtree::ProcValue)]) -> R + Sync) -> Vec<R>
+where
+    R: serde::Serialize + serde::de::DeserializeOwned + Default + PartialEq + Clone + Send + Sync + 'static,
+{
+    per_file_in(sem, name, 0, f)
+}
+
+/// [`per_file`] for a judgement that also reads what `ctx` names (a digest of everything outside the file it consults: the model's
+/// structure, an index built from every file): a file's result is kept while its content and `ctx` are unchanged.
+pub fn per_file_in<R>(sem: &Sem, name: &str, ctx: u128, f: impl Fn(&str, &[(String, &dreammaker::objtree::ProcValue)]) -> R + Sync) -> Vec<R>
+where
+    R: serde::Serialize + serde::de::DeserializeOwned + Default + PartialEq + Clone + Send + Sync + 'static,
+{
+    use std::collections::BTreeMap;
+    let mut by_file: BTreeMap<String, (u128, Vec<(String, &dreammaker::objtree::ProcValue)>)> = BTreeMap::new();
+    for ty in sem.objtree.iter_types() {
+        let path = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
+        for (_, tp) in ty.get().procs.iter() {
+            for v in tp.value.iter() {
+                if !v.code.has_body() {
+                    continue;
+                }
+                if let Some(rel) = sem.file_of(v.location) {
+                    by_file.entry(rel.to_string()).or_insert_with(|| (sem.location_key(v.location), Vec::new())).1.push((path.clone(), v));
+                }
             }
         }
     }
-    out.into_iter().collect()
+    let groups: Vec<(&String, &(u128, Vec<(String, &dreammaker::objtree::ProcValue)>))> = by_file.iter().collect();
+    if !sem.cacheable() {
+        return groups.iter().map(|(rel, (_, defs))| f(rel, defs)).collect();
+    }
+    let keys: Vec<u128> = groups.iter().map(|(_, (k, _))| *k).collect();
+    crate::incr::keyed_by(name, ctx, &keys, |i| f(groups[i].0, &groups[i].1 .1))
+}
+
+/// A digest of every `set SpacemanDMM_return_type = /type` a proc body declares (the return type `image_dir_after_build::return_type`
+/// reads from a body), kept per file: with [`Sem::structure_digest`] (which holds the `as /type` declarations) it names every return
+/// type a judgement can look up.
+pub fn return_settings_digest(sem: &Sem) -> u128 {
+    use dreammaker::ast::Statement;
+    let per: Vec<Vec<(String, String)>> = per_file(sem, "procs-return-settings", |_rel, defs| {
+        let mut out = Vec::new();
+        for (owner, v) in defs {
+            let Some(code) = v.code.as_ref() else { continue };
+            for st in code.iter() {
+                if let Statement::Setting { name, value, .. } = &st.elem {
+                    if name.as_str() == "SpacemanDMM_return_type" {
+                        out.push((owner.clone(), format!("{:?}", value)));
+                    }
+                }
+            }
+        }
+        out
+    });
+    crate::incr::ctx_key(&per)
 }
 
 /// The line the lint engine numbers `model_line` of `rel` as. The engine reads files with universal newlines (a lone carriage
 /// return ends a line, as in Python); the parser does not, so after a lone carriage return the two count differently. Read once per file.
 pub fn engine_line(root: &std::path::Path, rel: &str, model_line: u32) -> u32 {
     use std::collections::HashMap;
-    use std::sync::Mutex;
-    static LONE_CR: Mutex<Option<HashMap<String, Vec<u32>>>> = Mutex::new(None);
     let mut guard = LONE_CR.lock().unwrap();
     let map = guard.get_or_insert_with(HashMap::new);
     let lines = map.entry(rel.to_string()).or_insert_with(|| {
@@ -169,4 +230,12 @@ mod tests {
         assert_eq!(body_lines(&lines, 1), 2..6);
         assert_eq!(body_lines(&lines, 7), 8..9);
     }
+}
+
+/// Each file's lone carriage returns, read once per run (`engine_line`).
+static LONE_CR: std::sync::Mutex<Option<std::collections::HashMap<String, Vec<u32>>>> = std::sync::Mutex::new(None);
+
+/// Run state for `crate::host::reset_run_state`.
+pub(crate) fn reset() {
+    *LONE_CR.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }

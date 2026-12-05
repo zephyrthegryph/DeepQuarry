@@ -11,20 +11,20 @@
 /obj/item/tool/wirecutters/brass
 	icon_state = "cutters_brass"
 	item_state = "cutters_yellow"
-	random_color = FALSE // CHOMPFix, no more not-brass brass tools.
+	random_color = FALSE
 
 //Screwdriver
 /obj/item/tool/screwdriver/brass
 	icon_state = "screwdriver_brass"
 	item_state = "screwdriver_black"
-	random_color = FALSE // CHOMPFix, no more not-brass brass tools.
+	random_color = FALSE
 
 //Wrench
 /obj/item/tool/wrench/brass
 	icon_state = "wrench_brass"
 	item_state = "wrench_brass"
 
-MATERIAL_MIX(/obj/item/weldingtool/brass, list(MAT_STEEL = 70, MAT_GLASS = 60))
+MATERIAL_MIX(/obj/item/weldingtool/brass, list(MAT_STEEL = 20, MAT_GLASS = 15))
 //Welder
 /obj/item/weldingtool/brass
 	name = "brass welding tool"

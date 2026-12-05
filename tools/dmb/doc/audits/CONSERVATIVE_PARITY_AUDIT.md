@@ -26,7 +26,7 @@ cargo test --example conservative_pattern_audit
 
 ## Current full-game result
 
-For `current-parity.ndjson` and `deepquarry-complete.dmb` on 2026-09-28:
+For `current-parity.ndjson` and `fluffstation-complete.dmb` on 2026-09-28:
 
 - 29,382 mixed procedure pairs inspected.
 - **892 additional complete bodies classified equivalent.**

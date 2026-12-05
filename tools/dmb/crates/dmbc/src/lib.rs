@@ -5,6 +5,14 @@
 //! consume this library once their declaration/lowering contracts are complete.
 
 pub(crate) mod artifact_publication_store;
+pub mod syntax_coverage;
+pub mod client_marks;
+pub mod analysis_bridge;
+pub mod analysis_parity;
+pub mod analysis_tree;
+pub mod slot_shuffle_check;
+pub mod dreamchecker_input;
+mod dreamchecker_delta;
 pub mod cache_flush;
 pub mod cache_maintenance;
 mod callable_warnings;
@@ -17,8 +25,11 @@ pub mod expansion_memo;
 pub mod filesystem_proofs;
 pub mod frozen_inputs;
 pub mod fs_watch;
+pub mod watched_sources;
 pub mod heap_census;
 pub mod input_snapshot;
+pub mod frontend_tree_disk;
+pub mod stored_records;
 pub(crate) mod local_warnings;
 mod procedure_warnings;
 pub mod query_db;
@@ -83,7 +94,6 @@ pub mod native_inputs;
 pub mod procedure_policy;
 pub mod resource_values;
 pub mod savefile_projection;
-pub mod selected_query;
 pub mod stage_measurements;
 pub mod symbolic;
 pub mod type_creation_order;
@@ -139,8 +149,6 @@ pub mod modified_initializers;
 pub mod profile_host;
 
 pub mod daemon;
-
-mod analysis_export;
 
 #[cfg(test)]
 mod declared_read_validity_tests;

@@ -8,33 +8,47 @@
 // code/controllers/subsystems/tgui.dm.
 
 /**
- * Modal actions: act_<action> procs (doc/rewrite/dx_conventions.md §5). Every host has them; a host's modal opens through its op
- * bound to "modal:<id>" (an asks() question shown inline), and the answer goes to the current modal's delegate.
+ * The two modal actions every window has (engine window actions, answered in tgui_act() beside the layout toggle; a modal opens through the
+ * host's op bound to "modal:<id>", an asks() question shown inline): `modal_answer` answers the current modal and `modal_close` clears it.
  * `id` is the modal's text id, `answer` the modal's answer text after the current modal's preprocess_answer().
  */
-/datum/proc/act_modal_open(mob/user, id, arguments)
+/proc/tgui_modal_window_answer(datum/host, mob/user, id, answer)
 	id = ui_text(id, 64)
 	if(isnull(id))
-		return refuse(user, null)
-	return FALSE // a modal opens through the host's op bound to "modal:<id>" (asks()); nothing else opens one
-
-/datum/proc/act_modal_answer(mob/user, id, answer, arguments)
-	id = ui_text(id, 64)
-	if(isnull(id))
-		return refuse(user, null)
-	answer = tgui_modal_preprocess_answer(src, ui_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH))
+		log_world("UI: [user] answered a modal of [host.type]'s window with no id: refused")
+		return FALSE
+	// An answer names the modal it answers: one that was replaced since the client drew it (a late click) must not land on the new question.
+	var/datum/tgui_modal/current = tgui_modal_current(host)
+	if(!current)
+		return FALSE
+	if("[current.id]" != id)
+		log_world("UI: [user] answered modal '[id]' of [host.type]'s window, but its modal is '[current.id]': refused")
+		return FALSE
+	if(!current.permits(user))
+		log_world("UI: [user] answered modal '[id]' of [host.type]'s window, a question put to someone else: refused")
+		return FALSE
+	answer = tgui_modal_preprocess_answer(host, ui_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH))
 	// A current modal whose delegate handled the answer needs nothing more.
-	var/delegated = tgui_modal_answer(src, id, answer)
+	var/delegated = tgui_modal_answer(host, id, answer)
 	// A question of an op (asks(..., inline)) that refused the answer stays open for another try: answered, it is gone already.
-	if(istype(tgui_modal_current(src), /datum/tgui_modal/prompt))
+	if(istype(tgui_modal_current(host), /datum/tgui_modal/prompt))
 		return TRUE
-	tgui_modal_clear(src)
-	if(delegated)
-		return TRUE
-	return FALSE
+	tgui_modal_clear(host)
+	return delegated ? TRUE : FALSE
 
-/datum/proc/act_modal_close(mob/user, id)
-	tgui_modal_clear(src)
+/// The client closed the window's modal `id` (any modal when it names none: the older windows send no id). Only a user the modal's question is put to may close it.
+/proc/tgui_modal_window_close(datum/host, mob/user, id)
+	var/datum/tgui_modal/current = tgui_modal_current(host)
+	if(!current)
+		return TRUE
+	id = ui_text(id, 64)
+	if(!isnull(id) && "[current.id]" != id)
+		log_world("UI: [user] closed modal '[id]' of [host.type]'s window, but its modal is '[current.id]': refused")
+		return FALSE
+	if(!current.permits(user))
+		log_world("UI: [user] closed a modal of [host.type]'s window put to someone else: refused")
+		return FALSE
+	tgui_modal_clear(host)
 	return TRUE
 
 /**
@@ -214,6 +228,10 @@
  */
 /datum/tgui_modal/proc/preprocess_answer(answer)
 	return reject_bad_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH) // bleh
+
+/// Whether `user` may answer or close this modal: a modal of the window is anyone's who works the window, unless its question names an answerer.
+/datum/tgui_modal/proc/permits(mob/user)
+	return TRUE
 
 /**
  * Called when a modal receives an answer

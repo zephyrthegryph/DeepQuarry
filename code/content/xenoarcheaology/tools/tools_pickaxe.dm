@@ -138,9 +138,9 @@ CAPABILITIES(/obj/item/pickaxe/hand)
 	icon_state = "excavation"
 	desc = "A set of picks for excavation."
 	item_state = "syringe_kit"
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
-	max_storage_space = ITEMSIZE_COST_SMALL * 9
 	use_to_pickup = TRUE
 
 
@@ -154,17 +154,6 @@ CAPABILITIES(/obj/item/storage/excavation)
 		/obj/item/pickaxe/five_pick,
 		/obj/item/pickaxe/six_pick,
 		/obj/item/pickaxe/hand)))
-
-/// Picks show smallest first; anything else after them.
-/obj/item/storage/excavation/hud_order(list/items)
-	var/list/picks = list()
-	for(var/obj/item/pickaxe/P in items)
-		picks += P
-	items -= picks
-	return sortTim(picks, GLOBAL_PROC_REF(cmp_excavation_amount)) + items
-
-/proc/cmp_excavation_amount(obj/item/pickaxe/a, obj/item/pickaxe/b)
-	return a.excavation_amount - b.excavation_amount
 
 /obj/item/pickaxe/excavationdrill
 	name = "excavation drill"

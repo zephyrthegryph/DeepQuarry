@@ -50,8 +50,8 @@ fn validated(outputs: InputSnapshot) -> ValidatedRecord {
 
 #[test]
 fn changed_destination_requires_install_without_scanning_previous_files() {
-    let old = Path::new("E:/dq-cache/session-output-fixture/old/project.dme");
-    let current = Path::new("E:/dq-cache/session-output-fixture/current/project.dme");
+    let old = Path::new("E:/fluff-cache/session-output-fixture/old/project.dme");
+    let current = Path::new("E:/fluff-cache/session-output-fixture/current/project.dme");
     let provider = Outputs {
         calls: Cell::new(0),
     };
@@ -76,26 +76,26 @@ fn changed_destination_requires_install_without_scanning_previous_files() {
 
 #[test]
 fn nonexact_output_fact_rosters_require_install_without_provider_calls() {
-    let project = Path::new("E:/dq-cache/session-output-fixture/project.dme");
+    let project = Path::new("E:/fluff-cache/session-output-fixture/project.dme");
     let provider = Outputs {
         calls: Cell::new(0),
     };
     let mut extra = captured(project);
     extra
         .record_file(
-            Path::new("E:/dq-cache/session-output-fixture/extra"),
+            Path::new("E:/fluff-cache/session-output-fixture/extra"),
             stamp(),
             b"output",
         )
         .unwrap();
     let mut negative = captured(project);
     negative
-        .record_negative(Path::new("E:/dq-cache/session-output-fixture/missing"))
+        .record_negative(Path::new("E:/fluff-cache/session-output-fixture/missing"))
         .unwrap();
     let mut folder = captured(project);
     folder
         .record_folder(
-            Path::new("E:/dq-cache/session-output-fixture/folder"),
+            Path::new("E:/fluff-cache/session-output-fixture/folder"),
             FolderListing::Missing,
         )
         .unwrap();

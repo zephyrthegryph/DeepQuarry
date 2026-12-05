@@ -45,13 +45,14 @@ GLOBAL_LIST_INIT(slot_ids_equipped_items, list(SLOT_ID_BACK, SLOT_ID_HAND_L, SLO
 GLOBAL_LIST_INIT(slot_ids_worn_clothing, list(SLOT_ID_BACK, SLOT_ID_MASK, SLOT_ID_BELT, SLOT_ID_EYES, SLOT_ID_GLOVES, SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_SUIT, SLOT_ID_UNIFORM))
 
 /mob
-	var/tmp/obj/item/storage/s_active = null // Even ghosts can/should be able to peek into boxes on the ground
+	/// The holder whose cell grid this mob has open (a storage item, a machine: code/library/containers/cell_grid.dm). Even ghosts can peek into boxes on the ground.
+	var/tmp/obj/s_active = null
 
 // ---- Reading ----
 
 /// The item in equip slot `id` (SLOT_ID_*), or null.
 /mob/proc/get_equipped_item(id) as /obj/item
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	var/list/things = L?.slots[id]
 	return length(things) ? things[1] : null
 
@@ -63,11 +64,11 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 /// that part, plus worn items whose coverage includes it.
 /mob/proc/items_on(zone)
 	. = list()
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return
-	var/part_flag = dq_zone_body_part_flag(zone)
-	for(var/datum/relation_definition/slot/body/def in dq_slot_defs_for(src))
+	var/part_flag = zone_body_part_flag(zone)
+	for(var/datum/relation_definition/slot/body/def in slot_defs_for(src))
 		var/list/things = L.slots[def.slot_id]
 		if(!length(things))
 			continue
@@ -80,17 +81,20 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 /mob/proc/inventory_slot_id(atom/movable/I)
 	if(!I || I.loc != src)
 		return null
-	var/datum/ledger/L = dq_ledger(src)
-	var/list/entry = L?.entries[I]
+	var/datum/ledger/L = ledger_probe(src)
+	var/list/entry = L?.entries[slot_known(I)]
 	if(!entry)
 		return null
 	var/id = entry[LEDGER_E_SLOT]
 	return (id == L.default_id || id == SLOT_ID_PART_ROOT) ? null : id
 
+/mob/clicks_own_item(atom/target)
+	return istype(target, /obj/item) && !!inventory_slot_id(target)
+
 /// Items in the worn-clothing slots, in slot order.
 /mob/proc/get_worn_clothing()
 	. = list()
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return
 	for(var/id in GLOB.slot_ids_worn_clothing)
@@ -101,7 +105,7 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 /// Worn and held items.
 /mob/proc/get_equipped_items()
 	. = list()
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return
 	for(var/id in GLOB.slot_ids_equipped_items)
@@ -171,7 +175,7 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 /// does to the rest of the inventory (pockets fall out with the jumpsuit, and
 /// so on). Override and call the parent.
 /mob/proc/slot_vacated(slot_id, obj/item/I)
-	var/datum/relation_definition/slot/body/def = dq_ledger(src)?.def_by_id(slot_id)
+	var/datum/relation_definition/slot/body/def = ledger_probe(src)?.def_by_id(slot_id)
 	if(!istype(def))
 		return
 	for(var/id in def.drops_with)
@@ -251,10 +255,14 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 		if(SLOT_ID_TIE)
 			return equip_accessory(W)
 	var/id = slot
-	if(!istext(id) || !dq_ledger(src)?.def_by_id(id))
+	if(!istext(id) || !ledger_probe(src)?.def_by_id(id))
 		to_chat(src, span_red("You are trying to equip this item to an unsupported inventory slot. How the heck did you manage that? Stop it..."))
 		return FALSE
 	var/old_id = inventory_slot_id(W)
+	// Asked before dropped() runs: an item the slot refuses stays exactly as it was, with nothing of what dropped() undoes undone (move_into() tells the actor why).
+	if(move_into_refusal(src, id, W, src))
+		move_into(src, id, W, src)
+		return FALSE
 	//TG calls attempt_insert -> transferItemToLoc -> doUnEquip -> has_unequipped. This is where we do it instead since we don't have storage datums.
 	// An item worn over another (gloves over a ring, magboots over shoes) takes it in here.
 	has_unequipped(W, TRUE, slot)
@@ -316,7 +324,7 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 /// Whether slot `slot` can be reached now to put on or take off `I`: the item
 /// in the slot's covered_by slot mustn't cover it (slot definitions, body/slots.dm).
 /mob/proc/slot_is_accessible(slot, obj/item/I, mob/user=null)
-	var/datum/relation_definition/slot/body/def = dq_ledger(src)?.def_by_id(slot)
+	var/datum/relation_definition/slot/body/def = ledger_probe(src)?.def_by_id(slot)
 	if(!istype(def) || !def.covered_by)
 		return TRUE
 	var/obj/item/covering = get_equipped_item(def.covered_by)
@@ -354,6 +362,8 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	if(!move_into(src, id, W, src))
 		return FALSE
 	if(old_id && old_id != id)
+		// It left a slot (a pocket into a hand): what the item undoes when it leaves one runs now, as when it is dropped there. Hand to hand is a swap, not a drop (dropped()'s own note).
+		has_unequipped(W, old_id == SLOT_ID_HAND_L || old_id == SLOT_ID_HAND_R, old_id)
 		slot_vacated(old_id, W)
 	W.equipped(src, id)
 	W.add_fingerprint(src)
@@ -475,6 +485,9 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 		return
 	I.forceMove(destination)
 
+/// A mob has just unequipped an item.
+ACTION(mob_unequipped_item, obj/item/item, atom/target_, FIXED, notice = /datum/notice/mob_unequipped_item)
+
 //Attemps to remove an object on a mob.
 /mob/proc/remove_from_mob(obj/item_dropping, atom/target)
 	if(!item_dropping) // Nothing to remove, so we succeed.
@@ -489,11 +502,11 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 		if(id)
 			slot_vacated(id, item_dropping)
 		has_unequipped(item_dropping, FALSE)
-	PUBLISH_LEGACY(src, /datum/notice/mob_unequipped_item, item_dropping, target)
+	PUBLISH(src, mob_unequipped_item, item = item_dropping, target_ = target)
 	on_equipment_changed()
 	return TRUE
 
-/mob/proc/delete_inventory(include_hands)
+/mob/proc/delete_inventory(include_hands = FALSE)
 	for(var/entry in get_equipped_items())
 		consume(entry, src)
 

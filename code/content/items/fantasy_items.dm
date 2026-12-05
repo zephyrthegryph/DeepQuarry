@@ -126,7 +126,6 @@ CAPABILITIES(/obj/structure/bed/bath)
 	desc = "Old fashioned cookies are ready, dear."
 	icon_state = "yeoldovenopen"
 	state_prefix = "yeoldoven"
-	tgui_id = "CookingOvenOld"
 
 //toilet
 
@@ -188,12 +187,11 @@ CAPABILITIES(/obj/structure/toilet/wooden)
 		if(I.w_class > 3)
 			to_chat(user, span_notice("\The [I] does not fit."))
 			return OP_PASS
-		if(w_items + I.w_class > 5)
+		if(!cell_grid_of(src)?.room_for(src, I))
 			to_chat(user, span_notice("The cistern is full."))
 			return OP_PASS
-		user.drop_item()
-		I.forceMove(src)
-		w_items += I.w_class
+		if(!move_into(src, CONTAINER_SLOT_CISTERN, I, user))
+			return OP_PASS
 		to_chat(user, "You carefully place \the [I] into the cistern.")
 		return OP_PASS
 	return OP_PASS
@@ -292,24 +290,24 @@ CAPABILITIES(/obj/item/gun/energy/taser/magic)
 
 /obj/machinery/chemical_dispenser/kettle/full
 	spawn_cartridges = list(
-			/obj/item/reagent_containers/chem_disp_cartridge/coffee,
-			/obj/item/reagent_containers/chem_disp_cartridge/cafe_latte,
-			/obj/item/reagent_containers/chem_disp_cartridge/soy_latte,
-			/obj/item/reagent_containers/chem_disp_cartridge/hot_coco,
-			/obj/item/reagent_containers/chem_disp_cartridge/milk,
-			/obj/item/reagent_containers/chem_disp_cartridge/cream,
-			/obj/item/reagent_containers/chem_disp_cartridge/sugar,
-			/obj/item/reagent_containers/chem_disp_cartridge/tea,
-			/obj/item/reagent_containers/chem_disp_cartridge/ice,
-			/obj/item/reagent_containers/chem_disp_cartridge/mint,
-			/obj/item/reagent_containers/chem_disp_cartridge/orange,
-			/obj/item/reagent_containers/chem_disp_cartridge/lemon,
-			/obj/item/reagent_containers/chem_disp_cartridge/lime,
-			/obj/item/reagent_containers/chem_disp_cartridge/berry,
-			/obj/item/reagent_containers/chem_disp_cartridge/greentea,
-			/obj/item/reagent_containers/chem_disp_cartridge/decaf,
-			/obj/item/reagent_containers/chem_disp_cartridge/chaitea,
-			/obj/item/reagent_containers/chem_disp_cartridge/decafchai
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/coffee),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/cafe_latte),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/soy_latte),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/hot_coco),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/milk),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/cream),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/sugar),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/tea),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/ice),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/mint),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/orange),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/lemon),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/lime),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/berry),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/greentea),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/decaf),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/chaitea),
+			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/decafchai)
 		)
 
 // teleporter
@@ -349,9 +347,3 @@ CAPABILITIES(/obj/item/gun/energy/taser/magic)
 	locked = TRUE
 	breakable = FALSE
 	lock_id = "dungeon"
-
-/obj/item/simple_key/dungeon
-	name = "old key"
-	desc = "A plain, old-timey key, as one might use to unlock a door."
-	icon_state = "dungeon"
-	key_id = "dungeon"

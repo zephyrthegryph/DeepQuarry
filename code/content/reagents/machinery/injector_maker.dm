@@ -13,7 +13,7 @@
 	density = FALSE
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE
-	circuit = /obj/item/circuitboard/injector_maker
+	circuit = VARIANT(/obj/item/circuitboard/injector_maker)
 	var/obj/item/reagent_containers/beaker = null
 	var/list/beaker_reagents_list
 
@@ -34,6 +34,7 @@ MSG_DEF_SELF(injector_maker/rack_full, "Storage is full.")
 MSG_DEF_SELF(injector_maker/filled, "You cannot put a filled injector into the machine.")
 
 CAPABILITIES(/obj/machinery/injector_maker)
+	cell_grid(w = 1, h = 2, holds = nameof(beaker))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 60))
 	configure(uses_power(idle = 5, active = 100))

@@ -109,7 +109,7 @@ pub(super) fn verify<R: Resolver, P: AbiPolicy>(
                 } else if let (Some(old), Some(bindings)) = (old.verification_prepared(), bindings)
                 {
                     let symbols = startup.map_or(frontend.snapshot.tree.symbols(), |v| {
-                        v.plan().symbols.as_ref()
+                        v.symbols().as_ref()
                     });
                     crate::symbolic::prepare_contribution(
                         fresh,

@@ -1,7 +1,7 @@
 //! Source-domain oracle from the pinned BYOND 516.1687 compile-only captures:
 //! initializer-receiver-contexts-20261010-root-c,
 //! user-proc-initializer-domains-20261010-root, and
-//! user-proc-instance-overrides-20261010-root (under E:/dq-cache/dmb-native-v2).
+//! user-proc-instance-overrides-20261010-root (under E:/fluff-cache/dmb-native-v2).
 //! This is the production lowering/diagnostic path, not daemon transport.
 use super::*;
 

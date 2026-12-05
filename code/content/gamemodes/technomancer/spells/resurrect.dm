@@ -26,7 +26,7 @@
 			return 0
 		if(pay_energy(5000))
 			if(L.timeofdeath && ELAPSED(L, timeofdeath, CLOCK_WORLD) > 30 MINUTES)
-				to_chat(user, span_danger("\The [L]'s been dead for too long, even this function cannot replace cloning at this point."))
+				to_chat(user, span_danger("\The [L]'s been dead for too long, even this function cannot replace cloning at this point."), type = MESSAGE_TYPE_WARNING)
 				return 0
 			to_chat(user, span_notice("You stab \the [L] with a hidden integrated hypo, attempting to bring them back..."))
 			if(isanimal(L))
@@ -52,7 +52,7 @@
 /obj/item/spell/resurrect/proc/resurrect_finish(mob/living/carbon/human/H, mob/living/user)
 	//Note that if whatever killed them in the first place wasn't fixed, they're likely to die again.
 	if(!QDELETED(H) && H.client && H.return_from_death("technomancer resurrection", src, REVIVE_IGNORE_WINDOW) == TRUE)
-		visible_message(span_danger("\The [H]'s eyes open!"))
+		visible_message(span_danger("\The [H]'s eyes open!"), chat_type = MESSAGE_TYPE_INFO)
 		to_chat(user, span_notice("It's alive!"))
 		adjust_instability(50)
 		log_and_message_admins("has resurrected [H].", user)

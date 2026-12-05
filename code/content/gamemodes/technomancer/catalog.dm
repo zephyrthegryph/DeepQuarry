@@ -45,12 +45,13 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	owns_many(nameof(equipment_instances))
 	owns_many(nameof(spell_instances))
 	interface("TechnomancerCatalog", title = "Catalog")
+	ui_shape(tab = int(), spell_tab = schema_text(), budget = num(), max_budget = num(), spell_categories = list_of(schema_text()), spells = list_of(row(name = schema_text(), desc = schema_text(), cost = num(), spell_power_desc = schema_text(), enhancement_desc = schema_text(), category = schema_text(), hidden = bool())), equipment = list_of(row(name = schema_text(), desc = schema_text(), cost = num())), consumables = list_of(row(name = schema_text(), desc = schema_text(), cost = num())), assistance = list_of(row(name = schema_text(), desc = schema_text(), cost = num())))
 	without("ui_open")
-	op("tab_choice", ui_act("tab_choice", arg("tab", num())), then(PROC_REF(ui_act_tab_choice)))
-	op("spell_category", ui_act("spell_category", arg("category", schema_text(4096))), then(PROC_REF(ui_act_spell_category)))
-	op("spell_choice", ui_act("spell_choice", arg("name", schema_text(4096))), then(PROC_REF(ui_act_spell_choice)))
-	op("item_choice", ui_act("item_choice", arg("name", schema_text(4096))), then(PROC_REF(ui_act_item_choice)))
-	op("refund_functions", ui_act("refund_functions"), then(PROC_REF(ui_act_refund_functions)))
+	op("tab_choice", ui_act("tab_choice", arg("tab", num())), needs(req_capable(), req(PROC_REF(owner_refusal))), then(PROC_REF(ui_act_tab_choice)))
+	op("spell_category", ui_act("spell_category", arg("category", schema_text(4096))), needs(req_capable(), req(PROC_REF(owner_refusal))), then(PROC_REF(ui_act_spell_category)))
+	op("spell_choice", ui_act("spell_choice", arg("name", schema_text(4096))), needs(req_capable(), req(PROC_REF(owner_refusal))), then(PROC_REF(ui_act_spell_choice)))
+	op("item_choice", ui_act("item_choice", arg("name", schema_text(4096))), needs(req_capable(), req(PROC_REF(owner_refusal))), then(PROC_REF(ui_act_item_choice)))
+	op("refund_functions", ui_act("refund_functions"), needs(req_capable(), req(PROC_REF(owner_refusal))), then(PROC_REF(ui_act_refund_functions)))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), needs(req(PROC_REF(can_refund_holds))), then(PROC_REF(interaction_item)))
 
@@ -58,11 +59,6 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	name = "apprentice's catalog"
 	budget = 700
 	max_budget = 700
-
-/obj/item/technomancer_catalog/master //for badmins, I suppose
-	name = "master's catalog"
-	budget = 2000
-	max_budget = 2000
 
 /obj/item/technomancer_catalog/universal
 	name = "universal catalog"
@@ -118,7 +114,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	if(!user)
 		return TRUE
 	if(owner && user != owner)
-		to_chat(user, span_danger("\The [src] knows that you're not the original owner, and has locked you out of it!"))
+		to_chat(user, span_danger("\The [src] knows that you're not the original owner, and has locked you out of it!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	else if(!owner)
 		bind_to_owner(user)
@@ -168,19 +164,21 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	data["assistance"] = assistance
 	return data
 
+/// The catalog's window buttons answer only its owner, a human holding it or standing next to it on the floor.
+/obj/item/technomancer_catalog/proc/owner_refusal(datum/act/op/A)
+	var/mob/living/carbon/human/H = A.actor
+	if(!istype(H))
+		return /datum/msg/req_silent
+	if(H != owner)
+		return "\The [src] won't allow you to do that, as you don't own \the [src]!"
+	if(loc != H && !(in_range(src, H) && isturf(loc)))
+		return /datum/msg/req_silent
+	return null
+
+/// Every window button of the catalog runs this first: the owner is now using it.
 /obj/item/technomancer_catalog/proc/ui_gate(datum/act/op/A)
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/H = user
-	H.set_machine(src)
-	if(H.stat || H.restrained())
-		return FALSE
-	if(!ishuman(H))
-		return FALSE
-	if(H != owner)
-		to_chat(H, "\The [src] won't allow you to do that, as you don't own \the [src]!")
-		return FALSE
-	if(loc != H && !(in_range(src, H) && istype(loc, /turf)))
-		return FALSE
+	user.set_machine(src)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_tab_choice(datum/act/op/A, tab_arg)
@@ -216,9 +214,9 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 				to_chat(H, span_notice("You have just bought [new_spell.name]."))
 				core.add_spell(new_spell.obj_path, new_spell.name, new_spell.ability_icon_state)
 			else
-				to_chat(H, span_danger("You already have [new_spell.name]!"))
+				to_chat(H, span_danger("You already have [new_spell.name]!"), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(H, span_danger("You can't afford that!"))
+			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_item_choice(datum/act/op/A, name)
@@ -239,7 +237,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			var/obj/O = new desired.obj_path(get_turf(H))
 			registry_join(REGISTRY_TECHNOMANCER_BELONGINGS, O)
 		else
-			to_chat(H, span_danger("You can't afford that!"))
+			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_refund_functions(datum/act/op/A)
@@ -250,7 +248,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	H.set_machine(src)
 	var/turf/T = get_turf(H)
 	if(T && isPlayerLevel(T.z))
-		to_chat(H, span_danger("You can only refund at your base, it's too late now!"))
+		to_chat(H, span_danger("You can only refund at your base, it's too late now!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	var/obj/item/technomancer_core/core = null
 	if(istype(H.get_equipped_item(SLOT_ID_BACK), /obj/item/technomancer_core))

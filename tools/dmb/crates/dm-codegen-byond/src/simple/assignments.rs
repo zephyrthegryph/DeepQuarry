@@ -45,6 +45,8 @@ impl Compiler<'_> {
                     "*=" => opcode::AUG_MUL,
                     "/=" => opcode::AUG_DIV,
                     "%=" => opcode::AUG_MOD,
+                    "%%=" => opcode::AUG_MODULO,
+                    ":=" => opcode::ASSIGN_INTO,
                     "&=" => opcode::AUG_BAND,
                     "|=" => opcode::AUG_BOR,
                     "^=" => opcode::AUG_XOR,
@@ -107,6 +109,8 @@ impl Compiler<'_> {
                 "*=" => opcode::AUG_MUL,
                 "/=" => opcode::AUG_DIV,
                 "%=" => opcode::AUG_MOD,
+                "%%=" => opcode::AUG_MODULO,
+                ":=" => opcode::ASSIGN_INTO,
                 "&=" => opcode::AUG_BAND,
                 "|=" => opcode::AUG_BOR,
                 "^=" => opcode::AUG_XOR,
@@ -143,6 +147,8 @@ impl Compiler<'_> {
                     "*=" => opcode::AUG_MUL,
                     "/=" => opcode::AUG_DIV,
                     "%=" => opcode::AUG_MOD,
+                    "%%=" => opcode::AUG_MODULO,
+                    ":=" => opcode::ASSIGN_INTO,
                     "&=" => opcode::AUG_BAND,
                     "|=" => opcode::AUG_BOR,
                     "^=" => opcode::AUG_XOR,
@@ -246,6 +252,8 @@ impl Compiler<'_> {
             "*=" => opcode::AUG_MUL,
             "/=" => opcode::AUG_DIV,
             "%=" => opcode::AUG_MOD,
+            "%%=" => opcode::AUG_MODULO,
+            ":=" => opcode::ASSIGN_INTO,
             "&=" => opcode::AUG_BAND,
             "|=" => opcode::AUG_BOR,
             "^=" => opcode::AUG_XOR,
@@ -323,6 +331,8 @@ impl Compiler<'_> {
             "*=" => opcode::AUG_MUL,
             "/=" => opcode::AUG_DIV,
             "%=" => opcode::AUG_MOD,
+            "%%=" => opcode::AUG_MODULO,
+            ":=" => opcode::ASSIGN_INTO,
             "&=" => opcode::AUG_BAND,
             "|=" => opcode::AUG_BOR,
             "^=" => opcode::AUG_XOR,
@@ -465,11 +475,28 @@ impl Compiler<'_> {
         value: &Expr,
         statement: &str,
     ) -> Result<(), LowerError> {
-        let clobbers = !matches!(&value.kind, ExprKind::Ident(_) | ExprKind::TypePath(_))
-            && !matches!(&value.kind, ExprKind::Literal(text) if !text.contains('['));
-        let receiver =
-            clobbers && matches!(variable, VariableWord::CacheIndex | VariableWord::Field(_));
-        let index = clobbers && matches!(variable, VariableWord::CacheIndex);
+        // An identifier naming an instance field is read as `src.field`, an operand that loads `src` into the cache
+        // register (but leaves the cache key alone): DreamMaker saves the cache around it (`L[k] ||= field`,
+        // `O.value ||= field`, dm.exe 516.1687).
+        let src_field = match &value.kind {
+            ExprKind::Ident(name) => matches!(
+                self.variable_meaning(name, statement),
+                Ok(dm_ir::SelectedMeaning::InstanceField { .. })
+            ),
+            _ => false,
+        };
+        let clobbers = src_field
+            || (!matches!(&value.kind, ExprKind::Ident(_) | ExprKind::TypePath(_))
+                // Constant text (an escaped `\[` included) is a push; only an embedded expression runs code.
+                && !matches!(&value.kind, ExprKind::Literal(text) if !text.contains('[')
+                    || string_literal_parts(text)
+                        .is_ok_and(|parts| parts.is_some_and(|(_, parts)| parts.is_empty()))));
+        let receiver = clobbers
+            && matches!(
+                variable,
+                VariableWord::CacheIndex | VariableWord::Field(_) | VariableWord::SetCache(..)
+            );
+        let index = clobbers && !src_field && matches!(variable, VariableWord::CacheIndex);
         if receiver {
             self.emit(opcode::PUSH_CACHE, vec![]);
         }

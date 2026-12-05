@@ -394,6 +394,67 @@ impl LinkTables {
             strip_debug_ops: self.strip_debug_ops,
         }
     }
+    /// The same tables with a new resource table: each key of `renames` (old content -> new content) is bound as the new
+    /// key, every resource index is moved by `map` (`map[old] = new`; indexes beyond it are kept) and every resource key
+    /// carries the content of its entry in `entries`. The renamed table must bind exactly the keys of `entries`.
+    pub fn with_resources(
+        &self,
+        entries: &[Entry],
+        renames: &BTreeMap<u128, u128>,
+        map: &[u32],
+    ) -> Result<Self, LinkError> {
+        let mut indexes = BTreeMap::new();
+        for (&key, &index) in self.bindings.assignments() {
+            let key = match key {
+                Key::Resource(content) => {
+                    let index = map.get(index as usize).copied().unwrap_or(index);
+                    let key = Key::Resource(renames.get(&content).copied().unwrap_or(content));
+                    if indexes.insert(key, index).is_some() {
+                        return Err(LinkError::DuplicateFixed(key));
+                    }
+                    continue;
+                }
+                key => key,
+            };
+            indexes.insert(key, index);
+        }
+        let mut content: BTreeMap<Key, EntryContent> = self
+            .content
+            .iter()
+            .filter(|(key, _)| key.table() != Table::Resource)
+            .map(|(key, value)| (*key, value.clone()))
+            .collect();
+        for entry in entries {
+            if entry.key.table() != Table::Resource {
+                return Err(LinkError::WrongTable(entry.key));
+            }
+            if !indexes.contains_key(&entry.key) {
+                return Err(LinkError::UnknownKey(entry.key));
+            }
+            if content.insert(entry.key, entry.content.clone()).is_some() {
+                return Err(LinkError::DuplicateOrder(entry.key));
+            }
+        }
+        if let Some(unbound) = indexes
+            .keys()
+            .find(|key| key.table() == Table::Resource && !content.contains_key(key))
+        {
+            return Err(LinkError::UnknownKey(*unbound));
+        }
+        let mut used = BTreeSet::new();
+        if let Some((key, index)) = indexes
+            .iter()
+            .filter(|(key, _)| key.table() == Table::Resource)
+            .find(|(_, index)| !used.insert(**index))
+        {
+            return Err(LinkError::FixedIndexCollision(key.table(), *index));
+        }
+        Ok(Self {
+            bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
+            content: Arc::new(content),
+            strip_debug_ops: self.strip_debug_ops,
+        })
+    }
     pub fn build(inventory: LinkInventory) -> Result<Self, LinkError> {
         Self::build_with_bindings(inventory, None)
     }
@@ -854,6 +915,40 @@ impl ArgumentSourceReferences {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn renamed_resources_take_the_fresh_order_of_the_new_key_set() {
+        use super::*;
+        let entry = |content: u128| Entry {
+            key: Key::Resource(content),
+            content: Arc::<[u8]>::from(content.to_le_bytes().as_slice()).into(),
+        };
+        let build = |contents: &[u128]| {
+            let mut inventory = LinkInventory::default();
+            inventory.entries.extend(contents.iter().copied().map(entry));
+            inventory.entries.push(Entry { key: Key::String(SymbolId::of("s")), content: Arc::<[u8]>::from(b"s".as_slice()).into() });
+            inventory.spellings.push((SymbolId::of("s"), Arc::from(b"s".as_slice())));
+            LinkTables::build(inventory).unwrap()
+        };
+        let old = build(&[10, 20, 30, 40]);
+        // 20 becomes 35: it moves past 30, which moves down by one.
+        let renames = BTreeMap::from([(20u128, 35u128)]);
+        let map = [0, 2, 1, 3];
+        let renamed = old.with_resources(&[entry(10), entry(30), entry(35), entry(40)], &renames, &map).unwrap();
+        let fresh = build(&[10, 30, 35, 40]);
+        for content in [10, 30, 35, 40] {
+            assert_eq!(renamed.index(Key::Resource(content)), fresh.index(Key::Resource(content)), "{content}");
+            assert_eq!(renamed.content(Key::Resource(content)), fresh.content(Key::Resource(content)));
+        }
+        assert_eq!(renamed.index(Key::Resource(20)), None);
+        assert_eq!(renamed.index(Key::String(SymbolId::of("s"))), old.index(Key::String(SymbolId::of("s"))));
+        // Entries must cover exactly the renamed key set, and a map that is not injective is refused.
+        assert!(old.with_resources(&[entry(10), entry(30), entry(35)], &renames, &map).is_err());
+        assert!(old.with_resources(&[entry(10), entry(20), entry(30), entry(40)], &renames, &map).is_err());
+        assert!(old.with_resources(&[entry(10), entry(30), entry(35), entry(40)], &renames, &[0, 1, 1, 3]).is_err());
+        // Two old keys renamed onto one (a merge) is refused.
+        let merge = BTreeMap::from([(20u128, 30u128)]);
+        assert!(old.with_resources(&[entry(10), entry(30), entry(40)], &merge, &[0, 1, 1, 2]).is_err());
+    }
     #[test]
     fn list_allocation_skips_nullable_slot_without_changing_other_domains() {
         let mut inventory = LinkInventory::default();

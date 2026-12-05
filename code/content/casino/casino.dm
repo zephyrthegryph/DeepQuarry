@@ -26,8 +26,8 @@ CAPABILITIES(/obj/structure/casino_table)
 	var/obj/item/W = A.held
 	if(!item_place)
 		return OP_PASS
-	if(user.unEquip(W, 0, loc) && user.client?.prefs?.read_preference(/datum/preference/toggle/precision_placement))
-		auto_align(W, dq_interaction_click_params(user)) // Precisely place item like this is a normal table
+	if(user.unEquip(W, 0, loc))
+		auto_align(W, interaction_click_params(user)) // Precisely place item like this is a normal table
 		return OP_PASS
 	user.drop_item(loc)
 	return OP_PASS
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
 	op("hand", hand(), ungated(), label("Spin"), needs(req(PROC_REF(can_spin_holds))), then(PROC_REF(interaction_hand)))
 	op("insert_ball", item(/obj/item/roulette_ball), label("Insert a roulette ball"), then(PROC_REF(interaction_insert_ball)))
-	op("roulette_table_remove_ball_effect", menu(), label("Remove Roulette Ball"), needs(req_adjacent(), req_capable()), then(PROC_REF(roulette_table_remove_ball_effect)))
+	op("roulette_table_remove_ball_effect", inputs(hand(), menu()), answers(INTENT_EJECT), label("Remove Roulette Ball"), needs(req_adjacent(), req_capable()), then(PROC_REF(roulette_table_remove_ball_effect)))
 	owns_one(nameof(ball), starts = /obj/item/roulette_ball, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/casino_table/roulette_table/examine(mob/user)
@@ -426,7 +426,7 @@ CAPABILITIES(/obj/machinery/wheel_of_fortune)
 		asks(/datum/prompt/choice, fields = list("question" = "Choose what to do (Management)", "title" = "Wheel Of Fortune (Management)", "choices" = list("Spin the Lottery Wheel!", "Toggle Lottery Sales", "Toggle Public Spins", "Reset Lottery", "Cancel"), "timeout" = 0), step = "k445", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))),
 		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to reset Lottery?", "title" = "Confirm Lottery Reset", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k469", when = PROC_REF(wheel_reset_requested)), then(PROC_REF(interaction_id)))
 	op("wheel_cash", item(/obj/item/spacecasinocash), priority(OP_PRIORITY_DEFAULT - 1), label("Buy lottery ticket"), needs(req(PROC_REF(not_busy_and_actor_able)), req_is(nameof(lottery_sale), "enabled", because = MSG(casino/lottery_disabled))), then(PROC_REF(interaction_cash)))
-	op("wheel_setinterval", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Change interval"), needs(req(PROC_REF(wheel_interval_admission)), req(PROC_REF(wheel_operator_ready), silent = TRUE), req(PROC_REF(wheel_interval_valid))),
+	op("wheel_setinterval", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Change interval"), needs(req(PROC_REF(wheel_interval_admission)), req(PROC_REF(wheel_operator_ready), silent = TRUE), req(PROC_REF(wheel_interval_valid))),
 		asks(/datum/prompt/number/casino_setting, fields = list("question" = "Put the desired interval (1-1000)", "title" = "Set Interval"), step = "wheel_interval", keeps = 0, when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), then(PROC_REF(wheel_interval_done)))
 
 MSG_DEF_SELF(casino/wheel_spinning, "the wheel of fortune is already spinning")

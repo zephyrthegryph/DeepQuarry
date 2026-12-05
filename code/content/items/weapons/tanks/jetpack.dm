@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -31,14 +31,17 @@ CAPABILITIES(/obj/item/tank/jetpack)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_jetpack)))
 	setup(PROC_REF(prepare_ion_trail))
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
-	op("toggle_rockets_effect", menu(), label("Toggle Jetpack Stabilization"), needs(carried()), then(PROC_REF(toggle_rockets_effect_op)))
-	op("jetpack_toggle_effect", menu(), label("Toggle Jetpack"), needs(carried()), then(PROC_REF(jetpack_toggle_effect_op)))
+	op("toggle_rockets_effect", menu(button = "Toggle Jetpack Stabilization"), label("Toggle Jetpack Stabilization"), needs(carried()), then(PROC_REF(toggle_rockets_effect_op)))
+	op("jetpack_toggle_effect", inputs(hand(), menu(button = "Toggle Jetpack", hotkey = TRUE)), answers(INTENT_TOGGLE), label("Toggle Jetpack"), when(carried()), then(PROC_REF(jetpack_toggle_effect_op)))
 
 /obj/item/tank/jetpack/examine(mob/user)
 	. = ..()
 	if(air_contents.total_moles() < 5)
 		. += span_danger("The meter on \the [src] indicates you are almost out of gas!")
 		play_sfx(src, SFX_EFFECTS_ALERT)
+
+/obj/item/tank/jetpack/action_toggle_state(actiontype)
+	return on ? TRUE : FALSE
 
 /obj/item/tank/jetpack/proc/toggle_rockets_effect(mob/user, obj/item/held)
 	stabilization_on = !( stabilization_on )

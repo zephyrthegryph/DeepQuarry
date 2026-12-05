@@ -38,17 +38,19 @@
 	var/offset_y
 	/// look.effect(): list(proc_ref, args...) entries run on the holder, after the look is applied, outside the output.
 	var/list/effects
-	/// look.watch(): own keys of the other entities this draw read (a hat's sprite, a container's contents): a change on any of them redraws the holder.
+	/// look.watch(): slots of the other entities this draw read (a hat's sprite, a container's contents): a change on any of them redraws the holder.
 	var/list/watched
 	/// look.watch_worn(): the subset of `watched` this draw shows worn or held.
 	var/list/watched_worn
 	/// look.neighbours(): the types of the neighbours this draw looked for (the watched turfs tell the holder only of those).
 	var/list/neighbour_types
-	/// look.watch_look(): own key -> look serial (cap_engine_state.look_serial) of the atoms whose whole look this draw composes: only a change of THEIR LOOK
+	/// look.watch_look(): slot -> look serial (cap_engine_state.look_serial) of the atoms whose whole look this draw composes: only a change of THEIR LOOK
 	/// (look_published()) redraws the holder, and the serials are part of the change key, so the holder's look is applied again when one moved.
-	var/list/watched_looks
+	var/alist/watched_looks
 	/// Anything was set: a type that draws nothing keeps its mapped appearance.
 	var/touched = FALSE
+	/// A finished look held by the appearance cache (look_cache.dm): the change key it was built with. Null on the shared builder.
+	var/made_key
 
 GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 
@@ -223,7 +225,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 /datum/look/proc/watch(datum/thing)
 	if(!isdatum(thing) || QDELETED(thing))
 		return
-	LAZYOR(watched, OWN_KEY(thing))
+	LAZYOR(watched, SLOT(thing))
 
 /**
  * watch() for a thing this draw shows worn or held (a human's clothes, what is in its hands): the draw reads whatever the thing shows (its sprite
@@ -233,7 +235,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 /datum/look/proc/watch_worn(datum/thing)
 	if(!isdatum(thing) || QDELETED(thing))
 		return
-	var/key = OWN_KEY(thing)
+	var/key = SLOT(thing)
 	LAZYOR(watched, key)
 	LAZYOR(watched_worn, key)
 
@@ -248,7 +250,9 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 /datum/look/proc/watch_look(atom/thing)
 	if(!isatom(thing) || QDELETED(thing))
 		return
-	LAZYSET(watched_looks, OWN_KEY(thing), cap_engine_state_of(thing)?.look_serial || 0)
+	if(!watched_looks)
+		watched_looks = alist()
+	watched_looks[SLOT(thing)] = cap_engine_state_of(thing)?.look_serial || 0
 
 /// watch_look() for a draw that shows `thing` on `wearer` (an item in a hand, on the body): `thing` is not followed through its look when its own draw
 /// composes the wearer's look (look_composes()), or each would redraw the other for good.
@@ -295,9 +299,8 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	LAZYADD(overlays, look_overlay_image(holder.icon, "[state]-eyes", plane = PLANE_LIGHTING_ABOVE, color = color, appearance_flags = holder.appearance_flags))
 
 /**
- * What `holder` (the atom being drawn) keeps in `slot` (null: its default slot) that is a `type`, as the types held: real things by their own type, and latent
- * ones (a cabinet's declared guns, not made yet) by the type of their entry, once each. A draw that only classifies its contents (a gun cabinet counting energy
- * and projectile guns) reads this and materializes nothing. The draw hears the slot's occupancy: a thing entering or leaving, and a latent entry made or used.
+ * What `holder` (the atom being drawn) keeps in `slot` (null: its default slot) that is a `type`, as the types held, each thing by its own type. A draw
+ * that only classifies its contents (a gun cabinet counting energy and projectile guns) reads this. The draw hears the slot's occupancy: a thing entering or leaving.
  *	for(var/kind in look.contents_of(src, CONTAINER_SLOT_INTERIOR, /obj/item/gun))
  *		if(ispath(kind, /obj/item/gun/energy))
  */
@@ -414,7 +417,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 /**
  * The state of part `name` (with `value`) in `icon` for base state `base`: the first of
  * "<base>-name[-value]", "name[-value]" that exists. Null when the icon has none. Names are exact:
- * tools/dq_icons/rename_states.py --standard moves legacy states to the standard names.
+ * tools/icon_repack/rename_states.py --standard moves legacy states to the standard names.
  */
 /proc/look_resolve_part(icon, base, name, value)
 	var/list/states = look_states_of(icon)
@@ -472,7 +475,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	// A dir given to the constructor is kept when the image is shown as an overlay; one assigned afterwards (to an image, a mutable_appearance, or the
 	// .appearance of either) is dropped, whatever its value (the shuttle corners drew the lighting "diagonals" state in a cardinal dir, a pink X).
 	// So a turned image is built with its dir, from an icon or from `of`. Never write `.dir =` on an image or appearance bound for an overlay
-	// (the `image_dir_after_build` lint); dq_overlay_dir_renders holds the rule.
+	// (the `image_dir_after_build` lint); overlay_dir_renders holds the rule.
 	var/image/I
 	if(of)
 		I = isnull(dir) ? image(of) : image(of, dir = dir)
@@ -652,6 +655,10 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 /// runtime icons never share a key (their text is "/icon" for every one) and the same cached icon always has the same key.
 /proc/look_icon_key(icon)
 	READS_FROM()
+	if(isfile(icon) && !length("[icon]"))
+		// A runtime icon put on an image (image(icon)) becomes a cache resource whose text is empty: every one would share the key "", so a
+		// wing or tail redrawn in another style or colour kept the first one's look. Its reference names that resource.
+		return REF(icon)
 	if(isnull(icon) || isfile(icon) || istext(icon))
 		return "[icon]"
 	if(istype(icon, /icon))
@@ -659,17 +666,6 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 		return SHARED_CACHE_UID(runtime_icon)
 	return "[icon]"
 
-#define LOOK_SET_ICON (1<<0)
-#define LOOK_SET_ICON_STATE (1<<1)
-#define LOOK_SET_COLOR (1<<2)
-#define LOOK_SET_ALPHA (1<<3)
-#define LOOK_SET_TRANSFORM (1<<4)
-#define LOOK_SET_DIR (1<<5)
-#define LOOK_SET_PLANE (1<<6)
-#define LOOK_SET_LAYER (1<<7)
-#define LOOK_SET_LIGHT (1<<8)
-#define LOOK_SET_OFFSET (1<<9)
-#define LOOK_SET_INVISIBILITY (1<<10)
 
 /// Applies the look to A. Only what the look set is touched; what it set last time and not now is
 /// taken back: overlays, filters and vis_contents are removed, and a base property (icon, color,
@@ -793,37 +789,26 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 		LAZYADD(cache.look_filters, name)
 	if(ismovable(A))
 		var/atom/movable/M = A
-		for(var/atom/movable/thing as anything in cache.look_vis)
+		for(var/atom/movable/thing as anything in slot_datums(cache.look_vis))
 			if(!vis || !(thing in vis))
 				M.vis_contents -= thing
 		cache.look_vis = null
 		for(var/atom/movable/thing as anything in vis)
 			M.vis_contents |= thing
-			LAZYADD(cache.look_vis, thing)
+			LAZYADD(cache.look_vis, SLOT(thing))
 	else if(isturf(A)) // a turf shows its shared visuals (an underwater tile's water layer) the same way a movable does
 		var/turf/T = A
-		for(var/atom/movable/thing as anything in cache.look_vis)
+		for(var/atom/movable/thing as anything in slot_datums(cache.look_vis))
 			if(!vis || !(thing in vis))
 				T.vis_contents -= thing
 		cache.look_vis = null
 		for(var/atom/movable/thing as anything in vis)
 			T.vis_contents |= thing
-			LAZYADD(cache.look_vis, thing)
+			LAZYADD(cache.look_vis, SLOT(thing))
 	vis = null // the atoms this draw showed are on the target's cache now: the look keeps none of them
 	if(flick_state)
 		flick(flick_state, A)
 
-#undef LOOK_SET_ICON
-#undef LOOK_SET_ICON_STATE
-#undef LOOK_SET_COLOR
-#undef LOOK_SET_ALPHA
-#undef LOOK_SET_INVISIBILITY
-#undef LOOK_SET_TRANSFORM
-#undef LOOK_SET_DIR
-#undef LOOK_SET_PLANE
-#undef LOOK_SET_LAYER
-#undef LOOK_SET_LIGHT
-#undef LOOK_SET_OFFSET
 
 
 // ---- transient visuals: look_flash() ----

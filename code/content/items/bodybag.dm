@@ -60,7 +60,8 @@ CAPABILITIES(/obj/item/bodybag)
 	close_sound = SFX_ITEMS_ZIP
 	var/item_path = /obj/item/bodybag
 	density = FALSE
-	storage_capacity = (MOB_MEDIUM * 2) - 1
+	grid_w = 8
+	grid_h = 5 // was (MOB_MEDIUM * 2) - 1 storage units
 	var/contains_body = FALSE
 	var/has_label = FALSE
 
@@ -79,7 +80,8 @@ CAPABILITIES(/obj/item/bodybag)
 	name = "mass grave body bag"
 	desc = "A massive body bag that holds as much as it does due to bluespace lining on its zipper. Shockingly compact for its storage."
 	icon = 'icons/obj/closets/bodybag_large.dmi'
-	storage_capacity = (MOB_MEDIUM * 12) - 1 //Holds 12 bodys
+	grid_w = 12
+	grid_h = 10 // was (MOB_MEDIUM * 12) - 1 storage units
 	item_path = /obj/item/bodybag/large
 
 MSG_DEF(bodybag/folded, "You fold up %T%.", "%U% folds up %T%.")
@@ -134,7 +136,7 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 		return OP_OK
 	if(!ishuman(user) || opened)
 		return OP_OK
-	if(contents_count(src) || has_latent()) // ALLOW(latent): latent entries checked
+	if(contents_count(src))
 		return OP_OK
 	act_message(user, src, others = "%U% folds up %T%")
 	fold_into_item(new item_path(get_turf(src)))
@@ -153,7 +155,7 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 
 /obj/structure/closet/body_bag/proc/get_occupants()
 	var/list/occupants = list()
-	for(var/mob/living/carbon/human/H in contents) // ALLOW(latent): mobs are never latent
+	for(var/mob/living/carbon/human/H in contents)
 		occupants += H
 	return occupants
 
@@ -288,7 +290,7 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 /// A shut stasis bag is scanned through its skin: every one inside is read by the analyzer.
 /obj/structure/closet/body_bag/cryobag/proc/analyser_used(datum/act/op/A)
 	var/obj/item/healthanalyzer/analyzer = A.held
-	for(var/mob/living/L in contents) // ALLOW(latent): mobs are never latent
+	for(var/mob/living/L in contents)
 		analyzer.attack(L, A.actor)
 	return OP_OK
 
@@ -300,7 +302,7 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 	if(!own_move(loaded, src, nameof(src.syringe)))
 		return OP_REFUSED
 	loaded.moveToNullspace()
-	for(var/mob/living/carbon/human/H in contents) // ALLOW(latent): mobs are never latent
+	for(var/mob/living/carbon/human/H in contents)
 		inject_occupant(H)
 		break
 	return OP_OK

@@ -36,7 +36,7 @@
 		var/mob/living/carbon/human/H = source
 		affected = H.get_organ(target_zone)
 	if(affected)
-		// The implant site slot (organ_external.dm, OM relations step 2) is
+		// The implant site slot (organ_external.dm, relations step 2) is
 		// the implanted_in relation: this move sets part/imp_in and the
 		// organ's implants membership, same as the physical placement.
 		move_into(affected, ORGAN_SLOT_IMPLANTS, src)
@@ -737,7 +737,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 		source.add_language(LANGUAGE_BIRDSONG)
 		source.add_language(LANGUAGE_SAGARU)
 		source.add_language(LANGUAGE_CANILUNZT)
-		source.add_language(LANGUAGE_SLAVIC) //CHOMP reAdd
+		source.add_language(LANGUAGE_SLAVIC)
 		source.add_language(LANGUAGE_SOL_COMMON) //In case they're giving a xenomorph an implant or something.
 		source.add_language(LANGUAGE_TAVAN)
 

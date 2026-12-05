@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/dice)
 	op("roll", in_hand(), label("Roll die"), then(PROC_REF(dice_roll_requested)))
 	op("interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_item)))
 	op("interaction_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_alt)))
-	op("dice_verb_set_face", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Set Face"), then(PROC_REF(dice_verb_set_face)))
+	op("dice_verb_set_face", menu(button = "Set Face"), priority(OP_PRIORITY_DEFAULT - 1), label("Set Face"), then(PROC_REF(dice_verb_set_face)))
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
@@ -236,15 +236,16 @@ CAPABILITIES(/obj/item/storage/pill_bottle/dice_nerd)
 	icon = 'icons/obj/dice.dmi'
 	icon_state = "dicecup"
 	w_class = ITEMSIZE_SMALL
-	storage_slots = 5
+	grid_w = 5
+	grid_h = 1
 	special_handling = TRUE
 
 
 CAPABILITIES(/obj/item/storage/dicecup)
 	configure(storage(accepts = list(/obj/item/dice)))
 	op("interaction_shake", in_hand(), label("Shake"), then(PROC_REF(interaction_shake)))
-	op("dicecup_verb_peek", menu(), label("Peek at Dice"), needs(carried()), then(PROC_REF(dicecup_verb_peek)))
-	op("dicecup_verb_reveal", menu(), label("Reveal Dice"), needs(carried()), then(PROC_REF(dicecup_verb_reveal)))
+	op("dicecup_verb_peek", menu(button = "Peek at Dice"), label("Peek at Dice"), needs(carried()), then(PROC_REF(dicecup_verb_peek)))
+	op("dicecup_verb_reveal", menu(button = "Reveal Dice"), label("Reveal Dice"), needs(carried()), then(PROC_REF(dicecup_verb_reveal)))
 
 /// Old attack_self: shake the cup.
 /obj/item/storage/dicecup/proc/interaction_shake(datum/act/op/A)
@@ -255,14 +256,12 @@ CAPABILITIES(/obj/item/storage/dicecup)
 	rollCup(user)
 
 /obj/item/storage/dicecup/proc/rollCup(mob/user)
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/item/dice/I in contents_of(src)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/item/dice/I in contents_of(src))
 		var/obj/item/dice/D = I
 		D.rollDice(user, 1)
 
 /obj/item/storage/dicecup/proc/revealDice(mob/viewer)
-	latent_materialize_all() // a walk needs real things (C5)
-	for(var/obj/item/dice/I in contents_of(src)) // ALLOW(latent): the contents were materialized by an earlier latent_materialize_all() in this proc, so this scan sees real objects
+	for(var/obj/item/dice/I in contents_of(src))
 		var/obj/item/dice/D = I
 		to_chat(viewer, "The [D.name] shows a [D.result].")
 

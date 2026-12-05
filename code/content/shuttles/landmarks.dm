@@ -4,14 +4,13 @@
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "energynet"
 	anchored = TRUE
-	simulated = FALSE
 	invisibility = INVISIBILITY_ABSTRACT
 	flags = SLANDMARK_FLAG_AUTOSET // We generally want to use current area/turf as base.
 
 	//ID of the landmark
 	var/landmark_tag
 	//ID of the controller on the dock side (intialize to id_tag, becomes reference)
-	var/tmp/datum/embedded_program/docking/docking_controller
+	var/tmp/datum/docking_port/docking_controller
 	var/docking_controller_tag	// the tag it starts as; resolved into docking_controller at init
 	//Map of shuttle names to ID of controller used for this landmark for shuttles with multiple ones.
 	var/list/special_dock_targets
@@ -48,23 +47,29 @@
 
 CAPABILITIES(/obj/effect/shuttle_landmark)
 	configure(movable_motion(unacidable = TRUE))
+	configure(atom_rules(simulated = FALSE))
 	setup(PROC_REF(register_landing))
 	after_init(0, then(PROC_REF(find_docking_controller)))
 	ref_one(nameof(docking_controller))
 
 /// Finds the docking controller its tag names, once the map has made it.
 /obj/effect/shuttle_landmark/proc/find_docking_controller(datum/act/timer/A)
-	if(!docking_controller_tag)
+	resolve_docking_controller()
+
+/// Resolves docking_controller from its tag. Run after the map loads, and by a shuttle that starts here before that timer fires (the Shuttles
+/// system boots first); it does nothing once the controller is found.
+/obj/effect/shuttle_landmark/proc/resolve_docking_controller()
+	if(!docking_controller_tag || docking_controller())
 		return
 	var/docking_tag = docking_controller_tag
-	rel_set(src, nameof(docking_controller), SSshuttles.docking_program(docking_tag))
-	if(!istype(docking_controller(), /datum/embedded_program/docking))
+	rel_set(src, nameof(docking_controller), SSshuttles.docking_port(docking_tag))
+	if(!istype(docking_controller(), /datum/docking_port))
 		log_mapping("Could not find docking controller for shuttle waypoint '[name]', docking tag was '[docking_tag]'.")
 	// No QDELETING registration: docking_controller is a relation view, cleared when the controller dies.
 	if(using_map.use_overmap)
 		var/obj/effect/overmap/visitable/location = get_overmap_sector(z)
-		if(location && location.docking_codes && use_docking_codes)
-			docking_controller().docking_codes = location.docking_codes
+		if(location && location.docking_codes && use_docking_codes && docking_controller())
+			docking_controller().set_docking_codes(location.docking_codes)
 
 /obj/effect/shuttle_landmark/forceMove(atom/destination, direction, movetime)
 	var/obj/effect/overmap/visitable/map_origin = get_overmap_sector(z)
@@ -156,9 +161,12 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 /// A clearing landmark also clears the dense turfs around it.
 /obj/effect/shuttle_landmark/automatic/clearing/find_docking_controller(datum/act/timer/A)
 	..()
+	var/list/types = list()
 	for(var/turf/T in range(radius, src))
 		if(T.density)
-			T.ChangeTurf(get_base_turf_by_area(T))
+			types[T] = get_base_turf_by_area(T)
+	if(length(types))
+		place_turfs(types, clear = FALSE, label = "shuttle landmark clearing")
 
 //
 // Bluespace flare landmark beacon
@@ -204,7 +212,7 @@ CAPABILITIES(/obj/item/spaceflare)
 		look.glow(0.3, 0.1, 6)
 
 /// Accessor for the docking_controller var.
-/obj/effect/shuttle_landmark/proc/docking_controller() as /datum/embedded_program/docking
+/obj/effect/shuttle_landmark/proc/docking_controller() as /datum/docking_port
 	return docking_controller
 
 /// The area this landmark leaves behind when a shuttle departs (resolved from base_area at Initialize()).

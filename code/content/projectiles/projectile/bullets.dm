@@ -3,7 +3,6 @@
 	icon = 'icons/obj/projectiles_yw.dmi' // uses our bullet sprites
 	icon_state = "bullet"
 	fire_sound = SFX_WEAPONS_GUNSHOT4
-	damage = 60
 	nodamage = 0
 	hitsound_wall = SFX_RICOCHET
 	impact_effect_type = /obj/effect/temp_visual/impact_effect
@@ -47,7 +46,7 @@
 	var/chance = damage
 	if(istype(A, /turf/simulated/wall))
 		var/turf/simulated/wall/W = A
-		chance = round(damage/W.material.integrity*180)
+		chance = round(damage/(W.material.toughness * MATERIAL_HP_PER_TOUGHNESS)*180)
 	else if(istype(A, /obj/machinery/door))
 		var/obj/machinery/door/D = A
 		chance = round(damage/D.max_integrity*180)

@@ -20,7 +20,7 @@ import rust_bridge
 
 ROOT = Path(__file__).resolve().parents[2]
 PARSER = ROOT / "tools/mapmerge2/dmm.py"
-spec = importlib.util.spec_from_file_location("dq_mapmerge_dmm", PARSER)
+spec = importlib.util.spec_from_file_location("mapmerge_dmm", PARSER)
 dmm_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dmm_module)
 DMM = dmm_module.DMM

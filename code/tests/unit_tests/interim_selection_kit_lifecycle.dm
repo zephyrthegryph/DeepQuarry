@@ -29,7 +29,7 @@
 	var/obj/item/pen/pen = allocate(/obj/item/pen, T)
 	TEST_ASSERT(user.put_in_active_hand(pen), "the unrelated pen occupies the active hand")
 	TEST_ASSERT(user.put_in_inactive_hand(kit), "the selection kit occupies the inactive hand")
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
 	TEST_ASSERT(kit.loc.release_refusal(kit, user), "the actual kit refuses consumption")
