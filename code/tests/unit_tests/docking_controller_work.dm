@@ -4,7 +4,7 @@
 /obj/machinery/embedded_controller/radio/simple_docking_controller/fixture_test_client
 	id_tag = "test_dock_client"
 
-/obj/machinery/embedded_controller/radio/simple_docking_controller/fixture_test_server
+/obj/machinery/embedded_controller/radio/simple_docking_controller/test_server
 	id_tag = "test_dock_server"
 
 /// Builds a client and a server docking controller on the test floor, with the kernel on its injected clock.
@@ -16,7 +16,7 @@
 	test_driver_begin()
 	var/turf/floor = test_floor()
 	client = allocate(/obj/machinery/embedded_controller/radio/simple_docking_controller/fixture_test_client, floor)
-	server = allocate(/obj/machinery/embedded_controller/radio/simple_docking_controller/fixture_test_server, floor)
+	server = allocate(/obj/machinery/embedded_controller/radio/simple_docking_controller/test_server, floor)
 	run_docking()
 	test_driver_end()
 
@@ -74,7 +74,7 @@
 /obj/machinery/embedded_controller/radio/airlock/docking_port/fixture_test_client
 	id_tag = "air_client"
 
-/obj/machinery/embedded_controller/radio/airlock/docking_port/fixture_test_server
+/obj/machinery/embedded_controller/radio/airlock/docking_port/test_server
 	id_tag = "air_server"
 
 /obj/machinery/door/airlock/fixture_test_door
@@ -107,7 +107,7 @@
 	test_driver_begin()
 	var/turf/floor = test_floor()
 	client = allocate(/obj/machinery/embedded_controller/radio/airlock/docking_port/fixture_test_client, floor)
-	server = allocate(/obj/machinery/embedded_controller/radio/airlock/docking_port/fixture_test_server, floor)
+	server = allocate(/obj/machinery/embedded_controller/radio/airlock/docking_port/test_server, floor)
 	allocate(/obj/machinery/atmospherics/unary/vent_pump/fixture_test_pump/client, floor)
 	allocate(/obj/machinery/atmospherics/unary/vent_pump/fixture_test_pump/server, floor)
 	doors = list(

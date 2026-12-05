@@ -2347,7 +2347,7 @@ prewarm, the test variant by default, a recent record decides; private and devel
 
 ## The test server keeps its compile state between restarts (lane `perf/test-server-warm-compile`, 2026-12-02)
 
-**Symptom.** Every test-server restart (`tools/fixture_test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `fluffstation.dme`)
+**Symptom.** Every test-server restart (`tools/test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `fluffstation.dme`)
 compiled whole: 76-795 s in `compile-stats.jsonl` on 2026-12-02, each `session=miss(evicted:idle)` or `miss(no-session)` with
 `incremental output declined: no retained output`, although each restart changed a handful of files (the 15:57 one: 9 files, three
 added procs on `/obj/item/storage` and some body edits).

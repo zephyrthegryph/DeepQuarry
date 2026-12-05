@@ -128,6 +128,7 @@ KIT_NAME = 'kit'
 # looking for it. Dropping the prefix would turn the fixtures into candidates for the sweeps, so a fixture type token keeps a marker.
 FIXTURE_ROOTS = ('obj', 'mob', 'turf', 'area')
 FIXTURE_MARK = 'fixture_'
+FIXTURE_UNDO = {'fixture_medical_reference': 'medical_reference', 'fixture_test_server': 'test_server'}
 OLD_CACHE_NAMES = ('dq-cache',)
 
 # --------------------------------------------------------------------------------------------------------------
@@ -643,6 +644,11 @@ def main():
                     path_toks[tk].add(f)
                     tok_fams[tk].add(family(f))
 
+    # a type only the tests define is a fixture; a token any other file names is a real name, not a fixture
+    for f, t in texts.items():
+        if fixture_toks and not f.startswith('code/tests/') and ('dq' in t or 'DQ' in t or 'Dq' in t):
+            fixture_toks.difference_update(TOKEN.findall(t))
+
     # 2. the token map
     token_map = {}
     final_map = {}
@@ -655,6 +661,12 @@ def main():
         if n is not None:
             token_map[tk] = n
         final_map[tk] = proj_new(n if n is not None else tk)
+    # names an earlier version of this script gave a fixture_ marker although a real (non-test) file uses them: a re-run on a
+    # tree that already carries them takes the marker off again (a pristine run never adds it, see fixture_toks above)
+    for old, new in FIXTURE_UNDO.items():
+        if any(old in t for t in texts.values()) or any(old in f for f in tracked_files()):
+            token_map[old] = new
+            final_map[old] = new
     kebab_map = {}
     for kt in kebab_toks:
         base = KEBAB_OVERRIDES.get(kt) or kebab_new(kt)

@@ -1657,7 +1657,7 @@
 #include "code\content\medical\bodyscanner\qualitative.dm"
 #include "code\content\medical\book\_helpers.dm"
 #include "code\content\medical\book\causes_tab.dm"
-#include "code\content\medical\book\fixture_medical_reference.dm"
+#include "code\content\medical\book\medical_reference.dm"
 #include "code\content\medical\book\purity_tab.dm"
 #include "code\content\medical\book\qualitative_bands.dm"
 #include "code\content\medical\book\reagents_tab.dm"

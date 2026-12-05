@@ -43,15 +43,15 @@
 
 /datum/unit_test/medical_encyclopedia_exists/Run()
 	var/obj/structure/bookcase/manuals/medical/shelf = allocate(/obj/structure/bookcase/manuals/medical, containment_floor())
-	TEST_ASSERT(/obj/item/book/fixture_medical_reference in access_held_types(shelf), "the medical bookcase does not hold the Doctor's Encyclopedia")
+	TEST_ASSERT(/obj/item/book/medical_reference in access_held_types(shelf), "the medical bookcase does not hold the Doctor's Encyclopedia")
 	var/obj/structure/closet/secure_closet/chief_medical_officer/locker = allocate(/obj/structure/closet/secure_closet/chief_medical_officer, containment_floor())
-	TEST_ASSERT(/obj/item/book/fixture_medical_reference in access_held_types(locker), "the CMO locker does not stock the Doctor's Encyclopedia")
+	TEST_ASSERT(/obj/item/book/medical_reference in access_held_types(locker), "the CMO locker does not stock the Doctor's Encyclopedia")
 	var/obj/machinery/librarycomp/comp = allocate(/obj/machinery/librarycomp, containment_floor())
 	var/list/archive = comp.build_all_books()
 	var/found = FALSE
 	for(var/book_name in archive)
 		var/list/row = archive[book_name]
-		if(row["path"] == "[/obj/item/book/fixture_medical_reference]")
+		if(row["path"] == "[/obj/item/book/medical_reference]")
 			found = TRUE
 	TEST_ASSERT(found, "the library archive does not offer the Doctor's Encyclopedia")
 

@@ -538,7 +538,7 @@ const verdigrisTestProfile = (): VerdigrisProfile => {
   if (want === 'release' || want === 'lane') return want;
   return process.env.CI ? 'release' : 'lane';
 };
-/** The local test server (tools/fixture_test_server.sh sets VERDIGRIS_PROFILE=server): `server` (verdigris/Cargo.toml [profile.server]: opt-level 3,
+/** The local test server (tools/test_server.sh sets VERDIGRIS_PROFILE=server): `server` (verdigris/Cargo.toml [profile.server]: opt-level 3,
  * no LTO, incremental) so a Rust edit rebuilds in minutes; anything else, and any enforced-provenance or CI build, stays `release`. */
 const verdigrisServerProfile = (): VerdigrisProfile =>
   !VERDIGRIS_PROVENANCE_ENFORCED && !process.env.CI && process.env.VERDIGRIS_PROFILE === 'server' ? 'server' : 'release';

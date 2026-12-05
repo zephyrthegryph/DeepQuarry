@@ -277,9 +277,9 @@ policy = state
 policy = state
 
 [cache.test-server-self]
-# tools/fixture_test_server.sh: origin/master's copy of the script, run when the main checkout's own copy differs (one file, rewritten each start).
+# tools/test_server.sh: origin/master's copy of the script, run when the main checkout's own copy differs (one file, rewritten each start).
 policy = files-lru
-glob = fixture_test_server.sh*
+glob = test_server.sh*
 depth = 1
 cap_mb = 1
 age_days = 30

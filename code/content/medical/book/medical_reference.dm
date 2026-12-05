@@ -3,7 +3,7 @@
 // condition, reagent and surgery prototypes through proto_of() (.../proto_cache.dm); the wiki's medical source (code/content/wiki/sources/medical.dm)
 // turns their entries into articles. Everything is built once per world (medical_book_data) and each article's body once, on first read.
 
-/obj/item/book/fixture_medical_reference
+/obj/item/book/medical_reference
 	name = "Doctor's Encyclopedia"
 	desc = "A clinical reference covering every traceable cascading condition, its presentation, and pharmacological response."
 	icon_state = "book7"
@@ -13,11 +13,11 @@
 	libcategory = "Reference"
 	special_handling = TRUE
 
-CAPABILITIES(/obj/item/book/fixture_medical_reference)
+CAPABILITIES(/obj/item/book/medical_reference)
 	op("read_reference", in_hand(), label("Read"), then(PROC_REF(read_reference)))
 
 /// Reading the book opens the station wiki on its medical index.
-/obj/item/book/fixture_medical_reference/proc/read_reference(datum/act/op/A)
+/obj/item/book/medical_reference/proc/read_reference(datum/act/op/A)
 	wiki_open(A.actor, WIKI_ID_MEDICAL_INDEX)
 	return OP_OK
 

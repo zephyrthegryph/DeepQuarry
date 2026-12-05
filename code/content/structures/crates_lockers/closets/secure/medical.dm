@@ -133,7 +133,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/medical3)
 		/obj/item/clothing/shoes/white,
 		/obj/item/reagent_containers/glass/beaker/vial,
 		/obj/item/storage/belt/medical,
-		/obj/item/book/fixture_medical_reference,
+		/obj/item/book/medical_reference,
 		/obj/item/storage/firstaid/resuscitation,
 		/obj/item/storage/firstaid/diagnostic,
 		/obj/item/personal_shield_generator/belt/medical/loaded)

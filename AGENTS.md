@@ -313,7 +313,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   manifest above lists every one, `tools/cache_prune.sh` is now a wrapper for `disk_budget.sh enforce`, and abandoned test-run directories idle for a day are
   its `test-scratch` table. Don't measure with `du`; count entries.
 - **Dead code.** `python tools/ci/dead_code_scan.py` lists procs nothing names; it is report only, and a listing is a lead. Hooks, `/mob` procs and native callbacks are reached without being named, and its exclusions say so: add a new dynamic path there, with its selftest. A compile and focused tests do not prove a deletion safe.
-- **The test-server folder is the user's.** `E:/projects/dq-wt/test-server` holds the permanent local server and the user's saved character (`data/player_saves`); agents never run, build in, edit, clean or remove it. It is started and updated only by `bash tools/fixture_test_server.sh` (`doc/rewrite/agent_workflow.md` section 29).
+- **The test-server folder is the user's.** `E:/projects/dq-wt/test-server` holds the permanent local server and the user's saved character (`data/player_saves`); agents never run, build in, edit, clean or remove it. It is started and updated only by `bash tools/test_server.sh` (`doc/rewrite/agent_workflow.md` section 29).
 - **Git safety.** Never delete `.git/index.lock` or any other lock file; another process holds
   it. Never run `git checkout` (any form), `git stash`, `git reset`, `git restore` or
   `git cherry-pick`; they discard or move other agents' work.

@@ -33,6 +33,18 @@ def _env_pattern() -> str:
 
 
 ENV = _env_pattern()
+
+
+def _env_pattern() -> str:
+    """The environment variable names of the tooling: tools/ci/env_names.txt (one per line) plus every DMB_ knob. A new variable
+    is added to that file; the names carry no common prefix, so the file is what tells them from a script's own variables."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'env_names.txt')
+    with open(path, encoding='utf-8') as fh:
+        names = sorted({ln.strip() for ln in fh if ln.strip() and not ln.startswith('#')}, key=len, reverse=True)
+    return '(?:' + '|'.join(re.escape(n) for n in names) + r'|DMB_[A-Z0-9_]*[A-Z0-9])'
+
+
+ENV = _env_pattern()
 NAME = r"(" + ENV + r")"
 READS = [
     re.compile(r"\$\{" + NAME + r"(?=[:}\-+=?#%/\[])"),

@@ -213,16 +213,16 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `TEST_DURATIONS_DIR` | `tools/build/lib/suite_runner.ts` |  | `const set = env.TEST_DURATIONS_DIR;` |
 | `TEST_POOL_EXEC` | `tools/ci/test_lane_pool.sh` |  | `if [ "${TEST_POOL_EXEC:-}" = 1 ]; then bash "$b/repo/tools/lane_pool.sh" "$@"; else ( . "$b/repo/tools/lane_po` |
 | `TEST_SECTIONS` | `tools/ci/test_lane_pool.sh` | `lease release reclaim waiter classes stu` | TEST_SECTIONS="classes stuck": run only those (profiling) |
-| `TEST_SERVER_DIR` | `tools/fixture_test_server.sh` | `E:/projects/dq-wt/test-server` | `TS="${TEST_SERVER_DIR:-E:/projects/dq-wt/test-server}"` |
+| `TEST_SERVER_DIR` | `tools/test_server.sh` | `E:/projects/dq-wt/test-server` | `TS="${TEST_SERVER_DIR:-E:/projects/dq-wt/test-server}"` |
 | `TEST_SHARDS` | `tools/build/build.ts` |  | `const env = Number(process.env.TEST_SHARDS);` |
 | `TEST_STALENESS` | `tools/build/build.ts`, `tools/build/lib/suite_runner.ts`, `tools/focused_test.sh` | `bounded` | `if [ "${TEST_STALENESS:-bounded}" = "full" ]; then` |
 | `TEST_STALENESS_FULL_EVERY` | `tools/build/lib/suite_runner.ts` |  | `const every = Number(env.TEST_STALENESS_FULL_EVERY);` |
 | `TGUI_PREVIEW_CACHE` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/fluff-cache/tgui-preview` | `const CACHE = process.env.TGUI_PREVIEW_CACHE ?? 'E:/fluff-cache/tgui-preview';` |
 | `TGUI_SPRITES` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/fluff-cache/tgui-sprites/current` | `process.env.TGUI_SPRITES ?? 'E:/fluff-cache/tgui-sprites/current';` |
 | `TOOLS_CACHE_ROOT` | `tools/build/build.ts`, `tools/build/lib/dmbc_daemons.ts`, `tools/ci/test_disk_budget.sh`, `tools/disk_budget.sh` | `E:/fluff-cache` | `CACHE="${TOOLS_CACHE_ROOT:-E:/fluff-cache}"; CACHE="${CACHE%/}"` |
-| `TS_NO_SELF_UPDATE` | `tools/fixture_test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
-| `TS_SELF` | `tools/fixture_test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
-| `TS_SELF_DIR` | `tools/fixture_test_server.sh` | `E:/fluff-cache/test-server-self` | `SELF_DIR="${TS_SELF_DIR:-E:/fluff-cache/test-server-self}"` |
+| `TS_NO_SELF_UPDATE` | `tools/test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
+| `TS_SELF` | `tools/test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
+| `TS_SELF_DIR` | `tools/test_server.sh` | `E:/fluff-cache/test-server-self` | `SELF_DIR="${TS_SELF_DIR:-E:/fluff-cache/test-server-self}"` |
 | `VERDIGRIS_CACHE` | `tools/build/lib/verdigris_cache.ts` |  | `const env = process.env.VERDIGRIS_CACHE;` |
 | `VERDIGRIS_PROFILE` | `tools/build/build.ts` |  | `!VERDIGRIS_PROVENANCE_ENFORCED && !process.env.CI && process.env.VERDIGRIS_PROFILE === 'server' ? 'server' : '` |
 | `VERDIGRIS_PROVENANCE_MODE` | `tools/build/build.ts` |  | do not do yet, so it is opt-in: VERDIGRIS_PROVENANCE_MODE=1. Off, the target behaves as before. |
