@@ -3825,6 +3825,9 @@ export const TguiTarget = new Juke.Target({
     return true;
   },
   executes: async () => {
+    // The inlined page helpers (public/helpers.min.js, ntos-error.min.css) are committed output of tgui-setup: nothing else rebuilt
+    // them, so a pinned copy drifted from helpers.js and the pages ran an old one.
+    await bun('tgui:setup');
     await bun('tgui:build');
     // Fail loudly instead of silently shipping a broken UI: if rspack returned 0 but
     // the emit is incomplete (a flaky/interrupted build), throw so the build is red

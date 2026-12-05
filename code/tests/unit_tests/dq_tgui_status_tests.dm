@@ -172,6 +172,32 @@
 	qdel(part)
 	qdel(page)
 
+/// What the column page sends for a window (`col/msg {wid, type: ready}`, handed to the window by column_route()) answers the window's
+/// current document: it marks the window answered and ends its timer, while a ready that names a document the window has left changes nothing.
+/datum/unit_test/engine/tgui_column_ready_answers_the_current_document
+/datum/unit_test/engine/tgui_column_ready_answers_the_current_document/run_engine(list/made)
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
+	var/obj/item/host = allocate(/obj/item, start)
+	var/datum/tgui_window/page = new(null, "dq-column-page")
+	page.status = TGUI_WINDOW_READY
+	var/datum/tgui_window/column_part/dq_hosted/part = new(null, "dq-column-part")
+	part.dq_host = page
+	var/datum/tgui/dq_status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
+	part.acquire_lock(ui, null)
+	part.document_id = "dq-column-part-1-1"
+	ui.arm_ping_timeout()
+	part.on_message("ready", list(), list("document_id" = "dq-column-part-0-0"))
+	TEST_ASSERT(!ui.initialized, "a ready that names a document the window has left does not answer the current one")
+	part.on_message("ready", list(), list("document_id" = part.document_id))
+	TEST_ASSERT(ui.initialized, "a ready for the current document marks the window answered")
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 + 1)
+	TEST_ASSERT_EQUAL(ui.ping_rounds, 0, "an answered window is not timed out")
+	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "nor closed")
+	qdel(ui)
+	qdel(part)
+	qdel(page)
+
 /// The stat panel and the chat are never closed by the zombie timer, a status check or a page's suspend: the timer opens them in the
 /// page again, each round later than the last, until they answer.
 /datum/unit_test/engine/tgui_core_columns_are_never_closed

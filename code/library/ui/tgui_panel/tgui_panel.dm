@@ -91,11 +91,19 @@ CAPABILITIES(/datum/tgui_panel)
 /datum/tgui_panel/proc/on_message(type, payload, href_list)
 	if(type == "col/page")
 		// The column page's own messages (window_dock.dm).
-		column_page_message(payload)
+		var/page_ok = column_page_message(payload)
+		var/page_type = islist(payload) ? tgui_client_text(payload["type"], 40) : null
+		// A page's own reports (WM-Error) are written by their handler; every other message, and every drop, is a line here.
+		if(!page_ok || page_type != "WM-Error")
+			log_tgui_lifecycle(client(), "Column page message [page_type || "none"] from document [tgui_client_text(href_list?["document_id"], 120)]: [page_ok ? "handled" : "dropped (not a message of the column page)"].", window = window, context = "column_page")
 		return TRUE
 	if(type == "col/msg")
 		// A message from one of the column page's windows (the stat panel, a docked interface): to that window (column_part.dm).
-		column_message(payload)
+		var/routed = column_message(payload)
+		var/message_type = islist(payload) ? tgui_client_text(payload["type"], 40) : null
+		// A window's acts and replies to the server's ping are the steady traffic; every other message, and every drop, is a line.
+		if(!routed || !(copytext(message_type, 1, 5) == "act/" || message_type == "ping/reply"))
+			log_tgui_lifecycle(client(), "Column window message [message_type || "none"] for [islist(payload) ? tgui_client_text(payload["wid"], 80) : "none"] from document [tgui_client_text(href_list?["document_id"], 120)]: [routed ? "handed to its window" : "dropped (no such column window of this client, or a malformed message)"].", window = window, context = "column_page")
 		return TRUE
 	if(type == "ready")
 		broken = FALSE

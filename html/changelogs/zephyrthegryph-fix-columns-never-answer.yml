@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Messages a page sends to the game in one go (its startup reports, the stat panel and chat replying to a burst from the server) now leave one at a time instead of replacing each other"
+  - bugfix: "The pages' inlined helpers are rebuilt with the TGUI build, so lifecycle reports from pages reach tgui.log"
+  - code_imp: "tgui.log now records every column page and column window message the server receives, and why one is dropped"

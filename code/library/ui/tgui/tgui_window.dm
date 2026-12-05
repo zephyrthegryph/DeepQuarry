@@ -664,7 +664,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	// Mark window as ready since we received this message from somewhere (a page's early lifecycle line says only how far it got)
 	if(!(type == "log" && href_list["ns"] == "lifecycle"))
 		became_ready()
-	if(type == "ready" && !client().tgui_chunk_warm_started)
+	if(type == "ready" && client() && !client().tgui_chunk_warm_started)
 		var/chunk_base_url = asset_generation()?.get_chunk_base_url()
 		if((findtext(chunk_base_url, "http://") == 1 || findtext(chunk_base_url, "https://") == 1) && length(asset_generation()?.chunk_files))
 			client().tgui_chunk_warm_started = TRUE

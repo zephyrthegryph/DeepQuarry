@@ -791,9 +791,7 @@ const Group = memo(function Group(
           {ghost && <div className="column-body__ghost">{ghost}</div>}
           <div
             className={`column-grip${fill ? ' column-grip--fill' : ''}`}
-            onPointerDown={(event) =>
-              startResize(event, host, group.id, below)
-            }
+            onPointerDown={(event) => startResize(event, host, group.id, below)}
           />
         </div>
       )}

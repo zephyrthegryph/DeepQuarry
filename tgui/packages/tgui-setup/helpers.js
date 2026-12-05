@@ -135,6 +135,42 @@
     return value;
   };
 
+  // A `byond://` call is a navigation. Navigations started in the same task replace one another (only the last
+  // one survives), so a page that sends several messages in one go (its startup reports, the replies to a burst of
+  // server messages) lost all but one, or all of them when a winget/winset came last. Calls therefore leave one per
+  // task: the first at once, the others MIN_CALL_GAP_MS after the one before, in the order they were made.
+  const MIN_CALL_GAP_MS = 4;
+  const pendingNavigations = [];
+  let lastNavigationAt = -MIN_CALL_GAP_MS;
+  let navigationTimer = null;
+  const clockNow = function () {
+    return window.performance ? performance.now() : Date.now();
+  };
+  // The one place the page navigates to BYOND (replaceable: a test records what would be sent).
+  Byond.navigate = function (href) {
+    location.href = href;
+  };
+  const drainNavigations = function () {
+    navigationTimer = null;
+    const wait = lastNavigationAt + MIN_CALL_GAP_MS - clockNow();
+    if (wait > 0) {
+      navigationTimer = setTimeout(drainNavigations, wait);
+      return;
+    }
+    const href = pendingNavigations.shift();
+    lastNavigationAt = clockNow();
+    Byond.navigate(href);
+    if (pendingNavigations.length) {
+      navigationTimer = setTimeout(drainNavigations, MIN_CALL_GAP_MS);
+    }
+  };
+  const paceNavigation = function (href) {
+    pendingNavigations.push(href);
+    if (navigationTimer === null) {
+      drainNavigations();
+    }
+  };
+
   // Makes a BYOND call.
   // See: https://secure.byond.com/docs/ref/skinparams.html
   Byond.call = function (path, params) {
@@ -168,7 +204,7 @@
 
     // Perform a standard call via location.href
     if (url.length < 2048) {
-      location.href = `byond://${url}`;
+      paceNavigation(`byond://${url}`);
       return;
     }
     // Send an HTTP request to DreamSeeker's HTTP server.
