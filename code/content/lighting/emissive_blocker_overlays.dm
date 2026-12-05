@@ -15,7 +15,7 @@
 			render_target = ref(src)
 			rel_set(src, nameof(/atom/movable::em_block), new /atom/movable/emissive_blocker(null, src))
 			if(ismob(src))
-				em_block.set_layer(EMISSIVE_MOB_LAYER) // a mob's blocker sorts over every floor object's, whatever plane they are on
+				em_block.set_layer(EMISSIVE_MOB_BLOCKER_LAYER) // over every floor object's blocker whatever plane they are on, but under the mob's own glows (EMISSIVE_MOB_LAYER)
 			add_overlay(list(em_block), TRUE)
 			observe(em_block, /datum/notice/qdeleting, src, then(PROC_REF(emblocker_gc)))
 	else
