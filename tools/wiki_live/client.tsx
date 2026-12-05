@@ -548,7 +548,7 @@ const App = (props: { meta: Meta }) => {
 const mount = document.getElementById('root') as HTMLElement;
 loadMeta()
   .then((meta) => {
-    mount.className = 'theme-dq wikiPage';
+    mount.className = 'theme wikiPage';
     createRoot(mount).render(<App meta={meta} />);
   })
   .catch((e) => {

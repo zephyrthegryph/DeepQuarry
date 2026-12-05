@@ -550,7 +550,7 @@
 #include "fields_tasks_tests.dm"
 #include "color_glow.dm"
 #include "dx_ui_validators_tests.dm"
-#include "dq_wiki_dump.dm"
+#include "wiki_dump.dm"
 #include "key_tests.dm"
 #include "admin_dead_topic_tests.dm"
 #include "ref_text_admin_tests.dm"

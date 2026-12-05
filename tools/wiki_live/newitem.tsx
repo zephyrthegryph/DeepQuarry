@@ -152,7 +152,7 @@ export function NewItem(props: {
           <div>
             This adds to <code>{review.file}</code>
             {review.newFile
-              ? ' (a new file; deepquarry.dme is regenerated)'
+              ? ' (a new file; fluffstation.dme is regenerated)'
               : ''}
             :
           </div>

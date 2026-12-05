@@ -141,14 +141,14 @@ export function createFolder(
   return { ok: true, file: README_FILE, code, newFile: false, key: folder };
 }
 
-/** Regenerates deepquarry.dme from the files on disk (a new .dm file has to be in it). Returns a note on what happened. */
+/** Regenerates fluffstation.dme from the files on disk (a new .dm file has to be in it). Returns a note on what happened. */
 export function regenerateManifest(root: string): string {
   const script = join(root, 'tools/build/gen_dme.py');
   if (!existsSync(script)) return 'tools/build/gen_dme.py not found';
   for (const py of ['python3', 'python']) {
     try {
       const p = Bun.spawnSync([py, script], { cwd: root });
-      if (p.exitCode === 0) return 'deepquarry.dme regenerated';
+      if (p.exitCode === 0) return 'fluffstation.dme regenerated';
     } catch {
       // try the next interpreter
     }

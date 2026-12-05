@@ -34,7 +34,7 @@ import {
   parseInline as parseMarkup,
   WIKI_DIALECT,
 } from 'tgui/components/RichEditor/inline';
-import { Tabs } from 'tgui/dq';
+import { Tabs } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import {
   Box,

@@ -80,8 +80,8 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 			continue
 		var/list/entry = medical[id]
 		var/path
-		if(entry && (dq_reagent_category_table()[id] || length(R.treatment_tags) || length(entry["cures"])))
-			path = "Departments/Medical/Drugs/[dq_reagent_category_table()[id] || "Other"]"
+		if(entry && (reagent_category_table()[id] || length(R.treatment_tags) || length(entry["cures"])))
+			path = "Departments/Medical/Drugs/[reagent_category_table()[id] || "Other"]"
 		else
 			path = "Departments/Medical/Chemistry/Reagents/[wiki_reagent_family(R)]"
 		wiki_set_swatch(wiki_add(index, wiki_chem_id(id), R.name, path, null, null, GLOBAL_PROC_REF(wiki_reagent_body), id), R.color)

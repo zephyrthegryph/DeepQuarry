@@ -64,9 +64,9 @@
 			readme_generated[path] = list("id" = ids[1], "proc" = tail["proc"], "file" = tail["file"])
 	return list("sources" = sources, "readme_sources" = readme_sources, "readme_generated" = readme_generated)
 
-/datum/unit_test/dq_wiki_dump
+/datum/unit_test/wiki_dump
 
-/datum/unit_test/dq_wiki_dump/Run()
+/datum/unit_test/wiki_dump/Run()
 	var/list/rows = GLOBAL_TABLE_GET(wiki_index_rows_table)
 	var/list/index = wiki_index()
 	TEST_ASSERT(length(rows) && length(rows) + length(GLOBAL_TABLE_GET(wiki_readme_of_table)) - length(GLOB.wiki_readme_aliases) == length(index), "the window's index lists every article that is not a folder's generated README")
@@ -115,9 +115,9 @@
 
 /// The dump says where every page and folder README is written: an authored page names its file and type, a generated page its body proc and
 /// file, a folder its key in readmes.dm.
-/datum/unit_test/dq_wiki_dump_sources
+/datum/unit_test/wiki_dump_sources
 
-/datum/unit_test/dq_wiki_dump_sources/Run()
+/datum/unit_test/wiki_dump_sources/Run()
 	var/list/info = wiki_dump_sources()
 	var/list/sources = info["sources"]
 	TEST_ASSERT_EQUAL(length(sources), length(wiki_index()), "every article has a source")

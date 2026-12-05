@@ -289,7 +289,7 @@ GLOBAL_LIST_INIT(wiki_catalogue_departments, list(
 	/obj/item/slow_sizegun = "Civilian/Recreation",
 	/obj/item/antag_spawner = "Research/Bluespace",
 	/obj/item/broken_device = "Research/Robotics",
-	/obj/item/dq_spawn_probe = "Research/Machine parts",
+	/obj/item/spawn_probe = "Research/Machine parts",
 	/obj/item/pressurelock = "Engineering/Construction",
 	/obj/item/glasses_kit = "Medical/Diagnostics",
 	/obj/item/kit = "Civilian/Decor",

@@ -46,7 +46,7 @@ CAPABILITIES(/datum/station_wiki)
 	return wiki_window_data(reader_article(A.actor))
 
 /// What the window is sent for a reader on article `id` ("" is the home, which has no article): the one serializer for the window and for the
-/// static dump (dq_wiki_dump.dm), so a dumped page is exactly what a reader would be sent.
+/// static dump (wiki_dump.dm), so a dumped page is exactly what a reader would be sent.
 /proc/wiki_window_data(id)
 	if(!id)
 		return list("requested" = "", "article" = null)

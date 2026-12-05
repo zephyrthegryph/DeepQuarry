@@ -104,7 +104,7 @@ export const pageHtml = () => `<!doctype html>
 <link rel="stylesheet" href="app.css">
 <style>${readFileSync(join(import.meta.dirname, 'page.css'), 'utf8')}</style></head><body>
 <script>window.Byond={windowId:"wiki",documentId:"wiki",storageCdn:null,crumbs:[],crumb:null,TRIDENT:null,BLINK:1,sendMessage(){},winset(){},winget(){return Promise.resolve({})},subscribeTo(){return function(){}},topic(){},call(){},iconRefMap:{},mousePosition:{x:0,y:0},sendMessageThen(){}};</script>
-<div id="root" class="theme-dq"></div>
+<div id="root" class="theme"></div>
 <script type="module" src="app.js"></script>
 </body></html>
 `;

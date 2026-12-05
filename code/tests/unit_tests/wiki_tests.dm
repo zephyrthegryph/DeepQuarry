@@ -21,7 +21,7 @@
 
 /// Every link in every article and every folder README (links blocks and inline [[id]] links, tabs included) names an article that exists, or
 /// an id that opens a folder (a README alias or a generated tail).
-/datum/unit_test/dq_wiki_links_resolve
+/datum/unit_test/wiki_links_resolve
 
 /datum/unit_test/wiki_links_resolve/Run()
 	var/list/index = wiki_index()
@@ -145,7 +145,7 @@
 
 /// Every catalogued item and machine has a description of its own (its design's or its type's), and is filed in a department's or the game's
 /// catalogue.
-/datum/unit_test/dq_wiki_catalogue_described
+/datum/unit_test/wiki_catalogue_described
 
 /datum/unit_test/wiki_catalogue_described/Run()
 	var/list/index = wiki_index()
@@ -205,7 +205,7 @@
 	TEST_ASSERT(!verb_panel_listed(/client/verb/open_station_wiki), "the verb is not listed in the stat panel a second time")
 
 /// Every folder in the index (and the root) has a README, and the top-level folders have text of their own, not a template's.
-/datum/unit_test/dq_wiki_every_folder_has_readme
+/datum/unit_test/wiki_every_folder_has_readme
 
 /datum/unit_test/wiki_every_folder_has_readme/Run()
 	var/list/folders = wiki_folder_paths()
@@ -229,7 +229,7 @@
 /// A template fills in the folder's name, and an exact README wins over a template.
 /datum/unit_test/wiki_readme_resolution
 
-/datum/unit_test/dq_wiki_readme_resolution/Run()
+/datum/unit_test/wiki_readme_resolution/Run()
 	TEST_ASSERT_EQUAL(wiki_folder_readme("Departments/Medical/Drugs/Analgesics"), "Medicines filed as Analgesics: dose, effect and warnings.", "a template fills in the folder name")
 	TEST_ASSERT_EQUAL(wiki_folder_readme("Departments/Medical/Drugs"), GLOB.wiki_folder_readmes["Departments/Medical/Drugs"], "an exact README wins")
 	TEST_ASSERT(length(wiki_folder_readme("Departments/Security/Jobs")), "a department wildcard covers the jobs folder")
@@ -237,9 +237,9 @@
 
 /// The wiki's home is the root folder's README: a reader on no article is sent no article, the root README is among the sent READMEs,
 /// written as markup like an article body, and there is no separate welcome article.
-/datum/unit_test/dq_wiki_home_is_root_readme
+/datum/unit_test/wiki_home_is_root_readme
 
-/datum/unit_test/dq_wiki_home_is_root_readme/Run()
+/datum/unit_test/wiki_home_is_root_readme/Run()
 	var/list/sent = GLOBAL_TABLE_GET(wiki_readmes_table)
 	var/list/root = sent[""]
 	TEST_ASSERT(length(root), "the root folder has a README for the home page")
@@ -258,9 +258,9 @@
 	TEST_ASSERT(!length(dead), "the root README links only to pages that exist: [english_list(dead)]")
 
 /// Nothing is left Uncategorised: every article is filed in a real folder, and the catalogue's last-resort groups hold next to nothing.
-/datum/unit_test/dq_wiki_nothing_uncategorised
+/datum/unit_test/wiki_nothing_uncategorised
 
-/datum/unit_test/dq_wiki_nothing_uncategorised/Run()
+/datum/unit_test/wiki_nothing_uncategorised/Run()
 	var/list/index = wiki_index()
 	var/list/lost = list()
 	var/list/fallback = list()
@@ -285,9 +285,9 @@
 
 /// A folder's overview article is declared its README (`readme_of`), not guessed: every article whose title names a folder beside it, every
 /// department's page and every index page declares the folder it is the README of, and that folder exists.
-/datum/unit_test/dq_wiki_readme_pairs_declared
+/datum/unit_test/wiki_readme_pairs_declared
 
-/datum/unit_test/dq_wiki_readme_pairs_declared/Run()
+/datum/unit_test/wiki_readme_pairs_declared/Run()
 	var/list/index = wiki_index()
 	var/list/folders = wiki_folder_paths()
 	var/list/undeclared = list()
@@ -344,9 +344,9 @@
 
 /// A note (GLOB.wiki_notes) is shown after any page's body under a "Notes" heading, generated pages included, and never written into the
 /// cached body.
-/datum/unit_test/dq_wiki_notes_appended
+/datum/unit_test/wiki_notes_appended
 
-/datum/unit_test/dq_wiki_notes_appended/Run()
+/datum/unit_test/wiki_notes_appended/Run()
 	var/list/index = wiki_index()
 	var/id = "guide/medical/triage"
 	var/generated = WIKI_ID_PURITY
@@ -370,9 +370,9 @@
 
 /// The markup forms beyond paragraphs, headings, lists and notes parse to the blocks the editor's TypeScript twin
 /// (tgui/packages/tgui/components/RichEditor/blocks.ts, wikiBlocks) produces: callout tones, fact rows, tables and the rule.
-/datum/unit_test/dq_wiki_markup_forms
+/datum/unit_test/wiki_markup_forms
 
-/datum/unit_test/dq_wiki_markup_forms/Run()
+/datum/unit_test/wiki_markup_forms/Run()
 	var/list/blocks = wiki_markup_blocks("> plain\n> \[!tip] a tip\n> \[!warning] careful\n> \[!danger] no\n> \[!info] fyi")
 	TEST_ASSERT_EQUAL(length(blocks), 5, "each callout line is a note block")
 	var/list/tones = list("label", "good", "average", "bad", "label")
@@ -419,9 +419,9 @@
 
 /// Game/ is out-of-character player help and nothing else: every article filed under it is a written Game page (controls, the interface or chat),
 /// the folder tree is exactly those three, and the department content that used to sit there is filed under its department.
-/datum/unit_test/dq_wiki_game_is_ooc_only
+/datum/unit_test/wiki_game_is_ooc_only
 
-/datum/unit_test/dq_wiki_game_is_ooc_only/Run()
+/datum/unit_test/wiki_game_is_ooc_only/Run()
 	var/list/index = wiki_index()
 	var/list/folders = list()
 	var/count = 0
@@ -448,9 +448,9 @@
 
 /// The Game pages are written by hand, so this is what keeps them true: every default key of every non-admin keybinding, every escape menu button,
 /// every radio key and every text marker the game has is named on its page. A key, button or prefix added or changed without its page fails here.
-/datum/unit_test/dq_wiki_game_pages_name_the_game
+/datum/unit_test/wiki_game_pages_name_the_game
 
-/datum/unit_test/dq_wiki_game_pages_name_the_game/Run()
+/datum/unit_test/wiki_game_pages_name_the_game/Run()
 	var/list/index = wiki_index()
 	var/list/missing = list()
 	var/list/page_text = list()
@@ -501,9 +501,9 @@
 
 /// The chemist works for medical in the job data, so chemistry is filed under Medical; gases under atmospherics and materials under
 /// engineering (the catalogue files every material stack there too).
-/datum/unit_test/dq_wiki_reference_filed_by_department
+/datum/unit_test/wiki_reference_filed_by_department
 
-/datum/unit_test/dq_wiki_reference_filed_by_department/Run()
+/datum/unit_test/wiki_reference_filed_by_department/Run()
 	var/owner
 	for(var/datum/department/D as anything in SSjob.get_all_department_datums())
 		if(D.primary_jobs?[JOB_CHEMIST])
@@ -526,9 +526,9 @@
 
 /// A folder with a README entry exists in the index tree even when nothing is filed in it: it is a folder path, it has a README the window gets,
 /// and the window is told it is empty so the listing shows it. A department wildcard is not a folder.
-/datum/unit_test/dq_wiki_readme_only_folders
+/datum/unit_test/wiki_readme_only_folders
 
-/datum/unit_test/dq_wiki_readme_only_folders/Run()
+/datum/unit_test/wiki_readme_only_folders/Run()
 	var/folder = "Departments/Medical/Triage drill/Practice"
 	TEST_ASSERT(isnull(wiki_folder_paths()[folder]), "the test folder does not exist yet")
 	GLOB.wiki_folder_readmes[folder] = "A folder somebody just made."
@@ -558,9 +558,9 @@
 
 /// The lore is written text, not generated from the codex: every lore page is a written /datum/wiki_page (so the editor can save it), every
 /// chapter's own text is a folder README in readmes.dm, and the old chapter ids stay as aliases of their folders.
-/datum/unit_test/dq_wiki_lore_is_written
+/datum/unit_test/wiki_lore_is_written
 
-/datum/unit_test/dq_wiki_lore_is_written/Run()
+/datum/unit_test/wiki_lore_is_written/Run()
 	var/list/index = wiki_index()
 	var/pages = 0
 	for(var/id in index)
