@@ -17,8 +17,9 @@ type ContentProps = {
 };
 
 /**
- * One menu button: the icon in a slot of fixed width and the label after it, the pair centred in the button and both on the one
- * line, so every row's icon sits at the same offset whatever its glyph's own width and the labels do not wander.
+ * One menu button, every one the full width of the column: the icon in a slot of fixed width with the glyph centred in it, then the label
+ * from the slot's edge, left-aligned, so every label starts at the same x. Icon and label are one flex row (EscapeMenu.scss), so they
+ * share a centre line; the button's own icon prop is not used, as it sits inline at the glyph's own width.
  */
 export function MenuButton(props: {
   icon: string;
@@ -31,30 +32,16 @@ export function MenuButton(props: {
   return (
     <Button
       fluid
+      className="EscapeMenu__button"
       color={color}
       fontSize={fontSize}
-      textAlign="center"
+      textAlign="left"
       onClick={onClick}
     >
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1.6,
-        }}
-      >
-        <span
-          style={{
-            display: 'inline-block',
-            width: '1.5em',
-            textAlign: 'center',
-          }}
-        >
-          <Icon name={icon} />
-        </span>
-        <span style={{ marginLeft: '0.4em' }}>{label}</span>
+      <span className="EscapeMenu__icon">
+        <Icon name={icon} />
       </span>
+      <span className="EscapeMenu__label">{label}</span>
     </Button>
   );
 }

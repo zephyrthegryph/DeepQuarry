@@ -68,18 +68,26 @@ describe('EscapeMenu', () => {
     ]);
   });
 
-  it('every button lays out the same: an icon in a fixed-width slot, then the label, centred as one group', () => {
+  it('every button lays out the same: full width, an icon in one fixed slot, then the label left-aligned', () => {
     const { container } = renderMenu();
     const buttons = container.querySelectorAll('.Button');
     expect(buttons.length).toBe(
       fixture.sections.reduce((n, s) => n + s.buttons.length, 0) + 2,
     );
     for (const button of buttons) {
-      const group = button.querySelector('span') as HTMLElement;
-      expect(group.style.justifyContent).toBe('center');
-      const slot = group.children[0] as HTMLElement;
-      expect(slot.style.width).toBe('1.5em');
-      expect(slot.children.length).toBe(1);
+      expect(button.classList.contains('Button--fluid')).toBe(true);
+      expect(button.classList.contains('EscapeMenu__button')).toBe(true);
+      // The library's own icon is not used: it would sit inline at the glyph's width.
+      expect(button.classList.contains('Button--hasIcon')).toBe(false);
+      expect((button as HTMLElement).style.textAlign).toBe('left');
+      const content = button.querySelector('.Button__content') as HTMLElement;
+      expect(content.children.length).toBe(2);
+      const [slot, label] = Array.from(content.children);
+      expect(slot.className).toBe('EscapeMenu__icon');
+      expect(slot.querySelectorAll('.Icon').length).toBe(1);
+      expect(slot.textContent).toBe('');
+      expect(label.className).toBe('EscapeMenu__label');
+      expect(label.textContent?.length).toBeGreaterThan(0);
     }
   });
 });
