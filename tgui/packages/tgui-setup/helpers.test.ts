@@ -95,3 +95,65 @@ describe('the inlined copy', () => {
     expect(minified).toContain('navigate');
   });
 });
+
+describe('held sync assets', () => {
+  // happy-dom drops a script whose fetch fails, so record the insertions instead of querying the body.
+  let inserted: string[] = [];
+  const scripts = () => inserted;
+  const reset = () => {
+    document.body.innerHTML = '<div id="x"></div>';
+    inserted = [];
+    const real = Object.getPrototypeOf(document.body).insertBefore;
+    (document.body as any).insertBefore = function (node: any, ref: any) {
+      if (node.src) inserted.push(node.src);
+      return real.call(this, node, ref);
+    };
+  };
+  const loading = () =>
+    Object.defineProperty(document, 'readyState', {
+      value: 'loading',
+      configurable: true,
+    });
+  const loaded = () => delete (document as any).readyState;
+  it('are injected in order, once, when the page calls releaseHeldAssets and DOMContentLoaded never comes', () => {
+    reset();
+    loading();
+    try {
+      w.Byond.loadJs('http://127.0.0.1/held-a.js', true);
+      w.Byond.loadJs('http://127.0.0.1/held-b.js', true);
+      expect(scripts().filter((u) => u.includes('held-'))).toEqual([]);
+      w.Byond.releaseHeldAssets('body-end');
+      w.Byond.releaseHeldAssets('body-end');
+      const got = scripts().filter((u) => u.includes('held-'));
+      expect(got.length).toBe(2);
+      expect(got[0]).toContain('held-a.js');
+      expect(got[1]).toContain('held-b.js');
+    } finally {
+      loaded();
+    }
+  });
+  it('are injected by the timeout fallback when nothing else releases them', async () => {
+    reset();
+    // A fresh copy of the helpers: the release is once per page.
+    new Function(source)();
+    loading();
+    try {
+      w.Byond.loadJs('http://127.0.0.1/held-c.js', true);
+      expect(scripts().some((u) => u.includes('held-c.js'))).toBe(false);
+      await wait(1800);
+      expect(scripts().some((u) => u.includes('held-c.js'))).toBe(true);
+    } finally {
+      loaded();
+    }
+  });
+  it('go straight in once the release has happened', () => {
+    reset();
+    loading();
+    try {
+      w.Byond.loadJs('http://127.0.0.1/held-d.js', true);
+      expect(scripts().some((u) => u.includes('held-d.js'))).toBe(true);
+    } finally {
+      loaded();
+    }
+  });
+});

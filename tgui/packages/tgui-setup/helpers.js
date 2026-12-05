@@ -379,6 +379,57 @@
     ref.parentNode.insertBefore(node, ref.nextSibling);
   };
 
+  // Sync assets asked for while the document is still parsing wait here, in the order asked for.
+  // DOMContentLoaded is not reliable in the 516 WebView2 (a byond:// navigation made while parsing
+  // can abort the document before it fires), so the release has several triggers and runs once:
+  // DOMContentLoaded, readystatechange, #react-root having been parsed (polled), an explicit call
+  // from the end of the page body, and a timeout.
+  const HELD_POLL_MS = 50;
+  const HELD_TIMEOUT_MS = 1500;
+  const heldNodes = [];
+  let heldReleased = false;
+  let heldArmed = false;
+  Byond.releaseHeldAssets = function (reason) {
+    if (heldReleased) {
+      return;
+    }
+    heldReleased = true;
+    Byond.crumb('assets-released', reason + ' n=' + heldNodes.length);
+    while (heldNodes.length) {
+      injectNode(heldNodes.shift());
+    }
+  };
+  const armHeldRelease = function () {
+    if (heldArmed) {
+      return;
+    }
+    heldArmed = true;
+    const started = Date.now();
+    document.addEventListener('DOMContentLoaded', function () {
+      Byond.releaseHeldAssets('dom-content-loaded');
+    });
+    document.addEventListener('readystatechange', function () {
+      if (document.readyState !== 'loading') {
+        Byond.releaseHeldAssets('readystatechange');
+      }
+    });
+    const poll = function () {
+      if (heldReleased) {
+        return;
+      }
+      if (document.getElementById('react-root')) {
+        Byond.releaseHeldAssets('react-root');
+        return;
+      }
+      if (Date.now() - started >= HELD_TIMEOUT_MS) {
+        Byond.releaseHeldAssets('timeout');
+        return;
+      }
+      setTimeout(poll, HELD_POLL_MS);
+    };
+    setTimeout(poll, HELD_POLL_MS);
+  };
+
   const loadAsset = function (options) {
     const url = options.url;
     const type = options.type;
@@ -428,11 +479,10 @@
       // root element, so the bundle found no #react-root and mounted nothing. A sync asset
       // waits for the parsed document, and the sync ones still run in the order they were
       // asked for.
-      if (sync && document.readyState === 'loading') {
+      if (sync && !heldReleased && document.readyState === 'loading') {
         Byond.crumb('asset-held', url.slice(-40));
-        document.addEventListener('DOMContentLoaded', function () {
-          injectNode(node);
-        });
+        heldNodes.push(node);
+        armHeldRelease();
         return;
       }
       injectNode(node);

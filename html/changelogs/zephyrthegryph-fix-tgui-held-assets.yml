@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "tgui windows, the lobby and the panels no longer stay blank when the page never reports DOMContentLoaded; held bundles are released at the end of the body"
