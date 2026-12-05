@@ -916,7 +916,11 @@ export const StationWikiContent = (props: {
             <Stack.Item grow basis={0} minWidth={0}>
               <Breadcrumb path={here} openSection={openSection} />
             </Stack.Item>
-            <Stack.Item basis="16em" onKeyDown={onSearchKey}>
+            <Stack.Item
+              basis="30%"
+              minWidth="9em"
+              onKeyDown={onSearchKey}
+            >
               <Input
                 fluid
                 placeholder="Search every file..."

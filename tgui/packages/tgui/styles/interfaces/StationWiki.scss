@@ -38,7 +38,8 @@ $tones: (
   }
 
   &__body {
-    max-width: 62em;
+    width: 100%;
+    min-width: 0;
 
     // A folder or a file: its README or article on top, the folder's listing docked to the bottom of the pane. A page taller
     // than the pane scrolls under the listing, which stays in view.
@@ -192,6 +193,7 @@ $tones: (
   &__facts,
   &__table {
     border-collapse: collapse;
+    max-width: 100%;
     margin: 0 0 var(--space-m);
 
     th,
@@ -206,6 +208,10 @@ $tones: (
       color: var(--color-label);
       font-weight: normal;
     }
+  }
+
+  &__table {
+    width: 100%;
   }
 
   &__table th {
@@ -270,7 +276,9 @@ $tones: (
 
   &__infobox {
     float: right;
-    width: 16em;
+    box-sizing: border-box;
+    width: clamp(12em, 32%, 24em);
+    max-width: 100%;
     margin: 0 0 var(--space-m) var(--space-l);
     padding: var(--space-m);
     border: var(--border-thickness-tiny) solid var(--color-border);

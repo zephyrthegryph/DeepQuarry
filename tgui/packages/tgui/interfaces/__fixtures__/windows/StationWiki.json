@@ -72,12 +72,42 @@
 			"Medical/Surgery/Head",
 			"Opening the skull to reach the brain"
 		],
-		["chem/alkysine", "Alkysine", "Medical/Drugs/Neurological", ""],
-		["chem/bicaridine", "Bicaridine", "Medical/Drugs/Trauma", ""],
-		["chem/tramadol", "Tramadol", "Medical/Drugs/Painkillers", ""],
-		["chem/inaprovaline", "Inaprovaline", "Medical/Drugs/Cardiac", ""],
-		["chem/water", "Water", "Chemistry/Reagents/Basic", ""],
-		["chem/carbon", "Carbon", "Chemistry/Reagents/Elements", ""],
+		[
+			"chem/alkysine",
+			"Alkysine",
+			"Medical/Drugs/Neurological",
+			""
+		],
+		[
+			"chem/bicaridine",
+			"Bicaridine",
+			"Medical/Drugs/Trauma",
+			""
+		],
+		[
+			"chem/tramadol",
+			"Tramadol",
+			"Medical/Drugs/Painkillers",
+			""
+		],
+		[
+			"chem/inaprovaline",
+			"Inaprovaline",
+			"Medical/Drugs/Cardiac",
+			""
+		],
+		[
+			"chem/water",
+			"Water",
+			"Chemistry/Reagents/Basic",
+			""
+		],
+		[
+			"chem/carbon",
+			"Carbon",
+			"Chemistry/Reagents/Elements",
+			""
+		],
 		[
 			"chem/purity",
 			"Purity and contaminants",
@@ -114,8 +144,18 @@
 			"Medical/Catalogue/Field treatment",
 			""
 		],
-		["cat/item/weldingtool", "Welding tool", "Engineering/Catalogue/Tools", ""],
-		["cat/item/multitool", "Multitool", "Engineering/Catalogue/Tools", ""],
+		[
+			"cat/item/weldingtool",
+			"Welding tool",
+			"Engineering/Catalogue/Tools",
+			""
+		],
+		[
+			"cat/item/multitool",
+			"Multitool",
+			"Engineering/Catalogue/Tools",
+			""
+		],
 		[
 			"cat/item/cell/high",
 			"High-capacity power cell",
@@ -202,6 +242,10 @@
 		"Medical/Conditions": "What can go wrong with a body, by system. Each file lists causes, signs, tests and treatments.",
 		"Medical/Conditions/Neurological": "Conditions of the body filed under Neurological: causes, signs, tests and treatments."
 	},
+	"readme_of": {
+		"med/index": "Departments/Medical"
+	},
+	"empty_folders": [],
 	"article": {
 		"id": "med/cond/concussion",
 		"title": "Concussion",
@@ -215,11 +259,26 @@
 			{
 				"k": "kv",
 				"rows": [
-					["Severity", "Mild to severe"],
-					["Course", "Self-resolving when mild"],
-					["Organ", "Brain"],
-					["Caused by", "Blunt trauma to the head, falls, explosions"],
-					["Scanner", "\"Neurological irregularity\""]
+					[
+						"Severity",
+						"Mild to severe"
+					],
+					[
+						"Course",
+						"Self-resolving when mild"
+					],
+					[
+						"Organ",
+						"Brain"
+					],
+					[
+						"Caused by",
+						"Blunt trauma to the head, falls, explosions"
+					],
+					[
+						"Scanner",
+						"\"Neurological irregularity\""
+					]
 				]
 			},
 			{
@@ -310,11 +369,27 @@
 			},
 			{
 				"k": "table",
-				"head": ["Severity", "Time to clear", "Treatment"],
+				"head": [
+					"Severity",
+					"Time to clear",
+					"Treatment"
+				],
 				"rows": [
-					["Mild", "2 minutes", "Rest"],
-					["Moderate", "5 minutes", "[[chem/alkysine]]"],
-					["Severe", "Never on its own", "[[med/surg/craniotomy]]"]
+					[
+						"Mild",
+						"2 minutes",
+						"Rest"
+					],
+					[
+						"Moderate",
+						"5 minutes",
+						"[[chem/alkysine]]"
+					],
+					[
+						"Severe",
+						"Never on its own",
+						"[[med/surg/craniotomy]]"
+					]
 				]
 			}
 		]
