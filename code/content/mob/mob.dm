@@ -460,47 +460,52 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		return
 	abandon_mob_finish(A.answer.value == "Quit Round")
 
+/// Quits the round for this mob's mind: its objectives end, resleeving is given up, its job is freed and its records and manifest entry go. One
+/// action for the ghost's Quit This Round and for the lobby return.
+/mob/proc/quit_round_release()
+	if(!mind)
+		return
+	//Update any existing objectives involving this mob.
+	for(var/datum/objective/O in REGISTRY_MEMBERS(REGISTRY_OBJECTIVES))
+		if(O.target == mind)
+			if(O.owner && O.owner.current)
+				to_chat(O.owner.current,span_warning("You get the feeling your target is no longer within your reach..."))
+			spent(O)
+
+	//Resleeving cleanup
+	SStranscore.leave_round(src)
+
+	//Job slot cleanup
+	SSjob.free_role(mind.assigned_role)
+
+	//Their objectives cleanup
+	if(length(mind.objectives))
+		// each dying objective leaves mind.objectives on its own (works for the OWN or pair declaration)
+		for(var/datum/objective/O as anything in mind.objectives.Copy())
+			spent(O)
+		mind.set_special_role(null)
+
+	//Cut the PDA manifest (ugh)
+	if(GLOB.PDA_Manifest.len)
+		GLOB.PDA_Manifest.Cut()
+	for(var/datum/data/record/R in GLOB.data_core.medical)
+		if((R.fields["name"] == real_name))
+			spent(R)
+	for(var/datum/data/record/T in GLOB.data_core.security)
+		if((T.fields["name"] == real_name))
+			spent(T)
+	for(var/datum/data/record/G in GLOB.data_core.general)
+		if((G.fields["name"] == real_name))
+			spent(G)
+
+	//This removes them from being 'active' list on join screen
+	mind.set_assigned_role(null)
+	to_chat(src,span_notice("Your job has been free'd up, and you can rejoin as another character or quit. Thanks for properly quitting round, it helps the server!"))
+
 /// Leaves the body for the lobby; `quit_round` also frees the job and removes the records.
 /mob/proc/abandon_mob_finish(quit_round)
 	if(quit_round && mind)
-		//Update any existing objectives involving this mob.
-		for(var/datum/objective/O in REGISTRY_MEMBERS(REGISTRY_OBJECTIVES))
-			if(O.target == mind)
-				if(O.owner && O.owner.current)
-					to_chat(O.owner.current,span_warning("You get the feeling your target is no longer within your reach..."))
-				spent(O)
-
-		//Resleeving cleanup
-		if(mind)
-			SStranscore.leave_round(src)
-
-		//Job slot cleanup
-		var/job = mind.assigned_role
-		SSjob.free_role(job)
-
-		//Their objectives cleanup
-		if(length(mind.objectives))
-			// each dying objective leaves mind.objectives on its own (works for the OWN or pair declaration)
-			for(var/datum/objective/O as anything in mind.objectives.Copy())
-				spent(O)
-			mind.special_role = null
-
-		//Cut the PDA manifest (ugh)
-		if(GLOB.PDA_Manifest.len)
-			GLOB.PDA_Manifest.Cut()
-		for(var/datum/data/record/R in GLOB.data_core.medical)
-			if((R.fields["name"] == real_name))
-				spent(R)
-		for(var/datum/data/record/T in GLOB.data_core.security)
-			if((T.fields["name"] == real_name))
-				spent(T)
-		for(var/datum/data/record/G in GLOB.data_core.general)
-			if((G.fields["name"] == real_name))
-				spent(G)
-
-		//This removes them from being 'active' list on join screen
-		mind.assigned_role = null
-		to_chat(src,span_notice("Your job has been free'd up, and you can rejoin as another character or quit. Thanks for properly quitting round, it helps the server!"))
+		quit_round_release()
 
 	// Beyond this point, you're going to respawn
 

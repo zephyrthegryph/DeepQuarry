@@ -1,7 +1,8 @@
 // The escape menu: what the Escape key opens when the player is not in a mode Escape cancels. One shared window object. It holds
 // navigation and session actions only (Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, then the ways out of the round, Ghost and
 // OOC Escape, and Disconnect): every game setting is in the Game options window, so nothing lives here twice. Disconnect asks first. Ghost and OOC
-// Escape are verbs of a living mob, so only a living mob's menu has them; they leave the round or a belly, and the verbs keep their own rules.
+// Escape are verbs of a living mob, so only a living mob's menu has them; they leave the round or a belly, and the verbs keep their own rules. A ghost's
+// menu has Quit round instead, the ghost verb Quit This Round (it asks first, and frees the job).
 //
 // What Escape cancels first, in order (mob/proc/escape_cancel_mode()): aiming at someone, gun aim mode, throw mode,
 // an admin's spawn-panel placement mode. A focused tgui window or the chat input row never sends Escape to the macro at all: tgui keeps the
@@ -33,14 +34,21 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	"admin_help" = list("section" = "Help", "label" = "Admin help", "icon" = "circle-question", "command" = "request-help"),
 	"ghost" = list("section" = "Session", "label" = "Ghost", "icon" = "ghost", "command" = "ghost", "living" = TRUE),
 	"ooc_escape" = list("section" = "Session", "label" = "OOC Escape", "icon" = "door-open", "command" = "ooc-escape", "living" = TRUE),
+	"quit_round" = list("section" = "Session", "label" = "Quit round", "icon" = "door-closed", "command" = "quit-this-round", "ghost" = TRUE),
+	"leave_to_lobby" = list("section" = "Session", "label" = "Leave to lobby", "icon" = "arrow-right-from-bracket", "command" = "return-to-menu", "dead" = TRUE),
 ))
 
 /datum/escape_menu/ui_static_data(datum/act/eval/A)
 	return list("sections" = escape_menu_sections(A.actor))
 
-/// Does the button `row` of GLOB.escape_menu_targets belong in `user`'s menu? A "living" button (Ghost, OOC Escape) is for a living mob only.
+/// Does the button `row` of GLOB.escape_menu_targets belong in `user`'s menu? A "living" button (Ghost, OOC Escape) is for a living mob only; a "ghost"
+/// button (Quit round) is for a ghost only; a "dead" button (Leave to lobby) is for a dead mob, a ghost included, not one already in the lobby.
 /proc/escape_menu_row_offered(list/row, mob/user)
-	return !row["living"] || isliving(user)
+	if(row["living"] && !isliving(user))
+		return FALSE
+	if(row["dead"] && (user.stat != DEAD || isnewplayer(user)))
+		return FALSE // Leave to lobby is the verb Return to Menu: only the dead (a ghost is dead) can use it
+	return !row["ghost"] || isobserver(user)
 
 /// The window's sections for `user`, in order: list(name, buttons), each button list(id, label, icon). `user` null: every button (a test reads them).
 /proc/escape_menu_sections(mob/user = null)

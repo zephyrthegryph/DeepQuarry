@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A mob's whole-body emissive blocker now draws one layer under its own glows, so glowing eyes and markings are no longer covered by the body's silhouette in the dark"
