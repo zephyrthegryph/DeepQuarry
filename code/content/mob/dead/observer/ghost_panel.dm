@@ -29,7 +29,7 @@
 #define GHOST_SET_DARKNESS "toggle_darkness"
 
 /// Open panels: ghost key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_ghost_panels)
+GLOBAL_ALIST_EMPTY(ghost_panels)
 
 /datum/ghost_panel
 	var/mob/observer/dead/ghost
@@ -41,7 +41,7 @@ GLOBAL_ALIST_EMPTY(dq_ghost_panels)
 /datum/ghost_panel/lifecycle_dematerialize()
 	. = ..()
 	if(ghost)
-		GLOB.dq_ghost_panels -= handle_of(ghost)
+		GLOB.ghost_panels -= handle_of(ghost)
 
 CAPABILITIES(/datum/ghost_panel)
 	ref_one(nameof(ghost), /mob/observer/dead)
@@ -205,8 +205,8 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 
 /mob/observer/dead/proc/open_ghost_panel()
 	var/key = handle_of(src)
-	var/datum/ghost_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_ghost_panels, key))
+	var/datum/ghost_panel/panel = handle_get(ALAZYACCESS(GLOB.ghost_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_ghost_panels[key] = handle_of(panel)
+		GLOB.ghost_panels[key] = handle_of(panel)
 	panel.tgui_interact(src)

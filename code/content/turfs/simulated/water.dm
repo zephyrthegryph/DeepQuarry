@@ -116,7 +116,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 /turf/simulated/floor/water/Entered(atom/movable/AM, atom/oldloc)
 	if(isliving(AM))
 		var/mob/living/L = AM
-		if(dq_get_hovering(L) || L.flying || L.is_incorporeal())
+		if(get_hovering(L) || L.flying || L.is_incorporeal())
 			return
 		L.refresh_submersion()
 		if(L.check_submerged() <= 0)
@@ -129,7 +129,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 /turf/simulated/floor/water/Exited(atom/movable/AM, atom/newloc)
 	if(isliving(AM))
 		var/mob/living/L = AM
-		if(dq_get_hovering(L) || L.flying || L.is_incorporeal())
+		if(get_hovering(L) || L.flying || L.is_incorporeal())
 			return
 		L.refresh_submersion()
 		if(L.check_submerged() <= 0)
@@ -186,7 +186,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 /mob/living/proc/check_submerged()
 	if(src?.buckled_to())
 		return 0
-	if(dq_get_hovering(src) || src.flying || is_incorporeal())
+	if(get_hovering(src) || src.flying || is_incorporeal())
 		if(src.flying)
 			adjust_nutrition(-0.5)
 		return 0

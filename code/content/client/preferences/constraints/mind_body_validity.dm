@@ -27,15 +27,15 @@
 
 	// Pass 1: drop unpickable entries (broken requires, missing perk, etc).
 	for(var/path in perks.Copy())
-		if(!dq_perk_is_pickable_by(path, preferences))
+		if(!perk_is_pickable_by(path, preferences))
 			perks -= path
 			changed = TRUE
 
 	// Pass 2: total cost vs pool. Trim newest-first if over budget.
 	var/age = preferences.read_preference(/datum/preference/numeric/human/age) || 18
 	var/pool = (kind == PERK_KIND_BODY) \
-		? dq_body_pool_for_age(age) \
-		: dq_mind_pool_for_age(age)
+		? body_pool_for_age(age) \
+		: mind_pool_for_age(age)
 	while(total_cost(perks) > pool && length(perks))
 		perks.Cut(perks.len, perks.len + 1)
 		changed = TRUE

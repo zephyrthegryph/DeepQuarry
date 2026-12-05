@@ -9,7 +9,7 @@ CAPABILITIES(/obj/item/spellbook)
 
 // Wizard spellbook — structured TGUI panel that replaces the legacy attack_self HTML.
 
-/obj/item/spellbook/proc/dq_open_spellbook(mob/user)
+/obj/item/spellbook/proc/open_spellbook(mob/user)
 	user.set_machine(src)
 	tgui_interact(user)
 
@@ -82,10 +82,10 @@ GLOBAL_TABLE(spellbook_catalog, GLOBAL_PROC_REF(build_spellbook_catalog))
 /obj/item/spellbook/proc/can_read_markings(mob/user, atom/target, obj/item/held)
 	if(special_handling)
 		return TRUE
-	return dq_actor_is_wizard_or_mindless(user) ? TRUE : "you stare at the book but cannot make sense of the markings"
+	return actor_is_wizard_or_mindless(user) ? TRUE : "you stare at the book but cannot make sense of the markings"
 
 /// Requirement: the actor is a wizard, or has no mind to judge (the old `user.mind && !is_antagonist` gate).
-/proc/dq_actor_is_wizard_or_mindless(mob/actor, atom/target, obj/item/held)
+/proc/actor_is_wizard_or_mindless(mob/actor, atom/target, obj/item/held)
 	READS_FROM(actor)
 	return !actor?.mind || antag_wizards().is_antagonist(actor.mind) ? TRUE : FALSE
 
@@ -102,5 +102,5 @@ GLOBAL_TABLE(spellbook_catalog, GLOBAL_PROC_REF(build_spellbook_catalog))
 		return OP_DECLINE
 	if(!user)
 		return TRUE
-	dq_open_spellbook(user)
+	open_spellbook(user)
 	return TRUE

@@ -1,6 +1,6 @@
 # Bounded keyed switch and receiver audit
 
-The `server-header-parity.ndjson` pair is native `D:/dmb-fresh-reference-20260928/paired/deepquarry-static-ref.dmb` versus translated `D:/opendream-diagnostic/deepquarry-server-fixed7.dmb`.
+The `server-header-parity.ndjson` pair is native `D:/dmb-fresh-reference-20260928/paired/fluffstation-static-ref.dmb` versus translated `D:/opendream-diagnostic/fluffstation-server-fixed7.dmb`.
 
 All 127 branch/switch-only procedures preserve bounded executable targets and homogeneous short-circuit jump chains. Of 233 OTHER procedures, 217 pass the same target-only check. These counts establish control routing, not whole-body semantic equivalence.
 

@@ -1,7 +1,7 @@
 import { useBackend } from 'tgui/backend';
 
-// The Character window is dispatched through the auto-renderer (DQCharacterSetup).
-import { DQCharacterSetup } from '../deepquarry/PreferencesMenu/DQCharacterSetup';
+// The Character window is dispatched through the auto-renderer (CharacterSetup).
+import { CharacterSetup } from '../fluffstation/PreferencesMenu/CharacterSetup';
 import type { PreferencesMenuActions } from '../generated/PreferencesMenu';
 import {
   GamePreferencesSelectedPage,
@@ -17,7 +17,7 @@ export const PreferencesMenu = () => {
 
   switch (window) {
     case Window.Character:
-      return <DQCharacterSetup />;
+      return <CharacterSetup />;
     case Window.Game:
       return <GamePreferenceWindow />;
     case Window.Keybindings:

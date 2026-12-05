@@ -404,7 +404,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		var/atom/movable/child = create_tree(child_blob, A, child_id)
 		var/slot = child_blob[STATE_KEY_SLOT]
 		if(slot && child && child.loc == A)
-			var/datum/ledger/L = dq_ledger(A)
+			var/datum/ledger/L = ledger_probe(A)
 			if(L?.def_by_id(slot) && L.entries[slot_known(child)])
 				L.reslot(child, slot)
 			else
@@ -612,7 +612,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /proc/state_children(atom/A)
 	// Peek only: a holder that was never used still has no ledger, and reading
 	// its children for serialization must not be what creates one.
-	var/datum/ledger/L = dq_ledger_peek(A)
+	var/datum/ledger/L = ledger_peek(A)
 	return L ? L.ordered() : A.contents
 
 /proc/state_registry_adapter()

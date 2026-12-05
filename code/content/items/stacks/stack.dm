@@ -203,7 +203,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 
 /// Makes what `recipe` makes at `where` from `required` units of a stack, `produced` of them. The product is recorded as made of exactly what it cost, never
 /// more: its matter is what the units were worth, capped at what an item of its size can hold (stack_recipe_matter()). The build and the conservation
-/// sweep (code/tests/unit_tests/dq_fab_conservation_tests.dm) both read this, so the sweep sees what a player gets.
+/// sweep (code/tests/unit_tests/fab_conservation_tests.dm) both read this, so the sweep sees what a player gets.
 /proc/stack_recipe_product(datum/xform/recipe, atom/where, required, produced)
 	var/atom/O
 	if(recipe.use_material)

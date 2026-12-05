@@ -1,6 +1,6 @@
 // Auto-generated. 12 variants of /obj/item/clothing/under/teshari/smock.
 
-GLOBAL_LIST_INIT(dq_variants_under_teshari_smock, list(
+GLOBAL_LIST_INIT(variants_under_teshari_smock, list(
 	"white" = list("name" = "small white smock", "icon_state" = "seromi_white"),
 	"red" = list("name" = "small Security smock", "icon_state" = "seromi_red"),
 	"yellow" = list("name" = "small Engineering smock", "icon_state" = "seromi_yellow"),
@@ -21,4 +21,4 @@ CAPABILITIES(/obj/item/clothing/under/teshari/smock)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/teshari/smock/proc/own_variant_table()
-	return GLOB.dq_variants_under_teshari_smock
+	return GLOB.variants_under_teshari_smock

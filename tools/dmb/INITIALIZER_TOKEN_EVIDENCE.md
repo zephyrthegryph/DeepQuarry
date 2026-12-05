@@ -24,7 +24,7 @@ Additional fresh folding probe: list(1+1), list(2), list(const2) share identity.
 
 ## Whole-game bounded audit
 
-On deepquarry-iteration4.dmb versus fresh native:18,594 class-qualified marker default/override keys are paired. No native token group is split and no translated token group merges distinct native tokens. This proves that artifact's equality partition for those keys, not general initializer execution parity. The fallback allocator still requires a portable regression when future exports introduce new class marker records.
+On fluffstation-iteration4.dmb versus fresh native:18,594 class-qualified marker default/override keys are paired. No native token group is split and no translated token group merges distinct native tokens. This proves that artifact's equality partition for those keys, not general initializer execution parity. The fallback allocator still requires a portable regression when future exports introduce new class marker records.
 
 ## Expression identity repair
 

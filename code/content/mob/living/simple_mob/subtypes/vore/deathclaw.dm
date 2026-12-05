@@ -108,7 +108,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/deathclaw)
 	melee_damage_upper = 40
 
 
-// === merged from butchering_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from butchering_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 //I don't know how to add more material currently so uhhh, that will be for late, did have some halffinished un commented code but that seemed to be causing issues?

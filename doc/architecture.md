@@ -1,6 +1,6 @@
-# DeepQuarry architecture
+# FluffStation architecture
 
-DeepQuarry is a hard fork with one DM source tree. The live game is built around
+FluffStation is a hard fork with one DM source tree. The live game is built around
 Southern Cross, carrier-based flight operations, dynamically allocated expedition
 sites, LINDA atmospherics, and the in-tree Verdigris Rust extension.
 
@@ -16,7 +16,7 @@ A full rewrite is planned: one Rust simulation core, one scheduler, and unified 
   and the pure station-layout calculation exposed through FFI.
 - TGUI owns interactive browser interfaces. DM remains authoritative for every
   state transition and validates all submitted actions.
-- `deepquarry.dme` is the compile manifest. New DM files are not discovered
+- `fluffstation.dme` is the compile manifest. New DM files are not discovered
   automatically.
 
 ## Active gameplay path

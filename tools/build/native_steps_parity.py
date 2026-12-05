@@ -6,10 +6,10 @@
 
 The scratch tree is a copy of what the generators read (code/, interface/, the scanned maps trees, the manifests, the specs and the
 generator sources). Each case changes the copy, runs gen_dme.py then gen_mapping_dme.py (the old build step), puts the outputs back,
-runs `dmbc steps manifest`, and compares the five outputs (deepquarry.dme, deepquarry.mapping.dme, maps/~mapping/variant_stubs.dm and
+runs `dmbc steps manifest`, and compares the five outputs (fluffstation.dme, fluffstation.mapping.dme, maps/~mapping/variant_stubs.dm and
 the two test aggregators) and the exit status. Both keep their warm per-file caches from case to case, so the incremental paths are
 what is compared; a last case runs the native step with a cold store. The icon cases run the native repack (`dmbc steps icons`) on a
-small copy of icon sources: its outputs decode to what tools/dq_icons/repack.py makes of the same sources, and the step regenerates
+small copy of icon sources: its outputs decode to what tools/icon_repack/repack.py makes of the same sources, and the step regenerates
 exactly what is missing, changed or corrupt (see icon_parity). validate-dme is
 compared with the build tool's former TypeScript check on the same cases (`--validate-ts FILE`, the old function as a Bun script).
 """
@@ -30,11 +30,11 @@ SCRATCH = os.path.join(ROOT, "data", "steps-parity")
 def scratch(prefix: str) -> tempfile.TemporaryDirectory:
     os.makedirs(SCRATCH, exist_ok=True)
     return tempfile.TemporaryDirectory(prefix=prefix, dir=SCRATCH)
-OUTPUTS = ["deepquarry.dme", "deepquarry.mapping.dme", "maps/~mapping/variant_stubs.dm", "code/tests/_tests.dm",
+OUTPUTS = ["fluffstation.dme", "fluffstation.mapping.dme", "maps/~mapping/variant_stubs.dm", "code/tests/_tests.dm",
            "code/tests/unit_tests/_unit_tests.dm"]
 TREES = ["code", "interface", "maps/common", "maps/common_areas", "maps/common_submaps", "maps/~map_system",
          "maps/submaps/engine_submaps", "maps/~turfpacks", "maps/~mapping"]
-FILES = ["deepquarry.dme", "deepquarry.mapping.dme", "tools/build/dme_spec.txt", "tools/build/test_includes_spec.txt",
+FILES = ["fluffstation.dme", "fluffstation.mapping.dme", "tools/build/dme_spec.txt", "tools/build/test_includes_spec.txt",
          "tools/build/dme_moves.txt", "tools/build/gen_dme.py", "tools/build/gen_mapping_dme.py", "tools/build/gen_test_includes.py",
          "tools/build/dm_filecache.py", "tools/ci/check_variants.py", "tools/ci/variant_census.py"]
 
@@ -67,7 +67,7 @@ def restore(tree: str, snap: dict[str, bytes | None]) -> None:
 
 
 def run_python(tree: str) -> int:
-    env = dict(os.environ, DQ_DME_CACHE="1")
+    env = dict(os.environ, DME_CACHE="1")
     env.pop("CI", None)
     rc = subprocess.run([sys.executable, "tools/build/gen_dme.py"], cwd=tree, capture_output=True, text=True, env=env, **HIDDEN).returncode
     if rc != 0:
@@ -76,7 +76,7 @@ def run_python(tree: str) -> int:
 
 
 def run_native(binary: str, tree: str, *args: str) -> tuple[int, str]:
-    env = dict(os.environ, DQ_DME_CACHE="1")
+    env = dict(os.environ, DME_CACHE="1")
     env.pop("CI", None)
     r = subprocess.run([binary, "steps", *args], cwd=tree, capture_output=True, text=True, env=env, **HIDDEN)
     return r.returncode, r.stdout + r.stderr
@@ -187,7 +187,7 @@ def manifest_parity(binary: str, validate_ts: str | None) -> list[str]:
         # An unreachable file: both validators must name it.
         if validate_ts:
             put(tree, "code/content/parity_orphan/orphan.dm", "/obj/item/orphan\n")
-            edit(tree, "deepquarry.dme", '#include "code\\content\\parity_orphan\\orphan.dm"\n', "") if b"parity_orphan" in (read(os.path.join(tree, "deepquarry.dme")) or b"") else None
+            edit(tree, "fluffstation.dme", '#include "code\\content\\parity_orphan\\orphan.dm"\n', "") if b"parity_orphan" in (read(os.path.join(tree, "fluffstation.dme")) or b"") else None
             ts = run_validate_ts(validate_ts, tree)
             v_rc, v_out = run_native(binary, tree, "validate")
             agree = ts is not None and ts[0] != 0 and v_rc != 0 and missing_lines(ts[1]) == missing_lines(v_out) == ["code/content/parity_orphan/orphan.dm"]
@@ -270,7 +270,7 @@ def _icon_sources() -> list[str]:
 
 
 def icon_parity(binary: str) -> list[str]:
-    """The native repack (`dmbc steps icons`) against the Python one (tools/dq_icons/repack.py, the reference semantics): every
+    """The native repack (`dmbc steps icons`) against the Python one (tools/icon_repack/repack.py, the reference semantics): every
     output decodes to the Python output's description and pixels. Then the step's own contract: `--check` answers 10 exactly when a
     run would do something, a second run touches nothing, two generations give the same bytes, a torn, zeroed or missing output is
     regenerated, `--verify` finds a torn output whose stat was kept, a seed copy is used only when it matches its record, the
@@ -282,7 +282,7 @@ def icon_parity(binary: str) -> list[str]:
     failures: list[str] = []
     sources = _icon_sources()
     sys.path.insert(0, ROOT)
-    from tools.dq_icons import compare_outputs, repack as py_repack
+    from tools.icon_repack import compare_outputs, repack as py_repack
 
     def ok(name: str, cond: bool, detail: str = "") -> None:
         print(f"{'ok  ' if cond else 'FAIL'} icons: {name}{(' (' + detail + ')') if detail else ''}")
@@ -317,11 +317,11 @@ def icon_parity(binary: str) -> list[str]:
 
         def native(*extra: str, at: str = tree, seed: str = nope, store: str = "off") -> tuple[int, str]:
             # The machine-wide output store is off unless a case names a scratch one: the cases count regenerations.
-            os.environ["DQ_ICON_SEED"], os.environ["DQ_ICON_CACHE"] = seed, store
+            os.environ["ICON_SEED"], os.environ["ICON_CACHE"] = seed, store
             try:
                 return run_native(binary, at, "icons", "--output", "icons/gen", *extra, "icons")
             finally:
-                del os.environ["DQ_ICON_SEED"], os.environ["DQ_ICON_CACHE"]
+                del os.environ["ICON_SEED"], os.environ["ICON_CACHE"]
 
         def check(name: str, want: int, at: str = tree) -> None:
             got = native("--check", at=at)[0]
@@ -442,17 +442,17 @@ def icon_parity(binary: str) -> list[str]:
         native()
         ok("the stray output is swept", not os.path.exists(stray))
         check("after the sweep", 0)
-        os.environ["DQ_ICON_FORCE_HASH"] = "1"
-        check("DQ_ICON_FORCE_HASH=1 hashes everything and finds nothing to do", 0)
-        del os.environ["DQ_ICON_FORCE_HASH"]
+        os.environ["ICON_FORCE_HASH"] = "1"
+        check("ICON_FORCE_HASH=1 hashes everything and finds nothing to do", 0)
+        del os.environ["ICON_FORCE_HASH"]
 
         # The Python fallback (for a compiler that predates the native repack) rewrites outputs with Pillow; the native step then
         # sees bytes that differ from its record and writes the canonical ones back.
-        shutil.copytree(os.path.join(ROOT, "tools", "dq_icons"), os.path.join(tree, "tools", "dq_icons"))
+        shutil.copytree(os.path.join(ROOT, "tools", "icon_repack"), os.path.join(tree, "tools", "icon_repack"))
         shutil.copytree(os.path.join(ROOT, "tools", "dmi"), os.path.join(tree, "tools", "dmi"))
         open(os.path.join(tree, "tools", "__init__.py"), "w").close()
-        env = dict(os.environ, DQ_ICON_NO_PARENT_WATCH="1", DQ_ICON_SEED=nope, DQ_ICON_FORCE_HASH="1")
-        r = subprocess.run([sys.executable, "-m", "tools.dq_icons.build_step", "--output", "icons/gen", "icons"], cwd=tree,
+        env = dict(os.environ, ICON_NO_PARENT_WATCH="1", ICON_SEED=nope, ICON_FORCE_HASH="1")
+        r = subprocess.run([sys.executable, "-m", "tools.icon_repack.build_step", "--output", "icons/gen", "icons"], cwd=tree,
                            capture_output=True, text=True, env=env, **HIDDEN)
         ok("the Python fallback still repacks", r.returncode == 0, (r.stdout + r.stderr).strip())
         check("after the Python fallback rewrote the outputs", 10)

@@ -1,6 +1,6 @@
 /// Actual native translator choices refuse unsupported output without changing the selected definition.
 /datum/unit_test/round2_translator_native_choice
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_translator_native_choice/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

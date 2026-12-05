@@ -1,4 +1,4 @@
-import type { LanguageRules } from 'tgui/dq';
+import type { LanguageRules } from 'tgui/kit';
 import { store } from '../events/store';
 import {
   availableChannelsAtom,

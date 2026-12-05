@@ -1,11 +1,11 @@
 // Test-only exact read-key metadata and real finite cell grid transitions of a closet.
-/datum/unit_test/dq_closet_resident_cost_reads/proc/has_pair(list/pairs, datum/owner, key)
+/datum/unit_test/closet_resident_cost_reads/proc/has_pair(list/pairs, datum/owner, key)
 	for(var/list/pair as anything in pairs)
 		if(pair[1] == owner && pair[2] == key)
 			return TRUE
 	return FALSE
 
-/datum/unit_test/dq_closet_resident_cost_reads/Run()
+/datum/unit_test/closet_resident_cost_reads/Run()
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
 	var/obj/item/pen/resident = allocate(/obj/item/pen, T)
@@ -16,17 +16,17 @@
 	C.set_grid_h(2)
 	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, resident), "Actual finite closet contains resident")
 	TEST_ASSERT_EQUAL(resident.loc, C, "Resident has real closet custody")
-	var/list/reads = dq_ledger_read_keys(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE)
+	var/list/reads = ledger_read_keys(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE)
 	TEST_ASSERT(has_pair(reads, resident, nameof(resident.w_class)), "The admission reads the resident's size, not only the candidate's")
 	TEST_ASSERT(has_pair(reads, candidate, nameof(candidate.w_class)), "The admission reads the candidate's size")
 	TEST_ASSERT(has_pair(reads, C, CELL_GRID_KEY), "The admission reads the closet's placements")
-	TEST_ASSERT_NULL(dq_ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "A 1x2 candidate fits beside a 1x1 resident in a 2x2 grid")
+	TEST_ASSERT_NULL(ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "A 1x2 candidate fits beside a 1x1 resident in a 2x2 grid")
 	resident.set_w_class(ITEMSIZE_LARGE)
-	TEST_ASSERT(dq_ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "A resident grown to 2x2 fills the grid")
+	TEST_ASSERT(ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "A resident grown to 2x2 fills the grid")
 	TEST_ASSERT_EQUAL(resident.loc, C, "Pure room refusal leaves resident custody unchanged")
 	TEST_ASSERT_EQUAL(candidate.loc, T, "Pure room refusal leaves candidate outside")
 	resident.set_w_class(ITEMSIZE_SMALL)
-	TEST_ASSERT_NULL(dq_ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "The resident shrunk back leaves room again")
+	TEST_ASSERT_NULL(ledger_refusal(candidate, C, CONTAINER_SLOT_INTERIOR, null, FALSE), "The resident shrunk back leaves room again")
 	var/mob/living/simple_mob/e0_fixture/M = allocate(/mob/living/simple_mob/e0_fixture, T)
 	var/list/fp = cell_footprint(M)
 	TEST_ASSERT(fp[1] * fp[2] >= 1, "A creature has a footprint by its size ([fp[1]]x[fp[2]])")

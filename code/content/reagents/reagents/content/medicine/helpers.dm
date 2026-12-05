@@ -2,7 +2,7 @@
 /// continuous treatment). B13: goes through mend(), so the tags' biology gate
 /// applies — a robotic limb is not clotted by a drug. Bleeding wounds take
 /// tissue repair; internal (arterial) ones take vessel repair.
-/proc/dq_reagent_close_wounds(obj/item/organ/external/O, amount, bleeding = TRUE, internal = TRUE)
+/proc/reagent_close_wounds(obj/item/organ/external/O, amount, bleeding = TRUE, internal = TRUE)
 	var/mob/living/L = O?.owner
 	if(!L)
 		return 0
@@ -17,17 +17,17 @@
 /// while the limb is still too damaged to hold. TREAT_BONE_SETTING (the default)
 /// sets the bone straight; TREAT_BONE_REPAIR (osteodaxon) only knits what it finds,
 /// so an unset fracture heals crooked into a malunion (conditions/malunion.dm).
-/proc/dq_reagent_knit_fracture(obj/item/organ/external/O, tag = TREAT_BONE_SETTING)
+/proc/reagent_knit_fracture(obj/item/organ/external/O, tag = TREAT_BONE_SETTING)
 	var/mob/living/L = O?.owner
 	if(!L || !O.is_fractured())
 		return 0
 	if(O.get_trauma() > O.min_broken_damage * CONFIG_GET(number/organ_health_multiplier))
 		return 0 // would just break again
-	return L.mend(tag, DQ_REAGENT_KNIT_AMOUNT, O)
+	return L.mend(tag, REAGENT_KNIT_AMOUNT, O)
 
 /// Cryo-chemical regeneration: every tissue mechanism at once. Only for the
 /// temperature/death-gated cryo chems, whose gate a continuous tag can't express.
-/proc/dq_cryo_mend(mob/living/carbon/M, amount)
+/proc/cryo_mend(mob/living/carbon/M, amount)
 	M.mend(TREAT_GENETIC_REPAIR, amount)
 	M.mend(TREAT_OXYGENATION, amount)
 	M.mend(TREAT_TISSUE_REPAIR, amount)

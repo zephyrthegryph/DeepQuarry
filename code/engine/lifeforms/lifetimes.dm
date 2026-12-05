@@ -177,7 +177,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 			try
 				call(thing, E.args["handler"])(cause, by)
 			catch(var/exception/e)
-				dq_report_caught(e, "on_ending() of [thing.type]")
+				report_caught_exception(e, "on_ending() of [thing.type]")
 	if(thing.lifeform_scoped)
 		lives_in_scope_ended(thing)
 	// Something can listen only when the thing has reaction state (an observer) or its type a compiled table (an on_notice hook).

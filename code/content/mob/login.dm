@@ -113,8 +113,8 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 	login_ms["proximity eye"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_step)
 	login_step = TICK_USAGE_REAL
 
-	if(dq_get_cloaked(src) && dq_get_cloaked_selfimage(src))
-		client_images_add(client, dq_get_cloaked_selfimage(src))
+	if(get_cloaked(src) && cloaked_selfimage_of(src))
+		client_images_add(client, cloaked_selfimage_of(src))
 
 	if(client)
 		for(var/datum/action/A as anything in persistent_client.player_actions)
@@ -148,7 +148,7 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 		to_chat(src, span_alert("[GLOB.custom_event_msg]") + "\n")
 
 	// viewing_alternate_appearances is /atom/var/alt_appearances_viewing
-	var/list/viewing = dq_get_viewing_alt_appearances(src)
+	var/list/viewing = get_viewing_alt_appearances(src)
 	if(viewing && viewing.len)
 		for(var/datum/alternate_appearance/AA in viewing)
 			AA.display_to(list(src))

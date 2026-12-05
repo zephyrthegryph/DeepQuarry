@@ -23,7 +23,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 	if(!length(candidates))
 		return null
 	var/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/SW = brain.holder
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	if(!istype(SW))
 		return closest_selector.select(brain, candidates)
 	var/list/filtered = list()

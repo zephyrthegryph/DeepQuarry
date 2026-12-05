@@ -1,4 +1,4 @@
-#define GENERATED_STATION_RUST_SCHEMA "dq.station.plan"
+#define GENERATED_STATION_RUST_SCHEMA "station.plan"
 #define GENERATED_STATION_RUST_MAJOR 1
 #define GENERATED_STATION_RUST_MINOR 0
 
@@ -245,7 +245,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		for(var/key in settings_override)
 			settings[key] = settings_override[key]
 	var/list/request = list(
-		"schema" = "dq.station.catalog",
+		"schema" = "station.catalog",
 		"major" = GENERATED_STATION_RUST_MAJOR,
 		"minor" = GENERATED_STATION_RUST_MINOR,
 		"seed" = num2text(round(seed), 20),

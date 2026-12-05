@@ -100,7 +100,7 @@ fixes:
 `boot_memory_tests::southern_cross_boot_rust_heap_peak_is_bounded` (vg-ffi)
 drives the same path on a 256x256x5 grid: 255 MB peak before, 113 MB after
 (registration 173 → 63 MB). It fails above 160 MB. The DM unit test
-`dq_rust_heap_peak_bounded` checks the live world against 512 MB.
+`rust_heap_peak_bounded` checks the live world against 512 MB.
 
 Phase 4 track 4b (2026-09-28, `rewrite/k-boot`) took the same test from
 113 MB to **55 MB peak** (ceiling now 70 MB):
@@ -195,7 +195,7 @@ a tick. The numbers above come from the boot log (`Initialized ... within`,
 ### 0.2c rewrite/l-boot2 on the live map (2026-09-28)
 
 One Southern Cross boot (`bench -DCITESTING_FULL_MAP --scenario=boot_profile`,
-`DQ_PREBUILT_VERDIGRIS=1` with the l-boot2 DLL). The machine was building
+`PREBUILT_VERDIGRIS=1` with the l-boot2 DLL). The machine was building
 Rust for another session at the same time (about 20 rustc processes), so the
 times are not comparable. The memory marks are.
 
@@ -271,7 +271,7 @@ What the experiments showed:
   the map and not DM data.** The minitest map (30 k turfs) enters
   `world/New()` at 635 MB against 680-700 for Southern Cross (393 k
   turfs). The GLOB lists hold ~8 MB in total (deep counts, `globals_top`:
-  largest `dq_icon_metadata_cache` 1.9 MB, `state_schemas` 1.6 MB,
+  largest `icon_metadata_cache` 1.9 MB, `state_schemas` 1.6 MB,
   `asset_datums` 1.2 MB). A profile started with the process (`-profile`)
   shows no DM proc time before `world/New()`: it is BYOND loading the .dmb
   (47 MB) and the .rsc (208 MB, which compiles in 224 MB of `sound/` and
@@ -331,9 +331,9 @@ Bisect (2026-09-27, one measurement each):
 
 | Experiment | Private MB |
 |---|---|
-| DQ minitest build, at `world/New()` | 667 |
+| FluffStation minitest build, at `world/New()` | 667 |
 | same, plus 1,000 empty procs on `/datum` (`-DBISECT_EXTRA_PROCS`) | **1,653 (+986)** |
-| DQ build with `DEBUG` off (.dmb 48.5 -> 43.1 MB), `no-init` | 528 vs 584 (-56) |
+| FluffStation build with `DEBUG` off (.dmb 48.5 -> 43.1 MB), `no-init` | 528 vs 584 (-56) |
 | synthetic 20 k types, 3,000 procs on their parent | 398 |
 | same 20 k types, no parent procs | 10 |
 | synthetic 20 k types, 400 vars on their parent | 10 (vars are free) |
@@ -378,7 +378,7 @@ the variant loader and map aliases.
 
 **Done (2026-09-27): fixes 2 and 3.** (1 is not approved.)
 
-- **3, DEBUG off in production.** `deepquarry.dme` and `code/__defines/misc.dm`
+- **3, DEBUG off in production.** `fluffstation.dme` and `code/__defines/misc.dm`
   no longer define `DEBUG`; the `dm` target builds without it. `TEST_DEFINES`
   in `tools/build/build.ts` (test and bench builds) and the autowiki build add
   `DEBUG` back, so test runtimes keep file and line. A local debug build of
@@ -407,7 +407,7 @@ the variant loader and map aliases.
   `log_mob_tag`, `log_the_emote`, `format_emote`, `saypiece_scramble`,
   `describe_power`/`_speed`/`_throwpower`/`_penetration`, `examine_tags`,
   `embedded_info`, `GetJobName`, `AddCamoOverlay`, `SkinCmd`,
-  `dq_open_languages_panel`, `update_Login_details`. It also deleted the six
+  `open_languages_panel`, `update_Login_details`. It also deleted the six
   empty `*_act_secondary` tool stubs: secondary (right-click) tool use runs the
   declared interactions for that quality whose default action is Alternate
   (`interaction_tool_act(..., secondary = TRUE)`). Estimated ~11 MB.
@@ -465,7 +465,7 @@ Two facts drive the design:
    carry no per-instance state at all.
 2. **materialize is 36% of the non-turf cost.** A reinforced window spends
    840 µs in materialize against 400 µs in `Initialize()`; a grille 640 µs
-   against 90 µs. The proc profile shows where: `dq_rules_on_materialize`
+   against 90 µs. The proc profile shows where: `rules_on_materialize`
    15.5 s total over 74,103 atoms, of which `/datum/rule_binding/New` 9.7 s
    for 21,759 bindings (450 µs each), and `/proc/REF` 9.1 s self over 171,037
    calls, because the rule-binding registry is keyed by `REF(atom)` text.
@@ -576,7 +576,7 @@ same boots (instrumented seconds):
 | `/turf/open/Initialize` | 13.97 | 1.63 | 379,823 |
 | `/turf/space/Initialize` | 12.43 | 2.98 | 322,474 |
 | `/turf/Initialize` | 10.95 | 2.38 | 393,468 |
-| `/proc/dq_property` (material and property lookups) | 6.92 | 1.66 | 324,045 |
+| `/proc/property_of` (material and property lookups) | 6.92 | 1.66 | 324,045 |
 | `/atom/proc/add_overlay` | 5.51 | 4.50 | 320,220 |
 | `/turf/simulated/wall/Initialize` | 4.99 | 0.12 | 7,261 |
 | `/turf/simulated/wall/proc/update_material` | 4.12 | 0.24 | 7,261 |
@@ -682,7 +682,7 @@ its main-thread work (5.1 s), and the window still overran 50 ticks.
 | **Contract damage reporting** | **5.17** | `contract_report_station_damage` 5.17 total under 4,307 `take_damage` calls; `/datum/contract_opportunity_window/proc/signal_snapshot` 3.46 s **self** for 2,343 calls (1.5 ms each), `prune` 0.29, `revise` 0.41 |
 | Destroy (every qdel) | 1.14 | `qdel` total; phases in §2.2 |
 | Lighting | 1.07 | `SSlighting.fire`: `lighting_object/update` 0.48 (6,385), `update_corners` 0.47 (815 sources) |
-| Rules re-evaluation | 0.80 | `rule_binding/evaluate` (2,754 calls), `dq_rules_settle` 0.55 |
+| Rules re-evaluation | 0.80 | `rule_binding/evaluate` (2,754 calls), `rules_settle` 0.55 |
 | Messages | 0.71 | `visible_message`, 319 calls at 2.2 ms (`get_mobs_and_objs_in_view_fast`) |
 | Turf changes | ~0.9 | floor `ex_act` 0.34 + wall `ex_act` 0.32; `ChangeTurf` 0.23 (270 calls); smoothing `update_connections` 0.09 + wall `update_icon` 0.21; deferred flush 0.11 |
 | Atmos | 0.73 | SSair fire; the blast's pipe topology commit is 0.15 (6 batches) |
@@ -736,7 +736,7 @@ for mapped types, at map-load start) from vars and declarations:
   explosion resistance, material (resolved once: `update_material` is 4.1 s
   today for 7,261 walls of four materials);
 - registries, rules, OM decls, processing subsystem: the flags that today are
-  looked up per instance (`dq_rules_for_type`, `om_type_has_decl`,
+  looked up per instance (`rules_for_type`, `om_type_has_decl`,
   `type_registries`: 1.7 s of lookups over 488 k materializes);
 - smoothing group and connection rules.
 
@@ -812,7 +812,7 @@ the caller does the work at once) and drops it with `batch_undefer()`.
 per-batch bulk bind adds a define and a `switch` case.
 
 Ordering rules the frames keep (the unit tests in
-`dq_materialize_batch_tests.dm` check each):
+`materialize_batch_tests.dm` check each):
 
 1. Atoms initialize in the caller's order (areas, turfs, then movables for a
    template). A yield never reorders or skips one.
@@ -991,7 +991,7 @@ phases saves most of guard, links and scrub (~0.35 s) and the moves (~0.2 s).
 The large win is the domain hooks in step 6 (~5 s).
 
 **Status (rewrite/k-boot).** Implemented in `code/datums/lifecycle/batch.dm`:
-`qdel_batch()` and the collecting scope (`dq_destroy_collect_begin()`/`_end()`,
+`qdel_batch()` and the collecting scope (`destroy_collect_begin()`/`_end()`,
 used by explosion blast delivery, `gib()`, `death` and shuttle crush) do
 steps 1-3 (mark first with `GC_BATCH_DOOMED`, contents bound for a doomed
 destination are deleted unmoved, links to doomed ends dropped without
@@ -1001,13 +1001,13 @@ and SSvg's bound list, the one pass per registry (`registry_leaves` ->
 neighbour updates once per turf). Step 6: contract damage reporting batches
 per atom and flushes once (`code/modules/contracts/damage_batch.dm`); the
 explosion epoch opens that batch, and now every collecting scope does too,
-so gibs and shuttle crushes are covered. `dq_destroy_effects_once(atom)` is
+so gibs and shuttle crushes are covered. `destroy_effects_once(atom)` is
 the per-turf gate for cosmetic effects outside `destroy_effects()`: machinery
 destruction sparks and sound, catwalk and railing break messages use it.
 
 Heat bodies, pipe ports and power nodes now release in one call each per
-batch too (`dq_heat_body_drop()`, `dq_pipe_port_remove()`,
-`dq_power_unbind_node()` queue into the batch; `vg_heat_body_drop_list`,
+batch too (`heat_body_drop()`, `pipe_port_remove()`,
+`power_unbind_node()` queue into the batch; `vg_heat_body_drop_list`,
 `vg_pipe_remove_list`, `vg_power_unbind_node_list`), and the pipe topology
 commits once per batch after the removal (rewrite/l-boot2).
 
@@ -1021,7 +1021,7 @@ mixture index and one republish per touched mixture.
 
 Remaining: other `atom_destruction()`
 messages (material weapons and armour, mob spawners, grave markers,
-expedition structures) can adopt `dq_destroy_effects_once()` the same way.
+expedition structures) can adopt `destroy_effects_once()` the same way.
 
 ### 4.5 Shared appearance and material caches (rewrite/boot-bind)
 
@@ -1038,12 +1038,12 @@ worked out once per material (`material_facts_changed()` drops the cache).
 
 Callers use a heat body's handle as soon as `create_heat_body()` returns, so
 a batch cannot simply defer creation. Inside a bind scope
-(`dq_heat_bind_begin()`/`_end()`, opened by `SSatoms.InitializeAtoms()`),
+(`heat_bind_begin()`/`_end()`, opened by `SSatoms.InitializeAtoms()`),
 `create_heat_body()` takes a pre-reserved handle from a pool filled by one
 `heat_body_reserve(n)` call: a live, kept, inert Rust body, so every write
 works at once. The real configuration is queued and sent for the whole scope
 in one `heat_body_configure_list()` call. Invariants (Rust tests in
-`verdigris/ffi/src/heat.rs`, DM tests in `dq_boot_bind_tests.dm`): the
+`verdigris/ffi/src/heat.rs`, DM tests in `boot_bind_tests.dm`): the
 configure never undoes a write made in between (temperature, slot 0
 coupling, keep, added heat); a pending body is configured before any DM read
 (`HEAT_BODY_RESOLVE`); a body released while pending leaves the queue and a

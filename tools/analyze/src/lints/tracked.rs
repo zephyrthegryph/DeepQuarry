@@ -1147,7 +1147,7 @@ mod named_argument_tests {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
     fn hits(body: &str) -> Vec<usize> {
-        let root = std::env::temp_dir().join(format!("dq-tracked-args-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("tracked-args-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(root.join("code")).unwrap();
         let source = format!("/obj/machinery\n\tvar/state = 0\n\tvar/emagged = FALSE\n/obj/machinery/proc/probe()\n{body}\n/obj/machinery/proc/target() as /obj/machinery\n\treturn src\n/obj/machinery/var/obj/machinery/peer\n/proc/global_target()\n\tset SpacemanDMM_return_type = /obj/machinery\n\treturn null\n");
         std::fs::write(root.join("code/fixture.dm"), &source).unwrap();

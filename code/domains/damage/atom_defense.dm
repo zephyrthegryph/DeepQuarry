@@ -23,7 +23,7 @@
 		// runtimes whenever a sustained hotspot / explosion / rapid melee landed a
 		// second hit on the tick an atom broke (e.g. furniture burning down in a
 		// fire — ~11 runtimes/round on Southern Cross). Matches upstream /tg/, which
-		// has no such assert. See dq_take_damage_on_destroyed_atom_no_crash.
+		// has no such assert. See take_damage_on_destroyed_atom_no_crash.
 		return
 	if(sound_effect)
 		play_attack_sound(damage_amount, damage_type, damage_flag)
@@ -85,7 +85,7 @@
 		return
 	STATE_SET(src, atom_misc, atom_integrity, new_value == max_integrity ? null : new_value) // an intact atom holds nothing
 	on_update_integrity(old_value, new_value)
-	dq_rules_publish(src, RULE_KEY_INTEGRITY)
+	rules_publish(src, RULE_KEY_INTEGRITY)
 	PUBLISH_CHANGE(src, ATOM_INTEGRITY_KEY)
 	return new_value
 
@@ -144,7 +144,7 @@ READS_AS(/atom/proc/get_integrity_damage, ATOM_INTEGRITY_KEY)
 /// the hit's DAMAGE_* kind. The kind comes from the packet being delivered
 /// (receive_damage() sets GLOB.incoming_damage_kind), else from the flag.
 /atom/proc/run_atom_armor(damage_amount, damage_type, damage_flag = 0, attack_dir, armour_penetration = 0)
-	var/kind = GLOB.incoming_damage_kind || dq_damage_kind_for_flag(damage_flag)
+	var/kind = GLOB.incoming_damage_kind || damage_kind_for_flag(damage_flag)
 	GLOB.incoming_damage_kind = 0
 	if(!atom_rules_of(src).uses_integrity)
 		CRASH("/atom/proc/run_atom_armor was called on [src] without being implemented as a type that uses integrity!")

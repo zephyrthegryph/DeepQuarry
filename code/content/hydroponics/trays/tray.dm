@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 /// Preserve the old verbs' living-actor and default restraint check.
 /obj/machinery/portable_atmospherics/hydroponics/proc/actor_can_act(datum/act/op/A)
-	return (dq_actor_can_act(A.actor, src, A.held)) ? null : /datum/msg/hydroponics/not_by_this
+	return (actor_may_act(A.actor, src, A.held)) ? null : /datum/msg/hydroponics/not_by_this
 
 /// A ghost may become the living plant product of a ripe tray (the old attack_ghost). Silent unless the ghost itself may not.
 /obj/machinery/portable_atmospherics/hydroponics/proc/can_ghost_harvest(datum/act/op/A)

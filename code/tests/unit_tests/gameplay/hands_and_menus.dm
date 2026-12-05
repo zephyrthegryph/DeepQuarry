@@ -4,9 +4,9 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Click to pick up, swap hands, drop: the item follows.
-/datum/unit_test/dq_gameplay/pick_up_and_drop
+/datum/unit_test/gameplay/pick_up_and_drop
 
-/datum/unit_test/dq_gameplay/pick_up_and_drop/play()
+/datum/unit_test/gameplay/pick_up_and_drop/play()
 	var/mob/living/carbon/human/H = spawn_player(tile(2, 2))
 	var/obj/item/tool/wrench/wrench = allocate(/obj/item/tool/wrench, tile(2, 3))
 	TEST_ASSERT_NULL(H.get_active_hand(), "the player starts empty-handed")
@@ -26,9 +26,9 @@
 
 /// A wall's Inspect actions: each line once, and each available line, picked, does something the player can observe (a message,
 /// a question, a timed action, a change to the wall). A line that does nothing is a broken op.
-/datum/unit_test/dq_gameplay/wall_menu
+/datum/unit_test/gameplay/wall_menu
 
-/datum/unit_test/dq_gameplay/wall_menu/play()
+/datum/unit_test/gameplay/wall_menu/play()
 	var/list/spot = room_wall()
 	TEST_ASSERT_NOTNULL(spot, "the test room has a wall beside its floor")
 	var/turf/simulated/wall/W = spot[1]
@@ -53,7 +53,7 @@
 	TEST_ASSERT(!length(dead), "menu lines that did nothing when picked: [jointext(dead, ", ")] (menu: [json_encode(names)])")
 
 /// Picks `op_key` on `target` and returns what observably happened, or null for nothing.
-/datum/unit_test/dq_gameplay/wall_menu/proc/did_something(mob/living/carbon/human/H, turf/target, op_key)
+/datum/unit_test/gameplay/wall_menu/proc/did_something(mob/living/carbon/human/H, turf/target, op_key)
 	var/chat_before = length(chat(H))
 	var/prompts_before = length(GLOB.test_prompts)
 	var/look_before = target.appearance

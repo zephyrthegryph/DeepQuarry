@@ -94,7 +94,7 @@ condition grammar, the pooled act, the two-pass split itself, and Require/Do/End
 1. Dispatch rows and provider rows interned per holder; the key path reads `by_key` (no walk of every op a grant brings). Gate: the op,
    menu, click-order, keybind and ability tests green; `active_play` item toggle and melee down.
 2. Compiled click: shape-gated, pre-ordered side tables, best-first walk, refusal on demand, parity in tests. Gate: as 1, plus
-   `dq_op_compiled_*`; melee resolution from 52 candidate records to the few that reach their group.
+   `op_compiled_*`; melee resolution from 52 candidate records to the few that reach their group.
 3. No allocation per candidate: the walk keeps its survivors flat (row, side, provider index) and makes a `/datum/op_cand` only for the
    winner (and each step of a decline or `passes()` chain); `when()` runs on an act filled from the row (`op_act_fill()`); the reach gate
    builds no lists (`reach_better_provider()`); the intents are shared constants; `op_begin()` does not re-test the `when()` the walk just
@@ -104,8 +104,8 @@ condition grammar, the pooled act, the two-pass split itself, and Require/Do/End
    one act per row for `when()` and Require (`op_menu_decide()`), `settle_for_reads` once per entity per read. Still open: a human's
    menu is never cached, because one row (`vr_logout_granted`, `vr_procs.dm`) reads `verbs` through `read_once()`. Re-asking only such
    sampled rows was tried and is wrong today: other rows' requirements read state no act generation covers (an implant put into the
-   actor: `dq_verb_menu_ops_reagent_implants`), and the uncacheable menu was hiding that. The cache needs per-key dependencies (the
-   (entity, key) reads `op_watch_reads()` already lists) before rows can be reused. Gate: `ap_menu_warm_us` near zero, `ap_menu_cold_us` down, `dq_read_once_menu_*`, `dx_menu_order*`, `dq_ops_menu_*` green.
+   actor: `verb_menu_ops_reagent_implants`), and the uncacheable menu was hiding that. The cache needs per-key dependencies (the
+   (entity, key) reads `op_watch_reads()` already lists) before rows can be reused. Gate: `ap_menu_warm_us` near zero, `ap_menu_cold_us` down, `read_once_menu_*`, `dx_menu_order*`, `ops_menu_*` green.
 
 ## What the Rust side could own
 

@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/accessory/poncho/roles/cloak: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_poncho_cloak, list(
+GLOBAL_LIST_INIT(variants_poncho_cloak, list(
 	"antediluvian" = list("name" = "antediluvian cloak", "desc" = "A regal looking cloak of white with specks of gold woven into the fabric.", "icon_state" = "antediluvian_cloak", "item_state" = "antediluvian_cloak"),
 	"atmos" = list("name" = "yellow cloak", "desc" = "A trimmed yellow and blue cloak.", "icon_state" = "atmoscloak", "item_state" = "atmoscloak"),
 	"captain" = list("name" = "site manager's cloak", "desc" = "An elaborate cloak meant to be worn by the site manager.", "icon_state" = "capcloak", "item_state" = "capcloak"),
@@ -22,4 +22,4 @@ GLOBAL_LIST_INIT(dq_variants_poncho_cloak, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/poncho/roles/cloak/proc/variant_table()
-	return GLOB.dq_variants_poncho_cloak
+	return GLOB.variants_poncho_cloak

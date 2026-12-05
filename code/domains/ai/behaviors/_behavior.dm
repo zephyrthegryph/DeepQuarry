@@ -1,16 +1,16 @@
 // /datum/ai_behavior — the unit of AI action.
 //
 // Behaviors are FLYWEIGHTS. One instance per type ever, fetched via
-// dq_get_behavior(typepath). Per-mob runtime state (cooldowns, charges) lives
+// get_behavior(typepath). Per-mob runtime state (cooldowns, charges) lives
 // on the brain or on the source item, NOT on the behavior. Behavior procs are
 // pure functions over (brain, target, source).
 //
 // Lifecycle: evaluate -> start -> tick* -> stop.
 //
-//   evaluate(brain, source) returns null (ineligible) or DQAI_RESULT(score, target).
+//   evaluate(brain, source) returns null (ineligible) or AI_RESULT(score, target).
 //   start(brain, target, source) runs once when the brain picks this behavior.
 //   tick(brain, target, source) runs every fast tick while active; returns
-//     DQ_BEHAVIOR_CONTINUE / DONE / INTERRUPTED / FAILED.
+//     BEHAVIOR_CONTINUE / DONE / INTERRUPTED / FAILED.
 //   stop(brain, target, source, reason) cleanup.
 //
 // All initial(var) values are immutable defaults — DO NOT assign to src.* in
@@ -28,14 +28,14 @@
 // on this datum is used by player verbs to gate which intents can trigger the
 // move; AI ignores it.
 
-GLOBAL_LIST_EMPTY(dq_behaviors)
+GLOBAL_LIST_EMPTY(behaviors)
 
-/proc/dq_get_behavior(type)
+/proc/get_behavior(type)
 	RETURN_TYPE(/datum/ai_behavior)
-	. = GLOB.dq_behaviors[type]
+	. = GLOB.behaviors[type]
 	if(!.)
 		. = new type()
-		GLOB.dq_behaviors[type] = .
+		GLOB.behaviors[type] = .
 
 /datum/ai_behavior
 	/// Human-readable; used in radial menus + logs.
@@ -43,24 +43,24 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 	var/desc = ""
 	var/icon_state = null         // optional radial icon
 
-	/// Bitmask of DQ_INTENT_* flags the behavior is valid under. Used only by
+	/// Bitmask of INTENT_* flags the behavior is valid under. Used only by
 	/// player-controlled mobs; AI ignores. Default: hurt-only.
-	var/valid_intents = DQ_INTENT_HURT_FLAG
+	var/valid_intents = INTENT_HURT_FLAG
 
 	/// Class for the priority-class comparator. INTERRUPT > OVERRIDE > NORMAL > IDLE.
-	var/priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
+	var/priority_class = BEHAVIOR_PRIORITY_NORMAL
 
 	/// Cooldown after a successful execution, in deciseconds. 0 = no cooldown.
 	/// Applied to brain.behavior_state_of(type) for innate behaviors only —
 	/// item-granted behaviors (requires_held_source = TRUE) MUST gate via the
 	/// source's own state (e.g. gun.next_fire_time, grenade.active). The
-	/// dq_combat_ai_item_granted_behaviors_have_no_brain_cooldown unit test
+	/// combat_ai_item_granted_behaviors_have_no_brain_cooldown unit test
 	/// enforces this.
 	var/cooldown = 0
 
 
 	/// Bitmask description of what evaluate()'s target field will be.
-	var/target_kind = DQ_TARGET_MOB
+	var/target_kind = TARGET_MOB
 
 	/// Range constraints. Optional; behaviors can compute their own.
 	var/min_range = 0
@@ -75,7 +75,7 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 	/// behavior selection. For long windup attacks like charge_slam.
 	var/blocks_reselection = FALSE
 
-	/// If TRUE, the behaviour is one action that start() does and answers DQ_BEHAVIOR_DONE for: the brain runs it and ends it in one call (run_instant()) without
+	/// If TRUE, the behaviour is one action that start() does and answers BEHAVIOR_DONE for: the brain runs it and ends it in one call (run_instant()) without
 	/// making it the active behaviour. A tick() it has is never called.
 	var/instant = FALSE
 
@@ -87,7 +87,7 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 	/// a held item).
 	var/requires_held_source = FALSE
 
-	/// Deciseconds between ticks of this behaviour while it is the active one: null is DQ_ACTION_TICK (today's rate for every behaviour).
+	/// Deciseconds between ticks of this behaviour while it is the active one: null is ACTION_TICK (today's rate for every behaviour).
 	/// IDLE and BACKGROUND behaviours stretch x3 while their mob is below RELEVANCE_VISIBLE (interval_for()); NORMAL and above never do.
 	var/tick_interval = null
 
@@ -96,7 +96,7 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 // ---------------------------------------------------------------------------
 
 /// Score this behavior's current desirability.
-/// Returns null/0 if ineligible, or DQAI_RESULT(score, target) where score is
+/// Returns null/0 if ineligible, or AI_RESULT(score, target) where score is
 /// a positive number and target is the atom the behavior wants to act on.
 /datum/ai_behavior/proc/evaluate(datum/ai_brain/brain, atom/source)
 	return null
@@ -106,17 +106,17 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 /datum/ai_behavior/proc/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(ismob(target) || isobj(target) || isturf(target))
 		owner.face_atom(target)
 	if(blocks_reselection)
 		owner.ai_busy_begin(5 MINUTES)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /// Called every fast tick while this behavior is active. Default returns DONE
 /// — a behavior with no tick body runs once on start() and finishes.
 /datum/ai_behavior/proc/tick(datum/ai_brain/brain, atom/target, atom/source)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 /// Called when the behavior ends (DONE/INTERRUPTED/FAILED/QDEL). Subtypes
 /// should clean up timers, overlays, telegraphs etc here. Always call ..()
@@ -124,10 +124,10 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 /datum/ai_behavior/proc/stop(datum/ai_brain/brain, atom/target, atom/source, reason)
 	if(blocks_reselection)
 		brain.get_owner()?.ai_busy_end()
-	if(reason == DQ_BEHAVIOR_STOP_COMPLETED && cooldown)
+	if(reason == BEHAVIOR_STOP_COMPLETED && cooldown)
 		brain.set_cooldown(type, source, cooldown)
-	else if(reason == DQ_BEHAVIOR_STOP_FAILED)
-		brain.set_cooldown(type, source, DQ_BEHAVIOR_FAIL_COOLDOWN)
+	else if(reason == BEHAVIOR_STOP_FAILED)
+		brain.set_cooldown(type, source, BEHAVIOR_FAIL_COOLDOWN)
 	return
 
 /// Called when one of the behavior's eval_triggers fires. Default re-runs
@@ -153,7 +153,7 @@ GLOBAL_LIST_EMPTY(dq_behaviors)
 /// Deciseconds until this behaviour's next tick for `brain`'s mob: its tick_interval, stretched x3 for an IDLE or BACKGROUND
 /// behaviour whose mob no player can see (below RELEVANCE_VISIBLE). NORMAL and higher never stretch.
 /datum/ai_behavior/proc/interval_for(datum/ai_brain/brain)
-	var/t = isnull(tick_interval) ? DQ_ACTION_TICK : tick_interval
-	if(priority_class <= DQ_BEHAVIOR_PRIORITY_IDLE && brain?.holder && stat_value(brain.holder, STAT_RELEVANCE) < RELEVANCE_VISIBLE)
-		t *= DQ_IDLE_STRETCH
+	var/t = isnull(tick_interval) ? ACTION_TICK : tick_interval
+	if(priority_class <= BEHAVIOR_PRIORITY_IDLE && brain?.holder && stat_value(brain.holder, STAT_RELEVANCE) < RELEVANCE_VISIBLE)
+		t *= IDLE_STRETCH
 	return t

@@ -6,7 +6,7 @@
 //   - the lengths of every GLOB list at the start and the end: the registries that grew
 // Run: tools/build/build.sh bench --scenario=soak --arg=minutes=10 --arg=humans=20 -DCITESTING_FULL_MAP
 
-/// The highest list id among `count` lists held at once (see dq_list_id_high_water() in the unit tests: a list's ref carries its id).
+/// The highest list id among `count` lists held at once (see list_id_high_water() in the unit tests: a list's ref carries its id).
 /proc/benchmark_list_id_high_water(count = 64)
 	var/list/held = list()
 	var/high = 0

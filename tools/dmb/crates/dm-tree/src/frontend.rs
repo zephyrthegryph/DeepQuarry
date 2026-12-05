@@ -1082,7 +1082,7 @@ impl<'a> Mapping<'a> {
                 .flatten();
             found.or(expansions.is_empty().then_some(from_start))
         };
-        if let Ok(probe) = std::env::var("DQ_SITE_COLUMN_TRACE") {
+        if let Ok(probe) = std::env::var("SITE_COLUMN_TRACE") {
             if probe == "1" || path.ends_with(&probe) {
                 eprintln!("site {offset} {path}:{line}: output {:?} source {:?} found {found:?}", origin.output_span, origin.source_span);
             }

@@ -23,7 +23,7 @@
 #define SHIFT_PREVIEW_SETTLE 2
 
 /// Open panels: mob -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_shapeshift_panels)
+GLOBAL_ALIST_EMPTY(shapeshift_panels)
 
 /datum/shapeshift_panel
 	var/mob/living/shifter
@@ -39,7 +39,7 @@ GLOBAL_ALIST_EMPTY(dq_shapeshift_panels)
 /datum/shapeshift_panel/lifecycle_dematerialize()
 	. = ..()
 	if(shifter)
-		GLOB.dq_shapeshift_panels -= handle_of(shifter)
+		GLOB.shapeshift_panels -= handle_of(shifter)
 
 CAPABILITIES(/datum/shapeshift_panel)
 	ref_one(nameof(shifter), /mob/living)
@@ -212,8 +212,8 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 /// Opens the shapeshift window of this mob.
 /mob/living/proc/open_shapeshift_panel()
 	var/key = handle_of(src)
-	var/datum/shapeshift_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_shapeshift_panels, key))
+	var/datum/shapeshift_panel/panel = handle_get(ALAZYACCESS(GLOB.shapeshift_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_shapeshift_panels[key] = handle_of(panel)
+		GLOB.shapeshift_panels[key] = handle_of(panel)
 	panel.tgui_interact(src)

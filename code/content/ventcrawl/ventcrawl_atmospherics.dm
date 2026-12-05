@@ -8,7 +8,7 @@
 		return
 	M.remove_ventcrawl() //ventcrawling is serious business
 	if(T)
-		dq_ledger_force_move(M, T, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
+		ledger_force_move(M, T, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
 	else
 		M.moveToNullspace() // destroyed in nullspace: the ventcrawler is put out to nullspace, not deleted with the pipe
 

@@ -1,5 +1,5 @@
-/datum/unit_test/dq_eg2/interim_shapeshift_reform_initial_gate
-/datum/unit_test/dq_eg2/interim_shapeshift_reform_initial_gate/run_gate()
+/datum/unit_test/eg2/interim_shapeshift_reform_initial_gate
+/datum/unit_test/eg2/interim_shapeshift_reform_initial_gate/run_gate()
 	var/mob/living/carbon/human/human = person()
 	human.set_stat(UNCONSCIOUS)
 	TEST_ASSERT_EQUAL(human.stat, UNCONSCIOUS, "actual mob setter establishes the old conscious-flow refusal state")

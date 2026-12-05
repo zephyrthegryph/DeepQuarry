@@ -58,7 +58,7 @@ CAPABILITIES(/datum/system/pois)
 		try
 			pending = load_next_poi_async()
 		catch(var/exception/e)
-			dq_report_caught(e, "POI load") // a failed load must not wedge `loading` on
+			report_caught_exception(e, "POI load") // a failed load must not wedge `loading` on
 		if(pending)
 			return
 	loading = FALSE

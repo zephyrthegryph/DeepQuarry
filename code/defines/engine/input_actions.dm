@@ -84,7 +84,7 @@
 /// The one skin macro set every client uses; bindings are added to it with winset.
 #define KEYBIND_MACRO_SET "default"
 /// Prefix of the macro elements created per client.
-#define KEYBIND_MACRO_PREFIX "dqkb"
+#define KEYBIND_MACRO_PREFIX "kb"
 /// Longest key name a player can bind (e.g. "CTRL+SHIFT+NUMPAD8+REP").
 #define KEYBIND_MAX_KEY_LENGTH 32
 /// Most keys one binding can hold.

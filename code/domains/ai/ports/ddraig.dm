@@ -12,7 +12,7 @@
 //     and stays cloaked for a minute (used_invis latch). Reproduced as an
 //     INTERRUPT behavior with a once-per-life latch on the mob.
 //   * While cloaked it flees rather than fights (legacy engage_target's
-//     dq_get_cloaked -> STANCE_FLEE).
+//     get_cloaked -> STANCE_FLEE).
 //   * Vore + melee fall out of the generic melee_attack path (apply_attack
 //     pounces/eats). The mob's lunge/firebreath/tfbeam helpers are reused as-is.
 
@@ -48,7 +48,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_target_selectors, list( \
 
 /// Common gate: a ddraig with a live target in special range that isn't
 /// player-controlled (legacy do_special_attack bailed for ckey'd mobs).
-/proc/dq_ddraig_special_ok(datum/ai_brain/brain)
+/proc/ddraig_special_ok(datum/ai_brain/brain)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D) || D.client)
 		return null
@@ -64,8 +64,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/ddraig_lunge
 	name = "ddraig lunge"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 15 SECONDS
 	min_range = 2
 	max_range = 6
@@ -74,20 +74,20 @@ TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_target_selectors, list( \
 	return istype(owner, /mob/living/simple_mob/vore/ddraig)
 
 /datum/ai_behavior/ddraig_lunge/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/threat = dq_ddraig_special_ok(brain)
+	var/mob/threat = ddraig_special_ok(brain)
 	if(!threat)
 		return null
 	// Lunge wants an edible, throwable target; otherwise it no-ops. Bias it for
 	// closer prey so it reads as a gap-closing pounce.
-	return DQAI_RESULT(70, threat)
+	return AI_RESULT(70, threat)
 
 /datum/ai_behavior/ddraig_lunge/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.lunge(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/ddraig_lunge, get_player_verb_info, list( \
 		"name" = "Lunge", \
@@ -100,8 +100,8 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_lunge, get_player_verb_info, list( \
 
 /datum/ai_behavior/ddraig_firebreath
 	name = "ddraig fire breath"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 15 SECONDS
 	min_range = 2
 	max_range = 6
@@ -110,18 +110,18 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_lunge, get_player_verb_info, list( \
 	return istype(owner, /mob/living/simple_mob/vore/ddraig)
 
 /datum/ai_behavior/ddraig_firebreath/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/threat = dq_ddraig_special_ok(brain)
+	var/mob/threat = ddraig_special_ok(brain)
 	if(!threat)
 		return null
-	return DQAI_RESULT(68, threat)
+	return AI_RESULT(68, threat)
 
 /datum/ai_behavior/ddraig_firebreath/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.firebreathstart(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/ddraig_firebreath, get_player_verb_info, list( \
 		"name" = "Fire Breath", \
@@ -134,8 +134,8 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_firebreath, get_player_verb_info, list( \
 
 /datum/ai_behavior/ddraig_tfbeam
 	name = "ddraig polymorph beam"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 15 SECONDS
 	min_range = 2
 	max_range = 6
@@ -144,18 +144,18 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_firebreath, get_player_verb_info, list( \
 	return istype(owner, /mob/living/simple_mob/vore/ddraig)
 
 /datum/ai_behavior/ddraig_tfbeam/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/threat = dq_ddraig_special_ok(brain)
+	var/mob/threat = ddraig_special_ok(brain)
 	if(!threat)
 		return null
-	return DQAI_RESULT(66, threat)
+	return AI_RESULT(66, threat)
 
 /datum/ai_behavior/ddraig_tfbeam/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.tfbeam(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 		"name" = "Polymorph Beam", \
@@ -170,9 +170,9 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 
 /datum/ai_behavior/ddraig_panic_cloak
 	name = "emergency invisibility"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_DAMAGE_TAKEN, DQAI_TRIGGER_LOW_HEALTH)
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN, AI_TRIGGER_LOW_HEALTH)
 	/// How long the dragon stays cloaked after panicking (legacy spawn(60 SECONDS)).
 	var/cloak_duration = 1 MINUTE
 	/// How far it flings itself away on activation.
@@ -190,12 +190,12 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 	var/mob/threat = brain.primary_target()
 	if(!threat)
 		return null
-	return DQAI_RESULT(150, threat)
+	return AI_RESULT(150, threat)
 
 /datum/ai_behavior/ddraig_panic_cloak/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.ddraig_used_invis = TRUE
 	D.cloak()
 	// Several big steps away, like the legacy stacked step_away calls.
@@ -203,36 +203,36 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 		for(var/i in 1 to 5)
 			brain.act_step_away(target, bolt_distance)
 	after(D, cloak_duration, TYPE_PROC_REF(/atom/movable, uncloak))
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Flee while cloaked — don't fight whilst hidden; keep distance until the
-// cloak drops. Mirrors the legacy "if dq_get_cloaked -> STANCE_FLEE".
+// cloak drops. Mirrors the legacy "if get_cloaked -> STANCE_FLEE".
 // ---------------------------------------------------------------------------
 
 /datum/ai_behavior/ddraig_flee_cloaked
 	name = "flee while cloaked"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
 
 /datum/ai_behavior/ddraig_flee_cloaked/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/vore/ddraig)
 
 /datum/ai_behavior/ddraig_flee_cloaked/evaluate(datum/ai_brain/brain, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
-	if(!istype(D) || !dq_get_cloaked(D))
+	if(!istype(D) || !get_cloaked(D))
 		return null
 	var/mob/threat = brain.primary_target()
 	if(!threat)
 		return null
 	// Below the panic-cloak score so the cloak itself wins on the trigger tick.
-	return DQAI_RESULT(140, threat)
+	return AI_RESULT(140, threat)
 
 /datum/ai_behavior/ddraig_flee_cloaked/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D) || !target)
-		return DQ_BEHAVIOR_FAILED
-	if(!dq_get_cloaked(D) || get_dist(D, target) >= 10)
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_FAILED
+	if(!get_cloaked(D) || get_dist(D, target) >= 10)
+		return BEHAVIOR_DONE
 	brain.act_step_away(target, 8)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE

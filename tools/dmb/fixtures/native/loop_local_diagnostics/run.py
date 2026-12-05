@@ -29,7 +29,7 @@ CASES += ('bodyless_range_eof', 'bodyless_range_semicolon',
           'bodyless_each_absolute_global_boundary', 'bodyless_pair_absolute_global_boundary')
 DM_SHA = "8cac7e8bd48219f8a7fb622535a1ce1a914d0a9a3e909bc9ceb84b3074709dc0"
 SCOPE = "compiler-only loop declaration controls; BYOND legality is observed, not assumed"
-DEFAULT_OUTPUT_ROOT = Path("E:/dq-cache/dmb-loop-local-diagnostics")
+DEFAULT_OUTPUT_ROOT = Path("E:/fluff-cache/dmb-loop-local-diagnostics")
 FEATURE_CAPTURE_FILES = ()
 
 def diagnostics(text):

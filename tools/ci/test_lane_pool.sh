@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Self-test of tools/dq_lane_pool.sh in scratch repositories (no network, no DM, no daemon). The fixture remote is a local bare repository and the
-# pool runs with DQ_LANE_POOL_NO_FETCH=1 (a fetch per pool call was most of the run time); the test pushes to the remote itself.
+# Self-test of tools/lane_pool.sh in scratch repositories (no network, no DM, no daemon). The fixture remote is a local bare repository and the
+# pool runs with LANE_POOL_NO_FETCH=1 (a fetch per pool call was most of the run time); the test pushes to the remote itself.
 #
 #   bash tools/ci/test_lane_pool.sh      # prints PASS/FAIL per case, exit 1 on any failure
 #
@@ -9,7 +9,7 @@
 # deletes build outputs, detaches at origin/master and keeps an unmerged branch; a finished (merged) lane is reclaimed by the next
 # lease; a dirty free slot is skipped, not cleaned; waiters queue, sort by class and cancel; stuck leases are reported; the suite cap;
 # reserved slots (pool-1, pool-c2, pool-light by default) are never leased, handed back, reclaimed, released, reported stuck or freed by an empty
-# DQ_LANE_POOL_RESERVED, and a stale copy of the script in another checkout runs origin/master's instead.
+# LANE_POOL_RESERVED, and a stale copy of the script in another checkout runs origin/master's instead.
 #
 # Speed: a process start costs a few hundred ms on a loaded Windows host, so the cases are split into independent sections, each with its own
 # scratch repository, pool and state, and the sections run in parallel (their output is printed in order). Inside a section, assertions use bash
@@ -32,36 +32,36 @@ waitfor() { # <seconds> <condition>: polls the condition (every 0.3 s) until it 
 	while [ "$n" -gt 0 ]; do eval "$2" && return 0; sleep 0.3; n=$((n - 1)); done
 	return 1
 }
-fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; sets b, g(), pool() and the DQ_LANE_POOL_* environment
+fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; sets b, g(), pool() and the LANE_POOL_* environment
 	b="$tmp/$1"; mkdir -p "$b"
 	git init -q --bare -b master "$b/origin.git"
 	git clone -q "$b/origin.git" "$b/repo" 2>/dev/null
 	[ -d "$b/repo/.git" ] || { echo "FAIL: fixture repository for section $1 was not created"; exit 1; }   # never fall through to the enclosing checkout
 	mkdir -p "$b/repo/tools"
 	printf '[user]\n\temail = t@t\n\tname = t\n' >>"$b/repo/.git/config"
-	cp "$here/tools/dq_lane_pool.sh" "$here/tools/dq_git_safe.sh" "$b/repo/tools/"
-	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/dq_lock.sh" "$here/tools/lib/dq_detach.sh" "$here/tools/lib/dq_detach_run.sh" "$b/repo/tools/lib/"
-	printf 'deepquarry.dmb\ndeepquarry.rsc\n/data/**/*\n/data\nicons/gen/\nnode_modules\n' >"$b/repo/.gitignore"
-	echo a >"$b/repo/a.txt"; echo m >"$b/repo/deepquarry.dme"
+	cp "$here/tools/lane_pool.sh" "$here/tools/git_safe.sh" "$b/repo/tools/"
+	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/lockfile.sh" "$here/tools/lib/detach_process.sh" "$here/tools/lib/detach_run.sh" "$b/repo/tools/lib/"
+	printf 'fluffstation.dmb\nfluffstation.rsc\n/data/**/*\n/data\nicons/gen/\nnode_modules\n' >"$b/repo/.gitignore"
+	echo a >"$b/repo/a.txt"; echo m >"$b/repo/fluffstation.dme"
 	git -C "$b/repo" add -A && git -C "$b/repo" commit -q -m init && git -C "$b/repo" push -q origin master 2>/dev/null
-	export DQ_LANE_POOL_DIR="$b/pool" DQ_LANE_POOL_STATE="$b/state" DQ_LANE_POOL_SIZE="$2" DQ_LANE_POOL_REPO="$b/repo" DQ_DMBC_DAEMON_DIR="$b/none"
-	export DQ_LANE_POOL_NO_FETCH=1   # tests only: no git fetch per pool call, origin is the local bare repository above
-	export DQ_LANE_POOL_PROCS_CMD="echo no processes"   # never spawn powershell (seconds per call) in the fixtures
-	export DQ_LANE_POOL_RESERVED=""   # the sections below exercise every slot; sec_reserved sets its own reservation
+	export LANE_POOL_DIR="$b/pool" LANE_POOL_STATE="$b/state" LANE_POOL_SIZE="$2" LANE_POOL_REPO="$b/repo" DMBC_DAEMON_DIR="$b/none"
+	export LANE_POOL_NO_FETCH=1   # tests only: no git fetch per pool call, origin is the local bare repository above
+	export LANE_POOL_PROCS_CMD="echo no processes"   # never spawn powershell (seconds per call) in the fixtures
+	export LANE_POOL_RESERVED=""   # the sections below exercise every slot; sec_reserved sets its own reservation
 	real_state_guard
 }
-real_state_guard() { # refuse to run unless every pool path is inside this test's own temp root (never the real E:/dq-cache/lane-pool or E:/projects/dq-wt)
+real_state_guard() { # refuse to run unless every pool path is inside this test's own temp root (never the real E:/fluff-cache/lane-pool or E:/projects/dq-wt)
 	local v n
-	for v in DQ_LANE_POOL_STATE DQ_LANE_POOL_DIR DQ_LANE_POOL_REPO DQ_DMBC_DAEMON_DIR; do
+	for v in LANE_POOL_STATE LANE_POOL_DIR LANE_POOL_REPO DMBC_DAEMON_DIR; do
 		n="${!v:-}"; n="${n//\\//}"; n="${n,,}"
 		case "$n" in "${tmp,,}"/*) ;; *) echo "FAIL: $v=${!v:-} is outside the test's temp root $tmp: refusing to run against real state"; exit 1 ;; esac
-		case "$n" in *dq-cache/lane-pool*|e:/projects/dq-wt*|/e/projects/dq-wt*) echo "FAIL: $v points at real lane-pool state ($n): refusing"; exit 1 ;; esac
+		case "$n" in *fluff-cache/lane-pool*|e:/projects/dq-wt*|/e/projects/dq-wt*) echo "FAIL: $v points at real lane-pool state ($n): refusing"; exit 1 ;; esac
 	done
 }
 g() { git -C "$b/repo" "$@"; }
-poolx() { bash "$b/repo/tools/dq_lane_pool.sh" "$@"; }   # a real process, as the lanes run it: waiters (their ticket carries the process id) and the entry-point check
+poolx() { bash "$b/repo/tools/lane_pool.sh" "$@"; }   # a real process, as the lanes run it: waiters (their ticket carries the process id) and the entry-point check
 pool() { # the same script, run in a forked subshell instead of a new bash (a bash start costs 0.1 to 0.5 s on this host): exit, traps and the environment stay the subshell's
-	if [ "${DQ_TEST_POOL_EXEC:-}" = 1 ]; then bash "$b/repo/tools/dq_lane_pool.sh" "$@"; else ( . "$b/repo/tools/dq_lane_pool.sh" "$@" ); fi
+	if [ "${TEST_POOL_EXEC:-}" = 1 ]; then bash "$b/repo/tools/lane_pool.sh" "$@"; else ( . "$b/repo/tools/lane_pool.sh" "$@" ); fi
 }
 master_sha() { read -r MS <"$b/origin.git/refs/heads/master"; }   # origin's master tip, read from the loose ref the test itself pushed
 wt_head() { # <worktree>: sets WB (branch, empty when detached) and WS (the commit HEAD points at), reading the files git keeps
@@ -97,7 +97,7 @@ sec_release() {
 	p1="$(pool lease lane/a 2>/dev/null)"
 	pool lease lane/b >/dev/null 2>&1   # a second, untouched lease: the status count below must see exactly this one
 	mkdir -p "$p1/icons/gen" "$p1/data/analyze-cache" "$p1/data/logs" "$p1/node_modules"
-	echo i >"$p1/icons/gen/x.dmi"; echo c >"$p1/data/analyze-cache/c"; echo l >"$p1/data/logs/l"; echo b >"$p1/deepquarry.dmb"; echo r >"$p1/deepquarry.rsc"
+	echo i >"$p1/icons/gen/x.dmi"; echo c >"$p1/data/analyze-cache/c"; echo l >"$p1/data/logs/l"; echo b >"$p1/fluffstation.dmb"; echo r >"$p1/fluffstation.rsc"
 	echo dirty >>"$p1/a.txt"
 	out="$(pool release lane/a 2>&1)"; rc=$?
 	check "release refuses a dirty tree" '[ "$rc" -ne 0 ] && [[ "$out" == *"not clean"* ]]'
@@ -107,7 +107,7 @@ sec_release() {
 	master_sha; wt_head "$p1"
 	check "release detaches at origin/master" '[ -z "$WB" ] && [ "$WS" = "$MS" ]'
 	check "release keeps icons/gen, data/analyze-cache and node_modules" '[ -f "$p1/icons/gen/x.dmi" ] && [ -f "$p1/data/analyze-cache/c" ] && [ -d "$p1/node_modules" ]'
-	check "release deletes build outputs" '[ ! -e "$p1/deepquarry.dmb" ] && [ ! -e "$p1/deepquarry.rsc" ] && [ ! -e "$p1/data/logs" ]'
+	check "release deletes build outputs" '[ ! -e "$p1/fluffstation.dmb" ] && [ ! -e "$p1/fluffstation.rsc" ] && [ ! -e "$p1/data/logs" ]'
 	check "release keeps an unmerged branch" 'g show-ref -q --verify refs/heads/lane/a'
 	st="$(pool status)"; n=0; while IFS= read -r line; do [[ "$line" == *LEASED* ]] && n=$((n + 1)); done <<<"$st"
 	check "the slot is free again" '[ "$n" -eq 1 ]'
@@ -122,10 +122,10 @@ sec_reclaim() {
 	p1="$b/pool/pool-1"
 	git -C "$p2" commit -q --allow-empty -m "lane work"
 	g push -q origin "lane/b:master" 2>/dev/null; g fetch -q origin
-	held="$(DQ_LANE_POOL_RECLAIM_IDLE_MIN=180 pool lease lane/x 2>&1)"; wt_head "$p2"
+	held="$(LANE_POOL_RECLAIM_IDLE_MIN=180 pool lease lane/x 2>&1)"; wt_head "$p2"
 	check "a merged lane still working (recently touched) keeps its slot" '[[ "$held" != *reclaimed* ]] && [ "$WB" = lane/b ]'
 	pool release lane/x >/dev/null 2>&1
-	p3="$(DQ_LANE_POOL_RECLAIM_IDLE_MIN=0 pool lease lane/c 2>/dev/null)"; wt_head "$p3"
+	p3="$(LANE_POOL_RECLAIM_IDLE_MIN=0 pool lease lane/c 2>/dev/null)"; wt_head "$p3"
 	check "a merged lane's slot is reclaimed for a new lease" '[ -n "$p3" ] && [ "$WB" = lane/c ]'
 	check "the merged branch was deleted" '! g show-ref -q --verify refs/heads/lane/b'
 	pool release lane/c >/dev/null 2>&1
@@ -139,7 +139,7 @@ sec_waiter() {
 	fx waiter 2
 	pool lease lane/d >/dev/null 2>&1
 	pool lease lane/e >/dev/null 2>&1
-	DQ_LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 2 >"$b/wait.out" 2>"$b/wait.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 2 >"$b/wait.out" 2>"$b/wait.err" &
 	waiter=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/f"* ]]'
 	check "a waiter queues instead of failing on a full pool" 'kill -0 "$waiter" 2>/dev/null && [[ "$st" == *"queue 1: lane/f"* ]]'
@@ -154,7 +154,7 @@ sec_waiter() {
 # ---- section 5: lane classes (compiler: reserved pool-c1/c2, ahead of general; light: one shared slot, own queue) ----------------------
 sec_classes() {
 	fx classes 1
-	export DQ_LANE_POOL_COMPILER=2
+	export LANE_POOL_COMPILER=2
 	g1="$(pool lease lane/g1 2>/dev/null)"
 	check "a general lane takes pool-1" '[ "$g1" = "$b/pool/pool-1" ]'
 	out="$(pool lease lane/g2 2>&1)"; rc=$?
@@ -175,10 +175,10 @@ sec_classes() {
 	pool release docs/one >/dev/null 2>&1
 	check "the light slot is free after release" '[ -n "$(pool lease docs/two --class light 2>/dev/null)" ]'
 	pool release docs/two >/dev/null 2>&1
-	DQ_LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 2 >"$b/gw.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 2 >"$b/gw.out" 2>/dev/null &
 	gw=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/gw"* ]]'
-	DQ_LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 2 >"$b/late.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 2 >"$b/late.out" 2>/dev/null &
 	late=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 2: "* ]]'
 	first=""; while IFS= read -r line; do [[ "$line" == *"queue "[0-9]* ]] && { first="$line"; break; }; done <<<"$st"
@@ -198,39 +198,39 @@ echo 1024 "$2"
 # ---- section 6: stuck leases ----------------------------------------------------------------------------------------------------------
 sec_stuck() {
 	fx stuck 2
-	cp "$here/tools/dq_machine_slots.sh" "$b/repo/tools/"
-	export DQ_SLOTS_DIR="$b/slots2" DQ_LANE_POOL_PROCS_CMD="echo nothing relevant"
-	export DQ_LANE_POOL_STUCK_MIN=30 DQ_LANE_POOL_RECLAIM_IDLE_MIN=60
+	cp "$here/tools/machine_slots.sh" "$b/repo/tools/"
+	export MACHINE_SLOTS_DIR="$b/slots2" LANE_POOL_PROCS_CMD="echo nothing relevant"
+	export LANE_POOL_STUCK_MIN=30 LANE_POOL_RECLAIM_IDLE_MIN=60
 	sa="$(pool lease stuck/a 2>"$b/sa.err")"; sb="$(pool lease stuck/b 2>>"$b/sa.err")"; cat "$b/sa.err" >&2
 	echo unsaved >>"$sa/a.txt"
 	old() { # <slot dir> <slot name>: make every sign of activity two hours old
 		local gd="$1/.git" k v; read -r k v <"$gd"; gd="$v"
-		touch -d "2 hours ago" "$DQ_LANE_POOL_STATE/pool-$2.lease" "$gd/HEAD" "$gd/logs/HEAD" "$1/a.txt"
+		touch -d "2 hours ago" "$LANE_POOL_STATE/pool-$2.lease" "$gd/HEAD" "$gd/logs/HEAD" "$1/a.txt"
 	}
 	pool status >/dev/null 2>&1
 	old "$sa" 1; old "$sb" 2
 	out="$(pool stuck 2>&1)"; rc=$?
 	check "stuck lists a dirty and a clean idle lease and exits 1" '[ "$rc" -eq 1 ] && [[ "$out" =~ STUCK\ pool-1\ stuck/a.*dirty=1.*report-only ]] && [[ "$out" =~ STUCK\ pool-2\ stuck/b.*dirty=0.*reclaimable ]]'
-	notice="$(cat "$DQ_LANE_POOL_STATE/notices/pool-1.stuck" 2>/dev/null)"
-	check "a notice file is written for a stuck lease" '[ -f "$DQ_LANE_POOL_STATE/notices/pool-1.stuck" ] && [[ "$notice" == *dirty=1* ]]'
+	notice="$(cat "$LANE_POOL_STATE/notices/pool-1.stuck" 2>/dev/null)"
+	check "a notice file is written for a stuck lease" '[ -f "$LANE_POOL_STATE/notices/pool-1.stuck" ] && [[ "$notice" == *dirty=1* ]]'
 	pool status >"$b/status.out" 2>&1; st="$(<"$b/status.out")"
 	check "status flags STUCK with the idle time" '[[ "$st" =~ pool-1\ \ LEASED.*STUCK:\ no\ live\ process,\ idle\ 2h.*DIRTY ]] || { echo "$st" >&2; false; }'
-	DQ_LANE_POOL_PROCS_CMD="echo node run $sa/x $sb/x" pool stuck >/dev/null 2>&1; lrc=$?
+	LANE_POOL_PROCS_CMD="echo node run $sa/x $sb/x" pool stuck >/dev/null 2>&1; lrc=$?
 	check "a live process using the worktree makes it not stuck" '[ "$lrc" -eq 0 ]'
-	check "the notice goes away once the lease is not stuck" '[ ! -f "$DQ_LANE_POOL_STATE/notices/pool-1.stuck" ]'
+	check "the notice goes away once the lease is not stuck" '[ ! -f "$LANE_POOL_STATE/notices/pool-1.stuck" ]'
 	# a clean stuck lease whose worktree sits on a never-pushed commit of a branch other than the leased name is unpushed, not reclaimable
 	git -C "$sb" switch -q -c stuck/other && git -C "$sb" -c user.name=t -c user.email=t@t commit -q --allow-empty -m unpushed
 	read -r k gd <"$sb/.git"
-	touch -d "2 hours ago" "$DQ_LANE_POOL_STATE/pool-2.lease" "$gd/HEAD" "$gd/logs/HEAD"
+	touch -d "2 hours ago" "$LANE_POOL_STATE/pool-2.lease" "$gd/HEAD" "$gd/logs/HEAD"
 	out="$(pool stuck 2>&1)"
 	check "a worktree commit on another never-pushed branch counts as unpushed" '[[ "$out" =~ STUCK\ pool-2.*dirty=0\ unpushed=1.*report-only ]] || { echo "$out" >&2; false; }'
-	DQ_LANE_POOL_PROCS_CMD="echo node run $sa/x $sb/x" pool lease stuck/k >"$b/k.out" 2>"$b/k.err"; krc=$?; kerr="$(<"$b/k.err")"
-	check "a lease with a live process is not reclaimed" '[[ "$kerr" != *"reclaimed pool-1"* ]] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ]'
+	LANE_POOL_PROCS_CMD="echo node run $sa/x $sb/x" pool lease stuck/k >"$b/k.out" 2>"$b/k.err"; krc=$?; kerr="$(<"$b/k.err")"
+	check "a lease with a live process is not reclaimed" '[[ "$kerr" != *"reclaimed pool-1"* ]] && [ -f "$LANE_POOL_STATE/pool-1.lease" ]'
 	# an agent that only edits files (no commit, no log, no process) is active: a recently changed tracked or untracked file keeps the lease
 	old "$sa" 1; old "$sb" 2
 	touch "$sa/a.txt"; echo new >"$sb/untracked.txt"
 	pool lease stuck/e >"$b/e.out" 2>"$b/e.err"; erc=$?; eerr="$(<"$b/e.err")"
-	check "a lease whose working tree changed recently is never reclaimed (tracked edit, untracked file)" '[ "$erc" -eq 3 ] && [[ "$eerr" != *"reclaimed pool-"* ]] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ] && [ -f "$DQ_LANE_POOL_STATE/pool-2.lease" ] && [ "$(git -C "$sa" log -1 --format=%s)" = init ]'
+	check "a lease whose working tree changed recently is never reclaimed (tracked edit, untracked file)" '[ "$erc" -eq 3 ] && [[ "$eerr" != *"reclaimed pool-"* ]] && [ -f "$LANE_POOL_STATE/pool-1.lease" ] && [ -f "$LANE_POOL_STATE/pool-2.lease" ] && [ "$(git -C "$sa" log -1 --format=%s)" = init ]'
 	rm -f "$sb/untracked.txt"
 	old "$sa" 1; old "$sb" 2
 	pool lease stuck/c >"$b/c.out" 2>"$b/c.err"; crc=$?
@@ -243,7 +243,7 @@ sec_cancel() {
 	fx cancel 2
 	pool lease stuck/a >/dev/null 2>&1
 	pool lease stuck/c >/dev/null 2>&1
-	DQ_LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 3 >"$b/w.out" 2>"$b/w.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 3 >"$b/w.out" 2>"$b/w.err" &
 	cw=$!
 	waitfor 60 'st="$(pool status 2>&1)"; [[ "$st" == *"queue 1: stuck/w"* ]]'
 	check "a queued lease shows in status" 'kill -0 "$cw" 2>/dev/null && [[ "$st" == *"queue 1: stuck/w"* ]]'
@@ -258,22 +258,22 @@ sec_cancel() {
 # ---- section 8: the machine-slot suite cap (no repository needed) ---------------------------------------------------------------------
 sec_cap() {
 	b="$tmp/cap"; mkdir -p "$b"
-	capsize() { ( export DQ_SLOTS_DIR="$b/slots3" DQ_SLOTS_TEST_WORLD=2 DQ_SLOTS_MERGE_RESERVE=0 DQ_SLOT_WORKTREE=/x/pool-9 DQ_SLOT_PRIORITY="${PRIO:-1}"; . "$here/tools/dq_machine_slots.sh"; slots_group_size test_world 2 ); }
+	capsize() { ( export MACHINE_SLOTS_DIR="$b/slots3" SLOTS_TEST_WORLD=2 SLOTS_MERGE_RESERVE=0 SLOT_WORKTREE=/x/pool-9 SLOT_PRIORITY="${PRIO:-1}"; . "$here/tools/machine_slots.sh"; slots_group_size test_world 2 ); }
 	check "suite cap: no cap while nobody waits" '[ "$(capsize)" = 2 ]'
 	mkdir -p "$b/slots3/test_world/queue"
 	printf 'kind=bash\npid=%s\nworktree=/x/other\nlabel=f\nqueued=%s\n' "$$" "$EPOCHSECONDS" >"$b/slots3/test_world/queue/1-0000000000001-$$"
 	check "suite cap: 1 world while another run waits, priority 0 exempt" '[ "$(capsize)" = 1 ] && [ "$(PRIO=0 capsize)" = 2 ]'
-	check "suite cap: DQ_SLOTS_SUITE_MAX_WORLDS=2 always allows 2, =1 always caps" '[ "$(DQ_SLOTS_SUITE_MAX_WORLDS=2 capsize)" = 2 ] && [ "$(DQ_SLOTS_SUITE_MAX_WORLDS=1 capsize)" = 1 ]'
+	check "suite cap: SLOTS_SUITE_MAX_WORLDS=2 always allows 2, =1 always caps" '[ "$(SLOTS_SUITE_MAX_WORLDS=2 capsize)" = 2 ] && [ "$(SLOTS_SUITE_MAX_WORLDS=1 capsize)" = 1 ]'
 }
 
-# ---- the pool lock (tools/lib/dq_lock.sh): broken only when its holder is dead ------------------------------------------------------------
+# ---- the pool lock (tools/lib/lockfile.sh): broken only when its holder is dead ------------------------------------------------------------
 sec_lock() {
 	fx lock 2
 	local L="$b/state/pool.lock" h
 	mkdir -p "$b/state"
 	sleep 30 & h=$!
 	mkdir "$L"; printf 'pid=%s\n' "$h" >"$L.owner"; touch -d "10 minutes ago" "$L"
-	out="$(DQ_LANE_POOL_LOCK_TIMEOUT=1 pool lease lane/a 2>&1)"; rc=$?
+	out="$(LANE_POOL_LOCK_TIMEOUT=1 pool lease lane/a 2>&1)"; rc=$?
 	check "a lock whose holder lives is kept, however old (no double lease mid-checkout)" '[ "$rc" -ne 0 ] && [[ "$out" == *"could not take the pool lock"* ]] && [ -d "$L" ] && [ ! -e "$b/pool/pool-1" ]'
 	kill "$h" 2>/dev/null; wait "$h" 2>/dev/null
 	p1="$(pool lease lane/a 2>/dev/null)"
@@ -290,25 +290,25 @@ sec_lock() {
 # ---- section: reserved slots (never leased, never reclaimed or saved, even when abandoned and dirty) ------------------------------------
 sec_reserved() {
 	fx reserved 3
-	export DQ_LANE_POOL_COMPILER=2 DQ_LANE_POOL_STUCK_MIN=30 DQ_LANE_POOL_RECLAIM_IDLE_MIN=60
+	export LANE_POOL_COMPILER=2 LANE_POOL_STUCK_MIN=30 LANE_POOL_RECLAIM_IDLE_MIN=60
 	# The owner holds pool-1, pool-2 and pool-c2 outside the pool: lease them before the reservation applies, then make them look abandoned.
-	o1="$(DQ_LANE_POOL_RESERVED="" pool lease owner/one 2>/dev/null)"
-	o2="$(DQ_LANE_POOL_RESERVED="" pool lease owner/two 2>/dev/null)"
-	oc="$(DQ_LANE_POOL_RESERVED="2 3 c1" pool lease tools/dmb-owner --class compiler 2>/dev/null)"
+	o1="$(LANE_POOL_RESERVED="" pool lease owner/one 2>/dev/null)"
+	o2="$(LANE_POOL_RESERVED="" pool lease owner/two 2>/dev/null)"
+	oc="$(LANE_POOL_RESERVED="2 3 c1" pool lease tools/dmb-owner --class compiler 2>/dev/null)"
 	check "the owner's slots were made" '[ "$o1" = "$b/pool/pool-1" ] && [ "$o2" = "$b/pool/pool-2" ] && [ "$oc" = "$b/pool/pool-c2" ]'
 	echo owner-work >>"$o1/a.txt"; echo owner-work >>"$oc/a.txt"
 	# pool-2: clean, its lease's branch is gone (the "branch is gone" reclaim) and it is idle (the "stuck" reclaim)
 	git -C "$o2" switch -q --detach && g branch -q -D owner/two
 	for s in "1:$o1" "2:$o2" "c2:$oc"; do
 		k="${s%%:*}"; d="${s#*:}"; read -r _ gd <"$d/.git"
-		touch -d "3 hours ago" "$DQ_LANE_POOL_STATE/pool-$k.lease" "$gd/HEAD" "$gd/logs/HEAD" "$d/a.txt"
+		touch -d "3 hours ago" "$LANE_POOL_STATE/pool-$k.lease" "$gd/HEAD" "$gd/logs/HEAD" "$d/a.txt"
 	done
 	h1="$(git -C "$o1" rev-parse HEAD)"; h2="$(git -C "$o2" rev-parse HEAD)"; hc="$(git -C "$oc" rev-parse HEAD)"
-	owner_intact() { [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ] && [ -f "$DQ_LANE_POOL_STATE/pool-2.lease" ] && [ -f "$DQ_LANE_POOL_STATE/pool-c2.lease" ] \
+	owner_intact() { [ -f "$LANE_POOL_STATE/pool-1.lease" ] && [ -f "$LANE_POOL_STATE/pool-2.lease" ] && [ -f "$LANE_POOL_STATE/pool-c2.lease" ] \
 		&& [ "$(git -C "$o1" rev-parse HEAD)" = "$h1" ] && [ "$(git -C "$o2" rev-parse HEAD)" = "$h2" ] && [ "$(git -C "$oc" rev-parse HEAD)" = "$hc" ] \
 		&& [ -n "$(git -C "$o1" status --porcelain)" ] && [ -n "$(git -C "$oc" status --porcelain)" ] \
 		&& [ "$(git -C "$o1" branch --show-current)" = owner/one ] && [ "$(git -C "$oc" branch --show-current)" = tools/dmb-owner ]; }
-	export DQ_LANE_POOL_RESERVED="1 2 c2 light"
+	export LANE_POOL_RESERVED="1 2 c2 light"
 	p="$(pool lease lane/g 2>/dev/null)"
 	check "fresh lease: a general lane skips reserved pool-1 and pool-2" '[ "$p" = "$b/pool/pool-3" ]'
 	q="$(pool lease tools/dmb-x --class compiler 2>/dev/null)"
@@ -327,21 +327,21 @@ sec_reserved() {
 	out="$(pool release --path "$o1" --force 2>&1)"; rc=$?
 	check "release --path --force refuses a reserved slot" '[ "$rc" -ne 0 ] && [[ "$out" == *reserved* ]] && owner_intact'
 	out="$(pool stuck 2>&1)"
-	check "stuck never lists a reserved slot" '[[ "$out" != *"pool-1 "* ]] && [[ "$out" != *"pool-2 "* ]] && [ ! -e "$DQ_LANE_POOL_STATE/notices/pool-1.stuck" ]'
+	check "stuck never lists a reserved slot" '[[ "$out" != *"pool-1 "* ]] && [[ "$out" != *"pool-2 "* ]] && [ ! -e "$LANE_POOL_STATE/notices/pool-1.stuck" ]'
 	pool release lane/g >/dev/null 2>&1
-	out="$(DQ_LANE_POOL_NO_FETCH= DQ_LANE_POOL_RESERVED="" pool lease lane/h 2>/dev/null)"
-	check "an empty DQ_LANE_POOL_RESERVED outside the self-test never frees the default (pool-1)" '[ "$out" != "$o1" ] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ] && [ "$(git -C "$o1" rev-parse HEAD)" = "$h1" ]'
+	out="$(LANE_POOL_NO_FETCH= LANE_POOL_RESERVED="" pool lease lane/h 2>/dev/null)"
+	check "an empty LANE_POOL_RESERVED outside the self-test never frees the default (pool-1)" '[ "$out" != "$o1" ] && [ -f "$LANE_POOL_STATE/pool-1.lease" ] && [ "$(git -C "$o1" rev-parse HEAD)" = "$h1" ]'
 	pool release lane/h >/dev/null 2>&1
 	# A stale copy of the script (another checkout, an older commit) that would hand out reserved slots: it runs origin/master's instead.
-	g switch -q -c stale master && sed -i 's/^slot_reserved() {.*/slot_reserved() { false; }/' "$b/repo/tools/dq_lane_pool.sh" && g commit -q -am stale && g switch -q master
+	g switch -q -c stale master && sed -i 's/^slot_reserved() {.*/slot_reserved() { false; }/' "$b/repo/tools/lane_pool.sh" && g commit -q -am stale && g switch -q master
 	g worktree add -q --detach "$b/old" stale 2>/dev/null
-	out="$(env -u DQ_LANE_POOL_RESERVED -u DQ_LANE_POOL_REPO bash "$b/old/tools/dq_lane_pool.sh" lease lane/s 2>&1)"; rc=$?
-	check "a stale copy in another checkout delegates to origin/master's and skips pool-1" '[ "$rc" -eq 0 ] && [[ "$out" == *"running origin/master"* ]] && [[ "$out" != *"leased pool-1"* ]] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ] && [ "$(git -C "$o1" rev-parse HEAD)" = "$h1" ]'
-	check "the stale copy is not run when it matches: origin/master's own copy does not delegate" '[[ "$(DQ_LANE_POOL_RESERVED="1 2 c2 light" pool path lane/s 2>&1)" != *"running origin/master"* ]]'
+	out="$(env -u LANE_POOL_RESERVED -u LANE_POOL_REPO bash "$b/old/tools/lane_pool.sh" lease lane/s 2>&1)"; rc=$?
+	check "a stale copy in another checkout delegates to origin/master's and skips pool-1" '[ "$rc" -eq 0 ] && [[ "$out" == *"running origin/master"* ]] && [[ "$out" != *"leased pool-1"* ]] && [ -f "$LANE_POOL_STATE/pool-1.lease" ] && [ "$(git -C "$o1" rev-parse HEAD)" = "$h1" ]'
+	check "the stale copy is not run when it matches: origin/master's own copy does not delegate" '[[ "$(LANE_POOL_RESERVED="1 2 c2 light" pool path lane/s 2>&1)" != *"running origin/master"* ]]'
 }
 
 # ---- run the sections in parallel; print their output in order ------------------------------------------------------------------------
-sections=(${DQ_TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved})   # DQ_TEST_SECTIONS="classes stuck": run only those (profiling)
+sections=(${TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved})   # TEST_SECTIONS="classes stuck": run only those (profiling)
 pids=()
 for s in "${sections[@]}"; do
 	( fail=0; "sec_$s"; exit "$fail" ) >"$tmp/out.$s" 2>"$tmp/err.$s" &

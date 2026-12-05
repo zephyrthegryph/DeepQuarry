@@ -6,7 +6,7 @@ import path from 'node:path';
 import { gitTreeKey, readKeyRecord, runCaptured, writeKeyRecord } from './tree_key';
 
 // Scratch on E: when present (caches and scratch never on C:), removed after the run.
-const SCRATCH = fs.mkdtempSync(path.join(fs.existsSync('E:/dq-cache') ? 'E:/dq-cache/test-scratch' : os.tmpdir(), `tree-key-${process.pid}-`));
+const SCRATCH = fs.mkdtempSync(path.join(fs.existsSync('E:/fluff-cache') ? 'E:/fluff-cache/test-scratch' : os.tmpdir(), `tree-key-${process.pid}-`));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
 const repo = (): string => {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'r-'));

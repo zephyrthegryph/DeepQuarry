@@ -1,6 +1,6 @@
 /**
  * Recursive move relay
- * Attach with dq_add_recursive_move(AM) to anything where /datum/notice/movable_attempted_move
+ * Attach with add_recursive_move(AM) to anything where /datum/notice/movable_attempted_move
  * should also be emitted when a container it is inside (at any depth) moves.
  * Previously there was a system where moves were always recursively propagated, but that was unnecessary bloat.
  *
@@ -18,12 +18,12 @@ CAPABILITIES(/datum/recursive_move)
 	ref_many(nameof(parents))
 
 /atom/movable
-	/// The recursive move relay (dq_add_recursive_move()), or null.
+	/// The recursive move relay (add_recursive_move()), or null.
 	var/tmp/datum/recursive_move/recursive_move
 
 
 /// Gives `AM` a recursive move relay, or rebuilds the container chain of the one it has.
-/proc/dq_add_recursive_move(atom/movable/AM)
+/proc/add_recursive_move(atom/movable/AM)
 	if(!istype(AM) || QDELETED(AM))
 		return null
 	if(AM.recursive_move)

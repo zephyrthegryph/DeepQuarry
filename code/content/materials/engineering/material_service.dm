@@ -246,7 +246,7 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	if(heat_store)
 		heat_store_drop(heat_store)
 		set_heat_store(null)
-	var/datum/destroy_batch/batch = GLOB.dq_destroy_batch
+	var/datum/destroy_batch/batch = GLOB.destroy_batch
 	if(batch && (batch.doomed[src] || batch.doomed[owner()]))
 		// Batched destroy (doc/rewrite/init_and_turfs.md sec 4.4 step 6): no hook is unhooked one by one --
 		// this service's own teardown (its activations end with it) drops every observe()

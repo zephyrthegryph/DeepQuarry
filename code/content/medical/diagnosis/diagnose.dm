@@ -54,7 +54,7 @@
 		D.status = DIAG_STATUS_CRITICAL
 		D.band = DIAG_BAND_CRITICAL
 	else
-		D.band = dq_qualitative_vitality_band(get_vitality())
+		D.band = qualitative_vitality_band(get_vitality())
 
 	diagnose_vitals(D, P)
 	diagnose_afflictions(D, P, baseline_holder ? REF(baseline_holder) : "[P.type]", update_baseline)
@@ -113,7 +113,7 @@
 	var/list/masks = D.finding_masks
 	for(var/datum/affliction/A as anything in afflictions)
 		var/where = (P.localize && A.location) ? "[A.location.name]" : ""
-		var/band = dq_qualitative_damage_band(A.diagnostic_severity(), 100)
+		var/band = qualitative_damage_band(A.diagnostic_severity(), 100)
 		if(masks && affliction_masked(A, band, masks))
 			continue // masked on this instrument: neither the condition nor the signs it presents
 		if(A.perceived_by(P) && band != DIAG_BAND_NONE)
@@ -125,7 +125,7 @@
 			if(P.trends && !istype(A, /datum/affliction/wound))
 				// D9: each device keeps its own baseline, moved only by an explicit scan (or set
 				// the first time it sees the condition), so a refreshing UI still shows a trend.
-				F.trend = _dq_trend_for_condition(A, baseline_key)
+				F.trend = _trend_for_condition(A, baseline_key)
 				if(update_baseline || isnull(A.scan_baselines?[baseline_key]))
 					A.set_scan_baselines_at(baseline_key, A.severity)
 		else if(P.signs && band != DIAG_BAND_NONE && (biology_of(A.location) & P.biology))
@@ -176,7 +176,7 @@
 /// radiation, which every living mob accumulates.
 /datum/body/proc/diagnose_plan(datum/diagnosis/D, datum/diagnostic_profile/P)
 	if(owner.radiation >= 100 && (P.senses & (PRESENT_SURFACE | PRESENT_SYNTHETIC)))
-		var/datum/diagnosis_finding/F = D.add_finding(new /datum/diagnosis_finding("acute radiation exposure", DIAG_FINDING_CONDITION, dq_qualitative_damage_band(owner.radiation, 1500)))
+		var/datum/diagnosis_finding/F = D.add_finding(new /datum/diagnosis_finding("acute radiation exposure", DIAG_FINDING_CONDITION, qualitative_damage_band(owner.radiation, 1500)))
 		if(P.describe)
 			F.description = "Absorbed dose approximately [round(owner.radiation / 50)] Gy."
 
@@ -199,7 +199,7 @@
 	for(var/datum/affliction/A as anything in afflictions)
 		if(P && !A.perceived_by(P))
 			continue
-		var/band = dq_qualitative_damage_band(A.diagnostic_severity(), 100)
+		var/band = qualitative_damage_band(A.diagnostic_severity(), 100)
 		if(band == DIAG_BAND_NONE)
 			continue
 		if(masks && affliction_masked(A, band, masks))
@@ -211,7 +211,7 @@
 			if(!A.treated_by[tag] || !(treatment_tag_biology(tag) & part_biology))
 				continue
 			LAZYINITLIST(demand)
-			if(_dq_band_rank(band) > _dq_band_rank(demand[tag]))
+			if(_band_rank(band) > _band_rank(demand[tag]))
 				demand[tag] = band
 	return demand
 
@@ -230,7 +230,7 @@
 /// urgent demand dominates a match and lesser demands only break ties.
 #define DIAG_URGENCY_WEIGHT 10
 
-/// The highest urgency rank (0..4, see _dq_band_rank) in `demand` among the
+/// The highest urgency rank (0..4, see _band_rank) in `demand` among the
 /// tags in `offered` (a list of TREAT_*, or a TREAT_* -> potency list). Null
 /// `offered` = any tag.
 /proc/demand_urgency(list/demand, list/offered = null)
@@ -238,7 +238,7 @@
 	for(var/tag in demand)
 		if(offered && !(tag in offered))
 			continue
-		var/rank = _dq_band_rank(demand[tag])
+		var/rank = _band_rank(demand[tag])
 		if(rank > .)
 			. = rank
 
@@ -249,7 +249,7 @@
 	if(!tags || !demand)
 		return
 	for(var/tag in tags)
-		var/rank = _dq_band_rank(demand[tag])
+		var/rank = _band_rank(demand[tag])
 		if(rank)
 			. += tags[tag] * (DIAG_URGENCY_WEIGHT ** rank)
 
@@ -309,13 +309,13 @@
 		if(P.senses & PRESENT_INTERNAL)
 			if(istype(E, /obj/item/organ/external/chest) && H.is_lung_ruptured() && !(HIDE_LUNG_HEART in D.finding_masks))
 				flags += "ruptured lung"
-			if(length(dq_limb_internal_bleeds(E)) && !(HIDE_INTERNAL_BLEEDING in D.finding_masks))
+			if(length(limb_internal_bleeds(E)) && !(HIDE_INTERNAL_BLEEDING in D.finding_masks))
 				flags += "internal bleeding"
 			implants = diagnose_part_implants(E)
 		LAZYADD(D.parts, list(list(
 			"name" = E.name,
 			"kind" = DIAG_PART_EXTERNAL,
-			"band" = dq_qualitative_damage_band(E.get_trauma() + E.get_burn(), E.max_damage),
+			"band" = qualitative_damage_band(E.get_trauma() + E.get_burn(), E.max_damage),
 			"flags" = flags,
 			"implants" = implants,
 		)))
@@ -361,7 +361,7 @@
 			var/obj/item/organ/internal/appendix/A = I
 			if(A.inflamed)
 				flags += "appendicitis"
-		var/band = dq_qualitative_damage_band(I.damage, I.max_damage)
+		var/band = qualitative_damage_band(I.damage, I.max_damage)
 		if(D.finding_masks)
 			if((HIDE_LUNG_HEART in D.finding_masks) && (istype(I, /obj/item/organ/internal/lungs) || istype(I, /obj/item/organ/internal/heart)))
 				band = DIAG_BAND_NONE
@@ -371,7 +371,7 @@
 			if(istype(I, /obj/item/organ/internal/brain))
 				band = DIAG_BAND_CRITICAL
 			else if(istype(I, /obj/item/organ/internal/lungs))
-				band = dq_qualitative_damage_band(max(I.damage, 25), I.max_damage)
+				band = qualitative_damage_band(max(I.damage, 25), I.max_damage)
 		LAZYADD(D.parts, list(list(
 			"name" = I.name,
 			"kind" = DIAG_PART_INTERNAL,
@@ -397,7 +397,7 @@
 				flags += "destroyed"
 				band = DIAG_BAND_CRITICAL
 			else
-				band = dq_qualitative_damage_band(component_load(C), C.max_damage)
+				band = qualitative_damage_band(component_load(C), C.max_damage)
 				if(!C.toggled)
 					flags += "disabled"
 				else if(!C.powered)

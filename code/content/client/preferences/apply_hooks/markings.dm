@@ -23,6 +23,9 @@
 
 	var/priority = 0
 	var/list/body_markings = preferences.read_preference(/datum/preference/body_markings)
+	var/list/glows = preferences.read_preference(/datum/preference/color_glow)
+	var/list/raw_glows = preferences.read_preference_raw(/datum/preference/color_glow)
+	var/list/raw_markings = preferences.read_preference_raw(/datum/preference/body_markings)
 	for(var/M in body_markings)
 		priority += 1
 		var/datum/sprite_accessory/marking/mark_datum = GLOB.body_marking_styles_list[M]
@@ -33,11 +36,14 @@
 			if(!istype(O))
 				continue
 			if(islist(body_markings[M]) && islist(body_markings[M][BP]))
+				// A part coloured from a palette slot of its own glows at that slot's level, the rest at the marking's.
+				var/part_slot = islist(raw_markings?[M]) && islist(raw_markings[M][BP]) ? glow_slot_of(raw_markings[M][BP]["color"]) : null
 				var/list/entry = list(
 					"color" = body_markings[M][BP]["color"],
 					"datum" = mark_datum,
 					"priority" = priority,
 					"on" = body_markings[M][BP]["on"],
+					"glow" = part_slot ? glow_level_of(raw_glows, glow_slot_key(part_slot)) : glow_level_of(glows, glow_marking_key(M)),
 				)
 				O.set_markings_at(M, entry)
 	STATE_SET(target, human_misc, markings_len, priority)

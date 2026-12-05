@@ -1,7 +1,7 @@
 // Variants of /obj/item/reagent_containers/chem_disp_cartridge: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_chem_cartridges, list(
+GLOBAL_LIST_INIT(variants_chem_cartridges, list(
 	"acidspit" = list("spawn_reagent" = REAGENT_ID_ACIDSPIT),
 	"ale" = list("spawn_reagent" = REAGENT_ID_ALE),
 	"alkysine" = list("spawn_reagent" = REAGENT_ID_ALKYSINE),

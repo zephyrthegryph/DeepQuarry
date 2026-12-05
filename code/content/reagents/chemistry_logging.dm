@@ -21,4 +21,4 @@ ADMIN_VERB(view_chemical_reaction_logs, R_ADMIN|R_MOD, "Show Chemical Reactions"
 		html += "[entry]<br>"
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Chemlogs", html)
+	admin_report_html(user, "Chemlogs", html)

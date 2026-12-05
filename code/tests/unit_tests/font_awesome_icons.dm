@@ -35,7 +35,7 @@
  * verify_quirk_icons() — INTENTIONALLY ABSENT, NOT A TODO.
  *
  * The /tg/ original validated /datum/quirk icons against the Font Awesome icon
- * list. This fork (DeepQuarry, descended from Baystation/Polaris/VOREStation) has
+ * list. This fork (FluffStation, descended from Baystation/Polaris/VOREStation) has
  * NO /datum/quirk type at all — there are no quirks, and therefore no quirk.icon /
  * quirk.abstract_parent_type vars to validate. The only remaining `/datum/quirk`
  * references in the tree are dead, commented-out blocks (a VV hook in human.dm).

@@ -2334,7 +2334,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/giantbow)
 
 //Halored: Mercury
 
-/* Chomp REMOVE Start
+/* Fluff REMOVE Start
 /obj/item/clothing/accessory/ring/material/void_opal/fluff/mercury
 	name = "Mercury's Mate Ring"
 	desc = "A band of void opal, given to Mercury by Lumen"
@@ -2377,7 +2377,7 @@ CAPABILITIES(/obj/item/clothing/ears/earring/fluff/valkhorns)
 
 CAPABILITIES(/obj/item/clothing/head/fluff/memory_crown)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', slots = SLOT_HEAD))
-*/ //Chomp REMOVE END
+*/ //Fluff REMOVE END
 
 //For general use
 /obj/item/clothing/suit/storage/hooded/purple_robes

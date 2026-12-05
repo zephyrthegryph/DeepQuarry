@@ -1,6 +1,6 @@
 /// The actual spray-bottle entry emits its configured mixed dose into a real travelling puff and refuses a smaller remainder.
 /datum/unit_test/interim_spray_bottle_mixed_dose
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_spray_bottle_mixed_dose/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

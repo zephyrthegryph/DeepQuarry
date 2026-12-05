@@ -2,7 +2,7 @@
 //!
 //! Every test that needs a store or scratch directory builds it under `root()`, a `run-<pid>-<millis>` directory that this process deletes when it
 //! exits (pass or fail; `atexit` runs for the test harness's `process::exit`). A process that dies hard leaves the directory behind; the sweep in
-//! `tools/dq_cache_prune.sh` removes run directories older than a day whose pid is gone. Set `DQ_TEST_SCRATCH_KEEP=1` to keep a run for debugging.
+//! `tools/cache_prune.sh` removes run directories older than a day whose pid is gone. Set `TEST_SCRATCH_KEEP=1` to keep a run for debugging.
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -15,7 +15,7 @@ extern "C" {
 }
 
 extern "C" fn remove_run() {
-    if std::env::var_os("DQ_TEST_SCRATCH_KEEP").is_some() {
+    if std::env::var_os("TEST_SCRATCH_KEEP").is_some() {
         return;
     }
     if let Some(run) = RUN.get() {
@@ -50,13 +50,13 @@ fn remove_tree(path: &Path) {
 }
 
 fn base() -> PathBuf {
-    if let Some(explicit) = std::env::var_os("DQ_TEST_SCRATCH") {
+    if let Some(explicit) = std::env::var_os("TEST_SCRATCH") {
         return PathBuf::from(explicit);
     }
-    if cfg!(windows) && Path::new("E:/dq-cache").is_dir() {
-        PathBuf::from("E:/dq-cache/test-scratch")
+    if cfg!(windows) && Path::new("E:/fluff-cache").is_dir() {
+        PathBuf::from("E:/fluff-cache/test-scratch")
     } else {
-        std::env::temp_dir().join("dq-test-scratch")
+        std::env::temp_dir().join("test-scratch")
     }
 }
 

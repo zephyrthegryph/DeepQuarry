@@ -434,7 +434,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 		// caller is gone and would never look, so report it here -- a silent
 		// swallow here once hid a double-qdel CRASH and hung a test batch.
 		if(state[4])
-			dq_report_caught(e, "scheduler trampoline (after sleep) [proc_ref] on [E]")
+			report_caught_exception(e, "scheduler trampoline (after sleep) [proc_ref] on [E]")
 		else
 			state[3] = e
 	state[1] = FALSE
@@ -485,7 +485,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 			// This timer is dropped (it already left the list) and reported; the owner's other timers still fire and are re-armed below.
 			GLOB.handle_resolve_nulled = saved_nulled
 			rec.sched.timers_dropped++
-			dq_report_caught(resolve_fault, "scheduler: resolving timer [proc_ref] on [E] ([E.type]) threw; the timer is dropped, the owner's other timers stay armed")
+			report_caught_exception(resolve_fault, "scheduler: resolving timer [proc_ref] on [E] ([E.type]) threw; the timer is dropped, the owner's other timers stay armed")
 			continue
 		var/nulled = GLOB.handle_resolve_nulled
 		GLOB.handle_resolve_nulled = saved_nulled
@@ -511,7 +511,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 		try
 			deferred_guarded_call(E, proc_ref, captured, is_global)
 		catch(var/exception/e)
-			dq_report_caught(e, "om timer [proc_ref] on [E]")
+			report_caught_exception(e, "om timer [proc_ref] on [E]")
 		km_ledger_leave(timer_ledger)
 		GLOB.km_attr_depth--
 		var/call_ms = TICK_USAGE_TO_MS(attr_start)
@@ -532,7 +532,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 			try
 				refresh_dispatched(E, TRUE) // its tracked writes marked their own outputs: no blanket redraw
 			catch(var/exception/refresh_fault)
-				dq_report_caught(refresh_fault, "scheduler: refresh after timer [proc_ref] on [E] ([E.type])")
+				report_caught_exception(refresh_fault, "scheduler: refresh after timer [proc_ref] on [E] ([E.type])")
 	timers_reschedule(rec)
 
 // ---------------------------------------------------------------- keyed timers

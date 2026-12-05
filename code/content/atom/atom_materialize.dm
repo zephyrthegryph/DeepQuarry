@@ -67,7 +67,7 @@
 	// Rules (code/datums/rules/): subscribe the type's rules, if it has any.
 	BOOT_PHASE_BEGIN(bp_rules)
 	if(table & TYPE_TABLE_HAS_RULES)
-		dq_rules_on_materialize(src)
+		rules_on_materialize(src)
 	BOOT_PHASE_END(bp_rules, "materialize: rule bindings" + BOOT_KIND(src), src)
 	// engine: attach the type's declared behaviours (code/engine/entity.dm).
 	BOOT_PHASE_BEGIN(bp_ent)
@@ -103,7 +103,7 @@
 	if(table & TYPE_TABLE_HAS_REGISTRIES)
 		leave_registries() // L3: code/__defines/registries.dm
 	if(rule_binding)
-		dq_rules_on_dematerialize(src)
+		rules_on_dematerialize(src)
 	if(sched_rec)
 		entity_teardown_rest(src)
 

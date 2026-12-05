@@ -1,11 +1,11 @@
 // The property registry (doc/rewrite/rules.md Â§1).
 //
 // Reads:
-//   PROPERTY(thing, id) / dq_property(thing, id)    instance value
-//   HAS_TAG(thing, tag) / dq_has_tag(thing, tag)    instance tag
-//   dq_type_property(path, id, variant)             per-type value, no instance
-//   dq_type_has_tag(path, tag, variant)             per-type tag, no instance
-//   dq_property_aggregate(id, things)               aggregators.dm
+//   PROPERTY(thing, id) / property_of(thing, id)    instance value
+//   HAS_TAG(thing, tag) / datum_has_tag(thing, tag)    instance tag
+//   type_property(path, id, variant)             per-type value, no instance
+//   type_has_tag(path, tag, variant)             per-type tag, no instance
+//   property_aggregate(id, things)               aggregators.dm
 //
 // Per-type values are computed lazily the first time a type (plus variant) is
 // read, from initial() and the variant table, and never stored on instances.
@@ -18,7 +18,7 @@
 
 /// The global registry, built and validated on first use. validate_property_registry() builds
 /// it at boot and reports validation errors.
-/proc/dq_property_registry()
+/proc/property_registry()
 	RETURN_TYPE(/datum/property_registry)
 	var/static/datum/property_registry/registry
 	if(!registry)
@@ -95,7 +95,7 @@
 	var/static/list/units = list(PROP_UNIT_KELVIN, PROP_UNIT_JOULES, PROP_UNIT_PASCALS, PROP_UNIT_MOLES, PROP_UNIT_WATTS, PROP_UNIT_HEAT_CAPACITY, PROP_UNIT_KILOGRAMS, PROP_UNIT_CUBIC_METRES, PROP_UNIT_SIZE_CLASS, PROP_UNIT_RATIO)
 	for(var/id in defs)
 		var/datum/property_def/def = LAZYACCESS(defs, id)
-		if(!dq_property_valid_aggregator(def.aggregator))
+		if(!property_valid_aggregator(def.aggregator))
 			out += "property [id] has an unknown aggregator [def.aggregator]"
 		if(def.min_value > def.max_value)
 			out += "property [id] has min [def.min_value] above max [def.max_value]"
@@ -233,18 +233,18 @@
 // ---- Public reads ----
 
 /// Per-type value of property `id` for `path` (and variant), with no instance.
-/proc/dq_type_property(path, id, variant = null)
-	var/datum/property_registry/registry = dq_property_registry()
+/proc/type_property(path, id, variant = null)
+	var/datum/property_registry/registry = property_registry()
 	var/datum/property_def/def = LAZYACCESS(registry.defs, id)
 	if(!def)
 		CRASH("unknown property [id]")
 	if(def.kind == PROP_KIND_TAG)
-		return dq_type_has_tag(path, id, variant)
+		return type_has_tag(path, id, variant)
 	return registry.type_table(path, variant)[id]
 
 /// Whether `path` (and variant) has tag `tag`, with no instance.
-/proc/dq_type_has_tag(path, tag, variant = null)
-	var/datum/property_registry/registry = dq_property_registry()
+/proc/type_has_tag(path, tag, variant = null)
+	var/datum/property_registry/registry = property_registry()
 	var/bit = LAZYACCESS(registry.tag_bits, tag)
 	if(isnull(bit))
 		CRASH("unknown tag [tag]")
@@ -256,8 +256,8 @@
 
 /// Instance value of property `id`: the base provider's value, then every
 /// contributor folded in with the property's aggregator.
-/proc/dq_property(datum/thing, id)
-	return dq_property_registry().read_value(thing, id)
+/proc/property_of(datum/thing, id)
+	return property_registry().read_value(thing, id)
 
 /datum/property_registry/proc/read_value(datum/thing, id)
 	var/datum/property_def/def = LAZYACCESS(defs, id)
@@ -268,11 +268,11 @@
 	for(var/datum/property_provider/contributor as anything in contributors[id])
 		if(!istype(thing, contributor.applies_to))
 			continue
-		. = dq_property_combine(def.aggregator, ., contributor.contribute(thing))
+		. = property_combine(def.aggregator, ., contributor.contribute(thing))
 
 /// Whether instance `thing` has tag `tag`.
-/proc/dq_has_tag(datum/thing, tag)
-	return dq_property(thing, tag) ? TRUE : FALSE
+/proc/datum_has_tag(datum/thing, tag)
+	return property_of(thing, tag) ? TRUE : FALSE
 
 /// Native requirement dependencies: an unproved provider must fail closed.
 /datum/property_registry/proc/read_keys(datum/thing, id)

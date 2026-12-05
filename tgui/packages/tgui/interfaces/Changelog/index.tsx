@@ -171,7 +171,7 @@ export const Changelog = (props) => {
 
   const header = (
     <Section>
-      <h1>DeepQuarry Changelist</h1>
+      <h1>FluffStation Changelist</h1>
       <p>
         {'The GitHub repository can be found '}
         <a href="https://github.com/CHOMPStation2/CHOMPStation2">here</a>
@@ -184,7 +184,7 @@ export const Changelog = (props) => {
   const footer = (
     <Section>
       {dateDropdown}
-      <h3>DeepQuarry License</h3>
+      <h3>FluffStation License</h3>
       <p>
         {'All code is licensed under '}
         <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3</a>

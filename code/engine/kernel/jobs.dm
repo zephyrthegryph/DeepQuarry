@@ -157,7 +157,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 			// A step that throws would throw again at the head of every pass and starve the jobs behind it: it is
 			// dropped (a half-done job is not retried), its act goes back to the pool, and the pass goes on.
 			A.release()
-			dq_report_caught(e, job_fault(J, owner, e))
+			report_caught_exception(e, job_fault(J, owner, e))
 			return
 		J.total_ms += TICK_USAGE_TO_MS(step_start)
 		J.steps++
@@ -190,7 +190,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 			try
 				call(owner, then)(D)
 			catch(var/exception/e)
-				dq_report_caught(e, "job: then() [then] on [owner.type] threw; the job had finished")
+				report_caught_exception(e, "job: then() [then] on [owner.type] threw; the job had finished")
 				faulted++
 			D.release()
 

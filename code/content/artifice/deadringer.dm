@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/deadringer)
 	var/list/corpse_organs = corpse().internal_organ_list()
 	QDEL_LIST(corpse_organs)
 
-// === merged from deadringer_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from deadringer_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /// Watches its holder while armed and counts its cooldown; idle, it sleeps.
 /obj/item/deadringer/proc/deadringer_step(datum/act/timer/A)
 	if(activated)

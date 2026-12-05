@@ -11,5 +11,5 @@
 	try
 		fx()
 	catch(var/exception/g)
-		dq_report_caught(g, "fine")
+		report_caught_exception(g, "fine")
 		throw g

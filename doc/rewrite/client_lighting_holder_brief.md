@@ -119,7 +119,7 @@ client's view:
 6. Drop an image when the light's reach no longer overlaps the view, the light is deleted, client lighting is switched
    off (`client_lighting_set(FALSE)`), or the client logs out.
 
-## 6. Tests to add (`code/tests/unit_tests/dq_client_lighting_tests.dm`)
+## 6. Tests to add (`code/tests/unit_tests/client_lighting_tests.dm`)
 
 - **A light just off-screen shows its glow on screen**: a test client or eye at a known turf; a light `range` tiles
   beyond its view edge; assert the client's `images` hold a glow image whose anchor turf is in view and whose offsets put
@@ -128,9 +128,9 @@ client's view:
 - **Occlusion still applies**: a wall between light and view edge; the mask image's tiles exclude the shadowed turfs.
 - **Event-driven**: stepping the eye within one chunk does not touch images (count image updates); crossing a chunk does.
 - **Cleanup**: client lighting off, light deleted and logout each leave no images.
-- Keep the existing ones passing: `dq_client_lighting_toggle`, `dq_client_lighting_shadows`,
-  `dq_client_light_level_parity`, `dq_client_lighting_lum_watch`, `dq_light_step_drops_deleted_sources`,
-  `dq_sight_layer_follows_opacity`.
+- Keep the existing ones passing: `client_lighting_toggle`, `client_lighting_shadows`,
+  `client_light_level_parity`, `client_lighting_lum_watch`, `light_step_drops_deleted_sources`,
+  `sight_layer_follows_opacity`.
 - Tests that switch the mode must call `set_global(nameof(GLOB.client_lighting), FALSE)` first (state-leak check), and
   must never use `CHECK_TICK` paths (the test clock does not resume them; `client_lighting_set()` has none).
 

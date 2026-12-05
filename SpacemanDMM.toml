@@ -1,4 +1,4 @@
-environment = "deepquarry.dme"
+environment = "fluffstation.dme"
 
 [langserver]
 dreamchecker = true

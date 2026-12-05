@@ -10,7 +10,7 @@
 // Counters (human_bake_stats_line(), appended to human_look_stats_line()): bakes asked, started, landed, failed and waiting.
 
 /// The directory iconforge writes baked pictures to; each file is read into the resource cache and kept until its picture is dropped.
-#define HUMAN_BAKE_DIR "tmp/dq_human_bakes/"
+#define HUMAN_BAKE_DIR "tmp/human_bakes/"
 /// The one state of a baked picture's DMI.
 #define HUMAN_BAKE_STATE "bake"
 /// Bakes iconforge runs at once.

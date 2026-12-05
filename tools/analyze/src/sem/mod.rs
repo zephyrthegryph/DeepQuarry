@@ -121,7 +121,7 @@ pub struct Sem {
 }
 
 impl Sem {
-    /// Parses the environment. A tree with a non-empty `deepquarry.dme` uses it (include order
+    /// Parses the environment. A tree with a non-empty `fluffstation.dme` uses it (include order
     /// matters for define visibility); anything else (a fixture) gets a synthesized `.dme` that
     /// includes every `code/**/*.dm` in path order.
     pub fn build(root: &Path, tree: &Tree) -> Result<Sem, String> {
@@ -137,9 +137,9 @@ impl Sem {
 
     fn build_with(root: &Path, tree: &Tree, only: Option<&[String]>) -> Result<Sem, String> {
         // The synthesized .dme lives in a temp dir, so every path it names must be absolute.
-        let abs_root: PathBuf = if root.is_absolute() { root.to_path_buf() } else { dq_hostio::current_dir().map_err(|e| e.to_string())?.join(root) };
+        let abs_root: PathBuf = if root.is_absolute() { root.to_path_buf() } else { hostio::current_dir().map_err(|e| e.to_string())?.join(root) };
         let root = abs_root.as_path();
-        let dme = root.join("deepquarry.dme");
+        let dme = root.join("fluffstation.dme");
         let real = only.is_none() && std::fs::read_to_string(&dme).map(|t| t.contains("#include")).unwrap_or(false);
         let (dme_path, _keep) = if real {
             (dme, None)
@@ -151,7 +151,7 @@ impl Sem {
                 None => list.extend(tree.select(&CODE_DM).iter().map(|f| f.rel.clone())),
                 Some(files) => {
                     list.extend(tree.select(&CODE_DM).iter().filter(|f| crate::scopes::is_defines(&f.rel)).map(|f| f.rel.clone()));
-                    // Macros are order sensitive: the defines compile in deepquarry.dme's order (their folders no longer sort the same
+                    // Macros are order sensitive: the defines compile in fluffstation.dme's order (their folders no longer sort the same
                     // way), not path order. A file the manifest does not name keeps its place after the named ones.
                     if let Ok(text) = std::fs::read_to_string(&dme) {
                         let slot: HashMap<String, usize> = text
@@ -296,7 +296,7 @@ impl Sem {
                 layering_owner_defs.entry(owner.clone()).or_default().push(file.clone());
             }
         }
-        if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+        if hostio::var("ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: sem build: parse {:.1?}, index {:.1?}, layering {:.1?}", t_parsed, t_indexed - t_parsed, t_build.elapsed() - t_indexed);
         }
         // A tail file's bodies are also a function of the tail's directives (`model_store::TailKeys`): its key carries their digest.
@@ -644,9 +644,9 @@ pub fn register_parse_provider(provider: ParseProvider) {
     let _ = PARSE_PROVIDER.set(provider);
 }
 
-/// `DQ_ANALYZE_PARSE=dmbc` with a registered provider: the model comes from it instead of dreammaker's parser.
+/// `ANALYZE_PARSE=dmbc` with a registered provider: the model comes from it instead of dreammaker's parser.
 pub fn provided_parse_selected() -> bool {
-    matches!(dq_hostio::var("DQ_ANALYZE_PARSE").as_deref(), Ok("dmbc")) && PARSE_PROVIDER.get().is_some()
+    matches!(hostio::var("ANALYZE_PARSE").as_deref(), Ok("dmbc")) && PARSE_PROVIDER.get().is_some()
 }
 
 /// The provider's parse of `dme_path`, when [`provided_parse_selected`].
@@ -657,7 +657,7 @@ pub fn provided_parse(dme_path: &Path, checker: bool) -> Option<Result<model_sto
     let provider = PARSE_PROVIDER.get()?;
     let started = std::time::Instant::now();
     let parsed = provider(dme_path, checker);
-    if model_store::trace() || dq_hostio::var("DQ_ANALYZE_PARSE_TRACE").is_ok() {
+    if model_store::trace() || hostio::var("ANALYZE_PARSE_TRACE").is_ok() {
         eprintln!("analyze: model from the dmbc front end ({}) in {:.1?}", if checker { "checker" } else { "analysis" }, started.elapsed());
     }
     Some(parsed)
@@ -886,7 +886,7 @@ fn tempfile_dir(root: &Path) -> PathBuf {
     let n = std::process::id();
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("dq-sem-{}-{}-{}-{}", n, seq, t, root.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default().chars().take(12).collect::<String>()));
+    let dir = std::env::temp_dir().join(format!("sem-{}-{}-{}-{}", n, seq, t, root.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default().chars().take(12).collect::<String>()));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -959,7 +959,7 @@ fn build_bootstrapping(root: &Path, tree: &Tree) -> Result<Sem, String> {
                 if declared.contains(&path) {
                     return Err(e);
                 }
-                if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+                if hostio::var("ANALYZE_TRACE").is_ok() {
                     eprintln!("analyze: gen: the generated files are not there yet; declaring {path} in {} for the first model", stub.display());
                 }
                 let mut text = std::fs::read_to_string(&stub).unwrap_or_default();
@@ -1020,7 +1020,7 @@ impl Sem {
     }
 }
 
-/// Adds a worker thread's CPU time to `util::cpu_account` (under `DQ_CPU_ACCOUNT`) when it ends.
+/// Adds a worker thread's CPU time to `util::cpu_account` (under `CPU_ACCOUNTING`) when it ends.
 struct CpuGuard(&'static std::panic::Location<'static>, u64);
 
 impl Drop for CpuGuard {

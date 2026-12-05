@@ -27,15 +27,15 @@ use std::{
     },
 };
 static NEXT: AtomicU64 = AtomicU64::new(0);
-/// The machine-wide cache root every compiler cache lives under, resolved once per call from configuration: `DQ_CACHE_ROOT`
-/// (the build tooling's variable), else on Windows the conventional `E:/dq-cache` when that directory exists. `None` means
+/// The machine-wide cache root every compiler cache lives under, resolved once per call from configuration: `TOOLS_CACHE_ROOT`
+/// (the build tooling's variable), else on Windows the conventional `E:/fluff-cache` when that directory exists. `None` means
 /// "no machine root": each caller then uses its per-user default (a machine without an E: drive used to fail every daemon
 /// cache open and publication lease unless `DMB_CACHE_DIR` was set).
 pub fn machine_cache_root() -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os("DQ_CACHE_ROOT").filter(|root| !root.is_empty()) {
+    if let Some(root) = std::env::var_os("TOOLS_CACHE_ROOT").filter(|root| !root.is_empty()) {
         return Some(PathBuf::from(root));
     }
-    let conventional = Path::new("E:/dq-cache");
+    let conventional = Path::new("E:/fluff-cache");
     (cfg!(windows) && conventional.is_dir()).then(|| conventional.to_path_buf())
 }
 /// The per-user cache directory used when there is no machine root: `%LOCALAPPDATA%` on Windows, else `XDG_CACHE_HOME` or
@@ -155,7 +155,7 @@ impl Cache {
         }
         user_cache_dir()
             .map(|dir| dir.join("dmbd"))
-            .ok_or_else(|| CacheError::Invalid("no cache directory: set DMB_CACHE_DIR or DQ_CACHE_ROOT".into()))
+            .ok_or_else(|| CacheError::Invalid("no cache directory: set DMB_CACHE_DIR or TOOLS_CACHE_ROOT".into()))
     }
     /// Check quota-aware available space before appending a segment. This never
     /// skips a record; shortages are explicit publication errors.

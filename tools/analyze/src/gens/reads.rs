@@ -235,7 +235,7 @@ impl Generator for Reads {
                     }
                 }
             } else {
-                out.diag("deepquarry.dme", 1, "the semantic model could not be built; reads cannot be generated");
+                out.diag("fluffstation.dme", 1, "the semantic model could not be built; reads cannot be generated");
             }
         }
 
@@ -577,7 +577,7 @@ mod tests {
         use crate::sem::Sem;
         use crate::sem::decls::Decls;
         use crate::sem::reads::{Annotations, ReadsEngine};
-        let root = std::env::temp_dir().join(format!("dq-output-lookup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("output-lookup-{}", std::process::id()));
         std::fs::create_dir_all(root.join("code/content")).unwrap();
         let source = r#"#define READ_LOOKUP(P,A...)
 #define TRACKED(T,V)

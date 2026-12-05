@@ -58,7 +58,7 @@ GLOBAL_LIST_EMPTY(every_dispatch_items)
 				call(row[1])(arglist(captured[1]))
 		catch(var/exception/e)
 			row_faults++
-			dq_report_caught(e, "every() dispatch [key]: handler [row[1]] threw (row fault [row_faults]); the other rows run")
+			report_caught_exception(e, "every() dispatch [key]: handler [row[1]] threw (row fault [row_faults]); the other rows run")
 		GLOB.handle_resolve_nulled = saved_nulled
 		if(KERNEL_OVER_BUDGET && length(pending))
 			return STEP_YIELD

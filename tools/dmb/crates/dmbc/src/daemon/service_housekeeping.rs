@@ -34,7 +34,7 @@ const OPTIONAL_IMAGES: usize = 4;
 const COMPACT_SYMBOLIC: usize = 5;
 const REMAINING_OPTIONAL: usize = 6;
 pub(super) const SESSION_RELEASE: usize = 7;
-// Soft pressure sheds nothing. Measured on DeepQuarry (2026-10-15): the tier-2 release of rich
+// Soft pressure sheds nothing. Measured on FluffStation (2026-10-15): the tier-2 release of rich
 // buffers (prepared sources, maps, link bindings, initializer assemblies) returned no private
 // memory (private bytes before and after differ by under 0.1%: the freed pages are scattered among
 // live blocks), yet it cost the next edit about 11 s of re-preparing 5,800 sources plus the map and
@@ -146,7 +146,7 @@ impl Shared {
             let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
             let mut candidates = BTreeMap::new();
             // The session someone is iterating on is exempt from memory-pressure degradation while it is fresh: a single
-            // retained session can alone exceed the budget (about 8.6 GB private on DeepQuarry), and degrading it after every
+            // retained session can alone exceed the budget (about 8.6 GB private on FluffStation), and degrading it after every
             // build would make every edit a full compile. Pressure sheds the other sessions (least recently used first).
             let protected = slots
                 .iter()

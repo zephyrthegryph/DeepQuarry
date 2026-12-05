@@ -32,7 +32,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 	rolls(nameof(produce_species), PROC_REF(roll_produce_species))
 	op("scan_impl", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_scan_impl)))
 	without("vr_sleeper_eject")
-	op("eject_impl", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act))), then(PROC_REF(interaction_eject_impl)))
+	op("eject_impl", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act))), then(PROC_REF(interaction_eject_impl)))
 
 /obj/machinery/vr_sleeper/alien/proc/interaction_scan_impl(datum/act/op/A)
 	var/mob/user = A.actor
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 /obj/machinery/vr_sleeper/alien/beta_replicant
 	produce_species = SPECIES_REPLICANT_BETA
 
-/obj/machinery/vr_sleeper/alien/proc/dq_actor_can_act(datum/act/op/A)
+/obj/machinery/vr_sleeper/alien/proc/actor_may_act(datum/act/op/A)
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())

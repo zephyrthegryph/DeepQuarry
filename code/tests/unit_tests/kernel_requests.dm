@@ -172,14 +172,14 @@
 	var/datum/e6_probe_owner/bad = allocate(/datum/e6_probe_owner)
 	var/datum/e6_probe_owner/good = allocate(/datum/e6_probe_owner)
 	var/faulted_before = SSkernel_jobs.faulted
-	var/list/saved_capture = GLOB.dq_caught_capture
-	GLOB.dq_caught_capture = list()
+	var/list/saved_capture = GLOB.caught_capture
+	GLOB.caught_capture = list()
 	var/datum/kernel_job/B = job(bad, TYPE_PROC_REF(/datum/e6_probe_owner, throwing_step), budget = 100)
 	var/datum/kernel_job/G = job(good, TYPE_PROC_REF(/datum/e6_probe_owner, chunk), budget = 100, then = TYPE_PROC_REF(/datum/e6_probe_owner, job_done))
 	test_time(1)
 	test_time(1)
-	var/list/caught = GLOB.dq_caught_capture
-	GLOB.dq_caught_capture = saved_capture
+	var/list/caught = GLOB.caught_capture
+	GLOB.caught_capture = saved_capture
 	TEST_ASSERT_EQUAL(bad.steps, 1, "the throwing step ran once")
 	TEST_ASSERT(!(B in SSkernel_jobs.jobs), "and its job was dropped, not retried at the head of every pass")
 	TEST_ASSERT_EQUAL(SSkernel_jobs.faulted - faulted_before, 1, "the fault is counted")
@@ -196,11 +196,11 @@
 	var/datum/e6_probe_owner/owner = allocate(/datum/e6_probe_owner)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
 	var/datum/request/R = open_request(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), valid = TYPE_PROC_REF(/datum/e6_probe_owner, throwing_valid), answerer = actor)
-	var/list/saved_capture = GLOB.dq_caught_capture
-	GLOB.dq_caught_capture = list()
+	var/list/saved_capture = GLOB.caught_capture
+	GLOB.caught_capture = list()
 	test_answer(actor, 5)
-	var/list/caught = GLOB.dq_caught_capture
-	GLOB.dq_caught_capture = saved_capture
+	var/list/caught = GLOB.caught_capture
+	GLOB.caught_capture = saved_capture
 	TEST_ASSERT_EQUAL(length(caught), 1, "the fault is reported: [json_encode(caught)]")
 	TEST_ASSERT(!R.is_open(), "the request ended")
 	TEST_ASSERT_EQUAL(R.outcome, REQ_CANCELLED, "cancelled")

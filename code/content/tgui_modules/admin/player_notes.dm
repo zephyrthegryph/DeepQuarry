@@ -256,7 +256,7 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 				dat = span_bold(dat)
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Admin Playernotes", dat, src)
+	admin_report_html(user, "Admin Playernotes", dat, src)
 
 /datum/admins/proc/player_has_info_legacy(key as text)
 	var/savefile/info = new("data/player_saves/[copytext(key, 1, 2)]/[key]/info.sav")
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	dat += "<A href='byond://?src=[REF(src)];[HrefToken(user)];add_player_info_legacy=[key]'>Add Comment</A><br>"
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Info on [key]", dat, src)
+	admin_report_html(user, "Info on [key]", dat, src)
 
 
 /datum/admins/proc/topic_add_player_info_legacy(datum/act/op/A, href_add_player_info_legacy)

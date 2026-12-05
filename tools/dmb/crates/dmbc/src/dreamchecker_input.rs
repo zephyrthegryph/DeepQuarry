@@ -108,7 +108,7 @@ impl Bodies for FrontBodies<'_> {
     }
 }
 
-/// The per-proc results as entries of the analysis query database (`dq_analyze::incr::keyed_reading_by`: held in memory by the
+/// The per-proc results as entries of the analysis query database (`analyze_core::incr::keyed_reading_by`: held in memory by the
 /// daemon, persisted standalone), so a run computes only the procs whose inputs changed.
 ///
 /// What decides a result, and so its key and context, in terms an edit elsewhere does not move:
@@ -129,7 +129,7 @@ pub struct QueryStore {
     /// By body occurrence.
     regions: Vec<Region>,
     /// Every file's content by semantic path (what a location outside a result's region reads).
-    contents: dq_analyze::incr::Index<Arc<str>, u128>,
+    contents: analyze_core::incr::Index<Arc<str>, u128>,
     /// By file id: its semantic path.
     paths: HashMap<dreammaker::FileId, Arc<str>>,
     /// The digest of every proc's settings in their stored form, set by `settings` for `bodies`.
@@ -184,7 +184,7 @@ impl QueryStore {
                     }
                     None => ("", 0, 0),
                 };
-                let key = dq_analyze::incr::mix(&[h(text.as_bytes()), h(o.source.semantic_path.as_bytes()), h(region_text.as_bytes())]);
+                let key = analyze_core::incr::mix(&[h(text.as_bytes()), h(o.source.semantic_path.as_bytes()), h(region_text.as_bytes())]);
                 Region { key, start: o.expanded_span.start, file: ids.get(&o.source.semantic_path).copied(), first, last }
             })
             .collect();
@@ -224,18 +224,18 @@ impl QueryStore {
                 .map(|o| (Arc::clone(&o.semantic_path), by_file.get(o.path.as_path()).copied().unwrap_or(0)))
                 .collect()
         };
-        // DQ_DREAMCHECKER_KEY_TRACE=1: what the structure key is made of, by part (an edit that recomputes every proc shows which moved).
-        if dq_hostio::var_os("DQ_DREAMCHECKER_KEY_TRACE").is_some() {
+        // DREAMCHECKER_KEY_TRACE=1: what the structure key is made of, by part (an edit that recomputes every proc shows which moved).
+        if hostio::var_os("DREAMCHECKER_KEY_TRACE").is_some() {
             for item in &m.items {
                 let header = item.spelling.as_ref().map_or("", |s| s.header.as_str());
-                dq_hostio::out(false, format_args!("dreamchecker key: item {} {} {:?} {:032x}", item.owner, item.name, item.slot, h(header.as_bytes())), true);
+                hostio::out(false, format_args!("dreamchecker key: item {} {} {:?} {:032x}", item.owner, item.name, item.slot, h(header.as_bytes())), true);
             }
-            dq_hostio::out(false, format_args!("dreamchecker key: structure {structure_key:032x}"), true);
+            hostio::out(false, format_args!("dreamchecker key: structure {structure_key:032x}"), true);
         }
         QueryStore {
             structure_key,
             regions,
-            contents: dq_analyze::incr::Index::new(contents),
+            contents: analyze_core::incr::Index::new(contents),
             paths,
             settings_digest: std::sync::Mutex::new(0),
         }
@@ -247,13 +247,13 @@ impl QueryStore {
             .zip(bodies)
             .map(|(p, b)| {
                 let body = self.regions.get(*b as usize).map_or(0, |r| r.key);
-                dq_analyze::incr::mix(&[body, (p.ty.0 as u128) << 64 | (p.slot as u128) << 32 | p.idx as u128])
+                analyze_core::incr::mix(&[body, (p.ty.0 as u128) << 64 | (p.slot as u128) << 32 | p.idx as u128])
             })
             .collect()
     }
 
     /// `value` with its locations inside `region` made relative to it; every other location's file recorded as read.
-    fn relative<T>(&self, mut value: T, region: Option<&Region>, reads: &dq_analyze::incr::Reads<'_, Arc<str>, u128>, map: impl Fn(&mut T, &mut dyn FnMut(&mut Location))) -> Rel<T> {
+    fn relative<T>(&self, mut value: T, region: Option<&Region>, reads: &analyze_core::incr::Reads<'_, Arc<str>, u128>, map: impl Fn(&mut T, &mut dyn FnMut(&mut Location))) -> Rel<T> {
         let mut own = Vec::new();
         let mut i = 0u32;
         map(&mut value, &mut |l: &mut Location| {
@@ -304,20 +304,20 @@ fn facts_locations(s: &mut ProcFacts, f: &mut dyn FnMut(&mut Location)) {
 impl dreamchecker::native::Store for QueryStore {
     fn settings(&self, procs: &[ProcId], bodies: &[u32], compute: &(dyn Fn(usize) -> SettingsFacts + Sync)) -> Vec<SettingsFacts> {
         let keys = self.keys(bodies, procs);
-        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-settings-v2", self.structure_key));
+        let ctx = analyze_core::incr::ctx_key(&("dreamchecker-settings-v2", self.structure_key));
         let region = |i: usize| self.regions.get(bodies[i] as usize);
-        let stored: Vec<Rel<SettingsFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-settings", ctx, &keys, &self.contents, |i, reads| {
+        let stored: Vec<Rel<SettingsFacts>> = analyze_core::incr::keyed_reading_by("dreamchecker-settings", ctx, &keys, &self.contents, |i, reads| {
             self.relative(compute(i), region(i), reads, settings_locations)
         });
-        *self.settings_digest.lock().unwrap_or_else(|e| e.into_inner()) = dq_analyze::incr::ctx_key(&stored);
+        *self.settings_digest.lock().unwrap_or_else(|e| e.into_inner()) = analyze_core::incr::ctx_key(&stored);
         stored.iter().enumerate().map(|(i, r)| Self::absolute(r, region(i), settings_locations)).collect()
     }
     fn bodies(&self, procs: &[ProcId], bodies: &[u32], _settings: &[SettingsFacts], compute: &(dyn Fn(usize) -> ProcFacts + Sync)) -> Vec<ProcFacts> {
         let keys = self.keys(bodies, procs);
         let settings = *self.settings_digest.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-bodies-v2", self.structure_key, settings));
+        let ctx = analyze_core::incr::ctx_key(&("dreamchecker-bodies-v2", self.structure_key, settings));
         let region = |i: usize| self.regions.get(bodies[i] as usize);
-        let stored: Vec<Rel<ProcFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-bodies", ctx, &keys, &self.contents, |i, reads| {
+        let stored: Vec<Rel<ProcFacts>> = analyze_core::incr::keyed_reading_by("dreamchecker-bodies", ctx, &keys, &self.contents, |i, reads| {
             let mut f = compute(i);
             let at = region(i).map_or(0, |r| r.start);
             f.map_places(|o| o - at);
@@ -403,14 +403,14 @@ fn semantic_bits(bits: u32) -> u8 {
 /// `run` also gets what registering the declarations reported (SpacemanDMM's "override precedes definition" hints), in order.
 pub(crate) fn with_input<R>(front: &Front, run: impl FnOnce(CheckerInput<'_>, Vec<Precedes>, &BuildStats, &QueryStore) -> R) -> R {
     let frontend: &ColdFrontend = &front.frontend;
-    let trace = dq_hostio::var_os("DQ_ANALYZE_PARSE_TRACE").is_some();
+    let trace = hostio::var_os("ANALYZE_PARSE_TRACE").is_some();
     let t = std::time::Instant::now();
     let mut feed = FeedStats::default();
     let mut lap = {
         let mut mark = std::time::Instant::now();
         move |what: &str| {
             if trace {
-                dq_hostio::out(false, format_args!("dreamchecker: native input {what} {:.1?}", mark.elapsed()), true);
+                hostio::out(false, format_args!("dreamchecker: native input {what} {:.1?}", mark.elapsed()), true);
             }
             mark = std::time::Instant::now();
         }
@@ -537,7 +537,7 @@ pub(crate) fn with_input<R>(front: &Front, run: impl FnOnce(CheckerInput<'_>, Ve
     let model = builder.finish(&parents);
     lap("model");
     if trace {
-        dq_hostio::out(false, format_args!("dreamchecker: native input in {:.1?} ({} types, {} bodies)", t.elapsed(), model.types.len(), frontend.bodies.len()), true);
+        hostio::out(false, format_args!("dreamchecker: native input in {:.1?} ({} types, {} bodies)", t.elapsed(), model.types.len(), frontend.bodies.len()), true);
     }
     let input = CheckerInput { model, bodies: &bodies, sites: &sites };
     let store = QueryStore::new(front, &m);
@@ -588,16 +588,16 @@ static RESIDENT: std::sync::Mutex<Option<Resident>> = std::sync::Mutex::new(None
 /// * anything else (a declaration added, removed or changed, no delta: more than 256 files) computes a new run, its per-proc
 ///   results from the query store.
 ///
-/// `DQ_DREAMCHECKER_VERIFY=1` computes every moved run again from scratch (no store) and reports any difference (debug tooling).
+/// `DREAMCHECKER_VERIFY=1` computes every moved run again from scratch (no store) and reports any difference (debug tooling).
 pub fn check(dme: &Path, context: &dreammaker::Context, checks: bool, cli: bool, threads: usize) -> Result<(), String> {
-    let trace = dq_hostio::var_os("DQ_ANALYZE_PARSE_TRACE").is_some();
+    let trace = hostio::var_os("ANALYZE_PARSE_TRACE").is_some();
     let started = std::time::Instant::now();
-    let cpu0 = dq_analyze::util::cpu_ms();
+    let cpu0 = analyze_core::util::cpu_ms();
     let front = crate::analysis_tree::front(dme)?;
     let front_time = started.elapsed();
-    let front_cpu = dq_analyze::util::cpu_ms().saturating_sub(cpu0);
+    let front_cpu = analyze_core::util::cpu_ms().saturating_sub(cpu0);
     if trace {
-        dq_hostio::out(false, format_args!("dreamchecker: front end {front_time:.1?} (built {:.1?})", front.built), true);
+        hostio::out(false, format_args!("dreamchecker: front end {front_time:.1?} (built {:.1?})", front.built), true);
     }
     let hosted = crate::daemon::hosting();
     let mut slot = RESIDENT.lock().unwrap_or_else(|e| e.into_inner());
@@ -605,14 +605,14 @@ pub fn check(dme: &Path, context: &dreammaker::Context, checks: bool, cli: bool,
     let resident = match kept {
         Some(r) if r.frontend.issuance().matches(&front.frontend) => {
             if trace {
-                dq_hostio::out(false, format_args!("dreamchecker: front end revision unchanged, {} diagnostics kept", r.diagnostics.len()), true);
+                hostio::out(false, format_args!("dreamchecker: front end revision unchanged, {} diagnostics kept", r.diagnostics.len()), true);
             }
             r
         }
         Some(r) => match moved(dme, &front, r, threads, trace) {
             Ok(r) => r,
             Err(why) => {
-                dq_hostio::out(false, format_args!("dreamchecker: computing a new run ({why})"), true);
+                hostio::out(false, format_args!("dreamchecker: computing a new run ({why})"), true);
                 computed(&front, dme, checks, threads, trace, started, false)
             }
         },
@@ -620,7 +620,7 @@ pub fn check(dme: &Path, context: &dreammaker::Context, checks: bool, cli: bool,
     };
     if trace {
         if let Some(k) = &resident.kept {
-            dq_hostio::out(false, format_args!("dreamchecker: kept {}", k.stats()), true);
+            hostio::out(false, format_args!("dreamchecker: kept {}", k.stats()), true);
         }
     }
     let replay_started = std::time::Instant::now();
@@ -628,15 +628,15 @@ pub fn check(dme: &Path, context: &dreammaker::Context, checks: bool, cli: bool,
     let replayed = replay_started.elapsed();
     if trace {
         let total = started.elapsed();
-        let cpu = dq_analyze::util::cpu_ms().saturating_sub(cpu0);
-        dq_hostio::out(
+        let cpu = analyze_core::util::cpu_ms().saturating_sub(cpu0);
+        hostio::out(
             false,
             format_args!(
                 "dreamchecker: done at {total:.1?}: front end {front_time:.1?} (process cpu {front_cpu} ms), checker {:.1?} (process cpu {} ms; registering {} diagnostics {replayed:.1?}); {}",
                 total.saturating_sub(front_time),
                 cpu.saturating_sub(front_cpu),
                 resident.diagnostics.len(),
-                dq_analyze::incr::stats()
+                analyze_core::incr::stats()
             ),
             true,
         );
@@ -653,7 +653,7 @@ fn replay(context: &dreammaker::Context, files: &[std::path::PathBuf], diagnosti
         context.register_file(f);
     }
     if cli {
-        dq_hostio::out(false, format_args!("parsed {bodies}/{bodies} proc bodies (100%)"), true);
+        hostio::out(false, format_args!("parsed {bodies}/{bodies} proc bodies (100%)"), true);
         if checks {
             dreamchecker::native::print_sections();
         }
@@ -680,7 +680,7 @@ fn computed(front: &Front, dme: &Path, checks: bool, threads: usize, trace: bool
     };
     let macro_diags: Vec<Diag> = crate::analysis_tree::macro_warnings(&front.frontend, front.initial.clone(), &mut place).iter().map(Diag::of).collect();
     if trace {
-        dq_hostio::out(false, format_args!("dreamchecker: preprocessor warnings at {:.1?}", started.elapsed()), true);
+        hostio::out(false, format_args!("dreamchecker: preprocessor warnings at {:.1?}", started.elapsed()), true);
     }
     let (model, hints, kept, bodies) = with_input(front, |input, hints, stats, store| {
         let kept = checks.then(|| match fresh {
@@ -773,7 +773,7 @@ fn moved(dme: &Path, front: &Front, mut r: Resident, threads: usize, trace: bool
         diagnostics.extend(k.diagnostics());
     }
     if trace {
-        dq_hostio::out(
+        hostio::out(
             false,
             format_args!(
                 "dreamchecker: moved the kept run from revision {} to {} in {:.1?} (set up {:.1?}, places {:.1?}, bodies named {:.1?}, update {:.1?}; {} edited files; {:?})",
@@ -791,10 +791,10 @@ fn moved(dme: &Path, front: &Front, mut r: Resident, threads: usize, trace: bool
         );
     }
     let moved = Resident { frontend: front.frontend.clone(), macro_diags, model, hints, diagnostics, ..r };
-    if dq_hostio::var_os("DQ_DREAMCHECKER_VERIFY").is_some() {
+    if hostio::var_os("DREAMCHECKER_VERIFY").is_some() {
         let again = computed(front, dme, moved.checks, threads, false, std::time::Instant::now(), true);
         let same = again.files == moved.files && again.diagnostics == moved.diagnostics;
-        dq_hostio::out(
+        hostio::out(
             false,
             format_args!(
                 "dreamchecker verify: the moved run {} the run computed again ({} and {} diagnostics)",
@@ -806,7 +806,7 @@ fn moved(dme: &Path, front: &Front, mut r: Resident, threads: usize, trace: bool
         );
         if !same {
             for (i, (a, b)) in moved.diagnostics.iter().zip(&again.diagnostics).enumerate().filter(|(_, (a, b))| a != b).take(5) {
-                dq_hostio::out(false, format_args!("dreamchecker verify: #{i}: moved {a:?}\n  computed {b:?}"), true);
+                hostio::out(false, format_args!("dreamchecker verify: #{i}: moved {a:?}\n  computed {b:?}"), true);
             }
             return Ok(again);
         }
@@ -816,5 +816,5 @@ fn moved(dme: &Path, front: &Front, mut r: Resident, threads: usize, trace: bool
 
 /// Registers [`check`] as `analyze dreamchecker`'s checker.
 pub fn register_native_checker() {
-    dq_analyze::dreamchecker::register_native(check);
+    analyze_core::dreamchecker::register_native(check);
 }

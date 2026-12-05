@@ -382,7 +382,7 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 
 	// Move, gib, or delete everything in our way! Everything crushed goes as
 	// one batched destroy (code/datums/lifecycle/batch.dm).
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 	for(var/turf/src_turf in turf_translation)
 		var/turf/dst_turf = turf_translation[src_turf]
 		if(src_turf.is_solid_structure()) // in case someone put a hole in the shuttle and you were lucky enough to be under it
@@ -399,7 +399,7 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 					bug.gib()
 				else
 					spent(AM) //it just gets atomized I guess? TODO throw it into space somewhere, prevents people from using shuttles as an atom-smasher
-	dq_destroy_collect_end()
+	destroy_collect_end()
 	// If there was a zlevel above our origin and we own the ceiling, erase our ceiling now we're leaving (one load for all of it)
 	var/list/ceiling_erase = list()
 	if(ceiling_type && HasAbove(current_location().z))

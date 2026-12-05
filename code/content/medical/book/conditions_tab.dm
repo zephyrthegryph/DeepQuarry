@@ -1,4 +1,4 @@
-// DQ Medical Reference — Conditions tab builder.
+// FluffStation Medical Reference — Conditions tab builder.
 //
 // Walks every /datum/affliction subtype, instantiates a
 // prototype, and emits one TGUI entry per condition: clinical picture,
@@ -6,10 +6,10 @@
 // causes, forward complications (via severity_gate + organ_damage
 // causes), surgeries that treat it, and per-stage symptom/effect data.
 
-/proc/_dq_book_conditions()
+/proc/_book_conditions()
 	var/list/out = list()
-	for(var/T in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/proto = dq_proto(T)
+	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/proto = proto_of(T)
 		var/list/entry = list()
 		entry["id"]              = "[T]"
 		entry["name"]            = proto.name
@@ -23,7 +23,7 @@
 		if(length(proto.caused_by_chems))
 			entry["progression"] = "clears as the chem leaves the body"
 		else
-			entry["progression"] = dq_describe_progression(proto.progression_rate)
+			entry["progression"] = describe_progression(proto.progression_rate)
 
 		// Cures and worsens.
 		// Cures resolve treatment tags to concrete reagents so the reader
@@ -33,8 +33,8 @@
 		for(var/id in effective_cures)
 			cures += list(list(
 				"id"   = id,
-				"name" = dq_reagent_display_name(id),
-				"band" = dq_describe_cure_strength(effective_cures[id]),
+				"name" = reagent_display_name(id),
+				"band" = describe_cure_strength(effective_cures[id]),
 			))
 		entry["cures"] = cures
 		// The mechanisms themselves, so a doctor can reason about
@@ -42,15 +42,15 @@
 		var/list/mechanisms = list()
 		for(var/tag in proto.treated_by)
 			mechanisms += list(list(
-				"name" = dq_treatment_tag_name(tag),
-				"band" = dq_describe_cure_strength(proto.treated_by[tag]),
+				"name" = treatment_tag_name(tag),
+				"band" = describe_cure_strength(proto.treated_by[tag]),
 			))
 		entry["mechanisms"] = mechanisms
 		var/list/harmful_mechanisms = list()
 		for(var/tag in proto.worsened_by_tags)
 			harmful_mechanisms += list(list(
-				"name" = dq_treatment_tag_name(tag),
-				"band" = dq_describe_worsen_strength(proto.worsened_by_tags[tag]),
+				"name" = treatment_tag_name(tag),
+				"band" = describe_worsen_strength(proto.worsened_by_tags[tag]),
 			))
 		entry["harmful_mechanisms"] = harmful_mechanisms
 		// Niche overdose cures: any reagent whose OD condition lists
@@ -61,8 +61,8 @@
 		// this condition's cures sees both the safe path and the
 		// chemical brute-force path.
 		var/list/od_cures = list()
-		for(var/CT in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-			var/datum/affliction/od_proto = dq_proto(CT)
+		for(var/CT in GLOBAL_TABLE_GET(catalogued_affliction_types))
+			var/datum/affliction/od_proto = proto_of(CT)
 			if(od_proto.subcategory != "Overdose")
 				continue
 			if(!length(od_proto.od_cures_externally))
@@ -74,8 +74,8 @@
 			for(var/id in od_proto.caused_by_chems)
 				od_cures += list(list(
 					"id"   = id,
-					"name" = dq_reagent_display_name(id),
-					"band" = dq_describe_cure_strength(od_proto.od_cures_externally[T]),
+					"name" = reagent_display_name(id),
+					"band" = describe_cure_strength(od_proto.od_cures_externally[T]),
 				))
 		entry["od_cures"] = od_cures
 
@@ -86,15 +86,15 @@
 		// conditions (damage_event / severity_gate cascades) are cleared
 		// permanently once severity hits zero. The book reader uses this
 		// to know whether they're chasing a fix or buying time.
-		entry["cure_type"] = _dq_cure_type_for(T)
+		entry["cure_type"] = _cure_type_for(T)
 
 		var/list/worsens = list()
 		var/list/effective_worsens = proto.effective_worsens()
 		for(var/id in effective_worsens)
 			worsens += list(list(
 				"id"   = id,
-				"name" = dq_reagent_display_name(id),
-				"band" = dq_describe_worsen_strength(effective_worsens[id]),
+				"name" = reagent_display_name(id),
+				"band" = describe_worsen_strength(effective_worsens[id]),
 			))
 		entry["worsens"] = worsens
 
@@ -110,7 +110,7 @@
 		var/list/causes = list()
 		for(var/datum/affliction_trigger/c as anything in affliction_triggers_producing(T))
 			causes += list(_affliction_trigger_link(c))
-		for(var/datum/affliction/od_proto as anything in _dq_conditions_spawning(T))
+		for(var/datum/affliction/od_proto as anything in _conditions_spawning(T))
 			causes += list(list(
 				"id"   = "[od_proto.type]",
 				"name" = "[od_proto.name] (Critical)",
@@ -132,7 +132,7 @@
 			for(var/reagent_id in proto.caused_by_chems)
 				chems += list(list(
 					"id"   = reagent_id,
-					"name" = dq_reagent_display_name(reagent_id),
+					"name" = reagent_display_name(reagent_id),
 				))
 			caused_by_reagents += list(list("chems" = chems))
 		entry["caused_by_reagents"] = caused_by_reagents
@@ -166,7 +166,7 @@
 				seen["[o.condition_type]"] = TRUE
 				produced += list(list(
 					"id"   = "[o.condition_type]",
-					"name" = _dq_condition_name(o.condition_type),
+					"name" = _condition_name(o.condition_type),
 				))
 			if(length(produced))
 				comp_seen_causes["[g.type]"] = TRUE
@@ -181,7 +181,7 @@
 		// surfaces here, alongside mob-wide damage types (tox/oxy) which
 		// resolve to their metric_threshold cause.
 		var/list/dam_pairs = list()  // "type|tag" → TRUE for dedupe
-		_dq_collect_damage_pairs(proto.organ_damage_type, proto.organ_damage_targets, proto.organ_damage_per_tick, proto.location, proto.caused_by_chems_organ, dam_pairs)
+		_collect_damage_pairs(proto.organ_damage_type, proto.organ_damage_targets, proto.organ_damage_per_tick, proto.location, proto.caused_by_chems_organ, dam_pairs)
 		var/list/proto_stages = TYPE_TABLE_GET(proto, affliction_stages)
 		if(islist(proto_stages))
 			for(var/sid in proto_stages)
@@ -191,7 +191,7 @@
 				var/sd_type = isnull(sd["organ_damage_type"]) ? proto.organ_damage_type : sd["organ_damage_type"]
 				var/list/sd_targets = isnull(sd["organ_damage_targets"]) ? proto.organ_damage_targets : sd["organ_damage_targets"]
 				var/sd_rate = isnull(sd["organ_damage_per_tick"]) ? proto.organ_damage_per_tick : sd["organ_damage_per_tick"]
-				_dq_collect_damage_pairs(sd_type, sd_targets, sd_rate, proto.location, proto.caused_by_chems_organ, dam_pairs)
+				_collect_damage_pairs(sd_type, sd_targets, sd_rate, proto.location, proto.caused_by_chems_organ, dam_pairs)
 		// For each damage (type, tag) pair, find the matching cause and
 		// emit it as a complication group whose conditions are the
 		// failures the cause spawns.
@@ -211,11 +211,11 @@
 					"cause_name" = "Systemic toxicity",
 					"conditions" = list(list(
 						"id"   = "[pool_type]",
-						"name" = _dq_condition_name(pool_type),
+						"name" = _condition_name(pool_type),
 					)),
 				))
 				continue
-			var/datum/affliction_trigger/dc = _dq_organ_damage_cause_for(tag)
+			var/datum/affliction_trigger/dc = _organ_damage_cause_for(tag)
 			if(!dc)
 				continue
 			if(comp_seen_causes["[dc.type]"])
@@ -231,7 +231,7 @@
 				seen["[o.condition_type]"] = TRUE
 				produced += list(list(
 					"id"   = "[o.condition_type]",
-					"name" = _dq_condition_name(o.condition_type),
+					"name" = _condition_name(o.condition_type),
 				))
 			if(length(produced))
 				complications += list(list(
@@ -260,7 +260,7 @@
 					seen["[spawn_type]"] = TRUE
 					produced += list(list(
 						"id"   = "[spawn_type]",
-						"name" = _dq_condition_name(spawn_type),
+						"name" = _condition_name(spawn_type),
 					))
 				if(length(produced))
 					complications += list(list(
@@ -292,9 +292,9 @@
 		if(stages)
 			for(var/stage_id in stages)
 				var/list/sd = stages[stage_id]
-				stages_out += list(_dq_emit_stage(stage_id, sd["name"], sd["description"], sd["symptom_pool"], body_factor_describe(sd["factors"])))
+				stages_out += list(_emit_stage(stage_id, sd["name"], sd["description"], sd["symptom_pool"], body_factor_describe(sd["factors"])))
 		else
-			stages_out += list(_dq_emit_stage(null, null, null, proto.symptom_pool, body_factor_describe(proto.factors, " at full severity")))
+			stages_out += list(_emit_stage(null, null, null, proto.symptom_pool, body_factor_describe(proto.factors, " at full severity")))
 		entry["stages"] = stages_out
 		// Keep entry["symptoms"] for back-compat: union of all stages'
 		// symptoms so a casual reader sees what the condition can show.
@@ -309,53 +309,53 @@
 		entry["symptoms"] = union_symptoms
 		// The seizure condition: what raises and lowers a body's proneness to it.
 		if(T == /datum/affliction/seizure)
-			entry["raised_by"] = _dq_seizure_proneness_sources()
+			entry["raised_by"] = _seizure_proneness_sources()
 
 		out += list(entry)
-	out += _dq_book_body_state_conditions()
+	out += _book_body_state_conditions()
 	return out
 
 /// Conditions the body keeps as state rather than as an affliction (withdrawal, ear damage): a plain entry each, so a doctor can look them up
 /// and learn what the scanners read for them. Same shape as the entries above.
-/proc/_dq_book_body_state_conditions()
+/proc/_book_body_state_conditions()
 	return list(
-		_dq_plain_condition_entry("body_state/withdrawal", "withdrawal", "Dependence", \
+		_plain_condition_entry("body_state/withdrawal", "withdrawal", "Dependence", \
 			"A body that has come to depend on a chemical goes into withdrawal when it runs short: cravings, chills, weakness and vomiting that get worse the longer it goes without. The basic analyzer reads \"chemical dependance, with signs of withdrawal\"; the improved analyzer names the drug; the advanced analyzer also recommends treatment. A dose of the drug ends it for a while.", \
 			"fades very slowly without the drug, and ends the moment the dependence is gone", \
-			list(list("id" = REAGENT_ID_INAPROVALINE, "name" = dq_reagent_display_name(REAGENT_ID_INAPROVALINE), "band" = dq_describe_cure_strength(0.4))), \
+			list(list("id" = REAGENT_ID_INAPROVALINE, "name" = reagent_display_name(REAGENT_ID_INAPROVALINE), "band" = describe_cure_strength(0.4))), \
 			list("cravings (\"You're dying for some...\")", "chills and pallor", "weakness and vomiting")),
-		_dq_plain_condition_entry("body_state/ear_damage", "ear damage and deafness", "Senses", \
+		_plain_condition_entry("body_state/ear_damage", "ear damage and deafness", "Senses", \
 			"Flashbangs, concussive blasts and loud weapons damage the ears. Mild damage rings and muffles and heals on its own; wearing ear protection speeds it up. Past a heavy dose the damage does not heal by itself. The basic analyzer reads the degree of ear damage and any deafness.", \
 			"mild damage heals slowly; severe damage does not", \
-			list(list("id" = REAGENT_ID_COCHLEXINE, "name" = dq_reagent_display_name(REAGENT_ID_COCHLEXINE), "band" = dq_describe_cure_strength(2))), \
+			list(list("id" = REAGENT_ID_COCHLEXINE, "name" = reagent_display_name(REAGENT_ID_COCHLEXINE), "band" = describe_cure_strength(2))), \
 			list("ringing and muffled hearing", "deafness")),
-		_dq_plain_condition_entry("body_state/destroyed_eardrum", "destroyed eardrum", "Senses", \
+		_plain_condition_entry("body_state/destroyed_eardrum", "destroyed eardrum", "Senses", \
 			"Heavy noise or blast can destroy an eardrum outright (ear damage past the permanent line). No drug rebuilds it. The basic analyzer reads severe, permanent-looking damage to the ears. The Repair Eardrum surgery on the opened head rebuilds the drum; cochlexine then heals what is left.", \
 			"does not heal; needs the Repair Eardrum surgery, then cochlexine", \
-			list(list("id" = REAGENT_ID_COCHLEXINE, "name" = dq_reagent_display_name(REAGENT_ID_COCHLEXINE), "band" = dq_describe_cure_strength(2))), \
+			list(list("id" = REAGENT_ID_COCHLEXINE, "name" = reagent_display_name(REAGENT_ID_COCHLEXINE), "band" = describe_cure_strength(2))), \
 			list("deafness")),
-		_dq_plain_condition_entry("body_state/cataracts", "cataracts", "Senses", \
+		_plain_condition_entry("body_state/cataracts", "cataracts", "Senses", \
 			"A clouded lens that blinds the patient, from a welding flash or other eye injury. The body scanner reads cataracts, and the advanced analyzer's guidance names the cure: the Remove Cataracts surgery on the opened head. Imidazoline mends the eye itself but cannot clear a clouded lens.", \
 			"does not clear on its own; needs the Remove Cataracts surgery", \
 			list(), \
 			list("blindness")),
-		_dq_plain_condition_entry("body_state/abnormal_tissue_mass", "abnormal tissue mass (tumour)", "Growths", \
+		_plain_condition_entry("body_state/abnormal_tissue_mass", "abnormal tissue mass (tumour)", "Growths", \
 			"A tumour grows in a limb or the torso, from radiation or other causes, and eventually does its host harm. The body scanner reads an abnormal tissue mass and where it is. It does not answer to drugs: the Resect Necrotic Tissue surgery cuts it out (so does Remove Organ).", \
 			"keeps growing; needs surgery", \
 			list(), \
 			list("pain at the site", "malaise")),
-		_dq_plain_condition_entry("body_state/parasitic_organism", "parasitic organism", "Growths", \
+		_plain_condition_entry("body_state/parasitic_organism", "parasitic organism", "Growths", \
 			"A parasite lodged in the head, chest or abdomen feeds on its host and does odd things to them. The body scanner reads a parasitic organism and where it is. Anthelmin kills it over a few minutes; the Resect Necrotic Tissue surgery cuts it out.", \
 			"stays until it is killed or cut out", \
-			list(list("id" = REAGENT_ID_ANTHELMIN, "name" = dq_reagent_display_name(REAGENT_ID_ANTHELMIN), "band" = dq_describe_cure_strength(1))), \
+			list(list("id" = REAGENT_ID_ANTHELMIN, "name" = reagent_display_name(REAGENT_ID_ANTHELMIN), "band" = describe_cure_strength(1))), \
 			list("hunger", "odd urges")),
 	)
 
 /// One book entry for a body-state condition: the whole shape of a catalogue entry, with the lists a state has no data for left empty.
-/proc/_dq_plain_condition_entry(id, name, category, description, progression, list/cures, list/symptom_names)
+/proc/_plain_condition_entry(id, name, category, description, progression, list/cures, list/symptom_names)
 	var/list/symptoms = list()
 	for(var/symptom_name in symptom_names)
-		symptoms += list(list("id" = "[id]/[symptom_name]", "name" = symptom_name, "frequency" = dq_describe_symptom_frequency(60)))
+		symptoms += list(list("id" = "[id]/[symptom_name]", "name" = symptom_name, "frequency" = describe_symptom_frequency(60)))
 	return list(
 		"id" = id,
 		"name" = name,
@@ -381,15 +381,15 @@
 /// Build one stage entry for the book: id, name (override), description,
 /// symptom list with frequency bands, and the body-factor effects (lines
 /// from body_factor_describe()).
-/proc/_dq_emit_stage(stage_id, stage_name, stage_desc, list/symptom_pool, list/effects)
+/proc/_emit_stage(stage_id, stage_name, stage_desc, list/symptom_pool, list/effects)
 	var/list/syms = list()
 	if(symptom_pool)
 		for(var/sym_path in symptom_pool)
-			var/datum/affliction_symptom/S = dq_proto(sym_path)
+			var/datum/affliction_symptom/S = proto_of(sym_path)
 			syms += list(list(
 				"id"        = "[sym_path]",
 				"name"      = S.name,
-				"frequency" = dq_describe_symptom_frequency(symptom_pool[sym_path]),
+				"frequency" = describe_symptom_frequency(symptom_pool[sym_path]),
 			))
 	return list(
 		"id"          = stage_id,
@@ -404,7 +404,7 @@
 /// (type|tag) keys to `out` for every damage source it implies. Used by
 /// the Complications builder to collect damage emitted across all stages
 /// of a condition without double-counting. Tox/oxy use an empty tag.
-/proc/_dq_collect_damage_pairs(damage_type, list/organ_targets, rate, default_organ, fallback_organ, list/out)
+/proc/_collect_damage_pairs(damage_type, list/organ_targets, rate, default_organ, fallback_organ, list/out)
 	if(!damage_type || !rate || rate <= 0)
 		return
 	if(damage_type == INJURY_TOXIN)
@@ -424,7 +424,7 @@
 
 /// Find the /datum/affliction_trigger/organ_integrity subtype watching a given organ
 /// tag. Returns null when no cause is registered for that organ.
-/proc/_dq_organ_damage_cause_for(organ_tag)
+/proc/_organ_damage_cause_for(organ_tag)
 	if(!organ_tag)
 		return null
 	for(var/datum/affliction_trigger/organ_integrity/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/organ_integrity"))
@@ -437,10 +437,10 @@
 /// whose `always_spawns` list includes `target_type`. Used by the book's
 /// Causes section to surface OD conditions as causes of the complication
 /// they hardwire-spawn at Critical stage.
-/proc/_dq_conditions_spawning(target_type)
+/proc/_conditions_spawning(target_type)
 	var/list/out = list()
-	for(var/CT in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/cproto = dq_proto(CT)
+	for(var/CT in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/cproto = proto_of(CT)
 		var/list/stages = TYPE_TABLE_GET(cproto, affliction_stages)
 		if(!islist(stages))
 			continue
@@ -457,7 +457,7 @@
 
 /// Every reagent that moves STAT_SEIZURE_PRONENESS (its factor table), as { id, name, value, raises }: what the seizure condition lists as
 /// raising or lowering the chance of a seizure. Read from the reagents, never written out here.
-/proc/_dq_seizure_proneness_sources()
+/proc/_seizure_proneness_sources()
 	var/list/out = list()
 	var/list/registry = SSchemistry.ready().chemical_reagents
 	for(var/id in registry)
@@ -467,7 +467,7 @@
 			continue
 		out += list(list(
 			"id"     = id,
-			"name"   = dq_reagent_display_name(id),
+			"name"   = reagent_display_name(id),
 			"value"  = value,
 			"raises" = value > 0,
 		))

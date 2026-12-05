@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dq_analyze::run::{Engine, Options};
+use analyze_core::run::{Engine, Options};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
@@ -14,23 +14,23 @@ fn repo_root() -> PathBuf {
 /// The model of `root` with every symbol id cleared (bincode of its object tree), and how the store made it.
 fn model(root: &Path, store: bool) -> (Vec<u8>, String) {
     if store {
-        std::env::remove_var("DQ_MODEL_STORE");
+        std::env::remove_var("MODEL_STORE");
     } else {
-        std::env::set_var("DQ_MODEL_STORE", "off");
+        std::env::set_var("MODEL_STORE", "off");
     }
     let opts = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], scopes_from: Some(repo_root()), ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
-    let bytes = dq_analyze::sem::sem_for(&engine.tree)
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
+    let bytes = analyze_core::sem::sem_for(&engine.tree)
         .map(|sem| {
             let mut copy: dreammaker::objtree::ObjectTree = bincode::deserialize(&bincode::serialize(&sem.objtree).expect("serialize")).expect("deserialize");
             copy.clear_symbol_ids();
             bincode::serialize(&copy).expect("serialize")
         })
         .unwrap_or_default();
-    let outcome = dq_analyze::sem::model_store::last_outcome();
+    let outcome = analyze_core::sem::model_store::last_outcome();
     // The store writes its base on a side thread.
-    dq_analyze::sem::model_store::finish();
-    std::env::remove_var("DQ_MODEL_STORE");
+    analyze_core::sem::model_store::finish();
+    std::env::remove_var("MODEL_STORE");
     (bytes, outcome)
 }
 
@@ -66,11 +66,11 @@ fn make_tree(base: &Path) -> PathBuf {
     std::fs::write(root.join("code/a.dm"), A).unwrap();
     std::fs::write(root.join("code/b.dm"), B).unwrap();
     let mut dme = String::from("#include \"code/a.dm\"\n#include \"code/b.dm\"\n");
-    for i in 0..dq_analyze::sem::model_store::TAIL_MAX + 4 {
+    for i in 0..analyze_core::sem::model_store::TAIL_MAX + 4 {
         std::fs::write(root.join(format!("code/fill_{i:03}.dm")), format!("/proc/fill_{i}()\n\treturn {i}\n")).unwrap();
         dme.push_str(&format!("#include \"code/fill_{i:03}.dm\"\n"));
     }
-    std::fs::write(root.join("deepquarry.dme"), dme).unwrap();
+    std::fs::write(root.join("fluffstation.dme"), dme).unwrap();
     root
 }
 
@@ -79,9 +79,9 @@ fn proc_entries_of_one_file_splice_like_a_full_parse() {
     let base = repo_root().join("data").join(format!("test-model-structure-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let root = make_tree(&base);
-    std::env::set_var("DQ_ANALYZE_CACHE", base.join("cache"));
-    std::env::set_var("DQ_ANALYZE_SHARED_CACHE", "off");
-    std::env::set_var("DQ_WALK_CACHE", "off");
+    std::env::set_var("ANALYZE_CACHE", base.join("cache"));
+    std::env::set_var("ANALYZE_SHARED_CACHE", "off");
+    std::env::set_var("WALK_CACHE", "off");
 
     let (_, first) = model(&root, true);
     assert!(first.starts_with("full"), "the first model is a full parse: {first}");

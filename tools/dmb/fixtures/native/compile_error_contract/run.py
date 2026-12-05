@@ -16,7 +16,7 @@ def driver():
     module.CASES = CASES
     module.ORIGINAL_CASES = CASES
     module.SCOPE = "compiler-only error contract; legality/class/locations/wording observed independently"
-    module.DEFAULT_OUTPUT_ROOT = Path("E:/dq-cache/dmb-compile-error-contract")
+    module.DEFAULT_OUTPUT_ROOT = Path("E:/fluff-cache/dmb-compile-error-contract")
     return module
 
 

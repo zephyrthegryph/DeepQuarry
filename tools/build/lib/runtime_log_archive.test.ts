@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { archiveRuntimeLogs } from './runtime_log_archive';
 
 function fixture(body: (root: string) => void) {
-  const base = 'E:/dq-cache/dmb-native-v2/runtime-log-fixtures';
+  const base = 'E:/fluff-cache/dmb-native-v2/runtime-log-fixtures';
   fs.mkdirSync(base, { recursive: true });
   const root = fs.mkdtempSync(path.join(base, 'case-'));
   try { body(root); } finally {

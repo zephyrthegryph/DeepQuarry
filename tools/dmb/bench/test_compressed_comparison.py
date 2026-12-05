@@ -16,7 +16,7 @@ spec.loader.exec_module(h)
 class OverlayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp_root = Path("E:/dq-cache/dmb-protocol-checks")
+        cls.temp_root = Path("E:/fluff-cache/dmb-protocol-checks")
         cls.temp_root.mkdir(parents=True, exist_ok=True)
 
     def test_complete_subtree_replaces_obsolete_modules_and_keeps_nonprofile_sources(self):

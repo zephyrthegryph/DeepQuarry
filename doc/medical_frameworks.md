@@ -420,17 +420,17 @@ code/datums/clocks/clocked.dm            /atom/movable clocked API, holder_clock
 code/datums/clocks/providers.dm          preserver/stasis provider mixin: clock_speed var + provided_clock()
 code/modules/body/clock.dm               body clock, life_advance(), sync_clock_speed()
 code/modules/organs/organ_time.dm        organ on_settle(), thresholds, life_tick() base
-code/tests/unit_tests/dq_clock_tests.dm
-code/tests/unit_tests/dq_body_time_tests.dm
+code/tests/unit_tests/clock_tests.dm
+code/tests/unit_tests/body_time_tests.dm
 ```
-Include order in `deepquarry.dme`: `clocks.dm` in `__defines`, then `code/datums/clocks/*`
+Include order in `fluffstation.dme`: `clocks.dm` in `__defines`, then `code/datums/clocks/*`
 before `code/modules/body/*`.
 
 ### 1.11 Migration slices (disjoint file ownership)
 
 | Slice | Owns (and only these files) | Work |
 |---|---|---|
-| K1 clock core | `__defines/clocks.dm`, `datums/clocks/*`, `unit_tests/dq_clock_tests.dm` | 1.3 and 1.6. Unit tests with the probe `REACT_AT` path |
+| K1 clock core | `__defines/clocks.dm`, `datums/clocks/*`, `unit_tests/clock_tests.dm` | 1.3 and 1.6. Unit tests with the probe `REACT_AT` path |
 | K2 body time | `body/clock.dm`, `body/body.dm`, `body/factors.dm` (sync hook only), `medical/stabilisation/stasis.dm`, `mob/living/life/{scheduler.dm,_life_system.dm,living_systems.dm}`, `mob/living/carbon/human/life.dm`, `mob/living/carbon/{carbon.dm,breathe.dm}`, `__defines/life_systems.dm` | 1.4 and 1.5. Every body-time system scales by `ctx.body_seconds`; delete `advance_stasis` and `inStasisNow` |
 | K3 organs | `organs/**` except `organs/blood.dm`, plus the new `organs/organ_time.dm` | 1.9 organ rows: `process()` → `life_tick`/`on_settle`; `defib_timer` → `revival_window` |
 | K4 providers | `game/objects/structures/crates_lockers/crates.dm` (freezer procs only), `game/objects/items/weapons/storage/boxes.dm` (freezer procs only), `game/objects/items/bodybag.dm` (cryobag procs only), `mob/living/silicon/robot/robot_simple_items.dm` (organ gripper only), `mob/living/carbon/brain/MMI.dm` (`preserved` lines only) | Delete the `Entered`/`Exited` `preserved` writers. Declare `clock_speed`. Delete `var/preserved` (`organ.dm:33`). **Joint:** the first three files are theirs; this slice edits only the named procs, with the other session's agreement (5, J9) |
@@ -487,7 +487,7 @@ K1 lands first. K2 to K5 run in parallel after it.
 
 ### 1.12 Tests
 
-- `dq_clock_tests.dm`
+- `clock_tests.dm`
   - **Split invariance.** Settling N times over T gives the same state as settling once over T,
     for every `on_settle` override. A generated test iterates the `is_clocked()` types.
   - **Speed change.** An event scheduled at clock +100 s fires at world +100 s at speed 1. If
@@ -500,7 +500,7 @@ K1 lands first. K2 to K5 run in parallel after it.
     parent, and nothing is lost.
   - **Nested preservation.** A brain in a head in a bag in a freezer rots at the freezer's
     speed. This is the regression test for the one-level `preserved` bug.
-- `dq_body_time_tests.dm`
+- `body_time_tests.dm`
   - **Stasis parity.** Over 100 world seconds at BF_STASIS 0.9, affliction progression,
     metabolism, oxygen debt and blood loss each equal 10 seconds' worth at stasis 0, within
     0.5%. This replaces the cycle-skipping tests.
@@ -508,7 +508,7 @@ K1 lands first. K2 to K5 run in parallel after it.
     parked. Releasing stasis wakes it.
   - **`life_wake_in`.** A body-kind wake stretches with stasis. A world-kind wake doesn't.
 - Existing tests that read `defib_timer`, `stasis_paused` or `inStasisNow`
-  (`dq_mind_host_tests.dm:243`, `dq_body_continuity_tests.dm:341`, `dq_life_scheduler_tests.dm`)
+  (`mind_host_tests.dm:243`, `body_continuity_tests.dm:341`, `life_scheduler_tests.dm`)
   are migrated by K2 and K3.
 
 ### 1.13 Lints (in `tools/ci/check_grep.sh`, or a new `tools/ci/check_body_time.py` with an allowlist ratchet)
@@ -550,7 +550,7 @@ readers are not listed; slice O3 converts them with the lists.
 | `mob/living.internal_organs_by_name` | `mob/living/organs.dm:5` | `organ.dm:81,84,467-469,524`; `_organ_internal.dm:22,30`; `organ_external.dm:1395,1396`; `species.dm:491,497,515`; `standard.dm:30-35`; `nanoform.dm:175`; `brain.dm:85`; `surgery/organs.dm:188,231`; `vorepanel.dm:1298`; `butchering.dm:73`; `living.dm:81`; `implantaugment.dm:42,86`; `protean_reconstitutor.dm:213,216,224,228,327` |
 | `mob/living.bad_external_organs` | `mob/living/organs.dm:6` | `human_organs.dm:39,42,59`; `organ_external.dm:1467`; `species.dm:492,498` |
 | `organ/external.children` | `organ_external.dm:56` | `organ_external.dm:90,102,374,375,718,1493` |
-| `organ/external.internal_organs` | `organ_external.dm:57` | `organ.dm:111-113,473,523`; `_organ_internal.dm:24,32`; `organ_external.dm:109,1394`; `horror.dm:399,402,413,415`; `implantaugment.dm:40,41,84,85`; test `dq_medical_damage_model_tests.dm:229,236` |
+| `organ/external.internal_organs` | `organ_external.dm:57` | `organ.dm:111-113,473,523`; `_organ_internal.dm:24,32`; `organ_external.dm:109,1394`; `horror.dm:399,402,413,415`; `implantaugment.dm:40,41,84,85`; test `medical_damage_model_tests.dm:229,236` |
 | `organ/external.implants` (implants, shrapnel and cavity items together) | `organ_external.dm:59` | `organ_external.dm:131,691,1446,1476`; `implant.dm:34,73,118`; `surgery/cavity.dm:97,127`; `mob.dm:1073`; `mop_deploy.dm:73`; `energy.dm:487`; `nif.dm:156,693`; `borer.dm:55` (antag), `borer_powers.dm:148`, `borer.dm:241,300`; `leech.dm:288,311`; `giant_spider/nurse.dm:63`; `effects/spiders.dm:92,107,194`; `reagents/other.dm:955,1130`; `pai_folding.dm:52` |
 | `mob/living.embedded` | lazy, `living_defense.dm:236` | `living_defense.dm:236`; `mob.dm:1089`; `mop_deploy.dm:75`; `energy.dm:489` |
 | `organ.detached_afflictions` | `limb.dm:15` | `limb.dm:69,77,109,119,128`; `organ.dm:63` |
@@ -560,7 +560,7 @@ readers are not listed; slice O3 converts them with the lists.
 | `implant.imp_in`, `implant.part` | `implants/implant.dm` | `implant.dm` (implant/remove), `organ_external.dm:130` |
 
 **How destruction is ordered today.** For a human, the chain (DM runs the latest definition
-first; include order is from `deepquarry.dme` lines 3207, 3232, 3271, 5189 and 5433) is:
+first; include order is from `fluffstation.dme` lines 3207, 3232, 3271, 5189 and 5433) is:
 1. `human/Destroy` (`human.dm:81-99`) qdels every limb from a copy of `organs`. Each limb's
    `Destroy` (`organ_external.dm:87-133`) qdels its children and internal organs. Each organ's
    `Destroy` (`organ.dm:50-65`) **cures** the afflictions on it through `owner.body`, while the
@@ -741,12 +741,12 @@ never asks "am I being deleted?".
 	to_delete.gc_destroyed = GC_CURRENTLY_BEING_QDELETED
 	...                                              // unchanged: COMSIG_QDELETING, Destroy(), hints
 ```
-- During `pre_destroy()` the holder is **not** `QDELETED`, so `dq_ledger()`, `move_into()`,
+- During `pre_destroy()` the holder is **not** `QDELETED`, so `ledger_probe()`, `move_into()`,
   `slot_remove()`, `attach`/`detach` hooks, `owner.body` and signals all work normally.
   `pre_destroy()` never sets `gc_destroyed`. The `QDELETED` bypass in
   `ledger_apply_drop_policies()` (`api.dm:178-192`) is deleted, because release no longer runs
   inside `Destroy()`.
-- `dq_ledger_refusal()` refuses moves **into** a holder with `DF_PRE_DESTROYING` ("it is being
+- `ledger_refusal()` refuses moves **into** a holder with `DF_PRE_DESTROYING` ("it is being
   destroyed"), and `latent_add()` refuses it too, so nothing refills it while it empties.
 - `ledger.sync()` skips holders with `DF_PRE_DESTROYING`. The alternative, which also works, is
   that every release is a real move out, so `sync()` finds nothing to re-add.
@@ -950,7 +950,7 @@ code/modules/body/parts/attach.dm       on_attached/on_detached, adopt_subtree/r
 code/modules/body/parts/queries.dm      parts(), part(), organs(), organ(), embedded_objects(), foreign_objects()
 code/domains/body/parts/verify.dm       verify_body_tree(), used by tests and the debug verb
 code/domains/body/revival.dm            return_from_death()
-code/tests/unit_tests/dq_part_lifecycle_tests.dm
+code/tests/unit_tests/part_lifecycle_tests.dm
 tools/ci/check_part_moves.py (+ tools/ci/part_moves_allowlist.txt)
 ```
 
@@ -966,7 +966,7 @@ tools/ci/check_part_moves.py (+ tools/ci/part_moves_allowlist.txt)
 | O3d proteans and other | `body/plans/nanoform.dm`, `species/station/protean/*`, `game/machinery/protean_reconstitutor.dm`, `vore/eating/vorepanel.dm` (revival block), parasites (`borer*.dm`, `leech.dm`, `giant_spider/nurse.dm`, `effects/spiders.dm`), `reagents/reagents/other.dm:955,1130`, `pai_folding.dm`, `mop_deploy.dm`, `melee/energy.dm` | List writes → moves | O2 |
 | O4 destroy and mind | `body/body.dm` (Destroy), `datums/components/mind_host.dm`, `mob/living/carbon/brain/MMI.dm`, `mob/living/carbon/carbon.dm` (Destroy), `silicon/robot` MMI slot | 2.4 to 2.6 | O1, O2 |
 | O5 revival | `body/revival.dm`, plus the 2.7 call sites (each a two-to-six-line edit; theirs files like `technomancer`/`xenoarcheaology` are converted with notice) | 2.7 | — (can start at once) |
-| O6 harness and lint | `unit_tests/dq_part_lifecycle_tests.dm`, `tools/ci/check_part_moves.py` | 2.10 and 2.11 | O2 |
+| O6 harness and lint | `unit_tests/part_lifecycle_tests.dm`, `tools/ci/check_part_moves.py` | 2.10 and 2.11 | O2 |
 
 Parallel after O2: O3a, O3b, O3c, O3d and O4 touch disjoint files. O3b owns the readers in its
 files. Readers elsewhere (about 400 `organs_by_name`/`internal_organs_by_name` reads) are
@@ -975,7 +975,7 @@ exist.
 
 ### 2.10 The lifecycle test harness
 
-`code/tests/unit_tests/dq_part_lifecycle_tests.dm` is a matrix test.
+`code/tests/unit_tests/part_lifecycle_tests.dm` is a matrix test.
 
 **Part kinds:** limb with children (arm with hand), leaf limb (hand), internal organ (liver),
 brain holding a mind (a test mind with a key), implant (tracking), NIF, embedded shard, cavity
@@ -1057,21 +1057,21 @@ the code won:
   `internal_organs` on those mobs is also hook-maintained.
 - **`removed()`/`replaced()` are kept as the entry points** (about 60 callers; converting them is O3),
   but their bodies are now one ledger move each: `slot_remove(..., LEDGER_MOVE_FORCED)` to the owner's
-  drop location, and `place_into()` (`dq_ledger_refusal()` + `dq_ledger_commit()`). Organs born inside
+  drop location, and `place_into()` (`ledger_refusal()` + `ledger_commit()`). Organs born inside
   a mob place themselves (`place_in_body()`). Transplant data capture stays in `replaced()`: capturing
   it in the hook would allocate a list for every organ on every spawn.
 - **Organ acceptance is lenient.** `parts:organs` accepts any internal organ (surgery, horror
   modifiers and augments put organs in limbs other than their default `parent_organ`); `parts:child`
   enforces `parent_organ == holder.organ_tag`; `parts:root` takes only a limb with no `parent_organ`.
 - **Reparent.** A move between two places in the same body (horror's brain shunt) is detach + attach
-  in one `forceMove`. `place_into()` marks it (`GLOB.dq_part_reparenting`) so the detach half neither
+  in one `forceMove`. `place_into()` marks it (`GLOB.part_reparenting`) so the detach half neither
   runs `left_body()` nor counts a vital loss.
 - **Worn equipment.** A hook must not move anything, so gloves, shoes and headgear are dropped by
   `drop_worn()` for the whole subtree before the sever move, in `external/removed()`.
 - **Destruction (O4 plugs in here).** Part slots declare `SLOT_DROP_DELETE` (embedded and tourniquet
   `SPILL`), resolved children first. The external `Destroy()` child/organ loops are deleted (the slot
   policy does it); no new `Destroy()` override was added. `release_subtree(root, destroying)` takes
-  one early branch when the holder is being destroyed (`dq_part_holder_destroying()`, a stub reading
+  one early branch when the holder is being destroyed (`part_holder_destroying()`, a stub reading
   `QDELETED(holder)` until the transaction's flag lands): it clears derived state but skips
   invalidate, `life_wake`, verbs, `left_body()` and the death check. `detach_part()` still calls
   `remove_affliction()`, which invalidates once per affliction; O4 should give it a quiet path.
@@ -1141,7 +1141,7 @@ the site is **ours** or **theirs**.
 | 34 | `game/gamemodes/technomancer/spells/apportation.dm:44,61` | Spell item consumed | `qdel` | theirs |
 | 35 | `game/objects/effects/particle_holder.dm:28`, `shared_particle_holder.dm:22` | Particle emitters that must not be in containers' contents (`particle_holder.dm:26`) | **No anchor**: render-only. `NULLSPACE_NATIVE` abstract allowlist | theirs |
 | 36 | `modules/recycling/disposal_machines.dm:52`, `shieldgen/shield_gen.dm:276` | Commented-out code | Delete the comments | theirs |
-| 37 | `unit_tests/dq_predicate_tests.dm:45`, `dq_actor_adapter_tests.dm:118` | Test fixtures | Use `run_loc_floor_bottom_left` or a test holder | theirs |
+| 37 | `unit_tests/predicate_tests.dm:45`, `actor_adapter_tests.dm:118` | Test fixtures | Use `run_loc_floor_bottom_left` or a test holder | theirs |
 | 38 | `core/image/Transform.dm:5`, `clothing/head/pilot_helmet.dm:169`, `looking_glass/lg_imageholder.dm:62`, `overmap/overmap_object.dm:64`, `technomancer/spells/mark_recall.dm:29` | `/image` loc clears | Not atoms. Exempt from the lint (the lint matches `/atom/movable` receivers) | theirs |
 | 39 | `unit_tests/vore_tests.dm:1` | A false positive (`turf/loc = null` parameter default) | None | — |
 
@@ -1154,7 +1154,7 @@ the site is **ours** or **theirs**.
 | `game/objects/items/weapons/implants/implant.dm:541,554,561`, `nifsoft/software/05_health.dm:53,138,148`, `mob/living/silicon/pai/death.dm:5` `new /obj/item/radio/headset/heads/captain(null)` | Make a throwaway headset to `autosay` a death alarm | `GLOB.announcer_speaker.autosay(...)` on the channel. No atom | **ours** |
 | `_helpers/global_lists.dm:115` preview mannequins | Character-preview dummies | **No anchor**: they are appearance generators. Smallest fix: `NULLSPACE_NATIVE` on `/mob/living/carbon/human/dummy/mannequin`, and mannequins must never enter Life or the mob lists (they don't today). Longer term, preview from a prefs-built `mutable_appearance` | **ours** |
 | `modules/admin/modify_robot.dm:200-204` | Admin builds a robot to copy modules from | Build it in the admin's holding pen (CentCom) or copy from type data | **ours** (robots) |
-| `admin.dm:776`, `topic.dm:1188` admin paper; `inducer.dm:123`; `shuttle_specops.dm:23`, `specops_shuttle.dm:27,102`; `flight_controller.dm:35`; `persistence/storage/smartfridge.dm:109`; `unit_tests/dq_stock_tests.dm:193`; `effects/shared_particle_holder.dm:45` | Various | Make them directly in their destination (smartfridge: stock latent; fax: archive slot), or they become datums | theirs |
+| `admin.dm:776`, `topic.dm:1188` admin paper; `inducer.dm:123`; `shuttle_specops.dm:23`, `specops_shuttle.dm:27,102`; `flight_controller.dm:35`; `persistence/storage/smartfridge.dm:109`; `unit_tests/stock_tests.dm:193`; `effects/shared_particle_holder.dm:45` | Various | Make them directly in their destination (smartfridge: stock latent; fax: archive slot), or they become datums | theirs |
 
 **C. `!loc` and `isnull(loc)` guards that exist because of nullspace**
 
@@ -1163,7 +1163,7 @@ the site is **ours** or **theirs**.
 | `mob/living/life/living_systems.dm:150` placed gate (`if(!self.loc)` blocks the living segment) | Becomes `ASSERT(self.loc)` in test builds and a logged skip in production (it can only be true for a mob mid-deletion, and `life_hibernate` already refuses `QDELETED`). `__defines/life_systems.dm:51` and the comment at `living_systems.dm:142` are updated | **ours** |
 | `mob/mob.dm:298,310` (perspective reset "Nullspace during respawn") | Respawn never passes through nullspace after #7 and #8, so the guards go | **ours** |
 | `mob/dead/observer/observer.dm:159` | Goes after #7 | **ours** |
-| `unit_tests/dq_life_scheduler_tests.dm:22` (the test helper places the mob) | Stays: it places test mobs | ours (test) |
+| `unit_tests/life_scheduler_tests.dm:22` (the test helper places the mob) | Stays: it places test mobs | ours (test) |
 | `game/atoms_movable.dm:133,261` | The mover's own logic. It stays (deletion still uses nullspace) | theirs |
 | `game/machinery/doors/checkForMultipleDoors.dm:2,10`, `camera/tracking.dm:49`, `effects/misc.dm:121`, `effects/chem/water.dm:22`, `effects/particle_holder.dm:19`, `clothing/spacesuits/breaches.dm:81`, `xenoarcheaology/finds/find_spawning.dm:14`, `vore/smoleworld/smoleworld.dm:165,219,260`, `overmap/ships/landable.dm:103,106`, `recycling/disposal_machines.dm:383`, `power/tesla/energy_ball.dm:120,156`, `power/singularity/act.dm:73`, `projectiles/projectile.dm:213,286` | Mostly Initialize-order or deleted-object guards. Each is reviewed when its owner converts the site above it; most become `QDELETED(src)` checks | theirs (smoleworld is vore: **ours**, but its guards are for `Initialize` before placement, so they stay) |
 
@@ -1197,7 +1197,7 @@ same wave, after O2.
 
 ### 3.4 Tests
 
-- `dq_nullspace_audit` (test-build only): after the full unit suite, count
+- `nullspace_audit` (test-build only): after the full unit suite, count
   `/atom/movable` instances with `loc == null` that are not `QDELETED` and not
   `NULLSPACE_NATIVE`. The count must be 0. This is the runtime counterpart of the lint.
 - Digestion with reform: a digested prey's backup body is in the belly's backup slot; deleting
@@ -1232,7 +1232,7 @@ same wave, after O2.
   removal.
 - **Treatment and factors come from volumes.** The body builds a treatment snapshot from total
   volume across holders (`body.dm:280-334`) and scales it with
-  `dq_chem_dose_scale(volume)` (`affliction.dm:514-517`). Factors do the same
+  `chem_dose_scale(volume)` (`affliction.dm:514-517`). Factors do the same
   (`factors.dm:290-304`). Those paths bypass every gate that `on_mob_life()` applies.
 - **Effects are code.** There are 179 `affect_blood`, 82 `affect_ingest`, 29 `overdose`, 22
   `affect_touch`, 16 `touch_mob`, 15 `touch_obj`, 22 `touch_turf`, 10 `mix_data`, 6
@@ -1255,7 +1255,7 @@ same wave, after O2.
 | R3 | `overdose_mod` compounds | `_reagents.dm:214` | `overdose_mod *= H.species.chemOD_mod` writes the reagent instance's var on every overdosing tick: exponential growth (or decay) with time in overdose |
 | R4 | `species_factors` replace instead of layering | `factors.dm:345-350` | A species entry replaces the whole `factors` table. For example, the slime entry at `medicine.dm:507` drops every base factor of that drug except the three it lists. `IS_DIONA = null` is the intended "nothing" and stays expressible |
 | R5 | Blood relabelled in `take_blood` | `organs/blood.dm:259-288` | It finds any blood already in the container and overwrites its `donor`, `blood_DNA`, `blood_type` and colour with the new donor's, for the whole volume. Mixing two donors makes all of it the second donor's |
-| R6 | Direct heals through legacy procs | `medicine.dm:69-75` (`dq_reagent_close_wounds` → `W.heal_damage`), `:780,785,801` | They bypass `mend()` and its biology gate, budget and logging (`body.dm:223-252`) |
+| R6 | Direct heals through legacy procs | `medicine.dm:69-75` (`reagent_close_wounds` → `W.heal_damage`), `:780,785,801` | They bypass `mend()` and its biology gate, budget and logging (`body.dm:223-252`) |
 | R7 | Radiation healed twice | `medicine.dm:1114-1115,1135-1136,2095-2096,2114-2115`; `other.dm:219` | Hyronalin and arithrazine write `M.radiation -=` and `accumulated_rads -=` directly **and** carry `TREAT_ANTIRADIATION` (`treatment.dm:135,138`) against the radiation afflictions. `other.dm:219` zeroes radiation outright |
 | R8 | Direct `bodytemperature` writes | 59 sites, for example `medicine.dm:1370-1372`, `food_drinks.dm:803-882,1070-1072,1457-1467,1717-1727,2608-2618,3203,3329`, `dispenser.dm:178-180,224-226`, `other.dm:224-226`, `modifiers.dm:44`, `toxins.dm:447` | They bypass H2's setter and the thermo strategies, and the H2 lint will reject them (`roadmap.md` guardrail "No direct `bodytemperature` writes") |
 | R9 | Doses unscaled | `_reagents.dm:93,172-178`; `affliction.dm:514`; `body.dm:321-322` | Removal is `metabolism` per Life cycle, not per second, so a longer cycle (hibernation wakes, lag, `seconds` > nominal) under-doses, and stasis cycle skipping distorts it further. Dose scale uses **present volume summed across blood and stomach**, so a full stomach counts as a systemic dose before any absorption |
@@ -1320,7 +1320,7 @@ the body, stomach on the stomach organ, lungs on the lungs. The J10 request belo
 ```dm
 /// The dose `owner` feels of this reagent by `route` (ROUTE_SYSTEMIC for blood-borne action,
 /// or a local route for topicals and eye drops), after every gate. `purpose` is DOSE_BENEFIT,
-/// DOSE_HARM or DOSE_ANY. Returns a dose scale: 0 = none, 1 = standard dose, up to DQ_CHEM_DOSE_CAP.
+/// DOSE_HARM or DOSE_ANY. Returns a dose scale: 0 = none, 1 = standard dose, up to CHEM_DOSE_CAP.
 /datum/reagent/proc/effective_dose(mob/living/owner, route = ROUTE_SYSTEMIC, purpose = DOSE_ANY)
 ```
 The gates, in order, each a cheap check on data the body already caches:
@@ -1340,8 +1340,8 @@ The gates, in order, each a cheap check on data the body already caches:
    For HARM: `× species.chem_strength_tox`. Overdose thresholds are scaled by
    `species.chemOD_threshold` inside the dose curve (4.5), **never written back** (R3).
 7. **Interference.** `× body.reagent_cure_modifier(id)` for BENEFIT (`body.dm:274-278`).
-8. **Dose band.** `dq_dose_curve(amount, standard_dose, cap)` replaces
-   `dq_chem_dose_scale(volume)`. The curve is linear to standard and then saturating (a Hill
+8. **Dose band.** `dose_curve(amount, standard_dose, cap)` replaces
+   `chem_dose_scale(volume)`. The curve is linear to standard and then saturating (a Hill
    curve with n = 1 above the standard dose) by default, so pushing past standard helps less.
    A reagent can override `dose_curve`.
 
@@ -1419,7 +1419,7 @@ of `withdrawl.dm:10-55` become that affliction's stages and symptoms (the sympto
 
 **One-off effects are small named datums.** `code/modules/body/exposure/effects/*.dm`:
 ```dm
-/datum/reagent_effect                       // singleton per (path, args) through dq_reagent_effect()
+/datum/reagent_effect                       // singleton per (path, args) through reagent_effect()
 	var/route_mask = ROUTE_ANY
 	var/min_dose = 0
 /datum/reagent_effect/proc/apply(mob/living/owner, datum/reagent/R, dose, seconds)
@@ -1432,7 +1432,7 @@ sites), `/ignite` (fire stacks; 12 sites), `/nutrition` (handled by the per-unit
 datum), `/radiate` (adds to the radiation pseudo-compartment; `toxins.dm:1124`),
 `/transform` (species or mob transform; bespoke), `/spawn` (spiderlings `other.dm:955`, larvae
 `other.dm:1130`; bespoke), `/purge` (removes other reagents from a compartment; charcoal-like),
-and `/mend_burst` (one-shot `mend(tag, amount)`; replaces R6's `dq_reagent_close_wounds`).
+and `/mend_burst` (one-shot `mend(tag, amount)`; replaces R6's `reagent_close_wounds`).
 Chance per minute is converted through `PROB_OVER`, so seconds scaling (R9) is built in.
 
 **What stays code.** Reagents whose effect is a mechanic rather than a physiological response
@@ -1491,7 +1491,7 @@ still has an `affect_*` override, the chemicals system calls it with
 that exists **only on the working branch**. The user has decided that W3 and W4 merge to
 `master` together, so `master` never contains the adapter (AGENTS.md "no shims").
 
-**Phase B: an automated codemod,** `tools/dq_reagent_codemod/` (Python). It parses each
+**Phase B: an automated codemod,** `tools/reagent_codemod/` (Python). It parses each
 `/datum/reagent/<path>/affect_(blood|ingest|touch)` and `overdose` body and classifies each
 statement by pattern:
 
@@ -1539,7 +1539,7 @@ becomes expectation-exact.
 ```
 code/__defines/exposure.dm                     ROUTE_*, DOSE_*, REAGENT_CLEARANCE_DEFAULT
 code/modules/body/exposure/exposure.dm         /datum/exposure, stores, settle(), closed forms
-code/modules/body/exposure/effective_dose.dm   effective_dose(), dq_dose_curve()
+code/modules/body/exposure/effective_dose.dm   effective_dose(), dose_curve()
 code/modules/body/exposure/dose_triggers.dm    dose affliction triggers
 code/modules/body/exposure/addiction.dm        /datum/addiction_profile, withdrawal afflictions
 code/modules/body/exposure/radiation.dm        radiation pseudo-compartment
@@ -1547,25 +1547,25 @@ code/modules/body/exposure/breath_hook.dm      breath_profile exposures() hook (
 code/modules/body/exposure/effects/*.dm        /datum/reagent_effect family
 code/modules/body/exposure/adapter.dm          phase A adapter (deleted in step 9)
 code/modules/medical/conditions/pharmacology/  overdose, toxicity, allergic_reaction, withdrawal afflictions (existing folder)
-tools/dq_reagent_codemod/                      codemod + parity baseline recorder
-code/tests/unit_tests/dq_exposure_tests.dm
-code/tests/unit_tests/dq_reagent_parity_tests.dm (generated)
+tools/reagent_codemod/                      codemod + parity baseline recorder
+code/tests/unit_tests/exposure_tests.dm
+code/tests/unit_tests/reagent_parity_tests.dm (generated)
 ```
 
 ### 4.9 Slices
 
 | Slice | Owns |
 |---|---|
-| X1 engine | `__defines/exposure.dm`, `body/exposure/{exposure,effective_dose,adapter}.dm`, `body/body.dm` (snapshot), `body/factors.dm` (reagent part), `body/affliction.dm` (`apply_treatment`, dose scale), `mob/living/carbon/{carbon.dm,carbon_defines.dm}`, `mob/living/carbon/human/life.dm` (chemicals system), `reagents/Chemistry-Metabolism.dm`, `reagents/reagents/_reagents.dm`, `unit_tests/dq_exposure_tests.dm` |
+| X1 engine | `__defines/exposure.dm`, `body/exposure/{exposure,effective_dose,adapter}.dm`, `body/body.dm` (snapshot), `body/factors.dm` (reagent part), `body/affliction.dm` (`apply_treatment`, dose scale), `mob/living/carbon/{carbon.dm,carbon_defines.dm}`, `mob/living/carbon/human/life.dm` (chemicals system), `reagents/Chemistry-Metabolism.dm`, `reagents/reagents/_reagents.dm`, `unit_tests/exposure_tests.dm` |
 | X2 afflictions and effects | `body/exposure/{dose_triggers,addiction,effects/*}.dm`, `medical/conditions/pharmacology/*`, `reagents/reagents/withdrawl.dm` |
 | X3 radiation | `body/exposure/radiation.dm`, the human and alien radiation systems (`human/life.dm:360-409` region only, coordinated with X1 by line region; or X1 lands first), `mob/living/carbon/alien/life.dm` |
-| X4 codemod | `tools/dq_reagent_codemod/`, `unit_tests/dq_reagent_parity_tests.dm` |
+| X4 codemod | `tools/reagent_codemod/`, `unit_tests/reagent_parity_tests.dm` |
 | X5.n per file | One slice per file or range in 4.7 step order |
 | X6 UI | `medical/book/reagents_tab.dm`, `medical/bodyscanner/*`, `tgui` medical interfaces (dose and gate display) |
 
 ### 4.10 Tests
 
-- `dq_exposure_tests.dm`: closed-form split invariance per route; absorption ordering (skin
+- `exposure_tests.dm`: closed-form split invariance per route; absorption ordering (skin
   slower than blood); hepatic failure raises the half-life; stasis 0.5 halves the real-time
   rate; the nine bug regressions (4.6).
 - Generated parity tests (X4) per converted reagent.
@@ -1595,7 +1595,7 @@ These are exact requests. The ID is what our slices cite as a dependency.
 | **J2** | **Flags plus a FORCED path in `slot_remove()`**: `slot_remove(thing, dest, actor, flags)`. `LEDGER_MOVE_FORCED` skips refusals and pre-signals; the commit bookkeeping (already reached through `doMove`, `atoms_movable.dm:366-369`) is unchanged. `ledger_release_contents()` uses it for SPILL and TRANSFER | `containment/api.dm` | O2 |
 | **J3** | **CUSTOM now, HOLDER removed last.** Add `SLOT_DROP_CUSTOM` and `drop_custom(holder, thing, drop)`, run in the PRE phase. Body slots → DELETE (ours, `body/slots.dm:42`). Mech equipment and cargo (`mecha.dm:281,289`) → CUSTOM; only the spill and detach loops leave `Destroy()`, and `go_out` stays. Machine internals (`stock.dm:19`) convert inside their C6. The `SLOT_DROP_HOLDER` define is removed last, with a lint | `containment/*`, `mecha.dm`, `stock.dm` | O2, O4 |
 | **J4** | **Keyed slots.** `/datum/slot_def/var/keyed`. The key (`thing.slot_key()`; a part returns `organ_tag`) is **stored on the ledger entry at insert**. `ledger_rekey(thing)` is called when a key changes. The index is a lazy `keys[slot_id]` assoc, looked up with `holder.slot_lookup(slot_id, key)` in O(1). A duplicate key is refused through the normal refusal path, with a reason. `verify()` recomputes the index | `containment/{slot_def,ledger,api}.dm` | O2 |
-| **J5** | **One ledger move hook**, shared by our clocks and their C10. The gate is **one var test on the moving thing**: `src.move_hooks`, a tmp bitfield holding its own bits (`MOVE_HOOK_CLOCK` ours, `MOVE_HOOK_LATENCY` theirs) plus `MOVE_HOOK_SUBTREE`, which ledger `propagate()` keeps set on any holder with a hooked descendant. There is no P1 query and no peek per move. In `doMove()`: the before-hook runs **before `loc =`**, and the after-hook runs **right after `note_enter`, before `Exited`/`Uncrossed`**. A thing with `MOVE_HOOK_SUBTREE` walks its hooked descendants, pruning on the same bit. Hooks must not move, qdel or sleep, which a debug assert enforces. They may call `REACT_AT`/`REACT_CANCEL` and clock procs. The nullspace branch (`atoms_movable.dm:427`) is handled too: deletion moves run the before-hook, so clocks settle and cancel. Bench `idle` and `major_events` before and after. C10's `dq_latent_touch` stays unconditional; only its collapse-cancel uses `MOVE_HOOK_LATENCY`. We write the clock handlers; they write the gate, the walk and the latency handlers | `atoms_movable.dm` (`doMove`), `containment/ledger.dm`, `__defines/containment.dm` | K1, K3, their C10 |
+| **J5** | **One ledger move hook**, shared by our clocks and their C10. The gate is **one var test on the moving thing**: `src.move_hooks`, a tmp bitfield holding its own bits (`MOVE_HOOK_CLOCK` ours, `MOVE_HOOK_LATENCY` theirs) plus `MOVE_HOOK_SUBTREE`, which ledger `propagate()` keeps set on any holder with a hooked descendant. There is no P1 query and no peek per move. In `doMove()`: the before-hook runs **before `loc =`**, and the after-hook runs **right after `note_enter`, before `Exited`/`Uncrossed`**. A thing with `MOVE_HOOK_SUBTREE` walks its hooked descendants, pruning on the same bit. Hooks must not move, qdel or sleep, which a debug assert enforces. They may call `REACT_AT`/`REACT_CANCEL` and clock procs. The nullspace branch (`atoms_movable.dm:427`) is handled too: deletion moves run the before-hook, so clocks settle and cancel. Bench `idle` and `major_events` before and after. C10's `latent_touch` stays unconditional; only its collapse-cancel uses `MOVE_HOOK_LATENCY`. We write the clock handlers; they write the gate, the walk and the latency handlers | `atoms_movable.dm` (`doMove`), `containment/ledger.dm`, `__defines/containment.dm` | K1, K3, their C10 |
 | **J6** | **Thing-side commit hooks**: `thing.on_slotted(holder, slot_id, old_holder)` and `thing.on_unslotted(holder, slot_id, new_holder)` after a committed move, gated by a per-type or `move_hooks` bit. They **also fire from `reslot`** (`ledger.dm:221`). Parts implement `on_attached`/`on_detached` through these | `containment/ledger.dm` | O2 |
 | **J7** | **`TAG_CLOCKED` as a dynamic tag.** When a thing's clocked status changes, it calls `ledger_refresh_contribution(thing)`. `TAG_MOVE_HOOKED` is dropped in favour of J5's `MOVE_HOOK_SUBTREE` bit | `datums/properties/*`, `containment/ledger.dm` | K1 |
 | **J8** | **`slot_item(slot_id)` lands now** (the first entry, or null), with the existing `slot_contents` and J4's `slot_lookup`. No raw `contents` walks in our part code | `containment/api.dm` | O2 |
@@ -1628,13 +1628,13 @@ other session's; we schedule around them.
 
 | Wave | Ours | Theirs (requests) | Gate |
 |---|---|---|---|
-| **W1** | **K1** clock core (the move-hook wiring follows J5); **O2** part slots and hooks on `rewrite/ledger-joint` (J2, J4, J6, J8), then against J1; **O5** `return_from_death` (no dependencies) | J2, J4, J6, J8 → J1 → J7 → J5 → J3 | `dq_clock_tests`; `dq_part_lifecycle_tests` for attach and detach; the revive lint on; `idle` and `major_events` benched before and after J5 |
-| **W2** | **K2** body time and stasis; **K3** organs on clocks (needs J5); **K4** providers (with J9); **K5** misc timers; **O3a-d** list → query and moves; **O4** destroy and mind (needs J1, J3); **O6** harness, reader codemod, lints; **N1-N4** nullspace (ours); **N5** speakers (with J16) | J9, J15, J16 | Full lifecycle matrix green; stasis parity; `dq_nullspace_audit` = 0 for ours; body_time and part_moves lints on; hard deletes per round not up (bench `major_events`, `idle`) |
-| **W3** | **X1** exposure engine and adapter (the adapter is branch-only); **X2** dose afflictions, addiction, effects; **X3** radiation; **X4** codemod and parity recorder. Not merged on its own | J10(a, b) (API agreed before X1), J14 | `dq_exposure_tests`; R1, R2, R3, R4, R7 and R9 regressions |
+| **W1** | **K1** clock core (the move-hook wiring follows J5); **O2** part slots and hooks on `rewrite/ledger-joint` (J2, J4, J6, J8), then against J1; **O5** `return_from_death` (no dependencies) | J2, J4, J6, J8 → J1 → J7 → J5 → J3 | `clock_tests`; `part_lifecycle_tests` for attach and detach; the revive lint on; `idle` and `major_events` benched before and after J5 |
+| **W2** | **K2** body time and stasis; **K3** organs on clocks (needs J5); **K4** providers (with J9); **K5** misc timers; **O3a-d** list → query and moves; **O4** destroy and mind (needs J1, J3); **O6** harness, reader codemod, lints; **N1-N4** nullspace (ours); **N5** speakers (with J16) | J9, J15, J16 | Full lifecycle matrix green; stasis parity; `nullspace_audit` = 0 for ours; body_time and part_moves lints on; hard deletes per round not up (bench `major_events`, `idle`) |
+| **W3** | **X1** exposure engine and adapter (the adapter is branch-only); **X2** dose afflictions, addiction, effects; **X3** radiation; **X4** codemod and parity recorder. Not merged on its own | J10(a, b) (API agreed before X1), J14 | `exposure_tests`; R1, R2, R3, R4, R7 and R9 regressions |
 | **W4** | **X5.1-X5.8** per-file reagent migration; **X6** UI; step 9 deletions; R5 blood with J10(c); R8 with J11. **W3 and W4 merge to `master` together**, so `master` never has the adapter | J10(c) (behind a flag), J11 | Parity suite green; override count 0; adapter gone |
 | **W5** | **Grants and capabilities**: organs, implants, traits and equipment grant abilities, languages, verbs and factors through the attach hooks (O2) instead of `organ_verbs`/`handle_organ_mod_special` and `refresh_modular_limb_verbs`; P5 ability definitions for organ powers and cooldowns | J12, J13 | Grant parity tests; no `add_verb` in organ code |
 | **W6** | **Traits and genes**: traits as factor sources and grants; genes as heritable trait sets on the body; species built from them | — | — |
-| **W7** | **Breath profiles**: `/datum/breath_profile` (required, toxic and exhaled gases, exposures hook from 4.5), replacing `species.breath_type`/`poison_type`/`exhale_type` and the breathing branches in `human/life.dm:660-820` | M1b gas watches (reactor §6 comfort bands) | Breathing parity tests (`dq_atmos_tests.dm:483-487,3327-3356`) |
+| **W7** | **Breath profiles**: `/datum/breath_profile` (required, toxic and exhaled gases, exposures hook from 4.5), replacing `species.breath_type`/`poison_type`/`exhale_type` and the breathing branches in `human/life.dm:660-820` | M1b gas watches (reactor §6 comfort bands) | Breathing parity tests (`atmos_tests.dm:483-487,3327-3356`) |
 | **W8** | **Mech body host (C8b)**: `/datum/body` owned by an object through a body host interface (`README.md` coordination table; `body.dm:41`); mech damage through `injure()`. **Occupant behaviour**: sleepers, scanners, cryo, the dogborg sleeper and the mech sleeper as clock providers (stasis speed) plus exposure routes (sleeper injection into ROUTE_BLOOD, cryo cooling via J11) | C8a (done), D3 | C8b "done when" (`roadmap.md`) |
 
 **Critical path:** J2/J4/J6/J8 → J1 → O2 and O4; J7 → J5 → K3; K1 → K2 → X1 → X5 → W5. Clocks (K) and ownership (O)

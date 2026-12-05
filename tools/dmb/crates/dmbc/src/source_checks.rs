@@ -3,7 +3,7 @@
 //! A lexical pass over the current macro-expanded source, run after the
 //! frontend and before lowering. It reports only constructs DreamMaker 516
 //! rejects (pinned in `fixtures/diagnostics`), never changes lowering or
-//! output bytes, and a clean DeepQuarry tree must produce nothing here.
+//! output bytes, and a clean FluffStation tree must produce nothing here.
 use crate::local_warnings::{significant_lines, Line};
 use dm_ir::SymbolId;
 use dm_syntax::TokenKind;

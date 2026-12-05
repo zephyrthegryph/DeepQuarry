@@ -1,6 +1,6 @@
 /// Immediate native wiping exercises the real fire-status API before natural status decay ticks.
 /datum/unit_test/round2_towel_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_towel_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -236,7 +236,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 		try
 			hook_run_parts(H, N, H.entry.children)
 		catch(var/exception/e)
-			dq_report_caught(e, "notice [N.type] hook on [run_on.type]")
+			report_caught_exception(e, "notice [N.type] hook on [run_on.type]")
 		move_cost_listener(hook_started, "hook", N.type, H, run_on)
 		GLOB.act_depth = depth
 		GLOB.act_chain.len--
@@ -272,7 +272,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 			notice_deliver(holder, N, row[3])
 	catch(var/exception/fault)
 		// One throwing delivery must not strand the rest of the batch or leave the draining flag set (the late queue would never drain again).
-		dq_report_caught(fault, "late notice [N?.type] on [holder?.type]")
+		report_caught_exception(fault, "late notice [N?.type] on [holder?.type]")
 		act_unwind(GLOB.act_depth, length(GLOB.act_chain), "late notice drain", fault)
 	N?.release()
 

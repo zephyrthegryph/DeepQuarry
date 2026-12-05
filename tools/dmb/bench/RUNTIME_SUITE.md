@@ -2,7 +2,7 @@
 
 `runtime-suite.py` enters the existing build runner. It neither discovers tests
 nor creates a second runtime runner. Windows is required. Supply a new output
-directory below `E:/dq-cache`; existing directories are refused. Resolved output
+directory below `E:/fluff-cache`; existing directories are refused. Resolved output
 and Cargo cache paths must remain below that root and have no existing reparse
 ancestors. The runner never recursively deletes them.
 
@@ -40,7 +40,7 @@ For native mode, change `--backend` to `native` and add
 --template-sha256 TEMPLATE_SHA --workers 2`. Use `--focus /datum/unit_test/NAME`
 (repeat for multiple names) instead of tier/batch arguments for focused runs.
 Optional `--cargo-home` and `--cargo-target` reuse explicitly named caches under
-`E:/dq-cache`; otherwise new run-local caches are used. Extra `--define NAME`
+`E:/fluff-cache`; otherwise new run-local caches are used. Extra `--define NAME`
 arguments preserve their supplied order.
 
 ## Stopped-generation continuation

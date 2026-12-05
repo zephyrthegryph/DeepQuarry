@@ -128,7 +128,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/alien/queen/empress/mother)
 	play_sfx(src, SFX_VOICE_HISS6)
 
 
-// === merged from alien_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from alien_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 
 //what are this things?
 /mob/living/simple_mob/animal/space/alien/sentinel/praetorian/echo

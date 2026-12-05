@@ -34,15 +34,15 @@ pub fn cli(argv: &[String], root: &Path) -> i32 {
         }
     }
     // Shown as given and read from the working directory, as the standalone does (the repository root when none can be read).
-    let root = dq_hostio::current_dir().unwrap_or_else(|_| root.to_path_buf());
-    let shown = dme.unwrap_or_else(|| PathBuf::from("deepquarry.dme"));
+    let root = hostio::current_dir().unwrap_or_else(|_| root.to_path_buf());
+    let shown = dme.unwrap_or_else(|| PathBuf::from("fluffstation.dme"));
     let dme = if shown.is_absolute() { shown.clone() } else { root.join(&shown) };
     run(&dme, &shown, config.as_deref(), json, parse_only, threads)
 }
 
-/// Half the cores (the machine is also a desktop), at most 8; `DQ_DREAMCHECKER_THREADS` overrides, 1 is the serial upstream pass.
+/// Half the cores (the machine is also a desktop), at most 8; `DREAMCHECKER_THREADS` overrides, 1 is the serial upstream pass.
 fn default_threads() -> usize {
-    if let Some(n) = dq_hostio::var("DQ_DREAMCHECKER_THREADS").ok().and_then(|v| v.parse().ok()) {
+    if let Some(n) = hostio::var("DREAMCHECKER_THREADS").ok().and_then(|v| v.parse().ok()) {
         return n;
     }
     std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 8)).unwrap_or(1)
@@ -90,8 +90,8 @@ pub fn run(dme: &Path, shown: &Path, config: Option<&Path>, json: bool, parse_on
         return 2;
     }
     println!("============================================================");
-    // `DQ_DREAMCHECKER_LIST=1`: every counted diagnostic, one per line, on stderr (comparing two parses' outputs).
-    if dq_hostio::var_os("DQ_DREAMCHECKER_LIST").is_some() {
+    // `DREAMCHECKER_LIST=1`: every counted diagnostic, one per line, on stderr (comparing two parses' outputs).
+    if hostio::var_os("DREAMCHECKER_LIST").is_some() {
         for e in context.errors().iter().filter(|e| e.severity() <= dreammaker::Severity::Info) {
             let l = e.location();
             eprintln!("diag {}:{}:{} {:?} {}", context.file_path(l.file).display(), l.line, l.column, e.severity(), e.description());

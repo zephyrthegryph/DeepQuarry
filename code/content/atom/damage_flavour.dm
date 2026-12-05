@@ -31,12 +31,12 @@
 /atom/proc/announce_damage_band(old_value, new_value)
 	if(new_value <= 0 || new_value >= old_value || max_integrity <= 0)
 		return
-	var/new_band = dq_damage_band_at(new_value / max_integrity)
-	if(new_band > dq_damage_band_at(old_value / max_integrity))
+	var/new_band = damage_band_at(new_value / max_integrity)
+	if(new_band > damage_band_at(old_value / max_integrity))
 		visible_message(damage_band_announcement(new_band))
 
 /// The damage band (DAMAGE_BAND_*) for an integrity ratio: below 3/4 light, below 1/2 moderate, below 1/4 heavy.
-/proc/dq_damage_band_at(ratio)
+/proc/damage_band_at(ratio)
 	var/static/list/levels = list(0.75, 0.5, 0.25)
 	. = DAMAGE_BAND_NONE
 	for(var/band in 1 to length(levels))
@@ -44,13 +44,13 @@
 			. = band
 
 /// The damage band `A` is in, derived from its integrity: nothing is stored or bound.
-/proc/dq_damage_band_for(atom/A)
+/proc/damage_band_for(atom/A)
 	if(!atom_rules_of(A).uses_integrity || A.max_integrity <= 0)
 		return DAMAGE_BAND_NONE
-	return dq_damage_band_at(A.get_integrity() / A.max_integrity)
+	return damage_band_at(A.get_integrity() / A.max_integrity)
 
 /// Whether examine shows a damage band for objects of `path`: the types that declare damage flavour.
-/proc/dq_damage_flavour_declared(path)
+/proc/damage_flavour_declared(path)
 	return CACHED(damage_flavour_declared, path)
 
 DECLARE_SHARED_CACHE(damage_flavour_declared, GLOBAL_PROC_REF(build_damage_flavour_declared), SC_NEVER)

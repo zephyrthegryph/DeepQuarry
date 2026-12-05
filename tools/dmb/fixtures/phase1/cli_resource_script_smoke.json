@@ -8,7 +8,7 @@
   "dmb_bytes": 21969,
   "rsc_bytes": 64,
   "completed": true,
-  "timing_scope": "single debug smoke, not DeepQuarry acceptance",
+  "timing_scope": "single debug smoke, not FluffStation acceptance",
   "observed_total_seconds": 0.718,
   "typed_reference_audit": "all typed cross-table references resolve",
   "inspector_sha256": "3A16AD445C13C74A7126A0742F8D95561BC79A6B0CC22A83E2868BA53F4DC197"

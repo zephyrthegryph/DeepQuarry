@@ -13,7 +13,7 @@ CAPABILITIES(/obj/fiftyspawner)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/fiftyspawner/proc/variant_table()
-	return GLOB.dq_variants_fiftyspawner
+	return GLOB.variants_fiftyspawner
 
 /// The map resolver of 50-stack spawners: a full stack, into the closet on the tile if any (or into
 /// the crate a supply pack put the spawner in).
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/fiftyspawner)
 	var/stack_type = MAP_VAR(P, varedits, type_to_spawn)
 	if(!stack_type)
 		// Made with a variant key (a compiled map, variant_new()): the resolver runs before the row is applied, so it reads the row itself.
-		var/list/row = dq_variant_vars(path, MAP_VAR(P, varedits, variant))
+		var/list/row = variant_vars(path, MAP_VAR(P, varedits, variant))
 		stack_type = row?["type_to_spawn"]
 	if(!stack_type)
 		return TRUE

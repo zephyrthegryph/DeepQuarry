@@ -53,12 +53,12 @@ Evidence base: `origin/master` at `1c1d649c08` (17 Oct 2026). Every `file:line` 
   is. This is the state master already has: `requirement_bool` bans the boolean constructor and `boolean_callback`, and requirement callbacks
   return null or the exact refusal (`doc/requirements_hard_ban_1010_handoff.md`, merged; `cond.dm:228`).
 - **Combinators.** `all_of`, `any_of`, `not(r, because =)`, and `with_reason(r, because)` (**resolved**, 18 Oct: a variadic proc rejects a named
-  argument it does not declare, BYOND's "bad arg name", tested by `dq_slot_admission_with_reason`; so `any_of(..., because =)` cannot exist and a
+  argument it does not declare, BYOND's "bad arg name", tested by `slot_admission_with_reason`; so `any_of(..., because =)` cannot exist and a
   combinator gets its reason from the wrapper), and nothing else. `any_of` joins its reasons ("needs a wrench or a welder"),
   `all_of` reports the first failure (`cond.dm:614-647`).
 - **Reason type.** `/datum/msg` only (`code/engine/present/messages.dm:15`). Retired: raw strings (85 `because = "` sites, about 15 literal reason returns in
   `library/requirements/acceptance.dm`, `pred_holding_knife_holds` returning "there is no knife in it" at `clothing.dm:615`), `TRUE`-or-reason procs
-  (`dq_equip_*` at `equip_slots.dm:215-263`), bool-plus-`to_chat` guards (`stripping.dm:76-78`, `buckling.dm:223-244`, `nif.dm:429-447`,
+  (`equip_*` at `equip_slots.dm:215-263`), bool-plus-`to_chat` guards (`stripping.dm:76-78`, `buckling.dm:223-244`, `nif.dm:429-447`,
   `projectile.dm:587-589`) and `GLOB.act_last_reason` as a side channel (35 reads and writes in 12 files). A refusal's text is derived from the
   type (`reason_text`, `cond.dm:39-50`); how it is shown is the message's `display`.
 
@@ -96,7 +96,7 @@ The same question, "may this go in a pocket", answered three ways (all read at m
 
 ```
 // 1. predicate language (dead code, equip_slots.dm:39-44)
-spec = list(REQ_PROC(/proc/dq_equip_has_uniform, null), REQ_NO_TAG(PRED_TARGET, TAG_NO_POCKET),
+spec = list(REQ_PROC(/proc/equip_has_uniform, null), REQ_NO_TAG(PRED_TARGET, TAG_NO_POCKET),
     REQ_BECAUSE(REQ_ANY(REQ_AT_MOST(PRED_TARGET, PROP_SIZE_CLASS, SIZE_CLASS(ITEMSIZE_SMALL)), REQ_TAG(PRED_TARGET, TAG_POCKETABLE)), "too big for a pocket"))
 // 2. acceptance leaves with their own combinator (live, equip_slots.dm:275)
 acceptance(SLOT_ID_POCKET_L, req_acceptance_has_uniform(), req_acceptance_tag(TAG_NO_POCKET, exclude = TRUE),
@@ -121,7 +121,7 @@ engine plan the same names (doc section 9, "Actor: req_access()"). The new engin
 (`native_requirement_adapter.dm:12`, `OP_LEGACY_REQ_FORMS` at `:60`). Until the old system is retired, a native `req_access` cannot be written.
 
 Reason forms in use: `/datum/msg` types (508 `because = MSG(`/`/datum/msg`), raw strings (85 `because = "`, plus library literals), `TRUE`-or-text procs
-(7 `dq_equip_*` helpers, the 6 `taur_fit` and 1 `match_ears` specs, `pred_holding_knife_holds`), and booleans with a side-channel (`GLOB.act_last_reason`). The reason order differs by path (D2h).
+(7 `equip_*` helpers, the 6 `taur_fit` and 1 `match_ears` specs, `pred_holding_knife_holds`), and booleans with a side-channel (`GLOB.act_last_reason`). The reason order differs by path (D2h).
 
 ## 3. Decisions
 
@@ -304,7 +304,7 @@ slot_transfer(thing, new_holder, slot_id, actor, authority = admin_authority(act
 
 **D2k. Wire `/datum/act/equip`.** Declared (`world_actions.dm:38`), hooked by nothing. Design: the action runs on the **item** (holder = item, target = the wearer), so an item type's
 `extend(/datum/act/equip, needs(req_fits_bodytype()))` is its own rule and the body slot's `accepts` is the wearer-side rule. This changes the declared fields from `(item, slot_id)`
-to `(wearer, slot_id)` (**open**: confirm which end holds the hook). Equip then drops its parallel pipeline (`dq_equip_refusal`, `dq_equip_item_refusal`).
+to `(wearer, slot_id)` (**open**: confirm which end holds the hook). Equip then drops its parallel pipeline (`equip_refusal`, `equip_item_refusal`).
 
 **D2l. `/datum/act/remove` wired to `req_removable`.** `canremove` (146 lines), `NOSTRIP` (18), `TRAIT_NODROP` and `mob_can_unequip` (`items.dm:481-492`) are four spellings of one question, and the strip menu
 answers it in a bool-plus-`to_chat` guard.
@@ -318,8 +318,8 @@ if(!target_slot.canremove || (worn_of(target_slot).flags & NOSTRIP))
 extend(/datum/act/remove, needs(req_removable()))     // req_removable reads the item's removable stat; a stripper adds req_strippable()
 ```
 
-**D2m. The real actor through strip-equip.** `stripping.dm:135` calls `equip_to_slot_if_possible(wrapped, slot_to_strip, 0, 1, 1)` with no actor, and `dq_equip_refusal` passes the **wearer** as the
-actor everywhere (`equip_slots.dm:178,186`; `dq_native_equip_slot_reason(M, slot, I, M)` at `:178`, `acceptance_reason(..., wearer, candidate, wearer, mover, ..., wearer_is_actor = TRUE)` at `:306`;
+**D2m. The real actor through strip-equip.** `stripping.dm:135` calls `equip_to_slot_if_possible(wrapped, slot_to_strip, 0, 1, 1)` with no actor, and `equip_refusal` passes the **wearer** as the
+actor everywhere (`equip_slots.dm:178,186`; `native_equip_slot_reason(M, slot, I, M)` at `:178`, `acceptance_reason(..., wearer, candidate, wearer, mover, ..., wearer_is_actor = TRUE)` at `:306`;
 `constraints.dm:116-117` sets `wearer = actor`). So a stripper putting a mask on a stunned victim is judged as the victim doing it. After D2k the strip op calls the equip with `actor = user`
 and `wearer = target`, and `wearer_is_actor` is deleted.
 
@@ -339,7 +339,7 @@ lists become species tags.
 | accessory `species_allowed =` | 122 assignments, 230 literals, 12 distinct values | 94 in `sprite_accessories_markings.dm`, 21 in `sprite_accessories.dm`; `list(SPECIES_TESHARI)` x86, `list(SPECIES_VOX)` x16, `list(SPECIES_AKULA)` x5, `list(SPECIES_WEREBEAST)` x4; the base default is a 27-species list (`sprite_accessories.dm:39`) |
 | `sprite_sheets` / `sprite_sheets_obj = list(` | 81 blocks (71 worn, 10 obj) in 39 files; 143 assignments incl. setters | `items.dm:54-63`; lookup `items.dm:759-786` |
 | `SPECIES_X = 'icons/...'` lines | 586 (611 with string keys); includes non-clothing species icon tables, **unverified how many sit inside `sprite_sheets`** | whole `code/` |
-| the Vox/Teshari/Werebeast rule, twice | fit: `dq_fits_bodytype`; sprite: `get_worn_icon_file` | `library/requirements/acceptance.dm:316-325`; `items.dm:783` |
+| the Vox/Teshari/Werebeast rule, twice | fit: `fits_bodytype`; sprite: `get_worn_icon_file` | `library/requirements/acceptance.dm:316-325`; `items.dm:783` |
 
 The 25 distinct fit shapes at master (first number: sites): Teshari-only 13, Vox-only 12, `exclude(Teshari, Vox, Diona)` 8, `exclude(Diona, Vox)` 4, `list(Human, Promethean)` 4,
 the 19-species rig list 4, the 18-species protean list 4, Unathi-only 3, Altevian-only 3 (+1), `exclude(Diona)` 3, `exclude(Diona, Vox, Teshari, Altevian)` 2, Zaddat+Promethean 2,
@@ -402,10 +402,10 @@ species) read tags from their base (`appearance_changer.dm:1169` already special
 
 ### D4. Delete the dead equip-slot block; closets and folders into slots; containers are slots
 
-**D4a. Dead block.** `equip_slots.dm:15-131` (the `/datum/predicate/equip_slot/*` subtypes and `dq_equip_slot_predicate`) and `:213-263` (the seven `dq_equip_*` REQ_PROC helpers) have **no callers**
-outside tests: `git grep` finds `dq_equip_slot_predicate` only at its definition; `dq_equip_suit_storage_takes` and friends only in `dq_acceptance_old_grouped_tests.dm:211-218`;
-`/datum/predicate/equip_slot` only in `dq_constraint_tests.dm:433`; and `slot/body/refusal` falls back to a legacy `accepts` that no body slot sets (`slots.dm:68-70`). Delete the block and those tests.
-`dq_item_fits_slot_flags` (`equip_slots.dm:135`) is live (4 callers) and stays.
+**D4a. Dead block.** `equip_slots.dm:15-131` (the `/datum/predicate/equip_slot/*` subtypes and `equip_slot_predicate`) and `:213-263` (the seven `equip_*` REQ_PROC helpers) have **no callers**
+outside tests: `git grep` finds `equip_slot_predicate` only at its definition; `equip_suit_storage_takes` and friends only in `acceptance_old_grouped_tests.dm:211-218`;
+`/datum/predicate/equip_slot` only in `constraint_tests.dm:433`; and `slot/body/refusal` falls back to a legacy `accepts` that no body slot sets (`slots.dm:68-70`). Delete the block and those tests.
+`item_fits_slot_flags` (`equip_slots.dm:135`) is live (4 callers) and stays.
 
 **D4b. `slot_closet_interior` and `slot_folder_pages` become `accepts`.**
 
@@ -513,11 +513,11 @@ The reason shown is the one that failed, not "Please try another."
 ### D8. Latents: requirements say whether they read type-level data only
 
 Latent entries are a type, a delta and a count; no instance exists (`latent.dm:37-70`). An `accepts` evaluated on them must read only what a type knows. Today **no acceptance is evaluated
-for latent entries at all**: `latent_add` checks eligibility only (`latent.dm:416-420`), generator lines are trusted (`dq_latent_resolve`, `:231-233`), `entry_cost` is a separate type-level copy of `cost`
+for latent entries at all**: `latent_add` checks eligibility only (`latent.dm:416-420`), generator lines are trusted (`latent_resolve`, `:231-233`), `entry_cost` is a separate type-level copy of `cost`
 (`:519-529`), and collapse folds an already-accepted real thing.
 
 - Every requirement part declares `reads = TYPE_LEVEL | INSTANCE` (**new**; analogous to the existing `read_keys`). `TYPE_LEVEL` means: the answer is the one a **pristine instance** of the type would give (type, size class, tags, initial vars, cost table). Instance-level parts read the wearer, the holder, instance vars, the deltas.
-- `req_acceptance_type` is already type-level (its `read_keys` returns null, `library/requirements/acceptance.dm:200`); `max_size` and `tag` read properties the registry can answer per type (`dq_type_property`, `latent.dm:526`).
+- `req_acceptance_type` is already type-level (its `read_keys` returns null, `library/requirements/acceptance.dm:200`); `max_size` and `tag` read properties the registry can answer per type (`type_property`, `latent.dm:526`).
 - A slot's `accepts` level is the maximum of its requirements, computed at compile time (`acceptance_compile`). A **type-level slot** can take latent entries without materializing (quantity insertion of rounds into a magazine, restock of a vending slot, `starts_with` lines checked in test builds); an **instance-level slot** materializes the candidate first.
 - **Lint:** an instance-level `accepts` on a holder that declares `latent_contents` fails, unless annotated. Known hit: the closet interior (`req_loose()` reads `anchored`, `buckled_to()`, `pinned` of an instance). Resolution: `req_loose()` is type-level for items and structures (`initial(anchored)`) and instance-level only for mobs, which are never latent (`containment.md` section 4.4).
 
@@ -526,7 +526,7 @@ for latent entries at all**: `latent_add` checks eligibility only (`latent.dm:41
 - `acceptance_plan.check` calls `op_menu_record_reads(read_keys(A))` on every evaluation (`engine/parts/acceptance.dm:91-97`); `read_keys` allocates a pair list per requirement and `pair.Copy()` for each row (`:98-112`),
   and `acceptance_reason` does the same with `declarer.acceptance_override_reads()` (`:130`). The recorder is a no-op when no menu frame is open (`menu_dependencies.dm:3-17`: it loops over `GLOB.op_menu_read_frame`),
   so the copy is wasted on every refusal check outside a menu. Guard both with `if(GLOB.op_menu_read_frame)`.
-- `dq_fits_bodytype` does up to four linear `in` scans over lists of up to 19 names per check (`library/requirements/acceptance.dm:316-325`); fit sets become assoc sets (`alist`), and after D3 the check is a set lookup.
+- `fits_bodytype` does up to four linear `in` scans over lists of up to 19 names per check (`library/requirements/acceptance.dm:316-325`); fit sets become assoc sets (`alist`), and after D3 the check is a set lookup.
 - No measurement is claimed (AGENTS: no benchmarks during the rewrite). Wave 0 adds the guard and a one-line counter, nothing more.
 
 ### D10. Destroy default and "survives container"
@@ -555,7 +555,7 @@ thing that survives its container is checked after that conversion: a forced del
 
 ## 4. Waves
 
-Each wave: edit everything first, then one compile and one focused test batch (`dq_acceptance_*`, `dq_conversion_pin`, equip pins, per-type fit pins); `analyze baseline --update` after. Counts are master; wave 0 replaces them with an exact `analyze` report.
+Each wave: edit everything first, then one compile and one focused test batch (`acceptance_*`, `conversion_pin`, equip pins, per-type fit pins); `analyze baseline --update` after. Counts are master; wave 0 replaces them with an exact `analyze` report.
 
 | Wave | Content | Sites | End state (hard ban switched on in the same commit) |
 |---|---|---|---|
@@ -563,8 +563,8 @@ Each wave: edit everything first, then one compile and one focused test batch (`
 | 1 | language collapse: `cond_*` (260) to `not/all_of/any_of`; `req_acceptance_either/both` (6) to `any_of/all_of(because=)`; `req_*` prefix names for the `acceptance_leaf` parts (84 + 25 + others); `CHECK`/`FACT`/`NOT_OF` (17) to `req_*` conditions; one evaluator (`condition_holds` into `op_cond_eval`) | ~400 | `cond_not`, `cond_all`, `cond_any`, `CHECK(`, `FACT(`, `req_acceptance_either`, `req_acceptance_both` banned |
 | 2 | reasons: 85 `because = "`, 30 leaf literals, `pred_*`/`*_refusal` text returns, bool-plus-`to_chat` guards (stripping, buckling, NIF, projectile), `GLOB.act_last_reason` (35) | ~170 | raw-string reasons banned in `needs`/`accepts`; `act_last_reason` removed |
 | 3 | fit inverted (D3): 72 fit declarations (+39 resets), 122 `species_allowed`, 81 `sprite_sheets` blocks, `refit_for_species`, paint and refit tools; `req_fits_bodytype()` | ~290 | `fits(`, `REQ_FITS_BODYTYPES`, `fit_spec`, `species_allowed`, `SPECIES_*_CAN_WEAR` banned |
-| 4 | equip and strip (D2k/l/m, D5): `/datum/act/equip` and `remove` wired; 25 `equip_spec`, 2 confirmed impure procs; strip and equip pass the real actor; `canremove`/`NOSTRIP` (164) to `req_removable` | ~200 | `equip_spec`, `canremove`, `NOSTRIP`, `disable_warning`, `ignore_obstruction` banned; `dq_equip_refusal` deleted |
-| 5 | holders (D4b/c): 19 `hold_spec`, 86 `suit_storage_spec`, 115 `HOLD_*`, 7 `hold` channels, storage capability checks, folders, closets, grippers, holsters | ~230 | `hold_spec`, `suit_storage_spec`, `HOLD_ONLY/NOT/MAX_SIZE`, `CONSTRAINT_*` (132), `dq_constraint_*` banned; `acceptance(` channels for `hold`/`suit_storage` gone |
+| 4 | equip and strip (D2k/l/m, D5): `/datum/act/equip` and `remove` wired; 25 `equip_spec`, 2 confirmed impure procs; strip and equip pass the real actor; `canremove`/`NOSTRIP` (164) to `req_removable` | ~200 | `equip_spec`, `canremove`, `NOSTRIP`, `disable_warning`, `ignore_obstruction` banned; `equip_refusal` deleted |
+| 5 | holders (D4b/c): 19 `hold_spec`, 86 `suit_storage_spec`, 115 `HOLD_*`, 7 `hold` channels, storage capability checks, folders, closets, grippers, holsters | ~230 | `hold_spec`, `suit_storage_spec`, `HOLD_ONLY/NOT/MAX_SIZE`, `CONSTRAINT_*` (132), `constraint_*` banned; `acceptance(` channels for `hold`/`suit_storage` gone |
 | 6 | folds (D6): 83 insert ops, 18 insert-refusal procs, mech, NIF, guns, RPED, accessories, synths, buckling, recycler | ~200 | `*_refusal` text procs and `can_*` boolean gates for these types removed; `forced`/`silent` banned |
 | 7 | D7: movement fast path (66 `CanPass`, 16 `Bumped`), reagent insertion (39 `trans_to`), join op and whitelists (23) | ~150 | `CanPass` overrides banned where a flag form exists; `is_job_whitelisted` and `is_alien_whitelisted` deleted |
 | 8 | D8 latents (type-level/instance-level declaration, lint) and D10 drop defaults; delete the language: `/datum/predicate`, `REQ_*` macros, `predicates.dm`, `sys/requirements.dm`, 82 test lines, the last `acceptance(` interim channels (150 + 19) | -300 lines | `REQ_*` macros (outcome enum kept), `/datum/predicate`, `acceptance(` hard-banned, baseline empty |
@@ -573,7 +573,7 @@ Waves 3, 5, 6 and 7 are independent by directory after waves 0 to 2. A file move
 
 ## 5. Risks
 
-1. **Behaviour parity of reasons and order.** D2h changes which reason a player sees first on some paths. Pin refusal text per converted type; the previous proposal's `dq_acceptance_old_grouped` tests are the model.
+1. **Behaviour parity of reasons and order.** D2h changes which reason a player sees first on some paths. Pin refusal text per converted type; the previous proposal's `acceptance_old_grouped` tests are the model.
 2. **Fit inversion drops a species silently.** A missed `wears` entry stops a species fitting. Mitigation: a generated test that every species wears every category its old lists allowed, and a diff of old and new answers over the 99 species datums, per item type.
 3. **Slot contents spill instead of deleting** (D10): storage, folders and body equipment change fate; litter on forced delete is open. Needs the lifecycle owner.
 4. **Type-level approximation** (D8): a type-level answer is the pristine instance's; an entry with a delta can differ. Acceptable because only new entries are admitted type-level; add a test that generator lines pass their own slot's `accepts` in test builds.
@@ -694,7 +694,7 @@ predicate tables, `/datum/predicate` and the `HOLD_*` macros before this lane re
 | `disable_warning` | 25 | 7 | 4 |
 | `ignore_obstruction` | 10 | 3 | 4 |
 | `wearer_is_actor` | 11 | 3 | 4 |
-| `dq_equip_refusal` | 2 | 1 | 4 |
+| `equip_refusal` | 2 | 1 | 4 |
 | `LEDGER_MOVE_FORCED` | 20 | 10 | 6 (authority grant) |
 | `insert_refusal(` | 17 | 9 | 6 |
 | `op("...insert...")` | 83 | 68 | 6 |
@@ -709,7 +709,7 @@ appearance set through equipment notices (its handoff, `intended_changes.md`); n
 *state* (sealed, locked on: 53 reads, most of them the rig deciding what it is), and `NOSTRIP` is item flag data. What wave 4 removes is their use
 as *gates*: removal is asked through `req_removable()` (strip menu) and the pure `mob_can_unequip()`; banning the names would only rename state.
 `ignore_obstruction` stays as the equip check's explicit "skip the covering check" mode (tape over clothes) until the authority datum carries
-skips (D2j); `dq_equip_refusal` stays until `/datum/act/equip` carries the whole pipeline (D2k); both are scheduled as **wave 6b** (below) and banned there. `disable_warning` and the `*_spec` table
+skips (D2j); `equip_refusal` stays until `/datum/act/equip` carries the whole pipeline (D2k); both are scheduled as **wave 6b** (below) and banned there. `disable_warning` and the `*_spec` table
 names are hard-banned.
 
 **Wave 6b (scheduled 18 Oct): equip through the equip action, skips through the authority.**
@@ -717,12 +717,12 @@ names are hard-banned.
    an authority with `SKIP_COVERING` (the tape blindfold and muzzle are its two callers).
 2. `/datum/act/equip` on the item runs the whole pipeline: the slot exists, holder state and catalog (the body slot), occupancy, reach (unless
    skipped), the item's fit and equip constraints, then its own `extend(/datum/act/equip, needs(...))`. `equip_refusal()` becomes
-   `ACT_ATTEMPT(I, equip, wearer, slot)` read through the answer; `dq_equip_refusal` and `dq_equip_item_refusal` are deleted.
-3. `ignore_obstruction`, `ignore_obstructions` and `dq_equip_refusal` are hard-banned in the same commit.
+   `ACT_ATTEMPT(I, equip, wearer, slot)` read through the answer; `equip_refusal` and `equip_item_refusal` are deleted.
+3. `ignore_obstruction`, `ignore_obstructions` and `equip_refusal` are hard-banned in the same commit.
 
 *Landed (18 Oct, admission lane).* Steps 1 and 3 as written: `skips`/`quiet` on the grant, `skip_authority()`, `GLOB.authority_dressing` (SKIP_COVERING) as
 `equip_to_slot_if_possible`'s default and `authority = null` for the tape (the only callers that checked covering). Step 2 is taken half way: the
-pipeline is the item's own `equip_refusal(M, slot, go_over_slot, actor, authority)` (the global `dq_equip_refusal`/`dq_equip_item_refusal` are deleted and
+pipeline is the item's own `equip_refusal(M, slot, go_over_slot, actor, authority)` (the global `equip_refusal`/`equip_item_refusal` are deleted and
 banned; the item part is `wearer_constraint_refusal()`), still ending in `/datum/act/equip`'s needs(). Moving the earlier steps into the act needs the act
 to carry `go_over_slot` and the authority, which the generated act arguments do not yet; that is left with wave 8's evaluator merge.
 

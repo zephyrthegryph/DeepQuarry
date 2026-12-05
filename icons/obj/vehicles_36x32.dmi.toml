@@ -1,4 +1,4 @@
-# Generated from vehicles_36x32.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from vehicles_36x32.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 36
 height = 32
 cols = 4

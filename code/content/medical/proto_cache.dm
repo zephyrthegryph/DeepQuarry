@@ -12,20 +12,20 @@
 // the encyclopedia — that's ~80 allocations on every read.
 //
 // This file caches one instance per subtype for the lifetime of the
-// world. Callers get the cached proto via dq_proto(T) and must not
+// world. Callers get the cached proto via proto_of(T) and must not
 // mutate it. The cache is keyed by typepath so subtypes added at
 // runtime (admin spawn?) work as expected.
 
-DECLARE_SHARED_CACHE(dq_proto, GLOBAL_PROC_REF(build_dq_proto), SC_NEVER)
+DECLARE_SHARED_CACHE(proto_of, GLOBAL_PROC_REF(build_proto), SC_NEVER)
 
-/proc/build_dq_proto(typepath)
+/proc/build_proto(typepath)
 	return new typepath()
 
 /// Return a long-lived prototype instance of the given /datum typepath.
 /// Useful for reading instance-default vars (`name`, list literals,
 /// etc) without paying for an alloc+free on every call. NEVER mutate
 /// the returned proto — it is shared across every caller.
-/proc/dq_proto(typepath)
+/proc/proto_of(typepath)
 	if(!typepath)
 		return null
-	return CACHED(dq_proto, typepath)
+	return CACHED(proto_of, typepath)

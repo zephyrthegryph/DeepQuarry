@@ -1,15 +1,15 @@
-// DeepQuarry atmospherics defines.
+// FluffStation atmospherics defines.
 //
 // LINDA atmospherics (vendored from /tg/, backed by auxmos in Rust) is the
-// only atmos engine in DQ. See code/domains/atmos/README.md.
+// only atmos engine in FluffStation. See code/domains/atmos/README.md.
 
-// XGM call-site rewrite helpers. CHOMP consumers that haven't been per-site
+// XGM call-site rewrite helpers. FLUFF consumers that haven't been per-site
 // rewritten use these macros to bridge to LINDA's gas_mixture shape.
 //   LINDA_GAS_AMT(mix, gas_id_str)        → moles of `gas_id_str` in `mix`, 0 if absent.
 //   LINDA_GAS_ADJUST(mix, gas_id_str, d)  → add `d` moles of `gas_id_str` to `mix`.
 //
 // `get_xgm_id_for_gas` lives in code/atmospherics/xgm_compat_shim.dm
-// — it maps CHOMP's string gas-id ("oxygen", "phoron") to /datum/gas type path.
+// — it maps FLUFF's string gas-id ("oxygen", "phoron") to /datum/gas type path.
 //
 // AMT keeps outer parens because the ternary needs grouping. ADJUST omits
 // outer parens so callers can chain. LINDA_GAS_LIST does NOT exist — DM's
@@ -18,7 +18,7 @@
 //
 // Under auxmos the per-mixture `gases` list is gone; moles route through the
 // arena-backed get_moles() getter (returns 0 for absent gases, so no presence
-// guard is needed). gas_id_str is a CHOMP string id mapped to a /datum/gas
+// guard is needed). gas_id_str is a FLUFF string id mapped to a /datum/gas
 // type path by get_xgm_id_for_gas().
 
 #define LINDA_GAS_AMT(mix, gas_id_str) \
@@ -59,14 +59,14 @@
 // signature exactly; uses BYOND's block(x1, y1, z1, x2, y2, z2) form.
 #define ALL_TURFS(...) block(1, 1, 1, world.maxx, world.maxy, world.maxz)
 
-// /tg/ multi-z direction constants — CHOMP uses UP/DOWN; alias here.
+// /tg/ multi-z direction constants — FLUFF uses UP/DOWN; alias here.
 #define Z_LEVEL_UP UP
 #define Z_LEVEL_DOWN DOWN
 
 // TURF_WET_PERMAFROST removed; the only reference was the deleted
 // VOLATILE_REACTION branch in gasmixtures/reactions.dm (water_vapor reaction).
 
-// /tg/'s LINDA plane defines — alias to CHOMP's nearest equivalents.
+// /tg/'s LINDA plane defines — alias to FLUFF's nearest equivalents.
 // Defined early so vendored atmos files (gas_types.dm, LINDA_fire.dm) see them.
 #define ABOVE_GAME_PLANE (OBJ_PLANE + 1)
 #define OVERLAY_LIGHT 0
@@ -78,10 +78,10 @@
 #define IS_FINITE(X) (isnum(X) && (X != INFINITY) && (X != -INFINITY) && (X == X))
 #define GET_TURF_PLANE_OFFSET(T) 0
 
-// /tg/'s REVERSE_DIR macro. CHOMP has /proc/turn() but no inline macro. Provide one.
+// /tg/'s REVERSE_DIR macro. FLUFF has /proc/turn() but no inline macro. Provide one.
 #define REVERSE_DIR(dir) ( ((dir & (NORTH|EAST|UP)) << 1) | ((dir & (SOUTH|WEST|DOWN)) >> 1) )
 
-// xgm_total_moles helper proc. CHOMP consumers that read `mix.total_moles` as
+// xgm_total_moles helper proc. FLUFF consumers that read `mix.total_moles` as
 // a var were hand-rewritten to call this proc, which forwards to LINDA's
 // total_moles() — the var/proc name collision is why a direct shim isn't possible.
 /proc/xgm_total_moles(datum/gas_mixture/mix)

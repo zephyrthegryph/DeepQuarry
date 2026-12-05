@@ -139,7 +139,7 @@ ColorTone(rgb, tone)
  */
 
 /**
- * Porting the icons_ch.dm file straight from chompstation as I do not want to risk breaking stuff.
+ * Porting the icons_ch.dm file straight from fluffstation as I do not want to risk breaking stuff.
  */
 
 /**

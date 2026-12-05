@@ -3,7 +3,7 @@
 //!
 //! DM cannot type a var that holds a path, a refusal reason, a text or a number, so such a var is written `var/x`. The ref lints read an untyped
 //! var as "may hold an entity". A `SCHEMA` declaration is the author's statement that the var holds a value of one kind, and the lints
-//! believe it (the runtime `schema_check` and `dq_typed_values_defaults_fit` back it): the var is a value, never an entity. A schema is found
+//! believe it (the runtime `schema_check` and `typed_values_defaults_fit` back it): the var is a value, never an entity. A schema is found
 //! down the owner's parent chain, as `schema_of` does at run time. A `schema_ref(...)`, `list_of(...)`, `map_of(...)` or `row(...)` schema holds
 //! entities (or a container of them) and is not a value schema here.
 

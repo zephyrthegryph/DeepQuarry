@@ -1,4 +1,4 @@
-# Generated from moretrees_vr.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from moretrees_vr.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 160
 height = 192
 cols = 4

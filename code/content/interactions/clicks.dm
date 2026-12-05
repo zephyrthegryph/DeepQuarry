@@ -85,7 +85,7 @@
 /**
  * Reach for a physical route: adjacent; or a silicon the target lets use it remotely (its silicon_hand() op).
  */
-/proc/dq_interaction_reach(mob/actor, atom/target, obj/item/held)
+/proc/interaction_reach(mob/actor, atom/target, obj/item/held)
 	if(!actor || !target)
 		return FALSE
 	if(actor.Adjacent(target))
@@ -95,7 +95,7 @@
 	return FALSE
 
 /// Requirement clause: the actor is alive, conscious and not incapacitated (the old verbs' usr checks).
-/proc/dq_actor_can_act(mob/actor, atom/target, obj/item/held)
+/proc/actor_may_act(mob/actor, atom/target, obj/item/held)
 	READS_FROM(actor)
 	if(!isliving(actor))
 		return FALSE

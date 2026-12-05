@@ -386,7 +386,7 @@ CAPABILITIES(/datum/system/requests)
 			recheck = outcome == REQ_ANSWERED ? request_recheck(R) : null
 		catch(var/exception/check_fault)
 			outcome = REQ_CANCELLED
-			dq_report_caught(check_fault, "request [R.type]: its valid() or re-check threw; the request ends cancelled")
+			report_caught_exception(check_fault, "request [R.type]: its valid() or re-check threw; the request ends cancelled")
 		if(recheck)
 			R.last_error = recheck
 			log_game("request: [R.type] answer dropped: [recheck]")

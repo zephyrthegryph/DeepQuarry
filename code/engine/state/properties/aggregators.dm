@@ -4,11 +4,11 @@
 // OR are MAX, MIN and MASK_OR (code/engine/stats/rules.dm). Null means "no value"
 // and is the identity for every rule.
 
-/proc/dq_property_valid_aggregator(agg)
+/proc/property_valid_aggregator(agg)
 	return agg == PROP_AGG_NONE || agg == PROP_AGG_PRODUCT || agg == PROP_AGG_SUM || agg == PROP_AGG_MAX || agg == PROP_AGG_MIN || agg == PROP_AGG_OR
 
 /// Combine two values under `agg`.
-/proc/dq_property_combine(agg, a, b)
+/proc/property_combine(agg, a, b)
 	if(isnull(a))
 		return b
 	if(isnull(b))
@@ -27,13 +27,13 @@
 	CRASH("property aggregator [agg] cannot combine values")
 
 /// Aggregate property `id` over `things` (datums) with its aggregator.
-/proc/dq_property_aggregate(id, list/things)
-	var/datum/property_def/def = dq_property_registry().defs[id]
+/proc/property_aggregate(id, list/things)
+	var/datum/property_def/def = property_registry().defs[id]
 	if(!def)
 		CRASH("unknown property [id]")
 	. = null
 	for(var/datum/D as anything in things)
-		. = dq_property_combine(def.aggregator, ., dq_property(D, id))
+		. = property_combine(def.aggregator, ., property_of(D, id))
 
 /// Keeps an aggregate current as values are added and removed, without
 /// rescanning. MIN and MAX keep a count per value, so a removal rescans the
@@ -53,7 +53,7 @@ SCHEMA(/datum/property_accumulator, total, num())
 
 /datum/property_accumulator/New(aggregator)
 	..()
-	if(aggregator == PROP_AGG_NONE || !dq_property_valid_aggregator(aggregator))
+	if(aggregator == PROP_AGG_NONE || !property_valid_aggregator(aggregator))
 		CRASH("a property accumulator needs an aggregator, got [aggregator]")
 	src.aggregator = aggregator
 	if(aggregator == PROP_AGG_MIN || aggregator == PROP_AGG_MAX || aggregator == PROP_AGG_OR)
@@ -73,7 +73,7 @@ SCHEMA(/datum/property_accumulator, total, num())
 				total = (isnull(total) ? 1 : total) * value
 		if(PROP_AGG_MIN, PROP_AGG_MAX)
 			counts[value] = (counts[value] || 0) + 1
-			total = dq_property_combine(aggregator, total, value)
+			total = property_combine(aggregator, total, value)
 		if(PROP_AGG_OR)
 			for(var/bit in 0 to PROP_TAG_WORD_BITS - 1)
 				if(value & (1 << bit))
@@ -104,7 +104,7 @@ SCHEMA(/datum/property_accumulator, total, num())
 				return
 			total = null
 			for(var/v in counts)
-				total = dq_property_combine(aggregator, total, v)
+				total = property_combine(aggregator, total, v)
 		if(PROP_AGG_OR)
 			for(var/bit in 0 to PROP_TAG_WORD_BITS - 1)
 				if(!(value & (1 << bit)))

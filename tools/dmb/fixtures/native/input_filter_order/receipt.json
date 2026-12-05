@@ -21,13 +21,13 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\matrix.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\matrix.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 1.1971320000011474,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\byond.log",
         "diagnostics": [
           {
             "file": "matrix.dm",
@@ -148,7 +148,7 @@
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\matrix.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\matrix\\matrix.dmb",
           "bytes": 18190,
           "sha256": "936c647ab19d7501d6bcb56b930a31b9375024a15b70472e3a66c94eb516799e"
         },
@@ -169,7 +169,7 @@
     "timed_out": false,
     "seconds": 0.2851308999815956,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\input-filter-order-20261010-guardian-wave\\version.log",
     "diagnostics": [],
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   }

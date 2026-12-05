@@ -1,7 +1,7 @@
-ADMIN_VERB(dq_inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract state, evidence, contributions, and audit history.", ADMIN_CATEGORY_DEBUG)
+ADMIN_VERB(inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract state, evidence, contributions, and audit history.", ADMIN_CATEGORY_DEBUG)
 	return contract_inspect_stage(user, list())
 
-/datum/admin_verb/dq_inspect_contract/proc/contract_inspect_stage(client/user, list/inspect_answers)
+/datum/admin_verb/inspect_contract/proc/contract_inspect_stage(client/user, list/inspect_answers)
 	var/list/options = list()
 	for(var/id in contracts_contracts_by_id())
 		var/datum/contract/contract = contracts_contracts_by_id()[id]
@@ -38,9 +38,9 @@ ADMIN_VERB(dq_inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract s
 			continue
 		html += "<tr><td>[worldtime2stationtime(event.occurred_at)]</td><td>[html_encode(event.id)]</td><td>[html_encode(event.event_type)]</td><td>[html_encode(event.fact_id || "final event")] / [event.fact_revision]</td><td>[event.fact_active ? "yes" : "no"]</td><td>[html_encode(event.actor_name || event.actor_account || event.source_type || "system")]</td><td>[html_encode(event.value("detail") || "")]</td></tr>"
 	html += "</table>"
-	dq_admin_report_html(user.mob, "Contract: [contract.id]", html) // a pooled tgui window: docks and floats like every other (window_system.md)
+	admin_report_html(user.mob, "Contract: [contract.id]", html) // a pooled tgui window: docks and floats like every other (window_system.md)
 
-ADMIN_VERB(dq_inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspect offer queues, limits, cooldowns, and lifecycle outcomes.", ADMIN_CATEGORY_DEBUG)
+ADMIN_VERB(inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspect offer queues, limits, cooldowns, and lifecycle outcomes.", ADMIN_CATEGORY_DEBUG)
 	var/list/summary = SScontracts.lifecycle_summary()
 	var/list/opportunity_summary = SScontracts.opportunity_observability()
 	var/html = "<h2>Contract Offer Lifecycle</h2>"
@@ -71,7 +71,7 @@ ADMIN_VERB(dq_inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspec
 		var/datum/contract_lifecycle_entry/entry = contracts_lifecycle_history()[index]
 		html += "<tr><td>[worldtime2stationtime(entry.time)]</td><td>[html_encode(entry.action)]</td><td>[html_encode(entry.definition_id)] / [html_encode(entry.contract_id || "candidate")]</td><td>[html_encode(entry.board_key || "none")]</td><td>[html_encode(entry.reason || "") ]</td></tr>"
 	html += "</table>"
-	dq_admin_report_html(user.mob, "Contract Board", html)
+	admin_report_html(user.mob, "Contract Board", html)
 
 /datum/prompt/choice/contract_inspector_review
 	recheck_on_open = TRUE
@@ -91,7 +91,7 @@ ADMIN_VERB(dq_inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspec
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/dq_inspect_contract/proc/contract_inspect_answered(datum/act/request/context)
+/datum/admin_verb/inspect_contract/proc/contract_inspect_answered(datum/act/request/context)
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client

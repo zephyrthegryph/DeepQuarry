@@ -1,6 +1,6 @@
 // Clothing fit categories (doc/rewrite/proposals/admission.md D3, wave 3): the one place species names are listed for fit. An item names its
 // category with fits_category(FIT_X); the species it fits are listed here once, not on every item. The rule is the bodytype rule of
-// dq_fits_bodytype() unchanged (an exclusive category fits every bodytype not named; the Vox/Teshari/Werebeast sprite rule still applies).
+// fits_bodytype() unchanged (an exclusive category fits every bodytype not named; the Vox/Teshari/Werebeast sprite rule still applies).
 
 
 /// FIT_X -> list(bodytypes, exclusive). A static table (read while type tables compile, before globals are made).

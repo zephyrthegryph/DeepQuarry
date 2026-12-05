@@ -30,7 +30,7 @@
 		if(istype(E))
 			// A badly traumatised limb heals its bruising more slowly (the drift is negative,
 			// so the scale divides).
-			. /= dq_damage_scale(E.get_trauma(), 5, 50, 0.5, 2.0)
+			. /= damage_scale(E.get_trauma(), 5, 50, 0.5, 2.0)
 
 /datum/affliction/internal_hemorrhage
 	name = "internal hemorrhage"
@@ -79,7 +79,7 @@
 	if(location)
 		var/obj/item/organ/external/E = location
 		if(istype(E))
-			. *= dq_damage_scale(E.get_trauma(), 5, 60, 0.6, 2.5)
+			. *= damage_scale(E.get_trauma(), 5, 60, 0.6, 2.5)
 	if(owner && istype(owner, /mob/living/carbon/human))
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
@@ -87,7 +87,7 @@
 			var/blood_max = H.species.blood_volume
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
-				. *= dq_damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
+				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
 
 /datum/affliction/hypovolemic_shock
 	factors = alist(STAT_O2_SAT = -5)
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 				// At 0% lost the patient isn't actually in shock — barely
 				// progresses. At 50%+ lost it races. Strongest scaler we
 				// have because shock IS the loss.
-				. *= dq_damage_scale(lost_frac, 0, 0.5, 0.3, 3.0)
+				. *= damage_scale(lost_frac, 0, 0.5, 0.3, 3.0)
 
 // --- Fracture / blunt ---
 
@@ -278,7 +278,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	if(location)
 		var/obj/item/organ/external/E = location
 		if(istype(E))
-			. *= dq_damage_scale(E.get_trauma(), 10, 60, 0.6, 1.8)
+			. *= damage_scale(E.get_trauma(), 10, 60, 0.6, 1.8)
 
 // Mild head trauma. A single concussion is mostly an inconvenience —
 // dead-end cascade, self-heals over time, just symptoms + mild
@@ -424,7 +424,7 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 /datum/affliction/burn_shock/damage_scaling()
 	. = 1.0
 	if(ishuman(owner))
-		. *= dq_damage_scale(total_burn(), 20, 150, 0.6, 3.0)
+		. *= damage_scale(total_burn(), 20, 150, 0.6, 3.0)
 
 // --- Infection ---
 

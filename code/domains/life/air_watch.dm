@@ -436,9 +436,9 @@
 	if(!S || isnull(S.body_temperature))
 		return null
 	var/setpoint = src.thermal_setpoint()
-	var/normal = src.dq_normal_body_temperature()
+	var/normal = src.normal_body_temperature()
 	return list(S.cold_level_3, S.cold_level_2, S.cold_level_1, S.cold_discomfort_level, setpoint - 0.5, setpoint + 0.5, \
-		S.heat_discomfort_level, S.heat_level_1, S.heat_level_2, S.heat_level_3, normal - DQ_COLD_EXPOSURE_KELVIN, normal + DQ_HEAT_EXPOSURE_KELVIN)
+		S.heat_discomfort_level, S.heat_level_1, S.heat_level_2, S.heat_level_3, normal - COLD_EXPOSURE_KELVIN, normal + HEAT_EXPOSURE_KELVIN)
 
 /mob/living/carbon/human/body_heat_changed()
 	STATE_SET(src, human_misc, environment_steady, FALSE)

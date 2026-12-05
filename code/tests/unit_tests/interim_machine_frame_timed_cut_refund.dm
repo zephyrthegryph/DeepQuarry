@@ -1,6 +1,6 @@
 /// The real loose machine-frame cutting edge refuses a wrong tool and refunds its exact frame-size allowance only after welding completes.
 /datum/unit_test/engine/interim_machine_frame_timed_cut_refund
-	parent_type = /datum/unit_test/dq_round3_frame_construction
+	parent_type = /datum/unit_test/round3_frame_construction
 
 /datum/unit_test/engine/interim_machine_frame_timed_cut_refund/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -6,9 +6,9 @@ The oracle for porting DreamChecker onto the compiler front end's tree (`doc/rew
   port); `seed__*.dm` make every other DreamChecker diagnostic kind fire (control flow, settings and directives, static types and
   fields, sleep and purity call trees, filters, keyword arguments, BYOND constants).
 - `expected/<case>.txt`: every diagnostic DreamChecker registered on dreammaker's parse (every severity, line and column, error type,
-  notes), as `dq_analyze::dreamchecker::render` prints it. Recorded with the checker on dreammaker's parse, which is now removed: these
+  notes), as `analyze_core::dreamchecker::render` prints it. Recorded with the checker on dreammaker's parse, which is now removed: these
   files are the record of what it said.
-- `expected/<case>.dmbc.txt`: the native checker's output where it differs on purpose (`DQ_DC_CORPUS_BLESS_NATIVE=1`). Every such
+- `expected/<case>.dmbc.txt`: the native checker's output where it differs on purpose (`DC_CORPUS_BLESS_NATIVE=1`). Every such
   file is listed below with its reason. None of them is a DreamChecker check reading the tree differently: each is a parse.
 
 `tools/analyze/tests/dreamchecker_corpus.rs` runs the checker on every case, serial and on three threads.

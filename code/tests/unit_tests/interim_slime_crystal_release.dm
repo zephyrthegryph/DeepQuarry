@@ -1,6 +1,6 @@
 /// Real slime teleport effects must not precede a refused held-source consumption.
 /datum/unit_test/interim_slime_crystal_release
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/self_case = FALSE
 	var/hit_case = FALSE
 

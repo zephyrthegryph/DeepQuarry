@@ -1,7 +1,7 @@
 // Variants of /obj/structure/sign/levels: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_sign_levels, list(
+GLOBAL_LIST_INIT(variants_sign_levels, list(
 	"ai_core" = list("name" = "\improper AI Core", "desc" = "A level sign, stating the level to find the AI Core on.", "icon_state" = "level_ai_core"),
 	"bar" = list("name" = "\improper Bar", "desc" = "A level sign, stating the level to find the nearest watering hole on.", "icon_state" = "level_bar"),
 	"bridge" = list("name" = "\improper Bridge", "desc" = "A level sign, stating the level to find the Bridge on.", "icon_state" = "level_bridge"),

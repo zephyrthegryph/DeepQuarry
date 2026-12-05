@@ -1,13 +1,13 @@
-# Native compiler (`DQ_COMPILER=native`) issues
+# Native compiler (`DM_COMPILER=native`) issues
 
 Measured 2026-10-14 on `tools/native-compiler` (dmb/takeover 6c8827a9b7 merged with origin/master e375b00e38), Windows, 64 GB,
-other lanes running (timings are noisy). Logs and outputs are under `E:/dq-cache/native-land-eval/`. Native was run with
-`DQ_COMPILER_STRICT=1` throughout, so no DreamMaker fallback hid a failure.
+other lanes running (timings are noisy). Logs and outputs are under `E:/fluff-cache/native-land-eval/`. Native was run with
+`DM_COMPILER_STRICT=1` throughout, so no DreamMaker fallback hid a failure.
 
 Rule applied: anything DreamMaker accepts, dmbc must accept. Items 1-3 were compiler gaps that master's tree hit; they are fixed in
 this branch. Items marked OPEN are not.
 
-## Timings (same tree, `deepquarry.test.dme` unless noted)
+## Timings (same tree, `fluffstation.test.dme` unless noted)
 
 | Case | DreamMaker | Native |
 |---|---|---|
@@ -35,7 +35,7 @@ this branch. Items marked OPEN are not.
    `body_clock.dm:83 pale: undefined type: /var`. Source corrected to `var/pale`. Compiler mismatch: dmbc should either accept
    it or warn like DreamMaker (OPEN as a mismatch; severity low).
 3. **`callee.src` / `callee.usr` unsupported (fixed).** `code/engine/kernel/safe.dm:28` (`frame?.src`) failed with
-   `unsupported semantic query: variable storage (owner=/callee, name=src)`. Repro: `E:/dq-cache/native-land-eval/probe/p.dm`.
+   `unsupported semantic query: variable storage (owner=/callee, name=src)`. Repro: `E:/fluff-cache/native-land-eval/probe/p.dm`.
    Cause: `engine_catalog.rs::names("/callee")` listed only `proc`, `name`, `caller`. Added `src`, `usr`; catalog schema bumped to
    v9. Verified only by compiling the probe and the full tree; there is no runtime test of `safe_call` through a native build.
 4. **`build.sh dmbc` fails while a daemon runs (fixed).** `failed to remove file ...\dmbc.exe: Access is denied` (log
@@ -73,22 +73,22 @@ this branch. Items marked OPEN are not.
    (one leaked slot per execution; DreamMaker pushes it between `PushCache` and `PopCache` after the guards). `assign_expr` now does the same;
    only the clearing store of `del(a?.b)` keeps the value first, which the pinned `delete_lvalue` DreamMaker fixture shows (`assign_expr_ordered`).
    Tests: `string_literals_drop_carriage_returns_like_dreammaker`, `safe_member_assignment_of_a_constant_pushes_it_after_every_guard`.
-   Production `dmb-equiv --ignore-debug` (dm and native rebuilt on the same tree, `E:/dq-cache/dmb-equiv-20261021/*-crlf.*`): 102,534
+   Production `dmb-equiv --ignore-debug` (dm and native rebuilt on the same tree, `E:/fluff-cache/dmb-equiv-20261021/*-crlf.*`): 102,534
    differences (ordering 97,679, rest 4,855: `proc.bytecode` 4,768, `proc.proc_locals` 87); `type.type_var_default` 1 to 0, `proc.bytecode` 4,779 to 4,768,
    and `/mob/proc/death` now differs only in guard kind and DreamMaker's outer `PushCache`/`PopCache` pair (native's stack is balanced).
-   Repro: `build.sh dm` and `DQ_COMPILER=dreammaker build.sh dm` (delete `deepquarry.dmb/.rsc` between), then `dmb-equiv A.dmb B.dmb
-   [--ignore-debug] [--max-examples N]`. Kept at `E:/dq-cache/dmb-equiv-20261021/` (dm.dmb, native.dmb, equiv*.log).
+   Repro: `build.sh dm` and `DM_COMPILER=dreammaker build.sh dm` (delete `fluffstation.dmb/.rsc` between), then `dmb-equiv A.dmb B.dmb
+   [--ignore-debug] [--max-examples N]`. Kept at `E:/fluff-cache/dmb-equiv-20261021/` (dm.dmb, native.dmb, equiv*.log).
 6. **dmbc daemon memory (high).** The daemon sits at 9.7-10.6 GB working set after one build (`dmbd` soft private limit 8 GB, hard
-   12 GB, `E:/dq-cache/dmb-daemon/lifecycle.log`), and `dmbc` peaked at 9.1-10.6 GB in every cold build. Two such daemons
+   12 GB, `E:/fluff-cache/dmb-daemon/lifecycle.log`), and `dmbc` peaked at 9.1-10.6 GB in every cold build. Two such daemons
    (e.g. a rebuilt binary) would not fit beside a normal lane load. The daemon exited by itself after roughly ten idle minutes
    in one observation; after a binary change the old one is not told to exit.
 7. **Warm and edit rebuilds far slower than documented (medium).** See the table: 42 s unchanged, 63 s after an edit, dominated by
    `native input preparation` (re-preparing 6,998 paths, 20-33 s) every time. The focused-test flow derives a fresh
-   `deepquarry.test.dme` each run, which may be defeating the reuse; not confirmed. Machine load from other lanes inflates all
+   `fluffstation.test.dme` each run, which may be defeating the reuse; not confirmed. Machine load from other lanes inflates all
    numbers.
-8. **DreamMaker treats native output as up to date (medium).** After `DQ_COMPILER=native build.sh dm`, a plain `build.sh dm`
-   finished in 15 s without compiling and left the native `deepquarry.dmb` in place (same byte size). Lanes that switch
-   `DQ_COMPILER` in one worktree get the other compiler's output silently. Workaround used: delete `deepquarry.dmb/.rsc`.
+8. **DreamMaker treats native output as up to date (medium).** After `DM_COMPILER=native build.sh dm`, a plain `build.sh dm`
+   finished in 15 s without compiling and left the native `fluffstation.dmb` in place (same byte size). Lanes that switch
+   `DM_COMPILER` in one worktree get the other compiler's output silently. Workaround used: delete `fluffstation.dmb/.rsc`.
 9. **Warnings differ (medium).** `build.sh dm`: DreamMaker 87 warnings, native 70; test dme: DreamMaker 107, native 86. Anything
    gated on warnings-as-errors or `-ignore-warning` behaves differently.
 10. **Console noise (low).** About 750 `frontend ...` and `native procedure lowering ...` progress lines per build reach the
@@ -106,7 +106,7 @@ this branch. Items marked OPEN are not.
 13. **`unit_test.dm` / `error_handler.dm` coupling (low).** The native build tooling needs the runtime-event and inventory hooks in
     `code/tests/unit_tests/unit_test.dm`; they merge-conflict with every master change to that file. They were re-applied by
     hand onto master's version (E0 tier and `want_e0` kept).
-14. **Removed.** The old `dmb-check` target and `DQ_DMB_PRECHECK` (crate `dm-compile` no longer exists in `tools/dmb`) and
+14. **Removed.** The old `dmb-check` target and `DMB_PRECHECK` (crate `dm-compile` no longer exists in `tools/dmb`) and
     `tools/dmb/precheck_known.txt`.
 
 ## Status 2026-10-14 (tools/native-fix)
@@ -114,7 +114,7 @@ this branch. Items marked OPEN are not.
 - **Item 5 header and sight: fixed.** Mob sight: DreamMaker keeps the low seven sight bits in the compact byte beside the `0x80`
   extension marker (SEE_MOBS with see_in_dark is `0x84`); `mob_writer::apply_settings` wrote a bare `0x80` and the fixture tests
   compared only the decoded bits. They now compare the raw byte. Header: dmbc never computed `min compatibility`; it kept the
-  engine template's `v514 468` plus two world-setting cases, so DeepQuarry came out `v515 468` against DreamMaker's `v516 516`.
+  engine template's `v514 468` plus two world-setting cases, so FluffStation came out `v515 468` against DreamMaker's `v516 516`.
   `dm_ir::header_compat` now prices opcodes (alist, sin/cos/tan, trunc, ...) and built-in variables per procedure and per class
   default; a unit tied to its own version (`a.pixel_z`) makes the build equal the version. Production now prints `v516 516`.
   Of 776 captured fixtures with a DreamMaker header, 625 match and 10 differ (141 do not compile natively); the remaining
@@ -131,10 +131,10 @@ this branch. Items marked OPEN are not.
 
 ## Status 2026-10-15 (tools/native-default: native is the default)
 
-**Default.** `DQ_COMPILER` unset now means native (when a `dmbc` binary exists or cargo can build one, else DreamMaker). `dreammaker`
-(alias `byond`) is the fallback, `shadow` compares the two. `build.sh dm`, `dm-test` and `dq_focused_test.sh` all go through that selection, so they compile natively. CI's production compile check
+**Default.** `DM_COMPILER` unset now means native (when a `dmbc` binary exists or cargo can build one, else DreamMaker). `dreammaker`
+(alias `byond`) is the fallback, `shadow` compares the two. `build.sh dm`, `dm-test` and `focused_test.sh` all go through that selection, so they compile natively. CI's production compile check
 (`tools/ci/compile_and_run.sh`) and the benchmark workflow compile natively (switched 2026-10-22); the `dreammaker_cross_check` job runs `tools/ci/dm_equiv.sh`. `DmbcTarget` now restores
-`dmbc`/`dmbd` from a shared content-addressed cache (`E:/dq-cache/dmbc`, `DQ_DMBC_CACHE`, `lib/dmbc_cache.ts`) keyed by the git ids of
+`dmbc`/`dmbd` from a shared content-addressed cache (`E:/fluff-cache/dmbc`, `DMBC_CACHE`, `lib/dmbc_cache.ts`) keyed by the git ids of
 `tools/dmb`, so a fresh worktree copies the executables instead of running a 3-5 minute cargo build and keeping its own `target/`.
 
 **Equivalence against DreamMaker** (production dme, same source, `dmb-equiv --ignore-debug`, A = DreamMaker, B = native). Residual
@@ -150,8 +150,8 @@ verb order 3, argument flags 1. Triage:
   `(CONST ? expiry_clock_now(...) : world.time)` keeps a `PushVal 0; Test; Jz` where DreamMaker emits one branch), `Jz` against
   `GetFlag`, the `IterLoad` type-filter operand (native emits 0 and keeps the explicit `IsType` test on every iteration, so the loop
   body sees the same values), receiver caching, extra temporaries, and per-type `<init>` procedures where DreamMaker shares one.
-Boot gate and smoke set under `DQ_COMPILER=native DQ_COMPILER_STRICT=1`: `FOCUSED RESULT: 47 passed, 0 failed` (smoke set, the
-gameplay scenarios, keybinding, admin.txt and client-verb tests; log `E:/dq-cache/nd/smoke-nat.log`), no runtime before the first test.
+Boot gate and smoke set under `DM_COMPILER=native DM_COMPILER_STRICT=1`: `FOCUSED RESULT: 47 passed, 0 failed` (smoke set, the
+gameplay scenarios, keybinding, admin.txt and client-verb tests; log `E:/fluff-cache/nd/smoke-nat.log`), no runtime before the first test.
 
 **Why edits were slow, and the fix.** Instrumenting the input stage (`native input preparation ... prepared inputs: hits= misses=`) showed
 that after every build the daemon released its "rich buffers" (prepared sources for 5,800 files, maps, link bindings, initializer
@@ -224,7 +224,7 @@ other lanes, so single runs vary by up to 1.5x; the ranges are the three runs of
 | new type, removed var or proc, `#define` used outside a body | 21-43 s | unchanged | full compile |
 
 Where a body edit spends its time (quiet runs, seconds; the stage names are the `request_mark` timeline of `DMB_TIMINGS_DETAIL=1`,
-which lands in `E:/dq-cache/dmb-daemon/lifecycle.log`). "Before" is the build immediately before that stage's change (master for the
+which lands in `E:/fluff-cache/dmb-daemon/lifecycle.log`). "Before" is the build immediately before that stage's change (master for the
 frontend, the later rows were measured one change at a time as the lane proceeded), so the rows do not add up to the table above:
 
 | Stage | Before | This branch | Change |
@@ -278,10 +278,10 @@ should set a private namespace.
 ## Status 2026-10-21 (tools/dmb-behaviour: behaviour against DreamMaker)
 
 **Method.** Master did not compile with DreamMaker (105 errors, now fixed; the merge gates and the push compile the production dme with
-`DQ_COMPILER=dreammaker` too, `agent_workflow.md` section 28). Two tools measure behaviour rather than bytes:
+`DM_COMPILER=dreammaker` too, `agent_workflow.md` section 28). Two tools measure behaviour rather than bytes:
 `tools/dmb/scripts/diagnostics_corpus.py` (DreamMaker's diagnostics against dmbc's, 128 cases, all matching since `tools/dmb-diag-parity`: unary `*` is accepted, an unterminated `[` in text reads to the end of the file, and the indent unit is the first indented line).
 
-The runtime probe `dq_compiler_behaviour` (104,550 observable rows compared with a DreamMaker pin) was deleted: the Rust constant-fold grid (`constant_folds_match_dreammaker`, measured on DreamMaker) and `tools/ci/dm_equiv.sh` (`dmb-equiv` over both compiled worlds, including the runtime typesof/vars/proc-list dumps and global initializer order) cover the same behaviour without a stored golden.
+The runtime probe `compiler_behaviour` (104,550 observable rows compared with a DreamMaker pin) was deleted: the Rust constant-fold grid (`constant_folds_match_dreammaker`, measured on DreamMaker) and `tools/ci/dm_equiv.sh` (`dmb-equiv` over both compiled worlds, including the runtime typesof/vars/proc-list dumps and global initializer order) cover the same behaviour without a stored golden.
 
 | Item | Result |
 |---|---|
@@ -345,12 +345,12 @@ around the first one.
 reproduces that order without numbering variables: `startup_order.rs` rebuilds it from the allocation ledger (types, namespaces, fields, procedures,
 parents) by a tree walk with member and subtree keys, late subtrees and multi-pass resolution of references between initializers, and
 `startup_allocation.rs` ranks the writes by it. It is query-based like the rest of the allocation: `AllocationInput` carries a digest of the events and the
-declared types of shared variables, `FinalInput` a digest of the expressions, and the cache keys are v5. Debug aid: `DQ_DUMP_GLOBAL_ORDER=FILE`.
+declared types of shared variables, `FinalInput` a digest of the expressions, and the cache keys are v5. Debug aid: `DUMP_GLOBAL_ORDER=FILE`.
 Results: production dme 1 -> 0 differences, test dme (`-DCIBUILDING -DCITESTING`) 147 -> 6 (one cause, below; 0 with the receiver typed).
 Fixed on the way (each measured against `dm.exe`): `__LINE__` on a backslash-joined logical line and on a call held open over lines; the `a?.b.c = v` guard
 shape; a `null` key in `list(null = x)` is the text "null"; an assignment whose receiver chain has parentheses uses PushTop; `md5`/`sha1`/1-arg
 `text2ascii` of constants fold; the checker drops code that no branch reaches (`#if UNIT_TESTS return`).
-**Closed 2026-10-23: untyped receiver naming a static (`untyped_member` lint).** `dq_ledger(H).slots[...]` in `dq_native_slot_accepts_tests.dm` read `slots` on an
+**Closed 2026-10-23: untyped receiver naming a static (`untyped_member` lint).** `ledger_probe(H).slots[...]` in `native_slot_accepts_tests.dm` read `slots` on an
 untyped receiver (a proc result: a `RETURN_TYPE` does not type a call for DreamMaker). DreamMaker binds such a member by name over its class table, and when
 the name is declared `static`/`global` on some type (`slots` is a static on `/obj/belly`, an instance var on `/datum/ledger`) it can pick the static, which
 one depending on the table order (probes: two types declaring the same name, each pair in both orders, no rule derived from the type paths alone). That is a
@@ -360,7 +360,7 @@ member read or write through a receiver that has no static type when the member 
 types with one static among them is the same test). Typed means a declaration: a typed local, parameter or var, `src`, `usr`, `new /type`, a field declared
 with a type on a typed receiver, `global.x`. Untyped means an untyped local or parameter, a call result (`RETURN_TYPE` included), an index, a ternary. 81
 existing sites in 28 files were given a typed local (no behaviour change; two unit-test writes of `security_level` use its setter). Test dme 6 -> 0
-differences, production 0, both EQUIVALENT (`DQ_EQUIV_FLAVORS=test bash tools/ci/dm_equiv.sh` and the default run); the `dreammaker_cross_check` job is now a needed
+differences, production 0, both EQUIVALENT (`EQUIV_FLAVORS=test bash tools/ci/dm_equiv.sh` and the default run); the `dreammaker_cross_check` job is now a needed
 job of the CI completion gate (`ci.yml`, `run_dreammaker_cross_check.yml`).
 
 **Not done, found by the fuzz runs, absent from the tree:** `d?.f()[i] op= v` (DreamMaker tests the receiver first for compound stores too) and `d?.f()[i]++`
@@ -382,7 +382,7 @@ DreamMaker accepts it. Found by `variant_new()` (`code/content/variants/variant_
 
 ```
 code\content\variants\variant_alias.dm:45:native unsupported: . = new path(loc, arglist(args.Copy(3))): native compiler does not support this yet (built-in reference form is not lowered in this context)
-deepquarry.test.dmb - 1 error, 0 warnings
+fluffstation.test.dmb - 1 error, 0 warnings
 native lowering did not produce a complete executable
 ```
 
@@ -393,13 +393,13 @@ and add the repro to the `dm_equiv` corpus.
 
 ## Open 2026-11-05: replaying worlds fail to acquire the native pair ("The system cannot find the path specified")
 
-**Symptom.** A focused run that splits into several test worlds (`tools/dq_focused_test.sh`, more than `DQ_MAIN_WORLD_TESTS` = 60 selectors) compiles once in world 0 and starts
+**Symptom.** A focused run that splits into several test worlds (`tools/focused_test.sh`, more than `MAIN_WORLD_TESTS` = 60 selectors) compiles once in world 0 and starts
 worlds 1..N with "replays world 0's compile". Some or all of the replaying worlds die before running a test, in `acquire`, in 0.3 to 0.8 s:
 
 ```
 == world main1: replays world 0's compile (E:/projects/dq-wt/pool-6/data/focused-runs/capture.57320.json)
 => Focused unit-test run (53, via --focus): /datum/unit_test/kernel_cadence, ...
-:: Test world run1: deepquarry.test.run1.p9620.dmb on port 63456, logs in data/logs/run1.
+:: Test world run1: fluffstation.test.run1.p9620.dmb on port 63456, logs in data/logs/run1.
 The system cannot find the path specified. (os error 3)
 :: Runtime raw logs: E:\projects\dq-wt\pool-6\data\runtime-evidence\1a59e9c4-...\manifest.json ... complete=false
 => Target 'dm-test' failed in 0.35s, unhandled exception:
@@ -413,24 +413,24 @@ only sign is the `os error 3` lines and a smaller pass count than the selector c
 **Reproduction (lane `engine/refs`, 2026-11-05, pool-6).**
 
 ```
-export DQ_LANE_POOL_SIZE=7
-bash tools/dq_focused_test.sh --force 'kernel_*' 'dq_input_*' 'dq_refs_*' 'ownership_*' 'dq_slots_*' 'dq_untyped*' 'dq_actor_*' 'dq_prompt*' --boot
+export LANE_POOL_SIZE=7
+bash tools/focused_test.sh --force 'kernel_*' 'input_*' 'refs_*' 'ownership_*' 'slots_*' 'untyped*' 'actor_*' 'prompt*' --boot
 ```
 
-With the default `DQ_MAIN_WORLDS` (4) this runs 3 or 4 worlds: three runs in a row lost one world (`data/focused-runs/split.43868.3.log`), then all three replaying worlds
+With the default `MAIN_WORLDS` (4) this runs 3 or 4 worlds: three runs in a row lost one world (`data/focused-runs/split.43868.3.log`), then all three replaying worlds
 (`data/focused-runs/split.57320.N.log`, tail of the run in `/tmp/focused22.log`). Shorter lists (one world) never hit it. The raw per-world logs are `data/focused-runs/split.<pid>.<n>.log` with `.log.rc`
 exit records beside them; the compiler attempt evidence is `data/compiler-attempts/compiler-<uuid>.json`.
 
-**Workaround.** `DQ_MAIN_WORLDS=1` (one world, no replay); keep each run under the 10-minute test cap by splitting the list.
+**Workaround.** `MAIN_WORLDS=1` (one world, no replay); keep each run under the 10-minute test cap by splitting the list.
 
 **To close (the compiler owner).** `native_pair.ts:143` runs `compiler acquire --output-store <store> --pair-id <id> --slots <root> --result-file <receipt>` and it exits 1 with ENOENT (os error 3): a path
 it needs (the pair's store entry, the slots root, or the receipt directory) is missing when the replaying world asks for it, which looks like world 0's pair being released or evicted
-(`DMB_PAIR_BUDGET_GB` / `dq_disk_budget.sh enforce`, run at lease, release and daemon start) between its compile and the replays. Name the missing path in the error, and keep the pair
+(`DMB_PAIR_BUDGET_GB` / `disk_budget.sh enforce`, run at lease, release and daemon start) between its compile and the replays. Name the missing path in the error, and keep the pair
 leased until the last replaying world has acquired it.
 
 ## Open 2026-12-02: four forms native accepts and DreamMaker rejects (production dme, master 48538c86783)
 
-A `DQ_COMPILER=dreammaker` compile of the production dme failed with 10 errors that the native compiler accepted. The tree was changed to forms
+A `DM_COMPILER=dreammaker` compile of the production dme failed with 10 errors that the native compiler accepted. The tree was changed to forms
 both accept (lane `fix/dreammaker-compile-errors`); the compiler gaps below stay open. Each needs a native diagnostic (or, for the first, DreamMaker's
 token behaviour) and a repro in the `dm_equiv` corpus.
 
@@ -463,17 +463,17 @@ token behaviour) and a repro in the `dm_equiv` corpus.
    `tools/build/dme_spec.txt` put the library definition first. Native should emit DreamMaker's table order (or warn as DreamMaker does).
 7. **DreamMaker parse quirks in the unit-test dme** (native parses both; both are forms the tree already avoids elsewhere): a bare
    `parent_type = /datum/lazy_state` followed directly by a `var/` line (`lazy_state` is a function-like macro: item 1; master's pattern is a doc
-   line after it, `code/tests/unit_tests/dq_lazy_state_tests.dm`), and `MACRO(...)?[k]` (`ALAZYACCESS(...)?[H]`, `code/tests/unit_tests/dq_life_seq_tests.dm`;
-   taken into a local first). And `x.icon` on an untyped parameter (`dq_hd_blank_facing(I, ...)`, `dq_ta_assert_animated(drawn, ...)`,
-   `dq_ta_assert_still(drawn, ...)`): DreamMaker rejects a member read on an untyped receiver (`I.icon: undefined var`), native reads it by name at
+   line after it, `code/tests/unit_tests/lazy_state_tests.dm`), and `MACRO(...)?[k]` (`ALAZYACCESS(...)?[H]`, `code/tests/unit_tests/life_seq_tests.dm`;
+   taken into a local first). And `x.icon` on an untyped parameter (`hd_blank_facing(I, ...)`, `ta_assert_animated(drawn, ...)`,
+   `ta_assert_still(drawn, ...)`): DreamMaker rejects a member read on an untyped receiver (`I.icon: undefined var`), native reads it by name at
    runtime. The parameters are typed (`image/I`, `mutable_appearance/drawn`). Native should reject `.member` on an untyped receiver as DreamMaker does.
-   And a local named `catch` (`dq_chem_gas_tests.dm`, `dq_chem_vapour_tests.dm`; renamed `collector`): DreamMaker reserves it (`invalid variable name:
+   And a local named `catch` (`chem_gas_tests.dm`, `chem_vapour_tests.dm`; renamed `collector`): DreamMaker reserves it (`invalid variable name:
    reserved word`), native does not (like `to`, fixed in 48538c86783).
 8. **Two unit-test bytecode differences (tree fixed, compiler open).** (a) `locate(T) in A || locate(T) in B`: DreamMaker parses the container of
    the first `in` as `A || (locate(T) in B)` (`LocatePos ; JmpOr` before `LocateType`), native as `(locate(T) in A) || (locate(T) in B)`
-   (`dq_firstload_turbolift_one_load`; now parenthesised). Native's reading is the intended one, but it is not DreamMaker's: native should parse `in` after
+   (`firstload_turbolift_one_load`; now parenthesised). Native's reading is the intended one, but it is not DreamMaker's: native should parse `in` after
    `locate()` with DreamMaker's precedence. (b) `__LINE__` inside a macro call whose string continues on the next line with `\`: DreamMaker gives the
-   first line (241), native the last (242) (`dq_docking_end_to_end/arrivals_passenger`; now one line).
+   first line (241), native the last (242) (`docking_end_to_end/arrivals_passenger`; now one line).
 9. **Still open after the tree fixes: `proc.global_init_order` in the production dme (1 difference).** 17 of 1,659 initializer statements run in
    another order. Every one is a proc static that names, or lives in a proc of, the `/turf/simulated` subtree: `get_wall_connections()`'s
    `unconnected`, the `blend_objects`/`noblend_objects` triples, `damage_overlays`, `adjusts`, `has_rocks`, `lava_safeties_typecache` (the one that runs

@@ -84,7 +84,7 @@
 	return check_rights_for(user.client, R_ADMIN|R_EVENT) != 0
 
 /**
- * Moved into its own file as part of port from CHOMP.
+ * Moved into its own file as part of port from FLUFF.
  *
 /proc/hsl2rgb(h, s, l)
 	return //TODO: Implement

@@ -59,7 +59,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 
 /// Called from the damage pipeline. Wires the brain's notify_damage. Safe
 /// to call on mobs without a brain — short-circuits.
-/mob/living/proc/dq_notify_damage(amount, injury_kind, atom/attacker)
+/mob/living/proc/notify_mob_damage(amount, injury_kind, atom/attacker)
 	if(!ai_brain || amount <= 0)
 		return
 	ai_brain.notify_damage(amount, injury_kind, attacker)
@@ -70,7 +70,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 /mob/living/proc/taunt(atom/movable/taunter, force_target_switch = FALSE)
 	if(!ai_brain || !ismob(taunter))
 		return
-	ai_brain.add_personal(taunter, DQ_DISPOSITION_HOSTILE, 60 SECONDS, "taunted")
+	ai_brain.add_personal(taunter, DISPOSITION_HOSTILE, 60 SECONDS, "taunted")
 	if(force_target_switch)
 		rel_set(ai_brain, nameof(ai_brain.primary_threat), taunter)
 	ai_brain.invalidate_selection()

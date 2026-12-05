@@ -43,4 +43,4 @@
 		var/mob/living/carbon/human/H = owner
 		var/obj/item/organ/external/chest = H.get_organ(BP_TORSO)
 		if(chest)
-			. *= dq_damage_scale(chest.get_trauma(), 10, 60, 0.6, 2.5)
+			. *= damage_scale(chest.get_trauma(), 10, 60, 0.6, 2.5)

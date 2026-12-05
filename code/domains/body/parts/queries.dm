@@ -28,7 +28,7 @@
 			if(E.owner == owner)
 				. += E
 		return
-	for(var/obj/item/organ/external/E in dq_part_subtree(root))
+	for(var/obj/item/organ/external/E in part_subtree(root))
 		. += E
 
 /// Every attached internal organ, in tree order. For a mob with no part tree:
@@ -41,7 +41,7 @@
 			if(O.owner == owner && !istype(O, /obj/item/organ/external))
 				. += O
 		return
-	for(var/obj/item/organ/O in dq_part_subtree(root))
+	for(var/obj/item/organ/O in part_subtree(root))
 		if(!istype(O, /obj/item/organ/external))
 			. += O
 

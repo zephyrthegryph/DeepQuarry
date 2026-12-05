@@ -164,7 +164,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 		if(B)
 			B.set_volume(B.volume + ((BLOOD_REGEN_PER_CYCLE + src.blood_regen) * cycles))
 
-	// DQ medical owns blood-loss presentation (internal_hemorrhage / hypovolemic_shock symptoms) and the physiology owns
+	// FluffStation medical owns blood-loss presentation (internal_hemorrhage / hypovolemic_shock symptoms) and the physiology owns
 	// its consequence (low perfusion -> oxygen debt). Here: the pale sprite cue, and the fatal collapse below the
 	// survivable volume.
 	if(blood_volume_raw >= species.blood_volume * species.blood_level_safe)

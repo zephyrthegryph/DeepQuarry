@@ -19,7 +19,7 @@ GLOBAL_ALIST(state_batch_pending) // null while nothing is queued: test the var,
 		try
 			state_batch_end()
 		catch(var/exception/delivery_fault)
-			dq_report_caught(delivery_fault, "State batch publication failed while preserving its writer fault")
+			report_caught_exception(delivery_fault, "State batch publication failed while preserving its writer fault")
 		throw fault
 	state_batch_end()
 
@@ -72,7 +72,7 @@ GLOBAL_ALIST(state_batch_pending) // null while nothing is queued: test the var,
 					GLOB.op_pure_depth = prior_pure_depth
 					GLOB.derived_evaluating = prior_output_depth
 					if(first_fault)
-						dq_report_caught(fault, "Additional state batch publication fault")
+						report_caught_exception(fault, "Additional state batch publication fault")
 					else
 						first_fault = fault
 	GLOB.state_batch_flushing = FALSE

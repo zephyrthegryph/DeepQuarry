@@ -63,7 +63,7 @@
 /datum/species/human/vatgrown
 	spawn_flags = SPECIES_IS_RESTRICTED
 
-// === merged from station_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from station_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 //Note that at the time of this PR we are simply disabling everything new to discuss keeping versus scrapping later.

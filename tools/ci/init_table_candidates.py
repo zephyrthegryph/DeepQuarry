@@ -54,7 +54,7 @@ def dm_files():
 def built_code_files():
     """code/ files the build includes; types defined only elsewhere are never flagged."""
     built = set()
-    with open(os.path.join(ROOT, "deepquarry.dme"), encoding="utf-8", errors="replace") as handle:
+    with open(os.path.join(ROOT, "fluffstation.dme"), encoding="utf-8", errors="replace") as handle:
         for line in handle:
             found = re.match(r'\s*#include\s+"(code\\[^"]+\.dm)"', line)
             if found:

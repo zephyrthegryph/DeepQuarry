@@ -31,7 +31,7 @@ import { alignmentFindings, markFindings } from './alignment';
 const requireInterface = require.context(
   '../interfaces',
   true,
-  /^\.\/(?!.*\.test\.)(?!__)(chompstation\/)?[^/]+(\/index)?\.(tsx|jsx)$/,
+  /^\.\/(?!.*\.test\.)(?!__)(fluffstation\/)?[^/]+(\/index)?\.(tsx|jsx)$/,
   'sync',
 );
 const requireWritten = require.context(
@@ -51,8 +51,8 @@ type Data = Record<string, unknown>;
 
 function findInterface(name: string): ComponentType | undefined {
   for (const key of [
-    `./chompstation/${name}.tsx`,
-    `./chompstation/${name}/index.tsx`,
+    `./fluffstation/${name}.tsx`,
+    `./fluffstation/${name}/index.tsx`,
     `./${name}.tsx`,
     `./${name}/index.tsx`,
     `./${name}.jsx`,
@@ -121,7 +121,7 @@ function rawDataFor(name: string, variant: string | null): Data {
     .keys()
     .map((k: string) =>
       k
-        .replace(/^\.\/(chompstation\/)?/, '')
+        .replace(/^\.\/(fluffstation\/)?/, '')
         .replace(/(\/index)?\.[tj]sx$/, ''),
     );
 

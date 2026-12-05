@@ -125,7 +125,7 @@ fn read_text(path: &Path) -> String {
 impl SourceFile {
     fn data(&self) -> &Data {
         self.data.get_or_init(|| {
-            if dq_hostio::var("DQ_ANALYZE_TRACE_LOAD").is_ok() {
+            if hostio::var("ANALYZE_TRACE_LOAD").is_ok() {
                 static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                 if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 300 {
                     eprintln!("analyze: 300th lazy file load, from: {}", std::backtrace::Backtrace::force_capture());
@@ -263,11 +263,11 @@ pub fn run_isolated<T: Send>(f: impl FnOnce() -> T + Send) -> T {
 }
 
 fn memo_trace() -> bool {
-    static ON: dq_hostio::EnvCached<bool> = dq_hostio::EnvCached::new();
-    ON.get(|| dq_hostio::var("DQ_ANALYZE_TRACE").is_ok())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| hostio::var("ANALYZE_TRACE").is_ok())
 }
 
-/// Debug aid (`DQ_ANALYZE_WATCHDOG=<seconds>`): when set, memo state is tracked and dumped if the run is still going
+/// Debug aid (`ANALYZE_WATCHDOG=<seconds>`): when set, memo state is tracked and dumped if the run is still going
 /// after that long, then the process exits with status 99.
 static WATCH: crate::host::RunCell<Mutex<HashMap<String, Vec<&'static str>>>> = crate::host::RunCell::new();
 
@@ -289,11 +289,11 @@ fn watch_set(key: &str, state: &'static str) {
     }
 }
 
-/// Starts the watchdog when `DQ_ANALYZE_WATCHDOG` is set.
+/// Starts the watchdog when `ANALYZE_WATCHDOG` is set.
 pub fn start_watchdog() {
-    let Some(secs) = dq_hostio::var("DQ_ANALYZE_WATCHDOG").ok().and_then(|s| s.parse::<u64>().ok()) else { return };
+    let Some(secs) = hostio::var("ANALYZE_WATCHDOG").ok().and_then(|s| s.parse::<u64>().ok()) else { return };
     // It ends the process: never inside the daemon, which serves other requests and compiles.
-    if dq_hostio::hosted() {
+    if hostio::hosted() {
         return;
     }
     let _ = WATCH.set(Mutex::new(HashMap::new()));
@@ -620,14 +620,14 @@ mod tests {
     }
 }
 
-/// `DQ_TEXT_PROBE=1`: who strips files (counts by the first analyzer frame outside the tree), printed at exit.
+/// `TREE_TEXT_PROBE=1`: who strips files (counts by the first analyzer frame outside the tree), printed at exit.
 pub fn text_probe() {
-    static ON: dq_hostio::EnvCached<bool> = dq_hostio::EnvCached::new();
-    if !ON.get(|| dq_hostio::var_os("DQ_TEXT_PROBE").is_some()) {
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    if !ON.get(|| hostio::var_os("TREE_TEXT_PROBE").is_some()) {
         return;
     }
     let bt = std::backtrace::Backtrace::force_capture().to_string();
-    let frame = bt.lines().map(|l| l.trim()).filter(|l| l.contains("dq_analyze::") && !l.contains("dq_analyze::tree::")).take(4).collect::<Vec<_>>().join(" <- ");
+    let frame = bt.lines().map(|l| l.trim()).filter(|l| l.contains("analyze_core::") && !l.contains("analyze_core::tree::")).take(4).collect::<Vec<_>>().join(" <- ");
     let mut g = TEXT_PROBE.lock().unwrap();
     *g.entry(frame).or_default() += 1;
 }

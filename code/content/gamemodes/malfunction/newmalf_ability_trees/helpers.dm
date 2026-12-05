@@ -113,7 +113,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 		help = "Error loading help (file /html/malf_ai.html is probably missing). Please report this to server administration staff."
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Malf AI Help", help)
+	admin_report_html(user, "Malf AI Help", help)
 
 
 // Verb: ai_select_research()

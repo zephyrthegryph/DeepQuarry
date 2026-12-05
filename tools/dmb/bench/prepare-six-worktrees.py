@@ -68,13 +68,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkout', required=True)
     parser.add_argument('--root', action='append', required=True)
-    parser.add_argument('--output', required=True, help='new small descriptor directory under E:/dq-cache')
+    parser.add_argument('--output', required=True, help='new small descriptor directory under E:/fluff-cache')
     for name in ('compiler', 'inspector', 'template', 'byond-dmb', 'byond-pin', 'build-receipt', 'edits', 'scenarios', 'source-snapshot', 'input-closure'):
         parser.add_argument('--' + name, required=True)
     options = parser.parse_args()
     output = Path(options.output).resolve()
-    if not output.is_relative_to(Path('E:/dq-cache').resolve()) or output.exists():
-        raise ValueError('new owned E:/dq-cache descriptor directory required')
+    if not output.is_relative_to(Path('E:/fluff-cache').resolve()) or output.exists():
+        raise ValueError('new owned E:/fluff-cache descriptor directory required')
     environment = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
     result = subprocess.run(['git', '-C', options.checkout, 'worktree', 'list', '--porcelain', '-z'],
                             capture_output=True, timeout=10, check=True, env=environment,

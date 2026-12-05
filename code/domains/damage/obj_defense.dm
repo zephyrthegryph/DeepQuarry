@@ -104,7 +104,7 @@
 	// transaction's phase 3 uses (code/datums/containment/lifecycle.dm),
 	// directly -- deconstruct() isn't itself going through qdel() yet here.
 	if(!disassembled)
-		dq_lifecycle_resolve_contents()
+		lifecycle_resolve_contents()
 
 	for(var/obj/item/item in contents)
 		if(worn_of(item).flags & ABSTRACT)

@@ -3,7 +3,7 @@
 /// follows from a numeric material coefficient, the product geometry, and a
 /// real event such as impact, radiation, heat, surgery, or reagent contact.
 
-/datum/material/proc/dq_apply_material_responses(obj/item/item)
+/datum/material/proc/apply_material_responses(obj/item/item)
 	if(!item)
 		return
 	var/profile = material_build_view(item).profile
@@ -198,7 +198,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	var/datum/material/material = material()
 	if(!istype(item) || !material)
 		return
-	var/base_light = dq_material_luminescence(material)
+	var/base_light = material_luminescence(material)
 	if(base_light > 0)
 		set_glow(item, GLOW(clamp(base_light / 20, 0.5, 4), clamp(base_light / 30, 0.3, 2), material.icon_colour))
 	else

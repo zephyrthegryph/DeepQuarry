@@ -972,6 +972,6 @@ CAPABILITIES(/obj/machinery/vending/bepis)
 
 
 
-// === restored from vending_machines_vr.dm: CHOMP loadout_misc override (re-adds capture_crystal/cheap + egy;
+// === restored from vending_machines_vr.dm: FLUFF loadout_misc override (re-adds capture_crystal/cheap + egy;
 // was the last override in the original modular include order, lost to a merge-ordering bug). ===
 /obj/machinery/vending/loadout/loadout_misc

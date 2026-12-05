@@ -2,7 +2,7 @@
 // (code/content/examine/inspect_panel.dm). Buttons go back as "Inspect-Act" messages.
 
 import { memo, useState } from 'react';
-import { TitleBar } from 'tgui/dq';
+import { TitleBar } from 'tgui/kit';
 import { HtmlRenderer } from 'tgui/interfaces/common/HtmlRenderer';
 import {
   type Chip,

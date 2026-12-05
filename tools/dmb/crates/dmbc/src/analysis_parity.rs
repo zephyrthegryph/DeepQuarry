@@ -2,13 +2,13 @@
 //! (doc/rewrite/proposals/lean_unified.md, "One program", step 2a).
 //!
 //! Both trees are built from the same `.dme` in one preprocessor environment: dmbc's front end (pinned BYOND defines, engine seed, as
-//! `syntax-coverage` does) and dreammaker's parse (`dq_analyze::sem::parse_for_checker_with_env`) with its predefined macros replaced
+//! `syntax-coverage` does) and dreammaker's parse (`analyze_core::sem::parse_for_checker_with_env`) with its predefined macros replaced
 //! by dmbc's ([`shared_environment`]). Strings that differ only in stringify spacing or `__FILE__` separators count as equal
 //! ([`spelling_equal`]); the CONVERTER PARITY line is the converter's own number. Bodies are matched by (repo-relative file, proc header line). The structural
 //! metric compares the trees ignoring every location (dreammaker's `Spanned` equality skips them); the line-aware metric also requires
 //! every statement's line to agree. For each differing body the first differing node is classified by its pair of node kinds.
 //!
-//! `DQ_PARITY_EXAMPLES` (default 3) sets examples per category; `DQ_PARITY_CATEGORIES` (default 40) how many categories print.
+//! `PARITY_EXAMPLES` (default 3) sets examples per category; `PARITY_CATEGORIES` (default 40) how many categories print.
 use crate::analysis_bridge;
 use dm_tree::frontend::{BodyArena, ColdFrontend};
 use dreammaker::ast::{Block, Statement};
@@ -159,7 +159,7 @@ fn statement_lines(block: &Block, out: &mut Vec<u32>) {
 fn explain(da: &Value, db: &Value) -> Option<&'static str> {
     let ta = da.to_string();
     let tb = db.to_string();
-    let env_markers = ["SpacemanDMM_", "\"guarded\"", "\"test_", "__verdigris_ffi_calls", "dq_test_shard_count", "dq_rx_flush", "schema_log"];
+    let env_markers = ["SpacemanDMM_", "\"guarded\"", "\"test_", "__verdigris_ffi_calls", "test_shard_count", "rx_flush", "schema_log"];
     if env_markers.iter().any(|m| tb.contains(m) && !ta.contains(m)) {
         return Some("environment: macro expands differently under SPACEMAN_DMM / test defines");
     }
@@ -212,10 +212,10 @@ pub(crate) fn native_defines() -> BTreeMap<String, String> {
 /// One preprocessor environment for both parses: dreammaker's predefined macros (its BYOND constants, `SPACEMAN_DMM`, its DM_VERSION
 /// and DM_BUILD) are replaced by exactly what dmbc's preprocess starts with, its pinned predefines plus the caller defines. So `NORTH`
 /// is `1` on both sides, neither defines `SPACEMAN_DMM`, and both see BYOND 516.1687.
-pub(crate) fn shared_environment() -> dq_analyze::sem::ParseEnvironment {
+pub(crate) fn shared_environment() -> analyze_core::sem::ParseEnvironment {
     let mut defines = dm_preprocess::regions::predefined_macros();
     defines.extend(native_defines().into_iter().map(|(n, v)| (n, None, v)));
-    dq_analyze::sem::ParseEnvironment { defines }
+    analyze_core::sem::ParseEnvironment { defines }
 }
 
 /// Equal up to spelling the two preprocessors are free to differ in: a string that differs only in whitespace (`#x` stringify puts
@@ -237,15 +237,15 @@ pub(crate) fn spelling_equal(a: &Value, b: &Value) -> bool {
 pub fn run(dme: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let started = std::time::Instant::now();
     let root: PathBuf = dme.parent().map(Path::to_path_buf).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| PathBuf::from("."));
-    let examples_per = std::env::var("DQ_PARITY_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(3usize);
-    let category_count = std::env::var("DQ_PARITY_CATEGORIES").ok().and_then(|v| v.parse().ok()).unwrap_or(40usize);
+    let examples_per = std::env::var("PARITY_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(3usize);
+    let category_count = std::env::var("PARITY_CATEGORIES").ok().and_then(|v| v.parse().ok()).unwrap_or(40usize);
 
     // dreammaker's parse runs beside the front end build.
     let dm_dme = dme.to_path_buf();
     let dm_thread = std::thread::Builder::new()
         .name("parity-dreammaker".into())
         .stack_size(64 * 1024 * 1024)
-        .spawn(move || dq_analyze::sem::parse_for_checker_with_env(&dm_dme, &dm_dme, shared_environment()))?;
+        .spawn(move || analyze_core::sem::parse_for_checker_with_env(&dm_dme, &dm_dme, shared_environment()))?;
 
     let frontend = build_frontend(dme)?;
     eprintln!("analysis-parity: front end built in {:.1?}", started.elapsed());

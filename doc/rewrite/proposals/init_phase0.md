@@ -119,7 +119,7 @@ re-derives them.
 3. **Existing forms, mobs** (E1-E4, E6 for observer, robot, blob, AI, mob, human-untouched): 77 rows in the heaviest files. One lane per file family; tests exist for
    ghosting, borg creation, AI core, blob overmind. The ghost conversion changes callers of `new /mob/observer/dead(M)` (codemod `tools/dx/codemods/ctor_args.py`).
 4. **Existing forms, objects** (E3, E5, E7-E12, E14): about 30 rows, mostly one-liners.
-5. **New forms** N1, N2, N3 (20 rows): engine lane, each with its own `dq_lifeform_*_tests.dm` file, then the callers.
+5. **New forms** N1, N2, N3 (20 rows): engine lane, each with its own `lifeform_*_tests.dm` file, then the callers.
 6. **Ratchet**: each landing runs `analyze baseline --update --lint init`. The target is an `init_lines` baseline of **0** and `world_reads` of 0; R1 is the only path that keeps a
    row, by the list, never by annotation.
 

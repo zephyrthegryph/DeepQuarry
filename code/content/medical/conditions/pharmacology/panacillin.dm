@@ -11,7 +11,7 @@
 	caused_by_chems = list(REAGENT_ID_PANACILLIN = 8)
 	caused_by_chems_organ = O_STOMACH
 
-/// The scaling dispatcher drives a stage by severity (_dq_apply_od_stage): the same Mild, Severe and Critical table an overdose uses.
+/// The scaling dispatcher drives a stage by severity (_apply_od_stage): the same Mild, Severe and Critical table an overdose uses.
 TYPE_TABLE(/datum/affliction/nausea/panacillin, affliction_stages, overdose_stages( \
 	chem_stage(list(/datum/affliction_symptom/nausea = 60), 1, 1), \
 	chem_stage(list(/datum/affliction_symptom/nausea = 80, /datum/affliction_symptom/dizziness = 30), 1, 2), \

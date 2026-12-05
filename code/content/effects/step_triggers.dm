@@ -326,7 +326,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/deathfall)
 	if(!istype(T))
 		log_mapping("[src] failed to find destination turf.")
 		return
-	if(dq_get_hovering(A))//Flying people dont fall
+	if(get_hovering(A))//Flying people dont fall
 		return
 	if(isobserver(A))
 		A.forceMove(T) // Harmlessly move ghosts.

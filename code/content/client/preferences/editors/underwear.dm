@@ -58,7 +58,7 @@ UI_SCHEMA(pref_editor_underwear_static, row(categories = map_of(schema_text(), l
 	preferences.update_preference_by_type(/datum/preference/all_underwear, all_underwear)
 	return PREF_UPDATE_ACCEPTED
 
-/// /datum/preference_editor/underwear's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/underwear's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/underwear/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

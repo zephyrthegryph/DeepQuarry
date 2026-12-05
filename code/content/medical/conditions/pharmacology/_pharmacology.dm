@@ -1,7 +1,7 @@
 // Pharmacological conditions: chem side effects, drug interactions and
 // overdoses, split by drug class across this folder.
 //
-// These conditions are spawned by the chem dispatcher (dq_check_chem_conditions
+// These conditions are spawned by the chem dispatcher (check_chem_conditions
 // in emergent.dm) while the relevant reagent(s) are in the body above a
 // threshold. They despawn automatically when the chems clear — the patient
 // doesn't have to do anything special to recover, the effect just fades.

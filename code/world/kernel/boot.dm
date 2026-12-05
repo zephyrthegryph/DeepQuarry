@@ -48,7 +48,7 @@
 		S.initialize()
 	catch(var/exception/init_e)
 		LAZYADD(GLOB.boot_system_failures, "[S.name]: [init_e.name]")
-		dq_report_caught(init_e, "system [S.name] initialize")
+		report_caught_exception(init_e, "system [S.name] initialize")
 	S.initialized = TRUE
 	var/ms = rustg_time_milliseconds(KERNEL_INIT_TIMER_KEY)
 	S.init_time_ms = ms

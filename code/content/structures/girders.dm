@@ -36,7 +36,7 @@
 
 /obj/structure/girder/proc/radiate()
 	// radioactivity moved to a component on /datum/material.
-	var/total_radiation = dq_material_radioactivity(girder_material) + (reinf_material ? dq_material_radioactivity(reinf_material) / 2 : 0)
+	var/total_radiation = material_radioactivity(girder_material) + (reinf_material ? material_radioactivity(reinf_material) / 2 : 0)
 	if(!total_radiation)
 		return FALSE
 

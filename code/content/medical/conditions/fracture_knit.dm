@@ -3,7 +3,7 @@
 // still unset it knits the bone out of line, so the fracture becomes a /datum/affliction/malunion (trauma.dm) until a surgeon breaks it again
 // (surgical_step/rebreak_bone). Setting cures the fracture outright, so a set bone has nothing left for osteodaxon to knit.
 
-/// Only a strong enough source counts when it is continuous; an instant mend (osteodaxon's, dq_reagent_knit_fracture(O, TREAT_BONE_REPAIR)) always does.
+/// Only a strong enough source counts when it is continuous; an instant mend (osteodaxon's, reagent_knit_fracture(O, TREAT_BONE_REPAIR)) always does.
 #define FRACTURE_KNIT_MIN_LEVEL 0.5
 
 /// The mechanisms that knit an unset fracture out of line (TREAT_BONE_REPAIR), and what the limb gets instead (`crooked_into`). The medical book reads both

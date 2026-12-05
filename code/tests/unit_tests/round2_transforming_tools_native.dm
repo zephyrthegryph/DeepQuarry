@@ -1,6 +1,6 @@
 /// Real native mode cycling preserves each tool's actual advertised tool quality.
 /datum/unit_test/round2_transforming_tools_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_transforming_tools_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

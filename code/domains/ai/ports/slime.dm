@@ -78,7 +78,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 		filtered += M
 	if(!length(filtered))
 		return null
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	return closest_selector.select(brain, filtered)
 
 // ---------------------------------------------------------------------------
@@ -87,8 +87,8 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/slime_smart_attack
 	name = "slime smart attack"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 0
 	max_range = 1
 
@@ -108,12 +108,12 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 		if(X.slime_state && X.slime_state.discipline && !X.slime_state.rabid)
 			SM.set_use_stance(I_HELP)
 			return null
-	return DQAI_RESULT(45, threat)
+	return AI_RESULT(45, threat)
 
 /datum/ai_behavior/slime_smart_attack/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/slime/SM = brain.holder
 	if(!istype(SM))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(istype(SM, /mob/living/simple_mob/slime/xenobio) && isliving(target))
 		var/mob/living/L = target
 		var/mob/living/simple_mob/slime/xenobio/my_slime = SM
@@ -126,7 +126,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 			my_slime.set_use_stance(I_HURT)
 	brain.perform_attack_op(SM, target, "mob_attacks.melee")
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Evolve / reproduce — also ticks discipline decay so the slime calms over time.
@@ -134,8 +134,8 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/slime_evolve_reproduce
 	name = "slime evolve / reproduce"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 
 /datum/ai_behavior/slime_evolve_reproduce/applicable_to(mob/living/owner)
@@ -150,7 +150,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 		my_slime.slime_state.discipline_decay()
 	if(my_slime.amount_grown < 10)
 		return null
-	return DQAI_RESULT(2, my_slime)
+	return AI_RESULT(2, my_slime)
 
 /datum/ai_behavior/slime_evolve_reproduce/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/slime/xenobio/my_slime = brain.holder
@@ -158,4 +158,4 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 		my_slime.reproduce()
 	else
 		my_slime.evolve()
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

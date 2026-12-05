@@ -16,7 +16,7 @@
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/circuitboard/proc/variant_table()
-	return GLOB.dq_variants_circuitboards
+	return GLOB.variants_circuitboards
 
 CAPABILITIES(/obj/item/circuitboard)
 	variants(nameof(variant), PROC_REF(variant_table))

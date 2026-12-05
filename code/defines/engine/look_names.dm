@@ -8,7 +8,7 @@
 //	<part>-glow ... the emissive of a part is made by look.glow(part), never a separate state
 //
 // Names are exact and dashed: a legacy "panel_open" state is not found until it is renamed
-// (python tools/dq_icons/rename_states.py <icon>.dmi.toml --standard). Use these defines, not string
+// (python tools/icon_repack/rename_states.py <icon>.dmi.toml --standard). Use these defines, not string
 // literals, for a name more than one type draws.
 
 #define LOOK_BROKEN "broken"

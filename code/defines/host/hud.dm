@@ -23,8 +23,9 @@
 #define ui_id "WEST+3:12,SOUTH:5"
 #define ui_belt "WEST+4:14,SOUTH:5"
 #define ui_back "CENTER-2:14,SOUTH:5"
-#define ui_rhand "CENTER-1:16,SOUTH:5"
-#define ui_lhand "CENTER:16,SOUTH:5"
+// The left hand is drawn on the left of the screen and the right hand on the right, so Q (left hand) and E (right hand) act on the hand the player sees there.
+#define ui_lhand "CENTER-1:16,SOUTH:5"
+#define ui_rhand "CENTER:16,SOUTH:5"
 #define ui_equip "CENTER-1:16,SOUTH+1:5"
 #define ui_swaphand1 "CENTER-1:16,SOUTH+1:5"
 #define ui_swaphand2 "CENTER:16,SOUTH+1:5"

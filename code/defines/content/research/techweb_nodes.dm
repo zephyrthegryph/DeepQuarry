@@ -166,8 +166,8 @@
 #define TECHWEB_NODE_GHOST_ADVANCED "ghost_advanced"
 #define TECHWEB_NODE_GHOST_ROUNDS "ghost_rounds"
 
-// Chomp Specific techwebs.
-#define TECHWEB_NODE_CHOMP_AMMO "chomp_ammo" // ADD - Adds Chomp unique ammo for autolathe
+// Fluff Specific techwebs.
+#define TECHWEB_NODE_FLUFF_AMMO "fluff_ammo" // ADD - Adds Fluff unique ammo for autolathe
 #define TECHWEB_NODE_PHASE_WEAPONS "phase_weapons" // ADD - Adds Phase Weaponry
 #define TECHWEB_NODE_METAMORPHOSIS_RAY "metamorphosis_ray" // Add - Adds Caseless Rifle
 #define TECHWEB_NODE_MOD_ANOMALY_SUIT "mod_anomaly_suit" // Add - Adds Anomaly RIGs
@@ -175,4 +175,4 @@
 #define TECHWEB_NODE_TYRGOODS "tyrian tech" // Add - Adds Craftable Tyr Loot
 #define TECHWEB_NODE_PRECUSORTOOLS "precursor tools" // Add - Adds craftable precursor items
 #define TECHWEB_NODE_PARADOX_RIFT "paradox rift" // Add - Adds Paradox Rift.
-// Chomp Specific techwebs.
+// Fluff Specific techwebs.

@@ -92,9 +92,9 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 /obj/machinery/bodyscanner/ui_data(datum/act/eval/A)
 	// qualitative scanner output. The old block dumped exact
 	// damage numbers and every affliction's name; the new builder
-	// returns qualitative bands plus DQ scanner-audience findings.
+	// returns qualitative bands plus FluffStation scanner-audience findings.
 	// Implementation lives in code/modules/medical/bodyscanner/.
-	return dq_build_tgui_data()
+	return build_tgui_data()
 
 /// The window's print button: a sheet with the scan, registered as contract evidence when a person was scanned.
 /obj/machinery/bodyscanner/proc/print_report(datum/act/op/A)

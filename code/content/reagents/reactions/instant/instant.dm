@@ -944,7 +944,7 @@ CAPABILITIES(/transformation/chem/instant/plantcolony)
 //SLIME-RELATED BELOW HERE///////
 ///////////////////////////////
 
-// === merged from instant_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from instant_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 //Chemist update
 
 //Xenobotany update

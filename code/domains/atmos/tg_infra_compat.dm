@@ -2,17 +2,17 @@
 //
 // The vendored LINDA atmos files (SSair, LINDA_*, reactions, gas_mixture)
 // reference /tg/-side infrastructure (var declarations, GLOB lists, helper
-// procs, /atom base hooks) that CHOMP doesn't natively provide. Rather than
+// procs, /atom base hooks) that FLUFF doesn't natively provide. Rather than
 // modify the vendored files, this layer declares the surface they expect.
 //
 // Each entry is either:
-//   - a real implementation bridging to a CHOMP-side equivalent
-//     (freeze_turf → CHOMP wet_floor)
+//   - a real implementation bridging to a FLUFF-side equivalent
+//     (freeze_turf → FLUFF wet_floor)
 //   - a real base no-op for a /tg/ hook that subtypes override
 //     (process_atmos, apply_fire_protection)
 //   - a var/list scaffold (multiz_levels, z_list, electrolyzer_reactions)
 //
-// CHOMP atmos MACHINERY (vents, scrubbers, pipes, canisters, alarms) is
+// FLUFF atmos MACHINERY (vents, scrubbers, pipes, canisters, alarms) is
 // in code/domains/atmos/ and code/content/machinery/atmoalter/ — do not
 // add machinery declarations here.
 
@@ -47,7 +47,7 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 	var/gas_string = ""
 	var/temperature = T20C
 
-// === SSmapping multi-z helpers (CHOMP doesn't expose these as GLOB lists) ===
+// === SSmapping multi-z helpers (FLUFF doesn't expose these as GLOB lists) ===
 /datum/system/mapping
 	var/list/z_list = list() // subsystem singleton; one entry per z-level
 	var/max_plane_offset = 0
@@ -100,11 +100,11 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 
 // get_rebuild_targets — used to be needed by /tg/'s centralized pipenet
 // rebuild subsystem; removed when we dropped that subsystem in favour of
-// CHOMP's per-machine build_network(). No callers remain.
+// FLUFF's per-machine build_network(). No callers remain.
 
 
 // /atom.CanZASPass — real impl lives in xgm_compat.dm (routes to can_atmos_pass
-// so CHOMP overrides on doors/windows/airlocks influence LINDA adjacency).
+// so FLUFF overrides on doors/windows/airlocks influence LINDA adjacency).
 
 
 // /turf/proc/apply_fire_protection — flame-retardant tiles call this to mark
@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 
 // /tg/'s electrolyzer scaffolding (GLOB.electrolyzer_reactions, /datum/
 // electrolyzer_reaction) was removed alongside /datum/gas_mixture/proc/
-// electrolyze in gasmixtures/gas_mixture.dm — DQ has no electrolyzer
+// electrolyze in gasmixtures/gas_mixture.dm — FluffStation has no electrolyzer
 // machinery to populate or consume them.
 
 
@@ -242,7 +242,7 @@ GLOBAL_LIST_INIT(diagonals_multiz, list(NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWE
 	wet_floor(TURFSLIP_ICE)
 	return TRUE
 
-// /obj/item/stack/sheet doesn't exist on this fork (CHOMP uses
+// /obj/item/stack/sheet doesn't exist on this fork (FLUFF uses
 // /obj/item/stack/material for sheets). Declare /obj/item/stack/sheet as a
 // thin shell parent so /tg/-shaped paths like /obj/item/stack/sheet/hot_ice
 // resolve, and give hot_ice a real (not "stub") item so the freon-cooling

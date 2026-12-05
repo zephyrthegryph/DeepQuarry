@@ -13,7 +13,7 @@ const CHILD_TEST: &str = "daemon::service::tests::six_session_contract::shared_s
 type Triple = (OutputPair, Vec<u8>, Vec<u8>);
 
 fn marked(label: &str, revision: u32) -> String {
-    format!("{SOURCE}/proc/dq_root_marker()\n    return \"MARKER-{label}-{revision}\"\n")
+    format!("{SOURCE}/proc/root_marker()\n    return \"MARKER-{label}-{revision}\"\n")
 }
 
 fn fresh_output(roots: &Roots, index: usize) -> Triple {

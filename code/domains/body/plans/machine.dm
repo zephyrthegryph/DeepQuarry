@@ -1,7 +1,7 @@
 // Machine body plans: cyborgs, drones and AI cores.
 //
 // Machines are synthetic simple bodies. The plan is the only death rule:
-//   - load at least DQ_MACHINE_LETHAL_MULT × endurance, or
+//   - load at least MACHINE_LETHAL_MULT × endurance, or
 //   - a robot's core part destroyed, or
 //   - an AI's backup capacitor exhausted while unpowered (the capacitor is the
 //     AI's pump source).
@@ -21,11 +21,11 @@
 
 /datum/body/simple/machine/is_lethal()
 	ensure_vitals()
-	return total_load >= owner.get_endurance() * DQ_MACHINE_LETHAL_MULT
+	return total_load >= owner.get_endurance() * MACHINE_LETHAL_MULT
 
 /datum/body/simple/machine/recompute_vitals()
 	..()
-	var/max_load = owner.get_endurance() * DQ_MACHINE_LETHAL_MULT
+	var/max_load = owner.get_endurance() * MACHINE_LETHAL_MULT
 	set_vitality(max_load > 0 ? clamp(1 - total_load / max_load, 0, 1) : 0)
 	set_consciousness(100)
 	for(var/datum/affliction/A as anything in afflictions)

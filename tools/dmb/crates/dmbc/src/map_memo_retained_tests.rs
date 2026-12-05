@@ -97,7 +97,7 @@ fn accepted_resident_parse_and_geometry_leave_lazy_disk_unopened() {
         .unwrap();
     assert!(first.publish_successful());
     let disk = Arc::new(crate::runner_disk::LazyDisk::new(PathBuf::from(
-        "E:/dq-cache/unused-resident-map-fixture",
+        "E:/fluff-cache/unused-resident-map-fixture",
     )));
     let second = MapMemo::with_resident(1, owner, Some(disk.clone()));
     let current = second.parse(captured(9)).unwrap();

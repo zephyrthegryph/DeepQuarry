@@ -1,4 +1,4 @@
-// DQ-migrated: loadout composite prefs.
+// migrated: loadout composite prefs.
 // all_underwear / all_underwear_metadata are assoc lists; gear_list /
 // gear_slot are the gear loadout state. Migrated as /datum/preference
 // subtypes so the legacy vars can be deleted; the data shape stays

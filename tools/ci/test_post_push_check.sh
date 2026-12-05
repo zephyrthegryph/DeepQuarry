@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Self-test of tools/dq_post_push_check.sh with a stub boot on a scratch repository.
+# Self-test of tools/post_push_check.sh with a stub boot on a scratch repository.
 set -uo pipefail
-for _v in $(compgen -e | grep -E '^(DQ_|GIT_CONFIG_)'); do unset "$_v"; done; unset _v
+for _v in $(compgen -e | grep -E "^GIT_CONFIG_|^($(paste -sd'|' "$(dirname "${BASH_SOURCE[0]}")/env_names.txt"))\$"); do unset "$_v"; done; unset _v
 unset MSYS_NO_PATHCONV
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -11,14 +11,14 @@ git init -q --bare "$tmp/o.git"; git -C "$tmp/o.git" symbolic-ref HEAD refs/head
 git init -q "$tmp/r"; cd "$tmp/r" || exit 1; git config user.email t@t; git config user.name t; git remote add origin "$tmp/o.git"
 c() { git commit -q --allow-empty -m "$1"; git push -q origin HEAD:refs/heads/master; git rev-parse HEAD; }
 git branch -M master 2>/dev/null
-export DQ_HEALTH_STATE="$tmp/s" DQ_HEALTH_REPO="$tmp/r" DQ_HEALTH_MIN_FREE_GB=0 DQ_HEALTH_POLL=0
+export HEALTH_STATE="$tmp/s" HEALTH_REPO="$tmp/r" HEALTH_MIN_FREE_GB=0 HEALTH_POLL=0
 cat >"$tmp/boot.sh" <<E
 #!/usr/bin/env bash
 echo "\$1" >>"$tmp/booted"
 cat "$tmp/result"
 E
-export DQ_HEALTH_CMD="bash $tmp/boot.sh"
-t="$here/tools/dq_post_push_check.sh"
+export HEALTH_CMD="bash $tmp/boot.sh"
+t="$here/tools/post_push_check.sh"
 v() { sed -n "s/^$1=//p" "$tmp/s/verdict.txt"; }
 a="$(c one)"; echo 'FOCUSED RESULT: 1 passed, 0 failed (json: x)' >"$tmp/result"; bash "$t" run
 [ "$(v status)" = pass ] && [ "$(v last_good)" = "$a" ] && [ ! -f "$tmp/s/MASTER_BROKEN.txt" ] && ok "a passing boot is recorded as last good" || bad "pass: $(cat "$tmp/s/verdict.txt")"
@@ -33,7 +33,7 @@ d2="$(c four-b)"; echo 'FOCUSED RESULT: 1 passed, 0 failed (json: x) [exit 1: th
 [ "$(v status)" = FAIL ] && [ -f "$tmp/s/MASTER_BROKEN.txt" ] && ok "a not-clean boot with 0 failed is FAIL, not pass" || bad "not clean: $(cat "$tmp/s/verdict.txt")"
 e="$(c five)"; echo 'FOCUSED RESULT: 1 passed, 0 failed' >"$tmp/result"; bash "$t" run
 [ ! -f "$tmp/s/MASTER_BROKEN.txt" ] && [ "$(v last_good)" = "$e" ] && ok "a pass clears it" || bad "clear"
-f="$(c six)"; : >"$tmp/booted"; DQ_HEALTH_MIN_FREE_GB=99999 DQ_HEALTH_RAM_WAITS=1 bash "$t" run
+f="$(c six)"; : >"$tmp/booted"; HEALTH_MIN_FREE_GB=99999 HEALTH_RAM_WAITS=1 bash "$t" run
 [ ! -s "$tmp/booted" ] && ok "no check starts under the RAM floor" || bad "RAM"
 mkdir "$tmp/s/run.lock"; sleep 30 & h=$!; echo "$h" >"$tmp/s/run.lock/pid"; bash "$t" run; [ ! -s "$tmp/booted" ] && ok "one runner at a time" || bad "two runners"; kill "$h" 2>/dev/null
 bash "$t" run; [ "$(cat "$tmp/booted")" = "$f" ] && ok "a dead runner's lock is replaced (older pid-inside record)" || bad "dead lock"
@@ -41,10 +41,10 @@ mkdir "$tmp/s/run.lock"; sleep 30 & h=$!; printf 'pid=%s\n' "$h" >"$tmp/s/run.lo
 bash "$t" run 2>/dev/null; [ ! -e "$tmp/s/run.lock" ] && [ ! -e "$tmp/s/run.lock.owner" ] && ok "a dead runner's owner record is broken" || bad "dead owner record"
 s=$(date +%s); bash "$t" start; [ $(( $(date +%s) - s )) -lt 10 ] && ok "start returns at once" || bad "start blocks"
 # a boot that regenerated a tracked manifest (stale on master) must not wedge the next switch: settle puts HEAD's content back, staged or not
-git init -q "$tmp/w"; ( cd "$tmp/w" && git config user.email t@t && git config user.name t && echo old >deepquarry.dme && echo keep >other.txt && git add -A && git commit -qm w && git commit -q --allow-empty -m next )
-echo regenerated >"$tmp/w/deepquarry.dme"; ( cd "$tmp/w" && git add deepquarry.dme ); echo mine >"$tmp/w/other.txt"
+git init -q "$tmp/w"; ( cd "$tmp/w" && git config user.email t@t && git config user.name t && echo old >fluffstation.dme && echo keep >other.txt && git add -A && git commit -qm w && git commit -q --allow-empty -m next )
+echo regenerated >"$tmp/w/fluffstation.dme"; ( cd "$tmp/w" && git add fluffstation.dme ); echo mine >"$tmp/w/other.txt"
 bash "$t" settle "$tmp/w" >/dev/null
-if [ "$(cat "$tmp/w/deepquarry.dme")" = old ] && git -C "$tmp/w" diff --quiet HEAD -- deepquarry.dme && [ "$(cat "$tmp/w/other.txt")" = mine ] && git -C "$tmp/w" switch -q --detach HEAD~1 2>/dev/null; then ok "settle clears a regenerated manifest (and only it) so the switch goes through"; else bad "settle: $(git -C "$tmp/w" status --short)"; fi
+if [ "$(cat "$tmp/w/fluffstation.dme")" = old ] && git -C "$tmp/w" diff --quiet HEAD -- fluffstation.dme && [ "$(cat "$tmp/w/other.txt")" = mine ] && git -C "$tmp/w" switch -q --detach HEAD~1 2>/dev/null; then ok "settle clears a regenerated manifest (and only it) so the switch goes through"; else bad "settle: $(git -C "$tmp/w" status --short)"; fi
 # a file zero-filled at its recorded size and mtime is clean to git's stat cache: repair finds it by content and puts the index's bytes back
 git init -q "$tmp/z"; ( cd "$tmp/z" && git config user.email t@t && git config user.name t && mkdir -p 'd ir' && printf 'fn main() {}\n' >'d ir/a b.rs' && echo fine >ok.txt && git add -A && git commit -qm z )
 git -C "$tmp/z" update-index -q --refresh; m="$(stat -c %y "$tmp/z/d ir/a b.rs")"   # with its nanoseconds: git compares them, and a whole-second touch would differ from the recorded mtime

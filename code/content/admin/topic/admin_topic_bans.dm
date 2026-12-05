@@ -167,7 +167,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		return
 
 	// Job-Ban Panel opens a structured TGUI panel.
-	dq_open_jobban_panel(M)
+	open_jobban_panel(M)
 
 /// The job titles a jobban3 href value names: a department key, or one job title.
 /datum/admins/proc/jobban_job_list(selection)

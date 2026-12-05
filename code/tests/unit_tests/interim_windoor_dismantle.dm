@@ -1,6 +1,6 @@
 /// Real dismantling must preserve the installed configuration and electronics.
 /datum/unit_test/interim_windoor_dismantle
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/has_installed_board = TRUE
 
 /datum/unit_test/interim_windoor_dismantle/generated_electronics

@@ -40,7 +40,7 @@ REGISTRY_MEMBERSHIP(/obj/item/gps, REGISTRY_GPS)
 	if(istype(loc, /mob))
 		rel_set(src, nameof(holder), loc)
 		observe(holder_ref(), /datum/notice/movable_attempted_move, src, then(PROC_REF(on_holder_moved)))
-		dq_add_recursive_move(holder_ref())
+		add_recursive_move(holder_ref())
 
 	if(holder_ref() && tracking)
 		if(holder_ref().client)

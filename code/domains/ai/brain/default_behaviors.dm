@@ -9,11 +9,11 @@
 // Each default list is a single proc-local static — instantiated once on
 // first use, shared across every mob in the round whose stats match.
 
-DECLARE_SHARED_CACHE(dq_default_behavior, GLOBAL_PROC_REF(build_dq_default_behavior), SC_NEVER)
+DECLARE_SHARED_CACHE(default_behavior, GLOBAL_PROC_REF(build_default_behavior), SC_NEVER)
 
 /// Compose a default behavior list for the given mob. Returns a per-shape
 /// static list (cached by signature) so identical-shape mobs share storage.
-/proc/dq_default_behavior_list_for(mob/living/simple_mob/SM)
+/proc/default_behavior_list_for(mob/living/simple_mob/SM)
 	if(!istype(SM))
 		return null
 	// Compose a signature from the mob's combat shape.
@@ -22,10 +22,10 @@ DECLARE_SHARED_CACHE(dq_default_behavior, GLOBAL_PROC_REF(build_dq_default_behav
 	var/has_hands  = SM.has_hands
 	var/hostile    = SM.ai_attack_on_sight
 	var/sig = "[has_melee][has_ranged][has_hands][hostile]"
-	return CACHED_KEY(dq_default_behavior, sig, has_melee, has_ranged, has_hands, hostile)
+	return CACHED_KEY(default_behavior, sig, has_melee, has_ranged, has_hands, hostile)
 
 /// Builds the default behavior list for one combat-shape signature.
-/proc/build_dq_default_behavior(has_melee, has_ranged, has_hands, hostile)
+/proc/build_default_behavior(has_melee, has_ranged, has_hands, hostile)
 	var/list/L = list()
 	// Idle always.
 	L += /datum/ai_behavior/idle_wander

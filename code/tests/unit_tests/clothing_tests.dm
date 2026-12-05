@@ -75,9 +75,9 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 /datum/unit_test/all_clothing_shall_be_valid/proc/test_clothing(obj/item/clothing/C,obj/storage)
 	var/failed = FALSE
 
-	// Constraint parity (moved here from dq_constraint_parity/suit_storage so
+	// Constraint parity (moved here from constraint_parity/suit_storage so
 	// every clothing type is built once): no new suit storage.
-	if(dq_parity_gained_suit_storage(C))
+	if(parity_gained_suit_storage(C))
 		TEST_FAIL("[C.type] has suit storage now; it had none")
 
 	// Do not test base-types
@@ -116,7 +116,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 		// dressed on the human only (one equip instead of three). Vox/Teshari are
 		// dressed only when the item names them in an include list.
 		var/list/body_types = list(SPECIES_HUMAN)
-		var/list/fits = dq_fit_bodytypes(C)
+		var/list/fits = fit_bodytypes(C)
 		if(length(fits))
 			if(fits[1] == "exclude")
 				if(SPECIES_HUMAN in fits)

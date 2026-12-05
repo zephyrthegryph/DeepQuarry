@@ -2,10 +2,10 @@
 
 /// Single source of truth for the body-part flavor slots — shared between the static-data
 /// payload and the Topic-validation whitelist so the two can't drift apart.
-GLOBAL_LIST_INIT(dq_flavor_zones, list("general", "face", "body"))
+GLOBAL_LIST_INIT(flavor_zones, list("general", "face", "body"))
 
 /// The nine old zones as the three entries: a save's text moves into the entry named here, in this order. Several filled sources join under labels.
-GLOBAL_LIST_INIT(dq_flavor_zone_sources, list(
+GLOBAL_LIST_INIT(flavor_zone_sources, list(
 	"general" = list("general"),
 	"face" = list("face", "head", "eyes"),
 	"body" = list("body", "torso", "arms", "hands", "legs", "feet"),
@@ -13,9 +13,9 @@ GLOBAL_LIST_INIT(dq_flavor_zone_sources, list(
 
 /// A save's flavor texts as the three entries, nothing lost. One filled source moves as it is; several join as "Label: text" paragraphs.
 /// Text in an entry already in the new shape is untouched, so it is safe on every load.
-/proc/dq_migrate_flavor_zones(list/saved)
+/proc/migrate_flavor_zones(list/saved)
 	. = list()
-	var/list/sources = GLOB.dq_flavor_zone_sources
+	var/list/sources = GLOB.flavor_zone_sources
 	for(var/entry in sources)
 		var/list/filled = list()
 		for(var/zone in sources[entry])
@@ -60,7 +60,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 
 /datum/preference_editor/flavor/build_ui_static_data(datum/preferences/preferences)
 	return list(
-		"flavor_zones" = GLOB.dq_flavor_zones,
+		"flavor_zones" = GLOB.flavor_zones,
 		"robot_modules" = GLOB.robot_module_types,
 	)
 
@@ -68,7 +68,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 	// Whitelist zone against the static list — a forged Topic could otherwise write
 	// arbitrary assoc-list keys into the savefile.
 	var/zone = params["zone"]
-	if(!(zone in GLOB.dq_flavor_zones))
+	if(!(zone in GLOB.flavor_zones))
 		return PREF_UPDATE_REJECTED
 	var/text = strip_html_simple(params["text"])
 	if(istext(text) && length_char(text) > MAX_MESSAGE_LEN)
@@ -92,7 +92,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 	preferences.update_preference_by_type(/datum/preference/flavour_texts_robot, robot_flavor)
 	return PREF_UPDATE_ACCEPTED
 
-/// /datum/preference_editor/flavor's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/flavor's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/flavor/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

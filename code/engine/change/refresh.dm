@@ -10,7 +10,7 @@
 // everything, a tracked write on a type that declares its dependencies (derived.dm) marks only the
 // outputs that read the var. The drain runs each marked output at most once per entity per frame.
 //
-// A background sweep re-checks entities with derived procs on a per-tick budget, in debug and test builds only (DQ_LOOK_AUDIT): a debug build
+// A background sweep re-checks entities with derived procs on a per-tick budget, in debug and test builds only (LOOK_AUDIT): a debug build
 // corrects a missed mark within seconds and logs it, test builds fail the run and name the type and, when it can, the
 // likely undeclared read (REFRESH DRIFT). A production build runs no audit and repairs nothing, so a missed mark or first draw stays visible
 // as a stale look instead of being masked. In a test build the audit is always on: the strict staleness
@@ -419,7 +419,7 @@ GLOBAL_VAR_INIT(refresh_pushes_drained, 0)
 		try
 			refresh_one(D, 0, DEP_PUSH)
 		catch(var/exception/e)
-			dq_report_caught(e, "push of [D.type]")
+			report_caught_exception(e, "push of [D.type]")
 
 /// Timer fires whose owner's look was not re-run (refresh_dispatched(spare_draw)).
 GLOBAL_VAR_INIT(refresh_dispatched_draws_spared, 0)
@@ -607,7 +607,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 		if(sched)
 			sched.report_caught(e, "refresh of [D.type]: [e] ([e.file]:[e.line])")
 		else
-			dq_report_caught(e, "refresh of [D.type]")
+			report_caught_exception(e, "refresh of [D.type]")
 	km_ledger_leave(draw_ledger)
 	attr.note(KA_KIND_DRAW, KM_SYS_APPEARANCE, D.type, km_attr_reason(pending | fresh), TICK_USAGE_TO_MS(attr_start))
 
@@ -843,7 +843,7 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 		COOLDOWN_START(GLOB, refresh_look_log_next, 5 MINUTES)
 		log_world("REFRESH LOOKS: [refresh_look_stats_text()]")
 
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 /// TRUE when the audit may take a step now (and starts the wait for the next one).
 /proc/refresh_sweep_due()
 	if(!COOLDOWN_FINISHED(GLOB, refresh_sweep_next))
@@ -898,7 +898,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 /// Re-checks up to `budget` swept atoms: a derived result that differs from what is applied means a
 /// change was never marked. A debug build repairs it and logs REFRESH DRIFT; test builds report it and fail. Production has no audit.
 /proc/refresh_sweep_step(budget = 50)
-#if defined(DQ_LOOK_AUDIT) && !defined(BENCHMARK)
+#if defined(LOOK_AUDIT) && !defined(BENCHMARK)
 	// H3 / review 2 M3: test builds sweep everything strictly (drift fails the run). Production checks
 	// only atoms a player can see or has open, at a small budget; skipping a far atom costs a scan,
 	// not a check, so a full cycle over the near atoms takes seconds (a debug build outside the tests).
@@ -931,7 +931,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	refresh_look_log_step()
 #endif
 
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 /// Whether A's applied outputs still match what its derived procs give now. `check_draw` FALSE leaves the look to the caller (the strict staleness
 /// checker draws it dry and compares it itself, with the culprit var named).
 /proc/refresh_check_drift(atom/A, check_draw = TRUE)
@@ -1007,7 +1007,7 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 			try
 				call(holder, effect[1])(arglist(call_args))
 			catch(var/exception/e)
-				dq_report_caught(e, "look effect [effect[1]] of [holder.type]")
+				report_caught_exception(e, "look effect [effect[1]] of [holder.type]")
 
 /// Brings `A`'s subscriptions to other entities in line with what its draw reads now (`keys`: slots, null for none). The record is kept
 /// in the atom's engine state, which only an atom that has watched something (or kept a cooldown or a flash) owns.

@@ -1,4 +1,4 @@
-// DQ-migrated: size + voice + footstep scalar prefs.
+// migrated: size + voice + footstep scalar prefs.
 
 /datum/preference/numeric/human/size_multiplier
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

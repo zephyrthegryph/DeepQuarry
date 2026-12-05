@@ -4,7 +4,7 @@ Status: design, written from measurements (2026-10-30). Nothing below is impleme
 
 ## 1. Measurements
 
-Tool: `-params boot_phase_timers=1` (`code/engine/kernel/boot_phase.dm`; a server build takes it as `DQ_WORLD_PARAMS=boot_phase_timers=1`).
+Tool: `-params boot_phase_timers=1` (`code/engine/kernel/boot_phase.dm`; a server build takes it as `WORLD_PARAMS=boot_phase_timers=1`).
 It prints, per phase, the wall time summed over the map load, the calls, and the types that spent the most. Rows are inclusive and
 overlap. Each timed phase costs about 3 us itself (an empty step reads 3 to 4 us), so rows of a few us each are timer overhead.
 
@@ -112,11 +112,11 @@ Same tool, production Southern Cross, timers on (load-sensitive: compare rows).
 ### 4.1 Rule bindings (13 to 16 s, 21.6k bindings, 180 us each)
 
 New rows split `materialize: rule bindings`: `owner links and table` 5.2 to 6.0 s (two `rel_set`, 240 to 275 us per binding),
-`subscribe` 7.9 s (`node_of` 2.0 s over 15k, `dq_rx_when_threshold` 4.1 to 4.3 s over 15k, 270 to 285 us each), `baseline check` 1.4 s.
+`subscribe` 7.9 s (`node_of` 2.0 s over 15k, `rx_when_threshold` 4.1 to 4.3 s over 15k, 270 to 285 us each), `baseline check` 1.4 s.
 Windows are 5 s of it (6.7k, `/obj/structure/window/reinforced`), then firedoors 1.7 s and lights 1.2 s.
 No cheaper per-instance form exists without changing what a binding is: each threshold trigger creates a native node and a native watch
 per object. A design change would be one shared watch per (type, property, level) that fans out to its owners, or deferring thresholds
-the way heat rules already defer (`dq_rules_heat_deferred`) until the object's first touch. Neither is done here.
+the way heat rules already defer (`rules_heat_deferred`) until the object's first touch. Neither is done here.
 
 ### 4.2 `own_field_changed` full path on init
 
@@ -124,7 +124,7 @@ the way heat rules already defer (`dq_rules_heat_deferred`) until the object's f
 `stat_record.sum_cache` now keeps the total and row count of a SUM stat whose rows are all plain non-negative whole numbers below 2^24
 (exact in any order in a DM number, so it equals the recompute). `stat_row_set`, row add and row removal move it by the one row;
 every other in-place row writer drops it and the next recompute rebuilds it; a fractional, negative, override or computed row keeps
-the full sum. Parity tests: `dq_stat_sum_running_total_parity` (600 random steps), `_engages`, `_booted_map`.
+the full sum. Parity tests: `stat_sum_running_total_parity` (600 random steps), `_engages`, `_booted_map`.
 
 `ofc stat_relation_changed: power_area` is 8.3 s over 22k writes (375 us), almost all of it `stat_ct_update` (three channel entries per
 machine, 67k updates, `gate` 2.0 s, `release` 0.5 s) on pipes, firedoors and lights. `flooring` writes cost 100 us in `own_field_changed`

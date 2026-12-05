@@ -1,6 +1,6 @@
 /// Actual board insertion must honor removal refusal before creating a completed firedoor.
 /datum/unit_test/interim_firedoor_board_consumption
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/glass_case = FALSE
 
 /datum/unit_test/interim_firedoor_board_consumption/glass

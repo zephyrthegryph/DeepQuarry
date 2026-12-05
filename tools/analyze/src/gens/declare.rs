@@ -7,7 +7,7 @@
 //!
 //! * `declare_ids` -> `code/engine/_generated/ids.dm`: the ids a marker declares (`STAT_X`, `CAP_X`, `SRC_X`, `STAGE_G_N`, `GRAPH_X`) and
 //!   the capability-state ids `cap_keys` declares (`COVER_OPEN`). An id that a hand-written `#define` already gives is left alone. The file
-//!   is included early in `deepquarry.dme`, before anything that uses an id.
+//!   is included early in `fluffstation.dme`, before anything that uses an id.
 //! * `declare` -> `code/engine/_generated/declare.dm`: the constructor of each capability (`name(params)`, with the params the marker lists,
 //!   so DM checks a call's named arguments), the capability datum's param vars with their defaults, the registration rows the engine reads
 //!   at boot (capabilities, state keys, stages, sources, state graphs), the `accessor(holder)` of each state key, and each type's
@@ -484,7 +484,7 @@ impl Generator for Declare {
 
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let t0 = std::time::Instant::now();
-        let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
+        let tr = hostio::var_os("UI_TRACE").is_some();
         let lap = |what: &str| {
             if tr {
                 eprintln!("declare: {} at {:.1?}", what, t0.elapsed());
@@ -589,7 +589,7 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
 }
 
 /// Every type that declares a CAPABILITIES block, so a test can compile every block's table without waiting for an instance of the type
-/// to be made (dq_declare_every_block_compiles). Rows go into numbered part procs of at most 500 rows (DM's proc size limit).
+/// to be made (declare_every_block_compiles). Rows go into numbered part procs of at most 500 rows (DM's proc size limit).
 /// The op tags (TAG_X) some declaration gives an op with `tag(TAG_X)`, plus the ones the engine gives (TAG_UI, TAG_TOPIC). An `extend(TAG_X,
 /// ...)` of a tag no op carries reaches nothing: it is a generation error here, and table_resolves() (code/engine/declare/table.dm) reports it
 /// from `declared_op_tags()` when a table is built.

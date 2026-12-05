@@ -365,11 +365,11 @@ pub fn parse_findings(text: &str, kind: ParseKind) -> Vec<Finding> {
 }
 
 fn python() -> String {
-    if let Ok(p) = dq_hostio::var("PYTHON") {
+    if let Ok(p) = hostio::var("PYTHON") {
         return p;
     }
     for cand in ["python3", "python"] {
-        if dq_hostio::command(cand).arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
+        if hostio::command(cand).arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
             return cand.to_string();
         }
     }
@@ -383,16 +383,16 @@ struct Output {
 
 /// A legacy shell script (`check_grep.sh`). It runs under bash from the repo root, as a copy
 /// without `errexit` (the script aborts at its first hit otherwise, hiding every later check), with a
-/// UTF-8 locale (`grep -P` needs one). `DQ_BASH` names the bash to use (on Windows the first `bash`
+/// UTF-8 locale (`grep -P` needs one). `BASH_EXE` names the bash to use (on Windows the first `bash`
 /// that `Command` finds can be the WSL launcher).
 fn run_old_sh(root: &Path, args: &[&str]) -> Output {
     let src = std::fs::read_to_string(root.join(args[0])).unwrap_or_default();
     let patched = src.replace("set -euo pipefail", "set -uo pipefail");
     let name = Path::new(args[0]).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = std::env::temp_dir().join(format!("dq-analyze-old-{}-{}", std::process::id(), name));
+    let tmp = std::env::temp_dir().join(format!("analyze-old-{}-{}", std::process::id(), name));
     let _ = std::fs::write(&tmp, patched);
-    let bash = dq_hostio::var("DQ_BASH").unwrap_or_else(|_| "bash".to_string());
-    let out = dq_hostio::command(bash)
+    let bash = hostio::var("BASH_EXE").unwrap_or_else(|_| "bash".to_string());
+    let out = hostio::command(bash)
         .arg(tmp.to_string_lossy().replace('\\', "/"))
         .args(&args[1..])
         .current_dir(root)
@@ -411,7 +411,7 @@ fn run_old(root: &Path, args: &[&str]) -> Output {
     if args.first().map(|a| a.ends_with(".sh")).unwrap_or(false) {
         return run_old_sh(root, args);
     }
-    let out = dq_hostio::command(python())
+    let out = hostio::command(python())
         .args(args)
         .current_dir(root)
         .env("PYTHONIOENCODING", "utf-8")
@@ -730,7 +730,7 @@ pub fn check_fixtures(real_root: &Path, lint: &dyn Lint, spec: &Parity, bless: b
     if !fdir.exists() {
         return None;
     }
-    let tmp = std::env::temp_dir().join(format!("dq-analyze-fix-{}-{}", name.replace('/', "_"), std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("analyze-fix-{}-{}", name.replace('/', "_"), std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let staged = (|| -> std::io::Result<()> {
         copy_dir(&fdir, &tmp, &|p| p.file_name().map(|n| n == "expected.txt").unwrap_or(false))?;
@@ -743,8 +743,8 @@ pub fn check_fixtures(real_root: &Path, lint: &dyn Lint, spec: &Parity, bless: b
         if real_root.join("tools").join("TagMatcher").exists() {
             copy_dir(&real_root.join("tools").join("TagMatcher"), &tmp.join("tools").join("TagMatcher"), &|p| p.file_name().map(|n| n == "__pycache__").unwrap_or(false))?;
         }
-        if !tmp.join("deepquarry.dme").exists() {
-            std::fs::write(tmp.join("deepquarry.dme"), "")?;
+        if !tmp.join("fluffstation.dme").exists() {
+            std::fs::write(tmp.join("fluffstation.dme"), "")?;
         }
         Ok(())
     })();

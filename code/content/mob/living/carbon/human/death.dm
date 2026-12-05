@@ -1,7 +1,7 @@
 /mob/living/carbon/human/gib()
 	set_transforming(1) //Tells the gib system to NOT SEND MESSAGES FOR EVERYTHING when we gib.
 	// Organs and limbs the gib deletes go as one batched destroy (batch.dm).
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 
 	//Drop the NIF, they're expensive, why not recover them?
 	release_vore_contents(silent = TRUE)
@@ -41,7 +41,7 @@
 
 	..(species.gibbed_anim) // uses the default mob.dmi file for these, so we only need to specify the first argument
 	gibs(loc, dna, null, species.get_flesh_colour(src), species.get_blood_colour(src), body_k)
-	dq_destroy_collect_end()
+	destroy_collect_end()
 
 /mob/living/carbon/human/dust()
 	if(species)

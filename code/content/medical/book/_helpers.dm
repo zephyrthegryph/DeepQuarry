@@ -1,14 +1,14 @@
-// DQ Medical Reference — shared helper(s) that don't fit a single tab.
+// FluffStation Medical Reference — shared helper(s) that don't fit a single tab.
 //
-// _dq_condition_name() resolves a /datum/affliction
+// _condition_name() resolves a /datum/affliction
 // typepath to its display name by reading the prototype. Used from
 // multiple tab builders (conditions complications, causes produces,
 // surgeries treats) to render condition cross-links.
 
-/proc/_dq_condition_name(typepath)
+/proc/_condition_name(typepath)
 	if(!ispath(typepath, /datum/affliction))
 		return "[typepath]"
-	var/datum/affliction/proto = dq_proto(typepath)
+	var/datum/affliction/proto = proto_of(typepath)
 	return proto.name
 
 /datum/affliction
@@ -41,7 +41,7 @@
 
 /// Every catalogued /datum/affliction subtype. Built once. Abstract family
 /// bases (`abstract_type` == their own type) are skipped.
-/proc/build_dq_catalogued_affliction_types()
+/proc/build_catalogued_affliction_types()
 	var/list/types = list()
 	for(var/T in subtypesof(/datum/affliction))
 		var/datum/affliction/typed = T
@@ -49,15 +49,15 @@
 		// (engineered contagion strains) have constructors with side effects.
 		if(!initial(typed.catalogued))
 			continue
-		var/datum/affliction/proto = dq_proto(T)
+		var/datum/affliction/proto = proto_of(T)
 		if(proto.catalogued && proto.abstract_type != T)
 			types += T
 	return types
 
-GLOBAL_TABLE(dq_catalogued_affliction_types, GLOBAL_PROC_REF(build_dq_catalogued_affliction_types))
+GLOBAL_TABLE(catalogued_affliction_types, GLOBAL_PROC_REF(build_catalogued_affliction_types))
 
 /// One reading a drug masks on instruments (HIDE_* in code/defines/content/drug_profile.dm) in the book's words.
-GLOBAL_LIST_INIT(dq_hide_labels, list( \
+GLOBAL_LIST_INIT(hide_labels, list( \
 	HIDE_PAIN                = "the patient's pain level and every pain finding", \
 	HIDE_PAIN_LOCATION       = "where it hurts", \
 	HIDE_ORGAN_MILD          = "mild organ damage", \
@@ -69,5 +69,5 @@ GLOBAL_LIST_INIT(dq_hide_labels, list( \
 ))
 
 /// The label of a HIDE_* key.
-/proc/dq_hide_label(key)
-	return GLOB.dq_hide_labels[key] || "[key]"
+/proc/hide_label(key)
+	return GLOB.hide_labels[key] || "[key]"

@@ -7,7 +7,7 @@
 //                       A stage entry's "factors" replaces the table and is
 //                       applied at full value (the stage is the severity band).
 //   /datum/reagent      `factors`, value at the standard dose, scaled by the
-//                       dose curve (dq_chem_dose_scale). get_factors(L) may
+//                       dose curve (chem_dose_scale). get_factors(L) may
 //                       return another static table per species.
 //   /datum/body_effect  `factors` (per stack), or the application's own table
 //                       (set_body_effect_factors() sets it on the application's record), applied at full value.
@@ -230,7 +230,7 @@ GLOBAL_LIST_INIT(factor_vitals_stats, list(STAT_AIRWAY, STAT_RESP_DRIVE, STAT_LU
 		H.drop_r_hand()
 	var/motor = H.motor_control
 	if(motor < 1 && prob(min(FACTOR_MAX_DROP_CHANCE, (1 - motor) * 100)))
-		dq_drop_random_held(H)
+		drop_random_held(H)
 
 /// Does the body's tick have a factor effect to apply (a hand that can't hold, poor motor control)?
 /datum/body/proc/factor_effects_due()
@@ -303,7 +303,7 @@ CAPABILITIES(/datum/factor_source)
 	return severity / AFFLICTION_SEVERITY_TERMINAL
 
 /datum/reagent
-	/// Body factors at the standard dose (DQ_CHEM_STANDARD_DOSE), scaled by
+	/// Body factors at the standard dose (CHEM_STANDARD_DOSE), scaled by
 	/// the dose curve. stat id -> value.
 	var/alist/factors
 	/// Per-species replacements for `factors`: reagent tag (IS_*) -> table.
@@ -365,7 +365,7 @@ DECLARE_SHARED_CACHE(reagent_merged_species_factors, GLOBAL_PROC_REF(build_reage
 			return FALSE
 	return TRUE
 
-/proc/dq_reagent_acts_on(reagent_id, mob/living/L)
+/proc/reagent_acts_on(reagent_id, mob/living/L)
 	var/datum/reagent/R = SSchemistry.ready().chemical_reagents[reagent_id]
 	return R ? R.acts_on_body(L) : FALSE
 
@@ -405,8 +405,8 @@ DECLARE_SHARED_CACHE(reagent_merged_species_factors, GLOBAL_PROC_REF(build_reage
 /// The scale of special_table(part) at `volume`.
 /datum/reagent/proc/special_scale(part, volume)
 	if(part == REAGENT_PART_ALLERGY)
-		return allergen_factor * dq_chem_dose_scale(volume)
-	return dq_chem_dose_scale(volume)
+		return allergen_factor * chem_dose_scale(volume)
+	return chem_dose_scale(volume)
 
 /// Reagent tag (IS_*) the mob metabolises as, or null.
 /mob/living/proc/reagent_tag()
@@ -445,7 +445,7 @@ CAPABILITIES(/datum/reagent_dose)
 	return body?.reagent_volumes?[reagent_id] || 0
 
 /datum/reagent_dose/proc/dose_scale(datum/act/eval/A)
-	return dq_chem_dose_scale(volume())
+	return chem_dose_scale(volume())
 
 /// The reagent's own table, when it acts on this mob (B2: the same gates as on_mob_life).
 /datum/reagent_dose/proc/dose_table(datum/act/eval/A)

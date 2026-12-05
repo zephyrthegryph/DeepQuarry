@@ -11,27 +11,27 @@
 // Canonical accessors; structural readers (walls, girders, doors, fuel) go
 // through these so the storage can change without touching every site.
 
-/proc/dq_material_luminescence(datum/material/M)
+/proc/material_luminescence(datum/material/M)
 	return M ? M.trait(MT_LUMINESCENT) : 0
 
-/proc/dq_material_radioactivity(datum/material/M)
+/proc/material_radioactivity(datum/material/M)
 	return M ? M.trait(MT_RADIOACTIVE) : 0
 
-/proc/dq_material_toxicity(datum/material/M)
+/proc/material_toxicity(datum/material/M)
 	return M ? M.trait(MT_TOXIC) : 0
 
 // ---- Item application ------------------------------------------------------
 // Called from each material item's set_material once the material is assigned.
 // Configures the item's emissions (light now; rad/tox while carried).
 
-/datum/material/proc/dq_apply_material_behaviors(obj/item/I)
+/datum/material/proc/apply_material_behaviors(obj/item/I)
 	if(!I)
 		return
 	// Geometry-specific consumers can override thickness; ordinary fabricated
 	// items use a five-millimeter representative path through their material.
 	I.set_rad_insulation(radiation_transmission(5))
 	I.configure_material_behaviors(trait(MT_LUMINESCENT), trait(MT_RADIOACTIVE), trait(MT_TOXIC), icon_colour)
-	dq_apply_material_responses(I)
+	apply_material_responses(I)
 
 // ---- The emission behaviour ------------------------------------------------
 //. The magnitudes live on the item;

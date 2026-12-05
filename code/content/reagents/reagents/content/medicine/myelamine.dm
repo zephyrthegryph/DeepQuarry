@@ -37,7 +37,7 @@
 				continue
 			H.mend(TREAT_WOUND_PACKING, 1, O)
 			H.mend(TREAT_TISSUE_REPAIR, wound_heal * 3.5, O)
-			H.mend(TREAT_VESSEL_REPAIR, sweet_zone ? DQ_REAGENT_KNIT_AMOUNT : wound_heal, O)
+			H.mend(TREAT_VESSEL_REPAIR, sweet_zone ? REAGENT_KNIT_AMOUNT : wound_heal, O)
 
 /datum/reagent/myelamine/overdose(mob/living/carbon/M, alien, removed)
 	//Heals slightly faster at the cost of high toxins. Honestly you should never do this, but whatever.
@@ -46,4 +46,4 @@
 		var/mob/living/carbon/human/H = M
 		var/wound_heal = removed * repair_strength / 2
 		for(var/obj/item/organ/external/O as anything in H.damaged_limbs())
-			dq_reagent_close_wounds(O, wound_heal, bleeding = FALSE)
+			reagent_close_wounds(O, wound_heal, bleeding = FALSE)

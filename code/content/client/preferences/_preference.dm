@@ -428,18 +428,18 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 		// catalog and stay cached; species changes only drop loadout's entry,
 		// play_mode changes only drop robot_chassis's, etc. The next
 		// get_ui_static_data call rebuilds the missing entries inline.
-		var/list/affected_editors = GLOB.dq_editor_static_invalidators_by_key?[preference.savefile_key]
+		var/list/affected_editors = GLOB.editor_static_invalidators_by_key?[preference.savefile_key]
 		if(islist(affected_editors))
 			for(var/datum/preference_editor/editor as anything in affected_editors)
-				if(islist(dq_editor_static_cache))
-					dq_editor_static_cache -= editor.key
-				LAZYINITLIST(dq_editor_static_versions)
-				dq_editor_static_versions[editor.key] = (dq_editor_static_versions[editor.key] || 1) + 1
+				if(islist(editor_static_cache))
+					editor_static_cache -= editor.key
+				LAZYINITLIST(editor_static_versions)
+				editor_static_versions[editor.key] = (editor_static_versions[editor.key] || 1) + 1
 			// We dropped at least one entry; schedule a static_data push so
 			// the React side picks up the rebuild. Push is deferred so it
 			// runs out of update_preference's call stack and coalesces
 			// multiple invalidations in the same tick.
-			dq_schedule_static_push()
+			schedule_static_push()
 
 		// Fan out constraints triggered by this key.
 		// guard against constraint cycles. If A's `affects` overlaps B's `triggers` and
@@ -460,12 +460,12 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 		// The body thumbnails (None ears and wings, Normal and Digitigrade legs) are drawn in the body's gender and skin: rebuild them.
 		var/static/list/body_thumb_keys = list("gender" = TRUE, "skin_color" = TRUE, "palette_primary" = TRUE, "custom_base" = TRUE)
 		if(body_thumb_keys[preference.savefile_key])
-			dq_invalidate_category_cache()
-			dq_schedule_static_push()
+			invalidate_category_cache()
+			schedule_static_push()
 
 		if(preference.savefile_identifier == PREFERENCE_PLAYER)
 			preference.apply_to_client_updated(client(), read_preference(preference.type))
-		else if(constraint_cascade_depth == 0 && dq_preference_affects_preview(preference))
+		else if(constraint_cascade_depth == 0 && preference_affects_preview(preference))
 			// outermost call only. Constraint-triggered inner calls
 			// (species_resets_hair, etc.) skip the preview; one rebuild at the
 			// end captures the cumulative new state. update_preview_icon_lazy
@@ -479,7 +479,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 			if(isliving(playing))
 				preference.apply_pref_to(playing, read_preference(preference.type))
 	catch(var/exception/e)
-		dq_report_caught(e, "update_preference runtimed (key=[preference.savefile_key])")
+		report_caught_exception(e, "update_preference runtimed (key=[preference.savefile_key])")
 		// Undo only this frame's increment (nested frames each unwind their own), then
 		// clamp as a last-resort guard. The batch counter is decremented by
 		// end_update_batch below regardless.
@@ -487,7 +487,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 			constraint_cascade_depth -= 1
 			cascade_bumped = FALSE
 		if(constraint_cascade_depth < 0)
-			dq_report_caught(EXCEPTION("constraint_cascade_depth went negative ([constraint_cascade_depth]) after runtime in [preference.savefile_key]; clamping"), "update_preference")
+			report_caught_exception(EXCEPTION("constraint_cascade_depth went negative ([constraint_cascade_depth]) after runtime in [preference.savefile_key]; clamping"), "update_preference")
 			constraint_cascade_depth = 0
 
 	end_update_batch()
@@ -727,7 +727,7 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 	if(!linkable || !istext(value))
 		return null
 	var/slot = lowertext(value)
-	return dq_color_slot_type(slot) ? slot : null
+	return color_slot_type(slot) ? slot : null
 
 /datum/preference/color/resolve_read(value, datum/preferences/preferences)
 	return linkable ? preferences.resolve_color_link(value) : value

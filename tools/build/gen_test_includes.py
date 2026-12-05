@@ -5,7 +5,7 @@
     python3 tools/build/gen_test_includes.py --check    # exit 1 when either is not what the tree and the spec give
     python3 tools/build/gen_test_includes.py --selftest
 
-deepquarry.dme skips code/tests/** (tools/build/dme_spec.txt): the test tree is compiled last, behind `#if defined(UNIT_TESTS)`, from its
+fluffstation.dme skips code/tests/** (tools/build/dme_spec.txt): the test tree is compiled last, behind `#if defined(UNIT_TESTS)`, from its
 two aggregators. Their include lists are generated the same way the manifest is: every .dm file under code/tests is included, except the
 aggregators themselves and the `exclude` lines of the spec (tools/build/test_includes_spec.txt), each with its reason. A test file that is
 on disk is compiled; nothing has to remember to list it. gen_dme.py runs this whenever it runs (every build target that compiles or lints

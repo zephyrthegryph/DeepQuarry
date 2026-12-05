@@ -63,7 +63,7 @@ start from nothing.
 | Abilities (P5) | `code/datums/abilities/ability.dm` | behaviours granted through grants |
 | Compact interactions (I7) | `code/datums/interactions/` | archetype interaction tables (§6) |
 | Interaction requirements (P2 `REQ_*`) | interactions framework | the requirement library (§8) |
-| Mob life systems and hibernation | `code/modules/mob/living/life/scheduler.dm` (DQ Medical) | behaviours under the unified scheduler (§10); converged with DQ Medical |
+| Mob life systems and hibernation | `code/modules/mob/living/life/scheduler.dm` (FluffStation Medical) | behaviours under the unified scheduler (§10); converged with FluffStation Medical |
 | Reactor: timer wheel, wake lanes, `RateModel` | `verdigris/core/src/reactor.rs`, `rate.rs`, `code/__defines/reactor.dm` | the scheduler backend (§10) |
 | Rules engine (thresholds, hold, band) | `doc/rewrite/rules.md` | the DM-side watch evaluator (§11) |
 | Registries (L3) | `code/datums/registries.dm` | derived indexes over membership relations (§5) |
@@ -486,8 +486,8 @@ wake lanes, `RateModel` crossings) is its backend.
   `MOB_HIBERNATION_AUDIT`. In test builds, sleeping behaviours' requirements
   are periodically re-evaluated, and a mismatch fails the test. Missing
   dependencies surface immediately.
-- **DQ Medical's life systems** become behaviours under this scheduler. They
-  are co-designed with DQ Medical, who own mob Life.
+- **FluffStation Medical's life systems** become behaviours under this scheduler. They
+  are co-designed with FluffStation Medical, who own mob Life.
 - **No-polling policy.** Only genuinely continuous work ticks, and only its
   active set:
   - atmos, heat and fire in Rust;
@@ -931,7 +931,7 @@ In order of preference:
 | Boot cost of building archetypes | lazy, on first instantiation; cached |
 | Compile time grows with the type count | offset by flattening prefab trees; tracked in the bench |
 | Balance drift (Poisson and rates replacing per-tick `prob`) | same-mean continuous equivalents; differential tests against the old tick behaviour |
-| Two scheduler models (DQ Medical's life systems) | converge into one model with DQ Medical |
+| Two scheduler models (FluffStation Medical's life systems) | converge into one model with FluffStation Medical |
 
 ## 21. Plan
 
@@ -949,7 +949,7 @@ differential tests (old against new on the same inputs), not by inspection.
 | **F: dm-health** | default-non-null flip with baseline; builtin stubs; narrowing rules; strict modules; `internal`, `observable`, field `readonly`; contracts from declarations; every-path `..()`; dependency-completeness, task-guard and suspension-point rules; event typing; TS and schema generation; porting the `check_grep` access and syntax rules | parallel to A–E |
 | **G: Migration** (later) | domain by domain: prefabs onto declarations, overrides and `qdel` onto verbs, `process()` onto behaviours and rates, `do_after` onto tasks, signals onto events, UIs onto `/ui`. Ratchets on every counted pattern | A–F |
 
-**DQ Medical** reviews this design before code lands. They own mob Life, bodies,
+**FluffStation Medical** reviews this design before code lands. They own mob Life, bodies,
 organs, species and afflictions. Their life systems converge into behaviours
 and the scheduler (B/C), and their grant kinds (TRAIT, GENE) plug into A.
 

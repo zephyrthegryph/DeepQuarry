@@ -1,8 +1,8 @@
 /**
  * Renders every routable tgui interface (the same entries routes.tsx resolves: `./Name.tsx`, `./Name/index.tsx` and the
- * `./chompstation/` fallbacks) with empty data and, where one was captured, with real ui_data from the game
- * (`__fixtures__/ui_data.json`, written by the DM unit test `/datum/unit_test/dq_tgui_ui_data_fixtures`; regenerate with
- * `bash tools/dq_focused_test.sh /datum/unit_test/dq_tgui_ui_data_fixtures` and copy `data/tgui_fixtures/ui_data.json`
+ * `./fluffstation/` fallbacks) with empty data and, where one was captured, with real ui_data from the game
+ * (`__fixtures__/ui_data.json`, written by the DM unit test `/datum/unit_test/tgui_ui_data_fixtures`; regenerate with
+ * `bash tools/focused_test.sh /datum/unit_test/tgui_ui_data_fixtures` and copy `data/tgui_fixtures/ui_data.json`
  * here). A window fails when rendering throws, an error boundary trips, or anything is logged with console.error.
  */
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
@@ -22,10 +22,10 @@ const ROOT = import.meta.dir;
 const FIXTURES = join(ROOT, '__fixtures__', 'ui_data.json');
 const EXTS = ['tsx', 'jsx'];
 
-/** name -> module path, chompstation/ first, as routes.tsx searches. */
+/** name -> module path, fluffstation/ first, as routes.tsx searches. */
 function routableInterfaces(): Map<string, string> {
   const found = new Map<string, string>();
-  for (const sub of ['chompstation', '']) {
+  for (const sub of ['fluffstation', '']) {
     const dir = join(ROOT, sub);
     for (const entry of readdirSync(dir)) {
       if (entry.startsWith('__') || entry.includes('.test.')) continue;

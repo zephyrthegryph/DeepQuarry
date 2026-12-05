@@ -52,7 +52,7 @@ What holds across the runs:
   keyed by the number. If it must be text, lead with `handle_text(n)` (or the number's text) and put the constant after.
 - Time-slice long DM loops (a `job()` with a budget). A stall can only land inside work that is running, so a step that stays small
   cannot hold a tick for long.
-- Player-visible ids (`DQ-CE-<serial>`) are left as they are. Change one only if a bench shows it stalling, and then keep the display
+- Player-visible ids (`FS-CE-<serial>`) are left as they are. Change one only if a bench shows it stalling, and then keep the display
   string separate from the key.
 
 ## Open

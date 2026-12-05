@@ -12,8 +12,8 @@ Three tools parse the same ~5,800 `.dm` files separately, and a gate runs all th
 | Tool | Parser | Resident cost | Where it runs |
 |---|---|---|---|
 | `tools/analyze` | vendored SpacemanDMM `dreammaker` suite-1.11 (`tools/analyze/vendor/`) | about 3.3 GB | `check_ratchets.sh`, `build.sh gen`/`lint`, gates |
-| DreamChecker | SpacemanDMM `dreamchecker` 1.11 binary (`~/SpacemanDMM/dreamchecker.exe`), no incremental mode | whole-tree parse per run; OOM-crashes near 4 GB free | `tools/build/build.ts` (`runDreamChecker`, `-e deepquarry.dme`), `tools/dq_merge_gates.sh` (`DQ_DREAMCHECKER=1 DQ_DREAMCHECKER_AFTER=1 build.sh dm`) |
-| dmbc | its own frontend (`tools/dmb`, Salsa-style query store, `QUERY.md`) | about 4.5 GB per session daemon, capped at `DQ_DMBC_MAX_DAEMONS` | compile, `dmbc query` |
+| DreamChecker | SpacemanDMM `dreamchecker` 1.11 binary (`~/SpacemanDMM/dreamchecker.exe`), no incremental mode | whole-tree parse per run; OOM-crashes near 4 GB free | `tools/build/build.ts` (`runDreamChecker`, `-e fluffstation.dme`), `tools/merge_gates.sh` (`DREAMCHECKER_ENABLE=1 DREAMCHECKER_AFTER=1 build.sh dm`) |
+| dmbc | its own frontend (`tools/dmb`, Salsa-style query store, `QUERY.md`) | about 4.5 GB per session daemon, capped at `DMBC_MAX_DAEMONS` | compile, `dmbc query` |
 
 DreamChecker is the largest gate cost (626-1397 s per landing cycle). Memory is the binding
 constraint on this machine, so the goal is one parse and one resident process, not just fewer minutes.
@@ -63,12 +63,12 @@ Phase 1: DreamChecker inside analyze (this lane).
 - Vendor the `dreamchecker` crate at suite-1.11 commit 0290db5c (same pin as `vendor/README.md`)
   next to `dreammaker`; list changes in `vendor/README.md`.
 - `analyze check --dreamchecker`: run its checks on analyze's already-loaded `ObjectTree`, same
-  `SpacemanDMM.toml`, same output text and exit codes `build.ts`/`dq_merge_gates.sh` read.
+  `SpacemanDMM.toml`, same output text and exit codes `build.ts`/`merge_gates.sh` read.
 - Proof: diagnostics identical to the standalone binary on master and on 3 seeded-error trees (type
   error; unreachable code or proc-signature warning; pragma-controlled lint), as a test under
   `tools/analyze/tests`.
-- Switch `dq_merge_gates.sh`, the prechecker and `build.ts` to the combined run; standalone path
-  kept behind an env var (`DQ_DREAMCHECKER_STANDALONE=1`) for comparison. CI untouched.
+- Switch `merge_gates.sh`, the prechecker and `build.ts` to the combined run; standalone path
+  kept behind an env var (`DREAMCHECKER_STANDALONE=1`) for comparison. CI untouched.
 - Exit measure: wall, peak RSS, CPU, free RAM, combined vs separate.
 
 Phase 2: share the parse across processes. Put the analyze model behind a resident process (the
@@ -86,7 +86,7 @@ trees. Gate: diagnostics identical, RSS lower than the sum of today's separate p
 
 Phase 5: thin client. dmbc daemon serves `analyze check`/`gen`/DreamChecker requests; the analyze
 binary forwards over the existing daemon transport. Daemon count stays under
-`DQ_DMBC_MAX_DAEMONS`; nothing is killed by hand; CI unchanged.
+`DMBC_MAX_DAEMONS`; nothing is killed by hand; CI unchanged.
 
 Phases touching `tools/dmb` wait for `compiler/variant-switch` (answer tables, `query_db.rs`) and
 `compiler/macro-repack` (`region_memo`, `MacroExpansion`) to land; coordinate through the
@@ -112,7 +112,7 @@ parse; the end state removes the analyze process and one of two parses. Exact sa
 | Run | Wall s | Peak RSS | CPU s | Free RAM before |
 |---|---|---|---|---|
 | ratchets via analyze (cold cache, `analyze check`, dev-fast binary) | 40.8-53.2 | 3.5-3.7 GB | 359 (parallel) | 19-25 GB |
-| DreamChecker alone (`-e deepquarry.dme`, 0 diagnostics) | 385.6 | 1.05 GB | 380 (one thread) | 21.8 GB |
+| DreamChecker alone (`-e fluffstation.dme`, 0 diagnostics) | 385.6 | 1.05 GB | 380 (one thread) | 21.8 GB |
 | combined (phase 1) | MEASURE | MEASURE | MEASURE | MEASURE |
 
 ## 8. Risks
@@ -129,7 +129,7 @@ parse; the end state removes the analyze process and one of two parses. Exact sa
 ## 9. Measured: what the merge would share (2026-10-28, master 3db4c46d2f)
 
 Same tree, cold caches. The analyze numbers are a sampling heap profile (every allocation of 1 MiB or more, 1 in 64 of 4 KiB to
-1 MiB, 1 in 65,536 of smaller ones, attributed to the first dreammaker or dq_analyze frames) taken at the peak; dhat was too slow
+1 MiB, 1 in 65,536 of smaller ones, attributed to the first dreammaker or analyze_core frames) taken at the peak; dhat was too slow
 (two runs hit the 30 minute cap). The dmbc numbers are the allocation-sites probe after one game compile. Sampled figures are
 estimates, not exact bytes.
 
@@ -232,7 +232,7 @@ today's cold path: walk the tracked directories, compare `(size, mtime)` and fal
 `Tree` entries whose hash is unchanged, reload the rest, then let the existing per-file result cache, whole-tree memo (keyed by
 the combined hash) and the semantic record's footprint rules decide what to recompute. The resident process holds those caches in
 memory and still persists them to `data/analyze-cache/`, which remains the source of truth, so a restart or the standalone
-fallback sees the same state. A changed `deepquarry.dme`, `#define` file or `lint_scopes.toml` takes the same full-model path as
+fallback sees the same state. A changed `fluffstation.dme`, `#define` file or `lint_scopes.toml` takes the same full-model path as
 today. Any doubt is a miss. Expected steady state: the tree walk (tens of ms for ~5,800 files) plus the lints whose inputs
 changed, and the model parse only when the footprint rule demands it (about 8 s, kept resident afterwards).
 
@@ -246,7 +246,7 @@ exceed it runs standalone. A shed model is rebuilt on demand exactly as the cold
 standalone in its own process (current behaviour, current memory), so a gate is never blocked by another agent's long run.
 Connection refused, a handshake mismatch, a protocol error or a daemon that dies mid-request (the client sees the closed pipe)
 all end in a standalone rerun of the whole command, never a partial result; the dead daemon's namespace log says why.
-`DQ_ANALYZE_DAEMON=0` forces standalone; the default is on only after the parity gate below has a clean landing record.
+`ANALYZE_DAEMON=0` forces standalone; the default is on only after the parity gate below has a clean landing record.
 Nothing is killed by hand: retirement is the registry's retire file.
 
 **Proof, per sub-lane.** P2a: server, client, `check` only: for the whole ratchet set and for three one-file edits (body edit,

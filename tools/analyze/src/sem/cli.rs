@@ -153,14 +153,14 @@ fn gen_state_path() -> Option<std::path::PathBuf> {
     crate::incr::dir().map(|d| d.join("gen-state.bin"))
 }
 
-/// A digest of everything a generator reads: the content of every file in the tree, and `deepquarry.dme`.
+/// A digest of everything a generator reads: the content of every file in the tree, and `fluffstation.dme`.
 fn gen_input_key(tree: &crate::tree::Tree, root: &Path) -> u128 {
     let mut h = blake3::Hasher::new();
     for f in &tree.files {
         h.update(f.rel.as_bytes());
         h.update(&f.hash.to_le_bytes());
     }
-    h.update(&std::fs::read(root.join("deepquarry.dme")).unwrap_or_default());
+    h.update(&std::fs::read(root.join("fluffstation.dme")).unwrap_or_default());
     hash_scope_inputs(&mut h, root);
     u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
 }
@@ -175,7 +175,7 @@ fn hash_scope_inputs(h: &mut blake3::Hasher, root: &Path) {
 }
 
 /// Like [`gen_input_key`] but blind to the generated files themselves, so it is the same before and after they are written: the key of
-/// the shared store (`DQ_GEN_STORE`).
+/// the shared store (`GEN_STORE`).
 fn gen_store_key(tree: &crate::tree::Tree, root: &Path) -> u128 {
     let mut h = blake3::Hasher::new();
     h.update(engine_stamp().as_bytes());
@@ -186,26 +186,26 @@ fn gen_store_key(tree: &crate::tree::Tree, root: &Path) -> u128 {
         h.update(f.rel.as_bytes());
         h.update(&f.hash.to_le_bytes());
     }
-    h.update(&std::fs::read(root.join("deepquarry.dme")).unwrap_or_default());
+    h.update(&std::fs::read(root.join("fluffstation.dme")).unwrap_or_default());
     hash_scope_inputs(&mut h, root);
     u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
 }
 
 /// The shared store of generated outputs, keyed by the content of everything the generators read: a worktree that meets inputs another
 /// worktree already generated (a new worktree of the same commit, a merge of one lane whose lane-ready run generated the same tree)
-/// copies the files instead of generating them. `DQ_GEN_STORE` moves it (default E:/dq-cache/gen-store on Windows when E: exists, else
-/// ~/.cache/dq/gen-store; `off` disables it). An entry is a directory of the generated files by repo-relative path and a `manifest` of
+/// copies the files instead of generating them. `GEN_STORE` moves it (default E:/fluff-cache/gen-store on Windows when E: exists, else
+/// ~/.cache/fluff/gen-store; `off` disables it). An entry is a directory of the generated files by repo-relative path and a `manifest` of
 /// their digests, written under a temporary name and renamed into place; the newest `GEN_STORE_KEEP` entries are kept.
 fn gen_store_dir() -> Option<std::path::PathBuf> {
-    match dq_hostio::var("DQ_GEN_STORE") {
+    match hostio::var("GEN_STORE") {
         Ok(v) if v == "off" || v == "0" => return None,
         Ok(v) if !v.is_empty() => return Some(std::path::PathBuf::from(v)),
         _ => {}
     }
     if cfg!(windows) && Path::new("E:/").exists() {
-        return Some(std::path::PathBuf::from("E:/dq-cache/gen-store"));
+        return Some(std::path::PathBuf::from("E:/fluff-cache/gen-store"));
     }
-    dq_hostio::var_os("HOME").or_else(|| dq_hostio::var_os("USERPROFILE")).map(|h| std::path::PathBuf::from(h).join(".cache").join("dq").join("gen-store"))
+    hostio::var_os("HOME").or_else(|| hostio::var_os("USERPROFILE")).map(|h| std::path::PathBuf::from(h).join(".cache").join("fluff").join("gen-store"))
 }
 
 const GEN_STORE_KEEP: usize = 40;
@@ -322,7 +322,7 @@ fn gen_timing_line(started: std::time::Instant, passes: usize, models: &[String]
 }
 
 fn engine_stamp() -> String {
-    // A model from dmbc's front end (`DQ_ANALYZE_PARSE=dmbc`) is its own engine: its outputs are neither the memo nor the shared store's.
+    // A model from dmbc's front end (`ANALYZE_PARSE=dmbc`) is its own engine: its outputs are neither the memo nor the shared store's.
     let parse = if crate::sem::provided_parse_selected() { "|parse=dmbc" } else { "" };
     format!("gen-v1|{}{}", crate::cache::ENGINE_HASH, parse)
 }
@@ -419,7 +419,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     super::set_bootstrap_stubs(stubs);
     let check = args.iter().any(|a| a == "--check");
     let names: Vec<String> = args.iter().filter(|a| !a.starts_with("--")).cloned().collect();
-    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
+    let trace = hostio::var("ANALYZE_TRACE").is_ok();
     let mut written: Vec<std::path::PathBuf> = Vec::new();
     let mut results = Vec::new();
     let mut last_tree: Option<Engine> = None;
@@ -488,7 +488,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
         }
         // Stage 1 renders beside stage 0 on the same tree when this pass would run it next: it is committed only if stage 0 wrote
         // nothing (the tree it read is then the tree a serial pass would hand it), else dropped and rendered again on the reloaded tree.
-        let speculate = stage1_results.is_none() && dq_hostio::var("DQ_GEN_SERIAL").is_err();
+        let speculate = stage1_results.is_none() && hostio::var("GEN_SERIAL").is_err();
         let (r0, spec1) = std::thread::scope(|s| {
             let spec = speculate.then(|| {
                 std::thread::Builder::new()
@@ -538,7 +538,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
         if trace {
             let names: Vec<String> = wrote1.iter().map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
             eprintln!("analyze: gen pass {}: stage 1 wrote {} file(s) ({}); checking that stage 0 is still fresh", pass + 1, wrote1.len(), names.join(", "));
-            if let Some(dir) = dq_hostio::var_os("DQ_GEN_PASS_DUMP") {
+            if let Some(dir) = hostio::var_os("GEN_PASS_DUMP") {
                 // Debugging a pass loop: each pass's stage 1 files, as written.
                 let dir = std::path::PathBuf::from(dir).join(format!("pass{}", pass + 1));
                 let _ = std::fs::create_dir_all(&dir);
@@ -598,9 +598,9 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
         }
     }
     // A one-shot process ends right after this: freeing the model and every memo of the tree one allocation at a time takes seconds,
-    // and the OS reclaims it at once. A host drops it (`dq_hostio::discard`): forgotten there, the tree and its hold on the
+    // and the OS reclaims it at once. A host drops it (`hostio::discard`): forgotten there, the tree and its hold on the
     // model stayed for the life of the daemon, once per request.
-    dq_hostio::discard(last_tree);
+    hostio::discard(last_tree);
     println!("{}", gen_timing_line(gen_started, passes, &super::model_store::take_log()));
     if unstable {
         ExitCode::from(3)

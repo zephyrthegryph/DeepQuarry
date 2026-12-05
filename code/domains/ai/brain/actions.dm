@@ -125,7 +125,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	rel_clear(src, nameof(waiting_op))
 	trace("waited op [result?.key] ended: outcome [result?.outcome]")
 	if(active_behavior_type)
-		stop_active(result?.outcome == ACT_COMMITTED ? DQ_BEHAVIOR_STOP_COMPLETED : DQ_BEHAVIOR_STOP_FAILED)
+		stop_active(result?.outcome == ACT_COMMITTED ? BEHAVIOR_STOP_COMPLETED : BEHAVIOR_STOP_FAILED)
 
 /// The tactic ended (or was replaced) while its op waited: the op is cancelled with it.
 /datum/ai_brain/proc/cancel_waiting_op()

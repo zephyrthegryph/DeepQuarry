@@ -395,7 +395,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory/hair/taj/bunsmall
 	icon_add = 'icons/mob/human_face.dmi'
 
-/datum/sprite_accessory/hair/taj/chomp
+/datum/sprite_accessory/hair/taj/fluff
 	name = "Tajaran Ch. Ears"
 	icon_add = 'icons/mob/human_face.dmi'
 	icon_state = "ears_plain"
@@ -463,7 +463,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory/hair/teshari/_longway
 	icon_add = 'icons/mob/human_face.dmi'
 
-/datum/sprite_accessory/hair/teshari/chomp
+/datum/sprite_accessory/hair/teshari/fluff
 	name = "Teshari Ch. Default"
 	icon_add = 'icons/mob/human_face.dmi'
 	icon_state = "teshari_default"
@@ -531,7 +531,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	icon_state = "teshari_soap"
 
 //screll hair override
-/datum/sprite_accessory/hair/skr/chomp
+/datum/sprite_accessory/hair/skr/fluff
 	name = "Tentacles Ch., Average"
 	icon_state = "skrell_short"
 	name = "Tentacles, Average"
@@ -594,7 +594,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	icon_state = "skrell_split"
 
 //una hair override with shading
-/datum/sprite_accessory/hair/una/Chomp
+/datum/sprite_accessory/hair/una/Fluff
 	name = "Long Unathi Spines Ch."
 	icon_state = "soghun_longspines"
 	icon = 'icons/mob/hair_unathi.dmi'

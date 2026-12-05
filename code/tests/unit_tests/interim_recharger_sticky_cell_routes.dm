@@ -1,6 +1,6 @@
 /// Both real recharger insertion ops must respect a held cell's release refusal, then adopt and return that same cell once the restriction is removed.
 /datum/unit_test/interim_recharger_sticky_cell_routes
-	parent_type = /datum/unit_test/dq_p2_chargers
+	parent_type = /datum/unit_test/p2_chargers
 
 /datum/unit_test/interim_recharger_sticky_cell_routes/run_gate()
 	var/turf/T = run_loc_floor_bottom_left
@@ -9,7 +9,7 @@
 	for(var/route in list("item", "drag"))
 		var/obj/machinery/recharger/charger = p2c_recharger(/obj/machinery/recharger, T)
 		var/obj/item/cell/cell = allocate(/obj/item/cell, T)
-		dq_machine_clear(charger)
+		machine_clear(charger)
 		TEST_ASSERT(charger.powered(), "the actual recharger fixture has power for [route] insertion")
 		TEST_ASSERT(user.put_in_active_hand(cell), "the actual actor holds the cell for [route] insertion")
 		var/charge_before = cell.charge

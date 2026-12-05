@@ -385,7 +385,7 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 						hook_change_eval(E, H)
 				catch(var/exception/fault)
 					// A throwing condition or value read must not abort the drain and strand the rest of the batch.
-					dq_report_caught(fault, "on_change drain of [E.type]")
+					report_caught_exception(fault, "on_change drain of [E.type]")
 					act_unwind(depth, chain_len, "on_change drain", fault)
 				km_ledger_leave(hook_ledger)
 				KM_SLOW_INNER(hook_started, "on_change [E.type] [H.entry ? copytext(H.entry.sig, 1, 100) : H.type]")
@@ -500,7 +500,7 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	try
 		hook_run_parts(H, A, H.entry.children)
 	catch(var/exception/e)
-		dq_report_caught(e, "on_change hook on [E.type]")
+		report_caught_exception(e, "on_change hook on [E.type]")
 	GLOB.act_depth = depth
 	GLOB.act_chain.len--
 	A.release()

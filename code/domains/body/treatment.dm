@@ -9,7 +9,7 @@
 //
 // Per tick, a patient's level in each tag is:
 //   sum over sources of (potency * dose_scale * interference_modifier)
-// capped at DQ_CHEM_DOSE_CAP. The body builds these levels ONCE per tick
+// capped at CHEM_DOSE_CAP. The body builds these levels ONCE per tick
 // (body.treatment_levels(), rebuilt only when reagents change) along with
 // natural regeneration (TREAT_REGENERATION). A condition then drops by
 //   sum over its treated_by tags of (rate * level[tag])
@@ -38,7 +38,7 @@
 // --- Registry -----------------------------------------------------------
 
 /// Display names for the book. Order here is the order the book lists them.
-GLOBAL_LIST_INIT(dq_treatment_tag_names, list( \
+GLOBAL_LIST_INIT(treatment_tag_names, list( \
 	TREAT_HEMOSTATIC       = "Hemostatic", \
 	TREAT_TISSUE_REPAIR    = "Tissue repair", \
 	TREAT_BONE_REPAIR      = "Bone repair", \
@@ -92,8 +92,8 @@ GLOBAL_LIST_INIT(dq_treatment_tag_names, list( \
 	TREAT_SOULMEND         = "Soul mending", \
 ))
 
-/proc/dq_treatment_tag_name(tag)
-	return GLOB.dq_treatment_tag_names[tag] || tag
+/proc/treatment_tag_name(tag)
+	return GLOB.treatment_tag_names[tag] || tag
 
 /// Mechanisms delivered by tools, kits, machines or procedures rather than
 /// (only) by reagents — a cure path the reagent tables can't see.
@@ -135,7 +135,7 @@ GLOBAL_LIST_INIT(dq_treatment_tag_names, list( \
 
 /// reagent ID -> treatment_tags, built once from the chemistry prototypes.
 /// Only reagents that carry tags appear.
-/proc/build_dq_reagent_tag_table()
+/proc/build_reagent_tag_table()
 	var/list/table = list()
 	// Tags are NOT inherited: a subtype (slime fixers…)
 	// only treats if it declares its own, different profile. DM
@@ -151,15 +151,15 @@ GLOBAL_LIST_INIT(dq_treatment_tag_names, list( \
 			continue
 		var/parent = R.parent_type
 		if(ispath(parent, /datum/reagent) && parent != /datum/reagent)
-			var/list/parent_tags = (parent in tags_by_type) ? tags_by_type[parent] : dq_proto_reagent_tags(parent)
-			if(dq_same_tag_profile(parent_tags, R.treatment_tags))
+			var/list/parent_tags = (parent in tags_by_type) ? tags_by_type[parent] : proto_reagent_tags(parent)
+			if(same_tag_profile(parent_tags, R.treatment_tags))
 				continue
 		table[id] = R.treatment_tags
 	return table
 
-GLOBAL_TABLE(dq_reagent_tag_table, GLOBAL_PROC_REF(build_dq_reagent_tag_table))
+GLOBAL_TABLE(reagent_tag_table, GLOBAL_PROC_REF(build_reagent_tag_table))
 
-/proc/dq_same_tag_profile(list/a, list/b)
+/proc/same_tag_profile(list/a, list/b)
 	if(length(a) != length(b))
 		return FALSE
 	for(var/tag in a)
@@ -171,7 +171,7 @@ GLOBAL_TABLE(dq_reagent_tag_table, GLOBAL_PROC_REF(build_dq_reagent_tag_table))
 /// (abstract intermediates). Instantiated once per type.
 DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tags), SC_NEVER)
 
-/proc/dq_proto_reagent_tags(reagent_type)
+/proc/proto_reagent_tags(reagent_type)
 	return CACHED(proto_reagent_tags, reagent_type)
 
 /proc/build_proto_reagent_tags(reagent_type)
@@ -188,7 +188,7 @@ DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tag
 	var/list/out = cured_by ? cured_by.Copy() : list()
 	if(!treated_by)
 		return out
-	var/list/table = GLOBAL_TABLE_GET(dq_reagent_tag_table)
+	var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
 	for(var/id in table)
 		var/list/tags = table[id]
 		var/rate = 0
@@ -203,7 +203,7 @@ DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tag
 	var/list/out = worsened_by ? worsened_by.Copy() : list()
 	if(!worsened_by_tags)
 		return out
-	var/list/table = GLOBAL_TABLE_GET(dq_reagent_tag_table)
+	var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
 	for(var/id in table)
 		var/list/tags = table[id]
 		var/rate = 0

@@ -54,7 +54,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/sakimm, get_ai_target_selectors, li
 // ---------------------------------------------------------------------------
 
 /// Shared loot table — the item types a sakimm covets.
-GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
+GLOBAL_LIST_INIT(sakimm_loot_types, list(
 		/obj/item/coin,
 		/obj/item/gun,
 		/obj/item/fossil,
@@ -71,11 +71,11 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 
 /// Find the nearest covetable, unanchored, unowned item outside the sakimm's
 /// hoard radius. Returns null if the sakimm already holds something.
-/proc/dq_sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7)
+/proc/sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7)
 	if(!istype(S) || S.get_active_hand())
 		return null
 	var/turf/home = S.ai_brain?.home_turf()
-	var/list/loot_types = GLOB.dq_sakimm_loot_types
+	var/list/loot_types = GLOB.sakimm_loot_types
 	var/obj/item/best = null
 	var/best_dist = INFINITY
 	for(var/obj/item/I in view(range, S))
@@ -95,7 +95,7 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 
 /datum/target_selector/sakimm_loot/select(datum/ai_brain/brain, list/candidates)
 	// Living threats always take priority — defend yourself first.
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	var/threat = closest_selector.select(brain, candidates)
 	if(threat)
 		return threat
@@ -108,8 +108,8 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 
 /datum/ai_behavior/sakimm_steal_item
 	name = "steal shiny"
-	priority_class = DQ_BEHAVIOR_PRIORITY_IDLE
-	target_kind = DQ_TARGET_ITEM
+	priority_class = BEHAVIOR_PRIORITY_IDLE
+	target_kind = TARGET_ITEM
 	no_threat_required = TRUE
 
 /datum/ai_behavior/sakimm_steal_item/applicable_to(mob/living/owner)
@@ -126,25 +126,25 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 	// loot over time without thrashing.
 	if(!prob(35))
 		return null
-	var/obj/item/loot = dq_sakimm_find_loot(S, brain.vision_range)
+	var/obj/item/loot = sakimm_find_loot(S, brain.vision_range)
 	if(!loot)
 		return null
-	return DQAI_RESULT(6, loot)
+	return AI_RESULT(6, loot)
 
 /datum/ai_behavior/sakimm_steal_item/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
 	if(!istype(S) || QDELETED(target) || S.get_active_hand())
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	var/obj/item/loot = target
 	if(loot.anchored)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(S.Adjacent(loot))
 		S.set_use_stance(I_HELP)
 		loot.attack_hand(S)
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	if(!brain.smart_step_toward(loot))
 		brain.act_step(loot)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 // ---------------------------------------------------------------------------
 // Smart melee — intent selection + opportunistic loot-grab + dodge dance.
@@ -153,8 +153,8 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 
 /datum/ai_behavior/sakimm_smart_melee
 	name = "sakimm scuffle"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 0
 	max_range = 1
 
@@ -168,12 +168,12 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 		return null
 	if(!S.checkClickCooldown())
 		return null
-	return DQAI_RESULT(42, threat)
+	return AI_RESULT(42, threat)
 
 /datum/ai_behavior/sakimm_smart_melee/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
 	if(!istype(S) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/L = target
 	// pre_melee_attack: drop any held loot to fight bare-pawed.
 	if(S.get_active_hand())
@@ -193,7 +193,7 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 					if(S.Adjacent(IT))
 						S.set_use_stance(I_HELP)
 						IT.attack_hand(S)
-					return DQ_BEHAVIOR_DONE
+					return BEHAVIOR_DONE
 			S.set_use_stance(I_HURT)
 		else
 			S.set_use_stance(I_DISARM)
@@ -207,7 +207,7 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 	if(sidestep && !sidestep.density)
 		S.IMove(sidestep)
 	S.face_atom(L)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Hoard tick — wear hats, manage greed/hoard state, drop loot at home. Mirrors
@@ -217,8 +217,8 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 
 /datum/ai_behavior/sakimm_hoard_tick
 	name = "manage hoard"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 	cooldown = 4 SECONDS
 
@@ -229,12 +229,12 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
 	if(!istype(S))
 		return null
-	return DQAI_RESULT(1, S)
+	return AI_RESULT(1, S)
 
 /datum/ai_behavior/sakimm_hoard_tick/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
 	if(!istype(S))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/obj/item/held = S.get_active_hand()
 	// Wear a held hat.
 	if(held && istype(held, /obj/item/clothing/head) && !S.hat)
@@ -253,4 +253,4 @@ GLOBAL_LIST_INIT(dq_sakimm_loot_types, list(
 		// Empty-handed: loosen leash and let it roam for new loot.
 		brain.max_home_distance = initial(brain.max_home_distance)
 		brain.returns_home = FALSE
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

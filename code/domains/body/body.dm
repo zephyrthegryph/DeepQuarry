@@ -223,7 +223,7 @@
 	RETURN_TYPE(/datum/affliction)
 	if(!ispath(affliction_type, /datum/affliction))
 		return null
-	var/datum/affliction/proto = dq_proto(affliction_type)
+	var/datum/affliction/proto = proto_of(affliction_type)
 	// C9: a whole-body condition exists once, wherever its causes put it.
 	var/list/same_type = afflictions_of_type(affliction_type)
 	var/datum/affliction/A = proto.systemic_singleton ? (length(same_type) ? same_type[1] : null) : find_affliction(affliction_type, location)
@@ -361,14 +361,14 @@
 
 	if(reagent_volumes)
 		var/strength = chem_heal_strength()
-		var/list/table = GLOBAL_TABLE_GET(dq_reagent_tag_table)
+		var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
 		for(var/reagent_id in reagent_volumes)
 			var/list/tags = table[reagent_id]
 			if(!tags)
 				continue
-			if(!dq_reagent_acts_on(reagent_id, owner))
+			if(!reagent_acts_on(reagent_id, owner))
 				continue
-			var/scale = dq_chem_dose_scale(reagent_volumes[reagent_id])
+			var/scale = chem_dose_scale(reagent_volumes[reagent_id])
 			if(scale <= 0)
 				continue
 			var/interference = reagent_interference?[reagent_id]
@@ -377,7 +377,7 @@
 			scale *= strength
 			for(var/tag in tags)
 				LAZYINITLIST(treatment_snapshot)
-				set_treatment_snapshot_at(tag, min(treatment_snapshot[tag] + tags[tag] * scale, DQ_CHEM_DOSE_CAP))
+				set_treatment_snapshot_at(tag, min(treatment_snapshot[tag] + tags[tag] * scale, CHEM_DOSE_CAP))
 
 	// Regeneration is patched in on read (refresh_regeneration()); force a re-read.
 	regeneration_read_at = null

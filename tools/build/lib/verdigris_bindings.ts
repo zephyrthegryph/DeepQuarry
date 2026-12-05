@@ -24,8 +24,8 @@ export const COMPONENT_SCHEMAS_DM = 'code/__defines/verdigris/_component_schemas
 /** Object-model schema output (COMPONENT_SCHEMAS_DM, idempotent vg_bind). Off by
  * default: it needs /datum/object_model/rust_component, om_emit() event datums and
  * a vg_entity_component_kind() bind, none of which exist in the current tree.
- * Set DQ_VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */
-const OBJECT_MODEL_SCHEMAS = process.env.DQ_VG_OBJECT_MODEL_SCHEMAS === '1';
+ * Set VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */
+const OBJECT_MODEL_SCHEMAS = process.env.VG_OBJECT_MODEL_SCHEMAS === '1';
 export const ABI_RS = 'verdigris/ffi/src/abi.rs';
 const SCAN_ROOTS = [
   'verdigris/core',

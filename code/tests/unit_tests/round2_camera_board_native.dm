@@ -1,6 +1,6 @@
 /// Real native card/tool/emag inputs configure only the original eligible board.
 /datum/unit_test/round2_camera_board_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_camera_board_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -1290,7 +1290,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	dat += span_bold("Current active belly:") + " [vore_selected_of(src) ? vore_selected_of(src).get_belly_name(TRUE) : "None"]<br>"
 	dat += span_bold("Belly rub target:") + " [vore_prefs.belly_rub_target ? vore_prefs.belly_rub_target : (vore_selected_of(src) ? vore_selected_of(src).get_belly_name(TRUE) : "None")]<br>"
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Vore Prefs: [src]", dat, src)
+	admin_report_html(user, "Vore Prefs: [src]", dat, src)
 
 // Full screen belly overlays!
 /atom/movable/screen/fullscreen/belly

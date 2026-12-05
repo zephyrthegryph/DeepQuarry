@@ -8,11 +8,11 @@
  *
  * What is prewarmed is the variant someone compiled last (the tail of the compile-stats every compile appends to, the one-shot
  * compiles of focused runs and post-push checks included), because two retained sessions are about 10 GB each and the machine keeps
- * a reserve free. Prewarm is skipped, and `current` moves at once as before, when it is switched off (`DQ_DMBC_PREWARM=0`), nothing
+ * a reserve free. Prewarm is skipped, and `current` moves at once as before, when it is switched off (`DMBC_PREWARM=0`), nothing
  * was compiled lately, the machine lacks the memory for a second session next to the old daemon's, or another process is already
  * prewarming.
  *
- * Daemon-less callers (`DQ_NATIVE_NO_DAEMON=1`: every focused run and post-push check, which is where most compiler publishes
+ * Daemon-less callers (`NATIVE_NO_DAEMON=1`: every focused run and post-push check, which is where most compiler publishes
  * happen) prewarm too, with a one-shot compile: no session is left, but everything a one-shot compile reuses is keyed by the
  * compiler image (lowering, expansion and map memos, the stored patch base, directive plan and tree), so without it every lane's
  * next compile after a publish relowered the whole program (tools/dmb/doc/retained_frontend.md, "Why builds are slow").
@@ -31,13 +31,13 @@ const RECENT_MS = 6 * 3600 * 1000;
 const NEED_BYTES = (8 + 12) * 1_000_000_000;
 
 export function prewarmEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.DQ_DMBC_PREWARM ?? '1') !== '0';
+  return (env.DMBC_PREWARM ?? '1') !== '0';
 }
 
 export function daemonStateDir(env: NodeJS.ProcessEnv = process.env): string {
   if (env.DMB_DAEMON_DIR) return env.DMB_DAEMON_DIR;
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-daemon';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-daemon');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-daemon';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-daemon');
 }
 
 /**
@@ -70,8 +70,8 @@ export function lastVariant(stateDir: string = daemonStateDir(), now: number = D
       if (now - record.at_ms > RECENT_MS) return null;
       const origin = record.origin;
       if (origin && (origin.namespace || origin.provenance === 'development')) continue;
-      if (/^deepquarry\.test\.dme$/i.test(record.variant)) return 'test';
-      if (/^deepquarry\.dme$/i.test(record.variant)) return 'production';
+      if (/^fluffstation\.test\.dme$/i.test(record.variant)) return 'test';
+      if (/^fluffstation\.dme$/i.test(record.variant)) return 'production';
     } catch {
       // a torn first line of the window
     }
@@ -79,9 +79,9 @@ export function lastVariant(stateDir: string = daemonStateDir(), now: number = D
   return null;
 }
 
-/** `DQ_DMBC_PREWARM_NEED_GB` overrides the free memory required (default 8 GB reserve + 12 GB for a cold session). */
+/** `DMBC_PREWARM_NEED_GB` overrides the free memory required (default 8 GB reserve + 12 GB for a cold session). */
 export function prewarmNeedBytes(env: NodeJS.ProcessEnv = process.env): number {
-  const gb = Number(env.DQ_DMBC_PREWARM_NEED_GB);
+  const gb = Number(env.DMBC_PREWARM_NEED_GB);
   return Number.isFinite(gb) && gb > 0 ? gb * 1_000_000_000 : NEED_BYTES;
 }
 
@@ -119,11 +119,11 @@ export type PrewarmDecision = { variant: PrewarmVariant; release: () => void } |
 
 /** Decide whether to prewarm now and, if so, take the lock. */
 export function planPrewarm(binDir: string, env: NodeJS.ProcessEnv = process.env): PrewarmDecision {
-  if (!prewarmEnabled(env)) return { skipped: 'DQ_DMBC_PREWARM=0' };
-  // A daemon-less caller prewarms with a one-shot compile (the child inherits DQ_NATIVE_NO_DAEMON=1): it leaves no session, but the
+  if (!prewarmEnabled(env)) return { skipped: 'DMBC_PREWARM=0' };
+  // A daemon-less caller prewarms with a one-shot compile (the child inherits NATIVE_NO_DAEMON=1): it leaves no session, but the
   // image-keyed disk state every later one-shot compile reuses. Before 2026-11-30 this skipped, and since focused runs publish most
   // compilers, the next compile of every lane after a publish was cold (see the module comment).
-  const oneShot = env.DQ_NATIVE_NO_DAEMON === '1';
+  const oneShot = env.NATIVE_NO_DAEMON === '1';
   // A daemon compile that may not start the candidate's daemon cannot warm it.
   if (!oneShot && env.DMB_DAEMON_AUTOSTART === '0') return { skipped: 'DMB_DAEMON_AUTOSTART=0' };
   // With no recent record, a daemon-less caller (a focused run or post-push check) is about to compile the test variant itself.
@@ -147,7 +147,7 @@ export function runPrewarmBuild(root: string, binDir: string, id: string, varian
   return new Promise((resolve) => {
     const child = spawn('bash', ['tools/build/build.sh', 'prewarm', `--prewarm-variant=${variant}`], {
       cwd: root,
-      env: { ...process.env, DQ_COMPILER: 'native', DQ_NATIVE_COMPILER: exe, DQ_DREAMCHECKER: '0' },
+      env: { ...process.env, DM_COMPILER: 'native', NATIVE_COMPILER: exe, DREAMCHECKER_ENABLE: '0' },
       stdio: ['ignore', log, log],
       windowsHide: true,
     });

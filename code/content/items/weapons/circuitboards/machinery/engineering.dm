@@ -3,7 +3,7 @@
 #endif
 
 MATERIAL_MIX(/obj/item/circuitboard/pipelayer, list(MAT_STEEL = 50, MAT_GLASS = 50))
-// restored pipelayer and space_heater circuitboards; CHOMP atmos
+// restored pipelayer and space_heater circuitboards; FLUFF atmos
 // machinery is back (with LINDA gas_mixture engine underneath).
 /obj/item/circuitboard/pipelayer
 	name = T_BOARD("pipe layer")

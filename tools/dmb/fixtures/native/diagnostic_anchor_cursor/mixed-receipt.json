@@ -26,19 +26,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\probe.dme"
         ],
         "seconds": 0.3376088999793865,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\byond.log",
         "log_sha256": "e59c38799c0531b2b5dd333edfc988de03275ca8c67fec9b7c319049c239c279"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dm:6:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\blank_comments\\probe.dmb",
           "sha256": "687000ce23cbd8d5bdca6d76105b12fa68cab5446a74382e80319f12d0d1a678",
           "bytes": 15222
         },
@@ -63,19 +63,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\probe.dme"
         ],
         "seconds": 0.346923999954015,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\byond.log",
         "log_sha256": "ece1ee6495d67cddbd51ecd78b14f86c5d5d1288288e6bd696f45fd210027919"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dm:2:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\same_line\\probe.dmb",
           "sha256": "106e9f39fdadc94e51b1a9443c8742e4342bf3eeaa830844c995c12c4880fe1b",
           "bytes": 15205
         },
@@ -100,19 +100,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\probe.dme"
         ],
         "seconds": 0.44688040000619367,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\byond.log",
         "log_sha256": "b825fca6bdda979d7e05b1d71d1d8f453aac86511e25c27b63167487409fece2"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dm:3:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\following_statement\\probe.dmb",
           "sha256": "106e9f39fdadc94e51b1a9443c8742e4342bf3eeaa830844c995c12c4880fe1b",
           "bytes": 15205
         },
@@ -137,19 +137,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\probe.dme"
         ],
         "seconds": 0.31517459999304265,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\byond.log",
         "log_sha256": "ece1ee6495d67cddbd51ecd78b14f86c5d5d1288288e6bd696f45fd210027919"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dm:2:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\nested_expression\\probe.dmb",
           "sha256": "1dbb9dda1b4403b21120786e881a501d7d1ff8c56608168d8526ec43bb202d63",
           "bytes": 15183
         },
@@ -174,19 +174,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\probe.dme"
         ],
         "seconds": 0.30757480004103854,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\byond.log",
         "log_sha256": "232e31002ccd02826cd55cb02489726296ab9bbaf9e506f308d16b8c4eb25eea"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dme:2:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof\\probe.dmb",
           "sha256": "5211cc2eb98cfddc53c4cfb7436f3af7d74a8d57bf3b8a7e1330184324ab444c",
           "bytes": 15175
         },
@@ -211,19 +211,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\probe.dme"
         ],
         "seconds": 0.3208178000058979,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\byond.log",
         "log_sha256": "232e31002ccd02826cd55cb02489726296ab9bbaf9e506f308d16b8c4eb25eea"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nprobe.dme:2:warning (anything_no_list): 'anything' has no meaning without a list\nsaving probe.dmb\nprobe.dmb - 0 errors, 1 warning (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\eof_no_newline\\probe.dmb",
           "sha256": "5211cc2eb98cfddc53c4cfb7436f3af7d74a8d57bf3b8a7e1330184324ab444c",
           "bytes": 15175
         },
@@ -242,7 +242,7 @@
     "exit_code": 1,
     "timed_out": false,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-mixed-a\\version.log",
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   },
   "compiler_after": {

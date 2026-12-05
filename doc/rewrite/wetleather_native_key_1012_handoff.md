@@ -12,8 +12,8 @@ No manual redraw or substitute channel was added.
 
 Lane-ready passed: 30 tests, zero failures, production compile zero errors,
 DreamChecker zero diagnostics, analyzer and ratchets clean. The focused list
-was `dq_tanning_rack_tracks_leather_wetness dq_requirement_protocol_pin
-dq_conversion_pin`; lane-ready added its normal smoke and incremental look
+was `tanning_rack_tracks_leather_wetness requirement_protocol_pin
+conversion_pin`; lane-ready added its normal smoke and incremental look
 checks. The new regression warms the real rack, changes real leather wetness
 through its setter, and checks both replacement of the wet overlay and
 preservation of the drying relation.

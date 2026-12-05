@@ -406,19 +406,19 @@
 			"id": "ooc",
 			"name": "OOC",
 			"category": "Communication",
-			"command": ".dq-ooc-input"
+			"command": ".ooc-input"
 		},
 		{
 			"id": "looc",
 			"name": "LOOC",
 			"category": "Communication",
-			"command": ".dq-looc-input"
+			"command": ".looc-input"
 		},
 		{
 			"id": "radio",
 			"name": "Radio",
 			"category": "Communication",
-			"command": ".dq-radio-input"
+			"command": ".radio-input"
 		},
 		{
 			"id": "ahelp",
@@ -430,7 +430,7 @@
 			"id": "tab_noop",
 			"name": "Swallow Tab (keeps hotkey mode on)",
 			"category": "Client",
-			"command": ".dq-tab-noop"
+			"command": ".tab-noop"
 		},
 		{
 			"id": "options",

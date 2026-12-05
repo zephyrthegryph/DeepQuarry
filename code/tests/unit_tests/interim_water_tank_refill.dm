@@ -1,6 +1,6 @@
 /// The actual refill entry uses the dispenser's dose, honors receiving capacity and never debits a full-container or empty-dispenser refusal.
 /datum/unit_test/interim_water_tank_refill_amounts
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_water_tank_refill_amounts/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

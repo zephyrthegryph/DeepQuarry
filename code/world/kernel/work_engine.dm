@@ -350,7 +350,7 @@
 		catch(var/exception/e)
 			var/msg = W.member_fault(src, M, e, now)
 			if(!expect_errors)
-				dq_report_caught(e, "kernel: [msg]")
+				report_caught_exception(e, "kernel: [msg]")
 			if(i - 1 > length(members) || members[i - 1] != M)
 				i--
 			if(TICK_USAGE > limit_abs && i <= length(members))
@@ -411,7 +411,7 @@
 		catch(var/exception/e)
 			var/msg = W.member_fault(src, M, e, now)
 			if(!expect_errors)
-				dq_report_caught(e, "kernel: [msg]")
+				report_caught_exception(e, "kernel: [msg]")
 			if(i - 1 > length(members) || members[i - 1] != M)
 				i--
 				target = min(target, length(members))

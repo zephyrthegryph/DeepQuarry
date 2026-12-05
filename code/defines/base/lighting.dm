@@ -165,7 +165,7 @@ do { \
 #define DARKSIGHT_MAX_ALPHA 0.35
 /// The radius, in tiles, of the overlay icon (480 px).
 #define DARKSIGHT_ICON_RADIUS 7.5
-/// The share of the icon's radius that is flat before the fade starts (icons/mob/darksight.png; dq_darksight_overlay_is_flat_and_grey reads it).
+/// The share of the icon's radius that is flat before the fade starts (icons/mob/darksight.png; darksight_overlay_is_flat_and_grey reads it).
 #define DARKSIGHT_ICON_FLAT 0.3
 /// Where sight ends, in tiles past the sight distance: see_in_dark shows whole tiles, so the last one seen ends half a tile beyond it.
 #define DARKSIGHT_SIGHT_EDGE 0.5

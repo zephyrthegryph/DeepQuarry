@@ -1,5 +1,5 @@
 /// A brain run at least this long (ms) is logged with what it was doing (ai_slow_tick_log()).
-#define DQ_AI_SLOW_TICK_MS 5
+#define AI_SLOW_TICK_MS 5
 // AI brain scheduling (doc/rewrite/final_api.html section 14: the brain's loops are keyed every() entries of a capability on
 // the mob's own clock). This replaces SSai (strategic, 2 s), SSaifast (tactical, 0.25 s), the init-only SSdq_combat_ai and
 // the behaviours that ran them.
@@ -14,8 +14,8 @@
 // - runlevels: outside RUNLEVEL_GAME and RUNLEVEL_POSTGAME the loops skip their runs.
 // - parking: a calm brain with nothing to do leaves the loop altogether (park_calm()); what its pack perceives (the pack watches the mob chunks in its
 //   members' vision and perceives on activity there), an attack or a new target puts it back (invalidate_selection(), wake_loops()).
-// There is one loop: the action loop. Its interval is the active tactic's; with no tactic it is DQ_ACTION_TICK while the brain has a target and
-// DQ_CALM_TICK otherwise, and the slow work (re-reading what the mob holds, the backstop perception pass, idle selection) runs inside it on its own cadence.
+// There is one loop: the action loop. Its interval is the active tactic's; with no tactic it is ACTION_TICK while the brain has a target and
+// CALM_TICK otherwise, and the slow work (re-reading what the mob holds, the backstop perception pass, idle selection) runs inside it on its own cadence.
 // The brain keeps process_flags as the record of which loops it has asked for; granting and revoking the loop capabilities
 // is the only thing that changes whether they run.
 
@@ -23,7 +23,7 @@
 GLOBAL_VAR_INIT(ai_brain_cost_ms, 0)
 
 /datum/capability/ai_loop
-	/// DQAI_FASTPROCESSING.
+	/// AI_FASTPROCESSING.
 	var/loop_flag
 
 /// The mob's brain, if it is running one of these loops.
@@ -34,44 +34,44 @@ GLOBAL_VAR_INIT(ai_brain_cost_ms, 0)
 	return A
 
 /// The round is on: the loops skip their runs outside RUNLEVEL_GAME and RUNLEVEL_POSTGAME.
-/proc/dq_ai_runlevel_ok()
+/proc/ai_runlevel_ok()
 	return !!((RUNLEVEL_GAME | RUNLEVEL_POSTGAME) & (1 << (Kernel.current_runlevel - 1)))
 
 /// The loops run while the mob is relevant (a player on its z-level, or a high-priority mob) and the round is on. The relevance half is the loops'
 /// own `when = STAT_RELEVANCE`; this is the whole answer for tests and diagnostics.
-/proc/dq_ai_loops_may_run(mob/living/L)
+/proc/ai_loops_may_run(mob/living/L)
 	if(stat_value(L, STAT_RELEVANCE) < RELEVANCE_NEAR)
 		return FALSE
-	return dq_ai_runlevel_ok()
+	return ai_runlevel_ok()
 
 /// The brain's one loop: housekeeping on its own cadence, then behaviour selection and movement. Granted while the brain is awake (not parked).
 CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical, key = NONE)
 /datum/capability/ai_loop/tactical
-	loop_flag = DQAI_FASTPROCESSING
+	loop_flag = AI_FASTPROCESSING
 
 /datum/capability/ai_loop/tactical/entries()
 	return list(every(TYPE_PROC_REF(/mob/living, ai_action_interval), then(CAP_PROC(tactical_tick)), when = STAT_RELEVANCE))
 
 /datum/capability/ai_loop/tactical/proc/tactical_tick(datum/act/timer/A)
-	if(!dq_ai_runlevel_ok())
+	if(!ai_runlevel_ok())
 		return
 	var/datum/ai_brain/brain = brain_of(A.holder)
 	brain?.tactical_tick()
 
 /// The action loop's cadence, asked before every run (every() with an interval proc): the active behaviour's own interval.
 /mob/living/proc/ai_action_interval(datum/act/timer/A)
-	return ai_brain?.action_interval() || DQ_ACTION_TICK
+	return ai_brain?.action_interval() || ACTION_TICK
 
 /// Deciseconds to the loop's next run: the active behaviour's interval_for(), else the combat rate with a target (it is re-selecting) and the calm rate without
-/// (stretched DQ_CALM_UNSEEN_STRETCH times while no player sees the mob).
+/// (stretched CALM_UNSEEN_STRETCH times while no player sees the mob).
 /datum/ai_brain/proc/action_interval()
-	var/interval = primary_threat ? DQ_ACTION_TICK : DQ_CALM_TICK
+	var/interval = primary_threat ? ACTION_TICK : CALM_TICK
 	// A calm brain nobody can see decides at a third of the rate: on a live round most of them are mice and the like far from the only player, and each
 	// run is a full selection pass plus a step through the op pipeline (the sched_core cost the tick breakdown ranks first).
 	if(!primary_threat && holder && stat_value(holder, STAT_RELEVANCE) < RELEVANCE_VISIBLE)
-		interval *= DQ_CALM_UNSEEN_STRETCH
+		interval *= CALM_UNSEEN_STRETCH
 	if(active_behavior_type)
-		var/datum/ai_behavior/B = dq_get_behavior(active_behavior_type)
+		var/datum/ai_behavior/B = get_behavior(active_behavior_type)
 		interval = B.interval_for(src)
 	armed_interval = interval
 	return interval
@@ -79,10 +79,10 @@ CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical
 /// An event (damage, a new target, a finished behaviour) wants the loop to run now rather than at its armed interval: a loop armed
 /// longer than the combat rate (a stretched idle behaviour) is re-armed, which runs it at the combat rate again.
 /datum/ai_brain/proc/poke_action_loop()
-	if(armed_interval > DQ_ACTION_TICK && (process_flags & DQAI_FASTPROCESSING) && (primary_threat || active_behavior_type || armed_interval > DQ_CALM_TICK))
+	if(armed_interval > ACTION_TICK && (process_flags & AI_FASTPROCESSING) && (primary_threat || active_behavior_type || armed_interval > CALM_TICK))
 		trace("action loop poked (armed at [armed_interval] ds)")
-		stop_loop(DQAI_FASTPROCESSING)
-		start_loop(DQAI_FASTPROCESSING)
+		stop_loop(AI_FASTPROCESSING)
+		start_loop(AI_FASTPROCESSING)
 
 /// One run of the tactical loop (the capability's every(), and tests driving a brain by hand).
 /datum/ai_brain/proc/tactical_tick()
@@ -97,23 +97,23 @@ CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical
 	handle_tactics()
 	var/tactics_ms = TICK_USAGE_TO_MS(tactics_started)
 	GLOB.ai_brain_cost_ms += TICK_USAGE_TO_MS(started)
-	if(strategic_ms + tactics_ms >= DQ_AI_SLOW_TICK_MS)
+	if(strategic_ms + tactics_ms >= AI_SLOW_TICK_MS)
 		ai_slow_tick_log(src, strategic_ms, tactics_ms)
 
-/// The capability serving the loop flag (the action loop; DQAI_PROCESSING is only the "awake" bit and has none).
-/proc/dq_ai_loop_capability(flag)
-	if(flag == DQAI_FASTPROCESSING)
+/// The capability serving the loop flag (the action loop; AI_PROCESSING is only the "awake" bit and has none).
+/proc/ai_loop_capability(flag)
+	if(flag == AI_FASTPROCESSING)
 		return /datum/capability/ai_loop/tactical
 
-/// Sets a loop bit: DQAI_PROCESSING says the brain is awake (the action loop runs while it is), DQAI_FASTPROCESSING is the loop itself. Idempotent.
+/// Sets a loop bit: AI_PROCESSING says the brain is awake (the action loop runs while it is), AI_FASTPROCESSING is the loop itself. Idempotent.
 /datum/ai_brain/proc/start_loop(flag)
 	if(process_flags & flag)
 		return
 	process_flags |= flag
-	var/cap = dq_ai_loop_capability(flag)
+	var/cap = ai_loop_capability(flag)
 	if(cap && holder && !QDELETED(holder))
 		grant(holder, cap, src)
-	if(flag == DQAI_PROCESSING)
+	if(flag == AI_PROCESSING)
 		sync_fast_processing()
 
 /// Clears a loop bit. Idempotent.
@@ -121,17 +121,17 @@ CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical
 	if(!(process_flags & flag))
 		return
 	process_flags &= ~flag
-	var/cap = dq_ai_loop_capability(flag)
+	var/cap = ai_loop_capability(flag)
 	if(cap && holder)
 		revoke(holder, cap, src)
-	if(flag == DQAI_PROCESSING)
+	if(flag == AI_PROCESSING)
 		sync_fast_processing()
 
-/// TRUE while the loop is granted on the mob (it may still skip its runs by relevance or runlevel); the awake bit for DQAI_PROCESSING.
+/// TRUE while the loop is granted on the mob (it may still skip its runs by relevance or runlevel); the awake bit for AI_PROCESSING.
 /datum/ai_brain/proc/loop_running(flag)
-	if(flag == DQAI_PROCESSING)
-		return !!(process_flags & DQAI_PROCESSING)
-	return holder && granted(holder, dq_ai_loop_capability(flag))
+	if(flag == AI_PROCESSING)
+		return !!(process_flags & AI_PROCESSING)
+	return holder && granted(holder, ai_loop_capability(flag))
 
 // --- Navigation revision -----------------------------------------------------------------------
 // Bumped when doors open, close or change access. Cached AI paths and the pathfinder's failure
@@ -169,11 +169,11 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 	wakes++
 	trace("woken")
 	strategic_wait = 0
-	manage_processing(DQAI_PROCESSING)
+	manage_processing(AI_PROCESSING)
 
 /// Asleep with a threat in hand: it should be awake.
 /datum/ai_brain/sleep_violation()
-	if(!parked || (process_flags & DQAI_PROCESSING))
+	if(!parked || (process_flags & AI_PROCESSING))
 		return null
 	if(primary_threat)
 		return "parked with a primary threat"

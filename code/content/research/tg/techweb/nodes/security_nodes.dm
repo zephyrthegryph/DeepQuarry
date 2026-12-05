@@ -1,5 +1,5 @@
-/datum/techweb_node/chomp_ammo
-	id = TECHWEB_NODE_CHOMP_AMMO
+/datum/techweb_node/fluff_ammo
+	id = TECHWEB_NODE_FLUFF_AMMO
 	starting_node = TRUE
 	display_name = "Specialty CH-type Ammunition"
 	description = "Special bullets for those special problems!"

@@ -306,9 +306,9 @@ CAPABILITIES(/mob/living/silicon/pai)
 
 	// Drops you if you change to a non-flying chassis
 	if(chassis_data.flying)
-		dq_set_hovering(src, TRUE)
+		assign_hovering(src, TRUE)
 	else
-		dq_set_hovering(src, FALSE)
+		assign_hovering(src, FALSE)
 		if(isopenspace(loc))
 			fall()
 

@@ -1,7 +1,7 @@
 // Exonet message log viewer (ghost) — structured TGUI.
 
 /mob/observer/dead
-	var/datum/exonet_log_panel/dq_exonet_log_panel_cache
+	var/datum/exonet_log_panel/exonet_log_panel_cache
 
 CAPABILITIES(/mob/observer/dead)
 	op("ghost_whisper", menu(button = "Spectral Whisper", desc = "Whisper to one of the living you can see, once you have been pulled past the veil."), label("Spectral Whisper"), needs(req_self(), req(PROC_REF(ghost_whisper_ready))), asks(/datum/prompt/choice, fields = list("title" = "Whisper to?", "question" = "Select who to whisper to:", "choices" = computed(PROC_REF(ghost_whisper_targets)), "timeout" = 0), step = "target"), asks(/datum/prompt/text, fields = list("title" = "Spectral Whisper", "question" = "Message:", "default" = "", "max_len" = MAX_MESSAGE_LEN, "timeout" = 0), step = "message"), then(PROC_REF(ghost_whisper_op)))
@@ -12,7 +12,7 @@ CAPABILITIES(/mob/observer/dead)
 	setup(PROC_REF(join_ghostnet))
 	// a ghost acts only as an observer: its clicks and menu picks reach the observer() ops of what it looks at, nothing else (no hands, no interface)
 	provides(AFF_OBSERVE)
-	owns_one(nameof(dq_exonet_log_panel_cache), /datum/exonet_log_panel)
+	owns_one(nameof(exonet_log_panel_cache), /datum/exonet_log_panel)
 	ref_one(nameof(visualnet), /datum/visualnet/ghost)
 	owns_one(nameof(exonet), /datum/exonet_protocol, starts = /datum/exonet_protocol)
 	op("observer_tome_manifest", item(/obj/item/book/tome), label("Manifest"), then(PROC_REF(observer_tome_manifest)))
@@ -31,8 +31,8 @@ CAPABILITIES(/mob/observer/dead)
 /// Phase 2: its host's panel cache lets go.
 /datum/exonet_log_panel/lifecycle_dematerialize()
 	. = ..()
-	if(host()?.dq_exonet_log_panel_cache == src)
-		host().dq_exonet_log_panel_cache = null
+	if(host()?.exonet_log_panel_cache == src)
+		host().exonet_log_panel_cache = null
 
 CAPABILITIES(/datum/exonet_log_panel)
 	ref_one(nameof(host), /mob/observer/dead)
@@ -52,9 +52,9 @@ CAPABILITIES(/datum/exonet_log_panel)
 
 // Show Text Messages verb now opens a structured TGUI panel.
 /mob/observer/dead/proc/show_text_messages()
-	if(!dq_exonet_log_panel_cache)
-		rel_set(src, nameof(dq_exonet_log_panel_cache), new /datum/exonet_log_panel(src))
-	dq_exonet_log_panel_cache.tgui_interact(src)
+	if(!exonet_log_panel_cache)
+		rel_set(src, nameof(exonet_log_panel_cache), new /datum/exonet_log_panel(src))
+	exonet_log_panel_cache.tgui_interact(src)
 
 /mob/observer/dead/proc/show_text_messages_op(datum/act/op/A)
 	show_text_messages()

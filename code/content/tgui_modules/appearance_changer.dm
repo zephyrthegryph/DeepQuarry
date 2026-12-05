@@ -833,7 +833,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 
 /datum/tgui_module/appearance_changer/ui_opening(mob/user, datum/tgui/ui)
 	..()
-	dq_add_recursive_move(owner())
+	add_recursive_move(owner())
 	observe(owner(), /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
 	// Register map objects
 	user.client.register_map_obj(cam_screen)
@@ -1353,7 +1353,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	owner().species.produceCopy(owner().species.traits.Copy(),owner(),null,FALSE)
 	owner().set_invisibility(INVISIBILITY_ABSTRACT)
 	// Add listeners back
-	dq_add_recursive_move(owner())
+	add_recursive_move(owner())
 	observe(owner(), /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
 
 /datum/tgui_module/appearance_changer/body_designer/proc/load_record_to_body(datum/transhuman/body_record/current_project)
@@ -1372,7 +1372,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	if(current_project.speciesname)
 		owner().bio.custom_species = current_project.speciesname
 	// Add listeners back
-	dq_add_recursive_move(owner())
+	add_recursive_move(owner())
 	observe(owner(), /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
 
 /datum/tgui_module/appearance_changer/self_deleting

@@ -83,7 +83,7 @@ UI_SCHEMA(pref_editor_robot_chassis_static, row(all_modules = list_of(schema_tex
 	preferences.update_preference_by_type(/datum/preference/text/human/robot_chassis, params["value"] || "")
 	return PREF_UPDATE_ACCEPTED
 
-/// /datum/preference_editor/robot_chassis's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/robot_chassis's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/robot_chassis/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

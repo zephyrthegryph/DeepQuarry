@@ -93,7 +93,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	dat += "</html>"
 	// structured TGUI AdminReport (fallback path; primary tickets
 	// UI is the dedicated TGUI module).
-	dq_admin_report_html(user, title, dat.Join(), src)
+	admin_report_html(user, title, dat.Join(), src)
 
 //Tickets statpanel
 /datum/tickets/proc/stat_entry(client/target)

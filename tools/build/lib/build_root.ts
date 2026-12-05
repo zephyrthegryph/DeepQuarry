@@ -56,5 +56,5 @@ export function probeToplevel(
 export function assertBuildRoot(moduleUrl: string): void {
   const moduleRoot = path.resolve(path.dirname(fileURLToPath(moduleUrl)), '../..');
   const top = probeToplevel(process.cwd());
-  validateBuildRoots(moduleRoot, process.env.DQ_BUILD_ROOT, top, process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH);
+  validateBuildRoots(moduleRoot, process.env.CHECKOUT_BUILD_ROOT, top, process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH);
 }

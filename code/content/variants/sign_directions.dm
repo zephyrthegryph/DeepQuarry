@@ -1,7 +1,7 @@
 // Variants of /obj/structure/sign/directions: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_sign_directions, list(
+GLOBAL_LIST_INIT(variants_sign_directions, list(
 	"ai_core" = list("name" = "\improper AI Core", "desc" = "A direction sign, pointing out the way to the AI Core.", "icon_state" = "direction_ai_core"),
 	"bar" = list("name" = "\improper Bar", "desc" = "A direction sign, pointing out the way to the nearest watering hole.", "icon_state" = "direction_bar"),
 	"bridge" = list("name" = "\improper Bridge", "desc" = "A direction sign, pointing out the way to the Bridge.", "icon_state" = "direction_bridge"),

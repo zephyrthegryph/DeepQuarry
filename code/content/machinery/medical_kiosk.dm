@@ -139,7 +139,7 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 		if(E.dislocated == 1)
 			problems |= ORGAN_DISLOCATED
 		// Internal bleeds don't set ORGAN_BLEEDING; external bleeding is caught above.
-		if(length(dq_limb_internal_bleeds(E)))
+		if(length(limb_internal_bleeds(E)))
 			problems |= INTERNAL_BLEEDING
 
 	for(var/obj/item/organ/internal/I in user.internal_organ_list())
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 	if(user.accumulated_rads() > 0)
 		problems |= CHRONIC_RADIATION_DOSE
 	for(var/tag in list(TREAT_TISSUE_REPAIR, TREAT_BURN_CARE))
-		if(_dq_band_rank(demand?[tag]) >= _dq_band_rank(DIAG_BAND_SEVERE))
+		if(_band_rank(demand?[tag]) >= _band_rank(DIAG_BAND_SEVERE))
 			problems |= SERIOUS_EXTERNAL_DAMAGE
 	if(demand?[TREAT_GENETIC_REPAIR])
 		problems |= CLONE_DAMAGE

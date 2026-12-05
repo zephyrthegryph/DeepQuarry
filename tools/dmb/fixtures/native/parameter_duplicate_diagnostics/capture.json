@@ -18,7 +18,7 @@
   },
   "native_sha256": "b93eea251c8fae138d5e36a69cf48fba784a07695097c50b40496a121eada158",
   "runtime": "not run",
-  "source_receipt": "E:\\dq-cache\\dmb-parameter-diagnostics\\a59729d4922645939d38de8772b3bd37\\receipt.json",
+  "source_receipt": "E:\\fluff-cache\\dmb-parameter-diagnostics\\a59729d4922645939d38de8772b3bd37\\receipt.json",
   "byond": {
     "duplicate_parameter": {
       "child": {
@@ -63,7 +63,7 @@
     "local_shadows_parameter": "rejected; primary local line plus previous signature line"
   },
   "extended_capture": {
-    "receipt": "E:\\dq-cache\\dmb-parameter-diagnostics\\eac28bdbc0ce4744860bf7e840418dbb\\receipt.json",
+    "receipt": "E:\\fluff-cache\\dmb-parameter-diagnostics\\eac28bdbc0ce4744860bf7e840418dbb\\receipt.json",
     "receipt_sha256": "282236940cec3ca3deb33b9c3b59f08763e4769fee51643575b794a1b70c4c75",
     "source_sha256": {
       "duplicate_parameter.dm": "24301d11cd9bd87a024910668cbbbf69c89641a668c76b6299ff65a28ea5b483",
@@ -83,7 +83,7 @@
     },
     "pins": {
       "native": {
-        "path": "E:\\dq-cache\\dmb-native-v2\\frozen-build\\20261010-165957-3642b3ec.exe",
+        "path": "E:\\fluff-cache\\dmb-native-v2\\frozen-build\\20261010-165957-3642b3ec.exe",
         "sha256": "f88d3447e759703ecf39a60799ce9b71b1e207ce400b71c1be0e735f6b49e98e"
       },
       "template": {

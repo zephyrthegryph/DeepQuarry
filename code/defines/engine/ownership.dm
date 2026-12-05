@@ -113,7 +113,7 @@
 #define REL_LEGACY_SCAN_MAX 64
 
 /// Reports an ownership violation (a runtime, so a test fails; captured in tests of the checks).
-#define OWN_REPORT(msg) dq_lifecycle_report("OWN: [msg]")
+#define OWN_REPORT(msg) lifecycle_report("OWN: [msg]")
 
 // ---- the shape move_into() writes (engine/declare/transfer.dm) ----
 /// The place is a ledger slot of the holder: the item is placed there, no var is written.

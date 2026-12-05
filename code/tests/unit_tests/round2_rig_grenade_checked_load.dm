@@ -1,6 +1,6 @@
 /// Actual equipped hazard rig loading respects original grenade release and the five-round family capacity.
 /datum/unit_test/round2_rig_grenade_checked_load
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_rig_grenade_checked_load/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -4,7 +4,7 @@
 // Every chemistry reagent of the four tiers is declared here (doc/rewrite/proposals/chemistry_redesign.md section 8; the recipe book: chemistry_recipes.md);
 // the mixtures (drinks, food, cultures, paints, cleaner, iron saline, thermite), the source-only chemicals that carry no route are not. A declaration is a decision
 // about what the reagent is: a process that ends in this structure makes this reagent, and a declared reagent whose route generates has no recipe of its own.
-// Adding one adds the routes the processes make of it (the pin test, dq_chem_routes_pinned, says which).
+// Adding one adds the routes the processes make of it (the pin test, chem_routes_pinned, says which).
 
 GLOBAL_LIST_INIT(chem_declared_structures, list(
 	// ---- the inorganic toolkit: acids, bases, salts ----

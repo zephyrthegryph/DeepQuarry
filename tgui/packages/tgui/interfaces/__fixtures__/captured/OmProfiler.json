@@ -5,8 +5,8 @@
 	"behind": 0,
 	"behaviours": [
 		{
-			"name": "dq_rehome_probe",
-			"type": "/datum/scheduled_behaviour/dq_rehome_probe",
+			"name": "rehome_probe",
+			"type": "/datum/scheduled_behaviour/rehome_probe",
 			"lane": "Simulation",
 			"runs": 0,
 			"ms": 0,
@@ -546,7 +546,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "dq_proto",
+			"name": "proto_of",
 			"hits": 0,
 			"misses": 24,
 			"hit_rate": 0,
@@ -558,7 +558,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "gt_dq_catalogued_affliction_types",
+			"name": "gt_catalogued_affliction_types",
 			"hits": 0,
 			"misses": 0,
 			"hit_rate": 0,
@@ -570,7 +570,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "gt_dq_medical_book_data",
+			"name": "gt_medical_book_data",
 			"hits": 0,
 			"misses": 0,
 			"hit_rate": 0,
@@ -822,7 +822,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "gt_dq_rules",
+			"name": "gt_rules",
 			"hits": 0,
 			"misses": 1,
 			"hit_rate": 0,
@@ -1806,7 +1806,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "gt_dq_reagent_tag_table",
+			"name": "gt_reagent_tag_table",
 			"hits": 0,
 			"misses": 0,
 			"hit_rate": 0,
@@ -1914,7 +1914,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "dq_default_behavior",
+			"name": "default_behavior",
 			"hits": 0,
 			"misses": 1,
 			"hit_rate": 0,
@@ -2682,7 +2682,7 @@
 			"policy": "never"
 		},
 		{
-			"name": "gt_dq_medical_effect_registry",
+			"name": "gt_medical_effect_registry",
 			"hits": 0,
 			"misses": 0,
 			"hit_rate": 0,

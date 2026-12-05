@@ -60,15 +60,15 @@ docked UI the client owns, or it is dropped.
 - **Derived**: `hiddenIds()` (windows in a collapsed group or not the active tab) and `snapshot()` (saved placements). Every action
   re-snapshots, so `saved` always describes what the player last saw.
 
-Drag lives in the panel page and is the one DQ model the chat's tab strip uses (`tgui/dq/liveOrder.ts`: drop index,
-slide-aside and clamp along one axis, shared by `tgui/dq/Tabs.tsx` along x and `DockArea.tsx` along y). There is no other
+Drag lives in the panel page and is the one FluffStation model the chat's tab strip uses (`tgui/kit/liveOrder.ts`: drop index,
+slide-aside and clamp along one axis, shared by `tgui/kit/Tabs.tsx` along x and `DockArea.tsx` along y). There is no other
 drag-to-reorder code for windows:
 
 - **A header's free space** (never a tab or button) drags the whole entry along the list, live: the others slide aside and the
   order commits on release. Dropped on another entry's header it stacks there (`joinGroup`); dragged out of the panel by the chat's
   pop-out distance (`POP_OUT_DISTANCE`, any side) it floats, the shown window under the pointer (`WM-Float {id, at}` ->
   `config.window.float_at`, sent once).
-- **A stack's tabs** are the DQ tab strip: a click selects, a drag along the strip re-arranges them live (`orderTabs`), and pulling
+- **A stack's tabs** are the FluffStation tab strip: a click selects, a drag along the strip re-arranges them live (`orderTabs`), and pulling
   one off the strip (`Tabs` `onDragOut`, `DRAG_OUT_DISTANCE`) hands the drag to the dock: dropped in the list it becomes its own
   entry there (`splitWindow`), on a header it joins that stack, out of the panel it floats under the pointer.
 - **A floating window** docks with the dock button in its titlebar or by dropping its titlebar drag over the panel
@@ -177,7 +177,7 @@ What stays: one `winset` per moved window per frame while something moves, and a
 ### 10.5 Windows that still open their own way
 
 Every admin report that was a raw `browse()` window (contract inspector and board, generated-station architecture, tick report) is
-now a pooled tgui window (`dq_admin_report_html`, `AdminReport`), so it docks, stacks and floats like the rest. Admin paper was
+now a pooled tgui window (`admin_report_html`, `AdminReport`), so it docks, stacks and floats like the rest. Admin paper was
 already tgui. Two stay out on purpose:
 - the lobby screen (`lobby_browser`): a dedicated full-size skin element behind the lobby menu, never a window to dock;
 - the in-game admin viewer: it navigates a browser to an external web app (cross-origin, its own auth), which a tgui page cannot

@@ -55,6 +55,9 @@ GLOBAL_LIST_INIT(vanity_pref_types, list(
 	// Markings
 	/datum/preference/body_markings,
 
+	// How strongly each colour glows
+	/datum/preference/color_glow,
+
 	// Size + voice
 	/datum/preference/numeric/human/size_multiplier,
 	/datum/preference/numeric/human/weight_vr,

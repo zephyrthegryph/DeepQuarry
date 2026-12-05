@@ -287,13 +287,13 @@
 
 /datum/sprite_accessory/tail/taur/naga/alt_2c
 	name = "Naga alt style dual-color (Taur)"
-	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT CHOMPS NAGA_ALT AND MAKE THESE NAGA_ALT.
+	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT FLUFFS NAGA_ALT AND MAKE THESE NAGA_ALT.
 	icon_state = "altnaga_s"
 	extra_overlay = "altnaga_markings"
 
 /datum/sprite_accessory/tail/taur/naga/alt_3c
 	name = "Naga alt style tri-color (Taur)"
-	suit_sprites = 'icons/mob/taursuits_naga_alt_ch.dmi' // TODO: PORT CHOMPS NAGA_ALT AND MAKE THESE NAGA_ALT. //
+	suit_sprites = 'icons/mob/taursuits_naga_alt_ch.dmi' // TODO: PORT FLUFFS NAGA_ALT AND MAKE THESE NAGA_ALT. //
 	vore_tail_sprite_variant = "Naga3Piece"
 	fullness_icons = 1
 	icon_state = "altnaga_s"
@@ -302,14 +302,14 @@
 
 /datum/sprite_accessory/tail/taur/naga/alt_3c_rattler
 	name = "Naga alt style tri-color, rattler (Taur)"
-	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT CHOMPS NAGA_ALT AND MAKE THESE NAGA_ALT.
+	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT FLUFFS NAGA_ALT AND MAKE THESE NAGA_ALT.
 	icon_state = "altnaga_s"
 	extra_overlay = "altnaga_markings"
 	extra_overlay2 = "altnaga_rattler"
 
 /datum/sprite_accessory/tail/taur/naga/alt_3c_tailmaw
 	name = "Naga alt style tri-color, tailmaw (Taur)"
-	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT CHOMPS NAGA_ALT AND MAKE THESE NAGA_ALT.
+	suit_sprites = 'icons/mob/taursuits_naga.dmi' //TODO: PORT FLUFFS NAGA_ALT AND MAKE THESE NAGA_ALT.
 	icon_state = "altnagatailmaw_s"
 	extra_overlay = "altnagatailmaw_markings"
 	extra_overlay2 = "altnagatailmaw_eyes"

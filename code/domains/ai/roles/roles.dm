@@ -44,7 +44,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	if(!holder || QDELETED(holder) || granted(holder, role_type))
 		return
 	grant(holder, role_type, src)
-	var/datum/capability/ai_role/role = dq_ai_role_def(role_type)
+	var/datum/capability/ai_role/role = ai_role_def(role_type)
 	if(role.authority)
 		hold(holder, STAT_AI_AUTHORITY, role.authority, SRC_AI_LORD, reason = "ai role")
 	trace("role [role_type] granted")
@@ -55,7 +55,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	if(!holder || !granted(holder, role_type))
 		return
 	revoke(holder, role_type, src)
-	var/datum/capability/ai_role/role = dq_ai_role_def(role_type)
+	var/datum/capability/ai_role/role = ai_role_def(role_type)
 	if(role.authority)
 		release(holder, STAT_AI_AUTHORITY, SRC_AI_LORD)
 	trace("role [role_type] revoked")
@@ -73,7 +73,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	else
 		release(holder, STAT_AI_AUTHORITY, SRC_AI_ALPHA)
 
-/proc/dq_ai_role_def(role_type)
+/proc/ai_role_def(role_type)
 	var/static/list/defs = list()
 	var/datum/capability/ai_role/def = defs[role_type]
 	if(!def)

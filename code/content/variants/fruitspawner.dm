@@ -1,7 +1,7 @@
 // Variants of /obj/fruitspawner: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_fruitspawner, list(
+GLOBAL_LIST_INIT(variants_fruitspawner, list(
 	"amanita" = list("name" = "amanita spawner", "seedtype" = PLANT_AMANITA, "icon_state" = "mushroom"),
 	"ambrosia" = list("name" = "ambrosia spawner", "seedtype" = PLANT_AMBROSIA, "icon_state" = "ambrosia"),
 	"apple" = list("name" = "apple spawner", "seedtype" = PLANT_APPLE, "icon_state" = "apple"),

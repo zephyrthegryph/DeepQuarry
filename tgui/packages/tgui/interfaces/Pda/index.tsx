@@ -16,9 +16,9 @@ import { PDASettings } from './PdaSettings';
 
 const requirePdaInterface = require.context('./pda_screens', false, /\.tsx$/);
 
-// Also check the chompstation pda_screens folder; it takes precedence over the base one.
+// Also check the fluffstation pda_screens folder; it takes precedence over the base one.
 const requirePdaInterfaceCh = require.context(
-  '../chompstation/Pda/pda_screens',
+  '../fluffstation/Pda/pda_screens',
   false,
   /\.tsx$/,
 );

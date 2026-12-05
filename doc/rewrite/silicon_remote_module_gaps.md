@@ -123,7 +123,7 @@ validation is pending; no new gate or pin re-bless is claimed.
 
 ## New focused fixtures (not yet run)
 
-`dq_silicon_residual_tests.dm` adds local HUD cancellation/source deletion and
+`silicon_residual_tests.dm` adds local HUD cancellation/source deletion and
 actor isolation, viewer role distinctions including pAI, communications channel
 selection, borg disposal hand/drag/bag ordering, recharge body admission and ordered
 platform refusals, and actual RIG cell spending. The existing screen-camera fixture

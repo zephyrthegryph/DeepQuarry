@@ -207,7 +207,7 @@ UI_SCHEMA(diagnosis_report, row(status = enum(list("alive", "critical", "dead"))
 			return "dead"
 		if(DIAG_STATUS_CRITICAL)
 			return "critical"
-	return _dq_band_rank(band) >= _dq_band_rank(DIAG_BAND_SEVERE) ? "ill" : "healthy"
+	return _band_rank(band) >= _band_rank(DIAG_BAND_SEVERE) ? "ill" : "healthy"
 
 /// Coarse suit-sensor status from vitality and criticality alone.
 /proc/sensor_status(mob/living/L)
@@ -215,7 +215,7 @@ UI_SCHEMA(diagnosis_report, row(status = enum(list("alive", "critical", "dead"))
 		return DIAG_STATUS_DEAD
 	if(L.is_critical())
 		return DIAG_STATUS_CRITICAL
-	return dq_qualitative_vitality_band(L.vitality())
+	return qualitative_vitality_band(L.vitality())
 
 /// Examine lines for a machine chassis (cyborgs, AI cores): what the naked eye
 /// sees of its structural and thermal load.
@@ -225,12 +225,12 @@ UI_SCHEMA(diagnosis_report, row(status = enum(list("alive", "critical", "dead"))
 	var/dent = DIAG_BAND_NONE
 	var/char = DIAG_BAND_NONE
 	for(var/datum/diagnosis_finding/F as anything in D?.findings)
-		if(ispath(F.source_type, /datum/affliction/load/trauma) && _dq_band_rank(F.band) > _dq_band_rank(dent))
+		if(ispath(F.source_type, /datum/affliction/load/trauma) && _band_rank(F.band) > _band_rank(dent))
 			dent = F.band
-		else if(ispath(F.source_type, /datum/affliction/load/burn) && _dq_band_rank(F.band) > _dq_band_rank(char))
+		else if(ispath(F.source_type, /datum/affliction/load/burn) && _band_rank(F.band) > _band_rank(char))
 			char = F.band
 	spent(D, L)
 	if(dent != DIAG_BAND_NONE)
-		. += _dq_band_rank(dent) >= _dq_band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely dented!") : span_warning("It looks slightly dented.")
+		. += _band_rank(dent) >= _band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely dented!") : span_warning("It looks slightly dented.")
 	if(char != DIAG_BAND_NONE)
-		. += _dq_band_rank(char) >= _dq_band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely burnt and heat-warped!") : span_warning("It looks slightly charred.")
+		. += _band_rank(char) >= _band_rank(DIAG_BAND_SEVERE) ? span_boldwarning("It looks severely burnt and heat-warped!") : span_warning("It looks slightly charred.")

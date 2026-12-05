@@ -41,7 +41,7 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 		for(var/zone in zones)
 			var/list/entry = zones[zone]
 			var/link = islist(entry) ? entry["color"] : entry
-			if(dq_color_slot_type(link))
+			if(color_slot_type(link))
 				marking_links[zone] = link
 		if(length(marking_links))
 			links[M] = marking_links
@@ -49,15 +49,15 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 		"markings" = payload,
 		"links" = links,
 		"species" = S?.name,
-		"incompatible" = dq_incompatible_markings(preferences),
+		"incompatible" = incompatible_markings(preferences),
 		// The try-on preview beside the marking list draws the character's own body and hair.
-		"body" = dq_own_body_layers(preferences),
-		"hair" = dq_own_hair_layer(preferences),
+		"body" = own_body_layers(preferences),
+		"hair" = own_hair_layer(preferences),
 	)
 
 /// Names of the markings the character's species (or custom base) cannot wear, the ones
 /// get_available_styles() leaves out. Memoised per species/base pair (it walks ~700 markings).
-/datum/preference_editor/body_markings/proc/dq_incompatible_markings(datum/preferences/preferences)
+/datum/preference_editor/body_markings/proc/incompatible_markings(datum/preferences/preferences)
 	var/static/list/by_species = list()
 	var/cache_key = "[preferences.read_preference(/datum/preference/choiced/species)]|[preferences.read_preference(/datum/preference/text/human/custom_base)]"
 	if(!islist(by_species[cache_key]))
@@ -76,7 +76,7 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	var/color = params["color"]
 	if(!islist(markings) || !(M in markings) || !istext(color))
 		return PREF_UPDATE_REJECTED
-	if(!dq_color_slot_type(color))
+	if(!color_slot_type(color))
 		if(!findtext(color, GLOB.is_color))
 			return PREF_UPDATE_REJECTED
 		color = sanitize_hexcolor(color)
@@ -265,7 +265,7 @@ CAPABILITIES(/datum/prompt/color/prefs)
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	SStgui.update_uis(preferences)
 
-/// /datum/preference_editor/body_markings's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/body_markings's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/body_markings/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

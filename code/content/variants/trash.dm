@@ -1,7 +1,7 @@
 // Variants of /obj/item/trash: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_trash, list(
+GLOBAL_LIST_INIT(variants_trash, list(
 	"Asteroidlarge" = list("icon" = 'icons/vore/smoleworld_vr.dmi', "icon_state" = "sp_asteriodA", "name" = "asteriod", "desc" = "A solid chunk of candy crumb that looks like a asteriod."),
 	"Asteroidmulti" = list("icon" = 'icons/vore/smoleworld_vr.dmi', "icon_state" = "sp_asteriodC", "name" = "asteriod", "desc" = "Several chunks of sugar crumbs that looks like asteriods."),
 	"admints" = list("name" = "mint wrapper", "icon_state" = "admint_pack"),

@@ -44,20 +44,20 @@ const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
 // Lazy context: every interface ENTRY module is emitted as its own async chunk and
 // only fetched when an interface of that name is actually opened. `.keys()` is still
 // resolved synchronously at build time (the context map is static; only the *load*
-// is deferred), so we keep the original chompstation→root path-fallback search.
+// is deferred), so we keep the original fluffstation→root path-fallback search.
 //
 // The regex matches ONLY routable entry shapes — `./Name.(tsx|jsx)`,
-// `./Name/index.(tsx|jsx)`, and the `./chompstation/` variants (exactly what the
+// `./Name/index.(tsx|jsx)`, and the `./fluffstation/` variants (exactly what the
 // path-builders below request) — and EXCLUDES the eager interfaces above so they
 // aren't also emitted as (unused) chunks. Nested submodules (e.g.
-// `./PreferencesMenu/preferences/X.tsx`, everything under `./deepquarry/`) are
+// `./PreferencesMenu/preferences/X.tsx`, everything under `./fluffstation/`) are
 // excluded too, so they bundle INTO the entry chunk that statically imports them,
 // making each interface chunk self-contained (one chunk per opened interface, no
 // dependency closure for the DM side to track).
 const requireInterface = require.context(
   './interfaces',
   true,
-  /^\.\/(?!.*\.test\.)(?!(?:chompstation\/)?(?:LobbyMenu|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(chompstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
+  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
   'lazy',
 );
 
@@ -122,12 +122,12 @@ function RefreshingWindow() {
 }
 
 const pathBuilders: Array<(name: string) => string> = [
-  // chompstation/ is searched first for fork-only interfaces.
-  (name) => `./chompstation/${name}.tsx`,
-  (name) => `./chompstation/${name}.jsx`,
-  (name) => `./chompstation/${name}/index.tsx`,
-  (name) => `./chompstation/${name}/index.jsx`,
-  // Root interfaces (canonical location for all non-chompstation-only UIs).
+  // fluffstation/ is searched first for fork-only interfaces.
+  (name) => `./fluffstation/${name}.tsx`,
+  (name) => `./fluffstation/${name}.jsx`,
+  (name) => `./fluffstation/${name}/index.tsx`,
+  (name) => `./fluffstation/${name}/index.jsx`,
+  // Root interfaces (canonical location for all non-fluffstation-only UIs).
   (name) => `./${name}.tsx`,
   (name) => `./${name}.jsx`,
   (name) => `./${name}/index.tsx`,

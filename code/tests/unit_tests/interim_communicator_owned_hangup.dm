@@ -1,7 +1,7 @@
 /// Real owned voice connections are disposed by their list owner during public hangup.
 /// This configures the supported connection state; it does not claim ghost/client dialing coverage.
 /datum/unit_test/interim_communicator_owned_hangup
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/all_case = FALSE
 
 /datum/unit_test/interim_communicator_owned_hangup/all

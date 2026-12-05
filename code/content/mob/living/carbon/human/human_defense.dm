@@ -103,10 +103,10 @@ emp_act
 					sum[key] += values[key] * weight
 				total += weight
 	if(!total || !length(sum))
-		return dq_armor_none()
+		return armor_none()
 	for(var/key in sum)
 		sum[key] /= total
-	return dq_armor(sum)
+	return make_armor(sum)
 
 /// The external limb a zone refers to: a BP_* zone, a limb, or an internal
 /// organ (its parent limb).
@@ -526,7 +526,7 @@ emp_act
 /mob/living/carbon/human/reagent_permeability()
 	. = 0
 	var/list/worn = get_equipped_items()
-	var/alist/weights = dq_part_thermal_weights()
+	var/alist/weights = part_thermal_weights()
 	for(var/part in weights)
 		var/through = weights[part]
 		for(var/obj/item/clothing/C in worn)

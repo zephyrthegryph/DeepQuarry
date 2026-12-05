@@ -3,7 +3,7 @@
 //   - air: the mixtures whose revision (the engine's own change counter) moved, found with one batched read of every revision;
 //   - floors: the batched temperature read, compared turf by turf in one pass, no per-turf call into the engine;
 //   - machines: those standing in the areas the test touched (where its air or floors changed, where its allocated things stood, where it declared air);
-//   - a full compare of every watched machine every UNIT_TEST_FULL_COMPARE_EVERY tests (the `dq_guard_full_every` world param overrides it) and at the end of the run,
+//   - a full compare of every watched machine every UNIT_TEST_FULL_COMPARE_EVERY tests (the `guard_full_every` world param overrides it) and at the end of the run,
 //     so a slow drift or a change made out of the touched areas is still caught, and named with the tests that ran since the last full compare.
 // Areas, gravity and globals are cheap and are snapshotted per test as before.
 
@@ -147,9 +147,9 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 		return name == "use_power" || name == "pumping"
 	return FALSE
 
-/// The full-compare interval: the `dq_guard_full_every` world param, else UNIT_TEST_FULL_COMPARE_EVERY.
+/// The full-compare interval: the `guard_full_every` world param, else UNIT_TEST_FULL_COMPARE_EVERY.
 /proc/unit_test_full_compare_every()
-	var/param = text2num(world.params["dq_guard_full_every"])
+	var/param = text2num(world.params["guard_full_every"])
 	return isnum(param) && param > 0 ? round(param) : UNIT_TEST_FULL_COMPARE_EVERY
 
 /// The machines to judge after a test: the ones in `touched` (an area -> TRUE list), or every watched machine when it is time for the full compare. Logs and adds to

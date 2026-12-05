@@ -1,4 +1,4 @@
-/// A shade that cannot leave the hand is not installed (the allowed install and the screwdriver removal are dq_p2_lights/screwdriver_takes_the_shade_off_and_a_shade_goes_back_on).
+/// A shade that cannot leave the hand is not installed (the allowed install and the screwdriver removal are p2_lights/screwdriver_takes_the_shade_off_and_a_shade_goes_back_on).
 /datum/unit_test/interim_floor_lamp_sticky_shade/Run()
 	test_driver_begin()
 	var/turf/T = run_loc_floor_bottom_left

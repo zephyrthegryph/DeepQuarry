@@ -6,9 +6,9 @@ import semantic_configuration as policy
 
 class CompileResultTransport(unittest.TestCase):
     def test_result_path_is_transport_only_but_requires_one_value(self):
-        base = ['--engine-template', 'E:/dq-cache/template.dmb', '--bootstrap-catalog']
+        base = ['--engine-template', 'E:/fluff-cache/template.dmb', '--bootstrap-catalog']
         plain, _ = policy.command_configuration('comparison.dme', base, lambda path: 'a' * 64)
-        actual, _ = policy.command_configuration('comparison.dme', base + ['--compile-result-file', 'E:/dq-cache/result.json'], lambda path: 'a' * 64)
+        actual, _ = policy.command_configuration('comparison.dme', base + ['--compile-result-file', 'E:/fluff-cache/result.json'], lambda path: 'a' * 64)
         self.assertEqual(plain, actual)
         for extra in (['--compile-result-file'], ['--compile-result-file', ''], ['--compile-result-file', '--progress'], ['--compile-result-file', 'first', '--compile-result-file', 'second']):
             with self.assertRaises(ValueError):

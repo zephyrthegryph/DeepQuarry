@@ -217,7 +217,7 @@ CAPABILITIES(/obj/item/material/whip)
 	icon_state = "stone_bone_axe"
 
 
-//CHOMP Specific overrides
+//FLUFF Specific overrides
 /obj/item/material/whip
 	icon = 'icons/obj/weapons_ch.dmi'
 

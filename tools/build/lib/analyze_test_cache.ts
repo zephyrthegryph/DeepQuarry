@@ -125,16 +125,16 @@ export async function runAnalyzeTests(options: AnalyzeTestOptions): Promise<void
   const root = fs.realpathSync(options.root);
   const cwd = path.join(root, 'tools/analyze');
   // One-shot gate builds are not incremental (lib/cargo_ice.ts): a corrupt incremental cache is what makes rustc panic.
-  const env = { ...process.env, ...cargoIncrementalEnv(), ...options.env, CARGO_BUILD_JOBS: process.env.DQ_ANALYZE_TEST_JOBS || options.env?.DQ_ANALYZE_TEST_JOBS || '4' };
+  const env = { ...process.env, ...cargoIncrementalEnv(), ...options.env, CARGO_BUILD_JOBS: process.env.ANALYZE_TEST_JOBS || options.env?.ANALYZE_TEST_JOBS || '4' };
   const run = options.run ?? runTestCommand;
   const log = options.log ?? console.log;
-  const profile = options.profile ?? env.DQ_ANALYZE_TEST_PROFILE ?? 'dev';
+  const profile = options.profile ?? env.ANALYZE_TEST_PROFILE ?? 'dev';
   const profileArgs = profile === 'dev' ? [] : ['--profile', profile];
   const testArgs = options.testArgs ?? [];
   const slot = options.buildSlot ?? ((action) => action());
-  const configuredCache = options.cache === undefined ? env.DQ_ANALYZE_TEST_CACHE : options.cache;
+  const configuredCache = options.cache === undefined ? env.ANALYZE_TEST_CACHE : options.cache;
   const cache = configuredCache === null || configuredCache === 'off' || configuredCache === '0' ? null
-    : configuredCache || (process.platform === 'win32' ? 'E:/dq-cache/analyze-test' : path.join(os.homedir(), '.cache/dq/analyze-test'));
+    : configuredCache || (process.platform === 'win32' ? 'E:/fluff-cache/analyze-test' : path.join(os.homedir(), '.cache/fluff/analyze-test'));
   const execute = async (command: string, args: string[], capture = true): Promise<string> => {
     let result = await run(command, args, { cwd, env, capture });
     if (result.code !== 0 && command === 'cargo' && compilerPanicSignature(result.stderr ?? '')) {
@@ -184,7 +184,7 @@ export async function runAnalyzeTests(options: AnalyzeTestOptions): Promise<void
     if (fs.existsSync(scopesFile)) inputs.push(scopesFile);
     inputs = [...new Set(inputs)].sort();
     // Doctests run only for the package under test: `cargo test` in tools/analyze (its own workspace root) never runs a path
-    // dependency's doctests ("Doc-tests dq_analyze" is the only doctest section). So only that package's own files are classified;
+    // dependency's doctests ("Doc-tests analyze_core" is the only doctest section). So only that package's own files are classified;
     // a vendored dependency (vendor/dreammaker's `#[doc(hidden)]`, vendor/interval-tree's untagged fences) made every gate bypass the
     // cache and recompile the harnesses (~9 min of a 10-11 min analyze_tests job, train gates 2026-10-26). Files still hash into the key.
     const own = fs.realpathSync(cwd);
@@ -210,8 +210,8 @@ export async function runAnalyzeTests(options: AnalyzeTestOptions): Promise<void
     return;
   }
   const dir = path.join(cache, key);
-  const budgetBytes = options.budgetBytes ?? Number(env.DQ_ANALYZE_TEST_BUDGET_GB || 4) * 1024 ** 3;
-  const maxAgeMs = options.maxAgeMs ?? Number(env.DQ_ANALYZE_TEST_MAX_AGE_DAYS || 7) * DAY_MS;
+  const budgetBytes = options.budgetBytes ?? Number(env.ANALYZE_TEST_BUDGET_GB || 4) * 1024 ** 3;
+  const maxAgeMs = options.maxAgeMs ?? Number(env.ANALYZE_TEST_MAX_AGE_DAYS || 7) * DAY_MS;
   const now = options.now ?? Date.now;
   let manifest = readManifest(dir, key, root);
   if (!manifest) {

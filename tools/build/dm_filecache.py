@@ -4,7 +4,7 @@ The generators read every .dm file under code/ to learn a few facts about each (
 the types it declares). A restart after a merge changes a handful of files, so the facts of every other file are kept in
 `data/dme-gen-cache/<name>.pkl`, keyed by the file's path, size and mtime in nanoseconds: a file whose stat is unchanged is never opened.
 A fact is a pure function of the file's text, so a hit gives exactly what a read would. The store carries a stamp (a hash of the
-generator sources that compute the facts); a different stamp drops it. `DQ_DME_CACHE=0`, `--no-cache` or `CI` turns the cache off, and a
+generator sources that compute the facts); a different stamp drops it. `DME_CACHE=0`, `--no-cache` or `CI` turns the cache off, and a
 missing or corrupt store is a miss, never an error. Entries of files that no longer exist are dropped on save.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ DIR = os.path.join("data", "dme-gen-cache")
 
 def enabled() -> bool:
     # CI always generates from scratch: the cache is a local convenience, never what a gate's verdict rests on.
-    return os.environ.get("DQ_DME_CACHE", "1") != "0" and "--no-cache" not in sys.argv and not os.environ.get("CI")
+    return os.environ.get("DME_CACHE", "1") != "0" and "--no-cache" not in sys.argv and not os.environ.get("CI")
 
 
 def stamp_of(*paths: str) -> str:

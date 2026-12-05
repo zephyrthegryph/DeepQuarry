@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! analyze gen [NAME...]            write every (or the named) generated file
-//! analyze gen --check [NAME...]    fail when a file is stale or not #included in deepquarry.dme
+//! analyze gen --check [NAME...]    fail when a file is stale or not #included in fluffstation.dme
 //! ```
 //!
 //! A generator asks a [`GenCx`] for what it needs and writes lines into a [`GenOut`]:
@@ -350,7 +350,7 @@ pub trait Generator: Send + Sync {
     fn output(&self) -> &'static str;
     fn generate(&self, cx: &GenCx, out: &mut GenOut);
     /// Files written outside `code/engine/_generated/` (TypeScript types): `(path relative to the repo root, text)`. They are compared byte
-    /// for byte like the DM file and are not `#include`d, so the check does not look for them in `deepquarry.dme`. Findings go to `out`.
+    /// for byte like the DM file and are not `#include`d, so the check does not look for them in `fluffstation.dme`. Findings go to `out`.
     fn files(&self, _cx: &GenCx, _out: &mut GenOut) -> Vec<(String, String)> {
         Vec::new()
     }
@@ -425,7 +425,7 @@ fn render_with(g: &dyn Generator, cx: &GenCx, record: bool) -> (String, Vec<GenD
     let mut out = GenOut::default();
     // A generator that needed the full model: reuse its stored output while the semantic record is valid.
     if let Some(c) = record.then(|| super::incremental::cached_gen(cx.tree, g.name())).flatten() {
-        if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+        if hostio::var("ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: gen {} served from the semantic record", g.name());
         }
         out.body = c.text;
@@ -433,7 +433,7 @@ fn render_with(g: &dyn Generator, cx: &GenCx, record: bool) -> (String, Vec<GenD
     } else {
         g.generate(cx, &mut out);
         let used = cx.used_sem.lock().unwrap().take();
-        if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+        if hostio::var("ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: gen {} generated (full model used: {})", g.name(), used.is_some());
         }
         if let Some(sem) = used.filter(|_| record) {
@@ -498,14 +498,14 @@ pub struct StageRender {
 
 /// Renders the generators of `stage` (all of them for None) on `tree`.
 pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8>) -> StageRender {
-    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
+    let trace = hostio::var("ANALYZE_TRACE").is_ok();
     let began = std::time::Instant::now();
     // Reading and stripping every file up front pays only when most of them are read: a cold run. A run with a stored model reads the
     // few files whose cached facts changed.
-    if dq_hostio::var_os("DQ_PREWARM").is_some() || !super::model_store::stored(root) {
+    if hostio::var_os("ANALYZE_PREWARM").is_some() || !super::model_store::stored(root) {
         tree.prewarm_dm();
     }
-    let dme = std::fs::read_to_string(root.join("deepquarry.dme")).unwrap_or_default();
+    let dme = std::fs::read_to_string(root.join("fluffstation.dme")).unwrap_or_default();
     let test_types = test_only_types(tree);
     if trace {
         eprintln!("analyze: gen test-only types {} ms (cumulative {} ms)", began.elapsed().as_millis(), began.elapsed().as_millis());
@@ -620,7 +620,7 @@ pub fn report(results: &[GenResult]) -> bool {
                 ok = false;
             }
             State::NotIncluded => {
-                println!("deepquarry.dme:1: [gen/{}] {} is generated but not #included -- add it to deepquarry.dme", r.name, r.path.display());
+                println!("fluffstation.dme:1: [gen/{}] {} is generated but not #included -- add it to fluffstation.dme", r.name, r.path.display());
                 ok = false;
             }
         }

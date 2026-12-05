@@ -195,14 +195,14 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		stack_trace("om: [msg]")
 
 /// error() for a caught exception: recorded like error(), and, unless errors
-/// are expected, reported through dq_report_caught() so the runtime log gets
+/// are expected, reported through report_caught_exception() so the runtime log gets
 /// the exception's own file/line/stack and a test run counts it.
 /datum/time_scheduler/proc/report_caught(exception/e, msg)
 	errors += msg
 	if(length(errors) > 200)
 		errors.Cut(1, 101)
 	if(!expect_errors)
-		dq_report_caught(e, "om: [msg]")
+		report_caught_exception(e, "om: [msg]")
 
 /datum/time_scheduler/proc/stat_inc(bid, index, amount = 1)
 	var/list/S = stat_for(bid)

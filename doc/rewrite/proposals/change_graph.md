@@ -177,12 +177,12 @@ icon, state, overlays from its capabilities' static looks). It is computed once 
 make the stamp wrong, so they keep a **forced first draw**: a list generated from `tools/ci/init_baseline.txt` (the `Initialize`
 ratchet, the types with an `init_lines` row that write a read var) that shrinks as the baseline shrinks and is deleted at zero.
 
-**Per-type test** (landed in step 1, `dq_fresh_look_default`): a fresh instance's look equals the type's default. In step 1 the
+**Per-type test** (landed in step 1, `fresh_look_default`): a fresh instance's look equals the type's default. In step 1 the
 "default" is the look the type's first fresh instance drew; the test proves a fresh look depends on the type and nothing else (the
 precondition of the stamp) and lists the types it does not (the forced-draw candidates). From step 5 the same test compares the
 look the stamp gave against a dry draw. The normal-tier `representative` covers a curated spread; the whole-type sweep is exhaustive.
 
-**Round-start backlog (measured 17 October 2026, Southern Cross, `dq_draw_queue_space_requeue --full-map`).** Before step 5 every
+**Round-start backlog (measured 17 October 2026, Southern Cross, `draw_queue_space_requeue --full-map`).** Before step 5 every
 fresh atom's first refresh was queued at creation (`caps_init()` marks `DEP_ALL`), and the drain could skip a type's later instances only
 once its first instance had been refreshed and the type's verdict recorded. A map load creates everything before any drain, and a
 clientless world does not advance time (`sleep_offline`), so all of it, about 310 000 space turfs among it, sat in the draw queue until
@@ -206,12 +206,12 @@ still pending, then the fresh atoms of stamped types leave the queue. A type who
 (`dir`, `icon_state`, `name`, a machine's mapped flags) are instance state the draw reads, and neither the fresh-look sweep (two fresh
 instances on one tile) nor the stamp can see them, so a type's cached look would be wrong for every edited instance; the saving would be
 the draw() call only (the apply still runs). It becomes possible once the step 2 plan knows each draw's reads: a type whose draw reads no
-var a map edit can set may share a cached look. The whole-type sweep (`dq_fresh_look_default`, sharded as a sweep pin) found 6 types
+var a map edit can set may share a cached look. The whole-type sweep (`fresh_look_default`, sharded as a sweep pin) found 6 types
 with an instance-dependent first look (the preset laptops open or closed at random; the blackbox recorder deletes a second instance;
 redgates) and the runtimes fixed on this branch. The
 `init_baseline.txt` filter the section above names needs the reads of each draw (an `Initialize` row is every statement, so as a list
-it would force every type); it comes with the generated plans of step 2. Tests: `dq_draw_queue_default_look`,
-`dq_draw_queue_space_requeue`.
+it would force every type); it comes with the generated plans of step 2. Tests: `draw_queue_default_look`,
+`draw_queue_space_requeue`.
 
 **No runtime type probe.** `type_derive_flags`, `derive_probing`, `derive_side_probing` and the first-instance-always-queued rule
 exist because the engine did not know what a type derives. The generated plan knows. They are deleted in step 5; D5's fallback
@@ -256,15 +256,15 @@ by what uses it. The plan table is per type, shared, built once.
 
 | Step | Change | Proof |
 |---|---|---|
-| 1 | this doc; `dq_fresh_look_default` (+ representative) | the new test and its representative, the boot gate |
-| 2 | generated plans with interned keys (`analyze gen`); `write()` consults the plan; D5 fallback and the `plan_fallback` ratchet | a parity test that the plan and today's tables agree for every type; `dq_staleness_*`; boot gate |
-| 3 | fold reactions, hooks, lifeforms, observers, pending ops, op caches, stats, draw hops, relation watchers into plan dependents; delete `rx_readers`, `hooks_watching`, `lifeform_watching`, `draw_hop_reads_var`, `derived_mask`, `stat_input_keys` lookups and the backward hop walk | a behavioural test per folded consumer: a write to key K redraws exactly the atoms whose look reads K, once per frame (and runs exactly the hooks, stats and observers that read K); `dq_staleness_*`; the touched systems' tests |
-| 4 | per-class queues and frame stamps replace `refresh_queue`/`done`, `rx_drain` lists and hook pend lists | drain-order tests; once-per-frame redraw test; `dq_staleness_*` |
-| 5 | creation default-look stamp (empty defaults landed first, see section 7); drop the `caps_init` blanket (forced-draw list); drop the runtime probe | `dq_fresh_look_default` against the stamp; `dq_staleness_*` |
-| 6 | drop the dispatch blanket | `dq_staleness_*` clean |
-| 7 | split `rx_state` | memory counters; `dq_staleness_*` |
+| 1 | this doc; `fresh_look_default` (+ representative) | the new test and its representative, the boot gate |
+| 2 | generated plans with interned keys (`analyze gen`); `write()` consults the plan; D5 fallback and the `plan_fallback` ratchet | a parity test that the plan and today's tables agree for every type; `staleness_*`; boot gate |
+| 3 | fold reactions, hooks, lifeforms, observers, pending ops, op caches, stats, draw hops, relation watchers into plan dependents; delete `rx_readers`, `hooks_watching`, `lifeform_watching`, `draw_hop_reads_var`, `derived_mask`, `stat_input_keys` lookups and the backward hop walk | a behavioural test per folded consumer: a write to key K redraws exactly the atoms whose look reads K, once per frame (and runs exactly the hooks, stats and observers that read K); `staleness_*`; the touched systems' tests |
+| 4 | per-class queues and frame stamps replace `refresh_queue`/`done`, `rx_drain` lists and hook pend lists | drain-order tests; once-per-frame redraw test; `staleness_*` |
+| 5 | creation default-look stamp (empty defaults landed first, see section 7); drop the `caps_init` blanket (forced-draw list); drop the runtime probe | `fresh_look_default` against the stamp; `staleness_*` |
+| 6 | drop the dispatch blanket | `staleness_*` clean |
+| 7 | split `rx_state` | memory counters; `staleness_*` |
 
-Every step: `dq_fresh_look_default` (and its representative), `dq_staleness_*`, the boot gate, the focused tests of the systems touched,
+Every step: `fresh_look_default` (and its representative), `staleness_*`, the boot gate, the focused tests of the systems touched,
 and the production draw-purity guard (it stays on). Where a step used to rely on pins to show draws did not change, it adds a targeted
 behavioural test instead (a write to key K redraws exactly the atoms whose look reads K, once per frame); snapshots are not used.
 
@@ -279,7 +279,7 @@ the per-type plans (`GLOB.generated_plans`, 779 rows: `PLAN_DRAW` for what a typ
 reads one container, turf or area hop away) and the D5 fallback list (`GLOB.generated_plan_fallbacks`, 3 types whose draw reads are not
 resolved). The runtime side is `code/engine/change/plan.dm`: `plan_of()` (nearest generated row up the chain, cached), `plan_bits()`,
 `plan_is_fallback()` (counted in `GLOB.plan_fallbacks`), `change_key_id()` / `change_key_name()` (runtime-only keys interned above the
-build range). `dq_change_plan_parity`: over all 22 848 atom types the plan answers exactly what `generated_draw_reads` and
+build range). `change_plan_parity`: over all 22 848 atom types the plan answers exactly what `generated_draw_reads` and
 `generated_draw_hop_reads` answer, and every key round-trips; 0 disagreements.
 
 Not yet: the plan covers the draw consumers only (the tables step 3 deletes first); stat inputs, reactions, hooks, lifeforms and
@@ -299,7 +299,7 @@ all three classes; every such name (and PROC_REF) of a `reactions()`, `derived()
 reaction table, the hook index and the lifeform plan only for the classes the plan names; observers, pending operations and worn watches are
 per-entity subscriptions (the design's `E.subs`) and are always asked. The plan narrows only the tracked var names (`generated_tracked_names_build()`); any
 other key (an engine key a producer publishes such as `MOB_KEY_AIR`, `capkey:<n>`, a runtime-only key, a hand-written setter's var) is `PLAN_READ_ALL`. `lifeform_watch_keys` (the lazily filled global gate) is deleted; the lifeform plans are `lifeform_plans`. Writes the plan spared
-are counted in `GLOB.plan_spared_reader_probes`. Proof: `dq_change_reader_plan_oracle` (exhaustive sweep; `/representative` in the normal tier):
+are counted in `GLOB.plan_spared_reader_probes`. Proof: `change_reader_plan_oracle` (exhaustive sweep; `/representative` in the normal tier):
 every key a built rx table, hook index, hop registration or lifeform watch registers carries its class.
 
 Not yet (step 3 remainder): the runtime tables themselves (`rx_table_build`, `change_index_of`, `lifeform_plan_build`) still answer the per-type
@@ -313,10 +313,10 @@ The reader keys are rows `list(name, bits, owner)`. A name a type's own declarat
 CAPABILITY_TYPE defaults, capability entries and reactions), an entry proc or a plain global proc returning entries, a sequence step, a STAT, or
 the far end of a hop path is owned by no type (read on every type). At runtime `plan_reader_bits(key, type)` is the rows for every type plus
 `plan_reader_type_keys(type)`: the type chain's own rows, its generated handler rows (`GLOB.generated_reads_table`) and its draw and verb plan
-rows, cached per type. `dq_change_reader_plan_oracle` checks every runtime table against its own type's plan.
+rows, cached per type. `change_reader_plan_oracle` checks every runtime table against its own type's plan.
 
 Measured (from the oracle test's `reader plan metric` log line, `data/focused-runs/20261019T222247-31335.log`, the previous agent's run of
-`dq_change_reader_plan_oracle/representative`: boot plus the curated spread): 112 394 tracked writes asked the plan and 66 074 (58.8%) were spared.
+`change_reader_plan_oracle/representative`: boot plus the curated spread): 112 394 tracked writes asked the plan and 66 074 (58.8%) were spared.
 "Spared" means the plan gave no class for the key on the written entity's type chain **and** no per-entity subscription (observer, worn watch) was
 set, so no reaction table, hook index or lifeform plan was probed (`GLOB.plan_reader_probes`, `GLOB.plan_spared_reader_probes`). The 59% was not
 reproduced in the later lane-ready runs, whose passing test output is not kept; treat it as a single measurement of that run's workload.
@@ -341,7 +341,7 @@ go first.
 Landed: the OUTPUT queue (`GLOB.refresh_queue`) dedupes by a per-entity pass stamp (`datum/refresh_pass`, `GLOB.refresh_drain_pass`) in place of the per-drain
 `done` list. The DRAIN queues (`GLOB.rx_pending`, `GLOB.hook_change_pending`) are already deduped per (entity, dependent) and carry the keys each
 delivery owes (an `at_most` window and the reaction's key list need them), so a bare frame stamp cannot represent them; they stay until the plan
-generates the dependents (step 3 remainder). Proof: `dq_change_refresh_pass`, `dx_review_self_mark`, the draw-queue tests, `dq_staleness_*`.
+generates the dependents (step 3 remainder). Proof: `change_refresh_pass`, `dx_review_self_mark`, the draw-queue tests, `staleness_*`.
 
 ### Step 7 not done (21 October 2026): the split needs a slot the base-var ratchet does not allow
 

@@ -178,7 +178,7 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 		return PREF_UPDATE_ACCEPTED
 	return PREF_UPDATE_UNCHANGED
 
-/// /datum/preference_editor/occupation's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/occupation's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/occupation/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

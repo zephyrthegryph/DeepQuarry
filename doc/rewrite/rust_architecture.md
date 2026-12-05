@@ -70,7 +70,7 @@ domain holds declarations and laws; anything else found there moves to
 | `vg-core` | everything generic (§4) | nothing BYOND |
 | `vg-gas`, `vg-power`, `vg-heat` | declarations and laws only (§2) | `vg-core` |
 | `vg-ffi` + `vg-macros` | the only BYOND boundary: the domain registry, generated binds, event codec, world lifecycle | `vg-core`, domains, `byondapi` |
-| `material_power.rs` | out of scope (DQ Medical-owned voltage solver) | — |
+| `material_power.rs` | out of scope (FluffStation Medical-owned voltage solver) | — |
 
 Cross-domain coupling is **not** a crate dependency. Gas does not depend on
 heat. A coupling law declares that it reads components or cells of both
@@ -314,7 +314,7 @@ pub trait NetworkKind {
 - **Components:**
   - `HeatBody{capacity, temperature, …}` for items, turfs' contents and
     machines;
-  - `MobHeat` (DQ Medical's H2 requirements: fluxes in W, setpoint, sweat and
+  - `MobHeat` (FluffStation Medical's H2 requirements: fluxes in W, setpoint, sweat and
     shiver capacity, comfort bands as watch thresholds, time scale);
   - `Regulator{max_power, cop, target}`.
 - **`FieldKind`:** `Solid`, covering conduction plus radiation to space.

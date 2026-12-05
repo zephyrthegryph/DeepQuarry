@@ -4,7 +4,7 @@ import path from 'node:path';
 import { captureSnapshotNamespace } from './snapshot_namespace';
 const configuration = { orderedDefines: ['X=1', 'X=2'], byondExecutableSha256: 'a'.repeat(64), byondVersion: '516.1687', nativeExecutableSha256: 'b'.repeat(64), nativeTemplateSha256: 'c'.repeat(64) };
 test('namespace includes nested sources, resource directories and absent directory answers without claiming compiler closure', () => {
-  const owned = fs.mkdtempSync('E:/dq-cache/namespace-fixture-');
+  const owned = fs.mkdtempSync('E:/fluff-cache/namespace-fixture-');
   const source = path.join(owned, 'source');
   fs.mkdirSync(source); fs.mkdirSync(path.join(source, 'nested')); fs.mkdirSync(path.join(source, 'assets')); fs.mkdirSync(path.join(source, 'empty'));
   fs.writeFileSync(path.join(source, 'probe.dme'), '#define FILE_DIR "assets"\n#include "nested/leaf.dm"\n');

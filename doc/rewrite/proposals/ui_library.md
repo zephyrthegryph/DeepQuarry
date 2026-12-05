@@ -1,10 +1,10 @@
-# The DQ UI layer: one token set and one small component set on tgui-core
+# The FluffStation UI layer: one token set and one small component set on tgui-core
 
 Status: landing in slices (2026-11-07). Slices 1-5 below are on master; section 6 is the open work.
 
 ## 1. Why
 
-The DQ front end grew four surfaces that each styled the same things: the chat (`tgui-panel`), the stat panel
+The FluffStation front end grew four surfaces that each styled the same things: the chat (`tgui-panel`), the stat panel
 (`tgui-panel/statpanel`), the say popup (`tgui-say`) and tgui windows in the `console` theme. Before this work:
 
 | Piece | Copies | Where |
@@ -13,7 +13,7 @@ The DQ front end grew four surfaces that each styled the same things: the chat (
 | Title bar (name, subtitle, boxed close) | 2 | right-click menu, Inspect tab |
 | Frame + scanline overlay | 3 | `ChatConsole.scss`, `statpanel.scss`, `themes/console.scss`, each with its own strength |
 | tgui-core custom property block (`--button-*`, `--tab-*`, `--input-*`) | 3 | the same 30 lines in chat, stat panel and console theme |
-| Speech-mode colours (Say, Me, OOC, ...) | 1 (done) | `tgui/styles/radio-colors.scss` `$mode-colors`, read by `tgui-panel/styles/components/ChatInput.scss`; the say popup (`tgui-say`) was removed 2026-11 and its formatting keys, live preview and parser moved to `tgui/dq/speech/` |
+| Speech-mode colours (Say, Me, OOC, ...) | 1 (done) | `tgui/styles/radio-colors.scss` `$mode-colors`, read by `tgui-panel/styles/components/ChatInput.scss`; the say popup (`tgui-say`) was removed 2026-11 and its formatting keys, live preview and parser moved to `tgui/kit/speech/` |
 | Chat message stylesheets | 1 (done) | `tgchat/chat.scss` coloured by `chat-tokens.scss`; the chat has one theme, dark (the light/vchat themes were removed 2026-11) |
 | Scanline-preference hook | 2 | `tgui/layouts/consoleTheme.ts`, `tgui-panel/consoleScanlines.ts` |
 
@@ -36,8 +36,8 @@ and `::after` scanlines), `console-scanlines`, `console-panel`, `console-glow`. 
 `tgui/styles/radio-colors.scss` (`$radio-colors`, `$mode-colors`). Chat message colours are `--chat-*` tokens per theme
 (`tgui-panel/styles/tgchat/chat-tokens.scss`) read by one sheet (`tgchat/chat.scss`).
 
-**Components** — `tgui/packages/tgui/dq/` (`import { Tabs, TitleBar, ListRow } from 'tgui/dq'`), styles in
-`tgui/styles/dq/` (loaded through `dq/index.scss` by the tgui, chat and stat panel bundles). They live in the `tgui` package because
+**Components** — `tgui/packages/tgui/kit/` (`import { Tabs, TitleBar, ListRow } from 'tgui/kit'`), styles in
+`tgui/styles/kit/` (loaded through `kit/index.scss` by the tgui, chat and stat panel bundles). They live in the `tgui` package because
 `tgui-panel` and `tgui-say` already depend on it; a separate workspace package would need a `bun install` and new links in every
 worktree for no gain.
 
@@ -50,10 +50,10 @@ worktree for no gain.
 
 ## 3. Rules
 
-1. **tgui-core first.** `Button`, `Section`, `Stack`, `Input`, `LabeledList`, `ProgressBar`, ... are used directly. The DQ layer adds
-   only what tgui-core lacks or what DQ needs to look one way everywhere. Never fork or re-implement a tgui-core component.
-2. **A pattern used by two surfaces is a DQ component.** Before writing a tab strip, a header with a close button, a choice list, a
-   frame or an overlay, use the one in `tgui/dq`. If it does not fit, extend it (a prop, a variant) instead of styling a copy.
+1. **tgui-core first.** `Button`, `Section`, `Stack`, `Input`, `LabeledList`, `ProgressBar`, ... are used directly. The FluffStation layer adds
+   only what tgui-core lacks or what FluffStation needs to look one way everywhere. Never fork or re-implement a tgui-core component.
+2. **A pattern used by two surfaces is a FluffStation component.** Before writing a tab strip, a header with a close button, a choice list, a
+   frame or an overlay, use the one in `tgui/kit`. If it does not fit, extend it (a prop, a variant) instead of styling a copy.
 3. **No inline styles for colour, spacing, borders or fonts.** `style={{ color: ... }}`, `margin`, `padding`, `border*`, `fontSize`
    go in a stylesheet class or a tgui-core prop (`color=`, `mt=`, `p=`, `fontSize=`) that reads the tokens. Inline `style` is for
    values computed at runtime (a position, a width from data, a colour the server sends).
@@ -70,7 +70,7 @@ worktree for no gain.
 |---|---|---|
 | 1 | 79505d148a | Shared tab row (chat = stat panel), chat tabs clickable and reorderable, effect knobs, one frame mixin |
 | 2 | 43682b70d0 | Four chat sheets -> `chat.scss` + `chat-tokens.scss` (132 tokens; verified per theme against the old compiled CSS) |
-| 3 | 0a63e7fdaa | `tgui/dq`: Tabs, TitleBar, ListRow; right-click menu, Inspect and MC tabs on them; speech-mode colours shared; say popup on the console tokens |
+| 3 | 0a63e7fdaa | `tgui/kit`: Tabs, TitleBar, ListRow; right-click menu, Inspect and MC tabs on them; speech-mode colours shared; say popup on the console tokens |
 | 4 | this commit | Dead themes and interfaces deleted; this document |
 
 ## 5. Deleted as unused
@@ -86,14 +86,14 @@ opened as `"Ntos" + name` (`code/library/ui/tgui/modules/_base.dm`), so a plain 
 ## 6. Open work (not started)
 
 - **Inline styles in interfaces.** 586 `style={{` sites in 171 interface files (multi-line objects included). Worst:
-  `deepquarry/PreferencesMenu/editors/MindBodyEditor.tsx` (42), `BodyMarkingsEditor.tsx` (25), `LoadoutBuilder.tsx` (23),
-  `deepquarry/PreferencesMenu/colors.tsx` (19), `DisposalBin.tsx` (17), `deepquarry/PreferencesMenu/LooksPage.tsx` (16),
-  `editors/SpeciesPicker.tsx` (15), `RIGSuit/animated_logos/Commonwealth.tsx` (15, SVG positions: legitimate), `DQMedicalBook.tsx` (13),
+  `fluffstation/PreferencesMenu/editors/MindBodyEditor.tsx` (42), `BodyMarkingsEditor.tsx` (25), `LoadoutBuilder.tsx` (23),
+  `fluffstation/PreferencesMenu/colors.tsx` (19), `DisposalBin.tsx` (17), `fluffstation/PreferencesMenu/LooksPage.tsx` (16),
+  `editors/SpeciesPicker.tsx` (15), `RIGSuit/animated_logos/Commonwealth.tsx` (15, SVG positions: legitimate), `MedicalBook.tsx` (13),
   `editors/OccupationEditor.tsx` (12), `editors/TraitPicker.tsx` (11), `editors/RobotChassisPicker.tsx` (11). The most common
   properties are `borderRadius`, `color`, `fontSize`, `border` and margins: rule 3 applies when a file is next touched.
 - **The window dock frame** (`tgui-panel/column/Column.tsx`, the right-hand column's window manager) draws its own group header; it should wear `TitleBar` once the
   docking work settles (owned by the window-system lane, `window_system.md`).
-- **The settings panel** uses tgui-core vertical `Tabs` directly; `dq/Tabs` is horizontal only. Add a vertical variant when a second
+- **The settings panel** uses tgui-core vertical `Tabs` directly; `kit/Tabs` is horizontal only. Add a vertical variant when a second
   vertical strip appears.
 - **The tgui `Window` title bar** (`tgui/layouts/TitleBar.tsx`) stays tgui's; the console theme styles it through the tokens.
 - **18 themes remain.** Most are flavour themes for one machine (`abductor`, `algae`, `bingle`, `crtsoul`, `spookyconsole`); each

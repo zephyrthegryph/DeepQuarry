@@ -13,8 +13,8 @@ runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 
 class Contracts(unittest.TestCase):
     def test_strict_environment_removes_manifest_and_abi_bypasses_without_mutating_caller(self):
-        bypasses = ['DQ_PREBUILT_VERDIGRIS', 'DQ_SKIP_VERDIGRIS_ABI_CHECK', 'DQ_WIP_TREE',
-                    'DQ_ALLOW_UNREACHABLE_DM', 'DQ_NATIVE_COMPILER', 'DQ_NATIVE_ENGINE_TEMPLATE']
+        bypasses = ['PREBUILT_VERDIGRIS', 'SKIP_VERDIGRIS_ABI_CHECK', 'WIP_TREE_OK',
+                    'ALLOW_UNREACHABLE_DM', 'NATIVE_COMPILER', 'NATIVE_ENGINE_TEMPLATE']
         inherited = {name: '1' for name in bypasses}
         inherited['PATH'] = 'caller-path'
         env = runner.strict_environment(inherited)
@@ -35,7 +35,7 @@ class Contracts(unittest.TestCase):
             with mock.patch.object(Path, 'lstat', lstat):
                 with self.assertRaisesRegex(ValueError, 'reparse'): runner.owned_cache_path(cache / 'new', cache)
     def args(self, *extra):
-        return runner.parser().parse_args(['--checkout', 'E:/work', '--output', 'E:/dq-cache/new', '--backend', 'byond',
+        return runner.parser().parse_args(['--checkout', 'E:/work', '--output', 'E:/fluff-cache/new', '--backend', 'byond',
             '--bash-exe', 'C:/bash.exe', '--bash-sha256', 'a' * 64, '--byond-exe', 'D:/dm.exe', '--byond-sha256', 'b' * 64,
             '--dd-exe', 'D:/dd.exe', '--dd-sha256', 'c' * 64, '--security', 'trusted', *extra])
 
@@ -80,7 +80,7 @@ class Contracts(unittest.TestCase):
         self.assertIn('--normal-batches=32', runner.command(args, runner.validate(args)))
         args = self.args('--focus', '/datum/unit_test/a', '--focus', '/datum/unit_test/b')
         focused = runner.command(args, runner.validate(args))
-        self.assertEqual(focused[1:], ['tools/dq_focused_test.sh',
+        self.assertEqual(focused[1:], ['tools/focused_test.sh',
                                       '/datum/unit_test/a', '/datum/unit_test/b'])
         self.assertNotIn('dm-test', focused)
 
@@ -94,7 +94,7 @@ class Contracts(unittest.TestCase):
 
     def test_captured_focused_output_is_explicit_bounded_and_excludes_suite_modes(self):
         flags = ['--focus', '/datum/unit_test/a', '--seconds', '300',
-                 '--focused-compiled-output', 'E:/dq-cache/capture.json',
+                 '--focused-compiled-output', 'E:/fluff-cache/capture.json',
                  '--focused-compiled-output-sha256', 'd' * 64]
         args = self.args(*flags)
         self.assertFalse(runner.validate(args))
@@ -113,7 +113,7 @@ class Contracts(unittest.TestCase):
 
     def test_captured_suite_issues_new_inventory_without_old_prefix_or_plan(self):
         flags = ['--tier', 'all', '--batch-size', '32', '--suite-compiled-output',
-                 'E:/dq-cache/capture.json', '--suite-compiled-output-sha256', 'd' * 64]
+                 'E:/fluff-cache/capture.json', '--suite-compiled-output-sha256', 'd' * 64]
         args = self.args(*flags)
         self.assertTrue(runner.validate(args))
         self.assertEqual(args.seconds, 300)

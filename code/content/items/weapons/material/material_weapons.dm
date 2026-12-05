@@ -71,7 +71,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 		update_integrity(max_integrity)
 		if(applies_material_colour)
 			set_color(material.icon_colour)
-		material.dq_apply_material_behaviors(src) // light + a self-processing rad/tox component.
+		material.apply_material_behaviors(src) // light + a self-processing rad/tox component.
 		update_force()
 
 /obj/item/material/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier)

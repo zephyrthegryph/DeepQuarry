@@ -7,9 +7,9 @@ use std::{
 mod analysis;
 mod analysis_db;
 mod analysis_model;
-/// dq-analyze's parse provider (`DQ_ANALYZE_PARSE=dmbc`): in the daemon, the remembered model when its inputs are unchanged
+/// analyze-core's parse provider (`ANALYZE_PARSE=dmbc`): in the daemon, the remembered model when its inputs are unchanged
 /// (`analysis_model`); elsewhere a cold `analysis_tree::parse_for_analysis`.
-pub(crate) fn analysis_provider(dme: &std::path::Path, checker: bool) -> Result<dq_analyze::sem::model_store::Parsed, String> {
+pub(crate) fn analysis_provider(dme: &std::path::Path, checker: bool) -> Result<analyze_core::sem::model_store::Parsed, String> {
     if service::hosting() {
         analysis_model::parse(dme, checker)
     } else {

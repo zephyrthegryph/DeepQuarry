@@ -4,6 +4,6 @@
   "source_sha256": "11f3dcf336dd59cf94aa9ff4b7d420db2800ef246daa06364f8d4f04e52555a6",
   "native_sha256": "18157dce08eff74772a75966c4b4613a634f014fb3e24f4a358804495a6263cc",
   "compile_only": true,
-  "source_probe": "E:/dq-cache/dmb-native-v2/initializer-src-cache-probe-20261010",
+  "source_probe": "E:/fluff-cache/dmb-native-v2/initializer-src-cache-probe-20261010",
   "expected_receiver": "SetCache(Src,SetCache(Src,Field))"
 }

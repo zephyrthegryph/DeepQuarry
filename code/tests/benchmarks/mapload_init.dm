@@ -55,8 +55,8 @@ GLOBAL_LIST_INIT(mapload_init_bench_types, list(
 	// --arg=only=<text>[,<text>...]: only the types whose path contains one of them, so a profile covers the types a change touches.
 	var/list/only = splittext("[param("only", "")]", ",") - ""
 	// --arg=leak_check=0: the destroy postcondition off, as on a server (test builds run it on every qdel, which inflates deletions).
-	var/old_leak_check = GLOB.dq_lifecycle_leak_check
-	GLOB.dq_lifecycle_leak_check = param("leak_check", old_leak_check)
+	var/old_leak_check = GLOB.lifecycle_leak_check
+	GLOB.lifecycle_leak_check = param("leak_check", old_leak_check)
 	for(var/type in GLOB.mapload_init_bench_types)
 		if(length(only))
 			var/wanted = FALSE
@@ -103,7 +103,7 @@ GLOBAL_LIST_INIT(mapload_init_bench_types, list(
 		refresh_flush()
 		if(profiling)
 			world.Profile(PROFILE_START)
-	GLOB.dq_lifecycle_leak_check = old_leak_check
+	GLOB.lifecycle_leak_check = old_leak_check
 	detail("mapload_init_by_type", table)
 	if(profiling)
 		// Procs of the whole run: the shared per-instance framework shows by count (calls / atoms) next to the type-specific ones.

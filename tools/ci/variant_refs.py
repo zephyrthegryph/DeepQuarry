@@ -35,7 +35,7 @@ def main(argv):
         print("%s is not in the variant registry; run tools/ci/variant_collapse.py first" % parent)
         return 1
     files = list(cv.dm_files())
-    rows = cv.load_tables([f for f in files if "dq_variants_" in open(f, encoding="utf-8", errors="replace").read()])
+    rows = cv.load_tables([f for f in files if "variants_" in open(f, encoding="utf-8", errors="replace").read()])
     keys = rows[parents[parent]]
     pat = re.compile(re.escape(parent) + r"/(\w+)(?![\w/])")
     changed = 0

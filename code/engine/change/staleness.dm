@@ -16,7 +16,7 @@
 // Three modes, set by the build and the config:
 //   strict   test builds (UNIT_TESTS, not BENCHMARK): every check runs, snapshots name the culprit var, a report fails the current test (or the
 //            boot gate before the first one) unless a test expects it (GLOB.staleness_expected).
-//   sampled  STALENESS_SAMPLE N in the config, debug builds only (DQ_LOOK_AUDIT; production compiles none of it): one check in N, logging only, no
+//   sampled  STALENESS_SAMPLE N in the config, debug builds only (LOOK_AUDIT; production compiles none of it): one check in N, logging only, no
 //            snapshots. 0 (the default) is off.
 //   off      nothing runs; the cost on a stat read is one global read.
 
@@ -36,7 +36,7 @@
 #define STALENESS_BOUNDED_ROTATING 100
 /// Bounded mode: a queued-refresh backlog larger than this is left to the kernel's own drains instead of flushed at test end (the checks skip a queued atom).
 #define STALENESS_BOUNDED_FLUSH_MAX 500
-/// The world param that picks the test-end mode: "bounded" (tools/dq_focused_test.sh, ordinary focused runs), "periodic" (a full dm-test shard: bounded
+/// The world param that picks the test-end mode: "bounded" (tools/focused_test.sh, ordinary focused runs), "periodic" (a full dm-test shard: bounded
 /// at every test end plus a full sweep every STALENESS_FULL_EVERY tests and after the last test) or "full" (absent: merge gates, lane_ready).
 #define STALENESS_MODE_PARAMETER "staleness"
 /// The world param that sets how many tests pass between two full sweeps in "periodic" mode.
@@ -101,10 +101,10 @@ GLOBAL_VAR_INIT(staleness_late_parked, 0)
 /// All of them this run.
 GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
-/// Reads the config once it is loaded (world/ConfigLoaded()). The sampled live mode exists in debug and test builds only (DQ_LOOK_AUDIT): a production build
+/// Reads the config once it is loaded (world/ConfigLoaded()). The sampled live mode exists in debug and test builds only (LOOK_AUDIT): a production build
 /// compiles none of it, whatever the config says.
 /proc/staleness_configure()
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 	GLOB.staleness_sample = max(0, round(CONFIG_GET(number/staleness_sample)))
 	GLOB.staleness_on = GLOB.staleness_strict || GLOB.staleness_sample > 0
 	if(GLOB.staleness_sample > 0)
@@ -119,7 +119,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return FALSE
 	if(GLOB.staleness_strict)
 		return TRUE
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 	return GLOB.staleness_sample > 0 && rand(1, GLOB.staleness_sample) == 1
 #else
 	return FALSE
@@ -453,7 +453,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	if(isnull(A.rx?.look_key))
 		return
 	if(!GLOB.staleness_strict)
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 		if(!(GLOB.staleness_sample > 0 && rand(1, GLOB.staleness_sample) == 1))
 			return
 #else
@@ -487,7 +487,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return // a derived proc is running: the shared builders are in use
 	if(ismovable(A) && !(A.flags & ATOM_MATERIALIZED))
 		return
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 	GLOB.staleness_depth++
 	refresh_check_drift(A, check_draw = FALSE)
 	GLOB.staleness_depth--
@@ -581,7 +581,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		var/datum/D = locate(ref)
 		if(isatom(D) && REF(D) == ref)
 			staleness_check_draw(D, "presentation drain", served[ref], forced = TRUE)
-#ifdef DQ_LOOK_AUDIT
+#ifdef LOOK_AUDIT
 	if(length(GLOB.stale_all) && GLOB.staleness_sample > 0 && rand(1, GLOB.staleness_sample) == 1)
 		staleness_check_ref(GLOB.stale_all[rand(1, length(GLOB.stale_all))], "presentation drain (sampled)")
 #endif

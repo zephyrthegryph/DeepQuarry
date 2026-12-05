@@ -1,5 +1,5 @@
 import { atom } from 'jotai';
-import type { LanguageRules } from 'tgui/dq';
+import type { LanguageRules } from 'tgui/kit';
 import type { InputChannel, RadioOption } from './model';
 
 /** The server asked for the input row to take focus, in a channel (chat/focusInput). */

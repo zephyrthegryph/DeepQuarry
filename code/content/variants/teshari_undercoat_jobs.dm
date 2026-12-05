@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/teshari/undercoat/jobs: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_teshari_undercoat_jobs, list(
+GLOBAL_LIST_INIT(variants_teshari_undercoat_jobs, list(
 	"atmos" = list("name" = "atmospherics undercoat", "desc" = "A traditional Teshari garb made for the " + JOB_ATMOSPHERIC_TECHNICIAN, "icon_state" = "tesh_uniform_atmos"),
 	"cap" = list("name" = "site manager undercoat", "desc" = "A traditional Teshari garb made for the " + JOB_SITE_MANAGER, "icon_state" = "tesh_uniform_cap"),
 	"cargo" = list("name" = "cargo undercoat", "desc" = "A traditional Teshari garb made for the Cargo department", "icon_state" = "tesh_uniform_car"),
@@ -25,7 +25,7 @@ GLOBAL_LIST_INIT(dq_variants_teshari_undercoat_jobs, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/teshari/undercoat/jobs/proc/own_variant_table()
-	return GLOB.dq_variants_teshari_undercoat_jobs
+	return GLOB.variants_teshari_undercoat_jobs
 
 CAPABILITIES(/obj/item/clothing/under/teshari/undercoat/jobs)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's

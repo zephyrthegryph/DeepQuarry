@@ -55,12 +55,12 @@ The code is in `code/datums/containment/`; defines are in `code/__defines/contai
   - `holder.slot_empty(slot_id, destination)` empties a slot.
   - `holder.slot_item(slot_id)` (J8) is the one thing in a single-item slot (null: the default slot), or null — the accessor for organ/equipment-style slots that never need a copied list.
   - `holder.slot_lookup(slot_id, key)` (J4) is the thing keyed `key` in a keyed slot, O(1), or null.
-  - `dq_ledger_refusal(thing, holder, slot_id, actor)` returns the reason a move would fail, or null.
+  - `ledger_refusal(thing, holder, slot_id, actor)` returns the reason a move would fail, or null.
   - Reads: `slot_contents`, `slot_used`, `slot_capacity`, `slot_item`, `slot_lookup`, `contents_property(id)`, `contents_has_tag(tag)`, `slot_entry_id(thing)` and `slot_find_entry(id)`.
 - **Checks before the commit.** The source slot's `removal_refusal()` and `COMSIG_SLOT_PRE_REMOVE` run first. Then the destination slot's acceptance predicate (P2, with the thing as `PRED_TARGET`), a keyed slot's duplicate-key check, its capacity and `COMSIG_SLOT_PRE_INSERT`. Either pre signal can return `COMPONENT_SLOT_BLOCK` to refuse the move. `LEDGER_MOVE_FORCED` skips this whole step.
 - **The commit** is a single `forceMove` (or, already inside the same holder, a `reslot()`).
 - **Bookkeeping lives in `doMove()`.** Right after the `loc` write, and before `Exited()`/`Entered()`, it calls `note_exit()`/`note_enter()` on the ledgers of the old and new locations. Those calls fire `COMSIG_SLOT_REMOVED`/`COMSIG_SLOT_INSERTED`, the holder's `on_slot_changed()`, and — when the thing's type opted in with `has_slot_hooks = TRUE` (J6) — the thing's own `on_unslotted(holder, slot_id)`/`on_slotted(holder, slot_id)`. `reslot()` fires the same four in order (leave the old slot, then enter the new one). Legacy `forceMove`s into a holder are therefore still accounted for, and land in the default slot.
-- **Keyed slots (J4).** A slot definition sets `keyed = TRUE`. At insert (and at `reslot()`, and on demand through `thing.ledger_rekey()`), the ledger reads `thing.slot_key()` and stores it on the entry (`LEDGER_E_KEY`); a lazy `keys[slot_id]` assoc on the ledger indexes key -> thing, so only holders with a keyed slot pay for it. A second thing with the same key in the same slot is refused in `dq_ledger_refusal()`, with the existing thing named in the reason. `verify()` recomputes the index from the entries and reports any mismatch or stale key.
+- **Keyed slots (J4).** A slot definition sets `keyed = TRUE`. At insert (and at `reslot()`, and on demand through `thing.ledger_rekey()`), the ledger reads `thing.slot_key()` and stores it on the entry (`LEDGER_E_KEY`); a lazy `keys[slot_id]` assoc on the ledger indexes key -> thing, so only holders with a keyed slot pay for it. A second thing with the same key in the same slot is refused in `ledger_refusal()`, with the existing thing named in the reason. `verify()` recomputes the index from the entries and reports any mismatch or stale key.
 - **Atoms created inside a holder** (`new X(holder)`) are recorded by `InitAtom`. The ledger's `sync()` catches anything else; it costs one `length(contents)` comparison when nothing is missing.
 - **Declaring slots.** A holder type overrides `slot_def_types()` and returns a list of `/datum/slot_def` paths. Each definition is a shared singleton with:
   - an id;
@@ -176,7 +176,7 @@ text.
 - **Domains explicitly left alone** for this pass, to avoid fighting other
   in-flight work: I7's interaction conversions (structures/items/mobs/turfs),
   M2 (`code/ATMOSPHERICS/`), C6 (machine parts), mobmem/mobsrc (mob list vars),
-  traitmem (`code/game/dna`, mutations), and DQ Medical's areas beyond
+  traitmem (`code/game/dna`, mutations), and FluffStation Medical's areas beyond
   mechanical API renames.
 
 ## 3. Slots
@@ -253,21 +253,21 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
 - **Slot data.** Each `/datum/slot_def` also carries:
   - `layer`: a `SLOT_LAYER_*` value, higher is further out; `SLOT_LAYER_NONE` means the slot is not layered;
   - `heat_transmission` and `radiation_transmission`: what crosses the slot's own boundary;
-  - `damage_transmission`: the share of each `DAMAGE_*` kind that passes from a hit on the holder. Null takes the exposure's default from `dq_path_default_damage()`;
+  - `damage_transmission`: the share of each `DAMAGE_*` kind that passes from a hit on the holder. Null takes the exposure's default from `path_default_damage()`;
   - `reaches_mobs`: off by default, so living contents take no heat or damage along the path. They get heat from their environment (H2) and hits through occupant rules (C8).
 - **Default damage shares.** They are conservative:
   - External slots get 0 for every kind; equipment zones decide (C3, D2).
   - Internal slots let through 0.5 of pierce and 0.25 of corrosive. Sealed slots let through 0.5 of pierce and no corrosive.
   - Thermal and cold go by the heat path, and radiation by its own path.
   - Ionic and blast get 0, because `emp_act` recursion and D5's `explosion_contents_severity()` already reach contents.
-- **One step,** `dq_path_step(holder, child, effect, kind, penetration)`, multiplies three factors:
+- **One step,** `path_step(holder, child, effect, kind, penetration)`, multiplies three factors:
   1. the slot's own transmission;
   2. for internal and sealed slots, the holder's attenuation: `1 - PROP_INSULATION` for heat, or `1 - armour` for damage (the kind's armour key, after penetration) and for radiation (`"rad"`);
   3. the same attenuation from every thing in the holder's layers further out, outermost first.
 
-  Gas crosses a step unless the slot is sealed. `dq_path_share(child, from, ...)` multiplies the steps down a nested chain. A holder without slots passes nothing.
+  Gas crosses a step unless the slot is sealed. `path_share(child, from, ...)` multiplies the steps down a nested chain. A holder without slots passes nothing.
 - **Damage.** `/atom/receive_damage()` ends with `propagate_damage(packet)`, and each child gets a packet of its own through its own `receive_damage()`, so nested holders pass it on in turn. Point kinds (blunt, sharp, pierce) land on one thing per slot; the other kinds reach every thing. A holder destroyed by the hit has already spilled its contents, so they get nothing.
-- **Heat.** `/obj/fire_act()` calls `propagate_fire()` first. Each child is exposed at `ambient + (T - ambient) × share`, where the ambient temperature comes from `dq_heat_path_ambient()`. When M4 lands, `heat_coupling()`, `create_heat_body()` and `heat_recouple()` should pass the body's conductance through `heat_path_conductance()`, and `dq_heat_path_ambient()` becomes `get_interior_temperature()`. Latent entries get no bodies.
+- **Heat.** `/obj/fire_act()` calls `propagate_fire()` first. Each child is exposed at `ambient + (T - ambient) × share`, where the ambient temperature comes from `heat_path_ambient()`. When M4 lands, `heat_coupling()`, `create_heat_body()` and `heat_recouple()` should pass the body's conductance through `heat_path_conductance()`, and `heat_path_ambient()` becomes `get_interior_temperature()`. Latent entries get no bodies.
 - **Insulation** is `PROP_INSULATION`, a P1 property on a ratio scale, read from the `/obj/var/insulation` type var.
 - **Declared holders:**
 
@@ -276,7 +276,7 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
   | Closets, crates, lockers | internal (they share the room's air) | 0.5 | pierce 0.25, corrosive 0.25 |
   | Folders | internal | 0.1 | sharp 0.5, pierce 1, corrosive 0.5 |
 
-- **Tests** are in `dq_containment_path_tests.dm`:
+- **Tests** are in `containment_path_tests.dm`:
   - a closet and a freezer in a fire protect their contents per their insulation;
   - the path through a closet and then a folder;
   - weapon hits on a bag: blunt and cutting blows stay on the bag, a stab goes through, and armour and penetration change how much;
@@ -288,14 +288,14 @@ The code is in `code/datums/containment/paths.dm`, with the heat coupling in `he
 - **C3 (equipment).**
   - Declare body-part equipment slots with `layer` (`SLOT_LAYER_UNDERSUIT` .. `SLOT_LAYER_PLATE`) and external exposure. Pockets and the inside of a suit storage are internal.
   - Clothing sets `insulation` from its heat-protection data. `worn_factors` and zone armour then read the path instead of scanning.
-  - Route mob hits to the covering layers through `dq_path_step`, with zones (`zones covered` in §3 is not built yet).
+  - Route mob hits to the covering layers through `path_step`, with zones (`zones covered` in §3 is not built yet).
   - Decide `reaches_mobs` for anything that holds a mob.
 - **C4 (storage), done.** `/obj/item/storage` has an internal slot with no damage override, so bags take the default shares.
 - **C5 (latent).** A damage share that reaches a slot holding entries resolves them, with one roll per group (§4.2). Heat stays on the container's body.
 - **C6 (machine internals).** Internals are internal slots. Circuit boards and parts expressed as tiers take shares only once they are materialized.
 - **C7 (vore).** A belly is a sealed slot with `reaches_mobs = TRUE` and its own damage and heat rules, replacing digestion's direct damage.
 - **C8 (occupants and mechs).** Occupant slots set `reaches_mobs` and their shares, such as a pod's glass. D5's `explosion_contents_severity()` overrides become blast shares on those slots.
-- **D2** interns armour. `dq_path_armor()` is the single read to switch over.
+- **D2** interns armour. `path_armor()` is the single read to switch over.
 - **H2 and M4** wire in `heat_path_conductance()` as described above.
 
 ## 4. Latent contents (removed)
@@ -359,7 +359,7 @@ These are interactions that perform ledger moves, so each one is a single atomic
 - **The slot.** `/datum/slot_def/storage` (`storage.dm`): internal, units capacity (`get_storage_cost()` against `max_storage_space`), `holder_constraint = CONSTRAINT_HOLD`, delete policy (contents went with the bag before too). Its `refusal()` adds the count limit (`storage_slots`, through `count_used()`, which adds `latent_count()` for C5), "a container as big as this", no-drop and a held item that can't be let go. Nothing re-adds the contents.
   - The sheet snatcher declares `/datum/slot_def/storage/sheets`: sheets only, no units, counted by sheet.
 - **API** (`/obj/item/storage`):
-  - `insert_refusal(W, user)`: one `dq_ledger_refusal()` call.
+  - `insert_refusal(W, user)`: one `ledger_refusal()` call.
   - `insert_item(W, user, prevent_warning)`: checks, runs `stall_insertion()` when there is a user (pouch delays), checks again, then moves. A held item leaves through `remove_from_mob(W, src)` (mob inventory is C3's); anything else goes through `move_into()`.
   - `try_insert()`: the same, but it tells the user why a refused item didn't go in.
   - `remove_from_storage(W, dest, user)`: goes through `slot_remove()`. A null `dest` means the floor.
@@ -382,7 +382,7 @@ These are interactions that perform ledger moves, so each one is a single atomic
 - **Serialization.** The belly serializer becomes a client of the generic serializer.
 - **What stays in the vore module:** the vore UI, messages and preferences.
 
-**As built (C7).** Code: `code/modules/vore/eating/belly_slot.dm`, `belly_shared_lists.dm`, `vore_consent.dm`; tests in `code/tests/unit_tests/dq_vore_slot_tests.dm`.
+**As built (C7).** Code: `code/modules/vore/eating/belly_slot.dm`, `belly_shared_lists.dm`, `vore_consent.dm`; tests in `code/tests/unit_tests/vore_slot_tests.dm`.
 - **Slot.** `/datum/slot_def/belly_interior` (`BELLY_SLOT_INTERIOR`): sealed, `reaches_mobs`, no heat or damage share from outside (the belly's own modes act on its contents). Eating, releasing, transfers, absorbing, egging and in-belly spawning go through `belly_insert()` (`move_into`), `belly_release_to()` (`slot_remove`, falling back to the turf when a full holder refuses) and `slot_transfer()`. The ledger is made on first use.
 - **Scheduling.** SSbellies is deleted. `belly_reschedule()` arms one deadline (`/datum/om/behaviour/belly_cycle`, 6 s, 2 s in turbo) when something enters and re-arms it each cycle until the belly empties; an empty belly that makes liquid from nutrition waits on the same deadline for its next batch. Callers: `Initialize`, `Entered`/`Exited`, `state_post_apply`, the vore panel's attribute setters and the belly preview.
 - **Rates.** `belly_cycle(seconds)` replaces `process()`. Every mode's per-cycle amount is a rate per `BELLY_BASELINE_TICK`, scaled by the elapsed seconds, so late and turbo cycles give the same totals (drain and resize exactly). Digestion damage goes through `injure()` as continuous harm (`INJURE_CONTINUOUS`): it grows an existing wound or lesion additively, with no per-hit rounding, thresholds or rolls, so turbo and normal digestion land the same injury over the same time. The belly's interior is the predator's body temperature (`/obj/belly/get_interior_temperature()`); prey who allow temperature play feel `bellytemperature` instead.

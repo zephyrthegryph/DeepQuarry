@@ -41,7 +41,7 @@ New kinds in the session `QueryDb`, versioned by the engine hash, the scopes has
   (dependency, content hash) pairs, an `Arc` value.
 - A session adopts a shared value only after replaying its receipt against its own `Db`, so sharing changes memory, never output.
 - Persistence goes through the dm-cache records, with a `[cache.analysis]` table in `tools/ci/disk_budget.toml` added first.
-- This replaces `tools/analyze/src/shared.rs` and `E:/dq-cache/analyze-cache`.
+- This replaces `tools/analyze/src/shared.rs` and `E:/fluff-cache/analyze-cache`.
 
 ## Memory (estimates)
 
@@ -60,12 +60,12 @@ New kinds in the session `QueryDb`, versioned by the engine hash, the scopes has
 6. `sem/model_store.rs`, `sem/incremental.rs` and the model files, after step 2 (one parse) is proven.
 7. `shared.rs`, `linetext.bin`, `gen-state.bin`.
 
-A cold standalone path stays for CI and `DQ_ANALYZE_DAEMON=0`, and is the proof baseline.
+A cold standalone path stays for CI and `ANALYZE_DAEMON=0`, and is the proof baseline.
 
 ## Proof
 
 - A cold run and a warm daemon session give byte-identical `check`, `gen` and `dreamchecker` output.
-- `DMB_ANALYSIS_VERIFY=1` (through `Db::set_verify`) replaces `DQ_WALK_VERIFY`, `DQ_MODEL_VERIFY` and `DQ_BODY_FACTS`.
+- `DMB_ANALYSIS_VERIFY=1` (through `Db::set_verify`) replaces `WALK_VERIFY`, `MODEL_VERIFY` and `BODY_FACTS`.
 - An edit-sequence test asserts both output equality and the recompute counters. Each step also runs after `evict_values`.
   - S0: no edit (nothing recomputed).
   - S1: a comment edit.

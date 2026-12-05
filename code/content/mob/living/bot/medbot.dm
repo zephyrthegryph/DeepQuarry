@@ -26,7 +26,7 @@
 	var/obj/item/reagent_containers/glass/reagent_glass = null //Can be set to draw from this for reagents.
 	var/injection_amount = 15 //How much reagent do we inject at a time?
 	/// Treat when automated triage reports a demand at least this urgent
-	/// (_dq_band_rank: 1 minor .. 4 critical).
+	/// (_band_rank: 1 minor .. 4 critical).
 	var/min_urgency = 1
 	var/use_beaker = 0 //Use reagents in beaker instead of default treatment agents.
 	var/treatment_emag = REAGENT_ID_TOXIN

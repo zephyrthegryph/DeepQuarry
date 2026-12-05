@@ -185,7 +185,7 @@ CAPABILITIES(/datum/body)
 	return physiology?.perfusion
 
 /// Oxygen debt in points: consciousness fails around 50, the brain dies past
-/// DQ_HYPOXIA_BRAIN_DAMAGE. Null for bodies that don't need oxygen.
+/// HYPOXIA_BRAIN_DAMAGE. Null for bodies that don't need oxygen.
 /datum/body/proc/oxygen_debt()
 	return physiology?.oxygen_debt
 
@@ -506,10 +506,10 @@ CAPABILITIES(/datum/body)
 			return
 	T.set_severity(min(oxygen_debt, AFFLICTION_SEVERITY_TERMINAL))
 
-/// Past DQ_HYPOXIA_BRAIN_DAMAGE the brain grows ischemic lesions, faster the
+/// Past HYPOXIA_BRAIN_DAMAGE the brain grows ischemic lesions, faster the
 /// deeper the debt; stabilisers halve it.
 /datum/physiology/humanoid/debt_consequences(seconds)
-	if(oxygen_debt < DQ_HYPOXIA_BRAIN_DAMAGE)
+	if(oxygen_debt < HYPOXIA_BRAIN_DAMAGE)
 		return
 	if(!shortfall && in_revival_grace())
 		return
@@ -519,7 +519,7 @@ CAPABILITIES(/datum/body)
 	var/obj/item/organ/internal/brain/B = H.organ_in(O_BRAIN)
 	if(!istype(B) || B.is_robotic())
 		return
-	var/rate = DQ_HYPOXIA_BRAIN_RATE * clamp((oxygen_debt - DQ_HYPOXIA_BRAIN_DAMAGE) / (AFFLICTION_SEVERITY_TERMINAL - DQ_HYPOXIA_BRAIN_DAMAGE), 0, 1)
+	var/rate = HYPOXIA_BRAIN_RATE * clamp((oxygen_debt - HYPOXIA_BRAIN_DAMAGE) / (AFFLICTION_SEVERITY_TERMINAL - HYPOXIA_BRAIN_DAMAGE), 0, 1)
 	if(body.owner.stabilization)
 		rate *= 0.5
 	B.apply_lesion_damage(rate * seconds, /datum/affliction/lesion/ischemic_injury, TRUE)

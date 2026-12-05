@@ -504,7 +504,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 /obj/machinery/power/apc/lifecycle_unbind()
 	. = ..()
 	if(vg_entity)
-		dq_power_unbind_node(src, vg_entity)
+		power_unbind_node(src, vg_entity)
 
 // its area loses power and its power alarm clears.
 /obj/machinery/power/apc/on_destroy(force)

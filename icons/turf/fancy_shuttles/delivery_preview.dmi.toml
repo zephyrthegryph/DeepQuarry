@@ -1,4 +1,4 @@
-# Generated from delivery_preview.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from delivery_preview.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 320
 height = 320
 cols = 3

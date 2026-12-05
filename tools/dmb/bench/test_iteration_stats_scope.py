@@ -16,7 +16,7 @@ spec.loader.exec_module(runner)
 class StatsScopeTests(unittest.TestCase):
     def test_unchanged_retains_old_evidence_without_claiming_old_work(self):
         for hit in (True, False):
-            with self.subTest(session_hit=hit), tempfile.TemporaryDirectory(dir="E:/dq-cache/dmb-native-v2/integration-gates") as temporary:
+            with self.subTest(session_hit=hit), tempfile.TemporaryDirectory(dir="E:/fluff-cache/dmb-native-v2/integration-gates") as temporary:
                 root = Path(temporary)
                 (root / ".dmbc").mkdir()
                 logs = root / "logs"

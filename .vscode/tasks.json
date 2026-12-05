@@ -86,12 +86,12 @@
 		},
 		{
 			"type": "dreammaker",
-			"dme": "deepquarry.dme",
+			"dme": "fluffstation.dme",
 			"problemMatcher": [
 				"$dreammaker"
 			],
 			"group": "build",
-			"label": "dm: build - deepquarry.dme"
+			"label": "dm: build - fluffstation.dme"
 		},
 		{
 			"command": "${command:dreammaker.reparse}",

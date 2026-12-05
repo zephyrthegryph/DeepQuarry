@@ -23,7 +23,7 @@ import {
   type LoadContext,
 } from './bench';
 
-const ENV_KEYS = ['DQ_BENCH_STORE', 'DQ_BENCH_EXCLUSIVE_LOCK', 'DQ_DD_SLOT_BASE'] as const;
+const ENV_KEYS = ['BENCH_STORE', 'BENCH_EXCLUSIVE_LOCK', 'DD_SLOT_BASE'] as const;
 const savedEnv: Record<string, string | undefined> = {};
 for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
 
@@ -35,23 +35,23 @@ afterEach(() => {
 });
 
 describe('shared store resolution', () => {
-  test('falls back to the local per-worktree dir when DQ_BENCH_STORE is unset', () => {
-    delete process.env.DQ_BENCH_STORE;
+  test('falls back to the local per-worktree dir when BENCH_STORE is unset', () => {
+    delete process.env.BENCH_STORE;
     expect(benchStoreDir()).toBeNull();
     expect(benchRunsDir()).toBe(BENCH_RUNS_DIR);
   });
 
-  test('DQ_BENCH_STORE redirects runs/, the exclusive lock and the dd-slot base', () => {
-    process.env.DQ_BENCH_STORE = '/shared/.dq-bench';
-    expect(benchRunsDir()).toBe(path.join('/shared/.dq-bench', 'runs'));
-    expect(benchExclusiveLockDir()).toBe(path.join('/shared/.dq-bench', '.dq-bench-exclusive'));
-    expect(ddSlotBaseDir()).toBe(path.join('/shared', '.dq-dd-slot-'));
+  test('BENCH_STORE redirects runs/, the exclusive lock and the dd-slot base', () => {
+    process.env.BENCH_STORE = '/shared/.bench';
+    expect(benchRunsDir()).toBe(path.join('/shared/.bench', 'runs'));
+    expect(benchExclusiveLockDir()).toBe(path.join('/shared/.bench', '.bench-exclusive'));
+    expect(ddSlotBaseDir()).toBe(path.join('/shared', '.dd-slot-'));
   });
 
   test('explicit overrides win over the derived defaults', () => {
-    process.env.DQ_BENCH_STORE = '/shared/.dq-bench';
-    process.env.DQ_BENCH_EXCLUSIVE_LOCK = '/other/lock';
-    process.env.DQ_DD_SLOT_BASE = '/other/slot-';
+    process.env.BENCH_STORE = '/shared/.bench';
+    process.env.BENCH_EXCLUSIVE_LOCK = '/other/lock';
+    process.env.DD_SLOT_BASE = '/other/slot-';
     expect(benchExclusiveLockDir()).toBe('/other/lock');
     expect(ddSlotBaseDir()).toBe('/other/slot-');
   });
@@ -282,7 +282,7 @@ describe('bench-compare gates', () => {
 
 describe('acquireBenchExclusiveLock', () => {
   // Regression test for a real deadlock found by actually running
-  // bench-baseline end-to-end: when DQ_BENCH_STORE's directory doesn't exist
+  // bench-baseline end-to-end: when BENCH_STORE's directory doesn't exist
   // yet (a fresh machine/store), the first fs.mkdirSync(lockDir) attempt used
   // to throw ENOENT (missing parent), which looked exactly like "someone else
   // holds the lock" (readIntFile() on the nonexistent pid/started files
@@ -290,8 +290,8 @@ describe('acquireBenchExclusiveLock', () => {
   // directory that never existed and immediately retried -- forever, never
   // creating the lock or the parent directory.
   test('creates its parent directory instead of looping forever when the store is missing', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-bench-lock-test-'));
-    process.env.DQ_BENCH_STORE = path.join(tmp, 'does', 'not', 'exist', 'yet');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-lock-test-'));
+    process.env.BENCH_STORE = path.join(tmp, 'does', 'not', 'exist', 'yet');
     try {
       expect(fs.existsSync(benchExclusiveLockDir())).toBe(false);
       const lock = await acquireBenchExclusiveLock();
@@ -304,8 +304,8 @@ describe('acquireBenchExclusiveLock', () => {
   });
 
   test('a second acquire waits for the first to release', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-bench-lock-test-'));
-    process.env.DQ_BENCH_STORE = tmp;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-lock-test-'));
+    process.env.BENCH_STORE = tmp;
     try {
       const first = await acquireBenchExclusiveLock();
       let secondAcquired = false;
@@ -330,7 +330,7 @@ describe('masterRef', () => {
   afterEach(() => process.chdir(cwd));
 
   function repo(): string {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-masterref-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'masterref-'));
     const run = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir });
     run('init', '-q', '-b', 'master');
     run('commit', '-q', '--allow-empty', '-m', 'one');

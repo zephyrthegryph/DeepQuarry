@@ -4,7 +4,7 @@
 // species_limb_new() builds it with the key given before init, and variants() (code/engine/lifeforms/variants.dm) sets the row's vars at preinit.
 // A family whose limbs differ in behaviour (the diona's tendrils, unathi, teshari, vox) stays a set of real subtypes.
 
-GLOBAL_LIST_INIT(dq_variants_organ_external, list(
+GLOBAL_LIST_INIT(variants_organ_external, list(
 	LIMB_VARIANT_UNBREAKABLE = list("cannot_break" = TRUE, "dislocated" = -1),
 	LIMB_VARIANT_UNSEVERABLE = list("cannot_gib" = TRUE, "cannot_amputate" = TRUE),
 	LIMB_VARIANT_UNSEVERABLE_HEAD = list("cannot_gib" = TRUE, "cannot_amputate" = TRUE, "headgib_exempt" = TRUE),
@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(dq_variants_organ_external, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/organ/external/proc/variant_table()
-	return GLOB.dq_variants_organ_external
+	return GLOB.variants_organ_external
 
 /// A species' limb as its has_limbs row builds it: the row's path, made with the row's variant key when it names one, placed in `H`.
 /proc/species_limb_new(list/organ_data, mob/living/carbon/human/H)
@@ -48,7 +48,7 @@ GLOBAL_LIST_INIT(dq_variants_organ_external, list(
 	var/obj/item/organ/external/head/head_path = organ_data?["path"]
 	if(!ispath(head_path))
 		return null
-	var/list/row = GLOB.dq_variants_organ_external[organ_data["variant"]]
+	var/list/row = GLOB.variants_organ_external[organ_data["variant"]]
 	return (row && row["eye_icon"]) || initial(head_path.eye_icon)
 
 /// The sprite file of the eyes a species' head row gives (see species_head_eye_icon()).
@@ -56,5 +56,5 @@ GLOBAL_LIST_INIT(dq_variants_organ_external, list(
 	var/obj/item/organ/external/head/head_path = organ_data?["path"]
 	if(!ispath(head_path))
 		return null
-	var/list/row = GLOB.dq_variants_organ_external[organ_data["variant"]]
+	var/list/row = GLOB.variants_organ_external[organ_data["variant"]]
 	return (row && row["eye_icon_location"]) || initial(head_path.eye_icon_location)

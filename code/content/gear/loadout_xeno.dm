@@ -114,10 +114,10 @@
 
 /datum/gear/uniform/undercoat/New()
 	..()
-	// variants are now in GLOB.dq_teshari_undercoat_variants
+	// variants are now in GLOB.teshari_undercoat_variants
 	var/list/undercoats = list()
-	for(var/v in GLOB.dq_teshari_undercoat_variants)
-		var/list/spec = GLOB.dq_teshari_undercoat_variants[v]
+	for(var/v in GLOB.teshari_undercoat_variants)
+		var/list/spec = GLOB.teshari_undercoat_variants[v]
 		undercoats[spec["name"]] = v
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(undercoats)))
 

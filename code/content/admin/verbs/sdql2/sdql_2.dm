@@ -515,7 +515,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			if(length(select_text))
 				var/text = islist(select_text)? select_text.Join() : select_text
 				// structured TGUI AdminReport.
-				dq_admin_report_html(showmob, "SDQL Result", text)
+				admin_report_html(showmob, "SDQL Result", text)
 		show_next_to_key = null
 	if(qdel_on_finish)
 		spent(src)

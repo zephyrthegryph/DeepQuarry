@@ -33,7 +33,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
         parser.add_argument("--" + name + "-sha256", required=True)
     parser.add_argument("--build-receipt", required=True, type=Path)
-    parser.add_argument("--output-root", type=Path, default=Path("E:/dq-cache/dmb-daemon-smoke"))
+    parser.add_argument("--output-root", type=Path, default=Path("E:/fluff-cache/dmb-daemon-smoke"))
     parser.add_argument("--overall-seconds", type=int, default=600)
     args = parser.parse_args()
     if os.name != "nt":

@@ -1,4 +1,4 @@
-use deepquarry_mapcore::{render, sprite, Map};
+use fluffstation_mapcore::{render, sprite, Map};
 use std::env;
 use std::fs;
 use std::io::{self, BufRead, Write};
@@ -9,7 +9,7 @@ fn dispatch(request: serde_json::Value) -> Result<serde_json::Value,String> {
         "route" => {
             let input=serde_json::from_value(request.get("args").cloned().ok_or("Missing arguments")?)
                 .map_err(|e| e.to_string())?;
-            serde_json::to_value(deepquarry_mapcore::network::route(input)?)
+            serde_json::to_value(fluffstation_mapcore::network::route(input)?)
                 .map_err(|e| e.to_string())
         }
         _ => Err("Unknown mapcore method".into()),

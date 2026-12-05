@@ -362,7 +362,7 @@ type DDOptions = {
   watchdogFile?: string;
   /**
    * The marker the world writes when it has finished, clean or not (`finished_run.lk`, FinishTestRun() in code/world/world.dm). With
-   * it, the grace after `watchdogFile` appears is long (DQ_DD_FINISH_GRACE_SEC, default 180 s) while the marker is missing, because
+   * it, the grace after `watchdogFile` appears is long (DD_FINISH_GRACE_SEC, default 180 s) while the marker is missing, because
    * a world on a busy machine can need more than `watchdogGraceMs` to write `clean_run.lk` and its logs, and a world killed first
    * is reported as an unclean run it was not; and it is short (5 s) once the marker exists, because what remains is the Windows
    * zombie.
@@ -371,7 +371,7 @@ type DDOptions = {
   watchdogGraceMs?: number;
   watchdogTimeoutMs?: number;
   /**
-   * A log the running world appends to (`tests.log`). Once it exists, a world whose log has not grown for DQ_DD_STALL_MINUTES (default 12)
+   * A log the running world appends to (`tests.log`). Once it exists, a world whose log has not grown for DD_STALL_MINUTES (default 12)
    * before it wrote its results is stalled (a hung proc, a wait that never ends): it is killed with the log's last line in the reason, so it
    * stops holding a machine slot and the line says where it stopped, instead of sitting until the hard timeout.
    */
@@ -401,10 +401,10 @@ export function printDaemonLog(daemonLog: string | undefined, lineCount = 60): v
  * DreamDaemon spends minutes booting only to shut down at `verdigris_init`
  * ("null is not an external function", then an arbitrary exit code, with no
  * logs written). Workers copy verdigris.dll between worktrees, which is how
- * this goes wrong. DQ_SKIP_VERDIGRIS_ABI_CHECK=1 bypasses it.
+ * this goes wrong. SKIP_VERDIGRIS_ABI_CHECK=1 bypasses it.
  */
 export function checkVerdigrisAbi(root = '.'): void {
-  if (process.env.DQ_SKIP_VERDIGRIS_ABI_CHECK === '1') return;
+  if (process.env.SKIP_VERDIGRIS_ABI_CHECK === '1') return;
   const bindings = path.join(root, 'code/__defines/verdigris/_bindings.dm');
   const lib = path.join(root, process.platform === 'win32' ? 'verdigris.dll' : 'libverdigris.so');
   let abi: string | undefined;
@@ -416,7 +416,7 @@ export function checkVerdigrisAbi(root = '.'): void {
   if (!abi) return;
   if (!fs.existsSync(lib)) {
     Juke.logger.error(`verdigris check: ${lib} is missing; the world cannot boot without it.`);
-    Juke.logger.error('Build it with tools/build/build.sh verdigris (unset DQ_PREBUILT_VERDIGRIS).');
+    Juke.logger.error('Build it with tools/build/build.sh verdigris (unset PREBUILT_VERDIGRIS).');
     throw new Juke.ExitCode(1);
   }
   if (fs.readFileSync(lib).includes(Buffer.from(abi, 'latin1'))) return;
@@ -427,19 +427,19 @@ export function checkVerdigrisAbi(root = '.'): void {
   );
   Juke.logger.error(
     'DreamDaemon would shut down at verdigris_init with an ABI mismatch and write no results. '
-      + 'Rebuild the library here (drop DQ_PREBUILT_VERDIGRIS=1, or run tools/build/build.sh verdigris), '
+      + 'Rebuild the library here (drop PREBUILT_VERDIGRIS=1, or run tools/build/build.sh verdigris), '
       + 'or copy verdigris.dll from a worktree on the same commit.',
   );
   throw new Juke.ExitCode(1);
 }
 
 /**
- * A focused run (tools/dq_focused_test.sh) sets DQ_WORLD_REGISTRY: a directory where every DreamDaemon it starts, and this runner, is
- * recorded as a file named for the pid (content: the image name). tools/dq_run_guard.js kills what is listed there at the run's
+ * A focused run (tools/focused_test.sh) sets FOCUSED_WORLD_REGISTRY: a directory where every DreamDaemon it starts, and this runner, is
+ * recorded as a file named for the pid (content: the image name). tools/run_guard.js kills what is listed there at the run's
  * wall-clock cap and when the run's shell dies, so a stopped task leaves no world behind. Returns the function that removes the entries.
  */
 function registerWorldProcess(pid: number | undefined, imageName: string): () => void {
-  const dir = process.env.DQ_WORLD_REGISTRY;
+  const dir = process.env.FOCUSED_WORLD_REGISTRY;
   if (!dir || !pid) return () => {};
   const files = [path.join(dir, String(pid)), path.join(dir, String(process.pid))];
   try {
@@ -498,20 +498,20 @@ function runDreamDaemonWithWatchdog(
   // only the process exit is left. The child 'exit' event resolves the run the moment the daemon really exits, so
   // this is only the wait before a force-kill of a daemon that does not (the Windows zombie case). A healthy daemon
   // takes 1.4-2.6 s to exit on a loaded machine (world delete joins the verdigris threads), so 1.5 s turned that race
-  // into "the world was not clean" on the train (2026-10-26); 10 s costs nothing when the daemon exits. DQ_DD_CLEAN_GRACE_MS overrides it.
-  const cleanGraceMs = Math.min(graceMs, Number(process.env.DQ_DD_CLEAN_GRACE_MS) || 10_000);
+  // into "the world was not clean" on the train (2026-10-26); 10 s costs nothing when the daemon exits. DD_CLEAN_GRACE_MS overrides it.
+  const cleanGraceMs = Math.min(graceMs, Number(process.env.DD_CLEAN_GRACE_MS) || 10_000);
   let cleanSeenAt = 0;
   // The full normal tier is about 6700 s of summed DreamDaemon CPU (2026-10-04),
   // so one unsharded world can need well over an hour on a busy, contended
   // machine (many concurrent DreamDaemons across worktrees/shards); the
-  // backstop sits at 120 minutes; DQ_DD_WATCHDOG_MINUTES overrides it, and
+  // backstop sits at 120 minutes; DD_WATCHDOG_MINUTES overrides it, and
   // callers that know their own expected duration (the sharded runner, sized
   // per shard) can pass watchdogTimeoutMs explicitly, which wins over both.
-  // DQ_DD_WATCHDOG_MINUTES is a manual override and wins over everything,
+  // DD_WATCHDOG_MINUTES is a manual override and wins over everything,
   // including a caller-computed watchdogTimeoutMs (e.g. the sharded
   // runner's per-shard estimate) -- it exists for exactly the case where
   // that estimate is wrong for someone's machine/run.
-  const envMinutes = Number(process.env.DQ_DD_WATCHDOG_MINUTES);
+  const envMinutes = Number(process.env.DD_WATCHDOG_MINUTES);
   const hardTimeoutMs = Math.min(options.watchdogMaximumMs ?? Infinity, envMinutes > 0 ? envMinutes * 60 * 1000 : (options.watchdogTimeoutMs ?? 120 * 60 * 1000));
   return new Promise((resolve) => {
     const child = spawn(exe, args, {
@@ -524,13 +524,13 @@ function runDreamDaemonWithWatchdog(
     const unregisterWorld = registerWorldProcess(child.pid, path.basename(exe));
     // A test world runs below normal priority, the same class as every build and lint we start. It used to run at IDLE: then any of our
     // own below-normal work (an `analyze check` on 10+ cores) starved it, boots took 4-8 min and test phases hit their caps with no result
-    // (28 October; resources_maps 72.9 s in a gate against 5.7 s unloaded). DQ_WORLD_PRIORITY=idle restores that; DQ_PRIORITY=normal
+    // (28 October; resources_maps 72.9 s in a gate against 5.7 s unloaded). WORLD_PRIORITY=idle restores that; BUILD_PRIORITY=normal
     // keeps the world at the build's priority.
-    if (child.pid && process.env.DQ_PRIORITY !== 'normal') {
-      const idle = process.env.DQ_WORLD_PRIORITY === 'idle';
+    if (child.pid && process.env.BUILD_PRIORITY !== 'normal') {
+      const idle = process.env.WORLD_PRIORITY === 'idle';
       try {
         os.setPriority(child.pid, idle ? os.constants.priority.PRIORITY_LOW : os.constants.priority.PRIORITY_BELOW_NORMAL);
-        console.log(`world priority: ${idle ? 'idle' : 'below normal'} (pid ${child.pid}; DQ_WORLD_PRIORITY=idle for idle)`);
+        console.log(`world priority: ${idle ? 'idle' : 'below normal'} (pid ${child.pid}; WORLD_PRIORITY=idle for idle)`);
       } catch {
         console.log(`world priority: could not be set (pid ${child.pid}); it runs at the build's priority`);
       }
@@ -582,10 +582,10 @@ function runDreamDaemonWithWatchdog(
     }
 
     let cleanSeen = false;
-    // A raised DQ_DD_WATCHDOG_MINUTES also raises the stall cap: a silent sweep that is allowed that long must not be killed at 12 min.
-    const stallMs = Math.max((Number(process.env.DQ_DD_STALL_MINUTES) || 12) * 60 * 1000, envMinutes > 0 ? hardTimeoutMs : 0);
+    // A raised DD_WATCHDOG_MINUTES also raises the stall cap: a silent sweep that is allowed that long must not be killed at 12 min.
+    const stallMs = Math.max((Number(process.env.DD_STALL_MINUTES) || 12) * 60 * 1000, envMinutes > 0 ? hardTimeoutMs : 0);
     function stalledReason(): string | null {
-      if (!options.stallFile || process.env.DQ_DD_STALL_MINUTES === '0') return null;
+      if (!options.stallFile || process.env.DD_STALL_MINUTES === '0') return null;
       try {
         const age = Date.now() - fs.statSync(options.stallFile).mtimeMs;
         if (age < stallMs) return null;
@@ -620,7 +620,7 @@ function runDreamDaemonWithWatchdog(
       if (fs.existsSync(watchdogFile)) {
         // Tests finished. Give -close a chance to exit cleanly, then force-kill
         // if the daemon is still alive (the Windows zombie case).
-        const finishGraceMs = options.watchdogCleanFile ? Math.max(graceMs, (Number(process.env.DQ_DD_FINISH_GRACE_SEC) || 180) * 1000) : graceMs;
+        const finishGraceMs = options.watchdogCleanFile ? Math.max(graceMs, (Number(process.env.DD_FINISH_GRACE_SEC) || 180) * 1000) : graceMs;
         cleanSeen = !!options.watchdogCleanFile && fs.existsSync(options.watchdogCleanFile);
         if (cleanSeen) cleanSeenAt = Date.now();
         graceTimer = setTimeout(() => finish(true, 'run complete, daemon did not self-close', false), cleanSeen ? cleanGraceMs : finishGraceMs);
@@ -693,12 +693,12 @@ async function approveWorldDlls(dmbFile: string) {
   Juke.logger.info(`Approved ${want} for DLL use in ${file} (avoids BYOND's headless security dialog).`);
 }
 
-/** Starts the player-facing world and lifts it to Normal priority (DQ_SERVER_PRIORITY=above for AboveNormal), whatever the runner lowered itself to. */
+/** Starts the player-facing world and lifts it to Normal priority (SERVER_PRIORITY=above for AboveNormal), whatever the runner lowered itself to. */
 export function runPlayerFacingDreamDaemon(exe: string, args: string[]): Promise<DDResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, { stdio: 'inherit' });
     if (child.pid) {
-      const above = process.env.DQ_SERVER_PRIORITY === 'above';
+      const above = process.env.SERVER_PRIORITY === 'above';
       try {
         os.setPriority(child.pid, above ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL);
         console.log(`world priority: ${above ? 'above normal' : 'normal'} (player-facing server, pid ${child.pid})`);
@@ -730,8 +730,8 @@ export async function DreamDaemon(
     let hosted: DDOptions | undefined;
     return withRuntimeIdentityChecks(async () => {
     if (privateConventional) {
-      const root = path.resolve(process.env.DQ_NATIVE_RUN_ROOT ?? 'E:/dq-cache/dmb-build-integration');
-      if (!root.toLowerCase().startsWith('e:\\dq-cache\\')) throw new CompilerProvenanceError('Captured runtime directory must be owned below E:/dq-cache');
+      const root = path.resolve(process.env.NATIVE_RUN_ROOT ?? 'E:/fluff-cache/dmb-build-integration');
+      if (!root.toLowerCase().startsWith('e:\\fluff-cache\\')) throw new CompilerProvenanceError('Captured runtime directory must be owned below E:/fluff-cache');
       let ancestor = root;
       while (!fs.existsSync(ancestor)) ancestor = path.dirname(ancestor);
       assertDirectoryChain(ancestor);

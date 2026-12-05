@@ -280,7 +280,7 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_item_sheets, GLOBAL_PROC_REF(build_clot
 /// What the channel data is keyed by: the type's path, or for a row of a variant family the row's old path (a VARIANT() reference), which is the
 /// text the data was generated under.
 /obj/item/proc/channel_type()
-	if(variant && dq_variant_vars(type, variant))
+	if(variant && variant_vars(type, variant))
 		return variant_ref(type, variant)
 	return type
 

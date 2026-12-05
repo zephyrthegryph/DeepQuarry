@@ -1,9 +1,9 @@
 version: "3"
 
 services:
-  # DeepQuarry DM server
+  # FluffStation DM server
   dreammaker:
-    image: deepquarry:latest
+    image: fluffstation:latest
     restart: unless-stopped
     build:
       context: .
@@ -13,8 +13,8 @@ services:
     depends_on:
       - db
     volumes:
-      - ./config/:/deepquarry/config
-      - gamedata:/deepquarry/data
+      - ./config/:/fluffstation/config
+      - gamedata:/fluffstation/data
   # MariaDB/MySQL database: game
   # (if you don't really need this, feel free to remove this section.)
   db:

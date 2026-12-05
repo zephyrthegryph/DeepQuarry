@@ -21,7 +21,7 @@
 @include meta.load-css('~tgui/styles/atomic/text.scss');
 
 // Components specific to tgui-panel
-@include meta.load-css('~tgui/styles/dq/index.scss');
+@include meta.load-css('~tgui/styles/kit/index.scss');
 // The chat's own sheet and theme, the one a floating chat window loads too (chat-theme.scss).
 @include meta.load-css('./chat-theme.scss');
 @include meta.load-css('./components/ChatLayout.scss');

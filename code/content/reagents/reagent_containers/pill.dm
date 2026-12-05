@@ -400,7 +400,7 @@ CAPABILITIES(/obj/item/reagent_containers/pill/airlock)
 	configure(reagents(add = list(REAGENT_ID_ANTITOXIN = 15, REAGENT_ID_PARACETAMOL = 5)))
 
 
-// === merged from firstaid_chomp.dm (methylphenidate pill re-open; placed by its definer so the override wins) ===
+// === merged from firstaid_fluff.dm (methylphenidate pill re-open; placed by its definer so the override wins) ===
 /obj/item/reagent_containers/pill/methylphenidate
 	name =  REAGENT_METHYLPHENIDATE + " (10u)"
 	desc = "A pill to help you concentrate."

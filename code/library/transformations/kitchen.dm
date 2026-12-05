@@ -9,7 +9,7 @@
 //   cook_time  how long a machine cooks it
 //
 // Selection (cooking_select) is the old select_recipe(): every rule of the appliance whose reagents, items and fruit hold is a candidate, the one with the most
-// terms wins, and a tie goes to the later rule in the list (the order the types are declared in). dq_xform_select_pin pins it.
+// terms wins, and a tie goes to the later rule in the list (the order the types are declared in). xform_select_pin pins it.
 //
 // A rule that does more than make its result overrides the owner's hooks: before_cook(container) and after_cook(container) around a machine's cooking,
 // make_food(container) to change what is made (call ..() to make the result, then fix up what it returns).

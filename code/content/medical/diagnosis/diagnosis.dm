@@ -53,7 +53,7 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis/proc/add_finding(datum/diagnosis_finding/F)
 	for(var/datum/diagnosis_finding/existing as anything in findings)
 		if(existing.name == F.name && existing.location == F.location)
-			if(_dq_band_rank(F.band) > _dq_band_rank(existing.band))
+			if(_band_rank(F.band) > _band_rank(existing.band))
 				existing.band = F.band
 			spent(F)
 			return existing
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis/proc/worst_finding_band()
 	. = DIAG_BAND_NONE
 	for(var/datum/diagnosis_finding/F as anything in findings)
-		if(_dq_band_rank(F.band) > _dq_band_rank(.))
+		if(_band_rank(F.band) > _band_rank(.))
 			. = F.band
 
 /// Sort findings most severe first (stable within a band).
@@ -94,7 +94,7 @@ CAPABILITIES(/datum/diagnosis)
 
 /// Most severe band first.
 /proc/cmp_diagnosis_finding_severity(datum/diagnosis_finding/a, datum/diagnosis_finding/b)
-	return _dq_band_rank(b.band) - _dq_band_rank(a.band)
+	return _band_rank(b.band) - _band_rank(a.band)
 
 /// One finding: a condition, a lesion, a wound or a sign (a presenting
 /// symptom whose cause the instrument may not see).

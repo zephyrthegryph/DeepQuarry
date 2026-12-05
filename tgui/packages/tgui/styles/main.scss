@@ -24,8 +24,8 @@
 // Components
 @include meta.load-css('./components/NanoMap.scss');
 
-// The DQ UI layer (tgui/dq/)
-@include meta.load-css('./dq/index.scss');
+// The FluffStation UI layer (tgui/kit/)
+@include meta.load-css('./kit/index.scss');
 
 // Interfaces
 @include meta.load-css('./interfaces/AutomatedTellerMachine.scss');

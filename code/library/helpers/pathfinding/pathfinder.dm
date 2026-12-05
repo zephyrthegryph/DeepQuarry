@@ -20,7 +20,7 @@
 
 //default_ai_pathfinding was a /datum/ai_brain helper. The modern
 // brain has its own wrapper in code/modules/combat_ai/brain/pathing.dm
-// (`dq_pathfind`). The legacy proc has no remaining callers and is removed.
+// (`pathfind`). The legacy proc has no remaining callers and is removed.
 
 /proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1, max_path = 128, list/access)
 	var/datum/pathfinding/jps/instance = new(assembly, get_turf(assembly), goal, min_dist, max_path)

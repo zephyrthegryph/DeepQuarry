@@ -8,10 +8,10 @@
  * ones.
  *
  * Protocol (must stay in sync with the scratchpad's dd-slot.sh):
- * - `DQ_DD_SLOT_COUNT` (default 5) directory locks named `${base}${1..N}`.
- * - The last `DQ_DD_PRIORITY_RESERVED` (default 2) slots are reserved for
- *   callers that pass `priority: true` (DQ_DD_PRIORITY=1 for shell callers).
- * - `DQ_DD_SLOT_BASE` gives the lock directory prefix; with nothing set,
+ * - `DD_SLOT_COUNT` (default 5) directory locks named `${base}${1..N}`.
+ * - The last `DD_PRIORITY_RESERVED` (default 2) slots are reserved for
+ *   callers that pass `priority: true` (DD_PRIORITY=1 for shell callers).
+ * - `DD_SLOT_BASE` gives the lock directory prefix; with nothing set,
  *   dd-slot.sh falls back to a directory beside the checkout (not shared
  *   across worktrees) -- mirrored here for the same not-shared behavior.
  * - A slot directory holds a `pid` file; a stale lock (owner pid gone, or a
@@ -19,7 +19,7 @@
  *   pid) is reclaimed. The slot is created atomically with its `pid` file in
  *   place, reaped under a guard that re-checks, and released only while it is
  *   still ours (lib/claim_lock.ts, the one claim protocol).
- * - An exclusive bench lock directory (`DQ_BENCH_EXCLUSIVE_LOCK`) blocks all
+ * - An exclusive bench lock directory (`BENCH_EXCLUSIVE_LOCK`) blocks all
  *   acquisition while held (see lib/bench.ts's acquireBenchExclusiveLock()),
  *   unless it's older than 20 minutes (stale).
  */
@@ -28,23 +28,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { claimDir, ownerlessExpired, pidAlive, reapDir, releaseDirIfMine, sweepClaims } from './claim_lock';
 
-const SLOT_COUNT = Number(process.env.DQ_DD_SLOT_COUNT ?? 5);
-const PRIORITY_RESERVED = Number(process.env.DQ_DD_PRIORITY_RESERVED ?? 2);
+const SLOT_COUNT = Number(process.env.DD_SLOT_COUNT ?? 5);
+const PRIORITY_RESERVED = Number(process.env.DD_PRIORITY_RESERVED ?? 2);
 const EXCLUSIVE_MAX_AGE_SECONDS = 1200; // matches dd-slot.sh and lib/bench.ts's default
 const POLL_INTERVAL_MS = 2000;
 
 function defaultBaseParent(): string {
-  if (process.env.DQ_BENCH_STORE) return path.dirname(process.env.DQ_BENCH_STORE);
+  if (process.env.BENCH_STORE) return path.dirname(process.env.BENCH_STORE);
   // Not shared across worktrees, same fallback dd-slot.sh uses.
   return path.resolve(__dirname, '..', '..', '..');
 }
 
 function slotBase(): string {
-  return process.env.DQ_DD_SLOT_BASE ?? path.join(defaultBaseParent(), '.dq-dd-slot-');
+  return process.env.DD_SLOT_BASE ?? path.join(defaultBaseParent(), '.dd-slot-');
 }
 
 function exclusiveLockPath(): string {
-  return process.env.DQ_BENCH_EXCLUSIVE_LOCK ?? path.join(defaultBaseParent(), '.dq-bench-exclusive');
+  return process.env.BENCH_EXCLUSIVE_LOCK ?? path.join(defaultBaseParent(), '.bench-exclusive');
 }
 
 const BEAT_MS = 15_000;
@@ -116,7 +116,7 @@ export function countFreeDdSlots(priority: boolean): number {
 /**
  * Blocks until one machine-wide DreamDaemon slot is held, then returns it.
  * Call `release()` once that slot's DreamDaemon has exited. `priority` mirrors
- * `DQ_DD_PRIORITY=1` for shell callers -- true reaches every slot, false only
+ * `DD_PRIORITY=1` for shell callers -- true reaches every slot, false only
  * the non-reserved ones.
  */
 export async function acquireDdSlot(priority: boolean): Promise<DdSlot> {

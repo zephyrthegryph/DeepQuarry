@@ -45,7 +45,7 @@
 	/// Drift used on a simple body when `progression_rate` is 0 (C2): a creature with no
 	/// medic still clears a poison that a patient must have treated. 0 = no clearance.
 	var/simple_clearance_rate = 0
-	/// Set by the emergent/metric dispatcher (_dq_apply_outcomes()) on the afflictions it owns:
+	/// Set by the emergent/metric dispatcher (_apply_outcomes()) on the afflictions it owns:
 	/// severity follows the source every tick, so treatment is the source's (C6).
 	var/metric_owned = FALSE
 	/// Severity a new affliction starts at when afflict() is given none (C22: set through
@@ -320,14 +320,14 @@ SETTER(/datum/affliction, stage)
 	if(!body)
 		return
 	for(var/id in cured_by)
-		var/scale = dq_chem_dose_scale(body.reagent_volume(id))
+		var/scale = chem_dose_scale(body.reagent_volume(id))
 		if(scale <= 0)
 			continue
 		receive_tagged_treatment(null, cured_by[id] * scale * body.reagent_cure_modifier(id), TRUE)
 		if(QDELETED(src) || !body)
 			return
 	for(var/id in worsened_by)
-		var/scale = dq_chem_dose_scale(body.reagent_volume(id))
+		var/scale = chem_dose_scale(body.reagent_volume(id))
 		if(scale > 0)
 			receive_worsening(worsened_by[id] * scale)
 	if(!levels)
@@ -548,19 +548,19 @@ TYPE_TABLE_DECLARE(/datum/affliction, affliction_stages, null)
 	var/mob/living/carbon/human/H = owner
 	if(!istype(H))
 		return null
-	return _dq_resolve_organ_on(H, tag)
+	return _resolve_organ_on(H, tag)
 
 // --- Helpers ----------------------------------------------------------------------------
 
 /// Map a body volume to a dose-scale multiplier: 0u -> 0, standard dose -> 1,
-/// capped at DQ_CHEM_DOSE_CAP.
-/proc/dq_chem_dose_scale(volume)
+/// capped at CHEM_DOSE_CAP.
+/proc/chem_dose_scale(volume)
 	if(volume <= 0)
 		return 0
-	return min(volume / DQ_CHEM_STANDARD_DOSE, DQ_CHEM_DOSE_CAP)
+	return min(volume / CHEM_STANDARD_DOSE, CHEM_DOSE_CAP)
 
 /// Linear map of `value` in [low_val, high_val] onto [low_mult, high_mult].
-/proc/dq_damage_scale(value, low_val, high_val, low_mult, high_mult)
+/proc/damage_scale(value, low_val, high_val, low_mult, high_mult)
 	if(high_val <= low_val)
 		return low_mult
 	var/t = clamp((value - low_val) / (high_val - low_val), 0, 1)
@@ -568,10 +568,10 @@ TYPE_TABLE_DECLARE(/datum/affliction, affliction_stages, null)
 
 /// Sum of a reagent's volume across a mob's holders (the body's reagent
 /// snapshot, rebuilt when reagents change).
-/proc/_dq_chem_volume(mob/living/M, reagent_id)
+/proc/_chem_volume(mob/living/M, reagent_id)
 	return M?.body ? M.body.reagent_volume(reagent_id) : 0
 
-/proc/dq_drop_random_held(mob/living/carbon/human/H)
+/proc/drop_random_held(mob/living/carbon/human/H)
 	var/list/candidates = list()
 	for(var/obj/item/I in list(H.get_equipped_item(SLOT_ID_HAND_L), H.get_equipped_item(SLOT_ID_HAND_R)))
 		candidates += I

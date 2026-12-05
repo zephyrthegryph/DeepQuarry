@@ -9,24 +9,24 @@
 /// A base provider whose value lives on a reactor channel of a per-object node.
 /datum/property_provider/domain
 	source = PROP_SOURCE_DOMAIN
-	/// DQ_RX_CH_* channel on the node.
+	/// RX_CH_* channel on the node.
 	var/channel
 
 /// The node handle for `D`, creating it when `create`. Null if it has none.
 /datum/property_provider/domain/proc/node_of(datum/D, create)
-	return dq_rule_node(D, property, create ? src : null)
+	return rule_node(D, property, create ? src : null)
 
 /datum/property_provider/domain/instance_value(datum/D)
 	var/handle = node_of(D, FALSE)
-	return isnull(handle) ? null : dq_rx_node_read(handle, channel)
+	return isnull(handle) ? null : rx_node_read(handle, channel)
 
 /datum/property_provider/domain/test_write(datum/D, value)
 	var/handle = node_of(D, FALSE)
 	if(isnull(handle))
 		return FALSE
-	// dq_rx_node_write() flushes deterministically itself (reactor_adapter.dm)
-	// so this doesn't need its own dq_rx_flush().
-	dq_rx_node_write(handle, channel, value)
+	// rx_node_write() flushes deterministically itself (reactor_adapter.dm)
+	// so this doesn't need its own rx_flush().
+	rx_node_write(handle, channel, value)
 	return TRUE
 
 /datum/property_def/temperature
@@ -45,7 +45,7 @@
 	property = PROP_TEMPERATURE
 	applies_to = /obj
 	unit = PROP_UNIT_KELVIN
-	channel = DQ_RX_CH_TEMPERATURE
+	channel = RX_CH_TEMPERATURE
 
 /datum/property_provider/domain/heat/instance_value(datum/D)
 	var/atom/A = D
@@ -61,9 +61,9 @@
 	// See /datum/property_provider/domain/test_write(): flush here too, so
 	// PROP_TEMPERATURE writes on /obj (the common case -- paper ignition, the
 	// generated threshold tests) are deterministically observed without every
-	// caller adding its own dq_rx_flush(). Guarded for the same reason: only
+	// caller adding its own rx_flush(). Guarded for the same reason: only
 	// exists in a test/lint build.
-	dq_rx_flush()
+	rx_flush()
 #endif
 	return TRUE
 
@@ -124,7 +124,7 @@
 /datum/property_def/tag/clocked
 	id = TAG_CLOCKED
 	name = "Clocked"
-	desc = "Running on a holder-provided clock (DQ Medical K1) right now."
+	desc = "Running on a holder-provided clock (FluffStation Medical K1) right now."
 
 /// Reads live, unlike a type/material tag: instance_value() is only ever
 /// re-read when something asks (aggregate(), recompute()), never on a timer of its own. Source
@@ -142,7 +142,7 @@
 /datum/property_provider/clocked/instance_value(datum/D)
 	return D.is_lifecycle_clocked() ? TRUE : FALSE
 
-/// Hook point for DQ Medical's clock framework (K1): whether `src` is
+/// Hook point for FluffStation Medical's clock framework (K1): whether `src` is
 /// running on a holder-provided clock right now. False for everything until
 /// that track overrides it.
 /datum/proc/is_lifecycle_clocked()

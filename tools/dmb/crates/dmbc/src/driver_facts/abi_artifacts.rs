@@ -45,12 +45,12 @@ pub struct AbiArtifacts {
     pub(super) reused: AtomicUsize,
     recomputed: AtomicUsize,
     pub(super) provisional_reused: AtomicUsize,
-    /// Whole-batch replay validates every retained receipt sequentially (~3 s on DeepQuarry);
+    /// Whole-batch replay validates every retained receipt sequentially (~3 s on FluffStation);
     /// the parallel per-unit admission is the default. DMB_ABI_BATCH_REPLAY=1 restores it.
     pub(super) batch_replay: bool,
     /// Build the batch recipe after each successful batch. Only whole-batch replay (and tests of
     /// the recipe itself) read it; the per-unit scheduler finds the same rows through the
-    /// exact-key index, and building the recipe costs 0.5-0.8 s per edit on DeepQuarry.
+    /// exact-key index, and building the recipe costs 0.5-0.8 s per edit on FluffStation.
     pub(super) batch_recipes: bool,
     batch_reused: AtomicUsize,
     pub(super) scheduled_reused: AtomicUsize,
@@ -223,7 +223,7 @@ impl AbiArtifacts {
     }
     /// Keep only this request's unit keys. A hot edit's roster is the previous one's, so the same key set is retained again:
     /// the fingerprint of the last retained set skips that pass (a write-locked sweep of the whole store, about 0.12 s on
-    /// DeepQuarry). Only keys of the current roster are ever inserted between two prunes, so an equal set retains nothing new.
+    /// FluffStation). Only keys of the current roster are ever inserted between two prunes, so an equal set retains nothing new.
     pub(super) fn prune(&self, keys: &Mutex<Vec<Arc<[u8]>>>) {
         let keys = keys.lock().unwrap_or_else(|error| error.into_inner());
         let fingerprint = {

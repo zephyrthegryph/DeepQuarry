@@ -1,4 +1,4 @@
-# Generated from catborg_service.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from catborg_service.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 64
 height = 32
 cols = 23

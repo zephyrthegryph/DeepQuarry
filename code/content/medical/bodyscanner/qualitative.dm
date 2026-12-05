@@ -13,7 +13,7 @@
 /// Numeric rank for a qualitative band so we can compare severities.
 /// Higher = worse. Used by the scanner-finding sort and the worst-finding
 /// roll-up that drives the occupant card's Condition row.
-/proc/_dq_band_rank(band)
+/proc/_band_rank(band)
 	READS_FROM()
 	switch(band)
 		if("critical")
@@ -28,7 +28,7 @@
 
 
 /// Qualitative band for a damage value against its max.
-/proc/dq_qualitative_damage_band(amount, max_amount)
+/proc/qualitative_damage_band(amount, max_amount)
 	READS_FROM()
 	if(!amount || amount <= 0)
 		return "uninjured"
@@ -47,7 +47,7 @@
 /// Qualitative band for the patient's overall condition, from the body's
 /// vitality (0..1 wellness). A patient who is down from injury reads
 /// critical regardless of the number.
-/proc/dq_qualitative_vitality_band(vitality, critical = FALSE)
+/proc/qualitative_vitality_band(vitality, critical = FALSE)
 	if(critical || vitality <= 0)
 		return "critical"
 	if(vitality >= 0.9)
@@ -64,7 +64,7 @@
 /// Trend bucket for a condition's severity delta. Uses a small dead
 /// zone around zero so a condition that's drifting by < 2 severity
 /// between scans reads as "stable" rather than flickering.
-/proc/_dq_trend_for_condition(datum/affliction/C, key)
+/proc/_trend_for_condition(datum/affliction/C, key)
 	var/baseline = C.scan_baselines?[key]
 	if(isnull(baseline))
 		return "new"
@@ -79,7 +79,7 @@
 /// Internal-bleeding wound afflictions on a limb (empty list if none). The
 /// single place diagnostics look for internal bleeds, so scanners don't
 /// reach into wound internals themselves.
-/proc/dq_limb_internal_bleeds(obj/item/organ/external/E)
+/proc/limb_internal_bleeds(obj/item/organ/external/E)
 	. = list()
 	for(var/datum/affliction/wound/W in E?.afflictions_here())
 		if(W.internal)

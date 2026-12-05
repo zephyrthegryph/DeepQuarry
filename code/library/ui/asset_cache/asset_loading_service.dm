@@ -50,7 +50,7 @@ SYSTEM_DEF(asset_loading)
 			catch(var/exception/fault)
 				generate_queue.len--
 				sheet.realize_failed()
-				dq_report_caught(fault, "spritesheet [sheet.name] ([sheet.type]): build_entries()")
+				report_caught_exception(fault, "spritesheet [sheet.name] ([sheet.type]): build_entries()")
 				continue
 			if(!built)
 				return STEP_YIELD

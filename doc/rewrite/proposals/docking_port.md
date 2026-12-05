@@ -113,4 +113,4 @@ status broadcasts, sensor pressure broadcasts, pump commands, mech sensor comman
 3. The airlock on its devices by relation, direct door and pump commands, the chamber region watch; the airlock program, the device radio
    protocol and the wake filters deleted.
 
-After each: `dq_docking_end_to_end`, `dq_airlock_cycle_end_to_end` (`--full-map`), and the docking and airlock unit tests pass.
+After each: `docking_end_to_end`, `airlock_cycle_end_to_end` (`--full-map`), and the docking and airlock unit tests pass.

@@ -982,9 +982,9 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 		L.status_adjust(STAT_SLEEPING, -100)
 
 /datum/eventkit/player_effects/proc/ui_act_cloaking(datum/act/op/A)
-	if(dq_get_cloaked(target()))
+	if(get_cloaked(target()))
 		target().uncloak()
-	else if(!dq_get_cloaked(target()))
+	else if(!get_cloaked(target()))
 		target().cloak()
 
 /datum/eventkit/player_effects/proc/has_target(datum/act/op/A)

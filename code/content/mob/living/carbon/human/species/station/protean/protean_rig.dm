@@ -514,9 +514,9 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 		// Unworn modules refuse a polite shutdown; an inert cluster cuts them anyway.
 		module.set_active(FALSE)
 	reset()
-	set_armor(dq_armor_none())
+	set_armor(armor_none())
 	for(var/obj/item/piece in list(gloves, helmet, boots, chest))
-		piece.set_armor(dq_armor_none())
+		piece.set_armor(armor_none())
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, PROTEAN_RIG_INERT_SLOWDOWN)
 	offline_slowdown = PROTEAN_RIG_INERT_SLOWDOWN
 	wearer()?.worn_protection_changed()
@@ -542,7 +542,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 
 /// The unconfigured cluster's armour.
 /obj/item/rig/protean/proc/initial_armor()
-	return dq_armor(list(BIO = 100, ARMOR_RAD = 100))
+	return make_armor(list(BIO = 100, ARMOR_RAD = 100))
 
 /// An inert cluster runs nothing: no seals, no modules.
 /obj/item/rig/protean/check_power_cost(mob/living/user, cost, use_unconcious, obj/item/rig_module/mod, user_is_ai)

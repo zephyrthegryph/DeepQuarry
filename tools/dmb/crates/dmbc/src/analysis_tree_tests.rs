@@ -2,7 +2,7 @@
 use dreammaker::ast::{Expression, Follow, Statement, Term};
 use std::fmt::Write as _;
 
-fn fixture(name: &str, source: &str) -> dq_analyze::sem::model_store::Parsed {
+fn fixture(name: &str, source: &str) -> analyze_core::sem::model_store::Parsed {
     let dir = crate::test_scratch::dir(name);
     std::fs::write(dir.join("fixture.dm"), source).unwrap();
     std::fs::write(dir.join("test.dme"), "#include \"fixture.dm\"\n").unwrap();
@@ -58,7 +58,7 @@ fn term_children(t: &Term, out: &mut String) {
     }
 }
 
-fn body_locations(parsed: &dq_analyze::sem::model_store::Parsed, ty: &str, name: &str) -> String {
+fn body_locations(parsed: &analyze_core::sem::model_store::Parsed, ty: &str, name: &str) -> String {
     let t = parsed.objtree.find(ty).expect("type");
     let p = t.get_proc(name).expect("proc");
     let mut out = String::new();

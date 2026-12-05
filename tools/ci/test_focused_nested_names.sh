@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Test for tools/dq_focused_test.sh test_types(): every test type a full-suite record can name is accepted, at any depth, whether the type is
-# declared by a bare path line, by its own Run()/run_*() proc (dq_eg2/interim_nif_size_actor/answer/run_gate()), and a shared helper
-# (/datum/unit_test/dq_eg2/proc/run_gate()) is not a type. This is what lets --rerun-failed=<full-run record> rerun exactly the failed set.
+# Test for tools/focused_test.sh test_types(): every test type a full-suite record can name is accepted, at any depth, whether the type is
+# declared by a bare path line, by its own Run()/run_*() proc (eg2/interim_nif_size_actor/answer/run_gate()), and a shared helper
+# (/datum/unit_test/eg2/proc/run_gate()) is not a type. This is what lets --rerun-failed=<full-run record> rerun exactly the failed set.
 #
 #   bash tools/ci/test_focused_nested_names.sh
 set -uo pipefail
@@ -12,25 +12,25 @@ fails=0
 ok() { echo "ok: $*"; }
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
-eval "$(sed -n '/^included_files() {/,/^}/p' "$ROOT/tools/dq_focused_test.sh")"
-eval "$(sed -n '/^test_types() {/,/^}/p' "$ROOT/tools/dq_focused_test.sh")"
+eval "$(sed -n '/^included_files() {/,/^}/p' "$ROOT/tools/focused_test.sh")"
+eval "$(sed -n '/^test_types() {/,/^}/p' "$ROOT/tools/focused_test.sh")"
 
 cd "$T" && git init -q . && mkdir -p code/tests/unit_tests
-echo '#include "code\tests\unit_tests\_unit_tests.dm"' >deepquarry.dme
+echo '#include "code\tests\unit_tests\_unit_tests.dm"' >fluffstation.dme
 printf '#include "fixture.dm"\n' >code/tests/unit_tests/_unit_tests.dm
 cat >code/tests/unit_tests/fixture.dm <<'DM'
 /datum/unit_test/plain_top
-/datum/unit_test/dq_eg2/proc/run_gate()
+/datum/unit_test/eg2/proc/run_gate()
 	return
-/datum/unit_test/dq_eg2/interim_nif_size_actor
-	abstract_type = /datum/unit_test/dq_eg2/interim_nif_size_actor
-/datum/unit_test/dq_eg2/interim_nif_size_actor/proc/install_size(x)
+/datum/unit_test/eg2/interim_nif_size_actor
+	abstract_type = /datum/unit_test/eg2/interim_nif_size_actor
+/datum/unit_test/eg2/interim_nif_size_actor/proc/install_size(x)
 	return
-/datum/unit_test/dq_eg2/interim_nif_size_actor/answer/run_gate()
+/datum/unit_test/eg2/interim_nif_size_actor/answer/run_gate()
 	return
-/datum/unit_test/dq_eg2/interim_nif_size_actor/stale/run_pin()
+/datum/unit_test/eg2/interim_nif_size_actor/stale/run_pin()
 	return
-/datum/unit_test/dq_h4/deep/er/still/run_h4()
+/datum/unit_test/h4/deep/er/still/run_h4()
 	return
 /datum/unit_test/engine/legacy/run_engine(list/made)
 	return
@@ -39,8 +39,8 @@ cat >code/tests/unit_tests/fixture.dm <<'DM'
 DM
 git add -A
 types="$(test_types)"
-for want in plain_top dq_eg2/interim_nif_size_actor dq_eg2/interim_nif_size_actor/answer dq_eg2/interim_nif_size_actor/stale \
-	dq_h4/deep/er/still engine/legacy old_style; do
+for want in plain_top eg2/interim_nif_size_actor eg2/interim_nif_size_actor/answer eg2/interim_nif_size_actor/stale \
+	h4/deep/er/still engine/legacy old_style; do
 	grep -qxF -- "$want" <<<"$types" && ok "$want is a known test" || fail "$want is missing from test_types"
 done
 grep -q '/proc' <<<"$types" && fail "a helper proc leaked in as a type: $(grep proc <<<"$types")" || ok "helper procs are not types"

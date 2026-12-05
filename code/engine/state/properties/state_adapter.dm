@@ -4,7 +4,7 @@
 // (code/engine/state/schema.dm).
 
 /// Current value of saved var `var_name` on `D`, or null if it isn't part of D's saved state.
-/proc/dq_property_state_value(datum/D, var_name)
+/proc/property_state_value(datum/D, var_name)
 	if(!state_is_saved(D, var_name))
 		return null
 	if(isatom(D) && var_name == OP_KEY_CAP_STATE)
@@ -13,9 +13,9 @@
 	return D.vars[var_name]
 
 /// Whether `var_name` is part of `D`'s saved state.
-/proc/dq_property_state_has_var(datum/D, var_name)
+/proc/property_state_has_var(datum/D, var_name)
 	return state_is_saved(D, var_name)
 
 /// The variant overrides that apply to instance `D`, or null.
-/proc/dq_property_instance_variant_vars(datum/D)
+/proc/property_instance_variant_vars(datum/D)
 	return D.state_variant_baseline()

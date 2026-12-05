@@ -16,7 +16,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(driver.CASES, contract.CASES)
         self.assertEqual(driver.ORIGINAL_CASES, contract.CASES)
         self.assertEqual(len(set(contract.CASES)), 14)
-        self.assertEqual(driver.DEFAULT_OUTPUT_ROOT, Path("E:/dq-cache/dmb-compile-error-contract"))
+        self.assertEqual(driver.DEFAULT_OUTPUT_ROOT, Path("E:/fluff-cache/dmb-compile-error-contract"))
         for case in contract.CASES:
             source = HERE / (case + ".dm")
             self.assertTrue(source.is_file())

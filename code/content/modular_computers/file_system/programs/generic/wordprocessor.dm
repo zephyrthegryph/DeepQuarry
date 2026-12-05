@@ -91,7 +91,7 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 /datum/computer_file/program/wordprocessor/proc/ui_act_prg_txtrpeview(datum/act/op/A)
 	var/mob/user = A.actor
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, open_file, "[pencode2html(loaded_data)]")
+	admin_report_html(user, open_file, "[pencode2html(loaded_data)]")
 	return TRUE
 
 /datum/computer_file/program/wordprocessor/proc/ui_act_prg_taghelp(datum/act/op/A)

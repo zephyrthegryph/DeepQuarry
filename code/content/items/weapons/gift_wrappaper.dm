@@ -216,9 +216,9 @@ CAPABILITIES(/obj/item/wrapping_paper)
 
 /obj/item/a_gift/advanced
 	name = "present"
-	desc = "Its a Christmas present! It has a tag on it that says: 'Chomp staff thank you all for the year that has passed and wish you a merry Christmas and a happy new year. May the new year be good and well for you with many achievements and happy times!'"
-	icon_state = "chomp_present"
-	item_state = "chomp_present"
+	desc = "Its a Christmas present! It has a tag on it that says: 'Fluff staff thank you all for the year that has passed and wish you a merry Christmas and a happy new year. May the new year be good and well for you with many achievements and happy times!'"
+	icon_state = "fluff_present"
+	item_state = "fluff_present"
 	plane = ABOVE_MOB_PLANE
 	var/chaos
 
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/item/a_gift/advanced)
 
 /// Rolled before init (rolls()): one present in a hundred is the chaotic one.
 /obj/item/a_gift/advanced/proc/roll_chaos_look(datum/roller/R)
-	return chaos ? "chomp_present_chaos" : icon_state
+	return chaos ? "fluff_present_chaos" : icon_state
 
 /obj/item/a_gift/advanced/proc/roll_chaos_name(datum/roller/R)
 	return chaos ? "chaotic present" : name

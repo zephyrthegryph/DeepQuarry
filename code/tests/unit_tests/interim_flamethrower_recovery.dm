@@ -1,6 +1,6 @@
 /// Real disassembly recovers the exact owned parts only after its source can leave its holder.
 /datum/unit_test/interim_flamethrower_recovery
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/held_case = FALSE
 
 /datum/unit_test/interim_flamethrower_recovery/held

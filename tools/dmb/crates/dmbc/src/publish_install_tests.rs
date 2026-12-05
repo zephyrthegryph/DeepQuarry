@@ -87,7 +87,7 @@ fn repeated_pair_install_preserves_program_inode_and_repairs_same_size_tamper() 
                 .root
                 .join("pairs")
                 .join(pair.name())
-                .join("deepquarry.dmb")
+                .join("fluffstation.dmb")
         )
         .unwrap(),
         b"program"
@@ -130,8 +130,8 @@ fn compile_root_outputs_are_links_to_the_store_and_relink_on_change() {
         .install_exact(first.id, &dmb, &rsc, &marker, false)
         .unwrap();
     let stored = store.root.join("pairs").join(first.name());
-    assert!(same_file(&stored.join("deepquarry.dmb"), &dmb));
-    assert!(same_file(&stored.join("deepquarry.rsc"), &rsc));
+    assert!(same_file(&stored.join("fluffstation.dmb"), &dmb));
+    assert!(same_file(&stored.join("fluffstation.rsc"), &rsc));
     let before = FileSystemInputs.stamp(&dmb).unwrap();
     store
         .install_exact(first.id, &dmb, &rsc, &marker, true)
@@ -143,17 +143,17 @@ fn compile_root_outputs_are_links_to_the_store_and_relink_on_change() {
         .install_exact(second.id, &dmb, &rsc, &marker, false)
         .unwrap();
     assert_eq!(fs::read(&dmb).unwrap(), b"program-2");
-    assert_eq!(fs::read(stored.join("deepquarry.dmb")).unwrap(), b"program");
+    assert_eq!(fs::read(stored.join("fluffstation.dmb")).unwrap(), b"program");
     assert!(same_file(
-        &store.root.join("pairs").join(second.name()).join("deepquarry.dmb"),
+        &store.root.join("pairs").join(second.name()).join("fluffstation.dmb"),
         &dmb
     ));
-    assert!(same_file(&stored.join("deepquarry.rsc"), &rsc));
+    assert!(same_file(&stored.join("fluffstation.rsc"), &rsc));
     // Without the marker a destination is an independent writable copy again.
     fs::remove_file(root.join(LINK_MARKER)).unwrap();
     store
         .install_exact(first.id, &dmb, &rsc, &marker, false)
         .unwrap();
-    assert!(!same_file(&stored.join("deepquarry.dmb"), &dmb));
+    assert!(!same_file(&stored.join("fluffstation.dmb"), &dmb));
     assert_eq!(fs::read(&dmb).unwrap(), b"program");
 }

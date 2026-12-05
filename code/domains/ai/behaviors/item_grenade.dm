@@ -3,8 +3,8 @@
 
 /datum/ai_behavior/throw_grenade
 	name = "throw grenade"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_TURF
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_TURF
 	requires_held_source = TRUE
 	min_range = 3
 	max_range = 6
@@ -46,21 +46,21 @@
 	if(best_count < min_cluster_size || !best_turf)
 		return null
 	// Higher cluster size → much higher score, biased over plain ranged.
-	return DQAI_RESULT(60 + best_count * 15, best_turf)
+	return AI_RESULT(60 + best_count * 15, best_turf)
 
 /datum/ai_behavior/throw_grenade/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
 	var/obj/item/grenade/G = source
 	if(!owner || !istype(G) || !isturf(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	act_message(owner, null, others = span_warning("%U% hurls [G]!"))
 	// Use the grenade's own activate/throw pipeline. Drop from hand first.
 	if(!brain.perform_attack_op(owner, target, "mob_attacks.throw", G))
-		return DQ_BEHAVIOR_FAILED
-	return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_FAILED
+	return BEHAVIOR_DONE
 
 // auto_target = TRUE: re-uses evaluate()'s cluster-finder so the player
 // hurls at the densest enemy clump. Manual click-throw is still available.

@@ -21,13 +21,13 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\input_shapes.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\input_shapes.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.327096100023482,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\byond.log",
         "diagnostics": [
           {
             "file": "input_shapes.dm",
@@ -40,7 +40,7 @@
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\input_shapes.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\input-shapes-20261010-root\\input_shapes\\input_shapes.dmb",
           "bytes": 15725,
           "sha256": "e8cc3241059e390f0686532d3099d6b21e85bc2464e04892987381d4509f3a01"
         },
@@ -60,7 +60,7 @@
     "timed_out": false,
     "seconds": 0.08184780000010505,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\input-shapes-20261010-root\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\input-shapes-20261010-root\\version.log",
     "diagnostics": [],
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   }

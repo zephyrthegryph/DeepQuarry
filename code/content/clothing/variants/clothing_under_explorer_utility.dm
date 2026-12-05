@@ -1,6 +1,6 @@
 // Auto-generated. 4 variants of /obj/item/clothing/under/explorer/utility.
 
-GLOBAL_LIST_INIT(dq_variants_under_explorer_utility, list(
+GLOBAL_LIST_INIT(variants_under_explorer_utility, list(
 	"supply" = list("name" = "\improper explorer supply uniform", "icon_state" = "blackutility_sup", "desc" = "The utility uniform of the Explorer's association, made from biohazard resistant material. This one has silver trim and brown blazes."),
 	"medical" = list("name" = "\improper explorer medical uniform", "icon_state" = "blackutility_med", "desc" = "The utility uniform of the Explorer's association, made from biohazard resistant material. This one has silver trim and blue blazes."),
 	"security" = list("name" = "\improper explorer security uniform", "icon_state" = "blackutility_sec", "desc" = "The utility uniform of the Explorer's association, made from biohazard resistant material. This one has silver trim and red blazes."),
@@ -13,4 +13,4 @@ CAPABILITIES(/obj/item/clothing/under/explorer/utility)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/explorer/utility/proc/own_variant_table()
-	return GLOB.dq_variants_under_explorer_utility
+	return GLOB.variants_under_explorer_utility

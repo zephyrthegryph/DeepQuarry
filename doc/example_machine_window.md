@@ -100,9 +100,9 @@ The action name and parameter names match the `ui_act()` and `arg()` declaration
 
 ## 6. Checklist
 
-- Build (`tools/build/build.sh dm` or a focused test run): the build regenerates `deepquarry.dme` and the generated DM. Commit the
+- Build (`tools/build/build.sh dm` or a focused test run): the build regenerates `fluffstation.dme` and the generated DM. Commit the
   manifest, never `code/engine/_generated/`.
 - `bash tools/ci/check_ratchets.sh --changed-only`.
 - A behaviour test beside the type or under `code/tests/unit_tests/` (it is included automatically), run with
-  `bash tools/dq_focused_test.sh /datum/unit_test/<name>`.
+  `bash tools/focused_test.sh /datum/unit_test/<name>`.
 - A state var other code reacts to is written through its generated `set_<var>()` (`set_locked(!locked)` in `ai_slipper.dm`).

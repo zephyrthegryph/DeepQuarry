@@ -1,4 +1,4 @@
-// DQ-migrated: NIF prefs route through the main per-character savefile alongside everything else.
+// migrated: NIF prefs route through the main per-character savefile alongside everything else.
 
 /datum/preference/nif_path
 	savefile_key = "nif_path"

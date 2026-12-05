@@ -1,12 +1,12 @@
 /**
  * One claim protocol for every directory-based lock or slot in the build tooling (machine slots, dd slots, the dmbc daemon registry
- * lock, run slots). It is the node side of tools/lib/dq_lock.sh, which does it correctly:
+ * lock, run slots). It is the node side of tools/lib/lockfile.sh, which does it correctly:
  *
  * - A claim is ATOMIC and never visible without its owner: the directory is staged beside the target as `.claim.<name>.<pid>.<n>`
  *   with its files written first, then renamed onto the target. A rename onto an existing directory fails, so exactly one claimer wins,
  *   and nobody ever sees a taken directory with no owner record (the old mkdir-then-write left a window that a reaper could judge dead).
- * - A reaper never removes on a stale read. It takes the guard `<dir>.reap` (a directory, the same name dq_lock.sh and
- *   dq_machine_slots.sh use; stale after 10 s, it is held for milliseconds), re-reads the owner, and removes only a directory that is
+ * - A reaper never removes on a stale read. It takes the guard `<dir>.reap` (a directory, the same name lockfile.sh and
+ *   machine_slots.sh use; stale after 10 s, it is held for milliseconds), re-reads the owner, and removes only a directory that is
  *   still dead, so a slot another waiter made after the first test is never deleted.
  * - A holder releases only a directory that is still its own: its owner record carries its token (or pid) and the release checks it
  *   under the same guard, so a holder reaped for a stale heartbeat and replaced never deletes its successor's directory.

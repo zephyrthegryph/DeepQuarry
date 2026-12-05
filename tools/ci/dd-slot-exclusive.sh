@@ -14,20 +14,20 @@
 #
 # Usage: dd-slot-exclusive.sh <command...>
 
-SLOT_COUNT=${DQ_DD_SLOT_COUNT:-5}
-DRAIN_TIMEOUT=${DQ_BENCH_DRAIN_TIMEOUT:-300} # 5 minutes
+SLOT_COUNT=${DD_SLOT_COUNT:-5}
+DRAIN_TIMEOUT=${BENCH_DRAIN_TIMEOUT:-300} # 5 minutes
 MAX_AGE=1200 # 20 minutes
 
 default_base_parent() {
-  if [ -n "$DQ_BENCH_STORE" ]; then
-    dirname -- "$DQ_BENCH_STORE"
+  if [ -n "$BENCH_STORE" ]; then
+    dirname -- "$BENCH_STORE"
   else
     cd "$(dirname "$0")/../.." && pwd
   fi
 }
 
-SLOT_BASE=${DQ_DD_SLOT_BASE:-"$(default_base_parent)/.dq-dd-slot-"}
-EXCLUSIVE=${DQ_BENCH_EXCLUSIVE_LOCK:-"${DQ_BENCH_STORE:-$(default_base_parent)/data/bench}/.dq-bench-exclusive"}
+SLOT_BASE=${DD_SLOT_BASE:-"$(default_base_parent)/.dd-slot-"}
+EXCLUSIVE=${BENCH_EXCLUSIVE_LOCK:-"${BENCH_STORE:-$(default_base_parent)/data/bench}/.bench-exclusive"}
 
 acquire() {
   while ! mkdir "$EXCLUSIVE" 2>/dev/null; do
@@ -79,5 +79,5 @@ echo "[dd-slot-exclusive] running exclusive benchmark" >&2
 # call waitForDreamDaemonsToDrain() itself) that this wrapper already drained
 # the machine, so it doesn't wait out its own timeout waiting on a slot this
 # wrapper -- not it -- holds.
-DQ_DD_SLOT_HELD=1 "$@"; rc=$?
+DD_SLOT_HELD=1 "$@"; rc=$?
 exit $rc

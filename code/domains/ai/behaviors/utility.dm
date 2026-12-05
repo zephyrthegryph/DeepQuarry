@@ -6,8 +6,8 @@
 
 /datum/ai_behavior/scavenge_weapon
 	name = "scavenge weapon"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_ITEM
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_ITEM
 	no_threat_required = TRUE  // pick up even if no current threat — be ready
 
 /datum/ai_behavior/scavenge_weapon/applicable_to(mob/living/owner)
@@ -36,21 +36,21 @@
 	if(!best)
 		return null
 	// Score scales with how much the item gives us, biased slightly down vs combat.
-	return DQAI_RESULT(20 + best_grants * 10, best)
+	return AI_RESULT(20 + best_grants * 10, best)
 
 /datum/ai_behavior/scavenge_weapon/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/obj/item/I = target
 	if(!owner.Adjacent(I))
 		brain.act_step(I)
-		return DQ_BEHAVIOR_CONTINUE
+		return BEHAVIOR_CONTINUE
 	// Adjacent — pick up.
 	brain.perform_attack_op(owner, I, "mob_attacks.pickup")
 	if(I.loc == owner)
 		act_message(owner, null, others = span_notice("%U% picks up [I]."))
 		// Force rebuild on next strategic tick — happens naturally via slow tick.
 		brain.invalidate_selection()
-		return DQ_BEHAVIOR_DONE
-	return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_DONE
+	return BEHAVIOR_FAILED

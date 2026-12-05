@@ -11,15 +11,15 @@
 // previously showed inline previews now show a "(photo attached)" notice
 // instead. Wiring this up to TGUI assets is a follow-up.
 
-/datum/admins/proc/dq_open_newscaster_panel()
+/datum/admins/proc/open_newscaster_panel()
 	if(!owner()?.mob)
 		return
-	if(!dq_newscaster_panel)
-		rel_set(src, nameof(dq_newscaster_panel), new /datum/newscaster_panel(src))
-	dq_newscaster_panel.tgui_interact(owner().mob)
+	if(!newscaster_panel)
+		rel_set(src, nameof(newscaster_panel), new /datum/newscaster_panel(src))
+	newscaster_panel.tgui_interact(owner().mob)
 
 /datum/admins
-	var/datum/newscaster_panel/dq_newscaster_panel
+	var/datum/newscaster_panel/newscaster_panel
 
 /datum/newscaster_panel
 	var/datum/admins/holder
@@ -28,7 +28,7 @@
 	..()
 	rel_set(src, nameof(holder), owner_holder)
 
-// The admin holder owns this panel (dq_newscaster_panel); holder is a plain relation back.
+// The admin holder owns this panel (newscaster_panel); holder is a plain relation back.
 
 CAPABILITIES(/datum/newscaster_panel)
 	ref_one(nameof(holder), /datum/admins)

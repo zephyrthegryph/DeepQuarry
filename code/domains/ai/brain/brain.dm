@@ -10,15 +10,15 @@
 // tactical loop (0.25 s, only while it has a combat target). They park by the mob's relevance
 // and clock; a calm brain hibernates on mob chunks until something moves near it.
 
-#define DQAI_START_PROCESSING(B) B.start_loop(DQAI_PROCESSING)
-#define DQAI_STOP_PROCESSING(B) B.stop_loop(DQAI_PROCESSING)
-#define DQAI_START_FASTPROCESSING(B) B.start_loop(DQAI_FASTPROCESSING)
-#define DQAI_STOP_FASTPROCESSING(B) B.stop_loop(DQAI_FASTPROCESSING)
+#define AI_START_PROCESSING(B) B.start_loop(AI_PROCESSING)
+#define AI_STOP_PROCESSING(B) B.stop_loop(AI_PROCESSING)
+#define AI_START_FASTPROCESSING(B) B.start_loop(AI_FASTPROCESSING)
+#define AI_STOP_FASTPROCESSING(B) B.stop_loop(AI_FASTPROCESSING)
 
 /datum/ai_brain
 	// --- Scheduling ---
 	var/mob/living/holder = null    // the mob this brain drives; its behaviours run the loops.
-	var/process_flags = 0           // loops asked for: DQAI_PROCESSING / DQAI_FASTPROCESSING.
+	var/process_flags = 0           // loops asked for: AI_PROCESSING / AI_FASTPROCESSING.
 
 	// --- Configuration ---
 	var/intelligence = AI_NORMAL    // Tiered AI level, mirroring legacy holder.
@@ -49,7 +49,7 @@
 	// Dispositions are standings (standings/standings.dm): grudges, effects and faction rows are rows on the mob, not a list on the brain.
 
 	// --- Behavior trigger subscriptions ---
-	var/list/subscribed_signals = null   // DQAI_TRIGGER_* => list(behavior_typepath, ...)
+	var/list/subscribed_signals = null   // AI_TRIGGER_* => list(behavior_typepath, ...)
 
 	// --- Tactical state (read by behaviors) ---
 	var/last_attack_at = 0 // world.time of the most recent successful attack tick
@@ -58,7 +58,7 @@
 	var/mob/leader = null  // for follow_leader / cooperative AI (a relation view)
 	/// world.time when primary_threat first left view(). Used to mirror legacy
 	/// ai_holder lose_target_timeout: the mob keeps pursuing for
-	/// DQ_LOSE_THREAT_TIMEOUT deciseconds before dropping the target.
+	/// LOSE_THREAT_TIMEOUT deciseconds before dropping the target.
 	var/lose_threat_at = 0
 	/// Dependency-driven strategic scheduling: the slow work waits `strategic_wait` from `strategic_set_at`. Events set the wait to zero
 	/// (due now); a calm brain uses a long discovery cadence while combat stays responsive.
@@ -69,7 +69,7 @@
 	var/tmp/list/started_counts = null
 	/// The interval the action loop was last armed with (action_interval()); poke_action_loop() re-arms a stretched one.
 	var/tmp/armed_interval = 0
-	/// world.time of the last behaviour selection (pick_and_run()); engaged brains re-select at least every DQ_ENGAGED_RECHECK.
+	/// world.time of the last behaviour selection (pick_and_run()); engaged brains re-select at least every ENGAGED_RECHECK.
 	var/last_pick_at = 0
 	/// The op the active tactic is waiting on (act_waiting()), null when none.
 	var/datum/op_result/waiting_op = null
@@ -111,7 +111,7 @@ CAPABILITIES(/datum/ai_brain)
 	rel_set(src, nameof(model), new /datum/world_model(owner))
 	target_selector_chain = list(/datum/target_selector/closest)
 	rel_set(src, nameof(home_turf), get_turf(owner))
-	manage_processing(DQAI_PROCESSING)
+	manage_processing(AI_PROCESSING)
 	// The holder's stat, injury, login, logout and standing notices reach the brain through the on_notice() entries of /mob/living's ai part
 	// (mob_living.dm), not a grant per brain: a brain costs no observer.
 	if(holder.client)
@@ -131,8 +131,8 @@ CAPABILITIES(/datum/ai_brain)
 /datum/ai_brain/lifecycle_prerelease()
 	leave_pack("brain deleted")
 	if(active_behavior_type)
-		var/datum/ai_behavior/B = dq_get_behavior(active_behavior_type)
-		B.stop(src, active_target(), active_source(), DQ_BEHAVIOR_STOP_QDEL)
+		var/datum/ai_behavior/B = get_behavior(active_behavior_type)
+		B.stop(src, active_target(), active_source(), BEHAVIOR_STOP_QDEL)
 	manage_processing(0)
 	return ..()
 
@@ -166,10 +166,10 @@ CAPABILITIES(/datum/ai_brain)
 // ---------------------------------------------------------------------------
 
 /datum/ai_brain/proc/manage_processing(desired)
-	if(desired & DQAI_PROCESSING)
-		DQAI_START_PROCESSING(src)
+	if(desired & AI_PROCESSING)
+		AI_START_PROCESSING(src)
 	else
-		DQAI_STOP_PROCESSING(src)
+		AI_STOP_PROCESSING(src)
 
 /// Legacy stance setter; accepted as a no-op. The brain has no stance enum.
 /datum/ai_brain/proc/set_stance(_stance)
@@ -181,7 +181,7 @@ CAPABILITIES(/datum/ai_brain)
 		// Never qdel from the subsystem tick: the holder's Destroy (or a
 		// revive via on_stat_change) owns the brain's lifetime. Just stop
 		// ticking; on_stat_change re-arms processing if the mob comes back.
-		dqai_log("[holder] brain: tick on dead/deleted holder, sleeping")
+		ai_trace_log("[holder] brain: tick on dead/deleted holder, sleeping")
 		manage_processing(0)
 		return
 	if(holder.client && !autopilot)
@@ -235,23 +235,23 @@ CAPABILITIES(/datum/ai_brain)
 		return
 
 	if(active_behavior_type)
-		var/datum/ai_behavior/B = dq_get_behavior(active_behavior_type)
+		var/datum/ai_behavior/B = get_behavior(active_behavior_type)
 		var/result = B.tick(src, active_target(), active_source())
 		switch(result)
-			if(DQ_BEHAVIOR_CONTINUE)
-				// Still running: re-select only on an event (selection_dirty) or, engaged, once DQ_ENGAGED_RECHECK has passed.
-				if(!primary_threat || (!selection_dirty && ELAPSED(src, last_pick_at, CLOCK_WORLD) < DQ_ENGAGED_RECHECK))
+			if(BEHAVIOR_CONTINUE)
+				// Still running: re-select only on an event (selection_dirty) or, engaged, once ENGAGED_RECHECK has passed.
+				if(!primary_threat || (!selection_dirty && ELAPSED(src, last_pick_at, CLOCK_WORLD) < ENGAGED_RECHECK))
 					return
 				if(!selection_dirty)
 					trace("engaged recheck (minimum interval)")
 				pick_and_run()
 				return
-			if(DQ_BEHAVIOR_DONE)
-				stop_active(DQ_BEHAVIOR_STOP_COMPLETED)
-			if(DQ_BEHAVIOR_INTERRUPTED)
-				stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
-			if(DQ_BEHAVIOR_FAILED)
-				stop_active(DQ_BEHAVIOR_STOP_FAILED)
+			if(BEHAVIOR_DONE)
+				stop_active(BEHAVIOR_STOP_COMPLETED)
+			if(BEHAVIOR_INTERRUPTED)
+				stop_active(BEHAVIOR_STOP_INTERRUPTED)
+			if(BEHAVIOR_FAILED)
+				stop_active(BEHAVIOR_STOP_FAILED)
 
 	if(!primary_threat)
 		// Calm: idle selection lives on the slow cadence (handle_strategicals), never here.
@@ -276,7 +276,7 @@ CAPABILITIES(/datum/ai_brain)
 	// for simple_mobs that haven't been hand-tuned yet.
 	var/list/innate = TYPE_TABLE_GET(holder, get_ai_behaviors)
 	if(!innate && istype(holder, /mob/living/simple_mob))
-		innate = dq_default_behavior_list_for(holder)
+		innate = default_behavior_list_for(holder)
 	var/list/held = holder.get_all_held_items()
 	var/list/effects = holder.body_effects()
 	// Nothing held, no body effect, the same innate list and flags as the last build that had none of them: the result is the one already there.
@@ -308,7 +308,7 @@ CAPABILITIES(/datum/ai_brain)
 
 	// Modifier-granted (statuses, buffs).
 	for(var/effect_type in effects)
-		var/list/granted = body_effect_def(effect_type).get_dq_granted_behaviors()
+		var/list/granted = body_effect_def(effect_type).get_granted_behaviors()
 		if(granted)
 			for(var/btype as anything in granted)
 				rel_add(src, nameof(behavior_sources), holder)
@@ -333,7 +333,7 @@ CAPABILITIES(/datum/ai_brain)
 	for(var/btype in new_set)
 		if(old_set && (btype in old_set))
 			continue
-		var/datum/ai_behavior/B = dq_get_behavior(btype)
+		var/datum/ai_behavior/B = get_behavior(btype)
 		if(!B.eval_triggers)
 			continue
 		for(var/sig in B.eval_triggers)
@@ -342,7 +342,7 @@ CAPABILITIES(/datum/ai_brain)
 		for(var/btype in old_set)
 			if(btype in new_set)
 				continue
-			var/datum/ai_behavior/B = dq_get_behavior(btype)
+			var/datum/ai_behavior/B = get_behavior(btype)
 			if(!B.eval_triggers)
 				continue
 			for(var/sig in B.eval_triggers)
@@ -372,7 +372,7 @@ CAPABILITIES(/datum/ai_brain)
 
 	for(var/btype as anything in effective_behaviors)
 		var/source = behavior_source(btype)
-		var/datum/ai_behavior/B = dq_get_behavior(btype)
+		var/datum/ai_behavior/B = get_behavior(btype)
 		if(B.requires_held_source && !source)
 			continue
 		if(!state_allows(B))
@@ -415,25 +415,25 @@ CAPABILITIES(/datum/ai_brain)
 	return TRUE
 
 /datum/ai_brain/proc/run_behavior(btype, atom/target, atom/source)
-	var/datum/ai_behavior/instant = dq_get_behavior(btype)
+	var/datum/ai_behavior/instant = get_behavior(btype)
 	if(instant.instant)
 		run_instant(instant, btype, target, source)
 		return
 	if(active_behavior_type)
-		stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
+		stop_active(BEHAVIOR_STOP_INTERRUPTED)
 	active_behavior_type = btype
 	rel_set(src, nameof(active_target), target)
 	rel_set(src, nameof(active_source), source)
-	var/datum/ai_behavior/B = dq_get_behavior(btype)
+	var/datum/ai_behavior/B = get_behavior(btype)
 	LAZYINITLIST(started_counts)
 	started_counts[btype] = (started_counts[btype] || 0) + 1
 	if(traced || GLOB.ai_trace_all)
 		trace("start [btype] on [target]")
 	var/result = B.start(src, target, source)
-	if(result == DQ_BEHAVIOR_DONE)
-		stop_active(DQ_BEHAVIOR_STOP_COMPLETED)
-	else if(result == DQ_BEHAVIOR_FAILED)
-		stop_active(DQ_BEHAVIOR_STOP_FAILED)
+	if(result == BEHAVIOR_DONE)
+		stop_active(BEHAVIOR_STOP_COMPLETED)
+	else if(result == BEHAVIOR_FAILED)
+		stop_active(BEHAVIOR_STOP_FAILED)
 	else
 		assess_state() // a fleeing tactic running makes the brain fleeing
 
@@ -447,12 +447,12 @@ CAPABILITIES(/datum/ai_brain)
 	if(traced || GLOB.ai_trace_all)
 		trace("instant [btype] on [target]")
 	var/result = B.start(src, target, source)
-	B.stop(src, target, source, result == DQ_BEHAVIOR_DONE ? DQ_BEHAVIOR_STOP_COMPLETED : DQ_BEHAVIOR_STOP_FAILED)
+	B.stop(src, target, source, result == BEHAVIOR_DONE ? BEHAVIOR_STOP_COMPLETED : BEHAVIOR_STOP_FAILED)
 
 /datum/ai_brain/proc/stop_active(reason)
 	if(!active_behavior_type)
 		return
-	var/datum/ai_behavior/B = dq_get_behavior(active_behavior_type)
+	var/datum/ai_behavior/B = get_behavior(active_behavior_type)
 	if(traced || GLOB.ai_trace_all)
 		trace("stop [active_behavior_type] (reason [reason])")
 	cancel_waiting_op()
@@ -478,11 +478,11 @@ CAPABILITIES(/datum/ai_brain)
 
 /// The action loop runs while the brain is awake (not parked), alive and not player-driven.
 /datum/ai_brain/proc/sync_fast_processing()
-	var/should_process_fast = (process_flags & DQAI_PROCESSING) && holder && !QDELETED(holder) && holder.stat < DEAD && (!holder.client || autopilot)
+	var/should_process_fast = (process_flags & AI_PROCESSING) && holder && !QDELETED(holder) && holder.stat < DEAD && (!holder.client || autopilot)
 	if(should_process_fast)
-		DQAI_START_FASTPROCESSING(src)
+		AI_START_FASTPROCESSING(src)
 	else
-		DQAI_STOP_FASTPROCESSING(src)
+		AI_STOP_FASTPROCESSING(src)
 
 // ---------------------------------------------------------------------------
 // Targeting.
@@ -493,19 +493,19 @@ CAPABILITIES(/datum/ai_brain)
 	// the map into nullspace) gets dropped at once — no grace timer, since
 	// there is nothing to pursue and stale refs would keep behaviors chasing it.
 	if(primary_threat && (QDELETED(primary_threat) || !primary_threat.loc))
-		dqai_log("[holder] brain: dropping vanished threat [primary_threat]")
+		ai_trace_log("[holder] brain: dropping vanished threat [primary_threat]")
 		drop_primary_threat()
 		return
 	if(!model || !length(model.visible_hostiles))
 		if(primary_threat)
 			// Mirror legacy ai_holder lose_target_timeout: hold the target for
-			// DQ_LOSE_THREAT_TIMEOUT after it leaves view before giving up.
+			// LOSE_THREAT_TIMEOUT after it leaves view before giving up.
 			// This prevents caves-are-dark from dropping the target the instant
 			// the player steps one tile out of the narrow view() cone.
 			if(!lose_threat_at)
 				STAMP(src, lose_threat_at, CLOCK_WORLD)
 				return  // Start the grace timer; don't drop yet.
-			if(ELAPSED(src, lose_threat_at, CLOCK_WORLD) < DQ_LOSE_THREAT_TIMEOUT)
+			if(ELAPSED(src, lose_threat_at, CLOCK_WORLD) < LOSE_THREAT_TIMEOUT)
 				return  // Still within the grace period.
 			// Grace period expired — drop the target.
 			drop_primary_threat()
@@ -516,7 +516,7 @@ CAPABILITIES(/datum/ai_brain)
 	// The pack hands each member the hostiles it may pick from (doctrine: spread or focus); a pack of one gets its own list.
 	var/list/candidates = pack ? pack.targeting_candidates(src) : model.visible_hostiles
 	for(var/typepath as anything in target_selector_chain)
-		var/datum/target_selector/S = dq_get_selector(typepath)
+		var/datum/target_selector/S = get_selector(typepath)
 		new_threat = S.select(src, candidates)
 		if(new_threat)
 			break
@@ -533,7 +533,7 @@ CAPABILITIES(/datum/ai_brain)
 	lose_threat_at = 0
 	rel_clear(src, nameof(primary_threat))
 	if(active_behavior_type)
-		stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
+		stop_active(BEHAVIOR_STOP_INTERRUPTED)
 	sync_fast_processing()
 	assess_state()
 
@@ -544,13 +544,13 @@ CAPABILITIES(/datum/ai_brain)
 	if(!attacker || !holder || attacker == holder)
 		return FALSE
 	var/grudge = grudge_value(attacker)
-	if(!isnull(grudge) && dq_standing_disposition(grudge) <= DQ_DISPOSITION_HOSTILE)
+	if(!isnull(grudge) && standing_disposition(grudge) <= DISPOSITION_HOSTILE)
 		return TRUE
 	if(mob_rules_of(holder).faction && mob_rules_of(attacker).faction == mob_rules_of(holder).faction)
-		dqai_log("[holder] brain: ignoring hit from faction-mate [attacker]")
+		ai_trace_log("[holder] brain: ignoring hit from faction-mate [attacker]")
 		return FALSE
-	if(disposition_to(attacker) >= DQ_DISPOSITION_ALLY)
-		dqai_log("[holder] brain: ignoring hit from ally [attacker]")
+	if(disposition_to(attacker) >= DISPOSITION_ALLY)
+		ai_trace_log("[holder] brain: ignoring hit from ally [attacker]")
 		return FALSE
 	return TRUE
 
@@ -612,29 +612,29 @@ CAPABILITIES(/datum/ai_brain)
 	var/new_stat = event.new_stat
 	if(new_stat >= DEAD)
 		manage_processing(0)
-		stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
+		stop_active(BEHAVIOR_STOP_INTERRUPTED)
 		release_servants()
 		unserve()
 		leave_pack("died")
 	else if(old_stat >= DEAD)
-		manage_processing(DQAI_PROCESSING)
+		manage_processing(AI_PROCESSING)
 		seek_pack()
 
-/// Called by /mob/living/dq_notify_damage when the mob takes a hit.
+/// Called by /mob/living/notify_mob_damage when the mob takes a hit.
 /datum/ai_brain/proc/notify_damage(amount, injury_kind, atom/attacker)
 	if(!model || !holder)
 		return
 	model.record_damage(amount, injury_kind, attacker)
 	stir_pack("member hurt")
 	if(ismob(attacker) && attacker != holder && should_retaliate_against(attacker))
-		add_personal(attacker, DQ_DISPOSITION_HOSTILE, DQ_GRUDGE_DURATION, "hit me")
+		add_personal(attacker, DISPOSITION_HOSTILE, GRUDGE_DURATION, "hit me")
 		if(!primary_threat)
 			rel_set(src, nameof(primary_threat), attacker)
-	PUBLISH(holder, dqai_damage_taken, amount = amount, injury_kind = injury_kind, attacker = attacker)
-	dispatch_behavior_signal(DQAI_TRIGGER_DAMAGE_TAKEN, amount, injury_kind, attacker)
+	PUBLISH(holder, ai_damage_taken, amount = amount, injury_kind = injury_kind, attacker = attacker)
+	dispatch_behavior_signal(AI_TRIGGER_DAMAGE_TAKEN, amount, injury_kind, attacker)
 	var/wellness = holder.vitality()
-	if(wellness <= DQ_LOW_HP_THRESHOLD)
-		dispatch_behavior_signal(DQAI_TRIGGER_LOW_HEALTH, wellness)
+	if(wellness <= LOW_HP_THRESHOLD)
+		dispatch_behavior_signal(AI_TRIGGER_LOW_HEALTH, wellness)
 	invalidate_selection()
 
 /// Forwards a behavior signal to every subscribed behavior. `args` after
@@ -644,7 +644,7 @@ CAPABILITIES(/datum/ai_brain)
 		return
 	var/list/tail = args.Copy(2)
 	for(var/btype in subscribed_signals[sig_type])
-		var/datum/ai_behavior/B = dq_get_behavior(btype)
+		var/datum/ai_behavior/B = get_behavior(btype)
 		B.on_signal(arglist(list(src, sig_type) + tail))
 
 /// The loops check this: TRUE while an op of the brain's mob is waiting (waits_on_op()) or the mob is busy work -- an ability's wind-up

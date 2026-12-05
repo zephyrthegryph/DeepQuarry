@@ -236,7 +236,7 @@ CAPABILITIES(/obj/machinery/vending)
 /// The product's picture as an asset of its own (cut, coloured, hashed and registered once for the life of the world): its asset name. What the
 /// vendor window shows, so opening a vendor sends a few small pictures and not the whole sheet of every vendor's stock.
 /// Where iconforge writes the recoloured product pictures (one file per file, state and colour, kept for the world).
-#define DQ_VENDPROD_DIR "data/vendprod/"
+#define VENDPROD_DIR "data/vendprod/"
 
 DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_product_asset), SC_NEVER)
 
@@ -256,9 +256,9 @@ DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_produc
 		return null
 	var/static/dir_made = FALSE
 	if(!dir_made)
-		rustg_file_write("", "[DQ_VENDPROD_DIR].keep")
+		rustg_file_write("", "[VENDPROD_DIR].keep")
 		dir_made = TRUE
-	var/out_path = "[DQ_VENDPROD_DIR][md5("[dmi_path]|[spec[2]]|[spec[3]]")].png"
+	var/out_path = "[VENDPROD_DIR][md5("[dmi_path]|[spec[2]]|[spec[3]]")].png"
 	if(!rustg_file_exists(out_path))
 		var/list/sprite = list("icon_file" = dmi_path, "icon_state" = spec[2], "dir" = SOUTH, "frame" = 1,
 			"transform" = list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = spec[3], "blend_mode" = ICON_MULTIPLY)))
@@ -364,7 +364,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 
 		for(var/entry in current_list[1])
 			// list values may be list(count, variant). Resolve them.
-			var/list/spec = dq_resolve_spawn_value(current_list[1][entry])
+			var/list/spec = resolve_spawn_value(current_list[1][entry])
 			var/datum/stored_item/vending_product/product = new/datum/stored_item/vending_product(src, entry)
 
 			product.set_price((entry in prices) ? prices[entry] : 0)
@@ -418,7 +418,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 			continue
 		else
 			// Restocking adds to the count; nothing is created.
-			var/list/spec = dq_resolve_spawn_value(refill[entry])
+			var/list/spec = resolve_spawn_value(refill[entry])
 			current_product.refill_products(spec["count"])
 
 // Stock is a stock slot (roadmap C9, code/datums/containment/stock.dm): each
@@ -540,7 +540,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 
 /// The log button (a vendor that keeps a log, someone with its access): the log panel opens.
 /obj/machinery/vending/proc/check_logs_op(datum/act/op/A)
-	var/datum/dq_vending_log_panel/panel = new(name, A.actor.name, log)
+	var/datum/vending_log_panel/panel = new(name, A.actor.name, log)
 	panel.tgui_interact(A.actor)
 	return OP_OK
 

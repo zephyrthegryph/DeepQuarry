@@ -15,7 +15,7 @@
 /// mob allow it); a body that declares none (an abstract fixture, a mob whose plan has no hands) is not missing any, so its species' hands() stands.
 /// A condition: it reads and writes nothing.
 /mob/living/proc/has_working_hand(datum/act/A)
-	var/list/defs = dq_slot_defs_for(src)
+	var/list/defs = slot_defs_for(src)
 	var/declared = FALSE
 	for(var/datum/relation_definition/slot/body/hand/def in defs)
 		declared = TRUE

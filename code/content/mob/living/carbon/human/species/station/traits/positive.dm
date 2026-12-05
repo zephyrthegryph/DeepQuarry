@@ -961,7 +961,7 @@
 	grant(H, granted_verb(/mob/living/proc/name_change_verb), src)
 
 
-// === merged from positive_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from positive_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /datum/trait/positive/weaver
 	category = 0
 	cost = 0

@@ -1,5 +1,5 @@
 // Category/group/widget metadata for prefs whose declarations live in third-party
-// (Bay/CHOMP/TG) files we don't want to touch directly. Runs once at world init: walks
+// (Bay/FLUFF/TG) files we don't want to touch directly. Runs once at world init: walks
 // the table and writes the metadata onto the static vars of the existing pref singletons.
 //
 // NEW PREFS SHOULD SET category/group/widget DIRECTLY on their subtype declaration in
@@ -111,6 +111,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/numeric/human/ears_alpha, "appearance", "ears")
 	tag_pref(., /datum/preference/numeric/human/ears_alpha/secondary, "appearance", "ears")
 	tag_pref(., /datum/preference/ear_secondary_colors, "appearance", "ears", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/color_glow, "appearance", "ears", PREF_WIDGET_HIDDEN)
 	// Tail
 	tag_pref(., /datum/preference/text/human/tail_style, "appearance", "tail")
 	tag_pref(., /datum/preference/color/human/tail_color1, "appearance", "tail")

@@ -36,8 +36,8 @@ TYPE_TABLE(/mob/living/simple_mob/ysbryd, get_ai_behaviors, list( \
 
 /datum/ai_behavior/ysbryd_haunt_bind
 	name = "haunt binding"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 
 /datum/ai_behavior/ysbryd_haunt_bind/applicable_to(mob/living/owner)
@@ -49,19 +49,19 @@ TYPE_TABLE(/mob/living/simple_mob/ysbryd, get_ai_behaviors, list( \
 		return null
 	// Always eligible at low score so it runs whenever nothing else does and
 	// keeps the binding fresh.
-	return DQAI_RESULT(2, Y)
+	return AI_RESULT(2, Y)
 
 /datum/ai_behavior/ysbryd_haunt_bind/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/ysbryd/Y = brain.holder
 	if(!istype(Y))
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	var/mob/living/threat = brain.primary_target()
 
 	if(threat)
 		// Honor the legacy 1-minute re-acquire gate: don't abandon a live victim
 		// for a new one until the cooldown lapses. Once bound, stay bound.
 		if(Y.chosen_target && Y.chosen_target != threat && !COOLDOWN_FINISHED(Y, ysbryd_reacquire_after) && Y.chosen_target.stat < DEAD)
-			return DQ_BEHAVIOR_DONE
+			return BEHAVIOR_DONE
 		if(threat != Y.chosen_target)
 			if(Y.chosen_target)
 				Y.disconnect_target()
@@ -70,7 +70,7 @@ TYPE_TABLE(/mob/living/simple_mob/ysbryd, get_ai_behaviors, list( \
 	else if(Y.chosen_target)
 		// Brain dropped the target — release the haunt.
 		Y.disconnect_target()
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 /// Immune to incapacitation by nature (stun, weakness, paralysis).
 CAPABILITIES(/mob/living/simple_mob/ysbryd)

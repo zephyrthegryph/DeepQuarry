@@ -11,7 +11,7 @@
 // the scenario's time cap".
 //
 // Runs:
-//  - the unit test /datum/unit_test/dq_balance_harness (every scenario);
+//  - the unit test /datum/unit_test/balance_harness (every scenario);
 //  - `tools/build/build.sh balance`, a -DBENCHMARK world whose `balance`
 //    benchmark calls the same runner; `balance-compare` diffs two stored runs.
 // Both write BALANCE_RESULTS_FILE.

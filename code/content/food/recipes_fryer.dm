@@ -208,7 +208,7 @@ CAPABILITIES(/transformation/kitchen/pisanggoreng)
 *		/obj/item/reagent_containers/food/snacks/meat
 *	)
 *	result = /obj/item/storage/box/wings //This is kinda like the donut box.
-Chomp remove end */
+Fluff remove end */
 
 /transformation/kitchen/churro
 CAPABILITIES(/transformation/kitchen/churro)

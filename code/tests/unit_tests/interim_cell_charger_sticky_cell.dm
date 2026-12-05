@@ -1,6 +1,6 @@
 /// The real heavy-duty cell charger respects inventory release rules and returns the original owned cell.
 /datum/unit_test/interim_cell_charger_sticky_cell
-	parent_type = /datum/unit_test/dq_p2_chargers
+	parent_type = /datum/unit_test/p2_chargers
 
 /datum/unit_test/interim_cell_charger_sticky_cell/run_gate()
 	var/turf/T = run_loc_floor_bottom_left
@@ -10,7 +10,7 @@
 	var/mob/living/carbon/human/user = p2c_actor(T)
 	var/obj/machinery/cell_charger/charger = p2c_cell_charger(T)
 	var/obj/item/cell/cell = allocate(/obj/item/cell, T)
-	dq_machine_clear(charger)
+	machine_clear(charger)
 	TEST_ASSERT(charger.operable() && charger.anchored, "the real cell charger is operable and anchored")
 	TEST_ASSERT_NULL(charger.charging, "the actual powered charger starts empty")
 	TEST_ASSERT(user.put_in_active_hand(cell), "the actor holds the actual cell")

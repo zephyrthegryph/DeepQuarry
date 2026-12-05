@@ -1,5 +1,5 @@
-/datum/unit_test/dq_eg2/interim_domination_native_cancel
-/datum/unit_test/dq_eg2/interim_domination_native_cancel/run_gate()
+/datum/unit_test/eg2/interim_domination_native_cancel
+/datum/unit_test/eg2/interim_domination_native_cancel/run_gate()
 	var/mob/living/carbon/human/pred = person()
 	var/mob/living/carbon/human/prey = person()
 	pred.vore_prefs.allow_mind_transfer = TRUE

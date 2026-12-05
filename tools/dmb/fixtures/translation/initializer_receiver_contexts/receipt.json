@@ -21,19 +21,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\declared.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\declared.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.3380237999954261,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\byond.log",
         "diagnostics": [],
         "log_sha256": "4255f1f984d90124c1caae2486487fa5561e1f6f820b1fbc9573d557626b6583"
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\declared.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\declared\\declared.dmb",
           "bytes": 15243,
           "sha256": "0ea1cb6d7e6b60cba5c225a8a9b8473bbedee306adb879a0e7b6bf3248c212eb"
         },
@@ -56,19 +56,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\reopened.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\reopened.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.33565080002881587,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\byond.log",
         "diagnostics": [],
         "log_sha256": "6a6988f57bd0dfc7b2129aa5114b1763b65ec6371425192abf6c38cb2942546e"
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\reopened.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\reopened\\reopened.dmb",
           "bytes": 15247,
           "sha256": "0ba46d261534a34d8e43eab23dfe73990ac51e9419b7a56d4da3a7b2742ab7e8"
         },
@@ -91,19 +91,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\inherited.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\inherited.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.3370098000159487,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\byond.log",
         "diagnostics": [],
         "log_sha256": "81a806c4eb0f9d45986aa34da54f4f6d4f9070f565d9aabefd610ea7f8a92888"
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\inherited.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\inherited\\inherited.dmb",
           "bytes": 15360,
           "sha256": "58992070e888eebdfa4aac8a691deef10572e0166aca028dbfd8efbf680b996a"
         },
@@ -126,19 +126,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\uninitialized_typed_list.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\uninitialized_typed_list.dme"
         ],
         "exit_code": 0,
         "timed_out": false,
         "seconds": 0.34597570000914857,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\byond.log",
         "diagnostics": [],
         "log_sha256": "1ca6fd013089818cf7ed300987ce1124b5c7998be28a72a7a97a49d28ac9a3b7"
       },
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\uninitialized_typed_list.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\uninitialized_typed_list\\uninitialized_typed_list.dmb",
           "bytes": 15214,
           "sha256": "7d97190f5ee37d32594a9e59817e9b8fdcbb0d88469ce0722193fd7d0a373b8c"
         },
@@ -161,13 +161,13 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\list_method_assignment\\list_method_assignment.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\list_method_assignment\\list_method_assignment.dme"
         ],
         "exit_code": 4294967295,
         "timed_out": false,
         "seconds": 0.34590330003993586,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\list_method_assignment\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\list_method_assignment\\byond.log",
         "diagnostics": [
           {
             "file": "list_method_assignment.dm",
@@ -211,13 +211,13 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\scalar_proc_default\\scalar_proc_default.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\scalar_proc_default\\scalar_proc_default.dme"
         ],
         "exit_code": 4294967295,
         "timed_out": false,
         "seconds": 0.3307994999922812,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\scalar_proc_default\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\scalar_proc_default\\byond.log",
         "diagnostics": [
           {
             "file": "scalar_proc_default.dm",
@@ -251,7 +251,7 @@
     "timed_out": false,
     "seconds": 0.24043389997677878,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\initializer-receiver-contexts-20261010-root-c\\version.log",
     "diagnostics": [],
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   }

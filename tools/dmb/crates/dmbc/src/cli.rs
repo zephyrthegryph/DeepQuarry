@@ -13,7 +13,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
         return Ok(Command::Gc {
             project: args
                 .next()
-                .unwrap_or_else(|| "deepquarry.dme".into())
+                .unwrap_or_else(|| "fluffstation.dme".into())
                 .into(),
         });
     }
@@ -21,7 +21,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
         return Ok(Command::Stats {
             project: args
                 .next()
-                .unwrap_or_else(|| "deepquarry.dme".into())
+                .unwrap_or_else(|| "fluffstation.dme".into())
                 .into(),
         });
     }
@@ -33,7 +33,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
             target,
             project: args
                 .next()
-                .unwrap_or_else(|| "deepquarry.dme".into())
+                .unwrap_or_else(|| "fluffstation.dme".into())
                 .into(),
         });
     }

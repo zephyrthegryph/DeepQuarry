@@ -1,6 +1,6 @@
 // Auto-generated. 8 variants of /obj/item/clothing/accessory/gaiter.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_gaiter, list(
+GLOBAL_LIST_INIT(variants_accessory_gaiter, list(
 	"tan" = list("name" = "tan neck gaiter", "icon_state" = "gaiter_tan"),
 	"gray" = list("name" = "gray neck gaiter", "icon_state" = "gaiter_gray"),
 	"green" = list("name" = "green neck gaiter", "icon_state" = "gaiter_green"),
@@ -24,4 +24,4 @@ CAPABILITIES(/obj/item/clothing/accessory/gaiter)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/gaiter/proc/variant_table()
-	return GLOB.dq_variants_accessory_gaiter
+	return GLOB.variants_accessory_gaiter

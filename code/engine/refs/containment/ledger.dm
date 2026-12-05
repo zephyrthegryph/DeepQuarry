@@ -1,7 +1,7 @@
 // The containment ledger (doc/rewrite/containment.md §2).
 //
 // Every holder that declares slots (slot_def.dm) gets one /datum/ledger, made
-// on first use by dq_ledger(). It records which slot each thing inside is in,
+// on first use by ledger_probe(). It records which slot each thing inside is in,
 // gives each an entry id, and answers the holder's aggregates (mass, heat
 // capacity, minimum thresholds, capability tags) when asked: they are folded
 // from the things inside on a read (recompute()), not kept current on every
@@ -48,7 +48,7 @@ CAPABILITIES(/datum/rx_state)
 /// `destroying`: the destroy transaction's contents phase, which runs after
 /// phase 0 has marked the holder QDELETED and must still resolve a holder whose
 /// ledger was never built (an unmaterialized probe, a sealed kit).
-/proc/dq_ledger(atom/holder, destroying = FALSE)
+/proc/ledger_probe(atom/holder, destroying = FALSE)
 	READS_FROM(holder) // the ledger reflects this holder's containment state
 	RETURN_TYPE(/datum/ledger)
 	if(!holder)
@@ -65,22 +65,22 @@ CAPABILITIES(/datum/rx_state)
 	GLOB.op_pure_depth = 0
 	GLOB.derived_evaluating = 0
 	GLOB.ledger_adopting = TRUE
-	L = dq_ledger_open(holder, destroying)
+	L = ledger_open(holder, destroying)
 	GLOB.op_pure_depth = pure_depth
 	GLOB.derived_evaluating = derived_depth
 	GLOB.ledger_adopting = adopting
 	return L
 
-/// TRUE while a ledger is being built or is adopting contents (dq_ledger()): the holder marks itself changed by the links it makes, and a refresh that
+/// TRUE while a ledger is being built or is adopting contents (ledger_probe()): the holder marks itself changed by the links it makes, and a refresh that
 /// asked is not writing state when that happens.
 GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 
-/// dq_ledger()'s slow path: the ledger built if there is none, and synced.
-/proc/dq_ledger_open(atom/holder, destroying = FALSE)
+/// ledger_probe()'s slow path: the ledger built if there is none, and synced.
+/proc/ledger_open(atom/holder, destroying = FALSE)
 	RETURN_TYPE(/datum/ledger)
 	var/datum/ledger/L = holder.containment_ledger()
 	if(!L)
-		var/list/defs = dq_slot_defs_for(holder)
+		var/list/defs = slot_defs_for(holder)
 		if(!defs || (QDELETED(holder) && !(destroying && holder.gc_destroyed == GC_CURRENTLY_BEING_QDELETED)))
 			return null
 		L = new /datum/ledger(holder, defs)
@@ -91,17 +91,17 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// The ledger a thing that just moved into `holder` is entered in: made now when `holder` declares slots and has none yet, so a plain
 /// forceMove into a net or a jar registers in the default slot like move_into() does. Null for a holder without slots (turfs skip the
 /// lookup: they are the hot destination of nearly every move).
-/proc/dq_ledger_for_arrival(atom/holder)
+/proc/ledger_for_arrival(atom/holder)
 	RETURN_TYPE(/datum/ledger)
-	if(isturf(holder) || !dq_slot_defs_for(holder))
+	if(isturf(holder) || !slot_defs_for(holder))
 		return null
-	return dq_ledger(holder)
+	return ledger_probe(holder)
 
-/// The existing ledger for `holder`, synced, or null. Unlike dq_ledger(), never
+/// The existing ledger for `holder`, synced, or null. Unlike ledger_probe(), never
 /// creates one -- for read paths (rolling up a nested holder's contribution,
 /// walking a holder's children) that must not be what makes an empty holder
 /// start owning a ledger of its own.
-/proc/dq_ledger_peek(atom/holder)
+/proc/ledger_peek(atom/holder)
 	RETURN_TYPE(/datum/ledger)
 	var/datum/ledger/L = holder?.containment_ledger()
 	L?.sync()
@@ -110,12 +110,12 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// The measures the ledger aggregates: every registered measure with an
 /// aggregator, in a fixed order. Tag words follow them in a snapshot.
 /// Read with CACHED(ledger_measure_ids, "ids"); built once on first use.
-DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure_ids), SC_NEVER)
+DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_ids), SC_NEVER)
 
-/proc/dq_build_ledger_measure_ids()
+/proc/build_ledger_measure_ids()
 	RETURN_TYPE(/list)
 	var/list/ids = list()
-	var/datum/property_registry/registry = dq_property_registry()
+	var/datum/property_registry/registry = property_registry()
 	for(var/id in registry.measure_ids)
 		var/datum/property_def/def = registry.defs[id]
 		if(def.aggregator != PROP_AGG_NONE)
@@ -123,44 +123,44 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure
 	return ids
 
 /// Number of tag words in a snapshot.
-/proc/dq_ledger_tag_words()
+/proc/ledger_tag_words()
 	var/static/words
 	if(isnull(words))
-		words = max(1, CEILING(length(dq_property_registry().tag_bits) / PROP_TAG_WORD_BITS, 1))
+		words = max(1, CEILING(length(property_registry().tag_bits) / PROP_TAG_WORD_BITS, 1))
 	return words
 
 /// Aggregator for position `i` of a snapshot.
-/proc/dq_ledger_aggregator(i)
+/proc/ledger_aggregator(i)
 	var/list/ids = CACHED(ledger_measure_ids, "ids")
 	if(i > length(ids))
 		return PROP_AGG_OR
-	var/datum/property_def/def = dq_property_registry().defs[ids[i]]
+	var/datum/property_def/def = property_registry().defs[ids[i]]
 	return def.aggregator
 
 /// What `thing` adds to its holder's aggregates: its own property values
 /// combined with its own ledger's aggregates (so nested holders roll up).
 /// A list of measure values then tag words, or null when it adds nothing.
 /// A nested holder's contribution is folded from its own contents.
-/proc/dq_ledger_contribution(atom/movable/thing)
-	var/datum/property_registry/registry = dq_property_registry()
+/proc/ledger_contribution(atom/movable/thing)
+	var/datum/property_registry/registry = property_registry()
 	var/list/ids = CACHED(ledger_measure_ids, "ids")
 	var/count = length(ids)
-	var/words = dq_ledger_tag_words()
+	var/words = ledger_tag_words()
 	var/list/nested
-	var/datum/ledger/inner = dq_ledger_peek(thing)
+	var/datum/ledger/inner = ledger_peek(thing)
 	if(inner)
 		nested = inner.recompute()
 	var/list/snapshot = new /list(count + words)
 	var/any = FALSE
 	for(var/i in 1 to count)
-		var/value = dq_property(thing, ids[i])
+		var/value = property_of(thing, ids[i])
 		if(nested)
-			value = dq_property_combine(dq_ledger_aggregator(i), value, nested[i])
+			value = property_combine(ledger_aggregator(i), value, nested[i])
 		if(!isnull(value))
 			snapshot[i] = value
 			any = TRUE
 	for(var/tag in registry.tag_bits)
-		if(!dq_has_tag(thing, tag))
+		if(!datum_has_tag(thing, tag))
 			continue
 		var/bit = registry.tag_bits[tag]
 		var/word = count + round(bit / PROP_TAG_WORD_BITS) + 1
@@ -416,13 +416,13 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure
 /// properties as they are at this moment, so there is nothing to refresh when one of them changes.
 /datum/ledger/proc/recompute()
 	sync()
-	. = new /list(length(CACHED(ledger_measure_ids, "ids")) + dq_ledger_tag_words())
+	. = new /list(length(CACHED(ledger_measure_ids, "ids")) + ledger_tag_words())
 	for(var/atom/movable/thing as anything in holder().contents)
-		var/list/snapshot = dq_ledger_contribution(thing)
+		var/list/snapshot = ledger_contribution(thing)
 		if(!snapshot)
 			continue
 		for(var/i in 1 to length(snapshot))
-			.[i] = dq_property_combine(dq_ledger_aggregator(i), .[i], snapshot[i])
+			.[i] = property_combine(ledger_aggregator(i), .[i], snapshot[i])
 
 /// Aggregate of measure `id` over everything inside, or null.
 /datum/ledger/proc/aggregate(id)
@@ -435,7 +435,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure
 
 /// Whether anything inside has tag `tag`.
 /datum/ledger/proc/has_tag(tag)
-	var/bit = dq_property_registry().tag_bits[tag]
+	var/bit = property_registry().tag_bits[tag]
 	if(isnull(bit))
 		CRASH("unknown tag [tag]")
 	var/list/totals = recompute()
@@ -559,7 +559,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure
 /// it is in. Call this after something changes what slot_key() answers for
 /// a thing that is already inserted into a keyed slot.
 /atom/movable/proc/ledger_rekey()
-	var/datum/ledger/L = dq_ledger_peek(loc)
+	var/datum/ledger/L = ledger_peek(loc)
 	L?.rekey(src)
 
 // ---- Dynamic tags (J7) ----
@@ -643,7 +643,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(dq_build_ledger_measure
 			AM.set_containment_move_flags(AM.containment_move_flags() | MOVE_HOOK_SUBTREE)
 		else
 			AM.set_containment_move_flags(AM.containment_move_flags() & ~MOVE_HOOK_SUBTREE)
-	var/datum/ledger/parent_ledger = dq_ledger_peek(holder().loc)
+	var/datum/ledger/parent_ledger = ledger_peek(holder().loc)
 	parent_ledger?.adjust_hooked(have ? 1 : -1)
 
 /// References this ledger holds to `thing` (for the collapse refcount check). The entries table and the pending slot are keyed by the

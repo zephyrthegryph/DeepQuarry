@@ -532,7 +532,7 @@ pub(crate) fn matched<'f>(frontend: &'f ColdFrontend, stats: &mut FeedStats) -> 
         });
         if spelling.is_none() {
             stats.missing_spelling += 1;
-            if std::env::var_os("DQ_TREE_DEBUG_MISSING").is_some() {
+            if std::env::var_os("TREE_DEBUG_MISSING").is_some() {
                 let near: Vec<_> = spelled.iter().filter(|(k, _)| k.1 == name).map(|(k, v)| (k.0.clone(), k.2, v.len())).collect();
                 eprintln!("missing spelling: {owner:?} {name:?} {slot:?} near {near:?}");
             }
@@ -633,10 +633,10 @@ pub fn build_tree(frontend: &ColdFrontend, locator: &Locator<'_>) -> (ObjectTree
 /// [`build_tree`] registering what finishing the tree reports (bad parent types, constant evaluation) to `context`.
 pub fn build_tree_in(context: &dreammaker::Context, frontend: &ColdFrontend, locator: &Locator<'_>, keys: &CacheKeys) -> (ObjectTree, FeedStats) {
     use rayon::prelude::*;
-    let trace = dq_hostio::var_os("DQ_ANALYZE_PARSE_TRACE").is_some();
+    let trace = hostio::var_os("ANALYZE_PARSE_TRACE").is_some();
     let phase = |name: &str, t: std::time::Instant| {
         if trace {
-            dq_hostio::out(false, format_args!("analyze: tree phase {name} {:.1?}", t.elapsed()), true);
+            hostio::out(false, format_args!("analyze: tree phase {name} {:.1?}", t.elapsed()), true);
         }
     };
     let mut stats = FeedStats::default();
@@ -655,7 +655,7 @@ pub fn build_tree_in(context: &dreammaker::Context, frontend: &ColdFrontend, loc
         .map(|o| {
             let text = expanded.get(o.expanded_span.start..o.expanded_span.end).unwrap_or("");
             let source = &o.source;
-            dq_analyze::incr::mix(&[
+            analyze_core::incr::mix(&[
                 xxhash_rust::xxh3::xxh3_128(text.as_bytes()),
                 keys.by_path.get(&source.semantic_path).copied().unwrap_or(0),
                 xxhash_rust::xxh3::xxh3_128(source.semantic_path.as_bytes()),
@@ -674,7 +674,7 @@ pub fn build_tree_in(context: &dreammaker::Context, frontend: &ColdFrontend, loc
         }
     };
     let results: Vec<BodyResult> = if keys.enabled {
-        dq_analyze::incr::keyed_by("tree-bodies", dq_analyze::incr::ctx_key("tree-bodies-v2"), &body_keys, convert)
+        analyze_core::incr::keyed_by("tree-bodies", analyze_core::incr::ctx_key("tree-bodies-v2"), &body_keys, convert)
     } else {
         (0..frontend.bodies.len()).into_par_iter().map(convert).collect()
     };
@@ -730,7 +730,7 @@ pub fn build_tree_in(context: &dreammaker::Context, frontend: &ColdFrontend, loc
                         None => ("", Location::builtins()),
                     };
                     let file = keys.by_id.get(&site.file).copied().unwrap_or(0);
-                    dq_analyze::incr::mix(&[
+                    analyze_core::incr::mix(&[
                         xxhash_rust::xxh3::xxh3_128(header.as_bytes()),
                         xxhash_rust::xxh3::xxh3_128(format!("{}|{}|{:?}|{signature:?}", item.owner, item.name, item.slot).as_bytes()),
                         file,
@@ -740,7 +740,7 @@ pub fn build_tree_in(context: &dreammaker::Context, frontend: &ColdFrontend, loc
                 },
             )
             .collect();
-        dq_analyze::incr::keyed_by("tree-declarations", dq_analyze::incr::ctx_key("tree-declarations-v2"), &decl_keys, |i| {
+        analyze_core::incr::keyed_by("tree-declarations", analyze_core::incr::ctx_key("tree-declarations-v2"), &decl_keys, |i| {
             let mut w = Worker { locate: locator(), line_files: HashMap::new() };
             compute(&mut w, &items[i])
         })
@@ -848,13 +848,13 @@ fn user_location(files: &dreammaker::FileList, location: Location) -> bool {
 
 pub fn run(dme: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let started = std::time::Instant::now();
-    let examples = std::env::var("DQ_PARITY_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(3usize);
-    let category_count = std::env::var("DQ_PARITY_CATEGORIES").ok().and_then(|v| v.parse().ok()).unwrap_or(25usize);
+    let examples = std::env::var("PARITY_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(3usize);
+    let category_count = std::env::var("PARITY_CATEGORIES").ok().and_then(|v| v.parse().ok()).unwrap_or(25usize);
     let dm_dme = dme.to_path_buf();
     let dm_thread = std::thread::Builder::new()
         .name("parity-dreammaker".into())
         .stack_size(64 * 1024 * 1024)
-        .spawn(move || dq_analyze::sem::parse_for_checker_with_env(&dm_dme, &dm_dme, shared_environment()))?;
+        .spawn(move || analyze_core::sem::parse_for_checker_with_env(&dm_dme, &dm_dme, shared_environment()))?;
     let frontend = crate::analysis_parity::build_frontend(dme)?;
     eprintln!("analysis-parity --tree: front end built in {:.1?}", started.elapsed());
     let parsed = dm_thread.join().map_err(|_| "dreammaker parse panicked")??;
@@ -1117,8 +1117,8 @@ pub(crate) fn macro_warnings(
     out
 }
 
-/// dq-analyze's model (`Parsed`) from dmbc's front end: the provider `dmbc` registers with `dq_analyze::sem::register_parse_provider`
-/// (selected by `DQ_ANALYZE_PARSE=dmbc`). Files are registered under their path relative to the `.dme`'s directory, as dreammaker's
+/// analyze-core's model (`Parsed`) from dmbc's front end: the provider `dmbc` registers with `analyze_core::sem::register_parse_provider`
+/// (selected by `ANALYZE_PARSE=dmbc`). Files are registered under their path relative to the `.dme`'s directory, as dreammaker's
 /// preprocessor registers includes, in the order the tree first names them; locations carry the line (dmbc keeps no column).
 /// `checker`: DreamChecker's parse; its diagnostics are what finishing the tree registers (the parser's own syntax diagnostics have no
 /// counterpart: dmbc's front end reports its own, and refuses a tree it cannot build).
@@ -1187,7 +1187,7 @@ pub(crate) fn locate_in(
     }
 }
 
-/// The defines analysis builds its front end under: dq-analyze reads the tree as SpacemanDMM tools do, `SPACEMAN_DMM` defined (code
+/// The defines analysis builds its front end under: analyze-core reads the tree as SpacemanDMM tools do, `SPACEMAN_DMM` defined (code
 /// under `#if defined(SPACEMAN_DMM)`, the test fixtures among it, is part of the model).
 pub(crate) fn front_defines() -> std::collections::BTreeMap<String, String> {
     let mut defines = crate::analysis_parity::native_defines();
@@ -1231,12 +1231,12 @@ pub(crate) fn front(dme: &Path) -> Result<Front, String> {
     Ok(Front { frontend, files_ctx, ids, root, root_abs, initial, built })
 }
 
-pub fn parse_for_analysis(dme: &Path, checker: bool) -> Result<dq_analyze::sem::model_store::Parsed, String> {
+pub fn parse_for_analysis(dme: &Path, checker: bool) -> Result<analyze_core::sem::model_store::Parsed, String> {
     Ok(parse_from_front(front(dme)?, checker))
 }
 
 /// [`parse_for_analysis`] of an already built front end.
-pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::model_store::Parsed {
+pub(crate) fn parse_from_front(front: Front, checker: bool) -> analyze_core::sem::model_store::Parsed {
     let Front { frontend, files_ctx, mut ids, initial, built, root, root_abs } = front;
     let registered = |path: &str| -> PathBuf {
         let p = Path::new(path);
@@ -1261,7 +1261,7 @@ pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::
         for occurrence in &frontend.plan.occurrences {
             let content = path_hashes.get(&*occurrence.path).copied().unwrap_or(0);
             by_path.entry(occurrence.semantic_path.clone()).or_insert_with(|| {
-                dq_analyze::incr::mix(&[xxhash_rust::xxh3::xxh3_128(occurrence.semantic_path.as_bytes()), content])
+                analyze_core::incr::mix(&[xxhash_rust::xxh3::xxh3_128(occurrence.semantic_path.as_bytes()), content])
             });
         }
         let by_id: HashMap<dreammaker::FileId, u128> = ids.iter().filter_map(|(path, id)| by_path.get(path).map(|h| (*id, *h))).collect();
@@ -1310,8 +1310,8 @@ pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::
         Vec::new()
     };
     let files = files_ctx.clone_file_list();
-    if dq_hostio::var_os("DQ_ANALYZE_PARSE_TRACE").is_some() {
-        dq_hostio::out(false, format_args!("analyze: dmbc front end {built:.1?}, object tree {tree_time:.1?} (unregistered files: {}), {} bodies", unregistered.load(std::sync::atomic::Ordering::Relaxed), stats.bodies), true);
+    if hostio::var_os("ANALYZE_PARSE_TRACE").is_some() {
+        hostio::out(false, format_args!("analyze: dmbc front end {built:.1?}, object tree {tree_time:.1?} (unregistered files: {}), {} bodies", unregistered.load(std::sync::atomic::Ordering::Relaxed), stats.bodies), true);
     }
     let finish_errors: Vec<dreammaker::DMError> = std::mem::take(&mut *finish.errors_mut());
     let errors = finish_errors
@@ -1319,7 +1319,7 @@ pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::
         .filter(|e| matches!(e.severity(), dreammaker::Severity::Error))
         .map(|e| format!("{e}"))
         .collect();
-    let raw = checker.then(|| dq_analyze::sem::model_store::CheckerDiagnostics {
+    let raw = checker.then(|| analyze_core::sem::model_store::CheckerDiagnostics {
         stream,
         summary: Some({
             let total = stats.bodies + stats.parse_errors.len();
@@ -1327,13 +1327,13 @@ pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::
         }),
         finish: finish_errors,
     });
-    dq_analyze::sem::model_store::Parsed { objtree, files, errors, env: None, structure: None, defines: None, raw, fatal: false, tail: None, mentions: None }
+    analyze_core::sem::model_store::Parsed { objtree, files, errors, env: None, structure: None, defines: None, raw, fatal: false, tail: None, mentions: None }
 }
 
-/// Registers [`parse_for_analysis`] as dq-analyze's parse provider (used only under `DQ_ANALYZE_PARSE=dmbc`).
+/// Registers [`parse_for_analysis`] as analyze-core's parse provider (used only under `ANALYZE_PARSE=dmbc`).
 pub fn register_analysis_provider() {
     // Inside the daemon the provider remembers its conversion between requests (daemon/analysis_model.rs).
-    dq_analyze::sem::register_parse_provider(crate::daemon::analysis_provider);
+    analyze_core::sem::register_parse_provider(crate::daemon::analysis_provider);
 }
 #[cfg(test)]
 #[path = "analysis_tree_tests.rs"]

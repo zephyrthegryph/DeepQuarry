@@ -12,7 +12,7 @@
  * `double-rule` (the title bar's rule and a framed section's border a few pixels under it) fails every run. --fit-fail makes `slack`/`overfull`/`cut-off`/`scroll-for-columns` findings (space left over, content cut off, text clipped by its own box, a list that scrolls with room for another column) fail the run too (tools/tgui_preview/prompts.ts uses it).
  * --baseline compares each shot with the same file there (pixel share differing by more than 16/255 in any channel, over
  * --threshold) and reports REGRESSED shots; --save-baseline copies this run's shots there. Exit 1 when anything failed.
- * The bundle (E:/dq-cache/tgui-preview/bundle) is rebuilt unless --reuse; sprites come from E:/dq-cache/tgui-preview/sprites
+ * The bundle (E:/fluff-cache/tgui-preview/bundle) is rebuilt unless --reuse; sprites come from E:/fluff-cache/tgui-preview/sprites
  * (tools/tgui_preview/capture.ts) and .dmi frames from icons/gen.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -37,7 +37,7 @@ import {
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const tgui = path.join(root, 'tgui');
-const CACHE = process.env.DQ_TGUI_PREVIEW_CACHE ?? 'E:/dq-cache/tgui-preview';
+const CACHE = process.env.TGUI_PREVIEW_CACHE ?? 'E:/fluff-cache/tgui-preview';
 const BROWSERS = [
   process.env.CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -81,7 +81,7 @@ const baselineDir = opt('--baseline')
   : undefined;
 const bundle = path.resolve(opt('--bundle') ?? path.join(CACHE, 'bundle'));
 const sprites =
-  process.env.DQ_TGUI_SPRITES ?? 'E:/dq-cache/tgui-sprites/current';
+  process.env.TGUI_SPRITES ?? 'E:/fluff-cache/tgui-sprites/current';
 if (!existsSync(path.join(sprites, 'index.json')))
   console.warn(
     `no sprite cache at ${sprites} (evicted or never made): sprites and game images will be missing; run bun tools/tgui_preview/capture.ts`,
@@ -371,7 +371,7 @@ const PROBE = `(() => {
       const o = getComputedStyle(p);
       if (/Layout|Window/.test(String(p.className))) continue; // the window's own scroller clips everything
       if (/Section__content/.test(String(p.className))) {
-        // A section that scrolls sideways (the narrow-window fallback, styles/dq/narrow.scss): reachable, but worth a look.
+        // A section that scrolls sideways (the narrow-window fallback, styles/kit/narrow.scss): reachable, but worth a look.
         if (o.overflowX !== 'visible' && o.overflowX !== 'hidden' && p.getBoundingClientRect().right <= W + 2) { scrolled = true; break; }
         continue;
       }
@@ -565,7 +565,7 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
   if (job.dock) await Bun.sleep(1200); // the docked interface loads on demand, then the column fits its entry
   for (let round = 0; round < (job.dock ? 0 : 6); round++) {
     const asked = await askedNow(round === 0 ? 1500 : 0);
-    if (process.env.DQ_PREVIEW_DEBUG)
+    if (process.env.PREVIEW_DEBUG)
       console.log(job.tag, 'asked', JSON.stringify(asked));
     if (!(Array.isArray(asked) && asked[0] > 0 && asked[1] > 0)) break;
     const w = job.narrow ? Math.min(NARROW, asked[0]) : asked[0];
@@ -638,7 +638,7 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
     problems.push('blank');
   if (probe.hOverflow) problems.push('h-overflow');
   if (probe.sideScroll) problems.push('h-scroll');
-  if (process.env.DQ_PREVIEW_DEBUG) console.log(job.tag, JSON.stringify(probe));
+  if (process.env.PREVIEW_DEBUG) console.log(job.tag, JSON.stringify(probe));
   // Window fit (layouts/fitWindow.ts): space left under the content, or content cut off / scrolling at this size.
   if (job.dock && probe.fit && typeof probe.fit === 'object') {
     // Docked: the column entry against its content (Column.tsx fits it, the column caps it).

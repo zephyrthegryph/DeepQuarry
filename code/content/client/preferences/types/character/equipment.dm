@@ -1,4 +1,4 @@
-// DQ-migrated: equipment scalar prefs.
+// migrated: equipment scalar prefs.
 //
 // headset/backbag/pdachoice prefs deleted. Headsets and backpacks are now
 // regular loadout gear datums (see code/datums/gear/loadout_standard_kit.dm),

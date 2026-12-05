@@ -74,7 +74,7 @@ DESTROY_EFFECTS(/obj/structure/railing, new /datum/destroy_effects_data(neighbor
 	return TRUE
 
 /obj/structure/railing/atom_destruction(damage_flag)
-	if(dq_destroy_effects_once(src))
+	if(destroy_effects_once(src))
 		visible_message(span_warning("\The [src] breaks down!"))
 		play_sfx(src, SFX_EFFECTS_GRILLEHIT)
 	return ..()

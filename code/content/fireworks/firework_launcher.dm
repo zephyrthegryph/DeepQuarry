@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	default_parts()
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	op("load_star", item(/obj/item/firework_star), priority(OP_PRIORITY_DEFAULT - 1), label("Insert firework star"), needs(req(PROC_REF(can_load_star_holds))), then(PROC_REF(interaction_load_star)))
-	op("eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Firework Star"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act_holds))), then(PROC_REF(interaction_eject)))
+	op("eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Firework Star"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_can_act_holds))), then(PROC_REF(interaction_eject)))
 	op("launch", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Launch"), needs(req(PROC_REF(can_launch_holds))), then(PROC_REF(interaction_launch)))
 
 /// Requirement: the launcher is empty.
@@ -63,13 +63,13 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	return TRUE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/firework_launcher/proc/dq_actor_can_act_holds(datum/act/op/A)
-	var/answer = dq_actor_can_act(A.actor, src, A.held)
+/obj/machinery/firework_launcher/proc/actor_can_act_holds(datum/act/op/A)
+	var/answer = actor_may_act(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, "you can't do that right now")
 
-/// Why dq_actor_can_act_holds refuses: the legacy check's text, else the clause's own reason.
+/// Why actor_can_act_holds refuses: the legacy check's text, else the clause's own reason.
 /obj/machinery/firework_launcher/proc/interaction_eject(datum/act/op/A)
 	var/mob/user = A.actor
 	if(!loaded_star())

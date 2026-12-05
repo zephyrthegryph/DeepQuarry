@@ -71,6 +71,6 @@ MSG_DEF_SELF(interaction/machine_repair/intact, "it isn't damaged")
 	return OP_OK
 
 /// Boolean tool query: the held item is (or contains) a lit welding tool.
-/proc/dq_held_welder_lit(mob/actor, atom/target, obj/item/held)
+/proc/held_welder_lit(mob/actor, atom/target, obj/item/held)
 	var/obj/item/weldingtool/welder = held?.get_welder()
 	return welder?.isOn() ? TRUE : FALSE

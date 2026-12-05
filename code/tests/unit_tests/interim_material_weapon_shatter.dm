@@ -1,6 +1,6 @@
 /// Actual flint blade destruction releases its held source and preserves material debris rules.
 /datum/unit_test/interim_material_weapon_shatter
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/held_case = FALSE
 	var/consumed_case = FALSE
 

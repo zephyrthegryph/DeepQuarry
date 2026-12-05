@@ -106,7 +106,7 @@ UI_SCHEMA(pref_editor_language_static, row(all_languages = map_of(schema_text(),
 	preferences.update_preference_by_type(/datum/preference/language_custom_keys, keys)
 	return PREF_UPDATE_ACCEPTED
 
-/// /datum/preference_editor/language's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/language's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/language/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

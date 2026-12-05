@@ -238,7 +238,7 @@ CAPABILITIES(/obj/machinery/telecomms/server/presets/unused)
 	autolinkers = list("broadcasterCent")
 
 
-// ### CHOMP Preset machines  ###
+// ### FLUFF Preset machines  ###
 
 //Relay
 

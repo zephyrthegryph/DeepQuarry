@@ -1,4 +1,4 @@
-# The include spec of deepquarry.dme (tools/build/gen_dme.py writes the manifest from it and the files on disk).
+# The include spec of fluffstation.dme (tools/build/gen_dme.py writes the manifest from it and the files on disk).
 #
 # Every .dm file under a `scan` root is included, in path order, unless a rule below places it. A rule exists only where the order
 # changes what the compiled world does or whether it compiles; each says why. They were found by compiling the generated order against
@@ -199,7 +199,7 @@ before code/domains/heat/heat_bind_batch.dm code/domains/atmos/components/unary/
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/components/unary/unary_base.dm   # HEAT_BODY_RESOLVE
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/components/valve.dm   # HEAT_BODY_RESOLVE
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/methane_and_fuel_gases.dm   # HEAT_BODY_RESOLVE
-before code/domains/heat/heat_bind_batch.dm code/domains/atmos/dq_linda_turf_air.dm   # HEAT_BODY_RESOLVE
+before code/domains/heat/heat_bind_batch.dm code/domains/atmos/linda_turf_air.dm   # HEAT_BODY_RESOLVE
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/gasmixtures/gas_types.dm   # HEAT_BODY_RESOLVE
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/gasmixtures/immutable_mixtures.dm   # HEAT_BODY_RESOLVE
 before code/domains/heat/heat_bind_batch.dm code/domains/atmos/gasmixtures/reaction_factors.dm   # HEAT_BODY_RESOLVE

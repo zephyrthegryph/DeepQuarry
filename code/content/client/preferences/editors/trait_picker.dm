@@ -2,7 +2,7 @@
 // Owns the workflow for selecting positive/neutral/negative traits with point budget +
 // max-traits enforcement + species/synth/meatbag filtering.
 //
-// Wire actions (sent via dq_editor_action):
+// Wire actions (sent via editor_action):
 //   "add_trait"   { category: "pos"|"neu"|"neg", trait_path: "/datum/trait/..." }
 //   "remove_trait" { category: "pos"|"neu"|"neg", trait_path: "..." }
 //   "toggle_cheating"
@@ -126,7 +126,7 @@ UI_SCHEMA(pref_editor_trait_picker_static, row(all_traits = map_of(schema_text()
 		out += "[path]"
 	return out
 
-/// /datum/preference_editor/trait_picker's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/trait_picker's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/trait_picker/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

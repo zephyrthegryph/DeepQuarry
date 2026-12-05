@@ -127,10 +127,10 @@
 				return 0
 			. = systemic_injury(affliction_type || /datum/affliction/genetic_damage, amount, kind, source)
 			if(.)
-				H.dq_genetic_damage_mutations(.)
+				H.genetic_damage_mutations(.)
 			return
 		if(INJURY_PAIN)
-			if(!H.dq_feels_pain())
+			if(!H.feels_pain())
 				return 0
 			return systemic_injury(affliction_type || /datum/affliction/acute_pain, amount, kind, source)
 		if(INJURY_NEURAL)
@@ -216,7 +216,7 @@
 /// analgesia.
 /datum/body/humanoid/proc/compute_pain()
 	var/mob/living/carbon/human/H = owner
-	if(!H.dq_feels_pain())
+	if(!H.feels_pain())
 		return 0
 	var/raw_pain = 0
 	for(var/datum/affliction/A as anything in afflictions)
@@ -242,16 +242,16 @@
 	. = 100 - owner.sedation
 	for(var/datum/affliction/A as anything in afflictions)
 		. -= A.consciousness_penalty()
-	if(H.dq_feels_pain())
+	if(H.feels_pain())
 		. -= max(0, pain - pain_tolerance())
-	else if(worst_part >= DQ_VITAL_PART_CRIT_MULT)
+	else if(worst_part >= VITAL_PART_CRIT_MULT)
 		. = min(., CONSCIOUSNESS_THRESHOLD)
 
 /// Vitality readout: the worst of vital-organ failure, vital-part
 /// destruction, injury afflictions and lost consciousness.
 /datum/body/humanoid/proc/compute_vitality(worst_part)
 	var/mob/living/carbon/human/H = owner
-	var/danger = worst_part / DQ_VITAL_PART_LETHAL_MULT
+	var/danger = worst_part / VITAL_PART_LETHAL_MULT
 	for(var/obj/item/organ/internal/O as anything in H.internal_organ_list())
 		if(O.vital && O.max_damage)
 			danger = max(danger, O.damage / O.max_damage)
@@ -279,7 +279,7 @@
 	var/mob/living/carbon/human/H = owner
 	if(H.should_have_organ(O_BRAIN) && (!H.has_brain() || H.is_brain_dead()))
 		return TRUE
-	return worst_vital_part_fraction() >= DQ_VITAL_PART_LETHAL_MULT
+	return worst_vital_part_fraction() >= VITAL_PART_LETHAL_MULT
 
 /datum/body/humanoid/restore()
 	var/mob/living/carbon/human/H = owner
@@ -288,11 +288,11 @@
 
 // --- Human helpers ------------------------------------------------------------------------
 
-/mob/living/carbon/human/proc/dq_feels_pain()
+/mob/living/carbon/human/proc/feels_pain()
 	return can_feel_pain() || (HAS_SYNTHETIC_BIOLOGY(src) && synth_cosmetic_pain)
 
 /// Visible limb mutation tracks genetic damage.
-/mob/living/carbon/human/proc/dq_genetic_damage_mutations(amount)
+/mob/living/carbon/human/proc/genetic_damage_mutations(amount)
 	var/cellular = injury_load(INJURY_CATEGORY_GENETIC)
 	if(amount > 0 && prob(min(80, cellular + 10)))
 		var/list/obj/item/organ/external/candidates = list()

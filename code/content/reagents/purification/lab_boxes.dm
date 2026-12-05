@@ -1,6 +1,6 @@
 // The chemistry lab's loose stock, boxed: the supplies closet and the chemical closet hold these instead of a heap of single items
 // (the closets' starts_with in code/content/structures/crates_lockers/closets/secure/medical.dm). Each box holds what its starts_with lists inside its own
-// cell grid (a box is 4x2; small and tiny things take a cell each, normal things 1x2); dq_chem_lab_boxes_fit_their_contents proves it.
+// cell grid (a box is 4x2; small and tiny things take a cell each, normal things 1x2); chem_lab_boxes_fit_their_contents proves it.
 
 /// Funnels and the filters that go in them.
 /obj/item/storage/box/chem_funnels

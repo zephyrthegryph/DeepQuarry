@@ -1071,10 +1071,10 @@ impl<'a, 's> Walk<'a, 's> {
                 } else if *name == "SpacemanDMM_unlint" {
                     Analysis::empty()
                 } else if *name == "SpacemanDMM_debug" {
-                    dq_hostio::out(false, format_args!("SpacemanDMM_debug:"), true);
+                    hostio::out(false, format_args!("SpacemanDMM_debug:"), true);
                     for arg in args {
                         let a = self.visit_expression(location, arg, None, locals);
-                        dq_hostio::out(false, format_args!("    {:?}", a.static_ty.debug(m)), true);
+                        hostio::out(false, format_args!("    {:?}", a.static_ty.debug(m)), true);
                     }
                     Analysis::empty()
                 } else {

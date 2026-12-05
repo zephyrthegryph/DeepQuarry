@@ -87,7 +87,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 	if(W.loc != user) // This should stop mounted modules ending up outside the module.
 		return OP_OK
 	if(can_place_items() && user.unEquip(W, 0, src.loc))
-		auto_align(W, dq_interaction_click_params(user))
+		auto_align(W, interaction_click_params(user))
 	return OP_OK
 
 /// The first structure fixed to the wall (a window or a grille), or null; what stands on a tile does not change while a click is decided.
@@ -116,7 +116,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 	return TRUE
 
 /// Old MouseDrop_T: hoist a window up, or place or push an item onto the wall (climbing is the climb capability's own drag).
-/// Items align to the click through dq_interaction_click_params(). A cyborg's drag is not this op's.
+/// Items align to the click through interaction_click_params(). A cyborg's drag is not this op's.
 /obj/structure/low_wall/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
 	var/atom/movable/AM = A.held
@@ -147,7 +147,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 			if((isliving(user)) && (Adjacent(user)) && !(user.incapacitated()))
 				if(O.w_class <= movement_of(user).pull_size)
 					O.forceMove(loc)
-					auto_align(I, dq_interaction_click_params(user), TRUE)
+					auto_align(I, interaction_click_params(user), TRUE)
 				else
 					to_chat(user, span_warning("\The [I] is too big for you to move!"))
 				return OP_PASS

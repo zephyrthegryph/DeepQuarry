@@ -5,7 +5,7 @@
 	alternate_appearances and viewing_alternate_appearances vars previously
 	on /atom are now the lazy alt_appearances_owned and
 	alt_appearances_viewing vars (code/datums/sparse_vars/alt_appearance.dm).
-	Helpers (dq_get_alt_appearances, etc.) are global procs so we don't bloat
+	Helpers (get_alt_appearances, etc.) are global procs so we don't bloat
 	/atom's proc-table with new instance methods.
 */
 
@@ -55,7 +55,7 @@
 		display_alt_appearance(key, displayTo)
 
 /atom/proc/remove_alt_appearance(key)
-	var/list/owned = dq_get_alt_appearances(src)
+	var/list/owned = get_alt_appearances(src)
 	if(owned && owned[key])
 		rel_add(src, nameof(alt_appearances_owned), null, key)
 
@@ -63,7 +63,7 @@
 	rel_clear(src, nameof(alt_appearances_owned))
 
 /atom/proc/display_alt_appearance(key, list/displayTo)
-	var/list/owned = dq_get_alt_appearances(src)
+	var/list/owned = get_alt_appearances(src)
 	if(!owned || !key)
 		return
 	var/datum/alternate_appearance/AA = owned[key]
@@ -72,7 +72,7 @@
 	AA.display_to(displayTo)
 
 /atom/proc/hide_alt_appearance(key, list/hideFrom)
-	var/list/owned = dq_get_alt_appearances(src)
+	var/list/owned = get_alt_appearances(src)
 	if(!owned || !key)
 		return
 	var/datum/alternate_appearance/AA = owned[key]

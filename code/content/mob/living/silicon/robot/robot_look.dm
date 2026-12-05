@@ -25,7 +25,7 @@
 		// Glow accents and decals. Emissive overlays go on first so everything else layers over them.
 		if(sprite_datum.has_glow_sprites && glowy_enabled)
 			look.overlay(look_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src)))
-			look.overlay(emissive_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src)))
+			look.overlay(emissive_appearance(sprite_datum.sprite_icon, sprite_datum.get_glow_overlay(src), EMISSIVE_MOB_LAYER))
 		if(LAZYLEN(robotdecal_on) && LAZYLEN(sprite_datum.sprite_decals) && has_eyes())
 			for(var/enabled_decal in robotdecal_on)
 				look.overlay(sprite_datum.get_robotdecal_overlay(src, enabled_decal))
@@ -79,7 +79,7 @@
 			belly_state = sprite_datum.get_belly_overlay(src, vs_fullness, belly_class)
 		if(glowy_enabled)
 			. += look_appearance(sprite_datum.sprite_icon, belly_state, appearance_flags = KEEP_APART)
-			. += emissive_appearance(sprite_datum.sprite_icon, belly_state)
+			. += emissive_appearance(sprite_datum.sprite_icon, belly_state, EMISSIVE_MOB_LAYER)
 		else
 			. += belly_state
 

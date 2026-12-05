@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 
 	//Apply damage: the sleeve is grown out of genetic damage in the pod.
 	set_occupant(H)
-	H.body.afflict(/datum/affliction/genetic_damage, null, DQ_SLEEVE_GROWTH_LOAD)
+	H.body.afflict(/datum/affliction/genetic_damage, null, SLEEVE_GROWTH_LOAD)
 	H.status_at_least(STAT_PARALYZED, 4)
 	H.status_at_least(STAT_SLEEPING, 4)
 
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 		else if(clone_growth_load(occupant) > clone_release_load())
 
 			//Slowly get that clone healed and finished.
-			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / DQ_CLONE_GROWTH_SCALE)
+			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / CLONE_GROWTH_SCALE)
 
 			//Premature clones may have brain damage.
 			occupant.mend(TREAT_NEURAL_REPAIR, CEILING((0.5*heal_rate), 1))

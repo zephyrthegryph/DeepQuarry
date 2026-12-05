@@ -399,7 +399,7 @@ def main():
                         help="six-worktree sampled owned-process stop budget (default 4GB; not strict peak proof)")
     parser.add_argument("--sample-owned-memory", action="store_true",
                         help="also enable owned memory sampling for a single session")
-    parser.add_argument("--output-root", default="E:/dq-cache/dmb-native-iterations")
+    parser.add_argument("--output-root", default="E:/fluff-cache/dmb-native-iterations")
     parser.add_argument("--overall-seconds", type=int, default=1800)
     parser.add_argument("--minimum-free-gib", type=int, default=16,
                         help="E: headroom floor before isolation/children (default 16 GiB; no reservation)")
@@ -430,8 +430,8 @@ def main():
     if args.minimum_free_gib < 1:
         parser.error("minimum free space must be at least 1 GiB")
     output_parent = safe_e(args.output_root)
-    if not output_parent.is_relative_to(Path("E:/dq-cache")):
-        raise ValueError("output must be beneath E:/dq-cache")
+    if not output_parent.is_relative_to(Path("E:/fluff-cache")):
+        raise ValueError("output must be beneath E:/fluff-cache")
     # Previous real cohorts exhausted E: at roughly 10 GB free. Keep a
     # configurable 16 GiB floor, outside all measured timers and before scans.
     headroom = disk_preflight(output_parent, args.minimum_free_gib * 1024 ** 3)

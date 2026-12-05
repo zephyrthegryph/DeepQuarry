@@ -1,6 +1,6 @@
-//! `tools/dq_icons/repack.py` (with `tools/dmi`'s `Dmi.to_file`), natively: a `.png` sprite sheet and its `.dmi.toml` into the
+//! `tools/icon_repack/repack.py` (with `tools/dmi`'s `Dmi.to_file`), natively: a `.png` sprite sheet and its `.dmi.toml` into the
 //! `.dmi` bytes. Pixels and the DMI description text are those of the Python repack (`tools/build/native_steps_parity.py` and
-//! `tools/dq_icons/compare_outputs.py` decode both and compare); the container bytes are [`crate::png::encode_dmi`]'s canonical ones.
+//! `tools/icon_repack/compare_outputs.py` decode both and compare); the container bytes are [`crate::png::encode_dmi`]'s canonical ones.
 //!
 //! What the Python does, step by step, reproduced here: cells are cut from the source sheet left to right, top to bottom, `cols`
 //! per row, frame-major then dir (`for frame: for dir:`), a cell past the sheet's edge reading transparent black (Pillow's crop);

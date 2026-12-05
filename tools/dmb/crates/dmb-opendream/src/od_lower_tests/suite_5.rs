@@ -120,7 +120,7 @@ fn six_coordinate_block_uses_native_coordinate_opcode() {
 }
 #[test]
 fn safe_index_with_computed_key_restores_receiver_cache() {
-    // DeepQuarry ___TraitAdd indexes a nullable list by a formatted key.
+    // FluffStation ___TraitAdd indexes a nullable list by a formatted key.
     let od = [
         0x06, 8, 0, 0x65, 21, 0, 0, 0, 0x06, 8, 1, 0x04, 4, 0, 0, 0, 1, 0, 0, 0, 0x69, 0x10,
     ];

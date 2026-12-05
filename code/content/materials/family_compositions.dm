@@ -1,6 +1,6 @@
 // What the families of item that had no composition are made of, so that a crusher, a lathe, the destructive analyzer and a grinder can take them apart (an item
 // with no composition does not break down at all). A base type's composition is its subtypes' unless one sets its own; the totals are in material units (a sheet is
-// SHEET_MATERIAL_AMOUNT) and stay at or below what a design that prints the type costs (dq_recycle_conservation).
+// SHEET_MATERIAL_AMOUNT) and stay at or below what a design that prints the type costs (recycle_conservation).
 //
 // Electronics are steel, glass, copper and plastic, with a little silver or gold where the part carries real contacts; casings are plastic or steel; cloth is fibers.
 

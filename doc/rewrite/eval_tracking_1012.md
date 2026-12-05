@@ -58,7 +58,7 @@ Read-only; nothing built or run. Evidence is file:line or a count from grep/git.
 - `code/tests/unit_tests/snapshots/look_keys.txt` is 21044 lines, touched by 145 commits in 5 days. Many subjects are literally "Regenerate look_keys.txt for the merged tree" (at least 25 visible in a filtered log). Every merge conflicts or invalidates this generated snapshot. Also "Lower the base_vars baseline; look keys" appears repeatedly.
 - Baseline churn: init_baseline touched by 12 plus commits in a day, flipping 6050 and 4353. Commit subjects "Shrink baselines after merging master" and "Lower the init baseline after the merge" repeat. Baselines are committed and shrink-only, so any parallel branch conflicts.
 - Repair commits: "Repair acceptance ...", "Resolve the conflict markers left by the merge", "Fix the bv-traits merge ... base_vars and init baselines", and a "push stamp: a trial-merge conflict only in regenerated files is no conflict" workaround. A conflict marker did land in a commit.
-- known_failures.txt is small: 2 entries, both dq_hc_computers (operating_toggles and operating_thresholds), failing on master for "a life sequence step outruns its state table (seq_snapshot_note list index out of bounds)". That is a real Life bug in an area this evaluation covers. The file was touched by 13 commits in 5 days, so it churns even though it is small.
+- known_failures.txt is small: 2 entries, both hc_computers (operating_toggles and operating_thresholds), failing on master for "a life sequence step outruns its state table (seq_snapshot_note list index out of bounds)". That is a real Life bug in an area this evaluation covers. The file was touched by 13 commits in 5 days, so it churns even though it is small.
 - Tests never run: by policy workers skip full suites, and only focused tests run (memory notes). Gaps such as door-open and resting wakes rely on someone writing a focused test.
 
 ## Top 10 findings by severity
@@ -68,7 +68,7 @@ Read-only; nothing built or run. Evidence is file:line or a count from grep/git.
 3. 1859 `draw_untracked` sites remain (318 in human/update_icons.dm, 231 in floor_icon.dm). Cached appearances can go stale. KD90 is marked DONE while the baseline is still huge.
 4. Turf/neighbour/area reads are not heard by the read engine (framework_gaps.md:284). Adjacency masks depend on manual notification.
 5. No ref-storage lint exists. Hard deletes are only measured by a historic figure (428 per round, state.md:90).
-6. Real bug already on master: known_failures lists a Life sequence step outrunning its state table (list index out of bounds) in dq_hc_computers.
+6. Real bug already on master: known_failures lists a Life sequence step outrunning its state table (list index out of bounds) in hc_computers.
 7. look_keys.txt (21044 lines, 145 touches in 5 days) is a committed generated file that is conflict-bait on every merge. This is the single largest source of process friction.
 8. Baseline files committed and churned on each merge: init_baseline moved 6050 to 4353 repeatedly. The 1266 to 4353 growth was a counting-rule change (99081ec0e2), but the merge-and-shrink churn is real.
 9. ALLOW(init/) categories are 205 of 214 INSTANCE_STATE; the category carries no information. 768 Initialize definitions remain.

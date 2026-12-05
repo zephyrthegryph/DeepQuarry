@@ -10,7 +10,7 @@
 // /datum/body/humanoid/diagnose_parts(). Alongside it: identity, abnormality
 // flags and reagents.
 
-/obj/machinery/bodyscanner/proc/dq_build_tgui_data()
+/obj/machinery/bodyscanner/proc/build_tgui_data()
 	var/list/data = list()
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	data["occupied"] = occupant ? TRUE : FALSE
@@ -22,11 +22,11 @@
 	var/mob/living/carbon/human/H = occupant
 	var/list/occupantData = list()
 
-	dq_emit_identity(H, occupantData)
-	dq_emit_status(H, occupantData)
-	dq_emit_vitals(H, occupantData)
-	dq_emit_abnormalities(H, occupantData)
-	dq_emit_reagents(H, occupantData)
+	emit_identity(H, occupantData)
+	emit_status(H, occupantData)
+	emit_vitals(H, occupantData)
+	emit_abnormalities(H, occupantData)
+	emit_reagents(H, occupantData)
 
 	var/datum/diagnosis/D = H.diagnose(/datum/diagnostic_profile/body_scanner, src) // D9: this scanner's baseline; the UI refresh doesn't move it
 	occupantData["diagnosis"] = D.report_data()
@@ -35,8 +35,8 @@
 	spent(D)
 
 	// Pass-through fields the upstream layer still expects (vore prey
-	// detection etc.). dq_build_tgui_data fills them via the existing
-	// helper so we keep parity with non-DQ features.
+	// detection etc.). build_tgui_data fills them via the existing
+	// helper so we keep parity with non-FluffStation features.
 	occupantData = get_vored_occupant_data(occupantData, H)
 
 	data["occupant"] = occupantData
@@ -45,7 +45,7 @@
 
 // --- field emitters -----------------------------------------------------
 
-/obj/machinery/bodyscanner/proc/dq_emit_identity(mob/living/carbon/human/H, list/out)
+/obj/machinery/bodyscanner/proc/emit_identity(mob/living/carbon/human/H, list/out)
 	out["name"] = H.name
 	var/species_text = H.species.name
 	if(H.bio.custom_species)
@@ -56,7 +56,7 @@
 	out["species"] = species_text
 
 
-/obj/machinery/bodyscanner/proc/dq_emit_status(mob/living/carbon/human/H, list/out)
+/obj/machinery/bodyscanner/proc/emit_status(mob/living/carbon/human/H, list/out)
 	var/stat = H.stat
 	var/fakedeath = FALSE
 	if(H.status_flags & FAKEDEATH)
@@ -66,11 +66,11 @@
 	out["fakedeath"] = fakedeath
 
 
-/obj/machinery/bodyscanner/proc/dq_emit_vitals(mob/living/carbon/human/H, list/out)
+/obj/machinery/bodyscanner/proc/emit_vitals(mob/living/carbon/human/H, list/out)
 	out["paralysisSeconds"] = round(H.status_seconds(STAT_PARALYZED))
 
 
-/obj/machinery/bodyscanner/proc/dq_emit_abnormalities(mob/living/carbon/human/H, list/out)
+/obj/machinery/bodyscanner/proc/emit_abnormalities(mob/living/carbon/human/H, list/out)
 	out["hasVirus"] = H.is_infective()
 	out["hasBorer"] = H.has_brain_worms()
 	out["blind"] = (H.sdisabilities & BLIND)
@@ -93,7 +93,7 @@
 	out["colourblind"] = wire_colors ? LAZYLEN(wire_colors) : null
 
 
-/obj/machinery/bodyscanner/proc/dq_emit_reagents(mob/living/carbon/human/H, list/out)
+/obj/machinery/bodyscanner/proc/emit_reagents(mob/living/carbon/human/H, list/out)
 	var/list/reagentData = list()
 	if(H.reagents.reagent_list.len >= 1)
 		for(var/datum/reagent/R as anything in H.reagents.listed_reagents()) // the contaminants last

@@ -74,7 +74,7 @@
 /// The sealed occupant slot of a Tyr project stasis prop.
 /// The sealed occupant slot of a suit cycler.
 #define OCCUPANT_SLOT_SUIT_CYCLER "suit_cycler_occupant"
-/// The occupant pod test fixtures' slot (code/tests/unit_tests/dq_medpod_library_tests.dm).
+/// The occupant pod test fixtures' slot (code/tests/unit_tests/medpod_library_tests.dm).
 #define OCCUPANT_SLOT_TEST_FIXTURE "test_fixture_occupant"
 /// A mecha's sealed pilot slot.
 #define MECHA_SLOT_PILOT "mecha_pilot"
@@ -182,7 +182,7 @@
 /// Deprecated (doc/rewrite/lifecycle.md §3: "SLOT_DROP_HOLDER is removed").
 /// Left to the holder's own Destroy(), unmigrated. Restricted to the two
 /// remaining owners outside this track's scope: body equipment/organ slots
-/// (DQ Medical, O2/O4) and machine internals (stock.dm, C6). Nothing else
+/// (FluffStation Medical, O2/O4) and machine internals (stock.dm, C6). Nothing else
 /// may add a new use.
 #define SLOT_DROP_HOLDER 4
 /// Moves into a slot of replace_with()'s successor (doc/rewrite/lifecycle.md
@@ -205,7 +205,7 @@
 /// Skip the removal refusal, the acceptance refusal and both pre signals.
 /// The commit bookkeeping (note_exit/note_enter, the slot_* events, on_slotted/
 /// on_unslotted) still runs. Used to spill or transfer a holder's contents
-/// while it is being destroyed (dq_lifecycle_resolve_contents(), L1), where
+/// while it is being destroyed (lifecycle_resolve_contents(), L1), where
 /// the move must not be refusable.
 #define LEDGER_MOVE_FORCED (1<<0)
 /// L1 (doc/rewrite/lifecycle.md §3): this move is the destroy transaction
@@ -229,7 +229,7 @@
 // MOVE_HOOK_SUBTREE means "walk my contents; something inside is hooked",
 // kept accurate by the ledger's note_enter()/note_exit() (an O(1) counter,
 // not a rescan) the same way it already bubbles aggregate changes.
-/// DQ Medical's clock framework (K1): a holder-provided clock following
+/// FluffStation Medical's clock framework (K1): a holder-provided clock following
 /// this thing. Reserved here; K1 writes the handler.
 #define MOVE_HOOK_CLOCK (1<<0)
 /// Set (by the ledger, not by hand) on any holder with a hooked descendant

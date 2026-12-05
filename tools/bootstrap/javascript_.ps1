@@ -163,11 +163,11 @@ $Cache = "$BaseDir\.cache"
 if ($Env:TG_BOOTSTRAP_CACHE) {
     $Cache = $Env:TG_BOOTSTRAP_CACHE
 }
-# Bun is shared across worktrees by version: DQ_BUN_CACHE, else E:\dq-cache\bun when E: exists.
+# Bun is shared across worktrees by version: BUN_CACHE, else E:\fluff-cache\bun when E: exists.
 # Falls back to the per-worktree cache if the shared dir cannot be created.
-$SharedBunCache = $Env:DQ_BUN_CACHE
+$SharedBunCache = $Env:BUN_CACHE
 if (-not $SharedBunCache -and (Test-Path "E:\")) {
-    $SharedBunCache = "E:\dq-cache\bun"
+    $SharedBunCache = "E:\fluff-cache\bun"
 }
 if ($SharedBunCache -and $SharedBunCache -ne "off") {
     try {

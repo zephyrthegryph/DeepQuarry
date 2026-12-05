@@ -31,7 +31,7 @@
 	/// world.time of last perception refresh.
 	var/last_update = 0
 
-	/// Cumulative damage in the last DQ_DAMAGE_HISTORY_CAP entries. Updated on
+	/// Cumulative damage in the last DAMAGE_HISTORY_CAP entries. Updated on
 	/// damage events, decayed by trim_old_damage.
 	var/recent_damage_total = 0
 
@@ -56,7 +56,7 @@
 /// Record an incoming hit. Called by the brain's damage signal handler.
 /datum/world_model/proc/record_damage(amount, injury_kind, atom/attacker)
 	LAZYINITLIST(recent_damage_events)
-	if(length(recent_damage_events) >= DQ_DAMAGE_HISTORY_CAP)
+	if(length(recent_damage_events) >= DAMAGE_HISTORY_CAP)
 		// Drop oldest. Simple O(n) shift — list is tiny.
 		var/dropped = recent_damage_events[1]
 		recent_damage_events.Cut(1, 2)

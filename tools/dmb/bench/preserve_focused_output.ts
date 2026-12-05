@@ -15,7 +15,7 @@ export async function preserveFocusedOutput(attempt: string, expected: string, d
   if (!output || !value.prepared_at || !value.finalized_at || output.provenance?.fallback !== null || JSON.stringify(output.provenance) !== JSON.stringify(value.compilation)) throw new Error('Missing successful issued compiled output.');
   const compiler = output.provenance!.compiler;
   if (!compiler.executable || !compiler.sha256 || digest(compiler.executable) !== compiler.sha256 || output.kind === 'native_pair' && output.compiler !== compiler.executable) throw new Error('Issued compiler identity changed.');
-  const root = path.resolve('E:/dq-cache');
+  const root = path.resolve('E:/fluff-cache');
   const owned = path.resolve(directory);
   const relative = path.relative(root, owned);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Capture must be below owned E cache.');

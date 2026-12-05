@@ -44,7 +44,7 @@ CAPABILITIES(/datum/closet_fill)
 		return FALSE
 	var/list/flat = list()
 	for(var/path in C.starts_with)
-		var/list/spec = dq_resolve_spawn_value(C.starts_with[path])
+		var/list/spec = resolve_spawn_value(C.starts_with[path])
 		for(var/i in 1 to max(1, spec["count"]))
 			flat += path
 	C.set_starts_with(flat)

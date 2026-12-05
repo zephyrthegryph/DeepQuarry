@@ -25,7 +25,7 @@
 		var/list/plain = L
 		return plain.Copy()
 	. = list()
-	// Slots, not the members: an alist freed with an object key keeps a reference to it (dq_alist_object_key_refs), even emptied.
+	// Slots, not the members: an alist freed with an object key keeps a reference to it (alist_object_key_refs), even emptied.
 	var/alist/seen = alist()
 	for(var/key, value in L)
 		if(isdatum(key))

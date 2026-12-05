@@ -23,7 +23,7 @@ SYSTEM_DEF(air)
 
 	// cost_atoms / atom_process / process_atoms removed alongside
 	// /atom/proc/process_exposure. /tg/'s atom-exposure pipeline (paper
-	// burning, etc.) isn't wired on this fork — atoms use CHOMP's fire_act
+	// burning, etc.) isn't wired on this fork — atoms use FLUFF's fire_act
 	// dispatch instead. Strip the SSAIR_PROCESS_ATOMS step + atom_process
 	// list (nothing was ever registered) so the dispatcher's hot loop only
 	// touches code that does work.
@@ -175,7 +175,7 @@ SYSTEM_DEF(air)
 	// Rust setup is the sole pipenet topology build. Compatibility wrappers are
 	// materialized from its connected-region publication.
 	// atmos_handbooks_init() removed. /tg/'s gas handbook is an
-	// in-game wiki UI that DQ doesn't ship; the call had nothing to do.
+	// in-game wiki UI that FluffStation doesn't ship; the call had nothing to do.
 
 
 /// The atmospherics pass runs every `wait` (it was SSair's SS_BACKGROUND fire()).
@@ -287,7 +287,7 @@ SYSTEM_DEF(air)
 	return FALSE
 
 // add_to_rebuild_queue / add_to_expansion / remove_from_expansion removed —
-// /tg/-style pipenet rebuild queues are unused under CHOMP's /datum/pipe_network
+// /tg/-style pipenet rebuild queues are unused under FLUFF's /datum/pipe_network
 // pipeline model.
 
 // process_atoms removed alongside atom_process / process_exposure.
@@ -311,7 +311,7 @@ SYSTEM_DEF(air)
 
 // process_rebuilds + expand_pipeline removed — /tg/-style pipenet expansion
 // (rebuild_pipes / set_pipenet / replace_pipenet / pipeline_expansion / etc.)
-// is replaced by CHOMP's /datum/pipe_network/build_network, which runs in the
+// is replaced by FLUFF's /datum/pipe_network/build_network, which runs in the
 // pipe's own Initialize chain.
 
 // === active-turf API compat shims ===
@@ -514,7 +514,7 @@ GLOBAL_LIST_EMPTY(colored_images)
 // setup_template_machinery removed — no callers, /tg/-style pipenet init not used.
 
 
-// /tg/'s SSair.get_init_dirs(type, dir, init_dir) removed — CHOMP pipe
+// /tg/'s SSair.get_init_dirs(type, dir, init_dir) removed — FLUFF pipe
 // construction caches via SSmachines.get_init_dirs (game/machinery/pipe/
 // construction.dm:226) and atmospherics.dm's /obj/machinery/atmospherics/get_init_dirs.
 // LINDA's variant was unused.

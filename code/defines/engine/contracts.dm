@@ -188,9 +188,9 @@
 #define MEDICAL_TRIAL_OBSERVATION_TIME 1 MINUTE
 #define MEDICAL_TRIAL_MINIMUM_BASELINE 15
 #define MEDICAL_TRIAL_MINIMUM_DOSE 3
-#define MEDICAL_TRIAL_REAGENT_ID "dq_experimental_medication"
-#define MEDICAL_TRIAL_MARKER_REAGENT_ID "dq_trial_marker"
-#define MEDICAL_TRIAL_CHALLENGE_REAGENT_ID "dq_experimental_challenge"
+#define MEDICAL_TRIAL_REAGENT_ID "experimental_medication"
+#define MEDICAL_TRIAL_MARKER_REAGENT_ID "trial_marker"
+#define MEDICAL_TRIAL_CHALLENGE_REAGENT_ID "experimental_challenge"
 #define MEDICAL_TRIAL_COHORT_THERAPEUTIC "affected-patient therapeutic"
 #define MEDICAL_TRIAL_COHORT_HEALTHY "healthy-volunteer safety"
 #define MEDICAL_TRIAL_COHORT_MIXED "mixed controlled"

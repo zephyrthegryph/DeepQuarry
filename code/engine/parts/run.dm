@@ -1349,7 +1349,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	try
 		op_call(A, oplan.interrupted)
 	catch(var/exception/interrupt_fault)
-		dq_report_caught(interrupt_fault, "on_interrupt() of [oplan.key] after its target was deleted")
+		report_caught_exception(interrupt_fault, "on_interrupt() of [oplan.key] after its target was deleted")
 	if(act && !QDELETED(act))
 		suspend_act()
 

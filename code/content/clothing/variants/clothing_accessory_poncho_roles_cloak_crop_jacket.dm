@@ -1,6 +1,6 @@
 // Auto-generated. 8 variants of /obj/item/clothing/accessory/poncho/roles/cloak/crop_jacket.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_poncho_roles_cloak_crop_jacket, list(
+GLOBAL_LIST_INIT(variants_accessory_poncho_roles_cloak_crop_jacket, list(
 	"blue" = list("name" = "blue crop jacket", "icon_state" = "cropjacket_blue", "desc" = "A cut down jacket that looks like it's light enough to wear on top of some other clothes. Let everyone know who's in control of the situation around here.", "item_state" = "cropjacket_blue"),
 	"red" = list("name" = "red crop jacket", "icon_state" = "cropjacket_red", "desc" = "A cut down jacket that looks like it's light enough to wear on top of some other clothes. You could probably hide a holster under this without too much trouble.", "item_state" = "cropjacket_red"),
 	"green" = list("name" = "green crop jacket", "icon_state" = "cropjacket_green", "desc" = "A cut down jacket that looks like it's light enough to wear on top of some other clothes. The faded green tones bring to mind the smell of antiseptics.", "item_state" = "cropjacket_green"),
@@ -16,4 +16,4 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/crop_jacket)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/poncho/roles/cloak/crop_jacket/proc/own_variant_table()
-	return GLOB.dq_variants_accessory_poncho_roles_cloak_crop_jacket
+	return GLOB.variants_accessory_poncho_roles_cloak_crop_jacket

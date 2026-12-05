@@ -11,8 +11,8 @@
 /// Backoff after a failed A*: first retry after MIN, doubling per consecutive
 /// failure up to MAX. Without this an unreachable goal costs one pathfind per
 /// 250ms fast tick for every mob chasing it.
-#define DQ_PATH_BACKOFF_MIN (1 SECOND)
-#define DQ_PATH_BACKOFF_MAX (8 SECONDS)
+#define PATH_BACKOFF_MIN (1 SECOND)
+#define PATH_BACKOFF_MAX (8 SECONDS)
 
 /datum/ai_brain
 	/// Cached A* path. List of turfs from current position to path_goal.
@@ -60,9 +60,9 @@
 	path_navigation_revision = GLOB.ai_navigation_revision
 	failed_steps = 0
 	if(!length(planned_path))
-		path_fail_backoff = path_fail_backoff ? min(path_fail_backoff * 2, DQ_PATH_BACKOFF_MAX) : DQ_PATH_BACKOFF_MIN
+		path_fail_backoff = path_fail_backoff ? min(path_fail_backoff * 2, PATH_BACKOFF_MAX) : PATH_BACKOFF_MIN
 		STAMP(src, path_failed_at, CLOCK_WORLD)
-		dqai_log("[holder] brain: A* to [target_turf] failed, backing off [path_fail_backoff]ds")
+		ai_trace_log("[holder] brain: A* to [target_turf] failed, backing off [path_fail_backoff]ds")
 		return
 	path_fail_backoff = 0
 	path_failed_at = 0

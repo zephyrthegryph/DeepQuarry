@@ -13,7 +13,7 @@
 	if(BB)
 		BB.damage = max(1, round(BB.damage * clamp(0.75 + material.weight / 240 + material.strength / 400, 0.75, 1.25)))
 		BB.set_armor_penetration(max(0, combat_of(BB).armor_penetration + round((material.strength - material.brittleness() * 0.35) / 12)))
-	material.dq_apply_material_behaviors(BB)
+	material.apply_material_behaviors(BB)
 
 /obj/item/ammo_casing/proc/set_forged_materials(datum/material/core, datum/material/jacket, datum/material/case_material, datum/material/primer)
 	set_forged_material(core)

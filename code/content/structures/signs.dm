@@ -19,7 +19,7 @@ CAPABILITIES(/obj/structure/sign)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm): the table of the nearest family at or above this type.
 /obj/structure/sign/proc/variant_table()
-	return dq_variant_table(type)
+	return variant_table_for(type)
 
 /obj/structure/sign/proc/screwdriver_used(datum/act/op/A)
 	var/mob/user = A.actor

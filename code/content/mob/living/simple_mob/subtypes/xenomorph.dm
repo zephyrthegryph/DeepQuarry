@@ -1,4 +1,4 @@
-// Chomp version of a xeno. Uses the thicc sprites for the queen - has a couple little custom abilities too.
+// Fluff version of a xeno. Uses the thicc sprites for the queen - has a couple little custom abilities too.
 // Thanks to BlackMajor for much guidance / stealing stuff from his bigdragon mob
 
 // Base type (Mostly initialises as an ability-less xeno hunter

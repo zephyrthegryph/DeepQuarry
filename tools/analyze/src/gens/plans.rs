@@ -10,7 +10,7 @@
 //! ```
 //!
 //! Step 2 generates the plan from the same analysis `gen deps` uses (`deps::analyzed`) so that the runtime can answer "who reads this key" from one
-//! table; the parity test (`dq_change_plan_parity`) proves the plan and today's tables agree for every type before step 3 deletes the tables.
+//! table; the parity test (`change_plan_parity`) proves the plan and today's tables agree for every type before step 3 deletes the tables.
 //! Kept in its own module: `gen deps` and the analyzer core are being reworked elsewhere.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,7 +89,7 @@ impl Generator for Plans {
         let _ = cx.sem();
         let an = deps::analyzed(cx.tree);
         let Some(an) = an.as_ref().as_ref() else {
-            out.diag("deepquarry.dme", 1, "the semantic model could not be built; the change graph's plans cannot be generated");
+            out.diag("fluffstation.dme", 1, "the semantic model could not be built; the change graph's plans cannot be generated");
             return;
         };
         // Per type: var -> PLAN bits as DM text.
@@ -229,7 +229,7 @@ impl Generator for Plans {
         // The stat layer's input names (step 3 of the change graph, the stats fold): over-inclusive by design. Every nameof() and every
         // `reads = list(...)` item of a declaration block can feed a contribution (entry-building procs such as heat_pump() take them as
         // arguments, which no static rule can follow), so all of them are inputs; the runtime adds the holder reads of the generated handler
-        // rows (stat_input_names_build(), code/engine/change/plan.dm). dq_stat_index_oracle proves this covers every key the stat builder
+        // rows (stat_input_names_build(), code/engine/change/plan.dm). stat_index_oracle proves this covers every key the stat builder
         // registers.
         let decls = crate::sem::decls::Decls::get(cx.tree);
         let mut inputs: BTreeSet<String> = BTreeSet::new();
@@ -327,7 +327,7 @@ fn proc_body(text: &str, header: u32) -> String {
 /// a tracked write consults the reaction tables, the on_change() hook index and the lifecycle forms only for a name one of them can read.
 /// Over-inclusive like the stat inputs: every name a declaration block (hooks, forms, sequences, stats) can name is PLAN_READ_ALL, every name a
 /// reactions() or derived() body names is PLAN_READ_REACT, and the runtime adds the names of the generated handler reads (plan_reader_keys_build(),
-/// code/engine/change/plan.dm). dq_change_reader_plan_oracle proves it covers every key the runtime tables register.
+/// code/engine/change/plan.dm). change_reader_plan_oracle proves it covers every key the runtime tables register.
 fn emit_reader_keys(cx: &GenCx, decls: &crate::sem::decls::Decls, out: &mut GenOut) {
     let mut keys: ReaderKeys = BTreeMap::new();
     const ALL: u8 = 7;

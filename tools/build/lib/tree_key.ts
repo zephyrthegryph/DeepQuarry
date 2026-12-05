@@ -1,4 +1,4 @@
-// A cheap "did anything under these paths change?" key from git, for the build's skip-when-unchanged records (deepquarry.dme
+// A cheap "did anything under these paths change?" key from git, for the build's skip-when-unchanged records (fluffstation.dme
 // generation, `analyze gen`, validate-dme). Walking and stat-ing the ~8k .dm files in Bun took 1.5-16 s on a loaded machine (and
 // blocked the event loop); git keeps those stats in its index and answers in well under a second.
 //

@@ -509,7 +509,7 @@
 /// A strong hemostatic (myelamine) in the blood: the tear stops growing and bleeds slower.
 /datum/affliction/wound/internal_bleeding/proc/strongly_clotted()
 	var/list/levels = body?.treatment_levels()
-	return (levels?[TREAT_HEMOSTATIC] || 0) >= DQ_IB_STRONG_HEMOSTATIC
+	return (levels?[TREAT_HEMOSTATIC] || 0) >= IB_STRONG_HEMOSTATIC
 
 /// D18a: mechanisms, not reagent IDs. Unless it is small and dressed, strongly clotted, or held by a hemostatic backed by
 /// circulatory support (bicaridine + inaprovaline), the tear rips further over `cycles` Life cycles.

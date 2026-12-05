@@ -164,7 +164,7 @@ CAPABILITIES(/datum/gear)
 	// propagate variant from gear to gear_data so tweaks can override it.
 	gd.variant = variant
 	// key metadata by 1-based gear_tweaks index instead of `"[gt]"` (the datum's
-	// runtime text rep), so values persist across server restarts. The DQ loadout editor
+	// runtime text rep), so values persist across server restarts. The FluffStation loadout editor
 	// also writes by index.
 	if(length(gear_tweaks) && metadata)
 		for(var/i in 1 to length(gear_tweaks))

@@ -7,8 +7,8 @@
 
 /datum/ai_behavior/maul_unconscious
 	name = "maul"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 0
 	max_range = 1
 
@@ -27,17 +27,17 @@
 	for(var/mob/living/L in view(1, owner))
 		if(L == owner || L.stat == CONSCIOUS || L.stat >= DEAD)
 			continue
-		if(brain.disposition_to(L) >= DQ_DISPOSITION_FRIENDLY)
+		if(brain.disposition_to(L) >= DISPOSITION_FRIENDLY)
 			continue
 		if(!owner.Adjacent(L))
 			continue
 		// Slightly above plain melee_attack — finishing kills is high priority.
-		return DQAI_RESULT(50, L)
+		return AI_RESULT(50, L)
 	return null
 
 /// The strike itself is a plain melee attack (which also records it in last_attack_at).
 /datum/ai_behavior/maul_unconscious/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/datum/ai_behavior/melee_attack/strike = dq_get_behavior(/datum/ai_behavior/melee_attack)
+	var/datum/ai_behavior/melee_attack/strike = get_behavior(/datum/ai_behavior/melee_attack)
 	return strike.start(brain, target, source)
 
 // --- Idle speak -------------------------------------------------------------
@@ -46,8 +46,8 @@
 
 /datum/ai_behavior/idle_speak
 	name = "idle speak"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 	instant = TRUE
 	cooldown = 15 SECONDS
@@ -60,16 +60,16 @@
 		return null
 	if(!length(owner.say_list.speak))
 		return null
-	return DQAI_RESULT(1, owner)
+	return AI_RESULT(1, owner)
 
 /datum/ai_behavior/idle_speak/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !owner.say_list)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/list/speech = owner.say_list.speak
 	if(length(speech))
 		owner.say(pick(speech))
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // --- Retaliate (wake when hit) ----------------------------------------------
 // Some mobs (passive, retaliate) shouldn't ATTACK on sight but SHOULD attack
@@ -79,14 +79,14 @@
 
 /datum/ai_behavior/retaliate_to_attacker
 	name = "retaliate"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
 	// Must be TRUE: the whole point of this behavior is to set the first
 	// primary_threat when we're hit by someone outside view(). If FALSE,
 	// pick_and_run skips it whenever primary_threat == null, which is exactly
 	// the state it needs to fire in.
 	no_threat_required = TRUE
-	eval_triggers = list(DQAI_TRIGGER_DAMAGE_TAKEN)
+	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN)
 	cooldown = 1 SECOND
 
 /datum/ai_behavior/retaliate_to_attacker/evaluate(datum/ai_brain/brain, atom/source)
@@ -97,11 +97,11 @@
 	if(attacker == brain.primary_target())
 		return null
 	// Promote them.
-	return DQAI_RESULT(100, attacker)
+	return AI_RESULT(100, attacker)
 
 /datum/ai_behavior/retaliate_to_attacker/start(datum/ai_brain/brain, atom/target, atom/source)
 	// Switching primary_threat will make the standard attack behaviors pick the
 	// attacker on the next tick.
 	brain.set_primary_target(target)
 	brain.invalidate_selection()
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

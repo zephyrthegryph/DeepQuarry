@@ -1,6 +1,6 @@
 #!/bin/bash
-# Does merging a branch that still edits deepquarry.dme by hand give the right manifest? For each lane: merge it into HEAD in memory
-# (git merge-tree, with the dq-dme merge driver that tools/dq_git_safe.sh supplies), then compare the merged manifest with a fresh
+# Does merging a branch that still edits fluffstation.dme by hand give the right manifest? For each lane: merge it into HEAD in memory
+# (git merge-tree, with the dme merge driver that tools/git_safe.sh supplies), then compare the merged manifest with a fresh
 # regeneration over the merged tree's files (tools/build/gen_dme.py --root on an extract of the merged tree's .dm files).
 #
 #   bash tools/ci/test_dme_merge.sh LANE...
@@ -9,8 +9,8 @@
 # conflicts elsewhere is reported and skipped (that is the lane's own merge, not the manifest's).
 set -u
 cd "$(dirname "$0")/../.." || exit 2
-# shellcheck source=tools/dq_git_safe.sh
-source tools/dq_git_safe.sh
+# shellcheck source=tools/git_safe.sh
+source tools/git_safe.sh
 out="data/dme_merge_test"
 mkdir -p "$out"
 lanes=("$@")
@@ -20,7 +20,7 @@ checked=0
 for lane in "${lanes[@]}"; do
 	ref="$(git rev-parse -q --verify "$lane^{commit}" || git rev-parse -q --verify "origin/$lane^{commit}")" || { echo "?? $lane: no such branch"; continue; }
 	base="$(git merge-base HEAD "$ref")"
-	if git diff --quiet "$base" "$ref" -- deepquarry.dme; then
+	if git diff --quiet "$base" "$ref" -- fluffstation.dme; then
 		continue
 	fi
 	checked=$((checked + 1))
@@ -32,12 +32,12 @@ for lane in "${lanes[@]}"; do
 	rm -rf "$dir"
 	mkdir -p "$dir"
 	git archive "$tree" -- ':(glob)**/*.dm' ':(glob)**/*.dmf' ':(glob)**/*.dme' tools/build/dme_spec.txt | tar -x -C "$dir" || { echo "!! $lane: extract failed"; status=1; continue; }
-	git show "$tree:deepquarry.dme" > "$dir/merged.dme"
+	git show "$tree:fluffstation.dme" > "$dir/merged.dme"
 	# The generated files are gitignored, so the extract lacks them; the spec's `file` lines include them anyway.
 	python3 tools/build/gen_dme.py --root "$dir" --out "$dir/regen.dme" >/dev/null || { echo "!! $lane: regeneration failed"; status=1; continue; }
 	if cmp -s "$dir/merged.dme" "$dir/regen.dme"; then
-		added=$(git diff "$base" "$ref" -- deepquarry.dme | grep -c '^+#include' || true)
-		removed=$(git diff "$base" "$ref" -- deepquarry.dme | grep -c '^-#include' || true)
+		added=$(git diff "$base" "$ref" -- fluffstation.dme | grep -c '^+#include' || true)
+		removed=$(git diff "$base" "$ref" -- fluffstation.dme | grep -c '^-#include' || true)
 		echo "ok $lane: merged manifest = regeneration (the lane added $added and removed $removed include line(s) by hand)"
 		rm -rf "$dir"
 	else

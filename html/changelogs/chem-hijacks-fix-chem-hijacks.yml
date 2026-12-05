@@ -1,4 +1,4 @@
-author: "deepquarry"
+author: "fluffstation"
 delete-after: true
 changes:
   - bugfix: "Instant chemistry recipes no longer eat the inputs of generated routes: nitrating mix forms only cold, caustic digest only hot, space cleaner is a 1:9 dilution, firefighting foam needs foaming agent"

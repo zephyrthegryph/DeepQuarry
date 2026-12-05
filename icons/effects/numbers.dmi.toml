@@ -1,4 +1,4 @@
-# Generated from numbers.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from numbers.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 4
 height = 7
 cols = 4

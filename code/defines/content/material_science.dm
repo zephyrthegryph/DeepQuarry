@@ -256,7 +256,7 @@
  * initialiser also registers it by type at world start, so it can be read without an instance.
  * Top level because DreamChecker forbids relatively pathed procs inside a type body.
  */
-#define MATERIAL_MIX(P, L) P/material_template = /datum/material_template/mix; P/declared_material_mix() { var/static/datum/material_template/mix/_material_mix = dq_register_material_mix(P, L); return _material_mix; }
+#define MATERIAL_MIX(P, L) P/material_template = /datum/material_template/mix; P/declared_material_mix() { var/static/datum/material_template/mix/_material_mix = register_material_mix(P, L); return _material_mix; }
 
 /// An object with no material composition, clearing any inherited one.
 #define MATERIAL_NONE material_template = null

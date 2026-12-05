@@ -23,7 +23,7 @@
 /// The search itself.
 /datum/proc/find_references_run(references_to_clear = INFINITY)
 #ifdef UNIT_TESTS
-	if(!dq_refsearch_allowed(src))
+	if(!refsearch_allowed(src))
 		return
 	var/search_started = REALTIMEOFDAY
 #endif
@@ -35,7 +35,7 @@
 	//restart the garbage collector
 	SSgarbage.resume()
 #ifdef UNIT_TESTS
-	GLOB.dq_refsearch_spent_ds += REALTIMEOFDAY - search_started
+	GLOB.refsearch_spent_ds += REALTIMEOFDAY - search_started
 #endif
 
 /proc/_search_references(datum/source)

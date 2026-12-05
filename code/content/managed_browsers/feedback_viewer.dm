@@ -106,7 +106,7 @@ ADMIN_VERB(view_feedback, R_ADMIN|R_DEBUG|R_EVENT, "View Feedback", "Open the Fe
 /datum/managed_browser/feedback_viewer/proc/display_big_feedback(author, text)
 	var/dat = replacetext(text, "\n", "<br>")
 	// structured TGUI AdminReport.
-	dq_admin_report_html(my_client().mob, "[author]'s Feedback", dat, src)
+	admin_report_html(my_client().mob, "[author]'s Feedback", dat, src)
 
 CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	extend(TAG_TOPIC, needs(req_topic_ok()))

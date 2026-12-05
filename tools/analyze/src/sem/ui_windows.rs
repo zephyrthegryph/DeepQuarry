@@ -34,7 +34,7 @@ pub struct WinModel {
     /// Every type with a CAPABILITIES block that opens this window.
     pub holders: Vec<String>,
     /// The blocks that declare this window with no `ui_shape()` in their own lineage: (type, file, line). Each host carries a shape, so
-    /// the data check (dq_tgui_ui_data_fixtures) holds every host's ui_data to it, not only the first one's.
+    /// the data check (tgui_ui_data_fixtures) holds every host's ui_data to it, not only the first one's.
     pub unshaped: Vec<(String, String, u32)>,
 }
 
@@ -122,7 +122,7 @@ pub fn window_var_values(tree: &Tree, owner: &str, var: &str) -> Option<Vec<(Str
 /// [`windows`] with the var-named windows answered by `resolve` ([`window_var_values`], or a recorded lookup of it).
 pub fn windows_resolving(tree: &Tree, decls: &Decls, resolve: &dyn Fn(&str, &str) -> Option<Vec<(String, String)>>) -> BTreeMap<String, WinModel> {
     let t0 = std::time::Instant::now();
-    let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
+    let tr = hostio::var_os("UI_TRACE").is_some();
     let defines = text_defines(tree);
     if tr { eprintln!("ui_windows: text_defines {:.1?}", t0.elapsed()); }
     // The ops each block composes, its capabilities' and bundles' included (lints/op_order.rs reads the same composition).

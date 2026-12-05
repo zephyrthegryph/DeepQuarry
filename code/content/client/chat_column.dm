@@ -28,7 +28,7 @@ GLOBAL_LIST_INIT(chat_input_channels, list(SAY_CHANNEL, RADIO_CHANNEL, ME_CHANNE
 
 /// The OOC hotkey: the input row in OOC, else the OOC prompt.
 /client/verb/ooc_input()
-	set name = ".dq-ooc-input"
+	set name = ".ooc-input"
 	set hidden = TRUE
 
 	if(chat_focus_input(OOC_CHANNEL))
@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(chat_input_channels, list(SAY_CHANNEL, RADIO_CHANNEL, ME_CHANNE
 
 /// The LOOC hotkey: the input row in LOOC, else the LOOC prompt.
 /client/verb/looc_input()
-	set name = ".dq-looc-input"
+	set name = ".looc-input"
 	set hidden = TRUE
 
 	if(chat_focus_input(LOOC_CHANNEL))
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(chat_input_channels, list(SAY_CHANNEL, RADIO_CHANNEL, ME_CHANNE
 
 /// The radio hotkey: the input row in Radio (the department picked last, Common at first), else the say prompt.
 /client/verb/radio_input()
-	set name = ".dq-radio-input"
+	set name = ".radio-input"
 	set hidden = TRUE
 
 	if(chat_focus_input(RADIO_CHANNEL))

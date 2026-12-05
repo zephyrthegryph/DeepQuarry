@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_under, list(
+GLOBAL_LIST_INIT(variants_under, list(
 	"ascetic" = list("name" = "plain ascetic garb", "desc" = "Popular with freshly grown vatborn and new age cultists alike.", "icon_state" = "ascetic", "item_state_slots" = list(slot_r_hand_str = "white", slot_l_hand_str = "white")),
 	"assistantformal" = list("name" = "assistant's formal uniform", "desc" = "An assistant's formal-wear. Why an assistant needs formal-wear is still unknown.", "icon_state" = "assistant_formal", "item_state_slots" = list(slot_r_hand_str = "lawyer_black", slot_l_hand_str = "lawyer_black")),
 	"bathrobe" = list("name" = "bathrobe", "desc" = "A fluffy robe to keep you from showing off to the world.", "icon_state" = "bathrobe", "worn_state" = "bathrobe"),
@@ -61,4 +61,4 @@ GLOBAL_LIST_INIT(dq_variants_under, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/proc/variant_table()
-	return GLOB.dq_variants_under
+	return GLOB.variants_under

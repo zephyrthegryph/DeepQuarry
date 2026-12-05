@@ -42,7 +42,7 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(show_player_panel, R_HOLDER, "Show Player Panel", m
 	if(!player)
 		to_chat(user, "You seem to be selecting a mob that doesn't exist anymore.")
 		return
-	admin_holder_of(user)?.dq_open_edit_player_panel(player)
+	admin_holder_of(user)?.open_edit_player_panel(player)
 	feedback_add_details("admin_verb","SPP")
 
 
@@ -83,7 +83,7 @@ ADMIN_VERB(show_player_info, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Show Player Info", 
 // in /datum/admins.Topic still own state transitions, and the panel
 // refreshes after each click via SStgui.update_uis().
 ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "Allows you to view, add and edit news feeds.", ADMIN_CATEGORY_FUN_EVENT_KIT)
-	admin_holder_of(user)?.dq_open_newscaster_panel()
+	admin_holder_of(user)?.open_newscaster_panel()
 
 
 /datum/admins/proc/Jobbans() // rights (R_BAN) are declared by the jobbans ADMIN_VERB
@@ -96,7 +96,7 @@ ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "A
 	dat += "</table>"
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(owner(), "Job Bans", dat, src)
+	admin_report_html(owner(), "Job Bans", dat, src)
 
 /datum/admins/proc/Game()
 	if(!admin_require(owner(), 0, "Game", TRUE))	return

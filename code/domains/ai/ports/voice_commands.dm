@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 // Helper — delayed say with 1-3 second jitter, mirroring the legacy delayed_say.
 // ---------------------------------------------------------------------------
-/proc/dq_voice_reply(mob/living/who, list/options, mob/listener)
+/proc/voice_reply(mob/living/who, list/options, mob/listener)
 	if(!who || !length(options))
 		return
 	after(who, rand(0.5 SECONDS, 1.5 SECONDS), TYPE_PROC_REF(/mob, say), with = list(pick(options)))
@@ -34,11 +34,11 @@
 		return
 	var/message = multilingual_to_message(message_pieces)
 	if(findtext(message, "Can I eat you?"))
-		dq_voice_reply(src, list("Do you really wanna eat someone as sweet as me~?"), speaker)
+		voice_reply(src, list("Do you really wanna eat someone as sweet as me~?"), speaker)
 	if(findtext(message, "You look tasty."))
-		dq_voice_reply(src, list("Awww, thank you~!"), speaker)
+		voice_reply(src, list("Awww, thank you~!"), speaker)
 	if(findtext(message, "Can I serve you to the crew?"))
-		dq_voice_reply(src, list("If I have a backup, sure!"), speaker)
+		voice_reply(src, list("If I have a backup, sure!"), speaker)
 
 // ---------------------------------------------------------------------------
 // Wolfgirl — long list of canned responses.
@@ -49,25 +49,25 @@
 		return
 	var/message = multilingual_to_message(message_pieces)
 	if(findtext(message, "hello") || findtext(message, "hi") || findtext(message, "greetings"))
-		dq_voice_reply(src, list("Heya!", "Hey!"), speaker)
+		voice_reply(src, list("Heya!", "Hey!"), speaker)
 	if(findtext(message, "Are you a dog?"))
-		dq_voice_reply(src, list("Who, me?! No! Stop saying that!"), speaker)
+		voice_reply(src, list("Who, me?! No! Stop saying that!"), speaker)
 	if(findtext(message, "Awoo?"))
-		dq_voice_reply(src, list("Awoo."), speaker)
+		voice_reply(src, list("Awoo."), speaker)
 	if(findtext(message, "Awoo!"))
-		dq_voice_reply(src, list("AwooooOOOOooo!"), speaker)
+		voice_reply(src, list("AwooooOOOOooo!"), speaker)
 	if(findtext(message, "Awoo."))
-		dq_voice_reply(src, list("Awoo?"), speaker)
+		voice_reply(src, list("Awoo?"), speaker)
 	if(findtext(message, "Nice hat"))
-		dq_voice_reply(src, list("Thanks my grandma made it for me."), speaker)
+		voice_reply(src, list("Thanks my grandma made it for me."), speaker)
 	if(findtext(message, "What's your phone number?"))
-		dq_voice_reply(src, list("Five six seven oh nine! Wait, who are you?"), speaker)
+		voice_reply(src, list("Five six seven oh nine! Wait, who are you?"), speaker)
 	if(findtext(message, "Are you horny?"))
-		dq_voice_reply(src, list("No! I'm just hyperactive!"), speaker)
+		voice_reply(src, list("No! I'm just hyperactive!"), speaker)
 	if(findtext(message, "Good girl"))
-		dq_voice_reply(src, list("Aww thanks... Wait, I'm not a dog!"), speaker)
+		voice_reply(src, list("Aww thanks... Wait, I'm not a dog!"), speaker)
 	if(findtext(message, "Fuyu"))
-		dq_voice_reply(src, list("You know my sister?!", "Is she causing problems again?"), speaker)
+		voice_reply(src, list("You know my sister?!", "Is she causing problems again?"), speaker)
 
 // ---------------------------------------------------------------------------
 // Vore-aggressive say_aggro mobs (leaper et al) — getting addressed promotes

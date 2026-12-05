@@ -78,7 +78,7 @@ Measured on 6 October against the real project and this machine.
 
 | Quantity | Value | Source |
 | --- | --- | --- |
-| Source | 5,694 included files, 45.0 MB of DM | `deepquarry.dme` on master |
+| Source | 5,694 included files, 45.0 MB of DM | `fluffstation.dme` on master |
 | Procedures | about 65,000 | 65,002 in the 6 Oct native run |
 | Types | about 44,000 | native table export |
 | Strings, lists | 147,730 strings, 59,826 lists | native table export |
@@ -234,7 +234,7 @@ pressure without swapping, and processes mapping the same segment share one phys
 > - SHA-256 is used in production (`sha2` in `dmbc`, for example the receiver-proof policy in
 >   `engine_host.rs`) next to xxh3 (§3.3).
 > - No crate depends on rkyv; records are checked by their xxh3 checksum and their own decoders (§3.4).
-> - The DreamMaker fallback on an internal error is opt-in (`DQ_COMPILER_FALLBACK=1`); the default is strict
+> - The DreamMaker fallback on an internal error is opt-in (`DM_COMPILER_FALLBACK=1`); the default is strict
 >   (§3.6).
 > - There is no `dm-lower` crate: lowering is split between `dmbc/src/lowering/` and `dm-codegen-byond`.
 >   The Phase 2 read-only query API and its export (`dm-analysis`, `dmbc query`) were built, had no caller and
@@ -422,7 +422,7 @@ shows a stage dominating and the memo paying back 10×.
 
 ### 3.6 Build integration
 
-- `DQ_COMPILER=native|byond|shadow` stays. `native` calls `dmbc`. An internal compiler error (a
+- `DM_COMPILER=native|byond|shadow` stays. `native` calls `dmbc`. An internal compiler error (a
   panic, an unsupported construct) falls back to DreamMaker with a message naming the reason. DM
   source errors never fall back.
 - Diagnostics use DreamMaker's format (`file:line:error: message`), so existing tooling and agents
@@ -627,29 +627,29 @@ its RSC is broken. So the unit of publication is the pair.
   IDs. The pair ID is xxh3 of both; the DMB hash comes from memory, and the RSC hash from building
   or reusing it.
 - **One store per drive.** Hardlinks cannot cross drives, so each drive that holds worktrees has its
-  own pair store: `%LOCALAPPDATA%\dmbd\pairs\` on the system drive, `<drive>:\dq-cache\dmbd\pairs\` on
+  own pair store: `%LOCALAPPDATA%\dmbd\pairs\` on the system drive, `<drive>:\fluff-cache\dmbd\pairs\` on
   others (configurable; was `<drive>:\.dmbd\pairs\`, moved there once by the first compile). A build publishes into the store on its worktree's drive.
 - **Publishing.** The pair is written into a temporary directory with a small manifest (sizes,
   hashes), its files are marked read-only, and the directory is renamed into place. Once named, a
   pair directory never changes. RSC files with the same hash are hardlinked between pairs inside the
   store.
-- **Acquisition.** Run slots and `dq_focused_test.sh` take a pair ID and acquire it: under a short
+- **Acquisition.** Run slots and `focused_test.sh` take a pair ID and acquire it: under a short
   OS lock on the store, they check the pair exists and hardlink its files into the run slot, or copy
   them when the run slot is on another drive. A running world then holds its own links or copies.
   Deleting the store directory never affects it, so running worlds need no tracking.
 - **Eviction.** Under the same lock, the evictor deletes pairs not named by any session record's
   last three publications and older than 7 days.
-- **Conventional paths.** The worktree's `deepquarry.dmb` and `deepquarry.rsc` are ordinary copies,
+- **Conventional paths.** The worktree's `fluffstation.dmb` and `fluffstation.rsc` are ordinary copies,
   never hardlinks, so nothing that writes to them (a DreamMaker build, for example) can reach the
-  store. They are updated RSC first, then DMB, then `deepquarry.pair`, which names the pair ID. Files
-  that don't match `deepquarry.pair` are stale, and the next build repairs them. Only the DMB is
+  store. They are updated RSC first, then DMB, then `fluffstation.pair`, which names the pair ID. Files
+  that don't match `fluffstation.pair` are stale, and the next build repairs them. Only the DMB is
   copied when the RSC is unchanged.
 - **Verification.** Within one boot, a stored pair is trusted when its files' stamps match the
   manifest. The first use of a pair after a boot hashes it fully (hypothesized under 0.1 s for
   267 MB), because only an OS crash or power loss can lose written data, and the cache never
   fsyncs. Exact mode always hashes. A mismatch deletes the pair, which is rebuilt.
 - **Failed builds** publish nothing. The previous pair, the conventional paths and
-  `deepquarry.pair` stay as they were, and `dmbc` exits non-zero without a pair ID.
+  `fluffstation.pair` stay as they were, and `dmbc` exits non-zero without a pair ID.
 - **Locked outputs.** If a running DreamDaemon locks a conventional path, the build reports it and
   leaves that path for the next build. Run slots are unaffected.
 - **Write access.** Store files are read-only, and read-only is a property of the file, shared by
@@ -683,7 +683,7 @@ its RSC is broken. So the unit of publication is the pair.
 | I3 Determinism | Output bytes depend only on the input snapshot and the compiler, on any OS. | `LINK.md` orders; canonical paths; tests with 1, 2 and 16 workers and a shuffled scheduler. |
 | I4 Oracle | An incremental build equals a cold build of the same captured snapshot: DMB, RSC and diagnostics. A comparison whose inputs moved is invalid, not failed. | Oracle checks on every benchmark and in CI (§5.2). |
 | I5 Snapshot | Published output is exactly the compilation of the captured input snapshot. Under the filesystem assumption (§3.5), a file edited during a build is detected and the build repeated. | Hashing the bytes compiled; re-stat before publish; `--exact-inputs` in CI. |
-| I6 Pairs | Nothing that starts a world can use a DMB and an RSC from different pairs, and eviction never removes a pair during acquisition. | Immutable pair directories; acquisition and eviction under one store lock; `deepquarry.pair`. |
+| I6 Pairs | Nothing that starts a world can use a DMB and an RSC from different pairs, and eviction never removes a pair during acquisition. | Immutable pair directories; acquisition and eviction under one store lock; `fluffstation.pair`. |
 | I7 Parity | Every behavioral difference from DreamMaker output, including any order the game can observe, is on the divergence list with an explanation. | The frozen baseline (§5.3), order fixtures and nightly parity runs. |
 | I8 Diagnostics | Every build reports the complete diagnostic set at current locations, and a build with errors publishes nothing. | Replay from memo entries; the oracle compares diagnostics; the edit corpus. |
 | I9 Serialization | Two builds of one session never run at once, and publication is never interrupted. | The session lock; non-cancellable publication. |
@@ -1136,7 +1136,7 @@ Exit criteria:
 
 Work:
 - `build.ts` native mode through `dmbc`, with DreamMaker fallback on internal errors.
-- Run slots and `dq_focused_test.sh` acquire pairs by ID; shadow mode nightly.
+- Run slots and `focused_test.sh` acquire pairs by ID; shadow mode nightly.
 - The diagnostic parity corpus.
 
 Exit criteria:

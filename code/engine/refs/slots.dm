@@ -53,7 +53,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /proc/slot_of_turf(turf/T)
 	READS_FROM()
 	if(T.x > 511 || T.y > 511 || T.z > 63 || T.z < 1)
-		dq_lifecycle_report("SLOT: the turf at [T.x],[T.y],[T.z] is outside the 511x511x63 positions a turf slot packs")
+		lifecycle_report("SLOT: the turf at [T.x],[T.y],[T.z] is outside the 511x511x63 positions a turf slot packs")
 		return 0
 	return -(T.x + 512 * (T.y + 512 * T.z))
 
@@ -83,7 +83,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /proc/slot_make(datum/D, soft = FALSE)
 	// The table holds D, so a datum that is past phase 5 (its slot already released) must not be named again: the new slot would keep it alive for good.
 	if(D.destroy_phase >= LIFECYCLE_PHASE_SLOTS_RELEASED)
-		dq_lifecycle_report("SLOT: a [D.type] was named after its destroy transaction released its slot; the table would hold it for good")
+		lifecycle_report("SLOT: a [D.type] was named after its destroy transaction released its slot; the table would hold it for good")
 		if(soft)
 			return 0
 		CRASH("SLOT: a [D.type] past its slot release cannot be named")
@@ -103,7 +103,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	else
 		id = length(gens) + 1
 		if(id > SLOT_MAX)
-			dq_lifecycle_report("SLOT: all [SLOT_MAX] slots are live or retired ([slots_retired()] retired); a [D.type] cannot be named")
+			lifecycle_report("SLOT: all [SLOT_MAX] slots are live or retired ([slots_retired()] retired); a [D.type] cannot be named")
 			if(soft)
 				return 0
 			CRASH("SLOT: the slot table is spent; a [D.type] cannot be named")

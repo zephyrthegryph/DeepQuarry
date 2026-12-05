@@ -49,7 +49,7 @@ def main():
         parser.add_argument("--" + name, required=name == "dm", type=Path)
         parser.add_argument("--" + name + "-sha256", required=name == "dm")
     parser.add_argument("--output-root", type=Path,
-                        default=Path("E:/dq-cache/dmb-include-return-diagnostics"))
+                        default=Path("E:/fluff-cache/dmb-include-return-diagnostics"))
     args = parser.parse_args()
     cases = tuple(args.cases)
     backends = ("byond", "native") if args.backend == "both" else ("byond",)

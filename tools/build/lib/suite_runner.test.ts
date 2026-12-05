@@ -20,15 +20,15 @@ describe('staleness mode of a whole-tier shard', () => {
   test('periodic every 200 by default', () => {
     expect(suiteStalenessParams({}, {})).toEqual({ staleness: 'periodic', 'staleness-full-every': '200' });
   });
-  test('DQ_STALENESS=full keeps the full sweep at every test end', () => {
-    expect(suiteStalenessParams({ DQ_STALENESS: 'full' }, {})).toEqual({});
+  test('TEST_STALENESS=full keeps the full sweep at every test end', () => {
+    expect(suiteStalenessParams({ TEST_STALENESS: 'full' }, {})).toEqual({});
   });
   test('the interval and the bounded mode come from the environment', () => {
-    expect(suiteStalenessParams({ DQ_STALENESS_FULL_EVERY: '50' }, {})).toEqual({ staleness: 'periodic', 'staleness-full-every': '50' });
-    expect(suiteStalenessParams({ DQ_STALENESS: 'bounded' }, {})).toEqual({ staleness: 'bounded' });
-    expect(suiteStalenessParams({ DQ_STALENESS_FULL_EVERY: '0' }, {})['staleness-full-every']).toBe('200');
+    expect(suiteStalenessParams({ TEST_STALENESS_FULL_EVERY: '50' }, {})).toEqual({ staleness: 'periodic', 'staleness-full-every': '50' });
+    expect(suiteStalenessParams({ TEST_STALENESS: 'bounded' }, {})).toEqual({ staleness: 'bounded' });
+    expect(suiteStalenessParams({ TEST_STALENESS_FULL_EVERY: '0' }, {})['staleness-full-every']).toBe('200');
   });
-  test('a mode named in DQ_WORLD_PARAMS wins', () => {
+  test('a mode named in WORLD_PARAMS wins', () => {
     expect(suiteStalenessParams({}, { staleness: 'full' })).toEqual({});
     expect(suiteStalenessParams({}, { staleness: 'periodic', 'staleness-full-every': '7' })).toEqual({});
     expect(suiteStalenessParams({}, { staleness: 'periodic' })).toEqual({ 'staleness-full-every': '200' });
@@ -79,7 +79,7 @@ describe('salvage of a killed shard', () => {
 });
 
 describe('duration history', () => {
-  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dq-durations-'));
+  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'durations-'));
   test('records, merges, reads back and survives a corrupt file', () => {
     const d = dir();
     try {

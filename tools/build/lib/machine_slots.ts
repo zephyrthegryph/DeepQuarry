@@ -1,21 +1,21 @@
 /**
- * Machine-wide counting semaphores for the heavy steps every worktree runs (DM compiles, test worlds, cargo builds): the TypeScript side of tools/dq_machine_slots.sh. It uses the SAME directories and file formats, so a slot taken here
+ * Machine-wide counting semaphores for the heavy steps every worktree runs (DM compiles, test worlds, cargo builds): the TypeScript side of tools/machine_slots.sh. It uses the SAME directories and file formats, so a slot taken here
  * and a slot taken by a shell command throttle against one budget. Keep the two in sync; machine_slots.test.ts runs both.
  *
- * Layout under `DQ_SLOTS_DIR` (default E:/dq-cache/slots, else ~/.cache/dq/slots), one directory per class:
+ * Layout under `MACHINE_SLOTS_DIR` (default E:/fluff-cache/slots, else ~/.cache/fluff/slots), one directory per class:
  * - `slot.N/owner`: a held slot (created atomically with its owner record: tools/build/lib/claim_lock.ts). key=value lines: kind, pid, winpid, worktree, label, started, priority. The
  *   file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
- * - `queue/P-T-PID`: a waiter. P is 0 for a compiler lane (or DQ_SLOT_PRIORITY=0) and 1 for everyone else, T the arrival time (13
+ * - `queue/P-T-PID`: a waiter. P is 0 for a compiler lane (or SLOT_PRIORITY=0) and 1 for everyone else, T the arrival time (13
  *   digits), so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when first.
  * - `events.tsv`: one line per release: time, class, slot, worktree, label, waited seconds, held seconds.
  * A holder or waiter is dead when its pid is gone, when its pid is alive but its recorded `start=` (the process start time from
- * /proc/<pid>/stat, written where /proc exists) differs, so the pid was reused (the holder rule of tools/lib/dq_lock.sh), or when its
- * heartbeat is older than DQ_SLOTS_STALE_SEC (default 600). The start time is compared only where this process can read it (/proc on
+ * /proc/<pid>/stat, written where /proc exists) differs, so the pid was reused (the holder rule of tools/lib/lockfile.sh), or when its
+ * heartbeat is older than SLOTS_STALE_SEC (default 600). The start time is compared only where this process can read it (/proc on
  * Linux; a Windows node cannot read an MSYS /proc). A dead slot is removed by the next waiter, so a crashed run never blocks the queue.
  *
- * Counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off): dm_compile DQ_SLOTS_DM_COMPILE=2
+ * Counts (an env var overrides each; 0 turns that class off; MACHINE_SLOTS=0 turns all of it off): dm_compile SLOTS_DM_COMPILE=2
  * (DreamMaker and native compiles; native slot N is compile root N, tools/build/lib/compile_root.ts),
- * test_world DQ_SLOTS_TEST_WORLD=2, cargo DQ_SLOTS_CARGO=1. dm_compile and cargo are never held while waiting for another class.
+ * test_world SLOTS_TEST_WORLD=2, cargo SLOTS_CARGO=1. dm_compile and cargo are never held while waiting for another class.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -28,63 +28,63 @@ export type SlotClass = 'dm_compile' | 'test_world' | 'cargo' | (string & {});
 
 /**
  * Test worlds the machine hosts at once: two, because the machine is also the user's desktop (2026-10-19) and peak RAM per world is not yet
- * measured. DQ_SLOTS_TEST_WORLD raises it for everyone. A full-suite run (roleCap) may hold all of them; other callers hold at most
+ * measured. SLOTS_TEST_WORLD raises it for everyone. A full-suite run (roleCap) may hold all of them; other callers hold at most
  * focusedTestWorlds(), so raising the default to 4 later would give only the suite four. Same numbers as slots_default_test_world() in
- * dq_machine_slots.sh.
+ * machine_slots.sh.
  */
 export function defaultTestWorlds(_cpus: number = os.cpus().length): number {
   return 2;
 }
 
-/** Test worlds a caller that is not a full-suite run may hold at once (DQ_SLOTS_TEST_WORLD_FOCUSED, default 2). */
+/** Test worlds a caller that is not a full-suite run may hold at once (SLOTS_TEST_WORLD_FOCUSED, default 2). */
 export function focusedTestWorlds(): number {
-  const n = Number(process.env.DQ_SLOTS_TEST_WORLD_FOCUSED);
+  const n = Number(process.env.SLOTS_TEST_WORLD_FOCUSED);
   return Number.isInteger(n) && n >= 1 ? n : 2;
 }
 
 /**
- * What a caller may hold of a class once its role is known (same rule as slots_role_cap() in dq_machine_slots.sh). Only test_world has roles, and only
- * while DQ_SLOTS_TEST_WORLD is unset (setting it is choosing one limit for all): a full-suite run (DQ_SLOTS_SUITE=1 or opts.suite) may hold every slot,
+ * What a caller may hold of a class once its role is known (same rule as slots_role_cap() in machine_slots.sh). Only test_world has roles, and only
+ * while SLOTS_TEST_WORLD is unset (setting it is choosing one limit for all): a full-suite run (SLOTS_SUITE=1 or opts.suite) may hold every slot,
  * the merge reserve included; any other caller holds at most focusedTestWorlds().
  */
 export function roleCap(cls: SlotClass, usable: number, max: number, suite: boolean): number {
-  if (cls !== 'test_world' || (process.env.DQ_SLOTS_TEST_WORLD ?? '') !== '') return usable;
+  if (cls !== 'test_world' || (process.env.SLOTS_TEST_WORLD ?? '') !== '') return usable;
   return suite ? max : Math.min(usable, focusedTestWorlds());
 }
 
 function isSuite(opts?: { suite?: boolean }): boolean {
-  return opts?.suite ?? process.env.DQ_SLOTS_SUITE === '1';
+  return opts?.suite ?? process.env.SLOTS_SUITE === '1';
 }
 
 /** dm_compile 2: two worktrees compile at once, each in its own compile root; a third gains nothing at the daemon's 8 workers
  * (tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once"). */
 const DEFAULTS: Record<string, number> = { dm_compile: 2, test_world: defaultTestWorlds(), cargo: 1 };
-const HEARTBEAT_MS = Number(process.env.DQ_SLOTS_HEARTBEAT_SEC ?? 15) * 1000;
-const POLL_MS = Number(process.env.DQ_SLOTS_POLL_SEC ?? 3) * 1000;
+const HEARTBEAT_MS = Number(process.env.SLOTS_HEARTBEAT_SEC ?? 15) * 1000;
+const POLL_MS = Number(process.env.SLOTS_POLL_SEC ?? 3) * 1000;
 
 export function slotsDir(): string {
-  if (process.env.DQ_SLOTS_DIR) return process.env.DQ_SLOTS_DIR;
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/slots';
-  return path.join(os.homedir(), '.cache', 'dq', 'slots');
+  if (process.env.MACHINE_SLOTS_DIR) return process.env.MACHINE_SLOTS_DIR;
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/slots';
+  return path.join(os.homedir(), '.cache', 'fluff', 'slots');
 }
 
 /** How many of a class may run at once on this machine; 0 = no limit. */
 export function slotCapacity(cls: SlotClass): number {
-  if (process.env.DQ_SLOTS === '0') return 0;
-  let val = process.env[`DQ_SLOTS_${cls.toUpperCase()}`];
+  if (process.env.MACHINE_SLOTS === '0') return 0;
+  let val = process.env[`SLOTS_${cls.toUpperCase()}`];
   if (val === undefined || val === '') return DEFAULTS[cls] ?? 1;
   const n = Number(val);
   return Number.isInteger(n) && n >= 0 ? n : 1;
 }
 
 /**
- * Slots kept free for priority 0 callers, the compiler lanes (same rule as slots_usable() in dq_machine_slots.sh): a caller with priority 1 may hold only
- * the first (capacity - reserve) slots. DQ_SLOTS_MERGE_RESERVE_<CLASS> or DQ_SLOTS_MERGE_RESERVE; default 1 for test_world with at
+ * Slots kept free for priority 0 callers, the compiler lanes (same rule as slots_usable() in machine_slots.sh): a caller with priority 1 may hold only
+ * the first (capacity - reserve) slots. SLOTS_MERGE_RESERVE_<CLASS> or SLOTS_MERGE_RESERVE; default 1 for test_world with at
  * least 3 slots, else 0.
  */
 export function usableSlots(cls: SlotClass, max: number, prio: number): number {
   if (prio === 0) return max;
-  const raw = process.env[`DQ_SLOTS_MERGE_RESERVE_${cls.toUpperCase()}`] ?? process.env.DQ_SLOTS_MERGE_RESERVE;
+  const raw = process.env[`SLOTS_MERGE_RESERVE_${cls.toUpperCase()}`] ?? process.env.SLOTS_MERGE_RESERVE;
   let reserve = raw !== undefined && raw !== '' ? Number(raw) : cls === 'test_world' && max >= 3 ? 1 : 0;
   if (!Number.isInteger(reserve) || reserve < 0) reserve = 0;
   return max - Math.min(reserve, max - 1);
@@ -98,33 +98,33 @@ const norm = (p: string): string =>
     .replace(/\/+$/, '');
 
 function worktree(): string {
-  return process.env.DQ_SLOT_WORKTREE ?? process.env.DQ_BUILD_ROOT ?? process.cwd();
+  return process.env.SLOT_WORKTREE ?? process.env.CHECKOUT_BUILD_ROOT ?? process.cwd();
 }
 
-/** Is this worktree a compiler or light lane slot (pool-c1/pool-c2, pool-light), or declared one with DQ_LANE_CLASS? (_slots_is_lane in dq_machine_slots.sh) */
+/** Is this worktree a compiler or light lane slot (pool-c1/pool-c2, pool-light), or declared one with LANE_POOL_CLASS? (_slots_is_lane in machine_slots.sh) */
 function isLane(top: string, kind: 'compiler' | 'light'): boolean {
-  if (process.env.DQ_LANE_CLASS === kind) return true;
+  if (process.env.LANE_POOL_CLASS === kind) return true;
   const base = norm(top).split('/').pop() ?? '';
   return kind === 'compiler' ? /^pool-c[0-9]/.test(base) : base === 'pool-light';
 }
 
 /** A compiler lane goes to the front of every queue (priority 0). */
 function priorityOf(top: string): number {
-  if (process.env.DQ_SLOT_PRIORITY !== undefined && process.env.DQ_SLOT_PRIORITY !== '') return Number(process.env.DQ_SLOT_PRIORITY);
+  if (process.env.SLOT_PRIORITY !== undefined && process.env.SLOT_PRIORITY !== '') return Number(process.env.SLOT_PRIORITY);
   return isLane(top, 'compiler') ? 0 : 1;
 }
 
 /** Slots beyond the cap a caller may hold: a compiler lane gets one extra cargo slot (_slots_extra). */
 function extraSlots(cls: SlotClass, top: string): number {
   if (cls !== 'cargo' || !isLane(top, 'compiler')) return 0;
-  const n = Number(process.env.DQ_SLOTS_COMPILER_EXTRA_CARGO ?? '1');
+  const n = Number(process.env.SLOTS_COMPILER_EXTRA_CARGO ?? '1');
   return Number.isInteger(n) && n >= 0 ? n : 1;
 }
 
 /** A light lane never compiles DM or runs a test world (_slots_refuse_light). */
 function refuseLight(cls: SlotClass, top: string): void {
   if ((cls === 'dm_compile' || cls === 'test_world') && isLane(top, 'light')) {
-    throw new Error(`REFUSED: ${top} is a light lane: it never runs a DM compile or a test world (${cls}). Lease a general lane (tools/dq_lane_pool.sh lease <branch>) for work that needs the game build.`);
+    throw new Error(`REFUSED: ${top} is a light lane: it never runs a DM compile or a test world (${cls}). Lease a general lane (tools/lane_pool.sh lease <branch>) for work that needs the game build.`);
   }
 }
 
@@ -160,7 +160,7 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** The process start token tools/lib/dq_lock.sh records (field 22 of /proc/<pid>/stat), or '' where there is no readable /proc. */
+/** The process start token tools/lib/lockfile.sh records (field 22 of /proc/<pid>/stat), or '' where there is no readable /proc. */
 export function procStart(pid: number): string {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf-8');
@@ -175,7 +175,7 @@ export function procStart(pid: number): string {
 function isDead(file: string): boolean {
   if (!fs.existsSync(file)) return true;
   const f = readFields(file);
-  const stale = Number(process.env.DQ_SLOTS_STALE_SEC ?? 600);
+  const stale = Number(process.env.SLOTS_STALE_SEC ?? 600);
   if (Date.now() / 1000 - mtimeSec(file) > stale) return true;
   // A bash holder's own pid is an MSYS pid; its winpid is the Windows one this process can signal. A node holder has both equal.
   const pid = Number(f.kind === 'bash' && process.platform === 'win32' ? f.winpid : (f.winpid || f.pid));
@@ -210,9 +210,9 @@ function reap(dir: string, log?: (m: string) => void): void {
   for (const s of slots) {
     const sd = path.join(dir, s);
     const owner = path.join(sd, 'owner');
-    // One claim protocol (claim_lock.ts, tools/lib/dq_lock.sh): the judgement is repeated under the reap guard, so a slot another waiter
+    // One claim protocol (claim_lock.ts, tools/lib/lockfile.sh): the judgement is repeated under the reap guard, so a slot another waiter
     // made after the first look is never removed. A slot taken by the claim has its owner from the first moment; a directory with no
-    // owner is an older script's mkdir and is dead only after the single 30 s grace (the same rule as dq_machine_slots.sh).
+    // owner is an older script's mkdir and is dead only after the single 30 s grace (the same rule as machine_slots.sh).
     const dead = (): boolean => (fs.existsSync(owner) ? isDead(owner) : ownerlessExpired(sd));
     if (!dead()) continue;
     const f = readFields(owner);
@@ -238,10 +238,10 @@ export type HeldSlot = {
   release: () => void;
 };
 
-/** A focused run (tools/dq_focused_test.sh) sets DQ_WORLD_REGISTRY: the first slot it holds starts the clock of its wall-clock cap
- * (time queued for a slot is not run time). tools/dq_run_guard.js reads the file's mtime. */
+/** A focused run (tools/focused_test.sh) sets FOCUSED_WORLD_REGISTRY: the first slot it holds starts the clock of its wall-clock cap
+ * (time queued for a slot is not run time). tools/run_guard.js reads the file's mtime. */
 function markRunning(): void {
-  const dir = process.env.DQ_WORLD_REGISTRY;
+  const dir = process.env.FOCUSED_WORLD_REGISTRY;
   if (!dir) return;
   try {
     const f = path.join(dir, '.running');
@@ -249,11 +249,11 @@ function markRunning(): void {
   } catch { /* best effort */ }
 }
 
-/** While a run waits in a queue it holds DQ_WORLD_REGISTRY/.waiting.<pid>.<n>: tools/dq_run_guard.js does not count that time against the
- * run's wall-clock cap (same rule as _slots_mark_waiting in dq_machine_slots.sh). Returns a function that removes the marker. */
+/** While a run waits in a queue it holds FOCUSED_WORLD_REGISTRY/.waiting.<pid>.<n>: tools/run_guard.js does not count that time against the
+ * run's wall-clock cap (same rule as _slots_mark_waiting in machine_slots.sh). Returns a function that removes the marker. */
 let waitSeq = 0;
 function markWaiting(): () => void {
-  const dir = process.env.DQ_WORLD_REGISTRY;
+  const dir = process.env.FOCUSED_WORLD_REGISTRY;
   if (!dir) return () => {};
   const f = path.join(dir, `.waiting.${process.pid}.${++waitSeq}`);
   try {
@@ -297,16 +297,16 @@ export function slotOrder(usable: number, order?: (usable: number) => number[]):
   return [...picked, ...all.filter((i) => !picked.includes(i))];
 }
 
-/** A parent that took the slots for its worlds as a group sets DQ_SLOTS_PREHELD=<class,...>: those worlds do not queue again. */
+/** A parent that took the slots for its worlds as a group sets SLOTS_PREHELD=<class,...>: those worlds do not queue again. */
 function preheld(cls: SlotClass): boolean {
-  return (process.env.DQ_SLOTS_PREHELD ?? '').split(',').includes(cls);
+  return (process.env.SLOTS_PREHELD ?? '').split(',').includes(cls);
 }
 
-/** The suite cap (same rule as slots_suite_cap() in dq_machine_slots.sh): the most test worlds a priority-1 group may take.
- * DQ_SLOTS_SUITE_MAX_WORLDS=N caps at N (0 = off); unset means 1 while another run is queued for the class, else no cap. New acquisitions only. */
+/** The suite cap (same rule as slots_suite_cap() in machine_slots.sh): the most test worlds a priority-1 group may take.
+ * SLOTS_SUITE_MAX_WORLDS=N caps at N (0 = off); unset means 1 while another run is queued for the class, else no cap. New acquisitions only. */
 export function suiteCap(cls: SlotClass, prio: number): number | null {
   if (cls !== 'test_world' || prio === 0) return null;
-  const raw = process.env.DQ_SLOTS_SUITE_MAX_WORLDS;
+  const raw = process.env.SLOTS_SUITE_MAX_WORLDS;
   if (raw !== undefined && /^\d+$/.test(raw)) return Number(raw) >= 1 ? Number(raw) : null;
   try {
     const dir = path.join(slotsDir(), cls, 'queue');
@@ -375,9 +375,9 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
     } catch {
       // queue vanished: recreated below
     }
-    // Small requests are not starved (dq_machine_slots.sh _slots_single_may_go): a single slot may pass groups still within their
+    // Small requests are not starved (machine_slots.sh _slots_single_may_go): a single slot may pass groups still within their
     // patience; a group takes slots only when it can take them all at once, or, past its patience, whatever is free.
-    const patience = Number(process.env.DQ_SLOTS_GROUP_PATIENCE_SEC ?? 120);
+    const patience = Number(process.env.SLOTS_GROUP_PATIENCE_SEC ?? 120);
     const nowS = Math.floor(Date.now() / 1000);
     let mayGo = order[0] === name;
     if (!mayGo && want === 1) {
@@ -495,7 +495,7 @@ export async function withSlot<T>(cls: SlotClass, label: string, fn: () => Promi
   }
 }
 
-/** For the tests and `bun tools/build/lib/machine_slots.ts`: the same table `dq_machine_slots.sh status` prints. */
+/** For the tests and `bun tools/build/lib/machine_slots.ts`: the same table `machine_slots.sh status` prints. */
 export function slotsStatus(classes: string[] = ['dm_compile', 'test_world', 'cargo']): string {
   const now = Math.floor(Date.now() / 1000);
   const lines: string[] = [];
@@ -519,7 +519,7 @@ export function slotsStatus(classes: string[] = ['dm_compile', 'test_world', 'ca
   return lines.join('\n');
 }
 
-/** `git rev-parse --show-toplevel` of a directory, for callers that do not run under build.sh (DQ_BUILD_ROOT). */
+/** `git rev-parse --show-toplevel` of a directory, for callers that do not run under build.sh (CHECKOUT_BUILD_ROOT). */
 export function toplevelOf(cwd: string): string {
   const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, cwd, encoding: 'utf-8' });
   return r.status === 0 ? r.stdout.trim() : cwd;

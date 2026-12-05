@@ -28,7 +28,7 @@
 		totalvol += volume
 		if(totalvol >= 1)
 			for(var/obj/item/organ/external/O in H.damaged_limbs())
-				if(dq_reagent_knit_fracture(O, TREAT_BONE_REPAIR)) // knits what it finds: an unset fracture heals crooked (malunion)
+				if(reagent_knit_fracture(O, TREAT_BONE_REPAIR)) // knits what it finds: an unset fracture heals crooked (malunion)
 					H.custom_pain(span_danger(span_normal(span_bold("You feel a terrible agony tear through your [O.name]!"))),60,TRUE)
 					H.status_adjust(STAT_WEAKENED, 10)		//Bones being regrown will knock you over
 					H.injure(INJURY_PAIN, 60, O.organ_tag, source = src)

@@ -402,7 +402,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> (Option<DepsAnalysis>, Vec
 
 fn compute_into(tree: &crate::tree::Tree, closed: bool, walks: &mut Vec<String>) -> Option<DepsAnalysis> {
     let started = std::time::Instant::now();
-    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
+    let trace = hostio::var("ANALYZE_TRACE").is_ok();
     // The presentation reactions' reads come from the text alone: found while the model loads.
     let (reaction_pairs, sem) = std::thread::scope(|s| {
         let pairs = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || reaction_pairs(tree)).expect("spawn");
@@ -775,10 +775,10 @@ impl Generator for Deps {
         let _ = cx.sem();
         let an = analyzed(cx.tree);
         let Some(an) = an.as_ref().as_ref() else {
-            out.diag("deepquarry.dme", 1, "the semantic model could not be built; stat and draw dependencies cannot be generated");
+            out.diag("fluffstation.dme", 1, "the semantic model could not be built; stat and draw dependencies cannot be generated");
             return;
         };
-        if dq_hostio::var("DQ_AUTO_REPORT").is_ok() {
+        if hostio::var("AUTO_REPORT").is_ok() {
             let mut hist: BTreeMap<&str, usize> = BTreeMap::new();
             for u in an.consumers.values().flatten() {
                 *hist.entry(u.what.as_str()).or_default() += 1;

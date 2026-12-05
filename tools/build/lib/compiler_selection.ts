@@ -22,11 +22,11 @@ type CompilerMode = 'byond' | 'native' | 'shadow';
 const structuralCategories = ['type_set', 'type_headers', 'variable_defaults', 'procedure_table', 'procedure_flags', 'globals', 'strings_by_use', 'bytecode', 'other'];
 export type ShadowAdmission = { status: 'parity' | 'invalid_report' | 'incomplete' | 'differences'; reason: string };
 /** Issued configuration prerequisites do not authenticate compilation inputs. */
-/** Compile workers per native request: DMB_WORKERS, else DQ_NATIVE_WORKERS, else 4 (a gentle default; the daemon admits up to 8). */
+/** Compile workers per native request: DMB_WORKERS, else NATIVE_WORKERS, else 4 (a gentle default; the daemon admits up to 8). */
 export function nativeWorkers(): string {
-  const workers = process.env.DMB_WORKERS ?? process.env.DQ_NATIVE_WORKERS ?? '4';
+  const workers = process.env.DMB_WORKERS ?? process.env.NATIVE_WORKERS ?? '4';
   if (!/^[1-9][0-9]*$/.test(workers) || !Number.isSafeInteger(Number(workers))) {
-    throw new Error('DMB_WORKERS (or DQ_NATIVE_WORKERS) must be a positive integer.');
+    throw new Error('DMB_WORKERS (or NATIVE_WORKERS) must be a positive integer.');
   }
   return workers;
 }
@@ -77,61 +77,61 @@ function cargoAvailable(): boolean {
   return false;
 }
 /**
- * DQ_COMPILER selects the backend: `native` (default; tools/dmb), `dreammaker` (alias `byond`) or `shadow`.
- * Unset means native when a dmbc binary exists or cargo can build one; otherwise it fails (no silent DreamMaker fallback; set DQ_COMPILER=dreammaker explicitly).
+ * DM_COMPILER selects the backend: `native` (default; tools/dmb), `dreammaker` (alias `byond`) or `shadow`.
+ * Unset means native when a dmbc binary exists or cargo can build one; otherwise it fails (no silent DreamMaker fallback; set DM_COMPILER=dreammaker explicitly).
  * CI pins `dreammaker` for the production compile check.
  */
 export function compilerMode(): CompilerMode {
-  const mode = process.env.DQ_COMPILER;
+  const mode = process.env.DM_COMPILER;
   if (mode === undefined || mode === '') {
-    if (process.env.DQ_NATIVE_COMPILER || nativeCompilerPath() || cargoAvailable()) return 'native';
-    throw new Error('DQ_COMPILER is unset and no native compiler is available (no dmbc binary, DQ_NATIVE_COMPILER or cargo). Install cargo or run `build.sh dmbc`; set DQ_COMPILER=dreammaker to use DreamMaker explicitly.');
+    if (process.env.NATIVE_COMPILER || nativeCompilerPath() || cargoAvailable()) return 'native';
+    throw new Error('DM_COMPILER is unset and no native compiler is available (no dmbc binary, NATIVE_COMPILER or cargo). Install cargo or run `build.sh dmbc`; set DM_COMPILER=dreammaker to use DreamMaker explicitly.');
   }
   if (mode === 'dreammaker') return 'byond';
   if (mode !== 'byond' && mode !== 'native' && mode !== 'shadow') {
-    throw new Error(`Unknown DQ_COMPILER=${mode}; expected native, dreammaker (alias byond) or shadow.`);
+    throw new Error(`Unknown DM_COMPILER=${mode}; expected native, dreammaker (alias byond) or shadow.`);
   }
   return mode;
 }
 /** Checkout root the default native paths resolve against. */
 function nativeRoot(): string {
-  return path.resolve(process.env.DQ_BUILD_ROOT ?? process.cwd());
+  return path.resolve(process.env.CHECKOUT_BUILD_ROOT ?? process.cwd());
 }
 /**
- * DQ_NATIVE_COMPILER, else DQ_DMBC_BIN, else the machine-wide shared build (`build.sh dmbc`, lib/dmbc_cache.ts). Never a
+ * NATIVE_COMPILER, else DMBC_BIN, else the machine-wide shared build (`build.sh dmbc`, lib/dmbc_cache.ts). Never a
  * per-worktree binary: a different executable is a different compiler identity and would start its own 8 GB daemon.
  */
 export function nativeCompilerPath(): string | undefined {
-  if (process.env.DQ_NATIVE_COMPILER) return process.env.DQ_NATIVE_COMPILER;
+  if (process.env.NATIVE_COMPILER) return process.env.NATIVE_COMPILER;
   const override = dmbcBinOverride();
   if (override) return override;
   const built = sharedDmbcExe('dmbc');
   return fs.existsSync(built) ? built : undefined;
 }
-/** DQ_NATIVE_ENGINE_TEMPLATE, else the committed template fixture. */
+/** NATIVE_ENGINE_TEMPLATE, else the committed template fixture. */
 export function nativeTemplatePath(): string | undefined {
-  if (process.env.DQ_NATIVE_ENGINE_TEMPLATE) return process.env.DQ_NATIVE_ENGINE_TEMPLATE;
+  if (process.env.NATIVE_ENGINE_TEMPLATE) return process.env.NATIVE_ENGINE_TEMPLATE;
   const fixture = path.join(nativeRoot(), 'tools/dmb/fixtures/native_template.bin');
   return fs.existsSync(fixture) ? fixture : undefined;
 }
 /** True when native is selected without an explicit executable: `build.sh dmbc` supplies it. */
 export function nativeDefaultCompiler(): boolean {
-  return compilerMode() === 'native' && !process.env.DQ_NATIVE_COMPILER;
+  return compilerMode() === 'native' && !process.env.NATIVE_COMPILER;
 }
 function nativeNoDaemon(): boolean {
-  const value = process.env.DQ_NATIVE_NO_DAEMON ?? '0';
-  if (value !== '0' && value !== '1') throw new Error('DQ_NATIVE_NO_DAEMON must be 0 or 1.');
+  const value = process.env.NATIVE_NO_DAEMON ?? '0';
+  if (value !== '0' && value !== '1') throw new Error('NATIVE_NO_DAEMON must be 0 or 1.');
   return value === '1';
 }
 /**
- * A native compiler failure fails the build; DreamMaker is not run in its place. Fallback is opt-in: DQ_COMPILER_FALLBACK=1 (or
- * DQ_COMPILER_STRICT=0 explicitly). A silent fallback once hid a native compile failure on master behind a green DreamMaker build.
+ * A native compiler failure fails the build; DreamMaker is not run in its place. Fallback is opt-in: DM_COMPILER_FALLBACK=1 (or
+ * DM_COMPILER_STRICT=0 explicitly). A silent fallback once hid a native compile failure on master behind a green DreamMaker build.
  */
 function nativeStrict(): boolean {
-  const value = process.env.DQ_COMPILER_STRICT;
-  if (value !== undefined && value !== '0' && value !== '1') throw new Error('DQ_COMPILER_STRICT must be 0 or 1.');
-  const fallback = process.env.DQ_COMPILER_FALLBACK ?? '0';
-  if (fallback !== '0' && fallback !== '1') throw new Error('DQ_COMPILER_FALLBACK must be 0 or 1.');
+  const value = process.env.DM_COMPILER_STRICT;
+  if (value !== undefined && value !== '0' && value !== '1') throw new Error('DM_COMPILER_STRICT must be 0 or 1.');
+  const fallback = process.env.DM_COMPILER_FALLBACK ?? '0';
+  if (fallback !== '0' && fallback !== '1') throw new Error('DM_COMPILER_FALLBACK must be 0 or 1.');
   if (value !== undefined) return value === '1';
   return fallback !== '1';
 }
@@ -144,9 +144,9 @@ export function compilerCacheIdentity(): string {
   const hash = createHash('sha256');
   hash.update(mode);
   const resolved: Record<string, string | undefined> = {
-    DQ_NATIVE_COMPILER: nativeCompilerPath(),
-    DQ_NATIVE_ENGINE_TEMPLATE: nativeTemplatePath(),
-    DQ_DMB_INSPECT: process.env.DQ_DMB_INSPECT,
+    NATIVE_COMPILER: nativeCompilerPath(),
+    NATIVE_ENGINE_TEMPLATE: nativeTemplatePath(),
+    DMB_INSPECT: process.env.DMB_INSPECT,
   };
   for (const variable of Object.keys(resolved)) {
     const value = resolved[variable] ?? '';
@@ -159,9 +159,9 @@ export function compilerCacheIdentity(): string {
   }
   hash.update(nativeWorkers());
   // Unset and explicit zero preserve the existing default configuration identity.
-  if (noDaemon) hash.update('DQ_NATIVE_NO_DAEMON=1');
+  if (noDaemon) hash.update('NATIVE_NO_DAEMON=1');
   // A prior automatic BYOND fallback cannot satisfy a native-only request.
-  if (strict) hash.update('DQ_COMPILER_STRICT=1');
+  if (strict) hash.update('DM_COMPILER_STRICT=1');
   return hash.digest('hex');
 }
 function nativeCommand(dme: string, options: DreamMakerOptions, artifacts?: string, invocation?: CompilerInvocation): [string, string[]] {
@@ -178,7 +178,7 @@ function nativeCommand(dme: string, options: DreamMakerOptions, artifacts?: stri
   // no template and no bootstrap flag: nothing ties a compiler version to a tree's copy of the file, and one latest compiler
   // serves every checkout. (Analysis commands still take an explicit --engine-template.)
   if (!configuredExecutable) {
-    throw new Error('Native compiler requires DQ_NATIVE_COMPILER, or the shared build (E:/dq-cache/dmb-bin, DQ_DMBC_BIN overrides; run `tools/build/build.sh dmbc`).');
+    throw new Error('Native compiler requires NATIVE_COMPILER, or the shared build (E:/fluff-cache/dmb-bin, DMBC_BIN overrides; run `tools/build/build.sh dmbc`).');
   }
   // Resolve path-bearing configuration in the caller's cwd, before the child
   // switches to its captured namespace. PATH commands stay explicitly unobserved.
@@ -216,7 +216,7 @@ async function nativeCompile(dme: string, options: DreamMakerOptions, execute: C
   const owned = createNativeRequestDirectory('compile-result');
   const receipt = path.join(owned, 'result.json');
   args.push('--compile-result-file', receipt);
-  if (!artifacts && process.env.DQ_NATIVE_OUTPUT_STORE) args.push('--output-store', path.resolve(process.env.DQ_NATIVE_OUTPUT_STORE));
+  if (!artifacts && process.env.NATIVE_OUTPUT_STORE) args.push('--output-store', path.resolve(process.env.NATIVE_OUTPUT_STORE));
   // One daemon per compiler version (DMB_DAEMON_NAMESPACE isolates a caller; a development build gets a private namespace from dmbc itself).
   const scope = nativeNoDaemon() ? undefined : enterDaemonScope(nativeRoot(), executable);
   try {
@@ -292,7 +292,7 @@ export async function selectedCompiler(dme: string, options: DreamMakerOptions, 
     // their original error/status and never invoke another compiler.
     if (result.code !== 70 || result.signal) throw new Juke.ExitCode(result.code || 1, result.signal ?? null);
     if (strict) {
-      Juke.logger.warn('Native compiler exited 70; DreamMaker fallback disabled by DQ_COMPILER_STRICT=1. Diagnostics are above.');
+      Juke.logger.warn('Native compiler exited 70; DreamMaker fallback disabled by DM_COMPILER_STRICT=1. Diagnostics are above.');
       throw new Juke.ExitCode(70, result.signal ?? null);
     }
     Juke.logger.warn('Native fallback to DreamMaker: native compiler exited 70; diagnostics are above.');
@@ -302,7 +302,7 @@ export async function selectedCompiler(dme: string, options: DreamMakerOptions, 
   // Validate native option admission before any BYOND version/preparation child.
   nativeCommand(dme, options, undefined, invocation);
   const preparedByond = prepareByond ? await prepareByond() : undefined;
-  const root = path.resolve(process.env.DQ_SHADOW_ROOT ?? 'E:/dq-cache/dmb-shadow');
+  const root = path.resolve(process.env.SHADOW_ROOT ?? 'E:/fluff-cache/dmb-shadow');
   fs.mkdirSync(root, { recursive: true });
   const artifacts = fs.mkdtempSync(path.join(root, 'shadow-'));
   const stem = path.basename(outputProject).replace(/\.dme$/i, '');
@@ -346,8 +346,8 @@ export async function selectedCompiler(dme: string, options: DreamMakerOptions, 
     }
     const byondOutput = captureShadowOutputPair(path.resolve(outputProject), artifacts);
     fs.writeFileSync(path.join(artifacts, 'byond-output-capture.json'), JSON.stringify(byondOutput.proof, null, 2));
-    const inspector = process.env.DQ_DMB_INSPECT;
-    if (!inspector) throw new Error('Shadow mode requires DQ_DMB_INSPECT for named per-procedure comparison.');
+    const inspector = process.env.DMB_INSPECT;
+    if (!inspector) throw new Error('Shadow mode requires DMB_INSPECT for named per-procedure comparison.');
     return await withCompiledOutput(native.output!, execute, async acquiredDmb => {
       const acquiredRsc = acquiredDmb.replace(/\.dmb$/i, '.rsc');
       const report = path.join(artifacts, 'structural-diff.json');

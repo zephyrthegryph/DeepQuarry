@@ -19,35 +19,35 @@
 /// Scalar metrics include environmental values that can be authored outside a
 /// setter. Comparing this small fixed signature is cheaper and safer than
 /// walking every condition/cause when nothing changed.
-/mob/living/carbon/human/proc/dq_refresh_metric_dirty_state()
+/mob/living/carbon/human/proc/refresh_metric_dirty_state()
 	var/current_neural = injury_load(INJURY_CATEGORY_NEURAL)
-	if(current_neural == STATE_GET(src, dq_vitals, dq_last_neural_load) && radiation == STATE_GET(src, dq_vitals, dq_last_radiation) && body_temperature() == STATE_GET(src, dq_vitals, dq_last_bodytemperature))
+	if(current_neural == STATE_GET(src, vitals_slot, last_neural_load) && radiation == STATE_GET(src, vitals_slot, last_radiation) && body_temperature() == STATE_GET(src, vitals_slot, last_bodytemperature))
 		return
-	STATE_SET(src, dq_vitals, dq_last_neural_load, current_neural)
-	STATE_SET(src, dq_vitals, dq_last_radiation, radiation)
-	STATE_SET(src, dq_vitals, dq_last_bodytemperature, body_temperature())
+	STATE_SET(src, vitals_slot, last_neural_load, current_neural)
+	STATE_SET(src, vitals_slot, last_radiation, radiation)
+	STATE_SET(src, vitals_slot, last_bodytemperature, body_temperature())
 	body?.invalidate(BODY_DIRTY_METRICS)
 
 /// Run the trigger domains the body has invalidated since last time.
-/mob/living/carbon/human/proc/dq_process_dirty_medical_conditions()
+/mob/living/carbon/human/proc/process_dirty_medical_conditions()
 	if(!body)
 		return
-	dq_refresh_metric_dirty_state()
+	refresh_metric_dirty_state()
 	var/dirty = body.dirty & BODY_DIRTY_CONDITIONS
 	body.dirty &= ~BODY_DIRTY_CONDITIONS
 	if(dirty & BODY_DIRTY_ORGANS)
-		dq_check_emergent_conditions()
+		check_emergent_conditions()
 	if(dirty & BODY_DIRTY_METRICS)
-		dq_check_metric_conditions()
+		check_metric_conditions()
 	if(dirty & BODY_DIRTY_CHEMS)
-		dq_check_chem_conditions()
+		check_chem_conditions()
 		reconcile_medical_side_effects()
 
-/mob/living/carbon/human/proc/dq_check_emergent_conditions()
+/mob/living/carbon/human/proc/check_emergent_conditions()
 	if(is_dead())
 		return
 	for(var/datum/affliction_trigger/organ_integrity/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/organ_integrity"))
-		var/obj/item/organ/O = _dq_resolve_organ_on(src, c.organ)
+		var/obj/item/organ/O = _resolve_organ_on(src, c.organ)
 		if(!O || !O.max_damage)
 			continue
 		var/dmg_pct
@@ -56,7 +56,7 @@
 			dmg_pct = ((E.get_trauma() + E.get_burn()) / O.max_damage) * 100
 		else
 			dmg_pct = (O.damage / O.max_damage) * 100
-		_dq_apply_outcomes(O, c.produces, dmg_pct, c.threshold_pct)
+		_apply_outcomes(O, c.produces, dmg_pct, c.threshold_pct)
 
 
 /// Apply a list of /datum/affliction_trigger_outcome to the host organ, given
@@ -74,7 +74,7 @@
 /// threshold is met, set its severity continuously based on how far
 /// past the lowest-threshold outcome we are, and cure when no outcome
 /// is met.
-/mob/living/carbon/human/proc/_dq_apply_outcomes(obj/item/organ/host, list/produces, metric, default_threshold)
+/mob/living/carbon/human/proc/_apply_outcomes(obj/item/organ/host, list/produces, metric, default_threshold)
 	if(!body)
 		return
 	// Bucket outcomes by condition_type so staged conditions can pick
@@ -131,12 +131,12 @@
 /// host organ. Same continuous-severity pattern as organ_damage causes:
 /// at threshold severity is 0, at the cause's `metric_max` (or a
 /// per-cause default) severity is 100.
-/mob/living/carbon/human/proc/dq_check_metric_conditions()
+/mob/living/carbon/human/proc/check_metric_conditions()
 	if(is_dead())
 		return
 	for(var/datum/affliction_trigger/metric/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/metric"))
-		var/value = dq_get_metric(c.metric)
-		var/obj/item/organ/host = _dq_resolve_organ_on(src, c.host_organ)
+		var/value = get_metric(c.metric)
+		var/obj/item/organ/host = _resolve_organ_on(src, c.host_organ)
 		if(!host)
 			continue
 		// For `<=` causes (cold exposure) we flip the metric so the
@@ -144,7 +144,7 @@
 		// internally. The thresholds in the cause are authored in the
 		// flipped frame already (e.g. temp_below threshold = 20K below
 		// normal).
-		_dq_apply_outcomes(host, c.produces, value, 0)
+		_apply_outcomes(host, c.produces, value, 0)
 
 
 /// Chem-presence conditions: walk every condition subtype that
@@ -166,7 +166,7 @@
 /// Lives on the condition itself rather than in a wrapping cause datum
 /// — the encyclopedia links these conditions directly to their causing
 /// reagents.
-/mob/living/carbon/human/proc/dq_check_chem_conditions()
+/mob/living/carbon/human/proc/check_chem_conditions()
 	if(is_dead() || !body)
 		return
 	var/static/list/chem_caused_types
@@ -175,25 +175,25 @@
 		for(var/T in subtypesof(/datum/affliction))
 			if(ispath(T, /datum/affliction/contagion)) // never chem-caused; engineered strains build on construction
 				continue
-			var/datum/affliction/proto = dq_proto(T)
+			var/datum/affliction/proto = proto_of(T)
 			if(length(proto.caused_by_chems))
 				chem_caused_types += T
 
 	for(var/T as anything in chem_caused_types)
-		var/datum/affliction/proto = dq_proto(T)
+		var/datum/affliction/proto = proto_of(T)
 		var/list/chems = proto.caused_by_chems
 		if(!length(chems))
 			continue
 
-		var/obj/item/organ/host = _dq_resolve_organ_on(src, proto.caused_by_chems_organ)
+		var/obj/item/organ/host = _resolve_organ_on(src, proto.caused_by_chems_organ)
 		if(!host)
 			continue
 		var/datum/affliction/existing = body.find_affliction(T, host)
 
 		if(proto.chem_scaling)
-			_dq_apply_scaling_chem_condition(host, existing, T, proto, chems)
+			_apply_scaling_chem_condition(host, existing, T, proto, chems)
 		else
-			_dq_apply_binary_chem_condition(host, existing, T, chems)
+			_apply_binary_chem_condition(host, existing, T, chems)
 
 	// External-cure effects: OD conditions (typically) drain the
 	// severity of OTHER conditions on the patient. Lives in this
@@ -226,10 +226,10 @@
 /// Binary (presence-gated) chem condition: spawn at severity 50 when
 /// every named reagent is over its threshold, clear instantly when any
 /// drops below.
-/mob/living/carbon/human/proc/_dq_apply_binary_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, list/chems)
+/mob/living/carbon/human/proc/_apply_binary_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, list/chems)
 	var/all_present = TRUE
 	for(var/reagent_id in chems)
-		var/vol = _dq_chem_volume(src, reagent_id)
+		var/vol = _chem_volume(src, reagent_id)
 		if(!vol || vol < chems[reagent_id])
 			all_present = FALSE
 			break
@@ -249,10 +249,10 @@
 /// drive climb from the SMALLEST over-amount across the gate (any chem
 /// at or below threshold halts the climb), and decay from the same
 /// gate failure. That matches the intuitive "interaction OD" pattern.
-/mob/living/carbon/human/proc/_dq_apply_scaling_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, datum/affliction/proto, list/chems)
+/mob/living/carbon/human/proc/_apply_scaling_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, datum/affliction/proto, list/chems)
 	var/min_over_amount = INFINITY
 	for(var/reagent_id in chems)
-		var/vol = _dq_chem_volume(src, reagent_id)
+		var/vol = _chem_volume(src, reagent_id)
 		var/over = vol - chems[reagent_id]
 		if(over < min_over_amount)
 			min_over_amount = over
@@ -264,7 +264,7 @@
 			if(!existing)
 				return
 		existing.adjust_severity(proto.chem_climb_per_unit * min_over_amount)
-		_dq_apply_od_stage(existing)
+		_apply_od_stage(existing)
 		return
 
 	// Under (or exactly at) threshold: existing condition decays.
@@ -275,7 +275,7 @@
 	if(existing.severity <= 0)
 		existing.cure()
 		return
-	_dq_apply_od_stage(existing)
+	_apply_od_stage(existing)
 
 
 /// Pick the OD stage from severity and apply it via the condition's
@@ -286,7 +286,7 @@
 ///
 /// Each OD condition declares its own `affliction_stages` table with stage-specific
 /// effect data; the dispatcher only owns the severity→stage_id mapping.
-/proc/_dq_apply_od_stage(datum/affliction/existing)
+/proc/_apply_od_stage(datum/affliction/existing)
 	var/new_stage
 	if(existing.severity >= 90)
 		new_stage = "Critical"
@@ -306,10 +306,10 @@
 
 
 /// The patient's normal core temperature (species), BODYTEMP_NORMAL when unknown.
-/mob/living/carbon/human/proc/dq_normal_body_temperature()
+/mob/living/carbon/human/proc/normal_body_temperature()
 	return species?.body_temperature || BODYTEMP_NORMAL
 
-/mob/living/carbon/human/proc/dq_get_metric(metric_name)
+/mob/living/carbon/human/proc/get_metric(metric_name)
 	switch(metric_name)
 		if("radiation")
 			return radiation
@@ -319,16 +319,16 @@
 			return max(radiation, accumulated_rads() / 2) // an accumulated dose of 100 (2 Gy) reads as a mild dose of 50
 		if("temp_above")
 			// Kelvin above the species' normal body temperature.
-			return max(0, body_temperature() - dq_normal_body_temperature())
+			return max(0, body_temperature() - normal_body_temperature())
 		if("temp_below")
 			// Kelvin below the species' normal body temperature.
-			return max(0, dq_normal_body_temperature() - body_temperature())
+			return max(0, normal_body_temperature() - body_temperature())
 	return 0
 
 
 /// Ischemic damage: a sustained oxygen debt damages organs beyond just
 /// the brain. The physiology already kills the brain past
-/// DQ_HYPOXIA_BRAIN_DAMAGE debt; we extend that to liver / kidneys /
+/// HYPOXIA_BRAIN_DAMAGE debt; we extend that to liver / kidneys /
 /// heart so prolonged shock causes the secondary-failure modes real
 /// medicine cares about (acute kidney injury, shock liver, cardiogenic
 /// shock from poor coronary perfusion).
@@ -336,16 +336,16 @@
 /// Threshold is hypoxia severity 30 (the old "oxyloss >= 30% of max health"
 /// gate), full rate at 60. Rates are deliberately slow: organs accumulate
 /// damage only over minutes of unresolved hypoxia, not seconds.
-#define DQ_ISCHEMIA_HYPOXIA_THRESHOLD MEDICAL_STAGE_ISCHEMIA_DEBT
-/mob/living/carbon/human/proc/dq_check_ischemic_damage()
+#define ISCHEMIA_HYPOXIA_THRESHOLD MEDICAL_STAGE_ISCHEMIA_DEBT
+/mob/living/carbon/human/proc/check_ischemic_damage()
 	if(is_dead())
 		return
 	var/hypoxia = oxygen_debt()
-	if(hypoxia < DQ_ISCHEMIA_HYPOXIA_THRESHOLD)
+	if(hypoxia < ISCHEMIA_HYPOXIA_THRESHOLD)
 		return
 	// Damage scales with how far past threshold we are: at threshold,
 	// minimum rate; at 2× threshold, maximum rate.
-	var/scale = clamp((hypoxia - DQ_ISCHEMIA_HYPOXIA_THRESHOLD) / DQ_ISCHEMIA_HYPOXIA_THRESHOLD, 0, 1)
+	var/scale = clamp((hypoxia - ISCHEMIA_HYPOXIA_THRESHOLD) / ISCHEMIA_HYPOXIA_THRESHOLD, 0, 1)
 	// Per-tick damage to non-brain organs from sustained hypoxia. The brain
 	// still takes the heaviest hit (the physiology's debt consequences). These are lower. Rates reflect each organ's
 	// real-medicine ischemic sensitivity:
@@ -369,7 +369,7 @@
 	// Gut ischemia: damaged intestine risks bacterial translocation.
 	// Rather than damage the intestine outward, we raise its germ_level
 	// — which feeds the existing wound_infection bridge already in
-	// /obj/item/organ/process() via dq_bridge_germ_to_condition(). This
+	// /obj/item/organ/process() via bridge_germ_to_condition(). This
 	// is the path real medicine warns about: prolonged shock → gut
 	// translocation → systemic infection.
 	if(scale > 0)
@@ -380,7 +380,7 @@
 
 /// Resolve an organ tag to the right organ on a human. Tries external
 /// (BP_*) first, then internal (O_*).
-/proc/_dq_resolve_organ_on(mob/living/carbon/human/H, tag)
+/proc/_resolve_organ_on(mob/living/carbon/human/H, tag)
 	if(!H)
 		return null
 	var/obj/item/organ/O = H.get_organ(tag)

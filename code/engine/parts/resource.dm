@@ -171,5 +171,5 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /proc/slot_precheck(atom/holder, slot_id, atom/movable/thing, mob/actor)
 	if(!holder || QDELETED(holder))
 		return /datum/msg/op/target_gone
-	var/why = dq_ledger_refusal(thing, holder, slot_id, actor, FALSE)
+	var/why = ledger_refusal(thing, holder, slot_id, actor, FALSE)
 	return why

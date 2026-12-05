@@ -11,7 +11,7 @@ bun tools/tgui_preview/render.ts Ntos --reuse             # every window whose n
 bun tools/tgui_preview/render.ts                          # every fixture (~600 shots, about a minute)
 ```
 
-Output: `E:/dq-cache/tgui-preview/runs/latest/` (`--label x` writes `runs/x`, `--out` anywhere): one PNG per shot
+Output: `E:/fluff-cache/tgui-preview/runs/latest/` (`--label x` writes `runs/x`, `--out` anywhere): one PNG per shot
 (`<Window>[.<variant>][@narrow].png`), `report.json`, and `index.html`, the contact sheet (problems first, a filter box, a
 "problems only" toggle). Open the PNGs directly (an agent can Read them) or the sheet in a browser.
 
@@ -20,7 +20,7 @@ every window in one theme (`console` is the default dark look; `ntos`, `paper`, 
 rebuild (about 40 s; rebuild after editing TSX/SCSS).
 
 Each shot is checked for: a JS exception or console error, a blank render (one colour over 99% of the shot, or no text), a
-window that has no export, horizontal page overflow, elements running off the right edge (`off-right:N(innermost offenders)`; a LabeledList's designed 1em overhang is not counted), a titled section with nothing in it and no word saying so (`empty-section:N(titles)`, use `EmptyState`), and content a section scrolls sideways (`h-scroll`, the narrow fallback of `styles/dq/narrow.scss`; reported, not a failure).
+window that has no export, horizontal page overflow, elements running off the right edge (`off-right:N(innermost offenders)`; a LabeledList's designed 1em overhang is not counted), a titled section with nothing in it and no word saying so (`empty-section:N(titles)`, use `EmptyState`), and content a section scrolls sideways (`h-scroll`, the narrow fallback of `styles/kit/narrow.scss`; reported, not a failure).
 Exit status is 1 on exceptions, blank renders, missing exports or overflow.
 
 ## Window fit
@@ -73,8 +73,8 @@ always sends `large_buttons` and `swapped_buttons` true.
 ## Regression mode
 
 ```sh
-bun tools/tgui_preview/render.ts --save-baseline E:/dq-cache/tgui-preview/baseline      # once, on master
-bun tools/tgui_preview/render.ts --reuse --baseline E:/dq-cache/tgui-preview/baseline  # after a change
+bun tools/tgui_preview/render.ts --save-baseline E:/fluff-cache/tgui-preview/baseline      # once, on master
+bun tools/tgui_preview/render.ts --reuse --baseline E:/fluff-cache/tgui-preview/baseline  # after a change
 ```
 
 A shot whose share of differing pixels (any channel off by more than 16/255) exceeds `--threshold` (default 0.005, 0.5%) is
@@ -86,7 +86,7 @@ GIF frame period is longer than the 0.5 s gap), so the default sits above that.
 ## Reviewing many windows
 
 ```sh
-bun tools/tgui_preview/montage.ts E:/dq-cache/tgui-preview/runs/latest --per 12 --scale 0.5    # grids of 12 shots, NN.png + NN.txt
+bun tools/tgui_preview/montage.ts E:/fluff-cache/tgui-preview/runs/latest --per 12 --scale 0.5    # grids of 12 shots, NN.png + NN.txt
 bun tools/tgui_preview/compare.ts <beforeRun> <afterRun>                                       # before/after sheet of what changed
 ```
 
@@ -101,7 +101,7 @@ The preview picks a window's data, first found:
 
 1. `tgui/packages/tgui/interfaces/__fixtures__/windows/<Window>.json`: hand-written, every ui_shape key set (renderAll.test checks it).
 2. `__fixtures__/captured/<Window>.json`: real data captured from the game by the census (below).
-3. `__fixtures__/ui_data.json`: the unit-test capture (`/datum/unit_test/dq_tgui_ui_data_fixtures`).
+3. `__fixtures__/ui_data.json`: the unit-test capture (`/datum/unit_test/tgui_ui_data_fixtures`).
 
 **Presets** (variants per window) are `__fixtures__/windows/<Window>.<variant>.json` (`Vending.empty.json`, `ChemMaster.full.json`,
 `Fax.error.json`): only the keys that differ, laid over the base data. The renderer shoots each as `<Window>.<variant>.png`;
@@ -124,7 +124,7 @@ SchedulerProfiler, ControllerOverview) still change, since their numbers are the
 ## Sprites
 
 The census also generates every spritesheet (legacy and iconforge batched). capture.ts copies the CSS and PNGs into
-`E:/dq-cache/tgui-sprites/current` (its own cache table, so evicting render runs never takes it) with their URLs pointed at the copies and writes `sprites/index.json`; the preview page loads
+`E:/fluff-cache/tgui-sprites/current` (its own cache table, so evicting render runs never takes it) with their URLs pointed at the copies and writes `sprites/index.json`; the preview page loads
 every sheet's CSS and maps `resolveAsset()` names to the copies, so `classes(['vending32x32', ...])` and asset images show the real
 sprites. `DmIcon` needs no capture: the preview's `Byond.iconRefMap` maps every `.dmi` path to `dmi/<path>`, and the render server
 crops that state/dir/frame out of `icons/gen/<path>` (`tools/tgui_preview/png.ts`). States it cannot find are listed in
@@ -135,4 +135,4 @@ crops that state/dir/frame out of `icons/gen/<path>` (`tools/tgui_preview/png.ts
 - `tgui/packages/tgui/preview/` the page (`index.tsx`), the BYOND stand-in (`byond.ts`), the alignment checks.
 - `tools/tgui_preview/render.ts` the renderer (CDP over one WebSocket, no npm packages), `capture.ts`, `png.ts`, `montage.ts`, `compare.ts`.
 - `tools/tgui_preview/check.ts` the older alignment sweep, `shoot.ts` and `sheet.ts` the older one-process-per-shot shooter.
-- Cache: `E:/dq-cache/tgui-preview` (`[cache.tgui-preview]` in `tools/ci/disk_budget.toml`).
+- Cache: `E:/fluff-cache/tgui-preview` (`[cache.tgui-preview]` in `tools/ci/disk_budget.toml`).

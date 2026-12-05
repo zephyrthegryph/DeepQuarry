@@ -11,16 +11,16 @@ import path from 'node:path';
  *    and CI builds use `release`, so they stay non-incremental by profile as well as by the CI rule below.
  *  - `gate` (analyze_test_cache and other one-shot builds whose output is cached by content): CARGO_INCREMENTAL=0.
  *
- * CI (`CI` set) is always non-incremental. DQ_CARGO_INCREMENTAL=0 forces non-incremental for any run (the opt-out), =1 lets the
+ * CI (`CI` set) is always non-incremental. CARGO_INCREMENTAL_MODE=0 forces non-incremental for any run (the opt-out), =1 lets the
  * profile decide even in CI or a gate. If a build still panics, the build tooling logs it, deletes the target's incremental directories and retries once
  * (cargoWithIceRetry below).
  */
 export type CargoKind = 'lane' | 'gate';
 
 export function cargoIncrementalEnv(env: NodeJS.ProcessEnv = process.env, kind: CargoKind = 'gate'): Record<string, string> {
-  if (env.DQ_CARGO_INCREMENTAL === '0') return { CARGO_INCREMENTAL: '0' };
+  if (env.CARGO_INCREMENTAL_MODE === '0') return { CARGO_INCREMENTAL: '0' };
   // =1 never sets CARGO_INCREMENTAL itself: sccache (the machine's rustc wrapper) refuses to run when the variable is set at all.
-  if (env.DQ_CARGO_INCREMENTAL === '1') return {};
+  if (env.CARGO_INCREMENTAL_MODE === '1') return {};
   if (env.CI || kind === 'gate') return { CARGO_INCREMENTAL: '0' };
   return {};
 }

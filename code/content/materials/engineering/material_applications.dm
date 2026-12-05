@@ -119,7 +119,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 			update_integrity(max_integrity * condition)
 	BOOT_PHASE_END(bp_integrity, "blueprint effects: integrity", src)
 	BOOT_PHASE_BEGIN(bp_behaviors)
-	primary.dq_apply_material_behaviors(src)
+	primary.apply_material_behaviors(src)
 	BOOT_PHASE_END(bp_behaviors, "blueprint effects: material behaviors", src)
 	BOOT_PHASE_BEGIN(bp_profile)
 	// The standard everything is calibrated against: a part of steel gets the baseline its item was authored with.
@@ -231,7 +231,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 				// Glass emitter + glass optics + copper contacts are the ordinary
 				// station-light baseline. Material selection modifies that authored
 				// output; it must not replace it with an arbitrary absolute scale.
-				var/output_factor = clamp((dq_material_luminescence(emitter) * 2 + emitter.conductivity + contacts.conductivity) / 53, 0.35, 2)
+				var/output_factor = clamp((material_luminescence(emitter) * 2 + emitter.conductivity + contacts.conductivity) / 53, 0.35, 2)
 				var/optical_factor = clamp((optics.quality() + optics.toughness * MATERIAL_HP_PER_TOUGHNESS) / 180, 0.5, 1.5)
 				light.brightness_power = max(0.2, light.init_brightness_power * output_factor)
 				light.brightness_range = max(1, round(light.init_brightness_range * optical_factor))

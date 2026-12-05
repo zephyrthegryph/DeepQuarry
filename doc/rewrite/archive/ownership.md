@@ -141,7 +141,7 @@ replaces `user.drop_item(); W.forceMove(src); own_set(src, nameof(src.beaker), W
    why through `refuse()`): the item can leave its current place, asked through
    `place.release_refusal(thing, user)` (a mob: NODROP and `mob_can_unequip()`; any ledger holder,
    storage included: its slot's `removal_refusal()` and the pre-remove event), and it can enter the
-   holder (`dq_ledger_refusal()` on the holder's slot when it has slots: acceptance, capacity, a
+   holder (`ledger_refusal()` on the holder's slot when it has slots: acceptance, capacity, a
    full storage).
 2. **Release**: the current place lets it go through `place.release_to(thing, holder, slot, user)`.
    A mob goes through `remove_from_mob()` (the slot clears, the HUD drops it, the slot redraws,
@@ -410,7 +410,7 @@ A site kept on purpose carries `// ALLOW(ownership): <reason>`.
 | DEF freeze | test builds |
 | undeclared timer slot names | `om_timer_slot_check()` (test builds) |
 | stored timer ids | `check_grep.sh` "stored timer handles" |
-| framework behaviour | `code/modules/unit_tests/dq_ownership_tests.dm` |
+| framework behaviour | `code/modules/unit_tests/ownership_unit_tests.dm` |
 
 ## 9. The refs audit (items 1-13): where each is fixed
 

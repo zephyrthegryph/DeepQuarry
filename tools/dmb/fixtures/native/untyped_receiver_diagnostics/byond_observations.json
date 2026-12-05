@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "receipt": "E:/dq-cache/dmb-untyped-receiver-diagnostics/f5b581d5b9384f319bff46b60a817697/receipt.json",
+  "receipt": "E:/fluff-cache/dmb-untyped-receiver-diagnostics/f5b581d5b9384f319bff46b60a817697/receipt.json",
   "receipt_sha256": "0fac6a3a3bd649152e0e9ee8fb11f69005c4eca4d72a3fa393d4b1efcc8babab",
   "pins": {
     "dm": {

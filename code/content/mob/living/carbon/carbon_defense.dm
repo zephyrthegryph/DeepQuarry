@@ -15,7 +15,7 @@
 	if (I && I.obj_damage_type() == BRUTE && !I.anchored && !is_robot_module(I) && I.embed_chance_now() > 0)
 		var/weapon_sharp = is_sharp(I)
 		var/hit_embed_chance = I.embed_chance_now()
-		if(dq_armor_turns_edge(INJURY_CUT, blocked)) // Armour that turns the edge also keeps the blade from lodging.
+		if(armor_turns_edge(INJURY_CUT, blocked)) // Armour that turns the edge also keeps the blade from lodging.
 			weapon_sharp = FALSE
 			hit_embed_chance = combat_of(I).force/(I.w_class*3)
 		var/damage = effective_force

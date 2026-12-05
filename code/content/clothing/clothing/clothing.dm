@@ -49,7 +49,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	..()
 	if(enables_planes)
 		user.recalculate_vis()
-	if(dq_item_fits_slot_flags(src, slot))
+	if(item_fits_slot_flags(src, slot))
 		for(var/trait in clothing_traits)
 			ADD_CLOTHING_TRAIT(user, trait)
 
@@ -148,7 +148,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 			. |= C.get_heat_protection_flags()
 
 /obj/item/clothing/proc/refit_for_species(target_species)
-	if(!dq_constraint_present(src, CONSTRAINT_FIT))
+	if(!constraint_present(src, CONSTRAINT_FIT))
 		return //this item doesn't restrict who it fits
 
 	switch(target_species)
@@ -203,7 +203,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	return OP_OK
 
 // Attached accessories are part of the garment: deleted with it, not spilled
-// (dq_lifecycle_spill_declared skips owned children held in contents).
+// (lifecycle_spill_declared skips owned children held in contents).
 
 /obj/item/clothing/proc/handle_digitigrade(mob/user)
 	if(ishuman(user))

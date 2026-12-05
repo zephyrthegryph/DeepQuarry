@@ -318,7 +318,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/cell = fit_at(holder, thing, x, y, rot, occupancy(holder, thing))
 	if(!cell || (thing in things_in(holder)))
 		return cell
-	if(slot && dq_ledger_refusal(thing, holder, slot, user))
+	if(slot && ledger_refusal(thing, holder, slot, user))
 		return null
 	return cell
 

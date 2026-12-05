@@ -5,7 +5,7 @@
 // department) owns multiple sub-role trees that all share its pool.
 //
 // Pool size at world init: see GLOB.perk_categories — categories are instantiated then
-// looked up by id by both the validator (`dq_pool_for_category_and_age`) and the React
+// looked up by id by both the validator (`pool_for_category_and_age`) and the React
 // UI (which renders one tab per category).
 
 GLOBAL_LIST_INIT(perk_categories, init_perk_categories())

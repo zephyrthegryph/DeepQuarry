@@ -14,7 +14,7 @@ if (!config.secret) {
   process.exit(1);
 }
 
-const COOKIE = 'dq_viewer';
+const COOKIE = 'viewer';
 /** Links already exchanged for a session: a link works once. */
 const ledger = new LinkLedger();
 

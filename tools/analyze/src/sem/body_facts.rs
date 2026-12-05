@@ -6,7 +6,7 @@
 //! content key it was built from and a digest of the facts of the procs in it. A run scans only the procs of the files whose key changed:
 //! when their facts digest as before (an edit that changes no call, no global write, no written name), the stored index is the index;
 //! otherwise every body is scanned and the index built again. `ctx` names anything else the facts depend on (the global var names, for the
-//! global index); `DQ_BODY_FACTS=off` scans every time.
+//! global index); `BODY_FACTS=off` scans every time.
 
 use std::collections::HashMap;
 
@@ -41,10 +41,10 @@ where
     I: Serialize + DeserializeOwned,
 {
     let dir = crate::incr::dir();
-    if !sem.cacheable() || dir.is_none() || matches!(dq_hostio::var("DQ_BODY_FACTS").as_deref(), Ok("off")) {
+    if !sem.cacheable() || dir.is_none() || matches!(hostio::var("BODY_FACTS").as_deref(), Ok("off")) {
         return build(super::par_map(procs, |p| fact(*p)));
     }
-    let trace = dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some();
+    let trace = hostio::var_os("ANALYZE_TRACE").is_some();
     let path = dir.unwrap().join(format!("body-{}.bin", name));
     let engine = crate::cache::ENGINE_HASH.to_string();
     let stored: Option<Store<I>> = std::fs::read(&path).ok().and_then(|b| crate::incr::de::<Store<I>>(&b).ok()).filter(|s| s.engine == engine && s.ctx == ctx);

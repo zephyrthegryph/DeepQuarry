@@ -2,7 +2,7 @@
 //!
 //! Builds the analysis front end of `dme` cold twice in this process, once with member slots numbered in declaration order and
 //! once with them shuffled (`dm_tree::member_order::shuffle`), and compares what analysis reads from each: the object tree
-//! dq-analyze's model is built from (`analysis_tree::parse_from_front`, with its diagnostics) and DreamChecker's native input
+//! analyze-core's model is built from (`analysis_tree::parse_from_front`, with its diagnostics) and DreamChecker's native input
 //! (`dreamchecker_input::with_input`: types, declarations, values, body indexes and body statements). Every line must be equal;
 //! the first differences are printed. The compile side is checked by compiling with `DMB_MEMBER_SLOT_SHUFFLE=<seed>` and
 //! comparing the output with an ordinary compile.
@@ -47,7 +47,7 @@ fn lines(dme: &Path) -> Result<Lines, String> {
         checker.push(format!("stats {} bodies {} vars {} procs", stats.bodies, stats.vars, stats.procs));
     });
     let parsed = crate::analysis_tree::parse_from_front(front, true);
-    dq_analyze::sem::model_store::ensure_codec();
+    analyze_core::sem::model_store::ensure_codec();
     let mut analysis = Vec::new();
     for ty in parsed.objtree.iter_types() {
         analysis.push(serde_json::to_string(ty.get()).map_err(|e| e.to_string())?);

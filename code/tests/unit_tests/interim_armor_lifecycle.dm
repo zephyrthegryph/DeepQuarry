@@ -5,10 +5,10 @@
 	var/obj/item/material/armor_plating/insert/plate = allocate(/obj/item/material/armor_plating/insert, T, MAT_DURASTEEL)
 	var/obj/item/tool/wirecutters/tool = allocate(/obj/item/tool/wirecutters, T)
 	TEST_ASSERT(user.put_in_active_hand(plate), "the actor holds the original insert")
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
-	TEST_ASSERT(dq_ledger_removal_refusal(plate, user), "ordinary removal actually refuses the original insert")
+	TEST_ASSERT(ledger_removal_refusal(plate, user), "ordinary removal actually refuses the original insert")
 	var/datum/material/material = plate.material
 	var/handle = handle_of(plate)
 	TEST_ASSERT_EQUAL(test_op_handler(plate, "wirecutter_used", user, tool), OP_OK, "cutting the insert succeeds")

@@ -3,7 +3,7 @@
 //! analyze was written as one run per process: its run state lives in statics. A hosted request must start from the state a fresh
 //! process starts from, so every static that a run fills is either a [`RunCell`] or cleared by [`reset_run_state`]. What stays
 //! between requests is only what does not depend on the tree or the run: compiled regex patterns, interned names, the lint
-//! registry. Output and environment are per request through `dq_hostio`.
+//! registry. Output and environment are per request through `hostio`.
 //!
 //! The invariant [`reset_run_state`] relies on: no reference into run state outlives the request. A request runs on its own
 //! threads (`crate::cli::run_hosted`), which have all finished, and the store writer has been joined, before the reset.

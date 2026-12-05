@@ -2,7 +2,7 @@ use crate::initializer_policy;
 use dm_tree::frontend::ColdFrontend;
 use dm_tree::initializers::InitializerPlan;
 
-/// `DQ_DUMP_GLOBAL_ORDER=FILE` writes what ordered the global initializers (`startup_order`):
+/// `DUMP_GLOBAL_ORDER=FILE` writes what ordered the global initializers (`startup_order`):
 ///
 /// * `FILE`: one row per global initializer in the order `<global-init>` runs it. Columns: position, `shared` or `static`,
 ///   owner, procedure (statics), variable, source `file:line`, include occurrence, encounter ordinal, emission ordinal,

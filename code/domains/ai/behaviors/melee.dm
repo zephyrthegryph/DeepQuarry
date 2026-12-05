@@ -7,8 +7,8 @@
 
 /datum/ai_behavior/melee_attack
 	name = "melee attack"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 0
 	max_range = 1
 
@@ -28,20 +28,20 @@
 	if(!owner.checkClickCooldown())
 		return null
 	// Mid-band score; charge_slam/web_spit beat plain melee when in their range.
-	return DQAI_RESULT(40, threat)
+	return AI_RESULT(40, threat)
 
 /datum/ai_behavior/melee_attack/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/simple_mob/SM = brain.get_owner()
 	if(!istype(SM))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// The swing is the mob's own "mob_attacks.melee" op: the same requirements and refusals as any other actor's.
 	if(!brain.perform_attack_op(SM, target, "mob_attacks.melee"))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE  // single-tick action; attack_target handles cooldown
+	return BEHAVIOR_DONE  // single-tick action; attack_target handles cooldown
 
 // --- Charge slam ------------------------------------------------------------
 // Telegraphed mid-range gap-closer. Mob freezes, plays a windup, then dashes
@@ -50,8 +50,8 @@
 /datum/ai_behavior/charge_slam
 	name = "charge slam"
 	desc = "A telegraphed dash that deals heavy damage on impact."
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	min_range = 3
 	max_range = 6
 	cooldown = 12 SECONDS
@@ -71,11 +71,11 @@
 	if(dist < min_range || dist > max_range)
 		return null
 	// Score high — this is the showpiece. Decays slightly with distance.
-	return DQAI_RESULT(80 - dist * 2, threat)
+	return AI_RESULT(80 - dist * 2, threat)
 
 /datum/ai_behavior/charge_slam/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
 	act_message(owner, target, others = span_danger("%U% crouches, focused on %T%!"), \
@@ -83,8 +83,8 @@
 	// The wind-up and the dash are one op of the mob ("mob_attacks.charge", a wait() then the dash): the brain is busy until it ends and
 	// the tactic ends with its outcome (op_wait_ended()); a tactic that is replaced or stopped cancels it.
 	if(!brain.begin_waiting_op("mob_attacks.charge", target))
-		return DQ_BEHAVIOR_FAILED
-	return DQ_BEHAVIOR_CONTINUE
+		return BEHAVIOR_FAILED
+	return BEHAVIOR_CONTINUE
 
 TYPE_TABLE(/datum/ai_behavior/charge_slam, get_player_verb_info, list( \
 		"name" = "Charge Slam", \

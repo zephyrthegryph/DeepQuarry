@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/accessory/tie: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_tie, list(
+GLOBAL_LIST_INIT(variants_tie, list(
 	"black" = list("name" = "black tie", "icon_state" = "blacktie"),
 	"blue_clip" = list("name" = "blue tie with a clip", "icon_state" = "bluecliptie"),
 	"blue_long" = list("name" = "blue long tie", "icon_state" = "bluelongtie"),
@@ -17,7 +17,7 @@ GLOBAL_LIST_INIT(dq_variants_tie, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/tie/proc/variant_table()
-	return GLOB.dq_variants_tie
+	return GLOB.variants_tie
 
 CAPABILITIES(/obj/item/clothing/accessory/tie)
 	variants(nameof(variant), PROC_REF(variant_table))

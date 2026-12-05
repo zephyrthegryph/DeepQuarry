@@ -291,12 +291,12 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 		if(OT.active_hotspot)
 			qdel(OT.active_hotspot)
 		if(OT.turf_air() && !unit_test_block_restore_session_air(OT))
-			OT.turf_air().copy_from(dq_unit_test_block_default_air())
+			OT.turf_air().copy_from(unit_test_block_default_air())
 			OT.air_update_turf(TRUE, FALSE)
 		if(!unit_test_block_restore_session_solid(OT))
 			heat_set_solid(OT, T20C)
 	else if(istype(T, /turf/simulated/wall))
-		// A test isolated a pair of turfs with real walls (dq_atmos_test_isolate_pair
+		// A test isolated a pair of turfs with real walls (atmos_test_isolate_pair
 		// et al) and never got to restore them because it errored out early.
 		T.ChangeTurf(/turf/simulated/floor/tiled/steel)
 
@@ -344,7 +344,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	return TRUE
 
 /// The default air mix a block's open turfs start with -- standard station air.
-/proc/dq_unit_test_block_default_air()
+/proc/unit_test_block_default_air()
 	RETURN_TYPE(/datum/gas_mixture)
 	var/static/datum/gas_mixture/default_air
 	if(!default_air)
@@ -385,20 +385,20 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	return call(condition)(arglist(condition_with || list()))
 
 /// The focused test types: the file named by the test-focus world param
-/// (`dm-test --focus=`, tools/dq_focused_test.sh) when given, otherwise every
+/// (`dm-test --focus=`, tools/focused_test.sh) when given, otherwise every
 /// TEST_FOCUS type compiled in. Null means the full suite.
 /proc/focused_tests()
 	var/list/focused_tests = list()
 	var/focus_file = world.params?["test-focus"]
 	if(focus_file)
-		var/list/names = dq_test_read_name_list("test-focus", focus_file)
+		var/list/names = test_read_name_list("test-focus", focus_file)
 		for(var/path in names)
 			focused_tests += path
 		if(!length(focused_tests))
 			// A focus file that names nothing runnable must not fall back to
 			// the full suite; run one no-op test so the world reports and exits.
 			stack_trace("test-focus file [focus_file] named no known unit test")
-			focused_tests += /datum/unit_test/dq_focus_named_nothing
+			focused_tests += /datum/unit_test/focus_named_nothing
 		return focused_tests
 	for (var/datum/unit_test/unit_test as anything in subtypesof(/datum/unit_test))
 		if (initial(unit_test.focus))
@@ -425,34 +425,34 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	log_test(line)
 
 /// TRUE when this unit-test world runs only TEST_FOCUS tests
-/// (tools/dq_focused_test.sh). Focused runs skip boot and shutdown waits that
+/// (tools/focused_test.sh). Focused runs skip boot and shutdown waits that
 /// only matter for the full suite; see "Focused runs" in doc/testing.md.
 /proc/unit_test_is_focused_run()
 	return !!length(GLOB.focused_tests)
 
-/// TRUE when the only focused test is the boot gate (`dq_focused_test.sh --boot`).
+/// TRUE when the only focused test is the boot gate (`focused_test.sh --boot`).
 /proc/unit_test_is_boot_only_run()
-	return length(GLOB.focused_tests) == 1 && (/datum/unit_test/dq_boot_gate in GLOB.focused_tests)
+	return length(GLOB.focused_tests) == 1 && (/datum/unit_test/boot_gate in GLOB.focused_tests)
 
 // ---- Sharded sweeps (doc/testing.md "Sharded sweeps") ----
 
 /// This world's 0-based shard index and shard count for a sharded dm-test
 /// run. Read once from world params (-params shard-index=K&shard-count=N) by
-/// dq_test_shard_init(), called from world/proc/HandleTestRun(). The default
+/// test_shard_init(), called from world/proc/HandleTestRun(). The default
 /// (count 1, index 0) means "not sharded" -- a plain dm-test or focused run.
-GLOBAL_VAR_INIT(dq_test_shard_index, 0)
-/// See dq_test_shard_index.
-GLOBAL_VAR_INIT(dq_test_shard_count, 1)
+GLOBAL_VAR_INIT(test_shard_index, 0)
+/// See test_shard_index.
+GLOBAL_VAR_INIT(test_shard_count, 1)
 
 /// The sharded runner's assignment of non-sweep test types to shards, as
 /// path -> shard index, or null when this world runs every test (a plain
 /// dm-test/focused run). Read from the file named by the `shard-tests` world
 /// param: one "path<TAB>index" line per test, the same file for every shard.
 /// A test the file doesn't name (new since the durations it was balanced on)
-/// goes to shard dq_test_shard_of_unlisted(), so every test runs in exactly one
+/// goes to shard test_shard_of_unlisted(), so every test runs in exactly one
 /// shard. Sweep-test types (is_sweep_test) run in every shard regardless --
 /// sweep_types() already spreads their cost -- and are never assigned.
-GLOBAL_VAR(dq_test_shard_assignment)
+GLOBAL_VAR(test_shard_assignment)
 
 /// Explicit test selection from `dm-test --domains=`/`--tier=`/`--affected`
 /// (see doc/testing.md "Domains, tiers and --affected"), or null to run
@@ -460,18 +460,18 @@ GLOBAL_VAR(dq_test_shard_assignment)
 /// this applies to sweep tests too: a domain filter can legitimately exclude
 /// a sweep unrelated to the requested domains, so there's no is_sweep_test
 /// bypass here.
-GLOBAL_VAR(dq_test_select_names)
+GLOBAL_VAR(test_select_names)
 
 /// Reads a newline-separated list of test type paths from `file` into an
 /// assoc list (path -> TRUE), for the shard-tests/test-select world params.
 /// Null (not an empty list) if the param was absent; stack_trace()s and
 /// returns null if the file is missing, so a bad path fails loud instead of
 /// silently running every test.
-/proc/dq_test_read_name_list(param_name, file)
+/proc/test_read_name_list(param_name, file)
 	if(isnull(file))
 		return null
 	if(!fexists(file))
-		stack_trace("dq_test_read_name_list: [param_name] file [file] does not exist")
+		stack_trace("test_read_name_list: [param_name] file [file] does not exist")
 		return null
 	var/list/names = list()
 	for(var/line in splittext(file2text(file), "\n"))
@@ -480,7 +480,7 @@ GLOBAL_VAR(dq_test_select_names)
 			continue
 		var/path = text2path(line)
 		if(!path)
-			stack_trace("dq_test_read_name_list: [param_name] file [file] names an unknown type [line]")
+			stack_trace("test_read_name_list: [param_name] file [file] names an unknown type [line]")
 			continue
 		names[path] = TRUE
 	return names
@@ -488,11 +488,11 @@ GLOBAL_VAR(dq_test_select_names)
 /// Reads the shard-tests assignment file ("path<TAB>index" per line) into an
 /// assoc list path -> index. A name the build doesn't have (the durations the
 /// runner balanced on can name a test removed since) is logged and skipped.
-/proc/dq_test_read_shard_assignment(file)
+/proc/test_read_shard_assignment(file)
 	if(isnull(file))
 		return null
 	if(!fexists(file))
-		stack_trace("dq_test_read_shard_assignment: shard-tests file [file] does not exist")
+		stack_trace("test_read_shard_assignment: shard-tests file [file] does not exist")
 		return null
 	var/list/assignment = list()
 	for(var/line in splittext(file2text(file), "\n"))
@@ -501,7 +501,7 @@ GLOBAL_VAR(dq_test_select_names)
 			continue
 		var/list/parts = splittext(line, "\t")
 		var/path = text2path(parts[1])
-		var/index = length(parts) > 1 ? text2num(parts[2]) : GLOB.dq_test_shard_index
+		var/index = length(parts) > 1 ? text2num(parts[2]) : GLOB.test_shard_index
 		if(!path)
 			log_test("Shard assignment names [parts[1]], which this build doesn't have; skipped.")
 			continue
@@ -510,34 +510,34 @@ GLOBAL_VAR(dq_test_select_names)
 
 /// The shard that runs a non-sweep test missing from the assignment: a stable
 /// hash of its path, so every world agrees without seeing the others.
-/proc/dq_test_shard_of_unlisted(test_path)
+/proc/test_shard_of_unlisted(test_path)
 	// A plain rolling hash of the path text (text2num(hex, 16) came back null
 	// here, which sent every unlisted test to shard 0).
 	var/text = "[test_path]"
 	var/hash = 0
 	for(var/i in 1 to length(text))
 		hash = (hash * 31 + text2ascii(text, i)) % 1000003
-	return hash % GLOB.dq_test_shard_count
+	return hash % GLOB.test_shard_count
 
 /// Reads shard-index/shard-count/shard-tests/test-select from world params
 /// into the globals above. Called once, early, from
 /// world/proc/HandleTestRun(). Missing shard-index/shard-count params leave
 /// the "not sharded" default in place; malformed ones fall back to it too
 /// (loud, via stack_trace()) rather than silently running a wrong slice.
-/proc/dq_test_shard_init()
+/proc/test_shard_init()
 	var/count_text = world.params[TEST_SHARD_COUNT_PARAMETER]
 	var/index_text = world.params[TEST_SHARD_INDEX_PARAMETER]
 	if(!isnull(count_text) || !isnull(index_text))
 		var/count = text2num(count_text)
 		var/index = text2num(index_text)
 		if(!count || count < 1 || isnull(index) || index < 0 || index >= count)
-			stack_trace("dq_test_shard_init: ignoring malformed shard params index=[index_text] count=[count_text]")
+			stack_trace("test_shard_init: ignoring malformed shard params index=[index_text] count=[count_text]")
 		else
-			GLOB.dq_test_shard_count = count
-			GLOB.dq_test_shard_index = index
+			GLOB.test_shard_count = count
+			GLOB.test_shard_index = index
 
-	GLOB.dq_test_shard_assignment = dq_test_read_shard_assignment(world.params[TEST_SHARD_TESTS_FILE_PARAMETER])
-	GLOB.dq_test_select_names = dq_test_read_name_list(TEST_SELECT_FILE_PARAMETER, world.params[TEST_SELECT_FILE_PARAMETER])
+	GLOB.test_shard_assignment = test_read_shard_assignment(world.params[TEST_SHARD_TESTS_FILE_PARAMETER])
+	GLOB.test_select_names = test_read_name_list(TEST_SELECT_FILE_PARAMETER, world.params[TEST_SELECT_FILE_PARAMETER])
 
 /datum/unit_test
 	//Bit of metadata for the future maybe
@@ -616,7 +616,7 @@ GLOBAL_VAR(dq_test_select_names)
 /// A stable, deterministic seed for a test's own name: same input, same
 /// output, forever, regardless of process or run order -- unlike rand()'s own
 /// state, which drifts with everything that ran before it.
-/proc/dq_test_seed_for(text)
+/proc/test_seed_for(text)
 	var/hash = 0
 	for(var/i in 1 to length(text))
 		hash = ((hash * 31) + text2ascii(text, i)) & 0x7FFFFFFF
@@ -641,7 +641,7 @@ GLOBAL_VAR(dq_test_select_names)
 		for(var/entry in curated)
 			if(!LAZYACCESS(curated_matched, "[entry]"))
 				Fail("curated entry [entry] was not in the sweep (renamed or removed? update curated_types())", __FILE__, __LINE__)
-	// The old fold of body factors must still give what every mob the test left reads (dq_factor_oracle.dm).
+	// The old fold of body factors must still give what every mob the test left reads (factor_oracle.dm).
 	if(succeeded)
 		factor_oracle_audit(src)
 	// End the test's world in the tick Run() returns. RunUnitTest() only notices run_finished
@@ -675,9 +675,9 @@ GLOBAL_VAR(dq_test_select_names)
 	// different draw between runs -- the "fishing-hat RNG" and unseeded
 	// pick() flakes. Seeding from the type name makes every test's random
 	// sequence reproducible on its own, independent of what ran before it:
-	// re-running just this one test (dq_focused_test.sh) reproduces the exact
+	// re-running just this one test (focused_test.sh) reproduces the exact
 	// same sequence a full-suite failure saw.
-	seed = dq_test_seed_for("[type]")
+	seed = test_seed_for("[type]")
 	rand_seed(seed)
 
 	TEST_ASSERT(isfloorturf(run_loc_floor_bottom_left), "run_loc_floor_bottom_left was not a floor ([run_loc_floor_bottom_left])")
@@ -800,14 +800,14 @@ GLOBAL_VAR(dq_test_select_names)
 /// The most a floor outside the map-machinery rooms may drift while the clock runs and still be put back as ambient, K.
 #define UNIT_TEST_AMBIENT_FLOOR_KELVIN 15
 
-/// Turfs a test declared it writes to (dq_atmos_test_snapshot_air()), cleared as each test starts: the ambient restore never touches them, so a leak there still fails.
-GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
+/// Turfs a test declared it writes to (atmos_test_snapshot_air()), cleared as each test starts: the ambient restore never touches them, so a leak there still fails.
+GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// For a test that advances the clock (steps the native world, or waits on an alarm): remembers the air, and the floor temperature, of the rooms that change on
 /// their own while world time passes, and puts them back when the test ends (a deferred cleanup). Those rooms are the cryogenic ones (colder than the heat guard's
 /// cold-room line when the test starts), which warm toward room temperature by design, and every area that holds map atmospherics machinery (vents, freezers,
 /// air alarms), whose thermostats and pumps act on the air and floors as the clock runs. Every area and turf it puts back is logged with the change in moles and
-/// temperature ("AMBIENT RESTORE"), so the drift stays visible. It never touches a turf the test wrote to itself (dq_atmos_test_snapshot_air()), the machines'
+/// temperature ("AMBIENT RESTORE"), so the drift stays visible. It never touches a turf the test wrote to itself (atmos_test_snapshot_air()), the machines'
 /// settings, power or anything outside those rooms: those are still judged, and a change there still fails the test.
 /datum/unit_test/proc/restore_ambient_after()
 	// The runner's own baseline, taken before the test was set up: the rooms drift by the second, and a snapshot taken a second later would leave the guard's
@@ -845,7 +845,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 		alarmed[room] = list(room.atmosalm, room.firedoors_closed)
 	ambient = list("air" = all, "only" = only, "solids" = baseline?["solids"] || unit_test_solid_snapshot(), "apcs" = apcs, "machine_areas" = machine_areas, "thermostats" = thermostats, "alarmed" = alarmed)
 
-/// restore_ambient_after() once, at the first moment a test claims a shared world floor (dq_atmos_test_snapshot_air()): the put-back then covers the floors the
+/// restore_ambient_after() once, at the first moment a test claims a shared world floor (atmos_test_snapshot_air()): the put-back then covers the floors the
 /// test declares afterwards, which the end-of-test restore would leave to the leak guard, and a test needs no call of its own.
 /datum/unit_test/proc/capture_ambient()
 	if(!ambient)
@@ -900,7 +900,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	// No world step after the floors: a floor write reads back at once, and a step would cool the telecomms plating a few kelvin more (it loses about 3.4 K a step to the
 	// cryogenic rooms beside it) before the guard reads. The air goes last for the same reason: the map's vent pumps move gas on every step.
 	// Not the turfs this test wrote to: a leak there is the test's own.
-	var/list/diff = unit_test_air_diff(was["air"], TRUE, was["only"], GLOB.dq_atmos_test_declared)
+	var/list/diff = unit_test_air_diff(was["air"], TRUE, was["only"], GLOB.atmos_test_declared)
 	var/list/by_area = list()
 	for(var/line in diff["lines"])
 		var/area_name = copytext(line, 1, findtext(line, " ("))
@@ -994,7 +994,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	// Seed on the first failure only -- later assertions in the same test
 	// don't need it repeated, and it'd bury the actual failure text.
 	if(!LAZYLEN(fail_reasons) && seed)
-		reason = "[reason] (rng seed [seed]: dq_focused_test.sh reruns this test alone with the same seed)"
+		reason = "[reason] (rng seed [seed]: focused_test.sh reruns this test alone with the same seed)"
 
 	LAZYADD(fail_reasons, list(list(reason, file, line)))
 
@@ -1087,12 +1087,12 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 		types = kept
 	// Only a sweep test (runs in every shard) takes a slice; anything else runs
 	// in the one shard it was assigned to and must cover all of `types` there.
-	if(GLOB.dq_test_shard_count <= 1 || !is_sweep_test)
+	if(GLOB.test_shard_count <= 1 || !is_sweep_test)
 		return types
 	. = list()
 	var/i = 0
 	for(var/entry in types)
-		if((i % GLOB.dq_test_shard_count) == GLOB.dq_test_shard_index)
+		if((i % GLOB.test_shard_count) == GLOB.test_shard_index)
 			. += entry
 		i++
 
@@ -1100,9 +1100,9 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 /// that slices by its own counter rather than through sweep_types(). TRUE for
 /// every unit when not sharded, or for a test that isn't a sweep.
 /datum/unit_test/proc/sweep_owns(index)
-	if(GLOB.dq_test_shard_count <= 1 || !is_sweep_test)
+	if(GLOB.test_shard_count <= 1 || !is_sweep_test)
 		return TRUE
-	return (index % GLOB.dq_test_shard_count) == GLOB.dq_test_shard_index
+	return (index % GLOB.test_shard_count) == GLOB.test_shard_index
 
 /// Resets the air of our testing room to its default
 /datum/unit_test/proc/restore_atmos()
@@ -1111,11 +1111,11 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	// turfs and publishing atmosphere topology.
 	while(SSexpedition && length(SSexpedition.teardown_z))
 		sleep(1)
-	// DQ atmos integration tests operate on mapped turfs because the inherited
+	// FluffStation atmos integration tests operate on mapped turfs because the inherited
 	// per-test reservation is not implemented. Restore every turf they snapshot
 	// after each test so later tests and shuttles never inherit vacuum, test gas,
 	// or temporary sealing geometry.
-	dq_atmos_test_restore_state()
+	atmos_test_restore_state()
 
 /datum/unit_test/proc/test_screenshot(name, icon/icon)
 	if (!istype(icon))
@@ -1192,7 +1192,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 
 /// Writes the proc profile gathered around one test to
 /// data/logs/<log dir>/profile/<test path>.json and stops the profiler.
-/proc/dq_test_write_profile(test_path)
+/proc/test_write_profile(test_path)
 	var/profile = world.Profile(PROFILE_REFRESH, null, "json")
 	world.Profile(PROFILE_STOP)
 	var/safe_name = replacetext(copytext("[test_path]", length("/datum/unit_test/") + 1), "/", "__")
@@ -1202,18 +1202,18 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	log_test("Profile for [test_path] written to [file_name]")
 
 /// One eligibility predicate for execution and runtime-issued inventories.
-/proc/dq_test_ineligibility(datum/unit_test/test_path)
+/proc/test_ineligibility(datum/unit_test/test_path)
 	if(ispath(test_path, /datum/unit_test/focus_only))
 		return "focus_only"
 	if(initial(test_path.abstract_type) == test_path)
 		return "abstract"
 	return null
 
-/proc/dq_test_automatic_rows()
+/proc/test_automatic_rows()
 	return list("ownership_framework_checks")
 
 /proc/RunUnitTest(datum/unit_test/test_path, list/test_results, current_index, total_tests)
-	if(dq_test_ineligibility(test_path))
+	if(test_ineligibility(test_path))
 		return
 
 	var/runtimes_before = GLOB.total_runtimes
@@ -1228,9 +1228,9 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	var/duration = 0
 	var/tick_start_index = 0
 	// The gas wakes the world has pending (a thermostat machine's own pipe or room changing since the last test) are delivered before the baseline is taken, as the next
-	// tick would deliver them: a test that wakes its alarm through dq_gas_wakes_deliver() delivers the whole queue, and a machine in another room
+	// tick would deliver them: a test that wakes its alarm through gas_wakes_deliver() delivers the whole queue, and a machine in another room
 	// (the telecomms freezer) would otherwise switch on inside that test and be blamed on it.
-	dq_gas_wakes_deliver()
+	gas_wakes_deliver()
 	// The refresh queue is drawn out before the globals are read: a kernel drain that stopped on its budget (boot's backlog, or the delivery of the last test's wakes) leaves
 	// entries behind it and the queue's base partway along, and the drain that finishes them inside this test would be named for moving it.
 	refresh_flush()
@@ -1246,7 +1246,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	var/watching_before = length(GLOB.op_watchers)
 	var/list/air_before = guard.air
 	var/hotspots_before = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
-	GLOB.dq_atmos_test_declared.Cut()
+	GLOB.atmos_test_declared.Cut()
 	var/list/solids_before = guard.solids
 	var/list/areas_before = unit_test_area_snapshot()
 	cost_mark = guard.spend("snapshots", cost_mark)
@@ -1256,10 +1256,10 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	// being redesigned. Keep the cases compiled and visible as skipped so they
 	// cannot silently disappear from the suite inventory.
 	var/test_path_text = "[test_path]"
-	var/generated_station_test = findtext(test_path_text, "/datum/unit_test/dq_generated_station") == 1 || findtext(test_path_text, "/datum/unit_test/dq_generated_room") == 1 || (test_path in list(
-		/datum/unit_test/dq_expedition_generates_site,
-		/datum/unit_test/dq_debug_station_initializes_complete_runtime,
-		/datum/unit_test/dq_emergency_station_fallback_is_playable,
+	var/generated_station_test = findtext(test_path_text, "/datum/unit_test/generated_station") == 1 || findtext(test_path_text, "/datum/unit_test/generated_room") == 1 || (test_path in list(
+		/datum/unit_test/expedition_generates_site,
+		/datum/unit_test/debug_station_initializes_complete_runtime,
+		/datum/unit_test/emergency_station_fallback_is_playable,
 	))
 	var/skip_test = generated_station_test || (test_path in SSmapping.current_map.skipped_tests)
 	var/test_output_desc = "[test_path]"
@@ -1303,7 +1303,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 
 		duration = REALTIMEOFDAY - duration
 		if(profiling)
-			dq_test_write_profile(test_path)
+			test_write_profile(test_path)
 		tick_stats = unit_test_tick_stats(Kernel.perf_index_of(tick_start_index))
 		GLOB.current_test = null
 		GLOB.failed_any_test |= !test.succeeded
@@ -1363,7 +1363,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	unit_test_watch_guard(watching_before, test_path, state_leaks)
 	cost_mark = guard.spend("globals", cost_mark)
 	var/list/touched = test_touched || list() // an area -> TRUE list: where this test's things stood, and where its air and floors changed
-	for(var/turf/declared as anything in GLOB.dq_atmos_test_declared)
+	for(var/turf/declared as anything in GLOB.atmos_test_declared)
 		if(declared.loc)
 			touched[declared.loc] = TRUE
 	unit_test_air_guard(air_before, hotspots_before, test_path, found = state_leaks, touched = touched)
@@ -1430,11 +1430,11 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 
 /**
  * The state guard: a test that leaves a global flag changed poisons every later test in the run, a failure that
- * shows only in a long focused run and never alone (dq_rule_thresholds, vent_internal_check). After each test, a
+ * shows only in a long focused run and never alone (rule_thresholds, vent_internal_check). After each test, a
  * scalar GLOB var that changed is logged in tests.log: "STATE LEAK" for a flag (null, 0 or 1 before and after, not
  * a counter or a lazy-init marker), "STATE LEAK?" for text and paths; numbers that are not flags are ignored. It
  * fails the leaking test and never restores: a lazy-init flag put back would rebuild what it guards. When a test fails only in a
- * long run, grep the run's tests.log for STATE LEAK before it (tools/dq_focused_test.sh prints them on a failure). Change shared state with set_global()/set_var() (restored in teardown) and the guard stays quiet.
+ * long run, grep the run's tests.log for STATE LEAK before it (tools/focused_test.sh prints them on a failure). Change shared state with set_global()/set_var() (restored in teardown) and the guard stays quiet.
  */
 /proc/unit_test_globals_guard(list/before, test_path, list/found)
 	var/list/ignored = unit_test_globals_ignored()
@@ -1473,7 +1473,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	return jointext(rows, "; ")
 
 /// Logs "STATE LEAK" when the test left more entries in the watch index than it found: a wait, task or every() hop watch that never ended
-/// poisons the tests that assert the index is empty (dq_p1/wait_rechecks_on_a_published_read), which then fail only in a long run.
+/// poisons the tests that assert the index is empty (p1/wait_rechecks_on_a_published_read), which then fail only in a long run.
 /proc/unit_test_watch_guard(watching_before, test_path, list/found)
 	var/now = length(GLOB.op_watchers)
 	if(now > watching_before)
@@ -1488,7 +1488,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 
 /**
  * The turfs the air guard watches: every open turf with air, none excluded (an exclusion needs evidence that the turf changes by design on an
- * idle world, and dq_air_guard_exclusions_are_ambient finds none). Built once per run; a turf replaced or emptied since is skipped when read.
+ * idle world, and air_guard_exclusions_are_ambient finds none). Built once per run; a turf replaced or emptied since is skipped when read.
  */
 /proc/unit_test_air_tracked()
 	var/static/list/cache
@@ -1585,7 +1585,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 
 /// Logs "STATE LEAK" (and adds it to `found`, which fails the test) for each turf whose air a test left changed (unit_test_air_diff()), and for a hotspot the test left burning. Test air is
 /// shared: the clear floors the atmos helpers find are the same turfs for every test, so air a test leaves behind drifts through the
-/// neighbours and fails a later test that reads it. Snapshot a turf you change with dq_atmos_test_snapshot_air() (the finders do it for the
+/// neighbours and fails a later test that reads it. Snapshot a turf you change with atmos_test_snapshot_air() (the finders do it for the
 /// turfs they return and their neighbours). The leak is logged and then put back from the snapshot taken before the test, so one polluter
 /// fails only itself: the line names the first test to leave a turf changed. Returns the number of leaked turfs.
 /proc/unit_test_air_guard(list/before, hotspots_before, test_path, quiet = FALSE, list/found, list/touched)
@@ -1593,7 +1593,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	var/list/diff = unit_test_air_diff(before, TRUE, touched = touched, update = !!before["session"])
 	var/leaked = diff["leaked"]
 	if(leaked && !quiet)
-		var/text = "STATE LEAK: [test_path] left the air of [leaked] turf(s) changed ([jointext(diff["examples"], "; ")]). Call dq_atmos_test_snapshot_air() on every turf the test changes so restore_atmos() puts it back."
+		var/text = "STATE LEAK: [test_path] left the air of [leaked] turf(s) changed ([jointext(diff["examples"], "; ")]). Call atmos_test_snapshot_air() on every turf the test changes so restore_atmos() puts it back."
 		log_test(text)
 		found?.Add(text)
 	var/hotspots_now = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
@@ -1934,8 +1934,8 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 	// NOT IMPLEMENTED: returnable_list += typesof(/turf/open/openspace)
 	// NOT IMPLEMENTED: returnable_list += typesof(/obj/item/robot_model) // These should never be spawned outside of a robot.
 
-	// Lifecycle diagnostics fixtures: refuse to initialize, one runtimes in Destroy() on purpose (dq_lifecycle_diag_tests.dm).
-	returnable_list += typesof(/obj/item/dq_diag_init_refuser)
+	// Lifecycle diagnostics fixtures: refuse to initialize, one runtimes in Destroy() on purpose (lifecycle_diag_tests.dm).
+	returnable_list += typesof(/obj/item/fixture_diag_init_refuser)
 	return returnable_list
 
 /// Why the boot was not clean (the boot gate), or null. FinishTestRun() fails the run on it.
@@ -1993,7 +1993,7 @@ GLOBAL_VAR(boot_unclean)
 	return max(initial(test_path.timeout), 60) * 3 + 120
 
 /// Runs one test in a fiber of its own and moves on if it hangs: the test fails with its name logged. The abandoned fiber cannot be stopped from DM.
-/// A loop that never sleeps blocks the whole world and cannot be caught from here; the run's outer cap (tools/dq_run_guard.js) ends such a world.
+/// A loop that never sleeps blocks the whole world and cannot be caught from here; the run's outer cap (tools/run_guard.js) ends such a world.
 /proc/unit_test_supervised(datum/unit_test/test_path, list/test_results, current_index, total_tests)
 	var/list/fiber = list("done" = FALSE)
 	unit_test_fiber(fiber, test_path, test_results, current_index, total_tests)
@@ -2031,7 +2031,7 @@ GLOBAL_VAR(boot_unclean)
 	fiber["done"] = TRUE
 
 /// An explosion a test set off (the glow sweep spawns every object) resolves over later ticks. While it does, pipe topology commits wait for its end, so
-/// a later test's new pipe devices never step: dq_full_atmos_cycle_vent_then_scrubber and dq_binary_pump_transfers_between_pipenets failed after the sweep and
+/// a later test's new pipe devices never step: full_atmos_cycle_vent_then_scrubber and binary_pump_transfers_between_pipenets failed after the sweep and
 /// passed alone (1 November). It finishes inside the test that started it; one that will not fails that test, by name.
 /proc/unit_test_settle_explosions(datum/unit_test/test, test_path)
 	if(!SSexplosions.has_explosion_work())
@@ -2045,13 +2045,13 @@ GLOBAL_VAR(boot_unclean)
 
 /// A scope a test left open would make every later qdel() defer, so the next tests inherit it. Closes it and fails the test that left it.
 /proc/unit_test_close_leaked_scopes(datum/unit_test/test, test_path)
-	if(GLOB.dq_destroy_collect_depth <= 0)
+	if(GLOB.destroy_collect_depth <= 0)
 		return
-	var/message = "left a destroy collecting scope open (dq_destroy_collect_depth [GLOB.dq_destroy_collect_depth]); closed"
+	var/message = "left a destroy collecting scope open (destroy_collect_depth [GLOB.destroy_collect_depth]); closed"
 	log_test("UNIT TEST LEAK: [test_path]: [message]")
 	test?.Fail(message, "LEAK", 0)
-	GLOB.dq_destroy_collect_depth = 1
-	dq_destroy_collect_end()
+	GLOB.destroy_collect_depth = 1
+	destroy_collect_end()
 
 /proc/RunUnitTests()
 	#ifdef BENCHMARK
@@ -2076,7 +2076,7 @@ GLOBAL_VAR(boot_unclean)
 	// Sharded run: keep this shard's non-sweep tests (assigned here, or
 	// unlisted and hashed here), plus every sweep test (it always runs -- see
 	// is_sweep_test).
-	var/list/assignment = GLOB.dq_test_shard_assignment
+	var/list/assignment = GLOB.test_shard_assignment
 	if(assignment)
 		var/list/sharded = list()
 		var/unlisted = 0
@@ -2087,21 +2087,21 @@ GLOBAL_VAR(boot_unclean)
 				continue
 			var/assigned = assignment[test_to_run]
 			if(isnull(assigned))
-				assigned = dq_test_shard_of_unlisted(test_to_run)
-				if(assigned == GLOB.dq_test_shard_index)
+				assigned = test_shard_of_unlisted(test_to_run)
+				if(assigned == GLOB.test_shard_index)
 					unlisted++
-			if(assigned == GLOB.dq_test_shard_index)
+			if(assigned == GLOB.test_shard_index)
 				sharded += test_to_run
-		log_test("Shard [GLOB.dq_test_shard_index + 1]/[GLOB.dq_test_shard_count]: [length(sharded)] test types ([unlisted] not in the assignment, placed by hash).")
+		log_test("Shard [GLOB.test_shard_index + 1]/[GLOB.test_shard_count]: [length(sharded)] test types ([unlisted] not in the assignment, placed by hash).")
 		tests_to_run = sharded
 
 	// dm-test --domains=/--tier=/--affected: an explicit selection, applied
 	// to every test including sweeps (a domain filter can legitimately
 	// exclude a sweep it has nothing to do with).
-	if(GLOB.dq_test_select_names)
+	if(GLOB.test_select_names)
 		var/list/selected = list()
 		for(var/_test_to_run in tests_to_run)
-			if(GLOB.dq_test_select_names[_test_to_run])
+			if(GLOB.test_select_names[_test_to_run])
 				selected += _test_to_run
 		tests_to_run = selected
 
@@ -2137,14 +2137,14 @@ GLOBAL_VAR(boot_unclean)
 			if(tier_param != "all" && test_tier != tier_param)
 				tier_excluded += list(list("name" = "[test_path]", "tier" = test_tier))
 		for(var/test_path in tests_to_run)
-			var/reason = dq_test_ineligibility(test_path)
+			var/reason = test_ineligibility(test_path)
 			if(reason)
 				excluded += list(list("name" = "[test_path]", "reason" = reason))
 			else
 				eligible += "[test_path]"
 		var/inventory_file = world.params[TEST_INVENTORY_FILE_PARAMETER]
 		fdel(inventory_file)
-		file(inventory_file) << json_encode(list("schema" = 1, "tier" = tier_param, "eligible" = eligible, "excluded" = excluded, "automaticRows" = dq_test_automatic_rows(), "preTierCount" = length(pre_tier_tests), "tierExcluded" = tier_excluded))
+		file(inventory_file) << json_encode(list("schema" = 1, "tier" = tier_param, "eligible" = eligible, "excluded" = excluded, "automaticRows" = test_automatic_rows(), "preTierCount" = length(pre_tier_tests), "tierExcluded" = tier_excluded))
 		var/result_file = world.params[TEST_RESULTS_FILE_PARAMETER] || "data/unit_tests.json"
 		fdel(result_file)
 		file(result_file) << "{}"
@@ -2212,15 +2212,15 @@ GLOBAL_VAR(boot_unclean)
 		log_world("::error::[TEST_OUTPUT_RED("FAIL")] [line]")
 		log_test(line)
 	if(length(framework_failures) || world.params[TEST_EXACT_AUTOMATIC_ROWS_PARAMETER])
-		var/list/automatic_rows = dq_test_automatic_rows()
+		var/list/automatic_rows = test_automatic_rows()
 		var/framework_row = automatic_rows[1]
 		test_results[framework_row] = list("status" = length(framework_failures) ? UNIT_TEST_FAILED : UNIT_TEST_PASSED, "message" = jointext(framework_failures, "\n"), "name" = framework_row, "duration_ds" = 0, "runtimes" = 0, "runtime_errors" = list(), "runtime_errors_truncated" = FALSE, "ticks" = null)
 #ifdef REFERENCE_TRACKING
-	if(length(GLOB.dq_refsearch_type_counts))
+	if(length(GLOB.refsearch_type_counts))
 		var/list/searched = list()
-		for(var/type in GLOB.dq_refsearch_type_counts)
-			searched += "[type] x[GLOB.dq_refsearch_type_counts[type]][GLOB.dq_refsearch_skipped[type] ? " (+[GLOB.dq_refsearch_skipped[type]] skipped)" : ""]"
-		log_test("Reference searches this run ([GLOB.dq_refsearch_spent_ds / 10]s): [jointext(searched, ", ")]")
+		for(var/type in GLOB.refsearch_type_counts)
+			searched += "[type] x[GLOB.refsearch_type_counts[type]][GLOB.refsearch_skipped[type] ? " (+[GLOB.refsearch_skipped[type]] skipped)" : ""]"
+		log_test("Reference searches this run ([GLOB.refsearch_spent_ds / 10]s): [jointext(searched, ", ")]")
 #endif
 	if(GLOB.e0_proofs_passed + GLOB.e0_proofs_pending + GLOB.e0_proofs_failed)
 		log_test("E0 proofs: [GLOB.e0_proofs_passed] green, [GLOB.e0_proofs_pending] pending an engine (E1-E6 not implemented), [GLOB.e0_proofs_failed] failed for another reason.")
@@ -2242,7 +2242,7 @@ GLOBAL_VAR(boot_unclean)
 	catch(var/exception/fault)
 		log_test("Unit-test suite: declare_completion() failed ([fault] at [fault.file]:[fault.line]); rebooting anyway.")
 	// A focused run has no players to read the round-end report: reboot now instead of on the ticker's after() timer. A sharded sweep
-	// world (dq_fresh_look_default) logged its suite finished and then never rebooted: no "Reboot:" line in 3 minutes, so the watchdog
+	// world (fresh_look_default) logged its suite finished and then never rebooted: no "Reboot:" line in 3 minutes, so the watchdog
 	// had to kill it and the run counted as unclean with every test passed. Reboot() writes the result markers (FinishTestRun()).
 	if(unit_test_is_focused_run())
 		log_test("Unit-test suite: rebooting the world (focused run).")
@@ -2254,9 +2254,9 @@ GLOBAL_VAR(boot_unclean)
 
 /// Placeholder run when a test-focus file names no known test: fails loudly
 /// instead of letting the world fall back to the full suite.
-/datum/unit_test/dq_focus_named_nothing
+/datum/unit_test/focus_named_nothing
 
-/datum/unit_test/dq_focus_named_nothing/Run()
+/datum/unit_test/focus_named_nothing/Run()
 	if(!world.params?["test-focus"])
 		return // the full suite: nothing to check
 	TEST_FAIL("the test-focus file named no known /datum/unit_test type")

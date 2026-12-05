@@ -1,4 +1,4 @@
-# Preferences (DeepQuarry)
+# Preferences (FluffStation)
 
 The original TG/Bay-derived prefs system was rewritten end-to-end for this fork. This document describes the new architecture, where to put what, and how to extend it.
 
@@ -73,7 +73,7 @@ When a single widget isn't enough (trait picker with budget enforcement, marking
             return PREF_UPDATE_ACCEPTED
 ```
 
-On the React side, register a component in `tgui/packages/tgui/interfaces/deepquarry/PreferencesMenu/editors/index.ts` keyed by `editor.key`. The auto-renderer dispatches by string lookup.
+On the React side, register a component in `tgui/packages/tgui/interfaces/fluffstation/PreferencesMenu/editors/index.ts` keyed by `editor.key`. The auto-renderer dispatches by string lookup.
 
 Editors live in `code/content/client/preferences/editors/`.
 
@@ -121,7 +121,7 @@ Atomic multi-pref updates use `PREF_TRANSACTION_BEGIN(prefs)` / `PREF_TRANSACTIO
 |---|---|
 | `code/content/client/preferences/_preference.dm` | TG base `/datum/preference` |
 | `code/content/client/preferences/types/` | All pref subtype declarations (TG-style) |
-| `code/content/client/preferences/_preference_dq.dm` | DQ extensions: `group`/`widget`/`depends_on`/`validate`/`sanitize`/`apply`/`get_pref_choices`/`get_widget_props` |
+| `code/content/client/preferences/_preference_api.dm` | FluffStation extensions: `group`/`widget`/`depends_on`/`validate`/`sanitize`/`apply`/`get_pref_choices`/`get_widget_props` |
 | `code/content/client/preferences/_preference_constraint.dm` | Constraint base |
 | `code/content/client/preferences/_preference_editor.dm` | Editor base |
 | `code/content/client/preferences/_preference_apply_hook.dm` | Apply-hook base |
@@ -132,11 +132,11 @@ Atomic multi-pref updates use `PREF_TRANSACTION_BEGIN(prefs)` / `PREF_TRANSACTIO
 | `code/content/client/preferences/editors/` | Editor subtypes |
 | `code/content/client/preferences/apply_hooks/` | Apply-hook subtypes |
 | `code/content/client/preferences/middleware/character_setup.dm` | Middleware that assembles the auto-renderer payload |
-| `tgui/packages/tgui/interfaces/deepquarry/PreferencesMenu/` | TGUI: window, auto-renderer, widget, editor components |
+| `tgui/packages/tgui/interfaces/fluffstation/PreferencesMenu/` | TGUI: window, auto-renderer, widget, editor components |
 
 ## Tests
 
-`code/tests/unit_tests/dq_preferences_tests.dm` covers the smoke surface: every pref has a savefile_key + identifier, every visible PREFERENCE_CHARACTER pref has a category, the constraint cascade depth guard holds, batch begin/end nests, composite serialize/deserialize round-trips, `get_widget()` always resolves `PREF_WIDGET_AUTO`.
+`code/tests/unit_tests/preferences_tests.dm` covers the smoke surface: every pref has a savefile_key + identifier, every visible PREFERENCE_CHARACTER pref has a category, the constraint cascade depth guard holds, batch begin/end nests, composite serialize/deserialize round-trips, `get_widget()` always resolves `PREF_WIDGET_AUTO`.
 
 Run with `bin/test.cmd`.
 
@@ -146,15 +146,15 @@ Window data shape:
 
 ```ts
 {
-  dq_category_index: ["identity", "appearance", ...],
-  dq_active_category: "identity",
-  dq_category_patch?: {                         // once per pool slot/version
+  category_index: ["identity", "appearance", ...],
+  open_category: "identity",
+  category_patch?: {                         // once per pool slot/version
     identity: { groups: [...] }
   },
-  dq_values: { [preference_key]: value },       // small current widget values
-  dq_editor_data: { [editor_key]: { ... } },    // active category mutable state
-  dq_editor_versions: { [editor_key]: number },
-  dq_editor_static_patch?: {                    // lazy, versioned catalogs
+  current_values: { [preference_key]: value },       // small current widget values
+  editor_data: { [editor_key]: { ... } },    // active category mutable state
+  editor_versions: { [editor_key]: number },
+  editor_static_patch?: {                    // lazy, versioned catalogs
     [editor_key]: { ... }
   }
 }
@@ -166,9 +166,9 @@ editor catalog increments its version so only that catalog is resent.
 
 Actions from the window:
 
-- `dq_select_category` `{ category, force_catalogs? }` — switches active data and recovers a missing browser cache after refresh.
-- `dq_update_preference` `{ key, value }` — single-pref update; the backend routes through `update_preference()` so constraints fire.
-- `dq_editor_action` `{ editor, action, params }` — composite editor's `handle_action()`.
+- `select_category` `{ category, force_catalogs? }` — switches active data and recovers a missing browser cache after refresh.
+- `update_preference` `{ key, value }` — single-pref update; the backend routes through `update_preference()` so constraints fire.
+- `editor_action` `{ editor, action, params }` — composite editor's `handle_action()`.
 
 ## What used to be here (and is gone)
 

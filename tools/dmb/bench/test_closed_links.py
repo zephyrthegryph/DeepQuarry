@@ -17,7 +17,7 @@ spec.loader.exec_module(closed)
 @unittest.skipUnless(os.name == "nt" and Path("E:/").exists(), "native Windows E: checks")
 class NativeClosedLinks(unittest.TestCase):
     def setUp(self):
-        base = Path("E:/dq-cache/dmb-protocol-checks")
+        base = Path("E:/fluff-cache/dmb-protocol-checks")
         base.mkdir(parents=True, exist_ok=True)
         self.home = Path(tempfile.mkdtemp(prefix="closed-links-", dir=base))
         self.roots = [self.home / "measured", self.home / "fresh"]

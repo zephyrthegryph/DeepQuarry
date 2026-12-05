@@ -837,7 +837,7 @@ CAPABILITIES(/obj/item/reagent_containers/glass/bucket/cyborg)
 			hud_layerise()
 
 // What each gripper can pick up: its hold constraint (P3), checked through
-// dq_constraint_refusal() like any other holder.
+// constraint_refusal() like any other holder.
 
 
 

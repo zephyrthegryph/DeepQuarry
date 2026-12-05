@@ -9,7 +9,7 @@ class DeclarationCensusTest(unittest.TestCase):
     def test_rejects_production_override_but_allows_test_fixture(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "deepquarry.dme").write_text(
+            (root / "fluffstation.dme").write_text(
                 '#include "code\\body.dm"\n#include "code\\modules\\unit_tests\\fixture.dm"\n',
                 encoding="utf-8",
             )

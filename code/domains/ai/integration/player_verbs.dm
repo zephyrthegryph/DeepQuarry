@@ -24,7 +24,7 @@
 ///   "auto_target" — if TRUE, prefer evaluate()'s target (falls back to the
 ///                   player prompt if evaluate returns null). If FALSE, the
 ///                   player always chooses from visible mobs (or turfs for
-///                   DQ_TARGET_TURF behaviors).
+///                   TARGET_TURF behaviors).
 TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 
 // ---------------------------------------------------------------------------
@@ -54,30 +54,30 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 // ---------------------------------------------------------------------------
 // Dispatcher verb
 
-#define DQ_COMBAT_MOVE_ANSWER "move"
-#define DQ_COMBAT_TARGET_ANSWER "target"
-#define DQ_COMBAT_LATE_REFUSAL "late_refusal"
-#define DQ_COMBAT_SILENT_REFUSAL "selection unavailable"
+#define COMBAT_MOVE_ANSWER "move"
+#define COMBAT_TARGET_ANSWER "target"
+#define COMBAT_LATE_REFUSAL "late_refusal"
+#define COMBAT_SILENT_REFUSAL "selection unavailable"
 // ---------------------------------------------------------------------------
 
 /// The Use Combat Move menu entry shows on a player controlled mob that has an AI brain (a wild critter has no player to offer it to).
-/mob/living/proc/dq_combat_move_ready(datum/act/op/A)
+/mob/living/proc/combat_move_ready(datum/act/op/A)
 	if(!ai_brain || !client)
 		return MSG(req_silent)
 	return null
 
-/mob/living/proc/dq_combat_move_chosen(datum/act/op/A)
-	dq_use_combat_move()
+/mob/living/proc/combat_move_chosen(datum/act/op/A)
+	use_combat_move()
 	return OP_OK
 
 /// Trigger one of your AI mob's special moves.
-/mob/living/proc/dq_use_combat_move()
-	dq_combat_move_stage(list())
+/mob/living/proc/use_combat_move()
+	combat_move_stage(list())
 
-/mob/living/proc/dq_combat_move_stage(list/state, datum/request/request)
-	var/reason = dq_combat_actor_refusal(src)
+/mob/living/proc/combat_move_stage(list/state, datum/request/request)
+	var/reason = combat_actor_refusal(src)
 	if(reason)
-		dq_combat_refusal_notice(src, reason)
+		combat_refusal_notice(src, reason)
 		return
 
 	// Refresh effective_behaviors so newly picked-up items are visible.
@@ -85,7 +85,7 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 
 	var/list/options = list()  // label => list("type" = btype, "source" = source)
 	for(var/btype in ai_brain.effective_behaviors)
-		var/datum/ai_behavior/B = dq_get_behavior(btype)
+		var/datum/ai_behavior/B = get_behavior(btype)
 		var/list/info = TYPE_TABLE_GET(B, get_player_verb_info)
 		if(!info)
 			continue
@@ -99,16 +99,16 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		var/label = info["name"] || B.name
 		options[label] = list("type" = btype, "source" = source, "info" = info)
 
-	var/picked = state[DQ_COMBAT_MOVE_ANSWER]
-	reason = dq_combat_late_check(request, dq_combat_options_refusal(options, picked))
+	var/picked = state[COMBAT_MOVE_ANSWER]
+	reason = combat_late_check(request, combat_options_refusal(options, picked))
 	if(reason)
-		dq_combat_refusal_notice(src, reason)
+		combat_refusal_notice(src, reason)
 		return
-	if(!(DQ_COMBAT_MOVE_ANSWER in state))
-		dq_open_combat_choice(src, state, DQ_COMBAT_MOVE_ANSWER, "Pick a combat move:", "Combat Move", options)
+	if(!(COMBAT_MOVE_ANSWER in state))
+		open_combat_choice(src, state, COMBAT_MOVE_ANSWER, "Pick a combat move:", "Combat Move", options)
 		return
 	var/list/sel = options[picked]
-	var/datum/ai_behavior/B = dq_get_behavior(sel["type"])
+	var/datum/ai_behavior/B = get_behavior(sel["type"])
 	var/atom/source = sel["source"]
 	var/list/info = sel["info"]
 
@@ -117,14 +117,14 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 	var/list/held_items
 	if(B.requires_held_source && source)
 		held_items = get_all_held_items()
-	reason = dq_combat_late_check(request, dq_combat_source_refusal(B, source, held_items))
+	reason = combat_late_check(request, combat_source_refusal(B, source, held_items))
 	if(reason)
-		dq_combat_refusal_notice(src, reason)
+		combat_refusal_notice(src, reason)
 		return
 
 	// Resolve target.
 	var/atom/target = null
-	if(B.target_kind == DQ_TARGET_NONE || B.target_kind == DQ_TARGET_SELF)
+	if(B.target_kind == TARGET_NONE || B.target_kind == TARGET_SELF)
 		target = src
 	else if(info["auto_target"])
 		// Try evaluate() first for behaviors with their own smart picker
@@ -136,18 +136,18 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		if(result)
 			target = result["target"]
 		else
-			target = dq_prompt_player_for_target(src, B, source, state, request)
+			target = prompt_player_for_target(src, B, source, state, request)
 			if(!target)
 				return
 	else
-		target = dq_prompt_player_for_target(src, B, source, state, request)
+		target = prompt_player_for_target(src, B, source, state, request)
 		if(!target)
 			return
 
 	// Final eligibility check — owner may have moved out of range while picking.
-	reason = dq_combat_late_check(request, dq_combat_target_refusal(src, B, target))
+	reason = combat_late_check(request, combat_target_refusal(src, B, target))
 	if(reason)
-		dq_combat_refusal_notice(src, reason)
+		combat_refusal_notice(src, reason)
 		return
 
 	// Route through the brain's own lifecycle. run_behavior owns active_*
@@ -162,14 +162,14 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 
 /// Largest range we'll iterate when collecting target candidates for a player
 /// prompt. Some behaviors have max_range = INFINITY; cap to client viewport.
-#define DQ_PLAYER_PROMPT_MAX_RANGE 14
+#define PLAYER_PROMPT_MAX_RANGE 14
 
-/proc/dq_prompt_player_for_target(mob/living/user, datum/ai_behavior/B, atom/source, list/state, datum/request/request)
+/proc/prompt_player_for_target(mob/living/user, datum/ai_behavior/B, atom/source, list/state, datum/request/request)
 	if(!state)
 		state = list()
-	var/scan_range = min(B.max_range, DQ_PLAYER_PROMPT_MAX_RANGE)
+	var/scan_range = min(B.max_range, PLAYER_PROMPT_MAX_RANGE)
 	switch(B.target_kind)
-		if(DQ_TARGET_MOB)
+		if(TARGET_MOB)
 			var/list/candidates = list()
 			for(var/mob/living/M in view(scan_range, user))
 				if(M == user || M.stat == DEAD)
@@ -178,46 +178,46 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 				// moves at faction-mates / explicit ALLY entries. NEMESIS
 				// (-2) → HOSTILE (-1) → WARY (0) are fair game; FRIENDLY (1)
 				// and ALLY (2) are filtered out.
-				if(user.ai_brain && user.ai_brain.disposition_to(M) >= DQ_DISPOSITION_FRIENDLY)
+				if(user.ai_brain && user.ai_brain.disposition_to(M) >= DISPOSITION_FRIENDLY)
 					continue
 				candidates["[M] ([get_dist(user, M)] tiles)"] = M
-			var/reason = dq_combat_late_check(request, dq_combat_candidates_refusal(candidates, "No valid targets in range."))
+			var/reason = combat_late_check(request, combat_candidates_refusal(candidates, "No valid targets in range."))
 			if(reason)
-				dq_combat_refusal_notice(user, reason)
+				combat_refusal_notice(user, reason)
 				return null
-			if(!(DQ_COMBAT_TARGET_ANSWER in state))
-				dq_open_combat_choice(user, state, DQ_COMBAT_TARGET_ANSWER, "Pick a target:", "Target", candidates)
+			if(!(COMBAT_TARGET_ANSWER in state))
+				open_combat_choice(user, state, COMBAT_TARGET_ANSWER, "Pick a target:", "Target", candidates)
 				return null
-			var/picked_key = state[DQ_COMBAT_TARGET_ANSWER]
+			var/picked_key = state[COMBAT_TARGET_ANSWER]
 			return picked_key ? candidates[picked_key] : null
-		if(DQ_TARGET_TURF)
+		if(TARGET_TURF)
 			// For turf-target behaviors (e.g. throw_grenade), let the AI's own
 			// evaluate() pick the optimal spot. Manual turf selection from a
 			// dropdown is unusable for a player. Pass the source through so
 			// item-granted behaviors (whose evaluate checks `istype(source)`)
 			// don't bail.
 			var/list/result = B.evaluate(user.ai_brain, source)
-			var/reason = dq_combat_late_check(request, result ? null : "No valid target turf nearby.")
+			var/reason = combat_late_check(request, result ? null : "No valid target turf nearby.")
 			if(reason)
-				dq_combat_refusal_notice(user, reason)
+				combat_refusal_notice(user, reason)
 				return null
 			return result["target"]
-		if(DQ_TARGET_ITEM)
+		if(TARGET_ITEM)
 			var/list/candidates = list()
 			for(var/obj/item/I in view(scan_range, user))
 				candidates["[I] ([get_dist(user, I)] tiles)"] = I
-			var/reason = dq_combat_late_check(request, dq_combat_candidates_refusal(candidates, "No valid items in range."))
+			var/reason = combat_late_check(request, combat_candidates_refusal(candidates, "No valid items in range."))
 			if(reason)
-				dq_combat_refusal_notice(user, reason)
+				combat_refusal_notice(user, reason)
 				return null
-			if(!(DQ_COMBAT_TARGET_ANSWER in state))
-				dq_open_combat_choice(user, state, DQ_COMBAT_TARGET_ANSWER, "Pick an item:", "Target", candidates)
+			if(!(COMBAT_TARGET_ANSWER in state))
+				open_combat_choice(user, state, COMBAT_TARGET_ANSWER, "Pick an item:", "Target", candidates)
 				return null
-			var/picked_key = state[DQ_COMBAT_TARGET_ANSWER]
+			var/picked_key = state[COMBAT_TARGET_ANSWER]
 			return picked_key ? candidates[picked_key] : null
 	return null
 
-#undef DQ_PLAYER_PROMPT_MAX_RANGE
+#undef PLAYER_PROMPT_MAX_RANGE
 
 /// Only scalar answers survive the question; sources and targets are looked up again.
 /datum/prompt/choice/player_combat_move
@@ -230,38 +230,38 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		return "gone"
 	if(isnull(value))
 		return null
-	var/reason = dq_combat_actor_refusal(user)
+	var/reason = combat_actor_refusal(user)
 	if(reason)
 		return reason
-	return captured[DQ_COMBAT_LATE_REFUSAL]
+	return captured[COMBAT_LATE_REFUSAL]
 
-/proc/dq_open_combat_choice(mob/living/user, list/state, step, question, title, list/options)
+/proc/open_combat_choice(mob/living/user, list/state, step, question, title, list/options)
 	var/list/answers = state.Copy()
-	answers[DQ_COMBAT_LATE_REFUSAL] = null
+	answers[COMBAT_LATE_REFUSAL] = null
 	var/list/labels = list()
 	for(var/label in options)
 		labels += label
-	open_request(user, /datum/prompt/choice/player_combat_move, TYPE_PROC_REF(/mob/living, dq_combat_move_answered), answerer = user, captured = answers, step_name = step, question = question, title = title, choices = labels)
+	open_request(user, /datum/prompt/choice/player_combat_move, TYPE_PROC_REF(/mob/living, combat_move_answered), answerer = user, captured = answers, step_name = step, question = question, title = title, choices = labels)
 
-/mob/living/proc/dq_combat_move_answered(datum/act/request/A)
+/mob/living/proc/combat_move_answered(datum/act/request/A)
 	if(isnull(A.request.value) || A.request.last_error == "gone")
 		return
 	SStgui.update_uis(src)
 	if(!A.answer)
-		dq_combat_refusal_notice(src, A.request.last_error)
+		combat_refusal_notice(src, A.request.last_error)
 		return
 	var/list/state = A.request.captured.Copy()
 	state[A.request.step_name] = A.answer.value
-	dq_combat_move_stage(state, A.request)
+	combat_move_stage(state, A.request)
 
 /// Effect routing: records only the scalar result of a pure synchronous requirement.
-/proc/dq_combat_late_check(datum/request/request, reason)
+/proc/combat_late_check(datum/request/request, reason)
 	if(!request)
 		return reason
-	request.captured[DQ_COMBAT_LATE_REFUSAL] = reason
+	request.captured[COMBAT_LATE_REFUSAL] = reason
 	return request_recheck(request)
 
-/proc/dq_combat_actor_refusal(mob/living/user)
+/proc/combat_actor_refusal(mob/living/user)
 	if(QDELETED(user))
 		return "gone"
 	if(!user.ai_brain)
@@ -270,34 +270,34 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		return "You can't move."
 	return null
 
-/proc/dq_combat_options_refusal(list/options, picked)
+/proc/combat_options_refusal(list/options, picked)
 	if(!length(options))
 		return "You have no combat moves ready right now."
 	if(!isnull(picked) && (!picked || !options[picked]))
-		return DQ_COMBAT_SILENT_REFUSAL
+		return COMBAT_SILENT_REFUSAL
 	return null
 
-/proc/dq_combat_source_refusal(datum/ai_behavior/B, atom/source, list/held_items)
+/proc/combat_source_refusal(datum/ai_behavior/B, atom/source, list/held_items)
 	if(B.requires_held_source && (!source || !(source in held_items)))
 		return "[B.name]: you're no longer holding the required item."
 	return null
 
-/proc/dq_combat_candidates_refusal(list/candidates, empty_reason)
+/proc/combat_candidates_refusal(list/candidates, empty_reason)
 	return length(candidates) ? null : empty_reason
 
-/proc/dq_combat_target_refusal(mob/living/user, datum/ai_behavior/B, atom/target)
+/proc/combat_target_refusal(mob/living/user, datum/ai_behavior/B, atom/target)
 	if(QDELETED(target))
-		return DQ_COMBAT_SILENT_REFUSAL
+		return COMBAT_SILENT_REFUSAL
 	var/dist = get_dist(user, target)
 	if(dist < B.min_range || dist > B.max_range)
 		return "[B.name]: out of range ([dist] tiles)."
 	return null
 
-/proc/dq_combat_refusal_notice(mob/living/user, reason)
-	if(reason && reason != "gone" && reason != DQ_COMBAT_SILENT_REFUSAL)
+/proc/combat_refusal_notice(mob/living/user, reason)
+	if(reason && reason != "gone" && reason != COMBAT_SILENT_REFUSAL)
 		to_chat(user, span_warning(reason))
 
-#undef DQ_COMBAT_MOVE_ANSWER
-#undef DQ_COMBAT_TARGET_ANSWER
-#undef DQ_COMBAT_LATE_REFUSAL
-#undef DQ_COMBAT_SILENT_REFUSAL
+#undef COMBAT_MOVE_ANSWER
+#undef COMBAT_TARGET_ANSWER
+#undef COMBAT_LATE_REFUSAL
+#undef COMBAT_SILENT_REFUSAL

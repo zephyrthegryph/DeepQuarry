@@ -163,7 +163,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	setDir(pick(GLOB.cardinal))
 	air_update_turf(FALSE, FALSE)
 
-	// fire_puff.ogg is a /tg/ asset CHOMP doesn't ship. Sound disabled until vendored.
+	// fire_puff.ogg is a /tg/ asset FLUFF doesn't ship. Sound disabled until vendored.
 	if(COOLDOWN_FINISHED(our_turf, fire_puff_cooldown))
 		COOLDOWN_START(our_turf, fire_puff_cooldown, 5 SECONDS)
 
@@ -267,7 +267,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 		look.overlay(look_overlay_image('icons/effects/fire.dmi', "overcharged", blend_mode = BLEND_ADD))
 	if(shown_temperature > 4500000) //This is where noblium happens. Some fusion-y effects.
 		var/fusion_amt = shown_temperature < LERP(4500000,12000000,0.5) ? gauss_lerp(shown_temperature, 4500000, 12000000) : 1
-		// 'icons/effects/atmospherics.dmi' is a /tg/ asset CHOMP doesn't ship.
+		// 'icons/effects/atmospherics.dmi' is a /tg/ asset FLUFF doesn't ship.
 		// Reuse the existing fire.dmi as a substitute; less "fusion-y" looking but
 		// the hotspot still renders. Replace when the /tg/ asset is vendored.
 		heat_r = LERP(heat_r,150,fusion_amt)
@@ -331,7 +331,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	if(bypassing)
 		set_fire_stage("heavy")
 		if(!cold_fire && istype(location, /turf/simulated))
-			// burn_tile is on /turf/simulated in CHOMP, not /turf parent.
+			// burn_tile is on /turf/simulated in FLUFF, not /turf parent.
 			var/turf/simulated/sim_loc = location
 			sim_loc.burn_tile()
 
@@ -392,12 +392,12 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	return
 
 /datum/looping_sound/fire
-	// fireclip1..7.ogg are /tg/ assets CHOMP doesn't ship. Empty
+	// fireclip1..7.ogg are /tg/ assets FLUFF doesn't ship. Empty
 	// mid_sounds list makes the loop silent until vendored.
 	mid_sounds = list()
 	volume = 30
 	mid_length = 2 SECONDS
-	// falloff_distance is a /tg/-specific looping_sound var; CHOMP
+	// falloff_distance is a /tg/-specific looping_sound var; FLUFF
 	// doesn't have it. Removed.
 
 #define MIN_SIZE_SOUND 2

@@ -1,4 +1,4 @@
-// DQ Medical Reference — Reagents tab builder.
+// FluffStation Medical Reference — Reagents tab builder.
 //
 // For each reagent the encyclopedia surfaces:
 //   - what conditions it cures (treatment tags + cured_by, inverted)
@@ -12,7 +12,7 @@
 //   - the recipe(s) that produce it (chemistry service)
 //   - a clinical category for grouping in the left-pane index
 
-/proc/_dq_book_reagents()
+/proc/_book_reagents()
 	var/list/by_id = list()
 
 	// First pass: invert cured_by / worsened_by AND collect every
@@ -22,8 +22,8 @@
 	// is medically relevant; anything not reachable from the seed
 	// isn't and gets filtered out below.
 	var/list/datum/affliction/chem_caused = list()
-	for(var/T in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/proto = dq_proto(T)
+	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/proto = proto_of(T)
 		// Tag-resolved: a reagent lists every condition any of its
 		// treatment tags reaches, not just hand-authored pairings.
 		var/list/effective_cures = proto.effective_cures()
@@ -33,7 +33,7 @@
 			by_id[id]["cures"] += list(list(
 				"id"   = "[T]",
 				"name" = proto.name,
-				"band" = dq_describe_cure_strength(effective_cures[id]),
+				"band" = describe_cure_strength(effective_cures[id]),
 			))
 		var/list/effective_worsens = proto.effective_worsens()
 		for(var/id in effective_worsens)
@@ -42,7 +42,7 @@
 			by_id[id]["worsens"] += list(list(
 				"id"   = "[T]",
 				"name" = proto.name,
-				"band" = dq_describe_worsen_strength(effective_worsens[id]),
+				"band" = describe_worsen_strength(effective_worsens[id]),
 			))
 		if(length(proto.caused_by_chems))
 			chem_caused += proto
@@ -51,7 +51,7 @@
 
 	// Every drug the book groups by clinical category is listed, whether or not a condition names it
 	// (sterilizine, a stimulant or a topical may treat no catalogued condition).
-	for(var/drug_id in dq_reagent_category_table())
+	for(var/drug_id in reagent_category_table())
 		LAZYINITLIST(by_id[drug_id])
 
 	// Second pass: transitive closure BACKWARD through the recipe graph
@@ -68,14 +68,14 @@
 	// index — phoron catalyses dozens of unrelated cocktails and
 	// industrial reactions, all of which would otherwise drag their own
 	// ingredients in transitively and bury the medically-useful chems.
-	var/list/used_in_by_id = _dq_build_used_in_index()
+	var/list/used_in_by_id = _build_used_in_index()
 	var/changed = TRUE
 	var/iterations = 0
 	while(changed && iterations < 10)
 		changed = FALSE
 		iterations++
 		for(var/id in by_id.Copy())
-			var/list/recipe = _dq_reagent_recipe(id)
+			var/list/recipe = _reagent_recipe(id)
 			if(!length(recipe))
 				continue
 			for(var/list/rcp in recipe)
@@ -96,15 +96,15 @@
 	for(var/id in by_id)
 		var/list/entry = list()
 		entry["id"]          = id
-		entry["name"]        = dq_reagent_display_name(id)
-		entry["category"]    = dq_reagent_category(id)
-		entry["description"] = dq_reagent_description(id)
+		entry["name"]        = reagent_display_name(id)
+		entry["category"]    = reagent_category(id)
+		entry["description"] = reagent_description(id)
 		entry["cures"]       = by_id[id]["cures"] || list()
 		entry["worsens"]     = by_id[id]["worsens"] || list()
-		entry["recipe"]          = _dq_reagent_recipe(id)
-		entry["blocks"]          = _dq_reagent_blocks(id)
+		entry["recipe"]          = _reagent_recipe(id)
+		entry["blocks"]          = _reagent_blocks(id)
 		entry["tier"]            = chem_tier_of(id)
-		entry["acted_on"]        = _dq_reagent_routes_from(id)
+		entry["acted_on"]        = _reagent_routes_from(id)
 		// Filter the Used-In list: only show destinations that are
 		// themselves in the medical index, and dedupe by id (some
 		// reagents have multiple recipes that produce the same
@@ -120,13 +120,13 @@
 			uses_seen[u["id"]] = TRUE
 			uses_filtered += list(u)
 		entry["used_in"]         = uses_filtered
-		entry["overdose"]        = _dq_reagent_overdose_for(id, chem_caused)
-		entry["side_effects"]    = _dq_reagent_side_effects_for(id, chem_caused)
-		entry["interactions"]    = _dq_reagent_interactions_for(id, chem_caused)
+		entry["overdose"]        = _reagent_overdose_for(id, chem_caused)
+		entry["side_effects"]    = _reagent_side_effects_for(id, chem_caused)
+		entry["interactions"]    = _reagent_interactions_for(id, chem_caused)
 		// The reagent's own body factors, documented straight from its table.
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents?[id]
 		entry["effects"]         = body_factor_describe(R?.factors, " at a standard dose")
-		_dq_reagent_profile_entry(entry, R)
+		_reagent_profile_entry(entry, R)
 		out += list(entry)
 	return out
 
@@ -138,7 +138,7 @@
 ///
 /// "Used in" exposes the inverse of Recipe — given inaprovaline, what
 /// can a chemist make with it? Same source data, opposite direction.
-/proc/_dq_build_used_in_index()
+/proc/_build_used_in_index()
 	var/list/out = list()
 	for(var/datum/xform/CR as anything in GLOB.xform_rules)
 		if(CR.medium != MEDIUM_REAGENTS || (!CR.route_id && !ispath(CR.rule_type, /transformation/chem)))
@@ -153,7 +153,7 @@
 			LAZYINITLIST(out[RQ])
 			out[RQ] |= list(list(
 				"id"   = result,
-				"name" = dq_reagent_display_name(result),
+				"name" = reagent_display_name(result),
 			))
 		// Catalysts go in the same "used in" bucket so a chemist
 		// looking up phoron sees every reaction it accelerates.
@@ -161,31 +161,31 @@
 			LAZYINITLIST(out[CL])
 			out[CL] |= list(list(
 				"id"   = result,
-				"name" = dq_reagent_display_name(result),
+				"name" = reagent_display_name(result),
 			))
 	return out
 
 
 /// Recipe(s) that produce this reagent. Returns a list of entries —
 /// most reagents have one recipe but a few have multiple paths.
-/proc/_dq_reagent_recipe(reagent_id)
+/proc/_reagent_recipe(reagent_id)
 	var/list/reactions = xform_makers_of(MEDIUM_REAGENTS, REGIME_INSTANT, reagent_id)
 	var/list/out = list()
 	if(length(reactions))
 		for(var/datum/xform/CR as anything in reactions)
 			if(CR.wiki & WIKI_SPOILER)
 				continue
-			out += list(_dq_reagent_recipe_entry(CR))
+			out += list(_reagent_recipe_entry(CR))
 	var/list/distilled = xform_makers_of(MEDIUM_REAGENTS, REGIME_DISTILLING, reagent_id)
 	if(length(distilled))
 		for(var/datum/xform/CR as anything in distilled)
 			if(CR.wiki & WIKI_SPOILER)
 				continue
-			out += list(_dq_reagent_recipe_entry(CR, distilling = TRUE))
+			out += list(_reagent_recipe_entry(CR, distilling = TRUE))
 	return length(out) ? out : null
 
 
-/proc/_dq_reagent_recipe_entry(datum/xform/CR, distilling = FALSE)
+/proc/_reagent_recipe_entry(datum/xform/CR, distilling = FALSE)
 	var/list/entry = list()
 	entry["distilling"] = distilling
 	entry["result_amount"] = CR.result_amount
@@ -193,7 +193,7 @@
 	for(var/RQ in CR.reagent_takes)
 		var/list/ingredient = list(
 			"id"     = RQ,
-			"name"   = dq_reagent_display_name(RQ),
+			"name"   = reagent_display_name(RQ),
 			"amount" = LAZYACCESS(CR.reagent_takes, RQ),
 		)
 		reqs += list(ingredient)
@@ -204,8 +204,8 @@
 		entry["process"] = P ? P.name : "Clash"
 		entry["catalyst_kind"] = route.kind
 		if(route.band_base)
-			entry["ideal_low"] = _dq_book_celsius(route.band_base[2])
-			entry["ideal_high"] = _dq_book_celsius(route.band_base[3])
+			entry["ideal_low"] = _book_celsius(route.band_base[2])
+			entry["ideal_high"] = _book_celsius(route.band_base[3])
 		entry["product"] = route.matched
 		// A route that is a process chemical poured in is the dirty way; the others are the clean routes of the process.
 		entry["route_kind"] = route.agent_key ? "process chemical" : (route.kind == CHEM_CATALYST_CONTACT ? "on contact" : "clean route")
@@ -216,7 +216,7 @@
 	for(var/CL in CR.reagent_catalysts)
 		var/list/catalyst = list(
 			"id"   = CL,
-			"name" = dq_reagent_display_name(CL),
+			"name" = reagent_display_name(CL),
 		)
 		catal += list(catalyst)
 	entry["catalysts"] = catal
@@ -224,7 +224,7 @@
 	for(var/IH in CR.reagent_blocked)
 		inhib += list(list(
 			"id"   = IH,
-			"name" = dq_reagent_display_name(IH),
+			"name" = reagent_display_name(IH),
 		))
 	entry["inhibitors"] = inhib
 	if(distilling)
@@ -240,7 +240,7 @@
 /// Falls back to the upstream `overdose` threshold without a condition
 /// link if no overdose condition is authored — that lets the encyclopedia
 /// still warn medics about the threshold for chems we haven't documented.
-/proc/_dq_reagent_overdose_for(reagent_id, list/datum/affliction/chem_caused)
+/proc/_reagent_overdose_for(reagent_id, list/datum/affliction/chem_caused)
 	for(var/datum/affliction/proto as anything in chem_caused)
 		if(proto.subcategory != "Overdose")
 			continue
@@ -261,7 +261,7 @@
 			for(var/target_type in proto.od_cures_externally)
 				drains += list(list(
 					"id"   = "[target_type]",
-					"name" = _dq_condition_name(target_type),
+					"name" = _condition_name(target_type),
 				))
 			entry["drains"] = drains
 		// What the overdose does to the body (its body factors), in plain
@@ -287,7 +287,7 @@
 
 /// Single-chem (= side effect) conditions that name this reagent as
 /// their sole trigger. Returns one entry per condition.
-/proc/_dq_reagent_side_effects_for(reagent_id, list/datum/affliction/chem_caused)
+/proc/_reagent_side_effects_for(reagent_id, list/datum/affliction/chem_caused)
 	var/list/out = list()
 	for(var/datum/affliction/proto as anything in chem_caused)
 		if(proto.subcategory == "Overdose")
@@ -309,7 +309,7 @@
 /// Multi-chem (= interaction) conditions that include this reagent.
 /// Each entry names the other reagent(s) required and the resulting
 /// condition.
-/proc/_dq_reagent_interactions_for(reagent_id, list/datum/affliction/chem_caused)
+/proc/_reagent_interactions_for(reagent_id, list/datum/affliction/chem_caused)
 	var/list/out = list()
 	for(var/datum/affliction/proto as anything in chem_caused)
 		if(length(proto.caused_by_chems) < 2)
@@ -322,7 +322,7 @@
 				continue
 			others += list(list(
 				"id"     = other_id,
-				"name"   = dq_reagent_display_name(other_id),
+				"name"   = reagent_display_name(other_id),
 				"amount" = proto.caused_by_chems[other_id],
 			))
 		// What the interaction does to a drug's treatment (`interferes_with`: weakens, potentiates, cancels). Two drugs weakening
@@ -333,12 +333,12 @@
 			var/multiplier = proto.interferes_with[target_id]
 			if(multiplier < 1)
 				weakened++
-			var/target_name = dq_reagent_display_name(target_id)
+			var/target_name = reagent_display_name(target_id)
 			shifts += list(list(
 				"id"   = target_id,
 				"name" = target_name,
-				"kind" = dq_describe_interference(multiplier),
-				"text" = "[dq_describe_interference(multiplier)] [target_name] ([dq_describe_interference_strength(multiplier)])",
+				"kind" = describe_interference(multiplier),
+				"text" = "[describe_interference(multiplier)] [target_name] ([describe_interference_strength(multiplier)])",
 			))
 		out += list(list(
 			"id"           = "[proto.type]",
@@ -355,12 +355,12 @@
 
 /// The drug-profile half of a reagent's entry, read straight from the reagent: the mechanisms it provides (the conditions those reach are
 /// `cures`), its strains, what it hides from instruments and how it moves seizure proneness.
-/proc/_dq_reagent_profile_entry(list/entry, datum/reagent/R)
+/proc/_reagent_profile_entry(list/entry, datum/reagent/R)
 	var/list/tags = list()
 	var/list/tag_names = list()
 	for(var/tag in R?.treatment_tags)
-		var/tag_name = dq_treatment_tag_name(tag)
-		tags += list(list("name" = tag_name, "band" = dq_describe_cure_strength(R.treatment_tags[tag])))
+		var/tag_name = treatment_tag_name(tag)
+		tags += list(list("name" = tag_name, "band" = describe_cure_strength(R.treatment_tags[tag])))
 		tag_names += tag_name
 	entry["tags"] = tags
 	// The one-line "what it treats": the mechanisms it provides, else what the reagent says it does.
@@ -370,23 +370,23 @@
 		var/rate = R.strains[organ_tag]
 		strain_rows += list(list(
 			"organ" = "[organ_tag]",
-			"band" = dq_describe_strain(rate),
-			"text" = "[dq_describe_strain(rate)] strain on the [organ_tag]",
+			"band" = describe_strain(rate),
+			"text" = "[describe_strain(rate)] strain on the [organ_tag]",
 		))
 	entry["strains"] = strain_rows
 	var/list/hide_rows = list()
 	for(var/key in R?.hides)
-		hide_rows += dq_hide_label(key)
+		hide_rows += hide_label(key)
 	entry["hides"] = hide_rows
 	var/proneness = R?.factors ? R.factors[STAT_SEIZURE_PRONENESS] : null
 	if(proneness)
 		entry["seizure_proneness"] = proneness
-	entry["drawbacks"] = _dq_reagent_drawbacks(R)
+	entry["drawbacks"] = _reagent_drawbacks(R)
 
 
 /// The drawbacks a reagent declares as data beyond strains, masks and seizures, as lines of text: blood drain, stomach purge, slowed healing, clot risk, and
 /// what it does to an unset fracture (the fracture's `knits_crooked_by`).
-/proc/_dq_reagent_drawbacks(datum/reagent/R)
+/proc/_reagent_drawbacks(datum/reagent/R)
 	var/list/out = list()
 	if(!R)
 		return out
@@ -395,11 +395,11 @@
 	if(R.purges_stomach)
 		out += "Flushes everything else out of the stomach while it works."
 	for(var/tag in R.slows_other)
-		out += "On a limb where it is giving [lowertext(dq_treatment_tag_name(tag))], the limb's other wounds heal [round((1 - R.slows_other[tag]) * 100)]% slower."
+		out += "On a limb where it is giving [lowertext(treatment_tag_name(tag))], the limb's other wounds heal [round((1 - R.slows_other[tag]) * 100)]% slower."
 	if(R.clot_risk)
 		out += "Risks an ischemic event in the brain or heart (a lodged clot) while the heart is damaged or the blood pressure is low."
-	var/datum/affliction/untreated_fracture/fracture = dq_proto(/datum/affliction/untreated_fracture)
-	var/datum/affliction/crooked = dq_proto(fracture.crooked_into)
+	var/datum/affliction/untreated_fracture/fracture = proto_of(/datum/affliction/untreated_fracture)
+	var/datum/affliction/crooked = proto_of(fracture.crooked_into)
 	for(var/tag in R.treatment_tags)
 		if((tag in fracture.knits_crooked_by) && R.treatment_tags[tag] >= fracture.knit_min_level)
 			out += "On an unset fracture the bone knits crooked ([crooked.name]); set the bone first."
@@ -408,12 +408,12 @@
 
 
 /// Reference-book category for a reagent id.
-/proc/dq_reagent_category(reagent_id)
-	return dq_reagent_category_table()[reagent_id] || "Other"
+/proc/reagent_category(reagent_id)
+	return reagent_category_table()[reagent_id] || "Other"
 
 
 /// reagent id -> clinical category: the drugs the book lists, whether or not a condition names them.
-GLOBAL_LIST_INIT(dq_reagent_category_by_id, list(
+GLOBAL_LIST_INIT(reagent_category_by_id, list(
 		// --- Trauma & wound management ---
 		REAGENT_ID_BICARIDINE     = "Trauma",
 		REAGENT_ID_KELOTANE       = "Trauma",
@@ -473,12 +473,12 @@ GLOBAL_LIST_INIT(dq_reagent_category_by_id, list(
 		REAGENT_ID_PERFORMANCEPEAKER  = "Combat stimulants",
 ))
 
-/proc/dq_reagent_category_table()
-	return GLOB.dq_reagent_category_by_id
+/proc/reagent_category_table()
+	return GLOB.reagent_category_by_id
 
 
 /// The block diagram of a reagent: its cores, groups, links or ions, and what is derived from them (formula, class, tags). Null for a reagent with no structure.
-/proc/_dq_reagent_blocks(reagent_id)
+/proc/_reagent_blocks(reagent_id)
 	var/datum/chem_structure/S = chem_structure_of(reagent_id)
 	if(!S)
 		return null
@@ -494,7 +494,7 @@ GLOBAL_LIST_INIT(dq_reagent_category_by_id, list(
 	)
 
 /// The processes that act on a reagent and what they give: one row per generated route that has it among its substrates.
-/proc/_dq_reagent_routes_from(reagent_id)
+/proc/_reagent_routes_from(reagent_id)
 	var/list/out = list()
 	for(var/route_id in GLOB.chem_routes)
 		var/datum/chem_route/R = GLOB.chem_routes[route_id]
@@ -504,17 +504,17 @@ GLOBAL_LIST_INIT(dq_reagent_category_by_id, list(
 		var/list/partners = list()
 		for(var/id in R.takes)
 			if(id != reagent_id)
-				partners += dq_reagent_display_name(id)
+				partners += reagent_display_name(id)
 		var/list/gives = list()
 		for(var/list/row as anything in R.makes)
-			gives += dq_reagent_display_name(row[1])
+			gives += reagent_display_name(row[1])
 		out += list(list(
 			"process"  = P ? P.name : "Clash",
 			"kind"     = R.kind,
 			"with"     = partners,
 			"gives"    = gives,
 			"product"  = R.matched,
-			"low"      = R.band_base ? _dq_book_celsius(R.band_base[2]) : null,
-			"high"     = R.band_base ? _dq_book_celsius(R.band_base[3]) : null,
+			"low"      = R.band_base ? _book_celsius(R.band_base[2]) : null,
+			"high"     = R.band_base ? _book_celsius(R.band_base[3]) : null,
 		))
 	return out

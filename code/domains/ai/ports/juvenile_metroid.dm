@@ -64,7 +64,7 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 		var/mob/living/carbon/human/H = M
 		if(istype(H.species, /datum/species/monkey))
 			return H
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	return closest_selector.select(brain, candidates)
 
 // ---------------------------------------------------------------------------
@@ -75,8 +75,8 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 
 /datum/ai_behavior/metroid_smart_attack
 	name = "metroid maul"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 0
 	max_range = 1
 
@@ -92,12 +92,12 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 		return null
 	// Score above ranged_attack so the metroid always prefers to grab/shock in
 	// melee, matching the legacy closest_desired_distance = 1 behavior.
-	return DQAI_RESULT(50, threat)
+	return AI_RESULT(50, threat)
 
 /datum/ai_behavior/metroid_smart_attack/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/metroid/juvenile/MJ = brain.holder
 	if(!istype(MJ) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/L = target
 	// Intent selection, faithful to legacy pre_melee_attack():
 	if((!L.lying && prob(30 + (MJ.power_charge * 7))) || (!L.lying && MJ.always_stun))
@@ -108,7 +108,7 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 		MJ.set_use_stance(I_HURT)             // Otherwise just hurt it.
 	brain.perform_attack_op(MJ, L, "mob_attacks.melee")
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Evolve — once fed enough, advance to the next metroid form. Mirrors legacy
@@ -118,8 +118,8 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 
 /datum/ai_behavior/metroid_evolve
 	name = "metroid evolve"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 	cooldown = 5 SECONDS
 
@@ -132,13 +132,13 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 		return null
 	if(nutrition_of(MJ) < MJ.evo_point)
 		return null
-	return DQAI_RESULT(2, MJ)
+	return AI_RESULT(2, MJ)
 
 /datum/ai_behavior/metroid_evolve/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/metroid/juvenile/MJ = brain.holder
 	if(!istype(MJ))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// evolve() re-checks nutrition / buckled / vore state and handles the queen
 	// egg-laying path itself.
 	MJ.evolve()
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

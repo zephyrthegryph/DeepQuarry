@@ -4,13 +4,13 @@
  */
 
 @use 'sass:math';
-@use '~tgui/styles/dq/row-control';
+@use '~tgui/styles/kit/row-control';
 
 .Ping {
   position: relative;
   padding: var(--space-xs) var(--space-sm);
   // A read-only sibling of the Buttons beside it: same height, no outline.
-  // The row sets the height (tgui/styles/dq/tabs.scss .DqTabs__end); centre the text in it.
+  // The row sets the height (tgui/styles/kit/tabs.scss .Tabs__end); centre the text in it.
   display: flex;
   align-items: center;
   justify-content: flex-end;

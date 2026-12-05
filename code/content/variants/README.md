@@ -8,13 +8,13 @@ plus a data table.
 ## How it works
 
 - A family's registry is a global assoc list, for example
-  `GLOB.dq_variants_accessory_gaiter`, mapping a variant key to the vars that
+  `GLOB.variants_accessory_gaiter`, mapping a variant key to the vars that
   differ (`name`, `icon_state`, `desc`, `item_state`, ...).
 - The parent type reads its `variant` var in `Initialize()` and applies the
   matching entry through `apply_variant()`.
 - Anything that used to name a subtype now names the parent plus a key:
   - spawn lists (`starts_with`, supply packs, vendors) use
-    `list(count, "variant")` values, resolved by `dq_resolve_spawn_value()` in
+    `list(count, "variant")` values, resolved by `resolve_spawn_value()` in
     `spawn_with_variant.dm`;
   - loadout entries use `/datum/gear_tweak/variant` in
     `gear_tweak_variant.dm` to offer the variants in the picker.
@@ -43,5 +43,5 @@ that named the old subtypes (a map instance sets `variant = "key"` on the parent
 
 Maps keep the old paths. The map loader turns a path that no longer exists into the parent type with the row's vars (`variant_alias_of()`), and the
 build compiles in only the maps it must (those are rewritten to parent + `variant` by `python3 tools/ci/check_variants.py --rewrite-maps`).
-To map with the old types in StrongDMM, open `deepquarry.mapping.dme`: `deepquarry.dme` plus `maps/~mapping/variant_stubs.dm`, one stub type per row.
+To map with the old types in StrongDMM, open `fluffstation.mapping.dme`: `fluffstation.dme` plus `maps/~mapping/variant_stubs.dm`, one stub type per row.
 `python3 tools/build/gen_mapping_dme.py` regenerates both; `check_ratchets.sh` fails when they are stale.

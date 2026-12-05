@@ -1,6 +1,6 @@
 /// Real airlock dismantling leaves one assembly and separately released electronics on the floor.
 /datum/unit_test/interim_airlock_dismantle
-	parent_type = /datum/unit_test/dq_p2_door
+	parent_type = /datum/unit_test/p2_door
 	var/has_installed_board = TRUE
 
 /datum/unit_test/interim_airlock_dismantle/generated_electronics

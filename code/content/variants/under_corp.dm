@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/corp: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_under_corp, list(
+GLOBAL_LIST_INIT(variants_under_corp, list(
 	"aether" = list("name" = "\improper Aether jumpsuit", "desc" = "A jumpsuit belonging to Aether Atmospherics and Recycling, a Trans-Stellar that supplies recycling and atmospheric systems to colonies.", "icon_state" = "aether", "worn_state" = "aether"),
 	"centauri" = list("name" = "\improper Centauri Provisions jumpsuit", "desc" = "A jumpsuit belonging to Centauri Provisions, a Trans-Stellar best known for its food and drink products.", "icon_state" = "centauri", "worn_state" = "centauri"),
 	"confederacy" = list("name" = "\improper Confederacy uniform", "desc" = "A military uniform belonging to the Confederacy of Man, an independent human government.", "icon_state" = "confed", "worn_state" = "confed"),
@@ -22,7 +22,7 @@ GLOBAL_LIST_INIT(dq_variants_under_corp, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/corp/proc/own_variant_table()
-	return GLOB.dq_variants_under_corp
+	return GLOB.variants_under_corp
 
 CAPABILITIES(/obj/item/clothing/under/corp)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's

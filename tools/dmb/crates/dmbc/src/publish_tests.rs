@@ -10,7 +10,7 @@ fn first_use_and_exact_pair_verification_reject_corruption() {
         .root
         .join("pairs")
         .join(pair.name())
-        .join("deepquarry.dmb");
+        .join("fluffstation.dmb");
     let mut permissions = fs::metadata(&path).unwrap().permissions();
     #[cfg(windows)]
     #[expect(
@@ -118,9 +118,9 @@ fn conventional_fault_boundaries_keep_old_marker_and_repair_from_immutable_pair(
     ] {
         let store = store();
         let root = store.root.join("worktree");
-        let dmb = root.join("deepquarry.dmb");
-        let rsc = root.join("deepquarry.rsc");
-        let marker = root.join("deepquarry.pair");
+        let dmb = root.join("fluffstation.dmb");
+        let rsc = root.join("fluffstation.rsc");
+        let marker = root.join("fluffstation.pair");
         let old = store.publish(1, b"old-code", b"old-assets").unwrap();
         let new = store.publish(1, b"new-code", b"new-assets").unwrap();
         store.install(old.id, &dmb, &rsc, &marker).unwrap();
@@ -159,7 +159,7 @@ fn output_store_is_shared_by_destination_drive() {
     let first = windows_store_path(Path::new("E:/work/a/project.dme"), local).unwrap();
     let second = windows_store_path(Path::new("E:/work/b/project.dme"), local).unwrap();
     assert_eq!(first, second);
-    assert_eq!(first, Path::new("E:/").join("dq-cache/dmbd/pairs"));
+    assert_eq!(first, Path::new("E:/").join("fluff-cache/dmbd/pairs"));
     assert!(windows_store_path(Path::new("//server/share/project.dme"), local).is_err());
 }
 
@@ -182,12 +182,12 @@ fn changing_dmb_reuses_resource_and_acquires_writable_copy() {
         1
     );
     let slot = store.acquire(second.id, store.root.join("slots")).unwrap();
-    assert_eq!(fs::read(slot.join("deepquarry.dmb")).unwrap(), b"world-two");
+    assert_eq!(fs::read(slot.join("fluffstation.dmb")).unwrap(), b"world-two");
     assert_eq!(
-        fs::read(slot.join("deepquarry.rsc")).unwrap(),
+        fs::read(slot.join("fluffstation.rsc")).unwrap(),
         b"shared-resources"
     );
-    fs::write(slot.join("deepquarry.rsc"), b"runtime writes").unwrap();
+    fs::write(slot.join("fluffstation.rsc"), b"runtime writes").unwrap();
     let pair = store.root.join("pairs").join(second.name());
     assert_eq!(validate_directory(&pair, second.id).unwrap(), second);
     assert!(slot.join("slot-complete").exists());
@@ -209,7 +209,7 @@ fn archive_identity_composes_without_archive_input() {
     );
     let slots = store.root.join("slots");
     let slot = store.acquire(second.id, slots).unwrap();
-    assert_eq!(fs::read(slot.join("deepquarry.rsc")).unwrap(), b"assets");
+    assert_eq!(fs::read(slot.join("fluffstation.rsc")).unwrap(), b"assets");
     let missing = ResourceIdentity { hash: 0, bytes: 1 };
     let absent = OutputPair::from_hashes(4, xxh3_128(b"next"), 1, 0);
     assert!(store.publish_with_resource(1, b"next", missing).is_err());
@@ -243,9 +243,9 @@ fn duplicate_publication_and_session_history_are_coherent() {
 fn conventional_paths_replace_existing_copies_and_marker_last() {
     let store = store();
     let root = store.root.join("worktree");
-    let dmb = root.join("deepquarry.dmb");
-    let rsc = root.join("deepquarry.rsc");
-    let marker = root.join("deepquarry.pair");
+    let dmb = root.join("fluffstation.dmb");
+    let rsc = root.join("fluffstation.rsc");
+    let marker = root.join("fluffstation.pair");
     let first = store.publish(3, b"first", b"assets-one").unwrap();
     store.install(first.id, &dmb, &rsc, &marker).unwrap();
     let second = store.publish(3, b"second", b"assets-two").unwrap();
@@ -289,7 +289,7 @@ fn boot_receipt_reuses_across_stores_and_rejects_replaced_identity() {
         .root
         .join("pairs")
         .join(pair.name())
-        .join("deepquarry.dmb");
+        .join("fluffstation.dmb");
     let replaced = path.with_extension("replacement");
     fs::write(&replaced, b"corrupt!").unwrap();
     fs::rename(&path, path.with_extension("old")).unwrap();
@@ -448,7 +448,7 @@ fn both_certified_images_publish_without_detaching_their_hashes() {
 fn legacy_drive_root_store_moves_under_the_cache_root_once() {
     let scratch = crate::test_scratch::dir("pair-store-migration");
     let legacy = scratch.join(".dmbd/pairs");
-    let new = scratch.join("dq-cache/dmbd/pairs");
+    let new = scratch.join("fluff-cache/dmbd/pairs");
     // Nothing to move.
     assert!(!migrate_store(&legacy, &new).unwrap());
     fs::create_dir_all(legacy.join("pairs")).unwrap();

@@ -173,7 +173,7 @@ CAPABILITIES(/datum/universal_icon)
 
 /datum/universal_icon/proc/to_list()
 	RETURN_TYPE(/list)
-	// resolve_icon_dmi_path() handles the DQ Architecture-A case: repacked DMIs live
+	// resolve_icon_dmi_path() handles the FluffStation Architecture-A case: repacked DMIs live
 	// in icons/gen/ and are NOT at their source path on disk. iconforge reads the real
 	// filesystem rather than the .rsc, so we must give it the resolved gen path.
 	return list("icon_file" = resolve_icon_dmi_path("[icon_file]"), "icon_state" = icon_state, "dir" = dir, "frame" = frame, "transform" = !isnull(transform) ? transform.to_list() : list())
@@ -387,9 +387,9 @@ CAPABILITIES(/datum/universal_icon)
 	// Filter out 'runtime' icons (server-generated RSC cache icons)
 	// Write the icon to the filesystem so it can be used by iconforge
 	if(!isfile(curicon) || !length(string_curicon))
-		// dq_scratch_tag: unique per DreamDaemon process, so two worlds sharing a
+		// scratch_tag: unique per DreamDaemon process, so two worlds sharing a
 		// working directory (a sharded dm-test run) can't collide on this temp name.
-		var/file_path_tmp = "tmp/uni_icon-tmp-[GLOB.dq_scratch_tag]-[rand(1, 999)].dmi" // this filename is temporary.
+		var/file_path_tmp = "tmp/uni_icon-tmp-[GLOB.scratch_tag]-[rand(1, 999)].dmi" // this filename is temporary.
 		fcopy(curicon, file_path_tmp)
 		var/file_hash = rustg_hash_file(RUSTG_HASH_MD5, file_path_tmp)
 		// Use the hash as its new filename - this allows the uni_icon to be smart cached, because the filename will be consistent between runs if the content is the same

@@ -293,7 +293,7 @@ CAPABILITIES(/obj/item/projectile/energy/blue_pellet)
 	configure(light_glow(color = "#00AAFF"))
 	configure(item_combat(armor_penetration = 75))
 
-/* ChompEdit, moving over to energy_ch.dm
+/* FluffEdit, moving over to energy_ch.dm
 /obj/item/projectile/energy/phase
 	name = "phase wave"
 	icon_state = "phase"

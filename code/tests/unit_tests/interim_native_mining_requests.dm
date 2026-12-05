@@ -1,6 +1,6 @@
-/datum/unit_test/dq_p2_engine/interim_native_mining_requests
+/datum/unit_test/p2_engine/interim_native_mining_requests
 
-/datum/unit_test/dq_p2_engine/interim_native_mining_requests/run_gate()
+/datum/unit_test/p2_engine/interim_native_mining_requests/run_gate()
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/mining/drill/drill = allocate(/obj/machinery/mining/drill, T)

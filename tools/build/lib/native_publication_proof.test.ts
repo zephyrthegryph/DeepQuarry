@@ -5,7 +5,7 @@ import { parseCompileResult } from './native_pair';
 import { nativeProvenance } from './compiler_provenance';
 
 const pair = '1'.repeat(32);
-const store = path.resolve('E:/dq-cache/proof-fixture');
+const store = path.resolve('E:/fluff-cache/proof-fixture');
 const proof = { schema_version: 1, kind: 'native_publication_inputs', native_inputs_admitted: true,
   shared_input_closure_complete: false, pair_id: pair,
   document: path.join(store, 'publication-proofs', 'proof.json'),

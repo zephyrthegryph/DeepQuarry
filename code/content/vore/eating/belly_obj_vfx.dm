@@ -15,12 +15,12 @@
 		set_vore_previewing(living_prey, null)
 		living_prey.belly_overlay_window()?.hide()
 		return
-	var/datum/belly_overlay_tgui/dq_overlay = get_belly_overlay_tgui(living_prey)
+	var/datum/belly_overlay_tgui/belly_overlay_ref = get_belly_overlay_tgui(living_prey)
 	if(!living_prey.vore_prefs.show_vore_fx || !belly_fullscreen)
-		dq_overlay?.hide()
+		belly_overlay_ref?.hide()
 		check_hud_disable(living_prey)
 		return
-	dq_overlay.show(src, living_prey)
+	belly_overlay_ref.show(src, living_prey)
 	check_hud_disable(living_prey)
 
 /obj/belly/proc/check_hud_disable(mob/living/living_prey)

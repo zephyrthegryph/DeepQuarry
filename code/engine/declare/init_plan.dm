@@ -5,7 +5,7 @@
 // folds answer "nothing yet" without caching, and so does the plan: the old path runs).
 //
 // Before the declaration globals exist no plan is built and engine_holder_init() discovers the steps itself (the atoms of global init). The
-// debug toggle that forced that path is gone (E7): dq_init_plan_parity compares the plan path against a recorded state of the old one.
+// debug toggle that forced that path is gone (E7): init_plan_parity compares the plan path against a recorded state of the old one.
 
 /// The engine's init work for one type, in order. Immutable once built.
 /datum/init_plan

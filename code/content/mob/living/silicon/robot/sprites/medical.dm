@@ -86,7 +86,7 @@
 
 // Wide/dogborg sprites
 // Tall sprites
-//CHOMPNote -- many of the lines in this is overriden in modular
+//FLUFFNote -- many of the lines in this is overriden in modular
 /datum/robot_sprite/dogborg/tall/medical
 	module_type = list("Crisis", "Surgeon")
 	sprite_icon = 'icons/mob/robot/medical_large.dmi'
@@ -280,7 +280,7 @@
 	hat_offset = DRAKE_HAT_OFFSET
 
 // Tall sprites
-//CHOMPNote -- many of the lines in this is overriden in modular
+//FLUFFNote -- many of the lines in this is overriden in modular
 /datum/robot_sprite/dogborg/tall/surgical
 	module_type = "Crisis"
 	sprite_icon = 'icons/mob/robot/surgical_large.dmi'

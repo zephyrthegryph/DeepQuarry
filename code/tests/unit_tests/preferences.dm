@@ -3,7 +3,7 @@
 ///
 /// We deliberately do not construct a /datum/preferences here: on this fork
 /// /datum/preferences/New() requires a real client and CRASHes without one (see
-/// dq_preferences_tests.dm for the stub used by the architecture tests). The
+/// preferences_tests.dm for the stub used by the architecture tests). The
 /// methods exercised here either take no preferences handle (is_valid,
 /// init_possible_values) or accept a null one via `preferences?.` null-safe
 /// reads (create_informed_default_value), so passing null is safe and keeps the

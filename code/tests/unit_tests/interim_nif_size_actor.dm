@@ -13,10 +13,10 @@
 	software.activate()
 	return TRUE
 
-/datum/unit_test/dq_eg2/interim_nif_size_actor
-	abstract_type = /datum/unit_test/dq_eg2/interim_nif_size_actor
+/datum/unit_test/eg2/interim_nif_size_actor
+	abstract_type = /datum/unit_test/eg2/interim_nif_size_actor
 
-/datum/unit_test/dq_eg2/interim_nif_size_actor/proc/install_size(mob/living/carbon/human/human)
+/datum/unit_test/eg2/interim_nif_size_actor/proc/install_size(mob/living/carbon/human/human)
 	human.mind_initialize()
 	own(human.mind)
 	rel_remove(SSticker, nameof(SSticker.minds), human.mind)
@@ -35,7 +35,7 @@
 	TEST_ASSERT_EQUAL(implant.imp_check(NIF_SIZECHANGE), software, "the actual constructor installs software into its true positional slot")
 	return software
 
-/datum/unit_test/dq_eg2/interim_nif_size_actor/answer/run_gate()
+/datum/unit_test/eg2/interim_nif_size_actor/answer/run_gate()
 	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/nifsoft/sizechange/software = install_size(human)
@@ -72,7 +72,7 @@
 	TEST_ASSERT_EQUAL(software.active, FALSE, "cancelled pulse remains deactivated")
 	TEST_ASSERT_EQUAL(implant.power_usage, power, "cancellation leaves active power balanced")
 
-/datum/unit_test/dq_eg2/interim_nif_size_actor/stale/run_gate()
+/datum/unit_test/eg2/interim_nif_size_actor/stale/run_gate()
 	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/nifsoft/sizechange/software = install_size(human)
 	var/obj/item/nif/implant = software.nif()
@@ -95,7 +95,7 @@
 	TEST_ASSERT_NULL(software.size_prompt, "removed-implant answer clears its own pending prompt")
 	TEST_ASSERT_EQUAL(software.active, FALSE, "actual removal leaves no active pulse after its timer")
 
-/datum/unit_test/dq_eg2/interim_nif_size_actor/deleted_owner/run_gate()
+/datum/unit_test/eg2/interim_nif_size_actor/deleted_owner/run_gate()
 	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/nifsoft/sizechange/software = install_size(human)
 	var/obj/item/nif/implant = software.nif()

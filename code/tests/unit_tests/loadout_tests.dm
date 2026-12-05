@@ -17,28 +17,28 @@
 
 /// Clientless prefs stub for the loadout editor: skips the real New() chain (which needs
 /// a client + savefile) and no-ops the preview renderer (which needs a mannequin/client).
-/datum/preferences/dq_loadout_test_stub
+/datum/preferences/loadout_test_stub
 
-/datum/preferences/dq_loadout_test_stub/New()
+/datum/preferences/loadout_test_stub/New()
 	return
 
-/datum/preferences/dq_loadout_test_stub/update_preview_icon(south_only = FALSE)
+/datum/preferences/loadout_test_stub/update_preview_icon(south_only = FALSE)
 	return
 
-/datum/preferences/dq_loadout_test_stub/update_preview_icon_lazy()
+/datum/preferences/loadout_test_stub/update_preview_icon_lazy()
 	return
 
 // No savefile in the stub — the auto-save flush at end_update_batch would CRASH. The
 // in-memory value_cache is what these tests verify; the disk write is out of scope.
-/datum/preferences/dq_loadout_test_stub/save_preferences()
+/datum/preferences/loadout_test_stub/save_preferences()
 	return FALSE
 
-/datum/preferences/dq_loadout_test_stub/save_character(override)
+/datum/preferences/loadout_test_stub/save_character(override)
 	return FALSE
 
 /// Find a real gear datum that the given prefs are allowed to pick, occupies a single
 /// body slot (not the multi-allowed tie slot), so set_body_slot is the exercised path.
-/proc/dq_test_pick_slotted_gear(datum/preferences/prefs)
+/proc/test_pick_slotted_gear(datum/preferences/prefs)
 	for(var/name in GLOB.gear_datums)
 		var/datum/gear/G = GLOB.gear_datums[name]
 		if(!G.slot || G.slot == SLOT_ID_TIE)
@@ -49,16 +49,16 @@
 	return null
 
 
-/datum/unit_test/dq_loadout_persists_add
+/datum/unit_test/loadout_persists_add
 
-/datum/unit_test/dq_loadout_persists_add/Run()
+/datum/unit_test/loadout_persists_add/Run()
 	var/datum/preference_editor/loadout/editor = GLOB.preference_editors_by_key["loadout"]
 	TEST_ASSERT_NOTNULL(editor, "loadout editor not registered")
 
-	var/datum/preferences/dq_loadout_test_stub/p = new()
+	var/datum/preferences/loadout_test_stub/p = new()
 	TEST_ASSERT_NOTNULL(p, "couldn't allocate loadout test stub")
 
-	var/datum/gear/chosen = dq_test_pick_slotted_gear(p)
+	var/datum/gear/chosen = test_pick_slotted_gear(p)
 	TEST_ASSERT_NOTNULL(chosen, "no pickable single-slot gear datum found")
 
 	// Emulate the panel's mount effect: editing target = the default loadout.
@@ -78,14 +78,14 @@
 	qdel(p, TRUE) // preferences are kept unless forced (LIFECYCLE_KEEP_UNLESS_FORCED)
 
 
-/datum/unit_test/dq_loadout_build_ui_reflects_add
+/datum/unit_test/loadout_build_ui_reflects_add
 
-/datum/unit_test/dq_loadout_build_ui_reflects_add/Run()
+/datum/unit_test/loadout_build_ui_reflects_add/Run()
 	var/datum/preference_editor/loadout/editor = GLOB.preference_editors_by_key["loadout"]
 	TEST_ASSERT_NOTNULL(editor, "loadout editor not registered")
 
-	var/datum/preferences/dq_loadout_test_stub/p = new()
-	var/datum/gear/chosen = dq_test_pick_slotted_gear(p)
+	var/datum/preferences/loadout_test_stub/p = new()
+	var/datum/gear/chosen = test_pick_slotted_gear(p)
 	TEST_ASSERT_NOTNULL(chosen, "no pickable single-slot gear datum found")
 
 	editor.handle_action(p, "set_loadout_key", list("key" = "_default"), null)
@@ -108,9 +108,9 @@
 // the write-path datum potentially disagree (the "blue blazer doesn't save" report: the base
 // /datum/gear/uniform and its implicit intermediate subtypes — /uniform/suit, /tropical_outfit,
 // /solgov — all inherit display_name "blazer, blue").
-/datum/unit_test/dq_gear_unique_display_names
+/datum/unit_test/gear_unique_display_names
 
-/datum/unit_test/dq_gear_unique_display_names/Run()
+/datum/unit_test/gear_unique_display_names/Run()
 	var/list/seen = list()
 	var/list/collisions = list()
 	for(var/datum/gear/G as anything in subtypesof(/datum/gear))
@@ -144,7 +144,7 @@
 
 // Longest common type ancestor of a list of type paths (the deepest type every path is a
 // subtype of). Returns null on empty input. Used to test item-family membership.
-/proc/dq_longest_common_type(list/paths)
+/proc/longest_common_type(list/paths)
 	if(!length(paths))
 		return null
 	var/list/ref = splittext("[paths[1]]", "/")
@@ -160,9 +160,9 @@
 		ref.Cut(common + 1)
 	return text2path(jointext(ref, "/"))
 
-/datum/unit_test/dq_gear_variant_sprite
+/datum/unit_test/gear_variant_sprite
 
-/datum/unit_test/dq_gear_variant_sprite/Run()
+/datum/unit_test/gear_variant_sprite/Run()
 	var/list/offenders = list()
 	for(var/name in GLOB.gear_datums)
 		var/datum/gear/G = GLOB.gear_datums[name]
@@ -201,7 +201,7 @@
 				family_ok = TRUE
 				break
 		if(!family_ok)
-			var/common_ancestor = dq_longest_common_type(option_paths)
+			var/common_ancestor = longest_common_type(option_paths)
 			if(common_ancestor && ispath(preview_path, common_ancestor))
 				family_ok = TRUE
 		if(!family_ok)
@@ -211,15 +211,15 @@
 
 
 // Direct repro of the user's report: add "blazer, blue" and confirm it persists.
-/datum/unit_test/dq_loadout_blazer_persists
+/datum/unit_test/loadout_blazer_persists
 
-/datum/unit_test/dq_loadout_blazer_persists/Run()
+/datum/unit_test/loadout_blazer_persists/Run()
 	var/datum/preference_editor/loadout/editor = GLOB.preference_editors_by_key["loadout"]
 	TEST_ASSERT_NOTNULL(editor, "loadout editor not registered")
 	var/datum/gear/G = GLOB.gear_datums["blazer, blue"]
 	TEST_ASSERT_NOTNULL(G, "'blazer, blue' not in GLOB.gear_datums")
 
-	var/datum/preferences/dq_loadout_test_stub/p = new()
+	var/datum/preferences/loadout_test_stub/p = new()
 	editor.handle_action(p, "set_loadout_key", list("key" = "_default"), null)
 	var/result = editor.handle_action(p, "set_body_slot", list("body_slot" = G.slot, "gear" = "blazer, blue"), null)
 	TEST_ASSERT_EQUAL(result, PREF_UPDATE_ACCEPTED, "blazer set_body_slot not accepted (got [result]); resolved type=[G.type] slot=[G.slot]")
@@ -233,11 +233,11 @@
 // Swapping items in a single-occupancy slot must EVICT the previous item (no stacking) and
 // keep total_cost equal to just the new item — the "points keep increasing / items stack"
 // report.
-/datum/unit_test/dq_loadout_swap_evicts
+/datum/unit_test/loadout_swap_evicts
 
-/datum/unit_test/dq_loadout_swap_evicts/Run()
+/datum/unit_test/loadout_swap_evicts/Run()
 	var/datum/preference_editor/loadout/editor = GLOB.preference_editors_by_key["loadout"]
-	var/datum/preferences/dq_loadout_test_stub/p = new()
+	var/datum/preferences/loadout_test_stub/p = new()
 
 	// Find two distinct pickable gears that share a single (non-tie) body slot.
 	var/datum/gear/a

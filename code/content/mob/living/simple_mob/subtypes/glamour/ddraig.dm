@@ -364,7 +364,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 		to_chat(src, span_warning("You can't go invisible when weakened like this."))
 		return
 
-	if(!dq_get_cloaked(src))
+	if(!get_cloaked(src))
 		cloak()
 		to_chat(src, span_warning("Your skin shimmers and shifts around you, hiding you from the naked eye."))
 	else

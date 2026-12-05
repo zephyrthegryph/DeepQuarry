@@ -182,12 +182,12 @@ describe('current stays on master', () => {
   };
   let saved: string | undefined;
   beforeEach(() => {
-    saved = process.env.DQ_DMBC_MASTER_REF;
-    process.env.DQ_DMBC_MASTER_REF = 'master';
+    saved = process.env.DMBC_MASTER_REF;
+    process.env.DMBC_MASTER_REF = 'master';
   });
   afterEach(() => {
-    if (saved === undefined) delete process.env.DQ_DMBC_MASTER_REF;
-    else process.env.DQ_DMBC_MASTER_REF = saved;
+    if (saved === undefined) delete process.env.DMBC_MASTER_REF;
+    else process.env.DMBC_MASTER_REF = saved;
   });
   // master: m1 -> m2 -> m3 (m2 and m3 change compiler sources); unmerged: u1 (compiler change on m3); lane: l1 (non-compiler change on m3)
   function repo() {
@@ -286,20 +286,20 @@ describe('stale cargo artifact signature', () => {
 });
 
 describe('private build profile', () => {
-  const saved = { profile: process.env.DQ_DMBC_PROFILE, dir: process.env.DQ_DMBC_DEV_DIR };
+  const saved = { profile: process.env.DMBC_PROFILE, dir: process.env.DMBC_DEV_DIR };
   afterEach(() => {
-    for (const [k, v] of [['DQ_DMBC_PROFILE', saved.profile], ['DQ_DMBC_DEV_DIR', saved.dir]] as const) {
+    for (const [k, v] of [['DMBC_PROFILE', saved.profile], ['DMBC_DEV_DIR', saved.dir]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
   });
 
   test('release unless dev-fast is asked for; anything else is release', () => {
-    delete process.env.DQ_DMBC_PROFILE;
+    delete process.env.DMBC_PROFILE;
     expect(privateDmbcProfile()).toBe('release');
-    process.env.DQ_DMBC_PROFILE = 'dev-fast';
+    process.env.DMBC_PROFILE = 'dev-fast';
     expect(privateDmbcProfile()).toBe('dev-fast');
-    process.env.DQ_DMBC_PROFILE = 'debug';
+    process.env.DMBC_PROFILE = 'debug';
     expect(privateDmbcProfile()).toBe('release');
   });
 
@@ -308,8 +308,8 @@ describe('private build profile', () => {
     expect(cargoProfileArgs('dev-fast')).toEqual(['--profile', 'dev-fast']);
   });
 
-  test('DQ_DMBC_DEV_DIR places the private target', () => {
-    process.env.DQ_DMBC_DEV_DIR = path.join(tmp, 'lane-target');
+  test('DMBC_DEV_DIR places the private target', () => {
+    process.env.DMBC_DEV_DIR = path.join(tmp, 'lane-target');
     expect(devCompilerDir()).toBe(path.resolve(tmp, 'lane-target').split(path.sep).join('/'));
   });
 });

@@ -44,10 +44,10 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 // retaliate/solargrub/react_to_attack override.
 /datum/ai_behavior/solargrub_break_free
 	name = "solargrub break free"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
-	eval_triggers = list(DQAI_TRIGGER_DAMAGE_TAKEN)
+	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN)
 	cooldown = 1 SECOND
 
 /datum/ai_behavior/solargrub_break_free/applicable_to(mob/living/owner)
@@ -60,15 +60,15 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 	// Only worth running while we're stuck draining or AI-locked.
 	if(!G.anchored && !brain.is_busy())
 		return null
-	return DQAI_RESULT(115, G)
+	return AI_RESULT(115, G)
 
 /datum/ai_behavior/solargrub_break_free/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/solargrub/G = brain.get_owner()
 	if(!istype(G))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	G.set_anchored(FALSE)
 	G.ai_busy_end()
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 /// A draining grub sits anchored to its cable. Break free right here in the
 /// signal path when struck, rather than waiting for the eval_trigger to be
@@ -76,7 +76,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 /datum/ai_behavior/solargrub_break_free/on_signal(datum/ai_brain/brain, sig_type)
 	var/mob/living/simple_mob/vore/solargrub/G = brain.get_owner()
 	if(istype(G) && G.anchored)
-		dqai_log("[G] solargrub: struck while draining, breaking free")
+		ai_trace_log("[G] solargrub: struck while draining, breaking free")
 		G.set_anchored(FALSE)
 		brain.set_cooldown(type, null, cooldown)
 	return ..()
@@ -89,7 +89,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 	ai_attack_on_sight = FALSE  // ignores mobs entirely; hunts machines
 	/// Ring of recently-infested machines to avoid immediately re-nesting.
 	/// Mirrors the legacy ai_holder.ignored_targets.
-	var/list/dq_ignored_machines = null
+	var/list/ignored_machines = null
 
 TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_behaviors, list( \
 	/datum/ai_behavior/larva_infest_machine, \
@@ -101,7 +101,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 /// Shared validity check for a candidate machine, mirroring the legacy
 /// list_targets() / can_attack() filters: powered (or APC/SMES), not on the
 /// ignore list, not an already-occupied or excluded machine type.
-/proc/dq_larva_machine_valid(mob/living/simple_mob/animal/solargrub_larva/LV, obj/machinery/M)
+/proc/larva_machine_valid(mob/living/simple_mob/animal/solargrub_larva/LV, obj/machinery/M)
 	if(!istype(LV) || !istype(M))
 		return FALSE
 	if(istype(M, /obj/machinery/atmospherics/unary/vent_pump))
@@ -113,7 +113,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 		return FALSE
 	if(locate_in_list(M, /mob/living/simple_mob/animal/solargrub_larva))
 		return FALSE
-	if(LAZYFIND(LV.dq_ignored_machines, M))
+	if(LAZYFIND(LV.ignored_machines, M))
 		return FALSE
 	return TRUE
 
@@ -134,7 +134,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 		// Legacy gave vents a 50% consideration roll; keep the flavor.
 		if(istype(M, /obj/machinery/atmospherics/unary/vent_pump) && !prob(50))
 			continue
-		if(!dq_larva_machine_valid(LV, M))
+		if(!larva_machine_valid(LV, M))
 			continue
 		var/d = get_dist(LV, M)
 		if(d < best_dist)
@@ -146,8 +146,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 // attack_target() (on the mob) does the actual enter_machine / ventcrawl.
 /datum/ai_behavior/larva_infest_machine
 	name = "infest machine"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_ITEM
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_ITEM
 	no_threat_required = TRUE
 
 /datum/ai_behavior/larva_infest_machine/applicable_to(mob/living/owner)
@@ -160,28 +160,28 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 	// Don't go hunting while already nested inside a machine.
 	if(istype(LV.loc, /obj/machinery))
 		return null
-	var/datum/target_selector/larva_selector = dq_get_selector(/datum/target_selector/larva_machine)
+	var/datum/target_selector/larva_selector = get_selector(/datum/target_selector/larva_machine)
 	var/obj/machinery/M = larva_selector.select(brain, null)
 	if(!M)
 		return null
-	return DQAI_RESULT(20, M)
+	return AI_RESULT(20, M)
 
 /datum/ai_behavior/larva_infest_machine/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/solargrub_larva/LV = brain.get_owner()
 	var/obj/machinery/M = target
 	if(!istype(LV) || !istype(M) || QDELETED(M))
-		return DQ_BEHAVIOR_FAILED
-	if(!dq_larva_machine_valid(LV, M))
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_FAILED
+	if(!larva_machine_valid(LV, M))
+		return BEHAVIOR_DONE
 	if(!LV.Adjacent(M))
 		if(!brain.smart_step_toward(M, 1))
 			brain.act_step(M)
-		return DQ_BEHAVIOR_CONTINUE
+		return BEHAVIOR_CONTINUE
 	// Adjacent — crawl in (enter_machine / ventcrawl), then remember the machine
 	// so we spread out instead of re-nesting it. Mirrors post_melee_attack's
 	// ignored_targets ring (cap 4).
 	brain.perform_attack_op(LV, M, "mob_attacks.melee")
-	rel_add(LV, nameof(LV.dq_ignored_machines), M)
-	if(LAZYLEN(LV.dq_ignored_machines) > 3)
-		rel_remove(LV, nameof(LV.dq_ignored_machines), LV.dq_ignored_machines[1])
-	return DQ_BEHAVIOR_DONE
+	rel_add(LV, nameof(LV.ignored_machines), M)
+	if(LAZYLEN(LV.ignored_machines) > 3)
+		rel_remove(LV, nameof(LV.ignored_machines), LV.ignored_machines[1])
+	return BEHAVIOR_DONE

@@ -86,7 +86,7 @@ mod tests {
         .unwrap();
         assert_eq!(PAIRS.len(), 47);
         for &(owner, name) in PAIRS {
-            let path = format!("{owner}/proc/dq_mutable_{name}");
+            let path = format!("{owner}/proc/mutable_{name}");
             let id = dmb
                 .procs
                 .iter()

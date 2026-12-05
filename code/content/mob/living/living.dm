@@ -1058,7 +1058,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	return question_step("zone", /datum/prompt/choice, question = "Where? (systemic kinds ignore this)", title = "Injure [src]", choices = zones, default = "whole body")
 
 /mob/living/proc/body_ask_mend_tag(datum/ask_sequence/admin/body_adjust/asked)
-	var/list/names = GLOB.dq_treatment_tag_names
+	var/list/names = GLOB.treatment_tag_names
 	var/list/tags = list()
 	for(var/tag in names)
 		tags[names[tag]] = tag
@@ -1380,7 +1380,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 		to_chat(src, span_filter_notice("Character preferences saved."))
 
 /// An OOC list (favourites, likes, maybes, dislikes): one entry per line, sorted alphabetically ignoring case, ties in written order.
-/proc/dq_sorted_note_lines(text)
+/proc/sorted_note_lines(text)
 	if(!text)
 		return text
 	var/list/lines = list()
@@ -1408,34 +1408,34 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 		msg += "</tr><tr>"
 		if(identity().ooc_notes_favs)
 			msg += "<td>"
-			for(var/line in splittext(dq_sorted_note_lines(identity().ooc_notes_favs), "\n"))
+			for(var/line in splittext(sorted_note_lines(identity().ooc_notes_favs), "\n"))
 				msg += "\t[encode_html_emphasis(line)]\n"
 			msg += "</td>"
 		if(identity().ooc_notes_likes)
 			msg += "<td>"
-			for(var/line in splittext(dq_sorted_note_lines(identity().ooc_notes_likes), "\n"))
+			for(var/line in splittext(sorted_note_lines(identity().ooc_notes_likes), "\n"))
 				msg += "\t[encode_html_emphasis(line)]\n"
 			msg += "</td>"
 		if(identity().ooc_notes_maybes)
 			msg += "<td>"
-			for(var/line in splittext(dq_sorted_note_lines(identity().ooc_notes_maybes), "\n"))
+			for(var/line in splittext(sorted_note_lines(identity().ooc_notes_maybes), "\n"))
 				msg += "\t[encode_html_emphasis(line)]\n"
 			msg += "</td>"
 		if(identity().ooc_notes_dislikes)
 			msg += "<td>"
-			for(var/line in splittext(dq_sorted_note_lines(identity().ooc_notes_dislikes), "\n"))
+			for(var/line in splittext(sorted_note_lines(identity().ooc_notes_dislikes), "\n"))
 				msg += "\t[encode_html_emphasis(line)]\n"
 			msg += "</td>"
 		msg += "</tr></table>"
 	else
 		if(identity().ooc_notes_favs)
-			msg += "<br><br><b>[span_blue("FAVOURITES")]</b><br>[encode_html_emphasis(dq_sorted_note_lines(identity().ooc_notes_favs))]"
+			msg += "<br><br><b>[span_blue("FAVOURITES")]</b><br>[encode_html_emphasis(sorted_note_lines(identity().ooc_notes_favs))]"
 		if(identity().ooc_notes_likes)
-			msg += "<br><br><b>[span_green("LIKES")]</b><br>[encode_html_emphasis(dq_sorted_note_lines(identity().ooc_notes_likes))]"
+			msg += "<br><br><b>[span_green("LIKES")]</b><br>[encode_html_emphasis(sorted_note_lines(identity().ooc_notes_likes))]"
 		if(identity().ooc_notes_maybes)
-			msg += "<br><br><b>[span_yellow("MAYBES")]</b><br>[encode_html_emphasis(dq_sorted_note_lines(identity().ooc_notes_maybes))]"
+			msg += "<br><br><b>[span_yellow("MAYBES")]</b><br>[encode_html_emphasis(sorted_note_lines(identity().ooc_notes_maybes))]"
 		if(identity().ooc_notes_dislikes)
-			msg += "<br><br><b>[span_red("DISLIKES")]</b><br>[encode_html_emphasis(dq_sorted_note_lines(identity().ooc_notes_dislikes))]"
+			msg += "<br><br><b>[span_red("DISLIKES")]</b><br>[encode_html_emphasis(sorted_note_lines(identity().ooc_notes_dislikes))]"
 	to_chat(user, span_chatexport("<b>[src]'s Metainfo:</b><br>[msg]"))
 
 /// after() target: the mob's AI picks up where it paused.

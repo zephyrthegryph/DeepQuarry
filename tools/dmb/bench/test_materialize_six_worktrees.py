@@ -36,8 +36,8 @@ class PolicyTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows path authority")
     def test_normalized_containment_rejects_traversal_and_parent_itself(self):
-        self.assertEqual(module.normalized_path("E:/dq-cache/../outside"), Path("E:/outside"))
-        for value in ("E:/dq-cache", "E:/dq-cache/../outside"):
+        self.assertEqual(module.normalized_path("E:/fluff-cache/../outside"), Path("E:/outside"))
+        for value in ("E:/fluff-cache", "E:/fluff-cache/../outside"):
             with self.assertRaises(ValueError): module.owned_output(value)
         roots = [f"E:/projects/dq-wt/../escape-{index}" for index in range(6)]
         with self.assertRaises(ValueError): module.target_roots(roots)

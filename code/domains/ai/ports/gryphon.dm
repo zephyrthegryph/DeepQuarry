@@ -21,9 +21,9 @@
 	// Ambush predator: doesn't aggro the room on sight; it stalks a lone meal.
 	ai_attack_on_sight = FALSE
 	/// Stalking ramp counter — climbs while a lone edible player lingers.
-	var/dq_eat_attempts = 0
+	var/eat_attempts = 0
 	/// The player the gryphon is currently fixating on (a relation view).
-	var/mob/living/dq_maybe_eating = null
+	var/mob/living/maybe_eating = null
 
 TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	/datum/ai_behavior/gryphon_stalk, \
@@ -43,7 +43,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 /// Edible-prey check mirroring the legacy ai_holder vore_check(): inits vore if
 /// needed, then validates the mob is a living, devourable, mob-vore-permitting
 /// target we have a belly for.
-/mob/living/simple_mob/proc/dq_vore_check(mob/living/L)
+/mob/living/simple_mob/proc/vore_check(mob/living/L)
 	if(!voremob_loaded)
 		init_vore(TRUE)
 	if(!vore_selected_of(src))
@@ -65,8 +65,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	// BACKGROUND + no_threat_required so it only operates while the gryphon has
 	// no real fight on its hands; the instant a second target shows up the ramp
 	// resets and normal behaviors take over.
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_MOB
 	no_threat_required = TRUE
 
 /datum/ai_behavior/gryphon_stalk/applicable_to(mob/living/owner)
@@ -80,7 +80,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 		return null
 	// Already committed to a fight — let the combat kit handle it.
 	if(brain.primary_target())
-		dq_gryphon_reset_ramp(G)
+		gryphon_reset_ramp(G)
 		return null
 	// Find a single lonely, edible, sentient candidate. If more than one
 	// attackable target is present, the gryphon won't eat in company.
@@ -88,7 +88,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	var/alone = TRUE
 	for(var/mob/living/M as anything in brain.known_hostiles())
 		if(M.client)
-			if(isnull(sentient) && G.dq_vore_check(M))
+			if(isnull(sentient) && G.vore_check(M))
 				sentient = M
 			else
 				alone = FALSE
@@ -96,48 +96,48 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 			// A non-player target also counts as company that spoils the stalk.
 			alone = FALSE
 	if(!sentient || !alone)
-		dq_gryphon_reset_ramp(G)
+		gryphon_reset_ramp(G)
 		return null
-	return DQAI_RESULT(2, sentient)
+	return AI_RESULT(2, sentient)
 
 /datum/ai_behavior/gryphon_stalk/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/gryphon/G = brain.get_owner()
 	var/mob/living/victim = target
 	if(!istype(G) || !istype(victim))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Recompute "alone" — was true at evaluate; recheck so the ramp respects a
 	// crowd that arrived between ticks.
-	var/alone = dq_gryphon_alone_with(brain, G, victim)
+	var/alone = gryphon_alone_with(brain, G, victim)
 	// New victim resets the counter (legacy: target != maybe_eating).
-	var/mob/old_victim = G.dq_maybe_eating
+	var/mob/old_victim = G.maybe_eating
 	if(victim != old_victim)
-		G.dq_eat_attempts = 0
-	rel_set(G, nameof(G.dq_maybe_eating), victim)
+		G.eat_attempts = 0
+	rel_set(G, nameof(G.maybe_eating), victim)
 	// Teasing messages at the legacy thresholds.
-	if(G.dq_eat_attempts == 5)
+	if(G.eat_attempts == 5)
 		to_chat(victim, span_danger("\The [G] licks its beak"), type = MESSAGE_TYPE_VORE)
-	else if(G.dq_eat_attempts == 10)
+	else if(G.eat_attempts == 10)
 		to_chat(victim, span_danger("\The [G]'s stomach grumbles loudly"), type = MESSAGE_TYPE_VORE)
-	else if(alone && G.dq_eat_attempts > 15)
+	else if(alone && G.eat_attempts > 15)
 		// Ramp matured while alone — commit. give_target() promotes the victim
 		// to a hostile primary_threat so the leap / melee kit takes the kill.
 		brain.give_target(victim, TRUE)
-		dq_gryphon_reset_ramp(G)
-		return DQ_BEHAVIOR_DONE
+		gryphon_reset_ramp(G)
+		return BEHAVIOR_DONE
 	// Keep climbing while still building (or while alone past the cap).
-	if(G.dq_eat_attempts < 11 || alone)
-		G.dq_eat_attempts += 1
-	return DQ_BEHAVIOR_DONE
+	if(G.eat_attempts < 11 || alone)
+		G.eat_attempts += 1
+	return BEHAVIOR_DONE
 
 /// Reset the stalking ramp.
-/proc/dq_gryphon_reset_ramp(mob/living/simple_mob/vore/gryphon/G)
+/proc/gryphon_reset_ramp(mob/living/simple_mob/vore/gryphon/G)
 	if(!istype(G))
 		return
-	G.dq_eat_attempts = 0
-	rel_clear(G, nameof(G.dq_maybe_eating))
+	G.eat_attempts = 0
+	rel_clear(G, nameof(G.maybe_eating))
 
 /// True if `victim` is the only attackable target the gryphon can see.
-/proc/dq_gryphon_alone_with(datum/ai_brain/brain, mob/living/simple_mob/vore/gryphon/G, mob/living/victim)
+/proc/gryphon_alone_with(datum/ai_brain/brain, mob/living/simple_mob/vore/gryphon/G, mob/living/victim)
 	if(!brain.perceives())
 		return TRUE
 	for(var/mob/living/M as anything in brain.known_hostiles())
@@ -152,8 +152,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 
 /datum/ai_behavior/gryphon_leap
 	name = "gryphon leap"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	blocks_reselection = TRUE
 	min_range = 2
 	max_range = 4
@@ -168,21 +168,21 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 		return null
 	if(!G.can_special_attack(threat))
 		return null
-	return DQAI_RESULT(75, threat)
+	return AI_RESULT(75, threat)
 
 /datum/ai_behavior/gryphon_leap/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/simple_mob/vore/gryphon/G = brain.get_owner()
 	if(!istype(G) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// special_attack_target() starts special_attack_cooldown_until and runs do_special_attack
 	// (the leap, which runs on timers and toggles ai_brain.busy
 	// itself). We just kick it off.
 	brain.perform_attack_op(G, target, "mob_attacks.special")
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/gryphon_leap, get_player_verb_info, list( \
 		"name" = "Leap", \

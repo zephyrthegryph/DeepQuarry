@@ -15,7 +15,7 @@
 	src.wet=_wet
 
 /obj/effect/decal/cleanable/blood/tracks/reveal_blood()
-	if(!dq_get_fluorescent(src))
+	if(!get_fluorescent(src))
 		if(stack && length(stack))
 			for(var/datum/fluidtrack/track in stack)
 				track.set_basecolor(COLOR_LUMINOL)

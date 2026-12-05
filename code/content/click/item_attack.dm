@@ -67,8 +67,8 @@ avoid code duplication. This includes items that may sometimes act as a standard
 		if(.)	// We're returning the value of pre_attack, important if it has a special return.
 			return
 	// The click's parameters and the swing's modifier (a cleave, an off-hand swing) are what the ops this swing reaches read
-	// (dq_interaction_click_params(), GLOB.interaction_entry_attack_modifier).
-	var/saved_params = dq_interaction_set_click_params(user, click_parameters)
+	// (interaction_click_params(), GLOB.interaction_entry_attack_modifier).
+	var/saved_params = interaction_set_click_params(user, click_parameters)
 	var/modifier_key = handle_of(user)
 	var/saved_modifier = modifier_key ? GLOB.interaction_entry_attack_modifier[modifier_key] : null
 	if(modifier_key)
@@ -84,11 +84,11 @@ avoid code duplication. This includes items that may sometimes act as a standard
 			// enters attackby(), which is the canonical attack/fallback path during migration.
 			interaction_result = A.attackby(src, user, attack_modifier, click_parameters)
 	catch(var/exception/error)
-		dq_interaction_set_click_params(user, saved_params)
-		dq_interaction_restore_attack_modifier(user, saved_modifier)
+		interaction_set_click_params(user, saved_params)
+		interaction_restore_attack_modifier(user, saved_modifier)
 		throw error
-	dq_interaction_set_click_params(user, saved_params)
-	dq_interaction_restore_attack_modifier(user, saved_modifier)
+	interaction_set_click_params(user, saved_params)
+	interaction_restore_attack_modifier(user, saved_modifier)
 	return interaction_result
 
 /**
@@ -182,7 +182,7 @@ ACTION(tool_atom_acted, tool_quality, secondary, atom/target_, mob/user, modifie
 /// The attack_modifier of the item entry each actor is inside (a charged or off-hand swing), keyed by the actor's handle.
 GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 
-/proc/dq_interaction_restore_attack_modifier(mob/actor, saved)
+/proc/interaction_restore_attack_modifier(mob/actor, saved)
 	var/actor_key = entity_handle_of(actor) // still names an actor that died inside the swing
 	if(!actor_key)
 		return
@@ -228,7 +228,7 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 /mob/living/proc/living_hit(datum/act/op/A, stance)
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
-	if(attackby_stopped(src, I, user, dq_interaction_click_params(user)))
+	if(attackby_stopped(src, I, user, interaction_click_params(user)))
 		return OP_PASS
 	var/modifier = GLOB.interaction_entry_attack_modifier[handle_of(user)]
 	var/hit = hit_with_item(I, user, isnull(modifier) ? 1 : modifier, stance)

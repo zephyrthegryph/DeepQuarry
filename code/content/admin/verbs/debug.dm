@@ -251,11 +251,11 @@ ADMIN_VERB(cmd_display_del_log, R_DEBUG, "Display del() Log", "Display del's log
 	dellog += "</ol>"
 
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "qdel() Log", dellog.Join())
+	admin_report_html(user, "qdel() Log", dellog.Join())
 
 ADMIN_VERB(cmd_display_init_log, R_DEBUG, "Display Initialize() Log", "Displays a list of things that didn't handle Initialize() properly.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "Initialize() Log", replacetext(SSatoms.InitLog(), "\n", "<br>"))
+	admin_report_html(user, "Initialize() Log", replacetext(SSatoms.InitLog(), "\n", "<br>"))
 
 ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSoverlays log of everything that's passed through it.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
 	render_stats(overlays_stats(), user)
@@ -271,7 +271,7 @@ ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSo
 
 	if (user)
 		// structured TGUI AdminReport.
-		dq_admin_report_lines(user, "Stats", lines)
+		admin_report_lines(user, "Stats", lines)
 	else
 		. = lines.Join("\n")
 

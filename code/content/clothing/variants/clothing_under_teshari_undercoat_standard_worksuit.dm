@@ -1,6 +1,6 @@
 // Auto-generated. 9 variants of /obj/item/clothing/under/teshari/undercoat/standard/worksuit.
 
-GLOBAL_LIST_INIT(dq_variants_under_teshari_undercoat_standard_worksuit, list(
+GLOBAL_LIST_INIT(variants_under_teshari_undercoat_standard_worksuit, list(
 	"blackpurple" = list("name" = "small black and purple worksuit", "icon_state" = "teshari_black_purple_worksuit"),
 	"blackorange" = list("name" = "small black and orange worksuit", "icon_state" = "teshari_black_orange_worksuit"),
 	"blackblue" = list("name" = "small black and blue worksuit", "icon_state" = "teshari_black_blue_worksuit"),
@@ -17,4 +17,4 @@ CAPABILITIES(/obj/item/clothing/under/teshari/undercoat/standard/worksuit)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/teshari/undercoat/standard/worksuit/proc/family_variant_table()
-	return GLOB.dq_variants_under_teshari_undercoat_standard_worksuit
+	return GLOB.variants_under_teshari_undercoat_standard_worksuit

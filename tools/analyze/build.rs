@@ -87,7 +87,7 @@ fn main() {
             hasher.update(&bytes);
         }
     }
-    println!("cargo:rustc-env=DQ_ENGINE_HASH={}", hasher.finish_hex());
+    println!("cargo:rustc-env=ENGINE_HASH_OVERRIDE={}", hasher.finish_hex());
 
     // ---- per-lint versions (hosted path) ------------------------------------------------------
     // A lint module no other source names (`lints::<m>`) is a leaf: its own files version it, and every other source is the

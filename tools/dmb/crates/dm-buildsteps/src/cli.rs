@@ -22,7 +22,7 @@ pub fn manifest(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
     code
 }
 
-/// `gen_dme.main` (no flags): deepquarry.dme and the test tree's include lists.
+/// `gen_dme.main` (no flags): fluffstation.dme and the test tree's include lists.
 pub fn dme_step(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
     let spec_text = match std::fs::read_to_string(root.join(dme::SPEC)) {
         Ok(t) => py::universal(t),
@@ -81,7 +81,7 @@ pub fn dme_step(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
     0
 }
 
-/// `gen_mapping_dme.main` (no flags): deepquarry.mapping.dme and the variant stubs.
+/// `gen_mapping_dme.main` (no flags): fluffstation.mapping.dme and the variant stubs.
 pub fn mapping_step(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
     let out = match mapping::build(root, tree, store) {
         Ok(o) => o,
@@ -115,15 +115,15 @@ pub fn run_validate(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
             return 1;
         }
     };
-    let wip = std::env::var_os("DQ_WIP_TREE").is_some_and(|v| !v.is_empty()) || std::env::var_os("DQ_ALLOW_UNREACHABLE_DM").is_some_and(|v| !v.is_empty());
+    let wip = std::env::var_os("WIP_TREE_OK").is_some_and(|v| !v.is_empty()) || std::env::var_os("ALLOW_UNREACHABLE_DM").is_some_and(|v| !v.is_empty());
     if !verdict.missing.is_empty() {
         let list: String = verdict.missing.iter().map(|f| format!("\n  {f}")).collect();
         if wip {
-            println!("DQ_WIP_TREE is set: ignoring {} .dm file(s) not reachable from {}:{list}", verdict.missing.len(), dme::DME);
+            println!("WIP_TREE_OK is set: ignoring {} .dm file(s) not reachable from {}:{list}", verdict.missing.len(), dme::DME);
             return 0;
         }
         eprintln!(
-            "{} .dm file(s) under code/ are not reachable from {} via the #include graph (silently uncompiled):{list}\n\nAdd each file to deepquarry.dme (or an included aggregator), or delete it if unused.",
+            "{} .dm file(s) under code/ are not reachable from {} via the #include graph (silently uncompiled):{list}\n\nAdd each file to fluffstation.dme (or an included aggregator), or delete it if unused.",
             verdict.missing.len(),
             dme::DME
         );

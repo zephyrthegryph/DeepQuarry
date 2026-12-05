@@ -530,7 +530,7 @@ CAPABILITIES(/datum/scheduler_record)
 // ---------------------------------------------------------------- teardown
 
 /// Lifecycle phase 4 (links): slot unlinks, watches. Called from
-/// dq_lifecycle_clear_links(); both ends are still non-null.
+/// lifecycle_clear_links(); both ends are still non-null.
 /proc/entity_teardown_links(datum/E)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
@@ -562,7 +562,7 @@ CAPABILITIES(/datum/scheduler_record)
 		rec.sched.call_hook(rec, B, SCHED_HOOK_DESTROY)
 
 /// Lifecycle phase 5 (teardown): contributions both ways, behaviours
-/// (on_stop), deadlines, tasks. Called from dq_lifecycle_release_records().
+/// (on_stop), deadlines, tasks. Called from lifecycle_release_records().
 /proc/entity_teardown_rest(datum/E)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
@@ -596,17 +596,17 @@ CAPABILITIES(/datum/scheduler_record)
 	try
 		def.on_link(thing, holder)
 	catch(var/exception/e)
-		dq_report_caught(e, "[def.type] on_link")
+		report_caught_exception(e, "[def.type] on_link")
 
 /// Ledger: `thing` left one of `holder`'s slots. A thing being deleted leaves its own slot in the destroy transaction's links phase
-/// (dq_lifecycle_leave_own_slot()), so its on_unlink() runs there, while both ends are whole.
+/// (lifecycle_leave_own_slot()), so its on_unlink() runs there, while both ends are whole.
 /proc/entity_slot_left(atom/holder, atom/movable/thing, datum/relation_definition/slot/def)
 	if(!def)
 		return
 	try
 		def.on_unlink(thing, holder)
 	catch(var/exception/e)
-		dq_report_caught(e, "[def.type] on_unlink")
+		report_caught_exception(e, "[def.type] on_unlink")
 
 /// Destroy transaction, links phase: whatever `E`'s slots still hold is unlinked while E is whole (a slot that keeps its contents with the
 /// holder; the others spilled or deleted theirs in the contents phase). Reads the ledger as it is: no sync.

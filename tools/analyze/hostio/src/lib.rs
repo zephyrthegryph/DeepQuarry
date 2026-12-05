@@ -339,25 +339,25 @@ mod tests {
         let got: Arc<Mutex<Vec<(bool, Vec<u8>)>>> = Arc::default();
         let g = got.clone();
         let mut env = HashMap::new();
-        env.insert("DQ_HOSTIO_TEST".to_string(), "inside".to_string());
+        env.insert("HOSTIO_TEST".to_string(), "inside".to_string());
         let before = generation();
         with_scope(Scope { env, cwd: std::path::PathBuf::from("."), sink: Arc::new(move |o, b| g.lock().unwrap().push((o, b.to_vec()))) }, || {
             assert!(hosted());
-            assert_eq!(var("DQ_HOSTIO_TEST").as_deref(), Ok("inside"));
-            set_var("DQ_HOSTIO_TEST", "changed");
-            assert_eq!(var("DQ_HOSTIO_TEST").as_deref(), Ok("changed"));
-            remove_var("DQ_HOSTIO_TEST");
-            assert!(var_os("DQ_HOSTIO_TEST").is_none());
-            assert!(var("DQ_HOSTIO_ABSENT").is_err());
+            assert_eq!(var("HOSTIO_TEST").as_deref(), Ok("inside"));
+            set_var("HOSTIO_TEST", "changed");
+            assert_eq!(var("HOSTIO_TEST").as_deref(), Ok("changed"));
+            remove_var("HOSTIO_TEST");
+            assert!(var_os("HOSTIO_TEST").is_none());
+            assert!(var("HOSTIO_ABSENT").is_err());
             let reads = env_reads();
-            assert!(reads.iter().any(|(k, v)| k.eq_ignore_ascii_case("DQ_HOSTIO_TEST") && v.as_deref() == Some("inside")));
-            assert!(reads.iter().any(|(k, v)| k.eq_ignore_ascii_case("DQ_HOSTIO_ABSENT") && v.is_none()));
+            assert!(reads.iter().any(|(k, v)| k.eq_ignore_ascii_case("HOSTIO_TEST") && v.as_deref() == Some("inside")));
+            assert!(reads.iter().any(|(k, v)| k.eq_ignore_ascii_case("HOSTIO_ABSENT") && v.is_none()));
             out(true, format_args!("a{}", 1), true);
             out(false, format_args!("b"), false);
         });
         assert!(!hosted());
         assert!(generation() > before);
-        assert!(std::env::var_os("DQ_HOSTIO_TEST").is_none(), "a request never writes the process environment");
+        assert!(std::env::var_os("HOSTIO_TEST").is_none(), "a request never writes the process environment");
         assert_eq!(*got.lock().unwrap(), vec![(true, b"a1\n".to_vec()), (false, b"b".to_vec())]);
     }
 

@@ -1,4 +1,4 @@
-// DQ-migrated scalar prefs.
+// migrated scalar prefs.
 //   custom_base — custom species base reference (text)
 //   dirty_synth / gross_meatbag — body-type categorical toggles
 //   custom_link — examine-text profile link

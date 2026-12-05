@@ -12,10 +12,10 @@
 	/// /datum/alternate_appearance/var/viewers. Null when none.
 	var/tmp/list/datum/alternate_appearance/alt_appearances_viewing
 
-/proc/dq_get_alt_appearances(atom/a)
+/proc/get_alt_appearances(atom/a)
 	return a.alt_appearances_owned
 
-/proc/dq_get_viewing_alt_appearances(atom/a)
+/proc/get_viewing_alt_appearances(atom/a)
 	return a.alt_appearances_viewing
 
 // Viewing is two-sided: showing an appearance to a mob lists each in the other, and either end

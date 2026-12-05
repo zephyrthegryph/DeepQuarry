@@ -6,8 +6,8 @@ mod common;
 
 use std::path::PathBuf;
 
-use dq_analyze::run::{Engine, Options};
-use dq_analyze::sem::reads::WriteIndex;
+use analyze_core::run::{Engine, Options};
+use analyze_core::sem::reads::WriteIndex;
 
 const SOURCE: &str = "/obj/a
 \tvar/cd = 0
@@ -36,7 +36,7 @@ const SOURCE: &str = "/obj/a
 #[test]
 fn writes_are_keyed_by_the_declaring_type() {
     common::production_parse();
-    let base = std::env::temp_dir().join(format!("dq-write-index-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("write-index-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("code")).unwrap();
     std::fs::create_dir_all(base.join("tools/ci")).unwrap();
@@ -44,8 +44,8 @@ fn writes_are_keyed_by_the_declaring_type() {
     std::fs::copy(repo.join("tools/ci/lint_scopes.toml"), base.join("tools/ci/lint_scopes.toml")).unwrap();
     std::fs::write(base.join("code/a.dm"), SOURCE).unwrap();
     let opts = Options { root: base.clone(), lints: vec!["sem/keys".to_string()], no_cache: true, raw: true, scopes_from: Some(repo), ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("model");
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("model");
     let w = WriteIndex::build(&sem);
     let on = |t: &str, v: &str| w.is_written_on(&sem, t, v);
 
@@ -71,7 +71,7 @@ fn writes_are_keyed_by_the_declaring_type() {
 fn removing_the_only_writer_of_a_name_untracks_the_other_types() {
     common::production_parse();
     // The reverse direction: the tree where nothing writes /obj/a's var but an unrelated type's same-named var is written.
-    let base = std::env::temp_dir().join(format!("dq-write-index-rev-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("write-index-rev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("code")).unwrap();
     std::fs::create_dir_all(base.join("tools/ci")).unwrap();
@@ -79,8 +79,8 @@ fn removing_the_only_writer_of_a_name_untracks_the_other_types() {
     std::fs::copy(repo.join("tools/ci/lint_scopes.toml"), base.join("tools/ci/lint_scopes.toml")).unwrap();
     std::fs::write(base.join("code/a.dm"), "/obj/a\n\tvar/print_cooldown = 60\n/obj/lib\n\tvar/print_cooldown = 0\n/obj/lib/proc/print()\n\tsrc.print_cooldown = world.time\n").unwrap();
     let opts = Options { root: base.clone(), lints: vec!["sem/keys".to_string()], no_cache: true, raw: true, scopes_from: Some(repo), ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("model");
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("model");
     let w = WriteIndex::build(&sem);
     assert!(w.is_written_on(&sem, "/obj/lib", "print_cooldown"));
     assert!(!w.is_written_on(&sem, "/obj/a", "print_cooldown"), "a constant is not made reactive by a same-named var elsewhere");

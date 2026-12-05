@@ -255,7 +255,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
 	var/max_distance = 3
 
 	/// Only patients whose field triage demand for one of the drone's tags is
-	/// at least this urgent (_dq_band_rank: 1 minor .. 4 critical) are treated.
+	/// at least this urgent (_band_rank: 1 minor .. 4 critical) are treated.
 	var/min_urgency = 2
 	var/heal_dead = FALSE	// Does this device heal the dead?
 
@@ -363,7 +363,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/crisis_drone, drone_tre
 /obj/item/mecha_parts/mecha_equipment/crisis_drone/proc/patient_demand(mob/living/L)
 	return L.treatment_demand(/datum/diagnostic_profile/automation/field)
 
-/// How urgently L needs something this drone treats (_dq_band_rank, 0 = nothing).
+/// How urgently L needs something this drone treats (_band_rank, 0 = nothing).
 /obj/item/mecha_parts/mecha_equipment/crisis_drone/proc/treatable_urgency(mob/living/L)
 	return demand_urgency(patient_demand(L), TYPE_TABLE_GET(src, drone_treatment_tags))
 

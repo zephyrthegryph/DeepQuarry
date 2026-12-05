@@ -1,9 +1,9 @@
 // Build-state helpers that avoid redoing work a fresh worktree or an unchanged tree has already paid for.
 //
 // - seedFromMainCheckout(): copies a data/ record from the repository's main checkout into a worktree that
-//   lacks it (the same idea as icons/gen seeding in tools/dq_icons/build_step.py). DQ_DATA_SEED names another
+//   lacks it (the same idea as icons/gen seeding in tools/icon_repack/build_step.py). DATA_SEED names another
 //   directory to seed from (it holds the same relative paths, e.g. <dir>/data/map_template_bounds.json);
-//   DQ_DATA_SEED=off disables seeding.
+//   DATA_SEED=off disables seeding.
 // - dmeValidationKey(): the dirty-check key of the validate-dme target.
 
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import path from 'node:path';
 
 /** Root of the main checkout when `cwd` is a linked worktree, else null. */
 export const mainCheckoutRoot = (cwd: string): string | null => {
-  const override = process.env.DQ_DATA_SEED;
+  const override = process.env.DATA_SEED;
   if (override === 'off') return null;
   if (override) return path.resolve(override);
   const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
@@ -51,7 +51,7 @@ export const isGeneratedDm = (relPath: string): boolean => {
 };
 
 /**
- * Key for "validate-dme would give the same answer": deepquarry.dme's content, the full list of code/**\/.dm
+ * Key for "validate-dme would give the same answer": fluffstation.dme's content, the full list of code/**\/.dm
  * paths, and the size and mtime of every non-generated .dm (a changed #include in an aggregator changes
  * reachability). Generated files count by path only, since `gen` rewrites them on every build.
  */

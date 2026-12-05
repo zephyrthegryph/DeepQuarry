@@ -53,7 +53,7 @@ Legacy requirement clauses on six abstract machinery interaction bases and two c
 - `code/game/machinery/machinery_interactions.dm:41` — `requires = list(REQ_INTERACTION_REACH)`
 - `code/game/machinery/machinery_interactions.dm:48` — `requires = list(REQ_INTERACTION_REACH)`
 - `code/game/machinery/machinery_interactions.dm:54` — `requires = list(REQ_INTERACTION_REACH)`
-- `code/game/machinery/machinery_interactions.dm:59` — `requires = list(REQ_INTERACTION_REACH, REQ_PROC(/proc/dq_actor_can_act, "you can't do that right now"))`
+- `code/game/machinery/machinery_interactions.dm:59` — `requires = list(REQ_INTERACTION_REACH, REQ_PROC(/proc/actor_may_act, "you can't do that right now"))`
 
 ## `REQ_ON` — 3
 Legacy requirement clauses on six abstract machinery interaction bases and two construction ladder entries; separate compatibility-base/construction retirement.
@@ -63,7 +63,7 @@ Legacy requirement clauses on six abstract machinery interaction bases and two c
 
 ## `REQ_PROC` — 1
 Legacy requirement clauses on six abstract machinery interaction bases and two construction ladder entries; separate compatibility-base/construction retirement.
-- `code/game/machinery/machinery_interactions.dm:59` — `requires = list(REQ_INTERACTION_REACH, REQ_PROC(/proc/dq_actor_can_act, "you can't do that right now"))`
+- `code/game/machinery/machinery_interactions.dm:59` — `requires = list(REQ_INTERACTION_REACH, REQ_PROC(/proc/actor_may_act, "you can't do that right now"))`
 
 ## `REQ_REACH_ADJACENT` — 2
 Legacy requirement clauses on six abstract machinery interaction bases and two construction ladder entries; separate compatibility-base/construction retirement.

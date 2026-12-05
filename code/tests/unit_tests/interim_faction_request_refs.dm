@@ -1,7 +1,7 @@
 // Native request fields are assigned after construction; prepare must register both captured references.
-/datum/unit_test/dq_eg2/interim_faction_request_refs
+/datum/unit_test/eg2/interim_faction_request_refs
 
-/datum/unit_test/dq_eg2/interim_faction_request_refs/run_gate()
+/datum/unit_test/eg2/interim_faction_request_refs/run_gate()
 	var/mob/living/carbon/human/inviter = person()
 	var/mob/living/carbon/human/joiner = person()
 	var/datum/mind/player = allocate(/datum/mind)

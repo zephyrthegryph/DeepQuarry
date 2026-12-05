@@ -22,7 +22,7 @@
 // Destruction (O4 plugs in here). A deleted part leaves its holder's slot
 // through the same on_unslotted() hook, and the ledger resolves nested holders
 // children first, so a tree is released leaves first. When the holder itself
-// is being destroyed (dq_part_holder_destroying()), the release clears the
+// is being destroyed (part_holder_destroying()), the release clears the
 // derived state (owner, caches, afflictions moved to the part) but skips every
 // re-derivation: no invalidate (so no MOB_KEY_HEALTH), no verbs, no death check. The
 // topmost detach, from a holder that survives, does that once for the whole
@@ -31,12 +31,12 @@
 // work (organ.dm, organ_external.dm) onto the slot policies.
 
 /// Logs every adopt and release. Off by default; turn it on with View Variables.
-GLOBAL_VAR_INIT(dq_part_trace, FALSE)
+GLOBAL_VAR_INIT(part_trace, FALSE)
 /// The part place_into() is moving between two places in the same body, for
 /// the length of that one move, or null. Its detach half is then a reparent.
 /// The handle of the organ moving inside its own body right now (set and cleared around one commit in place_into()); a handle holds no reference.
-GLOBAL_VAR(dq_part_reparenting)
-SCHEMA(/datum/controller/global_vars, dq_part_reparenting, schema_any())
+GLOBAL_VAR(part_reparenting)
+SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
 
 /obj/item/organ
 
@@ -47,12 +47,12 @@ SCHEMA(/datum/controller/global_vars, dq_part_reparenting, schema_any())
 /// until the destroy transaction lands its flag (LEDGER_MOVE_DESTROYING or
 /// holder_destroying(), doc/rewrite/lifecycle.md): qdel() marks the holder
 /// QDELETED before its contents resolve, which is the same answer today.
-/proc/dq_part_holder_destroying(atom/holder)
+/proc/part_holder_destroying(atom/holder)
 	return QDELETED(holder)
 
 /// Whether an organ in `slot_id` on `holder` belongs to whatever `holder`'s
 /// tree hangs from.
-/proc/dq_part_attaching_slot(atom/holder, slot_id)
+/proc/part_attaching_slot(atom/holder, slot_id)
 	if(IS_PART_TREE_SLOT(slot_id))
 		return TRUE
 	return slot_id == SLOT_ID_BODY && isliving(holder) && !holder.containment_ledger()?.def_by_id(SLOT_ID_PART_ROOT)
@@ -60,11 +60,11 @@ SCHEMA(/datum/controller/global_vars, dq_part_reparenting, schema_any())
 /obj/item/organ/on_slotted(atom/holder, slot_id)
 	if(slot_id == SLOT_ID_PART_CHILD || slot_id == SLOT_ID_PART_ORGANS)
 		link_to_holder(holder)
-	if(dq_part_attaching_slot(holder, slot_id))
+	if(part_attaching_slot(holder, slot_id))
 		on_attached(holder, slot_id)
 
 /obj/item/organ/on_unslotted(atom/holder, slot_id)
-	if(dq_part_attaching_slot(holder, slot_id))
+	if(part_attaching_slot(holder, slot_id))
 		on_detached(holder, slot_id)
 	if(slot_id == SLOT_ID_PART_CHILD || slot_id == SLOT_ID_PART_ORGANS)
 		unlink_from_holder(holder)
@@ -91,16 +91,16 @@ SCHEMA(/datum/controller/global_vars, dq_part_reparenting, schema_any())
 		return
 	if(!M.body)
 		// The body is gone (the mob is mid-deletion): clear what we derived.
-		for(var/obj/item/organ/part as anything in dq_part_subtree(src))
-			dq_part_uncache(M, part)
+		for(var/obj/item/organ/part as anything in part_subtree(src))
+			part_uncache(M, part)
 			rel_clear(part, nameof(part.owner))
 		return
-	M.body.release_subtree(src, dq_part_holder_destroying(holder) || QDELETED(M))
+	M.body.release_subtree(src, part_holder_destroying(holder) || QDELETED(M))
 
 /// The mob a part put in `slot_id` on `holder` would belong to, or null.
-/proc/dq_part_destination_owner(atom/holder, slot_id)
+/proc/part_destination_owner(atom/holder, slot_id)
 	if(isliving(holder))
-		return dq_part_attaching_slot(holder, slot_id) ? holder : null
+		return part_attaching_slot(holder, slot_id) ? holder : null
 	var/obj/item/organ/external/E = holder
 	if(!istype(E) || !IS_PART_TREE_SLOT(slot_id))
 		return null
@@ -118,7 +118,7 @@ SCHEMA(/datum/controller/global_vars, dq_part_reparenting, schema_any())
 			return null
 		var/slot_id = entry[LEDGER_E_SLOT]
 		if(isliving(holder))
-			return dq_part_attaching_slot(holder, slot_id) ? holder : null
+			return part_attaching_slot(holder, slot_id) ? holder : null
 		if((slot_id != SLOT_ID_PART_CHILD && slot_id != SLOT_ID_PART_ORGANS) || !istype(holder, /obj/item/organ/external))
 			return null
 		part = holder
@@ -158,11 +158,11 @@ SETTER(/obj/item/organ, organ_tag)
 		return FALSE
 	var/mob/living/M = owner
 	if(M)
-		dq_part_uncache(M, src)
+		part_uncache(M, src)
 	organ_tag = new_tag
 	ledger_rekey()
 	if(M)
-		dq_part_cache(M, src)
+		part_cache(M, src)
 	tracked_changed(src, nameof(organ_tag))
 	return TRUE
 
@@ -170,7 +170,7 @@ SETTER(/obj/item/organ, organ_tag)
 
 /// Adds `part` to `M`'s organ caches. The caches are made on first use and
 /// never nulled again: human code indexes them without a null check.
-/proc/dq_part_cache(mob/living/M, obj/item/organ/part)
+/proc/part_cache(mob/living/M, obj/item/organ/part)
 	if(istype(part, /obj/item/organ/external))
 		if(!M.organs_by_name)
 			M.set_organs_by_name(list())
@@ -179,7 +179,7 @@ SETTER(/obj/item/organ, organ_tag)
 	// Internal organs: nothing to cache, the limb's keyed organ slot is the record.
 
 /// Removes `part` from `M`'s organ caches. A key another part now holds stays.
-/proc/dq_part_uncache(mob/living/M, obj/item/organ/part)
+/proc/part_uncache(mob/living/M, obj/item/organ/part)
 	if(istype(part, /obj/item/organ/external))
 		rel_remove(M, nameof(M.organs), part)
 		if(M.organs_by_name?[part.organ_tag] == part)
@@ -187,7 +187,7 @@ SETTER(/obj/item/organ, organ_tag)
 
 /// `part` and every part below it, parents before children, read from the
 /// ledger's tree slots.
-/proc/dq_part_subtree(obj/item/organ/root)
+/proc/part_subtree(obj/item/organ/root)
 	var/list/tree = list(root)
 	var/i = 0
 	while(i < length(tree))
@@ -195,7 +195,7 @@ SETTER(/obj/item/organ, organ_tag)
 		var/obj/item/organ/external/E = tree[i]
 		if(!istype(E))
 			continue
-		var/datum/ledger/L = dq_ledger_peek(E)
+		var/datum/ledger/L = ledger_peek(E)
 		if(!L)
 			continue
 		var/list/limbs = L.slots[SLOT_ID_PART_CHILD]
@@ -210,7 +210,7 @@ SETTER(/obj/item/organ, organ_tag)
 
 /// `root` and its subtree joined this body. Parents first.
 /datum/body/proc/adopt_subtree(obj/item/organ/root)
-	var/list/tree = dq_part_subtree(root)
+	var/list/tree = part_subtree(root)
 	var/limbs = FALSE
 	for(var/obj/item/organ/part as anything in tree)
 		adopt_part(part)
@@ -220,7 +220,7 @@ SETTER(/obj/item/organ, organ_tag)
 	if(limbs)
 		owner.hands_refresh() // the hands() provider follows the limbs
 		owner.settle_active_hand() // and the selected hand stays on one that works
-	if(GLOB.dq_part_trace)
+	if(GLOB.part_trace)
 		log_runtime("PARTS: [key_name(owner)] adopted [root] ([root.type]) with [length(tree) - 1] part(s) below it")
 
 /// One part joins: owner, caches, afflictions it carried, its own reaction.
@@ -228,9 +228,9 @@ SETTER(/obj/item/organ, organ_tag)
 	if(part.owner && part.owner != owner)
 		// A move always detaches first, so this is a missed detach.
 		log_runtime("PARTS: [part] ([part.type]) joined [key_name(owner)] still owned by [key_name(part.owner)]")
-		dq_part_uncache(part.owner, part)
+		part_uncache(part.owner, part)
 	rel_set(part, nameof(part.owner), owner)
-	dq_part_cache(owner, part)
+	part_cache(owner, part)
 	attach_part(part)
 	part.joined_body(owner)
 	PUBLISH(owner, body_part_attached, part = part)
@@ -241,8 +241,8 @@ SETTER(/obj/item/organ, organ_tag)
 /datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE)
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
-	var/reparent = entity_handle_is(GLOB.dq_part_reparenting, root)
-	var/list/tree = dq_part_subtree(root)
+	var/reparent = entity_handle_is(GLOB.part_reparenting, root)
+	var/list/tree = part_subtree(root)
 	var/list/vital_lost
 	for(var/i in length(tree) to 1 step -1)
 		var/obj/item/organ/part = tree[i]
@@ -253,7 +253,7 @@ SETTER(/obj/item/organ, organ_tag)
 		if(part.vital && !QDELETED(part) && !reparent)
 			LAZYADD(vital_lost, part)
 		release_part(part, destroying || reparent)
-	if(GLOB.dq_part_trace)
+	if(GLOB.part_trace)
 		log_runtime("PARTS: [key_name(owner)] released [root] ([root.type]) with [length(tree) - 1] part(s) below it[destroying ? " (holder destroying)" : ""][reparent ? " (reparent)" : ""]")
 	if(destroying || reparent)
 		return
@@ -281,7 +281,7 @@ SETTER(/obj/item/organ, organ_tag)
 /// doesn't react.
 /datum/body/proc/release_part(obj/item/organ/part, quiet)
 	detach_part(part)
-	dq_part_uncache(owner, part)
+	part_uncache(owner, part)
 	if(!quiet && !QDELETED(part))
 		part.left_body(owner)
 	rel_clear(part, nameof(part.owner))

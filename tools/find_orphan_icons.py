@@ -6,7 +6,7 @@ Also catches references by basename inside a directory the code uses
 (e.g. icon_state strings — though we don't disambiguate those).
 
 The result is conservative: any string match anywhere in code/, maps/,
-modular_chomp/, modular_dq/ counts as a reference, including comments.
+modular_fluff/, modular_pack/ counts as a reference, including comments.
 A file marked "unreferenced" is very likely actually unreferenced; a
 file marked "referenced" might still be dead if its only reference is
 in a dead .dm or comment.
@@ -19,15 +19,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_GLOBS = (
     ("code", ("*.dm",)),
-    ("modular_chomp", ("*.dm",)),
-    ("modular_dq", ("*.dm",)),
+    ("modular_fluff", ("*.dm",)),
+    ("modular_pack", ("*.dm",)),
     ("maps", ("*.dmm", "*.dm")),
-    ("modular_chomp/maps", ("*.dmm",)),
-    ("modular_dq/maps", ("*.dmm",)),
+    ("modular_fluff/maps", ("*.dmm",)),
+    ("modular_pack/maps", ("*.dmm",)),
     ("interface", ("*.dmf",)),
 )
 
-ICON_DIRS = ("icons", "modular_chomp/icons", "modular_dq/icons")
+ICON_DIRS = ("icons", "modular_fluff/icons", "modular_pack/icons")
 EXCLUDE_DIRS = ("icons/gen",)
 
 
@@ -108,7 +108,7 @@ def main() -> None:
         rel = o.relative_to(ROOT)
         parts = rel.parts
         # Group by 2 path components for icons/foo/* and 3 for modular_*/icons/foo/*
-        if parts[0] in ("modular_chomp", "modular_dq") and len(parts) > 3:
+        if parts[0] in ("modular_fluff", "modular_pack") and len(parts) > 3:
             key = "/".join(parts[:3])
         elif len(parts) > 2:
             key = "/".join(parts[:2])

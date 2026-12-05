@@ -5755,19 +5755,19 @@
 			""
 		],
 		[
-			"chem/dq_experimental_medication",
+			"chem/experimental_medication",
 			"coded experimental medication",
 			"Chemistry/Reagents/Other",
 			""
 		],
 		[
-			"chem/dq_experimental_challenge",
+			"chem/experimental_challenge",
 			"coded controlled challenge",
 			"Chemistry/Reagents/Other",
 			""
 		],
 		[
-			"chem/dq_trial_marker",
+			"chem/trial_marker",
 			"coded trial metabolite",
 			"Chemistry/Reagents/Other",
 			""
@@ -25687,19 +25687,19 @@
 			""
 		],
 		[
-			"cat/item/dq_spawn_probe",
+			"cat/item/fixture_spawn_probe",
 			"Item",
 			"Uncategorised/General",
 			""
 		],
 		[
-			"cat/item/dq_spawn_probe/a",
+			"cat/item/fixture_spawn_probe/a",
 			"Item",
 			"Uncategorised/General",
 			""
 		],
 		[
-			"cat/item/dq_spawn_probe/b",
+			"cat/item/fixture_spawn_probe/b",
 			"Item",
 			"Uncategorised/General",
 			""
@@ -41485,7 +41485,7 @@
 			""
 		],
 		[
-			"research/node/chomp_ammo",
+			"research/node/fluff_ammo",
 			"Specialty CH-type Ammunition",
 			"Research/Research nodes/Misc",
 			""
@@ -48835,7 +48835,7 @@
 			""
 		],
 		[
-			"fauna/animal/passive/mouse/dq_body_order_probe",
+			"fauna/animal/passive/mouse/fixture_body_order_probe",
 			"Mouse",
 			"Creatures/Animal",
 			""
@@ -54091,7 +54091,7 @@
 			""
 		],
 		[
-			"fauna/dq_draw_pred",
+			"fauna/fixture_draw_pred",
 			"Draw pred",
 			"Creatures/Other",
 			""

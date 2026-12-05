@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Find .dm files in the source tree that aren't transitively reachable
-from deepquarry.dme.
+from fluffstation.dme.
 
 Two passes:
-  1. Build the include closure starting from deepquarry.dme: every .dm
+  1. Build the include closure starting from fluffstation.dme: every .dm
      file that the compiler would see during a full build.
-  2. Diff against every .dm file under code/, modular_chomp/, modular_dq/.
+  2. Diff against every .dm file under code/, modular_fluff/, modular_pack/.
 
 The diff is the orphan set — code that exists on disk but the compiler
 never touches.
@@ -58,14 +58,14 @@ def collect_includes(file: Path) -> set[Path]:
 
 
 def main():
-    dme = ROOT / "deepquarry.dme"
+    dme = ROOT / "fluffstation.dme"
     print(f"Walking includes from {dme.relative_to(ROOT)}")
     reached = collect_includes(dme)
     reached_dm = {p for p in reached if p.suffix == ".dm"}
     print(f"  -> {len(reached_dm)} .dm files in the build")
 
     on_disk = set()
-    for root in ("code", "modular_chomp", "modular_dq"):
+    for root in ("code", "modular_fluff", "modular_pack"):
         on_disk.update((ROOT / root).rglob("*.dm"))
     on_disk = {p.resolve() for p in on_disk}
     print(f"  -> {len(on_disk)} .dm files on disk")
@@ -78,7 +78,7 @@ def main():
     for o in orphans:
         rel = o.relative_to(ROOT)
         parts = rel.parts
-        if parts[0] in ("modular_chomp", "modular_dq") and len(parts) > 2:
+        if parts[0] in ("modular_fluff", "modular_pack") and len(parts) > 2:
             key = "/".join(parts[:3])
         else:
             key = "/".join(parts[:2])

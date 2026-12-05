@@ -448,6 +448,6 @@ CAPABILITIES(/obj/item/glamour_unstable)
 
 /// The transparent glamour wears off.
 /mob/living/proc/glamour_cloak_expires()
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		uncloak()
 		act_message(src, null, others = span_infoplain(span_bold("%U%") + " appears as if from thin air."))

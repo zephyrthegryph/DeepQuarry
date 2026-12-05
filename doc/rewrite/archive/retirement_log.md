@@ -96,8 +96,8 @@ Each slice is small, lands on its own, and is pinned before it moves.
 
 ## 5. Pins and gates
 
-- Existing: `dq_life_om_tests.dm`, `kernel_sequence.dm`, the medical, body and status tests.
-- Generated: `tools/dq_pin.sh` for the interactive types a slice touches.
+- Existing: `life_om_tests.dm`, `kernel_sequence.dm`, the medical, body and status tests.
+- Generated: `tools/pin_check.sh` for the interactive types a slice touches.
 - Hand: a frame-order pin per mob family (human, simple mob, robot, AI, pAI, bot) recording the step keys a frame
   runs, written before L1 and kept green through it.
 - Bench: `life_sweep` (h32/h128/h512/mix) before and after L1; within 5%.
@@ -116,7 +116,7 @@ Behaviour changes go to [intended_changes.md](intended_changes.md).
 | L3 statuses | landed | status stats in `code/library/mob/statuses.dm`; godmode a stat; type immunities `immune_to()`; Life runs under the kernel test clock |
 | F1 `OM_FIELD` | started | `tools/dx/codemods/om_field_to_tracked.py`: a field nothing names by string becomes a var + `TRACKED_BRIDGED` (same channel); fields named by a periodic gate, `OM_DERIVE_FIELD` input or stage `reads` wait for those to move |
 | F4 `om_ask` | with the flows | all 32 sites are flow-bound or prompt subtypes (`analyze codemod om_ask` leaves them as residue) |
-| P mob repeats | landed | the mob `DECLARE_REPEAT`s are type-level `every()` gated on a tracked var (`dq_mob_every_tests.dm`); the dizzy/jittery OM behaviours are gone |
+| P mob repeats | landed | the mob `DECLARE_REPEAT`s are type-level `every()` gated on a tracked var (`mob_every_tests.dm`); the dizzy/jittery OM behaviours are gone |
 | P disabilities | landed | trait disabilities are capabilities with `every(LIFE_CYCLE)`, granted by their trait (`added_capability`); the `handle_disabilities` event is gone |
 | P observer upkeep | landed | `every(OBSERVER_UPKEEP_INTERVAL)` in `CAPABILITIES(/mob/observer)`; the OM decl and behaviour are gone |
 | R relevance | landed | `STAT_RELEVANCE` (MAX, `/datum`) replaces `EFFECT_RELEVANCE`; `relevance_changed()` keeps the OM cadences in step until the framework goes |

@@ -1,6 +1,6 @@
-# DeepQuarry
+# FluffStation
 
-DeepQuarry is a Space Station 13 server codebase, hard-forked from CHOMPStation2
+FluffStation is a Space Station 13 server codebase, hard-forked from CHOMPStation2
 (lineage: Baystation12 → Polaris → VOREStation → Yawn-wider → CHOMPStation). It no
 longer tracks or merges from any upstream. The project is a roleplay-focused rework:
 contracts, a cascading medical model, material science, and on-demand expeditions,
@@ -22,7 +22,7 @@ You need [BYOND](https://www.byond.com/) 516. Windows entry points live in `bin/
 
 | Script | What it does |
 |---|---|
-| `bin/build.cmd` | Build everything (Rust extension, icons, TGUI, `deepquarry.dmb`). |
+| `bin/build.cmd` | Build everything (Rust extension, icons, TGUI, `fluffstation.dmb`). |
 | `bin/server.cmd` | Build, then host a local server. |
 | `bin/test.cmd` | Build and boot the unit-test world. |
 | `bin/tgui-dev.cmd` | Run the TGUI hot-reload dev server. |
@@ -33,13 +33,13 @@ On Linux use `tools/build/build.sh` with the same targets.
 ### Testing
 
 `bin/test.cmd` runs the unit-test suite, and
-`bash tools/dq_focused_test.sh /datum/unit_test/<name>` runs just the tests you
+`bash tools/focused_test.sh /datum/unit_test/<name>` runs just the tests you
 name. [doc/testing.md](doc/testing.md) covers every check CI runs and how to run
 it locally. Compiling
-`deepquarry.dme` directly in DreamMaker skips the asset and TGUI steps and is not
+`fluffstation.dme` directly in DreamMaker skips the asset and TGUI steps and is not
 supported.
 
-To host, open the built `deepquarry.dmb` in DreamDaemon with security set to
+To host, open the built `fluffstation.dmb` in DreamDaemon with security set to
 Trusted.
 
 ### Configuration

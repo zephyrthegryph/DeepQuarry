@@ -175,7 +175,7 @@
 #define BODY_DIRTY_CHEMS     (1<<3)
 /// The treatment snapshot (treatment_levels()) must be rebuilt.
 #define BODY_DIRTY_TREATMENT (1<<4)
-/// The trigger domains dq_process_dirty_medical_conditions() consumes.
+/// The trigger domains process_dirty_medical_conditions() consumes.
 /// The physiology (ventilation, oxygenation, perfusion, delivery) must be
 /// recomputed: a factor, support, organ, breath or blood volume changed.
 #define BODY_DIRTY_PHYSIOLOGY (1<<6)
@@ -183,7 +183,7 @@
 /// a worn item's armour, coverage, conductivity or insulation, changed.
 #define BODY_DIRTY_ARMOR     (1<<7)
 #define BODY_DIRTY_CONDITIONS (BODY_DIRTY_ORGANS | BODY_DIRTY_METRICS | BODY_DIRTY_CHEMS)
-/// Oxygen debt from which sustained hypoxia starts injuring organs (dq_check_ischemic_damage());
+/// Oxygen debt from which sustained hypoxia starts injuring organs (check_ischemic_damage());
 /// the medical life stage stays awake at or above it.
 #define MEDICAL_STAGE_ISCHEMIA_DEBT 30
 #define BODY_DIRTY_ALL       (BODY_DIRTY_VITALS | BODY_DIRTY_CONDITIONS | BODY_DIRTY_TREATMENT | BODY_DIRTY_PHYSIOLOGY | BODY_DIRTY_ARMOR)
@@ -221,8 +221,8 @@
 #define AFFLICTION_BASE_PROGRESSION 0.18
 
 // Reference dose for chemical treatment scaling, and its cap multiple.
-#define DQ_CHEM_STANDARD_DOSE 10
-#define DQ_CHEM_DOSE_CAP 4.0
+#define CHEM_STANDARD_DOSE 10
+#define CHEM_DOSE_CAP 4.0
 /// The parts of a reagent's dose record (/datum/reagent_dose, code/modules/body/factors.dm): each is a set of rows of its own.
 #define REAGENT_PART_STRENGTH "strength"
 #define REAGENT_PART_ALLERGY "allergy"
@@ -230,15 +230,15 @@
 #define REAGENT_PART_INTOXICATION "intoxication"
 #define REAGENT_PART_HEPATOTOXICITY "hepatotoxicity"
 /// A reagent burst that closes a fracture or arterial bleed outright (mend() amount).
-#define DQ_REAGENT_KNIT_AMOUNT 100
+#define REAGENT_KNIT_AMOUNT 100
 /// Hemostatic treatment level that alone arrests a growing internal bleed (D18a).
-#define DQ_IB_STRONG_HEMOSTATIC 0.5
+#define IB_STRONG_HEMOSTATIC 0.5
 /// Radiation purged per life tick per point of TREAT_ANTIRADIATION level (B14).
-#define DQ_ANTIRAD_RADS_PER_LEVEL 3
+#define ANTIRAD_RADS_PER_LEVEL 3
 /// Kelvin per life tick per point of TREAT_THERMOREGULATION level (B15).
-#define DQ_THERMOREG_K_PER_LEVEL 20
+#define THERMOREG_K_PER_LEVEL 20
 /// Hottest a coolant leak alone drives a chassis (C16); past it thermal runaway takes over.
-#define DQ_COOLANT_LEAK_MAX_TEMP (T0C + 90)
+#define COOLANT_LEAK_MAX_TEMP (T0C + 90)
 
 // --- Consciousness & death ---------------------------------------------------------------
 /// Consciousness at or below this = unconscious.
@@ -249,10 +249,10 @@
 #define PAIN_TOLERANCE_FRACTION 0.5
 /// Vital body parts (head, chest, groin) are destroyed — and the patient
 /// dies — at this multiple of their rated integrity.
-#define DQ_VITAL_PART_LETHAL_MULT 2
+#define VITAL_PART_LETHAL_MULT 2
 /// Patients who feel no pain go unconscious when a vital part reaches this
 /// multiple of its rated integrity (structural failure).
-#define DQ_VITAL_PART_CRIT_MULT 1
+#define VITAL_PART_CRIT_MULT 1
 /// Pain per point of wound load on a limb that can feel it.
 #define PAIN_PER_LIMB_DAMAGE 1.2
 /// Pain from a broken bone in a limb.
@@ -268,12 +268,12 @@
 /// Prosthetic internal organs take this fraction of the damage dealt to them.
 #define PROSTHETIC_ORGAN_DAMAGE_MULT 0.8
 /// Robots and AIs are destroyed at this multiple of their endurance.
-#define DQ_MACHINE_LETHAL_MULT 2
+#define MACHINE_LETHAL_MULT 2
 
 // Hypoxia: oxygen debt at which the brain starts dying, and peak ischemic
 // brain lesion damage per second at a debt of 100.
-#define DQ_HYPOXIA_BRAIN_DAMAGE 30
-#define DQ_HYPOXIA_BRAIN_RATE 0.75
+#define HYPOXIA_BRAIN_DAMAGE 30
+#define HYPOXIA_BRAIN_RATE 0.75
 
 // --- Physiology (code/modules/body/physiology.dm) ------------------------------------------
 /// Delivery below this fraction of demand builds oxygen debt.

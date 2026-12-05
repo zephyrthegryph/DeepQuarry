@@ -11,7 +11,7 @@
 #define PET_SET_RECOLOUR "recolour"
 
 /// Open panels: pet -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_pet_panels)
+GLOBAL_ALIST_EMPTY(pet_panels)
 
 /datum/pet_panel
 	var/mob/living/simple_mob/pet
@@ -23,7 +23,7 @@ GLOBAL_ALIST_EMPTY(dq_pet_panels)
 /datum/pet_panel/lifecycle_dematerialize()
 	. = ..()
 	if(pet)
-		GLOB.dq_pet_panels -= handle_of(pet)
+		GLOB.pet_panels -= handle_of(pet)
 
 CAPABILITIES(/datum/pet_panel)
 	ref_one(nameof(pet), /mob/living/simple_mob)
@@ -118,10 +118,10 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 /// Opens the customize window of this pet.
 /mob/living/simple_mob/proc/open_pet_customize()
 	var/key = handle_of(src)
-	var/datum/pet_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_pet_panels, key))
+	var/datum/pet_panel/panel = handle_get(ALAZYACCESS(GLOB.pet_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_pet_panels[key] = handle_of(panel)
+		GLOB.pet_panels[key] = handle_of(panel)
 	panel.tgui_interact(src)
 
 /// Has the pet been granted the proc of this setting (a row of GLOB.pet_panel_settings)?

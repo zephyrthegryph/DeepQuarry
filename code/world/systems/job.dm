@@ -1203,7 +1203,7 @@ CAPABILITIES(/datum/system/job)
 				if(islist(decoded))
 					restricted_keys = decoded
 			catch(var/exception/error)
-				dq_report_caught(error, "Job: discarded an unreadable [savepath]")
+				report_caught_exception(error, "Job: discarded an unreadable [savepath]")
 
 /datum/system/job/on_shutdown()
 	. = ..()

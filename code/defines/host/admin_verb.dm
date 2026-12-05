@@ -48,13 +48,13 @@ _ADMIN_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_categor
  * The permission must not be R_NONE. Do not check_rights inside the body.
  */
 #if defined(DEBUG) || defined(CITESTING)
-#define DQ_DEBUG_VERBS
+#define DEBUG_VERBS
 #define DEBUG_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, verb_args...) /datum/admin_verb/##verb_path_name/debug_only = TRUE; _ADMIN_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, FALSE, ##verb_args)
 #else
 #define DEBUG_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, verb_args...) /datum/debug_verb_body/##verb_path_name/proc/debug_verb_body(client/user, ##verb_args)
 #endif
 
-#ifndef DQ_DEBUG_VERBS
+#ifndef DEBUG_VERBS
 /// Release-build home of DEBUG_VERB bodies (never instantiated).
 /datum/debug_verb_body
 #endif

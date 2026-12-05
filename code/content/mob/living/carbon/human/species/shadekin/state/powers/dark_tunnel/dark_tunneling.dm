@@ -18,12 +18,12 @@
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && !SK.created_dark_tunnel) ? null : /datum/msg/req_failed
 
-/// Checks the deploy site (dq_dark_tunnel_template()'s check_deploy()) without side effects.
+/// Checks the deploy site (dark_tunnel_template()'s check_deploy()) without side effects.
 /mob/living/proc/ability_dark_tunnel_site_ready(datum/act/op/A)
 	var/turf/T = get_turf(src)
 	if(!T)
 		return /datum/msg/req_failed
-	var/datum/map_template/shelter/template = dq_dark_tunnel_template()
+	var/datum/map_template/shelter/template = dark_tunnel_template()
 	return (template.check_deploy(T) == SHELTER_DEPLOY_ALLOWED) ? null : /datum/msg/req_failed
 
 /// Why the site is not ready: it varies by what's wrong with it.
@@ -31,7 +31,7 @@
 	var/turf/T = get_turf(src)
 	if(!T)
 		return "you can't use that here"
-	var/datum/map_template/shelter/template = dq_dark_tunnel_template()
+	var/datum/map_template/shelter/template = dark_tunnel_template()
 	switch(template.check_deploy(T))
 		if(SHELTER_DEPLOY_BAD_AREA)
 			return "a tunnel to the Dark will not function in this area"
@@ -44,7 +44,7 @@
 	return (!!SK && SK.shadekin_get_energy() >= DARK_TUNNEL_COST) ? null : /datum/msg/req_failed
 
 /// The dark_portal shelter template, loaded once and cached.
-/proc/dq_dark_tunnel_template()
+/proc/dark_tunnel_template()
 	var/static/datum/map_template/shelter/template
 	if(!template)
 		template = mapping_shelter_templates()["dark_portal"]
@@ -59,7 +59,7 @@
 	var/turf/T = get_turf(src)
 	if(!T)
 		return OP_FAILED
-	var/datum/map_template/shelter/template = dq_dark_tunnel_template()
+	var/datum/map_template/shelter/template = dark_tunnel_template()
 	play_sfx(src, SFX_EFFECTS_PHASEIN)
 	act_message(src, null, others = span_notice("%U% finishes pulling dark energies around themselves, creating a portal."))
 	log_and_message_admins("[key_name_admin(src)] created a tunnel to the dark at [get_area(T)]!", A.actor)

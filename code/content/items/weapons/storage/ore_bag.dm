@@ -136,7 +136,7 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 
 /obj/item/ore_bag/equipped(mob/user)
 	..()
-	dq_add_recursive_move(user)
+	add_recursive_move(user)
 	observe(user, /datum/notice/movable_attempted_move, src, then(PROC_REF(autoload)))
 
 /obj/item/ore_bag/dropped(mob/user, equipping, slot)

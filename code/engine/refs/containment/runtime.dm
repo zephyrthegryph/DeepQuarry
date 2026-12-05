@@ -20,7 +20,7 @@
 		create_spawn_line(path, spawn_list[path])
 /// Makes one spawn-list line (`path` = count, or list(count, variant)) inside this atom.
 /atom/proc/create_spawn_line(path, value)
-	var/list/spec = dq_resolve_spawn_value(value)
+	var/list/spec = resolve_spawn_value(value)
 	for(var/i in 1 to max(1, spec["count"]))
 		new path(src)
 

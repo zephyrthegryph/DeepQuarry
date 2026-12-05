@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/wire_reader)
 		. += view_station_wire_set(user, legend)
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "[src]", ., src)
+	admin_report_html(user, "[src]", ., src)
 
 
 /obj/item/wire_reader/proc/topic_view_wireset(datum/act/op/A, href_view_wireset)
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/wire_reader)
 			. += "<a href='byond://?src=[REF(src)];view_legend=1'><< Back</a>"
 			. += view_wire_set(user, legend)
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "[src]", ., src)
+	admin_report_html(user, "[src]", ., src)
 
 CAPABILITIES(/obj/item/areaeditor/blueprints)
 	op("edit_area", topic("edit_area"), then(PROC_REF(topic_edit_area)))

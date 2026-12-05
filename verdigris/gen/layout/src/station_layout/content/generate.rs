@@ -527,7 +527,7 @@ pub fn generate_station_blueprint(
     orient_seats_toward_supports(&rooms, &mut fixtures);
     let networks = plan_networks(&layout, &mut fixtures);
     let mut blueprint = StationBlueprint {
-        schema: "dq.station.blueprint".into(),
+        schema: "station.blueprint".into(),
         major: 1,
         minor: 0,
         catalog_hash: mapping.catalog_hash.clone(),

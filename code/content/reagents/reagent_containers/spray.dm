@@ -25,7 +25,7 @@ MATERIAL_MIX(/obj/item/reagent_containers/spray, list(MAT_GLASS = 300, MAT_STEEL
 	var/base_name
 	var/base_desc
 
-// The bottles of the spray family are rows of dq_variants_spray (code/content/variants/spray.dm): variants() applies the row the instance's variant names.
+// The bottles of the spray family are rows of variants_spray (code/content/variants/spray.dm): variants() applies the row the instance's variant names.
 // A spray bottle sprays one amount at what it is clicked on, near or far (a puff of it at the floor and at the air, a splash over a dense thing next to
 // the one who sprays), after a click cooldown. A closed tank fills it by the tank's own amount. It leaves alone what it is put on or in: a table, a
 // closet, a sink, a janitor's cart, storage and other containers. The Empty verb pours it out over the floor. Its amount is fixed.
@@ -85,7 +85,7 @@ MSG_DEF_SELF(spray/no_safety, "It has no safety.")
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/reagent_containers/spray/proc/variant_table()
-	return GLOB.dq_variants_spray
+	return GLOB.variants_spray
 
 /// The sprite balances on a table at its row's height.
 /obj/item/reagent_containers/spray/proc/place_sprite()

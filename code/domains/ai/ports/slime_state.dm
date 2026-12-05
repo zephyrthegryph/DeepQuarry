@@ -134,45 +134,45 @@ CAPABILITIES(/datum/slime_state)
 		return
 
 	if(findtext(message, "hello") || findtext(message, "hi") || findtext(message, "greetings"))
-		dq_delayed_say(holder(), pick("Hello...", "Hi..."), speaker)
+		delayed_say(holder(), pick("Hello...", "Hi..."), speaker)
 
 	if(findtext(message, "follow") || findtext(message, "come with me"))
 		if(!can_command(speaker))
-			dq_delayed_say(holder(), pick("No...", "I won't follow..."), speaker)
+			delayed_say(holder(), pick("No...", "I won't follow..."), speaker)
 			return
-		dq_delayed_say(holder(), "Yes... I follow \the [speaker]...", speaker)
+		delayed_say(holder(), "Yes... I follow \the [speaker]...", speaker)
 		holder().ai_brain?.set_follow(speaker)
 
 	if(findtext(message, "squish"))
 		if(!can_command(speaker))
-			dq_delayed_say(holder(), "No...", speaker)
+			delayed_say(holder(), "No...", speaker)
 			return
 		after(holder(), rand(1 SECOND, 2 SECONDS), GLOBAL_PROC_REF(slime_obeys_squish), with = list(holder()))
 
 	if(findtext(message, "stop") || findtext(message, "halt") || findtext(message, "cease"))
 		if(holder().victim)
 			if(!can_command(speaker) || !is_justified_to_discipline())
-				dq_delayed_say(holder(), "No...", speaker)
+				delayed_say(holder(), "No...", speaker)
 				return
-			dq_delayed_say(holder(), "Fine...", speaker)
+			delayed_say(holder(), "Fine...", speaker)
 			adjust_discipline(1, TRUE)
 			holder().stop_consumption()
 		if(holder().ai_brain?.primary_target())
 			if(!can_command(speaker) || !is_justified_to_discipline())
-				dq_delayed_say(holder(), "No...", speaker)
+				delayed_say(holder(), "No...", speaker)
 				return
-			dq_delayed_say(holder(), "Fine...", speaker)
+			delayed_say(holder(), "Fine...", speaker)
 			adjust_discipline(1, TRUE)
 			holder().ai_brain.lose_target()
 		var/mob/leader = holder().ai_brain?.get_leader()
 		if(leader)
 			if(can_command(speaker) || leader == speaker)
-				dq_delayed_say(holder(), "Yes... I'll stop...", speaker)
+				delayed_say(holder(), "Yes... I'll stop...", speaker)
 				holder().ai_brain.lose_follow()
 			else
-				dq_delayed_say(holder(), "No... I'll keep following \the [leader]...", speaker)
+				delayed_say(holder(), "No... I'll keep following \the [leader]...", speaker)
 
-/proc/dq_delayed_say(mob/living/speaker, message, mob/listener)
+/proc/delayed_say(mob/living/speaker, message, mob/listener)
 	after(speaker, rand(0.5 SECONDS, 1.5 SECONDS), TYPE_PROC_REF(/mob, say), with = list(message))
 
 /proc/slime_obeys_squish(mob/living/simple_mob/slime/holder)

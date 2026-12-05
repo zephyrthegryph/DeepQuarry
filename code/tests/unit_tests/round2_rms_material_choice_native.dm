@@ -1,6 +1,6 @@
 /// Genuine RMS choices preserve material costs and dropped-adjacent late answers.
 /datum/unit_test/round2_rms_material_choice_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_rms_material_choice_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

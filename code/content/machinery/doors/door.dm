@@ -259,7 +259,7 @@ CAPABILITIES(/obj/machinery/door)
 // CanZASPass was a ZAS zone-graph hook that controlled whether the door
 // allowed adjacent zones to merge. LINDA tracks adjacency via /turf flags and
 // SSair.add_to_active, not through this hook. The override is dead under LINDA;
-// stub returns the old block-zones semantics so any callers from CHOMP machinery
+// stub returns the old block-zones semantics so any callers from FLUFF machinery
 // still get a meaningful answer (matters until they're migrated to LINDA APIs).
 // was `proc/CanZASPass` declaration; the parent proc lives on /atom in
 // code/atmospherics/tg_infra_stubs.dm. This is the door override.

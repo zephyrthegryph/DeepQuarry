@@ -946,7 +946,7 @@ count `AddComponent`/`AddComponentFrom`/`LoadComponent`/`AddElement` calls namin
 | `/datum/component/diabetic` | component | 0 |  | behaviour (entity state) | `code/datums/components/traits/low_sugar.dm` |
 | `/datum/component/disposal_system_connection` | component | 3 | `code/modules/recycling` 2, `code/game/objects` 1 | behaviour (entity state) | `code/datums/components/machinery/disposal_connection.dm` |
 | `/datum/component/dizzy_shake` | component | 1 | `code/modules/mob` 1 | behaviour (entity state) | `code/datums/components/animations/dizzy.dm` |
-| `/datum/component/dq_property_test` | component | 1 | `code/modules/unit_tests` 1 | behaviour (entity state) | `code/modules/unit_tests/dq_property_tests.dm` |
+| `/datum/component/fixture_property_test` | component | 1 | `code/modules/unit_tests` 1 | behaviour (entity state) | `code/modules/unit_tests/property_tests.dm` |
 | `/datum/component/drippy` | component | 0 |  | behaviour (entity state) | `code/datums/components/traits/drippy.dm` |
 | `/datum/component/dry` | component | 1 | `code/modules/clothing` 1 | behaviour (entity state) | `code/datums/components/dry.dm` |
 | `/datum/component/economic_adoption` | component | 1 | `code/modules/economy` 1 | behaviour (entity state) | `code/modules/economy/service_invoices.dm` |

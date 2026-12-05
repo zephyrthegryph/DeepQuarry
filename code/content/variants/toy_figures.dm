@@ -1,7 +1,7 @@
 // Variants of /obj/item/toy/figure: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_toy_figures, list(
+GLOBAL_LIST_INIT(variants_toy_figures, list(
 	"abe" = list("name" = "Action Abe action figure", "desc" = "A \"Space Life\" brand Action Abe action figure.", "icon" = 'icons/obj/toy.dmi', "icon_state" = "action_abe", "toysay" = "Four score and seven decades ago..."),
 	"acolyte" = list("name" = "acolyte figurine", "desc" = "Church of NeoTheology \"New Faith Life\" brand figurine of an acolyte, hooded both physically and spiritually from that which would lead them astray.", "icon_state" = "acolyte"),
 	"agent" = list("name" = JOB_INTERNAL_AFFAIRS_AGENT + " action figure", "desc" = "A \"Space Life\" brand " + JOB_INTERNAL_AFFAIRS_AGENT + " action figure.", "icon_state" = "agent", "toysay" = "Standard Operating Procedure says they're guilty! Hacking is proof they're an Enemy of the Corporation!"),

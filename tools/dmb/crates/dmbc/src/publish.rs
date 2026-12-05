@@ -117,8 +117,8 @@ fn windows_store_path(project: &Path, local: &Path) -> io::Result<PathBuf> {
         Ok(local.join("dmbd/pairs"))
     } else {
         // A drive other than the local-app-data drive keeps its pairs beside the other disposable compiler caches
-        // (`E:/dq-cache/dmbd/...`), never at the drive root.
-        Ok(PathBuf::from(format!("{}:\\", destination as char)).join("dq-cache/dmbd/pairs"))
+        // (`E:/fluff-cache/dmbd/...`), never at the drive root.
+        Ok(PathBuf::from(format!("{}:\\", destination as char)).join("fluff-cache/dmbd/pairs"))
     }
 }
 
@@ -227,7 +227,7 @@ fn boot_identity() -> Option<[u8; 16]> {
 
 fn stable_pair_stamps(path: &Path) -> io::Result<Vec<crate::input_snapshot::Stamp>> {
     use crate::input_snapshot::SnapshotProvider;
-    ["pair.json", "deepquarry.dmb", "deepquarry.rsc"]
+    ["pair.json", "fluffstation.dmb", "fluffstation.rsc"]
         .iter()
         .map(|name| crate::input_snapshot::FileSystemInputs.stamp(&path.join(name)))
         .collect()
@@ -485,7 +485,7 @@ impl PairStore {
         }
         let temp_guard = StagedPath::new(self.temporary("pair")?);
         let temp = temp_guard.path();
-        let dmb_stamp = write_owned(&temp.join("deepquarry.dmb"), dmb)?;
+        let dmb_stamp = write_owned(&temp.join("fluffstation.dmb"), dmb)?;
         #[cfg(test)]
         publication_fault("pair_dmb_written")?;
         let resource = self
@@ -516,12 +516,12 @@ impl PairStore {
             publication_fault("resource_renamed")?;
             self.remember_resource(&resource, identity, &stamp)?
         };
-        let rsc_stamp = if fs::hard_link(&resource, temp.join("deepquarry.rsc")).is_ok() {
+        let rsc_stamp = if fs::hard_link(&resource, temp.join("fluffstation.rsc")).is_ok() {
             resource_stamp.clone()
         } else {
             copy_hashed(
                 &resource,
-                &temp.join("deepquarry.rsc"),
+                &temp.join("fluffstation.rsc"),
                 (pair.rsc_bytes, pair.rsc_hash),
             )?
         };
@@ -536,7 +536,7 @@ impl PairStore {
         if stable_pair_stamps(temp)? != owned_stamps {
             return Err(invalid("owned pair changed before sealing"));
         }
-        for name in ["deepquarry.dmb", "deepquarry.rsc", "pair.json"] {
+        for name in ["fluffstation.dmb", "fluffstation.rsc", "pair.json"] {
             let path = temp.join(name);
             let mut permissions = fs::metadata(&path)?.permissions();
             permissions.set_readonly(true);
@@ -604,9 +604,9 @@ impl PairStore {
             }
         };
         let slot_cleanup = StagedPath::new(slot.clone());
-        for name in ["deepquarry.dmb", "deepquarry.rsc"] {
+        for name in ["fluffstation.dmb", "fluffstation.rsc"] {
             let destination = slot.join(name);
-            let expected = if name == "deepquarry.dmb" {
+            let expected = if name == "fluffstation.dmb" {
                 (pair.dmb_bytes, pair.dmb_hash)
             } else {
                 (pair.rsc_bytes, pair.rsc_hash)
@@ -702,7 +702,7 @@ impl PairStore {
                 },
             )?,
             None => install::resource_receipt_with_prior(
-                &source.join("deepquarry.rsc"),
+                &source.join("fluffstation.rsc"),
                 rsc,
                 (pair.rsc_bytes, pair.rsc_hash),
                 prior,
@@ -734,7 +734,7 @@ impl PairStore {
                 match reused {
                     Some(receipt) => receipt,
                     None if install::links_allowed(dmb) => install::conventional_receipt(
-                        &source.join("deepquarry.dmb"),
+                        &source.join("fluffstation.dmb"),
                         dmb,
                         expected,
                     )?,
@@ -749,7 +749,7 @@ impl PairStore {
                 }
             }
             _ => install::conventional_receipt(
-                &source.join("deepquarry.dmb"),
+                &source.join("fluffstation.dmb"),
                 dmb,
                 (pair.dmb_bytes, pair.dmb_hash),
             )?,
@@ -890,7 +890,7 @@ fn file_identity(path: &Path) -> io::Result<(u64, u128)> {
 }
 
 fn pair_stamps(path: &Path) -> io::Result<Vec<(u64, SystemTime)>> {
-    ["pair.json", "deepquarry.dmb", "deepquarry.rsc"]
+    ["pair.json", "fluffstation.dmb", "fluffstation.rsc"]
         .iter()
         .map(|name| {
             let metadata = fs::metadata(path.join(name))?;
@@ -905,8 +905,8 @@ fn validate_directory(path: &Path, id: u128) -> io::Result<OutputPair> {
     if pair.version != 1 || pair.id != id {
         return Err(invalid("unsupported or mismatched pair manifest"));
     }
-    let (dmb_bytes, dmb_hash) = file_identity(&path.join("deepquarry.dmb"))?;
-    let (rsc_bytes, rsc_hash) = file_identity(&path.join("deepquarry.rsc"))?;
+    let (dmb_bytes, dmb_hash) = file_identity(&path.join("fluffstation.dmb"))?;
+    let (rsc_bytes, rsc_hash) = file_identity(&path.join("fluffstation.rsc"))?;
     let actual = OutputPair::from_hashes(dmb_bytes, dmb_hash, rsc_bytes, rsc_hash);
     if actual != pair {
         return Err(invalid("output pair bytes do not match manifest"));

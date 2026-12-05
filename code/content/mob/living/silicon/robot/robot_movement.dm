@@ -74,7 +74,7 @@
 					to_chat(cleaned_human, span_warning("[src] cleans your face!"))
 
 
-//CHOMP reagent vore belly sloshing
+//FLUFF reagent vore belly sloshing
 /* This is an ELEMENT now
 /mob/living/silicon/robot
 	var/step_count = 0

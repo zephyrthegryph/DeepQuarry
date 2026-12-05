@@ -125,7 +125,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 		try
 			refresh_one(D, bits, pending)
 		catch(var/exception/e)
-			dq_report_caught(e, "refresh of [D.type]")
+			report_caught_exception(e, "refresh of [D.type]")
 			continue
 		type_look_stamp_record(D)
 		if(sample_key && !GLOB.type_look_stamp[D.type] && sample_atom.appearance == sample_appearance && type_look_noop_sample(sample_atom))

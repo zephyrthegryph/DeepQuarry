@@ -6,7 +6,7 @@
 	catch(e)
 		TEST_FAIL("only a test fail")
 	catch(e)
-		dq_report_caught(e, "ctx")
+		report_caught_exception(e, "ctx")
 	catch(e)
 		throw e
 	catch(e)

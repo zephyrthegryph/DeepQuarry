@@ -43,8 +43,8 @@
 	..()
 	if(QDELETED(src) || !owner)
 		return
-	// C16: capped — past DQ_COOLANT_LEAK_MAX_TEMP the heat is thermal runaway's job.
-	owner.adjust_bodytemperature(1.5 * severity / AFFLICTION_SEVERITY_TERMINAL, max_temp = max(owner.body_temperature(), DQ_COOLANT_LEAK_MAX_TEMP))
+	// C16: capped — past COOLANT_LEAK_MAX_TEMP the heat is thermal runaway's job.
+	owner.adjust_bodytemperature(1.5 * severity / AFFLICTION_SEVERITY_TERMINAL, max_temp = max(owner.body_temperature(), COOLANT_LEAK_MAX_TEMP))
 
 // --- Thermal runaway ------------------------------------------------------------
 /datum/affliction/synthetic/thermal_runaway
@@ -218,7 +218,7 @@ TYPE_TABLE(/datum/affliction_symptom/synthetic/power_warning, get_patient_messag
 
 
 // --- Triggers ----------------------------------------------------------------------------
-// Synthetic-part injuries (see dq_dispatch_damage_event's biology filter).
+// Synthetic-part injuries (see dispatch_damage_event's biology filter).
 
 /datum/affliction_trigger/injury/synthetic_sharp_torso
 	name = "Breach of a synthetic torso"

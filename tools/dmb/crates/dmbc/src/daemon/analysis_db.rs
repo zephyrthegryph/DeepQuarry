@@ -8,18 +8,18 @@
 //! * `ENV` (input): the request's whole environment.
 //! * `VAR(name)` (derived from `ENV`): one variable's value. Early cutoff: a request whose environment differs only in variables the
 //!   command never read leaves every `VAR` it read green.
-//! * `ANSWER(argv, cwd)` (derived): the command's answer: its exit code, its stderr, its report (`dq_analyze::report`) and its stdout
-//!   when it made no report. It reads `TREE` and the `VAR`s of the variables the run read (`dq_hostio::env_reads`); a run that started
+//! * `ANSWER(argv, cwd)` (derived): the command's answer: its exit code, its stderr, its report (`analyze_core::report`) and its stdout
+//!   when it made no report. It reads `TREE` and the `VAR`s of the variables the run read (`hostio::env_reads`); a run that started
 //!   a child command also reads `ENV` whole.
 //!
 //! So a request whose files and read variables are unchanged is answered from memory without running analyze. Only commands
-//! `dq_analyze::cli::rememberable` names are asked through the database; the rest run as before.
+//! `analyze_core::cli::rememberable` names are asked through the database; the rest run as before.
 //!
 //! What counts as a change (`relevant`): anything under the root except what no command reads: the watcher's own cookies
 //! (`.dmbc`), `.git`, `data` (analyze's caches, test runs) and every `target` or `node_modules` directory.
 //!
 //! Persistence: a computed answer is also written to `answer-<key>.bin` beside the analysis stores' slots (this binary image's
-//! directory under `E:/dq-cache/analysis`, `[cache.analysis]` in tools/ci/disk_budget.toml) with what it read: a fingerprint of every
+//! directory under `E:/fluff-cache/analysis`, `[cache.analysis]` in tools/ci/disk_budget.toml) with what it read: a fingerprint of every
 //! file the watcher would report (`fingerprint`: path, size and modification time, taken as the run starts) and the variables it read.
 //! `ANSWER`'s function looks there first, so a restarted daemon (an empty database, no watcher history) answers an unchanged request
 //! from the file after one walk of the root instead of running the command. An answer is written only when the watcher saw no
@@ -38,7 +38,7 @@ const ANSWER: Kind = Kind(4);
 pub(super) struct Answer {
     pub code: u8,
     /// Its report, when it made one (then its stdout is the report rendered).
-    pub report: Option<dq_analyze::report::Report>,
+    pub report: Option<analyze_core::report::Report>,
     /// Its stdout, when it made no report, or when the report does not render to what it printed (kept as printed then).
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
@@ -59,7 +59,7 @@ struct Persisted {
     fingerprint: Hash,
     env_reads: Vec<(String, Option<String>)>,
     code: u8,
-    report: Option<dq_analyze::report::Report>,
+    report: Option<analyze_core::report::Report>,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
 }
@@ -81,7 +81,7 @@ struct Root {
     /// The `TREE` revision: bumped on every relevant change.
     revision: u64,
     /// Reports by the revision they were made at, newest last (the base of "what changed since revision N").
-    history: VecDeque<(u64, Arc<dq_analyze::report::Report>)>,
+    history: VecDeque<(u64, Arc<analyze_core::report::Report>)>,
 }
 
 const HISTORY: usize = 16;
@@ -110,7 +110,7 @@ fn define(db: &Db, current_revision: Arc<Mutex<u64>>) {
     db.define(VAR, "analysis-var", |ctx, params| {
         let name = params.downcast_ref::<String>().cloned().unwrap_or_default();
         let env = ctx.input::<HashMap<String, String>>(Key::new(ENV, 0))?;
-        let value = dq_hostio::lookup(&env, &name).cloned();
+        let value = hostio::lookup(&env, &name).cloned();
         let hash = match &value {
             Some(v) => h(format!("={v}").as_bytes()),
             None => h(b"absent"),
@@ -127,7 +127,7 @@ fn define(db: &Db, current_revision: Arc<Mutex<u64>>) {
         let join = |w: std::io::Result<std::thread::JoinHandle<Option<Hash>>>| w.ok().and_then(|h| h.join().ok()).flatten();
         if let Some(rec) = stored {
             let fp = join(walker);
-            let same_env = rec.env_reads.iter().all(|(k, v)| dq_hostio::lookup(&p.env, k) == v.as_ref());
+            let same_env = rec.env_reads.iter().all(|(k, v)| hostio::lookup(&p.env, k) == v.as_ref());
             if fp == Some(rec.fingerprint) && same_env {
                 for (name, _) in &rec.env_reads {
                     ctx.observe(var_key(name), Arc::new(name.clone()))?;
@@ -161,7 +161,7 @@ fn define(db: &Db, current_revision: Arc<Mutex<u64>>) {
     });
 }
 
-fn answer_hash(code: u8, stdout: &[u8], stderr: &[u8], report: Option<&dq_analyze::report::Report>) -> Hash {
+fn answer_hash(code: u8, stdout: &[u8], stderr: &[u8], report: Option<&analyze_core::report::Report>) -> Hash {
     let mut hb = Vec::with_capacity(stdout.len() + stderr.len() + 16);
     hb.push(code);
     hb.extend_from_slice(stdout);
@@ -226,7 +226,7 @@ fn answer_file(dir: &Path, root: &Path, argv: &[String], cwd: &Path) -> PathBuf 
 fn load(root: &Path, argv: &[String], cwd: &Path) -> Option<Persisted> {
     let dir = answer_dir()?;
     let bytes = std::fs::read(answer_file(&dir, root, argv, cwd)).ok()?;
-    let rec: Persisted = dq_analyze::incr::de(&bytes).ok()?;
+    let rec: Persisted = analyze_core::incr::de(&bytes).ok()?;
     (rec.root == root.to_string_lossy() && rec.argv == argv && rec.cwd == cwd.to_string_lossy()).then_some(rec)
 }
 
@@ -234,7 +234,7 @@ fn save(root: &Path, argv: &[String], cwd: &Path, rec: &Persisted) {
     let Some(dir) = answer_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let path = answer_file(&dir, root, argv, cwd);
-    if let Ok(bytes) = dq_analyze::incr::ser(rec) {
+    if let Ok(bytes) = analyze_core::incr::ser(rec) {
         let tmp = path.with_extension(format!("tmp{}", std::process::id()));
         if std::fs::write(&tmp, &bytes).is_err() || std::fs::rename(&tmp, &path).is_err() {
             let _ = std::fs::remove_file(&tmp);
@@ -327,7 +327,7 @@ pub(super) fn answer(
     env: HashMap<String, String>,
     cwd: PathBuf,
     since: Option<u64>,
-) -> (Arc<Answer>, Option<Arc<dq_analyze::report::Report>>, bool) {
+) -> (Arc<Answer>, Option<Arc<analyze_core::report::Report>>, bool) {
     let mut all = roots().lock().unwrap_or_else(|e| e.into_inner());
     let entry = all.roots.entry(root.to_path_buf()).or_insert_with(|| {
         let db = Db::new();

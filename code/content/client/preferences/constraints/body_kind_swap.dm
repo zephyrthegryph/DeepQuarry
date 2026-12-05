@@ -6,4 +6,4 @@
 	affects = list("body_stores", "species", "custom_species", "custom_base", "h_style", "f_style", "body_markings", "age")
 
 /datum/preference_constraint/body_kind_swap/apply(datum/preferences/preferences, changed_key, old_value, new_value)
-	preferences.swap_body_kind(dq_body_kind_of_play_mode(old_value), dq_body_kind_of_play_mode(new_value))
+	preferences.swap_body_kind(body_kind_of_play_mode(old_value), body_kind_of_play_mode(new_value))

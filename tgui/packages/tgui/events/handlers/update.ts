@@ -95,10 +95,10 @@ export function update(payload: UpdatePayload): void {
       ),
     });
   }
-  if (profiling && payload.data?.dq_server_profile) {
+  if (profiling && payload.data?.server_profile) {
     profileStartup('server_profile', interfaceName, {
-      ...(payload.data.dq_server_profile as Record<string, unknown>),
-      catalog_build_ms: payload.data.dq_catalog_build_ms,
+      ...(payload.data.server_profile as Record<string, unknown>),
+      catalog_build_ms: payload.data.catalog_build_ms,
     });
   }
   if (

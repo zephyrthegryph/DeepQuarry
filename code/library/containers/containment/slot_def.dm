@@ -18,4 +18,4 @@
 			. += declared_slot_def(type, id, puts[id], G.space, null, !length(defs) && !existing_count && !length(.))
 
 /obj/item/containment_constraint_refusal(kind, atom/movable/thing, mob/actor)
-	return dq_constraint_refusal(src, kind, thing, actor)
+	return constraint_refusal(src, kind, thing, actor)

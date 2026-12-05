@@ -1,5 +1,5 @@
-#ifndef DQ_MEDICAL_DEFINES_DM
-#define DQ_MEDICAL_DEFINES_DM
+#ifndef MEDICAL_DEFINES_DM
+#define MEDICAL_DEFINES_DM
 
 // Audiences a symptom can present to. A symptom may light up any subset
 // of the three. Patient-only sensations rely on the player narrating;
@@ -9,4 +9,4 @@
 #define SYMPTOM_AUDIENCE_PUBLIC    (1 << 1)
 #define SYMPTOM_AUDIENCE_SCANNER   (1 << 2)
 
-#endif // DQ_MEDICAL_DEFINES_DM
+#endif // MEDICAL_DEFINES_DM

@@ -2,7 +2,7 @@
 // be hard-coded in interface/skin.dmf: "hotkeymode" (KEYBIND_PROFILE_DEFAULT) and
 // "borghotkeymode" (KEYBIND_PROFILE_ROBOT). The non-hotkey "macro" and
 // "borgmacro" sets were unreachable (hotkey mode is forced on) and are gone.
-// dq_keybinding_defaults_match_old_skin pins every default to the old skin.
+// keybinding_defaults_match_old_skin pins every default to the old skin.
 
 #define KB_BOTH(keys...) list(KEYBIND_PROFILE_DEFAULT = list(##keys), KEYBIND_PROFILE_ROBOT = list(##keys))
 #define KB_HUMAN(keys...) list(KEYBIND_PROFILE_DEFAULT = list(##keys))
@@ -100,16 +100,16 @@
 		list("emote", "Emote", KEYBIND_CAT_COMMS, "Me-verb", null, KB_BOTH("5", "F4")),
 		list("subtle", "Subtle emote", KEYBIND_CAT_COMMS, "Subtle-verb", null, KB_BOTH("6")),
 		list("whisper", "Whisper", KEYBIND_CAT_COMMS, "Whisper-verb", null, KB_BOTH("Y", "CTRL+Y")),
-		list("ooc", "OOC", KEYBIND_CAT_COMMS, ".dq-ooc-input", null, KB_BOTH("F2")),
+		list("ooc", "OOC", KEYBIND_CAT_COMMS, ".ooc-input", null, KB_BOTH("F2")),
 		// Unbound by default: no key the old skin had is free for them; a player binds one.
-		list("looc", "LOOC", KEYBIND_CAT_COMMS, ".dq-looc-input", null, null),
-		list("radio", "Radio", KEYBIND_CAT_COMMS, ".dq-radio-input", null, null),
+		list("looc", "LOOC", KEYBIND_CAT_COMMS, ".looc-input", null, null),
+		list("radio", "Radio", KEYBIND_CAT_COMMS, ".radio-input", null, null),
 		list("ahelp", "Admin help", KEYBIND_CAT_COMMS, "request-help", null, KB_BOTH("F1")),
 
 		// Client
 		// Escape cancels the mode the player is in (aiming, throw mode), else opens or closes the escape menu.
 		list(ESCAPE_MENU_BINDING, "Escape menu (or cancel aiming, throw mode, menus)", KEYBIND_CAT_CLIENT, ".escape-menu", null, KB_BOTH("ESCAPE")),
-		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".dq-tab-noop", null, KB_BOTH("TAB")),
+		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".tab-noop", null, KB_BOTH("TAB")),
 		list("options", "Client options", KEYBIND_CAT_CLIENT, ".options", null, KB_BOTH("CTRL+SHIFT+F1+REP")),
 		list("screenshot_auto", "Screenshot (quick save)", KEYBIND_CAT_CLIENT, ".screenshot auto", null, KB_BOTH("F2+REP")),
 		list("screenshot", "Screenshot (save as)", KEYBIND_CAT_CLIENT, ".screenshot", null, KB_BOTH("SHIFT+F2+REP")),

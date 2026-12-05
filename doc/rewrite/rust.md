@@ -62,7 +62,7 @@ rate implementation per side: DM's `om_rate_*` (`world_watch.dm`, Rust-backed) i
 remain in DM. `/datum/gas_mixture` remains an opaque handle (read with `return_temperature()` etc.).
 
 Bindings are regenerated (`tools/build/build.sh verdigris-bindings`), `cargo test` runs in
-`verdigris/`, and the ABI version is bumped. Worktree DM-only work sets `DQ_PREBUILT_VERDIGRIS=1`.
+`verdigris/`, and the ABI version is bumped. Worktree DM-only work sets `PREBUILT_VERDIGRIS=1`.
 
 ## 6. Where this overrides older docs
 

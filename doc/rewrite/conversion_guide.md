@@ -190,7 +190,7 @@ presentation bridge (`look_layer`, `examine_line`, `ui_data`, `interface` to the
 
 ```
 CARGO_TARGET_DIR=... tools/analyze/target/release/analyze.exe gen          # after every CAPABILITIES edit (every build also runs it; the output is not committed)
-bash tools/dq_focused_test.sh 'dq_p2_apc/*' 'dq_p2_lib/*' 'dq_e0_proof/*' 'dq_p1/*'     # the domain's tests and the engine proofs
+bash tools/focused_test.sh 'p2_apc/*' 'p2_lib/*' 'e0_proof/*' 'p1/*'     # the domain's tests and the engine proofs
 tools/build/build.sh dm-test --tier=e0                                       # the proofs report
 bash tools/ci/check_ratchets.sh && tools/build/build.sh analyze              # BOTH: check_ratchets does not run every analyze lint
 tools/build/build.sh dm                                                      # DreamChecker: 0 warnings of yours
@@ -226,7 +226,7 @@ The full suite is one integration run per merge batch, not per worker.
 
 The doors (`code/game/machinery/doors/`, the library `doors()`, `bolts()`, `weld_shut()`, `door_emergency()`, `multitool_settings()`) were converted in three
 steps (base door, airlock, then firedoors, blast doors, windoors, unpowered doors, the assemblies, the buttons, sensors and the brig timer), each a merge of
-its own, with 140 behaviour tests written against the legacy code first (`dq_p2_door/*`; the legacy tree is `rewrite/p2-tests-doors`: run a test there when
+its own, with 140 behaviour tests written against the legacy code first (`p2_door/*`; the legacy tree is `rewrite/p2-tests-doors`: run a test there when
 you must know what the old code did, rather than guess).
 
 **The shape.** The base door (`door.dm`) brings `machine_basics`, `doors()` (the touch: a hand or any held thing, by the door's access), the emag and the base
@@ -266,7 +266,7 @@ door's own ops (strike, reinforce, repair). A kind of door `without()`s what it 
 **Pitfalls found.**
 
 * A test that the kernel clock passes must not read `world.time` or `ELAPSED(.., CLOCK_WORLD)`; the code under test must use the timers.
-* A legacy hibernation (`om_watch_arm_value` on the air) is kept where a test pins that a closed door is event-driven (`dq_closed_firedoor_is_event_driven`):
+* A legacy hibernation (`om_watch_arm_value` on the air) is kept where a test pins that a closed door is event-driven (`closed_firedoor_is_event_driven`):
   no `every()` over a shut firedoor.
 * Overriding a legacy proc the old engine bypassed (`on_emag` of a lift door) was dead code for a whole step; grep for overrides of what you replaced.
 * `TEST_ASSERT(FALSE, ...)` inside an `if` is an "always true" DreamChecker error; assert the condition instead.
@@ -295,7 +295,7 @@ written as backslash lists.
 DM never computes a heat transfer and never writes a temperature or an energy outside `code/domains/` (the `heat_raw_temperature_writes`
 lint is a hard ban). Converting a machine:
 
-1. **Pin it on the old code first** (`dq_heat_machines_behaviour.dm` shows the shape): the temperatures after N seconds of `test_time()`
+1. **Pin it on the old code first** (`heat_machines_behaviour.dm` shows the shape): the temperatures after N seconds of `test_time()`
    and what was paid for them. The test clock advances the heat network with it (`vg_heat_net_advance`), so `test_time()` is enough.
 2. **Name the flow, not the arithmetic.** A heat exchange between two things is `heat_link(a, b, conductance)`; a heater or cooler is
    `heat_pump(controlled, other, watts, target, mode, resistive)`; a generator is `heat_engine(...)` or, on per-step gas, `heat_engine_once()`.
@@ -310,7 +310,7 @@ lint is a hard ban). Converting a machine:
 5. **Record** every number that moved in `intended_changes.md` ("Heat network"), with before and after.
 6. **What the test clock moves.** `test_time()` advances the heat network's declared edges only. Couplings that live in the native world (a
    body's slot coupling to its tile, turf gas diffusion, floor and wall solids) step with `SSair.run_gas_frames(seconds)`, which also steps
-   the edges: a pin that involves a room uses it (`dq_body_heat_behaviour.dm`).
+   the edges: a pin that involves a room uses it (`body_heat_behaviour.dm`).
 7. **Heat a datum holds** (not an atom: a batch, a service) is a heat store (`code/domains/heat/heat_store.dm`): keep its handle, link it with
    `heat_store_link()`, read it with `heat_store_temperature()`, and release it at equilibrium. A sample that covers a stretch of time between
    two reservoirs is `heat_conduct(a, b, conductance, seconds)`, never an exponential in DM.
@@ -323,7 +323,7 @@ lint is a hard ban). Converting a machine:
 ## 11. Lifecycle forms: what replaces Initialize() overrides, qdel(src) and usr
 
 Ten declaration forms (`code/engine/lifeforms/`, `doc/rewrite/final_api.html` section 6 "Lifecycle forms", one test file each:
-`code/tests/unit_tests/dq_lifeform_*_tests.dm`) take over what an `Initialize()` override, a `qdel(src)` or a read of `usr` did by hand. The
+`code/tests/unit_tests/lifeform_*_tests.dm`) take over what an `Initialize()` override, a `qdel(src)` or a read of `usr` did by hand. The
 codemods of `tools/codemods/` (`init_overrides.py`, `qdel_src.py`, `usr_sites.py`) do the mechanical half; the table says what to write by hand.
 
 | Old shape | Write instead |
@@ -370,7 +370,7 @@ What to know:
 ## 12. Timed actions: task_timed, task_start, task_busy
 
 A timed action a player does is an op with a `wait()` part. The old call sat inside a handler that had already been converted (`then(PROC_REF(interaction_x))`
-whose body ends in `task_timed(...)`) or inside a legacy `attack*()` override. The pins `dq_timed_pin/*` record the behaviour on the legacy form
+whose body ends in `task_timed(...)`) or inside a legacy `attack*()` override. The pins `timed_pin/*` record the behaviour on the legacy form
 (duration, a move, a dropped item or a lost target cancels, what completion does, what is said); a conversion keeps each assertion.
 
 **Parts.** What the old call said maps one to one:
@@ -419,9 +419,9 @@ tile) is wrapped in `read_once(x)`. Do not move a read into a global proc with a
   when the target is the one type that cares. The override keeps only what is instant, or is deleted; a refusal the override ended the click with is a `needs(req(.., silent =
   TRUE))` or a blocked op (see above). Prefer the item side when the item acts on many targets (a lick, a scanner), the target side when many items act on one target (a door).
 
-**Recipe, per file.** (1) Read the type's `CAPABILITIES`, every proc named in it, and every caller of the legacy proc. (2) Write the pin first if `dq_timed_pin`
+**Recipe, per file.** (1) Read the type's `CAPABILITIES`, every proc named in it, and every caller of the legacy proc. (2) Write the pin first if `timed_pin`
 has no assertion for the shape: drive `test_click(user, target, held)`, `test_time()`, read `test_chat_of(user)`; run it on the legacy form. (3) Convert; delete the
-old proc and the done proc it names; keep behaviour. (4) `bash tools/dq_focused_test.sh 'dq_timed_pin/*'` (distinct run dir per agent), then
+old proc and the done proc it names; keep behaviour. (4) `bash tools/focused_test.sh 'timed_pin/*'` (distinct run dir per agent), then
 `bash tools/ci/check_ratchets.sh`.
 
 **Pitfalls found.**
@@ -431,7 +431,7 @@ old proc and the done proc it names; keep behaviour. (4) `bash tools/dq_focused_
 * A `req(PROC_REF(x))` that reads a stack's amount fails the `reads` lint (the amount is untracked): use `stack(T, n)`. An `ALLOW(reads)` that no longer triggers is
   itself an error (`allow_annotations --unused`).
 * Heredocs through the shell eat backslashes (`\a`, `\the`): write DM with the Write/Edit tools.
-* A pin that reads `timed_tasks_of(user)` only sees the legacy form: use the `running()` / `was_cancelled()` helpers of `dq_timed_pin`, which read a pending op as well.
+* A pin that reads `timed_tasks_of(user)` only sees the legacy form: use the `running()` / `was_cancelled()` helpers of `timed_pin`, which read a pending op as well.
 
 ## 13. Three op forms for questions (rewrite/notices-asks)
 

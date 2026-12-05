@@ -64,4 +64,4 @@ SYSTEM_DEF(persistence)
 			dat += P.GetAdminSummary(user, can_modify)
 	dat += "</table>"
 	// structured TGUI AdminReport with topic forwarding.
-	dq_admin_report_html(user, "Persistence Data", jointext(dat, null), src)
+	admin_report_html(user, "Persistence Data", jointext(dat, null), src)

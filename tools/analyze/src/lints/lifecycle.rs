@@ -36,7 +36,7 @@ static META: Meta = Meta {
 };
 
 /// Registering only in `on_materialize()` (L3). Keep in step with
-/// `GLOB.dq_lifecycle_clean_types` in dq_lifecycle_tests.dm.
+/// `GLOB.lifecycle_clean_types` in lifecycle_unit_tests.dm.
 const CLEAN_TYPES: &[&str] = &[
     "/obj/item/pda",
     "/obj/item/radio",

@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(persistence_editor_static_data, list( 	"labels" = list( 		"spaw
 	preferences.update_preference_by_type(/datum/preference/numeric/human/persistence_settings, current)
 	return PREF_UPDATE_ACCEPTED
 
-/// /datum/preference_editor/persistence's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/persistence's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/persistence/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

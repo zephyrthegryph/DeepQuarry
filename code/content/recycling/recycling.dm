@@ -123,7 +123,7 @@ MSG_DEF_SELF(recycling/wrong_input, "it doesn't take that")
 
 /// What crushing `O` breaks down to before efficiency: material id -> units, summed over `O` and every item inside it (a
 /// box of scrap, a salvage lot's contents), each counted by breakdown_units(). Each part returns at most what it is made of,
-/// so the whole never returns more than its parts cost to make (dq_recycle_conservation).
+/// so the whole never returns more than its parts cost to make (recycle_conservation).
 /obj/machinery/recycling/crusher/proc/crush_matter(obj/item/O)
 	. = list()
 	for(var/obj/item/part as anything in O.get_all_contents_type(/obj/item))
@@ -147,7 +147,7 @@ MSG_DEF_SELF(recycling/wrong_input, "it doesn't take that")
 	after(src, 5 SECONDS, PROC_REF(crush_done), with = list(O))
 
 /// How many times its recorded materials breaking `O` down returns: a stack's amount (its materials are per unit), one for anything else. Never more than what
-/// it is made of, so no recycler returns more than the thing cost to make (code/tests/unit_tests/dq_fab_conservation_tests.dm).
+/// it is made of, so no recycler returns more than the thing cost to make (code/tests/unit_tests/fab_conservation_tests.dm).
 /proc/breakdown_units(obj/item/O)
 	if(istype(O, /obj/item/stack))
 		var/obj/item/stack/S = O

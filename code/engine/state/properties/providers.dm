@@ -40,8 +40,8 @@
 /// Instance value. Defaults to the saved state var, else the type value.
 /datum/property_provider/proc/instance_value(datum/D)
 	if(state_var)
-		return normalize(dq_property_state_value(D, state_var))
-	return type_value(D.type, dq_property_instance_variant_vars(D))
+		return normalize(property_state_value(D, state_var))
+	return type_value(D.type, property_instance_variant_vars(D))
 
 /// A contributor's value for this instance, or null for none.
 /datum/property_provider/proc/contribute(datum/D)

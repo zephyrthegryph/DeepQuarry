@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/shoes: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_shoes, list(
+GLOBAL_LIST_INIT(variants_shoes, list(
 	"antediluvian" = list("name" = "antediluvian legwraps", "desc" = "A pair of wraps with gold inlay that cut off around the ankle.", "icon_state" = "antediluvian", "item_state" = "antediluvian"),
 	"athletic" = list("name" = "athletic shoes", "desc" = "A pair of sleek athletic shoes. Made by and for the sporty types.", "icon_state" = "sportshoe", "addblends" = "sportshoe_a", "item_state_slots" = list(slot_r_hand_str = "sportheld", slot_l_hand_str = "sportheld")),
 	"ballet" = list("name" = "pointe shoes", "desc" = "These shoes feature long lace straps and flattened off toes. Great for the most elegant of dances!", "icon_state" = "ballet", "item_state" = "ballet"),
@@ -27,4 +27,4 @@ GLOBAL_LIST_INIT(dq_variants_shoes, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/shoes/proc/variant_table()
-	return GLOB.dq_variants_shoes
+	return GLOB.variants_shoes

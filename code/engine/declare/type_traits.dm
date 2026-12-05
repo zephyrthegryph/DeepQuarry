@@ -72,7 +72,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 /// and the first entry of each kind per table come from static_table_groups(), built once at setup), and one trait is built per distinct declaring
 /// entry, shared by the tables that hold it. Keyed by table, not by type: a type reads its table first (type_trait_of()), so the build writes one row
 /// per table instead of one per type (25 kinds over 22 k types was 220 k rows and most of the build's 1.2 s). The equality test
-/// (dq_table_cache_tests.dm) compares it, read per type, with the scanning original, including which types share a trait object.
+/// (table_cache_tests.dm) compares it, read per type, with the scanning original, including which types share a trait object.
 /proc/type_trait_table_build(list/by_type, kind, trait_type)
 	var/list/first_by_kind
 	if(by_type == SSstatic_entries.tables_by_type && SSstatic_entries.first_by_kind)

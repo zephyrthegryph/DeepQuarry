@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 			to_chat(user, span_notice("You insert [I] into [src]."))
 	return OP_OK
 
-/// Using it in the hand switches it on or off; the click ends here (dq_hc_items b_ecig_toggles... needs it on after one use).
+/// Using it in the hand switches it on or off; the click ends here (hc_items b_ecig_toggles... needs it on after one use).
 /obj/item/clothing/mask/smokable/ecig/proc/toggled(datum/act/op/A)
 	var/mob/user = A.actor
 	if(active)

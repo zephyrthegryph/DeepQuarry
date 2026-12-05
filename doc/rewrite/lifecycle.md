@@ -83,7 +83,7 @@ Around the phases:
 - **Views mid-delete.** From phase 0 the dying object is `QDELETED`, but its relation views and
   its partners' views of it stay set until phase 4, so `on_destroy()` can still read them.
 
-**No nullspace parking** (DQ Medical requirement): the transaction never moves
+**No nullspace parking** (FluffStation Medical requirement): the transaction never moves
 an atom to nullspace to "finish later". Contents resolve in phase 3 while the
 holder still has a `loc`, so TRANSFER and SPILL have a live destination.
 
@@ -103,7 +103,7 @@ Destroy) is **removed**.
 - **Nested holders** (limb trees, organs in limbs, items in bags in bags)
   resolve **children before parents**. Each child's own slots resolve first,
   within the same transaction.
-- **Mind and brain before the body** (DQ Medical requirement). `TRANSFER(mind)`
+- **Mind and brain before the body** (FluffStation Medical requirement). `TRANSFER(mind)`
   slots resolve in **phase 0.5, pre-order** across the whole tree, before any
   registry drop and before the post-order walk reaches head→brain (which may
   carry `mind_host`). The body plan declares the resolver (ghost or MMI).
@@ -184,7 +184,7 @@ Pooled fields reset automatically; obsolete POOL_RESET declarations are removed 
 | `replace_with(path, …)` | creates the successor at the same loc or slot, carries over declared state and contents via `KEEP_WITH`/`TO_LATENT`, destroys the original. Replaces the 175 `new X(); qdel(src)` sites and deconstruction debris |
 | `lifetime = N` / `expire(after)` | effects, projectiles, spawners and helpers. Replaces the ~90 timed deletes and most `qdel(src)` in effects |
 | `slot_clear(slot)` / `ledger_empty(policy)` | replaces the 143 qdel-in-loop owned-children sites |
-| `delete_on_death` declaration | death-driven deletion (spores, shades). Subscribes to the final hook of DQ Medical's ordered death pipeline (O5), never to stat changes. The destroy transaction never calls `death()` |
+| `delete_on_death` declaration | death-driven deletion (spores, shades). Subscribes to the final hook of FluffStation Medical's ordered death pipeline (O5), never to stat changes. The destroy transaction never calls `death()` |
 
 `qdel()` remains the engine underneath these verbs. Direct calls outside the
 frameworks are linted and ratcheted.
@@ -264,7 +264,7 @@ run-time report; a `New()` override that never calls `..()` does not reach `/dat
 from `/datum/New()`: that runs at the root of the chain, before the subtype's own code, so a delay of 0 read a half-built datum (the seeds'
 growth stages, set from the plant icon a subtype's `New()` writes, divided by zero; `/datum/seed/New()` also never called `..()`,
 so nothing of `/datum/New()` ran for a seed). Worked example: `/datum/seed` (`seed_ready()` counts the growth stages its subtype's `default_traits()` plant icon
-gives; every seed is made with `make()`). Tests: `dq_after_init/plain_datum*`, `dq_seed_default_traits`.
+gives; every seed is made with `make()`). Tests: `after_init/plain_datum*`, `seed_default_traits`.
 
 **DECLARE_BEHAVIOUR audit** (4 real sites):
 

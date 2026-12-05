@@ -7,7 +7,7 @@
 //!   Python lints used. Instant, runs on the already-loaded tree, and what the ported lints that
 //!   need structure use today so their findings stay identical.
 //! * [`DreamMakerFrontend`]: the SpacemanDMM `dreammaker` crate (the parser DreamChecker uses),
-//!   run over `deepquarry.dme`. Exact (preprocessor, macros, `parent_type`), but a whole-program
+//!   run over `fluffstation.dme`. Exact (preprocessor, macros, `parent_type`), but a whole-program
 //!   parse, so it is opt-in (`analyze frontend-diff`, or a rule that asks for it).
 //!
 //! A future incremental compiler/analysis API plugs in by implementing [`Frontend`]; no rule
@@ -86,7 +86,7 @@ pub trait Frontend: Send + Sync {
 pub enum FrontendKind {
     /// The engine's own line scanner: instant, approximate (what the ported lints use).
     Text,
-    /// The SpacemanDMM parser over `deepquarry.dme`: exact, a whole-program parse (a few seconds).
+    /// The SpacemanDMM parser over `fluffstation.dme`: exact, a whole-program parse (a few seconds).
     DreamMaker,
 }
 
@@ -149,7 +149,7 @@ pub struct DreamMakerFrontend {
 
 impl Default for DreamMakerFrontend {
     fn default() -> Self {
-        DreamMakerFrontend { dme: "deepquarry.dme".to_string() }
+        DreamMakerFrontend { dme: "fluffstation.dme".to_string() }
     }
 }
 

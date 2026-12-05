@@ -565,8 +565,8 @@
 #define VOMIT_PURPLE 2
 // Nanite vomit
 #define VOMIT_NANITE 3
-#define DQAI_PROCESSING (1<<0)
-#define DQAI_FASTPROCESSING (1<<1)
+#define AI_PROCESSING (1<<0)
+#define AI_FASTPROCESSING (1<<1)
 
 #define SPECIES_GREY_YW             "Grey"
 

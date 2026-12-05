@@ -4,8 +4,8 @@
 //! checker on dreammaker's parse before it was removed, or, where the compiler's front end differs on purpose, `<case>.dmbc.txt` (the
 //! reasons are in `corpus/README.md`). The checker runs serially and on three threads, which must agree.
 //!
-//! `DQ_DC_CORPUS_BLESS_NATIVE=1` writes a differing output as the case's intended difference (give its reason in the README);
-//! `DQ_DC_CORPUS_ONLY=<substring>` runs the cases whose name contains it.
+//! `DC_CORPUS_BLESS_NATIVE=1` writes a differing output as the case's intended difference (give its reason in the README);
+//! `DC_CORPUS_ONLY=<substring>` runs the cases whose name contains it.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ fn corpus() -> PathBuf {
 
 /// A scratch project holding one case: `test.dme` including `fixture.dm`.
 fn project(name: &str, source: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("dq-dc-corpus-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("dc-corpus-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("fixture.dm"), source).unwrap();
@@ -25,9 +25,9 @@ fn project(name: &str, source: &str) -> PathBuf {
 
 /// The native checker (the compiler front end's own tree, `dmbc::dreamchecker_input`) on `dme`.
 fn native(dme: &Path, threads: usize) -> String {
-    let context = dq_analyze::dreamchecker::context_for(dme, None, false);
+    let context = analyze_core::dreamchecker::context_for(dme, None, false);
     let out = match dmbc::dreamchecker_input::check(dme, &context, true, false, threads) {
-        Ok(()) => dq_analyze::dreamchecker::render(&context),
+        Ok(()) => analyze_core::dreamchecker::render(&context),
         Err(e) => format!("parse refused: {e}\n"),
     };
     let dir = format!("{}/", dme.parent().unwrap().display().to_string().replace('\\', "/"));
@@ -48,7 +48,7 @@ fn diff(expected: &str, found: &str) -> String {
 
 #[test]
 fn corpus_cases_give_their_expected_diagnostics() {
-    let only = std::env::var("DQ_DC_CORPUS_ONLY").ok();
+    let only = std::env::var("DC_CORPUS_ONLY").ok();
     let mut cases: Vec<PathBuf> = std::fs::read_dir(corpus().join("cases"))
         .expect("corpus cases")
         .map(|e| e.unwrap().path())
@@ -70,7 +70,7 @@ fn corpus_cases_give_their_expected_diagnostics() {
         let want = intended.as_deref().unwrap_or(&expected);
         let serial = native(&dme, 1);
         assert_eq!(serial, native(&dme, 3), "{name} (native): the parallel pass must give the serial diagnostics");
-        if serial != want && std::env::var_os("DQ_DC_CORPUS_BLESS_NATIVE").is_some() {
+        if serial != want && std::env::var_os("DC_CORPUS_BLESS_NATIVE").is_some() {
             std::fs::write(expected_dir.join(format!("{name}.dmbc.txt")), &serial).unwrap();
         } else if serial != want {
             failures.push(format!("{name} (native):\n{}", diff(want, &serial)));

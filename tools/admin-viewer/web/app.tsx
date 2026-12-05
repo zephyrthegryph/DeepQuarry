@@ -36,7 +36,7 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<string | null>(() => {
     try {
-      return localStorage.getItem('dq-viewer-theme');
+      return localStorage.getItem('viewer-theme');
     } catch {
       return null;
     }
@@ -45,14 +45,14 @@ function App() {
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
     try {
-      if (theme) localStorage.setItem('dq-viewer-theme', theme);
+      if (theme) localStorage.setItem('viewer-theme', theme);
     } catch {}
   }, [theme]);
 
   if (me.error) {
     return (
       <main>
-        <h1>DeepQuarry Admin Viewer</h1>
+        <h1>FluffStation Admin Viewer</h1>
         <p className="muted">
           Not signed in, or your link expired. Open the viewer from the game
           with the <b>Admin Viewer</b> verb (Debug › Investigate).
@@ -66,7 +66,7 @@ function App() {
     <div className="app">
       <nav className={`nav${menuOpen ? ' open' : ''}`}>
         <div className="brand">
-          DeepQuarry
+          FluffStation
           <small>Admin viewer</small>
         </div>
         <span className="nav-current">{current}</span>

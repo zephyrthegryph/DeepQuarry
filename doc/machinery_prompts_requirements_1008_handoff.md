@@ -1,6 +1,6 @@
 # Machinery prompts and requirements handoff (2026-10-08)
 
-Branch: codex/machinery-prompts-reqs-1008, based on origin/master 4375b80682 through tools/dq_merge_master.sh. Batch14 includes the previous AIcore work; the old branch was left unchanged. No master push.
+Branch: codex/machinery-prompts-reqs-1008, based on origin/master 4375b80682 through tools/merge_master.sh. Batch14 includes the previous AIcore work; the old branch was left unchanged. No master push.
 
 ## Converted
 

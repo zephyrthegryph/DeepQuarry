@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { moveBefore } from 'tgui/dq';
+import { moveBefore } from 'tgui/kit';
 import { reorderedPages } from './model';
 
 const read = (path: string) =>
@@ -35,9 +35,9 @@ describe('chat tabs', () => {
   });
 
   it('share the stat panel tab row', () => {
-    expect(read('chat/ChatTabs.tsx')).toContain("from 'tgui/dq'");
-    // The stat panel's views are the column's stacked tabs: the same DQ tab strip (column/Column.tsx).
-    expect(read('column/Column.tsx')).toContain("from 'tgui/dq'");
+    expect(read('chat/ChatTabs.tsx')).toContain("from 'tgui/kit'");
+    // The stat panel's views are the column's stacked tabs: the same FluffStation tab strip (column/Column.tsx).
+    expect(read('column/Column.tsx')).toContain("from 'tgui/kit'");
     // No second tab row of their own (tgui-core's Tabs.Tab used directly).
     for (const path of [
       'chat/ChatTabs.tsx',

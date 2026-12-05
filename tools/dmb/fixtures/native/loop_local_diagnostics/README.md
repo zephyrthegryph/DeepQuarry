@@ -10,7 +10,7 @@ compiler has a 30-second deadline, total corpus 300 seconds, logs capped at
 1 MiB. Supply explicit native/template/DreamMaker paths and SHA256 pins:
 
 ```text
-python tools/dmb/fixtures/native/loop_local_diagnostics/run.py --native NATIVE --native-sha256 SHA --template TEMPLATE --template-sha256 SHA --dm DREAMMAKER --dm-sha256 SHA --output-root E:/dq-cache/dmb-loop-local-diagnostics
+python tools/dmb/fixtures/native/loop_local_diagnostics/run.py --native NATIVE --native-sha256 SHA --template TEMPLATE --template-sha256 SHA --dm DREAMMAKER --dm-sha256 SHA --output-root E:/fluff-cache/dmb-loop-local-diagnostics
 ```
 
 Receipts retain both compiler diagnostics, source hashes, acceptance and source

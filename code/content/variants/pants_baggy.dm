@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/pants/baggy: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_pants_baggy, list(
+GLOBAL_LIST_INIT(variants_pants_baggy, list(
 	"black" = list("name" = "baggy black pants", "desc" = "These pants are dark, like your soul.", "icon_state" = "baggy_blackpants"),
 	"blackjeans" = list("name" = "baggy black jeans", "desc" = "Only for those who can pull it off.", "icon_state" = "baggy_jeansblack"),
 	"camo" = list("name" = "baggy camo pants", "desc" = "A pair of woodland camouflage pants. Probably not the best choice for a space station.", "icon_state" = "baggy_camopants"),
@@ -17,7 +17,7 @@ GLOBAL_LIST_INIT(dq_variants_pants_baggy, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/pants/baggy/proc/own_variant_table()
-	return GLOB.dq_variants_pants_baggy
+	return GLOB.variants_pants_baggy
 
 CAPABILITIES(/obj/item/clothing/under/pants/baggy)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's

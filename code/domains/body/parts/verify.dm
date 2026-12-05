@@ -13,7 +13,7 @@
 	var/list/tree = list()
 	var/obj/item/organ/root = M.slot_item(SLOT_ID_PART_ROOT)
 	if(root)
-		tree = dq_part_subtree(root)
+		tree = part_subtree(root)
 	else
 		for(var/obj/item/organ/O in M.slot_contents(SLOT_ID_BODY))
 			tree += O
@@ -37,7 +37,7 @@
 				. += "organ_in([part.organ_tag]) is [M.organ_in(part.organ_tag)], not [part]"
 		var/obj/item/organ/external/E = part
 		if(istype(E))
-			. += dq_verify_limb_links(E)
+			. += verify_limb_links(E)
 
 	// Nothing else is cached.
 	for(var/obj/item/organ/O as anything in M.organs)
@@ -66,7 +66,7 @@
 			. += "[part] ([part.type]) is in nullspace"
 
 /// The faults in one limb's tree caches against its slots.
-/proc/dq_verify_limb_links(obj/item/organ/external/E)
+/proc/verify_limb_links(obj/item/organ/external/E)
 	. = list()
 	var/list/kids = E.slot_contents(SLOT_ID_PART_CHILD)
 	var/list/inner = E.slot_contents(SLOT_ID_PART_ORGANS)
@@ -83,7 +83,7 @@
 /// afflictions ride it detached.
 /proc/verify_detached_part(obj/item/organ/part)
 	. = list()
-	for(var/obj/item/organ/O as anything in dq_part_subtree(part))
+	for(var/obj/item/organ/O as anything in part_subtree(part))
 		if(O.owner)
 			. += "[O] ([O.type]) is detached but owned by [O.owner]"
 		for(var/datum/affliction/A as anything in O.detached_afflictions)

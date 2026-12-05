@@ -1,5 +1,5 @@
 /// Whether the character's species (a custom species: its base) has the Shadekin state the flicker settings seed.
-/proc/dq_shadekin_species_chosen(datum/preferences/preferences)
+/proc/shadekin_species_chosen(datum/preferences/preferences)
 	var/species_name = preferences?.read_preference(/datum/preference/choiced/species)
 	if(species_name == SPECIES_CUSTOM)
 		species_name = preferences.read_preference(/datum/preference/text/human/custom_base)
@@ -17,7 +17,7 @@
 
 /// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/color/living/flicker_color/get_widget(datum/preferences/preferences)
-	if(!dq_shadekin_species_chosen(preferences))
+	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
@@ -39,7 +39,7 @@
 
 /// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_time/get_widget(datum/preferences/preferences)
-	if(!dq_shadekin_species_chosen(preferences))
+	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
@@ -61,7 +61,7 @@
 
 /// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_break_chance/get_widget(datum/preferences/preferences)
-	if(!dq_shadekin_species_chosen(preferences))
+	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
@@ -83,7 +83,7 @@
 
 /// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_distance/get_widget(datum/preferences/preferences)
-	if(!dq_shadekin_species_chosen(preferences))
+	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
 	return ..()
 

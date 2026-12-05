@@ -1,4 +1,4 @@
-# Generated from narsie_spawn_anim.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from narsie_spawn_anim.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 504
 height = 532
 cols = 4

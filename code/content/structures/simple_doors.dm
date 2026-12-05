@@ -243,7 +243,7 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 
 /obj/structure/simple_door/proc/radiate_step(datum/act/A)
 	// A material's radioactivity is a trait; query the helper.
-	var/rad = dq_material_radioactivity(material)
+	var/rad = material_radioactivity(material)
 	if(!rad)
 		return
 	radiation_pulse(

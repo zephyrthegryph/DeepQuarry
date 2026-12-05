@@ -8,7 +8,7 @@ The default user endpoint is never probed, replaced or retired.
 Example (root owns execution):
 
 ```powershell
-python tools/dmb/bench/daemon-upgrade.py --old E:/dq-cache/old.exe --old-sha256 OLD_SHA256 --new E:/dq-cache/new.exe --new-sha256 NEW_SHA256 --template E:/dq-cache/template.dmb --template-sha256 TEMPLATE_SHA256
+python tools/dmb/bench/daemon-upgrade.py --old E:/fluff-cache/old.exe --old-sha256 OLD_SHA256 --new E:/fluff-cache/new.exe --new-sha256 NEW_SHA256 --template E:/fluff-cache/template.dmb --template-sha256 TEMPLATE_SHA256
 ```
 
 The new generation's normal CLI client must initiate the upgrade. The helper

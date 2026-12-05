@@ -17,7 +17,7 @@
 //     `/datum/scheduled_behaviour/internal/<x>` -> "sched_core", any other `/datum/scheduled_behaviour/<x>[/...]` or
 //     `/datum/work_pipeline/<x>[/...]` -> "<x>". A behaviour therefore always has a system, and a system nobody
 //     named shows up under the behaviour's own name, which is what an overrun report needs to point at.
-// A unit test (dq_km_*) checks every registered behaviour resolves and that the folder rows name real types.
+// A unit test (km_*) checks every registered behaviour resolves and that the folder rows name real types.
 //
 // The table is static and built once. The registry below only ever grows and is shared by every meter, so a
 // system's index means the same thing in a test meter and the live one.

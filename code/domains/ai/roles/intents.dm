@@ -87,4 +87,4 @@ CAPABILITIES(/datum/ai_intent)
 		return
 	for(var/datum/ai_brain/B as anything in members)
 		if(B.get_owner() != source && B.get_owner() != target)
-			B.add_personal(target, DQ_DISPOSITION_HOSTILE, lasts, "pack rally")
+			B.add_personal(target, DISPOSITION_HOSTILE, lasts, "pack rally")

@@ -1,7 +1,7 @@
 // Variants of /obj/item/circuitboard: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_circuitboards, list(
+GLOBAL_LIST_INIT(variants_circuitboards, list(
 	"account_console" = list("name" = T_BOARD("account database console"), "build_path" = /obj/machinery/account_database, "board_type" = /datum/frame/frame_types/computer, "req_one_access" = list(ACCESS_HOP, ACCESS_CAPTAIN, ACCESS_CENT_CAPTAIN)),
 	"ai_status_display" = list("name" = T_BOARD("ai status display"), "build_path" = /obj/machinery/ai_status_display, "board_type" = /datum/frame/frame_types/display),
 	"aicore" = list("name" = T_BOARD("AI core"), "board_type" = "other"),

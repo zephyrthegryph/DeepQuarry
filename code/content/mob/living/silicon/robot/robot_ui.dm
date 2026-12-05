@@ -103,7 +103,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui)
 		UNTYPED_LIST_ADD(components, list(
 			"key" = comp.slot,
 			"name" = "[comp]",
-			"band" = diagnosis_functional ? dq_qualitative_damage_band(comp.get_structural_damage() + comp.get_wiring_damage(), comp.max_damage) : null,
+			"band" = diagnosis_functional ? qualitative_damage_band(comp.get_structural_damage() + comp.get_wiring_damage(), comp.max_damage) : null,
 			"idle_usage" = diagnosis_functional ? comp.idle_usage : -1,
 			"is_powered" = diagnosis_functional ? !!comp.is_powered() : FALSE,
 			"toggled" = !!comp.toggled,

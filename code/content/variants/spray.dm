@@ -2,7 +2,7 @@
 // has a safety; doc/rewrite/proposals/chemistry_recipes.md section 11c). The old path, parent + "/" + key, still resolves for maps and saves (variant_alias_of()).
 // A bottle is one refillable container: empty it, fill it with anything else, relabel it with a pen.
 
-GLOBAL_LIST_INIT(dq_variants_spray, list(
+GLOBAL_LIST_INIT(variants_spray, list(
 	"cleaner" = list(
 		"name" = "space cleaner",
 		"desc" = "BLAM!-brand non-foaming space cleaner!",

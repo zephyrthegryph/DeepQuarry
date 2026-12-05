@@ -1,7 +1,7 @@
 // The shared portrait cache: one flat picture of an atom's appearance (a mob's ID photo, its character directory card, its examine portrait, an
 // owned closet's picture, the vore panel's prey), rendered off the main tick by rust-g iconforge from the appearance's own DMI states.
 //
-// The appearance is translated by /datum/dq_preview_flattener (code/content/client/preferences/preview_async.dm), the same translation the
+// The appearance is translated by /datum/preview_flattener (code/content/client/preferences/preview_async.dm), the same translation the
 // character setup preview and the Inspect panel use, which follows getFlatIcon(no_anim = TRUE) exactly. Its key is the translation itself (the
 // layers, states, directions, colours and blends, hashed), so two mobs that look the same share one picture, and a mob that changes clothes
 // gets a new one. An appearance the translation cannot express exactly is drawn with getFlatIcon at once (the exact-match fallback rule): it
@@ -107,8 +107,8 @@ CAPABILITIES(/datum/portrait)
 	var/described
 	/// list(list(handle of the asker, proc name)) called back with the portrait this becomes.
 	var/list/waiters
-	var/datum/dq_preview_flattener/flattener
-	var/datum/dq_flatten_frame/frame
+	var/datum/preview_flattener/flattener
+	var/datum/flatten_frame/frame
 	var/steps = 0
 
 CAPABILITIES(/datum/portrait_translation)
@@ -132,7 +132,7 @@ CAPABILITIES(/datum/portrait_translation)
 /datum/portrait_translation/proc/translate_step(datum/act/timer/A)
 	steps++
 	if(!frame)
-		rel_set(src, nameof(flattener), new /datum/dq_preview_flattener)
+		rel_set(src, nameof(flattener), new /datum/preview_flattener)
 		rel_set(src, nameof(frame), flattener.flatten_open(appearance, dir))
 	else
 		flattener.flatten_step(frame)
@@ -196,9 +196,9 @@ CAPABILITIES(/datum/portrait_translation)
 	if(animation)
 		P.delays = animation
 		for(var/frame_number in 1 to length(animation))
-			P.jobs += list(dq_preview_start_job(portrait_frame_tree(flat[1], frame_number), "portrait"))
+			P.jobs += list(preview_start_job(portrait_frame_tree(flat[1], frame_number), "portrait"))
 	else
-		P.jobs += list(dq_preview_start_job(flat[1], "portrait"))
+		P.jobs += list(preview_start_job(flat[1], "portrait"))
 	P.set_appearances(list(appearance))
 	COOLDOWN_START(P, timeout_at, PORTRAIT_RENDER_TIMEOUT)
 	rel_add(cache, nameof(/datum/portrait_cache::portraits), P, key)
@@ -269,7 +269,7 @@ CAPABILITIES(/datum/portrait_translation)
 	var/list/pngs = list()
 	for(var/i in 1 to length(jobs))
 		var/list/job = jobs[i]
-		var/png_path = outputs[i] == RUSTG_JOB_NO_RESULTS_YET ? null : dq_preview_job_png(job[2], outputs[i])
+		var/png_path = outputs[i] == RUSTG_JOB_NO_RESULTS_YET ? null : preview_job_png(job[2], outputs[i])
 		if(!png_path)
 			log_world("PORTRAIT: render of [described] failed or timed out ([outputs[i]]); dropped, the next request renders it again.")
 			for(var/path in pngs)
@@ -300,7 +300,7 @@ CAPABILITIES(/datum/portrait_translation)
 /// The frame delays of the animated picture `tree` (a flattener translation): null when nothing in it animates, the delays when every
 /// animated state in it has the same ones. Two states with different frames (which getFlatIcon blends frame by frame its own way) set the
 /// flattener's `unsupported`: that picture is drawn the old way.
-/proc/portrait_animation(list/tree, datum/dq_preview_flattener/flattener)
+/proc/portrait_animation(list/tree, datum/preview_flattener/flattener)
 	var/list/found = list()
 	portrait_collect_delays(tree, found, flattener)
 	var/list/delays
@@ -312,7 +312,7 @@ CAPABILITIES(/datum/portrait_translation)
 			return null
 	return delays
 
-/proc/portrait_collect_delays(list/sprite, list/found, datum/dq_preview_flattener/flattener)
+/proc/portrait_collect_delays(list/sprite, list/found, datum/preview_flattener/flattener)
 	if(!islist(sprite))
 		return
 	if(sprite["icon_file"])

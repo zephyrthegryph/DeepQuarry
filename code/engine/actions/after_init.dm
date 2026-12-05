@@ -82,7 +82,7 @@
 	try
 		hook_run_parts(null, T, E.children)
 	catch(var/exception/fault)
-		dq_report_caught(fault, "after_init() on [holder.type]")
+		report_caught_exception(fault, "after_init() on [holder.type]")
 	if(!isnull(after_init_ledger))
 		km_ledger_leave(after_init_ledger)
 	GLOB.act_depth = depth

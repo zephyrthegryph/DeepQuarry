@@ -1168,7 +1168,7 @@
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE | DEPARTMENT_BITFLAG_SECURITY
 
-//Leathals And any new CHOMP weapons.
+//Leathals And any new FLUFF weapons.
 
 /datum/design_techweb/lasercannon
 	name = "Laser Cannon"

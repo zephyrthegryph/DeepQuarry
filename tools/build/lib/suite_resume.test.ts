@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { issueByondSuiteResume, issueSuiteContinuation, loadSuiteResume, loadNormalResume, type ResumeEvidence, type ResumeRun } from './normal_suite_resume';
 
 test('all-tier checkpoint and continuation preserve actual tier, failures and authenticated prefix', () => {
-  const base = process.platform === 'win32' ? 'E:/dq-cache/suite-resume-tests' : '/tmp/suite-resume-tests';
+  const base = process.platform === 'win32' ? 'E:/fluff-cache/suite-resume-tests' : '/tmp/suite-resume-tests';
   fs.mkdirSync(base, { recursive: true });
   const root = fs.mkdtempSync(path.join(base, 'owned-'));
   const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');

@@ -12,7 +12,7 @@
 // values it was entered with. A save without the pref seeds the store of its current kind on load.
 
 /// Pref groups whose prefs describe the body and so belong to the kind's look.
-GLOBAL_LIST_INIT(dq_body_kind_groups, list(
+GLOBAL_LIST_INIT(body_kind_groups, list(
 	"species",
 	"body",
 	"hair",
@@ -29,7 +29,7 @@ GLOBAL_LIST_INIT(dq_body_kind_groups, list(
 ))
 
 /// Body prefs that carry no group: the limb and organ choices.
-GLOBAL_LIST_INIT(dq_body_kind_ungrouped, list(
+GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 	/datum/preference/organ_data,
 	/datum/preference/rlimb_data,
 	/datum/preference/toggle/human/dirty_synth,
@@ -68,7 +68,7 @@ GLOBAL_LIST_INIT(dq_body_kind_ungrouped, list(
 	return
 
 /// The kind of body a play_mode pref value plays.
-/proc/dq_body_kind_of_play_mode(play_mode)
+/proc/body_kind_of_play_mode(play_mode)
 	switch(play_mode)
 		if("robot")
 			return BODY_KIND_ROBOT
@@ -78,7 +78,7 @@ GLOBAL_LIST_INIT(dq_body_kind_ungrouped, list(
 
 /// The kind of body this character is set up as now.
 /datum/preferences/proc/current_body_kind()
-	return dq_body_kind_of_play_mode(read_preference(/datum/preference/text/human/play_mode))
+	return body_kind_of_play_mode(read_preference(/datum/preference/text/human/play_mode))
 
 /// The prefs that make up a body's look.
 /datum/preferences/proc/body_kind_prefs()
@@ -89,7 +89,7 @@ GLOBAL_LIST_INIT(dq_body_kind_ungrouped, list(
 			continue
 		if(istype(pref, /datum/preference/text/human/play_mode) || istype(pref, /datum/preference/body_stores))
 			continue
-		if((pref.type in GLOB.dq_body_kind_ungrouped) || (pref.get_group(src) in GLOB.dq_body_kind_groups))
+		if((pref.type in GLOB.body_kind_ungrouped) || (pref.get_group(src) in GLOB.body_kind_groups))
 			found += pref
 	return found
 
@@ -114,7 +114,7 @@ GLOBAL_LIST_INIT(dq_body_kind_ungrouped, list(
 			LAZYOR(recently_updated_keys, pref.type)
 			restored++
 	save_batch_dirty = TRUE
-	dq_invalidate_category_cache()
+	invalidate_category_cache()
 	return restored
 
 /// The stored looks, a copy.

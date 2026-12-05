@@ -5,7 +5,7 @@
   python3 tools/ci/variant_collapse.py PARENT TABLE --apply    # write the table, register it, delete the leaf blocks
 
 PARENT is the type path the leaves sit directly under (a family in doc/rewrite/variant_census.md). TABLE is the slug of the table:
-`GLOBAL_LIST_INIT(dq_variants_<TABLE>, ...)` in code/content/variants/<TABLE>.dm, registered in code/content/variants/variant_tables.dm.
+`GLOBAL_LIST_INIT(variants_<TABLE>, ...)` in code/content/variants/<TABLE>.dm, registered in code/content/variants/variant_tables.dm.
 A row's key is the last segment of the old path, so the old path (parent + "/" + key) still resolves through variant_alias_of()
 (code/content/variants/variant_alias.dm) for maps and saves.
 
@@ -15,7 +15,7 @@ in the report, when:
   - a value reads src or calls a proc (a row holds constants);
   - the type is defined in more than one file, or not as a top-level block.
 The parent still needs `var/variant`, `variants(nameof(variant), PROC_REF(variant_table))` and a `variant_table()` returning
-`dq_variant_table(type)`; add them by hand (this tool does not edit the parent).
+`variant_table_for(type)`; add them by hand (this tool does not edit the parent).
 """
 import os
 import re
@@ -153,7 +153,7 @@ def main(argv):
     # the table
     out = ["// Variants of %s: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + \"/\" + key, still resolves" % parent,
            "// for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.", "",
-           "GLOBAL_LIST_INIT(dq_variants_%s, list(" % table]
+           "GLOBAL_LIST_INIT(variants_%s, list(" % table]
     for key, body in rows:
         out.append('\t"%s" = list(%s),' % (key, ", ".join('"%s" = %s' % (v, x) for v, x in body)))
     out.append("))")
@@ -163,7 +163,7 @@ def main(argv):
     # the registry
     reg = os.path.join(root, "code", "content", "variants", "variant_tables.dm")
     text = open(reg, encoding="utf-8").read()
-    line = "\t%s = \"dq_variants_%s\",\n" % (parent, table)
+    line = "\t%s = \"variants_%s\",\n" % (parent, table)
     marker = "))\n\n/// The variant table for"
     assert marker in text, "variant_tables.dm changed shape"
     head, tail = text.split(marker, 1)

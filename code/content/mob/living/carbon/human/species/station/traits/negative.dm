@@ -830,7 +830,7 @@
 	medallergen = MEDALLERGEN_KELOTANE
 
 
-// === merged from negative_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from negative_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 
 /datum/trait/negative/breathes
 	custom_only = FALSE

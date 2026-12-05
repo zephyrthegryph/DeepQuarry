@@ -68,7 +68,7 @@
 			continue
 		if(machine_path == /obj/machinery/power/smes/p2_test) // The plain unit of the SMES behaviour tests: a fixture no board builds
 			continue
-		if((machine_path in typesof(/obj/machinery/dq_default_parts_probe)) || (machine_path in typesof(/obj/machinery/dq_default_parts_probe_plain))) // The default-parts test fixtures borrow a real board
+		if((machine_path in typesof(/obj/machinery/fixture_default_parts_probe)) || (machine_path in typesof(/obj/machinery/fixture_default_parts_probe_plain))) // The default-parts test fixtures borrow a real board
 			continue
 		if(machine_path == /obj/machinery/computer/mfc_probe) // The plain console of the console behaviour tests: a fixture with a borrowed board
 			continue

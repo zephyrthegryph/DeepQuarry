@@ -1,7 +1,7 @@
 //! The per-file facts store: what each step learned from a file's text, kept by the file's size and mtime (nanoseconds), so a run
 //! after a few edits reads only those files. A fact is a pure function of the file's text, so a hit gives what a read would (the
-//! same rule as `tools/build/dm_filecache.py`). `data/dme-gen-cache/native-steps.json`; `DQ_DME_CACHE=0` or `CI` turns it off, a
-//! missing or corrupt store is a miss (`DQ_FULL_CHECKS` turns it off too), and entries of files a run did not ask about are dropped on save.
+//! same rule as `tools/build/dm_filecache.py`). `data/dme-gen-cache/native-steps.json`; `DME_CACHE=0` or `CI` turns it off, a
+//! missing or corrupt store is a miss (`FULL_CHECKS` turns it off too), and entries of files a run did not ask about are dropped on save.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -26,7 +26,7 @@ pub struct Facts {
     /// The census's declared types whose parent is a variant family (only those decide a stub).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub census: Option<Vec<String>>,
-    /// Whether the file names `dq_variants_`, and its variant tables.
+    /// Whether the file names `variants_`, and its variant tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<(bool, Vec<TableRows>)>,
 }
@@ -54,11 +54,11 @@ pub struct Store {
     pub reads: usize,
 }
 
-/// The store is a local convenience: `DQ_DME_CACHE=0`, `DQ_FULL_CHECKS` or `CI` reads every file again (as the Python generators and
+/// The store is a local convenience: `DME_CACHE=0`, `FULL_CHECKS` or `CI` reads every file again (as the Python generators and
 /// the build tool's checks did).
 pub fn cache_enabled() -> bool {
     let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
-    std::env::var("DQ_DME_CACHE").map_or(true, |v| v != "0") && !set("CI") && !set("DQ_FULL_CHECKS")
+    std::env::var("DME_CACHE").map_or(true, |v| v != "0") && !set("CI") && !set("FULL_CHECKS")
 }
 
 impl Store {
@@ -91,7 +91,7 @@ impl Store {
 
     /// A fact was computed (the store needs writing).
     pub fn mark(&mut self) {
-        if std::env::var_os("DQ_STEPS_TRACE").is_some() {
+        if std::env::var_os("STEPS_TRACE").is_some() {
             eprintln!("steps trace: computed a fact (read #{})", self.reads + 1);
         }
         self.reads += 1;

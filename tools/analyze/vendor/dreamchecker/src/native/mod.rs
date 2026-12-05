@@ -36,7 +36,7 @@ use walk::{ProcFacts, Shared, Walk};
 
 macro_rules! cli_println {
     ($cli:expr, $($rest:tt)*) => {
-        if $cli { dq_hostio::out(true, format_args!($($rest)*), true) }
+        if $cli { hostio::out(true, format_args!($($rest)*), true) }
     }
 }
 
@@ -728,11 +728,11 @@ pub struct Updated {
 impl Kept {
     /// Every pass over `input`, the per-proc results from `store`.
     pub fn compute(input: &CheckerInput<'_>, store: &dyn Store, threads: usize) -> Kept {
-        let timing = dq_hostio::var_os("DQ_DREAMCHECKER_TIMING").is_some();
+        let timing = hostio::var_os("DREAMCHECKER_TIMING").is_some();
         let mut mark = std::time::Instant::now();
         let mut lap = |what: &str| {
             if timing {
-                dq_hostio::out(false, format_args!("dreamchecker timing: {what} {:.1} s", mark.elapsed().as_secs_f64()), true);
+                hostio::out(false, format_args!("dreamchecker timing: {what} {:.1} s", mark.elapsed().as_secs_f64()), true);
             }
             mark = std::time::Instant::now();
         };

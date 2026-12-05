@@ -1,17 +1,17 @@
 // Known Languages — structured TGUI replacing the legacy admin_log_show panel.
 
-/proc/dq_open_languages_panel(mob/source, mob/user)
+/proc/open_languages_panel(mob/source, mob/user)
 	if(!istype(user))
 		return
 	var/key = handle_of(source)
-	var/datum/languages_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_languages_panels, key))
+	var/datum/languages_panel/panel = handle_get(ALAZYACCESS(GLOB.languages_panels, key))
 	if(!panel)
 		panel = new(source)
-		GLOB.dq_languages_panels[key] = handle_of(panel)
+		GLOB.languages_panels[key] = handle_of(panel)
 	panel.tgui_interact(user)
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_languages_panels)
+GLOBAL_ALIST_EMPTY(languages_panels)
 
 /datum/languages_panel
 	var/mob/host
@@ -23,7 +23,7 @@ GLOBAL_ALIST_EMPTY(dq_languages_panels)
 /datum/languages_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.dq_languages_panels -= handle_of(host)
+		GLOB.languages_panels -= handle_of(host)
 
 CAPABILITIES(/datum/languages_panel)
 	ref_one(nameof(host), /mob)
@@ -123,5 +123,5 @@ CAPABILITIES(/datum/languages_panel)
 	set name = "Check Known Languages"
 	set hidden = TRUE
 	set src = usr
-	dq_open_languages_panel(src, src)
+	open_languages_panel(src, src)
 

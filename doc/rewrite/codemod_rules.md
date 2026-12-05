@@ -90,7 +90,7 @@ what the listener holds then):
 | protean blob hiding | `movable_pre_move` | `instead()` on `pre_move` | an unconditional refusal while hiding |
 | artifacts | `atom_ex_act`, `atom_bullet_act` | `instead(then())` on `explode`, `shoot` | triggered artifacts cancel the blast and the shot |
 | experiment handler (handheld scanner) | `item_pre_attack` | `instead(then())` on `pre_attack` | cancels the swing when it ran the experiment |
-| tests: containment | `before/slot_pre_insert`, `slot_pre_remove` | `instead(when())` on `insert`, `remove` | the refusal questions of `dq_ledger_refusal()` |
+| tests: containment | `before/slot_pre_insert`, `slot_pre_remove` | `instead(when())` on `insert`, `remove` | the refusal questions of `ledger_refusal()` |
 
 The after-fact events only unit tests watched (`machinery_broken`, `living_injury_explained`, `slot_inserted`, ...) got a notice twin through `TEST_WATCHED` in `the notice generator`.
 The `living_status_stun` veto test was deleted: nothing but a test vetoed it.
@@ -159,7 +159,7 @@ A type converts only when:
 - every proc is referenced only by its row and its definition, and its body uses none of `ui`, `state`, `action`, `params` other than `params["declared"]`, and `return` or `.` only as null, `TRUE`, `FALSE`, 0 or 1;
 - `A` is not a name in the body, and the declared argument names are plain identifiers that are not names used in the body.
 
-`DECLARE_UI_STATE(T, state)` is carried by `interface()`: `DECLARE_UI_STATE(T, GLOB.tgui_physical_state)` becomes `interface("Window", state = nameof(GLOB.tgui_physical_state))` (the name of the state global, read when the window opens, so the declaration never depends on the global init order) and `DECLARE_UI_STATE(T, ADMIN_STATE(R_ADMIN | R_EVENT))` becomes `interface("Window", rights = R_ADMIN | R_EVENT)` (`rights` with no `state` is `ADMIN_STATE(rights)`); the row is deleted. `ui_open()` reads it through `interface_state()` (code/datums/sys/ui.dm), before the host's own `tgui_window_state` var and `ui_rights`, which still apply to a type that sets them (a state that depends on the instance stays a `tgui_state()` override, and a `DECLARE_UI_STATE` of any other expression keeps its row, which `ui_open()` still reads through the legacy marker). Test: `dq_gap/interface_carries_its_state`.  A `ui_act_allowed` override is not run by the op path (`present_ui_act` runs a window button as an op before the legacy dispatch), so a type that overrides it is residue (`ui_override`) except for the one shape that is exactly `if(!..()) return FALSE`, `add_fingerprint(ui.user)` (or `user`), `return TRUE` with no related type defining one: that guard is always TRUE, the override is deleted and `add_fingerprint(A.actor)` becomes the first statement of every converted handler (the same effect, once per press, before anything else). A `ui_act_allowed` that is `if(!..()) return FALSE`, then a pure test of the viewer and host (no `action`, `state`, other `ui`, no effects, no assignments but locals), then `return TRUE`, becomes one silent requirement: `/T/proc/ui_gate(datum/act/op/A)` (the same body, `ui.user` read as `user` from `A.actor`) and `needs(req(PROC_REF(ui_gate), silent = TRUE))` on every op of the type (`silent` is the empty refusal reason, so the viewer is told nothing, as the old bare `return FALSE` did). The `reads` lint judges the body like any requirement: a guard reading an untracked var is residue (`--skip TYPE`, counted as `ui_gate_reads`; run the codemod with `MSYS_NO_PATHCONV=1` on Windows). A `/datum` window converts like an atom (`ui_data` is on `/datum`; a window's buttons have no reach to check); `ui.user` in a handler is `user`; a local named `A` in a handler is renamed `A2` (the act is `A`).
+`DECLARE_UI_STATE(T, state)` is carried by `interface()`: `DECLARE_UI_STATE(T, GLOB.tgui_physical_state)` becomes `interface("Window", state = nameof(GLOB.tgui_physical_state))` (the name of the state global, read when the window opens, so the declaration never depends on the global init order) and `DECLARE_UI_STATE(T, ADMIN_STATE(R_ADMIN | R_EVENT))` becomes `interface("Window", rights = R_ADMIN | R_EVENT)` (`rights` with no `state` is `ADMIN_STATE(rights)`); the row is deleted. `ui_open()` reads it through `interface_state()` (code/datums/sys/ui.dm), before the host's own `tgui_window_state` var and `ui_rights`, which still apply to a type that sets them (a state that depends on the instance stays a `tgui_state()` override, and a `DECLARE_UI_STATE` of any other expression keeps its row, which `ui_open()` still reads through the legacy marker). Test: `gap/interface_carries_its_state`.  A `ui_act_allowed` override is not run by the op path (`present_ui_act` runs a window button as an op before the legacy dispatch), so a type that overrides it is residue (`ui_override`) except for the one shape that is exactly `if(!..()) return FALSE`, `add_fingerprint(ui.user)` (or `user`), `return TRUE` with no related type defining one: that guard is always TRUE, the override is deleted and `add_fingerprint(A.actor)` becomes the first statement of every converted handler (the same effect, once per press, before anything else). A `ui_act_allowed` that is `if(!..()) return FALSE`, then a pure test of the viewer and host (no `action`, `state`, other `ui`, no effects, no assignments but locals), then `return TRUE`, becomes one silent requirement: `/T/proc/ui_gate(datum/act/op/A)` (the same body, `ui.user` read as `user` from `A.actor`) and `needs(req(PROC_REF(ui_gate), silent = TRUE))` on every op of the type (`silent` is the empty refusal reason, so the viewer is told nothing, as the old bare `return FALSE` did). The `reads` lint judges the body like any requirement: a guard reading an untracked var is residue (`--skip TYPE`, counted as `ui_gate_reads`; run the codemod with `MSYS_NO_PATHCONV=1` on Windows). A `/datum` window converts like an atom (`ui_data` is on `/datum`; a window's buttons have no reach to check); `ui.user` in a handler is `user`; a local named `A` in a handler is renamed `A2` (the act is `A`).
 
 Residue codes: `ui_options`, `ui_state`, `ui_forms` (a form outside the list), `ui_related` (a related type declares UI), `ui_override`, `ui_override_other` (a descendant overrides a proc that is not one of the window's handlers), `ui_forward_expr` (the forwarding proc is not `return <var of the holder>`), `act_name`, `arg_kind`, `proc_missing`, `proc_shared`, `body_uses` (`ui`, `state`, `action`, other `params`, an odd return), `name_clash`, `data_rows`.
 
@@ -167,7 +167,7 @@ Residue codes: `ui_options`, `ui_state`, `ui_forms` (a form outside the list), `
 
 A handler that asked its question by re-running itself (`rerun_ask`, and `act_ask` in a window button's handler: the re-run keeps the answers, runs the handler again and the same call then returns the answer) is an op whose question is a workflow step. The step is `asks(/datum/prompt/<kind>, fields = list(...), step = "<key>")` in the op's Wait,
 the code after the question is the effect, and the re-run is built in: the op's `when` and `needs` are asked again when the answer arrives, and an answer the kind refuses (`refusal()`: a number the kind will not take, a choice that is not on the list) leaves the question open, so the player is asked again without any handler loop.
-Tests: `dq_gap/ask_a_refused_answer_asks_again`, `ask_fields_are_literal_var_or_computed` and the codemod fixtures `interact_declare/asks`, `ui_declare/asks`.
+Tests: `gap/ask_a_refused_answer_asks_again`, `ask_fields_are_literal_var_or_computed` and the codemod fixtures `interact_declare/asks`, `ui_declare/asks`.
 
 | Old (first statements of the handler) | New |
 |---|---|
@@ -194,7 +194,7 @@ the op that asked it. Examples: the bookcase, the paper bin, the gas pumps, the 
 
 ## Window routing: UI_ACT_FALLBACK, UI_ACT_FORWARD, UI_ACT_OVERRIDE
 
-The three forms that decided which handler a window action reaches, as op forms (tests `dq_gap/ui_fallback_answers_the_actions_nothing_names`, `ui_forward_and_override_route_the_button`; `ui_declare.py`, fixture `routing`).
+The three forms that decided which handler a window action reaches, as op forms (tests `gap/ui_fallback_answers_the_actions_nothing_names`, `ui_forward_and_override_route_the_button`; `ui_declare.py`, fixture `routing`).
 
 | Old | New |
 |---|---|
@@ -209,7 +209,7 @@ have their own rule, "Modals" below.
 
 A tgui modal (code/modules/tgui/modal.dm: `ui_modal_opened()` builds it by id, `ui_modal_answered()` uses the answer) is a question shown inside the window. The new form is the question itself: `asks()` with the field `inline = TRUE` shows the prompt as a modal of the asking
 holder's window (code/engine/present/prompt_modals.dm) instead of a window of its own, and the op that opens it is bound to the window action `"modal:<id>"` (the engine maps the client's `modal_open` of id `<id>` to it). The client needs no change: it reads `data["modal"]` (added by
-`present_tgui_data()`), answers with `modal_answer` and closes with `modal_close`. Test: `dq_gap/modal_is_a_question_in_the_window`.
+`present_tgui_data()`), answers with `modal_answer` and closes with `modal_close`. Test: `gap/modal_is_a_question_in_the_window`.
 
 | Old | New |
 |---|---|
@@ -228,7 +228,7 @@ One modal per window at a time, as before: opening another ends the first questi
 `/datum/prompt/yes_no` has `yes_text` and `no_text` ("Yes" / "No"): `asks(/datum/prompt/yes_no, fields = list("question" = ..., "yes_text" = "Confirm", "no_text" = "Cancel"))`, `open_request(src, /datum/prompt/yes_no, PROC_REF(h), yes_text = "Launch", no_text = "Cancel", ...)`, or a kind
 with the labels as its defaults (`/datum/prompt/yes_no/x` with `yes_text = "Launch"`). A label that depends on the asker is `computed(PROC_REF(x))`. The labels are the alert window's buttons, the inline modal's `yes_text` / `no_text`, and what `answer_of_button()` calls a yes. The old
 `ask(..., yes_text = ..., no_text = ...)` is residue `roles_or_checks` of the ask codemod (analyze); the labels the hand conversions dropped were restored: the newscaster ("Confirm" / "Cancel"), the records "Delete", the shuttle "Launch", the toilet crystal, the trash pile, the canvas.
-Test: `dq_gap/yes_no_carries_its_labels`.
+Test: `gap/yes_no_carries_its_labels`.
 
 ## DECLARE_INTERACTIONS -> op()
 
@@ -261,7 +261,7 @@ into several ops (a `when()` for each branch); the codemod never splits a handle
 
 Evidence for the verb: the duffelbag tilt (`241131f467`), `INTERACT_VERB("Adjust Duffelbag Angle", ..., REQ_IN_INVENTORY)` -> `op("tilt", menu(), label("Adjust Duffelbag Angle"), needs(carried()), then(...))`. A verb's `held` parameter is not the actor's held item in a menu input, so a verb handler that reads it stays residue (`body_uses`); a verb's return is ignored like a USE.
 
-**The hand gate.** The old `attack_hand` passed `hand_gate()` first: a machine's power (`operable(MAINT)`), posture (not lying, not unconscious), dexterity, and the touch signal and unbuckling. A `hand()` binding now applies the equivalent by default, so every converted `INTERACT_HAND` is gated without a part: every hand op is refused for an actor who is unconscious or stunned (`req_not_capable`), and an op on a machine (`/obj/machinery`, through `op_hand_refusal()` = `hand_refusal()`) also for a machine that does not work, an actor who is lying, and an actor who cannot use their hands. `ungated()` opts out of the machine half (the actor half always holds): `INTERACT_HAND_UNGATED` maps to it, and the engine's own construction ladders (`graph_ops.dm`) and bay `take` ops carry it, because building or taking apart a machine is not using it. Test: `dq_p2_engine/a_machines_hand_op_keeps_the_hand_gate`. Found by it: a hand op that must work on a dead or unpowered machine (a panel, a cell, a board) says `ungated()`. The old neural-injury stare and the click sound are effects of `hand_gate()`, not requirements, and are not part of it.
+**The hand gate.** The old `attack_hand` passed `hand_gate()` first: a machine's power (`operable(MAINT)`), posture (not lying, not unconscious), dexterity, and the touch signal and unbuckling. A `hand()` binding now applies the equivalent by default, so every converted `INTERACT_HAND` is gated without a part: every hand op is refused for an actor who is unconscious or stunned (`req_not_capable`), and an op on a machine (`/obj/machinery`, through `op_hand_refusal()` = `hand_refusal()`) also for a machine that does not work, an actor who is lying, and an actor who cannot use their hands. `ungated()` opts out of the machine half (the actor half always holds): `INTERACT_HAND_UNGATED` maps to it, and the engine's own construction ladders (`graph_ops.dm`) and bay `take` ops carry it, because building or taking apart a machine is not using it. Test: `p2_engine/a_machines_hand_op_keeps_the_hand_gate`. Found by it: a hand op that must work on a dead or unpowered machine (a panel, a cell, a board) says `ungated()`. The old neural-injury stare and the click sound are effects of `hand_gate()`, not requirements, and are not part of it.
 
 Why the returns matter: an old HAND, INSERT or ITEM effect that returned falsy let the next candidate (or the type's default) have the input. The op form says the same with `OP_DECLINE` (next section): every
 falsy return (`return FALSE`, `return 0`, `return null`, a bare `return`) becomes `return OP_DECLINE`, and a handler converts only when every return is one of those or `TRUE` and the last statement is a return (a handler that falls off its end
@@ -280,7 +280,7 @@ A type converts only when:
 Residue codes: `interaction_forms` (an `EXTEND_INTERACTIONS`, a `declare_interactions` override or a datum interaction type, a second row, a name, stance or effect that is not a literal), `interaction_related`, `interaction_kind` (`INTERACT_SILICON`, `ROBOT`, `OBSERVER`
 shapes, and any spec the table above does not name), `interaction_overlap`, `requires`, `effect_expr`, `handler_shape`, `handler_shared`, `handler_returns`, `body_uses`, `key_clash`.
 
-**The input forms behind the table** (tests `dq_gap/input_drag_puts_the_dragged_mob_in_held`, `input_alt_is_a_pinned_hand_op`, `input_stance_picks_the_variant`, `input_tk_is_a_provider_for_what_no_hand_reaches`, `op_pass_hands_the_click_on`).
+**The input forms behind the table** (tests `gap/input_drag_puts_the_dragged_mob_in_held`, `input_alt_is_a_pinned_hand_op`, `input_stance_picks_the_variant`, `input_tk_is_a_provider_for_what_no_hand_reaches`, `op_pass_hands_the_click_on`).
 - **drag.** A drag onto the holder resolves as a click with gesture `GESTURE_DRAG` whose held atom is the dragged one, so `item(T)` is the binding (T the dragged thing's type: `/mob/living` for a body scanner) and `gesture(GESTURE_DRAG)` the pin; a drag answers only drag ops, never the hand's.
 - **alt-click.** `hand()` pinned to `GESTURE_ALT`. A `hand()` binding applies the hand gate (an unconscious or stunned actor is refused, and on a machine one that does not work, an actor who is lying or cannot use their hands); the old alt-click never ran `hand_gate()`, so the op says `ungated()` (the actor half always holds).
 - **stance.** `stance(I_X, ...)` drops the op from a click whose actor's `input_stance()` is not listed (menu picks and `perform_op()` by key ignore it); ops of disjoint stances never clash.
@@ -291,8 +291,8 @@ shapes, and any spec the table above does not name), `interaction_overlap`, `req
 - **observer.** `INTERACT_OBSERVER(name, PROC_REF(h), reqs...)` (a ghost's click, the old `attack_ghost`) -> `op("key", observer(), label(name), needs(...), then(PROC_REF(h)))`.
   `observer()` needs `AFF_OBSERVE`, which only `/mob/observer/dead` provides; reach is `REACH_ANY`, and the reach gate still checks the provider, so no
   living actor reaches it. A question the old handler opened is the op's `asks()` with `keeps = TARGET_PRESENT` (a ghost is neither adjacent nor alive).
-  Test: `dq_gap/input_observe_is_the_ghosts_only`.
-- **the actor's mutation.** `req_mutation(M, of = ON_ACTOR)` (a hulk's smash: `when(req_mutation(HULK))`). Test: `dq_gap/req_mutation_reads_the_actor`.
+  Test: `gap/input_observe_is_the_ghosts_only`.
+- **the actor's mutation.** `req_mutation(M, of = ON_ACTOR)` (a hulk's smash: `when(req_mutation(HULK))`). Test: `gap/req_mutation_reads_the_actor`.
 - **pass-through.** `OP_PASS`, below.
 
 ## OP_DECLINE: an op handler that is not handled
@@ -308,7 +308,7 @@ published and no game-log line, and the click goes on to the next candidate whos
 Rules. Decline from the first statement that knows, before anything is written: effects that already ran are not undone (the old code had the same property: its writes before the falsy return stayed). The decline result is
 `ACT_DECLINED` (never a filter, not in `ACT_ANY`); `perform_op()` and the test driver return it in `/datum/op_result` when every candidate declined, a player's click returns null (the mob's own click handling runs). An op that is waiting
 (`wait()` steps) and declines at its final effect has already spent the wait: decline is for immediate ops. `interact_declare.py` applies the table to `INTERACT_HAND`, `INTERACT_INSERT` and `INTERACT_ITEM` handlers
-(tools/dx/codemods/interact_declare.py); the wave that lands it converted 24 types (26 ops). Tests: `dq_gap/op_decline_falls_through`, `dq_gap/op_decline_alone_is_not_handled`.
+(tools/dx/codemods/interact_declare.py); the wave that lands it converted 24 types (26 ops). Tests: `gap/op_decline_falls_through`, `gap/op_decline_alone_is_not_handled`.
 
 ## OP_PASS: handled, the input not used up
 
@@ -321,7 +321,7 @@ still run.
 | `return INTERACTION_HANDLED_PASS` in an interaction handler | `return OP_PASS` |
 | an op that always passes | `passes()` |
 
-Test: `dq_gap/op_pass_hands_the_click_on`.
+Test: `gap/op_pass_hands_the_click_on`.
 
 ## DECLARE_PERIODIC_WHILE and DECLARE_REPEAT -> every()
 
@@ -351,7 +351,7 @@ A declaration converts only when:
 - a REPEAT proc never returns `REPEAT_STOP` (`repeat_stop`: the every() would keep running while the field holds), has no parameters (`handler_params`) and its delay is a literal time or a proc of T (`delay_var`: a var read at each re-arm).
 
 Residue codes: `decl_form`, `machine_pipeline`, `cadence`, `non_atom`, `related_decl`, `handler_shape`, `ancestor_handler`, `handler_called`, `manual_start`, `handler_kill`, `body_uses`, `name_clash`, `field_kind`, `field_shared`, `derived_expr`, `repeat_stop`, `handler_params`, `delay_var`.
-Evidence: the hand conversions of the chargers, airlock and light flicker (`7bce9a692a`). Tests: `dq_gap/every_parks_and_wakes`, `every_starts_when_true`, `every_with_a_proc_gate_polls`, `periodic_pinpointer_steps_while_active`, `periodic_jammer_drains_while_on`.
+Evidence: the hand conversions of the chargers, airlock and light flicker (`7bce9a692a`). Tests: `gap/every_parks_and_wakes`, `every_starts_when_true`, `every_with_a_proc_gate_polls`, `periodic_pinpointer_steps_while_active`, `periodic_jammer_drains_while_on`.
 
 ## DECLARE_VERB and GRANT_VERB -> verb_entry() and granted_verb()
 
@@ -373,7 +373,7 @@ A `verb_entry()` inside a capability is a grant: on while the capability's activ
 
 A declaration converts when T is under `/atom` (`non_atom`), its verb is a path literal (`verb_expr`) and the macro is one line (`decl_form`). A grant statement converts only when it is a statement of its own (its value unused), its source is a datum expression (a text source is `grant_shared`: the old `om_grant` took one), and every site that names the same path converts too: a path another site grants or revokes through `om_grant_each`, `om_revoke_each`, `om_revoke_all_of`, `om_grant_for` or a text source is `grant_shared`, and any such site is `grant_form`. Reason: a verb granted by `grant()` leaves a live activation, so a revoke of the same verb through the old store call would leave it behind and the next `grant()` from that source would find it and do nothing.
 
-Residue codes: `decl_form`, `non_atom`, `verb_expr`, `grant_shared`, `grant_form`. A gameplay ability that a verb starts is an op under "Abilities" (`menu()`), a conversion by hand; a verb entry is for what the client does (doc section 13: the layering lint will reject it under `code/content`). Tests: `dq_gap/verb_entries_follow_their_conditions`, `granted_verb_follows_its_source`, `verb_entry_in_a_capability_is_a_grant`, `dq_eg2/held_verb_follows_the_carrier`.
+Residue codes: `decl_form`, `non_atom`, `verb_expr`, `grant_shared`, `grant_form`. A gameplay ability that a verb starts is an op under "Abilities" (`menu()`), a conversion by hand; a verb entry is for what the client does (doc section 13: the layering lint will reject it under `code/content`). Tests: `gap/verb_entries_follow_their_conditions`, `granted_verb_follows_its_source`, `verb_entry_in_a_capability_is_a_grant`, `eg2/held_verb_follows_the_carrier`.
 
 ## DECLARE_APPEARANCE_PROC -> draw(look)
 
@@ -391,7 +391,7 @@ The target (doc section 13): a type's look is `draw(datum/look/look)`, the one o
 | a write `var = x`, `var += x`, `var \|= x`, `var++`, `O.var = x` | `set_var(x)`, `set_var(var + (x))`, `set_var(var \| (x))`, `set_var(var + 1)`, `O.set_var(x)` (statement-level writes only) |
 
 Residue codes, with the reason in the report. The proc stays as it is when: `reads_icon_state` (it reads `icon_state` other than `initial(icon_state)`: the new draw cannot see the previous state), `side_effect` (a call that is not a look call: a sound, a light, a flick: it moves to the handler that changes the state), `writes_state` (it writes `name`, `desc`, `pixel_x` or any var of the holder), `dot_use` (`.` used as a value), `returns_value`, `super_late` (`..()` not first), `overlay_expr` (`. += x` of an expression whose kind is unknown), `appearance_other` (the type or an ancestor also has `APPEARANCE_TEMPLATE`, `APPEARANCE_LEVEL`, `APPEARANCE_EMISSIVE`, `APPEARANCE_SLOT`, `APPEARANCE_NONE` or `DECLARE_APPEARANCE`), `related_def` (a related type defines `appearance_overlays` too: a chain converts whole or not at all), `derived_declared` (a type in the chain has a `derived()`: it declares the draw's reads with `drawn_from`, by hand), `hop_read` (it reads through a var, `paddles.combat`: the far var must be tracked by hand), `handler_shape`, `non_atom`, and `var:<code>:<name>` when a var it reads cannot be tracked: `shared_name` (its name is declared on unrelated types, so a write `O.name = x` cannot be assigned to this one), `write_form` (a write inside a larger statement or a macro), `builtin_var`, `decl_shape`, `field_shared` (another legacy macro names the OM_FIELD).
-Evidence: the cell charger (`7bce9a692a`), which also dropped its `add_overlay()` call in Initialize. The tracked var's setter publishes the change; the draw is the output the refresh engine re-runs. Tests: `dq_gap/converted_draw_follows_its_tracked_var`.
+Evidence: the cell charger (`7bce9a692a`), which also dropped its `add_overlay()` call in Initialize. The tracked var's setter publishes the change; the draw is the output the refresh engine re-runs. Tests: `gap/converted_draw_follows_its_tracked_var`.
 
 ## The draw sweep: every legacy appearance form -> draw(look)
 
@@ -434,8 +434,8 @@ explicit `set_light(0)`); `look.held_state(state)` and `look.identity(name =, de
 `look_appearance()`; when a look changes an atom's sprite its generic emissive blocker follows (`look_resync_emissive_blocker()`) and the
 slot that holds or wears an item redraws (`look_redraw_worn()`).
 
-**Pins.** Before a batch, `bash tools/dq_pin.sh --look-tree /root/type ...` records every subtype's look under the converted roots; after it,
-`bash tools/dq_focused_test.sh dq_look_tree_pin` lists each row that changed (snapshot_pins.md, "Look pins").
+**Pins.** Before a batch, `bash tools/pin_check.sh --look-tree /root/type ...` records every subtype's look under the converted roots; after it,
+`bash tools/focused_test.sh look_tree_pin` lists each row that changed (snapshot_pins.md, "Look pins").
 
 **Ratchet.** `look_converted` (`tools/analyze/src/lints/look_converted.rs`): a hard ban on `update_icon()` and the legacy declarations under the
 folders of `[lint.look_converted.lists] folders`; a folder joins once the sweep cleared it.
@@ -455,6 +455,6 @@ folders of `[lint.look_converted.lists] folders`; a folder joins once the sweep 
 The chain is read over the whole tree first (an ancestor is a path prefix; no declaring type sets `parent_type`). The entry goes under the
 type's existing header in any file, else the first declaration line becomes the block in place; a trailing comment stays on the entry.
 Residue: `parse`, `trailing_code`, `indented_next` (the new block would swallow an indented line after it), `parent_traits` (drop then
-re-declare under a tinted or typed parent), `from_var_subtype`. The run on master had none. Evidence: `dq_reagents_start_snapshot`
+re-declare under a tinted or typed parent), `from_var_subtype`. The run on master had none. Evidence: `reagents_start_snapshot`
 recorded every declaring root's subtree on the legacy code and matched after. A file-local `#define` used as a volume cannot be read by
 the generated table (`COOLANT_MAX` in the radiocarbon spectrometer): write the number.

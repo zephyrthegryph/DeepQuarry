@@ -12,7 +12,7 @@
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/toy/figure/proc/variant_table()
-	return GLOB.dq_variants_toy_figures
+	return GLOB.variants_toy_figures
 
 /// Every figure is described by its name (derives(), at init).
 /obj/item/toy/figure/proc/space_life_desc()

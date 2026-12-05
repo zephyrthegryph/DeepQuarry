@@ -4,7 +4,7 @@
 
 /// Actual native department choices reset genuine source progress, including after an adjacent drop.
 /datum/unit_test/round2_taskmanager_department_native
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_taskmanager_department_native/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

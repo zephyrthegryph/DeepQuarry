@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/storage)
 		why = reason_text(result?.reason)
 		if(!opened)
 			// The "open" op (and "toggle_open") answer "not available" for a storage in the other hand while the active hand holds something
-			// (dq_cell_grid_right_click_with_held_item); a storage the person carries needs no reach, so its window opens as the alt-click's
+			// (cell_grid_right_click_with_held_item); a storage the person carries needs no reach, so its window opens as the alt-click's
 			// toggle_window() opens it (show_to() still decides).
 			log_input("Input: [key_name(user)] right-clicked the carried [src] ([type]): its \"open\" op was refused ([why || "no outcome"]), opening its window directly.")
 			opened = toggle_window(user)
@@ -200,7 +200,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
 	if(!G)
 		return
-	dq_ledger(src) // what was made inside is adopted into the slot before the grid counts it
+	ledger_probe(src) // what was made inside is adopted into the slot before the grid counts it
 	var/short = G.rows_short(src)
 	if(short)
 		log_world("CELL_GRID: [src] ([type]) starts with more than its [grid_w]x[grid_h] grid holds: [short] row\s added")
@@ -212,9 +212,9 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// Why `W` can't go in right now, or null if it can. One ledger check: the
 /// slot's acceptance and hold constraint, the count and space limits, and
 /// whether `W` can leave where it is. `user` is the mover (may be null).
-/// Text: dq_ledger_refusal() is the boundary that turns the slot's reason (a /datum/msg, admission.md D1) into what a player reads.
+/// Text: ledger_refusal() is the boundary that turns the slot's reason (a /datum/msg, admission.md D1) into what a player reads.
 /obj/item/storage/proc/insert_refusal(obj/item/W, mob/user)
-	return dq_ledger_refusal(W, src, CONTAINER_SLOT_STORAGE, user)
+	return ledger_refusal(W, src, CONTAINER_SLOT_STORAGE, user)
 
 /// Tell `user` why `W` didn't go in.
 /obj/item/storage/proc/refuse_insert(obj/item/W, mob/user, reason)
@@ -311,7 +311,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		W.reset_plane_and_layer()
 	var/moved
 	if(checked)
-		moved = dq_ledger_force_move(W, destination, flags, slot)
+		moved = ledger_force_move(W, destination, flags, slot)
 	else
 		moved = slot_remove(W, destination, user)
 	if(!moved)

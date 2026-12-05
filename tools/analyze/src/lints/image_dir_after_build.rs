@@ -2,7 +2,7 @@
 //!
 //! A dir given to an image's constructor is kept when the image becomes an overlay or underlay; one assigned afterwards (to the image, to a
 //! mutable appearance, or to the `.appearance` of either) is dropped, whatever its value and whatever the holder faces
-//! (`dq_overlay_dir_renders`, `code/engine/present/appearance_builder.dm`): the shuttle corners drew a lighting state in a cardinal dir, a pink X.
+//! (`overlay_dir_renders`, `code/engine/present/appearance_builder.dm`): the shuttle corners drew a lighting state in a cardinal dir, a pink X.
 //!
 //! The rule is an assignment (`=` or a compound op) whose target is `<receiver>.dir`, where the receiver's static type is `/image`,
 //! `/mutable_appearance` or a subtype. The receiver's type is what the semantic model can say: a typed local, parameter or var, `src`, a field
@@ -23,7 +23,7 @@ use crate::tree::CODE_DM;
 
 const HINT: &str = "a dir assigned to an image or mutable_appearance after it is built is dropped when it becomes an overlay or underlay, whatever the value. \
 Build the image with its dir: image(icon, loc, icon_state, layer, dir), image(of, dir = d) or look_overlay_image(..., dir =). A mutable_appearance has no \
-dir argument: use an image, or leave the dir to the holder. dq_overlay_dir_renders holds the rule";
+dir argument: use an image, or leave the dir to the holder. overlay_dir_renders holds the rule";
 
 static META: Meta = Meta {
     name: "image_dir_after_build",

@@ -16,7 +16,7 @@
 	RETURN_TYPE(/obj/item/borg/upgrade)
 	if(!ispath(upgrade_type, /obj/item/borg/upgrade))
 		return null
-	return dq_proto(upgrade_type)
+	return proto_of(upgrade_type)
 
 // --- Basic: robot variables -----------------------------------------------------------------
 

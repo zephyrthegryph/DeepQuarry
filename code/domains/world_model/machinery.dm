@@ -158,7 +158,7 @@ CAPABILITIES(/obj/machinery)
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),
 		when(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_panel_close", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Close maintenance panel"),
-		// ALLOW(door_gates): tried as at(SPACE_PANEL): it fails the declare check op_clash against machine_panel (one screwdriver, one hand), and a space(SPACE_PANEL) on every machine regates the vendors' wires, wrench and refill on their own panels (dq_p2_vending tests); panel_open stays the door
+		// ALLOW(door_gates): tried as at(SPACE_PANEL): it fails the declare check op_clash against machine_panel (one screwdriver, one hand), and a space(SPACE_PANEL) on every machine regates the vendors' wires, wrench and refill on their own panels (p2_vending tests); panel_open stays the door
 		when(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when(PROC_REF(maint_offers_frame)),
 		needs(req(PROC_REF(maintenance_panel_open), because = MSG(interaction/maintenance_panel/closed))), then(PROC_REF(maintenance_deconstruct)))
@@ -208,7 +208,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// `board` is the board or the path / VARIANT() it is made from.
 /obj/machinery/proc/default_parts(board)
 	var/list/parts = list()
-	var/list/req = dq_type_var(board, "req_components")
+	var/list/req = type_var_lookup(board, "req_components")
 	for(var/comp_path in req)
 		var/comp_amt = req[comp_path]
 		if(comp_amt)
@@ -237,7 +237,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 	if(!istype(H))
 		return
 	if(loc)
-		dq_ledger_force_move(H, loc, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
+		ledger_force_move(H, loc, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
 	else
 		H.moveToNullspace() // a machine destroyed in nullspace puts its occupant out to nullspace: it must not go with the machine
 	H.reset_perspective()
@@ -333,13 +333,13 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// The `:` operator would dispatch correctly, but AGENTS.md §3b forbids it
 /// for subtype access; this reads the same data through a real instance and
 /// the built-in per-datum `vars` list instead, which is always dynamic.
-PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/dq_type_var(path, var_name)
+PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/type_var_lookup(path, var_name)
 	// A caller may already hold an instance (the board) rather than a bare
 	// path: read it
 	// directly, since it already IS "a real instance" of its own exact type.
 	if(istext(path)) // a VARIANT() reference: the row's value, else the parent type's
-		var/list/row = dq_variant_vars(saved_type_path(path), variant_key(path))
+		var/list/row = variant_vars(saved_type_path(path), variant_key(path))
 		if(row && (var_name in row))
 			return row[var_name]
 		path = saved_type_path(path)
@@ -357,7 +357,7 @@ PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot e
 	// compile-time default per instance) -- qdel'ing the probe could run
 	// Destroy() cleanup that clears that list in place and corrupt it for
 	// every real instance of the type, not just this throwaway one.
-	var/atom/instance = dq_proto(path)
+	var/atom/instance = proto_of(path)
 	var/value = instance.vars[var_name]
 	cache[cache_key] = value
 	return value
@@ -574,7 +574,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	for(var/obj/item/C in component_parts)
 		to_chat(user, span_notice("    [C.name]"))
 	if(panel_open || global.panel_open(src) || !R.panel_req) // the legacy panel var, or the panel() capability's key
-		var/list/req = dq_type_var(circuit, "req_components")
+		var/list/req = type_var_lookup(circuit, "req_components")
 		var/P
 		for(var/obj/item/A in component_parts)
 			for(var/T in req)
@@ -693,7 +693,7 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
 	return ..()
 
 /obj/machinery/atom_destruction(damage_flag)
-	if(dq_destroy_effects_once(src)) // one per turf per blast (lifecycle/batch.dm)
+	if(destroy_effects_once(src)) // one per turf per blast (lifecycle/batch.dm)
 		play_sfx(src, SFX_MACHINES_MACHINE_DIE_SHORT)
 		fx_sparks(src, 5, FALSE)
 	return ..()

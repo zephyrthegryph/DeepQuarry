@@ -4404,7 +4404,7 @@ var exec = (executable, args = [], options = {}) => {
     if (process.env.JUKE_DEBUG) {
       console.log(import_chalk.default.grey("$", executable, ...args));
     }
-    // DeepQuarry: no console window per child when the build runs without one (a caller may still pass windowsHide: false).
+    // FluffStation: no console window per child when the build runs without one (a caller may still pass windowsHide: false).
     const child = (0, import_child_process.spawn)(executable, args, { windowsHide: true, ...spawnOptions });
     children.add(child);
     // Heartbeat: a step that runs over 60 s prints `still running` every 60 s so a long cargo
@@ -5022,7 +5022,7 @@ var Worker = class {
       const paths = optionalPaths.filter((path2) => typeof path2 === "string");
       return paths.flatMap((path2) => path2.includes("*") ? new Glob(path2).toFiles() : new File(path2));
     };
-    // DeepQuarry: outputs first. With no outputs the comparison below always rebuilds ("no targets were specified", or "no known
+    // FluffStation: outputs first. With no outputs the comparison below always rebuilds ("no targets were specified", or "no known
     // sources or targets"), so globbing and stat-ing the inputs decides nothing; skip it. The native `dm` target declares
     // code/**, icons/**, sound/** ... with no outputs, and that walk cost about 7 s of every build (2026-11-28, 2 workers, Idle).
     const outputs = await fileMapper(this.target.outputs);

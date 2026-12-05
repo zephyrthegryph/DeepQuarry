@@ -1,4 +1,4 @@
-# Generated from vore100x100.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from vore100x100.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 100
 height = 100
 cols = 4

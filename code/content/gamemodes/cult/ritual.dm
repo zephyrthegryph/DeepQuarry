@@ -375,7 +375,7 @@ CAPABILITIES(/obj/item/book/tome)
 	switch(answer.value)
 		if("Read it")
 			// structured TGUI AdminReport.
-			dq_admin_report_html(user, "Arcane Tome", "[tomedat]")
+			admin_report_html(user, "Arcane Tome", "[tomedat]")
 		if("Scribe a rune")
 			tome_scribe(user)
 

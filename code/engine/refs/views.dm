@@ -877,7 +877,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	if(!original || !successor || original == successor)
 		return
 	if(!rel_forward_compatible(original, successor))
-		if(GLOB.dq_lifecycle_trace_depth)
+		if(GLOB.lifecycle_trace_depth)
 			log_world("LIFECYCLE_TRACE: [original.type] [ref(original)] replace_with: successor [successor.type] is outside family [rel_forward_family(original)]; handle and views end with the original")
 		rel_forward_state(original, successor)
 		return

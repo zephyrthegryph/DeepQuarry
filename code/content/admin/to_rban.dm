@@ -87,7 +87,7 @@ ADMIN_VERB(ToRban, R_ADMIN|R_SERVER, "ToRban", "Modifies the TorBan settings.", 
 			if(length(F.dir))
 				for(var/i=1, i<=length(F.dir), i++)
 					addresses += F.dir[i]
-			var/datum/dq_torban_panel/panel = new(addresses)
+			var/datum/torban_panel/panel = new(addresses)
 			panel.tgui_interact(user.mob)
 
 		if("remove")

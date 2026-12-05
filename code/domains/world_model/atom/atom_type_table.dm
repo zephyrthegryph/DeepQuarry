@@ -9,7 +9,7 @@
 // a registry walk per atom.
 //
 // Every source the table reads is itself built once and never changes after
-// the world has started (the registry declarations, GLOBAL_TABLE_GET(dq_rules), the OM
+// the world has started (the registry declarations, GLOBAL_TABLE_GET(rule_table), the OM
 // registry), so a cached row never goes stale.
 
 /// The type joins at least one unconditional registry on materialize.
@@ -41,7 +41,7 @@
 	// membership(joins =) joins its registries at materialize, conditional ones included (membership.dm).
 	if(isatom(thing) && cap_registries_of(thing))
 		bits |= TYPE_TABLE_JOINS_REGISTRIES
-	if(dq_rules_for_type(thing.type))
+	if(rules_for_type(thing.type))
 		bits |= TYPE_TABLE_HAS_RULES
 	if(entity_type_has_decl(thing.type))
 		bits |= TYPE_TABLE_HAS_SCHED

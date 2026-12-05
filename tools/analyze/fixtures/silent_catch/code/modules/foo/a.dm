@@ -2,7 +2,7 @@
 	try
 		foo()
 	catch(var/exception/e)
-		dq_report_caught(e, "ctx")
+		report_caught_exception(e, "ctx")
 	catch
 		throw e
 	catch(e)
@@ -85,7 +85,7 @@
 	catch(e)
 		rethrow()
 	catch(e)
-		dq_report_caughtx(e)
+		report_caughtx(e)
 	catch(e)
 		xreport_caught(e)
 	catch(e)

@@ -65,16 +65,16 @@ files wholly under one guard**; that is the "tests package" already, expressed a
 | Build | Defines | Where |
 |---|---|---|
 | production `build.sh dm` | `CBT` (+ any `-D` the caller passes) | `tools/build/build.ts` |
-| test world | `CBT CIBUILDING CITESTING DEBUG` on `deepquarry.test.dme` | `TEST_DEFINES`, build.ts; `code/defines/host/_compile_options.dm` turns `CIBUILDING` into `UNIT_TESTS`, and `UNIT_TESTS` into `REFERENCE_TRACKING` and the GC lookup switches |
+| test world | `CBT CIBUILDING CITESTING DEBUG` on `fluffstation.test.dme` | `TEST_DEFINES`, build.ts; `code/defines/host/_compile_options.dm` turns `CIBUILDING` into `UNIT_TESTS`, and `UNIT_TESTS` into `REFERENCE_TRACKING` and the GC lookup switches |
 | benchmark | the test set plus `BENCHMARK` | build.ts |
-| analysis (dq-analyze, DreamChecker) | the pinned target's predefines plus `SPACEMAN_DMM` | `dmbc::analysis_frontend::analysis_defines` |
-| map variants | `MAP_TEST`, `USING_MAP_DATUM` | `_compile_options.dm`, `deepquarry.mapping.dme` |
+| analysis (analyze-core, DreamChecker) | the pinned target's predefines plus `SPACEMAN_DMM` | `dmbc::analysis_frontend::analysis_defines` |
+| map variants | `MAP_TEST`, `USING_MAP_DATUM` | `_compile_options.dm`, `fluffstation.mapping.dme` |
 
 ### 1.3 How different the variants are (*measured*)
 
 - Proc bodies: production 105,882 (`dmbc syntax-coverage`, production defines), analysis 120,473 (the analyzer's model): **14,591 (13.8 %)
   only with the tests**.
-- Game files (6,861 included by `deepquarry.dme` outside `code/tests`) whose expansion can differ between production and test/analysis:
+- Game files (6,861 included by `fluffstation.dme` outside `code/tests`) whose expansion can differ between production and test/analysis:
   **287** (4.2 %), the union of 88 files that hold an inline test guard (8 of them generated) and 229 that name one of the 26 macros defined
   inside test guards outside `code/tests` (with `#else` twins: `LIFECYCLE_KEEP_UNLESS_FORCED` in 138 files, `TEST_REC_*` hooks, `TEST_ROLL`,
   `E0_GATE`, `ENGINE_STUB`, `REFERENCE_TRACKING`). The text scan over-counts (a file can name a macro and expand the same); stage 0 counts
@@ -155,8 +155,8 @@ procs of types it depends on, but may not add vars or new procs to a type anothe
 proc sites in hand-written code plus every generated file (the generators add accessors and setters to content types by design, which in a
 package design means generated code belongs to the package of the type it extends). For the tests package alone it breaks **24 procs and
 2 vars in 3 files** (`kernel_clock.dm` reopens `/datum/controller/kernel` with 7 test procs and 1 var and adds `test_reset` to
-`/datum/work_item/sequence`; `dq_factor_oracle.dm` adds `oracle_*` procs to `/datum/affliction`, `/mob/living`, `/datum/reagent`,
-`/datum/body` and overrides them on 11 subtypes; `dq_materialize_batch_tests.dm` adds `batch_trace` to `/datum/system/atoms`). The rule fits
+`/datum/work_item/sequence`; `factor_oracle.dm` adds `oracle_*` procs to `/datum/affliction`, `/mob/living`, `/datum/reagent`,
+`/datum/body` and overrides them on 11 subtypes; `materialize_batch_tests.dm` adds `batch_trace` to `/datum/system/atoms`). The rule fits
 the existing ratchets: it is `engine_layering`/`library_layering` extended from naming types to adding members, and it is what
 `ownership.md` already says of state (a type's state is declared in its home file) and `containment.md` of who may reach in.
 
@@ -210,7 +210,7 @@ become package queries the compiler understands (`#if PACKAGE(tests)`, which def
 - Edit speed: an edit in the tests package does not touch the game package's passes; an edit in the game package still runs every
   whole-program pass over 86 % of the program.
 - Define mode: the manifest flattens to today's form: an ordered include list (the game's files in today's order, then each package's files
-  under its guard) plus the defines; `deepquarry.dme` is generated from it exactly as `gen_dme.py` generates it now. Verified by compiling the
+  under its guard) plus the defines; `fluffstation.dme` is generated from it exactly as `gen_dme.py` generates it now. Verified by compiling the
   flattened `.dme` with the package path off and comparing the `.dmb`/`.rsc` byte for byte, and by the DreamMaker cross-check
   (`tools/ci/dm_equiv.sh`) on the flattened tree.
 
@@ -284,7 +284,7 @@ Each stage is landable alone, with byte-identical `.dmb`/`.rsc` for production a
 3. **Append-only layout per package.** The game package's strings, types and slots first and frozen, the tests' after; a test build reuses
    the game package's link tables and lowered code; initializer, map and modified-instance lowering made `DEBUG`-independent as procedure
    lowering already is.
-4. **Package queries and define mode (option B).** `PACKAGE(x)` conditionals, the manifest flattened to `deepquarry.dme`, verified byte
+4. **Package queries and define mode (option B).** `PACKAGE(x)` conditionals, the manifest flattened to `fluffstation.dme`, verified byte
    identical, and the debug switches (21 compile switches, 194 sites) as features.
 5. **Layer packages (option C), only if the edit numbers ask for it.** Gated on `library_layering` reaching 0 and the member-ownership rule
    of section 4 as a ratchet; measured against making the whole-program passes incremental in place first.

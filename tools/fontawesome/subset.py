@@ -41,7 +41,7 @@ SKIP_FILES = {"font_awesome_icons.dm"}  # the generated FA_ICON_* list names eve
 
 # Icon names assembled at runtime, one entry per site, so nothing goes missing.
 EXTRA_ICONS = {
-    "chevron-up",  # tgui/packages/tgui/interfaces/deepquarry/PreferencesMenu/controls.tsx: `fa fa-chevron-${open ? 'up' : 'down'}`
+    "chevron-up",  # tgui/packages/tgui/interfaces/fluffstation/PreferencesMenu/controls.tsx: `fa fa-chevron-${open ? 'up' : 'down'}`
     "chevron-down",
 }
 

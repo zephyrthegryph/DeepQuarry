@@ -1013,7 +1013,7 @@ ADMIN_VERB(delbook, R_ADMIN, "Delete Book", "Permamently deletes a book from the
 
 	// Delete Book panel now opens a structured TGUI panel, once the book list arrives (io_job).
 	if(!SSdbcore.IsConnected())
-		var/datum/dq_delete_book_panel/offline_panel = new(our_comp, list(), "Unable to contact External Archive. Please contact your system administrator for assistance.")
+		var/datum/delete_book_panel/offline_panel = new(our_comp, list(), "Unable to contact External Archive. Please contact your system administrator for assistance.")
 		offline_panel.tgui_interact(user.mob)
 		return
 	// Map sortby to a fixed column literal so ORDER BY can never be injected.
@@ -1032,7 +1032,7 @@ ADMIN_VERB(delbook, R_ADMIN, "Delete Book", "Permamently deletes a book from the
 			"title" = "[row[3]]",
 			"category" = "[row[4]]",
 		))
-	var/datum/dq_delete_book_panel/panel = new(src, book_rows, error ? "The External Archive query failed." : "")
+	var/datum/delete_book_panel/panel = new(src, book_rows, error ? "The External Archive query failed." : "")
 	panel.tgui_interact(C.mob)
 
 ADMIN_VERB(toggle_spawning_with_recolour, R_ADMIN|R_EVENT|R_FUN, "Toggle Simple/Robot recolour verb", "Makes it so new robots/simple_mobs spawn with a verb to recolour themselves for this round. You must set them separately.", ADMIN_CATEGORY_SERVER_GAME)

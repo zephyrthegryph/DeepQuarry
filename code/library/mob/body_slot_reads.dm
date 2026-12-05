@@ -7,7 +7,7 @@
 		return
 	. += wearer.body_slot_read_keys(src)
 	if(acceptance_declared(GLOB.native_equipment_acceptance, slot_id))
-		. += dq_native_equip_slot_reads(wearer, slot_id, thing, actor)
+		. += native_equip_slot_reads(wearer, slot_id, thing, actor)
 
 /datum/relation_definition/slot/body/removal_read_keys(atom/holder, atom/movable/thing, mob/actor)
 	. = ..()
@@ -63,7 +63,7 @@
 		return
 	. += list(list(I, ATOM_KEY_LOC), list(I, nameof(I.canremove)), list(I, ITEM_WORN_KEY))
 	var/slot = inventory_slot_id(I)
-	var/datum/relation_definition/slot/body/def = dq_ledger_peek(src)?.def_by_id(slot)
+	var/datum/relation_definition/slot/body/def = ledger_peek(src)?.def_by_id(slot)
 	if(!istype(def) || !def.covered_by)
 		return
 	var/obj/item/covering = get_equipped_item(def.covered_by)

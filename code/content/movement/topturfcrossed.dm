@@ -16,7 +16,7 @@ CAPABILITIES(/datum/topturfcrossed)
 		log_runtime("TOPTURFCROSSED: attached to non-movable [new_owner] ([new_owner?.type])")
 		return
 	rel_set(src, nameof(owner), new_owner)
-	dq_add_recursive_move(owner) // Required if we want to be useful at all
+	add_recursive_move(owner) // Required if we want to be useful at all
 	observe(owner, /datum/notice/movable_attempted_move, src, then(PROC_REF(handle_location_change)))
 	update_turf_hooks(get_turf(owner))
 

@@ -66,7 +66,7 @@ CAPABILITIES(/datum/controller/kernel)
 	try
 		K.restart_loop()
 	catch(var/exception/e)
-		dq_report_caught(e, "Kernel loop restart")
+		report_caught_exception(e, "Kernel loop restart")
 		return -1
 	return 1
 

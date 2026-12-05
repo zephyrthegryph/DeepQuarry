@@ -13,13 +13,13 @@
   "byond": {
     "command": [
       "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-      "E:\\dq-cache\\dmb-native-v2\\diagnostic-errors-20261010-captured\\unknown_local\\unknown_local.dme"
+      "E:\\fluff-cache\\dmb-native-v2\\diagnostic-errors-20261010-captured\\unknown_local\\unknown_local.dme"
     ],
     "exit_code": 4294967295,
     "timed_out": false,
     "seconds": 0.3419389000046067,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-errors-20261010-captured\\unknown_local\\byond.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-errors-20261010-captured\\unknown_local\\byond.log",
     "diagnostics": [
       {
         "file": "unknown_local.dm",

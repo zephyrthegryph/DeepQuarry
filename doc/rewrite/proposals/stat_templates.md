@@ -31,7 +31,7 @@ Eligibility is decided once per type from its declarations. The template's value
 ### Parity
 
 - **Test builds.** For the first N instances of each templated type, both paths run and the stat records and hook baselines are compared. A mismatch fails there. The same pattern as `pool_direct_reset_check()`.
-- **Golden test.** A test in `dq_init_plan_golden.dm` style records the full computation for every templated type and compares it with the template.
+- **Golden test.** A test in `init_plan_golden.dm` style records the full computation for every templated type and compares it with the template.
 
 ## Hook baselines
 

@@ -365,7 +365,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 	return vg_transfer_to_pressure(src, sink, target_kpa, max_moles, gases_mask)
 
 // /datum/gas_mixture/proc/electrolyze removed. /tg/'s electrolyzer
-// machinery (which is the only caller) isn't ported to DQ; the proc had no
+// machinery (which is the only caller) isn't ported to FluffStation; the proc had no
 // live callers, and keeping it required /datum/electrolyzer_reaction +
 // GLOB.electrolyzer_reactions stubs in tg_infra_compat. Re-add this proc
 // when porting /tg/ electrolyzer machinery.

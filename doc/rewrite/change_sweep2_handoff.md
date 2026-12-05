@@ -29,7 +29,7 @@ human-draw marks (below).
   `on_state_changed(bits)` stay. They are the engine's own: the legacy scheduler layer (`code/engine/time/{pipelines,records,scheduler}.dm`,
   `code/engine/state/{field_tables,derived_values}.dm`, `code/engine/refs/edges.dm`, the behaviour registry) and the Rust change delivery
   (`entity_raise_change()`, `NATIVE_SRC_*`) still carry channel masks. Nothing in game code declares a behaviour, stage or pipeline any more, so
-  that layer is dead weight with unit tests (`kernel_stages`, `kernel_work`, `dq_state_batch_tests`, `dq_periodic_tests`); deleting it is the
+  that layer is dead weight with unit tests (`kernel_stages`, `kernel_work`, `state_batch_tests`, `periodic_tests`); deleting it is the
   OM retirement, not a sweep. The 150 `refresh_bits: CHANGE_EXPLICIT -> 0` rows of the hit pins record it.
 * The hit, conversion and machinery pins and `dx_menu_order`, `dx_deps_drift_names_read`, `dx_deps_output_writes_state` fail on origin/master
   (785d51e138) before this lane: checked in a clean worktree. They are not blessed here.

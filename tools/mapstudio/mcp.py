@@ -8,7 +8,7 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-URL = os.environ.get("DQ_MAPSTUDIO_URL", "http://127.0.0.1:8765/api")
+URL = os.environ.get("MAPSTUDIO_URL", "http://127.0.0.1:8765/api")
 
 TOOLS = [
     ("map_list", "List editable .dmm maps.", {}),
@@ -72,7 +72,7 @@ def handle(message):
     method = message.get("method")
     if method == "initialize":
         return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "deepquarry-mapstudio", "version": "1.0.0"}}
+                "serverInfo": {"name": "fluffstation-mapstudio", "version": "1.0.0"}}
     if method == "ping":
         return {}
     if method == "tools/list":

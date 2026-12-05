@@ -5,7 +5,7 @@
 #
 #   shared_store_probe.sh <dmbc built with --features allocation-sites> <scratch dir> <root[:define,define]>...
 #
-# Each root is a directory holding deepquarry.dme; `|define` adds -D flags (the test world is
+# Each root is a directory holding fluffstation.dme; `|define` adds -D flags (the test world is
 # `<root>|CIBUILDING,CITESTING`). Output: <scratch>/probe-<n>.log per request and <scratch>/sites.txt.
 set -u
 EXE=$1; SCRATCH=$2; shift 2
@@ -19,7 +19,7 @@ for spec in "$@"; do
   root=${spec%%|*}; defs=""
   if [ "$spec" != "$root" ]; then for d in $(echo "${spec#*|}" | tr ',' ' '); do defs="$defs -D$d"; done; fi
   n=$((n+1))
-  ( cd "$root" && "$EXE" compile deepquarry.dme --progress --workers 4 --output-store "$SCRATCH/store" $defs > "$SCRATCH/probe-$n.log" 2>&1; echo "exit $?" >> "$SCRATCH/probe-$n.log" )
+  ( cd "$root" && "$EXE" compile fluffstation.dme --progress --workers 4 --output-store "$SCRATCH/store" $defs > "$SCRATCH/probe-$n.log" 2>&1; echo "exit $?" >> "$SCRATCH/probe-$n.log" )
   grep -h "native compile: .*session=" "$SCRATCH/probe-$n.log" | grep -v "native compile: total" | cut -c1-300
   # The daemon writes the sites report from housekeeping once idle; wait for this request's block.
   for _ in $(seq 1 60); do [ "$(grep -c '^######## retained.after_request' "$DMB_ALLOC_SITES_PATH")" -ge "$n" ] && break; sleep 2; done

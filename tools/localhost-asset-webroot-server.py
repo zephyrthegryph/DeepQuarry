@@ -20,7 +20,7 @@ def configured_port():
     # One source: the port of ASSET_CDN_URL in the server's resources.txt.
     config = os.path.join(
         os.path.dirname(__file__), '..',
-        os.environ.get('DQ_SERVER_CONFIG_DIR') or 'config/example', 'resources.txt',
+        os.environ.get('SERVER_CONFIG_DIR') or 'config/example', 'resources.txt',
     )
     try:
         with open(config) as f:

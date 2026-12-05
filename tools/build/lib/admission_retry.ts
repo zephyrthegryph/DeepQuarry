@@ -1,12 +1,12 @@
 // A native compile that the resident compiler daemon could not admit in its 10 minute budget exits 75 with "daemon build admission
 // deadline expired (session or worker capacity)": the daemon was busy with other lanes' builds, nothing is wrong with this one. The build
 // queues again instead of failing, still holding the compile-root slot it already waited for (so its place among the lanes is kept), and
-// says how long it has waited and who holds the machine's compile slot. DQ_NATIVE_ADMISSION_MAX_MIN (default 30) is the overall cap.
+// says how long it has waited and who holds the machine's compile slot. NATIVE_ADMISSION_MAX_MIN (default 30) is the overall cap.
 
 export const ADMISSION_EXPIRED = /admission deadline expired/i;
 
 export function admissionBudgetMs(): number {
-  const minutes = Number(process.env.DQ_NATIVE_ADMISSION_MAX_MIN);
+  const minutes = Number(process.env.NATIVE_ADMISSION_MAX_MIN);
   return (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60_000;
 }
 
@@ -23,7 +23,7 @@ export async function retryWhileAdmissionExpired<T extends { code: number | null
     if (result.code !== 75 || result.signal || !ADMISSION_EXPIRED.test(result.combined)) return result;
     const waited = now() - began;
     if (waited >= budget) {
-      log(`Native compile: still no daemon capacity after ${Math.round(waited / 60_000)} min (DQ_NATIVE_ADMISSION_MAX_MIN); giving up with exit 75.`);
+      log(`Native compile: still no daemon capacity after ${Math.round(waited / 60_000)} min (NATIVE_ADMISSION_MAX_MIN); giving up with exit 75.`);
       return result;
     }
     const who = options.holders?.() ?? '';

@@ -58,7 +58,7 @@ CAPABILITIES(/datum/accessory_stat_modifier)
 	clothing.set_force(combat_of(clothing).force + (force_delta))
 	clothing.set_worn_factor(STAT_ITEM_ENCUMBRANCE, clothing.worn_factor(STAT_ITEM_ENCUMBRANCE) + (slowdown_delta))
 	if(LAZYLEN(armor_delta))
-		clothing.set_armor(clothing.get_armor().add(dq_armor(armor_delta)))
+		clothing.set_armor(clothing.get_armor().add(make_armor(armor_delta)))
 
 /*
  * proc/revert(obj/item/clothing/clothing)
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/accessory_stat_modifier)
 	clothing.set_force(combat_of(clothing).force - (force_delta))
 	clothing.set_worn_factor(STAT_ITEM_ENCUMBRANCE, clothing.worn_factor(STAT_ITEM_ENCUMBRANCE) - (slowdown_delta))
 	if(LAZYLEN(armor_delta))
-		clothing.set_armor(clothing.get_armor().add(dq_armor(armor_delta).scaled(-1)))
+		clothing.set_armor(clothing.get_armor().add(make_armor(armor_delta).scaled(-1)))
 
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/accessory_slot_registry)

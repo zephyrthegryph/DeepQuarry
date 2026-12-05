@@ -156,13 +156,13 @@ Kept as is by decision, noted: the mass body bag holds 6 bodies (12x10 cap, a pe
 
 ## Tests
 
-`code/tests/unit_tests/dq_cell_grid_tests.dm`: footprints (and a declared footprint), placement and refusal (taken cell, off the grid, full),
+`code/tests/unit_tests/cell_grid_tests.dm`: footprints (and a declared footprint), placement and refusal (taken cell, off the grid, full),
 rotation (lying across to fit, turning in place, turning refused, turning while dragging), quick insert from the hand, moving between containers (and a refused move),
 old-save auto-placement (a saved cell kept, no cell placed first free, a taken saved cell moved, a bag growing rows), a machine holder (the
 hot plate's container gets a cell, its window is anchored in the world, and redraws live), one representative per family (a device's cell, a
-machine's cell, people in a locker), a carried storage's window on the HUD, and a roundstart census (`dq_cell_grid_roundstart_census`, run with
+machine's cell, people in a locker), a carried storage's window on the HUD, and a roundstart census (`cell_grid_roundstart_census`, run with
 `--full-map`) that every starting item has a cell. The storage tests
-(`dq_storage_tests.dm`, `dq_p2_storage_behaviour.dm`, the `interim_storage_*` and toolbox tests) were moved from storage-cost units and slot
+(`storage_tests.dm`, `p2_storage_behaviour.dm`, the `interim_storage_*` and toolbox tests) were moved from storage-cost units and slot
 counts to cells.
 
 ## Decided (2026-12-03)

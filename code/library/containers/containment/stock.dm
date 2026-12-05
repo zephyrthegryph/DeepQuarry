@@ -66,7 +66,7 @@
 	return INFINITY
 
 /datum/relation_definition/slot/stock/cost(atom/holder, atom/movable/thing)
-	return dq_stock_units(thing)
+	return stock_units(thing)
 
 /datum/relation_definition/slot/stock/record_used(atom/holder)
 	. = 0
@@ -82,7 +82,7 @@
 		I.set_amount(0)
 
 /// Units a thing costs in a stock slot.
-/proc/dq_stock_units(atom/movable/thing)
+/proc/stock_units(atom/movable/thing)
 	if(istype(thing, /obj/item/stack))
 		var/obj/item/stack/S = thing
 		return S.get_amount()
@@ -98,14 +98,14 @@
  * runs nothing (timers, processing).
  */
 /// The canonical delta hash of a freshly made `path` with `variant`. Cached.
-/proc/dq_stock_pristine_hash(path, variant)
+/proc/stock_pristine_hash(path, variant)
 	return CACHED2(stock_pristine_hash, path, variant)
 
 DECLARE_SHARED_CACHE(stock_pristine_hash, GLOBAL_PROC_REF(build_stock_pristine_hash), SC_NEVER)
 
 /proc/build_stock_pristine_hash(path, variant)
 	var/atom/movable/sample = spawn_with_variant(path, null, variant)
-	var/list/blob = dq_stock_blob(sample)
+	var/list/blob = stock_blob(sample)
 	if(istype(sample) && !QDELETED(sample))
 		spent(sample)
 	return blob ? state_hash(blob) : null

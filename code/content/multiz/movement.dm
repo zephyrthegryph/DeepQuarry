@@ -185,7 +185,7 @@
 	return FALSE
 
 /mob/living/can_overcome_gravity()
-	return dq_get_hovering(src)
+	return get_hovering(src)
 
 /mob/living/carbon/human/can_overcome_gravity()
 	. = ..()
@@ -221,13 +221,13 @@
 /mob/living/can_ztravel()
 	if(incapacitated())
 		return FALSE
-	return (dq_get_hovering(src) || is_incorporeal())
+	return (get_hovering(src) || is_incorporeal())
 
 /mob/living/simple_mob/can_ztravel()
 	if(incapacitated())
 		return FALSE
 
-	if(dq_get_hovering(src) || is_incorporeal())
+	if(get_hovering(src) || is_incorporeal())
 		return TRUE
 
 	if(Process_Spacemove())
@@ -240,7 +240,7 @@
 	if(incapacitated())
 		return FALSE
 
-	if(dq_get_hovering(src) || is_incorporeal())
+	if(get_hovering(src) || is_incorporeal())
 		return TRUE
 
 	if(src.flying) // . Allows movement up/down with wings.
@@ -258,7 +258,7 @@
 	if(incapacitated() || is_dead())
 		return FALSE
 
-	if(dq_get_hovering(src))
+	if(get_hovering(src))
 		return TRUE
 
 	if(Process_Spacemove()) //Checks for active jetpack
@@ -390,7 +390,7 @@
 /mob/living/can_fall()
 	if(is_incorporeal())
 		return FALSE
-	if(dq_get_hovering(src))
+	if(get_hovering(src))
 		return FALSE
 	return ..()
 
@@ -555,7 +555,7 @@
 /mob/living/fall_impact(atom/hit_atom, damage_min = 0, damage_max = 5, silent = FALSE, planetary = FALSE)
 	var/turf/landing = get_turf(hit_atom)
 	var/safe_fall = FALSE
-	if(dq_get_softfall(src) || (isanimal(src) && src.mob_size <= MOB_SMALL))
+	if(get_softfall(src) || (isanimal(src) && src.mob_size <= MOB_SMALL))
 		safe_fall = TRUE
 	if(planetary && src.CanParachute())
 		if(!silent)
@@ -611,23 +611,23 @@
 			if(istype(hit_turf))
 				hit_turf.break_tile()
 //Using /atom/movable instead of /obj/item because I'm not sure what all humans can pick up or wear
-// dq_get_parachute(src), dq_get_hovering(src), dq_get_softfall(src), dq_get_parachuting(src) live in code/datums/sparse_vars/movable_misc.dm
+// get_parachute(src), get_hovering(src), get_softfall(src), get_parachuting(src) live in code/datums/sparse_vars/movable_misc.dm
 
 /atom/movable/proc/isParachute()
-	return dq_get_parachute(src)
+	return get_parachute(src)
 
-//This is what makes the dq_get_parachute(src) items know they've been used.
+//This is what makes the get_parachute(src) items know they've been used.
 //I made it /atom/movable so it can be retooled for other things (mobs, mechs, etc), though it's only currently called in human/CanParachute().
 /atom/movable/proc/handleParachute()
 	return
 
 //Checks if the thing is allowed to survive a fall from space
 /atom/movable/proc/CanParachute()
-	return dq_get_parachuting(src)
+	return get_parachuting(src)
 
 //For humans, this needs to be a wee bit more complicated
 /mob/living/carbon/human/CanParachute()
-	//Certain slots don't really need to be checked for dq_get_parachute(src) ability, i.e. pockets, ears, etc. If this changes, just add them to the loop, I guess?
+	//Certain slots don't really need to be checked for get_parachute(src) ability, i.e. pockets, ears, etc. If this changes, just add them to the loop, I guess?
 	//This is done in Priority Order, so items lower down the list don't call handleParachute() unless they're actually used.
 	if(get_equipped_item(SLOT_ID_BACK) && get_equipped_item(SLOT_ID_BACK).isParachute())
 		get_equipped_item(SLOT_ID_BACK).handleParachute()
@@ -645,7 +645,7 @@
 		get_equipped_item(SLOT_ID_UNIFORM).handleParachute()
 		return TRUE
 	else
-		return dq_get_parachuting(src)
+		return get_parachuting(src)
 
 //Mech Code
 /obj/mecha/handle_fall(turf/landing)
@@ -674,7 +674,7 @@
 				span_danger("You land on \the [landing]!"), \
 				"You hear something land \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 		return
-	else if(!planetary && dq_get_softfall(src)) // Falling one floor and falling one atmosphere are very different things
+	else if(!planetary && get_softfall(src)) // Falling one floor and falling one atmosphere are very different things
 		if(!silent)
 			visible_message(span_warning("\The [src] falls from above and lands on \the [landing]!"), \
 				span_danger("You land on \the [landing]!"), \
@@ -737,7 +737,7 @@
 	if(drop_mob && drop_mob != src)
 		///Varible to tell if we take damage or not for falling.
 		var/safe_fall = FALSE
-		if(dq_get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.mob_size <= MOB_SMALL))
+		if(get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.mob_size <= MOB_SMALL))
 			safe_fall = TRUE
 
 		if(ishuman(drop_mob))
