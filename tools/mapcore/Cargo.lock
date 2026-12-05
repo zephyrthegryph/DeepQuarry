@@ -30,16 +30,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fluffstation-mapcore"
-version = "0.1.0"
-dependencies = [
- "png",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -63,6 +53,16 @@ dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
  "zlib-rs",
+]
+
+[[package]]
+name = "fluffstation-mapcore"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

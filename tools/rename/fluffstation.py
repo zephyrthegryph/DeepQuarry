@@ -556,6 +556,19 @@ def run_generators():
             print('%s: exit %d' % (g, rc))
 
 
+CARGO_WORKSPACES = ('tools/dmb', 'tools/analyze', 'tools/mapcore', 'verdigris')
+
+
+def refresh_cargo_locks():
+    """A renamed crate or dependency moves lines in Cargo.lock; cargo rewrites the lock in its own order (offline, nothing is fetched)."""
+    for ws in CARGO_WORKSPACES:
+        manifest = os.path.join(ROOT, ws, 'Cargo.toml')
+        if os.path.exists(manifest):
+            rc = subprocess.call(['cargo', 'metadata', '--offline', '--format-version', '1', '--manifest-path', manifest],
+                                 cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print('cargo metadata %s: exit %d' % (ws, rc))
+
+
 def post_steps():
     """Things the rename needs that are not renames: the legacy-lease shim and the line that sources it."""
     shim = os.path.join(ROOT, LEGACY_SHIM_FILES[0])
@@ -845,6 +858,7 @@ def main():
     write_env_registry(sorted({final_map[t] for t in env_like if t in final_map and token_map.get(t) is not None}))
     post_steps()
     run_generators()
+    refresh_cargo_locks()
     print('contents changed: %d files, ~%d lines; files moved: %d; tokens renamed: %d' % (changed_files, changed_lines, moved, len(token_map) + len(kebab_map)))
     return 0
 
