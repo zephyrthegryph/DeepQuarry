@@ -619,6 +619,7 @@
 #include "sight_tests.dm"
 #include "overlay_light_step.dm"
 #include "client_lighting_tests.dm"
+#include "ghost_quit_lighting_tests.dm"
 #include "lighting_smoothing_tests.dm"
 #include "wall_light_from_floor_tests.dm"
 #include "mob_profile_dump.dm"

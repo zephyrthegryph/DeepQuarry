@@ -58,3 +58,19 @@ DECLARE_SHARED_CACHE(emissive_blocker_generic, GLOBAL_PROC_REF(emissive_blocker_
 
 /atom/movable/proc/flat_light_overlay_cut()
 	cut_overlay(list(flat_light), TRUE) // also out of the priority list, or a later wipe-and-redraw brings the old snapshot back
+
+/// A movable that takes another's whole appearance (a ghost looking like the body it left) copies the body's lighting machinery with it: the
+/// render_target name the body's blocker and flat light read their sprite from, the flat light's silhouette overlay (PLANE_CLIENT_FLAT, coloured
+/// with the light of the turf the body stood on, a dark figure in the dark) and the emissive blocker and glow overlays (PLANE_EMISSIVE). Those belong
+/// to the body (the atom that registered them), not to its look: left on the copy they are a second silhouette of the body drawn through the
+/// lighting planes, and the name is a second render target the body's own copies resolve against. Takes them off; the look overlays stay.
+/atom/movable/proc/lighting_copy_strip()
+	var/had_target = render_target
+	var/cut = 0
+	render_target = null
+	for(var/image/O as anything in overlays.Copy())
+		if(O.plane == PLANE_CLIENT_FLAT || O.plane == PLANE_EMISSIVE)
+			overlays -= O
+			cut++
+	if(client_glow_trace_line())
+		log_world("lighting copy strip: [src] ([type]) dropped the copied render target [had_target || "none"] and [cut] lighting overlays, [length(overlays)] overlays left")
