@@ -41,13 +41,13 @@
 /datum/unit_test/escape_menu_targets_exist/Run()
 	var/list/names = command_verb_names()
 	var/list/rows = GLOB.escape_menu_targets
-	TEST_ASSERT_EQUAL(jointext(escape_row_ids(rows), ","), "game_options,character_setup,hotkeys,wiki,admin_help,ghost,ooc_escape,quit_round", "the menu holds Game options, Character setup, Hotkeys, Wiki, Admin help, Ghost, OOC Escape and (a ghost's) Quit round in that order (Resume and Disconnect are the window's own)")
+	TEST_ASSERT_EQUAL(jointext(escape_row_ids(rows), ","), "game_options,character_setup,hotkeys,wiki,admin_help,ghost,ooc_escape,quit_round,leave_to_lobby", "the menu holds Game options, Character setup, Hotkeys, Wiki, Admin help, Ghost, OOC Escape and (a ghost's) Quit round and (a dead mob's) Leave to lobby in that order (Resume and Disconnect are the window's own)")
 	for(var/id in rows)
 		var/list/row = rows[id]
 		var/command = row["command"]
 		var/problem = command_problem(command, names)
 		TEST_ASSERT(!problem, "[id]: the command [command] [problem]")
-		TEST_ASSERT(command in list("game-options", "character-setup", "keybindings", "station-wiki", "request-help", "ghost", "ooc-escape", "quit-this-round"), "[id]: [command] is navigation or a way out of the round, not a setting or a duplicate of the side panel")
+		TEST_ASSERT(command in list("game-options", "character-setup", "keybindings", "station-wiki", "request-help", "ghost", "ooc-escape", "quit-this-round", "return-to-menu"), "[id]: [command] is navigation or a way out of the round, not a setting or a duplicate of the side panel")
 	var/list/shown = list()
 	for(var/list/section as anything in escape_menu_sections())
 		for(var/list/button as anything in section["buttons"])

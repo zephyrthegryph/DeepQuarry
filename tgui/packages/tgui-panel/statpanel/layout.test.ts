@@ -117,12 +117,15 @@ describe('panel search', () => {
     const found = searchAll(state, 'log', MENU_SECTIONS);
     // A player (no admin verbs other than this one) still finds it only because the admin view is shown.
     expect(found.map((f) => f.path)).toContain('Staff › Investigate');
-    const lobby = searchAll(state, 'return', MENU_SECTIONS);
-    expect(lobby[0]).toEqual({
-      label: 'Return to lobby',
-      path: 'Game › Round',
-      command: 'return-to-menu',
-    });
+    // Return to lobby is in the escape menu now, not on the Menu page.
+    expect(
+      searchAll(state, 'lobby', MENU_SECTIONS).some(
+        (f) => f.command === 'return-to-menu',
+      ),
+    ).toBe(false);
+    expect(searchAll(state, 'observe', MENU_SECTIONS)[0].command).toBe(
+      'observe',
+    );
     expect(searchAll(state, 'pray', MENU_SECTIONS)[0].path).toBe(
       'Actions › Round',
     );

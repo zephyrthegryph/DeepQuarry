@@ -35,16 +35,19 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	"ghost" = list("section" = "Session", "label" = "Ghost", "icon" = "ghost", "command" = "ghost", "living" = TRUE),
 	"ooc_escape" = list("section" = "Session", "label" = "OOC Escape", "icon" = "door-open", "command" = "ooc-escape", "living" = TRUE),
 	"quit_round" = list("section" = "Session", "label" = "Quit round", "icon" = "door-closed", "command" = "quit-this-round", "ghost" = TRUE),
+	"leave_to_lobby" = list("section" = "Session", "label" = "Leave to lobby", "icon" = "arrow-right-from-bracket", "command" = "return-to-menu", "dead" = TRUE),
 ))
 
 /datum/escape_menu/ui_static_data(datum/act/eval/A)
 	return list("sections" = escape_menu_sections(A.actor))
 
 /// Does the button `row` of GLOB.escape_menu_targets belong in `user`'s menu? A "living" button (Ghost, OOC Escape) is for a living mob only; a "ghost"
-/// button (Quit round) is for a ghost only.
+/// button (Quit round) is for a ghost only; a "dead" button (Leave to lobby) is for a dead mob, a ghost included, not one already in the lobby.
 /proc/escape_menu_row_offered(list/row, mob/user)
 	if(row["living"] && !isliving(user))
 		return FALSE
+	if(row["dead"] && (user.stat != DEAD || isnewplayer(user)))
+		return FALSE // Leave to lobby is the verb Return to Menu: only the dead (a ghost is dead) can use it
 	return !row["ghost"] || isobserver(user)
 
 /// The window's sections for `user`, in order: list(name, buttons), each button list(id, label, icon). `user` null: every button (a test reads them).
