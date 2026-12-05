@@ -32,7 +32,7 @@ RUN . ./dependencies.sh \
 
 FROM byond AS build
 
-WORKDIR /deepquarry
+WORKDIR /fluffstation
 
 RUN apt-get install -y --no-install-recommends \
 	curl \
@@ -44,7 +44,7 @@ RUN apt-get install -y --no-install-recommends \
     clang \
     libclang-dev
 
-# DQ build: the icon-repack step (tools/dq_icons) runs under python3 and needs
+# FluffStation build: the icon-repack step (tools/icon_repack) runs under python3 and needs
 # Pillow + numpy (+ bidict, used by the vendored tools/dmi module). The upstream
 # Dockerfile predates this fork-added step, so install them here.
 RUN pip3 install --break-system-packages --no-cache-dir \
@@ -52,7 +52,7 @@ RUN pip3 install --break-system-packages --no-cache-dir \
     numpy==2.4.4 \
     bidict==0.23.1
 
-# DQ build: install the Rust toolchain so the in-tree verdigris FFI lib builds
+# FluffStation build: install the Rust toolchain so the in-tree verdigris FFI lib builds
 # inline during build.sh instead of warn-skipping. verdigris/rust-toolchain.toml
 # pins the channel + i686 targets (BYOND's 32-bit ABI); rustup reads it when
 # cargo runs in verdigris/. gcc-multilib links the i686 cdylib; clang/libclang
@@ -72,8 +72,8 @@ RUN git init -q . \
 
 RUN env TG_BOOTSTRAP_NODE_LINUX=1 tools/build/build.sh \
     # Drop build-only artifacts in the SAME layer so they never persist in a
-    # committed layer (the final stage COPYs all of /deepquarry). build.sh already
-    # copied the compiled libverdigris.so to /deepquarry/; verdigris/target (multi-GB
+    # committed layer (the final stage COPYs all of /fluffstation). build.sh already
+    # copied the compiled libverdigris.so to /fluffstation/; verdigris/target (multi-GB
     # of Rust intermediates), tgui/node_modules, and the throwaway provenance .git are
     # not needed at runtime. Without this the image is ~5GB and won't fit smaller disks.
     && rm -rf verdigris/target tgui/node_modules .git
@@ -102,17 +102,17 @@ RUN . ./dependencies.sh \
 	&& env PKG_CONFIG_ALLOW_CROSS=1 ~/.cargo/bin/cargo build --release --target i686-unknown-linux-gnu --features all
 
 FROM byond
-WORKDIR /deepquarry
+WORKDIR /fluffstation
 
 RUN apt-get install -y --no-install-recommends \
         libssl3 \
         zlib1g:i386 \
         libcurl4:i386
 
-COPY --from=build /deepquarry/ ./
+COPY --from=build /fluffstation/ ./
 COPY --from=rust_g /rust_g/target/i686-unknown-linux-gnu/release/librust_g.so ./librust_g.so
 
-#VOLUME [ "/deepquarry/config", "/deepquarry/data" ]
+#VOLUME [ "/fluffstation/config", "/fluffstation/data" ]
 
-ENTRYPOINT [ "DreamDaemon", "deepquarry.dmb", "-port", "2303", "-trusted", "-close", "-verbose" ]
+ENTRYPOINT [ "DreamDaemon", "fluffstation.dmb", "-port", "2303", "-trusted", "-close", "-verbose" ]
 EXPOSE 2303

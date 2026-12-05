@@ -2,7 +2,7 @@ Greetings, newbean mapper! \
  \
 The intent of this file is to allow you to more easily be able to follow mapping standards and guidelines.
 
-The following folders will be listed here. If there’s been an update and this readme.md is out of date, let a maintainer on your codebase know. For CHOMPStation, this is a staffdev/maintainer, for VOREStation, this is a maintainer, for Polaris, this is also the maintainer role.
+The following folders will be listed here. If there’s been an update and this readme.md is out of date, let a maintainer on your codebase know. For FluffStation, this is a staffdev/maintainer, for VOREStation, this is a maintainer, for Polaris, this is also the maintainer role.
 
 - Additional folders TBD.
 - Mapping Guides

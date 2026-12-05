@@ -1,4 +1,4 @@
-// DQ-migrated: custom speech + custom species name prefs.
+// migrated: custom speech + custom species name prefs.
 // custom_heat/custom_cold remain as lists in the legacy var because they
 // hold variable-count multiline messages — that composite shape doesn't
 // fit the value-pref model cleanly. Will revisit in the composite-data

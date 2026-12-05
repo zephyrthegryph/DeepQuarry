@@ -1,5 +1,5 @@
-// catalogue_delay var on /atom moved to GLOB.dq_catalogue_delay_by_type
-// (per-type defaults) plus GLOB.dq_catalogue_delay_by_atom (per-instance overrides).
+// catalogue_delay var on /atom moved to GLOB.catalogue_delay_by_type
+// (per-type defaults) plus GLOB.catalogue_delay_by_atom (per-instance overrides).
 // See code/datums/sparse_vars/catalogue_delay.dm.
 
 // Tests if something can be catalogued.

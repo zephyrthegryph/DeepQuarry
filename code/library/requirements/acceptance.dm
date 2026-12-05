@@ -58,7 +58,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	var/bodytype = "your body"
 	if(istype(H) && istype(I) && H.species)
 		bodytype = H.species.get_bodytype(H)
-		fits = dq_fits_bodytype(names, exclude, bodytype, I.sprite_sheets)
+		fits = fits_bodytype(names, exclude, bodytype, I.sprite_sheets)
 	if(fits != !!src.args["negate"])
 		return null
 	if(src.args["negate"])
@@ -71,7 +71,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 
 // Size requirements carry an explicit numeric size-class unit.
 /proc/req_max_size(size, unit, because = null, fails = null)
-	var/datum/property_def/D = dq_property_registry().defs[PROP_SIZE_CLASS]
+	var/datum/property_def/D = property_registry().defs[PROP_SIZE_CLASS]
 	if(!D || D.kind != PROP_KIND_MEASURE || unit != D.unit || !isnum(size))
 		CRASH("acceptance size limit must use the size-class property's numeric unit")
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/max_size, list("max_size" = size, "unit" = unit, "because" = because)), fails)
@@ -80,29 +80,29 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/max_size/acceptance_reason(datum/act/op/A)
 	if(!A?.target)
 		return MSG(slot/needs_held)
-	var/current = dq_property(A.target, PROP_SIZE_CLASS)
+	var/current = property_of(A.target, PROP_SIZE_CLASS)
 	if(isnull(current))
-		var/datum/property_def/D = dq_property_registry().defs[PROP_SIZE_CLASS]
+		var/datum/property_def/D = property_registry().defs[PROP_SIZE_CLASS]
 		return msg_reason("[lowertext(D.name || D.id)] unknown")
 	if(current <= src.args["max_size"])
 		return null
-	return msg_reason("too big: [dq_format_measure(current, PROP_UNIT_SIZE_CLASS)] > [dq_format_measure(src.args["max_size"], PROP_UNIT_SIZE_CLASS)]")
+	return msg_reason("too big: [format_measure(current, PROP_UNIT_SIZE_CLASS)] > [format_measure(src.args["max_size"], PROP_UNIT_SIZE_CLASS)]")
 
 /proc/req_tag(tag_id, exclude = FALSE, because = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/property_tag, list("tag" = tag_id, "exclude" = exclude, "because" = because)), fails)
 
 /datum/entry/part/req/acceptance_leaf/property_tag
 /datum/entry/part/req/acceptance_leaf/property_tag/acceptance_reason(datum/act/op/A)
-	var/has_tag = A?.target && dq_has_tag(A.target, src.args["tag"])
+	var/has_tag = A?.target && datum_has_tag(A.target, src.args["tag"])
 	if(has_tag != !!src.args["exclude"])
 		return null
-	var/datum/property_def/D = dq_property_registry().defs[src.args["tag"]]
+	var/datum/property_def/D = property_registry().defs[src.args["tag"]]
 	var/adjective = D.adjective || lowertext(D.name || D.id)
 	return msg_reason(src.args["exclude"] ? "must not be [adjective]" : "must be [adjective]")
 
 /datum/entry/part/req/acceptance_leaf/has_uniform/acceptance_reason(datum/act/op/A)
 	var/mob/living/carbon/human/H = A?.wearer
-	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in dq_equip_slots_of(H)))
+	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in equip_slots_of(H)))
 		return null
 	return MSG(slot/needs_jumpsuit)
 
@@ -150,7 +150,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	var/obj/item/storage/backpack/B = ishuman(H) ? H.get_equipped_item(SLOT_ID_BACK) : null
 	if(!istype(B))
 		return MSG(slot/no_backpack)
-	return dq_ledger_refusal(I, B, CONTAINER_SLOT_STORAGE, H)
+	return ledger_refusal(I, B, CONTAINER_SLOT_STORAGE, H)
 
 /datum/entry/part/req/acceptance_leaf/suit_storage_takes/acceptance_reason(datum/act/op/A)
 	var/mob/living/carbon/human/H = A?.wearer
@@ -161,11 +161,11 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	if(!suit)
 		return MSG(slot/needs_suit)
 	// Engine must distinguish absent/cleared channel from a declared unconstrained channel.
-	if(!dq_constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
+	if(!constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
 		return msg_reason("\the [suit] has no suit storage")
 	if(istype(I, /obj/item/pda) || istype(I, /obj/item/pen))
 		return null
-	return dq_constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+	return constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
 
 /proc/req_has_uniform(because = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/has_uniform, list("because" = because)), fails)
@@ -190,7 +190,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 
 // Resolve only actual registered provider contracts, including contributors.
 /proc/acceptance_property_read_keys(datum/thing, property)
-	return dq_property_registry().read_keys(thing, property)
+	return property_registry().read_keys(thing, property)
 
 /datum/entry/part/req/acceptance_leaf/type/read_keys(datum/act/op/A)
 	return null
@@ -274,7 +274,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
 	if(suit)
 		. += suit.acceptance_override_reads()
-		. += dq_constraint_read_keys(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+		. += constraint_read_keys(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
 
 // Backpack read_keys supplied by pure admission worker, never legacy ACT_ATTEMPT.
 
@@ -286,7 +286,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return
 	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
 	if(istype(B))
-		. += dq_ledger_read_keys(I, B, CONTAINER_SLOT_STORAGE, H)
+		. += ledger_read_keys(I, B, CONTAINER_SLOT_STORAGE, H)
 
 /datum/entry/part/req/acceptance_leaf/proc/suit_clearance_reads(datum/act/op/A)
 	. = list()
@@ -308,7 +308,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /// Whether clothing restricted to `bodytypes` fits `bodytype`. Custom-fitted
 /// Vox, Werebeast and Teshari clothing fits only them, and Teshari and
 /// Werebeasts need their own sprites for anything restricted.
-/proc/dq_fits_bodytype(list/bodytypes, exclusive, bodytype, list/sprite_sheets)
+/proc/fits_bodytype(list/bodytypes, exclusive, bodytype, list/sprite_sheets)
 	if(exclusive)
 		return !(bodytype in bodytypes)
 	if(bodytype in bodytypes)

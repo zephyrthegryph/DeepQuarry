@@ -380,7 +380,7 @@ CAPABILITIES(/datum/artifact_master)
 
 		//If we weren't hit by energy, let's see if we were hit by a lighter or welding tool and if we are heat.
 		else if (istype(W,/obj/item/flame) && W:lit ||\
-				dq_held_welder_lit(null, null, W))
+				held_welder_lit(null, null, W))
 			if(my_effect.trigger == TRIGGER_HEAT)
 				my_effect.ToggleActivate()
 

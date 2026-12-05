@@ -154,7 +154,7 @@ The notices that replaced the om events are hand-written in `code/datums/reactio
 event's doc comment) and published with `PUBLISH_LEGACY(E, /datum/notice/x, fields...)` in `fill()` order until an `ACTION()`
 declaration replaces it. The om event layer itself (`code/engine/`, `/datum/definition_event`, the registry's event
 tables and the behaviours' `handles`) is deleted, and `definition_event` is a hard ban in `[lint.legacy_forms.lists] banned`.
-`dq_notice_delivery_tests.dm` pins the delivery of a representative set (section 7).
+`notice_delivery_tests.dm` pins the delivery of a representative set (section 7).
 Worked conversions: dry galoshes hear `/datum/notice/shoes_step` (published by the wearer's step); squeaky shoes
 `observe()` the same notice on their owner.
 
@@ -225,7 +225,7 @@ safety fact but must not recursively run a whole Life frame.
 The om events are deleted (October 2026); this audit is kept as the record of what each was. Their notices are delivered by
 `publish()`: synchronously and in order at the top level, never coalesced, and a notice published from a handler is queued behind
 the current delivery and delivered before the outermost publish returns (it is not delivered "at once" inside another delivery as
-a `sync` event was). Pinned by `dq_notice_delivery_sync`, `_not_coalesced` and `_order`.
+a `sync` event was). Pinned by `notice_delivery_sync`, `_not_coalesced` and `_order`.
 
 `/datum/om/event` used to coalesce by default (`coalesce = TRUE`); it is now `FALSE` (an event is an
 occurrence), and `skip_in_bulk` is `FALSE` as before (no event sets it). `emit()` consults

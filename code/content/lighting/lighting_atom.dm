@@ -162,7 +162,7 @@ SETTER(/atom, light_on)
 ///Keeps track of the sources of dynamic luminosity and updates our visibility with the highest.
 /atom/movable/proc/update_dynamic_luminosity()
 	var/highest = 0
-	var/list/adl = dq_get_affected_dynamic_lights(src)
+	var/list/adl = get_affected_dynamic_lights(src)
 	for(var/i in adl)
 		if(adl[i] <= highest)
 			continue

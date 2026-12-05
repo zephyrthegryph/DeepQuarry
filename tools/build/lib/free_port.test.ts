@@ -8,7 +8,7 @@ import { claimFreePort, freePort, shouldRetryBoot, tryClaimPort } from './free_p
 
 let dir = '';
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-ports-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ports-'));
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 

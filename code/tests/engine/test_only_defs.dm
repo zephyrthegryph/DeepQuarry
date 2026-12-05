@@ -1,15 +1,15 @@
 // Test-build-only definitions moved out of the game files (engine/test-guards-out): procs, vars and globals only tests and the
-// UNIT_TESTS-guarded hooks in those files use. Included near the end of deepquarry.dme (after every game file, so the macros those
+// UNIT_TESTS-guarded hooks in those files use. Included near the end of fluffstation.dme (after every game file, so the macros those
 // files define are in scope); compiled only in test builds.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 // from code/modules/admin/view_variables/reference_tracking.dm: what the reference searches of a test run cost (filled under REFERENCE_TRACKING,
 // read by unit_test.dm); outside that file's #ifdef REFERENCE_TRACKING so every test build and DreamChecker see them
-GLOBAL_LIST_EMPTY(dq_refsearch_searched)
-GLOBAL_LIST_EMPTY(dq_refsearch_type_counts)
-GLOBAL_LIST_EMPTY(dq_refsearch_skipped)
-GLOBAL_VAR_INIT(dq_refsearch_spent_ds, 0)
+GLOBAL_LIST_EMPTY(refsearch_searched)
+GLOBAL_LIST_EMPTY(refsearch_type_counts)
+GLOBAL_LIST_EMPTY(refsearch_skipped)
+GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 // from code/engine/actions/periodic_dispatch.dm
 /datum/work_item/every_dispatch/test_reset()
@@ -19,7 +19,7 @@ GLOBAL_VAR_INIT(dq_refsearch_spent_ds, 0)
 
 
 // from code/engine/change/staleness.dm
-/// The suite is about to run its first test: reads the mode from the world params ("staleness=bounded", set by tools/dq_focused_test.sh for an ordinary
+/// The suite is about to run its first test: reads the mode from the world params ("staleness=bounded", set by tools/focused_test.sh for an ordinary
 /// focused run; anything else is full) and logs it. Bounded parks the boot backlog (everything that appeared since boot) so the first test's sweep checks
 /// what the test created plus a slice of it, not all of it.
 /proc/staleness_suite_begin()
@@ -324,34 +324,34 @@ GLOBAL_VAR_INIT(dq_refsearch_spent_ds, 0)
 /// diagnostics) runs with FIND_REF_NO_CHECK_TICK and can freeze the world for
 /// tens of seconds. Unbounded, a caller that keeps re-offering the same
 /// object hangs the suite, so each object is searched once, each type at most
-/// DQ_REFSEARCH_PER_TYPE times (once: a second search of the same leaking type repeats the first one's answer at ~5-40 s each), and all searches together get
-/// DQ_REFSEARCH_BUDGET_DS of real time. Running out fails the run with a report
+/// REFSEARCH_PER_TYPE times (once: a second search of the same leaking type repeats the first one's answer at ~5-40 s each), and all searches together get
+/// REFSEARCH_BUDGET_DS of real time. Running out fails the run with a report
 /// instead of hanging it.
-#define DQ_REFSEARCH_PER_TYPE 1
-#define DQ_REFSEARCH_BUDGET_DS (5 MINUTES)
+#define REFSEARCH_PER_TYPE 1
+#define REFSEARCH_BUDGET_DS (5 MINUTES)
 
-/proc/dq_refsearch_allowed(datum/D)
+/proc/refsearch_allowed(datum/D)
 	var/key = ref(D)
-	if(GLOB.dq_refsearch_searched[key])
+	if(GLOB.refsearch_searched[key])
 		log_reftracker("Skipping repeat search for references to [D.type] [key]: already searched once this run.")
 		return FALSE
-	if(GLOB.dq_refsearch_type_counts[D.type] >= DQ_REFSEARCH_PER_TYPE)
-		GLOB.dq_refsearch_skipped[D.type]++
-		log_reftracker("Skipping search for references to [D.type] [key]: type already searched [DQ_REFSEARCH_PER_TYPE] times.")
+	if(GLOB.refsearch_type_counts[D.type] >= REFSEARCH_PER_TYPE)
+		GLOB.refsearch_skipped[D.type]++
+		log_reftracker("Skipping search for references to [D.type] [key]: type already searched [REFSEARCH_PER_TYPE] times.")
 		return FALSE
-	if(GLOB.dq_refsearch_spent_ds >= DQ_REFSEARCH_BUDGET_DS)
-		GLOB.dq_refsearch_skipped[D.type]++
-		var/message = "REF SEARCH budget exhausted ([GLOB.dq_refsearch_spent_ds / 10]s spent searching): skipped search for [D.type] [key]. Something keeps offering undeletable objects for reference searches; see the ## REF SEARCH lines in runtime.log."
+	if(GLOB.refsearch_spent_ds >= REFSEARCH_BUDGET_DS)
+		GLOB.refsearch_skipped[D.type]++
+		var/message = "REF SEARCH budget exhausted ([GLOB.refsearch_spent_ds / 10]s spent searching): skipped search for [D.type] [key]. Something keeps offering undeletable objects for reference searches; see the ## REF SEARCH lines in runtime.log."
 		log_reftracker(message)
 		log_test(message)
 		GLOB.failed_any_test = TRUE
 		return FALSE
-	GLOB.dq_refsearch_searched[key] = TRUE
-	GLOB.dq_refsearch_type_counts[D.type]++
+	GLOB.refsearch_searched[key] = TRUE
+	GLOB.refsearch_type_counts[D.type]++
 	return TRUE
 
-#undef DQ_REFSEARCH_PER_TYPE
-#undef DQ_REFSEARCH_BUDGET_DS
+#undef REFSEARCH_PER_TYPE
+#undef REFSEARCH_BUDGET_DS
 
 // from code/engine/refs/ownership.dm
 /// Test builds: the owner's type when it stamped this entity, so an orphan report names the real
@@ -393,7 +393,7 @@ GLOBAL_LIST_EMPTY(def_freeze_snapshot)
 #endif
 
 #if defined(UNIT_TESTS)
-/// "holder.var <- value type" of each relation write that broke the var's declared type (DM does not check one). dq_rel_var_types_hold fails on any.
+/// "holder.var <- value type" of each relation write that broke the var's declared type (DM does not check one). rel_var_types_hold fails on any.
 GLOBAL_LIST_EMPTY(rel_type_mismatches)
 
 /// A relation whose entry names no type still has a typed var: a test build holds the write to it. Logged, not refused, so a live round is unchanged.

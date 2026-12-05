@@ -1,8 +1,8 @@
 [package]
-name = "deepquarry-mapcore"
+name = "fluffstation-mapcore"
 version = "0.1.0"
 edition = "2021"
-description = "Shared offline TGM/DMM parsing and sprite tooling for DeepQuarry"
+description = "Shared offline TGM/DMM parsing and sprite tooling for FluffStation"
 
 [lib]
 crate-type = ["rlib", "cdylib"]

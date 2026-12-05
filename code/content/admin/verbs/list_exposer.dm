@@ -8,7 +8,7 @@
 	var/list/lines = list()
 	for(var/entry in GLOB.bombers)
 		lines += "[entry]"
-	dq_admin_report_lines(user, "Bombers", lines, "<b>Bombing List</b>")
+	admin_report_lines(user, "Bombers", lines, "<b>Bombing List</b>")
 
 /datum/admins/proc/list_signalers(mob/user)
 	if(!SSticker.HasRoundStarted())
@@ -18,7 +18,7 @@
 	var/list/lines = list()
 	for(var/entry in GLOB.lastsignalers)
 		lines += "[entry]"
-	dq_admin_report_lines(user, "Last Signalers", lines, "<b>Showing last [length(GLOB.lastsignalers)] signalers.</b>")
+	admin_report_lines(user, "Last Signalers", lines, "<b>Showing last [length(GLOB.lastsignalers)] signalers.</b>")
 
 /datum/admins/proc/list_law_changes(mob/user)
 	if(!SSticker.HasRoundStarted())
@@ -28,7 +28,7 @@
 	var/list/lines = list()
 	for(var/entry in GLOB.lawchanges)
 		lines += "[entry]"
-	dq_admin_report_lines(user, "Law Changes", lines, "<b>Showing last [length(GLOB.lawchanges)] law changes.</b>")
+	admin_report_lines(user, "Law Changes", lines, "<b>Showing last [length(GLOB.lawchanges)] law changes.</b>")
 
 /datum/admins/proc/list_dna(mob/user)
 	// structured TGUI AdminReport with typed table.
@@ -42,7 +42,7 @@
 			"[subject.dna?.unique_enzymes]",
 			"[subject.dna ? subject.dna.b_type : DEFAULT_BLOOD_TYPE]",
 		))
-	dq_admin_report_table(user, "DNA Log", list("Name", "DNA", "Blood Type"), rows, "<b>Showing DNA from blood.</b>")
+	admin_report_table(user, "DNA Log", list("Name", "DNA", "Blood Type"), rows, "<b>Showing DNA from blood.</b>")
 
 /datum/admins/proc/list_fingerprints(mob/user) //kid named fingerprints
 	// structured TGUI AdminReport with typed table.
@@ -55,7 +55,7 @@
 			"[subject]",
 			"[md5(subject.dna?.GetUniIdentity())]",
 		))
-	dq_admin_report_table(user, "Fingerprint Log", list("Name", "Fingerprints"), rows, "<b>Showing Fingerprints.</b>")
+	admin_report_table(user, "Fingerprint Log", list("Name", "Fingerprints"), rows, "<b>Showing Fingerprints.</b>")
 
 /datum/admins/proc/show_manifest(mob/user)
 	if(!SSticker.HasRoundStarted())
@@ -63,7 +63,7 @@
 		return
 	// structured TGUI AdminReport; manifest body stays as
 	// pre-formatted HTML (per-department tables formatted by data_core).
-	dq_admin_report_html(user, "Manifest", "<h4>Crew Manifest</h4>[GLOB.data_core.get_manifest()]")
+	admin_report_html(user, "Manifest", "<h4>Crew Manifest</h4>[GLOB.data_core.get_manifest()]")
 
 /datum/admins/proc/output_ai_laws(mob/user)
 	var/ai_number = 0

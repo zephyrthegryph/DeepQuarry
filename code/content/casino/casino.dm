@@ -27,7 +27,7 @@ CAPABILITIES(/obj/structure/casino_table)
 	if(!item_place)
 		return OP_PASS
 	if(user.unEquip(W, 0, loc))
-		auto_align(W, dq_interaction_click_params(user)) // Precisely place item like this is a normal table
+		auto_align(W, interaction_click_params(user)) // Precisely place item like this is a normal table
 		return OP_PASS
 	user.drop_item(loc)
 	return OP_PASS

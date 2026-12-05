@@ -94,7 +94,7 @@ CAPABILITIES(/datum/stored_item)
 /datum/stored_item/proc/try_collapse(atom/movable/product)
 	if(!collapsible)
 		return FALSE
-	var/list/blob = dq_stock_blob(product)
+	var/list/blob = stock_blob(product)
 	if(!blob)
 		return FALSE
 	var/hash = hash_of(blob)
@@ -104,7 +104,7 @@ CAPABILITIES(/datum/stored_item)
 	else if(counted_blob)
 		if(hash != counted_hash)
 			return FALSE
-	else if(hash != dq_stock_pristine_hash(item_path, variant))
+	else if(hash != stock_pristine_hash(item_path, variant))
 		return FALSE
 	set_amount(amount + (collapse_units(product)))
 	consumed(product, src)

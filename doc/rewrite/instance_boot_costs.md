@@ -1,6 +1,6 @@
 # Per-instance boot costs (boot-speed item 4, part 2)
 
-Profile: `DQ_WORLD_PARAMS=boot_profile=1 bash tools/dq_focused_test.sh --boot` on boot-speed/precompute (382086f4d4), seconds, BYOND
+Profile: `WORLD_PARAMS=boot_profile=1 bash tools/focused_test.sh --boot` on boot-speed/precompute (382086f4d4), seconds, BYOND
 profiler (inflates real time). Two baselines differ with machine load (caps_init 13.0 / 8.0); the second, quieter one is used below.
 
 | Item | Inclusive | What is in it |
@@ -16,7 +16,7 @@ hooks baselined, occupants created) or nested calls that are counted again under
 ## Fix 1 (landed): `static_built` scanned its seen-tables list per type
 
 `if(!(T in built_of_table))` on an assoc list scans the keys, so each of the 10 trait kinds walked the (types x tables) product: self
-2.1 s of the 2.6 s. A `seen[T]` lookup makes it types + tables. `dq_type_trait_tables_equal_scan` builds both ways for every kind and compares
+2.1 s of the 2.6 s. A `seen[T]` lookup makes it types + tables. `type_trait_tables_equal_scan` builds both ways for every kind and compares
 the types, the trait values and which types share a trait object.
 
 ## Not fixable safely here (written up, not done)

@@ -234,11 +234,11 @@ pub const CAP_KEY_CALLS: &[&str] = &["configure"];
 /// Calls whose `source =` argument must be a datum or SRC_*, never text or null.
 pub const SOURCE_CALLS: &[&str] = &["hold", "hold_until", "hold_override", "grant", "release", "status_end"];
 
-/// The position of each `#include`d file of `deepquarry.dme` (repo-relative, forward slashes). A file the dme does not include (generated
+/// The position of each `#include`d file of `fluffstation.dme` (repo-relative, forward slashes). A file the dme does not include (generated
 /// output) has no entry and sorts after every included file.
 pub fn dme_include_order(root: &std::path::Path) -> HashMap<String, usize> {
     let mut out = HashMap::new();
-    let Ok(text) = std::fs::read_to_string(root.join("deepquarry.dme")) else { return out };
+    let Ok(text) = std::fs::read_to_string(root.join("fluffstation.dme")) else { return out };
     for line in text.lines() {
         let line = line.trim();
         let Some(rest) = line.strip_prefix("#include") else { continue };
@@ -286,7 +286,7 @@ impl Decls {
             let stored: Vec<Stored> = crate::incr::facts("sem-decls-2", &files, |f| Stored::from(scan_file(f)));
             let default = Stored::default();
             let nonempty: Vec<(&str, &Stored)> = files.iter().zip(stored.iter()).filter(|(_, s)| **s != default).map(|(f, s)| (f.rel.as_str(), s)).collect();
-            // Generated declarations follow `deepquarry.dme` include order, not file path: moving a file leaves the include in its
+            // Generated declarations follow `fluffstation.dme` include order, not file path: moving a file leaves the include in its
             // place, so it must not move the types and procs generated from its markers (typesof() and proc-table order follow them).
             let include_order = dme_include_order(&tree.root);
             let key = crate::incr::mix(&[crate::incr::ctx_key(&nonempty), crate::incr::ctx_key(&include_order.iter().collect::<std::collections::BTreeMap<_, _>>())]);
@@ -332,7 +332,7 @@ impl Decls {
             for (t, v) in found {
                 d.relations.entry(t).or_default().insert(v);
             }
-            if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+            if hostio::var("ANALYZE_TRACE").is_ok() {
                 eprintln!("analyze: Decls built in {:.0?} ({} markers, {} defines)", t_decls.elapsed(), d.markers.len(), d.defines.len());
             }
             d
@@ -898,7 +898,7 @@ mod include_order_tests {
     fn include_order_is_the_dme_line_order_not_the_path_order() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join("deepquarry.dme"),
+            dir.path().join("fluffstation.dme"),
             r#"// comment
 #include "code\zeta\late.dm"
 #include "code\alpha\early.dm"

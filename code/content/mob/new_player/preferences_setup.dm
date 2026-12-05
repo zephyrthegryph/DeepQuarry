@@ -260,7 +260,7 @@
 //   2. After the rebuild, mark "push pending" and after() the actual
 //      send_full_update fan-out. The push runs on a fresh stack one tick later.
 //
-// Multiple rapid pref changes coalesce because the dq_push_pending guard
+// Multiple rapid pref changes coalesce because the push_pending guard
 // skips re-queuing if a push is already on its way.
 
 /datum/preferences/proc/update_preview_icon_lazy()
@@ -269,7 +269,7 @@
 	update_preview_icon(south_only = TRUE)
 	after(src, 0.1 SECONDS, TYPE_PROC_REF(/datum/preferences, update_preview_icon), key = "preferences_preview_full")
 
-/datum/preferences/proc/dq_preference_affects_preview(datum/preference/preference)
+/datum/preferences/proc/preference_affects_preview(datum/preference/preference)
 	if(!preference || preference.savefile_identifier != PREFERENCE_CHARACTER)
 		return FALSE
 	var/static/list/preview_categories = list("appearance" = TRUE, "traits" = TRUE)
@@ -300,56 +300,56 @@
 	updating_preview_icon = TRUE
 	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
 	try
-		dq_render_preview(south_only)
+		render_preview(south_only)
 	catch(var/exception/e)
-		dq_report_caught(e, "update_preview_icon runtimed")
+		report_caught_exception(e, "update_preview_icon runtimed")
 	updating_preview_icon = FALSE
-	set_dq_last_preview_render_ms(TICK_DELTA_TO_MS(TICK_USAGE_REAL - profile_started))
-	dq_schedule_data_push()
+	set_last_preview_render_ms(TICK_DELTA_TO_MS(TICK_USAGE_REAL - profile_started))
+	schedule_data_push()
 
-/datum/preferences/proc/dq_schedule_data_push()
-	if(dq_data_push_pending)
+/datum/preferences/proc/schedule_data_push()
+	if(data_push_pending)
 		return
-	dq_data_push_pending = TRUE
-	after(src, 0, TYPE_PROC_REF(/datum/preferences, dq_flush_data_push), key = "preferences_data_push")
+	data_push_pending = TRUE
+	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_data_push), key = "preferences_data_push")
 
 /// Pushes every open window; new preview frames ride along in each, and are marked sent once all of them had the push.
-/datum/preferences/proc/dq_flush_data_push()
-	dq_data_push_pending = FALSE
+/datum/preferences/proc/flush_data_push()
+	data_push_pending = FALSE
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
-	if(dq_preview_unsent && length(open_tguis))
-		set_dq_preview_unsent(FALSE)
+	if(preview_unsent && length(open_tguis))
+		set_preview_unsent(FALSE)
 
-/datum/preferences/proc/dq_schedule_static_push()
+/datum/preferences/proc/schedule_static_push()
 	// Coalesce editor-catalog invalidations into one update. The next payload
 	// includes only active catalogs whose per-window version is stale.
-	if(dq_preview_pending)
+	if(preview_pending)
 		return
-	dq_preview_pending = TRUE
-	after(src, 0, TYPE_PROC_REF(/datum/preferences, dq_flush_static_push), key = "preferences_static_push")
+	preview_pending = TRUE
+	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_static_push), key = "preferences_static_push")
 
-/datum/preferences/proc/dq_flush_static_push()
-	dq_preview_pending = FALSE
+/datum/preferences/proc/flush_static_push()
+	preview_pending = FALSE
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
 
-/datum/preferences/proc/dq_render_preview(south_only = FALSE)
+/datum/preferences/proc/render_preview(south_only = FALSE)
 	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
 	if(play_mode != "human")
 		// Robot/pAI previews are written synchronously; don't let a pending human render overwrite them.
-		dq_preview_generation++
+		preview_generation++
 	if(play_mode == "robot")
-		dq_update_robot_preview(south_only)
+		update_robot_preview(south_only)
 		return
 	if(play_mode == "pai")
-		dq_update_pai_preview(south_only)
+		update_pai_preview(south_only)
 		return
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(client_ckey)
 	if(!mannequin.dna)
 		rel_set(mannequin, nameof(mannequin.dna), new /datum/dna(null))
 	mannequin.delete_inventory(TRUE)
-	dress_preview_mob(mannequin, dq_active_category == "loadout")
+	dress_preview_mob(mannequin, open_category == "loadout")
 	mannequin.update_transform()
 	var/_animations_toggle = read_preference(/datum/preference/toggle/human/animations_toggle)
 	mannequin.toggle_tail(setting = _animations_toggle)

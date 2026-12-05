@@ -5,7 +5,7 @@ import { observeRuntimeLibrary, stageRuntimeLibrary, verifyObservedRuntimeLibrar
 import { sameSuiteRuntime } from './normal_suite_plan';
 
 function fixture(body: (source: string, slot: string) => void) {
-  const base = 'E:/dq-cache/dmb-native-v2/runtime-library-fixtures';
+  const base = 'E:/fluff-cache/dmb-native-v2/runtime-library-fixtures';
   fs.mkdirSync(base, { recursive: true });
   const root = fs.mkdtempSync(path.join(base, 'case-'));
   const source = path.join(root, 'verdigris.dll');
@@ -16,7 +16,7 @@ function fixture(body: (source: string, slot: string) => void) {
   finally { fs.rmSync(root, { recursive: true }); }
 }
 test('isolated hosted library has exact bytes and is removed independently of pair outputs', () => fixture((source, slot) => {
-  const dmb = path.join(slot, 'deepquarry.dmb');
+  const dmb = path.join(slot, 'fluffstation.dmb');
   fs.writeFileSync(dmb, 'pair');
   const staged = stageRuntimeLibrary(source, slot);
   expect(fs.readFileSync(staged.identity.hosted)).toEqual(fs.readFileSync(source));

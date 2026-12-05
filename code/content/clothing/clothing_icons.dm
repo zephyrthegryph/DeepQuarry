@@ -9,7 +9,7 @@
 /obj/item/clothing/apply_blood(image/standing, mob/living/carbon/human/wearer)
 	if(forensic_data?.has_blooddna() && blood_sprite_state && wearer)
 		var/image/bloodsies	= image(icon = wearer.species.get_blood_mask(wearer), icon_state = blood_sprite_state)
-		bloodsies.color		= dq_get_blood_color(src)
+		bloodsies.color		= get_blood_color(src)
 		return look_composed_image(standing, list(bloodsies))
 	return standing
 
@@ -27,7 +27,7 @@
 	if(forensic_data?.has_blooddna() && blood_sprite_state && wearer)
 		set_blood_sprite_state("[blood_overlay_type]blood")
 		var/image/bloodsies	= image(icon = wearer.species.get_blood_mask(wearer), icon_state = blood_sprite_state)
-		bloodsies.color		= dq_get_blood_color(src)
+		bloodsies.color		= get_blood_color(src)
 		return look_composed_image(standing, list(bloodsies))
 	return standing
 
@@ -35,6 +35,6 @@
 /obj/item/clothing/shoes/apply_blood(image/standing, mob/living/carbon/human/wearer)
 	if(forensic_data?.has_blooddna() && blood_sprite_state && wearer)
 		var/image/bloodsies	= image(icon = wearer.looks.digitigrade ? 'icons/mob/human_races/masks/blood_digitigrade.dmi' : wearer.species.get_blood_mask(wearer), icon_state = blood_sprite_state)
-		bloodsies.color		= dq_get_blood_color(src)
+		bloodsies.color		= get_blood_color(src)
 		return look_composed_image(standing, list(bloodsies))
 	return standing

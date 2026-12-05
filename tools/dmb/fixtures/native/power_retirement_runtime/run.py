@@ -53,8 +53,8 @@ def observations(file):
     markers = []
     errors = Counter()
     for line in text.splitlines():
-        if "DQ_RETIRE " in line:
-            markers.append(line[line.index("DQ_RETIRE "):])
+        if "PROBE_RETIRE " in line:
+            markers.append(line[line.index("PROBE_RETIRE "):])
         match = re.search(r"Runtime in (.+?\.dm),(\d+): (.*)", line)
         if match:
             source, number, message = match.groups()
@@ -66,7 +66,7 @@ def observations(file):
                 # in ... wrapper. Preserve message/count; source is explicitly
                 # unavailable here rather than inferred from the next stack.
                 errors[("<standalone source unavailable>", 0, direct.group(1))] += 1
-    if not markers or markers[-1] != "DQ_RETIRE finished":
+    if not markers or markers[-1] != "PROBE_RETIRE finished":
         raise ValueError("runtime did not complete the fixture")
     return {"markers": markers, "runtimes": [
         {"source": source, "line": number, "message": message, "count": count}
@@ -121,7 +121,7 @@ def main(*, fixture_directory=None, observation_reader=None,
     for name in ("native", "template", "dm", "dd"):
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-sha256", required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("E:/dq-cache/dmb-power-retirement"))
+    parser.add_argument("--output-root", type=Path, default=Path("E:/fluff-cache/dmb-power-retirement"))
     args = parser.parse_args()
     if os.name != "nt":
         raise ValueError("this pinned Windows BYOND fixture requires Windows")

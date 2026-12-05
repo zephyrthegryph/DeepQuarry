@@ -1,6 +1,6 @@
 /// A real windoor's declared emag opens through its actual delayed animation and leaves the mechanism disabled, while unpowered/open refusals spend no card uses.
 /datum/unit_test/engine/interim_windoor_emag_disabled_open
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/engine/interim_windoor_emag_disabled_open/run_gate()
 	var/turf/T = test_floor()
@@ -10,14 +10,14 @@
 	card.set_uses(3)
 	TEST_ASSERT(user.put_in_active_hand(card), "the actual windoor actor holds a real charged emag")
 	TEST_ASSERT_NOTNULL(SSticker, "the actual windoor animation has the real round service required by open")
-	dq_machine_clear(door)
+	machine_clear(door)
 	door.set_grid_power(FALSE)
 	var/timers_before = time_scheduler().timer_count(door)
 	rc_click(user, door, card, I_HELP, FALSE)
 	TEST_ASSERT_EQUAL(card.uses, 3, "the actual unpowered windoor refuses without spending a card use")
 	TEST_ASSERT(door.density && !door.operating, "actual unpowered refusal preserves the closed idle windoor")
 	TEST_ASSERT_EQUAL(time_scheduler().timer_count(door), timers_before, "actual unpowered refusal schedules no animation")
-	dq_machine_clear(door)
+	machine_clear(door)
 	rc_click(user, door, card, I_HELP, FALSE)
 	TEST_ASSERT_EQUAL(card.uses, 2, "actual accepted windoor emag spends exactly one card use")
 	TEST_ASSERT_EQUAL(door.operating, 0, "actual accepted native emag waits before disabling its mechanism")

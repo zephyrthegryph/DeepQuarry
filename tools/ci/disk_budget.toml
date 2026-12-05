@@ -1,14 +1,14 @@
-# Disk budget for everything the tooling keeps outside git (AGENTS.md section 4, "Disk hygiene"). Enforced by tools/dq_disk_budget.sh;
-# tools/ci/test_disk_budget.sh proves it. Disk use is bounded by construction: every directory under the cache root (E:/dq-cache) and
+# Disk budget for everything the tooling keeps outside git (AGENTS.md section 4, "Disk hygiene"). Enforced by tools/disk_budget.sh;
+# tools/ci/test_disk_budget.sh proves it. Disk use is bounded by construction: every directory under the cache root (E:/fluff-cache) and
 # every per-worktree growth directory is listed here with a size cap and an age cap, and the cache as a whole has a total cap.
 #
 # Anything directly under the cache root that is NOT a `[cache.<name>]` table below is unknown: the script reports it, and removes it once
 # idle only when it is clearly a cache (*.log, *.stamp, dmb-*, dmt-*, ...); train, lane-pool, slots, dmb-bin, flakes.tsv are never removed. Add a table here before creating a new directory there.
 #
 # Format (a TOML subset, one `key = value` per line, parsed by the script):
-#   [settings]                       whole-cache numbers (each env override wins: DQ_CACHE_BUDGET_GB, DQ_DISK_FLOOR_GB)
-#   [cache.<name>]                   a child of the cache root (default E:/dq-cache; DQ_CACHE_ROOT)
-#   [worktree.<name>]                a growth path inside every worktree under E:/projects/dq-wt (DQ_WT_ROOT)
+#   [settings]                       whole-cache numbers (each env override wins: CACHE_BUDGET_GB, DISK_FLOOR_GB)
+#   [cache.<name>]                   a child of the cache root (default E:/fluff-cache; TOOLS_CACHE_ROOT)
+#   [worktree.<name>]                a growth path inside every worktree under E:/projects/dq-wt (WORKTREE_ROOT)
 # Keys of a table:
 #   policy        children-lru  the unit is each immediate child (a directory or file); evict the least recently modified whole unit
 #                 files-lru     the unit is each file (to `depth` levels, only names matching `glob`); evict the least recently modified file.
@@ -54,7 +54,7 @@ index_ttl_min = 30
 permanent_worktrees = merge-base health test-server
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-# E:/dq-cache: one table per directory the tools create. Caps below add up to more than total_gb on purpose: the total cap evicts the
+# E:/fluff-cache: one table per directory the tools create. Caps below add up to more than total_gb on purpose: the total cap evicts the
 # least recently used unit across all of them when the sum is over.
 # ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -179,7 +179,7 @@ age_days = 7
 
 [cache.verdigris]
 squeeze = no
-# Built verdigris.dll / libverdigris.so by content key (DQ_VERDIGRIS_CACHE).
+# Built verdigris.dll / libverdigris.so by content key (VERDIGRIS_CACHE).
 policy = children-lru
 cap_gb = 2
 keep = 4
@@ -187,7 +187,7 @@ age_days = 30
 
 [cache.vg-bindings]
 squeeze = no
-# Generated verdigris bindings by check key (tools/build/build.ts VerdigrisBindingsCheckTarget, DQ_VG_BINDINGS_CACHE): a few KB each.
+# Generated verdigris bindings by check key (tools/build/build.ts VerdigrisBindingsCheckTarget, VG_BINDINGS_CACHE): a few KB each.
 policy = children-lru
 cap_gb = 1
 keep = 20
@@ -253,7 +253,7 @@ depth = 1
 cap_mb = 64
 keep = 400
 
-[cache.dqp-cache]
+[cache.pprobe-cache]
 # Owner unknown to this repo's tools: whole children only, until an owner that tolerates a missing file is documented.
 policy = children-lru
 cap_gb = 2
@@ -277,15 +277,15 @@ policy = state
 policy = state
 
 [cache.test-server-self]
-# tools/dq_test_server.sh: origin/master's copy of the script, run when the main checkout's own copy differs (one file, rewritten each start).
+# tools/fixture_test_server.sh: origin/master's copy of the script, run when the main checkout's own copy differs (one file, rewritten each start).
 policy = files-lru
-glob = dq_test_server.sh*
+glob = fixture_test_server.sh*
 depth = 1
 cap_mb = 1
 age_days = 30
 
 [cache.health]
-# tools/dq_post_push_check.sh: the verdict, its history and one log per checked commit.
+# tools/post_push_check.sh: the verdict, its history and one log per checked commit.
 policy = state
 
 [cache.ports]
@@ -321,7 +321,7 @@ keep = 1
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # Per-worktree growth: what a lane, the train or the merge worktree leaves under its own checkout. Applied to every worktree under
-# E:/projects/dq-wt (the main checkout and DQ_DISK_EXCLUDE_WT names are skipped). Each table caps one path PER WORKTREE.
+# E:/projects/dq-wt (the main checkout and DISK_EXCLUDE_WT names are skipped). Each table caps one path PER WORKTREE.
 # ---------------------------------------------------------------------------------------------------------------------------------
 
 [worktree.test-runs]
@@ -449,11 +449,11 @@ cap_mb = 100
 age_days = 3
 
 [worktree.test-world-logs]
-# Test-world output and copies in the checkout root: deepquarry.test.run<N>.p<pid>.log (1.4 GB in merge-base), run copies, lock files.
+# Test-world output and copies in the checkout root: fluffstation.test.run<N>.p<pid>.log (1.4 GB in merge-base), run copies, lock files.
 path = .
 policy = files-lru
 depth = 1
-glob = deepquarry*.run*.log|deepquarry*.run*.rsc|deepquarry*.run*.dmb|deepquarry*.run*.lk|deepquarry*.run*.dyn.*|*.stackdump|look-types.*.txt
+glob = fluffstation*.run*.log|fluffstation*.run*.rsc|fluffstation*.run*.dmb|fluffstation*.run*.lk|fluffstation*.run*.dyn.*|*.stackdump|look-types.*.txt
 cap_mb = 200
 age_days = 1
 

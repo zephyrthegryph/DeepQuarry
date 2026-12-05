@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 90
     env:
       # The native compiler builds inside the workspace so the cache below holds it.
-      DQ_DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
+      DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
     steps:
       - uses: actions/checkout@v6.0.2
       - name: Restore analyze build cache (every DM build runs `analyze gen` first)
@@ -95,7 +95,7 @@ jobs:
           if [ -n "${{ inputs.scenarios }}" ]; then
             args="$args --scenario=${{ inputs.scenarios }}"
           fi
-          DQ_COMPILER=native tools/build/build.sh --ci bench $args --label=ci-${{ github.run_number }}
+          DM_COMPILER=native tools/build/build.sh --ci bench $args --label=ci-${{ github.run_number }}
       - name: Compare with master
         if: always() && steps.bench.outcome != 'skipped'
         run: |

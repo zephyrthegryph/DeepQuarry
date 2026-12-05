@@ -7,7 +7,7 @@
 //! Quirks kept from the Python: the "base definitions this lint protects" set holds the `/proc/`
 //! spelling (`/atom/proc/atom_break`) but the comparison key is built as `owner/proc` WITHOUT the
 //! `proc/` segment (`/atom/atom_break`), so the base definitions are never skipped; an override
-//! with an empty body counts as "only sets flags" (`all([])`); `modular_chomp/` is still scanned
+//! with an empty body counts as "only sets flags" (`all([])`); `modular_fluff/` is still scanned
 //! when it exists (the Python's SCAN_DIRS).
 
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
@@ -21,8 +21,8 @@ static META: Meta = Meta {
     group: "",
     label: "breakpoint",
     legacy: "tools/ci/breakpoint_lint.py",
-    // os.walk over SCAN_DIRS = ["code", "modular_chomp"]: dot-files included.
-    select: Select { roots: &[("code", "dm"), ("modular_chomp", "dm")], hidden: true },
+    // os.walk over SCAN_DIRS = ["code", "modular_fluff"]: dot-files included.
+    select: Select { roots: &[("code", "dm"), ("modular_fluff", "dm")], hidden: true },
     scan: ScanKind::File,
     policy: Policy::Hard,
     rules: &[

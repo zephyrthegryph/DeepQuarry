@@ -18,17 +18,17 @@ Completed 2026-09-30 using the same frozen game source, identical runtime overla
 
 Both DMBs expose exactly the same 1,113 `/datum/unit_test` subtypes. Frozen `RunUnitTest` intentionally omits 19 types under `/datum/unit_test/focus_only` and five abstract types:
 
-- `/datum/unit_test/dq_constraint_parity`
-- `/datum/unit_test/dq_damage_packet`
-- `/datum/unit_test/dq_explosion_batch`
-- `/datum/unit_test/dq_integrity_pool`
-- `/datum/unit_test/dq_interaction_domain_snapshot`
+- `/datum/unit_test/constraint_parity`
+- `/datum/unit_test/damage_packet`
+- `/datum/unit_test/explosion_batch`
+- `/datum/unit_test/integrity_pool`
+- `/datum/unit_test/interaction_domain_snapshot`
 
 The other 1,089 types all have fresh final JSON entries in each run. There are no unrun eligible tests, no conflicting duplicate results, no focused test selection, and no tier filter in this frozen runner.
 
 ## Rust-only failure
 
-`/datum/unit_test/dq_damage_flavour_bands`: expected damage band 2 at 0.45 integrity, received 3 (`code/tests/unit_tests/dq_breakpoint_tests.dm:143`). BYOND passes. This is an assertion divergence requiring investigation; the full-suite result alone does not determine whether it is compiler semantics or accumulated game state.
+`/datum/unit_test/damage_flavour_bands`: expected damage band 2 at 0.45 integrity, received 3 (`code/tests/unit_tests/breakpoint_tests.dm:143`). BYOND passes. This is an assertion divergence requiring investigation; the full-suite result alone does not determine whether it is compiler semantics or accumulated game state.
 
 A separate focused rerun of this test using the same two DMBs passes with both compilers: BYOND run `a6272e8b992d4d1bad22df675b916492`, Rust run `046a1f3f31cc40798ab0bee0733fbec4`. The focused test records 46 runtime errors with BYOND output and 10 with Rust output, so neither focused pass is runtime-clean. The full-suite divergence remains real but is not independently reproduced in isolation; accumulated state, test order, and timing need investigation. These focused runs do not replace or alter the full-suite totals above.
 
@@ -36,29 +36,29 @@ A separate focused rerun of this test using the same two DMBs passes with both c
 
 All thirteen BYOND-only failure messages contain game runtime errors. Their assertion/result difference is real, but fewer failed statuses do not by themselves prove the Rust output is more correct: runtime timing, suppression, and which active test owns background errors can differ.
 
-- `/datum/unit_test/dq_constraint_declarations_compile`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_covert_market_agent_integration`: Runtime in code/game/atoms_movable.dm,119: /mob/living/carbon/human still holds contents/latent entries entering Destroy() -- the destroy transaction's contents phase should have released them.
-- `/datum/unit_test/dq_destroy_transaction_phase_timing_recorded`: Runtime in code/tests/unit_tests/dq_destroy_transaction_tests.dm,399: list index out of bounds.
-- `/datum/unit_test/dq_expanded_department_outcomes`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_idle_turret_wakes_for_nearby_mob`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_lifecycle_sandbox`: Runtime in code/tests/unit_tests/dq_lifecycle_tests.dm,91: Cannot read null._active_timers.
-- `/datum/unit_test/dq_power_idle_apc_and_smes_sleep`: Runtime in code/modules/power/power_bridge.dm,151: list index out of bounds.
-- `/datum/unit_test/dq_radiation_insulated_movable_blocks`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_real_canister_release_spreads_via_master_loop`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_rule_thresholds`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_rust_adjacency_matches_pairwise_rule`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
-- `/datum/unit_test/dq_state_latent_round_trip`: Runtime in code/datums/state/serializer.dm,41: Cannot read null.type.
+- `/datum/unit_test/constraint_declarations_compile`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/covert_market_agent_integration`: Runtime in code/game/atoms_movable.dm,119: /mob/living/carbon/human still holds contents/latent entries entering Destroy() -- the destroy transaction's contents phase should have released them.
+- `/datum/unit_test/destroy_transaction_phase_timing_recorded`: Runtime in code/tests/unit_tests/destroy_transaction_tests.dm,399: list index out of bounds.
+- `/datum/unit_test/expanded_department_outcomes`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/idle_turret_wakes_for_nearby_mob`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/lifecycle_sandbox`: Runtime in code/tests/unit_tests/lifecycle_unit_tests.dm,91: Cannot read null._active_timers.
+- `/datum/unit_test/power_idle_apc_and_smes_sleep`: Runtime in code/modules/power/power_bridge.dm,151: list index out of bounds.
+- `/datum/unit_test/radiation_insulated_movable_blocks`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/real_canister_release_spreads_via_master_loop`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/rule_thresholds`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/rust_adjacency_matches_pairwise_rule`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
+- `/datum/unit_test/state_latent_round_trip`: Runtime in code/datums/state/serializer.dm,41: Cannot read null.type.
 - `/datum/unit_test/nuke_cinematic`: Runtime in code/modules/power/power_bridge.dm,154: list index out of bounds.
 
 ## Shared failures
 
 Of the 34 Rust failures, 33 also fail with BYOND. Fifteen shared failures have byte-for-byte identical complete messages; another thirteen match after removing timestamps. Five have additional or different failure details:
 
-- `/datum/unit_test/dq_constraint_parity/storage`
-- `/datum/unit_test/dq_interaction_domain_snapshot/i7_bulk`
-- `/datum/unit_test/dq_latent_closet_types`
-- `/datum/unit_test/dq_latent_destroy_parity`
-- `/datum/unit_test/dq_power_apc_cycle`
+- `/datum/unit_test/constraint_parity/storage`
+- `/datum/unit_test/interaction_domain_snapshot/i7_bulk`
+- `/datum/unit_test/latent_closet_types`
+- `/datum/unit_test/latent_destroy_parity`
+- `/datum/unit_test/power_apc_cycle`
 
 The storage sweep reports 56 mismatching cells of 559,101 with BYOND versus 55 of 559,922 with Rust. The other four differences involve extra/different runtime messages or the APC runtime-versus-assertion failure. Exact messages for every test are preserved in [the comparison CSV](results/full-suite-comparison-2026-09-30.csv).
 

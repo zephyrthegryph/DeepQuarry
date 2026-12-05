@@ -62,8 +62,8 @@
 		return
 	var/savefile/F = client.get_server_news()
 	if(F)
-		//client.prefs.lastnews = md5(F["body"]) //Chomp REMOVE
-		//SScharacter_setup.queue_preferences_save(client.prefs) //Chomp REMOVE
+		//client.prefs.lastnews = md5(F["body"]) //Fluff REMOVE
+		//SScharacter_setup.queue_preferences_save(client.prefs) //Fluff REMOVE
 		// start - handle reads correctly
 		var/title
 		F["title"] >> title
@@ -80,7 +80,7 @@
 		dat += span_normal(span_italics("Last written by [F["author"]], on [F["timestamp"]]."))
 		dat += "</center></body></html>"
 		// structured TGUI AdminReport.
-		dq_admin_report_html(src, "Server News", dat)
+		admin_report_html(src, "Server News", dat)
 
 /mob/proc/time_till_respawn()
 	if(!ckey)

@@ -10,10 +10,10 @@ mod common;
 
 use std::path::PathBuf;
 
-use dq_analyze::run::{Engine, Options};
-use dq_analyze::sem::decls::Decls;
-use dq_analyze::sem::oracle::{entries, evaluate, generated_entries, SpikeConfig};
-use dq_analyze::sem::reads::{Annotations, ReadsEngine};
+use analyze_core::run::{Engine, Options};
+use analyze_core::sem::decls::Decls;
+use analyze_core::sem::oracle::{entries, evaluate, generated_entries, SpikeConfig};
+use analyze_core::sem::reads::{Annotations, ReadsEngine};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
@@ -27,11 +27,11 @@ fn generated_reads_contain_every_hand_written_read_on_the_pinned_handlers() {
     assert_eq!(cfg.handlers.len(), 6, "the spike pins 6 handlers");
 
     let opts = Options { root: root.clone(), lints: vec!["sem/keys".to_string()], no_cache: true, raw: true, ..Default::default() };
-    let engine = Engine::new(dq_analyze::run::registry(), opts).expect("engine");
-    let sem = dq_analyze::sem::sem_for(&engine.tree).expect("the real tree parses");
+    let engine = Engine::new(analyze_core::run::registry(), opts).expect("engine");
+    let sem = analyze_core::sem::sem_for(&engine.tree).expect("the real tree parses");
     let decls = Decls::get(&engine.tree);
     let ann = Annotations::get(&sem, &decls);
-    let eng = ReadsEngine::new(&sem, &decls, &ann).with_opaque(dq_analyze::sem::handlers::OPAQUE_DIRS);
+    let eng = ReadsEngine::new(&sem, &decls, &ann).with_opaque(analyze_core::sem::handlers::OPAQUE_DIRS);
 
     let mut all = entries(&sem);
     all.extend(generated_entries(&root));

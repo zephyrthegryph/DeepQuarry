@@ -124,7 +124,7 @@ CAPABILITIES(/datum/affliction_trigger)
 //
 // Authored once per "kind of injury": blunt to torso, sharp to limb,
 // burn to head, etc. /obj/item/organ/external/createwound() flows
-// through dq_dispatch_damage_event() which walks every matching
+// through dispatch_damage_event() which walks every matching
 // damage_event cause and rolls its outcomes.
 
 /datum/affliction_trigger/injury
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	for(var/region in body_regions)
 		if(region == organ_tag)
 			return TRUE
-		if(region == "limb" && _dq_is_limb_tag(organ_tag))
+		if(region == "limb" && _is_limb_tag(organ_tag))
 			return TRUE
 	return FALSE
 
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/metric
 	category = "Environmental"
 	/// What to read each tick. Implemented in
-	/// /mob/living/carbon/human/proc/dq_get_metric().
+	/// /mob/living/carbon/human/proc/get_metric().
 	///   "radiation"        — acute rad value
 	///   "accumulated_rads" — chronic accumulated dose
 	///   "radiation_load"   — the live dose, or half the accumulated dose when that is higher

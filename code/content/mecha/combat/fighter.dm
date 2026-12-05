@@ -28,7 +28,7 @@
 	wreckage = /obj/effect/decal/mecha_wreckage/gunpod
 
 	stomp_sound = 'sound/mecha/fighter/engine_mid_fighter_move.ogg'
-	stomp_sound_2 = 'sound/mecha/fighter/engine_mid_fighter_move.ogg' // Fix for additional move sound on Chomp mecha.
+	stomp_sound_2 = 'sound/mecha/fighter/engine_mid_fighter_move.ogg' // Fix for additional move sound on Fluff mecha.
 	swivel_sound = SFX_MECHA_FIGHTER_ENGINE_MID_BOOST_01
 
 	bound_height = 64

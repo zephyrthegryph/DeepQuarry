@@ -145,7 +145,7 @@
 					clothing_slots += list(H.get_equipped_item(SLOT_ID_POCKET_L), H.get_equipped_item(SLOT_ID_POCKET_R))
 
 				for(var/obj/item/clothing/C in clothing_slots)
-					if(C.forensic_data?.has_blooddna() && dq_get_blood_color(C) && dq_get_blood_color(C) != SYNTH_BLOOD_COLOUR)
+					if(C.forensic_data?.has_blooddna() && get_blood_color(C) && get_blood_color(C) != SYNTH_BLOOD_COLOUR)
 						human_blood_fear_amount += 1
 
 				// This is divided, since humans can wear so many items at once.
@@ -155,7 +155,7 @@
 		// Bloody objects are also bad.
 		if(istype(thing, /obj))
 			var/obj/O = thing
-			if(O.forensic_data?.has_blooddna() && dq_get_blood_color(O) && dq_get_blood_color(O) != SYNTH_BLOOD_COLOUR)
+			if(O.forensic_data?.has_blooddna() && get_blood_color(O) && get_blood_color(O) != SYNTH_BLOOD_COLOUR)
 				fear_amount++
 
 	return fear_amount

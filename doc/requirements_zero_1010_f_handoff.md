@@ -12,7 +12,7 @@ Client-dependent positive paths (spirit-board preferences/ban and keyed Christma
 
 Old companions reported existing fixture leaks: candle dview/test_prompts, latex balloon act_last_reply, NIF action act_last_reply; scoped capture initializes legal/illegal NIFsoft caches. These are not claimed fixed and will be included in the hygiene audit.
 
-Final lane-ready results and any diagnosed master pin causes will be appended after verification. Required test list includes `dq_requirement_protocol_pin` and `dq_conversion_pin`, the scoped sixth pin, all new boundary cases and relevant existing behavior companions. No full suite.
+Final lane-ready results and any diagnosed master pin causes will be appended after verification. Required test list includes `requirement_protocol_pin` and `conversion_pin`, the scoped sixth pin, all new boundary cases and relevant existing behavior companions. No full suite.
 
 ## Final landing evidence
 

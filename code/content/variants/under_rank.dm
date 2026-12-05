@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/rank: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_under_rank, list(
+GLOBAL_LIST_INIT(variants_under_rank, list(
 	"bodyguard_skirt" = list("name" = "bodyguard's skirt", "desc" = "it has a tag denoting it's made by Total Gear & Co.", "icon_state" = "neo_blueshield_skirt", "rolled_sleeves" = -1, "rolled_down" = -1),
 	"bodyguard_suit" = list("name" = "bodyguard's suit", "desc" = "it has a tag denoting it's made by Total Gear & Co.", "icon_state" = "neo_blueshield", "rolled_sleeves" = -1, "rolled_down" = -1),
 	"bodyguard_turtleneck" = list("name" = "bodyguard's turtleneck", "desc" = "it has a tag denoting it's made by Total Gear & Co.", "icon_state" = "neo_blueshield_turtle", "rolled_sleeves" = -1, "rolled_down" = -1),

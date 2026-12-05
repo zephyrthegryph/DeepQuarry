@@ -182,7 +182,7 @@ TYPE_TABLE(/datum/decl/mob_organ_names/hivebotsiege, mob_organ_hit_zones, list("
 	value = CATALOGUER_REWARD_HARD
 
 
-// === merged from hivebot_chomp.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
+// === merged from hivebot_fluff.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
 /mob/living/simple_mob/mechanical/hivebot/ranged_damage/laser
 	name = "laser hivebot"
 	desc = "A robot with a photonic weapon integrated into itself."

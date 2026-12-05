@@ -22,7 +22,7 @@ CAPABILITIES(/datum/escape_menu)
 
 /**
  * The menu's buttons, in order: id -> row. A row's "command" is a verb command the client runs (as the stat panel's Menu page runs it, so
- * the verb sees its own usr). Every button closes the menu so the window it opens is in front. dq_escape_menu_targets_exist holds every
+ * the verb sees its own usr). Every button closes the menu so the window it opens is in front. escape_menu_targets_exist holds every
  * target to a verb that exists.
  */
 GLOBAL_LIST_INIT(escape_menu_targets, list(

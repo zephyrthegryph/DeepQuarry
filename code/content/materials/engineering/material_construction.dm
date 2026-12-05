@@ -39,7 +39,7 @@
 	/// Total material units in this object; the template splits it between roles.
 	var/material_total = 0 // ALLOW(base_vars): the type default beside material_template, set in the same type bodies and read with initial() by designs and recipes
 	/// Material of the single-role bulk template (MATERIAL_BULK).
-	var/material_bulk_material // ALLOW(base_vars): set by MATERIAL_BULK() in the same type bodies as material_template and read with initial() by dq_type_material_totals()
+	var/material_bulk_material // ALLOW(base_vars): set by MATERIAL_BULK() in the same type bodies as material_template and read with initial() by type_material_totals()
 	// The roles that differ from the template default are this object's /datum/material_build overrides
 	// (material_state.dm): interned and shared, written through set_construction_material() only.
 
@@ -312,7 +312,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 
 /// A type's material totals (material id -> units) from its declared blueprint,
 /// read without an instance. Null if the type has no composition.
-/proc/dq_type_material_totals(path)
+/proc/type_material_totals(path)
 	RETURN_TYPE(/list)
 	var/obj/declared = path
 	var/template_path = initial(declared.material_template)
@@ -321,7 +321,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 	var/datum/material_template/template
 	var/total
 	if(template_path == /datum/material_template/mix)
-		var/datum/material_template/mix/mix = dq_type_material_mix(path)
+		var/datum/material_template/mix/mix = type_material_mix(path)
 		template = mix
 		total = mix?.total
 	else

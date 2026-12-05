@@ -29,4 +29,4 @@
 		var/mob/living/carbon/human/H = owner
 		var/obj/item/organ/external/head = H.get_organ(BP_HEAD)
 		if(head)
-			. *= dq_damage_scale(head.get_burn(), 10, 50, 0.7, 2.4)
+			. *= damage_scale(head.get_burn(), 10, 50, 0.7, 2.4)

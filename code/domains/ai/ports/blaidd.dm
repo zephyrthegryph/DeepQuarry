@@ -48,7 +48,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 
 /// TRUE if `watcher` is facing `subject` (the blaidd is inside the half-plane
 /// the watcher is looking toward). Reproduces the legacy check_witness() dir test.
-/proc/dq_blaidd_is_watched_by(mob/living/subject, mob/living/watcher)
+/proc/blaidd_is_watched_by(mob/living/subject, mob/living/watcher)
 	if(!subject || !watcher)
 		return FALSE
 	switch(watcher.dir)
@@ -61,7 +61,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 /// Returns a live, conscious hostile within 9 tiles who is currently watching
 /// the blaidd AND hasn't attacked it (legacy: !check_attacker && !stat). If the
 /// prey is incapacitated, the blaidd ignores the stare and keeps hunting.
-/proc/dq_blaidd_active_watcher(datum/ai_brain/brain)
+/proc/blaidd_active_watcher(datum/ai_brain/brain)
 	if(!brain)
 		return null
 	var/mob/living/owner = brain.get_owner()
@@ -74,7 +74,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 			continue  // they hit us first; no longer shy of them
 		if(get_dist(owner, L) > 9)
 			continue
-		if(dq_blaidd_is_watched_by(owner, L))
+		if(blaidd_is_watched_by(owner, L))
 			return L
 	return null
 
@@ -86,8 +86,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/blaidd_freeze_watched
 	name = "freeze (watched)"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	no_threat_required = FALSE
 
 /datum/ai_behavior/blaidd_freeze_watched/applicable_to(mob/living/owner)
@@ -100,18 +100,18 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	// If already adjacent we should be attacking, not freezing — let melee win.
 	if(brain.primary_target() && owner.Adjacent(brain.primary_target()))
 		return null
-	var/mob/living/watcher = dq_blaidd_active_watcher(brain)
+	var/mob/living/watcher = blaidd_active_watcher(brain)
 	if(!watcher)
 		return null
 	// Beats approach_threat (10) but loses to a melee attack opportunity.
-	return DQAI_RESULT(35, watcher)
+	return AI_RESULT(35, watcher)
 
 /datum/ai_behavior/blaidd_freeze_watched/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(owner && target)
 		owner.face_atom(target)
 	// Hold still. Do nothing else — re-evaluated each tick.
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Flee when watched — once a stare has persisted ~0.5s, break off and run.
@@ -120,8 +120,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/blaidd_flee_watched
 	name = "flee (watched)"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
 	/// How long an unbroken stare must persist before the blaidd bolts.
 	var/stare_grace = 0.5 SECONDS
 	/// How far it tries to put between itself and the watcher.
@@ -139,7 +139,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	if(brain.primary_target() && B.Adjacent(brain.primary_target()))
 		B.blaidd_watched_since = 0
 		return null
-	var/mob/living/watcher = dq_blaidd_active_watcher(brain)
+	var/mob/living/watcher = blaidd_active_watcher(brain)
 	if(!watcher)
 		B.blaidd_watched_since = 0
 		return null
@@ -149,27 +149,27 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 		return null
 	if(ELAPSED(B, blaidd_watched_since, CLOCK_WORLD) < stare_grace)
 		return null
-	return DQAI_RESULT(90, watcher)
+	return AI_RESULT(90, watcher)
 
 /datum/ai_behavior/blaidd_flee_watched/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	brain.act_step_away(target, flee_distance)
 	owner.face_atom(target)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /datum/ai_behavior/blaidd_flee_watched/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/blaidd/B = brain.holder
 	if(!istype(B) || !target)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Stop fleeing once we've broken line-of-stare or opened up distance.
-	if(get_dist(B, target) >= flee_distance || !dq_blaidd_active_watcher(brain))
+	if(get_dist(B, target) >= flee_distance || !blaidd_active_watcher(brain))
 		B.blaidd_watched_since = 0
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	brain.act_step_away(target, brain.vision_range)
 	B.face_atom(target)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 // ---------------------------------------------------------------------------
 // Active camouflage — cloak while stalking at range, uncloak adjacent.
@@ -180,8 +180,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 
 /datum/ai_behavior/blaidd_stealth
 	name = "active camouflage"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 
 /datum/ai_behavior/blaidd_stealth/applicable_to(mob/living/owner)
@@ -191,12 +191,12 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	var/mob/living/simple_mob/vore/blaidd/B = brain.holder
 	if(!istype(B) || B.stat == DEAD || B.client)
 		return null
-	return DQAI_RESULT(2, B)
+	return AI_RESULT(2, B)
 
 /datum/ai_behavior/blaidd_stealth/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/blaidd/B = brain.holder
 	if(!istype(B))
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	// No prey in view, or adjacent to prey -> drop the cloak. Otherwise hide.
 	var/mob/threat = brain.primary_target()
 	var/want_cloak = FALSE
@@ -206,4 +206,4 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 		B.set_blaidd_invisibility(1)
 	else if(!want_cloak && B.blaidd_invisibility)
 		B.set_blaidd_invisibility(0)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

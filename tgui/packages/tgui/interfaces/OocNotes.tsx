@@ -1,7 +1,7 @@
 // OOC character notes — structured TGUI. Anyone can view; only the owner can edit.
 
 import { useBackend } from 'tgui/backend';
-import { FormattedText } from 'tgui/dq';
+import { FormattedText } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack } from 'tgui-core/components';
 import { EmptyState } from './common/EmptyState';

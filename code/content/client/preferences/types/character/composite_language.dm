@@ -1,4 +1,4 @@
-// DQ-migrated: language composite prefs.
+// migrated: language composite prefs.
 
 /datum/preference/alternate_languages
 	savefile_key = "language"   // disk-key match for existing savefiles

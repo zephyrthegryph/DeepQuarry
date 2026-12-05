@@ -29,7 +29,7 @@
 
 /// Real final completion must preserve configured parts and prepare exactly one floor windoor.
 /datum/unit_test/interim_windoor_completion
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/secure_case = FALSE
 
 /datum/unit_test/interim_windoor_completion/secure

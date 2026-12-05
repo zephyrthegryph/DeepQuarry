@@ -1279,7 +1279,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 					"}
 
 		// structured TGUI AdminReport.
-		dq_admin_report_html(src, "Chemical Refresher", output)
+		admin_report_html(src, "Chemical Refresher", output)
 		return
 	else
 		if(!length(injection_targets()))

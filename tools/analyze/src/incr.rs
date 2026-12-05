@@ -25,7 +25,7 @@
 //! store (a new process, or a restarted daemon, starts warm): `persist-<hash>.bin` in [`persist_dir`] (the run's cache directory
 //! standalone, `data/analyze-cache`; the daemon names its own with [`set_persist_dir`]). [`flush`] writes the changed slots at the end
 //! of a run. Leases bound them: each root (cache directory) holds a lease on every entry its latest run asked for; past the byte
-//! budget (`DQ_ANALYZE_STORE_BUDGET_MB`, default 768) entries no root holds go first, oldest first, then held ones, oldest first, from
+//! budget (`ANALYZE_STORE_BUDGET_MB`, default 768) entries no root holds go first, oldest first, then held ones, oldest first, from
 //! memory and disk alike. Cache errors are never fatal: a missing or corrupt slot is a miss.
 //!
 //! ALLOW questions asked through `sys::kept_recorded` inside a closure are kept with its result and replayed on a hit, so the
@@ -51,7 +51,7 @@ const ITEM_OVERHEAD: u64 = 48;
 const CLEAN: Hash = 0x5eed_c1ea_0000_0000_0000_0000_0000_0001;
 
 fn budget() -> u64 {
-    dq_hostio::var("DQ_ANALYZE_STORE_BUDGET_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(768) << 20
+    hostio::var("ANALYZE_STORE_BUDGET_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(768) << 20
 }
 
 struct Config {
@@ -707,7 +707,7 @@ impl Default for FoldInputs {
 /// semantic model: a var's declared type, a var's value on each subtype), each encoded as `answer` encodes it. A later run whose inputs
 /// digest the same asks the recorded lookups again through `answer`; the result is held while every answer is the same (a render is a
 /// function of its inputs and the answers it got, so it would ask the same lookups again and render the same). An edit that changes no
-/// input and no answer renders nothing and writes nothing. `DQ_FOLD_VERIFY=1` renders anyway and reports a held result that differs
+/// input and no answer renders nothing and writes nothing. `FOLD_VERIFY=1` renders anyway and reports a held result that differs
 /// from the render (a fold that read something its inputs and lookups do not name), and returns the render.
 pub fn fold<T, Q>(name: &str, inputs: &FoldInputs, answer: impl Fn(&Q) -> Vec<u8> + Sync, render: impl Fn() -> (T, Vec<(Q, Vec<u8>)>)) -> T
 where
@@ -725,7 +725,7 @@ where
     }
     let store = format!("fold-{name}");
     let digest = inputs.digest();
-    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() || trace_on();
+    let trace = hostio::var("ANALYZE_TRACE").is_ok() || trace_on();
     let mut why = "no record";
     let mut held: Option<(T, usize)> = None;
     if let Some(rec) = record_get(&store, digest).and_then(|b| de::<Record<T, Q>>(&b).ok()) {
@@ -747,7 +747,7 @@ where
             if trace {
                 eprintln!("analyze: fold {}: held (inputs {:032x}, {} lookups)", name, digest, asks);
             }
-            if dq_hostio::var("DQ_FOLD_VERIFY").is_ok_and(|v| v == "1") {
+            if hostio::var("FOLD_VERIFY").is_ok_and(|v| v == "1") {
                 let fresh = render().0;
                 if ser(&fresh).ok() != ser(&out).ok() {
                     eprintln!("analyze: fold {}: VERIFY FAILED: the held result differs from a render under the same inputs and answers", name);
@@ -773,9 +773,9 @@ where
     }
 }
 
-/// `DQ_FOLD_OFF=name,...` (or `all`) renders those folds every run, as before folds were kept (for measurement and bisection).
+/// `FOLD_OFF=name,...` (or `all`) renders those folds every run, as before folds were kept (for measurement and bisection).
 fn fold_off(name: &str) -> bool {
-    dq_hostio::var("DQ_FOLD_OFF").is_ok_and(|v| v.split(',').map(str::trim).any(|n| n == name || n == "all"))
+    hostio::var("FOLD_OFF").is_ok_and(|v| v.split(',').map(str::trim).any(|n| n == name || n == "all"))
 }
 
 /// How many records a fold store keeps (one per tree state: the worktrees a daemon serves alternate).
@@ -816,14 +816,14 @@ pub fn fold_renders(name: &str) -> usize {
 
 static VERIFY_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether a `DQ_FOLD_VERIFY` run found a held fold that differs from its render.
+/// Whether a `FOLD_VERIFY` run found a held fold that differs from its render.
 pub fn fold_verify_failed() -> bool {
     VERIFY_FAILED.load(Ordering::SeqCst)
 }
 
 fn trace_on() -> bool {
-    static ON: dq_hostio::EnvCached<bool> = dq_hostio::EnvCached::new();
-    ON.get(|| dq_hostio::var("DQ_ANALYZE_TRACE_INCR").is_ok())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| hostio::var("ANALYZE_TRACE_INCR").is_ok())
 }
 
 /// Served and computed entries per store this run ([`stats`]).

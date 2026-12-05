@@ -2,7 +2,7 @@
 
 # Object model: medical/body review (MED-0)
 
-Reviewer: DQ Medical lane, 2026-09-27. Reviewed `doc/rewrite/archive/object_model.md` as on
+Reviewer: FluffStation Medical lane, 2026-09-27. Reviewed `doc/rewrite/archive/object_model.md` as on
 `rewrite/om-integration`, against the medical code on `rewrite/reconcile` (Life already runs
 on OM pipelines, `code/modules/mob/living/life/life_om.dm`; grants in
 `code/datums/om/contribution.dm`). Verdict: **approved with the change requests below.**
@@ -70,7 +70,7 @@ is lifted.
   closet).
 - **Frozen species in test builds** will fail existing tests that mutate species; fix
   those tests first.
-- **Track ownership.** DQ Medical owns mob Life stages, `/datum/body`, organs, species,
+- **Track ownership.** FluffStation Medical owns mob Life stages, `/datum/body`, organs, species,
   afflictions, treatments, traits/genes grant kinds. The OM lane owns the scheduler,
   contribution store and destroy pipeline. Changes to `life_om.dm` pipeline declarations
   need both.

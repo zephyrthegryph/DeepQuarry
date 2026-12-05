@@ -32,7 +32,7 @@
 	// and spreads fire to the tiles around it that goes on burning after this hotspot is gone. None of that is for a later test to inherit: the air
 	// goes back through the atmos snapshot at teardown, the fire and the floors' heat in the deferred cleanup.
 	for(var/turf/open/near in range(KERNEL_HOTSPOT_TEST_REACH, T))
-		dq_atmos_test_snapshot_air(near)
+		atmos_test_snapshot_air(near)
 	defer_cleanup(null, GLOBAL_PROC_REF(kernel_hotspot_test_cleanup), T)
 	var/datum/gas_mixture/air = T.return_air()
 	air.adjust_gas(/datum/gas/plasma, 20)

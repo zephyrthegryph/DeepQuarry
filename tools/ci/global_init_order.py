@@ -31,7 +31,7 @@ PURE = {"PushVal", "PushInt", "NewList", "NewAssocList", "Format", "EmptyList", 
 # commutes with every other insertion), read from the code they run:
 COMMUTING = {
     "CallGlob /proc/typecacheof": "builds and returns a new typecache list from typesof(); touches no global",
-    "CallGlob /proc/dq_register_material_mix": "GLOB_material_mix_registry[path] = template: one key per declaring type, and the "
+    "CallGlob /proc/register_material_mix": "GLOB_material_mix_registry[path] = template: one key per declaring type, and the "
                                                "template it interns is keyed by the mix's content (material_templates.dm)",
     "New /datum/shared_cache": "/datum/shared_cache/New() sets its own vars and appends itself to shared_cache_registry, which only "
                                "shared_cache_stats() iterates (the rows of the OM profiler panel: their order is the only change)",

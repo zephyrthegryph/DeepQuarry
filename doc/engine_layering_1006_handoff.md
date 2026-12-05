@@ -72,21 +72,21 @@ The checked-in Windows focused wrapper calls `build.bat`; for these runs an igno
 
 ### Focused DM tests run
 
-- `/datum/unit_test/dq_e1/graph_advance_undo_ledger`
-- `/datum/unit_test/dq_engine_layering_actor_restore`
-- `/datum/unit_test/dq_engine_layering_cell_delivery`
-- `/datum/unit_test/dq_engine_layering_graph_protrusion`
-- `/datum/unit_test/dq_engine_layering_movable_input_record`
-- `/datum/unit_test/dq_engine_layering_size_requirement`
-- `/datum/unit_test/dq_engine_layering_unowned_slot_setter`
-- `/datum/unit_test/dq_engine_layering_window_dispatch`
-- `/datum/unit_test/dq_gap/input_tk_is_a_provider_for_what_no_hand_reaches`
-- `/datum/unit_test/dq_lifeform_contents`
-- `/datum/unit_test/dq_lifeform_input`
-- `/datum/unit_test/dq_lifeform_registry`
-- `/datum/unit_test/dq_p1/cell_bay_takes_and_inserts_behind_the_cover`
-- `/datum/unit_test/dq_p2_lib/present_outputs`
-- `/datum/unit_test/dq_system_boundary_scalar_accessors`
+- `/datum/unit_test/e1/graph_advance_undo_ledger`
+- `/datum/unit_test/engine_layering_actor_restore`
+- `/datum/unit_test/engine_layering_cell_delivery`
+- `/datum/unit_test/engine_layering_graph_protrusion`
+- `/datum/unit_test/engine_layering_movable_input_record`
+- `/datum/unit_test/engine_layering_size_requirement`
+- `/datum/unit_test/engine_layering_unowned_slot_setter`
+- `/datum/unit_test/engine_layering_window_dispatch`
+- `/datum/unit_test/gap/input_tk_is_a_provider_for_what_no_hand_reaches`
+- `/datum/unit_test/lifeform_contents`
+- `/datum/unit_test/lifeform_input`
+- `/datum/unit_test/lifeform_registry`
+- `/datum/unit_test/p1/cell_bay_takes_and_inserts_behind_the_cover`
+- `/datum/unit_test/p2_lib/present_outputs`
+- `/datum/unit_test/system_boundary_scalar_accessors`
 
 ### Protected system-boundary rows left for their owners
 

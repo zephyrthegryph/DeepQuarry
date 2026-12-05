@@ -5,7 +5,7 @@
 A conversion keeps behaviour. Where it could not, or where keeping it would have kept a bug, the change is listed here with its reason, and the
 test that pinned the old behaviour was edited in the same commit. (conversion_guide.md section 2.)
 
-> Note: the tests named below as pins (`dq_hit_pin`, `dq_conversion_pin`, `dq_loot_roll_pin`, `dq_loot_search_pin`, `dq_resolver_reader_pin`, the requirement `*_pin` sweeps and the snapshot files they read) were deleted in the ceremony-test cut; the entries stay as the record of why each change was made.
+> Note: the tests named below as pins (`hit_pin`, `conversion_pin`, `loot_roll_pin`, `loot_search_pin`, `resolver_reader_pin`, the requirement `*_pin` sweeps and the snapshot files they read) were deleted in the ceremony-test cut; the entries stay as the record of why each change was made.
 
 **base_vars tooling (lane bv-traits, `doc/rewrite/proposals/base_vars.md`).** `set_trait(holder, kind, field, value)` is the one trait writer;
 the domain setters call it. A runtime-loaded map, `vars_write()` and admin VV route a write of a var that moved into a trait block (or
@@ -22,7 +22,7 @@ wants with `glow_of()`.
 
 ## Chargers (cell charger, recharger, wall recharger)
 
-Pinned by `code/tests/unit_tests/dq_p2_chargers_behaviour.dm` (28 tests, written and green on the legacy code first).
+Pinned by `code/tests/unit_tests/p2_chargers_behaviour.dm` (28 tests, written and green on the legacy code first).
 
 * **Examine adds a line when the machine is unpowered or broken** ("It is unpowered.", "It is broken."): `machine_basics()` brings `powered()` and
   `breakable()` with their look layers and examine lines. A broken charger also draws the library's broken layer where the icon has one.
@@ -45,19 +45,19 @@ Pinned by `code/tests/unit_tests/dq_p2_chargers_behaviour.dm` (28 tests, written
 ## Engine and library pieces the chargers added
 
 * `gesture(G)` alone makes an op answer the intents of that gesture (`op_answers()`): a `item(T), gesture(GESTURE_DRAG)` op is matched by a drag and no
-  longer clashes with the use op on the same item. Test: `dq_p2_engine/pinned_gesture_answers_its_own_intents`.
+  longer clashes with the use op on the same item. Test: `p2_engine/pinned_gesture_answers_its_own_intents`.
 * `anchor(tool =, empty =)` (`code/library/machine/anchor.dm`): op `anchor.toggle`, instant, refused while the named var holds something.
 * `part_replacement()` (`code/library/machine/parts.dm`): op `part_replacement.replace` for a part replacer; phase 4 replaces it with `components(slots)`.
 
 ## Reagent containers: glass (beakers, buckets, kettles, mugs, bottles, vials, paint cans)
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_behaviour.dm` (written and green on the legacy code first; the converted code passes the same tests, only
+Pinned by `code/tests/unit_tests/p2_reagent_behaviour.dm` (written and green on the legacy code first; the converted code passes the same tests, only
 its adapter block changed). Rags are not converted yet: they inherit the label and dip handling and keep their own rules.
 
 * **A hostile click on a person with an open container splashes them again.** It had been unreachable on master since the interaction migration: an item
   that does no harm answered its `attack()` with `ITEM_INTERACT_FAILURE`, and `interaction_hit` read that as "the click was used", so the item's
   `afterattack` never ran on an adjacent mob (sprays, splashes, syringes, droppers). Engine fix in `code/_onclick/item_attack.dm` with a test
-  (`dq_p2_engine/a_harmless_item_reaches_afterattack_on_a_mob`); spray bottles now spray a person next to the sprayer as they did before the migration.
+  (`p2_engine/a_harmless_item_reaches_afterattack_on_a_mob`); spray bottles now spray a person next to the sprayer as they did before the migration.
 * **A splash empties the container.** The old splash over a floor or an object sometimes left a random part of the contents behind (the splash spilled a
   random share on the floor and then failed to move the rest); the commit spends exactly what it reserved.
 * **An empty label clears the label** (the name goes back to the bare name); the old code left the name as "beaker ()".
@@ -76,16 +76,16 @@ its adapter block changed). Rags are not converted yet: they inherit the label a
 ## Engine and library pieces the glass containers added
 
 * `reagent_container()` settings may be var names (`volume = nameof(volume)`), plus `starts_open`, `transfer_default/min/max`, `starts`, `taps`, `rests_on`,
-  `feed`/`feed_wait`, `examine_range`, `settable`, `spray_cooldown`, `shows_contents` (engine_contracts.md, "Reagent containers"). Tests: `dq_lib/reagent_*`.
+  `feed`/`feed_wait`, `examine_range`, `settable`, `spray_cooldown`, `shows_contents` (engine_contracts.md, "Reagent containers"). Tests: `lib/reagent_*`.
 * A legacy entry interaction answers the input its handler did (`op_legacy_fits()`): a held item is no longer offered the empty-hand touches of its target.
-  A turf is reachable as the target of an op (`reach_surface()`). Tests: `dq_p2_engine/legacy_entries_fit_the_input`, `an_op_at_a_turf_is_reached`.
+  A turf is reachable as the target of an op (`reach_surface()`). Tests: `p2_engine/legacy_entries_fit_the_input`, `an_op_at_a_turf_is_reached`.
 * `req_reagents(units, more =)`, `reagent_transfer_amount()`, `atom/legacy_transfer_amount()`; `atom/is_open_container()` follows the capability's lid.
-* `without(CAP_X)` of a bundle drops the capability the bundle brought, and everything that one brought. Test: `dq_p2_engine/without_drops_a_bundles_nested_capability`.
+* `without(CAP_X)` of a bundle drops the capability the bundle brought, and everything that one brought. Test: `p2_engine/without_drops_a_bundles_nested_capability`.
 * The old `cap_reagent_container()` library, its test and the `CAP_LID_OPEN` bit are deleted (nothing used them).
 
 ## Reagent containers: syringes and droppers
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_needle_behaviour.dm` (31 tests, written and green on the legacy code first; only the set-amount adapter
+Pinned by `code/tests/unit_tests/p2_reagent_needle_behaviour.dm` (31 tests, written and green on the legacy code first; only the set-amount adapter
 changed with the conversion).
 
 * **The waits show no progress bar and the first message is the library's.** An injection (two thirds of the syringe's time, a third for yourself), somebody
@@ -105,7 +105,7 @@ changed with the conversion).
 
 ## Reagent containers: pills and patches
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_pill_behaviour.dm` (13 tests, written and green on the legacy code first, and green unchanged after the
+Pinned by `code/tests/unit_tests/p2_reagent_pill_behaviour.dm` (13 tests, written and green on the legacy code first, and green unchanged after the
 conversion).
 
 * **A pill or patch is not wasted on a full container or an empty hand-me-down.** A pill dissolved in a container with no room left used to be used up and
@@ -120,7 +120,7 @@ conversion).
 
 ## Reagent containers: hyposprays and blood packs
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_hypo_behaviour.dm` (the hypospray, autoinjector, vial and blood pack tests green on the legacy code first
+Pinned by `code/tests/unit_tests/p2_reagent_hypo_behaviour.dm` (the hypospray, autoinjector, vial and blood pack tests green on the legacy code first
 and unchanged after the conversion; the vial test was red on master before this step, see below).
 
 * **A vial can be loaded into a vial hypospray again.** The glass container conversion (step 1) made a click with an open vial on the hypospray (an open
@@ -133,7 +133,7 @@ and unchanged after the conversion; the vial test was red on master before this 
 
 ## Reagent containers: cartridges, powder, rolling paper, e-cigarette cartridges
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_misc_behaviour.dm` (11 tests, green on the legacy code first and unchanged after the conversion). The chemical
+Pinned by `code/tests/unit_tests/p2_reagent_misc_behaviour.dm` (11 tests, green on the legacy code first and unchanged after the conversion). The chemical
 canister is not converted: it refills the matching cartridge inside a dispenser machine (a machine-side rule) and is left as it was.
 
 * **A dispenser cartridge's cap is the lid:** "Open or close the lid" in hand or from the menu, "Set transfer amount" (50 to 500), and the label is a menu
@@ -144,14 +144,14 @@ canister is not converted: it refills the matching cartridge inside a dispenser 
 
 ## Reagent containers: the cyborg hypospray and drink synthesizer
 
-Pinned by the `borghypo_*`, `drink_synthesizer_*` tests of `dq_p2_reagent_hypo_behaviour.dm` (green on the legacy code first, unchanged after).
+Pinned by the `borghypo_*`, `drink_synthesizer_*` tests of `p2_reagent_hypo_behaviour.dm` (green on the legacy code first, unchanged after).
 
 * **A click is the same; the window and the recharge are not converted** (`DECLARE_UI`/`UI_ACT`, `periodic_step()` and the old set-amount entry stay: the tgui
   window needs its own wave). The drink synthesizer clicked on a person now refuses silently (it used to fall through to nothing).
 
 ## Reagent containers: drinks
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_drink_behaviour.dm` (cartons, cans, cups, the golden cup; green on the legacy code first, unchanged after).
+Pinned by `code/tests/unit_tests/p2_reagent_drink_behaviour.dm` (cartons, cans, cups, the golden cup; green on the legacy code first, unchanged after).
 Condiments, the cooking containers and solid food (`snacks`) are not converted; bottles keep their own smash, rag and spin rules and their `bottle_self` entry.
 
 * **A glass in combat mode splashes a person or a thing, not an open container** (a hostile click on an open container pours, as for a beaker; the old glass
@@ -162,7 +162,7 @@ Condiments, the cooking containers and solid food (`snacks`) are not converted; 
 * **A cap on a tank the cup is filled from:** a drink fills only from a tank whose top is shut (the old drink filled from any tank).
 ## Reagent containers: the rag
 
-Pinned by `code/tests/unit_tests/dq_p2_reagent_rag_behaviour.dm` (10 tests, green on the legacy code first, unchanged after the conversion).
+Pinned by `code/tests/unit_tests/p2_reagent_rag_behaviour.dm` (10 tests, green on the legacy code first, unchanged after the conversion).
 
 * **Using an empty rag in hand says it is dry** (it used to do nothing); wringing out is still five deciseconds a unit and wipes still take three seconds, now
   as waits of the operation engine.
@@ -171,7 +171,7 @@ Pinned by `code/tests/unit_tests/dq_p2_reagent_rag_behaviour.dm` (10 tests, gree
 
 ## SMES and power terminals (power storage unit, buildable, hybrid, the input terminal)
 
-Pinned by `code/tests/unit_tests/dq_p2_smes_behaviour.dm` (56 tests, written and green on the legacy code first; only its adapters changed).
+Pinned by `code/tests/unit_tests/p2_smes_behaviour.dm` (56 tests, written and green on the legacy code first; only its adapters changed).
 
 * **The unit and its input terminals are linked.** The terminal's `master` relation was declared for an APC only, so the old SMES's attempt to link a
   terminal was refused at every build and at every map load (a stack trace once per type). A terminal now answers `master()` with its unit
@@ -199,7 +199,7 @@ Pinned by `code/tests/unit_tests/dq_p2_smes_behaviour.dm` (56 tests, written and
 
 ## Battery rack (power cell rack PSU)
 
-Pinned by `code/tests/unit_tests/dq_p2_batteryrack_behaviour.dm` (34 tests, written and green on the legacy forms first; mutation-checked: a wrong cell limit, the
+Pinned by `code/tests/unit_tests/p2_batteryrack_behaviour.dm` (34 tests, written and green on the legacy forms first; mutation-checked: a wrong cell limit, the
 least/most charged cell swapped, a wrong input mode, a wrong clamp, no capacity change on eject, no SMES unit conversion, a wrong slot flag, no transfer cap, a wrong
 overlay mark and a dismantle that deletes its cells are each caught by a test). Only the adapter block of the file changed with the conversion.
 
@@ -221,10 +221,10 @@ overlay mark and a dismantle that deletes its cells are each caught by a test). 
 ## Engine pieces the battery rack added
 
 * A subtype's own `interface()` replaces the window it inherits (`present_interface()` answers the most specific declaration; the subtype says
-  `without("ui_open")` so the inherited open op does not clash with its own). Test: `dq_p2_engine/a_subtype_window_replaces_the_inherited_one`.
+  `without("ui_open")` so the inherited open op does not clash with its own). Test: `p2_engine/a_subtype_window_replaces_the_inherited_one`.
 ## Storage items (backpacks, bags, boxes, belts, pill bottles, toolboxes, lockboxes and the kits and cases around them)
 
-Pinned by `code/tests/unit_tests/dq_p2_storage_behaviour.dm` (written and green on the legacy code first; only its adapters changed, and the tests added with the bot assemblies and the looks were checked against the commit before the conversion).
+Pinned by `code/tests/unit_tests/p2_storage_behaviour.dm` (written and green on the legacy code first; only its adapters changed, and the tests added with the bot assemblies and the looks were checked against the commit before the conversion).
 
 * **A crayon the box will not take says the general refusal.** The mime and rainbow crayons are `refuses` of the crayon box now (they are separate types), so they get "won't go in: it doesn't take that" instead of "too sad / too powerful to be contained in this box". The same check on the marker box was dead code (no mime or rainbow marker exists) and is gone.
 * **An ID without the access, on an unlocked lockbox, is refused ("Access denied") and not put in.** The old entry said "Access Denied" and then put the card in. A broken lock, a locked box and an energy blade behave as before (the blade still slices the lock and then goes in, now through `passes()`).
@@ -240,7 +240,7 @@ Pinned by `code/tests/unit_tests/dq_p2_storage_behaviour.dm` (written and green 
 
 ## Tables (tables, benches, racks and the shelves)
 
-Pinned by `code/tests/unit_tests/dq_p2_table_behaviour.dm` (written and green on the legacy code first; mutation-checked on the legacy code: a wrong plating time, a wrong strength, no flipped check on reinforcing, the carpet no longer blocking the wrench, no carpet dropped, a wrong unreinforcing time, a wrong dismantle sheet, a wrong repair amount, a flip that takes tables of any material, a movement check that ignores the side, no carpet in a full break, no brittle multiplier, a slam that does no harm, no one-table-per-tile rule, a frame that takes items, a drag that pushes the wrong sizes, a second carpet, a flip that does not shake climbers off, a look without the reinforcement layer and a description without the reinforcement's name are each caught by a test). Only the adapter block of the file changed with the conversion (the menu and drag adapters, and two tests that wrote the old layer vars now call `set_layers()`).
+Pinned by `code/tests/unit_tests/p2_table_behaviour.dm` (written and green on the legacy code first; mutation-checked on the legacy code: a wrong plating time, a wrong strength, no flipped check on reinforcing, the carpet no longer blocking the wrench, no carpet dropped, a wrong unreinforcing time, a wrong dismantle sheet, a wrong repair amount, a flip that takes tables of any material, a movement check that ignores the side, no carpet in a full break, no brittle multiplier, a slam that does no harm, no one-table-per-tile rule, a frame that takes items, a drag that pushes the wrong sizes, a second carpet, a flip that does not shake climbers off, a look without the reinforcement layer and a description without the reinforcement's name are each caught by a test). Only the adapter block of the file changed with the conversion (the menu and drag adapters, and two tests that wrote the old layer vars now call `set_layers()`).
 
 * **A tool with no job on a table is put on it, like any item.** The old tool handlers answered every tool (a crowbar on an uncarpeted table, a wrench on a reinforced or carpeted one, a screwdriver on a table with no reinforcement, a welder on an undamaged table) by swallowing the click: the tool stayed in the hand and nothing was said. A tool that has no job here is an item, and an item clicked on a table is put on it.
 * **A reinforcing drag may come from either hand.** The old drag handler asked for the stack in the active hand; the drop asks that the stack is carried by the person dragging it (the reach gate still wants them beside the table).
@@ -252,14 +252,14 @@ Pinned by `code/tests/unit_tests/dq_p2_table_behaviour.dm` (written and green on
 
 ## Engine pieces tables added
 
-* **The click's parameters reach the ops it runs** (`op_resolve_click_with_params()`, `code/engine/parts/inputs.dm`): `dq_interaction_click_params(actor)` answers inside an effect, so an item put on a table is aligned to where it was clicked. Test: `dq_p2_engine/a_players_click_carries_its_parameters`.
-* **A player's drag of an item onto something with ops reaches the op that answers a drag** (`/datum/input_adapter/proc/drag`, `code/modules/keybindings/adapters.dm`): until now only a driver-built drag did; the real mouse drag went to the old `MouseDrop_T`. When no op takes it, `MouseDrop_T` runs as before. Tests: `dq_p2_engine/a_players_drag_reaches_an_op`, `a_drag_onto_a_thing_without_ops_is_left_to_it`. (A drag of a mob is the engine-gaps branch's.)
+* **The click's parameters reach the ops it runs** (`op_resolve_click_with_params()`, `code/engine/parts/inputs.dm`): `interaction_click_params(actor)` answers inside an effect, so an item put on a table is aligned to where it was clicked. Test: `p2_engine/a_players_click_carries_its_parameters`.
+* **A player's drag of an item onto something with ops reaches the op that answers a drag** (`/datum/input_adapter/proc/drag`, `code/modules/keybindings/adapters.dm`): until now only a driver-built drag did; the real mouse drag went to the old `MouseDrop_T`. When no op takes it, `MouseDrop_T` runs as before. Tests: `p2_engine/a_players_drag_reaches_an_op`, `a_drag_onto_a_thing_without_ops_is_left_to_it`. (A drag of a mob is the engine-gaps branch's.)
 * `built_material()` is annotated `READS_FROM(E)` like `built()`, so a condition may read it.
 
 
 ## Food containers: condiments and cooking containers
 
-Pinned by `code/tests/unit_tests/dq_p2_food_behaviour.dm` (written and green on the legacy code first; spot-checked on the legacy code with seven mutations at once: five were caught at once (a count not reset when emptied, a renamed small shaker, a wrong amount added to a food, a missing item on the oven dish's list, an emptying that ignores distance); the two that were not (a room check one step off, a carton level rounded to the wrong step) led to the boundary cases now in the tests, which were not re-run against the mutations). Only the adapter block changed with the conversion.
+Pinned by `code/tests/unit_tests/p2_food_behaviour.dm` (written and green on the legacy code first; spot-checked on the legacy code with seven mutations at once: five were caught at once (a count not reset when emptied, a renamed small shaker, a wrong amount added to a food, a missing item on the oven dish's list, an emptying that ignores distance); the two that were not (a room check one step off, a carton level rounded to the wrong step) led to the boundary cases now in the tests, which were not re-run against the mutations). Only the adapter block changed with the conversion.
 
 * **A condiment is a `reagent_container()`** (always open; it is sipped by yourself and fed to others in three seconds in every stance, poured into an open container, filled from a tank with its top shut, and set to a transfer amount from the menu and by alt-click). The feeding texts of the fed are the library's ("You feed ... from ..."); the swallow keeps the old words. A condiment added to a solid food says "You add some of the condiment to ..." (the old line named the units that moved) and a full or empty one says why it cannot.
 * **A hot thing held to a condiment bottle with a changeling's blood in it tests the blood**, as it does for a drink or a glass. The bottle's old item entry swallowed every held item before the test was reached.
@@ -277,7 +277,7 @@ Pinned by `code/tests/unit_tests/dq_p2_food_behaviour.dm` (written and green on 
 
 ## Solid food (snacks, pizza boxes, custom food) and the end of the old helpers
 
-Pinned by `code/tests/unit_tests/dq_p2_snack_behaviour.dm` (green on the legacy snack code first; one spot check of mutations was not run: the minimal test policy). Only its adapters changed (a question is answered after the click, a crayon and a fruit by type, a finished snack is given a second of time).
+Pinned by `code/tests/unit_tests/p2_snack_behaviour.dm` (green on the legacy snack code first; one spot check of mutations was not run: the minimal test policy). Only its adapters changed (a question is answered after the click, a crayon and a fruit by type, a finished snack is given a second of time).
 
 * **`edible()` is the library capability for eating** (`code/library/reagents/edible.dm`): eat, feed another (three seconds), swallow whole (the feeder's belly prompt, five seconds), used up. A bite is a RES_REAGENTS transaction like a drink's sip; what a bite leaves behind (`On_Consume`, trash, a swallowed micro, the contract event) runs one tick after it, as for drinks.
 * **Refusals say why in the library's words** (wrapped, sealed, mouth covered, no mouth, too full, from a belly, unconscious while a mask is on); what is refused, and when, is unchanged. The fullness lines you read while eating are the old ones.
@@ -292,7 +292,7 @@ Pinned by `code/tests/unit_tests/dq_p2_snack_behaviour.dm` (green on the legacy 
 
 ## Seating and beds (beds, chairs, sofas, stools, roller beds and their rack, wheelchairs, the electric chair, the dirty mattress)
 
-Pinned by `code/tests/unit_tests/dq_p2_seating_behaviour.dm` (written and green on the legacy code first; mutation-checked on the legacy code: a wrong padding amount, padding with any material, no sheet back from the cutters, no sheet from a dismantled bed, a wrong buckle wait, a wrong double-bed raise, a roller bed that is not dense, a folded bed that is not used up, a disk not set at the pillow, a wrong mattress wrench time, a stool that gives no sheet and an electric chair that does not turn back are each caught by a test). The tests that pinned old bugs were edited in the same commit as the fix, and say so.
+Pinned by `code/tests/unit_tests/p2_seating_behaviour.dm` (written and green on the legacy code first; mutation-checked on the legacy code: a wrong padding amount, padding with any material, no sheet back from the cutters, no sheet from a dismantled bed, a wrong buckle wait, a wrong double-bed raise, a roller bed that is not dense, a folded bed that is not used up, a disk not set at the pillow, a wrong mattress wrench time, a stool that gives no sheet and an electric chair that does not turn back are each caught by a test). The tests that pinned old bugs were edited in the same commit as the fix, and say so.
 
 * **Beds, chairs, sofas, the dirty mattress and wheelchairs declare the library `buckle()`** (`code/library/structures/buckle.dm`): the drag of a person onto the seat, the grab, and the empty hand are its ops. The library's refusal reasons replace the old chat lines (it no longer says "You can not buckle while grabbed"; it says who holds them).
 * **`buckle()` gained settings and behaviour the furniture needed:** `smallest` / `largest` (a number or the name of a var of the holder; the wheelchairs read `min_mob_buckle_size` / `max_mob_buckle_size` as before, and the old `can_buckle_check` override is gone); a predator who sits on a full seat swallows an occupant they can stumble-vore (`can_stumble_vore`, same rule as `user_buckle_mob`); a seat that was pulling the one who sits (a wheelchair) lets go of them (the old `buckle_mob` override); a grab that buckled its person is let go of (the old code tried to buckle while the grab was held, and a grabbed person cannot be buckled).
@@ -307,7 +307,7 @@ Pinned by `code/tests/unit_tests/dq_p2_seating_behaviour.dm` (written and green 
 
 ## Climbing structures (tables, railings, cliffs, fences, machines) on `climb()`
 
-Pinned by `code/tests/unit_tests/dq_climb_conversion_tests.dm` (written and green on the legacy `make_climbable()` behaviour first; only its adapters changed with the conversion: the climb is started by the mob's own drag, and a shake is `climb_shake_off()`). 81 `make_climbable()` sites became `climb()` entries on their types' `CAPABILITIES` blocks (`/datum/om/behaviour/climbable`, `make_climbable()`, `unmake_climbable()`, the `climbers` relation, the `climb_start` and `climb_shake` events and the old `cap_climb()` are deleted). The library's `climb()` gained `landing`, `delay_by`, `gate` and `climbed`: the table's flipped landing, the cliff's half time and climbing-shoes rule, the fence's hole rule and the unanchored railing that breaks are each one holder proc named in the type's own entry.
+Pinned by `code/tests/unit_tests/climb_conversion_tests.dm` (written and green on the legacy `make_climbable()` behaviour first; only its adapters changed with the conversion: the climb is started by the mob's own drag, and a shake is `climb_shake_off()`). 81 `make_climbable()` sites became `climb()` entries on their types' `CAPABILITIES` blocks (`/datum/om/behaviour/climbable`, `make_climbable()`, `unmake_climbable()`, the `climbers` relation, the `climb_start` and `climb_shake` events and the old `cap_climb()` are deleted). The library's `climb()` gained `landing`, `delay_by`, `gate` and `climbed`: the table's flipped landing, the cliff's half time and climbing-shoes rule, the fence's hole rule and the unanchored railing that breaks are each one holder proc named in the type's own entry.
 
 * **A climber on a flipped table now climbs out the side the table faces** (when it can go there). The old table rule returned that tile and nothing moved the climber, so a climb from a flipped table's own tile did nothing at all.
 * **Everyone shaken off falls, not only the first.** The old shake stopped the loop at the first climber who was not hurt in the 25% fall; each climber is now knocked down, and each has the 25% chance to land hard.
@@ -319,7 +319,7 @@ Pinned by `code/tests/unit_tests/dq_climb_conversion_tests.dm` (written and gree
 * The climb delay of an instance is the type's declaration: a per-instance `climbable_delay` edit on a map no longer exists (none did).
 ## Closets, lockers, secure closets, crates and secure crates (the family under `code/game/objects/structures/crates_lockers/`)
 
-Pinned by `code/tests/unit_tests/dq_p2_closet_behaviour.dm` (108 tests: the closet, lockers, crates, secure crates, the personal and mind lockers, the emergency locker, coffins and graves, statues, eggs, body bags and stasis bags, wrapping). The file was written against the legacy forms first; the tests that failed there for a reason of their own (a person standing out of reach, a capacity worked out wrong, a fixture left on the tile, an EMP loop that opened the thing it was waiting on) were corrected in the same pass and are named in the commit.
+Pinned by `code/tests/unit_tests/p2_closet_behaviour.dm` (108 tests: the closet, lockers, crates, secure crates, the personal and mind lockers, the emergency locker, coffins and graves, statues, eggs, body bags and stasis bags, wrapping). The file was written against the legacy forms first; the tests that failed there for a reason of their own (a person standing out of reach, a capacity worked out wrong, a fixture left on the tile, an EMP loop that opened the thing it was waiting on) were corrected in the same pass and are named in the commit.
 
 * **A closet is a door over an interior, declared with `CAPABILITIES(/obj/structure/closet)`.** The hand and the "Toggle Open" menu entry are one op (`door`), the bolts are the library's `anchor()` (two seconds, only while the door is open), the seal is the library's `weld_shut()` (two seconds, only while it is shut) and a lit welder cuts an open one apart (`cut_apart`). The mechanism (`open()`, `close()`, the swing, what it takes in and spills) is still the closet's own procs, as the doors keep theirs.
 * **`weld_shut()` took a `tool` parameter** (default the welder): a coffin is screwed shut (`configure(weld_shut(tool = TOOL_SCREWDRIVER))`), with no flame and no fuel. A grave and a statue have nothing to seal (`sealable = FALSE`); a filled grave is "welded" from the code that fills it, so it holds like a sealed closet, and examining it says so.
@@ -343,7 +343,7 @@ Pinned by `code/tests/unit_tests/dq_p2_closet_behaviour.dm` (108 tests: the clos
 
 ## The one transfer verb: `move_into(holder, slot_id, item, actor =)`
 
-Pinned by `code/tests/unit_tests/dq_ownership_transfer_tests.dm` (the old `own_set(..., user =, into =)` tests, moved onto the verb, plus tests for the record and log, the refusal reason, the undeclared var, adoption by shape and the insert hooks). `/atom/movable/proc/move_into(holder, slot_id, actor)` and the transfer arguments of `own_set` / `own_add` / `own_put` were one job done two ways; the verb in `code/engine/declare/transfer.dm` does both: a `slot_id` naming a declared owned var of the holder is the var-slot (checked, released, moved in, adopted through the tracked write of the var's shape, recorded); any other `slot_id` is a ledger slot (checked, released, placed).
+Pinned by `code/tests/unit_tests/ownership_transfer_tests.dm` (the old `own_set(..., user =, into =)` tests, moved onto the verb, plus tests for the record and log, the refusal reason, the undeclared var, adoption by shape and the insert hooks). `/atom/movable/proc/move_into(holder, slot_id, actor)` and the transfer arguments of `own_set` / `own_add` / `own_put` were one job done two ways; the verb in `code/engine/declare/transfer.dm` does both: a `slot_id` naming a declared owned var of the holder is the var-slot (checked, released, moved in, adopted through the tracked write of the var's shape, recorded); any other `slot_id` is a ledger slot (checked, released, placed).
 
 * **A transfer asks the holder's `/datum/act/insert` hooks.** `extend(/datum/act/insert, needs(...))` on a holder now refuses a `move_into` too (it used to apply only through ops and `slot_transfer`); the insert's notice goes out when the item lands; the actor is the hook's actor. `force = TRUE` skips the checks and the hooks, as before. The part engine's `put_in` no longer starts the insert itself: the verb does.
 * **A refusal is a reason.** The verb returns FALSE (it returned the value or null), leaves the reason in `GLOB.act_last_reason` and the outcome in `GLOB.act_last_outcome`, tells the actor, and writes a `MOVE_INTO:` line to the world log; `move_into_refusal()` is the same check without the move.
@@ -362,7 +362,7 @@ Pinned by `code/tests/unit_tests/dq_ownership_transfer_tests.dm` (the old `own_s
 
 ## Computer consoles (code/game/machinery/computer), hand conversion
 
-Pinned by `code/tests/unit_tests/dq_hc_computers_*.dm` (written against the legacy forms first). Every window action keeps its name.
+Pinned by `code/tests/unit_tests/hc_computers_*.dm` (written against the legacy forms first). Every window action keeps its name.
 
 * **A window button's guard is a requirement or an early effect.** The old `ui_act_allowed()` overrides moved into `extend(TAG_UI, ...)`: a pure requirement where it refused (the robotics console's authentication, "Access denied."), an early `then()` where it had a side effect (the timeclock's fingerprints, the patient monitor's `set_machine`, the AI restorer's key click and its "stop restoring when empty").
 * **Batch 1.** Atmospheric alert, prisoner management, AI restorer, patient monitor, timeclock, robotics control. The `ref` arguments of the windows (alarm, implant, cyborg) are bare arguments resolved in the handler with `ui_ref()`; a ref that is none of those does nothing, as before.
@@ -376,7 +376,7 @@ Pinned by `code/tests/unit_tests/dq_hc_computers_*.dm` (written against the lega
 
 ## Hand-converted items (code/game/objects/items)
 
-Pinned by `code/tests/unit_tests/dq_hc_items_behaviour.dm` (written and green on the legacy code first, except where a line below says otherwise). Gun boxes also by `interim_gunbox_lifecycle.dm`, whose prompt step now goes through the click and the answer.
+Pinned by `code/tests/unit_tests/hc_items_behaviour.dm` (written and green on the legacy code first, except where a line below says otherwise). Gun boxes also by `interim_gunbox_lifecycle.dm`, whose prompt step now goes through the click and the answer.
 
 * **Gun boxes are one op.** The base box's `open` op asks for the kit with a choice prompt; the five variants no longer replace the op, they override `kit_options()`, `kit_question()`, `kit_title()` and `kit_greeting()`. The `variant_gunbox` var and the `/datum/om/prompt/choice/gunbox` kind are gone. A cancelled question keeps the box (as before).
 * **Geiger counter.** The alt-click reset on a counter that is off is refused with the reason "It must be on to reset its radiation level." (the old text, now a message). The wall counter's empty-hand and silicon toggles are one `inputs(hand(), remote())` op. `scanning` and `last_perceived_radiation_danger` are tracked and the look is a `draw()`: the icon follows them after the next frame rather than inside the call that changed them.
@@ -387,7 +387,7 @@ Pinned by `code/tests/unit_tests/dq_hc_items_behaviour.dm` (written and green on
 
 ## Mobs (code/modules/mob/living), hand conversion
 
-Pinned by `code/tests/unit_tests/dq_hc_mobs_behaviour.dm` and `dq_hc_bots_behaviour.dm` (written and green on the legacy forms first). Each worker's area adds its own section below.
+Pinned by `code/tests/unit_tests/hc_mobs_behaviour.dm` and `hc_bots_behaviour.dm` (written and green on the legacy forms first). Each worker's area adds its own section below.
 
 * **A mob's damage reaction runs after the hit, not before it.** The 40 `DAMAGE_REACTION` / `DAMAGE_REACTION_AFTER` rows are `on_notice(/datum/notice/hit/<entry>)` for the ones that only react (EMP effects, projectile sounds, antlings, blinking, cloak breaks: they used to run just ahead of the sink) and `extend(/datum/act/hit/<entry>, instead(...))` for the ones that stop a blast (cockroach, illusion, rabbit, puffer, dark purple slime, oil slime, AI core, weaver silk, mimic crate, floor mimic, swarm pulse). A reaction that did not block therefore sees the mob after the hit landed and only when the hit was committed. The mob's own family ladder (human species, simple mob injuries) still runs after the reaction exactly as before.
 * **A thrown thing is the generic hit.** The simple mob's reaction sound and the demon's laugh on a thrown thing listen to `/datum/notice/hit` and check the entry (`DAMAGE_ENTRY_THROWN`) themselves: there is no thrown notice.
@@ -402,7 +402,7 @@ Pinned by `code/tests/unit_tests/dq_hc_mobs_behaviour.dm` and `dq_hc_bots_behavi
 
 ### Hand-converted items, batch 2 (candles, contraband package, telecrystal, implant pad)
 
-Pinned by `dq_hc_items_behaviour.dm` (green on the legacy code first) and the interim candle and contraband tests, which now drive the click instead of calling the old handlers.
+Pinned by `hc_items_behaviour.dm` (green on the legacy code first) and the interim candle and contraband tests, which now drive the click instead of calling the old handlers.
 
 * **Candles.** `wax` is tracked (`set_wax()`), the look is a `draw()` (`look_state()` per type: the candelabra overrides it) and no longer an `APPEARANCE_TEMPLATE`/`APPEARANCE_WATCH`. A lit lighter, match or candle clicked on a candle lights it through an op that passes the click on, as before.
 * **Implant pad.** The window answers only a conscious actor (a requirement on every UI op, with the reason "You can't do that right now."); the `ui_act_allowed()` override is gone. An empty hand takes the case out of a pad that is carried anywhere on the actor (`carried()`), where the old check was a hand; a pad lying or inside another's bag is picked up as any item.
@@ -414,7 +414,7 @@ Pinned by `dq_hc_items_behaviour.dm` (green on the legacy code first) and the in
 
 ## hc-mobs silicon
 
-Pinned by `code/tests/unit_tests/dq_hc_silicon_behaviour.dm` (written on the legacy code first, except where noted).
+Pinned by `code/tests/unit_tests/hc_silicon_behaviour.dm` (written on the legacy code first, except where noted).
 
 * **"Are you sure?" confirmations show Yes first.** The store-core and pAI wipe confirmations used `no_first = TRUE` (No on the left); `/datum/prompt/yes_no` has no button order, so Yes is first. The answer is unchanged.
 * **A hud-less pAI can finish a download.** `refresh_software_status()` read `hud_used.other` and crashed for a pAI with no HUD (nobody playing it); it now skips the buttons.
@@ -423,7 +423,7 @@ Pinned by `code/tests/unit_tests/dq_hc_silicon_behaviour.dm` (written on the leg
 
 ## hc-struct (structures, code/game/objects/structures)
 
-Pinned by `code/tests/unit_tests/dq_hc_struct_behaviour.dm` (written on the legacy code first, except where noted).
+Pinned by `code/tests/unit_tests/hc_struct_behaviour.dm` (written on the legacy code first, except where noted).
 
 * **Batch 1: hits, emags, windows, in-hand uses.** The hit reactions are hit hooks: a blast, blob or throw that took the hit over (tree, girder, inflatable, black box) is `extend(/datum/act/hit/<entry>, instead(then(...)))` answering TRUE; one that reacts and lets the hit land (alien resin on a throw, the janitorial cart's spill, the black box's lighter blast) answers `HOOK_DECLINE` from the same hook, as the old non-blocking reaction ran before the hit; a flag that survives a blast is torn from `on_notice(/datum/notice/hit/explosion)`.
 * **The holoplant and the biowaste tank take the library's `emag()`.** The old effects returned no number, so the sequencer never used a charge up on either; the card now pays its one use like every other emag, and says the library's line. The holoplant is one-shot (a second sequencer is refused, "It is already subverted."); the tank stays repeatable. The holoplant still sets `emagged` (its look reads it).
@@ -440,11 +440,11 @@ Pinned by `code/tests/unit_tests/dq_hc_struct_behaviour.dm` (written on the lega
 * **The medical stand's two menu verbs are ops** (`toggle_iv_mode`, `set_iv_transfer`): the old "you can't do that" reason for a non-living actor reads "You can't do that." The stand's `DECLARE_INTERACTIONS` (an item handler that declines on anything but a tank or container) stays for the second pass.
 * **Gravemarker carving:** the epitaph's carving starts a second tool use while the name's is still running and is refused by it, as before; only the name is carved. Pinned by `gravemarker_name_is_carved`, unchanged.
 * **The painting admin pick** (`admin_lateload_painting`): the three `usr` reads are one `var/mob/admin = usr` (an annotated verb-context read); the questions re-check the admin's rights (`rights = R_HOLDER`) when the answer arrives.
-* **Interim tests that built a legacy prompt by hand** (`interim_sign_refasten`, `interim_medical_stand_prompt_actor`) open and answer the request instead; the snapshot row of the biowaste tank (`dq_i7_structures_bulk_capture.dm`) no longer lists the legacy emag interaction.
+* **Interim tests that built a legacy prompt by hand** (`interim_sign_refasten`, `interim_medical_stand_prompt_actor`) open and answer the request instead; the snapshot row of the biowaste tank (`i7_structures_bulk_capture.dm`) no longer lists the legacy emag interaction.
 
 ## hc-tgui (datum-hosted windows: tgui modules, panels, programs)
 
-Pinned by `code/tests/unit_tests/dq_hc_tgui_behaviour.dm` (written on the legacy code first).
+Pinned by `code/tests/unit_tests/hc_tgui_behaviour.dm` (written on the legacy code first).
 
 * **A module's window is its type's `interface()`; the NTOS skin is added by `/datum/tgui_module/ui_interface()`** (`ntos = TRUE` gives `Ntos<Window>`), where `New()` used to rewrite `tgui_id`. A subtype that only changes the window's state keeps its `DECLARE_UI_STATE` row (the ratchet `tgui_state_override` wants it; `interface(null, state =)` would drop the window name).
 * **A ref argument is resolved at the boundary.** `schema_ref()` now accepts the text a window sends (`locate(text)`, null when it names nothing) when the value comes from a player, so `arg("valve", schema_ref(/obj/...))` hands the handler the entity. The old `UI_ARG_REF(name, SOURCE, type)` searched SOURCE; where SOURCE was a whole registry of the type (fuel injectors, fusion cores, gyrotrons, cameras, mobs, shutoff valves) the type check is the same set, so the source procs are gone; where it was narrower (a console's own alarms, an AI's own laws) the handler still checks membership.
@@ -460,7 +460,7 @@ Pinned by `code/tests/unit_tests/dq_hc_tgui_behaviour.dm` (written on the legacy
 * **A window answer that is "no" to a confirmation** is a false answer to a `/datum/prompt/yes_no` (a legacy alert answered the text "No").
 ## hc-struct machinery (batches M1 to M3)
 
-Pinned by `code/tests/unit_tests/dq_hc_machinery_behaviour.dm` (written on the legacy code first; `machinery_window_shapes` pins the keys of every machine window's data, captured from the legacy forms and still asserted for the windows not yet converted).
+Pinned by `code/tests/unit_tests/hc_machinery_behaviour.dm` (written on the legacy code first; `machinery_window_shapes` pins the keys of every machine window's data, captured from the legacy forms and still asserted for the windows not yet converted).
 
 * **Windows.** A machine window is `interface()` plus one `op(ui_act())` per old `UI_ACT`, the data proc is `ui_data(datum/act/eval/A)`; the action names and the data keys are the old ones (TSX unchanged). A handler argument that the old body also read as a machine var of the same name is passed as `raw_<name>` (the converted procs never shadow a var). `UI_ARG_TEXT` is `schema_text(4096)`, not sanitised on the way in; `UI_ARG_NUM` stays `num()` (a window that sent text there already got null).
 * **Guards of the old `ui_act_allowed()`** are requirements on every button (`extend(TAG_UI, needs(...))`) with a reason, where the old override dropped the press silently: the turrets' and the turret panel's lock (`lock_refusal()`, a pure read: "Controls locked." / the firewall line / "It can only be controlled using its assigned turret controller."), the fabricator being busy, the nuclear bomb's reach and the pressing person's state, the pipe dispenser's bolts, reach and state, the party button's power, the slipper's lock, the cryo cell's own occupant, the safe-like windows' human-only rule. The fingerprints the guards left are an early `then()` on every button.
@@ -511,13 +511,13 @@ Pinned by `code/tests/unit_tests/dq_hc_machinery_behaviour.dm` (written on the l
 
 ## hc-items2: the stack family (`/obj/item/stack`, its subtypes, the sheets, rods, cable coils)
 
-Pinned by `code/tests/unit_tests/dq_hc_items2_stacks.dm` (written on the legacy forms first).
+Pinned by `code/tests/unit_tests/hc_items2_stacks.dm` (written on the legacy forms first).
 
 * **`amount` is tracked.** The one writer is `set_amount()` (with `no_limits = TRUE` where the old code wrote the var directly: `use()`, `add()`, a built stack, a planted flag, a kiosk's one pack, the mint, the RMS); a subtype that derived something from the amount in its appearance proc (sandbag slowdown, cable name, processed-alloy export value) now does it in an override of `set_amount()`.
 * **The look of a pile is `look_state()`** (`/obj/item/stack/draw()` reads it); subtypes override that proc instead of declaring an appearance proc. The in-hand sprite name of a stack with variants (`item_state`) is set once at creation instead of on every redraw (it never changed).
 * **The recipe window opens through `interface("MaterialStack", input = in_hand())`**; the types that never opened it (`custom_handling = TRUE`: marker beacons, empty sandbags, telecrystals, flags, trail lights, sheets, maintenance panels, a cyborg's cable coil) say `without("ui_open")`, which replaces the `custom_handling` var.
 * **Combining and splitting** are ops: a stack held against another pours into it (the old handler; `passes()`), a gripper consolidates, an empty hand on a stack held in the other hand asks how many to split off (declines to the pickup otherwise). A stack clicked with itself in the hand is the in-hand use, not a combine. The split question is `step = 0.01`, as every `round_entry = FALSE` question is.
-* **Marker beacons:** "Place" refuses with the old two reasons as message types; the colour questions are `open_request()`s over a plain list of the colour names plus "Random" (a placed beacon turns "Random" into a colour at once, where it used to pick one at its next redraw). A placed beacon with no colour picks one when it enters the world. The alt-click needs the actor capable (the hand binding's own rule) in place of the old `dq_marker_beacon_can_recolor()`.
+* **Marker beacons:** "Place" refuses with the old two reasons as message types; the colour questions are `open_request()`s over a plain list of the colour names plus "Random" (a placed beacon turns "Random" into a colour at once, where it used to pick one at its next redraw). A placed beacon with no colour picks one when it enters the world. The alt-click needs the actor capable (the hand binding's own rule) in place of the old `marker_beacon_can_recolor()`.
 * **Supermatter:** its split is the stack's `split_asked()` plus the scorch; the pick-up stays a legacy entry.
 * **Not converted here:** the timed actions of the family (`om_task_*`: recipe builds, wound treatment, flag and trail light planting, log cutting, hide scraping) stay as they are; they are the jobs track.
 * **Batch 7: the appearance changer.** The half-second "too fast" guard is a requirement (with its text) plus an early `then` that starts the cooldown; a button refused that way no longer re-arms it. The colour questions are `open_request()`s of `/datum/prompt/color/appearance` (a colour kind that carries which field, channel and marking it answers); the answer is re-checked through `request_usable()` and refreshes the window when it changed something. The questions that depend on the button's argument (the custom species name, the flavor text) are `open_request()`s too, the flavor key held in `pending_flavor_key`. The body designer's save to disk asks the permission question through a request, then writes (`write_record`); loading a save slot asks the body's owner, as before. A number question without rounding (`weight`) is `step = 0.01`.
@@ -526,7 +526,7 @@ Pinned by `code/tests/unit_tests/dq_hc_items2_stacks.dm` (written on the legacy 
 
 ## hc-items2 group B (weapons, tools, lighters, flashlights, melee, shields, grenades, defibs, bags, small items)
 
-Pinned by `code/tests/unit_tests/dq_hc_items2_b.dm` (written on the legacy forms first; the periodic steps were called directly there, since the legacy lane is not driven by the test clock, and the converted tests add the same checks through the clock).
+Pinned by `code/tests/unit_tests/hc_items2_b.dm` (written on the legacy forms first; the periodic steps were called directly there, since the legacy lane is not driven by the test clock, and the converted tests add the same checks through the clock).
 
 ### Batch 1: matches, lighters, smokables, e-cigs, candles, chewables, ashtrays
 
@@ -541,8 +541,8 @@ Pinned by `code/tests/unit_tests/dq_hc_items2_b.dm` (written on the legacy forms
 
 ## APC: the last legacy forms (outages, notices, night shift, area link) and the final emp_disable()
 
-Pinned by `code/tests/unit_tests/dq_p2_apc_behaviour.dm` (the outage, overload, signaller, silicon and night-shift tests were added and run green on the
-legacy tree first) and `code/tests/unit_tests/dq_emp_disable_behaviour.dm` (three users of the legacy `emp_disable()`, also green on the legacy tree).
+Pinned by `code/tests/unit_tests/p2_apc_behaviour.dm` (the outage, overload, signaller, silicon and night-shift tests were added and run green on the
+legacy tree first) and `code/tests/unit_tests/emp_disable_behaviour.dm` (three users of the legacy `emp_disable()`, also green on the legacy tree).
 
 * **An outage is a hold on operability.** A pulse (`emp_disable()`, source `SRC_EMP`) and an event's power failure (`energy_fail()`, the electrical fault
   and the supermatter shutdown, source `SRC_POWER_FAILURE`) hold `STAT_OPERABLE` off for their time; the `power_failed` stat is gone. While it lasts the
@@ -566,7 +566,7 @@ legacy tree first) and `code/tests/unit_tests/dq_emp_disable_behaviour.dm` (thre
 
 ## Physical paths: spaces and doors (APC, airlock, lockers, vending, every hatch)
 
-Pinned by `code/tests/unit_tests/dq_paths_behaviour.dm` (16.1a cases 1 to 5, the APC hatch's reasons, the airlock's wires behind its panel, a
+Pinned by `code/tests/unit_tests/paths_behaviour.dm` (16.1a cases 1 to 5, the APC hatch's reasons, the airlock's wires behind its panel, a
 locker's door; written and green on the old gates first) and the existing APC, door, closet and vending behaviour suites.
 
 * **A click behind a closed door that nothing else answers is refused with the door's reason** instead of doing nothing. The old gates were
@@ -594,8 +594,8 @@ locker's door; written and green on the old gates first) and the existing APC, d
 
 ## Wires: the wires library replaces /datum/wires
 
-Pinned by `code/tests/unit_tests/dq_wires_behaviour.dm` (written and green on the legacy code first; only its adapter block changed in the
-conversion), with the holder tests that already drove wires (dq_p2_apc, dq_p2_door, dq_p2_vending, dq_p2_smes, interim_*_wire_*).
+Pinned by `code/tests/unit_tests/wires_behaviour.dm` (written and green on the legacy code first; only its adapter block changed in the
+conversion), with the holder tests that already drove wires (p2_apc, p2_door, p2_vending, p2_smes, interim_*_wire_*).
 
 * **A signaler on a wire works again.** `/obj/item/assembly/signaler` read the atom's `wires` var (the holder's legacy wire datum, null on a signaler)
   where it meant its own `wires_type` flags, so an attached signaler never pulsed its wire, and no signaler took a radio signal at all
@@ -606,10 +606,10 @@ conversion), with the holder tests that already drove wires (dq_p2_apc, dq_p2_do
 
 ## Wires composed from capabilities (no wire sets)
 
-Pinned by the same tests (`dq_wires_behaviour.dm`, `dq_wires_tests.dm`, dq_p2_apc, dq_p2_door, dq_p2_vending, dq_p2_smes, interim_*_wire_*), unchanged
+Pinned by the same tests (`wires_behaviour.dm`, `wires_tests.dm`, p2_apc, p2_door, p2_vending, p2_smes, interim_*_wire_*), unchanged
 but for the fixtures that declared a `/datum/wire_set` (the unit-test holder and the p2 box now declare `wires(name =, count =)` and the
 capabilities that bring their two wires) and the p2 library assertion that named the set type (it reads the wiring's name now). Two tests are new:
-`dq_wires_capability_brings_its_wire` and `dq_wires_shared_wire_shares_its_effect`. Every holder keeps its wire count, its set of working wires and
+`wires_capability_brings_its_wire` and `wires_shared_wire_shares_its_effect`. Every holder keeps its wire count, its set of working wires and
 its randomize behaviour; the round's shared colour layout is keyed by the wiring's name (one per former set, the names did not collide).
 
 * **A pulse is a keyed timed hold; a cut wire outlives it.** The AI control, power, hack, disable and shock pulses hold a stat from the wire's own
@@ -650,7 +650,7 @@ its randomize behaviour; the round's shared colour layout is keyed by the wiring
 
 ### fw-gaps3 content: cryo cell, body scanner, reagent tanks, bedsheets, linen bin, inflatables
 
-Pinned by `code/tests/unit_tests/dq_fwg3_inputs.dm` (run on the legacy interactions first, through the player's own drag and click paths).
+Pinned by `code/tests/unit_tests/fwg3_inputs.dm` (run on the legacy interactions first, through the player's own drag and click paths).
 
 * **`item(T)` no longer answers an item used on itself.** The binding matched a self-use (held == target), so an item with both an `in_hand()` and an `item(/obj/item)` op could run the item op on itself: a pillow used in the hand
   built a pillow pile out of itself. A self-use reaches only `in_hand()` ops, as the old `attackby` never ran on itself.
@@ -665,7 +665,7 @@ Pinned by `code/tests/unit_tests/dq_fwg3_inputs.dm` (run on the legacy interacti
 * **Inflatables.** Inflating is the `inflate` op (a torn one re-declares it). The wall's hand, item and "Deflate" are ops; ctrl-click and the menu share `deflate_by()`. The door re-declares the hand and drops the item use (`without("use_item")`), as its old list did; its silicon "Open" stays a legacy entry until silicon entry points are ops.
 ### fw-gaps3 content: window routing (embedded controllers, telecrystal storage, sleeper, air alarm, atmospherics filters)
 
-Pinned by `code/tests/unit_tests/dq_fwg3_windows.dm` (buttons through `hc_ui()`, run on the legacy declarations first; the questions of the air alarm, the sleeper and the omni filter could not be answered through the legacy harness, so they are pinned on the converted forms only).
+Pinned by `code/tests/unit_tests/fwg3_windows.dm` (buttons through `hc_ui()`, run on the legacy declarations first; the questions of the air alarm, the sleeper and the omni filter could not be answered through the legacy harness, so they are pinned on the converted forms only).
 
 * **Embedded controllers (airlocks, docking ports, escape pods).** The program's commands are the window's fallback, `op("program_command", ui_act("*"), needs(req(command_listed, silent)))`: a listed command reaches the program, any other does nothing, as before. **Fix:** an airlock controller's commands (cycle, force, abort, override) work with its maintenance panel shut again. The declared-UI migration had moved the panel check of the old `tgui_act()` into `ui_act_allowed()`, which gated every action; the panel now guards only the tag and frequency settings (`at(SPACE_PANEL)`, a declared space whose door is `panel_open`), which refuse with the panel's reason instead of silently. The tag question is an `asks()` step (its default the current tag).
 * **Telecrystal storage and every smart fridge.** "Release" is one op: with no amount it asks how many (`asks(..., when =)`), then vends. A secure fridge that does not work ignores the buttons (a silent requirement). The telecrystal storage's override runs the fridge's own release first and releases crystals only when that refuses, as before; its own number question is gone (the op's question is asked once).
@@ -676,7 +676,7 @@ Pinned by `code/tests/unit_tests/dq_fwg3_windows.dm` (buttons through `hc_ui()`,
 
 ### fw-gaps3 content: modals as in-window questions (chem master, chemical synthesizer, chemical dispenser)
 
-Pinned by `code/tests/unit_tests/dq_fwg3_modals.dm` (modals opened and answered as the client does, run on the legacy `ui_modal_opened()` /
+Pinned by `code/tests/unit_tests/fwg3_modals.dm` (modals opened and answered as the client does, run on the legacy `ui_modal_opened()` /
 `ui_modal_answered()` first; the two flows whose legacy answer re-ran `tgui_act()` through an open window, the buffer's custom amounts and the chained
 "make several" modals, could not be driven there and are pinned on the converted form).
 
@@ -692,7 +692,7 @@ Pinned by `code/tests/unit_tests/dq_fwg3_modals.dm` (modals opened and answered 
   for its name and then, only when that name is taken, whether to overwrite (the old window-interactive check between the two is the op's recheck).
 * **Medical, security and employment records consoles.** The field edit modal is one op with two `asks()` steps, a pick when the field has choices and
   a text otherwise (`when =` the field's kind); a field the console does not edit opens nothing. The comment modal is a text step. Pinned on the converted
-  form (`dq_hc_computers/fwg3_record_modals`).
+  form (`hc_computers/fwg3_record_modals`).
 * **Cloning console.** Deleting a record asks in the window ("Delete" / "Cancel"); only "Delete" deletes (the old boolean modal reached the delete
   handler on either answer, which then needed the ID in hand). The ID check is unchanged.
 * **Yes/no labels.** The trash-eating PDA confirmation ("Definitely" / "Cancel") is an `open_request()` of `/datum/prompt/yes_no` with its labels.
@@ -700,7 +700,7 @@ Pinned by `code/tests/unit_tests/dq_fwg3_modals.dm` (modals opened and answered 
 ### fw-gaps3 content: questions that re-asked themselves (bookcase, ladder, chameleon stamp, alien coil, paper bin, trolley tank, gas pumps, ATM, artifact harvester, shield generator)
 
 The types the asks() codemod left because the question was not first in its handler (it stood after a guard, or inside an `if` or a `switch` case).
-Pinned by `code/tests/unit_tests/dq_fwg3_asks.dm` (the item and hand questions, run on the legacy re-run first) and `dq_fwg3_windows.dm` (the
+Pinned by `code/tests/unit_tests/fwg3_asks.dm` (the item and hand questions, run on the legacy re-run first) and `fwg3_windows.dm` (the
 window questions, on the converted form: a legacy `act_ask` re-run needs the open window).
 
 * **A question asked only in one case is an `asks()` step with `when =`**: the bookcase asks which book only when it has some, the paper bin which paper
@@ -718,7 +718,7 @@ window questions, on the converted form: a legacy `act_ask` re-run needs the ope
 
 ## Silicon entry points (phase A): remote() ops, the interface provider, the gripper as a provider
 
-Pinned by `code/tests/unit_tests/dq_silicon_entry_tests.dm` (16 tests, green on the legacy hooks first; the converted code passes the same tests, one
+Pinned by `code/tests/unit_tests/silicon_entry_tests.dm` (16 tests, green on the legacy hooks first; the converted code passes the same tests, one
 of them strengthened as noted below). The shared hooks (`silicon_inspect`/`_pull`/`_alternate`/`_swap_hands`/`_quick`, `is_ai_remote_interface`,
 `remote_interface_blocked`, the gripper's `handle_afterattack_special`, the airlock's `silicon_or_ghost`) are gone; the `silicon_entry` lint bans them.
 
@@ -750,8 +750,8 @@ of them strengthened as noted below). The shared hooks (`silicon_inspect`/`_pull
 
 ## Construction slots and the wall frames
 
-Pinned by `code/tests/unit_tests/dq_wall_frame_behaviour.dm` (green on the legacy try_build() first), the APC ladder tests of
-`dq_p2_apc_behaviour.dm` and the e0 door assembly proof.
+Pinned by `code/tests/unit_tests/wall_frame_behaviour.dm` (green on the legacy try_build() first), the APC ladder tests of
+`p2_apc_behaviour.dm` and the e0 door assembly proof.
 
 * **An APC frame held to a wall builds the APC on the wall.** `try_build()` called `replace_with()` on the frame while it was still in the
   builder's hand, and `replace_with()` hands the successor the original's slot: the new APC frame went into the builder's hand. The frame is
@@ -766,7 +766,7 @@ Pinned by `code/tests/unit_tests/dq_wall_frame_behaviour.dm` (green on the legac
 
 ## SMES, the RCON console and the power-failure event (rewrite/machines-full)
 
-Pinned by `code/tests/unit_tests/dq_p2_smes_behaviour.dm` and the review findings in `code/tests/unit_tests/dq_mf_smes_behaviour.dm` (written and
+Pinned by `code/tests/unit_tests/p2_smes_behaviour.dm` and the review findings in `code/tests/unit_tests/mf_smes_behaviour.dm` (written and
 green on the legacy code first; only adapters changed, except the findings below, each edited in the commit that changes it).
 
 * **The unit shows what really flows.** Rust now reports each SMES's per-step flows (`Smes.output_used`, `input_used`, `input_available`, zeroed by
@@ -812,8 +812,8 @@ green on the legacy code first; only adapters changed, except the findings below
 
 ## Medical pods: occupant_pod(), paired_console(), beaker_bay() (sleeper, cryo cell, body scanner, their consoles, the transport pod)
 
-Pinned by `code/tests/unit_tests/dq_medical_pods_behaviour.dm` (28 tests, written and green on the legacy code first; every pin that changed below
-was marked LEGACY there and edited in the commit that changed it). The library pieces are tested by `dq_medpod_library_tests.dm` and
+Pinned by `code/tests/unit_tests/medical_pods_behaviour.dm` (28 tests, written and green on the legacy code first; every pin that changed below
+was marked LEGACY there and edited in the commit that changed it). The library pieces are tested by `medpod_library_tests.dm` and
 `dx_cap_b2_library_tests.dm`.
 
 ### What every pod does now (occupant_pod())
@@ -886,7 +886,7 @@ was marked LEGACY there and edited in the commit that changed it). The library p
 * **The tube is drawn by `draw()`**: the old shared fluid image had its colour mutated on every redraw.
 ## Atmospherics machines: the vent pump and the scrubber
 
-Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the legacy code first) and the existing `dq_atmos_tests.dm` flow tests.
+Pinned by `code/tests/unit_tests/atmos_machines_behaviour.dm` (green on the legacy code first) and the existing `atmos_tests.dm` flow tests.
 
 * **The area names its air devices, numbered per kind and never reused** (`area_air_device()`): a vent placed after another one went no longer takes
   a number still in use ("#len+1" made two "Vent Pump #2"s).
@@ -920,8 +920,8 @@ Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the l
 - Library: `credits_resource.dm` (the RES_CREDITS adapter: the payer is the actor's credits source), `rotatable()`, `toggles(key, when =)`.
 ## Airlock and APC, full conversion (rewrite/doors-full)
 
-Pinned by `code/tests/unit_tests/dq_doors_full_behaviour.dm` (written and green on the code before it, commit "Pin airlock and APC behaviour before
-the full conversion"), alongside the `dq_p2_door/*` and `dq_p2_apc/*` suites. Each row below edited the assertion that pinned the old behaviour.
+Pinned by `code/tests/unit_tests/doors_full_behaviour.dm` (written and green on the code before it, commit "Pin airlock and APC behaviour before
+the full conversion"), alongside the `p2_door/*` and `p2_apc/*` suites. Each row below edited the assertion that pinned the old behaviour.
 
 ### APC
 
@@ -983,7 +983,7 @@ the full conversion"), alongside the `dq_p2_door/*` and `dq_p2_apc/*` suites. Ea
 
 ## Atmospherics machines: the air alarm and the remote atmospherics console
 
-Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the legacy code first), `dq_atmos_tests.dm` and `dq_fwg3_windows.dm`.
+Pinned by `code/tests/unit_tests/atmos_machines_behaviour.dm` (green on the legacy code first), `atmos_tests.dm` and `fwg3_windows.dm`.
 
 * **The Sif wilderness alarm reads its own oxygen band** (16/17 kPa): it was written under "oxygen", a key no reading used, so the station's band
   (16/19) judged Sif's air.
@@ -1030,7 +1030,7 @@ Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the l
   one pile of n). Renaming is `asks()` a text prompt.
 ## Atmospherics machines: the canister and the portable machines
 
-Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the legacy code first) and the canister tests of `dq_atmos_tests.dm`.
+Pinned by `code/tests/unit_tests/atmos_machines_behaviour.dm` (green on the legacy code first) and the canister tests of `atmos_tests.dm`.
 
 * **The chilled oxygen canister holds one load of oxygen**, chilled to 80 K: it was filled twice (its own fill on top of the oxygen canister's).
 * **The presets are a `starts_with` table** (gas -> share of a 45-atmosphere load; the engine set-up canisters' share is 2). The room filler is a
@@ -1048,7 +1048,7 @@ Pinned by `code/tests/unit_tests/dq_atmos_machines_behaviour.dm` (green on the l
 * **The canister's eject drops the tank on the floor and closes an open valve, as before; the label's colour is a tracked var drawn by `draw()`.**
 ## Missing forms: the bump action
 
-Pinned by `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (green on the legacy `Bumped()` first) and the bump tests of `dq_p2_door_behaviour.dm`.
+Pinned by `code/tests/unit_tests/mfo_doors_behaviour.dm` (green on the legacy `Bumped()` first) and the bump tests of `p2_door_behaviour.dm`.
 
 * **Walking into something is the bump action**: `/atom/movable/proc/bump_into()` is its one emitter (the movement path's `Bump()` and a mech's push
   call it), published on the bumped atom with `bumper`, `bumped` and `direction`. A type answers with `on_notice(/datum/notice/bumped, ...)` or takes it
@@ -1062,8 +1062,8 @@ Pinned by `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (green on the legacy
 
 ## Missing forms: the generic hit
 
-Pinned by the smash tests of `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (green on `attack_generic()` first) and the animal tests of
-`dq_p2_door_behaviour.dm`, `dq_p2_closet_behaviour.dm`, `dq_p2_lights_behaviour.dm` and the other callers' tests (now driven through `generic_hit()`).
+Pinned by the smash tests of `code/tests/unit_tests/mfo_doors_behaviour.dm` (green on `attack_generic()` first) and the animal tests of
+`p2_door_behaviour.dm`, `p2_closet_behaviour.dm`, `p2_lights_behaviour.dm` and the other callers' tests (now driven through `generic_hit()`).
 
 * **A generic attack is the hit/generic action**: `generic_hit(target, user, damage, attack_verb)` is its one emitter (simple mobs' attacks, xeno
   bites, bots, a hulk's or a shredder's smash). A target takes it over with `extend(/datum/act/hit/generic, instead(...))`; otherwise the default
@@ -1095,7 +1095,7 @@ Pinned by the smash tests of `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (
 
 ## Missing forms: an explosion's contents
 
-Pinned by `code/tests/unit_tests/dq_mfo_blast_contents.dm` (green on the overrides first), `dq_explosion_batch_tests.dm` and `dq_c8a_occupant_slot_tests.dm`.
+Pinned by `code/tests/unit_tests/mfo_blast_contents.dm` (green on the overrides first), `explosion_batch_tests.dm` and `c8a_occupant_slot_tests.dm`.
 
 * **How hard a blast reaches a holder's contents is declared**: `blast_contents()` or `blast_contents(shield = 1)` in the holder's CAPABILITIES; the
   explosion service reads it (`explosion_contents_severity_of()`). Every `explosion_contents_severity()` override is gone (body scanner, clone pod,
@@ -1104,7 +1104,7 @@ Pinned by `code/tests/unit_tests/dq_mfo_blast_contents.dm` (green on the overrid
 
 ## Missing forms: door looks
 
-Pinned by the look tests of `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (green on the templates first).
+Pinned by the look tests of `code/tests/unit_tests/mfo_doors_behaviour.dm` (green on the templates first).
 
 * **Every door draws through draw(look)**: the base door (`door1`/`door0`), the blast door (its type's open and closed states) and the windoor (its base
   state, `open` after it) replace their `APPEARANCE_TEMPLATE`s; the airlock's and firedoor's `update_icon()` -> `changed()` bridges and their
@@ -1113,7 +1113,7 @@ Pinned by the look tests of `code/tests/unit_tests/dq_mfo_doors_behaviour.dm` (g
 ## Heat network (rewrite/thermal-domain)
 
 Heat moves only through Rust's conserved transfer primitive and declared edges (`heat_link()`, `heat_pump()`, `heat_engine()`; `heat_move()` and its
-wrappers for one-off events). Pins: `code/tests/unit_tests/dq_heat_machines_behaviour.dm` (before/after values logged by each test).
+wrappers for one-off events). Pins: `code/tests/unit_tests/heat_machines_behaviour.dm` (before/after values logged by each test).
 
 * **Machine heat goes to a booked 20 °C reservoir (approved).** A heat pump with nothing physical to reject into (space heater, thermoregulator)
   pumps against `HEAT_AMBIENT`, an infinite 20 °C reservoir whose flows are booked in the heat ledger as leaving or entering the station. The old
@@ -1138,7 +1138,7 @@ wrappers for one-off events). Pins: `code/tests/unit_tests/dq_heat_machines_beha
   unchanged; `heat_books()` now accounts for them. The radiance spell and the supermatter keep their 10 000 K clamp as an authority write.
 * **Cryo cell.** The occupant and the cell's gas share one declared `heat_link` (`HUMAN_HEAT_CAPACITY / 2` W/K, about a full settle per
   service interval) while the cell is on, works and holds them; the old explicit settle per interval (`gas_body_heat_exchange`) is gone.
-  Pins unchanged (`dq_medpod/cryo_*`, `dq_cryo_cell_cools_mob`).
+  Pins unchanged (`medpod/cryo_*`, `cryo_cell_cools_mob`).
 * **Air alarm thermostat.** `/datum/gas_heater` is deleted; the thermostat is a `heat_pump` on the room's air (500 W, i.e. its old 1000 J per
   service interval, resistive heating and cooling at no better than 1:1) while `regulating_temperature` says it works. Its start/stop
   hysteresis (2 K / 0.5 K, no work below 1 kPa or on an unsafe target) is unchanged. It now works continuously between scans instead of in
@@ -1161,7 +1161,7 @@ wrappers for one-off events). Pins: `code/tests/unit_tests/dq_heat_machines_beha
 
 ## Body heat against the room (rewrite/heat-followups)
 
-Pins: `code/tests/unit_tests/dq_body_heat_behaviour.dm` (a human in a sealed 9×9 room whose air, floor and walls start at the room's
+Pins: `code/tests/unit_tests/body_heat_behaviour.dm` (a human in a sealed 9×9 room whose air, floor and walls start at the room's
 temperature; Life's environment and thermoregulation stages once per 6 s frame, the native world stepping 6 s of world time between frames). "Before" is the
 pre-heat code (f24504821c: the body relaxed toward a mixture that never warmed); "regressed" is the conserved heat domain as it first landed
 (43dce9c2bb), where the body met only its tile's ~2 kJ/K of air.
@@ -1192,12 +1192,12 @@ pre-heat code (f24504821c: the body relaxed toward a mixture that never warmed);
 * **Space radiation scales with protection.** It was the bare 5.2 m² whatever the body wore (and, before the heat domain, a 2.7 kJ step per
   frame, about 450 W); now a space suit's cold protection removes it and a bare body radiates about 2.7 kW, which thermoregulation holds
   within 2 K.
-* **`dq_extreme_cold_damages_human` is a plain cold room again**: a sealed room of 50 K nitrogen (air, floor and walls), no stand-in cold
+* **`extreme_cold_damages_human` is a plain cold room again**: a sealed room of 50 K nitrogen (air, floor and walls), no stand-in cold
   mass.
 
 ## Material science heat (rewrite/heat-followups)
 
-Pins: `code/tests/unit_tests/dq_material_heat_behaviour.dm` (green on the DM model first) and the existing `dq_material_*` tests. An
+Pins: `code/tests/unit_tests/material_heat_behaviour.dm` (green on the DM model first) and the existing `material_*` tests. An
 assembly's material service and a processed batch hold their heat in a Rust heat store (`code/domains/heat/heat_store.dm`: a heat body kept by
 handle, with the thermal stock's phase plateau) and move it through heat links Rust integrates every world step. The DM exchange maths
 (`exchange_with_gas()`, the ambient exchange in `advance()`, `convert_transferred_heat()`, the stock's 8 % step) is deleted.
@@ -1230,7 +1230,7 @@ handle, with the thermal stock's phase plateau) and move it through heat links R
 
 ## Gas reaction energy in Rust (rewrite/heat-followups)
 
-Pins: `code/tests/unit_tests/dq_gas_reaction_energy_behaviour.dm` (every reaction once on a test mixture; golden temperatures and moles
+Pins: `code/tests/unit_tests/gas_reaction_energy_behaviour.dm` (every reaction once on a test mixture; golden temperatures and moles
 measured on the DM maths, green before and after) and the existing fire tests.
 
 * **A reaction's heat is Rust's.** DM's reaction procs keep their rates and stoichiometry and call `gas_react(air, GAS_REACTION_*, extent,
@@ -1242,7 +1242,7 @@ measured on the DM maths, green before and after) and the existing fire tests.
 
 ## Missing forms: the DNA modifier console's window
 
-Pinned by `code/tests/unit_tests/dq_mfo_dna_console.dm` (green on DECLARE_UI/UI_ACT and the tgui modals first).
+Pinned by `code/tests/unit_tests/mfo_dna_console.dm` (green on DECLARE_UI/UI_ACT and the tgui modals first).
 
 * **The window is interface("DNAModifier") with ops**: every button keeps its action name; the buffer label and the block injector's block are
   `asks()` steps of the `bufferOption` op, shown as the window's modal (`changeBufferLabel`, `createInjectorBlock`), so `ui_modal_answered()` is gone.
@@ -1252,7 +1252,7 @@ Pinned by `code/tests/unit_tests/dq_mfo_dna_console.dm` (green on DECLARE_UI/UI_
 
 ## Missing forms: priced requests (the malfunctioning AI)
 
-Pinned by `code/tests/unit_tests/dq_mfo_malf_costs.dm` (green on the custom malf prompt kinds first).
+Pinned by `code/tests/unit_tests/mfo_malf_costs.dm` (green on the custom malf prompt kinds first).
 
 * **A malf ability's price is a cost of its request**: `open_request(..., costs = list("[RES_CPU]" = price))` with the plain prompt kinds (yes_no,
   choice, text). The CPU is checked when the AI is asked, set aside when it says yes (or picks), and spent once the ability went through. The
@@ -1267,7 +1267,7 @@ Pinned by `code/tests/unit_tests/dq_mfo_malf_costs.dm` (green on the custom malf
 
 ## Missing forms: the frame's wrench refund
 
-Pinned by `wrench_refunds_a_loose_frame` and `wrench_refunds_a_held_frame` in `code/tests/unit_tests/dq_wall_frame_behaviour.dm` (no behaviour to pin
+Pinned by `wrench_refunds_a_loose_frame` and `wrench_refunds_a_held_frame` in `code/tests/unit_tests/wall_frame_behaviour.dm` (no behaviour to pin
 first: no click reached the legacy `wrench_act()`).
 
 * **A wrench takes a loose wall or machine frame apart again** (op `frame.refund`, a `tool(TOOL_WRENCH)` op on the frame item): the frame becomes its
@@ -1328,7 +1328,7 @@ The autolathe, the protolathe (and the department protolathes), the circuit impr
 library capability, `fabricator()` (code/library/machine/fabricator.dm): the print button, its refusals, the print run, where prints drop, the
 store's sheets button and item intake, and examine. A machine built from a board takes `board_machine()`, a dismantle graph (behind the open
 panel a crowbar takes it apart into the frame, its board and its parts), in place of `maintenance_flags`. Behaviour tests:
-`dq_mf_fab_behaviour.dm` (written green on the legacy code first).
+`mf_fab_behaviour.dm` (written green on the legacy code first).
 
 - **Refusals are requirements, told to the person who pressed.** One run at a time, a design the machine knows (a hacked design only while
   hacked: the legacy protolathe built a hacked design it did not show), a design of its build type, every material slot filled, the store
@@ -1363,7 +1363,7 @@ panel a crowbar takes it apart into the frame, its board and its parts), in plac
 
 ## Pipe devices: pumps, the regulator and the valves (rewrite/pipenet-full)
 
-Pinned by `dq_atmos_m/pipes/*` in `code/tests/unit_tests/dq_atmos_pipes_behaviour.dm`. The shared controls are `pipe_device_window()`,
+Pinned by `atmos_m/pipes/*` in `code/tests/unit_tests/atmos_pipes_behaviour.dm`. The shared controls are `pipe_device_window()`,
 `pipe_device_switch()`, `pipe_device_max()` and `pipe_device_unwrench()` (`code/domains/atmos/pipe_device.dm`).
 
 - **The window no longer swallows tools.** A wrench or a multitool on a pressure or volumetric pump opened its window (the window's hand op
@@ -1382,7 +1382,7 @@ Pinned by `dq_atmos_m/pipes/*` in `code/tests/unit_tests/dq_atmos_pipes_behaviou
 
 ## Filters and mixers: trinary and omni (rewrite/pipenet-full)
 
-Pinned by `dq_atmos_m/pipes/trinary_*` and `dq_atmos_m/pipes/omni_*`.
+Pinned by `atmos_m/pipes/trinary_*` and `atmos_m/pipes/omni_*`.
 
 - **The wrench reaches them.** As with the pumps, the window's open op answered a wrench before the legacy `wrench_act()`: a filter or a mixer
   (trinary or omni) can now be taken off (4 s), running or not, as the legacy wrench allowed.
@@ -1420,7 +1420,7 @@ Pinned by `dq_atmos_m/pipes/trinary_*` and `dq_atmos_m/pipes/omni_*`.
 - **The unary base** loses `register_gas_dependencies()`/`gas_wake_condition()`/`wake_from_gas()`/`invalidate_gas_dependencies()`, its
   `set_use_power`/`Moved` overrides, `step_has_work()`/`arm_wakes()` and the a field view on `node` (now a plain `ref_one` relation);
   `piped()` is its one reader. No unary device is DM-stepped any more.
-- `dq_hc_struct/cryo_cell_is_switched_through_the_window` read the cryo cell's old `on` var; it reads `cooling` (the cryo migration's state).
+- `hc_struct/cryo_cell_is_switched_through_the_window` read the cryo cell's old `on` var; it reads `cooling` (the cryo migration's state).
 
 ## Dual-port vent and heat exchanger (rewrite/pipenet-full)
 
@@ -1493,7 +1493,7 @@ focused tests of the touched windows (the tests that called a handler with its o
 ## Pipe construction: fittings, the dispenser, the pipe layer (rewrite/pipenet-full)
 
 Pinned by the generated pins `snapshots/pins/obj.item.pipe*.txt`, `obj.machinery.pipedispenser.txt`, `obj.machinery.pipelayer.txt` and
-`dq_atmos_m/pipes/fitting_fastens`.
+`atmos_m/pipes/fitting_fastens`.
 
 - A fitting's use-in-hand (rotate), its "Flip Pipe" verb (now a menu op), its material liner and its wrench are ops; the wrench's tile check is
   a requirement with the old refusal texts (the shared init-direction cache is filled when the fitting is made, so the check only reads it). The
@@ -1529,11 +1529,11 @@ The codemods are `tools/codemods/init_overrides.py`, `qdel_src.py` and `review.p
   between 0 and 1.4 is written as 1.4, the value `set_light()` raised it to. Turfs are not converted: a turf does not light itself from its vars.
 * **Loaded exosuits list their equipment in `mecha_starting_equipment`** (Odysseus loaded, combat and shuttle pods, the death Ripley, the gorilla,
   the Scree phazon). The base `/obj/mecha` init attaches table equipment before it adds its radio, cabin, air tank and cell, where the overrides
-  attached it after; no equipment's `attach()` reads those. Test: `dq_init_codemod/mecha_equipment`.
+  attached it after; no equipment's `attach()` reads those. Test: `init_codemod/mecha_equipment`.
 * **Storage boxes whose `Initialize()` only made their contents use `starts_with`** (the forensics boxes, dice, botany disks, NIFsoft boxes, two pill
   bottles, body record disks, the backup kit). The contents are latent until the box is used (C5) and `calibrate_size()` counts them; the old
   contents were made after it ran. A box mapped with `empty = TRUE` now starts empty, as the var says; the overrides filled it anyway.
-  Test: `dq_init_codemod/storage_contents`.
+  Test: `init_codemod/storage_contents`.
 * **A repainted cardboard cutout is `replace_with()`d** by the cutout type picked: made where the old one stands, as before, and handles that named
   the old cutout now resolve to the new one.
 * **Mech equipment destroyed with its exosuit goes with `expire(0)`** instead of a bare `spawn` before `qdel()`: the delete is a timer owned by the
@@ -1562,7 +1562,7 @@ Codemods `tools/codemods/` (tool_act, interaction_datums, damage_reaction; `run_
 - Types left for a hand conversion, and why, are listed in `tools/codemods/exclusions.txt`.
 ## Body migration, slice 1: wounds, bleeding and blood on the body clock (rewrite/body-full)
 
-Pinned by `code/tests/unit_tests/dq_body_rate_pins.dm` (green on the old code first; numbers below are old -> new over the pin's span).
+Pinned by `code/tests/unit_tests/body_rate_pins.dm` (green on the old code first; numbers below are old -> new over the pin's span).
 Wound healing, bleeding, arterial tears and blood refill are rates integrated over the time that passed (`code/modules/body/body_clock.dm`),
 run by one `every(LIFE_CYCLE)` per human gated by `body_clock_active`; the Life stage `blood` and the limb's `update_wounds()` are gone.
 
@@ -1578,7 +1578,7 @@ run by one `every(LIFE_CYCLE)` per human gated by `body_clock_active`; the Life 
 
 ## Body migration, slice 2: stance, grip and damaged limbs (rewrite/body-full)
 
-Pinned by `dq_body_rate_pins.dm` (`lost_leg_collapses`, `broken_arm_drops`, `splinted_arm_holds`, `trauma_fractures`; green on the old code first).
+Pinned by `body_rate_pins.dm` (`lost_leg_collapses`, `broken_arm_drops`, `splinted_arm_holds`, `trauma_fractures`; green on the old code first).
 `bad_external_organs`, `recheck_bad_external_organs()`, `need_process()` and both `last_dam` vars are gone; `H.damaged_limbs()` is a query.
 The stance is derived when a limb changes (`code/modules/body/limb_state.dm`); the periodic limb checks run in one `every(LIFE_CYCLE)` gated by
 `limb_trouble`.
@@ -1591,7 +1591,7 @@ The stance is derived when a limb changes (`code/modules/body/limb_state.dm`); t
 * Open wounds getting dirtier while you move ran per organs cycle for processed limbs; it is now part of the body clock (same 1 germ per cycle).
 ## The algae farm (rewrite/pipenet-full)
 
-Pinned by `dq_atmos_m/pipes/algae_farm_converts` and the generated pin.
+Pinned by `atmos_m/pipes/algae_farm_converts` and the generated pin.
 
 - It works on `every(when = working)`; `working` (tracked) is reconsidered when its switch, its power, its stores (loading, ejecting) or its
   input's gas change (a gas watch on `air1`, composition). The OM derived field, the periodic declaration, the watch and MACHINE_WAKE are gone.
@@ -1614,7 +1614,7 @@ Pinned by `dq_atmos_m/pipes/algae_farm_converts` and the generated pin.
 
 ## Power plants: the supermatter (rewrite/power-plants)
 
-Pinned by `code/tests/unit_tests/dq_power_plants_behaviour.dm` (`dq_pp/sm_*`), green on the legacy code first.
+Pinned by `code/tests/unit_tests/power_plants_behaviour.dm` (`pp/sm_*`), green on the legacy code first.
 
 - **No machine step.** The crystal's reaction is `every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(sm_step)))` (2 s, as the pipeline frame was);
   it left the machine pipeline's roster. Off a turf it skips the step (it used to stop stepping for good on a null loc; a crystal with a null
@@ -1633,7 +1633,7 @@ Pinned by `code/tests/unit_tests/dq_power_plants_behaviour.dm` (`dq_pp/sm_*`), g
 
 ## Power plants: the singularity, its containment, emitters, collectors and the particle accelerator (rewrite/power-plants)
 
-Pinned by `dq_pp/sing_*`, `fg_*`, `containment_field_*`, `emitter_*`, `collector_*`, `particle_*`, `pa_*`; green on the legacy code first, every
+Pinned by `pp/sing_*`, `fg_*`, `containment_field_*`, `emitter_*`, `collector_*`, `particle_*`, `pa_*`; green on the legacy code first, every
 number unchanged (size thresholds, dissipation 1 per 11 steps at stage one, field draw 2750 W alone and 8500 W linked with 3 fields, the 250 kJ
 store cap, 64 kJ per emitter shot in bursts of four, collector output moles x strength x 20 W).
 
@@ -1669,7 +1669,7 @@ store cap, 64 kJ per emitter shot in bursts of four, collector output moles x st
 
 ## Lifecycle forms (rolls, params, registries, adjacency, endings, input)
 
-The nine forms of `code/engine/lifeforms/` (final_api.html section 6 "Lifecycle forms"; tests `dq_lifeform_*_tests.dm`) and the codemods that moved
+The nine forms of `code/engine/lifeforms/` (final_api.html section 6 "Lifecycle forms"; tests `lifeform_*_tests.dm`) and the codemods that moved
 `Initialize()`, `qdel(src)` and `usr` sites onto them.
 
 * **Random per-instance values are seeded.** A `rand()`/`pick()`/`prob()` an `Initialize()` drew from the world RNG is a `rolls()` entry drawing from
@@ -1696,7 +1696,7 @@ The nine forms of `code/engine/lifeforms/` (final_api.html section 6 "Lifecycle 
 - Circuit export window: its data reads the assembly's data through `tgui_data(user)`.
 ## The gas turbine and its motor (rewrite/pipenet-full)
 
-Pinned by `dq_atmos_m/pipes/turbine_spins` and the generated pins.
+Pinned by `atmos_m/pipes/turbine_spins` and the generated pins.
 
 - The turbine works on `every(when = spinning)` (bolted, whole, and spinning or with a head across it); asleep it watches its two sides with
   `gas_watch_many()` (the shared multi-mixture watch, also used now by the TEG and a pipe's sleeping leak). The motor works on
@@ -1771,7 +1771,7 @@ Pinned by `dq_atmos_m/pipes/turbine_spins` and the generated pins.
 - Smoothing is adjacency(): walls, low walls, tables, catwalks, windows, bay grilles, sandbag barricades and retention fields share
   ADJ_KIND_SMOOTH, each joining what its connects proc accepts (walls take walls of a blending material and the low walls they join;
   structures the anchored structures they connect to). The index tells every member whose neighbours changed, so a removed table,
-  catwalk or wall now redraws its neighbours (before, they kept joining the gone piece, pinned by dq_smoothing_pins), placing and anchoring
+  catwalk or wall now redraws its neighbours (before, they kept joining the gone piece, pinned by smoothing_pins), placing and anchoring
   reach them too, and the hand propagation (update_connections(1) in Initialize/on_destroy, the low walls' and bay grilles' after-init
   connect, windows refreshing nearby tables) is gone. A map load recomputes each member once when the batch closes
   (BATCH_WORK_ADJACENCY replaces the wall smoothing batch). The look of a placed layout is unchanged (the pin's placed rows).
@@ -1804,7 +1804,7 @@ Pinned by `dq_atmos_m/pipes/turbine_spins` and the generated pins.
   `underlays` as a side effect any more.
 ## Body migration, slice 3: internal organs on the organ clock (rewrite/body-full)
 
-Pinned by `dq_body_rate_pins.dm` (`liver_toxin_overload`, `kidneys_clear_toxin`, `healthy_organs_idle`; green on the old code first).
+Pinned by `body_rate_pins.dm` (`liver_toxin_overload`, `kidneys_clear_toxin`, `healthy_organs_idle`; green on the old code first).
 Every organ's `periodic_step()` is `organ_tick(cycles)`, run by one `every(LIFE_CYCLE)` per human gated by `STAT_ORGANS_ACTIVE` (held while an
 organ has work); the Life `organs` stage, `process_organs()` and `PROCESS_ACCURACY` are gone. Loose organs keep one cycle per periodic step.
 
@@ -1820,7 +1820,7 @@ organ has work); the Life `organs` stage, `process_organs()` and `PROCESS_ACCURA
 
 ## Body migration, slice 4: germs as rates; pain messages on the body (rewrite/body-full)
 
-Pinned by `dq_body_rate_pins.dm` (`antibiotics_clear_germs`, `necrosis_kills_limb`, `hurt_limb_pain`; green on the old code first).
+Pinned by `body_rate_pins.dm` (`antibiotics_clear_germs`, `necrosis_kills_limb`, `hurt_limb_pain`; green on the old code first).
 Germ procs take `cycles` (`handle_germ_effects`, `handle_antibiotics`, `handle_rejection`, `update_germs`, `handle_germ_sync`); the Life `pain` stage
 is `pain_step()` on an `every(LIFE_CYCLE)` gated by `STAT_PAIN_FELT` (held while the body carries afflictions).
 
@@ -1833,7 +1833,7 @@ is `pain_step()` on an `every(LIFE_CYCLE)` gated by `STAT_PAIN_FELT` (held while
 * `life_seq/derive_and_present` and `life_seq/npc_vision_follows_inputs` fail on master before this branch's first body change; not touched here.
 - Board games: UI_SUBACT rows are plain procs; each game routes its "game_action"/"setup_action" message with a `game_subaction()`/`setup_subaction()` dispatcher whose arguments go through schemas (`payload_args()` in code/engine/parts/inputs.dm). "Invite player" is an `asks()` step whose choices are the players the inviter sees. Pinned by interim_board_game_subactions.
 - Schemas: at the input boundary, `num()`/`int()` read numeric text ("3") as a number, as the legacy UI_ARG_NUM did. NaN is refused.
-- Preferences: the window is `interface(... forwards = nameof(middleware))`. Each preference editor routes its own actions with a `handle_action()` override whose arguments go through schemas (`payload_args()`), replacing the UI_ACT/UI_ACT_PREF_PROC table. "Reset slot" asks its two questions as `asks()` steps (the second only after a "Yes"). The colour pickers ("set_color_preference", the setup's "dq_pick_color") are `asks()` steps whose answer the handler writes. A preference the client may not write still refuses after the picker answers. The middleware's window data reads its window with `SStgui.get_open_ui()`. Pinned by interim_preference_editor_actions and the loadout tests.
+- Preferences: the window is `interface(... forwards = nameof(middleware))`. Each preference editor routes its own actions with a `handle_action()` override whose arguments go through schemas (`payload_args()`), replacing the UI_ACT/UI_ACT_PREF_PROC table. "Reset slot" asks its two questions as `asks()` steps (the second only after a "Yes"). The colour pickers ("set_color_preference", the setup's "pick_color") are `asks()` steps whose answer the handler writes. A preference the client may not write still refuses after the picker answers. The middleware's window data reads its window with `SStgui.get_open_ui()`. Pinned by interim_preference_editor_actions and the loadout tests.
 - **Silicon uses are `remote()` ops** (`INTERACT_SILICON`; `INTERACT_ROBOT` adds `when(req(/mob/living/silicon/robot, of = ON_ACTOR))`).
   The curtain, the simple doors and the mirror: a cyborg beside it uses it (`needs(req_adjacent())`); the AI is not offered what it could
   not do. The fire axe cabinet asks the actor's kind in its ops' `when()`, not in its handlers. The resin door replaces the base door's
@@ -1842,7 +1842,7 @@ is `pain_step()` on an `every(LIFE_CYCLE)` gated by `STAT_PAIN_FELT` (held while
 
 ## Mob Life on the kernel's Life sequence (rewrite/om-life, L1)
 
-Pinned by `code/tests/unit_tests/dq_life_seq_tests.dm` (ported from the pipeline to the sequence in the same commit) and the medical, body,
+Pinned by `code/tests/unit_tests/life_seq_tests.dm` (ported from the pipeline to the sequence in the same commit) and the medical, body,
 form, robot and vore tests that run Life frames.
 
 * **A wake wakes the steps that read it, not the whole mob.** The pipeline's unpark woke every stage of a parked mob; the sequence clears the sleep
@@ -1865,7 +1865,7 @@ form, robot and vore tests that run Life frames.
 
 ## Power plants: the tesla coils and grounding rods (rewrite/power-plants)
 
-- Pinned by `dq_pp/tesla_coil_curves` (loss, multipliers, relay 0.9, amplifier 1.075, prism split, ranges, cooldown); unchanged.
+- Pinned by `pp/tesla_coil_curves` (loss, multipliers, relay 0.9, amplifier 1.075, prism split, ranges, cooldown); unchanged.
 - The energy ball steps on the singularity's `every(2 s)` (`singularity_frame()`), and bumps into it dust through the bumped notice.
 - The coil's multitool conversion and the coil board's reconfiguration are ops with `asks()`; part replacement is `part_replacement()`;
   the looks are `draw()`. An empty hand on a coil or rod buckles whoever the actor is pulling (the legacy interaction asked for the grab
@@ -1873,7 +1873,7 @@ form, robot and vore tests that run Life frames.
 
 ## Power plants: fusion (rewrite/power-plants)
 
-Pinned by `dq_pp/fusion_*` (field size by strength, 1..1000 clamp at 5 W a unit, 100 energy per K, the 1% heat loss a step, instability
+Pinned by `pp/fusion_*` (field size by strength, 1..1000 clamp at 5 W a unit, 100 energy per K, the 1% heat loss a step, instability
 tick * size / 10000, the reaction table, 30 fuel a step, the trap above 10000 K); unchanged.
 
 - **No machine pipeline.** The core steps its field on `every(MACHINE_SERVICE_INTERVAL, when = owned_field)` (`core_step()`, then the field's
@@ -1888,7 +1888,7 @@ tick * size / 10000, the reaction table, 30 fuel a step, the trap above 10000 K)
 
 ## Power plants: portable generators and RTGs (rewrite/power-plants)
 
-Pinned by `dq_pp/pacman_*` and `rtg_output` (fuel per step, the supply, running dry, the heat band and overheating, cooling, the emag limit,
+Pinned by `pp/pacman_*` and `rtg_output` (fuel per step, the supply, running dry, the heat band and overheating, cooling, the emag limit,
 RTG output per rating); unchanged.
 
 - **No machine pipeline.** A generator steps on `every(MACHINE_SERVICE_INTERVAL, when = has_work)`: while on, or while it still has heat to
@@ -1902,7 +1902,7 @@ RTG output per rating); unchanged.
 
 ## Power plants: the gravity generator (rewrite/power-plants)
 
-Pinned by `dq_pp/gravgen_*` (2 charge a step, gravity at 100 and off at 0, the breaker's spin-up and spin-down); unchanged.
+Pinned by `pp/gravgen_*` (2 charge a step, gravity at 100 and off at 0, the breaker's spin-up and spin-down); unchanged.
 
 - Its spin is `every(MACHINE_SERVICE_INTERVAL, when = spinning)` (`charging_state` and `broken_state` are tracked vars; the spin constants are
   `GRAVGEN_IDLE/UP/DOWN` in `code/__defines/power.dm`).
@@ -1913,7 +1913,7 @@ Pinned by `dq_pp/gravgen_*` (2 charge a step, gravity at 100 and off at 0, the b
 
 ## Power plants: solars (rewrite/power-plants)
 
-Pinned by `dq_pp/solar_output` (cos^2 exposure, nothing past 90 degrees, obscured or off the controller's network); unchanged.
+Pinned by `pp/solar_output` (cos^2 exposure, nothing past 90 degrees, obscured or off the controller's network); unchanged.
 
 - **The controller steps for real.** Its legacy `machine_step()` returned PROCESS_KILL after one run and nothing woke it again, so a manual
   rotation rate never advanced the target angle and an unlinked tracker or a panel moved to another network kept its link. It now steps on
@@ -1931,14 +1931,14 @@ Pinned by `dq_pp/solar_output` (cos^2 exposure, nothing past 90 degrees, obscure
 
 ## Power plants: the gas turbine (rewrite/power-plants)
 
-Pinned by `dq_pp/turbine_output_curve` and `compressor_spin_up` (((rpm / 100000) ^ 0.8) * 100000 * productivity W; a tenth of the way to the
+Pinned by `pp/turbine_output_curve` and `compressor_spin_up` (((rpm / 100000) ^ 0.8) * 100000 * productivity W; a tenth of the way to the
 target a step less rpm^2 / (500000 * efficiency)); unchanged.
 
 - The compressor and the turbine step on `every(MACHINE_SERVICE_INTERVAL, when = running)` (the compressor's `starter` is tracked; the turbine
   no longer needs the compressor to wake it). Their overlays are `draw()` from tracked stages (no raw overlays).
 - Ops: part replacement, the compressor's and the computer's ident tags (`asks()`); the turbine's window is an empty hand on a working turbine
   (the legacy `ui_prepare()` check); the "touch for a fingerprint" interactions on any item are gone (they swallowed every tool's click).
-- The declared UI model is deleted: code/__defines/sys_ui.dm (DECLARE_UI, UI_ACT, UI_DATA, UI_SUBACT, UI_ACT_PREF_PROC and the rest), its runtime tables and dispatch in code/datums/sys/ui.dm (ui_decl_of, ui_dispatch, ui_parse_args, ui_declared_data, ui_act_allowed, ...), `act_ask`/`om_act_ask`, the `-DUI_TYPES_DUMP` boot with the `ui-types` build target (`analyze gen ui_types` writes the interface types), and dq_sys_ui_tests. Their names are hard-banned in `[lint.legacy_forms.lists] banned`. `tgui_act()` keeps "change_ui_state" (the layout toggle) as the one action every window answers.
+- The declared UI model is deleted: code/__defines/sys_ui.dm (DECLARE_UI, UI_ACT, UI_DATA, UI_SUBACT, UI_ACT_PREF_PROC and the rest), its runtime tables and dispatch in code/datums/sys/ui.dm (ui_decl_of, ui_dispatch, ui_parse_args, ui_declared_data, ui_act_allowed, ...), `act_ask`/`om_act_ask`, the `-DUI_TYPES_DUMP` boot with the `ui-types` build target (`analyze gen ui_types` writes the interface types), and sys_ui_tests. Their names are hard-banned in `[lint.legacy_forms.lists] banned`. `tgui_act()` keeps "change_ui_state" (the layout toggle) as the one action every window answers.
 - EFTPOS: settings answers resume again. Since the EFTPOS window moved to ops, `eftpos_settings_resume()` looked for a legacy row that no longer existed and dropped every answer.
 - Email administration: its buttons need the network access again (`needs(req(PROC_REF(network_admin_access), silent = TRUE))`). The old `ui_act_allowed()` guard had stopped running when the window moved to ops.
 - Shuttle consoles: the button guard is `console_gate(mob/user)`, asked by the ops (`ui_gate()`) and by the answers to the codes/destination questions (which used to call `ui_act_allowed()`). The resleeving and vore-save prompts recheck only that the window is still open and interactive.
@@ -1946,7 +1946,7 @@ target a step less rpm^2 / (500000 * efficiency)); unchanged.
 
 ## Statuses, immunities and godmode on the stat layer (rewrite/om-life, L3)
 
-Pinned by `dq_life_seq_tests.dm` (statuses, immunity, godmode, voluntary sleep) and every focused test that applies a status.
+Pinned by `life_seq_tests.dm` (statuses, immunity, godmode, voluntary sleep) and every focused test that applies a status.
 
 * **Statuses run on the mob's biology clock.** A status is a status stat (`code/library/mob/statuses.dm`) whose dose is a hold on
   `HOLD_CLOCK_BIO`: stasis and suspension pause it (the OM statuses ran on the mob's timer clock). A stun taken into a stasis bed lasts until
@@ -1963,8 +1963,8 @@ Pinned by `dq_life_seq_tests.dm` (statuses, immunity, godmode, voluntary sleep) 
 * Life frames run under the kernel test clock again (`test_time()` drives the Life sweep, as the test scheduler ran the pipeline).
 /^## Body migration, slice 5: surgery steps are ops (rewrite/body-full)
 
-Pinned by `dq_body_pin_surgery_incision` (a scalpel click on a lying patient on an operating table runs the incision to an outcome; green on the old
-code first) and the existing `dq_surgery_*` tests. Each `/datum/surgical_step` is an op `surgery_<step>` on the human (`code/content/surgery/surgery_ops.dm`):
+Pinned by `body_pin_surgery_incision` (a scalpel click on a lying patient on an operating table runs the incision to an outcome; green on the old
+code first) and the existing `surgery_*` tests. Each `/datum/surgical_step` is an op `surgery_<step>` on the human (`code/content/surgery/surgery_ops.dm`):
 the step's state checks are its `when()`, steadiness its `needs()`, the organ choice and the drastic-step confirmation `asks()`, `claims()`, `wait()`, and
 the roll in `then()`. `do_surgery()`, the focus and step om tasks, `choose_surgical_step_for()`, `surgery_ask()`, `surgery_zones_in_progress` and the
 steps' `choose_target()`/`confirm()` are gone (steps declare `target_choices()` and `confirm_text()`).
@@ -1980,7 +1980,7 @@ steps' `choose_target()`/`confirm()` are gone (steps declare `target_choices()` 
 
 ## Body migration, slice 6: loose organs (rewrite/body-full)
 
-Pinned by `dq_body_pin/loose_organ_ticks`. A part out of a body ticks every 2 s on an `every()` gated by `STAT_TICKS_LOOSE`, which the organ holds
+Pinned by `body_pin/loose_organ_ticks`. A part out of a body ticks every 2 s on an `every()` gated by `STAT_TICKS_LOOSE`, which the organ holds
 from `left_body()` and drops when it joins a body, dies or is ruined; `OM_FIELD left_body_loose`, `DERIVE_FIELD organ_ticks_loose` and the
 `DECLARE_PERIODIC_WHILE` are gone. A dead prosthetic repaired on the bench no longer resumes ticking (it had nothing to tick for).
 
@@ -2004,7 +2004,7 @@ before the change (`code/tests/unit_tests/snapshots/pins/`) and are unchanged: n
   (`needs_step()`, `step_gate()`) so the subtype's rule replaces its parent's.
 - `..()` calls into the base `machine_step()` (which only answered PROCESS_KILL) are gone; the nuclear bomb's step answers PROCESS_KILL itself.
 - The legacy tests that read the pipeline (`machine_stepping()`, `sys_periodic_allows()`) read the work (`test_work_allowed()`,
-  `test_machine_idle()`, `test_step_machine()` in `dq_sys_periodic_tests.dm`); `dq_started_work_waits_for_power` tests the library.
+  `test_machine_idle()`, `test_step_machine()` in `sys_periodic_tests.dm`); `started_work_waits_for_power` tests the library.
 - **Carried-only verbs refuse with the engine's wording**: `carried()` says "You can't do that." where the legacy clause said "you need
   to be carrying it". A verb effect the type also calls itself (the shield generator's toggles, the jetpack's) stays a plain proc; its op
   runs it through a thin `<verb>_op(A)` effect.
@@ -2024,7 +2024,7 @@ entries gated on a tracked var; the drift and stagger helpers are after() steps.
 - **Registries are `registry()`** (the lifecycle form): radiation collectors and singularities (an energy ball's miniballs stay out through
   the registry's `when`, where `skips_registry()` kept them out before), and the fusion cores, fuel injectors and gyrotrons filed under their
   ident tag (`key = nameof(id_tag)`, now tracked): their consoles read `registry_all(REGISTRY_X, tag)` instead of scanning every member.
-  Pinned by `dq_pp/plant_registries`.
+  Pinned by `pp/plant_registries`.
 - **Trait disabilities are granted capabilities.** Coughing, epilepsy, coprolalia, tourettes, nervousness, pollen, rotting
   and gibbing were behaviours fed by the Life disabilities step's event; each is now a capability its trait grants
   (source: the trait) with an `every(LIFE_CYCLE)` on the mob's own clock. They no longer wait on the Life frame's gates
@@ -2034,7 +2034,7 @@ entries gated on a tracked var; the drift and stagger helpers are after() steps.
 
 ## Leftovers: organ internals (rewrite/leftovers)
 
-Pinned by `dq_leftovers/*` (organ butchery, peridaxon revival, robotic limb patches, stumps, gibbed limbs) and the organ conversion pins.
+Pinned by `leftovers/*` (organ butchery, peridaxon revival, robotic limb patches, stumps, gibbed limbs) and the organ conversion pins.
 
 - **Organ state is tracked**: `status`, `damage`, `max_damage` and `robotic` are plain vars with `TRACKED` setters (were `OM_FIELD`s); the setters
   keep their names. They no longer raise `CHANGE_EXPLICIT` or `om_field_written()`.
@@ -2076,8 +2076,8 @@ Pinned by `dq_leftovers/*` (organ butchery, peridaxon revival, robotic limb patc
   restarts work a missing radio stopped. Both left the machine pipeline roster and their pipeline stages.
 ## Reagents: holders, reaction and metabolism maths (rewrite/reagents)
 
-Pinned by `dq_reagents_start_snapshot` (the starting reagents of every type under each declaring root, recorded on the legacy code),
-`dq_chem_reaction_progress_pin` and `dq_chem_metabolism_pin` (recorded on the DM maths), `dq_forms_reagents` and `dq_decl_reagents`.
+Pinned by `reagents_start_snapshot` (the starting reagents of every type under each declaring root, recorded on the legacy code),
+`chem_reaction_progress_pin` and `chem_metabolism_pin` (recorded on the DM maths), `forms_reagents` and `decl_reagents`.
 Design: `reagents.md`.
 
 * **Starting reagents: no change.** 698 `DECLARE_REAGENTS*` lines and the reagent tanks' legacy `capabilities()` entries became `reagents()`
@@ -2098,7 +2098,7 @@ Design: `reagents.md`.
 The chem master, grinder, chemical dispenser, synthesizer, distillery, bunsen burner, alembic, injector maker, fluid pump and chem analyzer
 lost their `/datum/interaction/machine_*` datums for `op()` entries; their `ownership()` procs, `APPEARANCE_TEMPLATE` / `DECLARE_APPEARANCE_PROC`
 looks (except the pump's, the distillery's, the synthesizer's and the syringe's, which read untracked state), `OM_FIELD`s, `OM_EMIT`s, `om_busy`/`om_hold_busy` and `own_take*` calls went too.
-Pinned by `dq_reagent_machines_behaviour.dm` (written on master first; the analyzer test fails there on the bug below) and the generated
+Pinned by `reagent_machines_behaviour.dm` (written on master first; the analyzer test fails there on the bug below) and the generated
 conversion pins (`snapshots/pins/`, re-blessed after review).
 
 * **The generated pins record clicks now.** A click with an item on a converted machine reads `Click: Use` / `Click: Place container` where
@@ -2134,7 +2134,7 @@ conversion pins (`snapshots/pins/`, re-blessed after review).
 
 ## Leftovers: hydroponics trays, destructive analyzer, particle smasher, power cells (rewrite/leftovers)
 
-Pinned by `dq_leftovers/*` (tray growth and freezing, cell self-charge and gradual charge) and the conversion pins of the tray, the soil plot, the
+Pinned by `leftovers/*` (tray growth and freezing, cell self-charge and gradual charge) and the conversion pins of the tray, the soil plot, the
 analyzer, the smasher and the cell.
 
 - **A tray's growth is started work** (`started_work(step = work_step, starts = has_seed, gate = not_frozen, wakes_on = frozen)`, was
@@ -2188,7 +2188,7 @@ cadences still follow it through `relevance_changed()` until the framework goes.
   recordings; the pin's human is kept awake (godmode) for the same reason.
 
 - **DECLARE_EMAG is gone from code/game/objects and code/game/turfs** (ceiling 0). The sleevemate's sequencer asks what to make of it as
-  an op step and spends a card use only when a hack is picked (the legacy one spent it when it asked). Pinned by `dq_items_emag_ops`.
+  an op step and spends a card use only when a hack is picked (the legacy one spent it when it asked). Pinned by `items_emag_ops`.
 - **The extinguisher cabinet** is ops: a cyborg's module and gripper are not offered its uses (they did nothing); the wrench opens or
   shuts a full cabinet and unwrenches an empty one after 1.5 s. **The holoplant** goes out when its anchoring changes (`on_change`),
   where its wrench proc switched it off after the machine's anchor.
@@ -2292,7 +2292,7 @@ code), then converted by the codemods: `tools/codemods/tool_act.py` (tool procs 
 
 ## The engine framework retired (rewrite/om-retire-2)
 
-Pinned by `code/tests/unit_tests/dq_retired_behaviour_pins.dm` and the existing AI, tether, burning, vore and property tests.
+Pinned by `code/tests/unit_tests/retired_behaviour_pins.dm` and the existing AI, tether, burning, vore and property tests.
 
 - **The AI brain loops run on the mob's own clock** (CLOCK_OWN), as final_api.html section 14 specifies: suspension pauses them,
   stasis (CLOCK_BIO) no longer does. Out of relevance (RELEVANCE_NONE) or outside RUNLEVEL_GAME/POSTGAME a loop's timer still fires and
@@ -2300,7 +2300,7 @@ Pinned by `code/tests/unit_tests/dq_retired_behaviour_pins.dm` and the existing 
 - **The material service and a belly's digestion cycle are keyed `after()` timers** on their own clock, not deadlines on the
   background lane. The cadence and the per-entity cancel are unchanged.
 - **The turf_prepare_step_sound veto is gone**: nothing handled it, so a footstep on a turf without a footstep sound stays silent as before.
-- **The dqai_target_changed / dqai_target_lost events are gone**: nothing listened to them.
+- **The ai_target_changed / ai_target_lost events are gone**: nothing listened to them.
 - **The before/catch_throw and before/dice_roll events are direct calls** (`omen_blocks_catch()`, `omen_roll_override()`): the omen was
   their only handler.
 - **attack_self is an action** (`ACTION(attack_self, ...)`): the tether host takes it over with an `instead()`; everything else that used
@@ -2319,7 +2319,7 @@ input takes the next tier down, so the legacy declaration order still decides.
 - **A held list of item types is one op with `inputs(item(A), item(B))`** (`held_type = list(...)`): the menu lists it only for those items.
 - **The alien VR pod's own scan answers before the VR pod's** (`vr_sleeper_scan` is a tier lower), and the microwave's grab-stance pAI eject
   before its plain touch, as the legacy order had them.
-- **Verbs (`menu()`) need `req_adjacent()` and `req_capable()`** in place of the per-type `dq_actor_can_act` wrappers: a living actor who is
+- **Verbs (`menu()`) need `req_adjacent()` and `req_capable()`** in place of the per-type `actor_may_act` wrappers: a living actor who is
   not incapacitated, beside the machine.
 - **Requirements read tracked state**: the claw machine's `gamepaid`, the item bank's `busy_bank`, the emergency shield generator's
   `is_open` and `malfunction`, the shield wall generator's `power` and the storefront's `department_id` are `TRACKED`; the records console's
@@ -2355,7 +2355,7 @@ input takes the next tier down, so the legacy declaration order still decides.
 
 ## The draw sweep: legacy appearance declarations become draw(look) (rewrite/draw-sweep)
 
-Pinned by the look tree pins (`code/tests/unit_tests/snapshots/look_trees/`, `dq_look_tree_pin`): icon, icon_state, dir, colour, overlays and
+Pinned by the look tree pins (`code/tests/unit_tests/snapshots/look_trees/`, `look_tree_pin`): icon, icon_state, dir, colour, overlays and
 underlays of every creatable subtype of each converted chain, recorded from the legacy code and compared after the conversion.
 
 * **A converted type is drawn as it is created, from its state at the end of its init.** A legacy template or layer was applied inside the
@@ -2408,7 +2408,7 @@ underlays of every creatable subtype of each converted chain, recorded from the 
   subtype's `*_act` ran before its `..()`) and ahead of its catch-alls for any item (same tier, the tool binding is the more specific),
   which is the legacy order: the first sweep's catch-alls had come to answer screwdrivers and crowbars before the panel (a grill, a
   station map, a grinder, a firework launcher...); they no longer do. The legacy datums survive only as the interaction engine's own test
-  fixture (`/obj/dq_maint_probe`); the machine behaviour is pinned by `dq_machine_maintenance/*`.
+  fixture (`/obj/maint_probe`); the machine behaviour is pinned by `machine_maintenance/*`.
 - **Every machine tool proc is an op.** Guards that swallowed the tool are needs on the base ops (`extend("machine_panel", needs(...))`:
   the airlock controller that isn't deconstructable, an occupied recharge station, a busy washing machine or protean reconstitutor, a hot
   or running shield generator); reactions after the base op are appended handlers (`extend("machine_anchor", then(...))`: power machines
@@ -2426,7 +2426,7 @@ underlays of every creatable subtype of each converted chain, recorded from the 
   `rotatable()` machines. The implant chair's grab op is "Put in chair" with a grab only; its two verbs are ops. A bare `/obj/item/holder`
   is not a probe (it is made around a mob).
 * **A deferred `dx_*` callback finds its owner again**: the wrapper key is the one `rerun_unwrap()` reads (`rerun_h`).
-* **Open prompts are pinned, not changed.** An op paused at a prompt was already cancelled on losing its actor, target, held item, reach (adjacent bindings, the window) or what its requirements read, and re-ran its requirements on the answer; `dq_prompt_interrupt/*` now pins it (walk away, drop, delete, power loss, answer after a requirement changed, `keeps = 0`, chains). No behaviour changed.
+* **Open prompts are pinned, not changed.** An op paused at a prompt was already cancelled on losing its actor, target, held item, reach (adjacent bindings, the window) or what its requirements read, and re-ran its requirements on the answer; `prompt_interrupt/*` now pins it (walk away, drop, delete, power loss, answer after a requirement changed, `keeps = 0`, chains). No behaviour changed.
 - **Ambient effects run only while a player is near** (client-proximity relevance, `code/world/systems/proximity.dm`): map-effect intervals (smoke, sparks and steam emitters, sound emitters, screen shakers) and timed beam points park while no client eye is in their 8-turf cell or the eight around it, and resume when one arrives, instead of polling for a player within 12 turfs. The range is now cell-based (between 8 and 24 turfs), the eye counts wherever it is (an AI camera, an observer) rather than the mob, and AFK players count (the old check ignored them after five minutes). A beam point that is parked with its beams up keeps them up. `always_run` holds the effect relevant everywhere.
 
 ## Machines: the machine pipeline is deleted (rewrite/machine-stats)
@@ -2499,11 +2499,11 @@ Design and migration: `doc/rewrite/power_grid.md`.
   open-able the screwdriver now opens the maintenance panel and the crowbar deconstructs (`machine_panel`, `machine_panel_close`,
   `machine_deconstruct` run one priority step above the window). Pin rows: the buildable SMES's screwdriver and crowbar clicks.
 * **An unwired SMES and the battery rack still open their window.** `ui_open` is ungated on both (the hand gate reads `operable()`, which now includes
-  "has an input terminal"); the window's buttons were never behind that gate and are unchanged (pinned by `dq_p2_smes/unwired_window_opens_buttons_keep_working`).
+  "has an input terminal"); the window's buttons were never behind that gate and are unchanged (pinned by `p2_smes/unwired_window_opens_buttons_keep_working`).
 
 ## Topic links as ops (rewrite/op-topic)
 
-Pinned by `code/tests/unit_tests/dq_topic_*_tests.dm` and `dq_e2/topic_*` (the behaviour tests were written and green on the `TOPIC_ACTION` rows first;
+Pinned by `code/tests/unit_tests/topic_*_tests.dm` and `e2/topic_*` (the behaviour tests were written and green on the `TOPIC_ACTION` rows first;
 the converted code passes the same tests). A browser or chat link (an `href`) is the op whose `topic("key", args...)` binding names its key, run through
 the input inbox with the requirements and refusals of a click. Every `TOPIC_ACTION` row outside the machinery folder is an op now.
 
@@ -2540,7 +2540,7 @@ the input inbox with the requirements and refusals of a click. Every `TOPIC_ACTI
     (`admincaster_resync()`, run when the panel refreshes). So a mech's tank valve and passenger links refuse silently while the bolts are hidden (a passenger link still says "There are no passengers to remove." after the question: who is
     in a compartment lives in the slot ledger, which nothing tracks); the cable reel refuses with "There's no more cable on the reel."; "Give AI" on a player's mob
     refuses up front ("This cannot be used on player mobs!") instead of asking three questions; removing a language from a mob that knows none opens no
-    question and says "This mob knows no languages." (`dq_topic_guards`, `dq_mob_state_keys`). A mech link's reach is `req_adjacent()`.
+    question and says "This mob knows no languages." (`topic_guards`, `mob_state_keys`). A mech link's reach is `req_adjacent()`.
   * The communicator reply and the sleevemate's mind steal still ask first and then check what they check (their guards read state nothing tracks yet).
   * **Fix:** the mech's "remove passenger" link looked for the passenger in the pilot slot of the compartment, not its passenger slot, so it never found
     anyone; it reads `OCCUPANT_SLOT_MECHA_PASSENGER` now. (`passenger.dm`'s "compartment occupied" check has the same wrong slot; left as it was.)
@@ -2568,10 +2568,10 @@ the input inbox with the requirements and refusals of a click. Every `TOPIC_ACTI
 
 ## AI packs, states, standings, roles (rewrite/ai-packs)
 
-Spec: `doc/rewrite/ai_packs.md` ("Implementation status" lists what is not in yet). Pinned by `dq_ai_cadence_*`, `dq_ai_pack_*`, `dq_ai_standing_*`, `dq_ai_state_*`, `dq_ai_roles_*`, `dq_ai_port_*` and `dq_ai_cost_*`; the 23 tactic tests and `dq_ai_tactic_shared_ops` pass unchanged.
+Spec: `doc/rewrite/ai_packs.md` ("Implementation status" lists what is not in yet). Pinned by `ai_cadence_*`, `ai_pack_*`, `ai_standing_*`, `ai_state_*`, `ai_roles_*`, `ai_port_*` and `ai_cost_*`; the 23 tactic tests and `ai_tactic_shared_ops` pass unchanged.
 
 * **Mobs in a calm area can take up to five seconds to notice something new.** Perception is the pack's and runs on chunk activity, a member hurt or a member heard, coalesced to one pass per window: calm 5 s, alert or fleeing 1 s, engaged 1 s while a player can see the pack and 2 s off screen. A calm brain used to wake on the first mob that moved near it and look within two seconds.
-* **Friendlies and neutrals in range are noted without line of sight.** Only hostiles are checked for sight (the old pass saw only what `view()` showed). A friendly behind a wall now counts as a visible ally for call-for-help, healing and rally. Hostile sightings still equal what `view()` shows the spotter (darkness, invisibility, opaque objects), pinned by `dq_ai_pack_perception_parity`.
+* **Friendlies and neutrals in range are noted without line of sight.** Only hostiles are checked for sight (the old pass saw only what `view()` showed). A friendly behind a wall now counts as a visible ally for call-for-help, healing and rally. Hostile sightings still equal what `view()` shows the spotter (darkness, invisibility, opaque objects), pinned by `ai_pack_perception_parity`.
 * **Pack mates share sightings.** One member spots a hostile; the others learn after the faction's alert delay (0.75 s) if they are within 12 tiles. A pack of one behaves as before.
 * **Packs spread over their targets.** Members of a pack choose from the hostiles that hold fewer than two members each (SPREAD), so a pack fans out instead of all biting the nearest. FOCUS (follow the leader's target) is available per faction.
 * **Wolves, giant spiders and xenomorphs hunt in packs** (join within 5 tiles of a pack leader, leave beyond 9). Wolves have their own faction (`FACTION_WOLF`; they used to be `FACTION_NEUTRAL`, and the station dogs and guard wolves keep that); they still treat neutral-faction animals as allies. Spiders and xenomorphs now regard their own faction as allies (it used to be neutral because the faction had no data). A player taking over a mob takes it out of its pack.
@@ -2581,7 +2581,7 @@ Spec: `doc/rewrite/ai_packs.md` ("Implementation status" lists what is not in ye
 * **Followers serve.** `set_leader()`/`set_follow()` on a mob that has a brain makes the follower sworn: it joins the leader's pack, never splits off, takes the leader as an ally and the leader's hostile standings as its own, and is freed when the leader dies. A broodmother is a lord and the broodlings it births are sworn to it (they follow it when calm). The kururak ace is the pack's alpha (+30 authority).
 * **A brain's state gates its tactics.** Calm and alert brains run what a brain with no target ran before; engaged brains everything; a fleeing brain only fleeing or interrupting tactics (so a retreating mob keeps retreating); a regrouping one the idle follow and home tactics.
 * **A ysbryd hunting a mob nobody controls no longer runtime-errors** (its victim's plane holder is null-safe).
-* **Cost.** `dq_ai_cost_packs_of_1_5_20` counts exactly: line-of-sight `view()` builds fall from one per brain per pass to one per pack per pass (engaged x20: 100 builds to 5), and an idle pack builds none. Wall time of a pack pass is within the old per-brain pass for idle packs of 5 and 20 and about twice it for engaged packs (a pack pass also re-targets and re-assesses every member, which the old measured loop did not). A pack of one costs more per pass than the old per-brain loop (the pack machinery) and the same number of `view()` builds.
+* **Cost.** `ai_cost_packs_of_1_5_20` counts exactly: line-of-sight `view()` builds fall from one per brain per pass to one per pack per pass (engaged x20: 100 builds to 5), and an idle pack builds none. Wall time of a pack pass is within the old per-brain pass for idle packs of 5 and 20 and about twice it for engaged packs (a pack pass also re-targets and re-assesses every member, which the old measured loop did not). A pack of one costs more per pass than the old per-brain loop (the pack machinery) and the same number of `view()` builds.
 * **A calm mob parks until its pack perceives something** (it used to wake on any mob moving in its chunks): a mob that wanders never parks, as before. The strategic loop is gone; the one loop runs the slow work every two seconds while a mob is awake.
 * **A charging mob's wind-up is an op:** it cannot do anything else while it winds up (other ops are refused as busy), and the charge is cancelled if the target is gone or it dies; it dashes up to six tiles and slams only if it arrived.
 * **Control spell and capture crystal followers** hold their ally standing under the spell or crystal as source; carrier swarmlings and glitch-boss illusions follow and serve their parent like broodlings do.
@@ -2637,7 +2637,7 @@ these classes, each systematic. No row was blessed that is not one of them.
 
 ## Integration batch 6 (rewrite/integ-6): pins re-blessed after merging the sweeps with master
 
-Each changed pin row is one of these classes; nothing else was blessed. `dq_interaction_domain_snapshot/i7_bulk` is not re-blessed (a stardog left by an earlier test in the same run poisons it, framework_gaps.md J9).
+Each changed pin row is one of these classes; nothing else was blessed. `interaction_domain_snapshot/i7_bulk` is not re-blessed (a stardog left by an earlier test in the same run poisons it, framework_gaps.md J9).
 
 * **Every simple mob's `keys:` row gains `mob_attacks.*`** (alarm, charge, fire, melee, pickup, shoot, slam, special, step, throw): the AI ops of rewrite/ai-packs, which the sweep's pins predate.
 * **A rights refusal reads "You do not have sufficient rights to do that."** (`req_rights`'s own message from rewrite/op-topic) on the ghost-only rows of the bluespace rift, modular computers and the event portal.
@@ -2662,7 +2662,7 @@ Each changed pin row is one of these classes; nothing else was blessed. `dq_inte
     the legacy resolver, so an ID swipe patted the pAI; the hand-written pAI tests drove the handler directly and never saw it. Other held items still pat.
   * A think-tank ghost's click is `Click: Take control` (the pin harness never reached the old observer interaction); the nanite goop's rows say `Interface (refused: )` for actors who may
     not use it, and an AI's click is `Click: Interface`.
-  * `get_area()`, `locate_in_list()` and `dq_actor_not_ic_muted()` carry `READS_FROM()` so a requirement may call them. The nanite goop's holder links are declared `ref_one()`.
+  * `get_area()`, `locate_in_list()` and `actor_not_ic_muted()` carry `READS_FROM()` so a requirement may call them. The nanite goop's holder links are declared `ref_one()`.
   * Not converted (the form they need does not exist yet): the mecha pry-component step (a legacy construction ladder), the replicator's consent questions (the answerer is the inserted
     mob, not the op's actor: `op_request_fields()` always sets `answerer = A.actor`), the cyborg gripper's radial (a cancel must go on to use the wrapped item, and its `in_radial_menu`
     state is set while the ring is open), and `code/game/machinery` types (Codex's). `item_attack.dm`, `observer.dm`, `interaction.dm`, `items.dm` and `wall_construction.dm` hold no
@@ -2676,13 +2676,13 @@ Each changed pin row is one of these classes; nothing else was blessed. `dq_inte
   `Use` (it was `Fishing rod item`). `Help` (the help-stance touch of `INTERACT_HAND_DEFAULT_AS(I_HELP, "Help", ...)` in item_attack.dm) and `Robot nom (refused: you don't have that ability)`
   are rows of the original recorded pins (ff6247c6f1), not changes: every ability picker is offered to an actor without the ability as a refused entry. Left as they are.
 * **Sector registry (J9).** `unregister_z_levels()` removed numbers from `GLOB.map_sectors`, which is keyed by the level as text, so a deleted sector (the stardog's ship) stayed
-  registered and the next `get_overmap_sector()` handed out a dying one (`rel_set` refused "is being destroyed" in `i7_bulk` after `dq_conversion_pin`). It removes the text keys it owns.
+  registered and the next `get_overmap_sector()` handed out a dying one (`rel_set` refused "is being destroyed" in `i7_bulk` after `conversion_pin`). It removes the text keys it owns.
   `i7_bulk` still fails alone and combined on master for another reason (a gravity generator part's break during its own destroy, `hold(...): the holder is deleted`), which is in
   `code/game/machinery`.
 
 ## Window outputs (rewrite/ui-outputs)
 
-Pinned by `dq_ui_data_pin` (`snapshots/ui_pins/`, recorded on the code before the conversion; no row changes) and `dq_ui_outputs_*`.
+Pinned by `ui_data_pin` (`snapshots/ui_pins/`, recorded on the code before the conversion; no row changes) and `ui_outputs_*`.
 
 * **Pushes are once per frame.** The OM push throttle (2 ds per window) is gone: a window gets at most one delivery per tick, in phase R, however many requests and tracked writes reached it. `update_uis()` and `request_push()` queue the same delivery.
 * **Status class.** A window's status is re-checked when the user's or host's location, the user's stat, status, hands, equipment, conditions, client or can-act stat publish a key. Hands (`MOB_KEY_HANDS`) and a movable host's move (`ATOM_KEY_LOC`) are new keys; nothing else changed what decides a status.
@@ -2691,7 +2691,7 @@ Pinned by `dq_ui_data_pin` (`snapshots/ui_pins/`, recorded on the code before th
 
 ## Timed actions as ops (rewrite/timed-tasks)
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_behaviour.dm` (written and green on the legacy `task_timed` / `task_start` forms first; 17 of 18 passed, the 18th leaked the teleport's sparks, now cleaned up; the adapters `running()`, `declared_duration()` and `was_cancelled()` read a pending op as well as a task, every other assertion is unchanged). Each class below is one cause, not one site.
+Pinned by `code/tests/unit_tests/timed_pin_behaviour.dm` (written and green on the legacy `task_timed` / `task_start` forms first; 17 of 18 passed, the 18th leaked the teleport's sparks, now cleaned up; the adapters `running()`, `declared_duration()` and `was_cancelled()` read a pending op as well as a task, every other assertion is unchanged). Each class below is one cause, not one site.
 
 * **Class: the same player starts the action a second time.** The task refused the second action on the same target and the first went on. A bare-hand wait derives `CLAIM_BODY` (it keeps the actor in place), so the second click stops the first wait ("You stop what you were doing.") and starts its own; an item or tool wait also holds the hands. One wait is pending afterwards either way. An op that should run beside another says `claims(NONE)`. Pin: `same_actor_twice` (its refused-second-click lines are legacy-only).
 * **Class: the refusal only the old handler wrote.** `whetstone` with fewer than five sheets said "You need 5 [whetstone] to refine it ..."; the binding is `stack(/obj/item/stack/material, 5)` now, so a short stack is not a candidate and the click falls through unanswered. Pin: `whetstone_short_of_sheets` keeps "starts nothing" and "spends nothing" and drops the message line.
@@ -2703,7 +2703,7 @@ Pinned by `code/tests/unit_tests/dq_timed_pin_behaviour.dm` (written and green o
 
 ## Timed actions as ops, W3 additions
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_w3_behaviour.dm` (written on the legacy forms; the NIF tool pins call `screwdriver_act()` / `multitool_act()` there and `test_click()` after, because the driver's click does not reach a legacy `*_act` override: the assertions are the same). The goo trap pin `gootrap_free` stops before the end on the legacy form: the legacy end raises a runtime (`act_message` is handed the victims' names as its user), so completion is pinned on the converted form only.
+Pinned by `code/tests/unit_tests/timed_pin_w3_behaviour.dm` (written on the legacy forms; the NIF tool pins call `screwdriver_act()` / `multitool_act()` there and `test_click()` after, because the driver's click does not reach a legacy `*_act` override: the assertions are the same). The goo trap pin `gootrap_free` stops before the end on the legacy form: the legacy end raises a runtime (`act_message` is handed the victims' names as its user), so completion is pinned on the converted form only.
 
 * **Class: a click cooldown set at the start is gone.** The implanter console's `setClickCooldown(DEFAULT_QUICK_COOLDOWN)` at the start of the self-implant; an op's wait holds the actor instead. Pin: `backup_implanter_self_implant`.
 * **Class: a legacy runtime that the conversion removes.** `backup_implanter_ch/wrench_done` wrapped a ternary in `span_notice()` (`"<span>" + anchoring ? ...`), a runtime at the end of every wrench; the pins record the start and the cancel only, and the converted form finishes. Pins: `backup_implanter_wrench_off`, `backup_implanter_wrench_on`.
@@ -2717,7 +2717,7 @@ Pinned by `code/tests/unit_tests/dq_timed_pin_w3_behaviour.dm` (written on the l
 * **Class: a direction read at the end.** A pushed desert rock moves the way its pusher faces when the push ends, not when it began (a turn in place is not a move). Pin: `desert_rock_push`.
 * **Class: a refusal the old handler left silent now says why, and a fur tree says it has no sticks.** A fur tree used to swallow "search for sticks" without a word; its `sticks` is now false and the tree's refusal says "You don't see any loose sticks...". Pin: `tree_sticks` (the empty-tree refusal).
 
-## Timed actions as ops: the menu and key rows of dq_conversion_pin (rewrite/timed-tasks)
+## Timed actions as ops: the menu and key rows of conversion_pin (rewrite/timed-tasks)
 
 The snapshot pins were re-blessed once, for these classes (one cause each; the rows are `human|<held> menu/click` and `keys:`):
 
@@ -2729,7 +2729,7 @@ The snapshot pins were re-blessed once, for these classes (one cause each; the r
 
 ## Timed actions as ops, X additions
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_w5_behaviour.dm` (written on the legacy forms) and the earlier pins of the same sites (`e_beacon_*`, `low_wall_*`, `railing_welder`, `barricade_repair`, `flora_uproot`, `grille_window`).
+Pinned by `code/tests/unit_tests/timed_pin_w5_behaviour.dm` (written on the legacy forms) and the earlier pins of the same sites (`e_beacon_*`, `low_wall_*`, `railing_welder`, `barricade_repair`, `flora_uproot`, `grille_window`).
 
 * **Class: a welder that is not lit does not weld.** The railing repair and the reflector weld / cut used to take any welding tool (the reflector only asked for fuel); `lit_welder()` refuses an unlit one with "Turn on the welding tool first!", as every other converted welder op does.
 * **Class: a short stack falls through.** The low wall's rods (two) and glass (four) and the grille's window sheet are `stack(T, n)` bindings: a stack that is too small is not this op's, and the click goes on to the wall's "place" op (it used to say "You need at least two rods"). Same shape as the whetstone's short stack.
@@ -2739,18 +2739,18 @@ Pinned by `code/tests/unit_tests/dq_timed_pin_w5_behaviour.dm` (written on the l
 * **Class: the sniper rifle's take-down checks the carrier and the chambered round as requirements.** The legacy verb returned silently for a dead user; the op's `carried()` and `rifle_empty` refuse before the wait.
 ## Timed actions as ops, Y additions
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_w6_behaviour.dm` (40 pins written and green on the legacy `task_timed` forms before the conversion; `candybowl_repeat_asks` is recorded on the converted form only, because the legacy repeat question was opened by a callback the driver cannot answer in the same way). The existing `candybowl_*` pins (dq_timed_pin_w4) cover the first search.
+Pinned by `code/tests/unit_tests/timed_pin_w6_behaviour.dm` (40 pins written and green on the legacy `task_timed` forms before the conversion; `candybowl_repeat_asks` is recorded on the converted form only, because the legacy repeat question was opened by a callback the driver cannot answer in the same way). The existing `candybowl_*` pins (timed_pin_w4) cover the first search.
 
 * **Class: a legacy re-entry that never reached the op is gone.** The event kit structure's delay called `attack_hand()` again past the delay, which never reached its op, so a delayed structure stayed off; the item's `attack_self()` re-entry did work. The converted structure turns on (or off) when the wait ends, like the item. Pin: `generic_structure_delayed` asserts the result on the converted form only.
 * **Class: a refusal the old handler wrote is the claim message, and a short stack falls through unanswered.** A second searcher of a candy bowl or a box pile is told the engine's claimed message ("Someone is already working on that.") where the bowl said "someone is already looking through"; a fishing rod with less than five lengths of cable is a `stack(coil, 5)` that does not match, so the click falls through without "You do not have enough length". Pins: `candybowl_one_searcher` (asserts that something is said), `boxpile_one_rummager`, `fishing_rod_string_short_of_cable` (starts nothing, spends nothing).
 * **Class: a tool wait is scaled by the tool speed.** The hive's screwdriver waits 3 seconds at the default speed (the legacy wait was fixed). Pin: `beehive_dismantle` (default speed). The legacy start sound is `plays(.., at_start = TRUE)`.
 * **Class: the wirecutters on a carved book are a refusal that does not fall through.** `book/carve_cutters_blocked` stands for the `wirecutter_act()` that answered `ITEM_INTERACT_BLOCKING` (the menu-row class above).
-* **Class: a click cooldown set at the start is gone (logs).** Cutting a log with an edged item set the user's click cooldown to the cutting time; the wait holds the actor instead (the W3 class). The item is judged by `when(req(...))` with `read_once()` (edge, force), the time by `wait(PROC_REF(cut_time))`. Pins: `log_cut_planks`, `log_cut_cancel_on_move`, `log_blunt_item` (dq_timed_pin_w4).
+* **Class: a click cooldown set at the start is gone (logs).** Cutting a log with an edged item set the user's click cooldown to the cutting time; the wait holds the actor instead (the W3 class). The item is judged by `when(req(...))` with `read_once()` (edge, force), the time by `wait(PROC_REF(cut_time))`. Pins: `log_cut_planks`, `log_cut_cancel_on_move`, `log_blunt_item` (timed_pin_w4).
 * The decompression needle names itself by template (`%I%`) where its legacy line named the needle as the target; `used` is tracked and written through its setter. Pins: `decompression_needle*`.
 * **Class: a mob worker that strays far from its job finishes it.** The ants' build task ended ("You need to stay still to build") when the worker was more than a tile from the turf; the `ai()` op has no range keep (framework_gaps.md K15), as the spiders' ops. One step aside still builds, as before. Pin: `ant_builder_steps_aside`. The ants' and the mouse's idle checks read `is_working()` (their pending op) where they read `task_busy()`; the bear, savik, goose and mining drone idle checks the same.
 * **Class: a refusal the old handler left silent now says why (a welder that is off).** The sensors suite and graffiti welds answered `ITEM_INTERACT_BLOCKING` / `OP_OK` with no word for an unlit welder; `lit_welder(fuel = 0)` says "Turn on the welding tool first!". Pins: `sensors_weld_undamaged`, `graffiti_clear_welder_off` (start nothing). The sensors weld waits `max(5, damage / 5)` as before, scaled by the tool speed (the W2 tool-wait class).
 
-The `dq_conversion_pin` rows that changed for the Y conversions (not blessed; the classes of "the menu and key rows" above): `/obj/structure/meteorite` (the all-items "Use" entry is "Use" for a pickaxe only; items that do nothing show "click: nothing"), `/obj/effect/decal/writing` ("Clear graffiti" for a lit welder; the generic "Engrave" row for the welder is gone), `/obj/item/book` ("Carve cutters" and "carve_cutters_blocked" for wirecutters; keys), `/obj/item/material/fishing_rod` and its subtypes (`fishing_rod_string` key).
+The `conversion_pin` rows that changed for the Y conversions (not blessed; the classes of "the menu and key rows" above): `/obj/structure/meteorite` (the all-items "Use" entry is "Use" for a pickaxe only; items that do nothing show "click: nothing"), `/obj/effect/decal/writing` ("Clear graffiti" for a lit welder; the generic "Engrave" row for the welder is gone), `/obj/item/book` ("Carve cutters" and "carve_cutters_blocked" for wirecutters; keys), `/obj/item/material/fishing_rod` and its subtypes (`fishing_rod_string` key).
 ## Destructive held-item and hand ops need harm intent (rewrite/om-leftovers)
 
 A held-item op answers a click (a generic "Pick up" only with an empty hand), but an op that destroys, crumbles, dismantles
@@ -3347,7 +3347,7 @@ The final capture differs in 40 hit classes / 468 rows. All 62 master `emp 1 / r
 
 ## Relations conversion (rewrite/relations)
 
-Pinned by `code/tests/unit_tests/dq_rel_lifecycle_pins.dm` and the `dq_relation_*` tests, written green on the legacy relations first.
+Pinned by `code/tests/unit_tests/rel_lifecycle_pins.dm` and the `relation_*` tests, written green on the legacy relations first.
 
 * **A leash that outlives its pet's step stops on the next slow step** instead of stopping its periodic work in the unlink: `periodic_step()` returns `PROCESS_KILL` when it clears the leash. A leash on nobody does nothing in between.
 * **An overmap mob's marker deleting on its own expires the mob** through the marker's `on_destroy` (its `parent`) instead of the relation hook; a marker supplied to a mob without setting its own `parent` no longer takes the mob with it.
@@ -3467,7 +3467,7 @@ Pins were regenerated with `--bless` after the last merge; only rows that change
 * **`pins/` claw machine** (requests and bridges): the card PIN request is a native request, so its key `clawmachine_card_pin` is listed.
 ## Timed actions as ops, B additions
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_w8_behaviour.dm` (nine pins green on the legacy forms; the mop, plastique, ladder weld, maintenance panel weld, hardsuit cable mend and blank-envelope open could not be driven on the legacy form, because the driver's click does not reach a legacy `afterattack()` / `*_act()` override, and were dropped).
+Pinned by `code/tests/unit_tests/timed_pin_w8_behaviour.dm` (nine pins green on the legacy forms; the mop, plastique, ladder weld, maintenance panel weld, hardsuit cable mend and blank-envelope open could not be driven on the legacy form, because the driver's click does not reach a legacy `afterattack()` / `*_act()` override, and were dropped).
 
 * **Class: the target of the task is the real target.** The DNA injector, tape roll and mail used to name the item as the task's target, so a patient who left or was deleted did not stop the work. The op's target is the patient; a lost patient ends the work. Pins: `dna_injector` (no loss line), `tape_*`.
 * **Class: a refusal the old handler wrote is a requirement with the same words.** The grip, head, eyes, mouth, worn face cover, the smart magazine's attached cell, and the bag-valve mask's seal; a roll used in the help stance falls through (`stance(I_DISARM, I_GRAB, I_HURT)`) instead of answering a failure.
@@ -3477,7 +3477,7 @@ Pinned by `code/tests/unit_tests/dq_timed_pin_w8_behaviour.dm` (nine pins green 
 * A bonfire that is empty (or a permanent one) is taken apart by its own `dismantle` op; the fuel is taken out by `hand`. A blank envelope has `seal` (unsealed) and `open` (sealed) in hand; opening a blank envelope still hands nothing out (`special_handling`), as before.
 ## Timed actions as ops, A additions
 
-Pinned by `code/tests/unit_tests/dq_timed_pin_w7_behaviour.dm` (107 pins written and green on the legacy `task_timed` / `task_start` forms before the conversion; 19 more were dropped because the legacy form could not be driven or leaked in the test world: modular limb verbs, the pitcher fish-out, the teppi slaughter, the stardog, the space worm, cyborg wrench/extract, the sleeper patient/compactor completion, the tongue drink/dry/food/lick). Each class is one cause.
+Pinned by `code/tests/unit_tests/timed_pin_w7_behaviour.dm` (107 pins written and green on the legacy `task_timed` / `task_start` forms before the conversion; 19 more were dropped because the legacy form could not be driven or leaked in the test world: modular limb verbs, the pitcher fish-out, the teppi slaughter, the stardog, the space worm, cyborg wrench/extract, the sleeper patient/compactor completion, the tongue drink/dry/food/lick). Each class is one cause.
 
 * **Class: a worker with no retained argument re-derives it at the end.** The strip slot's item, the first accessory, the grab and the airway obstruction, the grabbed limb and the platform's last stored thing are read when the wait ends, not captured at the start (`perform_op` carries no arguments). Pins: `h_strip_slot_remove`, `h_strip_tie`, `h_heimlich`, `h_grab_throat`, `h_grab_inspect`, `r_platform_unload`.
 * **Class: the grab-inspect chain hangs off the grab.** The target is the grab item, so a victim who steps away breaks the grab and ends the work. The appendicitis line names the user. Pins: `h_grab_inspect`, `h_grab_inspect_interrupted`.
@@ -3537,7 +3537,7 @@ confirm the cablelayer, shower, turbine and photocopier interactions.
 | `obj.machinery.portable_atmospherics.canister`, `obj.machinery.power.solar` | Master replaced their specific Strike with inherited melee hit; this fix hides that hit outside harm. Canister item exclusions remain. |
 | `obj.machinery.computer.ship.navigation.telescreen.dog_eye` | Existing master `c624e243d3` native Emote Beyond now exposes its truthful `too far away` ghost refusal; same cause as the already blessed native navigation pins above. |
 
-Verification: `dq_interaction_domain_snapshot/i7_bulk` successfully re-recorded
+Verification: `interaction_domain_snapshot/i7_bulk` successfully re-recorded
 283 type files (282 changed). The focused `machine_click_intent` regression
 passed after its preliminary-candidate assertion was corrected to inspect the
 actual winner. It checks real Use execution, harm integrity loss and an explicit
@@ -3549,7 +3549,7 @@ No full suite ran, and no baseline, ceiling or ALLOW annotation was changed.
 
 Merging machinery-click-intent with ui-outputs and timed-tasks changed these pins; the rows were reviewed and blessed by class.
 
-* **`pins/` machinery files (334 files, 3629 removed `menu: Hit` rows, 8 `click:` rows `Click: Hit` -> `nothing`).** The class of "Machinery non-harm item clicks" above: the same intent correction applies to the `dq_conversion_pin` copies of the machinery types, not only to `i7_bulk`. Only removals of `menu: Hit` and the `Click: Hit` -> `nothing` change; no other row moved.
+* **`pins/` machinery files (334 files, 3629 removed `menu: Hit` rows, 8 `click:` rows `Click: Hit` -> `nothing`).** The class of "Machinery non-harm item clicks" above: the same intent correction applies to the `conversion_pin` copies of the machinery types, not only to `i7_bulk`. Only removals of `menu: Hit` and the `Click: Hit` -> `nothing` change; no other row moved.
 * **`look_states/obj.item.melee.robotic.baton.txt` (20 rows).** The sampled variable set for the arm and slime batons shifted (`gurgled` is sampled, `randpixel` no longer is) because the merged branches changed the variable list the look-state sampler walks on `/obj/item`; the arm and slime looks themselves (`electrified arm`/`shock`, `slimebaton`/`slimebaton_active`) are unchanged.
 * **Stale interim tests.** `interim_confetti_cleanup` and `interim_snow_shovel_cleanup` asserted the old handler/commit shape; the ops are now `wait()` ops (timed-tasks), so they assert the actor has a pending op.
 
@@ -3583,7 +3583,7 @@ Merging om-leftovers into master changed these pins; the rows were reviewed and 
 
 * **`look_trees/obj.item.card.txt`: the generic emissive blocker follows the drawn sprite.** Every card row `overlay: icons/obj/card_new.dmi:<made sprite>:8:#000000` (the plane-8 blocker; 97 card types) now names the sprite the card draws (`base-stamp`) instead of the one it was made with (`generic-nt`, `security-id`, ...): the card is a draw over its tracked `sprite_stack`, and a look that changes an atom's sprite re-syncs its blocker (`look_resync_emissive_blocker()`, as for the table, lightpost and the other converted types). Icon, state, dir and every non-blocker overlay row are unchanged. The guest pass keeps its mapped sprite (`look_parts()` empty, was `APPEARANCE_NONE`).
 * **`look_trees/turf.simulated.floor.txt`: two rolled variants moved.** `/turf/simulated/floor/outdoors/fur` `fur15` to `fur6` and `/turf/simulated/floor/plating/eris` `plating18` to `plating7`. The variant of a flooring with a range (`has_base_range`) is rolled in `set_flooring()` (into the tracked `flooring_override`) instead of on the first draw, so the roll happens before the floor's `prob(dirty_prob)`/`rand()` in `Initialize()` instead of after them; the pin reseeds the RNG from the type path, so the number each type draws shifts. Same distribution, rolled once when the flooring is laid. `plating_damage_state` (which of `dmg1`..`dmg4` a broken plate shows) is rolled when the tile is damaged, not on every draw (no pin row: a fresh floor is undamaged).
-* **New pins, recorded on the base before any conversion, unchanged by this round:** `look_trees/turf.simulated.floor.txt` (774 rows after the two above), `turf.simulated.wall.txt`, `mob.living.simple_mob.txt`, `mob.living.silicon.robot.txt`, `obj.item.clothing.txt` (recorded for the chains that did not convert; they pin the next round). `dq_look_tree_pin` makes turf types now (the tile east of the test floor is turned into the type and back).
+* **New pins, recorded on the base before any conversion, unchanged by this round:** `look_trees/turf.simulated.floor.txt` (774 rows after the two above), `turf.simulated.wall.txt`, `mob.living.simple_mob.txt`, `mob.living.silicon.robot.txt`, `obj.item.clothing.txt` (recorded for the chains that did not convert; they pin the next round). `look_tree_pin` makes turf types now (the tile east of the test floor is turned into the type and back).
 * **Rechecked, unchanged:** `obj.structure.medical_stand`, `obj.machinery.reagent_refinery.furnace` and `.hub`, `obj.structure.table`, `obj.structure.barricade(.sandbag)` look-tree rows and the table look-state rows blessed last round.
 * **Not from this branch:** the `blob/core` colour rows (`#639b3f` to `#b68d00`, three types) differ from the recorded pin with no blob code touched here (random colour; the pin was recorded before the last master merges); the `electronic_assembly`, `baton/arm`, `baton/slime` and `ntnet_relay` rows and the `anomalock` heart runtime are the same ones that differ on the base commit.
 * **`identity(name =, desc =)` composes:** a call that names only one leaves the other as it was (it used to clear it), so the two `name =` / `desc =` writes a provider makes convert to two calls.
@@ -3592,8 +3592,8 @@ Merging om-leftovers into master changed these pins; the rows were reviewed and 
 
 * **`look_trees/obj.structure.bed.txt`: the generic emissive blocker follows the drawn state.** Every bed, chair, sofa and wheelchair row `overlay: <icon>:<made state>:8:#000000` (75 types) is now `overlay: <icon>::8:#000000`: the furniture look draws the empty base state (`look.state("")`, the seat is an overlay) and a look that changes an atom's sprite re-syncs its blocker. The legacy provider wrote the same empty state on the first `update_icon()`, which a freshly made piece of furniture never got before the pin. All non-blocker rows (the seat, padding, armrest images, planes and tints) are unchanged. The shared image cache is keyed by icon, state, tint and plane (`look_cached_image()`): the old `GLOB.stool_cache` key ignored the icon file and `applies_material_colour`, so two types with one base state shared an image.
 * **`look_trees/obj.item.clothing.txt`:** `/obj/item/clothing/suit/armor/shield` draws `shield_armor_0` (state and blocker) from its first draw instead of the mapped `reactive` it was made with (its provider only ran on the first toggle, so a fresh shield suit showed the reactive-armour sprite until it was used); and `/obj/item/clothing/head/hood/winter/ratvar`, which starts with its lamp on, shows `helmet_light` on the item from its first draw. Every other clothing row is unchanged.
-* **Open space and cliffs.** Open space draws `edge_spill` and its backdrop from the mask (`update_icon_edge()` is gone); a cliff that blocks edges refreshes the tiles beside it when it is made and when it is taken away (`dq_turf_edges/cliff_blocks_and_releases_edges`, `open_space_takes_edges`).
-* **Clothing look (no pin rows change beyond the above):** a garment draws its blood stain from the tracked blood colour (`forensic_blood_color`, `forensic_was_bloodied`, `forensic_fluorescent` are `TRACKED` on `/atom`, written through the `dq_set_*` helpers) and the forensics record, so `add_blood()` adds no overlay to clothing (`stains_in_look()`); a vore gurgle stain is drawn from the tracked `gurgled` / `gurgled_color` (the shoes' wash-and-recontaminate pass on every redraw is gone); a lit helmet draws its lamp as a layer and redraws the wearer's head slot as a look effect. `make_worn_icon()` now builds the worn lamp under the same key it reads: a helmet with a species sheet showed no lamp on that species before (`dq_draw_helmet_lamp_worn_by_sprite_sheet_species`). The kitty ears overlay on the item is gone: the worn sprite is built from the item icon, never from its overlays, so it was never shown.
+* **Open space and cliffs.** Open space draws `edge_spill` and its backdrop from the mask (`update_icon_edge()` is gone); a cliff that blocks edges refreshes the tiles beside it when it is made and when it is taken away (`turf_edges/cliff_blocks_and_releases_edges`, `open_space_takes_edges`).
+* **Clothing look (no pin rows change beyond the above):** a garment draws its blood stain from the tracked blood colour (`forensic_blood_color`, `forensic_was_bloodied`, `forensic_fluorescent` are `TRACKED` on `/atom`, written through the `set_*` helpers) and the forensics record, so `add_blood()` adds no overlay to clothing (`stains_in_look()`); a vore gurgle stain is drawn from the tracked `gurgled` / `gurgled_color` (the shoes' wash-and-recontaminate pass on every redraw is gone); a lit helmet draws its lamp as a layer and redraws the wearer's head slot as a look effect. `make_worn_icon()` now builds the worn lamp under the same key it reads: a helmet with a species sheet showed no lamp on that species before (`draw_helmet_lamp_worn_by_sprite_sheet_species`). The kitty ears overlay on the item is gone: the worn sprite is built from the item icon, never from its overlays, so it was never shown.
 * **`light_on` is tracked** (`set_light_on()` publishes it, `SETTER(/atom, light_on)`): a drawn thing that shows its lamp redraws when it changes. No bare writes were found.
 * **Closet pins** (`look_trees/obj.structure.closet.body_bag`, `.coffin`, `.statue`, `.secure_closet.guncabinet`) are recorded on the base for the next round. The crate and secure-closet roots are not pinned: `crate/oldreactor` and the species egg closets take minutes per type to make in the test world.
 * **Look-state pin rows (`aviator`, `hood.toggleable`, `armor.reactive`, `armor.tesla`, `armor.shield`, `obj.structure.bed`):** (1) each probe that changes the sprite now also moves the plane-8 emissive blocker (`+overlay ...:8:#000000` / `-overlay ...:8:#000000` beside the existing `+state` / `-state` row): the same re-sync as the tree rows above, 44 reactive, 8 tesla, 4 aviator, 4 hood rows; (2) the shield armour loses its 100 `-state: reactive` / `+state: shield_armor_0` probe rows, because it is made in `shield_armor_0` already (see the tree rows), and gains the 6 blocker/overlay rows of `active=`; (3) the bed pin gains `occupied=` rows (a chair draws its armrests over a tracked `occupied`) and `applies_material_colour=` rows (the old image cache key ignored the var, so changing it never showed; the draw's key includes it): 496 added rows, none removed. Tracked `on`, `open`, `active`, `ready` give the probes a real redraw where the plain var gave none.
@@ -3605,7 +3605,7 @@ Merging master-fails, om-leftovers-2 and draw-framework-2 changed these pins; th
 * **`hit_pins/` clothing (chameleon, holo badge, omnihud, thermal, bluespace gloves, sechailer, reactive, lasertag; `emag`/`emp 2` `nothing` rows become `refresh_queued: 131071 -> 0`, plus `explosion 2`, `explosion 3`, `projectile`, `thrown`).** Same class as the draw sweep above: clothing now draws over tracked state (forensics blood, gurgled), so its first draw is queued when it is made and the first hit flushes it. `reactive` also shows `refresh_bits: 1 -> 0`.
 * **`look_states/` clothing `gurgled=1/2` rows (aviator, toggleable hood, reactive, shield, tesla).** `gurgled` is tracked and the clothing look reads it, so a soggy garment gains `+overlay: icons/effects/sludgeoverlay_vr.dmi:green` instead of the old per-type overlay write.
 * **`look_states/obj.machinery.pump.txt`, `obj.vehicle.txt`: rows reordered only.** The same rows in a different order, because the sampled variable set shifted (same cause as the baton class above).
-* **`look_trees/mob.living.simple_mob.txt`.** The two `stardog` `runtime: param(child_om_marker ...)` rows are replaced by the real look rows (the declared-ownership runtime no longer happens), and the test-only simple mobs `dq_rocket_probe` and `e0_fixture/denied_counter` are new rows.
+* **`look_trees/mob.living.simple_mob.txt`.** The two `stardog` `runtime: param(child_om_marker ...)` rows are replaced by the real look rows (the declared-ownership runtime no longer happens), and the test-only simple mobs `fixture_rocket_probe` and `e0_fixture/denied_counter` are new rows.
 * **`look_trees/turf.simulated.floor.txt`: the lighting darkness layer is not a look.** The look pin row builder skips an underlay of `LIGHTING_ICON`; whether a floor has it depends on boot timing, and with it the merged tree recorded 222 `underlay: icons/effects/lighting_object.dmi:dark:5` rows the branch did not.
 * **Not blessed** (known): the `electronic_assembly` `op_clash` runtime row and the `blob/core` random colour rows in `look_trees`.
 
@@ -3613,13 +3613,13 @@ Merging master-fails, om-leftovers-2 and draw-framework-2 changed these pins; th
 
 Fixes for the failures carried as "known" across the merge batches. Every pin row below changed for a stated cause; nothing else was blessed.
 
-* **`dq_e2/explain_click_golden`: the golden is regenerated (35 lines, was 32).** Three candidates are new correct behaviour, not regressions: `melee_hit` (`item(/obj/item)`, `hostile()`, tier -2009, from the `/obj` capability block: every obj is hittable), `reload` (a `/mob/living/simple_mob` `ai()` op) and `nutrition_heal` (its `menu(button = "Nutrition Heal")`). Every candidate line also gained `claims=... (derived)` and the declaring line numbers moved; the golden had not been refreshed for either. All three new candidates are dropped by match or origin and the winner is still `pry (tier part)`.
+* **`e2/explain_click_golden`: the golden is regenerated (35 lines, was 32).** Three candidates are new correct behaviour, not regressions: `melee_hit` (`item(/obj/item)`, `hostile()`, tier -2009, from the `/obj` capability block: every obj is hittable), `reload` (a `/mob/living/simple_mob` `ai()` op) and `nutrition_heal` (its `menu(button = "Nutrition Heal")`). Every candidate line also gained `claims=... (derived)` and the declaring line numbers moved; the golden had not been refreshed for either. All three new candidates are dropped by match or origin and the winner is still `pry (tier part)`.
 * **`look_trees/obj.item.organ.internal.heart.machine.anomalock.txt`: the `prebuilt` runtime row (`Cannot execute null.add overlay()`) is replaced by its look rows.** A prebuilt heart's core makes `handle_organ_mod_special()` run at creation, before the heart has an owner; it drew the lightning overlay on a null owner. It now does nothing without an owner (the same call on removal had the same null owner when the heart's holder was deleted). The look is `anomalock_heart-core`.
 * **`look_trees/obj.item.assembly.electronic_assembly.txt`: no row changes, the recorded rows now hold.** The device assembly declared `electronic_assembly_interaction_item` (`item(/obj/item)`) beside the parent `/obj/item/assembly` `attach` op (the same input and tier: `op_clash`, a declaration runtime that replaced the whole look). The device now drops the parent's `attach` (`without("attach")`) and its own op falls through to the parent's attach handler when the case is closed, so attaching two assemblies behaves as before.
 * **`look_trees/obj.structure.blob.txt`: the `blob/core` colours are deterministic.** A core made its overmind (and so rolled its blob type, `pick()`) in an `after_init(0)` timer, long after the pin reseeded the RNG from the path, so the colour depended on what had drawn from the RNG in between and changed from run to run. The core now rolls its blob type in `Initialize()` (the random cores through `get_random_blob_type()`, a plain core from all types), which runs inside the seeded `new`. `get_random_blob_type()` also returned no type for `random_easy` (`BLOB_DIFFICULTY_EASY` is 0 and it tested `!difficulty_threshold`), so the easy core got any type at all (a hard one among them); it now tests `isnull()`. The four rows (`core`, `random_easy`, `random_medium`, `random_hard`) are the new seeded values (`fulminant_organism`, `reactive_spines`, `explosive_lattice`, `fabrication_swarm`); a core that is given a type or an overmind is unchanged.
 * **`ownership_framework_checks` (`OWN AUDIT: dropped with a rec: .../smoke_spread/chem`).** A chem smoke system is a fire-and-forget datum (`new`, `set_up`, `start`, dropped), and each cloud's fade timer was scheduled on the system, so the system lived on as a datum referenced only by its own timers (and its owned reagent holder with it). The fade timer is now the cloud's own (`fade_out()` on `/obj/effect/effect/smoke/chem`) and the system expires right after `start()`. New test `ownership_chem_smoke_not_dropped`.
-* **`dq_lifecycle_sandbox`.** The 7 entries were two snapshot counters that are not registrations: `GLOB.capability_runtime_records` (a holder's own record, made when it first has data: a scrap's rolled materials, a belt's welding tool; removed in that holder's final cleanup, proved by `dq_time_foundation_compatibility_tests`) and `GLOB.caps_interned` (signature -> shared capability definition, filled the first time a type is seen: an MRE's random meal). Neither is world state an Initialize() leaks, so both join the sandbox's ignored first-use caches with the reason beside them.
-* **`dq_look_tree_pin` leak.** The pin ended with `UNIT TEST LEAK: ... space_worm/head/severed x7`: deleting a worm's segment severs the back half into a new dead head, and the block's own cleanup then repeated that down the chain. The sweep now drains the test floor (deleting until nothing is left) after its last capture, before the block is released. It is not drained per capture: later captures see what earlier ones left (a closet or fridge takes the items on its tile), and the recorded rows include that.
+* **`lifecycle_sandbox`.** The 7 entries were two snapshot counters that are not registrations: `GLOB.capability_runtime_records` (a holder's own record, made when it first has data: a scrap's rolled materials, a belt's welding tool; removed in that holder's final cleanup, proved by `time_foundation_compatibility_tests`) and `GLOB.caps_interned` (signature -> shared capability definition, filled the first time a type is seen: an MRE's random meal). Neither is world state an Initialize() leaks, so both join the sandbox's ignored first-use caches with the reason beside them.
+* **`look_tree_pin` leak.** The pin ended with `UNIT TEST LEAK: ... space_worm/head/severed x7`: deleting a worm's segment severs the back half into a new dead head, and the block's own cleanup then repeated that down the chain. The sweep now drains the test floor (deleting until nothing is left) after its last capture, before the block is released. It is not drained per capture: later captures see what earlier ones left (a closet or fridge takes the items on its tile), and the recorded rows include that.
 * **Hit pins and look-state pins:** `baton/arm`, `baton/slime` and `ntnet_relay dos_failure` no longer differ on master; no rows changed.
 
 ## Draw mobs: the simple mob and robot looks (rewrite/draw-mobs)
@@ -3636,7 +3636,7 @@ Fixes for the failures carried as "known" across the merge batches. Every pin ro
 * **`update_transform()` is no longer called from a draw.** It reset the transform to the icon scale on every redraw, which undid a `resize()` animation; scale and rotation are applied where `icon_scale_*`/`icon_rotation` change (`adjust_scale()`, `adjust_rotation()`).
 * **Robot.** `sprite_datum` (relation, `on_change` -> `sprite_changed()` sets `vis_height`, the pixel offset, a valid `rest_style` and the status indicators once), `opened`, `wiresexposed`, `lights_on`, `glowy_enabled`, `rest_style`, `sprite_type`, `module_active`, `shell`, `deployed`, the decal list, the sprite customisation, the active module types (`module_slots_changed()` from the slot signal, which is also where melee modules refresh their light) and the platform module's colours (`pupil_color`, `body_color` (was `base_color`, which `/atom` already has a setter for), `eye_color`, `armor_color`, `decals`) are tracked. `apply_base_appearance()` and `handle_status_indicators()` left the provider. The belly lights are computed with the fullness (`update_fullness()` of a robot sets the tracked `vore_light_states`); the sprite datum reads `belly_light()` and `get_rest_sprite()`/`get_belly_resting_overlay()` no longer write `rest_style`. The struggle sprite is a `look_flash()`. `handle_extra_icon_updates()` is `look_extras(look, borg)`: the equipment sprites are look parts and no longer leak as raw overlays. A hat is drawn at the sprite's offset by `pixel_x`/`pixel_y` instead of `pixel_w`/`pixel_z` (the key of a look overlay names the former). The drone and the platform override `look_parts()`; the thinking/typing indicators and status indicators add and remove their own overlays, so the draw no longer re-adds them (it added the typing bubble twice).
 * **Ghost-join marker** is a layer of the base draw (`ghostjoin`, already tracked); `ghostjoin_icon()` and its 13 callers are gone.
-* **Tests removed:** `round2_lion_cached_mane_parity` and `round2_zorgoia_overlay_cache` pinned the cached mane and the cached zorgoia overlays and the provider procs, which no longer exist. New: `dq_draw_mobs.dm`.
+* **Tests removed:** `round2_lion_cached_mane_parity` and `round2_zorgoia_overlay_cache` pinned the cached mane and the cached zorgoia overlays and the provider procs, which no longer exist. New: `draw_mobs.dm`.
 * **New look-state pins (recorded on `8131886557`, before any change here):** `look_states/mob.living.silicon.robot.txt` and the roots of the 25 other provider types (`mob.living.simple_mob.*`: hyena, armadillo, sakimm, fish, opossum, space_worm, synx, mecha, ward.monitor, shadekin, slime, catslug, teppi, bigdragon, blaidd, fennec, gryphon, lamia, morph, spacewhale, raptor, lion, seagull, sonadile, squirrel, swoopie, turkeygirl, zorgoia, xenomorph). Every retained row is unchanged; the blessed files only **lose** rows, in three classes: (1) a probe that used to show the delta between the made look and the first redraw (robot: `robots.dmi:robot -> default.dmi:default` for every probed var; worm head: `spacewormhead -> spacewormheadN_hunt`; lion: `+overlay mane`) writes no row, because the made look is now the drawn look; (2) the `-overlay <state>-eyes` / `+overlay <state>-eyes` pairs of fish, mecha, monitor ward, teppi, fennec shadow, zorgoia: the legacy eye image was rebuilt on every redraw, the eyes are now one stable layer; (3) the same pairs for the teppi `skin_base` / `eye_base` layers, now built per draw from tracked colours. No row is added: the `opened`, `deployed`, `wiresexposed`, fullness and pose rows still show their overlays and states.
 * **`look_trees/` rows not from this branch** (`obj.effect.mine`, `obj.item.assembly.electronic_assembly`, `obj.structure.blob`) differ on the base too and were not committed. The turf floor rows (`underlay: ...lighting_object.dmi:dark:5`) are a property of the focused world and were not blessed.
 
@@ -3645,7 +3645,7 @@ Fixes for the failures carried as "known" across the merge batches. Every pin ro
 * **`simple_mob/` and `silicon/robot/` join `look_converted`** (hard ban on `update_icon()` and legacy appearance declarations). Converted on the way: the closet mimic, the gripper (it mirrors the held item into a tracked `shown_item`, because a `ref_one` write redraws nothing), the cyborg welder flame (drawn by the belt that carries it), module syringes (`mode` is `TRACKED`, the look is a draw), fleshtaker's mimic (tracked `flesh_mimic`/`mimic_icon`, shown with `look.set_icon()`), the active `hand` (`TRACKED_BRIDGED` with the `CHANGE_MOB_HANDS` channel the checks still listen on). `/mob/living/simple_mob/draws_life_state = FALSE` is the old `APPEARANCE_NONE` (homunculus, illusion).
 * **Behaviour changes:** a syringe cartridge shows its loaded syringe and filling as overlays (the look has no underlays); macrophage's decal no longer has its name reset to "blood" by a redraw; the zone-selection HUD overlay is no longer redrawn by the simple mob HUD set-up (the screen is still a legacy provider outside this folder); a mimicking fleshtaker shows its living state rather than the target's state at the moment it copied.
 * **Teardown:** deleting a worm from the front, or out of the world, takes its back half with it (it used to leave a severed head that deleted again into another: the cause of the `space_worm/head/severed` leak); a blob core takes its overmind with it (the pins leaked one overmind per core, ~850 in the state pin).
-* **Pins:** the committed tree and state pin rows are unchanged by this round. `look_trees/obj.structure.blob.txt` differs on the base (random colour) and was not committed. **Known, not fixed:** the full-directory `dq_look_state_pin` slows to minutes per type after its blob roots (one root alone runs in seconds), so it does not finish inside a 90 minute watchdog; and `dq_look_tree_pin` still reports the anomalock heart runtime (`emp_protection_flags` of null) and `ownership_framework_checks` the chem smoke leak, both present on the base.
+* **Pins:** the committed tree and state pin rows are unchanged by this round. `look_trees/obj.structure.blob.txt` differs on the base (random colour) and was not committed. **Known, not fixed:** the full-directory `look_state_pin` slows to minutes per type after its blob roots (one root alone runs in seconds), so it does not finish inside a 90 minute watchdog; and `look_tree_pin` still reports the anomalock heart runtime (`emp_protection_flags` of null) and `ownership_framework_checks` the chem smoke leak, both present on the base.
 
 ## Batch 12 merge pins (rewrite/integ-12)
 
@@ -3653,9 +3653,9 @@ Merging master-fails-2 and draw-mobs changed these pins; the rows were reviewed 
 
 * **`look_trees/obj.item.assembly.electronic_assembly.txt`: the `op_clash` runtime row is replaced by the real look rows** (`new_assemblies.dmi:setup_device`, its dir and emissive blocker). master-fails-2 removed the clash (the device drops the parent's `attach`) but did not commit the pin; the look is now recorded.
 * **`look_trees/obj.structure.blob.txt`: the four `blob/core` colours are the seeded values of the merged tree.** The core rolls its blob type in `Initialize()` (master-fails-2) and a core now takes its overmind with it (draw-mobs), which moves where the seeded RNG lands; the values are deterministic per run (rerun checked).
-* **`dq_e2/explain_click_golden`:** the `simple_mob.dm` capability lines moved by 7 (the simple mob's tracked list grew); the rows are otherwise unchanged.
+* **`e2/explain_click_golden`:** the `simple_mob.dm` capability lines moved by 7 (the simple mob's tracked list grew); the rows are otherwise unchanged.
 * **`interim_target_zone_hud_actor`** had no `/datum/unit_test/engine/` declaration, so it never ran; it is declared and runs.
-* **Known, not run:** the full-directory `dq_look_state_pin` (slowdown handled in another lane; the test has no root filter).
+* **Known, not run:** the full-directory `look_state_pin` (slowdown handled in another lane; the test has no root filter).
 ### Machinery audit: card dispatch, topic gates and record arguments (2026-10-08)
 
 - `/obj/machinery/computer/teleporter`: the coordinate-card insert op now outranks the inherited computer `use_item` fallback on a plain click. Its priority is DEFAULT + 1. The sticky-card regression again uses real clicks, asserts the selected insert key, preserves a card on a refused sticky update, and consumes it on an allowed update. Pin click rows changing from the generic computer use to Insert data card are intended.
@@ -3729,8 +3729,8 @@ Pins were not recorded in this lane (the committed snapshots are the base); the 
 * **No `color = null` on a closet.** The decal swap no longer clears the atom colour; the look sets only the icon. No row changes unless a closet type maps a colour.
 * **Blockers follow the drawn state.** Closets, crates, the cabinet, the vehicle cage and the cliff change their sprite through the look, so the plane-8 emissive blocker row follows the made state, as in the furniture round.
 * **State-probe rows of the draw round.** Cliff corner/bottom rows show the made `cliff-<dir>` state (drawn from creation, as above). Body bags and coffins now show their `open`/`base`/`closed_unlocked` overlay and state rows on every opened toggle, because opening is a tracked write that redraws instead of waiting for `update_icon()`. The morph runtime row names `em_block` before `hud_list` as the refused ownership put, because the draw now runs at creation and makes the blocker first; the refusals themselves are unchanged.
-* **Shuttle carry underlays.** `underlay_update()` turned `join_flags` to find the turf opposite a joined diagonal, and an unjoined turf has `join_flags = 0`, for which `turn(0, ...)` picks a random direction: the carry plating's underlay was whatever neighbour the roll landed on (the recorded `steel` tile). An unjoined turf now lies on the area's base turf every time; the two rows (`/turf/simulated/shuttle/plating/carry` and `.../airless/carry`) read the base turf of the test map, space (`icons/turf/space.dmi:white`, plane -82). Pinned by `dq_shuttle_underlay_is_not_random`.
-* **Relation writes mark through one path.** The list view write (`_rel_attach`/`_rel_detach`) called both `own_field_changed()` and a second mark-if-read proc; the second is gone and `own_field_changed()` marks what reads the var once for a list write and a single ref alike (`dq_draw_relation_writes_redraw_once`).
+* **Shuttle carry underlays.** `underlay_update()` turned `join_flags` to find the turf opposite a joined diagonal, and an unjoined turf has `join_flags = 0`, for which `turn(0, ...)` picks a random direction: the carry plating's underlay was whatever neighbour the roll landed on (the recorded `steel` tile). An unjoined turf now lies on the area's base turf every time; the two rows (`/turf/simulated/shuttle/plating/carry` and `.../airless/carry`) read the base turf of the test map, space (`icons/turf/space.dmi:white`, plane -82). Pinned by `shuttle_underlay_is_not_random`.
+* **Relation writes mark through one path.** The list view write (`_rel_attach`/`_rel_detach`) called both `own_field_changed()` and a second mark-if-read proc; the second is gone and `own_field_changed()` marks what reads the var once for a list write and a single ref alike (`draw_relation_writes_redraw_once`).
 * **The gun cabinet's guns are real.** An energy gun is not latent-safe, so a cabinet's starting guns are made when it declares its contents after init; the draw reads the slot's types (`look.contents_of()`) and makes nothing. The tests delete the cabinet and drain the tile, since the guns spill when it goes.
 * **Gun cabinet.** Guns are drawn from the slot by type (`laser`/`projectile`, one per gun, three at most) and nothing is made by the draw; rows are the same states, the guns stay declared.
 * **Body bags.** The label and the stasis indicator are look layers; the label is the tracked `has_label`.
@@ -3806,7 +3806,7 @@ AIcore waits explicitly preserve legacy toolspeed and tool_skill_factor, with fi
 
 ## Notices and asks (D3, H4)
 
-Pinned by `code/tests/unit_tests/dq_notice_late_deleted_tests.dm` and `dq_asks_repeat_tests.dm`.
+Pinned by `code/tests/unit_tests/notice_late_deleted_tests.dm` and `asks_repeat_tests.dm`.
 
 * **A late notice (published past the depth cap) is no longer dropped when its holder is deleted before the drain.** It is delivered to the holder's observers and legacy
   reactions as the holder's destroy transaction begins, with the holder in its deleting state; the holder's own hooks do not run (as for any notice from a dying holder). A
@@ -3827,29 +3827,29 @@ Pinned by `code/tests/unit_tests/dq_notice_late_deleted_tests.dm` and `dq_asks_r
 
 ## Look state pin slowdown (rewrite/pin-slowdown)
 
-`dq_look_state_pin` over the whole directory could not finish: after the blob roots each closet type took minutes, while the same root run alone took seconds.
+`look_state_pin` over the whole directory could not finish: after the blob roots each closet type took minutes, while the same root run alone took seconds.
 
 * **Cause.** A probe of a type that spills things when it dies (a blob core drops a chunk, a gun cabinet its guns) handed the spill to the test with `own_turf_contents()`, which only deletes it when the whole test ends. Every later probe was made among it. A closet takes every loose item on its floor in when it is made (about 1 ms an item, linear: measured 0.04 s for 50 items, 0.38 s for 400), so with 887 blob chunks on the floor each closet probe cost seconds and a type has up to 72 of them (a coffin took 106 s, a rifle cabinet 600 s). Nothing leaked in a registry: object counts, GLOB list sizes and the kernel lists stayed flat across the sweep; the growth was the litter on the one floor tile.
-* **Fix.** The state pin drains the test floor after the made-look capture and after every probe (`dq_look_drain_turf()`), so every probe starts from an empty floor. Coffin went from 106 s to 0.8 s; the full directory now finishes in about 45 minutes. `dq_look_state_probe_leaves_floor_clear` pins it.
+* **Fix.** The state pin drains the test floor after the made-look capture and after every probe (`look_drain_turf()`), so every probe starts from an empty floor. Coffin went from 106 s to 0.8 s; the full directory now finishes in about 45 minutes. `look_state_probe_leaves_floor_clear` pins it.
 * **Rows changed:** `look_states/obj.structure.closet.secure_closet.guncabinet.txt`, the rifle cabinet's `opened=1/2` rows: `-overlay: ...:laser x3` becomes `-overlay: ...:projectile x2`. The old rows recorded the laser cabinet's spilled lasers that the rifle cabinet took in; a rifle cabinet holds two rifles (`starts_with`), which is what the new rows show.
 * **Deleted:** the empty `look_states/mob.living.simple_mob.vore.swoopie.txt` and `...xenomorph.txt`: they name no type (the swoopie is `vore/aggressive/corrupthound/swoopie`, the xenomorph root no longer exists) and failed the pin as "names no type".
 ## Draw framework round 3: turfs (floors, walls, water) over the adjacency index (KD90)
 
 A turf's draw reads its own tracked state and the masks the adjacency index keeps (`doc/rewrite/look.md` section 5, `code/game/turfs/turf_edges.dm`); no draw in these chains reads a neighbour or calls `update_icon()`.
 
-* **`look_trees/turf.simulated.floor.txt`: the water sprite is on the tile once.** Every `water` row `overlay: <icon>:water_shallow:-32767 x2` (21 types: shallow, deep, pool, blood, indoors, hotspring, the digestive enzymes and nanite goo, underwater, the turfpack variants) is now `x1`. The old provider added the sprite with a raw `add_overlay()` on every draw (the init draw and the draw after init), so it piled up; the look draws it once and a redraw keeps one. (Test `dq_turf_edges/water_follows_neighbours` redraws the tile and counts it.)
+* **`look_trees/turf.simulated.floor.txt`: the water sprite is on the tile once.** Every `water` row `overlay: <icon>:water_shallow:-32767 x2` (21 types: shallow, deep, pool, blood, indoors, hotspring, the digestive enzymes and nanite goo, underwater, the turfpack variants) is now `x1`. The old provider added the sprite with a raw `add_overlay()` on every draw (the init draw and the draw after init), so it piled up; the look draws it once and a redraw keeps one. (Test `turf_edges/water_follows_neighbours` redraws the tile and counts it.)
 * **`look_trees/turf.simulated.floor.txt`: seasonal grass overlay rows moved.** `/turf/simulated/floor/outdoors/grass/seasonal` gains `autumn-overlay2` and `.../notrees_nomobs_nosnow` has `autumn-overlay1` where it had `autumn-overlay6`. The flowers or leaves lying on a tile are rolled once at the end of `Initialize()` (`season_overlay`, tracked) instead of on every draw; the pin reseeds the RNG from the path, so the roll reads another number. Same distribution. The tile description follows the season in the draw (`identity(desc =)`). (Rolled first in `Initialize()` it shifted the tile's animal roll and spawned a red panda that leaked onto the pin tile and walked onto the snow and flock tiles; rolled last it does not.)
 * **`look_trees/turf.simulated.wall.txt`: solid rock draws.** `/turf/simulated/wall/solidrock` and `.../mossyrockpoi` read `runtime: cannot read from list` (their provider indexed the connections list before the index had computed it); they now draw their sprite (`blank`), the rock connections (`rock0 x2`, `rock3`, `rock6`; `mossyrock*`) and a lip on each open side (`rock_side x3`; the lip is read from the tracked `open_mask`, not from the neighbours). A rock drawn before its neighbours exist reads the unconnected states instead of throwing.
 * **Not blessed (order artefact):** `look_trees/turf.simulated.floor.txt` `floor/snow` and `floor/outdoors/snow` `snow_footprints` and `floor/flock` `floor-on`: a living mob leaked by an earlier type stood on the pin tile in this run and walked onto the snow and the flock floor (`Entered()`/`Crossed()` write the footprint and the lit sprite on both the old and the new code). The recorded rows (no footprints, `floor`) stay. Also not from this branch: the `electronic_assembly` `op_clash` row, the `blob/core` colour rows and the `handle_organ_mod_special` runtime (known, unrelated).
 * **New pins, recorded on the base before the conversion:** `look_trees/turf.simulated.flesh.txt` and `turf.simulated.shuttle.txt` (the flesh wall is converted here; the shuttle walls and floors are the neighbours of the voidcraft draw that lost its `update_icon()` call). Both are unchanged after it. Water, lava and the underwater tiles are in the floor tree, fancy shuttle, bay, TGMC and Eris walls in the wall tree. The look-state pins cover objs and mobs, not turfs.
 * **An opened wall draws its material's `fwall_open` sprite, and thermite shows.** `dungeon/wall.dm` declared a second `/turf/simulated/wall` provider after `wall_icon.dm`'s, so the live one drew `rockvault` for an opened wall and never drew the thermite coating. The duplicate is deleted (its `"thermite"` field watch was the boot-gate runtime): `thermite` is tracked and drawn. No pin row (a wall is made closed).
-* **The edges follow the neighbours.** A floor's borders, corners, spilled edges and ceiling gap are recomputed by the index when a neighbour's flooring, its drawn state, a wall, space or open space beside it comes or goes (`dq_turf_edges/*`). Before, only another floor's draw told it (`CHANGE_NEIGHBOURS` of the floor kind), so a wall built or removed beside a carpet left its border stale until something else redrew it. Edges spilled onto a tile by a stronger neighbour were added with raw `add_overlay()` and piled up on each draw; they are drawn once now.
+* **The edges follow the neighbours.** A floor's borders, corners, spilled edges and ceiling gap are recomputed by the index when a neighbour's flooring, its drawn state, a wall, space or open space beside it comes or goes (`turf_edges/*`). Before, only another floor's draw told it (`CHANGE_NEIGHBOURS` of the floor kind), so a wall built or removed beside a carpet left its border stale until something else redrew it. Edges spilled onto a tile by a stronger neighbour were added with raw `add_overlay()` and piled up on each draw; they are drawn once now.
 * **The wall thermite scorch (`wall_thermite`) lasts until the floor is covered or welded** (`scorch_state`, tracked). It used to last until the next redraw of the tile, which any neighbour change or damage caused.
 * **A floor whose covering is torn off with no plating to show draws the bare deck** (`plating_exposed`: `base_icon`, `base_icon_state`) instead of whatever the last draw left. `make_plating()` no longer cuts the tile's overlays (the look owns them, and a cut that the look does not know of would leave the draw's cached key claiming overlays that are gone).
 * **Decals are a tracked list that is replaced** (`set_decals()`), as are the snow footprints; `broken` and `burnt` are tracked and written through `set_broken()` / `set_burnt()`.
 * **Engine:** the look builder shows `vis_contents` on a turf (an underwater tile shows one shared weather layer per sprite, `CACHED_KEY(underwater_visuals, ...)`, instead of making a new atom on each draw); `hooks_drain_changes()` skips a hook marked against a turf that was replaced since (a `ChangeTurf` leaves the old turf's reference pointing at the new turf, and the old type's `on_change` condition ran on it: `undefined proc /turf/space/material()`).
 * **Renames, not dodges:** `set_flooring(newflooring, initializing)` is `install_flooring()` and the wall's 3-argument `set_material()` is `apply_materials()`, because `TRACKED(flooring)` and `TRACKED(material)` own the setter names.
-* **Test harness:** `dq_look_capture_turf()` drains the `on_change` reactions (`stat_drain_point()`) before it flushes the looks, as a kernel tick does between a flooring being laid and the draw.
+* **Test harness:** `look_capture_turf()` drains the `on_change` reactions (`stat_drain_point()`) before it flushes the looks, as a kernel tick does between a flooring being laid and the draw.
 
 * **The generated TRACKED setter is null-aware** (`TRACKED_UNCHANGED()` in `code/__defines/capabilities.dm`, used by `TRACKED`, `TRACKED_BRIDGED` and `TRACKED_SCHEMA`). DM reads `null == 0`, `null == ""` and `null == FALSE` as true, so a write between null and one of them was dropped without publishing; it now publishes, and a repeat of the same value (null to null included) still does not. Source audit of tracked vars that default to null and have a `set_x(0|FALSE|"")` caller (each new publish is a real state change that readers should hear): `/area` `eject`, `fire`, `party`; `/obj/machinery/organ_printer` `printing`; `/obj/item/pipe_painter` `mode`; `/obj/item/clothing/accessory/badge/holo` `emagged`; `/mob` `blinded`, `transforming`; `/mob/living/carbon/human` `block_hud`; `/mob/living/simple_mob/vore/blaidd` `blaidd_invisibility`; `/mob/living/simple_mob/vore/bigdragon` `enraged`, `flames`; `/datum/computer_file/program/wordprocessor` `is_edited`; the telecomms consoles' `temp` ("" to null); and `/turf/simulated/floor` `broken`, `burnt`. The audit is by name and file, so a var declared in a parent type in another file is not covered.
 
@@ -3873,18 +3873,18 @@ Files re-recorded: pizzabox, condiment, drinks, appliance, beehive, bunsen_burne
 | Pizza box tag at creation | look_trees pizzabox | The tag overlay of a prefilled box is drawn at creation (the draw reads `boxtag`); the old update ran before the tag was set. |
 | Oven at creation | look_trees appliance | An unpowered oven draws shut and off (`ovenclosed_off`) from its tracked `open` and `has_condition()`; the old base recorded the open sprite and `yeoldoven` an extra `light_off` overlay left by the earlier runtime. |
 
-Engine: an output that throws (draw, should_run, hidden_verbs, derive_<var>, push_to_rust, window data) now restores the evaluation depth and logs `OUTPUT RUNTIME: type.output` (`output_failed()` in derived.dm), so one runtime no longer reports every later write as made inside an output. Test: `dq_draw_reagents_a_throwing_draw_leaves_the_next_output_working`.
+Engine: an output that throws (draw, should_run, hidden_verbs, derive_<var>, push_to_rust, window data) now restores the evaluation depth and logs `OUTPUT RUNTIME: type.output` (`output_failed()` in derived.dm), so one runtime no longer reports every later write as made inside an output. Test: `draw_reagents_a_throwing_draw_leaves_the_next_output_working`.
 
 Rows of other lanes left alone: look_states `mob.living.simple_mob.vore.morph` (4 rows) and look_trees `obj.structure.blob` (386 rows).
 
 ## Draw pockets: refinery, computers, electronics, HUD, abilities, AI, pAI (rewrite/draw-pockets)
 
 * **Converted to `draw(look)` over tracked state:** the refinery (vat, mixer, pump, filter, pump relay, chemical canister; they read the holder's tracked `total_volume`/`tint` through `look.watch(reagents)`, and neighbours through `look.neighbour()`; `update_neighbours()` is deleted), modular computers (program, bsod, screensaver), integrated electronics (assemblies, clothing, implant, device: `opened` is tracked), organ icon, the shield generator family, holomap, overmap ships (`speed` is tracked and `adjust_speed()` assigns a new list), admin verbs, HUD (hands, abilities), AI, pAI, vore panel/belly leftovers, and the mob leftovers. Folders that joined `look_converted` are listed in `tools/ci/lint_scopes.toml`.
-* **Engine fix:** a draw that read other entities (`look.watch()`) but drew nothing yet dropped its subscription (`refresh_look()` returned before syncing the watch), so a hand HUD, an empty vat or an empty tank never heard the state that fills them. The untouched path now syncs the watch too. Covered by `dq_draw_pocket_hand_hud_follows_handcuffs`. New builder part: `look.set_invisibility()` (the ability master hides while it holds no abilities; a draw that stops naming it gets the type default back).
+* **Engine fix:** a draw that read other entities (`look.watch()`) but drew nothing yet dropped its subscription (`refresh_look()` returned before syncing the watch), so a hand HUD, an empty vat or an empty tank never heard the state that fills them. The untouched path now syncs the watch too. Covered by `draw_pocket_hand_hud_follows_handcuffs`. New builder part: `look.set_invisibility()` (the ability master hides while it holds no abilities; a draw that stops naming it gets the type default back).
 * **Hand HUD:** the handcuff overlay is drawn from the mob's equipped slot (`look.watch(mob)`); `update_hud_handcuffed()` is deleted.
 * **Left unconverted, and why:** blood and gore decals (`B.update_icon()` in organs, admin secrets, human, observer, drippy: legacy decal providers, draw-structures), the newscaster (machinery), the farmbot's hydroponics tray (draw-reagents), the protean rig (item), `nano_printer` paper bundle (legacy provider in paperwork), and the size gun and mouse ray, custom items and crackers (energy guns and items: after draw-items batch 18). `modular_computers/hardware/`, `vore/resizing/`, `vore/fluffstuff/`, `body/organs/` (except `organ_icon.dm`), `admin/topic/`, `admin/verbs/secrets.dm` and the rest of `mob/` stay out of `look_converted`.
 * **Belly overlay preference of a robot:** a panel edit publishes `belly_change` on the host, which recomputes the robot's tracked `vore_light_states`; the preference itself is read only there, so it is not tracked.
-* **Pins:** `dq_look_tree_pin` shows only the eight `obj/structure/blob/core` colour rows (seeded random, the same on the base); no row was blessed. `dq_look_state_pin` was not run here (the merge batch runs it).
+* **Pins:** `look_tree_pin` shows only the eight `obj/structure/blob/core` colour rows (seeded random, the same on the base); no row was blessed. `look_state_pin` was not run here (the merge batch runs it).
 
 ### Machinery prompt waits (2026-10-08)
 
@@ -3903,7 +3903,7 @@ The cycler preserves shock-before-empty-grab checking: starts() silently refuses
 CableLayer's cable-or-on admission uses any_of(req_full(cable), req_is(on)); the bomb tester selects loading when either declared tank relation is empty; the painter selects on req_operable() and requires an empty insert relation. These replace four former-REQ boolean adapters without changing operation keys or labels. Cable and painter refusal text is unchanged, and native requirement reads track relation/stat changes directly. No pin row change is intended for these three classes.
 ## Look pin sweep (rewrite/pin-speed)
 
-The two look pins are one sweep (`code/tests/unit_tests/dq_look_sweep.dm`, doc/rewrite/agent_workflow.md section 9): each type is made once, from a block emptied and
+The two look pins are one sweep (`code/tests/unit_tests/look_sweep.dm`, doc/rewrite/agent_workflow.md section 9): each type is made once, from a block emptied and
 restored to the template's state, with the kernel's zero-delay work settled on a frozen clock; the probes run on that instance and the look must come back after each. The
 look-state probes are narrowed to the vars `analyze look-keys` finds a draw reading, and a run probes only types whose key changed since `snapshots/look_keys.txt`.
 
@@ -3912,7 +3912,7 @@ look-state probes are narrowed to the vars `analyze look-keys` finds a draw read
     `look_trees/obj.machinery.smartfridge.txt`, nine `survival_pod` types, the fill overlay `-3` / `boxes3` / `chem3` becomes `-0` (an empty fridge);
     `look_trees/obj.structure.closet.secure_closet.guncabinet.txt`, `guncabinet/rifle`, `laser x2 + projectile` becomes `projectile x2` (its own two rifles).
   * *Blob cores.* The snapshot subject is placed without an overmind and given one of a fixed type (`/datum/blob_type/classic` unless the core names its own,
-    `dq_snapshot_allocate()`), so the colour no longer follows what the RNG had drawn: `look_trees/obj.structure.blob.txt`, `core` and `core/random_medium`
+    `snapshot_allocate()`), so the colour no longer follows what the RNG had drawn: `look_trees/obj.structure.blob.txt`, `core` and `core/random_medium`
     `#8ba6e9` becomes `#aaff00`, `core/random_hard` `#aaaabb` becomes `#aaff00` (`random_easy` already was). A random core's pin is now the pin of the fixed type.
   * *Self-ending mobs.* `morph/dominated_prey` and `overmap` decide in `after_init` (the fix recorded in b27c997ee1, which master reverted along with the rest of its
     merge; only these two files are taken from it) to end themselves when made without prey / a marker, so init no longer writes owned objects into a dying mob.
@@ -4022,7 +4022,7 @@ whole look and would have to hear every change of that mob), the compass holder,
 * **Found by the new tests (no change to the framework, a note for the next conversion):** a `null` argument takes the proc's default in DM, so `look.overlay("state", maybe_null)` always draws:
   the sand's dug mark read `sand_dug` (null until dug) and drew on every sand tile until it was written `!!sand_dug`. The distillery's input and output layers
   (`look.overlay("...-input", InputBeaker)`) have that shape and still draw with no beaker (the pin rows record it; not changed here). A state named `color` beside a named `color =` loses its state when it
-  is passed positionally (`look.md`; `dq_draw_final_overlay_image_keeps_a_state_named_color`).
+  is passed positionally (`look.md`; `draw_final_overlay_image_keeps_a_state_named_color`).
 * **Removed behaviour:** `EO.update_icon()` in the NIF's medichines was tested for a return value the base proc never gave, so `UpdateDamageIcon()` never ran; both lines are gone.
 
 ## Timed actions wave 9 (rewrite/timed)
@@ -4049,7 +4049,7 @@ Re-blessed rows of `obj.item.ghost_trap`, `obj.item.paicard`, `obj.item.tank` (a
     (`null` -> `deagle`): the same first flush draws the type's look for the first time; the old rows were recorded after a draw that had already landed (`energy100` -> `energy50`), now the base is the undrawn `energy`.
     The values drawn are the type's initial look, unchanged.
   * `plant` emag: `periodic_pipe: null -> /datum/cadence/plants` is now `growing: 0 -> 1` and `sched_rec` (the growth `every()` is keyed on the tracked `growing`, the periodic pipe being retired).
-  * Nothing in these rows is a change in what a hit does. `dq_hit_pin` leaves `tools/ci/known_failures.txt`.
+  * Nothing in these rows is a change in what a hit does. `hit_pin` leaves `tools/ci/known_failures.txt`.
 * **Projectile hit action.** A projectile's hit action (the `/datum/act/hit/projectile` hooks) now starts in `bullet_act()` before the round's effects (stun, embed, autopsy, reagents), so an `instead()` hook
   stops all of them, a zero-damage round (a taser dart) reaches the hook, and the hook runs once per hit (the damage packet reuses the open action: `projectile_hit_begin()` / `projectile_hit_end()`).
 
@@ -4071,7 +4071,7 @@ messages. The search pin's rows are byte-identical (its driver runs the requirem
 
 Every site that declared `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS` or a `/datum/interaction` subtype in production code is an op now. The forms are deleted and hard-banned
 (`[lint.legacy_forms.lists] banned` in `tools/ci/lint_scopes.toml`): `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS`, every `INTERACT_*` spec, `get_interactions()` /
-`declare_interactions()`, `dq_interaction_from_spec()`, `run_interaction_entry()`, `DECLARE_EMAG*`, `/datum/interaction/{construction,ability,emag,generic}`, `/datum/construction_graph`,
+`declare_interactions()`, `interaction_from_spec()`, `run_interaction_entry()`, `DECLARE_EMAG*`, `/datum/interaction/{construction,ability,emag,generic}`, `/datum/construction_graph`,
 `grant_ability()` / `revoke_ability()`. What is still there is the `/datum/interaction` base and the `cap_op()` / `cap_slot()` bridge, because `/obj/machinery/computer/med_data` (Codex's
 `code/game/machinery`) still declares its ID slot and records window through `capabilities()`.
 
@@ -4120,7 +4120,7 @@ Every site that declared `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS` or a `/da
 * **Mecha ladders:** a welder step of the chassis ladder burns no fuel again (`costs(RES_FUEL, 0)`, the old `remove_fuel(0)`). Where the tool that undoes a step also builds the next, a click builds;
   the way back is the menu entry `construction.undo:<stage>`.
 * **Cyborg tools in harm intent:** the crowbar and welder acts answer `NONE` (not `SKIP_TO_ATTACK`) when no op takes them; the swing follows all the same.
-* **Pins blessed with this conversion (`dq_conversion_pin`, `dq_hit_pin`, the i7 snapshots):** by class, none of them a click that stopped answering.
+* **Pins blessed with this conversion (`conversion_pin`, `hit_pin`, the i7 snapshots):** by class, none of them a click that stopped answering.
   - A holder's abilities (`when(req_self())`) are in its own menu only. The legacy pins listed every ability on every living mob as "(refused: you don't have that ability)".
   - The eight living defaults and the attack variants are listed with their label for every stance (`Help`, `Shove`, `Take hold`, `Punch`, `Use on`, `Shove with`, `Hold with`, `Hit`) and
     no longer carry "(refused: combat mode is off)" / "(refused: hold Grab)": a stance narrows a click, not a menu pick. A plain click still picks by stance (`click:` rows read `Click: Help`
@@ -4156,7 +4156,7 @@ mob's own override (the slot's `redraw` is a proc path, which `call()` binds to 
 the esword redraws the hand it is held in, and the pAI sheet asks the pAI system for its chassis list before it builds.
 ## The hand gate audit
 
-Every `hand()` op is refused for an actor who is unconscious or stunned (`op_hand_capable()`); without `ungated()` one on a machine is also refused for a machine that does not work and an actor who is lying down or lacks the dexterity (`op_hand_refusal()`). The user kept the gate on all `hand()` ops. Audit by `dq_hand_gate_audit/escapes_are_not_hand_ops` over the tables built in a test world: **1308 hand ops, 395 `ungated()`, 913 behind the machine half**.
+Every `hand()` op is refused for an actor who is unconscious or stunned (`op_hand_capable()`); without `ungated()` one on a machine is also refused for a machine that does not work and an actor who is lying down or lacks the dexterity (`op_hand_refusal()`). The user kept the gate on all `hand()` ops. Audit by `hand_gate_audit/escapes_are_not_hand_ops` over the tables built in a test world: **1308 hand ops, 395 `ungated()`, 913 behind the machine half**.
 
 The old rule (the click path in `code/modules/keybindings/adapters.dm`, `/datum/input_adapter/hands/use`): a click is dropped for an actor with `stat`, paralysed or stunned; a restrained actor's click never reaches an empty-hand interaction (`RestrainedClickOn`, adjacent mobs only). The actor half of the new gate is that same rule, and the physical `STAT_CAN_ACT` gate already refused a stunned, weakened, paralysed, sleeping or unconscious actor for every physical binding before it. So no hand op is newly blocked for a down actor.
 
@@ -4208,7 +4208,7 @@ Group C: crayons, leash, soap, medical stacks, nanopaste, sandbags, stack builds
 * **The crayon** keeps its two prompts; the drawing is the crayon's `draw` op, which a crayon in the hand of a walking drawer cancels as before. The energy net, vore egg and plushie searches keep their durations.
 ## Timed actions round 3 (rewrite/timed3-D)
 
-Group D: the timed actions of girders, the medical stand, the stasis cage, transit pods, micro structures, trash eating, the cursed form, the laserdome flag, core dormancy, the stored-item bank, clothing, glasses, thieves' gloves and hardsuits become ops with `wait()` or `after()` timers (the cataloguer stays: framework_gaps.md KD1). Where a legacy hook (an `attack*()` override, a mouse drop, a prompt answer, `Touch()`, `container_resist()`, `equipped()`) starts the work, it now calls `perform_op(.., ORIGIN_AI, ..)` on an `ai()` op of the thing the hook belongs to; the pins are `dq_timed_pin_w11D/*`.
+Group D: the timed actions of girders, the medical stand, the stasis cage, transit pods, micro structures, trash eating, the cursed form, the laserdome flag, core dormancy, the stored-item bank, clothing, glasses, thieves' gloves and hardsuits become ops with `wait()` or `after()` timers (the cataloguer stays: framework_gaps.md KD1). Where a legacy hook (an `attack*()` override, a mouse drop, a prompt answer, `Touch()`, `container_resist()`, `equipped()`) starts the work, it now calls `perform_op(.., ORIGIN_AI, ..)` on an `ai()` op of the thing the hook belongs to; the pins are `timed_pin_w11D/*`.
 
   - Class (presentation): a wait that began with `progress = FALSE` (the pickpocket's backpack opening) now shows the progress bar and cog like its sibling laps (KD3).
   - Class (cancel timing): the work-on-a-foreign-thing ops (PAT override, pickpocket, medical stand needle and mask, core dormancy repair) keep the holder, not the person or airlock worked on. A victim, patient or site that moved or was deleted before the end is now noticed when the wait (or lap) ends; before it, mid-wait (KD2). The thieves' pickpocket ends at the next lap boundary (a second at most) and a swap interrupted in its give lap still keeps what was taken.
@@ -4249,21 +4249,21 @@ Every `task_timed()`, `task_start()`, `task_busy()` and `task_in_use()` caller o
 * **The denecrotizer and the grave shovel** keep their held item (`perform_op(..., src/our_shovel, ...)`): dropping it still cancels, as before.
 * **The leash offer** is an `asks()` step of the `leash_on` op with the pet as `answerer`; a pet that is already leashed is told so by `starts()`.
 * **The cult construct's mark** is an `/obj/effect/overlay/spell_target` instead of a raw overlay write, deleted when the charge ends.
-* **Menu and click pins.** `dq_conversion_pin` is blessed: the ability keys of the living lane that master's snapshots lacked on every `/mob/living` type, the soap rows (`Clean`, `Scrub out`), the broken gun's `Repair` (replacing `Use`), the plushie `find_inside` key, and the bonfire/tape rows of the earlier groups.
+* **Menu and click pins.** `conversion_pin` is blessed: the ability keys of the living lane that master's snapshots lacked on every `/mob/living` type, the soap rows (`Clean`, `Scrub out`), the broken gun's `Repair` (replacing `Use`), the plushie `find_inside` key, and the bonfire/tape rows of the earlier groups.
 
 ## Suite lane C: the second full normal-tier run (master ff339d6116)
 
 The run had 19 failures. Fourteen were tests or pins, not code. Most were order-dependent: the test passes alone and fails after a test that left state behind, so each was found by bisecting the failing world's own test order. No production code changed. Causes and fixes:
 
-* **A wet floor stayed wet.** `dq_hit_damageable_closet` clicks a shower, which wets its tile; the floor dries on a kernel-time timer that a test may never advance, so the next mob to step on it slipped and dropped what it held (`round2_ai_module_configuration` lost its module and its prompt, and `dq_machinery_timed_material_pin/bioprinter_cancel` its beaker). `unit_test_block_reset_turf()` now dries the block's turfs when a test ends, like it already restores their air and heat.
-* **The hotspot test burned the first simulated turf of the world.** That turf is also where the atmos tests look for clear floor (`dq_gas_level_*`, `dq_material_heat/*`). The burn left hot air to six tiles out, hot floors and live fire, so a service there warmed instead of cooling and woke on every sample. `kernel_hotspot_work` now snapshots and restores the air within eight tiles, cools the floors and puts out every fire in a deferred cleanup.
-* **`dq_resolver_reader_pin`** rolled its map-time loot with the round-wide roll serial, which every earlier loot roll moves (`loot_rng_at()` mixes it in once the world has loaded). It now starts the count at zero, like the other loot pins, and puts it back.
-* **`dq_p1/wait_rechecks_on_a_published_read`** asserted the watch index was empty. It never was after tests that create contagion afflictions (cleanable blood, reagent containers, mobs): each one parks an `every()` on its host relation (`/datum/every_hop_watch`) and keeps its entry until it is deleted. No wait leaks. The test counts what its own wait adds and removes. The test run now logs `STATE LEAK` with the named entries when a test leaves more entries in the watch index than it found.
+* **A wet floor stayed wet.** `hit_damageable_closet` clicks a shower, which wets its tile; the floor dries on a kernel-time timer that a test may never advance, so the next mob to step on it slipped and dropped what it held (`round2_ai_module_configuration` lost its module and its prompt, and `machinery_timed_material_pin/bioprinter_cancel` its beaker). `unit_test_block_reset_turf()` now dries the block's turfs when a test ends, like it already restores their air and heat.
+* **The hotspot test burned the first simulated turf of the world.** That turf is also where the atmos tests look for clear floor (`gas_level_*`, `material_heat/*`). The burn left hot air to six tiles out, hot floors and live fire, so a service there warmed instead of cooling and woke on every sample. `kernel_hotspot_work` now snapshots and restores the air within eight tiles, cools the floors and puts out every fire in a deferred cleanup.
+* **`resolver_reader_pin`** rolled its map-time loot with the round-wide roll serial, which every earlier loot roll moves (`loot_rng_at()` mixes it in once the world has loaded). It now starts the count at zero, like the other loot pins, and puts it back.
+* **`p1/wait_rechecks_on_a_published_read`** asserted the watch index was empty. It never was after tests that create contagion afflictions (cleanable blood, reagent containers, mobs): each one parks an `every()` on its host relation (`/datum/every_hop_watch`) and keeps its entry until it is deleted. No wait leaks. The test counts what its own wait adds and removes. The test run now logs `STATE LEAK` with the named entries when a test leaves more entries in the watch index than it found.
 * **`round2_lasertag_suicide_projectile_cleanup`**: the user of the second attempt passed out during the wait and the op's `ALIVE` keep stopped it (the old task did not keep the actor conscious). The user has godmode, like every timed pin's person.
-* **`dq_constraint_parity/storage/representative`**: a hand of cards with no cards deletes itself at its first draw (`hand_empty`), and the fixture's loop yields between making the item set and using it, so the hand was gone. The fixture gives it a card.
-* **`dq_force_move_registers_in_jar` / `_in_net`**: draw-final gave `/obj/item/glass_jar` and `/obj/item/material/fishing_net` real slots (`jar`, `net`), which are now the default slot of their types; the fixture subtypes added a `fuel` slot behind them. The tests use the real types and their slots.
-* **`dq_timed_pin_w6/ant_builder_builds`**: the builder's default product is `/obj/random/ant_building`, whose table includes an ant hill (a structure, not an `ant_structure`), so one seed in six built something the test did not look for. The test sets a fixed product.
-* **`dq_e2/explain_click_golden`**: the click explanation lists 66 candidates, not 42. The 24 new ones are `ai()` ops the living lane and the movement verbs added to every `/mob/living` (`yank_out`, `zmove`, `spin` and the ability ops at `combat_ai/integration/mob_living.dm`), all dropped by origin. No topic link of another type leaked: the filter that leaves them out still holds. The golden is regenerated.
+* **`constraint_parity/storage/representative`**: a hand of cards with no cards deletes itself at its first draw (`hand_empty`), and the fixture's loop yields between making the item set and using it, so the hand was gone. The fixture gives it a card.
+* **`force_move_registers_in_jar` / `_in_net`**: draw-final gave `/obj/item/glass_jar` and `/obj/item/material/fishing_net` real slots (`jar`, `net`), which are now the default slot of their types; the fixture subtypes added a `fuel` slot behind them. The tests use the real types and their slots.
+* **`timed_pin_w6/ant_builder_builds`**: the builder's default product is `/obj/random/ant_building`, whose table includes an ant hill (a structure, not an `ant_structure`), so one seed in six built something the test did not look for. The test sets a fixed product.
+* **`e2/explain_click_golden`**: the click explanation lists 66 candidates, not 42. The 24 new ones are `ai()` ops the living lane and the movement verbs added to every `/mob/living` (`yank_out`, `zmove`, `spin` and the ability ops at `combat_ai/integration/mob_living.dm`), all dropped by origin. No topic link of another type leaked: the filter that leaves them out still holds. The golden is regenerated.
 
 Pins blessed (the alone run shows these and only these):
 
@@ -4271,7 +4271,7 @@ Pins blessed (the alone run shows these and only these):
 * **`i7_bulk`, `machinery_timed_1008` and `last_timed_1008` for `cryopod`**: the new key `cryopod_load` (`ai()` op with a 2 second wait, replacing the load task). **`item_bank`** (`i7_bulk`): `retrieve_wait` and `store_wait` (10 second waits). **`medical_kiosk`** (`last_timed_1008`): `medical_kiosk_scan` (5 second wait). Each is the timed round 3 class "an action started from a legacy hook is an `ai()` op".
 * **`hit_pins/obj.structure.reagent_dispensers.coolanttank`**: `emp 1 | refresh_bits: 65 -> 0` becomes `1 -> 0`. Bit 64 was `CHANGE_CONTENTS`, which `rewrite/change-life` retired (commit "Retire the contents, can-move and item-charge channels"); that lane's merge into master left the pin on the old value.
 
-Not blessed: `dq_conversion_pin` showed six `ai|none` rows for the medbot and mulebot in the full run (`click: nothing` for `click: Click: Ui open`). Alone it matches the recorded rows, so the full-run rows are an order-dependent state leak that is still open; the pin is correct.
+Not blessed: `conversion_pin` showed six `ai|none` rows for the medbot and mulebot in the full run (`click: nothing` for `click: Click: Ui open`). Alone it matches the recorded rows, so the full-run rows are an order-dependent state leak that is still open; the pin is correct.
 
 ### Generic silicon module Equip preservation (requirements re-land, 2026-10-09)
 
@@ -4291,7 +4291,7 @@ The unused legacy capability-library leaves are retired in the same follow-up, w
 
 ### Batch 41 merge of the requirement protocol lane (2026-10-10)
 
-- The conversion pins (`dq_conversion_pin`, `machinery_timed_1008`, `last_timed_1008`) are re-blessed for the lane's preserved silicon Equip op: key `gen_silicon_item_silicon_equip_module` and the disabled `Equip (refused: not possible right now)` row for robot and AI on items outside a module, as described above.
+- The conversion pins (`conversion_pin`, `machinery_timed_1008`, `last_timed_1008`) are re-blessed for the lane's preserved silicon Equip op: key `gen_silicon_item_silicon_equip_module` and the disabled `Equip (refused: not possible right now)` row for robot and AI on items outside a module, as described above.
 - The cryopod and medical kiosk lose master's interim `cryopod_load` and `medical_kiosk_scan` keys: the lane's native prompt ops replace the minimal timed-op conversion master made in parallel. The cryopod's `Put grabbed victim in` row is now listed (silently refused) for every probe without a grab, like the suit cycler's `Put in cycler`.
 - Boolean requirement callbacks master added after the lane forked (soap, multitool, detective scanner, animal hide, leash, glasses kit, nail polish and remover, nanopaste, straw, medical stacks, mecha bolts and passengers, bonfire dismantle) and the mecha wreckage salvage checks the lane missed now return null or a reason; behaviour is unchanged (the wreckage's cut rows were briefly refused in the merged tree before this fix).
 
@@ -4299,12 +4299,12 @@ The unused legacy capability-library leaves are retired in the same follow-up, w
 
 The resolver (`interactions_for()`), `/datum/interaction` and every capability entry builder (`cap_op()` and its presets, `lib_op()`, `cap_use_self`,
 `cap_use_at`, `cap_slot`, the legacy construction ladder, `cap_deconstruct`) are deleted. No production type built a capability entry any more: the
-i7 item and structure snapshots recorded an empty resolver row for every type and actor, and the generated conversion pins (`dq_conversion_pin`,
+i7 item and structure snapshots recorded an empty resolver row for every type and actor, and the generated conversion pins (`conversion_pin`,
 `i7_bulk`) read the same rows before and after, so clicks, menus and refusals of existing content are unchanged. What a player can still notice:
 
 * **The Menu window lists the target's ops.** Its available and blocked lists came from the resolver, which listed nothing for any type; they are now
   the op engine's menu (`op_menu()`: enabled rows as available, the rest as blocked with the refusal), and a pick runs the op by key
-  (`perform_op(..., ORIGIN_MENU)`). The rows carry no key hints. Test: `dq_inspect_actions_list_ops`.
+  (`perform_op(..., ORIGIN_MENU)`). The rows carry no key hints. Test: `inspect_actions_list_ops`.
 * **The examine "Interactions" section is gone.** It was the resolver's list, empty for every type.
 * **The screentip shows the hovered atom's name**, as it already did for every type (the resolver never had a Click or Alt-click row to add).
 * **The "Act" command-bar verb is deleted.** It ran capability entries by action or name; none existed, so it could only answer "Unknown action".
@@ -4314,9 +4314,9 @@ i7 item and structure snapshots recorded an empty resolver row for every type an
   and provider (ROUTE_UI for a ghost, ROUTE_INTERFACE for a silicon's empty click, ROUTE_TK), checked by the op engine as before.
 * The `i7_items_bulk` and `i7_structures_bulk` snapshots were re-recorded in the native pin format (their old rows were all empty resolver lines).
 * Deleted with their subject (the retired API): `dx_operations_tests` (all but the requirement and context tests, kept as `dx_op_ctx_tests.dm`),
-  `dx_op_resolution_tests`, `dq_capability_construction_tests`, `dq_cap_slot_tests`, `dx_cap_entries_tests`, `dx_cap_item_entries_tests`,
-  `dx_cap_library_api_tests`, the construction primitive tests of `dq_foundation_look_tests`, `dx_condition_blocks`, `dx_core_form`,
-  `dx_core_entry_ids_per_type`, `dx_review_menu_ids_and_applies`, `dq_forms_library_requirements` and `dq_sys_messages_interaction_feedback`.
+  `dx_op_resolution_tests`, `capability_construction_tests`, `cap_slot_tests`, `dx_cap_entries_tests`, `dx_cap_item_entries_tests`,
+  `dx_cap_library_api_tests`, the construction primitive tests of `foundation_look_tests`, `dx_condition_blocks`, `dx_core_form`,
+  `dx_core_entry_ids_per_type`, `dx_review_menu_ids_and_applies`, `forms_library_requirements` and `sys_messages_interaction_feedback`.
   The "Why Refused" admin verb walked resolver entries and is deleted too.
 ### Requirements burn-down merge: oxygen-pump silicon menu pin (2026-10-10)
 
@@ -4456,7 +4456,7 @@ The floor-light protocol golden is left exactly as it was, per the user's stale-
 
 ### Batch 42 merge of requirements-zero-1010-d (2026-10-10)
 
-The requirement pins Codex recorded before rf-silicon landed (`dq_requirement_protocol_pin`, `dq_requirement_third_pin`, `dq_requirement_fourth_pin`) and `dq_conversion_pin` are re-blessed only for master's silicon Use: the `robot|none`/`ai|none` `Use` rows and clicks and the `silicon_hand` key. The holder runtime rows' `params.dm` line moves 234 -> 237 (master's file, stale pin). The extinguisher cabinet's wrench row flips between `Use` and `Unwrench` with probe order (whether the cabinet still holds its extinguisher); it is left as recorded.
+The requirement pins Codex recorded before rf-silicon landed (`requirement_protocol_pin`, `requirement_third_pin`, `requirement_fourth_pin`) and `conversion_pin` are re-blessed only for master's silicon Use: the `robot|none`/`ai|none` `Use` rows and clicks and the `silicon_hand` key. The holder runtime rows' `params.dm` line moves 234 -> 237 (master's file, stale pin). The extinguisher cabinet's wrench row flips between `Use` and `Unwrench` with probe order (whether the cabinet still holds its extinguisher); it is left as recorded.
 - **Produce and grown items fill from their seed at the root of init** (`reagents(contents_from =)`, the nutriment's taste by `data = PROC_REF`), before the item's own `Initialize()` reads them, instead of after it. The wish soup's wish is rolled (seeded), its nutriment a computed amount.
 - **Drawn instead of written once**: the metal bench's padding and the modern chair's back are look overlays (the chair's look rebuilt them away before), an area's empty in-game sprite, a wall's `blank` base, the carry turfs' in-game sprite, the glass floor's empty base and the fake space star field are set by `draw()`.
 - **More starting children are declared** (`owns_* starts =`): uplink devices and the uplink implant, the refinery machines' holders (`reagents(holder = nameof(reagent_type))`), the fryer's oil (made and filled in `make_oil()`), a full grower pod's biomass, a bluespace toilet's crystal, the bluespace beacon, the overmap objects' map screens (only when `render_map`), the hydroponics tray's scratch holder, the quad bike's cell (not for one built from an assembly) and the mapped mucus's virus. An anomaly counts down its lifespan by `after_init()`.
@@ -4476,7 +4476,7 @@ The requirement pins Codex recorded before rf-silicon landed (`dq_requirement_pr
 (`DECLARE_APPEARANCE_PROC` + `appearance_overlays()`, now hard-banned). The eleven providers that wrote `icon_state` or called `set_light()`
 from a draw (fire alarm, newscaster, requests console, holoposter, space heater, particle focus, door timer, floor light, recharge station and drone pod,
 IV drip, feeder) and the embedded controllers, frame and ghost jukebox are `draw(look)` over tracked state. Pinned by the look state pins
-(`dq_look_state_pin`) and `interim_iv_drip_patient_actor` / `interim_feeder_patient_actor` (which now redraw with `refresh_flush()`).
+(`look_state_pin`) and `interim_iv_drip_patient_actor` / `interim_feeder_patient_actor` (which now redraw with `refresh_flush()`).
 
 * **Airlock controllers show their cycle.** `/obj/machinery/embedded_controller/radio/airlock` (and its advanced and plain subtypes) had a provider that
   only added the open-panel overlay and never called its parent's, so the display stayed on its mapped `airlock_control_standby` state. It now shows
@@ -4498,20 +4498,20 @@ IV drip, feeder) and the embedded controllers, frame and ghost jukebox are `draw
 
 ## Pins re-blessed for earlier landings (October 2026, `tooling-fix`)
 
-* **`dq_hit_pin`, escape pod berth** (`obj.machinery.embedded_controller.radio.simple_docking_controller.escape_pod_berth`): every trigger now
+* **`hit_pin`, escape pod berth** (`obj.machinery.embedded_controller.radio.simple_docking_controller.escape_pod_berth`): every trigger now
   records `refresh_bits: CHANGE_EXPLICIT -> 0` and `refresh_queued: DEP_ALL -> 0`, which only `emp 1` did. Cause: b0ef320673 (on top of
   98edeb3500) makes the docking port's airlock program before the docking program that wraps it; before it, creation hit a runtime and left a
   half-built controller that was never queued for a refresh. The new rows are the complete controller's.
-* **`dq_hit_pin`, `/obj/vehicle`**: the seven `appearance_queued: 1 -> 0` rows are gone. Cause: b744bd7644 declares the idle engine sound
+* **`hit_pin`, `/obj/vehicle`**: the seven `appearance_queued: 1 -> 0` rows are gone. Cause: b744bd7644 declares the idle engine sound
   loop (`owns_one(..., starts =)`) instead of `rel_set()`-ing it in `Initialize()`; that write was what queued a redraw at creation, so a fresh
   vehicle no longer has one pending when it is hit. Nothing a player sees changed.
-* **`dq_loot_search_pin`, boxfort piles** (36 rows): the same seeds now find other boxes. Cause: 68e9f5ae83 rolls a pile's look with
+* **`loot_search_pin`, boxfort piles** (36 rows): the same seeds now find other boxes. Cause: 68e9f5ae83 rolls a pile's look with
   `rolls()` from the instance's own stream; the old `Initialize()` drew it from the world RNG the pin had seeded, so every search after it
   read one draw later. The tables and their weights are unchanged; only which seed gives which result moved.
 ## Machine power as a type trait (rewrite/look-traits, gap 5)
 
 `idle_power_usage`, `active_power_usage` and `power_channel` are no longer vars on `/obj/machinery`: they are the `uses_power()` type trait
-(212 types codemodded, `tools/dx/codemods/type_trait.py power`). Pinned by `dq_type_trait/*`, the grid tests and `dq_p2_lights/*`.
+(212 types codemodded, `tools/dx/codemods/type_trait.py power`). Pinned by `type_trait/*`, the grid tests and `p2_lights/*`.
 
 * **The values publish one key**, `USES_POWER_KEY`, instead of three var names; the area-demand contributions read it.
 * **The Southern Cross omni mixer's map edit `active_power_usage = 7500` is gone** (a type trait cannot be var-edited on a map); the mixer draws
@@ -4535,12 +4535,12 @@ The same producer isolation fix submitted on requirement E is carried here becau
 
 ### Batch 44: requirements-zero E, F, G merged (2026-10-11)
 
-`dq_conversion_pin`, `dq_requirement_fifth_pin` and `dq_requirement_sixth_pin` are re-blessed in master's factored pin format. Row changes beyond the format: master's tool-act `use_screwdriver`/`use_multitool` ops now appear on the anomaly signaler, filing cabinet, alien cable coil and collapsible sniper (whose screwdriver click becomes `Remove the DNA lock`); Nikki's constructor diagnostic drops its stack-location suffix (G's producer change). The nuclear bomb panel's remote reach is asked by authority (`AUTH_REMOTE_ACCESS`) rather than by AI actor type (silicon_entry lint).
+`conversion_pin`, `requirement_fifth_pin` and `requirement_sixth_pin` are re-blessed in master's factored pin format. Row changes beyond the format: master's tool-act `use_screwdriver`/`use_multitool` ops now appear on the anomaly signaler, filing cabinet, alien cable coil and collapsible sniper (whose screwdriver click becomes `Remove the DNA lock`); Nikki's constructor diagnostic drops its stack-location suffix (G's producer change). The nuclear bomb panel's remote reach is asked by authority (`AUTH_REMOTE_ACCESS`) rather than by AI actor type (silicon_entry lint).
 ## Item sounds as a type trait (rewrite/look-traits, gap 5)
 
 `hitsound`, `usesound`, `mob_throw_hit_sound`, `equip_sound`, `pickup_sound` and `drop_sound` leave `/obj/item` for the `item_sounds()`
 trait (492 types, `tools/dx/codemods/type_trait.py item_sounds`); a subtype that set one to null declares `TRAIT_NONE`. Doors keep their own
-`hitsound` var. No behaviour change intended; pinned by `dq_type_trait/item_sounds_declared`. Run-time writers (the welder's lit sound, a
+`hitsound` var. No behaviour change intended; pinned by `type_trait/item_sounds_declared`. Run-time writers (the welder's lit sound, a
 borg's jaws, the photocopier's copy) go through `set_<var>()` and give that item its own copy.
 
 ## Init burn-down outside objects and mobs (rewrite/init-rest, October 2026)
@@ -4584,7 +4584,7 @@ Character data moved off the base types into owned records (`code/engine/declare
 * **Colours are `"#rrggbb"` strings.** The r_/g_/b_ triples of hair, gradient, facial hair, eyes, skin and synth parts are one field each.
   `change_hair_color()`, `change_eye_color()`, `change_skin_color()` and the others take a colour, not three channels. A colour picked in a
   prompt keeps the case it came in (`"#FF0000"` is not rewritten to `"#ff0000"`); BYOND draws both the same. Icon cache keys hold the string
-  instead of three numbers. `dq_profile_human_look_pin` proves the drawn human is pixel-identical (five fingerprints recorded on the old tree:
+  instead of three numbers. `profile_human_look_pin` proves the drawn human is pixel-identical (five fingerprints recorded on the old tree:
   human, digitigrade tajaran, unathi, a DNA copy, a colour copy).
 * **Rezadone and slime colour shifts** walk the channels in a loop: the same `prob()` calls in the same order, each channel of skin, hair and
   beard changed as before.
@@ -4599,7 +4599,7 @@ Character data moved off the base types into owned records (`code/engine/declare
 * **137 mob types' vore toggle overrides** (`digestable = 0`, `can_be_drop_prey = FALSE`, ...) are `profile(nameof(vore_prefs), ..., fields =
   list(...))` in their CAPABILITIES blocks, applied when the record is built (before the type's `Initialize()` runs, as the overrides were).
 * **No savefile migration.** The character save already held colours as `"#rrggbb"` strings and the vore save holds the same keys; neither
-  format changed. `dq_profile_pref_save_roundtrip` and `dq_profile_vore_prefs_roundtrip` load real (headless test account) saves, apply them to
+  format changed. `profile_pref_save_roundtrip` and `profile_vore_prefs_roundtrip` load real (headless test account) saves, apply them to
   the records and write them back.
 
 ## Item protection as a type trait (rewrite/look-traits, gap 5)
@@ -4607,7 +4607,7 @@ Character data moved off the base types into owned records (`code/engine/declare
 `heat_protection`, `cold_protection`, `max_heat_protection_temperature`, `min_cold_protection_temperature`, `max_pressure_protection`,
 `min_pressure_protection`, `gas_transfer_coefficient`, `permeability_coefficient` and `siemens_coefficient` leave `/obj/item` for the
 `item_protection()` trait (473 types, `tools/dx/codemods/type_trait.py protection`). A species keeps its own `siemens_coefficient`. Pinned
-by `dq_type_trait/item_protection_declared`, the body slot insulation and clothing tests. The heat-protection property provider reads the
+by `type_trait/item_protection_declared`, the body slot insulation and clothing tests. The heat-protection property provider reads the
 trait (no instance var to name as its state var). `protection_of(null)` answers the defaults, so a read through an empty slot (`worn?.x`)
 still reads as no protection. The check_grep lints no longer scan generated output (a `CAPABILITIES` line number 310 in `declare.dm` read
 as a body temperature).
@@ -4641,9 +4641,9 @@ stream (a converted `rand()`/`pick()`/`prob()` no longer draws from the world RN
 * **Beds, chairs and bedsheets turn through `rotatable()`** (the library's menu ops `rotatable.turn_around`, and for chairs
   `rotatable.clockwise` / `rotatable.counterclockwise`) instead of the rotation verbs `make_rotatable()` granted at init. A fastened bed or chair
   shows the ops refused ("It is fastened to the floor!"); a bed type with `flippable = FALSE` keeps the op key but its `when(flippable)` hides it.
-  Pins re-blessed: `dq_conversion_pin`, `dq_interaction_domain_snapshot/i7_structures_bulk`.
+  Pins re-blessed: `conversion_pin`, `interaction_domain_snapshot/i7_structures_bulk`.
 * **Rolled reagents and contents are seeded per instance.** A gum's or lollipop's flavour and a random vial's recipe now come from the instance's
-  stream, so `dq_reagents_start_snapshot` records other (equally likely) picks. The snapshot also gained the frost grenade beakers it had no row for.
+  stream, so `reagents_start_snapshot` records other (equally likely) picks. The snapshot also gained the frost grenade beakers it had no row for.
 * **Random DNA injectors' gene is rolled before init** from the type's pools (`random_pools`), the same pools the selector table named.
 * **ID cards take their starting access through `derives()` at init** (a `starting_access()` override per kind) instead of after `..()`.
 * **A one-tank bomb's fill is a plain per-type default** (`/full` 2, `/small` 0): a fill given to its constructor now wins over the type's.
@@ -4663,7 +4663,7 @@ autowhisper displays, ...), `plane_holder`, `vis_enabled` and `planes_visible` l
 * **A mob without a client has no target zone selector**: `hud_of(M)?.zone_sel?.selecting` reads null where `M.zone_sel.selecting` would
   have raised a runtime error (it was already null without a client). Vision toggles on a client-less mob (`plane_holder?.set_vis()`) do
   nothing until a client logs in, as before for a mob that never had one.
-* Test mobs get an empty hud with `dq_test_hud(M)`.
+* Test mobs get an empty hud with `test_hud(M)`.
 
 ## Sparse slots and base-type cooldown tables (base_vars lane B, bv-hud)
 
@@ -4734,7 +4734,7 @@ mapper can notice:
 
 ### stages()/use_tool_wait merge (2026-10-11)
 
-Re-blessed for master's init-mob (8b3e4f9ed9), which landed without updating these pins: the robot platform's keys gain `platform_cargo.eject_cargo` and the `robot_utility.*` ops, and `dq_reagents_start_snapshot` gains the possessed mob's miasma grenade fill beakers. The gravemarker and bookcase tests drive their tool ops through the op context (use_tool_wait.py made them timed ops).
+Re-blessed for master's init-mob (8b3e4f9ed9), which landed without updating these pins: the robot platform's keys gain `platform_cargo.eject_cargo` and the `robot_utility.*` ops, and `reagents_start_snapshot` gains the possessed mob's miasma grenade fill beakers. The gravemarker and bookcase tests drive their tool ops through the op context (use_tool_wait.py made them timed ops).
 ## Acceptance prerequisite pin refresh (2026-10-11)
 
 The robot and robot/platform conversion-pin key rows now include the eight `robot_utility.*` ops declared by master `8b3e4f9ed9`. Platform also includes `platform_cargo.eject_cargo`, declared by master `babfc5a10a`. Only these two key rows changed; clicks and menu rows are unchanged. The pin comparison discards random default Cyborg serials only in VR-capsule refusal text and numeric source locations only in constructor traceback segments, retaining the complete refusal/fault text and source paths. These are capture stability repairs, not gameplay changes.
@@ -4756,12 +4756,12 @@ with one through `slot(SLOT_HIDDEN_UPLINK, starts =)`.
 * **A dark maw keeps the belly selected when it opened** through a setup hook, reading the current one until then; the swoopie's vacuum is
   hooked to its belly in a setup hook instead of Initialize().
 * `spont_belly_*` stay vars: they hold belly names chosen in the vore preferences (the vore_prefs profile record's lane).
-Also re-blessed for master commits that landed without their pins: the pipe, cannon frame, pipe dispenser and smoletrack rotation ops, and the food reagent fills in `dq_reagents_start_snapshot`.
+Also re-blessed for master commits that landed without their pins: the pipe, cannon frame, pipe dispenser and smoletrack rotation ops, and the food reagent fills in `reagents_start_snapshot`.
 The pins' robot actor now has a fixed serial (`Default Cyborg-1`): its name reaches the VR sleeper refusal rows, and `rand(1, 999)` at init made them follow how much RNG earlier tests drew.
 
 ### Acceptance predicate dispatch (codex/acceptance-consumers-1011)
 
-The legacy subject callback evaluator now invokes the actual receiver's override after validating the declared absolute proc path. Previously an /atom/movable slot_loose callback bypassed /mob/living's pinned, buckled and chameleon checks. Closet admission now honors those existing checks. dq_predicate_subject_override covers the dispatch and exact refusal; this is a correction of an existing refusal defect, not permission to re-bless unrelated rows.
+The legacy subject callback evaluator now invokes the actual receiver's override after validating the declared absolute proc path. Previously an /atom/movable slot_loose callback bypassed /mob/living's pinned, buckled and chameleon checks. Closet admission now honors those existing checks. predicate_subject_override covers the dispatch and exact refusal; this is a correction of an existing refusal defect, not permission to re-bless unrelated rows.
 
 The paper look-tree pin drops only the four inherited `/obj/item/paper/cap_fixture` rows. Master commit `6d986cf503` (2026-10-09) removed that unused legacy writable-capability fixture and its include. The current producer confirms the fixture no longer exists; ordinary paper appearance rows are unchanged.
 
@@ -4787,7 +4787,7 @@ Constructor runtime rows in the pins keep the runtime's message and drop its `%/
 
 ## Softfall, hovering and parachuting type defaults are trait fields (base_vars lane B, bv-hud)
 
-The GLOB type tables `dq_softfall_by_type`, `dq_hovering_by_type` and `dq_parachuting_by_type` become fields of the `mob_movement()` trait:
+The GLOB type tables `softfall_by_type`, `hovering_by_type` and `parachuting_by_type` become fields of the `mob_movement()` trait:
 30 types declare `configure(mob_movement(softfall =, hovering =, parachuting =))`, and the sparse per-instance overrides still win. No
 behaviour change intended (a subtype inherits its ancestor's value as the table lookup did).
 ### rf-toolact lanes (2026-10-11): tool ops, stages(), timed ops
@@ -4804,8 +4804,8 @@ behaviour change intended (a subtype inherits its ancestor's value as the table 
   A power sink detached from its cable is also unfastened (it stayed anchored when detached before it was switched on).
 - **Questions** (camera networks and name, noticeboard offset, disposal outlet range) are `asks()` steps of their tool op: the op keeps the
   tool in hand and the actor next to the thing while it waits, and is refused when its requirement fails at the answer.
-rf-toolact4 merge: the pins follow master's rotatable() change (pipe, cannon frame, pipe dispensers and pipe layer list Rotate Clockwise / Counter Clockwise / Turn Around through the shared rows), including `dq_requirement_fifth_pin`.
-rf-toolact4: `dq_requirement_protocol_pin` follows the nuke's control-panel stages (open_panel/close_panel replace the generic tool keys) and the fixed robot serial; the robot rows of the factored pins regroup.
+rf-toolact4 merge: the pins follow master's rotatable() change (pipe, cannon frame, pipe dispensers and pipe layer list Rotate Clockwise / Counter Clockwise / Turn Around through the shared rows), including `requirement_fifth_pin`.
+rf-toolact4: `requirement_protocol_pin` follows the nuke's control-panel stages (open_panel/close_panel replace the generic tool keys) and the fixed robot serial; the robot rows of the factored pins regroup.
 # Numeric power-grid dependency contract (Codex, 2026-10-11)
 
 Power-grid fields move from indexed rows to domain-owned tracked records with
@@ -4822,7 +4822,7 @@ retain their native nonzero fallback; absent negative test regions stay absent.
 Unsupported virtual argument aliases are rejected explicitly. No snapshot rows
 have been blessed for this change; runtime verification is still pending.
 
-acceptance-consumers-1011 merge: `dq_conversion_pin` re-blessed for the combination with rf-toolact4's grenade stages (the locked manhack grenade and chem grenade rows come back unfactored, the camera assembly loses its Alternate use row, the sechailer's wirecutter click) and the protoblob holder row without source lines.
+acceptance-consumers-1011 merge: `conversion_pin` re-blessed for the combination with rf-toolact4's grenade stages (the locked manhack grenade and chem grenade rows come back unfactored, the camera assembly loses its Alternate use row, the sechailer's wirecutter click) and the protoblob holder row without source lines.
 
 ### fix-constraints: master's constraint sweeps (October 2026)
 
@@ -4845,13 +4845,13 @@ re-factored, leaving the old behavior rows. The generated-plan lane refreshes
 | Drag-only input filtering | `code/engine/parts/resolve.dm`, `f5007aa10f` | Drag actions such as recharger insertion no longer appear as plain-menu actions. |
 | Silent refusals and duplicate labels | `code/engine/parts/resolve.dm`, `f5007aa10f` | Suppressed or duplicate rows disappear, preserving the current producer's ordered result. |
 | Unlabelled catch-all presentation | `code/engine/parts/resolve.dm`, `f5007aa10f` | Internal item operation names use the current `Use held item` label. |
-| Existing VR-sleeper serial stabilization | `dq_pin_stable_rows`, `9b8f69f7e7` (2026-10-11) | Four literal serial rows use the already-existing canonical placeholder; gameplay refusal text is unchanged. |
+| Existing VR-sleeper serial stabilization | `pin_stable_rows`, `9b8f69f7e7` (2026-10-11) | Four literal serial rows use the already-existing canonical placeholder; gameplay refusal text is unchanged. |
 
 The audit expands inherited rows before comparing them: 285 diagnostic groups,
 1,154 removed and 418 added expanded semantic rows, zero unproved differences.
 Capture timestamps and both file hashes were checked before promotion. Every
 non-target file rewritten by factoring preserves its exact expanded rows.
-`dq_conversion_pin` passed and its captures were excluded. No resolver or
+`conversion_pin` passed and its captures were excluded. No resolver or
 interface production code was changed by this lane.
 
 Affected requirement-pin classes:
@@ -4887,15 +4887,15 @@ Affected requirement-pin classes:
 
 ## Loot pins re-blessed after rand() to rolls() conversions (rewrite/loot-drift)
 
-* **`dq_loot_roll_pin`, `/obj/random/fishing_junk`** (7 of its 20 seed rows): the only table that nests `/obj/structure/closet/crate/secure/loot`.
+* **`loot_roll_pin`, `/obj/random/fishing_junk`** (7 of its 20 seed rows): the only table that nests `/obj/structure/closet/crate/secure/loot`.
   Cause: 81e61e24e9 rolls the crate's lock code with `rolls(nameof(code), ...)` from the instance's own stream; `Initialize()` drew its four digits
   from the world RNG the pin had seeded, so everything the pin rolled after a crate read four draws later (and the crate's own loot loop with it).
   Tables and weights are unchanged. 299 of 306 declarations stayed identical.
-* **`dq_loot_search_pin`** (58 of 253 rows): the pin seeds the world RNG per run, so a search that follows an item made by a converted
+* **`loot_search_pin`** (58 of 253 rows): the pin seeds the world RNG per run, so a search that follows an item made by a converted
   `Initialize()` reads later draws. Cause: the init waves after the 9a149c59de bless that moved item randomness into `rolls()`/`pick_one()`
   (2034398b25 cable coils, the wirecutters handle colour, and the pizza box and tool family), same mechanism as 68e9f5ae83 above. No table or
   weight changed; only which seed finds what moved.
-* **`dq_loot_search_pin` is now independent of test order**: it fixes the `rolls()` round seed and creation serial per run (`rolls_fix_seed`).
+* **`loot_search_pin` is now independent of test order**: it fixes the `rolls()` round seed and creation serial per run (`rolls_fix_seed`).
   One row (`christmas_tree | seed 104439`, an `a_gift/advanced` that rolls `chaos`) differed between a solo world and a 50-test world because
   its stream hashes the world's creation serial; the recorded row is the fixed-seed one.
 
@@ -4915,7 +4915,7 @@ Affected requirement-pin classes:
 ## Body factors on the stat store (rewrite/stat-layer, doc/rewrite/proposals/stat_layer.md)
 
 The body's factors are stats on `/mob/living` now, composed by the stat engine; the body's private fold (`body.factors`, `recompute_factors()`) is gone.
-The oracle (`dq_factor_oracle.dm`, the old fold kept as test code) and the pins of every factor table (`snapshots/factors/`, recorded from the old fold)
+The oracle (`factor_oracle.dm`, the old fold kept as test code) and the pins of every factor table (`snapshots/factors/`, recorded from the old fold)
 prove the composition equal within a relative 1e-5. What is different on purpose:
 
 * **When a factor settles.** The old cache rebuilt at the first factor read after an invalidation; the stat is settled before the writer's next line.
@@ -4931,7 +4931,7 @@ prove the composition equal within a relative 1e-5. What is different on purpose
 
 * **An affliction's factor table follows its exact severity.** Master refreshed a table scaled by severity only when the severity crossed a 10-point band (except the airway, respiratory
   arrest and tissue hypoxia, which followed every change); a source now holds its table at the severity it has, so a change inside a band moves the stats at once. This is what the factor
-  oracle computes, and the old band test (`dq_body_factor_affliction_bands`) now pins the exact value. `FACTOR_SEVERITY_BAND`, `factor_band` and `continuous_factors` are gone.
+  oracle computes, and the old band test (`body_factor_affliction_bands`) now pins the exact value. `FACTOR_SEVERITY_BAND`, `factor_band` and `continuous_factors` are gone.
 * **Cardiac arrhythmia's tachycardia restart goes through `set_severity(0)`** where it wrote `severity = 0`: the severity-changed notice and the vitals dirtying now follow that reset too.
 * **A reagent's factor tables follow its exact volume** (no 0.1 dose band) and a reagent that cannot change a factor has no record. A body's factor sources are no longer re-read as a set: the
   species, form and worn items are read where they change, so a raw write of a species field (`medallergens`, flags) is picked up by the next reagent read or `sync_species_factors()`, not by
@@ -5020,7 +5020,7 @@ no patient predicate is bypassed. All new verification remains pending.
 
 Master commit `5b0a2f09d0` (2026-10-13) declared typed references for internal storage's item owner and the cloning console's scanner without changing their older producer paths. Internal storage attempted to link its turf before rejecting a non-item owner, and cloning's scanner lookup returned numeric zero when absent. Both now raised typed-reference errors instead of producing the existing conversion goldens.
 
-Internal storage now declares an item-owner `keeps_if()` and a setup hook which links and names only accepted storage. Its `/obj/item` and `/obj/item/storage` ancestor initialization does not read `master_item`, and its only production subtype (gripper pockets) adds no initializer; the link and copied name are complete before `new` returns, so the gripper creator's subsequent `Pocket N` name override retains its ordering. The setup does not run for a rejected floor spawn. Cloning's scanner lookup returns null on a miss, preserving its adjacent-first then same-area lookup and its empty-reference behavior. These fixes restore the previous golden behavior; constructor runtime rows must not be blessed. Tests `dq_pin_constructor_repairs/internal_storage` and `/cloning_scanner` exercise the real constructors, the actual subtype, identity/name, independent owner lifetime, scanner attachment and deletion.
+Internal storage now declares an item-owner `keeps_if()` and a setup hook which links and names only accepted storage. Its `/obj/item` and `/obj/item/storage` ancestor initialization does not read `master_item`, and its only production subtype (gripper pockets) adds no initializer; the link and copied name are complete before `new` returns, so the gripper creator's subsequent `Pocket N` name override retains its ordering. The setup does not run for a rejected floor spawn. Cloning's scanner lookup returns null on a miss, preserving its adjacent-first then same-area lookup and its empty-reference behavior. These fixes restore the previous golden behavior; constructor runtime rows must not be blessed. Tests `pin_constructor_repairs/internal_storage` and `/cloning_scanner` exercise the real constructors, the actual subtype, identity/name, independent owner lifetime, scanner attachment and deletion.
 
 ## Look-fixture telecube disposal (2026-10-15)
 
@@ -5030,7 +5030,7 @@ floor cleanup and damage later fixtures. Look capture and probe teardown now mov
 only the observed telecube pair to nullspace after collecting the appearance rows,
 then run normal deletion. The production hook still clears the reverse pair link;
 production explosion behavior and captured appearance are unchanged. The focused
-`dq_look_telecube_cleanup` regression checks the actual pair, unchanged look rows,
+`look_telecube_cleanup` regression checks the actual pair, unchanged look rows,
 and unchanged explosion pending/epoch counters. This is test isolation, authorizes
 no pin re-records, and adds no tracked declarations or production state writes.
 Verification of this copied cleanup remains pending the coordinating lane's gate.
@@ -5193,7 +5193,7 @@ The declaration privacy fixtures previously used the test helper `set_var`, a ra
 * **Dressing someone through the strip menu judges the stripper** (D2m). `equip_to_slot_if_possible()` and `equip_refusal()` take the actor; the strip
   menu passes the user, so the equip catalog and an item's own `extend(/datum/act/equip, needs(...))` see who puts the item on. The catalog's rules all
   read the wearer, so what is refused is unchanged today; the refusal is shown to the actor.
-* **A slot refusal is text again.** `dq_ledger_refusal()`, `dq_constraint_refusal()` and `equip_refusal()` return a slot requirement's `/datum/msg`
+* **A slot refusal is text again.** `ledger_refusal()`, `constraint_refusal()` and `equip_refusal()` return a slot requirement's `/datum/msg`
   reason as its text (`reason_text()`); since the slot-admission merge a closet, folder or mixed `accepts` refusal had leaked the message type path to
   callers that print it.
 * **Raw-string reasons are message types** with the same text ("it doesn't take that", "only legcuffs go there", "it isn't made for a holster", the
@@ -5206,22 +5206,22 @@ as machinery doors do. Opening records passable and closing records solid instea
 of toggling the currently composed value. This repairs a stale density detected by
 the containment conservation test and preserves the closed state when a stronger
 independent density hold is later released. Non-dense wall lockers remain passable.
-Direct regression: `dq_closet_density_state`; conservation regression:
-`dq_containment_conservation_fuzz/representative`. No snapshots are re-recorded.
+Direct regression: `closet_density_state`; conservation regression:
+`containment_conservation_fuzz/representative`. No snapshots are re-recorded.
 
 ## Declaration repair verification (2026-10-17)
 
 `setup(with_params = TRUE)` consumes constructor-only parameters before an opted-in
 holder's ordinary setup hooks. Holders without that phase retain master's existing
 setup-before-drop ordering, including setup hooks that read transient parameters.
-`dq_decl_parameter_setup` exercises both orders, rejected construction and cleanup
+`fixture_decl_parameter_setup` exercises both orders, rejected construction and cleanup
 after a completion hook throws. No snapshots are used.
 
 The reflector draw introduced on master by `7ef26a99fa` conditioned its visible
 rotation on whether rotation was unlocked. Locking therefore reset its displayed
 orientation while its reflection angle stayed unchanged. The draw now uses the
 stored angle regardless of lock state; the lock still prevents angle edits.
-`dq_decl_visual/reflector` verifies the real overlay transform before and after
+`decl_visual/reflector` verifies the real overlay transform before and after
 locking. No snapshots are re-recorded.
 * **The strip menu refuses an item stuck to its wearer (TRAIT_NODROP)** up front, through `req_removable()`, with the same "You cannot remove ..." line;
   before, the click went through and the removal failed later.
@@ -5271,7 +5271,7 @@ locking. No snapshots are re-recorded.
 ## Alloys as transformations: supply-demand alloy quantities (2026-10-18)
 
 The eight `/datum/alloy` types are smelting transformations (`code/content/mining/alloys.dm`); the processor makes the same sheets from the same ores in
-the same order (`dq_xform_smelting_pin`). `product_mod` is gone: each rule names the sheets it makes. The supply-demand event asked for
+the same order (`xform_smelting_pin`). `product_mod` is gone: each rule names the sheets it makes. The supply-demand event asked for
 `rand(5, 100) * product_mod` sheets of an alloy; it now asks for `rand(5, 100) * sheets / ores`, the alloy's real yield. Alloys with `product_mod = 1`
 are unchanged; durasteel asks for 1/6 instead of 0.3, plasteel 1/5, plastitanium 1/4.
 
@@ -5286,7 +5286,7 @@ its recorded segment changes from `drag_buckle,ui_open,check_logs,ui_open` to
 above the log anchor, whereas the legacy rule moved the log below the first
 window anchor. The hand input pair remains window then logs. The two static rows are
 updated narrowly; no dynamic click/menu golden changes. Actual human, robot and
-AI input/menu projection is checked by `dq_silicon/d7_vending_input_order` in the
+AI input/menu projection is checked by `silicon/d7_vending_input_order` in the
 same gate; approval of this static capture is conditional on that test passing.
 
 ### D7: airlock static all-binding order (master, not D7)
@@ -5298,8 +5298,8 @@ other key keeps its place. Only those four rows swap that adjacent pair. No dyna
 
 ## Kitchen recipes as transformations: no change (2026-10-18)
 
-The 355 `/datum/recipe` types are `/transformation/kitchen` rules selected and cooked by the same checks in the same order (`dq_xform_select_pin`,
-`dq_xform_cooking_make`). Recipe type paths changed (`/datum/recipe/x` to `/transformation/kitchen/x`), so the microwave's recipe class name and the wiki's recipe keys
+The 355 `/datum/recipe` types are `/transformation/kitchen` rules selected and cooked by the same checks in the same order (`xform_select_pin`,
+`xform_cooking_make`). Recipe type paths changed (`/datum/recipe/x` to `/transformation/kitchen/x`), so the microwave's recipe class name and the wiki's recipe keys
 carry the new path; the spritesheet and the UI read them from the same place. `GLOB.acceptable_items` and `GLOB.acceptable_reagents` are built on first use.
 # A4 machinery initialization (2026-10-14)
 
@@ -5308,25 +5308,25 @@ carry the new path; the spritesheet and the UI read them from the same place. `G
 
 ## Gas reactions as transformations: no change (2026-10-18)
 
-The 23 `/datum/gas_reaction` types are `/transformation/gas` rules and run in the same order against the same requirements (`dq_gas_reaction_declaration_pin`,
-`dq_gas_reaction_energy_pins`). `priority_group` is gone: it was only ever used to number an auxmos registry that is empty, and the DM loop ran declaration order,
+The 23 `/datum/gas_reaction` types are `/transformation/gas` rules and run in the same order against the same requirements (`gas_reaction_declaration_pin`,
+`gas_reaction_energy_pins`). `priority_group` is gone: it was only ever used to number an auxmos registry that is empty, and the DM loop ran declaration order,
 which the rules keep. A reaction that should be ordered by band needs a `priority =` and an entry here.
 
 ## Grinding tables as transformations: no change (2026-10-21)
 
 `GLOB.sheet_reagents` and `GLOB.ore_reagents` are `/transformation/grinding` rules with the same reagents in the same order; what a grinder produces is the same
-(`dq_xform_grinding_pin`).
+(`xform_grinding_pin`).
 
 ## Fusion reactions as transformations: no change (2026-10-21)
 
-The 10 fusion reactions are `/transformation/fusion` rules with the same numbers and products (`dq_xform_fusion_pin`); the field's loop and its random draws are untouched.
+The 10 fusion reactions are `/transformation/fusion` rules with the same numbers and products (`xform_fusion_pin`); the field's loop and its random draws are untouched.
 
 ## Stack recipes as transformations: no change (2026-10-21)
 
 The stack recipes (material sheets, tiles, rods, sandbags, wax, the cyborg recyclers) are `/transformation/stack` rules expanded over the materials; every stack of every type has the same recipes
-in the same order with the same costs, results, times and flags (`dq_xform_stack_pin`, 3,340 rows). A new material gets the base recipes by its integrity and hardness as before.
+in the same order with the same costs, results, times and flags (`xform_stack_pin`, 3,340 rows). A new material gets the base recipes by its integrity and hardness as before.
 
 ## Crafting recipes as transformations: no change (2026-10-21)
 
-The 53 crafting recipes are `/transformation/crafting` rules; the crafting window and the crafting steps see the same requirements, tools, parts, times and categories (`dq_xform_crafting_pin`).
+The 53 crafting recipes are `/transformation/crafting` rules; the crafting window and the crafting steps see the same requirements, tools, parts, times and categories (`xform_crafting_pin`).
 Recipes are made on first use rather than at world start.

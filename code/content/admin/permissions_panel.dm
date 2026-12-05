@@ -19,19 +19,19 @@
 
 /datum/admins
 	/// Active page on the structured permissions panel.
-	var/dq_perms_page = null
+	var/perms_page = null
 	/// Logging-page filter: ckey of the player who was acted on.
-	var/dq_perms_log_target = ""
+	var/perms_log_target = ""
 	/// Logging-page filter: ckey of the admin who acted.
-	var/dq_perms_log_actor = ""
+	var/perms_log_actor = ""
 	/// Logging-page filter: operation enum value, or null for "all".
-	var/dq_perms_log_operation = null
+	var/perms_log_operation = null
 	/// Logging-page paged offset (page index, 0-based).
-	var/dq_perms_log_page = 0
+	var/perms_log_page = 0
 	/// Cached panel datum (lazy).
-	var/datum/permissions_panel/dq_permissions_panel
+	var/datum/permissions_panel/permissions_panel
 
-GLOBAL_LIST_EMPTY(dq_permissions_panels)
+GLOBAL_LIST_EMPTY(permissions_panels)
 
 /datum/admins/proc/edit_admin_permissions(action, log_target, log_actor, log_operation, log_page)
 	var/client/panel_owner = owner()
@@ -39,20 +39,20 @@ GLOBAL_LIST_EMPTY(dq_permissions_panels)
 		return
 	if(!panel_owner?.mob)
 		return
-	dq_perms_page = action || PERMISSIONS_PAGE_PERMISSIONS
-	if(dq_perms_page == PERMISSIONS_PAGE_LOGGING)
-		dq_perms_log_target = log_target || ""
-		dq_perms_log_actor = log_actor || ""
+	perms_page = action || PERMISSIONS_PAGE_PERMISSIONS
+	if(perms_page == PERMISSIONS_PAGE_LOGGING)
+		perms_log_target = log_target || ""
+		perms_log_actor = log_actor || ""
 		var/op = log_operation
 		if(op == PERMISSIONS_ACTION_NONE)
 			op = null
-		dq_perms_log_operation = op
-		dq_perms_log_page = text2num(log_page) || 0
-	if(!dq_permissions_panel)
-		rel_set(src, nameof(dq_permissions_panel), new /datum/permissions_panel(src))
-	dq_permissions_panel.tgui_interact(panel_owner.mob)
-	SStgui.update_uis(dq_permissions_panel)
-	dq_permissions_panel.refresh_db()
+		perms_log_operation = op
+		perms_log_page = text2num(log_page) || 0
+	if(!permissions_panel)
+		rel_set(src, nameof(permissions_panel), new /datum/permissions_panel(src))
+	permissions_panel.tgui_interact(panel_owner.mob)
+	SStgui.update_uis(permissions_panel)
+	permissions_panel.refresh_db()
 
 /datum/permissions_panel
 	var/tmp/datum/admins/holder
@@ -65,12 +65,12 @@ GLOBAL_LIST_EMPTY(dq_permissions_panels)
 	if(!holder() || !SSdbcore.IsConnected())
 		return
 	set_db_rows(null)
-	switch(holder().dq_perms_page)
+	switch(holder().perms_page)
 		if(PERMISSIONS_PAGE_RANKS, PERMISSIONS_PAGE_HOUSEKEEPING)
 			sql_view(src, "admins", "SELECT IFNULL((SELECT ckey FROM [format_table_name("erro_player")] WHERE [format_table_name("erro_player")].ckey = [format_table_name("admin")].ckey), ckey), [format_table_name("admin")].`rank` FROM [format_table_name("admin")]", null, PROC_REF(sql_rows_arrived))
 			sql_view(src, "ranks", "SELECT rank, flags, exclude_flags, can_edit_flags FROM [format_table_name("admin_ranks")]", null, PROC_REF(sql_rows_arrived))
 		if(PERMISSIONS_PAGE_LOGGING)
-			var/list/filter = list("target" = holder().dq_perms_log_target, "adminckey" = holder().dq_perms_log_actor, "operation" = holder().dq_perms_log_operation)
+			var/list/filter = list("target" = holder().perms_log_target, "adminckey" = holder().perms_log_actor, "operation" = holder().perms_log_operation)
 			sql_view(src, "log_count", {"
 				SELECT COUNT(id) FROM [format_table_name("admin_log")]
 				WHERE target LIKE CONCAT('%',:target,'%')
@@ -78,7 +78,7 @@ GLOBAL_LIST_EMPTY(dq_permissions_panels)
 					AND (:operation IS NULL OR operation = :operation)
 				"}, filter, PROC_REF(sql_rows_arrived))
 			var/list/search_args = filter.Copy()
-			search_args["skip"] = PERMISSIONS_LOGS_PER_PAGE * holder().dq_perms_log_page
+			search_args["skip"] = PERMISSIONS_LOGS_PER_PAGE * holder().perms_log_page
 			search_args["take"] = PERMISSIONS_LOGS_PER_PAGE
 			sql_view(src, "log_search", {"
 				SELECT
@@ -229,10 +229,10 @@ CAPABILITIES(/datum/permissions_panel)
 
 /datum/permissions_panel/proc/page_data_logging()
 	var/list/data = list()
-	data["log_target"] = holder().dq_perms_log_target
-	data["log_actor"] = holder().dq_perms_log_actor
-	data["log_operation"] = holder().dq_perms_log_operation || PERMISSIONS_ACTION_NONE
-	data["log_page"] = holder().dq_perms_log_page
+	data["log_target"] = holder().perms_log_target
+	data["log_actor"] = holder().perms_log_actor
+	data["log_operation"] = holder().perms_log_operation || PERMISSIONS_ACTION_NONE
+	data["log_page"] = holder().perms_log_page
 	data["action_options"] = GLOB.permission_action_types.Copy()
 
 	var/log_count = 0
@@ -313,7 +313,7 @@ CAPABILITIES(/datum/permissions_panel)
 	var/list/data = list()
 	if(!holder())
 		return data
-	data["page"] = holder().dq_perms_page || PERMISSIONS_PAGE_PERMISSIONS
+	data["page"] = holder().perms_page || PERMISSIONS_PAGE_PERMISSIONS
 	data["PERMISSIONS_PAGE_PERMISSIONS"] = PERMISSIONS_PAGE_PERMISSIONS
 	data["PERMISSIONS_PAGE_RANKS"] = PERMISSIONS_PAGE_RANKS
 	data["PERMISSIONS_PAGE_LOGGING"] = PERMISSIONS_PAGE_LOGGING
@@ -436,14 +436,14 @@ CAPABILITIES(/datum/permissions_panel)
 /datum/permissions_panel/proc/ui_act_log_search(datum/act/op/A, actor, operation, target)
 	if(!ui_gate(A))
 		return FALSE
-	holder().dq_perms_log_target = "[target]"
-	holder().dq_perms_log_actor = "[actor]"
+	holder().perms_log_target = "[target]"
+	holder().perms_log_actor = "[actor]"
 	var/op = "[operation]"
 	if(op == PERMISSIONS_ACTION_NONE || op == "")
-		holder().dq_perms_log_operation = null
+		holder().perms_log_operation = null
 	else
-		holder().dq_perms_log_operation = op
-	holder().dq_perms_log_page = 0
+		holder().perms_log_operation = op
+	holder().perms_log_page = 0
 	refresh_db()
 	SStgui.update_uis(src)
 	return TRUE
@@ -451,7 +451,7 @@ CAPABILITIES(/datum/permissions_panel)
 /datum/permissions_panel/proc/ui_act_log_page(datum/act/op/A, page)
 	if(!ui_gate(A))
 		return FALSE
-	holder().dq_perms_log_page = page || 0
+	holder().perms_log_page = page || 0
 	refresh_db()
 	SStgui.update_uis(src)
 	return TRUE
@@ -483,4 +483,4 @@ CAPABILITIES(/datum/permissions_panel)
 /datum/permissions_panel/proc/holder() as /datum/admins
 	return holder
 
-// The admin holder owns this panel (dq_permissions_panel); holder is a plain relation back.
+// The admin holder owns this panel (permissions_panel); holder is a plain relation back.

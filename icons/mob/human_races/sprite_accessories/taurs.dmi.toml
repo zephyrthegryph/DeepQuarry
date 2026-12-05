@@ -1,4 +1,4 @@
-# Generated from taurs.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from taurs.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 64
 height = 32
 cols = 35
@@ -756,7 +756,7 @@ dirs = 4
 frames = 1
 
 [[state]]
-name = "CHOMP_SPRITES_PAST_HERE"
+name = "FLUFF_SPRITES_PAST_HERE"
 dirs = 4
 frames = 1
 

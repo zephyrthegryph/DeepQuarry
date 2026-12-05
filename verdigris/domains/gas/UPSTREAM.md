@@ -1,7 +1,7 @@
 # auxmos (vendored)
 
 Vendored from [Putnam3145/auxmos](https://github.com/Putnam3145/auxmos) for use
-in DeepQuarry as the Rust backend for /tg/-lineage LINDA atmospherics.
+in FluffStation as the Rust backend for /tg/-lineage LINDA atmospherics.
 
 ## Pinned commit
 
@@ -10,10 +10,10 @@ in DeepQuarry as the Rust backend for /tg/-lineage LINDA atmospherics.
 - **Message**: "update deps"
 - **Version**: 2.3.0
 
-## DQ-specific modifications
+## FluffStation-specific modifications
 
 The following changes were made when vendoring. They are tagged in the source
-with `DQEdit` comments where modifications are inline.
+with `FluffStationEdit` comments where modifications are inline.
 
 1. **`Cargo.toml`**:
    - Removed `[workspace]` section — the crate is a member of the verdigris
@@ -37,7 +37,7 @@ with `DQEdit` comments where modifications are inline.
 2. **`src/lib.rs`**: removed the `#[global_allocator] static GLOBAL: mimalloc::MiMalloc`
    declaration. A cdylib can have only one global allocator; verdigris owns
    that choice. Also removed the `generate_binds` test that wrote a
-   `bindings.dm`; DeepQuarry never included it.
+   `bindings.dm`; FluffStation never included it.
 
 3. **Removed upstream solvers and reactions** (fixes.md DEAD1): the equalization
    solvers (`turfs/monstermos.rs`, `turfs/putnamos.rs`) and their feature flags,
@@ -51,7 +51,7 @@ with `DQEdit` comments where modifications are inline.
    - `.editorconfig`, `.gitattributes` — defer to repo-root settings
    - `docs/` — not needed for vendored use
    - `Cargo.lock` — workspace produces a unified lock at `verdigris/Cargo.lock`
-   - `bindings.dm` — generated, never included by DeepQuarry
+   - `bindings.dm` — generated, never included by FluffStation
 
 5. **Files kept**:
    - `LICENSE` (MIT — required by the license)
@@ -71,5 +71,5 @@ with `DQEdit` comments where modifications are inline.
    is the mixture maths (`gas/mixture.rs`), the gas registry (`gas/types.rs`),
    the reaction registry (`reaction.rs`) and the gas-string parser.
 
-The source has diverged from upstream past any merge; treat it as DeepQuarry
+The source has diverged from upstream past any merge; treat it as FluffStation
 code, not a patch set. Do not bump it from upstream.

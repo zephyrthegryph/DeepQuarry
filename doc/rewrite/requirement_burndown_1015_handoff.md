@@ -53,7 +53,7 @@ Coordinated earlier native gates passed generation, production compilation, Drea
 
 The look-state producer caps the first 24 vars before filtering its unchanged 3,202-type analyzer plan. Native and DreamMaker enumeration orders select different probes: the native diagnostic contained 229 removed and 112 added rows in nine root files. Those goldens remain unchanged. This is a retained compiler/test-producer limitation, not proof of changed appearance or a claimed fix. The final repair gate explicitly uses the supported DreamMaker cross-check backend; any resulting receipt must be described with that backend.
 
-The active final repair gate is pending at source `a80ffc…`; root will replace this paragraph with its exact receipt, backend, commit, test counts and failed selectors after it ends. Its explicit selectors are in ignored `data/codex-req-burndown/final-repair-selectors.txt`; mandatory `dq_requirement_protocol_pin` and `dq_conversion_pin` are included. No full suite was run. Existing fixture state-leak warnings are not silently dismissed or claimed fixed by this acceptance work.
+The active final repair gate is pending at source `a80ffc…`; root will replace this paragraph with its exact receipt, backend, commit, test counts and failed selectors after it ends. Its explicit selectors are in ignored `data/codex-req-burndown/final-repair-selectors.txt`; mandatory `requirement_protocol_pin` and `conversion_pin` are included. No full suite was run. Existing fixture state-leak warnings are not silently dismissed or claimed fixed by this acceptance work.
 
 ## Completed lane-ready receipt
 

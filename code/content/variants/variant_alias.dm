@@ -16,7 +16,7 @@
 	var/parent = text2path(copytext(path_text, 1, slash))
 	if(!ispath(parent))
 		return null
-	var/glob_name = GLOB.dq_variant_tables[parent]
+	var/glob_name = GLOB.variant_tables[parent]
 	if(!glob_name)
 		return null
 	var/list/table = GLOB.vars[glob_name]
@@ -26,7 +26,7 @@
 
 /// The row of `variant` (a VARIANT() reference) as var edits for the map and save loaders: the row's vars, copied (a falsey value is an edit like any other, a list a copy).
 /proc/variant_edits_of(variant)
-	var/list/row = dq_variant_vars(saved_type_path(variant), variant_key(variant))
+	var/list/row = variant_vars(saved_type_path(variant), variant_key(variant))
 	var/list/edits = list()
 	for(var/var_name in row)
 		if(variant_row_makes_datum(row[var_name]))
@@ -51,11 +51,11 @@
 /// be made (the admin spawn menu and verb); a few hundred rows, built per call.
 /proc/variant_alias_names()
 	var/list/names = list()
-	for(var/parent in GLOB.dq_variant_tables)
+	for(var/parent in GLOB.variant_tables)
 		if(!ispath(parent, /atom))
 			continue
 		var/atom/base = parent
-		var/list/table = GLOB.vars[GLOB.dq_variant_tables[parent]]
+		var/list/table = GLOB.vars[GLOB.variant_tables[parent]]
 		for(var/key in table)
 			var/list/row = table[key]
 			names["[parent]/[key]"] = row["name"] || initial(base.name) || key
@@ -64,7 +64,7 @@
 /// The VARIANT() references of every row of `parent` table, except the keys in `except`.
 /proc/variant_refs(parent, list/except)
 	var/list/refs = list()
-	var/list/table = dq_variant_table(parent)
+	var/list/table = variant_table_for(parent)
 	for(var/key in table)
 		if(!(key in except))
 			refs += variant_ref(parent, key)
@@ -98,7 +98,7 @@
 	if(!ispath(path))
 		return null
 	if(istext(type))
-		var/list/row = dq_variant_vars(path, variant_key(type))
+		var/list/row = variant_vars(path, variant_key(type))
 		if(row && (var_name in row))
 			return row[var_name]
 	var/atom/A = path

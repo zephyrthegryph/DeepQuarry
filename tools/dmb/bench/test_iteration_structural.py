@@ -27,7 +27,7 @@ def report(snapshot):
 
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
-        scratch = Path("E:/dq-cache/dmb-protocol-checks")
+        scratch = Path("E:/fluff-cache/dmb-protocol-checks")
         scratch.mkdir(parents=True, exist_ok=True)
         self.temporary = tempfile.TemporaryDirectory(prefix="iteration-structural-", dir=scratch)
         self.addCleanup(self.temporary.cleanup)

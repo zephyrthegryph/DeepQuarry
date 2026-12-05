@@ -361,7 +361,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 			to_chat(O, span_infoplain(span_bold("<a href='byond://?src=[REF(O)];track2=[REF(O)];track=[REF(U)];trackname=[U.name]'>[U]</a>") + " holds \a [itemname] up to one of your cameras ..."))
 
 		// structured TGUI AdminReport.
-		dq_admin_report_html(O, itemname, "<TT>[info]</TT>")
+		admin_report_html(O, itemname, "<TT>[info]</TT>")
 	return OP_OK
 
 /obj/machinery/camera/proc/paper_show_meant(datum/act/op/A)

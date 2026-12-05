@@ -85,10 +85,10 @@ fn edits(text: &str) -> BTreeMap<(String, String), usize> {
 }
 
 /// Old path -> parent type for every row of a registered variant family: the registry in variant_tables.dm names each family's table
-/// (`/parent = "dq_variants_x"`), and the table's rows (`"key" = list(`) are the paths `parent/key` the map loader still resolves.
+/// (`/parent = "variants_x"`), and the table's rows (`"key" = list(`) are the paths `parent/key` the map loader still resolves.
 fn variant_aliases(cx: &Cx) -> BTreeMap<String, String> {
-    let registry = crate::pat_match!(r#"^\t(/[\w/]+) = "(dq_variants_\w+)","#);
-    let table = crate::pat_match!(r"^GLOBAL_LIST_INIT\((dq_variants_\w+), *list\(");
+    let registry = crate::pat_match!(r#"^\t(/[\w/]+) = "(variants_\w+)","#);
+    let table = crate::pat_match!(r"^GLOBAL_LIST_INIT\((variants_\w+), *list\(");
     let row = crate::pat_match!(r#"^\t"([^"]+)" = list\("#);
     let mut parents: BTreeMap<String, String> = BTreeMap::new();
     let mut rows: BTreeMap<String, Vec<String>> = BTreeMap::new();

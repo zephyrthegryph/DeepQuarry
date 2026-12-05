@@ -1,4 +1,4 @@
-# DeepQuarry Map Studio
+# FluffStation Map Studio
 
 A local browser editor and MCP bridge for the same transactional TGM map service.
 It edits existing `.dmm` files under `maps/`; it never saves an edit until a
@@ -64,7 +64,7 @@ stdio server at this script:
 ```json
 {
   "mcpServers": {
-    "deepquarry-mapstudio": {
+    "fluffstation-mapstudio": {
       "command": "python",
       "args": ["tools/mapstudio/mcp.py"],
       "cwd": "E:/projects/CHOMPStation2"
@@ -73,7 +73,7 @@ stdio server at this script:
 }
 ```
 
-If the browser server uses another port, set `DQ_MAPSTUDIO_URL` to its `/api`
+If the browser server uses another port, set `MAPSTUDIO_URL` to its `/api`
 URL in the MCP server's environment. The bridge speaks MCP over stdio and
 offers `map_list`, `map_info`, `map_inspect`, `map_catalog`, `map_check`,
 `map_preview`, `map_commit`, `map_dismiss`, and `map_undo`. It also provides

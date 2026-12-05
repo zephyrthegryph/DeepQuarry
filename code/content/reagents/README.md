@@ -391,7 +391,7 @@ Block structures and processes
 * **Routes.** At boot every process is run over every structure (`chem_routes_build()`): a variant whose end structure is a chemical that exists is a route that
   makes it, one whose end structure nobody has is a route that makes organic residue (salts, for neutralisation). Byproducts are balanced, one unit being one
   part. Each route is written once per catalyst kind and compiled into the transformation table (rule type `/transformation/process_route`, `route_id` on the
-  rule; a declared recipe wins a shared reactant). `chem_routes_dump()` lists them all and `dq_chem_routes_pinned` pins the list
+  rule; a declared recipe wins a shared reactant). `chem_routes_dump()` lists them all and `chem_routes_pinned` pins the list
   (`code/tests/unit_tests/snapshots/xform/chem_routes.txt`; `--bless` after reading what changed: a cheap route to something gated is the thing to catch).
   A route only runs in a loose container, and outside the temperature band of its process it does not run.
 * **Catalyst kinds.** None (heat and the added reagent only, 80% selective), dissolved acid or base (sulphuric acid, lye: lowers the band, spent into acid or base

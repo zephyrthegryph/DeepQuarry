@@ -18,7 +18,7 @@
 	var/datum/riding/riding_datum = null
 	var/movement_type = NONE
 
-	// dq_get_cloaked(src) lives in code/datums/sparse_vars/movable_misc.dm
+	// get_cloaked(src) lives in code/datums/sparse_vars/movable_misc.dm
 	// cloaked_selfimage lives in code/datums/sparse_vars/movable_misc.dm
 	// belly_cycles lives in code/datums/sparse_vars/movable_misc.dm
 	// autotransferable (toggle for autotransfer mechanics, default TRUE) lives in code/datums/sparse_vars/movable_misc.dm
@@ -94,7 +94,7 @@
 	// same hook, __defines/misc.dm). Move this single call into pre_destroy()
 	// when J1 lands; do not add a second unbind mechanism.
 	if(vg_entity)
-		var/datum/destroy_batch/batch = GLOB.dq_destroy_batch
+		var/datum/destroy_batch/batch = GLOB.destroy_batch
 		if(batch?.doomed[src])
 			// Batched destroy: one pass over SSvg.bound and one unbind call at the end. Only the handle is queued (a number): SSvg's own
 			// entity table still names the mover under it until the flush resolves it (SSvg.unregister_entities()).
@@ -112,9 +112,9 @@
 /atom/movable/Destroy()
 	// L1 (doc/rewrite/lifecycle.md Â§2): contents already went where each
 	// slot's declared policy said, in the destroy transaction's phase 3
-	// (destroy_transaction() -> dq_lifecycle_resolve_contents()), before
+	// (destroy_transaction() -> lifecycle_resolve_contents()), before
 	// Destroy() ever runs. Nothing decides that here any more; phase 3 itself
-	// checks that it released them (dq_lifecycle_check_released()).
+	// checks that it released them (lifecycle_check_released()).
 	emissive_blocker_detach()
 	client_flat_light_drop(src)
 	// Leave the turf's opacity_sources while loc is still valid.
@@ -460,7 +460,7 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 			// A move into a holder registers in its default slot through the same note_enter() path move_into() lands in, also
 			// when the holder has not built its ledger yet (a net or a jar that was never asked what it holds): the ledger is
 			// made here (its sync adopts the arrival), so the slot's occupancy is published and a draw that reads it hears of it.
-			var/datum/ledger/entered = destination.containment_ledger() || dq_ledger_for_arrival(destination)
+			var/datum/ledger/entered = destination.containment_ledger() || ledger_for_arrival(destination)
 			entered?.note_enter(src)
 
 		// J5: the after-hook, right after note_enter(), before Exited()/
@@ -760,29 +760,29 @@ CAPABILITIES(/atom/movable/overlay)
 /// Cloaking without waiting: marks the atom cloaked and starts the fade. TRUE when it did work.
 /// cloak_finish() completes it after the animation (cloak() sleeps for it; a task doesn't).
 /atom/movable/proc/cloak_begin()
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		return FALSE
-	dq_set_cloaked(src, TRUE)
-	dq_set_cloaked_selfimage(src, get_cloaked_selfimage())
+	set_cloaked(src, TRUE)
+	set_cloaked_selfimage(src, get_cloaked_selfimage())
 	return TRUE
 
 /atom/movable/proc/cloak_finish()
 	//Needs to be last so people can actually see the effect before we become invisible
-	if(dq_get_cloaked(src)) // Ensure we are still dq_get_cloaked(src) after the animation delay
+	if(get_cloaked(src)) // Ensure we are still get_cloaked(src) after the animation delay
 		set_plane(CLOAKED_PLANE)
 
 /atom/movable/proc/uncloak()
-	if(!dq_get_cloaked(src))
+	if(!get_cloaked(src))
 		return FALSE
-	dq_set_cloaked(src, FALSE)
+	set_cloaked(src, FALSE)
 	. = TRUE // We did work
 
 	var/static/animation_time = 1 SECOND
 	// cloaked_selfimage in component
-	var/image/csi = dq_get_cloaked_selfimage(src)
+	var/image/csi = cloaked_selfimage_of(src)
 	if(csi)
 		spent(csi)
-		dq_set_cloaked_selfimage(src, null)
+		set_cloaked_selfimage(src, null)
 
 	//Needs to be first so people can actually see the effect, so become uninvisible first
 	set_plane(initial(plane))
@@ -836,7 +836,7 @@ CAPABILITIES(/atom/movable/overlay)
 	//Remove those
 	filters -= filter(type="wave", x=0, y = 16, size = 0, offset = 0, flags = WAVE_SIDEWAYS)
 
-// So dq_get_cloaked(src) things can see themselves, if necessary
+// So get_cloaked(src) things can see themselves, if necessary
 /atom/movable/proc/get_cloaked_selfimage()
 	var/icon/selficon = icon(icon, icon_state)
 	selficon.MapColors(0,0,0, 0,0,0, 0,0,0, 1,1,1) //White
@@ -868,14 +868,14 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/set_recursive_listening(set_to)
 	var/listening = STATE_PEEK(src, movable_misc, listening_recursive)
 	if (listening && !set_to)
-		dq_recursive_listeners_remove(src, src)
-		if (!dq_recursive_listeners_len(src))
+		recursive_listeners_remove(src, src)
+		if (!recursive_listeners_len(src))
 			for (var/atom/movable/location as anything in get_nested_locs(src))
-				dq_recursive_listeners_remove(location, src)
+				recursive_listeners_remove(location, src)
 	if (!listening && set_to)
-		dq_recursive_listeners_or(src, src)
+		recursive_listeners_or(src, src)
 		for (var/atom/movable/location as anything in get_nested_locs(src))
-			dq_recursive_listeners_or(location, src)
+			recursive_listeners_or(location, src)
 	STATE_SET(src, movable_misc, listening_recursive, set_to)
 
 ///Returns a list of all locations (except the area) the movable is within.
@@ -892,22 +892,22 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/Exited(atom/movable/gone, atom/new_loc)
 	. = ..()
 
-	var/list/gone_listeners = dq_get_recursive_listeners(gone)
+	var/list/gone_listeners = get_recursive_listeners(gone)
 	if (!length(gone_listeners))
 		return
 	for (var/atom/movable/location as anything in get_nested_locs(src)|src)
 		for(var/listener in gone_listeners)
-			dq_recursive_listeners_remove(location, listener)
+			recursive_listeners_remove(location, listener)
 
 /atom/movable/Entered(atom/movable/arrived, atom/old_loc)
 	. = ..()
 
-	var/list/arrived_listeners = dq_get_recursive_listeners(arrived)
+	var/list/arrived_listeners = get_recursive_listeners(arrived)
 	if (!length(arrived_listeners))
 		return
 	for (var/atom/movable/location as anything in get_nested_locs(src)|src)
 		for(var/listener in arrived_listeners)
-			dq_recursive_listeners_or(location, listener)
+			recursive_listeners_or(location, listener)
 
 /atom/movable/proc/show_message(msg, type, alt, alt_type, chat_type)//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
 	return

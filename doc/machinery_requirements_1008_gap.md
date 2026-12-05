@@ -10,18 +10,18 @@ There are **zero executable uppercase `REQ_*` macros** in `code/game/machinery` 
 |---|---:|---|
 | `code/game/machinery/computer/aifixer.dm` | 1 | `can_use_card` |
 | `code/game/machinery/computer/arcade.dm` | 1 | `wants_payment` |
-| `code/game/machinery/computer/guestpass.dm` | 2 | `can_insert_id, dq_actor_can_act` |
+| `code/game/machinery/computer/guestpass.dm` | 2 | `can_insert_id, actor_may_act` |
 | `code/game/machinery/computer/prisonshuttle.dm` | 1 | `can_open_console` |
 | `code/game/machinery/computer/skills.dm` | 1 | `within_contact_range` |
 | `code/game/machinery/computer/supply.dm` | 1 | `lets_in` |
 | `code/game/machinery/cryopod.dm` | 2 | `can_take_occupant, can_enter` |
 | `code/game/machinery/floor_light.dm` | 1 | `can_switch` |
-| `code/game/machinery/food_replicator.dm` | 1 | `dq_actor_can_act` |
-| `code/game/machinery/nuclear_bomb.dm` | 3 | `is_extended, dq_actor_can_act, can_make_deployable` |
+| `code/game/machinery/food_replicator.dm` | 1 | `actor_may_act` |
+| `code/game/machinery/nuclear_bomb.dm` | 3 | `is_extended, actor_may_act, can_make_deployable` |
 | `code/game/machinery/partslathe.dm` | 1 | `can_load_item` |
 | `code/game/machinery/rechargestation.dm` | 2 | `is_vacant, grab_holds_living` |
 | `code/game/machinery/robot_fabricator.dm` | 1 | `wants_steel` |
-| `code/game/machinery/virtual_reality/ar_console.dm` | 1 | `dq_actor_can_act` |
+| `code/game/machinery/virtual_reality/ar_console.dm` | 1 | `actor_may_act` |
 | `code/game/machinery/virtual_reality/vr_console.dm` | 1 | `drag_meant` |
 
 ## Framework gap: custom requirement protocol
@@ -45,7 +45,7 @@ These are genuine existing forms, not new custom callback semantics:
 - `bomb_tester.dm`: free tank selection is a disjunction of two empty slots; existing `any_of(req_empty(...), req_empty(...))` can express it if those slots are declared correctly.
 - `CableLayer.dm`: `any_of(req_full(nameof(cable)), req_is(nameof(on)))` can represent the current cable-or-on test, retaining its explicit refusal text. A zero-count cable object currently satisfies the pointer test; preserve that behavior.
 - `rechargestation.dm`: vacancy is a declared occupant slot, so use an existing slot-empty requirement only if its actual slot identifier and constructor are verified; do not invent an API. The held grab's living passenger is a cross-object predicate, not just a type test on the grab itself.
-- The repeated `dq_actor_can_act` callbacks can potentially use `req_capable()` but must first compare semantics: the old helper's consciousness/mob-kind checks are not automatically identical to the new action stat gate.
+- The repeated `actor_may_act` callbacks can potentially use `req_capable()` but must first compare semantics: the old helper's consciousness/mob-kind checks are not automatically identical to the new action stat gate.
 
 Composite access policy, map contact levels, aifixer restoration state with dynamic reason, clawmachine vendor-account suspension, fabricator material identity, grabbed passenger state, and the preserving silent-swallow branches in parts lathe/nuclear bomb need actual case-by-case requirements. Existing boolean `req()` can still express them, but that is not the requested new null-or-reason migration.
 
@@ -62,7 +62,7 @@ Do not alter the draw-items lane's charge/shot writes. No changes to framework c
 - Bomb tester: selection uses `any_of(req_empty(nameof(tank1)), req_empty(nameof(tank2)))`, on the two declared `OWN_CONTAINED` relations. A full tester falls through rather than introducing a new refusal.
 - Painter: selection uses `req_operable()`, the same `STAT_OPERABLE` read as its existing `operable()` proc. Insertion uses `req_empty(nameof(inserted), because = MSG(gear_painter/loaded))` with the exact text "the machine is already loaded". The existing ownership declaration supplies the relation.
 
-Three focused behavior tests were appended to the existing `dq_hc_machinery_behaviour.dm`: `dq_hc_struct/cablelayer_declarative_requirement`, `dq_hc_struct/painter_declarative_requirement`, and `dq_hc_struct/bomb_tester_declarative_requirement`. They exercise actual operation input, state changes and exact refusals/selection fallthrough. Their results must be reported after the root's focused batch, not assumed.
+Three focused behavior tests were appended to the existing `hc_machinery_behaviour.dm`: `hc_struct/cablelayer_declarative_requirement`, `hc_struct/painter_declarative_requirement`, and `hc_struct/bomb_tester_declarative_requirement`. They exercise actual operation input, state changes and exact refusals/selection fallthrough. Their results must be reported after the root's focused batch, not assumed.
 
 These four conversions do not provide the missing custom null-or-reason callback protocol. The remaining 20 comment-tagged adapters are part of the broader inventory below; they are not the complete callback count. No engine, ceiling, baseline or ALLOW change was made in these conversions.
 ## Expanded adapter inventory (completeness correction)
@@ -80,9 +80,9 @@ Additional 19 adapters, beyond that tagged subset:
 | `code/game/machinery/floor_light.dm` | 1 | item `can_install_holds` (paired refusal; also checks actor turf membership) |
 | `code/game/machinery/frame_construction.dm` | 2 | `native_board_fits` / `accepts_board`; `native_has_components` / `has_all_components` (`read_once`, paired board refusal) |
 | `code/game/machinery/pandemic.dm` | 1 | `beaker_item_holds` / `is_beaker_or_syringe` |
-| `code/game/machinery/suit_storage/suit_cycler.dm` | 4 | `can_insert_grabbed_holds`, `can_insert_helmet_holds`, `can_insert_suit_holds` (paired refusal); `cycler_actor_can_act` / `dq_actor_can_act` |
+| `code/game/machinery/suit_storage/suit_cycler.dm` | 4 | `can_insert_grabbed_holds`, `can_insert_helmet_holds`, `can_insert_suit_holds` (paired refusal); `cycler_actor_can_act` / `actor_may_act` |
 | `code/game/machinery/suit_storage/suit_storage.dm` | 1 | `storage_entry_ready` / `storage_entry_reason` / `can_move_inside` |
-| `code/modules/power/singularity/particle_accelerator/particle_smasher.dm` | 1 | `actor_can_act` / `dq_actor_can_act` |
+| `code/modules/power/singularity/particle_accelerator/particle_smasher.dm` | 1 | `actor_can_act` / `actor_may_act` |
 
 This count is deliberately **logical legacy adapters**, not grep occurrences: refusal pairs duplicate calls; direct return adapters omit `var/answer`; VR uses `typed_held`; bioprinter uses `held_provider()`. Conversely `_holds` names such as heavy-coil type selection, privacy-switch cooldown, computer gripper-content selection and washer actor-containment are direct native predicates rather than wrappers around old three-argument helpers.
 

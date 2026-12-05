@@ -173,7 +173,7 @@ CAPABILITIES(/datum/map_load)
 			if(MAP_LOAD_POST)
 				more = do_post(T)
 	catch(var/exception/e)
-		dq_report_caught(e, "map load ([T.name], phase [phase])")
+		report_caught_exception(e, "map load ([T.name], phase [phase])")
 		return abandon()
 	return more
 

@@ -13,34 +13,34 @@
 
 /// Phase 4 (doc/rewrite/lifecycle.md sec 2): the slot memberships (their on_unlink hooks), the watches (the OM
 /// core), the sparse declared links, then owned values by policy, then REF views on both ends.
-/proc/dq_lifecycle_clear_links(datum/D)
+/proc/lifecycle_clear_links(datum/D)
 	entity_slot_teardown(D)
 	if(D.sched_rec)
 		entity_teardown_links(D)
 	if(D.rx?.link_ends)
 		link_teardown(D) // sparse declared links (code/engine/declare/link_state.dm): both ends told, the other end's policy applied
-	if(GLOB.dq_lifecycle_trace_depth)
+	if(GLOB.lifecycle_trace_depth)
 		log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] links: om teardown done")
 	// The scheduler record is an owned value (records.dm): it is let go here, before the owned values are disposed of, so the ownership teardown
 	// finds the var empty and never deletes the record (a record is dropped, not qdel()ed; its slot is released here).
 	if(D.sched_rec)
 		entity_teardown_rest(D)
 	own_teardown(D)
-	if(GLOB.dq_lifecycle_trace_depth)
+	if(GLOB.lifecycle_trace_depth)
 		log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] links: owned values done")
 	rel_teardown(D)
-	if(GLOB.dq_lifecycle_trace_depth)
+	if(GLOB.lifecycle_trace_depth)
 		log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] links: relation views done")
 
 /// While a list, lifecycle framework reports (ownership cycles, leaks) are
 /// appended here instead of raised as runtimes (unit tests of the checks).
-GLOBAL_VAR(dq_lifecycle_report_capture)
+GLOBAL_VAR(lifecycle_report_capture)
 
 /// Reports a lifecycle framework violation: a stack_trace (a runtime, so a
-/// test run fails), or into GLOB.dq_lifecycle_report_capture while a test
+/// test run fails), or into GLOB.lifecycle_report_capture while a test
 /// captures. Each distinct message is reported once per round.
-/proc/dq_lifecycle_report(message)
-	var/list/capture = GLOB.dq_lifecycle_report_capture
+/proc/lifecycle_report(message)
+	var/list/capture = GLOB.lifecycle_report_capture
 	if(islist(capture))
 		capture += message
 		return

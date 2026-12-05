@@ -332,7 +332,7 @@ CAPABILITIES(/obj/item/clothing/under)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/rank/proc/own_variant_table()
-	return GLOB.dq_variants_under_rank
+	return GLOB.variants_under_rank
 
 CAPABILITIES(/obj/item/clothing/under/rank)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's

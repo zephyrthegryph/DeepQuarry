@@ -40,11 +40,11 @@
 
 /// Share (0..1) of an explosion's severity that reaches `holder`'s contents,
 /// from its declared slots' own DAMAGE_BLAST share, attenuated the same way
-/// dq_path_step() attenuates any other damage kind (holder armour, then outer
+/// path_step() attenuates any other damage kind (holder armour, then outer
 /// layers). Replaces a holder's own explosion_contents_severity() override
 /// (D5, containment.md §10): the number now lives on the slot, as data.
-/proc/dq_slot_blast_severity(atom/movable/holder, severity)
-	var/datum/ledger/L = dq_ledger(holder)
+/proc/slot_blast_severity(atom/movable/holder, severity)
+	var/datum/ledger/L = ledger_probe(holder)
 	if(!L || !severity)
 		return 0
 	var/share = 0
@@ -53,7 +53,7 @@
 		if(def_share <= 0)
 			continue
 		if(def.is_inside())
-			def_share *= dq_path_attenuation(holder, PATH_EFFECT_DAMAGE, DAMAGE_BLAST)
+			def_share *= path_attenuation(holder, PATH_EFFECT_DAMAGE, DAMAGE_BLAST)
 		share = max(share, def_share)
 	if(share <= 0)
 		return 0

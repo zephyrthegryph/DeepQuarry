@@ -55,8 +55,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 
 /datum/ai_behavior/broodmother_spawn_brood
 	name = "spawn brood"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 6 SECONDS
 	min_range = 0
 	max_range = 10
@@ -84,15 +84,15 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 	if(nearby < 2 && !target_close)
 		return null
 	// More enemies clustered → more valuable to swarm.
-	return DQAI_RESULT(75 + min(nearby * 3, 15), threat)
+	return AI_RESULT(75 + min(nearby * 3, 15), threat)
 
 /datum/ai_behavior/broodmother_spawn_brood/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/giant_spider/broodmother/BM = brain.holder
 	if(!istype(BM) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	COOLDOWN_START(BM, special_attack_cooldown_until, BM.special_attack_cooldown)
 	BM.spawn_brood(target)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // 2. Launch brood (legacy I_HURT) — fling broodlings at a target more than 4
@@ -101,8 +101,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 
 /datum/ai_behavior/broodmother_launch_brood
 	name = "launch brood"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 6 SECONDS
 	min_range = 5
 	max_range = 10
@@ -122,14 +122,14 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 	// Legacy: only fling at distant targets (> 4 tiles).
 	if(get_dist(BM, threat) <= BROODMOTHER_SWARM_RANGE)
 		return null
-	return DQAI_RESULT(74, threat)
+	return AI_RESULT(74, threat)
 
 /datum/ai_behavior/broodmother_launch_brood/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/giant_spider/broodmother/BM = brain.holder
 	if(!istype(BM) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	COOLDOWN_START(BM, special_attack_cooldown_until, BM.special_attack_cooldown)
 	BM.launch_brood(target)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 #undef BROODMOTHER_SWARM_RANGE

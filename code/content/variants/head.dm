@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/head: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_head, list(
+GLOBAL_LIST_INIT(variants_head, list(
 	"buckethat" = list("name" = "bucket hat", "desc" = "Turns out these are actually called 'gatsby caps' but telling people you wear a bucket is slightly more interesting, so that's what it's called.", "icon_state" = "buckethat"),
 	"chefhat" = list("name" = "chef's hat", "desc" = "It's a hat used by chefs to keep hair out of your food. Judging by the food in the mess, they don't work.", "icon_state" = "chefhat"),
 	"eulrhat" = list("name" = "sleek side cap", "desc" = "A simple wedge cap with red accents, popular with biosynthetic personnel.", "icon_state" = "eulrhat"),
@@ -22,4 +22,4 @@ GLOBAL_LIST_INIT(dq_variants_head, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/head/proc/variant_table()
-	return GLOB.dq_variants_head
+	return GLOB.variants_head

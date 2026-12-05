@@ -15,7 +15,7 @@ REGISTRY_MEMBERSHIP(/obj/item/seeds, REGISTRY_SEED_PACKS)
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A packet of an unknown seed keeps its own.
 /obj/item/seeds/proc/seed_made(given_type)
 	if(!(seed_type in SSplants.seeds))
-		var/list/row = dq_variant_vars(/obj/item/seeds, variant)
+		var/list/row = variant_vars(/obj/item/seeds, variant)
 		set_seed_type(row ? row["seed_type"] : initial(seed_type))
 	update_seed()
 
@@ -79,7 +79,7 @@ REGISTRY_MEMBERSHIP(/obj/item/seeds, REGISTRY_SEED_PACKS)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/seeds/proc/variant_table()
-	return GLOB.dq_variants_seeds
+	return GLOB.variants_seeds
 
 /// The seed (PROTO): a registered line, or this holder's own private copy.
 /obj/item/seeds/proc/seed() as /datum/seed

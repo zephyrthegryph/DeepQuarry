@@ -1,4 +1,4 @@
-/proc/dq_resolve_spawn_value(value)
+/proc/resolve_spawn_value(value)
 	// Returns list("count" = N, "variant" = V)
 	if(isnull(value))
 		return list("count" = 1, "variant" = null)

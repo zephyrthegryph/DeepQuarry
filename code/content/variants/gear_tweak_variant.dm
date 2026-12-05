@@ -24,7 +24,7 @@
 /proc/gear_variant_choices(obj/item/parent)
 	var/list/choices = list()
 	choices[initial(parent.name)] = null
-	var/list/table = dq_variant_table(parent)
+	var/list/table = variant_table_for(parent)
 	for(var/key in table)
 		var/list/row = table[key]
 		choices[row["name"] || key] = key

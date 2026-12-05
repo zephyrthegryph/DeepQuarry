@@ -68,7 +68,7 @@ PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk canno
 	try
 		answer = call(holder, interval)(T)
 	catch(var/exception/fault)
-		dq_report_caught(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
+		report_caught_exception(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
 		answer = 1 SECOND
 	T.release()
 	return isnum(answer) ? max(1, answer) : 1
@@ -85,7 +85,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		held = !!change_condition(holder, cond)
 	catch(var/exception/fault)
 		GLOB.every_gate_faulted = TRUE
-		dq_report_caught(fault, "every() gate of [what] on [holder.type]; skipped this run")
+		report_caught_exception(fault, "every() gate of [what] on [holder.type]; skipped this run")
 	return held
 
 /// The pooled timer context of one every() run: holder, the activation (null for a type-level every()), its source and the interval.
@@ -140,7 +140,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		try
 			every_run_parts(T, E)
 		catch(var/exception/fault)
-			dq_report_caught(fault, "every() of [A.def.key] on [holder.type]")
+			report_caught_exception(fault, "every() of [A.def.key] on [holder.type]")
 		GLOB.act_depth = depth
 		T.release()
 	if(!A.dead)
@@ -384,7 +384,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	try
 		gated = op_whens_hold(holder, C.whens)
 	catch(var/exception/when_fault)
-		dq_report_caught(when_fault, "every() when() block on [holder.type]; skipped this run")
+		report_caught_exception(when_fault, "every() when() block on [holder.type]; skipped this run")
 	GLOB.every_gate_faulted = FALSE
 	var/cond = E.args["when"]
 	if(gated && !isnull(cond))
@@ -403,7 +403,7 @@ GLOBAL_COUNTER(every_activation_parks)
 		try
 			every_run_parts(T, E)
 		catch(var/exception/fault)
-			dq_report_caught(fault, "type every() on [holder.type]")
+			report_caught_exception(fault, "type every() on [holder.type]")
 		GLOB.act_depth = depth
 		T.release()
 	if(!QDELETED(holder))
@@ -445,7 +445,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	try
 		gated = A ? A.runs : type_every_gate(holder, C)
 	catch(var/exception/gate_fault)
-		dq_report_caught(gate_fault, "every() member sweep gate on [holder.type]")
+		report_caught_exception(gate_fault, "every() member sweep gate on [holder.type]")
 	if(A && gated && !isnull(E.args["when"]))
 		gated = every_gate_holds(holder, E.args["when"], A.def.key)
 	if(!gated)
@@ -465,7 +465,7 @@ GLOBAL_COUNTER(every_activation_parks)
 			try
 				hook_run_parts(null, T, E.children)
 			catch(var/exception/fault)
-				dq_report_caught(fault, "every() member sweep on [holder.type]")
+				report_caught_exception(fault, "every() member sweep on [holder.type]")
 			GLOB.act_depth = depth
 			T.set_member_target(null)
 			T.release()

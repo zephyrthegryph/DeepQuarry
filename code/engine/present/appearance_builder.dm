@@ -417,7 +417,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 /**
  * The state of part `name` (with `value`) in `icon` for base state `base`: the first of
  * "<base>-name[-value]", "name[-value]" that exists. Null when the icon has none. Names are exact:
- * tools/dq_icons/rename_states.py --standard moves legacy states to the standard names.
+ * tools/icon_repack/rename_states.py --standard moves legacy states to the standard names.
  */
 /proc/look_resolve_part(icon, base, name, value)
 	var/list/states = look_states_of(icon)
@@ -475,7 +475,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	// A dir given to the constructor is kept when the image is shown as an overlay; one assigned afterwards (to an image, a mutable_appearance, or the
 	// .appearance of either) is dropped, whatever its value (the shuttle corners drew the lighting "diagonals" state in a cardinal dir, a pink X).
 	// So a turned image is built with its dir, from an icon or from `of`. Never write `.dir =` on an image or appearance bound for an overlay
-	// (the `image_dir_after_build` lint); dq_overlay_dir_renders holds the rule.
+	// (the `image_dir_after_build` lint); overlay_dir_renders holds the rule.
 	var/image/I
 	if(of)
 		I = isnull(dir) ? image(of) : image(of, dir = dir)

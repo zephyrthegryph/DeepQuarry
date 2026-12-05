@@ -1,4 +1,4 @@
-// DQ-migrated: thermal comfort range composite prefs.
+// migrated: thermal comfort range composite prefs.
 
 /datum/preference/custom_heat
 	savefile_key = "custom_heat"

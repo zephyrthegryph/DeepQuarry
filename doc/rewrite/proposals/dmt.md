@@ -1,4 +1,4 @@
-# `.dmt`: a typed language for DeepQuarry
+# `.dmt`: a typed language for FluffStation
 
 **Status: FINAL. Approved by the user on 2026-10-17.**
 This document supersedes `dmt_proposal.md` (the research draft) and `dmt_syntax_v2.md`. Where they disagree, this one wins.

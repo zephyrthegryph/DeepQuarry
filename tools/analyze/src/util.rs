@@ -170,10 +170,10 @@ pub fn thread_cpu_ms() -> u64 {
 
 static CPU_ACCOUNT: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Whether `DQ_CPU_ACCOUNT` is set: worker threads add their CPU time to a table printed at exit.
+/// Whether `CPU_ACCOUNTING` is set: worker threads add their CPU time to a table printed at exit.
 pub fn cpu_accounting() -> bool {
-    static ON: dq_hostio::EnvCached<bool> = dq_hostio::EnvCached::new();
-    ON.get(|| dq_hostio::var_os("DQ_CPU_ACCOUNT").is_some())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| hostio::var_os("CPU_ACCOUNTING").is_some())
 }
 
 pub fn cpu_account(tag: String, ms: u64) {

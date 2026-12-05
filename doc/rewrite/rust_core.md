@@ -271,7 +271,7 @@ The generated binding is vg_read_mixtures rather than the removed scalar vg_gas_
   It also holds the numeric defines (gas IDs, channels, event kinds, units) and doc comments. Today no call caches its `load_ext` handle, and `VERDIGRIS_CALL` rebuilds its name string on every call.
 - **CI** regenerates the file and fails if it differs from the committed copy. The existing `generate_binds` test is the starting point.
 - **Version handshake.** `verdigris_init()` compares the library's ABI version with a generated DM constant and stops the boot on a mismatch.
-- **Migration.** All 98 hand-written `call_ext` sites and the `VERDIGRIS_CALL` wrappers move onto the generated procs, and the hand-written routes are deleted (`gas_mixture.dm`, `dq_linda_turf_air.dm`, `auxmos_init_bridge.dm`, `rust_pipenets.dm`, `material_power_graph.dm`).
+- **Migration.** All 98 hand-written `call_ext` sites and the `VERDIGRIS_CALL` wrappers move onto the generated procs, and the hand-written routes are deleted (`gas_mixture.dm`, `linda_turf_air.dm`, `auxmos_init_bridge.dm`, `rust_pipenets.dm`, `material_power_graph.dm`).
 
 ## 10. Jobs
 
@@ -367,7 +367,7 @@ duplication and lint cleanliness. Everything below is landed on
     `unwrap()`s guarded by `||` short-circuit and a boundary-search
     `unwrap()` guarded by a `len() >= 2` check are now `.expect("invariant: ...")`.
   - `verdigris/src/material_power.rs` (1 unwrap): **not touched** — owned by
-    DQ Medical per the worktree's constraints; report only.
+    FluffStation Medical per the worktree's constraints; report only.
   - Everything under `domains/heat`, `domains/power`, `core` (outside the
     files above) either had zero bare unwraps or was already invariant-
     documented; not modified.
@@ -476,7 +476,7 @@ process-global) and `Latest<T>`'s mailbox (already sound/documented); no
   `cargo test`, deliberately scoped to `verdigris`+`vg-core` only (the
   comment there: vendored `vg-gas` stays on upstream's own lint level, see
   `domains/gas/UPSTREAM.md`). `vg-layout`/`vg-heat`/`vg-power`/`vg-ffi` are
-  original DQ code, not vendored, and arguably belong in that `-D warnings`
+  original FluffStation code, not vendored, and arguably belong in that `-D warnings`
   gate too — but only once 14.3's dead-code cleanup lands, or the gate
   would immediately fail on the pre-existing warnings above. **Not changed
   this pass**; recommend widening the clippy package list in the same PR

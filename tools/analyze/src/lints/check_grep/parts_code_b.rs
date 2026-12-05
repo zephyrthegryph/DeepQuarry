@@ -316,7 +316,7 @@ pub fn parts() -> Vec<Part> {
             "equip slot ids",
             "a numeric equip slot. Use SLOT_ID_* ids and get_equipped_item()/inventory_slot_id().",
             Files::Code,
-            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|dq_slot_num|dq_slot_id)\b)"#),
+            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|slot_num|slot_id)\b)"#),
         )
         .allow(Allow::Strict),
         Part::new(
@@ -339,7 +339,7 @@ pub fn parts() -> Vec<Part> {
             "diagnosis: no four-number readouts",
             "a four-number (brute/burn/tox/oxy) readout detected. Render a diagnosis instead: M.diagnose(/datum/diagnostic_profile/...) and its render_chat() / report_data().",
             Files::Under(&["code", "tgui/packages/tgui/interfaces"], &["dm", "ts", "tsx"]),
-            line(r"\b(bruteLoss|oxyLoss|toxLoss|fireLoss|patient_brute|patient_burn|patient_tox|patient_oxy|physicalLoad|asphyxiaLoad|toxicLoad|thermalLoad|damagePanel|scannerFindings|dq_qualitative_damage_panel|dq_qualitative_scanner_findings|dq_crude_scan_readout|dq_externally_visible_symptom_lines)\b|Damage Specifics|Suffocation/Toxin/Burns/Brute"),
+            line(r"\b(bruteLoss|oxyLoss|toxLoss|fireLoss|patient_brute|patient_burn|patient_tox|patient_oxy|physicalLoad|asphyxiaLoad|toxicLoad|thermalLoad|damagePanel|scannerFindings|qualitative_damage_panel|qualitative_scanner_findings|crude_scan_readout|externally_visible_symptom_lines)\b|Damage Specifics|Suffocation/Toxin/Burns/Brute"),
         ),
         Part::new(
             "diagnosis_automation_decides_from_treatment_demand",
@@ -518,7 +518,7 @@ pub fn parts() -> Vec<Part> {
         Part::new(
             "legacy_equip_restriction_vars__slot_flags",
             "legacy equip restriction vars",
-            "new raw slot_flags check. Use dq_item_fits_slot_flags() / the wearable constraints.",
+            "new raw slot_flags check. Use item_fits_slot_flags() / the wearable constraints.",
             Files::Code,
             Find::Tree,
         )

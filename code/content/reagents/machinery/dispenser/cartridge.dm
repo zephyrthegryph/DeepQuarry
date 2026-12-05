@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/reagent_containers/chem_disp_cartridge)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/reagent_containers/chem_disp_cartridge/proc/variant_table()
-	return GLOB.dq_variants_chem_cartridges
+	return GLOB.variants_chem_cartridges
 
 /// The label the question was answered with.
 /obj/item/reagent_containers/chem_disp_cartridge/proc/label_set(datum/act/op/A)

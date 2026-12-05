@@ -14,7 +14,7 @@
 //! A later run reuses the stored results when everything the model could have answered from is
 //! unchanged:
 //!
-//! 1. the environment: `deepquarry.dme`, the declaration text ([`Decls::key`]), every
+//! 1. the environment: `fluffstation.dme`, the declaration text ([`Decls::key`]), every
 //!    `#include`d `.dm` the tree does not hold, and every file under `code/__defines/`;
 //! 2. the file set; and every file whose content changed is
 //! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape and
@@ -93,7 +93,7 @@ fn save_types(stamp: &str, env: Hash, map: &BTreeMap<String, String>) {
 }
 
 fn load() -> Option<Record> {
-    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
+    let trace = hostio::var("ANALYZE_TRACE").is_ok();
     let Some(stamp) = crate::incr::stamp() else {
         if trace { eprintln!("analyze: sem record: caching is off"); }
         return None;
@@ -188,9 +188,9 @@ pub(crate) fn has_directive(text: &str) -> bool {
     crate::pat!(r"(?m)^[ \t]*#[ \t]*(?:define|undef|include)\b").is_match(text)
 }
 
-/// The `.dm` files `deepquarry.dme` includes, repo-relative.
+/// The `.dm` files `fluffstation.dme` includes, repo-relative.
 fn included(tree: &Tree) -> Option<(Vec<String>, Hash)> {
-    let text = std::fs::read_to_string(tree.root.join("deepquarry.dme")).ok()?;
+    let text = std::fs::read_to_string(tree.root.join("fluffstation.dme")).ok()?;
     let mut out = Vec::new();
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("#include \"") {
@@ -219,7 +219,7 @@ pub(crate) fn environment(tree: &Tree) -> Option<(Hash, BTreeMap<String, Hash>)>
         files.insert(rel, h);
     }
     let defines: Vec<(&str, Hash)> = tree.select(&CODE_DM).iter().filter(|f| crate::scopes::is_defines(&f.rel)).map(|f| (f.rel.as_str(), f.hash)).collect();
-    if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+    if hostio::var("ANALYZE_TRACE").is_ok() {
         eprintln!("analyze: sem env parts: dme {:x} decls {:x} defines {:x}", dme, decls.key, crate::incr::ctx_key(&defines));
     }
     let env = crate::incr::ctx_key(&(dme, decls.key, defines));
@@ -321,7 +321,7 @@ pub(crate) fn shape_hash(entries: Option<&Vec<String>>) -> Hash {
 
 /// Is `rec` still the answer for this tree? Updates the stored content keys when it is.
 fn miss(why: u32) -> Option<Record> {
-    if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+    if hostio::var("ANALYZE_TRACE").is_ok() {
         eprintln!("analyze: sem record miss (reason {})", why);
     }
     None
@@ -382,7 +382,7 @@ fn validate(tree: &Tree) -> Option<Record> {
             return miss(6);
         }
         let made = got.types.get(rel).cloned().unwrap_or_default();
-        if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+        if hostio::var("ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: sem partial {}: {} types made", rel, made.len());
         }
         if made.iter().any(|t| !rec.type_loc.contains_key(t)) {
@@ -494,8 +494,8 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
             },
         );
     }
-    // DQ_SEM_RECORD_VERIFY=1: collect the whole model as well and require the same facts.
-    if changed.is_some() && dq_hostio::var_os("DQ_SEM_RECORD_VERIFY").is_some() {
+    // SEM_RECORD_VERIFY=1: collect the whole model as well and require the same facts.
+    if changed.is_some() && hostio::var_os("SEM_RECORD_VERIFY").is_some() {
         let full = collect(sem);
         let bad: Vec<&String> = files
             .iter()

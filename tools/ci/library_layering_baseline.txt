@@ -26,7 +26,7 @@ external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || !hold
 external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || !holder || (user.get_active_hand() != holder && user.get_inactive_hand() != holder))
 external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || (user.get_active_hand() && user.get_inactive_hand()))
 external_dependency	code/library/capabilities/checks.dm	if(!ismob(user) || (user.get_active_hand() && user.get_inactive_hand()))
-external_dependency	code/library/capabilities/dispatch.dm	if(isatom(target) && !dq_interaction_reach(user, target, held))
+external_dependency	code/library/capabilities/dispatch.dm	if(isatom(target) && !interaction_reach(user, target, held))
 external_dependency	code/library/capabilities/dispatch.dm	A.add_fingerprint(user)
 external_dependency	code/library/capabilities/dispatch.dm	message_admins(line)
 external_dependency	code/library/capabilities/gas_store.dm	. += owns(var_name, type = /datum/gas_mixture)
@@ -47,8 +47,8 @@ external_dependency	code/library/containers/beaker_bay.dm	CAPABILITY_TYPE(beaker
 external_dependency	code/library/containers/beaker_bay.dm	holder.add_fingerprint(A.actor)
 external_dependency	code/library/containers/containment/heat_adapter.dm	var/datum/gas_mixture/air = T?.return_air()
 external_dependency	code/library/containers/containment/native_runtime_adapters.dm	spawn_with_variant(path, src, spec["variant"])
-external_dependency	code/library/containers/containment/native_runtime_adapters.dm	return dq_bay_share(src, def, effect)
-external_dependency	code/library/containers/containment/slot_def.dm	return dq_constraint_refusal(src, kind, thing, actor)
+external_dependency	code/library/containers/containment/native_runtime_adapters.dm	return bay_share(src, def, effect)
+external_dependency	code/library/containers/containment/slot_def.dm	return constraint_refusal(src, kind, thing, actor)
 external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/vending,
 external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/smartfridge,
 external_dependency	code/library/containers/containment/stock.dm	/obj/machinery/cryopod,
@@ -394,7 +394,7 @@ external_dependency	code/library/lifecycle/batch.dm	power_topology_edited(/datum
 external_dependency	code/library/lifecycle/batch.dm	for(var/datum/registry/registry as anything in batch.registry_leaves)
 external_dependency	code/library/lifecycle/batch.dm	registry.remove_many(batch.registry_leaves[registry])
 external_dependency	code/library/lifecycle/batch.dm	power_topology_edited(owner)
-external_dependency	code/library/lifecycle/batch.dm	/proc/dq_batch_defer_registry_leave(datum/registry/registry, datum/member)
+external_dependency	code/library/lifecycle/batch.dm	/proc/batch_defer_registry_leave(datum/registry/registry, datum/member)
 external_dependency	code/library/lifecycle/batch.dm	SScontracts?.begin_contract_batch()
 external_dependency	code/library/lifecycle/batch.dm	SScontracts?.end_contract_batch()
 external_dependency	code/library/lifecycle/declarations.dm	var/datum/registry/registry = get_registry(id)
@@ -402,14 +402,14 @@ external_dependency	code/library/lifecycle/declarations.dm	var/datum/registry/re
 external_dependency	code/library/lifecycle/declarations.dm	var/datum/gas_mixture/mix = new /datum/gas_mixture(volume)
 external_dependency	code/library/lifecycle/declarations.dm	registry_join(id, A)
 external_dependency	code/library/lifecycle/leak_check.dm	message_admins("[key_name_admin(user)] set the lifecycle leak check to [level_name].")
-external_dependency	code/library/lifecycle/transaction.dm	#define DQ_LIFECYCLE_TRACE(D, what) if(GLOB.dq_lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
+external_dependency	code/library/lifecycle/transaction.dm	#define LIFECYCLE_TRACE(D, what) if(GLOB.lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
 external_dependency	code/library/lifecycle/transaction.dm	A.dematerialize()
 external_dependency	code/library/lifecycle/transaction.dm	D.leave_registries()
-external_dependency	code/library/lifecycle/transaction.dm	DQ_LIFECYCLE_TRACE(D, "begin")
-external_dependency	code/library/lifecycle/transaction.dm	dq_lifecycle_leave_registries(D)
-external_dependency	code/library/lifecycle/transaction.dm	DQ_LIFECYCLE_TRACE(D, "lifecycle_dematerialize() returned")
-external_dependency	code/library/lifecycle/transaction.dm	DQ_LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
-external_dependency	code/library/lifecycle/transaction.dm	DQ_LIFECYCLE_TRACE(D, "end")
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "begin")
+external_dependency	code/library/lifecycle/transaction.dm	lifecycle_leave_registries(D)
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "lifecycle_dematerialize() returned")
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
+external_dependency	code/library/lifecycle/transaction.dm	LIFECYCLE_TRACE(D, "end")
 external_dependency	code/library/lifecycle/verbs.dm	if(holder.inventory_slot_id(item))
 external_dependency	code/library/lifecycle/verbs.dm	holder.drop_from_inventory(item)
 external_dependency	code/library/lifecycle/verbs.dm	if(motion_of(src).lifecycle_lifetime > 0)
@@ -576,7 +576,7 @@ external_dependency	code/library/mob/attacks.dm	generic_hit(victim, SM, rand(SM.
 external_dependency	code/library/mob/attacks.dm	act_message(SM, victim, others = span_danger("%U% slams into %T% with crushing force!"))
 external_dependency	code/library/mob/attacks.dm	V.apply_effect(2, WEAKEN)
 external_dependency	code/library/mob/body_slot_reads.dm	if(acceptance_declared(GLOB.native_equipment_acceptance, slot_id))
-external_dependency	code/library/mob/body_slot_reads.dm	. += dq_native_equip_slot_reads(wearer, slot_id, thing, actor)
+external_dependency	code/library/mob/body_slot_reads.dm	. += native_equip_slot_reads(wearer, slot_id, thing, actor)
 external_dependency	code/library/mob/body_slot_reads.dm	return list(list(src, SLOT_OCCUPANCY_KEY), list(src, nameof(body)))
 external_dependency	code/library/mob/body_slot_reads.dm	/mob/living/silicon/robot/body_slot_read_keys(datum/relation_definition/slot/body/def)
 external_dependency	code/library/mob/body_slot_reads.dm	. += list(list(src, nameof(module)))
@@ -760,7 +760,7 @@ external_dependency	code/library/ownership/registry_types.dm	/proc/registry_spec
 external_dependency	code/library/ownership/registry_types.dm	return GLOB.all_species[D.name]
 external_dependency	code/library/ownership/registry_types.dm	/proc/registry_sprite_accessory(datum/sprite_accessory/D)
 external_dependency	code/library/ownership/registry_types.dm	/proc/registry_rule_type_table(datum/rule_type_table/D)
-external_dependency	code/library/ownership/registry_types.dm	return dq_rule_table_for(D.rules) == D ? D : null
+external_dependency	code/library/ownership/registry_types.dm	return rule_table_for(D.rules) == D ? D : null
 external_dependency	code/library/ownership/registry_types.dm	/proc/registry_access(datum/access/D)
 external_dependency	code/library/ownership/registry_types.dm	/proc/registry_ore(datum/ore/D)
 external_dependency	code/library/ownership/registry_types.dm	return GLOB.uplink?.items_assoc[D.type]
@@ -917,8 +917,8 @@ external_dependency	code/library/requests/context_checks.dm	if(!admin_can(C, R.r
 external_dependency	code/library/requirements/acceptance.dm	if(istype(H) && istype(I) && H.species)
 external_dependency	code/library/requirements/acceptance.dm	bodytype = H.species.get_bodytype(H)
 external_dependency	code/library/requirements/acceptance.dm	bodytype = H.species.get_bodytype(H)
-external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in dq_equip_slots_of(H)))
-external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in dq_equip_slots_of(H)))
+external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in equip_slots_of(H)))
+external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || H.get_equipped_item(SLOT_ID_UNIFORM) || !(SLOT_ID_UNIFORM in equip_slots_of(H)))
 external_dependency	code/library/requirements/acceptance.dm	if(!ishuman(H) || !istype(I, /obj/item/clothing/gloves))
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/clothing/gloves/new_gloves = I
 external_dependency	code/library/requirements/acceptance.dm	if(istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/accessory))
@@ -937,10 +937,10 @@ external_dependency	code/library/requirements/acceptance.dm	if(isnull(W.accessor
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = ishuman(H) ? H.get_equipped_item(SLOT_ID_BACK) : null
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = ishuman(H) ? H.get_equipped_item(SLOT_ID_BACK) : null
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
-external_dependency	code/library/requirements/acceptance.dm	if(!dq_constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
+external_dependency	code/library/requirements/acceptance.dm	if(!constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
 external_dependency	code/library/requirements/acceptance.dm	if(istype(I, /obj/item/pda) || istype(I, /obj/item/pen))
 external_dependency	code/library/requirements/acceptance.dm	if(istype(I, /obj/item/pda) || istype(I, /obj/item/pen))
-external_dependency	code/library/requirements/acceptance.dm	return dq_constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+external_dependency	code/library/requirements/acceptance.dm	return constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
 external_dependency	code/library/requirements/acceptance.dm	. += list(list(H, nameof(H.species)))
 external_dependency	code/library/requirements/acceptance.dm	if(H.species)
 external_dependency	code/library/requirements/acceptance.dm	. += H.species.acceptance_bodytype_reads(H)
@@ -960,7 +960,7 @@ external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clo
 external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/W in H.get_worn_clothing())
 external_dependency	code/library/requirements/acceptance.dm	for(var/obj/item/clothing/accessory/attached in W.accessories)
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
-external_dependency	code/library/requirements/acceptance.dm	. += dq_constraint_read_keys(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
+external_dependency	code/library/requirements/acceptance.dm	. += constraint_read_keys(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
 external_dependency	code/library/requirements/acceptance.dm	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)

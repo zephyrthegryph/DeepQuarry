@@ -53,7 +53,7 @@ Gear prompts retain busy state during selection and dispensing, release it on ca
 
 Only focused tests are run, centrally and serially. No full suite was run for this batch.
 
-The post-merge 66-test run compiled with zero errors (42 DreamMaker warnings), passed the boot gate, and passed 64 tests. `dq_conversion_pin` reported 4,852 differing rows; `dx_menu_order` reported 318 differing scenarios. All new behavior regressions passed, including menu policy, strict native/legacy emag notifications, actual ID insertion and the engine every() options. This was not an overall passing run.
+The post-merge 66-test run compiled with zero errors (42 DreamMaker warnings), passed the boot gate, and passed 64 tests. `conversion_pin` reported 4,852 differing rows; `dx_menu_order` reported 318 differing scenarios. All new behavior regressions passed, including menu policy, strict native/legacy emag notifications, actual ID insertion and the engine every() options. This was not an overall passing run.
 
 The four-test cleanup rerun passed both fixture isolation tests and the firedoor behavior assertion. The pin sweep retained its 4,852 differences but no longer leaked `act_taken` or initialized the status-policy cache inside the test. Prompt restoration now surrounds door fixture setup. The subsequent two-test run confirms those prompt leaks are gone and reduces menu differences from 318 to 282; its isolated door query exposed a separate lazy `dview_mob` cache warning. Door fixture construction now warms that production cache before global snapshots. `door-isolation-focused.log` passes the final isolated firedoor test, with zero compile errors, a clean boot gate and no state-leak warnings.
 
@@ -92,11 +92,11 @@ The subsequent `menu-isolation-focused.log` run passed all eight explicit tests 
 
 New or updated focused coverage includes:
 
-- `dq_hc_computers/orion_topic_dispatch_and_schema`: real headless native transport refusal plus an explicit transport fixture that retains consciousness/incapacity/distance checks, real event mutation and numeric schema rejection.
-- `dq_hc_struct/jukebox_topic_artist_cancel_and_early_cancel`: real track creation and early/final cancellation behavior.
+- `hc_computers/orion_topic_dispatch_and_schema`: real headless native transport refusal plus an explicit transport fixture that retains consciousness/incapacity/distance checks, real event mutation and numeric schema rejection.
+- `hc_struct/jukebox_topic_artist_cancel_and_early_cancel`: real track creation and early/final cancellation behavior.
 - `om/interim_gear_pack_actor_refusal`: public unauthorized VV dispatch cannot reach the privileged effect.
-- `dq_hc_computers/guest_pass_deactivation` and `guest_pass_expired_state_gates_deactivation`: actual self input, answer effects and stale-rendering expiry safety.
-- `dq_hc_struct/doorbell_cancel_keeps_fingerprint`, `gear_prompt_cancel_releases_busy`, and `gear_answer_stays_busy_through_animation`.
+- `hc_computers/guest_pass_deactivation` and `guest_pass_expired_state_gates_deactivation`: actual self input, answer effects and stale-rendering expiry safety.
+- `hc_struct/doorbell_cancel_keeps_fingerprint`, `gear_prompt_cancel_releases_busy`, and `gear_answer_stays_busy_through_animation`.
 - Computer emag/EMP, power-hit, camera-bug and repeat parking/restart behavior tests added earlier in the batch.
 - Rust operation-condition and scheduled-callback classifier regressions preserve the actual context contracts rather than changing gameplay conditions to satisfy analysis.
 

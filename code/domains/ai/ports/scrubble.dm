@@ -57,7 +57,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 		return null
 	var/mob/living/simple_mob/vore/scrubble/S = brain.holder
 	if(!istype(S))
-		var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+		var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 		return closest_selector.select(brain, candidates)
 	var/list/edible = list()
 	for(var/mob/living/M as anything in candidates)
@@ -76,9 +76,9 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 
 /datum/ai_behavior/scrubble_skitter
 	name = "scrubble skitter"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_TARGET_CHANGED, DQAI_TRIGGER_DAMAGE_TAKEN)
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_TARGET_CHANGED, AI_TRIGGER_DAMAGE_TAKEN)
 
 /datum/ai_behavior/scrubble_skitter/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/vore/scrubble)
@@ -88,27 +88,27 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 	if(!istype(S) || !brain.primary_target())
 		return null
 	// Always engaged while a target exists (dying_threshold 1.1 ⇒ always flee).
-	return DQAI_RESULT(100, brain.primary_target())
+	return AI_RESULT(100, brain.primary_target())
 
 /datum/ai_behavior/scrubble_skitter/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /datum/ai_behavior/scrubble_skitter/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/scrubble/S = brain.holder
 	if(!istype(S) || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(!isliving(target))
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	var/mob/living/L = target
 	// Cornered / on top of edible prey → pounce and eat (legacy adjacency branch).
 	if(get_dist(S, L) <= 1)
 		if(S.will_eat(L) && S.CanPounceTarget(L))
 			S.face_atom(L)
 			S.PounceTarget(L)
-			return DQ_BEHAVIOR_DONE   // ate it (or whiffed); re-evaluate next tick
+			return BEHAVIOR_DONE   // ate it (or whiffed); re-evaluate next tick
 	// Otherwise keep bolting away (legacy step_away distance 7).
 	var/turf/away = get_step_away(S, L, 7)
 	if(away && !away.density)
 		brain.act_step(away)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE

@@ -246,7 +246,7 @@
 		to_chat(user, "Your gripper is full!")
 		return FALSE
 
-	if(dq_constraint_refusal(src, CONSTRAINT_HOLD, I, user))
+	if(constraint_refusal(src, CONSTRAINT_HOLD, I, user))
 		to_chat(user, span_danger("Your gripper cannot hold \the [I]."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
@@ -431,7 +431,7 @@
 /obj/item/gripper/can_carry(obj/item/thing, mob/actor)
 	if(in_use_refusal() || !find_empty_pocket())
 		return FALSE
-	return !dq_constraint_refusal(src, CONSTRAINT_HOLD, thing, actor)
+	return !constraint_refusal(src, CONSTRAINT_HOLD, thing, actor)
 
 /// Takes `thing` into a free pocket and holds it out.
 /obj/item/gripper/carry(obj/item/thing, mob/actor)

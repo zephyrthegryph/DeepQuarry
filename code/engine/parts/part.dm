@@ -203,7 +203,7 @@
 /// hint_tool = TRUE beside a tool() binding is no input of its own: the op's tool line stays hidden when the held item does not match, except that
 /// this op is listed greyed, "needs a <tool>", so a player can discover the step (construction() ladders).
 /// A menu() with no button and no other input of its op (a click, a drag, a double click, an Alt intent, the Alt + right click, a window button, in_hand())
-/// is reached only from the shift-click Inspect tab's Actions list. The orphan guard (dq_menu_orphan_guard.dm) fails on such an op unless it says why:
+/// is reached only from the shift-click Inspect tab's Actions list. The orphan guard (menu_orphan_guard.dm) fails on such an op unless it says why:
 /// inspect_only = TRUE: the Inspect actions are its home on purpose (a rare setting, a second action of a type whose Alt-click is taken, a medical action
 /// on a body row); by_key = TRUE: the game's own input names it by key (perform_op(), inbox_menu(): a container window's button, a HUD button, a right click).
 /proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null, inspect_only = FALSE, by_key = FALSE, hotkey = FALSE)

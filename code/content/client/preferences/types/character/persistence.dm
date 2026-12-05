@@ -1,4 +1,4 @@
-// DQ-migrated: persistence + resleeve prefs.
+// migrated: persistence + resleeve prefs.
 
 /datum/preference/numeric/human/persistence_settings
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

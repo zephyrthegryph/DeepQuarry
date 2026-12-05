@@ -91,7 +91,7 @@ pub enum StoredDefine {
     Function { params: Vec<Ident>, subst: Vec<Token>, variadic: bool, docs: DocCollection },
 }
 
-/// A [`DefineHistory`] as plain data (DeepQuarry's analyzer keeps it beside its stored model, `tools/analyze/src/sem/model_store.rs`):
+/// A [`DefineHistory`] as plain data (FluffStation's analyzer keeps it beside its stored model, `tools/analyze/src/sem/model_store.rs`):
 /// the macro state at the start of any file of the parse, without parsing what came before it.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct StoredDefineHistory {

@@ -32,7 +32,7 @@ fn main() {
         }
     };
     let output = PathBuf::from(output_path);
-    let render_sprites = env::var_os("DQ_SKIP_SPRITES").is_none();
+    let render_sprites = env::var_os("SKIP_SPRITES").is_none();
     fs::create_dir_all(&output).expect("failed to create gallery directory");
     let mut cards = String::new();
     for seed in seeds {
@@ -83,7 +83,7 @@ fn main() {
                 output.join(format!("seed-{seed}-sprites.png")),
                 render_blueprint_sprites(
                     &blueprint,
-                    if PathBuf::from("deepquarry.dme").is_file() {
+                    if PathBuf::from("fluffstation.dme").is_file() {
                         PathBuf::from(".")
                     } else {
                         PathBuf::from("..")

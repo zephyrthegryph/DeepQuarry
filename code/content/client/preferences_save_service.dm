@@ -10,7 +10,7 @@ SYSTEM_DEF(character_setup)
 
 	/// Preferences waiting to be saved, a REL_LIST view: the client owns them.
 	var/list/save_queue
-	/// In-flight character preview renders (owned /datum/dq_preview_poll), see preview_async.dm.
+	/// In-flight character preview renders (owned /datum/preview_poll), see preview_async.dm.
 	var/list/preview_polls
 
 CAPABILITIES(/datum/system/character_setup)

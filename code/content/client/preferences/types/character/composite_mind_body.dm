@@ -3,7 +3,7 @@
 // Two flat typed_lists (body_perks + mind_perks), one entry per selected perk path.
 // Pool budgets are PER CATEGORY (each Body sub-category and each Mind department),
 // derived from age at read-time; the validator delegates per-entry to
-// dq_perk_is_pickable_by which checks the entry's category pool.
+// perk_is_pickable_by which checks the entry's category pool.
 
 /datum/preference/typed_list/body_perks
 	savefile_key = "body_perks"
@@ -17,7 +17,7 @@
 		path = text2path(path)
 	if(!ispath(path, /datum/perk/body))
 		return FALSE
-	return dq_perk_is_pickable_by(path, preferences)
+	return perk_is_pickable_by(path, preferences)
 
 /datum/preference/typed_list/body_perks/apply_to_human(mob/living/carbon/human/target, value)
 	return
@@ -40,7 +40,7 @@
 		path = text2path(path)
 	if(!ispath(path, /datum/perk/mind))
 		return FALSE
-	return dq_perk_is_pickable_by(path, preferences)
+	return perk_is_pickable_by(path, preferences)
 
 /datum/preference/typed_list/mind_perks/apply_to_human(mob/living/carbon/human/target, value)
 	return

@@ -88225,7 +88225,7 @@
 	},
 /turf/simulated/floor/tiled/monotile,
 /area/hallway/primary/seconddeck/aft)
-"dqp" = (
+"pprobe" = (
 /obj/item/stool/padded,
 /turf/simulated/floor/plating,
 /area/construction/seconddeck/construction2)
@@ -210778,7 +210778,7 @@ dix
 dnF
 dix
 dpm
-dqp
+pprobe
 dqz
 drd
 drK

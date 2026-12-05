@@ -29,10 +29,10 @@ without missing, split, or merged groups. Historical
 hashes below identify their own snapshots and must not be used for the current
 artifacts.
 
-## Historical DeepQuarry audit (2026-09-27)
+## Historical FluffStation audit (2026-09-27)
 
 The patched OpenDream export contains 59,982 procedures. The full grouped
-lowering pass of `deepquarry-nativemethods.json` reports **zero errors**.
+lowering pass of `fluffstation-nativemethods.json` reports **zero errors**.
 Its matching baseline is `native_template_nativemethods_5161687.json`, with
 metadata version `FDA1F9ED59C3ADD83FECC57BA6F3C157`.
 Field assignment and modification ordering, conditional indexed destinations,
@@ -70,7 +70,7 @@ reports no decoded map discrepancies against the native DMB. Class-table
 auditing now reports zero differences across 40,479 classes with the annotated
 exporter. The global footer now also has zero decoded differences. Modified type
 paths, proc references, mob paths, and `/client` header values now match.
-The independent procedure-table audit of `deepquarry-nativemethods.json`
+The independent procedure-table audit of `fluffstation-nativemethods.json`
 reports zero differences: argument and local lists, class procedure membership,
 counts, flags, and verb metadata match. `Arguments.HasDefault` preserves the
 native nullable flag on authored verb arguments with a default value. Array
@@ -95,7 +95,7 @@ than emitting an invalid file. This is static format evidence, without
 DreamDaemon execution.
 
 For a static comparison against a Dream Maker build, run
-`compile-deepquarry-opendream.ps1 -NativeConditionalBranches`. This adds
+`compile-fluffstation-opendream.ps1 -NativeConditionalBranches`. This adds
 `#undef OPENDREAM` to the temporary diagnostic overlay before project includes,
 so native branches of `#if OPENDREAM` compile without modifying game source.
 The paired full export includes native-only `lootpanel/open` locals `build` and
@@ -236,7 +236,7 @@ distinguish authored overrides from OpenDream's built-ins.
   repeats), and diagnostic `InitializerValueKinds`. A paired fixture checks
   list declarations, two overrides of the same field, object creation, null
   and scalar overrides, and a particle `generator(...)`. The full annotated
-  DeepQuarry JSON exports 17,455 class initializer assignments across 17,249
+  FluffStation JSON exports 17,455 class initializer assignments across 17,249
   unique path/field pairs, matching the native DMB counts; per-path equality
   and declaration-marker counts are being audited separately.
 - The pinned exporter also preserves global/static marker IDs, `arg in`
@@ -289,12 +289,12 @@ distinguish authored overrides from OpenDream's built-ins.
 - OpenDream bytecodes without a paired Dream Maker lowering; the translator
   reports the procedure and byte offset rather than emitting a placeholder.
 
-## Full DeepQuarry compilation input
+## Full FluffStation compilation input
 
-The stock OpenDream compiler cannot compile the unmodified DeepQuarry manifest.
+The stock OpenDream compiler cannot compile the unmodified FluffStation manifest.
 The generated `icons/gen` assets must exist first. A temporary manifest quotes
 `FILE_DIR`, omits OpenDream lint pragmas that reject Dream Maker accepted
-syntax, and supplies the test-only `/obj/item/dq_rule_test` type. The paired
+syntax, and supplies the test-only `/obj/item/fixture_rule_test` type. The paired
 native diagnostic contains that bare type too; an unbound type constant is
 invalid in both compilers, so this remains a build configuration requirement.
 The patched compiler accepts the original `length()` mutation expressions and
@@ -308,9 +308,9 @@ exporter annotations, then compile the diagnostic JSON:
 git -C C:\path\to\OpenDream submodule update --init --recursive
 & tools/dmb/scripts/build-patched-opendream.ps1 `
     -SourceRoot C:\path\to\OpenDream -Dotnet C:\path\to\dotnet.exe
-& tools/dmb/scripts/compile-deepquarry-opendream.ps1 `
+& tools/dmb/scripts/compile-fluffstation-opendream.ps1 `
     -Compiler C:\path\to\OpenDream\bin\DMCompiler\DMCompiler.exe `
-    -OutputJson D:\path\to\deepquarry-annotated.json `
+    -OutputJson D:\path\to\fluffstation-annotated.json `
     -ScratchRoot D:\path\to\scratch
 ```
 

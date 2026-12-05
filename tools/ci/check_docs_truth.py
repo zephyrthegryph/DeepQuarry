@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the design docs true (dq-improvements item 1).
+"""Keeps the design docs true (improvements item 1).
 
 Four checks, one script (`python3 tools/ci/check_docs_truth.py`, run by tools/ci/check_ratchets.sh; `--selftest` proves the machinery):
 
@@ -185,7 +185,7 @@ BASE_BEGIN, BASE_END = "<!-- baselines:begin -->", "<!-- baselines:end -->"
 
 
 def census_lines(root):
-    override = os.environ.get("DQ_CENSUS_FILE")
+    override = os.environ.get("CENSUS_FILE")
     if override:
         with open(override, encoding="utf8") as f:
             return f.read().splitlines()
@@ -482,7 +482,7 @@ def selftest():
 
         census = os.path.join(tmp, "census.tsv")
         put("census.tsv", "om_after\t0\t0\nPUBLISH_LEGACY\t3\t2\n")
-        os.environ["DQ_CENSUS_FILE"] = census
+        os.environ["CENSUS_FILE"] = census
         put("code/a.dm", "/proc/new_form()\n\tgap_marker()\n")
         put("tools/ci/x_baseline.txt", "# header\nrow one\n")
         put("AGENTS.md", "See `code/a.dm` and `code/gone.dm` (deleted).\n")
@@ -570,7 +570,7 @@ def selftest():
         os.remove(os.path.join(tmp, "code/c.dm"))
         api_expect("a landing probe that finds nothing passes", None)
     finally:
-        os.environ.pop("DQ_CENSUS_FILE", None)
+        os.environ.pop("CENSUS_FILE", None)
         shutil.rmtree(tmp, ignore_errors=True)
     for f in failures:
         print("check_docs_truth selftest FAILED: " + f)

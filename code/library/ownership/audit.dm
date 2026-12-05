@@ -51,7 +51,7 @@
 			var/datum/dropped = rec.owner()
 			. += "dropped with a rec: [dropped.type] is held only by the slot table behind its scheduler record ([length(rec.timers) / SCHED_TIMER_STRIDE] timer\s); tearing it down"
 			entity_teardown_rest(dropped)
-			dq_lifecycle_release_slot(dropped)
+			lifecycle_release_slot(dropped)
 	if(!quiet)
 		for(var/line in .)
 			OWN_REPORT("AUDIT: [line]")

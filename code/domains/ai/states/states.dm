@@ -56,7 +56,7 @@ CAPABILITY_TYPE(ai_state_calm, CAP_AI_STATE_CALM, /datum/capability/ai_state/cal
 	return list(on_notice(/datum/notice/ai_perceived, then(CAP_PROC(assess))))
 
 /datum/capability/ai_state/calm/allows(datum/ai_behavior/B)
-	return B.no_threat_required || B.priority_class < DQ_BEHAVIOR_PRIORITY_NORMAL
+	return B.no_threat_required || B.priority_class < BEHAVIOR_PRIORITY_NORMAL
 
 CAPABILITY_TYPE(ai_state_alert, CAP_AI_STATE_ALERT, /datum/capability/ai_state/alert, key = NONE)
 /datum/capability/ai_state/alert
@@ -69,7 +69,7 @@ CAPABILITY_TYPE(ai_state_alert, CAP_AI_STATE_ALERT, /datum/capability/ai_state/a
 		after_in_state(AI_ALERT_LINGER, then(CAP_PROC(settle))))
 
 /datum/capability/ai_state/alert/allows(datum/ai_behavior/B)
-	return B.no_threat_required || B.priority_class < DQ_BEHAVIOR_PRIORITY_NORMAL
+	return B.no_threat_required || B.priority_class < BEHAVIOR_PRIORITY_NORMAL
 
 CAPABILITY_TYPE(ai_state_engaged, CAP_AI_STATE_ENGAGED, /datum/capability/ai_state/engaged, key = NONE)
 /datum/capability/ai_state/engaged
@@ -95,7 +95,7 @@ CAPABILITY_TYPE(ai_state_fleeing, CAP_AI_STATE_FLEEING, /datum/capability/ai_sta
 
 /// A fleeing brain only runs what flees or interrupts.
 /datum/capability/ai_state/fleeing/allows(datum/ai_behavior/B)
-	return B.flees || B.priority_class >= DQ_BEHAVIOR_PRIORITY_INTERRUPT
+	return B.flees || B.priority_class >= BEHAVIOR_PRIORITY_INTERRUPT
 
 CAPABILITY_TYPE(ai_state_regroup, CAP_AI_STATE_REGROUP, /datum/capability/ai_state/regroup, key = NONE)
 /datum/capability/ai_state/regroup
@@ -109,10 +109,10 @@ CAPABILITY_TYPE(ai_state_regroup, CAP_AI_STATE_REGROUP, /datum/capability/ai_sta
 
 /// A regrouping brain heads back to its pack: the idle follow and home tactics, and anything that interrupts.
 /datum/capability/ai_state/regroup/allows(datum/ai_behavior/B)
-	return B.no_threat_required || B.priority_class >= DQ_BEHAVIOR_PRIORITY_INTERRUPT
+	return B.no_threat_required || B.priority_class >= BEHAVIOR_PRIORITY_INTERRUPT
 
 /// The flyweight of a state type (its allows() and window() are read by the brain and its pack; the engine owns the granted activation).
-/proc/dq_ai_state_def(state_type)
+/proc/ai_state_def(state_type)
 	var/static/list/defs = list()
 	var/datum/capability/ai_state/def = defs[state_type]
 	if(!def)
@@ -147,14 +147,14 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 
 /// The five states, by what they are called in the traces and tests: the brain's faction may supply its own set (faction_data.states).
 /datum/ai_brain/proc/state_set()
-	var/datum/faction_data/data = dq_faction_data_for(mob_rules_of(holder).faction)
+	var/datum/faction_data/data = faction_data_for(mob_rules_of(holder).faction)
 	if(data.states)
 		return data.states
 	return GLOB.ai_standard_states
 
 /// The state's definition (the flyweight).
 /datum/ai_brain/proc/state_def()
-	return dq_ai_state_def(ai_state)
+	return ai_state_def(ai_state)
 
 /// May this brain run `B` in its state?
 /datum/ai_brain/proc/state_allows(datum/ai_behavior/B)
@@ -170,7 +170,7 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 /// alert while a hostile is known or a fight just ended; else calm. Alert and regroup leave by their own timers.
 /datum/ai_brain/proc/assess_state()
 	var/list/states = state_set()
-	var/datum/ai_behavior/B = active_behavior_type ? dq_get_behavior(active_behavior_type) : null
+	var/datum/ai_behavior/B = active_behavior_type ? get_behavior(active_behavior_type) : null
 	var/want = states["calm"]
 	if(B?.flees)
 		want = states["fleeing"]
@@ -187,7 +187,7 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 /// A state's timer ran out: calm unless a target or a hostile is still known (then the facts decide).
 /datum/ai_brain/proc/settle_state()
 	var/list/states = state_set()
-	if(primary_threat || length(model?.visible_hostiles) || active_behavior_type && dq_get_behavior(active_behavior_type).flees)
+	if(primary_threat || length(model?.visible_hostiles) || active_behavior_type && get_behavior(active_behavior_type).flees)
 		assess_state()
 		return
 	enter_state(states["calm"])
@@ -196,8 +196,8 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 /datum/ai_brain/proc/enter_state(state_type)
 	if(ai_state == state_type)
 		return
-	var/datum/capability/ai_state/old = dq_ai_state_def(ai_state)
-	var/datum/capability/ai_state/new_state = dq_ai_state_def(state_type)
+	var/datum/capability/ai_state/old = ai_state_def(ai_state)
+	var/datum/capability/ai_state/new_state = ai_state_def(state_type)
 	trace("state [old.state_name] -> [new_state.state_name]")
 	pack?.trace("[holder] [old.state_name] -> [new_state.state_name]")
 	set_ai_state(state_type)

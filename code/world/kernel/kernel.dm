@@ -200,7 +200,7 @@
 		catch(var/exception/sb_e)
 			var/sb_e_msg = phase_fault(KERNEL_PHASE_N, sb_e, FALSE)
 			if(!expect_errors)
-				dq_report_caught(sb_e, "kernel: [sb_e_msg]")
+				report_caught_exception(sb_e, "kernel: [sb_e_msg]")
 		km_ledger_leave(sb_ledger)
 		sched_ms_tick = TICK_USAGE_TO_MS(sb_start)
 		// N
@@ -263,7 +263,7 @@
 		catch(var/exception/se_e)
 			var/se_e_msg = phase_fault(KERNEL_PHASE_R, se_e, FALSE)
 			if(!expect_errors)
-				dq_report_caught(se_e, "kernel: [se_e_msg]")
+				report_caught_exception(se_e, "kernel: [se_e_msg]")
 		km_ledger_leave(se_ledger)
 		slow_span_since(KM_SPAN_LOOP, "sched.pass_end", se_start, KERNEL_PHASE_G)
 		sched_ms_tick += TICK_USAGE_TO_MS(se_start)
@@ -273,7 +273,7 @@
 		catch(var/exception/nb_e)
 			var/nb_e_msg = phase_fault(KERNEL_PHASE_R, nb_e, FALSE)
 			if(!expect_errors)
-				dq_report_caught(nb_e, "kernel: [nb_e_msg]")
+				report_caught_exception(nb_e, "kernel: [nb_e_msg]")
 
 	// G: whatever is left, with a floor once a second.
 	var/g_start = TICK_USAGE
@@ -311,12 +311,12 @@
 	for(var/i in 1 to KERNEL_PHASE_COUNT)
 		phase_ms_last[i] = 0
 
-/// Records a caught fault, and reports it through dq_report_caught() (the runtime log; a test run counts it) unless
+/// Records a caught fault, and reports it through report_caught_exception() (the runtime log; a test run counts it) unless
 /// errors are expected.
 /datum/controller/kernel/proc/report_fault(exception/e, msg)
 	note_fault(msg)
 	if(!expect_errors)
-		dq_report_caught(e, "kernel: [msg]")
+		report_caught_exception(e, "kernel: [msg]")
 
 /// Files `msg` in the kernel's fault log (bounded), without reporting it: for a catch that reports the exception itself.
 /datum/controller/kernel/proc/note_fault(msg)

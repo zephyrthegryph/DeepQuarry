@@ -1,4 +1,4 @@
-// DQ-migrated: vore_egg_type + autohiss basic scalar prefs.
+// migrated: vore_egg_type + autohiss basic scalar prefs.
 
 /datum/preference/text/human/vore_egg_type
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

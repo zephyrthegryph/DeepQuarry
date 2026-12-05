@@ -23,7 +23,7 @@
  * `old_count` elements made last time: a list of list(control id, params).
  *
  * A macro element is created by naming it as winset()'s control argument with a
- * `parent` param. The single null-control form ("dqkb1.parent=default") only sets
+ * `parent` param. The single null-control form ("kb1.parent=default") only sets
  * params of controls that already exist, so it never created the macros and every
  * key fell through to the client (keys did nothing and the client beeped).
  */

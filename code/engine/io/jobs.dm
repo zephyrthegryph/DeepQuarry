@@ -424,7 +424,7 @@ CAPABILITIES(/datum/io_lane)
 	try
 		deferred_guarded_call(E, J.on_done, call_args)
 	catch(var/exception/e)
-		dq_report_caught(e, "io [K.name] callback [J.on_done] on [E]")
+		report_caught_exception(e, "io [K.name] callback [J.on_done] on [E]")
 
 /// Per backend: started, completed, errors, dropped, pending, queued and latency.
 /proc/io_diagnostics()

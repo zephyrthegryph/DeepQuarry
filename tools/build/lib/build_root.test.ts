@@ -5,7 +5,7 @@ import { probeToplevel, validateBuildRoots } from './build_root';
 
 test('checkout admission accepts matching roots and rejects either sibling authority', () => {
   // These directories stand for Git's already-resolved toplevel answers.
-  const root = fs.mkdtempSync(path.join(process.env.DQ_NATIVE_RUN_ROOT ?? 'E:/dq-cache', 'build-root-test-'));
+  const root = fs.mkdtempSync(path.join(process.env.NATIVE_RUN_ROOT ?? 'E:/fluff-cache', 'build-root-test-'));
   const own = path.join(root, 'own');
   const sibling = path.join(root, 'sibling');
   fs.mkdirSync(own);

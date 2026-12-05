@@ -31,13 +31,13 @@ function makeLegacyCategories() {
 describe('Preferences payload shape', () => {
   test('recurring updates do not resend static widget catalogs', () => {
     const categories = makeLegacyCategories();
-    const legacyUpdate = { data: { dq_categories: categories } };
+    const legacyUpdate = { data: { pref_categories: categories } };
     const splitUpdate = {
       data: {
-        dq_values: Object.fromEntries(
+        current_values: Object.fromEntries(
           categories[0].groups[0].items.map((item) => [item.key, item.value]),
         ),
-        dq_editor_data: {},
+        editor_data: {},
       },
     };
     const legacyBytes = JSON.stringify(legacyUpdate).length;

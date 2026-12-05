@@ -8,7 +8,7 @@ import {
   type TextEdit,
   toggleLanguage,
   toggleMarker,
-} from 'tgui/dq';
+} from 'tgui/kit';
 import { focusMap } from 'tgui/focus';
 import { classes } from 'tgui-core/react';
 import {

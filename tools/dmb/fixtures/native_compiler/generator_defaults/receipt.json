@@ -17,20 +17,20 @@
   "byond": {
     "command": [
       "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-      "E:\\dq-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\generator.dme"
+      "E:\\fluff-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\generator.dme"
     ],
     "exit_code": 0,
     "timed_out": false,
     "seconds": 0.46932719997130334,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\byond.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\byond.log",
     "diagnostics": []
   },
   "log_sha256": "433d55370eda8aca3d2f40b39b625f0fe8deebec49e393ddab2d1498a387bb6e",
   "version_banner_verified": true,
   "outputs": {
     "dmb": {
-      "path": "E:\\dq-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\generator.dmb",
+      "path": "E:\\fluff-cache\\dmb-native-v2\\generator-probe-20261010-30f74c9e\\generator.dmb",
       "sha256": "329f9f6879d039cd13095172a7fc4782f0e99b3e0b31f4b0dd9eaa6ee5681da8",
       "bytes": 15398
     },

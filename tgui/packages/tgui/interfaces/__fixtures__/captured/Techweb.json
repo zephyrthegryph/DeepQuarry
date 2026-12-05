@@ -8679,7 +8679,7 @@
 			"parts_recharging",
 			"recharging_advanced_device",
 			"omni-device",
-			"chomp_ammo",
+			"fluff_ammo",
 			"rifle_mag_9mmval",
 			"rifle_mag_9mmval_ap",
 			"rifle_mag_9mmval_rubber",
@@ -10141,7 +10141,7 @@
 	"locked": 0,
 	"nodes": [
 		{
-			"id": "chomp_ammo",
+			"id": "fluff_ammo",
 			"is_free": 1,
 			"can_unlock": 1,
 			"have_experiments_done": 1,

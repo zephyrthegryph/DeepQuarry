@@ -1,4 +1,4 @@
-"""Release-profile incremental measurement of the native compiler on DeepQuarry.
+"""Release-profile incremental measurement of the native compiler on FluffStation.
 
 Usage (from anywhere; Windows, E: drive):
     python tools/dmb/bench/takeover_measure.py --worktree E:/projects/dq-wt/<name> \
@@ -7,33 +7,33 @@ Usage (from anywhere; Windows, E: drive):
 What it does, in one command:
   1. Builds dmbc in the plain `release` profile of <worktree>/tools/dmb (thin LTO, mimalloc,
      no allocation-counting feature, no opt-level override) under the machine cargo slot,
-     into E:/dq-cache/dmb-takeover/measure/target (shared across runs; incremental).
+     into E:/fluff-cache/dmb-takeover/measure/target (shared across runs; incremental).
   2. Runs bench/native-iteration.py from that worktree with --byte-oracles-only against the
-     recovered DeepQuarry baseline source and the body + leaf-variable edits
+     recovered FluffStation baseline source and the body + leaf-variable edits
      (scenarios: fresh cold oracle, retained initial, unchanged, body edit, leaf var edit).
      Fresh-vs-retained output is checked by the harness with the semantic equivalence oracle
      (dmb-equiv, built alongside dmbc); pass --byte-oracle for exact DMB/RSC byte equality.
   3. Writes a JSON summary (per-request wall, per-stage seconds, peak commit, eviction signals)
      and prints it.
-Inputs: baseline source E:/dq-cache/dmb-takeover/baseline-src (created if missing), bench/takeover_edits.json, engine template from the worktree fixtures. No BYOND pin/inspector needed (--no-pin).
-Takes ~10-30 min and ~15 GB of E: disk (run root under E:/dq-cache/dmb-native-iterations).
+Inputs: baseline source E:/fluff-cache/dmb-takeover/baseline-src (created if missing), bench/takeover_edits.json, engine template from the worktree fixtures. No BYOND pin/inspector needed (--no-pin).
+Takes ~10-30 min and ~15 GB of E: disk (run root under E:/fluff-cache/dmb-native-iterations).
 """
 import argparse, json, os, subprocess, sys, time
 from pathlib import Path
 
-ROOT = "E:/dq-cache/dmb-takeover"
+ROOT = "E:/fluff-cache/dmb-takeover"
 BASELINE = ROOT + "/baseline-src"
 # The captured baseline was a dirty working tree (not a clean commit): when absent it can only be
 # approximated from git revision d58f79336c (same #include roster, ~66 files differ) plus the
 # generated manifest comparison.dme below. The exact tree was rebuilt from a surviving run copy.
 BASELINE_REV = "d58f79336c"
 TARGET = ROOT + "/measure/target"
-SLOTS = "E:/projects/CHOMPStation2/tools/dq_machine_slots.sh"
+SLOTS = "E:/projects/CHOMPStation2/tools/machine_slots.sh"
 BASELINE_DME_DEFINES = ["#define VERB_CAT_OOC_RESOURCES \"OOC.Resources\"", "#define DEBUG"]
 
 
 def build(worktree, target):
-    env = dict(os.environ, CARGO_HOME=os.environ.get("DMB_CARGO_HOME", "E:/dq-cache/dmb-takeover/cargo-home"), CARGO_TARGET_DIR=target)
+    env = dict(os.environ, CARGO_HOME=os.environ.get("DMB_CARGO_HOME", "E:/fluff-cache/dmb-takeover/cargo-home"), CARGO_TARGET_DIR=target)
     cmd = [os.environ.get("DMB_GIT_BASH", "C:/Program Files/Git/bin/bash.exe"), SLOTS, "run", "cargo", "--label", "dmb-measure", "--", "E:/cargo/bin/cargo.exe",
            "build", "--release", "--locked", "--offline", "-p", "dmbc", "--bin", "dmbc", "-p", "dmb-equiv", "--bin", "dmb-equiv"]
     subprocess.run(cmd, cwd=worktree / "tools/dmb", env=env, check=True)
@@ -50,7 +50,7 @@ def ensure_baseline(worktree):
     subprocess.run(["tar", "-x", "-C", BASELINE], stdin=arc.stdout, check=True)
     if arc.wait():
         raise RuntimeError("git archive failed")
-    dme = (Path(BASELINE) / "deepquarry.dme").read_text(encoding="utf-8", errors="replace").splitlines()
+    dme = (Path(BASELINE) / "fluffstation.dme").read_text(encoding="utf-8", errors="replace").splitlines()
     out = []
     for line in dme:
         out.append(line)
@@ -137,7 +137,7 @@ def main():
            "--job-memory-mib", str(a.job_memory_mib), "--owned-memory-budget-bytes", str(a.job_memory_mib * 1048576),
            "--sample-owned-memory", "--require-owned-daemon",
            "--overall-seconds", "3600", "--minimum-free-gib", "16",
-           "--output-root", "E:/dq-cache/dmb-native-iterations"]
+           "--output-root", "E:/fluff-cache/dmb-native-iterations"]
     os.environ.setdefault("DMB_PROBE_BUSY_SECONDS", "180")  # probe waits out daemon pressure release (outside timed region)
     os.environ.setdefault("DMB_SETTLE_QUIET_SECONDS", "45")  # let daemon pressure release finish before each timed request
     started = time.time()

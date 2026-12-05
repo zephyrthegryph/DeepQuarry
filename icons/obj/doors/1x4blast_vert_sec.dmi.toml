@@ -1,4 +1,4 @@
-# Generated from 1x4blast_vert_sec.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from 1x4blast_vert_sec.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 32
 height = 128
 cols = 6

@@ -354,7 +354,7 @@ CAPABILITIES(/datum/tickets)
 		dat += "[I]<br>"
 	dat += "</html>"
 	// structured TGUI AdminReport (fallback path).
-	dq_admin_report_html(user, "Ticket #[id]", dat.Join(), src)
+	admin_report_html(user, "Ticket #[id]", dat.Join(), src)
 
 /datum/tickets/proc/TicketListLegacy(mob/user, state)
 	var/list/dat = list("<html><head><title>[state] Tickets</title></head>")
@@ -383,7 +383,7 @@ CAPABILITIES(/datum/tickets)
 		dat += "No [state] tickets found."
 	dat += "</html>"
 	// structured TGUI AdminReport (fallback path).
-	dq_admin_report_html(user, "[state] Tickets", dat.Join(), src)
+	admin_report_html(user, "[state] Tickets", dat.Join(), src)
 
 // The original ticket-manager UI owns this scalar selection continuation.
 /datum/prompt/choice/ticket_list_ui

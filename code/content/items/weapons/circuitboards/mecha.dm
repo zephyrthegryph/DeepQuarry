@@ -167,7 +167,7 @@
 #error T_BOARD_CHMECHA already defined elsewhere, we can't use it.
 #endif
 #define T_BOARD_CHMECHA(name)	"exosuit module circuit board (" + (name) + ")"
-//renaming CHmecha for Chomp mecha to allow for more to be made if needed.
+//renaming CHmecha for Fluff mecha to allow for more to be made if needed.
 
 /obj/item/circuitboard/mecha/scarab
 	desc = "A circuit board for a Scarab exosuit. Each walker needs its main, peripherals and targeting boards."

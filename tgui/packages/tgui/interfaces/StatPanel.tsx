@@ -10,7 +10,7 @@ import 'tgui-panel/statpanel/statpanel.scss';
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useWindowMessages, useWindowSend } from 'tgui/backend';
-import { Tabs } from 'tgui/dq';
+import { Tabs } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { StatSearch, StatWindow } from 'tgui-panel/statpanel/App';
 import { createStatHost } from 'tgui-panel/statpanel/host';

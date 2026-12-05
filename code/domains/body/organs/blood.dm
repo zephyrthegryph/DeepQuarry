@@ -299,7 +299,7 @@ BLOOD_VOLUME_SURVIVE = 40
 	for(var/datum/affliction/contagion/D in source.data["viruses"])
 		rel_add(B, nameof(B.viruses), D.Copy())
 
-	dq_set_fluorescent(B, 0)
+	set_fluorescent(B, 0)
 	B.set_invisibility(INVISIBILITY_NONE)
 	return B
 

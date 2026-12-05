@@ -14,7 +14,7 @@ spec.loader.exec_module(edited)
 
 class EditedSnapshotChecks(unittest.TestCase):
     def test_exact_derivative_and_parent_baseline_rejection(self):
-        base = Path("E:/dq-cache/dmb-protocol-checks")
+        base = Path("E:/fluff-cache/dmb-protocol-checks")
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temp:
             root = Path(temp)

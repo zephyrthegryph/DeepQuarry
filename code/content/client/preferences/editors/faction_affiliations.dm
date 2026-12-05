@@ -54,7 +54,7 @@ UI_SCHEMA(pref_editor_faction_affiliations_static, row(factions = list_of(row(id
 		return PREF_UPDATE_REJECTED
 	return preferences.update_preference_by_type(/datum/preference/faction_affiliations, current) ? PREF_UPDATE_ACCEPTED : PREF_UPDATE_REJECTED
 
-/// /datum/preference_editor/faction_affiliations's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/faction_affiliations's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/faction_affiliations/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

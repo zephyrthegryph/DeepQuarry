@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/dress: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_under_dress, list(
+GLOBAL_LIST_INIT(variants_under_dress, list(
 	"alpine" = list("name" = "alpine dress", "desc" = "A green and white dress that makes you want to yodel.", "icon_state" = "corsetdress"),
 	"bluedress" = list("name" = "blue dress", "desc" = "A plain blue dress with a white belt.", "icon_state" = "bluedress"),
 	"cbridesmaid" = list("name" = "fancy dress", "desc" = "A cute, flirty dress. Good for weddings and fancy parties, or if you just want to look fashionable. Perfect for recoloring!", "icon_state" = "cbridesmaid"),
@@ -35,4 +35,4 @@ GLOBAL_LIST_INIT(dq_variants_under_dress, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/dress/proc/own_variant_table()
-	return GLOB.dq_variants_under_dress
+	return GLOB.variants_under_dress

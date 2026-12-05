@@ -53,7 +53,7 @@ def main():
     parser.add_argument("--job-memory-mib", type=int, default=4096)
     parser.add_argument("--total-workers", type=int, default=2, help="concurrent old/new generation worker budget (2..8)")
     parser.add_argument("--overall-seconds", type=int, default=1800)
-    parser.add_argument("--output-root", default="E:/dq-cache/dmb-upgrade")
+    parser.add_argument("--output-root", default="E:/fluff-cache/dmb-upgrade")
     args = parser.parse_args()
     if os.name != "nt": raise RuntimeError("owned Windows job harness required")
     if not 1 <= args.overall_seconds <= 3600: raise ValueError("overall deadline must be 1..3600 seconds")
@@ -64,7 +64,7 @@ def main():
         if I.sha(path) != getattr(args, name + "_sha256"): raise ValueError("pinned input mismatch: " + name)
     if args.old_sha256 == args.new_sha256: raise ValueError("distinct compiler generations required")
     root = I.safe_e(args.output_root) / uuid.uuid4().hex
-    if not root.is_relative_to(Path("E:/dq-cache")): raise ValueError("owned E cache root required")
+    if not root.is_relative_to(Path("E:/fluff-cache")): raise ValueError("owned E cache root required")
     root.mkdir(parents=True); source = root / "source"
     manifest = Path(args.project)
     if manifest.is_absolute() or manifest.drive or ".." in manifest.parts: raise ValueError("manifest must be contained relative path")

@@ -11,7 +11,7 @@ export async function resolveDreamDaemonExecutable(
   namedVersion: string | null | undefined,
   lookup: (version?: string | null) => Promise<string>,
   platform: string = process.platform,
-  explicitExecutable: string | undefined = process.env.DQ_DD_EXE,
+  explicitExecutable: string | undefined = process.env.DD_EXE,
 ): Promise<string> {
   const dmPath = await lookup(namedVersion);
   const baseDir = path.dirname(dmPath);

@@ -1,7 +1,7 @@
 # code/domains/atmos/
 
 The **live and only** atmospherics engine: LINDA, vendored from /tg/ and adapted
-to DeepQuarry. The old CHOMP/ZAS/XGM engine is gone, and there is no
+to FluffStation. The old FLUFF/ZAS/XGM engine is gone, and there is no
 `USE_LINDA_ATMOS` gate — this code compiles and runs unconditionally.
 
 Gas mixtures are handles into the in-tree Rust gas world (vg-gas). Turf gas runs
@@ -12,7 +12,7 @@ reactions, hotspots and device logic remain DM-owned.
 
 | Path | Purpose |
 |---|---|
-| `gasmixtures/` | `/datum/gas_mixture`, the `/datum/gas/*` registry (`gas_types.dm`), and the gas `reactions.dm` (the CHOMP reaction roster ported onto LINDA). |
+| `gasmixtures/` | `/datum/gas_mixture`, the `/datum/gas/*` registry (`gas_types.dm`), and the gas `reactions.dm` (the FLUFF reaction roster ported onto LINDA). |
 | `environmental/` | `SSair`'s turf model — `LINDA_system.dm` (air-block masks and adjacency reads), `LINDA_turf_tile.dm`, `LINDA_fire.dm`. |
 | `pipes/`, `components/` | Pipenets and atmos machinery (pumps, vents, scrubbers, filters, mixers, valves, …). |
 | `SSair.dm` | The air subsystem controller. Registers every turf's air and air-block mask at init, drives the Rust turf processing, and publishes the multi-z links via `build_multiz_atmos_levels()`. |

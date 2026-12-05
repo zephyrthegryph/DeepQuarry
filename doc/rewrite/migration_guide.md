@@ -1,4 +1,4 @@
-# DeepQuarry migration guide
+# FluffStation migration guide
 
 This is the single document an agent needs to convert code to the new framework. It contains:
 - **Part F:** the foundation design's old-to-new table (read first).
@@ -113,7 +113,7 @@ the hook. Vetoes -> guard keys:
 
 An emit site that reads the result (`reads_result` in the map) cannot become a notice: it is a guard or a review.
 Events with no listener are deleted with their emit sites (A1 deleted 7; `handle_mutations`, `turf_prepare_step_sound`
-and the two `dqai_target_*` are expression emits left for A4).
+and the two `ai_target_*` are expression emits left for A4).
 
 Worked examples: dry galoshes (`/datum/om/behaviour/dry` + `before/shoes_step_action` -> `on_notice(/datum/notice/shoes_step)`
 in the galoshes' `reactions()`), squeaky shoes (`om_hook` -> `observe(owner, on_notice(...), src, PROC_REF(on_step))`),
@@ -343,10 +343,10 @@ Current implementation excerpt ([code/game/machinery/floodlight.dm](../../code/g
 Library capabilities draw their layer as a part, so a type's icon just needs the standard states: `broken`, `cover-open`, `panel-open`, `wires`, `locked`, `dark`, `lid`, `cell`, `bolts`, `welded`, `emergency`. `look_missing_standard_parts(A)` lists what a type's icon lacks; a type says what it knowingly lacks with `look_lacks()` and opts in to the unit test's enforcement with `look_checked()` (a checked type with a gap fails the test). The rename tool maps legacy states to the convention:
 
 ```
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --map apc_frame=frame --refs code/modules/power   # dry run
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --map-file renames.txt --apply
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --check                                          # states off the convention
-python tools/dq_icons/rename_states.py icons/obj/power.dmi.toml --standard --refs code/modules/power             # legacy names -> standard (panel_open, apco*, <base>-panel), states plus quoted references
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --map apc_frame=frame --refs code/modules/power   # dry run
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --map-file renames.txt --apply
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --check                                          # states off the convention
+python tools/icon_repack/rename_states.py icons/obj/power.dmi.toml --standard --refs code/modules/power             # legacy names -> standard (panel_open, apco*, <base>-panel), states plus quoted references
 ```
 
 ## A6. Periodic work and verbs
@@ -558,7 +558,7 @@ Every form that goes away is listed here with its count on `integrate/b17` and t
 
 | # | Old form | Count | Lint rule | New form | Section |
 |---|---|---|---|---|---|
-| B1 | `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS`, `INTERACT_*`, `/datum/interaction/*` subtypes, `declare_interactions()`, `dq_interaction_from_spec` | 3,269 | `old_interaction_decl` | `capabilities()` | A3 |
+| B1 | `DECLARE_INTERACTIONS`, `EXTEND_INTERACTIONS`, `INTERACT_*`, `/datum/interaction/*` subtypes, `declare_interactions()`, `interaction_from_spec` | 3,269 | `old_interaction_decl` | `capabilities()` | A3 |
 | B2 | `*_act` tool procs (`screwdriver_act`, `crowbar_act`…) | 603 | `old_tool_act` | `cap_tool` or a library capability | A3, A4 |
 | B3 | `emag_act`, `DECLARE_EMAG*`, the `emagged` var | 78 | `old_emag` | `cap_emag` | A4 |
 | B4 | `REQ_*`, `/datum/predicate` (non-slot), `ASK_*`, `PROMPT_*`, `requires` | 902 + 451 + 224 + 497 | `old_requirement` | `needs =` | A11 |
@@ -1115,7 +1115,7 @@ Current implementation excerpt ([code/modules/expedition/api.dm](../../code/modu
 
 `mingle_with_turf()` is `pipeline.leak_into()`, one `vg_batch_mingle_hook` call. `temperature_interact()` is `pipeline.exchange_heat_with_turf()`, whose every branch (open turf, wall, special-temperature surface, unsimulated turf) is `vg_thermal_exchange()`, the one Rust formula. A pipe as a heat body coupled to the turf (the heat domain's `GasCoupling`) is the eventual form; it needs a body whose capacity follows its gas.
 
-**Rate models.** There is one DM API: `om_rate_*`. The `dq_rx_rate_*` wrappers are deleted (rules call `om_rate_*`). There is one Rust implementation, `vg_core::rate::RateModel`.
+**Rate models.** There is one DM API: `om_rate_*`. The `rx_rate_*` wrappers are deleted (rules call `om_rate_*`). There is one Rust implementation, `vg_core::rate::RateModel`.
 
 ## B26. Rust → DM changes: one door, the frame outbox [built on `rewrite/f-rust`]
 
@@ -1186,7 +1186,7 @@ Gating booleans become capabilities and numbers become factors, read through `fa
 
 - **Convert one whole folder at a time.** A folder is either converted (no old forms at all) or untouched. Add it to `tools/ci/converted_folders.txt` [planned] when it's done.
 - **Stop and report if you need a [planned] API.** Don't invent it, and don't leave a half-converted file.
-- **Work on your own branch and worktree off the current framework branch.** Set `DQ_PREBUILT_VERDIGRIS=1` and copy the matching `verdigris.dll`.
+- **Work on your own branch and worktree off the current framework branch.** Set `PREBUILT_VERDIGRIS=1` and copy the matching `verdigris.dll`.
 
 ## C2. Order inside a file
 
@@ -1203,7 +1203,7 @@ Gating booleans become capabilities and numbers become factors, read through `fa
 
 - Compile with 0 errors.
 - `tools/build/build.sh lint`: DreamChecker 0, and no Part B form left in your folder (`git grep` the form).
-- Focused tests for every type you touched: `bash tools/dq_focused_test.sh ...`. Add a test for each capability entry you wrote: that it works, that it refuses when it should, and that the look and UI change.
+- Focused tests for every type you touched: `bash tools/focused_test.sh ...`. Add a test for each capability entry you wrote: that it works, that it refuses when it should, and that the look and UI change.
 - The refresh sweep in test builds fails on a missed change mark. **Don't silence it; find the write.**
 
 ## C4. Report

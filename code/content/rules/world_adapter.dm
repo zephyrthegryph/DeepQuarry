@@ -1,18 +1,18 @@
 // The one coupling point between rules and the Rust world (the native watches of
 // code/engine/time/world_watches.dm, object_model_core.md §4.8).
 //
-// Rules call only the dq_rx_* procs below and receive wakes as
+// Rules call only the rx_* procs below and receive wakes as
 // rule_wake(reason, source). Nothing else in code/datums/rules/ uses a
 // world_watch_* proc, a vg_* bind or a world constant. Every subscription is a
-// /datum/native_watch (its own token): dq_rx_cancel() qdels it, and
-// dq_rx_clear() qdels every watch the binding still holds.
+// /datum/native_watch (its own token): rx_cancel() qdels it, and
+// rx_clear() qdels every watch the binding still holds.
 //
-//   dq_rx_when_threshold(D, node, ch, above, level)         heat sensing
-//   dq_rx_when_band(D, node, ch, levels)                     heat sensing
-//   dq_rx_on_change(D, node, ch)                             heat sensing (body appears)
-//   dq_rx_on_key(D, kind) / dq_rx_publish(thing, kind)       DM-owned keys: the binding hears dq_rules_publish()
+//   rx_when_threshold(D, node, ch, above, level)         heat sensing
+//   rx_when_band(D, node, ch, levels)                     heat sensing
+//   rx_on_change(D, node, ch)                             heat sensing (body appears)
+//   rx_on_key(D, kind) / rx_publish(thing, kind)       DM-owned keys: the binding hears rules_publish()
 //   hold_for is a keyed kernel timer of the binding (key "hold:N"), not a world watch.
-//   dq_rx_cancel(D, token), dq_rx_clear(D)                   qdel / every watch
+//   rx_cancel(D, token), rx_clear(D)                   qdel / every watch
 //
 // DM-owned keys and timers live in DM only (the kernel's after()): there is no world-side timer, no key published into Rust and no
 // Rust reactor key table. A key trigger is a text token ("key:<kind>") in the binding's key table; a publication re-evaluates
@@ -33,18 +33,18 @@
 /datum/rule_binding/proc/on_world_wake(datum/native_watch/world/watch, reason, source, source_kind)
 	rule_wake(reason, source)
 
-/// Subscribes `D` to DM-owned key `kind`. The token is text; dq_rx_cancel() gives it back.
-/proc/dq_rx_on_key(datum/rule_binding/D, kind)
+/// Subscribes `D` to DM-owned key `kind`. The token is text; rx_cancel() gives it back.
+/proc/rx_on_key(datum/rule_binding/D, kind)
 	LAZYINITLIST(D.key_subs)
 	D.key_subs["[kind]"]++
 	return "key:[kind]"
 
 /// DM-owned state of `binding` under key `kind` changed: the binding re-evaluates once per tick.
-/proc/dq_rx_publish(datum/rule_binding/binding, kind)
+/proc/rx_publish(datum/rule_binding/binding, kind)
 	binding.key_published(kind)
 
 /// Every world subscription is a watch (cancelling it is deleting it); a key token is text.
-/proc/dq_rx_cancel(datum/rule_binding/D, held)
+/proc/rx_cancel(datum/rule_binding/D, held)
 	if(istext(held))
 		if(istype(D) && D.key_subs)
 			var/kind = copytext(held, 5)
@@ -60,9 +60,9 @@
 	if(istype(token) && !QDELETED(token))
 		spent(token)
 
-/proc/dq_rx_clear(datum/rule_binding/D)
+/proc/rx_clear(datum/rule_binding/D)
 	for(var/datum/native_watch/W as anything in D.world_watches?.Copy())
-		dq_rx_cancel(D, W)
+		rx_cancel(D, W)
 	rel_clear(D, nameof(D.world_watches))
 	D.key_subs = null
 
@@ -70,32 +70,32 @@
 
 /// A rule's heat node: an atom's temperature, sensed through heat
 /// sensings that follow its body (code/modules/heat/heat.dm).
-/datum/dq_rx_node
+/datum/rx_node
 	/// The atom whose temperature this is: a one-sided back view (the atom is linked to us by LK_RX_NODE).
 	var/atom/node_atom
 	/// The node's sensings (/datum/sense_sub/heat).
 	var/list/watches
 
-CAPABILITIES(/datum/dq_rx_node)
+CAPABILITIES(/datum/rx_node)
 	ref_one(nameof(node_atom))
 	owns_many(nameof(watches))
 
-/datum/dq_rx_node/New(atom/A)
+/datum/rx_node/New(atom/A)
 	..()
 	rel_set(src, nameof(node_atom), A)
 
-/datum/dq_rx_node/proc/atom_of()
+/datum/rx_node/proc/atom_of()
 	return QDELETED(node_atom) ? null : node_atom
 
 /// The atom's heat node (LK_RX_NODE, gone with the atom), if a rule made one.
 /proc/rx_node_of(atom/A)
-	RETURN_TYPE(/datum/dq_rx_node)
+	RETURN_TYPE(/datum/rx_node)
 	return link_get(A, LK_RX_NODE)
 
 
 /// A node's sensing heard a band change: wake the rule binding.
 /datum/proc/on_rx_node_heat(band, was)
-	rule_wake(DQ_RX_REASON_CONDITION, null)
+	rule_wake(RX_REASON_CONDITION, null)
 
 /// A sensing that is told whenever its target gets a new heat body (a change watch between two heat nodes: at rest both follow their
 /// surroundings). It senses no level: it hears the arrival of the body, which hands every sensing of the atom its new body.
@@ -116,7 +116,7 @@ CAPABILITIES(/datum/dq_rx_node)
 
 /// The rule's node watch on `node`'s atom: `levels` are the increasing levels of its temperature (a level counted only once the temperature is past
 /// it where `stricts` says so); the binding wakes on every band change.
-/proc/dq_rx_node_watch(datum/D, datum/dq_rx_node/node, list/levels, list/stricts)
+/proc/rx_node_watch(datum/D, datum/rx_node/node, list/levels, list/stricts)
 	var/atom/A = node?.atom_of()
 	if(!A)
 		return null
@@ -133,47 +133,47 @@ CAPABILITIES(/datum/dq_rx_node)
 	return W
 
 /// A rule's threshold: it fires at >= `level` (`above`) or at <= it.
-/proc/dq_rx_when_threshold(datum/D, node, ch, above, level)
-	return dq_rx_node_watch(D, node, list(level), list(above ? FALSE : TRUE))
+/proc/rx_when_threshold(datum/D, node, ch, above, level)
+	return rx_node_watch(D, node, list(level), list(above ? FALSE : TRUE))
 
-/proc/dq_rx_when_band(datum/D, node, ch, list/levels)
-	return dq_rx_node_watch(D, node, levels.Copy())
+/proc/rx_when_band(datum/D, node, ch, list/levels)
+	return rx_node_watch(D, node, levels.Copy())
 
-/proc/dq_rx_on_change(datum/D, node, ch)
-	return dq_rx_node_watch(D, node)
+/proc/rx_on_change(datum/D, node, ch)
+	return rx_node_watch(D, node)
 
 /// A heat node for atom `A`.
-/proc/dq_rx_node_new(atom/A)
-	var/datum/dq_rx_node/node = rx_node_of(A)
+/proc/rx_node_new(atom/A)
+	var/datum/rx_node/node = rx_node_of(A)
 	if(!node)
-		node = new /datum/dq_rx_node(A)
+		node = new /datum/rx_node(A)
 		link_make(A, LK_RX_NODE, node)
 	return node
 
 /// Sets the node's temperature (tests and DM authority): the atom gets a body
 /// at `value`, isolated from its surroundings so the value holds.
-/proc/dq_rx_node_write(datum/dq_rx_node/node, ch, value)
+/proc/rx_node_write(datum/rx_node/node, ch, value)
 	var/atom/A = node?.atom_of()
 	if(A && A.create_heat_body())
 		heat_body_couple(A.heat_body, 0, HEAT_TARGET_NONE, 0, 0)
 		heat_body_set_temperature(A.heat_body, value)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 	// Deterministic flush (doc/testing.md flaky notes): every caller of
-	// dq_rx_node_write() is test code, and a write alone doesn't run a heat
-	// frame or step the Rust world. Guarded because dq_rx_flush() only exists in
+	// rx_node_write() is test code, and a write alone doesn't run a heat
+	// frame or step the Rust world. Guarded because rx_flush() only exists in
 	// a test/lint build and must never run from production DM authority.
-	dq_rx_flush()
+	rx_flush()
 #endif
 
-/proc/dq_rx_node_read(datum/dq_rx_node/node, ch)
+/proc/rx_node_read(datum/rx_node/node, ch)
 	var/atom/A = node?.atom_of()
 	return A ? A.get_temperature() : null
 
-/proc/dq_rx_node_free(datum/dq_rx_node/node)
+/proc/rx_node_free(datum/rx_node/node)
 	spent(node)
 
 /// Whether the node's watches are live heat-domain watches right now (tests).
-/proc/dq_rx_node_live(datum/dq_rx_node/node)
+/proc/rx_node_live(datum/rx_node/node)
 	for(var/datum/sense_sub/heat/W as anything in node?.watches)
 		if(!isnull(W.armed_cell))
 			return TRUE

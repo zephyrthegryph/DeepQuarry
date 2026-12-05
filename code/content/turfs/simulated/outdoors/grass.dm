@@ -56,7 +56,7 @@
 		/obj/structure/flora/sif/tendrils = 10
 		)
 	*/
-	// catalogue_delay encoded in GLOB.dq_catalogue_delay_by_type
+	// catalogue_delay encoded in GLOB.catalogue_delay_by_type
 
 /turf/simulated/floor/outdoors/grass/sif/roll_spawns(datum/act/timer/A)
 	if(tree_chance && prob(tree_chance) && !check_density())

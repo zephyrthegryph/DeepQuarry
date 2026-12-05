@@ -74,7 +74,7 @@ impl Generator for UiTypes {
         let model = crate::sem::ui_windows::windows_resolving(cx.tree, cx.decls(), &|owner, var| {
             cx.ask::<Option<Vec<(String, String)>>>(&["window_var".to_string(), owner.to_string(), var.to_string()])
         });
-        if dq_hostio::var_os("DQ_UI_TRACE").is_some() {
+        if hostio::var_os("UI_TRACE").is_some() {
             eprintln!("ui_types: windows {:.1?}", t0.elapsed());
         }
         let mut windows: BTreeMap<String, Window> = BTreeMap::new();
@@ -117,7 +117,7 @@ impl Generator for UiTypes {
             }
             windows.insert(name.clone(), w);
         }
-        if dq_hostio::var_os("DQ_UI_TRACE").is_some() {
+        if hostio::var_os("UI_TRACE").is_some() {
             eprintln!("ui_types: window table {:.1?}", t0.elapsed());
         }
         let mut files = Vec::new();

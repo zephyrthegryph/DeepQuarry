@@ -13,11 +13,11 @@
 //   "clear_loadout"                                         — empties the whole loadout slot
 //   "copy_to_slot"     { dest: 1..N }
 
-#define DQ_LOADOUT_OTHER_SLOT "other"
+#define LOADOUT_OTHER_SLOT "other"
 
 /// Display label for a gear_tweak datum — what shows in the customize panel header.
 /// Falls back to the type path's last component for any tweaks not enumerated here.
-/proc/dq_gear_tweak_label(datum/gear_tweak/gt)
+/proc/gear_tweak_label(datum/gear_tweak/gt)
 	if(istype(gt, /datum/gear_tweak/custom_name)) return "Custom Name"
 	if(istype(gt, /datum/gear_tweak/custom_desc)) return "Custom Description"
 	if(istype(gt, /datum/gear_tweak/color))       return "Color"
@@ -43,7 +43,7 @@
 ///                users who want per-ckey gating can opt back into the modal flow later.
 ///   channels — the clothing colour channels (one swatch per channel).
 ///   modal — full-width legacy Change-button row (contents, tablet, laptop, etc.)
-/proc/dq_gear_tweak_kind(datum/gear_tweak/gt)
+/proc/gear_tweak_kind(datum/gear_tweak/gt)
 	if(istype(gt, /datum/gear_tweak/custom_name))       return "text"
 	if(istype(gt, /datum/gear_tweak/custom_desc))       return "textarea"
 	if(istype(gt, /datum/gear_tweak/color))             return "color"
@@ -60,7 +60,7 @@
 /// Kinds that should render side-by-side as compact buttons in a single bottom row
 /// instead of taking a full-width slot. Mirrors the "bottom four buttons on a single
 /// line" pattern from the original bay-prefs loadout panel.
-/proc/dq_gear_tweak_compact(kind)
+/proc/gear_tweak_compact(kind)
 	return (kind in list("boolean", "tf_toggle"))
 
 /// Whether changing this tweak's metadata changes the *visual* worn appearance — i.e.
@@ -68,13 +68,13 @@
 /// /path/ changes the underlying subtype's icon. Everything else (custom name/desc,
 /// collar tag, reagents, ringtone, implant location, digestable flag, tf spawn) is
 /// metadata-only and a rebuild would burn ~100 ms per keystroke for no visible effect.
-/proc/dq_gear_tweak_affects_preview(datum/gear_tweak/gt)
+/proc/gear_tweak_affects_preview(datum/gear_tweak/gt)
 	return istype(gt, /datum/gear_tweak/color) \
 		|| istype(gt, /datum/gear_tweak/channels) \
 		|| istype(gt, /datum/gear_tweak/path)
 
 /// For "choice" tweaks, returns the list of valid choice labels. For others, returns null.
-/proc/dq_gear_tweak_choices(datum/gear_tweak/gt)
+/proc/gear_tweak_choices(datum/gear_tweak/gt)
 	return gt?.get_inline_choices()
 
 /datum/preference_editor/loadout
@@ -114,7 +114,7 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/loadout, body_slot_table, list( \
 /// Returns the body-slot key (numeric string or "other") for the given /datum/gear.
 /datum/preference_editor/loadout/proc/slot_key_for(datum/gear/G)
 	if(!G.slot)
-		return DQ_LOADOUT_OTHER_SLOT
+		return LOADOUT_OTHER_SLOT
 	return "[G.slot]"
 
 /// Maps /datum/decl/hierarchy/outfit field name -> body slot id key used by the UI.
@@ -427,16 +427,16 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 				if(!istype(gt))
 					log_world("loadout build_ui_static_data: gear=[G.display_name] has bad tweak at idx=[i]: [gt]")
 					continue
-				var/_kind = dq_gear_tweak_kind(gt)
+				var/_kind = gear_tweak_kind(gt)
 				var/list/desc = list(
 					"key"     = "[i]",
-					"label"   = dq_gear_tweak_label(gt),
+					"label"   = gear_tweak_label(gt),
 					"kind"    = _kind,
-					"compact" = dq_gear_tweak_compact(_kind) ? TRUE : FALSE,
+					"compact" = gear_tweak_compact(_kind) ? TRUE : FALSE,
 					"choices" = null,
 					"channels" = null,
 				)
-				var/list/choices = dq_gear_tweak_choices(gt)
+				var/list/choices = gear_tweak_choices(gt)
 				if(choices)
 					desc["choices"] = choices
 				// Channels tweak: each channel's base colour (empty for an item without channels).
@@ -680,7 +680,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return PREF_UPDATE_REJECTED
 	var/slot = _current_slot(preferences)
 	var/list/active = _active_list(preferences, slot)
-	var/multi = body_slot_str == "[SLOT_ID_TIE]" || body_slot_str == DQ_LOADOUT_OTHER_SLOT
+	var/multi = body_slot_str == "[SLOT_ID_TIE]" || body_slot_str == LOADOUT_OTHER_SLOT
 	if(!multi)
 		// Evict any item currently in this body slot.
 		for(var/existing_name in active.Copy())
@@ -764,7 +764,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	active[gear_name] = item_meta
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	if(dq_gear_tweak_affects_preview(gt))
+	if(gear_tweak_affects_preview(gt))
 		preferences.update_preview_icon()
 	return PREF_UPDATE_ACCEPTED
 
@@ -858,9 +858,9 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 // shape it would text2num("Captain") → null → write gear_list["1"] (garbage key).
 // React never called it; removed.
 
-#undef DQ_LOADOUT_OTHER_SLOT
+#undef LOADOUT_OTHER_SLOT
 
-/// /datum/preference_editor/loadout's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/loadout's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/loadout/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

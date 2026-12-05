@@ -70,8 +70,8 @@ Validated capture: all 14 revisions passed with immutable native compiler
 `6cdc14ecd339ad81baa53be83fc775a42ab652d70e5ca92d4c232a884c6777d8`)
 and pinned BYOND 516.1687. All three runtime oracles matched their declared
 values, no runtimes occurred, and each retained DMB/RSC matched fresh bytes.
-Receipt: `E:/dq-cache/dmb-incremental-runtime-contract/d6efec759d8142f7ac48cbec55707aee/receipt.json`.
+Receipt: `E:/fluff-cache/dmb-incremental-runtime-contract/d6efec759d8142f7ac48cbec55707aee/receipt.json`.
 The owned daemon was reaped; sampled registered private peak was 79.6 MB.
-This is a focused tiny corpus, not a DeepQuarry timing or full-suite gate.
+This is a focused tiny corpus, not a FluffStation timing or full-suite gate.
 An earlier attempt stopped when BYOND rejected `text2num` in a declaration;
 that invalid fixture was replaced with a runtime list initializer.

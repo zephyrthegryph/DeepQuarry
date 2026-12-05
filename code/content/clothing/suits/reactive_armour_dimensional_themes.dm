@@ -14,7 +14,7 @@
 		theme_type = pick(subtypesof(/datum/armour_dimensional_theme/dangerous))
 	else
 		theme_type = pick(subtypesof(/datum/armour_dimensional_theme/safe))
-	var/datum/armour_dimensional_theme/theme = dq_proto(theme_type)
+	var/datum/armour_dimensional_theme/theme = proto_of(theme_type)
 	theme.apply(source)
 
 /datum/armour_dimensional_theme/proc/apply(turf/source)

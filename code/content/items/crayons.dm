@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/pen/crayon)
 	var/drawtype = A.step_value("drawing")
 	if(!drawtype)
 		return OP_FAILED
-	start_drawing(A.actor, A.target, A.step_value("kind"), drawtype, dq_interaction_click_params(A.actor))
+	start_drawing(A.actor, A.target, A.step_value("kind"), drawtype, interaction_click_params(A.actor))
 	return OP_OK
 
 /// How long the drawing takes: nothing for an instant crayon.

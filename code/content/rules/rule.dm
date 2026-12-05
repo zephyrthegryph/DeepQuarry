@@ -15,12 +15,12 @@
 //   channel-backed vs a static property Threshold watch, level read per instance
 //   channel-backed band                 Band watch        (native heat watch)
 //   channel-backed vs channel-backed    change watches on both (native heat watch)
-//   DM-owned property (dm_key_kind)     key subscription  (dq_rx_on_key)
+//   DM-owned property (dm_key_kind)     key subscription  (rx_on_key)
 // Static numeric clauses (per-type measures) are only evaluated. A rule with no
 // trigger is a compile error: nothing could ever change its answer.
 //
 // Running. Nothing exists per instance until the object materializes and
-// subscribes (dq_rules_on_materialize). Then one /datum/rule_binding per
+// subscribes (rules_on_materialize). Then one /datum/rule_binding per
 // object holds its subscriptions. Every wake re-checks the full native condition;
 // the watches only say when to look. A rule fires on the false -> true edge
 // (after hold_for, which runs on a rate model and a timer, never polling).
@@ -51,7 +51,7 @@
 	var/test_only = FALSE
 	/// Concrete types the generated threshold test instantiates; default applies_to.
 	var/list/test_types
-	/// Skips the generated threshold test (dq_rule_thresholds) entirely: for
+	/// Skips the generated threshold test (rule_thresholds) entirely: for
 	/// rules whose effect has consequences the synchronous quiet/across/further
 	/// check can't safely contain on a shared test turf (a delayed explosion,
 	/// a spawned singularity, ...). Compilation and boot validation still cover
@@ -143,11 +143,11 @@ CAPABILITIES(/datum/rule)
 
 /// Called by the binding when the rule fires on `thing`.
 /datum/rule/proc/fire(atom/thing)
-	dq_rule_record_fire(thing, src)
+	rule_record_fire(thing, src)
 	if(effect_kind == RULE_EFFECT_BEHAVIOUR)
 		call(thing, effect_proc)(src)
 	else
-		dq_rule_apply_transform(thing, transform)
+		rule_apply_transform(thing, transform)
 
 /datum/rule/proc/exit(atom/thing)
 	if(exit_proc)
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/rule_compiler)
 
 /datum/rule_compiler/New(datum/property_registry/property_registry = null)
 	..()
-	rel_set(src, nameof(registry_static), property_registry ? property_registry : dq_property_registry())
+	rel_set(src, nameof(registry_static), property_registry ? property_registry : property_registry())
 
 /datum/rule_compiler/proc/error(text)
 	errors += "[text]"
@@ -276,7 +276,7 @@ CAPABILITIES(/datum/rule_compiler)
 				add_key(rel.property)
 				add_key(rel.other_property)
 				return
-			add_measure(rel.other_property, dq_rule_mirror_cmp(rel.compare), null, rel.property)
+			add_measure(rel.other_property, rule_mirror_cmp(rel.compare), null, rel.property)
 			return
 		add_measure(rel.property, rel.compare, null, rel.other_property)
 		return
@@ -319,7 +319,7 @@ CAPABILITIES(/datum/rule_compiler)
 	rel_add(src, nameof(triggers), trigger)
 
 /// a op b  <=>  b (mirror op) a.
-/proc/dq_rule_mirror_cmp(op)
+/proc/rule_mirror_cmp(op)
 	switch(op)
 		if(SIM_COMPARE_GT)
 			return SIM_COMPARE_LT
@@ -334,9 +334,9 @@ CAPABILITIES(/datum/rule_compiler)
 // ---- Registry ----
 
 /// Every compiled rule singleton: type -> /datum/rule.
-GLOBAL_TABLE(dq_rules, GLOBAL_PROC_REF(build_dq_rules))
+GLOBAL_TABLE(rule_table, GLOBAL_PROC_REF(build_rules))
 
-/proc/build_dq_rules()
+/proc/build_rules()
 	var/list/rules
 	rules = list()
 	for(var/path in subtypesof(/datum/rule))
@@ -352,7 +352,7 @@ GLOBAL_TABLE(dq_rules, GLOBAL_PROC_REF(build_dq_rules))
 	return rules
 
 /// A compiled test-only rule singleton.
-/proc/dq_rule_fixture(path)
+/proc/rule_fixture(path)
 	var/static/list/fixtures = list()
 	. = fixtures[path]
 	if(!.)
@@ -363,36 +363,36 @@ GLOBAL_TABLE(dq_rules, GLOBAL_PROC_REF(build_dq_rules))
 		. = rule
 
 /// The rules on `path`: a shared list, or null. Cached per type.
-/proc/dq_rules_for_type(path)
+/proc/rules_for_type(path)
 	return CACHED(rules_for_type, path) || null
 
 DECLARE_SHARED_CACHE(rules_for_type, GLOBAL_PROC_REF(build_rules_for_type), SC_NEVER)
 
 /proc/build_rules_for_type(path)
 	var/list/found
-	var/list/rules = GLOBAL_TABLE_GET(dq_rules)
+	var/list/rules = GLOBAL_TABLE_GET(rule_table)
 	for(var/rule_path in rules)
 		var/datum/rule/rule = rules[rule_path]
-		if(!dq_rule_applies(rule, path))
+		if(!rule_applies(rule, path))
 			continue
 		LAZYADD(found, rule)
 	return found || FALSE
 
 /// Whether every rule on `path` watches only its heat node: such objects
-/// subscribe when they first get a heat body (dq_rules_heat_body_created()).
-/proc/dq_rules_heat_deferred(path)
+/// subscribe when they first get a heat body (rules_heat_body_created()).
+/proc/rules_heat_deferred(path)
 	return CACHED(rules_heat_deferred, path)
 
 DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_deferred), SC_NEVER)
 
 /proc/build_rules_heat_deferred(path)
 	. = TRUE
-	for(var/datum/rule/rule as anything in dq_rules_for_type(path))
+	for(var/datum/rule/rule as anything in rules_for_type(path))
 		if(!rule.heat_only)
 			. = FALSE
 			break
 
-/proc/dq_rule_applies(datum/rule/rule, path)
+/proc/rule_applies(datum/rule/rule, path)
 	for(var/root in rule.applies_to)
 		if(ispath(path, root))
 			for(var/excluded in rule.excludes)
@@ -407,16 +407,16 @@ DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_defer
 	return TRUE
 
 /// Boot validation: every declared rule compiles, and every applies_to is a type.
-/proc/dq_rules_validate()
+/proc/rules_validate()
 	. = list()
-	var/list/compiled = GLOBAL_TABLE_GET(dq_rules)
+	var/list/compiled = GLOBAL_TABLE_GET(rule_table)
 	for(var/path in subtypesof(/datum/rule))
 		var/datum/rule/proto = path
 		if(initial(proto.test_only) || path == initial(proto.abstract_type))
 			continue
 		var/datum/rule/rule = compiled[path]
 		if(!rule)
-			. += "rule [path]: failed to compile (build_dq_rules() traced the errors)"
+			. += "rule [path]: failed to compile (build_rules() traced the errors)"
 			continue
 		for(var/root in rule.applies_to)
 			if(!ispath(root))
@@ -425,20 +425,20 @@ DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_defer
 // ---- Fire log (generated tests) ----
 
 /// While a test records: "[ref]|[rule type]" -> fire count.
-GLOBAL_LIST_EMPTY(dq_rule_fire_log)
-GLOBAL_VAR_INIT(dq_rule_recording, FALSE)
+GLOBAL_LIST_EMPTY(rule_fire_log)
+GLOBAL_VAR_INIT(rule_recording, FALSE)
 
-/proc/dq_rule_record_fire(datum/thing, datum/rule/rule)
-	if(GLOB.dq_rule_recording)
+/proc/rule_record_fire(datum/thing, datum/rule/rule)
+	if(GLOB.rule_recording)
 		var/key = "[handle_text(handle_of(thing))]|[rule.type]"
-		GLOB.dq_rule_fire_log[key] = (GLOB.dq_rule_fire_log[key] || 0) + 1
+		GLOB.rule_fire_log[key] = (GLOB.rule_fire_log[key] || 0) + 1
 
-/proc/dq_rule_fire_count(datum/thing, datum/rule/rule)
-	return dq_rule_fire_count_of(handle_of(thing), rule)
+/proc/rule_fire_count(datum/thing, datum/rule/rule)
+	return rule_fire_count_of(handle_of(thing), rule)
 
 /// The fire count of the object whose handle_of() was `token` (a deleted object has no token any more).
-/proc/dq_rule_fire_count_of(token, datum/rule/rule)
-	return GLOB.dq_rule_fire_log["[handle_text(token)]|[rule.type]"] || 0
+/proc/rule_fire_count_of(token, datum/rule/rule)
+	return GLOB.rule_fire_log["[handle_text(token)]|[rule.type]"] || 0
 
 /// The domain provider for channel-backed triggers (a relation view).
 /datum/rule_trigger/proc/provider() as /datum/property_provider/domain

@@ -1,9 +1,9 @@
 // The Abilities tab of the stat panel: the mob's ability list as buttons, grouped by category, with its resources and the toggles that are
-// on at the top (code/content/abilities/ability_panel.dm). A click uses the ability, a drag moves it live (the others reflow, the shared DQ gesture of tgui/dq useLiveGrid); both go back
+// on at the top (code/content/abilities/ability_panel.dm). A click uses the ability, a drag moves it live (the others reflow, the shared FluffStation gesture of tgui/kit useLiveGrid); both go back
 // as "Abilities-Act" messages. The logic is in abilities.ts.
 
 import { memo, useEffect, useState } from 'react';
-import { useLiveGrid } from 'tgui/dq';
+import { useLiveGrid } from 'tgui/kit';
 import {
   type AbilitiesData,
   type AbilityEntry,
@@ -57,7 +57,7 @@ type ButtonProps = {
   receivedAt: number;
   now: number;
   dragging: string | null;
-  /** The shared live-grid gesture's props for this button (tgui/dq useLiveGrid). */
+  /** The shared live-grid gesture's props for this button (tgui/kit useLiveGrid). */
   drag: ReturnType<ReturnType<typeof useLiveGrid>['itemProps']>;
   consumeClick: () => boolean;
   /** Sends an "Abilities-Act" message through the panel window's channel. */

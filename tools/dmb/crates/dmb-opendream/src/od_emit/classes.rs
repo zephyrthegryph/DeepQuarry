@@ -76,7 +76,7 @@ impl Builder<'_> {
                 )));
             }
         }
-        // BYOND permits `/client` to opt into datum inheritance. DeepQuarry
+        // BYOND permits `/client` to opt into datum inheritance. FluffStation
         // explicitly declares `parent_type = /datum`, while the native
         // scaffold's `/client` is a root class.
         if let Some((od_id, _)) = self
@@ -98,7 +98,7 @@ impl Builder<'_> {
                 self.dmb.classes[client as usize].initial_ids[1] = datum;
             }
         }
-        // OpenDream's Types array is not topological: DeepQuarry lists /obj
+        // OpenDream's Types array is not topological: FluffStation lists /obj
         // before /atom (indices 2 and 37706). Process parent declarations
         // first so inherited variables resolve to VariableIDs instead of
         // being misclassified as builtin string-key overrides.

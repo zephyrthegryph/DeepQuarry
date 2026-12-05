@@ -156,7 +156,7 @@ No DreamDaemon execution is used. Static checks do not establish runtime parity 
 
 Remaining structural candidates are 8,857 cache/reference, 7,240 call-result encoding, 36 branch/switch, 30 comparison/short-circuit, 360 other-operand, and 29,662 mixed pairs. These are not confirmed defects, and they are not certified harmless. Broader stack/cache and control-flow equivalence analysis is still required to certify the entire program.
 
-Artifacts: D:/opendream-diagnostic/deepquarry-fixed-debug.dmb, matching .rsc, ixed-parity-summary.txt, ixed-parity.ndjson, ixed-equality-contexts.txt, ixed-opcode-audit.txt, inal-debug-audit.txt, inal-tests-stable.txt, inal-clippy-stable.txt.
+Artifacts: D:/opendream-diagnostic/fluffstation-fixed-debug.dmb, matching .rsc, ixed-parity-summary.txt, ixed-parity.ndjson, ixed-equality-contexts.txt, ixed-opcode-audit.txt, inal-debug-audit.txt, inal-tests-stable.txt, inal-clippy-stable.txt.
 
 ## Original confirmed correctness issues
 
@@ -340,8 +340,8 @@ Local evidence files:
 - `D:\opendream-diagnostic\bytecode-classification-summary.txt`
 - `D:\opendream-diagnostic\bytecode-classification.ndjson`
 - `D:\opendream-diagnostic\equality-contexts.txt`
-- Native: `D:\dmb-matched-reference-0996c651\deepquarry-static-ref.dmb`
-- Translation: `D:\opendream-diagnostic\deepquarry-translated.dmb`
+- Native: `D:\dmb-matched-reference-0996c651\fluffstation-static-ref.dmb`
+- Translation: `D:\opendream-diagnostic\fluffstation-translated.dmb`
 
 Assets and maps retain the previous audit results: all 3,856 named RSC payloads
 match byte for byte; map semantic discrepancies are zero. RSC order and metadata

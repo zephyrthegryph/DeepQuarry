@@ -102,7 +102,7 @@
 	return effect_color
 
 /// Behaviour grants for the combat AI while the effect is on (a static list), or null.
-/datum/body_effect/proc/get_dq_granted_behaviors()
+/datum/body_effect/proc/get_granted_behaviors()
 	return null
 
 /datum/body_effect/proc/changes_icon_scale()

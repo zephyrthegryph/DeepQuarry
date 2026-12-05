@@ -11,8 +11,8 @@
 //! The walk records the first two as it goes (a thread-local frame per walk and per memoized node, [`record`]); the third is one digest
 //! per run and engine kind ([`context`]). `data/analyze-cache/walks.bin` keeps each walk's result with the digests of what it read. A
 //! later run serves a walk from it when its context digest is unchanged and every proc body and var declaration it read digests the same
-//! (a body moved down by an edit above it digests differently: its lines are in the result). `DQ_WALK_VERIFY=1` walks everything anyway
-//! and counts the stored results that differ (it must print 0); `DQ_WALK_CACHE=off` disables it.
+//! (a body moved down by an edit above it digests differently: its lines are in the result). `WALK_VERIFY=1` walks everything anyway
+//! and counts the stored results that differ (it must print 0); `WALK_CACHE=off` disables it.
 //!
 //! A process that serves many runs (the dmbc daemon) keeps the store decoded between them ([`Resident`]): the end of a run folds its walks
 //! into it, and the next run of the same cache directory and engine takes it instead of reading and decoding the files. The files are
@@ -79,16 +79,16 @@ thread_local! {
 }
 
 fn enabled() -> bool {
-    static ON: dq_hostio::EnvCached<bool> = dq_hostio::EnvCached::new();
-    ON.get(|| !matches!(dq_hostio::var("DQ_WALK_CACHE").as_deref(), Ok("off") | Ok("0")) && crate::incr::dir().is_some())
+    static ON: hostio::EnvCached<bool> = hostio::EnvCached::new();
+    ON.get(|| !matches!(hostio::var("WALK_CACHE").as_deref(), Ok("off") | Ok("0")) && crate::incr::dir().is_some())
 }
 
 fn verify() -> bool {
-    dq_hostio::var_os("DQ_WALK_VERIFY").is_some()
+    hostio::var_os("WALK_VERIFY").is_some()
 }
 
 fn trace() -> bool {
-    dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some()
+    hostio::var_os("ANALYZE_TRACE").is_some()
 }
 
 /// Records a dependency of the walk (or memoized node) running on this thread, if any.
@@ -323,7 +323,7 @@ fn loaded() -> Option<&'static Loaded> {
                 let d = read_file(&dir.join(DELTA));
                 (b.join().unwrap_or_default(), d)
             });
-            if dq_hostio::var_os("DQ_WALK_SIZES").is_some() {
+            if hostio::var_os("WALK_SIZES").is_some() {
                 let mut by: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
                 for (k, (_, _, set)) in base.iter() {
                     let flavor = k.splitn(3, '|').take(3).collect::<Vec<_>>().join("|");
@@ -434,7 +434,7 @@ fn digest_dep(sem: &Sem, d: &Dep) -> u64 {
 
 /// A stored result for `key`, when its context and every dependency still digest the same.
 fn lookup(key: &str, context: u128, sem: &Sem, digests: &Digests) -> Option<Arc<ReadSet>> {
-    let why = dq_hostio::var_os("DQ_WALK_WHY").is_some();
+    let why = hostio::var_os("WALK_WHY").is_some();
     let l = loaded()?;
     let Some((ctx, ds, set)) = l.delta.get(key).or_else(|| l.base.get(key)) else {
         if why {
@@ -544,7 +544,7 @@ pub fn on() -> bool {
 static T_CTX: AtomicUsize = AtomicUsize::new(0);
 static T_LOOKUP: AtomicUsize = AtomicUsize::new(0);
 
-/// `DQ_WALK_VERIFY`: walks a served key anyway and counts a difference.
+/// `WALK_VERIFY`: walks a served key anyway and counts a difference.
 fn walk_verify(key: String, cached: Arc<ReadSet>, run: impl FnOnce() -> ReadSet) -> Arc<ReadSet> {
     push_frame();
     let set = run();
@@ -609,9 +609,9 @@ fn write(path: &std::path::Path, entries: &[Row<'_>], sem: &Sem) -> usize {
         if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, path).is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
-        dq_hostio::discard(bytes);
+        hostio::discard(bytes);
     }
-    dq_hostio::discard(st);
+    hostio::discard(st);
     n
 }
 
@@ -665,14 +665,14 @@ pub fn finish() {
         all.sort_by(|a, b| a.0.cmp(b.0));
         let n = write(&dir.join(FILE), &all, sem);
         let _ = std::fs::remove_file(dir.join(DELTA));
-        dq_hostio::discard(all);
+        hostio::discard(all);
         ("base", n)
     } else {
         let n = write(&dir.join(DELTA), &delta, sem);
-        dq_hostio::discard(delta);
+        hostio::discard(delta);
         ("delta", n)
     };
-    dq_hostio::discard(fresh);
+    hostio::discard(fresh);
     if trace() {
         eprintln!("analyze: walk cache: wrote the {} ({} walks) in {:.1?}", what, n, t0.elapsed());
     }

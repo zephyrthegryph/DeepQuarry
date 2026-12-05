@@ -1,6 +1,6 @@
 # Storage contract: lazy owned state
 
-The design is in `E:/projects/dq-design-review/` (migration plan S3, `lazy_and_variables.md`). This file is the repo-side record of the form and of the grouping of the old `sparse()` slots into state datums.
+The design is in `E:/projects/design-review/` (migration plan S3, `lazy_and_variables.md`). This file is the repo-side record of the form and of the grouping of the old `sparse()` slots into state datums.
 
 ## The form
 

@@ -1,5 +1,5 @@
 CAPABILITIES(/datum/error_viewer)
-	ref_one(nameof(dq_back_to), /datum/error_viewer)
+	ref_one(nameof(back_to), /datum/error_viewer)
 	op("refresh", ui_act(), then(PROC_REF(ui_act_refresh)))
 	op("back", ui_act(), then(PROC_REF(ui_act_back)))
 	interface("ErrorViewer", title = "Error Viewer", rights = R_ADMIN|R_DEBUG)
@@ -16,9 +16,9 @@ CAPABILITIES(/datum/error_viewer)
 
 /datum/error_viewer
 	/// "organized" | "linear" — only meaningful when viewing the error_cache.
-	var/dq_linear = FALSE
+	var/linear = FALSE
 	/// Backwards-navigation target for the panel.
-	var/tmp/datum/error_viewer/dq_back_to
+	var/tmp/datum/error_viewer/back_to
 
 /datum/error_viewer/browse_to(client/user, html)
 	// body is now a TGUI panel; the legacy html arg is ignored.
@@ -33,14 +33,14 @@ CAPABILITIES(/datum/error_viewer)
 	return
 
 /datum/error_viewer/error_source/ensure_back_pointer()
-	if(!dq_back_to())
-		rel_set(src, nameof(dq_back_to), GLOB.error_cache)
+	if(!back_to())
+		rel_set(src, nameof(back_to), GLOB.error_cache)
 
 /datum/error_viewer/error_entry/ensure_back_pointer()
-	if(!dq_back_to())
-		rel_set(src, nameof(dq_back_to), error_source())
+	if(!back_to())
+		rel_set(src, nameof(back_to), error_source())
 
-/datum/error_viewer/proc/dq_pack_link_ref(datum/error_viewer/EV)
+/datum/error_viewer/proc/pack_link_ref(datum/error_viewer/EV)
 	if(!EV)
 		return null
 	return "[REF(EV)]"
@@ -58,8 +58,8 @@ CAPABILITIES(/datum/error_viewer)
 /datum/error_viewer/proc/ui_data_datum_error_viewer(mob/user, datum/tgui/ui, datum/tgui_state/state)
 	var/list/data = list()
 	data["view_kind"] = "unknown"
-	data["back_ref"] = dq_pack_link_ref(dq_back_to())
-	data["linear"] = !!dq_linear
+	data["back_ref"] = pack_link_ref(back_to())
+	data["linear"] = !!linear
 	data["total_runtimes"] = GLOB.total_runtimes
 	data["total_skipped"] = GLOB.total_runtimes_skipped
 	return data
@@ -77,7 +77,7 @@ CAPABILITIES(/datum/error_viewer)
 	var/list/data = list()
 	data["view_kind"] = "cache"
 	var/list/items = list()
-	if(!dq_linear)
+	if(!linear)
 		var/datum/error_viewer/error_source/error_source
 		for(var/erroruid in error_sources)
 			error_source = LAZYACCESS(error_sources, erroruid)
@@ -144,7 +144,7 @@ CAPABILITIES(/datum/error_viewer)
 	return OP_OK
 
 /datum/error_viewer/proc/ui_act_set_mode(datum/act/op/A, mode)
-	set_dq_linear("[mode]" == "linear")
+	set_linear("[mode]" == "linear")
 	SStgui.update_uis(src)
 	return TRUE
 
@@ -153,14 +153,14 @@ CAPABILITIES(/datum/error_viewer)
 	var/ref = "[ref_arg]"
 	var/datum/error_viewer/EV = locate(ref)
 	if(istype(EV))
-		rel_set(EV, nameof(/datum/error_viewer::dq_back_to), src)
-		EV.set_dq_linear(dq_linear)
+		rel_set(EV, nameof(/datum/error_viewer::back_to), src)
+		EV.set_linear(linear)
 		EV.tgui_interact(user)
 	return TRUE
 
 /datum/error_viewer/proc/ui_act_back(datum/act/op/A)
-	if(dq_back_to())
-		dq_back_to().tgui_interact(A.actor)
+	if(back_to())
+		back_to().tgui_interact(A.actor)
 	return OP_OK
 
 /datum/error_viewer/proc/ui_act_vv_usr(datum/act/op/A)
@@ -204,6 +204,6 @@ CAPABILITIES(/datum/error_viewer)
 			user.client?.admin_datum()?.topic_internal(user, list("_src_" = "holder", "adminplayerobservecoodjump" = "1", "X" = "[E.usr_loc().x]", "Y" = "[E.usr_loc().y]", "Z" = "[E.usr_loc().z]"))
 	return TRUE
 
-/// The dq_back_to this refers to (a relation view: null once that is deleted).
-/datum/error_viewer/proc/dq_back_to() as /datum/error_viewer
-	return dq_back_to
+/// The back_to this refers to (a relation view: null once that is deleted).
+/datum/error_viewer/proc/back_to() as /datum/error_viewer
+	return back_to

@@ -38,7 +38,7 @@ def main():
         parser.add_argument("--" + name, required=name == "dm", type=Path)
         parser.add_argument("--" + name + "-sha256", required=name == "dm")
     parser.add_argument("--output-root", type=Path,
-                        default=Path("E:/dq-cache/dmb-untyped-receiver-diagnostics"))
+                        default=Path("E:/fluff-cache/dmb-untyped-receiver-diagnostics"))
     args = parser.parse_args()
     backends = ("byond", "native") if args.backend == "both" else ("byond",)
     pins = ("native", "template", "dm") if args.backend == "both" else ("dm",)

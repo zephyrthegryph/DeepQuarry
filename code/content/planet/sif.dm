@@ -475,7 +475,7 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 		)
 
 
-// === merged from sif_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from sif_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 //Sif defines
 /datum/weather_holder/sif
 	temperature = T0C

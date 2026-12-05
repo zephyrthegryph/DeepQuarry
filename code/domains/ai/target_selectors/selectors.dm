@@ -43,7 +43,7 @@
 	var/atom/attacker = brain.last_attacker()
 	if(attacker && (attacker in candidates))
 		return attacker
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	return closest_selector.select(brain, candidates)
 
 /// Prefer client-controlled mobs over NPCs. For aggressive boss-style mobs.
@@ -57,7 +57,7 @@
 	for(var/mob/living/M as anything in candidates)
 		if(M.client)
 			players += M
-	var/datum/target_selector/closest_selector = dq_get_selector(/datum/target_selector/closest)
+	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	if(length(players))
 		return closest_selector.select(brain, players)
 	return closest_selector.select(brain, candidates)
@@ -75,7 +75,7 @@
 	for(var/mob/living/M as anything in candidates)
 		var/score = M.get_endurance()
 		// Personal grudges amplify.
-		if(brain.disposition_to(M) == DQ_DISPOSITION_NEMESIS)
+		if(brain.disposition_to(M) == DISPOSITION_NEMESIS)
 			score *= 2
 		// Held items that grant AI behaviors are dangerous.
 		for(var/obj/item/I in M.get_all_held_items())

@@ -367,8 +367,8 @@ CAPABILITIES(/obj/belly)
 		if(S)
 			playsound(owner.loc, S, sound_volume * (reagents.total_volume / 100), FALSE, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 			cycle_sloshed = TRUE
-	if(dq_get_belly_cycles(thing)) // Reset only a count that exists: no component per eaten thing.
-		dq_set_belly_cycles(thing, 0) //reset cycle count
+	if(get_belly_cycles(thing)) // Reset only a count that exists: no component per eaten thing.
+		set_belly_cycles(thing, 0) //reset cycle count
 	if(istype(thing, /mob/observer))
 		if(desc)
 			//Allow ghosts see where they are if they're still getting squished along inside.
@@ -925,8 +925,8 @@ CAPABILITIES(/obj/belly)
 /obj/belly/proc/transfer_contents(atom/movable/content, obj/belly/target, silent = FALSE)
 	if(!(content?.loc == src) || !istype(target))
 		return
-	if(dq_get_belly_cycles(content)) // Reset only a count that exists: no component per eaten thing.
-		dq_set_belly_cycles(content, 0)
+	if(get_belly_cycles(content)) // Reset only a count that exists: no component per eaten thing.
+		set_belly_cycles(content, 0)
 	var/old_entrance_logs = target.entrance_logs
 	if(silent)
 		target.set_entrance_logs(FALSE)
@@ -987,8 +987,8 @@ CAPABILITIES(/obj/belly)
 			if(isitem(prey) && autotransfer_filter(prey, autotransfer_whitelist_items, autotransfer_blacklist_items))
 				dest_belly = pick(transfer_locations["primary"])
 	if(!dest_belly) // Didn't transfer, so wait before retrying
-		if(dq_get_belly_cycles(prey)) // Reset only a count that exists: no component per eaten thing.
-			dq_set_belly_cycles(prey, 0)
+		if(get_belly_cycles(prey)) // Reset only a count that exists: no component per eaten thing.
+			set_belly_cycles(prey, 0)
 		return FALSE
 	if(ismob(prey))
 		var/autotransfer_owner_message

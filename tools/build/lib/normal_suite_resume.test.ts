@@ -14,7 +14,7 @@ function evidence(): ResumeEvidence<ResumeRun> {
 }
 describe('historical normal continuation', () => {
   test('native generation stays native, pins its compiler and original reference plan, and checks acquired bytes', () => {
-    const base = process.platform === 'win32' ? 'E:/dq-cache/normal-resume-tests' : '/tmp/normal-resume-tests';
+    const base = process.platform === 'win32' ? 'E:/fluff-cache/normal-resume-tests' : '/tmp/normal-resume-tests';
     fs.mkdirSync(base, { recursive: true });
     const root = fs.mkdtempSync(path.join(base, 'native-'));
     const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -49,7 +49,7 @@ describe('historical normal continuation', () => {
       const next = issueNormalContinuation(file, digest, evidencePath, hash(evidenceBytes), 1, path.join(root, 'next.json'));
       expect(loadNormalResume(next.path, next.sha256, 1).output.kind).toBe('native_pair');
       const slot = path.join(root, 'slot'); fs.mkdirSync(slot);
-      const acquiredDmb = path.join(slot, 'deepquarry.dmb'), acquiredRsc = path.join(slot, 'deepquarry.rsc');
+      const acquiredDmb = path.join(slot, 'fluffstation.dmb'), acquiredRsc = path.join(slot, 'fluffstation.rsc');
       fs.writeFileSync(acquiredDmb, dmbBytes); fs.writeFileSync(acquiredRsc, rscBytes);
       fs.writeFileSync(path.join(slot, 'slot-complete'), pair.pairId);
       const acquisition = { schema_version: 1, kind: 'acquired_pair', store: root, slot, dmb: acquiredDmb, rsc: acquiredRsc,
@@ -141,7 +141,7 @@ describe('historical normal continuation', () => {
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
   test('file-backed admission authenticates checkpoint evidence and both preserved files', () => {
-    const base = process.platform === 'win32' ? 'E:/dq-cache/normal-resume-tests' : '/tmp/normal-resume-tests';
+    const base = process.platform === 'win32' ? 'E:/fluff-cache/normal-resume-tests' : '/tmp/normal-resume-tests';
     fs.mkdirSync(base, { recursive: true });
     const root = fs.mkdtempSync(path.join(base, 'owned-'));
     const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');

@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
-	op("unload", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Unload Drill"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act_holds))), then(PROC_REF(interaction_unload)))
+	op("unload", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Unload Drill"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_can_act_holds))), then(PROC_REF(interaction_unload)))
 	ref_many(nameof(resource_field))
 
 /obj/machinery/mining/drill/examine(mob/user) //Let's inform people about stuff. Let people KNOW how it works.
@@ -424,8 +424,8 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	if(!cell) return 0
 	return cell.checked_use(charge_use)
 
-/// Requirement: dq_actor_can_act returns null to allow, or a refusal reason.
-/obj/machinery/mining/drill/proc/dq_actor_can_act_holds(datum/act/op/A)
+/// Requirement: actor_may_act returns null to allow, or a refusal reason.
+/obj/machinery/mining/drill/proc/actor_can_act_holds(datum/act/op/A)
 	READS_FROM(A.actor)
 	return (isliving(A.actor) && !A.actor.incapacitated()) ? null : "you can't do that right now"
 

@@ -1,6 +1,6 @@
 # Body migration — agent brief
 
-You are migrating one slice of the DeepQuarry (BYOND/DM) codebase off the old
+You are migrating one slice of the FluffStation (BYOND/DM) codebase off the old
 health/damage-pool model onto the body/affliction system. **Read
 `doc/body_architecture.md` first** — it is the contract. Also read the core:
 `code/__defines/body.dm`, `code/modules/body/*.dm`, `code/modules/body/plans/*.dm`,
@@ -72,7 +72,7 @@ Mechanical simple mobs: set `biology = BIOLOGY_SYNTHETIC` on their type.
 ## Rules
 - Edit ONLY files in your slice (listed in your prompt). If something outside
   your slice must change, don't touch it — list it in your report.
-- Do **not** edit `deepquarry.dme`. List any new files in your report.
+- Do **not** edit `fluffstation.dme`. List any new files in your report.
 - Do **not** run the compiler (`dm.exe`) — other agents share the build output.
   Verify by reading carefully and grepping. The lead compiles centrally.
 - Do not edit `code/modules/body/**` (the core) — propose core changes in your report.

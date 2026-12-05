@@ -6,7 +6,7 @@ Follows `structural_change_set.md` (change set, stable numbering) and the 2026-1
 
 ## Goal and targets
 
-With a resident daemon on the production tree (`deepquarry.dme`):
+With a resident daemon on the production tree (`fluffstation.dme`):
 
 | Edit | Target |
 |---|---|
@@ -165,7 +165,7 @@ body (re-expand only the reader regions, then the declaration path above).
 ## Stages and status
 
 Each stage lands as its own commit with: `dmb-equiv --ignore-debug` patched vs fresh native
-(strict order where it holds), boot gate under `DQ_COMPILER=native DQ_COMPILER_STRICT=1`, and no
+(strict order where it holds), boot gate under `DM_COMPILER=native DM_COMPILER_STRICT=1`, and no
 new dmbc / dm-tree test failures.
 
 | Stage | Content | Status |
@@ -350,13 +350,13 @@ Goal: at most 2 GB retained per project session and a much lower compile peak, s
   (`frontend.ready` ... `publication.ready`), `DMB_IDLE_CENSUS_PATH` one per idle-release boundary. Each report
   counts only the owners that stage visits, so it covers 1 to 1.8 GiB where the process holds about 9 GB:
   it does not see the observation/receipt store (below), which is the largest owner.
-* `dmbc --daemon-stats`, `E:/dq-cache/dmb-daemon/lifecycle.log` (shared by all namespaces) for peaks and release tiers.
+* `dmbc --daemon-stats`, `E:/fluff-cache/dmb-daemon/lifecycle.log` (shared by all namespaces) for peaks and release tiers.
 
-### Baseline (production `deepquarry.dme`, one native cold compile, 4 workers)
+### Baseline (production `fluffstation.dme`, one native cold compile, 4 workers)
 
 | Quantity | Bytes |
 |---|---|
-| compile peak (`peak=` in the lifecycle log) | 12.2 GB (13.0 to 13.2 GB for `deepquarry.test.dme`) |
+| compile peak (`peak=` in the lifecycle log) | 12.2 GB (13.0 to 13.2 GB for `fluffstation.test.dme`) |
 | private after the request and `mi_collect` | 8.97 GB (11.95 GB before the reclaim) |
 | requested-live (counting build) | 7.43 GB |
 | mimalloc commit | 9.17 GB, so 1.74 GB (19%) is allocator slack (freed pages, thread heaps of finished workers) |
@@ -412,7 +412,7 @@ returning edit for the memory. The 1.85 GB observation store is part of what tie
 
 ## Daemon lifecycle and the adaptive memory budget (lane `tools/dmb-retain`, 2026-10-17)
 
-Measured on the real stats file (`E:/dq-cache/dmb-daemon/compile-stats.jsonl`, 352 compiles over one working day, 5 lanes plus a
+Measured on the real stats file (`E:/fluff-cache/dmb-daemon/compile-stats.jsonl`, 352 compiles over one working day, 5 lanes plus a
 play server): 40% of compiles took the hit or patch path, session hit rate 9.1%. Causes of the other 60%:
 
 | Cause | Evidence | Fix |
@@ -425,10 +425,10 @@ play server): 40% of compiles took the hit or patch path, session hit rate 9.1%.
 ### Who owns which daemon
 
 * The endpoint is keyed by the compiler image identity, so a client only ever talks to the daemon of its own version, and starts
-  one when none exists. Nobody retires another version's daemon: `retire_discovered`, `enforce_cap` and `DQ_DMBC_MAX_DAEMONS`
+  one when none exists. Nobody retires another version's daemon: `retire_discovered`, `enforce_cap` and `DMBC_MAX_DAEMONS`
   on the daemon side are gone.
 * A **development build** (any `dmbc` not under `<bin>/v/<id>/` with `<id>` named by `<bin>/current`, so a worktree `target/`, an
-  explicit `DQ_DMBC_BIN`, a test fixture) sets `DMB_DAEMON_NAMESPACE=dev-<image id prefix>` itself at startup
+  explicit `DMBC_BIN`, a test fixture) sets `DMB_DAEMON_NAMESPACE=dev-<image id prefix>` itself at startup
   (`resident::isolate_development_build`): its daemon, discovery endpoint and sessions are private and it never touches the
   published daemon. An explicit `DMB_DAEMON_NAMESPACE` still wins.
 * A daemon leaves for idleness (`DMB_DAEMON_IDLE_EXIT_SECS`, default 1 hour), for memory (below), on `--daemon-retire`, or, as a
@@ -450,8 +450,8 @@ minutes admits the build and logs the shortfall (a machine that is too small slo
 
 ## Daemon-wide retained budget and superseded-daemon reaper (lane `tools/dmb-session-memory`, 2026-10-17)
 
-Measured on the live daemon's logs (`E:/dq-cache/dmb-daemon/compile-stats.jsonl`, `lifecycle.log`, pid 9292, 8 lanes): the shared
-compile roots work, two sessions (`deepquarry.dme`, `deepquarry.test.dme`) serve every worktree. 330 compiles went through
+Measured on the live daemon's logs (`E:/fluff-cache/dmb-daemon/compile-stats.jsonl`, `lifecycle.log`, pid 9292, 8 lanes): the shared
+compile roots work, two sessions (`fluffstation.dme`, `fluffstation.test.dme`) serve every worktree. 330 compiles went through
 them; 137 were hit or patch (4% of compile time) and 193 full (96%). Full-compile causes: new daemon version after a publish 86
 (`no-session`), old fixed cap 52, old path keying 22, other eviction 16, cross-tree declaration change in a hot session 17 (mean
 88 s, peak 22 GB with two sessions because the old state lives through the rebuild).
@@ -481,7 +481,7 @@ least recently used idle session.
 ### One session per project, one state per variant (2026-10-17)
 
 `SessionKey` is the project directory plus compiler (engine bytes, bootstrap), not a manifest file and not a define set. The
-compile root is one per project (`rootKey`: `deepquarry`, `deepquarry.test`, `deepquarry.bench` share it). `BuildHost::engine`
+compile root is one per project (`rootKey`: `fluffstation`, `fluffstation.test`, `fluffstation.bench` share it). `BuildHost::engine`
 no longer discards everything when only the project path or defines change: `switch_variant` stashes the define-dependent state of
 the variant it leaves (procedure memo, semantic tree, ABI, startup, initializers, class projections, link bindings, the retained
 generation that is the patch base, resources, maps, symbolic memo) under its configuration and restores it when that variant is
@@ -514,7 +514,7 @@ compile root, and the test variant inside a session) decoded and owned a private
 to the allocation-sites report. Tools: `bench/shared_store_probe.sh` (one private daemon, roots compiled in order, retention policies that never
 shed a session, one `retained.after_request` block per request), `bench/alloc_sites_by_owner.py` (owner summary, `--diff A B` for growth),
 `bench/shared_store_equiv.sh` (equivalence), `bench/shared_store_bisect.sh` (which owner changed an output). Counting build, production
-`deepquarry.dme`, 4 workers, root A and root B two copies of the tree differing by a few comment lines (so what B adds is, to within those
+`fluffstation.dme`, 4 workers, root A and root B two copies of the tree differing by a few comment lines (so what B adds is, to within those
 lines, byte-identical to what A already holds), then the test world (`-DCBT -DCIBUILDING -DCITESTING -DDEBUG`) of root A:
 
 | One daemon, requested-live (private), peak, wall | Before (`999733b646`) | After |
@@ -551,7 +551,7 @@ compiles never activate it, so their owners stay private. It holds:
 * **Facts policy**: `ProcedureMemo::facts_policy` is the memo policy without the `DEBUG` byte, used by initializer classification and
   modifier facts (which hold facts, not generated code) so the game and test variants claim the same artifacts. Code-holding caches keep the
   full policy.
-* The default pair store moves from the drive root (`E:\.dmbd\pairs`) to `E:\dq-cache\dmbd\pairs`; the first compile moves an existing one
+* The default pair store moves from the drive root (`E:\.dmbd\pairs`) to `E:\fluff-cache\dmbd\pairs`; the first compile moves an existing one
   (`publish::migrate_store`), and the age sweep still covers the old location.
 
 Rule for sharing an owner: its key must name everything the value depends on (policy, build flags), because a shared core is read by sessions
@@ -724,7 +724,7 @@ far over the 5 percent limit. The outputs were correct (`shared_store_equiv.sh` 
 to the pre-change build, all six interleaved shared-daemon builds byte-identical and `dmb-equiv` EQUIVALENT), so the cost is work, not
 a wrong answer: the likely cause is that equal issuers across captures let rebound records and version checks take a slower validating
 path where unequal tokens used to fail fast, which was not profiled. The code is not landed; its diff is kept at
-`E:/dq-cache/shared-store-5/issuer-digest.patch` (with the `lowering_policies` refactor and its two tests). Sharing anything built on
+`E:/fluff-cache/shared-store-5/issuer-digest.patch` (with the `lowering_policies` refactor and its two tests). Sharing anything built on
 those tokens (domain memo, name-demand receipts, `MetadataDependencies`) still needs stable issuers, and first a profile of that patch
 rebuild.
 
@@ -787,7 +787,7 @@ sketches, not measurements.
 Question from the user: why does the compiler keep the whole source in memory? Measured answer: it does not. One production
 compile has about 65 MB of source text; the retained set is derived data keyed by 87,000 procedures (observation receipts, memos,
 decoded records). The measurements below are for the plain release build, 4 workers, an isolated warm disk cache
-(`DMB_CACHE_DIR`), `deepquarry.dme`, byte-identical output (pair `663ace59970f1694972a1dfcd6eb9fe6`; the `-DCIBUILDING -DCITESTING`
+(`DMB_CACHE_DIR`), `fluffstation.dme`, byte-identical output (pair `663ace59970f1694972a1dfcd6eb9fe6`; the `-DCIBUILDING -DCITESTING`
 world `ec9bf1cd6a29d642cf6eedc8f2a53c63`, both unchanged).
 
 ### How to measure one compile by stage (new)
@@ -843,7 +843,7 @@ for both worlds.
 
 | Measure | before | after |
 |---|---|---|
-| one-shot peak private, `deepquarry.dme` (pair `187541544b62ca3e0347da5da9c40350`) | 5,523 MB | 4,758 MB |
+| one-shot peak private, `fluffstation.dme` (pair `187541544b62ca3e0347da5da9c40350`) | 5,523 MB | 4,758 MB |
 | one-shot peak private, `-DCIBUILDING -DCITESTING` (pair `4baef5b1e135e47d209d2b4b4637638b`) | 5,983 MB | 5,031 MB |
 | daemon session private after a cold full compile | 7,712 MB | 7,453 MB |
 
@@ -895,7 +895,7 @@ one 43 s outlier) against shared 10.4-19.4 s (median 15.3). No sign of the share
 ## Disk writes per compile (lane `dmbc/disk-writes`, 2026-11-06)
 
 A warm production compile wrote about 800 MB, 607 MB of it from dmbc. Where it went, and what changed (one-shot `build.sh dm`,
-`DQ_NATIVE_NO_DAEMON=1`, a fresh cache and pair store per column, per-process write counters of the dmbc process plus the build's copy-back):
+`NATIVE_NO_DAEMON=1`, a fresh cache and pair store per column, per-process write counters of the dmbc process plus the build's copy-back):
 
 | Write | Before | After |
 |---|---|---|
@@ -948,7 +948,7 @@ Every build records each step's wall time in `FrontendTimings::phases` and one `
 source_index, preprocess_diagnostics, declaration_parsing, region_hashes, origins, tree, body_starts, collect_bodies,
 callable_roster, emission_order, body_codes, export_mapping, body_by_declaration), beside the existing plan, expansion, parse and
 tree detail lines and two new ones (`frontend authored (same leaves)`, `frontend delta`). A compile prints them under `--progress`
-(`native change set: ...`); an analysis request prints them, and its source revalidation, with `DQ_FRONTEND_TRACE=1` in its
+(`native change set: ...`); an analysis request prints them, and its source revalidation, with `FRONTEND_TRACE=1` in its
 environment (`dmbd analyze: ...`). The hosted path now drains the outcomes it records (they used to pile up into the next compile's
 report).
 
@@ -990,7 +990,7 @@ position). Only the files holding a region the plan did not copy verbatim are co
 that reaches more than 256 files (a widely read `#define`) has no delta. Cost 0.007-0.02 s per edit. Test:
 `frontend_delta_tests.rs` (body edit, line shift, new var, new proc, chaining).
 
-### Measured (hosted analysis front end, `dreamchecker --json`, `DQ_ANALYZE_MODEL_MEMO=0`, `deepquarry.dme` with `SPACEMAN_DMM`)
+### Measured (hosted analysis front end, `dreamchecker --json`, `ANALYZE_MODEL_MEMO=0`, `fluffstation.dme` with `SPACEMAN_DMM`)
 
 The machine was at 100 % CPU from other lanes during every run (below-normal priority); single runs, so read them as upper bounds.
 
@@ -1004,7 +1004,7 @@ The machine was at 100 % CPU from other lanes during every run (below-normal pri
 | `#define SECONDS` edit | every file declined | 0.013 s | 14.7 s (6862 subtrees adopted now) | declaration parsing 4.5, expansion 1.5, the delta compare (now skipped) |
 | cold (new daemon) | plan 22-192 s under load (8.5k serial reads) | prefetch 0.74 s | 24 s | declaration parsing 13 s, tree 4.9 s, expansion 2.5 s, plan 2.3 s |
 
-Equivalence: hosted (incremental) against a cold front end built in the same daemon (`DQ_ANALYZE_HOSTED_FRONTEND=0`) at every
+Equivalence: hosted (incremental) against a cold front end built in the same daemon (`ANALYZE_HOSTED_FRONTEND=0`) at every
 step of base, body edit, line shift, new var, new proc, revert: `analyze dreamchecker --json` and `analyze check --raw --no-cache`
 byte-identical (lean_unified.md, workstream 4). dm-tree 312, dm-preprocess 165 and dmbc 1135 unit tests pass. Compile: a one-shot `--no-daemon --no-cache` production compile with this branch's compiler is byte-identical (same `.dmb` sha256, `dmb-equiv` EQUIVALENT) to one with a compiler built from the master it is based on (9645e6f2c7).
 
@@ -1065,7 +1065,7 @@ Measured (hosted analysis front end; the machine stayed busy with other lanes, s
 Targets: no-op met; body edit within 5-25 % of 200 ms on the quietest runs and far above it under load (every phase scales with
 the load); new var/proc and cold not met (below).
 
-Published compiler finding: `E:/dq-cache/dmb-bin/dmbc.exe` (the root of the bin dir) is a stale 2026-10-17 binary left from the
+Published compiler finding: `E:/fluff-cache/dmb-bin/dmbc.exe` (the root of the bin dir) is a stale 2026-10-17 binary left from the
 layout before versioned publication; builds resolve `dmb-bin/v/<current>/dmbc.exe`, whose output is byte-identical to a
 compiler built from master (`73b28f1b...` both). The difference reported in round 1 came from invoking that stale root binary
 directly; no wrong output.
@@ -1092,7 +1092,7 @@ What is left, and why:
 ### Round 3 (lane `compiler/body-edit-floor`, 2026-11-27)
 
 Goal: the hosted analysis front end of a one-line body edit (and a line-shifting edit) well under 200 ms, work proportional to the
-edit. The trace (`DQ_FRONTEND_TRACE=1`) confirmed the round 2 breakdown on master: declaration parsing 0.13-0.17 s of a 0.3-0.4 s
+edit. The trace (`FRONTEND_TRACE=1`) confirmed the round 2 breakdown on master: declaration parsing 0.13-0.17 s of a 0.3-0.4 s
 front end on the loaded machine (grammar scan 0.044 s, chunk keys 0.049 s, per-chunk lookups 0.084 s summed over workers, symbol
 catalog 0.011 s), the joined text copy 0.028 s, the plan patch 0.017-0.036 s.
 
@@ -1128,8 +1128,8 @@ What landed:
   through edits (declarations, symbols, starts, AST paths, terminations; carried chunks and reused terminations must occur), the
   known catalog delta against the full update.
 
-Measured (hosted analysis front end, `analyze dreamchecker --json --parse-only` with `DQ_ANALYZE_PARSE=dmbc`,
-`DQ_ANALYZE_MODEL_MEMO=0`; `tools/dmb/scripts/frontend_edit_pair.sh` asks a master daemon (e5a2c2b85f) and a daemon of this branch in turn after every
+Measured (hosted analysis front end, `analyze dreamchecker --json --parse-only` with `ANALYZE_PARSE=dmbc`,
+`ANALYZE_MODEL_MEMO=0`; `tools/dmb/scripts/frontend_edit_pair.sh` asks a master daemon (e5a2c2b85f) and a daemon of this branch in turn after every
 edit, so both see the same edits under the same load; the machine stayed at 60-100 % CPU from other lanes, 12 requests each):
 
 | Edit | master: quietest / median | this round: quietest / median | phases alone (no watcher, no delta), this round |
@@ -1156,7 +1156,7 @@ watcher timing test this lane does not touch, failed once in four isolated runs 
 `DMB_FRONTEND_VERIFY=1` on every incremental request, analysis and compile: the plan equals the full plan, the reusing expansion the
 full expansion, every carried chunk's key and contribution its bytes (12,156 analysis, 10,498 compile), every reused origin the full
 lookup (374,618 / 346,510), every reused body the full indexing (118,027 / 105,149), every reused termination the lexed one
-(117,963 / 105,077); no mismatch. Hosted against cold in the same daemon (`DQ_ANALYZE_HOSTED_FRONTEND=0`), `analyze dreamchecker
+(117,963 / 105,077); no mismatch. Hosted against cold in the same daemon (`ANALYZE_HOSTED_FRONTEND=0`), `analyze dreamchecker
 --json` and `analyze check --raw --no-cache` byte-identical at base, body edit, line shift, new var, new proc and revert. Memory
 pressure from other lanes interfered three times and each step was repeated: the base cold run was refused by the daemon (3.4 GB
 free) and ran in the client, the first body-edit request found its session released under pressure (a cold build), so the body edit
@@ -1185,7 +1185,7 @@ table order already differed).
   (`SemanticTree::shuffle_member_slots`: arena, `previous` links, owner rosters, selectors, declaration targets, order array),
   before anything derived from slots is built, and says so on stderr (`dm-tree: member slots shuffled (seed N, M members)`).
   `dmbc slot-shuffle-check [dme] [seed]` builds the analysis front end cold both ways in one process and compares, line by line,
-  the object tree dq-analyze's model is built from (every type serialized, plus the conversion diagnostics) and DreamChecker's
+  the object tree analyze-core's model is built from (every type serialized, plus the conversion diagnostics) and DreamChecker's
   native input (types, vars, proc values, body indexes, body statements); a compile with the variable set must give the same
   `.dmb`. The dm-tree test `shuffled_slots_keep_every_declaration_order_view` checks the tree's own views (members, owner rosters,
   selectors, targets, inventory answers) by declaration position.
@@ -1339,7 +1339,7 @@ restored base, the declaration identity (`retained_output.rs` admit, `QueryDb::p
 
 ## Wall-time breakdown of a one-shot edit (2026-11-29, lane `compiler/one-shot-default-off`)
 
-Release build 38bc0bfe94, `dmbc compile deepquarry.dme --no-daemon --progress --workers 8 --trace <one fixed path>`, 8 rayon
+Release build 38bc0bfe94, `dmbc compile fluffstation.dme --no-daemon --progress --workers 8 --trace <one fixed path>`, 8 rayon
 threads, Below Normal, `.measure-lock` held, CPU load 31-79% before each sample (another session's builds), 3 samples each,
 interleaved. "Patched body edit" is `DMB_ONE_SHOT_PATCH_BASE=1` with a stored base of the same program text; "whole compile" is
 the default plain host on a declaration edit (new program text, warm disk cache). Seconds of main-thread wall from the trace
@@ -1527,7 +1527,7 @@ exit, `cache_maintenance::finish_process`, 0.3-0.4 s when the build wrote record
 ## Stage breakdown of a hot daemon body edit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 
 Release build of master be08b5b3fa plus the teardown change above (`target/meas-77bc608586-0051`, the after-reply hang fixed),
-a private daemon (`DMB_DAEMON_NAMESPACE`), `dmbc compile deepquarry.dme --progress --workers 8`, 8 rayon threads, Below Normal,
+a private daemon (`DMB_DAEMON_NAMESPACE`), `dmbc compile fluffstation.dme --progress --workers 8`, 8 rayon threads, Below Normal,
 `.measure-lock` held, CPU load 10-80% before each sample, rv-cli builds running (5-11 processes). The daemon starts from the stored
 base (a patch, 18-31 s), one warm-up body edit, then five body edits of one line (`return N` in `code/content/admin/topic.dm`),
 each a `patch session=hit`. Stages come from the request's `DMB_TIMINGS_DETAIL=1` marks (each stage runs from the previous mark
@@ -1887,7 +1887,7 @@ concurrent request for another worktree would corrupt or contend on, all inside 
 - the resident procedure memo and its request lease (publishing a lease evicts what the request did not claim);
 - the filesystem watcher marks and `watched_sources`, the deferred cache batch (`LazyDisk`: one flush per cache root), the
   root's published pair store and output files (`<root>/<variant>.dmb`, copied back to the worktree), the session records;
-- outside the daemon: the root's links and copied root-level files, and `DQ_SLOTS_DM_COMPILE=1` machine-wide.
+- outside the daemon: the root's links and copied root-level files, and `SLOTS_DM_COMPILE=1` machine-wide.
 The analyzer model is per worktree (`tools/analyze` runs in the checkout), not per root.
 
 **Candidates.**
@@ -1930,7 +1930,7 @@ per-view eviction order and budget. 4, only if 3 says so: the view split of (b).
 
 **Slice 1: a root per concurrent compile, the slot raised.** Not a root per worktree: a pool of roots per root key, one per
 machine-wide `dm_compile` slot (`tools/build/lib/compile_root.ts`). A native compile takes a `dm_compile` slot first, and slot N is
-root N (`<key>` for 1, `<key>-rN` beyond, link suffix last: `deepquarry-l1`, `deepquarry-r2-l1`), so `DQ_SLOTS_DM_COMPILE` compiles run
+root N (`<key>` for 1, `<key>-rN` beyond, link suffix last: `fluffstation-l1`, `fluffstation-r2-l1`), so `SLOTS_DM_COMPILE` compiles run
 at once, each in its own root and hence its own daemon session (the daemon already ran sessions of different roots concurrently).
 Each root still takes its own `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so an older
 lane never shares a root with a newer one, and holding `dm_compile` while waiting for it cannot deadlock (an old caller holds no
@@ -1982,16 +1982,16 @@ nested `.dme`: root 1's first build restores and patches root 0's stored base, e
 patches its own live base), `soft_memory::adaptive_tests::running_builds_reserve_what_they_have_not_grown_yet`,
 `variant_spill::tests::keys_separate_manifests_defines_and_policies_not_directories`; `compile_root.test.ts`: two worktrees take two
 roots at once, each a view of its own worktree, a third waits until one frees, the marker lives beside the root. `cargo test -p dmbc`:
-1170 pass; `bun test lib/compile_root.test.ts lib/machine_slots.test.ts`: 26 pass; `dq_machine_slots.sh selftest`: ok.
+1170 pass; `bun test lib/compile_root.test.ts lib/machine_slots.test.ts`: 26 pass; `machine_slots.sh selftest`: ok.
 
-**Proof on the real project** (production `deepquarry.dme`, release build, private daemon namespace and roots): pool-c1 compiled whole
+**Proof on the real project** (production `fluffstation.dme`, release build, private daemon namespace and roots): pool-c1 compiled whole
 in root 1; then pool-c2 in root 1 and, at the same time, pool-c1 with a body edit in root 2 (its first visit, a new session): root 2
 restored root 1's stored base ("restored the stored patch base of this program text"), patched 1 body, 32.3 s (the whole compile was
 73.7 s), and its `.dmb` and `.rsc` are byte-identical to a fresh `--no-daemon --no-cache` compile of the same tree (`dmb-equiv --all`
 EQUIVALENT). Before the shallowest-manifest fix the same run declined on the restored base ("goodies_lefthand.dmi roster"), compiled
 whole, and was byte-identical too: the outputs carry no root path.
 
-**Measured** (2026-11-30, release `6643ebc8b6`, production `deepquarry.dme` with `-DCBT` through `tools/build/e2e_compile.ts`, three
+**Measured** (2026-11-30, release `6643ebc8b6`, production `fluffstation.dme` with `-DCBT` through `tools/build/e2e_compile.ts`, three
 worktrees pool-2, pool-c1, pool-c2 on one commit, a fresh private daemon, warm disk cache, 4 workers per compile, one sample per row;
 the machine was shared with the user's desktop session and another lane, CPU load 50% before the run, so read the ratios). An edit
 is a one-line body change in each worktree, a whole compile an added type in each. "Serial" is today's behaviour: one root, the
@@ -2020,7 +2020,7 @@ third concurrent compile adds nothing: at 4 workers per compile the daemon's 8 w
 compile queues for a slot instead and the batch is as fast or faster (80.4 vs 92 s edits, 106.8 vs 119.9 s whole). Memory stayed in
 bounds in every row (peak 10.0 GB, free at least 16 GB against the 12 GB reserve), and the daemon runs below normal priority as before.
 
-**Default: `DQ_SLOTS_DM_COMPILE=2`** (was 1; `tools/dq_machine_slots.sh`, `tools/build/lib/machine_slots.ts`, AGENTS.md,
+**Default: `SLOTS_DM_COMPILE=2`** (was 1; `tools/machine_slots.sh`, `tools/build/lib/machine_slots.ts`, AGENTS.md,
 `doc/rewrite/agent_workflow.md` section 10). Two because the second compile is where the measured throughput is, a third is queued by
 the daemon's worker cap anyway and costs another 1.5-2.4 GB at peak on the user's desktop. Raising it pays only together with more
 daemon workers or fewer per compile, which this lane did not change.
@@ -2032,7 +2032,7 @@ cost must fall below the budget.
 
 ## CPU of a one-shot whole compile, stage by stage (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 
-Release build `67ad016867` (master `b41fd0aa3a` plus the attribution below). The run is `dmbc compile deepquarry.dme
+Release build `67ad016867` (master `b41fd0aa3a` plus the attribution below). The run is `dmbc compile fluffstation.dme
 --no-daemon --progress --workers 8`, a declaration edit (one added proc, so new program text and a whole compile) through the
 default one-shot host (patch-capable since 2026-11-29), with a warm disk cache, 8 rayon threads and `.measure-lock` held.
 The machine was saturated: CPU load 63-99% before each sample, with 4-11 rv-cli processes running, so CPU is the figure to
@@ -2155,7 +2155,7 @@ builds and stores as before). Two tests whose subject is a whole compile now edi
 (`a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored`,
 `a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`). `cargo test -p dmbc -p dm-tree`: 1167 + 329 pass.
 
-Measured, production tree (`deepquarry.dme`, release, one-shot `--no-daemon --workers 8`, private `DMB_CACHE_DIR`, one output
+Measured, production tree (`fluffstation.dme`, release, one-shot `--no-daemon --workers 8`, private `DMB_CACHE_DIR`, one output
 directory as a worktree has, one sample each on a shared machine): lane A cold whole compile 47.1 s (stores tree 102 MB and
 base 135.8 MB); lane B = one appended global proc. Before (inherited HEAD `b2ec6981f2` build, same warm cache copy): whole
 compile, 80.9 s wall. After: 18.1 s wall: predecessor tree restored in 0.56 s (441,924 meanings decoded), splice dirty=1 in
@@ -2166,7 +2166,7 @@ lane B's own base and tree, so the next new process of lane B restores lane A's 
 ## The directive plan from disk (2026-11-30, lane `compiler/one-shot-stored-plan`; step 3 of "Plan: the front end of a new process from disk")
 
 **Where a one-shot body edit's wall goes (before this change).** Release build of master `28cc06028c`, `dmbc compile
-deepquarry.dme --no-daemon --progress --workers 8`, `DMB_TIMINGS_DETAIL=1`, numeric body edits in `code/content/admin/topic.dm`,
+fluffstation.dme --no-daemon --progress --workers 8`, `DMB_TIMINGS_DETAIL=1`, numeric body edits in `code/content/admin/topic.dm`,
 the user's machine loaded (CPU 34-93%). One sample (11.8 s in the request, 13.3 s process wall; the other two 13.9 and 14.8 s):
 
 | Stage | s | sized by | lane |
@@ -2257,12 +2257,12 @@ declaration state on disk keyed by chunk content and the macro reads (item 3 of 
 The complaint: a hot daemon body edit is about 4.6 s, yet most builds people wait for take 20-100 s. Classified from the records,
 then reproduced by hand.
 
-**Where the records are.** `E:/dq-cache/dmb-daemon/compile-stats.jsonl` (every daemon compile since 2026-10-25; no rotation yet),
+**Where the records are.** `E:/fluff-cache/dmb-daemon/compile-stats.jsonl` (every daemon compile since 2026-10-25; no rotation yet),
 `lifecycle.log` (+ `.1`, the last three days only: it rotates at 1 MiB), the per-namespace `stderr.log` crash traces, and the
-post-push check logs `E:/dq-cache/health/log-*.log`. Lane focused-run logs are deleted when the pool slot is released. What the
+post-push check logs `E:/fluff-cache/health/log-*.log`. Lane focused-run logs are deleted when the pool slot is released. What the
 records lacked: which process served a compile (the shared daemon, a private experiment daemon, a development build), how old that
-process was, the admission wait, the stage seconds, and above all **one-shot compiles at all**: `dq_focused_test.sh` and
-`dq_post_push_check.sh` export `DQ_NATIVE_NO_DAEMON=1` (user order, 2026-10-28), so every focused-run and post-push compile runs
+process was, the admission wait, the stage seconds, and above all **one-shot compiles at all**: `focused_test.sh` and
+`post_push_check.sh` export `NATIVE_NO_DAEMON=1` (user order, 2026-10-28), so every focused-run and post-push compile runs
 in its own process and was never recorded. The 4.6 s figure never applies to them.
 
 **Daemon compiles, 2026-11-16 to 11-30** (`compile-stats.jsonl`, unit-test and probe projects excluded): 601 compiles, 22,616 s;
@@ -2293,15 +2293,15 @@ executable): the lowering, expansion and map memos (`memo_policy`), the stored p
 directive plan and tree. 55 master landings in the two weeks changed the compiler sources (34 on 11-29 alone); 51 of them touched
 pipeline code, so a narrower identity (docs, tests, daemon plumbing excluded) would have kept the image for 4. The prewarm on
 publish (`tools/build/lib/dmbc_prewarm.ts`) stages the new compiler as a candidate and compiles once with it before moving
-`current`, but `planPrewarm` skipped any caller with `DQ_NATIVE_NO_DAEMON=1` or `DMB_DAEMON_AUTOSTART=0` ("a prewarm would be one
+`current`, but `planPrewarm` skipped any caller with `NATIVE_NO_DAEMON=1` or `DMB_DAEMON_AUTOSTART=0` ("a prewarm would be one
 whole cold compile thrown away"), and focused runs, which build and publish most compilers in their tool-prep step, set both:
-all 537 post-push logs say `dmbc prewarm skipped: DQ_NATIVE_NO_DAEMON=1`, and no prewarm log exists in `E:/dq-cache/dmb-prewarm`
+all 537 post-push logs say `dmbc prewarm skipped: NATIVE_NO_DAEMON=1`, and no prewarm log exists in `E:/fluff-cache/dmb-prewarm`
 (3-day retention). Its variant choice read only daemon records, which never held the test variant focused runs compile (the
 `DEBUG` define is in `memo_policy`, so the production variant's lowering memos do not serve it). A one-shot compile is not thrown
 away: its disk state is exactly what every later one-shot reuses.
 
 **Reproduced by hand** (2026-11-30, master `0b2deb7c54`, the published compiler `0b80003bc06c44d0` minutes after it became
-`current`; a focused run's compile: one-shot, `deepquarry.test.dme` with the test defines, 4 workers, in the worktree; the machine was
+`current`; a focused run's compile: one-shot, `fluffstation.test.dme` with the test defines, 4 workers, in the worktree; the machine was
 saturated by other lanes (CPU 100%, two cargo builds and a 3.6-core Python job), so read the ratios, one sample each):
 
 | Compile | Path | Compiler total (s) | Lowering memo |
@@ -2322,7 +2322,7 @@ publish in the publisher's tool-prep step instead of once per lane. Hot-daemon t
   `stages` (the `native stages:` seconds). The summary line names them (` origin=one-shot pid=... image=... age=...s served=N`) and
   `dmbc --daemon-stats` groups compiles by origin with the count of first compiles of their process. Old records still load.
   `compile_root.ts` logs the time a compile queued for its slots.
-- Prewarm serves daemon-less callers: under `DQ_NATIVE_NO_DAEMON=1` it runs (the child build inherits the switch, so the warm-up is
+- Prewarm serves daemon-less callers: under `NATIVE_NO_DAEMON=1` it runs (the child build inherits the switch, so the warm-up is
   a one-shot compile that leaves the image-keyed disk state and no daemon); `DMB_DAEMON_AUTOSTART=0` still skips a daemon prewarm.
   The variant is the last recent compile served by a published compiler (records of private daemons and development builds are
   passed over), and a daemon-less caller with no recent record warms the test variant it is about to compile. The publishing lane
@@ -2347,7 +2347,7 @@ prewarm, the test variant by default, a recent record decides; private and devel
 
 ## The test server keeps its compile state between restarts (lane `perf/test-server-warm-compile`, 2026-12-02)
 
-**Symptom.** Every test-server restart (`tools/dq_test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `deepquarry.dme`)
+**Symptom.** Every test-server restart (`tools/fixture_test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `fluffstation.dme`)
 compiled whole: 76-795 s in `compile-stats.jsonl` on 2026-12-02, each `session=miss(evicted:idle)` or `miss(no-session)` with
 `incremental output declined: no retained output`, although each restart changed a handful of files (the 15:57 one: 9 files, three
 added procs on `/obj/item/storage` and some body edits).
@@ -2362,9 +2362,9 @@ added procs on `/obj/item/storage` and some body edits).
 2. *Two bases stored in one second tie.* `variant_spill::of_variant` sorted by `written_unix` (seconds) then by key, so the newest of
    two bases written in the same second could be offered second and the older tree became the predecessor.
 3. *The root alternated and the warm session was released.* Compile roots were chosen by recency alone (`rootPreference`). Lanes'
-   focused runs compile one-shot (`DQ_NATIVE_NO_DAEMON=1`, no session) in the same root family, so a lane holding `deepquarry-l1`
-   sent the test server to `deepquarry-r2-l1`: a new session, and the daemon's memory budget released the test server's warm `l1`
-   session to admit it (`dmbd memory budget: released least recently used idle session ...deepquarry-l1`).
+   focused runs compile one-shot (`NATIVE_NO_DAEMON=1`, no session) in the same root family, so a lane holding `fluffstation-l1`
+   sent the test server to `fluffstation-r2-l1`: a new session, and the daemon's memory budget released the test server's warm `l1`
+   session to admit it (`dmbd memory budget: released least recently used idle session ...fluffstation-l1`).
 
 **Changes.**
 - `RetainedSemanticTree::store_entry` stages every new declaration set once, whichever path resolved it (`built`, `update`,
@@ -2394,7 +2394,7 @@ whole, then an added type; session 2 after it is dropped: an appended proc plus 
 equal to a fresh compile; before the change it compiled whole); `compile_root.test.ts` (a worktree goes back to its session root;
 one-shot compiles keep off other worktrees' session roots; the markers).
 
-**Proof on the real project** (production `deepquarry.dme` compiled in place in a lane worktree, private daemon namespaces,
+**Proof on the real project** (production `fluffstation.dme` compiled in place in a lane worktree, private daemon namespaces,
 `DMB_WORKERS=4`, idle priority, a loaded shared machine; this lane's compiler as a dev-fast build, the published `2c8abb63` as
 "before"). Edits in `code/content/interactions/menu.dm`; "eviction" is the memory budget releasing the session
 (`DMB_DAEMON_MEMORY_BUDGET_GB=2`, a second tiny project compiled in the same daemon: `session=miss(evicted:memory-budget)`), "restart" is

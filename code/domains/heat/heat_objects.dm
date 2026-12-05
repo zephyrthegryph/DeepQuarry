@@ -109,7 +109,7 @@
 /obj/heats_in_fire()
 	if(has_trait(src, TRAIT_UNDERFLOOR) || (resistance_flags & INDESTRUCTIBLE))
 		return FALSE
-	return dq_rules_for_type(type) ? TRUE : FALSE
+	return rules_for_type(type) ? TRUE : FALSE
 
 /// The tile stopped burning: uncouple what it heated.
 /obj/effect/hotspot/proc/cool_tile(turf/location)

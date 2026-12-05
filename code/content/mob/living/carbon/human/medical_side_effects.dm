@@ -31,8 +31,8 @@
 
 // MOB HELPERS
 // ===========
-/// Builds the medical effect registry: effect name => prototype. Read via GLOBAL_TABLE_GET(dq_medical_effect_registry).
-/proc/build_dq_medical_effect_registry()
+/// Builds the medical effect registry: effect name => prototype. Read via GLOBAL_TABLE_GET(medical_effect_registry).
+/proc/build_medical_effect_registry()
 	var/list/registry = list()
 	// Explicit catalog: adding an effect requires registering it here, making
 	// discovery deterministic and eliminating runtime subtype-tree reflection.
@@ -46,7 +46,7 @@
 		var/datum/medical_effect/prototype = new effect_type
 		registry[prototype.name] = prototype
 	return registry
-GLOBAL_TABLE(dq_medical_effect_registry, GLOBAL_PROC_REF(build_dq_medical_effect_registry))
+GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_registry))
 
 /// The medication side effects this human suffers (a fresh list): sparse links, each effect gone with its human.
 /mob/living/carbon/human/proc/side_effects()
@@ -59,7 +59,7 @@ GLOBAL_TABLE(dq_medical_effect_registry, GLOBAL_PROC_REF(build_dq_medical_effect
 			M.set_strength(max(M.strength, 10))
 			M.start = life_tick
 			return
-	var/list/registry = GLOBAL_TABLE_GET(dq_medical_effect_registry)
+	var/list/registry = GLOBAL_TABLE_GET(medical_effect_registry)
 	var/datum/medical_effect/prototype = registry[name]
 	if(!prototype)
 		return
@@ -69,13 +69,13 @@ GLOBAL_TABLE(dq_medical_effect_registry, GLOBAL_PROC_REF(build_dq_medical_effect
 	link_make(src, LK_SIDE_EFFECTS, new_effect)
 
 /// Reconcile once per Life cycle, and only when the reagent holder changed
-/// (BODY_DIRTY_CHEMS, consumed by dq_process_dirty_medical_conditions). The old architecture
+/// (BODY_DIRTY_CHEMS, consumed by process_dirty_medical_conditions). The old architecture
 /// allocated every medical-effect subtype for every human every 30 seconds.
 /mob/living/carbon/human/proc/reconcile_medical_side_effects()
 	for(var/datum/medical_effect/active in side_effects())
 		if(active.cure(src))
 			dissolved(active)
-	var/list/registry = GLOBAL_TABLE_GET(dq_medical_effect_registry)
+	var/list/registry = GLOBAL_TABLE_GET(medical_effect_registry)
 	for(var/effect_name in registry)
 		var/datum/medical_effect/prototype = registry[effect_name]
 		if(!prototype.manifest(src))

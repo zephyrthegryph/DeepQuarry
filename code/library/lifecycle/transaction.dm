@@ -5,7 +5,7 @@
 // they're container-specific. Links (phase 4) live in
 // code/datums/lifecycle/links.dm. Everything else is here.
 //
-// No nullspace parking (DQ Medical requirement): nothing here ever moves an
+// No nullspace parking (FluffStation Medical requirement): nothing here ever moves an
 // atom to nullspace "to finish later". Phase 3 runs while the holder still
 // has a loc, so TRANSFER and SPILL always have a live destination to reach.
 
@@ -13,14 +13,14 @@
 /// because the phase order encodes every ordering hazard the codebase used to
 /// rely on ad-hoc Destroy() comments for. Returns what phase 7's Destroy()
 /// (or, for a plain /datum with no override, the base no-op) returned.
-/// Test/debug tracing: while GLOB.dq_lifecycle_trace_depth > 0, every phase of
+/// Test/debug tracing: while GLOB.lifecycle_trace_depth > 0, every phase of
 /// every destroy transaction is logged, so a transaction that never returns
 /// (a sleep or a runaway loop in a phase) shows the last phase it finished. Each line
 /// also carries the datum's reference count, so a step that leaves a reference behind
 /// (one that something outside the DM walk holds) shows as the step where the count rises.
 /// Log entries are not traced: logging a line creates an entry, evicting an old one destroys it, and tracing that destroy logs again without end.
-GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
-#define DQ_LIFECYCLE_TRACE(D, what) if(GLOB.dq_lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
+GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
+#define LIFECYCLE_TRACE(D, what) if(GLOB.lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
 
 /proc/destroy_transaction(datum/D, force, datum/qdel_item/trash)
 	var/hint = QDEL_HINT_QUEUE
@@ -37,44 +37,44 @@ GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
 		// stayed "being destroyed" forever, and a second qdel() was refused.
 		// Report it, then finish what must happen for the object to be freed.
 		aborted = TRUE
-		dq_report_caught(e, "destroy transaction of [D?.type]")
+		report_caught_exception(e, "destroy transaction of [D?.type]")
 		if(D)
-			dq_lifecycle_finish_aborted(D, force)
+			lifecycle_finish_aborted(D, force)
 	GLOB.destroy_transaction_depth--
 	if(force)
 		GLOB.destroy_transaction_forced_depth--
 	if(D && hint != QDEL_HINT_LETMELIVE)
-		dq_lifecycle_release_slot(D)
+		lifecycle_release_slot(D)
 	if(D && ismovable(D) && hint != QDEL_HINT_LETMELIVE)
-		dq_lifecycle_release_loc(D, aborted)
+		lifecycle_release_loc(D, aborted)
 	return hint
 
 /// What an aborted destroy transaction still owes: declared refs scrubbed, the
 /// datum out of the live world and its registries, its engine state torn
 /// down (timers, hooks, tasks, behaviours: an atom's dematerialize() does this,
-/// any other datum needs dq_lifecycle_release_records()), handles released, and
+/// any other datum needs lifecycle_release_records()), handles released, and
 /// a movable's contents released by their slots' policies (spilled, kept or deleted as declared), and only what no slot accounts for deleted (as
 /// /atom/movable/Destroy() would have).
-/proc/dq_lifecycle_finish_aborted(datum/D, force = FALSE)
+/proc/lifecycle_finish_aborted(datum/D, force = FALSE)
 	// A fault before the contents phase never ran the slots' policies: run them now, or a crate with a runtime in its unbind would delete what it
 	// holds instead of spilling it.
 	if(ismovable(D) && D.destroy_phase < LIFECYCLE_PHASE_CONTENTS)
 		try
 			var/atom/movable/holder = D
-			holder.dq_lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
+			holder.lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
 			own_spill_phase(holder)
 		catch(var/exception/spill_error)
-			dq_report_caught(spill_error, "resolving the contents after the aborted destroy of [D.type]")
+			report_caught_exception(spill_error, "resolving the contents after the aborted destroy of [D.type]")
 	try
 		// A fault before phase 4 leaves ordinary owned fields intact, not re-set.
 		// Dispose them by their declared policies before the leftover-state scrub.
 		if(D.destroy_phase <= LIFECYCLE_PHASE_LINKS)
-			// The scheduler record is an owned value: let it go through the engine teardown first (as dq_lifecycle_clear_links() does), or
+			// The scheduler record is an owned value: let it go through the engine teardown first (as lifecycle_clear_links() does), or
 			// own_teardown() disposes of it unmarked and its timers and behaviours are never stopped.
 			if(D.sched_rec)
 				entity_teardown_rest(D)
 			own_teardown(D)
-		dq_lifecycle_scrub(D)
+		lifecycle_scrub(D)
 		// Leave the registries and the live world (phase 7 may never have run).
 		if(isatom(D))
 			var/atom/A = D
@@ -82,44 +82,44 @@ GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
 		else
 			D.leave_registries()
 	catch(var/exception/e)
-		dq_report_caught(e, "finishing the aborted destroy of [D.type]")
+		report_caught_exception(e, "finishing the aborted destroy of [D.type]")
 	// Mandatory runtime cleanup must still run if a child or registry hook faulted.
 	try
-		dq_lifecycle_release_records(D)
+		lifecycle_release_records(D)
 	catch(var/exception/runtime_error)
-		dq_report_caught(runtime_error, "tearing down runtime state after the aborted destroy of [D.type]")
+		report_caught_exception(runtime_error, "tearing down runtime state after the aborted destroy of [D.type]")
 	try
 		if(D.rx)
 			rx_teardown(D)
 	catch(var/exception/native_error)
-		dq_report_caught(native_error, "tearing down native state after the aborted destroy of [D.type]")
+		report_caught_exception(native_error, "tearing down native state after the aborted destroy of [D.type]")
 	try
 		if(ismovable(D))
 			var/atom/movable/AM = D
 			for(var/atom/movable/thing in contents_of(AM).Copy())
 				qdel(thing)
 	catch(var/exception/contents_error)
-		dq_report_caught(contents_error, "disposing contents after the aborted destroy of [D.type]")
+		report_caught_exception(contents_error, "disposing contents after the aborted destroy of [D.type]")
 
 /// A destroyed movable leaves its loc (/atom/movable/Destroy() ends with
 /// moveToNullspace()). One still somewhere had a Destroy() that skipped ..()
 /// or runtimed: it is moved out here, so it never lingers on a turf where
 /// nothing can delete it again.
-/proc/dq_lifecycle_release_loc(atom/movable/AM, aborted)
+/proc/lifecycle_release_loc(atom/movable/AM, aborted)
 	if(isnull(AM.loc))
 		return
 	if(!aborted)
-		dq_lifecycle_report("LIFECYCLE: [AM.type] still in [AM.loc.type] after Destroy() (an override skipped ..()?); moved to nullspace")
+		lifecycle_report("LIFECYCLE: [AM.type] still in [AM.loc.type] after Destroy() (an override skipped ..()?); moved to nullspace")
 	try
 		AM.moveToNullspace()
 	catch(var/exception/e)
-		dq_report_caught(e, "moving the destroyed [AM.type] to nullspace")
+		report_caught_exception(e, "moving the destroyed [AM.type] to nullspace")
 	if(AM.loc)
 		AM.loc = null // ALLOW(containment): last-resort nullspace after moveToNullspace() threw
 
 /// The destroy transaction's steps, in order: the one declared sequence (DESTROY_STEP_* in
 /// code/defines/engine/lifecycle.dm). destroy_transaction_phases() runs exactly this list; a step's
-/// place in it is the only thing that decides when it runs (dq_destroy_sequence_tests.dm checks
+/// place in it is the only thing that decides when it runs (destroy_sequence_tests.dm checks
 /// the invariants: phases never go backwards except the effects' second half, and the contents
 /// release check sits right after the contents steps, before links dispose of the ledger).
 GLOBAL_LIST_INIT(destroy_step_sequence, list(
@@ -153,7 +153,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// Runs GLOB.destroy_step_sequence on D. Each step sets D.destroy_phase to its phase (never
 /// lowering it) before it runs and is timed onto that phase.
 /proc/destroy_transaction_phases(datum/D, force, datum/qdel_item/trash)
-	DQ_LIFECYCLE_TRACE(D, "begin")
+	LIFECYCLE_TRACE(D, "begin")
 	// Indexed by LIFECYCLE_PHASE_* id, so it must have a slot per phase
 	// (an empty lazy list made every phase write an out-of-bounds runtime).
 	if(length(trash.phase_ms) < LIFECYCLE_PHASE_COUNT)
@@ -182,19 +182,19 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 					notice_late_subject_deleting(D) // notices queued past the depth cap for D reach its observers now, while D is still whole
 				ending_begin(D) // on_ending() hooks, lives_while() scopes, the ended notice with its cause (code/engine/lifeforms/lifetimes.dm)
 			if(DESTROY_STEP_LEAVE_REGISTRIES)
-				dq_lifecycle_leave_registries(D)
+				lifecycle_leave_registries(D)
 				continue // untimed, as before
 			if(DESTROY_STEP_MIND)
-				// A no-op until a body plan declares a TRANSFER(mind) slot_def (DQ Medical, O2).
+				// A no-op until a body plan declares a TRANSFER(mind) slot_def (FluffStation Medical, O2).
 				if(!ismovable(D))
 					continue
-				dq_lifecycle_resolve_minds(D)
+				lifecycle_resolve_minds(D)
 			if(DESTROY_STEP_UNBIND)
 				D.lifecycle_unbind()
 				lifecycle_decls_unbind(D) // DECLARE_BIND releases (declarations.dm)
 			if(DESTROY_STEP_DEMATERIALIZE)
 				D.lifecycle_dematerialize()
-				DQ_LIFECYCLE_TRACE(D, "lifecycle_dematerialize() returned")
+				LIFECYCLE_TRACE(D, "lifecycle_dematerialize() returned")
 				// An owned entity leaves its owner's var (ownership.md sec 1.5: no owner keeps a dying child).
 				if(D.own_holder_ref)
 					own_release_from_owner(D)
@@ -203,7 +203,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				if(!ismovable(D))
 					continue
 				var/atom/movable/resolving = D
-				resolving.dq_lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
+				resolving.lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
 			if(DESTROY_STEP_CONTENTS_SPILL)
 				if(!ismovable(D))
 					continue
@@ -212,7 +212,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				if(!ismovable(D))
 					continue
 				var/atom/movable/checking = D
-				checking.dq_lifecycle_check_released()
+				checking.lifecycle_check_released()
 			if(DESTROY_STEP_LINKS)
 				// Owned values disposed of by policy, relation edges and REF views cleared on
 				// both ends (doc/rewrite/ownership.md, code/datums/ownership/).
@@ -221,20 +221,20 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				if(D.sched_rec)
 					entity_behaviours_on_destroy(D) // each attached behaviour's on_entity_destroy(E)
 				if(ismovable(D))
-					dq_lifecycle_leave_own_slot(D) // slot-exit hooks see live back-refs
-				dq_lifecycle_clear_links(D)
+					lifecycle_leave_own_slot(D) // slot-exit hooks see live back-refs
+				lifecycle_clear_links(D)
 			if(DESTROY_STEP_TEARDOWN)
 				// Client screens, walk() loops, then the
 				// engine teardown: timers, hooks, tasks, deadlines, grants and
 				// behaviours (entity_teardown_rest()) and handles. /datum/Destroy() (phase 7) only
 				// clears the tag, closes tgui windows and does reference-tracking bookkeeping.
-				dq_lifecycle_teardown(D)
+				lifecycle_teardown(D)
 			if(DESTROY_STEP_EFFECTS)
 				// Declared destroy_effects data (L3). Under a batch (batch.dm) effects are merged
 				// per turf and neighbour updates run once at the end.
 				effects = D.destroy_effects()
 				effects?.apply_per_atom(D)
-				if(effects && !dq_batch_effects(D, effects))
+				if(effects && !batch_effects(D, effects))
 					effects_turf = effects.apply(D)
 			if(DESTROY_STEP_DESTROY)
 				// The core Destroy() chain (the type's on_destroy() already ran in the links
@@ -254,19 +254,19 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 			if(DESTROY_STEP_SCRUB)
 				// Null outbound declared owned/pair vars to break reference cycles, then hand D
 				// to GC. Nothing is parked in nullspace.
-				dq_lifecycle_scrub(D)
+				lifecycle_scrub(D)
 			if(DESTROY_STEP_POSTCONDITION)
 				// leak_check.dm: nothing D still holds may be a deleted object that holds D back.
-				if(GLOB.dq_lifecycle_leak_check && hint != QDEL_HINT_LETMELIVE)
-					dq_lifecycle_postcondition(D)
+				if(GLOB.lifecycle_leak_check && hint != QDEL_HINT_LETMELIVE)
+					lifecycle_postcondition(D)
 				continue // untimed, as before
-		dq_lifecycle_time(trash, phase, tick)
-		DQ_LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
+		lifecycle_time(trash, phase, tick)
+		LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
 
-	DQ_LIFECYCLE_TRACE(D, "end")
+	LIFECYCLE_TRACE(D, "end")
 	return hint
 
-#undef DQ_LIFECYCLE_TRACE
+#undef LIFECYCLE_TRACE
 
 /// Phase 4, after on_destroy() and before the links clear: the dying movable
 /// leaves its holder's ledger slot now, so its on_unslotted() hooks (a body
@@ -274,7 +274,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// partners. It keeps its loc until Destroy() (phase 7) moves it out; that
 /// move's note_exit() then finds no entry. The ledger never re-adopts it:
 /// sync() skips things being deleted.
-/proc/dq_lifecycle_leave_own_slot(atom/movable/AM)
+/proc/lifecycle_leave_own_slot(atom/movable/AM)
 	var/atom/holder = AM.loc
 	var/datum/ledger/L = holder?.containment_ledger()
 	if(!L?.entries[slot_known(AM)])
@@ -285,7 +285,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// Accumulates the milliseconds since `start_tick` onto phase `id`. Cheap:
 /// one TICK_USAGE_TO_MS and one list write, mirroring how destroy_time
 /// itself is already measured in qdel().
-/proc/dq_lifecycle_time(datum/qdel_item/trash, id, start_tick)
+/proc/lifecycle_time(datum/qdel_item/trash, id, start_tick)
 	trash.phase_ms[id] += TICK_USAGE_TO_MS(start_tick)
 	#ifdef BENCHMARK_DEEP_PROFILE
 	benchmark_qdel_phase(id, TICK_USAGE_TO_MS(start_tick))
@@ -324,32 +324,32 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 
 /// Phase 2, for every datum, before a movable is released from its holder: the
 /// hook for a type's own indexes that are not definition registries (registries are
-/// left by dq_lifecycle_leave_registries() / an atom's dematerialize()). No
+/// left by lifecycle_leave_registries() / an atom's dematerialize()). No
 /// type overrides it today; the default does nothing. Must not sleep.
 // ---- Phase 5: teardown ----
 
 /// Releases HUD/screen objects from any client they're shown to, stops walk()
 /// loops, and tears down the datum's engine state.
-/proc/dq_lifecycle_teardown(datum/D)
+/proc/lifecycle_teardown(datum/D)
 	if(isatom(D))
 		var/atom/AT = D
-		AT.dq_lifecycle_release_screen()
+		AT.lifecycle_release_screen()
 		// A walk_towards()/walk() loop keeps an internal BYOND reference.
 		if(ismovable(AT))
 			walk(AT, 0)
-	dq_lifecycle_release_records(D)
+	lifecycle_release_records(D)
 
 /// Removes `src` from any client's `screen` list it is shown on. Default: a
 /// plain atom shows on nobody's screen. /obj/screen overrides this to leave
 /// whichever hud/mob it was added to.
-/atom/proc/dq_lifecycle_release_screen()
+/atom/proc/lifecycle_release_screen()
 	return
 
 /// The engine teardown (phase 5, and an aborted transaction): every OM
 /// timer, deadline, hook, task, grant and behaviour `D` has
 /// (entity_teardown_rest(), code/engine/entity.dm). The slot goes later, once Destroy() and the scrub are done
-/// (dq_lifecycle_release_slot()). Safe to call twice: both halves check their own state.
-/proc/dq_lifecycle_release_records(datum/D)
+/// (lifecycle_release_slot()). Safe to call twice: both halves check their own state.
+/proc/lifecycle_release_records(datum/D)
 	// engine (code/engine/entity.dm): contributions and grants this
 	// datum holds anywhere, its own store, behaviours (on_stop), deadlines, tasks.
 	if(D.sched_rec)
@@ -361,7 +361,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// The last thing a destroy transaction does to `D`: the engine's tables and queues let it go while its slot is still valid (engine_forget(): a table
 /// keyed by slot_of(D) cleans itself up there), then the slot is released, so every handle to D stops resolving and the slot table lets go of D. It runs after
 /// Destroy() and the scrub because those still leave registries and drop indexes keyed by D's slot. Nothing may name D again afterwards (slot_make() reports it).
-/proc/dq_lifecycle_release_slot(datum/D)
+/proc/lifecycle_release_slot(datum/D)
 	engine_forget(D)
 	if(D.handle_slot)
 		slot_release(D)
@@ -381,7 +381,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// Phase 8: an owned var re-set during teardown is deleted and reported (own_scrub(), never a
 /// silent null); REF views still set are unlinked. D is not parked anywhere, it is simply
 /// handed to the GC from here.
-/proc/dq_lifecycle_scrub(datum/D)
+/proc/lifecycle_scrub(datum/D)
 	own_scrub(D)
 
 /datum/controller/lifecycle_registry_immortal()

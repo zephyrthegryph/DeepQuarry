@@ -1,4 +1,4 @@
-# Generated from gifts.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from gifts.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 32
 height = 32
 cols = 8
@@ -95,13 +95,13 @@ dirs = 1
 frames = 1
 
 [[state]]
-name = "chomp_present"
+name = "fluff_present"
 dirs = 1
 frames = 2
 delays = [2.5]
 
 [[state]]
-name = "chomp_present_chaos"
+name = "fluff_present_chaos"
 dirs = 1
 frames = 16
 delays = [1]

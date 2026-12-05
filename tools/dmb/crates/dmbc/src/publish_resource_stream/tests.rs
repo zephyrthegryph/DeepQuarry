@@ -153,7 +153,7 @@ fn resource_only_admission_ignores_unrelated_pair_and_rejects_archive_tamper() {
         .root
         .join("pairs")
         .join(format!("{:032x}", pair.id))
-        .join("deepquarry.dmb");
+        .join("fluffstation.dmb");
     // A previous executable is not part of resource-only authority.
     eviction::unlink_immutable(&old_dmb).unwrap();
     let pin = store.verify_resource_pinned(identity, true).unwrap();

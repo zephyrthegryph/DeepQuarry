@@ -93,10 +93,10 @@ settle `boot release:` lists the held atoms that owe a first draw by type. A dra
 
 ## 7. Tests
 
-`code/tests/unit_tests/dq_draw_on_change.dm` and `dq_look_cache.dm`: a change is filed and drawn by the drain and is current after it; nothing is stale
+`code/tests/unit_tests/draw_on_change.dm` and `look_cache.dm`: a change is filed and drawn by the drain and is current after it; nothing is stale
 after a budgeted drain over many chunks; a walking client causes no draw work; a change near the eye is drawn before a far change; the order is rings
 around the eyes; a deleted atom leaves its bucket; an atom with another output runs in the refresh queue and is not drawn twice; the boot hold marks
-nothing and draws once; boot leaves nothing undrawn; a cache hit builds no look; the cache serves what a fresh draw makes. `dq_look_cache_draw_cost`
+nothing and draws once; boot leaves nothing undrawn; a cache hit builds no look; the cache serves what a fresh draw makes. `look_cache_draw_cost`
 logs the draw cost by type with the cache off and on.
 
 ## 8. What went

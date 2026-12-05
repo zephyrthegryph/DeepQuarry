@@ -1,9 +1,9 @@
 /turf
 	// thermal_conductivity and heat_capacity are already declared on
-	// CHOMP's /turf (code/game/turfs/turf.dm:30-31) with values 0.05 and 1.
-	// LINDA wanted heat_capacity = INFINITY (opt-in heating); CHOMP defaults
+	// FLUFF's /turf (code/game/turfs/turf.dm:30-31) with values 0.05 and 1.
+	// LINDA wanted heat_capacity = INFINITY (opt-in heating); FLUFF defaults
 	// matter (most turfs are heat-able). Don't redeclare — runtime will use
-	// CHOMP's value (1) for all turfs, which means turfs CAN be heated by gas.
+	// FLUFF's value (1) for all turfs, which means turfs CAN be heated by gas.
 	// This is closer to /tg/'s opt-OUT behavior anyway.
 
 	/**

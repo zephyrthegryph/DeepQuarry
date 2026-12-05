@@ -15,4 +15,4 @@ flag_only_override	code/tests/unit_tests/x.dm	1
 set_broken	code/modules/a/.dot.dm	1
 set_broken	code/modules/a/a.dm	1
 set_broken	code/modules/a/a.dm	3
-set_broken	modular_chomp/m.dm	1
+set_broken	modular_fluff/m.dm	1

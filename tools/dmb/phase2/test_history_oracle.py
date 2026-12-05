@@ -34,7 +34,7 @@ class HistoryPolicy(unittest.TestCase):
 
     def test_single_owned_source_replaces_tracked_roster_preserving_seed(self):
         # Windows cache-only workspace, no worktree or external mutation.
-        cache = Path("E:/dq-cache")
+        cache = Path("E:/fluff-cache")
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="history-policy-", dir=cache) as owned:
             root = Path(owned)
@@ -44,12 +44,12 @@ class HistoryPolicy(unittest.TestCase):
             archive = root / "snapshot.zip"
             with zipfile.ZipFile(archive, "w") as z:
                 z.writestr("code/old.dm", b"old")
-                z.writestr("deepquarry.dme", b"manifest")
+                z.writestr("fluffstation.dme", b"manifest")
             first = synchronize(archive, tree, {}, 100)
             self.assertTrue(roster_matches(tree, first))
             with zipfile.ZipFile(archive, "w") as z:
                 z.writestr("code/new.dm", b"new")
-                z.writestr("deepquarry.dme", b"new manifest")
+                z.writestr("fluffstation.dme", b"new manifest")
             second = synchronize(archive, tree, first, 100)
             self.assertFalse((tree / "code/old.dm").exists())
             self.assertEqual(seed.read_bytes(), b"fixed seed")

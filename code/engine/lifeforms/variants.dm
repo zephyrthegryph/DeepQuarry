@@ -3,7 +3,7 @@
 //	CAPABILITIES(/obj/item/clothing/accessory/gaiter)
 //		variants(nameof(variant), PROC_REF(variant_table))
 //	/obj/item/clothing/accessory/gaiter/proc/variant_table()
-//		return GLOB.dq_variants_accessory_gaiter
+//		return GLOB.variants_accessory_gaiter
 //
 // A family of subtypes that differed only in data is one type plus a table: key -> list(var = value, ...). The instance's `var` (a map edit, a
 // loadout's choice, a spawn list's key) names its row, and at preinit, before any init code reads the instance, each var the row gives a value is

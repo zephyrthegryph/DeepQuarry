@@ -1,4 +1,4 @@
-// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_chomp_atmos.py.
+// LINDA atmospherics rewrite (commit 6fdac16ef1). gas_mixture var accesses (e.g. mix.total_moles) converted to proc calls (mix.total_moles()) for the LINDA engine API. Bulk rewrite by tools/verdigris/linda_rewrite_fluff_atmos.py.
 // Bracketed at file-header rather than per-hunk because the
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
@@ -346,8 +346,8 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	if(!WS.can_cloak)
 		return
-	dq_set_cloaked(WS, !dq_get_cloaked(WS))
-	if(dq_get_cloaked(WS))
+	set_cloaked(WS, !get_cloaked(WS))
+	if(get_cloaked(WS))
 		to_chat(user, span_danger("Ship stealth systems have been activated. The station will not be warned of our arrival."), type = MESSAGE_TYPE_INFO)
 	else
 		to_chat(user, span_danger("Ship stealth systems have been deactivated. The station will be warned of our arrival."), type = MESSAGE_TYPE_INFO)

@@ -47,7 +47,7 @@
 	// ---- L2 lifecycle: leave the live world (state.md section 6). ----
 	// The only L2 line in this proc; the containment ledger (C1) owns the rest.
 	// dematerialize() must run before drop_heat_body(): it drops this
-	// atom's rule bindings (dq_rules_on_dematerialize()), which cancel their
+	// atom's rule bindings (rules_on_dematerialize()), which cancel their
 	// live heat watches against the still-valid body handle. Releasing the
 	// body first frees/recycles its slot in Rust while those watches are
 	// still registered on it, so the later cancel either no-ops against a
@@ -263,7 +263,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 			f_name = "some "
 		else
 			f_name = "a "
-		if(dq_get_blood_color(src) != SYNTH_BLOOD_COLOUR)
+		if(get_blood_color(src) != SYNTH_BLOOD_COLOUR)
 			f_name += "[span_danger("blood-stained")] [name][infix]!"
 		else
 			f_name += "oil-stained [name][infix]."
@@ -274,13 +274,13 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 		var/mob/living/silicon/robot/R = user
 		if(R.module?.modules)
 			for(var/obj/item/gripper/G in R.module.modules)
-				if(!dq_constraint_refusal(G, CONSTRAINT_HOLD, src, R))
+				if(!constraint_refusal(G, CONSTRAINT_HOLD, src, R))
 					borg = span_boldnotice("\The [G]") + span_notice(" can hold this.")
 					break
 
 	var/list/output = list("[icon2html(src,user.client)] That's [f_name] [suffix] [borg]", get_examine_desc())
-	if(dq_damage_flavour_declared(type))
-		var/band = dq_damage_band_for(src)
+	if(damage_flavour_declared(type))
+		var/band = damage_band_for(src)
 		if(band)
 			output += damage_flavour_text(band)
 
@@ -400,15 +400,15 @@ SETTER(/atom, invisibility)
 	if(flags & NOBLOODY)
 		return 0
 
-	dq_set_was_bloodied(src, TRUE)
-	if(!dq_get_blood_color(src))
-		dq_set_blood_color(src, SYNTH_BLOOD_COLOUR)
+	set_was_bloodied(src, TRUE)
+	if(!get_blood_color(src))
+		set_blood_color(src, SYNTH_BLOOD_COLOUR)
 	if(istype(M))
 		if (!istype(M.dna, /datum/dna))
 			rel_set(M, nameof(M.dna), new /datum/dna(null))
 			M.dna.set_real_name(M.real_name)
 		M.check_dna()
-		dq_set_blood_color(src, M.species.get_blood_colour(M))
+		set_blood_color(src, M.species.get_blood_colour(M))
 	. = 1
 	return 1
 
@@ -770,9 +770,9 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 		remove_atom_colour(WASHABLE_COLOUR_PRIORITY)
 
 	forensic_data?.wash(clean_types)
-	dq_set_blood_color(src, null)
+	set_blood_color(src, null)
 	set_germs(0)
-	dq_set_fluorescent(src, 0)
+	set_fluorescent(src, 0)
 
 /// Its icon state (after() target for a state that reverts, like a flash of a sprite).
 /atom/proc/set_icon_state(new_state)
@@ -807,7 +807,7 @@ CAPABILITIES(/atom)
 	ref_many(nameof(light_sources))
 	owns_one(nameof(light), /datum/light_source)
 	owns_one(nameof(reagents), /datum/reagents)
-	links(LINK_END(/atom, LK_RX_NODE), LINK_END(/datum/dq_rx_node, LK_RX_NODE_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the rules engine's heat node of the atom, gone with it (rx_node_of())
+	links(LINK_END(/atom, LK_RX_NODE), LINK_END(/datum/rx_node, LK_RX_NODE_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the rules engine's heat node of the atom, gone with it (rx_node_of())
 	op("statpanel_item_click", topic("statpanel_item_click", arg("statpanel_item_click", schema_text(8), optional = TRUE), arg("statpanel_item_shiftclick", schema_text(8), optional = TRUE), arg("statpanel_item_ctrlclick", schema_text(8), optional = TRUE), arg("statpanel_item_altclick", schema_text(8), optional = TRUE)), then(PROC_REF(topic_statpanel_click)))
 	op("vv_explode", topic_in(VV_TOPIC, VV_HK_TRIGGER_EXPLOSION), then(PROC_REF(vv_topic_explosion)))
 	op("vv_empulse", topic_in(VV_TOPIC, VV_HK_TRIGGER_EMP), then(PROC_REF(vv_topic_emp)))

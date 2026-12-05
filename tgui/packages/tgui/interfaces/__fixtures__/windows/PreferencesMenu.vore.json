@@ -18,23 +18,23 @@
 		"west": null,
 		"bg": null
 	},
-	"dq_server_profile": {
+	"server_profile": {
 		"pre_backend_ms": 0,
 		"preview_render_ms": 0
 	},
-	"dq_cache_key": "fixture",
-	"dq_active_category": "vore",
-	"dq_category_index": [
+	"catalog_cache_key": "fixture",
+	"open_category": "vore",
+	"category_index": [
 		"identity",
 		"appearance",
 		"vore",
 		"game"
 	],
-	"dq_structure_version": 1,
-	"dq_category_patch": {},
-	"dq_values": {},
-	"dq_color_links": {},
-	"dq_editor_data": {
+	"structure_version": 1,
+	"category_patch": {},
+	"current_values": {},
+	"color_links": {},
+	"editor_data": {
 		"birthday": null,
 		"body_markings": null,
 		"ear_secondary": null,
@@ -127,13 +127,13 @@
 			}
 		}
 	},
-	"dq_editor_versions": {
+	"editor_versions": {
 		"vore_prefs": 1
 	},
-	"dq_editor_static_patch": null,
-	"dq_catalog_build_ms": 0,
-	"dq_text_markers": {},
-	"dq_categories": [
+	"editor_static_patch": null,
+	"catalog_build_ms": 0,
+	"text_markers": {},
+	"pref_categories": [
 		{
 			"category": "vore",
 			"groups": [

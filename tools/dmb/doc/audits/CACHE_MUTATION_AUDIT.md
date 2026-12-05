@@ -61,7 +61,7 @@ owners, effectful cache invalidations, and ambiguous local tables. Both observed
 World.time/Src ownership defects disappeared after the ownership correction.
 No procedure in this category was skipped for a different opcode layout. The
 artifact is `D:/opendream-diagnostic/cache-owner-verified-audit.ndjson`, comparing
-`deepquarry-verified.dmb` with the matched native static reference. Independent
+`fluffstation-verified.dmb` with the matched native static reference. Independent
 constant initializer signatures matched for 5,702 procedures.
 
 The bounded mixed-layout extension also admits equal numeric PushInt/PushVal
@@ -115,7 +115,7 @@ unproved at that boundary. An unknown local/index store cannot replace the
 Src/World frame binding, while an explicit Src write still invalidates it.
 The three auditor tests include these positive and negative boundaries.
 
-The latest complete game pair (`deepquarry-complete.dmb` and matched native
+The latest complete game pair (`fluffstation-complete.dmb` and matched native
 reference) yields 29,445 equal full references and 2,874 equal method receivers,
 retaining 2,375 unresolved accesses and the same eleven store-order candidates.
 Of 24,600 cache-only/mixed-same-count pairs, 14,817 have unsupported layouts.
@@ -348,7 +348,7 @@ The next emitted game audit reduced unresolved accesses from 802 to 734. It
 considered 26,776 pairs, with 39,178 known equal references, 4,738 equal method
 receivers, 16,148 unsupported layouts and the same 11 bounded initializer
 reorder candidates. These counts describe the pre-switch-fix snapshot
-`deepquarry-latest-core.dmb` against the fresh native reference.
+`fluffstation-latest-core.dmb` against the fresh native reference.
 
 A paired counterexample then established that clearing frontend owner knowledge
 at every branch entry was unsafe. After an opaque method replaces OWNER.child,
@@ -450,7 +450,7 @@ probability branches have paired native coverage. All eighteen callers currently
 
 ## Classified next-core audit and bounded body proofs
 
-The classified `deepquarry-next-core.dmb` snapshot (503-test production gate)
+The classified `fluffstation-next-core.dmb` snapshot (503-test production gate)
 was compared with the fresh native reference. With typed table-dispatch snapshots,
 known immediate-getter safe-guard fallthrough and adjacent constant-string index
 setup, the read-only auditor considers 26,838 pairs and skips 16,206 unsupported

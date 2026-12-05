@@ -24,7 +24,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 	var/mob/living/host = user
 
 	data["db_version"] = "0.3"
-	data["db_repo"] = "chompstation"
+	data["db_repo"] = "fluffstation"
 	data["mob_name"] = host.read_preference(/datum/preference/name/real_name)
 	data["bellies"] = list()
 	data["soulcatcher"] = null

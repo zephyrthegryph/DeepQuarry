@@ -694,14 +694,14 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 		return
 	set_status_flags(status_flags | LEAPING)
 	set_flying(src, 1) //So we can thunk into things
-	dq_set_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
+	set_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
 	act_message(src, A, null, MSG_OTHERS(span_danger("%U% charges at %T%!")))
 	throw_at(A, 7, 2)
 	playsound(src, charge_sound, 75, 1)
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
 	set_flying(src, 0)
-	dq_set_hovering(src, 0)
+	set_hovering(src, 0)
 
 	var/mob/living/target = null
 	if(explicit)	//Allows specific targetting

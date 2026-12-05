@@ -176,7 +176,7 @@ function EmbeddedWindow(props: Props) {
 }
 
 /**
- * Runs `measure` in the window's own layout, not the narrow one (styles/dq/narrow.scss): the narrow layout is for a window squeezed
+ * Runs `measure` in the window's own layout, not the narrow one (styles/kit/narrow.scss): the narrow layout is for a window squeezed
  * below what the measures here give.
  */
 function inWideLayout<T>(measure: () => T): T {
@@ -287,7 +287,7 @@ function NativeWindow(props: Props) {
   const { config, suspended, debug } = useBackend();
   const [revealedGeometry, setRevealedGeometry] = useState(false);
   // The width the window opened at for its content (its fitted width, else its declared one). Narrower than that, the
-  // player has squeezed it: the page takes the narrow layout (styles/dq/narrow.scss, :root.tgui-narrow).
+  // player has squeezed it: the page takes the narrow layout (styles/kit/narrow.scss, :root.tgui-narrow).
   const intrinsicWidth = useRef<number | undefined>(undefined);
   useEffect(() => {
     const update = () => {

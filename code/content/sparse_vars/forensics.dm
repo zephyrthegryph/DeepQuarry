@@ -10,7 +10,7 @@
 // the atom's delta. blood_color has per-type defaults (synth/various species
 // blood colors) in a type-default GLOB; the var is the per-instance override.
 
-GLOBAL_LIST_INIT(dq_blood_color_by_type, list(
+GLOBAL_LIST_INIT(blood_color_by_type, list(
 	// Default for /atom is null. The robolimb file's per-subtype overrides
 	// (robolimbs_*.dm) populate this list at world-init via the registration
 	// hook below. Add explicit defaults here only for non-instance-overrideable
@@ -23,37 +23,37 @@ GLOBAL_LIST_INIT(dq_blood_color_by_type, list(
 	var/forensic_blood_color
 	var/forensic_fluorescent
 
-/// Tracked: a drawn thing that shows its blood (a clothing item's stain) redraws when these change; the dq_set_* helpers below are the writers.
+/// Tracked: a drawn thing that shows its blood (a clothing item's stain) redraws when these change; the set_* helpers below are the writers.
 
 // ---- Helpers (global procs to avoid /atom proc-table bloat) ----
 
-/proc/dq_get_was_bloodied(atom/a)
+/proc/get_was_bloodied(atom/a)
 	return a.forensic_was_bloodied
 
-/proc/dq_set_was_bloodied(atom/a, v)
+/proc/set_was_bloodied(atom/a, v)
 	a.set_forensic_was_bloodied(v)
 
-GLOBAL_LIST_EMPTY(_dq_blood_color_resolved)
+GLOBAL_LIST_EMPTY(_blood_color_resolved)
 
-/proc/dq_get_blood_color(atom/a)
+/proc/get_blood_color(atom/a)
 	READS_FROM(a)
 	if(a.forensic_blood_color != null)
 		return a.forensic_blood_color
-	return _dq_resolve_typed_default(a.type, GLOB.dq_blood_color_by_type, GLOB._dq_blood_color_resolved, null)
+	return _resolve_typed_default(a.type, GLOB.blood_color_by_type, GLOB._blood_color_resolved, null)
 
-/proc/dq_set_blood_color(atom/a, color)
+/proc/set_blood_color(atom/a, color)
 	a.set_forensic_blood_color(color)
 
-/proc/dq_get_forensic_data(atom/a)
+/proc/get_forensic_data(atom/a)
 	return a.forensic_data
 
-/proc/dq_set_forensic_data(atom/a, datum/forensics_crime/fd)
+/proc/set_forensic_data(atom/a, datum/forensics_crime/fd)
 	rel_set(a, nameof(/atom::forensic_data), fd)
 
-/proc/dq_get_fluorescent(atom/a)
+/proc/get_fluorescent(atom/a)
 	return a.forensic_fluorescent
 
-/proc/dq_set_fluorescent(atom/a, v)
+/proc/set_fluorescent(atom/a, v)
 	a.set_forensic_fluorescent(v)
 
 CAPABILITIES_PART(/atom, forensics)

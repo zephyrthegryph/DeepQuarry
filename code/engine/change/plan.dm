@@ -2,7 +2,7 @@
 //
 // `analyze gen plans` writes, per type that declares a draw(), what that draw reads (GLOB.generated_plans) and the interned keys
 // (CGK_<var>, GLOB.generated_key_names). A type with no row of its own uses its nearest ancestor's. Step 2 only builds and answers the plan;
-// state_changed() still dispatches through today's tables, and dq_change_plan_parity proves the plan answers what they answer for every type.
+// state_changed() still dispatches through today's tables, and change_plan_parity proves the plan answers what they answer for every type.
 // Step 3 moves the dispatch onto the plan and deletes the tables.
 
 /// Writes to a type the generator marked unresolved (D5: such a type keeps marking every output). The plan_fallback count.

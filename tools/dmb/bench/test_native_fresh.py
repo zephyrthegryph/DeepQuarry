@@ -17,7 +17,7 @@ class FreshAdmission(unittest.TestCase):
             fresh.semantic_arguments({"arguments": ["--output-store", "unowned"]}, "pinned")
 
     def test_post_compile_source_recheck_allows_only_preserved_exact_telemetry(self):
-        with tempfile.TemporaryDirectory(prefix="native-fresh-source-", dir="E:/dq-cache") as temp:
+        with tempfile.TemporaryDirectory(prefix="native-fresh-source-", dir="E:/fluff-cache") as temp:
             root = Path(temp)
             project = root / "project"
             project.mkdir()
@@ -40,7 +40,7 @@ class FreshAdmission(unittest.TestCase):
                 fresh.confirm_source(project, snapshot, sha)
 
     def test_generated_empty_lock_exception_is_exact_and_never_removed(self):
-        with tempfile.TemporaryDirectory(prefix="native-fresh-lock-", dir="E:/dq-cache") as temp:
+        with tempfile.TemporaryDirectory(prefix="native-fresh-lock-", dir="E:/fluff-cache") as temp:
             root = Path(temp)
             source = root / "probe.dme"
             source.write_bytes(b"source")
@@ -65,7 +65,7 @@ class FreshAdmission(unittest.TestCase):
                 fresh.require_absent_lock(root, Path("probe.dme"), {"files": {**snapshot["files"], ".dmbc/build.lock": sha(lock)}})
 
     def test_pair_admission_requires_actual_matching_artifacts_and_generation(self):
-        with tempfile.TemporaryDirectory(prefix="native-fresh-fixture-", dir="E:/dq-cache") as temp:
+        with tempfile.TemporaryDirectory(prefix="native-fresh-fixture-", dir="E:/fluff-cache") as temp:
             root = Path(temp)
             slots = root / "slots"
             slot = slots / "one"
@@ -76,7 +76,7 @@ class FreshAdmission(unittest.TestCase):
                       "store": str(root / "store"), "pair_id": "1" * 32,
                       "dmb_hash": "2" * 32, "rsc_hash": "3" * 32, "dmb_bytes": 3, "rsc_bytes": 4}
             acquired = {**result, "kind": "acquired_pair", "slot": str(slot),
-                        "dmb": str(slot / "deepquarry.dmb"), "rsc": str(slot / "deepquarry.rsc")}
+                        "dmb": str(slot / "fluffstation.dmb"), "rsc": str(slot / "fluffstation.rsc")}
             (slot / "slot-complete").write_text(result["pair_id"])
             for ext, data in (("dmb", b"dmb"), ("rsc", b"data")):
                 Path(acquired[ext]).write_bytes(data)

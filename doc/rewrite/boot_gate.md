@@ -22,15 +22,15 @@ are not counted; a problem worth fixing is logged with `WARNING()`.
 - `tests.log`: `::error title=Boot gate::Boot was not clean: N runtime(s) and M warning(s) before the first test`,
   then the first warnings.
 - `data/logs/<run>/boot_report.json`: the counts and the first 20 warnings.
-- The build (`dm-test`, so `tools/dq_focused_test.sh`): a `BOOT GATE:` error line after the log tails, the first
+- The build (`dm-test`, so `tools/focused_test.sh`): a `BOOT GATE:` error line after the log tails, the first
   warnings and the start of `runtime-errors.log`.
 - The run's verdict: `FinishTestRun()` adds the reason, so `clean_run.lk` is not written.
 
 ## Checking boot alone
 
 ```sh
-bash tools/dq_focused_test.sh --boot              # the test map; runs only dq_boot_gate
-bash tools/dq_focused_test.sh --boot --full-map   # Southern Cross
+bash tools/focused_test.sh --boot              # the test map; runs only boot_gate
+bash tools/focused_test.sh --boot --full-map   # Southern Cross
 ```
 
 ## Fixing a trip

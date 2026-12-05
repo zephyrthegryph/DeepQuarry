@@ -23,8 +23,8 @@ import variant_census as vc  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 REGISTRY = os.path.join(ROOT, "code", "content", "variants", "variant_tables.dm")
-REG_LINE = re.compile(r'^\t(/[\w/]+) = "(dq_variants_\w+)",')
-TABLE_START = re.compile(r"^GLOBAL_LIST_INIT\((dq_variants_\w+), *list\(")
+REG_LINE = re.compile(r'^\t(/[\w/]+) = "(variants_\w+)",')
+TABLE_START = re.compile(r"^GLOBAL_LIST_INIT\((variants_\w+), *list\(")
 ROW = re.compile(r'^\t"([^"]+)" = list\(')
 REF = re.compile(r'\bVARIANT\(\s*(/[\w/]+)\s*\)')
 
@@ -107,7 +107,7 @@ def main():
     texts = {}
     for full in files:
         texts[full] = open(full, encoding="utf-8", errors="replace").read()
-    rows = load_tables([f for f in files if "dq_variants_" in texts[f]])
+    rows = load_tables([f for f in files if "variants_" in texts[f]])
     for p, name in sorted(parents.items()):
         if name not in rows:
             problems.append("%s: the registry names table %s, which no file defines" % (p, name))

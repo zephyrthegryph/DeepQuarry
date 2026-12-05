@@ -3,7 +3,7 @@
 2026-11-07. Every character preference, game setting and player verb, where it is read, its class and the action taken.
 Classes: **DEAD** (nothing reads it, or its feature is gone), **DUPLICATE** (a second setting or verb for one thing), **NICHE** (rarely useful; proposed for a default or an Advanced group, not changed: the user decides), **KEEP**.
 
-Saved values: retired keys are listed in `GLOB.retired_player_pref_keys` and `GLOB.retired_character_pref_keys` (`code/content/client/preferences_savefile.dm`) and dropped on load; `equip_preview_mob` is first migrated into `preview_loadout`/`preview_job`. Tests: `dq_retired_character_keys_migrate`, `dq_retired_player_keys_drop`.
+Saved values: retired keys are listed in `GLOB.retired_player_pref_keys` and `GLOB.retired_character_pref_keys` (`code/content/client/preferences_savefile.dm`) and dropped on load; `equip_preview_mob` is first migrated into `preview_loadout`/`preview_job`. Tests: `retired_character_keys_migrate`, `retired_player_keys_drop`.
 
 ## Summary
 
@@ -323,7 +323,7 @@ NICHE items are listed in the tables with a proposed action; none were changed.
 
 ## Player verbs (171)
 
-Admin verbs live in the admin verb browser and are out of scope. Panel is the verb panel category; a hidden verb is run by name from a keybind, the Menu page or a UI button (the keybind test `dq_keybinding_commands_resolve` walks them).
+Admin verbs live in the admin verb browser and are out of scope. Panel is the verb panel category; a hidden verb is run by name from a keybind, the Menu page or a UI button (the keybind test `keybinding_commands_resolve` walks them).
 
 | Verb | Name | Panel | Declared | Class | Action |
 |---|---|---|---|---|---|
@@ -331,7 +331,7 @@ Admin verbs live in the admin verb browser and are out of scope. Panel is the ve
 | `/client/verb/character_setup` | Character Setup | no | `code/content/client/client_procs.dm:916` | KEEP | keep |
 | `/client/verb/game_options` | Game Options | no | `code/content/client/client_procs.dm:924` | KEEP | keep |
 | `/client/verb/show_active_playtime` | Active Playtime | no | `code/content/client/client_procs.dm:952` | KEEP | keep |
-| `/client/verb/ooc_input` | .dq-ooc-input | no | `code/content/client/chat_column.dm` | KEEP | keep |
+| `/client/verb/ooc_input` | .ooc-input | no | `code/content/client/chat_column.dm` | KEEP | keep |
 | `/client/verb/toggle_floating_chat` | toggle-floating-chat | VERB_CAT_OOC_CLIENT_SETTINGS | `code/content/client/floating_chat.dm` (deleted) | DELETED | the floating chat window is gone (window_system.md section 12) |
 | `/client/verb/dock_chat` | dock-chat | VERB_CAT_OOC_CLIENT_SETTINGS | `code/content/client/floating_chat.dm` (deleted) | DELETED | the floating chat window is gone (window_system.md section 12) |
 | `/client/verb/reset_chat_window` | reset-chat-window | VERB_CAT_OOC_CLIENT_SETTINGS | `code/content/client/floating_chat.dm` (deleted) | DELETED | the floating chat window is gone (window_system.md section 12) |
@@ -339,7 +339,7 @@ Admin verbs live in the admin verb browser and are out of scope. Panel is the ve
 | `/client/verb/spinright` | Spin View CW | no | `code/content/client/movement.dm:11` | KEEP | keep |
 | `/client/verb/toggle_fullscreen` | toggle-fullscreen | VERB_CAT_OOC_CLIENT_SETTINGS | `code/content/client/preferences/types/game/fullscreen.dm:41` | DUPLICATE | hidden; Menu and the Borderless fullscreen setting |
 | `/mob/verb/skincmd` | - | no | `code/content/client/skincmd.dm:10` | KEEP | keep |
-| `/client/verb/tab_noop` | .dq-tab-noop | no | `code/content/client/tab_noop.dm:12` | KEEP | keep |
+| `/client/verb/tab_noop` | .tab-noop | no | `code/content/client/tab_noop.dm:12` | KEEP | keep |
 | `/client/verb/show_character_directory` | Character Directory | no | `code/content/client/verbs/character_directory.dm:3` | KEEP | keep |
 | `/client/verb/ooc` | OOC | VERB_CAT_OOC_CHAT | `code/content/client/verbs/ooc.dm:2` | KEEP | keep |
 | `/client/verb/looc` | LOOC | VERB_CAT_OOC_CHAT | `code/content/client/verbs/ooc.dm:82` | KEEP | keep |
@@ -665,7 +665,7 @@ A per-sound toggle that was off in an old save sets its volume channel to 0 (`GL
 | `sensorpref` | Game, Input |
 | `resleeve_lock`, `auto_backup_implant` | Game, Persistence |
 
-Cut and still cut: `antag_faction`, `antag_vis`, `exploit_record`, `uplinklocation`, `bday_announce`, `name_is_always_random`, `custom_link`, `communicator_visibility`, `ttone` (and the starting-kit editor). The preview toggles, the hair gradient and the opacities were restored earlier (Looks tab). Tests: `dq_restored_character_settings_present`, `dq_restored_character_settings_round_trip`, `dq_directory_tags_seed_the_mind`, `dq_flicker_prefs_seed_the_panel`, `dq_live_prefs/restored_settings_reach_the_mob`.
+Cut and still cut: `antag_faction`, `antag_vis`, `exploit_record`, `uplinklocation`, `bday_announce`, `name_is_always_random`, `custom_link`, `communicator_visibility`, `ttone` (and the starting-kit editor). The preview toggles, the hair gradient and the opacities were restored earlier (Looks tab). Tests: `restored_character_settings_present`, `restored_character_settings_round_trip`, `directory_tags_seed_the_mind`, `flicker_prefs_seed_the_panel`, `live_prefs/restored_settings_reach_the_mob`.
 
 The gender and sexuality directory tags were set per round on the mind only (set from the Character Directory) while they were cut; they are saved again and seed the mind. The shadekin flicker settings were set per round from the shadekin panel while they were cut; the saved value now seeds the panel. The starting-kit editor stays deleted.
 

@@ -18,7 +18,7 @@ param(
     [Parameter(Mandatory = $true)][int]$DaemonProcessId,
     [string]$ProjectRoot = (Resolve-Path "$PSScriptRoot/../../..").Path,
     [string]$BenchmarkRoot = '',
-    [string]$ProjectFile = 'deepquarry.dme',
+    [string]$ProjectFile = 'fluffstation.dme',
     [string[]]$Defines = @('-DCBT', '-DCIBUILDING', '-DCITESTING'),
     [ValidateCount(2, 2)][int[]]$BodyReturnValues = @(2, 3),
     [switch]$ReuseMirrors,

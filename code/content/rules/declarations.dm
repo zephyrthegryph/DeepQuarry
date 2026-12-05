@@ -1,5 +1,5 @@
 // Declared rules (rules.md §4 examples). Each names the types it applies to;
-// every generated threshold test (dq_rule_thresholds) covers them.
+// every generated threshold test (rule_thresholds) covers them.
 
 // ---- Heat (H3): ignition, melting, overheating, cooking, cook-off ----
 // Every rule below watches the object's heat node: the object subscribes when
@@ -15,7 +15,7 @@
 	// The generic rule-test fixture is a bare property target, not a real
 	// flammable item; it carries its own test_only rules instead.
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	excludes = list(/obj/item/dq_rule_test)
+	excludes = list(/obj/item/fixture_rule_test)
 #endif
 	test_types = list(/obj/item/paper)
 	effect_kind = RULE_EFFECT_BEHAVIOUR
@@ -35,7 +35,7 @@
 	name = "melting point"
 	applies_to = list(/obj/item)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	excludes = list(/obj/item/dq_rule_test)
+	excludes = list(/obj/item/fixture_rule_test)
 #endif
 	test_types = list(/obj/item/reagent_containers/glass/cooler_bottle)
 	effect_kind = RULE_EFFECT_BEHAVIOUR
@@ -44,7 +44,7 @@
 /obj/item/proc/rule_melt(datum/rule/rule)
 	if(resistance_flags & (INDESTRUCTIBLE|LAVA_PROOF|FIRE_PROOF))
 		return
-	dq_rule_apply_transform(src, list(RULE_SWAP_TYPE(/obj/effect/decal/cleanable/molten_item)))
+	rule_apply_transform(src, list(RULE_SWAP_TYPE(/obj/effect/decal/cleanable/molten_item)))
 
 /// A structure, machine or effect above its heat limit (its materials'
 /// melting point, or a per-type limit) takes a thermal damage stream until

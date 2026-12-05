@@ -353,7 +353,7 @@ def render(rooted, leaves, fam):
     try:
         import check_variants as cv
         parents = cv.load_registry()
-        tables = cv.load_tables([f for f in cv.dm_files() if "dq_variants_" in open(f, encoding="utf-8", errors="replace").read()])
+        tables = cv.load_tables([f for f in cv.dm_files() if "variants_" in open(f, encoding="utf-8", errors="replace").read()])
     except ImportError:
         parents, tables = {}, {}
     w("## Converted")

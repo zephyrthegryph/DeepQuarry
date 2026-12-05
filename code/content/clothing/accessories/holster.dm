@@ -18,7 +18,7 @@ MSG_DEF_SELF(holster/not_holsterable, "it isn't made for a holster")
 	if(holstered && istype(user))
 		to_chat(user, span_warning("There is already \a [holstered] holstered here!"))
 		return
-	if(dq_constraint_refusal(src, CONSTRAINT_HOLD, I, user))
+	if(constraint_refusal(src, CONSTRAINT_HOLD, I, user))
 		to_chat(user, span_warning("[I] won't fit in [src]!"))
 		return
 

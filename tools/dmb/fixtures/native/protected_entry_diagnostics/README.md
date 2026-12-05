@@ -9,7 +9,7 @@ compiler children, 30-second child and 90-second overall watchdogs, owned 4GiB J
 explicit compiler/template pins, source hash checks, unconditional reaping, E-only
 outputs. It never starts DreamDaemon. Use `--backend both` with `--native`,
 `--native-sha256`, `--template`, `--template-sha256`, `--dm`, `--dm-sha256`, and a
-fresh `--output-root E:/dq-cache/dmb-protected-entry-diagnostics`.
+fresh `--output-root E:/fluff-cache/dmb-protected-entry-diagnostics`.
 `--backend byond-only` needs only the pinned DM pair.
 
 Receipts preserve exact exits and diagnostics, acceptance comparison, rejection

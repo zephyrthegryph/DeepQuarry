@@ -99,7 +99,7 @@ CAPABILITIES(/turf/simulated/wall)
 	set_radioactive(wall_radioactivity() ? TRUE : FALSE)
 
 /turf/simulated/wall/proc/wall_radioactivity()
-	return dq_material_radioactivity(material) + (reinf_material ? dq_material_radioactivity(reinf_material) / 2 : 0) + (girder_material ? dq_material_radioactivity(girder_material) / 2 : 0)
+	return material_radioactivity(material) + (reinf_material ? material_radioactivity(reinf_material) / 2 : 0) + (girder_material ? material_radioactivity(girder_material) / 2 : 0)
 
 /turf/simulated/wall/examine_icon()
 	return icon(icon=initial(icon), icon_state=initial(icon_state))
@@ -182,7 +182,7 @@ CAPABILITIES(/turf/simulated/wall)
 /turf/simulated/wall/examine(mob/user)
 	. = ..()
 
-	var/band = dq_damage_band_for(src)
+	var/band = damage_band_for(src)
 	if(band)
 		. += damage_flavour_text(band)
 
@@ -392,7 +392,7 @@ CAPABILITIES(/turf/simulated/wall)
 			return OP_OK
 	return OP_DECLINE
 
-// === merged from RCD_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from RCD_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 /obj/item/rcd
@@ -857,7 +857,7 @@ CAPABILITIES(/turf/simulated/wall)
 	t1 += "<p><a href='byond://?src=[REF(src)];close=1'>Close</a></p>\n"
 
 	// structured TGUI AdminReport; byond:// links forwarded to host.
-	dq_admin_report_html(user, "Access Control", t1, src)
+	admin_report_html(user, "Access Control", t1, src)
 
 
 /obj/item/rcd/topic_usable(datum/act/op/A)

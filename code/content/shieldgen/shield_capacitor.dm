@@ -159,7 +159,7 @@ MSG_DEF_SELF(shield_capacitor/unsecured, "The capacitor needs to be firmly secur
 		..()
 
 
-// === merged from shield_capacitor_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from shield_capacitor_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /obj/machinery/shield_capacitor
 	icon = 'icons/obj/machines/shielding.dmi'
 

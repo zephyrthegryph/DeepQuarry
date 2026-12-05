@@ -611,7 +611,7 @@ def main():
     parser.add_argument("--scenarios", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--results", type=Path, default=Path(__file__).with_name("results.jsonl"))
-    parser.add_argument("--cache", type=Path, default=Path(os.environ.get("DMB_CACHE_DIR", "E:/dq-cache/dmb/bench")))
+    parser.add_argument("--cache", type=Path, default=Path(os.environ.get("DMB_CACHE_DIR", "E:/fluff-cache/dmb/bench")))
     parser.add_argument("--watchdog", type=int, default=600)
     parser.add_argument("--min-free-bytes", type=int, default=25 * 1024**3)
     parser.add_argument("--worker-counts", type=int, nargs="+", default=[8])

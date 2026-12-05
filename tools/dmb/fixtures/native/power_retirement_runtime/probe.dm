@@ -19,24 +19,24 @@ var/global/retirement_completed = 0
         count++
         switch(kind)
             if(POWER_EV_BIND)
-                world.log << "DQ_RETIRE bind [label]"
+                world.log << "PROBE_RETIRE bind [label]"
             if(POWER_EV_RETIRED)
                 retirement_branches++
-                world.log << "DQ_RETIRE lookup [label] [at]"
+                world.log << "PROBE_RETIRE lookup [label] [at]"
                 var/datum/retirement_network/network = power_regions[events[at]]
                 if(network)
-                    world.log << "DQ_RETIRE network [label] [network.marker]"
+                    world.log << "PROBE_RETIRE network [label] [network.marker]"
                     power_regions -= events[at]
                 retirement_completed++
-    world.log << "DQ_RETIRE decoded [label] [count]"
+    world.log << "PROBE_RETIRE decoded [label] [count]"
 
 /proc/run_retirement_case(label, list/events, list/regions)
     retirement_branches = 0
     retirement_completed = 0
-    world.log << "DQ_RETIRE begin [label]"
+    world.log << "PROBE_RETIRE begin [label]"
     decode_retirements(events, regions, label)
     // Runtime errors terminate the called decoder; its caller still reports.
-    world.log << "DQ_RETIRE end [label] [retirement_branches] [retirement_completed]"
+    world.log << "PROBE_RETIRE end [label] [retirement_branches] [retirement_completed]"
 
 /world/New()
     ..()
@@ -45,5 +45,5 @@ var/global/retirement_completed = 0
     run_retirement_case("outer_bounds", list(POWER_EV_RETIRED, 1, 999), list(network))
     run_retirement_case("inner_bounds", list(POWER_EV_RETIRED, 1), list(network))
     run_retirement_case("mixed_packets", list(POWER_EV_BIND, 1, 0, POWER_EV_RETIRED, 1, 1), list(network))
-    world.log << "DQ_RETIRE finished"
+    world.log << "PROBE_RETIRE finished"
     shutdown()

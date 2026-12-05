@@ -129,7 +129,7 @@ CAPABILITIES(/obj/structure/closet)
 			loose += I
 		// The grid grows rows until what it starts with and what lies on its turf all have cells.
 		var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
-		dq_ledger(src) // what it starts with is adopted into the interior before the grid counts it
+		ledger_probe(src) // what it starts with is adopted into the interior before the grid counts it
 		var/short = G?.rows_short(src, loose)
 		if(length(GLOB.closet_fit_log) < 400 && (short || length(loose)))
 			// The sizing, kept for the refusal line and the locker test: what it took in and what grid it chose.

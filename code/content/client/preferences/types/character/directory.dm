@@ -1,4 +1,4 @@
-// DQ-migrated: character-directory + per-character flag prefs.
+// migrated: character-directory + per-character flag prefs.
 //
 // Previously these were monolithic vars on /datum/preferences with their
 // load/save/sanitize handled by /datum/category_item/player_setup_item/general/

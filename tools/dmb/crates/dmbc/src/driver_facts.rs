@@ -489,7 +489,7 @@ fn prepare_source_abi_mode_on_executor(
     dm_profile::request_mark("abi.batch_inputs");
     let _replay_stage = dm_profile::stage("abi.batch.replay");
     // Whole-batch replay validates the union of every unit's reads in one
-    // sequential receipt (~3.2 s on DeepQuarry, hit or miss); the per-unit
+    // sequential receipt (~3.2 s on FluffStation, hit or miss); the per-unit
     // scheduler below admits the same retained rows in ~0.5 s. Opt in with
     // DMB_ABI_BATCH_REPLAY=1 (`AbiArtifacts::batch_replay`).
     if let (Some(store), Some(inputs)) = (artifacts.filter(|store| store.batch_replay), batch_inputs.as_ref()) {
@@ -810,7 +810,7 @@ fn prepare_source_abi_mode_on_executor(
         if let (Some(store), Some(inputs)) = (artifacts, batch_inputs) {
             // The recipe serves whole-batch replay, which is opt-in (`DMB_ABI_BATCH_REPLAY=1`); the
             // per-unit scheduler finds the same rows through the exact-key index. Building it costs
-            // 0.5-0.8 s per edit on DeepQuarry, so only a store that reads it builds it.
+            // 0.5-0.8 s per edit on FluffStation, so only a store that reads it builds it.
             if let Some(capture) = batch_capture.as_ref().filter(|_| store.batch_recipes) {
                 abi_artifacts::batch::remember(
                     store,

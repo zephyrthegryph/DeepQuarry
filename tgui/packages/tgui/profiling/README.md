@@ -27,6 +27,6 @@ from the hidden native template, and records the early geometry probe. A small i
 reserve is replenished as windows are acquired. Geometry is applied while hidden and
 read back from DreamSeeker before a separate reveal, guarded by a per-acquisition
 generation token. Interfaces
-that expose `dq_server_profile` (currently Preferences)
+that expose `server_profile` (currently Preferences)
 also report pre-backend, catalog-build, and preview-render costs. Other interfaces
 still begin at first backend receipt unless they add equivalent server phase data.

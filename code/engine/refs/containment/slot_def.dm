@@ -25,7 +25,7 @@
 	name = "contents"
 	/// The holder type this slot belongs to, or a list of holder types. The
 	/// registry groups every decl sharing an entry here into one holder's slot
-	/// list (dq_slot_defs_for()), replacing the old slot_def_types() override:
+	/// list (slot_defs_for()), replacing the old slot_def_types() override:
 	/// a holder's own key (slot_holder_key(), by default its type) is matched
 	/// against every declared holder type, most-derived match wins, same as a
 	/// proc override would.
@@ -77,7 +77,7 @@
 	/// contents must resolve in the destroy transaction's mind pre-order
 	/// pass, before anything else -- while the mob tree is still fully
 	/// registered and has a loc. Body plans declare this on the mind slot
-	/// (DQ Medical, O2). Nothing else may set it.
+	/// (FluffStation Medical, O2). Nothing else may set it.
 	var/is_mind_slot = FALSE
 
 	// ---- Propagation (containment.md Ãƒâ€šÃ‚Â§3.2, C2; paths.dm walks these) ----
@@ -92,7 +92,7 @@
 	var/radiation_transmission = 1
 	/// Share of each damage kind (DAMAGE_* order) that passes from a hit on the
 	/// holder to this slot's contents, before armour. Null: the exposure's
-	/// default (dq_path_default_damage()).
+	/// default (path_default_damage()).
 	var/list/damage_transmission
 	/// Whether living things in this slot take the heat and damage paths. Off:
 	/// mobs get heat from their environment (H2) and hits through their own
@@ -110,7 +110,7 @@
 /// the ledger (a destroying move, so no slot hook re-derives anything). A slot whose holder puts things out another way overrides it.
 /datum/relation_definition/slot/proc/spill(atom/holder, atom/movable/thing, atom/drop)
 	if(drop && !QDELETED(drop))
-		dq_ledger_force_move(thing, drop, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
+		ledger_force_move(thing, drop, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
 
 /// SLOT_DROP_TRANSFER's destination (doc/rewrite/lifecycle.md Ãƒâ€šÃ‚Â§3). The
 /// default reproduces the pre-L1 behaviour: the holder's own container, if
@@ -118,7 +118,7 @@
 /// anything else: occupant ejection to a turf, mind transfer to a ghost or
 /// MMI, a bellied mob to the predator's turf.
 /datum/relation_definition/slot/proc/drop_resolver(atom/holder, atom/movable/thing, atom/drop)
-	if(holder.loc && dq_slot_defs_for(holder.loc))
+	if(holder.loc && slot_defs_for(holder.loc))
 		return holder.loc
 	return null
 
@@ -129,7 +129,7 @@
 	return null
 
 /// The singleton for a slot decl type: the registry's relation instance.
-/proc/dq_slot_def(path)
+/proc/slot_def(path)
 	RETURN_TYPE(/datum/relation_definition/slot)
 	var/datum/relation_definition/R = definition_registry().relation(path)
 	if(!istype(R, /datum/relation_definition/slot))
@@ -140,13 +140,13 @@
 /// (slot_holder_key()). Resolved from the registry's holder groups (built at
 /// boot by /datum/definition_registry/proc/build_slot_holders(), registry.dm), unless
 /// the holder overrides slot_relation_overrides() to decide dynamically.
-/proc/dq_slot_defs_for(atom/holder)
+/proc/slot_defs_for(atom/holder)
 	var/key = holder.slot_holder_key()
 	return CACHED_KEY(slot_defs_for, key, holder, key) || null
 
 DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEVER)
 
-/// Builder for dq_slot_defs_for(): `holder` is any instance answering `key`. The registry's relation decls first, then the slots the holder's
+/// Builder for slot_defs_for(): `holder` is any instance answering `key`. The registry's relation decls first, then the slots the holder's
 /// CAPABILITIES declare (slot() entries, and the slot each construction or deployment graph puts its parts in).
 /proc/build_slot_defs_for(atom/holder, key)
 	var/list/defs = holder.slot_relation_overrides()
@@ -163,7 +163,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// state graph's put_in(SLOT_X) puts its parts in (the APC's board in SLOT_CONSTRUCTION). One shared instance per holder type and slot id
 /// (declared_slot_def()); the ledger moves link things under this one registered relation type.
 /// The declared slots of `holder` that its relation decls (`defs`) do not already give, in declaration order: its slot() entries, then each
-/// graph's put_in() slots. Built once per holder type (dq_slot_defs_for() caches the list).
+/// graph's put_in() slots. Built once per holder type (slot_defs_for() caches the list).
 /proc/declared_slot_defs(atom/holder, list/defs)
 	. = list()
 	var/list/taken = list()
@@ -262,7 +262,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 	var/limit = capacity_for(holder)
 	if(limit == INFINITY)
 		return INFINITY
-	var/datum/ledger/L = dq_ledger(holder)
+	var/datum/ledger/L = ledger_probe(holder)
 	var/free = limit - (L ? L.current_used(slot_id) : 0) - record_used(holder)
 	var/each = unit_cost(holder, thing)
 	if(each <= 0)
@@ -304,7 +304,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 
 /// Why `thing` can't go in this slot on `holder`, not counting capacity, or null. The order is the stated one (admission.md D2h): the slot's
 /// accepts (its type list and requirements), then fits, then the holder's constraint; capacity, occupancy and the insert action's needs() follow in
-/// dq_ledger_refusal().
+/// ledger_refusal().
 /datum/relation_definition/slot/proc/refusal(atom/holder, atom/movable/thing, mob/actor)
 	var/datum/entry/part/acceptance_plan/accepts_compiled = accepts_plan_of()
 	if(accepts_compiled)
@@ -360,7 +360,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 
 /// Share of damage kind `kind` passing into this slot, before armour.
 /datum/relation_definition/slot/proc/damage_share(kind)
-	var/list/shares = damage_transmission || dq_path_default_damage(exposure)
+	var/list/shares = damage_transmission || path_default_damage(exposure)
 	return shares[kind]
 
 /// Whether gas from the holder's surroundings reaches this slot.

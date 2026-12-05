@@ -78,10 +78,10 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 	return null
 
 /proc/registry_property_registry(datum/D)
-	return dq_property_registry()
+	return property_registry()
 
 /proc/registry_property_def(datum/property_def/D)
-	return dq_property_registry().defs[D.id]
+	return property_registry().defs[D.id]
 
 /// Only the round's techwebs (science, admin, autounlock) are registered; a disk's or a
 /// console's scratch web is owned by its holder.
@@ -162,10 +162,10 @@ GLOBAL_LIST_INIT(registry_enum_procs, list(
 	return D // every tgui state is a GLOB.tgui_*_state singleton; nothing else makes one
 
 /proc/registry_rule(datum/D)
-	return GLOBAL_TABLE_GET(dq_rules)[D.type]
+	return GLOBAL_TABLE_GET(rule_table)[D.type]
 
 /proc/registry_rule_type_table(datum/rule_type_table/D)
-	return dq_rule_table_for(D.rules) == D ? D : null
+	return rule_table_for(D.rules) == D ? D : null
 
 /proc/registry_job(datum/D)
 	return SSjob?.type_occupations[D.type]

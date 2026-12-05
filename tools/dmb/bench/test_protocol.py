@@ -17,7 +17,7 @@ spec.loader.exec_module(protocol)
 
 class RetentionChecks(unittest.TestCase):
     def setUp(self):
-        base = Path("E:/dq-cache/dmb-protocol-checks")
+        base = Path("E:/fluff-cache/dmb-protocol-checks")
         base.mkdir(parents=True, exist_ok=True)
         self.temporary = tempfile.TemporaryDirectory(dir=base)
         self.root = Path(self.temporary.name).resolve()

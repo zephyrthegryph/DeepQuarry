@@ -83,7 +83,7 @@ This saves us from having to call add_fingerprint() any time something is put in
 	// The placeholder isn't worn on its own merits: the ear slot's own rules
 	// (a two-ear item needs the other ear free) would refuse it, so it is
 	// committed straight into the slot.
-	dq_ledger_commit(O, src, other)
+	ledger_commit(O, src, other)
 	O.hud_layerise()
 
 /mob/living/carbon/human/proc/drop_all_clothing(remove_underwear = FALSE)

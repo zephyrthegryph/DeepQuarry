@@ -418,7 +418,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	user.position_hud_item(src,slot)
 	if(user.client)	client_screen_include(user.client, src)
 	if(user?.pulling_target() == src) user.stop_pulling()
-	if(dq_item_fits_slot_flags(src, slot))
+	if(item_fits_slot_flags(src, slot))
 		if(sounds_of(src).equip && !muffled_by_belly(user))
 			playsound(src, sounds_of(src).equip, 20)
 		else if(!muffled_by_belly(user))
@@ -557,19 +557,19 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return ITEM_INTERACT_SUCCESS
 
 /obj/item/reveal_blood()
-	if(dq_get_was_bloodied(src) && !dq_get_fluorescent(src))
-		dq_set_fluorescent(src, 1)
-		dq_set_blood_color(src, COLOR_LUMINOL)
+	if(get_was_bloodied(src) && !get_fluorescent(src))
+		set_fluorescent(src, 1)
+		set_blood_color(src, COLOR_LUMINOL)
 
 /// An item shows its own blood and gurgle residue as layers of its look, drawn from the tracked blood colour, the forensics record and the gurgled state.
 /obj/item/draw(datum/look/look)
 	..()
 	look.watch(forensic_data)
 	if(forensic_data?.has_blooddna() && !istype(src, /obj/item/melee/energy))
-		look.overlay(item_stain_image(type, icon, icon_state, dq_get_blood_color(src) || SYNTH_BLOOD_COLOUR))
+		look.overlay(item_stain_image(type, icon, icon_state, get_blood_color(src) || SYNTH_BLOOD_COLOUR))
 	// Blood washed away still glows under a UV light: the light holds the item at fluorescent 2 while it scans it. An unlit item draws nothing here.
-	if(dq_get_fluorescent(src) == 2 && dq_get_was_bloodied(src) && !forensic_data?.has_blooddna() && !istype(src, /obj/item/melee/energy))
-		look.overlay(item_stain_image(type, icon, icon_state, dq_get_blood_color(src) || SYNTH_BLOOD_COLOUR))
+	if(get_fluorescent(src) == 2 && get_was_bloodied(src) && !forensic_data?.has_blooddna() && !istype(src, /obj/item/melee/energy))
+		look.overlay(item_stain_image(type, icon, icon_state, get_blood_color(src) || SYNTH_BLOOD_COLOUR))
 	if(gurgled)
 		look.overlay(GLOB.gurgled_overlays[gurgled_color || "green"])
 	// Digestion eats the item one quarter at a time: a layer of residue per stage.

@@ -3,8 +3,8 @@
 ## 2026-09-28: initial paired boot
 
 BYOND 516.1687 DreamDaemon was run against the translated full-game
-`deepquarry-iteration4.dmb` and the paired native
-`deepquarry-static-ref.dmb`. Both used a separate directory,
+`fluffstation-iteration4.dmb` and the paired native
+`fluffstation-static-ref.dmb`. Both used a separate directory,
 `D:/opendream-diagnostic/server-boot-20260928`, copied resource archives,
 DLLs, and configuration. Neither ran from the live game directory.
 
@@ -49,7 +49,7 @@ both debug modes. The core Rust gate passes all 450 tests, and the reserved
 intrinsic integration test passes.
 
 The current emitted boot artifact is
-`D:/opendream-diagnostic/deepquarry-server-fixed7.dmb`, SHA256
+`D:/opendream-diagnostic/fluffstation-server-fixed7.dmb`, SHA256
 `D80E324CAF766C8DA81A5341885ADA85D0E52691CF325D693A1E8C0D11C6580E`.
 All server invocations use `-trusted -invisible`. The console server
 `dd.exe` is now used after GUI server launches intermittently stalled
@@ -114,7 +114,7 @@ or client-login claim is made.
 
 ## Repaired inherited headers: trusted full-game run
 
-Artifact `D:/opendream-diagnostic/deepquarry-server-header.dmb` has SHA256
+Artifact `D:/opendream-diagnostic/fluffstation-server-header.dmb` has SHA256
 `AA9C165CC1E64FB2E44AB93706736D48BDFD9DED2CCB6F96F0BB68176B51298B`.
 The console server runs with `-trusted -invisible`, the matching Verdigris
 DLL, and the isolated full asset tree. It initializes Atoms and Machines
@@ -152,7 +152,7 @@ failure has not been established.
 
 The later header and name/text repairs resolve the expanded metadata differences;
 see `PARITY_REPORT.md` for the final static results. Artifact
-`D:/opendream-diagnostic/deepquarry-final11.dmb` has SHA256
+`D:/opendream-diagnostic/fluffstation-final11.dmb` has SHA256
 `2DEF9A99D2B702907B0A88422060184C893DBD5AB2E5073AD57D41B998D38AB4`.
 Its console server uses `-trusted -invisible` and completes initialization in
 213.75 seconds. It remains alive afterward at about 1.43 GB private memory and
@@ -194,7 +194,7 @@ errors. Logs: `lighting-runtime-diag/map-numeric-{native,fixed}.log`. The native
 paired regression also requires the old malformed negative encoding to fail
 semantic map comparison.
 
-The repaired `deepquarry-final12.dmb` has SHA256
+The repaired `fluffstation-final12.dmb` has SHA256
 `84BBA39159FD7A58603C51EC2C91B4ABE3E83E302D55B3B64A927B9CD9EC0A03`.
 With `-trusted -invisible` and the matched isolated dependencies, it completes
 initialization in **101.625 seconds** and remains alive afterward, using about

@@ -2,7 +2,7 @@
 //
 // Why the copy is named for the process too: run-slot names (`run2`) are reused. When a world ended, the cleanup retried removing its copy for
 // 5 s and then left it behind ("it will be replaced on the next run") if something still held it (the daemon closing its handles, a scanner).
-// The next occupant of the slot then copied onto that name and failed with `EBUSY: copyfile 'deepquarry.test.dmb' -> 'deepquarry.test.run2.dmb'`.
+// The next occupant of the slot then copied onto that name and failed with `EBUSY: copyfile 'fluffstation.test.dmb' -> 'fluffstation.test.run2.dmb'`.
 // A name no earlier run used cannot be held by an earlier run, so the copy cannot collide; leftovers of dead processes are pruned, and one that
 // is still locked is reported with its error code (no blind retry of the copy).
 import fs from 'node:fs';

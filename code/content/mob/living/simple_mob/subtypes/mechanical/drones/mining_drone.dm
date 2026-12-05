@@ -123,7 +123,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mining_drone)
 
 //the IFF retaliation hooks (attack_hand / bullet_act / hit_with_weapon)
 // poked legacy ai_brain.check_attacker / add_attacker. The modern brain handles
-// retaliation automatically via dq_notify_damage; these wrappers are noops now.
+// retaliation automatically via notify_mob_damage; these wrappers are noops now.
 
 /mob/living/simple_mob/mechanical/mining_drone/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone)
 	return ..()
@@ -163,7 +163,7 @@ TYPE_TABLE(/datum/decl/mob_organ_names/miningdrone, mob_organ_hit_zones, list("c
 
 TYPE_TABLE(/mob/living/simple_mob/mechanical/mining_drone/scavenger, mining_drone_allowed_tools, list(/obj/item/pickaxe))
 
-// === merged from combat_drone_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from combat_drone_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 /mob/living/simple_mob/mechanical/combat_drone

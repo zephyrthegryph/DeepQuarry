@@ -52,8 +52,8 @@
 	// alone would drop its heat (heat.dm), so it is carried here, explicitly.
 	var/inherited_k = isnull(original.heat_body) ? null : original.get_temperature()
 	var/slot_id
-	var/datum/ledger/L = dq_ledger_peek(holder)
-	if(L && dq_slot_defs_for(holder))
+	var/datum/ledger/L = ledger_peek(holder)
+	if(L && slot_defs_for(holder))
 		var/list/entry = L.entries[slot_known(original)]
 		if(entry)
 			slot_id = entry[LEDGER_E_SLOT]
@@ -136,7 +136,7 @@
 	. = 0
 	// A holder without declared slots owns its plain contents: slot_clear()
 	// with no slot named deletes those, the loop this verb replaces.
-	var/list/things = (isnull(slot_id) && !dq_slot_defs_for(src)) ? contents.Copy() : slot_contents(slot_id)
+	var/list/things = (isnull(slot_id) && !slot_defs_for(src)) ? contents.Copy() : slot_contents(slot_id)
 	for(var/atom/movable/thing as anything in things)
 		if(QDELETED(thing))
 			continue
@@ -150,7 +150,7 @@
 /// at the point of gibbing, not a change to what the slot normally does.
 /// Returns how many things were affected.
 /atom/proc/ledger_empty(policy, slot_id)
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
 	var/atom/drop = drop_location()
@@ -163,31 +163,31 @@
 		for(var/atom/movable/thing as anything in slot_things.Copy())
 			if(QDELETED(thing))
 				continue
-			dq_lifecycle_apply_policy_now(src, def, thing, policy, drop)
+			lifecycle_apply_policy_now(src, def, thing, policy, drop)
 			.++
 
 /// Shared by ledger_empty(): applies `policy` (which may differ from `def`'s
 /// own declared drop_policy) to one thing, through the same forced-move
 /// machinery the destroy transaction's contents phase uses (L1,
 /// code/datums/containment/lifecycle.dm).
-/proc/dq_lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop)
+/proc/lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop)
 	var/flags = LEDGER_MOVE_FORCED
 	if(policy == SLOT_DROP_DELETE)
 		qdel(thing)
 		return
 	if(policy == SLOT_DROP_TRANSFER)
 		var/atom/target = def.drop_resolver(holder, thing, drop)
-		if(target && !QDELETED(target) && dq_ledger_force_move(thing, target, flags))
+		if(target && !QDELETED(target) && ledger_force_move(thing, target, flags))
 			return
 	if(drop && !QDELETED(drop))
-		dq_ledger_force_move(thing, drop, flags)
+		ledger_force_move(thing, drop, flags)
 	if(thing.loc == holder)
 		qdel(thing)
 
 // ---- delete_on_death ----
 
 // A mob that deletes itself when it dies (spores, shades) declares configure(living_rules(delete_on_death = TRUE)); it is read by the
-// final hook of DQ Medical's ordered death pipeline (O5) -- never a stat change. The destroy transaction never calls death() itself; this is
+// final hook of FluffStation Medical's ordered death pipeline (O5) -- never a stat change. The destroy transaction never calls death() itself; this is
 // the one place "dying" and "being destroyed" connect, and only for the types that opt in.
 
 /// The sealed death pipeline (/mob/proc/death(), code/modules/mob/death.dm)

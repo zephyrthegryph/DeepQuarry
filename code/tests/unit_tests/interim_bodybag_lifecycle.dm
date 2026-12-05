@@ -31,7 +31,7 @@
 	injector.moveToNullspace()
 	TEST_ASSERT(rel_set(bag, nameof(bag.syringe), injector), "the folded bag owns the real injector")
 	TEST_ASSERT(user.put_in_active_hand(bag), "the folded bag occupies a real hand slot")
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
 	TEST_ASSERT(bag.loc.release_refusal(bag, user), "the actual bag refuses release")

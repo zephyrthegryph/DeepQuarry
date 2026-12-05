@@ -10,7 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 # Output and environment per request (dmbc daemon hosting): hostio/src/lib.rs.
-dq-hostio = { path = "../../hostio" }
+hostio = { path = "../../hostio" }
 dreammaker = { path = "../dreammaker" }
 # The compiler front end's typed statements, which the native checker (src/native) reads.
 dm-syntax = { path = "../../../dmb/crates/dm-syntax" }

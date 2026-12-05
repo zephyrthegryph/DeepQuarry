@@ -15,7 +15,7 @@ from engine import LAYERS, ROOT, kind, studio
 from sprites import sprites
 
 HERE = Path(__file__).resolve().parent
-MAPCORE_WASM = ROOT / "tools/mapcore/target/wasm32-unknown-unknown/release/deepquarry_mapcore.wasm"
+MAPCORE_WASM = ROOT / "tools/mapcore/target/wasm32-unknown-unknown/release/fluffstation_mapcore.wasm"
 _wasm_lock = threading.Lock()
 
 

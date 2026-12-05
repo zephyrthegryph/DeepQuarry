@@ -10,7 +10,7 @@ tools/build/build.sh balance                       # every scenario; stored in d
 tools/build/build.sh balance --arg=scenarios=ttk   # a subset
 tools/build/build.sh balance-compare               # previous run against the latest
 tools/build/build.sh balance-compare --base=<run> --head=<run> --threshold=5
-bash tools/dq_focused_test.sh /datum/unit_test/dq_balance_harness   # the same run as a test
+bash tools/focused_test.sh /datum/unit_test/balance_harness   # the same run as a test
 ```
 
 Every run writes `data/balance/results.json`: one flat key per number

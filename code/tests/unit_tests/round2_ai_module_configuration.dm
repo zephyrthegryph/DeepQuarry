@@ -1,6 +1,6 @@
 /// Four actual native law-module inputs configure their original carried source without uploading any laws.
 /datum/unit_test/round2_ai_module_configuration
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_ai_module_configuration/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

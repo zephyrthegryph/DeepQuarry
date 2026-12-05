@@ -87,9 +87,9 @@
 /datum/system/explosions/proc/deliver_blast_batches(budget = blast_batch_budget, tick_checked = TRUE)
 	// Everything this slice of blast packets destroys goes as one batched
 	// destroy (code/datums/lifecycle/batch.dm), run before returning.
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 	. = deliver_blast_batches_collected(budget, tick_checked)
-	epoch_batched_destroys += dq_destroy_collect_end()
+	epoch_batched_destroys += destroy_collect_end()
 
 /// Pending atoms, for tests and diagnostics.
 /datum/system/explosions/proc/pending_blast_count()

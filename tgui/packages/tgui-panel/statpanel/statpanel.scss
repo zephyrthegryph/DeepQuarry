@@ -1,7 +1,7 @@
 @use 'sass:meta';
 @use '~tgui/styles/console';
 
-// The column page (tgui-panel/styles/main.scss) loads the reset and the DQ layer; this sheet is scoped to .stat-root.
+// The column page (tgui-panel/styles/main.scss) loads the reset and the FluffStation layer; this sheet is scoped to .stat-root.
 
 // tgui-panel/settings/palette.ts; palette.test.ts holds these to it.
 .dark:root {
@@ -60,7 +60,7 @@
   align-items: center;
   gap: 3px;
 
-  .DqTabs {
+  .KitTabs {
     flex: 1 1 0;
     min-width: 0;
   }
@@ -554,7 +554,7 @@
     border-bottom: 2px solid console.$console-border;
   }
 
-  .DqTabs:not(.DqTabs--small) {
+  .KitTabs:not(.KitTabs--small) {
     margin: 3px 3px 0;
   }
 
@@ -610,7 +610,7 @@
   font-weight: 400;
 }
 
-// The header is the DQ TitleBar (tgui/dq/TitleBar.tsx), flush with the page.
+// The header is the FluffStation TitleBar (tgui/kit/TitleBar.tsx), flush with the page.
 .inspect__header {
   margin-bottom: 0.5em;
   padding: 0 0 0.35em;
@@ -965,7 +965,7 @@
   border-bottom: 1px solid var(--stat-line);
 }
 
-// Entries slide aside live while one is dragged (the DQ tab strip's motion, along y). No transition: the docked windows are
+// Entries slide aside live while one is dragged (the FluffStation tab strip's motion, along y). No transition: the docked windows are
 // placed from the entries' rects each frame, and an eased slide would leave them a frame behind.
 .dock-group {
   position: relative;

@@ -15,7 +15,7 @@
 // default chassis sprite — no popup. The player can change post-spawn via
 // the in-game robotics console; we just don't pop a modal on them.
 
-#define DQ_DEFAULT_CYBORG_MODULE "Standard"
+#define DEFAULT_CYBORG_MODULE "Standard"
 
 /mob/living/silicon/robot/proc/apply_cyborg_chargen_prefs_or_default()
 	if(icon_selected)
@@ -23,7 +23,7 @@
 	var/datum/preferences/prefs = client?.prefs
 	var/preferred_module = prefs?.read_preference(/datum/preference/text/human/robot_module)
 	if(!preferred_module || !(preferred_module in GLOB.robot_modules) || !is_borg_whitelisted(src, preferred_module))
-		preferred_module = DQ_DEFAULT_CYBORG_MODULE
+		preferred_module = DEFAULT_CYBORG_MODULE
 	var/list/module_sprites = SSrobot_sprites.get_module_sprites(preferred_module, src)
 	if(!length(module_sprites))
 		// Module exists but has no sprite list — shouldn't happen for Standard,
@@ -49,4 +49,4 @@
 	apply_module(chosen_sprite, preferred_module)
 	transform_module()
 
-#undef DQ_DEFAULT_CYBORG_MODULE
+#undef DEFAULT_CYBORG_MODULE

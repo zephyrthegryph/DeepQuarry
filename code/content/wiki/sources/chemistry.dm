@@ -33,7 +33,7 @@ GLOBAL_TABLE(wiki_med_reagents_table, GLOBAL_PROC_REF(build_wiki_med_reagents))
 
 /proc/build_wiki_med_reagents()
 	var/list/by_id = list()
-	for(var/list/entry in dq_medical_book_data()["reagents"])
+	for(var/list/entry in medical_book_data()["reagents"])
 		by_id[entry["id"]] = entry
 	return by_id
 
@@ -49,10 +49,10 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 			continue
 		for(var/id in CR.reagent_takes)
 			LAZYINITLIST(out[id])
-			out[id] |= list(list("id" = CR.result, "name" = dq_reagent_display_name(CR.result)))
+			out[id] |= list(list("id" = CR.result, "name" = reagent_display_name(CR.result)))
 		for(var/id in CR.reagent_catalysts)
 			LAZYINITLIST(out[id])
-			out[id] |= list(list("id" = CR.result, "name" = dq_reagent_display_name(CR.result)))
+			out[id] |= list(list("id" = CR.result, "name" = reagent_display_name(CR.result)))
 	return out
 
 /// A clash: a generated route where two incompatible reagents meet and spoil into residue (code/domains/world_model/reagents/blocks/routes.dm).
@@ -63,12 +63,12 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 
 /// An inline link to a reagent, or its plain name when it has no article.
 /proc/wiki_chem_ref(reagent_id)
-	var/name = dq_reagent_display_name(reagent_id)
+	var/name = reagent_display_name(reagent_id)
 	return wiki_title(wiki_chem_id(reagent_id)) ? wiki_ref(wiki_chem_id(reagent_id), name) : name
 
 /// A link to a reagent for a links block (no id when it has no article: shown as plain text).
 /proc/wiki_chem_link(reagent_id, note, tone)
-	return wiki_link(wiki_title(wiki_chem_id(reagent_id)) ? wiki_chem_id(reagent_id) : null, dq_reagent_display_name(reagent_id), note, tone)
+	return wiki_link(wiki_title(wiki_chem_id(reagent_id)) ? wiki_chem_id(reagent_id) : null, reagent_display_name(reagent_id), note, tone)
 
 /proc/wiki_source_chemistry(list/index)
 	wiki_add(index, WIKI_ID_PURITY, "Purity and contaminants", "Chemistry", "Grades, contaminants, and every way to make a mixture cleaner.", null, GLOBAL_PROC_REF(wiki_purity_body), null)
@@ -80,8 +80,8 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 			continue
 		var/list/entry = medical[id]
 		var/path
-		if(entry && (dq_reagent_category_table()[id] || length(R.treatment_tags) || length(entry["cures"])))
-			path = "Medical/Drugs/[dq_reagent_category_table()[id] || "Other"]"
+		if(entry && (reagent_category_table()[id] || length(R.treatment_tags) || length(entry["cures"])))
+			path = "Medical/Drugs/[reagent_category_table()[id] || "Other"]"
 		else
 			path = "Chemistry/Reagents/[wiki_reagent_family(R)]"
 		wiki_set_swatch(wiki_add(index, wiki_chem_id(id), R.name, path, null, null, GLOBAL_PROC_REF(wiki_reagent_body), id), R.color)
@@ -125,20 +125,20 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 		sortTim(tags, GLOBAL_PROC_REF(cmp_numeric_dsc), TRUE)
 		var/list/mechs = list()
 		for(var/tag in tags)
-			mechs += list(wiki_link(wiki_mech_id(tag), dq_treatment_tag_name(tag), dq_describe_cure_strength(tags[tag]), "good"))
+			mechs += list(wiki_link(wiki_mech_id(tag), treatment_tag_name(tag), describe_cure_strength(tags[tag]), "good"))
 		blocks += list(wiki_h("Mechanisms"), wiki_links("Provides", mechs))
 		blocks += list(wiki_h("Treats"))
 		for(var/tag in tags)
 			var/list/items = list()
 			var/list/rates = context["tag_treats"][tag]
 			for(var/T in rates)
-				items += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T)), dq_describe_cure_strength(rates[T] * tags[tag]), "good"))
+				items += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T)), describe_cure_strength(rates[T] * tags[tag]), "good"))
 			if(length(items))
 				blocks += list(wiki_links("Through [wiki_mech_ref(tag)]", items))
 	var/list/direct = list()
 	var/list/direct_rates = context["direct_cures"][reagent_id]
 	for(var/T in direct_rates)
-		direct += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T)), dq_describe_cure_strength(direct_rates[T]), "good"))
+		direct += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T)), describe_cure_strength(direct_rates[T]), "good"))
 	if(length(direct))
 		blocks += list(wiki_links("Specifically", direct))
 	var/list/worse = list()
@@ -195,7 +195,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 /// A reagent's chemistry: its structure, the recipes that make it, the processes that act on it and what it goes into.
 /proc/wiki_reagent_chemistry_blocks(reagent_id, list/entry)
 	var/list/blocks = list()
-	var/list/structure = entry ? entry["blocks"] : _dq_reagent_blocks(reagent_id)
+	var/list/structure = entry ? entry["blocks"] : _reagent_blocks(reagent_id)
 	if(structure)
 		var/list/parts = list()
 		for(var/core in structure["cores"])
@@ -212,7 +212,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 			list("Built of", english_list(parts)),
 			list("Tags", english_list(structure["tags"])),
 		)))
-	var/list/recipes = entry ? entry["recipe"] : _dq_reagent_recipe(reagent_id)
+	var/list/recipes = entry ? entry["recipe"] : _reagent_recipe(reagent_id)
 	var/clashes = 0
 	var/residues = 0
 	if(length(recipes))
@@ -254,7 +254,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 			lines += "It also forms when two incompatible chemicals meet in one container ([clashes] such pairs): a spoiled mixture, not a recipe."
 		if(length(lines))
 			blocks += list(wiki_h("How it is made"), wiki_ul(lines))
-	var/list/routes = entry ? entry["acted_on"] : _dq_reagent_routes_from(reagent_id)
+	var/list/routes = entry ? entry["acted_on"] : _reagent_routes_from(reagent_id)
 	if(length(routes))
 		var/list/lines = list()
 		for(var/list/a in routes)
@@ -275,7 +275,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 
 /// The purity guide, as tabs: how purity works now, the grades, every contaminant, temperatures, boiling points, the ways to purify, processes.
 /proc/wiki_purity_body()
-	var/list/purity = dq_medical_book_data()["purity"]
+	var/list/purity = medical_book_data()["purity"]
 	var/list/tabs = list()
 	tabs += list(wiki_tab("How it works", wiki_markup_blocks({"Purity belongs to the whole mixture: one minus the volume of contaminants over the total volume of what is in the container. It is computed, never stored, and nothing is attached to any one reagent.
 - A contaminant is a reagent of its own, with a volume. 2u of heavy metals is 2u in the beaker. It is poured, mixed, splashed, drunk and metabolised like anything else, and does its own harm in a patient.

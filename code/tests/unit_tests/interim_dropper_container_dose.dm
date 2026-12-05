@@ -1,6 +1,6 @@
 /// The actual dropper item draws its configured mixture and preserves undelivered liquid across a full-target refusal.
 /datum/unit_test/interim_dropper_container_dose
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_dropper_container_dose/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

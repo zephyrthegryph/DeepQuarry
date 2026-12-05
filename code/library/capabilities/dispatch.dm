@@ -43,7 +43,7 @@
 		if(ui.status != STATUS_INTERACTIVE)
 			return "you can't use it from here any more"
 		return null
-	if(isatom(target) && !dq_interaction_reach(user, target, held))
+	if(isatom(target) && !interaction_reach(user, target, held))
 		return "you moved too far away"
 	return null
 
@@ -85,7 +85,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 		var/msg = "dispatch: [target.type].[proc_ref] ([action_name]) by [key_name(ctx.user)] failed: [e] ([e.file]:[e.line])"
 		GLOB.dispatch_failures += msg
 		if(!GLOB.dispatch_failure_expected)
-			dq_report_caught(e, msg)
+			report_caught_exception(e, msg)
 		else
 			log_runtime(msg)
 		if(ctx.user)

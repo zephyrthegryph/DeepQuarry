@@ -273,12 +273,12 @@ CAPABILITIES(/datum/action/innate/mecha)
 	if(user!=src?.slot_item(MECHA_SLOT_PILOT))
 		return
 
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		uncloak()
 	else
 		cloak()
 
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		src.occupant_message(span_blue("Enabled cloaking."))
 	else
 		src.occupant_message(span_red("Disabled cloaking."))

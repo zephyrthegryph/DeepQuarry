@@ -4,7 +4,7 @@
 // path, is it a map resolver. Those are facts of the type. The plan is their CTOR_* bits (code/defines/engine/ctor_plan.dm), one number per type,
 // built once; InitAtom() fetches it once and the steps below it read it from ctor_plan_current, so an atom answers the questions from one lookup
 // and skips every step it has nothing for. A plan is built only once the declaration globals exist (init_plan_of() answers); before that every
-// step takes its old path. dq_init_plan_parity compares the plan path against a recorded state of the path before plans (E7).
+// step takes its old path. init_plan_parity compares the plan path against a recorded state of the path before plans (E7).
 
 /// type -> its CTOR_* bits (CTOR_PLANNED always set). A real global: atoms initialize while the globals are still being made.
 GLOBAL_REAL_VAR(list/ctor_plans)

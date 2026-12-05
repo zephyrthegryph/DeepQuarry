@@ -134,7 +134,7 @@ GLOBAL_VAR(act_next_authority)
 		catch(var/exception/needs_fault)
 			// A requirement that throws refuses (it fails closed): the act ends and goes back to the pool, and the caller carries on.
 			reason = "a requirement of this action failed"
-			dq_report_caught(needs_fault, "act_resolve: needs hook of [A.type] on [entered_from?.type] threw; the action is refused")
+			report_caught_exception(needs_fault, "act_resolve: needs hook of [A.type] on [entered_from?.type] threw; the action is refused")
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		if(reason)
 			A.reason = reason
@@ -158,7 +158,7 @@ GLOBAL_VAR(act_next_authority)
 			// (the act is still released by its caller, which no longer dies mid-way with the act checked out).
 			act_unwind(depth, chain_len + 1, "instead hook of [A.type]", fault)
 			took = FALSE
-			dq_report_caught(fault, "act_resolve: instead hook of [A.type] on [A.holder?.type] threw; it is skipped")
+			report_caught_exception(fault, "act_resolve: instead hook of [A.type] on [A.holder?.type] threw; it is skipped")
 		GLOB.act_chain.len--
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		if(took)
@@ -175,7 +175,7 @@ GLOBAL_VAR(act_next_authority)
 		try
 			act_apply_adjust(A, H)
 		catch(var/exception/adjust_fault)
-			dq_report_caught(adjust_fault, "act_resolve: adjusts hook of [A.type] on [A.holder?.type] threw; the other adjustments still apply")
+			report_caught_exception(adjust_fault, "act_resolve: adjusts hook of [A.type] on [A.holder?.type] threw; the other adjustments still apply")
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.activation = null // ALLOW(ownership): an engine record the one teardown path drops
 	A.cap = null

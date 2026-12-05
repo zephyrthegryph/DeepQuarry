@@ -7,7 +7,7 @@
 /datum/unit_test/round2_preference_slot_dialog_busy/proc/exercise_slot_dialogs()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human)
 	user.enable_godmode()
-	var/datum/preferences/dq_test_stub/preferences = allocate(/datum/preferences/dq_test_stub)
+	var/datum/preferences/test_stub/preferences = allocate(/datum/preferences/test_stub)
 	var/datum/json_savefile/memory = allocate(/datum/json_savefile, null)
 	rel_set(preferences, nameof(preferences.savefile), memory)
 	TEST_ASSERT_NULL(memory.path, "Genuine JSON savefile is memory-only")

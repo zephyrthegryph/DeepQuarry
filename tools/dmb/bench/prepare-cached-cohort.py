@@ -28,7 +28,7 @@ def load_module(name, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_record", type=Path)
-    parser.add_argument("--parent-cohort", type=Path, default=Path("E:/dq-cache/dmb-native-v2/r6-pool-cohort-20261008-193650.json"))
+    parser.add_argument("--parent-cohort", type=Path, default=Path("E:/fluff-cache/dmb-native-v2/r6-pool-cohort-20261008-193650.json"))
     parser.add_argument("--variant", type=Path, default=Path("E:/dmb-native-v2-phase0/body-edit-variant-20261008-a/variant.json"))
     parser.add_argument("--edited-pin", type=Path, default=Path("E:/dmb-native-v2-phase0/body-edit-byond-baseline-20261008-a/byond-structural-pin.json"))
     parser.add_argument("--edited-dmb", type=Path, default=Path("E:/dmb-native-v2-phase0/body-edit-byond-baseline-20261008-a/source/comparison.dmb"))

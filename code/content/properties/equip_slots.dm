@@ -2,7 +2,7 @@
 
 /// The old slot_flags enumeration, kept for callers that ask "does this slot
 /// suit this item" without a mob (worn checks in equipped()).
-/proc/dq_item_fits_slot_flags(obj/item/I, slot)
+/proc/item_fits_slot_flags(obj/item/I, slot)
 	var/static/alist/tags_by_slot = alist(
 		SLOT_ID_MASK = list(TAG_WEAR_MASK),
 		SLOT_ID_BACK = list(TAG_WEAR_BACK),
@@ -37,16 +37,16 @@
 		return "there's nowhere to put it"
 	if(!actor)
 		actor = M
-	var/datum/relation_definition/slot/def = dq_ledger(M)?.def_by_id(slot)
+	var/datum/relation_definition/slot/def = ledger_probe(M)?.def_by_id(slot)
 	if(!def && (slot == SLOT_ID_IN_BACKPACK || slot == SLOT_ID_TIE))
 		// Action slots (backpack, accessory): the slot rules are all there is.
 		if(ishuman(M))
 			var/mob/living/carbon/human/H = M
-			if(H.species && !(slot in dq_equip_slots_of(H)))
+			if(H.species && !(slot in equip_slots_of(H)))
 				return "you have nowhere to wear it"
 		if(!acceptance_declared(GLOB.native_equipment_acceptance, slot))
 			return "you have nowhere to wear it"
-		. = dq_native_equip_slot_reason(M, slot, src, actor)
+		. = native_equip_slot_reason(M, slot, src, actor)
 		if(.)
 			return .
 		return wearer_constraint_refusal(M, slot, actor)
@@ -76,7 +76,7 @@
 /// declares with extend(/datum/act/equip, needs(...)); the old equip channel, admission.md wave 8).
 /obj/item/proc/wearer_constraint_refusal(mob/M, slot, mob/actor = null)
 	if(slot != SLOT_ID_POCKET_L && slot != SLOT_ID_POCKET_R && slot != SLOT_ID_SUIT_STORAGE)
-		. = dq_constraint_refusal(src, CONSTRAINT_FIT, src, M, actor)
+		. = constraint_refusal(src, CONSTRAINT_FIT, src, M, actor)
 		if(.)
 			return .
 	return equip_act_refusal(M, slot, actor)
@@ -86,7 +86,7 @@
 	return reason_text(op_transfer_precheck(src, /datum/act/equip, M, slot, actor || M))
 
 /// The equip slots a human's species has.
-/proc/dq_equip_slots_of(mob/living/carbon/human/H)
+/proc/equip_slots_of(mob/living/carbon/human/H)
 	var/static/list/none = list()
 	return H.species?.hud?.equip_slots || none
 
@@ -117,8 +117,8 @@ CAPABILITIES(/datum/native_equipment_acceptance)
 	acceptance(SLOT_ID_IN_BACKPACK, req_backpack_takes(), mode = ACCEPTANCE_REPLACE)
 
 /// The catalog's answer for `candidate` in `wearer`'s `slot`; the actor is `mover` (who puts it there), the wearer when null (admission.md D2m).
-/proc/dq_native_equip_slot_reason(mob/wearer, slot, atom/movable/candidate, mob/mover)
+/proc/native_equip_slot_reason(mob/wearer, slot, atom/movable/candidate, mob/mover)
 	return reason_text(acceptance_reason(GLOB.native_equipment_acceptance, slot, wearer, candidate, wearer, mover || wearer, slot))
 
-/proc/dq_native_equip_slot_reads(mob/wearer, slot, atom/movable/candidate, mob/mover)
+/proc/native_equip_slot_reads(mob/wearer, slot, atom/movable/candidate, mob/mover)
 	return acceptance_read_keys(GLOB.native_equipment_acceptance, slot, wearer, candidate, wearer, mover || wearer, slot)

@@ -53,7 +53,7 @@
 	WEAK_LIST_ADD(x, y)
 	weak_list_live(x)
 	var/c = DuplicateObject(src)
-	var/t = dq_lifecycle_link_table
+	var/t = lifecycle_link_table
 	declared_refs()
 	own_declare(src)
 	OWN(thing)

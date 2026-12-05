@@ -95,9 +95,9 @@
 	// A metric past its trigger: the affliction's severity follows the value continuously, so it is re-read every cycle.
 	if(src.radiation || src.accumulated_rads() >= 100)
 		return TRUE
-	var/normal = src.dq_normal_body_temperature()
+	var/normal = src.normal_body_temperature()
 	var/body_temp = src.body_temperature()
-	if(body_temp <= normal - DQ_COLD_EXPOSURE_KELVIN || body_temp >= normal + DQ_HEAT_EXPOSURE_KELVIN)
+	if(body_temp <= normal - COLD_EXPOSURE_KELVIN || body_temp >= normal + HEAT_EXPOSURE_KELVIN)
 		return TRUE
 	return src.oxygen_debt() >= MEDICAL_STAGE_ISCHEMIA_DEBT
 
@@ -111,8 +111,8 @@
 		src.handle_allergic_reaction(src.allergy)
 
 	life_medical_side_effects()
-	src.dq_check_ischemic_damage()
-	src.dq_process_dirty_medical_conditions()
+	src.check_ischemic_damage()
+	src.process_dirty_medical_conditions()
 
 /// Species NPC behaviour for client-less humans.
 /// MED-6: a player, or a species with nothing to do for this body, has no NPC work.
@@ -322,7 +322,7 @@
 	// one writer instead of each drug writing the dose itself.
 	var/antirad = src.body?.treatment_levels()?[TREAT_ANTIRADIATION]
 	if(antirad)
-		src.purge_radiation(antirad * DQ_ANTIRAD_RADS_PER_LEVEL)
+		src.purge_radiation(antirad * ANTIRAD_RADS_PER_LEVEL)
 	if(!src.radiation)
 		src.clear_alert("irradiated")
 		if(src.accumulated_rads())
@@ -1089,7 +1089,7 @@
 	// B15: thermoregulating drugs (leporazine) act through their tag, here.
 	var/thermo = src.body?.treatment_levels()?[TREAT_THERMOREGULATION]
 	if(thermo)
-		var/step = min(abs(body_temperature_difference), thermo * DQ_THERMOREG_K_PER_LEVEL)
+		var/step = min(abs(body_temperature_difference), thermo * THERMOREG_K_PER_LEVEL)
 		watts += (body_temperature_difference > 0 ? step : -step) * per_kelvin
 		body_temperature_difference -= body_temperature_difference > 0 ? step : -step
 		if (abs(body_temperature_difference) < 0.5)

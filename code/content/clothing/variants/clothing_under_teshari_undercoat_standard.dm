@@ -3,7 +3,7 @@
 // into the parent with a `variant` arg (the var lives on /obj/item; see
 // gear_tweak_variant.dm). Each variant overrides only name/icon_state.
 
-GLOBAL_LIST_INIT(dq_teshari_undercoat_variants, list(
+GLOBAL_LIST_INIT(teshari_undercoat_variants, list(
 	"black_orange" = list("name" = "black and orange undercoat", "icon_state" = "tesh_uniform_bo"),
 	"black_grey" = list("name" = "black and grey undercoat", "icon_state" = "tesh_uniform_bg"),
 	"black_white" = list("name" = "black and white undercoat", "icon_state" = "tesh_uniform_bw"),
@@ -34,4 +34,4 @@ CAPABILITIES(/obj/item/clothing/under/teshari/undercoat/standard)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/teshari/undercoat/standard/proc/own_variant_table()
-	return GLOB.dq_teshari_undercoat_variants
+	return GLOB.teshari_undercoat_variants

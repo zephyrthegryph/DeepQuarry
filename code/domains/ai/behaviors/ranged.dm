@@ -6,8 +6,8 @@
 
 /datum/ai_behavior/ranged_attack
 	name = "ranged attack"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	min_range = 2
 	max_range = 7
 
@@ -29,19 +29,19 @@
 		return null
 	// Slightly under melee at adjacency; ties or wins at 3+ tiles.
 	var/score = 30 + min(dist * 4, 30)
-	return DQAI_RESULT(score, threat)
+	return AI_RESULT(score, threat)
 
 /datum/ai_behavior/ranged_attack/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/simple_mob/SM = brain.get_owner()
 	if(!istype(SM))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(!brain.perform_attack_op(SM, target, "mob_attacks.shoot"))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // --- Aimed shot (granted by held guns) --------------------------------------
 // Item-granted behavior. The gun owns its own cooldown and ammo state; the
@@ -50,8 +50,8 @@
 
 /datum/ai_behavior/aimed_shot
 	name = "aimed shot"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	requires_held_source = TRUE
 	min_range = 2
 	max_range = 7
@@ -76,16 +76,16 @@
 		return null
 	// Score higher than innate ranged_attack — held guns are the better tool.
 	var/score = 55 + min(dist * 3, 20)
-	return DQAI_RESULT(score, threat)
+	return AI_RESULT(score, threat)
 
 /datum/ai_behavior/aimed_shot/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
 	var/obj/item/gun/G = source
 	if(!owner || !istype(G))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	brain.perform_attack_op(owner, target, "mob_attacks.fire", G)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

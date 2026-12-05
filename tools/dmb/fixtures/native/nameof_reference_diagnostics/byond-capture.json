@@ -3,7 +3,7 @@
   "scope": "compile-only nameof reference legality observations; no runtime",
   "complete": true,
   "runtime": "not run",
-  "root": "E:\\dq-cache\\dmb-nameof-reference-diagnostics\\61a05172d6824e33bc47859e9b944c2f",
+  "root": "E:\\fluff-cache\\dmb-nameof-reference-diagnostics\\61a05172d6824e33bc47859e9b944c2f",
   "overall_watchdog_seconds": 300,
   "child_watchdog_seconds": 30,
   "job_memory_bytes": 4294967296,

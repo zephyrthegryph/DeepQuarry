@@ -149,6 +149,6 @@
 /// Nitrous oxide past this puts the breather to sleep.
 #define BREATH_N2O_SLEEP 5
 /// Kelvin below the species' normal body temperature where cold exposure (hypothermia) begins (the medical metric trigger).
-#define DQ_COLD_EXPOSURE_KELVIN 20
+#define COLD_EXPOSURE_KELVIN 20
 /// Kelvin above it where heat exposure (heatstroke) begins.
-#define DQ_HEAT_EXPOSURE_KELVIN 5
+#define HEAT_EXPOSURE_KELVIN 5

@@ -1063,7 +1063,7 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 	auto_repair = TRUE
 	can_salvage = FALSE
 
-// === merged from portable_turret_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from portable_turret_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /obj/machinery/porta_turret/rcd
 	desc = "A cheap turret printed by a rapid construction device with its own power supply. Not very sturdy, but it still hurts."
 	use_power = FALSE

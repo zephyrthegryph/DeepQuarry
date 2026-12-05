@@ -858,7 +858,7 @@ TRACKED(/obj/item/flagged, slot_flags)
         };
         // the pinned example changelog passes; any other text fails
         w(CHANGELOG_EXAMPLE, &std::fs::read(root.join(CHANGELOG_EXAMPLE)).unwrap());
-        w("deepquarry.dme", b"#include \"maps\\southern_cross\\ok.dm\"\n#include \"maps\\virgo_minitest\\x.dm\"\n");
+        w("fluffstation.dme", b"#include \"maps\\southern_cross\\ok.dm\"\n#include \"maps\\virgo_minitest\\x.dm\"\n");
         w("config/example/config.txt", b"#TOAST_NOTIFICATION_ON_INIT\n");
         w("tgui/a/b.jsx", b"");
         w("tgui/.hidden/c.jsx", b"");
@@ -873,7 +873,7 @@ TRACKED(/obj/item/flagged, slot_flags)
         assert_eq!(
             got,
             vec![
-                (RULE_DME.to_string(), "deepquarry.dme".to_string(), 2),
+                (RULE_DME.to_string(), "fluffstation.dme".to_string(), 2),
                 (RULE_JSX.to_string(), "tgui/a/b.jsx".to_string(), 1),
             ]
         );
@@ -883,7 +883,7 @@ TRACKED(/obj/item/flagged, slot_flags)
         l.scan_tree(&cx, &mut out);
         let rules: Vec<&str> = out.sites.iter().map(|s| s.rule.as_str()).collect();
         assert!(rules.contains(&RULE_CHANGELOG) && rules.contains(&RULE_TOAST), "{:?}", rules);
-        assert_eq!(l.extra_inputs(&tree), vec!["deepquarry.dme", CHANGELOG_EXAMPLE, CONFIG_EXAMPLE, "tgui/a/b.jsx"]);
+        assert_eq!(l.extra_inputs(&tree), vec!["fluffstation.dme", CHANGELOG_EXAMPLE, CONFIG_EXAMPLE, "tgui/a/b.jsx"]);
     }
 
     #[test]

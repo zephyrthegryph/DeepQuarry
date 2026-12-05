@@ -1,6 +1,6 @@
 /// Actual alternate clicks preserve confirmation cancellation and both original prompt defaults.
 /datum/unit_test/round2_shield_recolor_request
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 
 /datum/unit_test/round2_shield_recolor_request/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

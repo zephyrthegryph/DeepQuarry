@@ -4,9 +4,9 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A tube fixture placed in the powered test room is on, has a light source, and brightens the floor next to it.
-/datum/unit_test/dq_gameplay/light_fixture_lights_the_room
+/datum/unit_test/gameplay/light_fixture_lights_the_room
 
-/datum/unit_test/dq_gameplay/light_fixture_lights_the_room/play()
+/datum/unit_test/gameplay/light_fixture_lights_the_room/play()
 	var/turf/under = tile(2, 2)
 	var/turf/near = tile(2, 1)
 	TEST_ASSERT(near.has_dynamic_lighting(), "the test room has dynamic lighting ([near] is not dynamic)")

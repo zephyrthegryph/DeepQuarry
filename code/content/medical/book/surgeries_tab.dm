@@ -1,4 +1,4 @@
-// DQ Medical Reference — Surgeries tab builder.
+// FluffStation Medical Reference — Surgeries tab builder.
 //
 // There are no fixed procedures to list. Surgery is opening a site, answering what is found in it, and closing, so the tab is
 // built from the same data the operating room runs on: one entry for opening and closing, then one per finding step
@@ -36,16 +36,16 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 	for(var/quality in S.allowed_tool_qualities)
 		. |= "Any tool with the [quality] quality"
 
-/proc/_dq_book_surgeries()
+/proc/_book_surgeries()
 	var/list/out = list()
-	out += list(_dq_book_access_entry())
+	out += list(_book_access_entry())
 	for(var/datum/surgical_step/S as anything in surgical_steps())
 		if(S.finds)
-			out += list(_dq_book_step_entry(S))
+			out += list(_book_step_entry(S))
 	return out
 
 /// Opening and closing: the only fixed part of any operation.
-/proc/_dq_book_access_entry()
+/proc/_book_access_entry()
 	var/list/entry = list()
 	entry["id"] = "surgery_access"
 	entry["name"] = "Opening and closing a site"
@@ -67,7 +67,7 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 	entry["treats"] = list()
 	return entry
 
-/proc/_dq_book_step_entry(datum/surgical_step/S)
+/proc/_book_step_entry(datum/surgical_step/S)
 	var/list/entry = list()
 	entry["id"] = "[S.type]"
 	entry["name"] = S.name
@@ -88,7 +88,7 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 	for(var/condition_type in S.treated_afflictions())
 		treats += list(list(
 			"id"   = "[condition_type]",
-			"name" = _dq_condition_name(condition_type),
+			"name" = _condition_name(condition_type),
 		))
 	entry["treats"] = treats
 	return entry

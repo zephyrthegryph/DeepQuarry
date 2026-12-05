@@ -7,7 +7,7 @@ establishes the rules; no runtime is started.
 
 Run `run.py` with explicit `--native`, `--template`, `--dm` absolute paths and each
 matching `--*-sha256`. DreamMaker is restricted to the authenticated 516.1687 SHA.
-Use `--output-root E:/dq-cache/dmb-parameter-diagnostics` (the default).
+Use `--output-root E:/fluff-cache/dmb-parameter-diagnostics` (the default).
 
 Every compiler child runs sequentially under the same kill-on-close 4GiB Windows
 Job. Each child has at most 30 seconds and the entire fourteen-child probe at most 90

@@ -146,7 +146,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 
 	var/list/possible_symptoms = list()
 	for(var/symp in GLOB.viral_trait_types)
-		var/datum/viral_trait/S = dq_proto(symp)
+		var/datum/viral_trait/S = proto_of(symp)
 		if(S.threat >= sev_min && S.threat <= sev_max)
 			if(!HasSymptom(S))
 				possible_symptoms += S
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	// Generate symptoms. By default, we only choose non-deadly symptoms.
 	var/list/possible_symptoms = list()
 	for(var/symp in GLOB.viral_trait_types)
-		var/datum/viral_trait/S = dq_proto(symp)
+		var/datum/viral_trait/S = proto_of(symp)
 		if(S.level >= level_min && S.level <= level_max)
 			if(!HasSymptom(S))
 				possible_symptoms += S

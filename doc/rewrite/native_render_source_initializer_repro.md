@@ -4,7 +4,7 @@ For Codex (compiler owner). Found 2026-11-08 on the client lighting compare lane
 
 ## Symptom
 
-`bash tools/dq_focused_test.sh <any test>` fails to build: `deepquarry.test.dmb - 1 error, 0 warnings`, and the only message is
+`bash tools/focused_test.sh <any test>` fails to build: `fluffstation.test.dmb - 1 error, 0 warnings`, and the only message is
 
     native internal: initializer diagnostic has no matching captured source projection
 

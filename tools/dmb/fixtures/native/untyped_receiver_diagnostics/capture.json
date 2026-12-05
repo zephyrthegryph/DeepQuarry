@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "receipt": "E:\\dq-cache\\dmb-untyped-receiver-diagnostics\\a79fbde7229249b7b885325a3da5dd43\\receipt.json",
+  "receipt": "E:\\fluff-cache\\dmb-untyped-receiver-diagnostics\\a79fbde7229249b7b885325a3da5dd43\\receipt.json",
   "receipt_sha256": "a58c61e27dcc6b2755f63a914beaeb41633660a926df84bf1479bd8b9bfc3bbe",
   "pins": {
     "native": {
-      "path": "E:\\dq-cache\\dmb-native-v2\\frozen-build\\20261010-173216-214adbd0.exe",
+      "path": "E:\\fluff-cache\\dmb-native-v2\\frozen-build\\20261010-173216-214adbd0.exe",
       "sha256": "72e879e72d7384ef96efbeda58da0a42e746e169a343f15f1c6ba06ebc21e953"
     },
     "template": {

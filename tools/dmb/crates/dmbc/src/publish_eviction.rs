@@ -227,7 +227,7 @@ fn read_small(path: &Path) -> io::Result<Vec<u8>> {
 fn unlink_pair(path: &Path) -> io::Result<()> {
     // Only published fixed children are removed; unexpected files keep the
     // directory deferred. No traversal into links or arbitrary nested paths.
-    for name in ["deepquarry.dmb", "deepquarry.rsc", "pair.json"] {
+    for name in ["fluffstation.dmb", "fluffstation.rsc", "pair.json"] {
         match unlink_immutable(&path.join(name)) {
             Ok(()) => (),
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
@@ -332,9 +332,9 @@ mod tests {
         for pair in retained {
             store.verify(pair.id, true).unwrap();
         }
-        assert_eq!(fs::read(slot.join("deepquarry.dmb")).unwrap(), b"world-0");
+        assert_eq!(fs::read(slot.join("fluffstation.dmb")).unwrap(), b"world-0");
         assert_eq!(
-            fs::read(slot.join("deepquarry.rsc")).unwrap(),
+            fs::read(slot.join("fluffstation.rsc")).unwrap(),
             b"resource-0"
         );
         assert!(fs::metadata(shared).unwrap().permissions().readonly());
@@ -385,9 +385,9 @@ mod tests {
             evict.join().unwrap();
             match acquired {
                 Ok(slot) => {
-                    assert_eq!(fs::read(slot.join("deepquarry.dmb")).unwrap(), b"old-world");
+                    assert_eq!(fs::read(slot.join("fluffstation.dmb")).unwrap(), b"old-world");
                     assert_eq!(
-                        fs::read(slot.join("deepquarry.rsc")).unwrap(),
+                        fs::read(slot.join("fluffstation.rsc")).unwrap(),
                         b"old-resource"
                     );
                 }

@@ -637,5 +637,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=".")
     ap.add_argument("--dump", required=True, help="output of `analyze sem clothing-dump`")
-    ap.add_argument("--out", default="E:/dq-cache/clothing-channels/out")
+    ap.add_argument("--out", default="E:/fluff-cache/clothing-channels/out")
     cmd_run(ap.parse_args())

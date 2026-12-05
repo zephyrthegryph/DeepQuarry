@@ -1,4 +1,4 @@
-// DQ-migrated: trait-budget composite prefs + blood_color.
+// migrated: trait-budget composite prefs + blood_color.
 
 /datum/preference/color/human/blood_color
 	savefile_key = "blood_color"

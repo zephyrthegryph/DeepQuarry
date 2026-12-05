@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 30
     env:
       # The native compiler builds inside the workspace so the cache below holds it.
-      DQ_DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
+      DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
 
     steps:
       - uses: actions/checkout@v6.0.2
@@ -59,7 +59,7 @@ jobs:
       - name: Check client compatibility
         uses: tgstation/byond-client-compatibility-check@v3
         with:
-          dmb-location: deepquarry.dmb
+          dmb-location: fluffstation.dmb
           max-required-client-version: ${{ inputs.max_required_byond_client }}
       - name: Compile map templates
         run: tools/ci/compile_and_run.sh

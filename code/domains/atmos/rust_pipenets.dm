@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		var/turf/open/release_turf = get_turf(src)
 		var/release_to = port_volume > 0 && release_turf?.turf_air() ? release_turf.turf_air() : 0
 		// Batched destroy: one removal call for the whole doomed set (init_and_turfs.md §4.4).
-		if(dq_pipe_port_remove(src, port_id, release_to))
+		if(pipe_port_remove(src, port_id, release_to))
 			continue
 		if(release_to)
 			SSair?.rust_queue_pipe_operation(RUST_PIPE_OP_REMOVE_TO_MIXTURE, port_id, release_to, release_turf.turf_air().return_volume())
@@ -260,8 +260,8 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	if(!rust_pipe_topology_dirty)
 		return
 	// Inside a batched destroy the topology commits once, after the batch's
-	// one port removal call (dq_batch_flush()).
-	if(dq_batch_defer_pipe_commit())
+	// one port removal call (batch_flush()).
+	if(batch_defer_pipe_commit())
 		return
 	rust_pipe_topology_dirty = FALSE
 	rust_apply_pipe_commit()
@@ -631,7 +631,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		new_set[port_handle] = TRUE
 		var/datum/pipe_port/staying_port = rust_pipe_port_of(port_handle)
 		if(staying_port?.machine)
-			// Keyed by text, never by the object: BYOND's alist keeps a reference to an object key when the alist is freed (dq_alist_object_key_refs), so
+			// Keyed by text, never by the object: BYOND's alist keeps a reference to an object key when the alist is freed (alist_object_key_refs), so
 			// this local leaked one reference per commit to every machine on the line, and they hard-deleted when destroyed.
 			staying_machines[SLOT(staying_port.machine)] = TRUE
 	var/datum/gas_mixture/region_air = network.air

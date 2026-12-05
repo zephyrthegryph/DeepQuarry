@@ -1,4 +1,4 @@
-//! The machine-wide cache shared by every worktree (`E:/dq-cache/analyze-cache`, or `$DQ_ANALYZE_SHARED_CACHE`).
+//! The machine-wide cache shared by every worktree (`E:/fluff-cache/analyze-cache`, or `$ANALYZE_SHARED_CACHE`).
 //!
 //! A worktree's own cache (`data/analyze-cache/`, see [`crate::cache`]) holds per-file results keyed by `(path, content hash)`,
 //! stamped with the analyzer build and the scope list. Those keys name content, not a checkout, so a result one worktree computed
@@ -11,21 +11,21 @@
 //! * **Safety.** Every copy goes to a scratch name and is renamed into place (a reader sees the old file or the new one, never half
 //!   of either, and a decode failure is just a miss). A file in the shared directory is never edited in place.
 //! * **Cap.** The shared root keeps at most [`DEFAULT_KEEP`] stamp directories and [`DEFAULT_MAX_MB`] MB, least recently used first
-//!   (each seed and publish touches the directory's `.used` file). `tools/dq_cache_prune.sh` applies the same rule by hand.
+//!   (each seed and publish touches the directory's `.used` file). `tools/cache_prune.sh` applies the same rule by hand.
 //!
 //! Only files whose content is a pure function of file content, the analyzer build and the scope list are shared (see [`shareable`]):
 //! the file table (`meta.bin`: sizes and mtimes), the generator memo (`gen-state.bin`: absolute output paths) and the look-key plan stay
-//! local. Sharing is off for tests and fixtures (a root without `deepquarry.dme`), when the local cache directory was moved by
-//! `DQ_ANALYZE_CACHE`, and in CI, unless `DQ_ANALYZE_SHARED_CACHE` names a directory explicitly (`off` disables it everywhere).
+//! local. Sharing is off for tests and fixtures (a root without `fluffstation.dme`), when the local cache directory was moved by
+//! `ANALYZE_CACHE`, and in CI, unless `ANALYZE_SHARED_CACHE` names a directory explicitly (`off` disables it everywhere).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-/// Stamp directories kept (`DQ_ANALYZE_SHARED_KEEP`).
+/// Stamp directories kept (`ANALYZE_SHARED_KEEP`).
 pub const DEFAULT_KEEP: usize = 4;
-/// Total size cap of the shared root in MB (`DQ_ANALYZE_SHARED_MAX_MB`).
+/// Total size cap of the shared root in MB (`ANALYZE_SHARED_MAX_MB`).
 pub const DEFAULT_MAX_MB: u64 = 4096;
 const MARKER: &str = "shared-stamp";
 const USED: &str = ".used";
@@ -43,34 +43,34 @@ static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 
 fn trace() -> bool {
-    dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some()
+    hostio::var_os("ANALYZE_TRACE").is_some()
 }
 
 /// The shared root, when sharing is on for a run rooted at `repo` with its cache in `local`.
 fn shared_root(repo: &Path, local: &Path) -> Option<PathBuf> {
-    let explicit = dq_hostio::var("DQ_ANALYZE_SHARED_CACHE").ok();
+    let explicit = hostio::var("ANALYZE_SHARED_CACHE").ok();
     match explicit.as_deref() {
         Some("off") | Some("0") | Some("") => return None,
         _ => {}
     }
-    if !repo.join("deepquarry.dme").exists() {
+    if !repo.join("fluffstation.dme").exists() {
         return None;
     }
     if let Some(p) = explicit {
         return Some(PathBuf::from(p));
     }
     // A moved local cache (tests, one-off experiments) must not leak into the shared one; CI machines start empty.
-    if dq_hostio::var_os("DQ_ANALYZE_CACHE").is_some() || dq_hostio::var_os("CI").is_some() {
+    if hostio::var_os("ANALYZE_CACHE").is_some() || hostio::var_os("CI").is_some() {
         return None;
     }
     if local != repo.join("data").join("analyze-cache") {
         return None;
     }
     if cfg!(windows) && Path::new("E:/").exists() {
-        return Some(PathBuf::from("E:/dq-cache/analyze-cache"));
+        return Some(PathBuf::from("E:/fluff-cache/analyze-cache"));
     }
-    let home = dq_hostio::var_os("HOME").or_else(|| dq_hostio::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".cache").join("dq").join("analyze-cache"))
+    let home = hostio::var_os("HOME").or_else(|| hostio::var_os("USERPROFILE"))?;
+    Some(PathBuf::from(home).join(".cache").join("fluff").join("analyze-cache"))
 }
 
 /// A file of the cache directory that may be shared between worktrees.
@@ -189,8 +189,8 @@ fn dir_bytes(dir: &Path) -> u64 {
 
 /// Removes the least recently used stamp directories beyond the caps (never `keep`) and scratch files left by a crashed copy.
 pub fn prune(root: &Path, keep: Option<&str>) {
-    let max_dirs: usize = dq_hostio::var("DQ_ANALYZE_SHARED_KEEP").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_KEEP);
-    let max_bytes: u64 = dq_hostio::var("DQ_ANALYZE_SHARED_MAX_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(DEFAULT_MAX_MB) * 1024 * 1024;
+    let max_dirs: usize = hostio::var("ANALYZE_SHARED_KEEP").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_KEEP);
+    let max_bytes: u64 = hostio::var("ANALYZE_SHARED_MAX_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(DEFAULT_MAX_MB) * 1024 * 1024;
     let Ok(rd) = std::fs::read_dir(root) else { return };
     let mut dirs: Vec<(SystemTime, PathBuf, String, u64)> = Vec::new();
     for e in rd.filter_map(|e| e.ok()) {
@@ -254,9 +254,9 @@ mod tests {
             std::fs::File::options().write(true).open(d.join(USED)).unwrap().set_modified(when).unwrap();
         }
         // Dir 0 is the oldest but protected; of the rest the four newest (2 to 5) stay, so only 1 goes.
-        dq_hostio::set_var("DQ_ANALYZE_SHARED_KEEP", "4");
+        hostio::set_var("ANALYZE_SHARED_KEEP", "4");
         prune(t.path(), Some(&names[0]));
-        dq_hostio::remove_var("DQ_ANALYZE_SHARED_KEEP");
+        hostio::remove_var("ANALYZE_SHARED_KEEP");
         let left: Vec<bool> = names.iter().map(|n| t.path().join(n).exists()).collect();
         assert_eq!(left, vec![true, false, true, true, true, true]);
     }

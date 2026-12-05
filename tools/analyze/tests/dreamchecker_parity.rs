@@ -51,7 +51,7 @@ fn standalone_diagnostics(stderr: &str) -> Vec<String> {
     out
 }
 
-/// The same from `DQ_DREAMCHECKER_LIST` (`diag file:line:col Severity message`): `analyze dreamchecker` writes its diagnostics through
+/// The same from `DREAMCHECKER_LIST` (`diag file:line:col Severity message`): `analyze dreamchecker` writes its diagnostics through
 /// the vendored context's own stderr stream, which an in-process run cannot capture, and lists them there instead.
 fn listed_diagnostics(stderr: &str) -> Vec<String> {
     let mut out: Vec<String> = stderr
@@ -69,7 +69,7 @@ fn listed_diagnostics(stderr: &str) -> Vec<String> {
 }
 
 fn run(exe: &std::path::Path, args: &[&str], dir: &std::path::Path, threads: &str) -> (i32, String, String) {
-    let out = Command::new(exe).args(args).current_dir(dir).env("DQ_DREAMCHECKER_THREADS", threads).output().expect("run checker");
+    let out = Command::new(exe).args(args).current_dir(dir).env("DREAMCHECKER_THREADS", threads).output().expect("run checker");
     let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
     (out.status.code().unwrap_or(-1), text(&out.stdout), text(&out.stderr))
 }
@@ -78,12 +78,12 @@ fn run(exe: &std::path::Path, args: &[&str], dir: &std::path::Path, threads: &st
 /// captures it for a client (one request at a time; this file's one test is the only one in the process).
 fn run_in_process(args: &[&str], dir: &std::path::Path, threads: &str) -> (i32, String, String) {
     let mut env: HashMap<String, String> = std::env::vars().collect();
-    env.insert("DQ_DREAMCHECKER_THREADS".into(), threads.into());
-    env.insert("DQ_DREAMCHECKER_LIST".into(), "1".into());
+    env.insert("DREAMCHECKER_THREADS".into(), threads.into());
+    env.insert("DREAMCHECKER_LIST".into(), "1".into());
     let captured: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
     let sink = captured.clone();
     let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    let scope = dq_hostio::Scope {
+    let scope = hostio::Scope {
         env,
         cwd: dir.to_path_buf(),
         sink: Arc::new(move |stdout, bytes| {
@@ -92,7 +92,7 @@ fn run_in_process(args: &[&str], dir: &std::path::Path, threads: &str) -> (i32, 
             if stdout { c.0.push_str(&text) } else { c.1.push_str(&text) }
         }),
     };
-    let code = dq_hostio::with_scope(scope, || dq_analyze::dreamchecker::cli(&argv, dir));
+    let code = hostio::with_scope(scope, || analyze_core::dreamchecker::cli(&argv, dir));
     let c = captured.lock().unwrap();
     (code, c.0.clone(), c.1.clone())
 }

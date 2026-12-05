@@ -1,5 +1,5 @@
 // The wiki's medical source: one article per catalogued condition, symptom, trigger, surgical step, treatment mechanism and organ, read from
-// the medical data (dq_medical_book_data(), code/content/medical/book/) and the cross-reference context below, both built once per world.
+// the medical data (medical_book_data(), code/content/medical/book/) and the cross-reference context below, both built once per world.
 // Drugs are reagent articles (chemistry.dm) filed under Medical/Drugs.
 //
 // The context (wiki_med_context()) inverts what the data says one way so every page can say it the other way:
@@ -35,7 +35,7 @@
 
 /// "Hemostatic" as an inline link to its mechanism article.
 /proc/wiki_mech_ref(tag)
-	return wiki_ref(wiki_mech_id(tag), dq_treatment_tag_name(tag))
+	return wiki_ref(wiki_mech_id(tag), treatment_tag_name(tag))
 
 /// A condition's index section: Medical/Conditions/<category>.
 /proc/wiki_cond_path(list/entry)
@@ -62,16 +62,16 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 	rows += list(link)
 
 /proc/build_wiki_med_context()
-	var/list/data = dq_medical_book_data()
+	var/list/data = medical_book_data()
 	var/list/causes = list()
 	// Triggers: every outcome, with its chance and its conditions.
 	for(var/datum/affliction_trigger/c as anything in affliction_triggers_registry())
 		for(var/datum/affliction_trigger_outcome/o as anything in c.produces)
-			var/list/notes = list(dq_describe_cascade_chance(o.chance))
+			var/list/notes = list(describe_cascade_chance(o.chance))
 			if(o.requires_present)
-				notes += "if [_dq_condition_name(o.requires_present)] is present"
+				notes += "if [_condition_name(o.requires_present)] is present"
 			if(o.requires_absent)
-				notes += "unless [_dq_condition_name(o.requires_absent)] is present"
+				notes += "unless [_condition_name(o.requires_absent)] is present"
 			wiki_med_add_cause(causes, wiki_cond_id(o.condition_type), wiki_link(wiki_trigger_id(c.type), c.name, jointext(notes, ", "), "average"))
 	// Conditions leading to conditions: every complication group of every condition, reversed.
 	for(var/list/entry in data["conditions"])
@@ -79,21 +79,21 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 			for(var/list/produced in group["conditions"])
 				wiki_med_add_cause(causes, wiki_cond_id(produced["id"]), wiki_link(wiki_cond_id(entry["id"]), entry["name"], "through [lowertext(group["cause_name"])]"))
 	// Chemicals: one link per chemical, the others an interaction needs in the note.
-	for(var/T in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/proto = dq_proto(T)
+	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/proto = proto_of(T)
 		for(var/reagent_id in proto.caused_by_chems)
 			var/list/others = list()
 			for(var/other_id in proto.caused_by_chems)
 				if(other_id != reagent_id)
-					others += dq_reagent_display_name(other_id)
+					others += reagent_display_name(other_id)
 			var/note = "above [proto.caused_by_chems[reagent_id]]u in the blood[length(others) ? ", together with [english_list(others)]" : ""]"
-			wiki_med_add_cause(causes, wiki_cond_id(T), wiki_link(wiki_chem_id(reagent_id), dq_reagent_display_name(reagent_id), note, "bad"))
+			wiki_med_add_cause(causes, wiki_cond_id(T), wiki_link(wiki_chem_id(reagent_id), reagent_display_name(reagent_id), note, "bad"))
 		// A family's base lists its forms (each form has its own causes).
 		var/parent = proto.parent_type
-		if(parent && (parent in GLOBAL_TABLE_GET(dq_catalogued_affliction_types)))
+		if(parent && (parent in GLOBAL_TABLE_GET(catalogued_affliction_types)))
 			wiki_med_add_cause(causes, wiki_cond_id(parent), wiki_link(wiki_cond_id(T), proto.name, "a form of it, with its own causes"))
 	// The fracture that knits out of line.
-	var/datum/affliction/untreated_fracture/fracture = dq_proto(/datum/affliction/untreated_fracture)
+	var/datum/affliction/untreated_fracture/fracture = proto_of(/datum/affliction/untreated_fracture)
 	wiki_med_add_cause(causes, wiki_cond_id(fracture.crooked_into), wiki_link(wiki_cond_id(/datum/affliction/untreated_fracture), fracture.name, "when bone repair knits it before it is set"))
 
 	// Mechanisms: which conditions each treats and worsens, which steps give it.
@@ -102,8 +102,8 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 	var/list/direct_cures = list()
 	var/list/direct_worsens = list()
 	var/list/organs = list()
-	for(var/T in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/proto = dq_proto(T)
+	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/proto = proto_of(T)
 		for(var/tag in proto.treated_by)
 			LAZYINITLIST(tag_treats[tag])
 			tag_treats[tag][T] = proto.treated_by[tag]
@@ -153,7 +153,7 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 // ---- the index ----
 
 /proc/wiki_source_medical(list/index)
-	var/list/data = dq_medical_book_data()
+	var/list/data = medical_book_data()
 	wiki_add(index, WIKI_ID_MEDICAL_INDEX, "Medical reference", "Medical", "How to read the medical pages: conditions, drugs, mechanisms, surgery.", null, GLOBAL_PROC_REF(wiki_med_index_body), null)
 	for(var/list/entry in data["conditions"])
 		wiki_add(index, wiki_cond_id(entry["id"]), capitalize(entry["name"]), wiki_cond_path(entry), entry["subcategory"], null, GLOBAL_PROC_REF(wiki_med_condition_body), entry)
@@ -163,8 +163,8 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 		wiki_add(index, wiki_trigger_id(entry["id"]), entry["name"], "Medical/Triggers/[entry["category"] || "Other"]", entry["kind"], null, GLOBAL_PROC_REF(wiki_med_trigger_body), entry)
 	for(var/list/entry in data["surgeries"])
 		wiki_add(index, wiki_surgery_id(entry["id"]), entry["name"], "Medical/Surgery/[entry["category"] || "Other"]", null, null, GLOBAL_PROC_REF(wiki_med_surgery_body), entry)
-	for(var/tag in GLOB.dq_treatment_tag_names)
-		wiki_add(index, wiki_mech_id(tag), dq_treatment_tag_name(tag), "Medical/Treatment mechanisms", wiki_treatment_about(tag), null, GLOBAL_PROC_REF(wiki_med_mechanism_body), tag)
+	for(var/tag in GLOB.treatment_tag_names)
+		wiki_add(index, wiki_mech_id(tag), treatment_tag_name(tag), "Medical/Treatment mechanisms", wiki_treatment_about(tag), null, GLOBAL_PROC_REF(wiki_med_mechanism_body), tag)
 	var/list/organs = wiki_med_context()["organs"]
 	for(var/tag in organs)
 		wiki_add(index, wiki_organ_id(tag), wiki_organ_name(tag), "Medical/Organs", null, null, GLOBAL_PROC_REF(wiki_med_organ_body), tag)
@@ -201,7 +201,7 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 /// The drugs that provide `tag`, as links: strongest first, the note the strength they give this condition (rate * potency).
 /proc/wiki_med_providers(tag, rate, tone)
 	var/list/rows = list()
-	var/list/table = GLOBAL_TABLE_GET(dq_reagent_tag_table)
+	var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
 	for(var/id in table)
 		var/potency = table[id][tag]
 		if(potency > 0 && wiki_title(wiki_chem_id(id)))
@@ -209,15 +209,15 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 	sortTim(rows, GLOBAL_PROC_REF(cmp_numeric_dsc), TRUE)
 	. = list()
 	for(var/id in rows)
-		var/strength = rate ? dq_describe_cure_strength(rate * rows[id]) : dq_describe_cure_strength(rows[id])
-		. += list(wiki_link(wiki_chem_id(id), dq_reagent_display_name(id), strength, tone))
+		var/strength = rate ? describe_cure_strength(rate * rows[id]) : describe_cure_strength(rows[id])
+		. += list(wiki_link(wiki_chem_id(id), reagent_display_name(id), strength, tone))
 
 /proc/wiki_med_condition_body(list/c)
 	var/list/blocks = list()
 	var/list/context = wiki_med_context()
 	var/cond_id = wiki_cond_id(c["id"])
 	var/T = text2path(c["id"])
-	var/datum/affliction/proto = ispath(T, /datum/affliction) ? dq_proto(T) : null
+	var/datum/affliction/proto = ispath(T, /datum/affliction) ? proto_of(T) : null
 	blocks += list(wiki_p(c["description"]))
 	var/list/facts = list(list("Category", c["subcategory"] ? "[c["category"]], [c["subcategory"]]" : c["category"]), list("Course", capitalize(c["progression"])))
 	if(c["cure_type"] == "stabilising")
@@ -229,8 +229,8 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 		facts += list(list("Site", wiki_ref(wiki_organ_id(site), wiki_organ_name(site))))
 	if(proto)
 		var/parent = proto.parent_type
-		if(parent in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-			facts += list(list("A form of", wiki_ref(wiki_cond_id(parent), capitalize(_dq_condition_name(parent)))))
+		if(parent in GLOBAL_TABLE_GET(catalogued_affliction_types))
+			facts += list(list("A form of", wiki_ref(wiki_cond_id(parent), capitalize(_condition_name(parent)))))
 	blocks += list(wiki_kv(facts))
 
 	var/list/causes = context["causes"][cond_id]
@@ -277,14 +277,14 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 		sortTim(tags, GLOBAL_PROC_REF(cmp_numeric_dsc), TRUE)
 		for(var/tag in tags)
 			var/list/providers = wiki_med_providers(tag, tags[tag], "good")
-			var/label = "[wiki_mech_ref(tag)] ([dq_describe_cure_strength(tags[tag])])"
+			var/label = "[wiki_mech_ref(tag)] ([describe_cure_strength(tags[tag])])"
 			if(!length(providers))
 				treatment += list(wiki_note("[label]: given by tools or procedures, not by drugs. See the mechanism.", "good"))
 			else
 				treatment += list(wiki_links(label, providers))
 	var/list/specific = list()
 	for(var/id in proto?.cured_by)
-		specific += list(wiki_link(wiki_chem_id(id), dq_reagent_display_name(id), dq_describe_cure_strength(proto.cured_by[id]), "good"))
+		specific += list(wiki_link(wiki_chem_id(id), reagent_display_name(id), describe_cure_strength(proto.cured_by[id]), "good"))
 	for(var/list/cure in (proto ? null : c["cures"]))
 		specific += list(wiki_link(wiki_chem_id(cure["id"]), cure["name"], cure["band"], "good"))
 	if(length(specific))
@@ -310,10 +310,10 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 		for(var/tag in proto.worsened_by_tags)
 			var/list/providers = wiki_med_providers(tag, proto.worsened_by_tags[tag], "bad")
 			if(length(providers))
-				avoid += list(wiki_links("[wiki_mech_ref(tag)] ([dq_describe_worsen_strength(proto.worsened_by_tags[tag])])", providers))
+				avoid += list(wiki_links("[wiki_mech_ref(tag)] ([describe_worsen_strength(proto.worsened_by_tags[tag])])", providers))
 	var/list/direct_bad = list()
 	for(var/id in proto?.worsened_by)
-		direct_bad += list(wiki_link(wiki_chem_id(id), dq_reagent_display_name(id), dq_describe_worsen_strength(proto.worsened_by[id]), "bad"))
+		direct_bad += list(wiki_link(wiki_chem_id(id), reagent_display_name(id), describe_worsen_strength(proto.worsened_by[id]), "bad"))
 	if(length(direct_bad))
 		avoid += list(wiki_links("Specifically", direct_bad))
 	if(length(avoid))
@@ -382,7 +382,7 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 		if(o["requires_absent"])
 			notes += "unless [o["requires_absent"]] is present"
 		// Engineered contagion strains are not catalogued (their constructors roll a strain): named, not linked.
-		var/catalogued = (text2path(o["id"]) in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
+		var/catalogued = (text2path(o["id"]) in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		items += list(wiki_link(catalogued ? wiki_cond_id(o["id"]) : null, capitalize(o["name"]), jointext(notes, ", "), "average"))
 	blocks += list(wiki_h("Can bring on"), wiki_links("Conditions", items))
 	return blocks
@@ -436,13 +436,13 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 	var/list/treats = list()
 	var/list/rates = context["tag_treats"][tag]
 	for(var/T in rates)
-		treats += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T)), dq_describe_cure_strength(rates[T]), "good"))
+		treats += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T)), describe_cure_strength(rates[T]), "good"))
 	if(length(treats))
 		blocks += list(wiki_h("Treats"), wiki_links("Conditions", treats))
 	var/list/worsens = list()
 	rates = context["tag_worsens"][tag]
 	for(var/T in rates)
-		worsens += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T)), dq_describe_worsen_strength(rates[T]), "bad"))
+		worsens += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T)), describe_worsen_strength(rates[T]), "bad"))
 	if(length(worsens))
 		blocks += list(wiki_h("Makes worse"), wiki_links("Conditions", worsens))
 	return blocks
@@ -454,17 +454,17 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 	var/list/blocks = list(wiki_p("What the medical data knows about the [lowertext(wiki_organ_name(tag))]: the conditions that sit on it, what damages it and what a damaged one leads to."))
 	var/list/sits = list()
 	for(var/T in row["sits"])
-		sits += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T))))
+		sits += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T))))
 	if(length(sits))
 		blocks += list(wiki_links("Conditions here", sits))
 	var/list/damaged = list()
 	for(var/T in row["damaged_by"])
-		damaged += list(wiki_link(wiki_cond_id(T), capitalize(_dq_condition_name(T)), null, "bad"))
+		damaged += list(wiki_link(wiki_cond_id(T), capitalize(_condition_name(T)), null, "bad"))
 	if(length(damaged))
 		blocks += list(wiki_links("Damaged by", damaged))
 	var/list/strained = list()
 	for(var/id in row["strained_by"])
-		strained += list(wiki_link(wiki_chem_id(id), dq_reagent_display_name(id), "strains it", "average"))
+		strained += list(wiki_link(wiki_chem_id(id), reagent_display_name(id), "strains it", "average"))
 	if(length(strained))
 		blocks += list(wiki_links("Drugs that strain it", strained))
 	var/list/triggers = list()

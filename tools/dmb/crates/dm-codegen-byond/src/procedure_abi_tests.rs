@@ -70,7 +70,7 @@ fn explicit_usr_centered_view_verb_matches_observed_byond_metadata() {
         |v| evaluate(v, &symbols),
     )
     .unwrap();
-    // Frozen DeepQuarry BYOND procs #35350 and #31737 both have kind1,
+    // Frozen FluffStation BYOND procs #35350 and #31737 both have kind1,
     // parameter1 and flags4: an in source must not set the assignment bit.
     assert_eq!(
         (result.layout.source_kind, result.layout.source_parameter),
@@ -181,7 +181,7 @@ fn typed_list_formals_keep_lexical_list_and_authored_element_input_flags() {
         |_| Err(fail("unused")),
     )
     .unwrap();
-    // Authenticated DeepQuarry structural comparison observes 0x123 for
+    // Authenticated FluffStation structural comparison observes 0x123 for
     // try_infect_crossed(list/atom/old_locs), while the lexical type is /list.
     assert_eq!(prepared.inputs.parameter_type_flags, [0x123, 3, 2, 1, 0]);
     for name in &prepared.inputs.parameters {

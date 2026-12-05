@@ -38,7 +38,7 @@ overrun tick builds a string.
 ## Adding a system
 
 A behaviour joins a folder's system by adding its type to that folder's row in `km_system_rows()`, or by setting
-`system_key`. A new folder gets a new row. `dq_km_every_behaviour_has_a_system` fails on a row naming a type no
+`system_key`. A new folder gets a new row. `km_every_behaviour_has_a_system` fails on a row naming a type no
 behaviour has.
 
 ## Attribution inside sched_core and appearance_drain

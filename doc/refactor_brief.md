@@ -18,7 +18,7 @@ Also read AGENTS.md and `doc/body_architecture.md`.
 - Edit ONLY the files in your slice. If something outside your slice must change, list it in your report with the exact change.
 - Don't touch `code/ATMOSPHERICS/**`; another session owns it.
 - Do NOT run dm.exe or tests. The lead compiles centrally between waves, so write carefully and grep to verify.
-- New files: create them, and list them in your report for the .dme. Do NOT edit `deepquarry.dme`, except the lead.
+- New files: create them, and list them in your report for the .dme. Do NOT edit `fluffstation.dme`, except the lead.
 - Follow the AGENTS.md DM standards:
   - absolute paths
   - no `:` operator

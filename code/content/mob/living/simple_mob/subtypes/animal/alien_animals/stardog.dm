@@ -436,7 +436,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 	return (isliving(A.actor)) ? null : /datum/msg/req_failed
 
 /turf/simulated/floor/outdoors/fur/proc/emoter_not_muted(datum/act/op/A)
-	return (dq_actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
+	return (actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
 
 /// An item used on the fur does nothing to it: the click goes on (the old interaction_pass).
 /turf/simulated/floor/outdoors/fur/proc/fur_item_passes(datum/act/op/A)
@@ -483,7 +483,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 			act_message(m, null, null, MSG_OTHERS("%U%'s tail wags happily!"))
 
 /// Requirement: the actor isn't muted from IC speech.
-/proc/dq_actor_not_ic_muted(mob/actor, atom/target, obj/item/held)
+/proc/actor_not_ic_muted(mob/actor, atom/target, obj/item/held)
 	READS_FROM() // a player's mute preference is asked when the verb is chosen
 	return !(actor?.client?.prefs?.muted & MUTE_IC)
 
@@ -936,13 +936,13 @@ MSG_DEF_SELF(ship_emote/incapable, "you can't do that right now")
 	return (A.actor && read_once(get_dist(A.actor, src)) <= 7 && (src in read_once(view(7, A.actor)))) ? null : MSG(ship_emote/too_far)
 
 /obj/machinery/computer/ship/navigation/proc/ship_emoter_capable(datum/act/op/A)
-	return (dq_actor_can_act(A.actor, src, A.held)) ? null : MSG(ship_emote/incapable)
+	return (actor_may_act(A.actor, src, A.held)) ? null : MSG(ship_emote/incapable)
 
 /obj/machinery/computer/ship/navigation/proc/ship_emoter_not_muted(datum/act/op/A)
-	return (dq_actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
+	return (actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
 
 /// The old verb's `set src in oview(7)`.
-/proc/dq_emote_beyond_in_view(mob/actor, atom/target, obj/item/held)
+/proc/emote_beyond_in_view(mob/actor, atom/target, obj/item/held)
 	return actor && target && get_dist(actor, target) <= 7 && (target in view(7, actor))
 
 /obj/machinery/computer/ship/navigation/proc/emote_beyond_entered(datum/act/op/A)
@@ -1282,7 +1282,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 		return TRUE
 	if(isliving(digest_target))
 		var/mob/living/L = digest_target
-		if(motion_of(L).unacidable || !L.vore_prefs.digestable || L?.buckled_to() || dq_get_hovering(L) || L.throwing || L.is_incorporeal())
+		if(motion_of(L).unacidable || !L.vore_prefs.digestable || L?.buckled_to() || get_hovering(L) || L.throwing || L.is_incorporeal())
 			return FALSE
 		if(ishuman(L))
 			var/mob/living/carbon/human/H = L

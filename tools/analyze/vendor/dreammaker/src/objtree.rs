@@ -1431,7 +1431,7 @@ impl NodeIndex {
 impl GetSize for NodeIndex {}
 
 // ----------------------------------------------------------------------------
-// Incremental update (DeepQuarry's analyzer, tools/analyze/src/sem/model_store.rs)
+// Incremental update (FluffStation's analyzer, tools/analyze/src/sem/model_store.rs)
 
 /// What one file contributes to a tree: every item located in it, by type. [`ObjectTree::splice_patch`] puts it in place of what the
 /// file contributed before.
@@ -1533,7 +1533,7 @@ impl ObjectTree {
         self.file_patch_with(file, None)
     }
 
-    /// Where this tree and `other` differ, first `max` places (a debugging aid for `DQ_MODEL_VERIFY`: which type, var or proc a splice
+    /// Where this tree and `other` differ, first `max` places (a debugging aid for `MODEL_VERIFY`: which type, var or proc a splice
     /// got wrong). Symbol ids are not compared.
     pub fn differences(&self, other: &ObjectTree, max: usize) -> Vec<String> {
         let mut out = Vec::new();
@@ -1621,7 +1621,7 @@ impl ObjectTree {
     }
 
     /// Clears every type's doc comments. A splice keeps an existing type's docs as they were (a type collects them from every file that
-    /// documents it, so one file's edit cannot say what they become); nothing in DeepQuarry's analyzer reads them.
+    /// documents it, so one file's edit cannot say what they become); nothing in FluffStation's analyzer reads them.
     pub fn clear_type_docs(&mut self) {
         for t in self.graph.iter_mut() {
             t.docs = DocCollection::default();
@@ -2024,7 +2024,7 @@ impl ObjectTree {
 
 impl ObjectTree {
     /// Forgets every proc's body range. Its end is the location of the first token after the body, which for the last proc of a file is
-    /// in whatever file the parse read next: a fact of the include order, not of the file. DeepQuarry's analyzer never reads it, and a
+    /// in whatever file the parse read next: a fact of the include order, not of the file. FluffStation's analyzer never reads it, and a
     /// tree without it is the same whether a file was parsed alone or with the rest (`splice_file`).
     pub fn drop_body_ranges(&mut self) {
         for t in self.graph.iter_mut() {
@@ -2039,7 +2039,7 @@ impl ObjectTree {
 
 
 // ----------------------------------------------------------------------------
-// Lazily decoded proc bodies (DeepQuarry's analyzer: tools/analyze/src/sem/model_store.rs)
+// Lazily decoded proc bodies (FluffStation's analyzer: tools/analyze/src/sem/model_store.rs)
 
 /// A proc body. Parsed, it holds the block; read back from storage, it holds the encoded bytes and decodes them on first use, so a tree read
 /// from disk pays only for the bodies something looks at. Derefs to `Option<Block>`.
@@ -2090,7 +2090,7 @@ impl LazyCode {
                 DECODED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if PROBE.load(std::sync::atomic::Ordering::Relaxed) {
                     let bt = std::backtrace::Backtrace::force_capture().to_string();
-                    let frame = bt.lines().map(|l| l.trim()).filter(|l| l.contains("dq_analyze::")).take(3).collect::<Vec<_>>().join(" <- ");
+                    let frame = bt.lines().map(|l| l.trim()).filter(|l| l.contains("analyze_core::")).take(3).collect::<Vec<_>>().join(" <- ");
                     *PROBES.lock().unwrap().entry(frame).or_default() += 1;
                 }
                 bincode_lite_decode(b)

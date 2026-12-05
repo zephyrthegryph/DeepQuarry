@@ -13,19 +13,19 @@
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
-/datum/unit_test/dq_gameplay
-	abstract_type = /datum/unit_test/dq_gameplay
+/datum/unit_test/gameplay
+	abstract_type = /datum/unit_test/gameplay
 	/// Why this scenario is known to fail (another lane's bug), or null. See the header.
 	var/expected_failure
 	/// The player the scenario made last (spawn_player()).
 	var/mob/living/carbon/human/player
 
-/datum/unit_test/dq_gameplay/New()
+/datum/unit_test/gameplay/New()
 	..()
 	// Visibility queries share a persistent cache: warm it before the runner snapshots globals, so a scenario leaves no lazy-init warning.
 	dview(0, test_floor())
 
-/datum/unit_test/dq_gameplay/Run()
+/datum/unit_test/gameplay/Run()
 	restore_ambient_after() // every scenario lets world time pass (pass_time()) while its players act
 	var/started = REALTIMEOFDAY
 	test_driver_begin()
@@ -41,11 +41,11 @@
 	settle_expected_failure()
 
 /// The scenario itself.
-/datum/unit_test/dq_gameplay/proc/play()
+/datum/unit_test/gameplay/proc/play()
 	return
 
 /// A scenario marked expected_failure: its failure becomes a notice, its pass a failure.
-/datum/unit_test/dq_gameplay/proc/settle_expected_failure()
+/datum/unit_test/gameplay/proc/settle_expected_failure()
 	if(!expected_failure)
 		return
 	if(succeeded)
@@ -59,7 +59,7 @@
 	TEST_NOTICE(src, "EXPECTED FAILURE ([expected_failure]): [jointext(reasons, " | ")]")
 
 /// Closes every prompt the scenario left open, so no request outlives it.
-/datum/unit_test/dq_gameplay/proc/cancel_open_prompts()
+/datum/unit_test/gameplay/proc/cancel_open_prompts()
 	for(var/datum/prompt/P as anything in GLOB.test_prompts)
 		if(istype(P) && P.is_open())
 			test_prompt_answer(P, null, TRUE)
@@ -69,20 +69,20 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A floor of the 5x5 test room, `dx` and `dy` from its bottom-left corner (the room's walls are at -1 and 5).
-/datum/unit_test/dq_gameplay/proc/tile(dx, dy)
+/datum/unit_test/gameplay/proc/tile(dx, dy)
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// Lets `seconds` of kernel time pass, a second at a time, delivering the change reactions after each (life_test_advance()). The
 /// injected clock does not step the live world services, so each second also runs, when asked, the native gas frame and its watches
 /// (`gas`) and a power step (`power`), as the live kernel would in that second.
-/datum/unit_test/dq_gameplay/proc/pass_time(seconds = 1, gas = FALSE, power = FALSE)
+/datum/unit_test/gameplay/proc/pass_time(seconds = 1, gas = FALSE, power = FALSE)
 	var/left = seconds
 	while(left > 0)
 		var/step = min(left, 1)
 		if(gas)
-			dq_gas_level_test_deliver()
+			gas_level_test_deliver()
 		if(power)
-			dq_power_test_step()
+			power_test_step()
 		test_time(step * 10)
 		rx_drain()
 		left -= step
@@ -94,7 +94,7 @@
 
 /// A human as a joining player has one: a body someone controls (so its Life does not put it to sleep as SSD), a HUD, and with
 /// `dressed` a jumpsuit and shoes. With `access` it wears an ID holding that access.
-/datum/unit_test/dq_gameplay/proc/spawn_player(turf/where, list/access, dressed = TRUE, species = null)
+/datum/unit_test/gameplay/proc/spawn_player(turf/where, list/access, dressed = TRUE, species = null)
 	var/mob/living/carbon/human/H = species ? allocate(/mob/living/carbon/human, where || tile(1, 1), species) : allocate(/mob/living/carbon/human, where || tile(1, 1))
 	possess(H)
 	if(dressed)
@@ -110,7 +110,7 @@
 	return H
 
 /// Gives `H` what a connected client gives a body: someone controlling it, a HUD, and a place in the Life sequence.
-/datum/unit_test/dq_gameplay/proc/possess(mob/living/carbon/human/H)
+/datum/unit_test/gameplay/proc/possess(mob/living/carbon/human/H)
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, tile(4, 4))
 	controller.set_invisibility(INVISIBILITY_MAXIMUM)
 	controller.set_density(FALSE)
@@ -123,7 +123,7 @@
 /// The player clicks `target` with whatever is in the active hand (`params` as the mouse parameters), and a moment for it to play out.
 /// A map atom's click is what /atom/Click() makes of a client's click: a click event through the input inbox; the result is what the
 /// inbox resolved (null when the legacy path took it). A HUD object's click is its native Click() with the player as usr, as BYOND calls it.
-/datum/unit_test/dq_gameplay/proc/click(mob/living/H, atom/target, params = "left=1", wait = 1)
+/datum/unit_test/gameplay/proc/click(mob/living/H, atom/target, params = "left=1", wait = 1)
 	STATE_SET(H, cooldowns, next_click, 0)
 	. = null
 	if(istype(target, /atom/movable/screen))
@@ -136,21 +136,21 @@
 		pass_time(wait)
 
 /// The player presses a button of `host`'s window, as the tgui window sends it. Returns the op's result.
-/datum/unit_test/dq_gameplay/proc/press(mob/living/H, datum/host, action, list/arguments, wait = 1)
+/datum/unit_test/gameplay/proc/press(mob/living/H, datum/host, action, list/arguments, wait = 1)
 	var/datum/op_result/result = test_ui(H, host, action, arguments || list())
 	if(wait)
 		pass_time(wait)
 	return result
 
 /// The player picks the action `op_key` of `target`'s Inspect tab (by key, ORIGIN_MENU). Returns the op's result.
-/datum/unit_test/dq_gameplay/proc/menu_pick(mob/living/H, atom/target, op_key, wait = 1)
+/datum/unit_test/gameplay/proc/menu_pick(mob/living/H, atom/target, op_key, wait = 1)
 	var/datum/op_result/result = test_menu(H, target, op_key)
 	if(wait)
 		pass_time(wait)
 	return result
 
 /// The actions the player sees in `target`'s Inspect tab: list(list("id", "name", "enabled")), available ones first.
-/datum/unit_test/dq_gameplay/proc/menu_lines(mob/living/H, atom/target)
+/datum/unit_test/gameplay/proc/menu_lines(mob/living/H, atom/target)
 	var/list/data = inspect_actions_data(H, target)
 	. = list()
 	for(var/list/entry as anything in data["available"])
@@ -160,7 +160,7 @@
 
 /// One step in `dir`, as a client's Move() makes it (the cooldown it waits out is skipped, as a held key would wait it out). Walking
 /// into a door bumps it. Returns TRUE when the player moved.
-/datum/unit_test/dq_gameplay/proc/stride(mob/living/H, dir)
+/datum/unit_test/gameplay/proc/stride(mob/living/H, dir)
 	STATE_SET(H, cooldowns, next_move, 0)
 	if(!H.canmove || H.stat != CONSCIOUS || !isturf(H.loc))
 		return FALSE
@@ -171,25 +171,25 @@
 	return H.loc != from
 
 /// The hotkey E (quick equip): what is in the active hand goes on.
-/datum/unit_test/dq_gameplay/proc/key_equip(mob/living/carbon/human/H)
+/datum/unit_test/gameplay/proc/key_equip(mob/living/carbon/human/H)
 	H.quick_equip()
 	pass_time(1)
 
 /// The hotkey Q (drop), as /client/verb/drop_item() runs it.
-/datum/unit_test/dq_gameplay/proc/key_drop(mob/living/H)
+/datum/unit_test/gameplay/proc/key_drop(mob/living/H)
 	if(H.stat == CONSCIOUS && isturf(H.loc))
 		H.drop_item()
 	pass_time(1)
 
 /// The player's HUD slot showing `slot_id` (a screen object a click on takes the item off or puts the held one on).
-/datum/unit_test/dq_gameplay/proc/hud_slot(mob/living/H, slot_id)
+/datum/unit_test/gameplay/proc/hud_slot(mob/living/H, slot_id)
 	for(var/atom/movable/screen/inventory/S in H.hud_used?.adding + H.hud_used?.other + H.hud_used?.hotkeybuttons)
 		if(S.slot_id == slot_id)
 			return S
 	return null
 
 /// TRUE when one of `A`'s drawn overlays uses `drawn` as its icon.
-/datum/unit_test/dq_gameplay/proc/draws_icon(atom/A, drawn)
+/datum/unit_test/gameplay/proc/draws_icon(atom/A, drawn)
 	for(var/overlay in A.overlays)
 		var/mutable_appearance/MA = new(overlay)
 		if(MA.icon == drawn)
@@ -197,18 +197,18 @@
 	return FALSE
 
 /// The layers of `A`'s drawn overlays, as a list of numbers (what the client sorts them by).
-/datum/unit_test/dq_gameplay/proc/drawn_layers(atom/A)
+/datum/unit_test/gameplay/proc/drawn_layers(atom/A)
 	. = list()
 	for(var/overlay in A.overlays)
 		var/mutable_appearance/MA = new(overlay)
 		. += MA.layer
 
 /// The plain texts sent to the player's chat since the scenario began.
-/datum/unit_test/dq_gameplay/proc/chat(mob/living/H)
+/datum/unit_test/gameplay/proc/chat(mob/living/H)
 	return test_chat_of(H)
 
 /// A wall of the test room next to floor tile (`dx`, `dy`), with the floor beside it: list(wall, floor).
-/datum/unit_test/dq_gameplay/proc/room_wall()
+/datum/unit_test/gameplay/proc/room_wall()
 	var/turf/floor = tile(0, 2)
 	var/turf/simulated/wall/W = get_step(floor, WEST)
 	if(!istype(W))

@@ -8,8 +8,8 @@ import type { CompiledOutput } from './native_pair';
 
 function digest(file: string) { return createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function fixture(native = false) {
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const root = fs.mkdtempSync('E:/dq-cache/focused-capture-fixture-');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const root = fs.mkdtempSync('E:/fluff-cache/focused-capture-fixture-');
   const compiler = path.join(root, native ? 'native.exe' : 'dm.exe');
   fs.writeFileSync(compiler, 'mock executable identity');
   const dmb = path.join(root, 'preserved.dmb'), rsc = path.join(root, 'preserved.rsc');

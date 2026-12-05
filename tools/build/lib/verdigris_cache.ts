@@ -6,7 +6,7 @@
 // check (byond.ts checkVerdigrisAbi) stays as the safety net.
 //
 // Layout: <cache>/<key>/<profile>/{verdigris.dll, verdigris.pdb?, *.provenance.json?, manifest.json}
-// Env: DQ_VERDIGRIS_CACHE=<dir> overrides the location; DQ_VERDIGRIS_CACHE=off disables it.
+// Env: VERDIGRIS_CACHE=<dir> overrides the location; VERDIGRIS_CACHE=off disables it.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -31,11 +31,11 @@ export const VERDIGRIS_CACHE_INPUTS = [
 ];
 
 export function verdigrisCacheDir(): string | null {
-  const env = process.env.DQ_VERDIGRIS_CACHE;
+  const env = process.env.VERDIGRIS_CACHE;
   if (env === 'off' || env === '0') return null;
   if (env) return path.resolve(env);
-  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/dq-cache/verdigris';
-  return path.join(os.homedir(), '.cache', 'dq', 'verdigris');
+  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/fluff-cache/verdigris';
+  return path.join(os.homedir(), '.cache', 'fluff', 'verdigris');
 }
 
 function git(root: string, args: string[]): string | null {

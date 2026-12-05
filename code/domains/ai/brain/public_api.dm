@@ -13,7 +13,7 @@
 	if(!M)
 		return
 	rel_set(src, nameof(primary_threat), M)
-	add_personal(M, DQ_DISPOSITION_HOSTILE, 60 SECONDS, "given_target")
+	add_personal(M, DISPOSITION_HOSTILE, 60 SECONDS, "given_target")
 	invalidate_selection()
 
 /datum/ai_brain/proc/lose_target()
@@ -21,7 +21,7 @@
 	if(primary_threat)
 		rel_clear(src, nameof(primary_threat))
 		if(active_behavior_type)
-			stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
+			stop_active(BEHAVIOR_STOP_INTERRUPTED)
 		assess_state()
 		invalidate_selection()
 
@@ -56,18 +56,18 @@
 /datum/ai_brain/proc/go_sleep()
 	if(process_flags == 0)
 		return
-	stop_active(DQ_BEHAVIOR_STOP_INTERRUPTED)
+	stop_active(BEHAVIOR_STOP_INTERRUPTED)
 	forget_everything()
 	manage_processing(0)
 
 /datum/ai_brain/proc/go_wake()
-	if(process_flags & DQAI_PROCESSING)
+	if(process_flags & AI_PROCESSING)
 		return
 	if(QDELETED(holder) || holder.stat >= DEAD)
 		return
 	if(holder.client && !autopilot)
 		return
-	manage_processing(DQAI_PROCESSING)
+	manage_processing(AI_PROCESSING)
 	sync_fast_processing()
 
 // ---------------------------------------------------------------------------
@@ -103,7 +103,7 @@
 	// (splash damage, friendly fire, a shove). See should_retaliate_against.
 	if(!should_retaliate_against(attacker))
 		return
-	add_personal(attacker, DQ_DISPOSITION_HOSTILE, DQ_GRUDGE_DURATION, "react_to_attack")
+	add_personal(attacker, DISPOSITION_HOSTILE, GRUDGE_DURATION, "react_to_attack")
 	// Record in the world model so retaliate_to_attacker.evaluate() can see
 	// who struck us even when they're outside view() range.
 	if(model && ismob(attacker))
@@ -152,7 +152,7 @@
 
 /datum/ai_brain/proc/check_attacker(mob/M)
 	var/value = grudge_value(M)
-	return !isnull(value) && dq_standing_disposition(value) <= DQ_DISPOSITION_HOSTILE
+	return !isnull(value) && standing_disposition(value) <= DISPOSITION_HOSTILE
 
 /datum/ai_brain/proc/on_hear_say(mob/living/speaker, message)
 	stir_pack("member heard")

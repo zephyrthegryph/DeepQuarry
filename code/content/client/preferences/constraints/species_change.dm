@@ -97,4 +97,4 @@
 	var/fitted = spawnpoint.sanitize(current, preferences)
 	if(fitted != current)
 		preferences.update_preference_by_type(/datum/preference/choiced/living/spawnpoint, fitted)
-	preferences.dq_invalidate_category_cache()
+	preferences.invalidate_category_cache()

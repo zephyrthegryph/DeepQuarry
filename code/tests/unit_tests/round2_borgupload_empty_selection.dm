@@ -1,7 +1,7 @@
 // The registry catalogue is prepared by the actual request, outside pure menu admission.
-/datum/unit_test/dq_hc_computers/round2_borgupload_empty_selection
+/datum/unit_test/hc_computers/round2_borgupload_empty_selection
 
-/datum/unit_test/dq_hc_computers/round2_borgupload_empty_selection/run_gate()
+/datum/unit_test/hc_computers/round2_borgupload_empty_selection/run_gate()
 	var/obj/machinery/computer/borgupload/C = hc_console(/obj/machinery/computer/borgupload)
 	var/mob/living/carbon/human/H = hc_actor()
 	TEST_ASSERT_EQUAL(length(free_borg_choices()), 0, "the actual focused-world borg catalogue is empty")
@@ -52,8 +52,8 @@ CAPABILITIES(/obj/round2_sync_ask_fixture)
 	effects++
 	return OP_OK
 
-/datum/unit_test/dq_hc_computers/round2_sync_answer_chain
-/datum/unit_test/dq_hc_computers/round2_sync_answer_chain/run_gate()
+/datum/unit_test/hc_computers/round2_sync_answer_chain
+/datum/unit_test/hc_computers/round2_sync_answer_chain/run_gate()
 	var/obj/round2_sync_ask_fixture/subject = allocate(/obj/round2_sync_ask_fixture, hc_spot())
 	var/mob/living/carbon/human/H = hc_actor()
 	var/datum/op_result/result = test_click(H, subject, null)

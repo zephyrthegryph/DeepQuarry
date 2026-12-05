@@ -347,6 +347,6 @@ CAPABILITIES(/obj/machinery/shield_gen)
 
 	return out
 
-// === merged from shield_gen_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from shield_gen_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /obj/machinery/shield_gen
 	icon = 'icons/obj/machines/shielding.dmi'

@@ -150,7 +150,7 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 	// only add this if we init on a non-turf (and non-null)
 	if(!STATE_PEEK(src, machinery_misc, recursive_set) && loc && !isturf(loc))
 		STATE_SET(src, machinery_misc, recursive_set, TRUE)
-		dq_add_recursive_move(src)
+		add_recursive_move(src)
 		observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(update_power_on_move))) //we only need this for recursive moving
 	if(draws_no_power())
 		return
@@ -171,7 +171,7 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 	// only add this if we move into a non-turf (not null) and we've never been given recursive move handling
 	if(!STATE_PEEK(src, machinery_misc, recursive_set) && loc && !isturf(loc))
 		STATE_SET(src, machinery_misc, recursive_set, TRUE)
-		dq_add_recursive_move(src)
+		add_recursive_move(src)
 		observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(update_power_on_move))) //we only need this for recursive moving
 
 /obj/machinery/proc/update_power_on_move(datum/act/notice/A)

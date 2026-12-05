@@ -9,14 +9,14 @@ summary and stays short.
 - `dmbc` is the compiler of every local build and of CI (`AGENTS.md` §4). One binary holds the compiler,
   the resident daemon (`dmbd` is a small launcher, `crates/dmbc/src/bin/dmbd.rs`) and the analysis engine
   (`dmbc analyze`, `tools/analyze` linked in). The shared binary is published per version under
-  `E:/dq-cache/dmb-bin`; its cache key is derived from the build graph (`tools/build/lib/dmbc_inputs.ts`).
+  `E:/fluff-cache/dmb-bin`; its cache key is derived from the build graph (`tools/build/lib/dmbc_inputs.ts`).
 - The request pipeline (`request_runner::run_build_with_host`) runs the same stages for the CLI, the one-shot
   host and the daemon; `doc/incremental_core.md` and `doc/retained_frontend.md` are its lane logs (append-only, not a design statement).
 - Retained sessions keep frontend revisions, owner artifacts, lowered procedures and maps across edits; the
   disk cache (`dm-cache` segments) and `PairStore` back the one-shot path.
 - Workspace: `byond-dmb` (DMB/RSC codec), the `dm-*` pipeline crates, `dmbc` (driver, daemon, analysis host),
   `dmb-equiv` (world equivalence for the DreamMaker cross-check) and `dmb-opendream` (the old OpenDream
-  translator and `dmb-inspect`, used by `DQ_COMPILER=shadow`; no compiler crate depends on it).
+  translator and `dmb-inspect`, used by `DM_COMPILER=shadow`; no compiler crate depends on it).
 
 ## How it is checked
 
@@ -36,8 +36,8 @@ summary and stays short.
 
 ```
 cargo test --manifest-path tools/dmb/Cargo.toml --profile dev-fast -p dmbc
-cargo run --manifest-path tools/dmb/Cargo.toml -p dmbc -- compile deepquarry.dme --workers 8 -DCITESTING=1 --progress
+cargo run --manifest-path tools/dmb/Cargo.toml -p dmbc -- compile fluffstation.dme --workers 8 -DCITESTING=1 --progress
 cargo run --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- structural-diff EXPECTED.dmb ACTUAL.dmb REPORT.json ID
 ```
 
-Wrap every cargo build or test on this machine with `tools/dq_machine_slots.sh run cargo`.
+Wrap every cargo build or test on this machine with `tools/machine_slots.sh run cargo`.

@@ -486,7 +486,7 @@ GLOBAL_LIST_INIT(wiki_item_size_names, list("Tiny", "Small", "Normal", "Bulky", 
 		var/atom/A = key
 		return "[amount] [initial(A.name)]"
 	if(currency == XCUR_REAGENT && istext(key))
-		return "[amount]u [dq_reagent_display_name(key)]"
+		return "[amount]u [reagent_display_name(key)]"
 	return "[amount] [key]"
 
 /// A rule's inputs as text, from its takes rows (or, for a crafting recipe, its requirement groups: any one of a group).

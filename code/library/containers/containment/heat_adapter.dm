@@ -7,7 +7,7 @@
 // the path share. The two procs below are the whole interface; the heat
 // domain calls them and nothing else:
 //
-//   dq_heat_path_ambient(holder)
+//   heat_path_ambient(holder)
 //       the temperature inside `holder` when nothing heats it.
 //   child.heat_path_conductance(base)
 //       a heat body's conductance to its holder's interior: M4's
@@ -19,7 +19,7 @@
 /// Temperature inside `holder` with no heat added: its turf's air, else 20 C.
 /// A holder's own heat body is not the reference: propagate_fire() scales a
 /// fire's excess over the room, and bodies carry the rest (H3).
-/proc/dq_heat_path_ambient(atom/holder)
+/proc/heat_path_ambient(atom/holder)
 	var/turf/T = get_turf(holder)
 	var/datum/gas_mixture/air = T?.return_air()
 	var/temperature = air?.return_temperature()
@@ -27,4 +27,4 @@
 
 
 /atom/containment_ambient_temperature()
-	return dq_heat_path_ambient(src)
+	return heat_path_ambient(src)

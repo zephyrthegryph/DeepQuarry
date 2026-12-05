@@ -184,7 +184,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 		set_density(initial(density))
 		set_can_pull_size(movement_of_type(type).pull_size)
 		set_can_pull_mobs(movement_of_type(type).pull_mobs)
-		dq_clear_hovering(src) // reset to type-default
+		clear_hovering(src) // reset to type-default
 
 		//Cosmetics mostly
 		var/obj/effect/temp_visual/shadekin/phase_in/phaseanim = new SK.phase_in_anim(src.loc)
@@ -276,7 +276,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 		set_can_pull_size(0)
 		set_can_pull_mobs(MOB_PULL_NONE)
-		dq_set_hovering(src, TRUE)
+		set_hovering(src, TRUE)
 		set_canmove(FALSE)
 
 		// change

@@ -16,7 +16,7 @@
 
 /// Actual welder completion distinguishes ordinary and secure windoor frame materials.
 /datum/unit_test/interim_windoor_frame_recovery
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/assembly_type = /obj/structure/windoor_assembly
 	var/product_type = /obj/item/stack/material/glass
 

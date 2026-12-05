@@ -11,7 +11,7 @@
 //!   declarations.
 //! - [`laws`]: the [`vg_core::law::Law`]s that run those couplings over
 //!   [`vg_core::world::World`].
-//! - [`mob`]: [`mob::MobHeat`], DQ Medical's flux-integrator body.
+//! - [`mob`]: [`mob::MobHeat`], FluffStation Medical's flux-integrator body.
 //! - [`consts`]: shared physical constants.
 
 pub mod components;

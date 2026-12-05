@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/suit/storage/toggle/labcoat: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_labcoat, list(
+GLOBAL_LIST_INIT(variants_labcoat, list(
 	"blue" = list("name" = "blue labcoat", "desc" = "A suit that protects against minor chemical spills. This one is blue.", "icon_state" = "blue_labcoat", "item_state_slots" = list(slot_r_hand_str = "blue_labcoat", slot_l_hand_str = "blue_labcoat")),
 	"blue_edge" = list("name" = "blue-edged labcoat", "desc" = "A suit that protects against minor chemical spills. This one has blue trim.", "icon_state" = "blue_edge_labcoat"),
 	"chemist" = list("name" = JOB_CHEMIST + " labcoat", "desc" = "A suit that protects against minor chemical spills. Has an orange stripe on the shoulder.", "icon_state" = "labcoat_chem", "item_state_slots" = list(slot_r_hand_str = "chemist_labcoat", slot_l_hand_str = "chemist_labcoat")),
@@ -45,4 +45,4 @@ GLOBAL_LIST_INIT(dq_variants_labcoat, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/suit/storage/toggle/labcoat/proc/variant_table()
-	return GLOB.dq_variants_labcoat
+	return GLOB.variants_labcoat

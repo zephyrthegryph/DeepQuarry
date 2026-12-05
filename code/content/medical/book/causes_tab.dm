@@ -1,12 +1,12 @@
-// DQ Medical Reference — Triggers tab builder (the TGUI key is still "causes").
+// FluffStation Medical Reference — Triggers tab builder (the TGUI key is still "causes").
 //
 // Iterates affliction_triggers_registry() and emits one entry per trigger
 // with its display name, category, kind (damage / organ damage /
 // progression / blood loss / infection / metric), and the afflictions it
 // can produce. Also holds the trigger-shape helpers used elsewhere:
-// _affliction_trigger_kind, _affliction_trigger_link, and _dq_cure_type_for.
+// _affliction_trigger_kind, _affliction_trigger_link, and _cure_type_for.
 
-/proc/_dq_book_causes()
+/proc/_book_causes()
 	var/list/out = list()
 	for(var/datum/affliction_trigger/c as anything in affliction_triggers_registry())
 		var/list/entry = list()
@@ -20,11 +20,11 @@
 		for(var/datum/affliction_trigger_outcome/o as anything in c.produces)
 			var/list/po = list()
 			po["id"]   = "[o.condition_type]"
-			po["name"] = _dq_condition_name(o.condition_type)
-			po["band"] = dq_describe_cascade_chance(o.chance)
+			po["name"] = _condition_name(o.condition_type)
+			po["band"] = describe_cascade_chance(o.chance)
 			po["tier"] = o.tier  // present for organ-damage tiered causes
-			po["requires_present"] = o.requires_present ? _dq_condition_name(o.requires_present) : null
-			po["requires_absent"]  = o.requires_absent ? _dq_condition_name(o.requires_absent) : null
+			po["requires_present"] = o.requires_present ? _condition_name(o.requires_present) : null
+			po["requires_absent"]  = o.requires_absent ? _condition_name(o.requires_absent) : null
 			produces_out += list(po)
 		entry["produces"] = produces_out
 		out += list(entry)
@@ -57,11 +57,11 @@
 /// condition re-spawns once the chem wears off. One-shot conditions
 /// (damage_event / severity_gate cascades) get "curative" because their
 /// cured_by chems can permanently clear the condition.
-/proc/_dq_cure_type_for(condition_typepath)
+/proc/_cure_type_for(condition_typepath)
 	// Chem-driven conditions clear when the chem leaves — they don't
 	// need their own affliction_trigger record but they're still
 	// stabilising-style (cured_by reagents only suppress while present).
-	var/datum/affliction/proto = dq_proto(condition_typepath)
+	var/datum/affliction/proto = proto_of(condition_typepath)
 	if(length(proto.caused_by_chems))
 		return "stabilising"
 	for(var/datum/affliction_trigger/c as anything in affliction_triggers_producing(condition_typepath))

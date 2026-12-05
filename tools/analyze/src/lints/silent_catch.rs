@@ -1,7 +1,7 @@
 //! Port of `tools/ci/silent_catch_lint.py`: a `catch` block must not swallow its exception
 //! (doc/rewrite/object_model_core.md, lifecycle diagnostics).
 //!
-//! Every `catch` block must report (`dq_report_caught` / `report_caught`), rethrow (`throw`), trace
+//! Every `catch` block must report (`report_caught_exception` / `report_caught`), rethrow (`throw`), trace
 //! (`stack_trace` / `CRASH` / `world.Error`) or, outside the strict dirs only, log (`log_*(`, `Fail(`,
 //! `TEST_FAIL`). The strict dirs (`strict_dirs` in `[lint.silent_catch.lists]`: the OM core, lifecycle,
 //! the controllers, the error handler) accept only the first three. `// ALLOW(silent_catch): reason`
@@ -36,13 +36,13 @@ static META: Meta = Meta {
     policy: Policy::Hard,
     rules: &[RuleMeta {
         name: "silent_catch",
-        hint: "use dq_report_caught(e, \"context\") or annotate `// ALLOW(silent_catch): reason`",
+        hint: "use report_caught_exception(e, \"context\") or annotate `// ALLOW(silent_catch): reason`",
     }],
     allow: &["silent_catch"],
     lists: &["strict_dirs"],
 };
 
-const STRICT_OK: &str = r"\b(?:dq_)?report_caught\s*\(|\bthrow\b|\bstack_trace\s*\(|\bCRASH\s*\(|\bworld\.Error\s*\(";
+const STRICT_OK: &str = r"\b(?:report_caught_exception|report_caught)\s*\(|\bthrow\b|\bstack_trace\s*\(|\bCRASH\s*\(|\bworld\.Error\s*\(";
 
 struct SilentCatch {
     strict_ok: Pat,

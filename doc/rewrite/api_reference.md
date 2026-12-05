@@ -1,4 +1,4 @@
-# DeepQuarry API reference
+# FluffStation API reference
 
 The practical catalogue of **what to use**. For every need there is one form or system: its signature, the file that defines it, a real example, and what it
 replaces or bans. If a need is listed here, use the listed form; do not write a second way to do it.
@@ -89,7 +89,7 @@ and which lane removes each). Before you write a new helper, system, cache, lazy
 | Move a thing into a holder or slot | `move_into()`; plain moves `forceMove()` | 6, 13 |
 | Talk to Rust | the domain's `*_api.dm`, `native_read()` / `native_write()`; never a raw `vg_*` in content | 14 |
 | A list, pick, typecache, text, time helper | section 15 | 15 |
-| A unit test | `/datum/unit_test` with `Run()`, run with `tools/dq_focused_test.sh` | 16 |
+| A unit test | `/datum/unit_test` with `Run()`, run with `tools/focused_test.sh` | 16 |
 
 ## 3. Declaring a type
 
@@ -175,7 +175,7 @@ Notes: on its own line.
 #### Tracked list mutators: add, include, remove, set_at, clear, insert, swap, cut (all `<verb>_<v>()`)
 Need: mutate a list that reactive code reads.
 Defined: `tracked_lists` at `tools/analyze/src/gens/tracked_lists.rs:1`
-Example: `F.add_items("a")`, `F.remove_items("b")`, `code/tests/unit_tests/dq_tracked_list_tests.dm:12`
+Example: `F.add_items("a")`, `F.remove_items("b")`, `code/tests/unit_tests/tracked_list_tests.dm:12`
 Replaces / bans: raw `LAZYADD`, `.Add()`, `v[i] = x` on a tracked list (the `tracked` lint; `analyze fix` rewrites them).
 Notes: each returns TRUE when the list changed. A `<v>_version` counter backs copy-on-write holders.
 
@@ -402,7 +402,7 @@ Notes: policies `ON_DESTROY_DELETE`, `SPILL`, `PRIVATE_COPY`, `HAND_OVER`, `CONT
 #### `owns_one(var, /datum/state, lazy = TRUE)` with the generated `x_of(holder)`: lazy owned state
 Need: rarely used state on a type (a burn, a charge, a special voice). It lives in the vars of a small state datum the holder owns, made on the first write, so an instance that never uses it pays a null var and nothing else.
 Defined: `owns_one(..., lazy = TRUE)` at `code/engine/declare/entries.dm:175`; `lazy_state_make()` at `code/engine/declare/lazy_state.dm:21`; the `TRACKED_STATE` setter at `code/defines/engine/capabilities.dm:43`; `x_of()` is generated into `code/engine/_generated/declare.dm` by `lazy_accessors` in `tools/analyze/src/gens/declare.rs`
-Example: `owns_one(nameof(burn), /datum/dq_lazy_burn, lazy = TRUE)`, `code/tests/unit_tests/dq_lazy_state_tests.dm:14`
+Example: `owns_one(nameof(burn), /datum/lazy_burn, lazy = TRUE)`, `code/tests/unit_tests/lazy_state_tests.dm:14`
 Replaces / bans: `sparse()` slots, `stamps()` / `cooldowns()` tables used as storage, ad-hoc lazy assoc-list stores (being converted by lane `engine/storage-contract`; the old forms are banned in the commit that converts the last caller).
 Notes: declare the var (`var/datum/burn_state/burn`) and the entry; the state type is `/datum/<var>_state` (the generator refuses another name), no `starts`, no `copy_on_write`. A read is `STATE_GET(A, burn, fuel)` (`code/defines/engine/capabilities.dm:47`): the field, or the state type's own default (`/datum/burn_state::fuel`) while no state exists; `A` is a var or a path. It allocates nothing. A write is `burn_of(A).set_fuel(5)`: `burn_of()` makes the datum on its first call, owned by the holder (`rel_set`), so it dies with the holder and needs no collection; a write back to the default frees nothing. `burn_clear(A)` ends the feature and deletes the datum. Both are generated global procs, so no proc is added to the holder's type. The state datum's vars are tracked like any other var: a write publishes the var on the state and the holder's `burn` key (`lazy_state_changed()`), so a draw, stat or `on_change()` that reads `A.burn?.fuel` follows it. A write while the holder is being deleted returns a state that belongs to nobody (freed when the caller lets go) and keeps nothing. `GLOB.lazy_states_made` counts the datums made.
 
@@ -451,7 +451,7 @@ Notes: runs in the teardown phase, before the slot is released, so `slot_of(D)` 
 #### `slot_leak_report()`
 Need: log, by type, every datum something names that was dropped without `qdel()`.
 Defined: `code/engine/refs/slots.dm:276`
-Example: the call in `world.Reboot()`, `code/engine/kernel/entry.dm`; the test `dq_slots_leak_reported`.
+Example: the call in `world.Reboot()`, `code/engine/kernel/entry.dm`; the test `slots_leak_reported`.
 Replaces / bans: the garbage queue's hard-delete as the way to find a stray reference (production never hard-deletes).
 Notes: the slot table holds the datums it names, so a dropped one stays in memory until the round ends; `slot_leaks()` lists them. It is one pass on request, never a timer.
 
@@ -761,10 +761,10 @@ Notes: `req_built(stage)` and `req_graph_at` are in `code/engine/parts/graph_ops
 
 #### Icons: `*.png` + `*.dmi.toml`
 Need: add or change an icon.
-Defined: `tools/dq_icons/repack.py:1`
+Defined: `tools/icon_repack/repack.py:1`
 Example: edit the PNGs and `icons/<name>.dmi.toml`; the build repacks into `icons/gen/`.
 Replaces / bans: hand-editing `icons/gen/`.
-Notes: dirty-checked, 4 workers (`DQ_ICON_WORKERS`). Runtime DMI reads resolve to `icons/gen/`.
+Notes: dirty-checked, 4 workers (`ICON_WORKERS`). Runtime DMI reads resolve to `icons/gen/`.
 
 #### Changelog stub
 Need: one YAML stub per user-visible PR.
@@ -896,7 +896,7 @@ Need: external code steers a mob's AI.
 Defined: `code/domains/ai/brain/public_api.dm:1`
 Example: `ai_brain.go_wake()`, `code/content/mob/living/simple_mob/subtypes/animal/alien_animals/catslug/catslug.dm:142`
 Replaces / bans: `/datum/ai_holder`.
-Notes: behaviours are flyweights (`dq_get_behavior(type)`); per-mob state lives on the brain's `behavior_state_of(type)`. Pack, factions and standings are separate files under `code/domains/ai/`.
+Notes: behaviours are flyweights (`get_behavior(type)`); per-mob state lives on the brain's `behavior_state_of(type)`. Pack, factions and standings are separate files under `code/domains/ai/`.
 
 ### Expeditions, flights, movement
 
@@ -910,7 +910,7 @@ Notes: expedition sequence `plot_for_vessel`, `generate_site`, `materialize_site
 #### `place_turfs(types, areas, things)` and `place_turfs_async(...)`
 Need: build a site after boot (a building, a generated station, a carved cave) as a list of final turfs, in one load.
 Defined: `code/content/maps/place_turfs.dm:188`, async at `code/content/maps/place_turfs.dm:196`
-Example: `place_turfs(types, things = things, label = "unit test")` with `types[turf] = /turf/simulated/wall`, `code/tests/unit_tests/dq_firstload_place_tests.dm`. The generators move over one at a time (the expedition building first).
+Example: `place_turfs(types, things = things, label = "unit test")` with `types[turf] = /turf/simulated/wall`, `code/tests/unit_tests/firstload_place_tests.dm`. The generators move over one at a time (the expedition building first).
 Replaces / bans: a `ChangeTurf` per turf, fill-then-carve. Nothing is banned yet.
 Notes: runs as a template load does (the kernel is told a map is loading, so air waits; turfs and `things` are created uninitialized; one `atom_init_job` frame initializes them, so adjacency and cable binds flush once). A turf already of its final type is left alone. `things` are plain paths; something that needs arguments is made with `make()` after the frame. The async form reports the new turfs to `then` on `owner`. Counters: `GLOB.turf_change_calls`, `GLOB.place_turfs_replaced`, `GLOB.place_turfs_kept`.
 
@@ -1009,28 +1009,28 @@ Need: write a unit test.
 Defined: `TEST_ASSERT` at `code/tests/unit_tests/_unit_tests.dm:13`, `TEST_FAIL` at `code/tests/unit_tests/_unit_tests.dm:9`
 Example: `TEST_ASSERT(powered(), "Machine is not powered")`, `code/tests/unit_tests/README.md:57`
 Replaces / bans: `om_test_begin` / `om_test_end` (gone).
-Notes: register a new file in `code/tests/unit_tests/_unit_tests.dm` by hand. `TEST_ASSERT*` returns from `Run()`, so a restore line after a failed assert never runs; use `defer_cleanup`. Test-only code stays behind `#if defined(UNIT_TESTS)`. Never commit a line in `code/tests/unit_tests/dq_focus.dm`.
+Notes: register a new file in `code/tests/unit_tests/_unit_tests.dm` by hand. `TEST_ASSERT*` returns from `Run()`, so a restore line after a failed assert never runs; use `defer_cleanup`. Test-only code stays behind `#if defined(UNIT_TESTS)`. Never commit a line in `code/tests/unit_tests/test_focus.dm`.
 
 #### `allocate(type, ...)`, `set_global`, `set_var`, `set_config`, `defer_cleanup`
 Need: create objects and change shared state in a test with teardown that runs even on failure.
 Defined: `allocate` at `code/tests/unit_tests/unit_test.dm:1016`, `set_global` at `code/tests/unit_tests/unit_test.dm:730`, `defer_cleanup` at `code/tests/unit_tests/unit_test.dm:745`
-Example: `defer_cleanup(src, PROC_REF(restore_tile), x, y, z, original_type)`, `code/tests/unit_tests/dq_a7_initialization_tests.dm:81`
+Example: `defer_cleanup(src, PROC_REF(restore_tile), x, y, z, original_type)`, `code/tests/unit_tests/a7_initialization_tests.dm:81`
 Replaces / bans: raw global writes in tests (the state guard logs `STATE LEAK`).
 Notes: put objects on the test's own block, not at a fixed coordinate.
 
 #### `test_driver_begin()`, `test_time(t)`, `kernel_test_begin()`
 Need: make kernel time pass or send input inside a test.
 Defined: `test_driver_begin` at `code/tests/driver/driver.dm:133`, `test_time` at `code/tests/driver/driver.dm:209`, `kernel_test_begin` at `code/tests/driver/kernel_clock.dm:36`
-Example: `test_driver_begin()`, then `test_time(0.1 SECONDS)`, `code/tests/unit_tests/dq_a4_initialization_tests.dm:122`
+Example: `test_driver_begin()`, then `test_time(0.1 SECONDS)`, `code/tests/unit_tests/a4_initialization_tests.dm:122`
 Replaces / bans: `sleep` in tests; `om_test_begin`.
 Notes: use `test_driver_begin()` for new tests; `kernel_test_*` stays where a file already uses it.
 
-#### `bash tools/dq_focused_test.sh <names>`
+#### `bash tools/focused_test.sh <names>`
 Need: run only the tests you touched. Agents never run `build.sh dm-test` (the full suite).
-Defined: `tools/dq_focused_test.sh:1`
-Example: `bash tools/dq_focused_test.sh belly_damage spritesheets`
+Defined: `tools/focused_test.sh:1`
+Example: `bash tools/focused_test.sh belly_damage spritesheets`
 Replaces / bans: none.
-Notes: capped at `DQ_FOCUSED_MAX_MIN` (default 10); never wrap it in `timeout`. An exhaustive test is refused unless `--allow-exhaustive`; run its `/representative`. The same arguments on the same tree twice in two hours are refused. Reference: `doc/testing.md`.
+Notes: capped at `FOCUSED_MAX_MIN` (default 10); never wrap it in `timeout`. An exhaustive test is refused unless `--allow-exhaustive`; run its `/representative`. The same arguments on the same tree twice in two hours are refused. Reference: `doc/testing.md`.
 
 #### `analyze`, `ALLOW(...)`, `check_ratchets.sh`
 Need: lint, baseline and fix.
@@ -1043,13 +1043,13 @@ Notes: a site that is right as it is carries an inline `ALLOW(lint): reason` (re
 Need: wire a file into the build.
 Defined: `tools/build/gen_dme.py:1`
 Example: `python3 tools/build/gen_dme.py`; a new order dependency needs a `before` rule in `tools/build/dme_spec.txt`.
-Replaces / bans: hand-editing `deepquarry.dme`.
+Replaces / bans: hand-editing `fluffstation.dme`.
 Notes: every build target that compiles or lints DM regenerates the manifest; commit the result.
 
-#### `bash tools/dq_land.sh` and `bash tools/dq_lane_pool.sh`
+#### `bash tools/land.sh` and `bash tools/lane_pool.sh`
 Need: land a lane; get a worktree.
-Defined: `tools/dq_land.sh:1`, `tools/dq_lane_pool.sh:1`
-Example: `DQ_LANE_POOL_SIZE=7 bash tools/dq_lane_pool.sh lease <branch> --wait`
+Defined: `tools/land.sh:1`, `tools/lane_pool.sh:1`
+Example: `LANE_POOL_SIZE=7 bash tools/lane_pool.sh lease <branch> --wait`
 Replaces / bans: `git worktree add` by hand.
 Notes: see AGENTS.md section 4.
 
@@ -1083,7 +1083,7 @@ Banned without a toml row but enforced elsewhere: `del()`, a `Destroy()` overrid
 ## 18. Duplicate-systems index
 
 Several mechanisms overlap today. For each: which one wins, and the lane that removes the rest. **Do not add another member of any of these families.** If you think you need to,
-you are extending the winner, or the design is changing (section 1 of "Before you add a system"). Lane names are from `E:/projects/dq-engine-migration-plan.md` (the S-numbers are its steps) and are *landing*, not usable.
+you are extending the winner, or the design is changing (section 1 of "Before you add a system"). Lane names are from `E:/projects/engine-migration-plan.md` (the S-numbers are its steps) and are *landing*, not usable.
 
 | Family | Members on master | Winner | Removing lane |
 |---|---|---|---|
@@ -1113,7 +1113,7 @@ you are extending the winner, or the design is changing (section 1 of "Before yo
 
 Nothing in this section exists on master. Do not write these forms, stub them, or invent them. Each has a **Probe**: a regular expression the checker runs over `code/`. While the probe finds
 nothing the entry is correctly marked landing; the moment it finds something, the checker fails until the entry is moved into the body of this file with a `Defined:` line.
-The designs are in `E:/projects/dq-engine-migration-plan.md` and `E:/projects/dq-design-review/*.md`; the lane that lands each is named.
+The designs are in `E:/projects/engine-migration-plan.md` and `E:/projects/design-review/*.md`; the lane that lands each is named.
 
 #### Generational reference handles (references)
 Landing: the GC queue (`qdel` filter and check queues) becomes the leak counter alone. Slots, handles, the integer reverse index, `engine_forget(D)`, `slot_leak_report()` and the `borrow_ended` notice are on master (section 6). Lane `engine/refs` (S4).

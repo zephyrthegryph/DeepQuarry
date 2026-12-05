@@ -225,17 +225,17 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 	threaten_sound = 'sound/mob/robots/cyber_horror_tajaran.ogg'
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/cloak()
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		return
 	set_alpha_source(SRC_ALPHA_CREATURE_CLOAK, cloaked_alpha/255, animate_time = 1 SECOND)
-	dq_set_cloaked(src, TRUE)
+	set_cloaked(src, TRUE)
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/uncloak()
 	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)
-	if(!dq_get_cloaked(src))
+	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	dq_set_cloaked(src, FALSE)
+	set_cloaked(src, FALSE)
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/proc/can_cloak()
 	if(stat)
@@ -249,19 +249,19 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 	uncloak()
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/is_cloaked()
-	return dq_get_cloaked(src)
+	return get_cloaked(src)
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/life_special(datum/seq_frame/life/F)
-	if(!dq_get_cloaked(src) && src.can_cloak())
+	if(!get_cloaked(src) && src.can_cloak())
 		src.cloak()
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/apply_bonus_melee_damage(atom/A, damage_amount)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		return damage_amount + cloaked_bonus_damage
 	return ..()
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/apply_melee_effects(atom/A)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		if(isliving(A))
 			var/mob/living/L = A
 			L.status_at_least(STAT_WEAKENED, cloaked_weaken_amount)
@@ -382,7 +382,7 @@ CAPABILITIES(/obj/item/projectile/arc/blue_energy)
 	configure(item_combat(injury_kind = INJURY_BURN))
 
 
-// === merged from cyber_horror_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from cyber_horror_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /mob/living/simple_mob/mechanical/cyber_horror/corgi
 	projectiletype = /obj/item/projectile/energy/mob/drone
 /* Combat refactor walkback

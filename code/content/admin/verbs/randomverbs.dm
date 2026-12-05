@@ -79,7 +79,7 @@ ADMIN_VERB(cmd_check_new_players, R_HOLDER, "Check new Players", "Check the acco
 
 	if(msg != "")
 		// structured TGUI AdminReport.
-		dq_admin_report_html(user, "Player Age Check", msg)
+		admin_report_html(user, "Player Age Check", msg)
 		return
 	to_chat(user, "No matches for that age range found.")
 

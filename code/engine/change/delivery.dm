@@ -154,7 +154,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 	try
 		rx_drain_run()
 	catch(var/exception/e)
-		dq_report_caught(e, "rx_drain")
+		report_caught_exception(e, "rx_drain")
 	// the latch is released whatever the run did: a runtime must never leave every later change undelivered
 	GLOB.rx_draining = FALSE
 
@@ -169,7 +169,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 			try
 				rx_deliver_cross(crossing, job[2], job[3], job[4], job[5])
 			catch(var/exception/ce)
-				dq_report_caught(ce, "rx_drain cross: [crossing.type]")
+				report_caught_exception(ce, "rx_drain cross: [crossing.type]")
 	// (holder -> (reaction or listener -> deliveries this drain)): a pair delivered more than RX_DRAIN_PASSES times is
 	// looping (its handler keeps changing what it reads) and is quarantined; every other pair keeps draining.
 	var/list/deliveries = list()
@@ -216,7 +216,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 							km_ledger_leave(observer_ledger)
 							attr.note(KA_KIND_REACTION, KM_SYS_APPEARANCE, L.listener().type, L.handler, TICK_USAGE_TO_MS(attr_start))
 				catch(var/exception/e)
-					dq_report_caught(e, "rx_drain: [E.type]")
+					report_caught_exception(e, "rx_drain: [E.type]")
 
 /// A change reaction of `E` kept re-queueing itself past RX_DRAIN_PASSES deliveries in one drain: names the pair (the rest
 /// of the drain carries on without it).
@@ -449,7 +449,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 					rx_call_reaction(E, R, N)
 				catch(var/exception/e)
 					faulted = TRUE
-					dq_report_caught(e, "notice [N.type] handler [R.handler] on [E.type]")
+					report_caught_exception(e, "notice [N.type] handler [R.handler] on [E.type]")
 				move_cost_listener(reaction_started, "reaction", N.type, R.handler, E)
 				R.work?.account(TICK_USAGE_TO_MS(started), faulted) // per-reaction cost; delivery stays synchronous and in order
 		for(var/datum/rx_listener/L as anything in E.rx?.listeners?.Copy())
@@ -460,5 +460,5 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 			try
 				rx_call(L.listener(), L.handler, E, N)
 			catch(var/exception/e2)
-				dq_report_caught(e2, "notice [N.type] observer [L.handler] on [L.listener().type]")
+				report_caught_exception(e2, "notice [N.type] observer [L.handler] on [L.listener().type]")
 			move_cost_listener(observer_started, "observer", N.type, L.handler, L.listener())

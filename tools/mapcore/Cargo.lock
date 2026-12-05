@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "deepquarry-mapcore"
+name = "fluffstation-mapcore"
 version = "0.1.0"
 dependencies = [
  "png",

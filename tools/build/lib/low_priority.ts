@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
-/** DQ_PRIORITY=normal opts every low-priority helper out; `idle` goes lower still. Same variable as dmbc's DMB_PRIORITY. */
+/** BUILD_PRIORITY=normal opts every low-priority helper out; `idle` goes lower still. Same variable as dmbc's DMB_PRIORITY. */
 export function lowPriorityLevel(env: NodeJS.ProcessEnv = process.env): number | null {
-  switch (env.DQ_PRIORITY ?? env.DMB_PRIORITY ?? '') {
+  switch (env.BUILD_PRIORITY ?? env.DMB_PRIORITY ?? '') {
     case 'normal': return null;
     case 'idle': return os.constants.priority.PRIORITY_LOW;
     default: return os.constants.priority.PRIORITY_BELOW_NORMAL;

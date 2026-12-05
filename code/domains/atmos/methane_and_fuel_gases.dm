@@ -1,7 +1,7 @@
-// CHOMP-flavor /datum/gas subtypes for LINDA.
+// FLUFF-flavor /datum/gas subtypes for LINDA.
 //
 // LINDA's vendored gas_types.dm doesn't have direct equivalents for some
-// CHOMP gases (methane, volatile_fuel). CHOMP code references them by string
+// FLUFF gases (methane, volatile_fuel). FLUFF code references them by string
 // ID ("methane", "volatile_fuel"). To make get_xgm_id_for_gas() find them,
 // we add /datum/gas subtypes with the matching IDs.
 //
@@ -13,7 +13,7 @@
 /datum/gas/methane
 	idx = GAS_ID_METHANE
 	id = GAS_CH4
-	specific_heat = 34	// matches CHOMP /datum/decl/xgm_gas/methane
+	specific_heat = 34	// matches FLUFF /datum/decl/xgm_gas/methane
 	name = "Methane"
 	rarity = 50
 	purchaseable = FALSE

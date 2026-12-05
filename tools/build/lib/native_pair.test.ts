@@ -4,15 +4,15 @@ import path from 'node:path';
 import { conventionalOutput, createNativeRequestDirectory, parseAcquiredResult, parseCompileResult, withCompiledOutput, type NativePairOutput } from './native_pair';
 import { stageRuntimeLibrary } from './runtime_library';
 
-const native: NativePairOutput = { kind: 'native_pair', compiler: 'mock-dmbc', store: path.resolve('E:/dq-cache/fixture-store'), outputProject: path.resolve('project.dme'), pairId: '1'.repeat(32), dmbHash: '2'.repeat(32), rscHash: '3'.repeat(32), dmbBytes: 1, rscBytes: 2 };
+const native: NativePairOutput = { kind: 'native_pair', compiler: 'mock-dmbc', store: path.resolve('E:/fluff-cache/fixture-store'), outputProject: path.resolve('project.dme'), pairId: '1'.repeat(32), dmbHash: '2'.repeat(32), rscHash: '3'.repeat(32), dmbBytes: 1, rscBytes: 2 };
 function fields() {
   return { schema_version: 1, store: native.store, pair_id: native.pairId, dmb_hash: native.dmbHash, rsc_hash: native.rscHash, dmb_bytes: native.dmbBytes, rsc_bytes: native.rscBytes };
 }
 function acquired(root: string) {
   const slot = path.join(root, 'slot-mock');
   fs.mkdirSync(slot);
-  const dmb = path.join(slot, 'deepquarry.dmb');
-  const rsc = path.join(slot, 'deepquarry.rsc');
+  const dmb = path.join(slot, 'fluffstation.dmb');
+  const rsc = path.join(slot, 'fluffstation.rsc');
   fs.writeFileSync(dmb, 'd');
   fs.writeFileSync(rsc, 'rs');
   fs.writeFileSync(path.join(slot, 'slot-complete'), native.pairId);
@@ -98,12 +98,12 @@ test('cleanup failure preserves typed child cancellation and its evidence', asyn
       return { code: 0, combined: '' };
     }, async file => {
       // Portable cleanup failure: an expected removable file is a directory.
-      fs.mkdirSync(path.join(path.dirname(file), 'deepquarry.dyn.rsc'));
+      fs.mkdirSync(path.join(path.dirname(file), 'fluffstation.dyn.rsc'));
       throw cancellation;
     }).then(() => null, error => error);
     expect(failure).toBe(cancellation);
     expect(failure.code).toBe(75);
-    expect(fs.existsSync(path.join(root, 'slot-mock', 'deepquarry.dyn.rsc'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'slot-mock', 'fluffstation.dyn.rsc'))).toBe(true);
   } finally { if (root) fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -115,7 +115,7 @@ test('cleanup failure after a successful child remains an acquisition error', as
       fs.writeFileSync(args[args.indexOf('--result-file') + 1], JSON.stringify(acquired(root)));
       return { code: 0, combined: '' };
     }, async file => {
-      fs.mkdirSync(path.join(path.dirname(file), 'deepquarry.dyn.rsc'));
+      fs.mkdirSync(path.join(path.dirname(file), 'fluffstation.dyn.rsc'));
     })).rejects.toThrow('Native owned run cleanup failed');
   } finally { if (root) fs.rmSync(root, { recursive: true, force: true }); }
 });

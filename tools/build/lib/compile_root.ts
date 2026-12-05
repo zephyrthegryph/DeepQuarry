@@ -16,10 +16,10 @@
  *     directory where a link belongs is an error, not something to clear;
  *   - the links exist only while a compile holds the root (they are removed in `finally`), so an idle root holds no link;
  *   - one compile at a time per root (a machine slot), because the links name exactly one worktree.
- * `DQ_SHARED_ROOT=0` turns the whole mechanism off (the compiler then runs on the worktree itself, as before).
+ * `SHARED_ROOT=0` turns the whole mechanism off (the compiler then runs on the worktree itself, as before).
  *
  * Several compiles at once (tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once"): each root key has a pool of
- * roots, one per machine-wide `dm_compile` slot (DQ_SLOTS_DM_COMPILE). Holding dm_compile slot N is holding root N
+ * roots, one per machine-wide `dm_compile` slot (SLOTS_DM_COMPILE). Holding dm_compile slot N is holding root N
  * (`<key>` for N = 1, `<key>-rN` beyond), so N compiles run at once, each in its own root and hence its own daemon session.
  * The slot a compile takes is chosen by `rootPreference`: first a root this worktree compiled in last (for a daemon compile, the
  * root whose daemon session it warmed), then a root no other worktree's daemon session lives in, most recently used first, and only
@@ -38,27 +38,27 @@ import { acquireSlot, slotCapacity, withSlot } from './machine_slots';
 /** Top-level directories that are never compiler inputs (build tooling, docs, other languages, build output). */
 const NOT_INPUTS = new Set(['node_modules', 'data', 'tools', 'bin', 'doc', 'guides', 'SQL', 'verdigris', 'dist']);
 /** Root-level files that are compiler output or noise, never copied into the root and never copied back over by mistake. */
-/** `*.lk` are lock files held by a running DreamDaemon/DreamMaker (`deepquarry.rsc.lk`): never copied, never deleted. */
+/** `*.lk` are lock files held by a running DreamDaemon/DreamMaker (`fluffstation.rsc.lk`): never copied, never deleted. */
 const OUTPUT_FILE = /\.(dmb|rsc|lk|log|stackdump|compiler|tmp)$|-pair\.json$|\.dmb\./i;
 
 export function sharedRootEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.DQ_SHARED_ROOT ?? '1') !== '0';
+  return (env.SHARED_ROOT ?? '1') !== '0';
 }
 
 export function compileRootsDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.DQ_COMPILE_ROOTS) return path.resolve(env.DQ_COMPILE_ROOTS);
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-roots';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-roots');
+  if (env.COMPILE_ROOTS) return path.resolve(env.COMPILE_ROOTS);
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-roots';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-roots');
 }
 
-/** The variant key of a manifest: its file name without extension (`deepquarry`, `deepquarry.test`, `deepquarry.bench`). */
+/** The variant key of a manifest: its file name without extension (`fluffstation`, `fluffstation.test`, `fluffstation.bench`). */
 export function variantKey(dme: string): string {
   return path.basename(dme).replace(/\.dme$/i, '').replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
 /**
- * The compile root of a manifest: the part of its file name before the first dot, so `deepquarry.dme`, `deepquarry.test.dme` and
- * `deepquarry.bench.dme` share one root (one project directory, hence one resident session). The define sets and the manifest file
+ * The compile root of a manifest: the part of its file name before the first dot, so `fluffstation.dme`, `fluffstation.test.dme` and
+ * `fluffstation.bench.dme` share one root (one project directory, hence one resident session). The define sets and the manifest file
  * differ per build; the session keeps each variant's own state and shares everything that does not depend on the defines.
  */
 export function rootKey(dme: string): string {
@@ -252,13 +252,13 @@ export function lastUseMarker(rootsDir: string, name: string): string {
   return path.join(rootsDir, `${name}.last-compile`);
 }
 /** The marker a daemon compile leaves beside its root (`<roots>/<name>.last-daemon`): the worktree whose resident session the
- * root holds. A one-shot compile (`DQ_NATIVE_NO_DAEMON=1`, every focused run) keeps no session and leaves it alone. */
+ * root holds. A one-shot compile (`NATIVE_NO_DAEMON=1`, every focused run) keeps no session and leaves it alone. */
 export function lastDaemonMarker(rootsDir: string, name: string): string {
   return path.join(rootsDir, `${name}.last-daemon`);
 }
 /** Whether this build's native compiles go through the resident daemon (they keep a session in the root). */
 export function daemonCompile(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.DQ_NATIVE_NO_DAEMON ?? '0') !== '1';
+  return (env.NATIVE_NO_DAEMON ?? '0') !== '1';
 }
 
 /** Root N of a key: `<key>` for N = 1 (the root every compile used before the pool), `<key>-rN` beyond, with the link suffix

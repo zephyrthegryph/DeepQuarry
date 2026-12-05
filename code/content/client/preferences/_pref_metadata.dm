@@ -1,5 +1,5 @@
 // Category/group/widget metadata for prefs whose declarations live in third-party
-// (Bay/CHOMP/TG) files we don't want to touch directly. Runs once at world init: walks
+// (Bay/FLUFF/TG) files we don't want to touch directly. Runs once at world init: walks
 // the table and writes the metadata onto the static vars of the existing pref singletons.
 //
 // NEW PREFS SHOULD SET category/group/widget DIRECTLY on their subtype declaration in

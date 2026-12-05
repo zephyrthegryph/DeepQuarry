@@ -483,21 +483,21 @@ CAPABILITIES(/obj/item/storage/backpack/purse)
 	icon_state = "parachute"
 	item_state_slots = list(slot_r_hand_str = "backpack", slot_l_hand_str = "backpack")
 	grid_w = 5
-	/// Packed and ready to open (movement reads the same fact through dq_get_parachute()).
+	/// Packed and ready to open (movement reads the same fact through get_parachute()).
 	var/packed = FALSE
 
 
 /obj/item/storage/backpack/parachute/examine(mob/user)
 	. = ..()
 	if(Adjacent(user))
-		if(dq_get_parachute(src))
+		if(get_parachute(src))
 			. += "It seems to be packed."
 		else
 			. += "It seems to be unpacked."
 
 /obj/item/storage/backpack/parachute/handleParachute()
 	set_packed(FALSE)
-	dq_set_parachute(src, FALSE)	//If you dq_get_parachute(src) in, the dq_get_parachute(src) has probably been used.
+	set_parachute(src, FALSE)	//If you get_parachute(src) in, the get_parachute(src) has probably been used.
 
 MSG_DEF_SELF(parachute/worn, "How do you expect to work on it while it's on your back?")
 MSG_DEF(parachute/packed, "You finish packing %T%!", "%U% finishes packing %T%!")
@@ -519,12 +519,12 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 
 /obj/item/storage/backpack/parachute/proc/pack_it(datum/act/op/A)
 	set_packed(TRUE)
-	dq_set_parachute(src, TRUE)
+	set_parachute(src, TRUE)
 	return OP_OK
 
 /obj/item/storage/backpack/parachute/proc/unpack_it(datum/act/op/A)
 	set_packed(FALSE)
-	dq_set_parachute(src, FALSE)
+	set_parachute(src, FALSE)
 	return OP_OK
 
 /obj/item/storage/backpack/satchel/ranger

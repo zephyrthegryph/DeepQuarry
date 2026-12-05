@@ -175,7 +175,7 @@
 			batch.chunks++
 			I.index = chunk_end + 1
 		catch(var/exception/e)
-			dq_report_caught(e, "atom init job")
+			report_caught_exception(e, "atom init job")
 			I.index = total + 1
 		if(I.index <= total && !sync)
 			batch_suspend(batch)

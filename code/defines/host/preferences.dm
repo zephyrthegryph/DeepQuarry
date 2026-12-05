@@ -124,4 +124,4 @@
 #define DEFAULT_LATEJOIN_LOCATION /datum/spawnpoint/arrivals
 
 /// The key of a robotic-by-species body's one colour in the limb_colors preference.
-#define DQ_LIMB_COLOR_BODY "body"
+#define LIMB_COLOR_BODY "body"

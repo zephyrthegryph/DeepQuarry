@@ -1,6 +1,6 @@
 //! The parsed model, kept between runs: a one-file edit re-parses one file instead of the tree.
 //!
-//! The full parse of `deepquarry.dme` is 10-12 s; reading the model back is about 1.5 s. After a full parse the object tree is written to
+//! The full parse of `fluffstation.dme` is 10-12 s; reading the model back is about 1.5 s. After a full parse the object tree is written to
 //! `data/analyze-cache/sem-model.bin` (the **base**) with the file table it was parsed with (every file the preprocessor registered, in
 //! order, a content key for each and whether it holds a preprocessor directive). The next run that builds the model reads it back and
 //! compares the keys:
@@ -16,8 +16,8 @@
 //!
 //! The patches of the files that differ from the base are kept in `sem-model-delta.bin` with the content they were made from, so the next
 //! run applies them without parsing; the base is rewritten (on a side thread, [`finish`] waits for it) only after a full parse or when
-//! the delta holds more than [`REBASE_AT`] files. `DQ_MODEL_VERIFY=1` proves every update by parsing the whole tree too and comparing the
-//! two byte for byte (and uses the full parse when they differ). `DQ_MODEL_STORE=off` disables the store.
+//! the delta holds more than [`REBASE_AT`] files. `MODEL_VERIFY=1` proves every update by parsing the whole tree too and comparing the
+//! two byte for byte (and uses the full parse when they differ). `MODEL_STORE=off` disables the store.
 //!
 //! A process that serves many runs (the dmbc daemon) keeps the model of the last run decoded ([`Resident`]): the next run of the same store
 //! starts from it and splices only the files that changed since that run (a patch the delta already holds for a file's content, else a
@@ -221,11 +221,11 @@ static PREWARMED: Mutex<Option<(PathBuf, Option<Base>, Option<Delta>)>> = Mutex:
 static WRITER: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 
 pub(crate) fn trace() -> bool {
-    dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some()
+    hostio::var_os("ANALYZE_TRACE").is_some()
 }
 
 fn enabled() -> bool {
-    !matches!(dq_hostio::var("DQ_MODEL_STORE").as_deref(), Ok("off") | Ok("0")) && crate::incr::stamp().is_some()
+    !matches!(hostio::var("MODEL_STORE").as_deref(), Ok("off") | Ok("0")) && crate::incr::stamp().is_some()
 }
 
 fn engine() -> String {
@@ -349,7 +349,7 @@ fn tail_keys_of(root: &Path, paths: &[PathBuf], dlines: &[Hash], directive: &[bo
 pub const TAIL_MAX: usize = 64;
 
 /// Where the tail of the include order starts: the last [`TAIL_MAX`] files, after the last of them that holds an `#include` (or cannot
-/// be read). The generated files sit there (`deepquarry.dme` includes them last), and their `#define`s (the change graph's keys,
+/// be read). The generated files sit there (`fluffstation.dme` includes them last), and their `#define`s (the change graph's keys,
 /// renumbered when one is added) are read by no file before them. A tail file whose directives change is parsed again with every tail
 /// file after it, from the macro state at its start (`update`), instead of the whole tree.
 pub(crate) fn tail_start(tree: &Tree, root: &Path, paths: &[PathBuf]) -> usize {
@@ -456,7 +456,7 @@ pub fn prewarm() {
 
 pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, String> {
     ensure_codec();
-    // A model from another front end (`DQ_ANALYZE_PARSE=dmbc`) is built whole each run: the store splices dreammaker parses.
+    // A model from another front end (`ANALYZE_PARSE=dmbc`) is built whole each run: the store splices dreammaker parses.
     if let Some(parsed) = super::provided_parse(dme_path, false) {
         return parsed;
     }
@@ -594,7 +594,7 @@ fn load(path: &Path) -> Option<Base> {
     let slices: Vec<Option<Vec<dreammaker::objtree::Type>>> = super::par_map(&names, |p| {
         let b = std::fs::read(p).ok()?;
         let v = bincode::deserialize(&b).ok();
-        dq_hostio::discard(b);
+        hostio::discard(b);
         v
     });
     let slices: Option<Vec<_>> = slices.into_iter().collect();
@@ -858,12 +858,12 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
         }
     }
     patches.sort_by_key(|(i, _, _)| *i);
-    if dq_hostio::var_os("DQ_MODEL_VERIFY").is_some() && patched > 0 {
+    if hostio::var_os("MODEL_VERIFY").is_some() && patched > 0 {
         let full = super::parse_dme(dme_path, &[], None)?;
         let a = bincode::serialize(&normalized(&s.objtree)).map_err(|e| e.to_string())?;
         let b = bincode::serialize(&normalized(&full.objtree)).map_err(|e| e.to_string())?;
         if a != b {
-            if let Some(d) = dq_hostio::var_os("DQ_MODEL_VERIFY_DUMP") {
+            if let Some(d) = hostio::var_os("MODEL_VERIFY_DUMP") {
                 let d = PathBuf::from(d);
                 let _ = std::fs::write(d.join("spliced.bin"), &a);
                 let _ = std::fs::write(d.join("full.bin"), &b);
@@ -931,10 +931,10 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
                     eprintln!("analyze: model store: wrote the delta ({} file(s), {} KB)", d.patches.len(), bytes.len() >> 10);
                 }
             }
-            dq_hostio::discard(d);
+            hostio::discard(d);
         }
     } else {
-        dq_hostio::discard(patches);
+        hostio::discard(patches);
     }
     // A structural splice (a proc entry added or removed) changes the structure digest: computed again from the tree.
     let structure = (!structural).then_some(s.structure);
@@ -946,7 +946,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     })
 }
 
-/// A tree with every symbol id and type doc comment cleared: what `DQ_MODEL_VERIFY` compares. A spliced proc declaration keeps the id its
+/// A tree with every symbol id and type doc comment cleared: what `MODEL_VERIFY` compares. A spliced proc declaration keeps the id its
 /// file's parse gave it, and an existing type keeps its docs (`ObjectTree::clear_type_docs`); the analyzer reads neither.
 fn normalized(t: &ObjectTree) -> ObjectTree {
     let mut b = bincode::serialize(t).ok().and_then(|b| bincode::deserialize::<ObjectTree>(&b).ok()).unwrap_or_default();
@@ -975,7 +975,7 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
             let p = slice_path(&meta.path, generation, i);
             let tmp = p.with_extension(format!("tmp{}", std::process::id()));
             let done = std::fs::write(&tmp, &b).is_ok() && std::fs::rename(&tmp, &p).is_ok();
-            dq_hostio::discard(b);
+            hostio::discard(b);
             done
         });
         if ok.iter().any(|o| !o) {
@@ -1010,7 +1010,7 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
         if trace() {
             eprintln!("analyze: model store: wrote {} MB in {:.1?}", bytes.len() >> 20, t0.elapsed());
         }
-        dq_hostio::discard(bytes);
+        hostio::discard(bytes);
     });
     if let Ok(t) = t {
         *WRITER.lock().unwrap() = Some(t);

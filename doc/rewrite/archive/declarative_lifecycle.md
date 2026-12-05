@@ -4,7 +4,7 @@
 
 Status: **authoritative** for the declaration primitives. Macros:
 `code/__defines/lifecycle_decl.dm`. Runtime: `code/datums/lifecycle/declarations.dm`.
-Tests: `code/modules/unit_tests/dq_decl_lifecycle_tests.dm`. Backlog lint:
+Tests: `code/modules/unit_tests/decl_lifecycle_tests.dm`. Backlog lint:
 `tools/ci/decl_lint.py`. Read [../lifecycle.md](../lifecycle.md) first for the destroy transaction
 and the ownership declarations (doc/rewrite/archive/ownership.md).
 
@@ -38,7 +38,7 @@ Rules:
 Instance state is set up at **init** rather than materialize. A sandboxed object
 (`new_unmaterialized()`, a latent entry being built) then has its reagents, children and
 appearance, which it must have. Only its world registrations wait for materialize.
-`dq_decl_order` tests this.
+`decl_order` tests this.
 
 Turfs don't call the root `Initialize()`. Declarations on turfs only run through
 `table_initialize()`, so don't declare init-time state on a turf type that overrides
@@ -381,7 +381,7 @@ Workflow per site:
   `tools/ci/decl_baseline.txt`, shrink-only. `// ALLOW(decl): <reason>` keeps a site.
 - `init_lint.py` counts overrides. Deleting an emptied override lowers it, so run
   `--update` after a sweep.
-- Tests (`dq_decl_*`): reagents (inheritance, tint, shared table), children (defaults, var wins,
+- Tests (`decl_*`): reagents (inheritance, tint, shared table), children (defaults, var wins,
   lists, deletion), gas, appearance (layers, swap, shared rows), registry (join, leave, rejoin),
   binds (batch, flush, drop from queue, release once), scheduling (behaviour, periodic, timer),
   destroy effects, the init/materialize order, and the pilots.

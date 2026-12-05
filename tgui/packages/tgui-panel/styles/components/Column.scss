@@ -2,7 +2,7 @@
 // entries, each a header (title or stacked tabs) over a body, in the console look. Neighbouring entries share one border: each entry
 // after the first overlaps the one above by a border width (COLUMN_GAP in model.ts), so a seam is 3px, not two frames and a gap.
 @use '~tgui/styles/console';
-@use '~tgui/styles/dq/row-control';
+@use '~tgui/styles/kit/row-control';
 
 .column {
   // The CRT scanlines belong to the whole page, whichever windows are docked in it.
@@ -124,9 +124,9 @@
 .column-tabs {
   // The head owns the rule under its row (its 2px border-bottom); the stacked tabs sit on it, one row-control high, so they and the
   // buttons beside them share a centre line.
-  --dq-row-control-height: 24px;
-  // No top padding here to reach over (tgui/styles/dq/tabs.scss).
-  --dq-row-end-lift: 0px;
+  --row-control-height: 24px;
+  // No top padding here to reach over (tgui/styles/kit/tabs.scss).
+  --row-end-lift: 0px;
 
   margin: 0;
   padding-top: 0;

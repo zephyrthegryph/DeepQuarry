@@ -732,7 +732,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 				continue
 
 			// contains values are list(count, variant); for randomised, variant comes from pool.
-			var/list/spec = dq_resolve_spawn_value(contains[typepath])
+			var/list/spec = resolve_spawn_value(contains[typepath])
 			var/number_of_items = max(1, spec["count"])
 			var/variant = spec["variant"]
 			for(var/j = 1 to number_of_items)

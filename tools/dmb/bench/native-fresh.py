@@ -87,7 +87,7 @@ def admit_pair(result, acquired, project, store, slots, regular, sha):
     outputs = {}
     for extension in ("dmb", "rsc"):
         actual = resolved_path(acquired[extension])
-        if actual != slot / ("deepquarry." + extension):
+        if actual != slot / ("fluffstation." + extension):
             raise ValueError("unexpected acquired artifact path")
         conventional = project.with_suffix("." + extension)
         for file in (actual, conventional):
@@ -180,7 +180,7 @@ def main():
     for name in ("compiler", "build-receipt", "template", "source", "source-snapshot", "input-closure", "byond-pin", "scenarios"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--project")
-    parser.add_argument("--output-root", default="E:/dq-cache/dmb-native-fresh")
+    parser.add_argument("--output-root", default="E:/fluff-cache/dmb-native-fresh")
     parser.add_argument("--minimum-free-gib", type=int, default=16)
     args = parser.parse_args()
     if os.name != "nt":
@@ -188,8 +188,8 @@ def main():
     if args.minimum_free_gib < 1:
         parser.error("minimum headroom must be positive")
     parent = h.safe_e(args.output_root)
-    if not parent.is_relative_to(Path("E:/dq-cache")):
-        raise ValueError("output root must be under E:/dq-cache")
+    if not parent.is_relative_to(Path("E:/fluff-cache")):
+        raise ValueError("output root must be under E:/fluff-cache")
     root = parent / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
     root.mkdir(parents=True)
     receipt = {"schema": "dm-native-fresh-v1", "status": "starting", "workers": 2,

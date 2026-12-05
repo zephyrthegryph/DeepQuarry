@@ -352,7 +352,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/puffer)
 /mob/living/simple_mob/animal/space/carp
 
 
-// === merged from carp_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from carp_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /mob/living/simple_mob/animal/space/carp/station
 	name = "distant space carp"
 	endurance = 50

@@ -1,14 +1,14 @@
 //! `report_in_catch`: `stack_trace()` or `CRASH()` inside a catch block.
 //!
 //! Both raise a new exception. Under any outer try (a delivery, safe_call(), a test) it leaves the catch at once: the rest of the catch, the loop around it and
-//! any state restored after it are skipped, and the original fault is replaced. Report with `dq_report_caught(e, "context")`, which never throws, or re-raise
+//! any state restored after it are skipped, and the original fault is replaced. Report with `report_caught_exception(e, "context")`, which never throws, or re-raise
 //! on purpose with `throw`. Test code is exempt: it reads faults directly. The block is found by indentation, as DM defines it.
 
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::pat::Pat;
 use crate::tree::{SourceFile, CODE_DM};
 
-const HINT: &str = "stack_trace()/CRASH() throw again from inside a catch and skip what follows it under any outer try: use dq_report_caught(e, \"context\"), or throw to re-raise";
+const HINT: &str = "stack_trace()/CRASH() throw again from inside a catch and skip what follows it under any outer try: use report_caught_exception(e, \"context\"), or throw to re-raise";
 
 static META: Meta = Meta {
     name: "report_in_catch",

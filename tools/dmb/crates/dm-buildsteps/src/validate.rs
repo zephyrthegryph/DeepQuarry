@@ -1,9 +1,9 @@
 //! validate-dme (formerly `ValidateDmeTarget` in tools/build/build.ts): every `.dm` file under `code/` (names starting with `.`
-//! left out, as Juke's glob did) is reachable from `deepquarry.dme` through the transitive `#include` graph, or named by a
+//! left out, as Juke's glob did) is reachable from `fluffstation.dme` through the transitive `#include` graph, or named by a
 //! commented-out include (`// #include "x.dm"`, an intentional disable), or under `code/tests/unit_tests/` (compiled only by the
 //! test manifest).
 //!
-//! What is read: `deepquarry.dme`, the directory listing of `code/`, and the active and commented `.dm` includes of every file
+//! What is read: `fluffstation.dme`, the directory listing of `code/`, and the active and commented `.dm` includes of every file
 //! reached (kept by stat in the facts store). Include paths in the manifest are relative to the root, inside a file relative to
 //! the file's directory, either slash; `..` pops a segment.
 

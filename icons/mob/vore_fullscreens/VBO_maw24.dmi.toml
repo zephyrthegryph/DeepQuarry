@@ -1,4 +1,4 @@
-# Generated from VBO_maw24.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from VBO_maw24.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 480
 height = 480
 cols = 2

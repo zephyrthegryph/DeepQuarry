@@ -1,6 +1,6 @@
 /// The actual syringe interaction draws configured doses, switches at capacity and conserves liquid on injection refusals.
 /datum/unit_test/interim_syringe_container_doses
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_syringe_container_doses/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

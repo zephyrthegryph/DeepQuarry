@@ -12,7 +12,7 @@
 	projectiletype = /obj/item/projectile/energy/declone
 
 
-// === merged from phazon_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from phazon_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /mob/living/simple_mob/mechanical/mecha/combat/phazon
 	projectiletype = /obj/item/projectile/bullet/magnetic/fuelrod
 

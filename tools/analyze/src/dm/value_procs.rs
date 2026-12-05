@@ -43,7 +43,7 @@
 //! It is solved with a worklist: each evaluation records the facts it read (another definition's answer, the definitions of a name, a
 //! var's verdict); when a fact turns false, only its readers are evaluated again, and a definition whose parameters lose a position is
 //! evaluated again. An evaluation that read nothing that changed gives the same answer and the same narrowing, so this is the fixpoint
-//! the round-by-round loop (`DQ_VALUE_PROCS_VERIFY=1` runs both and compares) reaches, without re-reading every body each round.
+//! the round-by-round loop (`VALUE_PROCS_VERIFY=1` runs both and compares) reaches, without re-reading every body each round.
 //!
 //! Between runs the solution is kept (`data/analyze-cache/value-procs.bin`) with who read each fact and who would take each one out.
 //! When only bodies changed (same structure, same starting candidates), the facts the changed definitions took out are put back, and
@@ -203,7 +203,7 @@ fn type_key(path: &str) -> String {
 
 impl<'a, 'k> ValueProcs<'a, 'k> {
     pub(crate) fn build(sem: &'a Sem, w: &'a Walker<'a, 'k>) -> Self {
-        let trace = dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some();
+        let trace = hostio::var_os("ANALYZE_TRACE").is_some();
         let t0 = std::time::Instant::now();
         let lap = |what: &str| {
             if trace {
@@ -293,7 +293,7 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
             None => me.solve_worklist(&refs),
         }
         lap(if incremental { "fixpoint (kept, changed bodies only)" } else { "fixpoint" });
-        if dq_hostio::var_os("DQ_VALUE_PROCS_VERIFY").is_some() {
+        if hostio::var_os("VALUE_PROCS_VERIFY").is_some() {
             me.verify(&refs, &init_vars, &init_params, incremental);
         }
         if keep {
@@ -435,13 +435,13 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
             takers.retain(|_, ids| !ids.is_empty());
         }
         let queue: Vec<usize> = (0..refs.len()).filter(|&d| affected[d]).collect();
-        if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
+        if hostio::var_os("ANALYZE_TRACE").is_some() {
             eprintln!("value_procs: {} changed bodies, {} definitions affected, {} facts put back", changed.len(), queue.len(), back.len());
         }
         self.run_queue(refs, queue);
     }
 
-    /// `DQ_VALUE_PROCS_VERIFY`: the answer must be the plain repeat-until-stable fixpoint from the same start.
+    /// `VALUE_PROCS_VERIFY`: the answer must be the plain repeat-until-stable fixpoint from the same start.
     fn verify(&mut self, refs: &[ProcRef<'a>], init_vars: &HashMap<String, bool>, init_params: &[Vec<bool>], incremental: bool) {
         let got = (self.value.clone(), self.vars.borrow().clone(), self.params.borrow().clone());
         let tables = (self.readers.borrow().clone(), self.takers.borrow().clone());
@@ -508,12 +508,12 @@ impl<'a, 'k> ValueProcs<'a, 'k> {
                 self.wake(&Fact::Name(name));
             }
         }
-        if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
+        if hostio::var_os("ANALYZE_TRACE").is_some() {
             eprintln!("value_procs: {} evaluations of {} definitions", evaluations, refs.len());
         }
     }
 
-    /// The reference fixpoint for `DQ_VALUE_PROCS_VERIFY`: every definition is evaluated again, round after round, until a round changes
+    /// The reference fixpoint for `VALUE_PROCS_VERIFY`: every definition is evaluated again, round after round, until a round changes
     /// no fact. (The loop this replaced stopped evaluating a definition once it lost the title, so the narrowing its writes and calls
     /// would make under later facts was lost and the answer depended on the order of the definitions.)
     fn solve_rounds(&mut self, refs: &[ProcRef<'a>]) {

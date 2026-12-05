@@ -8,7 +8,7 @@ stop a caller writing into a list every other caller shares.
 
 Code: `code/__defines/shared_cache.dm` (macros), `code/datums/shared_cache/shared_cache.dm`
 (miss path, policies, interning, LRU, stats, mutation guard). Tests:
-`code/tests/unit_tests/dq_shared_cache_tests.dm`. Bench:
+`code/tests/unit_tests/shared_cache_tests.dm`. Bench:
 `code/modules/benchmarks/shared_cache.dm`. Lint: `tools/ci/cache_lint.py`.
 
 This is not the per-entity declared-cache machinery (`declared_cache_vars()`,
@@ -134,7 +134,7 @@ Values are shared. Never write into a returned list; `Copy()` it first. In test 
 compared with its snapshot (`~=`, and each list nested one level inside it), and a difference
 runtimes with the cache name and key, then restores the entry. A long-lived holder of a cached
 list keeps its own copy (`object_pool.transient`), and `add_overlay(..., priority)` copies the
-list it stores as `priority_overlays`, since it appends to it later. `dq_shared_cache_sweep` checks every cache at the end of the run. Numeric keys
+list it stores as `priority_overlays`, since it appends to it later. `shared_cache_sweep` checks every cache at the end of the run. Numeric keys
 also runtime in test builds.
 
 ## 6. What stays hand-rolled

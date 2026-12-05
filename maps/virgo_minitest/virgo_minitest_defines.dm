@@ -6,7 +6,7 @@
 	full_name = "NSS Ade-testing"
 	path = "virgo_minitest"
 
-	lobby_screens = list('html/lobby/chompstation_eggman.gif')
+	lobby_screens = list('html/lobby/fluffstation_eggman.gif')
 
 	id_hud_icons = 'icons/mob/hud_jobs_vr.dmi'
 
@@ -23,12 +23,12 @@
 	// The test types exist only in unit-test builds (a plain -DCITESTING compile has none).
 #ifdef UNIT_TESTS
 	skipped_tests = list(
-		/datum/unit_test/dq_arrivals_shuttle_preserves_air,
-		/datum/unit_test/dq_escape_shuttle_preserves_air,
-		/datum/unit_test/dq_live_carrier_independently_orbits_sif,
-		/datum/unit_test/dq_live_flight_payload_preserves_carrier_hierarchy,
-		/datum/unit_test/dq_station_flight_never_substitutes_carrier_port,
-		/datum/unit_test/dq_southern_cross_berth_fits_every_expedition_craft,
+		/datum/unit_test/arrivals_shuttle_preserves_air,
+		/datum/unit_test/escape_shuttle_preserves_air,
+		/datum/unit_test/live_carrier_independently_orbits_sif,
+		/datum/unit_test/live_flight_payload_preserves_carrier_hierarchy,
+		/datum/unit_test/station_flight_never_substitutes_carrier_port,
+		/datum/unit_test/southern_cross_berth_fits_every_expedition_craft,
 	)
 #endif
 

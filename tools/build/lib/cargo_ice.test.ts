@@ -7,14 +7,14 @@ import { cargoIncrementalEnv, cargoTargetDir, cargoWithIceRetry, clearIncrementa
 describe('cargo ICE handling', () => {
   test('gate builds are non-incremental unless a dev build opts in', () => {
     expect(cargoIncrementalEnv({})).toEqual({ CARGO_INCREMENTAL: '0' });
-    expect(cargoIncrementalEnv({ DQ_CARGO_INCREMENTAL: '1' })).toEqual({});
+    expect(cargoIncrementalEnv({ CARGO_INCREMENTAL_MODE: '1' })).toEqual({});
   });
 
   test('lane builds leave incremental to the profile unless CI or the opt-out says otherwise', () => {
     expect(cargoIncrementalEnv({}, 'lane')).toEqual({});
     expect(cargoIncrementalEnv({ CI: 'true' }, 'lane')).toEqual({ CARGO_INCREMENTAL: '0' });
-    expect(cargoIncrementalEnv({ DQ_CARGO_INCREMENTAL: '0' }, 'lane')).toEqual({ CARGO_INCREMENTAL: '0' });
-    expect(cargoIncrementalEnv({ DQ_CARGO_INCREMENTAL: '1', CI: 'true' }, 'lane')).toEqual({});
+    expect(cargoIncrementalEnv({ CARGO_INCREMENTAL_MODE: '0' }, 'lane')).toEqual({ CARGO_INCREMENTAL: '0' });
+    expect(cargoIncrementalEnv({ CARGO_INCREMENTAL_MODE: '1', CI: 'true' }, 'lane')).toEqual({});
   });
 
   test('a rustc panic clears the incremental directories and retries once without the rustc wrapper', async () => {

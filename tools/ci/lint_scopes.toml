@@ -104,7 +104,7 @@ exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_list
 # E1's tests name unknown keys and text sources on purpose (the build errors they prove), its fixtures stand in for op() with entry_of("op", ...),
 # and code/engine/_generated/ holds copies of declarations the lints already read at their source.
 [lint."sem/keys"]
-exempt_files = ["code/tests/unit_tests/dq_e0_proofs_tests.dm", "code/tests/unit_tests/dx_op_resolution_tests.dm", "code/tests/unit_tests/dq_e1_declare_tests.dm", "code/tests/engine/e1_fixtures.dm"]
+exempt_files = ["code/tests/unit_tests/e0_proofs_tests.dm", "code/tests/unit_tests/dx_op_resolution_tests.dm", "code/tests/unit_tests/e1_declare_tests.dm", "code/tests/engine/e1_fixtures.dm"]
 exempt_prefixes = ["code/engine/_generated/"]
 
 [lint."sem/handlers".lists]
@@ -139,10 +139,10 @@ include = ["/obj/machinery/ion_engine::on", "/obj/machinery/shieldwall::active",
 exclude_memo = ["/obj/item/cell::material_discharge_credit", "/atom::flags"]
 # (atom flags: lifecycle bits (ATOM_INITIALIZED, ATOM_MATERIALIZED) set while an atom is materialized, which can happen inside a draw.)
 # Test fixtures that count their own draws from inside draw(): an output must not write tracked state (PURITY), and the counter is the test's probe.
-exclude_fixtures = ["/obj/gdeps_probe::raw_ok", "/obj/dq_small_look_composer::draws", "/obj/machinery/dq_idle_redraw_probe::draws", "/obj/item/remote_scene_tool/voodoo_doll/dq_small_counting::draws", "/obj/cap_fixture/dx_deps_derive::draw_calls", "/obj/cap_fixture/dx_deps_laser::draw_calls", "/obj/cap_fixture/dx_deps_legacy::draw_calls", "/obj/cap_fixture/dx_deps_watcher::draw_calls"]
+exclude_fixtures = ["/obj/gdeps_probe::raw_ok", "/obj/fixture_small_look_composer::draws", "/obj/machinery/fixture_idle_redraw_probe::draws", "/obj/item/remote_scene_tool/voodoo_doll/fixture_small_counting::draws", "/obj/cap_fixture/dx_deps_derive::draw_calls", "/obj/cap_fixture/dx_deps_laser::draw_calls", "/obj/cap_fixture/dx_deps_legacy::draw_calls", "/obj/cap_fixture/dx_deps_watcher::draw_calls"]
 
 [lint.untracked_inputs]
-# Test fixtures read untracked state on purpose (dq_generated_deps_tests.dm proves an untracked stat is never cached).
+# Test fixtures read untracked state on purpose (generated_deps_tests.dm proves an untracked stat is never cached).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/tests/"]
 
 [lint.cooldown]
@@ -1044,7 +1044,7 @@ input_ladder_allow = ["code/content/keybindings/router.dm", "code/engine/parts/i
 # the act context's .holder is the entity an op runs on, not an admin holder: engine and library code read it by design
 admin_holder_allow = ["code/engine/", "code/datums/interactions/native_resolution_adapter.dm", "code/tests/engine/", "code/library/", "code/tests/library/", "code/domains/power/powered.dm"]
 # the compiled-table golden is a raw string whose lines are indented two spaces by explain_type()
-space_indent_allow = ["code/tests/unit_tests/dq_e1_declare_tests.dm"]
+space_indent_allow = ["code/tests/unit_tests/e1_declare_tests.dm"]
 # type-specific tool checks and domains converted later (mecha: I5; surgery and medical machines)
 tool_istype_allow = [
   "code/datums/wires/wires.dm",
@@ -1241,7 +1241,7 @@ banned = [
   "state_om_slot_refs = renamed to state_slot_refs (the object-model name is gone)",
   "registry_om_stage = renamed to registry_stage (the object-model name is gone)",
   "registry_om_decl = renamed to registry_definition_decl (the object-model name is gone)",
-  "dq_lifecycle_om_teardown = renamed to dq_lifecycle_release_records (the object-model name is gone)",
+  "lifecycle_om_teardown = renamed to lifecycle_release_records (the object-model name is gone)",
   "om_world = renamed to world_notice_bus (the object-model name is gone)",
   "OM_WORLD = renamed to WORLD_NOTICE_BUS (the object-model name is gone)",
   "OM_WORLD_MAX_CATCHUP = renamed to NATIVE_WAKE_MAX_CATCHUP (the object-model name is gone)",
@@ -1470,8 +1470,8 @@ banned = [
   "can_accept_item = recyclers ask recycle_refusal(O): null or a reason; a conveyed item it does not take goes to divert_item() (doc/rewrite/proposals/admission.md wave 6)",
   "ignore_obstruction = an equip that leaves the covering check out passes authority = a /datum/authority_grant with SKIP_COVERING (skip_authority(), GLOB.authority_dressing) (doc/rewrite/proposals/admission.md wave 6b)",
   "ignore_obstructions = equip_to_slot_if_possible(authority =): GLOB.authority_dressing skips the covering check, null checks everything (doc/rewrite/proposals/admission.md wave 6b)",
-  "dq_equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
-  "dq_equip_item_refusal = the item's own wearer constraints are wearer_constraint_refusal(M, slot, actor) (doc/rewrite/proposals/admission.md wave 6b)",
+  "equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
+  "equip_item_refusal = the item's own wearer constraints are wearer_constraint_refusal(M, slot, actor) (doc/rewrite/proposals/admission.md wave 6b)",
   "is_alien_whitelisted = alien_whitelist_refusal(C, species): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",
   "is_job_whitelisted = job_whitelist_refusal(M, rank): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",
   "IsJobAvailable = job_join_refusal(rank): the join gates in order, null or the reason that failed (doc/rewrite/proposals/admission.md wave 7, D7)",
@@ -1644,16 +1644,16 @@ banned = [
   "om_field_written = the stat layer hears tracked writes itself",
   "om_world_dropped = world_wake_dropped()",
   "om_world_tick_of = world_tick_of()",
-  "om_test_ticks = dq_test_ticks(), the unit-test helper (no om_ name is left)",
-  "om_test_wait_for = dq_test_wait_for(), the unit-test helper (no om_ name is left)",
-  "om_test_has_arrived = dq_test_has_arrived(), the unit-test helper (no om_ name is left)",
-  "om_test_all_woken = dq_test_all_woken(), the unit-test helper (no om_ name is left)",
-  "om_wake_test = dq_wake_test(), the unit-test helper (no om_ name is left)",
-  "om_wakes_pending = dq_wakes_pending(), the unit-test helper (no om_ name is left)",
-  "om_settle = dq_settle(), the unit-test helper (no om_ name is left)",
-  "om_wait_for_wake = dq_wait_for_wake(), the unit-test helper (no om_ name is left)",
-  "om_test_global_hit = dq_test_global_hit(), the unit-test helper (no om_ name is left)",
-  "om_cf_global_hit = dq_cf_global_hit(), the unit-test helper (no om_ name is left)",
+  "om_test_ticks = test_ticks(), the unit-test helper (no om_ name is left)",
+  "om_test_wait_for = test_wait_for(), the unit-test helper (no om_ name is left)",
+  "om_test_has_arrived = test_has_arrived(), the unit-test helper (no om_ name is left)",
+  "om_test_all_woken = test_all_woken(), the unit-test helper (no om_ name is left)",
+  "om_wake_test = wake_test(), the unit-test helper (no om_ name is left)",
+  "om_wakes_pending = wakes_pending(), the unit-test helper (no om_ name is left)",
+  "om_settle = settle_ticks(), the unit-test helper (no om_ name is left)",
+  "om_wait_for_wake = wait_for_wake(), the unit-test helper (no om_ name is left)",
+  "om_test_global_hit = test_global_hit(), the unit-test helper (no om_ name is left)",
+  "om_cf_global_hit = cf_global_hit(), the unit-test helper (no om_ name is left)",
   "om_unlink = rel_set(holder, nameof(var), null) on the declared link, link_break() on a sparse one, or slot_release(thing) for a thing that stays in a holder but leaves its slot",
   "om_world_on_change = world_watch_changed(owner, handle, mask, proc, lane)",
   "om_world_when = sense_gas(owner, PROC_REF(x), mixture, channel, list(levels)) or a sensed() declaration (code/domains/verdigris/sense.dm)",
@@ -1676,7 +1676,7 @@ banned = [
   "EXTEND_INTERACTIONS = op(...) in the subtype CAPABILITIES block; entries accumulate down the type tree",
   "get_interactions = op(...) in the type CAPABILITIES block",
   "declare_interactions = op(...) in the type CAPABILITIES block",
-  "dq_interaction_from_spec = op(...) in the type CAPABILITIES block",
+  "interaction_from_spec = op(...) in the type CAPABILITIES block",
   "run_interaction_entry = the op engine resolves the click before the legacy attackby/attack_hand chain (code/engine/parts/inputs.dm)",
   "DECLARE_EMAG = emag(then(PROC_REF(on_emag))) in the type CAPABILITIES block",
   "DECLARE_EMAG_REPEATABLE = emag(then(PROC_REF(on_emag)), repeatable = TRUE) in the type CAPABILITIES block",
@@ -2235,14 +2235,14 @@ banned = [
   "RULE_REPLACES_INTEGRITY_BREAK = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/domains/damage/atom_defense.dm)",
   "RULE_REPLACES_INTEGRITY_DESTRUCTION = there is one damage path: take_damage() runs settle_integrity_crossings() for every atom, bound or not (code/domains/damage/atom_defense.dm)",
   "RULES_REPLACE = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/domains/damage/atom_defense.dm)",
-  "dq_rules_binding_replacing = the break/destroy default is native and binds nothing; take_damage() has one path (code/domains/damage/atom_defense.dm)",
-  "dq_rules_replace_flags = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/domains/damage/atom_defense.dm)",
-  "dq_rules_settle = no rule watches integrity: take_damage() runs settle_integrity_crossings() natively (code/domains/damage/atom_defense.dm)",
+  "rules_binding_replacing = the break/destroy default is native and binds nothing; take_damage() has one path (code/domains/damage/atom_defense.dm)",
+  "rules_replace_flags = a rule replaces no legacy path; break and destroy are the native default in take_damage() (code/domains/damage/atom_defense.dm)",
+  "rules_settle = no rule watches integrity: take_damage() runs settle_integrity_crossings() natively (code/domains/damage/atom_defense.dm)",
   "integrity_breaks = breaking at integrity_failure is settle_integrity_crossings() in take_damage(), not a rule",
   "integrity_destroyed = destruction at zero is settle_integrity_crossings() in take_damage(), not a rule",
-  "damage_flavour = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
-  "rule_enter_damage_band = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
-  "rule_leave_damage_band = a damage band is derived from the integrity ratio: dq_damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "damage_flavour = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "rule_enter_damage_band = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
+  "rule_leave_damage_band = a damage band is derived from the integrity ratio: damage_band_for() (code/content/atom/damage_flavour.dm)",
   "ui_named_dispatch = a window button is an op with a ui_act() binding: op(key, ui_act(key, arg(...)), needs(...), then(...)) (code/engine/parts/inputs.dm)",
   "ui_action_key = a window button is an op with a ui_act() binding; its name is the binding's, matched as written",
   "ui_logged_actions = a window button is an op; an op is logged by its own run (act_log())",
@@ -2361,7 +2361,7 @@ exempt_files = ["code/library/helpers/icons/flatten.dm"]
 # the entity owns its record (sched_rec) and the record owns its pipeline frames; the pending op borrows its act and holds no reference to the caller's result.)
 [lint.stored_refs]
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/", "code/tests/", "code/content/admin/view_variables/reference_tracking.dm", "code/engine/_generated/"] # (and the kernel loop and its meter) # change delivery, lifeform and stat machinery: engine tables (relations proposal section 4)
-exempt_files = ["code/defines/host/tgs.dm", "code/world/kernel/membership.dm", "code/engine/refs/slots.dm", "code/content/registries/registries.dm", "code/domains/verdigris/entities.dm"] # (run-state records the kernel sweeps: requests, input events, pending ops, reservations, activations, hooks, native watches; relations proposal section 7) the registry/membership/relation storage, and the kernel's own queues and tables (relations proposal section 4: engine tables are exempt by path and covered by dq_gc_sweep and the hard-delete counter)
+exempt_files = ["code/defines/host/tgs.dm", "code/world/kernel/membership.dm", "code/engine/refs/slots.dm", "code/content/registries/registries.dm", "code/domains/verdigris/entities.dm"] # (run-state records the kernel sweeps: requests, input events, pending ops, reservations, activations, hooks, native watches; relations proposal section 7) the registry/membership/relation storage, and the kernel's own queues and tables (relations proposal section 4: engine tables are exempt by path and covered by gc_sweep and the hard-delete counter)
 [lint.stored_refs.lists]
 # /datum/gear_tweak: a loadout tweak is a stateless flyweight (a colour, a name prompt): a reference to one names behaviour, not a world entity.
 # Engine records and singletons that are never qdel()ed (reviewed): /datum/authority_grant (a skip-authority token; the two globals hold constants), /datum/containment_slot_factory and /datum/transfer_outputs (one lazy singleton each), /datum/serial (one counter per SERIAL_DEF kind). code/engine/refs/slots.dm is the handle table itself: it names a datum strongly until the destroy transaction has released its slot. /datum/activation (a grant's record, dropped by activation_end(); its holder is a slot), /datum/cap_data (an activation's typed data, dropped with it), /datum/entry_engine (one flyweight per entry kind), /datum/link_watcher (the one holds_while listener), /datum/capability_runtime (a holder's capability bits, removed by its lifecycle cleanup).
@@ -2378,7 +2378,7 @@ exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_sco
 # /datum/look (the shared look_builder), /datum/dispatch_context (dispatch_context_now), /datum/materialize_batch (active_batch): per-call records held by one global or system var for the call.
 # Holder types whose instances live for one call or one resolution and are dropped with it (relations proposal D8, reviewed per type):
 # one emitted event (code/engine/declare/definition_types.dm), a draw's look builder (one draw), one SQL request and its answer rows (code/engine/io/db.dm),
-# a relation edge (engine relation storage, ended with its relation; covered by dq_gc_sweep), a materialize frame (open only while one load initializes, code/world/systems/atoms_batch.dm), a reservation (lives until its op ends; the subtypes outside code/engine/parts/resource.dm too), one dispatch's context (code/library/capabilities/dispatch.dm), op candidates, the resolution record, op sources and provider rows (code/engine/parts/resolve.dm, provider.dm), examine rows
+# a relation edge (engine relation storage, ended with its relation; covered by gc_sweep), a materialize frame (open only while one load initializes, code/world/systems/atoms_batch.dm), a reservation (lives until its op ends; the subtypes outside code/engine/parts/resource.dm too), one dispatch's context (code/library/capabilities/dispatch.dm), op candidates, the resolution record, op sources and provider rows (code/engine/parts/resolve.dm, provider.dm), examine rows
 # (code/engine/present/examine.dm), constructor arguments (code/engine/lifeforms/params.dm), one serializer run's context (code/engine/state/serializer.dm).
 # /datum/destroy_batch is the record of one batched destroy (code/library/lifecycle/batch.dm): it is made for the call, holds the doomed set while the transactions run, and is dropped with the call; the global that names it is nulled when the batch ends. /datum/stat_record is the per-entity stat record, never deleted by itself. /datum/urgent_request (a kernel request, dropped when it runs or its member is deleted; the member is a slot) and /datum/system_stats (the meter's per-system accumulators) are kernel records. code/world/kernel/membership.dm is the registry membership store: it keys its tables by member until the member leaves (the destroy transaction's member_teardown()).
 # A system's hot work queues ("type::var"), reviewed per var (relations proposal wave 2): each entry is drained within a tick or two and
@@ -2394,8 +2394,8 @@ exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_sco
 # (ending_announce(), lifetimes.dm, also drops the instance if it is deleted mid-init), ending_causes between a caused ending and the qdel() right after it. None outlives
 # the call that fills it. The lifeform indexes that last as long as an instance (adjacency_members, lives_in, lives_scope_of, radio_listen_*, lifeform_index::filed) hold slots,
 # not references, so they are not listed.
-work_queues = ["/datum/controller/global_vars::atom_initializing", "/datum/controller/global_vars::atoms_init_outer", "/datum/controller/global_vars::refresh_running", "/datum/controller/global_vars::refresh_applying", "/datum/controller/global_vars::refresh_queue_at", "/datum/controller/global_vars::refresh_push_queue", "/datum/controller/global_vars::look_effects_due", "/datum/rx_state::containment_successor", "/datum/controller/global_vars::derives_running", "/::init_discard_pending", "/::ending_causes", "/datum/controller/global_vars::make_pending", "/::param_given", "/::param_early_done", "/::param_drop_pending", "/datum/controller/global_vars::roll_rollers", "/::setup_pending", "/datum/system/lighting::sources_queue", "/datum/system/radiation::dirty_turfs", "/datum/system/atoms::after_init_pending", "/datum/system/atoms::after_init_loose", "/datum/system/shuttles::sectors_to_initialize", "/datum/system/air::planetary", "/datum/system/assets::cache", "/datum/system/tgui::asset_generations", "/datum/system/internal_wiki::spoiler_entries", "/datum/system/contracts::subject_identities", "/datum/system/contracts::opportunity_rules", "/datum/system/contracts::opportunity_windows", "/datum/system/proximity::cells", "/datum/system/proximity::eyes", "/datum/controller/global_vars::virusDB", "/datum/controller/global_vars::department_accounts", "/datum/controller/global_vars::archive_diseases", "/datum/controller/global_vars::mob_chunks", "/datum/controller/global_vars::dq_belly_overlay_aci_by_name", "/datum/controller/global_vars::construction_frame_wall", "/datum/controller/global_vars::construction_frame_floor", "/datum/signal::data", "/datum/reagent::data", "/datum/asset/simple::assets", "/datum::open_tguis"] # each pinned by relations_work_queue_* (enqueue, delete, drain)
-# /datum/input_event (and its subtypes): one input a client sent. Its lifetime is bounded by the inbox (INPUT_CLIENT_MAX queued per client, INPUT_MAX_WAIT_* before it is dropped as too late); it is never stored by a long-lived holder, is never slotted, and the actor and target it borrows are checked when it resolves (gate(): a deleted one ends the event, dq_input_event_deleted_actor_is_dropped).
+work_queues = ["/datum/controller/global_vars::atom_initializing", "/datum/controller/global_vars::atoms_init_outer", "/datum/controller/global_vars::refresh_running", "/datum/controller/global_vars::refresh_applying", "/datum/controller/global_vars::refresh_queue_at", "/datum/controller/global_vars::refresh_push_queue", "/datum/controller/global_vars::look_effects_due", "/datum/rx_state::containment_successor", "/datum/controller/global_vars::derives_running", "/::init_discard_pending", "/::ending_causes", "/datum/controller/global_vars::make_pending", "/::param_given", "/::param_early_done", "/::param_drop_pending", "/datum/controller/global_vars::roll_rollers", "/::setup_pending", "/datum/system/lighting::sources_queue", "/datum/system/radiation::dirty_turfs", "/datum/system/atoms::after_init_pending", "/datum/system/atoms::after_init_loose", "/datum/system/shuttles::sectors_to_initialize", "/datum/system/air::planetary", "/datum/system/assets::cache", "/datum/system/tgui::asset_generations", "/datum/system/internal_wiki::spoiler_entries", "/datum/system/contracts::subject_identities", "/datum/system/contracts::opportunity_rules", "/datum/system/contracts::opportunity_windows", "/datum/system/proximity::cells", "/datum/system/proximity::eyes", "/datum/controller/global_vars::virusDB", "/datum/controller/global_vars::department_accounts", "/datum/controller/global_vars::archive_diseases", "/datum/controller/global_vars::mob_chunks", "/datum/controller/global_vars::belly_overlay_aci_by_name", "/datum/controller/global_vars::construction_frame_wall", "/datum/controller/global_vars::construction_frame_floor", "/datum/signal::data", "/datum/reagent::data", "/datum/asset/simple::assets", "/datum::open_tguis"] # each pinned by relations_work_queue_* (enqueue, delete, drain)
+# /datum/input_event (and its subtypes): one input a client sent. Its lifetime is bounded by the inbox (INPUT_CLIENT_MAX queued per client, INPUT_MAX_WAIT_* before it is dropped as too late); it is never stored by a long-lived holder, is never slotted, and the actor and target it borrows are checked when it resolves (gate(): a deleted one ends the event, input_event_deleted_actor_is_dropped).
 transient_types = ["/datum/destroy_batch", "/datum/input_event", "/datum/look", "/datum/io/sql", "/datum/materialize_batch", "/datum/turf_placement", "/datum/reservation", "/datum/dispatch_context", "/datum/op_cand", "/datum/op_resolution", "/datum/op_src", "/datum/prov", "/datum/present_row", "/datum/make_args", "/datum/state_context", "/datum/centry"] # /datum/centry: compiled once from the declarations and never deleted; its item is an entry or capability definition (both exempt types), so the var cannot pin a deleted object
 
 # rel_write_undeclared (tools/analyze/src/lints/rel_write_undeclared.rs; doc/rewrite/proposals/relations.md D1): a hard ban. Generated scaffolding is derived output.

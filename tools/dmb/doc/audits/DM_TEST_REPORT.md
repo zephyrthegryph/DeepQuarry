@@ -20,28 +20,28 @@ after the suite; neither writes the clean-run marker.
 
 Fourteen tests pass native and fail translated:
 
-- `dq_air_alarm_receives_matching_status`
-- `dq_air_alarm_skips_unchanged_air`
-- `dq_blocked_airlock_wakes_from_blocker_movement`
-- `dq_closed_airlock_clears_stale_autoclose`
-- `dq_combat_ai_spatial_sleep_wakes`
-- `dq_damage_flavour_bands`
-- `dq_idle_auxiliary_machines_hibernate`
-- `dq_idle_meter_and_fire_alarm_hibernate`
-- `dq_integrity_pool/mech_packet`
-- `dq_latent_light_emergency`
-- `dq_latent_light_parts`
-- `dq_rare_case_report_workflow`
-- `dq_reactor_probe_watches`
-- `dq_state_latent_round_trip`
+- `air_alarm_receives_matching_status`
+- `air_alarm_skips_unchanged_air`
+- `blocked_airlock_wakes_from_blocker_movement`
+- `closed_airlock_clears_stale_autoclose`
+- `combat_ai_spatial_sleep_wakes`
+- `damage_flavour_bands`
+- `idle_auxiliary_machines_hibernate`
+- `idle_meter_and_fire_alarm_hibernate`
+- `integrity_pool/mech_packet`
+- `latent_light_emergency`
+- `latent_light_parts`
+- `rare_case_report_workflow`
+- `reactor_probe_watches`
+- `state_latent_round_trip`
 
 Five fail native and pass translated:
 
-- `dq_contract_sustained_evidence`
-- `dq_gas_dependencies_wake_exact_devices`
-- `dq_h3_hotspot_heats_items`
-- `dq_reactor_clear_on_destroy`
-- `dq_shuttle_repeated_moves_preserve_air`
+- `contract_sustained_evidence`
+- `gas_dependencies_wake_exact_devices`
+- `h3_hotspot_heats_items`
+- `reactor_clear_on_destroy`
+- `shuttle_repeated_moves_preserve_air`
 
 Twenty failures are shared. Test order differs between the two runs. Several
 changed results include the shared power-facade runtime being attributed to

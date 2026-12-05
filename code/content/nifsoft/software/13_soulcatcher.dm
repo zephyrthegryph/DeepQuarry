@@ -474,7 +474,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	set_real_name(brainmob.real_name) //And the OTHER name
 
 	forceMove(get_turf(parent_human()))
-	dq_add_recursive_move(parent_human())
+	add_recursive_move(parent_human())
 	global.observe(parent_human(), /datum/notice/movable_attempted_move, src, then(PROC_REF(human_moved)))
 	return INITIALIZE_HINT_NORMAL
 

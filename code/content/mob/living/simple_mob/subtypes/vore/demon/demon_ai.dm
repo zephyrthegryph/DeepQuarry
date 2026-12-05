@@ -111,18 +111,18 @@
 		return ..()
 
 /mob/living/simple_mob/vore/demonAI/cloak()
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		return
 	set_alpha_source(SRC_ALPHA_CREATURE_CLOAK, cloaked_alpha/255, animate_time = 1 SECOND)
-	dq_set_cloaked(src, TRUE)
+	set_cloaked(src, TRUE)
 
 
 /mob/living/simple_mob/vore/demonAI/uncloak()
-	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)// This is assigned even if it isn't dq_get_cloaked(src) already, to 'reset' the timer if the spider is continously getting attacked.
-	if(!dq_get_cloaked(src))
+	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)// This is assigned even if it isn't get_cloaked(src) already, to 'reset' the timer if the spider is continously getting attacked.
+	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	dq_set_cloaked(src, FALSE)
+	set_cloaked(src, FALSE)
 
 // Check if cloaking if possible.
 /mob/living/simple_mob/vore/demonAI/proc/can_cloak()
@@ -138,16 +138,16 @@
 	uncloak()
 
 /mob/living/simple_mob/vore/demonAI/is_cloaked()
-	return dq_get_cloaked(src)
+	return get_cloaked(src)
 
 // Cloaks the spider automatically, if possible.
 /mob/living/simple_mob/vore/demonAI/life_special(datum/seq_frame/life/F)
-	if(!dq_get_cloaked(src) && src.can_cloak())
+	if(!get_cloaked(src) && src.can_cloak())
 		src.cloak()
 
-// Applies bonus base damage if dq_get_cloaked(src).
+// Applies bonus base damage if get_cloaked(src).
 /mob/living/simple_mob/vore/demonAI/apply_bonus_melee_damage(atom/A, damage_amount)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		play_sfx(src.loc, SFX_EFFECTS_BLOBATTACK, volume = 50)
 		uncloak()
 		return damage_amount + cloaked_bonus_damage
@@ -189,7 +189,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/demonAI)
 
 /mob/living/simple_mob/vore/demonAI/gibspam/apply_bonus_melee_damage(atom/A, damage_amount)
 	var/turf/T = get_turf(src)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		gibs(T)
 	return ..()
 

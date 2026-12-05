@@ -1,14 +1,14 @@
-// DQ Medical Reference — Symptoms tab builder.
+// FluffStation Medical Reference — Symptoms tab builder.
 //
 // Builds an index from condition prototypes back to the symptoms they
 // can present, then walks every /datum/affliction_symptom subtype and
 // emits one entry per symptom with audiences, scanner phrase, patient
 // messages, public emotes, and the conditions it appears in.
 
-/proc/_dq_book_symptoms()
+/proc/_book_symptoms()
 	var/list/condition_index = list()
-	for(var/CT in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
-		var/datum/affliction/cproto = dq_proto(CT)
+	for(var/CT in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/datum/affliction/cproto = proto_of(CT)
 		// Track which (condition, symptom) pairs we've already indexed
 		// so a symptom shared across multiple stages of the same
 		// condition shows up once with its strongest frequency, not
@@ -43,12 +43,12 @@
 			condition_index[sym_path] += list(list(
 				"id"        = "[CT]",
 				"name"      = cproto.name,
-				"frequency" = dq_describe_symptom_frequency(best_weight[sym_path]),
+				"frequency" = describe_symptom_frequency(best_weight[sym_path]),
 			))
 
 	var/list/out = list()
 	for(var/T in subtypesof(/datum/affliction_symptom))
-		var/datum/affliction_symptom/proto = dq_proto(T)
+		var/datum/affliction_symptom/proto = proto_of(T)
 		// A family base only groups its subtypes (the nanite and synthetic families).
 		if(proto.abstract_type == T)
 			continue

@@ -49,7 +49,7 @@ SERIAL_DEF(managed_browser, 0, FALSE)
 // only sets html/title and our interact does the wiring.
 /datum/managed_browser/proc/interact(html, title, client/C)
 	if(C?.mob)
-		dq_admin_report_html(C.mob, title, html, src)
+		admin_report_html(C.mob, title, html, src)
 
 /// The client this browser is shown to (a relation view).
 /datum/managed_browser/proc/my_client() as /client

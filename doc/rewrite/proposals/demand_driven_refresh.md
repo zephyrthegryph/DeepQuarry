@@ -1,6 +1,6 @@
 # Demand-driven refresh: one mechanism for every derived output
 
-Status: **section 3 (chunk interest, lazy draw) is superseded by [../draw_on_change.md](../draw_on_change.md)**: `interest.dm`, parking and the verdict file are deleted; every dirty atom is drawn, nearest a client first. Sections 1, 2, 4 to 8 below are history. Phases 1 and 2 landed. Lane `engine/demand-refresh`. Supersedes `E:/projects/dq-lazy-draw.md`: the lazy first draw
+Status: **section 3 (chunk interest, lazy draw) is superseded by [../draw_on_change.md](../draw_on_change.md)**: `interest.dm`, parking and the verdict file are deleted; every dirty atom is drawn, nearest a client first. Sections 1, 2, 4 to 8 below are history. Phases 1 and 2 landed. Lane `engine/demand-refresh`. Supersedes `E:/projects/lazy-draw.md`: the lazy first draw
 (`DEP_PARKED`, `refresh_park_backlog()`, `refresh_drain_near()`) is a policy inside this mechanism, to be absorbed by it, not extended.
 
 ## 1. The problem, in numbers
@@ -123,7 +123,7 @@ unobserved past its deadline while a client was within range (a falsifier, not a
 
 ## 5. Values and stats on read (phase 4, measure first) -- measured 2026-11-05: skipped
 
-One minitest `--boot` with the server's boot (`DQ_WORLD_PARAMS=bench_defer_boot_drain=1 bash tools/dq_focused_test.sh --boot`), the numbers the world logs at the end of boot:
+One minitest `--boot` with the server's boot (`WORLD_PARAMS=bench_defer_boot_drain=1 bash tools/focused_test.sh --boot`), the numbers the world logs at the end of boot:
 
 | Counter | Value |
 |---|---|

@@ -42,17 +42,17 @@ describe('tgui-core button styles', () => {
   test('each entry loads the button baseline after the library', () => {
     for (const name of ENTRIES) {
       const text = sheet(name);
-      expect(text.indexOf('dq/index.scss')).toBeGreaterThan(
+      expect(text.indexOf('kit/index.scss')).toBeGreaterThan(
         text.search(EMITS_CORE),
       );
     }
-    expect(sheet('tgui/styles/dq/index.scss')).toContain(
+    expect(sheet('tgui/styles/kit/index.scss')).toContain(
       './button-baseline.scss',
     );
   });
 
   test('the baseline keeps a last button level with its row', () => {
-    expect(sheet('tgui/styles/dq/button-baseline.scss')).toMatch(
+    expect(sheet('tgui/styles/kit/button-baseline.scss')).toMatch(
       /\.Button:last-child \{\s*margin-bottom: calc\(var\(--space-xs\) \/ 2\);/,
     );
   });

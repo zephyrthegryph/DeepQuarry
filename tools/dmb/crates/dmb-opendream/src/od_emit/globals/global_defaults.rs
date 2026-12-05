@@ -497,7 +497,7 @@ impl Builder<'_> {
             }
             // Proven straight-line pattern from a declaration initialized by
             // list(), immediately overridden with a literal float in the same
-            // type block (e.g. DeepQuarry spacecash.access). OpenDream's JSON
+            // type block (e.g. FluffStation spacecash.access). OpenDream's JSON
             // reports null, while Dream Maker also records the final literal
             // in the class initial-value table. Any other init shape remains
             // bytecode-only until its control flow is understood.

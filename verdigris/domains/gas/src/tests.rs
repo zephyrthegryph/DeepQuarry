@@ -356,7 +356,7 @@ fn dm_deltas_conserve() {
 /// A closed room cooled at one cell (a cold machine or pipe loop on its floor) drifts toward the cold cell without ringing: the pressure
 /// differences stay small, so the bulk flow below the stiffness threshold must stay stable at the sub-steps diffusion alone chooses. It once
 /// overshot, grew until a difference crossed the threshold, then snapped back: every few frames a reading swung 20% around the room's
-/// pressure (dq_station_alarm_component_is_sealed's Telecomms Control Room read 93 kPa of a 101 kPa room).
+/// pressure (station_alarm_component_is_sealed's Telecomms Control Room read 93 kPa of a 101 kPa room).
 #[test]
 fn a_slowly_cooled_room_does_not_ring() {
 	const SIZE: u32 = 8;

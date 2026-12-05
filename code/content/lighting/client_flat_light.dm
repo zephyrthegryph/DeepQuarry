@@ -29,7 +29,7 @@
 /// Level steps per channel: the colour is quantised so a slow fade does not rewrite it every light update.
 #define CLIENT_FLAT_LIGHT_STEPS 32
 /// A light's strength at its distance from its centre as a fraction of its half width (0..1, 21 samples, 0.05 apart): the radial alpha of
-/// the light_*.dmi sprites (a plateau to 0.3, then falling to the rim). dq_client_flat_light_profile reads the real sprite against it.
+/// the light_*.dmi sprites (a plateau to 0.3, then falling to the rim). client_flat_light_profile reads the real sprite against it.
 #define CLIENT_FLAT_LIGHT_PROFILE list(1, 1, 1, 1, 1, 1, 1, 0.96, 0.91, 0.86, 0.8, 0.745, 0.69, 0.627, 0.565, 0.494, 0.424, 0.353, 0.267, 0.165, 0.043)
 
 /// Cumulative counters (tests, benchmarks).

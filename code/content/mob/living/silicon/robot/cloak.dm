@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 		var/mob/living/silicon/robot/R = src.loc
 		//MATH: CELLRATE = 0.002 CYBORG_POWER_USAGE_MULTIPLIER = 2 and power_use = amount * CYBORG_POWER_USAGE_MULTIPLIER...
 		//So 250W = 1 charge. Syndi battery has 25000 charge.
-		//Let's make it so that 20 charge is used per 2 seconds if we are 100% dq_get_cloaked(src). We subtract 100 since that's the idle power used for a module being selected.
+		//Let's make it so that 20 charge is used per 2 seconds if we are 100% get_cloaked(src). We subtract 100 since that's the idle power used for a module being selected.
 		if(!R.draw_power(((cloak_strength * 5000) - 100) * CYBORG_POWER_USAGE_MULTIPLIER, src))
 			set_active(FALSE)
 			update_cloak(R) //Update the cloak strength on the robot.

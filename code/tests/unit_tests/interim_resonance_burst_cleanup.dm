@@ -1,6 +1,6 @@
 /// The actual resonator weapon constructs its real delayed field; ordinary floor bursting injures real victims and consumes only that original source.
 /datum/unit_test/engine/interim_resonance_burst_cleanup
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 	var/with_victim = TRUE
 
 /datum/unit_test/engine/interim_resonance_burst_cleanup/empty

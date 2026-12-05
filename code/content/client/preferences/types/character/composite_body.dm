@@ -1,4 +1,4 @@
-// DQ-migrated: composite body data — body_markings, flavor_texts,
+// migrated: composite body data — body_markings, flavor_texts,
 // flavour_texts_robot, ear_secondary_colors.
 
 /datum/preference/body_markings
@@ -320,10 +320,10 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 		for(var/zone in zones)
 			var/list/entry = zones[zone]
 			if(zone == "color")
-				if(dq_color_slot_type(entry))
+				if(color_slot_type(entry))
 					resolved = resolved || zones.Copy()
 					resolved[zone] = preferences.resolve_color_link(entry)
-			else if(islist(entry) && dq_color_slot_type(entry["color"]))
+			else if(islist(entry) && color_slot_type(entry["color"]))
 				resolved = resolved || zones.Copy()
 				var/list/entry_copy = entry.Copy()
 				entry_copy["color"] = preferences.resolve_color_link(entry["color"])
@@ -354,7 +354,7 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 /datum/preference/flavor_texts/pref_deserialize(input, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
-	return dq_migrate_flavor_zones(input)
+	return migrate_flavor_zones(input)
 
 /datum/preference/flavor_texts/pref_serialize(input)
 	if(!islist(input))
@@ -370,7 +370,7 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 	// Re-strip on apply. The editor strips on write but a savefile loaded from a state
 	// predating that strip (or hand-edited JSON) can carry tags through to the mob —
 	// where it lands in examine, character_directory, etc. Cheap insurance.
-	for(var/zone in GLOB.dq_flavor_zones)
+	for(var/zone in GLOB.flavor_zones)
 		var/t = value[zone]
 		LAZYSET(target.bio.flavor_texts, zone, istext(t) ? strip_html_simple(t) : null)
 /datum/preference/flavor_texts/apply_to_living(mob/living/target, value)

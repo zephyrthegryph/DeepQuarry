@@ -16,7 +16,7 @@ WebP (instead of APNG) because the file size is roughly an order of
 magnitude smaller while quality is identical for our content. WebView2
 (used by BYOND 516's BROWSER widget) plays animated WebP natively.
 
-Output: modular_dq/icons/belly_overlays/<safe-dmi-name>__<safe-state>.webp
+Output: modular_pack/icons/belly_overlays/<safe-dmi-name>__<safe-state>.webp
 
 Run: python3 tools/build_belly_apngs/build.py
 """
@@ -37,7 +37,7 @@ from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ASSETS_DM = REPO_ROOT / "code/modules/asset_cache/assets/belly_assets.dm"
-OUTPUT_DIR = REPO_ROOT / "modular_dq/icons/belly_overlays"
+OUTPUT_DIR = REPO_ROOT / "modular_pack/icons/belly_overlays"
 
 # Extra states we render that aren't in /datum/belly_overlays: the dynamic
 # bubbles/mush layers used for liquid belly overlays.
@@ -191,7 +191,7 @@ def write_animated_webp(
     handles per-frame durations via the concat file.
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="dq_webp_") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="webp_") as tmpdir:
         tmp = Path(tmpdir)
         # Write each frame as a PNG and a concat list. The concat demuxer
         # is the only ffmpeg path that lets us specify per-frame durations.

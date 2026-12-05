@@ -25,7 +25,7 @@ declared — not special-cased with `isSynthetic()` at call sites.
 | **Biology** | `BIOLOGY_*` bitflag | What a part (or the whole body) is made of: organic, synthetic, nanoform. |
 | **Injury** | `INJURY_*` int | *What happened*: blunt, cut, pierce, burn, frostbite, corrosive, electric, toxin, radiation, cellular, neural, pain, digestion. Replaces BRUTE/BURN/TOX/CLONE/HALLOSS for mobs. There is no asphyxia injury: lack of oxygen is computed by the physiology (§10). |
 | **Affliction** | `/datum/affliction` | A root-cause problem with a severity (0–100) or a load (points), stages, progression, symptoms and treatments. Was `/datum/medical_issue/condition`. Wounds are afflictions too. |
-| **Trigger** | `/datum/affliction_trigger` | Data rule that *creates* afflictions (injury events, organ integrity thresholds, progression gates, metrics). Was `/datum/dq_cause`. |
+| **Trigger** | `/datum/affliction_trigger` | Data rule that *creates* afflictions (injury events, organ integrity thresholds, progression gates, metrics). Was `/datum/cause`. |
 | **Symptom** | `/datum/affliction_symptom` | Stateless presentation (flyweight singleton per type, `affliction_symptom(type)`). Was `/datum/medical_symptom`. |
 | **Treatment tag** | `TREAT_*` string | A healing mechanism. Afflictions list the tags that help/hurt them; reagents, tools, machines and powers provide tags. |
 
@@ -151,7 +151,7 @@ A welder on a synthetic arm is `mend(TREAT_PLATING_REPAIR, 15, BP_L_ARM)`.
 
 | Plan | Mobs | Parts | Death | Unconsciousness |
 |---|---|---|---|---|
-| `humanoid` | `/mob/living/carbon/human` (organic, FBP, protean, diona…) | external + internal organs | brain dead / missing; vital part destroyed (`DQ_VITAL_PART_LETHAL_MULT`× integrity) | consciousness ≤ 0 (§5) |
+| `humanoid` | `/mob/living/carbon/human` (organic, FBP, protean, diona…) | external + internal organs | brain dead / missing; vital part destroyed (`VITAL_PART_LETHAL_MULT`× integrity) | consciousness ≤ 0 (§5) |
 | `simple` | simple mobs, bots, pAI, alien larva/diona nymph, brainmob, other living | whole body | total load ≥ `endurance` | never (simple creatures fight to the end) — `stunned` etc. still apply |
 | `robot` | cyborgs, drones | robot components | total load ≥ 2×`endurance`, or core component destroyed | consciousness from component state (power/processor) |
 | `ai` | AI core | whole body | load ≥ 2×`endurance`, or hardware/backup failure | — |
@@ -206,7 +206,7 @@ Invalidation is one bitfield, `body.dirty` (`BODY_DIRTY_*`), set through
 `body.invalidate()`: `VITALS` (the cached vitals), `TREATMENT` (the treatment
 snapshot: reagent change, affliction add/remove, every tick), and the trigger
 domains `ORGANS` / `METRICS` / `CHEMS` that the human's
-`dq_process_dirty_medical_conditions()` consumes once per Life cycle (organ
+`process_dirty_medical_conditions()` consumes once per Life cycle (organ
 integrity changes, scalar metrics, the base `/mob/living/on_reagent_change()`).
 
 Each Life tick, `body.life_tick()`:
@@ -479,7 +479,7 @@ Admin: "Release Virus", "Create Advanced Virus", "Debug Contagions".
 | `limb.take_damage(brute, burn, sharp, edge)` | `injure(INJURY_BLUNT/CUT/PIERCE/BURN, x, limb, source)` |
 | `organ.heal_damage(x, LESION_HEAL_*)`, `limb.heal_damage(b, u)` | `mend(tag, x, organ_or_limb)`; admin/magic/species: `TREAT_RESTORATION` |
 | passive organ healing, `organ_decay/brain.dm` | `TREAT_REGENERATION`; brain swelling as lesion drift |
-| `dq_medical_dirty` / `DQ_MEDICAL_DIRTY_*` | `body.dirty` / `BODY_DIRTY_*` |
+| `medical_dirty` / `MEDICAL_DIRTY_*` | `body.dirty` / `BODY_DIRTY_*` |
 | `apply_damage(x, TYPE, zone, blocked, sharp, edge, src)` | `injure(kind, x, zone, src, blocked)` |
 | `take_overall_damage(b, f)` | `injure(...)` per kind with `zone = null` |
 | `health`, `health/maxHealth` | `vitality()` |
@@ -491,7 +491,7 @@ Admin: "Release Virus", "Create Advanced Virus", "Debug Contagions".
 | `brute_dam` / `burn_dam` (limb) | `get_trauma()` / `get_burn()` (read-only) |
 | `/datum/wound` | `/datum/affliction/wound` |
 | `/datum/medical_issue/condition` | `/datum/affliction` |
-| `/datum/dq_cause` | `/datum/affliction_trigger` |
+| `/datum/cause` | `/datum/affliction_trigger` |
 | `/datum/medical_symptom` | `/datum/affliction_symptom` |
 | `/datum/disease` | `/datum/affliction/contagion` |
 | `/datum/disease/advance`, `/datum/symptom` | `/datum/affliction/contagion/engineered`, `/datum/viral_trait` |
@@ -582,14 +582,14 @@ closed airway.
 
 **Consequences.** The debt is mirrored by `tissue_hypoxia`, whose severity is
 the debt (capped at 100; consciousness fails at 50). Past
-`DQ_HYPOXIA_BRAIN_DAMAGE` the physiology grows ischemic lesions on the brain
+`HYPOXIA_BRAIN_DAMAGE` the physiology grows ischemic lesions on the brain
 through `apply_lesion_damage()` (halved by `BF_STABILIZATION`); death comes
 through `is_brain_dead()`, the body's single decision point. Past
 `PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD`, `tissue_hypoxia` also raises
 `BF_CARDIAC_IRRITABILITY` (up to `PHYSIOLOGY_HYPOXIA_IRRITABILITY_MAX` at 100),
 which scales how fast `cardiac_arrhythmia` deteriorates (tachycardia's
 progression, VF's decay to asystole). The emergent
-ischemia path (`dq_check_ischemic_damage()`) reads `oxygen_debt()` for the
+ischemia path (`check_ischemic_damage()`) reads `oxygen_debt()` for the
 other organs.
 
 **Healing acts on the mechanism.** `TREAT_OXYGENATION` (dexalin, the oxygen

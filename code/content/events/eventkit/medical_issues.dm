@@ -18,7 +18,7 @@
 //                 with it).
 
 /// Surgical cures a GM may pick for a custom affliction on a limb: name -> TREAT_*.
-GLOBAL_LIST_INIT(dq_custom_external_surgeries, list( \
+GLOBAL_LIST_INIT(custom_external_surgeries, list( \
 	"bone reinforcement" = TREAT_BONE_SETTING, \
 	"remove growths" = TREAT_RESECTION, \
 	"redirect blood vessels" = TREAT_VESSEL_REPAIR, \
@@ -27,7 +27,7 @@ GLOBAL_LIST_INIT(dq_custom_external_surgeries, list( \
 ))
 
 /// Surgical cures a GM may pick for a custom affliction on an internal organ.
-GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
+GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	"remove growths" = TREAT_RESECTION, \
 	"redirect blood vessels" = TREAT_VESSEL_REPAIR, \
 	"close holes" = TREAT_SURGICAL_REPAIR, \
@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 
 /// Per-tick cure strength of the cure reagent at a standard dose (the old
 /// system removed 10 "unhealth" per tick while the reagent was present).
-#define DQ_CUSTOM_CURE_RATE 10
+#define CUSTOM_CURE_RATE 10
 
 /datum/affliction/custom
 	name = "custom affliction"
@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 	return "[location ? capitalize(location.name) : "The affected organ"] may require surgical removal or transplantation."
 
 /// Every custom affliction on a mob.
-/proc/dq_custom_afflictions_of(mob/living/M)
+/proc/custom_afflictions_of(mob/living/M)
 	. = list()
 	for(var/datum/affliction/custom/A in M?.body?.afflictions)
 		. += A
@@ -277,7 +277,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 			return
 	if(cure_q == "Surgery")
 		if(!("a10" in medical_answers))
-			open_request(src, /datum/prompt/choice/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a10", medical_organ = selected_organ, question = "Which surgery step should cure it?", title = "Cure", choices = istype(issue_organ, /obj/item/organ/internal) ? GLOB.dq_custom_internal_surgeries : GLOB.dq_custom_external_surgeries)
+			open_request(src, /datum/prompt/choice/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a10", medical_organ = selected_organ, question = "Which surgery step should cure it?", title = "Cure", choices = istype(issue_organ, /obj/item/organ/internal) ? GLOB.custom_internal_surgeries : GLOB.custom_external_surgeries)
 			return
 		var/_answer_a10 = medical_answers["a10"]
 		if(isnull(_answer_a10))
@@ -341,9 +341,9 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 	if(cure_reagent_type)
 		A.set_cure_reagent_name(initial(cure_reagent_type.name))
 		A.cured_by = list()
-		A.cured_by[initial(cure_reagent_type.id)] = DQ_CUSTOM_CURE_RATE
+		A.cured_by[initial(cure_reagent_type.id)] = CUSTOM_CURE_RATE
 	if(cure_surgery_name)
-		var/list/surgeries = istype(issue_organ, /obj/item/organ/internal) ? GLOB.dq_custom_internal_surgeries : GLOB.dq_custom_external_surgeries
+		var/list/surgeries = istype(issue_organ, /obj/item/organ/internal) ? GLOB.custom_internal_surgeries : GLOB.custom_external_surgeries
 		A.set_cure_surgery(surgeries[cure_surgery_name])
 		A.set_cure_surgery_name(cure_surgery_name)
 		A.set_treated_by(list())
@@ -370,7 +370,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 	return medical_clear_stage(user, list())
 
 /mob/living/carbon/human/proc/medical_clear_stage(mob/user, list/medical_answers, datum/affliction/custom/selected_issue)
-	var/list/all_issues = dq_custom_afflictions_of(src)
+	var/list/all_issues = custom_afflictions_of(src)
 	if(!length(all_issues))
 		to_chat(user, "No custom medical issues found in [src]!")
 		return
@@ -384,7 +384,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 		return
 
 	if(broad == "All")
-		for(var/datum/affliction/custom/A as anything in dq_custom_afflictions_of(src))
+		for(var/datum/affliction/custom/A as anything in custom_afflictions_of(src))
 			to_chat(user, "[A.name] removed from [A.location] in [src].")
 			A.cure()
 		return

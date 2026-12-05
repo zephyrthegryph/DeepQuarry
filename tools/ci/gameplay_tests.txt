@@ -1,11 +1,11 @@
 # The gameplay scenarios: end-to-end tests of the core player loops (code/tests/unit_tests/gameplay/, doc/testing.md "Gameplay
 # scenarios"). One /datum/unit_test name or
 # quoted-free glob per line; blank lines and # comments are ignored. Keep the whole set under a minute of world time.
-dq_gameplay/*
+gameplay/*
 # What a test world cannot drive end to end (it has no client): the key macros a client's skin is given and the host's admin rank and verbs.
-dq_keybinding_winset_creates_macros
-dq_admin_txt_load
-dq_client_verb_holder_grants
+keybinding_winset_creates_macros
+admin_txt_load
+client_verb_holder_grants
 # Lights: every object type with a declared light casts it once initialised (perf/light-glow shipped fixtures that looked lit and cast nothing;
-# dq_gameplay/light_fixture_lights_the_room above checks the light reaches the floor). ~17 s of world time: it spawns every lit type once.
-dq_light_declared_glow_casts
+# gameplay/light_fixture_lights_the_room above checks the light reaches the floor). ~17 s of world time: it spawns every lit type once.
+light_declared_glow_casts

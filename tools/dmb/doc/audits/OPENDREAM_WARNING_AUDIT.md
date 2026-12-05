@@ -1,9 +1,9 @@
-# Full DeepQuarry OpenDream warning audit
+# Full FluffStation OpenDream warning audit
 
 Pinned OpenDream commit `1362abc5accbc2037df9b45efa1de13fb1bb677f`,
 BYOND target 516.1687, combined exporter and `#pragma multiple` patches.
-Historical source: `D:\opendream-diagnostic\deepquarry-modifiedtype.log`, paired with
-`deepquarry-modifiedtype.json` and the matching
+Historical source: `D:\opendream-diagnostic\fluffstation-modifiedtype.log`, paired with
+`fluffstation-modifiedtype.json` and the matching
 `native_template_modifiedtype_5161687.json` baseline. The temporary
 diagnostic manifest also stubs `load_ext` and rewrites four unsupported
 `length()` lvalues; these changes do not provide runtime semantics.
@@ -40,7 +40,7 @@ as indicated above. Counts may change with source or compiler patches.
 
 ## Current compile check (2026-09-28)
 
-`deepquarry-current-semantics.log` from the latest Del exporter contains the
+`fluffstation-current-semantics.log` from the latest Del exporter contains the
 same **189 warnings** in the table above (0 errors). Its JSON SHA256 is
 `3FB8012F544B5C7D8479175236371C20773B02A178C31E0BD3703D5AB718ED7D`.
 These messages alone do not establish that translated native behavior is lost.

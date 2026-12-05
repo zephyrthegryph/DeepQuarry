@@ -40,8 +40,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 
 /datum/ai_behavior/fluffball_flee_pounce
 	name = "skittish flee"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
 	no_threat_required = TRUE
 	/// How close another creature has to be to spook the fluffball.
 	var/spook_range = 3
@@ -68,7 +68,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 			if(istype(H.get_active_hand(), /obj/item/reagent_containers/food) || istype(H.get_inactive_hand(), /obj/item/reagent_containers/food))
 				continue
 		// Friendly toward us (gift-giver / faction-mate)? Not scary.
-		if(brain.disposition_to(L) >= DQ_DISPOSITION_FRIENDLY)
+		if(brain.disposition_to(L) >= DISPOSITION_FRIENDLY)
 			continue
 		var/d = get_dist(F, L)
 		if(d < best_dist)
@@ -80,31 +80,31 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 	var/mob/living/scary = find_scary(brain)
 	if(!scary)
 		return null
-	return DQAI_RESULT(80, scary)
+	return AI_RESULT(80, scary)
 
 /datum/ai_behavior/fluffball_flee_pounce/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	owner.face_atom(target)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /datum/ai_behavior/fluffball_flee_pounce/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/fluffball/F = brain.holder
 	if(!istype(F) || QDELETED(target) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/prey = target
 	// Re-check that this creature is still worth fearing; otherwise calm down.
 	if(prey.stat >= DEAD || get_dist(F, prey) > F.ai_brain?.vision_range)
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	// Cornered: whirl and tail-pounce. The mob's PounceTarget override eats
 	// edible prey and applies the weaken; otherwise it just bops them.
 	if(get_dist(F, prey) <= 1)
 		if(F.will_eat(prey) && F.CanPounceTarget(prey))
 			F.face_atom(prey)
 			F.PounceTarget(prey)
-			return DQ_BEHAVIOR_CONTINUE
+			return BEHAVIOR_CONTINUE
 	// Otherwise keep running.
 	brain.act_step_away(prey, flee_distance)
 	F.face_atom(prey)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE

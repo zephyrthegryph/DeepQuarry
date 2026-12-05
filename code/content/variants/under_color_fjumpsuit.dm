@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/color/fjumpsuit: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_under_color_fjumpsuit, list(
+GLOBAL_LIST_INIT(variants_under_color_fjumpsuit, list(
 	"aquaf" = list("name" = "aqua feminine jumpsuit", "icon_state" = "aqua", "worn_state" = "aquaf"),
 	"bluef" = list("name" = "blue feminine jumpsuit", "icon_state" = "blue", "worn_state" = "bluef"),
 	"brownf" = list("name" = "brown feminine jumpsuit", "icon_state" = "brown", "worn_state" = "brownf"),
@@ -23,7 +23,7 @@ GLOBAL_LIST_INIT(dq_variants_under_color_fjumpsuit, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/color/fjumpsuit/proc/own_variant_table()
-	return GLOB.dq_variants_under_color_fjumpsuit
+	return GLOB.variants_under_color_fjumpsuit
 
 CAPABILITIES(/obj/item/clothing/under/color/fjumpsuit)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's

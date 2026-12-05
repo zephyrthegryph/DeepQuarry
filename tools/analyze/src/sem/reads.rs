@@ -807,7 +807,7 @@ impl<'a> ReadsEngine<'a> {
             h.update(&self.globals().digest().to_le_bytes());
             let t3 = t0.elapsed();
             h.update(&self.write_index().digest().to_le_bytes());
-            if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
+            if hostio::var_os("ANALYZE_TRACE").is_some() {
                 eprintln!("analyze: walk context ({}): structure {:.1?}, annotations {:.1?}, globals {:.1?}, writes {:.1?}", self.flavor(), t1, t2 - t1, t3 - t2, t0.elapsed() - t3);
             }
             u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
@@ -2615,7 +2615,7 @@ mod global_accessor_tests {
 
     #[test]
     fn annotated_global_accessors_preserve_argument_roots_through_library_wrappers() {
-        let root = std::env::temp_dir().join(format!("dq-accessor-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("accessor-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(root.join("code/engine")).unwrap();
         std::fs::create_dir_all(root.join("code/content")).unwrap();
         std::fs::create_dir_all(root.join("code/library")).unwrap();
@@ -2656,7 +2656,7 @@ mod global_accessor_tests {
     }
     #[test]
     fn lookup_arguments_preserve_constants_roots_wrappers_and_reject_opaque_getters() {
-        let root = std::env::temp_dir().join(format!("dq-lookup-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("lookup-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(root.join("code/engine")).unwrap();
         std::fs::create_dir_all(root.join("code/content")).unwrap();
         std::fs::create_dir_all(root.join("code/library")).unwrap();
@@ -2707,7 +2707,7 @@ mod closed_walk_tests {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
     fn model(files: &[(&str, &str)]) -> (std::path::PathBuf, Tree, Sem) {
-        let root = std::env::temp_dir().join(format!("dq-closed-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("closed-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         let mut loaded = Vec::new();
         for (rel, text) in files {
             let path = root.join(rel);

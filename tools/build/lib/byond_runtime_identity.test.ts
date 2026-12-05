@@ -7,7 +7,7 @@ import { NativeAcquisitionError } from './native_pair';
 import { observeRuntimeLibrary, stageRuntimeLibrary, verifyObservedRuntimeLibrary } from './runtime_library';
 
 function fixture() {
-  const parent = path.resolve('E:/dq-cache/dmb-protocol-checks');
+  const parent = path.resolve('E:/fluff-cache/dmb-protocol-checks');
   fs.mkdirSync(parent, { recursive: true });
   const root = fs.mkdtempSync(path.join(parent, 'runtime-identity-'));
   const library = path.join(root, 'verdigris.dll');

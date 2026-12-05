@@ -1,6 +1,6 @@
 // Auto-generated. 6 variants of /obj/item/clothing/accessory/altevian_badge/aquila.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_altevian_badge_aquila, list(
+GLOBAL_LIST_INIT(variants_accessory_altevian_badge_aquila, list(
 	"silver" = list("icon_state" = "altevian_aquila_silver"),
 	"bronze" = list("icon_state" = "altevian_aquila_bronze"),
 	"black" = list("icon_state" = "altevian_aquila_black"),
@@ -14,4 +14,4 @@ CAPABILITIES(/obj/item/clothing/accessory/altevian_badge/aquila)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/altevian_badge/aquila/proc/variant_table()
-	return GLOB.dq_variants_accessory_altevian_badge_aquila
+	return GLOB.variants_accessory_altevian_badge_aquila

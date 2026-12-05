@@ -59,7 +59,7 @@ latent entry made or used (`latent_set_count()`), and the holder declaring its g
 declared generator when the holder has not declared it yet, else it opens the ledger. It never rolls the generator into things and never materializes.
 
 A gotcha of the builders' own calls: a state whose name is also a named argument of the call (`look_overlay_image(icon, "color", color = x)`) loses its state, because BYOND reads the
-positional string as a key. Name the state (`icon_state = "color"`). `dq_draw_final_overlay_image_keeps_a_state_named_color` pins the named form.
+positional string as a key. Name the state (`icon_state = "color"`). `draw_final_overlay_image_keeps_a_state_named_color` pins the named form.
 
 ## 3. Checks and tooling
 
@@ -70,7 +70,7 @@ positional string as a key. Name the state (`icon_state = "color"`). `dq_draw_fi
 
 - **Unit test:** for each type, lists the standard parts it should have and lacks. A per-type
   `look_lacks()` allowlist records intentional gaps (a machine with no panel art).
-- **Rename tool:** `tools/dq_icons/rename_states.py` renames states in `dmi.toml` and updates
+- **Rename tool:** `tools/icon_repack/rename_states.py` renames states in `dmi.toml` and updates
   string references in code and maps in one pass. It has not been run on content except the APC (`apco3-*` is the APC's charge lamp, `charge-<n>`; only `apco0-2` are channels; the coverless frames
   are `apc0-cover-removed[-broken][-cell]` variants and `apcmaint` is the `maintenance` part).
   `icons/gen/` is never hand-edited.

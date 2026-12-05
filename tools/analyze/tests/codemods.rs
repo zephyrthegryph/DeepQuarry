@@ -14,7 +14,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use dq_analyze::codemod::{self, Codemod, RunOpts, RunResult};
+use analyze_core::codemod::{self, Codemod, RunOpts, RunResult};
 
 fn fixture_dir(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("codemods").join(name).join("fixtures")

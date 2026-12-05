@@ -61,7 +61,7 @@ fn raw_single_quoted_patterns_are_strings_not_resources() {
 }
 
 #[test]
-fn deepquarry_declaration_shapes_preserve_order_and_paths() {
+fn fluffstation_declaration_shapes_preserve_order_and_paths() {
     let source = "/datum/example\n    var/static/list/cache\n    proc/Initialize(mapload)\n        return ..()\n/datum/example/var/global/count = 1\n/datum/example/proc/Initialize(mapload)\n    return 2\n";
     let ast = parse(source);
     assert!(ast.diagnostics.is_empty(), "{:?}", ast.diagnostics);

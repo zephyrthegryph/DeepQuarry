@@ -47,7 +47,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 // not already standing in water.) Drives both the home-retarget and the flee.
 // ---------------------------------------------------------------------------
 
-/proc/dq_leech_wants_water(mob/living/simple_mob/animal/sif/leech/SL)
+/proc/leech_wants_water(mob/living/simple_mob/animal/sif/leech/SL)
 	if(!istype(SL) || SL.host)
 		return FALSE
 	return !istype(get_turf(SL), /turf/simulated/floor/water)
@@ -61,8 +61,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 
 /datum/ai_behavior/leech_seek_water
 	name = "seek water"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_TURF
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_TURF
 	no_threat_required = TRUE
 
 /datum/ai_behavior/leech_seek_water/applicable_to(mob/living/owner)
@@ -70,7 +70,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 
 /datum/ai_behavior/leech_seek_water/evaluate(datum/ai_brain/brain, atom/source)
 	var/mob/living/simple_mob/animal/sif/leech/SL = brain.holder
-	if(!dq_leech_wants_water(SL))
+	if(!leech_wants_water(SL))
 		return null
 	// Find the nearest water tile in view; also retarget home to it so the
 	// generic return_home behavior keeps anchoring us there afterward.
@@ -84,20 +84,20 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 	if(!best)
 		return null
 	rel_set(brain, nameof(brain.home_turf), best)
-	return DQAI_RESULT(110, best)
+	return AI_RESULT(110, best)
 
 /datum/ai_behavior/leech_seek_water/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/leech/SL = brain.holder
 	if(!istype(SL) || !target)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Done once we actually reach water (or otherwise gain a host).
-	if(!dq_leech_wants_water(SL))
-		return DQ_BEHAVIOR_DONE
+	if(!leech_wants_water(SL))
+		return BEHAVIOR_DONE
 	if(get_turf(SL) == target)
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	if(!brain.smart_step_toward(target, 0))
 		brain.act_step(target)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 // ---------------------------------------------------------------------------
 // 2. Infest (legacy I_GRAB) — burrow into a downed/incapacitated organic human.
@@ -105,8 +105,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 
 /datum/ai_behavior/leech_infest
 	name = "leech infest"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 4 SECONDS
 	min_range = 0
 	max_range = 1
@@ -130,16 +130,16 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 	if(!(H.incapacitated() || (H.stat && H.stat != DEAD) || H.resting || H.has_status(STAT_PARALYZED)))
 		return null
 	// Highest-value special — getting a host is the leech's whole goal.
-	return DQAI_RESULT(95, H)
+	return AI_RESULT(95, H)
 
 /datum/ai_behavior/leech_infest/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/leech/SL = brain.holder
 	if(!istype(SL) || !iscarbon(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/carbon/C = target
 	COOLDOWN_START(SL, special_attack_cooldown_until, SL.special_attack_cooldown)
 	SL.do_infest(SL, C)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // 3. Poison (legacy I_DISARM) — venom-stun a standing organic human so it can
@@ -148,8 +148,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 
 /datum/ai_behavior/leech_poison
 	name = "leech venom"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 4 SECONDS
 	min_range = 0
 	max_range = 1
@@ -172,13 +172,13 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 	// Legacy poison condition: target still on its feet (not yet infest-ready).
 	if(H.incapacitated() || (H.stat && H.stat != DEAD) || H.resting || H.has_status(STAT_PARALYZED))
 		return null
-	return DQAI_RESULT(80, H)
+	return AI_RESULT(80, H)
 
 /datum/ai_behavior/leech_poison/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/sif/leech/SL = brain.holder
 	if(!istype(SL) || !iscarbon(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	var/mob/living/carbon/C = target
 	COOLDOWN_START(SL, special_attack_cooldown_until, SL.special_attack_cooldown)
 	SL.poison_inject(SL, C)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

@@ -221,7 +221,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	if(preparing_arrest_sounds)
 		playsound(src, preparing_arrest_sounds, 50)
 	// Register to be told when the target moves
-	dq_add_recursive_move(target)
+	add_recursive_move(target)
 	global.observe(target, /datum/notice/movable_attempted_move, src, then(PROC_REF(target_moved)))
 
 // Callback invoked if the registered target moves

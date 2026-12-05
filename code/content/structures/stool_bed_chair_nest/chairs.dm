@@ -149,7 +149,7 @@ CAPABILITIES(/obj/structure/bed/chair)
 	name = "rounded chair"
 	desc = "It's a rounded chair. It looks comfy."
 	icon_state = "roundedchair"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	base_icon = "roundedchair"
 
 /obj/structure/bed/chair/comfy/rounded/brown
@@ -334,7 +334,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	desc = "If they want you to go to church, why do they make these so uncomfortable?"
 	base_icon = "pewmiddle"
 	icon_state = "pewmiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 
 /obj/structure/bed/chair/sofa/pew/left
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	desc = "Almost as comfortable as waiting at a bus station for hours on end."
 	base_icon = "benchmiddle"
 	icon_state = "benchmiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 	color = null
 	var/padding_color = "#CC0000"
@@ -397,7 +397,7 @@ CAPABILITIES(/obj/structure/bed/chair/sofa/bench)
 	desc = "How corporate!"
 	base_icon = "corp_sofamiddle"
 	icon_state = "corp_sofamiddle"
-	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, chomp's does not have them.
+	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 
 /obj/structure/bed/chair/sofa/corp/left

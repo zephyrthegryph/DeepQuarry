@@ -132,7 +132,7 @@ SYSTEM_DEF(atoms)
 	if(decl_bind_owner)
 		deferred_decl_binds = list()
 	// Heat bodies created by the batch take pre-reserved handles and configure in one call (heat_bind_batch.dm).
-	dq_heat_bind_begin()
+	heat_bind_begin()
 	var/list/run = new /list(ATOM_RUN_FIELDS)
 	run[ATOM_RUN_SOURCE] = source
 	run[ATOM_RUN_BATCH] = batch
@@ -171,7 +171,7 @@ SYSTEM_DEF(atoms)
 	// Decl binds run inside the heat bind scope, so bodies they create batch too.
 	if(decl_bind_owner)
 		flush_decl_binds()
-	dq_heat_bind_end()
+	heat_bind_end()
 	if(split)
 		split_at = atoms_boot_split_add("decl and heat binds", split_at)
 
@@ -259,7 +259,7 @@ SYSTEM_DEF(atoms)
 				catch(var/exception/scan_e)
 					A.flags |= ATOM_INITIALIZED
 					LAZYADD(GLOB.boot_system_failures, "world scan: [A.type] at [A.x],[A.y],[A.z]: [scan_e.name]")
-					dq_report_caught(scan_e, "world scan init of [A.type] at [A.x],[A.y],[A.z]")
+					report_caught_exception(scan_e, "world scan init of [A.type] at [A.x],[A.y],[A.z]")
 				PROFILE_INIT_ATOM_END(A)
 				#ifdef TESTING
 				count++

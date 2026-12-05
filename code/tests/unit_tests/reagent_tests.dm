@@ -48,8 +48,8 @@
 /datum/unit_test/chemical_reactions_shall_use_and_produce_valid_reagents/Run()
 	var/list/collection_id = list()
 
-	for(var/datum/xform/CR as anything in dq_chem_rules())
-		if(!CR.name) // A rule that inherits no name is pinned by dq_xform_outcome_pin, not named here
+	for(var/datum/xform/CR as anything in chem_rules())
+		if(!CR.name) // A rule that inherits no name is pinned by xform_outcome_pin, not named here
 			continue
 
 		TEST_ASSERT_NOTNULL(CR.name, "[CR.rule_type]: Reagents - chemical reaction had null name.")
@@ -97,7 +97,7 @@
 		qdel(R)
 
 	var/list/cartridge_types = list(/obj/item/reagent_containers/chem_disp_cartridge) + subtypesof(/obj/item/reagent_containers/chem_disp_cartridge)
-	for(var/row in GLOB.dq_variants_chem_cartridges)
+	for(var/row in GLOB.variants_chem_cartridges)
 		cartridge_types += variant_ref(/obj/item/reagent_containers/chem_disp_cartridge, row)
 	for(var/DC in cartridge_types)
 		var/obj/item/reagent_containers/chem_disp_cartridge/D = variant_new(DC, container)
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/unit_test/chemical_reactions_shall_not_conflict)
 	observe(instant_beaker.reagents, /datum/notice/reagents_holder_reacted, src, then(PROC_REF(get_signal_data)))
 
 	//actual test
-	for(var/datum/xform/CR as anything in dq_chem_rules())
+	for(var/datum/xform/CR as anything in chem_rules())
 
 		if(!CR.name || CR.name == "" || !CR.id || CR.id == "")
 			continue
@@ -321,7 +321,7 @@ CAPABILITIES(/datum/unit_test/chemical_reactions_shall_not_conflict)
 		checked++
 		TEST_ASSERT(R.id != REAGENT_ID_DEVELOPER_WARNING && R.name != REAGENT_DEVELOPER_WARNING, "[Rpath]: treatment_tags sit on a type that is not a real reagent (no id/name); check for a misspelled path.")
 		for(var/tag in R.treatment_tags)
-			TEST_ASSERT(GLOB.dq_treatment_tag_names[tag], "[Rpath]: treatment_tags key \"[tag]\" is not a valid TREAT_* tag.")
+			TEST_ASSERT(GLOB.treatment_tag_names[tag], "[Rpath]: treatment_tags key \"[tag]\" is not a valid TREAT_* tag.")
 			var/potency = R.treatment_tags[tag]
 			TEST_ASSERT(isnum(potency) && potency > 0, "[Rpath]: treatment_tags entry [tag] must be a positive number, got [potency].")
 	TEST_ASSERT(checked > 0, "no reagent declares treatment_tags; the check found nothing to validate")

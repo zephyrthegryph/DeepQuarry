@@ -236,7 +236,7 @@
 		// which then handles symptoms / progression / chem cure on its
 		// own. germ_level continues to evolve underneath as the hidden
 		// physics; the condition is the player-facing surface.
-		dq_bridge_germ_to_condition()
+		bridge_germ_to_condition()
 
 /obj/item/organ/examine(mob/user)
 	. = ..()
@@ -530,7 +530,7 @@
 /// A mob with no part tree keeps it loose in its interior, where the attach
 /// hook adopts it.
 /obj/item/organ/proc/place_in_body(mob/living/M)
-	var/datum/ledger/L = dq_ledger(M) // syncs: a mob with no part tree adopts us here
+	var/datum/ledger/L = ledger_probe(M) // syncs: a mob with no part tree adopts us here
 	if(!L?.def_by_id(SLOT_ID_PART_ROOT))
 		return !!L
 	var/obj/item/organ/external/E = LAZYACCESS(M.organs_by_name, parent_organ)
@@ -544,16 +544,16 @@
 /// shunted from the head to the torso) is a reparent: the detach half keeps
 /// the part's body-side state and doesn't count it as lost (attach.dm).
 /obj/item/organ/proc/place_into(atom/holder, slot_id)
-	var/why = dq_ledger_refusal(src, holder, slot_id)
+	var/why = ledger_refusal(src, holder, slot_id)
 	if(why)
 		log_runtime("PARTS: [src] ([type]) refused by [holder] ([holder.type]) [slot_id]: [why]")
 		return FALSE
-	var/reparent = owner && dq_part_destination_owner(holder, slot_id) == owner
+	var/reparent = owner && part_destination_owner(holder, slot_id) == owner
 	if(reparent)
-		GLOB.dq_part_reparenting = handle_of(src)
-	. = dq_ledger_commit(src, holder, slot_id)
+		GLOB.part_reparenting = handle_of(src)
+	. = ledger_commit(src, holder, slot_id)
 	if(reparent)
-		GLOB.dq_part_reparenting = null
+		GLOB.part_reparenting = null
 
 /obj/item/organ/proc/bitten(mob/user)
 

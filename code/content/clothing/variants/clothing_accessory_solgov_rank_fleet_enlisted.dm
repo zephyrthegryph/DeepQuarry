@@ -1,6 +1,6 @@
 // Auto-generated. 12 variants of /obj/item/clothing/accessory/solgov/rank/fleet/enlisted.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_solgov_rank_fleet_enlisted, list(
+GLOBAL_LIST_INIT(variants_accessory_solgov_rank_fleet_enlisted, list(
 	"e2" = list("name" = "ranks (E-2 crewman apprentice)", "desc" = "Insignia denoting the rank of Crewman Apprentice."),
 	"e3" = list("name" = "ranks (E-3 crewman)", "desc" = "Insignia denoting the rank of Crewman."),
 	"e4" = list("name" = "ranks (E-4 petty officer third class)", "desc" = "Insignia denoting the rank of Petty Officer Third Class."),
@@ -20,4 +20,4 @@ CAPABILITIES(/obj/item/clothing/accessory/solgov/rank/fleet/enlisted)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/solgov/rank/fleet/enlisted/proc/variant_table()
-	return GLOB.dq_variants_accessory_solgov_rank_fleet_enlisted
+	return GLOB.variants_accessory_solgov_rank_fleet_enlisted

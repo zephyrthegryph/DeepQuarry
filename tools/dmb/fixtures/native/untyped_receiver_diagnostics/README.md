@@ -12,7 +12,7 @@ Receipt preserves exact source/compiler hashes,
 acceptance, rejection classification, full diagnostic records and first messages.
 No DreamDaemon starts. Existing owned Job caps aggregate compiler memory at 4GiB,
 children run serially with 30s watchdogs and total matrix 90s, with unconditional reap.
-All outputs default to E:/dq-cache/dmb-untyped-receiver-diagnostics.
+All outputs default to E:/fluff-cache/dmb-untyped-receiver-diagnostics.
 
 Run `python run.py --native EXE --native-sha256 SHA --template DMB
 --template-sha256 SHA --dm EXE --dm-sha256 SHA` with explicitly pinned files.

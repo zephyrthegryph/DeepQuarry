@@ -1,4 +1,4 @@
-# Generated from light_128.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from light_128.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 128
 height = 128
 cols = 1

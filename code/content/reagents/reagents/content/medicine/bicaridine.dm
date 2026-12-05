@@ -31,4 +31,4 @@
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		for(var/obj/item/organ/external/O in H.organs)
-			dq_reagent_close_wounds(O, wound_heal)
+			reagent_close_wounds(O, wound_heal)

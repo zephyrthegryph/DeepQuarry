@@ -352,7 +352,7 @@ fn continued_source_line_origin_is_first_physical_line() {
 }
 
 #[test]
-fn deepquarry_token_paste_and_variadic_macros() {
+fn fluffstation_token_paste_and_variadic_macros() {
     let fs = fixture(&[("game.dme", "#define PROC_REF(X) (nameof(.proc/##X))\n#define ICON(I, state, rest...) new /datum/universal_icon(I, state, ##rest)\n#include \"a.dm\"\n"),
             ("a.dm", "var/a = PROC_REF(test)\nvar/b = ICON('a.dmi', \"on\")\nvar/c = ICON('a.dmi', \"on\", 3, 4)\n")]);
     let output = preprocess_project(Path::new("game.dme"), &fs, &BTreeMap::new());

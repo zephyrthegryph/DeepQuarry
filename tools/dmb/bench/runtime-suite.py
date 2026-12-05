@@ -31,7 +31,7 @@ def validate_console_daemon(dm, dd):
         raise ValueError('DD must be the pinned DreamMaker sibling console dd.exe')
 
 
-def owned_cache_path(value, cache_root=Path('E:/dq-cache')):
+def owned_cache_path(value, cache_root=Path('E:/fluff-cache')):
     """Resolve containment and reject existing reparse ancestors before creation.
 
     This is an admission check, not a concurrent hostile-filesystem guarantee.
@@ -46,15 +46,15 @@ def owned_cache_path(value, cache_root=Path('E:/dq-cache')):
     resolved = value.resolve(strict=False)
     root = cache_root.resolve(strict=True)
     try: relative = resolved.relative_to(root)
-    except ValueError: raise ValueError('owned cache path escaped E:/dq-cache') from None
-    if not relative.parts: raise ValueError('owned cache path must be below E:/dq-cache')
+    except ValueError: raise ValueError('owned cache path escaped E:/fluff-cache') from None
+    if not relative.parts: raise ValueError('owned cache path must be below E:/fluff-cache')
     return resolved
 
 
 def parser():
     value = argparse.ArgumentParser(description=__doc__)
     value.add_argument('--checkout', type=Path, required=True)
-    value.add_argument('--output', type=Path, required=True, help='new owned E:/dq-cache directory')
+    value.add_argument('--output', type=Path, required=True, help='new owned E:/fluff-cache directory')
     value.add_argument('--backend', choices=['native', 'byond'], required=True)
     for name in ['bash', 'byond', 'dd']:
         value.add_argument('--' + name + '-exe', type=Path, required=True)
@@ -80,8 +80,8 @@ def parser():
     value.add_argument('--suite-compiled-output', type=Path)
     value.add_argument('--suite-compiled-output-sha256')
     value.add_argument('--define', action='append', default=[])
-    value.add_argument('--cargo-target', type=Path, help='optional existing owned E:/dq-cache target')
-    value.add_argument('--cargo-home', type=Path, help='optional existing owned E:/dq-cache Cargo home')
+    value.add_argument('--cargo-target', type=Path, help='optional existing owned E:/fluff-cache target')
+    value.add_argument('--cargo-home', type=Path, help='optional existing owned E:/fluff-cache Cargo home')
     return value
 
 
@@ -135,7 +135,7 @@ def validate(args):
 
 def command(args, suite):
     if not suite and not args.define:
-        result = [str(args.bash_exe), 'tools/dq_focused_test.sh', *args.focus]
+        result = [str(args.bash_exe), 'tools/focused_test.sh', *args.focus]
         if args.focused_compiled_output:
             result += [f'--focused-compiled-output={args.focused_compiled_output}',
                        f'--focused-compiled-output-sha256={args.focused_compiled_output_sha256}']
@@ -245,8 +245,8 @@ def finalize_code(code, cleanup):
 def strict_environment(inherited):
     """Copy caller configuration while removing build/admission bypasses."""
     env = dict(inherited)
-    for name in ['DQ_PREBUILT_VERDIGRIS', 'DQ_SKIP_VERDIGRIS_ABI_CHECK', 'DQ_WIP_TREE',
-                 'DQ_ALLOW_UNREACHABLE_DM', 'DQ_NATIVE_COMPILER', 'DQ_NATIVE_ENGINE_TEMPLATE']:
+    for name in ['PREBUILT_VERDIGRIS', 'SKIP_VERDIGRIS_ABI_CHECK', 'WIP_TREE_OK',
+                 'ALLOW_UNREACHABLE_DM', 'NATIVE_COMPILER', 'NATIVE_ENGINE_TEMPLATE']:
         env.pop(name, None)
     return env
 
@@ -303,16 +303,16 @@ def main(argv=None):
         env = strict_environment(os.environ)
         cargo_target = owned_cache_path(args.cargo_target or args.output / 'cargo-target')
         cargo_home = owned_cache_path(args.cargo_home or args.output / 'cargo-home')
-        env.update(DQ_COMPILER=args.backend, DM_EXE=str(args.byond_exe), DQ_DD_EXE=str(args.dd_exe), DQ_DD_SECURITY=args.security,
-            DQ_DD_WATCHDOG_MINUTES='5', DQ_FOCUS_TIMEOUT_MINUTES='5', BUN_RUNTIME_TRANSPILER_CACHE_PATH='0',
+        env.update(DM_COMPILER=args.backend, DM_EXE=str(args.byond_exe), DD_EXE=str(args.dd_exe), DD_SECURITY=args.security,
+            DD_WATCHDOG_MINUTES='5', FOCUS_TIMEOUT_MINUTES='5', BUN_RUNTIME_TRANSPILER_CACHE_PATH='0',
             MSYS2_ARG_CONV_EXCL='--focus=',
-            CARGO_BUILD_JOBS='1', CARGO_TARGET_DIR=str(cargo_target), CARGO_HOME=str(cargo_home), DQ_ICON_WORKERS='4')
+            CARGO_BUILD_JOBS='1', CARGO_TARGET_DIR=str(cargo_target), CARGO_HOME=str(cargo_home), ICON_WORKERS='4')
         receipt['build_configuration'] = {'workers': args.workers if args.backend == 'native' else None,
             'ordered_extra_defines': args.define, 'security': args.security, 'cargo_home': str(cargo_home), 'cargo_target': str(cargo_target)}
         if args.backend == 'native':
-            env.update(DQ_NATIVE_COMPILER=str(args.native_exe), DQ_NATIVE_ENGINE_TEMPLATE=str(args.template),
-                DQ_NATIVE_WORKERS=str(args.workers), DQ_NATIVE_NO_DAEMON='1', DQ_NATIVE_RUN_ROOT=str(args.output / 'runs'),
-                DQ_NATIVE_OUTPUT_STORE=str(args.output / 'store'), DMB_CACHE_DIR=str(args.output / 'cache'))
+            env.update(NATIVE_COMPILER=str(args.native_exe), NATIVE_ENGINE_TEMPLATE=str(args.template),
+                NATIVE_WORKERS=str(args.workers), NATIVE_NO_DAEMON='1', NATIVE_RUN_ROOT=str(args.output / 'runs'),
+                NATIVE_OUTPUT_STORE=str(args.output / 'store'), DMB_CACHE_DIR=str(args.output / 'cache'))
         spec = importlib.util.spec_from_file_location('suite_error_mode', checkout / 'tools/dmb/fixtures/native/power_retirement_runtime/run.py')
         mode = importlib.util.module_from_spec(spec); spec.loader.exec_module(mode)
         job = OwnedJob(memory_bytes=args.job_memory_bytes)

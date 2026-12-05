@@ -2,7 +2,7 @@
 // Vore management panel for players
 //
 
-#define STATION_PREF_NAME "Chomp"
+#define STATION_PREF_NAME "Fluff"
 #define VORE_BELLY_TAB 0
 #define VORE_INSIDE_TAB 1
 #define SOULCATCHER_TAB 2

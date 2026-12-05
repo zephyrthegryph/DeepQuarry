@@ -8,14 +8,14 @@
 set -u
 A="$1"; NA="$2"; B="$3"; NB="$4"; OUT="$5"; ROUNDS="${6:-4}"
 cd "$(git rev-parse --show-toplevel)"
-export DQ_ANALYZE_PARSE=dmbc DMB_DAEMON_AUTOSTART=1 DQ_ANALYZE_DAEMON_TRACE=1 DQ_FRONTEND_TRACE=1 DQ_ANALYZE_MODEL_MEMO=0 \
-  DQ_ANALYZE_SHARED_CACHE=off
+export ANALYZE_PARSE=dmbc DMB_DAEMON_AUTOSTART=1 ANALYZE_DAEMON_TRACE=1 FRONTEND_TRACE=1 ANALYZE_MODEL_MEMO=0 \
+  ANALYZE_SHARED_CACHE=off
 F=code/engine/actions/admission_query.dm
 mkdir -p "$OUT"
 git show HEAD:$F > "$OUT/orig.dm"
 one() { # binary ns label [env assignments for the daemon this starts]
-  env ${4:-} DMB_DAEMON_NAMESPACE="$2" DQ_ANALYZE_CACHE="$(pwd)/data/meas/cache-$2" \
-    "$1" analyze dreamchecker --json ${DQ_MEAS_ARGS:---parse-only} > "$OUT/$3-$2.json" 2> "$OUT/$3-$2.err"
+  env ${4:-} DMB_DAEMON_NAMESPACE="$2" ANALYZE_CACHE="$(pwd)/data/meas/cache-$2" \
+    "$1" analyze dreamchecker --json ${MEAS_ARGS:---parse-only} > "$OUT/$3-$2.json" 2> "$OUT/$3-$2.err"
   printf '%-14s %-16s %s | %s\n' "$3" "$2" "$(grep -ao 'front end [0-9.]*s' "$OUT/$3-$2.err" | head -1)" \
     "$(grep -ao 'total=[0-9.]*s' "$OUT/$3-$2.err" | tail -1)"
 }

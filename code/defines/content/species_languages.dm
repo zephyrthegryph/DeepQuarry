@@ -69,5 +69,5 @@
 #define SKIN_CLOAK  2
 
 
-#define LANGUAGE_SLAVIC "Pan-Slavic" //CHOMP reAdd
+#define LANGUAGE_SLAVIC "Pan-Slavic" //FLUFF reAdd
 #define LANGUAGE_MARISH "Marish"

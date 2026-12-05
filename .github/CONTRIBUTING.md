@@ -1,11 +1,11 @@
-# Contributing to DeepQuarry
+# Contributing to FluffStation
 
 :+1::tada: First off, thanks for taking the time to contribute! :tada::+1:
 
-The following is a set of guidelines for contributing to DeepQuarry, a BYOND/DM
+The following is a set of guidelines for contributing to FluffStation, a BYOND/DM
 Space Station 13 codebase.
 
-> **Note:** DeepQuarry is a **hard fork** of the Baystation → Polaris → VOREStation
+> **Note:** FluffStation is a **hard fork** of the Baystation → Polaris → VOREStation
 > → CHOMPStation lineage. It no longer tracks or merges from any upstream, and the
 > old "modular folder / upstream parity / edit marker" rules no longer apply — the
 > codebase is a single unified tree. See `AGENTS.md` for the layout and build,
@@ -73,7 +73,7 @@ etc.). Highlights:
 - Avoid `usr` outside verb procs — use `src` or plumb the user reference through.
 - Use defines where they exist (job/faction/access/channel names, sounds).
 - Override via vars/subtypes rather than rewriting unrelated base code.
-- New `.dm` files must be `#include`d in `deepquarry.dme`.
+- New `.dm` files must be `#include`d in `fluffstation.dme`.
 
 #### Scene devices
 
@@ -114,7 +114,7 @@ etc.). Highlights:
 
 ## Licensing
 
-DeepQuarry is licensed under the GNU Affero General Public License version 3
+FluffStation is licensed under the GNU Affero General Public License version 3
 (`LICENSE-AGPL3.txt`).
 
 Commits with a git authorship date prior to `1420675200 +0000` (2015/01/08 00:00)

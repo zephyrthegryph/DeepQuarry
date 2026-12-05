@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 /datum/relation_definition/slot/storage/sheets/refusal(obj/item/storage/bag/sheetsnatcher/holder, atom/movable/thing, mob/actor)
 	if(!istype(thing, /obj/item/stack/material))
 		return "it only takes sheets"
-	. = dq_constraint_refusal(holder, CONSTRAINT_HOLD, thing, actor)
+	. = constraint_refusal(holder, CONSTRAINT_HOLD, thing, actor)
 	if(.)
 		return .
 	if(holder.sheets_held() >= holder.capacity)

@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { verifyCapturedRuntimeLibrary, issueIndependentRuntimeCopies } from './captured_runtime_library';
 
 test('captured library requires complete current source/build/pair-independent ABI evidence', () => {
-  fs.mkdirSync('E:/dq-cache', { recursive: true });
-  const root = fs.mkdtempSync('E:/dq-cache/captured-library-test-');
+  fs.mkdirSync('E:/fluff-cache', { recursive: true });
+  const root = fs.mkdtempSync('E:/fluff-cache/captured-library-test-');
   const pin = (file: string) => ({ path: file, bytes: fs.statSync(file).size,
     sha256: createHash('sha256').update(fs.readFileSync(file)).digest('hex') });
   const write = (name: string, value: string) => {

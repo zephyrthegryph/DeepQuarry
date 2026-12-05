@@ -118,11 +118,11 @@ CAPABILITIES(/datum/chatmessage)
 	if(length_char(text) > maxlen)
 		text = copytext_char(text, 1, maxlen + 1) + "..." // BYOND index moment
 
-	// chat_color cache: /atom tmp vars read through dq_get_chat_color() and friends.
-	if(!dq_get_chat_color(target) || dq_get_chat_color_name(target) != target.name)
+	// chat_color cache: /atom tmp vars read through get_chat_color() and friends.
+	if(!get_chat_color(target) || get_chat_color_name(target) != target.name)
 		var/c = colorize_string(target.name)
 		var/cd = colorize_string(target.name, 0.85, 0.85)
-		dq_set_chat_color_cache(target, c, target.name, cd)
+		set_chat_color_cache(target, c, target.name, cd)
 
 	// Get rid of any URL schemes that might cause BYOND to automatically wrap something in an anchor tag
 	var/static/regex/url_scheme = new(@"[A-Za-z][A-Za-z0-9+-\.]*:\/\/", "g")
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/chatmessage)
 	text = encode_html_emphasis(text)
 
 	// We dim italicized text to make it more distinguishable from regular text
-	var/tgt_color = extra_classes.Find("italics") ? dq_get_chat_color_darkened(target) : dq_get_chat_color(target) // route through DQ chat-color cache
+	var/tgt_color = extra_classes.Find("italics") ? get_chat_color_darkened(target) : get_chat_color(target) // route through FluffStation chat-color cache
 
 	// Approximate text height
 	var/complete_text = "<span class='center maptext [extra_classes != null ? extra_classes.Join(" ") : ""]' style='color: [tgt_color];'>[text]</span>"

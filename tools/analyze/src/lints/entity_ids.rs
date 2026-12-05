@@ -101,7 +101,7 @@ impl Lint for EntityIds {
             if t.starts_with('#') || t.is_empty() {
                 continue;
             }
-            // An id is often minted inside a string embed ("DQ-[next_id++]") and a REF() key is one, both blanked in the code view:
+            // An id is often minted inside a string embed ("FS-[next_id++]") and a REF() key is one, both blanked in the code view:
             // read the raw line, its comment removed.
             let r = strip_comment(raw.line(n));
             if r.contains("++") && self.counter_id(r) {
@@ -129,7 +129,7 @@ mod tests {
         for hit in [
             "\tc_uid = cell_uid++",
             "\tGLOB.file_uid++",
-            "\tcontract.id = \"DQ-[next_contract_id++]\"",
+            "\tcontract.id = \"FS-[next_contract_id++]\"",
             "\tid = id_assign++",
             "\tbrowser_id = \"[base]-[GLOB.managed_browser_id_ticker++]\"",
             "\t\tid++",

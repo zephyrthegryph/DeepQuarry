@@ -29,7 +29,7 @@ import {
   useState,
 } from 'react';
 import { useBackend } from 'tgui/backend';
-import { Tabs } from 'tgui/dq';
+import { Tabs } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { Box, Input, Tooltip } from 'tgui-core/components';
 

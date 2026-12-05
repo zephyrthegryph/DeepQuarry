@@ -1,4 +1,4 @@
-// === merged from medicine_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from medicine_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 ///GENDER CHANGE REAGENTS////
 
 /datum/reagent/change_drug //base chemical

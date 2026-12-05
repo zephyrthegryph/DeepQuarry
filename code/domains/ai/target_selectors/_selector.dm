@@ -6,13 +6,13 @@
 // All selectors operate over the world model's visible_hostiles list. They do
 // not run their own view() calls — perception is centralised.
 
-GLOBAL_LIST_EMPTY(dq_target_selectors)
+GLOBAL_LIST_EMPTY(target_selectors)
 
-/proc/dq_get_selector(type)
-	. = GLOB.dq_target_selectors[type]
+/proc/get_selector(type)
+	. = GLOB.target_selectors[type]
 	if(!.)
 		. = new type()
-		GLOB.dq_target_selectors[type] = .
+		GLOB.target_selectors[type] = .
 
 /datum/target_selector
 	/// For debug only. Selectors are stateless.

@@ -4,7 +4,7 @@
 Capture: run the two tests with the tables empty:
 
     python tools/dx_menu_order_golden.py --empty          # empties both tables
-    bash tools/dq_focused_test.sh dx_menu_order dx_menu_order_static   # both fail, logging DXORDER / DXSTATIC lines
+    bash tools/focused_test.sh dx_menu_order dx_menu_order_static   # both fail, logging DXORDER / DXSTATIC lines
     python tools/dx_menu_order_golden.py --write LOG... [--static-add=/type,...]   # writes the tables from the log(s)
 
 `--diff LOG...` prints what moved against the committed tables (git HEAD) without writing. Keys keep their committed order; new ones are

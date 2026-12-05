@@ -12,7 +12,7 @@
 	actor.enable_godmode()
 	canvas.enable_godmode()
 	control.enable_godmode()
-	dq_give_zone_sel(actor)
+	give_zone_sel(actor)
 	own(hud_of(actor)?.zone_sel)
 	TEST_ASSERT(istype(hud_of(actor)?.zone_sel, /atom/movable/screen/zone_sel), "Actual HUD constructs the targeting selector")
 	TEST_ASSERT_EQUAL(hud_of(actor)?.zone_sel.selecting, BP_TORSO, "Actual selector starts on the torso")

@@ -20,7 +20,7 @@ All 22 appearance bridges are unchanged. No conversion or hit pins were re-bless
 
 ## Verification
 
-Production/test compilation completed with 0 errors (42 existing warnings). DreamChecker reported 0 diagnostics; lint and the explicit ratchet pass succeeded. The final authorized focused batch ran 161 tests: 159 passed, 2 failed, with a clean boot. All seven status-bridge tests and all selected `dq_ai_*` / `dq_combat_ai_*` tests passed. No full suite or shards ran.
+Production/test compilation completed with 0 errors (42 existing warnings). DreamChecker reported 0 diagnostics; lint and the explicit ratchet pass succeeded. The final authorized focused batch ran 161 tests: 159 passed, 2 failed, with a clean boot. All seven status-bridge tests and all selected `ai_*` / `combat_ai_*` tests passed. No full suite or shards ran.
 
 The two pandemic failures were traced to an empty fixture disease identity: the strain had no symptom, so the real request correctly refused it. The fixture now contains a real sneeze symptom and asserts a nonempty derived identity. The jukebox test's prompt-global leak was also corrected with automatic global restoration. These final fixture corrections were not runtime-rerun, respecting the approved final-batch limit; the branch is not claimed fully green.
 

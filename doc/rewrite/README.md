@@ -1,4 +1,4 @@
-# DeepQuarry rewrite: index and reading order
+# FluffStation rewrite: index and reading order
 
 **What to write today: [api_reference.md](api_reference.md).** It is the catalogue of the forms on master: for every need
 the one form or system to use, its signature, the file and line that define it, an example, and what it replaces or bans.
@@ -12,7 +12,7 @@ migration plan, section 22 the source layout. `../../AGENTS.md` says how to work
 older documents disagree with master, `api_reference.md` (checked against the code) and `final_api.html` (the intent) win.
 The rest of this folder is background and detail: the foundation design that fed into the final API, and the archived OM docs.
 
-This folder describes the architecture DeepQuarry is moving to and the plan for getting there. A type is
+This folder describes the architecture FluffStation is moving to and the plan for getting there. A type is
 declared by one `CAPABILITIES(T)` block (the three table procs `capabilities()`, `relations()`, `reactions()` of the
 foundation design are gone and hard-banned), with one reactive change graph (tracked state and generated reads),
 ops and actions for player input, a kernel host loop of systems, and one Rust frame. It replaced the
@@ -123,7 +123,7 @@ The OM forms are deleted and hard-banned, so the archive is history; `AGENTS.md`
   what it replaces, adds its lint rules and a changelog entry, keeps debug logging, and records
   benchmarks before and after (`tools/build/build.sh bench --runs=3`, `bench-compare`).
 - Agents work in slices and follow `AGENTS.md` and the build lock. If another agent's work leaves
-  the tree uncompilable, `DQ_WIP_TREE=1` skips unreachable files (see `doc/testing.md`).
+  the tree uncompilable, `WIP_TREE_OK=1` skips unreachable files (see `doc/testing.md`).
 - A design change updates these documents in the same change as the code.
 
 ## Goals

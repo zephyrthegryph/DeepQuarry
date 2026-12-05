@@ -480,14 +480,14 @@ mod tests {
     fn keys_separate_manifests_defines_and_policies_not_directories() {
         let none = BTreeMap::new();
         let test = BTreeMap::from([("CITESTING".to_owned(), "1".to_owned())]);
-        let project = Path::new("E:/a/deepquarry.dme");
+        let project = Path::new("E:/a/fluffstation.dme");
         let base = key(project, &none, 1);
         assert_eq!(base, key(project, &none, 1));
         assert_ne!(base, key(project, &test, 1));
         assert_ne!(base, key(project, &none, 2));
-        assert_ne!(base, key(Path::new("E:/a/deepquarry.test.dme"), &none, 1));
+        assert_ne!(base, key(Path::new("E:/a/fluffstation.test.dme"), &none, 1));
         // Another compile root of the same project is the same variant: its first build restores this root's base.
-        assert_eq!(base, key(Path::new("E:/b/deepquarry.dme"), &none, 1));
+        assert_eq!(base, key(Path::new("E:/b/fluffstation.dme"), &none, 1));
     }
 
     #[test]

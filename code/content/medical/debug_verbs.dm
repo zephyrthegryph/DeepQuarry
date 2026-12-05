@@ -4,7 +4,7 @@
 // Debug verb panel for clients with R_DEBUG. The macro injects an
 // implicit `client/user` arg; we get the verb caller's mob via user.mob.
 
-ADMIN_VERB(dq_spawn_medical_dummy, R_DEBUG, "DQ Spawn Medical Dummy", "Spawn a defenseless test human at your location for medical testing.", ADMIN_CATEGORY_DEBUG)
+ADMIN_VERB(spawn_medical_dummy, R_DEBUG, "FluffStation Spawn Medical Dummy", "Spawn a defenseless test human at your location for medical testing.", ADMIN_CATEGORY_DEBUG)
 	var/turf/T = get_turf(user.mob)
 	if(!T)
 		return
@@ -15,11 +15,11 @@ ADMIN_VERB(dq_spawn_medical_dummy, R_DEBUG, "DQ Spawn Medical Dummy", "Spawn a d
 	log_admin("[key_name(user)] spawned a medical dummy at [T].")
 
 
-ADMIN_VERB(dq_apply_condition, R_DEBUG, "DQ Apply Medical Condition", "Apply a /datum/affliction subtype to a target's organ.", ADMIN_CATEGORY_DEBUG)
+ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Apply a /datum/affliction subtype to a target's organ.", ADMIN_CATEGORY_DEBUG)
 	advance_condition(user)
 
-/datum/admin_verb/dq_apply_condition/proc/advance_condition(client/user, stage = 0, picked_target_key = null, picked_key = null, organ_key = null)
-	var/list/candidates = _dq_list_living_humans_in_view(user.mob)
+/datum/admin_verb/apply_condition/proc/advance_condition(client/user, stage = 0, picked_target_key = null, picked_key = null, organ_key = null)
+	var/list/candidates = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -35,7 +35,7 @@ ADMIN_VERB(dq_apply_condition, R_DEBUG, "DQ Apply Medical Condition", "Apply a /
 	if(!target)
 		return
 	var/list/options = list()
-	for(var/T in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
+	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		var/datum/affliction/proto = T
 		options["[initial(proto.name)] ([T])"] = T
 	if(!length(options))
@@ -84,7 +84,7 @@ ADMIN_VERB(dq_apply_condition, R_DEBUG, "DQ Apply Medical Condition", "Apply a /
 	var/target_key
 	var/condition_key
 
-/datum/admin_verb/dq_apply_condition/proc/condition_choice_made(datum/act/request/A)
+/datum/admin_verb/apply_condition/proc/condition_choice_made(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/medical_debug_apply/ask = A.answer
@@ -101,8 +101,8 @@ ADMIN_VERB(dq_apply_condition, R_DEBUG, "DQ Apply Medical Condition", "Apply a /
 
 
 
-ADMIN_VERB(dq_clear_conditions, R_DEBUG, "DQ Clear Medical Conditions", "Remove every affliction from a target.", ADMIN_CATEGORY_DEBUG)
-	var/list/candidates = _dq_list_living_humans_in_view(user.mob)
+ADMIN_VERB(clear_conditions, R_DEBUG, "FluffStation Clear Medical Conditions", "Remove every affliction from a target.", ADMIN_CATEGORY_DEBUG)
+	var/list/candidates = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -112,8 +112,8 @@ ADMIN_VERB(dq_clear_conditions, R_DEBUG, "DQ Clear Medical Conditions", "Remove 
 	open_request(src, /datum/prompt/choice/medical_debug_target, PROC_REF(target_chosen), answerer = answerer, choices = candidates)
 
 
-ADMIN_VERB(dq_dump_conditions, R_DEBUG, "DQ Inspect Medical Conditions", "Print a target's active conditions and their severity / symptoms.", ADMIN_CATEGORY_DEBUG)
-	var/list/candidates = _dq_list_living_humans_in_view(user.mob)
+ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", "Print a target's active conditions and their severity / symptoms.", ADMIN_CATEGORY_DEBUG)
+	var/list/candidates = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -124,7 +124,7 @@ ADMIN_VERB(dq_dump_conditions, R_DEBUG, "DQ Inspect Medical Conditions", "Print 
 
 
 /// Internal helper: collect candidate target humans near a mob.
-/proc/_dq_list_living_humans_in_view(mob/observer)
+/proc/_list_living_humans_in_view(mob/observer)
 	var/list/L = list()
 	if(!observer)
 		return L
@@ -135,18 +135,18 @@ ADMIN_VERB(dq_dump_conditions, R_DEBUG, "DQ Inspect Medical Conditions", "Print 
 /// Rebuild the target lookup after an answer, matching the original verb rerun.
 /datum/prompt/choice/medical_debug_target
 	question = "Target patient:"
-	title = "DQ Medical"
+	title = "FluffStation Medical"
 	rights = R_DEBUG
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/admin_verb/dq_clear_conditions/proc/target_chosen(datum/act/request/A)
+/datum/admin_verb/clear_conditions/proc/target_chosen(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
 	if(!user)
 		return
-	var/list/candidates = _dq_list_living_humans_in_view(user.mob)
+	var/list/candidates = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -160,23 +160,23 @@ ADMIN_VERB(dq_dump_conditions, R_DEBUG, "DQ Inspect Medical Conditions", "Print 
 	target.body?.clear_afflictions()
 	to_chat(user.mob, span_notice("Cleared [count] condition\s from [target]."))
 
-/datum/admin_verb/dq_dump_conditions/proc/target_chosen(datum/act/request/A)
+/datum/admin_verb/dump_conditions/proc/target_chosen(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
 	if(!user)
 		return
-	var/list/candidates = _dq_list_living_humans_in_view(user.mob)
+	var/list/candidates = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
 	var/picked_target_key = A.request.value
 	if(!picked_target_key)
-		to_chat(user, span_warning("DQ Inspect: cancelled (no target picked)."))
+		to_chat(user, span_warning("FluffStation Inspect: cancelled (no target picked)."))
 		return
 	var/mob/living/carbon/human/target = candidates[picked_target_key]
 	if(!target)
-		to_chat(user, span_warning("DQ Inspect: target lookup failed."))
+		to_chat(user, span_warning("FluffStation Inspect: target lookup failed."))
 		return
 	// Output goes to the client (user) rather than user.mob so it
 	// shows up even when the admin is aghosted.

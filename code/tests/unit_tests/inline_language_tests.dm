@@ -45,7 +45,7 @@
 		. += "[inline_language_label(S.speaking)]=[S.message]"
 	return jointext(., "|")
 
-/// The same table the chat input preview parser (tgui/dq/speech) runs: the two cannot drift apart without one of them failing.
+/// The same table the chat input preview parser (tgui/kit/speech) runs: the two cannot drift apart without one of them failing.
 /datum/unit_test/inline_language_shared_cases
 
 /datum/unit_test/inline_language_shared_cases/Run()

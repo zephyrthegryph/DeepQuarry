@@ -1,6 +1,6 @@
 // Auto-generated. 11 variants of /obj/item/clothing/under/turtlebaggy.
 
-GLOBAL_LIST_INIT(dq_variants_under_turtlebaggy, list(
+GLOBAL_LIST_INIT(variants_under_turtlebaggy, list(
 	"cream_fem" = list("name" = "feminine cream baggy turtleneck", "icon_state" = "bb_turtle_fem"),
 	"purple" = list("name" = "purple baggy turtleneck", "icon_state" = "bb_turtlepur"),
 	"purple_fem" = list("name" = "feminine purple baggy turtleneck", "icon_state" = "bb_turtlepur_fem"),
@@ -20,4 +20,4 @@ CAPABILITIES(/obj/item/clothing/under/turtlebaggy)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/under/turtlebaggy/proc/own_variant_table()
-	return GLOB.dq_variants_under_turtlebaggy
+	return GLOB.variants_under_turtlebaggy

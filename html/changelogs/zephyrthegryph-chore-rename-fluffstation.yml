@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - refactor: "The project is now named FluffStation: deepquarry.dme is fluffstation.dme, the dq_ prefix is dropped from code, tests, tools and TGUI, and CHOMP names became Fluff."
+  - server: "Tool scripts lost their dq_ prefix (tools/lane_pool.sh, land.sh, test_server.sh, focused_test.sh); the tool cache root is E:/fluff-cache and the environment variables lost DQ_."

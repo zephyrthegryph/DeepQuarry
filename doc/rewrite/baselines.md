@@ -73,7 +73,7 @@ merged from per-file parse fragments (dreammaker's `ObjectTree` has no per-file 
 
 Repeat it: `bash` with `tools/analyze/target/release/analyze.exe` built (`cargo build --release --manifest-path tools/analyze/Cargo.toml`):
 `rm -rf data/analyze-cache; analyze check` (cold), `analyze check` twice (warm), then `echo "// x" >> <a .dm file with no #define>; analyze check` repeatedly.
-`DQ_ANALYZE_TRACE=1` prints the phase times, `DQ_ANALYZE_TRACE_SPANS=1` each lint's span.
+`ANALYZE_TRACE=1` prints the phase times, `ANALYZE_TRACE_SPANS=1` each lint's span.
 
 ## Semantic layer (E5, 2026-10)
 

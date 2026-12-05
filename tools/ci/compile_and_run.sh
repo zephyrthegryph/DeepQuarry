@@ -5,13 +5,13 @@ NC='\033[0m'
 
 source $HOME/BYOND/byond/bin/byondsetup
 
-# CI compiles with the native compiler (tools/dmb), as every local build does: `DQ_COMPILER=dreammaker` selects DreamMaker. The
+# CI compiles with the native compiler (tools/dmb), as every local build does: `DM_COMPILER=dreammaker` selects DreamMaker. The
 # DreamMaker cross-check is its own job (tools/ci/dm_equiv.sh): it compiles the production and the unit-test dme with both compilers
 # and fails on any difference between the worlds.
-export DQ_COMPILER="${DQ_COMPILER:-native}"
+export DM_COMPILER="${DM_COMPILER:-native}"
 
 # Clean up between steps so Juke doesn't refuse to recompile with different -D options
-rm -f deepquarry.dmb
+rm -f fluffstation.dmb
 
 # Copy example configs
 cp config/example/* config/
@@ -43,6 +43,6 @@ then
   # CI (and the nightly/weekly full-map run) runs every tier: the normal tier
   # plus the exhaustive whole-type sweeps. Integration merges run the normal
   # tier locally (tools/build/build.sh dm-test); see doc/testing.md "Tiers".
-  DreamDaemon deepquarry.dmb -close -invisible -trusted -verbose -params "log-directory=ci&test-tier=${TEST_TIER:-all}"
+  DreamDaemon fluffstation.dmb -close -invisible -trusted -verbose -params "log-directory=ci&test-tier=${TEST_TIER:-all}"
   cat data/logs/ci/clean_run.lk
 fi

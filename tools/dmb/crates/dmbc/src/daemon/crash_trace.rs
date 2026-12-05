@@ -212,11 +212,11 @@ mod tests {
     fn a_predecessor_marker_without_a_live_process_is_reported_once_with_its_last_request() {
         let dir = scratch("marker");
         fs::write(dir.join("running.json"), "{\"pid\":4242,\"started_ms\":1}").unwrap();
-        fs::write(dir.join("last_request.txt"), "compile deepquarry.dme").unwrap();
+        fs::write(dir.join("last_request.txt"), "compile fluffstation.dme").unwrap();
         start_in(&dir, &|pid| pid == 4242);
         let log = fs::read_to_string(dir.join("stderr.log")).unwrap();
         assert!(log.contains("previous daemon pid=4242 died without a clean shutdown"), "{log}");
-        assert!(log.contains("compile deepquarry.dme"), "{log}");
+        assert!(log.contains("compile fluffstation.dme"), "{log}");
         // The new marker replaced the old one, so the next start has nothing to report.
         start_in(&dir, &|_| false);
         let again = fs::read_to_string(dir.join("stderr.log")).unwrap();

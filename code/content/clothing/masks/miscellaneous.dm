@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/clothing/mask/muzzle)
 		if (src.hanging)
 			set_gas_transfer_coefficient(1)
 			set_body_parts_covered(worn_of(src).covers & ~FACE)
-			set_armor(dq_armor_none())
+			set_armor(armor_none())
 			set_icon_state("steriledown")
 			to_chat(user, "You pull the mask below your chin.")
 		else

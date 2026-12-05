@@ -401,12 +401,12 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 	var/savefile/scratch = scratch_files[slot]
 	if(scratch)
 		return scratch
-	// dq_scratch_tag makes this path unique per DreamDaemon process: two
+	// scratch_tag makes this path unique per DreamDaemon process: two
 	// worlds that happen to share a working directory (a sharded dm-test run
 	// boots N worlds in the same worktree) would otherwise round-robin
 	// through the SAME tmp/dummy-save-N.sav paths and race each other for
 	// the file (observed as "cannot open savefile buffer dummy for write").
-	var/savefile_path = "tmp/dummy-save-[GLOB.dq_scratch_tag]-[slot].sav"
+	var/savefile_path = "tmp/dummy-save-[GLOB.scratch_tag]-[slot].sav"
 	try
 		if(fexists(savefile_path))
 			fdel(savefile_path)
@@ -497,7 +497,7 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 
 	return FALSE
 
-// DQ icon pipeline caches (shared caches, doc/rewrite/caching.md). Every one is keyed by the source path text and never invalidated: a
+// FluffStation icon pipeline caches (shared caches, doc/rewrite/caching.md). Every one is keyed by the source path text and never invalidated: a
 // DMI file does not change while the world runs, so a hit is the builder's value for that path.
 DECLARE_SHARED_CACHE(icon_resolved_path, GLOBAL_PROC_REF(build_resolved_icon_path), SC_NEVER)
 DECLARE_SHARED_CACHE(icon_dmi_metadata, GLOBAL_PROC_REF(build_icon_metadata), SC_NEVER)
@@ -509,7 +509,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 
 /// Resolves a DMI source path to a file rust-g can read.
 ///
-/// DQ Architecture-A: editable .dmi files are repacked into icons/gen/ at build
+/// FluffStation Architecture-A: editable .dmi files are repacked into icons/gen/ at build
 /// time and do NOT exist on disk at their original source path. rust-g (and
 /// iconforge) read the real filesystem rather than the .rsc, so a source-path
 /// read silently fails for repacked icons. This proc tries the source path first;

@@ -189,8 +189,8 @@ pub fn acquire(arguments: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         dmb_hash: format!("{:032x}", identity.dmb_hash),
         rsc_hash: format!("{:032x}", identity.rsc_hash),
         slot: &slot,
-        dmb: slot.join("deepquarry.dmb"),
-        rsc: slot.join("deepquarry.rsc"),
+        dmb: slot.join("fluffstation.dmb"),
+        rsc: slot.join("fluffstation.rsc"),
     };
     if let Err(error) = write_unique(&result, &receipt) {
         // Only this freshly created slot is removed; no store generation is touched.

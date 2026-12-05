@@ -162,7 +162,7 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 	S.hop_cache_handles = ready ? handles : null
 	S.hop_cache_epoch = ready ? GLOB.hop_reader_epoch : 0
 
-/// Test builds (GLOB.hop_cache_verify, set by dq_hop_cache_parity): the kept answers against the full walk, so a cache that misses a change shows.
+/// Test builds (GLOB.hop_cache_verify, set by hop_cache_parity): the kept answers against the full walk, so a cache that misses a change shows.
 /proc/hop_cache_verify(list/moved, datum/rx_state/S)
 	var/list/turf_full = hop_reader_positions(moved, HOP_TURF)
 	var/list/area_full = hop_reader_positions(moved, HOP_AREA)

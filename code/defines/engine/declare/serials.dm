@@ -1,10 +1,10 @@
 // Serial numbers (doc/rewrite/proposals/relations.md D9a): the one declared form for a number that is player-facing or saved data
-// ("DQ-12", an NTNet card id, a power cell's number, a SQL round number). A serial is not a handle: it never finds the entity again
+// ("FS-12", an NTNet card id, a power cell's number, a SQL round number). A serial is not a handle: it never finds the entity again
 // (handle_of() / handle_get() do that), it is a record field that counts up.
 //
 // Declare a kind once, next to its owner, then take numbers from it:
 //   SERIAL_DEF(contract, 1, FALSE)
-//   contract.id = "DQ-[next_serial(contract)]"
+//   contract.id = "FS-[next_serial(contract)]"
 // One counter per kind, created on first use. A kind is round-scoped (it starts again at `first` each round) unless it is declared
 // persisted: a persisted kind counts on from a number kept elsewhere, so its owner seeds it (serial_seed(kind, last_issued)) from the
 // database or the save before it issues, and issuing from an unseeded persisted kind is refused (null, reported). A keyed take

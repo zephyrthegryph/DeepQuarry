@@ -13,7 +13,7 @@ def sha(path):
 
 class BuildReceiptTests(unittest.TestCase):
     def test_exact_prototype_receipt_and_rejections(self):
-        cache = Path("E:/dq-cache/dmb-protocol-checks")
+        cache = Path("E:/fluff-cache/dmb-protocol-checks")
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as directory:
             executable = Path(directory) / "compiler.exe"
@@ -38,7 +38,7 @@ class BuildReceiptTests(unittest.TestCase):
                     build_receipt.authenticate(path, executable, sha)
 
     def test_receipt_mutation_rejected(self):
-        cache = Path("E:/dq-cache/dmb-protocol-checks")
+        cache = Path("E:/fluff-cache/dmb-protocol-checks")
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as directory:
             path = Path(directory) / "receipt.json"

@@ -615,7 +615,7 @@ impl StationLayout {
             })
             .collect();
         LayoutWire {
-            schema: "dq.station.plan".into(),
+            schema: "station.plan".into(),
             major: 1,
             minor: 0,
             catalog_hash: String::new(),

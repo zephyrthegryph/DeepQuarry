@@ -450,7 +450,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 
 /// The per-type mix table declared with MATERIAL_MIX, registered at world start by the
 /// macro's static initialiser. Called only from MATERIAL_MIX.
-/proc/dq_register_material_mix(path, list/mix)
+/proc/register_material_mix(path, list/mix)
 	var/datum/material_template/mix/template = material_mix_template(mix)
 	if(isnull(GLOB_material_mix_registry))
 		GLOB_material_mix_registry = list()
@@ -461,7 +461,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 GLOBAL_REAL_VAR(list/GLOB_material_mix_registry)
 
 /// A type's MATERIAL_MIX template, from its nearest declaring ancestor, without an instance.
-/proc/dq_type_material_mix(path) as /datum/material_template/mix
+/proc/type_material_mix(path) as /datum/material_template/mix
 	for(var/datum/T = path; T; T = initial(T.parent_type))
 		if(GLOB_material_mix_registry && (T in GLOB_material_mix_registry))
 			return GLOB_material_mix_registry[T]

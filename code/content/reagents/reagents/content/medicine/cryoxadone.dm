@@ -24,4 +24,4 @@
 			M.status_adjust(STAT_JITTERY, 4)
 		// Only works below 170K, a gate a continuous treatment tag can't
 		// express, so the cryo-healing mends directly.
-		dq_cryo_mend(M, 10 * removed * chem_effective)
+		cryo_mend(M, 10 * removed * chem_effective)

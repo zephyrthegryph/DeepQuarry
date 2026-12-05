@@ -1,6 +1,6 @@
 /// The original single Authorize row stays visible without a card and never duplicates the emag route.
-/datum/unit_test/dq_hc_struct/shuttle_authorize_menu_parity
-/datum/unit_test/dq_hc_struct/shuttle_authorize_menu_parity/run_gate()
+/datum/unit_test/hc_struct/shuttle_authorize_menu_parity
+/datum/unit_test/hc_struct/shuttle_authorize_menu_parity/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/computer/shuttle/S = mach(/obj/machinery/computer/shuttle, tile(3, 2))
 	var/list/row = authorize_row(H, S, null)
@@ -21,7 +21,7 @@
 	TEST_ASSERT_NULL(SSrequests.open_for(H), "menu inspection does not open either existing launch consent")
 	TEST_ASSERT_EQUAL(length(S.authorized), 0, "inspection never changes actual authorization state")
 
-/datum/unit_test/dq_hc_struct/shuttle_authorize_menu_parity/proc/authorize_row(mob/H, obj/machinery/computer/shuttle/S, obj/item/held)
+/datum/unit_test/hc_struct/shuttle_authorize_menu_parity/proc/authorize_row(mob/H, obj/machinery/computer/shuttle/S, obj/item/held)
 	var/list/found
 	var/count = 0
 	for(var/list/row as anything in op_menu(H, S, held))

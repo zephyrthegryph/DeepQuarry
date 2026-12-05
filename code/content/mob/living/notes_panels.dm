@@ -2,7 +2,7 @@
 // Owner edits gated to user==host; OOC view is open to anyone.
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_ooc_notes_panels)
+GLOBAL_ALIST_EMPTY(ooc_notes_panels)
 
 // ---- OOC Notes ------------------------------------------------------------
 
@@ -16,7 +16,7 @@ GLOBAL_ALIST_EMPTY(dq_ooc_notes_panels)
 /datum/ooc_notes_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.dq_ooc_notes_panels -= handle_of(host)
+		GLOB.ooc_notes_panels -= handle_of(host)
 
 CAPABILITIES(/datum/ooc_notes_panel)
 	ref_one(nameof(host), /mob/living)
@@ -48,10 +48,10 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	data["owner"] = host.name
 	data["is_owner"] = (user == host)
 	data["ooc_notes"] = html_decode(host.identity().ooc_notes || "")
-	data["ooc_likes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_likes) || "")
-	data["ooc_dislikes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_dislikes) || "")
-	data["ooc_favs"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_favs) || "")
-	data["ooc_maybes"] = html_decode(dq_sorted_note_lines(host.identity().ooc_notes_maybes) || "")
+	data["ooc_likes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_likes) || "")
+	data["ooc_dislikes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_dislikes) || "")
+	data["ooc_favs"] = html_decode(sorted_note_lines(host.identity().ooc_notes_favs) || "")
+	data["ooc_maybes"] = html_decode(sorted_note_lines(host.identity().ooc_notes_maybes) || "")
 	data["ooc_style"] = !!host.identity().ooc_notes_style
 	data["markers"] = GLOB.speech_toppings // the chat's emphasis markers, applied as the say preview applies them
 	return data
@@ -130,9 +130,9 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	if(!identity().ooc_notes && !always)
 		return
 	var/key = handle_of(src)
-	var/datum/ooc_notes_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_ooc_notes_panels, key))
+	var/datum/ooc_notes_panel/panel = handle_get(ALAZYACCESS(GLOB.ooc_notes_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_ooc_notes_panels[key] = handle_of(panel)
+		GLOB.ooc_notes_panels[key] = handle_of(panel)
 	panel.tgui_interact(user, custom_state = custom_state)
 

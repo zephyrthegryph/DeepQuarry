@@ -1,6 +1,6 @@
 // Small creatures that will embed themselves in unsuspecting victim's bodies, drink their blood, and/or eat their organs. Steals some things from borers.
 
-/// A leech doses its host once a demand is at least this urgent (_dq_band_rank).
+/// A leech doses its host once a demand is at least this urgent (_band_rank).
 #define LEECH_TREAT_URGENCY 2
 
 /datum/category_item/catalogue/fauna/iceleech
@@ -78,7 +78,7 @@
 	if(!istype(H))
 		return .
 
-	if(istype(L?.buckled_to(), /obj/vehicle) || dq_get_hovering(L) || L.flying) // Ignore people dq_get_hovering(src) or on boats.
+	if(istype(L?.buckled_to(), /obj/vehicle) || get_hovering(L) || L.flying) // Ignore people get_hovering(src) or on boats.
 		return TRUE
 
 	if(!.)

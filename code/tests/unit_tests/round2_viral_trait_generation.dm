@@ -13,7 +13,7 @@
 
 /datum/unit_test/round2_viral_trait_generation/proc/adopt_generated(list/generated)
 	for(var/datum/viral_trait/trait as anything in generated)
-		if(istype(trait) && (!(trait.type in GLOB.viral_trait_types) || trait != dq_proto(trait.type)))
+		if(istype(trait) && (!(trait.type in GLOB.viral_trait_types) || trait != proto_of(trait.type)))
 			own(trait)
 
 /datum/unit_test/round2_viral_trait_generation/proc/exercise_generation()
@@ -26,7 +26,7 @@
 	for(var/severity in list(FALSE, TRUE))
 		var/list/eligible = list()
 		for(var/path in GLOB.viral_trait_types)
-			var/datum/viral_trait/prototype = dq_proto(path)
+			var/datum/viral_trait/prototype = proto_of(path)
 			var/rating = severity ? prototype.threat : prototype.level
 			if(rating >= 0 && rating <= 9 && !strain.HasSymptom(prototype))
 				eligible += prototype

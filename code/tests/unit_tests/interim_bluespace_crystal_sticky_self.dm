@@ -1,6 +1,6 @@
 /// Actual native self-use must refuse before sparks and teleport when the held crystal cannot leave its slot.
 /datum/unit_test/interim_bluespace_crystal_sticky_self
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_bluespace_crystal_sticky_self/run_gate()
 	var/turf/T = test_floor()

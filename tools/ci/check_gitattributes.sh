@@ -8,11 +8,11 @@
 #
 # A plain path must be a tracked file; a glob with a slash must match a tracked file. Bare type patterns (no slash: *.dmm, *.htm) are
 # skipped: a type may legitimately have no file. The lone `*` rule is skipped. Drivers: merge=union/text/binary are git's own; any other name needs a merge.<name>.driver line in
-# tools/dq_git_safe.sh (which every merge tool sources) or in the repository's config.
+# tools/git_safe.sh (which every merge tool sources) or in the repository's config.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 attr="${1:-.gitattributes}"
-safe="${DQ_GITATTR_SAFE:-tools/dq_git_safe.sh}"
+safe="${GITATTR_SAFE:-tools/git_safe.sh}"
 fail=0
 lineno=0
 while IFS= read -r line || [ -n "$line" ]; do

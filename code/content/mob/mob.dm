@@ -363,8 +363,8 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		to_chat(src, span_filter_notice(span_warning("Your flavor text is likely out of date! <a href='byond://?src=[REF(src)];flavor_change=1'>Change</a>")))
 
 /// Flavor text as players read it: "||" pairs hide spoilers, the chat's emphasis markers (GLOB.speech_toppings) style the rest, line breaks kept.
-/// The character setup's live preview renders the same rules (tgui/dq FormattedText).
-/proc/dq_render_flavor(text)
+/// The character setup's live preview renders the same rules (tgui/kit FormattedText).
+/proc/render_flavor(text)
 	var/list/parts = splittext(text, "||")
 	. = ""
 	for(var/i in 1 to length(parts))
@@ -376,10 +376,10 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if (bio.flavor_text && bio.flavor_text != "")
 		var/msg = replacetext(bio.flavor_text, "\n", " ")
 		if(length(msg) <= 40)
-			return span_notice(dq_render_flavor(msg))
+			return span_notice(render_flavor(msg))
 		else
 			// Shortened before rendering, so a cut never splits a tag; a marker left open just shows as typed.
-			return span_notice("[dq_render_flavor(copytext(msg, 1, 37))]... <a href='byond://?src=[REF(src)];flavor_more=1'>More...</a>")
+			return span_notice("[render_flavor(copytext(msg, 1, 37))]... <a href='byond://?src=[REF(src)];flavor_more=1'>More...</a>")
 
 /mob/proc/set_respawn_timer(time)
 	// Try to figure out what time to use
@@ -598,7 +598,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 /mob/proc/topic_flavor_more(datum/act/op/A)
 	var/mob/user = A.actor
 	// The whole text, in chat where the shortened one was.
-	to_chat(user, examine_block(span_infoplain(span_notice(dq_render_flavor(bio.flavor_text)))))
+	to_chat(user, examine_block(span_infoplain(span_notice(render_flavor(bio.flavor_text)))))
 	return TRUE
 
 /mob/proc/topic_flavor_change(datum/act/op/A, href_flavor_change)
@@ -1300,12 +1300,12 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 
 /mob/cloak()
 	. = ..()
-	if(client && dq_get_cloaked_selfimage(src))
-		client_images_add(client, dq_get_cloaked_selfimage(src))
+	if(client && cloaked_selfimage_of(src))
+		client_images_add(client, cloaked_selfimage_of(src))
 
 /mob/uncloak()
-	if(client && dq_get_cloaked_selfimage(src))
-		client_images_remove(client, dq_get_cloaked_selfimage(src))
+	if(client && cloaked_selfimage_of(src))
+		client_images_remove(client, cloaked_selfimage_of(src))
 	return ..()
 
 /mob/get_cloaked_selfimage()
@@ -1604,7 +1604,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	. = ..()
 	if (!istype(user))
 		return
-	if(dq_item_fits_slot_flags(src, slot_equipped))
+	if(item_fits_slot_flags(src, slot_equipped))
 		var/list/to_edit = STATE_PEEK(src, item_misc, user_vars_to_edit)
 		if (LAZYLEN(to_edit))
 			for(var/variable in to_edit)

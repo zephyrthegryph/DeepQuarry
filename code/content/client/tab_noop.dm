@@ -11,5 +11,5 @@
 
 /client/verb/tab_noop()
 	set hidden = TRUE
-	set name = ".dq-tab-noop"
+	set name = ".tab-noop"
 	return

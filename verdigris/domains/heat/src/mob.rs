@@ -1,4 +1,4 @@
-//! The mob heat body (H2): the energy-integrator thermal model for DQ
+//! The mob heat body (H2): the energy-integrator thermal model for FluffStation
 //! Medical, per `doc/rewrite/temperature.md` and the R10 component model
 //! (`rust_bindings.md`). Ported onto the driver as a plain component
 //! (`rust_architecture.md` §6, §8.5): `MobHeat` was already written against
@@ -15,7 +15,7 @@
 //! per-tick °C delta, `temperature.md` §2.1's energy-based rule):
 //!
 //! - metabolic production (`metabolic_watts`, zero on a robot);
-//! - conduction to the environment through `insulation` (W/K: DQ Medical
+//! - conduction to the environment through `insulation` (W/K: FluffStation Medical
 //!   aggregates per-limb worn-protection into this one number);
 //! - up to [`MOB_EXTERNAL_SOURCES`] independent external fluxes (reagents,
 //!   cryo, bellies, items, afflictions), each set by DM's own generic
@@ -82,7 +82,7 @@ pub struct MobHeat {
 
 /// Thermoregulation gain, W/K: how hard the controller pushes per kelvin of
 /// error before the sweat/shiver capacity clamps it. A config field (not a
-/// fixed constant) is a natural follow-up once DQ Medical's strategies need
+/// fixed constant) is a natural follow-up once FluffStation Medical's strategies need
 /// per-species tuning; today it's shared, matching "one model... differing
 /// only in config" for every *other* field.
 const THERMOREG_GAIN_W_PER_K: f64 = 40.0;

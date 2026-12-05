@@ -169,7 +169,7 @@ CAPABILITIES(/datum/inspect_panel)
 	if(ismob(target))
 		var/mob/subject = target
 		if(subject.bio.flavor_text)
-			data["flavor"] = dq_render_flavor(replacetext(subject.bio.flavor_text, "\n", "<br>"))
+			data["flavor"] = render_flavor(replacetext(subject.bio.flavor_text, "\n", "<br>"))
 	if(isliving(target))
 		var/mob/living/subject = target
 		data["has_ooc"] = subject.identity().ooc_notes ? TRUE : FALSE
@@ -219,7 +219,7 @@ CAPABILITIES(/datum/inspect_panel)
 		set_portrait(inspect_portrait_plain(shown, facing))
 		log_input("Input: inspect portrait of [shown] ([shown.type]) used the plain icon (unsupported appearance).")
 		return
-	var/list/started_job = dq_preview_start_job(sprite, "inspect")
+	var/list/started_job = preview_start_job(sprite, "inspect")
 	var/job_id = started_job[1]
 	var/sheet_name = started_job[2]
 	var/datum/inspect_portrait_job/job = new
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/inspect_portrait_job)
 	if(output == RUSTG_JOB_NO_RESULTS_YET && !timed_out)
 		return
 	set_polling(FALSE)
-	var/png_path = output == RUSTG_JOB_NO_RESULTS_YET ? null : dq_preview_job_png(sheet_name, output)
+	var/png_path = output == RUSTG_JOB_NO_RESULTS_YET ? null : preview_job_png(sheet_name, output)
 	var/datum/inspect_panel/owner_panel = panel
 	if(owner_panel && png_path && generation == owner_panel.portrait_generation)
 		owner_panel.set_portrait(icon2base64(icon(file(png_path))))
@@ -278,7 +278,7 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /// described rather than drawn), or null when it can't be expressed exactly. (examine_icon() is not used: its force_south
 /// flatten drops a human's worn overlays.)
 /proc/inspect_portrait_sprite(atom/shown, facing)
-	var/datum/dq_preview_flattener/flattener = new
+	var/datum/preview_flattener/flattener = new
 	var/list/flat = flattener.flatten(shown, facing)
 	if(!flat || flattener.unsupported)
 		return null

@@ -1,4 +1,4 @@
-//Place for abilities that any /mob/living/simple_mob can use. Chomp-modular located file.
+//Place for abilities that any /mob/living/simple_mob can use. Fluff-modular located file.
 /mob/living/simple_mob
 	// pounce proc specific
 	var/pouncing = 0 // if the user has toggled 'pounce mode' on
@@ -72,7 +72,7 @@
 				// Do the pounce action
 
 				//flying  = 1		//So we can thunk into things
-				dq_set_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
+				set_hovering(src, 1)	// So we don't hurt ourselves running off cliffs
 				playsound(src, "sound/weapons/punchmiss.ogg", 50, 1)
 
 				// throw_at returns FALSE if it will not call it's callback - useful to prevent state jamming
@@ -80,7 +80,7 @@
 					if(status_flags & LEAPING)
 						set_status_flags(status_flags & ~LEAPING)
 						set_flying(src, 0)
-						dq_set_hovering(src, 0)
+						set_hovering(src, 0)
 						if(!foundpt)
 							pass_flags &= ~PASSTABLE
 						if(!foundpm)
@@ -93,7 +93,7 @@
 			if(status_flags & LEAPING)
 				set_status_flags(status_flags & ~LEAPING)
 				set_flying(src, 0)
-				dq_set_hovering(src, 0)
+				set_hovering(src, 0)
 			set_pouncing(0)
 	else
 		. = ..()
@@ -103,7 +103,7 @@
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
 		set_flying(src, 0)
-		dq_set_hovering(src, 0)
+		set_hovering(src, 0)
 
 		if(!pt)
 			pass_flags &= ~PASSTABLE

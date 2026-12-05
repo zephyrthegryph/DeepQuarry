@@ -253,7 +253,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 
 /// The whole answer the ledger would give: this capability's rules, then room, then the hooks on the slot. A reason, or null.
 /datum/capability/lib/storage/proc/entry_refusal(atom/holder, atom/movable/thing, mob/actor)
-	return dq_ledger_refusal(thing, holder, CONTAINER_SLOT_STORAGE, actor)
+	return ledger_refusal(thing, holder, CONTAINER_SLOT_STORAGE, actor)
 
 // ---- the slot ----
 

@@ -1,6 +1,6 @@
 # Throughput: why merges and test cycles were slow, and what changed
 
-> History: the merge train and gates described here were removed on 2 November 2026; landing is `tools/dq_land.sh` (`agent_workflow.md` section 29).
+> History: the merge train and gates described here were removed on 2 November 2026; landing is `tools/land.sh` (`agent_workflow.md` section 29).
 
 Branch `rewrite/throughput`, 2026-10-09. The tooling is described in `doc/rewrite/agent_workflow.md` sections 9-12. This file holds the
 measurements and the reasoning. Every number comes from a machine other agents were loading (16 logical cores at 99%, 4-6 cargo and 5
@@ -20,17 +20,17 @@ Gate timings in `E:/projects/dq-wt/merge-base/data/merge-gates/*.timings`, match
 Four separate causes, each measured:
 
 1. **The analyzer was rebuilt as `release` on every merge that touched `tools/analyze/`** (2 of the 4: 90-100 s of the 135-150 s). The gates and the push
-   script forced `DQ_ANALYZE_PROFILE=release`, which no lane builds, so no cached binary exists for a merged source, and release is a thin-LTO,
+   script forced `ANALYZE_BUILD_PROFILE=release`, which no lane builds, so no cached binary exists for a merged source, and release is a thin-LTO,
    non-incremental compile (137 s from scratch here). `dev-fast` is the same source (the findings of the two are identical: `analyze check --no-cache`
    on the whole tree, 428 lines each, no difference), builds incrementally and is what lanes build. Now `dev-fast` everywhere; an incremental rebuild after an
    edit is 30-70 s under load, a binary-cache hit is 0.
-2. **A cargo target shared by every worktree corrupted builds.** `build.ts` built the analyzer into `E:/dq-cache/analyze-target`. Cargo identifies a path
+2. **A cargo target shared by every worktree corrupted builds.** `build.ts` built the analyzer into `E:/fluff-cache/analyze-target`. Cargo identifies a path
    package by its path inside the workspace, not by where the checkout is, and judges freshness by mtime. Observed during this work: my `cargo build` waited on the
    lock while another worktree built the library from different sources, found the library "fresh" (my files were older), and either failed ("cannot find
-   `look_keys` in `dq_analyze`") or finished in 0.35 s and **stored a binary built from other sources under my source key** in the content-addressed cache.
+   `look_keys` in `analyze_core`") or finished in 0.35 s and **stored a binary built from other sources under my source key** in the content-addressed cache.
    (verdigris's build already carries a workaround for the same cargo behaviour.) Now each worktree builds in its own `tools/analyze/target`, dependencies
    come from sccache, and the cargo slot serialises builds on the machine. If a binary in the cache was built before this change and misbehaves, delete its
-   directory under `E:/dq-cache/analyze-bin/<key>`.
+   directory under `E:/fluff-cache/analyze-bin/<key>`.
 3. **A merge discarded the analysis caches, and `gen` then parsed the full model twice.** The cache stamp is the analyzer build plus `lint_scopes.toml`, and a merge
    changes one or the other most times. Pass 1 wrote the generated files (full model, 15-18 s); pass 2 re-checked the fixed point on the changed files, where the semantic
    record misses because the files pass 1 wrote are in its footprint (the model again, 15-18 s); each pass also spent 4-5 s in the generators. Now generators have a
@@ -39,7 +39,7 @@ Four separate causes, each measured:
 4. **A run with nothing to do still took 6-7 s of CPU** (the docs said 0.2 s). Warm, per generator: the defined-types scan of every file 1.5 s, the notice-listener scan 1.4 s
    (a substring search of the whole tree per notice type), stats 1.0 s, derived reads 0.6-0.9 s, system accessors 0.4 s, declare 0.3 s, all reading 6,900 `.dm` files on one
    thread. Now the tree is read on all cores first, the first two scans are per-file facts cached by content, a converged run records a digest of its inputs and outputs
-   (`gen-state.bin`), and the outputs also go into a content-addressed store shared by worktrees (`E:/dq-cache/gen-store`).
+   (`gen-state.bin`), and the outputs also go into a content-addressed store shared by worktrees (`E:/fluff-cache/gen-store`).
 
 Before and after, same inputs (draw-reagents + machinery-timed + machinery-prompts-reqs merged on top of the tree; the generated files are byte-identical):
 
@@ -72,7 +72,7 @@ It is also incremental now (`tools/analyze/README.md`, "`analyze look-keys`"). M
 
 ## 2. `test-build-boot`: 285-355 s
 
-Where it goes (`dq_focused_test.sh --boot`, the first run in a cold worktree and a second one):
+Where it goes (`focused_test.sh --boot`, the first run in a cold worktree and a second one):
 
 | Stage | First run | Second run | Avoidable? |
 |---|---|---|---|
@@ -86,7 +86,7 @@ Where it goes (`dq_focused_test.sh --boot`, the first run in a cold worktree and
 The compile is 55-60% of it and the world (copy, launch, boot) 25-30%. What the gates did that was avoidable:
 
 - **A world booted only to check the boot, then a second world for the batch** (the copy, the launch and a 46 s boot twice, 70-100 s). Every test world already fails the run when its boot is
-  unclean, so the gates now run the smoke set (it starts with `dq_boot_gate`) and the tests that need running in the one world they compile for.
+  unclean, so the gates now run the smoke set (it starts with `boot_gate`) and the tests that need running in the one world they compile for.
 - **The ratchets (30-37 s) and the push script's production `build.sh dm` (140-224 s, DreamMaker plus DreamChecker) and `build.sh analyze`** ran one after the other, after the test world, and the push
   script ran them again. They now run beside the test world, and the push script reuses their stamp.
 - The prerequisite targets ran inside every job concurrently, racing on `icons/gen` and the bounds file. The gates run them once, first.
@@ -95,7 +95,7 @@ The compile is 55-60% of it and the world (copy, launch, boot) 25-30%. What the 
 
 ## 3. Measured: a lane-ready run, the gates with a valid stamp, the push
 
-`dq_lane_ready.sh --no-pins` on this branch (master had moved; 25 smoke tests, production compile, ratchets, analyzer; machine loaded):
+`lane_ready.sh --no-pins` on this branch (master had moved; 25 smoke tests, production compile, ratchets, analyzer; machine loaded):
 
 | Step | Seconds |
 |---|---|
@@ -106,8 +106,8 @@ The compile is 55-60% of it and the world (copy, launch, boot) 25-30%. What the 
 The same checks the old way, serially on this machine: gen + prepare (27) + `--boot` run (298-327) + ratchets (34) now, and the push script's production compile (154) and analyzer later, before a single
 lane test ran: about 520 s, and the lane's tests as a further batch. Then, for the merge agent:
 
-- `dq_merge_gates.sh --lanes "rewrite/throughput"` with the stamp valid: tests 2 s (the lane's list was skipped; the smoke list found the rerun guard's record), dm 140, ratchets 12, 160 s in all.
-- `dq_push_master.sh` (dry run) on that HEAD: 1 s instead of the 190-260 s of its dm + ratchets + analyze steps.
+- `merge_gates.sh --lanes "rewrite/throughput"` with the stamp valid: tests 2 s (the lane's list was skipped; the smoke list found the rerun guard's record), dm 140, ratchets 12, 160 s in all.
+- `push_master.sh` (dry run) on that HEAD: 1 s instead of the 190-260 s of its dm + ratchets + analyze steps.
 - The stamp check against a master that moved: unrelated files VALID, a file the branch changed or a global path INVALID with the file named, no note UNSTAMPED.
 
 A lane whose tests include the look pins pays for stale keys: the first attempt ran five worlds for 13 minutes because master's recorded keys were behind other lanes' merges.

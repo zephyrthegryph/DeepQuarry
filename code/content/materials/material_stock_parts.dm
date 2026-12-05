@@ -10,7 +10,7 @@
 // baseline — they work, they're just bad. Players upgrade a part by
 // applying a real material sheet; processed alloys retain their batch identity.
 //
-// Per-part-type formulas live in dq_part_rating_for. They're calibrated
+// Per-part-type formulas live in part_rating_for. They're calibrated
 // so a stat in the 50-range yields ~rating 2, stats in the 80-range
 // yield ~rating 4, and the 100+ exotic ceiling lands at rating 5 — the
 // same 1-5 envelope the old tier system occupied.
@@ -21,7 +21,7 @@
 	var/material_id
 
 
-/obj/item/stock_parts/proc/dq_get_material()
+/obj/item/stock_parts/proc/material_of_part()
 	if(!material_id)
 		return null
 	return GLOB.name_to_material[material_id]
@@ -32,13 +32,13 @@
 /// get_rating() override stays wired through us.
 /obj/item/stock_parts/get_rating()
 	if(has_functional_construction())
-		var/derived_composite = dq_composite_part_rating(src)
+		var/derived_composite = composite_part_rating(src)
 		if(derived_composite > 0)
 			return derived_composite
 	if(material_id)
-		var/datum/material/M = dq_get_material()
+		var/datum/material/M = material_of_part()
 		if(M)
-			var/derived = dq_part_rating_for(src, M)
+			var/derived = part_rating_for(src, M)
 			if(derived > 0)
 				return derived
 	return ..()
@@ -46,7 +46,7 @@
 /// Every named part of a multipart stock component participates in its rating.
 /// This deliberately uses role-specific physics rather than averaging the
 /// recipe into one decorative "core" material.
-/proc/dq_composite_part_rating(obj/item/stock_parts/part)
+/proc/composite_part_rating(obj/item/stock_parts/part)
 	var/raw = 0
 	if(istype(part, /obj/item/stock_parts/capacitor))
 		var/datum/material/electrode = part.material_for_role(MATERIAL_ROLE_ELECTRODE)
@@ -81,37 +81,37 @@
 		var/datum/material/thermal = part.material_for_role(MATERIAL_ROLE_THERMAL)
 		var/datum/material/mount = part.material_for_role(MATERIAL_ROLE_STRUCTURE)
 		if(!emitter || !optics || !thermal || !mount) return 0
-		raw = (dq_material_luminescence(emitter) + emitter.conductivity) * 0.2 + optics.quality() * 0.25 + thermal.conductivity * 0.2 + mount.toughness * MATERIAL_HP_PER_TOUGHNESS * 0.15
-	return raw > 0 ? _dq_part_rating_value(raw / 25) : 0
+		raw = (material_luminescence(emitter) + emitter.conductivity) * 0.2 + optics.quality() * 0.25 + thermal.conductivity * 0.2 + mount.toughness * MATERIAL_HP_PER_TOUGHNESS * 0.15
+	return raw > 0 ? _part_rating_value(raw / 25) : 0
 
 
 /// Per-part-type formula. Each part type returns a rating in roughly
 /// the 1-5 range from the material's property profile. The bucketed
 /// type checks keep things simple — extending with a new part type
 /// just means adding another `istype` branch here.
-/proc/dq_part_rating_for(obj/item/stock_parts/P, datum/material/M)
+/proc/part_rating_for(obj/item/stock_parts/P, datum/material/M)
 	if(istype(P, /obj/item/stock_parts/capacitor))
 		// Capacitor stores charge — driven by conductivity.
-		return _dq_part_rating_value(M.conductivity / 25)
+		return _part_rating_value(M.conductivity / 25)
 	if(istype(P, /obj/item/stock_parts/scanning_module))
 		// Scanning module senses its surroundings: the more reactive the sensor, the finer it reads.
-		return _dq_part_rating_value(max(0, MATERIAL_REFERENCE_CORROSION - M.corrosion_resistance) / 50)
+		return _part_rating_value(max(0, MATERIAL_REFERENCE_CORROSION - M.corrosion_resistance) / 50)
 	if(istype(P, /obj/item/stock_parts/manipulator))
 		// Manipulator moves matter: weight and how much tougher than steel it is.
-		return _dq_part_rating_value((M.weight + (M.toughness - MATERIAL_REFERENCE_TOUGHNESS)) / 50)
+		return _part_rating_value((M.weight + (M.toughness - MATERIAL_REFERENCE_TOUGHNESS)) / 50)
 	if(istype(P, /obj/item/stock_parts/micro_laser))
 		// Laser emits coherent light — luminescence + conductivity.
-		return _dq_part_rating_value((dq_material_luminescence(M) + M.conductivity) / 50)
+		return _part_rating_value((material_luminescence(M) + M.conductivity) / 50)
 	if(istype(P, /obj/item/stock_parts/matter_bin))
 		// Matter bin holds compressed matter: weight and hit points.
-		return _dq_part_rating_value((M.weight + M.toughness * MATERIAL_HP_PER_TOUGHNESS) / 50)
+		return _part_rating_value((M.weight + M.toughness * MATERIAL_HP_PER_TOUGHNESS) / 50)
 	return 0
 
 
 /// Clamp the raw formula output to a 1-5 envelope matching the old
 /// tier scale. Below 1 still works at rating 1; above 5 caps without
 /// explicit synergy effects.
-/proc/_dq_part_rating_value(raw)
+/proc/_part_rating_value(raw)
 	if(raw <= 0)
 		return 1
 	return clamp(round(raw, 0.1), 1, 5)
@@ -135,7 +135,7 @@
 			return OP_DECLINE
 		set_material_id(S.material.name)
 		S.use(1)
-		var/datum/material/M = dq_get_material()
+		var/datum/material/M = material_of_part()
 		if(M)
 			name = "[M.display_name] [initial(name)]"
 			set_color(M.icon_colour)
@@ -146,7 +146,7 @@
 			rating = get_rating()
 			// Apply any component-driven behaviors (luminescent
 			// glow etc.) from the imbued material.
-			M.dq_apply_material_behaviors(src)
+			M.apply_material_behaviors(src)
 			to_chat(user, span_notice("You install a [M.display_name] material core in \the [initial(name)]. Effective rating: [rating]."))
 		return OP_DECLINE // Chain so upstream attackby side-effects (sound, fingerprint, etc.) still run
 	return OP_DECLINE
@@ -155,7 +155,7 @@
 /obj/item/stock_parts/examine(mob/user)
 	. = ..()
 	if(material_id)
-		var/datum/material/M = dq_get_material()
+		var/datum/material/M = material_of_part()
 		if(M)
 			. += span_notice("Material core: <b>[M.display_name]</b>. Effective rating: [get_rating()].")
 	else

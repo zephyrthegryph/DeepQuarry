@@ -6,9 +6,9 @@
 
 /datum/ai_behavior/threaten
 	name = "threaten"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_TARGET_CHANGED)
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_TARGET_CHANGED)
 	cooldown = 20 SECONDS
 
 	var/static/list/threats = list(
@@ -30,31 +30,31 @@
 		return null
 	// A warning is for someone the mob means to fight: a mob that is not hostile to them (a pet, a docile animal) never warns them,
 	// and a mob only warns what it sees itself (a packmate's sighting or a target held through the lose-target grace does not count).
-	if(brain.disposition_to(threat) > DQ_DISPOSITION_HOSTILE)
+	if(brain.disposition_to(threat) > DISPOSITION_HOSTILE)
 		brain.trace("threaten suppressed: not hostile to [threat]")
 		return null
 	if(!(threat in view(brain.vision_range, owner)))
 		brain.trace("threaten suppressed: cannot see [threat]")
 		return null
-	return DQAI_RESULT(45, threat)
+	return AI_RESULT(45, threat)
 
 /datum/ai_behavior/threaten/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
 	brain.trace("threaten fired at [target]")
 	act_message(owner, target, others = span_warning("%U% [pick(threats)] %T%!"))
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // --- Call for help ----------------------------------------------------------
 // Broadcasts an ally-distress signal so faction-mates in range converge.
 
 /datum/ai_behavior/call_for_help
 	name = "call for help"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_DAMAGE_TAKEN)
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN)
 	cooldown = 30 SECONDS
 
 /datum/ai_behavior/call_for_help/evaluate(datum/ai_brain/brain, atom/source)
@@ -64,11 +64,11 @@
 	// Only worth calling if there are allies nearby.
 	if(!length(brain.known_friendlies()))
 		return null
-	return DQAI_RESULT(50, threat)
+	return AI_RESULT(50, threat)
 
 /datum/ai_behavior/call_for_help/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
 	brain.perform_attack_op(owner, owner, "mob_attacks.alarm")
@@ -78,5 +78,5 @@
 	for(var/mob/living/ally as anything in brain.known_friendlies())
 		if(!ally.ai_brain || ally.ai_brain.pack == brain.pack)
 			continue
-		ally.ai_brain.add_personal(target, DQ_DISPOSITION_HOSTILE, 60 SECONDS, "ally distress")
-	return DQ_BEHAVIOR_DONE
+		ally.ai_brain.add_personal(target, DISPOSITION_HOSTILE, 60 SECONDS, "ally distress")
+	return BEHAVIOR_DONE

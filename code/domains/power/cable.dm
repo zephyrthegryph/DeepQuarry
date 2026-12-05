@@ -169,9 +169,9 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	SSatoms?.batch_undefer(BATCH_WORK_CABLE_BINDS, src)
 	if(!power_entity)
 		return
-	dq_power_unbind_node(src, power_entity)
+	power_unbind_node(src, power_entity)
 	SSvg.untrack_entity(src, power_entity)
-	dq_entity_unbind(src, power_entity)
+	entity_unbind(src, power_entity)
 	power_entity = 0
 
 /// Cables with the same non-zero link id connect wherever they are (enders).

@@ -63,7 +63,7 @@
 	if(.)
 		return .
 	if(acceptance_declared(GLOB.native_equipment_acceptance, slot_id))
-		return dq_native_equip_slot_reason(wearer, slot_id, thing, actor)
+		return native_equip_slot_reason(wearer, slot_id, thing, actor)
 	return ..()
 
 // ---- The shared slot ----
@@ -389,7 +389,7 @@
 /// Species slots and body parts. Species gating is the species HUD's slot list
 /// (what mob_can_equip() checked); body parts are the part map above.
 /mob/living/carbon/human/body_slot_refusal(datum/relation_definition/slot/body/def)
-	if(def.slot_id != SLOT_ID_BODY && species && !(def.slot_id in dq_equip_slots_of(src)))
+	if(def.slot_id != SLOT_ID_BODY && species && !(def.slot_id in equip_slots_of(src)))
 		return "you have nowhere to wear it"
 	for(var/part in def.required_parts)
 		if(!has_body_part(part))
@@ -412,13 +412,13 @@
 /// Whether this mob has body slot `id` and can use it now (its body part is
 /// there, its species has it): the old has_organ_for_slot().
 /mob/living/proc/body_slot_usable(id)
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	var/datum/relation_definition/slot/body/def = L?.def_by_id(id)
 	return istype(def) && !body_slot_refusal(def)
 
 /// What is in body slot `def`.
 /mob/living/proc/body_slot_item(datum/relation_definition/slot/body/def)
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	var/list/things = L?.slots[def.slot_id]
 	return length(things) ? things[1] : null
 
@@ -426,7 +426,7 @@
 /// slot declaration order.
 /mob/living/proc/body_slot_items(roles)
 	. = list()
-	for(var/datum/relation_definition/slot/body/def in dq_slot_defs_for(src))
+	for(var/datum/relation_definition/slot/body/def in slot_defs_for(src))
 		if(!(def.roles & roles))
 			continue
 		var/obj/item/I = body_slot_item(def)
@@ -444,7 +444,7 @@
 	for(var/atom/movable/thing as anything in old.entry_things())
 		placed[thing] = old.entries[slot_known(thing)][LEDGER_E_SLOT]
 	spent(old)
-	var/datum/ledger/fresh = dq_ledger(src)
+	var/datum/ledger/fresh = ledger_probe(src)
 	if(!fresh)
 		return
 	for(var/atom/movable/thing as anything in placed)

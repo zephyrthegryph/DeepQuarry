@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(HAS_TAG(W, TAG_PAPERWORK))
-		var/why = dq_ledger_refusal(W, src, CONTAINER_SLOT_PAGES, user)
+		var/why = ledger_refusal(W, src, CONTAINER_SLOT_PAGES, user)
 		if(why)
 			to_chat(user, span_warning("You can't put \the [W] into \the [src]: [why]."))
 			return OP_PASS

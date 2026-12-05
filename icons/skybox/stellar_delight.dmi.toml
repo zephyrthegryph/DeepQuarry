@@ -1,4 +1,4 @@
-# Generated from stelardelightskybox.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from stelardelightskybox.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 150
 height = 225
 cols = 3

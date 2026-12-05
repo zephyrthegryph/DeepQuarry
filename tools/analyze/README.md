@@ -26,7 +26,7 @@ when you can). Test: `cargo test --manifest-path tools/analyze/Cargo.toml`.
 | ALLOW | `src/allow.rs` | `// ALLOW(lint[/CODE], ...): reason`, same line or comment line above |
 | Baselines | `src/baseline.rs` | Fingerprint baselines (`rule<TAB>file<TAB>normalized line`) and count ceilings, in the exact old file format |
 | Scopes | `src/scopes.rs`, `tools/ci/lint_scopes.toml` | Path exemptions, named lists, per-rule ceilings, reason codes |
-| Cache | `src/cache.rs` | `data/analyze-cache/` (or `$DQ_ANALYZE_CACHE`): per-file results keyed `(path, content hash)`, tree memo keyed by the combined hash; stamped with the engine build hash |
+| Cache | `src/cache.rs` | `data/analyze-cache/` (or `$ANALYZE_CACHE`): per-file results keyed `(path, content hash)`, tree memo keyed by the combined hash; stamped with the engine build hash |
 | Incremental stores | `src/incr.rs` | per-file facts and per-file judgements for whole-tree lints, cached on disk (see "Incremental lints") |
 | Semantic record | `src/sem/incremental.rs` | what lets the semantic lints and the `reads` generator skip the 8 s parse after an edit (see "Backend and cost") |
 | Runner | `src/run.rs` | Parallel run, policy judgement (`Sites` / `Ceilings` / `Hard` / `Custom`), `--changed-only`, baseline rewrite |
@@ -124,7 +124,7 @@ uses recorded through `sys::kept_recorded` inside the closure are captured with 
 1,024 files or more is split in 16 shards inside one file, so an edit re-encodes one shard. Values are encoded with bincode
 variable-length integers (`incr::ser`/`incr::de`). Worked examples: `sys_sfx.rs` (the smallest), `dm/ownership_index.rs`,
 `dm/dx.rs` (a shared index built from per-file facts), `sem/decls.rs`. Work that happens *outside* the cached scan
-(`post_judge`, `finish`, an index rebuilt in `judge`) is not cached: check a lint with `DQ_ANALYZE_TRACE=1` (a warm run should
+(`post_judge`, `finish`, an index rebuilt in `judge`) is not cached: check a lint with `ANALYZE_TRACE=1` (a warm run should
 report about 0 files loaded, a one-file edit about 1). `Policy::Sites` fingerprints compare the normalized source line of each
 baselined site; those line texts are cached too (`linetext.bin`), so judging never loads a file only for that.
 
@@ -169,7 +169,7 @@ Engine hooks it needed (both default to doing nothing): `Lint::extra_inputs` (fi
 memo) and `Lint::parity_normalize` (rewrites raw findings into what the script prints: counts instead of
 sites, the `a || b || c` first-hit rule). `ParseKind::CheckGrep` reads the script's coloured `NN- title`
 output; a legacy `.sh` runs under bash from the repo root as a copy without `errexit` (it aborts at its
-first hit otherwise), with `LC_ALL=C.UTF-8`; set `DQ_BASH` to the bash to use (on Windows the first
+first hit otherwise), with `LC_ALL=C.UTF-8`; set `BASH_EXE` to the bash to use (on Windows the first
 `bash` `Command` finds can be the WSL launcher).
 
 Running the old script on Windows needs `rg` with PCRE2 on `PATH` and a shim for the file-argument limit
@@ -211,7 +211,7 @@ path. A full run stores, beside the results of `sem/reads`, `sem/handlers` (the 
 generator: per included file its content hash, a digest of the structure it contributes (var declarations, proc
 definitions and parameter lists: no bodies, no line numbers), the var names its procs write, and a digest of its
 comment-stripped text; plus the **footprint** (every file whose definitions the analysis consulted, recorded by `Sem` as it
-answers: 18 files for 65 handlers) and each type's location. A later run reuses the results when (1) `deepquarry.dme`, the
+answers: 18 files for 65 handlers) and each type's location. A later run reuses the results when (1) `fluffstation.dme`, the
 declaration text (`Decls::key`) and `code/__defines/**` are unchanged, (2) the included file set is unchanged, and (3) every
 changed file is outside the footprint, has no `#define`/`#undef`/`#include`, and either has the same comment-stripped text
 (a comment or blank-line edit: no parse at all) or, parsed alone with the defines (about 0.15 s), has the same structure
@@ -225,12 +225,12 @@ or builds the full model (`reads`, `derived_reads`). `analyze gen` runs stage 0 
 stage 1 once on the settled files, and then proves stage 0 is still fresh against what stage 1 wrote (stage 1's own output is no
 generator's input, so it is not run again: running it again would parse the full model a second time). So a merge that changes
 declarations parses the model once, not once per pass. A run that converged records `data/analyze-cache/gen-state.bin`: the
-analyzer build, a digest of every file the generators can read (and `deepquarry.dme`) and the content digest of every output. The next
+analyzer build, a digest of every file the generators can read (and `fluffstation.dme`) and the content digest of every output. The next
 run with the same inputs and intact outputs prints the fresh files and returns (about 0.4 s, from the tree walk), whatever else
-changed (a lint's baseline, anything in `lint_scopes.toml` but the `auto_tracked` lists, which `auto_tracked` reads and which are part of the key). `DQ_ANALYZE_TRACE=1` prints the passes, each generator's render time and
+changed (a lint's baseline, anything in `lint_scopes.toml` but the `auto_tracked` lists, which `auto_tracked` reads and which are part of the key). `ANALYZE_TRACE=1` prints the passes, each generator's render time and
 whether the model was built.
 
-**The shared store.** A converged run also copies its outputs into `E:/dq-cache/gen-store/<key>/` (`DQ_GEN_STORE`, `off` disables it; the 40 newest
+**The shared store.** A converged run also copies its outputs into `E:/fluff-cache/gen-store/<key>/` (`GEN_STORE`, `off` disables it; the 40 newest
 entries are kept), keyed by the analyzer build and the content of every file the generators read except the generated files themselves, so the key is
 the same before and after they are written. A run that meets a key the store holds (a new worktree of a commit another worktree generated, a merge
 of one lane whose lane-ready run generated the same tree, a hand-edited output) copies the files back after checking each against the manifest's digest,
@@ -263,9 +263,9 @@ generated files sit) is keyed apart from the macro environment: when a tail file
 `CGK_` keys), the tail from that file on is parsed again in one parse and only the tail files' bodies key differently. Every model build
 is named in `analyze gen`'s `gen:` timing line (which files were parsed and why, and in a hosted run how long it waited for its turn). Every walk records the procs it entered, the var declarations it read and the proc names it looked up (`Dep::ProcName`; the walk
 context digests the types and vars, `Sem::type_digest`, so a proc added under a name no walk looked up keeps every walk); `walks.bin` (+ `walks-delta.bin`, about 130 MB) keeps
-each result with their digests, so after an edit only the walks that touched the changed file run again. `DQ_MODEL_VERIFY=1` and
-`DQ_WALK_VERIFY=1` re-check every reuse against a full parse / fresh walk (they must report no difference); `DQ_MODEL_STORE=off` and
-`DQ_WALK_CACHE=off` disable them. `analyze gen` after a one-file DM edit: about 4-5 s (30 s before, 57 s at the start of
+each result with their digests, so after an edit only the walks that touched the changed file run again. `MODEL_VERIFY=1` and
+`WALK_VERIFY=1` re-check every reuse against a full parse / fresh walk (they must report no difference); `MODEL_STORE=off` and
+`WALK_CACHE=off` disable them. `analyze gen` after a one-file DM edit: about 4-5 s (30 s before, 57 s at the start of
 `tools/analyze-speed`).
 
 **Generator folds** (`incr::fold`, November 2026). A whole-tree generator that names what it reads (`Generator::fold_inputs`: the
@@ -276,14 +276,14 @@ takes the held render: a body edit that changes no fact renders nothing and writ
 fold this way; `gen deps`' analysis (`deps::analyzed`, shared by `deps`, `plans`, `auto_tracked` and the lints) folds the same way
 with the walk context and a proof of every walk it read (`walk_cache::proof`) as its lookups, and `plans` folds on that analysis, the
 declarations and each file's reader lines; `reads` folds on the declarations with the walk contexts and the proofs of its walks. A folded generator renders without the semantic record (a render the record served would
-ask none of the fold's lookups). `DQ_FOLD_VERIFY=1` renders a
-held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `DQ_FOLD_OFF=name,...`
+ask none of the fold's lookups). `FOLD_VERIFY=1` renders a
+held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `FOLD_OFF=name,...`
 (or `all`) renders those every run.
 
 **The machine-wide lint cache.** `src/shared.rs`: the per-file results in `data/analyze-cache/` are keyed by content, so a worktree whose
-cache is stamped for another analyzer build or scope list first copies the files of `E:/dq-cache/analyze-cache/<stamp>/`
-(`DQ_ANALYZE_SHARED_CACHE`, `off` disables), and every run publishes the files it rewrote there. A fresh worktree's first `analyze check`
-goes from about 64 s to 2 s. Four stamps and 4 GB are kept (`tools/dq_cache_prune.sh` applies the same rule).
+cache is stamped for another analyzer build or scope list first copies the files of `E:/fluff-cache/analyze-cache/<stamp>/`
+(`ANALYZE_SHARED_CACHE`, `off` disables), and every run publishes the files it rewrote there. A fresh worktree's first `analyze check`
+goes from about 64 s to 2 s. Four stamps and 4 GB are kept (`tools/cache_prune.sh` applies the same rule).
 
 ### Caches and truth
 
@@ -295,9 +295,9 @@ includes that did not exist when the model was stored (a generated file, on the 
 reused the model without it, and `auto_tracked`, `plans` and `reads` wrote less than an uncached run (`print_cooldown` of the gold star and ticket
 printers was not tracked, so `untracked_inputs` failed on some trees and not on others). `model_store::appeared_include` now makes that a full parse.
 
-For a run that takes no cache on trust, `DQ_ANALYZE_COLD=1 bash tools/ci/check_ratchets.sh` runs gen and the lints
+For a run that takes no cache on trust, `ANALYZE_COLD=1 bash tools/ci/check_ratchets.sh` runs gen and the lints
 with an empty private cache directory, no shared-cache seed and no gen store. To compare by hand: wipe `data/analyze-cache` and the generated
-files, set `DQ_GEN_STORE=off DQ_ANALYZE_SHARED_CACHE=off`, and add `DQ_MODEL_STORE=off DQ_WALK_CACHE=off DQ_BODY_FACTS=off` for the uncached truth.
+files, set `GEN_STORE=off ANALYZE_SHARED_CACHE=off`, and add `MODEL_STORE=off WALK_CACHE=off BODY_FACTS=off` for the uncached truth.
 
 ### Declarations the analysis reads
 
@@ -367,7 +367,7 @@ A var that reactive code reads is tracked without a `TRACKED()` line (doc/rewrit
 * Stable by construction: the inference reads the declarations a person wrote (`Decls::tracked_explicit`, which leaves out the file it writes) and
   source-level facts (is the var written outside its own setter, is `set_v(` / `add_v(` called anywhere), never its own output, so `analyze gen`
   converges and a fresh checkout generates the same file. A var stays while a `set_v(` call exists, so the calls `analyze fix` writes keep compiling.
-* Left alone (listed with `DQ_AUTO_REPORT=1 analyze gen auto_tracked`): built-in vars, `static`/`const` vars, non-/datum types, a type that already
+* Left alone (listed with `AUTO_REPORT=1 analyze gen auto_tracked`): built-in vars, `static`/`const` vars, non-/datum types, a type that already
   has a `set_v` (or a list mutator) on its path, and `[lint.auto_tracked.lists] exclude` in `tools/ci/lint_scopes.toml`.
 * `analyze fix --drop-declared [--apply]` deletes the plain `TRACKED(T, v)` lines the inference now covers (a read, written outside the setter, no
   other `set_v` on the path). `TRACKED_BRIDGED`, `TRACKED_DATA`, `SETTER`, the schema forms and test files keep theirs.
@@ -455,7 +455,7 @@ generator that never calls it costs no parse), `handlers()` (the procs declarati
 `decls()` and `tree`. `GenOut` has `line`, `blank`, `doc` (a `///` line) and `diag`. A generated file gets a fixed header,
 must be deterministic (sorted, no timestamps, no absolute paths) and is compared byte for byte, so `analyze gen` rewrites only a
 file whose text changed (an unchanged tree keeps its mtimes and the build's .dmb caches); `analyze gen --check` writes nothing.
-Both fail when the file is not `#include`d in `deepquarry.dme`. The output is not committed: every build runs `analyze gen`
+Both fail when the file is not `#include`d in `fluffstation.dme`. The output is not committed: every build runs `analyze gen`
 first (tools/build/build.ts `GenTarget`). Diagnostics use the engine's format, `file:line: [gen/x]
 message`, and the same exemption mechanism as the lints. Put a golden next to a fixture and a test in `tests/semantic.rs`
 (`BLESS_GOLDENS=1 cargo test` writes it).
@@ -467,7 +467,7 @@ index), `generated_read_roots` (`READ_ROOT_HOLDER` 1, `ACTOR` 2, `HELD` 3, `TARG
 runtime. `system_accessors.dm` (`analyze gen system_accessors`): one `/proc/<name>()` per `SYSTEM_ACCESSOR`, returning
 `GLOB.<system>_service.<var>` (`SYSTEM_INSTANCE` in `sem/gen.rs`).
 
-`ids.dm` (`analyze gen declare_ids`, E1; included early in `deepquarry.dme`, before everything that names an id): the ids the markers
+`ids.dm` (`analyze gen declare_ids`, E1; included early in `fluffstation.dme`, before everything that names an id): the ids the markers
 declare, as `#define`s, sorted by name within each family: `STAT_<NAME>` (from 100001; a status, `units =`, also gets `STATUS_<NAME>` and
 `STAT_<NAME>_IMMUNE`), `CAP_X` (from 300, for a `CAPABILITY_TYPE/DEF` whose id no hand-written define gives), `SRC_<NAME>`,
 `STAGE_<GROUP>_<NAME>`, `GRAPH_X` and the capability-state ids of `cap_keys` (`COVER_OPEN`, as `CAPKEY_ID(CAP_COVER, 1)`). An id a
@@ -498,7 +498,7 @@ own previous output when it decides which vars a type already has. `system_acces
 
 `ui_types` (`analyze gen ui_types`, E2/E5): for each `CAPABILITIES(T, ...)` that names `interface("Window", ...)`, one TypeScript file
 `tgui/packages/tgui/interfaces/generated/<Window>.d.ts` (not a DM file: `Generator::files()` returns `(path, text)` pairs, compared byte for byte
-by `--check` and not looked for in `deepquarry.dme`). `ui_shape(var, ...)` lists the data fields, each typed from the tracked var's schema
+by `--check` and not looked for in `fluffstation.dme`). `ui_shape(var, ...)` lists the data fields, each typed from the tracked var's schema
 (`TRACKED_SCHEMA(T, var, schema)` or `SCHEMA(T, var, schema)`), and the `ui_act()` ops of the same list give the actions type with their `arg()`s
 (`arg("pressure", from = nameof(target_pressure))` takes the var's schema). The doc comment on every field is the schema's range text, the
 text `schema_range_text()` returns at runtime (`/** num 0..MAX_PUMP_PRESSURE step 1 */`), so E0 proof 10 can compare the two; the TypeScript type
@@ -560,9 +560,9 @@ by hand); `INTERACT_*`, `UI_ACT`, `TOPIC_ACTION` need `op()`.
   cell), and the private pool holds only that init's work (a worker waiting inside one init can never steal another init's
   closure, which could need the cell it is building). That removes the old deadlock (a rayon call under a memo init stole a lint
   that asked for the same cell). The one rule left: a task running inside an init must not itself call `Tree::memo`. A memo
-  state dump for a hang: `DQ_ANALYZE_WATCHDOG=<seconds>` prints which memos are initializing/waiting and exits 99.
-* Debug aids: `DQ_ANALYZE_TRACE=1` (phase times, memo builds, files loaded, record misses), `DQ_ANALYZE_TRACE_SPANS=1` (each lint's
-  start..end), `DQ_ANALYZE_TRACE_INCR=1` (each incremental store's time), `DQ_ANALYZE_TRACE_LOAD=1` (backtrace of the 300th lazy file
+  state dump for a hang: `ANALYZE_WATCHDOG=<seconds>` prints which memos are initializing/waiting and exits 99.
+* Debug aids: `ANALYZE_TRACE=1` (phase times, memo builds, files loaded, record misses), `ANALYZE_TRACE_SPANS=1` (each lint's
+  start..end), `ANALYZE_TRACE_INCR=1` (each incremental store's time), `ANALYZE_TRACE_LOAD=1` (backtrace of the 300th lazy file
   load: finds a lint that reads the whole tree on a warm run).
 * Edit Rust with the Write/Edit tools. Shell heredocs and `python -` snippets through the Bash tool have
   been seen to halve backslashes (`'\\'` becomes `'\'`), which silently corrupts regexes.

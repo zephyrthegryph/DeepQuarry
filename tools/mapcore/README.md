@@ -1,4 +1,4 @@
-# DeepQuarry Mapcore
+# FluffStation Mapcore
 
 An offline Rust library and CLI for map tooling. It is separate from
 `verdigris/`: the game still uses BYOND and DM to load maps, while mapcore is

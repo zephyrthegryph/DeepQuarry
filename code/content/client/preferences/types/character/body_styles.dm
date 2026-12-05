@@ -1,4 +1,4 @@
-// DQ-migrated: body-style + character preview prefs.
+// migrated: body-style + character preview prefs.
 
 /datum/preference/text/human/ear_style
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
@@ -14,7 +14,7 @@
 	return sprite_accessory_names(GLOB.ear_styles_list)
 
 /datum/preference/text/human/ear_style/get_pref_thumbnails(datum/preferences/preferences)
-	return dq_part_style_thumbs(GLOB.ear_styles_list, preferences)
+	return part_style_thumbs(GLOB.ear_styles_list, preferences)
 
 /datum/preference/text/human/ear_style/apply_to_human(mob/living/carbon/human/target, value)
 	return
@@ -34,7 +34,7 @@
 	return sprite_accessory_names(GLOB.ear_styles_list)
 
 /datum/preference/text/human/ear_secondary_style/get_pref_thumbnails(datum/preferences/preferences)
-	return dq_part_style_thumbs(GLOB.ear_styles_list, preferences)
+	return part_style_thumbs(GLOB.ear_styles_list, preferences)
 
 /datum/preference/text/human/ear_secondary_style/apply_to_human(mob/living/carbon/human/target, value)
 	return
@@ -55,9 +55,9 @@
 
 /// The tail styles with None as the bare body (as the ears and wings have), and the Legs picker's Normal and Digitigrade (it shows the taur bodies among the tails' thumbnails and leaves the None body out).
 /datum/preference/text/human/tail_style/get_pref_thumbnails(datum/preferences/preferences)
-	var/list/out = dq_part_style_thumbs(GLOB.tail_styles_list, preferences)
-	out["plantigrade"] = list("layers" = dq_body_thumb_layers(preferences))
-	out["digitigrade"] = list("layers" = dq_body_thumb_layers(preferences, digitigrade = TRUE))
+	var/list/out = part_style_thumbs(GLOB.tail_styles_list, preferences)
+	out["plantigrade"] = list("layers" = body_thumb_layers(preferences))
+	out["digitigrade"] = list("layers" = body_thumb_layers(preferences, digitigrade = TRUE))
 	return out
 
 /datum/preference/text/human/tail_style/apply_to_human(mob/living/carbon/human/target, value)
@@ -78,7 +78,7 @@
 	return sprite_accessory_names(GLOB.wing_styles_list)
 
 /datum/preference/text/human/wing_style/get_pref_thumbnails(datum/preferences/preferences)
-	return dq_part_style_thumbs(GLOB.wing_styles_list, preferences)
+	return part_style_thumbs(GLOB.wing_styles_list, preferences)
 
 /datum/preference/text/human/wing_style/apply_to_human(mob/living/carbon/human/target, value)
 	return
@@ -118,7 +118,7 @@
 /// in the body's gender, the legs and feet digitigrade when `digitigrade`. A species with a chosen skin colour names
 /// it "skin" with the blend its body uses; the window fills in the colour. Drawn by the None style of a part and by the
 /// Normal and Digitigrade legs, so they show the body the way the other styles show their sprites.
-/proc/dq_body_thumb_layers(datum/preferences/preferences, digitigrade = FALSE)
+/proc/body_thumb_layers(datum/preferences/preferences, digitigrade = FALSE)
 	var/datum/species/S = GLOB.all_species[preferences?.read_preference(/datum/preference/choiced/species)]
 	if(S?.name == SPECIES_CUSTOM)
 		S = GLOB.all_species[preferences.read_preference(/datum/preference/text/human/custom_base)] || S
@@ -138,12 +138,12 @@
 		out += list(list("icon" = "[REF(file)]", "icon_state" = state, "color" = tint, "blend" = blend))
 	return out
 
-/// The character's own body for the marking try-on preview: the layers of dq_body_thumb_layers() with the skin colour filled in, the way the
+/// The character's own body for the marking try-on preview: the layers of body_thumb_layers() with the skin colour filled in, the way the
 /// window would, so a marking is shown on this species, gender and skin and not a generic human.
-/proc/dq_own_body_layers(datum/preferences/preferences)
+/proc/own_body_layers(datum/preferences/preferences)
 	var/skin = preferences?.read_preference(/datum/preference/color/human/skin_color) || "#ffffff"
 	var/list/out = list()
-	for(var/list/layer as anything in dq_body_thumb_layers(preferences))
+	for(var/list/layer as anything in body_thumb_layers(preferences))
 		var/list/copy = layer.Copy()
 		if(copy["color"] == "skin")
 			copy["color"] = skin
@@ -151,7 +151,7 @@
 	return out
 
 /// The character's hair as one preview layer (null for the "none" style or a style without a sprite), drawn over the markings.
-/proc/dq_own_hair_layer(datum/preferences/preferences)
+/proc/own_hair_layer(datum/preferences/preferences)
 	var/datum/sprite_accessory/hair/hair_style = GLOB.hair_styles_list[preferences?.read_preference(/datum/preference/text/human/h_style)]
 	if(!istype(hair_style) || !hair_style.icon || hair_style.name == "Bald")
 		return null
@@ -163,14 +163,14 @@
 	)
 
 /// A part's style thumbnails with None as the body without the part: its layers sit under every other style's sprite.
-/proc/dq_part_style_thumbs(list/accessory_list, datum/preferences/preferences)
+/proc/part_style_thumbs(list/accessory_list, datum/preferences/preferences)
 	var/list/out = sprite_accessory_thumbs(accessory_list) || list()
-	out[""] = list("layers" = dq_body_thumb_layers(preferences), "base" = TRUE)
+	out[""] = list("layers" = body_thumb_layers(preferences), "base" = TRUE)
 	return out
 
 /// The choices of a part whose "none" style is saved under an older name (Bald, Shaved): a value -> label list with that style first, labelled
 /// "None", then the others under their own names. The saved value stays the style's name.
-/proc/dq_none_first_choices(list/styles, none_key)
+/proc/none_first_choices(list/styles, none_key)
 	if(!styles)
 		return null
 	var/list/out = list()
@@ -184,11 +184,11 @@
 
 /// A style that means "none" (Bald, Shaved, no gradient) shown as the body without the part, so its box matches the rest.
 /// Keeps the style's channel count when it has a thumbnail already.
-/proc/dq_none_style_thumb(list/thumbs, none_key, datum/preferences/preferences)
+/proc/none_style_thumb(list/thumbs, none_key, datum/preferences/preferences)
 	if(!thumbs)
 		thumbs = list()
 	var/list/old = thumbs[none_key]
-	var/list/entry = list("layers" = dq_body_thumb_layers(preferences))
+	var/list/entry = list("layers" = body_thumb_layers(preferences))
 	if(old && !isnull(old["channels"]))
 		entry["channels"] = old["channels"]
 	thumbs[none_key] = entry

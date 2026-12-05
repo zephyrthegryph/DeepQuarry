@@ -1,7 +1,7 @@
 // Variants of /obj/fiftyspawner: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_fiftyspawner, list(
+GLOBAL_LIST_INIT(variants_fiftyspawner, list(
 	"acaciawood" = list("name" = "stack of acaciawood", "type_to_spawn" = /obj/item/stack/material/wood/acacia),
 	"aluminium" = list("name" = "stack of aluminium", "type_to_spawn" = /obj/item/stack/material/aluminium),
 	"bcarpet" = list("name" = "stack of black carpet", "type_to_spawn" = /obj/item/stack/tile/carpet/bcarpet),

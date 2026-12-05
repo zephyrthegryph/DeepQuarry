@@ -37,7 +37,7 @@ CAPABILITIES(/mob/living/simple_mob/horror/Master)
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(play_reaction_sound)))
 
 
-// === merged from Master_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from Master_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /mob/living/simple_mob/horror/Master/aerostat
 
 

@@ -1,6 +1,6 @@
 # Bounded residual operand audit
 
-Read-only audit of `D:/opendream-diagnostic/latest-parity.ndjson` against the native matched reference and `deepquarry-current.dmb`. This precedes the final refreshed game emission. No production/comparator normalization was changed and DreamDaemon was not run.
+Read-only audit of `D:/opendream-diagnostic/latest-parity.ndjson` against the native matched reference and `fluffstation-current.dmb`. This precedes the final refreshed game emission. No production/comparator normalization was changed and DreamDaemon was not run.
 
 ## Branch-only category: 36 procedures
 
@@ -24,7 +24,7 @@ No additional concrete non-harmless defect was established by this audit. Unreso
 
 ## Final refreshed pair
 
-The final audit uses `D:/opendream-diagnostic/final-parity.ndjson`, the matched native reference, and `deepquarry-final.dmb`. Counts below are procedure records, including distinct overrides with the same normalized path.
+The final audit uses `D:/opendream-diagnostic/final-parity.ndjson`, the matched native reference, and `fluffstation-final.dmb`. Counts below are procedure records, including distinct overrides with the same normalized path.
 
 ### Branch/switch-only: 58 procedures
 
@@ -55,7 +55,7 @@ OpenDream previously replaced the absent source type with its text/anything runt
 
 ## Fresh core503 audit and concrete operand defects
 
-The refreshed pair is `next-core-classified-parity.ndjson`: fresh native `D:/dmb-fresh-reference-20260928/paired/deepquarry-static-ref.dmb` versus `deepquarry-next-core.dmb`. The bounded branch diagnostic proves all **76 branch/switch-only pairs**, preserving executable opcodes and counts, dispatched keys/ranges/defaults, and effectful or budgeted branches. Results are `next-branch-semantic-probe.txt`. This conclusion does not apply to mixed layouts or other-operands pairs.
+The refreshed pair is `next-core-classified-parity.ndjson`: fresh native `D:/dmb-fresh-reference-20260928/paired/fluffstation-static-ref.dmb` versus `fluffstation-next-core.dmb`. The bounded branch diagnostic proves all **76 branch/switch-only pairs**, preserving executable opcodes and counts, dispatched keys/ranges/defaults, and effectful or budgeted branches. Results are `next-branch-semantic-probe.txt`. This conclusion does not apply to mixed layouts or other-operands pairs.
 
 Inspection of **193 other-operands procedure records** found concrete defects, so this category must not be described as equivalent wholesale:
 
@@ -67,7 +67,7 @@ Inspection of **193 other-operands procedure records** found concrete defects, s
 These defects require revalidation on a fresh emitted pair after their fixes. Ordinary switch-body positional string/global differences and independent constructor stores retain their bounded earlier classifications; unresolved receiver/reference differences remain unresolved. No runtime execution was used.
 ## Final classified pair after the 522-test gate
 
-The read-only refresh uses `final-classified-parity.ndjson`, fresh native `D:/dmb-fresh-reference-20260928/paired/deepquarry-static-ref.dmb`, and `deepquarry-final.dmb`: **89 branch/switch-only**, **181 other-operands-only**, with metadata differences zero. This artifact precedes the following newly identified constructor correction.
+The read-only refresh uses `final-classified-parity.ndjson`, fresh native `D:/dmb-fresh-reference-20260928/paired/fluffstation-static-ref.dmb`, and `fluffstation-final.dmb`: **89 branch/switch-only**, **181 other-operands-only**, with metadata differences zero. This artifact precedes the following newly identified constructor correction.
 
 The existing bounded branch diagnostic proves **86 of89** without skipping effects or budgeted branches. Two additional cases (`linked/link_portal`, `filingcabinet/Initialize`) require recognizing unchanged JzLoop(FA) targets: native and translated both return to the aligned IterNext; their differing Or/And routes reach the same final Test through same-polarity short-circuit jumps. The diagnostic's unsupported-FA response is not a semantic mismatch.
 
@@ -97,7 +97,7 @@ A full-game lowering rejection in fake_attacker/process exposed nested construct
 
 ## Iteration3 full-pair flow validation
 
-Against fresh `deepquarry-iteration3.dmb`, a read-only audit paired all 62,318 procedures using the production comparer's class-binding ordering. Its typed control-flow traversal preserves every branch, table and catch target. The total-and-conservatively-reachable vector for F8/F9/FA/Catch/TryJmp matched exactly for 62,233 pairs. The remaining 85 differed only by unreachable native F8 tails: 78 lacked one tail, 4 lacked two, 3 lacked three. No pair had a reachable budget/handler-transfer count mismatch. This establishes counts under the bounded CFG model, not general semantic equivalence or scheduling placement.
+Against fresh `fluffstation-iteration3.dmb`, a read-only audit paired all 62,318 procedures using the production comparer's class-binding ordering. Its typed control-flow traversal preserves every branch, table and catch target. The total-and-conservatively-reachable vector for F8/F9/FA/Catch/TryJmp matched exactly for 62,233 pairs. The remaining 85 differed only by unreachable native F8 tails: 78 lacked one tail, 4 lacked two, 3 lacked three. No pair had a reachable budget/handler-transfer count mismatch. This establishes counts under the bounded CFG model, not general semantic equivalence or scheduling placement.
 
 All 93 branch/switch-only candidate routes pass the existing keyed-table/typed-target audit. The fresh OTHER 182 group has 168 passing branch-route checks and 14 cases with documented physical switch-body reordering or unsupported range-table position matching; no ordinary target, opcode or instruction-count failures were found. Five newly-entered OTHER paths contain cache-selector differences alongside equivalent plain-jump/short-circuit routes. Their receiver lifetime semantics remain the separate cache audit's responsibility.
 

@@ -1531,9 +1531,9 @@ static HOSTED: std::sync::OnceLock<Arc<Shared>> = std::sync::OnceLock::new();
 /// A cold hosted front end takes every core when at least this much RAM is free (it peaks at a few GB above an edit's).
 const COLD_WIDE_FREE_BYTES: u64 = 16 << 30;
 
-/// `DQ_FRONTEND_TRACE=1` in an analysis request's environment: print the hosted front end's phases to its stderr.
+/// `FRONTEND_TRACE=1` in an analysis request's environment: print the hosted front end's phases to its stderr.
 fn frontend_trace() -> bool {
-    matches!(dq_hostio::var("DQ_FRONTEND_TRACE").as_deref(), Ok("1"))
+    matches!(hostio::var("FRONTEND_TRACE").as_deref(), Ok("1"))
 }
 
 /// Whether this process is the daemon (it serves hosted analysis requests).
@@ -1595,7 +1595,7 @@ pub(crate) fn hosted_changes_since(
     base: u64,
 ) -> Option<dm_tree::frontend::FrontendDelta> {
     let shared = HOSTED.get()?;
-    let project = if dme.is_absolute() { dme.to_path_buf() } else { dq_hostio::current_dir().ok()?.join(dme) };
+    let project = if dme.is_absolute() { dme.to_path_buf() } else { hostio::current_dir().ok()?.join(dme) };
     let project: std::path::PathBuf = project.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
     let key = SessionKey { manifest: session_root(project.clone()), engine: None, bootstrap: true };
     let slot = shared.slot_keyed(key);
@@ -1614,8 +1614,8 @@ pub(crate) fn hosted_frontend(
     defines: &BTreeMap<String, String>,
 ) -> Option<Result<dm_tree::frontend::FrontendRevision, String>> {
     let shared = HOSTED.get()?;
-    // `DQ_ANALYZE_HOSTED_FRONTEND=0` builds it cold in the daemon too (a control for equivalence proofs).
-    if matches!(dq_hostio::var("DQ_ANALYZE_HOSTED_FRONTEND").as_deref(), Ok("0")) {
+    // `ANALYZE_HOSTED_FRONTEND=0` builds it cold in the daemon too (a control for equivalence proofs).
+    if matches!(hostio::var("ANALYZE_HOSTED_FRONTEND").as_deref(), Ok("0")) {
         return None;
     }
     Some((|| {
@@ -1625,13 +1625,13 @@ pub(crate) fn hosted_frontend(
         let project = if dme.is_absolute() {
             dme.to_path_buf()
         } else {
-            dq_hostio::current_dir().map(|cwd| cwd.join(dme)).unwrap_or_else(|_| dme.to_path_buf())
+            hostio::current_dir().map(|cwd| cwd.join(dme)).unwrap_or_else(|_| dme.to_path_buf())
         };
-        // `./deepquarry.dme` and `deepquarry.dme` are one variant: drop `.` components.
+        // `./fluffstation.dme` and `fluffstation.dme` are one variant: drop `.` components.
         let project: std::path::PathBuf =
             project.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
         super::emit_stderr(format_args!("dmbd analyze: front end for {} (asked as {})", project.display(), dme.display()));
-        // dq-analyze's model is built against the engine's bootstrap catalog (`analysis_parity::build_frontend_with`), which a compile
+        // analyze-core's model is built against the engine's bootstrap catalog (`analysis_parity::build_frontend_with`), which a compile
         // does not admit, so analysis keeps a session of its own for the root (a bootstrap session key): asking the compile's
         // session for it would replace that session's engine and drop its patch base.
         let key = SessionKey { manifest: session_root(project.clone()), engine: None, bootstrap: true };
@@ -1649,7 +1649,7 @@ pub(crate) fn hosted_frontend(
         let prefetch = prefetch_started.elapsed();
         let trace_refresh = |outcome: &str| {
             if frontend_trace() {
-                dq_hostio::out(
+                hostio::out(
                     false,
                     format_args!(
                         "dmbd analyze: sources {} files={} checked={} changed={} in {:.3}s (sync {:.3}s), prefetched {prefetched} in {:.3}s; {outcome}",
@@ -1721,10 +1721,10 @@ pub(crate) fn hosted_frontend(
             waited
         ));
         // The front end's own record of this request (plan reuse, expansion reuse, every phase's wall time), into the analysis
-        // request's stderr with `DQ_FRONTEND_TRACE=1`; drained either way so it does not pile up into the next compile's report.
+        // request's stderr with `FRONTEND_TRACE=1`; drained either way so it does not pile up into the next compile's report.
         let outcomes = dm_tree::change_set::take_outcomes();
         if frontend_trace() {
-            dq_hostio::out(
+            hostio::out(
                 false,
                 format_args!(
                     "dmbd analyze: front end {:.3}s (waited {:.3}s for the session, retained={retained}, workers={workers})",
@@ -1734,7 +1734,7 @@ pub(crate) fn hosted_frontend(
                 true,
             );
             for outcome in outcomes {
-                dq_hostio::out(false, format_args!("dmbd analyze: {outcome}"), true);
+                hostio::out(false, format_args!("dmbd analyze: {outcome}"), true);
             }
         }
         Ok(revision)

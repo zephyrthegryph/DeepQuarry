@@ -28,14 +28,14 @@
 
 /// Fraction of a hit resisted on one axis: 0 at or below `floor`, rising by
 /// one per `scale` above it, capped.
-/proc/dq_impact_resist(value, floor, scale)
+/proc/impact_resist(value, floor, scale)
 	if(isnull(value) || value <= floor)
 		return 0
 	return min((value - floor) / scale, IMPACT_RESIST_CAP)
 
 /// The interned response of a material with these strengths. Null arguments
 /// resist nothing on their axes.
-/proc/dq_impact_response(strength, toughness, melting_point)
+/proc/impact_response_for(strength, toughness, melting_point)
 	var/static/list/interned = list()
 	var/canonical = "[strength]|[toughness]|[melting_point]"
 	. = interned[canonical]
@@ -44,14 +44,14 @@
 		interned[canonical] = .
 
 /// The response of material template `M`.
-/proc/dq_impact_response_for_material(datum/material/M)
+/proc/impact_response_for_material(datum/material/M)
 	if(!M)
 		return null
-	return dq_impact_response(M.strength, M.toughness, M.melting_point())
+	return impact_response_for(M.strength, M.toughness, M.melting_point())
 
 /// The response of a matter list (material name -> amount): each axis is the
 /// weakest material's, as the P1 properties fold them.
-/proc/dq_impact_response_for_matter(list/matter)
+/proc/impact_response_for_matter(list/matter)
 	var/strength
 	var/toughness
 	var/melting_point
@@ -65,11 +65,11 @@
 		melting_point = isnull(melting_point) ? melting : min(melting_point, melting)
 	if(isnull(strength))
 		return null
-	return dq_impact_response(strength, toughness, melting_point)
+	return impact_response_for(strength, toughness, melting_point)
 
 /// DAMAGE_* kind a bare object damage flag stands for, for take_damage() calls
 /// that come without a packet. 0 when no material axis applies.
-/proc/dq_damage_kind_for_flag(damage_flag)
+/proc/damage_kind_for_flag(damage_flag)
 	switch(damage_flag)
 		if(MELEE)
 			return DAMAGE_BLUNT
@@ -92,16 +92,16 @@
 	factors = new /list(DAMAGE_KIND_COUNT)
 	for(var/kind in 1 to DAMAGE_KIND_COUNT)
 		factors[kind] = 1
-	var/blunt = dq_impact_resist(strength, IMPACT_HARDNESS_FLOOR, IMPACT_HARDNESS_SCALE)
+	var/blunt = impact_resist(strength, IMPACT_HARDNESS_FLOOR, IMPACT_HARDNESS_SCALE)
 	// A cut is resisted by the yield strength the card strength gives (a material yield_strength(), here of the weakest part).
-	var/cut = dq_impact_resist(isnull(strength) ? null : max(strength * 5, 25), IMPACT_YIELD_FLOOR, IMPACT_YIELD_SCALE)
+	var/cut = impact_resist(isnull(strength) ? null : max(strength * 5, 25), IMPACT_YIELD_FLOOR, IMPACT_YIELD_SCALE)
 	// A puncture also meets the fracture toughness the card toughness gives.
-	var/tough = dq_impact_resist(isnull(toughness) ? null : toughness * 0.3, IMPACT_TOUGHNESS_FLOOR, IMPACT_TOUGHNESS_SCALE)
+	var/tough = impact_resist(isnull(toughness) ? null : toughness * 0.3, IMPACT_TOUGHNESS_FLOOR, IMPACT_TOUGHNESS_SCALE)
 	factors[DAMAGE_BLUNT] = 1 - blunt
 	factors[DAMAGE_BLAST] = 1 - blunt
 	factors[DAMAGE_SHARP] = 1 - cut
 	factors[DAMAGE_PIERCE] = 1 - (cut + tough) / 2
-	factors[DAMAGE_THERMAL] = 1 - dq_impact_resist(melting_point, IMPACT_MELTING_FLOOR, IMPACT_MELTING_SCALE)
+	factors[DAMAGE_THERMAL] = 1 - impact_resist(melting_point, IMPACT_MELTING_FLOOR, IMPACT_MELTING_SCALE)
 
 // Impact responses are shared.
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/impact_response)
@@ -128,17 +128,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/impact_response)
 /obj/proc/impact_response()
 	var/datum/material/M = get_material()
 	if(M)
-		return dq_impact_response_for_material(M)
-	return dq_impact_response_for_matter(material_totals())
+		return impact_response_for_material(M)
+	return impact_response_for_matter(material_totals())
 
 /obj/item/impact_response()
 	var/datum/material/M = get_material()
 	if(M)
-		return dq_impact_response_for_material(M)
+		return impact_response_for_material(M)
 	var/strength = PROPERTY(src, PROP_STRENGTH)
 	if(isnull(strength))
 		return null
-	return dq_impact_response(strength, PROPERTY(src, PROP_TOUGHNESS), PROPERTY(src, PROP_MELTING_POINT))
+	return impact_response_for(strength, PROPERTY(src, PROP_TOUGHNESS), PROPERTY(src, PROP_MELTING_POINT))
 
 #undef IMPACT_HARDNESS_FLOOR
 #undef IMPACT_HARDNESS_SCALE

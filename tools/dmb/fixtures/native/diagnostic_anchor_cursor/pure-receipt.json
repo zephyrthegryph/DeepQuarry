@@ -23,19 +23,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\probe.dme"
         ],
         "seconds": 0.3180679999641143,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\blank_comments\\probe.dmb",
           "sha256": "c0f5a7cbec6d8b517f1991d5c67b8edde7d901ec48a2620a5fe919cafacc8a31",
           "bytes": 15222
         },
@@ -57,19 +57,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\probe.dme"
         ],
         "seconds": 0.3904791999957524,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\same_line\\probe.dmb",
           "sha256": "bf347c8fb917d4f5a5fb787f2916f185a0d3efa4db71067cfc3d4506d975baa6",
           "bytes": 15205
         },
@@ -91,19 +91,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\probe.dme"
         ],
         "seconds": 0.3415921999840066,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\following_statement\\probe.dmb",
           "sha256": "bf347c8fb917d4f5a5fb787f2916f185a0d3efa4db71067cfc3d4506d975baa6",
           "bytes": 15205
         },
@@ -125,19 +125,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\probe.dme"
         ],
         "seconds": 0.33682590001262724,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\nested_expression\\probe.dmb",
           "sha256": "b2cc73110084909cf4f88f497a3e3e720a56cdf2e0f2a9536a154e024da98f9d",
           "bytes": 15183
         },
@@ -159,19 +159,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\probe.dme"
         ],
         "seconds": 0.3329988000332378,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof\\probe.dmb",
           "sha256": "8f7193f3dbff467d93e429e34fd183471b6414ea645541b1cc2f59520d2ee0eb",
           "bytes": 15175
         },
@@ -193,19 +193,19 @@
       "byond": {
         "command": [
           "D:\\Program Files (x86)\\BYOND516\\bin\\dm.exe",
-          "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\probe.dme"
+          "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\probe.dme"
         ],
         "seconds": 0.34806779999053106,
         "exit_code": 0,
         "timed_out": false,
         "cleanup": null,
-        "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\byond.log",
+        "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\byond.log",
         "log_sha256": "8f385a54a0fc71fc76c2e582d3409f8e687052bb0cc64ef0ecf6eae8fa33c695"
       },
       "diagnostics": "DM compiler version 516.1687\nloading probe.dme\nsaving probe.dmb\nprobe.dmb - 0 errors, 0 warnings (10/10/26 2:33 pm)\nTotal time: 0:00\n",
       "outputs": {
         "dmb": {
-          "path": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\probe.dmb",
+          "path": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\eof_no_newline\\probe.dmb",
           "sha256": "8f7193f3dbff467d93e429e34fd183471b6414ea645541b1cc2f59520d2ee0eb",
           "bytes": 15175
         },
@@ -224,7 +224,7 @@
     "exit_code": 1,
     "timed_out": false,
     "cleanup": null,
-    "log": "E:\\dq-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\version.log",
+    "log": "E:\\fluff-cache\\dmb-native-v2\\diagnostic-anchor-discovery\\20261010-cursor-a\\version.log",
     "log_sha256": "865efe09cc6a29c7102ee596363784a36fa4031f773d3caad44d171d5737763b"
   },
   "compiler_after": {

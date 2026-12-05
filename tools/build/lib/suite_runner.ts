@@ -13,17 +13,17 @@ import path from 'node:path';
 export const STALENESS_FULL_EVERY_DEFAULT = 200;
 
 /**
- * The world params that set the staleness mode of a whole-tier shard. `existing` is what DQ_WORLD_PARAMS already set (it wins: whoever
- * names a mode means it). DQ_STALENESS=full keeps the old full sweep at every test end, DQ_STALENESS=bounded the focused-run mode, and
- * DQ_STALENESS_FULL_EVERY=N sets the interval of the periodic mode (default 200).
+ * The world params that set the staleness mode of a whole-tier shard. `existing` is what WORLD_PARAMS already set (it wins: whoever
+ * names a mode means it). TEST_STALENESS=full keeps the old full sweep at every test end, TEST_STALENESS=bounded the focused-run mode, and
+ * TEST_STALENESS_FULL_EVERY=N sets the interval of the periodic mode (default 200).
  */
 export function suiteStalenessParams(env: Record<string, string | undefined>, existing: Record<string, string>): Record<string, string> {
   const params: Record<string, string> = {};
   if (existing.staleness === undefined) {
-    const mode = env.DQ_STALENESS === 'full' ? null : env.DQ_STALENESS === 'bounded' ? 'bounded' : 'periodic';
+    const mode = env.TEST_STALENESS === 'full' ? null : env.TEST_STALENESS === 'bounded' ? 'bounded' : 'periodic';
     if (mode) params.staleness = mode;
   }
-  const every = Number(env.DQ_STALENESS_FULL_EVERY);
+  const every = Number(env.TEST_STALENESS_FULL_EVERY);
   const mode = existing.staleness ?? params.staleness;
   if (mode === 'periodic' && existing['staleness-full-every'] === undefined) {
     params['staleness-full-every'] = String(Number.isInteger(every) && every >= 1 ? every : STALENESS_FULL_EVERY_DEFAULT);
@@ -100,7 +100,7 @@ export function neverRan(expected: string[], salvaged: SalvagedRun): string[] {
 
 // ---------------------------------------------------------------------------
 // Duration history: each test's last measured duration (deciseconds), shared by every worktree so a fresh pool worktree balances by time and
-// not by count. A rebuildable cache under E:/dq-cache (AGENTS.md "disk hygiene"), not a committed file: the numbers move with every machine,
+// not by count. A rebuildable cache under E:/fluff-cache (AGENTS.md "disk hygiene"), not a committed file: the numbers move with every machine,
 // compiler and test edit, so a committed tools/ci/test_durations.json would be a conflict magnet on every lane (each full run rewrites it) and go
 // stale between refreshes, while the cache is written by every run that measures a test (a focused run, a shard) and read by all. The cap is
 // DURATIONS_MAX_ENTRIES names and DURATIONS_MAX_AGE_DAYS since a test was last measured; both are applied on every write.
@@ -112,11 +112,11 @@ export type DurationEntry = { ds: number; at: number };
 export type DurationFile = { schema: 1; tests: Record<string, DurationEntry> };
 
 export function durationsDir(env: Record<string, string | undefined> = process.env): string | null {
-  const set = env.DQ_TEST_DURATIONS_DIR;
+  const set = env.TEST_DURATIONS_DIR;
   if (set === 'off') return null;
   if (set) return set;
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/test-durations';
-  return path.join(os.homedir(), '.cache', 'dq', 'test-durations');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/test-durations';
+  return path.join(os.homedir(), '.cache', 'fluff', 'test-durations');
 }
 
 export function readDurations(dir: string | null = durationsDir()): Map<string, number> {

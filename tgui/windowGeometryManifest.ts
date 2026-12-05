@@ -80,7 +80,7 @@ export function buildWindowGeometryManifest(
   interfacesDirectory: string,
 ): Record<string, WindowGeometryManifestEntry> {
   const rootNames = namesIn(interfacesDirectory);
-  const forkDirectory = path.join(interfacesDirectory, 'chompstation');
+  const forkDirectory = path.join(interfacesDirectory, 'fluffstation');
   const names = new Set([...rootNames, ...namesIn(forkDirectory)]);
   const manifest: Record<string, WindowGeometryManifestEntry> = {};
   for (const name of [...names].sort()) {

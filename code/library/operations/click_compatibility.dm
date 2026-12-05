@@ -5,14 +5,14 @@
 	return ClickOn(target, params)
 
 /mob/op_click_params(params)
-	return dq_interaction_set_click_params(src, params)
+	return interaction_set_click_params(src, params)
 
-/// Click parameters of the click each actor is inside (an item's swing, a drag), so an effect can place precisely: dq_interaction_click_params().
+/// Click parameters of the click each actor is inside (an item's swing, a drag), so an effect can place precisely: interaction_click_params().
 /// handle_of(actor) -> params: a handle, so an actor deleted inside its click leaves nothing holding it.
 GLOBAL_ALIST_EMPTY(interaction_entry_click_params)
 
 /// Sets `actor`'s click parameters (null clears them); returns the previous value to restore.
-/proc/dq_interaction_set_click_params(mob/actor, params)
+/proc/interaction_set_click_params(mob/actor, params)
 	if(!actor)
 		return null
 	var/actor_h = handle_of(actor) || entity_handle_of(actor)
@@ -25,5 +25,5 @@ GLOBAL_ALIST_EMPTY(interaction_entry_click_params)
 		GLOB.interaction_entry_click_params -= actor_h
 
 /// The click parameters of the click `actor` is inside, or null.
-/proc/dq_interaction_click_params(mob/actor)
+/proc/interaction_click_params(mob/actor)
 	return actor ? GLOB.interaction_entry_click_params[entity_handle_of(actor)] : null

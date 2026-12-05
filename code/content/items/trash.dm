@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/trash)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/trash/proc/variant_table()
-	return GLOB.dq_variants_trash
+	return GLOB.variants_trash
 
 /// Trash not loaded with the map is tracked for persistence.
 /obj/item/trash/proc/track_persistence(datum/act/timer/A)

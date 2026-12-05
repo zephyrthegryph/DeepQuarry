@@ -280,7 +280,7 @@ SYSTEM_DEF(garbage)
 				log_world(message)
 				// Cycles among deleted objects are invisible to a reference
 				// search from live roots; the destroy postcondition names them.
-				for(var/leak_line in dq_lifecycle_leak_lines(D))
+				for(var/leak_line in lifecycle_leak_lines(D))
 					log_world("  [leak_line]")
 
 				/*var/detail = D.dump_harddel_info()
@@ -441,18 +441,18 @@ SYSTEM_DEF(garbage)
 			CRASH("[to_delete.type] destroy proc was called multiple times, likely due to a qdel loop in the Destroy logic")
 		return
 
-	// A collecting scope (dq_destroy_collect_begin(), batch.dm) defers movables into one batch.
-	if(GLOB.dq_destroy_collect_depth && ismovable(to_delete) && dq_destroy_collect_live())
+	// A collecting scope (destroy_collect_begin(), batch.dm) defers movables into one batch.
+	if(GLOB.destroy_collect_depth && ismovable(to_delete) && destroy_collect_live())
 		to_delete.gc_destroyed = GC_BATCH_DOOMED
-		dq_destroy_collect_add(to_delete, force)
+		destroy_collect_add(to_delete, force)
 		return
 
-	dq_qdel_run(to_delete, force)
+	qdel_run(to_delete, force)
 
 /// qdel()'s body once `to_delete` is known to need destroying: the destroy
 /// transaction plus the GC hint. qdel_batch() calls it directly for each
 /// doomed datum (their gc_destroyed is already set, so qdel() would skip them).
-/proc/dq_qdel_run(datum/to_delete, force)
+/proc/qdel_run(datum/to_delete, force)
 	var/datum/qdel_item/trash = SSgarbage.items[to_delete.type]
 	if (isnull(trash))
 		trash = SSgarbage.items[to_delete.type] = new /datum/qdel_item(to_delete.type)

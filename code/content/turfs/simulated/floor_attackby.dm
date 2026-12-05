@@ -36,7 +36,7 @@
 
 	if(!C || !user)
 		return OP_DECLINE
-	var/click_parameters = dq_interaction_click_params(user)
+	var/click_parameters = interaction_click_params(user)
 
 	// The turf's own handling (dig, bag pickup) and signal listeners, as the old ..() ran them first.
 	if(turf_item(user, C))

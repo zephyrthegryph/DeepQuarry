@@ -31,8 +31,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon, get_ai_target_selectors, list(
 
 /datum/ai_behavior/dragon_tail_sweep
 	name = "dragon tail sweep"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 8 SECONDS
 	min_range = 0
 	max_range = 2
@@ -53,15 +53,15 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon, get_ai_target_selectors, list(
 			tally++
 	if(tally < yeet_threshold)
 		return null
-	return DQAI_RESULT(80, brain.primary_target())
+	return AI_RESULT(80, brain.primary_target())
 
 /datum/ai_behavior/dragon_tail_sweep/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/bigdragon/D = brain.holder
 	if(!D || D.nospecial || !D.specialtoggle)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.repulse()
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/dragon_tail_sweep, get_player_verb_info, list( \
 		"name" = "Tail Sweep", \
@@ -76,8 +76,8 @@ TYPE_TABLE(/datum/ai_behavior/dragon_tail_sweep, get_player_verb_info, list( \
 
 /datum/ai_behavior/dragon_charge
 	name = "dragon charge"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 	cooldown = 8 SECONDS
 	min_range = 6
 	max_range = 10
@@ -100,15 +100,15 @@ TYPE_TABLE(/datum/ai_behavior/dragon_tail_sweep, get_player_verb_info, list( \
 	// windows and grilles like the legacy behavior allowed.
 	if(!(threat in check_trajectory(threat, D)))
 		return null
-	return DQAI_RESULT(70, threat)
+	return AI_RESULT(70, threat)
 
 /datum/ai_behavior/dragon_charge/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/bigdragon/D = brain.holder
 	if(!D || D.nospecial || !D.specialtoggle)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.chargestart(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/dragon_charge, get_player_verb_info, list( \
 		"name" = "Charge", \
@@ -123,8 +123,8 @@ TYPE_TABLE(/datum/ai_behavior/dragon_charge, get_player_verb_info, list( \
 
 /datum/ai_behavior/dragon_fire_breath
 	name = "dragon fire breath"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	cooldown = 6 SECONDS
 	min_range = 1
 	max_range = 8
@@ -142,15 +142,15 @@ TYPE_TABLE(/datum/ai_behavior/dragon_charge, get_player_verb_info, list( \
 	var/dist = get_dist(D, threat)
 	if(dist < 1 || dist > 8)
 		return null
-	return DQAI_RESULT(60, threat)
+	return AI_RESULT(60, threat)
 
 /datum/ai_behavior/dragon_fire_breath/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/bigdragon/D = brain.holder
 	if(!D || D.norange || !D.flametoggle)
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	D.firebreathstart(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/dragon_fire_breath, get_player_verb_info, list( \
 		"name" = "Fire Breath", \

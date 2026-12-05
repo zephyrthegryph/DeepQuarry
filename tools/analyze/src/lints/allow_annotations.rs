@@ -6,7 +6,7 @@
 //! The per-annotation checks are this lint. The unused-annotation check needs the usage every
 //! other lint recorded in the same run, so it is `unused()` below, called by `analyze check` after
 //! all lints ran (a full run only; `check_ratchets.sh` still has the Python do it while legacy
-//! lints remain, via DQ_ALLOW_USAGE).
+//! lints remain, via ALLOW_USAGE).
 
 use std::collections::{BTreeMap, BTreeSet};
 

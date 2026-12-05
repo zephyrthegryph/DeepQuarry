@@ -3,9 +3,9 @@
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
-/datum/unit_test/dq_gameplay/airlock_controller_cycle
+/datum/unit_test/gameplay/airlock_controller_cycle
 
-/datum/unit_test/dq_gameplay/airlock_controller_cycle/play()
+/datum/unit_test/gameplay/airlock_controller_cycle/play()
 	var/mob/living/carbon/human/H = spawn_player(tile(2, 1), SSaccess.get_all_station_access())
 	var/obj/machinery/embedded_controller/radio/airlock/airlock_controller/C = allocate(/obj/machinery/embedded_controller/radio/airlock/airlock_controller, tile(2, 2))
 	var/datum/op_result/opened = click(H, C)

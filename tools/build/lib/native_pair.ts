@@ -70,7 +70,7 @@ export function assertDirectoryChain(directory: string): void {
   }
 }
 export function createNativeRequestDirectory(prefix: string): string {
-  const root = path.resolve(process.env.DQ_NATIVE_RUN_ROOT ?? 'E:/dq-cache/dmb-build-integration');
+  const root = path.resolve(process.env.NATIVE_RUN_ROOT ?? 'E:/fluff-cache/dmb-build-integration');
   if (!/^e:[\\/]/i.test(root)) throw new Error('Native integration scratch must be on E:.');
   fs.mkdirSync(root, { recursive: true });
   assertDirectoryChain(root);
@@ -95,7 +95,7 @@ export function parseAcquiredResult(value: unknown, expected: NativePairOutput, 
   assertDirectoryChain(slot);
   const dmb = absolute(value.dmb);
   const rsc = absolute(value.rsc);
-  if (!samePath(dmb, path.join(slot, 'deepquarry.dmb')) || !samePath(rsc, path.join(slot, 'deepquarry.rsc'))) throw new Error('Acquisition has unexpected artifact paths.');
+  if (!samePath(dmb, path.join(slot, 'fluffstation.dmb')) || !samePath(rsc, path.join(slot, 'fluffstation.rsc'))) throw new Error('Acquisition has unexpected artifact paths.');
   for (const [file, bytes] of [[dmb, expected.dmbBytes], [rsc, expected.rscBytes]] as const) {
     assertRegular(file);
     const stat = fs.statSync(file);
@@ -111,7 +111,7 @@ function removeOwnedOutputs(root: string, acquired: AcquiredPair | undefined): v
   assertDirectoryChain(root);
   if (acquired) {
     assertDirectoryChain(acquired.slot);
-    for (const name of ['deepquarry.dmb', 'deepquarry.rsc', 'deepquarry.dyn.rsc', 'pair.json', 'slot-complete']) {
+    for (const name of ['fluffstation.dmb', 'fluffstation.rsc', 'fluffstation.dyn.rsc', 'pair.json', 'slot-complete']) {
       const file = path.join(acquired.slot, name);
       if (!fs.existsSync(file)) continue;
       assertRegular(file);

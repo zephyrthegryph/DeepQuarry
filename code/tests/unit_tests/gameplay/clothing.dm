@@ -4,9 +4,9 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Picks a coat off the floor, puts it on with the equip key, takes it off at the HUD slot and drops it: the look follows each step.
-/datum/unit_test/dq_gameplay/coat_on_and_off
+/datum/unit_test/gameplay/coat_on_and_off
 
-/datum/unit_test/dq_gameplay/coat_on_and_off/play()
+/datum/unit_test/gameplay/coat_on_and_off/play()
 	var/mob/living/carbon/human/H = spawn_player(tile(2, 2))
 	var/obj/item/clothing/suit/greatcoat/coat = allocate(/obj/item/clothing/suit/greatcoat, tile(2, 2)) // no pockets: a click on a worn coat with pockets opens them
 	TEST_ASSERT_NULL(H.look_layers()[SUIT_LAYER], "no coat drawn before")
@@ -30,9 +30,9 @@
 	TEST_ASSERT_EQUAL(coat.loc, H.loc, "the drop key puts it on the floor")
 
 /// A tailed player in a jumpsuit: walking north (seen from behind) the tail is drawn over the uniform; walking south it is under it.
-/datum/unit_test/dq_gameplay/tail_over_uniform
+/datum/unit_test/gameplay/tail_over_uniform
 
-/datum/unit_test/dq_gameplay/tail_over_uniform/play()
+/datum/unit_test/gameplay/tail_over_uniform/play()
 	var/mob/living/carbon/human/H = spawn_player(tile(2, 1), species = SPECIES_TAJARAN)
 	TEST_ASSERT_NOTNULL(H.look_layers()[UNIFORM_LAYER], "the uniform is drawn")
 	TEST_ASSERT(stride(H, NORTH), "the player walks north")
@@ -46,7 +46,7 @@
 	TEST_ASSERT(south[1] < south[2], "facing south the tail ([south[1]]) is drawn under the uniform ([south[2]])")
 
 /// The drawn layers of the tail and of the uniform on `H` (both must be among its overlays), or null.
-/datum/unit_test/dq_gameplay/tail_over_uniform/proc/tail_and_uniform(mob/living/carbon/human/H)
+/datum/unit_test/gameplay/tail_over_uniform/proc/tail_and_uniform(mob/living/carbon/human/H)
 	var/image/uniform = H.look_layers()[UNIFORM_LAYER]
 	var/image/tail
 	for(var/index in list(TAIL_UPPER_LAYER, TAIL_UPPER_LAYER_HIGH, TAIL_UPPER_LAYER_LOW, TAIL_LOWER_LAYER))

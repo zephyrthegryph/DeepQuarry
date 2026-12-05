@@ -34,7 +34,7 @@ MSG_DEF(pat_module/overriding, span_notice("You begin overriding the airlock!"),
 
 	var/mob/living/carbon/human/H = holder.wearer()
 	to_chat(H,span_notice("You activate the P.A.T. module."))
-	dq_add_recursive_move(H)
+	add_recursive_move(H)
 	observe(H, /datum/notice/movable_attempted_move, src, then(PROC_REF(boop)))
 
 /obj/item/rig_module/pat_module/deactivate(forced = FALSE, mob/user)

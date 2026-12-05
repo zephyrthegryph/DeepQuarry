@@ -3,6 +3,6 @@
 /// path doesn't apply and `base` stands.
 /atom/proc/heat_path_conductance(base)
 	var/atom/holder = loc
-	if(!holder || isturf(holder) || !dq_slot_defs_for(holder))
+	if(!holder || isturf(holder) || !slot_defs_for(holder))
 		return base
-	return base * dq_path_step(holder, src, PATH_EFFECT_HEAT)
+	return base * path_step(holder, src, PATH_EFFECT_HEAT)

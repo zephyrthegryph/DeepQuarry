@@ -110,7 +110,7 @@ CAPABILITIES(/datum/ask_sequence/gear_tweak)
 
 /*
 * Colour of a non-clothing item (a towel, nail polish, a wheelchair). Clothing is recoloured only through its colour channels
-* (/datum/gear_tweak/channels); dq_clothing_gear_has_no_colour_tweak keeps this off anything with channels.
+* (/datum/gear_tweak/channels); clothing_gear_has_no_colour_tweak keeps this off anything with channels.
 */
 
 /datum/gear_tweak/color
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/ask_sequence/gear_tweak)
 	var/list/cleaned = list()
 	var/any = FALSE
 	for(var/i in 1 to min(length(picked), CLOTHING_CHANNELS_MAX))
-		var/entry = dq_color_slot_type(picked[i]) ? picked[i] : (clothing_channel_normal_hex(picked[i]) || "")
+		var/entry = color_slot_type(picked[i]) ? picked[i] : (clothing_channel_normal_hex(picked[i]) || "")
 		cleaned += entry
 		any = any || length(entry)
 	return any ? cleaned : null

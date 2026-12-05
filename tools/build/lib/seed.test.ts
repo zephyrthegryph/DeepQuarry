@@ -7,20 +7,20 @@ import { dmeValidationKey, isGeneratedDm, seedFromMainCheckout } from './seed';
 
 let dir = '';
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-seed-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-'));
 });
 afterEach(() => {
-  delete process.env.DQ_DATA_SEED;
+  delete process.env.DATA_SEED;
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('seeds a missing file from DQ_DATA_SEED and never overwrites', () => {
+test('seeds a missing file from DATA_SEED and never overwrites', () => {
   const src = path.join(dir, 'main');
   const wt = path.join(dir, 'wt');
   fs.mkdirSync(path.join(src, 'data'), { recursive: true });
   fs.mkdirSync(wt);
   fs.writeFileSync(path.join(src, 'data/x.json'), 'seed');
-  process.env.DQ_DATA_SEED = src;
+  process.env.DATA_SEED = src;
   expect(seedFromMainCheckout(wt, 'data/x.json')).not.toBeNull();
   expect(fs.readFileSync(path.join(wt, 'data/x.json'), 'utf-8')).toBe('seed');
   fs.writeFileSync(path.join(wt, 'data/x.json'), 'mine');
@@ -28,8 +28,8 @@ test('seeds a missing file from DQ_DATA_SEED and never overwrites', () => {
   expect(fs.readFileSync(path.join(wt, 'data/x.json'), 'utf-8')).toBe('mine');
 });
 
-test('DQ_DATA_SEED=off disables seeding', () => {
-  process.env.DQ_DATA_SEED = 'off';
+test('DATA_SEED=off disables seeding', () => {
+  process.env.DATA_SEED = 'off';
   expect(seedFromMainCheckout(dir, 'data/none.json')).toBeNull();
 });
 

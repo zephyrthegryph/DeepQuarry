@@ -2682,7 +2682,7 @@ fn reconstruct_path(node: &str, proc_deets: Option<ProcDeclBuilder>, var_type: O
 }
 
 // ----------------------------------------------------------------------------
-// The end of a parse, for a caller that prints the diagnostics later (DeepQuarry's `analyze dreamchecker`, which parses on two
+// The end of a parse, for a caller that prints the diagnostics later (FluffStation's `analyze dreamchecker`, which parses on two
 // threads and prints in the standalone checker's order). On this thread, `hold_parse_summary(true)` keeps the "parsed N/M proc
 // bodies" line instead of printing it, `take_parse_summary` returns it, and `diagnostics_before_finish` is how many diagnostics the
 // parser's context held when the tree began to finish (the rest come from `ObjectTree::finish`).

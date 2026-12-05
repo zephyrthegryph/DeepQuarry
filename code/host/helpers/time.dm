@@ -84,7 +84,7 @@ GLOBAL_VAR_INIT(round_start_time, 0)
 
 /// The real-time clock's own state: how many midnights the server has crossed and what it last read. It lives on the clock, not in
 /// scalar GLOB vars: only update_midnight_rollover() writes it, so the unit-test state guard sees no test-owned value change when a
-/// test runs across midnight (28 October: dq_boot_gate was failed for the clock's own increment). Never restore it to an earlier
+/// test runs across midnight (28 October: boot_gate was failed for the clock's own increment). Never restore it to an earlier
 /// count: REALTIMEOFDAY would move back a whole day.
 /datum/wall_clock
 	/// midnights crossed since boot

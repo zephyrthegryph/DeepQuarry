@@ -1,4 +1,4 @@
-// DQ Medical Reference — Purity tab builder.
+// FluffStation Medical Reference — Purity tab builder.
 //
 // What a mixture carries besides its reagents (code/domains/world_model/reagents/contaminants.dm): the four grades with their purity
 // bands (a readout: no recipe asks for one), every contaminant reagent (what it is and what it does to a patient), the processes that make
@@ -6,7 +6,7 @@
 // points (code/content/reagents/reagents/boiling_points.dm), the filters (code/content/reagents/purification/filters.dm), neutralisation and the hot plate and
 // condenser. All of it is read from the reagent types, the tables and the transformation rules, never written out here.
 
-/proc/_dq_book_purity()
+/proc/_book_purity()
 	var/list/out = list()
 	var/list/grades = list()
 	for(var/grade in list(GRADE_CRUDE, GRADE_STANDARD, GRADE_PHARMA, GRADE_REAGENT))
@@ -33,32 +33,32 @@
 		var/datum/chem_process/P = GLOB.chem_processes[process_id]
 		processes += list(list("id" = P.id, "name" = P.name, "text" = P.desc, "kinds" = P.kinds.Copy(), "reserved" = P.reserved))
 	out["processes"] = processes
-	out["temperature_classes"] = _dq_book_temperature_classes()
-	out["recipe_temperatures"] = _dq_book_recipe_temperatures()
-	out["boiling_points"] = _dq_book_boiling_points()
-	out["methods"] = _dq_book_methods()
+	out["temperature_classes"] = _book_temperature_classes()
+	out["recipe_temperatures"] = _book_recipe_temperatures()
+	out["boiling_points"] = _book_boiling_points()
+	out["methods"] = _book_methods()
 	return out
 
 /// A temperature in the book: degrees Celsius, one decimal at most.
-/proc/_dq_book_celsius(kelvin)
+/proc/_book_celsius(kelvin)
 	return round(kelvin - T0C, 0.1)
 
 /// Each temperature class: its name and its working range and ideal band, Celsius.
-/proc/_dq_book_temperature_classes()
+/proc/_book_temperature_classes()
 	var/list/out = list()
 	for(var/class in GLOB.reaction_temperature_classes)
 		var/list/band = GLOB.reaction_temperature_classes[class]
 		out += list(list(
 			"id"         = class,
-			"range_low"  = _dq_book_celsius(band[1]),
-			"ideal_low"  = _dq_book_celsius(band[2]),
-			"ideal_high" = _dq_book_celsius(band[3]),
-			"range_high" = _dq_book_celsius(band[4]),
+			"range_low"  = _book_celsius(band[1]),
+			"ideal_low"  = _book_celsius(band[2]),
+			"ideal_high" = _book_celsius(band[3]),
+			"range_high" = _book_celsius(band[4]),
 		))
 	return out
 
 /// The recipes that need more than a bench at room temperature: every chemistry recipe not filed under a room-temperature class, with its class and band.
-/proc/_dq_book_recipe_temperatures()
+/proc/_book_recipe_temperatures()
 	var/list/out = list()
 	for(var/datum/xform/CR as anything in GLOB.xform_rules)
 		if(CR.medium != MEDIUM_REAGENTS || CR.regime != REGIME_INSTANT || !ispath(CR.rule_type, /transformation/chem) || !CR.result)
@@ -71,30 +71,30 @@
 		var/list/band = reaction_temperature_profile(CR.rule_type)
 		out += list(list(
 			"id"         = CR.result,
-			"name"       = dq_reagent_display_name(CR.result),
+			"name"       = reagent_display_name(CR.result),
 			"class"      = class,
-			"ideal_low"  = _dq_book_celsius(band[2]),
-			"ideal_high" = _dq_book_celsius(band[3]),
-			"range_low"  = _dq_book_celsius(band[1]),
-			"range_high" = _dq_book_celsius(band[4]),
+			"ideal_low"  = _book_celsius(band[2]),
+			"ideal_high" = _book_celsius(band[3]),
+			"range_low"  = _book_celsius(band[1]),
+			"range_high" = _book_celsius(band[4]),
 		))
 	return out
 
 /// The boiling points worth knowing: every contaminant, then the reagents the table names, Celsius (a point above 3000 C is "never").
-/proc/_dq_book_boiling_points()
+/proc/_book_boiling_points()
 	var/list/out = list()
 	for(var/id in contaminant_ids())
 		var/datum/reagent/contaminant/C = contaminant_def(id)
-		out += list(list("id" = id, "name" = C.name, "celsius" = _dq_book_celsius(C.boiling_point_k()), "never" = C.boiling_point_k() >= BOILING_POINT_NEVER))
+		out += list(list("id" = id, "name" = C.name, "celsius" = _book_celsius(C.boiling_point_k()), "never" = C.boiling_point_k() >= BOILING_POINT_NEVER))
 	for(var/id in GLOB.reagent_boiling_points)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[id]
 		if(!R)
 			continue
-		out += list(list("id" = id, "name" = R.name, "celsius" = _dq_book_celsius(R.boiling_point_k()), "never" = R.boiling_point_k() >= BOILING_POINT_NEVER))
+		out += list(list("id" = id, "name" = R.name, "celsius" = _book_celsius(R.boiling_point_k()), "never" = R.boiling_point_k() >= BOILING_POINT_NEVER))
 	return out
 
 /// The ways to purify a mixture: what each does and what it takes out.
-/proc/_dq_book_methods()
+/proc/_book_methods()
 	var/list/out = list()
 	out += list(list("name" = "Temperature", "text" = "A recipe is clean inside its ideal band. Off the band but inside its range it still goes, but leaves organic residue (too cold) or a reactive impurity and a loss of product (too hot), more the further off it is. Outside its range nothing happens."))
 	out += list(list("name" = "Catalysts", "text" = "A catalyst belongs to a process. A dissolved acid (sulphuric) or base (lye) is spent into acid or base residue; an enzyme works at gentle heat and leaves endotoxin. A sheet of a material with catalytic activity, dropped into a glass container (\"Take out the catalyst\" from its menu), is the solid catalyst of the routes that run on one: it no longer widens the band of every recipe. Sulfur and heavy metals poison a sheet, and heavy metals kill an enzyme."))

@@ -69,8 +69,8 @@ BunMarker="$(dirname "$0")/../../data/.bun_version_ok"
 if [ ! -f "$BunMarker" ] || [ "$BunExe" -nt "$BunMarker" ] || [ "$(cat "$BunMarker" 2>/dev/null)" != "$BunVersion" ]; then
     BunActual="$("$BunExe" --version 2>/dev/null | tr -d '\r')"
     if [ "$BunActual" != "$BunVersion" ]; then
-        echo "Bun $BunActual is installed at $BunExe but this checkout pins Bun $BunVersion (dependencies.sh). Install $BunVersion (curl -fsSL https://bun.sh/install | bash -s $BunFullVersion) or set DQ_BUN_ANY_VERSION=1 to run anyway." >&2
-        [ "${DQ_BUN_ANY_VERSION:-}" = 1 ] || exit 1
+        echo "Bun $BunActual is installed at $BunExe but this checkout pins Bun $BunVersion (dependencies.sh). Install $BunVersion (curl -fsSL https://bun.sh/install | bash -s $BunFullVersion) or set BUN_ANY_VERSION=1 to run anyway." >&2
+        [ "${BUN_ANY_VERSION:-}" = 1 ] || exit 1
     else
         mkdir -p "$(dirname "$BunMarker")" 2>/dev/null && printf '%s\n' "$BunVersion" >"$BunMarker" 2>/dev/null || true
     fi

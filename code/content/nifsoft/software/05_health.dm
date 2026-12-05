@@ -137,7 +137,7 @@
 						a.autosay("[S.real_name] is in critical condition, located at ([T.x],[T.y],[T.z])!", "[S.real_name]'s NIF", "Medical")
 						spent(a)
 
-		/* //Chomp Comment out, using our solution instead of their backport and edit of our solution.
+		/* //Fluff Comment out, using our solution instead of their backport and edit of our solution.
 		if(mode == 2 && HP_percent < -0.4) //lets inform someone who might be able to help us that we got toasted and roasted
 			nif.notify("User Status: CRITICAL. Notifying medical!",TRUE)
 			mode = 3 //this does nothing except stop it from repeating over and over and over and over and over and over and over
@@ -146,7 +146,7 @@
 				var/obj/item/radio/headset/a = new /obj/item/radio/headset/heads/captain(null)
 				a.autosay("[S.real_name] is in a critical condition, located at ([T.x],[T.y],[T.z])!", "[S.real_name]'s NIF", "Medical")
 				spent(a)
-		*/ //Chomp comment out END
+		*/ //Fluff comment out END
 
 		return TRUE
 

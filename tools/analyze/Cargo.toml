@@ -1,9 +1,9 @@
 [package]
-name = "dq-analyze"
+name = "analyze-core"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "DeepQuarry's single lint/analysis engine: one tree load, every tools/ci lint, content-hash cache"
+description = "FluffStation's single lint/analysis engine: one tree load, every tools/ci lint, content-hash cache"
 build = "build.rs"
 
 [[bin]]
@@ -11,12 +11,12 @@ name = "analyze"
 path = "src/main.rs"
 
 [lib]
-name = "dq_analyze"
+name = "analyze_core"
 path = "src/lib.rs"
 
 [dependencies]
 # Output and environment per request (dmbc daemon hosting): hostio/src/lib.rs.
-dq-hostio = { path = "hostio" }
+hostio = { path = "hostio" }
 # The query database the analysis results live in (src/incr.rs), shared with the compiler.
 dm-query = { path = "../dmb/crates/dm-query" }
 # The model, the walk store and every walk allocate millions of small values: a faster allocator is most of a warm run's CPU.
@@ -56,7 +56,7 @@ incremental = false
 opt-level = 1
 
 # Local profile for the build tool's `analyze-build` (tools/build/build.ts picks it unless CI is set or
-# DQ_ANALYZE_PROFILE=release). Same optimisation level family as release but no LTO, many codegen units and
+# ANALYZE_BUILD_PROFILE=release). Same optimisation level family as release but no LTO, many codegen units and
 # incremental, so editing tools/analyze/src recompiles only the changed units (about 10 s instead of
 # about 2 minutes); the lint runs at the same speed within noise. CI and the push gate build `release`.
 [profile.dev-fast]
@@ -84,9 +84,9 @@ opt-level = 3
 codegen-units = 16
 incremental = false
 
-# `DQ_ANALYZE_TEST_PROFILE=gate-test`: for analyzer test runs after a source change (9 min with the `test`
+# `ANALYZE_TEST_PROFILE=gate-test`: for analyzer test runs after a source change (9 min with the `test`
 # profile, incremental off, 2 jobs). Incremental, many codegen units and line tables only, in the worktree's persistent target
-# (tools/dq_cargo_target.sh analyze-test): an edit rebuilds the touched units; dependencies stay optimized and are built once.
+# (tools/cargo_target_dir.sh analyze-test): an edit rebuilds the touched units; dependencies stay optimized and are built once.
 [profile.gate-test]
 inherits = "dev"
 opt-level = 1

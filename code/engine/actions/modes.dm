@@ -236,6 +236,6 @@ PROC_SUMMARY(/proc/mode_enter) // vars[] / call() dispatcher: the walk cannot en
 	try
 		hook_run_parts(null, T, E.children)
 	catch(var/exception/fault)
-		dq_report_caught(fault, "after_in_state() of [A.def.key] on [holder.type]")
+		report_caught_exception(fault, "after_in_state() of [A.def.key] on [holder.type]")
 	GLOB.act_depth = depth
 	T.release()

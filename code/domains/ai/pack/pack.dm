@@ -55,7 +55,7 @@ CAPABILITIES(/datum/ai_pack)
 	. = ..()
 	serial = next_serial(ai_pack)
 	faction_key = faction
-	var/datum/faction_data/data = dq_faction_data_for(faction)
+	var/datum/faction_data/data = faction_data_for(faction)
 	if(data.pack_join_radius > 0)
 		set_needs_upkeep(TRUE)
 
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/ai_pack)
 
 /// The faction data of this pack's faction (the radii, the alert delay and the doctrine).
 /datum/ai_pack/proc/faction_data()
-	return dq_faction_data_for(faction_key)
+	return faction_data_for(faction_key)
 
 /// Writes one debug line when the pack (any member's brain `traced`) or every brain (GLOB.ai_trace_all) is traced.
 /datum/ai_pack/proc/trace(text)
@@ -176,7 +176,7 @@ CAPABILITIES(/datum/ai_pack)
 	if(QDELETED(src) || !holder || QDELETED(holder) || holder.stat >= DEAD)
 		return
 	var/faction = mob_rules_of(holder).faction
-	var/datum/faction_data/data = dq_faction_data_for(faction)
+	var/datum/faction_data/data = faction_data_for(faction)
 	if(data.pack_join_radius > 0 && !(holder.client && !autopilot))
 		var/datum/ai_pack/found = nearest_pack_within(data.pack_join_radius)
 		if(found)

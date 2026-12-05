@@ -1,4 +1,4 @@
-# DeepQuarry systems design: one scheduler, self-contained systems
+# FluffStation systems design: one scheduler, self-contained systems
 
 **Status:** design proposal. It is read-only work: no repo files were changed.
 
@@ -13,7 +13,7 @@
   - capabilities as the unit of features;
   - `changed()`, `should_run()` and `periodic_step(dt)`;
   - the fewest possible macros.
-- The DX framework code lives in `E:/projects/dq-dx-framework` (`rewrite/dx-framework`, which is
+- The DX framework code lives in `E:/projects/dx-framework` (`rewrite/dx-framework`, which is
   `integrate/b17` merged with the DX core), in `code/datums/capabilities/`.
   - This design grows directly out of the stub already there: `/datum/cap_system` with `members`,
     `join()`/`leave()`, and `capability.joins` / `systems()`.
@@ -1326,7 +1326,7 @@ events (emitter -> handlers, no dependency):
 | `system_events_contract` | emitting an undeclared event runtimes in test builds; `events()` handlers are hooked once |
 | `kernel_isolation` (K5) | a system whose step runtimes every call is parked after N faults and the other lanes keep running |
 | `kernel_native_single_driver` | exactly one `vg_world_tick` per tick |
-| existing `dq_atmos_tests`, `dq_expedition_tests`, `dq_contract_tests`, `dq_economy_tests`, `dx_core_tests`, `dq_world_lanes_tests` | ported, and must stay green at every stage |
+| existing `atmos_tests`, `expedition_tests`, `contract_tests`, `economy_tests`, `dx_core_tests`, `world_lanes_tests` | ported, and must stay green at every stage |
 
 **CI lints:**
 - `system_boundary_lint.py` (B1–B7, baseline from the audit, shrink-only);
@@ -1361,12 +1361,12 @@ integration.
 | # | Step | Keeps the build green because | Removes | Tests / benches |
 |---|---|---|---|---|
 | **1** | **Ratchets.** `system_boundary_lint.py` with the audit baselines (B1 1,657, B3 21 files, B5 4 SCCs); `metrics()` on SS and services; profiler, time_track and statpanels read only `metrics()` | lint baseline only; `metrics()` is additive | 17 observer edges | `idle`, stat panel smoke |
-| **2** | **`/datum/system` base** in `code/controllers/kernel/system.dm`. `/datum/world_service/parent_type = /datum/system` and `/datum/cap_system/parent_type = /datum/system`. `system(path)` accessor. Registry by `subtypesof`; `world_services()` derived from it | parent_type keeps every existing service a valid subtype; `GLOB.x_service` still works | the hand list | `dq_world_lanes_tests`, `om_dispatch` |
+| **2** | **`/datum/system` base** in `code/controllers/kernel/system.dm`. `/datum/world_service/parent_type = /datum/system` and `/datum/cap_system/parent_type = /datum/system`. `system(path)` accessor. Registry by `subtypesof`; `world_services()` derived from it | parent_type keeps every existing service a valid subtype; `GLOB.x_service` still works | the hand list | `world_lanes_tests`, `om_dispatch` |
 | **3** | **Boot DAG over systems and subsystems** (mixed nodes). `boot_after` becomes `needs`; hand boots and comment dependencies become `needs` (split `pois` out of holomaps); `on_members_ready()` replaces `machine_first_wakes_flush()` | the same topo sorter; nodes include subsystems; order diffed against the current boot log | `boot_world_services_after`, `order_after`, 3 hand boots, most of the 36 guards | `system_boot_dag`, `boot_profile`, `boot_order` |
 | **4** | **One periodic vocabulary.** `CADENCE_*` over the existing periodic pipelines. `DECLARE_PERIODIC_WHILE` (158) and `om_task_periodic` (74) become `periodic_cadence` + `should_run()`; `DECLARE_REPEAT` (58) becomes `periodic_interval`; `machine_step` becomes `periodic_step` with `MACHINE_WAKE` → `changed()`. Converted per domain folder in parallel lanes | `refresh_periodic()` already drives `om_task_periodic` from `should_run()`; old and new coexist per type until a folder is done | 216 declarations, `sys_periodic`, `MACHINE_WAKE`, `step_active` | `dx_core_tests`, `life_sweep`, `idle` |
-| **5** | **World lanes become system cadences.** A service's `lane` behaviour becomes `periodic_cadence` + `should_run()` on the singleton (`on_demand`/`has_work` → `should_run`) | the ring engine is unchanged; only the trampoline goes | 34 `/datum/om/behaviour/world/*`, `demand()` | `dq_world_lanes_tests` (ported), per-service tests |
-| **6** | **Native host.** One driver in phase N; one drain; heat out of SSair; `vg/on_*` handlers move to the owning systems as `events()`; SSvg splits into identity library + `vg_reconciler` | `run_gas_frames()` test hook preserved; Rust unchanged | 3 drivers, 2 drains, cross-folder SS procs | `dq_atmos_tests`, `atmos_idle`, `atmos_large`, `radiation`, `kernel_native_single_driver` |
-| **7** | **Break the cycles**, one PR each: (a) round lifecycle (keys, events, API); (b) expedition/flight; (c) lighting/planets (`KEY_SUN`); (d) contracts/supply (ledger API, payment events) | each is local to 2–6 folders; the B5 baseline drops one SCC per PR | 4 SCCs | `dq_contract_tests`, `dq_economy_tests`, `dq_expedition_tests`, `major_events` |
+| **5** | **World lanes become system cadences.** A service's `lane` behaviour becomes `periodic_cadence` + `should_run()` on the singleton (`on_demand`/`has_work` → `should_run`) | the ring engine is unchanged; only the trampoline goes | 34 `/datum/om/behaviour/world/*`, `demand()` | `world_lanes_tests` (ported), per-service tests |
+| **6** | **Native host.** One driver in phase N; one drain; heat out of SSair; `vg/on_*` handlers move to the owning systems as `events()`; SSvg splits into identity library + `vg_reconciler` | `run_gas_frames()` test hook preserved; Rust unchanged | 3 drivers, 2 drains, cross-folder SS procs | `atmos_tests`, `atmos_idle`, `atmos_large`, `radiation`, `kernel_native_single_driver` |
+| **7** | **Break the cycles**, one PR each: (a) round lifecycle (keys, events, API); (b) expedition/flight; (c) lighting/planets (`KEY_SUN`); (d) contracts/supply (ledger API, payment events) | each is local to 2–6 folders; the B5 baseline drops one SCC per PR | 4 SCCs | `contract_tests`, `economy_tests`, `expedition_tests`, `major_events` |
 | **8** | **Split hubs.** air becomes gas_registry, atmos_pipes, atmos_devices, spacewind, gas_reactions, heat facade. `machine_service` becomes power, atmos_devices, gas_watch. mobs becomes life, death_stats. Capability-derived machine membership (`powered`, `machine_work`) | per-hub PR; membership coexists with the decl roster until the pollers lint shows parity, then the roster goes | the `pipeline_machines` roster, `machine_service`, `mob_service`, `/datum/om/decl/living` | `life_sweep`, `idle_mobs`, `atmos_large`, `sm_soak` |
 | **9** | **Firing subsystems become systems:** air (after 6 and 8), lighting (0 ticks → `CADENCE_TICK` on `LANE_PRESENTATION` with borrow), ticker (after 7a), profiler. NO_FIRE subsystems (18) become systems (the boundary is mechanical: `SUBSYSTEM_DEF(x)` → `/datum/system/x`, Initialize → `initialize()`) | the mixed-node DAG from step 3 lets a subsystem become a system one at a time | `SUBSYSTEM_DEF` for all but the kernel five | `boot_profile`, `major_events`, full suite |
 | **10** | **Kernel host.** `kernel.dm` replaces the MC `Loop`/`RunQueue` for gameplay; SSbehaviours trampoline removed; failsafe watches the kernel heartbeat; `Recreate_kernel()` | the kernel five keep the tg subsystem shape; `run_pass()` untouched | about 800 lines of `master.dm` | `test-repeat --runs=5`, all benches, `kernel_isolation` |

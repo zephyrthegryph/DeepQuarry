@@ -48,14 +48,14 @@ ADMIN_VERB(investigate_show, R_ADMIN|R_MOD|R_SERVER, "Investigate", "Check hrefs
 				to_chat(user, span_filter_adminlog(span_warning("Error: admin_investigate: [INVESTIGATE_DIR][subject] is an invalid path or cannot be accessed.")))
 				return
 			// log viewer now opens a structured TGUI panel.
-			var/datum/dq_investigate_panel/panel = new(subject, "[F]")
+			var/datum/investigate_panel/panel = new(subject, "[F]")
 			panel.tgui_interact(user.mob)
 
 		if("hrefs")				//persistant logs and stuff
 			if(config && CONFIG_GET(flag/log_hrefs))
 				if(GLOB.href_logfile)
 					// log viewer now opens a structured TGUI panel.
-					var/datum/dq_investigate_panel/panel = new("hrefs", "[GLOB.href_logfile]")
+					var/datum/investigate_panel/panel = new("hrefs", "[GLOB.href_logfile]")
 					panel.tgui_interact(user.mob)
 				else
 					to_chat(user, span_filter_adminlog(span_warning("Error: admin_investigate: No href logfile found.")))

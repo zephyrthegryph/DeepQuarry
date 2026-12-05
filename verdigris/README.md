@@ -1,6 +1,6 @@
 # Verdigris
 
-In-tree Rust extension for DeepQuarry. BYOND loads it through `call_ext`
+In-tree Rust extension for FluffStation. BYOND loads it through `call_ext`
 ([`byondapi`](https://crates.io/crates/byondapi)). DM never calls `call_ext`
 itself: every Rust function declared with `#[auxmacros::bind]` gets a generated
 `/proc/vg_<fn>(args)` in `code/__defines/verdigris/_bindings.dm`, which caches
@@ -201,7 +201,7 @@ verdigris/                  <- workspace root (this dir)
 - **Constants (H1).** `consts.rs` entries marked `/// @dm-define` are the DM
   defines (T0C, BODYTEMP_NORMAL, HUMAN_HEAT_CAPACITY, the THERMAL_* defaults,
   …); DM must not redefine them (check_grep.sh). `vg_heat_constants()` returns
-  the same values at runtime for `dq_heat_constants_match_rust`.
+  the same values at runtime for `heat_constants_match_rust`.
 
 ### M1b notes (for M2, M3, S2 and H4)
 
@@ -258,7 +258,7 @@ verdigris/                  <- workspace root (this dir)
 - **Test hook.** `vg_gas_run_frames(n)` (DM: `SSair.run_gas_frames(n)`) runs
   `n` frames to completion, one after another, and returns their events: atmos
   tests no longer wait on the wall clock.
-- **Overlay or fallback.** Overlay. `DQ_GAS_FALLBACK=<budget cells>` builds the
+- **Overlay or fallback.** Overlay. `GAS_FALLBACK=<budget cells>` builds the
   field in fallback mode for measurement. `tests::overlay_vs_fallback` (release,
   a 20x20 breached room, DM writing a sixth of the cells every tick, 200 ticks):
   overlay 74 us average / 191 us p99 main-thread time per tick and conserves

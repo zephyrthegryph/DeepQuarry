@@ -40,7 +40,7 @@ fn build_defaults_and_supplied_workers_preserve_existing_admission() {
 #[test]
 fn transported_cache_root_preserves_client_namespace_and_legacy_requests() {
     let mut request = build(&["compile", "relative.dme"]);
-    request.cache_root = Some(PathBuf::from("E:/dq-cache/worktree-specific-cache"));
+    request.cache_root = Some(PathBuf::from("E:/fluff-cache/worktree-specific-cache"));
     let encoded = serde_json::to_value(&request).unwrap();
     let received: BuildRequest = serde_json::from_value(encoded.clone()).unwrap();
     assert_eq!(received.cache_root, request.cache_root);
@@ -100,7 +100,7 @@ fn maintenance_help_and_verification_keep_original_dispatch() {
     assert_eq!(
         parse_args(&["gc"]).unwrap(),
         Command::Gc {
-            project: "deepquarry.dme".into()
+            project: "fluffstation.dme".into()
         }
     );
     assert_eq!(
@@ -112,7 +112,7 @@ fn maintenance_help_and_verification_keep_original_dispatch() {
     assert_eq!(
         parse_args(&["explain", "/obj/proc/p"]).unwrap(),
         Command::Explain {
-            project: "deepquarry.dme".into(),
+            project: "fluffstation.dme".into(),
             target: "/obj/proc/p".into()
         }
     );

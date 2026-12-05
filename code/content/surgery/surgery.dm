@@ -292,7 +292,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 /datum/surgical_step/proc/felt_pain(mob/living/carbon/human/target, obj/item/organ/external/part)
 	if(!pain || target.stat != CONSCIOUS)
 		return 0
-	if(!part || !(target.body.biology_of(part) & BIOLOGY_ORGANIC) || !target.dq_feels_pain())
+	if(!part || !(target.body.biology_of(part) & BIOLOGY_ORGANIC) || !target.feels_pain())
 		return 0
 	if(target.pain_immunity)
 		return 0
@@ -323,10 +323,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	. = list()
 	for(var/affliction_type in extra_treats)
 		. |= affliction_type
-	for(var/affliction_type in GLOBAL_TABLE_GET(dq_catalogued_affliction_types))
+	for(var/affliction_type in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		if(ispath(affliction_type, /datum/affliction/surgical_incision))
 			continue
-		var/datum/affliction/proto = dq_proto(affliction_type)
+		var/datum/affliction/proto = proto_of(affliction_type)
 		for(var/tag in treatments)
 			if(proto.treatment_rate(tag))
 				. |= affliction_type

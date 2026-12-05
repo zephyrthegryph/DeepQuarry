@@ -1,6 +1,6 @@
 // Real public-click upload routing, law state, and unrelated-item fallback.
-/datum/unit_test/dq_hc_computers/round2_borg_module_click
-/datum/unit_test/dq_hc_computers/round2_borg_module_click/run_gate()
+/datum/unit_test/hc_computers/round2_borg_module_click
+/datum/unit_test/hc_computers/round2_borg_module_click/run_gate()
 	var/obj/machinery/computer/borgupload/C = hc_console(/obj/machinery/computer/borgupload)
 	var/mob/living/carbon/human/H = hc_actor()
 	var/mob/living/silicon/robot/robot = allocate(/mob/living/silicon/robot, hc_side())
@@ -8,8 +8,8 @@
 	rel_set(C, nameof(C.current), robot)
 	verify_module_click(C, H, robot)
 
-/datum/unit_test/dq_hc_computers/round2_ai_module_click
-/datum/unit_test/dq_hc_computers/round2_ai_module_click/run_gate()
+/datum/unit_test/hc_computers/round2_ai_module_click
+/datum/unit_test/hc_computers/round2_ai_module_click/run_gate()
 	var/obj/machinery/computer/aiupload/C = hc_console(/obj/machinery/computer/aiupload)
 	var/mob/living/carbon/human/H = hc_actor()
 	var/mob/living/silicon/ai/AI = allocate(/mob/living/silicon/ai, hc_side(), null, null, null, TRUE)
@@ -17,7 +17,7 @@
 	rel_set(C, nameof(C.current), AI)
 	verify_module_click(C, H, AI)
 
-/datum/unit_test/dq_hc_computers/proc/verify_module_click(obj/machinery/computer/C, mob/living/carbon/human/H, mob/living/silicon/recipient)
+/datum/unit_test/hc_computers/proc/verify_module_click(obj/machinery/computer/C, mob/living/carbon/human/H, mob/living/silicon/recipient)
 	set_global(nameof(GLOB.lawchanges), GLOB.lawchanges.Copy())
 	var/obj/item/aiModule/safeguard/module = allocate(/obj/item/aiModule/safeguard, hc_side())
 	module.set_targetName("Round2 public upload recipient")

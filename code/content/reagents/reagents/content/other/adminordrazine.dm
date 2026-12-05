@@ -2,7 +2,7 @@
 
 /datum/reagent/adminordrazine //An OP chemical for admins
 	// Admin magic: restores every biology, surgical lesions included.
-	treatment_tags = list(TREAT_RESTORATION = DQ_CHEM_DOSE_CAP)
+	treatment_tags = list(TREAT_RESTORATION = CHEM_DOSE_CAP)
 	factors = alist(STAT_ANALGESIA = 200, STAT_STABILIZATION = 15, STAT_ANTIMICROBIAL = ANTIBIO_SUPER)
 	name = REAGENT_ADMINORDRAZINE
 	id = REAGENT_ID_ADMINORDRAZINE
@@ -56,5 +56,5 @@
 		var/wound_heal = 5
 		// Organ repair is adminordrazine's TREAT_RESTORATION tag (body/treatment.dm).
 		for(var/obj/item/organ/external/O in H.damaged_limbs())
-			dq_reagent_knit_fracture(O)
-			dq_reagent_close_wounds(O, wound_heal)
+			reagent_knit_fracture(O)
+			reagent_close_wounds(O, wound_heal)

@@ -28,7 +28,7 @@
 /datum/unit_test/interim_hailer_mask_refusal/Run()
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
 	for(var/source_refuses in list(TRUE, FALSE))

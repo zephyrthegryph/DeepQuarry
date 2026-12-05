@@ -1,7 +1,7 @@
 // Where the private memory of a booted full-map world goes (measurement only, no gameplay effect).
-//   DQ_BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=memory_report -DCITESTING_FULL_MAP [--arg=settle=60] [--arg=idle=180] [--arg=sample=40]
+//   BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=memory_report -DCITESTING_FULL_MAP [--arg=settle=60] [--arg=idle=180] [--arg=sample=40]
 // Builds on memory_breakdown (appearance and global-size helpers) and the boot_memory census. Every walk is a typed loop with
-// CHECK_TICK; nothing here runs the reference search. The report that reads the output is E:/projects/dq-memory-report.md.
+// CHECK_TICK; nothing here runs the reference search. The report that reads the output is E:/projects/memory-report.md.
 
 /datum/benchmark/memory_breakdown/report
 	id = "memory_report"

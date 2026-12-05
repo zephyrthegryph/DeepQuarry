@@ -26,12 +26,12 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 
 	return list(
 		"age" = age,
-		"body_pool" = dq_body_pool_for_age(age),
-		"body_spent" = dq_body_total_spent(preferences),
-		"mind_pool" = dq_mind_pool_for_age(age),
-		"mind_spent" = dq_mind_total_spent(preferences),
+		"body_pool" = body_pool_for_age(age),
+		"body_spent" = body_total_spent(preferences),
+		"mind_pool" = mind_pool_for_age(age),
+		"mind_spent" = mind_total_spent(preferences),
 		// Informational per-category spend for the chip badges.
-		"spent_by_cat" = dq_spent_by_category(preferences),
+		"spent_by_cat" = spent_by_category(preferences),
 		"body_perks" = paths_as_text(body_perks),
 		"mind_perks" = paths_as_text(mind_perks),
 	)
@@ -140,7 +140,7 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 		out += "[p]"
 	return out
 
-/// /datum/preference_editor/mind_body's actions (the character setup window's "dq_editor_action" messages): each one's arguments go through their schemas first.
+/// /datum/preference_editor/mind_body's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
 /datum/preference_editor/mind_body/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	var/list/typed
 	switch(action)

@@ -36,11 +36,11 @@ Final serial `tools/build/build.sh lint` passed with **0 DreamChecker diagnostic
 
 Focused verification selection (exact types):
 
-- `/datum/unit_test/dq_ownership_policy_bait_consumption`
-- `/datum/unit_test/dq_ownership_policy_hardlight_bolt`
-- `/datum/unit_test/dq_ownership_policy_rig_teardown`
-- `/datum/unit_test/dq_ownership_policy_robot_dust`
-- `/datum/unit_test/dq_ownership_policy_soulgem_transfer`
+- `/datum/unit_test/ownership_policy_bait_consumption`
+- `/datum/unit_test/ownership_policy_hardlight_bolt`
+- `/datum/unit_test/ownership_policy_rig_teardown`
+- `/datum/unit_test/ownership_policy_robot_dust`
+- `/datum/unit_test/ownership_policy_soulgem_transfer`
 - `/datum/unit_test/ownership_retirement_codec_policy_pin`
 - `/datum/unit_test/ownership_retirement_fabricator_policy_pin`
 - `/datum/unit_test/ownership_retirement_gas_watch_policy_pin`
@@ -52,10 +52,10 @@ Focused verification selection (exact types):
 - `/datum/unit_test/ownership_teardown_delivery_spills_parcel`
 - `/datum/unit_test/ownership_teardown_reference_drops_without_deleting_target`
 - `/datum/unit_test/ownership_teardown_empty_parser`
-- `/datum/unit_test/dq_p1/cell_bay_takes_and_inserts_behind_the_cover`
-- `/datum/unit_test/dq_p2_lib/hatch_cell_bay_behind_the_cover`
-- `/datum/unit_test/dq_lane_a_own/rel_take_all_always_returns_a_list`
-- `/datum/unit_test/dq_lane_a_own/taking_the_last_member_keeps_an_eager_list`
-- `/datum/unit_test/dq_lane_a_own/rel_clear_forwards_its_policy`
-- `/datum/unit_test/dq_ownership_policy_smasher_dump`
+- `/datum/unit_test/p1/cell_bay_takes_and_inserts_behind_the_cover`
+- `/datum/unit_test/p2_lib/hatch_cell_bay_behind_the_cover`
+- `/datum/unit_test/lane_a_own/rel_take_all_always_returns_a_list`
+- `/datum/unit_test/lane_a_own/taking_the_last_member_keeps_an_eager_list`
+- `/datum/unit_test/lane_a_own/rel_clear_forwards_its_policy`
+- `/datum/unit_test/ownership_policy_smasher_dump`
 - `/datum/unit_test/ownership_retirement_refresh_skips_deleted_queue_entry`

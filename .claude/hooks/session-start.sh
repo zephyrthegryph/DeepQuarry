@@ -1,6 +1,6 @@
 #!/bin/bash
 # Provision a Claude Code on the web container for building and testing
-# DeepQuarry on Linux: BYOND, 32-bit toolchain, rust-g, the i686 Rust target
+# FluffStation on Linux: BYOND, 32-bit toolchain, rust-g, the i686 Rust target
 # (verdigris), SpacemanDMM, Python tooling and JS deps.
 set -euo pipefail
 
@@ -42,5 +42,5 @@ bun install >/dev/null
 # trusted-mode dialog, so run trusted.
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   echo "source \$HOME/BYOND/byond/bin/byondsetup" >> "$CLAUDE_ENV_FILE"
-  echo "export DQ_DD_SECURITY=trusted" >> "$CLAUDE_ENV_FILE"
+  echo "export DD_SECURITY=trusted" >> "$CLAUDE_ENV_FILE"
 fi

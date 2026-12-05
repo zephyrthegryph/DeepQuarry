@@ -44,12 +44,12 @@ def main():
     parser.add_argument("--byond", type=Path, required=True, help="pinned DreamMaker executable")
     parser.add_argument("--inspector", type=Path, required=True)
     parser.add_argument("--icon", type=Path, required=True, help="existing valid DMI, copied into the corpus")
-    parser.add_argument("--output", type=Path, required=True, help="new directory beneath E:/dq-cache")
+    parser.add_argument("--output", type=Path, required=True, help="new directory beneath E:/fluff-cache")
     args = parser.parse_args()
     root = args.output.resolve()
-    cache = Path("E:/dq-cache").resolve()
+    cache = Path("E:/fluff-cache").resolve()
     if root == cache or cache not in root.parents or root.exists():
-        raise ValueError("output must be a new child of E:/dq-cache")
+        raise ValueError("output must be a new child of E:/fluff-cache")
     tools = {name: getattr(args, name).resolve(strict=True) for name in ("native", "byond", "inspector", "icon")}
     root.mkdir(parents=True)
     deadline = time.monotonic() + 600

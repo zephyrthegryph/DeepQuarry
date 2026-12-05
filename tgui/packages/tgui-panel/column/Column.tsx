@@ -6,10 +6,10 @@
  * - an entry's header shows its title, or its tabs when windows are stacked;
  *   its chevron, a click on its name or a double click collapses it to the header;
  * - the free space of a header drags the whole entry along the list while the
- *   others slide aside (live, tgui/dq liveOrder), onto another header to stack
+ *   others slide aside (live, tgui/kit liveOrder), onto another header to stack
  *   there, or out of the page to float (docked interfaces become native
  *   windows under the pointer);
- * - stack tabs are the DQ tab strip: a click selects, a drag along the strip
+ * - stack tabs are the FluffStation tab strip: a click selects, a drag along the strip
  *   re-arranges, pulling one off the strip takes that window out;
  * - the grip under an expanded entry resizes it; the last expanded entry
  *   fills what is left.
@@ -32,7 +32,7 @@ import {
   liveSlide,
   type OrderBox,
   Tabs,
-} from 'tgui/dq';
+} from 'tgui/kit';
 import { ReloadBoundary } from 'tgui/ReloadBoundary';
 import 'tgui/embeddedStyles';
 import { type Pair, TITLE_GRAB } from 'tgui/floatPlacement';
@@ -56,7 +56,7 @@ import {
 } from './model';
 
 /** Presses here keep their own meaning (buttons click, tabs select and re-arrange). */
-const NO_DRAG = 'button, input, .Button, .Tab, [data-dq-tab]';
+const NO_DRAG = 'button, input, .Button, .Tab, [data-tab]';
 
 /** The entry's name: a click on it folds the entry. */
 const NAME = '.column-title';

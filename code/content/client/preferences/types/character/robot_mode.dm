@@ -11,8 +11,8 @@
 // player's previous species pick.
 //
 // Filtering happens in /datum/preference_middleware/character_setup based on
-// GLOB.dq_robot_mode_hidden_categories / dq_robot_mode_hidden_groups /
-// dq_human_mode_hidden_groups, all declared next to the middleware.
+// GLOB.robot_mode_hidden_categories / robot_mode_hidden_groups /
+// human_mode_hidden_groups, all declared next to the middleware.
 
 /datum/preference/text/human/play_mode
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

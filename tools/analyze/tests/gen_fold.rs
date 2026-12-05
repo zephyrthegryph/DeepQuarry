@@ -19,10 +19,10 @@ fn declare(tree: &Path) -> String {
 
 /// Runs gen on `tree` with the cache `cache`: declare.dm and whether its fold rendered (in any of the run's passes).
 fn gen(tree: &Path, cache: &Path) -> (String, bool) {
-    std::env::set_var("DQ_ANALYZE_CACHE", cache);
-    let before = dq_analyze::incr::fold_renders("declare");
-    let _ = dq_analyze::sem::cli::gen(&[], tree);
-    (declare(tree), dq_analyze::incr::fold_renders("declare") > before)
+    std::env::set_var("ANALYZE_CACHE", cache);
+    let before = analyze_core::incr::fold_renders("declare");
+    let _ = analyze_core::sem::cli::gen(&[], tree);
+    (declare(tree), analyze_core::incr::fold_renders("declare") > before)
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn a_fold_renders_only_when_an_input_changed_and_then_as_a_cold_run_does() {
     common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
-    let base = std::env::temp_dir().join(format!("dq-gen-fold-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("gen-fold-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let tree = base.join("tree");
     std::fs::create_dir_all(tree.join("code")).unwrap();
@@ -39,8 +39,8 @@ fn a_fold_renders_only_when_an_input_changed_and_then_as_a_cold_run_does() {
     std::fs::write(tree.join("code/a.dm"), SOURCE).unwrap();
     // The var's declaration sits in a file that declares nothing else: an edit of its type changes no fold input, only a lookup.
     std::fs::write(tree.join("code/b.dm"), "/obj/thing/var/obj/partner\n").unwrap();
-    std::env::set_var("DQ_GEN_STORE", "off");
-    std::env::set_var("DQ_ANALYZE_SHARED_CACHE", "off");
+    std::env::set_var("GEN_STORE", "off");
+    std::env::set_var("ANALYZE_SHARED_CACHE", "off");
     let warm = base.join("warm");
 
     let (first, rendered) = gen(&tree, &warm);
@@ -65,9 +65,9 @@ fn a_fold_renders_only_when_an_input_changed_and_then_as_a_cold_run_does() {
         assert_eq!(rendered, true, "{what}: renders");
         assert!(warm_text.contains(want), "{what}: {want} missing:\n{warm_text}");
         // Cold: no store at all (in this process the stores are shared by every cache directory, as in the daemon).
-        dq_analyze::incr::suspend(true);
+        analyze_core::incr::suspend(true);
         let (cold_text, rendered) = gen(&tree, &base.join(format!("cold{n}")));
-        dq_analyze::incr::suspend(false);
+        analyze_core::incr::suspend(false);
         assert_eq!(rendered, true, "{what}: a run without stores renders");
         assert_eq!(warm_text, cold_text, "{what}: the warm run differs from a cold one");
     }

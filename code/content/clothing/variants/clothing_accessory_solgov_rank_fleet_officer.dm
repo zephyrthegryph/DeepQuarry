@@ -1,6 +1,6 @@
 // Auto-generated. 6 variants of /obj/item/clothing/accessory/solgov/rank/fleet/officer.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_solgov_rank_fleet_officer, list(
+GLOBAL_LIST_INIT(variants_accessory_solgov_rank_fleet_officer, list(
 	"wo1_monkey" = list("name" = "makeshift ranks (WO-1 warrant officer 1)", "desc" = "Insignia denoting the mythical rank of Warrant Officer. Too bad it's obviously fake."),
 	"o2" = list("name" = "ranks (O-2 sub-lieutenant)", "desc" = "Insignia denoting the rank of Sub-lieutenant."),
 	"o3" = list("name" = "ranks (O-3 lieutenant)", "desc" = "Insignia denoting the rank of Lieutenant."),
@@ -14,4 +14,4 @@ CAPABILITIES(/obj/item/clothing/accessory/solgov/rank/fleet/officer)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/solgov/rank/fleet/officer/proc/variant_table()
-	return GLOB.dq_variants_accessory_solgov_rank_fleet_officer
+	return GLOB.variants_accessory_solgov_rank_fleet_officer

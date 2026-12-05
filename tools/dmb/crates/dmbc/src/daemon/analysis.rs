@@ -2,15 +2,15 @@
 //! analyzes (doc/rewrite/proposals/lean_unified.md).
 //!
 //! The client sends its command line, environment and working directory; the daemon runs the request through
-//! `dq_analyze::cli::run_hosted` (one at a time, on threads of its own, output and environment scoped to the request) and returns
+//! `analyze_core::cli::run_hosted` (one at a time, on threads of its own, output and environment scoped to the request) and returns
 //! its stdout, stderr and exit code. The client prints them only once the request has finished, so a request that fails on the
 //! way (the daemon died, a protocol error, admission refused) falls back to running in the client with nothing printed twice.
-//! `DQ_ANALYZE_DAEMON=0` (and `CI`) run in the client.
+//! `ANALYZE_DAEMON=0` (and `CI`) run in the client.
 //!
-//! A command `dq_analyze::cli::rememberable` names is answered through the root's query database (`analysis_db`): from memory
+//! A command `analyze_core::cli::rememberable` names is answered through the root's query database (`analysis_db`): from memory
 //! while nothing it read changed. Its answer goes to the client as data, an `Answered` (`Reply::AnalysisData` frames): the
 //! report with every diagnostic, the revision it was made at and, for `--since N`, the report of revision N. The client renders it
-//! (`dq_analyze::report::View`): the same bytes the command prints standalone.
+//! (`analyze_core::report::View`): the same bytes the command prints standalone.
 
 use super::{lifecycle_deadline, protocol, transport};
 use serde::{Deserialize, Serialize};
@@ -29,9 +29,9 @@ pub(super) struct AnalyzeRequest {
 #[derive(Serialize, Deserialize)]
 struct Answered {
     revision: u64,
-    report: dq_analyze::report::Report,
+    report: analyze_core::report::Report,
     /// The report of revision `--since N`, when the daemon still holds it.
-    base: Option<dq_analyze::report::Report>,
+    base: Option<analyze_core::report::Report>,
 }
 
 /// A request is refused (and runs in the client) while less than this much RAM is free: a run peaks at about 3.5 GB.
@@ -40,19 +40,19 @@ const MIN_FREE_BYTES: u64 = 6 << 30;
 const CHUNK: usize = 512 << 10;
 
 fn trace() -> bool {
-    std::env::var_os("DQ_ANALYZE_DAEMON_TRACE").is_some()
+    std::env::var_os("ANALYZE_DAEMON_TRACE").is_some()
 }
 
 /// Whether `argv` goes to the daemon.
 fn wanted(argv: &[String]) -> bool {
-    if matches!(std::env::var("DQ_ANALYZE_DAEMON").as_deref(), Ok("0") | Ok("off")) || std::env::var_os("CI").is_some() {
+    if matches!(std::env::var("ANALYZE_DAEMON").as_deref(), Ok("0") | Ok("off")) || std::env::var_os("CI").is_some() {
         return false;
     }
     // A cold child of a hosted run re-enters through the command line; it must run where it was started.
-    if std::env::var_os("DQ_ANALYZE_UNUSED_RECHECK").is_some() {
+    if std::env::var_os("ANALYZE_UNUSED_RECHECK").is_some() {
         return false;
     }
-    dq_analyze::cli::hostable(argv)
+    analyze_core::cli::hostable(argv)
 }
 
 /// Runs `argv` in the daemon: `Some(exit code)` when it answered (its output already printed), `None` to run here.
@@ -116,7 +116,7 @@ fn exchange(argv: &[String]) -> io::Result<(u8, Vec<u8>, Vec<u8>)> {
                                 protocol::Reply::Analyzed(code) => {
                                     if !data.is_empty() {
                                         let answered: Answered = serde_json::from_str(&data).map_err(io::Error::other)?;
-                                        let (_, view) = dq_analyze::report::View::split(argv);
+                                        let (_, view) = analyze_core::report::View::split(argv);
                                         out = view.render(&answered.report, answered.revision, answered.base.as_ref()).into_bytes();
                                     }
                                     return Ok((code, out, err));
@@ -161,20 +161,20 @@ pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> 
     }
     protocol::send(stream, &protocol::Reply::Accepted)?;
     // A run that starts analyze again (the cold unused-ALLOW recheck) starts this executable as `dmbc analyze`.
-    dq_analyze::cli::set_launch_prefix(vec!["analyze".to_string()]);
-    let (plain, view) = dq_analyze::report::View::split(&request.argv);
+    analyze_core::cli::set_launch_prefix(vec!["analyze".to_string()]);
+    let (plain, view) = analyze_core::report::View::split(&request.argv);
     let env: std::collections::HashMap<String, String> = request.env.iter().cloned().collect();
     // `dreamchecker --json` is the checker's own flag (its totals line), not the report view: its argv is asked whole.
     if request.argv.get(1).is_some_and(|c| c == "dreamchecker") {
-        if dq_analyze::cli::rememberable(&request.argv, &env) {
-            return serve_remembered(stream, request.argv.clone(), dq_analyze::report::View::default(), env, request.cwd);
+        if analyze_core::cli::rememberable(&request.argv, &env) {
+            return serve_remembered(stream, request.argv.clone(), analyze_core::report::View::default(), env, request.cwd);
         }
-    } else if dq_analyze::cli::rememberable(&plain, &env) {
+    } else if analyze_core::cli::rememberable(&plain, &env) {
         return serve_remembered(stream, plain, view, env, request.cwd);
     }
     let (tx, rx) = std::sync::mpsc::channel::<(bool, Vec<u8>)>();
     let tx = std::sync::Mutex::new(tx);
-    let sink: std::sync::Arc<dq_hostio::Sink> = std::sync::Arc::new(move |stdout: bool, bytes: &[u8]| {
+    let sink: std::sync::Arc<hostio::Sink> = std::sync::Arc::new(move |stdout: bool, bytes: &[u8]| {
         let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send((stdout, bytes.to_vec()));
     });
     let (argv, cwd) = (request.argv, request.cwd);
@@ -186,8 +186,8 @@ pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> 
         .spawn(move || {
             host_stores();
             let shown = std::path::Path::new(&cwd).display().to_string();
-            let code = dq_analyze::cli::run_hosted(argv, env, cwd, sink).code;
-            eprintln!("dmbc pid={} root={}: {}", std::process::id(), shown, dq_analyze::incr::stats());
+            let code = analyze_core::cli::run_hosted(argv, env, cwd, sink).code;
+            eprintln!("dmbc pid={} root={}: {}", std::process::id(), shown, analyze_core::incr::stats());
             code
         })
         .map_err(io::Error::other)?;
@@ -223,17 +223,17 @@ pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> 
     super::emit_stderr(format_args!("dmbd analyze: request finished in {:.1?} (exit {code})", started.elapsed()));
     *LAST_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     if let Some(e) = send_error {
-        dq_analyze::cli::finish_hosted();
+        analyze_core::cli::finish_hosted();
         return Err(e);
     }
     let answered = protocol::send(stream, &protocol::Reply::Analyzed(code));
     // Read ahead for this root's next request, unless the machine is short of memory (then it would only be shed again).
     if super::service::available_memory().is_none_or(|a| a >= KEEP_FREE_BYTES) {
         let t = Instant::now();
-        dq_analyze::cli::prewarm_hosted(&next.0, next.1, next.2);
+        analyze_core::cli::prewarm_hosted(&next.0, next.1, next.2);
         super::emit_stderr(format_args!("dmbd analyze: freed the request and read ahead for the next in {:.1?}", t.elapsed()));
     } else {
-        dq_analyze::cli::finish_hosted();
+        analyze_core::cli::finish_hosted();
     }
     start_shedder();
     answered
@@ -245,10 +245,10 @@ pub(super) fn run_request(
     argv: Vec<String>,
     env: std::collections::HashMap<String, String>,
     cwd: PathBuf,
-) -> (dq_analyze::cli::Hosted, Vec<u8>, Vec<u8>) {
+) -> (analyze_core::cli::Hosted, Vec<u8>, Vec<u8>) {
     let collected: std::sync::Arc<std::sync::Mutex<(Vec<u8>, Vec<u8>)>> = Default::default();
     let into = std::sync::Arc::clone(&collected);
-    let sink: std::sync::Arc<dq_hostio::Sink> = std::sync::Arc::new(move |stdout: bool, bytes: &[u8]| {
+    let sink: std::sync::Arc<hostio::Sink> = std::sync::Arc::new(move |stdout: bool, bytes: &[u8]| {
         let mut c = into.lock().unwrap_or_else(|e| e.into_inner());
         if stdout {
             c.0.extend_from_slice(bytes)
@@ -258,8 +258,8 @@ pub(super) fn run_request(
     });
     host_stores();
     let shown = cwd.display().to_string();
-    let done = dq_analyze::cli::run_hosted(argv, env, cwd, sink);
-    eprintln!("dmbc pid={} root={}: {}", std::process::id(), shown, dq_analyze::incr::stats());
+    let done = analyze_core::cli::run_hosted(argv, env, cwd, sink);
+    eprintln!("dmbc pid={} root={}: {}", std::process::id(), shown, analyze_core::incr::stats());
     let (out, err) = std::mem::take(&mut *collected.lock().unwrap_or_else(|e| e.into_inner()));
     (done, out, err)
 }
@@ -268,14 +268,14 @@ pub(super) fn run_request(
 fn serve_remembered(
     stream: &mut transport::Stream,
     argv: Vec<String>,
-    view: dq_analyze::report::View,
+    view: analyze_core::report::View,
     env: std::collections::HashMap<String, String>,
     cwd: PathBuf,
 ) -> io::Result<()> {
     let started = Instant::now();
-    let cpu0 = dq_analyze::util::cpu_ms();
+    let cpu0 = analyze_core::util::cpu_ms();
     *LAST_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-    let root = dq_analyze::cli::root_in(&argv, &cwd);
+    let root = analyze_core::cli::root_in(&argv, &cwd);
     let next = (argv.clone(), env.clone(), cwd.clone());
     let since = view.since;
     let worker = std::thread::Builder::new()
@@ -321,14 +321,14 @@ fn serve_remembered(
         "dmbd analyze: {} in {:.1?}, cpu {} ms (revision {}, exit {})",
         if computed { "answered (computed)" } else { "answered from memory" },
         started.elapsed(),
-        dq_analyze::util::cpu_ms().saturating_sub(cpu0),
+        analyze_core::util::cpu_ms().saturating_sub(cpu0),
         answer.revision,
         answer.code
     ));
     *LAST_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     if let Some(e) = send_error {
         if computed {
-            dq_analyze::cli::finish_hosted();
+            analyze_core::cli::finish_hosted();
         }
         return Err(e);
     }
@@ -336,18 +336,18 @@ fn serve_remembered(
     if computed {
         if super::service::available_memory().is_none_or(|a| a >= KEEP_FREE_BYTES) {
             let t = Instant::now();
-            dq_analyze::cli::prewarm_hosted(&next.0, next.1, next.2);
+            analyze_core::cli::prewarm_hosted(&next.0, next.1, next.2);
             super::emit_stderr(format_args!("dmbd analyze: freed the request and read ahead for the next in {:.1?}", t.elapsed()));
         } else {
-            dq_analyze::cli::finish_hosted();
+            analyze_core::cli::finish_hosted();
         }
     }
     start_shedder();
     answered
 }
 
-/// Where the analysis stores persist inside the daemon (`dq_analyze::incr`): one directory per binary image under
-/// `E:/dq-cache/analysis` (`DMB_ANALYSIS_DIR` moves it; `off`: the worktree's own cache directory, as standalone), bounded by
+/// Where the analysis stores persist inside the daemon (`analyze_core::incr`): one directory per binary image under
+/// `E:/fluff-cache/analysis` (`DMB_ANALYSIS_DIR` moves it; `off`: the worktree's own cache directory, as standalone), bounded by
 /// `[cache.analysis]` in tools/ci/disk_budget.toml. Each image keeps its own: a persisted entry is valid only for the binary that
 /// wrote it (its stamp names the analyzer's sources, not the front end that builds the model). Answers persist there too
 /// (`analysis_db`).
@@ -374,13 +374,13 @@ static STORES_HOSTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 /// The first hosted request makes the daemon the stores' host (they then persist in [`stores_dir`]).
 fn host_stores() {
-    STORES_HOSTED.get_or_init(|| dq_analyze::incr::set_persist_dir(stores_dir().map(Path::to_path_buf)));
+    STORES_HOSTED.get_or_init(|| analyze_core::incr::set_persist_dir(stores_dir().map(Path::to_path_buf)));
 }
 
 /// The stores' usage for `SharedStore::report` (none before the first hosted request).
 pub(super) fn report_line() -> Option<String> {
     STORES_HOSTED.get()?;
-    let (entries, bytes) = dq_analyze::incr::usage();
+    let (entries, bytes) = analyze_core::incr::usage();
     Some(format!("; analysis_results: entries={entries} ({bytes} B)"))
 }
 
@@ -405,14 +405,14 @@ fn start_shedder() {
                 if freed > 0 {
                     super::emit_stderr(format_args!("dmbd analyze: dropped the remembered models ({} MB)", freed >> 20));
                 }
-                if dq_analyze::cli::shed_stores() {
+                if analyze_core::cli::shed_stores() {
                     super::emit_stderr(format_args!("dmbd analyze: dropped the analysis stores from memory (their slots stay on disk)"));
                 }
             }
-            if !dq_analyze::cli::hosted_resident() {
+            if !analyze_core::cli::hosted_resident() {
                 continue;
             }
-            if (idle >= IDLE_SHED || short) && dq_analyze::cli::shed_hosted() {
+            if (idle >= IDLE_SHED || short) && analyze_core::cli::shed_hosted() {
                 super::emit_stderr(format_args!(
                     "dmbd analyze: dropped the read-ahead model ({})",
                     if short { "short of memory" } else { "idle" }

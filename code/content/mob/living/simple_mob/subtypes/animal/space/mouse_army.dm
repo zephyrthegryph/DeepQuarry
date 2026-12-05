@@ -204,29 +204,29 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/uncloak()
 	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)
-	if(!dq_get_cloaked(src))
+	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	dq_set_cloaked(src, FALSE)
+	set_cloaked(src, FALSE)
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/break_cloak()
 	uncloak()
 
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/is_cloaked()
-	return dq_get_cloaked(src)
+	return get_cloaked(src)
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/life_special(datum/seq_frame/life/F)
-	if(!dq_get_cloaked(src) && src.can_cloak())
+	if(!get_cloaked(src) && src.can_cloak())
 		src.start_cloaking()
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/apply_bonus_melee_damage(atom/A, damage_amount)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		return damage_amount + cloaked_bonus_damage
 	return ..()
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/apply_melee_effects(atom/A)
-	if(dq_get_cloaked(src))
+	if(get_cloaked(src))
 		if(isliving(A))
 			var/mob/living/L = A
 			L.status_at_least(STAT_WEAKENED, cloaked_weaken_amount)

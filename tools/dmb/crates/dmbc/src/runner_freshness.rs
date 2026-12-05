@@ -164,7 +164,7 @@ pub(super) fn snapshot_captured<P: SnapshotProvider>(
 }
 
 /// The merged capture, issued once per set of recorded inputs: each issue clones
-/// and merges every recorded file and folder (about 0.4 s on DeepQuarry), and a
+/// and merges every recorded file and folder (about 0.4 s on FluffStation), and a
 /// request needs it at early admission, at the patch gate and at publication.
 #[derive(Default)]
 pub(super) struct SnapshotMemo {

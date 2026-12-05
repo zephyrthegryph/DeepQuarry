@@ -96,7 +96,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// Leaves a member. Only leave_registries() and registry_leave() call this.
 /datum/registry/proc/remove(datum/member)
-	if(dq_batch_defer_registry_leave(src, member))
+	if(batch_defer_registry_leave(src, member))
 		return // qdel_batch() removes every doomed member in one pass
 	store_ready()
 	if(!member_is(store_key(), member))
@@ -196,7 +196,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// Leaves every declared registry, conditional ones included.
 /// /atom/on_dematerialize() calls this; the destroy transaction calls it for
-/// every other datum (dq_lifecycle_leave_registries()), so a deleted member
+/// every other datum (lifecycle_leave_registries()), so a deleted member
 /// is never left behind and nothing removes itself by hand.
 /// One leave path (relations proposal D12): the membership store knows every registry this datum is in (its "registry:<id>" keys), so it leaves
 /// those, through each registry (which unfiles its keyed lists and defers to a batched destroy), instead of walking every registry its type
@@ -245,7 +245,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// Destroy transaction, phase 2 for datums that aren't atoms (atoms leave on
 /// dematerialize): drop `D` from every registry its type declares.
-/proc/dq_lifecycle_leave_registries(datum/D)
+/proc/lifecycle_leave_registries(datum/D)
 	if(isatom(D))
 		return
 	var/list/registries = registries_by_type_early?[D.type]

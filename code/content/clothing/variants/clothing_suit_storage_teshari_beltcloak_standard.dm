@@ -1,6 +1,6 @@
 // Auto-generated. 25 variants of /obj/item/clothing/suit/storage/teshari/beltcloak/standard.
 
-GLOBAL_LIST_INIT(dq_variants_suit_storage_teshari_beltcloak_standard, list(
+GLOBAL_LIST_INIT(variants_suit_storage_teshari_beltcloak_standard, list(
 	"black_orange" = list("name" = "black belted cloak (orange)", "icon_state" = "tesh_beltcloak_bo"),
 	"black_grey" = list("name" = "black belted cloak", "icon_state" = "tesh_beltcloak_bg"),
 	"black_midgrey" = list("name" = "black belted cloak (medium grey)", "icon_state" = "tesh_beltcloak_bmg"),
@@ -33,4 +33,4 @@ CAPABILITIES(/obj/item/clothing/suit/storage/teshari/beltcloak/standard)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/suit/storage/teshari/beltcloak/standard/proc/variant_table()
-	return GLOB.dq_variants_suit_storage_teshari_beltcloak_standard
+	return GLOB.variants_suit_storage_teshari_beltcloak_standard

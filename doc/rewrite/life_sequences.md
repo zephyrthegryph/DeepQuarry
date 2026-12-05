@@ -193,7 +193,7 @@ handler with more to do schedules it with `after()`.
 - **One behaviour change:** the reactive pipelines shared `/datum/om/frame/life`, whose `begin()` advances the stasis
   clock, so every HUD, sight or canmove frame advanced it as well; the reactions take no frame, so only Life frames do.
 - Tests: `life_seq/derive_and_present`, `life_seq/hud_gate_has_client`, `life_seq/hud_at_most_coalesces`,
-  `life_seq/npc_vision_follows_inputs` (`dq_life_seq_tests.dm`).
+  `life_seq/npc_vision_follows_inputs` (`life_seq_tests.dm`).
 
 S3 decision points:
 

@@ -92,8 +92,8 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 	var/conductance = heat_path_conductance(properties[THERMAL_CONDUCTANCE])
 	// Inside a bind scope (heat_bind_batch.dm) the handle is a pre-reserved body, usable at
 	// once; its configuration goes to Rust with the rest of the scope's in one call.
-	if(GLOB.dq_heat_bind_depth)
-		set_heat_body(dq_heat_body_reserve_for(src, capacity, temperature, coupling[1], coupling[2], conductance, keep))
+	if(GLOB.heat_bind_depth)
+		set_heat_body(heat_body_reserve_for(src, capacity, temperature, coupling[1], coupling[2], conductance, keep))
 		if(!isnull(heat_body))
 			return TRUE
 	set_heat_body(vg_heat_body_create(capacity, temperature, coupling[1], coupling[2], conductance, keep))
@@ -109,8 +109,8 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 	for(var/datum/sense_sub/heat/sub as anything in heat_subs?.Copy())
 		sub.rearm()
 	// Rules watching this object's temperature subscribe to the new body.
-	if(dq_rules_for_type(type))
-		dq_rules_heat_body_created(src)
+	if(rules_for_type(type))
+		rules_heat_body_created(src)
 
 /// list(HEAT_TARGET_*, target) this atom's body couples to: its turf's air (or
 /// the turf's solid when it has none), or its container's body, or else the
@@ -153,8 +153,8 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 /atom/proc/drop_heat_body()
 	if(isnull(heat_body))
 		return
-	dq_heat_bind_forget(src)
-	dq_heat_body_drop(src, heat_body)
+	heat_bind_forget(src)
+	heat_body_drop(src, heat_body)
 	set_heat_body(null)
 
 /// This atom starts at `temperature` K: the product of a real transformation (gibs, ash, a melt) inheriting its source's temperature. The

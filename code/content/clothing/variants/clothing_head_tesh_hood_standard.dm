@@ -1,6 +1,6 @@
 // Auto-generated. 25 variants of /obj/item/clothing/head/tesh_hood/standard.
 
-GLOBAL_LIST_INIT(dq_variants_head_tesh_hood_standard, list(
+GLOBAL_LIST_INIT(variants_head_tesh_hood_standard, list(
 	"black_orange" = list("name" = "black and orange cloak hood", "icon_state" = "tesh_hood_bo"),
 	"black_grey" = list("name" = "black and grey cloak hood", "icon_state" = "tesh_hood_bg"),
 	"black_midgrey" = list("name" = "black and medium grey cloak hood", "icon_state" = "tesh_hood_bmg"),
@@ -33,4 +33,4 @@ CAPABILITIES(/obj/item/clothing/head/tesh_hood/standard)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/head/tesh_hood/standard/proc/own_variant_table()
-	return GLOB.dq_variants_head_tesh_hood_standard
+	return GLOB.variants_head_tesh_hood_standard

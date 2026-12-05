@@ -10,7 +10,7 @@
   ],
   "inputs": [
     {
-      "path": "deepquarry.dmb",
+      "path": "fluffstation.dmb",
       "input_md5": "5c0c64459ddc6e809c948f3c74d45419",
       "input_bytes": 64190128,
       "stats": {

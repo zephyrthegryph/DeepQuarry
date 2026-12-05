@@ -29,7 +29,7 @@ class RuntimeContractHelperTests(unittest.TestCase):
 
     def test_current_asset_proof_rejects_copy_or_original_mutation(self):
         retirement = helper.load("current_asset_retirement", HERE.parent / "power_retirement_runtime/run.py")
-        with tempfile.TemporaryDirectory(dir="E:/dq-cache") as directory:
+        with tempfile.TemporaryDirectory(dir="E:/fluff-cache") as directory:
             root = Path(directory)
             original, first, second = root / "original", root / "native", root / "byond"
             for folder in (original, first, second):
@@ -52,7 +52,7 @@ class RuntimeContractHelperTests(unittest.TestCase):
 
     def test_extra_asset_transport_rejects_source_mutation_during_copy(self):
         retirement = helper.load("asset_contract_retirement", HERE.parent / "power_retirement_runtime/run.py")
-        with tempfile.TemporaryDirectory(dir="E:/dq-cache") as directory:
+        with tempfile.TemporaryDirectory(dir="E:/fluff-cache") as directory:
             root = Path(directory)
             source, destination = root / "source", root / "destination"
             source.mkdir()
@@ -76,7 +76,7 @@ class RuntimeContractHelperTests(unittest.TestCase):
             self.assertNotEqual(sha(source / "probe.dmm"), hashes["probe.dmm"])
 
     def test_runtime_archive_mutation_preserves_authenticated_acquisition(self):
-        with tempfile.TemporaryDirectory(dir="E:/dq-cache") as directory:
+        with tempfile.TemporaryDirectory(dir="E:/fluff-cache") as directory:
             root = Path(directory)
             acquired = {}
             hashes = {}
@@ -96,13 +96,13 @@ class RuntimeContractHelperTests(unittest.TestCase):
                 helper.runtime_copies(acquired, hashes, root / "runtime", lambda file: None, sha)
 
     def test_matching_compiler_outputs_are_insufficient_without_expected_values(self):
-        with tempfile.TemporaryDirectory(dir="E:/dq-cache") as directory:
+        with tempfile.TemporaryDirectory(dir="E:/fluff-cache") as directory:
             log = Path(directory) / "probe.log"
             expected = helper.expected_markers([3, 18, 15, 9, 11, 21, 22, 0, 14])
             log.write_text("\n".join(expected) + "\n", encoding="utf-8")
             self.assertTrue(helper.observations(log, expected)["matches_expected"])
             wrong = expected.copy()
-            wrong[0] = "DQ_CONTRACT inherited 99"
+            wrong[0] = "PROBE_CONTRACT inherited 99"
             log.write_text("\n".join(wrong) + "\n", encoding="utf-8")
             first = helper.observations(log, expected)
             second = helper.observations(log, expected)

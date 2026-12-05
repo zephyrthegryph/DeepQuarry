@@ -131,13 +131,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 		return
 	status_flags |= LEAPING
 	flying = TRUE
-	dq_set_hovering(src, TRUE)
+	set_hovering(src, TRUE)
 	act_message(src, A, null, MSG_OTHERS(span_warning("%U% lunges at %T%!")))
 	throw_at(A, 7, 2)
 	if(status_flags & LEAPING)
 		status_flags &= ~LEAPING
 	flying = FALSE
-	dq_set_hovering(src, FALSE)
+	set_hovering(src, FALSE)
 
 	var/mob/living/target = null
 	if(Adjacent(A))

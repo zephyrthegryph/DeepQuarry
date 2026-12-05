@@ -1,6 +1,6 @@
 /// Real player input starts the legacy insertion route; its existing timer must credit only successfully consumed originals.
 /datum/unit_test/round2_robot_fabricator_consumption
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 	var/remove_pending_stack = FALSE
 
 /datum/unit_test/round2_robot_fabricator_consumption/stale
@@ -11,7 +11,7 @@
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/robotic_fabricator/machine = allocate(/obj/machinery/robotic_fabricator, T)
 	var/obj/item/stack/material/steel/original = allocate(/obj/item/stack/material/steel, T, 2)
-	dq_machine_clear(machine)
+	machine_clear(machine)
 	TEST_ASSERT_EQUAL(machine.metal_amount, 0, "actual fabricator starts with no stock")
 	TEST_ASSERT_EQUAL(original.get_amount(), 2, "actual steel stack initializes exactly two sheets")
 	TEST_ASSERT_EQUAL(original.get_material_name(), MAT_STEEL, "actual insertion ingredient is steel")

@@ -6,7 +6,7 @@
 /// Prevent the master controller from starting automatically
 #define NO_INIT_PARAMETER "no-init"
 /// This world's 0-based position in a sharded dm-test run (`dm-test --shards=N`).
-/// See dq_test_shard_init() in code/tests/unit_tests/unit_test.dm.
+/// See test_shard_init() in code/tests/unit_tests/unit_test.dm.
 #define TEST_SHARD_INDEX_PARAMETER "shard-index"
 /// The shard count for a sharded dm-test run. See TEST_SHARD_INDEX_PARAMETER.
 #define TEST_SHARD_COUNT_PARAMETER "shard-count"
@@ -22,7 +22,7 @@
 #define TEST_SELECT_FILE_PARAMETER "test-select"
 
 /// Set by `dm-test --profile-tests`: profile each unit test and write its proc
-/// profile under the log directory. See dq_test_write_profile().
+/// profile under the log directory. See test_write_profile().
 #define TEST_PROFILE_PARAMETER "test-profile"
 /// Which unit-test tier to run: "normal" (default), "all" or "exhaustive".
 /// See TEST_TIER_* in code/tests/unit_tests/_unit_tests.dm.
@@ -159,7 +159,7 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 	// Boot timing before any log could be written: global initialization, then the compiled map (and the static entries, when one of its atoms set them up early).
 	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map); static entries built in [isnull(SSstatic_entries?.build_seconds) ? "(not yet)" : "[SSstatic_entries.build_seconds]s"].")
 #ifdef UNIT_TESTS
-	// `-params boot_profile=1` (DQ_WORLD_PARAMS): the harness stamps launch_tod (deciseconds since midnight UTC) when it spawns DreamDaemon, so this line is the
+	// `-params boot_profile=1` (WORLD_PARAMS): the harness stamps launch_tod (deciseconds since midnight UTC) when it spawns DreamDaemon, so this line is the
 	// time the .dmb/.rsc load, global initialisation and the compiled map took before any DM code could log.
 	var/boot_launch_tod = text2num(world.params?["launch_tod"] || "0")
 	if(boot_launch_tod)
@@ -174,8 +174,8 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 	// instead of misrouting arguments later.
 #ifdef UNIT_TESTS
 	// A mixture that exists before the Rust world is rebuilt below, like a
-	// compiled-in map atom's; dq_preboot_gas_mixture_keeps_its_moles checks it.
-	GLOB.dq_preboot_gas_probe = dq_make_preboot_gas_probe()
+	// compiled-in map atom's; preboot_gas_mixture_keeps_its_moles checks it.
+	GLOB.preboot_gas_probe = make_preboot_gas_probe()
 #endif
 	var/verdigris_abi = vg_verdigris_init(VERDIGRIS_ABI)
 	if(verdigris_abi != VERDIGRIS_ABI)

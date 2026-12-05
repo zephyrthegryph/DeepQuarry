@@ -117,7 +117,7 @@ CAPABILITIES(/datum/turf_placement)
 			if(PLACE_TURFS_INIT)
 				return init_chunk(sync)
 	catch(var/exception/e)
-		dq_report_caught(e, "place_turfs ([label], phase [phase])")
+		report_caught_exception(e, "place_turfs ([label], phase [phase])")
 		return abort()
 	return JOB_DONE
 

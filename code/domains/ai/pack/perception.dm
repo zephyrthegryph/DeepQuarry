@@ -140,7 +140,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 			if(rep == last_rep)
 				continue // a pack is mostly one class: it is asked once
 			last_rep = rep
-			if(rep.disposition_to(L) <= DQ_DISPOSITION_HOSTILE)
+			if(rep.disposition_to(L) <= DISPOSITION_HOSTILE)
 				needs_los = TRUE
 				break
 		var/datum/ai_brain/spotter = in_range[1]
@@ -196,7 +196,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 			if(L == me)
 				continue
 			var/disposition = disps[i]
-			if(disposition <= DQ_DISPOSITION_HOSTILE)
+			if(disposition <= DISPOSITION_HOSTILE)
 				var/list/S = seen_info[i]
 				if(!S || !S[SIGHT_SEEN])
 					continue
@@ -209,7 +209,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 						pending_alert = min(pending_alert, remaining)
 						continue
 				hostiles += L
-			else if(disposition >= DQ_DISPOSITION_FRIENDLY)
+			else if(disposition >= DISPOSITION_FRIENDLY)
 				friendlies += L
 			else
 				neutrals += L

@@ -101,7 +101,7 @@ CAPABILITIES(/datum/simulation_condition)
 
 /datum/simulation_condition_compiler/New(datum/property_registry/registry)
 	..()
-	rel_set(src, nameof(registry_static), registry ? registry : dq_property_registry())
+	rel_set(src, nameof(registry_static), registry ? registry : property_registry())
 
 /datum/simulation_condition_compiler/proc/error(text)
 	LAZYADD(errors, text)

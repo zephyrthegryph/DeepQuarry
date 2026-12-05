@@ -11,7 +11,7 @@ use crate::run::{self, Engine, Options};
 /// engine now, so every annotation's usage is visible to it).
 const NATIVE_UNUSED_DEFAULT: bool = true;
 
-const HELP: &str = "analyze: DeepQuarry's lint/analysis engine
+const HELP: &str = "analyze: FluffStation's lint/analysis engine
 
 USAGE
   analyze check [--lint NAME...] [--changed-only] [--no-cache] [--rehash] [--raw] [--ci] [--root DIR]
@@ -90,13 +90,13 @@ fn find_root(explicit: Option<PathBuf>) -> PathBuf {
     if let Some(r) = explicit {
         return r;
     }
-    let mut dir = dq_hostio::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut dir = hostio::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     loop {
-        if dir.join("deepquarry.dme").exists() {
+        if dir.join("fluffstation.dme").exists() {
             return dir;
         }
         if !dir.pop() {
-            return dq_hostio::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            return hostio::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         }
     }
 }
@@ -106,7 +106,7 @@ fn find_root(explicit: Option<PathBuf>) -> PathBuf {
 /// the cold audit passes. When the cold run finds none, the warm caches are wrong: say so, delete this worktree's cache files (the next
 /// run rebuilds them) and return no problems. When it finds problems they are real. Not repeated inside the cold child.
 fn recheck_unused_cold(root: &Path, problems: Vec<String>) -> Vec<String> {
-    if dq_hostio::var_os("DQ_ANALYZE_UNUSED_RECHECK").is_some() {
+    if hostio::var_os("ANALYZE_UNUSED_RECHECK").is_some() {
         return problems;
     }
     let Some(cache) = crate::incr::dir() else { return problems };
@@ -121,10 +121,10 @@ fn recheck_unused_cold(root: &Path, problems: Vec<String>) -> Vec<String> {
     }
     let out = self_command(&exe)
         .args(&args)
-        .env("DQ_ANALYZE_CACHE", &scratch)
-        .env("DQ_ANALYZE_SHARED_CACHE", "off")
-        .env("DQ_GEN_STORE", "off")
-        .env("DQ_ANALYZE_UNUSED_RECHECK", "1")
+        .env("ANALYZE_CACHE", &scratch)
+        .env("ANALYZE_SHARED_CACHE", "off")
+        .env("GEN_STORE", "off")
+        .env("ANALYZE_UNUSED_RECHECK", "1")
         .output();
     let _ = std::fs::remove_dir_all(&scratch);
     let Ok(out) = out else { return problems };
@@ -189,7 +189,7 @@ static LAUNCH_PREFIX: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::ne
 
 /// A command that runs analyze again in this executable (the warm worker, the cold unused-ALLOW recheck).
 pub fn self_command(exe: &Path) -> std::process::Command {
-    let mut cmd = dq_hostio::command(exe);
+    let mut cmd = hostio::command(exe);
     cmd.args(LAUNCH_PREFIX.get().map(|v| v.as_slice()).unwrap_or(&[]));
     cmd
 }
@@ -235,7 +235,7 @@ pub fn root_in(argv: &[String], cwd: &Path) -> PathBuf {
     }
     let mut dir = cwd.to_path_buf();
     loop {
-        if dir.join("deepquarry.dme").exists() {
+        if dir.join("fluffstation.dme").exists() {
             return dir;
         }
         if !dir.pop() {
@@ -248,9 +248,9 @@ pub fn root_in(argv: &[String], cwd: &Path) -> PathBuf {
 /// directory, its output to `sink`. Returns the exit code the same command returns standalone.
 ///
 /// Requests run one at a time. Each runs on threads of its own (a fresh thread and its own worker pool, so no thread-local state
-/// carries over), inside a `dq_hostio` scope; afterwards the run state is reset (`crate::host`), so the next request starts as a
+/// carries over), inside a `hostio` scope; afterwards the run state is reset (`crate::host`), so the next request starts as a
 /// fresh process would.
-pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, String>, cwd: PathBuf, sink: std::sync::Arc<dq_hostio::Sink>) -> Hosted {
+pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, String>, cwd: PathBuf, sink: std::sync::Arc<hostio::Sink>) -> Hosted {
     let asked = Instant::now();
     WAITING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let _one = HOSTED.lock().unwrap_or_else(|e| e.into_inner());
@@ -260,9 +260,9 @@ pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, Stri
     take_pending_reset();
     *HOST_WAIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((queued, t.elapsed()));
     let tail_scope = (env.clone(), cwd.clone());
-    let scope = dq_hostio::Scope { env, cwd, sink };
+    let scope = hostio::Scope { env, cwd, sink };
     let worker = std::thread::Builder::new().name("analyze-request".into()).stack_size(64 << 20).spawn(move || {
-        dq_hostio::with_scope(scope, || {
+        hostio::with_scope(scope, || {
             // What was read ahead belongs to one root: a request for another starts from nothing.
             let root = find_root(parse(argv.clone()).root);
             let mut held = HOSTED_ROOT.lock().unwrap_or_else(|e| e.into_inner());
@@ -290,7 +290,7 @@ pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, Stri
                     70
                 }
             };
-            Hosted { code, report: crate::report::take(), env_reads: dq_hostio::env_reads(), spawned_child: dq_hostio::spawned_child() }
+            Hosted { code, report: crate::report::take(), env_reads: hostio::env_reads(), spawned_child: hostio::spawned_child() }
         })
     });
     let done = match worker {
@@ -326,7 +326,7 @@ impl Hosted {
 
 /// Whether the answer to `argv` is a function of the files under its root and the variables it reads, so a host may give the same
 /// answer again while none of them changed: a `check` that prints no timings, compares nothing with git and keeps its caches.
-/// `DQ_ALLOW_USAGE` makes the check append to a file outside the report, so a run with it set always runs. (`gen` and `baseline`
+/// `ALLOW_USAGE` makes the check append to a file outside the report, so a run with it set always runs. (`gen` and `baseline`
 /// write files.) A `dreamchecker` run reads the `.dme` it is given and the files it includes, and its config (`SpacemanDMM.toml`
 /// beside the `.dme`, or `-c`): remembered when every one of them is under the root (no `-c`, an `-e` that stays inside it). Its
 /// argv is asked whole: `--json` is its own flag there, not the report view's (`report::View::split` is for `check`).
@@ -338,7 +338,7 @@ pub fn rememberable(argv: &[String], env: &std::collections::HashMap<String, Str
     }
     a.cmd == "check"
         && !["--changed-only", "--timing", "--no-cache", "--rehash"].iter().any(|f| has(f))
-        && dq_hostio::lookup(env, "DQ_ALLOW_USAGE").is_none_or(|v| v.is_empty())
+        && hostio::lookup(env, "ALLOW_USAGE").is_none_or(|v| v.is_empty())
 }
 
 /// See [`rememberable`]: no `-c`, and an `-e` that is relative without `..` (it is read against the request's working directory,
@@ -380,8 +380,8 @@ fn take_pending_reset() {
     if let Some((env, cwd)) = PENDING_TAIL.lock().unwrap_or_else(|e| e.into_inner()).take() {
         let t0 = Instant::now();
         // The request's own scope again (its cache directory and variables), output to the host's stderr: the client has its answer.
-        let scope = dq_hostio::Scope { env, cwd, sink: std::sync::Arc::new(|_, b: &[u8]| eprint_host(b)) };
-        dq_hostio::with_scope(scope, finish_run);
+        let scope = hostio::Scope { env, cwd, sink: std::sync::Arc::new(|_, b: &[u8]| eprint_host(b)) };
+        hostio::with_scope(scope, finish_run);
         eprint_host(format!("analyze: end-of-run work after the reply took {:.1?}\n", t0.elapsed()).as_bytes());
     }
     let mut p = PENDING_RESET.lock().unwrap_or_else(|e| e.into_inner());
@@ -428,9 +428,9 @@ pub fn prewarm_hosted(argv: &[String], env: std::collections::HashMap<String, St
         return;
     }
     let argv = argv.to_vec();
-    let scope = dq_hostio::Scope { env, cwd, sink: std::sync::Arc::new(|_, _| {}) };
+    let scope = hostio::Scope { env, cwd, sink: std::sync::Arc::new(|_, _| {}) };
     let done = std::thread::Builder::new().name("analyze-prewarm".into()).stack_size(64 << 20).spawn(move || {
-        dq_hostio::with_scope(scope, || {
+        hostio::with_scope(scope, || {
             let root = find_root(parse(argv).root);
             let pool = rayon::ThreadPoolBuilder::new().thread_name(|i| format!("analyze-prewarm-{i}")).stack_size(16 << 20).build();
             let Ok(pool) = pool else { return None };
@@ -485,11 +485,11 @@ fn run_all(argv: Vec<String>) -> u8 {
 /// One run of `argv` up to its answer (the end-of-run work is [`finish_run`]).
 fn run_answer(argv: Vec<String>) -> u8 {
     let code = real_main(argv);
-    if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
+    if hostio::var_os("ANALYZE_TRACE").is_some() {
         eprintln!("analyze: {}", crate::incr::stats());
     }
     crate::util::cpu_account_report();
-    if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
+    if hostio::var_os("ANALYZE_TRACE").is_some() {
         eprintln!("analyze: {} stored proc bodies decoded", dreammaker::objtree::decoded_count());
         for (k, n) in dreammaker::objtree::decode_probes() {
             eprintln!("BODY {} {}", n, k);
@@ -505,7 +505,7 @@ fn run_answer(argv: Vec<String>) -> u8 {
 /// worktrees (src/shared.rs), and the model and walk stores finish writing. Standalone it runs before the process exits; hosted, after
 /// the reply ([`take_pending_reset`]).
 fn finish_run() {
-    let trace = dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some();
+    let trace = hostio::var_os("ANALYZE_TRACE").is_some();
     let t0 = Instant::now();
     crate::incr::flush();
     let t1 = t0.elapsed();
@@ -539,7 +539,7 @@ static RUN_ARGV: crate::host::RunCell<Vec<String>> = crate::host::RunCell::new()
 
 fn real_main(argv: Vec<String>) -> ExitCode {
     let _ = RUN_ARGV.set(argv.clone());
-    if dq_hostio::var_os("DQ_BODY_PROBE").is_some() {
+    if hostio::var_os("BODY_PROBE").is_some() {
         dreammaker::objtree::PROBE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     crate::tree::start_watchdog();
@@ -611,7 +611,7 @@ fn real_main(argv: Vec<String>) -> ExitCode {
             }
             let t_run = Instant::now();
             let outcomes = engine.run_all();
-            if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
+            if hostio::var("ANALYZE_TRACE").is_ok() {
                 eprintln!("analyze: startup {:.0?}, selftests {:.0?}, lints {:.0?}, files loaded {}", t_self.duration_since(t0), t_run.duration_since(t_self), t_run.elapsed(), engine.tree.fresh_count());
             }
             for o in &outcomes {
@@ -622,9 +622,9 @@ fn real_main(argv: Vec<String>) -> ExitCode {
             }
             write_allow_usage(&engine, &outcomes);
             // The unused-ALLOW check needs every lint's usage: a full run only. While legacy Python
-            // lints remain, check_ratchets.sh keeps doing it (they record into DQ_ALLOW_USAGE).
+            // lints remain, check_ratchets.sh keeps doing it (they record into ALLOW_USAGE).
             let full_run = engine.opts.lints.iter().all(|n| n.starts_with('-'));
-            if args.cmd == "check" && full_run && (has("--unused") || NATIVE_UNUSED_DEFAULT) && !has("--no-unused") && dq_hostio::var("DQ_ALLOW_USAGE").is_err() {
+            if args.cmd == "check" && full_run && (has("--unused") || NATIVE_UNUSED_DEFAULT) && !has("--no-unused") && hostio::var("ALLOW_USAGE").is_err() {
                 use crate::lints::allow_annotations;
                 let used: Vec<crate::lint::AllowUse> = outcomes.iter().flat_map(|o| o.allow_used.iter().cloned()).collect();
                 let mut problems = allow_annotations::unused(&engine.tree, &used, &[], &|_| String::new());
@@ -683,7 +683,7 @@ fn real_main(argv: Vec<String>) -> ExitCode {
             };
             // The reads the read lints judge come from the generated files, so a baseline rewrite judges the tree the check will:
             // generate first, as `check_ratchets.sh` does (a no-op when nothing changed).
-            if dq_hostio::var("DQ_BASELINE_NO_GEN").is_err() {
+            if hostio::var("BASELINE_NO_GEN").is_err() {
                 let rc = crate::sem::cli::gen(&[], &root);
                 if format!("{rc:?}") != format!("{:?}", ExitCode::SUCCESS) {
                     eprintln!("analyze baseline: `analyze gen` failed; fix it first (the baseline must be written from the generated tree)");
@@ -821,14 +821,14 @@ fn timing_table(engine: &Engine, outcomes: &[run::Outcome], total: std::time::Du
     s
 }
 
-/// With `DQ_ALLOW_USAGE=<file>` set (check_ratchets.sh), appends one `lint<TAB>file digest<TAB>line`
+/// With `ALLOW_USAGE=<file>` set (check_ratchets.sh), appends one `lint<TAB>file digest<TAB>line`
 /// row per ALLOW annotation that kept a site: the format `allow_annotations.py --unused` reads, so
 /// annotations used by engine lints count as used. The digest is sha1 of the file text without
 /// trailing newlines (what the Python's `digest_of` computes).
 fn write_allow_usage(engine: &Engine, outcomes: &[run::Outcome]) {
     use sha1::{Digest, Sha1};
     use std::io::Write;
-    let Ok(path) = dq_hostio::var("DQ_ALLOW_USAGE") else { return };
+    let Ok(path) = hostio::var("ALLOW_USAGE") else { return };
     if path.is_empty() {
         return;
     }

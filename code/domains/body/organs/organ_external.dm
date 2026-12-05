@@ -464,7 +464,7 @@ CAPABILITIES(/obj/item/organ/external)
 
 /// Born inside `M`: onto the limb our parent_organ names, or into the root.
 /obj/item/organ/external/place_in_body(mob/living/M)
-	var/datum/ledger/L = dq_ledger(M) // syncs: a mob with no part tree adopts us here
+	var/datum/ledger/L = ledger_probe(M) // syncs: a mob with no part tree adopts us here
 	if(!L?.def_by_id(SLOT_ID_PART_ROOT))
 		return !!L
 	if(!parent_organ)
@@ -816,7 +816,7 @@ This function completely restores a damaged organ to perfect condition.
 	// Injury-driven afflictions (compartment syndrome, burn shock, fractures…).
 	// See code/content/medical/cascades.dm.
 	if(owner)
-		dq_check_damage_cascades(type, damage)
+		check_damage_cascades(type, damage)
 
 	//Burn damage can cause fluid loss due to blistering and cook-off
 	if(owner && (damage > 5 || damage + get_burn() >= 15) && type == BURN && !synthetic && !(data.get_species_flags() & NO_BLOOD))
@@ -1499,7 +1499,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 
 	// What the subtree wears has nothing to hang on once it goes. Before the
 	// move: the detach hook runs inside it and must not move anything.
-	var/list/subtree = dq_part_subtree(src)
+	var/list/subtree = part_subtree(src)
 	if(istype(victim))
 		for(var/obj/item/organ/external/E in subtree)
 			E.drop_worn(victim)

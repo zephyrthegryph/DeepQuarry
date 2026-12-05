@@ -36,13 +36,13 @@
 SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 
 /obj/effect/decal/cleanable/blood/reveal_blood()
-	if(!dq_get_fluorescent(src))
-		dq_set_fluorescent(src, 1)
+	if(!get_fluorescent(src))
+		set_fluorescent(src, 1)
 		set_basecolor(COLOR_LUMINOL)
 
 /obj/effect/decal/cleanable/blood/wash(clean_types)
 	. = ..()
-	dq_set_fluorescent(src, 0)
+	set_fluorescent(src, 0)
 	if(invisibility != INVISIBILITY_MAXIMUM)
 		set_invisibility(INVISIBILITY_MAXIMUM)
 		set_amount(0)
@@ -94,7 +94,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 		return
 	if(!istype(perp))
 		return
-	if(perp.flying || dq_get_hovering(perp) || STATE_GET(perp, mob_misc, is_floating)) //if the perp isn't on the ground, they shouldn't be affected by the stuff on the floor.
+	if(perp.flying || get_hovering(perp) || STATE_GET(perp, mob_misc, is_floating)) //if the perp isn't on the ground, they shouldn't be affected by the stuff on the floor.
 		return
 	if(amount < 1)
 		return
@@ -107,7 +107,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 	if(perp.get_equipped_item(SLOT_ID_SHOES) && !perp?.buckled_to())//Adding blood to shoes
 		var/obj/item/clothing/shoes/S = perp.get_equipped_item(SLOT_ID_SHOES)
 		if(istype(S))
-			dq_set_blood_color(S, basecolor)
+			set_blood_color(S, basecolor)
 			S.track_blood = max(amount,S.track_blood)
 			transfer_blooddna_to(S)
 

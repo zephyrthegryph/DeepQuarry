@@ -3,7 +3,7 @@
 /// Property and rule validation fail the
 /// unit tests on any of them. Returns TRUE when everything validated.
 /proc/validate_property_registry()
-	var/datum/property_registry/registry = dq_property_registry()
+	var/datum/property_registry/registry = property_registry()
 	var/list/errors = registry.errors.Copy()
 	for(var/error in errors)
 		log_world("Property registry: [error]")

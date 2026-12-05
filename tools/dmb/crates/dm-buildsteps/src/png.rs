@@ -13,7 +13,7 @@
 //!   and nothing after it. A torn write (a page of zeros) or an all-zero file fails it.
 
 /// Names the encoder and its settings. Stored in `<output>/.icons-record.json`; a different value regenerates every output.
-pub const GENERATOR: &str = "dq-icons-native/1 miniz_oxide-0.9 level-6 segment-1MiB minsum-filter single-idat";
+pub const GENERATOR: &str = "icons-native/1 miniz_oxide-0.9 level-6 segment-1MiB minsum-filter single-idat";
 pub const LEVEL: u8 = 6;
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];

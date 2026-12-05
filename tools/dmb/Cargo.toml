@@ -25,8 +25,8 @@ debug = "line-tables-only"
 codegen-units = 16
 
 # Compiler development: `cargo build --profile dev-fast -p dmbc --manifest-path tools/dmb/Cargo.toml` (tools/dmb/target/dev-fast/dmbc.exe,
-# run it with DQ_DMBC_BIN; README.md "Build profiles" has the build-tool knob and the numbers). Release optimisation (opt-level 3) but no LTO, 256 codegen units and incremental, so a one-line edit to
-# dmbc or dq-analyze recompiles the changed units only: measured 2026-11-28 (8 jobs, exclusive) a dmbc edit rebuilt in 11.5 s against
+# run it with DMBC_BIN; README.md "Build profiles" has the build-tool knob and the numbers). Release optimisation (opt-level 3) but no LTO, 256 codegen units and incremental, so a one-line edit to
+# dmbc or analyze-core recompiles the changed units only: measured 2026-11-28 (8 jobs, exclusive) a dmbc edit rebuilt in 11.5 s against
 # 5 min 7 s for release (96 s front end + 208 s thin-LTO codegen and link); the binary costs about 30% more CPU per compile.
 # Never published: the shared compiler is always `release`.
 [profile.dev-fast]
@@ -41,6 +41,6 @@ codegen-units = 16
 incremental = false
 
 # The analyzer is a path dependency outside this workspace, which `package."*"` would otherwise cover.
-[profile.dev-fast.package.dq-analyze]
+[profile.dev-fast.package.analyze-core]
 codegen-units = 256
 incremental = true

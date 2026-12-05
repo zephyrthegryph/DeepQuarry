@@ -24,4 +24,4 @@
 			M.status_at_least(STAT_MUTED, 20)
 			M.status_adjust(STAT_JITTERY, 4)
 		// Temperature-gated (see cryoxadone): mends directly.
-		dq_cryo_mend(M, 30 * removed * chem_effective)
+		cryo_mend(M, 30 * removed * chem_effective)

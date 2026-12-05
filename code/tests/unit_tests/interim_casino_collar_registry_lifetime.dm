@@ -1,5 +1,5 @@
-/datum/unit_test/dq_eg2/interim_casino_collar_registry_lifetime
-/datum/unit_test/dq_eg2/interim_casino_collar_registry_lifetime/run_gate()
+/datum/unit_test/eg2/interim_casino_collar_registry_lifetime
+/datum/unit_test/eg2/interim_casino_collar_registry_lifetime/run_gate()
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/machinery/casinosentientprize_handler/registry = allocate(/obj/machinery/casinosentientprize_handler, T)
 	var/obj/item/clothing/accessory/collar/casinosentientprize/first = allocate(/obj/item/clothing/accessory/collar/casinosentientprize, T)

@@ -259,7 +259,7 @@ impl Converter<'_> {
                                     Converter { locate: &mut shifted, parse_error: None, text: "" }.expr(&e)
                                 }
                                 _ => {
-                                    if std::env::var_os("DQ_BRIDGE_TRACE_LITERALS").is_some() {
+                                    if std::env::var_os("BRIDGE_TRACE_LITERALS").is_some() {
                                         eprintln!("interpolation part not converted: {source:?} {:?}", parsed.diagnostics);
                                     }
                                     unconverted("interpolation")

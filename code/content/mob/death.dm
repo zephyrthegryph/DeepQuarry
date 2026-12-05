@@ -5,14 +5,14 @@
 #define DISINTEGRATE_DELAY (1.5 SECONDS)
 /mob/proc/disintegrate(anim, remains, do_gibs, anim_file = 'icons/mob/mob.dmi')
 	// Everything deleted on the way is destroyed as one batch (batch.dm).
-	dq_destroy_collect_begin()
+	destroy_collect_begin()
 	// The remains and gibs are this body turned into something else: they start at its temperature (deleting the body drops its heat, heat.dm).
 	var/body_k = body_temperature()
 	if(stat != DEAD)
 		death(1)
 	// A death that ended the body at once (replace_death: a cockroach) leaves nothing to animate; the open scope must still close.
 	if(QDELETED(src))
-		dq_destroy_collect_end()
+		destroy_collect_end()
 		return
 	set_transforming(1)
 	set_canmove(0)
@@ -35,7 +35,7 @@
 
 	if(!QDELETED(src))
 		ghostize()
-	dq_destroy_collect_end()
+	destroy_collect_end()
 
 	animation.expire(DISINTEGRATE_DELAY)
 	// The body and whatever is still inside it go as one batched destroy.

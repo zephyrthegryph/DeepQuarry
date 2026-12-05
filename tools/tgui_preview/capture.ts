@@ -7,7 +7,7 @@
  * generates every spritesheet and writes data/tgui_fixtures/census.json), then:
  *  - writes tgui/packages/tgui/interfaces/__fixtures__/captured/<Window>.json, one per window, with volatile values made stable
  *    (refs renumbered per window, the dummy's random name, clock readings zeroed) so a recapture only diffs where the data changed;
- *  - copies the generated spritesheets (CSS + PNG) into E:/dq-cache/tgui-preview/sprites with their URLs pointed at the copies, and
+ *  - copies the generated spritesheets (CSS + PNG) into E:/fluff-cache/tgui-preview/sprites with their URLs pointed at the copies, and
  *    writes sprites/index.json (asset name -> URL, the CSS list) for the preview page.
  * --skip-bench reuses the last census output.
  */
@@ -24,7 +24,7 @@ import {
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
-const CACHE = process.env.DQ_TGUI_PREVIEW_CACHE ?? 'E:/dq-cache/tgui-preview';
+const CACHE = process.env.TGUI_PREVIEW_CACHE ?? 'E:/fluff-cache/tgui-preview';
 const fixturesDir = path.join(
   root,
   'tgui/packages/tgui/interfaces/__fixtures__/captured',
@@ -121,7 +121,7 @@ const sheetDir = path.resolve(
 );
 // Its own cache table (tools/ci/disk_budget.toml [cache.tgui-sprites]), so evicting old render runs never takes the sprites.
 const spritesOut =
-  process.env.DQ_TGUI_SPRITES ?? 'E:/dq-cache/tgui-sprites/current';
+  process.env.TGUI_SPRITES ?? 'E:/fluff-cache/tgui-sprites/current';
 rmSync(spritesOut, { recursive: true, force: true });
 mkdirSync(spritesOut, { recursive: true });
 const byHash = new Map<string, string>();

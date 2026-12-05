@@ -99,7 +99,7 @@ TYPE_TABLE(/datum/affliction/acute_radiation, affliction_stages, list( \
 //
 // The oxygen debt made visible: the physiology (body/physiology.dm) sets
 // its severity from the debt. At severity 50 (consciousness_at_max) the
-// patient passes out; past DQ_HYPOXIA_BRAIN_DAMAGE the brain starts dying.
+// patient passes out; past HYPOXIA_BRAIN_DAMAGE the brain starts dying.
 // Distinct from acute respiratory_failure (a lung-failure condition): this is
 // the systemic consequence of any shortfall in oxygen delivery, whether the
 // airway, the lungs, the air, the blood, the heart or a poison is to blame.

@@ -5,7 +5,7 @@
 // derived from the build graph) plus the platform and profile, and a checkout whose inputs differ from HEAD bypasses the cache.
 //
 // Layout: <cache>/<key>/release/{dmbc[.exe], dmbd[.exe], manifest.json}
-// Env: DQ_DMBC_CACHE=<dir> overrides the location; DQ_DMBC_CACHE=off disables it.
+// Env: DMBC_CACHE=<dir> overrides the location; DMBC_CACHE=off disables it.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -46,31 +46,31 @@ function sameCompilerInputs(root: string, a: string, b: string): boolean {
 }
 
 export function dmbcCacheDir(): string | null {
-  const env = process.env.DQ_DMBC_CACHE;
+  const env = process.env.DMBC_CACHE;
   if (env === 'off' || env === '0') return null;
   if (env) return path.resolve(env);
-  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/dq-cache/dmbc';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmbc');
+  if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/fluff-cache/dmbc';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmbc');
 }
 
 /**
  * The one compiler binary every checkout and worktree on the machine runs, so they all share one compiler identity and
- * therefore one resident daemon: `<bin>/{dmbc,dmbd}[.exe]`, default E:/dq-cache/dmb-bin. It is a published copy, never a
- * cargo output dir: other agents point CARGO_TARGET_DIR at E:/dq-cache/dmb-target and rewrite its dmbc.exe while a compile
- * is using it (the merge gates saw ENOENT on it mid-compile). `DQ_DMBC_BIN_DIR` relocates it; `DQ_DMBC_BIN` names an
+ * therefore one resident daemon: `<bin>/{dmbc,dmbd}[.exe]`, default E:/fluff-cache/dmb-bin. It is a published copy, never a
+ * cargo output dir: other agents point CARGO_TARGET_DIR at E:/fluff-cache/dmb-target and rewrite its dmbc.exe while a compile
+ * is using it (the merge gates saw ENOENT on it mid-compile). `DMBC_BIN_DIR` relocates it; `DMBC_BIN` names an
  * explicit dmbc executable instead (see `dmbcBinOverride`).
  */
 export function sharedDmbcBinDir(): string {
-  if (process.env.DQ_DMBC_BIN_DIR) return path.resolve(process.env.DQ_DMBC_BIN_DIR).split(path.sep).join('/');
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-bin';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-bin').split(path.sep).join('/');
+  if (process.env.DMBC_BIN_DIR) return path.resolve(process.env.DMBC_BIN_DIR).split(path.sep).join('/');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-bin';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-bin').split(path.sep).join('/');
 }
 
 /** Private cargo target the shared binary is built in on a cache miss (path-dependent, so shared by name not by content). */
 export function sharedDmbcBuildTarget(): string {
-  if (process.env.DQ_DMBC_BUILD_DIR) return path.resolve(process.env.DQ_DMBC_BUILD_DIR).split(path.sep).join('/');
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/dmb-build';
-  return path.join(os.homedir(), '.cache', 'dq', 'dmb-build').split(path.sep).join('/');
+  if (process.env.DMBC_BUILD_DIR) return path.resolve(process.env.DMBC_BUILD_DIR).split(path.sep).join('/');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-build';
+  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-build').split(path.sep).join('/');
 }
 
 const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -113,11 +113,11 @@ export function pinnedDmbcVersion(binDir: string = sharedDmbcBinDir()): string |
 export function unpinDmbcVersion(_binDir: string = sharedDmbcBinDir()): void {}
 
 /** Private build directory of a checkout that develops the compiler (never shared, never published). */
-export function devCompilerDir(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): string {
-  // DQ_DMBC_DEV_DIR: the cargo target of the private build (a lane's own tools/dmb/target, where its incremental state lives).
-  if (process.env.DQ_DMBC_DEV_DIR) return path.resolve(process.env.DQ_DMBC_DEV_DIR).split(path.sep).join('/');
+export function devCompilerDir(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): string {
+  // DMBC_DEV_DIR: the cargo target of the private build (a lane's own tools/dmb/target, where its incremental state lives).
+  if (process.env.DMBC_DEV_DIR) return path.resolve(process.env.DMBC_DEV_DIR).split(path.sep).join('/');
   const normal = path.resolve(root).split(path.sep).join('/').toLowerCase();
-  const base = process.platform === 'win32' && fs.existsSync('E:/dq-cache') ? 'E:/dq-cache' : path.join(os.homedir(), '.cache', 'dq');
+  const base = process.platform === 'win32' && fs.existsSync('E:/fluff-cache') ? 'E:/fluff-cache' : path.join(os.homedir(), '.cache', 'fluff');
   return `${base.split(path.sep).join('/')}/dmb-dev/${createHash('sha256').update(normal).digest('hex').slice(0, 16)}`;
 }
 
@@ -125,7 +125,7 @@ const dirtyMemo = new Map<string, boolean>();
 const keyMemo = new Map<string, CacheKey>();
 /** dmbcCacheKey, computed once per process and checkout (three git calls, 0.2-0.3 s on a loaded machine). The build's start asked it
  * twice (here and in build.ts's cache check) for the same sources; a build never changes its own HEAD or compiler sources. */
-export function dmbcCacheKeyOnce(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): CacheKey {
+export function dmbcCacheKeyOnce(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): CacheKey {
   const id = path.resolve(root).toLowerCase();
   let key = keyMemo.get(id);
   if (!key) {
@@ -135,7 +135,7 @@ export function dmbcCacheKeyOnce(root: string = process.env.DQ_BUILD_ROOT ?? pro
   return key;
 }
 /** True when the checkout's compiler sources differ from HEAD (compiler development). Decided once per process. */
-export function compilerSourcesDirty(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): boolean {
+export function compilerSourcesDirty(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): boolean {
   if (!dirtyMemo.has(root)) {
     const key = dmbcCacheKeyOnce(root);
     dirtyMemo.set(root, 'bypass' in key && key.bypass.startsWith('uncommitted'));
@@ -144,14 +144,14 @@ export function compilerSourcesDirty(root: string = process.env.DQ_BUILD_ROOT ??
 }
 
 /**
- * The cargo profile of a checkout's private compiler build (tools/dmb/README.md "Build profiles"). `DQ_DMBC_PROFILE=dev-fast`: release
+ * The cargo profile of a checkout's private compiler build (tools/dmb/README.md "Build profiles"). `DMBC_PROFILE=dev-fast`: release
  * optimisation without LTO, 256 codegen units and incremental, so a one-line edit rebuilds in a fraction of the release time. Only a
  * private build (uncommitted compiler sources) takes it; the published compiler every other checkout runs is always `release`.
  */
 export const DMBC_PROFILES = ['release', 'dev-fast'] as const;
 export type DmbcProfile = (typeof DMBC_PROFILES)[number];
 export function privateDmbcProfile(): DmbcProfile {
-  const want = process.env.DQ_DMBC_PROFILE || 'release';
+  const want = process.env.DMBC_PROFILE || 'release';
   return (DMBC_PROFILES as readonly string[]).includes(want) ? (want as DmbcProfile) : 'release';
 }
 
@@ -173,9 +173,9 @@ export function sharedDmbcPointer(): string {
   return `${sharedDmbcBinDir()}/current`;
 }
 
-/** DQ_DMBC_BIN: run this dmbc instead of the shared binary (it is never rebuilt or restored over). */
+/** DMBC_BIN: run this dmbc instead of the shared binary (it is never rebuilt or restored over). */
 export function dmbcBinOverride(): string | undefined {
-  return process.env.DQ_DMBC_BIN ? path.resolve(process.env.DQ_DMBC_BIN) : undefined;
+  return process.env.DMBC_BIN ? path.resolve(process.env.DMBC_BIN) : undefined;
 }
 
 function git(root: string, args: string[]): string | null {
@@ -235,9 +235,9 @@ function writePointer(file: string, text: string): void {
   renameWithRetry(tmpPointer, file);
 }
 
-/** The ref `current` must stay on: master as the shared remote has it. `DQ_DMBC_MASTER_REF` overrides it (tests). */
+/** The ref `current` must stay on: master as the shared remote has it. `DMBC_MASTER_REF` overrides it (tests). */
 export function dmbcMasterRef(): string {
-  return process.env.DQ_DMBC_MASTER_REF || 'origin/master';
+  return process.env.DMBC_MASTER_REF || 'origin/master';
 }
 
 function revParse(root: string, ref: string): string | null {

@@ -380,7 +380,7 @@ pub(crate) fn accidental_assignments(source: &str) -> Vec<usize> {
 }
 
 /// One body's findings: (code, name, offset in the body's text).
-/// None for a body with no findings (most bodies): the memo then holds 24 bytes for it, about 3 MB for DeepQuarry.
+/// None for a body with no findings (most bodies): the memo then holds 24 bytes for it, about 3 MB for FluffStation.
 type BodyFindings = Option<std::sync::Arc<Vec<(WarningCode, Option<String>, usize)>>>;
 /// The last capture's findings by body text hash, with the declaration identity they were found under (one process-wide
 /// set: the latest capture replaces it, so it holds at most one program's bodies).
@@ -402,7 +402,7 @@ pub(crate) fn capture(
     bodies.sort_by_key(|body| (body.source.encounter_ordinal, body.expanded_span.start));
     // A body's findings are a function of its text and the declarations (`shared_field`, `known_type`), offsets relative to
     // the body: the last capture's findings are reused for every body whose text is unchanged under the same declarations,
-    // so a hot edit scans only the bodies it changed (the whole scan was about 0.15 s on DeepQuarry).
+    // so a hot edit scans only the bodies it changed (the whole scan was about 0.15 s on FluffStation).
     let declarations = tree.declaration_identity();
     let previous = {
         let mut held = LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner());

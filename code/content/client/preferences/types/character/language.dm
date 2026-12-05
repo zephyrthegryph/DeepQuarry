@@ -1,4 +1,4 @@
-// DQ-migrated: language scalar prefs.
+// migrated: language scalar prefs.
 // alternate_languages/language_custom_keys remain
 // as monolithic lists for now (composite data — separate refactor).
 

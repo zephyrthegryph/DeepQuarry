@@ -14,11 +14,11 @@
 	var/atom/source = event.source_
 	if(applied <= 0 || QDELETED(holder))
 		return
-	holder.dq_notify_damage(applied, kind, dq_resolve_attacker(source))
+	holder.notify_mob_damage(applied, kind, resolve_attacker(source))
 
 /// Works out who is responsible for an injury source: a projectile's firer,
 /// the mob wielding a weapon, or the mob itself.
-/proc/dq_resolve_attacker(atom/source)
+/proc/resolve_attacker(atom/source)
 	if(!istype(source))
 		return null
 	if(istype(source, /obj/item/projectile))

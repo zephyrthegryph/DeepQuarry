@@ -74,7 +74,7 @@ CAPABILITIES(/datum/admin_report)
 	return OP_OK
 
 /// Show a report with a list of preformatted lines.
-/proc/dq_admin_report_lines(mob/user, title, list/lines, intro_html = "", datum/host = null)
+/proc/admin_report_lines(mob/user, title, list/lines, intro_html = "", datum/host = null)
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -83,7 +83,7 @@ CAPABILITIES(/datum/admin_report)
 	R.tgui_interact(user)
 
 /// Show a report with a typed table.
-/proc/dq_admin_report_table(mob/user, title, list/columns, list/rows, intro_html = "", datum/host = null)
+/proc/admin_report_table(mob/user, title, list/columns, list/rows, intro_html = "", datum/host = null)
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -94,7 +94,7 @@ CAPABILITIES(/datum/admin_report)
 
 /// Show a report with a pre-formatted HTML body. The host receives any
 /// byond:// link clicks inside the body via forwardTopic.
-/proc/dq_admin_report_html(mob/user, title, body_html, datum/host = null)
+/proc/admin_report_html(mob/user, title, body_html, datum/host = null)
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -103,24 +103,24 @@ CAPABILITIES(/datum/admin_report)
 
 // StockChart — typed line/bar chart panel for stock share-value displays.
 
-/datum/dq_stock_chart_panel
+/datum/stock_chart_panel
 	var/stock_name
 	var/list/points
 
-/datum/dq_stock_chart_panel/New(name, list/series)
+/datum/stock_chart_panel/New(name, list/series)
 	..()
 	stock_name = name
 	points = series ? series.Copy() : list()
 
-CAPABILITIES(/datum/dq_stock_chart_panel)
+CAPABILITIES(/datum/stock_chart_panel)
 	interface("StockChart", state = nameof(GLOB.tgui_default_state))
 	ui_shape(stock_name = any, points = bool())
 
-/datum/dq_stock_chart_panel/ui_title(mob/user)
+/datum/stock_chart_panel/ui_title(mob/user)
 	return "Share Value: [stock_name]"
 
-/// /datum/dq_stock_chart_panel's window data.
-/datum/dq_stock_chart_panel/ui_data(datum/act/eval/A)
+/// /datum/stock_chart_panel's window data.
+/datum/stock_chart_panel/ui_data(datum/act/eval/A)
 	return list(
 		"stock_name" = stock_name,
 		"points" = points || list(),
@@ -131,7 +131,7 @@ CAPABILITIES(/datum/dq_stock_chart_panel)
 	// to the React side which renders an SVG chart.
 	if(!user?.client)
 		return
-	var/datum/dq_stock_chart_panel/panel = new(name, values)
+	var/datum/stock_chart_panel/panel = new(name, values)
 	panel.tgui_interact(user)
 
 /// The forward_host this refers to (a relation view: null once that is deleted).

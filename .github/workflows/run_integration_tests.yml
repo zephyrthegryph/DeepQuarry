@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 60
     env:
       # The native compiler builds inside the workspace so the cache below holds it.
-      DQ_DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
+      DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
 
     steps:
       - uses: actions/checkout@v6.0.2

@@ -13,7 +13,7 @@ Twenty generic systems replace twenty hand-rolled patterns. Each one has:
 - a declaration (a macro next to the type, evaluated once per type into the `lifecycle_decls`
   table or a `TYPE_TABLE`, never per instance);
 - a runtime in `code/datums/sys/<system>.dm`, defines in `code/__defines/sys_<system>.dm`;
-- a focused test `code/modules/unit_tests/dq_sys_<system>_tests.dm`;
+- a focused test `code/modules/unit_tests/sys_<system>_tests.dm`;
 - a lint module `tools/ci/sys_rules/<system>.py` run by `tools/ci/sys_lint.py` (fingerprint
   ratchet in `tools/ci/sys_baseline/<system>.txt`, shrink-only, target 0).
   `// ALLOW(sys_<rule>): <reason>` keeps a site.
@@ -87,7 +87,7 @@ OM_DERIVE_FIELD(/obj/machinery, operable, CHANGE_MACHINE_BROKEN|CHANGE_MACHINE_P
   locals and parameters, named arguments/list entries, and typed member chains (`a.b.c.on`,
   `GLOB.x.on`). Limit: a read `x.stat` (no bit operator) through an untyped receiver is not
   flagged, since it can't be told from a mob's `stat`.
-- Test: `code/modules/unit_tests/dq_sys_fields_tests.dm`.
+- Test: `code/modules/unit_tests/sys_fields_tests.dm`.
 
 ## 1. Appearance keyed on declared state
 
@@ -171,7 +171,7 @@ DECLARE_APPEARANCE(/obj/machinery/recharger, "panel_open", list("1" = list(APPEA
   (a watched setter in a provider). Init-time draws (`Initialize`/`New`) are not the pattern.
 - Mob icon caches: human body/hair/ears/wings/tail still blend `/icon` (skin-tone multiply, masks,
   crops: pixel-level); ID card sprite stacks moved to layered overlays.
-- Test: `code/modules/unit_tests/dq_sys_appearance_tests.dm`.
+- Test: `code/modules/unit_tests/sys_appearance_tests.dm`.
 
 ## 5. Periodic work declared by state
 
@@ -224,7 +224,7 @@ DECLARE_REPEAT(/obj/effect/beam, 2 SECONDS, PROC_REF(pulse), "active")          
   finite sequence, not a loop over state), `periodic_toggle` (a hand `om_task_periodic(src..)` /
   `om_task_periodic_stop(src)` / `MACHINE_WAKE(src)` / `MACHINE_SLEEP(src)` next to a var write or
   first in an `if(<fields>)`/`else` branch).
-- Test: `code/modules/unit_tests/dq_sys_periodic_tests.dm`.
+- Test: `code/modules/unit_tests/sys_periodic_tests.dm`.
 - **Derived fields declare inputs (rewrite/sys-periodic-2).** `OM_DERIVE_FIELD(T, F, list("a", "b",
   CHANGE_X))`: inputs are declared fields by name, or raw channels the framework raises for state that is
   not a field (an item's loc). F's channel is the union of the inputs' channels (`om_field_table()`), so
@@ -262,7 +262,7 @@ UI_ACT(/obj/machinery/recharger, "select", PROC_REF(ui_select), UI_ARG_CHOICE("i
 - Lint `sys_tgui_interact_boilerplate`, `sys_text2num_params` (in `tgui_act`/`Topic`).
 
 **As built (rewrite/sys-ui).** Defines `code/__defines/sys_ui.dm`, runtime `code/datums/sys/ui.dm`,
-test `code/modules/unit_tests/dq_sys_ui_tests.dm`, lint `tools/ci/sys_rules/ui.py`, TS generator
+test `code/modules/unit_tests/sys_ui_tests.dm`, lint `tools/ci/sys_rules/ui.py`, TS generator
 `tools/build/lib/ui_types.ts`.
 
 - **Rows live on marker types.** Every row macro defines a proc on `/datum/ui_declared<host path>`
@@ -316,7 +316,7 @@ test `code/modules/unit_tests/dq_sys_ui_tests.dm`, lint `tools/ci/sys_rules/ui.p
   from inside a handler (board games' `game_action`). Modals: `DECLARE_UI_MODAL(type)` adds the
   `modal_open` / `modal_answer` / `modal_close` rows and the host implements `ui_modal_opened()` /
   `ui_modal_answered()`; `tgui_modal_act()` is deleted. Preference editors keep their nested
-  `dq_editor_action` protocol: each editor's actions are `UI_ACT` rows with `UI_ACT_PREF_PROC`
+  `editor_action` protocol: each editor's actions are `UI_ACT` rows with `UI_ACT_PREF_PROC`
   handlers and `handle_action()` parses them the same way.
 - **Answers re-run typed.** `act_ask()` answers re-run the row through `ui_dispatch_typed()` with the
   handler's typed params plus the server-side answer (the same interactive and `ui_act_allowed()`
@@ -432,7 +432,7 @@ INTERACT_USE("Toggle", PROC_REF(toggle), REQ_FIELD("operable"), REQ_FIELD_NOT("l
   working branch, or a local that asks the player (`rerun_ask`, `tgui_*`, `input`), ends it. A
   condition that performs the action (drop, use, transfer, Move, do_after, ...) or is random
   (`prob`, clumsy fumble) is effect-time feedback, not a refusal.
-- Test: `code/modules/unit_tests/dq_sys_requirements_tests.dm`.
+- Test: `code/modules/unit_tests/sys_requirements_tests.dm`.
 
 ## 7. Per-type constant tables
 
@@ -657,7 +657,7 @@ EMP_DISABLE(/obj/machinery/camera, 90 SECONDS, "emped")        // sets field, ex
   round then delivers carries `DAMAGE_PACKET_PRE_REACTED` so they don't run twice; the laser pointer
   calls `camera_disrupt()` instead of a forced camera `emp_act`; the clonepod, flash, sleeper and
   multicaster no longer take an EMP twice (they called the parent twice).
-- Test: `code/modules/unit_tests/dq_sys_damage_reactions_tests.dm`.
+- Test: `code/modules/unit_tests/sys_damage_reactions_tests.dm`.
 
 ## 13. Emag as an interaction
 
@@ -705,8 +705,8 @@ DECLARE_EMAG(/obj/machinery/vending, PROC_REF(on_emagged), "You short out the pr
   feedback-argument lockers). `/atom/proc/emag_act` is deleted. No ALLOW.
 - Lint `tools/ci/sys_rules/emag.py` (`emag_act`, baseline empty, 0): any `emag_act`; a direct
   `on_emag(...)` call bypassing `emag_target()`; `used_uses` bookkeeping outside the card.
-- Test: `code/modules/unit_tests/dq_sys_emag_tests.dm`. The interaction snapshots (i7 bulk,
-  items, structures, `dq_interaction_snapshots`) now list `emag` / `emag_gated`.
+- Test: `code/modules/unit_tests/sys_emag_tests.dm`. The interaction snapshots (i7 bulk,
+  items, structures, `interaction_snapshots`) now list `emag` / `emag_gated`.
 
 ## 14. Keyed relation auto-link and rosters
 
@@ -933,7 +933,7 @@ writes a `verbs` list. `add_verb()`/`remove_verb()` (`code/_helpers/verbs.dm`) a
   - `new /x/proc/y(` and `new /x/verb/y(`.
 
   The rule sets `NO_ALLOW`, so an `ALLOW(sys_verb_write)` does not count. The baseline is empty
-  and the count is 0. Tests: `dq_sys_grants_tests.dm` (sources, list helpers, hides and mixed
+  and the count is 0. Tests: `sys_grants_tests.dm` (sources, list helpers, hides and mixed
   sources, declared verbs, named verbs, turf).
 
 ## 20. TOPIC_ACTION registry

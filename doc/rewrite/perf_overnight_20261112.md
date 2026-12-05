@@ -29,7 +29,7 @@ Worst tick: one Explosions slice at 416 % (one epoch not split). Idle: nothing a
    kind; interned entries mean most subtype tables hold the parent's very entry. Now one trait per distinct entry (atom_rules 5100 -> 977
    traits). Static entries init 11.6 -> 8.2 s, booted private memory 1501 -> 1436 MB (-65 MB), apply_args drops out of the profile.
    Same commit range: `look_layer_rows` on `/datum/capability` became `var/tmp` (a first-draw cache changed an interned capability's
-   signature and failed dq_interned_entry_signatures_unchanged).
+   signature and failed interned_entry_signatures_unchanged).
 
 Tried and dropped: naming interned children by a serial in entry signatures (shorter nested text). Measured no change (entry_signature
 4.24 s vs 4.03 s): a probe showed signatures average 200 characters (12 MB over 60 k), none over 20 k, so nesting is not the cost.
@@ -79,13 +79,13 @@ Fixes:
 
 4. **Type trait tables keyed by type table** (8e54e292a7): the build wrote one row per type for each of 25 kinds (about 220 k rows);
    it now writes one row per declaring table, and `type_trait_of()` reads the type's table first (one more list read per call, inlined).
-   Boot profile: type_trait_table_build 1.2 s self (round 2) -> 0.19 s self / 0.25 s total. `dq_type_trait_tables_equal_scan` compares
+   Boot profile: type_trait_table_build 1.2 s self (round 2) -> 0.19 s self / 0.25 s total. `type_trait_tables_equal_scan` compares
    the per-table build, read per type, with the scanning original.
 5. **Explosions hold adjacency recomputes** (9b93c42906): each changed crater turf recomputed its 4-8 neighbours at once, so most members
    recomputed several times per epoch. `adjacency_hold_begin()` (at start_resolve) queues them, deduplicated by slot, and
    `adjacency_hold_drain()` runs each once, tick-checked, after the deferred turf updates (`ADJACENCY_HOLD:` log line per drain). Supermatter:
    adjacency_recompute 14.4 k -> 4.9 k calls (0.51 -> 0.14 s), edges_changed 13.1 k -> 3.8 k, step_epoch 4.28 -> 3.78 s total, worst tick
-   129 % -> 93 % (one run each; the call counts are deterministic, the timings carry the usual noise). Test: `dq_lifeform_adjacency_hold`.
+   129 % -> 93 % (one run each; the call counts are deterministic, the timings carry the usual noise). Test: `lifeform_adjacency_hold`.
 
 Surveyed, not changed:
 
@@ -170,7 +170,7 @@ the reads lane), so no boot measurement was taken; the lane compiled with that o
 Same bench (`boot_profile,major_events --arg=events=supermatter --profile`), one before run and two after runs (boot_profile only); the machine
 was shared. Item 0 (9f42258efc): the vore panel's "Current Selected" cleared spont bellies through the state's own setter (it existed, the
 generated TRACKED_STATE one, so no runtime) and bypassed the lazy-state drop; it now uses STATE_SET, and `host().client?.prefs_vr` no longer
-runtimes for a clientless host (`dq_vore_spont_belly_select`).
+runtimes for a clientless host (`vore_spont_belly_select`).
 
 11. **No init baseline for ANY on_change hooks on plain vars** (5ff7ffa3c5). A census of live datums after boot (throwaway test, minitest)
    put /datum/entry 23 k, /datum/rx_state 18 k, /datum/centry 15 k, turf gas mixtures 8.8 k, type tables 7.7 k first. hooks_change_baseline
@@ -178,7 +178,7 @@ runtimes for a clientless host (`dq_vore_spont_belly_select`).
    var needs no baseline: its key is published only by the setter on a new value, and hook_change_eval() already runs an ANY hook with no last
    value. change_value at boot 79.4 k -> 14.3 k calls; hooks_change_baseline 1.26 s -> 0.82 / 0.84 s total (profiled). init_seconds 36.8 ->
    35.4 / 36.2 s and Atoms 23.4 -> 22.9 s are inside the noise. rx_state count is unchanged (other paths make it). `GLOB.change_baselines_skipped`
-   counts the skips; test `dq_change_baseline_skip`. Behaviour change: a var written A -> B -> A before one drain now runs its ANY hook once.
+   counts the skips; test `change_baseline_skip`. Behaviour change: a var written A -> B -> A before one drain now runs its ANY hook once.
 
 Surveyed, not changed:
 
@@ -217,7 +217,7 @@ shared at 65 % CPU; call counts are the reliable measure, timings carry the usua
    draws each live lattice once from the final layout. Log line `EXPLOSION_LATTICE:` per flush; counters in `performance_diagnostics()`.
    Before -> after: `after` 2236 -> 751 calls (0.29 -> 0.06 s), timer `on_deadline` 2168 -> 689 calls (0.82 -> 0.55 s), `ReplaceWithLattice`
    1.54 -> 1.17 s (955), `step_epoch` 5.93 -> 5.33 s, 797 of 1752 requests coalesced. Worst tick 223.6 % (before run, one slow outlier) -> 148.8 %
-   (earlier runs on the base: 93-108 %; the worst tick is noise-dominated). Test `dq_explosion_lattice_redraw_deferred`.
+   (earlier runs on the base: 93-108 %; the worst tick is noise-dominated). Test `explosion_lattice_redraw_deferred`.
 
 Tried, no win (not landed):
 
@@ -226,11 +226,11 @@ Tried, no win (not landed):
   the real work: the old turf's air mixture. Skipping `contents` when empty in `own_teardown()` left the call count at 11245 (was 11200) and
   `own_clear` at 0.55 s (0.59 s): self time is 0.03-0.04 s, so there is nothing to cut. Reverted.
 - **One destroy transaction per batch.** The destroyed datums that matter are the old turf (2346) and its air mixture (2265). Turfs are not movables
-  and the collecting scope (`dq_destroy_collect_*`) defers movables only; the batch's gains are the Rust unbinds, registry leaves and merged effects,
+  and the collecting scope (`destroy_collect_*`) defers movables only; the batch's gains are the Rust unbinds, registry leaves and merged effects,
   and a mixture has almost none (`lifecycle_unbind` of a mixture: 0.014 s over 2253). What is left per destroy is generic phase overhead spread thin
   (`engine_forget` 0.21 s, `rx_teardown` 0.22 s, `own_teardown` 0.35 s, `pool_release` 0.24 s over 4795 destroys; each piece 0.04 s or less
   self), and each of those keeps behaviour that tests pin. No batch form would remove it.
-- Pre-existing failure seen on the base tree: `dq_lifecycle_diag_aborted_plain_teardown` fails ("the record is marked torn down"): the aborted
+- Pre-existing failure seen on the base tree: `lifecycle_diag_aborted_plain_teardown` fails ("the record is marked torn down"): the aborted
   path runs `own_teardown()` first, which disposes the scheduler record before `entity_teardown_rest()` can mark it torn down.
 
 ## Round 9 (client lighting, perf/client-lighting-fixes, base 834a6b7a59)

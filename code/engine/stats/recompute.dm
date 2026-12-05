@@ -1196,7 +1196,7 @@ GLOBAL_VAR_INIT(stat_drain_faults, 0)
 					stat_settle_def(E, def)
 			catch(var/exception/fault)
 				GLOB.stat_drain_faults++
-				dq_report_caught(fault, "STATS: marked drain on lane [lane]: recompute of [E.type] [def ? def.name : "contributes_to"] threw (drain fault [GLOB.stat_drain_faults]); the rest of the batch runs")
+				report_caught_exception(fault, "STATS: marked drain on lane [lane]: recompute of [E.type] [def ? def.name : "contributes_to"] threw (drain fault [GLOB.stat_drain_faults]); the rest of the batch runs")
 			km_ledger_leave(eval_ledger)
 			KM_SLOW_INNER(eval_started, "stat [E.type] [def ? def.name : "contributes_to"]")
 			.++

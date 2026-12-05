@@ -89,7 +89,7 @@ pub(crate) fn capture(
 
 /// DreamMaker does not warn when the owner already declared some procedure
 /// (`/owner/proc/other()`, not a verb or an override) before the first
-/// override. Pinned against DreamMaker 516.1687 on DeepQuarry and probes.
+/// override. Pinned against DreamMaker 516.1687 on FluffStation and probes.
 fn owner_declared_proc_before(
     frontend: &ColdFrontend,
     first_override: usize,

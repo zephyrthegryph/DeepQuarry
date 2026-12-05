@@ -48,7 +48,7 @@ CAPABILITIES(/transformation/gas/water_vapor)
 				consumed = MOLES_GAS_VISIBLE
 			// /tg/'s /datum/component/wet_floor + TURF_WET_PERMAFROST
 			// flagged this reaction as VOLATILE so its overlay refresh could be
-			// skipped on permafrosted turfs. CHOMP has no wet_floor component
+			// skipped on permafrosted turfs. FLUFF has no wet_floor component
 			// (its wetness lives directly on /turf/simulated.wet). The flag was
 			// a perf optimisation, not a behavioural requirement, so the missing
 			// branch only costs a redundant overlay tick. Branch removed.
@@ -627,8 +627,8 @@ CAPABILITIES(/transformation/gas/halon_o2removal)
 
 	// Resin foam effects.
 	var/turf/open/location = holder
-	// /tg/'s foam type is /obj/effect/particle_effect/fluid/foam; CHOMP
-	// has /obj/effect/effect/foam. Use CHOMP's path so the locate() resolves.
+	// /tg/'s foam type is /obj/effect/particle_effect/fluid/foam; FLUFF
+	// has /obj/effect/effect/foam. Use FLUFF's path so the locate() resolves.
 	var/obj/effect/effect/foam/foam = locate_within(location, /obj/effect/effect/foam)
 	var/obj/structure/foamedmetal/resin = locate_within(location, /obj/structure/foamedmetal)
 	if(heat_efficiency > HALON_COMBUSTION_MINIMUM_RESIN_MOLES && isopenturf(location) && !foam && !resin) // Don't resin if there is aleady resin or we are not in an open turf.

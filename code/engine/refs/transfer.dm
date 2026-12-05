@@ -29,7 +29,7 @@
 	if(place == holder) // already in: moves only between the holder's own slots (a mob's hand to its body)
 		if(isnull(slot) || into == FALSE)
 			return FALSE
-		var/datum/ledger/L = dq_ledger_peek(holder)
+		var/datum/ledger/L = ledger_peek(holder)
 		var/list/placed = L?.entries[slot_known(thing)]
 		return placed && placed[LEDGER_E_SLOT] != slot
 	// CONTAINED means the holder's own contents: the value always moves in, through own_transfer() /
@@ -60,8 +60,8 @@
 		. = place.release_refusal(thing, user)
 		if(.)
 			return .
-	if(dq_slot_defs_for(holder))
-		return dq_ledger_refusal(thing, holder, slot, user, check_removal = FALSE, units = units)
+	if(slot_defs_for(holder))
+		return ledger_refusal(thing, holder, slot, user, check_removal = FALSE, units = units)
 	return null
 
 /// The transfer half of _own_set / _own_add / _own_put: TRUE when `value` may be adopted (it is in the
@@ -87,17 +87,17 @@
 	if(place)
 		place.release_to(thing, dest, slot, user, force ? LEDGER_MOVE_FORCED : 0)
 	else
-		dq_ledger_force_move(thing, dest, force ? LEDGER_MOVE_FORCED : 0, slot)
+		ledger_force_move(thing, dest, force ? LEDGER_MOVE_FORCED : 0, slot)
 	if(thing.loc != dest)
 		// The checks passed, so a release that didn't land is a bug in a release_to() override.
 		stack_trace("own transfer: [thing.type] from [place ? place.type : "nullspace"] didn't reach [dest.type].[var_name]")
 		transfer_outputs().refusal(user, "\The [thing] won't go into \the [dest].")
 		return FALSE
 	if(slot)
-		var/datum/ledger/L = dq_ledger(dest)
+		var/datum/ledger/L = ledger_probe(dest)
 		var/list/placed = L?.entries[slot_known(thing)]
 		if(placed && placed[LEDGER_E_SLOT] != slot)
-			dq_ledger_commit(thing, dest, slot)
+			ledger_commit(thing, dest, slot)
 	return TRUE
 
 /// Another holder's owned var naming `thing` lets it go: it is the new holder's now.
@@ -120,13 +120,13 @@
 /// Why `thing` can't leave this atom now (for `user`), or null. Default: the ledger slot's removal
 /// rules (a thing in no slot can always leave). Must not sleep or change anything.
 /atom/proc/release_refusal(atom/movable/thing, mob/user)
-	return dq_ledger_removal_refusal(thing, user)
+	return ledger_removal_refusal(thing, user)
 
 /// Lets `thing` go into `destination` (its slot `slot`), already checked. Default: the ledger
 /// commit (slot bookkeeping, slot events, on_unslotted()); a plain move for a place without slots.
 /// Must not sleep: nothing may change between the checks and the commit.
 /atom/proc/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0)
-	return dq_ledger_force_move(thing, destination, flags, slot)
+	return ledger_force_move(thing, destination, flags, slot)
 
 GLOBAL_DATUM(transfer_outputs, /datum/transfer_outputs)
 /datum/transfer_outputs

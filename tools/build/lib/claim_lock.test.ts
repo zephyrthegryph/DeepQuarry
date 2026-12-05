@@ -7,7 +7,7 @@ import { claimDir, reapDir, releaseDirIfMine, tryDirLock } from './claim_lock';
 
 let tmp = '';
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-claim-'));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'claim-'));
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 

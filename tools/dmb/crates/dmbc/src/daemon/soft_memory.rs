@@ -74,7 +74,7 @@ pub(super) fn admission_may_shed(available: u64, need: u64, reserve: u64, privat
 /// Ceiling above which the compact symbolic core, generation and link bindings
 /// may be evicted. Below it pressure sheds only transient buffers, so the next
 /// edit stays resident. DMB_DAEMON_HARD_PRIVATE_BYTES overrides; the default is
-/// 1.5x the soft limit (measured: the full resident memo for DeepQuarry is about 6 GB private, of which about 2.3 GB is the compactable symbolic/classification stores that give edit hits) and an explicit value below the soft limit is rejected.
+/// 1.5x the soft limit (measured: the full resident memo for FluffStation is about 6 GB private, of which about 2.3 GB is the compactable symbolic/classification stores that give edit hits) and an explicit value below the soft limit is rejected.
 pub(super) fn hard(soft: u64) -> io::Result<u64> {
     match std::env::var_os("DMB_DAEMON_HARD_PRIVATE_BYTES") {
         None => Ok(soft.saturating_add(soft / 2)),
@@ -100,7 +100,7 @@ fn parse(value: Option<&OsStr>) -> io::Result<u64> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Adaptive budget. A fixed 8 GB budget evicted retained sessions while gigabytes of RAM were free (one DeepQuarry session is
+// Adaptive budget. A fixed 8 GB budget evicted retained sessions while gigabytes of RAM were free (one FluffStation session is
 // about 10 GB private), and a fixed number says nothing about the player's machine. Unless the budget is set explicitly, the
 // limits follow what the machine has: pressure means "available physical memory is running out", not "this process is big".
 //   hard      available physical memory < reserve (default 12 GB, DMB_DAEMON_FREE_RESERVE_GB), or private >= ceiling

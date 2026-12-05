@@ -375,7 +375,7 @@
 	comm.visible_message(span_danger("[icon2html(src,viewers(src))] New video connection from [comm]."), chat_type = MESSAGE_TYPE_INFO)
 	update_active_camera_screen()
 	observe(video_source, /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
-	dq_add_recursive_move(video_source)
+	add_recursive_move(video_source)
 
 // Proc: end_video()
 // Parameters: reason - the text reason to print for why it ended

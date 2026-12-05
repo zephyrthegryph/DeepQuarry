@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/suit/storage/toggle/hoodie: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(dq_variants_hoodie, list(
+GLOBAL_LIST_INIT(variants_hoodie, list(
 	"black" = list("name" = "black hoodie", "desc" = "A warm, black sweatshirt.", "icon_state" = "black_hoodie", "item_state_slots" = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")),
 	"blue" = list("name" = "blue hoodie", "desc" = "A warm, blue sweatshirt.", "icon_state" = "blue_hoodie", "item_state_slots" = list(slot_r_hand_str = "suit_blue", slot_l_hand_str = "suit_blue")),
 	"cti" = list("name" = "CTI hoodie", "desc" = "A warm, black sweatshirt.  It bears the letters CTI on the back, a lettering to the prestigious university in Tau Ceti, Ceti Technical Institute.  There is a blue supernova embroidered on the front, the emblem of CTI.", "icon_state" = "cti_hoodie", "item_state_slots" = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")),
@@ -18,4 +18,4 @@ GLOBAL_LIST_INIT(dq_variants_hoodie, list(
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/suit/storage/toggle/hoodie/proc/variant_table()
-	return GLOB.dq_variants_hoodie
+	return GLOB.variants_hoodie

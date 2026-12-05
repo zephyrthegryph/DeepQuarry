@@ -1,0 +1,620 @@
+// FluffAdd — Body markings as layers. The list is the draw order (top of the list is drawn first,
+// so later layers paint over earlier ones): each layer has a thumbnail, the body parts it covers
+// as chips (click one to show/hide the marking there), its colour (palette first), a visibility
+// toggle, reorder buttons and per-part colours. The picker is searchable, previews the marking
+// on the body together with the character's current layers, and lists only the markings the
+// character's species can wear unless "all species" is ticked. The picker browses by category (each marking
+// declares one on the server; markingCategories.ts orders and heads them).
+//
+// On the Looks tab the editor can be scoped to a body region (`zones`): it then lists only the
+// layers and candidates that touch those body parts.
+
+import { useMemo, useState } from 'react';
+import { useBackend } from 'tgui/backend';
+import { Label } from 'tgui/components/Label';
+import { getIconFromRefMap } from 'tgui/events/handlers/assets';
+import { Box, Button, Input, Section } from 'tgui-core/components';
+import type {
+  PrefEditorBodyMarkings,
+  PrefEditorBodyMarkingsStatic,
+} from '../../../generated/_schemas';
+import { ColorField, slotOf } from '../colors';
+import { Switch } from '../controls';
+import {
+  ColorizedImage,
+  getImage,
+  type ImageLayer,
+  LayeredImage,
+} from '../helper_components';
+import type { EditorProps } from './index';
+import {
+  categoryCounts,
+  groupMarkings,
+  type MarkingEntry,
+  markingMatches,
+  ZONE_LABELS,
+} from './markingCategories';
+
+type MarkingsData = PrefEditorBodyMarkings;
+type MarkingState = MarkingsData['markings'][string];
+type ZoneState = Extract<MarkingState[string], { on: number }>;
+type MarkingStyleMeta =
+  PrefEditorBodyMarkingsStatic['available_styles'][string];
+
+const send = (
+  act: ReturnType<typeof useBackend>['act'],
+  action: string,
+  params: Record<string, unknown>,
+) => act('editor_action', { editor: 'body_markings', action, params });
+
+const zonesOf = (state: MarkingState) =>
+  Object.entries(state).filter(
+    (e): e is [string, ZoneState] =>
+      !!e[1] && typeof e[1] === 'object' && 'on' in e[1],
+  );
+
+/// Draws a human silhouette behind a marking sprite.
+const humanBackground = async (ctx: OffscreenCanvasRenderingContext2D) => {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-over';
+  const iconRef = getIconFromRefMap('icons/mob/human.dmi');
+  if (!iconRef) {
+    ctx.restore();
+    return;
+  }
+  try {
+    const background = await getImage(`${iconRef}?state=body_m_s&dir=2`);
+    ctx.drawImage(background, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  } catch {
+    // no silhouette available (e.g. the asset is not loaded): the sprite alone
+  }
+  ctx.restore();
+};
+
+/// body_parts should be a list of organ tags; an older server could send a zone -> state table.
+const normalizeStyles = (raw: Record<string, MarkingStyleMeta>) => {
+  const out: Record<string, MarkingStyleMeta> = {};
+  for (const [key, meta] of Object.entries(raw)) {
+    const parts: unknown = meta.body_parts;
+    out[key] = {
+      ...meta,
+      category: meta.category || 'Other',
+      body_parts: Array.isArray(parts)
+        ? parts
+        : Object.keys((parts as object) ?? {}).filter((k) => k !== 'color'),
+    };
+  }
+  return out;
+};
+
+export const BodyMarkingsEditor = ({
+  data: d,
+  staticData,
+  zones,
+  zoneLabel,
+}: EditorProps<'body_markings'> & { zones?: string[]; zoneLabel?: string }) => {
+  const { act } = useBackend();
+  const rawStyles = staticData?.available_styles;
+  const styles = useMemo(() => normalizeStyles(rawStyles ?? {}), [rawStyles]);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const touches = (key: string) =>
+    !zones || (styles[key]?.body_parts ?? []).some((z) => zones.includes(z));
+  const layers = Object.entries(d.markings ?? {});
+  const allLinks = d.links ?? {};
+  const shown = layers.filter(([key]) => touches(key));
+
+  return (
+    <Section title={zoneLabel ? `Markings: ${zoneLabel}` : 'Markings'}>
+      {shown.length === 0 && layers.length > 0 && zones && (
+        <Label italic mb={0.3}>
+          {`No markings on the ${zoneLabel?.toLowerCase() ?? 'region'}; ${layers.length} elsewhere.`}
+        </Label>
+      )}
+      <Box
+        mb={0.6}
+        style={{ display: 'flex', flexDirection: 'column', gap: '0.3em' }}
+      >
+        {shown.map(([key, state]) => (
+          <MarkingLayer
+            key={key}
+            markingKey={key}
+            state={state}
+            links={allLinks[key]}
+            meta={styles[key]}
+            index={layers.findIndex(([k]) => k === key)}
+            count={layers.length}
+            expanded={expanded === key}
+            onExpand={() => setExpanded(expanded === key ? null : key)}
+          />
+        ))}
+      </Box>
+      <MarkingPicker
+        styles={styles}
+        categories={staticData?.categories ?? []}
+        layers={layers}
+        incompatible={d.incompatible ?? []}
+        species={d.species ?? undefined}
+        body={(d.body ?? []) as ImageLayer[]}
+        hair={(d.hair ?? null) as ImageLayer | null}
+        zones={zones}
+        onAdd={(key) => send(act, 'add', { marking: key })}
+      />
+    </Section>
+  );
+};
+
+const MarkingLayer = ({
+  markingKey,
+  state,
+  links,
+  meta,
+  index,
+  count,
+  expanded,
+  onExpand,
+}: {
+  markingKey: string;
+  state: MarkingState;
+  /// Zone (or "color", the whole marking) -> the palette slot it links to.
+  links?: Record<string, string>;
+  meta?: MarkingStyleMeta;
+  index: number;
+  count: number;
+  expanded: boolean;
+  onExpand: () => void;
+}) => {
+  const { act } = useBackend();
+  const zones = zonesOf(state);
+  const anyOn = zones.some(([, z]) => !!z.on);
+  const color =
+    (typeof state.color === 'string' ? state.color : null) ??
+    zones[0]?.[1].color ??
+    '#ffffff';
+  return (
+    <Box
+      style={{
+        background: 'rgba(255,255,255,0.04)',
+        borderRadius: '0.3em',
+        padding: '0.3em',
+        opacity: anyOn ? 1 : 0.55,
+      }}
+    >
+      <Box
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5em',
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box style={{ flex: '0 0 auto' }}>
+          {meta?.icon && meta.icon_state ? (
+            <ColorizedImage
+              iconRef={meta.icon}
+              iconState={meta.icon_state}
+              color={color}
+              postRender={humanBackground}
+              size={48}
+            />
+          ) : (
+            <span
+              style={{
+                display: 'inline-block',
+                width: '2.5em',
+                height: '2.5em',
+                background: color,
+                borderRadius: '0.3em',
+              }}
+            />
+          )}
+        </Box>
+        <Box style={{ flex: '1 1 10em', minWidth: 0 }}>
+          <Box bold style={{ overflowWrap: 'anywhere' }}>
+            {meta?.name ?? markingKey}
+          </Box>
+          <Box
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '0.2em',
+              marginTop: '0.2em',
+            }}
+          >
+            {zones.map(([zone, z]) => (
+              <Button
+                key={zone}
+                compact
+                selected={!!z.on}
+                tooltip={`${z.on ? 'Hide' : 'Show'} on ${ZONE_LABELS[zone] ?? zone}`}
+                onClick={() =>
+                  send(act, 'toggle_zone', { marking: markingKey, zone })
+                }
+              >
+                {ZONE_LABELS[zone] ?? zone}
+              </Button>
+            ))}
+          </Box>
+        </Box>
+        <Box
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.3em',
+            flexWrap: 'wrap',
+          }}
+        >
+          <ColorField
+            color={color}
+            linked={slotOf(links?.color)}
+            onLink={(slot) =>
+              send(act, 'set_color_value', { marking: markingKey, color: slot })
+            }
+            onPick={(hex) =>
+              send(act, 'set_color_value', { marking: markingKey, color: hex })
+            }
+          />
+          <Switch
+            checked={anyOn}
+            label={anyOn ? 'Visible' : 'Hidden'}
+            onToggle={() =>
+              send(act, 'toggle_all', {
+                marking: markingKey,
+                on: anyOn ? 0 : 1,
+              })
+            }
+          />
+          <Button
+            icon="arrow-up"
+            disabled={index <= 0}
+            tooltip="Draw earlier (under the layers below)"
+            onClick={() => send(act, 'move_up', { marking: markingKey })}
+          />
+          <Button
+            icon="arrow-down"
+            disabled={index >= count - 1}
+            tooltip="Draw later (over the layers above)"
+            onClick={() => send(act, 'move_down', { marking: markingKey })}
+          />
+          <Button
+            icon="sliders"
+            selected={expanded}
+            tooltip="Colour per body part"
+            onClick={onExpand}
+          />
+          <Button.Confirm
+            icon="trash"
+            color="bad"
+            tooltip="Remove"
+            onClick={() => send(act, 'remove', { marking: markingKey })}
+          />
+        </Box>
+      </Box>
+      {expanded && (
+        <Box
+          mt={0.4}
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fill, minmax(min(100%, 9em), 1fr))',
+            gap: '0.3em',
+          }}
+        >
+          {zones.map(([zone, z]) => (
+            <Box
+              key={zone}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.3em' }}
+            >
+              <ColorField
+                color={z.color}
+                linked={slotOf(links?.[zone])}
+                label={ZONE_LABELS[zone] ?? zone}
+                onLink={(slot) =>
+                  send(act, 'set_color_value', {
+                    marking: markingKey,
+                    zone,
+                    color: slot,
+                  })
+                }
+                onPick={(hex) =>
+                  send(act, 'set_color_value', {
+                    marking: markingKey,
+                    zone,
+                    color: hex,
+                  })
+                }
+              />
+            </Box>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+};
+
+const PREVIEW_SIZE = 128;
+
+/// The abstract base types' name (DEVELOPER_WARNING_NAME): never a real marking.
+const DEVELOPER_NAME = 'you should not see this...';
+
+export const MarkingPicker = ({
+  styles,
+  categories,
+  layers,
+  incompatible,
+  species,
+  body,
+  hair,
+  zones,
+  onAdd,
+}: {
+  styles: Record<string, MarkingStyleMeta>;
+  /// The server's category order.
+  categories: string[];
+  layers: Array<[string, MarkingState]>;
+  incompatible: string[];
+  species?: string;
+  /// The character's own body and hair, drawn under and over the try-on.
+  body?: ImageLayer[];
+  hair?: ImageLayer | null;
+  zones?: string[];
+  onAdd: (key: string) => void;
+}) => {
+  const [search, setSearch] = useState('');
+  const [allSpecies, setAllSpecies] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const used = new Set(layers.map(([k]) => k));
+  const blocked = new Set(incompatible);
+  const lc = search.trim().toLowerCase();
+  const catalog = useMemo(
+    () =>
+      Object.entries(styles)
+        .filter(([, meta]) => meta.name !== DEVELOPER_NAME)
+        .map(([key, meta]): MarkingEntry & { meta: MarkingStyleMeta } => ({
+          key,
+          name: meta.name,
+          category: meta.category,
+          body_parts: meta.body_parts,
+          meta,
+        })),
+    [styles],
+  );
+  const candidates = catalog.filter(({ key, body_parts }) => {
+    if (used.has(key)) return false;
+    if (!allSpecies && blocked.has(key)) return false;
+    if (zones && !body_parts.some((z) => zones.includes(z))) return false;
+    return true;
+  });
+  const counts = categoryCounts(candidates, categories);
+  // The chosen category, or the first one that has anything (a region-scoped picker may not hold the last pick).
+  const current =
+    category && counts.some(([c]) => c === category)
+      ? category
+      : (counts[0]?.[0] ?? null);
+  const matchCount = lc
+    ? candidates.filter((c) => markingMatches(c, lc)).length
+    : 0;
+  // A search looks everywhere; otherwise one category, so a few dozen sprites mount instead of all of them.
+  const groups = groupMarkings(candidates, categories, current, lc);
+  const previewKey = hovered && styles[hovered] ? hovered : null;
+  return (
+    <Box
+      p={0.5}
+      style={{
+        border: '0.0833em solid rgba(255,255,255,0.15)',
+        borderRadius: '0.3em',
+        background: 'rgba(0,0,0,0.25)',
+      }}
+    >
+      <Box
+        style={{
+          display: 'flex',
+          gap: '0.5em',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+        mb={0.4}
+      >
+        <Box style={{ flex: '1 1 10em' }}>
+          <Input
+            fluid
+            expensive
+            placeholder="Search markings or body parts…"
+            value={search}
+            onChange={setSearch}
+          />
+        </Box>
+        <Switch
+          checked={allSpecies}
+          label={`All species${incompatible.length ? ` (+${incompatible.length})` : ''}`}
+          tooltip={
+            species
+              ? `Off: only markings a ${species} can wear.`
+              : 'Off: only markings this species can wear.'
+          }
+          onToggle={() => setAllSpecies((v) => !v)}
+        />
+      </Box>
+      <Box style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap' }}>
+        <Box
+          style={{
+            flex: '0 0 12em',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.1em',
+            opacity: lc ? 0.5 : 1,
+          }}
+        >
+          {counts.map(([c, n]) => (
+            <Button
+              key={c}
+              fluid
+              selected={!lc && c === current}
+              onClick={() => {
+                setSearch('');
+                setCategory(c);
+              }}
+            >
+              <Box style={{ display: 'flex' }}>
+                <Box style={{ flex: 1 }}>{c}</Box>
+                <Box>{n}</Box>
+              </Box>
+            </Button>
+          ))}
+        </Box>
+        <Box
+          style={{
+            flex: '1 1 16em',
+            minWidth: 0,
+            height: '26em',
+            overflowY: 'auto',
+          }}
+          onMouseLeave={() => setHovered(null)}
+        >
+          {groups.length === 0 && (
+            <Label italic p={0.3}>
+              No markings match.
+            </Label>
+          )}
+          {lc && groups.length > 0 && (
+            <Label fontSize="0.85em" p={0.3}>
+              {matchCount} found
+            </Label>
+          )}
+          {groups.map(({ header, entries }) => (
+            <Box key={header || 'all'}>
+              {header && (
+                <Label bold mt={0.3} mb={0.1}>
+                  {header}
+                </Label>
+              )}
+              {entries.map(({ key, meta }) => {
+                const parts = meta.body_parts.length;
+                return (
+                  <Button
+                    key={key}
+                    fluid
+                    color={blocked.has(key) ? 'average' : 'transparent'}
+                    tooltip={
+                      blocked.has(key) ? 'Not made for this species' : undefined
+                    }
+                    onMouseEnter={() => setHovered(key)}
+                    onClick={() => onAdd(key)}
+                  >
+                    <Box
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4em',
+                      }}
+                    >
+                      {meta.icon && meta.icon_state ? (
+                        <ColorizedImage
+                          iconRef={meta.icon}
+                          iconState={meta.icon_state}
+                          color="#ffffff"
+                          size={32}
+                        />
+                      ) : null}
+                      <Box
+                        style={{
+                          flex: 1,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          minWidth: 0,
+                        }}
+                      >
+                        {meta.name}
+                      </Box>
+                      <Label fontSize="0.85em">
+                        {parts === 1
+                          ? (ZONE_LABELS[meta.body_parts[0]] ??
+                            meta.body_parts[0])
+                          : `${parts} parts`}
+                      </Label>
+                    </Box>
+                  </Button>
+                );
+              })}
+            </Box>
+          ))}
+        </Box>
+        <Box style={{ flex: '0 0 auto', textAlign: 'center' }}>
+          <MarkingPreview
+            layers={layers}
+            styles={styles}
+            candidate={previewKey}
+            body={body ?? []}
+            hair={hair ?? null}
+          />
+          {previewKey && (
+            <Label fontSize="0.85em" style={{ maxWidth: '10.7em' }}>
+              {styles[previewKey].name}
+            </Label>
+          )}
+        </Box>
+      </Box>
+    </Box>
+  );
+};
+
+/// The marking layers the character wears, then the candidate on top (white), as sprite layers.
+export const previewMarkingLayers = (
+  layers: Array<[string, MarkingState]>,
+  styles: Record<string, MarkingStyleMeta>,
+  candidate: string | null,
+): ImageLayer[] => {
+  const visible = layers.filter(([, state]) =>
+    zonesOf(state).some(([, z]) => !!z.on),
+  );
+  const stack: Array<[string, string]> = visible.map(([key, state]) => [
+    key,
+    (typeof state.color === 'string' ? state.color : null) ??
+      zonesOf(state)[0]?.[1].color ??
+      '#ffffff',
+  ]);
+  if (candidate) stack.push([candidate, '#ffffff']);
+  const out: ImageLayer[] = [];
+  for (const [key, color] of stack) {
+    const meta = styles[key];
+    if (!meta?.icon || !meta.icon_state) continue;
+    out.push({ icon: meta.icon, icon_state: meta.icon_state, color });
+  }
+  return out;
+};
+
+/// The player's own character (species body in its skin colour, the markings it wears, the hair) with the
+/// candidate marking on top.
+const MarkingPreview = ({
+  layers,
+  styles,
+  candidate,
+  body,
+  hair,
+}: {
+  layers: Array<[string, MarkingState]>;
+  styles: Record<string, MarkingStyleMeta>;
+  candidate: string | null;
+  body: ImageLayer[];
+  hair: ImageLayer | null;
+}) => {
+  const stack = [
+    ...body,
+    ...previewMarkingLayers(layers, styles, candidate),
+    ...(hair ? [hair] : []),
+  ];
+  return (
+    <Box
+      style={{
+        width: `${PREVIEW_SIZE / 12}em`,
+        height: `${PREVIEW_SIZE / 12}em`,
+        background: 'rgba(255,255,255,0.05)',
+        borderRadius: '0.3em',
+      }}
+    >
+      <LayeredImage layers={stack} size={PREVIEW_SIZE} />
+    </Box>
+  );
+};

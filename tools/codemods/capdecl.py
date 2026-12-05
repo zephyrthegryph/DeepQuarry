@@ -6,7 +6,7 @@ found anywhere under code/ (a type has one), or made where the macro was. Files 
 import os
 import re
 
-ROOT = os.environ.get("DQ_CODEMOD_ROOT") or os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = os.environ.get("CODEMOD_ROOT") or os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SKIP_DIRS = ("code/__defines/", "code/defines/engine/", "code/defines/library/", "code/defines/host/", "code/defines/base/", "code/defines/content/", "code/_generated/", "code/engine/_generated/")
 
 

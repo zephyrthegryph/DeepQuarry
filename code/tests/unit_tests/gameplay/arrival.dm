@@ -4,11 +4,11 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Takes a test mind back off the round's roster (mind_initialize() adds it there).
-/proc/dq_gameplay_forget_mind(datum/mind/M)
+/proc/gameplay_forget_mind(datum/mind/M)
 	rel_remove(SSticker, nameof(SSticker.minds), M)
 
 /// The late-join spawn: the arrivals turf the job system hands a joiner, the body equipped for the job there, a client's controls.
-/datum/unit_test/dq_gameplay/proc/spawn_arrival(rank = JOB_INTERN)
+/datum/unit_test/gameplay/proc/spawn_arrival(rank = JOB_INTERN)
 	var/list/join = SSjob.late_spawn(null, rank)
 	var/turf/T = join?["turf"]
 	if(!isturf(T))
@@ -16,7 +16,7 @@
 		return null
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	H.mind_initialize()
-	defer_cleanup(null, GLOBAL_PROC_REF(dq_gameplay_forget_mind), H.mind)
+	defer_cleanup(null, GLOBAL_PROC_REF(gameplay_forget_mind), H.mind)
 	possess(H)
 	SSjob.equip_rank(H, rank, TRUE, FALSE)
 	refresh_flush()
@@ -24,7 +24,7 @@
 	return H
 
 /// The doors around `T` (within `radius`) whose area has a working, charged APC, and which of them have no power.
-/datum/unit_test/dq_gameplay/proc/dark_doors_near(turf/T, radius = 7)
+/datum/unit_test/gameplay/proc/dark_doors_near(turf/T, radius = 7)
 	. = list("checked" = 0, "dark" = list())
 	for(var/obj/machinery/door/airlock/door in range(radius, T))
 		var/area/A = get_area(door)
@@ -33,11 +33,11 @@
 			continue
 		.["checked"]++
 		if(door.power_lost())
-			.["dark"] += dq_power_door_state(door)
+			.["dark"] += power_door_state(door)
 
-/datum/unit_test/dq_gameplay/arrival_spawn
+/datum/unit_test/gameplay/arrival_spawn
 
-/datum/unit_test/dq_gameplay/arrival_spawn/play()
+/datum/unit_test/gameplay/arrival_spawn/play()
 	var/mob/living/carbon/human/H = spawn_arrival()
 	if(!H)
 		return
@@ -53,7 +53,7 @@
 	TEST_ASSERT(A && length(trim(A.name)), "the arrivals area has a name ([A?.type])")
 	TEST_ASSERT_EQUAL(A.icon_state, "", "the arrivals area draws no sprite over the map (its editor state '[initial(A.icon_state)]')")
 	for(var/i in 1 to 5)
-		dq_power_test_step()
+		power_test_step()
 	refresh_flush()
 	var/list/doors = dark_doors_near(H)
 	TEST_ASSERT(!length(doors["dark"]), "[length(doors["dark"])] of [doors["checked"]] doors near arrivals in APC-powered areas have no power: [jointext(doors["dark"], " || ")]")

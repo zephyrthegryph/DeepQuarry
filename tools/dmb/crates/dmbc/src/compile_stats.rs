@@ -440,7 +440,7 @@ mod tests {
         Record {
             at_ms: 1000,
             project: "p".into(),
-            variant: "deepquarry.dme".into(),
+            variant: "fluffstation.dme".into(),
             workers: 4,
             session: SessionState { hot, miss: miss.map(String::from), sessions: 1 },
             path,

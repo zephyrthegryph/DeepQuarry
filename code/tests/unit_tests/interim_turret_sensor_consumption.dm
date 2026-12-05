@@ -4,7 +4,7 @@
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/porta_turret_construct/frame = allocate(/obj/machinery/porta_turret_construct, T)
 	frame.set_anchored(FALSE)
-	var/obj/item/tool/wrench/wrench = dq_fast_tool(/obj/item/tool/wrench, T)
+	var/obj/item/tool/wrench/wrench = fast_tool(/obj/item/tool/wrench, T)
 	var/obj/item/stack/material/steel/metal = allocate(/obj/item/stack/material/steel, T)
 	metal.set_amount(2)
 	var/obj/item/gun/energy/gun/gun = allocate(/obj/item/gun/energy/gun, T)

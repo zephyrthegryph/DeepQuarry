@@ -15,7 +15,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(debug_variables, (R_DEBUG|R_SERVER|R_ADMIN|R_SPAWN|R
 
 /client
 	/// Cached VV panel datum, lazily created the first time debug_variables runs.
-	var/datum/view_variables_panel/dq_vv_panel
+	var/datum/view_variables_panel/vv_panel
 
 /// A list being viewed: the panel's target is always a datum, and a list is wrapped in one (the list itself cannot be held by a typed var).
 /datum/vv_list_target
@@ -33,7 +33,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(debug_variables, (R_DEBUG|R_SERVER|R_ADMIN|R_SPAWN|R
 
 /datum/view_variables_panel/New(client/owner_client)
 	..()
-	owner = owner_client // a client, not a datum: the client owns us by design (dq_vv_panel)
+	owner = owner_client // a client, not a datum: the client owns us by design (vv_panel)
 
 // clears the client's cached panel (clients aren't datums).
 
@@ -255,11 +255,11 @@ CAPABILITIES(/datum/view_variables_panel)
 	var/islist = islist(thing) || (!isdatum(thing) && hascall(thing, "Cut"))
 	if(!islist && !isdatum(thing))
 		return
-	if(!dq_vv_panel)
-		rel_set(src, nameof(dq_vv_panel), new /datum/view_variables_panel(src))
-	dq_vv_panel.set_view_target(thing)
-	dq_vv_panel.tgui_interact(requester)
-	SStgui.update_uis(dq_vv_panel)
+	if(!vv_panel)
+		rel_set(src, nameof(vv_panel), new /datum/view_variables_panel(src))
+	vv_panel.set_view_target(thing)
+	vv_panel.tgui_interact(requester)
+	SStgui.update_uis(vv_panel)
 
 /client/proc/vv_update_display(datum/thing, span, content)
 	// Legacy callers ping us for live single-span updates. Since the
@@ -267,8 +267,8 @@ CAPABILITIES(/datum/view_variables_panel)
 	// just trigger an update if the open VV is on this same target.
 	if(!thing || QDELETED(thing) || !mob)
 		return
-	if(dq_vv_panel && dq_vv_panel.view_target() == thing)
-		SStgui.update_uis(dq_vv_panel)
+	if(vv_panel && vv_panel.view_target() == thing)
+		SStgui.update_uis(vv_panel)
 
 
 /// The client this panel belongs to.

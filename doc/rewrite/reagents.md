@@ -83,7 +83,7 @@ by the body (`accumulate_reagent_factors()`, `build_treatment_snapshot()`, dose 
    (`every(LIFE_CYCLE, then(chemicals_step), when = STAT_CHEMICALS_ACTIVE)`), scaled by the cycles of body time that passed like the organs,
    and the liver's and kidneys' clearance (`organ_tick()`) reads the same uptake. This moves with the Life owner (OM/Life), not here.
 
-Each step is pinned by `dq_chem_metabolism_pin` and the reagent tests before it lands.
+Each step is pinned by `chem_metabolism_pin` and the reagent tests before it lands.
 
 ## 4. Chemistry maths in Rust: `vg-chem`
 
@@ -106,10 +106,10 @@ injury `min(removed * mod * floor(3 + 3 * volume / overdose), 3.6)`). Each reage
 (`cycle_taken()`), so the overrides that wrap it keep working. `overdose()` reads the cycle's injury (`overdose_injury`), or asks
 `vg_chem_overdose_injury()` when called outside a cycle.
 
-**Pins.** `code/tests/unit_tests/dq_chem_math_pins.dm`, recorded on the DM implementation before the move:
-`dq_chem_reaction_progress_pin` (every reaction decl, reactants at 1, 4.3, 25 and 150 times their ratios, with and without product present:
-5,800 rows) and `dq_chem_metabolism_pin` (a human, three holders, five cycles: volume and dose of each reagent). The start state of every
-holder declared with the old macros is `dq_reagents_start_snapshot` (one row per type under each declaring root).
+**Pins.** `code/tests/unit_tests/chem_math_pins.dm`, recorded on the DM implementation before the move:
+`chem_reaction_progress_pin` (every reaction decl, reactants at 1, 4.3, 25 and 150 times their ratios, with and without product present:
+5,800 rows) and `chem_metabolism_pin` (a human, three holders, five cycles: volume and dose of each reagent). The start state of every
+holder declared with the old macros is `reagents_start_snapshot` (one row per type under each declaring root).
 
 Next candidates, when a measurement says the call count matters: the whole `handle_reactions()` fixed point for a holder whose candidate
 reactions are all plain (no `can_happen`/`on_reaction` override), and the heat a reaction releases (a reagent enthalpy table beside the
@@ -121,7 +121,7 @@ Built: the chem master, grinder, chemical dispenser, synthesizer, distillery, bu
 analyzer declare `op()` entries (their `/datum/interaction/machine_*` datums are gone), `owns_one()` slots (no `ownership()` procs),
 `draw(look)` looks where the look reads tracked state, `TRACKED` vars, notice publishes (`notice_publish()`, no `OM_EMIT`), a `STAT` hold for
 the grinder's run, an op wait with `claims()` for the analyzer's scan, and `asks()` for the radials and the thermostat. The syringe's
-dirtying is an `every()`. Pinned by `dq_reagent_machines_behaviour.dm` (written on master first) and the generated conversion pins.
+dirtying is an `every()`. Pinned by `reagent_machines_behaviour.dm` (written on master first) and the generated conversion pins.
 
 Left, each waiting for its replacement to land (`intended_changes.md`, "Reagent machines"): the ghost view of the dispenser and synthesizer
 (`INTERACT_OBSERVER`: the `observer()` binding and the ghost's `AFF_OBSERVE` provider exist now, rewrite/items-structures-2), their screwdriver cartridge removal (`rerun_ask` in `screwdriver_act`), the

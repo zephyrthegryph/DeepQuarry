@@ -136,7 +136,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 			client_images_include(user.client, holomap_datum.station_map)
 
 			rel_set(src, nameof(watching_mob), user)
-			dq_add_recursive_move(watching_mob())
+			add_recursive_move(watching_mob())
 			observe(watching_mob(), /datum/notice/movable_attempted_move, src, then(PROC_REF(checkPosition)))
 			observe(watching_mob(), /datum/notice/qdeleting, src, then(PROC_REF(on_watcher_deleted)))
 			set_use_power(USE_POWER_ACTIVE)

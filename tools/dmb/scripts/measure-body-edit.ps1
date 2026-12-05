@@ -4,7 +4,7 @@ param(
     [string]$ProjectRoot = (Resolve-Path "$PSScriptRoot/../../..").Path,
     [string]$MirrorRoot = "",
     [string]$DaemonAddress = "",
-    [string]$ProjectFile = 'deepquarry.dme',
+    [string]$ProjectFile = 'fluffstation.dme',
     [switch]$ReuseMirror,
     [switch]$PrepareOnly,
     [string[]]$Defines = @('-DCITESTING')

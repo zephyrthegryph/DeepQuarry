@@ -12,8 +12,8 @@ EXE=$1; S=$2; ROOT=$3; EXPECT=$4; PRIV=${5:-}
 mkdir -p "$S"; rm -rf "$S/store"
 export DMB_DAEMON_NAMESPACE=sharedstore-bisect DMB_SHARED_STORE=1 DMB_SHARED_STORE_PRIVATE=$PRIV DMB_DAEMON_ADAPTIVE=0
 export DMB_DAEMON_MEMORY_BUDGET_GB=48 DMB_DAEMON_SOFT_PRIVATE_BYTES=34359738368 DMB_DAEMON_HARD_PRIVATE_BYTES=34359738368
-( cd "$ROOT" && "$EXE" compile deepquarry.dme --progress --workers 4 --output-store "$S/store" > "$S/game.log" 2>&1 )
-( cd "$ROOT" && "$EXE" compile deepquarry.dme --progress --workers 4 --output-store "$S/store" -DCBT -DCIBUILDING -DCITESTING -DDEBUG > "$S/test.log" 2>&1 )
+( cd "$ROOT" && "$EXE" compile fluffstation.dme --progress --workers 4 --output-store "$S/store" > "$S/game.log" 2>&1 )
+( cd "$ROOT" && "$EXE" compile fluffstation.dme --progress --workers 4 --output-store "$S/store" -DCBT -DCIBUILDING -DCITESTING -DDEBUG > "$S/test.log" 2>&1 )
 [ -n "${DMB_MEM_MARKS:-}" ] && sleep 45 # housekeeping logs the store report after the request
 DMB_DAEMON_AUTOSTART=0 "$EXE" --daemon-retire > /dev/null 2>&1 || true
 pair=$(grep -ho "pair=[0-9a-f]\{32\}" "$S/test.log" | head -1 | sed 's/pair=//')

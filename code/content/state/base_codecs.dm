@@ -20,7 +20,7 @@
 // Variants (code/datums/variants/): a variant's own vars are left out of the
 // delta, and restored by applying the variant before the delta is written.
 /obj/item/state_variant_baseline()
-	return dq_variant_vars(type, variant)
+	return variant_vars(type, variant)
 
 /obj/item/state_pre_apply(list/vars, flags)
 	..()
@@ -55,7 +55,7 @@
 		return
 	if(recursive_move)
 		return "has a recursive move relay, which cannot be serialized"
-	if(dq_movable_state_set(src))
+	if(movable_state_set(src))
 		return "has live movement state (sparse movable vars), which cannot be serialized"
 
 /// Owned children with live wiring pin their holder (/datum/state_codec/pinned).

@@ -1,8 +1,8 @@
 # Staleness findings (2026-10-12)
 
 The staleness checker (`code/engine/change/staleness.dm`, `doc/rewrite/final_api.html` section 7, "The staleness checker") is fully enforcing: any report
-fails the current test. Its first measurement (over `dq_staleness_*`, `dq_life_*`, `dq_stat*`, `dx_*stat*`, `dq_generated_deps*`, `dq_power_wakes*`, `dq_draw_*`,
-`dq_boot_gate` and the two look pins) found three root causes, all fixed before it landed enforcing:
+fails the current test. Its first measurement (over `staleness_*`, `life_*`, `stat*`, `dx_*stat*`, `generated_deps*`, `power_wakes*`, `draw_*`,
+`boot_gate` and the two look pins) found three root causes, all fixed before it landed enforcing:
 
 1. A stat var written raw by game code: `invisibility` on pipes and terminals (`hide()`).
 2. Door `density` and `opacity` written raw.
@@ -20,6 +20,6 @@ apart, so it answers from a list that still names the trait (cached `{"trait_cli
 
 ## Failures seen that are not staleness (on `80f838d71b` without the checker)
 
-`dq_draw_turkeygirl_follows_nutrition`, `dx_deps_output_writes_state` (`refresh_flush` still queued after 20 passes), `dq_look_state_pin` (snapshot rows differ) and
-`dq_look_tree_pin` (`DECLARE ... is not an entry or a capability` on the metroid and syndicate mobs). `dq_state_latent_round_trip` failed on 2 of 6425 types in a
+`draw_turkeygirl_follows_nutrition`, `dx_deps_output_writes_state` (`refresh_flush` still queued after 20 passes), `look_state_pin` (snapshot rows differ) and
+`look_tree_pin` (`DECLARE ... is not an entry or a capability` on the metroid and syndicate mobs). `state_latent_round_trip` failed on 2 of 6425 types in a
 checker run (`/image` has no codec: `emotions.joymask_designs`, `tactical_sec_vis.tac_sec_vis_anim`); that was not confirmed against master.

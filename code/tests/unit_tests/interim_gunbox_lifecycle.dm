@@ -29,7 +29,7 @@
 	var/obj/item/gunbox/box = allocate(/obj/item/gunbox, T)
 	box.set_w_class(ITEMSIZE_SMALL)
 	TEST_ASSERT(user.put_in_active_hand(box), "the actual box is carried")
-	var/datum/dq_containment_listener/refusal = allocate(/datum/dq_containment_listener)
+	var/datum/containment_listener/refusal = allocate(/datum/containment_listener)
 	refusal.watch(user)
 	refusal.set_block_remove(TRUE)
 	TEST_ASSERT(box.loc.release_refusal(box, user), "the real box refuses release")

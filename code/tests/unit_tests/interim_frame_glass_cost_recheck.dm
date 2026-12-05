@@ -1,6 +1,6 @@
 /// The real delayed glass-panel construction rechecks a shrinking held stack before paying its two-sheet cost.
 /datum/unit_test/engine/interim_frame_glass_cost_recheck
-	parent_type = /datum/unit_test/dq_round3_frame_construction
+	parent_type = /datum/unit_test/round3_frame_construction
 
 /datum/unit_test/engine/interim_frame_glass_cost_recheck/run_gate()
 	var/turf/T = test_floor()

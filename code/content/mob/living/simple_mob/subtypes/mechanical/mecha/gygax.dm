@@ -63,7 +63,7 @@
 	projectile_dispersion = 8
 
 
-// === merged from gygax_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from gygax_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 /mob/living/simple_mob/mechanical/mecha/combat/gygax

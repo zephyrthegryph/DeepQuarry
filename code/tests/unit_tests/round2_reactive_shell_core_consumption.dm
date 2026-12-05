@@ -1,6 +1,6 @@
 /// The actual core-install click must consume the original ingredient before replacing the original shell.
 /datum/unit_test/round2_reactive_shell_core_consumption
-	parent_type = /datum/unit_test/dq_p2_engine
+	parent_type = /datum/unit_test/p2_engine
 	var/refuse_core = TRUE
 	var/core_anomaly_type = /obj/effect/anomaly/grav
 	var/expected_armour_type = /obj/item/clothing/suit/armor/reactive/repulse

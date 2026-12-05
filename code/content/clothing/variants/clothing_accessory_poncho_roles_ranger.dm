@@ -1,6 +1,6 @@
 // Auto-generated. 8 variants of /obj/item/clothing/accessory/poncho/roles/ranger.
 
-GLOBAL_LIST_INIT(dq_variants_accessory_poncho_roles_ranger, list(
+GLOBAL_LIST_INIT(variants_accessory_poncho_roles_ranger, list(
 	"tan" = list("name" = "tan ranger poncho", "icon_state" = "rangerponcho_tan", "item_state" = "rangerponcho_tan"),
 	"gray" = list("name" = "gray ranger poncho", "icon_state" = "rangerponcho_gray", "item_state" = "rangerponcho_gray"),
 	"green" = list("name" = "green ranger poncho", "icon_state" = "rangerponcho_green", "item_state" = "rangerponcho_green"),
@@ -16,4 +16,4 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/ranger)
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/clothing/accessory/poncho/roles/ranger/proc/variant_table()
-	return GLOB.dq_variants_accessory_poncho_roles_ranger
+	return GLOB.variants_accessory_poncho_roles_ranger

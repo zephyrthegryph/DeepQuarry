@@ -700,7 +700,7 @@ fn indexed_assignment_value_span_keeps_the_store_and_duplicate() {
 
 #[test]
 fn paired_numeric_text_conversions_keep_both_argument_spans() {
-    // DeepQuarry paint.mix_data uses CopyText; Text2NumRadix; Mul.
+    // FluffStation paint.mix_data uses CopyText; Text2NumRadix; Mul.
     assert_eq!(
         constructor_argument_start(&[0x50, 1, 0x50, 16, 0x158], 1),
         Some(0)

@@ -1,6 +1,6 @@
 //! The icon repack step, natively (`dmbc steps icons`): every `foo.dmi.toml` + `foo.png` pair under the roots becomes
 //! `<output>/<same path>/foo.dmi` (`icons/effects/x.dmi.toml` -> `icons/gen/icons/effects/x.dmi`). Formerly
-//! `tools/dq_icons/build_step.py`, which stays as the fallback for a compiler too old to have this (it answers exit 10).
+//! `tools/icon_repack/build_step.py`, which stays as the fallback for a compiler too old to have this (it answers exit 10).
 //!
 //! The record, `<output>/.icons-record.json`, holds per source the SHA-256 of its inputs (PNG bytes, a separator, TOML bytes), the
 //! SHA-256 and size of the output written for them, and the stat fingerprints (`size:mtime_ns`) of the two inputs and the output.
@@ -18,14 +18,14 @@
 //! keyed by generator and input hash) is copied from it once its bytes check out; every output encoded here is added to it, so only
 //! the first worktree to see an input encodes it.
 //!
-//! Seeding: a missing or stale output whose inputs match the seed tree's record (`DQ_ICON_SEED`, else the main checkout's own
+//! Seeding: a missing or stale output whose inputs match the seed tree's record (`ICON_SEED`, else the main checkout's own
 //! output tree when this is a worktree) is copied from it, but only when the seed's generator is ours and the seed file's bytes hash
 //! to the seed's recorded output hash and validate; anything else is regenerated.
 //!
 //! Then outputs without a source (and their legacy `.hash` sidecars, and temporary files a killed run left) are deleted.
-//! `--check` only reports: exit 10 when there is work to do, 0 when none (the old contract). `DQ_ICON_FORCE_HASH=1` ignores the
-//! fingerprints (hashes every input and output). `DQ_ICON_WORKERS` (1-32, default 4) is the regeneration pool: at most that many
-//! sheets in memory (some are hundreds of MB) and that many threads (a big sheet's deflate segments share them); the checks use 8. `DQ_BUILD_PID` names the build process: the step exits when it does.
+//! `--check` only reports: exit 10 when there is work to do, 0 when none (the old contract). `ICON_FORCE_HASH=1` ignores the
+//! fingerprints (hashes every input and output). `ICON_WORKERS` (1-32, default 4) is the regeneration pool: at most that many
+//! sheets in memory (some are hundreds of MB) and that many threads (a big sheet's deflate segments share them); the checks use 8. `BUILD_PID` names the build process: the step exits when it does.
 
 use crate::{png, py, repack};
 use rayon::prelude::*;
@@ -84,13 +84,13 @@ fn sig(meta: &std::fs::Metadata) -> String {
     format!("{}:{}", meta.len(), py::mtime_ns(meta))
 }
 
-/// `DQ_ICON_WORKERS`: a plain decimal 1-32 (no sign, padding or leading zero), default 4.
+/// `ICON_WORKERS`: a plain decimal 1-32 (no sign, padding or leading zero), default 4.
 pub fn configured_workers(raw: Option<&str>) -> Result<usize, String> {
     let Some(raw) = raw else { return Ok(4) };
     let ok = !raw.is_empty() && raw.len() <= 2 && raw.bytes().all(|b| b.is_ascii_digit()) && !raw.starts_with('0');
     match raw.parse::<usize>() {
         Ok(n) if ok && (1..=32).contains(&n) => Ok(n),
-        _ => Err(format!("DQ_ICON_WORKERS must be a whole number from 1 to 32, not {:?}", raw.chars().take(20).collect::<String>())),
+        _ => Err(format!("ICON_WORKERS must be a whole number from 1 to 32, not {:?}", raw.chars().take(20).collect::<String>())),
     }
 }
 
@@ -200,7 +200,7 @@ fn main_checkout_output(root: &Path, output: &str) -> Option<PathBuf> {
 }
 
 fn seed_root(root: &Path, output: &str) -> Option<PathBuf> {
-    let seed = match std::env::var("DQ_ICON_SEED") {
+    let seed = match std::env::var("ICON_SEED") {
         Ok(s) if !s.is_empty() => PathBuf::from(s),
         _ => main_checkout_output(root, output)?,
     };
@@ -209,9 +209,9 @@ fn seed_root(root: &Path, output: &str) -> Option<PathBuf> {
     (seed.is_dir() && seed != ours).then_some(seed)
 }
 
-/// Exits the process when the build that started it (`DQ_BUILD_PID`) exits: Windows does not end a child with its parent.
+/// Exits the process when the build that started it (`BUILD_PID`) exits: Windows does not end a child with its parent.
 fn watch_build() {
-    let Some(pid) = std::env::var("DQ_BUILD_PID").ok().and_then(|p| p.parse::<u32>().ok()) else { return };
+    let Some(pid) = std::env::var("BUILD_PID").ok().and_then(|p| p.parse::<u32>().ok()) else { return };
     #[cfg(windows)]
     {
         type Handle = *mut std::ffi::c_void;
@@ -256,12 +256,12 @@ enum Origin {
 }
 
 /// The machine-wide store of generated outputs, shared by every worktree: `<root>/<generator id>/<input hash[..2]>/<input
-/// hash>-<output hash>.dmi`. `DQ_ICON_CACHE` names the root (`off` disables it); unset, there is no store. The build names the
+/// hash>-<output hash>.dmi`. `ICON_CACHE` names the root (`off` disables it); unset, there is no store. The build names the
 /// machine's store (tools/build/build.ts `sharedIconRoot`, beside its other shared stores), so a test or a hand run of the step never
 /// writes into it unasked. A file is used only when its bytes hash to the output hash in its name and pass [`png::validate`] (a bad
 /// one is deleted); a use refreshes its mtime (tools/ci/disk_budget.toml evicts by age and LRU; a miss only costs a regeneration).
 pub fn cache_root() -> Option<PathBuf> {
-    let root = match std::env::var("DQ_ICON_CACHE") {
+    let root = match std::env::var("ICON_CACHE") {
         Ok(v) if v == "off" || v == "0" => return None,
         Ok(v) if !v.is_empty() => PathBuf::from(v),
         _ => return None,
@@ -331,11 +331,11 @@ pub struct Summary {
 pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32, Summary) {
     let output = output.trim_end_matches('/');
     let mut s = Summary::default();
-    let force_hash = std::env::var("DQ_ICON_FORCE_HASH").as_deref() == Ok("1");
-    let workers = match configured_workers(std::env::var("DQ_ICON_WORKERS").ok().as_deref()) {
+    let force_hash = std::env::var("ICON_FORCE_HASH").as_deref() == Ok("1");
+    let workers = match configured_workers(std::env::var("ICON_WORKERS").ok().as_deref()) {
         Ok(n) => n,
         Err(e) => {
-            s.failures.push(("DQ_ICON_WORKERS".into(), e));
+            s.failures.push(("ICON_WORKERS".into(), e));
             return (2, s);
         }
     };
@@ -488,7 +488,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
                     Some(b) if b.len() as u64 == e.size && sha256_hex(&[&b]) == e.output && png::validate(&b).is_ok() => Some(b),
                     _ => {
                         rejected.fetch_add(1, Ordering::Relaxed);
-                        if std::env::var_os("DQ_ICON_SEED_DEBUG").is_some() {
+                        if std::env::var_os("ICON_SEED_DEBUG").is_some() {
                             eprintln!("icon-repack: seed copy of {out_rel} rejected (missing, or its bytes differ from the seed's record, or invalid)");
                         }
                         None

@@ -1,4 +1,4 @@
-//////CHOMP PLANTS//////
+//////FLUFF PLANTS//////
 
 /datum/seed/soybean/sapbean
 	name = PLANT_SAPBEAN

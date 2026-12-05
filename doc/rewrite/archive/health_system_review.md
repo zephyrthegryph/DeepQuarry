@@ -87,7 +87,7 @@ leftover UI keys.
 - The brain special-case module `medical/organ_decay/brain.dm`, still live beside
   lesions.
 - `injure()` cannot target internal organs.
-- A second invalidation framework: human `dq_medical_dirty` domains beside the body's
+- A second invalidation framework: human `medical_dirty` domains beside the body's
   `vitals_dirty`.
 - An energy-weapon synthetic penalty that became dead code in the migration.
 
@@ -250,7 +250,7 @@ run.
 decay rates and direct alkysine healing, all beside the lesion model.
 
 **There are two invalidation frameworks.**
-- Human `dq_medical_dirty` domains (`medical/emergent.dm`) sit beside the body's
+- Human `medical_dirty` domains (`medical/emergent.dm`) sit beside the body's
   `vitals_dirty`.
 - `emergent.dm` spawns syndromes (for example respiratory failure) by polling organ
   thresholds.
@@ -281,7 +281,7 @@ symptom audiences the design is built around.
 
 - **Legacy steps mutate state directly.** For example, `bones.dm:184` clears
   `ORGAN_BROKEN`.
-- **`/datum/dq_surgery` records cure afflictions** when a step with a matching
+- **`/datum/surgery` records cure afflictions** when a step with a matching
   `completion_step` typepath completes (13 records, `medical/surgery/integration.dm`).
 - **The flag and the affliction can disagree.**
 - **Duplicated step:** `fix_organic_organ_robotic` (`organs_internal.dm:136`) duplicates
@@ -652,7 +652,7 @@ full-repair tags. The limb loop in `humanoid/mend` is deleted.
 - Organ integrity is recalculated lazily, like limbs.
 - `injure()` marks vitals dirty and runs a cheap death check. The full recompute runs
   once per tick, or on a query.
-- The `dq_medical_dirty` domains merge into body invalidation, and the `emergent.dm`
+- The `medical_dirty` domains merge into body invalidation, and the `emergent.dm`
   syndromes read factors and physiology instead of polling organ thresholds.
 
 **Signals.** `COMSIG_AFFLICTION_SEVERITY_CHANGED` replaces the contract code in the base
@@ -781,7 +781,7 @@ synthetic.
 | `LESION_HEAL_*` modes | tags (`TREAT_REGENERATION`, `TREAT_RESTORATION`) |
 | eight scan procedures | `diagnose()` plus renderers |
 | `injury_load` in UIs and bots | diagnosis and `treatment_demand` |
-| `/datum/dq_surgery` completion hook | procedures targeting afflictions |
+| `/datum/surgery` completion hook | procedures targeting afflictions |
 | contract code in `on_severity_changed` | signal subscription |
 | `INJURY_ASPHYXIA`, `INJURY_CATEGORY_ASPHYXIA` | deleted: mechanisms, breath quality, factors, or `add_oxygen_debt()` |
 | `handle_*` hooks in `Life()` | life systems (`doc/mob_life_architecture.md` §4) |

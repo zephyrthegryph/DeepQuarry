@@ -1,5 +1,5 @@
 # auxmos — vendored from https://github.com/Putnam3145/auxmos
-# See UPSTREAM.md for the pinned commit and DQ-specific modifications.
+# See UPSTREAM.md for the pinned commit and FluffStation-specific modifications.
 
 [package]
 # Renamed from `auxmos` when it became the gas domain crate (R1). Exported FFI
@@ -14,7 +14,7 @@ default = ["turf_processing"]
 turf_processing = []
 
 [lib]
-# DQEdit: was ["cdylib"] upstream; we link auxmos into libverdigris.so as an rlib
+# FluffStationEdit: was ["cdylib"] upstream; we link auxmos into libverdigris.so as an rlib
 # so BYOND loads exactly one library. See code/ATMOSPHERICS/README.md.
 crate-type = ["rlib"]
 
@@ -29,7 +29,7 @@ ahash = "0.8.11"
 hashbrown = "0.15.2"
 atomic_float = "1.1.0"
 bitflags = "2.6.0"
-# DQEdit: mimalloc removed — the global allocator is set in the cdylib (verdigris) crate, not here.
+# FluffStationEdit: mimalloc removed — the global allocator is set in the cdylib (verdigris) crate, not here.
 
 
 [dev-dependencies]
@@ -40,5 +40,5 @@ rayon = "1"
 version = "1.8.1"
 features = ["rustc_1_61", "alloc"]
 
-# DQEdit: panic = "abort" removed — the cdylib (verdigris) inherits the workspace's
+# FluffStationEdit: panic = "abort" removed — the cdylib (verdigris) inherits the workspace's
 # unwind strategy so panic_safe! can catch panics across the FFI boundary.

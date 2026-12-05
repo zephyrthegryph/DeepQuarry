@@ -1,5 +1,5 @@
 // One boot, four phases, CPU and memory in each: startup, idle, a supermatter-sized blast, and what the world looks like after it.
-//   DQ_BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=server_phases -DCITESTING_FULL_MAP [--arg=idle=300] [--arg=post=300] [--profile]
+//   BENCH_CONFIG_DIR=config/example tools/build/build.sh bench --scenario=server_phases -DCITESTING_FULL_MAP [--arg=idle=300] [--arg=post=300] [--profile]
 //   python tools/ci/bench_phases_report.py [run.json]
 // A blast defaults to the numbers of a minimum-power delamination (explode_effects() in supermatter.dm: 6/12/24/48), since the live map has no crystal to detonate.
 

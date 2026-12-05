@@ -22,9 +22,9 @@ export function freePort(): Promise<number> {
 }
 
 export function portLocksDir(): string {
-  if (process.env.DQ_PORTS_DIR) return process.env.DQ_PORTS_DIR;
-  if (process.platform === 'win32' && fs.existsSync('E:/dq-cache')) return 'E:/dq-cache/ports';
-  return path.join(os.homedir(), '.cache', 'dq', 'ports');
+  if (process.env.PORTS_DIR) return process.env.PORTS_DIR;
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/ports';
+  return path.join(os.homedir(), '.cache', 'fluff', 'ports');
 }
 
 function pidAlive(pid: number): boolean {

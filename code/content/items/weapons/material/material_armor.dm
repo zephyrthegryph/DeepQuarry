@@ -29,7 +29,7 @@
 		update_integrity(max_integrity)
 		if(applies_material_color)
 			set_color(material.icon_colour)
-		material.dq_apply_material_behaviors(src) // light + a self-processing rad/tox component.
+		material.apply_material_behaviors(src) // light + a self-processing rad/tox component.
 		update_armor()
 		record_material_composition()
 

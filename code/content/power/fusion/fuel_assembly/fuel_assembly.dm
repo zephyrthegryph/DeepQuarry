@@ -51,8 +51,8 @@ CAPABILITIES(/obj/item/fuel_assembly)
 		set_fuel_colour(material.icon_colour)
 		set_fuel_type(material.use_name)
 		// radioactivity / luminescence moved to components on /datum/material.
-		var/mat_rad = dq_material_radioactivity(material)
-		var/mat_lum = dq_material_luminescence(material)
+		var/mat_rad = material_radioactivity(material)
+		var/mat_lum = material_luminescence(material)
 		if(mat_rad)
 			set_radioactivity(mat_rad)
 			desc += " It is warm to the touch."

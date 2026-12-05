@@ -13,7 +13,7 @@
 // visible_hostiles. So the heal behavior reads visible_friendlies, picks the
 // most-wounded patient, approaches, and on adjacency runs the HELP-path heal
 // pounce. The bespoke confirmPatient / heal-pounce proc bodies move onto the
-// mob (dq_confirm_patient / dq_heal_pounce) so the behavior is a thin adapter.
+// mob (confirm_patient / heal_pounce) so the behavior is a thin adapter.
 //
 // The bigdragon/friendly variant additionally keeps the legacy "warn three
 // times, then enrage" retaliation toward allies who hit it — ported as a
@@ -27,8 +27,8 @@
 // ---------------------------------------------------------------------------
 
 /// True if P is a valid heal patient: edible, alive, hurt below 95% HP. Also
-/// barks an occasional "hold still" line, rate-limited via dq_healbelly_speak_cooldown.
-/mob/living/simple_mob/proc/dq_confirm_patient(mob/living/P)
+/// barks an occasional "hold still" line, rate-limited via healbelly_speak_cooldown.
+/mob/living/simple_mob/proc/confirm_patient(mob/living/P)
 	if(!istype(P))
 		return FALSE
 	if(!will_eat(P))
@@ -45,20 +45,20 @@
 	if(P.vitality() > 0.95)
 		return FALSE
 	// Vocal nag, throttled to one line per 30s.
-	if(dq_healbelly_vocal && (COOLDOWN_FINISHED(src, dq_healbelly_speak_cooldown)))
+	if(healbelly_vocal && (COOLDOWN_FINISHED(src, healbelly_speak_cooldown)))
 		var/list/message_options = list(
 			"Hey, [P.name]! You are injured, hold still.",
 			"[P.name]! Come here, let me help.",
 			"[P.name], you need help.",
 		)
 		say(pick(message_options))
-		COOLDOWN_START(src, dq_healbelly_speak_cooldown, 30 SECONDS)
+		COOLDOWN_START(src, healbelly_speak_cooldown, 30 SECONDS)
 	return TRUE
 
 /// Performs the HELP-intent heal pounce: swallow the patient into a heal belly
 /// and top them off with a few stabilising chems so they don't die mid-swallow.
 /// Mirrors the legacy healbelly/melee_attack on I_HELP.
-/mob/living/simple_mob/proc/dq_heal_pounce(mob/living/L)
+/mob/living/simple_mob/proc/heal_pounce(mob/living/L)
 	if(!istype(L) || !will_eat(L))
 		return FALSE
 	var/old_stance = input_stance()
@@ -82,9 +82,9 @@
 
 /mob/living/simple_mob
 	/// Whether this healbelly mob nags hurt patients with "hold still" lines.
-	var/dq_healbelly_vocal = TRUE
+	var/healbelly_vocal = TRUE
 	/// world.time of the last patient nag, for the 30s throttle.
-	COOLDOWN_DECLARE(dq_healbelly_speak_cooldown)
+	COOLDOWN_DECLARE(healbelly_speak_cooldown)
 
 // ---------------------------------------------------------------------------
 // Heal-belly behavior — find a wounded ally, approach, swallow to heal.
@@ -94,11 +94,11 @@
 	name = "heal ally"
 	desc = "Swallow a wounded ally into a healing belly to mend them."
 	// HELP-path, friendly behavior. Tagged HELP for player-castable gating.
-	valid_intents = DQ_INTENT_HELP_FLAG
+	valid_intents = INTENT_HELP_FLAG
 	// IDLE so any genuine combat threat preempts it, but it still runs whenever
 	// the mob is otherwise unoccupied (no primary_threat required).
-	priority_class = DQ_BEHAVIOR_PRIORITY_IDLE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_IDLE
+	target_kind = TARGET_MOB
 	no_threat_required = TRUE
 	min_range = 0
 	max_range = INFINITY
@@ -119,7 +119,7 @@
 	var/mob/living/best_patient = null
 	var/best_frac = INFINITY
 	for(var/mob/living/ally as anything in brain.known_friendlies())
-		if(!SM.dq_confirm_patient(ally))
+		if(!SM.confirm_patient(ally))
 			continue
 		var/frac = ally.vitality()
 		if(frac < best_frac)
@@ -128,30 +128,30 @@
 	if(!best_patient)
 		return null
 	// Outscore idle wander/speak but stay below combat priorities.
-	return DQAI_RESULT(20, best_patient)
+	return AI_RESULT(20, best_patient)
 
 /datum/ai_behavior/healbelly_heal_ally/start(datum/ai_brain/brain, atom/target, atom/source)
 	. = ..()
-	if(. == DQ_BEHAVIOR_FAILED)
+	if(. == BEHAVIOR_FAILED)
 		return
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /datum/ai_behavior/healbelly_heal_ally/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/SM = brain.get_owner()
 	var/mob/living/patient = target
 	if(!istype(SM) || !istype(patient) || QDELETED(patient))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Patient healed up or wandered out of validity — done.
-	if(!SM.dq_confirm_patient(patient))
-		return DQ_BEHAVIOR_DONE
+	if(!SM.confirm_patient(patient))
+		return BEHAVIOR_DONE
 	if(!SM.Adjacent(patient))
 		if(!brain.smart_step_toward(patient))
 			brain.act_step(patient)
-		return DQ_BEHAVIOR_CONTINUE
+		return BEHAVIOR_CONTINUE
 	// Adjacent: ensure the right (healing) belly is selected, then swallow.
-	dq_healbelly_select_heal_gut(SM)
-	SM.dq_heal_pounce(patient)
-	return DQ_BEHAVIOR_DONE
+	healbelly_select_heal_gut(SM)
+	SM.heal_pounce(patient)
+	return BEHAVIOR_DONE
 
 TYPE_TABLE(/datum/ai_behavior/healbelly_heal_ally, get_player_verb_info, list( \
 		"name" = "Heal Swallow", \
@@ -163,7 +163,7 @@ TYPE_TABLE(/datum/ai_behavior/healbelly_heal_ally, get_player_verb_info, list( \
 /// Point a healbelly mob's vore_selected at its dedicated heal gut, if it has
 /// one. Bigdragon tracks it as `gut2`; other healbelly mobs (leopardmander)
 /// already default their stomach to DM_HEAL so this is a no-op for them.
-/proc/dq_healbelly_select_heal_gut(mob/living/simple_mob/SM)
+/proc/healbelly_select_heal_gut(mob/living/simple_mob/SM)
 	if(istype(SM, /mob/living/simple_mob/vore/bigdragon))
 		var/mob/living/simple_mob/vore/bigdragon/BG = SM
 		if(BG.gut2)
@@ -220,15 +220,15 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon/friendly, get_ai_behaviors, lis
 
 /mob/living/simple_mob/vore/bigdragon
 	/// Escalating-warning count for the friendly dragon's ally retaliation.
-	var/dq_dragon_warnings = 0
+	var/dragon_warnings = 0
 	/// world.time of the last warning, used to cool the counter back down.
-	COOLDOWN_DECLARE(dq_dragon_warning_cooldown)
+	COOLDOWN_DECLARE(dragon_warning_cooldown)
 
 /datum/ai_behavior/dragon_friendly_warn
 	name = "warn provocateur"
-	priority_class = DQ_BEHAVIOR_PRIORITY_INTERRUPT
-	target_kind = DQ_TARGET_MOB
-	eval_triggers = list(DQAI_TRIGGER_DAMAGE_TAKEN)
+	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
+	target_kind = TARGET_MOB
+	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN)
 	cooldown = 1 SECOND
 
 /datum/ai_behavior/dragon_friendly_warn/applicable_to(mob/living/owner)
@@ -248,15 +248,15 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon/friendly, get_ai_behaviors, lis
 		return null
 	// Decay the warning count if it's been quiet for a minute (legacy
 	// handle_special_strategical reset).
-	if(COOLDOWN_FINISHED(D, dq_dragon_warning_cooldown))
-		D.dq_dragon_warnings = 0
-	return DQAI_RESULT(110, attacker)
+	if(COOLDOWN_FINISHED(D, dragon_warning_cooldown))
+		D.dragon_warnings = 0
+	return AI_RESULT(110, attacker)
 
 /datum/ai_behavior/dragon_friendly_warn/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/vore/bigdragon/D = brain.get_owner()
 	if(!istype(D) || !ismob(target))
-		return DQ_BEHAVIOR_FAILED
-	switch(D.dq_dragon_warnings)
+		return BEHAVIOR_FAILED
+	switch(D.dragon_warnings)
 		if(0)
 			D.say("Stop that.")
 		if(1)
@@ -267,10 +267,10 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon/friendly, get_ai_behaviors, lis
 			// Fourth strike — enrage. This flips the dragon hostile and gives it
 			// the attacker as a target (handled by the mob's enrage proc).
 			D.enrage(target)
-			return DQ_BEHAVIOR_DONE
-	COOLDOWN_START(D, dq_dragon_warning_cooldown, 1 MINUTE)
-	D.dq_dragon_warnings += 1
+			return BEHAVIOR_DONE
+	COOLDOWN_START(D, dragon_warning_cooldown, 1 MINUTE)
+	D.dragon_warnings += 1
 	// Bat them back if we have a clear line — legacy dissuade()/chargeend().
 	if(target in check_trajectory(target, D, pass_flags = PASSTABLE))
 		D.chargeend(target, 1, 1)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

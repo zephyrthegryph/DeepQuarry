@@ -26,11 +26,11 @@
 #define MINIMUM_HEAL_LEVEL 40
 // Clone growth runs on genetic damage (0..100). The old pool was 1.5x endurance
 // deep; growth rates are scaled by this so cycles take as long as before.
-#define DQ_CLONE_GROWTH_SCALE 1.5
+#define CLONE_GROWTH_SCALE 1.5
 // Genetic damage above which the pod refuses an early unlock (old: health < -20).
-#define DQ_CLONE_UNLOCK_LOAD 80
+#define CLONE_UNLOCK_LOAD 80
 // Genetic damage a resleeving pod grows a new sleeve out of (old: 0.75x endurance).
-#define DQ_SLEEVE_GROWTH_LOAD 75
+#define SLEEVE_GROWTH_LOAD 75
 
 /obj/machinery/clonepod
 	name = "cloning pod"
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 			occupant.status_at_least(STAT_SLEEPING, 4)
 
 			//Slowly get that clone healed and finished.
-			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / DQ_CLONE_GROWTH_SCALE)
+			occupant.mend(TREAT_GENETIC_REPAIR, (2 * heal_rate) / CLONE_GROWTH_SCALE)
 
 			//Premature clones may have brain damage.
 			occupant.mend(TREAT_NEURAL_REPAIR, CEILING(0.5*heal_rate, 1))
@@ -298,7 +298,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 			return TRUE
 		if((!locked) || (isnull(occupant)))
 			return TRUE
-		if((clone_growth_load(occupant) > DQ_CLONE_UNLOCK_LOAD) && (occupant.stat != DEAD))
+		if((clone_growth_load(occupant) > CLONE_UNLOCK_LOAD) && (occupant.stat != DEAD))
 			to_chat(user, span_warning("Access Refused."))
 			return TRUE
 		set_locked(0)
@@ -381,7 +381,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 /// scanners (higher heal_level) grow the clone out further before release:
 /// heal_level 20 releases at ~53, heal_level 100 only when fully grown.
 /obj/machinery/clonepod/proc/clone_release_load()
-	return clamp((100 - heal_level) / DQ_CLONE_GROWTH_SCALE, 0, AFFLICTION_SEVERITY_TERMINAL)
+	return clamp((100 - heal_level) / CLONE_GROWTH_SCALE, 0, AFFLICTION_SEVERITY_TERMINAL)
 
 /obj/machinery/clonepod/proc/get_completion()
 	var/mob/living/occupant = get_occupant()

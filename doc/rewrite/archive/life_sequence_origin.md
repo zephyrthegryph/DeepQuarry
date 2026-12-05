@@ -415,8 +415,8 @@ living player. That used to be a test at the start of every frame; now it is rel
 
 ## 13. Tests
 
-`code/modules/unit_tests/dq_life_om_tests.dm` (Life, mostly on a test scheduler with real mobs)
-and `code/modules/unit_tests/dq_om_pipeline_tests.dm` (the runner on test entities, and the
+`code/modules/unit_tests/life_om_tests.dm` (Life, mostly on a test scheduler with real mobs)
+and `code/modules/unit_tests/om_pipeline_tests.dm` (the runner on test entities, and the
 machines):
 
 | Area | Test |

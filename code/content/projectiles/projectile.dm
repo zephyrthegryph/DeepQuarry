@@ -953,7 +953,7 @@ CAPABILITIES(/obj/item/projectile)
 CAPABILITIES(/obj/item/projectile/bullet/pellet/shotgun/silver)
 	configure(item_combat(embed_chance = -1))
 
-// === merged from projectile_chomp.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
+// === merged from projectile_fluff.dm during hard-fork de-suffix (manually verified: no middle override of the affected member) ===
 /obj/item/projectile
 	speed = 1.5 // Movespeed is in Deciseconds per movement. Lower is faster. default was 0.8, but we had it at 3.0 for a while.
 

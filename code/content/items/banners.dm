@@ -9,6 +9,6 @@
 	icon_state = "banner-blue"
 	desc = "A blue colored banner."
 
-// Removal //CHOMP re-addition. Seriously? You commented this out for your lore? What's wrong with JUST NOT SPAWNING IT or something.
+// Removal //FLUFF re-addition. Seriously? You commented this out for your lore? What's wrong with JUST NOT SPAWNING IT or something.
 // catalogue_data = list(/datum/category_item/catalogue/information/organization/virgov) //. We need to add our own code/game/busy_space/organizations.dm for lore
 

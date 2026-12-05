@@ -1,4 +1,4 @@
-# Generated from skybox.dmi — edit the .png and regenerate the .dmi via tools/dq_icons/repack.py.
+# Generated from skybox.dmi — edit the .png and regenerate the .dmi via tools/icon_repack/repack.py.
 width = 736
 height = 736
 cols = 4

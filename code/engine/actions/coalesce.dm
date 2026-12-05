@@ -125,7 +125,7 @@ GLOBAL_VAR_INIT(forms_trace, FALSE)
 	try
 		hook_run_parts(H, N, rest)
 	catch(var/exception/fault)
-		dq_report_caught(fault, "coalesced hook on [holder.type]")
+		report_caught_exception(fault, "coalesced hook on [holder.type]")
 	GLOB.act_depth = depth
 	GLOB.act_chain.len--
 	N.release()

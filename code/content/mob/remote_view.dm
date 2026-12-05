@@ -474,7 +474,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	if(!.)
 		return
 	// Items can be nested deeply, so we need to update on any parent reorganization or actual move.
-	dq_add_recursive_move(host_mob)
+	add_recursive_move(host_mob)
 	observe(host_mob, /datum/notice/movable_attempted_move, src, then(PROC_REF(on_recursive_moved_event))) // Doesn't need override, basetype only ever hooks this if we're looking at a turf
 	// Check our inmob state
 	if(ismob(find_topmost_atom()))
@@ -509,7 +509,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 			decouple_view_to_turf( host_mob, top_most)
 		return
 	if(ismob(top_most) || ismecha(top_most)) // Mobs and mechas both do this
-		dq_add_recursive_move(host_mob) // Will rebuild parent chain.
+		add_recursive_move(host_mob) // Will rebuild parent chain.
 		needs_to_decouple = TRUE
 		return
 
@@ -565,4 +565,4 @@ ACTION(remote_view_clear, FIXED, notice = /datum/notice/remote_view_clear)
 	cache_mob.client.set_eye(release_turf) // Yes--
 	cache_mob.client.perspective = EYE_PERSPECTIVE // --this is required too.
 	if(!isturf(cache_mob.loc)) // For stuff like paicards
-		dq_add_recursive_move(cache_mob) // Will rebuild parent chain.
+		add_recursive_move(cache_mob) // Will rebuild parent chain.

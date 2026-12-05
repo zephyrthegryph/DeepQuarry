@@ -4,9 +4,9 @@
 // effect decides what reaches each thing inside and how much. Nothing else
 // writes its own "does heat reach the pockets" code.
 //
-//   dq_path_step(holder, child, effect, kind, penetration)
+//   path_step(holder, child, effect, kind, penetration)
 //       share (0..1) of `effect` crossing from `holder` to a direct child
-//   dq_path_share(child, from, effect, kind, penetration)
+//   path_share(child, from, effect, kind, penetration)
 //       product of the steps from `from` down to `child`, however deep
 //   holder.propagate_damage(packet)   receive_damage() calls this (damage)
 //   holder.propagate_fire(T, volume)  /obj/fire_act() calls this (heat)
@@ -72,7 +72,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	0,    // pain
 ))
 
-/proc/dq_path_default_damage(exposure)
+/proc/path_default_damage(exposure)
 	switch(exposure)
 		if(SLOT_EXPOSURE_EXTERNAL)
 			return GLOB.path_default_damage_external
@@ -82,34 +82,34 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// Damage kinds that land on one thing (a blow, a stab, a round). The rest
 /// (acid, blast, ...) spread over everything in the slot.
-/proc/dq_path_point_kind(kind)
+/proc/path_point_kind(kind)
 	return kind == DAMAGE_BLUNT || kind == DAMAGE_SHARP || kind == DAMAGE_PIERCE
 
 /// Fraction of heat `A` keeps from what it covers, 0..1 (P1 PROP_INSULATION).
-/proc/dq_path_insulation(atom/A)
+/proc/path_insulation(atom/A)
 	return clamp(PROPERTY(A, PROP_INSULATION) || 0, 0, 1)
 
 /// Fraction of a hit of armour key `key` that `A` stops, 0..1: its armour's
 /// deterministic soak (get_armor(), damage.md Â§4) after `penetration`.
-/proc/dq_path_armor(atom/A, key, penetration = 0)
+/proc/path_armor(atom/A, key, penetration = 0)
 	if(!key || !A)
 		return 0
 	return A.containment_armor_share(key, penetration)
 
 /// What `A`, covering something, lets through of `effect`, 0..1.
-/proc/dq_path_attenuation(atom/A, effect, kind, penetration = 0)
+/proc/path_attenuation(atom/A, effect, kind, penetration = 0)
 	switch(effect)
 		if(PATH_EFFECT_HEAT)
-			return 1 - dq_path_insulation(A)
+			return 1 - path_insulation(A)
 		if(PATH_EFFECT_DAMAGE)
-			return 1 - dq_path_armor(A, damage_kind_armor_key(kind), penetration)
+			return 1 - path_armor(A, damage_kind_armor_key(kind), penetration)
 		if(PATH_EFFECT_RADIATION)
-			return 1 - dq_path_armor(A, damage_kind_armor_key(DAMAGE_RADIATION), penetration)
+			return 1 - path_armor(A, damage_kind_armor_key(DAMAGE_RADIATION), penetration)
 	return 1
 
 /// The things in `holder`'s layers further out than slot `def`, outermost
 /// layer first. Empty for an unlayered slot.
-/proc/dq_path_outer_layers(atom/holder, datum/relation_definition/slot/def)
+/proc/path_outer_layers(atom/holder, datum/relation_definition/slot/def)
 	. = list()
 	if(def.layer == SLOT_LAYER_NONE)
 		return
@@ -130,10 +130,10 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	return b.layer - a.layer
 
 /// The slot definition `child` is in on `holder`, or null.
-/proc/dq_path_slot_of(atom/holder, atom/movable/child)
-	if(!holder || child?.loc != holder || !dq_slot_defs_for(holder))
+/proc/path_slot_of(atom/holder, atom/movable/child)
+	if(!holder || child?.loc != holder || !slot_defs_for(holder))
 		return null
-	var/datum/ledger/L = dq_ledger(holder)
+	var/datum/ledger/L = ledger_probe(holder)
 	var/list/entry = L?.entries[slot_known(child)]
 	if(!entry)
 		return null
@@ -143,8 +143,8 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// `child`, a direct child. `kind` is the DAMAGE_* kind for damage.
 /// Holders without slots pass nothing: legacy holders keep their own code
 /// until their track migrates them.
-/proc/dq_path_step(atom/holder, atom/movable/child, effect, kind = 0, penetration = 0)
-	var/datum/relation_definition/slot/def = dq_path_slot_of(holder, child)
+/proc/path_step(atom/holder, atom/movable/child, effect, kind = 0, penetration = 0)
+	var/datum/relation_definition/slot/def = path_slot_of(holder, child)
 	if(!def)
 		return 0
 	if(effect == PATH_EFFECT_GAS)
@@ -168,23 +168,23 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	if(share <= 0)
 		return 0
 	if(def.is_inside())
-		share *= dq_path_attenuation(holder, effect, kind, penetration)
-	for(var/atom/cover as anything in dq_path_outer_layers(holder, def))
+		share *= path_attenuation(holder, effect, kind, penetration)
+	for(var/atom/cover as anything in path_outer_layers(holder, def))
 		if(share < PATH_MIN_SHARE)
 			return 0
-		share *= dq_path_attenuation(cover, effect, kind, penetration)
+		share *= path_attenuation(cover, effect, kind, penetration)
 	return share < PATH_MIN_SHARE ? 0 : share
 
 /// Share (0..1) of `effect` reaching `child` from `from`, which holds it
 /// directly or through nested holders. 0 if `child` isn't inside `from`.
-/proc/dq_path_share(atom/movable/child, atom/from, effect, kind = 0, penetration = 0)
+/proc/path_share(atom/movable/child, atom/from, effect, kind = 0, penetration = 0)
 	. = 1
 	var/atom/movable/current = child
 	while(current && current != from)
 		var/atom/holder = current.loc
 		if(!holder || isturf(holder))
 			return 0
-		. *= dq_path_step(holder, current, effect, kind, penetration)
+		. *= path_step(holder, current, effect, kind, penetration)
 		if(!.)
 			return 0
 		current = holder
@@ -195,9 +195,9 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// path rules. Each share is a packet of its own, delivered through the
 /// child's receive_damage(), so nested holders pass it on in turn.
 /atom/proc/propagate_damage(datum/damage_packet/packet)
-	if(!length(contents) || !dq_slot_defs_for(src))
+	if(!length(contents) || !slot_defs_for(src))
 		return 0
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
 	. = 0
@@ -210,7 +210,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 		// One target per point kind per slot; spread kinds reach everyone.
 		var/list/point_targets = list()
 		for(var/kind in 1 to DAMAGE_KIND_COUNT)
-			if(incoming[kind] > 0 && dq_path_point_kind(kind) && def.damage_share(kind) > 0)
+			if(incoming[kind] > 0 && path_point_kind(kind) && def.damage_share(kind) > 0)
 				point_targets["[kind]"] = pick(things)
 		for(var/atom/movable/child as anything in things)
 			if(QDELETED(child) || child.loc != src)
@@ -220,9 +220,9 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 				var/amount = incoming[kind]
 				if(amount <= 0)
 					continue
-				if(dq_path_point_kind(kind) && point_targets["[kind]"] != child)
+				if(path_point_kind(kind) && point_targets["[kind]"] != child)
 					continue
-				var/share = dq_path_step(src, child, PATH_EFFECT_DAMAGE, kind, packet.penetration)
+				var/share = path_step(src, child, PATH_EFFECT_DAMAGE, kind, packet.penetration)
 				if(share <= 0)
 					continue
 				if(!share_packet)
@@ -241,9 +241,9 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// `exposed_temperature`: what crosses the path raises it above the interior's
 /// ambient temperature. Returns how many things were exposed.
 /atom/proc/propagate_fire(exposed_temperature, exposed_volume)
-	if(!length(contents) || !dq_slot_defs_for(src))
+	if(!length(contents) || !slot_defs_for(src))
 		return 0
-	var/datum/ledger/L = dq_ledger(src)
+	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
 	var/ambient = containment_ambient_temperature()
@@ -253,7 +253,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	for(var/atom/movable/child as anything in L.ordered())
 		if(QDELETED(child) || child.loc != src)
 			continue
-		var/share = dq_path_step(src, child, PATH_EFFECT_HEAT)
+		var/share = path_step(src, child, PATH_EFFECT_HEAT)
 		if(share <= 0)
 			continue
 		child.containment_fire(ambient + (exposed_temperature - ambient) * share, exposed_volume)

@@ -129,7 +129,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/gryphon)
 	configure(living_rules(vore_icon_bellies = list("stomach", "throat"), vore_capacity_ex = list("stomach" = 1, "throat" = 1), vore_capacity = 2, say_list_type = /datum/say_list/gryphon))
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/meat, meat_amount = 15))
 	configure(buckle_rules(max_mobs = 1, movable = TRUE, lying = FALSE))
-	ref_one(nameof(dq_maybe_eating), /mob/living)
+	ref_one(nameof(maybe_eating), /mob/living)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("devourable" = FALSE, "can_be_drop_prey" = FALSE))
 	verb_entry(/mob/living/simple_mob/proc/animal_mount, login = TRUE)
 	verb_entry(/mob/living/proc/toggle_rider_reins, login = TRUE)
@@ -152,7 +152,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/gryphon)
 	fancy_vore = TRUE
 	contamination_color = "green"
 	contamination_flavor = "Wet"
-	vore_verb = "chomp"
+	vore_verb = "fluff"
 	belly_fullscreen_color = "#711e1e"
 
 /obj/belly/gryphon/beak

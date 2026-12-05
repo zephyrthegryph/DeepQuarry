@@ -209,7 +209,7 @@
 			build_entries(budgeted = FALSE) // the rest of it, when the asset loader built part a step at a time
 		catch(var/exception/fault)
 			realize_failed()
-			dq_report_caught(fault, "spritesheet [name] ([type]): build_entries()")
+			report_caught_exception(fault, "spritesheet [name] ([type]): build_entries()")
 			return
 	if(!length(entries))
 		realize_failed()

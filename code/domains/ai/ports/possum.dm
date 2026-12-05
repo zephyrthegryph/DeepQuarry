@@ -45,8 +45,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/passive/opossum, get_ai_behaviors, list
 // ai_holder's handle_special_strategical used to.
 /datum/ai_behavior/possum_play_dead
 	name = "possum play-dead"
-	priority_class = DQ_BEHAVIOR_PRIORITY_BACKGROUND
-	target_kind = DQ_TARGET_NONE
+	priority_class = BEHAVIOR_PRIORITY_BACKGROUND
+	target_kind = TARGET_NONE
 	no_threat_required = TRUE
 
 /datum/ai_behavior/possum_play_dead/applicable_to(mob/living/owner)
@@ -58,12 +58,12 @@ TYPE_TABLE(/mob/living/simple_mob/animal/passive/opossum, get_ai_behaviors, list
 		return null
 	if(!isturf(possum.loc))
 		return null
-	return DQAI_RESULT(3, possum)
+	return AI_RESULT(3, possum)
 
 /datum/ai_behavior/possum_play_dead/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/animal/passive/opossum/possum = brain.holder
 	if(possum.resting && !COOLDOWN_FINISHED(possum, play_dead_until))
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	possum.set_resting((possum.stat == UNCONSCIOUS))
 	if(!possum.resting)
 		brain.wander = TRUE
@@ -73,4 +73,4 @@ TYPE_TABLE(/mob/living/simple_mob/animal/passive/opossum, get_ai_behaviors, list
 		brain.wander = FALSE
 		possum.set_stat(UNCONSCIOUS)
 		possum.set_is_angry(FALSE)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE

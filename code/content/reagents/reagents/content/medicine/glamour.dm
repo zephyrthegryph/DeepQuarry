@@ -28,7 +28,7 @@
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
 /datum/reagent/glamour_transparent/affect_blood(mob/living/carbon/target, removed)
-	if(!dq_get_cloaked(target))
+	if(!get_cloaked(target))
 		act_message(target, null, others = span_infoplain(span_bold("%U%") + " vanishes from sight."))
 		target.cloak()
 	target.bloodstr.clear_reagents() //instantly clears reagents afterwards

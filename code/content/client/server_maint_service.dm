@@ -43,7 +43,7 @@ CAPABILITIES(/datum/tgs_flow)
 	// Only the un-sharded case (the overwhelming majority of runs) still gets the
 	// old wipe-on-boot behavior.
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	if (GLOB.dq_test_shard_count <= 1 && fexists("tmp/"))
+	if (GLOB.test_shard_count <= 1 && fexists("tmp/"))
 #else
 	if (fexists("tmp/"))
 #endif
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/tgs_flow)
 	// See the matching guard in initialize(): a sharded run's worlds share tmp/
 	// with siblings that may still be running.
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	if (GLOB.dq_test_shard_count <= 1 && fexists("tmp/"))
+	if (GLOB.test_shard_count <= 1 && fexists("tmp/"))
 #else
 	if (fexists("tmp/"))
 #endif

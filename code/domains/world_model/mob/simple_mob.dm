@@ -316,7 +316,7 @@ CAPABILITIES(/mob/living/simple_mob)
 
 	// Turf related slowdown
 	var/turf/T = get_turf(src)
-	if(T && T.movement_cost && !(dq_get_hovering(src) || src.flying || is_incorporeal())) // Flying mobs ignore turf-based slowdown. Aquatic mobs ignore water slowdown, and can gain bonus speed in it.
+	if(T && T.movement_cost && !(get_hovering(src) || src.flying || is_incorporeal())) // Flying mobs ignore turf-based slowdown. Aquatic mobs ignore water slowdown, and can gain bonus speed in it.
 		if(istype(T,/turf/simulated/floor/water) && aquatic_movement)
 			. -= aquatic_movement - 1
 		else
@@ -881,7 +881,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(prob(75))
 		T.apply_effect(3, WEAKEN, armor_block)
 
-// === merged from simple_mob_chomp.dm during hard-fork de-suffix. Placed in this file because it
+// === merged from simple_mob_fluff.dm during hard-fork de-suffix. Placed in this file because it
 // is the highest-positioned definer in the override chain for the members it
 // sets, so every override stays after its base definition (resolution preserved). ===
 /mob/living/simple_mob

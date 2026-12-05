@@ -26,7 +26,7 @@
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/media/jukebox/interim_actor_probe/machine = allocate(/obj/machinery/media/jukebox/interim_actor_probe, T)
 	// The parent shock implementation refuses broken machines before RNG or sparks.
-	dq_machine_clear(machine)
+	machine_clear(machine)
 	machine.set_broken_condition(TRUE)
 	var/datum/wires_test_adapter/wires = wires_test(machine)
 	TEST_ASSERT(wires, "The real jukebox must create its wires")
@@ -60,7 +60,7 @@
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/power/grid_checker/interim_actor_probe/machine = allocate(/obj/machinery/power/grid_checker/interim_actor_probe, T)
-	dq_machine_clear(machine)
+	machine_clear(machine)
 	machine.set_broken_condition(TRUE)
 	var/datum/wires_test_adapter/wires = wires_test(machine)
 	TEST_ASSERT(wires, "The real grid checker must create its wires")

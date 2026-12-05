@@ -1,6 +1,6 @@
 // The fixtures of the phase-2 engine pieces: the hit bridge (receive_damage() runs the hit action of the engine, code/game/atom/damage_packet.dm) and
 // ruined() in a state-graph dismantle (code/engine/parts/graph_ops.dm). Test-only types, compiled under UNIT_TESTS only
-// (code/tests/unit_tests/dq_p2_engine_tests.dm drives them).
+// (code/tests/unit_tests/p2_engine_tests.dm drives them).
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/machinery/p2_box/slasher)
 	name = "p2 drag target"
 	var/used = 0
 	var/dragged = 0
-	/// The click parameters the last op ran under (dq_interaction_click_params of its actor).
+	/// The click parameters the last op ran under (interaction_click_params of its actor).
 	var/seen_params
 
 CAPABILITIES(/obj/p2_dragtarget)
@@ -215,12 +215,12 @@ CAPABILITIES(/obj/p2_dragtarget)
 
 /obj/p2_dragtarget/proc/was_used(datum/act/op/A)
 	used++
-	seen_params = dq_interaction_click_params(A.actor)
+	seen_params = interaction_click_params(A.actor)
 	return OP_OK
 
 /obj/p2_dragtarget/proc/was_dragged(datum/act/op/A)
 	dragged++
-	seen_params = dq_interaction_click_params(A.actor)
+	seen_params = interaction_click_params(A.actor)
 	return OP_OK
 
 

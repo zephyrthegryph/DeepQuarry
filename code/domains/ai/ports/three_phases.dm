@@ -47,8 +47,8 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 
 /datum/ai_behavior/three_phases_special
 	name = "bullet-hell barrage"
-	priority_class = DQ_BEHAVIOR_PRIORITY_OVERRIDE
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_OVERRIDE
+	target_kind = TARGET_MOB
 
 /datum/ai_behavior/three_phases_special/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/mechanical/mecha/eclipse)
@@ -61,12 +61,12 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 	// Mob-side range + cooldown + should_special_attack gating (legacy shim).
 	if(!E.can_special_attack(threat))
 		return null
-	return DQAI_RESULT(75, threat)
+	return AI_RESULT(75, threat)
 
 /datum/ai_behavior/three_phases_special/start(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/simple_mob/mechanical/mecha/eclipse/E = brain.holder
 	if(!istype(E) || !isliving(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	// Phase machine: pick the telegraph intent from the boss's HP fraction,
 	// exactly as legacy pre_special_attack() did.
 	var/hp_frac = E.vitality()
@@ -77,7 +77,7 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 		stance = I_GRAB              // Phase two
 	brain.perform_attack_op(E, target, "mob_attacks.special", null, stance)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
-	return DQ_BEHAVIOR_DONE
+	return BEHAVIOR_DONE
 
 // ---------------------------------------------------------------------------
 // Kite — maintain the legacy closest_desired_distance of 6 tiles. When the
@@ -86,8 +86,8 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 
 /datum/ai_behavior/three_phases_kite
 	name = "keep distance"
-	priority_class = DQ_BEHAVIOR_PRIORITY_NORMAL
-	target_kind = DQ_TARGET_MOB
+	priority_class = BEHAVIOR_PRIORITY_NORMAL
+	target_kind = TARGET_MOB
 	/// Mirrors legacy closest_desired_distance.
 	var/desired_distance = 6
 
@@ -106,18 +106,18 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 		return null
 	// Score above approach_threat (10) so it wins when the target is too close,
 	// but below the special attack so it never preempts a ready barrage.
-	return DQAI_RESULT(20, threat)
+	return AI_RESULT(20, threat)
 
 /datum/ai_behavior/three_phases_kite/tick(datum/ai_brain/brain, atom/target, atom/source)
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target || QDELETED(target))
-		return DQ_BEHAVIOR_FAILED
+		return BEHAVIOR_FAILED
 	if(get_dist(owner, target) >= desired_distance)
-		return DQ_BEHAVIOR_DONE
+		return BEHAVIOR_DONE
 	var/turf/away = get_step_away(owner, target)
 	if(away && !away.density)
 		brain.act_step(away)
-	return DQ_BEHAVIOR_CONTINUE
+	return BEHAVIOR_CONTINUE
 
 /// Immune to incapacitation by nature (stun, weakness, paralysis).
 CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse)

@@ -1,4 +1,4 @@
 author: "zephyrthegryph"
 delete-after: true
 changes:
-  - code_imp: "dq_lane_pool.sh status no longer waits for du over built worktrees (cached sizes, refreshed in the background)"
+  - code_imp: "lane_pool.sh status no longer waits for du over built worktrees (cached sizes, refreshed in the background)"

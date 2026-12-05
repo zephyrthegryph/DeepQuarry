@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { preserveFocusedOutput } from './preserve_focused_output';
 const sha = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 test('issued conventional outputs preserve exact receipt and stable bytes without closure claim', async () => {
-  const root = path.join('E:/dq-cache', 'focused-preservation-test-' + randomUUID());
+  const root = path.join('E:/fluff-cache', 'focused-preservation-test-' + randomUUID());
   fs.mkdirSync(root);
   try {
     const compiler = path.join(root, 'compiler.exe'); fs.writeFileSync(compiler, 'pinned compiler');

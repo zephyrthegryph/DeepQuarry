@@ -15,7 +15,7 @@ pub struct CatalogMapping {
 
 pub fn decode_catalog(json: &str) -> Result<(LayoutRequest, CatalogMapping)> {
     let wire: CatalogWire = serde_json::from_str(json).wrap_err("invalid station catalog JSON")?;
-    if wire.schema != "dq.station.catalog" || wire.major != 1 {
+    if wire.schema != "station.catalog" || wire.major != 1 {
         bail!("unsupported station catalog schema");
     }
     validate_metadata(&wire.metadata)?;

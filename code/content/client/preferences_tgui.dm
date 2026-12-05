@@ -6,7 +6,7 @@
 
 /datum/preferences/ui_assets(mob/user)
 	var/list/assets = list()
-	// The DeepQuarry character editor renders its active category from the compact
+	// The FluffStation character editor renders its active category from the compact
 	// middleware payload and base64 preview. The legacy preference spritesheet and
 	// JSON catalog are only consumed by the game-preferences renderer; sending them
 	// on every character-editor cold open was the measured 760 ms asset stall.
@@ -37,7 +37,7 @@
 		data["character_profiles"] = create_character_profiles()
 		set_tainted_character_profiles(FALSE)
 
-	// DQCharacterSetup consumes dq_values/editor patches below. Building the legacy
+	// CharacterSetup consumes current_values/editor patches below. Building the legacy
 	// all-preferences structure for that route duplicated the same work and accounted
 	// for another ~650 ms in the first-open trace.
 	if(current_window != PREFERENCE_TAB_CHARACTER_PREFERENCES)
@@ -53,24 +53,24 @@
 	// elements under the pointer to briefly unmount and the cursor to
 	// flicker between pointer / default. Catalogs stay in static_data;
 	// preview lives here. The frames are shipped to a window only when its copy is older
-	// (dq_preview_version), not on every update: React keeps the last copy it received and
+	// (preview_version), not on every update: React keeps the last copy it received and
 	// only PreviewPane re-renders when a new one arrives.
 	// New frames go to every open window: each one's data carries them until the push that reaches them all has run. (They were once
 	// versioned per window, keyed by get_open_ui(), which answers the user's first window only: the window on screen could be marked
 	// as having frames it never received.)
 	var/datum/tgui/open_ui = SStgui.get_open_ui(user, src)
-	data["character_preview_version"] = dq_preview_version
-	if(character_preview_b64 && dq_preview_unsent)
+	data["character_preview_version"] = preview_version
+	if(character_preview_b64 && preview_unsent)
 		data["character_preview_assets"] = character_preview_b64
 
 	for(var/datum/preference_middleware/preference_middleware as anything in middleware)
 		data += preference_middleware.get_ui_data(user, open_ui)
 
-	data["dq_server_profile"] = list(
-		"pre_backend_ms" = dq_open_requested_at ? (REALTIMEOFDAY - dq_open_requested_at) * 100 : 0,
-		"preview_render_ms" = dq_last_preview_render_ms,
+	data["server_profile"] = list(
+		"pre_backend_ms" = open_requested_at ? (REALTIMEOFDAY - open_requested_at) * 100 : 0,
+		"preview_render_ms" = last_preview_render_ms,
 	)
-	set_dq_open_requested_at(null)
+	set_open_requested_at(null)
 
 	return data
 
@@ -175,13 +175,13 @@
 
 /// A window announced a preview version it never received the frames of (it drained its queued messages in one go and rendered only the
 /// frameless last one, or its page was replaced): the frames go out again to every open window, or are rendered if there are none yet.
-/datum/preferences/proc/ui_act_dq_resend_preview(datum/act/op/A)
-	log_world("preferences preview ([client_ckey]): a window asked for the frames again (version [dq_preview_version], frames cached [!!character_preview_b64], windows open [length(open_tguis)])")
+/datum/preferences/proc/ui_act_resend_preview(datum/act/op/A)
+	log_world("preferences preview ([client_ckey]): a window asked for the frames again (version [preview_version], frames cached [!!character_preview_b64], windows open [length(open_tguis)])")
 	if(!character_preview_b64)
-		dq_ensure_character_preview("window request")
+		ensure_character_preview("window request")
 		return OP_OK
-	set_dq_preview_unsent(TRUE)
-	dq_schedule_data_push()
+	set_preview_unsent(TRUE)
+	schedule_data_push()
 	return OP_OK
 
 // Pref-value actions
@@ -240,7 +240,7 @@
 	// close click. Keep the preview byte cache warm and queue one async straggler-flush.
 	SScharacter_setup.queue_preferences_save(src)
 	// A reopened window may have a fresh page: send it the preview again.
-	set_dq_preview_unsent(TRUE)
+	set_preview_unsent(TRUE)
 
 /datum/preferences/proc/create_character_profiles()
 	var/list/profiles = list()

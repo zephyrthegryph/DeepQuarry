@@ -76,9 +76,9 @@ fn constructs_line_endings() {
 }
 
 #[test]
-#[ignore = "diagnostic over real files: DQ_EOL_FILES=path;path"]
+#[ignore = "diagnostic over real files: EOL_FILES=path;path"]
 fn real_files_line_endings() {
-    let Some(list) = std::env::var_os("DQ_EOL_FILES") else { return };
+    let Some(list) = std::env::var_os("EOL_FILES") else { return };
     let list = list.to_string_lossy().into_owned();
     for path in list.split(';').filter(|p| !p.is_empty()) {
         let text = std::fs::read_to_string(path).expect("read");

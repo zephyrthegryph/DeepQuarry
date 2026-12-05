@@ -1,6 +1,6 @@
 /// A real native refill click preserves the tap mixture when only fractional constituent amounts fit, and closed/full receivers debit nothing.
 /datum/unit_test/interim_native_tap_mixed_capacity_dose
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim_native_tap_mixed_capacity_dose/run_gate()
 	var/turf/T = run_loc_floor_bottom_left

@@ -61,7 +61,7 @@
 		try
 			call(A, handler)()
 		catch(var/exception/e)
-			dq_report_caught(e, "setup([handler], early = TRUE) on [A.type]")
+			report_caught_exception(e, "setup([handler], early = TRUE) on [A.type]")
 		if(QDELETED(A))
 			break
 	return TRUE

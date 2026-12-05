@@ -24,7 +24,7 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 /obj/machinery/computer/arcade/proc/become_rolled_board(datum/act/A)
 	if(!rolled_board || holds_board())
 		return
-	replace_with(src, dq_type_var(rolled_board, "build_path")) // the board stays a type: the machine it builds carries its own
+	replace_with(src, type_var_lookup(rolled_board, "build_path")) // the board stays a type: the machine it builds carries its own
 
 /obj/machinery/computer/arcade/proc/prizevend(mob/user)
 	PUBLISH(src, arcade_prizevend, user = user)

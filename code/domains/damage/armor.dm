@@ -13,23 +13,23 @@
 //
 // Reading it: atom.get_armor() returns the datum; datum.value(key) reads one
 // key. Changing it on one instance: set_armor(datum) with a datum from
-// dq_armor(), or get_armor().with(key, value). set_armor(null) restores the type's.
+// make_armor(), or get_armor().with(key, value). set_armor(null) restores the type's.
 //
 // The soak model (deterministic):
 //   effective = clamp(points + bonus - penetration, 0, 100)
-//   amount   -> amount x (100 - dq_armor_average_percent(effective)) / 100
+//   amount   -> amount x (100 - armor_average_percent(effective)) / 100
 //               minus the flat soak, which penetration reduces proportionally.
-// The old +/-25% roll per hit is gone; dq_armor_average_percent() is its exact
+// The old +/-25% roll per hit is gone; armor_average_percent() is its exact
 // average, so average damage is unchanged. 100 or more stops the hit.
 // Randomness stays in the hit roll: whether an edge is turned
-// (dq_armor_turns_edge()) is rolled against the effective protection.
+// (armor_turns_edge()) is rolled against the effective protection.
 
 /// Canonical key order of armour values.
 GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR_RAD, FIRE, ACID, ARMOR_COLD))
 
 /// The interned armour with `values` (key -> points; "<key>_flat" -> flat soak).
 /// Identical values give the same datum. Zero entries are dropped.
-/proc/dq_armor(list/values)
+/proc/make_armor(list/values)
 	RETURN_TYPE(/datum/armor)
 	var/static/list/interned = list()
 	var/list/percent
@@ -45,7 +45,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 			LAZYSET(flat, copytext(key, 1, base_length + 1), number)
 		else
 			LAZYSET(percent, key, number)
-	var/canonical = dq_armor_canonical(percent, flat)
+	var/canonical = armor_canonical(percent, flat)
 	. = interned[canonical]
 	if(!.)
 		. = new /datum/armor(canonical, percent, flat)
@@ -53,7 +53,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 
 /// Canonical text of a set of armour values: known keys in order, then any
 /// others sorted, each "key=value", flats as "key_flat=value".
-/proc/dq_armor_canonical(list/percent, list/flat)
+/proc/armor_canonical(list/percent, list/flat)
 	var/list/parts = list()
 	var/list/keys = GLOB.armor_keys
 	for(var/key in keys)
@@ -74,27 +74,27 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 
 /// The armour a spec string declares. Cached by the text itself, so reading a
 /// type's armour costs one lookup after the first.
-/proc/dq_armor_from_spec(spec)
+/proc/armor_from_spec(spec)
 	var/static/list/by_spec = list()
 	if(!spec)
-		return dq_armor_none()
+		return armor_none()
 	. = by_spec[spec]
 	if(!.)
-		. = dq_armor(params2list(spec))
+		. = make_armor(params2list(spec))
 		by_spec[spec] = .
 
 /// The armour with nothing.
-/proc/dq_armor_none()
+/proc/armor_none()
 	var/static/datum/armor/none
 	if(!none)
-		none = dq_armor(null)
+		none = make_armor(null)
 	return none
 
 /// Mean armour percent of the old per-hit roll, which spread `effective` by
 /// +/-25% (integer steps, floor of a quarter) and clamped it to 0..100. Equal
 /// to `effective` up to 80; above that the clamp shaves the top. This keeps
 /// average damage what it was when the roll went away.
-/proc/dq_armor_average_percent(effective)
+/proc/armor_average_percent(effective)
 	if(effective <= 0)
 		return 0
 	if(effective >= 100)
@@ -108,7 +108,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 	return total / (2 * spread + 1)
 
 /// Effective protection, 0..100, of `points` of armour against `penetration`.
-/proc/dq_armor_effective(points, penetration = 0)
+/proc/armor_effective(points, penetration = 0)
 	if(penetration >= 100)
 		return 0
 	return clamp(points - max(penetration, 0), 0, 100)
@@ -116,7 +116,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 /// Whether armour at `effective` percent turns the edge or point of a hit of
 /// injury kind `kind`: a cut or pierce stopped this way lands as blunt trauma.
 /// The one sharp-to-blunt rule; rolled with the hit.
-/proc/dq_armor_turns_edge(kind, effective)
+/proc/armor_turns_edge(kind, effective)
 	if(kind != INJURY_CUT && kind != INJURY_PIERCE)
 		return FALSE
 	return effective > 0 && prob(effective)
@@ -162,7 +162,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	for(var/key in percent)
 		.[key] = percent[key]
 
-/// Every value, flats as "<key>_flat", ready for dq_armor().
+/// Every value, flats as "<key>_flat", ready for make_armor().
 /datum/armor/proc/raw_values()
 	. = list()
 	for(var/key in percent)
@@ -174,14 +174,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 /datum/armor/proc/with(key, number)
 	var/list/values = raw_values()
 	values[key] = number
-	return dq_armor(values)
+	return make_armor(values)
 
 /// This armour with every entry of `changes` (key -> number) set.
 /datum/armor/proc/with_values(list/changes)
 	var/list/values = raw_values()
 	for(var/key in changes)
 		values[key] = changes[key]
-	return dq_armor(values)
+	return make_armor(values)
 
 /// This armour plus `other`, key by key (layers worn over one another).
 /datum/armor/proc/add(datum/armor/other)
@@ -193,19 +193,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	var/list/extra = other.raw_values()
 	for(var/key in extra)
 		values[key] += extra[key]
-	return dq_armor(values)
+	return make_armor(values)
 
 /// This armour with every value multiplied by `multiplier`.
 /datum/armor/proc/scaled(multiplier)
 	var/list/values = raw_values()
 	for(var/key in values)
 		values[key] *= multiplier
-	return dq_armor(values)
+	return make_armor(values)
 
 /// Effective protection (0..100) against key `key` after `penetration`
 /// points, with `bonus` points added (body factors).
 /datum/armor/proc/effective(key, penetration = 0, bonus = 0)
-	return dq_armor_effective(value(key) + bonus, penetration)
+	return armor_effective(value(key) + bonus, penetration)
 
 /// What is left of `amount` against key `key`: the deterministic soak.
 /datum/armor/proc/soak_key(key, amount, penetration = 0, bonus = 0)
@@ -215,7 +215,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	if(protection >= 100)
 		return 0
 	if(protection > 0)
-		amount *= (100 - dq_armor_average_percent(protection)) / 100
+		amount *= (100 - armor_average_percent(protection)) / 100
 	var/flat_soak = flat_value(key)
 	if(flat_soak > 0 && penetration < 100)
 		amount = max(0, amount - flat_soak * (100 - max(penetration, 0)) / 100)
@@ -230,7 +230,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	var/key = injury_armor_key(kind)
 	var/protection = key ? effective(key, penetration, bonus) : 0
 	result[ARMOR_SOAK_AMOUNT] = key ? soak_key(key, amount, penetration, bonus) : amount
-	result[ARMOR_SOAK_KIND] = dq_armor_turns_edge(kind, protection) ? INJURY_BLUNT : kind
+	result[ARMOR_SOAK_KIND] = armor_turns_edge(kind, protection) ? INJURY_BLUNT : kind
 	result[ARMOR_SOAK_PROTECTION] = protection
 	return result
 
@@ -242,12 +242,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 /// This atom's armour. The one accessor: never read armour any other way.
 /atom/proc/get_armor()
 	RETURN_TYPE(/datum/armor)
-	return atom_armor_override(src) || dq_armor_from_spec(atom_rules_of_type(type).armor_spec)
+	return atom_armor_override(src) || armor_from_spec(atom_rules_of_type(type).armor_spec)
 
 /// Give this instance armour `new_armor` (an interned datum); null restores
 /// its type's.
 /atom/proc/set_armor(datum/armor/new_armor)
-	var/datum/armor/type_armor = dq_armor_from_spec(atom_rules_of_type(type).armor_spec)
+	var/datum/armor/type_armor = armor_from_spec(atom_rules_of_type(type).armor_spec)
 	STATE_REF_SET(src, atom_misc, armor_override, (!new_armor || new_armor == type_armor) ? null : new_armor)
 	armor_changed()
 

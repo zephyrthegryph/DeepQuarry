@@ -1,17 +1,17 @@
 // Set Flavour Text — structured TGUI panel replacing the legacy form.
 
-/mob/living/carbon/human/proc/dq_open_flavor_panel(mob/user)
+/mob/living/carbon/human/proc/open_flavor_panel(mob/user)
 	if(!istype(user))
 		return
 	var/key = handle_of(src)
-	var/datum/flavor_panel/panel = handle_get(ALAZYACCESS(GLOB.dq_flavor_panels, key))
+	var/datum/flavor_panel/panel = handle_get(ALAZYACCESS(GLOB.flavor_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_flavor_panels[key] = handle_of(panel)
+		GLOB.flavor_panels[key] = handle_of(panel)
 	panel.tgui_interact(user)
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(dq_flavor_panels)
+GLOBAL_ALIST_EMPTY(flavor_panels)
 
 /datum/flavor_panel
 	var/mob/living/carbon/human/host
@@ -23,7 +23,7 @@ GLOBAL_ALIST_EMPTY(dq_flavor_panels)
 /datum/flavor_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.dq_flavor_panels -= handle_of(host)
+		GLOB.flavor_panels -= handle_of(host)
 
 CAPABILITIES(/datum/flavor_panel)
 	ref_one(nameof(host), /mob/living/carbon/human)

@@ -20,7 +20,7 @@ Sleeper fixtures initialize persistent status caches before leak snapshots and p
 
 ## Verification
 
-The broad E batch passed all behavior assertions; its remaining failures were pin comparisons. After diagnosed master pin updates and producer isolation repairs, lane-ready completed **30 passed, 0 failed**: smoke, `dq_conversion_pin`, `dq_requirement_protocol_pin`, `dq_requirement_fifth_pin`, constructor diagnostics and fixture isolation. Result: `data/test-runs/20261010T232721_64d889d2b5_focused.json`.
+The broad E batch passed all behavior assertions; its remaining failures were pin comparisons. After diagnosed master pin updates and producer isolation repairs, lane-ready completed **30 passed, 0 failed**: smoke, `conversion_pin`, `requirement_protocol_pin`, `requirement_fifth_pin`, constructor diagnostics and fixture isolation. Result: `data/test-runs/20261010T232721_64d889d2b5_focused.json`.
 
 Production: zero errors (43 existing DreamMaker warnings). Test build: zero errors (57 existing warnings); final snapshot-only repair reused it. DreamChecker: zero diagnostics. Analyze and ratchets clean. Incremental look pins: no changed types. No full suite or shard run. Git note `refs/notes/lane-ready` records the exact tested commit and base.
 

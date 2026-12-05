@@ -757,7 +757,7 @@ impl InputSnapshot {
         // `other` passed `check_structure` above: its paths are canonical, its listings sorted
         // leaf names, and (the policies being equal) already free of generated outputs. Merging
         // therefore compares and inserts; re-filtering every listing name through
-        // `canonical_path` cost about 0.5 s per request on DeepQuarry's resource folders.
+        // `canonical_path` cost about 0.5 s per request on FluffStation's resource folders.
         drop(_timer);
         let _timer = dm_profile::detail_timer("snapshot.merge.negatives");
         // Both sets are ordered: one linear walk finds a negative that is also a file, where a

@@ -140,7 +140,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fluffball)
 		act_message(src, null, null, MSG_OTHERS("<span class='notice'>%U% quickly steals %I% into its fluff, it seems to have become a little less shy!</span>!"), item = W)
 		//friend_list lived on the deleted ai_holder; modern brain
 		// stores friendliness as personal entries via add_personal but the
-		// DQ_DISPOSITION_* defines live in code/modules/combat_ai/_defines.dm
+		// DISPOSITION_* defines live in code/modules/combat_ai/_defines.dm
 		// which is included after this file. Use the numeric value 2 (FRIENDLY).
 		ai_brain?.add_personal(user, 2, 0, "fluffball gift")
 

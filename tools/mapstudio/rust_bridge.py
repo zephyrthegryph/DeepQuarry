@@ -40,7 +40,7 @@ def _start():
     # own copy so Cargo can rebuild the canonical binary during development.
     if _binary_dir:
         _binary_dir.cleanup()
-    _binary_dir = tempfile.TemporaryDirectory(prefix="dq-mapcore-")
+    _binary_dir = tempfile.TemporaryDirectory(prefix="mapcore-")
     atexit.register(_stop)
     running_binary = Path(_binary_dir.name) / BINARY.name
     shutil.copy2(BINARY, running_binary)

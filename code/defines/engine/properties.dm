@@ -6,7 +6,7 @@
 
 // Aggregators: how several values of one property combine into one. They
 // are the stat rules of the same names (code/engine/stats/rules.dm); the OR
-// aggregator is MASK_OR. dq_property_aggregators checks that the fold of a
+// aggregator is MASK_OR. property_aggregators checks that the fold of a
 // factor table agrees with the property combine.
 #define PROP_AGG_NONE 0
 #define PROP_AGG_PRODUCT 1
@@ -97,6 +97,6 @@
 #define PROP_TAG_WORD_BITS 24
 
 /// Value of property `id` for an instance: base provider, saved state, then contributors.
-#define PROPERTY(thing, id) dq_property(thing, id)
+#define PROPERTY(thing, id) property_of(thing, id)
 /// Whether an instance has tag `tag`.
-#define HAS_TAG(thing, tag) dq_has_tag(thing, tag)
+#define HAS_TAG(thing, tag) datum_has_tag(thing, tag)

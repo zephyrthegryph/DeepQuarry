@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 // Sized to hold every directive interval, expansion region and fragment of
-// the DeepQuarry tree (about 5.6k intervals, 11k regions, 6.6k chunks), so an
+// the FluffStation tree (about 5.6k intervals, 11k regions, 6.6k chunks), so an
 // edit replays from memory instead of decoding every record from disk.
 const LIMIT: usize = 32 * 1024;
 const KIND_BUDGET: usize = 4096 * 1024 * 1024;

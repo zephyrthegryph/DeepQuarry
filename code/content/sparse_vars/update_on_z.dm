@@ -2,7 +2,7 @@
 // Global helpers to avoid proc-table bloat.
 
 
-/proc/dq_add_z_update_image(atom/a, image/img)
+/proc/add_z_update_image(atom/a, image/img)
 	if(!img)
 		return
 	var/list/images = STATE_PEEK(a, atom_misc, z_update_images)
@@ -11,7 +11,7 @@
 		STATE_SET(a, atom_misc, z_update_images, images)
 	images |= img
 
-/proc/dq_remove_z_update_image(atom/a, image/img)
+/proc/remove_z_update_image(atom/a, image/img)
 	var/list/images = STATE_PEEK(a, atom_misc, z_update_images)
 	if(!img || !images)
 		return

@@ -1,4 +1,4 @@
-// Contract record numbers (the "DQ-12" a player reads): one counter per kind, round-scoped.
+// Contract record numbers (the "FS-12" a player reads): one counter per kind, round-scoped.
 SERIAL_DEF(contract, 1, FALSE)
 SERIAL_DEF(contract_event, 1, FALSE)
 SERIAL_DEF(contract_subject, 1, FALSE)
@@ -409,7 +409,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 /datum/system/contracts/proc/register_contract(datum/contract/contract)
 	if(!contract || contract.id)
 		return FALSE
-	contract.id = "DQ-[next_serial(contract)]"
+	contract.id = "FS-[next_serial(contract)]"
 	rel_add(src, nameof(contracts_by_id), contract, contract.id)
 	rel_add(src, nameof(offered_contracts), contract)
 	return TRUE
@@ -483,7 +483,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 			var/expired_key = event_occurrence_order[1]
 			event_occurrence_order.Cut(1, 2)
 			seen_event_occurrences -= expired_key
-	event.id = "DQ-CE-[next_serial(contract_event)]"
+	event.id = "FS-CE-[next_serial(contract_event)]"
 	STAMP(event, occurred_at, CLOCK_WORLD)
 	events_published++
 	rel_add(src, nameof(recent_events), event)

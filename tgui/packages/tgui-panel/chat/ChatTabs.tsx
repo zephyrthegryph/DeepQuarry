@@ -6,7 +6,7 @@
 
 import { useAtom } from 'jotai';
 import type { ReactNode } from 'react';
-import { Tabs } from 'tgui/dq';
+import { Tabs } from 'tgui/kit';
 import { Box, Button } from 'tgui-core/components';
 import { settingsVisibleAtom } from '../settings/atoms';
 import { useChatPages } from './use-chat-pages';
@@ -21,7 +21,7 @@ function UnreadCountWidget(props: UnreadCountWidgetProps) {
 }
 
 /**
- * The chat's tab row: the DQ tab row (tgui/dq, the stat panel's), with the
+ * The chat's tab row: the FluffStation tab row (tgui/kit, the stat panel's), with the
  * add-tab button and `children` (ping, music, settings) at its end. Tabs can
  * be dragged onto each other to reorder them, Main included; the order is
  * saved with the pages.

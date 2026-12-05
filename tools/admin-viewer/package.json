@@ -1,5 +1,5 @@
 {
-	"name": "dq-admin-viewer",
+	"name": "admin-viewer",
 	"private": true,
 	"type": "module",
 	"scripts": {

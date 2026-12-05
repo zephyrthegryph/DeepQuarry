@@ -607,7 +607,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 	var/msg = strip_html_simple(ask.value)
 	if(msg)
 		LAZYSET(bio.flavor_texts, ask.part, msg)
-		dq_open_flavor_panel(src)
+		open_flavor_panel(src)
 
 /// The user's HUD of `hud_type` still works and they can act.
 /mob/living/carbon/human/proc/hud_still_usable(mob/user, hud_type)
@@ -1261,7 +1261,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	//if this blood isn't already in the list, add it
 	if(istype(M))
 		add_blooddna(M.dna,M)
-	set_hand_blood_color(dq_get_blood_color(src))
+	set_hand_blood_color(get_blood_color(src))
 	grant(src, granted_verb(/mob/living/carbon/human/proc/bloody_doodle), src)
 	return 1 //we applied blood to the item
 

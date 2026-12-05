@@ -1,13 +1,13 @@
 //! The converted model a hosted analysis request gets from dmbc's front end, kept per `.dme` (and define set) between requests.
 //!
-//! Building dq-analyze's model (`analysis_tree::parse_for_analysis`) is the front end (from the retained session,
+//! Building analyze-core's model (`analysis_tree::parse_for_analysis`) is the front end (from the retained session,
 //! `service::hosted_frontend`) plus converting it to the dreammaker-shaped `ObjectTree`, and the conversion is most of the time.
 //! A request whose every source file the last conversion read is byte for byte the same gets that conversion back (decoded from
 //! its encoded copy) instead of converting again: the model is a function of those files (the `.dme` among them; the macro
 //! environment and every include come from them, a newly included file is named by a changed one) and of the define set, which
 //! dmbc's parse fixes. One `check` asks twice (the analysis model and DreamChecker's), so the second is served from the first.
 //!
-//! Only inside the daemon (`register_hosted_provider`); the client and CI parse as before. `DQ_ANALYZE_MODEL_MEMO=0` turns it off.
+//! Only inside the daemon (`register_hosted_provider`); the client and CI parse as before. `ANALYZE_MODEL_MEMO=0` turns it off.
 use dreammaker::{Location, Severity};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -69,7 +69,7 @@ struct Memo {
 static MEMO: Mutex<Option<HashMap<PathBuf, Memo>>> = Mutex::new(None);
 
 fn enabled() -> bool {
-    !matches!(dq_hostio::var("DQ_ANALYZE_MODEL_MEMO").as_deref(), Ok("0") | Ok("off"))
+    !matches!(hostio::var("ANALYZE_MODEL_MEMO").as_deref(), Ok("0") | Ok("off"))
 }
 
 fn digest(path: &Path) -> Hash {
@@ -80,7 +80,7 @@ fn root_of(dme: &Path) -> PathBuf {
     let abs = if dme.is_absolute() {
         dme.to_path_buf()
     } else {
-        dq_hostio::current_dir().map(|cwd| cwd.join(dme)).unwrap_or_else(|_| dme.to_path_buf())
+        hostio::current_dir().map(|cwd| cwd.join(dme)).unwrap_or_else(|_| dme.to_path_buf())
     };
     let abs: PathBuf = abs.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
     abs
@@ -124,7 +124,7 @@ fn same_inputs(root: &Path, inputs: &[(PathBuf, Hash)]) -> bool {
 }
 
 /// The provider registered inside the daemon: the remembered model when its inputs are unchanged, else a conversion (remembered).
-pub(crate) fn parse(dme: &Path, checker: bool) -> Result<dq_analyze::sem::model_store::Parsed, String> {
+pub(crate) fn parse(dme: &Path, checker: bool) -> Result<analyze_core::sem::model_store::Parsed, String> {
     if !enabled() {
         return crate::analysis_tree::parse_for_analysis(dme, checker);
     }
@@ -141,23 +141,23 @@ pub(crate) fn parse(dme: &Path, checker: bool) -> Result<dq_analyze::sem::model_
         };
         if same {
             let compared = started.elapsed();
-            if let Ok(objtree) = dq_analyze::incr::de::<dreammaker::objtree::ObjectTree>(&memo.tree) {
+            if let Ok(objtree) = analyze_core::incr::de::<dreammaker::objtree::ObjectTree>(&memo.tree) {
                 let files_ctx = dreammaker::Context::default();
                 for (p, _) in &memo.inputs {
                     files_ctx.register_file(p);
                 }
-                let raw = checker.then(|| dq_analyze::sem::model_store::CheckerDiagnostics {
+                let raw = checker.then(|| analyze_core::sem::model_store::CheckerDiagnostics {
                     stream: memo.stream.iter().map(Diagnostic::make).collect(),
                     summary: memo.summary.clone(),
                     finish: memo.finish.iter().map(Diagnostic::make).collect(),
                 });
-                dq_hostio::out(false, format_args!(
+                hostio::out(false, format_args!(
                     "dmbd analyze: model of {} unchanged ({} files compared in {compared:.1?}), decoded in {:.1?}",
                     root.display(),
                     memo.inputs.len(),
                     started.elapsed() - compared
                 ), true);
-                return Ok(dq_analyze::sem::model_store::Parsed {
+                return Ok(analyze_core::sem::model_store::Parsed {
                     objtree,
                     files: files_ctx.clone_file_list(),
                     errors: memo.errors.clone(),
@@ -181,7 +181,7 @@ pub(crate) fn parse(dme: &Path, checker: bool) -> Result<dq_analyze::sem::model_
     let inputs = inputs_of(&root, &parsed.files);
     let raw = parsed.raw.as_ref();
     // Only a checker parse is remembered: it serves the analysis request too, and encoding the tree costs about a second a request.
-    let memo = checker.then(|| dq_analyze::incr::ser(&parsed.objtree).ok()).flatten().map(|tree| Memo {
+    let memo = checker.then(|| analyze_core::incr::ser(&parsed.objtree).ok()).flatten().map(|tree| Memo {
         token,
         inputs,
         tree,
@@ -192,7 +192,7 @@ pub(crate) fn parse(dme: &Path, checker: bool) -> Result<dq_analyze::sem::model_
         finish: raw.map(|r| r.finish.iter().map(Diagnostic::of).collect()).unwrap_or_default(),
     });
     if let Some(memo) = memo {
-        dq_hostio::out(false, format_args!(
+        hostio::out(false, format_args!(
             "dmbd analyze: model of {} converted in {converted:.1?}, remembered ({} files, {} MB encoded) in {:.1?}",
             root.display(),
             memo.inputs.len(),

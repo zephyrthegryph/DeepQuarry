@@ -86,9 +86,9 @@ CAPABILITIES(/datum/secrets_menu)
 		return FALSE
 	// structured TGUI AdminReport.
 	if(!GLOB.admin_log.len)
-		dq_admin_report_html(holder(), "Admin Logs", "No-one has done anything this round!")
+		admin_report_html(holder(), "Admin Logs", "No-one has done anything this round!")
 	else
-		dq_admin_report_lines(holder(), "Admin Logs", GLOB.admin_log)
+		admin_report_lines(holder(), "Admin Logs", GLOB.admin_log)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
@@ -111,7 +111,7 @@ CAPABILITIES(/datum/secrets_menu)
 		for(var/ckey in GLOB.admin_datums)
 			var/datum/admins/D = GLOB.admin_datums[ckey]
 			rows += list(list("[ckey]", D.rank_names()))
-		dq_admin_report_table(holder(), "Current admins", list("Ckey", "Rank"), rows)
+		admin_report_table(holder(), "Current admins", list("Ckey", "Rank"), rows)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
@@ -443,7 +443,7 @@ CAPABILITIES(/datum/secrets_menu)
 		return FALSE
 	for(var/species in GLOB.all_species)
 		var/datum/species/S = GLOB.all_species[species]
-		dq_set_blood_color(S, "rainbow")
+		set_blood_color(S, "rainbow")
 	for(var/obj/effect/decal/cleanable/blood/B in world)
 		B.set_basecolor("rainbow")
 	if(holder())

@@ -1,6 +1,6 @@
 /// Public injury and repair APIs retain partial records and dispose completed ones.
 /datum/unit_test/interim2_space_breach_owned_repair
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 
 /datum/unit_test/interim2_space_breach_owned_repair/run_gate()
 	var/turf/T = test_floor()

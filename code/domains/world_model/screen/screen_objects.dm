@@ -22,7 +22,7 @@
 // client(s) it's shown on -- almost always exactly one, but this doesn't
 // assume which -- instead of leaving a dangling ref in client.screen for
 // the destroy transaction to null out later.
-/atom/movable/screen/dq_lifecycle_release_screen()
+/atom/movable/screen/lifecycle_release_screen()
 	for(var/client/C as anything in GLOB.clients)
 		if(src in C.screen)
 			C.screen -= src

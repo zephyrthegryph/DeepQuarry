@@ -1,4 +1,4 @@
-// === merged from neutral_chomp.dm during hard-fork de-suffix (verified no override-order change) ===
+// === merged from neutral_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /datum/trait/neutral/xenochimera_YR3
 	sort = TRAIT_SORT_SPECIES
 	allowed_species = list(SPECIES_XENOCHIMERA)

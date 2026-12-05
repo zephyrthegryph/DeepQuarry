@@ -1,4 +1,4 @@
-// Fixtures of the timer and borrow tests of the refs lane (code/tests/unit_tests/dq_refs_timers_tests.dm). Compiled under UNIT_TESTS only.
+// Fixtures of the timer and borrow tests of the refs lane (code/tests/unit_tests/refs_timers_tests.dm). Compiled under UNIT_TESTS only.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 

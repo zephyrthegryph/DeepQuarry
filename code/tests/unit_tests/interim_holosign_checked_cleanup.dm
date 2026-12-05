@@ -1,6 +1,6 @@
 /// Actual projector use maintains exact reciprocal sign relationships through terminal cleanup.
 /datum/unit_test/interim_holosign_checked_cleanup
-	parent_type = /datum/unit_test/dq_p2_reagents
+	parent_type = /datum/unit_test/p2_reagents
 	var/clear_all_case = FALSE
 
 /datum/unit_test/interim_holosign_checked_cleanup/all
