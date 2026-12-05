@@ -184,3 +184,28 @@
 	var/procpath/wiki_verb = /client/verb/open_station_wiki
 	TEST_ASSERT_EQUAL(wiki_verb.name, "Station Wiki", "the verb is named Station Wiki (the panel's station-wiki command)")
 	TEST_ASSERT(!verb_panel_listed(/client/verb/open_station_wiki), "the verb is not listed in the stat panel a second time")
+
+/// Every folder in the index (and the root) has a README, and the top-level folders have a README of their own, not a template's.
+/datum/unit_test/dq_wiki_every_folder_has_readme
+
+/datum/unit_test/dq_wiki_every_folder_has_readme/Run()
+	var/list/folders = wiki_folder_paths()
+	var/list/missing = list()
+	for(var/path in folders)
+		if(!length(wiki_folder_readme(path)))
+			missing += "[path || "/"]"
+	TEST_ASSERT(!length(missing), "[length(missing)] folder(s) with no README: [english_list(missing.Copy(1, min(length(missing), 30) + 1))]")
+	for(var/path in folders)
+		if(path && !findtext(path, "/"))
+			TEST_ASSERT(GLOB.wiki_folder_readmes[path], "top-level folder [path] has no README of its own")
+	var/list/sent = GLOBAL_TABLE_GET(wiki_readmes_table)
+	TEST_ASSERT_EQUAL(length(sent), length(folders), "the window is sent a README for every folder")
+
+/// A template fills in the folder's name, and an exact README wins over a template.
+/datum/unit_test/dq_wiki_readme_resolution
+
+/datum/unit_test/dq_wiki_readme_resolution/Run()
+	TEST_ASSERT_EQUAL(wiki_folder_readme("Medical/Drugs/Analgesics"), "Medicines filed as Analgesics: dose, effect and warnings.", "a template fills in the folder name")
+	TEST_ASSERT_EQUAL(wiki_folder_readme("Medical/Drugs"), GLOB.wiki_folder_readmes["Medical/Drugs"], "an exact README wins")
+	TEST_ASSERT(length(wiki_folder_readme("Security/Jobs")), "a department wildcard covers the jobs folder")
+	TEST_ASSERT(isnull(wiki_folder_readme("Nowhere/Nothing")), "an unknown folder has no README")

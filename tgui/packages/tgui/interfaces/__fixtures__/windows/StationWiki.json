@@ -195,6 +195,13 @@
 			"Who opens what, and how to change it."
 		]
 	],
+	"readmes": {
+		"": "Station reference, filed like a ship's data core. Every folder holds a README like this one and the files it describes.",
+		"Welcome": "Start here. How the wiki is laid out and where to look first.",
+		"Medical": "The medbay's reference: what hurts people, what the scanner is telling you, and what to do about it.",
+		"Medical/Conditions": "What can go wrong with a body, by system. Each file lists causes, signs, tests and treatments.",
+		"Medical/Conditions/Neurological": "Conditions of the body filed under Neurological: causes, signs, tests and treatments."
+	},
 	"article": {
 		"id": "med/cond/concussion",
 		"title": "Concussion",

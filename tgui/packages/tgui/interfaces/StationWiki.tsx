@@ -1,19 +1,23 @@
 /**
- * The station wiki (code/content/wiki/): the index on the left (departments
- * that fold open and shut, and a search with snippets), the article on the
- * right. The index comes once per open as static data; the server sends only
- * the article the reader is on. Back and forward are this window's own
- * history of ids; a page opened from outside (a reference book) lands in it.
+ * The station wiki (code/content/wiki/), drawn as a terminal. The articles
+ * are files in folders (an article's path, "Medical/Conditions/Cardiac");
+ * the window is a prompt (`wiki:/medical $`), a folder opens on its README
+ * and an `ls -l` style listing, a file opens as the article, and a search
+ * box works like a prompt. There are no icons: folders, files and callouts
+ * are told apart by their permission string, a trailing slash and a label.
+ * The index and every folder's README come once per open as static data;
+ * the server sends only the article the reader is on. Back and forward are
+ * this window's own history of ids; a page opened from outside (a reference
+ * book) lands in it.
  *
  * Article bodies are blocks (wiki.dm's header): paragraphs, headings, lists,
  * callouts, labelled facts, link rows, tables and tabs. Any text may carry
- * inline links, [[id]] or [[id|label]], and **bold**. An article with a sprite
- * or a colour swatch, or labelled facts near its top, gets an infobox card.
+ * inline links, [[id]] or [[id|label]], and **bold**. An article with a
+ * colour swatch, or labelled facts near its top, gets an infobox.
  *
  * Everything else is drawn here from the index alone, with no server trip:
- * the breadcrumbs, a landing page per section (cards for its subsections and
- * its articles), the home page's department cards and the "In this section"
- * list under an article. Which sections are open is kept per session.
+ * the prompt's path, a folder's listing, the root listing under the front
+ * page and the `ls` list under an article.
  */
 
 import {
@@ -27,14 +31,7 @@ import {
 import { useBackend } from 'tgui/backend';
 import { Tabs } from 'tgui/dq';
 import { Window } from 'tgui/layouts';
-import {
-  Box,
-  Button,
-  DmIcon,
-  Icon,
-  Input,
-  Tooltip,
-} from 'tgui-core/components';
+import { Box, Input, Tooltip } from 'tgui-core/components';
 
 /** One index row: id, title, path ("Medical/Conditions/Cardiac"), summary. */
 type IndexRow = [string, string, string, string];
@@ -44,8 +41,6 @@ type Link = {
   name: string;
   note?: string | null;
   tone?: string | null;
-  icon?: string | null;
-  icon_state?: string | null;
 };
 
 type Block =
@@ -63,13 +58,13 @@ type Article = {
   path: string;
   summary?: string | null;
   blocks: Block[];
-  icon?: string | null;
-  icon_state?: string | null;
   swatch?: string | null;
 };
 
 type Data = {
   index: IndexRow[];
+  /** Folder path ("" is the root) -> its README. */
+  readmes?: Record<string, string>;
   article: Article | null;
   requested: string;
   home: string;
@@ -90,50 +85,17 @@ export function compareSections(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
-/** A department's accent colour and icon, by its top-level section name. */
-type Dept = { color: string; icon: string };
-const DEPTS: Record<string, Dept> = {
-  Welcome: { color: '#8fa8c8', icon: 'home' },
-  Medical: { color: '#4fc3e8', icon: 'kit-medical' },
-  Chemistry: { color: '#e86fb0', icon: 'flask' },
-  Research: { color: '#b07cf0', icon: 'microscope' },
-  Engineering: { color: '#f0a33a', icon: 'wrench' },
-  Security: { color: '#e8564f', icon: 'shield-halved' },
-  Cargo: { color: '#d6b45a', icon: 'box' },
-  Civilian: { color: '#72c45a', icon: 'users' },
-  Command: { color: '#5b8ef0', icon: 'id-card' },
-  Guides: { color: '#8fd0c0', icon: 'book' },
+/** A callout's label by the note's tone (wiki.dm: good = tip, average = warning, bad = danger, else info). */
+const CALLOUTS: Record<string, { kind: string; label: string }> = {
+  good: { kind: 'tip', label: 'TIP' },
+  green: { kind: 'tip', label: 'TIP' },
+  average: { kind: 'warning', label: 'WARN' },
+  yellow: { kind: 'warning', label: 'WARN' },
+  orange: { kind: 'warning', label: 'WARN' },
+  bad: { kind: 'danger', label: 'DANGER' },
+  red: { kind: 'danger', label: 'DANGER' },
 };
-const DEFAULT_DEPT: Dept = { color: '#8a929c', icon: 'folder' };
-
-export function deptOf(path: string | null | undefined): Dept {
-  return DEPTS[(path || '').split('/')[0]] ?? DEFAULT_DEPT;
-}
-
-/** A callout's look by the note's tone (wiki.dm: good = tip, average = warning, bad = danger, else info). */
-const CALLOUTS: Record<string, { kind: string; icon: string; label: string }> =
-  {
-    good: { kind: 'tip', icon: 'lightbulb', label: 'Tip' },
-    green: { kind: 'tip', icon: 'lightbulb', label: 'Tip' },
-    average: {
-      kind: 'warning',
-      icon: 'triangle-exclamation',
-      label: 'Warning',
-    },
-    yellow: {
-      kind: 'warning',
-      icon: 'triangle-exclamation',
-      label: 'Warning',
-    },
-    orange: {
-      kind: 'warning',
-      icon: 'triangle-exclamation',
-      label: 'Warning',
-    },
-    bad: { kind: 'danger', icon: 'circle-exclamation', label: 'Danger' },
-    red: { kind: 'danger', icon: 'circle-exclamation', label: 'Danger' },
-  };
-const INFO_CALLOUT = { kind: 'info', icon: 'circle-info', label: 'Note' };
+const INFO_CALLOUT = { kind: 'info', label: 'NOTE' };
 
 export function calloutOf(tone?: string | null) {
   return (tone && CALLOUTS[tone]) || INFO_CALLOUT;
@@ -181,6 +143,7 @@ export function buildTree(index: IndexRow[]): Node {
 }
 
 function findNode(root: Node, key: string): Node | null {
+  if (key === '') return root;
   let node: Node | undefined = root;
   for (const part of key.split('/')) {
     node = node?.children.get(part);
@@ -235,6 +198,8 @@ export function plainText(text: string, titles: Map<string, string>): string {
 type Ctx = {
   titles: Map<string, string>;
   go: (id: string) => void;
+  /** The article the reader is on. */
+  current?: string;
 };
 
 function Inline(props: { text?: string | null; ctx: Ctx }) {
@@ -272,34 +237,6 @@ function Inline(props: { text?: string | null; ctx: Ctx }) {
   );
 }
 
-/** An item's sprite, or a neutral cube while it loads (and in previews, which have no icons). */
-function Sprite(props: {
-  icon?: string | null;
-  icon_state?: string | null;
-  size: number;
-}) {
-  const { icon, icon_state, size } = props;
-  const fallback = (
-    <Box
-      className="StationWiki__spriteFallback"
-      style={{ width: `${size}px`, height: `${size}px` }}
-    >
-      <Icon name="cube" />
-    </Box>
-  );
-  if (!icon) return fallback;
-  return (
-    <DmIcon
-      className="StationWiki__sprite"
-      fallback={fallback}
-      icon={icon}
-      icon_state={icon_state || ''}
-      width={`${size}px`}
-      height={`${size}px`}
-    />
-  );
-}
-
 function LinkRow(props: { block: { t: string; items: Link[] }; ctx: Ctx }) {
   const { block, ctx } = props;
   return (
@@ -313,13 +250,6 @@ function LinkRow(props: { block: { t: string; items: Link[] }; ctx: Ctx }) {
           const tone = item.tone ? ` StationWiki__chip--${item.tone}` : '';
           const body = (
             <>
-              {item.icon ? (
-                <Sprite
-                  icon={item.icon}
-                  icon_state={item.icon_state}
-                  size={16}
-                />
-              ) : null}
               <span className="StationWiki__chipName">{item.name}</span>
               {item.note ? (
                 <span className="StationWiki__chipNote">
@@ -444,7 +374,7 @@ function Blocks(props: { blocks: Block[]; ctx: Ctx; articleId: string }) {
             key={i}
             className={`StationWiki__callout StationWiki__callout--${callout.kind}`}
           >
-            <Icon name={callout.icon} className="StationWiki__calloutIcon" />
+            <span className="StationWiki__calloutLabel">[{callout.label}]</span>
             <div>
               <Inline text={block.t} ctx={ctx} />
             </div>
@@ -511,340 +441,6 @@ function Blocks(props: { blocks: Block[]; ctx: Ctx; articleId: string }) {
   return <>{out}</>;
 }
 
-/** The infobox's facts: the first labelled facts among an article's first three blocks (lifted out of the body). */
-export function infoboxFacts(article: Article): number {
-  const limit = Math.min(article.blocks.length, 3);
-  for (let i = 0; i < limit; i++) if (article.blocks[i].k === 'kv') return i;
-  return -1;
-}
-
-function Infobox(props: {
-  article: Article;
-  facts: [string, string][] | null;
-  ctx: Ctx;
-  openSection: (key: string) => void;
-}) {
-  const { article, facts, ctx } = props;
-  const dept = deptOf(article.path);
-  const top = (article.path || '').split('/')[0];
-  return (
-    <aside
-      className="StationWiki__infobox"
-      style={{ borderTopColor: dept.color }}
-    >
-      <div className="StationWiki__infoboxTitle">{article.title}</div>
-      {article.icon ? (
-        <div className="StationWiki__infoboxArt">
-          <Sprite
-            icon={article.icon}
-            icon_state={article.icon_state}
-            size={64}
-          />
-        </div>
-      ) : null}
-      {article.swatch ? (
-        <div className="StationWiki__infoboxArt">
-          <span
-            className="StationWiki__swatch StationWiki__swatch--big"
-            style={{ backgroundColor: article.swatch }}
-          />
-          <span className="StationWiki__swatchHex">{article.swatch}</span>
-        </div>
-      ) : null}
-      {top ? (
-        <div className="StationWiki__infoboxBadges">
-          <button
-            type="button"
-            className="StationWiki__badge"
-            style={{ borderColor: dept.color, color: dept.color }}
-            onClick={() => props.openSection(top)}
-          >
-            <Icon name={dept.icon} mr={0.4} />
-            {top}
-          </button>
-        </div>
-      ) : null}
-      {facts ? <Facts rows={facts} ctx={ctx} /> : null}
-    </aside>
-  );
-}
-
-function Breadcrumbs(props: {
-  path: string;
-  openSection: (key: string) => void;
-  goHome: () => void;
-}) {
-  const parts = (props.path || '').split('/').filter(Boolean);
-  const dept = deptOf(props.path);
-  return (
-    <nav className="StationWiki__crumbs">
-      <button
-        type="button"
-        className="StationWiki__crumb"
-        onClick={props.goHome}
-        title="Front page"
-      >
-        <Icon name="home" />
-      </button>
-      {parts.map((part, i) => {
-        const key = parts.slice(0, i + 1).join('/');
-        return (
-          <Fragment key={key}>
-            <Icon name="chevron-right" className="StationWiki__crumbSep" />
-            <button
-              type="button"
-              className="StationWiki__crumb"
-              style={i === 0 ? { color: dept.color } : undefined}
-              onClick={() => props.openSection(key)}
-            >
-              {i === 0 ? <Icon name={dept.icon} mr={0.4} /> : null}
-              {part}
-            </button>
-          </Fragment>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** A card: a subsection (with its article count) or an article (with its summary). */
-function Card(props: {
-  title: string;
-  sub?: string | null;
-  count?: number;
-  color: string;
-  icon: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="StationWiki__card"
-      style={{ borderLeftColor: props.color }}
-      onClick={props.onClick}
-    >
-      <div className="StationWiki__cardHead">
-        <Icon name={props.icon} color={props.color} mr={0.5} />
-        <span className="StationWiki__cardTitle">{props.title}</span>
-        {props.count !== undefined ? (
-          <span className="StationWiki__count">{props.count}</span>
-        ) : null}
-      </div>
-      {props.sub ? (
-        <div className="StationWiki__cardSub">{props.sub}</div>
-      ) : null}
-    </button>
-  );
-}
-
-/** How many article cards a landing page shows before "show all". */
-const LANDING_ARTICLES = 60;
-
-function SectionLanding(props: {
-  node: Node;
-  ctx: Ctx;
-  openSection: (key: string) => void;
-}) {
-  const { node, ctx } = props;
-  const dept = deptOf(node.key);
-  const [all, setAll] = useState(false);
-  useEffect(() => setAll(false), [node.key]);
-  const children = sortedChildren(node);
-  const articles = sortedArticles(node);
-  const shown = all ? articles : articles.slice(0, LANDING_ARTICLES);
-  return (
-    <>
-      {children.length ? (
-        <>
-          <h3 className="StationWiki__h">Sections</h3>
-          <div className="StationWiki__cards">
-            {children.map((child) => (
-              <Card
-                key={child.key}
-                title={child.name}
-                count={child.count}
-                sub={sortedArticles(child)
-                  .slice(0, 3)
-                  .map((row) => row[1])
-                  .join(', ')}
-                color={dept.color}
-                icon="folder"
-                onClick={() => props.openSection(child.key)}
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
-      {articles.length ? (
-        <>
-          <h3 className="StationWiki__h">Articles</h3>
-          <div className="StationWiki__cards">
-            {shown.map((row) => (
-              <Card
-                key={row[0]}
-                title={row[1]}
-                sub={row[3] ? plainText(row[3], ctx.titles) : null}
-                color={dept.color}
-                icon="file-lines"
-                onClick={() => ctx.go(row[0])}
-              />
-            ))}
-          </div>
-          {shown.length < articles.length ? (
-            <Button mt={1} icon="angle-down" onClick={() => setAll(true)}>
-              Show all {articles.length}
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-    </>
-  );
-}
-
-function DepartmentCards(props: {
-  tree: Node;
-  openSection: (key: string) => void;
-}) {
-  return (
-    <>
-      <h3 className="StationWiki__h">Departments</h3>
-      <div className="StationWiki__cards StationWiki__cards--depts">
-        {sortedChildren(props.tree)
-          .filter((node) => node.name !== 'Welcome')
-          .map((node) => {
-            const dept = deptOf(node.key);
-            return (
-              <Card
-                key={node.key}
-                title={node.name}
-                count={node.count}
-                sub={sortedChildren(node)
-                  .map((child) => child.name)
-                  .slice(0, 5)
-                  .join(' · ')}
-                color={dept.color}
-                icon={dept.icon}
-                onClick={() => props.openSection(node.key)}
-              />
-            );
-          })}
-      </div>
-    </>
-  );
-}
-
-/** How many sibling articles "In this section" lists. */
-const RELATED_MAX = 12;
-
-function Related(props: {
-  article: Article;
-  tree: Node;
-  ctx: Ctx;
-  openSection: (key: string) => void;
-}) {
-  const node = findNode(props.tree, props.article.path || 'Uncategorised');
-  if (!node) return null;
-  const siblings = sortedArticles(node).filter(
-    (row) => row[0] !== props.article.id,
-  );
-  if (!siblings.length) return null;
-  return (
-    <footer className="StationWiki__related">
-      <div className="StationWiki__relatedHead">
-        <Icon name="layer-group" mr={0.5} />
-        In this section
-        <button
-          type="button"
-          className="StationWiki__more"
-          onClick={() => props.openSection(node.key)}
-        >
-          {node.name} ({node.count}) <Icon name="arrow-right" />
-        </button>
-      </div>
-      <div className="StationWiki__rowItems">
-        {siblings.slice(0, RELATED_MAX).map((row) => (
-          <button
-            type="button"
-            key={row[0]}
-            className="StationWiki__chip StationWiki__chip--live"
-            onClick={() => props.ctx.go(row[0])}
-          >
-            <span className="StationWiki__chipName">{row[1]}</span>
-          </button>
-        ))}
-      </div>
-    </footer>
-  );
-}
-
-function TreeNode(props: {
-  node: Node;
-  depth: number;
-  open: Set<string>;
-  toggle: (key: string) => void;
-  current: string | null;
-  currentSection: string | null;
-  go: (id: string) => void;
-  openSection: (key: string) => void;
-}) {
-  const { node, depth, open, toggle, current, go } = props;
-  const children = sortedChildren(node);
-  const articles = sortedArticles(node);
-  const body = (
-    <>
-      {children.map((child) => (
-        <TreeNode {...props} key={child.key} node={child} depth={depth + 1} />
-      ))}
-      {articles.map((row) => (
-        <button
-          type="button"
-          key={row[0]}
-          className={`StationWiki__entry${row[0] === current ? ' StationWiki__entry--current' : ''}`}
-          onClick={() => go(row[0])}
-          style={{ paddingLeft: `${1.6 + (depth + 1) * 0.8}em` }}
-          title={row[1]}
-        >
-          {row[1]}
-        </button>
-      ))}
-    </>
-  );
-  if (depth < 0) return body;
-  const isOpen = open.has(node.key);
-  const dept = depth === 0 ? deptOf(node.key) : null;
-  return (
-    <div>
-      <div
-        className={`StationWiki__section${node.key === props.currentSection ? ' StationWiki__section--current' : ''}${depth === 0 ? ' StationWiki__section--top' : ''}`}
-        style={{
-          paddingLeft: `${0.2 + depth * 0.8}em`,
-          borderLeftColor: dept ? dept.color : 'transparent',
-        }}
-      >
-        <button
-          type="button"
-          className="StationWiki__fold"
-          onClick={() => toggle(node.key)}
-          aria-expanded={isOpen}
-          title={isOpen ? 'Fold' : 'Unfold'}
-        >
-          <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
-        </button>
-        <button
-          type="button"
-          className="StationWiki__sectionName"
-          onClick={() => props.openSection(node.key)}
-        >
-          {dept ? <Icon name={dept.icon} color={dept.color} mr={0.5} /> : null}
-          {node.name}
-        </button>
-        <span className="StationWiki__count">{node.count}</span>
-      </div>
-      {isOpen ? body : null}
-    </div>
-  );
-}
-
 /** Search: title matches first (prefix before substring), then section and summary matches. */
 export function searchIndex(index: IndexRow[], query: string): IndexRow[] {
   const q = query.trim().toLowerCase();
@@ -878,49 +474,252 @@ function Highlight(props: { text: string; query: string }) {
   );
 }
 
+/** The infobox's facts: the first labelled facts among an article's first three blocks (lifted out of the body). */
+export function infoboxFacts(article: Article): number {
+  const limit = Math.min(article.blocks.length, 3);
+  for (let i = 0; i < limit; i++) if (article.blocks[i].k === 'kv') return i;
+  return -1;
+}
+
+function Infobox(props: {
+  article: Article;
+  facts: [string, string][] | null;
+  ctx: Ctx;
+}) {
+  const { article, facts, ctx } = props;
+  return (
+    <aside className="StationWiki__infobox">
+      <div className="StationWiki__infoboxTitle">{article.title}</div>
+      {article.swatch ? (
+        <div className="StationWiki__infoboxArt">
+          <span style={{ color: article.swatch }}>colour {article.swatch}</span>
+        </div>
+      ) : null}
+      {facts ? <Facts rows={facts} ctx={ctx} /> : null}
+    </aside>
+  );
+}
+
+/** The parent folder's key ("" is the root). */
+export function parentKey(key: string): string {
+  const at = key.lastIndexOf('/');
+  return at < 0 ? '' : key.slice(0, at);
+}
+
+/** A folder key as a shell path: "Medical/Drugs" -> "/Medical/Drugs". */
+export function shellPath(key: string): string {
+  return `/${key}`;
+}
+
+/** The prompt line: `wiki:/Medical/Drugs $ command`; each part of the path opens that folder. */
+function Prompt(props: {
+  path: string;
+  command: string;
+  openSection: (key: string) => void;
+}) {
+  const parts = props.path.split('/').filter(Boolean);
+  return (
+    <div className="StationWiki__ps1">
+      <span className="StationWiki__user">wiki</span>:
+      <button
+        type="button"
+        className="StationWiki__crumb"
+        onClick={() => props.openSection('')}
+      >
+        /
+      </button>
+      {parts.map((part, i) => {
+        const key = parts.slice(0, i + 1).join('/');
+        return (
+          <Fragment key={key}>
+            {i > 0 ? '/' : null}
+            <button
+              type="button"
+              className="StationWiki__crumb"
+              onClick={() => props.openSection(key)}
+            >
+              {part}
+            </button>
+          </Fragment>
+        );
+      })}
+      <span className="StationWiki__dollar"> $ </span>
+      <span className="StationWiki__cmd">{props.command}</span>
+    </div>
+  );
+}
+
+const DIR_MODE = 'drwxr-xr-x';
+const FILE_MODE = '-r--r--r--';
+
+/** One `ls -l` row: a folder (with its file count) or a file (with its summary). */
+function ListRow(props: {
+  mode: string;
+  size?: number | string;
+  name: string;
+  note?: string | null;
+  current?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`StationWiki__ls${props.current ? ' StationWiki__ls--current' : ''}`}
+      onClick={props.onClick}
+    >
+      <span className="StationWiki__mode">{props.mode}</span>
+      <span className="StationWiki__size">{props.size ?? ''}</span>
+      <span
+        className={
+          props.mode === FILE_MODE ? 'StationWiki__file' : 'StationWiki__dir'
+        }
+      >
+        {props.name}
+      </span>
+      {props.note ? (
+        <span className="StationWiki__lsnote">{props.note}</span>
+      ) : null}
+    </button>
+  );
+}
+
+/** How many file rows a folder shows before "show all". */
+const LISTING_FILES = 60;
+
+/** The `ls -l` of a folder: `..`, its subfolders, then its files. */
+function Listing(props: {
+  node: Node;
+  ctx: Ctx;
+  openSection: (key: string) => void;
+  limit?: number;
+  withUp?: boolean;
+}) {
+  const { node, ctx } = props;
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [node.key]);
+  const children = sortedChildren(node);
+  const articles = sortedArticles(node);
+  const limit = props.limit ?? LISTING_FILES;
+  const shown = all ? articles : articles.slice(0, limit);
+  return (
+    <div className="StationWiki__listing">
+      <div className="StationWiki__total">
+        total {children.length + articles.length}
+      </div>
+      {props.withUp && node.key !== '' ? (
+        <ListRow
+          mode={DIR_MODE}
+          name=".."
+          onClick={() => props.openSection(parentKey(node.key))}
+        />
+      ) : null}
+      {children.map((child) => (
+        <ListRow
+          key={child.key}
+          mode={DIR_MODE}
+          size={child.count}
+          name={`${child.name}/`}
+          note={
+            child.articles.length || child.children.size
+              ? sortedArticles(child)
+                  .slice(0, 3)
+                  .map((row) => row[1])
+                  .join(', ')
+              : null
+          }
+          onClick={() => props.openSection(child.key)}
+        />
+      ))}
+      {shown.map((row) => (
+        <ListRow
+          key={row[0]}
+          mode={FILE_MODE}
+          name={row[1]}
+          note={row[3] ? plainText(row[3], ctx.titles) : null}
+          current={row[0] === ctx.current}
+          onClick={() => ctx.go(row[0])}
+        />
+      ))}
+      {shown.length < articles.length ? (
+        <button
+          type="button"
+          className="StationWiki__more"
+          onClick={() => setAll(true)}
+        >
+          ... show all {articles.length} files
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A folder: `cat README`, then the listing. */
+function FolderView(props: {
+  node: Node;
+  readme?: string;
+  ctx: Ctx;
+  openSection: (key: string) => void;
+}) {
+  const { node, readme } = props;
+  return (
+    <>
+      <div className="StationWiki__cmdline">$ cat README</div>
+      <div className="StationWiki__readme">
+        {readme ? (
+          <Inline text={readme} ctx={props.ctx} />
+        ) : (
+          <i>No README in this folder.</i>
+        )}
+      </div>
+      <div className="StationWiki__cmdline">$ ls -l</div>
+      <Listing
+        node={node}
+        ctx={props.ctx}
+        openSection={props.openSection}
+        withUp
+      />
+    </>
+  );
+}
+
 function SearchResults(props: {
   results: IndexRow[];
   query: string;
   cursor: number;
-  current: string;
   ctx: Ctx;
 }) {
   const { results, query, cursor, ctx } = props;
   if (!results.length)
     return (
       <div className="StationWiki__empty">
-        <Icon name="magnifying-glass" mr={0.5} />
-        Nothing matches "{query.trim()}".
+        grep: no file matches "{query.trim()}".
       </div>
     );
   return (
     <>
       <div className="StationWiki__resultCount">
-        {results.length === 200 ? '200+' : results.length} result
-        {results.length === 1 ? '' : 's'} · ↑↓ to pick, Enter to open
+        {results.length === 200 ? '200+' : results.length} match
+        {results.length === 1 ? '' : 'es'} (up and down to pick, Enter to open)
       </div>
       {results.map((row, i) => {
-        const dept = deptOf(row[2]);
         const summary = row[3] ? plainText(row[3], ctx.titles) : '';
         return (
           <button
             type="button"
             key={row[0]}
-            className={`StationWiki__result${i === cursor ? ' StationWiki__result--cursor' : ''}${row[0] === props.current ? ' StationWiki__result--current' : ''}`}
-            style={{ borderLeftColor: dept.color }}
+            className={`StationWiki__result${i === cursor ? ' StationWiki__result--cursor' : ''}${row[0] === ctx.current ? ' StationWiki__result--current' : ''}`}
             onClick={() => ctx.go(row[0])}
           >
-            <div className="StationWiki__resultTitle">
+            <span className="StationWiki__resultPath">
+              {shellPath(row[2])}/
+            </span>
+            <span className="StationWiki__resultTitle">
               <Highlight text={row[1]} query={query} />
-            </div>
-            <div className="StationWiki__resultPath">
-              <Icon name={dept.icon} color={dept.color} mr={0.4} />
-              {row[2].split('/').join(' › ')}
-            </div>
+            </span>
             {summary ? (
-              <div className="StationWiki__resultSnippet">
+              <span className="StationWiki__resultSnippet">
                 <Highlight text={summary} query={query} />
-              </div>
+              </span>
             ) : null}
           </button>
         );
@@ -929,62 +728,62 @@ function SearchResults(props: {
   );
 }
 
-/** Which sections are open, kept for the session (sessionStorage; a page without storage just starts folded). */
-const OPEN_KEY = 'StationWiki.open';
+/** How many sibling files "ls ." lists under an article. */
+const RELATED_MAX = 12;
 
-function loadOpen(): Set<string> {
-  try {
-    const raw = window.sessionStorage?.getItem(OPEN_KEY);
-    if (raw) return new Set(JSON.parse(raw) as string[]);
-  } catch {
-    // No storage here (a preview, a locked-down browser): start folded.
-  }
-  return new Set();
-}
-
-function saveOpen(open: Set<string>) {
-  try {
-    window.sessionStorage?.setItem(OPEN_KEY, JSON.stringify([...open]));
-  } catch {
-    // No storage: the folds last as long as the window.
-  }
-}
-
-/** Below this width the index becomes a drawer over the article. */
-const NARROW = 640;
-
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.innerWidth < NARROW);
-  useEffect(() => {
-    const onResize = () => setNarrow(window.innerWidth < NARROW);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  return narrow;
+/** Under an article: the other files in its folder. */
+function Related(props: {
+  article: Article;
+  tree: Node;
+  ctx: Ctx;
+  openSection: (key: string) => void;
+}) {
+  const node = findNode(props.tree, props.article.path || 'Uncategorised');
+  if (!node) return null;
+  const siblings = sortedArticles(node).filter(
+    (row) => row[0] !== props.article.id,
+  );
+  if (!siblings.length) return null;
+  return (
+    <footer className="StationWiki__related">
+      <div className="StationWiki__cmdline">$ ls {shellPath(node.key)}</div>
+      {siblings.slice(0, RELATED_MAX).map((row) => (
+        <ListRow
+          key={row[0]}
+          mode={FILE_MODE}
+          name={row[1]}
+          onClick={() => props.ctx.go(row[0])}
+        />
+      ))}
+      {siblings.length > RELATED_MAX ? (
+        <button
+          type="button"
+          className="StationWiki__more"
+          onClick={() => props.openSection(node.key)}
+        >
+          ... open {shellPath(node.key)} ({node.count} files)
+        </button>
+      ) : null}
+    </footer>
+  );
 }
 
 export const StationWiki = () => {
   const { act, data } = useBackend<Data>();
   const index = data.index || [];
+  const readmes = data.readmes || {};
   const article = data.article;
   const tree = useMemo(() => buildTree(index), [index]);
   const titles = useMemo(
     () => new Map(index.map((row) => [row[0], row[1]] as [string, string])),
     [index],
   );
-  const pathOf = useMemo(
-    () => new Map(index.map((row) => [row[0], row[2]] as [string, string])),
-    [index],
-  );
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
-  const [open, setOpen] = useState<Set<string>>(loadOpen);
   const [history, setHistory] = useState<string[]>([]);
   const [pos, setPos] = useState(-1);
-  /** A section landing page shown instead of the article (null: the article). */
+  /** A folder shown instead of the article ("" is the root; null: the article). */
   const [section, setSection] = useState<string | null>(null);
-  const narrow = useNarrow();
-  const [drawer, setDrawer] = useState(false);
   const pending = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -1004,23 +803,6 @@ export const StationWiki = () => {
     }
   }, [requested]);
 
-  const expand = (path: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      const parts = path.split('/');
-      for (let i = 1; i <= parts.length; i++)
-        next.add(parts.slice(0, i).join('/'));
-      return next;
-    });
-
-  // The current article's sections open themselves.
-  useEffect(() => {
-    const path = pathOf.get(requested);
-    if (path) expand(path);
-  }, [requested, pathOf]);
-
-  useEffect(() => saveOpen(open), [open]);
-
   // A new page starts at its top.
   useEffect(() => {
     scroller.current?.scrollTo?.(0, 0);
@@ -1031,13 +813,13 @@ export const StationWiki = () => {
     setHistory(newHistory);
     setPos(newPos);
     setSection(null);
-    setDrawer(false);
+    setQuery('');
     act('open', { id });
   };
   const go = (id: string) => {
     if (id === requested) {
       setSection(null);
-      setDrawer(false);
+      setQuery('');
       return;
     }
     const next = [...history.slice(0, pos + 1), id];
@@ -1049,19 +831,11 @@ export const StationWiki = () => {
   };
   const forward = () =>
     pos < history.length - 1 && visit(history[pos + 1], pos + 1, history);
-  const toggle = (key: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
   const openSection = (key: string) => {
     setSection(key);
-    expand(key);
-    setDrawer(false);
+    setQuery('');
   };
-  const ctx: Ctx = { titles, go };
+  const ctx: Ctx = { titles, go, current: requested };
   const results = useMemo(() => searchIndex(index, query), [index, query]);
   useEffect(() => setCursor(0), [query]);
 
@@ -1079,182 +853,177 @@ export const StationWiki = () => {
   const sectionNode = section !== null ? findNode(tree, section) : null;
   const factsAt = article && !sectionNode ? infoboxFacts(article) : -1;
   const hasInfobox =
-    !!article &&
-    !sectionNode &&
-    (!!article.icon || !!article.swatch || factsAt >= 0);
+    !!article && !sectionNode && (!!article.swatch || factsAt >= 0);
   const bodyBlocks =
     article && factsAt >= 0
       ? article.blocks.filter((_, i) => i !== factsAt)
       : (article?.blocks ?? []);
-  const crumbPath = sectionNode ? sectionNode.key : (article?.path ?? '');
-  const accent = deptOf(crumbPath).color;
+  const here = sectionNode ? sectionNode.key : (article?.path ?? '');
   const isHome = !sectionNode && article?.id === data.home;
-
-  const sidebar = (
-    <div className="StationWiki__sidebar">
-      {narrow ? (
-        <div className="StationWiki__drawerHead">
-          <Icon name="book" mr={0.5} />
-          Index
-          <Button
-            ml="auto"
-            icon="xmark"
-            tooltip="Close"
-            onClick={() => setDrawer(false)}
-          />
-        </div>
-      ) : null}
-      <div className="StationWiki__search" onKeyDown={onSearchKey}>
-        <Input
-          fluid
-          placeholder="Search the wiki..."
-          value={query}
-          onChange={setQuery}
-          onEnter={() => {
-            const row = results[cursor];
-            if (row) go(row[0]);
-          }}
-          onEscape={() => setQuery('')}
-        />
-      </div>
-      <div className="StationWiki__index">
-        {query.trim() ? (
-          <SearchResults
-            results={results}
-            query={query}
-            cursor={cursor}
-            current={requested}
-            ctx={ctx}
-          />
-        ) : (
-          <TreeNode
-            node={tree}
-            depth={-1}
-            open={open}
-            toggle={toggle}
-            current={sectionNode ? null : requested}
-            currentSection={section}
-            go={go}
-            openSection={openSection}
-          />
-        )}
-      </div>
-    </div>
-  );
+  const searching = !!query.trim();
+  const command = searching
+    ? `grep -ri "${query.trim()}"`
+    : sectionNode
+      ? 'ls'
+      : article
+        ? `cat "${article.title}"`
+        : 'cat ?';
+  const upKey = sectionNode ? parentKey(sectionNode.key) : here;
+  const canUp = sectionNode ? sectionNode.key !== '' : true;
 
   return (
-    <Window width={980} height={680} title="Station Wiki">
+    <Window width={980} height={680} title="Station Wiki" theme="hackerman">
       <Window.Content>
-        <div
-          className={`StationWiki${narrow ? ' StationWiki--narrow' : ''}${drawer ? ' StationWiki--drawer' : ''}`}
-        >
-          {sidebar}
-          <div className="StationWiki__main">
-            <header
-              className="StationWiki__header"
-              style={{ borderBottomColor: accent }}
-            >
-              <div className="StationWiki__nav">
-                {narrow ? (
-                  <Button
-                    icon={drawer ? 'xmark' : 'bars'}
-                    tooltip="Index"
-                    selected={drawer}
-                    onClick={() => setDrawer(!drawer)}
-                  />
-                ) : null}
-                <Button
-                  icon="arrow-left"
-                  tooltip="Back"
-                  disabled={section === null && pos <= 0}
-                  onClick={back}
+        <div className="StationWiki">
+          <header className="StationWiki__bar">
+            <div className="StationWiki__nav">
+              <button
+                type="button"
+                className="StationWiki__navButton"
+                disabled={section === null && pos <= 0}
+                onClick={back}
+                title="Back"
+              >
+                [back]
+              </button>
+              <button
+                type="button"
+                className="StationWiki__navButton"
+                disabled={pos >= history.length - 1}
+                onClick={forward}
+                title="Forward"
+              >
+                [fwd]
+              </button>
+              <button
+                type="button"
+                className="StationWiki__navButton"
+                disabled={!canUp}
+                onClick={() => openSection(upKey)}
+                title="Up one folder"
+              >
+                [cd ..]
+              </button>
+              <button
+                type="button"
+                className="StationWiki__navButton"
+                onClick={() => go(data.home)}
+                title="Front page"
+              >
+                [home]
+              </button>
+            </div>
+            <Prompt path={here} command={command} openSection={openSection} />
+            <div className="StationWiki__search" onKeyDown={onSearchKey}>
+              <span className="StationWiki__ps1">
+                <span className="StationWiki__user">search</span>
+                <span className="StationWiki__dollar"> $ </span>
+              </span>
+              <Input
+                fluid
+                placeholder="type to search every file..."
+                value={query}
+                onChange={setQuery}
+                onEnter={() => {
+                  const row = results[cursor];
+                  if (row) go(row[0]);
+                }}
+                onEscape={() => setQuery('')}
+              />
+            </div>
+          </header>
+          <div className="StationWiki__scroll" ref={scroller}>
+            <div className="StationWiki__body">
+              {searching ? (
+                <SearchResults
+                  results={results}
+                  query={query}
+                  cursor={cursor}
+                  ctx={ctx}
                 />
-                <Button
-                  icon="arrow-right"
-                  tooltip="Forward"
-                  disabled={pos >= history.length - 1}
-                  onClick={forward}
-                />
-                <Breadcrumbs
-                  path={crumbPath}
-                  openSection={openSection}
-                  goHome={() => go(data.home)}
-                />
-              </div>
-              <h1 className="StationWiki__title">
-                {sectionNode
-                  ? sectionNode.name
-                  : article
-                    ? article.title
-                    : 'No such article'}
-                {sectionNode ? (
-                  <span className="StationWiki__titleCount">
-                    {sectionNode.count} article
-                    {sectionNode.count === 1 ? '' : 's'}
-                  </span>
-                ) : null}
-              </h1>
-              {!sectionNode && article?.summary ? (
-                <div className="StationWiki__summary">
-                  <Inline text={article.summary} ctx={ctx} />
-                </div>
-              ) : null}
-            </header>
-            <div className="StationWiki__scroll" ref={scroller}>
-              <div className="StationWiki__body">
-                {sectionNode ? (
-                  <SectionLanding
+              ) : sectionNode ? (
+                <>
+                  <h1 className="StationWiki__title">
+                    {sectionNode.key === ''
+                      ? '/'
+                      : `${shellPath(sectionNode.key)}/`}
+                    <span className="StationWiki__titleCount">
+                      {sectionNode.count} file
+                      {sectionNode.count === 1 ? '' : 's'}
+                    </span>
+                  </h1>
+                  <FolderView
                     node={sectionNode}
+                    readme={readmes[sectionNode.key]}
                     ctx={ctx}
                     openSection={openSection}
                   />
-                ) : article ? (
-                  <>
-                    {hasInfobox ? (
-                      <Infobox
-                        article={article}
-                        facts={
-                          factsAt >= 0
-                            ? (
-                                article.blocks[factsAt] as {
-                                  rows: [string, string][];
-                                }
-                              ).rows
-                            : null
-                        }
-                        ctx={ctx}
-                        openSection={openSection}
-                      />
-                    ) : null}
-                    <Blocks
-                      blocks={bodyBlocks}
-                      ctx={ctx}
-                      articleId={article.id}
-                    />
-                    {isHome ? (
-                      <DepartmentCards tree={tree} openSection={openSection} />
-                    ) : (
-                      <Related
-                        article={article}
-                        tree={tree}
-                        ctx={ctx}
-                        openSection={openSection}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <div className="StationWiki__callout StationWiki__callout--danger">
-                    <Icon
-                      name="circle-exclamation"
-                      className="StationWiki__calloutIcon"
-                    />
-                    <div>
-                      There is no article called "{requested}".{' '}
-                      <Button onClick={() => go(data.home)}>Front page</Button>
+                </>
+              ) : article ? (
+                <>
+                  <h1 className="StationWiki__title">{article.title}</h1>
+                  {article.summary ? (
+                    <div className="StationWiki__summary">
+                      <Inline text={article.summary} ctx={ctx} />
                     </div>
+                  ) : null}
+                  {hasInfobox ? (
+                    <Infobox
+                      article={article}
+                      facts={
+                        factsAt >= 0
+                          ? (
+                              article.blocks[factsAt] as {
+                                rows: [string, string][];
+                              }
+                            ).rows
+                          : null
+                      }
+                      ctx={ctx}
+                    />
+                  ) : null}
+                  <Blocks
+                    blocks={bodyBlocks}
+                    ctx={ctx}
+                    articleId={article.id}
+                  />
+                  {isHome ? (
+                    <>
+                      <div className="StationWiki__cmdline">$ cat /README</div>
+                      <div className="StationWiki__readme">
+                        <Inline text={readmes[''] ?? ''} ctx={ctx} />
+                      </div>
+                      <div className="StationWiki__cmdline">$ ls -l /</div>
+                      <Listing
+                        node={tree}
+                        ctx={ctx}
+                        openSection={openSection}
+                      />
+                    </>
+                  ) : (
+                    <Related
+                      article={article}
+                      tree={tree}
+                      ctx={ctx}
+                      openSection={openSection}
+                    />
+                  )}
+                </>
+              ) : (
+                <div className="StationWiki__callout StationWiki__callout--danger">
+                  <span className="StationWiki__calloutLabel">[DANGER]</span>
+                  <div>
+                    cat: "{requested}": no such file.{' '}
+                    <button
+                      type="button"
+                      className="StationWiki__navButton"
+                      onClick={() => go(data.home)}
+                    >
+                      [home]
+                    </button>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

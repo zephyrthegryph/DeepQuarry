@@ -12,7 +12,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/station_wiki)
 
 CAPABILITIES(/datum/station_wiki)
 	interface("StationWiki", title = "Station Wiki", state = nameof(GLOB.tgui_always_state))
-	ui_shape(index = any, article = any, requested = any, home = any)
+	ui_shape(index = any, readmes = any, article = any, requested = any, home = any)
 	op("open", ui_act("open", arg("id", schema_text(256))), then(PROC_REF(ui_act_open)))
 
 /// Opens the wiki for `user` on article `id` (the front page when null).
@@ -40,7 +40,7 @@ CAPABILITIES(/datum/station_wiki)
 	return LAZYACCESS(article_of, user?.ckey) || WIKI_ID_HOME
 
 /datum/station_wiki/ui_static_data(datum/act/eval/A)
-	return list("index" = GLOBAL_TABLE_GET(wiki_index_rows_table), "home" = WIKI_ID_HOME)
+	return list("index" = GLOBAL_TABLE_GET(wiki_index_rows_table), "readmes" = GLOBAL_TABLE_GET(wiki_readmes_table), "home" = WIKI_ID_HOME)
 
 /datum/station_wiki/ui_data(datum/act/eval/A)
 	var/id = reader_article(A.actor)
