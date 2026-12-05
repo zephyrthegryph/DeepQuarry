@@ -65,6 +65,9 @@ export type ColorTools = {
 export const GLOW_EDITOR = 'color_glow';
 export const GLOW_MAX = 100;
 
+/// The key a palette slot's glow level is kept under (the server's dq_glow_slot_key).
+export const glowSlotKey = (slot: SlotName): string => `slot:${slot}`;
+
 /// A colour's glow level from the levels the server sent: whole, 0 to GLOW_MAX, 0 when missing.
 export const glowLevel = (
   levels: Record<string, number> | undefined,
@@ -180,9 +183,12 @@ export const InlineColorPicker = ({
             if (parsed) setHsva(hexToHsva(parsed));
           }}
         />
-        <Button icon="check" onClick={() => onApply(hex)}>
-          Apply
-        </Button>
+        <Button
+          icon="check"
+          tooltip="Apply"
+          aria-label="Apply"
+          onClick={() => onApply(hex)}
+        />
       </Box>
     </Box>
   );
@@ -243,7 +249,11 @@ export const ColorField = ({
 }) => {
   const { act } = useBackend();
   const { slots, glow } = useColorTools();
-  const glowNow = glowLevel(glow, glowKey);
+  // A field linked to a palette slot glows at the slot's level; its own level waits for it to be unlinked.
+  const glowNow = glowLevel(
+    glow,
+    linked && glowKey ? glowSlotKey(linked) : glowKey,
+  );
   const hex = normalizeHex(color) ?? '#000000';
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(!!ownsColor);
@@ -354,7 +364,14 @@ export const ColorField = ({
               }}
             />
           )}
-          {glowKey && (
+          {glowKey && linked && (
+            <Box mt={0.4} className="dq-glow-linked">
+              <Label fontSize="0.85em">
+                Glow {glowNow}% (from {linked})
+              </Label>
+            </Box>
+          )}
+          {glowKey && !linked && (
             <Box
               mt={0.4}
               className="dq-glow-slider"
@@ -443,6 +460,9 @@ export const PrefColorField = ({
     act('dq_update_preference', { key: prefKey, value: v });
   const linkable = !ownsColor && prefKey in links;
   const link = links[prefKey];
+  const ownsSlot = ownsColor
+    ? PALETTE_SLOTS.find((s) => s.prefKey === prefKey)?.slot
+    : undefined;
   return (
     <ColorField
       color={String(value ?? '#000000')}
@@ -453,7 +473,13 @@ export const PrefColorField = ({
       onPick={write}
       onLink={linkable ? write : undefined}
       linked={slotOf(link)}
-      glowKey={ownsColor || !(prefKey in GLOW_PREF_KEYS) ? undefined : prefKey}
+      glowKey={
+        ownsSlot
+          ? glowSlotKey(ownsSlot)
+          : prefKey in GLOW_PREF_KEYS
+            ? prefKey
+            : undefined
+      }
     />
   );
 };

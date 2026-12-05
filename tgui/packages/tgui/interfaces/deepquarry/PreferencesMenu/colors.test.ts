@@ -74,6 +74,10 @@ describe('glow levels', () => {
     expect(colors.glowLevel(undefined, 'hair_color')).toBe(0);
     expect(colors.glowLevel({ hair_color: 50 }, undefined)).toBe(0);
   });
+  it('keeps a palette slot\'s level under its own key', () => {
+    expect(colors.glowSlotKey('primary')).toBe('slot:primary');
+    expect(colors.glowLevel({ 'slot:extra1': 45 }, colors.glowSlotKey('extra1'))).toBe(45);
+  });
   it('names the colour fields that can glow, and not the palette slots or the gradient', () => {
     expect(colors.GLOW_PREF_KEYS.eyes_color).toBe(true);
     expect(colors.GLOW_PREF_KEYS.wing_color3).toBe(true);

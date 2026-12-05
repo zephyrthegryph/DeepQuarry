@@ -3,8 +3,9 @@
 //
 // The keys are the colour fields' savefile keys ("eyes_color", "tail_color2", ...), "ear_secondary_color1" to "ear_secondary_color3"
 // for the second ears' channels, and "marking:<name>" for a body marking (one level for all of its zones). A key the list
-// lacks is 0, so a save from before the levels existed loads with nothing glowing. Palette slots have no level of their own: a
-// field linked to a slot keeps its own.
+// lacks is 0, so a save from before the levels existed loads with nothing glowing. A palette slot has a level of its own, under
+// "slot:<name>" ("slot:primary"): a field linked to a slot glows at the slot's level, not its own (read_preference() resolves it,
+// as it resolves a link to a hex), and keeps its own saved level for when it is unlinked. read_preference_raw() is the stored form.
 
 /// Colour field key -> the profile record var (/datum/record/appearance) that holds its level.
 GLOBAL_LIST_INIT(dq_glow_fields, list(
@@ -30,12 +31,18 @@ GLOBAL_LIST_INIT(dq_glow_fields, list(
 /proc/dq_glow_marking_key(marking)
 	return "marking:[marking]"
 
-/// Whether `key` names something that can glow: a colour field, or a body marking that exists.
+/// The savefile key a palette slot's level is kept under.
+/proc/dq_glow_slot_key(slot)
+	return "slot:[slot]"
+
+/// Whether `key` names something that can glow: a colour field, a palette slot, or a body marking that exists.
 /proc/dq_glow_key_valid(key)
 	if(!istext(key))
 		return FALSE
 	if(key in GLOB.dq_glow_fields)
 		return TRUE
+	if(copytext(key, 1, 6) == "slot:")
+		return !!dq_color_slot_type(copytext(key, 6))
 	if(copytext(key, 1, 9) != "marking:")
 		return FALSE
 	return !!GLOB.body_marking_styles_list[copytext(key, 9)]
@@ -47,6 +54,20 @@ GLOBAL_LIST_INIT(dq_glow_fields, list(
 /// The level `key` has in `levels` (0 when it has none).
 /proc/dq_glow_of(list/levels, key)
 	return islist(levels) ? dq_glow_clamp(levels[key]) : 0
+
+/// The palette slot a stored colour names, or null when it is a hex.
+/proc/dq_glow_slot_of(stored)
+	if(!istext(stored))
+		return null
+	var/slot = lowertext(stored)
+	return dq_color_slot_type(slot) ? slot : null
+
+/// Sets `key` in `levels` to `level` (0 takes it off the list).
+/proc/dq_glow_put(list/levels, key, level)
+	if(level)
+		levels[key] = level
+	else
+		levels -= key
 
 /// A level as the alpha of its emissive overlay.
 /proc/dq_glow_alpha(level)
@@ -70,6 +91,27 @@ GLOBAL_LIST_INIT(dq_glow_fields, list(
 		var/level = dq_glow_clamp(input[key])
 		if(level && dq_glow_key_valid(key))
 			.[key] = level
+
+/// The levels the characters draws: every field linked to a palette slot at the slot's level (0 included), the rest at their own.
+/// A marking's level follows the slot its marking-level colour links to.
+/datum/preference/color_glow/resolve_read(list/value, datum/preferences/preferences)
+	if(!islist(value))
+		return value
+	var/list/out = value.Copy()
+	for(var/key in GLOB.dq_glow_fields)
+		var/datum/preference/color/color_pref = GLOB.preference_entries_by_key[key]
+		if(!istype(color_pref))
+			continue
+		var/slot = color_pref.linked_slot(preferences.read_preference_raw(color_pref.type))
+		if(slot)
+			dq_glow_put(out, key, dq_glow_of(value, dq_glow_slot_key(slot)))
+	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+	for(var/marking in markings)
+		var/list/zones = markings[marking]
+		var/slot = islist(zones) ? dq_glow_slot_of(zones["color"]) : null
+		if(slot)
+			dq_glow_put(out, dq_glow_marking_key(marking), dq_glow_of(value, dq_glow_slot_key(slot)))
+	return out
 
 /datum/preference/color_glow/pref_deserialize(input, datum/preferences/preferences)
 	return clean(input)
@@ -119,7 +161,7 @@ GLOBAL_LIST_INIT(dq_glow_fields, list(
 // ---- the creator's side: one editor writes a level ----
 //
 // Wire action:
-//   "set_glow" { key, level }   the colour field or "marking:<name>", and 0-100
+//   "set_glow" { key, level }   the colour field, "slot:<name>" or "marking:<name>", and 0-100
 
 /datum/preference_editor/color_glow
 	key = "color_glow"
@@ -129,22 +171,18 @@ GLOBAL_LIST_INIT(dq_glow_fields, list(
 	display_name = "Colour glow"
 	pref_keys = list("color_glow")
 
-/// The wire shape of /datum/preference_editor/color_glow's build_ui_data(): colour key -> level, the colours that glow.
+/// The wire shape of /datum/preference_editor/color_glow's build_ui_data(): colour key (or "slot:<name>") -> level, what glows; the stored levels, links unresolved.
 UI_SCHEMA(pref_editor_color_glow, row(levels = map_of(schema_text(), num())))
 
 /datum/preference_editor/color_glow/build_ui_data(datum/preferences/preferences)
-	return list("levels" = preferences.read_preference(/datum/preference/color_glow) || list())
+	return list("levels" = preferences.read_preference_raw(/datum/preference/color_glow) || list())
 
 /// Sets one colour's level (0 removes it).
 /datum/preference_editor/color_glow/proc/write_level(datum/preferences/preferences, key, level)
 	if(!dq_glow_key_valid(key) || !isnum(level))
 		return PREF_UPDATE_REJECTED
-	var/list/levels = (preferences.read_preference(/datum/preference/color_glow) || list()).Copy()
-	level = dq_glow_clamp(level)
-	if(level)
-		levels[key] = level
-	else
-		levels -= key
+	var/list/levels = (preferences.read_preference_raw(/datum/preference/color_glow) || list()).Copy()
+	dq_glow_put(levels, key, dq_glow_clamp(level))
 	preferences.update_preference_by_type(/datum/preference/color_glow, levels)
 	return PREF_UPDATE_ACCEPTED
 

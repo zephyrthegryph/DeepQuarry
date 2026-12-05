@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Each palette slot has a Glow level; every colour linked to the slot glows at it"
+  - qol: "The colour popup's Apply button is a checkmark icon, so its label is no longer cut off"

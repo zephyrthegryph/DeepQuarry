@@ -24,9 +24,20 @@ const wrap = (node: React.ReactNode) => (
   </ColorToolsContext.Provider>
 );
 
+const applyButton = () => document.querySelector('[aria-label="Apply"]')!;
+
 const open = () => fireEvent.click(document.querySelector('.dq-swatch')!);
 
 describe('ColorField popup', () => {
+  it('has Apply as an icon-only checkmark button', () => {
+    render(wrap(<ColorField ownsColor color="#111111" onPick={() => {}} />));
+    open();
+    const button = applyButton();
+    expect(button.querySelector('.fa-check')).not.toBeNull();
+    expect(button.textContent?.trim()).toBe('');
+    expect(screen.queryByText('Apply')).toBeNull();
+  });
+
   it('lists the five slots and Custom, and choosing a slot links the field', () => {
     const linked: string[] = [];
     render(
@@ -66,7 +77,7 @@ describe('ColorField popup', () => {
     );
     open();
     fireEvent.click(screen.getByText('Custom'));
-    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(applyButton());
     expect(picked).toEqual(['#999999']);
   });
 
@@ -79,7 +90,7 @@ describe('ColorField popup', () => {
     );
     open();
     expect(document.querySelectorAll('.dq-slot-choice').length).toBe(0);
-    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(applyButton());
     expect(picked).toEqual(['#111111']);
   });
 
@@ -144,6 +155,71 @@ describe('ColorField glow slider', () => {
     );
     expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
       'glow 40%',
+    );
+  });
+});
+
+describe('ColorField glow of a palette slot', () => {
+  it('a palette slot has its own Glow slider', () => {
+    render(
+      wrap(
+        <ColorField
+          ownsColor
+          color="#111111"
+          glowKey="slot:primary"
+          onPick={() => {}}
+        />,
+      ),
+    );
+    open();
+    expect(document.querySelector('.dq-glow-slider')).not.toBeNull();
+  });
+
+  it('a field linked to a slot shows the slot level and has no slider of its own', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{
+          slots,
+          links: {},
+          glow: { hair_color: 10, 'slot:secondary': 70 },
+        }}
+      >
+        <ColorField
+          color="#222222"
+          glowKey="hair_color"
+          linked="secondary"
+          onPick={() => {}}
+          onLink={() => {}}
+        />
+      </ColorToolsContext.Provider>,
+    );
+    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
+      'glow 70%',
+    );
+    open();
+    expect(document.querySelector('.dq-glow-slider')).toBeNull();
+    expect(screen.getByText(/Glow 70% \(from secondary\)/)).toBeTruthy();
+  });
+
+  it('an unlinked field goes back to its own level', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{
+          slots,
+          links: {},
+          glow: { hair_color: 10, 'slot:secondary': 70 },
+        }}
+      >
+        <ColorField
+          color="#999999"
+          glowKey="hair_color"
+          onPick={() => {}}
+          onLink={() => {}}
+        />
+      </ColorToolsContext.Provider>,
+    );
+    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
+      'glow 10%',
     );
   });
 });
