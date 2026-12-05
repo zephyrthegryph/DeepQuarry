@@ -161,7 +161,7 @@ Notes: the hand-written `set_<V>` must call `tracked_changed(src, nameof(V))`.
 #### `TRACKED_DATA(T, V)`
 Need: a tracked field on a profile record.
 Defined: `code/defines/engine/capabilities.dm:39`
-Example: `TRACKED_DATA(/datum/record/appearance, hair_style)`, `code/content/mob/living/carbon/human/profile_records.dm:35`
+Example: `TRACKED_DATA(/datum/record/appearance, hair_style)`, `code/content/mob/living/carbon/human/profile_records.dm:55`
 Replaces / bans: none.
 Notes: the setter publishes on the record and on the holder.
 

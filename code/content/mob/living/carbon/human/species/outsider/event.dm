@@ -51,7 +51,6 @@ Variables you may want to make use of are:
 	factor_baseline				Body factors, e.g. STAT_SLOWDOWN (movement malus, or boost if negative)
 	move_trail						What effect marks are left when walking
 	has_floating_eyes				Whether the eyes can be shown above other icons
-	has_glowing_eyes				Whether the eyes are shown above all lighting
 	water_movement					How much faster or slower the species is in water
 	snow_movement					How much faster or slower the species is on snow
 	item_slowdown_mod				How affected by item slowdown the species is. Multiplier.

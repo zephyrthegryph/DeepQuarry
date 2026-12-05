@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Every colour in the character creator (eyes, hair, facial hair, skin, ears, second ears, tail, wings and each marking) has a Glow slider, 0 to 100%, in its colour popup. A glowing part is drawn again on the emissive plane, so it shows in the dark in proportion."
+  - rscdel: "Removed the Glowing Eyes trait. A saved character that had it keeps its glow: its eye colour is set to glow at 100%. The Toggle Eye Glowing ability now belongs to any character whose eyes glow."

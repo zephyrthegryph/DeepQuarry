@@ -548,6 +548,7 @@
 #include "world_watch_tests.dm"
 #include "live_sim_tests.dm"
 #include "fields_tasks_tests.dm"
+#include "color_glow.dm"
 #include "dx_ui_validators_tests.dm"
 #include "key_tests.dm"
 #include "admin_dead_topic_tests.dm"

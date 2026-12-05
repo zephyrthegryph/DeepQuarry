@@ -75,6 +75,7 @@ OVERRIDES = {
     # the accessors the build generates from a lazy slot's name (<slot>_of, _peek, _clear) follow the renamed slot
     'dq_burn_of': 'burn_tracker_of', 'dq_burn_clear': 'burn_tracker_clear', 'dq_tab_of': 'tab_slot_of', 'dq_tab_peek': 'tab_slot_peek',
     'dq_vitals_clear': 'vitals_slot_clear',
+    'dq_glow_of': 'glow_level_of', 'dq_glow_alpha': 'glow_level_alpha',
     'dq_count_of': 'count_entries_of', 'dq_faction_data': 'faction_data_row', 'dq_fixture': 'fixture_reagents',
     'dq_flag': 'flag_seen', 'set_dq_flag': 'set_flag_seen', 'dq_get_cloaked_selfimage': 'cloaked_selfimage_of',
     'dq_get_material': 'material_of_part', 'dq_has_tag': 'datum_has_tag', 'dq_holder': 'holder_structure',
@@ -843,6 +844,13 @@ def main():
     if os.environ.get('RENAME_DUMP_KEBAB'):
         for k, v in sorted(kebab_map.items()):
             print('KEBAB', k, '->', v)
+    # a token the first run already renamed (tools/rename/applied_tokens.txt) and that merged-in code uses again names the same thing:
+    # its target existing in the tree is not a collision
+    applied_file = os.path.join(ROOT, 'tools', 'rename', 'applied_tokens.txt')
+    applied = set()
+    if os.path.exists(applied_file):
+        applied = {ln.strip() for ln in open(applied_file, encoding='utf8') if ln.strip()}
+    problems = [p for p in problems if not (p[0] in ('DM-IDENT', 'DM-PATH', 'DM-BUILTIN') and p[1] in applied)]
     print('tokens renamed: %d underscore, %d kebab; paths renamed: %d' % (len(token_map), len(kebab_map), len(path_map)))
     by_kind = collections.Counter(p[0] for p in problems)
     print('problems:', dict(by_kind))

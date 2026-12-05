@@ -255,6 +255,7 @@ export const CharacterSetup = () => {
   const colorTools = {
     slots: slotColors(values),
     links: colorLinksCache,
+    glow: editorDataCache.color_glow?.levels,
   };
   const requestedAt = useRef<Record<string, number>>({});
   // Keep the frames of every message as it is stored, rendered or not, and ask for them again when this window

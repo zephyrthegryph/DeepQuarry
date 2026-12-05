@@ -452,3 +452,22 @@ GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
 	if(!islist(save_data))
 		return
 	save_data -= GLOB.retired_character_pref_keys
+	migrate_glowing_eyes_trait(save_data)
+
+/// The trait that made a character's eyes glow was removed: a slot that took it keeps the glow as the full emissive level of its eye colour.
+/datum/preferences/proc/migrate_glowing_eyes_trait(list/save_data)
+	var/list/traits = save_data["neu_traits"]
+	if(!islist(traits))
+		return
+	var/static/retired_trait = "/datum/trait/neutral/glowing_eyes" // saved by name: the type is gone
+	var/had_trait = FALSE
+	for(var/entry in traits.Copy())
+		if("[entry]" == retired_trait)
+			traits -= entry
+			had_trait = TRUE
+	if(!had_trait)
+		return
+	var/list/levels = islist(save_data["color_glow"]) ? save_data["color_glow"] : list()
+	levels["eyes_color"] = 100
+	save_data["color_glow"] = levels
+	log_world("PREFS: [client_ckey] had the Glowing Eyes trait; its eye colour now glows at 100%")

@@ -83,3 +83,62 @@ CAPABILITIES(/obj/item/fixture_hand_key_plain)
 	STATE_SET(H, cooldowns, next_click, 0)
 	input_submit(new /datum/input_event/click(H, floor_item, null, null, "left=1"))
 	TEST_ASSERT_EQUAL(floor_item.alt_ran, 0, "a click on an item on the floor does not run its alt action")
+
+/// The screen column offset from CENTER of a HUD screen_loc ("CENTER-1:16,SOUTH:5" is -1).
+/proc/hand_keys_column(screen_loc)
+	var/column = splittext(screen_loc, ",")[1]
+	var/offset = 0
+	var/at = findtext(column, "CENTER")
+	if(at)
+		var/rest = copytext(column, at + length("CENTER"))
+		var/colon = findtext(rest, ":")
+		if(colon)
+			rest = copytext(rest, 1, colon)
+		offset = rest ? text2num(rest) : 0
+	return offset
+
+/// Q acts on the hand drawn on the left of the screen and E on the one drawn on the right: the key's hand slot and its HUD box agree.
+/datum/unit_test/hand_keys_match_screen_sides
+
+/datum/unit_test/hand_keys_match_screen_sides/Run()
+	var/left_column = hand_keys_column(ui_lhand)
+	var/right_column = hand_keys_column(ui_rhand)
+	TEST_ASSERT(left_column < right_column, "the left hand box is drawn left of the right hand box ([left_column] vs [right_column])")
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/obj/item/fixture_hand_key_plain/L = allocate(/obj/item/fixture_hand_key_plain, test_floor())
+	var/obj/item/fixture_hand_key_plain/R = allocate(/obj/item/fixture_hand_key_plain, test_floor())
+	var/list/by_key = list()
+	for(var/list/macro as anything in keybinding_macros(KEYBIND_PROFILE_DEFAULT, null))
+		by_key[macro[1]] = macro[2]
+	TEST_ASSERT_EQUAL(by_key["Q"], "select-left-hand", "Q is the left hand key")
+	TEST_ASSERT_EQUAL(by_key["E"], "select-right-hand", "E is the right hand key")
+	H.hand_key(TRUE)
+	TEST_ASSERT(H.put_in_active_hand(L), "the item goes in the hand Q selected")
+	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_HAND_L), L, "Q selects the left hand slot")
+	H.hand_key(FALSE)
+	TEST_ASSERT(H.put_in_active_hand(R), "the item goes in the hand E selected")
+	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_HAND_R), R, "E selects the right hand slot")
+	var/datum/hud/hud = hud_of(H)
+	if(hud?.l_hand_hud_object && hud.r_hand_hud_object)
+		TEST_ASSERT(hand_keys_column(hud.l_hand_hud_object.screen_loc) < hand_keys_column(hud.r_hand_hud_object.screen_loc), "the drawn left hand box sits left of the drawn right hand box")
+
+/// A catwalk of any kind or state is drawn under the mobs standing on it.
+/datum/unit_test/catwalk_draws_under_mobs
+
+/datum/unit_test/catwalk_draws_under_mobs/Run()
+	var/list/types = typesof(/obj/structure/catwalk) + typesof(/obj/effect/catwalk_plated)
+	TEST_ASSERT(length(types) >= 6, "the catwalk types were found")
+	for(var/obj/type as anything in types)
+		TEST_ASSERT(initial(type.plane) < MOB_PLANE, "[type] is on a plane under the mobs")
+		TEST_ASSERT(initial(type.plane) >= TURF_PLANE, "[type] is not under the floor")
+	var/obj/structure/catwalk/C = allocate(/obj/structure/catwalk, test_floor())
+	var/list/states = list(list(FALSE, null), list(TRUE, null), list(FALSE, "#4f4f4f"), list(TRUE, "#363f43"))
+	for(var/list/state in states)
+		C.set_hatch_open(state[1])
+		C.set_plating_color(state[2])
+		TEST_ASSERT(C.plane < MOB_PLANE, "the catwalk (hatch [state[1]], plating [state[2]]) stays under the mobs")
+		for(var/mutable_appearance/overlay as anything in C.overlays)
+			// The emissive blocker is a mask drawn into the emissive render target, never onto the map.
+			TEST_ASSERT(overlay.plane == FLOAT_PLANE || overlay.plane == PLANE_EMISSIVE || overlay.plane < MOB_PLANE, "an overlay of the catwalk (hatch [state[1]], plating [state[2]]) ([overlay.icon_state] plane [overlay.plane] layer [overlay.layer]) is not drawn above the mobs")
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, C.loc)
+	TEST_ASSERT(H.plane > C.plane, "a mob standing on the catwalk is on a plane above it")

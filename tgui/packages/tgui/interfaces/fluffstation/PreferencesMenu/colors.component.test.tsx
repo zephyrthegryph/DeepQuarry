@@ -24,9 +24,20 @@ const wrap = (node: React.ReactNode) => (
   </ColorToolsContext.Provider>
 );
 
+const applyButton = () => document.querySelector('[aria-label="Apply"]')!;
+
 const open = () => fireEvent.click(document.querySelector('.swatch')!);
 
 describe('ColorField popup', () => {
+  it('has Apply as an icon-only checkmark button', () => {
+    render(wrap(<ColorField ownsColor color="#111111" onPick={() => {}} />));
+    open();
+    const button = applyButton();
+    expect(button.querySelector('.fa-check')).not.toBeNull();
+    expect(button.textContent?.trim()).toBe('');
+    expect(screen.queryByText('Apply')).toBeNull();
+  });
+
   it('lists the five slots and Custom, and choosing a slot links the field', () => {
     const linked: string[] = [];
     render(
@@ -66,7 +77,7 @@ describe('ColorField popup', () => {
     );
     open();
     fireEvent.click(screen.getByText('Custom'));
-    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(applyButton());
     expect(picked).toEqual(['#999999']);
   });
 
@@ -79,7 +90,7 @@ describe('ColorField popup', () => {
     );
     open();
     expect(document.querySelectorAll('.slot-choice').length).toBe(0);
-    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(applyButton());
     expect(picked).toEqual(['#111111']);
   });
 
@@ -117,5 +128,98 @@ describe('ColorField popup', () => {
     await waitFor(() => expect(isOpen()).toBe(true));
     fireEvent.mouseDown(document.body);
     await waitFor(() => expect(isClosed()).toBe(true));
+  });
+});
+
+describe('ColorField glow slider', () => {
+  it('shows a Glow slider in the popup only for a colour that can glow', () => {
+    render(wrap(<ColorField color="#999999" onPick={() => {}} />));
+    open();
+    expect(document.querySelector('.glow-slider')).toBeNull();
+    cleanup();
+    render(
+      wrap(<ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />),
+    );
+    open();
+    expect(document.querySelector('.glow-slider')).not.toBeNull();
+    expect(screen.getByText('Glow')).toBeTruthy();
+  });
+
+  it('puts no glow text on the swatch, only the halo', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{ slots, links: {}, glow: { eyes_color: 40 } }}
+      >
+        <ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />
+      </ColorToolsContext.Provider>,
+    );
+    const swatch = document.querySelector('.swatch')!;
+    expect(swatch.getAttribute('title') ?? '').not.toMatch(/glow/i);
+    expect(swatch.textContent ?? '').not.toMatch(/glow|%/i);
+    expect(swatch.querySelector('span')!.getAttribute('style')).toContain(
+      'box-shadow',
+    );
+  });
+});
+
+describe('ColorField glow of a palette slot', () => {
+  it('a palette slot has its own Glow slider', () => {
+    render(
+      wrap(
+        <ColorField
+          ownsColor
+          color="#111111"
+          glowKey="slot:primary"
+          onPick={() => {}}
+        />,
+      ),
+    );
+    open();
+    expect(document.querySelector('.glow-slider')).not.toBeNull();
+  });
+
+  it('a field linked to a slot has no slider and no glow text', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{
+          slots,
+          links: {},
+          glow: { hair_color: 10, 'slot:secondary': 70 },
+        }}
+      >
+        <ColorField
+          color="#222222"
+          glowKey="hair_color"
+          linked="secondary"
+          onPick={() => {}}
+          onLink={() => {}}
+        />
+      </ColorToolsContext.Provider>,
+    );
+    expect(document.querySelector('.swatch')!.getAttribute('title') ?? '').not.toMatch(/glow/i);
+    open();
+    expect(document.querySelector('.glow-slider')).toBeNull();
+    expect(screen.queryByText(/Glow \d+%/)).toBeNull();
+  });
+
+  it('an unlinked field goes back to its own level', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{
+          slots,
+          links: {},
+          glow: { hair_color: 10, 'slot:secondary': 70 },
+        }}
+      >
+        <ColorField
+          color="#999999"
+          glowKey="hair_color"
+          onPick={() => {}}
+          onLink={() => {}}
+        />
+      </ColorToolsContext.Provider>,
+    );
+    open();
+    expect(document.querySelector('.glow-slider')).not.toBeNull();
   });
 });

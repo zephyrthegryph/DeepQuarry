@@ -247,6 +247,7 @@ const MarkingLayer = ({
           <ColorField
             color={color}
             linked={slotOf(links?.color)}
+            glowKey={`marking:${markingKey}`}
             onLink={(slot) =>
               send(act, 'set_color_value', { marking: markingKey, color: slot })
             }
