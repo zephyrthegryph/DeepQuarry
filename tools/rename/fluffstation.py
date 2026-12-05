@@ -76,7 +76,7 @@ OVERRIDES = {
     'dq_near': 'within_epsilon', 'dq_notify_damage': 'notify_mob_damage', 'dq_overlay': 'belly_overlay_ref',
     'dq_probe': 'probe_vote', 'dq_property': 'property_of', 'dq_proto': 'proto_of', 'dq_report_caught': 'report_caught_exception',
     'dq_req': 'req_refusal', 'dq_rules': 'rule_table', 'dq_settle': 'settle_ticks', 'dq_tab': 'tab_slot', 'dq_test': 'test_key',
-    'dq_use': 'use_item_on', 'dq_values': 'current_values', 'dq_variant_table': 'variant_table_for', 'dq_vitals': 'vitals_slot',
+    'dq_use': 'use_item_on', 'dq_values': 'current_values', 'dq_variant_table': 'variant_table_for', 'dq_vitals': 'vitals_slot', 'dq_vitals_state': 'vitals_slot_state', 'dq_tab_state': 'tab_slot_state',
     'dqai_log': 'ai_trace_log', 'dq_categories': 'pref_categories',
     # --- files and tools whose stripped name already exists ---
     '_preference_dq': '_preference_api', 'dq_construction_tests': 'construction_unit_tests',
@@ -128,7 +128,9 @@ KIT_NAME = 'kit'
 # looking for it. Dropping the prefix would turn the fixtures into candidates for the sweeps, so a fixture type token keeps a marker.
 FIXTURE_ROOTS = ('obj', 'mob', 'turf', 'area')
 FIXTURE_MARK = 'fixture_'
-FIXTURE_UNDO = {'fixture_medical_reference': 'medical_reference', 'fixture_test_server': 'test_server'}
+FIXTURE_UNDO = {'fixture_medical_reference': 'medical_reference', 'fixture_test_server': 'test_server',
+                # the state type of a lazy slot is named after the slot var (<var>_state): vitals_slot, tab_slot
+                'vitals_state': 'vitals_slot_state', 'tab_state': 'tab_slot_state'}
 OLD_CACHE_NAMES = ('dq-cache',)
 
 # --------------------------------------------------------------------------------------------------------------
@@ -486,7 +488,7 @@ def apply_patches(xf):
         if not os.path.exists(full):
             raise SystemExit('patch target missing: %s (%s)' % (path, cur))
         t = open(full, encoding='utf8', errors='surrogateescape', newline='').read()
-        if new in t and old not in t:
+        if new in t:
             continue                                   # already applied (an idempotent re-run)
         if t.count(old) != 1:
             raise SystemExit('patch for %s (%s): the text to replace occurs %d times: %r' % (cur, why, t.count(old), old[:80]))

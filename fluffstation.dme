@@ -3880,7 +3880,7 @@
 #include "code\library\mob\states\connection_state.dm"
 #include "code\library\mob\states\contract_trial_state.dm"
 #include "code\library\mob\states\custom_temp_state.dm"
-#include "code\library\mob\states\vitals_state.dm"
+#include "code\library\mob\states\vitals_slot_state.dm"
 #include "code\library\mob\states\footfall_state.dm"
 #include "code\library\mob\states\gut_disability_state.dm"
 #include "code\library\mob\states\human_misc_state.dm"

@@ -123,9 +123,9 @@ CAPABILITIES(/obj/fixture_lazy_lamp)
 /obj/fixture_lazy_table_probe
 
 CAPABILITIES(/obj/fixture_lazy_table_probe)
-	lazy_state(tab_slot, /datum/tab_state)
+	lazy_state(tab_slot, /datum/tab_slot_state)
 
-/datum/tab_state
+/datum/tab_slot_state
 	parent_type = /datum/lazy_state
 	/// The probe row's fields (a doc line here: DreamMaker joins the line after a bare `lazy_state` macro name into it).
 	var/amount = 4
@@ -144,13 +144,13 @@ CAPABILITIES(/obj/fixture_lazy_table_probe)
 	TEST_ASSERT_NULL(tab_peek(P), "a default write with no row makes none")
 	TEST_ASSERT_EQUAL(P.handle_slot, slot_at_birth, "nor does a default write")
 	STATE_SET(P, tab_slot, amount, 9)
-	var/datum/tab_state/S = tab_peek(P)
+	var/datum/tab_slot_state/S = tab_peek(P)
 	TEST_ASSERT_NOTNULL(S, "a non-default write makes the row")
 	TEST_ASSERT_EQUAL(STATE_PEEK(P, tab_slot, amount), 9, "and reads back")
 	TEST_ASSERT_EQUAL(S.lazy_holder_slot, P.handle_slot, "the row names its holder's slot")
 	STATE_SET(P, tab_slot, amount, 4)
 	TEST_ASSERT_NULL(tab_peek(P), "the row goes when every field is default again")
-	var/datum/tab_state/T = tab_of(P)
+	var/datum/tab_slot_state/T = tab_of(P)
 	T.set_tag_text("x")
 	qdel(P)
 	TEST_ASSERT_NULL(GLOB.lazy_state_tables["tab_slot"]?[T.lazy_holder_slot], "a destroyed holder leaves no row in the table")
