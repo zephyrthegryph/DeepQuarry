@@ -5,8 +5,8 @@
 // Where a thing is filed is data:
 //   1. a design made for exactly one department's lathes (departmental_flags) is filed in that department;
 //   2. otherwise the longest matching type prefix in GLOB.wiki_catalogue_departments;
-//   3. otherwise "Uncategorised", which the window sorts last.
-// Its group inside the department is the first production category of its design, else the prefix row's group, else "General".
+//   3. otherwise the design category's department, else the department that owns that kind of object (GLOB.wiki_catalogue_fallback_departments). Every entry is filed in a department and nothing is left Uncategorised (a test).
+// Its group inside the department is the first real production category of its design, else the prefix row's group, else "General".
 
 /// Type prefix -> "Department/Group". Longest prefix wins.
 GLOBAL_LIST_INIT(wiki_catalogue_departments, list(
@@ -77,6 +77,238 @@ GLOBAL_LIST_INIT(wiki_catalogue_departments, list(
 	/obj/item/flashlight = "Engineering/Tools",
 	/obj/machinery = "Engineering/Machines",
 	/obj/structure = "Engineering/Construction",
+	// Things no catalogue row above names (the first sweep of the old Uncategorised folder), by type.
+	/obj/item/airlock_electronics = "Engineering/Electronics",
+	/obj/item/assembly = "Engineering/Electronics",
+	/obj/item/tracker_electronics = "Engineering/Electronics",
+	/obj/item/camera_assembly = "Engineering/Construction",
+	/obj/item/solar_assembly = "Engineering/Power",
+	/obj/item/smes_coil = "Engineering/Power",
+	/obj/item/fuel_assembly = "Engineering/Power",
+	/obj/item/inducer = "Engineering/Power",
+	/obj/item/geiger = "Engineering/Tools",
+	/obj/item/pipe_dispenser = "Engineering/Tools",
+	/obj/item/pipe_painter = "Engineering/Tools",
+	/obj/item/floor_painter = "Engineering/Tools",
+	/obj/item/rcd_ammo = "Engineering/Tools",
+	/obj/item/rms = "Engineering/Tools",
+	/obj/item/weldpack = "Engineering/Tools",
+	/obj/item/holosign_creator = "Engineering/Tools",
+	/obj/item/whetstone = "Engineering/Tools",
+	/obj/item/lightpainter = "Engineering/Lighting",
+	/obj/item/lightreplacer = "Engineering/Lighting",
+	/obj/item/light = "Engineering/Lighting",
+	/obj/item/floor_light = "Engineering/Lighting",
+	/obj/item/rig = "Engineering/Hardsuits",
+	/obj/item/rig_module = "Engineering/Hardsuits",
+	/obj/item/suit_cooling_unit = "Engineering/Hardsuits",
+	/obj/item/shield_diffuser = "Engineering/Machines",
+	/obj/item/inflatable = "Engineering/Construction",
+	/obj/item/extinguisher = "Engineering/Safety",
+	/obj/fiftyspawner = "Engineering/Materials",
+	/obj/item/stack/flag = "Exploration/Survey",
+	/obj/item/stack/marker_beacon = "Exploration/Survey",
+	/obj/item/stack = "Engineering/Construction",
+	/obj/item/core_sampler = "Cargo/Mining",
+	/obj/item/depth_scanner = "Cargo/Mining",
+	/obj/item/ore_bag = "Cargo/Mining",
+	/obj/item/shovel = "Cargo/Mining",
+	/obj/item/survivalcapsule = "Cargo/Mining",
+	/obj/item/clamp = "Cargo/Salvage",
+	/obj/item/extraction_pack = "Cargo/Salvage",
+	/obj/item/fulton_core = "Cargo/Salvage",
+	/obj/item/hoist_kit = "Cargo/Salvage",
+	/obj/vehicle = "Cargo/Vehicles",
+	/obj/item/eftpos = "Cargo/Commerce",
+	/obj/item/retail_scanner = "Cargo/Commerce",
+	/obj/item/barcodescanner = "Cargo/Commerce",
+	/obj/item/coin = "Cargo/Commerce",
+	/obj/item/moneybag = "Cargo/Commerce",
+	/obj/item/spacecash = "Cargo/Commerce",
+	/obj/item/spacecasinocash_fake = "Cargo/Commerce",
+	/obj/item/mail = "Cargo/Mail",
+	/obj/item/mail_scanner = "Cargo/Mail",
+	/obj/item/destTagger = "Cargo/Mail",
+	/obj/item/packageWrap = "Cargo/Mail",
+	/obj/item/wrapping_paper = "Cargo/Mail",
+	/obj/item/airway_kit = "Medical/Field treatment",
+	/obj/item/bag_valve_mask = "Medical/Field treatment",
+	/obj/item/decompression_needle = "Medical/Field treatment",
+	/obj/item/defib_kit = "Medical/Field treatment",
+	/obj/item/denecrotizer = "Medical/Field treatment",
+	/obj/item/medigun_backpack = "Medical/Field treatment",
+	/obj/item/roller = "Medical/Field treatment",
+	/obj/item/tourniquet = "Medical/Field treatment",
+	/obj/item/wheelchair = "Medical/Field treatment",
+	/obj/item/syringe_cartridge = "Medical/Injectors",
+	/obj/item/autopsy_scanner = "Medical/Diagnostics",
+	/obj/item/bp_cuff = "Medical/Diagnostics",
+	/obj/item/gene_scanner = "Medical/Diagnostics",
+	/obj/item/pulse_oximeter = "Medical/Diagnostics",
+	/obj/item/sleevemate = "Medical/Diagnostics",
+	/obj/item/thermometer_medical = "Medical/Diagnostics",
+	/obj/item/threadneedle = "Medical/Surgical tools",
+	/obj/item/backup_implanter = "Medical/Implants",
+	/obj/item/implantcase = "Medical/Implants",
+	/obj/item/nif = "Medical/Implants",
+	/obj/item/mass_spectrometer = "Research/Chemistry glassware",
+	/obj/item/reagent_scanner = "Research/Chemistry glassware",
+	/obj/item/chem_electrode = "Research/Chemistry glassware",
+	/obj/item/slimepotion = "Research/Xenobiology",
+	/obj/item/slime_crystal = "Research/Xenobiology",
+	/obj/item/slime_cube = "Research/Xenobiology",
+	/obj/item/slime_irradiator = "Research/Xenobiology",
+	/obj/item/potion_material = "Research/Xenobiology",
+	/obj/item/disk = "Research/Design disks",
+	/obj/item/mmi = "Research/Robotics",
+	/obj/item/paicard = "Research/Robotics",
+	/obj/item/borg = "Research/Cyborg modules",
+	/obj/item/module = "Research/Cyborg modules",
+	/obj/item/farmbot_arm_assembly = "Research/Robotics",
+	/obj/item/firstaid_arm_assembly = "Research/Robotics",
+	/obj/item/disposable_teleporter = "Research/Bluespace",
+	/obj/item/hand_tele = "Research/Bluespace",
+	/obj/item/perfect_tele = "Research/Bluespace",
+	/obj/item/bluespaceradio = "Research/Bluespace",
+	/obj/item/capture_crystal = "Research/Bluespace",
+	/obj/item/transfer_valve = "Research/Explosives",
+	/obj/item/plastique = "Security/Weapons",
+	/obj/item/grenade = "Security/Weapons",
+	/obj/item/flash = "Security/Weapons",
+	/obj/item/arrow = "Security/Weapons",
+	/obj/item/beartrap = "Security/Restraints",
+	/obj/item/cannonframe = "Security/Weapons",
+	/obj/item/coilgun_assembly = "Security/Weapons",
+	/obj/item/crossbowframe = "Security/Weapons",
+	/obj/item/magnetic_ammo = "Security/Ammunition",
+	/obj/item/personal_shield_generator = "Security/Armour",
+	/obj/item/shield = "Security/Armour",
+	/obj/item/hailer = "Security/Equipment",
+	/obj/item/taperoll = "Security/Equipment",
+	/obj/item/pinpointer = "Security/Equipment",
+	/obj/item/detective_scanner = "Security/Forensics",
+	/obj/item/forensics = "Security/Forensics",
+	/obj/item/uv_light = "Security/Forensics",
+	/obj/item/material/twohanded = "Security/Weapons",
+	/obj/item/material/knife = "Security/Weapons",
+	/obj/item/material/sword = "Security/Weapons",
+	/obj/item/material/armor_plating = "Security/Armour",
+	/obj/item/material/fishing_rod = "Civilian/Fishing",
+	/obj/item/material/fishing_net = "Civilian/Fishing",
+	/obj/item/material = "Security/Weapons",
+	/obj/item/cartridge = "Command/Computers",
+	/obj/item/pda = "Command/Computers",
+	/obj/item/communicator = "Command/Communications",
+	/obj/item/phone = "Command/Communications",
+	/obj/item/megaphone = "Command/Communications",
+	/obj/item/text_to_speech = "Command/Communications",
+	/obj/item/universal_translator = "Command/Communications",
+	/obj/item/clipboard = "Command/Paperwork",
+	/obj/item/folder = "Command/Paperwork",
+	/obj/item/paper_bin = "Command/Paperwork",
+	/obj/item/pen = "Command/Paperwork",
+	/obj/item/stamp = "Command/Paperwork",
+	/obj/item/toner = "Command/Paperwork",
+	/obj/item/hand_labeler = "Command/Paperwork",
+	/obj/item/sticky_pad = "Command/Paperwork",
+	/obj/item/card = "Command/Paperwork",
+	/obj/item/tape = "Command/Recording",
+	/obj/item/tape_roll = "Command/Recording",
+	/obj/item/taperecorder = "Command/Recording",
+	/obj/item/rectape = "Command/Recording",
+	/obj/item/tvcamera = "Command/Recording",
+	/obj/item/camera = "Command/Recording",
+	/obj/item/camera_film = "Command/Recording",
+	/obj/item/newspaper = "Command/Press",
+	/obj/item/tabloid = "Command/Press",
+	/obj/item/starcaster_news = "Command/Press",
+	/obj/item/gps = "Exploration/Navigation",
+	/obj/item/mapping_unit = "Exploration/Navigation",
+	/obj/item/motiontracker = "Exploration/Navigation",
+	/obj/item/cataloguer = "Exploration/Survey",
+	/obj/item/emergency_beacon = "Exploration/Survey",
+	/obj/item/binoculars = "Exploration/Survey",
+	/obj/item/bee_pack = "Civilian/Botany",
+	/obj/item/bee_smoker = "Civilian/Botany",
+	/obj/item/beehive_assembly = "Civilian/Botany",
+	/obj/item/honey_frame = "Civilian/Botany",
+	/obj/item/plantspray = "Civilian/Botany",
+	/obj/item/chaoscake_layer = "Civilian/Food and drink",
+	/obj/item/thecake_layer = "Civilian/Food and drink",
+	/obj/item/pizzabox = "Civilian/Food and drink",
+	/obj/random/pizzabox = "Civilian/Food and drink",
+	/obj/item/glass_jar = "Civilian/Containers",
+	/obj/item/glass_extra = "Civilian/Containers",
+	/obj/item/tray = "Civilian/Containers",
+	/obj/item/refill_cartridge = "Civilian/Vending refills",
+	/obj/item/mop = "Civilian/Janitorial",
+	/obj/item/soap = "Civilian/Janitorial",
+	/obj/item/bucket_sensor = "Civilian/Janitorial",
+	/obj/item/trash = "Civilian/Janitorial",
+	/obj/item/vac_attachment = "Civilian/Janitorial",
+	/obj/item/towel = "Civilian/Janitorial",
+	/obj/item/instrument = "Civilian/Instruments",
+	/obj/item/juke_remote = "Civilian/Instruments",
+	/obj/item/canvas = "Civilian/Art",
+	/obj/item/paint_brush = "Civilian/Art",
+	/obj/item/paint_palette = "Civilian/Art",
+	/obj/item/poster = "Civilian/Decor",
+	/obj/item/lampshade = "Civilian/Decor",
+	/obj/item/bedsheet = "Civilian/Decor",
+	/obj/item/stool = "Civilian/Furniture",
+	/obj/item/lipstick = "Civilian/Clothing",
+	/obj/item/book = "Civilian/Books",
+	/obj/item/flame = "Civilian/Lighters and candles",
+	/obj/item/deck = "Civilian/Recreation",
+	/obj/item/dice = "Civilian/Recreation",
+	/obj/item/pack = "Civilian/Recreation",
+	/obj/item/target = "Civilian/Recreation",
+	/obj/item/mine = "Civilian/Recreation",
+	/obj/item/lasertagknife = "Civilian/Recreation",
+	/obj/item/holo = "Civilian/Recreation",
+	/obj/item/beach_ball = "Civilian/Recreation",
+	/obj/item/bananapeel = "Civilian/Recreation",
+	/obj/item/bikehorn = "Civilian/Recreation",
+	/obj/item/inflatable_duck = "Civilian/Recreation",
+	/obj/item/latexballon = "Civilian/Recreation",
+	/obj/item/staff = "Civilian/Recreation",
+	/obj/item/leash = "Civilian/Recreation",
+	/obj/item/deskbell = "Civilian/Recreation",
+	/obj/item/walkpod = "Civilian/Recreation",
+	/obj/item/cane = "Civilian/Clothing",
+	/obj/item/nullrod = "Civilian/Religion",
+	/obj/item/soulstone = "Civilian/Religion",
+	/obj/item/rsf = "Civilian/Food and drink",
+	/obj/item/ice_pick = "Civilian/Food and drink",
+	/obj/random/action_figure = "Civilian/Recreation",
+	/obj/random = "Cargo/Commerce",
+	/obj/item/godfig = "Civilian/Religion",
+	/obj/item/xenos_claw = "Research/Xenobiology",
+	/obj/item/chameleon = "Security/Equipment",
+	/obj/item/mindbinder = "Medical/Diagnostics",
+	/obj/item/slow_sizegun = "Civilian/Recreation",
+	/obj/item/antag_spawner = "Research/Bluespace",
+	/obj/item/broken_device = "Research/Robotics",
+	/obj/item/dq_spawn_probe = "Research/Machine parts",
+	/obj/item/pressurelock = "Engineering/Construction",
+	/obj/item/glasses_kit = "Medical/Diagnostics",
+	/obj/item/kit = "Civilian/Decor",
+	/obj/item/oar = "Cargo/Vehicles",
+	/obj/item/key = "Cargo/Vehicles",
+	/obj/item/material/kitchen = "Civilian/Kitchen",
+	/obj/item/material/ashtray = "Civilian/Decor",
+	/obj/item/material/gravemarker = "Civilian/Decor",
+	/obj/item/material/snow = "Civilian/Recreation",
+	/obj/item/material/barbedwire = "Engineering/Construction",
+	/obj/item/material/shard = "Engineering/Materials",
+	/obj/item/material/whip = "Security/Weapons",
+	/obj/item/material/harpoon = "Security/Weapons",
+	/obj/item/material/butterflyblade = "Security/Weapons",
+	/obj/item/material/butterflyhandle = "Security/Weapons",
+	/obj/item/kit/paint = "Research/Exosuits",
+	/obj/item/module/power_control = "Engineering/Electronics",
+	/obj/item/stack/lightpole = "Exploration/Survey",
+	/obj/item/stack/telecrystal = "Research/Bluespace",
 ))
 
 /// departmental_flags bit -> department.
@@ -111,10 +343,54 @@ GLOBAL_LIST_INIT(wiki_department_by_flag, list(
 			best_len = prefix_len
 	return best
 
-/// Where a catalogue entry is filed: "Department/Catalogue/Group", or "Uncategorised/<group>".
+/// Design categories that say nothing about what a thing is: its type's own group is used instead.
+GLOBAL_LIST_INIT(wiki_catalogue_junk_categories, list("initial", "hacked"))
+
+/// A word in a design category -> the department the category belongs to, for a thing no department or type row claims. First match wins.
+GLOBAL_LIST_INIT(wiki_catalogue_category_departments, list(
+	"Medical" = "Medical",
+	"Cybernetics" = "Medical",
+	"Atmospherics" = "Engineering",
+	"Engineering" = "Engineering",
+	"Security" = "Security",
+	"Weaponry" = "Security",
+	"Supply" = "Cargo",
+	"Mining" = "Cargo",
+	"Cargo" = "Cargo",
+	"Science" = "Research",
+	"Stock Parts" = "Research",
+	"Bluespace" = "Research",
+	"Service" = "Civilian",
+	"Janitorial" = "Civilian",
+))
+
+/// The group of a thing no row and no category places, by what kind of object it is (the last resort; the filing test reports what lands here).
+GLOBAL_LIST_INIT(wiki_catalogue_fallback_groups, list(
+	/obj/item = "Other items",
+	/obj/machinery = "Other machines",
+	/obj/structure = "Other structures",
+	/obj/vehicle = "Other vehicles",
+))
+
+/// The department that owns a kind of object nothing else places, so a catalogue entry always lands in a department.
+GLOBAL_LIST_INIT(wiki_catalogue_fallback_departments, list(
+	/obj/item = "Civilian",
+	/obj/machinery = "Engineering",
+	/obj/structure = "Engineering",
+	/obj/vehicle = "Cargo",
+))
+
+/// Where a catalogue entry is filed: "Departments/<department>/Catalogue/<group>".
 /proc/wiki_catalogue_path(path, datum/design_techweb/design)
 	var/department
 	var/group
+	var/category
+	if(design)
+		for(var/entry in design.category)
+			var/text = trim(replacetext("[entry]", "/", " "))
+			if(length(text) && !(text in GLOB.wiki_catalogue_junk_categories))
+				category = text
+				break
 	if(design && design.departmental_flags != ALL)
 		var/found
 		for(var/flag in GLOB.wiki_department_by_flag)
@@ -129,11 +405,20 @@ GLOBAL_LIST_INIT(wiki_department_by_flag, list(
 		var/list/parts = splittext(section, "/")
 		department = department || parts[1]
 		group = parts[2]
-	if(design && length(design.category))
-		group = trim(replacetext("[design.category[1]]", "/", " ")) || group
+	if(category)
+		group = category
+		if(!department)
+			for(var/word in GLOB.wiki_catalogue_category_departments)
+				if(findtext(category, word))
+					department = GLOB.wiki_catalogue_category_departments[word]
+					break
 	if(!department)
-		return "Uncategorised/[group || "General"]"
-	return "[department]/Catalogue/[group || "General"]"
+		for(var/root in GLOB.wiki_catalogue_fallback_groups)
+			if(ispath(path, root))
+				department = GLOB.wiki_catalogue_fallback_departments[root]
+				group = group || GLOB.wiki_catalogue_fallback_groups[root]
+				break
+	return "Departments/[department || "Civilian"]/Catalogue/[group || "General"]"
 
 /// path -> list(designs) and path -> list(packs), built once.
 GLOBAL_TABLE(wiki_catalogue_sources_table, GLOBAL_PROC_REF(build_wiki_catalogue_sources))
@@ -256,13 +541,13 @@ GLOBAL_LIST_INIT(wiki_station_map_dirs, list("maps/southern_cross/"))
 		var/datum/techweb_node/N = nodes[node_id]
 		if(!N || !N.show_on_wiki || N.hidden)
 			continue
-		wiki_add(index, wiki_node_id(node_id), N.display_name, "Research/Research nodes/[N.category || "Other"]", null, null, GLOBAL_PROC_REF(wiki_node_body), node_id)
+		wiki_add(index, wiki_node_id(node_id), N.display_name, "Departments/Research/Research nodes/[N.category || "Other"]", null, null, GLOBAL_PROC_REF(wiki_node_body), node_id)
 	var/list/packs = supply_supply_pack()
 	for(var/pack_name in packs)
 		var/datum/supply_pack/P = packs[pack_name]
 		if(!P?.name || P.contraband)
 			continue
-		wiki_add(index, wiki_pack_id(P), P.name, "Cargo/Supply packs/[P.group || "Other"]", null, null, GLOBAL_PROC_REF(wiki_pack_body), pack_name)
+		wiki_add(index, wiki_pack_id(P), P.name, "Departments/Cargo/Supply packs/[P.group || "Other"]", null, null, GLOBAL_PROC_REF(wiki_pack_body), pack_name)
 
 /// The description a catalogued thing gives of itself: its design's, else the type's own.
 /proc/wiki_catalogue_description(path)

@@ -3,7 +3,7 @@
 /datum/wiki_page/guide/cargo_trade_ships
 	id = "guide/cargo/trade_ships"
 	title = "Visiting trade ships"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "Ships that dock for a while, sell cheap, buy high and ship goods in to order."
 	body = {"Every so often a trade ship enters the station's trade lane and stays docked for about fifteen minutes. Traffic Control announces each arrival and departure on the Supply channel. The Trade ships tab of a supply console lists the ships that are docked, how long each stays and the next expected arrival.
 
@@ -27,7 +27,7 @@ Good standing makes what you buy (listings, special orders) cheaper and what you
 /datum/wiki_page/guide/cargo_haggling
 	id = "guide/cargo/haggling"
 	title = "Haggling with trade ships"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "Appraise a crate as one lot, name your price, and take or push the ship's counteroffer."
 	body = {"A docked \[\[guide/cargo/trade_ships|trade ship]] will buy whole crates straight off the supply shuttle at a price you negotiate. Use the Sell panel under the ship on the Trade ships tab of a Cargo supply console.
 
@@ -45,7 +45,7 @@ Good standing makes what you buy (listings, special orders) cheaper and what you
 /datum/wiki_page/guide/cargo_black_market
 	id = "guide/cargo/black_market"
 	title = "Black-market ships"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "Dark freighters dealing arms and drugs off the books."
 	body = {"Some ships dock without announcing themselves. They deal in weapons, restricted munitions and unlicensed drugs, sell contraband packs and pay very well for weapons and medical goods.
 
@@ -58,7 +58,7 @@ Good standing makes what you buy (listings, special orders) cheaper and what you
 /datum/wiki_page/guide/cargo_salvage
 	id = "guide/cargo/salvage"
 	title = "Salvage lots and recycling"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "Buy mystery lots, appraise and resell them, or break them down on the recycling line."
 	body = {"The Supplies catalog sells unsorted lots: the Salvage lot (scrap electronics, parts and odds and ends) and the Surplus freight lot (boxes of whatever was in them, sundries and medicine). A lot is sold as seen: its manifest does not say what came, and every lot is different.
 

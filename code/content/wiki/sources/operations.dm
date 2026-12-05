@@ -4,9 +4,9 @@
 //   ops/alert_levels       the station's alert levels and the announcement each one makes (the server's alert_desc_* config)
 
 /proc/wiki_source_operations(list/index)
-	wiki_add(index, "ops/fusion_reactions", "Fusion reactions", "Engineering/Power", "Every reaction the R-UST can run, read from its reaction table.", null, GLOBAL_PROC_REF(wiki_fusion_reactions_body), null)
-	wiki_add(index, "ops/expedition_contracts", "Expedition contracts", "Exploration", "Every contract a pilot can take, and what it pays.", null, GLOBAL_PROC_REF(wiki_expedition_contracts_body), null)
-	wiki_add(index, "ops/alert_levels", "Alert levels", "Security", "The station's alert levels and what each one means.", null, GLOBAL_PROC_REF(wiki_alert_levels_body), null)
+	wiki_add(index, "ops/fusion_reactions", "Fusion reactions", "Departments/Engineering/Power", "Every reaction the R-UST can run, read from its reaction table.", null, GLOBAL_PROC_REF(wiki_fusion_reactions_body), null)
+	wiki_add(index, "ops/expedition_contracts", "Expedition contracts", "Departments/Exploration", "Every contract a pilot can take, and what it pays.", null, GLOBAL_PROC_REF(wiki_expedition_contracts_body), null)
+	wiki_add(index, "ops/alert_levels", "Alert levels", "Departments/Security", "The station's alert levels and what each one means.", null, GLOBAL_PROC_REF(wiki_alert_levels_body), null)
 
 /proc/wiki_fusion_reactions_body()
 	var/list/rows = list()

@@ -1,8 +1,8 @@
 {
 	"index": [
 		[
-			"home",
-			"Station Wiki",
+			"welcome",
+			"Welcome",
 			"Welcome",
 			"Start here: how the wiki is laid out and where to look first."
 		],
@@ -319,6 +319,5 @@
 			}
 		]
 	},
-	"requested": "med/cond/concussion",
-	"home": "home"
+	"requested": "med/cond/concussion"
 }

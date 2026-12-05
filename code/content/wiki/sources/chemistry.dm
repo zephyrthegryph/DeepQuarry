@@ -71,7 +71,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 	return wiki_link(wiki_title(wiki_chem_id(reagent_id)) ? wiki_chem_id(reagent_id) : null, dq_reagent_display_name(reagent_id), note, tone)
 
 /proc/wiki_source_chemistry(list/index)
-	wiki_add(index, WIKI_ID_PURITY, "Purity and contaminants", "Chemistry", "Grades, contaminants, and every way to make a mixture cleaner.", null, GLOBAL_PROC_REF(wiki_purity_body), null)
+	wiki_add(index, WIKI_ID_PURITY, "Purity and contaminants", "Departments/Medical/Chemistry", "Grades, contaminants, and every way to make a mixture cleaner.", null, GLOBAL_PROC_REF(wiki_purity_body), null)
 	var/list/medical = GLOBAL_TABLE_GET(wiki_med_reagents_table)
 	var/list/registry = SSchemistry.ready().chemical_reagents
 	for(var/id in registry)
@@ -81,9 +81,9 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 		var/list/entry = medical[id]
 		var/path
 		if(entry && (dq_reagent_category_table()[id] || length(R.treatment_tags) || length(entry["cures"])))
-			path = "Medical/Drugs/[dq_reagent_category_table()[id] || "Other"]"
+			path = "Departments/Medical/Drugs/[dq_reagent_category_table()[id] || "Other"]"
 		else
-			path = "Chemistry/Reagents/[wiki_reagent_family(R)]"
+			path = "Departments/Medical/Chemistry/Reagents/[wiki_reagent_family(R)]"
 		wiki_set_swatch(wiki_add(index, wiki_chem_id(id), R.name, path, null, null, GLOBAL_PROC_REF(wiki_reagent_body), id), R.color)
 
 /proc/wiki_reagent_body(reagent_id)

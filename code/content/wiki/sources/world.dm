@@ -17,12 +17,12 @@
 		var/datum/gas/G = gas_type
 		if(!initial(G.name))
 			continue
-		wiki_set_swatch(wiki_add(index, wiki_gas_id(gas_type), initial(G.name), "Engineering/Atmospherics/Gases", null, null, GLOBAL_PROC_REF(wiki_gas_body), gas_type), initial(G.primary_color))
+		wiki_set_swatch(wiki_add(index, wiki_gas_id(gas_type), initial(G.name), "Departments/Engineering/Atmospherics/Gases", null, null, GLOBAL_PROC_REF(wiki_gas_body), gas_type), initial(G.primary_color))
 	for(var/name in GLOB.name_to_material)
 		var/datum/material/M = GLOB.name_to_material[name]
 		if(!M?.name || index[wiki_material_id(M)])
 			continue
-		var/list/article = wiki_add(index, wiki_material_id(M), capitalize(M.display_name || M.name), "Engineering/Materials/[M.stack_type ? "Sheets" : "Other materials"]", null, null, GLOBAL_PROC_REF(wiki_material_body), name)
+		var/list/article = wiki_add(index, wiki_material_id(M), capitalize(M.display_name || M.name), "Departments/Engineering/Materials/[M.stack_type ? "Sheets" : "Other materials"]", null, null, GLOBAL_PROC_REF(wiki_material_body), name)
 		wiki_set_swatch(article, M.icon_colour)
 		if(M.stack_type)
 			wiki_set_sprite(article, M.stack_type)
@@ -31,7 +31,7 @@
 		var/datum/seed/S = seeds[name]
 		if(!S?.name || S.type == /datum/seed || S.mysterious || (S.wiki_flag & WIKI_SPOILER) || index[wiki_plant_id(S)])
 			continue
-		wiki_add(index, wiki_plant_id(S), capitalize(S.display_name || S.seed_name || S.name), "Civilian/Botany/Plants", null, null, GLOBAL_PROC_REF(wiki_plant_body), name)
+		wiki_add(index, wiki_plant_id(S), capitalize(S.display_name || S.seed_name || S.name), "Departments/Civilian/Botany/Plants", null, null, GLOBAL_PROC_REF(wiki_plant_body), name)
 
 // ---- gases ----
 

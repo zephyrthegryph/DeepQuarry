@@ -1,364 +1,186 @@
-// The station wiki (interfaces/StationWiki.tsx), drawn as a terminal: black screen, monospace, green text with amber folders and
-// a prompt line on top. Runs under the hackerman window theme (green on black chrome). No icons: folders end in a slash, files
-// have no mark, callouts carry a bracketed label.
-
-$wiki-bg: #050a05;
-$wiki-panel: rgba(60, 255, 90, 0.05);
-$wiki-panel-hover: rgba(60, 255, 90, 0.13);
-$wiki-line: rgba(60, 255, 90, 0.28);
-$wiki-text: #b6f2b6;
-$wiki-dim: #5e9a63;
-$wiki-green: #4cff6a;
-$wiki-amber: #ffb938;
-$wiki-link: #7df0ff;
-$wiki-font: 'Consolas', 'Lucida Console', 'Courier New', monospace;
+// The station wiki (interfaces/StationWiki.tsx). The window uses the default theme, Section, Button and Input like every other window; this
+// file only styles what those do not cover: the breadcrumb, listing rows, and an article's body (callouts, facts, link chips, tables).
+// Body text is the theme's own font. Monospace is the breadcrumb's alone.
 
 $callouts: (
-  'info': #5ab8f0,
-  'tip': #4cff6a,
-  'warning': #ffb938,
-  'danger': #ff5a52,
+  'info': var(--color-blue),
+  'tip': var(--color-good),
+  'warning': var(--color-average),
+  'danger': var(--color-bad),
 );
 
 $tones: (
-  'good': #4cff6a,
-  'green': #4cff6a,
-  'average': #ffb938,
-  'yellow': #ffb938,
-  'orange': #ff9a3a,
-  'bad': #ff5a52,
-  'red': #ff5a52,
-  'grey': #7f9a82,
-  'label': #7f9a82,
-  'blue': #5ab8f0,
-  'teal': #4fe0d0,
-  'purple': #c08cf0,
+  'good': var(--color-good),
+  'green': var(--color-green),
+  'average': var(--color-average),
+  'yellow': var(--color-yellow),
+  'orange': var(--color-orange),
+  'bad': var(--color-bad),
+  'red': var(--color-red),
+  'grey': var(--color-grey),
+  'label': var(--color-label),
+  'blue': var(--color-blue),
+  'teal': var(--color-teal),
+  'purple': var(--color-purple),
 );
 
 .StationWiki {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: $wiki-bg;
-  color: $wiki-text;
-  font-family: $wiki-font;
-  font-weight: normal;
-  font-size: 13px;
-  line-height: 1.45;
-  border: 1px solid $wiki-line;
-
-  button {
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    text-align: left;
-
-    &:focus-visible {
-      outline: 1px dashed $wiki-green;
-      outline-offset: 1px;
-    }
-
-    &:disabled {
-      opacity: 0.35;
-      cursor: default;
-    }
-  }
-
-  // ---- the prompt bar ----
-
-  &__bar {
-    flex: none;
-    padding: 0.4em 0.7em 0.5em;
-    border-bottom: 1px solid $wiki-line;
-    background: rgba(60, 255, 90, 0.04);
-  }
-
-  &__nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.9em;
-    margin-bottom: 0.3em;
-  }
-
-  &__navButton {
-    color: $wiki-amber !important;
-
-    &:hover:not(:disabled) {
-      color: #fff !important;
-      background: $wiki-panel-hover;
-    }
-  }
-
-  &__ps1 {
-    white-space: nowrap;
+  &__path {
     overflow: hidden;
     text-overflow: ellipsis;
-    color: $wiki-dim;
+    font-family: Consolas, 'Lucida Console', 'Courier New', monospace;
+    color: var(--color-label);
   }
 
-  &__user {
-    color: $wiki-green;
-    font-weight: bold;
-  }
-
-  &__dollar {
-    color: $wiki-green;
-  }
-
-  &__cmd {
-    color: #fff;
-  }
-
-  &__crumb {
-    color: $wiki-amber !important;
-
-    &:hover {
-      color: #fff !important;
-      text-decoration: underline;
-    }
-  }
-
-  &__search {
-    display: flex;
-    align-items: center;
-    margin-top: 0.3em;
-
-    .Input {
-      flex: 1;
-      margin-left: 0.2em;
-      background: transparent;
-      border: 0;
-      border-bottom: 1px dashed $wiki-line;
-      border-radius: 0;
-      color: #fff;
-      font-family: $wiki-font;
-    }
-
-    .Input__input {
-      color: #fff;
-      font-family: $wiki-font;
-    }
-  }
-
-  // ---- the screen ----
-
-  &__scroll {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0.4em 0.9em 1.2em;
+  &__crumb.Button {
+    font-family: inherit;
+    padding: 0 var(--space-s);
   }
 
   &__body {
     max-width: 62em;
-    margin: 0 auto;
+
+    // A folder or a file: its README or article on top, the folder's listing docked to the bottom of the pane. A page taller
+    // than the pane scrolls under the listing, which stays in view.
+    &--docked {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
   }
 
-  &__title {
-    margin: 0.5em 0 0.2em;
-    font-size: 1.5em;
-    font-weight: bold;
-    color: $wiki-green;
-    text-shadow: 0 0 6px rgba(76, 255, 106, 0.45);
-    word-break: break-word;
+  // bottom/padding/margin cancel the scroll pane's own bottom padding (Section__content), so nothing shows below the dock.
+  // An article's own content: a block of its own, so the infobox floats beside the text (a flex item cannot float).
+  &__page {
+    display: flow-root;
   }
 
-  &__titleCount {
-    margin-left: 0.8em;
-    font-size: 0.55em;
-    font-weight: normal;
-    color: $wiki-dim;
-    text-shadow: none;
+  &__dock {
+    position: sticky;
+    bottom: calc(-1 * var(--space-m));
+    margin-top: auto;
+    margin-bottom: calc(-1 * var(--space-m));
+    padding: var(--space-m) 0;
+    border-top: var(--border-thickness-tiny) solid var(--color-border);
+    background-color: var(--color-base);
+    box-shadow: 0 -0.5em 1em var(--color-base);
   }
 
-  &__summary {
-    margin-bottom: 0.9em;
-    color: $wiki-dim;
-    font-style: italic;
+  // ---- listings ----
+
+  &__row.Button {
+    display: block;
+    margin: 0;
+    text-align: left;
+    white-space: normal;
   }
 
-  &__cmdline {
-    margin: 1em 0 0.3em;
-    color: $wiki-green;
+  &__name {
+    margin-right: var(--space-m);
+
+    &--folder {
+      font-weight: bold;
+    }
+  }
+
+  &__note {
+    color: var(--color-label);
   }
 
   &__readme {
-    padding: 0.4em 0.9em;
-    border-left: 3px solid $wiki-green;
-    background: $wiki-panel;
-    white-space: pre-wrap;
+    margin-bottom: var(--space-m);
   }
 
-  // ---- ls -l ----
-
-  &__listing {
-    margin-bottom: 0.5em;
+  &__summary {
+    margin-bottom: var(--space-m);
+    color: var(--color-label);
   }
 
-  &__total {
-    color: $wiki-dim;
+  &__empty,
+  &__resultCount {
+    margin-bottom: var(--space-m);
+    color: var(--color-label);
   }
 
-  &__ls {
-    display: flex;
-    align-items: baseline;
-    gap: 1.2em;
-    width: 100%;
-    padding: 0.05em 0.3em;
-
-    &:hover {
-      background: $wiki-panel-hover;
-    }
-
-    &--current {
-      background: $wiki-panel;
-      border-left: 2px solid $wiki-green;
-    }
-  }
-
-  &__mode {
-    flex: none;
-    color: $wiki-dim;
-  }
-
-  &__size {
-    flex: none;
-    width: 3.5em;
-    text-align: right;
-    color: $wiki-dim;
-  }
-
-  &__dir {
-    flex: none;
-    color: $wiki-amber;
-    font-weight: bold;
-  }
-
-  &__file {
-    flex: none;
-    max-width: 22em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: $wiki-text;
-  }
-
-  &__lsnote {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: $wiki-dim;
-  }
-
-  &__more {
-    margin-top: 0.3em;
-    color: $wiki-amber !important;
-
-    &:hover {
-      color: #fff !important;
-    }
-  }
-
-  &__related {
-    clear: both;
-    margin-top: 1.2em;
-    padding-top: 0.2em;
-    border-top: 1px dashed $wiki-line;
-  }
-
-  // ---- search ----
-
-  &__resultCount,
-  &__empty {
-    margin: 0.5em 0;
-    color: $wiki-dim;
-  }
-
-  &__result {
+  &__result.Button {
     display: block;
-    width: 100%;
-    padding: 0.2em 0.4em;
-    border-left: 2px solid transparent;
-
-    &:hover,
-    &--cursor {
-      background: $wiki-panel-hover;
-      border-left-color: $wiki-green;
-    }
-
-    &--current {
-      background: $wiki-panel;
-    }
+    margin: 0;
+    text-align: left;
+    white-space: normal;
   }
 
   &__resultPath {
-    color: $wiki-dim;
+    display: block;
+    color: var(--color-label);
+    font-size: 0.85em;
   }
 
   &__resultTitle {
-    color: $wiki-amber;
     font-weight: bold;
   }
 
   &__resultSnippet {
     display: block;
-    color: $wiki-dim;
-    padding-left: 1.5em;
+    color: var(--color-label);
   }
 
   &__mark {
-    background: rgba(255, 185, 56, 0.35);
-    color: #fff;
+    background: var(--color-average);
+    color: var(--color-black);
   }
 
-  // ---- article text ----
+  // ---- article body ----
 
   &__p {
-    margin: 0 0 0.9em;
+    margin: 0 0 var(--space-m);
+    line-height: 1.5;
   }
 
   &__h {
-    margin: 1.2em 0 0.4em;
-    font-size: 1.1em;
-    font-weight: bold;
-    color: $wiki-amber;
+    margin: var(--space-l) 0 var(--space-s);
+    padding-bottom: var(--space-s);
+    border-bottom: var(--border-thickness-tiny) solid var(--color-border);
+    font-size: 1.15em;
+  }
 
-    &::before {
-      content: '## ';
-      color: $wiki-dim;
-    }
+  &__hr {
+    margin: var(--space-l) 0;
+    border: none;
+    border-top: var(--border-thickness-tiny) solid var(--color-border);
   }
 
   &__list {
-    margin: 0 0 0.9em;
-    padding-left: 1.6em;
-
-    li {
-      margin: 0.15em 0;
-    }
+    margin: 0 0 var(--space-m);
+    padding-left: 1.5em;
   }
 
   &__link {
-    color: $wiki-link;
-    text-decoration: underline;
-
-    &:hover {
-      color: #fff;
-    }
+    color: var(--color-hyperlink);
   }
 
   &__deadLink {
-    color: $wiki-dim;
-    text-decoration: line-through;
-    cursor: help;
+    color: var(--color-label);
+    text-decoration: underline dotted;
   }
 
-  @each $name, $color in $callouts {
-    &__callout--#{$name} {
+  &__callout {
+    display: flex;
+    gap: var(--space-m);
+    margin: 0 0 var(--space-m);
+    padding: var(--space-m);
+    border-left: 3px solid var(--color-blue);
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: var(--border-radius-small);
+  }
+
+  &__calloutLabel {
+    flex: none;
+    font-weight: bold;
+    color: var(--color-blue);
+  }
+
+  @each $kind, $color in $callouts {
+    &__callout--#{$kind} {
       border-left-color: $color;
 
       .StationWiki__calloutLabel {
@@ -367,163 +189,102 @@ $tones: (
     }
   }
 
-  &__callout {
-    display: flex;
-    gap: 0.7em;
-    margin: 0.2em 0 0.9em;
-    padding: 0.4em 0.8em;
-    border-left: 3px solid $wiki-line;
-    background: $wiki-panel;
-  }
-
-  &__calloutLabel {
-    flex: none;
-    font-weight: bold;
-  }
-
-  &__facts {
+  &__facts,
+  &__table {
     border-collapse: collapse;
-    margin: 0.2em 0 0.9em;
-    width: 100%;
+    margin: 0 0 var(--space-m);
 
     th,
     td {
-      padding: 0.25em 0.6em;
-      vertical-align: top;
-      border-bottom: 1px dotted $wiki-line;
+      padding: var(--space-s) var(--space-m);
       text-align: left;
+      vertical-align: top;
+      border-bottom: var(--border-thickness-tiny) solid var(--color-border);
     }
 
     th {
-      width: 1%;
-      white-space: nowrap;
-      color: $wiki-dim;
+      color: var(--color-label);
       font-weight: normal;
     }
   }
 
-  &__tableWrap {
-    overflow-x: auto;
-    margin: 0.4em 0 1em;
-    border: 1px solid $wiki-line;
+  &__table th {
+    color: var(--color-text);
+    font-weight: bold;
   }
 
-  &__table {
-    border-collapse: collapse;
-    width: 100%;
+  &__tableWrap {
+    overflow-x: auto;
+  }
 
-    th,
-    td {
-      padding: 0.3em 0.7em;
-      text-align: left;
-      vertical-align: top;
-    }
-
-    th {
-      background: $wiki-panel-hover;
-      color: $wiki-amber;
-      font-weight: bold;
-      white-space: nowrap;
-      border-bottom: 1px solid $wiki-line;
-    }
-
-    tr:nth-child(even) td {
-      background: $wiki-panel;
-    }
+  &__tabBody {
+    margin-top: var(--space-m);
   }
 
   &__grid {
     display: grid;
     grid-template-columns: max-content 1fr;
-    column-gap: 1em;
-    row-gap: 0.4em;
-    margin: 0.4em 0 1em;
-    align-items: baseline;
+    gap: var(--space-s) var(--space-m);
+    margin: 0 0 var(--space-m);
   }
 
   &__rowLabel {
-    color: $wiki-dim;
-    max-width: 14em;
+    color: var(--color-label);
   }
 
   &__rowItems {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3em 0.6em;
+    gap: var(--space-s);
   }
 
   &__chip {
     display: inline-flex;
-    align-items: baseline;
-    gap: 0.4em;
-    color: $wiki-text;
-
-    &::before {
-      content: '[';
-      color: $wiki-dim;
-    }
-
-    &::after {
-      content: ']';
-      color: $wiki-dim;
-    }
+    gap: var(--space-s);
+    padding: 0 var(--space-m);
+    border: var(--border-thickness-tiny) solid var(--color-border);
+    border-radius: var(--border-radius-small);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
 
     &--live {
-      color: $wiki-link;
       cursor: pointer;
+      color: var(--color-hyperlink);
 
       &:hover {
-        color: #fff;
+        background: rgba(255, 255, 255, 0.08);
       }
     }
   }
 
-  @each $name, $color in $tones {
-    &__chip--#{$name} {
-      color: $color;
-    }
-  }
-
   &__chipNote {
-    color: $wiki-dim;
-    font-size: 0.9em;
+    color: var(--color-label);
   }
 
-  &__tabs {
-    margin-top: 0.8em;
-    clear: both;
-  }
-
-  &__tabBody {
-    padding-top: 0.6em;
+  @each $tone, $color in $tones {
+    &__chip--#{$tone} {
+      border-color: $color;
+    }
   }
 
   &__infobox {
     float: right;
-    width: 18em;
-    margin: 0 0 0.8em 1.2em;
-    padding: 0.5em 0.7em 0.3em;
-    border: 1px solid $wiki-line;
-    background: $wiki-panel;
-
-    .StationWiki__facts {
-      margin-bottom: 0.2em;
-    }
-
-    .StationWiki__facts th {
-      white-space: normal;
-      width: 40%;
-    }
+    width: 16em;
+    margin: 0 0 var(--space-m) var(--space-l);
+    padding: var(--space-m);
+    border: var(--border-thickness-tiny) solid var(--color-border);
+    border-radius: var(--border-radius-small);
+    background: rgba(255, 255, 255, 0.04);
   }
 
   &__infoboxTitle {
     font-weight: bold;
     text-align: center;
-    color: $wiki-amber;
   }
 
   &__infoboxArt {
-    margin: 0.4em 0;
+    margin: var(--space-m) 0;
     text-align: center;
   }
 }

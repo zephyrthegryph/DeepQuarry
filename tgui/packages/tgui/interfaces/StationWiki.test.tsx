@@ -17,11 +17,11 @@ type Row = [string, string, string, string];
 const index = fixture.index as Row[];
 
 describe('StationWiki', () => {
-  it('renders the fixture article with its infobox, callouts, chips and ls list', () => {
+  it('renders the fixture article with its infobox, callouts, chips and folder files', () => {
     store.set(gameDataAtom, fixture);
     act(() => render(<StationWiki />));
     const root = document.body;
-    expect(root.querySelector('.StationWiki__title')?.textContent).toBe(
+    expect(root.querySelector('.Section__titleText')?.textContent).toBe(
       'Concussion',
     );
     // The first labelled facts move into the infobox, not the body.
@@ -33,52 +33,93 @@ describe('StationWiki', () => {
     expect(root.querySelector('.StationWiki__callout--danger')).toBeTruthy();
     expect(root.querySelector('.StationWiki__callout--warning')).toBeTruthy();
     expect(root.querySelector('.StationWiki__chip--good')).toBeTruthy();
-    // The prompt shows the folder the file is in.
-    expect(root.querySelector('.StationWiki__bar')?.textContent).toContain(
+    // The path shows the folder the file is in.
+    expect(root.querySelector('.StationWiki__path')?.textContent).toContain(
       'Neurological',
     );
-    expect(root.querySelector('.StationWiki__related')?.textContent).toContain(
+    // The file's folder is listed docked under it, as under a folder's README.
+    expect(root.querySelector('.StationWiki__dock')?.textContent).toContain(
       'Skull fracture',
     );
   });
 
-  it('draws no icons anywhere', () => {
+  it('draws no icons but the back and forward arrows, and no terminal look', () => {
     store.set(gameDataAtom, fixture);
     act(() => render(<StationWiki />));
-    expect(document.body.querySelector('.fa, .fas, svg, img')).toBeNull();
+    const icons = [...document.body.querySelectorAll('.fa, .fas, svg, img')];
+    expect(icons.every((el) => el.closest('.StationWiki__bar'))).toBe(true);
+    expect(document.body.textContent).not.toMatch(/drwxr|\$ cat|\$ ls|\[cd/);
+    expect(document.body.querySelector('.theme-hackerman')).toBeNull();
   });
 
-  it('opens a folder from the prompt, README first, then its listing', () => {
+  it('opens on the home: the root README, then the root listing, nothing else', () => {
+    store.set(gameDataAtom, { ...fixture, requested: '', article: null });
+    act(() => render(<StationWiki />));
+    const body = document.body.querySelector('.StationWiki__body');
+    expect(body?.querySelector('.StationWiki__readme')?.textContent).toContain(
+      'Station reference',
+    );
+    const text = body?.textContent ?? '';
+    expect(text.indexOf('Station reference')).toBeLessThan(
+      text.indexOf('Medical/'),
+    );
+    const names = Array.from(
+      body?.querySelectorAll('.StationWiki__name--folder') ?? [],
+    ).map((n) => n.textContent);
+    expect(names).toContain('Medical/');
+    // Only the README and the listing: no article blocks.
+    expect(body?.querySelector('.StationWiki__p, .StationWiki__callout')).toBe(
+      null,
+    );
+  });
+
+  it('opens a folder from the path, README first, then its listing', () => {
     store.set(gameDataAtom, fixture);
     act(() => render(<StationWiki />));
     const crumbs = document.body.querySelectorAll('.StationWiki__crumb');
     // crumbs: "/", "Medical", "Conditions", "Neurological"
     act(() => (crumbs[1] as HTMLElement).click());
     const body = document.body.querySelector('.StationWiki__body');
-    expect(body?.textContent).toContain('$ cat README');
     expect(body?.querySelector('.StationWiki__readme')?.textContent).toContain(
       'what hurts people',
     );
     const text = body?.textContent ?? '';
-    expect(text.indexOf('$ cat README')).toBeLessThan(text.indexOf('$ ls -l'));
-    expect(body?.querySelectorAll('.StationWiki__dir').length).toBeGreaterThan(
-      1,
+    expect(text.indexOf('what hurts people')).toBeLessThan(
+      text.indexOf('Conditions/'),
     );
-    expect(body?.textContent).toContain('drwxr-xr-x');
+    expect(
+      body?.querySelectorAll('.StationWiki__name--folder').length,
+    ).toBeGreaterThan(1);
   });
 
-  it('goes up with cd .. and lists .. in a folder', () => {
+  it('goes up through ../ and home to the root', () => {
     store.set(gameDataAtom, fixture);
     act(() => render(<StationWiki />));
-    const up = Array.from(document.body.querySelectorAll('button')).find(
-      (b) => b.textContent === '[cd ..]',
-    ) as HTMLElement;
-    act(() => up.click());
+    const button = (label: string) =>
+      Array.from(document.body.querySelectorAll('.Button')).find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLElement;
+    // Under a file, ../ is the first row of its folder's docked listing: it opens that folder's parent.
+    act(() => button('../').click());
     expect(
-      document.body.querySelector('.StationWiki__bar')?.textContent,
-    ).toContain('Neurological');
+      document.body.querySelector('.Section__titleText')?.textContent,
+    ).toBe('/Medical/Conditions/');
+    act(() => button('Home').click());
+    expect(
+      document.body.querySelector('.Section__titleText')?.textContent,
+    ).toBe('Station Wiki');
+    expect(
+      document.body.querySelector('.StationWiki__readme')?.textContent,
+    ).toContain('Station reference');
     expect(parentKey('Medical/Conditions')).toBe('Medical');
     expect(parentKey('Medical')).toBe('');
+  });
+
+  it('shows a folder that has a README but no files yet', () => {
+    const tree = buildTree(index, ['Medical/Empty shelf']);
+    const shelf = tree.children.get('Medical')?.children.get('Empty shelf');
+    expect(shelf?.count).toBe(0);
+    expect(tree.count).toBe(index.length);
   });
 
   it('counts articles per section', () => {

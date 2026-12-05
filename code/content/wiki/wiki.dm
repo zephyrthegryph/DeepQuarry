@@ -20,11 +20,15 @@
 //   kv    list("k" = "kv", "rows" = list(list(label, text), ...))       labelled facts
 //   links list("k" = "links", "t" = label, "items" = list(wiki_link(), ...))  a labelled row of links
 //   table list("k" = "table", "head" = list(text, ...), "rows" = list(list(text, ...), ...))
+//   hr    list("k" = "hr")                                              a horizontal rule
 //   tabs  list("k" = "tabs", "tabs" = list(list("name" = text, "blocks" = list(block, ...)), ...))
 //
 // Inline links in any text: [[id]] (shows the target's title) or [[id|label]]. wiki_link_ids() finds them; the link test resolves every one.
 // In a DM string the brackets are escaped: "\[\[med/index|Medical]]". Markup (authored bodies, wiki_markup_blocks()): a blank line ends a paragraph; "## " a heading; "- " a bullet; "1. " a numbered step;
-// "> " a note.
+// "> " a note, "> [!tip] " (good), "> [!warning] " (average), "> [!danger] " (bad) or "> [!info] " (label, as a plain "> ")
+// callout; ": Label | text" a labelled fact (neighbouring lines are one kv block); "| a | b |" then "|---|---|" then "| c | d |" rows a table (the
+// separator makes the row above it the header; cells split on "|" outside [[...]]; a "|" run without a separator is text); "---" a rule.
+// The TypeScript twin is tgui/packages/tgui/components/RichEditor/blocks.ts (wikiBlocks()).
 //
 // Everything is built once per world: the index (wiki_index()) on first open, each body on first read (wiki_article()). The window sends
 // the index once per open and the one article a reader is on, never the whole wiki. GLOB.wiki_trace logs every build and every read.
@@ -40,6 +44,9 @@
 	var/summary
 	/// The body, in wiki markup.
 	var/body
+	/// The folder this article is the README of ("Departments/Medical"), or null for an ordinary file. The article leaves the folder's listing
+	/// and its blocks are shown at the top of the folder (readmes.dm); its id stays valid for links and wiki_open().
+	var/readme_of
 
 /// Logs every article read and body build to the world log.
 GLOBAL_VAR_INIT(wiki_trace, FALSE)
@@ -76,13 +83,14 @@ GLOBAL_TABLE(wiki_index_table, GLOBAL_PROC_REF(build_wiki_index))
 GLOBAL_LIST_EMPTY(wiki_duplicate_ids)
 
 /// Adds one article. `blocks` is its body, or null with `body_proc` (called with `body_key`) to build it on first read.
-/proc/wiki_add(list/index, id, title, path, summary, list/blocks, body_proc, body_key)
+/// `readme_of` makes the article the README of that folder (see /datum/wiki_page/readme_of).
+/proc/wiki_add(list/index, id, title, path, summary, list/blocks, body_proc, body_key, readme_of)
 	if(index[id])
 		var/list/first = index[id]
 		log_world("WIKI: duplicate article id [id] ([title]); the first one ([first["title"]]) is kept")
 		GLOB.wiki_duplicate_ids += id
 		return null
-	var/list/article = list("id" = id, "title" = title, "path" = path, "summary" = summary, "blocks" = blocks, "body_proc" = body_proc, "body_key" = body_key)
+	var/list/article = list("id" = id, "title" = title, "path" = path, "summary" = summary, "blocks" = blocks, "body_proc" = body_proc, "body_key" = body_key, "readme_of" = readme_of)
 	index[id] = article
 	return article
 
@@ -97,8 +105,20 @@ GLOBAL_LIST_EMPTY(wiki_duplicate_ids)
 		blocks = CACHED(wiki_bodies, id)
 		if(GLOB.wiki_trace)
 			log_world("WIKI: read [id] ([length(blocks)] block(s), [REALTIMEOFDAY - started] ds)")
+	blocks = wiki_with_notes(id, blocks)
 	return list("id" = id, "title" = article["title"], "path" = article["path"], "summary" = article["summary"], "blocks" = blocks || list(),
 		"icon" = article["icon"], "icon_state" = article["icon_state"], "swatch" = article["swatch"])
+
+/// `blocks` with the page's note (GLOB.wiki_notes, notes.dm) after it, under a "Notes" heading. The note is markup, like an authored body. A new
+/// list: the cached body is never written.
+/proc/wiki_with_notes(id, list/blocks)
+	var/note = GLOB.wiki_notes[id]
+	if(!length(note))
+		return blocks
+	var/list/with = blocks ? blocks.Copy() : list()
+	with += list(wiki_h("Notes"))
+	with += wiki_markup_blocks(note)
+	return with
 
 /// Gives an article a sprite (its infobox shows it): the type's own icon and state, read once when the index is built.
 /proc/wiki_set_sprite(list/article, path)
@@ -124,7 +144,8 @@ DECLARE_SHARED_CACHE(wiki_bodies, GLOBAL_PROC_REF(build_wiki_body), SC_NEVER)
 	var/list/blocks = call(article["body_proc"])(article["body_key"])
 	return islist(blocks) ? blocks : list()
 
-/// The window's index: list(id, title, path, summary) per article. Built once.
+/// The window's index: list(id, title, path, summary) per article that is a file in a listing. An article that is a folder's README is not a
+/// row: it is shown at the top of its folder, and the window finds it through wiki_readme_of_table. Built once.
 GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 
 /proc/build_wiki_index_rows()
@@ -132,6 +153,8 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 	var/list/index = wiki_index()
 	for(var/id in index)
 		var/list/article = index[id]
+		if(article["readme_of"])
+			continue
 		rows += list(list(id, article["title"], article["path"], article["summary"] || ""))
 	return rows
 
@@ -196,16 +219,69 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 
 // ---- markup ----
 
-/// Wiki markup to blocks (see the header).
+/// The cells of `text` split on "|" outside a [[link|label]].
+/proc/wiki_split_cells(text)
+	var/list/cells = list()
+	var/cell = ""
+	var/depth = 0
+	var/at = 1
+	var/len = length(text)
+	while(at <= len)
+		var/two = copytext(text, at, at + 2)
+		var/one = copytext(text, at, at + 1)
+		if(two == "\[\[")
+			depth++
+			cell += two
+			at += 2
+		else if(two == "]]" && depth > 0)
+			depth--
+			cell += two
+			at += 2
+		else if(one == "|" && depth == 0)
+			cells += cell
+			cell = ""
+			at++
+		else
+			cell += one
+			at++
+	cells += cell
+	return cells
+
+/// The cells of one `| a | b |` table row, trimmed (the closing bar is not a cell).
+/proc/wiki_table_cells(line)
+	var/body = trimtext(line)
+	if(copytext(body, 1, 2) == "|")
+		body = copytext(body, 2)
+	var/list/cells = wiki_split_cells(body)
+	if(length(cells) > 1 && !length(trimtext(cells[length(cells)])))
+		cells.Cut(length(cells))
+	for(var/i in 1 to length(cells))
+		cells[i] = trimtext(cells[i])
+	return cells
+
+/// A table's separator row: every cell is dashes (`|---|---|`, with optional colons).
+/proc/wiki_table_separator(line)
+	var/static/regex/separator_cell = regex(@"^:?-{2,}:?$")
+	var/list/cells = wiki_table_cells(line)
+	if(!length(cells))
+		return FALSE
+	for(var/cell in cells)
+		if(!separator_cell.Find(cell))
+			return FALSE
+	return TRUE
+
+/// A callout's tag -> the note tone (a plain "> " note is "label").
+GLOBAL_LIST_INIT(wiki_callout_tones, list("info" = "label", "tip" = "good", "warning" = "average", "danger" = "bad"))
+
+/// Wiki markup to blocks (see the header). tgui/packages/tgui/components/RichEditor/blocks.ts is its TypeScript twin: change both together.
 /proc/wiki_markup_blocks(text)
-	var/list/blocks = list()
-	var/list/paragraph = list()
-	var/list/items
-	var/items_kind
 	var/static/regex/numbered = regex(@"^\d+[.)]\s+")
+	var/static/regex/callout = regex(@"^\[!(tip|warning|danger|info)\]\s*")
+	var/list/lines = list()
+	var/list/kinds = list()
 	for(var/raw_line in splittext(text, "\n"))
 		var/line = trimtext(raw_line)
-		var/kind = null
+		var/kind = ""
 		if(copytext(line, 1, 4) == "## ")
 			kind = "h"
 		else if(copytext(line, 1, 3) == "- ")
@@ -214,31 +290,75 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 			kind = "note"
 		else if(numbered.Find(line))
 			kind = "ol"
-		if((!line || kind) && length(paragraph))
-			blocks += list(wiki_p(jointext(paragraph, " ")))
-			paragraph = list()
-		if(items && kind != items_kind)
-			blocks += list(list("k" = items_kind, "items" = items))
-			items = null
-		if(!line)
+		else if(line == "---")
+			kind = "hr"
+		else if(copytext(line, 1, 3) == ": ")
+			kind = "kv"
+		else if(copytext(line, 1, 2) == "|")
+			kind = "tr"
+		lines += line
+		kinds += kind
+	var/count = length(lines)
+	// A run of "|" lines is a table only when its second line is a separator; otherwise it is text.
+	var/at = 1
+	while(at <= count)
+		if(kinds[at] != "tr")
+			at++
 			continue
-		switch(kind)
-			if("h")
-				blocks += list(wiki_h(copytext(line, 4)))
-			if("note")
-				blocks += list(wiki_note(copytext(line, 3)))
-			if("ul")
-				LAZYADD(items, copytext(line, 3))
-				items_kind = "ul"
-			if("ol")
-				LAZYADD(items, replacetext(line, numbered, ""))
-				items_kind = "ol"
-			else
-				paragraph += line
-	if(length(paragraph))
-		blocks += list(wiki_p(jointext(paragraph, " ")))
-	if(items)
-		blocks += list(list("k" = items_kind, "items" = items))
+		var/end = at
+		while(end <= count && kinds[end] == "tr")
+			end++
+		if(end - at < 2 || !wiki_table_separator(lines[at + 1]))
+			for(var/k in at to end - 1)
+				kinds[k] = ""
+		at = end
+	var/list/blocks = list()
+	at = 1
+	while(at <= count)
+		var/line = lines[at]
+		if(!line)
+			at++
+			continue
+		var/kind = kinds[at]
+		if(!kind)
+			var/list/paragraph = list()
+			while(at <= count && lines[at] && !kinds[at])
+				paragraph += lines[at]
+				at++
+			blocks += list(wiki_p(jointext(paragraph, " ")))
+		else if(kind == "h")
+			blocks += list(wiki_h(copytext(line, 4)))
+			at++
+		else if(kind == "hr")
+			blocks += list(list("k" = "hr"))
+			at++
+		else if(kind == "note")
+			var/note = copytext(line, 3)
+			var/tone = "label"
+			if(callout.Find(note))
+				tone = GLOB.wiki_callout_tones[callout.group[1]]
+				note = copytext(note, length(callout.match) + 1)
+			blocks += list(wiki_note(note, tone))
+			at++
+		else if(kind == "ul" || kind == "ol")
+			var/list/items = list()
+			while(at <= count && lines[at] && kinds[at] == kind)
+				items += (kind == "ul" ? copytext(lines[at], 3) : replacetext(lines[at], numbered, ""))
+				at++
+			blocks += list(list("k" = kind, "items" = items))
+		else if(kind == "kv")
+			var/list/rows = list()
+			while(at <= count && lines[at] && kinds[at] == "kv")
+				var/list/cells = wiki_split_cells(copytext(lines[at], 3))
+				rows += list(list(trimtext(cells[1]), trimtext(jointext(cells.Copy(2), "|"))))
+				at++
+			blocks += list(wiki_kv(rows))
+		else
+			var/list/rows = list()
+			while(at <= count && lines[at] && kinds[at] == "tr")
+				rows += list(wiki_table_cells(lines[at]))
+				at++
+			blocks += list(wiki_table(rows[1], length(rows) > 2 ? rows.Copy(3) : list()))
 	return blocks
 
 /// Every article id an inline link in `text` points to.
@@ -262,6 +382,8 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 				. += wiki_text_link_ids(link_item["note"])
 			else
 				. += wiki_text_link_ids(item)
+		for(var/cell in block["head"])
+			. += wiki_text_link_ids(cell)
 		for(var/list/row in block["rows"])
 			for(var/cell in row)
 				. += wiki_text_link_ids(cell)
@@ -282,7 +404,7 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 		var/datum/wiki_page/page = T
 		if(!initial(page.id))
 			continue
-		wiki_add(index, initial(page.id), initial(page.title), initial(page.path), initial(page.summary), null, GLOBAL_PROC_REF(wiki_authored_body), T)
+		wiki_add(index, initial(page.id), initial(page.title), initial(page.path), initial(page.summary), null, GLOBAL_PROC_REF(wiki_authored_body), T, readme_of = initial(page.readme_of))
 
 /proc/wiki_authored_body(page_type)
 	var/datum/wiki_page/page = page_type

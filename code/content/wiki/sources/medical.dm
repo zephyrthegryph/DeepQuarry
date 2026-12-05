@@ -39,7 +39,7 @@
 
 /// A condition's index section: Medical/Conditions/<category>.
 /proc/wiki_cond_path(list/entry)
-	return "Medical/Conditions/[entry["category"] || "Other"]"
+	return "Departments/Medical/Conditions/[entry["category"] || "Other"]"
 
 // ---- the context ----
 
@@ -154,33 +154,19 @@ GLOBAL_TABLE(wiki_med_context_table, GLOBAL_PROC_REF(build_wiki_med_context))
 
 /proc/wiki_source_medical(list/index)
 	var/list/data = dq_medical_book_data()
-	wiki_add(index, WIKI_ID_MEDICAL_INDEX, "Medical reference", "Medical", "How to read the medical pages: conditions, drugs, mechanisms, surgery.", null, GLOBAL_PROC_REF(wiki_med_index_body), null)
 	for(var/list/entry in data["conditions"])
 		wiki_add(index, wiki_cond_id(entry["id"]), capitalize(entry["name"]), wiki_cond_path(entry), entry["subcategory"], null, GLOBAL_PROC_REF(wiki_med_condition_body), entry)
 	for(var/list/entry in data["symptoms"])
-		wiki_add(index, wiki_sym_id(entry["id"]), capitalize(entry["name"]), "Medical/Symptoms/[entry["category"] || "Other"]", entry["scanner_phrase"], null, GLOBAL_PROC_REF(wiki_med_symptom_body), entry)
+		wiki_add(index, wiki_sym_id(entry["id"]), capitalize(entry["name"]), "Departments/Medical/Symptoms/[entry["category"] || "Other"]", entry["scanner_phrase"], null, GLOBAL_PROC_REF(wiki_med_symptom_body), entry)
 	for(var/list/entry in data["causes"])
-		wiki_add(index, wiki_trigger_id(entry["id"]), entry["name"], "Medical/Triggers/[entry["category"] || "Other"]", entry["kind"], null, GLOBAL_PROC_REF(wiki_med_trigger_body), entry)
+		wiki_add(index, wiki_trigger_id(entry["id"]), entry["name"], "Departments/Medical/Triggers/[entry["category"] || "Other"]", entry["kind"], null, GLOBAL_PROC_REF(wiki_med_trigger_body), entry)
 	for(var/list/entry in data["surgeries"])
-		wiki_add(index, wiki_surgery_id(entry["id"]), entry["name"], "Medical/Surgery/[entry["category"] || "Other"]", null, null, GLOBAL_PROC_REF(wiki_med_surgery_body), entry)
+		wiki_add(index, wiki_surgery_id(entry["id"]), entry["name"], "Departments/Medical/Surgery/[entry["category"] || "Other"]", null, null, GLOBAL_PROC_REF(wiki_med_surgery_body), entry)
 	for(var/tag in GLOB.dq_treatment_tag_names)
-		wiki_add(index, wiki_mech_id(tag), dq_treatment_tag_name(tag), "Medical/Treatment mechanisms", wiki_treatment_about(tag), null, GLOBAL_PROC_REF(wiki_med_mechanism_body), tag)
+		wiki_add(index, wiki_mech_id(tag), dq_treatment_tag_name(tag), "Departments/Medical/Treatment mechanisms", wiki_treatment_about(tag), null, GLOBAL_PROC_REF(wiki_med_mechanism_body), tag)
 	var/list/organs = wiki_med_context()["organs"]
 	for(var/tag in organs)
-		wiki_add(index, wiki_organ_id(tag), wiki_organ_name(tag), "Medical/Organs", null, null, GLOBAL_PROC_REF(wiki_med_organ_body), tag)
-
-/proc/wiki_med_index_body()
-	return wiki_markup_blocks({"The medical pages are built from the same data the body runs on, so what they say is what happens.
-## How the pages fit together
-- A **condition** is something wrong with a patient. Its page says what causes it, how it shows, what treats it and what it leads to.
-- A **treatment mechanism** is how a treatment works: \[\[med/mech/hemostatic]], \[\[med/mech/antimicrobial]] and so on. A condition names the mechanisms that help it; drugs, tools and surgery name the mechanisms they provide. Each mechanism page lists both.
-- A **trigger** is an event that can bring a condition on: an injury, organ damage, blood loss, an infection or an environmental reading.
-- A **symptom** is what the patient feels, what others see and what a scanner reads.
-- A **surgical step** answers a finding in an opened limb. Start with \[\[med/surgery/surgery_access]].
-- **Drugs** are reagent pages under Medical/Drugs. Their chemistry (recipe, structure, processes) is on the same page. Purity is explained in \[\[chem/purity]].
-## Curative or stabilising
-A condition that comes from a lasting cause (an organ that stays damaged, blood that stays low, a chemical still in the blood) comes back while the cause lasts: its treatment only stabilises the patient. Fix the cause. Other conditions are cleared for good once treatment brings them to nothing.
-"})
+		wiki_add(index, wiki_organ_id(tag), wiki_organ_name(tag), "Departments/Medical/Organs", null, null, GLOBAL_PROC_REF(wiki_med_organ_body), tag)
 
 // ---- conditions ----
 

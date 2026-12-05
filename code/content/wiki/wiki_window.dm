@@ -12,16 +12,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/station_wiki)
 
 CAPABILITIES(/datum/station_wiki)
 	interface("StationWiki", title = "Station Wiki", state = nameof(GLOB.tgui_always_state))
-	ui_shape(index = any, readmes = any, article = any, requested = any, home = any)
+	ui_shape(index = any, readmes = any, readme_of = any, empty_folders = any, article = any, requested = any)
 	op("open", ui_act("open", arg("id", schema_text(256))), then(PROC_REF(ui_act_open)))
 
-/// Opens the wiki for `user` on article `id` (the front page when null).
+/// Opens the wiki for `user` on article `id` (the home, the root folder's README and listing, when null).
 /proc/wiki_open(mob/user, id)
 	if(!user?.client)
 		return
 	if(!GLOB.station_wiki)
 		rel_set(GLOB, nameof(GLOB.station_wiki), new /datum/station_wiki)
-	GLOB.station_wiki.show(user, id || WIKI_ID_HOME)
+	GLOB.station_wiki.show(user, id)
 
 /datum/station_wiki/proc/show(mob/user, id)
 	set_reader_article(user, id)
@@ -37,13 +37,19 @@ CAPABILITIES(/datum/station_wiki)
 		log_world("WIKI: [key] reads [id]")
 
 /datum/station_wiki/proc/reader_article(mob/user)
-	return LAZYACCESS(article_of, user?.ckey) || WIKI_ID_HOME
+	return LAZYACCESS(article_of, user?.ckey) || ""
 
 /datum/station_wiki/ui_static_data(datum/act/eval/A)
-	return list("index" = GLOBAL_TABLE_GET(wiki_index_rows_table), "readmes" = GLOBAL_TABLE_GET(wiki_readmes_table), "home" = WIKI_ID_HOME)
+	return list("index" = GLOBAL_TABLE_GET(wiki_index_rows_table), "readmes" = GLOBAL_TABLE_GET(wiki_readmes_table), "readme_of" = GLOBAL_TABLE_GET(wiki_readme_of_table), "empty_folders" = GLOBAL_TABLE_GET(wiki_empty_folders_table))
 
 /datum/station_wiki/ui_data(datum/act/eval/A)
-	var/id = reader_article(A.actor)
+	return wiki_window_data(reader_article(A.actor))
+
+/// What the window is sent for a reader on article `id` ("" is the home, which has no article): the one serializer for the window and for the
+/// static dump (dq_wiki_dump.dm), so a dumped page is exactly what a reader would be sent.
+/proc/wiki_window_data(id)
+	if(!id)
+		return list("requested" = "", "article" = null)
 	var/list/article = wiki_article(id)
 	if(!article)
 		return list("requested" = id, "article" = null)
@@ -70,4 +76,4 @@ CAPABILITIES(/datum/station_wiki)
 	set name = "Station Wiki"
 	set hidden = TRUE
 	set desc = "Opens the station wiki: every department's reference, guides and lore."
-	wiki_open(mob, WIKI_ID_HOME)
+	wiki_open(mob, null)
