@@ -265,7 +265,7 @@
 	// Every object standing on a plane under the mobs is below a mob's emissive (effects aside).
 	for(var/path in typesof(/obj) - typesof(/obj/effect)) // map markers and effects are invisible, with layer 99 and no blocker
 		var/obj/O = path
-		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_LAYER)
+		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_BLOCKER_LAYER)
 			TEST_FAIL("[path] (plane [initial(O.plane)], layer [initial(O.layer)]) would sort over a mob's emissive overlays")
 
 /// One pixel (r, g, b, a, each 0-1) through a 20-entry colour matrix, the way BYOND applies it: row i of the first sixteen entries is what input channel i adds to each output channel, the last four are added.
@@ -301,3 +301,32 @@
 	TEST_ASSERT_EQUAL(cg_matrix_apply(GLOB.em_mask_matrix, half_blocker[1], half_blocker[2], half_blocker[3], half_blocker[4])[4], 0, "a translucent blocker cuts no hole either")
 	var/list/low = cg_matrix_apply(emissive_color_at(5), 1, 1, 1, 1)
 	TEST_ASSERT_EQUAL(low[4], 1, "a weak emissive stays opaque, so over a blocker it shows at its own strength")
+
+/// The user's saved Unathi (eyes on Tertiary, Tertiary glowing): the eyes draw one emissive overlay at full strength, from a sprite that has pixels, and no
+/// whole-body blocker of the mob ties with it on layer: the blocker sorts strictly under the glow.
+/datum/unit_test/color_glow_eyes_real_save
+
+/datum/unit_test/color_glow_eyes_real_save/Run()
+	test_driver_begin()
+	var/datum/preferences/test_stub/P = palette_test_prefs(list(
+		"species" = "Unathi", "digitigrade" = 1, "skin_color" = "primary", "hair_color" = "primary", "eyes_color" = "tertiary",
+		"palette_linked" = TRUE, "palette_primary" = "#f29f04", "palette_secondary" = "#c66ba0", "palette_tertiary" = "#e23272",
+		"color_glow" = list("eyes_color" = 100, "slot:tertiary" = 100),
+	))
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	P.copy_to(H)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(H.looks.eyes_glow, 100, "the eyes on Tertiary take its level")
+	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
+	log_test("eyes: head [head_organ] eye_icon [head_organ?.eye_icon] at [head_organ?.eye_icon_location], should_have_organ [H.should_have_organ(O_EYES)], dispersed [H.species.dispersed_eyes]")
+	var/list/eyes = cg_emissive(H.look_layers()[EYES_LAYER])
+	TEST_ASSERT_EQUAL(length(eyes), 1, "the glowing eyes draw one emissive overlay")
+	var/image/eye = eyes[1]
+	log_test("eye glow: [eye.icon] [eye.icon_state] layer [eye.layer] plane [eye.plane] strength [emissive_strength_of(eye.color)]")
+	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), 255, "at the Tertiary level")
+	var/list/states = icon_states(eye.icon)
+	TEST_ASSERT(eye.icon_state in states, "the eye sprite [eye.icon_state] exists in [eye.icon]")
+	TEST_ASSERT(H.em_block, "a human has its own emissive blocker")
+	TEST_ASSERT(H.em_block.layer < eye.layer, "the body's blocker (layer [H.em_block.layer]) sorts under the eye glow (layer [eye.layer]): a tie would let the black silhouette cover the eyes")
+	fdel(P.path)
+	test_driver_end()

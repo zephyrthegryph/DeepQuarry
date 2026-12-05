@@ -108,6 +108,10 @@ What is the naming convention for planes or layers?
 /// was punched out of the mob's glow. Above every layer of the planes under the mobs, so a mob's emissive is never covered by something it stands on.
 #define EMISSIVE_MOB_LAYER		30
 
+/// The layer a mob's own whole-body emissive blocker draws at: one step under EMISSIVE_MOB_LAYER, so a glow of the mob (its eyes, markings) always sorts over it and is never
+/// blacked out by the silhouette of the body it is part of, whatever the order the overlays were added in. Still above every layer of the planes under the mobs.
+#define EMISSIVE_MOB_BLOCKER_LAYER	29
+
 // Invisible things plane
 #define CLOAKED_PLANE			-15
 
