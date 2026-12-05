@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A chat/stat panel page whose load was aborted by the bare first page's late ready is now sent again instead of staying blank"

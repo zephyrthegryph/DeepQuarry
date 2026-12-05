@@ -18,7 +18,7 @@ export const VolumePanel = (props) => {
   const { volume_channels = {} } = data;
 
   return (
-    <Window width={550} height={600}>
+    <Window hideStatus width={550} height={600}>
       <Window.Content>
         <Section title="Volume Levels" fill scrollable>
           <LabeledList>

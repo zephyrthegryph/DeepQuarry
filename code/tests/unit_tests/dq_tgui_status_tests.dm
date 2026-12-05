@@ -278,3 +278,50 @@
 	sleep(3 SECONDS)
 	TEST_ASSERT(W.parked, "the pass parks again once nothing autoupdates")
 	qdel(ui)
+
+/// A dedicated window with no client that counts how often its page was sent again (each send is a new document).
+/datum/tgui_window/dq_resend_probe
+	var/resent = 0
+
+/datum/tgui_window/dq_resend_probe/reachable()
+	return TRUE
+
+/datum/tgui_window/dq_resend_probe/reinitialize()
+	resent++
+	opening = FALSE
+	document_id = "[id]-resent-[resent]"
+
+/// The bare first page's `ready` arrives after the real page was pushed: it aborts the new document's load, which then never speaks.
+/// While the new document is silent the page is sent again once; a ready from the current document ends it, and the count is bounded.
+/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page
+/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page/run_engine(list/made)
+	var/datum/tgui_window/dq_resend_probe/window = new(null, "dq-resend-probe")
+	window.status = TGUI_WINDOW_LOADING
+	window.opening = TRUE
+	window.document_id = "dq-resend-probe-3"
+	window.on_message("ready", list(), list("document_id" = "dq-resend-probe-1"))
+	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent while the open is still probing")
+	window.open_probe_browser("BROWSER", "dq-resend-probe-3")
+	TEST_ASSERT_EQUAL(window.resent, 1, "the open finished with the current document still silent: the page is sent again once")
+	window.on_message("ready", list(), list("document_id" = "dq-resend-probe-1"))
+	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that is not opening sends it again at once")
+	window.on_message("ready", list(), list("document_id" = "dq-resend-probe-1"))
+	TEST_ASSERT_EQUAL(window.resent, 2, "the resends are bounded")
+	window.ready_watch_rounds = 0
+	window.on_message("ready", list(), list("document_id" = window.document_id))
+	TEST_ASSERT_EQUAL(window.status, TGUI_WINDOW_READY, "a ready from the current document makes the window ready")
+	window.on_message("ready", list(), list("document_id" = "dq-resend-probe-1"))
+	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that answered sends nothing")
+	qdel(window)
+
+/// The chat page (browseroutput) is a dedicated window: a page that says nothing after its open is watched, logged and sent again.
+/datum/unit_test/engine/tgui_dedicated_window_silence_is_watched
+/datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made)
+	var/datum/tgui_window/dq_resend_probe/window = new(null, SKIN_CHAT_BROWSER)
+	window.status = TGUI_WINDOW_LOADING
+	window.opening = TRUE
+	window.document_id = "[SKIN_CHAT_BROWSER]-1"
+	window.open_probe_browser("BROWSER", window.document_id)
+	scheduler_advance(TGUI_READY_WATCH / 10 + 1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "a dedicated page that sent nothing is sent again by the watch")
+	qdel(window)

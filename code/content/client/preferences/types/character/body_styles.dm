@@ -138,10 +138,48 @@
 		out += list(list("icon" = "[REF(file)]", "icon_state" = state, "color" = tint, "blend" = blend))
 	return out
 
+/// The character's own body for the marking try-on preview: the layers of dq_body_thumb_layers() with the skin colour filled in, the way the
+/// window would, so a marking is shown on this species, gender and skin and not a generic human.
+/proc/dq_own_body_layers(datum/preferences/preferences)
+	var/skin = preferences?.read_preference(/datum/preference/color/human/skin_color) || "#ffffff"
+	var/list/out = list()
+	for(var/list/layer as anything in dq_body_thumb_layers(preferences))
+		var/list/copy = layer.Copy()
+		if(copy["color"] == "skin")
+			copy["color"] = skin
+		out += list(copy)
+	return out
+
+/// The character's hair as one preview layer (null for the "none" style or a style without a sprite), drawn over the markings.
+/proc/dq_own_hair_layer(datum/preferences/preferences)
+	var/datum/sprite_accessory/hair/hair_style = GLOB.hair_styles_list[preferences?.read_preference(/datum/preference/text/human/h_style)]
+	if(!istype(hair_style) || !hair_style.icon || hair_style.name == "Bald")
+		return null
+	return list(
+		"icon" = "[REF(hair_style.icon)]",
+		"icon_state" = "[hair_style.icon_state]_s",
+		"color" = preferences.read_preference(/datum/preference/color/human/hair_color) || "#ffffff",
+		"blend" = "multiply",
+	)
+
 /// A part's style thumbnails with None as the body without the part: its layers sit under every other style's sprite.
 /proc/dq_part_style_thumbs(list/accessory_list, datum/preferences/preferences)
 	var/list/out = sprite_accessory_thumbs(accessory_list) || list()
 	out[""] = list("layers" = dq_body_thumb_layers(preferences), "base" = TRUE)
+	return out
+
+/// The choices of a part whose "none" style is saved under an older name (Bald, Shaved): a value -> label list with that style first, labelled
+/// "None", then the others under their own names. The saved value stays the style's name.
+/proc/dq_none_first_choices(list/styles, none_key)
+	if(!styles)
+		return null
+	var/list/out = list()
+	if(none_key in styles)
+		out[none_key] = "None"
+	for(var/key in styles)
+		if(key == none_key)
+			continue
+		out[key] = key
 	return out
 
 /// A style that means "none" (Bald, Shaved, no gradient) shown as the body without the part, so its box matches the rest.

@@ -54,6 +54,9 @@
 	var/initial_inline_css
 	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()).
 	var/ready_watch_rounds = 0
+	/// A superseded page's `ready` arrived while this document's open was still probing: the page is sent again when the open finishes
+	/// if the new document has said nothing by then (stale_ready()).
+	var/resend_after_open = FALSE
 
 	var/list/oversized_payloads
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
@@ -128,6 +131,7 @@
 	src.initial_inline_js = inline_js
 	src.initial_inline_css = inline_css
 	status = TGUI_WINDOW_LOADING
+	resend_after_open = FALSE
 	fatally_errored = FALSE
 	last_sent = null // a fresh page holds nothing
 	// A fresh page gets a fresh document token; see on_message().
@@ -254,6 +258,10 @@
 	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
 	if(status == TGUI_WINDOW_READY)
 		flush_message_queue()
+	else if(resend_after_open)
+		// The superseded page's navigation may have aborted this document's load: it is sent again (the watch is armed by that open).
+		resend_after_open = FALSE
+		resend_page("the superseded page reported ready while this document was opening")
 	else if(!pooled)
 		// A dedicated browser (the lobby, the chat page, the media panel) that never says anything leaves no trace and no recovery.
 		after(src, TGUI_READY_WATCH, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id))
@@ -267,6 +275,26 @@
 	if(ready_watch_rounds >= 2)
 		return
 	ready_watch_rounds++
+	reinitialize()
+
+/// A `ready` from a document this window has left arrived. Its navigation can abort the load of the current document, which then never
+/// says anything: while the current document is still silent the page is sent again (bounded by the watch's rounds, logged).
+/datum/tgui_window/proc/stale_ready(reported_document)
+	if(status != TGUI_WINDOW_LOADING || !reachable())
+		return
+	if(opening)
+		resend_after_open = TRUE
+		log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is opening: the page is sent again when the open finishes if it is still silent.", window = src, context = "tgui/ready_watch")
+		return
+	resend_page("stale ready from [reported_document] while [document_id] is silent")
+
+/// Sends the current page again as a new document (twice at most per silence; any ready ends the count).
+/datum/tgui_window/proc/resend_page(why)
+	if(ready_watch_rounds >= 2)
+		log_tgui_lifecycle(client(), "Not sending [id] again ([document_id]): [why]; already sent again [ready_watch_rounds] times.", window = src, context = "tgui/ready_watch")
+		return
+	ready_watch_rounds++
+	log_tgui_lifecycle(client(), "Sending the page of [id] again ([document_id]): [why]; round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
 	reinitialize()
 
 /// The last probe may answer after the page already reported ready; any other state means the open was superseded.
@@ -636,6 +664,8 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	var/reported_document = href_list?["document_id"]
 	if(document_id && reported_document && reported_document != document_id && type != "log")
 		log_tgui_lifecycle(client(), "Ignored [type] from stale document [reported_document]; current document is [document_id].", window = src)
+		if(type == "ready")
+			stale_ready(reported_document)
 		// A superseded page's failure is still a finding (it may be the one that never mounted): it is kept, and it changes nothing else.
 		if(type == "wm/error" && islist(payload))
 			log_tgui_client_error(client(), payload, src, reported_document)

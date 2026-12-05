@@ -20,7 +20,12 @@ import type {
 } from '../../../generated/_schemas';
 import { ColorField, slotOf } from '../colors';
 import { Switch } from '../controls';
-import { ColorizedImage, getImage } from '../helper_components';
+import {
+  ColorizedImage,
+  getImage,
+  type ImageLayer,
+  LayeredImage,
+} from '../helper_components';
 import type { EditorProps } from './index';
 import {
   categoryCounts,
@@ -101,14 +106,9 @@ export const BodyMarkingsEditor = ({
 
   return (
     <Section title={zoneLabel ? `Markings: ${zoneLabel}` : 'Markings'}>
-      <Label bold mb={0.2}>
-        On this character ({layers.length})
-      </Label>
-      {shown.length === 0 && (
+      {shown.length === 0 && layers.length > 0 && zones && (
         <Label italic mb={0.3}>
-          {layers.length && zones
-            ? `No markings on the ${zoneLabel?.toLowerCase() ?? 'region'}; ${layers.length} elsewhere.`
-            : 'No markings yet. Pick one from the list below.'}
+          {`No markings on the ${zoneLabel?.toLowerCase() ?? 'region'}; ${layers.length} elsewhere.`}
         </Label>
       )}
       <Box
@@ -135,6 +135,8 @@ export const BodyMarkingsEditor = ({
         layers={layers}
         incompatible={d.incompatible ?? []}
         species={d.species ?? undefined}
+        body={(d.body ?? []) as ImageLayer[]}
+        hair={(d.hair ?? null) as ImageLayer | null}
         zones={zones}
         onAdd={(key) => send(act, 'add', { marking: key })}
       />
@@ -341,6 +343,8 @@ export const MarkingPicker = ({
   layers,
   incompatible,
   species,
+  body,
+  hair,
   zones,
   onAdd,
 }: {
@@ -350,6 +354,9 @@ export const MarkingPicker = ({
   layers: Array<[string, MarkingState]>;
   incompatible: string[];
   species?: string;
+  /// The character's own body and hair, drawn under and over the try-on.
+  body?: ImageLayer[];
+  hair?: ImageLayer | null;
   zones?: string[];
   onAdd: (key: string) => void;
 }) => {
@@ -364,15 +371,13 @@ export const MarkingPicker = ({
     () =>
       Object.entries(styles)
         .filter(([, meta]) => meta.name !== DEVELOPER_NAME)
-        .map(
-          ([key, meta]): MarkingEntry & { meta: MarkingStyleMeta } => ({
-            key,
-            name: meta.name,
-            category: meta.category,
-            body_parts: meta.body_parts,
-            meta,
-          }),
-        ),
+        .map(([key, meta]): MarkingEntry & { meta: MarkingStyleMeta } => ({
+          key,
+          name: meta.name,
+          category: meta.category,
+          body_parts: meta.body_parts,
+          meta,
+        })),
     [styles],
   );
   const candidates = catalog.filter(({ key, body_parts }) => {
@@ -541,28 +546,26 @@ export const MarkingPicker = ({
             layers={layers}
             styles={styles}
             candidate={previewKey}
+            body={body ?? []}
+            hair={hair ?? null}
           />
-          <Label fontSize="0.85em" style={{ maxWidth: '10.7em' }}>
-            {previewKey
-              ? styles[previewKey].name
-              : 'Point at a marking to try it on'}
-          </Label>
+          {previewKey && (
+            <Label fontSize="0.85em" style={{ maxWidth: '10.7em' }}>
+              {styles[previewKey].name}
+            </Label>
+          )}
         </Box>
       </Box>
     </Box>
   );
 };
 
-/// The silhouette with the character's visible layers, plus the candidate on top (white).
-const MarkingPreview = ({
-  layers,
-  styles,
-  candidate,
-}: {
-  layers: Array<[string, MarkingState]>;
-  styles: Record<string, MarkingStyleMeta>;
-  candidate: string | null;
-}) => {
+/// The marking layers the character wears, then the candidate on top (white), as sprite layers.
+export const previewMarkingLayers = (
+  layers: Array<[string, MarkingState]>,
+  styles: Record<string, MarkingStyleMeta>,
+  candidate: string | null,
+): ImageLayer[] => {
   const visible = layers.filter(([, state]) =>
     zonesOf(state).some(([, z]) => !!z.on),
   );
@@ -573,48 +576,45 @@ const MarkingPreview = ({
       '#ffffff',
   ]);
   if (candidate) stack.push([candidate, '#ffffff']);
-  const layer = { position: 'absolute' as const, inset: 0 };
+  const out: ImageLayer[] = [];
+  for (const [key, color] of stack) {
+    const meta = styles[key];
+    if (!meta?.icon || !meta.icon_state) continue;
+    out.push({ icon: meta.icon, icon_state: meta.icon_state, color });
+  }
+  return out;
+};
+
+/// The player's own character (species body in its skin colour, the markings it wears, the hair) with the
+/// candidate marking on top.
+const MarkingPreview = ({
+  layers,
+  styles,
+  candidate,
+  body,
+  hair,
+}: {
+  layers: Array<[string, MarkingState]>;
+  styles: Record<string, MarkingStyleMeta>;
+  candidate: string | null;
+  body: ImageLayer[];
+  hair: ImageLayer | null;
+}) => {
+  const stack = [
+    ...body,
+    ...previewMarkingLayers(layers, styles, candidate),
+    ...(hair ? [hair] : []),
+  ];
   return (
     <Box
       style={{
-        position: 'relative',
         width: `${PREVIEW_SIZE / 12}em`,
         height: `${PREVIEW_SIZE / 12}em`,
         background: 'rgba(255,255,255,0.05)',
         borderRadius: '0.3em',
       }}
     >
-      <Box style={layer}>
-        <SilhouetteImage />
-      </Box>
-      {stack.map(([key, color]) => {
-        const meta = styles[key];
-        if (!meta?.icon || !meta.icon_state) return null;
-        return (
-          <Box key={key} style={layer}>
-            <ColorizedImage
-              iconRef={meta.icon}
-              iconState={meta.icon_state}
-              color={color}
-              size={PREVIEW_SIZE}
-            />
-          </Box>
-        );
-      })}
+      <LayeredImage layers={stack} size={PREVIEW_SIZE} />
     </Box>
-  );
-};
-
-const SilhouetteImage = () => {
-  const iconRef = getIconFromRefMap('icons/mob/human.dmi');
-  if (!iconRef) return null;
-  return (
-    <img
-      src={`${iconRef}?state=body_m_s&dir=2`}
-      alt=""
-      width={PREVIEW_SIZE}
-      height={PREVIEW_SIZE}
-      style={{ imageRendering: 'pixelated', width: '100%', height: '100%' }}
-    />
   );
 };
