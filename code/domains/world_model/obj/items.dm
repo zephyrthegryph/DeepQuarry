@@ -846,7 +846,7 @@ DECLARE_SHARED_CACHE(worn_addblend_icons, GLOBAL_PROC_REF(build_worn_addblend_ic
 	if(!motion_of(src).blocks_emissive)
 		return standing
 
-	var/mutable_appearance/blocker_overlay = mutable_appearance(standing.icon, standing.icon_state, plane = PLANE_EMISSIVE, appearance_flags = KEEP_APART)
+	var/mutable_appearance/blocker_overlay = mutable_appearance(standing.icon, standing.icon_state, EMISSIVE_MOB_LAYER, PLANE_EMISSIVE, 255, KEEP_APART)
 	blocker_overlay.color = GLOB.em_block_color
 	return look_composed_image(standing, list(blocker_overlay))
 

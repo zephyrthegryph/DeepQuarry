@@ -205,3 +205,65 @@
 		TEST_ASSERT_EQUAL(I.alpha, dq_glow_alpha(80), "at the marking's level")
 	TEST_ASSERT_EQUAL(length(glows), length(marking_states), "one overlay per marked limb")
 	test_driver_end()
+
+/// The saved character that showed the whole body lit: skin on Primary (a level of its own), a marking and the tail/wings on Secondary, eyes on Tertiary.
+/// Whatever the slot levels, only the parts linked to a glowing slot draw on the emissive plane.
+/datum/unit_test/dq_color_glow_slot_linked_marking_real_save
+
+/datum/unit_test/dq_color_glow_slot_linked_marking_real_save/Run()
+	test_driver_begin()
+	var/datum/preferences/dq_test_stub/P = dq_palette_test_prefs(list(
+		"species" = "Unathi", "digitigrade" = 1, "skin_color" = "primary", "hair_color" = "primary", "eyes_color" = "tertiary",
+		"palette_linked" = TRUE, "palette_primary" = "#f29f04", "palette_secondary" = "#c66ba0", "palette_tertiary" = "#e23272",
+		"body_markings" = list("Full Wide Chest Fur (Vulp)" = list("torso" = list("on" = 1, "color" = "secondary"), "groin" = list("on" = 1, "color" = "secondary"), "color" = "secondary")),
+		"color_glow" = list("eyes_color" = 100, "slot:secondary" = 100, "slot:tertiary" = 100),
+	))
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	P.copy_to(H)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(H.looks.skin_glow, 0, "the skin on Primary does not glow")
+	var/list/layers = H.look_layers()
+	var/marking_overlays = 0
+	for(var/layer in 1 to length(layers))
+		for(var/image/I in dq_cg_emissive(layers[layer]))
+			if(findtext("[I.icon_state]", "vulp_fullchestplus"))
+				marking_overlays++
+				TEST_ASSERT_EQUAL(I.alpha, 255, "the marking glows at Secondary's level")
+				continue
+			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == EYES_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
+	TEST_ASSERT_EQUAL(marking_overlays, 2, "the torso and groin zones of the marking glow, and nothing else of the body")
+	fdel(P.path)
+	test_driver_end()
+
+/// The emissive plane flattens every plane, and a FLOAT_LAYER overlay takes its parent's layer, so a floor object's blocker (a catwalk: DECAL_LAYER, plane under the mobs)
+/// used to outrank a mob's own emissive and punch its mesh out of the mob's glow. A mob's blocker and glows draw above every floor-level layer.
+/datum/unit_test/dq_emissive_mob_sorts_over_floor_blockers
+
+/datum/unit_test/dq_emissive_mob_sorts_over_floor_blockers/Run()
+	var/turf/T = test_floor()
+	var/obj/structure/catwalk/walk = allocate(/obj/structure/catwalk, T)
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	H.looks.set_skin_glow(50)
+	H.looks.set_eyes_glow(100)
+	refresh_flush()
+	var/walk_layer = walk.layer
+	var/mob_overlays = 0
+	var/list/own = list()
+	if(H.em_block)
+		TEST_ASSERT(H.em_block.layer > walk_layer, "the mob's blocker (layer [H.em_block.layer]) sorts over the catwalk's blocker (layer [walk_layer])")
+		mob_overlays++
+	var/list/layers = H.look_layers()
+	for(var/layer in 1 to length(layers))
+		var/entry = layers[layer]
+		own += islist(entry) ? entry : list(entry)
+	for(var/image/I in own)
+		if(I.plane != PLANE_EMISSIVE)
+			continue
+		mob_overlays++
+		TEST_ASSERT(I.layer > walk_layer, "the mob's emissive overlay [I.icon_state] (layer [I.layer]) sorts over the catwalk's blocker (layer [walk_layer])")
+	TEST_ASSERT(mob_overlays >= 2, "the mob has emissive overlays to compare: [mob_overlays]")
+	// Every object standing on a plane under the mobs is below a mob's emissive (effects aside).
+	for(var/path in typesof(/obj) - typesof(/obj/effect)) // map markers and effects are invisible, with layer 99 and no blocker
+		var/obj/O = path
+		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_LAYER)
+			TEST_FAIL("[path] (plane [initial(O.plane)], layer [initial(O.layer)]) would sort over a mob's emissive overlays")
