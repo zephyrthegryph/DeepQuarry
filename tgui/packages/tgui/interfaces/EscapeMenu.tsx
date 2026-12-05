@@ -4,7 +4,7 @@
 // like any window: a focused tgui window keeps the key (hotkeys.ts), so the game's Escape macro never sees it.
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
-import { Button, Stack } from 'tgui-core/components';
+import { Button, Icon, Stack } from 'tgui-core/components';
 import type { EscapeMenuActions, EscapeMenuData } from './generated/EscapeMenu';
 
 type MenuSection = EscapeMenuData['sections'][number];
@@ -16,41 +16,80 @@ type ContentProps = {
   onDisconnect: () => void;
 };
 
+/**
+ * One menu button: the icon in a slot of fixed width and the label after it, the pair centred in the button and both on the one
+ * line, so every row's icon sits at the same offset whatever its glyph's own width and the labels do not wander.
+ */
+export function MenuButton(props: {
+  icon: string;
+  label: string;
+  color?: string;
+  fontSize?: string;
+  onClick: () => void;
+}) {
+  const { icon, label, color, fontSize, onClick } = props;
+  return (
+    <Button
+      fluid
+      color={color}
+      fontSize={fontSize}
+      textAlign="center"
+      onClick={onClick}
+    >
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          lineHeight: 1.6,
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-block',
+            width: '1.5em',
+            textAlign: 'center',
+          }}
+        >
+          <Icon name={icon} />
+        </span>
+        <span style={{ marginLeft: '0.4em' }}>{label}</span>
+      </span>
+    </Button>
+  );
+}
+
 /** The menu's body: Resume, the server's buttons in their section order as one plain list, then Disconnect. */
 export function EscapeMenuContent(props: ContentProps) {
   const { sections, onOpen, onResume, onDisconnect } = props;
   return (
     <Stack vertical>
       <Stack.Item>
-        <Button
-          fluid
+        <MenuButton
           icon="play"
+          label="Resume"
           fontSize="1.2em"
-          textAlign="center"
           onClick={onResume}
-        >
-          Resume
-        </Button>
+        />
       </Stack.Item>
       {sections.flatMap((section) =>
         section.buttons.map((button) => (
           <Stack.Item key={button.id}>
-            <Button fluid icon={button.icon} onClick={() => onOpen(button.id)}>
-              {button.label}
-            </Button>
+            <MenuButton
+              icon={button.icon}
+              label={button.label}
+              onClick={() => onOpen(button.id)}
+            />
           </Stack.Item>
         )),
       )}
       <Stack.Item mt={1}>
-        <Button
-          fluid
-          color="bad"
+        <MenuButton
           icon="power-off"
-          textAlign="center"
+          label="Disconnect"
+          color="bad"
           onClick={onDisconnect}
-        >
-          Disconnect
-        </Button>
+        />
       </Stack.Item>
     </Stack>
   );
@@ -61,7 +100,7 @@ export const EscapeMenu = () => {
 
   // Escape closes the menu like any window (layouts/Window.tsx EscapeCloses); it opens centred over the map, where the player is looking.
   return (
-    <Window title="Menu" width={300} height={330} centerOverMap>
+    <Window hideStatus title="Menu" width={300} height={330} centerOverMap>
       <Window.Content scrollable>
         <EscapeMenuContent
           sections={data.sections ?? []}

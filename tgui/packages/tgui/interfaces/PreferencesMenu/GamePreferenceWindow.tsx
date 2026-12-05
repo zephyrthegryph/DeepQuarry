@@ -40,6 +40,7 @@ export const GamePreferenceWindow = (props: {
 
   return (
     <Window
+      hideStatus
       title="Game Preferences"
       width={560}
       height={520}

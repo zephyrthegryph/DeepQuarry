@@ -86,7 +86,6 @@
 
 /// The windows the Game options window opens with a button (the ui op "open_tool").
 #define PREF_TOOL_VOLUME "volume"
-#define PREF_TOOL_KEYBINDS "keybinds"
 
 /// These will show in the list to the right of the character preview.
 #define PREFERENCE_CATEGORY_SECONDARY_FEATURES "secondary_features"

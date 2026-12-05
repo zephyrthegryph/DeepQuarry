@@ -109,6 +109,8 @@ type Props = Partial<{
   fitted: boolean;
   /** The page draws the window's frame (the chat): the title bar has no status icon, border or glow of its own. */
   framed: boolean;
+  /** An out-of-world window (menu, settings, character setup): never gated by distance or state, so the title bar shows no status eye. */
+  hideStatus: boolean;
   /** Grow the window until all of its content shows (see fitWindow.ts). */
   fitContent: boolean;
   /**
@@ -273,6 +275,7 @@ function NativeWindow(props: Props) {
     height: requestedHeight,
     fitted,
     framed,
+    hideStatus,
     fitContent,
     autoFit = true,
     fitKey,
@@ -620,6 +623,7 @@ function NativeWindow(props: Props) {
           status={config.status}
           fancy={fancy}
           framed={framed}
+          hideStatus={hideStatus}
           onDragStart={dragStartHandler}
           onClose={suspendStart}
           canClose={canClose}

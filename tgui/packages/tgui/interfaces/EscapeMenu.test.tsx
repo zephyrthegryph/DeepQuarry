@@ -67,4 +67,19 @@ describe('EscapeMenu', () => {
       'OOC Escape',
     ]);
   });
+
+  it('every button lays out the same: an icon in a fixed-width slot, then the label, centred as one group', () => {
+    const { container } = renderMenu();
+    const buttons = container.querySelectorAll('.Button');
+    expect(buttons.length).toBe(
+      fixture.sections.reduce((n, s) => n + s.buttons.length, 0) + 2,
+    );
+    for (const button of buttons) {
+      const group = button.querySelector('span') as HTMLElement;
+      expect(group.style.justifyContent).toBe('center');
+      const slot = group.children[0] as HTMLElement;
+      expect(slot.style.width).toBe('1.5em');
+      expect(slot.children.length).toBe(1);
+    }
+  });
 });

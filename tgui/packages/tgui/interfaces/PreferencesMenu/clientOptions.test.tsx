@@ -18,12 +18,12 @@ describe('clientOptionEntries', () => {
     return null;
   };
 
-  it('puts the viewport settings on Interface, the keybinding editor under Controls and the mixer on Sound', () => {
+  it('puts the viewport settings on Interface and the mixer on Sound; keybindings are not here', () => {
     expect(where('Icon size')).toBe('Interface/Viewport');
     expect(where('Scaling')).toBe('Interface/Viewport');
     expect(where('Text mode')).toBe('Interface/Viewport');
     expect(where('Fit viewport')).toBe('Interface/Viewport');
-    expect(where('Keybindings')).toBe('Interface/Controls');
+    expect(where('Keybindings')).toBeNull();
     expect(where('Volume mixer')).toBe('Sound/Volume');
   });
 
