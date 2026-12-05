@@ -14,6 +14,11 @@ type TitleBarProps = Partial<{
   canClose: BooleanLike;
   /** The page draws the window's frame: no status icon, no border or glow of the bar's own. */
   framed: boolean;
+  /**
+   * No status icon. The eye shows whether the window's UI state lets the player use it (green interactive, yellow update only, red eye-slash
+   * disabled: the distance and consciousness checks of an in-world machine). A window that is never gated that way has nothing to show.
+   */
+  hideStatus: boolean;
   onClose: (e) => void;
   onDragStart: (e) => void;
 }> &
@@ -37,6 +42,7 @@ export function TitleBar(props: TitleBarProps) {
     status,
     canClose,
     framed,
+    hideStatus,
     fancy,
     onDragStart,
     onClose,
@@ -53,13 +59,18 @@ export function TitleBar(props: TitleBarProps) {
 
   return (
     <div
-      className={classes(['TitleBar', framed && 'TitleBar--framed', className])}
+      className={classes([
+        'TitleBar',
+        framed && 'TitleBar--framed',
+        hideStatus && 'TitleBar--noStatus',
+        className,
+      ])}
     >
       <div
         className="TitleBar__dragZone"
         onMouseDown={(e) => fancy && onDragStart?.(e)}
       />
-      {framed ? null : status === undefined ? (
+      {framed || hideStatus ? null : status === undefined ? (
         <Icon className="TitleBar__statusIcon" name="tools" opacity={0.5} />
       ) : (
         <Icon

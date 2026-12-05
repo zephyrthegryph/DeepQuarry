@@ -410,8 +410,7 @@ CAPABILITIES(/datum/ticket)
 				var/chat_msg = span_admin_pm_notice(span_adminhelp("Ticket [TicketHref("#[id]", ref_src)] (Admin)") + span_bold(": [LinkedReplyName(ref_src)] [FullMonty(ref_src, check_rights_for(X, (R_ADMIN|R_SERVER|R_MOD)))]:") + msg)
 				if(!check_rights_for(X, R_HOLDER))
 					continue
-				if(X.prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-					X << 'sound/effects/adminhelp.ogg'
+				X << 'sound/effects/adminhelp.ogg'
 				window_flash(X)
 				to_chat(X, chat_msg)
 
@@ -505,8 +504,7 @@ CAPABILITIES(/datum/ticket)
 		return
 
 	if(initiator())
-		if(initiator().prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-			initiator() << 'sound/effects/adminhelp.ogg'
+		initiator() << 'sound/effects/adminhelp.ogg'
 
 		to_chat(initiator(), span_filter_pm("[span_red(span_huge(span_bold("- AdminHelp Rejected! -")))]<br>\
 							[span_red(span_bold("Your admin help was rejected."))]<br>\

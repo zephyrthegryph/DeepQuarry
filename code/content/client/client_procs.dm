@@ -468,8 +468,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 			for(var/client/X in GLOB.admins)
 				if(!check_rights_for(X, R_HOLDER))
 					continue
-				if(X.prefs?.read_preference(/datum/preference/toggle/holder/play_adminhelp_ping))
-					X << 'sound/voice/bcriminal.ogg' // back to beepsky
+				X << 'sound/voice/bcriminal.ogg' // back to beepsky
 				window_flash(X)
 		// end.
 	if(isnewplayer(mob))

@@ -30,6 +30,11 @@
     }
   }
 
+  // An out-of-world window has no status icon; the title takes its place.
+  &--noStatus .TitleBar__title {
+    padding-left: base.rem(12px);
+  }
+
   &__dragZone {
     position: absolute;
     inset: 0;

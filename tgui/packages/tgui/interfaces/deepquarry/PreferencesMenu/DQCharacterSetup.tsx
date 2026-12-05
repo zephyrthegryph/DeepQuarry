@@ -369,6 +369,7 @@ export const DQCharacterSetup = () => {
 
   return (
     <Window
+      hideStatus
       width={1500}
       height={900}
       buttons={

@@ -1,5 +1,5 @@
 // The game settings that are not saved preferences but the client's own display state or tools, shown in the Game options window
-// beside the preferences: the viewport (icon size, scaling, text mode, fit viewport) and the two tools (keybindings, the volume mixer).
+// beside the preferences: the viewport (icon size, scaling, text mode, fit viewport) and the volume mixer tool (keybindings have their own Hotkeys window).
 // The escape menu used to hold them; it is now navigation only. The viewport controls run the same client commands as the side
 // panel's Menu page (tgui-panel/statpanel/menu.ts), which is where their options come from.
 import { type ReactNode, useEffect, useState } from 'react';
@@ -15,7 +15,7 @@ import {
 import type { OptionEntry } from './gameOptionsLayout';
 
 /** The tools the Game options window opens (the server's PREF_TOOL_* values). */
-export type OptionTool = 'volume' | 'keybinds';
+export type OptionTool = 'volume';
 
 /** winget answers by property, or by element.property on some client builds. */
 function prop(props: Record<string, any> | undefined, name: string) {
@@ -135,16 +135,6 @@ export function clientOptionEntries(
       <Row key="fit-viewport" name="Fit viewport">
         <Button icon="expand" onClick={() => run('fit-viewport')}>
           Fit the map to the window
-        </Button>
-      </Row>,
-    ),
-    entry(
-      'Keybindings',
-      'Interface',
-      'Controls',
-      <Row key="keybinds" name="Keybindings">
-        <Button icon="keyboard" onClick={() => openTool('keybinds')}>
-          Open the keybinding editor
         </Button>
       </Row>,
     ),
