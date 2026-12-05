@@ -424,3 +424,37 @@
 		qdel(H)
 	T.set_outdoors(old_outdoors_t)
 	N.set_outdoors(old_outdoors_n)
+
+/// A gradient underlay with an empty icon_state takes its holder's: on a turf whose own icon_state is a state of the lighting icon (every dark floor is "dark") the tile drew that
+/// state, a flat tile of its north-east corner's colour with a hard edge against its neighbours, instead of the corner gradient. The gradient state is a name, so no turf can swap it.
+/datum/unit_test/lighting_smoothing_gradient_state_is_named
+
+/datum/unit_test/lighting_smoothing_gradient_state_is_named/Run()
+	smoothing_keep_screens(src)
+	TEST_ASSERT(length(LIGHTING_SMOOTH_GRADIENT_STATE), "the gradient state has a name (an empty one is the holder's icon_state)")
+	TEST_ASSERT(LIGHTING_SMOOTH_GRADIENT_STATE in icon_states(LIGHTING_ICON), "the lighting icon has the gradient state")
+	// No turf type is drawn from a state the gradient underlay could be swapped for by naming it.
+	for(var/turf_type in subtypesof(/turf))
+		var/turf/proto = turf_type
+		TEST_ASSERT(initial(proto.icon_state) != LIGHTING_SMOOTH_GRADIENT_STATE, "[turf_type] has the icon_state of the gradient state")
+	// A lit floor whose icon_state is each state of the lighting icon still carries the gradient underlay, by name.
+	var/turf/T = run_loc_floor_bottom_left
+	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
+	TEST_ASSERT_NOTNULL(L, "a light to light the floor")
+	var/turf/N = locate(T.x + 1, T.y, T.z)
+	var/states_checked = 0
+	for(var/state in icon_states(LIGHTING_ICON))
+		set_var(N, nameof(N.icon_state), state)
+		lighting_smooth_dirty_turf(N)
+		smoothing_drain()
+		var/mutable_appearance/MA = GLOB.lighting_smooth_underlays[N]
+		if(!MA)
+			continue
+		states_checked++
+		TEST_ASSERT_EQUAL(MA.icon_state, LIGHTING_SMOOTH_GRADIENT_STATE, "the gradient underlay on a floor of icon_state \"[state]\" is the gradient state by name")
+		var/found = FALSE
+		for(var/mutable_appearance/U as anything in N.lighting_underlays())
+			if(U.icon_state == LIGHTING_SMOOTH_GRADIENT_STATE)
+				found = TRUE
+		TEST_ASSERT(found, "the floor of icon_state \"[state]\" shows the gradient state among its underlays")
+	TEST_ASSERT(states_checked > 3, "the lit floor was checked against the lighting icon's own state names ([states_checked])")
