@@ -177,6 +177,8 @@
 		return FALSE
 
 	var/palette_new_character = !length(save_data)
+	// The read loop below writes a default for a missing body_stores; whether the slot had one is asked before it.
+	var/needs_body_stores = !palette_new_character && isnull(save_data["body_stores"])
 	migrate_retired_character_keys(save_data)
 	// Read everything into cache (pre-migrations, as migrations should have access to deserialized data)
 	// Uses priority order as some values may rely on others for creating default values
@@ -191,6 +193,8 @@
 	migrate_limb_colors()
 	link_skin_and_eyes()
 	migrate_robotic_parts()
+	if(needs_body_stores)
+		migrate_body_stores()
 
 	// Bay player_setup.load_character chain deleted; pre-cache loop above already
 	// loaded every PREFERENCE_CHARACTER pref from save_data via read_preference().

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "A character keeps a separate saved look for each body (organic, robot, pAI): switching to a robot or pAI and back restores the organic body's species settings, markings, colours and hair exactly."

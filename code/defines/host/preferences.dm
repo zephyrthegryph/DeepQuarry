@@ -109,6 +109,11 @@
 /// Force list layout, even if default is a grid.
 #define TGUI_LAYOUT_LIST "list"
 
+/// The kinds of body a character can be set up as. A character keeps one saved look per kind (hair, markings, colours, species, size...), so switching kind and back loses nothing.
+#define BODY_KIND_ORGANIC "organic"
+#define BODY_KIND_ROBOT "robot"
+#define BODY_KIND_PAI "pai"
+
 #define WRITE_PREF_NORMAL 1
 #define WRITE_PREF_INSTANT 2
 #define WRITE_PREF_MANUAL 3
