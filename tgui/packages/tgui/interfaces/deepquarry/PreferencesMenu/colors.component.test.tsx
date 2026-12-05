@@ -145,7 +145,7 @@ describe('ColorField glow slider', () => {
     expect(screen.getByText('Glow')).toBeTruthy();
   });
 
-  it('says in the swatch tooltip how much the colour glows', () => {
+  it('puts no glow text on the swatch, only the halo', () => {
     render(
       <ColorToolsContext.Provider
         value={{ slots, links: {}, glow: { eyes_color: 40 } }}
@@ -153,8 +153,11 @@ describe('ColorField glow slider', () => {
         <ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />
       </ColorToolsContext.Provider>,
     );
-    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
-      'glow 40%',
+    const swatch = document.querySelector('.dq-swatch')!;
+    expect(swatch.getAttribute('title') ?? '').not.toMatch(/glow/i);
+    expect(swatch.textContent ?? '').not.toMatch(/glow|%/i);
+    expect(swatch.querySelector('span')!.getAttribute('style')).toContain(
+      'box-shadow',
     );
   });
 });
@@ -175,7 +178,7 @@ describe('ColorField glow of a palette slot', () => {
     expect(document.querySelector('.dq-glow-slider')).not.toBeNull();
   });
 
-  it('a field linked to a slot shows the slot level and has no slider of its own', () => {
+  it('a field linked to a slot has no slider and no glow text', () => {
     render(
       <ColorToolsContext.Provider
         value={{
@@ -193,12 +196,10 @@ describe('ColorField glow of a palette slot', () => {
         />
       </ColorToolsContext.Provider>,
     );
-    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
-      'glow 70%',
-    );
+    expect(document.querySelector('.dq-swatch')!.getAttribute('title') ?? '').not.toMatch(/glow/i);
     open();
     expect(document.querySelector('.dq-glow-slider')).toBeNull();
-    expect(screen.getByText(/Glow 70% \(from secondary\)/)).toBeTruthy();
+    expect(screen.queryByText(/Glow \d+%/)).toBeNull();
   });
 
   it('an unlinked field goes back to its own level', () => {
@@ -218,8 +219,7 @@ describe('ColorField glow of a palette slot', () => {
         />
       </ColorToolsContext.Provider>,
     );
-    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
-      'glow 10%',
-    );
+    open();
+    expect(document.querySelector('.dq-glow-slider')).not.toBeNull();
   });
 });

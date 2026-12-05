@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Colour swatches no longer carry glow percentage text; the Glow slider and the halo stay"

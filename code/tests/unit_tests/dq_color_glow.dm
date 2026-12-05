@@ -167,3 +167,41 @@
 	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/color_glow)["hair_color"], 20, "an unlinked field glows at its own level")
 	test_driver_end()
 	fdel(P.path)
+
+/// A character whose skin does not glow but one marking does: the emissive plane holds only that marking's sprite, never a limb's own sprite, so the rest of the
+/// character stays in the dark. (A limb sprite on the emissive plane lights the whole limb, and a marking that is a copy of the limb does the same.)
+/datum/unit_test/dq_color_glow_marking_only_lights_the_marking
+
+/datum/unit_test/dq_color_glow_marking_only_lights_the_marking/Run()
+	test_driver_begin()
+	var/mob/living/carbon/human/H = dq_hd_body(list(), "marking glow")
+	var/datum/sprite_accessory/marking/style = GLOB.body_marking_styles_list["Tattoo (Campbell, Arms/Legs)"]
+	TEST_ASSERT(style && length(style.body_parts), "a marking style to wear exists")
+	TEST_ASSERT(H.add_marking(style, "#ff0000"), "the marking is worn")
+	var/list/marked = list()
+	for(var/part in style.body_parts)
+		var/obj/item/organ/external/O = H.organs_by_name[part]
+		if(!O || !O.markings[style.name])
+			continue
+		var/list/entry = O.markings[style.name].Copy()
+		entry["glow"] = 80
+		O.set_markings_at(style.name, entry)
+		marked += O
+	TEST_ASSERT(length(marked), "a limb wears the marking")
+	TEST_ASSERT_EQUAL(H.looks.skin_glow, 0, "the skin does not glow")
+	refresh_flush()
+	var/list/glows = dq_cg_emissive(H.look_layers()[ACCESSORY_BLOCKER_LAYER])
+	TEST_ASSERT(length(glows), "the glowing marking draws on the emissive plane")
+	var/list/marking_states = list()
+	for(var/obj/item/organ/external/O as anything in marked)
+		marking_states += "[style.icon_state]-[O.organ_tag]"
+	var/list/limb_states = list()
+	for(var/obj/item/organ/external/O in H.organs)
+		limb_states += O.icon_name
+	for(var/image/I in glows)
+		log_test("marking glow: emissive overlay [I.icon] [I.icon_state] alpha [I.alpha]")
+		TEST_ASSERT(I.icon_state in marking_states, "the emissive plane holds only the marking, not [I.icon_state] of [I.icon]")
+		TEST_ASSERT(!(I.icon_state in limb_states), "no bare limb sprite ([I.icon_state]) is on the emissive plane")
+		TEST_ASSERT_EQUAL(I.alpha, dq_glow_alpha(80), "at the marking's level")
+	TEST_ASSERT_EQUAL(length(glows), length(marking_states), "one overlay per marked limb")
+	test_driver_end()
