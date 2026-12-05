@@ -364,13 +364,6 @@ export const ColorField = ({
               }}
             />
           )}
-          {glowKey && linked && (
-            <Box mt={0.4} className="dq-glow-linked">
-              <Label fontSize="0.85em">
-                Glow {glowNow}% (from {linked})
-              </Label>
-            </Box>
-          )}
           {glowKey && !linked && (
             <Box
               mt={0.4}
@@ -406,10 +399,7 @@ export const ColorField = ({
         className="dq-swatch"
         onClick={() => setOpenState(!open)}
         data-link={pickedSlot ?? 'custom'}
-        title={
-          (label ? `${label}: ${hex}` : hex) +
-          (glowNow ? ` (glow ${glowNow}%)` : '')
-        }
+        title={label ? `${label}: ${hex}` : hex}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
