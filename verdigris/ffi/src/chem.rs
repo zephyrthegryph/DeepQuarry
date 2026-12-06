@@ -6,7 +6,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::held::{HeldList, HeldRead};
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail};
 use vg_chem::metabolism::{self, Uptake};
 use vg_chem::reaction::{self, Reactant, Step};
@@ -17,15 +17,15 @@ use crate::arg::num;
 /// `reactants` is a flat list `have, ratio, ...`. The caller still takes `min(limit, progress)`.
 #[auxmacros::bind("/proc/chem_reaction_progress")]
 fn chem_reaction_progress(
-    limit: ByondValue,
-    rate: ByondValue,
-    multiplier: ByondValue,
-    yield_: ByondValue,
-    result_amount: ByondValue,
-    product_have: ByondValue,
-    min_reaction: ByondValue,
-    reactants: ByondValue,
-) -> Result<ByondValue> {
+    limit: HostValue,
+    rate: HostValue,
+    multiplier: HostValue,
+    yield_: HostValue,
+    result_amount: HostValue,
+    product_have: HostValue,
+    min_reaction: HostValue,
+    reactants: HostValue,
+) -> Result<HostValue> {
     let flat = if reactants.is_list() {
         reactants.held_list()?
     } else {
@@ -74,7 +74,7 @@ pub const CHEM_CYCLE_OUT: usize = 5;
 /// `volume, rate, dose, max_dose, overdose_at, overdose, overdose_mod`. Returns a flat list, 5 per reagent in the same order:
 /// `removed, dose, max_dose, overdosing (0/1), overdose_injury`.
 #[auxmacros::bind("/proc/chem_metabolism_cycle")]
-fn chem_metabolism_cycle(args: ByondValue) -> Result<ByondValue> {
+fn chem_metabolism_cycle(args: HostValue) -> Result<HostValue> {
     let flat = args.held_list()?;
     if flat.len() % IN != 0 {
         bail!("args must hold {IN} values per reagent");
@@ -93,11 +93,11 @@ fn chem_metabolism_cycle(args: ByondValue) -> Result<ByondValue> {
     }
     let mut out = Vec::with_capacity(uptakes.len() * CHEM_CYCLE_OUT);
     for t in metabolism::cycle(&uptakes) {
-        out.push(ByondValue::from(t.removed));
-        out.push(ByondValue::from(t.dose));
-        out.push(ByondValue::from(t.max_dose));
-        out.push(ByondValue::from(if t.overdosing { 1.0f32 } else { 0.0 }));
-        out.push(ByondValue::from(t.overdose_injury));
+        out.push(HostValue::from(t.removed));
+        out.push(HostValue::from(t.dose));
+        out.push(HostValue::from(t.max_dose));
+        out.push(HostValue::from(if t.overdosing { 1.0f32 } else { 0.0 }));
+        out.push(HostValue::from(t.overdose_injury));
     }
     Ok(crate::held::hand_list(&out)?)
 }
@@ -105,11 +105,11 @@ fn chem_metabolism_cycle(args: ByondValue) -> Result<ByondValue> {
 /// The base overdose injury of one uptake (`vg_chem::metabolism::overdose_injury`), for an overdose() called outside a holder's cycle.
 #[auxmacros::bind("/proc/chem_overdose_injury")]
 fn chem_overdose_injury(
-    removed: ByondValue,
-    overdose_mod: ByondValue,
-    volume: ByondValue,
-    overdose: ByondValue,
-) -> Result<ByondValue> {
+    removed: HostValue,
+    overdose_mod: HostValue,
+    volume: HostValue,
+    overdose: HostValue,
+) -> Result<HostValue> {
     let od = num(&overdose)?;
     if od <= 0.0 {
         return Ok(0.0f32.into());

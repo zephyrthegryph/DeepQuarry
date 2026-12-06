@@ -1,0 +1,120 @@
+//! A tiny cooperative scheduler: fibers ordered by (wake time, arrival order).
+//!
+//! The interpreter never blocks. `sleep` and `spawn` come back from
+//! [`Vm::run`] as data; this is the smallest clock that honours them, enough
+//! for tests and for a host that has no scheduler of its own. Time is in the
+//! units `sleep()` is given in (ticks).
+
+use std::collections::BTreeMap;
+
+use rustydream_image::ProcId;
+
+use crate::host::Host;
+use crate::value::Value;
+use crate::vm::{Fiber, Outcome, Vm, VmError};
+
+/// Instructions one fiber may run before it is forced to yield (a runaway loop guard).
+pub const DEFAULT_SLICE: u64 = 50_000_000;
+
+#[derive(Default)]
+pub struct Scheduler {
+    now: f32,
+    seq: u64,
+    queue: BTreeMap<(u32, u64), (Fiber, bool)>,
+    /// Instruction budget per slice.
+    pub slice: Option<u64>,
+}
+
+impl Scheduler {
+    pub fn new() -> Scheduler {
+        Scheduler::default()
+    }
+
+    pub fn now(&self) -> f32 {
+        self.now
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    fn insert(&mut self, at: f32, fiber: Fiber, main: bool) {
+        let at = if at.is_nan() || at < self.now { self.now } else { at };
+        self.seq += 1;
+        self.queue.insert((at.to_bits(), self.seq), (fiber, main));
+    }
+
+    /// Queue a fiber to run `delay` from now.
+    pub fn spawn(&mut self, fiber: Fiber, delay: f32) {
+        let at = self.now + delay.max(0.0);
+        self.insert(at, fiber, false);
+    }
+
+    /// Run the next ready fiber for one slice. `Ok(Some(v))` when the main fiber finished.
+    fn step<H: Host>(&mut self, vm: &mut Vm, host: &mut H) -> Result<Option<Option<Value>>, VmError> {
+        let Some((&key, _)) = self.queue.iter().next() else { return Ok(None) };
+        let (mut fiber, main) = self.queue.remove(&key).unwrap();
+        let t = f32::from_bits(key.0);
+        if t > self.now {
+            self.now = t;
+        }
+        host.set_clock(self.now);
+        let out = vm.run(host, &mut fiber, self.slice.unwrap_or(DEFAULT_SLICE));
+        let spawned = fiber.take_spawned();
+        for (d, child) in spawned {
+            self.spawn(child, d);
+        }
+        match out? {
+            Outcome::Done(v) => Ok(Some(if main { Some(v) } else { None })),
+            Outcome::Sleep(d) => {
+                let at = self.now + d.max(0.0);
+                self.insert(at, fiber, main);
+                Ok(Some(None))
+            }
+            Outcome::Yield => {
+                self.insert(self.now, fiber, main);
+                Ok(Some(None))
+            }
+        }
+    }
+
+    /// Run until the queue is empty.
+    pub fn drain<H: Host>(&mut self, vm: &mut Vm, host: &mut H) -> Result<(), VmError> {
+        while self.step(vm, host)?.is_some() {}
+        Ok(())
+    }
+
+    /// Call `proc` and run until it returns; other fibers run as the clock allows.
+    pub fn call<H: Host>(&mut self, vm: &mut Vm, host: &mut H, proc: ProcId, src: Value, args: Vec<Value>) -> Result<Value, VmError> {
+        let fiber = vm.spawn_call(proc, src, Value::Null, args);
+        self.insert(self.now, fiber, true);
+        loop {
+            match self.step(vm, host)? {
+                Some(Some(v)) => return Ok(v),
+                Some(None) => {}
+                None => return Ok(Value::Null),
+            }
+        }
+    }
+}
+
+impl Vm {
+    /// Run `proc` to completion, treating `sleep` as an immediate resume.
+    pub fn call_sync<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, args: Vec<Value>) -> Result<Value, VmError> {
+        let mut fiber = self.spawn_call(proc, src, Value::Null, args);
+        loop {
+            match self.run(host, &mut fiber, DEFAULT_SLICE)? {
+                Outcome::Done(v) => return Ok(v),
+                Outcome::Sleep(_) | Outcome::Yield => {}
+            }
+        }
+    }
+
+    /// Run the image's global initializer (every global and static initial value).
+    pub fn run_global_init<H: Host>(&mut self, host: &mut H) -> Result<(), VmError> {
+        if let Some(p) = self.image.world.global_init {
+            self.call_sync(host, p, Value::Null, Vec::new())?;
+        }
+        Ok(())
+    }
+}

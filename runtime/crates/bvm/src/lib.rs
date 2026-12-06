@@ -1,1 +1,30 @@
+//! A reference interpreter for BYOND's compiled instructions.
+//!
+//! [`ops`] is the semantics table (one row per opcode); [`Vm`] executes a
+//! `rustydream_image::ProgramImage` against a [`Host`] that owns objects and
+//! the world. See `runtime/docs/byond_ops.md`.
+
+pub mod conformance;
 pub mod ops;
+
+mod arith;
+mod calls;
+mod codec;
+mod coverage;
+mod host;
+mod ids;
+mod list;
+mod sched;
+mod simple;
+pub mod text;
+mod value;
+mod vars;
+mod vm;
+
+pub use coverage::{route, Route, CORE};
+pub use host::{Host, HostResult, Name};
+pub use ids::{ListId, ObjId};
+pub use list::{DmList, ListStore};
+pub use sched::{Scheduler, DEFAULT_SLICE};
+pub use value::{format_number, format_sig, Text, Value};
+pub use vm::{Counters, Fiber, Outcome, Vm, VmError};

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The own runtime runs rust-g 6.1.0 in process and gives verdigris binds turf references, global variables and DM proc calls through one world trait; the hand-written auxmos stand-ins are gone"

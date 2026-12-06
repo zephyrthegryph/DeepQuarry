@@ -8,6 +8,32 @@ its `load_ext` handle. Regenerate with `tools/build/build.sh verdigris-bindings`
 the build and CI fail when the file is stale, and `check_grep.sh` rejects
 `call_ext` anywhere else.
 
+## One native code base, two hosts
+
+The binds run under two hosts: BYOND (the DLL, i686) and the own server runtime (`runtime/`, in process, x86_64, no BYOND).
+They are the same code. Every bind is written against `vg_host::HostValue` (`host/`, crate `vg-host`), and one cargo
+feature picks what that is:
+
+| | `byond` (the DLL) | `inproc` (the runtime) |
+|---|---|---|
+| `HostValue` | `byondapi::value::ByondValue` itself (a re-export) | an 8-byte `Copy` handle: number, string id, typed ref or list ref |
+| `HostError` | `byondapi::Error` | a small enum |
+| a bind | `#[byondapi::bind]` export `<fn>_ffi` | a plain function plus a `vg_host::NativeBind { symbol, proc_path, min_args, max_args, call }` row (`inventory`), walked with `vg_host::binds()` |
+| cost | none added: every operation is the byondapi call | a handle copy; reads and calls go through the installed `Host` |
+
+The operations the binds need are the whole contract. Numbers, null, type tests, ids and truthiness are computed from the
+handle; the rest is the `vg_host::Host` trait, 14 methods: `str_new`, `str_get`, `list_new`, `list_len`, `list_read`,
+`list_write`, `list_set`, `list_values`, `var_read`, `var_write`, `call`, `call_global`, `release`, `runtime_error`.
+The runtime implements `Host` over its own value type and installs it around each native call with `vg_host::with_host`;
+a bind on a thread with no host fails with `HostError::NoHost` rather than guessing. Names (`byond_string!("_air")`) are
+interned ids the host gets back as text. Callbacks into DM (`auxcallback`) are the same operations (`call_global`), queued
+and drained by `process_atmos_callbacks`.
+
+`vg-ffi` and `auxcallback` have features `byond` (default) and `inproc`; `auxmacros/inproc` makes `#[auxmacros::bind]`
+emit the table row instead of the byondapi export. The generated DM bindings do not depend on the feature: the generator
+scans for `#[auxmacros::bind]` as before. `auxcallback::held` (the one place references are released) is shared by both
+hosts; under `inproc` a release is `Host::release`.
+
 ## Workspace layout
 
 This directory is a Cargo workspace that produces one `libverdigris.so` /
@@ -38,6 +64,7 @@ verdigris/                  <- workspace root (this dir)
 │                              layout planner, cave generator, offline tools in
 │                              src/bin/). Not a sim domain: exempt from the
 │                              domain rules and budgets.
+├── host/                   <- vg-host: HostValue / Host, the byond and inproc implementations
 ├── ffi/                    <- vg-ffi: BYOND binds (the World and the generic
 │   │                          component binds, lifecycle, layout, cave gen)
 │   │                          and the tracking allocator; i686 only. Depends on

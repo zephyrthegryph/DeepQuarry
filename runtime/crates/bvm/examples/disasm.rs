@@ -15,8 +15,28 @@ fn main() {
         let name = format!("{} {}", s(p.strings[0]), s(p.strings[1]));
         if !name.contains(&filter) { continue; }
         let Some(code) = dmb.proc_code_words(i) else { continue };
-        println!("== proc {i} {name} locals/args {:?}", p.code_locals_args);
+        if args.get(3).is_none() { println!("== proc {i} {name} locals/args {:?}", p.code_locals_args); }
         let Ok(insns) = decode(code) else { println!("decode error"); continue };
+        if let Some(want) = args.get(3) {
+            let lines: Vec<String> = insns.iter().map(|ins| {
+                let ops = ins.typed_operands().map(|v| v.iter().map(|o| match o {
+                    Operand::Word(w) => format!("{w}"),
+                    Operand::Value(v) => format!("V(tag={:#x},d={})", v.tag(), v.data_word),
+                    Operand::Variable(v) => fmt_var(&v, &s),
+                    o => format!("{o:?}"),
+                }).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+                format!("{:5} {:<14} {}", ins.offset, ins.name, ops)
+            }).collect();
+            for (k, ins) in insns.iter().enumerate() {
+                if ins.name == want.as_str() {
+                    let lo = k.saturating_sub(6);
+                    let hi = (k + 4).min(lines.len());
+                    println!("-- {name}");
+                    for l in &lines[lo..hi] { println!("{l}"); }
+                }
+            }
+            continue;
+        }
         for ins in insns {
             let ops = ins.typed_operands().map(|v| v.iter().map(|o| match o {
                 Operand::Word(w) => format!("{w}"),

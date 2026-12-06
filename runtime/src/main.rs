@@ -10,6 +10,8 @@ use tokio::{
     net::TcpStream,
 };
 
+mod test_diff;
+
 #[derive(Debug, Parser)]
 #[command(name = "rustydream", version, about)]
 struct Cli {
@@ -45,6 +47,23 @@ enum Command {
         /// Re-link every proc to `.dmb` words and compare with the original code.
         #[arg(long)]
         verify: bool,
+    },
+    /// Compare two saved ProgramImages by what their ids stand for (ids and table order ignored).
+    ImageDiff {
+        a: PathBuf,
+        b: PathBuf,
+        /// How many differences to print per kind and category.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+    /// Compare two `unit_tests.json` results (DreamDaemon first, the runtime second), test for test.
+    /// Exits 1 when anything differs.
+    TestDiff {
+        dreamdaemon: PathBuf,
+        runtime: PathBuf,
+        /// Do not compare `duration_ds`.
+        #[arg(long)]
+        ignore_duration: bool,
     },
     /// Translate an existing OpenDream compiler JSON document to RustyDream IR.
     ImportOpenDreamJson { input: PathBuf, output: PathBuf },
@@ -124,6 +143,34 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::ImageDiff { a, b, limit } => {
+            let load = |path: &PathBuf| -> Result<rustydream_image::ProgramImage> {
+                let file = std::fs::File::open(path)?;
+                Ok(rustydream_image::ProgramImage::load(std::io::BufReader::new(file))?)
+            };
+            let (image_a, image_b) = (load(&a)?, load(&b)?);
+            let started = std::time::Instant::now();
+            let report = rustydream_image::canon::diff(&image_a, &image_b, limit);
+            print!("{report}");
+            println!("compare_seconds {:.2}", started.elapsed().as_secs_f64());
+            if report.total() != 0 {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+        Command::TestDiff { dreamdaemon, runtime, ignore_duration } => {
+            let load = |p: &PathBuf| -> Result<test_diff::Rows> {
+                let text = std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?;
+                let doc: serde_json::Value = serde_json::from_str(&text).with_context(|| format!("parse {}", p.display()))?;
+                test_diff::rows(&doc).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))
+            };
+            let report = test_diff::compare(&load(&dreamdaemon)?, &load(&runtime)?, ignore_duration);
+            print!("{}", test_diff::render(&report));
+            if report.differences() > 0 {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Command::ImageFromDmb { input, out, stats, opcodes, verify } => {
             use rustydream_image::from_dmb as fd;
             let started = std::time::Instant::now();
@@ -533,14 +580,16 @@ async fn boot_loaded_open_dream_ecs(
         .parent()
         .ok_or_else(|| anyhow::anyhow!("OpenDream JSON has no project-root parent"))?;
     let capture_external_events = std::env::var_os("RUSTYDREAM_EXTERNAL_REPORT").is_some();
-    let runtime = rustydream_ecs::auxmos::install_auxmos_startup_natives(
-        rustydream_ecs::MetadataRuntime::from_program(&program)
-            .map_err(|error| anyhow::anyhow!("cannot build ECS metadata runtime: {error}"))?
-            .with_external_event_capture(capture_external_events),
-    )
-    .map_err(|error| anyhow::anyhow!("cannot configure Bevy external natives: {error}"))?
-    .with_external_project_root(project_root)
-    .map_err(|error| anyhow::anyhow!("cannot configure external natives: {error}"))?;
+    let runtime = rustydream_ecs::MetadataRuntime::from_program(&program)
+        .map_err(|error| anyhow::anyhow!("cannot build ECS metadata runtime: {error}"))?
+        .with_external_event_capture(capture_external_events);
+    // rust-g (in process), then the real verdigris binds.
+    let runtime = rustydream_natives_rustg::install(runtime)
+        .map_err(|error| anyhow::anyhow!("cannot register rust-g natives: {error}"))?;
+    let runtime = rustydream_natives_verdigris::install(runtime)
+        .map_err(|error| anyhow::anyhow!("cannot register the verdigris natives: {error}"))?
+        .with_external_project_root(project_root)
+        .map_err(|error| anyhow::anyhow!("cannot configure external natives: {error}"))?;
     let runtime = if probe_skip_missing_externals {
         tracing::warn!("diagnostic missing-external fallback enabled");
         runtime.with_missing_external_fallback()
