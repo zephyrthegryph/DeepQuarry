@@ -1,6 +1,6 @@
 //! Metadata + lifecycle binds: version, features, allocator diagnostics,
 //! init and cleanup.
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use const_format::formatcp as const_format;
 use eyre::Result;
 
@@ -27,7 +27,7 @@ const VERSION_STRING: &str = const_format!(
 // DM as a runtime instead of unwinding across the FFI boundary and aborting
 // DreamDaemon.
 #[auxmacros::bind("/proc/verdigris_version")]
-fn verdigris_version() -> Result<ByondValue> {
+fn verdigris_version() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(VERSION_STRING)?.leak())
 }
 
@@ -35,21 +35,21 @@ fn verdigris_version() -> Result<ByondValue> {
 /// it on first use, before any other bind, and refuse a DLL from another bind
 /// set (compiled-map atoms call in before `world/New()` runs `verdigris_init`).
 #[auxmacros::bind("/proc/verdigris_abi")]
-fn verdigris_abi() -> Result<ByondValue> {
+fn verdigris_abi() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(crate::abi::ABI)?.leak())
 }
 
 #[auxmacros::bind("/proc/verdigris_features")]
-fn verdigris_features() -> Result<ByondValue> {
+fn verdigris_features() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(CRATE_FEATURES)?.leak())
 }
 
 #[auxmacros::bind("/proc/verdigris_allocator_diagnostics")]
-fn verdigris_allocator_diagnostics() -> Result<ByondValue> {
+fn verdigris_allocator_diagnostics() -> Result<HostValue> {
     let (current, peak) = crate::allocator::diagnostics();
     let values = [current, peak]
         .into_iter()
-        .map(|value| ByondValue::from(value as f32))
+        .map(|value| HostValue::from(value as f32))
         .collect::<Vec<_>>();
     Ok(crate::held::hand_list(&values)?)
 }
@@ -59,7 +59,7 @@ fn verdigris_allocator_diagnostics() -> Result<ByondValue> {
 /// `VERDIGRIS_ABI`. Returns the library's ABI string; DM stops the boot when it
 /// differs (a DLL and a DM build from different bind sets).
 #[auxmacros::bind("/proc/verdigris_init")]
-fn verdigris_init(dm_abi: ByondValue) -> Result<ByondValue> {
+fn verdigris_init(dm_abi: HostValue) -> Result<HostValue> {
     let dm_abi = dm_abi.get_string().unwrap_or_default();
     if dm_abi != crate::abi::ABI {
         eyre::bail!(
@@ -81,8 +81,8 @@ fn verdigris_init(dm_abi: ByondValue) -> Result<ByondValue> {
 /// registered entity domain (§1) drops its components and the entity table
 /// itself is rebuilt, so no `vg_entity` handle survives into a new round.
 #[auxmacros::bind("/proc/verdigris_cleanup")]
-fn verdigris_cleanup() -> Result<ByondValue> {
+fn verdigris_cleanup() -> Result<HostValue> {
     crate::entity::reset_all()?;
     crate::adjacency::reset();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }

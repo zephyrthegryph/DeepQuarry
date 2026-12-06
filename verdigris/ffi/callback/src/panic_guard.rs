@@ -7,7 +7,7 @@
 //! `vg-ffi`) already depends on this crate for the callback channel, so the macro emits a
 //! call to `::auxcallback::panic_guard::run_guarded` rather than inlining
 //! `catch_unwind`.
-use byondapi::value::ByondValue;
+use vg_host::HostValue;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -54,9 +54,9 @@ pub fn snapshot() -> Vec<(&'static str, u64, u64)> {
 }
 
 /// As [`run_guarded`], counting the call (and the error, if any) on `stats`.
-pub fn run_counted<F>(stats: &'static BindStats, context: &str, f: F) -> eyre::Result<ByondValue>
+pub fn run_counted<F>(stats: &'static BindStats, context: &str, f: F) -> eyre::Result<HostValue>
 where
-    F: FnOnce() -> eyre::Result<ByondValue>,
+    F: FnOnce() -> eyre::Result<HostValue>,
 {
     if !stats.registered.swap(true, Ordering::Relaxed) {
         REGISTRY
@@ -76,12 +76,12 @@ where
 /// `extern "C"` boundary into BYOND (which would abort DreamDaemon). `context` is
 /// prefixed onto both a caught panic's message and a returned `Err`, so the runtime
 /// visible to DM (via `byondapi_stack_trace`) says which bind failed.
-pub fn run_guarded<F>(context: &str, f: F) -> eyre::Result<ByondValue>
+pub fn run_guarded<F>(context: &str, f: F) -> eyre::Result<HostValue>
 where
-    F: FnOnce() -> eyre::Result<ByondValue>,
+    F: FnOnce() -> eyre::Result<HostValue>,
 {
     // SAFETY (soundness, not memory safety): bind bodies commonly capture `&mut`
-    // arguments (e.g. mutable `ByondValue` refs) that aren't `UnwindSafe` by the
+    // arguments (e.g. mutable `HostValue` refs) that aren't `UnwindSafe` by the
     // conservative default, even though a panic mid-body leaves nothing for the
     // caller to observe through them afterward -- the whole point of this wrapper is
     // that the process doesn't continue running the caller's code across the unwind.
@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn counted_calls_and_errors_are_snapshotted() {
         static STATS: BindStats = BindStats::new("counted_test_bind");
-        let _ = run_counted(&STATS, "ctx", || Ok(ByondValue::null()));
+        let _ = run_counted(&STATS, "ctx", || Ok(HostValue::null()));
         let _ = run_counted(&STATS, "ctx", || Err(eyre::eyre!("boom")));
         let row = snapshot()
             .into_iter()
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn ok_result_passes_through() {
-        let result = run_guarded("in test", || Ok(ByondValue::null()));
+        let result = run_guarded("in test", || Ok(HostValue::null()));
         assert!(result.is_ok());
     }
 

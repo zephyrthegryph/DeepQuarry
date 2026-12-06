@@ -1,0 +1,21 @@
+[package]
+name = "rustydream-natives-verdigris"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The real verdigris binds (verdigris/ffi) registered as external natives of the runtime: one native code base, no BYOND."
+
+[dependencies]
+bevy_ecs = "0.19.1"
+eyre = "0.6"
+rustydream-ecs = { path = "../ecs" }
+# The same crates the DLL is built from, with the `inproc` host instead of byondapi.
+vg-ffi = { path = "../../../verdigris/ffi", default-features = false, features = ["inproc"] }
+verdigris = { path = "../../../verdigris/verdigris", default-features = false, features = ["inproc"] }
+vg-host = { path = "../../../verdigris/host", default-features = false, features = ["inproc"] }
+
+[dev-dependencies]
+rustydream-ir = { path = "../ir" }
+rustydream-natives-rustg = { path = "../natives-rustg" }
+rustydream-compiler-opendream = { path = "../compiler-opendream" }

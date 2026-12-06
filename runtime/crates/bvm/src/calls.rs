@@ -1,0 +1,404 @@
+//! Calls: static, dynamic, `..()`, `.()`, `call()`, `new`, named arguments.
+
+use rustydream_image::{Insn, Operand, ProcId, ProcOwner, StrId, VarRef};
+
+use crate::host::Host;
+use crate::value::Value;
+use crate::vm::{word, Fiber, RetMode, Step, Trap, Vm};
+
+/// Evaluated call arguments.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CallArgs {
+    pub pos: Vec<Value>,
+    pub named: Vec<(Vec<u8>, Value)>,
+}
+
+impl CallArgs {
+    fn positional(pos: Vec<Value>) -> CallArgs {
+        CallArgs { pos, named: Vec::new() }
+    }
+}
+
+/// The proc a `Call` operand names, before the receiver decides which override runs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CallTarget {
+    Dynamic(StrId),
+    Static(ProcId),
+}
+
+impl Vm {
+    /// Evaluate the variable chain of a `Call`: sets the Cache register to the receiver.
+    fn call_target<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, var: &VarRef) -> Result<CallTarget, Trap> {
+        match var {
+            VarRef::StaticProc(p) | VarRef::StaticVerb(p) => Ok(CallTarget::Static(*p)),
+            VarRef::DynamicProc(s) | VarRef::DynamicVerb(s) => Ok(CallTarget::Dynamic(*s)),
+            VarRef::SetCache(a, b) => {
+                let v = self.read_var(host, fib, a)?;
+                Vm::frame(fib).cache = v;
+                self.call_target(host, fib, b)
+            }
+            _ => Err(Trap::Runtime("a call operand does not name a proc".into())),
+        }
+    }
+
+    /// Pop the arguments of a call whose count operand is `n` (0xffff: one arglist).
+    fn pop_call_args<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, n: usize) -> Result<CallArgs, Trap> {
+        if n == 0xffff {
+            let v = Vm::pop(fib)?;
+            return self.expand_arglist(host, v);
+        }
+        Ok(CallArgs::positional(Vm::popn(fib, n)?))
+    }
+
+    /// Turn the list of an `arglist` call into arguments: string keys are named,
+    /// anything else is positional.
+    pub(crate) fn expand_arglist<H: Host>(&mut self, host: &mut H, v: Value) -> Result<CallArgs, Trap> {
+        let id = match v {
+            Value::List(l) => l,
+            Value::Null => return Ok(CallArgs::default()),
+            other => return Err(Trap::Runtime(format!("arglist() of {}", other.kind_name()))),
+        };
+        let list = host.lists().get(id).ok_or_else(|| Trap::Runtime("bad arglist".into()))?;
+        let mut out = CallArgs::default();
+        for (i, k) in list.items.iter().enumerate() {
+            match (&list.assoc, k) {
+                (Some(a), Value::Str(s)) => out.named.push((s.to_vec(), a[i].clone())),
+                (Some(a), Value::Num(_)) => out.pos.push(a[i].clone()),
+                _ => out.pos.push(k.clone()),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Place named arguments by parameter name; gaps take the parameter default.
+    fn bind_args(&mut self, proc: ProcId, a: CallArgs) -> Vec<Value> {
+        let mut args = a.pos;
+        if a.named.is_empty() {
+            return args;
+        }
+        let names: Vec<Vec<u8>> = self.image.procs[proc.index()].params.iter().map(|p| self.image.string(p.name).to_vec()).collect();
+        let defaults: Vec<_> = self.image.procs[proc.index()].params.iter().map(|p| p.default).collect();
+        let mut filled: Vec<bool> = vec![true; args.len()];
+        for (name, v) in a.named {
+            if let Some(i) = names.iter().position(|n| *n == name) {
+                if args.len() <= i {
+                    args.resize(i + 1, Value::Null);
+                    filled.resize(i + 1, false);
+                }
+                args[i] = v;
+                filled[i] = true;
+            }
+        }
+        for i in 0..args.len() {
+            if !filled[i] {
+                args[i] = self.const_value(&defaults[i]);
+            }
+        }
+        args
+    }
+
+    /// Push a frame for `proc`.
+    pub(crate) fn enter(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, args: CallArgs, mode: RetMode) -> Result<(), Trap> {
+        if fib.frames.len() >= self.max_depth {
+            return Err(Trap::Runtime("Maximum recursion level reached".into()));
+        }
+        let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
+        let args = self.bind_args(proc, args);
+        self.push_frame(fib, proc, src, usr, args, mode);
+        Ok(())
+    }
+
+    fn finish_call(fib: &mut Fiber, result: Value) {
+        fib.stack.push(result);
+    }
+
+    /// Run the proc `target` on the receiver in the Cache register.
+    fn dispatch_call<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, target: CallTarget, args: CallArgs) -> Result<(), Trap> {
+        let recv = Vm::frame(fib).cache.clone();
+        let (name, stat) = match target {
+            CallTarget::Dynamic(s) => (s, None),
+            CallTarget::Static(p) => {
+                let def = &self.image.procs[p.index()];
+                if !matches!(def.owner, ProcOwner::Type(_)) {
+                    return self.enter(fib, p, Value::Null, args, RetMode::Push);
+                }
+                (def.name.ok_or_else(|| Trap::Runtime("call of an unnamed proc".into()))?, Some(p))
+            }
+        };
+        match &recv {
+            Value::Obj(o) => {
+                let found = match host.type_of(*o) {
+                    Some(ty) => self.find_proc(ty, name),
+                    None => None,
+                };
+                match found.or(stat) {
+                    Some(p) => self.enter(fib, p, recv.clone(), args, RetMode::Push),
+                    None => self.call_unknown(host, fib, &recv, name, args),
+                }
+            }
+            Value::Null => Err(Trap::Runtime(format!(
+                "Cannot execute null.{}().",
+                String::from_utf8_lossy(self.image.string(name))
+            ))),
+            _ => match stat {
+                Some(p) if matches!(recv, Value::Type { .. }) => self.enter(fib, p, recv.clone(), args, RetMode::Push),
+                _ => self.call_unknown(host, fib, &recv, name, args),
+            },
+        }
+    }
+
+    /// A proc the image does not define on `recv`: a list built-in, then the host.
+    fn call_unknown<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, recv: &Value, name: StrId, args: CallArgs) -> Result<(), Trap> {
+        let text = self.image.string(name).to_vec();
+        let mut all = args.pos;
+        for (_, v) in args.named {
+            all.push(v);
+        }
+        if let Value::List(l) = recv {
+            if let Some(v) = self.list_proc(host, *l, &text, &all)? {
+                Self::finish_call(fib, v);
+                return Ok(());
+            }
+        }
+        match host.call_proc(recv, &text, &all).map_err(Trap::Runtime)? {
+            Some(v) => {
+                Self::finish_call(fib, v);
+                Ok(())
+            }
+            None => Err(Trap::Runtime(format!(
+                "undefined proc: {}.{}()",
+                recv.kind_name(),
+                String::from_utf8_lossy(&text)
+            ))),
+        }
+    }
+
+    /// `..()`: the next definition above the running proc.
+    fn call_parent<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, args: CallArgs) -> Result<(), Trap> {
+        let (proc, src) = {
+            let f = Vm::frame(fib);
+            (f.proc, f.src.clone())
+        };
+        match self.parent_proc(proc) {
+            Some(p) => self.enter(fib, p, src, args, RetMode::Push),
+            None => {
+                let name = self.image.procs[proc.index()].name.map(|n| self.image.string(n).to_vec()).unwrap_or_default();
+                let mut all = args.pos;
+                for (_, v) in args.named {
+                    all.push(v);
+                }
+                let v = host.call_parent(&src, &name, &all).map_err(Trap::Runtime)?;
+                Self::finish_call(fib, v);
+                Ok(())
+            }
+        }
+    }
+
+    /// `call(path)(args)`: a global proc named by a value.
+    fn call_path<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, path: &Value, args: CallArgs) -> Result<(), Trap> {
+        match path {
+            Value::Proc(p) => {
+                let def = &self.image.procs[p.index()];
+                if matches!(def.owner, ProcOwner::Type(_)) {
+                    let src = Vm::frame(fib).src.clone();
+                    self.enter(fib, *p, src, args, RetMode::Push)
+                } else {
+                    self.enter(fib, *p, Value::Null, args, RetMode::Push)
+                }
+            }
+            Value::Str(s) => {
+                let name = s.strip_prefix(b"/proc/").unwrap_or(s);
+                match self.find_global_proc(name) {
+                    Some(p) => self.enter(fib, p, Value::Null, args, RetMode::Push),
+                    None => {
+                        let _ = host;
+                        Err(Trap::Runtime("bad proc".into()))
+                    }
+                }
+            }
+            _ => Err(Trap::Runtime("bad proc".into())),
+        }
+    }
+
+    /// `call(obj, name)(args)`.
+    fn call_by_name<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, obj: Value, name: &Value, args: CallArgs) -> Result<(), Trap> {
+        if let Value::Proc(p) = name {
+            return self.enter(fib, *p, obj, args, RetMode::Push);
+        }
+        let Value::Str(n) = name else {
+            return Err(Trap::Runtime("bad proc".into()));
+        };
+        let Some(id) = self.find_str(n) else {
+            return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
+        };
+        Vm::frame(fib).cache = obj;
+        self.dispatch_call(host, fib, CallTarget::Dynamic(id), args)
+    }
+
+    /// `new type(args)`.
+    fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, args: CallArgs) -> Result<(), Trap> {
+        let tid = match &ty {
+            Value::Type { ty, .. } => *ty,
+            Value::Prim(40) => {
+                let n = args.pos.first().and_then(|v| v.as_num()).unwrap_or(0.0).max(0.0) as usize;
+                let id = host.lists().alloc_items(vec![Value::Null; n]);
+                fib.stack.push(Value::List(id));
+                return Ok(());
+            }
+            other => return Err(Trap::Runtime(format!("Cannot create objects of type {}.", if other.is_null() { "null".to_string() } else { other.kind_name().to_string() }))),
+        };
+        let obj = host.new_object(tid).map_err(Trap::Runtime)?;
+        let chain = self.type_chain(tid);
+        // Constant defaults, root first so a subtype overrides.
+        for t in chain.iter().rev() {
+            let mut sets = Vec::new();
+            {
+                let def = &self.image.types[t.index()];
+                for d in &def.var_decls {
+                    sets.push((d.name, d.default));
+                }
+                for (n, c) in &def.var_defaults {
+                    sets.push((*n, *c));
+                }
+            }
+            for (n, c) in sets {
+                if matches!(c, rustydream_image::Const::Hidden(_)) {
+                    continue;
+                }
+                let v = self.const_value(&c);
+                let text = self.image.string(n).to_vec();
+                host.set_var(obj, crate::host::Name { id: n, text: &text }, v).map_err(Trap::Runtime)?;
+            }
+        }
+        // Frames to run, deepest first: New, then the initializers leaf to root
+        // (so the root's initializer runs first).
+        let new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        let mut plan: Vec<(ProcId, bool)> = Vec::new();
+        if let Some(p) = new_proc {
+            plan.push((p, true));
+        }
+        for t in &chain {
+            if let Some(init) = self.image.types[t.index()].initializer {
+                plan.push((init, false));
+            }
+        }
+        if new_proc.is_none() {
+            let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
+            host.call_parent(&Value::Obj(obj), b"New", &all).map_err(Trap::Runtime)?;
+        }
+        if plan.is_empty() {
+            fib.stack.push(Value::Obj(obj));
+            return Ok(());
+        }
+        let mut args = Some(args);
+        for (i, (p, is_new)) in plan.iter().enumerate() {
+            let mode = if i == 0 { RetMode::PushValue(Value::Obj(obj)) } else { RetMode::Discard };
+            let a = if *is_new { args.take().unwrap_or_default() } else { CallArgs::default() };
+            self.enter(fib, *p, Value::Obj(obj), a, mode)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn exec_call<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Result<Step, Trap> {
+        let op = insn.opcode;
+        match op {
+            0x29 | 0x2a => {
+                let n = word(insn, 1) as usize;
+                let args = self.pop_call_args(host, fib, n)?;
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad Call operand".into()));
+                };
+                let target = self.call_target(host, fib, var)?;
+                self.dispatch_call(host, fib, target, args)?;
+            }
+            0x2b | 0xcb => {
+                let args = if op == 0x2b {
+                    let n = word(insn, 0) as usize;
+                    let mut all = Vm::popn(fib, n + 1)?;
+                    let path = all.remove(0);
+                    (path, CallArgs::positional(all))
+                } else {
+                    let list = Vm::pop(fib)?;
+                    let path = Vm::pop(fib)?;
+                    (path, self.expand_arglist(host, list)?)
+                };
+                self.call_path(host, fib, &args.0, args.1)?;
+            }
+            0x2c | 0x2d | 0xc9 => {
+                let args = match op {
+                    0x2c => CallArgs::positional(Vm::frame(fib).args.clone()),
+                    0x2d => {
+                        let n = word(insn, 0) as usize;
+                        CallArgs::positional(Vm::popn(fib, n)?)
+                    }
+                    _ => {
+                        let l = Vm::pop(fib)?;
+                        self.expand_arglist(host, l)?
+                    }
+                };
+                self.call_parent(host, fib, args)?;
+            }
+            0x2e | 0x2f | 0xca => {
+                let args = match op {
+                    0x2e => CallArgs::positional(Vm::frame(fib).args.clone()),
+                    0x2f => {
+                        let n = word(insn, 0) as usize;
+                        CallArgs::positional(Vm::popn(fib, n)?)
+                    }
+                    _ => {
+                        let l = Vm::pop(fib)?;
+                        self.expand_arglist(host, l)?
+                    }
+                };
+                let (proc, src) = {
+                    let f = Vm::frame(fib);
+                    (f.proc, f.src.clone())
+                };
+                self.enter(fib, proc, src, args, RetMode::Push)?;
+            }
+            0x30 => {
+                let n = word(insn, 0) as usize;
+                let args = self.pop_call_args(host, fib, n)?;
+                let proc = ProcId(word(insn, 1));
+                self.enter(fib, proc, Value::Null, args, RetMode::Push)?;
+            }
+            0xcd => {
+                let l = Vm::pop(fib)?;
+                let args = self.expand_arglist(host, l)?;
+                let proc = ProcId(word(insn, 0));
+                self.enter(fib, proc, Value::Null, args, RetMode::Push)?;
+            }
+            0xb5 | 0xcc => {
+                let (obj, name, args) = if op == 0xb5 {
+                    let n = word(insn, 0) as usize;
+                    let mut all = Vm::popn(fib, n + 2)?;
+                    let rest = all.split_off(2);
+                    let name = all.pop().unwrap_or(Value::Null);
+                    let obj = all.pop().unwrap_or(Value::Null);
+                    (obj, name, CallArgs::positional(rest))
+                } else {
+                    let l = Vm::pop(fib)?;
+                    let name = Vm::pop(fib)?;
+                    let obj = Vm::pop(fib)?;
+                    (obj, name, self.expand_arglist(host, l)?)
+                };
+                self.call_by_name(host, fib, obj, &name, args)?;
+            }
+            0x01 | 0xcf => {
+                let (ty, args) = if op == 0x01 {
+                    let n = word(insn, 0) as usize;
+                    let mut all = Vm::popn(fib, n + 1)?;
+                    let ty = all.remove(0);
+                    (ty, CallArgs::positional(all))
+                } else {
+                    let l = Vm::pop(fib)?;
+                    let ty = Vm::pop(fib)?;
+                    (ty, self.expand_arglist(host, l)?)
+                };
+                self.new_value(host, fib, ty, args)?;
+            }
+            _ => return Err(Trap::Unimplemented(op)),
+        }
+        Ok(Step::Next)
+    }
+}

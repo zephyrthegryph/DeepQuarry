@@ -22,7 +22,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::cow::{ChunkLayout, CowStore};
 use vg_core::outbox::{Lane, Outbox, Subscriber, Wake, WatchId};
@@ -113,7 +113,7 @@ impl MixRef {
     ///
     /// # Errors
     /// If the datum has no valid handle.
-    pub fn of_unchecked(v: &ByondValue) -> Result<(Self, Option<u32>)> {
+    pub fn of_unchecked(v: &HostValue) -> Result<(Self, Option<u32>)> {
         let n = v.read_number_id(byond_string!("_extools_pointer_gasmixture"))?;
         let r = Self::from_f32(n).ok_or_else(|| eyre!("invalid gas mixture handle {n}"))?;
         let held = v
@@ -132,7 +132,7 @@ impl MixRef {
     ///
     /// # Errors
     /// If the datum has no valid handle, or the handle is stale.
-    pub fn of(v: &ByondValue) -> Result<Self> {
+    pub fn of(v: &HostValue) -> Result<Self> {
         let (r, held) = Self::of_unchecked(v)?;
         check_generation(r, held).map_err(|stale| stale.report(v))?;
         Ok(r)
@@ -142,16 +142,16 @@ impl MixRef {
     ///
     /// # Errors
     /// If the vars cannot be written.
-    pub fn store(self, v: &mut ByondValue) -> Result<()> {
+    pub fn store(self, v: &mut HostValue) -> Result<()> {
         #[allow(clippy::cast_precision_loss)]
         {
             v.write_var_id(
                 byond_string!("_extools_pointer_gasmixture"),
-                &ByondValue::from(self.id() as f32),
+                &HostValue::from(self.id() as f32),
             )?;
             v.write_var_id(
                 byond_string!("_extools_generation_gasmixture"),
-                &ByondValue::from(generation(self) as f32),
+                &HostValue::from(generation(self) as f32),
             )?;
         }
         Ok(())
@@ -161,14 +161,14 @@ impl MixRef {
     ///
     /// # Errors
     /// If the vars cannot be written.
-    pub fn clear(v: &mut ByondValue) -> Result<()> {
+    pub fn clear(v: &mut HostValue) -> Result<()> {
         v.write_var_id(
             byond_string!("_extools_pointer_gasmixture"),
-            &ByondValue::null(),
+            &HostValue::null(),
         )?;
         v.write_var_id(
             byond_string!("_extools_generation_gasmixture"),
-            &ByondValue::null(),
+            &HostValue::null(),
         )?;
         Ok(())
     }
@@ -231,7 +231,7 @@ pub struct Stale {
 impl Stale {
     /// The runtime for a datum holding this handle: owner type, handle and both
     /// generations (BYOND adds the DM stack to a bind's error).
-    pub fn report(&self, owner: &ByondValue) -> eyre::Report {
+    pub fn report(&self, owner: &HostValue) -> eyre::Report {
         let label = owner
             .held_call_id(byond_string!("handle_owner_label"), &[])
             .ok()
@@ -293,7 +293,7 @@ pub fn checked_ref(id: f32, held: Option<u32>) -> Result<MixRef> {
 ///
 /// # Errors
 /// As [`checked_ref`], or if either is not a number.
-pub fn checked_ref_value(id: &ByondValue, generation: &ByondValue) -> Result<MixRef> {
+pub fn checked_ref_value(id: &HostValue, generation: &HostValue) -> Result<MixRef> {
     checked_ref(
         id.get_number()?,
         Some(generation_from_f32(generation.get_number()?)),
@@ -827,7 +827,7 @@ pub fn revision(r: MixRef) -> u32 {
 ///
 /// # Errors
 /// If the datum has no live handle, or `f` fails.
-pub fn with_mix<T>(mix: &ByondValue, f: impl FnOnce(&Mixture) -> Result<T>) -> Result<T> {
+pub fn with_mix<T>(mix: &HostValue, f: impl FnOnce(&Mixture) -> Result<T>) -> Result<T> {
     let r = MixRef::of(mix)?;
     f(&load(r).ok_or_else(|| missing(r))?)
 }
@@ -836,7 +836,7 @@ pub fn with_mix<T>(mix: &ByondValue, f: impl FnOnce(&Mixture) -> Result<T>) -> R
 ///
 /// # Errors
 /// If the datum has no live handle, or `f` fails.
-pub fn with_mix_mut<T>(mix: &ByondValue, f: impl FnOnce(&mut Mixture) -> Result<T>) -> Result<T> {
+pub fn with_mix_mut<T>(mix: &HostValue, f: impl FnOnce(&mut Mixture) -> Result<T>) -> Result<T> {
     let r = MixRef::of(mix)?;
     let before = load(r).ok_or_else(|| missing(r))?;
     let mut after = before.clone();
@@ -850,8 +850,8 @@ pub fn with_mix_mut<T>(mix: &ByondValue, f: impl FnOnce(&mut Mixture) -> Result<
 /// # Errors
 /// If a datum has no live handle, or `f` fails.
 pub fn with_mixes2<T>(
-    src: &ByondValue,
-    arg: &ByondValue,
+    src: &HostValue,
+    arg: &HostValue,
     f: impl FnOnce(&Mixture, &Mixture) -> Result<T>,
 ) -> Result<T> {
     let (a, b) = (MixRef::of(src)?, MixRef::of(arg)?);
@@ -867,8 +867,8 @@ pub fn with_mixes2<T>(
 /// # Errors
 /// If a datum has no live handle, or `f` fails.
 pub fn with_mixes_mut<T>(
-    src: &ByondValue,
-    arg: &ByondValue,
+    src: &HostValue,
+    arg: &HostValue,
     f: impl FnOnce(&mut Mixture, &mut Mixture) -> Result<T>,
 ) -> Result<T> {
     let (a, b) = (MixRef::of(src)?, MixRef::of(arg)?);

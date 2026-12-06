@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Added a differential conformance corpus and test-diff tool for the Rust runtime"

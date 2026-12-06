@@ -15,7 +15,7 @@ mod parser;
 use std::cell::Cell;
 
 use crate::held::{Held, HeldRead};
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Context, Result, bail, eyre};
 use vg_core::field::{FieldConfig, FieldKey, FieldKind, Geom, Side};
 use vg_core::grid::{BlockKind, Dir, Face};
@@ -126,7 +126,7 @@ const STOP_REACTIONS: u32 = 0b10;
 ///
 /// # Errors
 /// If the reaction itself has a runtime, or `id` names no cached reaction.
-fn react_by_id(id: u64, src: ByondValue, holder: ByondValue) -> Result<ByondValue> {
+fn react_by_id(id: u64, src: HostValue, holder: HostValue) -> Result<HostValue> {
     REACTION_VALUES.with_borrow(|r| {
         let reaction = r
             .get(&id)
@@ -141,7 +141,7 @@ fn react_by_id(id: u64, src: ByondValue, holder: ByondValue) -> Result<ByondValu
 /// Reads DM's `SSair.gas_reactions` into the registry, highest priority
 /// first, caching each live reaction reference for [`react_by_id`].
 fn load_reactions() -> Result<()> {
-    let gas_reactions = ByondValue::new_global_ref()
+    let gas_reactions = HostValue::new_global_ref()
         .held_var_id(byond_string!("SSair"))
         .wrap_err("load_reactions: couldn't read global SSair")?
         .held_var_id(byond_string!("gas_reactions"))
@@ -215,7 +215,7 @@ fn load_reactions() -> Result<()> {
 /// (`build_auxmos_gas_registry()`), then loads the reactions. Ids and paths
 /// are Rust's own (`gas/ids.rs`); DM only supplies the data it declares.
 #[auxmacros::bind("/proc/auxtools_atmos_init")]
-fn hook_init(rows: ByondValue) -> Result<ByondValue> {
+fn hook_init(rows: HostValue) -> Result<HostValue> {
     let rows = rows.held_list()?;
     if rows.len() != gas::GAS_COUNT {
         bail!(
@@ -253,14 +253,14 @@ fn hook_init(rows: ByondValue) -> Result<ByondValue> {
 
 /// For updating reaction informations for auxmos, only call this when it is changed.
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/auxtools_update_reactions")]
-fn update_reactions() -> Result<ByondValue> {
+fn update_reactions() -> Result<HostValue> {
     load_reactions()?;
     Ok(true.into())
 }
 
 /// Args: (holder). Runs all reactions on this gas mixture. Holder is used by the reactions, and can be any arbitrary datum or null.
 #[auxmacros::bind("/datum/gas_mixture/proc/react")]
-fn react_hook(src: ByondValue, holder: ByondValue) -> Result<ByondValue> {
+fn react_hook(src: HostValue, holder: HostValue) -> Result<HostValue> {
     let mut ret = 0;
     for reaction in with_mix(&src, |mix| Ok(mix.all_reactable()))? {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -281,10 +281,10 @@ fn react_hook(src: ByondValue, holder: ByondValue) -> Result<ByondValue> {
 /// index (the typed-event wire is plain numbers only); `on_gas_cell_*`
 /// handlers call this once to resolve it.
 #[auxmacros::bind("/proc/vg_turf_of")]
-fn turf_of(cell: ByondValue) -> Result<ByondValue> {
+fn turf_of(cell: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let c = crate::arg::whole(&cell, "cell")?;
-    Ok(ByondValue::new_ref(ValueType::Turf, c))
+    Ok(HostValue::new_ref(HostType::Turf, c))
 }
 
 // --- Turf gas: the `TurfGas` field on the shared World ----------------------
@@ -514,7 +514,7 @@ pub(crate) fn turf_device_apply(w: &mut World, cell: u32, before: &PipeGas, afte
 /// Args: (links). One entry per z-level: the `UP`/`DOWN` bits of the levels
 /// air may cross into. Vertical faces open only between linked levels.
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/auxmos_set_z_links")]
-fn set_z_links(links: ByondValue) -> Result<ByondValue> {
+fn set_z_links(links: HostValue) -> Result<HostValue> {
     // get_list_values, not iter(): iter() indexes the list by each item.
     let links = links
         .held_list()?
@@ -535,14 +535,14 @@ fn set_z_links(links: ByondValue) -> Result<ByondValue> {
         })
         .map_err(|e| eyre!("{e}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
-fn is_set(value: std::result::Result<f32, byondapi::Error>) -> bool {
+fn is_set(value: std::result::Result<f32, vg_host::HostError>) -> bool {
     value.is_ok_and(|n| n != 0.0)
 }
 
-fn mask_from_value(mask: &ByondValue) -> Option<u8> {
+fn mask_from_value(mask: &HostValue) -> Option<u8> {
     mask.get_number()
         .ok()
         .filter(|&m| m >= 0.0)
@@ -555,7 +555,7 @@ fn mask_from_value(mask: &ByondValue) -> Option<u8> {
 /// becomes the cell's). Space's shared immutable vacuum stays a main-owned
 /// mixture; its cells are reservoirs. Planet turfs are reservoirs that
 /// relax back to their atmosphere when DM disturbs them.
-fn register_turf(src: ByondValue, flag: i32, mask: Option<u8>) -> Result<()> {
+fn register_turf(src: HostValue, flag: i32, mask: Option<u8>) -> Result<()> {
     let cell = src.get_ref()?;
     let key = turf_key()?;
     if !with_world(|w| Ok(contains(w, cell)))? {
@@ -657,10 +657,10 @@ thread_local! {
 }
 
 /// The mixture a turf without an air datum starts its cell from: `turf.air_template()`, cached per template key.
-fn air_template(src: &ByondValue) -> Result<ByondValue> {
+fn air_template(src: &HostValue) -> Result<HostValue> {
     let type_id = src
         .held_var_id(byond_string!("type"))
-        .map(|t| unsafe { t.0.data.ref_ })
+        .map(|t| vg_host::raw_ref(&t))
         .unwrap_or(0);
     let gas = src
         .held_var_id(byond_string!("initial_gas_mix"))
@@ -688,7 +688,7 @@ fn air_template(src: &ByondValue) -> Result<ByondValue> {
 /// turf of its kind), so nothing is moved or stamped; the turf's own datum, when something reads it, is bound to the
 /// cell then (`hook_bind_turf_air`).
 fn register_from_template(
-    src: ByondValue,
+    src: HostValue,
     cell: u32,
     key: FieldKey<TurfGas>,
     mask: Option<u8>,
@@ -723,7 +723,7 @@ fn register_from_template(
 /// Returns: TRUE when bound, FALSE when the turf has no cell (not registered yet: the datum keeps its own gas, and
 /// registration moves it into the cell as before).
 #[auxmacros::bind("/proc/_air_bind_turf_air")]
-fn hook_bind_turf_air(turf: ByondValue, datum: ByondValue) -> Result<ByondValue> {
+fn hook_bind_turf_air(turf: HostValue, datum: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let key = turf_key()?;
     let geom = with_world(|w| Ok(turf_read(w, key, cell).map(|(_, g)| g)))?;
@@ -752,19 +752,19 @@ fn hook_bind_turf_air(turf: ByondValue, datum: ByondValue) -> Result<ByondValue>
 /// current one). Reads blocks_air, air, immutable_atmos, planetary_atmos and
 /// initial_gas_mix.
 #[auxmacros::bind("/turf/proc/update_air_ref")]
-fn hook_register_turf(src: ByondValue, flag: ByondValue, mask: ByondValue) -> Result<ByondValue> {
+fn hook_register_turf(src: HostValue, flag: HostValue, mask: HostValue) -> Result<HostValue> {
     register_turf(
         src,
         crate::arg::signed(&flag, "flag")?,
         mask_from_value(&mask),
     )?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Bulk registration for round start and map loads. Args: (turfs, flag),
 /// where `turfs` is an assoc list of turf -> air-block mask.
 #[auxmacros::bind("/proc/_auxmos_register_turfs_bulk")]
-fn hook_register_turfs_bulk(list: ByondValue, flag: ByondValue) -> Result<ByondValue> {
+fn hook_register_turfs_bulk(list: HostValue, flag: HostValue) -> Result<HostValue> {
     let flag = crate::arg::signed(&flag, "flag")?;
     let rows = list.held_pairs()?;
     with_bulk(|| {
@@ -773,7 +773,7 @@ fn hook_register_turfs_bulk(list: ByondValue, flag: ByondValue) -> Result<ByondV
         }
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// The `can_atmos_pass` values (`ATMOS_PASS_*`, code/defines/content/atmospherics_linda/atmos_core.dm).
@@ -785,7 +785,7 @@ const FACE_DOWN: u8 = 32;
 
 /// One turf's round-start row: its air cell, its air-block mask, its solid-heat cell.
 struct BootTurf {
-    turf: ByondValue,
+    turf: HostValue,
     cell: u32,
     mask: u8,
     heat_kind: i32,
@@ -798,7 +798,7 @@ struct BootTurf {
 /// Reads one turf's round-start row, or `None` when it carries no air (`init_air` off, not an open turf, or an airless
 /// non-blocking tile). The air-block mask is what `/turf/open/air_block_mask()` computes, except for the faces that an
 /// object asking its own `can_atmos_pass()` blocks: `asks` is set and DM adds those.
-fn boot_turf(turf: ByondValue, asks: &mut bool) -> Option<BootTurf> {
+fn boot_turf(turf: HostValue, asks: &mut bool) -> Option<BootTurf> {
     if !is_set(turf.read_number_id(byond_string!("init_air"))) {
         return None;
     }
@@ -822,7 +822,7 @@ fn boot_turf(turf: ByondValue, asks: &mut bool) -> Option<BootTurf> {
         if let Ok(contents_list) = turf.held_var_id(byond_string!("contents")) {
             let contents = contents_list.held_list().unwrap_or_default();
             for thing in &contents {
-                if mask != AIR_BLOCK_ALL && thing.get_type() == ValueType::Obj as u8 {
+                if mask != AIR_BLOCK_ALL && thing.get_type() == HostType::Obj as u8 {
                     // Destroyed but not yet collected: it no longer seals anything.
                     let destroyed = thing
                         .held_var_id(byond_string!("gc_destroyed"))
@@ -877,10 +877,10 @@ fn boot_turf(turf: ByondValue, asks: &mut bool) -> Option<BootTurf> {
 /// reads are serial; each field's cells are written in one bulk pass.
 #[auxmacros::bind("/proc/_air_register_world_turfs")]
 fn hook_register_world_turfs(
-    max_x: ByondValue,
-    max_y: ByondValue,
-    max_z: ByondValue,
-) -> Result<ByondValue> {
+    max_x: HostValue,
+    max_y: HostValue,
+    max_z: HostValue,
+) -> Result<HostValue> {
     let count = crate::arg::whole(&max_x, "max_x")?
         .checked_mul(crate::arg::whole(&max_y, "max_y")?)
         .and_then(|n| n.checked_mul(crate::arg::whole(&max_z, "max_z").ok()?))
@@ -893,10 +893,10 @@ fn hook_register_world_turfs(
 /// (z, max_x, max_y). Returns the turfs DM must ask for air passage.
 #[auxmacros::bind("/proc/_air_register_level_turfs")]
 fn hook_register_level_turfs(
-    z: ByondValue,
-    max_x: ByondValue,
-    max_y: ByondValue,
-) -> Result<ByondValue> {
+    z: HostValue,
+    max_x: HostValue,
+    max_y: HostValue,
+) -> Result<HostValue> {
     let (z, level) = (
         crate::arg::whole(&z, "z")?,
         crate::arg::whole(&max_x, "max_x")?
@@ -911,7 +911,7 @@ fn hook_register_level_turfs(
 /// `air_block_mask()`, `zAirOut()`/`zAirIn()`, `update_heat_cell()`, `thermal_properties()`). Returns 1 when registered, 0 when
 /// an object on it decides air passage in a proc (DM registers it the long way), -1 when it carries no air.
 #[auxmacros::bind("/proc/_air_register_one_turf")]
-fn hook_register_one_turf(turf: ByondValue) -> Result<ByondValue> {
+fn hook_register_one_turf(turf: HostValue) -> Result<HostValue> {
     let mut asks = false;
     let Some(row) = boot_turf(turf, &mut asks) else {
         return Ok((-1.0f32).into());
@@ -934,11 +934,11 @@ fn hook_register_one_turf(turf: ByondValue) -> Result<ByondValue> {
 }
 
 /// Registers the turfs with these ref ids (air cell, mask, solid-heat cell) and returns the ones DM must ask for air passage.
-fn register_turf_ids(ids: std::ops::Range<u32>) -> Result<ByondValue> {
+fn register_turf_ids(ids: std::ops::Range<u32>) -> Result<HostValue> {
     let mut rows = Vec::new();
     let mut asking = Vec::new();
     for id in ids {
-        let turf = ByondValue::new_ref(ValueType::Turf, id);
+        let turf = HostValue::new_ref(HostType::Turf, id);
         let mut asks = false;
         if let Some(row) = boot_turf(turf, &mut asks) {
             if asks && row.mask != AIR_BLOCK_ALL {
@@ -1007,7 +1007,7 @@ pub(crate) fn with_bulk<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 
 /// This turf's gas revision (bumped whenever its gas changes).
 #[auxmacros::bind("/turf/proc/air_revision")]
-fn hook_air_revision(src: ByondValue) -> Result<ByondValue> {
+fn hook_air_revision(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
     let rev = with_world(|w| Ok(turf_read(w, turf_key()?, cell).map_or(0, |(c, _)| c.revision())))?;
     #[allow(clippy::cast_precision_loss)]
@@ -1018,7 +1018,7 @@ fn hook_air_revision(src: ByondValue) -> Result<ByondValue> {
 fn turf_list(cells: Vec<u32>) -> Result<Held> {
     let items = cells
         .into_iter()
-        .map(|c| ByondValue::new_ref(ValueType::Turf, c))
+        .map(|c| HostValue::new_ref(HostType::Turf, c))
         .collect::<Vec<_>>();
     let list = Held::new_list()?;
     list.write_list(&items)?;
@@ -1027,18 +1027,18 @@ fn turf_list(cells: Vec<u32>) -> Result<Held> {
 
 /// Returns: the turfs this turf shares air with (face neighbours only).
 #[auxmacros::bind("/proc/atmos_adjacent_turfs")]
-fn atmos_adjacent_turfs(turf: ByondValue) -> Result<ByondValue> {
+fn atmos_adjacent_turfs(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     Ok(turf_list(with_world(|w| Ok(open_neighbors(w, turf_key()?, cell)))?)?.leak())
 }
 
 /// Batched form of `atmos_adjacent_turfs`: a list of lists, one per turf.
 #[auxmacros::bind("/proc/atmos_adjacent_turfs_bulk")]
-fn atmos_adjacent_turfs_bulk(turfs: ByondValue) -> Result<ByondValue> {
+fn atmos_adjacent_turfs_bulk(turfs: HostValue) -> Result<HostValue> {
     let cells = turfs
         .held_list()?
         .iter()
-        .map(ByondValue::get_ref)
+        .map(HostValue::get_ref)
         .collect::<Result<Vec<_>, _>>()?;
     let lists = with_world(|w| {
         let key = turf_key()?;
@@ -1058,7 +1058,7 @@ fn atmos_adjacent_turfs_bulk(turfs: ByondValue) -> Result<ByondValue> {
 
 /// Returns: the direction bits (NORTH..DOWN) across which this turf shares air.
 #[auxmacros::bind("/proc/atmos_open_dirs")]
-fn atmos_open_dirs(turf: ByondValue) -> Result<ByondValue> {
+fn atmos_open_dirs(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let bits = with_world(|w| {
         let key = turf_key()?;
@@ -1072,7 +1072,7 @@ fn atmos_open_dirs(turf: ByondValue) -> Result<ByondValue> {
 
 /// Diagnostic: list(registered, mask, z-level links, zero-based z, reservoir: the cell holds immutable or planetary air).
 #[auxmacros::bind("/proc/atmos_cell_info")]
-fn atmos_cell_info(turf: ByondValue) -> Result<ByondValue> {
+fn atmos_cell_info(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let info = with_world(|w| {
         let key = turf_key()?;
@@ -1095,7 +1095,7 @@ fn atmos_cell_info(turf: ByondValue) -> Result<ByondValue> {
 
 /// Returns: whether two turfs are face neighbours that share air.
 #[auxmacros::bind("/proc/atmos_turfs_share")]
-fn atmos_turfs_share(first: ByondValue, second: ByondValue) -> Result<ByondValue> {
+fn atmos_turfs_share(first: HostValue, second: HostValue) -> Result<HostValue> {
     let (a, b) = (first.get_ref()?, second.get_ref()?);
     let shares = with_world(|w| {
         let key = turf_key()?;
@@ -1107,7 +1107,7 @@ fn atmos_turfs_share(first: ByondValue, second: ByondValue) -> Result<ByondValue
 /// Diagnostic invariant for shuttle and atmos tests: the turf's air datum
 /// names its field cell (or the shared vacuum), and the cell is in the field.
 #[auxmacros::bind("/proc/_auxmos_topology_matches")]
-fn topology_matches(src: ByondValue) -> Result<ByondValue> {
+fn topology_matches(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
     let r = src
         .held_var_id(byond_string!("_air"))
@@ -1139,7 +1139,7 @@ fn side(cell: &GasCell, g: Geom) -> Side<'_, GasCell> {
 /// Diagnostic: whether the turf's gas is still moving (some open edge is
 /// not settled).
 #[auxmacros::bind("/turf/proc/auxmos_is_atmos_active")]
-fn turf_active_hook(src: ByondValue) -> Result<ByondValue> {
+fn turf_active_hook(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
     let active = with_world(|w| {
         let key = turf_key()?;
@@ -1164,7 +1164,7 @@ fn turf_active_hook(src: ByondValue) -> Result<ByondValue> {
 /// the profiler and the benchmarks read (the zeros were the old gas-only
 /// driver's own counters).
 #[auxmacros::bind("/proc/gas_stats")]
-fn gas_stats() -> Result<ByondValue> {
+fn gas_stats() -> Result<HostValue> {
     let v = with_world(|w| {
         let key = turf_key()?;
         let m = w.sim().metrics();
@@ -1198,7 +1198,7 @@ fn gas_stats() -> Result<ByondValue> {
 /// `list(main mixtures live, main slots, 0, 0, 0, world frames, pending
 /// callbacks, 0, 0, 0)` for SSair's stat panel and the benchmarks.
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/auxmos_diagnostics")]
-fn auxmos_diagnostics() -> Result<ByondValue> {
+fn auxmos_diagnostics() -> Result<HostValue> {
     let (live, slots) = mix::counts();
     let frames = with_world(|w| Ok(w.frame()))?;
     #[allow(clippy::cast_precision_loss)]

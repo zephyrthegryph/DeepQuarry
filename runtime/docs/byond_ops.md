@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 287 verified, 62 inferred, 27 unused.
+376 opcodes: 288 verified, 62 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
@@ -41,7 +41,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x23 | RandRange | `-` | 2 | 1 | fall | verified | core | RandRange: stack [lo, hi]; pushes an integer in [lo,hi]. |
 | 0x24 | Sleep | `-` | 1 | 0 | yield | verified | core | Sleep: pops delay in ticks; yield point (0 = yield for one scheduler turn). |
 | 0x25 | Spawn | `u` | 1 | 0 | spawn | verified | core | Spawn: pops delay; the code from the next instruction up to operand0 runs later in a new fiber (same frame variables), the current fiber continues at operand0. |
-| 0x27 | BrowseRsc | `-` | see note | 0 | fall | inferred | host | BrowseRsc: browse_rsc(file, name) to a target; arity unverified. |
+| 0x27 | BrowseRsc | `-` | 3 | 0 | fall | inferred | host | BrowseRsc: stack [target, file, name]; send a file to a client cache. |
 | 0x28 | IsIcon | `-` | 1 | 1 | fall | verified | core | IsIcon: pops v; pushes isicon(v). |
 | 0x29 | Call | `vu` | op1 (0xffff: 1) | 1 | call | verified | core | Call: operand0 = receiver+proc variable chain, operand1 = arg count (0xffff = one arglist value on the stack). Pops args, pushes the result. |
 | 0x2a | CallStatement | `vu` | op1 (0xffff: 1) | 1 | call | inferred | core | CallStatement: emitted for a call used as a statement, always followed by Pop; stack shape equals Call. The difference from Call (if any) is not visible in stack terms. |
@@ -97,7 +97,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x5e | Startup | `u` | op0 | 0 | fall | unused | host | Startup: not emitted by dmbc. |
 | 0x5f | RollStr | `-` | 1 | 1 | fall | verified | core | RollStr: pops a "NdM" text; pushes the roll. |
 | 0x60 | PushVal | `V` | 0 | 1 | fall | verified | core | PushVal: pushes the constant value operand (null, number from IEEE f32 bits, string, resource, type path, proc path). |
-| 0x61 | NewImage | `-` | see note | 1 | fall | inferred | host | NewImage: image(...) positional form; arity not exercised. |
+| 0x61 | NewImage | `-` | 2 | 1 | fall | inferred | host | NewImage: image(icon, loc) two-argument form, as the game uses it; other arities use NewImageArgs. |
 | 0x62 | PreInc | `v` | 0 | 1 | fall | verified | core | PreInc: ++v on the variable operand; pushes the new value. |
 | 0x63 | PostInc | `v` | 0 | 1 | fall | verified | core | PostInc: v++; pushes the old value. |
 | 0x64 | PreDec | `v` | 0 | 1 | fall | verified | core | PreDec: --v; pushes the new value. |
@@ -170,9 +170,9 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0xab | BrowseOpt | `-` | 3 | 0 | fall | inferred | host | BrowseOpt: stack [target, html, options]. |
 | 0xac | FList | `-` | 1 | 1 | fall | verified | host | FList: flist(path). |
 | 0xad | ORange | `u` | 2 | 1 | fall | inferred | host | ORange: stack [dist, center]; orange(). |
-| 0xaf | Read | `-` | see note | 1 | fall | inferred | host | Read: reading input from a client/savefile. |
-| 0xb0 | Index | `-` | see note | 1 | fall | inferred | core | Index: list index operation on a non-list receiver; not exercised. |
-| 0xb1 | PickProb | `Q` | see note | 0 | switch | inferred | core | PickProb: lazy pick with dynamic weights; shape not exercised. |
+| 0xaf | Read | `-` | 1 | 1 | fall | inferred | host | Read: pops a savefile node (from Index) and pushes the value read (`S[key] >> v`). |
+| 0xb0 | Index | `-` | 2 | 1 | fall | inferred | host | Index: stack [savefile, key]; pushes a savefile node that Read or Output then uses. |
+| 0xb1 | PickProb | `Q` | see note | 0 | switch | verified | core | PickProb: pops one weight per jump target (operand: the targets), jumps to a weighted random one; `pick(a;x, b;y)` with non-constant weights. |
 | 0xb2 | JmpOr | `u` | 0 | 0 | cond (stack) | verified | core | JmpOr: if the top of stack is truthy jump to operand0 keeping it; else pop it and fall through (short-circuit \|\|). |
 | 0xb3 | JmpAnd | `u` | 0 | 0 | cond (stack) | verified | core | JmpAnd: if the top of stack is falsy jump to operand0 keeping it; else pop it and fall through (short-circuit &&). |
 | 0xb4 | FDel | `-` | 1 | 1 | fall | verified | host | FDel. |
@@ -186,7 +186,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0xbc | HasCall | `-` | 2 | 1 | fall | verified | core | HasCall: stack [object, name]. |
 | 0xbe | HtmlEncode | `-` | 1 | 1 | fall | verified | core | HtmlEncode. |
 | 0xbf | HtmlDecode | `-` | 1 | 1 | fall | verified | core | HtmlDecode. |
-| 0xc0 | Time2Text | `-` | 2 | 1 | fall | verified | core | Time2Text: stack [time, format]. |
+| 0xc0 | Time2Text | `-` | 2 | 1 | fall | verified | host | Time2Text: stack [time, format]; formats with the host clock and timezone. |
 | 0xc1 | Input | `uuu` | 4 | 1 | fall | verified | host | Input: stack [prompt, title, default, list_or_null]; operands (type mask, ...). Pushes the raw answer; PromptCheck follows. |
 | 0xc2 | Sin | `-` | 1 | 1 | fall | unused | core | Sin (older id): dmbc emits 0x182. |
 | 0xc3 | Cos | `-` | 1 | 1 | fall | unused | core | Cos (older id): dmbc emits 0x183. |
@@ -261,14 +261,14 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x10d | WinGet | `-` | 3 | 1 | fall | verified | host | WinGet. |
 | 0x10e | WinClone | `-` | 3 | 0 | fall | verified | host | WinClone. |
 | 0x10f | WinShow | `-` | 3 | 0 | fall | verified | host | WinShow. |
-| 0x110 | IconMapColors | `uv` | see note | 0 | fall | inferred | host | IconMapColors: library code (mutates the icon var). |
+| 0x110 | IconMapColors | `uv` | op0+1 | 1 | fall | inferred | host | IconMapColors: stack [icon, args...]; operand0 = arg count, operand1 = the icon variable; a Pop follows in the game, so it pushes one value. |
 | 0x111 | IconScale | `v` | 2 | 0 | fall | inferred | host | IconScale. |
 | 0x112 | IconCrop | `v` | 4 | 0 | fall | inferred | host | IconCrop. |
 | 0x113 | Rgba | `-` | 4 | 1 | fall | inferred | core | Rgba: rgb(r,g,b,a) four-component form. |
 | 0x114 | IconStatesMode | `-` | 2 | 1 | fall | verified | host | IconStatesMode. |
-| 0x115 | IconGetPixel | `u` | see note | 1 | fall | inferred | host | IconGetPixel: library code. |
-| 0x116 | CallLib | `u` | see note | 1 | fall | inferred | host | CallLib: call(lib, func)(args) with an operand arg count. |
-| 0x117 | CallLibArgList | `-` | see note | 1 | fall | inferred | host | CallLibArgList. |
+| 0x115 | IconGetPixel | `u` | 6 | 1 | fall | inferred | host | IconGetPixel: six values, operand0 = 7 (the icon receiver is implicit); pushes the colour. |
+| 0x116 | CallLib | `u` | op0+2 | 1 | fall | inferred | host | CallLib: stack [library, function, args...]; operand0 = arg count. Shape read from game code (rust-g calls), not run against BYOND. |
+| 0x117 | CallLibArgList | `-` | 3 | 1 | fall | inferred | host | CallLibArgList: stack [library, function, arglist]. |
 | 0x118 | WinExists | `-` | 2 | 1 | fall | verified | host | WinExists. |
 | 0x119 | IconBlend | `v` | 4 | 0 | fall | inferred | host | IconBlend. |
 | 0x11a | IconSize | `-` | 2 | 1 | fall | verified | host | IconSize: stack [icon, which] (1 width, 2 height). |
@@ -287,7 +287,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x127 | WalkRandSpeed | `-` | 3 | 0 | fall | verified | host | WalkRandSpeed. |
 | 0x128 | Animate | `-` | 1 | 0 | fall | inferred | host | Animate: pops one assoc argument package. |
 | 0x129 | NullAnimate | `-` | 1 | 0 | fall | inferred | host | NullAnimate: animate(target). |
-| 0x12a | MatrixNew | `u` | op0 | 1 | fall | verified | core | MatrixNew: pops n; matrix(). |
+| 0x12a | MatrixNew | `u` | op0 | 1 | fall | verified | host | MatrixNew: pops n; matrix() is a host object. |
 | 0x12b | Database | `u` | op0 | 1 | fall | verified | host | Database: engine-library multiplexer: stack [src, mode, args...], operand0 = count; pushes the result. |
 | 0x12c | Try | `u` | 0 | 0 | try | verified | core | Try: opens a handler whose catch code starts at operand0; pushes a try frame (stack depth saved). |
 | 0x12d | Throw | `-` | 1 | 0 | throw | verified | core | Throw: pops a value and unwinds to the nearest try frame, pushing the value for the handler's SetVar. |
@@ -338,17 +338,17 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x15a | AssignInto | `v` | see note | 0 | fall | inferred | core | AssignInto: indexed assignment through the Cache/CacheKey registers; not exercised. |
 | 0x15b | PushCacheKey | `-` | 0 | 0 | fall | verified | core | PushCacheKey: saves the CacheKey register. |
 | 0x15c | PopCacheKey | `-` | 0 | 0 | fall | verified | core | PopCacheKey: restores it. |
-| 0x15d | Time2TextTZ | `u` | see note | 1 | fall | inferred | core | Time2TextTZ: time2text with a timezone argument. |
-| 0x15e | GeneratorInitialize | `v` | see note | 0 | fall | unused | host | GeneratorInitialize: engine-library code only. |
+| 0x15d | Time2TextTZ | `u` | 3 | 1 | fall | inferred | host | Time2TextTZ: stack [time, format, timezone]; needs the host clock and zone data. |
+| 0x15e | GeneratorInitialize | `v` | 4 | 1 | fall | inferred | host | GeneratorInitialize: four values; the result is stored into the generator by the next SetVar. |
 | 0x15f | SpliceText | `-` | 4 | 1 | fall | verified | core | SpliceText. |
 | 0x160 | SpliceTextChar | `-` | 4 | 1 | fall | verified | core | SpliceTextChar. |
-| 0x161 | RgbEx | `-` | see note | 1 | fall | inferred | core | RgbEx: rgb with a color space. |
+| 0x161 | RgbEx | `-` | 5 | 1 | fall | inferred | core | RgbEx: stack [a, b, c, alpha, space]; rgb(a, b, c, alpha, space) with space 0 RGB, 1 HSV, 2 HSL. |
 | 0x162 | Rgb2Num | `-` | 2 | 1 | fall | verified | core | Rgb2Num: stack [color, space]. |
 | 0x163 | GradientList | `-` | see note | 1 | fall | unused | host | GradientList: not emitted. |
 | 0x164 | Gradient | `-` | see note | 1 | fall | inferred | host | Gradient: gradient(list/values, index). |
 | 0x165 | LoadResource | `u` | see note | 1 | fall | inferred | host | LoadResource: load a resource by operand. |
 | 0x166 | IsPointer | `-` | 1 | 1 | fall | verified | core | IsPointer. |
-| 0x167 | JsonEncodeFlags | `u` | see note | 1 | fall | inferred | core | JsonEncodeFlags: json_encode(v, flags). |
+| 0x167 | JsonEncodeFlags | `u` | 2 | 1 | fall | inferred | core | JsonEncodeFlags: stack [value, flags]; json_encode(value, flags). |
 | 0x169 | Ceil | `-` | 1 | 1 | fall | verified | core | Ceil. |
 | 0x16a | Trunc | `-` | 1 | 1 | fall | verified | core | Trunc. |
 | 0x16b | Fract | `-` | 1 | 1 | fall | verified | core | Fract. |
@@ -365,7 +365,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x178 | RefCount | `-` | 1 | 1 | fall | verified | host | RefCount. |
 | 0x179 | LoadExt | `-` | 2 | 1 | fall | verified | host | LoadExt: stack [library, function]. |
 | 0x17a | CallExt | `u` | op0+1 | 1 | call | inferred | host | CallExt: stack [handle, args...]. |
-| 0x17b | CallExtArgList | `-` | see note | 1 | call | inferred | host | CallExtArgList: stack [handle, arglist]. |
+| 0x17b | CallExtArgList | `-` | 2 | 1 | call | inferred | host | CallExtArgList: stack [handle, arglist] (as `call_ext(handle)(args)` compiles in the game). |
 | 0x17c | NewAList | `u` | 2*op0 | 1 | fall | verified | core | NewAList: pops n (key, value) pairs; pushes an alist. |
 | 0x17e | IterPairValue | `v` | 0 | 0 | iterator | inferred | core | IterPairValue: stores the value of the current key/value pair in the variable operand. |
 | 0x17f | NewPixloc | `u` | op0 | 1 | fall | inferred | host | NewPixloc. |

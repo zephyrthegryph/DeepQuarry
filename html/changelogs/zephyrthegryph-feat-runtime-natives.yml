@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Verdigris binds are written against a host-value layer (verdigris/host) so the same native code can run in the own runtime as well as in BYOND"

@@ -50,7 +50,9 @@ pub(crate) fn begin_answers<R: Resolver>(
                     frontend.snapshot.tree.declaration_identity(),
                     world.unwrap_or(0)
                 );
-                db.begin_answers(&frontend.snapshot.tree, world, &|query| statics.resolve(*query))
+                db.begin_answers(&frontend.snapshot.tree, world, &|query| statics.resolve(*query));
+                // The inventory of procedure statics is the only part of the world a body edit moves.
+                db.set_answer_core(dm_ir::Resolver::answer_world(statics.underlying).unwrap_or(0));
             }
             Err(_) => db.begin_answers(&frontend.snapshot.tree, None, &|query| {
                 resolver.resolve(*query)
@@ -379,6 +381,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
             &bodies,
             &roster,
             &prepared.prepared,
+            (declarations.initializers, declarations.resource_search_context),
         ) {
             Ok(patched) => return Ok(Prepared::Incremental(Box::new(patched))),
             Err(reason) => {
@@ -437,6 +440,7 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
     bodies: &dm_tree::frontend::BodyArena<'f>,
     roster: &crate::lowering::PreparedBodyRoster<'f>,
     prepared: &crate::driver_facts::PreparedSourceAbi,
+    statics: (&dyn crate::initializer_policy::CapturedInitializerEvaluator, Option<u128>),
 ) -> Result<crate::retained_output::Patched, String> {
     let started = Instant::now();
     let db = memo.and_then(|memo| memo.query_db());
@@ -514,6 +518,32 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
         admitted.answered.settle(db);
     }
     let lower_seconds = admit_started.elapsed().as_secs_f64() - admit_seconds;
+    // The static declarations of the lowered procedures, classified as the whole program does.
+    let static_plan = {
+        let (initializers, resource_search_context) = statics;
+        let startup_evaluator = crate::startup::StartupEvaluator {
+            resource_search_context,
+            ordinary: initializers,
+            resolver: &static_resolver,
+            symbols: symbols.as_ref(),
+        };
+        let evaluator = crate::initializer_policy::EngineCapturedEvaluator {
+            engine: links.engine,
+            evaluator: &startup_evaluator,
+        };
+        let units: Vec<_> = contributions
+            .iter()
+            .map(|contribution| contribution.patch_record().record.identity())
+            .collect();
+        crate::retained_output::statics::plan(
+            &units,
+            &startup.facts(),
+            &admitted.link.tables,
+            &evaluator,
+            symbols.as_ref(),
+            frontend.plan.final_macros.contains_key("DEBUG"),
+        )?
+    };
     let patched = crate::retained_output::splice(
         retained,
         admitted,
@@ -523,6 +553,7 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
             std::sync::Arc::clone(prepared.units_owner()),
             startup.facts(),
         ),
+        static_plan,
         executor,
     )?;
     crate::compile_stats::note_patch(patched.changed_bodies);

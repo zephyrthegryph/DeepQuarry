@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::channel::Quantity;
 use vg_core::outbox::{Lane, MAX_SUBSCRIBER, Subscriber, WatchId};
@@ -369,7 +369,7 @@ pub fn is_sense_payload(payload: u32) -> bool {
 /// Applies a batch of commands, flat: `ADD: 1, code, cell, channel, key, observed band, strict mask, hysteresis, n, level * n`;
 /// `REMOVE: 2, code, cell, channel, key`; `FORGET: 3, key`. Returns the keys whose ADD was refused (the reasons: `vg_sense_refused`).
 #[auxmacros::bind("/proc/sense_commit")]
-fn sense_commit(commands: ByondValue) -> Result<ByondValue> {
+fn sense_commit(commands: HostValue) -> Result<HostValue> {
     let v = commands
         .held_list()?
         .iter()
@@ -439,7 +439,7 @@ thread_local! {
 
 /// The reasons commands were refused since the last call (`key: reason; ...`), empty when none were.
 #[auxmacros::bind("/proc/sense_refused")]
-fn sense_refused() -> Result<ByondValue> {
+fn sense_refused() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(
         LAST_REFUSED.with_borrow_mut(std::mem::take),
     )?.leak())
@@ -447,7 +447,7 @@ fn sense_refused() -> Result<ByondValue> {
 
 /// `list(live sets, live registrations)`.
 #[auxmacros::bind("/proc/sense_live")]
-fn sense_live() -> Result<ByondValue> {
+fn sense_live() -> Result<HostValue> {
     let (sets, regs) = live();
     #[allow(clippy::cast_precision_loss)]
     crate::world::list([sets as f32, regs as f32])
