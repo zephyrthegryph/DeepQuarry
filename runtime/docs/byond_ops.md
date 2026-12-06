@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 288 verified, 62 inferred, 26 unused.
+376 opcodes: 289 verified, 61 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
@@ -204,7 +204,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0xd0 | MinList | `-` | 1 | 1 | fall | verified | core | MinList: min(list). |
 | 0xd1 | MaxList | `-` | 1 | 1 | fall | verified | core | MaxList: max(list). |
 | 0xd2 | Pick | `-` | 1 | 1 | fall | verified | core | Pick: pops a list; pushes a random element. |
-| 0xd3 | NewImageArgList | `-` | 2 | 1 | fall | inferred | host | NewImageArgList: image(arglist) with a leading target. |
+| 0xd3 | NewImageArgList | `-` | 1 | 1 | fall | verified | host | NewImageArgList: image(a, b, name = c): pops one assoc list of the arguments (dmbc: named_arguments, then 0xd3). |
 | 0xd4 | NewImageArgs | `u` | op0 | 1 | fall | inferred | host | NewImageArgs: image(a, b, ...) pops n. |
 | 0xd7 | FCopyRsc | `-` | 1 | 1 | fall | verified | host | FCopyRsc. |
 | 0xd9 | ShellAllowed | `-` | see note | 0 | fall | unused | host | ShellAllowed: not emitted. |

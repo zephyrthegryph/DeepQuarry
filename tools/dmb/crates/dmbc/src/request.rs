@@ -42,6 +42,10 @@ pub struct BuildRequest {
     /// Reporting policy only; never part of build identity or reuse.
     #[serde(default)]
     pub warnings: crate::diagnostics::WarningPolicy,
+    /// Also write the runtime's program image (`rustydream-image`) built from the pre-link units to this
+    /// file (`cold/prepared/image.rs`). An output only: not part of build identity or reuse.
+    #[serde(default)]
+    pub emit_image: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

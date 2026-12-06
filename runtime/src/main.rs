@@ -48,6 +48,27 @@ enum Command {
         #[arg(long)]
         verify: bool,
     },
+    /// Boot a game from a `.dmb` (or a saved `.img`) through the BYOND-instruction interpreter.
+    BootImage {
+        input: PathBuf,
+        #[arg(long)]
+        bind: Option<String>,
+        #[arg(long)]
+        exit_after_ready: bool,
+        #[arg(long)]
+        stage_timeout_seconds: Option<u64>,
+        /// `world.params` as `a=b&c=d`.
+        #[arg(long)]
+        world_params: Option<String>,
+    },
+    /// Compare two saved ProgramImages by what their ids stand for (ids and table order ignored).
+    ImageDiff {
+        a: PathBuf,
+        b: PathBuf,
+        /// How many differences to print per kind and category.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
     /// Compare two `unit_tests.json` results (DreamDaemon first, the runtime second), test for test.
     /// Exits 1 when anything differs.
     TestDiff {
@@ -135,6 +156,25 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::BootImage { input, bind, exit_after_ready, stage_timeout_seconds, world_params } => {
+            let opts = rustydream_bworld::boot::BootOptions { input, bind, exit_after_ready, stage_timeout_seconds, world_params };
+            rustydream_bworld::boot::run(&opts).map_err(|e| anyhow::anyhow!("{e}"))
+        }
+        Command::ImageDiff { a, b, limit } => {
+            let load = |path: &PathBuf| -> Result<rustydream_image::ProgramImage> {
+                let file = std::fs::File::open(path)?;
+                Ok(rustydream_image::ProgramImage::load(std::io::BufReader::new(file))?)
+            };
+            let (image_a, image_b) = (load(&a)?, load(&b)?);
+            let started = std::time::Instant::now();
+            let report = rustydream_image::canon::diff(&image_a, &image_b, limit);
+            print!("{report}");
+            println!("compare_seconds {:.2}", started.elapsed().as_secs_f64());
+            if report.total() != 0 {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Command::TestDiff { dreamdaemon, runtime, ignore_duration } => {
             let load = |p: &PathBuf| -> Result<test_diff::Rows> {
                 let text = std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?;

@@ -303,6 +303,13 @@ impl Vm {
                 None => Err(Trap::Runtime(format!("Cannot index {}", list.kind_name()))),
             },
             Value::Null => Err(Trap::Runtime("cannot read from list".into())),
+            Value::GlobalVars => match key {
+                Value::Str(name) => Ok(self
+                    .find_str(name)
+                    .and_then(|id| self.global_names.get(&id).copied())
+                    .map_or(Value::Null, |i| self.globals[i].clone())),
+                other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
+            },
             Value::Str(s) => match key {
                 Value::Num(n) if *n >= 1.0 && (*n as usize) <= s.len() => Ok(Value::bytes(&s[*n as usize - 1..*n as usize])),
                 _ => Err(Trap::Runtime("list index out of bounds".into())),
@@ -315,6 +322,16 @@ impl Vm {
         match list {
             Value::List(l) => self.list_put(host, *l, key, v),
             Value::Null => Err(Trap::Runtime("Cannot modify null[...]".into())),
+            Value::GlobalVars => match key {
+                Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
+                    Some(i) => {
+                        self.globals[i] = v;
+                        Ok(())
+                    }
+                    None => Err(Trap::Runtime(format!("undefined global var: {}", String::from_utf8_lossy(name)))),
+                },
+                other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
+            },
             Value::Obj(_) => match self.user_proc(host, list, b"operator[]=", vec![key.clone(), v])? {
                 Some(_) => Ok(()),
                 None => Err(Trap::Runtime("Cannot assign into object".into())),
@@ -345,7 +362,7 @@ impl Vm {
         let names = self.object_var_names(host, o);
         let items: Vec<Value> = names.iter().map(|n| Value::bytes(n)).collect();
         let mut list = crate::list::DmList::from_items(items);
-        list.bound = Some(o);
+        list.vars_of = Some(o);
         Value::List(host.lists().alloc(list))
     }
 
@@ -358,7 +375,7 @@ impl Vm {
 
     /// `L[key]`, where a list bound to an object (`obj.vars`) reads the object's variable.
     pub(crate) fn list_get<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, Trap> {
-        let bound = host.lists().get(l).and_then(|x| x.bound);
+        let bound = host.lists().get(l).and_then(|x| x.vars_of);
         match (bound, key) {
             (Some(o), Value::Str(name)) => {
                 let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
@@ -384,7 +401,7 @@ impl Vm {
 
     /// `L[key] = v`, where a list bound to an object writes the object's variable.
     pub(crate) fn list_put<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value, v: Value) -> Result<(), Trap> {
-        let bound = host.lists().get(l).and_then(|x| x.bound);
+        let bound = host.lists().get(l).and_then(|x| x.vars_of);
         match (bound, key) {
             (Some(o), Value::Str(name)) => {
                 let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));

@@ -4378,6 +4378,7 @@ dependencies = [
  "bincode",
  "clap",
  "hex",
+ "rustydream-bworld",
  "rustydream-compiler-opendream",
  "rustydream-ecs",
  "rustydream-engine",
@@ -4403,6 +4404,14 @@ version = "0.1.0"
 dependencies = [
  "byond-dmb",
  "fancy-regex",
+ "rustydream-image",
+]
+
+[[package]]
+name = "rustydream-bworld"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
  "rustydream-image",
 ]
 

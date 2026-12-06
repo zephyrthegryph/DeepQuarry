@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The native compiler patches a new var with a string default and a default edit between none, a number and a string instead of recompiling the whole program, and no longer treats worktree-specific tgui/public chunk files as a changed resource listing"

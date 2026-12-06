@@ -63,6 +63,47 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
 
+## 2026-12-06 World from the image (feat/runtime-world-from-image)
+
+New crate `runtime/crates/bworld`: a world over `ProgramImage` that implements the bvm `Host` trait, plus the
+`boot-image` command. Decision: it is its own small object store rather than input-neutral `ecs`, because `ecs`
+(18.8k lines) is welded to OpenDream types; nothing in it names an OpenDream opcode.
+
+Reproduce (real game .dmb, from `runtime/`):
+
+    cargo build --release -p rustydream-bworld --examples
+    ./target/release/examples/explore.exe <game.dmb>
+    rustydream boot-image <file.dmb|file.img> [--bind ..] [--exit-after-ready] [--stage-timeout-seconds N] [--world-params "a=b&c=d"]
+
+Stages on the real game (`fluffstation.test.dmb`: 53223 types, 132291 procs, 8.0M instructions):
+
+| stage | result | time |
+|---|---|---|
+| load image | ok | 9.6 s |
+| 1 types (parents, var tables, proc tables) | 5.5M var entries; 20000 sampled (type,var) pairs vs chain walk: 0 failures | 0.13 s |
+| 2 globals | 4767 globals, 3385 constant, init order listed | <0.01 s |
+| 3 map | 35,081 objects, 3 z-levels, counts match the image; `Instance.init` run through bvm | ~1 s |
+| 4 Host | vars incl. builtins and live `vars`/`global.vars`, new/del, world vars and params, proc lookup with `..()`, Time2Text(TZ), GetConfig(env), image, locate/get_step/range/block, file ops | |
+| 5 boot | global initializers run until the first failure below; `world/New` not reached | 0.5 s |
+
+First failure now: `<generated proc 120689>` (global init) calls `RegexNew` (0x13a), not implemented.
+
+Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259, NewArgList 209 (interpreter),
+Viewers 121, RegexNew 120, MatrixNew 111, View 89, Step 78, WinOutput 64, WinSet 57, Index 55, RefCount 49, StepTowards 39.
+Undefined methods (no proc defines them): list Cut 603, Join 119, Swap 45, then OpenPort, SetConfig, RemoveAll, Flush.
+
+### For the bvm lane (interpreter core gaps found)
+Added by this lane in bvm: `DmList.vars_of` (live `vars` view), `GlobalVars` indexing, world procs get `src = world`,
+`..()` walks same-type duplicate proc entries before the parent, `NewImageArgList` pops 1, `null + list`, list `|`/`&`,
+`DmList.alist` (NewAList keys are never positional). Still open: `NewArgList` (0xcf) needs interpreter expansion,
+list `Cut`/`Join`/`Swap` methods, alist lookup is a linear scan (the game builds ~213k-row alists: needs a hash index).
+
+### Next steps
+1. RegexNew + regex methods (Find/Replace) in `bworld` host; MatrixNew; View/Viewers/Step.
+2. Keep running `explore` and fixing the top failure until `/world/New` runs; then `SetupLogging`, `RunUnitTests`
+   (world params `test-focus`, `unit-tests-file`; needs the Verdigris natives from the natives lane).
+3. Hash-index alists; scheduler already drives sleep/spawn from ticks (`run.rs`).
+
 
 ## 2026-12-06 Differential conformance harness (feat/runtime-conformance)
 
@@ -157,3 +198,38 @@ Also in this round (all shared code in bvm, hosts only add thin hooks): BYOND's 
 provide `new /savefile` and `new /file`. Conformance went from 38 differences to 3 (`text_macro_ref`, `types_new_args_order`, `types_new_named_args`: see `conformance/known_differences.md`).
 Parked in `runtime/conformance/parked/` (not in the corpus; they ran once on DreamDaemon and their results informed the code above, they need a golden run and bvm hooks for savefile/image): snippets for savefile Index/Read, PickProb, image(), RNG variants, `vars`, `\ref`/`\icon`.
 `byond_ops.md` rows were not flipped to `verified` in this round.
+## from_units (second producer of ProgramImage), 2026-12-06
+
+Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
+
+What exists: `PreparedCold::to_image` (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`) builds a `ProgramImage`
+from the frozen units, the class projection and the symbols, with no table assignment and no `.dmb` writer.
+`dmbc compile --emit-image <file>` (one-shot, full compile; with an incremental result pass `--no-cache`) writes it
+next to the normal outputs; "instead of the `.dmb`" is not done, and the daemon path only works when the daemon
+serves a full compile. `rustydream image-diff a.img b.img [--limit N]` runs `rustydream_image::canon::diff`
+(ignores ids, string and table order; compares everything else). The decoder is shared (`decode.rs`).
+
+Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), units image vs `from_dmb` of the same compile
+(53,224 types, 132,291 procs, 8,004,469 instructions in both): proc code and heads equal except the map-instance
+init procs; counts per category (a=dmb, b=units; only-a / only-b / differing):
+header 0/0/1 (flags), type_order 0/0/1, types 0/23/426,683, proc_set 1,337/1,337/0, proc_code 1,337/1,337/1,237,
+globals 370/47/3, resources 3,819/2,417/0, instances 3,271/0/70, world 0/0/3, map 7,994/0/1.
+
+Timing (this machine, dev-fast dmbc, two workers): image from units 14.9 s (+0.55 s write) vs link
+(SymbolicLinking 5.2 s) + Composition (4.1 s, includes the `.dmb` write) = 9.3 s in the same run. The units image is
+SLOWER today because it is a cold decode of 8 M instructions plus the template conversion; it also produces less.
+`from_dmb` of the `.dmb` 11 s, diff 22 s.
+
+Reproduce: build dmbc (`cargo build --profile dev-fast -p dmbc` in `tools/dmb`) and rustydream (`-p rustydream` in `runtime`), copy
+`fluffstation.dme` to `fluffstation.test.dme`, `dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG
+--artifact-directory D --emit-image D/units.img fluffstation.test.dme`, then `rustydream image-from-dmb D/fluffstation.test.dmb --out D/dmb.img`,
+`rustydream image-diff D/dmb.img D/units.img`.
+
+Next steps, in order of count:
+1. Types (426k): header fields, var declarations, defaults, builtin overrides and mob rows of source types; reuse the
+   projection's headers/members logic from a NEW module (class_projection*, cold.rs were off limits to this lane).
+2. Type order: the writer's class order comes from the linker's `class_inventory`; mirror it or sort canonically.
+3. Map-instance init procs (1,337 only-a/only-b: keyed differently, instance numbering) and instances/map/resources:
+   resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
+4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
+5. Print time-per-step in `to_image`; make the template conversion cached.

@@ -122,7 +122,9 @@ impl Vm {
             CallTarget::Static(p) => {
                 let def = &self.image.procs[p.index()];
                 if !matches!(def.owner, ProcOwner::Type(_)) {
-                    return self.enter(fib, p, Value::Null, args, RetMode::Push);
+                    let is_world_proc = def.name.is_some_and(|n| self.world_procs.get(&n) == Some(&p));
+                    let src = if is_world_proc { Value::Obj(host.world()) } else { Value::Null };
+                    return self.enter(fib, p, src, args, RetMode::Push);
                 }
                 (def.name.ok_or_else(|| Trap::Runtime("call of an unnamed proc".into()))?, Some(p))
             }
@@ -131,6 +133,7 @@ impl Vm {
             Value::Obj(o) => {
                 let found = match host.type_of(*o) {
                     Some(ty) => self.find_proc(ty, name),
+                    None if *o == host.world() => self.world_procs.get(&name).copied(),
                     None => None,
                 };
                 match found.or(stat) {

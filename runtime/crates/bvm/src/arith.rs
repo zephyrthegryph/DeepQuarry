@@ -215,6 +215,10 @@ impl Vm {
             }
             (Value::Str(_), _) => Err(self.op_error(host, OP_ADD, &a, &b, false)),
             (Value::Null, Value::Str(_)) => Ok(b),
+            (Value::Null, Value::List(_)) => {
+                let empty = Value::List(host.lists().alloc(Default::default()));
+                self.add(host, empty, b)
+            }
             (Value::List(l), _) => {
                 let mut items = host.lists().get(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?.clone();
                 match &b {
