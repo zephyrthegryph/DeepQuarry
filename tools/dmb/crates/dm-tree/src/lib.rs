@@ -161,14 +161,14 @@ pub struct SemanticTree {
     inventory: Arc<resolver::ResolverInventory>,
     intrinsic_fields: Arc<HashMap<(SymbolId, SymbolId), dm_ir::OpaqueFieldBase>>,
 }
-/// One numeric default edit of a formal var (see `SemanticTree::default_edits`).
+/// One default edit of a formal var (see `SemanticTree::default_edits`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DefaultEdit {
     pub owner: SymbolId,
     pub name: SymbolId,
-    /// f32 bits of the previous and the new numeric literal default.
-    pub old_bits: u32,
-    pub value_bits: u32,
+    /// The previous and the new default.
+    pub old: DefaultLiteral,
+    pub new: DefaultLiteral,
 }
 /// Pure default edits from the tree with identity `from_identity`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -187,15 +187,24 @@ pub struct AppendedCallables {
 }
 /// A newly declared instance var whose Variables-table record is fully
 /// determined by the row: formal, not static/const/global, no array shape, and
-/// a default that is absent (null) or one numeric literal.
+/// a default that is absent (null), one numeric literal or one plain string literal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AppendedField {
     pub owner: SymbolId,
     pub name: SymbolId,
     /// Source modifier bits (0, or 4 for tmp).
     pub flags: u32,
-    /// f32 bits of the numeric default; `None` is null.
-    pub default_bits: Option<u32>,
+    /// The default: null, an f32 number or a plain text literal.
+    pub default: DefaultLiteral,
+}
+/// The default of a formal var a change set names: absent, one numeric literal or one plain string literal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DefaultLiteral {
+    Null,
+    /// f32 bits of a numeric literal.
+    Number(u32),
+    /// The spelling of a plain string literal token, quotes included: no escape, no `[` interpolation, one line.
+    Text(SymbolId),
 }
 impl SemanticTree {
     /// The classified declaration change from the tree this one was derived from, when known.

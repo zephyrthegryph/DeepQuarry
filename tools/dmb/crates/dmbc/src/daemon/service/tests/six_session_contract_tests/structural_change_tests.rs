@@ -146,6 +146,37 @@ fn numeric_default_edits_on_the_general_path_match_fresh() {
 }
 
 #[test]
+fn text_and_absent_defaults_splice_and_match_fresh() {
+    // A default that moves between none, a number and a plain string literal rewrites its Variables record (the string is
+    // interned by the model path); a new var with a string default appends. Every revision equals a fresh compile.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let mut previous = initial.clone();
+    let mut count = crate::retained_output::applied(&roots.manifest(0));
+    for default in ["= \"seven\"", "= \"eight\"", "= 9", "", "= 4", "= \"\""] {
+        let edited = TREE.replace("var/value = 7", &format!("var/value {default}"));
+        edit_all(&roots, &edited);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "default `{default}` must publish new content");
+        previous = current;
+        count += 1;
+        assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "default `{default}` did not splice");
+    }
+    edit_all(&roots, TREE);
+    compare_revision(&shared, &roots);
+    count += 1;
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "the default back to 7 did not splice");
+    let appended = TREE.replace("    var/own = 2\n", "    var/own = 2\n    var/added_text = \"label\"\n");
+    edit_all(&roots, &appended);
+    compare_revision(&shared, &roots);
+    count += 1;
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "a new var with a string default did not append");
+}
+
+#[test]
 fn changed_locals_splice_a_new_frame_and_match_fresh() {
     // A body edit that adds or removes a local changes the unit's frame; the general path appends the frame
     // and repoints the procedure record instead of composing the whole program.
