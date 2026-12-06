@@ -1,0 +1,10 @@
+[package]
+name = "rustydream-bworld"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "World model built from a ProgramImage: types, globals, map, and the Host for the BYOND interpreter"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }

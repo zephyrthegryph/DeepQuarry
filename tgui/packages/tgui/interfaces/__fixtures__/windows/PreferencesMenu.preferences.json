@@ -23,20 +23,28 @@
 		"preview_render_ms": 0
 	},
 	"catalog_cache_key": "fixture",
-	"open_category": "vore",
+	"open_category": "preferences",
 	"category_index": [
 		"identity",
 		"appearance",
-		"vore",
+		"loadout",
+		"preferences",
 		"game"
 	],
 	"structure_version": 1,
 	"category_patch": {},
-	"current_values": {},
+	"current_values": {
+		"auto_backup_implant": false,
+		"resleeve_lock": false,
+		"resleeve_scan": true,
+		"mind_scan": true,
+		"capture_crystal": true
+	},
 	"color_links": {},
 	"editor_data": {
 		"birthday": null,
 		"body_markings": null,
+		"color_glow": null,
 		"ear_secondary": null,
 		"faction_affiliations": null,
 		"flavor": null,
@@ -46,11 +54,9 @@
 		"nif_status": null,
 		"occupation": null,
 		"organs": null,
-		"persistence": null,
 		"robot_chassis": null,
 		"species_picker": null,
 		"trait_picker": null,
-		"vore_messages": null,
 		"vore_prefs": {
 			"prefs": {
 				"digestable": 1,
@@ -124,6 +130,10 @@
 				"spont_front": "Gullet",
 				"spont_left": null,
 				"spont_right": null
+			},
+			"adult": {
+				"visible_tummies": true,
+				"micro_pickup": false
 			}
 		}
 	},
@@ -135,7 +145,7 @@
 	"text_markers": {},
 	"pref_categories": [
 		{
-			"category": "vore",
+			"category": "preferences",
 			"groups": [
 				{
 					"group": "",
@@ -145,6 +155,56 @@
 							"key": "vore_prefs",
 							"sort_order": 10,
 							"display_name": null
+						}
+					]
+				},
+				{
+					"group": "backup",
+					"items": [
+						{
+							"type": "widget",
+							"key": "auto_backup_implant",
+							"label": "Auto Backup Implant",
+							"widget": "boolean",
+							"props": {},
+							"value": false
+						},
+						{
+							"type": "widget",
+							"key": "resleeve_lock",
+							"label": "Lock Resleeve",
+							"widget": "boolean",
+							"props": {},
+							"value": false
+						},
+						{
+							"type": "widget",
+							"key": "resleeve_scan",
+							"label": "Allow Resleeve Scan",
+							"widget": "boolean",
+							"props": {},
+							"value": true
+						},
+						{
+							"type": "widget",
+							"key": "mind_scan",
+							"label": "Allow Mind Scan",
+							"widget": "boolean",
+							"props": {},
+							"value": true
+						}
+					]
+				},
+				{
+					"group": "capture",
+					"items": [
+						{
+							"type": "widget",
+							"key": "capture_crystal",
+							"label": "Use Capture Crystal",
+							"widget": "boolean",
+							"props": {},
+							"value": true
 						}
 					]
 				}

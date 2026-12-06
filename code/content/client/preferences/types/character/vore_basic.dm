@@ -1,26 +1,4 @@
-// migrated: vore_egg_type + autohiss basic scalar prefs.
-
-/datum/preference/text/human/vore_egg_type
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "vore_egg_type"
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-	maximum_value_length = MAX_NAME_LEN
-
-/datum/preference/text/human/vore_egg_type/create_default_value()
-	return "Egg"
-
-/datum/preference/text/human/vore_egg_type/get_pref_choices(datum/preferences/preferences)
-	return GLOB.global_vore_egg_types
-
-/datum/preference/text/human/vore_egg_type/is_valid(value)
-	if(!istext(value))
-		return FALSE
-	return (value in GLOB.global_vore_egg_types)
-
-/datum/preference/text/human/vore_egg_type/apply_to_human(mob/living/carbon/human/target, value)
-	STATE_SET(target, vore_fx, vore_egg_type, value)
-
+// migrated: the autohiss basic scalar pref.
 
 /datum/preference/text/human/autohiss
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

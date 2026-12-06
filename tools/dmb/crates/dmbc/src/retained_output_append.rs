@@ -777,9 +777,18 @@ pub(super) fn splice_appended(
                 let record = u32::try_from(model.variables.len()).map_err(|_| {
                     crate::composition::CompositionError::NonContiguous("variable table overflow".into())
                 })?;
-                let (kind, value) = match field.default_bits {
-                    None => (0u8, 0u32),
-                    Some(bits) => (42u8, bits),
+                let (kind, value) = match field.default {
+                    dm_tree::DefaultLiteral::Null => (0u8, 0u32),
+                    dm_tree::DefaultLiteral::Number(bits) => (42u8, bits),
+                    dm_tree::DefaultLiteral::Text(literal) => {
+                        let spelled = symbols.text(literal).ok_or_else(|| {
+                            crate::composition::CompositionError::NonContiguous("added var default has no spelling".into())
+                        })?;
+                        let inner = spelled.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).ok_or_else(|| {
+                            crate::composition::CompositionError::NonContiguous("added var default is not a string literal".into())
+                        })?;
+                        (6u8, strings.intern(model, inner.as_bytes())?)
+                    }
                 };
                 model.variables.push(byond_dmb::dmb::Variable { kind, value, name: name_id });
                 records.push(record);

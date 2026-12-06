@@ -152,6 +152,12 @@ struct Obj {
 /// An in-memory host: objects with variables, `world.log` capture.
 pub struct MemHost {
     lists: ListStore,
+    /// `new /file(path)`: a file reference (nothing is read).
+    files: HashMap<ObjId, Vec<u8>>,
+    /// In-memory savefiles: key to value, in write order.
+    savefiles: HashMap<ObjId, Vec<(Vec<u8>, Value)>>,
+    /// `S[key]` nodes: the savefile and the key.
+    nodes: HashMap<ObjId, (ObjId, Vec<u8>)>,
     objs: Vec<Obj>,
     image: Arc<ProgramImage>,
     pub log: Vec<String>,
@@ -161,7 +167,7 @@ pub struct MemHost {
 impl MemHost {
     pub fn new(image: Arc<ProgramImage>) -> MemHost {
         let objs = vec![Obj { ty: None, vars: HashMap::new() }, Obj { ty: None, vars: HashMap::new() }];
-        MemHost { lists: ListStore::new(), objs, image, log: Vec::new(), now: 0.0 }
+        MemHost { lists: ListStore::new(), files: HashMap::new(), savefiles: HashMap::new(), nodes: HashMap::new(), objs, image, log: Vec::new(), now: 0.0 }
     }
     pub fn live_objects(&self) -> usize {
         self.objs.iter().skip(2).filter(|o| o.ty.is_some()).count()
@@ -201,6 +207,12 @@ impl Host for MemHost {
                 _ => {}
             }
         }
+        if name.text == b"dir" {
+            if let Some(entries) = self.savefiles.get(&obj) {
+                let keys: Vec<Value> = entries.iter().map(|(k, _)| Value::bytes(k)).collect();
+                return Ok(Value::List(self.lists.alloc_items(keys)));
+            }
+        }
         let o = self.objs.get(obj.0 as usize).ok_or("bad object")?;
         if name.text == b"type" {
             if let Some(ty) = o.ty {
@@ -224,7 +236,22 @@ impl Host for MemHost {
             None => b"world".to_vec(),
         }
     }
-    fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
+    fn output(&mut self, target: &Value, value: &Value, text: &[u8]) -> HostResult<()> {
+        if let Value::Obj(n) = target {
+            if let Some((sf, key)) = self.nodes.get(n).cloned() {
+                // `S["k"] << value`: lists are stored by value.
+                let stored = match value {
+                    Value::List(l) => Value::List(self.lists.copy(*l).ok_or("bad list")?),
+                    v => v.clone(),
+                };
+                let entries = self.savefiles.entry(sf).or_default();
+                match entries.iter_mut().find(|(k, _)| *k == key) {
+                    Some(e) => e.1 = stored,
+                    None => entries.push((key, stored)),
+                }
+                return Ok(());
+            }
+        }
         match target {
             Value::Obj(ObjId(0 | 1)) => {
                 self.log.push(String::from_utf8_lossy(text).into_owned());
@@ -261,8 +288,49 @@ impl Host for MemHost {
         }
         Ok(Value::Null)
     }
+    fn new_prim(&mut self, prim: u8, args: &[Value]) -> HostResult<Option<Value>> {
+        self.objs.push(Obj { ty: None, vars: HashMap::new() });
+        let id = ObjId(self.objs.len() as u32 - 1);
+        match prim {
+            36 => {
+                self.savefiles.insert(id, Vec::new());
+            }
+            39 => {
+                self.files.insert(id, if let Some(Value::Str(p)) = args.first() { p.to_vec() } else { Vec::new() });
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some(Value::Obj(id)))
+    }
     fn builtin(&mut self, opcode: u32, args: &[Value], _operands: &[Operand]) -> HostResult<Value> {
         match (opcode, args) {
+            // A headless world has no client to send a browser window or a resource to.
+            (0x27 | 0xab, _) => Ok(Value::Null),
+            // Libraries are not loaded by this host: every `call_ext()` target is missing (DreamDaemon's message on Windows).
+            (0x116 | 0x117, _) => Err("The specified procedure could not be found.".into()),
+            (0xb0, [Value::Obj(sf), Value::Str(key)]) if self.savefiles.contains_key(sf) => {
+                self.objs.push(Obj { ty: None, vars: HashMap::new() });
+                let n = ObjId(self.objs.len() as u32 - 1);
+                self.nodes.insert(n, (*sf, key.to_vec()));
+                Ok(Value::Obj(n))
+            }
+            (0xaf, [Value::Obj(n)]) if self.nodes.contains_key(n) => {
+                let (sf, key) = self.nodes[n].clone();
+                let v = self.savefiles.get(&sf).and_then(|e| e.iter().find(|(k, _)| *k == key)).map(|(_, v)| v.clone()).unwrap_or(Value::Null);
+                Ok(match v {
+                    Value::List(l) => Value::List(self.lists.copy(l).ok_or("bad list")?),
+                    v => v,
+                })
+            }
+            // image(icon, loc, icon_state, layer, dir)
+            (0x61 | 0xd4, vals) => {
+                let ty = self.image.types.iter().position(|t| self.image.string(t.path) == b"/image").ok_or("no /image type")?;
+                let id = self.new_object(TypeId(ty as u32))?;
+                for (name, v) in ["icon", "loc", "icon_state", "layer", "dir"].iter().zip(vals.iter()) {
+                    self.objs[id.0 as usize].vars.insert(name.as_bytes().to_vec(), v.clone());
+                }
+                Ok(Value::Obj(id))
+            }
             (0x10a, [Value::Str(p)]) => {
                 for (i, t) in self.image.types.iter().enumerate() {
                     if self.image.string(t.path) == &p[..] {
@@ -312,6 +380,15 @@ pub fn run_bvm(dmb: &Path) -> Result<Vec<String>, String> {
 pub fn extract_transcript(log: &str) -> Option<Vec<String>> {
     // DreamDaemon follows `runtime error: ...` with a `proc name:` line (and a stack for some errors); ours has none.
     let lines: Vec<&str> = log.lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.starts_with("proc name: ") && *l != "connected" && !l.starts_with("Logged in as ")).collect();
+    // After a native library fails to load DreamDaemon logs one empty line of its own.
+    let mut cleaned: Vec<&str> = Vec::with_capacity(lines.len());
+    for l in lines {
+        if l.is_empty() && cleaned.last().is_some_and(|p| p.ends_with("The specified procedure could not be found.")) {
+            continue;
+        }
+        cleaned.push(l);
+    }
+    let lines = cleaned;
     let start = lines.iter().position(|l| l.starts_with("# byond "))?;
     let end = lines.iter().rposition(|l| *l == "# end")?;
     (end >= start).then(|| lines[start..=end].iter().map(|s| s.to_string()).collect())
