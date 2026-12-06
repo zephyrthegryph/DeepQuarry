@@ -146,7 +146,7 @@ impl PreparedContribution {
         frontend: &dm_tree::frontend::ColdFrontend,
         body: &dm_tree::frontend::BodyOccurrence,
         prepared: &crate::procedure_policy::PreparedUnit,
-        debug: crate::debug_sources::DebugOrigins,
+        debug: impl Into<crate::debug_sources::FrozenDebugOrigins>,
         required_types: Arc<[SymbolId]>,
         modified_seeds: Vec<PreparedModifiedSeed>,
         modified_recipes: Option<Arc<[crate::modified_initializers::SourceRecipe]>>,

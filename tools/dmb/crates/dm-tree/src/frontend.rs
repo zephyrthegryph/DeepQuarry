@@ -811,6 +811,11 @@ pub use expansion_site::InvocationOutput;
 /// See [`ColdFrontend::site_mapper`].
 pub struct SiteMapper<'a>(Mapping<'a>);
 impl SiteMapper<'_> {
+    /// [`ColdFrontend::debug_site`] through this mapper's remembered row, so questions asked in ascending order (a body's
+    /// debug anchors) do not search every origin row each time.
+    pub fn debug_site(&self, expanded_offset: usize) -> Option<(Arc<str>, usize)> {
+        self.0.debug_site(expanded_offset)
+    }
     pub fn debug_site_column(&self, expanded_offset: usize) -> Option<(Arc<str>, usize, usize)> {
         self.0.debug_site_column(expanded_offset)
     }

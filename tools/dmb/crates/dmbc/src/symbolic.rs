@@ -561,10 +561,16 @@ fn finish_frozen_inventory(
 
     drop(initializer_timer);
     let order_timer = dm_profile::detail_timer("link.orders");
+    let drop_timer = dm_profile::detail_timer("link.orders.release_inputs");
     drop(source_bindings);
     drop(string_inventory);
+    drop(drop_timer);
+    let procedure_timer = dm_profile::detail_timer("link.orders.procedures");
     procedure_order::complete(&mut inventory).map_err(IntegrationError::InvalidInitializer)?;
+    drop(procedure_timer);
+    let string_timer = dm_profile::detail_timer("link.orders.strings");
     string_order::complete(&mut inventory, &units).map_err(IntegrationError::InvalidInitializer)?;
+    drop(string_timer);
     drop(order_timer);
     let tables = {
         let _detail = dm_profile::detail_timer("link.table_assignment");

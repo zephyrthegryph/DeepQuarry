@@ -41,7 +41,7 @@ pub enum Table {
 }
 /// Anonymous executable initialization domains. A map descriptor has its own
 /// occurrence identity even when it initializes the same receiver class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum InitializerIdentity {
     Global,
     Class(SymbolId),
@@ -49,7 +49,7 @@ pub enum InitializerIdentity {
     Modified(SymbolId),
 }
 /// Proc and verb semantic namespaces remain distinct even when sharing a wire table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     ProcedureStatic(dm_ir::ProcedureStaticIdentity),
     String(SymbolId),
@@ -190,7 +190,7 @@ pub struct LinkTables {
 fn link_lap(lap: &mut std::time::Instant, label: &str) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1")) {
-        eprintln!("detail {label}: {:.3}s", lap.elapsed().as_secs_f64());
+        dm_profile::detail_note(format_args!("detail {label}: {:.3}s", lap.elapsed().as_secs_f64()));
     }
     *lap = std::time::Instant::now();
 }
