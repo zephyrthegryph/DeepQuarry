@@ -121,7 +121,6 @@ export const PREF_KEY_LABELS: Record<string, string> = {
   resleeve_lock: 'Lock Resleeve',
   auto_backup_implant: 'Auto Backup Implant',
   borg_petting: 'Allow Borg Petting',
-  ignore_shoes: 'Ignore Shoes',
   sensorpref: 'Sensor Default',
   vore_taste: 'Taste',
   vore_smell: 'Smell',

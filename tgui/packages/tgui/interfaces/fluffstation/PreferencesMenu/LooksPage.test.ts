@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import {
   legChoices,
   legThumbnails,
+  PART_ROWS,
+  partIsNone,
   REGION_CARDS,
   withNoneChoice,
   withSkin,
@@ -68,5 +70,25 @@ describe('legThumbnails', () => {
     });
     expect(Object.keys(thumbs)).toEqual(['Horse']);
     expect(legThumbnails(undefined)).toEqual({});
+  });
+});
+
+describe('A part with no style', () => {
+  const row = (label: string) => {
+    const found = PART_ROWS.find((r) => r.label === label);
+    if (!found) throw new Error(label);
+    return found;
+  };
+  it('has no colour for bald hair, shaved facial hair or a blank style', () => {
+    expect(partIsNone(row('Hair'), 'Bald')).toBe(true);
+    expect(partIsNone(row('Hair'), 'bald')).toBe(true);
+    expect(partIsNone(row('Facial hair'), 'Shaved')).toBe(true);
+    expect(partIsNone(row('Gradient'), 'None')).toBe(true);
+    expect(partIsNone(row('Ears'), '')).toBe(true);
+  });
+  it('keeps the colour of a real style', () => {
+    expect(partIsNone(row('Hair'), 'Afro')).toBe(false);
+    expect(partIsNone(row('Facial hair'), 'Beard')).toBe(false);
+    expect(partIsNone(row('Ears'), 'Fox')).toBe(false);
   });
 });
