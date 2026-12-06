@@ -77,9 +77,11 @@ const spont = {
   spont_right: null,
 };
 
-describe('the Vore tab of character setup', () => {
+const adult = { visible_tummies: true, micro_pickup: false };
+
+describe('the Preferences tab of character setup', () => {
   it('shows the vore preferences and the spontaneous-vore bellies', () => {
-    render(<VorePrefsEditor data={{ prefs, spont }} />);
+    render(<VorePrefsEditor data={{ adult, prefs, spont }} />);
     expect(screen.getByText('Digestion Allowed')).toBeDefined();
     expect(screen.getByText('Spawn Preferences')).toBeDefined();
     expect(screen.getByText('Spontaneous Vore Bellies')).toBeDefined();
@@ -87,7 +89,7 @@ describe('the Vore tab of character setup', () => {
   });
 
   it('sends a button through the preferences window, as the Vore Panel action', () => {
-    render(<VorePrefsEditor data={{ prefs, spont }} />);
+    render(<VorePrefsEditor data={{ adult, prefs, spont }} />);
     fireEvent.click(screen.getByText('Digestion Allowed'));
     expect(sent).toEqual([
       [
@@ -98,7 +100,26 @@ describe('the Vore tab of character setup', () => {
   });
 
   it('says so when there is no body to read the preferences from', () => {
-    render(<VorePrefsEditor data={{ prefs: null, spont: null }} />);
+    render(
+      <VorePrefsEditor data={{ adult, prefs: null, spont: null }} />,
+    );
     expect(screen.getByText(/once you have a body/)).toBeDefined();
+  });
+
+  it('holds the adult content settings, which need no body', () => {
+    render(<VorePrefsEditor data={{ adult, prefs: null, spont: null }} />);
+    expect(screen.getByText('Adult content')).toBeDefined();
+    expect(screen.getByText('Visible stomach sprites')).toBeDefined();
+    fireEvent.click(screen.getByText('Micro pick-up'));
+    expect(sent).toEqual([
+      [
+        'editor_action',
+        {
+          editor: 'vore_prefs',
+          action: 'toggle_adult',
+          params: { pref: 'micro_pickup' },
+        },
+      ],
+    ]);
   });
 });

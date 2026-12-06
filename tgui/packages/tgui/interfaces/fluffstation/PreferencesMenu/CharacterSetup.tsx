@@ -13,7 +13,7 @@ import { gameDataAtom, store } from 'tgui/events/store';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
 import { createLogger } from '../../../logging';
-import { CategoryPage } from './CategoryPage';
+import { CategoryPage, FULL_HEIGHT_EDITORS } from './CategoryPage';
 import {
   ColorToolsContext,
   slotColors,
@@ -171,16 +171,6 @@ const PreviewPane = ({ assets }: { assets: CharacterPreviewAssets }) => {
 
 /// The largest body size (RESIZE_HUGE): a slot is tall enough for it, so every size shows at its true scale.
 const PREVIEW_MAX_SCALE = 2;
-
-// Editors that fill their container and manage their own internal scrolling. When the
-// active page hosts one of these, the wrapping Section drops `scrollable` so we don't
-// get a redundant outer scrollbar on top of the editor's own (and the editor gets to
-// use the full available height instead of a measured-content height).
-const FULL_HEIGHT_EDITORS = new Set<string>([
-  'loadout',
-  'mind_body',
-  'faction_affiliations',
-]);
 
 /// The window's two columns: the editor (about 75%) and the character preview on the right (about 25%). Marked
 /// keep-columns so the narrow layout (styles/kit/narrow.scss) leaves it side by side: the columns are proportional
@@ -408,21 +398,9 @@ export const CharacterSetup = () => {
       hideStatus
       width={1500}
       height={900}
-      buttons={
-        <Button
-          icon="expand"
-          color="transparent"
-          tooltip="Maximize"
-          onClick={async () => {
-            Byond.winset(Byond.windowId, {
-              'is-maximized': !(await Byond.winget(
-                Byond.windowId,
-                'is-maximized',
-              )),
-            });
-          }}
-        />
-      }
+      // A fixed size: no fitting to the tab on show, no resize handles, no maximize button.
+      autoFit={false}
+      scrollbars={false}
     >
       <Window.Content>
         <CharacterSetupColumns
@@ -442,14 +420,6 @@ export const CharacterSetup = () => {
                   </Button>
                   <Button icon="copy" onClick={() => act('copy')}>
                     Copy
-                  </Button>
-                  <Box style={{ flex: 1 }} />
-                  <Button
-                    icon="sliders"
-                    onClick={() => act('game_prefs')}
-                    tooltip="Switches to Game Options."
-                  >
-                    Game Options
                   </Button>
                 </Box>
               </Stack.Item>

@@ -22,6 +22,12 @@ export const GROUP_LABELS: Record<string, string> = {
   nif: 'NIF',
   background: 'Background',
   shadekin: 'Shadekin',
+  taste_smell: 'Taste & Smell',
+  chassis: 'Cyborg Chassis',
+  sensors: 'Suit Sensors',
+  backup: 'Backup & Resleeving',
+  capture: 'Capture Crystals',
+  borg: 'Borgs',
 };
 
 export const labelForGroup = (key: string) =>
@@ -117,7 +123,6 @@ export const PREF_KEY_LABELS: Record<string, string> = {
   borg_petting: 'Allow Borg Petting',
   ignore_shoes: 'Ignore Shoes',
   sensorpref: 'Sensor Default',
-  vore_egg_type: 'Egg Type',
   vore_taste: 'Taste',
   vore_smell: 'Smell',
   directory_gendertag: 'Gender',
@@ -166,7 +171,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   occupation: 'Jobs',
   traits: 'Traits',
   mind_body: 'Mind & Body',
-  vore: 'Vore',
+  preferences: 'Preferences',
   game: 'Game',
   misc: 'Misc',
 };
