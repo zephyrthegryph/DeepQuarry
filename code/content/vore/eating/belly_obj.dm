@@ -444,7 +444,7 @@ CAPABILITIES(/obj/belly)
 		if(living_mob.ai_brain)
 			living_mob.ai_brain.go_sleep()
 		if(reagents.total_volume >= 5)
-			if(digest_mode == DM_DIGEST && living_mob.vore_prefs.digestable)
+			if(digest_mode == DM_DIGEST && pref_allowed(living_mob, owner, PREF_DIGEST, PREF_ROLE_PREY))
 				reagents.splash_mob(living_mob, reagents.total_volume * 0.1, FALSE)
 			to_chat(living_mob, span_vwarning(span_bold("You splash into a pool of [reagent_name]!")))
 	if(!isliving(thing) && count_items_for_sprite) // If this is enabled also update fullness for non-living things
@@ -753,7 +753,7 @@ CAPABILITIES(/obj/belly)
 	if(isrobot(M))
 		var/mob/living/silicon/robot/R = M
 		if(R.mmi && R.mind && get_mind_host(R.mmi))
-			if((R.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_CAPTURE) && owner.soulgem && owner.soulgem.flag_check(SOULGEM_ACTIVE | NIF_SC_CATCHING_OTHERS, TRUE))
+			if(pref_allowed(R, owner, PREF_SOUL_CAPTURE) && owner.soulgem && owner.soulgem.flag_check(SOULGEM_ACTIVE | NIF_SC_CATCHING_OTHERS, TRUE))
 				owner.soulgem.catch_mob(R, R.name)
 			else
 				R.mmi.forceMove(src)
@@ -1035,11 +1035,11 @@ CAPABILITIES(/obj/belly)
 			if(blacklist & autotransfer_flags_list["Digestable Creatures"])
 				if(isliving(prey))
 					var/mob/living/L = prey
-					if(L.vore_prefs.digestable) return FALSE
+					if(pref_allowed(L, owner, PREF_DIGEST, PREF_ROLE_PREY)) return FALSE
 			if(blacklist & autotransfer_flags_list["Absorbable Creatures"])
 				if(isliving(prey))
 					var/mob/living/L = prey
-					if(L.vore_prefs.absorbable) return FALSE
+					if(pref_allowed(L, owner, PREF_ABSORB, PREF_ROLE_PREY)) return FALSE
 			if(blacklist & autotransfer_flags_list["Full Health"])
 				if(isliving(prey))
 					var/mob/living/L = prey
@@ -1068,11 +1068,11 @@ CAPABILITIES(/obj/belly)
 		if(whitelist & autotransfer_flags_list["Digestable Creatures"])
 			if(isliving(prey))
 				var/mob/living/L = prey
-				if(L.vore_prefs.digestable) return TRUE
+				if(pref_allowed(L, owner, PREF_DIGEST, PREF_ROLE_PREY)) return TRUE
 		if(whitelist & autotransfer_flags_list["Absorbable Creatures"])
 			if(isliving(prey))
 				var/mob/living/L = prey
-				if(L.vore_prefs.absorbable) return TRUE
+				if(pref_allowed(L, owner, PREF_ABSORB, PREF_ROLE_PREY)) return TRUE
 		if(whitelist & autotransfer_flags_list["Full Health"])
 			if(isliving(prey))
 				var/mob/living/L = prey

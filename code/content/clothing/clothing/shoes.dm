@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	if(COOLDOWN_FINISHED(src, recent_squish) && istype(pred))
 		COOLDOWN_START(src, recent_squish, 4 SECONDS)
 		for(var/mob/living/M in contents)
-			if(pred.vore_prefs.step_mechanics_pref && M.vore_prefs.step_mechanics_pref)
+			if(pref_allowed(pred, M, PREF_STEP, PREF_ROLE_PRED))
 				src.handle_inshoe_stepping(pred, M)
 			else if (prob(1)) // Same old inshoe mechanics
 				var/emote = DEFAULTPICK(inside_emotes, null)

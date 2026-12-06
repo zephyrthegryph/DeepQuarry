@@ -108,7 +108,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 /mob/living/simple_mob/vore/morph/proc/assume(atom/movable/target)
 	var/mob/living/carbon/human/humantarget = target
-	if(istype(humantarget) && !humantarget.vore_prefs.allow_mimicry)
+	if(istype(humantarget) && !pref_allowed(humantarget, src, PREF_MIMICRY))
 		to_chat(src, span_warning("[target] cannot be impersonated!"))
 		return
 	if(morphed)
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 		else
 			set_plane(MOB_PLANE)
 			to_chat(src,span_notice("Your form quivers back to life, allowing you to move again!"))
-			if(vore_prefs.can_be_drop_pred) //Toggleable in vore panel
+			if(pref_allowed(src, src, PREF_SPONT_PRED)) //Toggleable in vore panel
 				var/list/potentials = living_mobs(0)
 				if(potentials.len)
 					var/mob/living/target = pick(potentials)
@@ -311,7 +311,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(QDELETED(prey))
 		retire()
 		return
-	if(!prey.vore_prefs.allow_mimicry)
+	if(!pref_allowed(prey, actor, PREF_MIMICRY))
 		to_chat(actor, span_warning("\The [prey] cannot be impersonated!"))
 		retire()
 		return

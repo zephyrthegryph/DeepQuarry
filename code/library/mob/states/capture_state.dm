@@ -4,8 +4,8 @@
 /datum/capture_state
 	/// /mob/living
 	var/capture_caught = FALSE
-	/// / If TRUE (the default), the mob is capturable. Otherwise it isn't.
-	var/capture_crystal = TRUE
+	/// TRUE once the mob has got out of a crystal on its own: it is not caught again (whether it may be caught at all is pref_allows(PREF_CAPTURE_CRYSTAL)).
+	var/capture_escaped = FALSE
 
 /mob/living
 	var/datum/capture_state/capture

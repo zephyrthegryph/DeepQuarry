@@ -968,7 +968,7 @@ CAPABILITIES(/obj/random/paicard)
 	loot(table = list(/obj/item/paicard, /obj/item/paicard/typeb))
 
 /obj/item/paicard/digest_act(atom/movable/item_storage = null)
-	if(pai.vore_prefs.digestable)
+	if(pref_allowed(pai, item_storage, PREF_DIGEST))
 		return ..()
 
 

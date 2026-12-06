@@ -325,6 +325,13 @@ Example: `profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("c
 Replaces / bans: var-by-var copy procs.
 Notes: a record holds data only; its procs are the `TRACKED_DATA` setters.
 
+#### `pref_allows(owner, actor, mechanic, role =)` / `pref_allowed()`
+Need: ask whether a character's consent preferences (vore, resizing, soulcatcher, capture, ...) allow another character's act.
+Defined: `code/content/vore/prefs/pref_allows.dm:12`
+Example: `pref_allowed(prey, pred, PREF_DEVOUR)`, `code/content/vore/eating/vore_procs.dm`
+Replaces / bans: every raw `vore_prefs.<consent var>` read, `can_*`/`consents` booleans and the `VORE_CONSENT_*` acceptance channels.
+Notes: returns null to allow or `PREF_REFUSAL` (never says which rule refused); `pref_allowed()` is the boolean. Two-way mechanics also check the actor's own setting with roles swapped. Mechanic ids are `PREF_*` (`code/defines/content/pref_rules.dm`), declared in `code/content/vore/prefs/pref_mechanics.dm`. Read and write a setting with `pref_setting()`, `pref_set()`, `pref_toggle()` (`code/content/vore/prefs/pref_store.dm:25`); the one stored copy is the `/datum/record/vore_prefs` record. A record field is written by name with `record_write(R, field, value)` (`code/engine/declare/profiles.dm:118`); `record_export`/`record_import` are gone.
+
 ## 5. Init and construction
 
 The `Initialize()` chain is `/atom`, `/atom/movable`, `/obj`, `/turf` and `/datum/controller/global_vars` (`init_roots`, `tools/ci/lint_scopes.toml:210`; adding one is a design change).

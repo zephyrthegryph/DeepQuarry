@@ -9,7 +9,7 @@
 		if((movement_of(src).always_swap || (!combat_mode || src.restrained()) && (stance == I_HELP || target.restrained())) && target.canmove && target.handle_micro_bump_helping(src))
 			return
 		if(!(stance == I_HELP || target.restrained()))
-			if(src.vore_prefs.step_mechanics_pref && target.vore_prefs.step_mechanics_pref)
+			if(pref_allowed(src, target, PREF_STEP))
 				target.handle_micro_bump_other(src, 0, stance)
 			else
 				target.handle_micro_bump_other(src, 1, stance)
@@ -166,7 +166,7 @@
 		update_transform() //Lame way
 
 /mob/living/carbon/human/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
-	if(!read_once(vore_prefs.resizable) && !ignore_prefs)
+	if(!pref_allowed(src, null, PREF_RESIZE) && !ignore_prefs)
 		return 1
 	var/previous_scale = size_multiplier
 	. = ..()
@@ -223,7 +223,7 @@
 /mob/living/proc/attempt_to_scoop(mob/living/M, mob/living/G, ignore_size = FALSE, stance = I_HELP) //second one is for the Grabber, only exists for animals to self-grab; `stance` is M's (the scooper's) stance
 	if(src == M)
 		return FALSE
-	if(!(vore_prefs.pickup_pref && M.vore_prefs.pickup_pref && STATE_GET(M, living_misc, pickup_active)))
+	if(!(pref_allowed(src, M, PREF_PICKUP) && STATE_GET(M, living_misc, pickup_active)))
 		return FALSE
 	if(stance != I_HELP)
 		return FALSE
@@ -392,7 +392,7 @@
 	if(!nofetish) // Brings back mandatory step mechanics, circumvents the fetish stuff if no pref match
 		if(stance == I_GRAB)
 			// You can only grab prey if you have no shoes on. And both of you are cool with it.
-			if(pred.get_equipped_item(SLOT_ID_SHOES) || !(pred.vore_prefs.pickup_pref && prey.vore_prefs.pickup_pref))
+			if(pred.get_equipped_item(SLOT_ID_SHOES) || !(pref_allowed(pred, prey, PREF_PICKUP)))
 				message_pred = "You step down onto [prey], squishing them and forcing them down to the ground!"
 				message_prey = "[pred] steps down and squishes you with their foot, forcing you down to the ground!"
 				if(tail)

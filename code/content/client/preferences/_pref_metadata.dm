@@ -176,13 +176,11 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	// Suit sensors are chosen on the Loadout tab, under the slots.
 	tag_pref(., /datum/preference/choiced/human/sensorpref, "loadout", "sensors")
 	tag_pref(., /datum/preference/toggle/human/ignore_shoes, "game", "roleplay")
-	// The Preferences tab: backup and resleeving, capture crystals, borg petting (borgs only).
+	// The Preferences tab: backup and resleeving (capture crystals and borg petting are consent settings of the vore editor).
 	tag_pref(., /datum/preference/toggle/human/auto_backup_implant, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/resleeve_scan, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/mind_scan, "preferences", "backup")
-	tag_pref(., /datum/preference/toggle/human/capture_crystal, "preferences", "capture")
-	tag_pref(., /datum/preference/toggle/human/borg_petting, "preferences", "borg")
 	// Directory subgroup (player ad copy / OOC tags) — lives under Identity.
 	tag_pref(., /datum/preference/toggle/human/show_in_directory, "identity", "directory")
 	tag_pref(., /datum/preference/choiced/human/directory_tag, "identity", "directory")

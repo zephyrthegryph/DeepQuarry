@@ -49,13 +49,13 @@
 			unresizable = TRUE
 			return
 
-	if(!(target.vore_prefs.resizable))
+	if(!pref_allowed(target, user, PREF_RESIZE))
 		unresizable = TRUE
 
 	if(unresizable)
 		return TRUE
 
-	if(trading == 1 && !(user.vore_prefs.resizable))
+	if(trading == 1 && !pref_allowed(user, user, PREF_RESIZE))
 		return TRUE
 
 	if(!(target.has_large_resize_bounds()) && (target.size_multiplier >= RESIZE_MAXIMUM) && sizeshift_mode == SIZE_GROW)
@@ -117,10 +117,10 @@
 			unresizable = TRUE
 			return
 
-	if(!(L.vore_prefs.resizable))
+	if(!pref_allowed(L, user, PREF_RESIZE))
 		unresizable = TRUE
 
-	if(trading == 1 && !(user.vore_prefs.resizable))
+	if(trading == 1 && !pref_allowed(user, user, PREF_RESIZE))
 		unresizable = TRUE
 
 	if(unresizable)

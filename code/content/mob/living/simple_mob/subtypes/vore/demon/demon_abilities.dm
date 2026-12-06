@@ -155,7 +155,7 @@
 						break
 
 	//Potential phase-in vore
-	if(vore_prefs.can_be_drop_pred) //Toggleable in vore panel
+	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED)) //Toggleable in vore panel
 		var/list/potentials = living_mobs(0)
 		if(potentials.len)
 			var/mob/living/target = pick(potentials)
@@ -302,7 +302,7 @@
 					break
 
 	//Potential phase-in vore
-	if(vore_prefs.can_be_drop_pred) //Toggleable in vore panel
+	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED)) //Toggleable in vore panel
 		var/list/potentials = living_mobs(0)
 		if(potentials.len)
 			var/mob/living/target = pick(potentials)

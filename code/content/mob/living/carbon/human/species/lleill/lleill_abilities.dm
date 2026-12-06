@@ -335,11 +335,11 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	anim(S,src,'icons/mob/mob.dmi',,"phasein",,src.dir)
 
 	//Would be fun to eat people standing on your ring...
-	if(vore_prefs.can_be_drop_pred && vore_selected_of(src))
+	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && vore_selected_of(src))
 		var/list/target_list = src.living_mobs(0)
 		if(target_list.len)
 			for(var/mob/living/M in target_list)
-				if(M.vore_prefs.devourable && M.vore_prefs.can_be_drop_prey)
+				if(pref_allowed(M, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(M, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 					vore_selected_of(src).nom_atom(M)
 					to_chat(M,span_vwarning("In a bright flash of white light, you suddenly find yourself trapped in \the [src]'s [vore_selected_of(src).get_belly_name()]!"))
 	species.update_lleill_hud(src)

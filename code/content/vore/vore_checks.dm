@@ -9,7 +9,7 @@
 		return FALSE
 	if(!istype(pred) || !istype(prey))
 		return FALSE
-	if(!vore_consents(VORE_CONSENT_DEVOURABLE, pred, prey))
+	if(!pref_allowed(prey, pred, PREF_DEVOUR, PREF_ROLE_PREY))
 		return FALSE
 	if(!is_vore_predator(pred))
 		return FALSE
@@ -18,11 +18,11 @@
 			return FALSE
 	if(!vore_selected_of(pred))
 		return FALSE
-	if(!pred.vore_prefs.can_be_afk_pred && (!pred.client || STATE_GET(pred, connection, away_from_keyboard)))
+	if(!pref_allowed(pred, prey, PREF_AFK_PRED, PREF_ROLE_PRED))
 		return FALSE
-	if(!prey.is_dead() && !prey.vore_prefs.can_be_afk_prey && (!prey.client || STATE_GET(prey, connection, away_from_keyboard)))
+	if(!pref_allowed(prey, pred, PREF_AFK_PREY, PREF_ROLE_PREY))
 		return FALSE
-	if(!prey.vore_prefs.allowmobvore && isanimal(pred) && !pred.ckey)
+	if(!pref_allowed(prey, pred, PREF_MOB_VORE, PREF_ROLE_PREY))
 		return FALSE
 	return TRUE
 
@@ -31,49 +31,31 @@
 /proc/can_spontaneous_vore(mob/living/pred, mob/living/prey, allow_incorporeal = FALSE)
 	if(!can_vore(pred, prey, allow_incorporeal))
 		return FALSE
-	if(!pred.vore_prefs.can_be_drop_pred || !prey.vore_prefs.can_be_drop_prey)
+	if(!pref_allowed(pred, prey, PREF_SPONT_PRED, PREF_ROLE_PRED) || !pref_allowed(prey, pred, PREF_SPONT_PREY, PREF_ROLE_PREY))
 		return FALSE
 	return TRUE
 
+/// The spontaneous-vore modifier checks: both characters must allow the one way it happened.
 /proc/can_stumble_vore(mob/living/pred, mob/living/prey)
-	if(!can_spontaneous_vore(pred, prey))
-		return FALSE
-	if(!pred.vore_prefs.stumble_vore || !prey.vore_prefs.stumble_vore)
-		return FALSE
-	return TRUE
+	return can_spontaneous_vore(pred, prey) && pref_allowed(prey, pred, PREF_STUMBLE_VORE, PREF_ROLE_PREY)
 
 /proc/can_drop_vore(mob/living/pred, mob/living/prey)
-	if(!can_spontaneous_vore(pred, prey))
-		return FALSE
-	if(!pred.vore_prefs.drop_vore || !prey.vore_prefs.drop_vore)
-		return FALSE
-	return TRUE
+	return can_spontaneous_vore(pred, prey) && pref_allowed(prey, pred, PREF_DROP_VORE, PREF_ROLE_PREY)
 
 /proc/can_throw_vore(mob/living/pred, mob/living/prey)
-	if(!can_spontaneous_vore(pred, prey))
-		return FALSE
-	if(!pred.vore_prefs.throw_vore || !prey.vore_prefs.throw_vore)
-		return FALSE
-	return TRUE
+	return can_spontaneous_vore(pred, prey) && pref_allowed(prey, pred, PREF_THROW_VORE, PREF_ROLE_PREY)
 
 /proc/can_food_vore(mob/living/pred, mob/living/prey)
-	if(!can_spontaneous_vore(pred, prey))
-		return FALSE
-	if(!pred.vore_prefs.food_vore || !prey.vore_prefs.food_vore)
-		return FALSE
-	return TRUE
+	return can_spontaneous_vore(pred, prey) && pref_allowed(prey, pred, PREF_FOOD_VORE, PREF_ROLE_PREY)
 
 /proc/can_phase_vore(mob/living/pred, mob/living/prey, allow_incorporeal = FALSE)
-	if(!can_spontaneous_vore(pred, prey, allow_incorporeal))
-		return FALSE
-	if(!pred.vore_prefs.phase_vore || !prey.vore_prefs.phase_vore)
-		return FALSE
-	return TRUE
+	return can_spontaneous_vore(pred, prey, allow_incorporeal) && pref_allowed(prey, pred, PREF_PHASE_VORE, PREF_ROLE_PREY)
 
+/// A slip needs only one of the two to allow slip vore, and the prey must not be shielded from a recent slip.
 /proc/can_slip_vore(mob/living/pred, mob/living/prey)
 	if(!can_spontaneous_vore(pred, prey))
 		return FALSE
-	if(!pred.vore_prefs.slip_vore && !prey.vore_prefs.slip_vore)
+	if(!pref_allowed(prey, pred, PREF_SLIP_VORE, PREF_ROLE_PREY) && !pref_allowed(pred, prey, PREF_SLIP_VORE, PREF_ROLE_PRED))
 		return FALSE
 	if(!STATE_GET(pred, mob_misc, is_slipping) && !STATE_GET(prey, mob_misc, is_slipping))
 		return FALSE

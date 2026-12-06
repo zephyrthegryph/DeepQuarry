@@ -313,12 +313,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	//if not absorbed, see if they're food
 	switch(L.vore_prefs.selective_preference)										// First, we respect prey prefs
 		if(DM_DIGEST)
-			if(L.vore_prefs.digestable)
+			if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 				tempmode = GLOB.digest_modes[DM_DIGEST]					// They want to be digested and can be, Digest
 			else
 				tempmode = GLOB.digest_modes[DM_DRAIN]					// They want to be digested but can't be! Drain.
 		if(DM_ABSORB)
-			if(L.vore_prefs.absorbable)
+			if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 				tempmode = GLOB.digest_modes[DM_ABSORB]					// They want to be absorbed and can be. Absorb.
 			else
 				tempmode = GLOB.digest_modes[DM_DRAIN]					// They want to be absorbed but can't be! Drain.
@@ -327,16 +327,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 		if(DM_DEFAULT)
 			switch(B.selective_preference)								// They don't actually care? Time for our own preference.
 				if(DM_DIGEST)
-					if(L.vore_prefs.digestable)
+					if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 						tempmode = GLOB.digest_modes[DM_DIGEST]			// We prefer digestion and they're digestible? Digest
-					else if(L.vore_prefs.absorbable)
+					else if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 						tempmode = GLOB.digest_modes[DM_ABSORB]			// If not digestible, are they absorbable? Then absorb.
 					else
 						tempmode = GLOB.digest_modes[DM_DRAIN]			// Otherwise drain.
 				if(DM_ABSORB)
-					if(L.vore_prefs.absorbable)
+					if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 						tempmode = GLOB.digest_modes[DM_ABSORB]			// We prefer absorption and they're absorbable? Absorb.
-					else if(L.vore_prefs.digestable)
+					else if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 						tempmode = GLOB.digest_modes[DM_DIGEST]			// If not absorbable, are they digestible? Then digest.
 					else
 						tempmode = GLOB.digest_modes[DM_DRAIN]			// Otherwise drain.
@@ -347,12 +347,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	//if not absorbed, see if they're food
 	switch(L.vore_prefs.selective_preference)										// First, we respect prey prefs
 		if(DM_DIGEST)
-			if(L.vore_prefs.digestable)
+			if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 				tempmode = DM_DIGEST					// They want to be digested and can be, Digest
 			else
 				tempmode = DM_DRAIN					// They want to be digested but can't be! Drain.
 		if(DM_ABSORB)
-			if(L.vore_prefs.absorbable)
+			if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 				tempmode = DM_ABSORB					// They want to be absorbed and can be. Absorb.
 			else
 				tempmode = DM_DRAIN					// They want to be absorbed but can't be! Drain.
@@ -361,16 +361,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 		if(DM_DEFAULT)
 			switch(B.selective_preference)								// They don't actually care? Time for our own preference.
 				if(DM_DIGEST)
-					if(L.vore_prefs.digestable)
+					if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 						tempmode = DM_DIGEST			// We prefer digestion and they're digestible? Digest
-					else if(L.vore_prefs.absorbable)
+					else if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 						tempmode = DM_ABSORB			// If not digestible, are they absorbable? Then absorb.
 					else
 						tempmode = DM_DRAIN			// Otherwise drain.
 				if(DM_ABSORB)
-					if(L.vore_prefs.absorbable)
+					if(pref_allowed(L, B.owner, PREF_ABSORB, PREF_ROLE_PREY))
 						tempmode = DM_ABSORB			// We prefer absorption and they're absorbable? Absorb.
-					else if(L.vore_prefs.digestable)
+					else if(pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 						tempmode = DM_DIGEST			// If not absorbable, are they digestible? Then digest.
 					else
 						tempmode = DM_DRAIN			// Otherwise drain.

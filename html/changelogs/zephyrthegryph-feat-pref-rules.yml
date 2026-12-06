@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - refactor: "Every vore and related consent check now goes through one pref_allows() gate, with one stored set of preferences and one set of defaults"
+  - qol: "Capture crystal and borg petting consent moved into the vore panel preferences"
+  - bugfix: "AFK prey, AFK pred, step mechanics and strip consent now default to off in live play, matching the saved defaults"
