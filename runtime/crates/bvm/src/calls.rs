@@ -1,10 +1,11 @@
 //! Calls: static, dynamic, `..()`, `.()`, `call()`, `new`, named arguments.
 
-use rustydream_image::{Insn, Operand, ProcId, ProcOwner, StrId, VarRef};
+use rustydream_image::{Insn, Operand, ProcId, ProcOwner, StrId, TypeId, VarRef};
 
 use crate::host::Host;
 use crate::value::Value;
-use crate::vm::{word, Fiber, RetMode, Step, Trap, Vm};
+use crate::ids::ObjId;
+use crate::vm::{word, Fiber, RetMode, Step, Trap, Vm, VmError};
 
 /// Evaluated call arguments.
 #[derive(Clone, Debug, Default)]
@@ -88,6 +89,12 @@ impl Vm {
                 args[i] = v;
                 filled[i] = true;
             } else {
+                if std::env::var_os("BVM_ERR_TRACE").is_some() {
+                    let d = &self.image.procs[proc.index()];
+                    let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned());
+                    let params: Vec<String> = names.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect();
+                    eprintln!("[bvm-err] bad arg name '{}' binding {path:?} owner {:?} params {params:?}", String::from_utf8_lossy(&name), d.owner);
+                }
                 return Err(Trap::Runtime(format!("bad arg name '{}'", String::from_utf8_lossy(&name))));
             }
         }
@@ -231,6 +238,18 @@ impl Vm {
         }
     }
 
+    /// The image's interned name of a proc spelled as in source: the image keeps display names
+    /// (`build_ship_names` is `build ship names`, `_x` is ` x`), so a runtime text is mapped the same way.
+    pub(crate) fn proc_name_id(&self, text: &[u8]) -> Option<StrId> {
+        if text.contains(&b'_') {
+            let spaced: Vec<u8> = text.iter().map(|&c| if c == b'_' { b' ' } else { c }).collect();
+            if let Some(id) = self.find_str(&spaced) {
+                return Some(id);
+            }
+        }
+        self.find_str(text)
+    }
+
     /// `call(obj, name)(args)`.
     fn call_by_name<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, obj: Value, name: &Value, args: CallArgs) -> Result<(), Trap> {
         if let Value::Proc(p) = name {
@@ -250,15 +269,70 @@ impl Vm {
                 short = &n[at + marker.len()..];
             }
         }
-        let Some(id) = self.find_str(short) else {
+        let Some(id) = self.proc_name_id(short) else {
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;
         self.dispatch_call(host, fib, CallTarget::Dynamic(id), args)
     }
 
+    /// Constant variable defaults of `tid`'s chain onto `obj`, root first so a subtype overrides.
+    fn apply_defaults<H: Host>(&mut self, host: &mut H, obj: ObjId, tid: TypeId) -> Result<(), Trap> {
+        let chain = self.type_chain(tid);
+        // Constant defaults, root first so a subtype overrides.
+        for t in chain.iter().rev() {
+            let mut sets = Vec::new();
+            {
+                let def = &self.image.types[t.index()];
+                for d in &def.var_decls {
+                    sets.push((d.name, d.default));
+                }
+                for (n, c) in &def.var_defaults {
+                    sets.push((*n, *c));
+                }
+            }
+            for (n, c) in sets {
+                if matches!(c, rustydream_image::Const::Hidden(_)) {
+                    continue;
+                }
+                let v = self.const_value(&c);
+                let text = self.image.string(n).to_vec();
+                host.set_var(obj, crate::host::Name { id: n, text: &text }, v).map_err(Trap::Runtime)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `new tid(args)` run to completion: a host built-in that has to make a DM object (`matrix(...)` is `/matrix/New`).
+    pub fn new_sync<H: Host>(&mut self, host: &mut H, tid: TypeId, args: Vec<Value>) -> Result<Value, VmError> {
+        let fail = |m: String| VmError { message: m, proc: None, pc: 0, unimplemented: None };
+        let obj = host.new_object(tid).map_err(fail)?;
+        self.apply_defaults(host, obj, tid).map_err(|t| match t {
+            Trap::Runtime(m) => fail(m),
+            _ => fail("new: defaults trapped".into()),
+        })?;
+        let chain = self.type_chain(tid);
+        for t in chain.iter().rev() {
+            if let Some(init) = self.image.types[t.index()].initializer {
+                self.call_sync(host, init, Value::Obj(obj), Vec::new())?;
+            }
+        }
+        if let Some(p) = self.new_name.and_then(|n| self.find_proc(tid, n)) {
+            self.call_sync(host, p, Value::Obj(obj), args)?;
+        }
+        Ok(Value::Obj(obj))
+    }
+
     /// `new type(args)`.
-    fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, args: CallArgs) -> Result<(), Trap> {
+    fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, mut args: CallArgs) -> Result<(), Trap> {
+        // `new "/icon"(...)`: a type named by text.
+        let ty = match &ty {
+            Value::Str(path) => match self.type_by_path(path) {
+                Some(t) => Value::Type { tag: 32, ty: t },
+                None => return Err(Trap::Runtime(format!("Cannot create objects of type {}.", String::from_utf8_lossy(path)))),
+            },
+            _ => ty,
+        };
         let tid = match &ty {
             Value::Type { ty, .. } => *ty,
             Value::Prim(40) => {
@@ -286,31 +360,23 @@ impl Vm {
             return Ok(());
         }
         let obj = host.new_object(tid).map_err(Trap::Runtime)?;
+        self.apply_defaults(host, obj, tid)?;
         let chain = self.type_chain(tid);
-        // Constant defaults, root first so a subtype overrides.
-        for t in chain.iter().rev() {
-            let mut sets = Vec::new();
-            {
-                let def = &self.image.types[t.index()];
-                for d in &def.var_decls {
-                    sets.push((d.name, d.default));
-                }
-                for (n, c) in &def.var_defaults {
-                    sets.push((*n, *c));
-                }
-            }
-            for (n, c) in sets {
-                if matches!(c, rustydream_image::Const::Hidden(_)) {
-                    continue;
-                }
-                let v = self.const_value(&c);
-                let text = self.image.string(n).to_vec();
-                host.set_var(obj, crate::host::Name { id: n, text: &text }, v).map_err(Trap::Runtime)?;
-            }
-        }
         // Frames to run, deepest first: New, then the initializers leaf to root
         // (so the root's initializer runs first).
         let new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        // `new /image(icon, loc, icon_state = ...)`: with no `New` of its own the type is built by the built-in
+        // `image()` (named arguments included), which the host knows; the inherited `/datum/New` takes none of them.
+        if let Some(img) = self.image_ty {
+            let own_new = new_proc.is_some_and(|p| match self.image.procs[p.index()].owner {
+                ProcOwner::Type(o) => self.is_subtype(o, img),
+                _ => false,
+            });
+            if self.is_subtype(tid, img) && !own_new {
+                host.new_builtin_args(obj, &args.pos, &args.named).map_err(Trap::Runtime)?;
+                args = CallArgs::default();
+            }
+        }
         let mut plan: Vec<(ProcId, bool)> = Vec::new();
         if let Some(p) = new_proc {
             plan.push((p, true));

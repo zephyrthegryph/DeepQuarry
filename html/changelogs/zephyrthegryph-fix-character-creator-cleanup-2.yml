@@ -1,0 +1,9 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Character creator: removed the bold/italic/underline buttons from text fields (the Ctrl+B/I/U shortcuts stay), the Ignore Shoes button and the blood colour button on the Traits tab"
+  - qol: "Character creator: the Mind and Body tab is hidden for now (its data stays saved)"
+  - qol: "Character creator: hair and facial hair hide their colour while the style is None"
+  - qol: "Character creator: body markings show their per-part toggles and colours under the marking's name instead of behind a button"
+  - qol: "Character creator: the Looks and Loadout tabs load in the background and switch faster; Loadout rows no longer redraw on every update"
+  - bugfix: "Jobs tab: the 'If none' options are short (Back to lobby, Visitor, Random job) and fit at every width"

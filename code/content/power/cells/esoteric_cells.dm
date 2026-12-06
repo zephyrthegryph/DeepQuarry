@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/cell/spike)
 	..()
 
 	for(var/mob/living/L in view(1, src))
-		if(!issilicon(L) && prob(L.mob_size))
+		if(!issilicon(L) && prob(MOB_EFFECTIVE_CLASS(L)))
 			var/obj/item/projectile/beam/shock/weak/P = new (get_turf(src))
 			P.launch_projectile_from_turf(L, BP_TORSO)
 

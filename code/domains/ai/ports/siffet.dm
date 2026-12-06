@@ -5,7 +5,7 @@
 // hopped to a random adjacent tile after every strike (a darting "bite and
 // skitter" pattern). The mob's own IIsAlly() override decided WHO it would
 // aggress on sight: it only picks fights with things small enough to take
-// (mob_size > 10 → too big → left alone unless it attacks first), but anything
+// (effective class above MOB_SMALL → too big → left alone unless it attacks first), but anything
 // non-/mob/living (objects) is treated as an ally (never attacked).
 //
 // Modern port: hostile-on-sight is the default for simple_mobs, so it stays on.
@@ -17,7 +17,7 @@
 // through disposition_to() (faction + ai_attack_on_sight), which doesn't consult
 // IIsAlly — so on its own the siffet would aggress everything. A custom target
 // selector restores the nuance: on-sight it only picks targets small enough to
-// take (mob_size <= 10), but anything that has personally wronged it (a grudge
+// take (effective class at most MOB_SMALL), but anything that has personally wronged it (a grudge
 // from being attacked) is fair game regardless of size.
 
 TYPE_TABLE(/mob/living/simple_mob/animal/sif/siffet, get_ai_target_selectors, list( \
@@ -37,10 +37,10 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/siffet, get_ai_target_selectors, li
 	var/list/filtered = list()
 	for(var/mob/living/M as anything in candidates)
 		// Things that struck us first (explicit personal grudge) are always
-		// fair game; otherwise only pick on the small (mob_size <= 10).
+		// fair game; otherwise only pick on the small (effective class at most MOB_SMALL).
 		if(brain.check_attacker(M))
 			filtered += M
-		else if(M.mob_size <= 10)
+		else if(MOB_EFFECTIVE_CLASS(M) <= MOB_SMALL)
 			filtered += M
 	if(!length(filtered))
 		return null

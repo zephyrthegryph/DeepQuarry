@@ -3,12 +3,12 @@
 //! A handle is `load_ext(library, function)`; the value is its index plus one. rust-g is called with text
 //! arguments (`rustydream-natives-rustg`). Verdigris binds run over [`VgHost`], an implementation of
 //! `vg_host::Host` for the world store. Re-entering DM from a bind (`call`, `call_global`) needs the interpreter, which
-//! a `Host` method does not have: such a call is a named error, except the error report
-//! (`byondapi_stack_trace`), which is recorded under a gap name and answers null as BYOND does.
+//! a `Host` method does not have: `Host::builtin_vm` hands the interpreter to these functions, and the bind host reads
+//! globals and runs DM procs through it. The error report (`byondapi_stack_trace`) is recorded under a gap name and answers null as BYOND does.
 
 use std::cell::RefCell;
 
-use rustydream_bvm::{ObjId, Value};
+use rustydream_bvm::{ObjId, Value, Vm};
 use vg_host::{Host, HostError, HostType, HostValue};
 
 use crate::world::World;
@@ -41,22 +41,22 @@ impl World {
     }
 
     /// `call_ext(handle)(args)`.
-    pub fn ext_call(&mut self, handle: &Value, args: &[Value]) -> Result<Value, String> {
+    pub fn ext_call(&mut self, vm: &mut Vm, handle: &Value, args: &[Value]) -> Result<Value, String> {
         let h = match handle {
             Value::Num(n) if *n >= 1.0 => *n as usize,
             _ => return Err("call_ext on a value that is not a load_ext handle".into()),
         };
         let (lib, func) = self.ext_handles.get(h - 1).cloned().ok_or("call_ext on an unknown handle")?;
-        self.ext_dispatch(&lib, &func, args)
+        self.ext_dispatch(vm, &lib, &func, args)
     }
 
     /// `call(lib, func)(args)`.
-    pub fn lib_call(&mut self, lib: &Value, func: &Value, args: &[Value]) -> Result<Value, String> {
+    pub fn lib_call(&mut self, vm: &mut Vm, lib: &Value, func: &Value, args: &[Value]) -> Result<Value, String> {
         let (l, f) = (text_of(lib), text_of(func));
-        self.ext_dispatch(&l, &f, args)
+        self.ext_dispatch(vm, &l, &f, args)
     }
 
-    fn ext_dispatch(&mut self, lib: &str, func: &str, args: &[Value]) -> Result<Value, String> {
+    fn ext_dispatch(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value]) -> Result<Value, String> {
         if lib.contains("rust_g") {
             let texts: Vec<String> = args.iter().map(text_of).collect();
             self.gap(format!("note: rust-g call {func}"));
@@ -72,7 +72,7 @@ impl World {
                 return Err(format!("verdigris has no bind `{name}`"));
             };
             let call = bind.call;
-            let host = VgHost { world: RefCell::new(self) };
+            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
             let mut values = Vec::with_capacity(args.len());
             for a in args {
                 values.push(host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?);
@@ -89,6 +89,8 @@ impl World {
 /// `vg_host::Host` over the world store.
 pub struct VgHost<'a> {
     world: RefCell<&'a mut World>,
+    /// The interpreter that made the call: globals live in it, and a bind that calls DM code runs it there.
+    vm: RefCell<&'a mut Vm>,
 }
 
 impl VgHost<'_> {
@@ -213,8 +215,11 @@ impl Host for VgHost<'_> {
     }
     fn var_read(&self, obj: HostValue, name: &str) -> Res<HostValue> {
         if obj.get_type() == HostType::World as u8 {
-            self.world.borrow_mut().gap(format!("verdigris read of global {name} (globals live in the interpreter)"));
-            return Err(herr(format!("global variable `{name}` is not reachable from a Host method")));
+            let v = self.vm.borrow().global_get(name.as_bytes());
+            return match v {
+                Some(v) => self.to_host(&v),
+                None => Err(herr(format!("couldn't read global {name}: the program has no such global"))),
+            };
         }
         let o = match self.to_value(obj)? {
             Value::Obj(o) => o,
@@ -226,8 +231,12 @@ impl Host for VgHost<'_> {
     }
     fn var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()> {
         if obj.get_type() == HostType::World as u8 {
-            self.world.borrow_mut().gap(format!("verdigris write of global {name} (globals live in the interpreter)"));
-            return Err(herr(format!("global variable `{name}` is not reachable from a Host method")));
+            let v = self.to_value(value)?;
+            return if self.vm.borrow_mut().global_set(name.as_bytes(), v) {
+                Ok(())
+            } else {
+                Err(herr(format!("couldn't write global {name}: the program has no such global")))
+            };
         }
         let o = match self.to_value(obj)? {
             Value::Obj(o) => o,
@@ -237,9 +246,20 @@ impl Host for VgHost<'_> {
         let (id, text) = self.key_name(name);
         rustydream_bvm::Host::set_var(&mut **self.world.borrow_mut(), o, rustydream_bvm::Name { id, text: &text }, v).map_err(herr)
     }
-    fn call(&self, _obj: HostValue, name: &str, _args: &[HostValue]) -> Res<HostValue> {
-        self.world.borrow_mut().gap(format!("verdigris call of DM proc {name} (needs the interpreter)"));
-        Err(herr(format!("the DM proc `{name}` cannot run from inside a bind yet: Host methods have no interpreter")))
+    fn call(&self, obj: HostValue, name: &str, args: &[HostValue]) -> Res<HostValue> {
+        let recv = self.to_value(obj)?;
+        let argv = args.iter().map(|a| self.to_value(*a)).collect::<Res<Vec<_>>>()?;
+        let Value::Obj(o) = recv else { return Err(HostError::NotARef(obj)) };
+        let mut w = self.world.borrow_mut();
+        let mut vm = self.vm.borrow_mut();
+        let ty = rustydream_bvm::Host::type_of(&**w, o).ok_or_else(|| herr(format!("{name}: the object has no type")))?;
+        let proc = vm
+            .find_str(name.as_bytes())
+            .and_then(|id| vm.find_proc(ty, id))
+            .ok_or_else(|| herr(format!("the object has no proc `{name}`")))?;
+        let out = vm.call_sync(&mut **w, proc, Value::Obj(o), argv).map_err(|e| herr(format!("proc `{name}` failed: {}", e.message)))?;
+        drop((w, vm));
+        self.to_host(&out)
     }
     fn call_global(&self, name: &str, args: &[HostValue]) -> Res<HostValue> {
         if name == "byondapi_stack_trace" {
@@ -247,8 +267,13 @@ impl Host for VgHost<'_> {
             self.world.borrow_mut().gap(format!("verdigris stack trace: {msg}"));
             return Ok(HostValue::null());
         }
-        self.world.borrow_mut().gap(format!("verdigris call of global DM proc {name} (needs the interpreter)"));
-        Err(herr(format!("the global DM proc `{name}` cannot run from inside a bind yet: Host methods have no interpreter")))
+        let argv = args.iter().map(|a| self.to_value(*a)).collect::<Res<Vec<_>>>()?;
+        let mut w = self.world.borrow_mut();
+        let mut vm = self.vm.borrow_mut();
+        let proc = vm.find_global_proc(name.as_bytes()).ok_or_else(|| herr(format!("no global proc `{name}`")))?;
+        let out = vm.call_sync(&mut **w, proc, Value::Null, argv).map_err(|e| herr(format!("global proc `{name}` failed: {}", e.message)))?;
+        drop((w, vm));
+        self.to_host(&out)
     }
     fn release(&self, _value: HostValue) {}
     fn runtime_error(&self, message: &str) {

@@ -152,6 +152,11 @@
 #define MOB_TINY 		5
 #define MOB_MINISCULE	1
 
+/// A mob_size class as an effective size (get_effective_size(), a human is 1): MOB_SMALL is 0.5, MOB_TINY 0.25. Compare effective sizes with this, never a raw mob_size.
+#define MOB_CLASS_SIZE(class) ((class) / MOB_MEDIUM)
+/// The mob_size class a living mob counts as right now (its body class at its scale), for formulas that take a mob_size-sized number.
+#define MOB_EFFECTIVE_CLASS(L) ((L).get_effective_size(FALSE) * MOB_MEDIUM)
+
 #define TINT_NONE 0
 #define TINT_MODERATE 1
 #define TINT_HEAVY 2

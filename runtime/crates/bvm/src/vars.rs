@@ -114,10 +114,49 @@ impl Vm {
             }
             VarRef::Initial(inner) => self.read_initial(host, fib, inner),
             VarRef::Caller | VarRef::Callee => Err(Trap::Unimplemented(0x33)),
-            VarRef::IsSaved(_) | VarRef::DynamicProc(_) | VarRef::DynamicVerb(_) | VarRef::StaticProc(_) | VarRef::StaticVerb(_) => {
+            VarRef::IsSaved(inner) => self.read_issaved(host, fib, inner),
+            VarRef::DynamicProc(_) | VarRef::DynamicVerb(_) | VarRef::StaticProc(_) | VarRef::StaticVerb(_) => {
                 Err(Trap::Runtime("this variable operand cannot be read as a value".into()))
             }
         }
+    }
+
+    /// `issaved(x)`: false for `global`, `const` and `tmp` declarations and for the builtin vars
+    /// BYOND never writes to a savefile; true for any other variable.
+    fn read_issaved<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, inner: &VarRef) -> Result<Value, Trap> {
+        match inner {
+            VarRef::SetCache(a, b) => {
+                let v = self.read_var(host, fib, a)?;
+                Vm::frame(fib).cache = v;
+                self.read_issaved(host, fib, b)
+            }
+            VarRef::CacheIndex => {
+                let f = Vm::frame(fib);
+                let (cache, key) = (f.cache.clone(), f.cache_key.clone());
+                let (Value::List(l), Value::Str(name)) = (cache, key) else { return Ok(Value::Num(0.0)) };
+                let Some(o) = host.lists().get(l).and_then(|x| x.vars_of) else { return Ok(Value::Num(0.0)) };
+                Ok(Value::bool(self.var_is_saved(host, o, &name)))
+            }
+            VarRef::Field(name) => {
+                let text = self.name_of(*name);
+                match Vm::frame(fib).cache.clone() {
+                    Value::Obj(o) => Ok(Value::bool(self.var_is_saved(host, o, &text))),
+                    _ => Ok(Value::Num(0.0)),
+                }
+            }
+            _ => Ok(Value::Num(0.0)),
+        }
+    }
+
+    fn var_is_saved<H: Host>(&mut self, host: &mut H, o: ObjId, name: &[u8]) -> bool {
+        if let (Some(ty), Some(id)) = (host.type_of(o), self.find_str(name)) {
+            for t in self.type_chain(ty) {
+                if let Some(d) = self.image.types[t.index()].var_decls.iter().find(|d| d.name == id) {
+                    return d.flags & 7 == 0;
+                }
+            }
+        }
+        !matches!(name, b"type" | b"parent_type" | b"vars" | b"x" | b"y" | b"z" | b"loc" | b"contents" | b"verbs" | b"overlays" | b"underlays" | b"locs" | b"client" | b"ckey")
     }
 
     /// `initial(x)`: the declared default of a variable.

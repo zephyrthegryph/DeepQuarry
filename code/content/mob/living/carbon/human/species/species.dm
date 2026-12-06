@@ -37,7 +37,7 @@
 
 	var/race_key = 0										// Used for mob icon cache string.
 	var/icon/icon_template									// Used for mob icon generation for non-32x32 species.
-	var/mob_size	= MOB_MEDIUM
+	var/mob_size	= MOB_MEDIUM // the body class: with the character's scale it makes get_effective_size() / get_effective_weight(), the one size and weight every interaction reads
 	var/show_ssd = "fast asleep"
 	var/virus_immune
 	var/short_sighted										// Permanent weldervision.

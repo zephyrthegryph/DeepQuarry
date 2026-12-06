@@ -4415,6 +4415,7 @@ dependencies = [
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
+ "rustydream-resources",
  "vg-host",
 ]
 

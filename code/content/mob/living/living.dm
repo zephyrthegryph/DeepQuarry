@@ -431,7 +431,7 @@
 		return 1
 
 /mob/living/proc/cannot_use_vents()
-	if(mob_size > MOB_SMALL)
+	if(get_effective_size(FALSE) > MOB_CLASS_SIZE(MOB_SMALL))
 		return "You can't fit into that vent."
 	return null
 
@@ -851,7 +851,7 @@
 			var/mob/M = item
 
 			//limit throw range by relative mob size
-			throw_range = round(motion_of(M).throw_range * min(src.mob_size/M.mob_size, 1))
+			throw_range = round(motion_of(M).throw_range * min(get_effective_size(FALSE) / M.get_effective_size(TRUE), 1))
 
 			var/turf/end_T = get_turf(target)
 			if(end_T)

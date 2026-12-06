@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use rustydream_bvm::ops;
-use rustydream_bvm::{DmList, Host, HostResult, ListStore, Name, ObjId, Value};
+use rustydream_bvm::{DmList, Host, HostResult, ListId, ListStore, Name, ObjId, Value};
 use rustydream_image::{Operand, TypeId};
 
 use crate::world::{Kind, LOG_OBJ, WORLD_OBJ, World};
@@ -257,6 +257,11 @@ impl Host for World {
                 Value::Null
             }
             Kind::Real => self.real_get(obj, &name),
+            Kind::Filter(ref params) => params.iter().find(|p| p.0 == name.text).map_or(Value::Null, |p| p.1.clone()),
+            Kind::File(_) | Kind::Savefile(_) | Kind::SavefileNode(..) | Kind::Icon(_) => {
+                self.gap(format!("read of var `{}` on a file, savefile or icon value", String::from_utf8_lossy(name.text)));
+                Value::Null
+            }
         })
     }
 
@@ -272,6 +277,19 @@ impl Host for World {
                 return Ok(());
             }
             Kind::Real => {}
+            Kind::Filter(_) => {
+                let text = name.text.to_vec();
+                if let Kind::Filter(params) = &mut self.obj_mut(obj).kind {
+                    match params.iter_mut().find(|p| p.0 == text) {
+                        Some(p) => p.1 = value,
+                        None => params.push((text, value)),
+                    }
+                }
+                return Ok(());
+            }
+            Kind::File(_) | Kind::Savefile(_) | Kind::SavefileNode(..) | Kind::Icon(_) => {
+                return Err(format!("variable {} of a file, savefile or icon value cannot be set", String::from_utf8_lossy(name.text)));
+            }
         }
         if o.deleted {
             return Err(format!("write of {} on a deleted object", String::from_utf8_lossy(name.text)));
@@ -332,6 +350,10 @@ impl Host for World {
             Kind::World => return b"world".to_vec(),
             Kind::Log => return b"world.log".to_vec(),
             Kind::Real => {}
+            Kind::File(ref p) => return p.clone(),
+            Kind::Savefile(_) | Kind::SavefileNode(..) => return b"savefile".to_vec(),
+            Kind::Icon(_) => return b"icon".to_vec(),
+            Kind::Filter(_) => return b"filter".to_vec(),
         }
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, self.names.builtin.name) {
@@ -353,12 +375,49 @@ impl Host for World {
                 }
                 Ok(())
             }
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::SavefileNode(..)) => {
+                self.savefile_write(*o, _value);
+                Ok(())
+            }
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::File(_)) => {
+                use std::io::Write;
+                let Kind::File(p) = self.obj(*o).kind.clone() else { unreachable!() };
+                let path = String::from_utf8_lossy(&p).into_owned();
+                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(text)).map_err(|e| format!("{path}: {e}"))
+            }
             Value::Obj(_) => {
                 self.gap("note: output to a mob or client dropped (no clients are connected)");
                 Ok(())
             }
             other => Err(format!("output to a {} is not supported", other.kind_name())),
         }
+    }
+
+    fn new_prim(&mut self, prim: u8, args: &[Value]) -> HostResult<Option<Value>> {
+        self.new_file_prim(prim, args)
+    }
+
+    /// `new /image(icon, loc, icon_state, layer, dir)`, positional or named.
+    fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
+        const ORDER: [&[u8]; 5] = [b"icon", b"loc", b"icon_state", b"layer", b"dir"];
+        let mut all: Vec<(Vec<u8>, Value)> = Vec::new();
+        for (i, v) in pos.iter().enumerate() {
+            if let Some(n) = ORDER.get(i) {
+                all.push((n.to_vec(), v.clone()));
+            }
+        }
+        all.extend(named.iter().cloned());
+        for (k, v) in all {
+            if k == b"loc" {
+                self.obj_mut(obj).loc = match v {
+                    Value::Obj(l) => Some(l),
+                    _ => None,
+                };
+            } else {
+                self.set_named(obj, &k, v);
+            }
+        }
+        Ok(())
     }
 
     fn call_proc(&mut self, receiver: &Value, name: &[u8], args: &[Value]) -> HostResult<Option<Value>> {
@@ -380,6 +439,32 @@ impl Host for World {
                         _ => Value::Null,
                     }));
                 }
+                // No network listener exists in this runtime: `OpenPort` answers 0, which is what BYOND returns when it cannot open the port.
+                b"OpenPort" => {
+                    self.gap("note: world.OpenPort opens nothing (no network listener) and returns 0");
+                    return Ok(Some(Value::Num(0.0)));
+                }
+                // The log is written as it is produced.
+                b"Flush" => return Ok(Some(Value::Null)),
+                // `world.SetConfig("env", name, value)` sets a process environment variable.
+                b"SetConfig" => {
+                    return match (args.first(), args.get(1), args.get(2)) {
+                        (Some(Value::Str(set)), Some(Value::Str(key)), value) if &set[..] == b"env" => {
+                            let key = String::from_utf8_lossy(key).into_owned();
+                            // SAFETY: the interpreter runs on one thread; nothing reads the environment concurrently.
+                            match value {
+                                Some(Value::Str(v)) => unsafe { std::env::set_var(&key, &*String::from_utf8_lossy(v)) },
+                                _ => unsafe { std::env::remove_var(&key) },
+                            }
+                            Ok(Some(Value::Null))
+                        }
+                        (Some(Value::Str(set)), ..) => {
+                            self.gap(format!("world.SetConfig({}): only the env set is implemented", String::from_utf8_lossy(set)));
+                            Err(format!("world.SetConfig of the {} set is not implemented", String::from_utf8_lossy(set)))
+                        }
+                        _ => Err("world.SetConfig needs a set, a name and a value".into()),
+                    };
+                }
                 _ => {}
             }
         }
@@ -398,6 +483,34 @@ impl Host for World {
                         self.relocate(o, Some(*l));
                     }
                 }
+                Ok(Value::Null)
+            }
+            // The default `world/Error(exception)` prints the runtime error to the log, as DreamDaemon does.
+            b"Error" => {
+                let mut lines = Vec::new();
+                if let Some(Value::Obj(e)) = args.first() {
+                    let get = |w: &mut Self, n: &[u8]| {
+                        let id = w.names.intern(n);
+                        rustydream_bvm::Host::get_var(w, *e, Name { id, text: n }).unwrap_or(Value::Null)
+                    };
+                    let txt = |v: &Value| match v {
+                        Value::Str(s) => String::from_utf8_lossy(s).into_owned(),
+                        Value::Num(n) => rustydream_bvm::format_number(*n),
+                        _ => String::new(),
+                    };
+                    let (n, f, l) = (get(self, b"name"), get(self, b"file"), get(self, b"line"));
+                    lines.push(format!("runtime error: {}", txt(&n)));
+                    if !txt(&f).is_empty() {
+                        lines.push(format!("  source file: {},{}", txt(&f), txt(&l)));
+                    }
+                }
+                for line in lines {
+                    self.log_lines += 1;
+                    if self.echo_log {
+                        println!("world.log: {line}");
+                    }
+                }
+                self.gap("note: world.Error default handler logged a runtime error");
                 Ok(Value::Null)
             }
             b"Del" | b"Destroy" => {
@@ -455,6 +568,50 @@ impl Host for World {
 
     fn report_error(&mut self, message: &str) {
         self.gap(format!("runtime error: {message}"));
+    }
+
+    fn builtin_vm(&mut self, vm: &mut rustydream_bvm::Vm, opcode: u32, args: &[Value], operands: &[Operand]) -> HostResult<Value> {
+        let name = ops::lookup(opcode).map_or("?", |r| r.name);
+        match name {
+            "LoadExt" => match (args.first(), args.get(1)) {
+                (Some(l), Some(f)) => Ok(self.ext_load(l, f)),
+                _ => Err("load_ext needs a library and a function".into()),
+            },
+            "CallExt" => match args.split_first() {
+                Some((h, rest)) => self.ext_call(vm, h, rest),
+                None => Err("call_ext without a handle".into()),
+            },
+            "CallExtArgList" => match (args.first(), args.get(1)) {
+                (Some(h), Some(Value::List(l))) => {
+                    let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
+                    self.ext_call(vm, h, &items)
+                }
+                (Some(h), _) => self.ext_call(vm, h, &[]),
+                (None, _) => Err("call_ext without a handle".into()),
+            },
+            "CallLib" => match args {
+                [l, f, rest @ ..] => self.lib_call(vm, l, f, rest),
+                _ => Err("call() needs a library and a function".into()),
+            },
+            "CallLibArgList" => match args {
+                [l, f, Value::List(a)] => {
+                    let items = self.lists.get(*a).map(|x| x.items.clone()).unwrap_or_default();
+                    self.lib_call(vm, l, f, &items)
+                }
+                [l, f, ..] => self.lib_call(vm, l, f, &[]),
+                _ => Err("call() needs a library and a function".into()),
+            },
+            // `matrix(a, b, c, d, e, f)` is `new /matrix(...)`; the operation forms (a matrix and a MATRIX_ mode) are not implemented.
+            "MatrixNew" if args.len() <= 6 && !matches!(args.first(), Some(Value::Obj(_))) => {
+                let ty = self.types.by_path("/matrix").ok_or("matrix(): the program has no /matrix type")?;
+                vm.new_sync(self, ty, args.to_vec()).map_err(|e| e.message)
+            }
+            "MatrixNew" => {
+                self.gap("built-in opcode 0x12a MatrixNew (operation form)");
+                Err("host: MatrixNew in its operation form (a matrix and a MATRIX_ mode) is not implemented".into())
+            }
+            _ => self.builtin(opcode, args, operands),
+        }
     }
 
     fn builtin(&mut self, opcode: u32, args: &[Value], _operands: &[Operand]) -> HostResult<Value> {
@@ -577,7 +734,20 @@ impl Host for World {
             }
             "Text2Path" => match a0 {
                 Some(Value::Str(s)) => {
-                    Ok(self.types.by_path(&String::from_utf8_lossy(s)).map_or(Value::Null, |t| self.type_value(t)))
+                    let path = String::from_utf8_lossy(s).into_owned();
+                    if let Some(t) = self.types.by_path(&path) {
+                        return Ok(self.type_value(t));
+                    }
+                    // `/T/proc/name` and `/T/verb/name`: the proc `T` itself declares.
+                    for marker in ["/proc/", "/verb/"] {
+                        if let Some(at) = path.rfind(marker) {
+                            let (owner, name) = (&path[..at], &path[at + marker.len()..]);
+                            if let Some(t) = self.types.by_path(if owner.is_empty() { "/" } else { owner }) {
+                                return Ok(self.own_proc_value(t, name).unwrap_or(Value::Null));
+                            }
+                        }
+                    }
+                    Ok(Value::Null)
                 }
                 _ => Ok(Value::Null),
             },
@@ -602,6 +772,7 @@ impl Host for World {
                         Ok(n) if n >> 24 == 0x2 && ((n & 0xff_ffff) as usize) < self.objects.len() => {
                             Ok(Value::Obj(ObjId(n & 0xff_ffff)))
                         }
+                        Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
                         _ => Ok(Value::Null),
                     }
                 }
@@ -630,6 +801,7 @@ impl Host for World {
             }
             "Ref" => match a0 {
                 Some(Value::Obj(o)) => Ok(Value::text(&format!("[0x{:x}]", 0x200_0000u32 | o.0))),
+                Some(Value::List(l)) => Ok(Value::text(&format!("[0x{:x}]", 0x5000_0000u32 | l.0))),
                 Some(Value::Null) | None => Ok(Value::Null),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
@@ -664,34 +836,32 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "NewImage" | "NewImageArgs" | "NewImageArgList" => self.make_image(name, args),
-            "LoadExt" => match (args.first(), args.get(1)) {
-                (Some(l), Some(f)) => Ok(self.ext_load(l, f)),
-                _ => Err("load_ext needs a library and a function".into()),
+            "Index" => match (a0, args.get(1)) {
+                (Some(sf), Some(k)) => self.savefile_index(sf, k),
+                _ => Err("savefile index needs a savefile and a key".into()),
             },
-            "CallExt" => match args.split_first() {
-                Some((h, rest)) => self.ext_call(h, rest),
-                None => Err("call_ext without a handle".into()),
+            "Read" => match a0 {
+                Some(n) => self.savefile_read(n),
+                None => Err("savefile read without a node".into()),
             },
-            "CallExtArgList" => match (args.first(), args.get(1)) {
-                (Some(h), Some(Value::List(l))) => {
-                    let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
-                    self.ext_call(h, &items)
-                }
-                (Some(h), _) => self.ext_call(h, &[]),
-                (None, _) => Err("call_ext without a handle".into()),
+            "IconNew" => self.icon_new(args),
+            "IconStatesMode" => match (a0, args.get(1)) {
+                (Some(i), m) => self.icon_states(i, m.and_then(num).unwrap_or(0.0) as i32),
+                _ => Err("icon_states needs an icon".into()),
             },
-            "CallLib" => match args {
-                [l, f, rest @ ..] => self.lib_call(l, f, rest),
-                _ => Err("call() needs a library and a function".into()),
+            "IconSize" => match (a0, args.get(1).and_then(num)) {
+                (Some(i), Some(w)) => self.icon_size(i, w as i32),
+                _ => Err("icon size needs an icon and 1 or 2".into()),
             },
-            "CallLibArgList" => match args {
-                [l, f, Value::List(a)] => {
-                    let items = self.lists.get(*a).map(|x| x.items.clone()).unwrap_or_default();
-                    self.lib_call(l, f, &items)
-                }
-                [l, f, ..] => self.lib_call(l, f, &[]),
-                _ => Err("call() needs a library and a function".into()),
+            "FilterNewArgList" => match a0 {
+                Some(l) => self.filter_new(l),
+                None => Err("filter() without arguments".into()),
             },
+            // With no client connected a window command has no one to reach: DreamDaemon runs it and nothing happens.
+            "WinOutput" | "WinSet" => {
+                self.gap(format!("note: {name} dropped (no clients are connected)"));
+                Ok(Value::Null)
+            }
             "Time2Text" | "Time2TextTZ" => {
                 let tz_shift = match args.get(2) {
                     Some(v) => num(v).map_or(0.0, |h| f64::from(h) * 36000.0),
@@ -708,33 +878,33 @@ impl Host for World {
                 self.gap(format!("note: {name} is visual only and does nothing without clients"));
                 Ok(Value::Null)
             }
-            "FExists" => match a0 {
-                Some(Value::Str(p)) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(p)).exists())),
+            "FExists" => match a0.and_then(|v| self.path_of(v)) {
+                Some(p) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(&p)).exists())),
                 _ => Ok(Value::Num(0.0)),
             },
-            "File2Text" => match a0 {
-                Some(Value::Str(p)) => match std::fs::read(&*String::from_utf8_lossy(p)) {
+            "File2Text" => match a0.and_then(|v| self.path_of(v)) {
+                Some(p) => match std::fs::read(&*String::from_utf8_lossy(&p)) {
                     Ok(b) => Ok(Value::Str(Arc::from(b.as_slice()))),
                     Err(_) => Ok(Value::Null),
                 },
                 _ => Ok(Value::Null),
             },
-            "Text2File" => match (args.first(), args.get(1)) {
-                (Some(t), Some(Value::Str(p))) => {
+            "Text2File" => match (args.first(), args.get(1).and_then(|v| self.path_of(v))) {
+                (Some(t), Some(p)) => {
                     use std::io::Write;
                     let text = match t {
                         Value::Str(s) => s.to_vec(),
                         Value::Num(n) => rustydream_bvm::format_number(*n).into_bytes(),
                         _ => Vec::new(),
                     };
-                    let path = String::from_utf8_lossy(p).into_owned();
+                    let path = String::from_utf8_lossy(&p).into_owned();
                     let ok = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text)).is_ok();
                     Ok(Value::bool(ok))
                 }
                 _ => Err("text2file: the target is not a file path".into()),
             },
-            "FDel" => match a0 {
-                Some(Value::Str(p)) => Ok(Value::bool(std::fs::remove_file(&*String::from_utf8_lossy(p)).is_ok())),
+            "FDel" => match a0.and_then(|v| self.path_of(v)) {
+                Some(p) => Ok(Value::bool(std::fs::remove_file(&*String::from_utf8_lossy(&p)).is_ok())),
                 _ => Ok(Value::Num(0.0)),
             },
             _ => {
@@ -746,6 +916,20 @@ impl Host for World {
 }
 
 impl World {
+    /// The proc value of `/T/proc/name` when `T` itself lists it (the image writes underscores as spaces).
+    pub(crate) fn own_proc_value(&mut self, t: TypeId, name: &str) -> Option<Value> {
+        let a = self.names.intern(name.as_bytes());
+        let b = self.names.intern(name.replace('_', " ").as_bytes());
+        let procs = &self.types.info(t).procs;
+        for id in [a, b] {
+            if let Ok(at) = procs.binary_search_by_key(&id, |e| e.0) {
+                let first = procs[..=at].partition_point(|e| e.0 < id);
+                return Some(Value::Proc(procs[first].1));
+            }
+        }
+        None
+    }
+
     /// Set a variable by name on a real object (declared slot, else an extra).
     pub(crate) fn set_named(&mut self, o: ObjId, name: &[u8], value: Value) {
         let id = self.names.intern(name);
