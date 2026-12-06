@@ -609,12 +609,29 @@ pub(crate) fn freeze_appended(
     prepared: PreparedContribution,
     symbols: &SymbolTable,
 ) -> Result<(FrozenUnit, Vec<(Key, dm_link::EntryContent)>), String> {
+    freeze_unit(prepared, symbols, false)
+}
+
+/// The unit of an existing contribution whose link inventory (entry key, slot aliases) is equal to the retained one, for
+/// re-emitting its frame: the slots it aliases and the types it requires (the footprint's inventory and sidecar parts are equal) are numbered already, so they are not whole-program state here.
+pub(crate) fn freeze_existing(
+    prepared: PreparedContribution,
+    symbols: &SymbolTable,
+) -> Result<FrozenUnit, String> {
+    freeze_unit(prepared, symbols, true).map(|(unit, _)| unit)
+}
+
+fn freeze_unit(
+    prepared: PreparedContribution,
+    symbols: &SymbolTable,
+    existing: bool,
+) -> Result<(FrozenUnit, Vec<(Key, dm_link::EntryContent)>), String> {
     if !prepared.modified_seeds.is_empty()
         || prepared.modified_recipes.as_ref().is_some_and(|recipes| !recipes.is_empty())
     {
         return Err("appended procedure has modified instances".into());
     }
-    if !prepared.required_types.is_empty() {
+    if !existing && !prepared.required_types.is_empty() {
         return Err("appended procedure requires types".into());
     }
     let mut inventory = LinkInventory::default();
@@ -628,7 +645,7 @@ pub(crate) fn freeze_appended(
     if !helpers.is_empty() {
         return Err("appended procedure has argument-source helpers".into());
     }
-    if inventory.slot_iter().next().is_some() {
+    if !existing && inventory.slot_iter().next().is_some() {
         return Err("appended procedure aliases a shared slot".into());
     }
     if inventory.string_registration.is_some() {

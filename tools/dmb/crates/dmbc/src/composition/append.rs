@@ -72,3 +72,54 @@ pub(crate) fn emit_procedures(
     }
     Ok(())
 }
+
+/// Re-emit the frame of an existing procedure whose locals or arguments changed (a body edit that adds a local).
+/// The unit's new code list and the frame's variable rows, name strings and local/argument lists are appended, and the
+/// procedure's record is pointed at them; the old code list and variable rows stay unreferenced (the same append-only
+/// numbering as new procedures), and the record's strings and flags stay (the ABI part of the footprint is equal).
+pub(crate) fn reframe_procedure(
+    dmb: &mut Dmb,
+    string_index: &mut StringIndex,
+    symbols: &SymbolTable,
+    unit: &FrozenUnit,
+    index: u32,
+    linked_words: std::sync::Arc<Vec<u32>>,
+) -> Result<(), CompositionError> {
+    let references = dm_link::ArgumentSourceReferences::none();
+    let metadata = procedure_plan::metadata(unit, None, symbols, &references)?;
+    let frame = &unit.lowered.frame;
+    let code_id = append_list(dmb, linked_words)?;
+    let mut first_local = 0;
+    for (local, name) in frame.local_names.iter().enumerate() {
+        let name_id = string_index.intern(dmb, name.as_bytes())?;
+        let variable_id = u32::try_from(dmb.variables.len()).map_err(|_| unsupported("variable record overflow"))?;
+        dmb.variables.push(Variable { kind: 0, value: 0, name: name_id });
+        if local == 0 {
+            first_local = variable_id;
+        }
+    }
+    let locals = unit.metadata_recipe.local_list(first_local, frame.local_names.len());
+    let locals_id = append_list(dmb, std::sync::Arc::clone(&locals))?;
+    let mut first_argument = 0;
+    let mut sources = Vec::with_capacity(frame.argument_names.len());
+    let mut value_sources = metadata.value_sources.into_iter();
+    for (argument, name) in frame.argument_names.iter().enumerate() {
+        let name_id = string_index.intern(dmb, name.as_bytes())?;
+        let variable_id = u32::try_from(dmb.variables.len()).map_err(|_| unsupported("argument record overflow"))?;
+        dmb.variables.push(Variable { kind: 0, value: 0, name: name_id });
+        if argument == 0 {
+            first_argument = variable_id;
+        }
+        sources.push(value_sources.next().expect("prepared argument count checked")?);
+    }
+    let arguments = unit
+        .metadata_recipe
+        .argument_list(first_argument, &frame.argument_type_flags, sources);
+    let arguments_id = append_list(dmb, std::sync::Arc::clone(&arguments))?;
+    let record = dmb
+        .procs
+        .get_mut(index as usize)
+        .ok_or_else(|| CompositionError::NonContiguous("reframed procedure record".into()))?;
+    record.code_locals_args = [code_id, locals_id, arguments_id];
+    Ok(())
+}

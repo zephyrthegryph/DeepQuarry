@@ -382,6 +382,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         ) {
             Ok(patched) => return Ok(Prepared::Incremental(Box::new(patched))),
             Err(reason) => {
+                let reason = crate::compile_stats::spell_symbols(&reason, frontend.snapshot.tree.symbols());
                 crate::compile_stats::note_full(format!("incremental output declined: {reason}"));
                 crate::daemon_eprintln!("native incremental output: declined, whole program: {reason}");
                 generation.release_declined_restored_base();

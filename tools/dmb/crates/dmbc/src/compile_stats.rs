@@ -21,7 +21,7 @@ use std::{
 };
 
 const ROTATE_BYTES: u64 = 2 << 20;
-const REASON_LIMIT: usize = 160;
+const REASON_LIMIT: usize = 400;
 
 /// Which compile path produced the output.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -174,6 +174,37 @@ pub fn note_full(reason: impl Into<String>) {
         reason.truncate(reason.char_indices().nth(REASON_LIMIT).map_or(reason.len(), |(index, _)| index));
         notes.reason = Some(reason);
     });
+}
+
+/// A decline reason with every `SymbolId(<bits>)` of a debug rendering replaced by the spelling the tree knows
+/// (`` `/datum/ticket` ``), so the stats file names the unit or member that declined an incremental output.
+pub fn spell_symbols(reason: &str, symbols: &dm_ir::SymbolTable) -> String {
+    const OPEN: &str = "SymbolId(";
+    let mut spelled = String::with_capacity(reason.len());
+    let mut rest = reason;
+    while let Some(at) = rest.find(OPEN) {
+        spelled.push_str(&rest[..at]);
+        let after = &rest[at + OPEN.len()..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        let text = (digits > 0 && after[digits..].starts_with(')'))
+            .then(|| after[..digits].parse::<u64>().ok())
+            .flatten()
+            .and_then(|bits| symbols.text(dm_ir::SymbolId::from_stored_bits(bits)));
+        match text {
+            Some(text) => {
+                spelled.push('`');
+                spelled.push_str(text);
+                spelled.push('`');
+                rest = &after[digits + 1..];
+            }
+            None => {
+                spelled.push_str(OPEN);
+                rest = after;
+            }
+        }
+    }
+    spelled.push_str(rest);
+    spelled
 }
 
 /// One compile, as stored and summarised.
@@ -486,6 +517,17 @@ mod tests {
         note_full("é".repeat(500));
         let record = finish(Path::new("p"), "v".into(), 1, SessionState::default(), 0.0, (None, None, None), None, Mode::Daemon, None);
         assert_eq!(record.reason.unwrap().chars().count(), REASON_LIMIT);
+    }
+
+    #[test]
+    fn symbols_in_a_reason_are_spelled() {
+        let mut table = dm_ir::SymbolTable::default();
+        let id = table.intern("/datum/ticket").unwrap();
+        let reason = format!("unit UnitIdentity {{ owner: {id:?}, name: SymbolId(7) }} link footprint changed: frame");
+        assert_eq!(
+            spell_symbols(&reason, &table),
+            "unit UnitIdentity { owner: `/datum/ticket`, name: SymbolId(7) } link footprint changed: frame"
+        );
     }
 
     #[test]

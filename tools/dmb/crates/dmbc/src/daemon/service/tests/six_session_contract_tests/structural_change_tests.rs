@@ -146,6 +146,40 @@ fn numeric_default_edits_on_the_general_path_match_fresh() {
 }
 
 #[test]
+fn changed_locals_splice_a_new_frame_and_match_fresh() {
+    // A body edit that adds or removes a local changes the unit's frame; the general path appends the frame
+    // and repoints the procedure record instead of composing the whole program.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let one = TREE.replace(
+        "    var/datum/base/item = new\n    return item.value\n",
+        "    var/datum/base/item = new\n    var/probe_local = 2\n    return item.value + probe_local\n",
+    );
+    let two = TREE.replace(
+        "    var/datum/base/item = new\n    return item.value\n",
+        "    var/datum/base/item = new\n    var/probe_local = 2\n    var/second_local = 3\n    return item.value + probe_local + second_local\n",
+    );
+    let mut previous = initial.clone();
+    for source in [one, two, TREE.to_string()] {
+        edit_all(&roots, &source);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "a changed frame must publish new content");
+        previous = current;
+    }
+    // The reverted output keeps the appended frames unreferenced, so its bytes differ from the initial ones;
+    // compare_revision proved each revision equivalent to a fresh compile.
+    let _ = (previous, initial);
+    assert_eq!(
+        crate::retained_output::applied(&roots.manifest(0)),
+        3,
+        "every added or removed local takes the retained-output splice"
+    );
+}
+
+#[test]
 fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
     // Added procs/verbs/overrides append to the retained model (semantic
     // equivalence is asserted by compare_revision); a referenced new name

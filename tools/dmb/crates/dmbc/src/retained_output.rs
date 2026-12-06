@@ -1183,7 +1183,8 @@ pub(crate) fn splice(
             executor,
         );
     }
-    let contributions = contributions.as_slice();
+    let owned_contributions = contributions;
+    let contributions = owned_contributions.as_slice();
     let shape = retained.shape;
     let projection = retained.resources;
     // A resource rename links against the renamed tables; its retained rows are renumbered in the model, so every relinked
@@ -1202,6 +1203,8 @@ pub(crate) fn splice(
     // appended to the string table, the old ones stay unreferenced (stable numbering).
     let mut string_units: Vec<(UnitIdentity, crate::symbolic::PreparedPatchRecord)> = Vec::new();
     let mut new_entries: Vec<(dm_link::Key, dm_link::EntryContent)> = Vec::new();
+    // Units whose frame (locals or arguments) changed too: their frame is appended and their record repointed.
+    let mut reframed: std::collections::BTreeSet<UnitIdentity> = std::collections::BTreeSet::new();
     for contribution in contributions {
         let record = contribution.patch_record();
         let identity = record.record.identity();
@@ -1223,11 +1226,12 @@ pub(crate) fn splice(
             .filter(|((_, new), (_, old))| new != old)
             .map(|((name, _), _)| *name);
         if let Some(first) = differing.next() {
-            let strings_only = std::iter::once(first)
-                .chain(differing)
-                .all(|name| matches!(name, "strings" | "value_strings"));
-            if !strings_only {
-                return Err(format!("unit {identity:?} link footprint changed: {first}"));
+            let names: Vec<&str> = std::iter::once(first).chain(differing).collect();
+            if !names.iter().all(|name| matches!(*name, "strings" | "value_strings" | "frame")) {
+                return Err(format!("unit {identity:?} link footprint changed: {}", names.join(", ")));
+            }
+            if names.contains(&"frame") {
+                reframed.insert(identity);
             }
             new_entries.extend(record.record.string_entries());
             string_units.push((identity, record));
@@ -1268,6 +1272,7 @@ pub(crate) fn splice(
         }
         Ok::<_, String>(())
     };
+    let mut reframe_words: BTreeMap<UnitIdentity, Arc<Vec<u32>>> = BTreeMap::new();
     for contribution in contributions {
         let record = contribution.patch_record();
         let identity = record.record.identity();
@@ -1275,7 +1280,12 @@ pub(crate) fn splice(
             .record
             .link_words(tables, &link.mobs)
             .map_err(|error| format!("unit {identity:?} link: {error:?}"))?;
-        push_row(&mut rows, crate::symbolic::unit_key(identity), words)?;
+        if reframed.contains(&identity) {
+            // Its code list is appended with the new frame (below), not rewritten in place.
+            reframe_words.insert(identity, words);
+        } else {
+            push_row(&mut rows, crate::symbolic::unit_key(identity), words)?;
+        }
         for (key, words) in record
             .record
             .helper_words(tables, &link.mobs)
@@ -1370,6 +1380,24 @@ pub(crate) fn splice(
         restored: answered.restored,
         dmb_hash: 0,
     };
+    let mut frozen_frames = Vec::new();
+    if !reframed.is_empty() {
+        for contribution in owned_contributions {
+            let identity = contribution.patch_record().record.identity();
+            if !reframed.contains(&identity) {
+                continue;
+            }
+            let unit = crate::symbolic::freeze_existing(contribution, symbols)?;
+            let index = link_tables
+                .index(crate::symbolic::unit_key(identity))
+                .ok_or_else(|| format!("unit {identity:?} has no procedure index"))?;
+            let words = reframe_words
+                .remove(&identity)
+                .ok_or_else(|| format!("unit {identity:?} has no linked words"))?;
+            frozen_frames.push((unit, index, words));
+        }
+        crate::daemon_eprintln!("native incremental output: {} procedure frames appended", frozen_frames.len());
+    }
     let dmb = if extended.is_some() || resources.is_some() {
         // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
         // `patch_rows` would leave the new strings and the renumbered resources out of the image.
@@ -1378,7 +1406,7 @@ pub(crate) fn splice(
         retained.generation.patch_model(
             base.dmb_hash,
             |model| crate::composition::append::append_table_strings(model, &new_strings),
-            |model, _strings| {
+            |model, strings| {
                 // Renumber first: the relinked rows below already hold the new indexes.
                 if let Some(rename) = &resources {
                     resources::apply(model, rename, projection)?;
@@ -1387,6 +1415,16 @@ pub(crate) fn splice(
                     *model.lists.get_mut(*row).ok_or_else(|| {
                         crate::composition::CompositionError::NonContiguous("code row".into())
                     })? = words.as_ref().clone();
+                }
+                for (unit, index, words) in frozen_frames {
+                    crate::composition::append::reframe_procedure(
+                        model,
+                        strings,
+                        symbols,
+                        &unit,
+                        index,
+                        words,
+                    )?;
                 }
                 for &(record, _, value) in &variable_values {
                     model

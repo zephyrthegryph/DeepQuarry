@@ -1266,3 +1266,73 @@ Matched, back to back, same machine (game/test alternating, 7 requests; walls of
 10.1/6.9/9.2 s before, 7.7/6.1/12.0 s after (unchanged within noise); private bytes equal (about 8.0 GB). Proof:
 `shared_store_equiv.sh` EQUIVALENT for the standard run and for game/test alternating three times on one root; `cargo test -p dmbc
 --lib` 1107 passed.
+
+## Status 2026-12-06 (lane `tools/dmb-incremental-core`)
+
+User order (2026-12-06, restating 2026-10-17): move fully to the architectural incremental core and delete the patcher.
+
+### What is real today
+
+- **Real queries** (memoized, dependency-tracked): `dm-query` core (revision, red/green, early cutoff, reverse edges); the answer table
+  (`QueryDb`, one `answer` per `ResolveQuery`, per-answer `changed`/`born`, `prove_against_base`, `prove_facts`); per-unit lowering,
+  ABI, initializer and class-projection memos keyed by recorded reads (receipts, persisted dependency index); frontend per-file plans
+  (`change set: frontend plan: N replanned`), region expansion memo, declaration chunk reuse. Hot `frontend` is 0.5-1.6 s.
+- **Whole-program stages that remain**: link (`dm_link::LinkTables::build`, 2.0-2.2 s), composition (1.5-2.0 s), publication, and
+  the visiting of every unit by lowering (1.5-3.1 s) and initializers (1.1-1.4 s) even when all hit. A declined patch costs these.
+- **The patcher is not `body_patch` any more.** `body_patch*`, the default patch and the code-motion map were deleted
+  (one-path lanes, 2026-10-24..26). What is left is `retained_output.rs` (`admit` + `splice`, the general path) with three admitted
+  shapes: changed bodies, a pure numeric default edit (`default_edit_records`), appended callables/vars (`retained_output_append.rs`).
+  Everything else declines to the whole-program path through `cold.rs::incremental_output` (decline logged by
+  `compile_stats::note_full`).
+
+### Measured, hot test-variant daemon (own namespace, 4 workers, loaded desktop), one edit of `code/content/metrics/metrics_hooks.dm`
+
+| Edit shape | Path | Wall s | Decline |
+|---|---|---|---|
+| body literal (string) | patch | 4.6 | |
+| body adds a local var | **full** | 12.8 | `link footprint changed: frame` |
+| new proc | patch | 7.3 | |
+| new proc calling another new proc | patch | 6.9 | |
+| new plain var | patch | 7.4 | |
+| new proc with `var/static` local | **full** | 14.2 | `appended unit link: UnknownReference(ProcedureStatic)` |
+| new type with a var | **full** | 15.4 | `program text outside bodies changed` |
+| proc header (new default arg) | **full** | 14.2 | `answers changed: the declarations differ` |
+| new string-default var | **full** | 15.1 | `program text outside bodies changed` |
+| game to test switch (cold session) | full | 31.6 | `non-text input changed: resource folder listing` |
+
+Field evidence (compile-stats, 26 h before): 32 of 56 declines were "no retained output" (owned by `fix/one-daemon-everywhere`);
+the rest were the appended ProcedureStatic link (7), a unit footprint change (7), text outside bodies (2), header-affecting
+features, shared slot, too many bodies (1 each). The stats file truncated reasons at 160 characters and printed raw symbol ids,
+so the footprint part was unreadable; reasons are now spelled (`compile_stats::spell_symbols`) and kept to 400 characters.
+
+### Ordered plan (each step lands alone: cargo test + cargo check + dmb-equiv vs cold; its patcher code is deleted when the general path covers the shape)
+
+- [x] S0 Status section, readable decline reasons (this commit).
+- [x] S1 (landed) Frame change of an existing unit (added or removed local name) goes through `splice`: the unit's frame, locals list and
+      code list are appended (`composition::append::reframe_procedure`, `symbolic::freeze_existing`) and its procedure record is repointed;
+      the old list and variable rows stay unreferenced (append-only numbering, as for new procs). A footprint difference limited to
+      `frame`/`strings`/`value_strings` is admitted; any other part still declines and now names every differing part. Measured, test
+      variant, hot own-namespace daemon, 4 workers: body edit adding a local 12.8 s (full) -> 3.8-7.6 s (patch); revert 10.9 s -> 5.0 s.
+      `dmb-equiv --all --ignore-debug --ignore-order` of the patched output against a cold one-shot compile of the same tree:
+      EQUIVALENT. Cargo test `changed_locals_splice_a_new_frame_and_match_fresh`. Patcher code deleted: none yet (a shape added).
+- [ ] S2 `var/static` locals of appended procs (and body edits adding one): Variables-table keys (`Key::ProcedureStatic`) join the append-only
+      table extension next to Procedure/String keys.
+- [ ] S3 Declaration edits outside bodies that change no existing numbering: new type (class record append), non-numeric var default
+      (Variables record rewrite, string append), proc header change (ABI of the unit and its callers' answers): per-answer dirty set instead of
+      "text outside bodies changed".
+- [ ] S4 Removals and reparents: relocation-only renumber pass (link), no relowering.
+- [ ] S5 Added/removed `.dme` file and the game/test switch resource listing: make resources a query keyed by the references actually resolved.
+- [ ] S6 Dirty-set-driven lowering/initializer/ABI visiting and incremental link/composition on the whole-program fallback (so a decline costs
+      seconds, not 12-16 s); then delete `retained_output*.rs` special admissions.
+- [ ] S7 AGENTS.md section 4 and doc/testing.md describe the final path; decline reasons deleted except compiler-version change.
+
+### Working notes for the next agent
+
+- Experiment loop that works: `cp fluffstation.dme fluffstation.test.dme` in the leased slot, `build.sh gen` (delete `code/engine/_generated/*.dm`
+  and `code/_generated/reads.dm` first if the tree is stale: gen caches by content and printed "0 rewritten" over a day-old output), then
+  `dmbc compile fluffstation.test.dme --workers 4 -DCBT -DCIBUILDING -DCITESTING -DDEBUG` with your own `DMB_DAEMON_NAMESPACE`. A private
+  `build.sh dmbc` replaces the dev exe, which a running daemon locks: `DMB_DAEMON_NAMESPACE=<ns> DMB_DAEMON_AUTOSTART=0 dmbc --daemon-retire` first.
+- The decline reason is in the client output (`native incremental output: declined, whole program: ...`) and, spelled, in compile-stats.jsonl.
+- Next measured declines in order of payoff (test variant, hot): `var/static` local of a new or edited proc (ProcedureStatic is a Variables-table
+  record plus a variable-footer entry with a compile-time value, `class_projection/members.rs` VariableRecord::ProcedureStatic), new type, non-numeric
+  default, proc header change (all 14-16 s whole-program).
