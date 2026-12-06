@@ -8,6 +8,7 @@ pub mod ops;
 
 mod arith;
 mod calls;
+mod codec;
 mod coverage;
 mod host;
 mod ids;

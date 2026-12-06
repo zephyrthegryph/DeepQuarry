@@ -2,6 +2,7 @@
 //! generic path that forwards host-class opcodes to [`Host::builtin`]; plus the
 //! list methods (`Add`, `Remove`, `Find`, ...) and text-macro formatting.
 
+use crate::codec;
 use crate::host::Host;
 use crate::ids::ListId;
 use crate::list::DmList;
@@ -595,6 +596,42 @@ impl Vm {
                 0.0
             }),
             0x187 => n(num(0)? + (num(1)? - num(0)?) * num(2)?),
+            0x138 | 0x167 => {
+                let mut out = Vec::new();
+                self.json_encode(host, &a[0], &mut out, 0)?;
+                Value::bytes(&out)
+            }
+            0x139 => match &a[0] {
+                Value::Str(s) => self.json_decode(host, s)?,
+                _ => Value::Null,
+            },
+            0x107 => Value::bytes(&codec::url_encode(&self.text_arg(host, &a[0]), int(&a[1]) == 1)),
+            0x108 => Value::bytes(&codec::url_decode(&self.text_arg(host, &a[0]))),
+            0x109 => Value::bytes(&codec::hex(&codec::md5(&self.text_arg(host, &a[0])))),
+            0x14b => Value::bytes(&codec::hex(&codec::sha1(&self.text_arg(host, &a[0])))),
+            0xb8 => {
+                let t = self.text_arg(host, &a[0]);
+                self.params2list(host, &t)
+            }
+            0xb7 => Value::bytes(&self.list2params(host, &a[0])),
+            0xb9 => Value::bytes(
+                &self.text_arg(host, &a[0]).into_iter().filter(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')).collect::<Vec<u8>>(),
+            ),
+            0x162 => match &a[0] {
+                Value::Str(s) => match codec::parse_color(s) {
+                    Some(ch) => Value::List(host.lists().alloc_items(ch.iter().map(|c| Value::Num(*c as f32)).collect())),
+                    None => Value::Null,
+                },
+                _ => Value::Null,
+            },
+            0x161 => {
+                let rgb = codec::to_rgb(int(&a[4]), num(0)?, num(1)?, num(2)?);
+                let mut t = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                if !a[3].is_null() {
+                    t.push_str(&format!("{:02x}", int(&a[3]).clamp(0, 255)));
+                }
+                Value::text(&t)
+            }
             _ => return Ok(None),
         }))
     }

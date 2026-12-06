@@ -629,6 +629,27 @@ impl Vm {
                 }
                 jump!(to)
             }
+            0xb1 => {
+                let Some(Operand::PickProb(targets)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad PickProb operand".into()));
+                };
+                let weights = Self::popn(fib, targets.len())?;
+                let w: Vec<f32> = weights.iter().map(|v| v.as_num().unwrap_or(0.0).max(0.0)).collect();
+                let total: f32 = w.iter().sum();
+                let mut to = targets.last().copied().unwrap_or(0) as usize;
+                if total > 0.0 {
+                    let r = self.rand_unit() * total;
+                    let mut acc = 0.0;
+                    for (i, x) in w.iter().enumerate() {
+                        acc += x;
+                        if r < acc {
+                            to = targets[i] as usize;
+                            break;
+                        }
+                    }
+                }
+                jump!(to)
+            }
             0x24 => {
                 let d = pop!();
                 return Ok(Step::Sleep(d.as_num().unwrap_or(0.0)));
