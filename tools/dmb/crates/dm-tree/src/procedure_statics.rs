@@ -76,6 +76,28 @@ impl<'a, R: dm_ir::Resolver> StaticResolver<'a, R> {
             inventory,
         })
     }
+    /// A digest of the static inventory alone (the procedures it covers and every declaration), without the
+    /// underlying resolver's world: every `ProcedureStatic` answer is a function of it.
+    pub fn inventory_digest(&self) -> u128 {
+        let mut hash = xxhash_rust::xxh3::Xxh3::new();
+        hash.update(b"dm-procedure-static-inventory-v1\0");
+        let mut captured: Vec<_> = self.inventory.procedures.iter().collect();
+        captured.sort();
+        hash.update(&(captured.len() as u64).to_le_bytes());
+        for procedure in captured {
+            hash.update(&procedure.owner.bits().to_le_bytes());
+            hash.update(&procedure.name.bits().to_le_bytes());
+            hash.update(&[u8::from(procedure.verb)]);
+            hash.update(&procedure.occurrence.to_le_bytes());
+        }
+        hash.update(&(self.inventory.declarations.len() as u64).to_le_bytes());
+        for declaration in self.inventory.declarations.values() {
+            let bytes = declaration.canonical_bytes();
+            hash.update(&(bytes.len() as u64).to_le_bytes());
+            hash.update(&bytes);
+        }
+        hash.digest128()
+    }
 }
 impl<R: dm_ir::Resolver> dm_ir::Resolver for StaticResolver<'_, R> {
     fn observes_reads(&self) -> bool {

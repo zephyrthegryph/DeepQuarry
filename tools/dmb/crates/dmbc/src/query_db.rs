@@ -304,13 +304,27 @@ struct AnswerRequest {
     /// Every (declaration identity, world) pair a slot of the table may name; index 0 is (0, 0). Only grows, except
     /// when the table is cleared.
     stamps: Vec<(u128, u128)>,
+    /// Digest of the procedure static inventory under each stamp (0: not known), parallel to `stamps`.
+    stamp_statics: Vec<u128>,
+    /// The digest this request's answers were given under (`QueryDb::set_answer_statics`).
+    statics: u128,
     /// The (declaration identity, world) pair the last [`QueryDb::begin_answers`] bound: a request binding another pair moves
     /// [`Answers::generation`].
     bound: Option<(u128, u128)>,
 }
 impl Default for AnswerRequest {
     fn default() -> Self {
-        Self { request: 0, tree: None, world: 0, core: 0, stamp: 0, stamps: vec![(0, 0)], bound: None }
+        Self {
+            request: 0,
+            tree: None,
+            world: 0,
+            core: 0,
+            stamp: 0,
+            stamps: vec![(0, 0)],
+            stamp_statics: vec![0],
+            statics: 0,
+            bound: None,
+        }
     }
 }
 impl AnswerRequest {
@@ -322,11 +336,13 @@ impl AnswerRequest {
         self.tree = tree;
         self.world = world;
         self.core = world;
+        self.statics = 0;
         let pair = (self.identity(), world);
         self.stamp = match self.stamps.iter().rposition(|held| *held == pair) {
             Some(index) => index as u32,
             None => {
                 self.stamps.push(pair);
+                self.stamp_statics.push(0);
                 (self.stamps.len() - 1) as u32
             }
         };
@@ -341,6 +357,8 @@ struct Answers {
     /// Slots this request replaced (a slot already held, answered again: a changed or re-proven answer).
     replaced: std::sync::atomic::AtomicUsize,
     carried: std::sync::atomic::AtomicUsize,
+    /// Answers resolved and carried this request, by query kind (`QUERY_KINDS`; diagnostic).
+    kind_counts: [(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize); 30],
     /// Answers a stage's own resolver disagreed with (verification only).
     mismatches: std::sync::atomic::AtomicUsize,
     /// Request that last dropped the whole table (project change); its slots are all fresh.
@@ -371,6 +389,7 @@ impl Default for Answers {
             resolved: Default::default(),
             replaced: Default::default(),
             carried: Default::default(),
+            kind_counts: Default::default(),
             mismatches: Default::default(),
             cleared: Default::default(),
             drops: Default::default(),
@@ -406,6 +425,10 @@ impl Answers {
         self.resolved.store(0, Ordering::Relaxed);
         self.replaced.store(0, Ordering::Relaxed);
         self.carried.store(0, Ordering::Relaxed);
+        for (resolved, carried) in &self.kind_counts {
+            resolved.store(0, Ordering::Relaxed);
+            carried.store(0, Ordering::Relaxed);
+        }
     }
     fn clear(&self) {
         self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -420,9 +443,12 @@ impl Answers {
             // No slot names a stamp now: keep only the open request's.
             let mut current = self.current.write().unwrap_or_else(|error| error.into_inner());
             let open = current.stamps[current.stamp as usize];
+            let open_statics = current.stamp_statics[current.stamp as usize];
             current.stamps = vec![(0, 0)];
+            current.stamp_statics = vec![0];
             if open != (0, 0) {
                 current.stamps.push(open);
+                current.stamp_statics.push(open_statics);
                 current.stamp = 1;
             } else {
                 current.stamp = 0;
@@ -487,6 +513,45 @@ fn query_id(query: &dm_ir::ResolveQuery) -> u128 {
     (1u8, query).hash(&mut high);
     (u128::from(high.finish()) << 64) | u128::from(low.finish())
 }
+/// The variant of a query, for the per-kind counters of the answer table (diagnostic).
+const QUERY_KINDS: [&str; 30] = [
+    "ProcedureStatic", "Type", "Parent", "Ancestry", "Var", "HasMemberVar", "DeclaredVarType", "VarStorage", "Proc",
+    "ProcedureValue", "OverrideChain", "Signature", "GlobalVar", "GlobalProc", "Constant", "Resource", "RuntimeType",
+    "StaticVar", "UniqueStaticVar", "HasMemberProc", "PredefinedConstant", "ResourceIn", "MethodProcedureValue",
+    "DeclarationChain", "MemberCallableName", "MemberCallableVerbName", "HasNamespaceMembers", "?", "?", "?",
+];
+fn query_kind(query: &dm_ir::ResolveQuery) -> usize {
+    use dm_ir::ResolveQuery as Q;
+    match query {
+        Q::ProcedureStatic { .. } => 0,
+        Q::Type(_) => 1,
+        Q::Parent(_) => 2,
+        Q::Ancestry(_) => 3,
+        Q::Var { .. } => 4,
+        Q::HasMemberVar { .. } => 5,
+        Q::DeclaredVarType { .. } => 6,
+        Q::VarStorage { .. } => 7,
+        Q::Proc { .. } => 8,
+        Q::ProcedureValue { .. } => 9,
+        Q::OverrideChain { .. } => 10,
+        Q::Signature(_) => 11,
+        Q::GlobalVar(_) => 12,
+        Q::GlobalProc(_) => 13,
+        Q::Constant { .. } => 14,
+        Q::Resource(_) => 15,
+        Q::RuntimeType(_) => 16,
+        Q::StaticVar { .. } => 17,
+        Q::UniqueStaticVar(_) => 18,
+        Q::HasMemberProc { .. } => 19,
+        Q::PredefinedConstant(_) => 20,
+        Q::ResourceIn { .. } => 21,
+        Q::MethodProcedureValue { .. } => 22,
+        Q::DeclarationChain { .. } => 23,
+        Q::MemberCallableName(_) => 24,
+        Q::MemberCallableVerbName(_) => 25,
+        Q::HasNamespaceMembers { .. } => 26,
+    }
+}
 fn positive_answer(answer: &dm_ir::ResolvedMeaning) -> bool {
     !matches!(
         answer,
@@ -495,8 +560,10 @@ fn positive_answer(answer: &dm_ir::ResolvedMeaning) -> bool {
             | dm_ir::ResolvedMeaning::Unsupported(_)
     )
 }
-/// Whether a classified declaration change can alter a positive structural answer to `query`.
-/// Value-bearing queries (constants, defaults, globals) and every other kind always resolve.
+/// Whether a classified declaration change can alter the structural answer to `query`, whatever the answer was (a
+/// presence, a member, or an absence: the answer is a function of the owner's ancestor chain and the member rows of
+/// `name`, which is exactly what the change set reports). Value-bearing queries (constants, defaults, global variables:
+/// a default can fold other declarations) and every other kind always resolve.
 fn answer_reachable(
     change: &dm_tree::change_set::ChangeSince,
     tree: &dm_tree::SemanticTree,
@@ -517,6 +584,8 @@ fn answer_reachable(
         Q::Type(path) | Q::Parent(path) | Q::Ancestry(path) => {
             change.owner_name_dirty(tree, path, dm_ir::SymbolId::of("\0dm-query-no-member"))
         }
+        // A root procedure is the member `name` of the root type (see the tree's `resolve`).
+        Q::GlobalProc(name) => change.owner_name_dirty(tree, dm_ir::SymbolId::of("/"), name),
         _ => true,
     }
 }
@@ -606,13 +675,13 @@ impl RequestAnswers<'_> {
                     let hash = slot.value.hash;
                     drop(slots);
                     answers.carried.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    answers.kind_counts[query_kind(query)].1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if verify_answers() {
                         self.verify(query, hash, "carried from the same answer world");
                     }
                     return hash;
                 }
-                let carried = slot.value.positive
-                    && identity != 0
+                let carried = identity != 0
                     && slot_tree != 0
                     && current.tree.as_ref().is_some_and(|tree| {
                         // The same declarations are an empty structural change.
@@ -628,11 +697,22 @@ impl RequestAnswers<'_> {
                             change.from_identity == slot_tree && !answer_reachable(change, tree, query)
                         })
                     });
-                if carried {
+                // A procedure static is a function of the static inventory alone: equal inventories give every
+                // one of their answers again, whatever the declarations did.
+                let statics_equal = matches!(query, dm_ir::ResolveQuery::ProcedureStatic { .. })
+                    && current.statics != 0
+                    && current.stamp_statics.get(slot.stamp as usize) == Some(&current.statics);
+                if carried || statics_equal {
                     slot.request = open;
                     slot.stamp = current.stamp;
+                    let hash = slot.value.hash;
+                    drop(slots);
                     answers.carried.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    return slot.value.hash;
+                    answers.kind_counts[query_kind(query)].1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if verify_answers() {
+                        self.verify(query, hash, if statics_equal { "carried by the equal static inventory" } else { "carried by the unreached change set" });
+                    }
+                    return hash;
                 }
             }
         }
@@ -660,6 +740,7 @@ impl RequestAnswers<'_> {
             },
         );
         answers.resolved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        answers.kind_counts[query_kind(query)].0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch) {
             answers
                 .resource_queries
@@ -848,6 +929,16 @@ impl QueryDb {
         let mut current = self.answers.current.write().unwrap_or_else(|error| error.into_inner());
         if current.world != 0 && core != 0 {
             current.core = core;
+        }
+    }
+    /// Name the digest of this request's procedure static inventory: a slot proven under a stamp that held the same
+    /// digest keeps every `ProcedureStatic` answer (they read nothing else).
+    pub(crate) fn set_answer_statics(&self, digest: u128) {
+        let mut current = self.answers.current.write().unwrap_or_else(|error| error.into_inner());
+        if current.world != 0 && digest != 0 {
+            current.statics = digest;
+            let stamp = current.stamp as usize;
+            current.stamp_statics[stamp] = digest;
         }
     }
     pub(crate) fn answers_version(&self) -> Option<u128> {
@@ -1053,6 +1144,18 @@ impl QueryDb {
         RequestAnswers { db: self, answer }
     }
     /// `(resolved, carried, held)` answers of the current request.
+    /// This request's resolved and carried answers by query kind, for the detail log.
+    pub(crate) fn answer_kind_summary(&self) -> String {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut parts = Vec::new();
+        for (index, (resolved, carried)) in self.answers.kind_counts.iter().enumerate() {
+            let (resolved, carried) = (resolved.load(Relaxed), carried.load(Relaxed));
+            if resolved + carried > 0 {
+                parts.push(format!("{}={}/{}", QUERY_KINDS[index], resolved, carried));
+            }
+        }
+        parts.join(" ")
+    }
     pub(crate) fn answer_counts(&self) -> (usize, usize, usize) {
         use std::sync::atomic::Ordering::Relaxed;
         (
@@ -1126,6 +1229,7 @@ impl QueryDb {
         if detail {
             let (resolved, carried, held) = self.answer_counts();
             eprintln!("detail query answers: {}", self.answer_diff().summary());
+            eprintln!("detail query kinds (resolved/carried): {}", self.answer_kind_summary());
             eprintln!(
                 "detail query units: stored={} proven={} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
                 units.len(),
@@ -1386,6 +1490,30 @@ mod tests {
             }
         }
         (tree, Box::new(resolve))
+    }
+
+    /// A carried answer (an absence the change set cannot reach, a global procedure) equals a fresh resolve in every
+    /// revision of an edit sequence.
+    #[test]
+    fn carried_absences_equal_a_fresh_resolve_in_every_revision() {
+        let db = QueryDb::default();
+        let revisions = [
+            BASE.to_string(),
+            format!("{BASE}/datum/b\n\tvar/other = 1\n"),
+            format!("{BASE}/datum/b\n\tvar/other = 1\n/datum/a/proc/extra()\n\treturn 2\n"),
+            format!("{BASE}/datum/b\n\tvar/other = 1\n"),
+            BASE.to_string(),
+        ];
+        for (index, text) in revisions.iter().enumerate() {
+            let (_, carried) = request(&db, text);
+            let (_, fresh) = request(&QueryDb::default(), text);
+            assert_eq!(carried, fresh, "revision {index} answered differently carried than fresh");
+        }
+        // The edit that adds `extra` flips its absence; the unrelated type leaves it alone.
+        let (_, without) = request(&QueryDb::default(), &revisions[1]);
+        let (_, with) = request(&QueryDb::default(), &revisions[2]);
+        assert_ne!(without[4], with[4]);
+        assert_eq!(without[..4], with[..4]);
     }
 
     #[test]
