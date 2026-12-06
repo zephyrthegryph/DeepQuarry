@@ -103,6 +103,7 @@ export const OccupationEditor = ({
           borderRadius: '0.167em',
           display: 'flex',
           alignItems: 'center',
+          flexWrap: 'wrap',
           gap: '0.667em',
         }}
       >
@@ -119,10 +120,10 @@ export const OccupationEditor = ({
         </Box>
         <Box style={{ flex: '1 1 auto' }} />
         <Label inline fontSize="1em">
-          If none available:
+          If none:
         </Label>
         <Dropdown
-          width="18.333em"
+          width="10em"
           selected={altVal}
           displayText={altLabel}
           options={altOpts}
