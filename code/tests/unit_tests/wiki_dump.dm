@@ -7,7 +7,7 @@
 //                                       the file and the /datum/wiki_page type, or "generated" with the file and the body proc), "readme_sources"
 //                                       (folder path -> kind "readme" or "template", the key in readmes.dm and the file: the folder's one editable
 //                                       text, moved page bodies included) and "readme_generated" (folder path -> the generated article that follows
-//                                       its text: id, proc and file; the folder's README is its text then that tail, no heading between)
+//                                       its text: id, proc, file and the tail's block count; the folder's README is its text then that tail, no heading between)
 //   data/wiki_dump/articles/<n>.json    wiki_window_data() of the n-th index row (0-based), one file per article
 
 #define WIKI_DUMP_DIR "data/wiki_dump"
@@ -61,7 +61,13 @@
 			readme_sources[path] = list("kind" = entry["kind"], "key" = entry["key"], "file" = WIKI_READMES_FILE)
 		if(length(ids))
 			var/list/tail = sources[ids[1]]
-			readme_generated[path] = list("id" = ids[1], "proc" = tail["proc"], "file" = tail["file"])
+			// "blocks": how many blocks at the end of the folder's README the generated articles add (build_wiki_readmes), so the
+			// live viewer keeps them after an edited README text whatever text the dump was made from.
+			var/tail_blocks = 0
+			for(var/tail_id in ids)
+				var/list/tail_blocks_of = wiki_article(tail_id)["blocks"]
+				tail_blocks += length(tail_blocks_of)
+			readme_generated[path] = list("id" = ids[1], "proc" = tail["proc"], "file" = tail["file"], "blocks" = tail_blocks)
 	return list("sources" = sources, "readme_sources" = readme_sources, "readme_generated" = readme_generated)
 
 /datum/unit_test/wiki_dump

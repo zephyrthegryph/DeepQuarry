@@ -18,6 +18,8 @@ type Meta = {
   readmes: Record<string, unknown[]>;
   /** Article id -> the folder whose README it is (a link to one opens the folder). */
   readme_of?: Record<string, string>;
+  /** Folder -> the generated article after its README text, and how many blocks of the README that tail is. */
+  readme_generated?: Record<string, { id: string; blocks?: number }>;
   empty_folders?: string[];
   generated?: string;
 };
@@ -75,17 +77,29 @@ async function fetchSource(t: Target): Promise<Source> {
 const sameBlocks = (a: unknown[], b: unknown[]) =>
   a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 
-/** A folder's README blocks with `text` in place of the folder's own text: what the dump holds after that text stays. */
+/**
+ * A folder's README blocks with `text` in place of the folder's own text: the generated tail the dump holds after that
+ * text (a department's Led by and Jobs rows) stays. The dump says how many blocks the tail is (`tailBlocks`), so the tail
+ * survives whatever text the dump was made from; an older dump without the count falls back to matching the opened text.
+ */
 function readmeWith(
   dump: unknown[] | undefined,
   openedText: string,
   text: string,
+  tailBlocks: number | undefined,
 ): unknown[] {
-  const old = wikiBlocks(openedText);
-  const tail =
-    dump && sameBlocks(dump.slice(0, old.length), old)
-      ? dump.slice(old.length)
-      : [];
+  let tail: unknown[] = [];
+  if (dump && tailBlocks !== undefined) {
+    tail = tailBlocks > 0 ? dump.slice(-tailBlocks) : [];
+  } else if (dump) {
+    const old = wikiBlocks(openedText);
+    if (sameBlocks(dump.slice(0, old.length), old))
+      tail = dump.slice(old.length);
+    else
+      console.warn(
+        'wiki_live: README tail dropped: the opened text no longer matches the dump',
+      );
+  }
   return [...wikiBlocks(text), ...tail];
 }
 
@@ -354,7 +368,12 @@ const App = (props: { meta: Meta }) => {
         const path = k.slice('folder:'.length);
         out.readmes = {
           ...(out.readmes as Record<string, unknown[]>),
-          [path]: readmeWith(meta.readmes[path], entry.opened, entry.draft),
+          [path]: readmeWith(
+            meta.readmes[path],
+            entry.opened,
+            entry.draft,
+            meta.readme_generated?.[path]?.blocks,
+          ),
         };
       } else if (current.article && k === `id:${current.article.id}`) {
         const blocks =
