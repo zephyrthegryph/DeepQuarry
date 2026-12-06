@@ -937,6 +937,12 @@ Defined: `get_effective_size` at `code/content/vore/resizing/resize.dm:50`, `get
 Example: `var/size_diff = M.size_over(src)` (a pick-up needs 0.50), `code/content/vore/resizing/resize.dm:246`; `if(get_effective_weight() > 325)` (a heavy fall), `code/content/multiz/movement.dm:608`
 Replaces / bans: reading `size_multiplier` or `mob_size` for an interaction check, a `mob_size < MOB_SMALL ||` clause beside a scale check, and a `weight > N || size_multiplier > M` pair.
 Notes: effective size is the character's scale (`size_multiplier`) times the body class (`mob_size` over `MOB_MEDIUM`); a human at scale 1 is 1, a Teshari (`MOB_SMALL`) is 0.5, a human scaled to half is 0.5. Effective weight is the weight pref (`bodyweight` state) times effective size squared. `size_multiplier` stays the drawn scale (icon transform, `resize()`, scale-only effects) and `mob_size` the body class (species, simple mobs, traits); a mob_size-sized number for a formula is `MOB_EFFECTIVE_CLASS(L)`, a threshold for a class is `MOB_CLASS_SIZE(MOB_SMALL)`. The Light/Heavy Frame traits shift the micro (`TRUE`) reading only.
+#### `body_dose_factor()` and `felt_dose()`
+Need: a reagent's effect depends on the size of the body that takes it (small bodies feel a dose more, large ones less). One factor for every reagent, never a per-reagent `issmall()` clause.
+Defined: `body_dose_factor` at `code/domains/world_model/reagents/reagents.dm:251`, `felt_dose` at `code/domains/world_model/reagents/reagents.dm:262`; anchors `CHEM_DOSE_FACTOR_SMALLEST/NORMAL/LARGEST` and `CHEM_DOSE_SIZE_SMALLEST/LARGEST` at `code/defines/library/chemistry.dm`
+Example: `var/effective_dose = felt_dose()` in an `affect_ingest`, `code/content/reagents/reagents/content/food/honey.dm`; the `removed` an `affect_*` proc receives is already scaled.
+Replaces / bans: `if(issmall(M)) removed *= 2` and `effective_dose *= 2` in a reagent's own effect.
+Notes: `on_mob_life()` applies the factor once (effective size 1 is x1, the smallest reachable size x1.5, the largest x0.5, linear between, clamped). It scales the effect amount and the felt dose; the units leaving the holder, the overdose and the species injury tables use the true amount. The base `affect_ingest`/`affect_touch` move the true units into the blood.
 
 ## 14. The Rust boundary
 

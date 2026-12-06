@@ -19,7 +19,6 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_GREY) // P2-S13
 
 /datum/reagent/acid/affect_blood(mob/living/carbon/M, alien, removed)
-	if(issmall(M)) removed *= 2
 	M.injure(INJURY_CORROSIVE, removed * power * 2, source = src)
 
 /datum/reagent/acid
