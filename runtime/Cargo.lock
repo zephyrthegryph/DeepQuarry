@@ -1555,6 +1555,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-bworld"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-image",
+]
+
+[[package]]
 name = "rustydream-compiler"
 version = "0.1.0"
 dependencies = [
