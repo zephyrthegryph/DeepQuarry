@@ -4,7 +4,8 @@ import { Label } from 'tgui/components/Label';
 import { FormatButtons } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { Section, Stack, TextArea } from 'tgui-core/components';
-import { isEscape, KEY } from 'tgui-core/keys';
+import { isEscape } from 'tgui-core/keys';
+import { enterSubmits } from './common/enterSubmits';
 import { InputButtons } from './common/InputButtons';
 import { Loader } from './common/Loader';
 import type {
@@ -15,11 +16,11 @@ import type {
 type TextInputData = TextInputModalData;
 
 export const sanitizeMultiline = (toSanitize: string) => {
-  return toSanitize.replace(/(\n|\r\n){3,}/, '\n\n');
+  return toSanitize.replace(/(\n|\r\n){3,}/g, '\n\n');
 };
 
 export const removeAllSkiplines = (toSanitize: string) => {
-  return toSanitize.replace(/[\r\n]+/, '');
+  return toSanitize.replace(/[\r\n]+/g, '');
 };
 
 /** The narrowest the entry field is drawn: a prompt for text opens wide enough to type in, whatever the message. */
@@ -56,7 +57,7 @@ export const TextInputModal = (props) => {
     (message.length && large_buttons ? 5 : 0);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === KEY.Enter && (!visualMultiline || !event.shiftKey)) {
+    if (enterSubmits(event, visualMultiline)) {
       act('submit', { entry: input });
     }
     if (isEscape(event.key)) {
@@ -69,7 +70,7 @@ export const TextInputModal = (props) => {
   const char_length = [...input].length;
 
   return (
-    <Window fitContent title={title} width={325} height={windowHeight}>
+    <Window focusInput title={title} width={325} height={windowHeight}>
       {!!timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={handleKeyDown}>
         <Section fill>
