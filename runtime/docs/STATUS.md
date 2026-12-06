@@ -56,28 +56,49 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 `ecs/src/auxmos.rs`. x86_64 needed no source changes beyond the host layer (no 32-bit pointer assumptions were found in
 `vg-ffi`; i686-only pieces are the byondapi dependency and the DLL's global allocator, both outside the `inproc` build).
 
-Not available to natives yet (named `BYOND-only:` errors, never fake success):
-* calling a DM proc from a bind (`Host::call`, `call_global`): `gas::react`/`load_reactions`, `air_template`,
-  `handle_owner_label`, the `auxcallback` error report, `process_atmos_callbacks` handlers that call into DM;
-* turf references (`HostType::Turf` ids from corners/sight/turf binds): needs the runtime's turf id to entity table;
-* `Host::runtime_error` is recorded in the `HostRuntimeErrors` resource instead of raising a DM runtime.
-Kept in `auxmos.rs` because no real bind has the name: process_turf_hook, finish_process_turfs, thread_running_hook,
-finalize_gas_refs, process_heat_notify, set_world_dims, hook_register_gas, pipenet_topology_batch,
-pipenet_publish_regions, watch_dirty_gas_mixture, unwatch_dirty_gas_mixture, drain_dirty_gas_mixtures,
-drain_dirty_gas_observations, hook_infos, hook_infos_bulk (current DM calls none of them; delete when the boot path
-moves to the real binds), plus the `rust_g64` natives below.
+(Superseded by round 2 below: turf references, global variables and DM proc calls go through `WorldAccess`; the 15 hand-written natives are deleted; rust_g is covered by `natives-rustg`.)
 
-rust_g gap: the DM code calls 70 distinct `rustg_*` symbols (`RUSTG_CALL(RUST_G, "...")`); `external-natives`
-implements 20 and `ecs/src/auxmos.rs` 11 (`rust_g64`: file_exists, file_read, file_write, dmi_read_metadata,
-dmi_strip_metadata, iconforge_generate(_async), iconforge_check, iconforge_cleanup, iconforge_cache_valid(_async)).
-42 symbols are called by the game and implemented nowhere: acreplace, acreplace_with_replacements, add_node_astar,
-cnoise_generate, create_qr_code_png, create_qr_code_svg, dbp_generate, decode_base64, dmi_create_png, dmi_icon_states,
-dmi_inject_metadata, dmi_resize_png, file_get_line_count, file_seek_line, generate_path_astar, generate_totp,
-generate_totp_tolerance, http_check_request, http_request_async, http_request_blocking, http_request_fire_and_forget,
-iconforge_gags, iconforge_gags_async, iconforge_generate_headless, iconforge_load_gags_config(_async),
-noise_get_at_coordinates, noise_poisson_map, register_nodes_astar, remove_node_astar, sanitize_html, setup_acreplace,
-sound_len, sound_len_list, sql_check_query, sql_connect_pool, sql_connected, sql_disconnect_pool, sql_query_async,
-sql_query_blocking, url_decode, url_encode. (Implemented but never called: `git_version`, `json_compact`.)
+## 2026-12-06 Natives, round 2 (feat/runtime-natives-2)
 
-Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
-DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
+Works:
+* Verification: `cargo test -p rustydream-ecs --lib`, `-p rustydream-natives-verdigris` (3 unit + 6 bind + 3 world-access tests)
+  and `-p rustydream-natives-rustg` (13 tests) pass; `cargo check -p rustydream` passes. The `full_boot` example ran on
+  `runtime/tests/fixtures/boot_empty_world.json` (the game's own OpenDream JSON needs the OpenDream compiler, which is not in this
+  tree, so the real game was not booted). The generated DM bindings (`_bindings.dm`, `_bindings_types.dm`, `abi.rs`) generated at the commit
+  before f04b608a280 (a throwaway worktree, removed) and at master are byte-identical (`bun tools/build/lib/verdigris_bindings.ts`).
+* The 15 hand-written `byond:*_ffi` natives are gone, with the `AuxmosState` emulation behind them (`ecs/src/auxmos.rs` deleted):
+  the current DM calls none of them, they were pass-through stubs (`process_turf_hook`, `finish_process_turfs`, `thread_running_hook`,
+  `finalize_gas_refs`, `process_heat_notify`: returned 0/null) or a parallel simulation of a text ABI the DM no longer speaks
+  (`pipenet_*`, dirty-mixture watches, `hook_infos*`, `hook_register_gas`, `set_world_dims`); the real equivalents are
+  `configure_world`, the `air_watch_*` binds and the pipe/atmos binds. The server binary (`src/main.rs`) did not register the verdigris
+  natives at all; it now registers rust-g and then verdigris.
+* World access for natives (`runtime/crates/natives-verdigris/src/world.rs`): one trait, `WorldAccess`, is everything the binds need of a
+  world: `grid()`, `turf_entity(x,y,z)`, `turf_position(entity)` (turf references both ways: a turf's reference id is its grid cell
+  `x-1 + (y-1)*maxx + (z-1)*maxx*maxy`, the number verdigris uses), `global_var`/`set_global_var` (reads on the global reference, `SSair`),
+  and `call_proc(receiver, name, args)` (run a DM proc to completion from inside a native; the host puts its id tables into the world
+  for the duration so nested natives agree on ids). Var read/write on references and stable object ids were already there.
+  `EcsWorldAccess` implements it over the map loader's turf table (`map_loader::turf_at/turf_coordinates/turf_extent`). The ecs VM cannot
+  be re-entered from a native, so for it `call_proc` is `None`: a global call (the error report `byondapi_stack_trace`, the only one a bind
+  makes) is queued as a `PendingProcCall` (`take_pending_calls(world)` for the scheduler), a receiver call (`react`, `air_template`,
+  `handle_owner_label`) fails the bind by name. `install_with(runtime, Arc<dyn WorldAccess>)` is the seam for the bvm world: implement the
+  trait over its objects and scheduler, run `process_atmos_callbacks` as a native from DM as under BYOND. Tested with an in-memory world
+  (`tests/world_access.rs`: sight_view turfs both ways, a stale mixture handle that calls `handle_owner_label` through the world).
+* rust-g: `runtime/third_party/rust-g` is tgstation/rust-g 6.1.0 (the `RUST_G_VERSION` of `dependencies.sh`), `src/` unmodified, with
+  `crate-type = ["rlib"]` (a cdylib cannot be a dependency; see its README). `runtime/crates/natives-rustg` links it in process and registers
+  all 70 symbols the game calls under `rust_g64` and `rust_g` (`install`; `call(symbol, args)` for a world that dispatches itself); the
+  `byond_fn!` functions are called with the argc/argv convention, numbers are passed as DM prints them. 70 of 70 covered, by rust-g's own
+  code: hash, file, json, toml, noise, time, url, sanitize, dmi (qr), git, http, sql, iconforge, pathfinder, sound_len. SQL and HTTP behave as rust-g
+  does without a service (`{"status":"offline"}`, `Connection Failed`). The old hand-written `rust_g64` natives (`auxmos.rs`, `iconforge.rs`)
+  are deleted; `external-natives` stays as the host fallback for symbols nothing registers.
+
+Not done / next:
+* No path sandbox on rust-g's file functions (rust-g has none either; `external-natives` had one). Add one at `natives_rustg::call` if the server must not
+  touch files outside the project.
+* `Host::runtime_error` is recorded in `HostRuntimeErrors` instead of raising a DM runtime.
+* `WorldAccess` is implemented for the ecs world only; the bvm world implements it when `feat/runtime-world-from-image` lands (it had landed nothing
+  on master when this was written). `global_var` has no ecs implementation (globals live in the VM, not the `World`), so `load_reactions` fails by name there.
+* rust-g's pinned `Cargo.lock` is not honoured except `tracy_full` (1.12.0, 1.14 needs nightly); the rest resolved to current versions.
+* Not checked against the DLL: rust-g ran with the features the game calls; `uuid`, `dice`, `unzip`, `redis_*` are off.
+
+Reproduce: `cd runtime && cargo test -p rustydream-natives-rustg -p rustydream-natives-verdigris`, `cargo test -p rustydream-ecs --lib`,
+`cargo run -p rustydream-natives-verdigris --example full_boot -- tests/fixtures/boot_empty_world.json`.
