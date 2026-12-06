@@ -93,7 +93,7 @@ failure of one boot with proc, pc, caller and message (the work list for both la
 | sites | where | what | lane |
 |---|---|---|---|
 | 463 | `build_type_list` <- `shared_cache/miss` | `generated_reads()` undefined on an object (a generated proc called on a datum: dmbc output not in the image?) | bworld/image |
-| 162 | `/world/Error` | `Text2File` (0x99) | bworld |
+| 162 | `/world/Error` | `Text2File` (0x99): done (appends to the file path) | bworld |
 | 26 | `per_type_bind` | `build_ship_names()` undefined on an object (same family as generated_reads) | bworld/image |
 | 21 | `datum/lore/organization/New` | `Cannot execute null.Add()` (a list var that should default to a list) | bworld |
 | 16 | `signature_vars_of` | `this variable operand cannot be read as a value` | bvm lane |
