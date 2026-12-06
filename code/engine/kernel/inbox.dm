@@ -793,6 +793,8 @@ SYSTEM_DEF(input)
 			release_head(source, "a later [E.event_key()] from the same client arrived")
 		else if(length(queue) == 1)
 			queue = null // only a held click waits, and this input does not release it: it does not wait behind it
+	if(E.rate_limited)
+		E.actor?.input_activity()
 	E.arrived_time = world.time // ALLOW(sys_world_time_write): the inbox's own arrival stamp, read for the wait metrics, not an entity expiry
 	E.arrived_usage = TICK_USAGE
 	E.arrived_clock = op_now()

@@ -192,6 +192,7 @@
 	// May seem dumb, but it's faster to look up a var on my_mob than dereferencing mob on client, then dereferencing the var on that mob
 	// Having it in a var here means it's more available to look up things on. It won't speed up that second dereference, though.
 	var/mob/my_mob = mob
+	my_mob.input_activity() // a step is real input: it brings an AFK mob back at once
 
 	// Nothing to do in nullspace
 	if(!my_mob.loc)

@@ -178,6 +178,15 @@
 		to_chat(src, span_notice("You have been automatically un-marked as AFK."))
 		STATE_SET(src, connection, away_from_keyboard, FALSE)
 
+/// Any input from the player (a click, speech, a step) ends AFK at once, however it was set: the verb, or the idle timer.
+/mob/living/input_activity()
+	if(!STATE_GET(src, connection, away_from_keyboard))
+		return
+	remove_status_indicator("afk")
+	to_chat(src, span_notice("You are no longer marked as AFK."))
+	STATE_SET(src, connection, away_from_keyboard, FALSE)
+	STATE_SET(src, connection, manual_afk, FALSE)
+
 /// Lazy: a client's idle time is checked on a timer, not every cycle.
 
 /mob/living/proc/life_afk_rewake()
