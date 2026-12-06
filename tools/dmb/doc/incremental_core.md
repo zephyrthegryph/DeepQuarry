@@ -1478,3 +1478,24 @@ Proof: `DMB_QUERY_VERIFY=1` through noop, new type, var removal, header change, 
 `cargo check -p dmbc --bin dmbc`; `dmb-equiv <daemon> <cold> --all --ignore-debug --ignore-order` against a `--no-daemon --no-cache` compile after a
 reparent plus header edit: EQUIVALENT on `fluffstation.test.dme` and on `fluffstation.dme`. No stored layout changed (no `variant_spill::VERSION`
 bump). S6 stays open: B2, C, D, E remain.
+
+### Resume notes (lane `tools/dmb-incremental-core-5`, after B1)
+
+State: slice A and B1 are on master (`b828cdca0e08`). Slices B2, C, D, E, F, G are not started; no shape has been deleted; the S list is unchanged.
+
+Next, B2 (dirty-set unit proof and carry). Where the time is, per declined request (CPU-s, test variant): `local.rebind` 3.3-4.3 over 120,542
+units (`lowering/symbolic_local.rs` `lookup_unchanged_local` -> `symbolic_input.rs` `rebind_record` ->
+`PreparedContribution::rebind_with_modified_current`), `candidate_roster` 1.0-2.8 wall, `QueryDb::proven_unchanged` (`query_db.rs`, called from
+`lowering/symbolic_candidates.rs:74`), `init.local_warnings` 0.35-0.8. Plan: (1) keep per stored unit the request in which it was last proven; with
+B1 only 0-3 answers change, so find the changed answer ids (slots whose `changed` is the current request) and the units reading them through a
+reverse index (answer id -> units, built when a record is stored); (2) a unit whose own key is unchanged and which reads no changed answer keeps its
+previous `PreparedContribution` unless its debug rebase moves (units of an edited file, `rebase_debug`) -- carry the previous request's completed
+link inputs as one set and re-issue only the units of files whose text or line map changed; (3) prove `DMB_QUERY_VERIFY=1` equals the full walk. The
+dependencies of a contribution to check before carrying: ABI row identity, helper origin, source binding (the `None` causes counted in
+`self.declines.contribution_rebind`).
+
+Measurement harness (gitignored, recreate if lost): `data/meas/{run,ab,shapes}.sh`, shapes noop/newtype/rmvar/header/reparent/addvar/body/revert on
+`code/content/metrics/metrics_hooks.dm` (restore from HEAD afterwards), `DMB_TIMINGS_DETAIL=1`, own `DMB_DAEMON_NAMESPACE`, binaries copied out of
+`E:/fluff-cache/dmb-dev/<hash>/release/dmbc.exe` (built by `build.sh dmbc`). Cargo tests: use `CARGO_TARGET_DIR` inside the worktree and delete it
+before landing (`land.sh` refuses an untracked tree); `dmb-equiv` builds with `CARGO_TARGET_DIR=$(bash tools/cargo_target_dir.sh dmb-equiv)`.
+Also open: the reparent frontend cost (12 s) and slice G's `a_new_process_patches_another_declaration_sets_stored_base` failure text.
