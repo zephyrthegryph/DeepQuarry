@@ -8,6 +8,7 @@ pub mod ops;
 
 mod arith;
 mod calls;
+mod coverage;
 mod host;
 mod ids;
 mod list;
@@ -18,6 +19,7 @@ mod value;
 mod vars;
 mod vm;
 
+pub use coverage::{route, Route, CORE};
 pub use host::{Host, HostResult, Name};
 pub use ids::{ListId, ObjId};
 pub use list::{DmList, ListStore};

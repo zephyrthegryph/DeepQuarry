@@ -270,11 +270,13 @@ impl Vm {
 
     /// The global proc named `name`.
     pub fn find_global_proc(&self, name: &[u8]) -> Option<ProcId> {
-        let id = self.find_str(name)?;
+        let mut want = b"/proc/".to_vec();
+        want.extend_from_slice(name);
+        let id = self.find_str(&want)?;
         self.image
             .procs
             .iter()
-            .position(|p| p.owner == ProcOwner::Global && p.name == Some(id) && !p.is_verb)
+            .position(|p| !matches!(p.owner, ProcOwner::Type(_)) && p.path == Some(id) && !p.is_verb)
             .map(|i| ProcId(i as u32))
     }
 

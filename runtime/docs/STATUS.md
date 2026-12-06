@@ -3,6 +3,7 @@
 One line per landed step: what works, what is next, how to reproduce.
 
 - bvm step 1 (semantics table): `runtime/crates/bvm/src/ops.rs` has a row for every opcode of `tools/dmb/src/opcodes.txt`; `runtime/docs/byond_ops.md` is generated from it. Next: the interpreter core. Reproduce: `cd runtime && cargo test -p rustydream-bvm ops` (`UPDATE_DOCS=1` regenerates the doc).
+- bvm steps 2-3 (interpreter, snippet tests): `Vm::run` executes `ProgramImage` code against a `Host` (values, frames, Cache register, calls incl. `..()` and named args, iterators, try/catch, `sleep`/`spawn` returned as data to `Scheduler`); 115 snippets compiled with `dmbc` and run on an in-memory host pass (7 `#[ignore]`d where BYOND's behaviour is unconfirmed). Opcode coverage against `opcode_histogram.md`: 99.83% of 8,012,279 instructions in core, 0.15% routed to `Host::builtin`, 0.025% missing; 184 core + 85 host-routed + 25 missing of 294 distinct opcodes. Reproduce: `cd runtime && cargo test -p rustydream-bvm` and `cargo run -p rustydream-bvm --example coverage -- docs/opcode_histogram.md` (snippet tests need `dmbc`: set `DMBC_BIN` or have one under `E:/fluff-cache/dmb-bin/v/`).
 
 
 ## 2026-12-06 ProgramImage and `.dmb` loader (feat/runtime-image)
