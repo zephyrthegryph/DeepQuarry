@@ -659,11 +659,18 @@ impl InputSnapshot {
             paths.map(|path| relative(root, path)).collect()
         };
         if listings && self.folders != other.folders {
-            // The first folder whose listing differs, named in the decline (relative to the project when the roots differ).
-            let map = |root: Option<&Path>, folders: &BTreeMap<PathBuf, FolderListing>| -> BTreeMap<PathBuf, FolderListing> {
-                folders.iter().map(|(path, listing)| (relative(root, path), listing.clone())).collect()
+            // A folder's listing matters through the candidates looked up in it: a lookup answers from the entries that
+            // equal its name ignoring case. Compare each folder's listing reduced to those entries (a folder no candidate
+            // names keeps its whole listing), so files another checkout keeps beside the looked-up ones (`tgui/public`
+            // holds a different set of build chunks in every worktree) are not a difference.
+            let map = |root: Option<&Path>, snapshot: &Self| -> BTreeMap<PathBuf, FolderListing> {
+                snapshot
+                    .folders
+                    .iter()
+                    .map(|(path, listing)| (relative(root, path), snapshot.looked_up_listing(path, listing)))
+                    .collect()
             };
-            let (left, right) = (map(mine, &self.folders), map(theirs, &other.folders));
+            let (left, right) = (map(mine, self), map(theirs, other));
             if left != right {
                 let differing = left
                     .iter()
@@ -692,6 +699,21 @@ impl InputSnapshot {
             ));
         }
         Ok(changed)
+    }
+    /// `listing` of `folder` reduced to the entries equal, ignoring ASCII case, to the leaf name of a file candidate this snapshot
+    /// looked up in the folder (found or not). A folder no recorded candidate names keeps its whole listing.
+    fn looked_up_listing(&self, folder: &Path, listing: &FolderListing) -> FolderListing {
+        let FolderListing::Present(names) = listing else {
+            return listing.clone();
+        };
+        let leaf = |path: &PathBuf| -> Option<String> {
+            (path.parent() == Some(folder)).then(|| path.file_name()?.to_str().map(str::to_ascii_lowercase)).flatten()
+        };
+        let asked: BTreeSet<String> = self.files.keys().chain(&self.negative_files).filter_map(leaf).collect();
+        if asked.is_empty() {
+            return listing.clone();
+        }
+        FolderListing::Present(names.iter().filter(|name| asked.contains(&name.to_ascii_lowercase())).cloned().collect())
     }
     /// The directory of the snapshot's manifest, the project the other paths are relative to: the directory of its shallowest
     /// `.dme` input (a project may include other `.dme` files below it, `code/genesis_call.dme`), when that is one directory.

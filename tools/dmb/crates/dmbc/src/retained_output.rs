@@ -24,7 +24,7 @@
 //! modified instances), and none may be the first root procedure (its literals register strings
 //! with the declarations). New string literals are appended to the retained string table.
 //!
-//! Two declaration edits are admitted although the text outside bodies changed: a pure numeric default edit
+//! Two declaration edits are admitted although the text outside bodies changed: a pure default edit (between none, a number and a plain string)
 //! (its Variables records are rewritten) and an edit that only appended procs, verbs or plain vars
 //! (`retained_output_append.rs`: new procedures and records take the next free table indexes).
 use crate::initializer_policy::warnings::InitializerWarning;
@@ -45,6 +45,16 @@ pub(crate) mod statics;
 #[path = "retained_output_resources.rs"]
 mod resources;
 pub(crate) use wire::BaseParts;
+
+/// The value word of an edited default's Variables record: a number's bits, or a text that the model path interns.
+#[derive(Clone, Debug)]
+pub(crate) enum VariableValue {
+    /// A number of the kind the record already holds: the image's fixed-width record is patched in place.
+    Raw(u32),
+    /// A value of another kind than the record holds (none to number): the model path rewrites the record.
+    Retyped(u32),
+    Text(Vec<u8>),
+}
 
 /// At most this many relowered bodies are spliced; more compose the whole program.
 const SPLICE_LIMIT: usize = 4096;
@@ -701,7 +711,7 @@ pub(crate) struct Admitted {
     pub changed: Vec<usize>,
     pub lines: LineMap,
     /// Variables-table records `(record, kind, value)` whose numeric default this request edited.
-    pub variable_values: Vec<(u32, u8, u32)>,
+    pub variable_values: Vec<(u32, u8, VariableValue)>,
     /// An edit that only appended callables or plain vars (`retained_output_append.rs`); `changed` then
     /// lists the aligned bodies to relower followed by the appended ones.
     appended: Option<append::AppendAdmission>,
@@ -920,7 +930,7 @@ pub(crate) fn admit(
         // text can read one (`reads_initial` found no `initial()` naming it), so no answer a
         // retained unit read has moved.
         crate::daemon_eprintln!(
-            "native incremental output: {} numeric defaults edited, answers not compared",
+            "native incremental output: {} defaults edited, answers not compared",
             variable_values.len()
         );
     } else if base.answers != Some(answers)
@@ -1281,7 +1291,8 @@ pub(crate) fn splice(
         }
         crate::daemon_eprintln!("native incremental output: {} procedure frames appended", frozen_frames.len());
     }
-    let dmb = if extended.is_some() || resources.is_some() || !statics.is_empty() {
+    let texts = variable_values.iter().any(|(_, _, value)| !matches!(value, VariableValue::Raw(_)));
+    let dmb = if extended.is_some() || resources.is_some() || !statics.is_empty() || texts {
         // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
         // `patch_rows` would leave the new strings, the static records and the renumbered resources out of the image.
         let tables = extended.unwrap_or_else(|| link_tables.clone());
@@ -1312,14 +1323,16 @@ pub(crate) fn splice(
                         words,
                     )?;
                 }
-                for &(record, _, value) in &variable_values {
-                    model
-                        .variables
-                        .get_mut(record as usize)
-                        .ok_or_else(|| {
-                            crate::composition::CompositionError::NonContiguous("variable record".into())
-                        })?
-                        .value = value;
+                for (record, kind, value) in &variable_values {
+                    let value = match value {
+                        VariableValue::Raw(bits) | VariableValue::Retyped(bits) => *bits,
+                        VariableValue::Text(bytes) => strings.intern(model, bytes)?,
+                    };
+                    let slot = model.variables.get_mut(*record as usize).ok_or_else(|| {
+                        crate::composition::CompositionError::NonContiguous("variable record".into())
+                    })?;
+                    slot.kind = *kind;
+                    slot.value = value;
                 }
                 Ok(())
             },
@@ -1333,9 +1346,16 @@ pub(crate) fn splice(
         )?
     } else {
         // `patch_rows` stamps the new output hash before installing the base.
+        let raw: Vec<(u32, u8, u32)> = variable_values
+            .iter()
+            .filter_map(|(record, kind, value)| match value {
+                VariableValue::Raw(bits) => Some((*record, *kind, *bits)),
+                VariableValue::Retyped(_) | VariableValue::Text(_) => None,
+            })
+            .collect();
         retained
             .generation
-            .patch_rows(&image, &rows, &variable_values, next, next_initializers)?
+            .patch_rows(&image, &rows, &raw, next, next_initializers)?
     };
     if appended_strings > 0 {
         crate::daemon_eprintln!("native incremental output: {appended_strings} strings appended");

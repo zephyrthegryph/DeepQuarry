@@ -142,10 +142,17 @@ fn numeric_default_edit_is_reported_relative_to_the_previous_tree() {
     let edits = changed.snapshot.tree.default_edits().expect("pure numeric default edit");
     assert_eq!(edits.from_identity, first.snapshot.tree.identity());
     assert_eq!(edits.edits.len(), 1);
-    assert_eq!(edits.edits[0].value_bits, 9f32.to_bits());
-    assert_eq!(edits.edits[0].old_bits, 7f32.to_bits());
+    assert_eq!(edits.edits[0].new, crate::DefaultLiteral::Number(9f32.to_bits()));
+    assert_eq!(edits.edits[0].old, crate::DefaultLiteral::Number(7f32.to_bits()));
     let typed = frontend(&mut state, &edited.replace("var/value = 9", "var/value = \"x\""));
-    assert!(typed.snapshot.tree.default_edits().is_none());
+    let edits = typed.snapshot.tree.default_edits().expect("a plain string default is an edit too");
+    assert!(matches!(edits.edits[0].new, crate::DefaultLiteral::Text(_)));
+    assert_eq!(edits.edits[0].old, crate::DefaultLiteral::Number(9f32.to_bits()));
+    // An escape or an interpolation is not a plain literal, and an expression is no literal at all.
+    for source in ["\"a\\nb\"", "\"a[1]\"", "1 + 2", "list()"] {
+        let other = frontend(&mut state, &edited.replace("var/value = 9", &format!("var/value = {source}")));
+        assert!(other.snapshot.tree.default_edits().is_none(), "{source}");
+    }
 }
 
 /// Added members keep every retained slot: the new ones take slots past the

@@ -1332,14 +1332,44 @@ so the footprint part was unreadable; reasons are now spelled (`compile_stats::s
       static plus a value edit: whole (about 15 s) -> 18 s wall, patch 2.1 s (admit 1.0 s). The patch and cold figures are
       `dmb-equiv --all --ignore-debug --ignore-order` of the patched output against a cold `--no-daemon --no-cache` compile of the same
       tree (cold one-shot 163 s): EQUIVALENT (ordering only: 3 `global_footer`, 3 `var_name_strings`, the footer pairs and name strings appended last). Also removed `BodyShape::guarded`/`declares_static` (dead now) and split `default_edit_records` out of `retained_output.rs` (1497 -> 1411 lines).
-- [ ] S3 Declaration edits outside bodies that change no existing numbering: new type (class record append), non-numeric var default
-      (Variables record rewrite, string append), proc header change (ABI of the unit and its callers' answers): per-answer dirty set instead of
-      "text outside bodies changed".
+- [~] S3 Declaration edits outside bodies. Landed (lane `tools/dmb-incremental-core-3`): **non-numeric var defaults**. A formal var's default is
+      one `DefaultLiteral` (`dm-tree`: none, a numeric literal, or a plain string literal: double quotes, no escape, no `[`, one line).
+      `AppendedField.default` and `DefaultEdit.old/new` carry it, so a new var with a string default appends, and a default that moves between
+      none, a number and a string rewrites its Variables record in place (`retained_output_defaults.rs`; a text or a kind change goes through the
+      model path: `VariableValue::{Raw, Retyped, Text}`, the string is interned by `StringIndex`). The row-text proof accepts `var/x [= number|"text"]`
+      rows that differ only in the default. Cargo tests `text_and_absent_defaults_splice_and_match_fresh` (six default edits and an append,
+      each revision equals a fresh compile and takes the splice) and the extended `numeric_default_edit_is_reported_relative_to_the_previous_tree`.
+      Measured (hot own-namespace daemon, 4 workers, loaded desktop; before: whole program 15.1 s with `program text outside bodies changed`):
+      test variant append of a string-default var 15.6 s wall (patch 2.3 s, admit 0.1 s), text to text 15.7 s, number to text 13.3 s, text to none
+      9.1 s; production variant append 11.4 s, number to text 11.0 s (patch 1.4-1.8 s of it; the rest is the startup/ABI preparation before admit,
+      2-4 s, and publication of the 115 MB + 220 MB outputs). `dmb-equiv --all --ignore-debug --ignore-order` of the cumulative patched output
+      against a cold `--no-daemon --no-cache` compile of the same tree: test variant EQUIVALENT (cold 98 s), production variant EQUIVALENT
+      (ordering only: one `var_name_strings`).
+      **Not landed, and why** (next agent): *new type* needs a class record appended to the model (`class_projection.rs` `materialize_types_with_roster`
+      builds one per type from its parent's record: path, parent, display name and letter strings, empty lists), a `Key::Type`-family link entry
+      (`LinkTables::extended` only accepts strings and procedure statics today, `retained_output.rs` "string append would add"), the type's own
+      members and var overrides, and `dm-tree` must stop declining on type rows (`metadata_splice.rs` `type_rows_changed` -> `splice_types`;
+      `AppendedCallables` requires member rows only). *Proc header change* needs the unit's ABI and every caller's answers re-proved (the
+      per-answer dirty set of S6); today it declines with `answers changed: the declarations differ`.
 - [ ] S4 Removals and reparents: relocation-only renumber pass (link), no relowering.
-- [ ] S5 Added/removed `.dme` file and the game/test switch resource listing: make resources a query keyed by the references actually resolved.
+- [~] S5 Added/removed `.dme` file and the game/test switch resource listing. Landed: **the recorded folder listing is compared through the lookups
+      made in it** (`InputSnapshot::looked_up_listing`, `input_snapshot.rs`): a resource candidate records its parent folder's whole listing
+      (`RecordingInputs::read_candidate`), so `tgui/public` (a different set of gitignored build chunks in every worktree: 4 to 3098 entries, 404 of
+      them in the manifest) made every worktree switch with a changed resource archive a whole compile ("non-text input changed: resource folder
+      listing (tgui\\public)"). The comparison now reduces each folder's listing to the entries equal, ignoring ASCII case, to the leaf name of a
+      file candidate (found or negative) this snapshot looked up in it; a folder no recorded candidate names keeps its whole listing. Unit test
+      `folder_listings_differ_only_through_the_entries_a_lookup_named`. Not measured on a real worktree switch (the lane's own `tgui/public` holds
+      4 files and no other worktree was switched to). Left for S5: an added or removed `.dme` file, and the same reduction for the watcher's
+      listing revalidation (`input_snapshot.rs` `validate`, which still re-lists whole folders).
 - [ ] S6 Dirty-set-driven lowering/initializer/ABI visiting and incremental link/composition on the whole-program fallback (so a decline costs
       seconds, not 12-16 s); then delete `retained_output*.rs` special admissions.
 - [ ] S7 AGENTS.md section 4 and doc/testing.md describe the final path; decline reasons deleted except compiler-version change.
+
+**Persisted base layout (S2 and this lane).** S2 changed what a stored retained base holds (`AnswerFacts::core`, the static link entries) without
+bumping the stored version, so a base written before it could fail to decode. `variant_spill::VERSION` is now 6 (the version is part of the file key,
+so a base of the old layout is not even found), and a base that is found but cannot be read is already a logged fallback to a whole compile
+(`native variant spill: stored base unreadable: <reason>`, `generation_spill.rs`); the reason now names both layouts
+(`file layout 5, this build reads 6`). Costs one whole compile per variant once.
 
 ### Working notes for the next agent
 
