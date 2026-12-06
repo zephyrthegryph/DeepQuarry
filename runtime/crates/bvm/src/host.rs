@@ -67,6 +67,20 @@ pub trait Host {
         Err(format!("host: built-in opcode {opcode:#x} is not supported"))
     }
 
+    /// The same call as [`Host::builtin`] with the interpreter that is running the instruction, for a built-in that
+    /// has to read its globals or run DM code (`call_ext` into a native that calls back). The default ignores it.
+    fn builtin_vm(&mut self, vm: &mut crate::vm::Vm, opcode: u32, args: &[Value], operands: &[Operand]) -> HostResult<Value> {
+        let _ = vm;
+        self.builtin(opcode, args, operands)
+    }
+
+    /// `new T(...)` for a type with a built-in constructor and no `New` of its own (`/image`): the arguments, positional
+    /// and named, the built-in takes. The default ignores them.
+    fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
+        let _ = (obj, pos, named);
+        Ok(())
+    }
+
     /// `new /savefile(...)`, `new /file(...)` and the other native primitive types: the value to push,
     /// or `None` when this host does not provide the type.
     fn new_prim(&mut self, prim: u8, args: &[Value]) -> HostResult<Option<Value>> {

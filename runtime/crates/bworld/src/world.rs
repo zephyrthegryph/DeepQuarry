@@ -17,6 +17,16 @@ pub enum Kind {
     World,
     /// `world.log`.
     Log,
+    /// `file("path")`.
+    File(Vec<u8>),
+    /// A savefile (index into `World::savefiles`).
+    Savefile(usize),
+    /// `savefile[key]`.
+    SavefileNode(usize, Vec<u8>),
+    /// An icon value (index into `World::icons`).
+    Icon(usize),
+    /// `filter(...)`: its named parameters.
+    Filter(Vec<(Vec<u8>, Value)>),
 }
 
 #[derive(Clone, Debug)]
@@ -69,6 +79,12 @@ pub struct World {
     /// Strings handed to verdigris binds, by id (they outlive one call).
     pub(crate) vg_strings: Vec<Text>,
     pub(crate) vg_string_ids: HashMap<Text, u32>,
+    pub(crate) files: HashMap<Vec<u8>, ObjId>,
+    pub(crate) savefiles: Vec<crate::files::Savefile>,
+    pub(crate) icons: Vec<crate::files::IconData>,
+    /// The program's `.rsc`, where resource bytes live; set by the boot from the input path.
+    pub rsc_path: Option<std::path::PathBuf>,
+    pub(crate) rsc: Option<crate::files::RscIndex>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -134,6 +150,11 @@ impl World {
             ext_handles: Vec::new(),
             vg_strings: Vec::new(),
             vg_string_ids: HashMap::new(),
+            files: HashMap::new(),
+            savefiles: Vec::new(),
+            icons: Vec::new(),
+            rsc_path: None,
+            rsc: None,
             image,
         }
     }

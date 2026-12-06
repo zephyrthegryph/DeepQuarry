@@ -384,7 +384,7 @@ impl Vm {
             let procs = if op == 0xa7 { self.typesof_procs(host, &a, &insn.operands)? } else { None };
             match procs {
                 Some(v) => v,
-                None => host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?,
+                None => host.builtin_vm(self, op, &a, &insn.operands).map_err(Trap::Runtime)?,
             }
         } else {
             match self.core_op(host, op, &a)? {

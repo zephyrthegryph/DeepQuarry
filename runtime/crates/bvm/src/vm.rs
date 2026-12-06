@@ -150,6 +150,9 @@ pub struct Vm {
     rng: crate::rng::Mt,
     pub(crate) regexes: HashMap<ObjId, crate::regexvm::RegexObj>,
     pub(crate) regex_ty: Option<TypeId>,
+    /// `/image`: its constructor is the built-in `image()` (named arguments), not the inherited `/datum/New`.
+    pub(crate) image_ty: Option<TypeId>,
+    type_paths: Option<HashMap<Vec<u8>, TypeId>>,
     pub max_depth: usize,
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
@@ -198,6 +201,8 @@ impl Vm {
             rng: crate::rng::Mt::new(5489),
             regexes: HashMap::new(),
             regex_ty: None,
+            image_ty: None,
+            type_paths: None,
             max_depth: 1000,
             new_name,
             str_index,
@@ -205,6 +210,7 @@ impl Vm {
             global_names: HashMap::new(),
             image,
         };
+        vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
         vm.regex_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/regex").map(|i| TypeId(i as u32));
         let mut world_procs = HashMap::new();
         for &p in &vm.image.world.global_procs {
@@ -224,6 +230,46 @@ impl Vm {
         let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
         vm.globals = defaults.iter().map(|c| vm.const_value(c)).collect();
         vm
+    }
+
+    /// The type whose path is exactly `path` (`new "/icon"(...)` names a type by text).
+    pub fn type_by_path(&mut self, path: &[u8]) -> Option<TypeId> {
+        if self.type_paths.is_none() {
+            let map: HashMap<Vec<u8>, TypeId> =
+                self.image.types.iter().enumerate().map(|(i, t)| (self.image.string(t.path).to_vec(), TypeId(i as u32))).collect();
+            self.type_paths = Some(map);
+        }
+        self.type_paths.as_ref().and_then(|m| m.get(path).copied())
+    }
+
+    /// The image string spelled like `name` with its underscores written as spaces (or the reverse), when the image has one.
+    pub fn alt_spelling(&self, name: StrId) -> Option<StrId> {
+        let b = self.image.string(name);
+        let other: Vec<u8> = if b.contains(&b'_') {
+            b.iter().map(|c| if *c == b'_' { b' ' } else { *c }).collect()
+        } else if b.contains(&b' ') {
+            b.iter().map(|c| if *c == b' ' { b'_' } else { *c }).collect()
+        } else {
+            return None;
+        };
+        self.str_index.get(&other[..]).copied()
+    }
+
+    /// The value of the `global`-flagged variable `name` (what `global.vars[name]` reads); `None` when no global has that name.
+    pub fn global_get(&self, name: &[u8]) -> Option<Value> {
+        let i = *self.global_names.get(&self.find_str(name)?)?;
+        self.globals.get(i).cloned()
+    }
+
+    /// Write the global `name`; `false` when no global has that name.
+    pub fn global_set(&mut self, name: &[u8], value: Value) -> bool {
+        match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
+            Some(i) => {
+                self.globals[i] = value;
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn seed(&mut self, seed: u32) {
@@ -360,11 +406,14 @@ impl Vm {
         if let Some(c) = self.proc_cache.get(&(ty, name)) {
             return *c;
         }
+        // The `.dmb` writes a proc's name with spaces for underscores, while a name
+        // computed at run time (`call(x, "generated_reads")`, a `PROC_REF` text) keeps them: look for both spellings.
+        let alt = self.alt_spelling(name);
         let mut found = None;
         'outer: for t in self.type_chain(ty) {
             for p in &self.image.types[t.index()].procs {
                 let def = &self.image.procs[p.index()];
-                if def.name == Some(name) && !def.is_verb {
+                if (def.name == Some(name) || (alt.is_some() && def.name == alt)) && !def.is_verb {
                     found = Some(*p);
                     break 'outer;
                 }

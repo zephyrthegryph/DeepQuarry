@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rustydream_bvm::ops::{Class, ROWS};
-use rustydream_image::{Const, Operand, ProgramImage, StrId, TypeId, VarRef, from_dmb};
+use rustydream_image::{Const, Operand, ProgramImage, StrId, TypeId, VarRef};
 use rustydream_bvm as _;
 
 use crate::run::Runner;
@@ -37,14 +37,9 @@ fn stage(name: &str, started: Instant, detail: &str) {
     eprintln!("[boot-image] {name} done in {:.2}s: {detail}", started.elapsed().as_secs_f64());
 }
 
+/// Load a saved image or a `.dmb` (decided by the file's magic, not its extension).
 pub fn load_image(path: &std::path::Path) -> Result<ProgramImage, String> {
-    let is_image = path.extension().is_some_and(|e| e == "img");
-    if is_image {
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        ProgramImage::load(std::io::BufReader::new(file)).map_err(|e| e.to_string())
-    } else {
-        from_dmb::from_dmb(path).map_err(|e| e.to_string())
-    }
+    rustydream_image::open::open(path).map(|(image, _)| image).map_err(|e| e.to_string())
 }
 
 /// xorshift for a reproducible sample.
@@ -248,6 +243,7 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
     }
 
     // Stages 3 to 5: global initializers, the map, world/New(), through the interpreter.
+    world.rsc_path = Some(opts.input.with_extension("rsc"));
     world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();
     let vm = rustydream_bvm::Vm::new(image.clone());
