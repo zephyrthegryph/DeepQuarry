@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Number prompts (size gun, etc.) now show the value set by the Min, Max, step and Reset buttons while the field is focused"

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
+import { SyncedRestrictedInput } from 'tgui/components/SyncedRestrictedInput';
 import { Window } from 'tgui/layouts';
-import { Button, RestrictedInput, Section, Stack } from 'tgui-core/components';
+import { Button, Section, Stack } from 'tgui-core/components';
 import { isEscape, KEY } from 'tgui-core/keys';
 import { InputButtons } from './common/InputButtons';
 import { Loader } from './common/Loader';
@@ -71,7 +72,7 @@ export function NumberInputModal(props) {
                 </Stack.Item>
 
                 <Stack.Item grow>
-                  <RestrictedInput
+                  <SyncedRestrictedInput
                     autoFocus
                     autoSelect
                     fluid
