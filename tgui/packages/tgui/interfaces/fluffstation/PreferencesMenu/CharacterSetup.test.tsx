@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, render } from '@testing-library/react';
-import { CharacterSetupColumns } from './CharacterSetup';
+import {
+  CharacterSetupColumns,
+  PRELOAD_TABS,
+  pageReady,
+} from './CharacterSetup';
+import type { PrefCategory } from './types';
 
 afterEach(cleanup);
 
@@ -27,9 +32,9 @@ describe('character setup layout', () => {
       <CharacterSetupColumns main={<div />} side={<div />} />,
     );
     expect(
-      container.querySelector('.Stack--horizontal')?.classList.contains(
-        'keep-columns',
-      ),
+      container
+        .querySelector('.Stack--horizontal')
+        ?.classList.contains('keep-columns'),
     ).toBe(true);
     const scss = readFileSync(
       resolve(import.meta.dir, '../../../styles/kit/narrow.scss'),
@@ -37,10 +42,34 @@ describe('character setup layout', () => {
     );
     const stacking = scss
       .split('\n')
-      .filter((l) => l.includes('.Stack--horizontal') && l.includes('.Section)'));
+      .filter(
+        (l) => l.includes('.Stack--horizontal') && l.includes('.Section)'),
+      );
     expect(stacking.length).toBeGreaterThan(0);
     for (const line of stacking) {
       expect(line).toContain(':not(.keep-columns)');
     }
+  });
+});
+
+describe('background tabs', () => {
+  const page = {
+    category: 'loadout',
+    groups: [
+      {
+        group: 'gear',
+        items: [{ type: 'editor', key: 'loadout' }],
+      },
+    ],
+  } as unknown as PrefCategory;
+
+  it('preloads the Looks and Loadout tabs', () => {
+    expect(PRELOAD_TABS).toEqual(['appearance', 'loadout']);
+  });
+
+  it('mounts a page only once its editors have their data', () => {
+    expect(pageReady(undefined, {})).toBe(false);
+    expect(pageReady(page, {})).toBe(false);
+    expect(pageReady(page, { loadout: {} } as never)).toBe(true);
   });
 });
