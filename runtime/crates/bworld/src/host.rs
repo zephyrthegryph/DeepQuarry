@@ -69,6 +69,14 @@ impl World {
                 let id = self.types.info(ty).vars[i].0;
                 names.push(self.text_value(id));
             }
+            // Variables declared `global` on the type or an ancestor are listed too (the global-variables holder's
+            // globals are all of this kind).
+            for t in self.chain(ty) {
+                for i in 0..self.types.info(t).static_decls.len() {
+                    let id = self.types.info(t).static_decls[i];
+                    names.push(self.text_value(id));
+                }
+            }
         }
         let mut list = DmList::from_items(names);
         list.vars_of = Some(o);
@@ -532,18 +540,33 @@ impl Host for World {
             }
             "TypesOf" => {
                 let mut roots = Vec::new();
+                let mut proc_paths = Vec::new();
                 for v in args {
                     match v {
                         Value::Type { ty, .. } => roots.push(*ty),
                         Value::Str(s) => {
-                            if let Some(t) = self.types.by_path(&String::from_utf8_lossy(s)) {
+                            let path = String::from_utf8_lossy(s).into_owned();
+                            if let Some(t) = self.types.by_path(&path) {
                                 roots.push(t);
+                            } else if let Some(owner) = path.strip_suffix("/proc").or_else(|| path.strip_suffix("/verb")) {
+                                // `typesof(/T/proc)`: the procs `T` itself lists, as paths.
+                                if let Some(t) = self.types.by_path(owner) {
+                                    for (name, _) in self.types.info(t).procs.iter() {
+                                        let n: Vec<u8> = self.image.strings[name.0 as usize].iter().map(|b| if *b == b' ' { b'_' } else { *b }).collect();
+                                        let mut full = path.clone().into_bytes();
+                                        full.push(b'/');
+                                        full.extend_from_slice(&n);
+                                        proc_paths.push(Value::bytes(&full));
+                                    }
+                                } else {
+                                    self.gap(format!("typesof({path}): no such type"));
+                                }
                             }
                         }
-                        _ => {}
+                        other => self.gap(format!("typesof: argument of kind {} ({other:?})", other.kind_name())),
                     }
                 }
-                let mut out = Vec::new();
+                let mut out = proc_paths;
                 for i in 0..self.types.types.len() {
                     let t = TypeId(i as u32);
                     if roots.iter().any(|r| self.types.is_a(t, *r)) {
@@ -641,6 +664,34 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "NewImage" | "NewImageArgs" | "NewImageArgList" => self.make_image(name, args),
+            "LoadExt" => match (args.first(), args.get(1)) {
+                (Some(l), Some(f)) => Ok(self.ext_load(l, f)),
+                _ => Err("load_ext needs a library and a function".into()),
+            },
+            "CallExt" => match args.split_first() {
+                Some((h, rest)) => self.ext_call(h, rest),
+                None => Err("call_ext without a handle".into()),
+            },
+            "CallExtArgList" => match (args.first(), args.get(1)) {
+                (Some(h), Some(Value::List(l))) => {
+                    let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
+                    self.ext_call(h, &items)
+                }
+                (Some(h), _) => self.ext_call(h, &[]),
+                (None, _) => Err("call_ext without a handle".into()),
+            },
+            "CallLib" => match args {
+                [l, f, rest @ ..] => self.lib_call(l, f, rest),
+                _ => Err("call() needs a library and a function".into()),
+            },
+            "CallLibArgList" => match args {
+                [l, f, Value::List(a)] => {
+                    let items = self.lists.get(*a).map(|x| x.items.clone()).unwrap_or_default();
+                    self.lib_call(l, f, &items)
+                }
+                [l, f, ..] => self.lib_call(l, f, &[]),
+                _ => Err("call() needs a library and a function".into()),
+            },
             "Time2Text" | "Time2TextTZ" => {
                 let tz_shift = match args.get(2) {
                     Some(v) => num(v).map_or(0.0, |h| f64::from(h) * 36000.0),

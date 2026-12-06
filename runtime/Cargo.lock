@@ -4412,6 +4412,9 @@ version = "0.1.0"
 dependencies = [
  "rustydream-bvm",
  "rustydream-image",
+ "rustydream-natives-rustg",
+ "rustydream-natives-verdigris",
+ "vg-host",
 ]
 
 [[package]]

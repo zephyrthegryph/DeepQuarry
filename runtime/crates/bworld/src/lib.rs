@@ -9,6 +9,7 @@
 //! * `boot`: the `boot-image` command and its stage log.
 
 pub mod boot;
+pub mod ext;
 pub mod host;
 pub mod map;
 pub mod names;

@@ -219,6 +219,21 @@ impl Runner {
         v
     }
 
+    /// Every distinct runtime-error site of the run: `(count, proc label, pc, caller label, message)`, most frequent first.
+    /// This is the work list for both lanes: each row is one place the interpreter or the host gave up.
+    pub fn error_sites(&self) -> Vec<(u64, String, usize, String, String)> {
+        let label = |p: u32| if p == u32::MAX { "-".to_string() } else { self.world.proc_label(ProcId(p)) };
+        let mut v: Vec<_> = self
+            .vm
+            .counters
+            .errors
+            .iter()
+            .map(|((p, pc, c, m), n)| (*n, label(*p), *pc, label(*c), m.clone()))
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        v
+    }
+
     pub fn host_builtin_calls(&self) -> Vec<(u32, &'static str, u64)> {
         let mut v: Vec<_> = self
             .vm

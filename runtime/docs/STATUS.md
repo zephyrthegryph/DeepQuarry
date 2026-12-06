@@ -84,11 +84,28 @@ Stages on the real game (`fluffstation.test.dmb`: 53223 types, 132291 procs, 8.0
 | 2 globals | 4767 globals, 3385 constant, init order listed | <0.01 s |
 | 3 map | 35,081 objects, 3 z-levels, counts match the image; `Instance.init` run through bvm | ~1 s |
 | 4 Host | vars incl. builtins and live `vars`/`global.vars`, new/del, world vars and params, proc lookup with `..()`, Time2Text(TZ), GetConfig(env), image, locate/get_step/range/block, file ops | |
-| 5 boot | global initializers run until the first failure below; `world/New` not reached | 0.5 s |
+| 5 boot | all 2025 global initializers run (4.3 s), `world/New` runs to its first fatal error (see list); verdigris binds load in process (ABI check passes, 1 gas mixture) | 4.3 s + 0.8 s |
 
-First failure now: `<generated proc 120689>` (global init) calls `RegexNew` (0x13a), not implemented.
+First failure now (2026-12-06, end of this landing): `/world/New` pc 216 `Cannot create objects of type type.`
+(`new` of a type held in a var: `world_size_templates_need`). `explore` prints `runtime error sites`: every distinct
+failure of one boot with proc, pc, caller and message (the work list for both lanes). Top rows:
 
-Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259, NewArgList 209 (interpreter),
+| sites | where | what | lane |
+|---|---|---|---|
+| 463 | `build_type_list` <- `shared_cache/miss` | `generated_reads()` undefined on an object (a generated proc called on a datum: dmbc output not in the image?) | bworld/image |
+| 162 | `/world/Error` | `Text2File` (0x99) | bworld |
+| 26 | `per_type_bind` | `build_ship_names()` undefined on an object (same family as generated_reads) | bworld/image |
+| 21 | `datum/lore/organization/New` | `Cannot execute null.Add()` (a list var that should default to a list) | bworld |
+| 16 | `signature_vars_of` | `this variable operand cannot be read as a value` | bvm lane |
+| 9 | global initializers | `RegexNew` (0x13a) | conformance-2 lane (regex module) |
+| 8 | `/icon/New`, `IconStates` | `IconNew` 0xde, `IconStatesMode` 0x114 | bworld (no DMI reader in bworld yet) |
+| 8 | `buildmode_hud`, `ingame_hud*` | `Cannot create objects of type text` (`new /image(...)`-like with a text type) | bworld |
+| 3 | spacecash, master_filter_info | `MatrixNew` 0x12a, `FilterNewArgList` 0x13b | bworld |
+| 1 | `vg_hook_init` | `couldn't read global SSair`: verdigris reads globals through `Host` methods, which have no interpreter | bworld+bvm (needs a Vm accessor in `Host`) |
+| 3 | `declare_report` | `hover names "hover_input"...`: the declare checker cannot see generated procs of the types | bworld/image |
+
+Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259 (these three now route to rust-g and the
+verdigris binds in process), NewArgList 209 (interpreter),
 Viewers 121, RegexNew 120, MatrixNew 111, View 89, Step 78, WinOutput 64, WinSet 57, Index 55, RefCount 49, StepTowards 39.
 Undefined methods (no proc defines them): list Cut 603, Join 119, Swap 45, then OpenPort, SetConfig, RemoveAll, Flush.
 

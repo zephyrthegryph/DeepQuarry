@@ -71,6 +71,8 @@ pub struct Counters {
     pub unimplemented: BTreeMap<u32, u64>,
     /// Host-class opcodes forwarded to [`Host::builtin`].
     pub host_calls: BTreeMap<u32, u64>,
+    /// Runtime errors by site: `(proc index, pc, caller proc index or u32::MAX, message)` -> count.
+    pub errors: BTreeMap<(u32, usize, u32, String), u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -291,7 +293,15 @@ impl Vm {
 
     /// The interned string with these bytes, if the image has one.
     pub fn find_str(&self, bytes: &[u8]) -> Option<StrId> {
-        self.str_index.get(bytes).copied()
+        if let Some(id) = self.str_index.get(bytes) {
+            return Some(*id);
+        }
+        // The `.dmb` keeps proc names with underscores written as spaces.
+        if bytes.contains(&b'_') {
+            let spaced: Vec<u8> = bytes.iter().map(|b| if *b == b'_' { b' ' } else { *b }).collect();
+            return self.str_index.get(&spaced[..]).copied();
+        }
+        None
     }
 
     /// The proc of the `world` object named `name` (`/world/proc/Genesis`, `/world/New`).
@@ -459,6 +469,8 @@ impl Vm {
                     return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
                 }
                 Err(Trap::Runtime(msg)) => {
+                    let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
+                    *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                     if fib.frames.iter().any(|f| !f.tries.is_empty()) {
                         let v = host.runtime_exception(&msg);
                         let _ = self.unwind(fib, v);
