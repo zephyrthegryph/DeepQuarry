@@ -19,6 +19,30 @@ pub struct MapPosition {
 #[derive(Resource, Default)]
 pub(crate) struct TurfIndex(pub BTreeMap<(u32, u32, u32), Entity>);
 
+/// The turf at 1-based map coordinates, if the map loader placed one there.
+pub fn turf_at(world: &World, x: u32, y: u32, z: u32) -> Option<Entity> {
+    world.get_resource::<TurfIndex>()?.0.get(&(x, y, z)).copied()
+}
+
+/// The 1-based `(x, y, z)` of `entity` when it is a turf the map loader placed.
+pub fn turf_coordinates(world: &World, entity: Entity) -> Option<(u32, u32, u32)> {
+    if world.get::<MapObjectKind>(entity) != Some(&MapObjectKind::Turf) {
+        return None;
+    }
+    world.get::<MapPosition>(entity).map(|position| position.world_key())
+}
+
+/// `(maxx, maxy, maxz)` of the placed turfs, and how many there are (a caller caching the extent re-reads it when
+/// the count changes).
+pub fn turf_extent(world: &World) -> Option<([u32; 3], usize)> {
+    let index = world.get_resource::<TurfIndex>()?;
+    let mut extent = [0u32; 3];
+    for &(x, y, z) in index.0.keys() {
+        extent = [extent[0].max(x), extent[1].max(y), extent[2].max(z)];
+    }
+    (!index.0.is_empty()).then_some((extent, index.0.len()))
+}
+
 impl MapPosition {
     /// BYOND/DM exposes one global coordinate space. `map` records which
     /// compiled map supplied the cell, but is not part of `locate(x,y,z)` or
@@ -960,4 +984,30 @@ fn spawn_map_object(
         }
     }
     Ok(entity)
+}
+
+#[cfg(test)]
+mod turf_lookup_tests {
+    use super::*;
+
+    #[test]
+    fn turf_helpers_find_turfs_both_ways_and_ignore_other_map_objects() {
+        let mut world = World::new();
+        let turf = world
+            .spawn((MapObjectKind::Turf, MapPosition { map: 0, x: 3, y: 2, z: 1 }))
+            .id();
+        let object = world
+            .spawn((MapObjectKind::Object, MapPosition { map: 0, x: 3, y: 2, z: 1 }))
+            .id();
+        let mut index = TurfIndex::default();
+        index.0.insert((3, 2, 1), turf);
+        index.0.insert((5, 1, 2), world.spawn_empty().id());
+        world.insert_resource(index);
+
+        assert_eq!(turf_at(&world, 3, 2, 1), Some(turf));
+        assert_eq!(turf_at(&world, 4, 2, 1), None);
+        assert_eq!(turf_coordinates(&world, turf), Some((3, 2, 1)));
+        assert_eq!(turf_coordinates(&world, object), None);
+        assert_eq!(turf_extent(&world), Some(([5, 2, 2], 2)));
+    }
 }

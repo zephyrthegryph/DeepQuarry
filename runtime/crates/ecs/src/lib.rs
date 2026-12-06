@@ -1,7 +1,5 @@
 //! Bevy-ECS execution prototype for verified RustyDream MIR.
 
-pub mod auxmos;
-mod iconforge;
 mod inline_cache;
 
 use bevy_ecs::prelude::*;

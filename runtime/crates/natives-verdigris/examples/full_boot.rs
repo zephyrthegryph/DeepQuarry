@@ -17,9 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = rustydream_compiler_opendream::translate_mir_slice(&json)?;
     let global_init = module.global_init_procedure().map(|procedure| procedure.id);
     // rust_g and the remaining startup natives, then the real verdigris binds.
-    let runtime = rustydream_ecs::auxmos::install_auxmos_startup_natives(
-        MetadataRuntime::from_program(&program)?,
-    )?;
+    let runtime = rustydream_natives_rustg::install(MetadataRuntime::from_program(&program)?)?;
     let runtime = rustydream_natives_verdigris::install(runtime)?
         .with_external_project_root(project_root)?;
     let runtime = if skip_missing_externals {
@@ -233,18 +231,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         vm.world().entities().len(),
         boot_started.elapsed().as_millis()
     );
-    if let Some(auxmos) = vm
-        .world()
-        .get_resource::<rustydream_ecs::auxmos::AuxmosState>()
-    {
-        println!(
-            "FULL_BOOT_AUXMOS_READY initialized={} gases={} mixtures={} dimensions={:?}",
-            auxmos.initialized,
-            auxmos.gases.len(),
-            auxmos.mixtures.len(),
-            auxmos.world_dimensions
-        );
-    }
     let startup_ticks = std::env::var("RUSTYDREAM_FULL_BOOT_STARTUP_TICKS")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
