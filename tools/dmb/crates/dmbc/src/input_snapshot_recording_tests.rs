@@ -212,3 +212,32 @@ fn binary_template_capture_keeps_raw_bytes_and_participates_in_freshness_and_exa
         io::ErrorKind::InvalidData
     );
 }
+
+#[test]
+fn folder_listings_differ_only_through_the_entries_a_lookup_named() {
+    // Two checkouts of one project keep different unreferenced files beside the resources the build looked up: that is not a
+    // difference. An entry equal to a looked-up name ignoring case, or a folder no lookup named, still is.
+    let stamp = Stamp { size: 3, modified_ns: 1, file_id: Some(1) };
+    let build = |listing: &[&str], negative: Option<&str>| {
+        let mut snapshot = InputSnapshot::new(1);
+        snapshot.record_file(Path::new("pub/tgui.bundle.js"), stamp.clone(), b"one").unwrap();
+        if let Some(name) = negative {
+            snapshot.record_negative(&Path::new("pub").join(name)).unwrap();
+        }
+        snapshot
+            .record_folder(Path::new("pub"), FolderListing::Present(listing.iter().map(|name| name.to_string()).collect()))
+            .unwrap();
+        snapshot.record_folder(Path::new("other"), FolderListing::Present(vec!["a".into()])).unwrap();
+        snapshot
+    };
+    let base = build(&["a.chunk.js", "tgui.bundle.js"], None);
+    let wider = build(&["a.chunk.js", "b.chunk.js", "c.chunk.css", "tgui.bundle.js"], None);
+    assert_eq!(wider.non_text_difference_with(&base, true), None, "unreferenced chunks beside a looked-up file");
+    let renamed = build(&["TGUI.bundle.js", "a.chunk.js"], None);
+    assert!(renamed.non_text_difference_with(&base, true).is_some(), "a case variant of a looked-up name differs");
+    let missing = build(&["a.chunk.js"], None);
+    assert!(missing.non_text_difference_with(&base, true).is_some(), "the looked-up file is gone");
+    let mut changed = base.clone();
+    changed.folders.insert(canonical_path(Path::new("other")), FolderListing::Present(vec!["a".into(), "b".into()]));
+    assert!(changed.non_text_difference_with(&base, true).is_some(), "a folder no lookup named keeps its whole listing");
+}
