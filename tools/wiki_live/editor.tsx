@@ -69,8 +69,6 @@ export function EditPane(props: {
   heading?: string;
   /** One of several stacked sections: it takes the height of its editor rather than the pane's. */
   compact?: boolean;
-  /** A read-only note under the editor (what the game adds after this text). */
-  note?: string;
   entry: Entry | null;
   error: string | null;
   links: readonly [string, string, string, string][];
@@ -215,11 +213,6 @@ export function EditPane(props: {
             placeholder="Write the page here"
           />
         </Stack.Item>
-        {props.note && (
-          <Stack.Item>
-            <div className="wikiEdit__hint">{props.note}</div>
-          </Stack.Item>
-        )}
       </Stack>
     </Section>
   );

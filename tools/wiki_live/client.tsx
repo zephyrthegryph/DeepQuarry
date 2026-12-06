@@ -19,8 +19,6 @@ type Meta = {
   /** Article id -> the folder whose README it is (a link to one opens the folder). */
   readme_of?: Record<string, string>;
   empty_folders?: string[];
-  /** Folder -> what the game generates after its README text (read only here), when the dump says. */
-  readme_generated?: Record<string, string>;
   generated?: string;
 };
 type Article = {
@@ -401,13 +399,7 @@ const App = (props: { meta: Meta }) => {
       initialSection={route.kind === 'folder' ? route.path : null}
     />
   );
-  const pane = (
-    k: string,
-    heading: string,
-    name: string,
-    compact: boolean,
-    note?: string,
-  ) => {
+  const pane = (k: string, heading: string, name: string, compact: boolean) => {
     const e = entries[k] ?? null;
     return (
       <EditPane
@@ -415,7 +407,6 @@ const App = (props: { meta: Meta }) => {
         title={name}
         heading={heading}
         compact={compact}
-        note={note}
         entry={e}
         error={errors[k] ?? null}
         links={linkRows}
@@ -433,15 +424,7 @@ const App = (props: { meta: Meta }) => {
       />
     );
   };
-  const generated =
-    'folder' in target ? meta.readme_generated?.[target.folder] : undefined;
-  const edit = pane(
-    key,
-    'Edit',
-    title,
-    false,
-    generated ? `Generated below this text: ${generated}` : undefined,
-  );
+  const edit = pane(key, 'Edit', title, false);
 
   const go = (next: Route) => {
     setHash(next);
