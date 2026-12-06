@@ -1548,6 +1548,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-bvm"
+version = "0.1.0"
+dependencies = [
+ "byond-dmb",
+]
+
+[[package]]
 name = "rustydream-compiler"
 version = "0.1.0"
 dependencies = [
