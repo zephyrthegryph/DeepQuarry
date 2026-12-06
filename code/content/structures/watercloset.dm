@@ -400,7 +400,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 			weight_value = I.w_class
 		if(isliving(flushed))
 			var/mob/living/L = flushed
-			weight_value = L.size_multiplier * 10
+			weight_value = L.get_effective_size(FALSE) * 10
 
 		if(flush_weight + weight_value <= max_flush_weight)
 			taken_contents += flushed

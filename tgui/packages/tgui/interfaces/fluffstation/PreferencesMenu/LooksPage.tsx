@@ -10,8 +10,8 @@ import { Box, Button, Section } from 'tgui-core/components';
 import { type DollRegion, ZoneDoll } from '../shared/ZoneDoll';
 import { WidgetGrid } from './CategoryPage';
 import {
-  ColorStrip,
   ColorField,
+  ColorStrip,
   normalizeHex,
   PALETTE_SLOTS,
   PaletteSlots,
@@ -389,7 +389,7 @@ const channelsOf = (item: PrefWidgetItem | null, value: unknown) => {
   return thumb?.channels ?? 3;
 };
 
-type PartRow = {
+export type PartRow = {
   label: string;
   group: string;
   styleKey: string;
@@ -397,14 +397,25 @@ type PartRow = {
   alpha?: string;
   /// A blank style means none, and None offers to clear it.
   clearable?: boolean;
+  /// The style that stands for None where it is a style of its own (hair is "Bald", facial hair "Shaved").
+  noneStyle?: string;
 };
 
-const PART_ROWS: PartRow[] = [
+/// The part has no style, so it has no colour or opacity to show.
+export const partIsNone = (row: PartRow, value: unknown) =>
+  isNoStyle(value) ||
+  (!!row.noneStyle &&
+    String(value ?? '')
+      .trim()
+      .toLowerCase() === row.noneStyle);
+
+export const PART_ROWS: PartRow[] = [
   {
     label: 'Hair',
     group: 'hair',
     styleKey: 'hair_style_name',
     colors: ['hair_color'],
+    noneStyle: 'bald',
   },
   {
     label: 'Gradient',
@@ -417,6 +428,7 @@ const PART_ROWS: PartRow[] = [
     group: 'hair',
     styleKey: 'facial_style_name',
     colors: ['facial_color'],
+    noneStyle: 'shaved',
   },
   {
     label: 'Ears',
@@ -652,7 +664,7 @@ const BodyTable = ({
             const isTail = row.styleKey === 'tail_style';
             const value = values[row.styleKey];
             const item = withValue(row.styleKey);
-            const count = isNoStyle(value) ? 0 : channelsOf(item, value);
+            const count = partIsNone(row, value) ? 0 : channelsOf(item, value);
             // Under a taur body the Tail row greys out and shows the tail it keeps; the taur's removal brings it back.
             if (isTail && taurNow && item) {
               const kept = String(item.props?.under_taur ?? '');
@@ -705,9 +717,11 @@ const BodyTable = ({
                   ),
                 )}
                 <Box style={cellStyle}>
-                  {row.alpha && !isNoStyle(value) && widgets[row.alpha] && (
-                    <AlphaCell alpha={row.alpha} values={values} />
-                  )}
+                  {row.alpha &&
+                    !partIsNone(row, value) &&
+                    widgets[row.alpha] && (
+                      <AlphaCell alpha={row.alpha} values={values} />
+                    )}
                 </Box>
               </Box>
             );

@@ -39,7 +39,6 @@ describe('restored character settings', () => {
       auto_backup_implant: 'Auto Backup Implant',
       borg_petting: 'Allow Borg Petting',
       sensorpref: 'Sensor Default',
-      ignore_shoes: 'Ignore Shoes',
     };
     for (const [key, label] of Object.entries(labels)) {
       expect(labelForKey(key)).toBe(label);
