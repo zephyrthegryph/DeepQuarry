@@ -105,6 +105,18 @@ export const VoreUserPreferencesMechanical = (props: {
             tooltipPosition="left"
           />
         </Stack.Item>
+        <Stack.Item basis="32%" grow>
+          <VoreUserPreferenceItem
+            spec={preferences.capture_crystal}
+            tooltipPosition="top"
+          />
+        </Stack.Item>
+        <Stack.Item basis="32%">
+          <VoreUserPreferenceItem
+            spec={preferences.borg_petting}
+            tooltipPosition="left"
+          />
+        </Stack.Item>
         <Stack.Item basis="35%">
           <VoreUserPreferenceDropdown
             spec={stripModeModel}

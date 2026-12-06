@@ -22,7 +22,7 @@ GLOBAL_LIST_INIT(vore_pref_actions, list(
 	"adjust_no_latejoin_vore_warning_time", "adjust_no_latejoin_prey_warning_time",
 	"toggle_noisy", "toggle_noisy_full", "toggle_resize", "toggle_steppref", "toggle_pickuppref", "toggle_strippref",
 	"toggle_contaminate_pref", "toggle_leaveremains", "toggle_allow_spontaneous_tf", "toggle_allow_mind_transfer",
-	"toggle_global_privacy", "toggle_death_privacy", "toggle_mimicry", "toggle_autotransferable",
+	"toggle_global_privacy", "toggle_death_privacy", "toggle_mimicry", "toggle_autotransferable", "toggle_capture_crystal", "toggle_borg_petting",
 	"toggle_liq_rec", "toggle_liq_giv", "toggle_liq_apply", "toggle_fx", "set_max_voreoverlay_alpha", "set_spont_belly",
 	"switch_selective_mode_pref", "switch_strip_mode_pref",
 	"toggle_soulcatcher_allow_capture", "toggle_soulcatcher_allow_transfer", "toggle_soulcatcher_allow_takeover", "toggle_soulcatcher_allow_deletion",

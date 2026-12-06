@@ -58,7 +58,7 @@
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore || motion_of(L).unacidable)
+	if(!pref_allowed(L, src, PREF_DEVOUR) || !pref_allowed(L, src, PREF_MOB_VORE) || motion_of(L).unacidable)
 		return FALSE
 
 	ai_busy_begin()

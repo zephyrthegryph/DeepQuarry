@@ -113,7 +113,6 @@
 		/datum/preference/text/human/blood_reagents = "milk",
 		/datum/preference/numeric/human/weight_gain = 77,
 		/datum/preference/numeric/human/weight_loss = 33,
-		/datum/preference/toggle/human/borg_petting = FALSE,
 		/datum/preference/toggle/human/resleeve_lock = TRUE,
 		/datum/preference/toggle/human/auto_backup_implant = TRUE,
 		/datum/preference/choiced/human/sensorpref = "Vitals",

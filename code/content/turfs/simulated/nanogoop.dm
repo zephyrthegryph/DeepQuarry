@@ -226,7 +226,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return TRUE
 	if(isliving(AM))
 		var/mob/living/targetmob = AM
-		if(motion_of(targetmob).unacidable || !targetmob.vore_prefs.digestable || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
+		if(motion_of(targetmob).unacidable || !pref_allowed(targetmob, src, PREF_DIGEST) || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
 			return FALSE
 		if(isrobot(targetmob))
 			if(!digest_robot)

@@ -338,13 +338,12 @@ CAPABILITIES(/obj/structure/gargoyle)
 	else if(isliving(source))
 		var/mob/living/L = source
 		if(can_throw_vore(gargoyle, L))
-			var/drop_prey_temp = FALSE
-			if(gargoyle.vore_prefs.can_be_drop_prey)
-				drop_prey_temp = TRUE
-				gargoyle.vore_prefs.can_be_drop_prey = FALSE//Making sure the original gargoyle body is not the one getting throwvored instead.
+			var/drop_prey_setting = pref_setting(gargoyle, PREF_SPONT_PREY)
+			if(drop_prey_setting != PREF_NO)
+				pref_set(gargoyle, PREF_SPONT_PREY, PREF_NO)//Making sure the original gargoyle body is not the one getting throwvored instead.
 			gargoyle.hitby(L, throwingdatum)
-			if(drop_prey_temp)
-				gargoyle.vore_prefs.can_be_drop_prey = TRUE
+			if(drop_prey_setting != PREF_NO)
+				pref_set(gargoyle, PREF_SPONT_PREY, drop_prey_setting)
 			return
 	return ..()
 

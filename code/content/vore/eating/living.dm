@@ -53,7 +53,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		if(ishuman(src))
 			var/mob/living/carbon/human/H = src
 			if(istype(H.species,/datum/species/monkey))
-				vore_prefs.allow_spontaneous_tf = TRUE
+				pref_set(src, PREF_TRANSFORM, PREF_YES)
 		if(!soulgem)
 			rel_set(src, nameof(soulgem), new /obj/soulgem(src))
 		return TRUE
@@ -89,7 +89,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			else if((src == G?.grab_target()) && (stance == I_GRAB) && (hud_of(attacker)?.zone_sel?.selecting == BP_TORSO) && (is_vore_predator(G?.grab_target())))
 				if(istype(victim) && !victim.client && !victim.ai_brain) //Check whether the victim is: A carbon mob, has no client, but has a ckey. This should indicate an SSD player.
 					log_and_message_admins("attempted to force feed themselves to [key_name_admin(G?.grab_target())] whilst they were AFK ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
-				if(!victim.vore_prefs.feeding)
+				if(!pref_allowed(victim, src, PREF_FEED))
 					to_chat(user, span_vnotice("[G?.grab_target()] isn't willing to be fed."))
 					log_and_message_admins("attempted to feed themselves to [key_name_admin(G?.grab_target())] against their prefs ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", src)
 					return FALSE
@@ -107,11 +107,11 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 				if(istype(victim_fed) && !victim_fed.client && !victim_fed.ai_brain)
 					log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] whilst [key_name_admin(src)] was AFK ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
 
-				if(!vore_prefs.feeding)
+				if(!pref_allowed(src, victim, PREF_FEED))
 					to_chat(user, span_vnotice("[src] isn't willing to be fed."))
 					log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] against predator's prefs ([src ? ADMIN_JMP(src) : "null"])", attacker)
 					return FALSE
-				if(!(victim.vore_prefs.devourable))
+				if(!pref_allowed(victim, src, PREF_DEVOUR, PREF_ROLE_PREY))
 					to_chat(user, span_vnotice("[G?.grab_target()] isn't able to be devoured."))
 					log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] against prey's prefs ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
 					return FALSE
@@ -314,7 +314,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /// Copies the mob's vore settings (the preferences, not the bellies or the soulcatcher) into the vore save P.
 /mob/proc/export_vore_settings(datum/vore_preferences/P)
-	record_export(vore_prefs, P)
+	record_copy(P.prefs, vore_prefs)
 	P.set_spont_belly_rear(vore_spont_name(src, "rear"))
 	P.set_spont_belly_left(vore_spont_name(src, "left"))
 	P.set_spont_belly_front(vore_spont_name(src, "front"))
@@ -369,7 +369,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	var/datum/vore_preferences/P = client.prefs_vr
 
-	record_import(vore_prefs, P)
+	record_copy(vore_prefs, P.prefs)
 	// The taste and smell are the character's own settings, not part of the vore save.
 	var/datum/preferences/character = client.prefs
 	if(character)
@@ -777,7 +777,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/obj/item/capture_crystal/crystal = loc
 	crystal.unleash()
 	rel_clear(crystal, nameof(crystal.bound_mob))
-	STATE_SET(src, capture, capture_crystal, FALSE)
+	STATE_SET(src, capture, capture_escaped, TRUE)
 	clear_fullscreen(ATOM_BELLY_FULLSCREEN)
 	log_and_message_admins("used the OOC escape button to get out of [crystal] owned by [crystal.owner]. [ADMIN_FLW(src)]", src)
 
@@ -1245,46 +1245,46 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	if(!user)
 		CRASH("display_voreprefs() was called without an associated user.")
 	var/dat = "<br>" + span_bold("[src]'s vore preferences") + "<br><br>"
-	dat += span_bold("Devourable:") + " [vore_prefs.devourable ? span_green("Enabled") : span_red("Disabled")]<br>"
-	if(vore_prefs.devourable)
-		dat += span_bold("Healbelly permission:") + " [vore_prefs.permit_healbelly ? span_green("Allowed") : span_red("Disallowed")]<br>"
-		dat += span_bold("Digestable:") + " [vore_prefs.digestable ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Absorption Permission:") + " [vore_prefs.absorbable ? span_green("Allowed") : span_red("Disallowed")]<br>"
+	dat += span_bold("Devourable:") + " [(pref_setting(src, PREF_DEVOUR) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	if((pref_setting(src, PREF_DEVOUR) == PREF_YES))
+		dat += span_bold("Healbelly permission:") + " [(pref_setting(src, PREF_HEAL) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+		dat += span_bold("Digestable:") + " [(pref_setting(src, PREF_DIGEST) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Absorption Permission:") + " [(pref_setting(src, PREF_ABSORB) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
 		dat += span_bold("Selective Mode Pref:") + " [src.vore_prefs.selective_preference]<br>"
-		dat += span_bold("Mob Vore:") + " [vore_prefs.allowmobvore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Affected by temperature:") + " [vore_prefs.allowtemp ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Mob Vore:") + " [(pref_setting(src, PREF_MOB_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Affected by temperature:") + " [(pref_setting(src, PREF_BELLY_TEMP) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
 		dat += span_bold("Autotransferable:") + " [STATE_PEEK(src, movable_misc, autotransferable) ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Can be stripped:") + " [vore_prefs.strip_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
+		dat += span_bold("Can be stripped:") + " [(pref_setting(src, PREF_STRIP) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
 		dat += span_bold("Size Change Strip Mode Pref:") + " [src.vore_prefs.size_strip_preference]<br>"
-		dat += span_bold("Worn items can be contaminated:") + " [vore_prefs.contaminate_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
-		dat += span_bold("Applying reagents:") + " [vore_prefs.apply_reagents ? span_green("Allowed") : span_red("Disallowed")]<br>"
+		dat += span_bold("Worn items can be contaminated:") + " [(pref_setting(src, PREF_AFFECT_WORN) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+		dat += span_bold("Applying reagents:") + " [(pref_setting(src, PREF_REAGENTS_APPLY) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
 		dat += span_bold("Leaves Remains:") + " [vore_prefs.digest_leave_remains ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Spontaneous vore prey:") + " [vore_prefs.can_be_drop_prey ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("AFK/Disconnected vore prey:") + " [vore_prefs.can_be_afk_prey ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Spontaneous vore pred:") + " [vore_prefs.can_be_drop_pred ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("AFK/Disconnected vore pred:") + " [vore_prefs.can_be_afk_pred ? span_green("Enabled") : span_red("Disabled")]<br>"
-	if(vore_prefs.can_be_drop_prey || vore_prefs.can_be_drop_pred)
-		dat += span_bold("Drop Vore:") + " [vore_prefs.drop_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Slip Vore:") + " [vore_prefs.slip_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Stumble Vore:") + " [vore_prefs.stumble_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Throw vore:") + " [vore_prefs.throw_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Food Vore:") + " [vore_prefs.food_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-		dat += span_bold("Phase Vore:") + " [vore_prefs.phase_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Can be stepped on/over:") + " [vore_prefs.step_mechanics_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
-	dat += span_bold("Can be picked up:") + " [vore_prefs.pickup_pref ? span_green("Allowed") : span_red("Disallowed")]<br>"
-	dat += span_bold("Can be resized:") + " [vore_prefs.resizable ? span_green("Allowed") : span_red("Disallowed")]<br>"
-	dat += span_bold("Spontaneous transformation:") + " [vore_prefs.allow_spontaneous_tf ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Mind transfer:") + " [vore_prefs.allow_mind_transfer ? span_green("Allowed") : span_red("Disallowed")]<br>"
-	dat += span_bold("Allow Mimicry:") + " [vore_prefs.allow_mimicry ? span_green("Yes") : span_red("No")]<br>"
-	dat += span_bold("Feedable:") + " [vore_prefs.feeding ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Receiving liquids:") + " [vore_prefs.receive_reagents ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Giving liquids:") + " [vore_prefs.give_reagents ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Consuming liquids:") + " [vore_prefs.consume_liquid_belly ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Late join spawn point belly:") + " [vore_prefs.latejoin_vore ? span_green("Enabled") : span_red("Disabled")]<br>"
-	if(vore_prefs.latejoin_vore)
+		dat += span_bold("Spontaneous vore prey:") + " [(pref_setting(src, PREF_SPONT_PREY) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("AFK/Disconnected vore prey:") + " [(pref_setting(src, PREF_AFK_PREY) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Spontaneous vore pred:") + " [(pref_setting(src, PREF_SPONT_PRED) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("AFK/Disconnected vore pred:") + " [(pref_setting(src, PREF_AFK_PRED) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	if((pref_setting(src, PREF_SPONT_PREY) == PREF_YES) || (pref_setting(src, PREF_SPONT_PRED) == PREF_YES))
+		dat += span_bold("Drop Vore:") + " [(pref_setting(src, PREF_DROP_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Slip Vore:") + " [(pref_setting(src, PREF_SLIP_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Stumble Vore:") + " [(pref_setting(src, PREF_STUMBLE_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Throw vore:") + " [(pref_setting(src, PREF_THROW_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Food Vore:") + " [(pref_setting(src, PREF_FOOD_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+		dat += span_bold("Phase Vore:") + " [(pref_setting(src, PREF_PHASE_VORE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Can be stepped on/over:") + " [(pref_setting(src, PREF_STEP) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+	dat += span_bold("Can be picked up:") + " [(pref_setting(src, PREF_PICKUP) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+	dat += span_bold("Can be resized:") + " [(pref_setting(src, PREF_RESIZE) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+	dat += span_bold("Spontaneous transformation:") + " [(pref_setting(src, PREF_TRANSFORM) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Mind transfer:") + " [(pref_setting(src, PREF_MIND_TRANSFER) == PREF_YES) ? span_green("Allowed") : span_red("Disallowed")]<br>"
+	dat += span_bold("Allow Mimicry:") + " [(pref_setting(src, PREF_MIMICRY) == PREF_YES) ? span_green("Yes") : span_red("No")]<br>"
+	dat += span_bold("Feedable:") + " [(pref_setting(src, PREF_FEED) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Receiving liquids:") + " [(pref_setting(src, PREF_REAGENTS_RECEIVE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Giving liquids:") + " [(pref_setting(src, PREF_REAGENTS_GIVE) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Consuming liquids:") + " [(pref_setting(src, PREF_CONSUME_LIQUID) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	dat += span_bold("Late join spawn point belly:") + " [(pref_setting(src, PREF_LATEJOIN_PRED) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	if((pref_setting(src, PREF_LATEJOIN_PRED) == PREF_YES))
 		dat += span_bold("Late join spawn auto accept:") + " [vore_prefs.no_latejoin_vore_warning ? span_green("Enabled") : span_red("Disabled")]<br>"
-	dat += span_bold("Can be late join prey:") + " [vore_prefs.latejoin_prey ? span_green("Enabled") : span_red("Disabled")]<br>"
-	if(vore_prefs.latejoin_prey)
+	dat += span_bold("Can be late join prey:") + " [(pref_setting(src, PREF_LATEJOIN_PREY) == PREF_YES) ? span_green("Enabled") : span_red("Disabled")]<br>"
+	if((pref_setting(src, PREF_LATEJOIN_PREY) == PREF_YES))
 		dat += span_bold("Late join prey auto accept:") + " [vore_prefs.no_latejoin_prey_warning ? span_green("Enabled") : span_red("Disabled")]<br>"
 	dat += span_bold("Global Vore Privacy is:") + " [vore_prefs.eating_privacy_global ? span_green("Subtle") : span_red("Loud")]<br>"
 	dat += span_bold("Current active belly:") + " [vore_selected_of(src) ? vore_selected_of(src).get_belly_name(TRUE) : "None"]<br>"
@@ -1555,7 +1555,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		return
 	if(!TG)
 		return FALSE
-	if(TG.vore_prefs.give_reagents == FALSE && user != TG) //User isnt forced to allow giving in prefs if they are the one doing it
+	if(user != TG && !pref_allowed(TG, user, PREF_REAGENTS_GIVE)) //User isnt forced to allow giving in prefs if they are the one doing it
 		to_chat(user, span_vwarning("This person's prefs dont allow that!"))
 		return FALSE
 
@@ -1641,7 +1641,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		if(RTB.count_liquid_for_sprite || TB.count_liquid_for_sprite)
 			PUBLISH(src, belly_change)
 
-	else if(TR.vore_prefs.receive_reagents == FALSE)
+	else if(!pref_allowed(TR, user, PREF_REAGENTS_RECEIVE))
 		to_chat(user, span_vwarning("This person's prefs dont allow that!"))
 		return FALSE
 
@@ -1696,7 +1696,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		if(RTB.count_liquid_for_sprite)
 			PUBLISH(src, belly_change)
 
-	else if(TR.vore_prefs.receive_reagents == FALSE)
+	else if(!pref_allowed(TR, user, PREF_REAGENTS_RECEIVE))
 		to_chat(user, span_vwarning("This person's prefs dont allow that!"))
 		return FALSE
 

@@ -552,8 +552,7 @@ CAPABILITIES(/datum/preferences)
 // (never referenced anywhere); equivalent functionality is on /datum/preference/text/living/ooc_notes_{maybes,favs} and /datum/preference/toggle/living/ooc_notes_style. Deleted.
 // job_other_low/med/high migrated to /datum/preference/numeric/human/job_other_* subtypes; declarations deleted.
 
-// show_in_directory, directory_*, sensorpref, capture_crystal,
-// auto_backup_implant, borg_petting migrated to /datum/preference subtypes
+// show_in_directory, directory_*, sensorpref, auto_backup_implant migrated to /datum/preference subtypes
 // (see code/content/client/preferences/types/character/directory.dm).
 
 /// The client this refers to (a relation view: null once that is deleted).

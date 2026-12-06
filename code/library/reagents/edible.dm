@@ -143,7 +143,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /// The one fed takes whole things: they permit it, and have a belly to take it.
 /datum/capability/lib/edible/proc/takes_whole_feeding(datum/act/op/A)
 	var/mob/living/target = A.target
-	return (!!target.vore_prefs.feeding && length(target.feedable_bellies()) > 0) ? null : /datum/msg/edible/no_whole_feeding
+	return target.accepts_whole_feeding(A.actor) ? null : /datum/msg/edible/no_whole_feeding
 
 /// The bellies the one fed has that take food.
 /datum/capability/lib/edible/proc/belly_choices(datum/act/op/A)

@@ -122,11 +122,12 @@
 /mob/living/simple_mob/slime/proc/update_allowed_vore_types(allowed, harmless)
 	if(harmless) // If we're harmless, we should always be able to be eaten.
 		allowed = TRUE
-	vore_prefs.can_be_drop_prey = allowed
-	vore_prefs.stumble_vore = allowed
-	vore_prefs.slip_vore = allowed
-	vore_prefs.drop_vore = allowed
-	vore_prefs.throw_vore = allowed
+	var/setting = allowed ? PREF_YES : PREF_NO
+	pref_set(src, PREF_SPONT_PREY, setting)
+	pref_set(src, PREF_STUMBLE_VORE, setting)
+	pref_set(src, PREF_SLIP_VORE, setting)
+	pref_set(src, PREF_DROP_VORE, setting)
+	pref_set(src, PREF_THROW_VORE, setting)
 
 
 

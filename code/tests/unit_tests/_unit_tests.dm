@@ -1547,6 +1547,7 @@
 #include "machinery_last_occupant_tests.dm"
 #include "machinery_last_aicore_tests.dm"
 #include "vore_consent_refusals.dm"
+#include "pref_rules_tests.dm"
 #include "requirement_protocol_tests.dm"
 #include "requirement_boundary_pin_tests.dm"
 #include "requirement_machine_selection_tests.dm"

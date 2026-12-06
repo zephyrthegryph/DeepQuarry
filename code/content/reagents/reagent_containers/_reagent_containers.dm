@@ -85,4 +85,4 @@ CAPABILITIES(/obj/item/reagent_containers)
 	return OP_OK
 
 /mob/living/refuses_belly_liquid(atom/holder)
-	return !vore_prefs.consume_liquid_belly && reagents_from_belly(holder)
+	return !pref_allowed(src, src, PREF_CONSUME_LIQUID) && reagents_from_belly(holder)
