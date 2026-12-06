@@ -51,5 +51,5 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/siffet)
 	if(!. && !isliving(L))
 		return TRUE
 	else
-		if(!. && L.mob_size > 10) //Attacks things it considers small enough to take on, otherwise only attacks if attacked.
+		if(!. && MOB_EFFECTIVE_CLASS(L) > MOB_SMALL) //Attacks things it considers small enough to take on, otherwise only attacks if attacked.
 			return TRUE

@@ -606,7 +606,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/volume = 0
 	if(ishuman(T))
 		var/mob/living/carbon/human/Prey = T
-		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.size_multiplier
+		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.get_effective_size(FALSE)
 	if(water)
 		water.add_charge(volume)
 	if(T.reagents)

@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Teshari now count as small and light in every size and weight check (pick-up, stepping on, grabs, throwing, seats, vents, plastic flaps, vore fit, digestion, falls, scales), the same as a human scaled down to their size"
+  - code_imp: "One effective size and one effective weight (get_effective_size, get_effective_weight) replace the separate scale, body class and weight readers"

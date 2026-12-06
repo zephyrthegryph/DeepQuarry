@@ -218,7 +218,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	incoming["livingPrey"] = livingprey
 	incoming["humanPrey"] = humanprey
 	incoming["objectPrey"] = objectprey
-	incoming["weight"] = STATE_GET(H, bodyweight, weight)
+	incoming["weight"] = H.get_effective_weight()
 
 	return incoming
 

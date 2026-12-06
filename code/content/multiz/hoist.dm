@@ -206,9 +206,9 @@ CAPABILITIES(/obj/structure/hoist)
 
 /// The hoisted thing's size: how heavy the lift is.
 /obj/structure/hoist/proc/hoistee_size()
-	if(ismob(hoistee()))
-		var/mob/M = hoistee()
-		return M.mob_size
+	if(isliving(hoistee()))
+		var/mob/living/M = hoistee()
+		return MOB_EFFECTIVE_CLASS(M)
 	if(isobj(hoistee()))
 		var/obj/O = hoistee()
 		return O.w_class

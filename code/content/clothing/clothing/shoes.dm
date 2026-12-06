@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 				add_attack_logs(pred, prey, "Grabbed inshoe (walk, weaken(5))")
 
 		if(I_HURT)
-			var/size_damage_multiplier = pred.size_multiplier - prey.size_multiplier
+			var/size_damage_multiplier = pred.size_over(prey)
 
 			if(size_damage_multiplier < 0) // In case of odd situations such as wearing a shoe containing someone bigger than you.
 				size_damage_multiplier = 0
