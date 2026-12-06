@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::field::{FieldKey, Geom};
 use vg_core::grid::Dir;
@@ -263,14 +263,14 @@ fn clear_turf(w: &mut vg_core::world::World, field: FieldKey<SolidHeat>, cell: u
 
 #[auxmacros::bind("/turf/proc/heat_set_turf")]
 fn heat_set_turf(
-    turf: ByondValue,
-    kind: ByondValue,
-    capacity: ByondValue,
-    conductivity: ByondValue,
-    emissivity: ByondValue,
-    temperature: ByondValue,
-    air: ByondValue,
-) -> Result<ByondValue> {
+    turf: HostValue,
+    kind: HostValue,
+    capacity: HostValue,
+    conductivity: HostValue,
+    emissivity: HostValue,
+    temperature: HostValue,
+    air: HostValue,
+) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let field = field()?;
     #[allow(clippy::cast_possible_truncation)]
@@ -330,13 +330,13 @@ pub(crate) fn with_bulk<T>(field: FieldKey<SolidHeat>, f: impl FnOnce() -> Resul
 }
 
 #[auxmacros::bind("/proc/heat_set_turfs_bulk")]
-fn heat_set_turfs_bulk(records: ByondValue) -> Result<ByondValue> {
+fn heat_set_turfs_bulk(records: HostValue) -> Result<HostValue> {
     let values = records.held_list()?;
     let field = field()?;
-    with_bulk(field, || set_turfs(field, &values)).map(|set| ByondValue::from(set as f32))
+    with_bulk(field, || set_turfs(field, &values)).map(|set| HostValue::from(set as f32))
 }
 
-fn set_turfs(field: FieldKey<SolidHeat>, values: &[ByondValue]) -> Result<u32> {
+fn set_turfs(field: FieldKey<SolidHeat>, values: &[HostValue]) -> Result<u32> {
     let mut set = 0u32;
     for r in values.chunks_exact(7) {
         let Ok(cell) = r[0].get_ref() else { continue };
@@ -359,18 +359,18 @@ fn set_turfs(field: FieldKey<SolidHeat>, values: &[ByondValue]) -> Result<u32> {
 }
 
 #[auxmacros::bind("/turf/proc/heat_clear_turf")]
-fn heat_clear_turf(turf: ByondValue) -> Result<ByondValue> {
+fn heat_clear_turf(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let field = field()?;
     with_world(|w| {
         clear_turf(w, field, cell);
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 #[auxmacros::bind("/turf/proc/heat_turf_temperature")]
-fn heat_turf_temperature(turf: ByondValue) -> Result<ByondValue> {
+fn heat_turf_temperature(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let field = field()?;
     let t = with_world(|w| {
@@ -390,13 +390,13 @@ fn heat_turf_temperature(turf: ByondValue) -> Result<ByondValue> {
         }))
     })?;
     Ok(t.filter(|t| t.is_finite())
-        .map_or_else(ByondValue::null, ByondValue::from))
+        .map_or_else(HostValue::null, HostValue::from))
 }
 
 /// Batched solid temperatures. Args: (list of turfs). One float per turf, in order: its solid's temperature in K, -1 for a turf with no node in the heat field
 /// or a value that is not finite. The unit-test guards read every watched floor with one call instead of one `heat_turf_temperature` each.
 #[auxmacros::bind("/proc/heat_turf_temperatures")]
-fn heat_turf_temperatures(turfs: ByondValue) -> Result<ByondValue> {
+fn heat_turf_temperatures(turfs: HostValue) -> Result<HostValue> {
     let cells = turfs
         .held_list()?
         .iter()
@@ -426,7 +426,7 @@ fn heat_turf_temperatures(turfs: ByondValue) -> Result<ByondValue> {
                 };
                 if t.is_finite() { t } else { -1.0 }
             })
-            .map(ByondValue::from)
+            .map(HostValue::from)
             .collect::<Vec<_>>())
     })?;
     Ok(crate::held::hand_list(&values)?)
@@ -462,7 +462,7 @@ fn solid_kelvin(
 /// (1-based index, temperature now) pairs for the turfs whose temperature differs from the given one by more than epsilon, in order. The same reading as
 /// `heat_turf_temperatures`, without building the unmoved turfs' values: the unit-test guard asks it twice a test.
 #[auxmacros::bind("/proc/heat_turf_moves")]
-fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> Result<ByondValue> {
+fn heat_turf_moves(turfs: HostValue, was: HostValue, epsilon: HostValue) -> Result<HostValue> {
     let cells = turfs
         .held_list()?
         .iter()
@@ -482,8 +482,8 @@ fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> R
             let before = was.get(i).copied().unwrap_or(f32::NAN);
             if before.is_nan() || (now - before).abs() > epsilon {
                 #[allow(clippy::cast_precision_loss)]
-                moves.push(ByondValue::from((i + 1) as f32));
-                moves.push(ByondValue::from(now));
+                moves.push(HostValue::from((i + 1) as f32));
+                moves.push(HostValue::from(now));
             }
         }
         Ok(moves)
@@ -492,7 +492,7 @@ fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> R
 }
 
 #[auxmacros::bind("/turf/proc/heat_add_turf")]
-fn heat_add_turf(turf: ByondValue, joules: ByondValue) -> Result<ByondValue> {
+fn heat_add_turf(turf: HostValue, joules: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let joules = num(&joules)?;
     let field = field()?;
@@ -515,7 +515,7 @@ fn heat_add_turf(turf: ByondValue, joules: ByondValue) -> Result<ByondValue> {
 }
 
 #[auxmacros::bind("/turf/proc/heat_set_turf_temperature")]
-fn heat_set_turf_temperature(turf: ByondValue, temperature: ByondValue) -> Result<ByondValue> {
+fn heat_set_turf_temperature(turf: HostValue, temperature: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let t = num(&temperature)?;
     let field = field()?;
@@ -544,7 +544,7 @@ fn heat_set_turf_temperature(turf: ByondValue, temperature: ByondValue) -> Resul
 }
 
 #[auxmacros::bind("/turf/proc/heat_turf_properties")]
-fn heat_turf_properties(turf: ByondValue) -> Result<ByondValue> {
+fn heat_turf_properties(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let field = field()?;
     let props = with_world(|w| {
@@ -558,7 +558,7 @@ fn heat_turf_properties(turf: ByondValue) -> Result<ByondValue> {
             .then_some((g.capacity, c.conductivity, c.emissivity)))
     })?;
     let Some((c, k, e)) = props else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     list([c, k, e])
 }
@@ -776,7 +776,7 @@ fn set_coupling(
     body_e: vg_core::entity::EntityId,
     slot: u8,
     target_kind: i32,
-    target_ref: &ByondValue,
+    target_ref: &HostValue,
     conductance: f32,
 ) -> Result<()> {
     let target_kind = coupling_kind_for(target_kind)?;
@@ -882,16 +882,16 @@ fn set_coupling(
 /// the entity handle, or null on failure.
 #[auxmacros::bind("/proc/heat_body_create")]
 fn heat_body_create(
-    capacity: ByondValue,
-    temperature: ByondValue,
-    target_kind: ByondValue,
-    target_ref: ByondValue,
-    conductance: ByondValue,
-    keep: ByondValue,
-) -> Result<ByondValue> {
+    capacity: HostValue,
+    temperature: HostValue,
+    target_kind: HostValue,
+    target_ref: HostValue,
+    conductance: HostValue,
+    keep: HostValue,
+) -> Result<HostValue> {
     let capacity = f64::from(num(&capacity)?);
     if !(capacity.is_finite() && capacity > 0.0) {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     let temperature = f64::from(num(&temperature)?.max(vg_heat::consts::TCMB));
     let body = HeatBody {
@@ -905,7 +905,7 @@ fn heat_body_create(
     let conductance = num(&conductance)?;
     let e = with_world(|w| w.bind_value(None, body).map_err(|e| eyre!("{e}")))?;
     set_coupling(e, 0, target_kind, &target_ref, conductance)?;
-    Ok(ByondValue::from(entity::entity_value(e)))
+    Ok(HostValue::from(entity::entity_value(e)))
 }
 
 // ---------------------------------------------------------- bulk binds
@@ -1025,13 +1025,13 @@ pub(crate) fn configure_bodies(
 /// writes. Reads before the configure see the placeholder: DM configures a
 /// pending body before reading it (`/atom/proc/resolve_heat_body()`).
 #[auxmacros::bind("/proc/heat_body_reserve")]
-fn heat_body_reserve(n: ByondValue) -> Result<ByondValue> {
+fn heat_body_reserve(n: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let n = num(&n)?.clamp(0.0, 65_536.0) as usize;
     let bodies = with_world(|w| reserve_bodies(w, n))?;
-    let handles: Vec<ByondValue> = bodies
+    let handles: Vec<HostValue> = bodies
         .into_iter()
-        .map(|e| ByondValue::from(entity::entity_value(e)))
+        .map(|e| HostValue::from(entity::entity_value(e)))
         .collect();
     Ok(crate::held::hand_list(&handles)?)
 }
@@ -1041,7 +1041,7 @@ fn heat_body_reserve(n: ByondValue) -> Result<ByondValue> {
 /// keep` (as `heat_body_create` takes them). Entries whose handle is not a
 /// reserved body are skipped. Returns how many were configured.
 #[auxmacros::bind("/proc/heat_body_configure_list")]
-fn heat_body_configure_list(args: ByondValue) -> Result<ByondValue> {
+fn heat_body_configure_list(args: HostValue) -> Result<HostValue> {
     let args = args.held_list()?;
     if args.len() % 7 != 0 {
         bail!("args must hold 7 values per body");
@@ -1074,10 +1074,10 @@ fn heat_body_configure_list(args: ByondValue) -> Result<ByondValue> {
         }
     }
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(configured as f32))
+    Ok(HostValue::from(configured as f32))
 }
 
-fn body(h: &ByondValue) -> Result<Option<vg_core::entity::EntityId>> {
+fn body(h: &HostValue) -> Result<Option<vg_core::entity::EntityId>> {
     let v = num(h)?;
     if v == 0.0 {
         return Ok(None);
@@ -1088,15 +1088,15 @@ fn body(h: &ByondValue) -> Result<Option<vg_core::entity::EntityId>> {
 }
 
 #[auxmacros::bind("/proc/heat_body_temperature")]
-fn heat_body_temperature(h: ByondValue) -> Result<ByondValue> {
+fn heat_body_temperature(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     let t = with_world(|w| {
         Ok(w.read::<HeatBody>(e)
             .map(|b| body_temperature_now(w, e, &b)))
     })?;
-    Ok(t.map_or_else(ByondValue::null, |t| ByondValue::from(t as f32)))
+    Ok(t.map_or_else(HostValue::null, |t| HostValue::from(t as f32)))
 }
 
 /// A body's temperature now. A relaxing body's stored energy is its analytic
@@ -1128,7 +1128,7 @@ fn body_temperature_now(
 }
 
 #[auxmacros::bind("/proc/heat_body_add")]
-fn heat_body_add(h: ByondValue, joules: ByondValue) -> Result<ByondValue> {
+fn heat_body_add(h: HostValue, joules: HostValue) -> Result<HostValue> {
     let joules = f64::from(num(&joules)?);
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1150,12 +1150,12 @@ fn heat_body_add(h: ByondValue, joules: ByondValue) -> Result<ByondValue> {
 
 #[auxmacros::bind("/proc/heat_body_couple")]
 fn heat_body_couple(
-    h: ByondValue,
-    slot: ByondValue,
-    target_kind: ByondValue,
-    target_ref: ByondValue,
-    conductance: ByondValue,
-) -> Result<ByondValue> {
+    h: HostValue,
+    slot: HostValue,
+    target_kind: HostValue,
+    target_ref: HostValue,
+    conductance: HostValue,
+) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
         return Ok(false.into());
     };
@@ -1171,7 +1171,7 @@ fn heat_body_couple(
 }
 
 #[auxmacros::bind("/proc/heat_body_power")]
-fn heat_body_power(h: ByondValue, watts: ByondValue) -> Result<ByondValue> {
+fn heat_body_power(h: HostValue, watts: HostValue) -> Result<HostValue> {
     let watts = f64::from(num(&watts)?);
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1193,7 +1193,7 @@ fn heat_body_power(h: ByondValue, watts: ByondValue) -> Result<ByondValue> {
 }
 
 #[auxmacros::bind("/proc/heat_body_capacity")]
-fn heat_body_capacity(h: ByondValue, capacity: ByondValue) -> Result<ByondValue> {
+fn heat_body_capacity(h: HostValue, capacity: HostValue) -> Result<HostValue> {
     let capacity = f64::from(num(&capacity)?);
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1221,9 +1221,9 @@ fn heat_body_capacity(h: ByondValue, capacity: ByondValue) -> Result<ByondValue>
 /// stored is `0` below the plateau and all of it above. Null if the body
 /// does not exist.
 #[auxmacros::bind("/proc/heat_body_state")]
-fn heat_body_state(h: ByondValue) -> Result<ByondValue> {
+fn heat_body_state(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     let row = with_world(|w| {
         Ok(w.read::<HeatBody>(e).map(|b| {
@@ -1239,16 +1239,16 @@ fn heat_body_state(h: ByondValue) -> Result<ByondValue> {
     match row {
         #[allow(clippy::cast_possible_truncation)]
         Some((t, latent, energy)) => crate::world::list([t as f32, latent as f32, energy as f32]),
-        None => Ok(ByondValue::null()),
+        None => Ok(HostValue::null()),
     }
 }
 
 #[auxmacros::bind("/proc/heat_body_phase")]
 fn heat_body_phase(
-    h: ByondValue,
-    temperature: ByondValue,
-    latent: ByondValue,
-) -> Result<ByondValue> {
+    h: HostValue,
+    temperature: HostValue,
+    latent: HostValue,
+) -> Result<HostValue> {
     let (t, l) = (f64::from(num(&temperature)?), f64::from(num(&latent)?));
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1274,7 +1274,7 @@ fn heat_body_phase(
 }
 
 #[auxmacros::bind("/proc/heat_body_set_temperature")]
-fn heat_body_set_temperature(h: ByondValue, temperature: ByondValue) -> Result<ByondValue> {
+fn heat_body_set_temperature(h: HostValue, temperature: HostValue) -> Result<HostValue> {
     let t = f64::from(num(&temperature)?.max(vg_heat::consts::TCMB));
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1301,7 +1301,7 @@ fn heat_body_set_temperature(h: ByondValue, temperature: ByondValue) -> Result<B
 }
 
 #[auxmacros::bind("/proc/heat_body_keep")]
-fn heat_body_keep(h: ByondValue, keep: ByondValue) -> Result<ByondValue> {
+fn heat_body_keep(h: HostValue, keep: HostValue) -> Result<HostValue> {
     let keep = keep.is_true();
     let Some(e) = body(&h)? else {
         return Ok(false.into());
@@ -1327,13 +1327,13 @@ fn heat_body_keep(h: ByondValue, keep: ByondValue) -> Result<ByondValue> {
 /// despawns it at once. What it holds over its environment is discarded, never
 /// deposited (deletion is not a physical event); the returned line says how much.
 #[auxmacros::bind("/proc/heat_body_drop")]
-fn heat_body_drop(h: ByondValue) -> Result<ByondValue> {
+fn heat_body_drop(h: HostValue) -> Result<HostValue> {
     RELEASE_NOTES.with_borrow_mut(Vec::clear);
     release_one(&h)?;
     take_release_notes()
 }
 
-fn release_one(h: &ByondValue) -> Result<()> {
+fn release_one(h: &HostValue) -> Result<()> {
     if let Some(e) = body(h)? {
         RESERVED.with_borrow_mut(|r| r.remove(&e));
         let body_i = e.index();
@@ -1352,7 +1352,7 @@ fn release_one(h: &ByondValue) -> Result<()> {
 /// §4.4 step 4): [`heat_body_drop`] for every handle in `bodies`.
 /// Zero/null and already-released entries are skipped. Returns a log line for each dropped body that held heat over its surroundings, else null.
 #[auxmacros::bind("/proc/heat_body_drop_list")]
-fn heat_body_drop_list(bodies: ByondValue) -> Result<ByondValue> {
+fn heat_body_drop_list(bodies: HostValue) -> Result<HostValue> {
     RELEASE_NOTES.with_borrow_mut(Vec::clear);
     for h in bodies.held_list()? {
         release_one(&h)?;
@@ -1419,12 +1419,12 @@ fn drop_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> Res
 }
 
 #[auxmacros::bind("/proc/heat_body_flow")]
-fn heat_body_flow(h: ByondValue) -> Result<ByondValue> {
+fn heat_body_flow(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
         return Ok(0.0f32.into());
     };
     let flow = with_world(|w| Ok(w.read::<HeatBody>(e).map(|b| b.flow)))?;
-    Ok(ByondValue::from(flow.unwrap_or(0.0) as f32))
+    Ok(HostValue::from(flow.unwrap_or(0.0) as f32))
 }
 
 /// Auto-release: a coupling law that just settled a releasable body within
@@ -1570,7 +1570,7 @@ pub(crate) fn take_crossings(
 /// default emissivity, seconds per heat frame, normal body temperature,
 /// human heat capacity, ignition temperature, vacuum heat capacity)`.
 #[auxmacros::bind("/proc/heat_constants")]
-fn heat_constants() -> Result<ByondValue> {
+fn heat_constants() -> Result<HostValue> {
     let hc = vg_heat::consts::TCMB;
     list([
         hc,
@@ -1590,7 +1590,7 @@ fn heat_constants() -> Result<ByondValue> {
 /// Drops heat's coupling side table (`verdigris_cleanup`, a fresh round):
 /// the world itself is rebuilt generically (`crate::entity::reset_all`).
 #[auxmacros::bind("/proc/heat_reset")]
-fn heat_reset() -> Result<ByondValue> {
+fn heat_reset() -> Result<HostValue> {
     COUPLINGS.with(|c| c.borrow_mut().clear());
     COUPLING_BODY.with(|c| c.borrow_mut().clear());
     CELL_COUPLINGS.with(|c| c.borrow_mut().clear());
@@ -1598,7 +1598,7 @@ fn heat_reset() -> Result<ByondValue> {
     COUPLING_LINKS.with(|c| c.borrow_mut().clear());
     RESERVED.with_borrow_mut(HashMap::clear);
     crate::heat_net::reset();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 thread_local! {
@@ -1614,10 +1614,10 @@ fn note_release(text: &str, excess: f64) {
 }
 
 /// Drains the notes into one string for DM to log, or null when nothing was dropped.
-fn take_release_notes() -> Result<ByondValue> {
+fn take_release_notes() -> Result<HostValue> {
     let notes = RELEASE_NOTES.with_borrow_mut(std::mem::take);
     if notes.is_empty() {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     Ok(crate::held::Held::new_str(notes.join("; "))?.leak())
 }

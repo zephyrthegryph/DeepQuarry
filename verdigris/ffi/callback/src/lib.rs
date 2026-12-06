@@ -1,4 +1,4 @@
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use coarsetime::{Duration, Instant};
 use eyre::Result;
 
@@ -60,7 +60,7 @@ pub fn report_error(e: eyre::Report) {
             tracing::error!(
                 original_error = %message,
                 convert_error = %convert_err,
-                "failed to convert callback error into a ByondValue for reporting"
+                "failed to convert callback error into a HostValue for reporting"
             );
         }
     }
@@ -103,14 +103,14 @@ pub fn process_callbacks_for_millis(millis: u64) -> bool {
 /// Time limit is in milliseconds.
 /// This has to be manually hooked in the code, e.g.
 /// ```ignore
-/// // Illustrative only: `bind` and `ByondValue` come from the FFI crate's
+/// // Illustrative only: `bind` and `HostValue` come from the FFI crate's
 /// // macro/byondapi context, which isn't available to a standalone doctest.
 /// #[bind("/proc/process_atmos_callbacks")]
-/// fn atmos_callback_handle(remaining: ByondValue) {
+/// fn atmos_callback_handle(remaining: HostValue) {
 ///     auxcallback::callback_processing_hook(remaining)
 /// }
 /// ```
-pub fn callback_processing_hook(time_remaining: ByondValue) -> Result<ByondValue> {
+pub fn callback_processing_hook(time_remaining: HostValue) -> Result<HostValue> {
     if time_remaining.is_num() {
         // `is_num()` just checked this, but the byondapi call can still fail (e.g. a
         // race with BYOND state), so handle it instead of unwrapping: a callback tick
@@ -122,6 +122,6 @@ pub fn callback_processing_hook(time_remaining: ByondValue) -> Result<ByondValue
         Ok(process_callbacks_for_millis(limit).into())
     } else {
         process_callbacks();
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     }
 }

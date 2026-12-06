@@ -5,7 +5,7 @@
 //! ([`RadiationLayer`]), not a process static; every call is synchronous.
 //! Coordinates are DM's one-based turf coordinates.
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::GridDims;
 use vg_core::propagate::{RadiationField, emp};
@@ -20,7 +20,7 @@ pub struct RadiationLayer(pub Option<RadiationField>);
 use crate::arg::{num, whole};
 
 /// One-based DM coordinate to zero-based.
-fn coord(value: &ByondValue) -> Result<u32> {
+fn coord(value: &HostValue) -> Result<u32> {
     let n = num(value)?;
     if !n.is_finite() || n < 1.0 {
         bail!("invalid turf coordinate {n}");
@@ -28,7 +28,7 @@ fn coord(value: &ByondValue) -> Result<u32> {
     Ok(n as u32 - 1)
 }
 
-fn numbers(list: &ByondValue) -> Result<Vec<f32>> {
+fn numbers(list: &HostValue) -> Result<Vec<f32>> {
     list.held_list()?.iter().map(num).collect()
 }
 
@@ -37,10 +37,10 @@ fn numbers(list: &ByondValue) -> Result<Vec<f32>> {
 /// `max_y` (z-levels are added as written) and reset if the plane changes.
 #[auxmacros::bind("/proc/radiation_set_cells")]
 fn radiation_set_cells(
-    max_x: ByondValue,
-    max_y: ByondValue,
-    cells: ByondValue,
-) -> Result<ByondValue> {
+    max_x: HostValue,
+    max_y: HostValue,
+    cells: HostValue,
+) -> Result<HostValue> {
     let Some(dims) = GridDims::planar(whole(&max_x, "max_x")?, whole(&max_y, "max_y")?) else {
         bail!("invalid radiation grid plane");
     };
@@ -62,7 +62,7 @@ fn radiation_set_cells(
         }
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// One radiation pulse from (`x`, `y`, `z`): returns the path transmission
@@ -71,13 +71,13 @@ fn radiation_set_cells(
 /// the transmission drops below `threshold`.
 #[auxmacros::bind("/proc/radiation_pulse")]
 fn radiation_pulse(
-    x: ByondValue,
-    y: ByondValue,
-    z: ByondValue,
-    range: ByondValue,
-    threshold: ByondValue,
-    targets: ByondValue,
-) -> Result<ByondValue> {
+    x: HostValue,
+    y: HostValue,
+    z: HostValue,
+    range: HostValue,
+    threshold: HostValue,
+    targets: HostValue,
+) -> Result<HostValue> {
     let source = (coord(&x)?, coord(&y)?, coord(&z)?);
     let range = num(&range)?.max(0.0) as u32;
     let threshold = num(&threshold)?;
@@ -96,7 +96,7 @@ fn radiation_pulse(
             None => Err(eyre!("radiation field used before radiation_set_cells")),
         }
     })?;
-    let values: Vec<ByondValue> = result.into_iter().map(ByondValue::from).collect();
+    let values: Vec<HostValue> = result.into_iter().map(HostValue::from).collect();
     Ok(crate::held::hand_list(&values)?)
 }
 
@@ -107,14 +107,14 @@ fn radiation_pulse(
 #[auxmacros::bind("/proc/emp_falloff")]
 #[allow(clippy::too_many_arguments)]
 fn emp_falloff(
-    x: ByondValue,
-    y: ByondValue,
-    z: ByondValue,
-    max_x: ByondValue,
-    max_y: ByondValue,
-    max_z: ByondValue,
-    ranges: ByondValue,
-) -> Result<ByondValue> {
+    x: HostValue,
+    y: HostValue,
+    z: HostValue,
+    max_x: HostValue,
+    max_y: HostValue,
+    max_z: HostValue,
+    ranges: HostValue,
+) -> Result<HostValue> {
     let Some(dims) = GridDims::new(
         whole(&max_x, "max_x")?,
         whole(&max_y, "max_y")?,
@@ -133,8 +133,8 @@ fn emp_falloff(
     };
     let mut values = Vec::with_capacity(4 + f.severity.len());
     for v in [f.min.0 + 1, f.min.1 + 1, f.max.0 + 1, f.max.1 + 1] {
-        values.push(ByondValue::from(v as f32));
+        values.push(HostValue::from(v as f32));
     }
-    values.extend(f.severity.into_iter().map(ByondValue::from));
+    values.extend(f.severity.into_iter().map(HostValue::from));
     Ok(crate::held::hand_list(&values)?)
 }

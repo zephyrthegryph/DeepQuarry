@@ -1315,15 +1315,23 @@ so the footprint part was unreadable; reasons are now spelled (`compile_stats::s
       variant, hot own-namespace daemon, 4 workers: body edit adding a local 12.8 s (full) -> 3.8-7.6 s (patch); revert 10.9 s -> 5.0 s.
       `dmb-equiv --all --ignore-debug --ignore-order` of the patched output against a cold one-shot compile of the same tree:
       EQUIVALENT. Cargo test `changed_locals_splice_a_new_frame_and_match_fresh`. Patcher code deleted: none yet (a shape added).
-- [ ] S2 (design notes, nothing coded) `var/static` locals of new or edited procs. The decline is
-      `appended unit link: UnknownReference(ProcedureStatic(...))`: `freeze_appended` yields no `Key::ProcedureStatic` entry because statics are a
-      whole-program plan (`class_inventory.rs` pushes `Entry{key, content = identity.canonical_bytes() + wire_flags}` per `plan.procedure_statics`;
-      `class_projection/members.rs` `VariableRecord::ProcedureStatic` allocates the Variables record, requires `tables.index(key) == variable`, and adds
-      `(variable, flags & !4)` to the variable footer list unless the static is named `vars`). To append one: take the new statics of the edited tree
-      (`tree` procedure statics for the unit's procedure), add their entries to the `extended()` call before any added field (Variable table indexes
-      must equal `model.variables.len()` positions in the same order), push `Variable{kind,value,name}` for each (value = the compile-time scalar of the
-      initializer: numbers, strings, null; anything else declines), and extend `model.variable_footer`. A body edit that adds a static to an existing unit needs the same
-      inside `splice`. Reuse `scalar()` from members.rs by lifting it out of the 600-line function.
+- [x] S2 (landed) `var/static` locals. `retained_output_statics.rs`: for every lowered unit the plan reads the static declarations of its
+      procedure from the startup capture, classifies each initializer exactly as the whole program does (`classify_with_token_mode`, the
+      `StartupEvaluator` + `EngineCapturedEvaluator` chain) and admits plain null/number/text constants with no runtime phase or source
+      features. A static the tables do not bind gets a link entry (key + canonical identity + wire flags), a Variables record and a
+      footer pair, all appended first in the model edit (the tables number records from the model's count); a bound one is rewritten in
+      place when its value differs; a bound static of a lowered procedure the capture no longer declares declines ("removed", S4).
+      Both `splice` (edited bodies) and `splice_appended` (new procs) take it; the old "changed body declares a static or global var"
+      decline and its use of `BodyShape::guarded` are gone. The answer world hashes the static inventory, so any static edit moved it and
+      declined; `AnswerFacts::core` now names the world without the inventory (`QueryDb::set_answer_core`, set from the underlying
+      resolver), the context hashes the core, and the version still hashes both, so such an edit is proved answer by answer
+      (`prove_against_base`) instead of declined. Cargo test `procedure_statics_splice_and_match_fresh` (add, value edit, number to text,
+      edit beside a static, removal declines, new proc with two statics; every revision equals a fresh compile) and 103 related tests pass.
+      Measured on the test variant (hot own-namespace daemon, 4 workers, loaded desktop): new proc with a static 14.2 s whole ->
+      31 s wall of which the patch is 4.0 s (publication of the 115 MB + 220 MB outputs dominates on a loaded disk); body edit adding a
+      static plus a value edit: whole (about 15 s) -> 18 s wall, patch 2.1 s (admit 1.0 s). The patch and cold figures are
+      `dmb-equiv --all --ignore-debug --ignore-order` of the patched output against a cold `--no-daemon --no-cache` compile of the same
+      tree (cold one-shot 163 s): EQUIVALENT (ordering only: 3 `global_footer`, 3 `var_name_strings`, the footer pairs and name strings appended last). Also removed `BodyShape::guarded`/`declares_static` (dead now) and split `default_edit_records` out of `retained_output.rs` (1497 -> 1411 lines).
 - [ ] S3 Declaration edits outside bodies that change no existing numbering: new type (class record append), non-numeric var default
       (Variables record rewrite, string append), proc header change (ABI of the unit and its callers' answers): per-answer dirty set instead of
       "text outside bodies changed".

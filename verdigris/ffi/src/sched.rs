@@ -15,7 +15,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::channel::{ChannelId, ChannelInfo, Quantity};
 use vg_core::entity::EntityId;
@@ -72,7 +72,7 @@ pub struct Probe {
 
 // --- Argument helpers ------------------------------------------------------------
 
-fn subscriber(v: &ByondValue) -> Result<Subscriber> {
+fn subscriber(v: &HostValue) -> Result<Subscriber> {
     let s = whole(v, "subscriber")?;
     if s == 0 || s > MAX_SUBSCRIBER {
         bail!("bad subscriber {s}");
@@ -80,12 +80,12 @@ fn subscriber(v: &ByondValue) -> Result<Subscriber> {
     Ok(s)
 }
 
-fn lane(v: &ByondValue) -> Result<Lane> {
+fn lane(v: &HostValue) -> Result<Lane> {
     let id = whole(v, "lane")?;
     Lane::from_id(u8::try_from(id)?).ok_or_else(|| eyre!("bad lane {id}"))
 }
 
-fn cmp(v: &ByondValue) -> Result<Cmp> {
+fn cmp(v: &HostValue) -> Result<Cmp> {
     match whole(v, "cmp")? {
         0 => Ok(Cmp::Above),
         1 => Ok(Cmp::Below),
@@ -99,19 +99,19 @@ fn cmp(v: &ByondValue) -> Result<Cmp> {
 
 /// A watched cell: a number (a `vg_entity`, a gas arena id), or a turf datum
 /// (the solid field's cell is its ref).
-fn cell_arg(v: &ByondValue) -> Result<u32> {
+fn cell_arg(v: &HostValue) -> Result<u32> {
     match v.get_number() {
         Ok(_) => whole(v, "cell"),
         Err(_) => Ok(v.get_ref()?),
     }
 }
 
-fn token(e: EntityId) -> ByondValue {
-    ByondValue::from(entity_value(e))
+fn token(e: EntityId) -> HostValue {
+    HostValue::from(entity_value(e))
 }
 
-fn yes(b: bool) -> ByondValue {
-    ByondValue::from(if b { 1.0f32 } else { 0.0 })
+fn yes(b: bool) -> HostValue {
+    HostValue::from(if b { 1.0f32 } else { 0.0 })
 }
 
 pub(crate) fn channels(code: u32) -> Result<Vec<ChannelInfo>> {
@@ -119,7 +119,7 @@ pub(crate) fn channels(code: u32) -> Result<Vec<ChannelInfo>> {
         .ok_or_else(|| eyre!("code {code} has no watch port"))
 }
 
-fn channel(chans: &[ChannelInfo], v: &ByondValue) -> Result<ChannelId> {
+fn channel(chans: &[ChannelInfo], v: &HostValue) -> Result<ChannelId> {
     let ch = whole(v, "channel")?;
     if ch as usize >= chans.len() {
         bail!("bad channel {ch}");
@@ -127,17 +127,17 @@ fn channel(chans: &[ChannelInfo], v: &ByondValue) -> Result<ChannelId> {
     Ok(ChannelId(u8::try_from(ch)?))
 }
 
-fn hysteresis(v: &ByondValue) -> Result<Option<f32>> {
+fn hysteresis(v: &HostValue) -> Result<Option<f32>> {
     let h = num(v)?;
     Ok((h >= 0.0).then_some(h))
 }
 
 fn level(
     code: u32,
-    ch: &ByondValue,
-    cmp_v: &ByondValue,
-    value: &ByondValue,
-    h: &ByondValue,
+    ch: &HostValue,
+    cmp_v: &HostValue,
+    value: &HostValue,
+    h: &HostValue,
     both: bool,
 ) -> Result<Level> {
     let chans = channels(code)?;
@@ -165,11 +165,11 @@ fn unwatch(what: Subscription) {
 /// Registers `cond` on `code`'s watch port (outside the world borrow: a
 /// port may reach the world itself) and records it as a subscription.
 fn watch(
-    code: &ByondValue,
-    sub: &ByondValue,
-    lane_v: &ByondValue,
+    code: &HostValue,
+    sub: &HostValue,
+    lane_v: &HostValue,
     cond: &Cond,
-) -> Result<ByondValue> {
+) -> Result<HostValue> {
     let code = whole(code, "code")?;
     let sub = subscriber(sub)?;
     let lane = lane(lane_v)?;
@@ -181,7 +181,7 @@ fn watch(
     })?))
 }
 
-fn subscription(v: &ByondValue) -> Option<EntityId> {
+fn subscription(v: &HostValue) -> Option<EntityId> {
     decode(num(v).ok()?).ok()
 }
 
@@ -277,7 +277,7 @@ pub(crate) struct Record {
 
 /// `qdel(watch)`: drops one subscription. Returns 1 if the token was live.
 #[auxmacros::bind("/proc/world_cancel")]
-fn world_cancel(token_v: ByondValue) -> Result<ByondValue> {
+fn world_cancel(token_v: HostValue) -> Result<HostValue> {
     let Some(e) = subscription(&token_v) else {
         return Ok(yes(false));
     };
@@ -291,27 +291,27 @@ fn world_cancel(token_v: ByondValue) -> Result<ByondValue> {
 /// `watch Destroy()`: drops every subscription and pending wake of `subscriber`.
 /// Returns how many subscriptions it had.
 #[auxmacros::bind("/proc/world_clear")]
-fn world_clear(sub: ByondValue) -> Result<ByondValue> {
+fn world_clear(sub: HostValue) -> Result<HostValue> {
     let sub = subscriber(&sub)?;
     let (n, watches) = with_world(|w| Ok((w.subscriptions(Some(sub)), w.clear_subscriber(sub))))?;
     watches.into_iter().for_each(unwatch);
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(n as f32))
+    Ok(HostValue::from(n as f32))
 }
 
 /// Live subscriptions of `subscriber` (tests and the audit).
 #[auxmacros::bind("/proc/world_subscriptions")]
-fn world_subscriptions(sub: ByondValue) -> Result<ByondValue> {
+fn world_subscriptions(sub: HostValue) -> Result<HostValue> {
     let sub = subscriber(&sub)?;
     #[allow(clippy::cast_precision_loss)]
-    with_world(|w| Ok(ByondValue::from(w.subscriptions(Some(sub)) as f32)))
+    with_world(|w| Ok(HostValue::from(w.subscriptions(Some(sub)) as f32)))
 }
 
 /// Scheduler counters as a flat list: timers pending (rate crossings), rate
 /// crossings fired, rate models, live subscriptions, wakes received, merged,
 /// delivered, deferred, 0, backlog urgent/normal/background, 0.
 #[auxmacros::bind("/proc/world_sched_stats")]
-fn world_sched_stats() -> Result<ByondValue> {
+fn world_sched_stats() -> Result<HostValue> {
     let v = with_world(|w| {
         let r = w.sched_metrics();
         let (received, merged, delivered, deferred, b) = w.sched_lanes();
@@ -341,12 +341,12 @@ fn world_sched_stats() -> Result<ByondValue> {
 /// hysteresis. Returns the token.
 #[auxmacros::bind("/proc/world_watch_changed")]
 fn world_watch_changed(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    cell: ByondValue,
-    mask: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    sub: HostValue,
+    lane: HostValue,
+    cell: HostValue,
+    mask: HostValue,
+) -> Result<HostValue> {
     let cond = Cond::Changed {
         cell: cell_arg(&cell)?,
         mask: whole(&mask, "mask")?,
@@ -358,16 +358,16 @@ fn world_watch_changed(
 /// `hysteresis` < 0 takes the channel's; `both_edges` also wakes on leaving.
 #[auxmacros::bind("/proc/world_watch_threshold")]
 fn world_watch_threshold(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    cell: ByondValue,
-    ch: ByondValue,
-    cmp: ByondValue,
-    value: ByondValue,
-    hysteresis: ByondValue,
-    both_edges: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    sub: HostValue,
+    lane: HostValue,
+    cell: HostValue,
+    ch: HostValue,
+    cmp: HostValue,
+    value: HostValue,
+    hysteresis: HostValue,
+    both_edges: HostValue,
+) -> Result<HostValue> {
     let c = whole(&code, "code")?;
     let cond = Cond::Threshold {
         cell: cell_arg(&cell)?,
@@ -380,14 +380,14 @@ fn world_watch_threshold(
 /// different band of the increasing `levels` list (and once at registration).
 #[auxmacros::bind("/proc/world_watch_band")]
 fn world_watch_band(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    cell: ByondValue,
-    ch: ByondValue,
-    levels: ByondValue,
-    hysteresis: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    sub: HostValue,
+    lane: HostValue,
+    cell: HostValue,
+    ch: HostValue,
+    levels: HostValue,
+    hysteresis: HostValue,
+) -> Result<HostValue> {
     let chans = channels(whole(&code, "code")?)?;
     let ch_id = channel(&chans, &ch)?;
     let levels = levels
@@ -410,17 +410,17 @@ fn world_watch_band(
 /// `ch` crosses `value` like a threshold.
 #[auxmacros::bind("/proc/world_watch_difference")]
 fn world_watch_difference(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    a: ByondValue,
-    b: ByondValue,
-    ch: ByondValue,
-    cmp: ByondValue,
-    value: ByondValue,
-    hysteresis: ByondValue,
-    abs: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    sub: HostValue,
+    lane: HostValue,
+    a: HostValue,
+    b: HostValue,
+    ch: HostValue,
+    cmp: HostValue,
+    value: HostValue,
+    hysteresis: HostValue,
+    abs: HostValue,
+) -> Result<HostValue> {
     let c = whole(&code, "code")?;
     let cond = Cond::Difference {
         a: cell_arg(&a)?,
@@ -436,12 +436,12 @@ fn world_watch_difference(
 /// outbox as a CROSSED record whose band is the entry's payload.
 #[auxmacros::bind("/proc/world_watch_set")]
 fn world_watch_set(
-    code: ByondValue,
-    sub: ByondValue,
-    lane: ByondValue,
-    cell: ByondValue,
-    ch: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    sub: HostValue,
+    lane: HostValue,
+    cell: HostValue,
+    ch: HostValue,
+) -> Result<HostValue> {
     let c = whole(&code, "code")?;
     let chans = channels(c)?;
     let ch_id = channel(&chans, &ch)?;
@@ -453,7 +453,7 @@ fn world_watch_set(
 }
 
 /// The watch (registry code, port and id) behind a set watch's token.
-fn watch_of(token_v: &ByondValue) -> Result<(u32, u8, vg_core::outbox::WatchId)> {
+fn watch_of(token_v: &HostValue) -> Result<(u32, u8, vg_core::outbox::WatchId)> {
     let e = subscription(token_v).ok_or_else(|| eyre!("bad watch token"))?;
     with_world(|w| Ok(w.sched_watch_of(e)))?.ok_or_else(|| eyre!("stale watch token"))
 }
@@ -464,14 +464,14 @@ fn watch_of(token_v: &ByondValue) -> Result<(u32, u8, vg_core::outbox::WatchId)>
 /// are dropped on the main thread).
 #[auxmacros::bind("/proc/world_watch_set_add")]
 fn world_watch_set_add(
-    token_v: ByondValue,
-    ch: ByondValue,
-    payload: ByondValue,
-    generation: ByondValue,
-    cmp_v: ByondValue,
-    limit: ByondValue,
-    both_edges: ByondValue,
-) -> Result<ByondValue> {
+    token_v: HostValue,
+    ch: HostValue,
+    payload: HostValue,
+    generation: HostValue,
+    cmp_v: HostValue,
+    limit: HostValue,
+    both_edges: HostValue,
+) -> Result<HostValue> {
     let (code, port, id) = watch_of(&token_v)?;
     let chans = channels(code)?;
     let unit = chans[channel(&chans, &ch)?.index()].unit;
@@ -491,35 +491,35 @@ fn world_watch_set_add(
     registry::with_domain(world_kind_domain(code), |d| d.add_entry(port, id, entry))
         .ok_or_else(|| eyre!("code {code} has no watch port"))?
         .map_err(|e| eyre!("{e}"))?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Removes a set watch's entry by payload.
 #[auxmacros::bind("/proc/world_watch_set_remove")]
-fn world_watch_set_remove(token_v: ByondValue, payload: ByondValue) -> Result<ByondValue> {
+fn world_watch_set_remove(token_v: HostValue, payload: HostValue) -> Result<HostValue> {
     let (code, port, id) = watch_of(&token_v)?;
     let payload = whole(&payload, "payload")?;
     registry::with_domain(world_kind_domain(code), |d| {
         d.remove_entry(port, id, payload)
     });
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// The index of channel `name` on watch port `code` (`null` if it has none).
 #[auxmacros::bind("/proc/world_channel")]
-fn world_channel(code: ByondValue, name: ByondValue) -> Result<ByondValue> {
+fn world_channel(code: HostValue, name: HostValue) -> Result<HostValue> {
     let chans = channels(whole(&code, "code")?)?;
     let name = name.get_string()?;
     #[allow(clippy::cast_precision_loss)]
     Ok(chans
         .iter()
         .position(|c| c.name.eq_ignore_ascii_case(&name))
-        .map_or_else(ByondValue::null, |i| ByondValue::from(i as f32)))
+        .map_or_else(HostValue::null, |i| HostValue::from(i as f32)))
 }
 
 // --- Rate models -------------------------------------------------------------------
 
-fn add_model(model: impl FnOnce(f64) -> RateModel) -> Result<ByondValue> {
+fn add_model(model: impl FnOnce(f64) -> RateModel) -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
     let e = with_world(|w| {
         let now = w.sched_now() as f64;
@@ -528,7 +528,7 @@ fn add_model(model: impl FnOnce(f64) -> RateModel) -> Result<ByondValue> {
     Ok(token(e))
 }
 
-fn bound(v: &ByondValue, default: f64) -> f64 {
+fn bound(v: &HostValue, default: f64) -> f64 {
     v.get_number().map_or(default, f64::from)
 }
 
@@ -536,11 +536,11 @@ fn bound(v: &ByondValue, default: f64) -> f64 {
 /// clamped to [`min`, `max`] (null for unbounded). Returns the model id.
 #[auxmacros::bind("/proc/world_rate_linear")]
 fn world_rate_linear(
-    v0: ByondValue,
-    rate: ByondValue,
-    min: ByondValue,
-    max: ByondValue,
-) -> Result<ByondValue> {
+    v0: HostValue,
+    rate: HostValue,
+    min: HostValue,
+    max: HostValue,
+) -> Result<HostValue> {
     let (v0, rate) = (f64::from(num(&v0)?), f64::from(num(&rate)?));
     let (min, max) = (bound(&min, f64::NEG_INFINITY), bound(&max, f64::INFINITY));
     add_model(|t0| RateModel::Linear {
@@ -555,7 +555,7 @@ fn world_rate_linear(
 /// A model relaxing from `v0` toward `target` at `k` per tick
 /// (`target + (v0 - target) e^(-k t)`). Returns the model id.
 #[auxmacros::bind("/proc/world_rate_relax")]
-fn world_rate_relax(v0: ByondValue, target: ByondValue, k: ByondValue) -> Result<ByondValue> {
+fn world_rate_relax(v0: HostValue, target: HostValue, k: HostValue) -> Result<HostValue> {
     let k = f64::from(num(&k)?);
     // `!(k > 0.0)` also rejects NaN.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -568,7 +568,7 @@ fn world_rate_relax(v0: ByondValue, target: ByondValue, k: ByondValue) -> Result
 
 /// A store with named inflow/outflow terms (`vg_world_rate_set_term`), clamped.
 #[auxmacros::bind("/proc/world_rate_sum")]
-fn world_rate_sum(v0: ByondValue, min: ByondValue, max: ByondValue) -> Result<ByondValue> {
+fn world_rate_sum(v0: HostValue, min: HostValue, max: HostValue) -> Result<HostValue> {
     let v0 = f64::from(num(&v0)?);
     let (min, max) = (bound(&min, f64::NEG_INFINITY), bound(&max, f64::INFINITY));
     add_model(|t0| RateModel::Sum {
@@ -581,21 +581,21 @@ fn world_rate_sum(v0: ByondValue, min: ByondValue, max: ByondValue) -> Result<By
 }
 
 fn update(
-    model: &ByondValue,
+    model: &HostValue,
     change: impl FnOnce(&mut RateModel) -> Result<()>,
-) -> Result<ByondValue> {
+) -> Result<HostValue> {
     let e = subscription(model).ok_or_else(|| eyre!("bad rate model {model:?}"))?;
     let mut result = Ok(());
     if !with_world(|w| Ok(w.rate_update(e, |m| result = change(m))))? {
         bail!("stale rate model");
     }
     result?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Sets a model's value now (the rate continues from it).
 #[auxmacros::bind("/proc/world_rate_set")]
-fn world_rate_set(model: ByondValue, value: ByondValue) -> Result<ByondValue> {
+fn world_rate_set(model: HostValue, value: HostValue) -> Result<HostValue> {
     let value = f64::from(num(&value)?);
     update(&model, |m| {
         match m {
@@ -609,7 +609,7 @@ fn world_rate_set(model: ByondValue, value: ByondValue) -> Result<ByondValue> {
 
 /// Sets a linear model's rate per tick (or a relax model's target).
 #[auxmacros::bind("/proc/world_rate_set_rate")]
-fn world_rate_set_rate(model: ByondValue, rate: ByondValue) -> Result<ByondValue> {
+fn world_rate_set_rate(model: HostValue, rate: HostValue) -> Result<HostValue> {
     let r = f64::from(num(&rate)?);
     update(&model, |m| {
         match m {
@@ -626,10 +626,10 @@ fn world_rate_set_rate(model: ByondValue, rate: ByondValue) -> Result<ByondValue
 /// Sets (or, with rate 0, removes) term `term` of a sum model.
 #[auxmacros::bind("/proc/world_rate_set_term")]
 fn world_rate_set_term(
-    model: ByondValue,
-    term: ByondValue,
-    rate: ByondValue,
-) -> Result<ByondValue> {
+    model: HostValue,
+    term: HostValue,
+    rate: HostValue,
+) -> Result<HostValue> {
     let term = whole(&term, "term")?;
     let r = f64::from(num(&rate)?);
     update(&model, |m| {
@@ -646,11 +646,11 @@ fn world_rate_set_term(
 
 /// The model's value now.
 #[auxmacros::bind("/proc/world_rate_read")]
-fn world_rate_read(model: ByondValue) -> Result<ByondValue> {
+fn world_rate_read(model: HostValue) -> Result<HostValue> {
     let e = subscription(&model).ok_or_else(|| eyre!("bad rate model {model:?}"))?;
     #[allow(clippy::cast_possible_truncation)]
     let v = with_world(|w| w.rate_read(e).ok_or_else(|| eyre!("stale rate model")))? as f32;
-    Ok(ByondValue::from(v))
+    Ok(HostValue::from(v))
 }
 
 /// Wakes `subscriber` whenever the model enters `cmp level` (0 above: `v >=
@@ -658,12 +658,12 @@ fn world_rate_read(model: ByondValue) -> Result<ByondValue> {
 /// already holds. Returns the token.
 #[auxmacros::bind("/proc/world_rate_watch")]
 fn world_rate_watch(
-    model: ByondValue,
-    sub: ByondValue,
-    lane_v: ByondValue,
-    cmp_v: ByondValue,
-    level: ByondValue,
-) -> Result<ByondValue> {
+    model: HostValue,
+    sub: HostValue,
+    lane_v: HostValue,
+    cmp_v: HostValue,
+    level: HostValue,
+) -> Result<HostValue> {
     let e = subscription(&model).ok_or_else(|| eyre!("bad rate model {model:?}"))?;
     let (sub, lane, cmp) = (subscriber(&sub)?, lane(&lane_v)?, cmp(&cmp_v)?);
     let level = f64::from(num(&level)?);
@@ -676,7 +676,7 @@ fn world_rate_watch(
 
 /// Removes a model and its watches. Returns 1 if it was live.
 #[auxmacros::bind("/proc/world_rate_remove")]
-fn world_rate_remove(model: ByondValue) -> Result<ByondValue> {
+fn world_rate_remove(model: HostValue) -> Result<HostValue> {
     let Some(e) = subscription(&model) else {
         return Ok(yes(false));
     };

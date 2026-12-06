@@ -20,7 +20,7 @@
 // reason).
 #![allow(clippy::too_many_arguments)]
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::Result;
 use vg_core::thermo::ThermalBody;
 use vg_core::thermo::{Regulator, RegulatorMode};
@@ -55,19 +55,19 @@ fn mode_of(v: f32) -> RegulatorMode {
 /// A non-numeric argument.
 #[auxmacros::bind("/proc/heat_regulator_step")]
 fn heat_regulator_step(
-    target: ByondValue,
-    max_power: ByondValue,
-    mode: ByondValue,
-    carnot_fraction: ByondValue,
-    max_cop: ByondValue,
-    resistive_heating: ByondValue,
-    deadband: ByondValue,
-    controlled_capacity: ByondValue,
-    controlled_temp: ByondValue,
-    other_capacity: ByondValue,
-    other_temp: ByondValue,
-    dt: ByondValue,
-) -> Result<ByondValue> {
+    target: HostValue,
+    max_power: HostValue,
+    mode: HostValue,
+    carnot_fraction: HostValue,
+    max_cop: HostValue,
+    resistive_heating: HostValue,
+    deadband: HostValue,
+    controlled_capacity: HostValue,
+    controlled_temp: HostValue,
+    other_capacity: HostValue,
+    other_temp: HostValue,
+    dt: HostValue,
+) -> Result<HostValue> {
     let regulator = Regulator {
         target: num(&target)?,
         max_power: num(&max_power)?,
@@ -92,9 +92,9 @@ fn heat_regulator_step(
     );
     let step = regulator.step(controlled, other, num(&dt)?);
     Ok(crate::held::hand_list(&[
-        ByondValue::from(step.work),
-        ByondValue::from(step.moved),
-        ByondValue::from(step.other),
+        HostValue::from(step.work),
+        HostValue::from(step.moved),
+        HostValue::from(step.other),
     ])?)
 }
 
@@ -109,18 +109,18 @@ fn heat_regulator_step(
 /// A non-numeric argument.
 #[auxmacros::bind("/proc/heat_regulator_cooling_cop")]
 fn heat_regulator_cooling_cop(
-    cold: ByondValue,
-    hot: ByondValue,
-    carnot_fraction: ByondValue,
-    max_cop: ByondValue,
-) -> Result<ByondValue> {
+    cold: HostValue,
+    hot: HostValue,
+    carnot_fraction: HostValue,
+    max_cop: HostValue,
+) -> Result<HostValue> {
     let cop = vg_core::thermo::cooling_cop(
         num(&cold)?,
         num(&hot)?,
         num(&carnot_fraction)?,
         num(&max_cop)?,
     );
-    Ok(ByondValue::from(cop))
+    Ok(HostValue::from(cop))
 }
 
 #[cfg(test)]
