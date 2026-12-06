@@ -1,0 +1,21 @@
+[package]
+name = "rustydream-natives-rustg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "rust-g (tgstation/rust-g 6.1.0, vendored in third_party/rust-g) called in-process: every rustg_* symbol the game uses, no DLL."
+
+[dependencies]
+rustydream-ecs = { path = "../ecs" }
+bevy_ecs = "0.19.1"
+# Only the modules the game calls. `allow_non_32bit`: the runtime is x86_64 (the DLL under BYOND is i686).
+rust-g = { path = "../../third_party/rust-g", default-features = false, features = [
+    "acreplace", "batchnoise", "cellularnoise", "dmi", "file", "git", "hash", "http", "iconforge", "json", "log",
+    "noise", "pathfinder", "poissonnoise", "rustls_tls", "sanitize", "sound_len", "sql", "time", "toml", "url",
+    "allow_non_32bit",
+] }
+
+[dev-dependencies]
+rustydream-ir = { path = "../ir" }
+serde_json = "1.0"

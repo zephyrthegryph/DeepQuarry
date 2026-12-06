@@ -557,14 +557,16 @@ async fn boot_loaded_open_dream_ecs(
         .parent()
         .ok_or_else(|| anyhow::anyhow!("OpenDream JSON has no project-root parent"))?;
     let capture_external_events = std::env::var_os("RUSTYDREAM_EXTERNAL_REPORT").is_some();
-    let runtime = rustydream_ecs::auxmos::install_auxmos_startup_natives(
-        rustydream_ecs::MetadataRuntime::from_program(&program)
-            .map_err(|error| anyhow::anyhow!("cannot build ECS metadata runtime: {error}"))?
-            .with_external_event_capture(capture_external_events),
-    )
-    .map_err(|error| anyhow::anyhow!("cannot configure Bevy external natives: {error}"))?
-    .with_external_project_root(project_root)
-    .map_err(|error| anyhow::anyhow!("cannot configure external natives: {error}"))?;
+    let runtime = rustydream_ecs::MetadataRuntime::from_program(&program)
+        .map_err(|error| anyhow::anyhow!("cannot build ECS metadata runtime: {error}"))?
+        .with_external_event_capture(capture_external_events);
+    // rust-g (in process), then the real verdigris binds.
+    let runtime = rustydream_natives_rustg::install(runtime)
+        .map_err(|error| anyhow::anyhow!("cannot register rust-g natives: {error}"))?;
+    let runtime = rustydream_natives_verdigris::install(runtime)
+        .map_err(|error| anyhow::anyhow!("cannot register the verdigris natives: {error}"))?
+        .with_external_project_root(project_root)
+        .map_err(|error| anyhow::anyhow!("cannot configure external natives: {error}"))?;
     let runtime = if probe_skip_missing_externals {
         tracing::warn!("diagnostic missing-external fallback enabled");
         runtime.with_missing_external_fallback()

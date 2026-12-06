@@ -17,4 +17,5 @@ vg-host = { path = "../../../verdigris/host", default-features = false, features
 
 [dev-dependencies]
 rustydream-ir = { path = "../ir" }
+rustydream-natives-rustg = { path = "../natives-rustg" }
 rustydream-compiler-opendream = { path = "../compiler-opendream" }
