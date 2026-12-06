@@ -161,14 +161,30 @@ describe('block markup', () => {
 
   it('keeps markup it does not know as paragraph text', () => {
     expect(wikiBlocks(SAMPLES[7])).toEqual([
-      { k: 'p', t: 'a | b |only one line |x| |y| text' },
+      { k: 'p', t: 'a | b\n|only one line\n|x|\n|y|\ntext' },
     ]);
   });
 
-  it('joins the lines of a paragraph with a space and trims them, as wiki_markup_blocks does', () => {
+  it('keeps the line breaks of a paragraph and trims each line, as wiki_markup_blocks does', () => {
     expect(wikiBlocks('  one  \n  two\n\nthree')).toEqual([
-      { k: 'p', t: 'one two' },
+      { k: 'p', t: 'one\ntwo' },
       { k: 'p', t: 'three' },
+    ]);
+  });
+
+  it('adds a blank line of space for each blank line past the first', () => {
+    expect(wikiBlocks('a\n\n\n\nb')).toEqual([
+      { k: 'p', t: 'a' },
+      { k: 'sp' },
+      { k: 'sp' },
+      { k: 'p', t: 'b' },
+    ]);
+    expect(wikiBlocks('a\n\nb\n- x\n\n\n## H')).toEqual([
+      { k: 'p', t: 'a' },
+      { k: 'p', t: 'b' },
+      { k: 'ul', items: ['x'] },
+      { k: 'sp' },
+      { k: 'h', t: 'H' },
     ]);
   });
 

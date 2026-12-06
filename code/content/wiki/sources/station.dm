@@ -74,14 +74,14 @@ GLOBAL_LIST_INIT(wiki_manual_excluded, list(/obj/item/book/manual/nuclear, /obj/
 	for(var/datum/department/candidate as anything in SSjob.get_all_department_datums())
 		if(candidate.name == name)
 			D = candidate
-	var/list/blocks = list(wiki_p("The [name] department: its jobs, who leads it, and the reference its people work from. Every job below has its own page."))
+	var/list/blocks = list()
 	var/list/jobs = list()
 	var/list/heads = list()
 	for(var/title in D.jobs)
 		var/datum/job/J = D.jobs[title]
 		var/id = wiki_job_id(J.title)
 		var/leads = (name in J.departments_managed)
-		var/list/link = wiki_link(wiki_title(id) ? id : null, J.title, leads ? "leads it" : (J.departments_managed ? "a head of staff" : null), leads ? "good" : null)
+		var/list/link = wiki_link(wiki_title(id) ? id : null, J.title, (!leads && J.departments_managed) ? "a head of staff" : null, leads ? "good" : null)
 		if(leads)
 			heads += list(link)
 		else

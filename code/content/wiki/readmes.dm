@@ -40,16 +40,20 @@ Make sure to read the rules, lore primer, and character creation guidelines!
 	"Game/Controls" = "The default keys for every action, one page per kind of action. Change any of them in the hotkeys window.",
 	"Game/Interface" = "The windows and menus that are about playing, not about the station: what each button of the escape menu opens.",
 	"Game/Chat" = "Talking: the markers that style your words and the prefixes that send them down a radio channel.",
-	"Departments/Medical" = {"The medical pages are built from the same data the body runs on, so what they say is what happens.
-## How the pages fit together
-- A **condition** is something wrong with a patient. Its page says what causes it, how it shows, what treats it and what it leads to.
-- A **treatment mechanism** is how a treatment works: \[\[med/mech/hemostatic]], \[\[med/mech/antimicrobial]] and so on. A condition names the mechanisms that help it; drugs, tools and surgery name the mechanisms they provide. Each mechanism page lists both.
-- A **trigger** is an event that can bring a condition on: an injury, organ damage, blood loss, an infection or an environmental reading.
-- A **symptom** is what the patient feels, what others see and what a scanner reads.
-- A **surgical step** answers a finding in an opened limb. Start with \[\[med/surgery/surgery_access]].
-- **Drugs** are reagent pages in the Drugs folder. Their chemistry (recipe, structure, processes) is on the same page. Purity is explained in \[\[chem/purity]].
-## Curative or stabilising
-A condition that comes from a lasting cause (an organ that stays damaged, blood that stays low, a chemical still in the blood) comes back while the cause lasts: its treatment only stabilises the patient. Fix the cause. Other conditions are cleared for good once treatment brings them to nothing."},
+	"Departments/Medical" = {"Medical is responsible for all the carbons on the station, curing the various horrifying ailments plaguing the station's inhabitants.
+
+Patients will come in with **conditions**, the underlying cause of their **symptoms** which is caused by a **trigger**. The two main treatment methods are **drugs** and **surgery**.
+
+## Triage
+
+The first step of treating any patient making sure they don't die before you figure out what's wrong with them. Symptoms can be detected by:
+- **Examining** the patient, which reveals visual symptoms such as pale skin
+- **Scanning** the patient, which reveals internal symptoms such as organ damage
+- **Asking** the patient, which reveals personal symptoms such as pain or cramping
+
+> \[!danger] A patient dies when their brain takes too much damage. So... don't let that happen, yeah?
+
+"},
 	"Departments/Miscellaneous" = "Posts that belong to no department.",
 	"Departments/Non crew" = "Roles that are aboard without being on the manifest.",
 	"Departments/Medical/Chemistry" = "The chem lab's reference: every reagent that is not a medicine, sorted by family, and the rules of purity. Chemists are part of the medical staff.",

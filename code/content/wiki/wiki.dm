@@ -21,10 +21,11 @@
 //   links list("k" = "links", "t" = label, "items" = list(wiki_link(), ...))  a labelled row of links
 //   table list("k" = "table", "head" = list(text, ...), "rows" = list(list(text, ...), ...))
 //   hr    list("k" = "hr")                                              a horizontal rule
+//   sp    list("k" = "sp")                                              one blank line of space (each blank line past the first between two blocks)
 //   tabs  list("k" = "tabs", "tabs" = list(list("name" = text, "blocks" = list(block, ...)), ...))
 //
 // Inline links in any text: [[id]] (shows the target's title) or [[id|label]]. wiki_link_ids() finds them; the link test resolves every one.
-// In a DM string the brackets are escaped: "\[\[med/index|Medical]]". Markup (authored bodies, wiki_markup_blocks()): a blank line ends a paragraph; "## " a heading; "- " a bullet; "1. " a numbered step;
+// In a DM string the brackets are escaped: "\[\[med/index|Medical]]". Markup (authored bodies, wiki_markup_blocks()): a blank line ends a paragraph and each extra blank line adds a blank line of space; the lines of a paragraph keep their line breaks; "## " a heading; "- " a bullet; "1. " a numbered step;
 // "> " a note, "> [!tip] " (good), "> [!warning] " (average), "> [!danger] " (bad) or "> [!info] " (label, as a plain "> ")
 // callout; ": Label | text" a labelled fact (neighbouring lines are one kv block); "| a | b |" then "|---|---|" then "| c | d |" rows a table (the
 // separator makes the row above it the header; cells split on "|" outside [[...]]; a "|" run without a separator is text); "---" a rule.
@@ -314,18 +315,25 @@ GLOBAL_LIST_INIT(wiki_callout_tones, list("info" = "label", "tip" = "good", "war
 		at = end
 	var/list/blocks = list()
 	at = 1
+	var/blanks = 0
 	while(at <= count)
 		var/line = lines[at]
 		if(!line)
+			blanks++
 			at++
 			continue
+		// The first blank line only ends the block above; every further one is a line of space.
+		if(length(blocks))
+			for(var/space in 2 to blanks)
+				blocks += list(list("k" = "sp"))
+		blanks = 0
 		var/kind = kinds[at]
 		if(!kind)
 			var/list/paragraph = list()
 			while(at <= count && lines[at] && !kinds[at])
 				paragraph += lines[at]
 				at++
-			blocks += list(wiki_p(jointext(paragraph, " ")))
+			blocks += list(wiki_p(jointext(paragraph, "\n")))
 		else if(kind == "h")
 			blocks += list(wiki_h(copytext(line, 4)))
 			at++

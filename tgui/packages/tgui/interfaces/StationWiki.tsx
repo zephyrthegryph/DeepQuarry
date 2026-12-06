@@ -63,7 +63,8 @@ type Block =
   | { k: 'links'; t: string; items: Link[] }
   | { k: 'table'; head: string[]; rows: string[][] }
   | { k: 'tabs'; tabs: { name: string; blocks: Block[] }[] }
-  | { k: 'hr' };
+  | { k: 'hr' }
+  | { k: 'sp' };
 
 type Article = {
   id: string;
@@ -373,9 +374,18 @@ function Blocks(props: { blocks: Block[]; ctx: Ctx; articleId: string }) {
     switch (block.k) {
       case 'p':
         out.push(
-          <p key={i} className="StationWiki__p">
+          <p
+            key={i}
+            className="StationWiki__p"
+            style={{ whiteSpace: 'pre-line' }}
+          >
             <Inline text={block.t} ctx={ctx} />
           </p>,
+        );
+        break;
+      case 'sp':
+        out.push(
+          <div key={i} className="StationWiki__sp" style={{ height: '1em' }} />,
         );
         break;
       case 'hr':

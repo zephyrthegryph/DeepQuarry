@@ -1,7 +1,7 @@
 /**
  * Block markup: the line-based language of wiki.dm's header (wiki_markup_blocks), as an editable document.
  *
- *   a blank line ends a paragraph; neighbouring lines of one paragraph join with a space
+ *   a blank line ends a paragraph; each extra blank line adds a blank line of space; the lines of one paragraph keep their line breaks
  *   ## heading                    - bullet                 1. numbered step
  *   > note                        > [!tip|warning|danger|info] callout
  *   : Label | text                a fact row (neighbouring rows are one fact table)
@@ -134,7 +134,7 @@ export function parseDoc(markup: string): Doc {
     if (kind === null) {
       const parts: string[] = [];
       while (i < n && trimmed[i] && kinds[i] === null) parts.push(trimmed[i++]);
-      block = { k: 'p', t: parts.join(' ') };
+      block = { k: 'p', t: parts.join('\n') };
     } else if (kind === 'h') {
       block = { k: 'h', t: trimmed[i++].slice(3) };
     } else if (kind === 'hr') {
@@ -210,7 +210,7 @@ const flat = (s: string) => s.replace(/\s*\n\s*/g, ' ');
 export function canonBlock(b: BlockBody): string {
   switch (b.k) {
     case 'p':
-      return flat(b.t);
+      return b.t;
     case 'h':
       return `## ${flat(b.t)}`;
     case 'ul':
@@ -261,33 +261,47 @@ export type WikiBlock =
   | { k: 'ul' | 'ol'; items: string[] }
   | { k: 'kv'; rows: [string, string][] }
   | { k: 'table'; head: string[]; rows: string[][] }
-  | { k: 'hr' };
+  | { k: 'hr' }
+  /** One blank line of space: each blank line past the first between two blocks. */
+  | { k: 'sp' };
 
 /** wiki_markup_blocks() in TypeScript: the same blocks the game sends for this markup. */
 export function wikiBlocks(markup: string): WikiBlock[] {
-  return parseDoc(markup).blocks.map((b): WikiBlock => {
-    switch (b.k) {
-      case 'p':
-      case 'h':
-        return { k: b.k, t: b.t };
-      case 'note':
-        return { k: 'note', t: b.t, tone: TONE_VALUE[b.tone] };
-      case 'ul':
-      case 'ol':
-        return { k: b.k, items: [...b.items] };
-      case 'kv':
-        return {
-          k: 'kv',
-          rows: b.rows.map(([a, c]) => [a, c] as [string, string]),
-        };
-      case 'table':
-        return {
-          k: 'table',
-          head: [...b.head],
-          rows: b.rows.map((r) => [...r]),
-        };
-      default:
-        return { k: 'hr' };
+  const doc = parseDoc(markup);
+  const out: WikiBlock[] = [];
+  doc.blocks.forEach((b, idx) => {
+    // `after` is the block's line break plus the blank lines that follow it: the first blank line only ends the block.
+    if (idx > 0) {
+      const gap = (doc.blocks[idx - 1].after ?? '').split('\n').length - 2;
+      for (let n = 1; n < gap; n++) out.push({ k: 'sp' });
     }
+    out.push(blockOf(b));
   });
+  return out;
+}
+
+function blockOf(b: Block): WikiBlock {
+  switch (b.k) {
+    case 'p':
+    case 'h':
+      return { k: b.k, t: b.t };
+    case 'note':
+      return { k: 'note', t: b.t, tone: TONE_VALUE[b.tone] };
+    case 'ul':
+    case 'ol':
+      return { k: b.k, items: [...b.items] };
+    case 'kv':
+      return {
+        k: 'kv',
+        rows: b.rows.map(([a, c]) => [a, c] as [string, string]),
+      };
+    case 'table':
+      return {
+        k: 'table',
+        head: [...b.head],
+        rows: b.rows.map((r) => [...r]),
+      };
+    default:
+      return { k: 'hr' };
+  }
 }

@@ -9,7 +9,10 @@
 					"k": "p",
 					"t": "Every so often a trade ship enters the station's trade lane and stays docked for about fifteen minutes. Traffic Control announces each arrival and departure on the Supply channel. The Trade ships tab of a supply console lists the ships that are docked, how long each stays and the next expected arrival."
 				},
-				{ "k": "h", "t": "What a ship offers" },
+				{
+					"k": "h",
+					"t": "What a ship offers"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -18,7 +21,10 @@
 						"Special orders. A ship will ship in any catalog pack from the groups it carries, for a markup over the catalog price. Search its special-order list and order on the department budget (approved like any order) or pay from your own account."
 					]
 				},
-				{ "k": "h", "t": "Things to know" },
+				{
+					"k": "h",
+					"t": "Things to know"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -27,7 +33,10 @@
 						"Each ship trades for one of the market's factions, so trading with it raises that faction's standing with the station and with Cargo."
 					]
 				},
-				{ "k": "h", "t": "Standing and prices" },
+				{
+					"k": "h",
+					"t": "Standing and prices"
+				},
 				{
 					"k": "p",
 					"t": "Three kinds of standing set every trader's prices, for the fixed counterparties and the ships alike:"
@@ -62,7 +71,10 @@
 						"Make an offer. The ship values the crate from what the spot market would pay for its contents, more for goods it wants (its buy bids on the Market tab), by the station's, Cargo's and its own standing (see [[guide/cargo/trade_ships|trade ships]]), and by its mood."
 					]
 				},
-				{ "k": "h", "t": "How the ship answers" },
+				{
+					"k": "h",
+					"t": "How the ship answers"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -87,7 +99,10 @@
 					"k": "p",
 					"t": "Some ships dock without announcing themselves. They deal in weapons, restricted munitions and unlicensed drugs, sell contraband packs and pay very well for weapons and medical goods."
 				},
-				{ "k": "h", "t": "Finding them" },
+				{
+					"k": "h",
+					"t": "Finding them"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -107,7 +122,10 @@
 					"k": "p",
 					"t": "The Supplies catalog sells unsorted lots: the Salvage lot (scrap electronics, parts and odds and ends) and the Surplus freight lot (boxes of whatever was in them, sundries and medicine). A lot is sold as seen: its manifest does not say what came, and every lot is different."
 				},
-				{ "k": "h", "t": "Working a lot" },
+				{
+					"k": "h",
+					"t": "Working a lot"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -116,7 +134,10 @@
 						"Pick through it. Keep what is useful, sell the rest."
 					]
 				},
-				{ "k": "h", "t": "Breaking things down" },
+				{
+					"k": "h",
+					"t": "Breaking things down"
+				},
 				{
 					"k": "p",
 					"t": "Salvage goes through the station's ordinary recycling line:"
@@ -143,7 +164,10 @@
 					"k": "p",
 					"t": "Chemistry is mixing, at the right temperature, and then cleaning up what the mixing left behind. Every reagent has a page with its recipes; this guide is the workflow."
 				},
-				{ "k": "h", "t": "1. Get your stock" },
+				{
+					"k": "h",
+					"t": "1. Get your stock"
+				},
 				{
 					"k": "ol",
 					"items": [
@@ -151,7 +175,10 @@
 						"Read the beaker with a chemistry scanner: contaminants are listed grey, after the real reagents, and the mixture's grade is shown. See [[chem/purity|purity and contaminants]]."
 					]
 				},
-				{ "k": "h", "t": "2. Mix at the right temperature" },
+				{
+					"k": "h",
+					"t": "2. Mix at the right temperature"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -162,7 +189,10 @@
 						"**Catalysts:** a process may want a dissolved acid or base (spent into residue), an enzyme (gentle heat, leaves endotoxin) or a sheet of a catalytic material dropped into the container."
 					]
 				},
-				{ "k": "h", "t": "3. Take out what you can" },
+				{
+					"k": "h",
+					"t": "3. Take out what you can"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -171,7 +201,10 @@
 						"**Neutralise:** acid residue and a base (or base residue and an acid) make salts and water. Measure it, or you leave the other behind."
 					]
 				},
-				{ "k": "h", "t": "4. Bottle it" },
+				{
+					"k": "h",
+					"t": "4. Bottle it"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -185,7 +218,10 @@
 			"id": "guide/medical/triage",
 			"markup": "## Scan\n1. Scan the patient. The basic analyzer reads signs (shock, bleeding, a fracture) rather than names; the improved and advanced analyzers name more, and the advanced analyzer's guidance names a treatment for each finding.\n2. Look each finding up. A condition page says what causes it, how it shows, what treats it and what it leads to.\n## Treat by mechanism\n- A condition does not care which drug you give: it answers to mechanisms such as [[med/mech/hemostatic]], [[med/mech/antimicrobial]] or [[med/mech/tissue_repair]]. Each mechanism page lists every drug, tool and surgical step that provides it.\n- A stabilising condition comes back while its cause lasts (a damaged organ, low blood, a chemical still in the blood). Treat the cause as well.\n- Check a drug's Cautions before giving it: strains on organs, readings it masks, and its overdose.\n## When drugs are not enough\n- Torn organs, severed tendons, cut vessels and embedded objects need surgery: see [[guide/medical/surgery|operating]].\n- Read the [[med/index|medical reference]] for how the pages fit together.",
 			"blocks": [
-				{ "k": "h", "t": "Scan" },
+				{
+					"k": "h",
+					"t": "Scan"
+				},
 				{
 					"k": "ol",
 					"items": [
@@ -193,7 +229,10 @@
 						"Look each finding up. A condition page says what causes it, how it shows, what treats it and what it leads to."
 					]
 				},
-				{ "k": "h", "t": "Treat by mechanism" },
+				{
+					"k": "h",
+					"t": "Treat by mechanism"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -202,7 +241,10 @@
 						"Check a drug's Cautions before giving it: strains on organs, readings it masks, and its overdose."
 					]
 				},
-				{ "k": "h", "t": "When drugs are not enough" },
+				{
+					"k": "h",
+					"t": "When drugs are not enough"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -244,7 +286,10 @@
 					"k": "p",
 					"t": "Power is made by the engines and generators, stored, carried by cable and handed to each room by its area power controller (APC)."
 				},
-				{ "k": "h", "t": "Making power" },
+				{
+					"k": "h",
+					"t": "Making power"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -252,7 +297,10 @@
 						"Solar arrays give a steady trickle in daylight; the instructions come with the panels."
 					]
 				},
-				{ "k": "h", "t": "Getting it to the rooms" },
+				{
+					"k": "h",
+					"t": "Getting it to the rooms"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -261,7 +309,10 @@
 						"Each room's APC runs its lighting, equipment and environment channels from its own cell. A drained APC shuts its channels off one by one."
 					]
 				},
-				{ "k": "h", "t": "When it fails" },
+				{
+					"k": "h",
+					"t": "When it fails"
+				},
 				{
 					"k": "ol",
 					"items": [
@@ -284,7 +335,10 @@
 					"k": "p",
 					"t": "Every tile holds a mixture of gases with a pressure and a temperature, and gas flows from high pressure to low. A hull breach vents a room to space; a fire heats it and burns its oxygen."
 				},
-				{ "k": "h", "t": "The tools" },
+				{
+					"k": "h",
+					"t": "The tools"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -293,7 +347,10 @@
 						"An atmospheric analyzer reads a tile or a pipe: its pressure, temperature and what it is made of."
 					]
 				},
-				{ "k": "h", "t": "Pipes" },
+				{
+					"k": "h",
+					"t": "Pipes"
+				},
 				{
 					"k": "p",
 					"t": "The pipe dispenser and the pipes themselves are explained in [[manual/pipesandyougettingtoknowyourscarytools|Pipes and You]]. Before working outside or in a vented room, read [[manual/evagearandyounotspendingalldayinside2ndedition|EVA Gear and You]]."
@@ -308,7 +365,10 @@
 					"k": "p",
 					"t": "Research is a tree of nodes. Each node costs research points, needs the nodes before it, and unlocks designs. Every node has a page under Research/Research nodes, and every design's product has a catalogue page saying where it is printed and from what."
 				},
-				{ "k": "h", "t": "Printing" },
+				{
+					"k": "h",
+					"t": "Printing"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -317,7 +377,10 @@
 						"Feed the machines materials; what a design costs is on its catalogue page. Recycling an object gives back up to what it was made of."
 					]
 				},
-				{ "k": "h", "t": "Earning research" },
+				{
+					"k": "h",
+					"t": "Earning research"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -365,7 +428,10 @@
 					"k": "p",
 					"t": "Plants grow in a [[cat/machinery/portable_atmospherics/hydroponics|hydroponics tray]] (or a soil plot) from a seed packet. Every plant has a page under Civilian/Botany/Plants with its growth time, yield, ideal light, temperature and pressure, and what it can mutate into."
 				},
-				{ "k": "h", "t": "Keeping it alive" },
+				{
+					"k": "h",
+					"t": "Keeping it alive"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -376,12 +442,18 @@
 						"Toxins hurt it: chlorine, fluorine, acids, radium and toxin among them."
 					]
 				},
-				{ "k": "h", "t": "Harvesting" },
+				{
+					"k": "h",
+					"t": "Harvesting"
+				},
 				{
 					"k": "p",
 					"t": "When it is mature, harvest it with an empty hand. A plant that harvests repeatedly fruits again after its production time; any other is spent."
 				},
-				{ "k": "h", "t": "Mutation" },
+				{
+					"k": "h",
+					"t": "Mutation"
+				},
 				{
 					"k": "p",
 					"t": "Mutagenic chemicals ([[chem/mutagen]], [[chem/radium]]) raise the tray's mutation level; at 100 the plant mutates, toward a variety on its page or into a new strain of itself. The [[cat/machinery/botany/extractor|lysis-isolation centrifuge]] and [[cat/machinery/botany/editor|bioballistic delivery system]] move single genes between seeds; the [[cat/machinery/seed_extractor|seed extractor]] turns produce back into seeds."
@@ -396,7 +468,10 @@
 					"k": "p",
 					"t": "A dish is made by putting its ingredients in the right appliance and running it. Every dish has a catalogue page under Civilian/Catalogue/Food and drink; its How it is made section lists the appliance, the ingredients, the reagents and the time."
 				},
-				{ "k": "h", "t": "The appliances" },
+				{
+					"k": "h",
+					"t": "The appliances"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -406,10 +481,13 @@
 						"The [[cat/machinery/processor|food processor]], the [[cat/machinery/reagentgrinder|grinder]] and the [[cat/machinery/gibber|gibber]] prepare ingredients."
 					]
 				},
-				{ "k": "h", "t": "Matching" },
+				{
+					"k": "h",
+					"t": "Matching"
+				},
 				{
 					"k": "p",
-					"t": "Of the appliance's recipes whose items and fruit are all inside it and whose reagents are exactly what it holds, the one with the most ingredients wins. Put in what a recipe asks for and no other reagents; a microwave with nothing that matches turns what it holds into a burned mess. Drinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Chemistry/Reagents."
+					"t": "Of the appliance's recipes whose items and fruit are all inside it and whose reagents are exactly what it holds, the one with the most ingredients wins. Put in what a recipe asks for and no other reagents; a microwave with nothing that matches turns what it holds into a burned mess.\nDrinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Chemistry/Reagents."
 				}
 			]
 		},
@@ -421,7 +499,10 @@
 					"k": "p",
 					"t": "Security keeps the station's order with its consoles, its brig and its equipment. Every item below has its own catalogue page under Security."
 				},
-				{ "k": "h", "t": "Consoles" },
+				{
+					"k": "h",
+					"t": "Consoles"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -430,7 +511,10 @@
 						"The [[cat/machinery/computer/prisoner|prisoner management]] console tracks and works implanted prisoners."
 					]
 				},
-				{ "k": "h", "t": "The brig" },
+				{
+					"k": "h",
+					"t": "The brig"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -438,7 +522,10 @@
 						"[[cat/machinery/flasher|Flashers]] blind whoever is in front of them when triggered; [[cat/machinery/deployable/barrier|deployable barriers]] block a corridor."
 					]
 				},
-				{ "k": "h", "t": "Gear" },
+				{
+					"k": "h",
+					"t": "Gear"
+				},
 				{
 					"k": "ul",
 					"items": [
@@ -446,7 +533,10 @@
 						"[[cat/machinery/recharger|Rechargers]] recharge energy weapons and batons."
 					]
 				},
-				{ "k": "h", "t": "Alerts" },
+				{
+					"k": "h",
+					"t": "Alerts"
+				},
 				{
 					"k": "p",
 					"t": "The station's alert level is set by Command; see [[ops/alert_levels|alert levels]] for what each one means."

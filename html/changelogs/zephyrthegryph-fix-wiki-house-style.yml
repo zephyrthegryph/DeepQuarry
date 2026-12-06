@@ -2,3 +2,5 @@ author: "zephyrthegryph"
 delete-after: true
 changes:
   - qol: "The Station Wiki is back in the game's normal window style (no green terminal look); the home page is the wiki's root README and folder listing"
+  - qol: "Wiki: a line break you type now shows, and each extra blank line adds a blank line of space."
+  - bugfix: "Wiki department pages no longer say who leads the department twice or open with 'The X department:'."
