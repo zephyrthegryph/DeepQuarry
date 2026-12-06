@@ -1,8 +1,15 @@
-// The Vore tab of character setup: the vore preferences (what may be done to you, spontaneous vore, soulcatcher, spawn and FX
+// The Preferences tab of character setup: the vore preferences (what may be done to you, spontaneous vore, soulcatcher, spawn and FX
 // settings). They are stored in the vore save (client.prefs_vr) and live on the player's mob (mob.vore_prefs), as they always were; this
 // editor neither stores nor changes them itself. A button sends the action the Vore Panel's own button used to send, and the
 // Vore Panel's handler for it (/datum/vore_look/proc/ui_act_*, run through op_ui_act()) changes the live mob and the vore save's copy.
 // The mob's settings are then written to the vore save, so a change persists as it happens, like the rest of the character setup.
+// The tab also holds the adult content settings (the player's own preferences, not the character's), changed through "toggle_adult".
+
+/// The adult content settings the Preferences tab holds: wire name -> the player preference.
+GLOBAL_LIST_INIT(adult_content_prefs, list(
+	"visible_tummies" = /datum/preference/toggle/tummy_sprites,
+	"micro_pickup" = /datum/preference/toggle/micro_pickup,
+))
 
 /// The Vore Panel actions that change a preference: the ones this tab may send on.
 GLOBAL_LIST_INIT(vore_pref_actions, list(
@@ -23,19 +30,23 @@ GLOBAL_LIST_INIT(vore_pref_actions, list(
 
 /datum/preference_editor/vore_prefs
 	key = "vore_prefs"
-	category = "vore"
+	category = "preferences"
 	sort_order = 10
 
 /// The wire shape of /datum/preference_editor/vore_prefs's build_ui_data(): the Vore Panel's preference data (/datum/vore_look/proc/get_preference_data())
-/// and the spontaneous-vore belly choices, null while the player has no body to read them from.
-UI_SCHEMA(pref_editor_vore_prefs, row(prefs = nullable(row()), spont = nullable(row(active_belly = nullable(schema_text()), bellies = list_of(row()), spont_rear = nullable(schema_text()), spont_front = nullable(schema_text()), spont_left = nullable(schema_text()), spont_right = nullable(schema_text())))))
+/// and the spontaneous-vore belly choices, null while the player has no body to read them from; and the adult content settings.
+UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micro_pickup = bool()), prefs = nullable(row()), spont = nullable(row(active_belly = nullable(schema_text()), bellies = list_of(row()), spont_rear = nullable(schema_text()), spont_front = nullable(schema_text()), spont_left = nullable(schema_text()), spont_right = nullable(schema_text())))))
 
 /datum/preference_editor/vore_prefs/build_ui_data(datum/preferences/preferences)
+	var/list/adult = list()
+	for(var/wire_name in GLOB.adult_content_prefs)
+		adult[wire_name] = preferences.read_preference(GLOB.adult_content_prefs[wire_name]) ? TRUE : FALSE
 	var/mob/M = preferences.client()?.mob
 	if(!M)
-		return list("prefs" = null, "spont" = null)
+		return list("adult" = adult, "prefs" = null, "spont" = null)
 	var/datum/vore_look/panel = M.vore_panel_ensure()
 	return list(
+		"adult" = adult,
 		"prefs" = panel.get_preference_data(M),
 		"spont" = list(
 			"active_belly" = vore_selected_of(M)?.name,
@@ -49,6 +60,15 @@ UI_SCHEMA(pref_editor_vore_prefs, row(prefs = nullable(row()), spont = nullable(
 
 /// /datum/preference_editor/vore_prefs's actions: the Vore Panel's preference actions (GLOB.vore_pref_actions), arguments through the handlers' own schemas.
 /datum/preference_editor/vore_prefs/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+	if(action == "toggle_adult")
+		var/list/typed = payload_args(src, params, list("pref" = enum(assoc_to_keys(GLOB.adult_content_prefs))))
+		if(!typed)
+			return PREF_UPDATE_REJECTED
+		before_action(preferences, user, action)
+		var/pref_type = GLOB.adult_content_prefs[typed["pref"]]
+		preferences.update_preference_by_type(pref_type, !preferences.read_preference(pref_type))
+		log_input("Preferences: [key_name(user)] toggled the adult content setting [typed["pref"]].")
+		return PREF_UPDATE_ACCEPTED
 	if(!(action in GLOB.vore_pref_actions))
 		return ..()
 	if(!user?.client || user.client != preferences.client())

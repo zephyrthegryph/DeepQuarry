@@ -63,6 +63,64 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
 
+## 2026-12-06 World from the image (feat/runtime-world-from-image)
+
+New crate `runtime/crates/bworld`: a world over `ProgramImage` that implements the bvm `Host` trait, plus the
+`boot-image` command. Decision: it is its own small object store rather than input-neutral `ecs`, because `ecs`
+(18.8k lines) is welded to OpenDream types; nothing in it names an OpenDream opcode.
+
+Reproduce (real game .dmb, from `runtime/`):
+
+    cargo build --release -p rustydream-bworld --examples
+    ./target/release/examples/explore.exe <game.dmb>
+    rustydream boot-image <file.dmb|file.img> [--bind ..] [--exit-after-ready] [--stage-timeout-seconds N] [--world-params "a=b&c=d"]
+
+Stages on the real game (`fluffstation.test.dmb`: 53223 types, 132291 procs, 8.0M instructions):
+
+| stage | result | time |
+|---|---|---|
+| load image | ok | 9.6 s |
+| 1 types (parents, var tables, proc tables) | 5.5M var entries; 20000 sampled (type,var) pairs vs chain walk: 0 failures | 0.13 s |
+| 2 globals | 4767 globals, 3385 constant, init order listed | <0.01 s |
+| 3 map | 35,081 objects, 3 z-levels, counts match the image; `Instance.init` run through bvm | ~1 s |
+| 4 Host | vars incl. builtins and live `vars`/`global.vars`, new/del, world vars and params, proc lookup with `..()`, Time2Text(TZ), GetConfig(env), image, locate/get_step/range/block, file ops | |
+| 5 boot | all 2025 global initializers run (4.3 s), `world/New` runs to its first fatal error (see list); verdigris binds load in process (ABI check passes, 1 gas mixture) | 4.3 s + 0.8 s |
+
+First failure now (2026-12-06, end of this landing): `/world/New` pc 216 `Cannot create objects of type type.`
+(`new` of a type held in a var: `world_size_templates_need`). `explore` prints `runtime error sites`: every distinct
+failure of one boot with proc, pc, caller and message (the work list for both lanes). Top rows:
+
+| sites | where | what | lane |
+|---|---|---|---|
+| 463 | `build_type_list` <- `shared_cache/miss` | `generated_reads()` undefined on an object (a generated proc called on a datum: dmbc output not in the image?) | bworld/image |
+| 162 | `/world/Error` | `Text2File` (0x99): done (appends to the file path) | bworld |
+| 26 | `per_type_bind` | `build_ship_names()` undefined on an object (same family as generated_reads) | bworld/image |
+| 21 | `datum/lore/organization/New` | `Cannot execute null.Add()` (a list var that should default to a list) | bworld |
+| 16 | `signature_vars_of` | `this variable operand cannot be read as a value` | bvm lane |
+| 9 | global initializers | `RegexNew` (0x13a) | conformance-2 lane (regex module) |
+| 8 | `/icon/New`, `IconStates` | `IconNew` 0xde, `IconStatesMode` 0x114 | bworld (no DMI reader in bworld yet) |
+| 8 | `buildmode_hud`, `ingame_hud*` | `Cannot create objects of type text` (`new /image(...)`-like with a text type) | bworld |
+| 3 | spacecash, master_filter_info | `MatrixNew` 0x12a, `FilterNewArgList` 0x13b | bworld |
+| 1 | `vg_hook_init` | `couldn't read global SSair`: verdigris reads globals through `Host` methods, which have no interpreter | bworld+bvm (needs a Vm accessor in `Host`) |
+| 3 | `declare_report` | `hover names "hover_input"...`: the declare checker cannot see generated procs of the types | bworld/image |
+
+Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259 (these three now route to rust-g and the
+verdigris binds in process), NewArgList 209 (interpreter),
+Viewers 121, RegexNew 120, MatrixNew 111, View 89, Step 78, WinOutput 64, WinSet 57, Index 55, RefCount 49, StepTowards 39.
+Undefined methods (no proc defines them): list Cut 603, Join 119, Swap 45, then OpenPort, SetConfig, RemoveAll, Flush.
+
+### For the bvm lane (interpreter core gaps found)
+Added by this lane in bvm: `DmList.vars_of` (live `vars` view), `GlobalVars` indexing, world procs get `src = world`,
+`..()` walks same-type duplicate proc entries before the parent, `NewImageArgList` pops 1, `null + list`, list `|`/`&`,
+`DmList.alist` (NewAList keys are never positional). Still open: `NewArgList` (0xcf) needs interpreter expansion,
+list `Cut`/`Join`/`Swap` methods, alist lookup is a linear scan (the game builds ~213k-row alists: needs a hash index).
+
+### Next steps
+1. RegexNew + regex methods (Find/Replace) in `bworld` host; MatrixNew; View/Viewers/Step.
+2. Keep running `explore` and fixing the top failure until `/world/New` runs; then `SetupLogging`, `RunUnitTests`
+   (world params `test-focus`, `unit-tests-file`; needs the Verdigris natives from the natives lane).
+3. Hash-index alists; scheduler already drives sleep/spawn from ticks (`run.rs`).
+
 
 ## 2026-12-06 Differential conformance harness (feat/runtime-conformance)
 
@@ -137,38 +195,78 @@ Not done / next:
 Reproduce: `cd runtime && cargo test -p rustydream-natives-rustg -p rustydream-natives-verdigris`, `cargo test -p rustydream-ecs --lib`,
 `cargo run -p rustydream-natives-verdigris --example full_boot -- tests/fixtures/boot_empty_world.json`.
 
-## from_units (second producer of ProgramImage), 2026-12-06
+## 2026-12-06 Regex, RNG and conformance round 2 (feat/runtime-conformance-2)
 
-Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
+Reproduce: `cd runtime && cargo test -p rustydream-bvm` (26 unit tests, the corpus test: 796 snippets, 3 known differences), golden: `bash runtime/tools/conformance_golden.sh`.
 
-What exists: `PreparedCold::to_image` (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`) builds a `ProgramImage`
-from the frozen units, the class projection and the symbols, with no table assignment and no `.dmb` writer.
-`dmbc compile --emit-image <file>` (one-shot, full compile; with an incremental result pass `--no-cache`) writes it
-next to the normal outputs; "instead of the `.dmb`" is not done, and the daemon path only works when the daemon
-serves a full compile. `rustydream image-diff a.img b.img [--limit N]` runs `rustydream_image::canon::diff`
-(ignores ids, string and table order; compares everything else). The decoder is shared (`decode.rs`).
+Regex (the boot blocker of the game's global initializers) is host-independent and lives in the `bvm` crate:
+`runtime/crates/bvm/src/regex.rs` (BYOND's pattern dialect over `fancy-regex`: translation, flags `g`/`i`/`m`, `Find` windows, replacement templates) and
+`runtime/crates/bvm/src/regexvm.rs` (the `/regex` object state, keyed by the object id the host allocates with `Host::new_object` of the image's `/regex` type;
+`RegexNew` 0x13a is now a core opcode; `Find`, `Replace` (text or proc callback through `Vm::call_sync`), the vars `name flags text index next match group`,
+`findtext`/`findtextEx`/`replacetext`/`replacetextEx` with a regex needle, `new /regex(...)`). A host needs nothing beyond `new_object` for `/regex`.
+The dialect was measured on DreamDaemon 516.1687 with 130 `rx_*` snippets (`conformance/snippets/regex2.dm`): flags other than g/i/m are ignored, `(?i)`, `(?>`, named groups,
+possessive quantifiers and POSIX classes are errors or literal as BYOND has them, positions are 1-based bytes, `.` and case folding are UTF-8 aware, `\d\w\s` ASCII.
+Error texts match for the malformed patterns probed (`unmatched ()`, `unterminated ()`, `unmatched []`, `invalid [] range`, `invalid repeat {n,m}`, `illegal backreference`, `trailing \`).
+Not matched: engine-internal messages for patterns not probed, `findlasttext` with a regex.
 
-Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), units image vs `from_dmb` of the same compile
-(53,224 types, 132,291 procs, 8,004,469 instructions in both): proc code and heads equal except the map-instance
-init procs; counts per category (a=dmb, b=units; only-a / only-b / differing):
-header 0/0/1 (flags), type_order 0/0/1, types 0/23/426,683, proc_set 1,337/1,337/0, proc_code 1,337/1,337/1,237,
-globals 370/47/3, resources 3,819/2,417/0, instances 3,271/0/70, world 0/0/3, map 7,994/0/1.
+Also in this round (all shared code in bvm, hosts only add thin hooks): BYOND's RNG (MT19937, `rand_seed` = `init_genrand`, single-precision `rand()`, `pick()` thresholds, `PickProb` errors;
+`runtime/crates/bvm/src/rng.rs`); `\th` (number plus suffix), `\icon`, `\ref` list tag; `obj.vars` (a list bound to the object: read, write, `in`, iteration; unknown names raise
+`undefined variable /type/var/x`); a named argument that is no parameter raises `bad arg name 'x'`; `call("lib", "fn")(...)` raises BYOND's library message. `Host::new_prim` lets a host
+provide `new /savefile` and `new /file`. Conformance went from 38 differences to 3 (`text_macro_ref`, `types_new_args_order`, `types_new_named_args`: see `conformance/known_differences.md`).
+Parked in `runtime/conformance/parked/` (not in the corpus; they ran once on DreamDaemon and their results informed the code above, they need a golden run and bvm hooks for savefile/image): snippets for savefile Index/Read, PickProb, image(), RNG variants, `vars`, `\ref`/`\icon`.
+`byond_ops.md` rows were not flipped to `verified` in this round.
+## from_units (second producer of ProgramImage), 2026-12-06 (parity reached, lane feat/runtime-prelink-image-2)
 
-Timing (this machine, dev-fast dmbc, two workers): image from units 14.9 s (+0.55 s write) vs link
-(SymbolicLinking 5.2 s) + Composition (4.1 s, includes the `.dmb` write) = 9.3 s in the same run. The units image is
-SLOWER today because it is a cold decode of 8 M instructions plus the template conversion; it also produces less.
-`from_dmb` of the `.dmb` 11 s, diff 22 s.
+The gate is met: `rustydream image-diff` reports zero differences between the image built from the pre-link units and the
+image `from_dmb` reads from the `.dmb` of the same compile, on every dmbc fixture that compiles (889 of 1,172 `.dme`; the other 283 are
+diagnostic or invalid-input fixtures the compiler refuses) and on the game test build.
 
-Reproduce: build dmbc (`cargo build --profile dev-fast -p dmbc` in `tools/dmb`) and rustydream (`-p rustydream` in `runtime`), copy
-`fluffstation.dme` to `fluffstation.test.dme`, `dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG
---artifact-directory D --emit-image D/units.img fluffstation.test.dme`, then `rustydream image-from-dmb D/fluffstation.test.dmb --out D/dmb.img`,
-`rustydream image-diff D/dmb.img D/units.img`.
+How (details in `image.md` section 5): `composition::compose_model` runs the composer's record writers with no procedure code (no word linked,
+nothing encoded), `from_dmb::from_dmb_model_open` converts that model with the `.dmb` reader's table walk, and the code comes from the units
+(three passes: symbols each body mentions, number and resolve them once, link and decode on the build's workers). Types, headers, members, mob rows,
+type order, variables and the 370 linker-added globals, instances, resources (names from the stage's roster), the map, the world, header flags and
+the compat line are equal by construction; nothing in `image-diff` was loosened (canonical form: `image.md` section 5).
 
-Next steps, in order of count:
-1. Types (426k): header fields, var declarations, defaults, builtin overrides and mob rows of source types; reuse the
-   projection's headers/members logic from a NEW module (class_projection*, cold.rs were off limits to this lane).
-2. Type order: the writer's class order comes from the linker's `class_inventory`; mirror it or sort canonically.
-3. Map-instance init procs (1,337 only-a/only-b: keyed differently, instance numbering) and instances/map/resources:
-   resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
-4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
-5. Print time-per-step in `to_image`; make the template conversion cached.
+Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), before / after (only-in-dmb / only-in-units / differing):
+
+| category | before | after |
+|---|---|---|
+| header | 0/0/1 | 0/0/0 |
+| type_order | 0/0/1 | 0/0/0 |
+| types | 0/23/426,683 | 0/0/0 (1,224,129 compared) |
+| proc_set | 1,337/1,337/0 | 0/0/0 |
+| proc_code | 1,337/1,337/1,237 | 0/0/0 (132,291 procs, 8,004,469 instructions) |
+| globals | 370/47/3 | 0/0/0 (4,767) |
+| resources | 3,819/2,417/0 | 0/0/0 (3,819) |
+| instances | 3,271/0/70 | 0/0/0 (3,341) |
+| world | 0/0/3 | 0/0/0 |
+| map | 7,994/0/1 | 0/0/0 (7,995) |
+
+Timing (same compile run, quiet machine, dev-fast dmbc, 2 workers; `DMB_TIMINGS_DETAIL=1` prints the composer's own phases):
+the image from units 5.77 s (record model 2.12, model to tables 0.61, pass 1 0.26, pass 2 0.39, pass 3 decode 2.28, +0.53 s to write it)
+against the compile's SymbolicLinking 4.81 s + Composition (links the words, writes the `.dmb`) 4.85 s + `from_dmb` load of that `.dmb` 6.41 s = 16.07 s.
+Loading the saved image takes 2.14 s (`rustydream image-info`). Before this lane the units image took 14.9 s. Under heavy machine load the same
+steps scale together (one run: units image 21.5 s against link 29.0 + composition 16.2 + `from_dmb` 10.5). `decode_code` no longer allocates a
+context string or a hash entry per instruction (it also speeds `from_dmb`).
+
+`--emit-image` works in every mode: a stored session hit and a patch of the retained output are skipped for a request that carries it (the
+request compiles the whole program), so the daemon, a cached one-shot compile and a compile after an incremental one all write the image
+(`dmbc/tests/image_emit_modes.rs`; the daemon in it is private: `DMB_DAEMON_NAMESPACE`, `DMB_CACHE_DIR`, idle exit 20 s).
+`rustydream_image::open::open` loads an image or a `.dmb` (`rustydream image-info FILE`; `image-diff` takes either), so a boot needs no `.dmb`.
+
+Reproduce: in `tools/dmb`: `cargo build --profile dev-fast -p dmbc`; every fixture: `cargo test --profile dev-fast -p dmbc --test image_parity`
+(about 9 min); modes: `cargo test --profile dev-fast -p dmbc --test image_emit_modes`. The game: copy `fluffstation.dme` to `fluffstation.test.dme`, then
+`dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG --artifact-directory D --emit-image D/units.img fluffstation.test.dme`
+(prints the time of each step as `program image: timing ...`), `rustydream image-diff D/fluffstation.test.dmb D/units.img` (build rustydream with
+`cargo build -p rustydream` in `runtime`; add `--config 'profile.dev.package.rustydream-image.opt-level=3'` and the same for `byond-dmb` for a quick diff).
+
+Next: the bvm world loads the image through `open::open` (lane feat/runtime-world-from-image); the units image still needs the compile's table
+assignment (`SymbolicLinking`) and the composer's record model, so removing the whole-program link step in the compiler itself is a separate step
+(the record model is 2.1 s of the 5.8 s); `Insn.operands` is a `Vec` per instruction (a flat operand pool would cut decode time and image size).
+
+### 2026-12-06 bvm boot items (feat/runtime-conformance-2)
+- `NewArgList` (0xcf) expansion and list `Cut`/`Join`/`Swap` already exist in bvm on master (`calls.rs`, `simple.rs`); `RemoveAll` is not a BYOND list proc and is not implemented.
+- `DmList::position` (`crates/bvm/src/list.rs`) now answers from a lazy hash index for lists of 24 or more items (first occurrence of number, text, object and list keys); any edit drops the index. Alist/assoc lookups use it. `Cut` drains in one pass.
+- Regex (RegexNew 0x13a) is in `crates/bvm/src/regex.rs` and `regexvm.rs`; the `bworld` first-failure line above predates it.
+- `typesof(/a/proc)` and `/verb` (a text path; the game's `InitGlobal` scan uses it) are answered in bvm (`simple.rs` `typesof_procs`): global initializers now run (1874 `InitGlobal` procs found). `BVM_ERR_TRACE=1` prints every runtime error with the proc path and pc to stderr.
+- Boot with `explore` on the game dmb now reaches `world/New`; next errors by count: `call(holder, "build_ship_names")` undefined (18), `null.Add()` in `/datum/lore/organization/New` (13, follows), IconNew/IconStatesMode (8 each, host), `signature_vars_of` variable operand (4), REF of a list, MatrixNew, FilterNewArgList, CallLib (host).

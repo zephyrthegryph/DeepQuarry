@@ -1,0 +1,14 @@
+[package]
+name = "rustydream-bworld"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "World model built from a ProgramImage: types, globals, map, and the Host for the BYOND interpreter"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }
+rustydream-natives-rustg = { path = "../natives-rustg" }
+# Links the verdigris binds (`inventory` registration) and gives `registered_binds()`.
+rustydream-natives-verdigris = { path = "../natives-verdigris" }
+vg-host = { path = "../../../verdigris/host", default-features = false, features = ["inproc"] }

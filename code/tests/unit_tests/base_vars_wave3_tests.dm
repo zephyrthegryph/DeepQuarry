@@ -22,7 +22,6 @@
 		list(/mob/living, "is_ventcrawling", TRUE, FALSE),
 		list(/mob/living, "weight_gain", 2, 1),
 		list(/mob/living, "weight_loss", 2, 0.5),
-		list(/mob/living, "vore_egg_type", "snake", "egg"),
 		list(/mob/living, "stuffing_feeder", TRUE, FALSE),
 		list(/mob/living, "appendage_alt_setting", TRUE, FALSE),
 		list(/mob/living/carbon, "dream_wait", 5, 0),

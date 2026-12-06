@@ -49,13 +49,12 @@
 /**
  * Called when mob despawns early (via cryopod)!
  */
-/proc/persist_despawned_mob(mob/occupant, obj/machinery/cryopod/pod)
-	ASSERT(istype(pod))
-	ASSERT(ispath(pod.spawnpoint_type, /datum/spawnpoint))
-	persist_interround_data(occupant, pod.spawnpoint_type)
+/proc/persist_despawned_mob(mob/occupant)
+	persist_interround_data(occupant)
 	return 1
 
-/proc/persist_interround_data(mob/occupant, datum/spawnpoint/new_spawn_point_type)
+/// What a character keeps from one round to the next: its NIF (see persist_nif_data()). Nothing else is carried.
+/proc/persist_interround_data(mob/occupant)
 	if(!istype(occupant))
 		stack_trace("Persist (PID): Given non-mob [occupant].")
 		return
@@ -65,31 +64,8 @@
 		WARNING("Persist (PID): Skipping [occupant] for persisting, as they have no prefs.")
 		return
 
-	//This one doesn't rely on persistence prefs
 	if(ishuman(occupant) && occupant.stat != DEAD)
-		persist_nif_data(occupant, prefs)
-
-	if(!prefs.read_preference(/datum/preference/numeric/human/persistence_settings))
-		return // Persistence disabled by preference settings
-
-	// Okay we can start saving the data
-	if(new_spawn_point_type && prefs.read_preference(/datum/preference/numeric/human/persistence_settings) & PERSIST_SPAWN)
-		prefs.update_preference_by_type(/datum/preference/choiced/living/spawnpoint, initial(new_spawn_point_type.display_name))
-	if(ishuman(occupant) && occupant.stat != DEAD)
-		var/mob/living/carbon/human/H = occupant
-		testing("Persist (PID): Saving stuff from [H] to [prefs] ([REF(prefs)]).")
-		if(prefs.read_preference(/datum/preference/numeric/human/persistence_settings) & PERSIST_ORGANS)
-			apply_organs_to_prefs(H, prefs)
-		if(prefs.read_preference(/datum/preference/numeric/human/persistence_settings) & PERSIST_MARKINGS)
-			apply_markings_to_prefs(H, prefs)
-		if(prefs.read_preference(/datum/preference/numeric/human/persistence_settings) & PERSIST_WEIGHT)
-			resolve_excess_nutrition(H)
-			prefs.update_preference_by_type(/datum/preference/numeric/human/weight_vr, STATE_GET(H, bodyweight, weight))
-		if(prefs.read_preference(/datum/preference/numeric/human/persistence_settings) & PERSIST_SIZE)
-			prefs.update_preference_by_type(/datum/preference/numeric/human/size_multiplier, H.size_multiplier)
-
-	prefs.save_character()
-	prefs.save_preferences()
+		persist_nif_data(occupant)
 
 // Saves mob's current coloration state to prefs.
 /proc/apply_coloration_to_prefs(mob/living/carbon/human/character, datum/preferences/prefs)
@@ -104,71 +80,6 @@
 
 	prefs.update_preference_by_type(/datum/preference/text/human/f_style, character.looks.facial_style)
 	prefs.update_preference_by_type(/datum/preference/text/human/b_type, character.dna ? character.dna.b_type : DEFAULT_BLOOD_TYPE)
-
-// Saves mob's current custom species, ears, tail, wings and digitigrade legs state to prefs.
-// Saves mob's current organ state to prefs.
-/proc/apply_organs_to_prefs(mob/living/carbon/human/character, datum/preferences/prefs)
-	if(!istype(character) || !character.species) return
-	var/list/organ_data = prefs.read_preference(/datum/preference/organ_data) || list()
-	var/list/rlimb_data = prefs.read_preference(/datum/preference/rlimb_data) || list()
-	// Checkify the limbs!
-	for(var/name in character.species.has_limbs)
-		var/obj/item/organ/external/external_organ = character.organs_by_name[name]
-		if(!external_organ)
-			if(name in GLOB.storable_amputated_organs)
-				organ_data[name] = "amputated"
-			else
-				rlimb_data.Remove(name) // Missing limb and not in the global list means default model
-		else if(external_organ.is_robotic())
-			organ_data[name] = "cyborg"
-			if(external_organ.model)
-				rlimb_data[name] = external_organ.model
-			else
-				rlimb_data.Remove(name) // Missing rlimb_data entry means default model
-		else
-			organ_data.Remove(name) // Misisng organ_data entry means normal
-
-	// Internal organs also
-	for(var/name in character.species.has_organ)
-		var/obj/item/organ/internal_organ = character.organ_in(name)
-		if(internal_organ)
-			if(istype(internal_organ, /obj/item/organ/internal/mmi_holder/robot))
-				organ_data[name] = FBP_DIGITAL // Need a better way to detect this special type
-			else if(internal_organ.robotic == ORGAN_ASSISTED)
-				organ_data[name] = FBP_ASSISTED
-			else if(internal_organ.is_robotic())
-				organ_data[name] = FBP_MECHANICAL
-			else
-				organ_data.Remove(name) // Missing organ_data entry means normal
-	prefs.write_preference(GLOB.preference_entries[/datum/preference/organ_data], organ_data)
-	prefs.write_preference(GLOB.preference_entries[/datum/preference/rlimb_data], rlimb_data)
-
-// Saves mob's current body markings state to prefs.
-/proc/apply_markings_to_prefs(mob/living/carbon/human/character, datum/preferences/prefs)
-	if(!istype(character)) return
-	prefs.persist_markings(character.get_prioritised_markings()) // migrated pref, overwrite with new list
-
-/**
-* Resolve any surplus/deficit in nutrition's effet on weight all at once.
-* Normally this would slowly apply during the round; once we get to the end
-* we need to apply it all at once.
-*/
-/proc/resolve_excess_nutrition(mob/living/carbon/C)
-	if(C.stat == DEAD)
-		return // You don't metabolize if dead
-	if(!C.species || !C.species.hunger_factor)
-		return // You don't metabolize if your species doesn't eat!
-	// Each Life() tick, you gain/lose weight proportional to your metabolism, and lose species.hunger_factor nutrition
-	var/weight_per_nutrition = MOB_WEIGHT_METABOLISM / C.species.hunger_factor
-
-	if(nutrition_of(C) > MIN_NUTRITION_TO_GAIN && STATE_GET(C, bodyweight, weight) < MAX_MOB_WEIGHT && STATE_GET(C, bodyweight, weight_gain))
-		// Weight Gain!
-		var/gain = (nutrition_of(C) - MIN_NUTRITION_TO_GAIN) * weight_per_nutrition * STATE_GET(C, bodyweight, weight_gain)/100
-		STATE_SET(C, bodyweight, weight, min(MAX_MOB_WEIGHT, STATE_GET(C, bodyweight, weight) + gain))
-	else if(nutrition_of(C) <= MAX_NUTRITION_TO_LOSE && STATE_GET(C, bodyweight, weight) > MIN_MOB_WEIGHT && STATE_GET(C, bodyweight, weight_loss))
-		// Weight Loss!
-		var/loss = (MAX_NUTRITION_TO_LOSE - nutrition_of(C)) * weight_per_nutrition * STATE_GET(C, bodyweight, weight_loss)/100
-		STATE_SET(C, bodyweight, weight, max(MIN_MOB_WEIGHT, STATE_GET(C, bodyweight, weight) - loss))
 
 /**
 * Persist any NIF data that needs to be persisted. It's stored in a list to make it more malleable
@@ -227,22 +138,9 @@
 	for(var/mob/living/carbon/human/Player in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(!Player.mind || isnewplayer(Player))
 			continue // No mind we can do nothing, new players we care not for
-		else if(Player.stat == DEAD)
-			if(isobserver(Player))
-				var/mob/observer/dead/O = Player
-				if(O.started_as_observer)
-					continue // They are just a pure observer, ignore
-			// Died and were not cloned - Respawn at centcomm
-			persist_interround_data(Player, using_map.spawnpoint_died)
-		else
-			var/turf/playerTurf = get_turf(Player)
-			if(!playerTurf)
-				log_runtime("Player [Player.name] ([Player.ckey]) playing as [Player.species] was in nullspace at round end.")
-				continue
-			if(isAdminLevel(playerTurf.z))
-				// Evac'd - Next round they arrive on the shuttle.
-				persist_interround_data(Player, using_map.spawnpoint_left)
-			else
-				// Stayed on station, go to dorms
-				persist_interround_data(Player, using_map.spawnpoint_stayed)
+		if(Player.stat == DEAD && isobserver(Player))
+			var/mob/observer/dead/O = Player
+			if(O.started_as_observer)
+				continue // They are just a pure observer, ignore
+		persist_interround_data(Player)
 	return 1

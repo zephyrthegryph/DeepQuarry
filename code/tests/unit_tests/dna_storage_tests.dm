@@ -81,8 +81,6 @@
 	D.ResetSE()
 	D.unique_enzymes = md5("dna_clone_is_identical")
 	D.set_real_name("Test Clone Source")
-	D.custom_heat = list("It's warm.")
-	D.custom_cold = list("It's cold.")
 	D.species_traits = list("test_trait")
 
 	var/datum/dna/clone = D.Clone()
@@ -95,9 +93,9 @@
 
 	// Lists must be copied, not shared by reference (mutating the clone must not
 	// affect the source).
-	TEST_ASSERT(clone.custom_heat != D.custom_heat, "clone.custom_heat should be a distinct list instance")
-	clone.custom_heat += "New line."
-	TEST_ASSERT_EQUAL(length(D.custom_heat), 1, "mutating the clone's custom_heat should not affect the source")
+	TEST_ASSERT(clone.species_traits != D.species_traits, "clone.species_traits should be a distinct list instance")
+	clone.species_traits += "new_trait"
+	TEST_ASSERT_EQUAL(length(D.species_traits), 1, "mutating the clone's species_traits should not affect the source")
 
 	qdel(D)
 	qdel(clone)

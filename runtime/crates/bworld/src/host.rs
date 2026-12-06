@@ -1,0 +1,881 @@
+//! Stage 4: `Host` over the world store, what the interpreter calls for
+//! everything that touches objects, the map and the outside.
+//!
+//! Anything not implemented returns an error naming it and is counted in
+//! `World::gaps`; nothing returns a made-up success. The few visual-only
+//! built-ins (`flick`, `animate`) have nothing to draw on a server without
+//! clients: they are counted under `note:` and do nothing.
+
+use std::sync::Arc;
+
+use rustydream_bvm::ops;
+use rustydream_bvm::{DmList, Host, HostResult, ListStore, Name, ObjId, Value};
+use rustydream_image::{Operand, TypeId};
+
+use crate::world::{Kind, LOG_OBJ, WORLD_OBJ, World};
+
+pub const NORTH: i32 = 1;
+pub const SOUTH: i32 = 2;
+pub const EAST: i32 = 4;
+pub const WEST: i32 = 8;
+
+fn dir_delta(d: i32) -> (i32, i32) {
+    let dx = if d & EAST != 0 { 1 } else if d & WEST != 0 { -1 } else { 0 };
+    let dy = if d & NORTH != 0 { 1 } else if d & SOUTH != 0 { -1 } else { 0 };
+    (dx, dy)
+}
+
+fn num(v: &Value) -> Option<f32> {
+    v.as_num()
+}
+
+impl World {
+    fn is_obj_of(&self, v: &Value, root: Option<TypeId>) -> bool {
+        matches!(v, Value::Obj(o) if self.is_type(*o, root))
+    }
+
+    fn empty_list(&mut self) -> Value {
+        Value::List(self.lists.alloc_items(Vec::new()))
+    }
+
+    fn contents_value(&mut self, o: ObjId) -> Value {
+        let items: Vec<Value> = self.obj(o).contents.iter().map(|c| Value::Obj(*c)).collect();
+        match self.obj(o).contents_list {
+            Some(l) if self.lists.get(l).is_some() => {
+                if let Some(list) = self.lists.get_mut(l) {
+                    *list = DmList::from_items(items);
+                }
+                Value::List(l)
+            }
+            _ => {
+                let l = self.lists.alloc_items(items);
+                self.obj_mut(o).contents_list = Some(l);
+                Value::List(l)
+            }
+        }
+    }
+
+    /// `obj.vars`: a list of the variable names whose element reads and writes
+    /// go to the object (the interpreter checks `DmList::vars_of`).
+    fn vars_value(&mut self, o: ObjId) -> Value {
+        if let Some(l) = self.obj(o).vars_list {
+            if self.lists.get(l).is_some() {
+                return Value::List(l);
+            }
+        }
+        let mut names = Vec::new();
+        if let Some(ty) = self.obj(o).ty {
+            for i in 0..self.types.info(ty).vars.len() {
+                let id = self.types.info(ty).vars[i].0;
+                names.push(self.text_value(id));
+            }
+            // Variables declared `global` on the type or an ancestor are listed too (the global-variables holder's
+            // globals are all of this kind).
+            for t in self.chain(ty) {
+                for i in 0..self.types.info(t).static_decls.len() {
+                    let id = self.types.info(t).static_decls[i];
+                    names.push(self.text_value(id));
+                }
+            }
+        }
+        let mut list = DmList::from_items(names);
+        list.vars_of = Some(o);
+        let l = self.lists.alloc(list);
+        self.obj_mut(o).vars_list = Some(l);
+        Value::List(l)
+    }
+
+    fn world_get(&mut self, name: &Name<'_>) -> Value {
+        let t = name.text;
+        match t {
+            b"time" => Value::Num(self.time),
+            b"realtime" => Value::Num(byond_realtime() as f32),
+            b"timeofday" => Value::Num((byond_realtime() % 864_000.0) as f32),
+            b"tick_lag" => Value::Num(self.image.world.tick_lag_ms as f32 / 100.0),
+            b"fps" => Value::Num(if self.image.world.tick_lag_ms == 0 { 10.0 } else { 1000.0 / self.image.world.tick_lag_ms as f32 }),
+            b"maxx" => Value::Num(f32::from(self.dims[0])),
+            b"maxy" => Value::Num(f32::from(self.dims[1])),
+            b"maxz" => Value::Num(f32::from(self.dims[2])),
+            b"log" => Value::Obj(LOG_OBJ),
+            b"contents" => {
+                let all = self.contents(&Value::Obj(WORLD_OBJ)).unwrap_or_default();
+                match self.obj(WORLD_OBJ).contents_list {
+                    Some(l) if self.lists.get(l).is_some() => {
+                        if let Some(list) = self.lists.get_mut(l) {
+                            *list = DmList::from_items(all);
+                        }
+                        Value::List(l)
+                    }
+                    _ => {
+                        let l = self.lists.alloc_items(all);
+                        self.obj_mut(WORLD_OBJ).contents_list = Some(l);
+                        Value::List(l)
+                    }
+                }
+            }
+            b"hub" => match self.image.world.hub {
+                Some(h) => self.text_value(h),
+                None => Value::Null,
+            },
+            b"hub_password" => match self.image.world.hub_password {
+                Some(h) => self.text_value(h),
+                None => Value::Null,
+            },
+            // No network listener: no address, port 0.
+            b"address" | b"internet_address" => Value::Null,
+            b"port" => Value::Num(0.0),
+            b"byond_version" => Value::Num(516.0),
+            b"byond_build" => Value::Num(1683.0),
+            b"version" => Value::Num(self.image.world.version as f32),
+            b"mob" => self.image.world.default_mob.map_or(Value::Null, |t| self.type_value(t)),
+            b"turf" => self.image.world.default_turf.map_or(Value::Null, |t| self.type_value(t)),
+            b"area" => self.image.world.default_area.map_or(Value::Null, |t| self.type_value(t)),
+            b"name" => match self.image.world.name {
+                Some(n) => self.text_value(n),
+                None => Value::Null,
+            },
+            b"params" => {
+                if let Some(v) = self.world_vars.get(&name.id) {
+                    return v.clone();
+                }
+                let mut list = DmList::default();
+                let pairs = self.params.clone();
+                for (k, v) in pairs {
+                    list.push_assoc(Value::text(&k), Value::text(&v));
+                }
+                let id = self.lists.alloc(list);
+                self.world_vars.insert(name.id, Value::List(id));
+                Value::List(id)
+            }
+            _ => {
+                if let Some(v) = self.world_vars.get(&name.id) {
+                    return v.clone();
+                }
+                // Builtin world variables with a fixed value on a server that has no
+                // network, profiler or tick meter. Each read is counted.
+                let default = match t {
+                    b"status" | b"host" => Some(Value::text("")),
+                    b"cpu" | b"map_cpu" | b"tick_usage" | b"sleep_offline" => Some(Value::Num(0.0)),
+                    b"loop_checks" | b"visibility" => Some(Value::Num(1.0)),
+                    _ => None,
+                };
+                match default {
+                    Some(v) => {
+                        self.gap(format!("note: world.{} read as its constant default", String::from_utf8_lossy(t)));
+                        v
+                    }
+                    None => {
+                        self.gap(format!("world var read, never set: world.{}", String::from_utf8_lossy(t)));
+                        Value::Null
+                    }
+                }
+            }
+        }
+    }
+
+    fn real_get(&mut self, o: ObjId, name: &Name<'_>) -> Value {
+        let ty = self.obj(o).ty;
+        if let Some(ty) = ty {
+            if let Some(slot) = self.var_slot(ty, name.id) {
+                return self.obj(o).vars[slot].clone();
+            }
+        }
+        let b = self.names.builtin;
+        if name.id == b.loc {
+            return self.obj(o).loc.map_or(Value::Null, Value::Obj);
+        }
+        if name.id == b.x || name.id == b.y || name.id == b.z {
+            let c = self.coords(o).unwrap_or([0; 3]);
+            let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
+            return Value::Num(f32::from(c[i]));
+        }
+        if name.id == b.contents {
+            return self.contents_value(o);
+        }
+        if name.id == b.type_ {
+            return ty.map_or(Value::Null, |t| self.type_value(t));
+        }
+        if name.id == b.vars {
+            return self.vars_value(o);
+        }
+        if name.id == b.parent_type {
+            return ty.and_then(|t| self.types.info(t).parent).map_or(Value::Null, |p| self.type_value(p));
+        }
+        if let Some((_, v)) = self.obj(o).extra.iter().find(|e| e.0 == name.id) {
+            return v.clone();
+        }
+        // A builtin never written: BYOND's default for it is null/0. Counted so
+        // the list of builtin variables the game reads is visible.
+        self.gap(format!("note: read of builtin/undeclared var `{}` (null)", String::from_utf8_lossy(name.text)));
+        Value::Null
+    }
+}
+
+impl Host for World {
+    fn lists(&mut self) -> &mut ListStore {
+        &mut self.lists
+    }
+
+    fn world(&self) -> ObjId {
+        WORLD_OBJ
+    }
+
+    fn type_of(&self, obj: ObjId) -> Option<TypeId> {
+        self.objects.get(obj.0 as usize).and_then(|o| o.ty)
+    }
+
+    fn new_object(&mut self, ty: TypeId) -> HostResult<ObjId> {
+        Ok(self.create_object(ty))
+    }
+
+    fn delete_object(&mut self, obj: ObjId) -> HostResult<()> {
+        let Some(o) = self.objects.get(obj.0 as usize) else { return Err("del of a bad object".into()) };
+        if o.deleted || !matches!(o.kind, Kind::Real) {
+            return Ok(());
+        }
+        self.relocate(obj, None);
+        let inside: Vec<ObjId> = std::mem::take(&mut self.obj_mut(obj).contents);
+        for c in inside {
+            self.obj_mut(c).loc = None;
+        }
+        let o = self.obj_mut(obj);
+        o.deleted = true;
+        o.vars.clear();
+        o.extra.clear();
+        Ok(())
+    }
+
+    fn get_var(&mut self, obj: ObjId, name: Name<'_>) -> HostResult<Value> {
+        let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
+        if o.deleted {
+            return Err(format!("read of {} on a deleted object", String::from_utf8_lossy(name.text)));
+        }
+        Ok(match o.kind {
+            Kind::World => self.world_get(&name),
+            Kind::Log => {
+                self.gap(format!("read of world.log.{}", String::from_utf8_lossy(name.text)));
+                Value::Null
+            }
+            Kind::Real => self.real_get(obj, &name),
+        })
+    }
+
+    fn set_var(&mut self, obj: ObjId, name: Name<'_>, value: Value) -> HostResult<()> {
+        let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
+        match o.kind {
+            Kind::World => {
+                self.world_vars.insert(name.id, value);
+                return Ok(());
+            }
+            Kind::Log => {
+                self.gap("write to world.log.<var>");
+                return Ok(());
+            }
+            Kind::Real => {}
+        }
+        if o.deleted {
+            return Err(format!("write of {} on a deleted object", String::from_utf8_lossy(name.text)));
+        }
+        if let Some(ty) = o.ty {
+            if let Some(slot) = self.var_slot(ty, name.id) {
+                if name.id == self.names.builtin.tag {
+                    self.register_tag(obj, &value);
+                }
+                self.obj_mut(obj).vars[slot] = value;
+                return Ok(());
+            }
+        }
+        let b = self.names.builtin;
+        if name.id == b.loc {
+            let to = match value {
+                Value::Obj(l) => Some(l),
+                Value::Null => None,
+                other => return Err(format!("loc set to {}", other.kind_name())),
+            };
+            self.relocate(obj, to);
+            return Ok(());
+        }
+        if name.id == b.x || name.id == b.y || name.id == b.z {
+            let c = self.coords(obj).unwrap_or([0; 3]);
+            let n = num(&value).unwrap_or(0.0) as i32;
+            let (x, y, z) = (i32::from(c[0]), i32::from(c[1]), i32::from(c[2]));
+            let (x, y, z) = if name.id == b.x { (n, y, z) } else if name.id == b.y { (x, n, z) } else { (x, y, n) };
+            let to = self.turf_at(x, y, z);
+            self.relocate(obj, to);
+            return Ok(());
+        }
+        if name.id == b.contents || name.id == b.type_ || name.id == b.parent_type {
+            return Err(format!("variable {} is read-only", String::from_utf8_lossy(name.text)));
+        }
+        if name.id == b.tag {
+            self.register_tag(obj, &value);
+        }
+        let o = self.obj_mut(obj);
+        match o.extra.iter_mut().find(|e| e.0 == name.id) {
+            Some(e) => e.1 = value,
+            None => o.extra.push((name.id, value)),
+        }
+        Ok(())
+    }
+
+    fn initial_var(&mut self, obj: ObjId, name: Name<'_>) -> HostResult<Value> {
+        let Some(ty) = self.type_of(obj) else { return Ok(Value::Null) };
+        match self.types.var_default(ty, name.id).copied() {
+            Some(c) => Ok(self.const_value(&c)),
+            None => Ok(Value::Null),
+        }
+    }
+
+    fn obj_text(&mut self, obj: ObjId) -> Vec<u8> {
+        let o = self.obj(obj);
+        match o.kind {
+            Kind::World => return b"world".to_vec(),
+            Kind::Log => return b"world.log".to_vec(),
+            Kind::Real => {}
+        }
+        if let Some(ty) = o.ty {
+            if let Some(slot) = self.var_slot(ty, self.names.builtin.name) {
+                if let Some(Value::Str(s)) = o.vars.get(slot) {
+                    return s.to_vec();
+                }
+            }
+            return self.image.string(self.image.types[ty.index()].path).to_vec();
+        }
+        Vec::new()
+    }
+
+    fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
+        match target {
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
+                self.log_lines += 1;
+                if self.echo_log {
+                    println!("world.log: {}", String::from_utf8_lossy(text));
+                }
+                Ok(())
+            }
+            Value::Obj(_) => {
+                self.gap("note: output to a mob or client dropped (no clients are connected)");
+                Ok(())
+            }
+            other => Err(format!("output to a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn call_proc(&mut self, receiver: &Value, name: &[u8], args: &[Value]) -> HostResult<Option<Value>> {
+        if matches!(receiver, Value::Obj(o) if *o == WORLD_OBJ) {
+            match name {
+                // `world.GetConfig("env", name)` reads the process environment.
+                b"GetConfig" => {
+                    return Ok(Some(match (args.first(), args.get(1)) {
+                        (Some(Value::Str(set)), Some(Value::Str(key))) if &set[..] == b"env" => {
+                            match std::env::var(&*String::from_utf8_lossy(key)) {
+                                Ok(v) => Value::text(&v),
+                                Err(_) => Value::Null,
+                            }
+                        }
+                        (Some(Value::Str(set)), _) => {
+                            self.gap(format!("world.GetConfig({}): only the env set is implemented (null)", String::from_utf8_lossy(set)));
+                            Value::Null
+                        }
+                        _ => Value::Null,
+                    }));
+                }
+                _ => {}
+            }
+        }
+        self.gap(format!("call_proc: built-in proc `{}` on an object", String::from_utf8_lossy(name)));
+        Ok(None)
+    }
+
+    fn call_parent(&mut self, src: &Value, name: &[u8], args: &[Value]) -> HostResult<Value> {
+        let Value::Obj(o) = src else { return Ok(Value::Null) };
+        let o = *o;
+        match name {
+            // `/atom/movable/New(loc)` places the new atom.
+            b"New" => {
+                if self.is_obj_of(src, self.roots.movable) {
+                    if let Some(Value::Obj(l)) = args.first() {
+                        self.relocate(o, Some(*l));
+                    }
+                }
+                Ok(Value::Null)
+            }
+            b"Del" | b"Destroy" => {
+                self.delete_object(o)?;
+                Ok(Value::Num(1.0))
+            }
+            b"Enter" | b"Exit" | b"Cross" | b"Uncross" => Ok(Value::Num(1.0)),
+            b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump" | b"Click" | b"DblClick" | b"MouseDown"
+            | b"MouseUp" | b"MouseDrop" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel"
+            | b"Stat" | b"Topic" => Ok(Value::Null),
+            // The profiler is not built; its controls do nothing and read back empty.
+            b"Profile" => {
+                self.gap("note: world.Profile() is a no-op (no profiler in the runtime)");
+                Ok(Value::Null)
+            }
+            b"Move" => {
+                let to = match args.first() {
+                    Some(Value::Obj(l)) => Some(*l),
+                    _ => None,
+                };
+                self.relocate(o, to);
+                self.gap("note: Move() relocates without running Enter/Entered/Exited/Cross hooks");
+                Ok(Value::Num(1.0))
+            }
+            other => {
+                self.gap(format!("call_parent: built-in `{}` has no implementation", String::from_utf8_lossy(other)));
+                Err(format!("built-in proc {} is not implemented", String::from_utf8_lossy(other)))
+            }
+        }
+    }
+
+    fn contents(&mut self, container: &Value) -> HostResult<Vec<Value>> {
+        match container {
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len())
+                .filter(|i| {
+                    let ob = &self.objects[*i];
+                    !ob.deleted && ob.ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)))
+                })
+                .map(|i| Value::Obj(ObjId(i as u32)))
+                .collect()),
+            Value::Obj(o) => Ok(self.obj(*o).contents.iter().map(|c| Value::Obj(*c)).collect()),
+            Value::Type { ty, .. } => {
+                let ty = *ty;
+                Ok((2..self.objects.len())
+                    .filter(|i| {
+                        let ob = &self.objects[*i];
+                        !ob.deleted && ob.ty.is_some_and(|t| self.types.is_a(t, ty))
+                    })
+                    .map(|i| Value::Obj(ObjId(i as u32)))
+                    .collect())
+            }
+            other => Err(format!("iteration over a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn report_error(&mut self, message: &str) {
+        self.gap(format!("runtime error: {message}"));
+    }
+
+    fn builtin(&mut self, opcode: u32, args: &[Value], _operands: &[Operand]) -> HostResult<Value> {
+        let name = ops::lookup(opcode).map_or("?", |r| r.name);
+        let flag = |b: bool| Ok(Value::bool(b));
+        let a0 = args.first();
+        match name {
+            "IsLoc" => flag(a0.is_some_and(|v| {
+                self.is_obj_of(v, self.roots.turf)
+                    || self.is_obj_of(v, self.roots.area)
+                    || self.is_obj_of(v, self.roots.obj)
+                    || self.is_obj_of(v, self.roots.mob)
+            })),
+            "IsMob" => flag(a0.is_some_and(|v| self.is_obj_of(v, self.roots.mob))),
+            "IsObj" => flag(a0.is_some_and(|v| self.is_obj_of(v, self.roots.obj))),
+            "IsArea" => flag(a0.is_some_and(|v| self.is_obj_of(v, self.roots.area))),
+            "IsTurf" => flag(a0.is_some_and(|v| self.is_obj_of(v, self.roots.turf))),
+            "IsMovable" => flag(a0.is_some_and(|v| self.is_obj_of(v, self.roots.movable))),
+            "LocatePos" => {
+                let n = |i: usize| args.get(i).and_then(num).unwrap_or(0.0) as i32;
+                Ok(self.turf_at(n(0), n(1), n(2)).map_or(Value::Null, Value::Obj))
+            }
+            "GetStep" => {
+                let (Some(Value::Obj(o)), Some(d)) = (a0, args.get(1).and_then(num)) else { return Ok(Value::Null) };
+                let Some(c) = self.coords(*o) else { return Ok(Value::Null) };
+                let d = d as i32;
+                let (dx, dy) = dir_delta(d);
+                let dz = if d & 16 != 0 { 1 } else if d & 32 != 0 { -1 } else { 0 };
+                Ok(self
+                    .turf_at(i32::from(c[0]) + dx, i32::from(c[1]) + dy, i32::from(c[2]) + dz)
+                    .map_or(Value::Null, Value::Obj))
+            }
+            "GetDist" => {
+                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(Value::Num(127.0)) };
+                match (self.coords(*a), self.coords(*b)) {
+                    (Some(p), Some(q)) if p[2] == q[2] => {
+                        let dx = (i32::from(p[0]) - i32::from(q[0])).abs();
+                        let dy = (i32::from(p[1]) - i32::from(q[1])).abs();
+                        Ok(Value::Num(dx.max(dy) as f32))
+                    }
+                    _ => Ok(Value::Num(127.0)),
+                }
+            }
+            "GetDir" => {
+                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(Value::Num(0.0)) };
+                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*b)) else { return Ok(Value::Num(0.0)) };
+                let dx = i32::from(q[0]) - i32::from(p[0]);
+                let dy = i32::from(q[1]) - i32::from(p[1]);
+                let mut d = 0;
+                if dy > 0 {
+                    d |= NORTH
+                } else if dy < 0 {
+                    d |= SOUTH
+                }
+                if dx > 0 {
+                    d |= EAST
+                } else if dx < 0 {
+                    d |= WEST
+                }
+                Ok(Value::Num(d as f32))
+            }
+            "Turn" => {
+                let (Some(Value::Num(d)), Some(a)) = (a0, args.get(1).and_then(num)) else {
+                    return Err("turn() of an icon is not implemented".into());
+                };
+                // Clockwise degrees per direction.
+                let deg = |d: i32| match d {
+                    1 => Some(0),
+                    5 => Some(45),
+                    4 => Some(90),
+                    6 => Some(135),
+                    2 => Some(180),
+                    10 => Some(225),
+                    8 => Some(270),
+                    9 => Some(315),
+                    _ => None,
+                };
+                let Some(start) = deg(*d as i32) else { return Ok(Value::Num(*d)) };
+                let step = ((a / 45.0).round() as i32) * 45;
+                let end = (start + step).rem_euclid(360);
+                let out = [(0, 1), (45, 5), (90, 4), (135, 6), (180, 2), (225, 10), (270, 8), (315, 9)];
+                Ok(Value::Num(out.iter().find(|e| e.0 == end).map_or(0.0, |e| e.1 as f32)))
+            }
+            "TypesOf" => {
+                let mut roots = Vec::new();
+                let mut proc_paths = Vec::new();
+                for v in args {
+                    match v {
+                        Value::Type { ty, .. } => roots.push(*ty),
+                        Value::Str(s) => {
+                            let path = String::from_utf8_lossy(s).into_owned();
+                            if let Some(t) = self.types.by_path(&path) {
+                                roots.push(t);
+                            } else if let Some(owner) = path.strip_suffix("/proc").or_else(|| path.strip_suffix("/verb")) {
+                                // `typesof(/T/proc)`: the procs `T` itself lists, as paths.
+                                if let Some(t) = self.types.by_path(owner) {
+                                    for (name, _) in self.types.info(t).procs.iter() {
+                                        let n: Vec<u8> = self.image.strings[name.0 as usize].iter().map(|b| if *b == b' ' { b'_' } else { *b }).collect();
+                                        let mut full = path.clone().into_bytes();
+                                        full.push(b'/');
+                                        full.extend_from_slice(&n);
+                                        proc_paths.push(Value::bytes(&full));
+                                    }
+                                } else {
+                                    self.gap(format!("typesof({path}): no such type"));
+                                }
+                            }
+                        }
+                        other => self.gap(format!("typesof: argument of kind {} ({other:?})", other.kind_name())),
+                    }
+                }
+                let mut out = proc_paths;
+                for i in 0..self.types.types.len() {
+                    let t = TypeId(i as u32);
+                    if roots.iter().any(|r| self.types.is_a(t, *r)) {
+                        out.push(self.type_value(t));
+                    }
+                }
+                Ok(Value::List(self.lists.alloc_items(out)))
+            }
+            "Text2Path" => match a0 {
+                Some(Value::Str(s)) => {
+                    Ok(self.types.by_path(&String::from_utf8_lossy(s)).map_or(Value::Null, |t| self.type_value(t)))
+                }
+                _ => Ok(Value::Null),
+            },
+            "LocateRef" => match a0 {
+                Some(Value::Type { ty, .. }) => {
+                    let ty = *ty;
+                    Ok((2..self.objects.len())
+                        .find(|i| {
+                            let o = &self.objects[*i];
+                            !o.deleted && o.ty.is_some_and(|t| self.types.is_a(t, ty))
+                        })
+                        .map_or(Value::Null, |i| Value::Obj(ObjId(i as u32))))
+                }
+                Some(Value::Str(s)) => {
+                    if let Some(o) = self.tags.get(&s[..]) {
+                        return Ok(Value::Obj(*o));
+                    }
+                    // `[0x2xxxxxx]` references from `ref()`.
+                    let t = String::from_utf8_lossy(s).into_owned();
+                    let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
+                    match u32::from_str_radix(hex, 16) {
+                        Ok(n) if n >> 24 == 0x2 && ((n & 0xff_ffff) as usize) < self.objects.len() => {
+                            Ok(Value::Obj(ObjId(n & 0xff_ffff)))
+                        }
+                        _ => Ok(Value::Null),
+                    }
+                }
+                Some(Value::Obj(o)) => Ok(Value::Obj(*o)),
+                _ => Ok(Value::Null),
+            },
+            "LocateType" => {
+                let items: Vec<Value> = match args.get(1) {
+                    Some(Value::List(l)) => self.lists.get(*l).map(|l| l.items.clone()).unwrap_or_default(),
+                    Some(c @ Value::Obj(_)) => self.contents(c)?,
+                    _ => Vec::new(),
+                };
+                match a0 {
+                    Some(Value::Type { ty, .. }) => {
+                        let ty = *ty;
+                        Ok(items
+                            .into_iter()
+                            .find(|v| matches!(v, Value::Obj(o) if self.obj(*o).ty.is_some_and(|t| self.types.is_a(t, ty))))
+                            .unwrap_or(Value::Null))
+                    }
+                    Some(Value::Obj(want)) => {
+                        Ok(items.into_iter().find(|v| matches!(v, Value::Obj(o) if o == want)).unwrap_or(Value::Null))
+                    }
+                    _ => Err("locate(tag) in a container is not implemented".into()),
+                }
+            }
+            "Ref" => match a0 {
+                Some(Value::Obj(o)) => Ok(Value::text(&format!("[0x{:x}]", 0x200_0000u32 | o.0))),
+                Some(Value::Null) | None => Ok(Value::Null),
+                Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
+            },
+            "Range" => {
+                let (Some(d), Some(Value::Obj(center))) = (a0.and_then(num), args.get(1)) else { return Ok(self.empty_list()) };
+                let Some(c) = self.coords(*center) else { return Ok(self.empty_list()) };
+                let d = d as i32;
+                let mut out = Vec::new();
+                for y in (i32::from(c[1]) - d)..=(i32::from(c[1]) + d) {
+                    for x in (i32::from(c[0]) - d)..=(i32::from(c[0]) + d) {
+                        if let Some(t) = self.turf_at(x, y, i32::from(c[2])) {
+                            out.push(Value::Obj(t));
+                            out.extend(self.obj(t).contents.iter().map(|o| Value::Obj(*o)));
+                        }
+                    }
+                }
+                Ok(Value::List(self.lists.alloc_items(out)))
+            }
+            "Block" => {
+                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(self.empty_list()) };
+                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*b)) else { return Ok(self.empty_list()) };
+                let mut out = Vec::new();
+                for z in p[2].min(q[2])..=p[2].max(q[2]) {
+                    for y in p[1].min(q[1])..=p[1].max(q[1]) {
+                        for x in p[0].min(q[0])..=p[0].max(q[0]) {
+                            if let Some(t) = self.turf_at(i32::from(x), i32::from(y), i32::from(z)) {
+                                out.push(Value::Obj(t));
+                            }
+                        }
+                    }
+                }
+                Ok(Value::List(self.lists.alloc_items(out)))
+            }
+            "NewImage" | "NewImageArgs" | "NewImageArgList" => self.make_image(name, args),
+            "LoadExt" => match (args.first(), args.get(1)) {
+                (Some(l), Some(f)) => Ok(self.ext_load(l, f)),
+                _ => Err("load_ext needs a library and a function".into()),
+            },
+            "CallExt" => match args.split_first() {
+                Some((h, rest)) => self.ext_call(h, rest),
+                None => Err("call_ext without a handle".into()),
+            },
+            "CallExtArgList" => match (args.first(), args.get(1)) {
+                (Some(h), Some(Value::List(l))) => {
+                    let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
+                    self.ext_call(h, &items)
+                }
+                (Some(h), _) => self.ext_call(h, &[]),
+                (None, _) => Err("call_ext without a handle".into()),
+            },
+            "CallLib" => match args {
+                [l, f, rest @ ..] => self.lib_call(l, f, rest),
+                _ => Err("call() needs a library and a function".into()),
+            },
+            "CallLibArgList" => match args {
+                [l, f, Value::List(a)] => {
+                    let items = self.lists.get(*a).map(|x| x.items.clone()).unwrap_or_default();
+                    self.lib_call(l, f, &items)
+                }
+                [l, f, ..] => self.lib_call(l, f, &[]),
+                _ => Err("call() needs a library and a function".into()),
+            },
+            "Time2Text" | "Time2TextTZ" => {
+                let tz_shift = match args.get(2) {
+                    Some(v) => num(v).map_or(0.0, |h| f64::from(h) * 36000.0),
+                    None => 0.0,
+                };
+                let ts = a0.and_then(num).map_or_else(|| byond_realtime(), f64::from);
+                let fmt = match args.get(1) {
+                    Some(Value::Str(f)) => String::from_utf8_lossy(f).into_owned(),
+                    _ => "DDD MMM DD hh:mm:ss YYYY".to_string(),
+                };
+                Ok(Value::text(&time2text(ts + tz_shift, &fmt)))
+            }
+            "Flick" | "Animate" => {
+                self.gap(format!("note: {name} is visual only and does nothing without clients"));
+                Ok(Value::Null)
+            }
+            "FExists" => match a0 {
+                Some(Value::Str(p)) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(p)).exists())),
+                _ => Ok(Value::Num(0.0)),
+            },
+            "File2Text" => match a0 {
+                Some(Value::Str(p)) => match std::fs::read(&*String::from_utf8_lossy(p)) {
+                    Ok(b) => Ok(Value::Str(Arc::from(b.as_slice()))),
+                    Err(_) => Ok(Value::Null),
+                },
+                _ => Ok(Value::Null),
+            },
+            "Text2File" => match (args.first(), args.get(1)) {
+                (Some(t), Some(Value::Str(p))) => {
+                    use std::io::Write;
+                    let text = match t {
+                        Value::Str(s) => s.to_vec(),
+                        Value::Num(n) => rustydream_bvm::format_number(*n).into_bytes(),
+                        _ => Vec::new(),
+                    };
+                    let path = String::from_utf8_lossy(p).into_owned();
+                    let ok = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text)).is_ok();
+                    Ok(Value::bool(ok))
+                }
+                _ => Err("text2file: the target is not a file path".into()),
+            },
+            "FDel" => match a0 {
+                Some(Value::Str(p)) => Ok(Value::bool(std::fs::remove_file(&*String::from_utf8_lossy(p)).is_ok())),
+                _ => Ok(Value::Num(0.0)),
+            },
+            _ => {
+                self.gap(format!("built-in opcode {opcode:#x} {name}"));
+                Err(format!("host: built-in {name} ({opcode:#x}) is not implemented"))
+            }
+        }
+    }
+}
+
+impl World {
+    /// Set a variable by name on a real object (declared slot, else an extra).
+    pub(crate) fn set_named(&mut self, o: ObjId, name: &[u8], value: Value) {
+        let id = self.names.intern(name);
+        let ty = self.obj(o).ty;
+        if let Some(slot) = ty.and_then(|t| self.var_slot(t, id)) {
+            self.obj_mut(o).vars[slot] = value;
+            return;
+        }
+        let ob = self.obj_mut(o);
+        match ob.extra.iter_mut().find(|e| e.0 == id) {
+            Some(e) => e.1 = value,
+            None => ob.extra.push((id, value)),
+        }
+    }
+
+    /// `image(icon, loc, icon_state, layer, dir)` and its named-argument forms.
+    /// An image is a datum: its `loc` is a plain reference, not a location.
+    fn make_image(&mut self, op: &str, args: &[Value]) -> HostResult<Value> {
+        let image_ty = match self.types.by_path("/image") {
+            Some(t) => t,
+            None => return Err("image(): the image has no /image type".into()),
+        };
+        // Positional arguments, then named ones.
+        let mut positional: Vec<Value> = Vec::new();
+        let mut named: Vec<(Vec<u8>, Value)> = Vec::new();
+        if op == "NewImageArgList" {
+            if let Some(Value::List(l)) = args.first() {
+                if let Some(list) = self.lists.get(*l) {
+                    for (i, item) in list.items.iter().enumerate() {
+                        match (&item, list.assoc.as_ref().map(|a| a[i].clone())) {
+                            (Value::Str(k), Some(v)) if !v.is_null() => named.push((k.to_vec(), v)),
+                            _ => positional.push(item.clone()),
+                        }
+                    }
+                }
+            }
+        } else {
+            positional = args.to_vec();
+        }
+        let obj = self.create_object(image_ty);
+        const ORDER: [&[u8]; 5] = [b"icon", b"loc", b"icon_state", b"layer", b"dir"];
+        for (i, v) in positional.into_iter().enumerate() {
+            if let Some(n) = ORDER.get(i) {
+                named.push((n.to_vec(), v));
+            }
+        }
+        for (k, v) in named {
+            if k == b"loc" {
+                self.obj_mut(obj).loc = match v {
+                    Value::Obj(l) => Some(l),
+                    _ => None,
+                };
+            } else {
+                self.set_named(obj, &k, v);
+            }
+        }
+        Ok(Value::Obj(obj))
+    }
+
+    pub(crate) fn register_tag(&mut self, o: ObjId, v: &Value) {
+        if let Value::Str(s) = v {
+            self.tags.insert(s.to_vec(), o);
+        }
+    }
+}
+
+/// `world.realtime`: deciseconds since 2000-01-01 00:00 UTC, from the wall clock.
+pub fn byond_realtime() -> f64 {
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    (unix - 946_684_800.0) * 10.0
+}
+
+/// `time2text(ts, fmt)` in UTC (the runtime has no time zone: `world.timezone` is 0).
+/// Tokens: YYYY YY MMM MM Month DDD DD Day hh mm ss; anything else is literal.
+pub fn time2text(ts: f64, fmt: &str) -> String {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let secs = (ts / 10.0).floor() as i64;
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    // Civil date from days since 2000-01-01 (shifted to the 0000-03-01 era used by the algorithm).
+    let z = days + 946_684_800 / 86_400 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let weekday = (days + 6).rem_euclid(7); // 2000-01-01 was a Saturday
+    let (hh, mm, ss) = (rem / 3600, rem / 60 % 60, rem % 60);
+    let mut out = String::new();
+    let b = fmt.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let rest = &fmt[i..];
+        let take = |tok: &str| rest.starts_with(tok);
+        if take("YYYY") { out += &format!("{year:04}"); i += 4; }
+        else if take("Month") { out += MONTHS[(month - 1) as usize]; i += 5; }
+        else if take("MMM") { out += &MONTHS[(month - 1) as usize][..3]; i += 3; }
+        else if take("DDD") { out += &DAYS[weekday as usize][..3]; i += 3; }
+        else if take("Day") { out += DAYS[weekday as usize]; i += 3; }
+        else if take("YY") { out += &format!("{:02}", year.rem_euclid(100)); i += 2; }
+        else if take("MM") { out += &format!("{month:02}"); i += 2; }
+        else if take("DD") { out += &format!("{day:02}"); i += 2; }
+        else if take("hh") { out += &format!("{hh:02}"); i += 2; }
+        else if take("mm") { out += &format!("{mm:02}"); i += 2; }
+        else if take("ss") { out += &format!("{ss:02}"); i += 2; }
+        else {
+            let c = rest.chars().next().unwrap_or(' ');
+            out.push(c);
+            i += c.len_utf8();
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::time2text;
+
+    #[test]
+    fn time2text_formats_known_instants() {
+        // 2000-01-01 00:00:00 UTC is realtime 0; a Saturday.
+        assert_eq!(time2text(0.0, "YYYY-MM-DD hh:mm:ss"), "2000-01-01 00:00:00");
+        assert_eq!(time2text(0.0, "DDD MMM DD"), "Sat Jan 01");
+        // 2024-02-29 12:34:56 = 8825 days + 45296 s after the epoch.
+        assert_eq!(time2text((8825.0 * 86400.0 + 45296.0) * 10.0, "Day, DD Month YY hh:mm:ss"), "Thursday, 29 February 24 12:34:56");
+    }
+}

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "runtime: new bworld crate boots a world from a ProgramImage (.dmb) with the bvm interpreter; boot-image command"

@@ -468,7 +468,8 @@ fn run_build_attempt(
         // first and counts them (`Validation::restamped`).
         let base_image = host.patch_base_image_hash();
         let mut restamped = 0usize;
-        for id in configured.latest(if verification_capture { 0 } else { 4 })? {
+        // An image request needs the whole-program units, which a stored session hit does not have: no record answers it.
+        for id in configured.latest(if verification_capture || emit_image.is_some() { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
             let other_images = restamped > 1;
             if let Some(mut validated) = configured
@@ -1100,8 +1101,9 @@ fn run_build_attempt(
                     .unwrap_or(2_097_152),
             );
             // The retained output this request may build on incrementally.
+            // An image request builds from the whole program's units, which a patch of the retained output does not hold.
             let retained = match (&generation, &patch_shape) {
-                (Some(generation), Some(shape)) => snapshot_memo
+                (Some(generation), Some(shape)) if emit_image.is_none() => snapshot_memo
                     .get(&inputs_capture, nontext.retained_resource_inputs())
                     .ok()
                     .map(|inputs| dmbc::retained_output::RetainedOutput {
@@ -1132,7 +1134,7 @@ fn run_build_attempt(
                 dmbc::cold::Prepared::Full(prepared) => prepared,
                 dmbc::cold::Prepared::Incremental(_) if emit_image.is_some() => {
                     return Err(dmbc::cold::ColdError::InitializerInvariant(
-                        "--emit-image needs a whole-program compile: this request was built on a retained output; pass --no-cache".into(),
+                        "--emit-image needs a whole-program compile, but this request was patched from a retained output (an image request must not take the patch path)".into(),
                     ));
                 }
                 dmbc::cold::Prepared::Incremental(patched) => {
@@ -1184,8 +1186,8 @@ fn run_build_attempt(
             if let Some(path) = &emit_image {
                 // The runtime's image, straight from the pre-link units (no table assignment, no `.dmb`).
                 let started = std::time::Instant::now();
-                let (image, missing) = prepared
-                    .to_image(bytes, owned_values.as_ref())
+                let (image, notes) = prepared
+                    .to_image(bytes, owned_values.as_ref(), Some(&output_stage), Some(executor))
                     .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image: {e}")))?;
                 let built = started.elapsed();
                 let file = std::fs::File::create(path).map_err(|e| {
@@ -1205,8 +1207,8 @@ fn run_build_attempt(
                     (started.elapsed() - built).as_secs_f64(),
                     path.display()
                 );
-                for part in &missing {
-                    dmbc::daemon_eprintln!("program image: not produced yet: {part}");
+                for part in &notes {
+                    dmbc::daemon_eprintln!("program image: {part}");
                 }
             }
             let composition = prepared.seal(

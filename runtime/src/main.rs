@@ -48,7 +48,22 @@ enum Command {
         #[arg(long)]
         verify: bool,
     },
-    /// Compare two saved ProgramImages by what their ids stand for (ids and table order ignored).
+    /// Load a program (a saved image or a `.dmb`) the way the boot path does and print what it holds.
+    ImageInfo { input: PathBuf },
+    /// Boot a game from a `.dmb` (or a saved `.img`) through the BYOND-instruction interpreter.
+    BootImage {
+        input: PathBuf,
+        #[arg(long)]
+        bind: Option<String>,
+        #[arg(long)]
+        exit_after_ready: bool,
+        #[arg(long)]
+        stage_timeout_seconds: Option<u64>,
+        /// `world.params` as `a=b&c=d`.
+        #[arg(long)]
+        world_params: Option<String>,
+    },
+    /// Compare two programs (each a saved image or a `.dmb`) by what their ids stand for (ids and table order ignored).
     ImageDiff {
         a: PathBuf,
         b: PathBuf,
@@ -143,10 +158,31 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::ImageInfo { input } => {
+            let started = std::time::Instant::now();
+            let (image, source) = rustydream_image::open::open(&input).map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!(
+                "{} ({:?}): {} types, {} procs, {} instructions, {} globals, {} resources, {} instances, {} strings, loaded in {:.2}s",
+                input.display(),
+                source,
+                image.types.len(),
+                image.procs.len(),
+                image.instruction_count(),
+                image.globals.len(),
+                image.resources.len(),
+                image.instances.len(),
+                image.strings.len(),
+                started.elapsed().as_secs_f64()
+            );
+            Ok(())
+        }
+        Command::BootImage { input, bind, exit_after_ready, stage_timeout_seconds, world_params } => {
+            let opts = rustydream_bworld::boot::BootOptions { input, bind, exit_after_ready, stage_timeout_seconds, world_params };
+            rustydream_bworld::boot::run(&opts).map_err(|e| anyhow::anyhow!("{e}"))
+        }
         Command::ImageDiff { a, b, limit } => {
             let load = |path: &PathBuf| -> Result<rustydream_image::ProgramImage> {
-                let file = std::fs::File::open(path)?;
-                Ok(rustydream_image::ProgramImage::load(std::io::BufReader::new(file))?)
+                Ok(rustydream_image::open::open(path).map_err(|e| anyhow::anyhow!("{e}"))?.0)
             };
             let (image_a, image_b) = (load(&a)?, load(&b)?);
             let started = std::time::Instant::now();

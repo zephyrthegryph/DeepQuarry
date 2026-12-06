@@ -14,7 +14,7 @@ use std::sync::Arc;
 use rustydream_image::{Const, Insn, Operand, ProcId, ProcOwner, ProgramImage, StrId, TypeId, Value as ImgValue};
 
 use crate::host::Host;
-use crate::ids::ListId;
+use crate::ids::{ListId, ObjId};
 use crate::ops::{self, Count};
 use crate::value::{Text, Value};
 
@@ -71,6 +71,8 @@ pub struct Counters {
     pub unimplemented: BTreeMap<u32, u64>,
     /// Host-class opcodes forwarded to [`Host::builtin`].
     pub host_calls: BTreeMap<u32, u64>,
+    /// Runtime errors by site: `(proc index, pc, caller proc index or u32::MAX, message)` -> count.
+    pub errors: BTreeMap<(u32, usize, u32, String), u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -145,10 +147,16 @@ pub struct Vm {
     pub counters: Counters,
     texts: Vec<Option<Text>>,
     proc_cache: HashMap<(TypeId, StrId), Option<ProcId>>,
-    rng: u64,
+    rng: crate::rng::Mt,
+    pub(crate) regexes: HashMap<ObjId, crate::regexvm::RegexObj>,
+    pub(crate) regex_ty: Option<TypeId>,
     pub max_depth: usize,
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
+    /// `/world/proc/x` and `/world/New`: listed in the world proc list, not on a class; they run with `src = world`.
+    pub(crate) world_procs: HashMap<StrId, ProcId>,
+    /// `global.vars[name]`: index of each `global`-flagged variable by name (first wins).
+    pub(crate) global_names: HashMap<StrId, usize>,
 }
 
 pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
@@ -187,33 +195,48 @@ impl Vm {
             counters: Counters::default(),
             texts: vec![None; n],
             proc_cache: HashMap::new(),
-            rng: 0x9e37_79b9_7f4a_7c15,
+            rng: crate::rng::Mt::new(5489),
+            regexes: HashMap::new(),
+            regex_ty: None,
             max_depth: 1000,
             new_name,
             str_index,
+            world_procs: HashMap::new(),
+            global_names: HashMap::new(),
             image,
         };
+        vm.regex_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/regex").map(|i| TypeId(i as u32));
+        let mut world_procs = HashMap::new();
+        for &p in &vm.image.world.global_procs {
+            let def = &vm.image.procs[p.index()];
+            if let (Some(path), Some(name)) = (def.path, def.name) {
+                if vm.image.string(path).starts_with(b"/world/") {
+                    world_procs.entry(name).or_insert(p);
+                }
+            }
+        }
+        vm.world_procs = world_procs;
+        for (i, g) in vm.image.globals.iter().enumerate() {
+            if g.flags & 1 != 0 {
+                vm.global_names.entry(g.name).or_insert(i);
+            }
+        }
         let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
         vm.globals = defaults.iter().map(|c| vm.const_value(c)).collect();
         vm
     }
 
-    pub fn seed(&mut self, seed: u64) {
-        self.rng = seed | 1;
+    pub fn seed(&mut self, seed: u32) {
+        self.rng = crate::rng::Mt::new(seed);
     }
 
     pub(crate) fn rand_u32(&mut self) -> u32 {
-        // xorshift64*
-        let mut x = self.rng;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.rng = x;
-        (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+        self.rng.next_u32()
     }
 
+    /// A draw in `[0, 1)` in single precision, as BYOND computes it.
     pub(crate) fn rand_unit(&mut self) -> f32 {
-        (self.rand_u32() >> 8) as f32 / (1u32 << 24) as f32
+        self.rand_u32() as f32 / 4_294_967_296.0f32
     }
 
     pub fn str_value(&mut self, id: StrId) -> Text {
@@ -251,6 +274,9 @@ impl Vm {
             Value::Num(n) => crate::value::format_number(*n).into_bytes(),
             Value::Str(s) => s.to_vec(),
             Value::Obj(o) => {
+                if let Some(Value::Str(s)) = self.regex_get(*o, b"name") {
+                    return s.to_vec();
+                }
                 if let Ok(Some(Value::Str(s))) = self.user_proc(host, v, b"operator\"\"", vec![]) {
                     return s.to_vec();
                 }
@@ -270,7 +296,21 @@ impl Vm {
 
     /// The interned string with these bytes, if the image has one.
     pub fn find_str(&self, bytes: &[u8]) -> Option<StrId> {
-        self.str_index.get(bytes).copied()
+        if let Some(id) = self.str_index.get(bytes) {
+            return Some(*id);
+        }
+        // The `.dmb` keeps proc names with underscores written as spaces.
+        if bytes.contains(&b'_') {
+            let spaced: Vec<u8> = bytes.iter().map(|b| if *b == b'_' { b' ' } else { *b }).collect();
+            return self.str_index.get(&spaced[..]).copied();
+        }
+        None
+    }
+
+    /// The proc of the `world` object named `name` (`/world/proc/Genesis`, `/world/New`).
+    pub fn find_world_proc(&self, name: &[u8]) -> Option<ProcId> {
+        let id = self.find_str(name)?;
+        self.world_procs.get(&id).copied()
     }
 
     /// The global proc named `name`.
@@ -334,11 +374,24 @@ impl Vm {
         found
     }
 
-    /// The proc `..()` from `proc` reaches: the next definition of the same name above its owner.
+    /// The proc `..()` from `proc` reaches: the next definition of the same name
+    /// after it in its owner's own proc list (a type can list a proc twice: the
+    /// generated override first, the declaration after), else the first one
+    /// above the owner.
     pub(crate) fn parent_proc(&mut self, proc: ProcId) -> Option<ProcId> {
         let def = &self.image.procs[proc.index()];
         let ProcOwner::Type(owner) = def.owner else { return None };
         let name = def.name?;
+        let is_verb = def.is_verb;
+        let listed = &self.image.types[owner.index()].procs;
+        if let Some(at) = listed.iter().position(|p| *p == proc) {
+            for p in &listed[at + 1..] {
+                let d = &self.image.procs[p.index()];
+                if d.name == Some(name) && d.is_verb == is_verb {
+                    return Some(*p);
+                }
+            }
+        }
         let parent = self.image.types[owner.index()].parent?;
         self.find_proc(parent, name)
     }
@@ -419,6 +472,14 @@ impl Vm {
                     return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
                 }
                 Err(Trap::Runtime(msg)) => {
+                    if std::env::var_os("BVM_ERR_TRACE").is_some() {
+                        let def = &image.procs[proc.index()];
+                        let path = def.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                        let name = def.name.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                        eprintln!("[bvm-err] {msg} in {path}/{name} pc {pc} (opcode {:#x})", insn_op(&image.procs[proc.index()].code, pc));
+                    }
+                    let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
+                    *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                     if fib.frames.iter().any(|f| !f.tries.is_empty()) {
                         let v = host.runtime_exception(&msg);
                         let _ = self.unwind(fib, v);
@@ -654,9 +715,13 @@ impl Vm {
                     return Err(Trap::Runtime("bad PickProb operand".into()));
                 };
                 let weights = Self::popn(fib, targets.len())?;
-                let w: Vec<f32> = weights.iter().map(|v| v.as_num().unwrap_or(0.0).max(0.0)).collect();
+                let w: Vec<f32> = weights.iter().map(|v| v.as_num().unwrap_or(0.0)).collect();
                 let total: f32 = w.iter().sum();
-                let mut to = targets.last().copied().unwrap_or(0) as usize;
+                if total == 0.0 {
+                    return Err(Trap::Runtime("At least one element must have non-zero probability".into()));
+                }
+                // A negative total picks the first element (DreamDaemon 516.1687, `op_pickprob_neg`).
+                let mut to = if total < 0.0 { targets[0] as usize } else { targets.last().copied().unwrap_or(0) as usize };
                 if total > 0.0 {
                     let r = self.rand_unit() * total;
                     let mut acc = 0.0;
@@ -933,6 +998,7 @@ impl Vm {
                 let n = word(insn, 0) as usize;
                 let flat = Self::popn(fib, 2 * n)?;
                 let mut l = crate::list::DmList::default();
+                l.alist = insn.opcode == 0x17c;
                 for pair in flat.chunks(2) {
                     // A repeated key overwrites (checked against DreamDaemon 516.1687). Positional
                     // elements arrive as (index, value) pairs: call-argument lists rely on that.
@@ -1089,6 +1155,7 @@ impl Vm {
                 let v = pop!();
                 match v {
                     Value::Obj(o) => {
+                        self.regexes.remove(&o);
                         // `del(x)` runs the type's own Del() first (its `..()` ends here).
                         self.user_proc(host, &v, b"Del", vec![])?;
                         host.delete_object(o).map_err(Trap::Runtime)?
@@ -1161,4 +1228,8 @@ pub(crate) fn strip_style_markers(t: Vec<u8>) -> Vec<u8> {
         }
     }
     out
+}
+
+fn insn_op(code: &[Insn], pc: usize) -> u32 {
+    code.get(pc).map_or(0, |i| i.opcode)
 }

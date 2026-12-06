@@ -2,6 +2,7 @@
 //! generic path that forwards host-class opcodes to [`Host::builtin`]; plus the
 //! list methods (`Add`, `Remove`, `Find`, ...) and text-macro formatting.
 
+use rustydream_image::{ProcId, ProcOwner, TypeId};
 use crate::codec;
 use crate::host::Host;
 use crate::ids::ListId;
@@ -124,17 +125,19 @@ impl Vm {
                     last = Some(v);
                 }
                 0x05 => {
-                    // `\th`: ordinal suffix of the number just substituted.
-                    // The number is the digits just written (a constant slot is folded into the template).
-                    let digits: Vec<u8> = out.iter().rev().take_while(|c| c.is_ascii_digit()).copied().collect::<Vec<u8>>().into_iter().rev().collect();
-                    let k = String::from_utf8_lossy(&digits).parse::<i64>().unwrap_or(0);
+                    // `[n]\th`: the slot's number (truncated) followed by its ordinal suffix; a negative number gets `th`.
+                    let v = take(&mut next);
+                    let k = int(&v);
+                    out.extend_from_slice(k.to_string().as_bytes());
                     out.extend_from_slice(match (k % 100, k % 10) {
+                        _ if k < 0 => b"th",
                         (11..=13, _) => b"th",
                         (_, 1) => b"st",
                         (_, 2) => b"nd",
                         (_, 3) => b"rd",
                         _ => b"th",
                     });
+                    last = Some(v);
                 }
                 // Style markers (`\proper`, `\bold`, `\red`, ...) print nothing in the log.
                 0x15..=0x29 => {}
@@ -174,7 +177,7 @@ impl Vm {
                     } else {
                         match &v {
                             Value::Obj(o) => out.extend_from_slice(format!("[0x{:x}]", o.0 + 0x2000000).as_bytes()),
-                            Value::List(l) => out.extend_from_slice(format!("[0x{:x}]", l.0 + 0x5000000).as_bytes()),
+                            Value::List(l) => out.extend_from_slice(format!("[0x{:x}]", l.0 + 0xf000000).as_bytes()),
                             _ => out.extend_from_slice(b"[0x0]"),
                         }
                     }
@@ -189,6 +192,16 @@ impl Vm {
                     let v = take(&mut next);
                     if let Some(r) = host.format_marker(m, Some(&v)) {
                         out.extend_from_slice(&r);
+                    } else {
+                        // `\icon[x]` with no icon file behind `x` (checked against 516.1687: null, numbers, text):
+                        // the image tag names no resource; text is taken as an icon state.
+                        out.extend_from_slice(b"<IMG CLASS=icon SRC=[0x0]");
+                        if let Value::Str(st) = &v {
+                            out.extend_from_slice(b" ICONSTATE='");
+                            out.extend_from_slice(st);
+                            out.extend_from_slice(b"'");
+                        }
+                        out.push(b'>');
                     }
                     last = Some(v);
                 }
@@ -265,8 +278,10 @@ impl Vm {
                 }
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
                     let list = host.lists().get_mut(l).unwrap();
-                    for _ in s..e {
-                        list.remove_at(s);
+                    list.invalidate();
+                    list.items.drain(s..e);
+                    if let Some(av) = &mut list.assoc {
+                        av.drain(s..e);
                     }
                 }
                 Value::Num(1.0)
@@ -328,6 +343,7 @@ impl Vm {
                 }
                 let list = host.lists().get_mut(l).unwrap();
                 list.items.swap(a as usize - 1, b as usize - 1);
+                list.invalidate();
                 if let Some(av) = &mut list.assoc {
                     av.swap(a as usize - 1, b as usize - 1);
                 }
@@ -365,7 +381,11 @@ impl Vm {
         let flag_only = pushes == 0 && matches!(op, 0x13..=0x17 | 0x149 | 0x16c | 0x16d | 0x86..=0x8a | 0x11e..=0x122);
         let result: Value = if info.class == Class::Host {
             *self.counters.host_calls.entry(op).or_insert(0) += 1;
-            host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?
+            let procs = if op == 0xa7 { self.typesof_procs(host, &a, &insn.operands)? } else { None };
+            match procs {
+                Some(v) => v,
+                None => host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?,
+            }
         } else {
             match self.core_op(host, op, &a)? {
                 Some(v) => v,
@@ -380,12 +400,69 @@ impl Vm {
         Ok(Step::Next)
     }
 
+    /// `typesof(/a/proc)`: BYOND spells the procs of a type as a text path ending in `/proc` or `/verb`;
+    /// the answer is every proc (verb) declared on that type or a descendant. Other arguments still go
+    /// to the host and their types follow. `None` when no argument has that form.
+    fn typesof_procs<H: Host>(&mut self, host: &mut H, a: &[Value], operands: &[rustydream_image::Operand]) -> Result<Option<Value>, Trap> {
+        let wants = |v: &Value| -> Option<(Vec<u8>, bool)> {
+            let Value::Str(t) = v else { return None };
+            if let Some(base) = t.strip_suffix(b"/proc") {
+                Some((base.to_vec(), false))
+            } else {
+                t.strip_suffix(b"/verb").map(|base| (base.to_vec(), true))
+            }
+        };
+        if !a.iter().any(|v| wants(v).is_some()) {
+            return Ok(None);
+        }
+        let mut out: Vec<Value> = Vec::new();
+        let mut rest: Vec<Value> = Vec::new();
+        for v in a {
+            let Some((base, verb)) = wants(v) else {
+                rest.push(v.clone());
+                continue;
+            };
+            let root = if base.is_empty() {
+                None
+            } else {
+                match self.image.types.iter().position(|t| self.image.string(t.path) == &base[..]) {
+                    Some(i) => Some(TypeId(i as u32)),
+                    None => continue,
+                }
+            };
+            for (i, def) in self.image.procs.iter().enumerate() {
+                let ProcOwner::Type(owner) = def.owner else { continue };
+                if def.is_verb != verb {
+                    continue;
+                }
+                let mut cur = Some(owner);
+                let mut hit = root.is_none();
+                while let (Some(t), false) = (cur, hit) {
+                    hit = Some(t) == root;
+                    cur = self.image.types[t.index()].parent;
+                }
+                if hit {
+                    out.push(Value::Proc(ProcId(i as u32)));
+                }
+            }
+        }
+        if !rest.is_empty() {
+            if let Value::List(l) = host.builtin(0xa7, &rest, operands).map_err(Trap::Runtime)? {
+                if let Some(list) = host.lists().get(l) {
+                    out.extend(list.items.iter().cloned());
+                }
+            }
+        }
+        Ok(Some(Value::List(host.lists().alloc_items(out))))
+    }
+
     fn core_op<H: Host>(&mut self, host: &mut H, op: u32, a: &[Value]) -> Result<Option<Value>, Trap> {
         let num = |i: usize| -> Result<f32, Trap> { Ok(a[i].as_num().unwrap_or(0.0)) };
         let b = Value::bool;
         let n = |x: f32| Value::Num(x);
         let deg = std::f32::consts::PI / 180.0;
         Ok(Some(match op {
+            0x13a => self.regex_new(host, a)?,
             0x21 => b(self.rand_unit() * 100.0 < num(0)?),
             0x22 => {
                 if a[0].is_null() {
@@ -452,6 +529,14 @@ impl Vm {
                 Value::Str(s) => Value::bytes(&text::copytext(s, int(&a[1]), int(&a[2]))),
                 _ => Value::Null,
             },
+            0x6f | 0x70 | 0x14f | 0x150 if self.regex_id(&a[1]).is_some() => {
+                let o = self.regex_id(&a[1]).unwrap();
+                self.regex_find(host, o, &[a[0].clone(), a[2].clone(), a[3].clone()])?
+            }
+            0x130 | 0x131 | 0x151 | 0x152 if self.regex_id(&a[1]).is_some() => {
+                let o = self.regex_id(&a[1]).unwrap();
+                self.regex_replace(host, o, &[a[0].clone(), a[2].clone(), a[3].clone(), a[4].clone()])?
+            }
             0x6f | 0x70 | 0x14f | 0x150 => match (&a[0], &a[1]) {
                 (Value::Str(_) | Value::Num(_), Value::Str(_) | Value::Num(_)) => {
                     // Numbers are not converted: findtext(12345, 3) is 1 (both read as empty text).
@@ -544,7 +629,7 @@ impl Vm {
                 }
             }
             0xda => {
-                self.seed(num(0)? as i64 as u64);
+                self.seed(crate::rng::seed_of(num(0).unwrap_or(0.0)));
                 Value::Null
             }
             0xdb => match &a[0] {
@@ -745,8 +830,9 @@ impl Vm {
 
     fn rand_range(&mut self, lo: i64, hi: i64) -> f32 {
         let (lo, hi) = if hi < lo { (hi, lo) } else { (lo, hi) };
-        let span = (hi - lo + 1) as f64;
-        (lo as f64 + (self.rand_unit() as f64 * span).floor()).min(hi as f64) as f32
+        let span = (hi - lo + 1) as f32;
+        let r = (self.rand_unit() * span).floor() as i64 + lo;
+        r.min(hi) as f32
     }
 
     fn roll(&mut self, count: i64, sides: i64) -> f32 {
@@ -764,7 +850,8 @@ impl Vm {
             None => (s.clone(), 0),
         };
         let (c, d) = match dice.split_once('d') {
-            Some((c, d)) => (c.parse::<i64>().unwrap_or(1), d.parse::<i64>().unwrap_or(1)),
+            // `roll("d20")` has no count and rolls nothing (DreamDaemon 516.1687).
+            Some((c, d)) => (c.parse::<i64>().unwrap_or(0), d.parse::<i64>().unwrap_or(1)),
             None => (1, dice.parse::<i64>().unwrap_or(1)),
         };
         self.roll(c, d) + bonus as f32

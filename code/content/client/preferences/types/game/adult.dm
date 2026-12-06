@@ -1,5 +1,5 @@
 /datum/preference/toggle/tummy_sprites
-	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
+	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED // changed from the Preferences tab of character setup (vore_prefs editor)
 	savefile_key = "VISIBLE_TUMMIES"
 	savefile_identifier = PREFERENCE_PLAYER
 	default_value = TRUE //it IS a vore server

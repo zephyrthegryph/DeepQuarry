@@ -71,10 +71,10 @@ impl Vm {
     }
 
     /// Place named arguments by parameter name; gaps take the parameter default.
-    fn bind_args(&mut self, proc: ProcId, a: CallArgs) -> Vec<Value> {
+    fn bind_args(&mut self, proc: ProcId, a: CallArgs) -> Result<Vec<Value>, Trap> {
         let mut args = a.pos;
         if a.named.is_empty() {
-            return args;
+            return Ok(args);
         }
         let names: Vec<Vec<u8>> = self.image.procs[proc.index()].params.iter().map(|p| self.image.string(p.name).to_vec()).collect();
         let defaults: Vec<_> = self.image.procs[proc.index()].params.iter().map(|p| p.default).collect();
@@ -87,6 +87,8 @@ impl Vm {
                 }
                 args[i] = v;
                 filled[i] = true;
+            } else {
+                return Err(Trap::Runtime(format!("bad arg name '{}'", String::from_utf8_lossy(&name))));
             }
         }
         for i in 0..args.len() {
@@ -94,7 +96,7 @@ impl Vm {
                 args[i] = self.const_value(&defaults[i]);
             }
         }
-        args
+        Ok(args)
     }
 
     /// Push a frame for `proc`.
@@ -103,7 +105,7 @@ impl Vm {
             return Err(Trap::Runtime("Maximum recursion level reached".into()));
         }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
-        let args = self.bind_args(proc, args);
+        let args = self.bind_args(proc, args)?;
         self.push_frame(fib, proc, src, usr, args, mode);
         Ok(())
     }
@@ -120,7 +122,9 @@ impl Vm {
             CallTarget::Static(p) => {
                 let def = &self.image.procs[p.index()];
                 if !matches!(def.owner, ProcOwner::Type(_)) {
-                    return self.enter(fib, p, Value::Null, args, RetMode::Push);
+                    let is_world_proc = def.name.is_some_and(|n| self.world_procs.get(&n) == Some(&p));
+                    let src = if is_world_proc { Value::Obj(host.world()) } else { Value::Null };
+                    return self.enter(fib, p, src, args, RetMode::Push);
                 }
                 (def.name.ok_or_else(|| Trap::Runtime("call of an unnamed proc".into()))?, Some(p))
             }
@@ -129,6 +133,7 @@ impl Vm {
             Value::Obj(o) => {
                 let found = match host.type_of(*o) {
                     Some(ty) => self.find_proc(ty, name),
+                    None if *o == host.world() => self.world_procs.get(&name).copied(),
                     None => None,
                 };
                 match found.or(stat) {
@@ -156,6 +161,12 @@ impl Vm {
         }
         if let Value::List(l) = recv {
             if let Some(v) = self.list_proc(host, *l, &text, &all)? {
+                Self::finish_call(fib, v);
+                return Ok(());
+            }
+        }
+        if let Some(o) = self.regex_id(recv) {
+            if let Some(v) = self.regex_method(host, o, &text, &all)? {
                 Self::finish_call(fib, v);
                 return Ok(());
             }
@@ -228,7 +239,18 @@ impl Vm {
         let Value::Str(n) = name else {
             return Err(Trap::Runtime("bad proc".into()));
         };
-        let Some(id) = self.find_str(n) else {
+        if matches!(obj, Value::Str(_)) {
+            // `call(lib, fn)(...)` with a library name that is not a constant (checked on 516.1687).
+            return Err(Trap::Runtime("library call must use a constant library name or call_ext()".into()));
+        }
+        // `call(obj, "/T/proc/name")`: a proc path names the proc by its last segment.
+        let mut short: &[u8] = n;
+        for marker in [&b"/proc/"[..], &b"/verb/"[..]] {
+            if let Some(at) = n.windows(marker.len()).rposition(|w| w == marker) {
+                short = &n[at + marker.len()..];
+            }
+        }
+        let Some(id) = self.find_str(short) else {
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;
@@ -245,8 +267,24 @@ impl Vm {
                 fib.stack.push(Value::List(id));
                 return Ok(());
             }
+            Value::Prim(p) => {
+                let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
+                match host.new_prim(*p, &all).map_err(Trap::Runtime)? {
+                    Some(v) => {
+                        fib.stack.push(v);
+                        return Ok(());
+                    }
+                    None => return Err(Trap::Runtime(format!("Cannot create objects of type {}.", String::from_utf8_lossy(&self.to_text(host, &ty))))),
+                }
+            }
             other => return Err(Trap::Runtime(format!("Cannot create objects of type {}.", if other.is_null() { "null".to_string() } else { other.kind_name().to_string() }))),
         };
+        if Some(tid) == self.regex_ty {
+            let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
+            let v = self.regex_new(host, &all)?;
+            fib.stack.push(v);
+            return Ok(());
+        }
         let obj = host.new_object(tid).map_err(Trap::Runtime)?;
         let chain = self.type_chain(tid);
         // Constant defaults, root first so a subtype overrides.

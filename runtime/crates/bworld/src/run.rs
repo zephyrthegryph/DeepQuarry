@@ -1,0 +1,269 @@
+//! Stage 5: the boot sequence, run through the interpreter.
+//!
+//! Order (what DreamDaemon does): global and static initializers, then the
+//! compiled map, then `world/New()`, then whatever `world/New()` started keeps
+//! running on the world clock. `sleep` and `spawn` come back from the
+//! interpreter as data; this scheduler runs them in world ticks (a tick is
+//! `tick_lag`; time jumps to the next wake-up, nothing waits in real time).
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use rustydream_bvm::ops;
+use rustydream_bvm::{Fiber, ObjId, Outcome, Value, Vm, VmError};
+use rustydream_image::ProcId;
+
+use crate::map::MapReport;
+use crate::world::{WORLD_OBJ, World};
+
+/// Instructions one fiber runs before it is put back in the queue.
+const SLICE: u64 = 5_000_000;
+
+/// A failure that ended a fiber.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub when_tick: f32,
+    pub proc: Option<ProcId>,
+    pub proc_label: String,
+    pub pc: usize,
+    pub message: String,
+    pub unimplemented_opcode: Option<u32>,
+}
+
+pub struct Runner {
+    pub vm: Vm,
+    pub world: World,
+    queue: BTreeMap<(u32, u64), (Fiber, bool)>,
+    seq: u64,
+    /// Time in ticks (`world.time`).
+    pub now: f32,
+    pub failures: Vec<Failure>,
+    pub fibers_run: u64,
+    pub slices: u64,
+    /// The main fiber's end: `Some(true)` returned, `Some(false)` failed.
+    pub main_done: Option<bool>,
+}
+
+#[derive(Debug, Default)]
+pub struct BootOutcome {
+    pub global_init: Option<Failure>,
+    pub global_init_seconds: f64,
+    pub map: Option<MapReport>,
+    pub map_seconds: f64,
+    pub world_new_started: bool,
+    pub world_new_returned: bool,
+    pub world_new_failure: Option<Failure>,
+    pub ready_at_tick: Option<f32>,
+    pub timed_out: bool,
+    pub idle: bool,
+    pub ticks: f32,
+}
+
+impl Runner {
+    pub fn new(vm: Vm, world: World) -> Self {
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None }
+    }
+
+    fn failure(&self, e: &VmError) -> Failure {
+        Failure {
+            when_tick: self.now,
+            proc: e.proc,
+            proc_label: e.proc.map_or_else(|| "?".into(), |p| self.world.proc_label(p)),
+            pc: e.pc,
+            message: e.message.clone(),
+            unimplemented_opcode: e.unimplemented,
+        }
+    }
+
+    fn enqueue(&mut self, at: f32, fiber: Fiber, main: bool) {
+        let at = if at.is_nan() || at < self.now { self.now } else { at };
+        self.seq += 1;
+        self.queue.insert((at.to_bits(), self.seq), (fiber, main));
+    }
+
+    pub fn live_fibers(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Global and static initializers.
+    pub fn global_init(&mut self) -> Result<(), Failure> {
+        match self.vm.run_global_init(&mut self.world) {
+            Ok(()) => Ok(()),
+            Err(e) => Err(self.failure(&e)),
+        }
+    }
+
+    /// Queue a call; it runs when `drain` reaches it.
+    pub fn call(&mut self, proc: ProcId, src: Value, args: Vec<Value>, main: bool) {
+        let fiber = self.vm.spawn_call(proc, src, Value::Null, args);
+        self.enqueue(self.now, fiber, main);
+    }
+
+    /// Run fibers on the world clock until the queue is empty, `deadline`
+    /// passes, or `stop` says so. Returns true when it stopped for the deadline.
+    pub fn drain(&mut self, deadline: Option<Instant>, max_tick: Option<f32>, stop_when_main_ends: bool) -> bool {
+        loop {
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                return true;
+            }
+            let Some((&key, _)) = self.queue.iter().next() else { return false };
+            let (mut fiber, main) = self.queue.remove(&key).expect("key just read");
+            let t = f32::from_bits(key.0);
+            if t > self.now {
+                self.now = t;
+            }
+            if max_tick.is_some_and(|m| self.now > m) {
+                self.queue.insert(key, (fiber, main));
+                return false;
+            }
+            self.world.time = self.now;
+            self.slices += 1;
+            let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
+            for (delay, child) in fiber.take_spawned() {
+                self.enqueue(self.now + delay.max(0.0), child, false);
+            }
+            match out {
+                Ok(Outcome::Done(_)) => {
+                    self.fibers_run += 1;
+                    if main {
+                        self.main_done = Some(true);
+                        if stop_when_main_ends {
+                            return false;
+                        }
+                    }
+                }
+                Ok(Outcome::Sleep(d)) => {
+                    // A sleep ends on a tick boundary no earlier than the next tick.
+                    let wake = self.now + d.max(0.0);
+                    self.enqueue(wake, fiber, main);
+                }
+                Ok(Outcome::Yield) => self.enqueue(self.now, fiber, main),
+                Err(e) => {
+                    self.fibers_run += 1;
+                    let f = self.failure(&e);
+                    self.failures.push(f);
+                    if main {
+                        self.main_done = Some(false);
+                        if stop_when_main_ends {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The whole sequence. `log` receives one line per stage.
+    pub fn boot(&mut self, timeout: Option<Duration>, exit_after_ready: bool, mut log: impl FnMut(&str)) -> BootOutcome {
+        let started = Instant::now();
+        let deadline = timeout.map(|t| started + t);
+        let mut out = BootOutcome::default();
+
+        let t = Instant::now();
+        let r = self.global_init();
+        out.global_init_seconds = t.elapsed().as_secs_f64();
+        match r {
+            Ok(()) => log(&format!("global initializers ran in {:.2}s", out.global_init_seconds)),
+            Err(f) => {
+                log(&format!(
+                    "global initializers FAILED after {:.2}s in {} (pc {}): {}",
+                    out.global_init_seconds, f.proc_label, f.pc, f.message
+                ));
+                out.global_init = Some(f);
+            }
+        }
+
+        let t = Instant::now();
+        let report = self.world.instantiate_map(&mut self.vm);
+        out.map_seconds = t.elapsed().as_secs_f64();
+        out.map = Some(report);
+
+        if out.global_init.is_some() {
+            log("world/New() not started: the global initializers did not finish");
+            return out;
+        }
+        let Some(new_proc) = self.vm.find_world_proc(b"New") else {
+            log("world/New() not started: the image has no /world/New");
+            return out;
+        };
+        out.world_new_started = true;
+        let failures_before = self.failures.len();
+        log(&format!("calling world/New() ({})", self.world.proc_label(new_proc)));
+        self.call(new_proc, Value::Obj(WORLD_OBJ), Vec::new(), true);
+        // Run until world/New() returns (its fiber leaves the queue after finishing
+        // or sleeping; the first Done counter change marks the return), then on.
+        let timed_out = self.drain(deadline, None, exit_after_ready);
+        out.timed_out = timed_out;
+        out.idle = self.queue.is_empty();
+        out.ticks = self.now;
+        if self.failures.len() > failures_before {
+            out.world_new_failure = Some(self.failures[failures_before].clone());
+        }
+        out.world_new_returned = self.main_done == Some(true);
+        if out.world_new_returned {
+            out.ready_at_tick = Some(self.now);
+        }
+        out
+    }
+
+    /// Opcode counters from the interpreter, named, most used first.
+    pub fn unimplemented_opcodes(&self) -> Vec<(u32, &'static str, u64)> {
+        let mut v: Vec<_> = self
+            .vm
+            .counters
+            .unimplemented
+            .iter()
+            .map(|(op, n)| (*op, ops::lookup(*op).map_or("?", |r| r.name), *n))
+            .collect();
+        v.sort_by(|a, b| b.2.cmp(&a.2));
+        v
+    }
+
+    /// Every distinct runtime-error site of the run: `(count, proc label, pc, caller label, message)`, most frequent first.
+    /// This is the work list for both lanes: each row is one place the interpreter or the host gave up.
+    pub fn error_sites(&self) -> Vec<(u64, String, usize, String, String)> {
+        let label = |p: u32| if p == u32::MAX { "-".to_string() } else { self.world.proc_label(ProcId(p)) };
+        let mut v: Vec<_> = self
+            .vm
+            .counters
+            .errors
+            .iter()
+            .map(|((p, pc, c, m), n)| (*n, label(*p), *pc, label(*c), m.clone()))
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        v
+    }
+
+    pub fn host_builtin_calls(&self) -> Vec<(u32, &'static str, u64)> {
+        let mut v: Vec<_> = self
+            .vm
+            .counters
+            .host_calls
+            .iter()
+            .map(|(op, n)| (*op, ops::lookup(*op).map_or("?", |r| r.name), *n))
+            .collect();
+        v.sort_by(|a, b| b.2.cmp(&a.2));
+        v
+    }
+}
+
+#[allow(dead_code)]
+fn _assert_send(_: ObjId) {}
+
+impl Runner {
+    /// The instructions around a failure, for the log: `pc` is the one that failed.
+    pub fn window(&self, f: &Failure, radius: usize) -> Vec<String> {
+        let Some(p) = f.proc else { return Vec::new() };
+        let code = &self.world.image.procs[p.index()].code;
+        let lo = f.pc.saturating_sub(radius);
+        let hi = (f.pc + radius + 1).min(code.len());
+        (lo..hi)
+            .map(|i| {
+                let insn = &code[i];
+                let name = ops::lookup(insn.opcode).map_or("?", |r| r.name);
+                let mark = if i == f.pc { ">>" } else { "  " };
+                format!("{mark} {i:6} {:#x} {name} {:?}", insn.opcode, insn.operands)
+            })
+            .collect()
+    }
+}
