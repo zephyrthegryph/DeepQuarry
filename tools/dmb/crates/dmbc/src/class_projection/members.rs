@@ -49,6 +49,25 @@ pub(crate) fn materialize_members_with_mob_bindings(
     materialize_members_with_roster(dmb, projection, domains, symbols, value_types, pool, None)
         .map(|_| ())
 }
+/// The Variables record `(kind, value)` of a null, number or text scalar; `None` for any other value (a type, a
+/// resource, a procedure, a list: those need the link tables or the whole program).
+pub(crate) fn plain_scalar_record(
+    dmb: &mut byond_dmb::dmb::Dmb,
+    pool: &mut crate::composition::StringIndex,
+    value: &SemanticValue,
+) -> Result<Option<(u8, u32)>, ProjectionError> {
+    Ok(Some(match value {
+        SemanticValue::Null => (0, 0),
+        SemanticValue::NumberBits(bits) => (42, *bits),
+        SemanticValue::Text(bytes) => (
+            6,
+            pool.intern(dmb, bytes)
+                .map_err(|e| ProjectionError::Unsupported(format!("string literal {e:?}")))?,
+        ),
+        _ => return Ok(None),
+    }))
+}
+
 /// Variables-table record of each declared field, `(owner, name) -> record`,
 /// retained so a numeric default edit can patch the record in place.
 #[derive(Clone, Debug, Default)]
@@ -319,14 +338,13 @@ pub(crate) fn materialize_members_with_roster(
             DefaultValue::Scalar(value) => value,
             DefaultValue::InitializerExpression { token, .. } => return Ok((62, *token)),
         };
+        if let Some(record) = plain_scalar_record(dmb, pool, value)? {
+            return Ok(record);
+        }
         match value {
-            SemanticValue::Null => Ok((0, 0)),
-            SemanticValue::NumberBits(bits) => Ok((42, *bits)),
-            SemanticValue::Text(bytes) => Ok((
-                6,
-                pool.intern(dmb, bytes)
-                    .map_err(|e| ProjectionError::Unsupported(format!("string literal {e:?}")))?,
-            )),
+            SemanticValue::Null | SemanticValue::NumberBits(_) | SemanticValue::Text(_) => {
+                unreachable!("plain scalars are handled by plain_scalar_record")
+            }
             SemanticValue::Type(path) => {
                 let tag = types.tag(*path)?;
                 if let Some(primitive) = dm_codegen_byond::NativePrimitiveType::from_symbol(*path) {
