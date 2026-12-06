@@ -14,7 +14,9 @@
 //! Each field's rustdoc says where it comes from in the `.dmb` and what the
 //! runtime uses it for.
 
+pub mod canon;
 pub mod code;
+pub mod decode;
 pub mod ids;
 pub mod from_dmb;
 pub mod model;
@@ -184,6 +186,16 @@ impl StringInterner {
     }
 
     /// Hand the table to an image.
+    /// Continue interning on an existing table (`strings` must hold no equal pair).
+    pub fn from_strings(strings: Vec<Vec<u8>>) -> Self {
+        let index = strings
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.clone(), StrId(i as u32)))
+            .collect();
+        Self { strings, index }
+    }
+
     pub fn finish(self) -> Vec<Vec<u8>> {
         self.strings
     }

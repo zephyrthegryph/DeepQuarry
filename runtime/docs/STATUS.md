@@ -56,28 +56,9 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 `ecs/src/auxmos.rs`. x86_64 needed no source changes beyond the host layer (no 32-bit pointer assumptions were found in
 `vg-ffi`; i686-only pieces are the byondapi dependency and the DLL's global allocator, both outside the `inproc` build).
 
-Not available to natives yet (named `BYOND-only:` errors, never fake success):
-* calling a DM proc from a bind (`Host::call`, `call_global`): `gas::react`/`load_reactions`, `air_template`,
-  `handle_owner_label`, the `auxcallback` error report, `process_atmos_callbacks` handlers that call into DM;
-* turf references (`HostType::Turf` ids from corners/sight/turf binds): needs the runtime's turf id to entity table;
-* `Host::runtime_error` is recorded in the `HostRuntimeErrors` resource instead of raising a DM runtime.
-Kept in `auxmos.rs` because no real bind has the name: process_turf_hook, finish_process_turfs, thread_running_hook,
-finalize_gas_refs, process_heat_notify, set_world_dims, hook_register_gas, pipenet_topology_batch,
-pipenet_publish_regions, watch_dirty_gas_mixture, unwatch_dirty_gas_mixture, drain_dirty_gas_mixtures,
-drain_dirty_gas_observations, hook_infos, hook_infos_bulk (current DM calls none of them; delete when the boot path
-moves to the real binds), plus the `rust_g64` natives below.
+(Superseded by round 2 below: turf references, global variables and DM proc calls go through `WorldAccess`; the 15 hand-written natives are deleted; rust_g is covered by `natives-rustg`.)
 
-rust_g gap: the DM code calls 70 distinct `rustg_*` symbols (`RUSTG_CALL(RUST_G, "...")`); `external-natives`
-implements 20 and `ecs/src/auxmos.rs` 11 (`rust_g64`: file_exists, file_read, file_write, dmi_read_metadata,
-dmi_strip_metadata, iconforge_generate(_async), iconforge_check, iconforge_cleanup, iconforge_cache_valid(_async)).
-42 symbols are called by the game and implemented nowhere: acreplace, acreplace_with_replacements, add_node_astar,
-cnoise_generate, create_qr_code_png, create_qr_code_svg, dbp_generate, decode_base64, dmi_create_png, dmi_icon_states,
-dmi_inject_metadata, dmi_resize_png, file_get_line_count, file_seek_line, generate_path_astar, generate_totp,
-generate_totp_tolerance, http_check_request, http_request_async, http_request_blocking, http_request_fire_and_forget,
-iconforge_gags, iconforge_gags_async, iconforge_generate_headless, iconforge_load_gags_config(_async),
-noise_get_at_coordinates, noise_poisson_map, register_nodes_astar, remove_node_astar, sanitize_html, setup_acreplace,
-sound_len, sound_len_list, sql_check_query, sql_connect_pool, sql_connected, sql_disconnect_pool, sql_query_async,
-sql_query_blocking, url_decode, url_encode. (Implemented but never called: `git_version`, `json_compact`.)
+## 2026-12-06 Natives, round 2 (feat/runtime-natives-2)
 
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
@@ -122,3 +103,113 @@ list `Cut`/`Join`/`Swap` methods, alist lookup is a linear scan (the game builds
 2. Keep running `explore` and fixing the top failure until `/world/New` runs; then `SetupLogging`, `RunUnitTests`
    (world params `test-focus`, `unit-tests-file`; needs the Verdigris natives from the natives lane).
 3. Hash-index alists; scheduler already drives sleep/spawn from ticks (`run.rs`).
+
+
+## 2026-12-06 Differential conformance harness (feat/runtime-conformance)
+
+Works: `runtime/conformance/snippets/*.dm` is the one corpus (667 snippets; the 157 old bvm snippets plus new probes of `inferred` rows, in 16 files).
+`runtime/conformance/golden.txt` is the DreamDaemon transcript (header `# byond 516.1687`). `cargo test -p rustydream-bvm` builds the corpus
+into one `.dme` (`runtime/crates/bvm/src/conformance.rs`, driver runs each entry under try/catch, `del(world)` at the end), runs it on bvm and
+requires every snippet to equal golden or be a `## <name>` entry of `runtime/conformance/known_differences.md` (exact golden/ours lines); an
+entry that now matches also fails. No silent skips.
+
+First run: 7 of 164 snippets differed; on the 667 corpus 140 differed. Now 38 differ, all listed (regex 0x13a unimplemented in the mem host, 8 RNG
+sequence snippets, `\icon`/`\ref`/`\th`, dynamic `vars`, `new()` Del at scope end, two error texts).
+
+Commands:
+- Regenerate golden (real DD, headless, test_world slot, 5 min cap, killed by PID): `bash runtime/tools/conformance_golden.sh`
+- Diff now (rewrites golden with `--write-golden`): `bash runtime/tools/conformance_run.sh`
+- Needs `cargo build -p rustydream-bvm --example conformance` first.
+
+Not done: `byond_ops.md` rows were not flipped to `verified` in bulk (the snippets prove them but the table in `ops.rs` was not edited); the 38 known
+differences above; regex and the `vars` list in the mem host.
+
+### `rustydream test-diff`
+
+`rustydream test-diff <dreamdaemon.json> <runtime.json> [--ignore-duration]` compares two unit-test result files (object keyed by test name, array of
+rows with `name`, or a `data/test-runs/<id>.json` record with `.tests`). Prints counts (both pass, both fail same message, status differs, only in
+one side) and each differing test; exit 1 on any difference. Statuses 0/1/2 are passed/failed/skipped; messages, runtimes and runtime_errors are
+compared; `ticks` never.
+DreamDaemon side: `bash tools/focused_test.sh /datum/unit_test/<name> [...]`; it prints `FOCUSED RESULT ... (json: <path>)`, normally
+`data/test-runs/<id>.json` (rows under `.tests`); the raw per-world file is `data/unit_tests.json` (world param `unit-tests-file`).
+
+Number format, verified on DreamDaemon 516.1687 (`num_format.dm`, `numfmt_pin_*`): an integer-valued number up to 2^24 prints in full in text embedding, `world.log` and json_encode (`[1000*1000]` is `1000000`, `[1234567]` is `1234567`); a non-integer or larger value prints with 6 significant digits (`1000000.5` is `1e+06`, `1234567.89` is `1.23457e+06`, `[100000*100000]` is `1e+10`); `num2text(1234567)` is always `%.6g` (`1.23457e+06`). `null == 0` is false (`eq_null_zero` prints 0).
+
+Works:
+* Verification: `cargo test -p rustydream-ecs --lib`, `-p rustydream-natives-verdigris` (3 unit + 6 bind + 3 world-access tests)
+  and `-p rustydream-natives-rustg` (13 tests) pass; `cargo check -p rustydream` passes. The `full_boot` example ran on
+  `runtime/tests/fixtures/boot_empty_world.json` (the game's own OpenDream JSON needs the OpenDream compiler, which is not in this
+  tree, so the real game was not booted). The generated DM bindings (`_bindings.dm`, `_bindings_types.dm`, `abi.rs`) generated at the commit
+  before f04b608a280 (a throwaway worktree, removed) and at master are byte-identical (`bun tools/build/lib/verdigris_bindings.ts`).
+* The 15 hand-written `byond:*_ffi` natives are gone, with the `AuxmosState` emulation behind them (`ecs/src/auxmos.rs` deleted):
+  the current DM calls none of them, they were pass-through stubs (`process_turf_hook`, `finish_process_turfs`, `thread_running_hook`,
+  `finalize_gas_refs`, `process_heat_notify`: returned 0/null) or a parallel simulation of a text ABI the DM no longer speaks
+  (`pipenet_*`, dirty-mixture watches, `hook_infos*`, `hook_register_gas`, `set_world_dims`); the real equivalents are
+  `configure_world`, the `air_watch_*` binds and the pipe/atmos binds. The server binary (`src/main.rs`) did not register the verdigris
+  natives at all; it now registers rust-g and then verdigris.
+* World access for natives (`runtime/crates/natives-verdigris/src/world.rs`): one trait, `WorldAccess`, is everything the binds need of a
+  world: `grid()`, `turf_entity(x,y,z)`, `turf_position(entity)` (turf references both ways: a turf's reference id is its grid cell
+  `x-1 + (y-1)*maxx + (z-1)*maxx*maxy`, the number verdigris uses), `global_var`/`set_global_var` (reads on the global reference, `SSair`),
+  and `call_proc(receiver, name, args)` (run a DM proc to completion from inside a native; the host puts its id tables into the world
+  for the duration so nested natives agree on ids). Var read/write on references and stable object ids were already there.
+  `EcsWorldAccess` implements it over the map loader's turf table (`map_loader::turf_at/turf_coordinates/turf_extent`). The ecs VM cannot
+  be re-entered from a native, so for it `call_proc` is `None`: a global call (the error report `byondapi_stack_trace`, the only one a bind
+  makes) is queued as a `PendingProcCall` (`take_pending_calls(world)` for the scheduler), a receiver call (`react`, `air_template`,
+  `handle_owner_label`) fails the bind by name. `install_with(runtime, Arc<dyn WorldAccess>)` is the seam for the bvm world: implement the
+  trait over its objects and scheduler, run `process_atmos_callbacks` as a native from DM as under BYOND. Tested with an in-memory world
+  (`tests/world_access.rs`: sight_view turfs both ways, a stale mixture handle that calls `handle_owner_label` through the world).
+* rust-g: `runtime/third_party/rust-g` is tgstation/rust-g 6.1.0 (the `RUST_G_VERSION` of `dependencies.sh`), `src/` unmodified, with
+  `crate-type = ["rlib"]` (a cdylib cannot be a dependency; see its README). `runtime/crates/natives-rustg` links it in process and registers
+  all 70 symbols the game calls under `rust_g64` and `rust_g` (`install`; `call(symbol, args)` for a world that dispatches itself); the
+  `byond_fn!` functions are called with the argc/argv convention, numbers are passed as DM prints them. 70 of 70 covered, by rust-g's own
+  code: hash, file, json, toml, noise, time, url, sanitize, dmi (qr), git, http, sql, iconforge, pathfinder, sound_len. SQL and HTTP behave as rust-g
+  does without a service (`{"status":"offline"}`, `Connection Failed`). The old hand-written `rust_g64` natives (`auxmos.rs`, `iconforge.rs`)
+  are deleted; `external-natives` stays as the host fallback for symbols nothing registers.
+
+Not done / next:
+* No path sandbox on rust-g's file functions (rust-g has none either; `external-natives` had one). Add one at `natives_rustg::call` if the server must not
+  touch files outside the project.
+* `Host::runtime_error` is recorded in `HostRuntimeErrors` instead of raising a DM runtime.
+* `WorldAccess` is implemented for the ecs world only; the bvm world implements it when `feat/runtime-world-from-image` lands (it had landed nothing
+  on master when this was written). `global_var` has no ecs implementation (globals live in the VM, not the `World`), so `load_reactions` fails by name there.
+* rust-g's pinned `Cargo.lock` is not honoured except `tracy_full` (1.12.0, 1.14 needs nightly); the rest resolved to current versions.
+* Not checked against the DLL: rust-g ran with the features the game calls; `uuid`, `dice`, `unzip`, `redis_*` are off.
+
+Reproduce: `cd runtime && cargo test -p rustydream-natives-rustg -p rustydream-natives-verdigris`, `cargo test -p rustydream-ecs --lib`,
+`cargo run -p rustydream-natives-verdigris --example full_boot -- tests/fixtures/boot_empty_world.json`.
+
+## from_units (second producer of ProgramImage), 2026-12-06
+
+Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
+
+What exists: `PreparedCold::to_image` (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`) builds a `ProgramImage`
+from the frozen units, the class projection and the symbols, with no table assignment and no `.dmb` writer.
+`dmbc compile --emit-image <file>` (one-shot, full compile; with an incremental result pass `--no-cache`) writes it
+next to the normal outputs; "instead of the `.dmb`" is not done, and the daemon path only works when the daemon
+serves a full compile. `rustydream image-diff a.img b.img [--limit N]` runs `rustydream_image::canon::diff`
+(ignores ids, string and table order; compares everything else). The decoder is shared (`decode.rs`).
+
+Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), units image vs `from_dmb` of the same compile
+(53,224 types, 132,291 procs, 8,004,469 instructions in both): proc code and heads equal except the map-instance
+init procs; counts per category (a=dmb, b=units; only-a / only-b / differing):
+header 0/0/1 (flags), type_order 0/0/1, types 0/23/426,683, proc_set 1,337/1,337/0, proc_code 1,337/1,337/1,237,
+globals 370/47/3, resources 3,819/2,417/0, instances 3,271/0/70, world 0/0/3, map 7,994/0/1.
+
+Timing (this machine, dev-fast dmbc, two workers): image from units 14.9 s (+0.55 s write) vs link
+(SymbolicLinking 5.2 s) + Composition (4.1 s, includes the `.dmb` write) = 9.3 s in the same run. The units image is
+SLOWER today because it is a cold decode of 8 M instructions plus the template conversion; it also produces less.
+`from_dmb` of the `.dmb` 11 s, diff 22 s.
+
+Reproduce: build dmbc (`cargo build --profile dev-fast -p dmbc` in `tools/dmb`) and rustydream (`-p rustydream` in `runtime`), copy
+`fluffstation.dme` to `fluffstation.test.dme`, `dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG
+--artifact-directory D --emit-image D/units.img fluffstation.test.dme`, then `rustydream image-from-dmb D/fluffstation.test.dmb --out D/dmb.img`,
+`rustydream image-diff D/dmb.img D/units.img`.
+
+Next steps, in order of count:
+1. Types (426k): header fields, var declarations, defaults, builtin overrides and mob rows of source types; reuse the
+   projection's headers/members logic from a NEW module (class_projection*, cold.rs were off limits to this lane).
+2. Type order: the writer's class order comes from the linker's `class_inventory`; mirror it or sort canonically.
+3. Map-instance init procs (1,337 only-a/only-b: keyed differently, instance numbering) and instances/map/resources:
+   resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
+4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
+5. Print time-per-step in `to_image`; make the template conversion cached.

@@ -269,9 +269,14 @@ impl Vm {
     pub fn to_text<H: Host>(&mut self, host: &mut H, v: &Value) -> Vec<u8> {
         match v {
             Value::Null => Vec::new(),
-            Value::Num(n) => crate::text::num2text(*n),
+            Value::Num(n) => crate::value::format_number(*n).into_bytes(),
             Value::Str(s) => s.to_vec(),
-            Value::Obj(o) => host.obj_text(*o),
+            Value::Obj(o) => {
+                if let Ok(Some(Value::Str(s))) = self.user_proc(host, v, b"operator\"\"", vec![]) {
+                    return s.to_vec();
+                }
+                host.obj_text(*o)
+            }
             Value::List(_) => b"/list".to_vec(),
             Value::Type { ty, .. } => self.image.string(self.image.types[ty.index()].path).to_vec(),
             Value::Prim(40) => b"/list".to_vec(),
@@ -454,21 +459,36 @@ impl Vm {
                     return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
                 }
                 Err(Trap::Runtime(msg)) => {
-                    let v = host.runtime_exception(&msg);
-                    if self.unwind(fib, v).is_err() {
-                        host.report_error(&msg);
-                        return Err(self.fatal(fib, proc, pc, msg, None));
+                    if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                        let v = host.runtime_exception(&msg);
+                        let _ = self.unwind(fib, v);
+                    } else {
+                        self.abort_proc(host, fib, &msg)?;
                     }
                 }
                 Err(Trap::Throw(v)) => {
-                    if let Err(v) = self.unwind(fib, v) {
-                        let text = self.to_text(host, &v);
-                        let msg = format!("Unhandled exception: {}", String::from_utf8_lossy(&text));
-                        host.report_error(&msg);
-                        return Err(self.fatal(fib, proc, pc, msg, None));
+                    if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                        let _ = self.unwind(fib, v);
+                    } else {
+                        // DreamDaemon logs a thrown non-exception with an empty message.
+                        self.abort_proc(host, fib, "")?;
                     }
                 }
             }
+        }
+    }
+
+    /// No `try` anywhere in the fiber: DreamDaemon logs the error and ends only the proc that
+    /// raised it; its caller continues with null (checked against 516.1687).
+    fn abort_proc<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, msg: &str) -> Result<(), VmError> {
+        host.report_error(msg);
+        match self.do_return(fib, Some(Value::Null)) {
+            Ok(Step::Done(_)) => {
+                fib.frames.clear();
+                Ok(())
+            }
+            Ok(_) => Ok(()),
+            Err(_) => Err(VmError { message: msg.to_string(), proc: None, pc: 0, unimplemented: None }),
         }
     }
 
@@ -835,8 +855,20 @@ impl Vm {
                 };
                 let place = self.place(host, fib, var)?;
                 let old = self.read_place(host, fib, &place)?;
+                if let Value::Obj(_) = old {
+                    let name: &[u8] = if matches!(op, 0x62 | 0x63 | 0x66) { b"operator++" } else { b"operator--" };
+                    if let Some(r) = self.user_proc(host, &old, name, vec![])? {
+                        self.write_place(host, fib, &place, r.clone())?;
+                        match op {
+                            0x62 | 0x64 => push!(r),
+                            0x63 | 0x65 => push!(old.clone()),
+                            _ => {}
+                        }
+                        return Ok(Step::Next);
+                    }
+                }
                 let n = match &old {
-                    Value::Null => 0.0,
+                    Value::Null | Value::Str(_) => 0.0,
                     Value::Num(n) => *n,
                     other => {
                         return Err(Trap::Runtime(format!("Cannot increment {}", other.kind_name())));
@@ -879,7 +911,16 @@ impl Vm {
             0x140 | 0x141 => {
                 let b = pop!();
                 let a = pop!();
-                let eq = a.dm_equiv(&b);
+                let eq = match (&a, &b) {
+                    (Value::List(x), Value::List(y)) => {
+                        let (xi, yi) = (host.lists().get(*x).map(|l| l.items.clone()), host.lists().get(*y).map(|l| l.items.clone()));
+                        match (xi, yi) {
+                            (Some(xi), Some(yi)) => xi.len() == yi.len() && xi.iter().zip(&yi).all(|(p, q)| p.dm_equiv(q)),
+                            _ => false,
+                        }
+                    }
+                    _ => a.dm_equiv(&b),
+                };
                 push!(Value::bool(eq == (op == 0x140)))
             }
             0x39..=0x3c => {
@@ -897,7 +938,7 @@ impl Vm {
                     }
                     other => match other.as_num() {
                         Some(n) => push!(Value::Num(-n)),
-                        None => return Err(Trap::Runtime(format!("Cannot negate {}", other.kind_name()))),
+                        None => push!(Value::Num(0.0)),
                     },
                 }
             }
@@ -909,8 +950,12 @@ impl Vm {
             }
             0x81 => {
                 let v = pop!();
-                let n = v.as_num().ok_or_else(|| Trap::Runtime("Cannot apply ~ to this value".into()))?;
-                push!(Value::Num((!(n as i64) & 0xff_ffff) as f32))
+                if let Some(r) = self.user_proc(host, &v, b"operator~", vec![])? {
+                    push!(r);
+                } else {
+                    let n = v.as_num().ok_or_else(|| Trap::Runtime("Cannot apply ~ to this value".into()))?;
+                    push!(Value::Num((!(n as i64) & 0xff_ffff) as f32))
+                }
             }
 
             // ---- lists
@@ -930,7 +975,12 @@ impl Vm {
                 let mut l = crate::list::DmList::default();
                 l.alist = insn.opcode == 0x17c;
                 for pair in flat.chunks(2) {
-                    l.push_assoc(pair[0].clone(), pair[1].clone());
+                    // A repeated key overwrites (checked against DreamDaemon 516.1687). Positional
+                    // elements arrive as (index, value) pairs: call-argument lists rely on that.
+                    match &pair[0] {
+                        Value::Num(_) | Value::Null => l.push_assoc(pair[0].clone(), pair[1].clone()),
+                        key => l.assoc_set(key.clone(), pair[1].clone()),
+                    }
                 }
                 let id = host.lists().alloc(l);
                 push!(Value::List(id))
@@ -1079,7 +1129,11 @@ impl Vm {
             0x0c => {
                 let v = pop!();
                 match v {
-                    Value::Obj(o) => host.delete_object(o).map_err(Trap::Runtime)?,
+                    Value::Obj(o) => {
+                        // `del(x)` runs the type's own Del() first (its `..()` ends here).
+                        self.user_proc(host, &v, b"Del", vec![])?;
+                        host.delete_object(o).map_err(Trap::Runtime)?
+                    }
                     Value::List(l) => host.lists().free(l),
                     _ => {}
                 }
@@ -1099,8 +1153,10 @@ impl Vm {
             0x03 => {
                 let value = pop!();
                 let target = pop!();
-                let text = self.to_text(host, &value);
-                host.output(&target, &value, &text).map_err(Trap::Runtime)?;
+                if self.user_proc(host, &target, b"operator<<", vec![value.clone()])?.is_none() {
+                    let text = strip_style_markers(self.to_text(host, &value));
+                    host.output(&target, &value, &text).map_err(Trap::Runtime)?;
+                }
             }
             0x04 => {
                 let Some(Operand::Str(tpl)) = insn.operands.first() else {
@@ -1110,7 +1166,7 @@ impl Vm {
                 let args = Self::popn(fib, n)?;
                 let target = pop!();
                 let template = self.str_value(*tpl);
-                let out = self.format(host, &template, &args);
+                let out = strip_style_markers(self.format(host, &template, &args));
                 let value = Value::bytes(&out);
                 host.output(&target, &value, &out).map_err(Trap::Runtime)?;
             }
@@ -1128,4 +1184,22 @@ impl Vm {
         }
         Ok(Step::Next)
     }
+}
+
+/// Raw text-macro markers (`0xff, m`) left in a string constant; style markers print nothing.
+pub(crate) fn strip_style_markers(t: Vec<u8>) -> Vec<u8> {
+    if !t.contains(&0xff) {
+        return t;
+    }
+    let mut out = Vec::with_capacity(t.len());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == 0xff && i + 1 < t.len() && (0x15..=0x29).contains(&t[i + 1]) {
+            i += 2;
+        } else {
+            out.push(t[i]);
+            i += 1;
+        }
+    }
+    out
 }

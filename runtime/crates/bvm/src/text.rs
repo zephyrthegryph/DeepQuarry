@@ -1,6 +1,6 @@
 //! Text built-ins on byte strings (DM text is bytes, UTF-8 by convention).
 
-use crate::value::{format_number, Value};
+use crate::value::Value;
 
 /// Resolve DM's `(start, end)` pair on a text of `len` units into a 0-based
 /// half-open range. `start` is 1-based and may be negative (from the end);
@@ -79,7 +79,16 @@ pub fn findlasttext(hay: &[u8], needle: &[u8], start: i64, end: i64, exact: bool
 pub fn replacetext(hay: &[u8], needle: &[u8], repl: &[u8], start: i64, end: i64, exact: bool) -> Vec<u8> {
     let Some((s, e)) = resolve_range(hay.len(), start, end) else { return hay.to_vec() };
     if needle.is_empty() {
-        return hay.to_vec();
+        // `replacetext("abc", "", "-")` is `a-b-c`: the replacement goes between characters.
+        let mut out = hay[..s].to_vec();
+        for (k, b) in hay[s..e].iter().enumerate() {
+            if k > 0 {
+                out.extend_from_slice(repl);
+            }
+            out.push(*b);
+        }
+        out.extend_from_slice(&hay[e..]);
+        return out;
     }
     let mut out = hay[..s].to_vec();
     let mut i = s;
@@ -91,7 +100,15 @@ pub fn replacetext(hay: &[u8], needle: &[u8], repl: &[u8], start: i64, end: i64,
                 hay[i..i + needle.len()].iter().zip(needle).all(|(a, b)| fold(*a) == fold(*b))
             };
         if hit {
-            out.extend_from_slice(repl);
+            if exact {
+                out.extend_from_slice(repl);
+            } else {
+                // A case-insensitive match keeps the case of what it replaced.
+                for (k, c) in repl.iter().enumerate() {
+                    let upper = hay.get(i + k).is_some_and(|m| m.is_ascii_uppercase()) && k < needle.len();
+                    out.push(if upper { c.to_ascii_uppercase() } else { *c });
+                }
+            }
             i += needle.len();
         } else {
             out.push(hay[i]);
@@ -105,6 +122,9 @@ pub fn replacetext(hay: &[u8], needle: &[u8], repl: &[u8], start: i64, end: i64,
 pub fn splittext(t: &[u8], delim: &[u8], start: i64, end: i64, include: bool) -> Vec<Vec<u8>> {
     let Some((s, e)) = resolve_range(t.len(), start, end) else { return Vec::new() };
     let t = &t[s..e];
+    if t.is_empty() {
+        return Vec::new();
+    }
     let mut parts = Vec::new();
     if delim.is_empty() {
         for b in t {
@@ -131,17 +151,29 @@ pub fn splittext(t: &[u8], delim: &[u8], start: i64, end: i64, include: bool) ->
 }
 
 pub fn upper(t: &[u8]) -> Vec<u8> {
-    t.to_ascii_uppercase()
+    match std::str::from_utf8(t) {
+        Ok(s) => s.to_uppercase().into_bytes(),
+        Err(_) => t.to_ascii_uppercase(),
+    }
 }
 
 pub fn lower(t: &[u8]) -> Vec<u8> {
-    t.to_ascii_lowercase()
+    match std::str::from_utf8(t) {
+        Ok(s) => s.to_lowercase().into_bytes(),
+        Err(_) => t.to_ascii_lowercase(),
+    }
 }
 
 /// `text2num`: the leading decimal number of the text, or null.
 pub fn text2num(t: &[u8]) -> Value {
     let s = String::from_utf8_lossy(t);
     let s = s.trim_start();
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        let digits: String = h.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+        if let Ok(v) = u64::from_str_radix(&digits, 16) {
+            return Value::Num(v as f32);
+        }
+    }
     let mut end = 0;
     let b = s.as_bytes();
     let mut seen_digit = false;
@@ -189,13 +221,14 @@ pub fn text2num(t: &[u8]) -> Value {
     }
 }
 
+/// `num2text(n)`: six significant digits, no integer shortcut (`num2text(1e6)` is `1e+06`).
 pub fn num2text(n: f32) -> Vec<u8> {
-    format_number(n).into_bytes()
+    crate::value::format_sig(n as f64, 6).into_bytes()
 }
 
 pub fn text2ascii(t: &[u8], pos: i64) -> Value {
     if pos < 1 || pos as usize > t.len() {
-        return Value::Null;
+        return Value::Num(0.0);
     }
     // A multibyte UTF-8 sequence yields its code point.
     let rest = &t[pos as usize - 1..];
@@ -213,7 +246,7 @@ pub fn text2ascii(t: &[u8], pos: i64) -> Value {
 }
 
 pub fn ascii2text(n: f32) -> Vec<u8> {
-    match char::from_u32(n as u32) {
+    match char::from_u32(n as u32).filter(|c| *c != '\0') {
         Some(c) => c.to_string().into_bytes(),
         None => Vec::new(),
     }
@@ -247,7 +280,8 @@ pub fn html_encode(t: &[u8]) -> Vec<u8> {
             b'<' => out.extend_from_slice(b"&lt;"),
             b'>' => out.extend_from_slice(b"&gt;"),
             b'&' => out.extend_from_slice(b"&amp;"),
-            b'"' => out.extend_from_slice(b"&quot;"),
+            b'"' => out.extend_from_slice(b"&#34;"),
+            b'\'' => out.extend_from_slice(b"&#39;"),
             _ => out.push(b),
         }
     }
@@ -255,20 +289,44 @@ pub fn html_encode(t: &[u8]) -> Vec<u8> {
 }
 
 pub fn html_decode(t: &[u8]) -> Vec<u8> {
-    let mut s = t.to_vec();
-    for (from, to) in [(&b"&lt;"[..], &b"<"[..]), (b"&gt;", b">"), (b"&quot;", b"\""), (b"&amp;", b"&")] {
-        s = replacetext(&s, from, to, 1, 0, true);
+    // One pass, so `&amp;lt;` stays `&lt;`.
+    let mut out = Vec::with_capacity(t.len());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == b'&' {
+            if let Some(semi) = t[i..].iter().take(10).position(|&c| c == b';') {
+                let ent = &t[i + 1..i + semi];
+                let rep: Option<Vec<u8>> = match ent {
+                    b"lt" => Some(b"<".to_vec()),
+                    b"gt" => Some(b">".to_vec()),
+                    b"amp" => Some(b"&".to_vec()),
+                    b"quot" => Some(b"\"".to_vec()),
+                    b"apos" => Some(b"'".to_vec()),
+                    b"nbsp" => Some(b" ".to_vec()),
+                    [b'#', b'x' | b'X', hex @ ..] => u32::from_str_radix(&String::from_utf8_lossy(hex), 16).ok().and_then(char::from_u32).map(|c| c.to_string().into_bytes()),
+                    [b'#', dec @ ..] => String::from_utf8_lossy(dec).parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string().into_bytes()),
+                    _ => None,
+                };
+                if let Some(r) = rep {
+                    out.extend_from_slice(&r);
+                    i += semi + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(t[i]);
+        i += 1;
     }
-    s
+    out
 }
 
 /// Case-insensitive three-way comparison as `sorttext` reports it.
 pub fn sorttext(a: &[u8], b: &[u8], exact: bool) -> i32 {
     let ord = if exact { a.cmp(b) } else { a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()) };
     match ord {
-        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Less => 1,
         std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Greater => 1,
+        std::cmp::Ordering::Greater => -1,
     }
 }
 

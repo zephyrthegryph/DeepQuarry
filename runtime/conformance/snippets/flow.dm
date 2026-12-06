@@ -1,8 +1,3 @@
-//! try/catch, throw, spawn and sleep ordering through the tiny scheduler.
-#[macro_use]
-mod common;
-
-suite!(img, r####"
 /proc/note(t)
     world.log << t
 /proc/tc()
@@ -106,62 +101,33 @@ suite!(img, r####"
     x = 3
     sleep(1)
     note("[x]")
-"####);
-
-text_tests!(img;
-    catch_gets_thrown_value: "tc" => "boom";
-);
-
-num_tests!(img;
-    try_without_throw: "tc_noerr"() => 1.0;
-    code_after_throw_is_skipped: "tc_resume"() => 6.0;
-    throw_crosses_procs: "tc_across"() => 14.0;
-    nested_try_rethrow: "tc_nested"() => 2.0;
-    catch_inside_a_loop: "tc_in_loop"() => 204.0;
-    spawn_does_not_delay_the_return: "sp_ret"() => 4.0;
-);
-
-fn log(name: &str) -> Vec<String> {
-    common::img_log(&img(), name)
-}
-
-#[test]
-fn execution_continues_after_catch() {
-    assert_eq!(log("tc_after"), vec!["caught"]);
-}
-
-#[test]
-fn spawn_zero_runs_after_the_parent_yields() {
-    assert_eq!(log("sp_zero"), vec!["parent", "child"]);
-}
-
-#[test]
-fn spawn_delays_order_by_time() {
-    assert_eq!(log("sp_delays"), vec!["first", "mid", "late"]);
-}
-
-#[test]
-fn sleeping_workers_wake_in_time_order() {
-    assert_eq!(log("sp_workers"), vec!["b", "a", "main"]);
-}
-
-#[test]
-fn sleep_pauses_only_the_sleeper() {
-    assert_eq!(log("sl_one"), vec!["1", "2"]);
-}
-
-#[test]
-fn parent_and_child_interleave_by_wake_time() {
-    assert_eq!(log("sl_interleave"), vec!["p1", "c1", "p2", "c2", "p3"]);
-}
-
-#[test]
-fn sleep_zero_lets_the_spawned_proc_run() {
-    assert_eq!(log("sl_zero"), vec!["b", "a"]);
-}
-
-#[test]
-#[ignore = "unsure: whether a spawned block shares the parent's locals or gets copies"]
-fn spawn_local_variable_semantics() {
-    assert_eq!(log("sp_copy"), vec!["2", "2"]);
-}
+/proc/snip_flow_catch_gets_thrown_value()
+    world.log << tc()
+/proc/snip_flow_try_without_throw()
+    world.log << tc_noerr()
+/proc/snip_flow_code_after_throw_is_skipped()
+    world.log << tc_resume()
+/proc/snip_flow_throw_crosses_procs()
+    world.log << tc_across()
+/proc/snip_flow_nested_try_rethrow()
+    world.log << tc_nested()
+/proc/snip_flow_catch_inside_a_loop()
+    world.log << tc_in_loop()
+/proc/snip_flow_spawn_does_not_delay_the_return()
+    world.log << sp_ret()
+/proc/snip_flow_execution_continues_after_catch()
+    tc_after()
+/proc/snip_flow_spawn_zero_runs_after_the_parent_yields()
+    sp_zero()
+/proc/snip_flow_spawn_delays_order_by_time()
+    sp_delays()
+/proc/snip_flow_sleeping_workers_wake_in_time_order()
+    sp_workers()
+/proc/snip_flow_sleep_pauses_only_the_sleeper()
+    sl_one()
+/proc/snip_flow_parent_and_child_interleave_by_wake_time()
+    sl_interleave()
+/proc/snip_flow_sleep_zero_lets_the_spawned_proc_run()
+    sl_zero()
+/proc/snip_flow_spawn_local_variable_semantics()
+    sp_copy()

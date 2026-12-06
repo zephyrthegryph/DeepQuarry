@@ -79,7 +79,6 @@ impl Value {
         use Value::*;
         match (self, other) {
             (Null, Null) => true,
-            (Null, Num(n)) | (Num(n), Null) => *n == 0.0,
             (Num(a), Num(b)) => a == b,
             (Str(a), Str(b)) => a == b,
             (Obj(a), Obj(b)) => a == b,
@@ -95,12 +94,10 @@ impl Value {
         }
     }
 
-    /// Equivalence as `~=` sees it: like `==` but text ignores case.
+    /// Equivalence as `~=` sees it: `==` here (text stays case-sensitive in 516.1687); lists are
+    /// compared element-wise by the caller, which owns the list store.
     pub fn dm_equiv(&self, other: &Value) -> bool {
-        match (self, other) {
-            (Value::Str(a), Value::Str(b)) => a.eq_ignore_ascii_case(b),
-            _ => self.dm_eq(other),
-        }
+        self.dm_eq(other)
     }
 
     pub fn kind_name(&self) -> &'static str {
@@ -120,15 +117,20 @@ impl Value {
     }
 }
 
-/// `%.6g`: how BYOND prints a number in text (six significant digits).
+/// How BYOND prints a number in text: integers up to 2^24 in full, anything else `%.6g`
+/// (checked against DreamDaemon 516.1687: `"[1000000]"` is `1000000`, `"[21000000]"` is `2.1e+07`).
 pub fn format_number(n: f32) -> String {
+    if n.is_finite() && n.fract() == 0.0 && n.abs() <= 16_777_216.0 {
+        return format!("{}", n as i64);
+    }
     format_sig(n as f64, 6)
 }
 
 /// C's `%.{digits}g` for a finite or non-finite double.
 pub fn format_sig(x: f64, digits: usize) -> String {
     if x.is_nan() {
-        return "nan".into();
+        // The x86 default NaN (inf - inf) carries the sign bit; Windows prints it as `-nan(ind)`.
+        return if x.is_sign_negative() { "-nan(ind)".into() } else { "nan".into() };
     }
     if x.is_infinite() {
         return if x > 0.0 { "inf".into() } else { "-inf".into() };
@@ -169,8 +171,9 @@ mod tests {
         assert_eq!(format_number(0.1), "0.1");
         assert_eq!(format_number(1.5), "1.5");
         assert_eq!(format_number(123456.0), "123456");
-        assert_eq!(format_number(1234567.0), "1.23457e+06");
-        assert_eq!(format_number(1000000.0), "1e+06");
+        assert_eq!(format_number(1234567.0), "1234567");
+        assert_eq!(format_number(1.0e8), "1e+08");
+        assert_eq!(format_number(1000000.0), "1000000");
         assert_eq!(format_number(0.0001), "0.0001");
         assert_eq!(format_number(0.00001), "1e-05");
         assert_eq!(format_number(3.14159265), "3.14159");
@@ -180,10 +183,10 @@ mod tests {
 
     #[test]
     fn null_equals_zero_and_text_is_exact() {
-        assert!(Value::Null.dm_eq(&Value::Num(0.0)));
+        assert!(!Value::Null.dm_eq(&Value::Num(0.0)));
         assert!(!Value::Null.dm_eq(&Value::text("")));
         assert!(!Value::text("A").dm_eq(&Value::text("a")));
-        assert!(Value::text("A").dm_equiv(&Value::text("a")));
+        assert!(!Value::text("A").dm_equiv(&Value::text("a")));
     }
 
     #[test]

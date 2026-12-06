@@ -1,0 +1,80 @@
+/proc/snip_eq_null_zero()
+    var/x
+    world.log << (x == 0)
+/proc/snip_eq_null_null()
+    var/x
+    var/y
+    world.log << (x == y)
+/proc/snip_eq_null_empty_text()
+    var/x
+    world.log << (x == "")
+/proc/snip_eq_zero_empty_text()
+    world.log << (0 == "")
+/proc/snip_eq_text_case()
+    world.log << ("A" == "a")
+/proc/snip_eq_text_same()
+    world.log << ("abc" == "abc")
+/proc/snip_eq_equiv_case()
+    world.log << ("A" ~= "a")
+/proc/snip_eq_notequiv_case()
+    world.log << ("A" ~! "a")
+/proc/snip_eq_equiv_numbers()
+    world.log << (1 ~= 1)
+/proc/snip_eq_notequal_text_case()
+    world.log << ("A" != "a")
+/proc/snip_eq_num_text()
+    world.log << (1 == "1")
+/proc/snip_eq_list_identity()
+    var/list/a = list(1)
+    var/list/b = list(1)
+    world.log << "[a == b][a == a]"
+/proc/snip_eq_list_equiv()
+    var/list/a = list(1, 2)
+    var/list/b = list(1, 2)
+    world.log << (a ~= b)
+/proc/snip_eq_float_eq()
+    world.log << ((0.1 + 0.2) == 0.3)
+/proc/snip_eq_float_close()
+    world.log << ((0.5 + 0.25) == 0.75)
+/proc/snip_eq_lt_text()
+    world.log << ("a" < "B")
+/proc/snip_eq_lt_text2()
+    world.log << ("abc" < "abd")
+/proc/snip_eq_gt_text()
+    world.log << ("b" > "a")
+/proc/snip_eq_le_text_equal()
+    world.log << ("a" <= "A")
+/proc/snip_eq_lt_null()
+    var/x
+    world.log << (x < 1)
+/proc/snip_eq_lt_num_text()
+    try
+        world.log << (1 < "a")
+    catch(var/e)
+        world.log << "caught [e]"
+/proc/snip_eq_and_value()
+    world.log << (5 && 7)
+/proc/snip_eq_or_value()
+    world.log << (0 || 7)
+/proc/snip_eq_or_text()
+    world.log << ("" || "x")
+/proc/snip_eq_and_null()
+    world.log << (null && 3)
+/proc/snip_eq_not_text()
+    world.log << "[!"a"][!""]"
+/proc/snip_eq_not_list()
+    var/list/L = list()
+    world.log << !L
+/proc/snip_eq_type_eq()
+    world.log << (/datum == /datum)
+/proc/snip_eq_type_ne()
+    world.log << (/datum == /obj)
+/proc/snip_eq_isnull()
+    var/x
+    world.log << "[isnull(x)][isnull(0)][isnull("")]"
+/proc/snip_eq_isnum_text()
+    world.log << "[isnum(1)][isnum("1")][istext("a")][istext(1)]"
+/proc/snip_eq_islist()
+    world.log << "[islist(list())][islist(1)][islist(null)]"
+/proc/snip_eq_ispath()
+    world.log << "[ispath(/datum)][ispath("a")][ispath(/datum, /datum)]"

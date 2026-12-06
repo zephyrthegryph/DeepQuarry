@@ -59,8 +59,13 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
     let mut no_daemon = false;
     let mut trace_path = None;
     let mut warnings = crate::diagnostics::WarningPolicy::default();
+    let mut emit_image = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--emit-image" => {
+                let path = args.next().ok_or("--emit-image requires a file")?;
+                emit_image = Some(std::path::absolute(path)?);
+            }
             "--warnings-as-errors" => warnings.as_errors = true,
             "--ignore-warning" => {
                 let codes = args.next().ok_or("--ignore-warning requires a warning code")?;
@@ -149,6 +154,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
         no_daemon,
         trace_path,
         warnings,
+        emit_image,
     })))
 }
 

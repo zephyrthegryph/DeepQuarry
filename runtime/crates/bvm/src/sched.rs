@@ -58,6 +58,7 @@ impl Scheduler {
         if t > self.now {
             self.now = t;
         }
+        host.set_clock(self.now);
         let out = vm.run(host, &mut fiber, self.slice.unwrap_or(DEFAULT_SLICE));
         let spawned = fiber.take_spawned();
         for (d, child) in spawned {

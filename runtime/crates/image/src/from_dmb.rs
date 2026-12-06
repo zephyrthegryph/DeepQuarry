@@ -13,12 +13,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use byond_dmb::bytecode::{self, Operand as DOperand};
 use byond_dmb::dmb::Dmb;
 use byond_dmb::ids::NONE;
-use byond_dmb::operands::{Value as DValue, ValueKind, Variable as DVariable};
+use byond_dmb::operands::{Value as DValue, Variable as DVariable};
 
 use crate::code::*;
+use crate::decode::{self, Resolver};
 use crate::ids::*;
 use crate::model::*;
 use crate::{ProgramImage, StringInterner, IMAGE_VERSION};
@@ -34,7 +34,7 @@ impl std::fmt::Display for ImageError {
 }
 impl std::error::Error for ImageError {}
 
-type Res<T> = Result<T, ImageError>;
+pub(crate) type Res<T> = Result<T, ImageError>;
 
 fn err<T>(message: impl Into<String>) -> Res<T> {
     Err(ImageError(message.into()))
@@ -87,6 +87,12 @@ pub fn from_dmb_full(path: &Path) -> Res<Loaded> {
     let names = if rsc.exists() { read_rsc_names(&rsc)? } else { HashMap::new() };
     let (image, layout) = Builder::new(&dmb, names).build()?;
     Ok(Loaded { image, layout, dmb })
+}
+
+/// The image of an already decoded model (no `.rsc` names), with its row layout. The compiler's
+/// producer uses it for the engine template, which is the compiler's own input.
+pub fn from_dmb_model(dmb: &Dmb) -> Res<(ProgramImage, DmbLayout)> {
+    Builder::new(dmb, HashMap::new()).build()
 }
 
 fn read_rsc_names(path: &Path) -> Res<HashMap<(u32, u8), Vec<u8>>> {
@@ -212,44 +218,12 @@ impl<'a> Builder<'a> {
         Ok(id)
     }
 
-    /// A tagged constant.
-    fn const_of(&self, tag: u8, id: u32, number_bits: Option<u32>, what: &str) -> Res<Const> {
-        use ValueKind as K;
-        Ok(match K::from_tag(tag) {
-            K::Null => Const::Null,
-            K::Number => Const::Number(number_bits.unwrap_or(id)),
-            K::String => Const::Str(self.s(id, what)?),
-            K::Resource => Const::Resource(self.res(id, what)?),
-            K::ProcPath => Const::Proc(self.proc(id, what)?),
-            K::InstanceTypePath => Const::Instance(self.inst(id, what)?),
-            K::HiddenInitializer => Const::Hidden(id),
-            K::GlobalVars => Const::GlobalVars(id),
-            K::MobPath => Const::Type { tag, ty: self.mob_ty(id, what)? },
-            K::ClientPath | K::ListPath | K::FilePath | K::SavefilePath if id == 0 => {
-                Const::Primitive(tag)
-            }
-            K::MovablePath | K::AtomPath | K::AreaPath | K::DatumPath | K::SavefilePath
-            | K::FilePath | K::ListPath | K::ImagePath | K::ClientPath | K::BuiltinPath => {
-                Const::Type { tag, ty: self.ty(id, what)? }
-            }
-            K::Other(t) => return err(format!("{what}: unknown value tag {t:#x} (payload {id:#x})")),
-        })
+    fn const_of(&mut self, tag: u8, id: u32, number_bits: Option<u32>, what: &str) -> Res<Const> {
+        decode::const_of(self, tag, id, number_bits, what)
     }
 
-    fn value_of(&self, v: &DValue, what: &str) -> Res<Value> {
-        let constant = self.const_of(v.tag(), v.id(), v.number_bits(), what)?;
-        let tag_hi = (v.tag_word >> 16) as u16;
-        let data_hi = if v.tag() == 0x2a { 0 } else { (v.data_word >> 16) as u16 };
-        Ok(Value { constant, tag_hi, data_hi })
-    }
-
-    /// A constant in a record that has no room for the high wire bits.
-    fn plain_const(&self, v: &DValue, what: &str) -> Res<Const> {
-        let value = self.value_of(v, what)?;
-        if value.tag_hi != 0 || value.data_hi != 0 {
-            return err(format!("{what}: value has high wire bits {:#x}/{:#x}", v.tag_word, v.data_word));
-        }
-        Ok(value.constant)
+    fn plain_const(&mut self, v: &DValue, what: &str) -> Res<Const> {
+        decode::plain_const(self, v, what)
     }
 
     // ---- build ----
@@ -271,7 +245,8 @@ impl<'a> Builder<'a> {
             executor_line: dmb.header.executor_line.clone(),
             version_line: dmb.header.version_line.clone(),
             compatibility_line: dmb.header.compatibility_line.clone(),
-            flags: dmb.header.flags,
+            // 0x4000_0000 selects the wide table ABI of the `.dmb` encoding itself; no program property.
+            flags: dmb.header.flags & !0x4000_0000,
             extended_flags: dmb.header.extended_flags,
         };
 
@@ -505,7 +480,10 @@ impl<'a> Builder<'a> {
                 name: self.s(var.name, &what)?,
                 default: self.const_of(var.kind, var.value, None, &what)?,
                 type_flags: a.type_flags,
-                value_source: a.value_source,
+                // A helper source (kind 0x40) carries its proc-reference table position in the high
+                // bits; that position is a `.dmb` table offset, so only the kind byte is kept and
+                // `source_proc` names the helper.
+                value_source: if source_proc.is_some() { a.value_source & 0xff } else { a.value_source },
                 source_proc,
             });
         }
@@ -553,125 +531,7 @@ impl<'a> Builder<'a> {
     }
 
     fn code(&mut self, words: &[u32], what: &str) -> Res<(Vec<Insn>, Option<SourceLoc>)> {
-        let decoded = bytecode::decode(words)
-            .map_err(|e| ImageError(format!("{what}: decode error at word {}: {}", e.offset, e.reason)))?;
-        let mut index_of: HashMap<usize, u32> = HashMap::with_capacity(decoded.len() + 1);
-        for (i, ins) in decoded.iter().enumerate() {
-            index_of.insert(ins.offset, i as u32);
-        }
-        index_of.insert(words.len(), decoded.len() as u32);
-        let target = |word: u32, ins: &bytecode::Instruction| -> Res<u32> {
-            match index_of.get(&(word as usize)) {
-                Some(&i) => Ok(i),
-                None => err(format!(
-                    "{what}: opcode {:#x} {} at word {}: branch target {word} is not an instruction boundary",
-                    ins.opcode, ins.name, ins.offset
-                )),
-            }
-        };
-
-        let mut out = Vec::with_capacity(decoded.len());
-        let mut file: Option<StrId> = None;
-        let mut source: Option<SourceLoc> = None;
-        for ins in &decoded {
-            self.layout.opcode_names.entry(ins.opcode).or_insert(ins.name);
-            let ctx = format!("{what}: opcode {:#x} {} at word {}", ins.opcode, ins.name, ins.offset);
-            let typed = ins
-                .typed_operands()
-                .map_err(|e| ImageError(format!("{ctx}: {}", e.reason)))?;
-            let mut operands = Vec::with_capacity(typed.len());
-            for (i, op) in typed.iter().enumerate() {
-                operands.push(match op {
-                    DOperand::Word(w) => {
-                        if i == 0 && bytecode::is_branch_opcode(ins.opcode) {
-                            Operand::Target(target(*w, ins)?)
-                        } else if i == 0 && matches!(ins.opcode, 0x02 | 0x04 | 0x84) {
-                            Operand::Str(self.s(*w, &ctx)?)
-                        } else if (ins.opcode == 0x30 && i == 1) || (ins.opcode == 0xcd && i == 0) {
-                            Operand::Proc(self.proc(*w, &ctx)?)
-                        } else {
-                            Operand::Word(*w)
-                        }
-                    }
-                    DOperand::Value(v) => Operand::Value(self.value_of(v, &ctx)?),
-                    DOperand::Variable(v) => Operand::Var(self.var_ref(v, &ctx)?),
-                    DOperand::Switch { cases, default } => {
-                        let mut out_cases = Vec::with_capacity(cases.len());
-                        for (v, t) in cases {
-                            out_cases.push((self.value_of(v, &ctx)?, target(*t, ins)?));
-                        }
-                        Operand::Switch { cases: out_cases, default: target(*default, ins)? }
-                    }
-                    DOperand::PickSwitch { cases, default } => {
-                        let mut out_cases = Vec::with_capacity(cases.len());
-                        for (p, t) in cases {
-                            out_cases.push((*p, target(*t, ins)?));
-                        }
-                        Operand::PickSwitch { cases: out_cases, default: target(*default, ins)? }
-                    }
-                    DOperand::RangeSwitch { ranges, exact, default } => {
-                        let mut r = Vec::with_capacity(ranges.len());
-                        for (a, b, t) in ranges {
-                            r.push((self.value_of(a, &ctx)?, self.value_of(b, &ctx)?, target(*t, ins)?));
-                        }
-                        let mut e = Vec::with_capacity(exact.len());
-                        for (v, t) in exact {
-                            e.push((self.value_of(v, &ctx)?, target(*t, ins)?));
-                        }
-                        Operand::RangeSwitch { ranges: r, exact: e, default: target(*default, ins)? }
-                    }
-                    DOperand::PickProb(ts) => {
-                        let mut v = Vec::with_capacity(ts.len());
-                        for t in ts {
-                            v.push(target(*t, ins)?);
-                        }
-                        Operand::PickProb(v)
-                    }
-                });
-            }
-            if source.is_none() {
-                match (ins.opcode, operands.first()) {
-                    (0x84, Some(Operand::Str(s))) => file = Some(*s),
-                    (0x85, Some(Operand::Word(line))) => {
-                        if let Some(file) = file {
-                            source = Some(SourceLoc { file, line: *line });
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            out.push(Insn { opcode: ins.opcode, operands });
-        }
-        Ok((out, source))
-    }
-
-    fn var_ref(&mut self, v: &DVariable, what: &str) -> Res<VarRef> {
-        Ok(match v {
-            DVariable::Field(id) => VarRef::Field(self.s(*id, what)?),
-            DVariable::Usr => VarRef::Usr,
-            DVariable::Src => VarRef::Src,
-            DVariable::Args => VarRef::Args,
-            DVariable::Dot => VarRef::Dot,
-            DVariable::Cache => VarRef::Cache,
-            DVariable::CacheKey => VarRef::CacheKey,
-            DVariable::CacheIndex => VarRef::CacheIndex,
-            DVariable::World => VarRef::World,
-            DVariable::Caller => VarRef::Caller,
-            DVariable::Callee => VarRef::Callee,
-            DVariable::Null => VarRef::Null,
-            DVariable::Arg(n) => VarRef::Arg(*n),
-            DVariable::Local(n) => VarRef::Local(*n),
-            DVariable::Global(id) => VarRef::Global(self.global(*id, what)?),
-            DVariable::SetCache(a, b) => {
-                VarRef::SetCache(Box::new(self.var_ref(a, what)?), Box::new(self.var_ref(b, what)?))
-            }
-            DVariable::Initial(x) => VarRef::Initial(Box::new(self.var_ref(x, what)?)),
-            DVariable::IsSaved(x) => VarRef::IsSaved(Box::new(self.var_ref(x, what)?)),
-            DVariable::DynamicProc(id) => VarRef::DynamicProc(self.s(*id, what)?),
-            DVariable::DynamicVerb(id) => VarRef::DynamicVerb(self.s(*id, what)?),
-            DVariable::StaticProc(id) => VarRef::StaticProc(self.proc(*id, what)?),
-            DVariable::StaticVerb(id) => VarRef::StaticVerb(self.proc(*id, what)?),
-        })
+        decode::decode_code(self, words, what)
     }
 
     fn world_settings(&mut self) -> Res<WorldSettings> {
@@ -754,6 +614,33 @@ impl<'a> Builder<'a> {
             map.objects.push(MapObject { cell_delta: o.offset, instance: self.inst(o.instance, &format!("map object #{n}"))? });
         }
         Ok(map)
+    }
+}
+
+impl Resolver for Builder<'_> {
+    fn s(&mut self, id: u32, what: &str) -> Res<StrId> {
+        Builder::s(self, id, what)
+    }
+    fn ty(&mut self, id: u32, what: &str) -> Res<TypeId> {
+        Builder::ty(self, id, what)
+    }
+    fn mob_ty(&mut self, id: u32, what: &str) -> Res<TypeId> {
+        Builder::mob_ty(self, id, what)
+    }
+    fn res(&mut self, id: u32, what: &str) -> Res<ResId> {
+        Builder::res(self, id, what)
+    }
+    fn proc(&mut self, id: u32, what: &str) -> Res<ProcId> {
+        Builder::proc(self, id, what)
+    }
+    fn inst(&mut self, id: u32, what: &str) -> Res<InstId> {
+        Builder::inst(self, id, what)
+    }
+    fn global(&mut self, id: u32, what: &str) -> Res<GlobalId> {
+        Builder::global(self, id, what)
+    }
+    fn note_opcode(&mut self, opcode: u32, name: &'static str) {
+        self.layout.opcode_names.entry(opcode).or_insert(name);
     }
 }
 

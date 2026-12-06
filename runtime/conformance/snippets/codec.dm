@@ -1,8 +1,3 @@
-//! JSON, URL, hashes, query strings, colours and weighted pick.
-#[macro_use]
-mod common;
-
-suite!(img, r####"
 /proc/je_list()
     return json_encode(list(1, "a", null))
 /proc/je_assoc()
@@ -44,26 +39,35 @@ suite!(img, r####"
         if(pick(a;1, b;2) == 2)
             hits++
     return hits
-"####);
-
-text_tests!(img;
-    json_encode_array: "je_list" => "[1,\"a\",null]";
-    json_encode_object: "je_assoc" => "{\"k\":1,\"j\":\"v\"}";
-    json_encode_escapes_quotes: "je_text" => "\"a\\\"b\"";
-    md5_of_abc: "md" => "900150983cd24fb0d6963f7d28e17f72";
-    url_encode_reserved: "ue" => "a%20b%26c";
-    url_decode_escapes: "ud" => "a b&c";
-    params_to_list: "p2l" => "1,two,3";
-    list_to_params: "l2p" => "a=1&b=x%20y";
-    hsv_red: "hsv" => "#ff0000";
-    rgb_with_alpha: "rgb_alpha" => "#ff001080";
-);
-
-num_tests!(img;
-    json_decode_array: "jd_len"() => 3.0;
-    json_decode_nested: "jd_assoc"() => 52.0;
-    json_decode_escape: "jd_text"() => 3.0;
-    rgb2num_channels: "r2n"() => 163248.0;
-    pick_with_weights_never_ignores_a_zero: "pickw"(0.0, 5.0) => 200.0;
-    pick_with_weights_can_pick_the_first: "pickw"(5.0, 0.0) => 0.0;
-);
+/proc/snip_codec_json_encode_array()
+    world.log << je_list()
+/proc/snip_codec_json_encode_object()
+    world.log << je_assoc()
+/proc/snip_codec_json_encode_escapes_quotes()
+    world.log << je_text()
+/proc/snip_codec_md5_of_abc()
+    world.log << md()
+/proc/snip_codec_url_encode_reserved()
+    world.log << ue()
+/proc/snip_codec_url_decode_escapes()
+    world.log << ud()
+/proc/snip_codec_params_to_list()
+    world.log << p2l()
+/proc/snip_codec_list_to_params()
+    world.log << l2p()
+/proc/snip_codec_hsv_red()
+    world.log << hsv()
+/proc/snip_codec_rgb_with_alpha()
+    world.log << rgb_alpha()
+/proc/snip_codec_json_decode_array()
+    world.log << jd_len()
+/proc/snip_codec_json_decode_nested()
+    world.log << jd_assoc()
+/proc/snip_codec_json_decode_escape()
+    world.log << jd_text()
+/proc/snip_codec_rgb2num_channels()
+    world.log << r2n()
+/proc/snip_codec_pick_with_weights_never_ignores_a_zero()
+    world.log << pickw(0, 5)
+/proc/snip_codec_pick_with_weights_can_pick_the_first()
+    world.log << pickw(5, 0)

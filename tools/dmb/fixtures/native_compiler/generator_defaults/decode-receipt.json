@@ -1,6 +1,6 @@
 {
   "schema": "dm-generator-default-decode-v1",
-  "capture_receipt_sha256": "463fa95b614ec93f1e3b8b0d98a47bf853802bf7f04d72d1048c2973da0f0bc7",
+  "capture_receipt_sha256": "5b36c4a63f4e1f1197d3cdf83f56e6d5a314b5493486ec5124cdb78527dd671f",
   "inspector": "E:\\fluff-cache\\dmb-native-v2\\frozen-build\\20261010-045056-inspector-101eee68.exe",
   "inspector_sha256": "1f2ba85d7f249eaf86dcd4e786d1cf75873257b21834841d42dcad35c64093ae",
   "dmb_sha256": "329f9f6879d039cd13095172a7fc4782f0e99b3e0b31f4b0dd9eaa6ee5681da8",

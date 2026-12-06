@@ -260,6 +260,7 @@ fn run_build_attempt(
         no_daemon: _,
         trace_path,
         warnings: _,
+        emit_image,
     } = request;
     let publishable_artifacts = command == BuildCommand::Compile;
     let project = std::fs::canonicalize(project)?;
@@ -1129,6 +1130,11 @@ fn run_build_attempt(
             )?;
             let mut prepared = match prepared {
                 dmbc::cold::Prepared::Full(prepared) => prepared,
+                dmbc::cold::Prepared::Incremental(_) if emit_image.is_some() => {
+                    return Err(dmbc::cold::ColdError::InitializerInvariant(
+                        "--emit-image needs a whole-program compile: this request was built on a retained output; pass --no-cache".into(),
+                    ));
+                }
                 dmbc::cold::Prepared::Incremental(patched) => {
                     incremental.set(true);
                     dmbc::retained_output::note_applied(&project);
@@ -1175,6 +1181,34 @@ fn run_build_attempt(
             let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
                 (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
             });
+            if let Some(path) = &emit_image {
+                // The runtime's image, straight from the pre-link units (no table assignment, no `.dmb`).
+                let started = std::time::Instant::now();
+                let (image, missing) = prepared
+                    .to_image(bytes, owned_values.as_ref())
+                    .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image: {e}")))?;
+                let built = started.elapsed();
+                let file = std::fs::File::create(path).map_err(|e| {
+                    dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display()))
+                })?;
+                let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
+                image
+                    .save(&mut out)
+                    .and_then(|()| std::io::Write::flush(&mut out))
+                    .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display())))?;
+                dmbc::daemon_eprintln!(
+                    "program image: {} types, {} procs, {} instructions, built from units in {:.3}s, written in {:.3}s to {}",
+                    image.types.len(),
+                    image.procs.len(),
+                    image.instruction_count(),
+                    built.as_secs_f64(),
+                    (started.elapsed() - built).as_secs_f64(),
+                    path.display()
+                );
+                for part in &missing {
+                    dmbc::daemon_eprintln!("program image: not produced yet: {part}");
+                }
+            }
             let composition = prepared.seal(
                 &frontend,
                 Arc::clone(bytes),

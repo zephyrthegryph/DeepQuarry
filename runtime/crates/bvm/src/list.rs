@@ -167,7 +167,7 @@ impl ListStore {
                 if i >= 1 && (i as usize) <= l.len() {
                     Ok(l.items[i as usize - 1].clone())
                 } else {
-                    Err(format!("Index out of range: {} (list length {})", crate::value::format_number(*n), l.len()))
+                    Err("list index out of bounds".to_string())
                 }
             }
             Value::Null => Err("Bad index: null".into()),
@@ -192,7 +192,7 @@ impl ListStore {
                     l.push(v);
                     Ok(())
                 } else {
-                    Err(format!("Index out of range: {} (list length {})", crate::value::format_number(*n), l.len()))
+                    Err("list index out of bounds".to_string())
                 }
             }
             Value::Null => Err("Bad index: null".into()),

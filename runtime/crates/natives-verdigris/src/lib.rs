@@ -7,16 +7,21 @@
 //! result back. Nothing here is BYOND: the host operations are implemented over `DmValue`, `GeneratedRuntime::load_field`
 //! and `store_field`.
 //!
-//! What a bind needs that the runtime cannot give yet fails with a named error (see `host.rs`): calling a DM proc from
-//! a native, and turf references (a turf id has no entity mapping until the runtime owns the turf table).
+//! What a bind needs from the world beyond plain values (turf references, global variables, DM proc calls) comes
+//! through one trait, [`WorldAccess`] (`world.rs`), that the world implements; [`EcsWorldAccess`] is the ecs runtime's.
+//! A world that cannot do one of them fails the bind with a named error, never a fake result.
 
 mod host;
+mod world;
 
 // The bind tables are linker-collected rows: reference the crates that hold them so their objects are linked.
 extern crate verdigris as _verdigris;
 extern crate vg_ffi as _vg_ffi;
 
 pub use host::{HostRuntimeErrors, HostTables};
+pub use world::{EcsWorldAccess, PendingProcCall, PendingProcCalls, WorldAccess, take_pending_calls};
+
+use std::sync::Arc;
 
 use bevy_ecs::prelude::World;
 use rustydream_ecs::{DmValue, EcsVmError, GeneratedRuntime, MetadataRuntime};
@@ -42,6 +47,7 @@ pub fn registered_binds() -> Vec<(String, &'static str, usize, usize)> {
 /// `MetadataRuntime`.
 pub fn call(
     runtime: &dyn GeneratedRuntime,
+    access: &dyn WorldAccess,
     world: &mut World,
     symbol: &str,
     args: &[DmValue],
@@ -50,17 +56,26 @@ pub fn call(
     let bind = vg_host::binds()
         .find(|b| b.symbol == name)
         .ok_or_else(|| EcsVmError::Unsupported(format!("no verdigris bind `{name}`")))?;
-    host::invoke(runtime, world, bind.symbol, bind.call, args)
+    host::invoke(runtime, access, world, bind.symbol, bind.call, args)
 }
 
-/// Registers every verdigris bind as an external native of `runtime`.
+/// Registers every verdigris bind as an external native of `runtime`, over the ecs world's own turf table.
 pub fn install(runtime: MetadataRuntime) -> Result<MetadataRuntime, EcsVmError> {
+    install_with(runtime, Arc::new(EcsWorldAccess::default()))
+}
+
+/// [`install`] over a world that supplies its own [`WorldAccess`].
+pub fn install_with(
+    runtime: MetadataRuntime,
+    access: Arc<dyn WorldAccess>,
+) -> Result<MetadataRuntime, EcsVmError> {
     let mut runtime = runtime;
     let mut rows: Vec<&'static vg_host::NativeBind> = vg_host::binds().collect();
     rows.sort_by_key(|b| b.symbol);
     for bind in rows {
         let call = bind.call;
         let symbol = bind.symbol;
+        let access = Arc::clone(&access);
         let max = if bind.max_args == usize::MAX { u16::MAX as usize } else { bind.max_args };
         runtime = runtime.with_bevy_external_native(
             LIBRARY,
@@ -68,7 +83,7 @@ pub fn install(runtime: MetadataRuntime) -> Result<MetadataRuntime, EcsVmError> 
             bind.min_args,
             max,
             move |rt: &dyn GeneratedRuntime, world: &mut World, args: &[DmValue]| {
-                host::invoke(rt, world, symbol, call, args)
+                host::invoke(rt, access.as_ref(), world, symbol, call, args)
             },
         )?;
     }

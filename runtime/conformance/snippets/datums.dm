@@ -1,8 +1,3 @@
-//! Datums, inheritance, `..()`, istype and construction.
-#[macro_use]
-mod common;
-
-suite!(img, r####"
 /datum/base
     var/v = 3
     var/list/items = list()
@@ -117,33 +112,45 @@ suite!(img, r####"
     var/p = text2path("/datum/base/kid")
     var/datum/base/d = new p()
     return d.v
-"####);
-
-num_tests!(img;
-    new_applies_var_defaults: "dnew"() => 3.0;
-    var_assignment: "dset"() => 9.0;
-    proc_call_reads_a_var: "dcall"() => 3.0;
-    subtype_overrides_a_default: "kiddefault"() => 7.0;
-    virtual_dispatch: "virt"() => 2.0;
-    base_dispatch: "baseviirt"() => 1.0;
-    parent_call: "parentcall"() => 15.0;
-    parent_call_with_arguments: "parentargs"() => 9.0;
-    istype_checks: "istypes"() => 11.0;
-    new_with_arguments: "newargs"() => 5.0;
-    list_vars_are_per_instance: "separatelists"() => 10.0;
-    type_comparison: "typecmp"() => 10.0;
-    object_references: "refs"() => 11.0;
-    src_is_the_receiver: "selfref"() => 1.0;
-    initial_ignores_assignment: "initialv"() => 3.0;
-    datums_in_a_list: "datumlist"() => 6.0;
-    null_read_is_catchable: "nullread"() => 1.0;
-    reference_identity: "identity"() => 10.0;
-    new_from_a_path_variable: "pathvalue"() => 7.0;
-    new_from_text2path: "text2pathnew"() => 7.0;
-);
-
-#[test]
-fn del_releases_the_object() {
-    let o = common::run_image(img(), "delobj", vec![]);
-    assert_eq!(o.host.live_objects(), 0);
-}
+/proc/snip_datums_new_applies_var_defaults()
+    world.log << dnew()
+/proc/snip_datums_var_assignment()
+    world.log << dset()
+/proc/snip_datums_proc_call_reads_a_var()
+    world.log << dcall()
+/proc/snip_datums_subtype_overrides_a_default()
+    world.log << kiddefault()
+/proc/snip_datums_virtual_dispatch()
+    world.log << virt()
+/proc/snip_datums_base_dispatch()
+    world.log << baseviirt()
+/proc/snip_datums_parent_call()
+    world.log << parentcall()
+/proc/snip_datums_parent_call_with_arguments()
+    world.log << parentargs()
+/proc/snip_datums_istype_checks()
+    world.log << istypes()
+/proc/snip_datums_new_with_arguments()
+    world.log << newargs()
+/proc/snip_datums_list_vars_are_per_instance()
+    world.log << separatelists()
+/proc/snip_datums_type_comparison()
+    world.log << typecmp()
+/proc/snip_datums_object_references()
+    world.log << refs()
+/proc/snip_datums_src_is_the_receiver()
+    world.log << selfref()
+/proc/snip_datums_initial_ignores_assignment()
+    world.log << initialv()
+/proc/snip_datums_datums_in_a_list()
+    world.log << datumlist()
+/proc/snip_datums_null_read_is_catchable()
+    world.log << nullread()
+/proc/snip_datums_reference_identity()
+    world.log << identity()
+/proc/snip_datums_new_from_a_path_variable()
+    world.log << pathvalue()
+/proc/snip_datums_new_from_text2path()
+    world.log << text2pathnew()
+/proc/snip_datums_del_releases_the_object()
+    world.log << delobj()

@@ -10,12 +10,12 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 pub fn url_encode(t: &[u8], plus_for_space: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(t.len());
     for &b in t {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.') {
             out.push(b);
         } else if b == b' ' && plus_for_space {
             out.push(b'+');
         } else {
-            out.extend_from_slice(&[b'%', HEX[(b >> 4) as usize].to_ascii_uppercase(), HEX[(b & 15) as usize].to_ascii_uppercase()]);
+            out.extend_from_slice(&[b'%', HEX[(b >> 4) as usize], HEX[(b & 15) as usize]]);
         }
     }
     out
@@ -133,7 +133,31 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
 
 fn json_str(out: &mut Vec<u8>, t: &[u8]) {
     out.push(b'"');
+    if let Ok(s) = std::str::from_utf8(t) {
+        if !s.is_ascii() {
+            // Non-ASCII characters are written as \uXXXX escapes (surrogate pairs above the BMP).
+            for ch in s.chars() {
+                if ch.is_ascii() {
+                    json_str_byte(out, ch as u8);
+                } else {
+                    let mut buf = [0u16; 2];
+                    for u in ch.encode_utf16(&mut buf) {
+                        out.extend_from_slice(format!("\\u{:04x}", u).as_bytes());
+                    }
+                }
+            }
+            out.push(b'"');
+            return;
+        }
+    }
     for &b in t {
+        json_str_byte(out, b);
+    }
+    out.push(b'"');
+}
+
+fn json_str_byte(out: &mut Vec<u8>, b: u8) {
+    {
         match b {
             b'"' => out.extend_from_slice(b"\\\""),
             b'\\' => out.extend_from_slice(b"\\\\"),
@@ -144,7 +168,6 @@ fn json_str(out: &mut Vec<u8>, t: &[u8]) {
             _ => out.push(b),
         }
     }
-    out.push(b'"');
 }
 
 /// A cursor over JSON text.
@@ -172,6 +195,28 @@ impl Vm {
             Value::Str(s) => json_str(out, s),
             Value::List(l) => {
                 let list = host.lists().get(*l).cloned().ok_or_else(|| Trap::Runtime("bad list".into()))?;
+                // `list(1 = "a", 2 = "b")` and `list("a" = 1, "b")` are built from (index, value) pairs: a
+                // numeric key equal to its position is a plain element.
+                let mut list = list;
+                if let Some(av) = &list.assoc {
+                    let positional: Vec<bool> = list.items.iter().enumerate().map(|(i, k)| matches!(k, Value::Num(n) if *n == (i + 1) as f32) && !av[i].is_null()).collect();
+                    if positional.iter().any(|p| *p) {
+                        let mut flat = DmList::default();
+                        for (i, k) in list.items.iter().enumerate() {
+                            if positional[i] {
+                                flat.push(av[i].clone());
+                            } else if av[i].is_null() {
+                                flat.push(k.clone());
+                            } else {
+                                flat.push_assoc(k.clone(), av[i].clone());
+                            }
+                        }
+                        if flat.assoc.as_ref().is_some_and(|a| a.iter().all(|v| v.is_null())) {
+                            flat.assoc = None;
+                        }
+                        list = flat;
+                    }
+                }
                 if let Some(av) = &list.assoc {
                     out.push(b'{');
                     for (i, k) in list.items.iter().enumerate() {
@@ -340,7 +385,7 @@ impl Vm {
             }
             match part.iter().position(|&b| b == b'=') {
                 Some(p) => l.push_assoc(Value::bytes(&url_decode(&part[..p])), Value::bytes(&url_decode(&part[p + 1..]))),
-                None => l.push(Value::bytes(&url_decode(part))),
+                None => l.push_assoc(Value::bytes(&url_decode(part)), Value::bytes(b"")),
             }
         }
         Value::List(host.lists().alloc(l))
@@ -355,12 +400,12 @@ impl Vm {
                 out.push(b'&');
             }
             let key = self.to_text(host, k);
-            out.extend_from_slice(&url_encode(&key, false));
+            out.extend_from_slice(&url_encode(&key, true));
             if let Some(av) = &list.assoc {
                 if !av[i].is_null() {
                     out.push(b'=');
                     let val = self.to_text(host, &av[i]);
-                    out.extend_from_slice(&url_encode(&val, false));
+                    out.extend_from_slice(&url_encode(&val, true));
                 }
             }
         }
@@ -441,7 +486,7 @@ mod tests {
     #[test]
     fn url_round_trip() {
         let e = url_encode(b"a b&c=d/\xe9", false);
-        assert_eq!(e, b"a%20b%26c%3Dd%2F%E9");
+        assert_eq!(e, b"a%20b%26c%3dd%2f%e9");
         assert_eq!(url_decode(&e), b"a b&c=d/\xe9");
         assert_eq!(url_decode(b"a+b"), b"a b");
     }

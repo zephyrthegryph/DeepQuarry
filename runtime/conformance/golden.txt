@@ -1,0 +1,2061 @@
+# byond 516.1687
+=== arith_abs_and_sqrt
+9
+=== end
+=== arith_add_floats
+0.75
+=== end
+=== arith_adds
+5
+=== end
+=== arith_ascii_round_trip
+65B
+=== end
+=== arith_bit_not_is_24_bit
+16777215
+=== end
+=== arith_bit_ops
+91508
+=== end
+=== arith_bit_or_above_24_bits
+1
+=== end
+=== arith_case_conversion
+ABCxyz
+=== end
+=== arith_ceil_and_floor
+21
+=== end
+=== arith_comparisons
+3
+=== end
+=== arith_concat_text
+abcd
+=== end
+=== arith_copytext_forms
+world|el
+=== end
+=== arith_findtext_results
+501
+=== end
+=== arith_float_division
+3.5
+=== end
+=== arith_float_sum_prints_clean
+0.3
+=== end
+=== arith_integer_division_with_round
+3
+=== end
+=== arith_interpolation_formats_both_slots
+4 and 5
+=== end
+=== arith_length_of_text
+5
+=== end
+=== arith_million_prints_in_exponent_form
+1000000
+=== end
+=== arith_min_and_max
+103
+=== end
+=== arith_modulo
+2
+=== end
+=== arith_negate
+-4
+=== end
+=== arith_null_equals_zero
+0
+=== end
+=== arith_null_is_zero_in_math
+1
+=== end
+=== arith_num2text_then_concat
+5!
+=== end
+=== arith_one_third_prints_six_digits
+0.333333
+=== end
+=== arith_plural_macro_one
+1 item
+=== end
+=== arith_plural_macro_two
+2 items
+=== end
+=== arith_power
+1024
+=== end
+=== arith_precedence
+14
+=== end
+=== arith_replacetext_all
+a+b+c
+=== end
+=== arith_roman_macro
+v
+=== end
+=== arith_round_rounds_to_nearest
+2
+=== end
+=== arith_seven_digits_round
+1234567
+=== end
+=== arith_shifts
+6416
+=== end
+=== arith_six_digits_stay_plain
+123456
+=== end
+=== arith_text_equality_is_case_sensitive
+0
+=== end
+=== arith_text_less_than
+1
+=== end
+=== arith_text_to_number
+42.5
+=== end
+=== arith_the_macro_on_text
+the box
+=== end
+=== arith_trimtext_strips_both_ends
+hi|
+=== end
+=== arith_truthiness_of_not
+3
+=== end
+=== basic_args_are_passed
+6
+=== end
+=== basic_log_capture
+hi
+3
+=== end
+=== basic_return_constant
+42
+=== end
+=== bits_above_24
+1 0 1 0 0
+=== end
+=== bits_and_neg
+255 16777215 16777215 16777215 8388607
+=== end
+=== bits_basic
+8 15 9 16777210 16777215 8 64
+=== end
+=== bits_big_values
+0 0 0
+=== end
+=== bits_flags
+4 y
+=== end
+=== bits_float_operands
+5 5 4 10
+=== end
+=== bits_not_float
+16777213
+=== end
+=== bits_null
+1 0 16777215 0
+=== end
+=== bits_shift_big
+8388608 0 0 0 1
+=== end
+=== bits_shift_neg
+1 8 4
+=== end
+=== bits_text_operand
+!! type mismatch: "5" | 0
+=== end
+=== codec_hsv_red
+#ff0000
+=== end
+=== codec_json_decode_array
+3
+=== end
+=== codec_json_decode_escape
+3
+=== end
+=== codec_json_decode_nested
+52
+=== end
+=== codec_json_encode_array
+[1,"a",null]
+=== end
+=== codec_json_encode_escapes_quotes
+"a\"b"
+=== end
+=== codec_json_encode_object
+{"k":1,"j":"v"}
+=== end
+=== codec_list_to_params
+a=1&b=x+y
+=== end
+=== codec_md5_of_abc
+900150983cd24fb0d6963f7d28e17f72
+=== end
+=== codec_params_to_list
+1,two,3
+=== end
+=== codec_pick_with_weights_can_pick_the_first
+0
+=== end
+=== codec_pick_with_weights_never_ignores_a_zero
+200
+=== end
+=== codec_rgb2num_channels
+163248
+=== end
+=== codec_rgb_with_alpha
+#ff001080
+=== end
+=== codec_url_decode_escapes
+a b&c
+=== end
+=== codec_url_encode_reserved
+a+b%26c
+=== end
+=== control_args_list_length
+3
+=== end
+=== control_arguments_are_locals
+5
+=== end
+=== control_block_scoped_local
+6
+=== end
+=== control_break_leaves_the_loop
+6
+=== end
+=== control_c_style_for
+3
+=== end
+=== control_continue_skips
+12
+=== end
+=== control_default_argument_overridden
+3
+=== end
+=== control_default_argument_used
+6
+=== end
+=== control_do_while
+3
+=== end
+=== control_dot_is_the_return_value
+7
+=== end
+=== control_early_return
+1
+=== end
+=== control_for_range
+10
+=== end
+=== control_for_range_with_negative_step
+22
+=== end
+=== control_global_list_starts_empty
+0
+=== end
+=== control_global_variable_persists_in_a_run
+2
+=== end
+=== control_if_chain_high
+1
+=== end
+=== control_if_chain_low
+3
+=== end
+=== control_if_chain_mid
+2
+=== end
+=== control_long_loop
+500500
+=== end
+=== control_missing_arguments_are_null
+1
+=== end
+=== control_named_arguments_any_order
+8
+=== end
+=== control_nested_loops
+36
+=== end
+=== control_non_short_circuit_runs_the_call
+211
+=== end
+=== control_positional_then_named
+7
+=== end
+=== control_recursion
+120
+=== end
+=== control_short_circuit_skips_the_call
+1
+=== end
+=== control_static_variable_keeps_its_value_across_calls
+3
+=== end
+=== control_string_switch
+2
+=== end
+=== control_switch_default
+0
+=== end
+=== control_switch_list
+20
+=== end
+=== control_switch_range
+30
+=== end
+=== control_switch_single
+10
+=== end
+=== control_ternary_false
+8
+=== end
+=== control_ternary_true
+7
+=== end
+=== control_while_loop
+15
+=== end
+=== datums_base_dispatch
+1
+=== end
+=== datums_datums_in_a_list
+6
+=== end
+=== datums_del_releases_the_object
+1
+=== end
+=== datums_initial_ignores_assignment
+3
+=== end
+=== datums_istype_checks
+11
+=== end
+=== datums_list_vars_are_per_instance
+10
+=== end
+=== datums_new_applies_var_defaults
+3
+=== end
+=== datums_new_from_a_path_variable
+7
+=== end
+=== datums_new_from_text2path
+7
+=== end
+=== datums_new_with_arguments
+5
+=== end
+=== datums_null_read_is_catchable
+1
+=== end
+=== datums_object_references
+11
+=== end
+=== datums_parent_call
+15
+=== end
+=== datums_parent_call_with_arguments
+9
+=== end
+=== datums_proc_call_reads_a_var
+3
+=== end
+=== datums_reference_identity
+10
+=== end
+=== datums_src_is_the_receiver
+1
+=== end
+=== datums_subtype_overrides_a_default
+7
+=== end
+=== datums_type_comparison
+10
+=== end
+=== datums_var_assignment
+9
+=== end
+=== datums_virtual_dispatch
+2
+=== end
+=== eq_and_null
+
+=== end
+=== eq_and_value
+7
+=== end
+=== eq_equiv_case
+0
+=== end
+=== eq_equiv_numbers
+1
+=== end
+=== eq_float_close
+1
+=== end
+=== eq_float_eq
+1
+=== end
+=== eq_gt_text
+1
+=== end
+=== eq_islist
+100
+=== end
+=== eq_isnull
+100
+=== end
+=== eq_isnum_text
+1010
+=== end
+=== eq_ispath
+101
+=== end
+=== eq_le_text_equal
+0
+=== end
+=== eq_list_equiv
+1
+=== end
+=== eq_list_identity
+01
+=== end
+=== eq_lt_null
+1
+=== end
+=== eq_lt_num_text
+caught type mismatch: cannot compare 1 to "a"
+=== end
+=== eq_lt_text
+0
+=== end
+=== eq_lt_text2
+1
+=== end
+=== eq_not_list
+0
+=== end
+=== eq_not_text
+01
+=== end
+=== eq_notequal_text_case
+1
+=== end
+=== eq_notequiv_case
+1
+=== end
+=== eq_null_empty_text
+0
+=== end
+=== eq_null_null
+1
+=== end
+=== eq_null_zero
+0
+=== end
+=== eq_num_text
+0
+=== end
+=== eq_or_text
+x
+=== end
+=== eq_or_value
+7
+=== end
+=== eq_text_case
+0
+=== end
+=== eq_text_same
+1
+=== end
+=== eq_type_eq
+1
+=== end
+=== eq_type_ne
+0
+=== end
+=== eq_zero_empty_text
+0
+=== end
+=== err_abs_text
+0
+=== end
+=== err_bit_text
+!! type mismatch: "a" & 1
+=== end
+=== err_call_null_proc
+!! bad proc
+=== end
+=== err_catch_exception_vars
+Cannot modify null.x.|1
+=== end
+=== err_catch_runtime_text
+0|1|Division by zero
+=== end
+=== err_continue_after_uncaught
+a1
+!! Cannot modify null.v.
+=== end
+=== err_copytext_neg
+llo
+=== end
+=== err_copytext_oob
+
+=== end
+=== err_copytext_range
+ello
+=== end
+=== err_div_zero
+!! Division by zero
+=== end
+=== err_dot_value_after_error
+!! Cannot modify null.v.
+=== end
+=== err_findtext_num
+1
+=== end
+=== err_goto_free
+ok
+=== end
+=== err_istype_null
+0
+=== end
+=== err_jointext_nonlist
+a
+=== end
+=== err_length_num
+0
+=== end
+=== err_list_add_to_null
+1
+=== end
+=== err_list_index_oob
+!! list index out of bounds
+=== end
+=== err_list_index_write_oob
+!! list index out of bounds
+=== end
+=== err_list_index_zero
+!! list index out of bounds
+=== end
+=== err_list_len_null
+!! Cannot read null.len
+=== end
+=== err_list_null_index
+!! cannot read from list
+=== end
+=== err_list_text_index
+
+=== end
+=== err_lowertext_null
+|
+=== end
+=== err_mod_zero
+!! Division by zero
+=== end
+=== err_neg_text
+0
+=== end
+=== err_nested_proc
+!! Cannot modify null.v.
+=== end
+=== err_new_null
+!! Cannot create objects of type null.
+=== end
+=== err_null_call
+!! Cannot execute null.nosuch().
+=== end
+=== err_null_plus_text
+abc
+=== end
+=== err_null_read
+!! Cannot read null.name
+=== end
+=== err_null_var_write
+!! Cannot modify null.name.
+=== end
+=== err_num_dot
+!! Cannot read 5.name
+=== end
+=== err_num_plus_text
+!! type mismatch: 5 + "abc"
+=== end
+=== err_pow_zero_neg
+inf
+=== end
+=== err_round_text
+0
+=== end
+=== err_runtime_in_new
+runtime error: Cannot modify null.v.
+created 1
+=== end
+=== err_spawn_depth
+runtime error: Cannot modify null.v.
+mid-after
+spawn-after
+=== end
+=== err_splittext_null
+0
+=== end
+=== err_sqrt_text
+0
+=== end
+=== err_text2num_null
+
+=== end
+=== err_text_index_call
+!! library call must use a constant library name or call_ext()
+=== end
+=== err_text_minus_num
+!! type mismatch: "abc" - 1
+=== end
+=== err_text_plus_num_var
+!! type mismatch: "abc" + 5
+=== end
+=== err_text_times
+!! Undefined operation: "abc" * 2
+=== end
+=== err_throw_list
+!! thrown /list
+=== end
+=== err_throw_num
+!! 42
+=== end
+=== err_throw_text
+!! plain
+=== end
+=== err_throw_uncaught_in_spawn
+runtime error: 
+main
+=== end
+=== err_uncaught_in_expression
+!! Cannot modify null.v.
+=== end
+=== err_uncaught_in_loop
+!! Cannot modify null.v.
+=== end
+=== err_uncaught_in_spawn
+runtime error: Cannot modify null.v.
+spawn-after
+main-after
+=== end
+=== err_uncaught_value_of_call
+!! Cannot modify null.v.
+=== end
+=== err_undefined_proc
+!! bad proc
+=== end
+=== err_uppertext_num
+5
+=== end
+=== flow_arg_default_expr_order
+5 10 11
+=== end
+=== flow_arg_default_null
+1 1
+=== end
+=== flow_arglist_call
+1 2 3
+=== end
+=== flow_args_after_modify
+10 10
+=== end
+=== flow_args_list
+3 1,x,3,
+=== end
+=== flow_args_named_list
+!! bad arg name 'a'
+=== end
+=== flow_bit_compound
+20
+=== end
+=== flow_catch_gets_thrown_value
+boom
+=== end
+=== flow_catch_in_loop_continue
+e1 ok2 e3 ok4 
+=== end
+=== flow_catch_inside_a_loop
+204
+=== end
+=== flow_catch_no_var
+caught
+=== end
+=== flow_cfor_multi
+00 01 10 11 20 21 
+=== end
+=== flow_cfor_scope
+123
+=== end
+=== flow_chain_assign
+33
+=== end
+=== flow_code_after_throw_is_skipped
+6
+=== end
+=== flow_compound_assign
+4
+=== end
+=== flow_const_expr
+12
+=== end
+=== flow_define_like
+6
+=== end
+=== flow_do_while_once
+1
+=== end
+=== flow_dot_default_null
+1
+=== end
+=== flow_dot_var
+6
+=== end
+=== flow_execution_continues_after_catch
+caught
+=== end
+=== flow_expression_value_of_assignment
+4 5
+=== end
+=== flow_for_bound_once
+3
+=== end
+=== flow_for_neg_default_step
+6
+=== end
+=== flow_for_step_float
+0 0.25 0.5 0.75 1 
+=== end
+=== flow_for_to_empty
+0
+=== end
+=== flow_for_var_modify
+12345
+=== end
+=== flow_global_init_order
+5 6 12
+=== end
+=== flow_global_list_init
+1 1
+=== end
+=== flow_goto
+3
+=== end
+=== flow_if_assign_cond
+assigned 5
+=== end
+=== flow_implicit_return_null
+1
+=== end
+=== flow_incr_forms
+5 7 7 5 5
+=== end
+=== flow_incr_null
+1 -1
+=== end
+=== flow_incr_text
+1
+=== end
+=== flow_label_break
+11 
+=== end
+=== flow_logical_assign
+5 8 0
+=== end
+=== flow_named_all
+2 20 1
+=== end
+=== flow_named_args_mixed
+1 20 3
+=== end
+=== flow_nested_catch_order
+abc
+=== end
+=== flow_nested_try_rethrow
+2
+=== end
+=== flow_operator_precedence
+50 3 64 2 6 6 10 1 4 1
+=== end
+=== flow_parent_and_child_interleave_by_wake_time
+p1
+c1
+p2
+c2
+p3
+=== end
+=== flow_rethrow
+re-inner
+=== end
+=== flow_return_in_try
+1
+=== end
+=== flow_runtime_in_callee_caught
+caught
+after
+=== end
+=== flow_short_circuit_value
+x 3 0
+=== end
+=== flow_sleep_fractional
+1
+=== end
+=== flow_sleep_ordering
+a
+b
+c
+z
+=== end
+=== flow_sleep_pauses_only_the_sleeper
+1
+2
+=== end
+=== flow_sleep_zero
+before
+child
+after
+=== end
+=== flow_sleep_zero_lets_the_spawned_proc_run
+b
+a
+=== end
+=== flow_sleeping_workers_wake_in_time_order
+b
+a
+main
+=== end
+=== flow_spawn_arg_expression
+later
+=== end
+=== flow_spawn_delays_order_by_time
+first
+=== end
+=== flow_spawn_does_not_delay_the_return
+4
+x
+=== end
+=== flow_spawn_inside_spawn
+a
+b
+=== end
+=== flow_spawn_local_variable_semantics
+2
+mid
+3
+=== end
+=== flow_spawn_order
+main
+s0
+s1
+end
+=== end
+=== flow_spawn_return
+ret
+late
+late
+=== end
+=== flow_spawn_same_tick_order
+1
+2
+3
+=== end
+=== flow_spawn_vars
+child 2
+main 3
+=== end
+=== flow_spawn_zero_runs_after_the_parent_yields
+parent
+child
+=== end
+=== flow_static_list
+2
+=== end
+=== flow_static_proc_var
+13
+=== end
+=== flow_switch_expr_order
+1
+=== end
+=== flow_switch_no_fallthrough
+10
+=== end
+=== flow_switch_null
+null
+=== end
+=== flow_switch_range_float
+aabbc
+=== end
+=== flow_switch_text
+1933
+=== end
+=== flow_switch_type
+datum
+=== end
+=== flow_switch_zero
+zero
+=== end
+=== flow_ternary_chain
+b
+=== end
+=== flow_throw_crosses_procs
+14
+=== end
+=== flow_throw_datum
+1
+=== end
+=== flow_throw_exception
+boom
+=== end
+=== flow_throw_list
+1
+=== end
+=== flow_timeofday_type
+1 1
+=== end
+=== flow_try_finally_like
+acd
+=== end
+=== flow_try_without_throw
+1
+=== end
+=== flow_unary_ops
+-5 250 0 5
+=== end
+=== flow_while_break_continue
+134
+=== end
+=== flow_world_tick_lag
+1
+=== end
+=== flow_world_time_advance
+3
+=== end
+=== helper_add
+=== end
+=== json_decode_bad
+caught
+=== end
+=== json_decode_empty
+caught
+=== end
+=== json_decode_escapes
+aA
+	\/ 6
+=== end
+=== json_decode_list
+6 1 a 1 1 1 1
+=== end
+=== json_decode_nested_depth
+[[[[1]]]]
+=== end
+=== json_decode_numbers
+-5 1000 0.25 12345678
+=== end
+=== json_decode_object
+b=2;a=1;
+=== end
+=== json_decode_scalars
+1 1.5 a 1 1 0
+=== end
+=== json_encode_assoc
+{"a":1,"b":{"c":2}} {"a":null}
+=== end
+=== json_encode_datum
+["/datum"]
+=== end
+=== json_encode_float_forms
+16777216 1.67772e+09 -0.5 1e-05
+=== end
+=== json_encode_list
+[] [1,2] [[1],[]]
+=== end
+=== json_encode_mixed_list
+{"a":1,"b":null}
+=== end
+=== json_encode_numeric_keys
+["a","b"]
+=== end
+=== json_encode_scalars
+1 1.5 "a" null 0 1000000 0.1
+=== end
+=== json_encode_text_escape
+"a\"b\\c\nd\te/\u00e9<>"
+=== end
+=== json_encode_type
+["/datum"]
+=== end
+=== json_roundtrip
+1
+=== end
+=== list_add_return
+||3
+=== end
+=== list_addtext_like
+xy
+=== end
+=== list_and
+2,3
+=== end
+=== list_and_assign
+1,3
+=== end
+=== list_assoc_basic
+2 1 2 1 a b
+=== end
+=== list_assoc_case_key
+1 1
+=== end
+=== list_assoc_incr
+7
+=== end
+=== list_assoc_keys_order
+c=1;a=2;b=3;
+=== end
+=== list_assoc_len_ctor
+2
+=== end
+=== list_assoc_list_value
+2
+=== end
+=== list_assoc_missing_incr
+5 1
+=== end
+=== list_assoc_null_value
+2 1 1
+=== end
+=== list_assoc_numeric_key
+!! list index out of bounds
+=== end
+=== list_assoc_obj_key
+7 1
+=== end
+=== list_assoc_overwrite
+1 9
+=== end
+=== list_assoc_remove
+2 3 1
+=== end
+=== list_assoc_set_new
+2 x 6
+=== end
+=== list_assoc_text_vs_num_key
+0 text
+=== end
+=== list_bool
+1 0
+=== end
+=== list_cache_len_loop
+100 100
+=== end
+=== list_copy
+!! list index out of bounds
+=== end
+=== list_ctor_dup_keys
+2 3
+=== end
+=== list_cut
+1,4,5
+=== end
+=== list_cut_all
+0
+=== end
+=== list_cut_neg
+!! list index out of bounds
+=== end
+=== list_cut_to_end
+1,2
+=== end
+=== list_find
+1 3 0 1 0
+=== end
+=== list_find_case
+0 0
+=== end
+=== list_for_assoc_values
+3
+=== end
+=== list_for_in_range_list
+102030
+=== end
+=== list_for_remove_during
+1234 0
+=== end
+=== list_ilen_after_remove_assoc
+0
+=== end
+=== list_in_assoc
+1 0
+=== end
+=== list_in_for_modify
+123 4
+=== end
+=== list_index_float
+20
+=== end
+=== list_index_neg
+!! list index out of bounds
+=== end
+=== list_insert
+1,a,b,2,3
+=== end
+=== list_insert_end
+1,2,x
+=== end
+=== list_insert_list
+4
+=== end
+=== list_islist_new
+0
+=== end
+=== list_len_set_grow
+3 1
+=== end
+=== list_len_set_shrink
+1 1
+=== end
+=== list_list2params
+a=1&b=x+y&c&d%26e=f%3dg
+=== end
+=== list_list2params_plain
+a&b+c
+=== end
+=== list_list_ctor_flatten
+2
+=== end
+=== list_list_in_list_equal
+0
+=== end
+=== list_list_of_list_len
+2
+=== end
+=== list_minus_all
+3
+=== end
+=== list_minus_list
+1,2,3
+=== end
+=== list_nested_copy_shares
+2
+=== end
+=== list_nested_write
+9 2
+=== end
+=== list_new_list
+3 1
+=== end
+=== list_new_list_args
+1
+=== end
+=== list_null_list_in
+0
+=== end
+=== list_or
+1,2,3
+=== end
+=== list_or_assign
+1,2,2
+=== end
+=== list_params2list
+4 1 x y A 0 3
+=== end
+=== list_pick
+1
+=== end
+=== list_pick_args
+1
+=== end
+=== list_pick_empty
+!! pick() from empty list
+=== end
+=== list_pick_weighted_zero
+100
+=== end
+=== list_plus_list
+1,2,2,3
+=== end
+=== list_plus_nonlist
+1 2
+=== end
+=== list_push_assign_list
+3
+=== end
+=== list_remove_nth
+ac
+=== end
+=== list_remove_return
+1|0|1|1
+=== end
+=== list_str_list_cmp
+/list
+=== end
+=== list_swap
+3,2,1
+=== end
+=== list_text_of_list
+/list
+=== end
+=== list_tmp_ref_identity
+2
+=== end
+=== list_union_with_nonlist
+1,2
+=== end
+=== list_unique_add
+1
+=== end
+=== list_vars_style
+2 b
+=== end
+=== list_xor
+1,4
+=== end
+=== list_xor_assign
+1,2,4
+=== end
+=== lists_add_flattens_a_list_argument
+3
+=== end
+=== lists_add_remove_find
+202
+=== end
+=== lists_add_returns
+
+=== end
+=== lists_append_with_plus_equals
+26
+=== end
+=== lists_assoc_augmented_assignment
+5
+=== end
+=== lists_assoc_missing_key_is_null
+1
+=== end
+=== lists_assoc_read
+3
+=== end
+=== lists_assoc_write_adds_a_key
+71
+=== end
+=== lists_copy_is_independent
+19
+=== end
+=== lists_cut_range
+34
+=== end
+=== lists_find_missing_is_zero
+0
+=== end
+=== lists_for_in_list
+10
+=== end
+=== lists_for_over_assoc_keys
+3
+=== end
+=== lists_for_over_empty_list
+5
+=== end
+=== lists_in_operator
+10
+=== end
+=== lists_index_read
+20
+=== end
+=== lists_index_write
+45
+=== end
+=== lists_insert_at_index
+123
+=== end
+=== lists_join_with_glue
+a-b-c
+=== end
+=== lists_length
+3
+=== end
+=== lists_list_length_in_text
+2
+=== end
+=== lists_list_minus_list
+2
+=== end
+=== lists_list_passed_by_reference
+2
+=== end
+=== lists_list_plus_list
+3
+=== end
+=== lists_lists_are_references
+2
+=== end
+=== lists_minus_equals_removes_every_instance
+2
+=== end
+=== lists_minus_equals_removes_one_instance
+3
+=== end
+=== lists_nested_lists
+32
+=== end
+=== lists_null_entries_are_kept
+31
+=== end
+=== lists_set_length
+1
+=== end
+=== lists_splittext_gives_a_list
+31
+=== end
+=== lists_swap_elements
+321
+=== end
+=== math_clamp
+3 1 2
+=== end
+=== math_float_precision
+0.3 1 16777216 0.3 1e+10 1e+10
+=== end
+=== math_floor_text
+0
+=== end
+=== math_fmod
+2 -2 2 1 -1
+=== end
+=== math_int_div
+3.5 -3.5 0.25 2 3
+=== end
+=== math_large_float
+inf -inf -nan(ind)
+=== end
+=== math_lerp
+2.5 5
+=== end
+=== math_log
+4.60517 3 3 0
+=== end
+=== math_min_max
+1 3 2 4 5 -1
+=== end
+=== math_min_max_float
+1.25 0.2
+=== end
+=== math_misc
+3.5 3 1.41421 0 2000
+=== end
+=== math_modify_null
+5 0 -3
+=== end
+=== math_modulo_op
+2 -2 2 1.5 -1.5
+=== end
+=== math_nan_compare
+0 0 0
+=== end
+=== math_pow
+8 1 1 2 64 10000000
+=== end
+=== math_pow_proc
+1024 1024
+=== end
+=== math_round_ceil_floor
+1 0 -1 -2 2 1 2 -1
+=== end
+=== math_round_step
+!! Division by zero
+=== end
+=== math_sign
+-1 0 1
+=== end
+=== math_text_to_num_arith
+!! type mismatch: "5" + 0
+=== end
+=== math_trig_angles
+0.707107 0.707107 -0.5 0.5 45 45 135
+=== end
+=== math_trig_exact
+0 1 1.22465e-16 -1 1 6.12323e-17 -1 0
+=== end
+=== numfmt_1e15
+1e+18
+=== end
+=== numfmt_1e20
+1e+24
+=== end
+=== numfmt_999999
+1e+06
+=== end
+=== numfmt_abs_neg_zero
+0
+=== end
+=== numfmt_arc
+30 60
+=== end
+=== numfmt_big_mul
+1e+10
+=== end
+=== numfmt_ceil_neg
+-1
+=== end
+=== numfmt_direct_log_big
+1.23457e+08
+=== end
+=== numfmt_direct_log_frac
+1234.57
+=== end
+=== numfmt_direct_log_small
+1.2345e-05
+=== end
+=== numfmt_div_zero
+caught
+=== end
+=== numfmt_float_big
+123457
+=== end
+=== numfmt_float_big2
+1.23457e+06
+=== end
+=== numfmt_floor_neg
+-2
+=== end
+=== numfmt_fract
+0.75
+=== end
+=== numfmt_hundred_k
+123456
+=== end
+=== numfmt_int_1e9
+1e+09
+=== end
+=== numfmt_int_2_24
+16777216
+=== end
+=== numfmt_int_2_24_plus_1
+16777216
+=== end
+=== numfmt_int_million
+1000000
+=== end
+=== numfmt_int_overflow_add
+16777216
+=== end
+=== numfmt_int_ten_million
+10000000
+=== end
+=== numfmt_large_mult_text
+2.1e+07
+=== end
+=== numfmt_log_values
+3 1
+=== end
+=== numfmt_max_text
+b
+=== end
+=== numfmt_min_list
+2
+=== end
+=== numfmt_min_mixed
+
+=== end
+=== numfmt_mod_float
+1
+=== end
+=== numfmt_mod_neg
+-1
+=== end
+=== numfmt_modulus_op
+-1
+=== end
+=== numfmt_neg_frac
+-0.5
+=== end
+=== numfmt_neg_million
+-1000000
+=== end
+=== numfmt_neg_zero
+0
+=== end
+=== numfmt_num2text_default
+1.23457e+06
+=== end
+=== numfmt_num2text_digits
+1234567
+=== end
+=== numfmt_num2text_digits3
+3.14
+=== end
+=== numfmt_num2text_float
+0.30000001192092896
+=== end
+=== numfmt_num2text_hex
+000000ff
+=== end
+=== numfmt_num2text_small_digits
+1e+01
+=== end
+=== numfmt_one_point_five
+1.5
+=== end
+=== numfmt_pi
+3.14159
+=== end
+=== numfmt_pin_computed_million
+1000000
+=== end
+=== numfmt_pin_float_million
+1e+06
+=== end
+=== numfmt_pin_json_million
+[1000000,1.23457e+06]
+=== end
+=== numfmt_pin_text_concat
+n=1234567
+=== end
+=== numfmt_pin_var_1234567
+1234567
+1234567
+=== end
+=== numfmt_pow_frac
+1.41421
+=== end
+=== numfmt_pow_neg
+0.5
+=== end
+=== numfmt_round_half
+2
+=== end
+=== numfmt_round_neg_half
+-3
+=== end
+=== numfmt_round_step
+15
+=== end
+=== numfmt_round_step2
+12.3
+=== end
+=== numfmt_round_up
+2
+=== end
+=== numfmt_sign
+-101
+=== end
+=== numfmt_small
+1e-05
+=== end
+=== numfmt_small2
+0.0001
+=== end
+=== numfmt_sqrt_neg
+caught illegal: sqrt(-1.000000)
+=== end
+=== numfmt_text_concat_float
+!! type mismatch: "n=" + 0.5
+=== end
+=== numfmt_text_concat_num
+!! type mismatch: "n=" + 5
+=== end
+=== numfmt_third
+0.333333
+=== end
+=== numfmt_tiny
+1.234e-06
+=== end
+=== numfmt_trig
+0.5 0.5 1
+=== end
+=== numfmt_trunc
+-1
+=== end
+=== numfmt_two_thirds
+0.666667
+=== end
+=== op_add
+7
+=== end
+=== op_bitnot
+1004
+=== end
+=== op_eq
+0 1
+=== end
+=== op_incr
+104
+=== end
+=== op_index_read
+12
+=== end
+=== op_index_write
+13
+=== end
+=== op_lt
+1 0
+=== end
+=== op_mod
+2
+=== end
+=== op_mul
+12
+=== end
+=== op_no_operator
+!! type mismatch: /datum/t2a (/datum/t2a) + /datum/t2a (/datum/t2a)
+=== end
+=== op_not
+0
+=== end
+=== op_plus_assign
+10
+=== end
+=== op_shift_out
+15
+=== end
+=== op_sub
+3
+=== end
+=== op_text_of
+opv4
+=== end
+=== rand_float_args
+1 1
+=== end
+=== rand_float_values
+0.417022 0.997185
+=== end
+=== rand_one_arg
+1
+=== end
+=== rand_pick_list_values
+aaabbaccba
+=== end
+=== rand_pick_values
+1321232424
+=== end
+=== rand_pick_weighted_values
+abaaabacacca
+=== end
+=== rand_prob_ext
+0 1 0 1
+=== end
+=== rand_prob_values
+01001100010111111110
+=== end
+=== rand_range_arg
+1
+=== end
+=== rand_roll
+3 3 6 8
+=== end
+=== rand_seed_different
+1
+=== end
+=== rand_seed_repeat
+1 1
+=== end
+=== rand_seed_value
+1
+=== end
+=== rand_shuffle_builtin
+9951
+=== end
+=== rand_swapped
+1
+=== end
+=== rand_values
+42 100 73 94
+=== end
+=== regex_anchors
+0 1
+=== end
+=== regex_empty_match
+-a-b-c-
+=== end
+=== regex_find
+2 2  abbbc
+=== end
+=== regex_find_global
+3
+=== end
+=== regex_find_none
+0  1
+=== end
+=== regex_find_start
+3 0
+=== end
+=== regex_flags_i
+2
+=== end
+=== regex_invalid
+caught
+=== end
+=== regex_multiline_flag
+3
+=== end
+=== regex_replace
+f00 b00
+=== end
+=== regex_replace_group
+baba
+=== end
+=== regex_replace_nog
+f0o boo
+=== end
+=== regex_replace_proc
+a1b22
+=== end
+=== regex_special
+3 12 ab
+=== end
+=== regex_split_via_replace
+a;b;c
+=== end
+=== regex_text_proc
+aXc 3
+=== end
+=== regex_text_var
+ 
+=== end
+=== text_ascii2text
+Aa1é
+=== end
+=== text_case
+ABC1É|abc1é
+=== end
+=== text_chars
+é 233
+=== end
+=== text_ckey
+helloworld1|HelloWorld_1
+=== end
+=== text_concat_list
+a/listb
+=== end
+=== text_concat_null
+ab
+=== end
+=== text_concat_proc
+a/proc/snip_text_concat_nullb
+=== end
+=== text_concat_type
+a/datumb
+=== end
+=== text_copytext_basic
+bc|cdef||bcdef|ef|bcde
+=== end
+=== text_copytext_empty
+|||
+=== end
+=== text_escape_misc
+a	b\c"d[e]
+=== end
+=== text_escape_n
+a
+b
+=== end
+=== text_findlasttext
+5 2 0
+=== end
+=== text_findtext_basic
+2 5 0 0 1
+=== end
+=== text_findtext_case
+2 0 2
+=== end
+=== text_findtext_regex
+2 2 bbb
+=== end
+=== text_html_encode
+&lt;a href=&#34;x&#34;&gt;&amp;&#39;&lt;/a&gt;|<b>&"'A 
+=== end
+=== text_interp_assign
+99
+=== end
+=== text_interp_expr
+6-big
+=== end
+=== text_interp_incr
+345
+=== end
+=== text_interp_nested
+AAb1
+=== end
+=== text_jointext
+a-b-c||12|b-c|b
+=== end
+=== text_jointext_types
+a,1,,2.5
+=== end
+=== text_length
+0 3 6 5
+=== end
+=== text_length_cmp
+1
+=== end
+=== text_lowertext_non
+123
+=== end
+=== text_lt_compare
+1 -1 0 0 1
+=== end
+=== text_macro_a
+an apple An apple
+=== end
+=== text_macro_beep_improper
+hello
+=== end
+=== text_macro_he
+/datum /datum /datum /datum /datum
+=== end
+=== text_macro_icon
+a<IMG CLASS=icon SRC=[0x0]>b
+=== end
+=== text_macro_italic
+x y z w g
+=== end
+=== text_macro_lowertext_case
+X
+=== end
+=== text_macro_plural_numbers
+0 items
+1 item
+2 items
+=== end
+=== text_macro_plural_y
+2
+=== end
+=== text_macro_ref
+[0xf000008]
+=== end
+=== text_macro_roman
+mcmxciv XIV
+=== end
+=== text_macro_s
+the apple|The apple|s
+=== end
+=== text_macro_th
+1st 2nd 3rd 4th 11th 21st
+=== end
+=== text_md5_sha
+d41d8cd98f00b204e9800998ecf8427e 5d41402abc4b2a76b9719d911017c592 a9993e364706816aba3e25717850c26c9cd0d89d
+=== end
+=== text_multiline_join
+abcdef
+=== end
+=== text_nonexistent_helper_marker
+done
+=== end
+=== text_num2text
+5 -5 0.5 100000 1e+06
+=== end
+=== text_plus_equals_num
+!! type mismatch: "x" += 5
+=== end
+=== text_raw_string
+line1
+line2 "quoted"
+=== end
+=== text_replacetext_basic
+a--b--c|a-b-c|ac|ba
+=== end
+=== text_replacetext_case
+xXx|xAx
+=== end
+=== text_replacetext_range
+abba|hello w0rld
+=== end
+=== text_replacetext_regex
+a1b22c333
+=== end
+=== text_sorttextEx
+1 1 -1 0
+=== end
+=== text_splittext
+4|a/b//c
+=== end
+=== text_splittext_case
+2
+=== end
+=== text_splittext_edges
+0 2 3 3 3
+=== end
+=== text_splittext_multi
+3 a+b+c
+=== end
+=== text_star_repeat
+ababababab
+=== end
+=== text_text2ascii
+65 66 0 0 233
+=== end
+=== text_text2num_basic
+12 -3.5 1000 31  12 5 
+=== end
+=== text_text2num_edge
+5 0.5 5  1 1
+=== end
+=== text_text2num_radix
+255 5 1295 
+=== end
+=== text_text2path
+/datum    0
+=== end
+=== text_text_index
+b
+=== end
+=== text_text_index_oob
+!! list index out of bounds
+=== end
+=== text_trimtext
+a b
+=== end
+=== text_url_encode
+a+b%26c%3dd%2f%c3%a9%7e-_.%2a%21|a b cA%zz%4
+=== end
+=== types_assign_typed_wrong
+text
+=== end
+=== types_basic_new
+1 s 1 1
+=== end
+=== types_call_global
+5
+=== end
+=== types_call_global_path
+9
+=== end
+=== types_call_proc_path
+1
+=== end
+=== types_chain_set
+12 12
+=== end
+=== types_const_tmp
+7 3
+=== end
+=== types_default_arg
+hello 3 hello 1
+=== end
+=== types_del
+1
+=== end
+=== types_del_hook
+del 1-2
+after
+=== end
+=== types_dynamic_call
+hello 2
+=== end
+=== types_dynamic_var_missing
+!! undefined variable /datum/t2a/var/nosuch
+=== end
+=== types_dynamic_var_read
+1
+=== end
+=== types_hascall
+1 0
+=== end
+=== types_initial
+1 50 s
+=== end
+=== types_ispath_forms
+1011
+=== end
+=== types_istype_chain
+111011
+=== end
+=== types_istype_null
+0
+=== end
+=== types_istype_text
+0 1 0
+=== end
+=== types_list_typed_var
+1
+=== end
+=== types_new_arg
+9
+=== end
+=== types_new_args_order
+1-2
+del 1-2
+=== end
+=== types_new_args_path
+4
+=== end
+=== types_new_named_args
+6-5
+del 6-5
+=== end
+=== types_new_on_text_path
+1
+=== end
+=== types_new_path_var
+5 /datum/t2b
+=== end
+=== types_new_runs_after_defaults
+20 2
+=== end
+=== types_null_chain_read
+|
+=== end
+=== types_parent_proc_inherited
+5 8 8
+=== end
+=== types_parent_type_chain
+cbhello 4
+=== end
+=== types_parent_type_vars
+5 s
+=== end
+=== types_pass_args_list
+hello 6
+=== end
+=== types_path_ops
+/datum/t2a/proc/getx 1
+=== end
+=== types_path_parent
+/datum/t2b
+=== end
+=== types_proc_args_named
+hello 9
+=== end
+=== types_proc_on_subtype_override_args
+bhello 4
+=== end
+=== types_safe_call
+|1
+=== end
+=== types_src_self
+1
+=== end
+=== types_static_var
+1 2 2 2
+=== end
+=== types_tag
+1
+=== end
+=== types_type_as_text
+/datum/t2a
+=== end
+=== types_type_compare
+0 1
+=== end
+=== types_type_text
+/datum/t2c /datum/t2b /datum/t2c 1
+=== end
+=== types_typesof
+3 /datum/t2a
+=== end
+=== types_vars_list
+1 1
+=== end
+=== types_vars_names
+ab
+=== end
+=== types_vars_write
+77
+=== end
+# end

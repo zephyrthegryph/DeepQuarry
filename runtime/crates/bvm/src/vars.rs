@@ -38,6 +38,10 @@ impl Vm {
     fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
         let text = self.name_of(name);
         match recv {
+            Value::Obj(o) if text == b"parent_type" => match host.type_of(*o).and_then(|t| self.image.types[t.index()].parent) {
+                Some(p) => Ok(Value::Type { tag: 0x20, ty: p }),
+                None => Ok(Value::Null),
+            },
             Value::Obj(o) => host.get_var(*o, Name { id: name, text: &text }).map_err(Trap::Runtime),
             Value::List(l) => match text.as_slice() {
                 b"len" => {
@@ -47,15 +51,18 @@ impl Vm {
                 b"type" => Ok(Value::Prim(40)),
                 _ => Err(Trap::Runtime(format!("list has no var {}", String::from_utf8_lossy(&text)))),
             },
+            Value::Type { tag, ty } if text == b"parent_type" => match self.image.types[ty.index()].parent {
+                Some(p) => Ok(Value::Type { tag: *tag, ty: p }),
+                None => Ok(Value::Null),
+            },
             Value::Null => Err(Trap::Runtime(format!(
                 "Cannot read null.{}",
                 String::from_utf8_lossy(&text)
             ))),
-            other => Err(Trap::Runtime(format!(
-                "Cannot read {}.{}",
-                other.kind_name(),
-                String::from_utf8_lossy(&text)
-            ))),
+            other => {
+                let r = self.src_text(host, other);
+                Err(Trap::Runtime(format!("Cannot read {}.{}", r, String::from_utf8_lossy(&text))))
+            }
         }
     }
 
@@ -175,13 +182,13 @@ impl Vm {
                     Value::List(l) if self.image.string(*name) == b"len" => Place::ListLen(l),
                     Value::Null => {
                         return Err(Trap::Runtime(format!(
-                            "Cannot modify null.{}",
+                            "Cannot modify null.{}.",
                             String::from_utf8_lossy(self.image.string(*name))
                         )))
                     }
                     other => {
                         return Err(Trap::Runtime(format!(
-                            "Cannot modify {}.{}",
+                            "Cannot modify {}.{}.",
                             other.kind_name(),
                             String::from_utf8_lossy(self.image.string(*name))
                         )))
@@ -271,14 +278,20 @@ impl Vm {
     }
 
     /// `==` including the cases that need the host (object equality is identity).
-    pub(crate) fn equal<H: Host>(&mut self, _host: &mut H, a: &Value, b: &Value) -> Result<bool, Trap> {
+    pub(crate) fn equal<H: Host>(&mut self, host: &mut H, a: &Value, b: &Value) -> Result<bool, Trap> {
+        // `operator==` is not consulted: `==` on objects is identity (checked against 516.1687).
+        let _ = host;
         Ok(a.dm_eq(b))
     }
 
     pub(crate) fn index_value<H: Host>(&mut self, host: &mut H, list: &Value, key: &Value) -> Result<Value, Trap> {
         match list {
             Value::List(l) => self.list_index(host, *l, key).map_err(Trap::Runtime),
-            Value::Null => Err(Trap::Runtime("Cannot read null[...]".into())),
+            Value::Obj(_) => match self.user_proc(host, list, b"operator[]", vec![key.clone()])? {
+                Some(v) => Ok(v),
+                None => Err(Trap::Runtime(format!("Cannot index {}", list.kind_name()))),
+            },
+            Value::Null => Err(Trap::Runtime("cannot read from list".into())),
             Value::GlobalVars => match key {
                 Value::Str(name) => Ok(self
                     .find_str(name)
@@ -288,7 +301,7 @@ impl Vm {
             },
             Value::Str(s) => match key {
                 Value::Num(n) if *n >= 1.0 && (*n as usize) <= s.len() => Ok(Value::bytes(&s[*n as usize - 1..*n as usize])),
-                _ => Err(Trap::Runtime("Bad text index".into())),
+                _ => Err(Trap::Runtime("list index out of bounds".into())),
             },
             other => Err(Trap::Runtime(format!("Cannot index {}", other.kind_name()))),
         }
@@ -307,6 +320,10 @@ impl Vm {
                     None => Err(Trap::Runtime(format!("undefined global var: {}", String::from_utf8_lossy(name)))),
                 },
                 other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
+            },
+            Value::Obj(_) => match self.user_proc(host, list, b"operator[]=", vec![key.clone(), v])? {
+                Some(_) => Ok(()),
+                None => Err(Trap::Runtime("Cannot assign into object".into())),
             },
             other => Err(Trap::Runtime(format!("Cannot assign into {}", other.kind_name()))),
         }

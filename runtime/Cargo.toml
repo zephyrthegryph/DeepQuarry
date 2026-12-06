@@ -50,6 +50,8 @@ rustydream-image = { path = "crates/image" }
 rustydream-bworld = { path = "crates/bworld" }
 rustydream-vm = { path = "crates/vm" }
 rustydream-ecs = { path = "crates/ecs" }
+rustydream-natives-verdigris = { path = "crates/natives-verdigris" }
+rustydream-natives-rustg = { path = "crates/natives-rustg" }
 rustydream-engine = { path = "crates/engine" }
 rustydream-jit = { path = "crates/jit" }
 serde_json.workspace = true
