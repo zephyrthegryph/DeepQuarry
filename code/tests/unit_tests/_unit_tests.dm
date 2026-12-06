@@ -1516,6 +1516,7 @@
 #include "interim_machine_missing_item_menus.dm"
 #include "interim_shuttle_authorize_menu.dm"
 #include "round2_borgupload_empty_selection.dm"
+#include "cancel_is_silent.dm"
 #include "round2_upload_module_click.dm"
 #include "interim_camera_doppler_menu_parity.dm"
 #include "round2_menu_refusal_restore_tests.dm"

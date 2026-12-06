@@ -225,6 +225,8 @@ SETTER(/datum/act/op, key)
 	var/text = reason_text(reason)
 	if(text)
 		var/datum/msg/shown = ispath(reason, /datum/msg) ? msg_def(reason) : null
+		if(shown?.display == MSG_DISPLAY_NONE)
+			return // a reason the player chose themselves (MSG_QUIET): the op ends, nobody is told
 		if(shown?.display == MSG_DISPLAY_BALLOON)
 			actor.op_balloon(text) // a balloon refusal (MSG_BALLOON): over the actor, not in chat
 		else

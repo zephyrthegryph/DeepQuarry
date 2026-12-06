@@ -29,7 +29,7 @@ MSG_DEF_SELF(op/topic_token, "That link has expired.")
 MSG_DEF_SELF(op/too_deep, "That is nested too deeply.")
 MSG_DEF_SELF(op/no_resource, "You don't have enough for that.")
 MSG_DEF_SELF(op/cooling_down, "It isn't ready yet.")
-MSG_DEF_SELF(op/answer_no, "You decide against it.")
+MSG_QUIET(op/answer_no, "You decide against it.") // the player cancelled or answered no on purpose: no chat line
 MSG_DEF_SELF(op/timed_out, "You took too long.")
 MSG_DEF_SELF(op/hopper_full, "It's full.")
 MSG_DEF_SELF(op/not_a_slot, "There is nowhere to put that.")
