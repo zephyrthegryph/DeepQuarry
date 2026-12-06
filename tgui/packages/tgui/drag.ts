@@ -210,16 +210,6 @@ export function getWindowSize(): Point {
   return [window.innerWidth * ratioNow(), window.innerHeight * ratioNow()];
 }
 
-/** Grow the window by `deltaCss` CSS pixels of height, keeping its width. */
-export function growWindowHeight(deltaCss: number): void {
-  const [width, height] = getWindowSize();
-  const next = Math.round(height + deltaCss * ratioNow());
-  logger.log(
-    `fit: growing window ${height} -> ${next} (native px, ratio ${ratioNow()})`,
-  );
-  setWindowSizeBatched([width, next]);
-}
-
 /** Auto-fit: changes the window's height by a CSS-px delta (either sign); never marks the size as the player's. */
 export function resizeWindowHeightBy(deltaCss: number): void {
   const [width, height] = getWindowSize();

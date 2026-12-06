@@ -10,6 +10,7 @@ import {
   Stack,
   Tooltip,
 } from 'tgui-core/components';
+import { isEscape, KEY } from 'tgui-core/keys';
 import { createSearch, decodeHtmlEntities } from 'tgui-core/string';
 import { ColumnGrid } from './common/ColumnGrid';
 import {
@@ -36,7 +37,7 @@ const SINGLE_COLUMN_WIDTH = 425;
 
 /** Renders a list of checkboxes per items for input. */
 export const CheckboxInput = (props) => {
-  const { data } = useBackend<Data, CheckboxInputActions>();
+  const { act, data } = useBackend<Data, CheckboxInputActions>();
   const {
     items = [],
     min_checked,
@@ -73,14 +74,24 @@ export const CheckboxInput = (props) => {
     setSelections(newSelections);
   };
 
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === KEY.Enter) {
+      act('submit', { entry: selections });
+    }
+    if (isEscape(event.key)) {
+      act('cancel');
+    }
+  }
+
   return (
     <Window
+      focusInput
       title={title}
       width={plan.cols > 1 ? plan.width : SINGLE_COLUMN_WIDTH}
       height={300}
     >
       {!!timeout && <Loader value={timeout} />}
-      <Window.Content>
+      <Window.Content onKeyDown={handleKeyDown}>
         <Stack fill vertical g={0}>
           <Stack.Item>
             <NoticeBox info textAlign="center">
