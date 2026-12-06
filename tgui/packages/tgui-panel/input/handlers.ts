@@ -4,7 +4,6 @@ import {
   availableChannelsAtom,
   inputFocusRequestAtom,
   languageRulesAtom,
-  previewEnabledAtom,
   radioOptionsAtom,
 } from './atoms';
 import { isChannel, parseAvailableChannels, type RadioOption } from './model';
@@ -38,15 +37,9 @@ export function radioChannels(payload: { channels?: unknown } | undefined) {
   store.set(radioOptionsAtom, options);
 }
 
-/** The speaker's rules for the live preview, and whether the preview is on. */
-export function languageRules(
-  payload: { rules?: LanguageRules; preview?: unknown } | undefined,
-) {
+/** The speaker's language rules, for the Ctrl+number shortcuts and the active-language mark. */
+export function languageRules(payload: { rules?: LanguageRules } | undefined) {
   store.set(languageRulesAtom, payload?.rules ?? null);
-  store.set(
-    previewEnabledAtom,
-    payload?.preview !== false && payload?.preview !== 0,
-  );
 }
 
 /** The channels the speaker can use now; the row hides the rest. */

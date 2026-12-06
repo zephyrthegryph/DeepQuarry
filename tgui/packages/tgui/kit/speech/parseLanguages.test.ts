@@ -2,8 +2,6 @@ import { describe, expect, it } from 'bun:test';
 
 import table from '../../../../../code/tests/unit_tests/data/language_parse_cases.json';
 import {
-  applyHiss,
-  buildPreview,
   emphasize,
   type LanguageInfo,
   type LanguageRules,
@@ -11,19 +9,15 @@ import {
 } from './parseLanguages';
 
 const language = (extra: Partial<LanguageInfo> = {}): LanguageInfo => ({
-  verbs: ['says', 'asks', 'exclaims'],
-  whisperVerb: '',
   spoken: true,
   whole: false,
   innate: false,
-  noHiss: false,
   ...extra,
 });
 
 /** The same setup as inline_language_setup() on the DM side. */
 const rules: LanguageRules = {
   mode: 'Default',
-  name: 'Tester',
   defaultLanguage: 'default',
   gibberish: 'gibberish',
   noise: 'n',
@@ -49,9 +43,6 @@ const rules: LanguageRules = {
   order: ['default', 's', 'k'],
   markers: { '|': 'i', '+': 'b', _: 'u' },
   radioKeys: [':s', ':w', '.s'],
-  autopunctuation: false,
-  customVerbs: { say: '', ask: '', exclaim: '', whisper: '' },
-  hiss: null,
 };
 
 describe('parseLanguages, the table shared with the server', () => {
@@ -94,28 +85,6 @@ describe('modes', () => {
   });
 });
 
-describe('applyHiss', () => {
-  const hissing = {
-    ...rules,
-    hiss: {
-      basic: { s: ['ss', 'sss'] },
-      extra: null,
-      exempt: ['k'],
-    },
-  };
-  it('hisses by language, keeping case', () => {
-    expect(applyHiss('so Sass', 's', hissing)).toBe('sso Ssassss');
-    expect(applyHiss('so', 'k', hissing)).toBe('so');
-  });
-  it('honours the no-hiss flag', () => {
-    const quiet = {
-      ...hissing,
-      languages: { ...rules.languages, s: language({ noHiss: true }) },
-    };
-    expect(applyHiss('so', 's', quiet)).toBe('so');
-  });
-});
-
 describe('emphasize', () => {
   it('uses the markers it is given', () => {
     expect(emphasize(['a +b+ c'], rules)[0]).toEqual([
@@ -133,57 +102,5 @@ describe('emphasize', () => {
     expect(emphasize(['a + b'], rules)[0]).toEqual([
       { text: 'a + b', tags: [] },
     ]);
-  });
-});
-
-describe('buildPreview', () => {
-  it('stays hidden for a plain message', () => {
-    expect(buildPreview('Hello, friend 3,5', 'Say', rules)).toBeNull();
-    expect(buildPreview('', 'Say', rules)).toBeNull();
-  });
-  it('stays hidden off speech channels', () => {
-    expect(buildPreview(',s Hello ,k friend', 'OOC', rules)).toBeNull();
-    expect(buildPreview(',s Hello ,k friend', 'Me', rules)).toBeNull();
-  });
-  it('shows each piece with its language', () => {
-    const preview = buildPreview(',s hello ,k friend!', 'Say', rules);
-    expect(preview?.verb).toBe('exclaims');
-    expect(preview?.pieces.map((piece) => piece.language)).toEqual(['s', 'k']);
-    expect(preview?.pieces[0].segments[0].text).toBe('Hello');
-  });
-  it('reads past a radio key without taking it for a language', () => {
-    const preview = buildPreview(':s hello ,k friend', 'Say', rules);
-    expect(preview?.pieces.map((piece) => piece.language)).toEqual([
-      'default',
-      'k',
-    ]);
-  });
-  it('shows formatting, whispers and whole-message languages', () => {
-    expect(
-      buildPreview('+hi+', 'Say', rules)?.pieces[0].segments[0].tags,
-    ).toEqual(['b']);
-    expect(buildPreview(',s hi', 'Whis', rules)?.verb).toBe('says quietly');
-    expect(buildPreview('hello ,h there', 'Say', rules)?.whole).toBe(true);
-  });
-});
-
-describe('buildPreview for emotes', () => {
-  const marked: LanguageRules = { ...rules, markers: { '*': 'b', '/': 'i' } };
-
-  it('formats Me and Subtle text with the server markers', () => {
-    for (const channel of ['Me', 'Subtle']) {
-      const preview = buildPreview('waves *hard*', channel, marked);
-      expect(preview?.emote).toBe(true);
-      expect(preview?.pieces[0].segments).toEqual([
-        { text: 'waves ', tags: [] },
-        { text: 'hard', tags: ['b'] },
-      ]);
-    }
-  });
-
-  it('shows nothing for plain text and for channels the server does not format', () => {
-    expect(buildPreview('waves', 'Me', marked)).toBeNull();
-    expect(buildPreview('*hi*', 'OOC', marked)).toBeNull();
-    expect(buildPreview('*hi*', 'LOOC', marked)).toBeNull();
   });
 });

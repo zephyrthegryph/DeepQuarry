@@ -224,18 +224,6 @@ export function isQuiet(channel: InputChannel): boolean {
   return QUIET_CHANNELS.includes(channel);
 }
 
-/** The text the server will speak, as the preview parses it: a radio key ahead of the text in Radio. */
-export function previewEntry(
-  channel: InputChannel,
-  radio: RadioOption,
-  value: string,
-): string {
-  if (channel === 'Radio') {
-    return `${radio.key || ';'} ${value}`;
-  }
-  return value;
-}
-
 /** What a key press in the text field means. */
 export function keyAction(key: string, shiftKey: boolean): KeyAction {
   switch (key) {

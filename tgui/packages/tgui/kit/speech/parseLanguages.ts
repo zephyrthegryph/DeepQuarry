@@ -1,31 +1,19 @@
 /**
- * The say preview's reading of a message. It holds no rule data of its own: everything comes from the server
+ * The chat input's reading of a message (shortcuts, the active language, formatted text in editors). It holds no rule data of its own: everything comes from the server
  * (code/content/tgui_input/say_modal/language_rules.dm). The logic follows find_valid_prefixes and parse_languages in
  * code/content/mob/say.dm, and code/tests/unit_tests/data/language_parse_cases.json runs over both.
  */
 export type LanguageInfo = {
-  /** Say, ask and exclaim verbs. */
-  verbs: [string, string, string];
-  whisperVerb: string;
   spoken: boolean;
   /** Takes the entire message (hivemind, sign, inaudible). */
   whole: boolean;
   /** Replaces the whole line (noise); never a switch past the message start. */
   innate: boolean;
-  noHiss: boolean;
-};
-
-export type HissRules = {
-  basic: Record<string, string[]>;
-  /** Merged in on full mode only; null when autohiss is on basic. */
-  extra: Record<string, string[]> | null;
-  exempt: string[];
 };
 
 export type LanguageRules = {
   /** "Default", "Space", "Double Delimiter" or "Single Language". */
   mode: string;
-  name: string;
   defaultLanguage: string;
   gibberish: string;
   noise: string;
@@ -36,10 +24,8 @@ export type LanguageRules = {
   order: string[];
   /** Delimiter to tag, in the order the server applies them. */
   markers: Record<string, string>;
+  /** The radio keys the server reads ahead of a message (:s, .w). */
   radioKeys: string[];
-  autopunctuation: boolean;
-  customVerbs: { say: string; ask: string; exclaim: string; whisper: string };
-  hiss: HissRules | null;
 };
 
 export type Piece = { language: string; text: string };
@@ -137,58 +123,7 @@ export function parseLanguages(message: string, rules: LanguageRules): Parsed {
   return { pieces, whole: false };
 }
 
-/** handle_autohiss, taking each map's first choice where the server picks at random. */
-export function applyHiss(
-  input: string,
-  language: string,
-  rules: LanguageRules,
-): string {
-  const hiss = rules.hiss;
-  if (!hiss || rules.languages[language]?.noHiss) return input;
-  if (hiss.exempt.includes(language)) return input;
-  const map = { ...hiss.extra, ...hiss.basic };
-  const lower = input.toLowerCase();
-  const chars = Object.keys(map);
-  let out = '';
-  let at = 0;
-  while (at < input.length) {
-    let index = -1;
-    let match = '';
-    for (const char of chars) {
-      const found = lower.indexOf(char, at);
-      if (found !== -1 && (index === -1 || found < index)) {
-        index = found;
-        match = char;
-      }
-    }
-    if (index === -1) break;
-    out += input.slice(at, index);
-    const replacement = map[match][0];
-    if (input[index] === match.toUpperCase()) {
-      const next = input.charCodeAt(index + 1);
-      out +=
-        next >= 65 && next <= 90
-          ? replacement.toUpperCase()
-          : replacement[0].toUpperCase() + replacement.slice(1);
-    } else {
-      out += replacement;
-    }
-    at = index + 1;
-  }
-  return out + input.slice(at);
-}
-
 export type Segment = { text: string; tags: string[] };
-export type PreviewPiece = { language: string; segments: Segment[] };
-export type Preview = {
-  name: string;
-  verb: string;
-  whole: boolean;
-  /** An emote (Me, Subtle): the name and the text, no verb or quotes. */
-  emote?: boolean;
-  pieces: PreviewPiece[];
-};
-
 const SEPARATOR = '\u0000';
 const escapeRegex = (char: string) =>
   char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -248,88 +183,4 @@ export function stripChannel(
     return { text: message.slice(2), whisper: key[1].toLowerCase() === 'w' };
   }
   return { text: message, whisper: false };
-}
-
-/**
- * An emote reads as its text with the emphasis markers applied (emote.dm and
- * custom_emote.dm run encode_html_emphasis over it); OOC and LOOC apply none,
- * so they have no preview. Null when no marker changes the text.
- */
-function buildEmotePreview(
-  entry: string,
-  rules: LanguageRules,
-): Preview | null {
-  const text = trim(entry);
-  if (!text) return null;
-  const [segments] = emphasize([text], rules);
-  if (!segments.some((segment) => segment.tags.length)) return null;
-  return {
-    name: rules.name,
-    verb: '',
-    whole: false,
-    emote: true,
-    pieces: [{ language: '', segments }],
-  };
-}
-
-/**
- * What the speaker will see, or null for a message with nothing to show:
- * one piece in the preferred language, no formatting, nothing hissed.
- */
-export function buildPreview(
-  entry: string,
-  channel: string,
-  rules: LanguageRules,
-): Preview | null {
-  if (channel === 'Me' || channel === 'Subtle') {
-    return buildEmotePreview(entry, rules);
-  }
-  if (!['Say', 'Radio', 'Whis'].includes(channel)) return null;
-  if (!trim(entry) || entry[0] === '*' || entry[0] === '^') return null;
-  const stripped = stripChannel(entry, rules);
-  const whisper = channel === 'Whis' || stripped.whisper;
-  let message = stripped.text.replace(/^\s+/, '');
-  if (rules.autopunctuation && /[a-z0-9]$/i.test(message)) message += '.';
-
-  const parsed = parseLanguages(message, rules);
-  const pieces = parsed.pieces.filter((piece) => piece.text.length);
-  if (!pieces.length) return null;
-  const texts = pieces.map((piece) =>
-    parsed.whole ? piece.text : applyHiss(piece.text, piece.language, rules),
-  );
-  texts[0] = texts[0][0].toUpperCase() + texts[0].slice(1);
-  const segments = emphasize(texts, rules);
-
-  const changed =
-    pieces.length > 1 ||
-    parsed.whole ||
-    pieces[0].language !== rules.defaultLanguage ||
-    segments[0].some((segment) => segment.tags.length) ||
-    applyHiss(pieces[0].text, pieces[0].language, rules) !== pieces[0].text;
-  if (!changed) return null;
-
-  const first = rules.languages[pieces[0].language];
-  const ending = message[message.length - 1];
-  const custom = rules.customVerbs;
-  let verb =
-    first?.verbs[ending === '!' ? 2 : ending === '?' ? 1 : 0] ?? 'says';
-  if (whisper) {
-    verb = custom.whisper || first?.whisperVerb || `${verb} quietly`;
-  } else if (ending === '!' && custom.exclaim) {
-    verb = custom.exclaim;
-  } else if (ending === '?' && custom.ask) {
-    verb = custom.ask;
-  } else if (custom.say) {
-    verb = custom.say;
-  }
-
-  return {
-    name: rules.name,
-    verb,
-    whole: parsed.whole,
-    pieces: pieces.map((piece, i) => ({
-      language: piece.language,
-      segments: segments[i],
-    })),
-  };
 }

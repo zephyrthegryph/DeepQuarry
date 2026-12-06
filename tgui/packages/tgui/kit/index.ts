@@ -18,16 +18,8 @@ export {
 } from './liveOrder';
 export { moveBefore } from './reorder';
 export { FormatButtons } from './speech/FormatButtons';
-export {
-  FormattedBackdrop,
-  FormattedText,
-  LanguagePreview,
-} from './speech/LanguagePreview';
-export {
-  buildPreview,
-  type LanguageRules,
-  type Preview,
-} from './speech/parseLanguages';
+export { FormattedBackdrop, FormattedText } from './speech/FormattedText';
+export type { LanguageRules } from './speech/parseLanguages';
 export {
   activeAt,
   SHORTCUT_MARKERS,

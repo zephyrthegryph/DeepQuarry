@@ -44,14 +44,13 @@
 			return TRUE
 	return FALSE
 
-/// The data the row's live preview parses with (the preview is always on). Sent when the row opens: the mob, its languages and its
+/// The data the row's language shortcuts parse with. Sent when the row opens: the mob, its languages and its
 /// keys change between messages.
 /client/proc/send_chat_language_rules()
 	if(!mob || !tgui_panel?.is_ready())
 		return
 	chat_window()?.send_message("chat/languageRules", list(
 		"rules" = mob.say_language_rules(),
-		"preview" = TRUE,
 	))
 
 /// Speaks an entry in its channel.
