@@ -1,0 +1,173 @@
+{
+	"active_slot": 1,
+	"window": 0,
+	"character_profiles": [
+		"Pin Tester",
+		null,
+		null
+	],
+	"character_preferences": {
+		"game_preferences": {}
+	},
+	"saved_notification": false,
+	"character_preview_version": 1,
+	"character_preview_assets": {
+		"south": null,
+		"north": null,
+		"east": null,
+		"west": null,
+		"bg": null
+	},
+	"server_profile": {
+		"pre_backend_ms": 0,
+		"preview_render_ms": 0
+	},
+	"catalog_cache_key": "fixture",
+	"open_category": "identity",
+	"category_index": [
+		"identity",
+		"preferences",
+		"game"
+	],
+	"structure_version": 1,
+	"category_patch": {},
+	"current_values": {
+		"real_name": "Unit 7",
+		"vore_taste": "Oil and ozone",
+		"vore_smell": "Warm metal"
+	},
+	"color_links": {},
+	"editor_data": {
+		"birthday": null,
+		"body_markings": null,
+		"color_glow": null,
+		"ear_secondary": null,
+		"faction_affiliations": null,
+		"flavor": null,
+		"language": null,
+		"loadout": null,
+		"mind_body": null,
+		"nif_status": null,
+		"occupation": null,
+		"organs": null,
+		"robot_chassis": {
+			"module": "Standard",
+			"chassis": "Default"
+		},
+		"species_picker": {
+			"current_species": "_robot",
+			"custom_species": ""
+		},
+		"trait_picker": null,
+		"vore_prefs": null
+	},
+	"editor_versions": {
+		"species_picker": 1,
+		"robot_chassis": 1
+	},
+	"editor_static_patch": {
+		"species_picker": {
+			"all_species": {
+				"_robot": {
+					"name": "Robot",
+					"pitch": "A cyborg chassis.",
+					"blurb": "",
+					"thumb_b64": null
+				},
+				"Human": {
+					"name": "Human",
+					"pitch": "Baseline.",
+					"blurb": "",
+					"thumb_b64": null
+				}
+			}
+		},
+		"robot_chassis": {
+			"all_modules": [
+				"Standard",
+				"Engineering",
+				"Medical"
+			],
+			"chassis_by_module": {
+				"Standard": [
+					"Default",
+					"Bloodhound"
+				],
+				"Engineering": [
+					"Landmate"
+				],
+				"Medical": [
+					"Needles"
+				]
+			},
+			"chassis_thumbs": {}
+		}
+	},
+	"catalog_build_ms": 0,
+	"text_markers": {},
+	"pref_categories": [
+		{
+			"category": "identity",
+			"groups": [
+				{
+					"group": "name",
+					"items": [
+						{
+							"type": "widget",
+							"key": "real_name",
+							"label": "Name",
+							"widget": "text",
+							"props": {
+								"max_length": 32
+							},
+							"value": "Unit 7"
+						}
+					]
+				},
+				{
+					"group": "species",
+					"items": [
+						{
+							"type": "editor",
+							"key": "species_picker",
+							"sort_order": 5,
+							"display_name": null
+						}
+					]
+				},
+				{
+					"group": "chassis",
+					"items": [
+						{
+							"type": "editor",
+							"key": "robot_chassis",
+							"sort_order": 5,
+							"display_name": null
+						}
+					]
+				},
+				{
+					"group": "taste_smell",
+					"items": [
+						{
+							"type": "widget",
+							"key": "vore_taste",
+							"label": "Taste",
+							"widget": "text",
+							"props": {},
+							"value": "Oil and ozone"
+						},
+						{
+							"type": "widget",
+							"key": "vore_smell",
+							"label": "Smell",
+							"widget": "text",
+							"props": {},
+							"value": "Warm metal"
+						}
+					]
+				}
+			]
+		}
+	]
+}

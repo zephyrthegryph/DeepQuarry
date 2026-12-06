@@ -1,0 +1,232 @@
+{
+	"active_slot": 1,
+	"window": 0,
+	"character_profiles": [
+		"Pin Tester",
+		null,
+		null
+	],
+	"character_preferences": {
+		"game_preferences": {}
+	},
+	"saved_notification": false,
+	"character_preview_version": 1,
+	"character_preview_assets": {
+		"south": null,
+		"north": null,
+		"east": null,
+		"west": null,
+		"bg": null
+	},
+	"server_profile": {
+		"pre_backend_ms": 0,
+		"preview_render_ms": 0
+	},
+	"catalog_cache_key": "fixture",
+	"open_category": "loadout",
+	"category_index": [
+		"identity",
+		"appearance",
+		"loadout",
+		"traits",
+		"preferences",
+		"game"
+	],
+	"structure_version": 1,
+	"category_patch": {},
+	"current_values": {
+		"sensorpref": "Vitals"
+	},
+	"color_links": {},
+	"editor_data": {
+		"birthday": null,
+		"body_markings": null,
+		"color_glow": null,
+		"ear_secondary": null,
+		"faction_affiliations": null,
+		"flavor": null,
+		"language": null,
+		"loadout": {
+			"loadout_key": "_default",
+			"loadouts": [
+				{
+					"key": "_default",
+					"label": "Default",
+					"priority": null,
+					"count": 2,
+					"cost": 3
+				}
+			],
+			"prioritized_jobs": [],
+			"pda_slot": null,
+			"by_body_slot": {
+				"uniform": [
+					"Black jumpsuit"
+				]
+			},
+			"inherited_by_body_slot": {},
+			"tweak_values_by_item": {},
+			"tweak_meta_by_item": {},
+			"icon_data_by_item": {},
+			"inherited_items": [],
+			"total_cost": 3,
+			"max_gear_cost": 10,
+			"job_defaults": {},
+			"preview_job": null,
+			"underwear": {
+				"selections": {}
+			}
+		},
+		"mind_body": null,
+		"nif_status": {
+			"installed": true,
+			"nif_type": "/obj/item/nif",
+			"display_name": "Standard NIF",
+			"durability": 100
+		},
+		"occupation": null,
+		"organs": null,
+		"robot_chassis": null,
+		"species_picker": null,
+		"trait_picker": null,
+		"vore_prefs": null
+	},
+	"editor_versions": {
+		"loadout": 1,
+		"nif_status": 1
+	},
+	"editor_static_patch": {
+		"loadout": {
+			"categories": {
+				"Uniforms": [
+					{
+						"name": "Black jumpsuit",
+						"desc": "Plain.",
+						"cost": 1,
+						"allowed_roles": null,
+						"show_roles": false,
+						"body_slot": "uniform",
+						"whitelisted": null,
+						"tweaks": []
+					}
+				]
+			},
+			"body_slots": [
+				{
+					"id": "head",
+					"label": "Head",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "eyes",
+					"label": "Eyes",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "mask",
+					"label": "Mask",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "ear_l",
+					"label": "Ear L",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "uniform",
+					"label": "Uniform",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "suit",
+					"label": "Suit",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "back",
+					"label": "Back",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "belt",
+					"label": "Belt",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "gloves",
+					"label": "Gloves",
+					"group": "Body",
+					"multi": false
+				},
+				{
+					"id": "shoes",
+					"label": "Shoes",
+					"group": "Body",
+					"multi": false
+				}
+			],
+			"underwear": {
+				"categories": {}
+			}
+		}
+	},
+	"catalog_build_ms": 0,
+	"text_markers": {},
+	"pref_categories": [
+		{
+			"category": "loadout",
+			"groups": [
+				{
+					"group": "gear",
+					"items": [
+						{
+							"type": "editor",
+							"key": "loadout",
+							"sort_order": 50,
+							"display_name": null
+						}
+					]
+				},
+				{
+					"group": "sensors",
+					"items": [
+						{
+							"type": "widget",
+							"key": "sensorpref",
+							"label": "Sensor Default",
+							"widget": "dropdown",
+							"props": {},
+							"value": "Vitals",
+							"choices": [
+								"Off",
+								"Binary",
+								"Vitals",
+								"Tracking",
+								"Random"
+							]
+						}
+					]
+				},
+				{
+					"group": "nif",
+					"items": [
+						{
+							"type": "editor",
+							"key": "nif_status",
+							"sort_order": 10,
+							"display_name": null
+						}
+					]
+				}
+			]
+		}
+	]
+}
