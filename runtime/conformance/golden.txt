@@ -2435,4 +2435,8 @@ ab
 === types_vars_write
 77
 === end
+=== procnames_call_underscore
+u1
+1
+=== end
 # end
