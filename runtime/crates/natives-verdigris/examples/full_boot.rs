@@ -16,10 +16,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let program = rustydream_compiler_opendream::translate_slice(&json)?;
     let module = rustydream_compiler_opendream::translate_mir_slice(&json)?;
     let global_init = module.global_init_procedure().map(|procedure| procedure.id);
+    // rust_g and the remaining startup natives, then the real verdigris binds.
     let runtime = rustydream_ecs::auxmos::install_auxmos_startup_natives(
         MetadataRuntime::from_program(&program)?,
-    )?
-    .with_external_project_root(project_root)?;
+    )?;
+    let runtime = rustydream_natives_verdigris::install(runtime)?
+        .with_external_project_root(project_root)?;
     let runtime = if skip_missing_externals {
         runtime.with_missing_external_fallback()
     } else {

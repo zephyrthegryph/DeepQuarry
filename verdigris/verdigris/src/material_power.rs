@@ -113,7 +113,7 @@ pub fn solve(edges: &[(usize, usize, f64)], rhs: &[f64], initial: &[f64]) -> Res
     })
 }
 
-#[cfg(target_arch = "x86")]
+#[cfg(any(target_arch = "x86", feature = "inproc"))]
 mod ffi {
     use vg_host::prelude::*;
     use eyre::{Result, bail};
