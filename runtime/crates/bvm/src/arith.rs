@@ -353,6 +353,7 @@ impl Vm {
                 OP_BAND => {
                     let keep: Vec<Value> = list.items.iter().filter(|i| rhs_items.iter().any(|r| r.dm_eq(i))).cloned().collect();
                     list.items = keep;
+                    list.invalidate();
                     list.assoc = None;
                 }
                 OP_BXOR => {

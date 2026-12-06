@@ -233,3 +233,8 @@ Next steps, in order of count:
    resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
 4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
 5. Print time-per-step in `to_image`; make the template conversion cached.
+
+### 2026-12-06 bvm boot items (feat/runtime-conformance-2)
+- `NewArgList` (0xcf) expansion and list `Cut`/`Join`/`Swap` already exist in bvm on master (`calls.rs`, `simple.rs`); `RemoveAll` is not a BYOND list proc and is not implemented.
+- `DmList::position` (`crates/bvm/src/list.rs`) now answers from a lazy hash index for lists of 24 or more items (first occurrence of number, text, object and list keys); any edit drops the index. Alist/assoc lookups use it. `Cut` drains in one pass.
+- Regex (RegexNew 0x13a) is in `crates/bvm/src/regex.rs` and `regexvm.rs`; the `bworld` first-failure line above predates it.

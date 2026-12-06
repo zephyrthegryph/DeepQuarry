@@ -277,8 +277,10 @@ impl Vm {
                 }
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
                     let list = host.lists().get_mut(l).unwrap();
-                    for _ in s..e {
-                        list.remove_at(s);
+                    list.invalidate();
+                    list.items.drain(s..e);
+                    if let Some(av) = &mut list.assoc {
+                        av.drain(s..e);
                     }
                 }
                 Value::Num(1.0)
@@ -340,6 +342,7 @@ impl Vm {
                 }
                 let list = host.lists().get_mut(l).unwrap();
                 list.items.swap(a as usize - 1, b as usize - 1);
+                list.invalidate();
                 if let Some(av) = &mut list.assoc {
                     av.swap(a as usize - 1, b as usize - 1);
                 }

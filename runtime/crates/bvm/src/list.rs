@@ -14,11 +14,41 @@ pub struct DmList {
     pub vars_of: Option<crate::ids::ObjId>,
     /// An `alist()`: every key, numbers included, is an association key (no positional indexing).
     pub alist: bool,
+    /// Lazy first-occurrence index for long lists (see [`DmList::position`]); dropped on any edit.
+    index: std::cell::RefCell<Option<KeyIndex>>,
+}
+
+/// Hashable form of the values `==` compares by identity or content.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum HKey {
+    Num(u32),
+    Str(Vec<u8>),
+    Obj(u32),
+    List(u32),
+}
+
+#[derive(Clone, Debug)]
+struct KeyIndex {
+    len: usize,
+    first: std::collections::HashMap<HKey, usize>,
+}
+
+/// Lists at least this long answer `position` from the index.
+const INDEX_MIN: usize = 24;
+
+fn hkey(v: &Value) -> Option<HKey> {
+    match v {
+        Value::Num(n) if !n.is_nan() => Some(HKey::Num(if *n == 0.0 { 0 } else { n.to_bits() })),
+        Value::Str(s) => Some(HKey::Str(s.to_vec())),
+        Value::Obj(o) => Some(HKey::Obj(o.0)),
+        Value::List(l) => Some(HKey::List(l.0)),
+        _ => None,
+    }
 }
 
 impl DmList {
     pub fn from_items(items: Vec<Value>) -> Self {
-        Self { items, assoc: None, vars_of: None, alist: false }
+        Self { items, assoc: None, vars_of: None, alist: false, index: Default::default() }
     }
 
     pub fn len(&self) -> usize {
@@ -31,7 +61,27 @@ impl DmList {
 
     /// 0-based position of the first item equal to `v`.
     pub fn position(&self, v: &Value) -> Option<usize> {
+        if self.items.len() >= INDEX_MIN {
+            if let Some(k) = hkey(v) {
+                let mut slot = self.index.borrow_mut();
+                if slot.as_ref().is_none_or(|ix| ix.len != self.items.len()) {
+                    let mut first = std::collections::HashMap::with_capacity(self.items.len());
+                    for (i, it) in self.items.iter().enumerate() {
+                        if let Some(k) = hkey(it) {
+                            first.entry(k).or_insert(i);
+                        }
+                    }
+                    *slot = Some(KeyIndex { len: self.items.len(), first });
+                }
+                return slot.as_ref().and_then(|ix| ix.first.get(&k).copied());
+            }
+        }
         self.items.iter().position(|i| i.dm_eq(v))
+    }
+
+    /// Drop the lookup index; call after editing `items` in place.
+    pub fn invalidate(&mut self) {
+        *self.index.get_mut() = None;
     }
 
     fn assoc_mut(&mut self) -> &mut Vec<Value> {
@@ -41,6 +91,7 @@ impl DmList {
 
     /// Append an item (a key with no associated value).
     pub fn push(&mut self, v: Value) {
+        self.invalidate();
         self.items.push(v);
         if let Some(a) = &mut self.assoc {
             a.push(Value::Null);
@@ -49,6 +100,7 @@ impl DmList {
 
     /// Append a key with an associated value.
     pub fn push_assoc(&mut self, key: Value, value: Value) {
+        self.invalidate();
         let at = self.items.len();
         self.items.push(key);
         let a = self.assoc_mut();
@@ -73,6 +125,7 @@ impl DmList {
     }
 
     pub fn insert(&mut self, at: usize, v: Value) {
+        self.invalidate();
         self.items.insert(at, v);
         if let Some(a) = &mut self.assoc {
             a.insert(at, Value::Null);
@@ -80,6 +133,7 @@ impl DmList {
     }
 
     pub fn remove_at(&mut self, at: usize) -> Value {
+        self.invalidate();
         if let Some(a) = &mut self.assoc {
             a.remove(at);
         }
@@ -98,6 +152,7 @@ impl DmList {
     }
 
     pub fn truncate(&mut self, n: usize) {
+        self.invalidate();
         self.items.truncate(n);
         if let Some(a) = &mut self.assoc {
             a.truncate(n);
@@ -186,6 +241,7 @@ impl ListStore {
             Value::Num(n) => {
                 let i = *n as i64;
                 if i >= 1 && (i as usize) <= l.len() {
+                    l.invalidate();
                     l.items[i as usize - 1] = v;
                     Ok(())
                 } else if i >= 1 && (i as usize) == l.len() + 1 {
@@ -228,5 +284,30 @@ mod tests {
         l.push_assoc(Value::text("b"), Value::num(2));
         assert!(l.remove_value(&Value::text("a")));
         assert!(l.assoc_get(&Value::text("b")).dm_eq(&Value::num(2)));
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+
+    #[test]
+    fn long_list_lookup_matches_scan() {
+        let mut l = DmList::default();
+        for i in 0..100 {
+            l.push_assoc(Value::text(&format!("k{i}")), Value::num(i));
+        }
+        l.push(Value::num(5));
+        l.push(Value::num(5));
+        assert_eq!(l.position(&Value::text("k42")), Some(42));
+        assert_eq!(l.position(&Value::num(5)), Some(100));
+        assert_eq!(l.position(&Value::text("nope")), None);
+        l.remove_at(0);
+        assert_eq!(l.position(&Value::text("k42")), Some(41));
+        assert_eq!(l.position(&Value::text("k0")), None);
+        l.assoc_set(Value::text("k42"), Value::num(7));
+        assert!(l.assoc_get(&Value::text("k42")).dm_eq(&Value::num(7)));
+        l.push(Value::text("new"));
+        assert_eq!(l.position(&Value::text("new")), Some(l.len() - 1));
     }
 }
