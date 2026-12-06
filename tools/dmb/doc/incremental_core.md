@@ -1458,3 +1458,23 @@ owner chain") and every `ProcedureStatic` (a function of the static inventory al
 Order chosen (payoff and dependency): **B1** the answer carry (cheapest, biggest CPU, prerequisite of everything), **B2** dirty-set
 unit proof and unit carry (candidate roster, rebind, local warnings), **D** incremental link, **E** section-wise composition and publication,
 **C** the same for initializers/ABI rows, then **F** deletions, **G**.
+
+### Slice B1 (landed): the answer carry
+
+`QueryDb` now carries (a) an absence or `Unsupported` answer of a structural kind when the change set cannot reach its owner and name (the
+positive-only restriction is gone), (b) a root procedure (`GlobalProc`: the member `name` of the root type), and (c) every `ProcedureStatic`
+answer when the static inventory digest (`StaticResolver::inventory_digest`, set by `begin_answers` through `set_answer_statics`) equals the one
+the answer was given under. The reachability and inventory carries are now checked by `DMB_QUERY_VERIFY=1` (they were not before). New
+diagnostics: `detail query kinds (resolved/carried)` and `native answer kinds (resolved/carried)`.
+
+Measured (test variant, hot daemons, interleaved before/after arms, 4 workers, machine at about 85 % load, so CPU is the figure to trust; daemon CPU-s
+per request, before -> after): rmvar 37.5 -> 31.7, header 38.2 -> 32.1, reparent 45.9 -> 38.2, addvar 37.5 -> 31.7; a new type in a fresh session
+42.8 -> 42.5 (its table was cold). Answers resolved per request 611 k -> 41.5 k of 1.55 M held; `query.answer.resolve` 4.4 -> 0.2-0.5 CPU-s. The
+remainder resolved is `Constant`, `RuntimeType`, `Var`/`GlobalVar`, `UniqueStaticVar`, `MemberCallable*`, `HasNamespaceMembers`: value-bearing
+kinds whose fingerprint can depend on other declarations or the runtime catalog. `local.rebind` is unchanged at 3.3-4.3 CPU-s (slice B2).
+
+Proof: `DMB_QUERY_VERIFY=1` through noop, new type, var removal, header change, reparent, new var, body edit and revert: 0 `answer mismatch` lines
+(reparent: 1,508,893 carried, 41,527 resolved); cargo test `query_db::tests::carried_absences_equal_a_fresh_resolve_in_every_revision`;
+`cargo check -p dmbc --bin dmbc`; `dmb-equiv <daemon> <cold> --all --ignore-debug --ignore-order` against a `--no-daemon --no-cache` compile after a
+reparent plus header edit: EQUIVALENT on `fluffstation.test.dme` and on `fluffstation.dme`. No stored layout changed (no `variant_spill::VERSION`
+bump). S6 stays open: B2, C, D, E remain.
