@@ -1305,6 +1305,23 @@ the rest were the appended ProcedureStatic link (7), a unit footprint change (7)
 features, shared slot, too many bodies (1 each). The stats file truncated reasons at 160 characters and printed raw symbol ids,
 so the footprint part was unreadable; reasons are now spelled (`compile_stats::spell_symbols`) and kept to 400 characters.
 
+### Order revised 2026-12-06 (coordinator, lane `tools/dmb-incremental-core-4`)
+
+No new admitted shapes in `retained_output*.rs` (S1-S3 each added one; that grows the patcher). New order:
+
+1. **S6 first**: dirty-set-driven lowering/initializer/ABI visiting (per-answer dirty set and reverse edges in `QueryDb`), then incremental link and
+   section-wise composition on the general path, so any edit (new type, proc header change, removal, reparent, `.dme` file add/remove) costs seconds
+   without an admission rule. S4 (removal/reparent relocation) is part of the incremental link. Each edit kind is measured on the general path.
+2. Delete each admitted shape (`retained_output_append.rs`, `_defaults.rs`, `_statics.rs`, then `admit`/`splice`) once the general path is no slower on it
+   (interleaved A/B) and dmb-equiv is EQUIVALENT against cold.
+3. "New type" and "proc header change" are not implemented as shapes; they come from step 1.
+4. Then the rest of S5, the two failing tests (below), and S7.
+
+Two test failures the previous lane left: `captured_generator_defaults_preserve_markers_and_native_equality_partition` fails on clean origin/master, not only
+in isolation: the FluffStation rename (`5d8abf4966a`) rewrote `E:\\dq-cache` to `E:\\fluff-cache` inside the fixture `receipt.json` (paths only), so its sha256
+no longer matched `capture_receipt_sha256` pinned in `decode-receipt.json`; the pin is updated to the new hash (the receipt's inputs and outputs are unchanged).
+`a_new_process_patches_another_declaration_sets_stored_base` passes alone (2026-12-06, with the fixture test: 2 passed); its failure in the full `dmbc` run is still open (needs the failure text of a full run; suspects: process-wide `fs_watch` stat cache, same-size edits).
+
 ### Ordered plan (each step lands alone: cargo test + cargo check + dmb-equiv vs cold; its patcher code is deleted when the general path covers the shape)
 
 - [x] S0 Status section, readable decline reasons (this commit).
