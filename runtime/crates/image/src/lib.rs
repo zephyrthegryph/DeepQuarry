@@ -16,6 +16,7 @@
 
 pub mod code;
 pub mod ids;
+pub mod from_dmb;
 pub mod model;
 
 use std::collections::HashMap;
@@ -52,8 +53,8 @@ pub struct ProgramImage {
     /// Generated procs (instance initializers, argument-expression procs, the
     /// global initializer) are included with [`ProcOwner::Generated`].
     pub procs: Vec<ProcDef>,
-    /// Global and static variables, in `.dmb` variable-id order. Runtime: the
-    /// global variable store.
+    /// Global and static variables. Runtime: the
+    /// global variable store. Order is the producer's (from_dmb: footer order, then first use).
     pub globals: Vec<GlobalDef>,
     /// Cache resources the program references. `.dmb`: resource table.
     pub resources: Vec<ResourceDef>,

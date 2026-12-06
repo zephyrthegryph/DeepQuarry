@@ -1533,6 +1533,7 @@ dependencies = [
  "rustydream-compiler-opendream",
  "rustydream-ecs",
  "rustydream-engine",
+ "rustydream-image",
  "rustydream-ir",
  "rustydream-jit",
  "rustydream-protocol",
@@ -1648,6 +1649,7 @@ name = "rustydream-image"
 version = "0.1.0"
 dependencies = [
  "bincode",
+ "byond-dmb",
  "serde",
 ]
 
