@@ -525,13 +525,13 @@
 
 /mob/living/carbon/human/proc/examine_pickup_size(mob/living/H)
 	var/message = ""
-	if(istype(H) && (H.get_effective_size(FALSE) - src.get_effective_size(TRUE)) >= 0.50)
+	if(istype(H) && H.size_over(src) >= 0.50)
 		message = span_blue("They are small enough that you could easily pick them up!")
 	return message
 
 /mob/living/carbon/human/proc/examine_step_size(mob/living/H)
 	var/message = ""
-	if(istype(H) && (H.get_effective_size(FALSE) - src.get_effective_size(TRUE)) >= 0.75)
+	if(istype(H) && H.size_over(src) >= 0.75)
 		message = span_red("They are small enough that you could easily trample them!")
 	return message
 

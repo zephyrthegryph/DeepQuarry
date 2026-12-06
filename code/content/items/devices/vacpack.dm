@@ -173,7 +173,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 			for(var/mob/living/L in target)
 				if(L.anchored || !L.vore_prefs.devourable || L == user || L?.buckled_to() || !L.vore_prefs.can_be_drop_prey || L == attachment_holder)
 					continue
-				if(L.size_multiplier < 0.5 || vac_power >= 6)
+				if(L.get_effective_size(TRUE) < 0.5 || vac_power >= 6)
 					suckables += L
 					continue
 				if(has_trait(L, TRAIT_AMBIENT_PEST_MOB))
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 							auto_setting = min(I.w_class, 5)
 					if(isliving(F))
 						var/mob/living/L = F
-						if(L.size_multiplier < 0.5 || has_trait(L, TRAIT_AMBIENT_PEST_MOB))
+						if(L.get_effective_size(TRUE) < 0.5 || has_trait(L, TRAIT_AMBIENT_PEST_MOB))
 							if(auto_setting < 3)
 								auto_setting = 3
 						else
@@ -268,7 +268,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		if(L.anchored || !L.vore_prefs.devourable || L == user || L?.buckled_to() || !L.vore_prefs.can_be_drop_prey)
 			return
 		if(vac_power >= 3)
-			if(L.size_multiplier > 0.5 || has_trait(L, TRAIT_AMBIENT_PEST_MOB))
+			if(L.get_effective_size(TRUE) > 0.5 || has_trait(L, TRAIT_AMBIENT_PEST_MOB))
 				valid_to_suck = TRUE
 				auto_setting = 3
 		if(vac_power >= 6)

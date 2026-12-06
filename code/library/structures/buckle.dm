@@ -13,7 +13,7 @@
 //   slots       most mobs buckled at once
 //   delay       how long buckling someone else takes (themselves, none)
 //   restrained  the mob must be restrained (handcuffed) to be buckled
-//   smallest    the smallest mob_size the seat takes (a number, or the name of a var of the holder: a wheelchair's min_mob_buckle_size)
+//   smallest    the smallest effective mob_size (body class at scale) the seat takes (a number, or the name of a var of the holder: a wheelchair's min_mob_buckle_size)
 //   largest     the largest mob_size it takes (the same)
 //
 // A seat that is full still takes a predator who sits down on it when the one on it can be eaten by them (can_stumble_vore): the occupant is freed and the
@@ -109,10 +109,10 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		if(grip.grab_assailant() != actor)
 			return /datum/msg/buckle/held_by_others
 	var/small = setting(holder, smallest)
-	if(!isnull(small) && victim.mob_size < small)
+	if(!isnull(small) && MOB_EFFECTIVE_CLASS(victim) < small)
 		return /datum/msg/buckle/too_small
 	var/large = setting(holder, largest)
-	if(!isnull(large) && victim.mob_size > large)
+	if(!isnull(large) && MOB_EFFECTIVE_CLASS(victim) > large)
 		return /datum/msg/buckle/too_large
 	if(length(holder.buckled_mob_list()) >= slots && !length(swallowed_by(holder, victim)))
 		return /datum/msg/buckle/full

@@ -431,7 +431,7 @@ CAPABILITIES(/obj/item/grab)
 
 //returns the number of size categories between affecting and assailant, rounded. Positive means A is larger than B
 /obj/item/grab/proc/size_difference(mob/A, mob/B)
-	return mob_size_difference(A.mob_size, B.mob_size)
+	return mob_size_difference(A.get_effective_size(FALSE), B.get_effective_size(TRUE))
 
 #undef UPGRADE_KILL_TIMER
 

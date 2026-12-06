@@ -38,7 +38,7 @@
 							for(var/belly in M.vore_organs) // Pervy edit. //
 								var/obj/belly/B = belly
 								for(var/mob/living/carbon/human/H in B)
-									if(H.size_multiplier < 0.5)
+									if(H.get_effective_size(TRUE) < 0.5)
 										beat_size = pick("quiet ", "hushed " ,"low " ,"hushed ")
 									message_holder = pick("You can hear disparate heartbeats as well.", "You can hear a different [beat_size]heartbeat too.", "It sounds like there is more than one heartbeat." ,"You can pick up a [beat_size]heatbeat along with everything else.")
 							if(nutrition_of(M) > 900)	//dead
