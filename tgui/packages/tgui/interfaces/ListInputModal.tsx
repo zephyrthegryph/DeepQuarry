@@ -172,7 +172,7 @@ export const ListInputModal = (props) => {
 
   return (
     <Window
-      fitContent
+      focusInput
       title={title}
       width={plan.cols > 1 ? plan.width : SINGLE_COLUMN_WIDTH}
       height={windowHeight}
