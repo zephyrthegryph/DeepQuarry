@@ -462,6 +462,12 @@ impl Vm {
                     return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
                 }
                 Err(Trap::Runtime(msg)) => {
+                    if std::env::var_os("BVM_ERR_TRACE").is_some() {
+                        let def = &image.procs[proc.index()];
+                        let path = def.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                        let name = def.name.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                        eprintln!("[bvm-err] {msg} in {path}/{name} pc {pc} (opcode {:#x})", insn_op(&image.procs[proc.index()].code, pc));
+                    }
                     if fib.frames.iter().any(|f| !f.tries.is_empty()) {
                         let v = host.runtime_exception(&msg);
                         let _ = self.unwind(fib, v);
@@ -1210,4 +1216,8 @@ pub(crate) fn strip_style_markers(t: Vec<u8>) -> Vec<u8> {
         }
     }
     out
+}
+
+fn insn_op(code: &[Insn], pc: usize) -> u32 {
+    code.get(pc).map_or(0, |i| i.opcode)
 }

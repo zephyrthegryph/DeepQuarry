@@ -2,6 +2,7 @@
 //! generic path that forwards host-class opcodes to [`Host::builtin`]; plus the
 //! list methods (`Add`, `Remove`, `Find`, ...) and text-macro formatting.
 
+use rustydream_image::{ProcId, ProcOwner, TypeId};
 use crate::codec;
 use crate::host::Host;
 use crate::ids::ListId;
@@ -380,7 +381,11 @@ impl Vm {
         let flag_only = pushes == 0 && matches!(op, 0x13..=0x17 | 0x149 | 0x16c | 0x16d | 0x86..=0x8a | 0x11e..=0x122);
         let result: Value = if info.class == Class::Host {
             *self.counters.host_calls.entry(op).or_insert(0) += 1;
-            host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?
+            let procs = if op == 0xa7 { self.typesof_procs(host, &a, &insn.operands)? } else { None };
+            match procs {
+                Some(v) => v,
+                None => host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?,
+            }
         } else {
             match self.core_op(host, op, &a)? {
                 Some(v) => v,
@@ -393,6 +398,62 @@ impl Vm {
             fib.stack.push(result);
         }
         Ok(Step::Next)
+    }
+
+    /// `typesof(/a/proc)`: BYOND spells the procs of a type as a text path ending in `/proc` or `/verb`;
+    /// the answer is every proc (verb) declared on that type or a descendant. Other arguments still go
+    /// to the host and their types follow. `None` when no argument has that form.
+    fn typesof_procs<H: Host>(&mut self, host: &mut H, a: &[Value], operands: &[rustydream_image::Operand]) -> Result<Option<Value>, Trap> {
+        let wants = |v: &Value| -> Option<(Vec<u8>, bool)> {
+            let Value::Str(t) = v else { return None };
+            if let Some(base) = t.strip_suffix(b"/proc") {
+                Some((base.to_vec(), false))
+            } else {
+                t.strip_suffix(b"/verb").map(|base| (base.to_vec(), true))
+            }
+        };
+        if !a.iter().any(|v| wants(v).is_some()) {
+            return Ok(None);
+        }
+        let mut out: Vec<Value> = Vec::new();
+        let mut rest: Vec<Value> = Vec::new();
+        for v in a {
+            let Some((base, verb)) = wants(v) else {
+                rest.push(v.clone());
+                continue;
+            };
+            let root = if base.is_empty() {
+                None
+            } else {
+                match self.image.types.iter().position(|t| self.image.string(t.path) == &base[..]) {
+                    Some(i) => Some(TypeId(i as u32)),
+                    None => continue,
+                }
+            };
+            for (i, def) in self.image.procs.iter().enumerate() {
+                let ProcOwner::Type(owner) = def.owner else { continue };
+                if def.is_verb != verb {
+                    continue;
+                }
+                let mut cur = Some(owner);
+                let mut hit = root.is_none();
+                while let (Some(t), false) = (cur, hit) {
+                    hit = Some(t) == root;
+                    cur = self.image.types[t.index()].parent;
+                }
+                if hit {
+                    out.push(Value::Proc(ProcId(i as u32)));
+                }
+            }
+        }
+        if !rest.is_empty() {
+            if let Value::List(l) = host.builtin(0xa7, &rest, operands).map_err(Trap::Runtime)? {
+                if let Some(list) = host.lists().get(l) {
+                    out.extend(list.items.iter().cloned());
+                }
+            }
+        }
+        Ok(Some(Value::List(host.lists().alloc_items(out))))
     }
 
     fn core_op<H: Host>(&mut self, host: &mut H, op: u32, a: &[Value]) -> Result<Option<Value>, Trap> {
