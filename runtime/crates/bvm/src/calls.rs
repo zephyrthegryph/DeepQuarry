@@ -88,6 +88,12 @@ impl Vm {
                 args[i] = v;
                 filled[i] = true;
             } else {
+                if std::env::var_os("BVM_ERR_TRACE").is_some() {
+                    let d = &self.image.procs[proc.index()];
+                    let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned());
+                    let params: Vec<String> = names.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect();
+                    eprintln!("[bvm-err] bad arg name '{}' binding {path:?} owner {:?} params {params:?}", String::from_utf8_lossy(&name), d.owner);
+                }
                 return Err(Trap::Runtime(format!("bad arg name '{}'", String::from_utf8_lossy(&name))));
             }
         }
@@ -176,13 +182,6 @@ impl Vm {
                 Self::finish_call(fib, v);
                 Ok(())
             }
-            None if std::env::var_os("BVM_ERR_TRACE").is_some() && { 
-                let ty = if let Value::Obj(o) = recv { host.type_of(*o) } else { None };
-                let tp = ty.map(|t| String::from_utf8_lossy(self.image.string(self.image.types[t.index()].path)).into_owned());
-                let cands: Vec<String> = self.image.procs.iter().filter(|d| d.path.is_some_and(|p| self.image.string(p).ends_with(&text[..]))).take(3).map(|d| format!("{:?} name={:?} owner={:?}", d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()), d.name.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()), d.owner)).collect();
-                eprintln!("[bvm-err] unresolved {} on type {tp:?}: candidates {cands:?}", String::from_utf8_lossy(&text));
-                false
-            } => unreachable!(),
             None => Err(Trap::Runtime(format!(
                 "undefined proc: {}.{}()",
                 recv.kind_name(),
@@ -238,6 +237,18 @@ impl Vm {
         }
     }
 
+    /// The image's interned name of a proc spelled as in source: the image keeps display names
+    /// (`build_ship_names` is `build ship names`, `_x` is ` x`), so a runtime text is mapped the same way.
+    pub(crate) fn proc_name_id(&self, text: &[u8]) -> Option<StrId> {
+        if text.contains(&b'_') {
+            let spaced: Vec<u8> = text.iter().map(|&c| if c == b'_' { b' ' } else { c }).collect();
+            if let Some(id) = self.find_str(&spaced) {
+                return Some(id);
+            }
+        }
+        self.find_str(text)
+    }
+
     /// `call(obj, name)(args)`.
     fn call_by_name<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, obj: Value, name: &Value, args: CallArgs) -> Result<(), Trap> {
         if let Value::Proc(p) = name {
@@ -257,7 +268,7 @@ impl Vm {
                 short = &n[at + marker.len()..];
             }
         }
-        let Some(id) = self.find_str(short) else {
+        let Some(id) = self.proc_name_id(short) else {
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;
@@ -317,7 +328,21 @@ impl Vm {
         }
         // Frames to run, deepest first: New, then the initializers leaf to root
         // (so the root's initializer runs first).
-        let new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        let mut new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        // `new /image(icon, icon_state = ..)`: the builtin constructor takes the arguments; a `New` the
+        // game defines above `/image` (on `/datum`) is not the image's constructor.
+        if let Some(p) = new_proc {
+            if let ProcOwner::Type(owner) = self.image.procs[p.index()].owner {
+                let chain = self.type_chain(tid);
+                let image_at = chain.iter().position(|t| self.image.string(self.image.types[t.index()].path) == b"/image");
+                let owner_at = chain.iter().position(|t| *t == owner);
+                if let (Some(i), Some(o)) = (image_at, owner_at) {
+                    if o > i {
+                        new_proc = None;
+                    }
+                }
+            }
+        }
         let mut plan: Vec<(ProcId, bool)> = Vec::new();
         if let Some(p) = new_proc {
             plan.push((p, true));

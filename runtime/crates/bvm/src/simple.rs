@@ -270,6 +270,23 @@ impl Vm {
                 }
                 Value::Num((n > 0) as i32 as f32)
             }
+            // Not in the BYOND reference but the game calls it (`L.RemoveAll(null)`): removes every
+            // occurrence of each argument and returns how many items went. Unverified against DreamDaemon.
+            b"RemoveAll" => {
+                let mut n = 0;
+                for a in args {
+                    let targets: Vec<Value> = match a {
+                        Value::List(_) => Self::list_items(host, a).unwrap_or_default(),
+                        other => vec![other.clone()],
+                    };
+                    for t in targets {
+                        while host.lists().get_mut(l).unwrap().remove_value(&t) {
+                            n += 1;
+                        }
+                    }
+                }
+                Value::Num(n as f32)
+            }
             b"Cut" => {
                 let start = if args.is_empty() { 1 } else { int(&arg(0)) };
                 let end = int(&arg(1));
@@ -381,8 +398,13 @@ impl Vm {
         let flag_only = pushes == 0 && matches!(op, 0x13..=0x17 | 0x149 | 0x16c | 0x16d | 0x86..=0x8a | 0x11e..=0x122);
         let result: Value = if info.class == Class::Host {
             *self.counters.host_calls.entry(op).or_insert(0) += 1;
-            let procs = if op == 0xa7 { self.typesof_procs(host, &a, &insn.operands)? } else { None };
-            match procs {
+            let pre = match (op, a.first()) {
+                (0xa7, _) => self.typesof_procs(host, &a, &insn.operands)?,
+                // `ref(list)`: lists live in the VM's store, so the host cannot name them (same text as `\ref`).
+                (0x148, Some(Value::List(l))) => Some(Value::text(&format!("[0x{:x}]", l.0 + 0xf000000))),
+                _ => None,
+            };
+            match pre {
                 Some(v) => v,
                 None => host.builtin(op, &a, &insn.operands).map_err(Trap::Runtime)?,
             }
@@ -608,7 +630,7 @@ impl Vm {
             0xbc => {
                 let Value::Obj(o) = &a[0] else { return Ok(Some(b(false))) };
                 let (Value::Str(name), Some(ty)) = (&a[1], host.type_of(*o)) else { return Ok(Some(b(false))) };
-                b(self.find_str(name).and_then(|id| self.find_proc(ty, id)).is_some())
+                b(self.proc_name_id(name).and_then(|id| self.find_proc(ty, id)).is_some())
             }
             0xbe => Value::bytes(&text::html_encode(&self.text_arg(host, &a[0]))),
             0xbf => Value::bytes(&text::html_decode(&self.text_arg(host, &a[0]))),
