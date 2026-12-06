@@ -213,7 +213,7 @@ impl Contribution {
     pub(super) fn rebind(
         artifact: &Arc<ReusableProcedureArtifact>,
         origin: dm_tree::frontend::BodyOccurrence,
-        debug: crate::debug_sources::DebugOrigins,
+        debug: impl Into<crate::debug_sources::FrozenDebugOrigins>,
         abi: Option<Arc<crate::procedure_policy::PreparedAbi>>,
         helpers: Vec<crate::debug_sources::FrozenDebugOrigins>,
     ) -> Self {

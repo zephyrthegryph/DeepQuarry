@@ -73,6 +73,35 @@ pub(crate) fn diagnostic_origin(
     }
 }
 
+/// [`diagnostic_origin`] with the offset anchors answered through `mapper`, which remembers the last origin row: the anchors of
+/// one body are asked in ascending order, so most answers are found beside the one before.
+pub(crate) fn diagnostic_origin_mapped(
+    frontend: &ColdFrontend,
+    mapper: &dm_tree::frontend::SiteMapper<'_>,
+    anchor: dm_codegen_byond::DiagnosticAnchor,
+) -> Result<DebugOrigin, String> {
+    use dm_codegen_byond::DiagnosticAnchor as A;
+    let at = |offset: usize| -> Result<DebugOrigin, String> {
+        let (semantic_path, line) = mapper.debug_site(offset).ok_or_else(|| {
+            format!("missing captured source origin at expanded offset {offset}")
+        })?;
+        Ok(DebugOrigin {
+            semantic_path,
+            line: u32::try_from(line)
+                .map_err(|_| "source line exceeds BYOND debug operand range".to_string())?,
+        })
+    };
+    match anchor {
+        A::AtOffset(offset) => at(offset),
+        A::UnresolvedCursorAtOffset(offset) => {
+            let mut origin = at(offset)?;
+            origin.line = 0;
+            Ok(origin)
+        }
+        A::LexerCursorAfterOffset(_) => diagnostic_origin(frontend, anchor),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DebugOrigin {
     pub semantic_path: Arc<str>,

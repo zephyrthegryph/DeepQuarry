@@ -2,19 +2,19 @@
 //! Only generated helpers/initializers may be appended; ordinary methods
 //! cannot silently fall back to symbolic hash ordering.
 use dm_link::{Key, LinkInventory, Table};
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 pub(super) fn complete(inventory: &mut LinkInventory) -> Result<(), String> {
     let Some(mut order) = inventory.append_orders.remove(&Table::Procedure) else {
         return Ok(());
     };
-    let fixed: BTreeSet<_> = inventory.fixed.iter().map(|(key, _)| *key).collect();
-    let fresh: BTreeSet<_> = inventory
+    let fixed: HashSet<_> = inventory.fixed.iter().map(|(key, _)| *key).collect();
+    let fresh: HashSet<_> = inventory
         .entry_iter()
         .map(|entry| entry.key)
         .filter(|key| key.table() == Table::Procedure && !fixed.contains(key))
         .collect();
-    let mut seen = BTreeSet::new();
+    let mut seen = HashSet::new();
     for key in &order {
         if !matches!(key, Key::Proc { .. } | Key::Verb { .. })
             || !fresh.contains(key)

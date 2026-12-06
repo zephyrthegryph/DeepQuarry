@@ -973,6 +973,12 @@ fn detail_line(line: std::fmt::Arguments<'_>) {
         None => eprintln!("{line}"),
     }
 }
+/// One diagnostic line, to the same place as the detail timers (the request's client when the daemon serves it).
+pub fn detail_note(line: std::fmt::Arguments<'_>) {
+    if detail_enabled() {
+        detail_line(line);
+    }
+}
 /// Starts a [`DetailTimer`]; free when detail timings are disabled.
 pub fn detail_timer(label: &'static str) -> DetailTimer {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
