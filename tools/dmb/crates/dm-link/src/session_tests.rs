@@ -1,0 +1,510 @@
+use super::*;
+
+/// A test contributor: fixed rows, the same when its rows are equal (sources are rebuilt every request).
+struct Rows {
+    inventory: LinkInventory,
+}
+impl ContributorSource for Rows {
+    fn rows(&self, rows: &mut LinkInventory) {
+        rows.entries.extend(self.inventory.entries.iter().cloned());
+        rows.spellings.extend(self.inventory.spellings.iter().cloned());
+        rows.slots.extend(self.inventory.slots.iter().copied());
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        previous.as_any().downcast_ref::<Self>().is_some_and(|previous| {
+            let (a, b) = (&previous.inventory, &self.inventory);
+            a.entries.len() == b.entries.len()
+                && a.entries
+                    .iter()
+                    .zip(&b.entries)
+                    .all(|(a, b)| a.key == b.key && a.content == b.content)
+                && a.spellings == b.spellings
+                && a.slots == b.slots
+        })
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// xorshift: deterministic, no dependency.
+struct Random(u64);
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, bound: u64) -> u64 {
+        self.next() % bound.max(1)
+    }
+}
+
+fn spelled(inventory: &mut LinkInventory, text: &str) -> SymbolId {
+    let id = SymbolId::of(text);
+    inventory.spellings.push((id, Arc::from(text.as_bytes())));
+    id
+}
+fn string(inventory: &mut LinkInventory, text: &str) -> Key {
+    let id = spelled(inventory, text);
+    inventory.entries.push(Entry {
+        key: Key::String(id),
+        content: Arc::<[u8]>::from(text.as_bytes()).into(),
+    });
+    Key::String(id)
+}
+
+/// One unit: a method `/t{owner}/p{name}` with `body` content, some strings, maybe an argument-source helper.
+#[derive(Clone)]
+struct Unit {
+    owner: u32,
+    name: u32,
+    body: u32,
+    strings: Vec<u32>,
+    helper: bool,
+    static_var: bool,
+}
+impl Unit {
+    fn key(&self) -> Key {
+        Key::Proc {
+            owner: SymbolId::of(&format!("/t{}", self.owner)),
+            name: SymbolId::of(&format!("p{}", self.name)),
+            occurrence: 0,
+        }
+    }
+    fn source(&self) -> Arc<dyn ContributorSource> {
+        let mut inventory = LinkInventory::default();
+        let owner = spelled(&mut inventory, &format!("/t{}", self.owner));
+        let name = spelled(&mut inventory, &format!("p{}", self.name));
+        for text in &self.strings {
+            string(&mut inventory, &format!("s{text}"));
+        }
+        inventory.entries.push(Entry {
+            key: self.key(),
+            content: format!("body {}", self.body).into_bytes().into(),
+        });
+        if self.helper {
+            inventory.entries.push(Entry {
+                key: Key::ArgumentSource {
+                    owner,
+                    name,
+                    verb: false,
+                    occurrence: 0,
+                    argument: 0,
+                },
+                content: b"helper".to_vec().into(),
+            });
+        }
+        if self.static_var {
+            // A slot alias onto a base variable.
+            let slot = spelled(&mut inventory, &format!("slot{}", self.name % 3));
+            let var_owner = spelled(&mut inventory, "/t0");
+            let var_name = spelled(&mut inventory, &format!("v{}", self.name % 3));
+            inventory.slots.push(SlotAlias {
+                symbol: slot,
+                owner: var_owner,
+                name: var_name,
+            });
+        }
+        Arc::new(Rows { inventory })
+    }
+}
+
+/// The base: engine strings pinned under a prefix, types in a supplied order, variables.
+#[derive(Clone)]
+struct Base {
+    types: Vec<u32>,
+    variables: Vec<u32>,
+    engine_strings: u32,
+    fields: Vec<u32>,
+}
+impl Base {
+    fn source(&self) -> (Arc<dyn ContributorSource>, Vec<(Key, u32)>, Vec<Key>, Vec<Key>) {
+        let mut inventory = LinkInventory::default();
+        let mut fixed = Vec::new();
+        for n in 0..self.engine_strings {
+            fixed.push((string(&mut inventory, &format!("engine{n}")), n));
+        }
+        let mut type_order = Vec::new();
+        for n in &self.types {
+            let id = spelled(&mut inventory, &format!("/t{n}"));
+            inventory.entries.push(Entry {
+                key: Key::Type(id),
+                content: Arc::<[u8]>::from(&[][..]).into(),
+            });
+            type_order.push(Key::Type(id));
+        }
+        let owner = spelled(&mut inventory, "/t0");
+        for n in &self.variables {
+            let name = spelled(&mut inventory, &format!("v{n}"));
+            inventory.entries.push(Entry {
+                key: Key::Variable { owner, name },
+                content: Arc::<[u8]>::from(&[][..]).into(),
+            });
+        }
+        let mut leads = Vec::new();
+        for n in &self.fields {
+            leads.push(string(&mut inventory, &format!("s{n}")));
+        }
+        (Arc::new(Rows { inventory }), fixed, type_order, leads)
+    }
+}
+
+struct World {
+    base: Base,
+    units: Vec<Unit>,
+}
+impl World {
+    fn input(&self) -> SessionInput {
+        let (base, fixed, type_order, leads) = self.base.source();
+        let mut contributors = vec![Contributor {
+            id: ContributorId::Base(0),
+            source: base,
+        }];
+        let mut roster = Vec::new();
+        for unit in &self.units {
+            contributors.push(Contributor {
+                id: ContributorId::Keyed(unit.key()),
+                source: unit.source(),
+            });
+            roster.push(unit.key());
+        }
+        SessionInput {
+            contributors,
+            fixed,
+            orders: BTreeMap::from([(Table::Type, type_order)]),
+            lead_orders: BTreeMap::from([(Table::Procedure, roster), (Table::String, leads)]),
+            reserved_prefixes: BTreeMap::from([(Table::String, self.base.engine_strings)]),
+            strip_debug_ops: false,
+        }
+    }
+}
+
+/// The full build of `input` (append orders completed the way the compiler completes them).
+fn full(input: &SessionInput, previous: Option<&BindingTables>) -> Result<LinkTables, LinkError> {
+    let mut inventory = input.full_inventory();
+    let fixed: FxHashSet<Key> = input.fixed.iter().map(|(key, _)| *key).collect();
+    let mut procedures = input.lead_orders[&Table::Procedure].clone();
+    let mut seen: FxHashSet<Key> = procedures.iter().copied().collect();
+    let mut strings: Vec<Key> = input.lead_orders[&Table::String]
+        .iter()
+        .copied()
+        .filter(|key| !fixed.contains(key))
+        .collect();
+    let mut seen_strings: FxHashSet<Key> = strings.iter().copied().collect();
+    for entry in inventory.entry_iter() {
+        match entry.key {
+            Key::ArgumentSource { .. } | Key::Initializer(_) if seen.insert(entry.key) => {
+                procedures.push(entry.key)
+            }
+            Key::String(_) if !fixed.contains(&entry.key) && seen_strings.insert(entry.key) => {
+                strings.push(entry.key)
+            }
+            _ => {}
+        }
+    }
+    inventory.append_orders.insert(Table::Procedure, procedures);
+    inventory.append_orders.insert(Table::String, strings);
+    LinkTables::build_with_bindings(inventory, previous)
+}
+
+fn mutate(world: &mut World, random: &mut Random, next_name: &mut u32) {
+    match random.below(10) {
+        0 | 1 => {
+            // body edit
+            if !world.units.is_empty() {
+                let at = random.below(world.units.len() as u64) as usize;
+                world.units[at].body += 1;
+            }
+        }
+        2 => {
+            // string set edit (drops one string, adds another)
+            if !world.units.is_empty() {
+                let at = random.below(world.units.len() as u64) as usize;
+                let unit = &mut world.units[at];
+                if !unit.strings.is_empty() && random.below(2) == 0 {
+                    unit.strings.remove(random.below(unit.strings.len() as u64) as usize);
+                }
+                unit.strings.push(random.below(40) as u32);
+            }
+        }
+        3 => {
+            // new proc in the middle of the roster
+            let at = random.below(world.units.len() as u64 + 1) as usize;
+            *next_name += 1;
+            world.units.insert(
+                at,
+                Unit {
+                    owner: random.below(4) as u32,
+                    name: *next_name,
+                    body: 0,
+                    strings: vec![random.below(40) as u32],
+                    helper: random.below(3) == 0,
+                    static_var: random.below(4) == 0,
+                },
+            );
+        }
+        4 => {
+            // proc removal
+            if world.units.len() > 1 {
+                world.units.remove(random.below(world.units.len() as u64) as usize);
+            }
+        }
+        5 => {
+            // type added in the middle of the class order, or removed
+            let types = &mut world.base.types;
+            if random.below(2) == 0 || types.len() < 3 {
+                let at = random.below(types.len() as u64 + 1) as usize;
+                let fresh = 100 + random.below(1000) as u32;
+                if !types.contains(&fresh) {
+                    types.insert(at, fresh);
+                }
+            } else {
+                let at = 1 + random.below(types.len() as u64 - 1) as usize;
+                if types[at] >= 4 {
+                    types.remove(at);
+                }
+            }
+        }
+        6 => {
+            // variable added or removed (v0..v2 stay: slots target them)
+            let variables = &mut world.base.variables;
+            if random.below(2) == 0 {
+                let fresh = 3 + random.below(30) as u32;
+                if !variables.contains(&fresh) {
+                    variables.push(fresh);
+                }
+            } else if variables.len() > 3 {
+                let at = 3 + random.below(variables.len() as u64 - 3) as usize;
+                variables.remove(at);
+            }
+        }
+        7 => {
+            // field-name registration added or removed
+            let fields = &mut world.base.fields;
+            if random.below(2) == 0 {
+                fields.push(random.below(40) as u32);
+                fields.dedup();
+            } else if !fields.is_empty() {
+                fields.remove(random.below(fields.len() as u64) as usize);
+            }
+        }
+        8 => {
+            // helper toggled
+            if !world.units.is_empty() {
+                let at = random.below(world.units.len() as u64) as usize;
+                world.units[at].helper ^= true;
+            }
+        }
+        _ => {
+            // procedures reordered (the roster is the declaration order)
+            if world.units.len() > 2 {
+                let a = random.below(world.units.len() as u64) as usize;
+                let b = random.below(world.units.len() as u64) as usize;
+                world.units.swap(a, b);
+            }
+        }
+    }
+}
+
+fn session_step(session: &mut LinkSession, input: &SessionInput) -> (LinkTables, bool) {
+    if session.contributor_count() == 0 {
+        let (rebuilt, tables, _) = session.rebuild(input).unwrap();
+        *session = rebuilt;
+        return (tables, true);
+    }
+    let before = session.clone();
+    match session.apply(input) {
+        Ok((tables, _)) => (tables, false),
+        Err(Decline::NeedsRebuild(_)) => {
+            let (rebuilt, tables, _) = before.rebuild(input).unwrap();
+            *session = rebuilt;
+            (tables, true)
+        }
+        Err(Decline::Error(error)) => panic!("valid inputs refused: {error:?}"),
+    }
+}
+
+#[test]
+fn random_contributor_sequences_number_exactly_like_the_full_build_with_previous_bindings() {
+    for seed in 1..=12u64 {
+        let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
+        let mut next_name = 0;
+        let mut world = World {
+            base: Base {
+                types: (0..8).collect(),
+                variables: (0..6).collect(),
+                engine_strings: 5,
+                fields: vec![1, 2, 3],
+            },
+            units: Vec::new(),
+        };
+        for _ in 0..12 {
+            mutate(&mut world, &mut Random(random.next() | 1), &mut next_name);
+            next_name += 1;
+            world.units.push(Unit {
+                owner: (next_name % 4),
+                name: next_name,
+                body: 0,
+                strings: vec![next_name % 40, (next_name * 7) % 40],
+                helper: next_name % 3 == 0,
+                static_var: next_name % 5 == 0,
+            });
+        }
+        let mut session = LinkSession::seeded(None);
+        let mut previous: Option<BindingTables> = None;
+        let mut deltas = 0;
+        for step in 0..60 {
+            let input = world.input();
+            let reference = full(&input, previous.as_ref()).unwrap();
+            let (tables, rebuilt) = session_step(&mut session, &input);
+            deltas += usize::from(!rebuilt);
+            let mismatches = compare(&tables, &reference, 20);
+            assert!(mismatches.is_empty(), "seed {seed} step {step}: {mismatches:#?}");
+            for (key, index) in tables.iter_assignments() {
+                assert!(!is_reserved_table_index(key.table(), index), "{key:?} at reserved {index}");
+            }
+            // Rollback: a request that changes everything and is undone leaves the session as it was.
+            if step % 7 == 3 {
+                let snapshot = session.clone();
+                let mut other = World {
+                    base: world.base.clone(),
+                    units: world.units.clone(),
+                };
+                for _ in 0..3 {
+                    mutate(&mut other, &mut random, &mut next_name);
+                }
+                let _ = session_step(&mut session, &other.input());
+                session = snapshot;
+                let again = full(&input, previous.as_ref()).unwrap();
+                assert!(compare(&tables, &again, 1).is_empty());
+            }
+            previous = Some(tables.binding_tables());
+            mutate(&mut world, &mut random, &mut next_name);
+        }
+        assert!(deltas > 30, "seed {seed}: only {deltas} steps took the delta path");
+    }
+}
+
+#[test]
+fn rollback_restores_the_state_exactly() {
+    let world = World {
+        base: Base {
+            types: (0..4).collect(),
+            variables: (0..4).collect(),
+            engine_strings: 3,
+            fields: vec![1],
+        },
+        units: (1..6)
+            .map(|name| Unit {
+                owner: name % 2,
+                name,
+                body: 0,
+                strings: vec![name, name + 1],
+                helper: name == 2,
+                static_var: name == 3,
+            })
+            .collect(),
+    };
+    let mut session = LinkSession::seeded(None);
+    let input = world.input();
+    let (first, _) = session_step(&mut session, &input);
+    let snapshot = session.clone();
+    let mut changed = World {
+        base: world.base.clone(),
+        units: world.units.clone(),
+    };
+    changed.units.remove(1);
+    changed.units[0].strings = vec![30];
+    changed.base.types.insert(1, 77);
+    let (second, rebuilt) = session_step(&mut session, &changed.input());
+    assert!(!rebuilt);
+    assert!(!compare(&second, &first, 1).is_empty());
+    session = snapshot;
+    // The same request again: no change at all, the same bindings.
+    let (again, _) = session_step(&mut session, &world.input());
+    assert!(compare(&again, &first, 10).is_empty());
+    let delta = again.delta().unwrap();
+    assert!(delta.same_bindings(), "{delta:?}");
+    assert!(again.binding_tables().same_owner(&first.binding_tables()));
+}
+
+#[test]
+fn a_body_edit_is_a_content_change_with_the_same_bindings() {
+    let mut world = World {
+        base: Base {
+            types: (0..3).collect(),
+            variables: (0..3).collect(),
+            engine_strings: 2,
+            fields: vec![],
+        },
+        units: (1..4)
+            .map(|name| Unit {
+                owner: 0,
+                name,
+                body: 0,
+                strings: vec![name],
+                helper: false,
+                static_var: false,
+            })
+            .collect(),
+    };
+    let mut session = LinkSession::seeded(None);
+    let (first, _) = session_step(&mut session, &world.input());
+    world.units[1].body = 9;
+    let (second, rebuilt) = session_step(&mut session, &world.input());
+    assert!(!rebuilt);
+    let delta = second.delta().unwrap();
+    assert!(delta.same_bindings());
+    assert_eq!(delta.content_changed, vec![world.units[1].key()]);
+    assert_eq!(delta.dirty, vec![ContributorId::Keyed(world.units[1].key())]);
+    assert!(second.binding_tables().same_owner(&first.binding_tables()));
+    // A string dropped by its only user leaves; the highest string moves into its index.
+    world.units[0].strings.clear();
+    let (third, _) = session_step(&mut session, &world.input());
+    let delta = third.delta().unwrap();
+    assert_eq!(delta.removed.len(), 1);
+    assert!(delta.moved.len() <= 1);
+    let reference = full(&world.input(), Some(&second.binding_tables())).unwrap();
+    assert!(compare(&third, &reference, 10).is_empty());
+}
+
+#[test]
+fn invalid_inputs_are_refused_for_the_full_build_to_report() {
+    let world = World {
+        base: Base {
+            types: (0..2).collect(),
+            variables: (0..3).collect(),
+            engine_strings: 1,
+            fields: vec![],
+        },
+        units: vec![Unit {
+            owner: 0,
+            name: 1,
+            body: 0,
+            strings: vec![1],
+            helper: false,
+            static_var: false,
+        }],
+    };
+    let mut session = LinkSession::seeded(None);
+    session_step(&mut session, &world.input());
+    let mut input = world.input();
+    // A second contributor gives the same string other bytes.
+    let mut colliding = LinkInventory::default();
+    let id = spelled(&mut colliding, "s1");
+    colliding.entries.push(Entry {
+        key: Key::String(id),
+        content: b"other".to_vec().into(),
+    });
+    input.contributors.push(Contributor {
+        id: ContributorId::Base(1),
+        source: Arc::new(Rows { inventory: colliding }),
+    });
+    assert!(matches!(
+        session.clone().apply(&input),
+        Err(Decline::Error(LinkError::ContentCollision(_)))
+    ));
+    assert!(matches!(full(&input, None), Err(LinkError::ContentCollision(_))));
+}

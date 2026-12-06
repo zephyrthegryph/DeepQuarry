@@ -8,42 +8,51 @@ use std::collections::HashSet;
 
 pub(super) fn complete(inventory: &mut LinkInventory, units: &[FrozenUnit]) -> Result<(), String> {
     complete_with(inventory, |key, declaration, source| {
-        let unit = units
-            .iter()
-            .find(|unit| unit_key(unit.lowered.identity) == key)
-            .ok_or("first root string registration has no current frozen callable")?;
-        let origin = &unit.lowered.origin;
-        if origin.declaration.0 != declaration
-            || origin.expanded_span.start != source.expanded_start
-            || origin.expanded_span.end != source.expanded_end
-        {
-            return Err("first root string registration differs from current frozen source".into());
-        }
-        let mut strings = Vec::new();
-        // The chronological source roster is authoritative for formal/local
-        // names and literal leaves, including folded/unreachable ones. Frozen
-        // frame names only supplement names absent from that roster;
-        // code reachability can never remove a captured registration.
-        for name in unit
-            .lowered
-            .frame
-            .argument_names
-            .iter()
-            .chain(&unit.lowered.frame.local_names)
-        {
-            strings.push(SymbolId::of(name));
-        }
-        // A field reference is resolved against declaration-allocated strings,
-        // not registered as an early lexical string. In the pinned member
-        // control, holder.z_first leaves a_second/type_value/z_first in their
-        // declaration order. Literal leaves already occur in the source roster.
-        // Packed string values also cover generated constants: BYOND registers
-        // "z_" + "first" as z_first before subsequent field declarations.
-        // Direct string operands (fields, dynamic names, debug paths) are not
-        // evidence of lexical value registration.
-        strings.extend(value_string_registrations(unit.frozen.code()));
-        Ok(strings)
+        first_root_strings(units, key, declaration, source)
     })
+}
+
+fn first_root_strings(
+    units: &[FrozenUnit],
+    key: Key,
+    declaration: u32,
+    source: StringRegistrationSource,
+) -> Result<Vec<SymbolId>, String> {
+    let unit = units
+        .iter()
+        .find(|unit| unit_key(unit.lowered.identity) == key)
+        .ok_or("first root string registration has no current frozen callable")?;
+    let origin = &unit.lowered.origin;
+    if origin.declaration.0 != declaration
+        || origin.expanded_span.start != source.expanded_start
+        || origin.expanded_span.end != source.expanded_end
+    {
+        return Err("first root string registration differs from current frozen source".into());
+    }
+    let mut strings = Vec::new();
+    // The chronological source roster is authoritative for formal/local
+    // names and literal leaves, including folded/unreachable ones. Frozen
+    // frame names only supplement names absent from that roster;
+    // code reachability can never remove a captured registration.
+    for name in unit
+        .lowered
+        .frame
+        .argument_names
+        .iter()
+        .chain(&unit.lowered.frame.local_names)
+    {
+        strings.push(SymbolId::of(name));
+    }
+    // A field reference is resolved against declaration-allocated strings,
+    // not registered as an early lexical string. In the pinned member
+    // control, holder.z_first leaves a_second/type_value/z_first in their
+    // declaration order. Literal leaves already occur in the source roster.
+    // Packed string values also cover generated constants: BYOND registers
+    // "z_" + "first" as z_first before subsequent field declarations.
+    // Direct string operands (fields, dynamic names, debug paths) are not
+    // evidence of lexical value registration.
+    strings.extend(value_string_registrations(unit.frozen.code()));
+    Ok(strings)
 }
 
 pub(in crate::symbolic) fn value_string_registrations(code: &dm_ir::SymbolicCode) -> impl Iterator<Item = SymbolId> + '_ {
@@ -57,7 +66,7 @@ pub(in crate::symbolic) fn value_string_registrations(code: &dm_ir::SymbolicCode
 
 fn complete_with(
     inventory: &mut LinkInventory,
-    mut callable_strings: impl FnMut(
+    callable_strings: impl FnMut(
         Key,
         u32,
         StringRegistrationSource,
@@ -73,14 +82,6 @@ fn complete_with(
             "source string registrations conflict with a supplied String table order".into(),
         );
     }
-    let names: HashSet<_> = registration
-        .events
-        .iter()
-        .filter_map(|event| match event {
-            Event::FieldName { name, .. } => Some(*name),
-            _ => None,
-        })
-        .collect();
     let fixed: HashSet<_> = inventory.fixed.iter().map(|(key, _)| *key).collect();
     let present: HashSet<_> = inventory
         .entry_iter()
@@ -89,11 +90,47 @@ fn complete_with(
             _ => None,
         })
         .collect();
+    let mut order = lead(registration, &fixed, Some(&|key: &Key| present.contains(key)), callable_strings)?;
+    let mut seen: HashSet<Key> = order.iter().copied().collect();
+    // Complete coverage follows the existing ordered symbolic replay. Duplicate
+    // payload rows and fixed engine strings remain validated by LinkTables.
+    for entry in inventory.entry_iter() {
+        let key = entry.key;
+        if matches!(key, Key::String(_)) && !fixed.contains(&key) && seen.insert(key) {
+            order.push(key);
+        }
+    }
+    inventory.append_orders.insert(Table::String, order);
+    inventory.string_registration = None;
+    Ok(())
+}
+
+/// The keys the source registrations put first in the String order (fixed keys skipped, each once), with every
+/// check on the events. `present` (when given) also requires each key to be in the current inventory; the link
+/// session checks that itself after applying its delta.
+pub(in crate::symbolic) fn lead(
+    registration: &dm_link::StringRegistration,
+    fixed: &HashSet<Key>,
+    present: Option<&dyn Fn(&Key) -> bool>,
+    mut callable_strings: impl FnMut(
+        Key,
+        u32,
+        StringRegistrationSource,
+    ) -> Result<Vec<SymbolId>, String>,
+) -> Result<Vec<Key>, String> {
+    let names: HashSet<_> = registration
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::FieldName { name, .. } => Some(*name),
+            _ => None,
+        })
+        .collect();
     let mut seen = HashSet::new();
     let mut order = Vec::new();
     let mut add = |id: SymbolId| -> Result<(), String> {
         let key = Key::String(id);
-        if !present.contains(&key) {
+        if present.is_some_and(|present| !present(&key)) {
             return Err("source string registration has no current String inventory entry".into());
         }
         if !fixed.contains(&key) && seen.insert(key) {
@@ -159,18 +196,18 @@ fn complete_with(
             }
         }
     }
-    drop(add);
-    // Complete coverage follows the existing ordered symbolic replay. Duplicate
-    // payload rows and fixed engine strings remain validated by LinkTables.
-    for entry in inventory.entry_iter() {
-        let key = entry.key;
-        if matches!(key, Key::String(_)) && !fixed.contains(&key) && seen.insert(key) {
-            order.push(key);
-        }
-    }
-    inventory.append_orders.insert(Table::String, order);
-    inventory.string_registration = None;
-    Ok(())
+    Ok(order)
+}
+
+/// `complete`'s lead for the link session: the registration keys in order, checked against the current units.
+pub(in crate::symbolic) fn session_lead(
+    registration: &dm_link::StringRegistration,
+    fixed: &HashSet<Key>,
+    units: &[FrozenUnit],
+) -> Result<Vec<Key>, String> {
+    lead(registration, fixed, None, |key, declaration, source| {
+        first_root_strings(units, key, declaration, source)
+    })
 }
 
 #[cfg(test)]

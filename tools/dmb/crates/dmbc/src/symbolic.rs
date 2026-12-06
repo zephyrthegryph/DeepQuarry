@@ -447,7 +447,8 @@ pub(crate) use test_batch::{link_test_batch, link_test_artifacts, link_test_arti
 pub(crate) use test_batch::link_test_artifacts_with_workers as freeze_artifact_tables_with_workers;
 struct FrozenInventory {
     inventory: LinkInventory,
-    string_inventory: StringInventory,
+    sources: Vec<dm_link::session::Contributor>,
+    spellings: link_sources::Spellings,
     units: Vec<FrozenUnit>,
     helpers: Vec<FrozenHelper>,
     source_bindings: std::collections::BTreeSet<SymRef>,
@@ -462,8 +463,9 @@ fn finish_frozen_inventory(
     bindings: Option<&dm_link::RetainedBindings>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let FrozenInventory {
-        mut inventory,
-        mut string_inventory,
+        inventory,
+        mut sources,
+        mut spellings,
         mut units,
         mut helpers,
         source_bindings,
@@ -481,16 +483,15 @@ fn finish_frozen_inventory(
                 "duplicate initialization scope".into(),
             ));
         }
-        if let dm_link::InitializerIdentity::Class(owner) = identity {
-            string_inventory.append_spelling(
-                &mut inventory,
-                owner,
+        let owner = match identity {
+            dm_link::InitializerIdentity::Class(owner) => {
                 symbols
                     .text(owner)
-                    .ok_or(IntegrationError::MissingSpelling(owner))?
-                    .as_bytes(),
-            );
-        }
+                    .ok_or(IntegrationError::MissingSpelling(owner))?;
+                Some(spellings.of(symbols, owner))
+            }
+            _ => None,
+        };
         // This context labels diagnostics only; no callable identity is issued.
         let context = UnitIdentity {
             owner: match identity {
@@ -508,9 +509,7 @@ fn finish_frozen_inventory(
             external,
             freeze_detail,
         )?;
-        contribution.replay(&mut inventory, &mut string_inventory);
         let frozen = Arc::clone(&contribution.frozen);
-        append_debug_inventory(&unit.debug_origins, &mut inventory, &mut string_inventory);
         let mut content = b"dm-initializer-code-v1\0".to_vec();
         match &unit.coverage {
             crate::initialization_artifact::InitializationCoverage::DeclarationWrites(_)
@@ -543,9 +542,16 @@ fn finish_frozen_inventory(
             suffix.extend_from_slice(&(name.len() as u64).to_le_bytes());
             suffix.extend_from_slice(name.as_bytes());
         }
-        inventory.entries.push(Entry {
-            key,
-            content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
+        let debug_origins: crate::debug_sources::FrozenDebugOrigins = unit.debug_origins.into();
+        sources.push(dm_link::session::Contributor {
+            id: dm_link::session::ContributorId::Keyed(key),
+            source: Arc::new(link_sources::InitializerLinkSource {
+                owner,
+                contribution: Arc::clone(&contribution),
+                debug: debug_origins.clone(),
+                key,
+                content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
+            }),
         });
         initializers.push(FrozenInitializer {
             identity,
@@ -554,33 +560,14 @@ fn finish_frozen_inventory(
             current_image: None,
             image_owner: Arc::clone(&contribution.image_owner),
             features: BytecodeFeatures::from_procedure(&unit.code.procedure),
-            debug_origins: unit.debug_origins.into(),
+            debug_origins,
             local_names: unit.code.procedure.local_names.clone(),
         });
     }
-
     drop(initializer_timer);
-    let order_timer = dm_profile::detail_timer("link.orders");
-    let drop_timer = dm_profile::detail_timer("link.orders.release_inputs");
     drop(source_bindings);
-    drop(string_inventory);
-    drop(drop_timer);
-    let procedure_timer = dm_profile::detail_timer("link.orders.procedures");
-    procedure_order::complete(&mut inventory).map_err(IntegrationError::InvalidInitializer)?;
-    drop(procedure_timer);
-    let string_timer = dm_profile::detail_timer("link.orders.strings");
-    string_order::complete(&mut inventory, &units).map_err(IntegrationError::InvalidInitializer)?;
-    drop(string_timer);
-    drop(order_timer);
-    let tables = {
-        let _detail = dm_profile::detail_timer("link.table_assignment");
-        let _profile = dm_profile::stage("linking.table_assignment");
-        match bindings {
-            Some(bindings) => bindings.build(inventory),
-            None => LinkTables::build(inventory),
-        }
-        .map_err(IntegrationError::Link)?
-    };
+    drop(spellings);
+    let tables = link_sources::link_tables(inventory, sources, &units, bindings)?;
     // Validate once and retain images certified for these exact current inputs.
     let image_profile = dm_profile::stage("linking.current_images");
     let _image_detail = dm_profile::detail_timer("link.current_images");
@@ -783,6 +770,7 @@ pub(crate) mod debug_strip;
 mod image_pool;
 mod current_images;
 mod freezing;
+mod link_sources;
 mod initializer_contribution;
 pub(crate) mod latest_image;
 mod wire_image;
