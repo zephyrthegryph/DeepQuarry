@@ -385,7 +385,7 @@ pub static ROWS: &[OpInfo] = &[
     row(0x137, "JoinText", "-", Count::N(4), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "JoinText: stack [list, glue, start, end]."),
     row(0x138, "JsonEncode", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "JsonEncode."),
     row(0x139, "JsonDecode", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "JsonDecode."),
-    row(0x13a, "RegexNew", "u", Count::Op(0), Count::N(1), Flow::Fall, Status::Inferred, Class::Host, "RegexNew: regex(pattern, flags) pops n."),
+    row(0x13a, "RegexNew", "u", Count::Op(0), Count::N(1), Flow::Fall, Status::Inferred, Class::Core, "RegexNew: regex(pattern, flags) pops n."),
     row(0x13b, "FilterNewArgList", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Inferred, Class::Host, "FilterNewArgList: filter(arglist)."),
     row(0x13c, "PushTop", "-", Count::N(0), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "PushTop: duplicates the top of stack."),
     row(0x13d, "SetCacheJmpIfNull", "u", Count::N(1), Count::Special, Flow::Fall, Status::Verified, Class::Core, "SetCacheJmpIfNull: pops v into the Cache register; if v is null jump to operand0 leaving null on the stack (safe-access `?.`)."),

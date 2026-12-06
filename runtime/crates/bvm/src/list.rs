@@ -8,11 +8,13 @@ pub struct DmList {
     pub items: Vec<Value>,
     /// Associated value per item (same length as `items`) once any key has one.
     pub assoc: Option<Vec<Value>>,
+    /// Set for `obj.vars`: reads and writes of text keys go to this object's variables.
+    pub bound: Option<crate::ids::ObjId>,
 }
 
 impl DmList {
     pub fn from_items(items: Vec<Value>) -> Self {
-        Self { items, assoc: None }
+        Self { items, assoc: None, bound: None }
     }
 
     pub fn len(&self) -> usize {

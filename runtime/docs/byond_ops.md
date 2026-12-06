@@ -303,7 +303,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x137 | JoinText | `-` | 4 | 1 | fall | verified | core | JoinText: stack [list, glue, start, end]. |
 | 0x138 | JsonEncode | `-` | 1 | 1 | fall | verified | core | JsonEncode. |
 | 0x139 | JsonDecode | `-` | 1 | 1 | fall | verified | core | JsonDecode. |
-| 0x13a | RegexNew | `u` | op0 | 1 | fall | inferred | host | RegexNew: regex(pattern, flags) pops n. |
+| 0x13a | RegexNew | `u` | op0 | 1 | fall | inferred | core | RegexNew: regex(pattern, flags) pops n. |
 | 0x13b | FilterNewArgList | `-` | 1 | 1 | fall | inferred | host | FilterNewArgList: filter(arglist). |
 | 0x13c | PushTop | `-` | 0 | 1 | fall | verified | core | PushTop: duplicates the top of stack. |
 | 0x13d | SetCacheJmpIfNull | `u` | 1 | see note | fall | verified | core | SetCacheJmpIfNull: pops v into the Cache register; if v is null jump to operand0 leaving null on the stack (safe-access `?.`). |

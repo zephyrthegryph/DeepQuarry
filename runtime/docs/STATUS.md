@@ -136,3 +136,24 @@ Not done / next:
 
 Reproduce: `cd runtime && cargo test -p rustydream-natives-rustg -p rustydream-natives-verdigris`, `cargo test -p rustydream-ecs --lib`,
 `cargo run -p rustydream-natives-verdigris --example full_boot -- tests/fixtures/boot_empty_world.json`.
+
+## 2026-12-06 Regex, RNG and conformance round 2 (feat/runtime-conformance-2)
+
+Reproduce: `cd runtime && cargo test -p rustydream-bvm` (26 unit tests, the corpus test: 796 snippets, 3 known differences), golden: `bash runtime/tools/conformance_golden.sh`.
+
+Regex (the boot blocker of the game's global initializers) is host-independent and lives in the `bvm` crate:
+`runtime/crates/bvm/src/regex.rs` (BYOND's pattern dialect over `fancy-regex`: translation, flags `g`/`i`/`m`, `Find` windows, replacement templates) and
+`runtime/crates/bvm/src/regexvm.rs` (the `/regex` object state, keyed by the object id the host allocates with `Host::new_object` of the image's `/regex` type;
+`RegexNew` 0x13a is now a core opcode; `Find`, `Replace` (text or proc callback through `Vm::call_sync`), the vars `name flags text index next match group`,
+`findtext`/`findtextEx`/`replacetext`/`replacetextEx` with a regex needle, `new /regex(...)`). A host needs nothing beyond `new_object` for `/regex`.
+The dialect was measured on DreamDaemon 516.1687 with 130 `rx_*` snippets (`conformance/snippets/regex2.dm`): flags other than g/i/m are ignored, `(?i)`, `(?>`, named groups,
+possessive quantifiers and POSIX classes are errors or literal as BYOND has them, positions are 1-based bytes, `.` and case folding are UTF-8 aware, `\d\w\s` ASCII.
+Error texts match for the malformed patterns probed (`unmatched ()`, `unterminated ()`, `unmatched []`, `invalid [] range`, `invalid repeat {n,m}`, `illegal backreference`, `trailing \`).
+Not matched: engine-internal messages for patterns not probed, `findlasttext` with a regex.
+
+Also in this round (all shared code in bvm, hosts only add thin hooks): BYOND's RNG (MT19937, `rand_seed` = `init_genrand`, single-precision `rand()`, `pick()` thresholds, `PickProb` errors;
+`runtime/crates/bvm/src/rng.rs`); `\th` (number plus suffix), `\icon`, `\ref` list tag; `obj.vars` (a list bound to the object: read, write, `in`, iteration; unknown names raise
+`undefined variable /type/var/x`); a named argument that is no parameter raises `bad arg name 'x'`; `call("lib", "fn")(...)` raises BYOND's library message. `Host::new_prim` lets a host
+provide `new /savefile` and `new /file`. Conformance went from 38 differences to 3 (`text_macro_ref`, `types_new_args_order`, `types_new_named_args`: see `conformance/known_differences.md`).
+Parked in `runtime/conformance/parked/` (not in the corpus; they ran once on DreamDaemon and their results informed the code above, they need a golden run and bvm hooks for savefile/image): snippets for savefile Index/Read, PickProb, image(), RNG variants, `vars`, `\ref`/`\icon`.
+`byond_ops.md` rows were not flipped to `verified` in this round.
