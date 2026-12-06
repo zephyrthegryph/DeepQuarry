@@ -1315,6 +1315,7 @@ fn run_build_attempt(
                 let summary = db.answer_diff().summary();
                 let (resolved, carried, _) = db.answer_counts();
                 dmbc::daemon_eprintln!("native answer diff: {summary}, resolved={resolved} carried={carried} ({:.4}s)", started.elapsed().as_secs_f64());
+                dmbc::daemon_eprintln!("native answer kinds (resolved/carried): {}", db.answer_kind_summary());
             }
             dmbc::daemon_eprintln!("native accumulated: {}", dm_profile::take_accumulated());
             for outcome in dm_tree::change_set::take_outcomes() {
