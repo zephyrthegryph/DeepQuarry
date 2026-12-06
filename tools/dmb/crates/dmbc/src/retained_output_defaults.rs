@@ -11,7 +11,7 @@ pub(super) fn default_edit_records(
     edits: &dm_tree::DefaultEdits,
     old: &SourceShape,
     new: &SourceShape,
-) -> Result<Vec<(u32, u8, u32)>, String> {
+) -> Result<Vec<(u32, u8, VariableValue)>, String> {
     let text = frontend.expanded.text.as_str().as_bytes();
     let symbols = frontend.snapshot.tree.symbols();
     let mut names: Vec<Vec<u8>> = Vec::with_capacity(edits.edits.len());
@@ -29,11 +29,32 @@ pub(super) fn default_edit_records(
             .rows
             .variable_record(record)
             .map_err(|error| format!("variable record: {error}"))?;
-        if kind != 42 || value != edit.old_bits {
-            return Err("retained record does not hold the old numeric default".into());
+        let held = match edit.old {
+            dm_tree::DefaultLiteral::Null => kind == 0 && value == 0,
+            dm_tree::DefaultLiteral::Number(bits) => kind == 42 && value == bits,
+            // The string id is checked by the model path, which holds the string table.
+            dm_tree::DefaultLiteral::Text(_) => kind == 6,
+        };
+        if !held {
+            return Err("retained record does not hold the old default".into());
         }
         names.push(name.as_bytes().to_vec());
-        values.push((record, 42u8, edit.value_bits));
+        let (kind, value) = match edit.new {
+            dm_tree::DefaultLiteral::Null => (0u8, VariableValue::Retyped(0)),
+            dm_tree::DefaultLiteral::Number(bits) if matches!(edit.old, dm_tree::DefaultLiteral::Number(_)) => {
+                (42u8, VariableValue::Raw(bits))
+            }
+            dm_tree::DefaultLiteral::Number(bits) => (42u8, VariableValue::Retyped(bits)),
+            dm_tree::DefaultLiteral::Text(literal) => {
+                let spelled = symbols.text(literal).ok_or("edited var default has no spelling")?;
+                let inner = spelled
+                    .strip_prefix('"')
+                    .and_then(|rest| rest.strip_suffix('"'))
+                    .ok_or("edited var default is not a string literal")?;
+                (6u8, VariableValue::Text(inner.as_bytes().to_vec()))
+            }
+        };
+        values.push((record, kind, value));
     }
     let (Layout::Full(old_layout), Layout::Full(new_layout)) = (&old.layout, &new.layout) else {
         return Err("the retained output kept no program text to compare defaults against".into());
@@ -70,25 +91,35 @@ pub(super) fn default_edit_records(
     Ok(values)
 }
 
-/// `var/name = <number>` rows that differ only in the number, naming an edited var.
+/// `var/name [= <default>]` rows that differ only in the default (a number, a string literal or none), naming an edited var.
 fn is_default_row_edit(before: &[u8], after: &[u8], names: &[Vec<u8>]) -> bool {
-    let split = |row: &[u8]| -> Option<(Vec<u8>, Vec<u8>)> {
-        let at = row.iter().position(|&byte| byte == b'=')?;
-        Some((row[..at].trim_ascii().to_vec(), row[at + 1..].trim_ascii().to_vec()))
+    // The head is everything before the first `=`; a head holds no quote, bracket or `=`, so the first `=` ends it.
+    let split = |row: &[u8]| -> (Vec<u8>, Option<Vec<u8>>) {
+        match row.iter().position(|&byte| byte == b'=') {
+            Some(at) => (row[..at].trim_ascii().to_vec(), Some(row[at + 1..].trim_ascii().to_vec())),
+            None => (row.trim_ascii().to_vec(), None),
+        }
     };
-    let (Some((head, old_value)), Some((new_head, new_value))) = (split(before), split(after)) else {
-        return false;
+    let (head, old_value) = split(before);
+    let (new_head, new_value) = split(after);
+    let plain = |value: &Option<Vec<u8>>| match value {
+        None => true,
+        Some(value) => {
+            let numeric = !value.is_empty()
+                && value
+                    .iter()
+                    .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'x' | b'X' | b'.' | b'+' | b'-'));
+            let text = value.len() >= 2
+                && value[0] == b'"'
+                && value[value.len() - 1] == b'"'
+                && !value[1..value.len() - 1].iter().any(|byte| matches!(byte, b'"' | b'\\' | b'['));
+            numeric || text
+        }
     };
-    let numeric = |value: &[u8]| {
-        !value.is_empty()
-            && value
-                .iter()
-                .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'x' | b'X' | b'.' | b'+' | b'-'))
-    };
-    if head != new_head || !numeric(&old_value) || !numeric(&new_value) {
+    if head != new_head || !plain(&old_value) || !plain(&new_value) {
         return false;
     }
-    if head.iter().any(|byte| matches!(byte, b'(' | b')' | b',' | b'=' | b'"')) {
+    if head.iter().any(|byte| matches!(byte, b'(' | b')' | b',' | b'=' | b'"' | b'[' | b'{')) {
         return false;
     }
     names.iter().any(|name| {
@@ -98,4 +129,3 @@ fn is_default_row_edit(before: &[u8], after: &[u8], names: &[Vec<u8>]) -> bool {
             })
     })
 }
-

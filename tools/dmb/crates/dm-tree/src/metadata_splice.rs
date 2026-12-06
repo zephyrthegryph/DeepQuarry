@@ -153,16 +153,11 @@ impl MetadataDependencies {
                             ok = false;
                             break;
                         };
-                        let default_bits = if metadata.declared_initializer.is_none() {
-                            None
-                        } else {
-                            match crate::metadata_update::numeric_literal(&metadata.declared_initializer, &symbols) {
-                                Some(bits) => Some(bits),
-                                None => {
-                                    ok = false;
-                                    break;
-                                }
-                            }
+                        let Some(default) =
+                            crate::metadata_update::default_literal(&metadata.declared_initializer, &symbols)
+                        else {
+                            ok = false;
+                            break;
                         };
                         if !matches!(metadata.flags, 0 | 4)
                             || metadata.array.is_some()
@@ -176,7 +171,7 @@ impl MetadataDependencies {
                             owner: change.key.owner,
                             name,
                             flags: metadata.flags,
-                            default_bits,
+                            default,
                         });
                     }
                     _ => {

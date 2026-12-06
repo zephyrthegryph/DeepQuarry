@@ -293,15 +293,44 @@ pub(crate) fn numeric_literal(
     };
     value.is_finite().then(|| value.to_bits())
 }
+/// The default a declaration initializer spells: none, one numeric literal or one plain string literal.
+pub(crate) fn default_literal(
+    expression: &Option<dm_ir::SymbolicExpression>,
+    symbols: &dm_ir::SymbolTable,
+) -> Option<crate::DefaultLiteral> {
+    if expression.is_none() {
+        return Some(crate::DefaultLiteral::Null);
+    }
+    numeric_literal(expression, symbols)
+        .map(crate::DefaultLiteral::Number)
+        .or_else(|| plain_text_literal(expression, symbols).map(crate::DefaultLiteral::Text))
+}
+/// The token symbol of a declaration initializer that is exactly one plain string literal: double quotes, no escape,
+/// no `[` interpolation, no quote or line break inside.
+pub(crate) fn plain_text_literal(
+    expression: &Option<dm_ir::SymbolicExpression>,
+    symbols: &dm_ir::SymbolTable,
+) -> Option<dm_ir::SymbolId> {
+    let tokens = &expression.as_ref()?.tokens;
+    let [token] = &tokens[..] else {
+        return None;
+    };
+    if token.kind != dm_syntax::TokenKind::String {
+        return None;
+    }
+    let text = symbols.text(token.text)?;
+    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+    (!inner.bytes().any(|byte| matches!(byte, b'\\' | b'[' | b'"' | b'\r' | b'\n'))).then_some(token.text)
+}
 /// Every changed row is a formal var (flags 0 or tmp) whose metadata differs
-/// only in its initializer, from one numeric literal to another.
+/// only in its initializer, between none, a numeric literal and a plain string literal.
 fn default_edits<'a, 'b>(
     previous: impl ExactSizeIterator<Item = &'a Skeleton>,
     current: impl ExactSizeIterator<Item = &'b Skeleton>,
     previous_symbols: &dm_ir::SymbolTable,
     symbols: &dm_ir::SymbolTable,
 ) -> Option<Vec<crate::DefaultEdit>> {
-    let literal = numeric_literal;
+    let literal = default_literal;
     let mut edits = Vec::new();
     let trace = std::env::var_os("DMB_DEFAULT_EDIT_TRACE").is_some();
     for (old, new) in previous.zip(current) {
@@ -321,8 +350,8 @@ fn default_edits<'a, 'b>(
         if owner != new_owner || name != new_name || !matches!(after.flags, 0 | 4) {
             return None;
         }
-        let old_bits = literal(&before.declared_initializer, previous_symbols)?;
-        let value_bits = literal(&after.declared_initializer, symbols)?;
+        let old = literal(&before.declared_initializer, previous_symbols)?;
+        let new = literal(&after.declared_initializer, symbols)?;
         let strip = |metadata: &crate::MemberMetadata| {
             let mut metadata = metadata.clone();
             metadata.initializer = None;
@@ -336,8 +365,8 @@ fn default_edits<'a, 'b>(
         edits.push(crate::DefaultEdit {
             owner: *owner,
             name: *name,
-            old_bits,
-            value_bits,
+            old,
+            new,
         });
     }
     (!edits.is_empty()).then_some(edits)

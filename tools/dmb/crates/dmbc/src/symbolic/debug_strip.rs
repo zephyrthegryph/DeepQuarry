@@ -22,7 +22,7 @@ pub(super) fn has_debug_ops(words: &[u32]) -> bool {
 
 /// Strip the debug instructions of `words` in place. Returns `Ok(removed_words)`; nothing is touched
 /// (and 0 is returned) when there are none. An undecodable image is an error and is left unchanged.
-pub(super) fn strip_debug_ops(words: &mut Vec<u32>) -> Result<usize, String> {
+pub(crate) fn strip_debug_ops(words: &mut Vec<u32>) -> Result<usize, String> {
     // Removed ranges (start offset, length) in code order, and every branch destination word position.
     let mut removed: Vec<(usize, usize)> = Vec::new();
     let mut branches: Vec<usize> = Vec::new();
