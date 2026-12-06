@@ -176,6 +176,13 @@ impl Vm {
                 Self::finish_call(fib, v);
                 Ok(())
             }
+            None if std::env::var_os("BVM_ERR_TRACE").is_some() && { 
+                let ty = if let Value::Obj(o) = recv { host.type_of(*o) } else { None };
+                let tp = ty.map(|t| String::from_utf8_lossy(self.image.string(self.image.types[t.index()].path)).into_owned());
+                let cands: Vec<String> = self.image.procs.iter().filter(|d| d.path.is_some_and(|p| self.image.string(p).ends_with(&text[..]))).take(3).map(|d| format!("{:?} name={:?} owner={:?}", d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()), d.name.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()), d.owner)).collect();
+                eprintln!("[bvm-err] unresolved {} on type {tp:?}: candidates {cands:?}", String::from_utf8_lossy(&text));
+                false
+            } => unreachable!(),
             None => Err(Trap::Runtime(format!(
                 "undefined proc: {}.{}()",
                 recv.kind_name(),
