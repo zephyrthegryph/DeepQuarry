@@ -63,3 +63,21 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+
+# The profile the boot loop (`bworld` explore, boot-image) is built with: workspace crates at opt-level 2, no LTO, many codegen
+# units, line-table debug info and incremental (same shape as verdigris/Cargo.toml's `lane`), so a one-line bvm edit relinks in
+# seconds-to-a-minute instead of a full non-incremental release build. Dependencies stay at opt-level 3 (built once per target dir).
+# Build it with `cargo build --profile lane -p rustydream-bworld --example explore`; releases keep `release`.
+[profile.lane]
+inherits = "release"
+opt-level = 2
+lto = false
+debug = "line-tables-only"
+split-debuginfo = "off"
+incremental = true
+codegen-units = 256
+
+[profile.lane.package."*"]
+opt-level = 3
+codegen-units = 16
+incremental = false

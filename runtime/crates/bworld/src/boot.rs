@@ -243,7 +243,7 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
     }
 
     // Stages 3 to 5: global initializers, the map, world/New(), through the interpreter.
-    world.rsc_path = Some(opts.input.with_extension("rsc"));
+    world.rsc_path = Some(std::env::var_os("BWORLD_RSC").map(std::path::PathBuf::from).unwrap_or_else(|| opts.input.with_extension("rsc")));
     world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();
     let vm = rustydream_bvm::Vm::new(image.clone());
