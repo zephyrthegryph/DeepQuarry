@@ -135,8 +135,10 @@ do { \
 #define LIGHTING_STAIR_UP_SCALE 1.3
 #define LIGHTING_STAIR_DOWN_SCALE 0.7
 /// Corner lighting (code/content/lighting/lighting_smoothing.dm): each turf is shaded from four corner values (a gradient underlay per
-/// lit turf). The state of LIGHTING_ICON that holds the four corner gradients (the first, unnamed one: icons/effects/lighting_object.dmi.toml).
-#define LIGHTING_SMOOTH_GRADIENT_STATE ""
+/// lit turf). The state of LIGHTING_ICON that holds the four corner gradients (icons/effects/lighting_object.dmi.toml). It must be a name: an underlay with an empty
+/// icon_state takes its holder's, so on a turf whose own icon_state is a state of LIGHTING_ICON ("dark": every dark floor) the unnamed state drew that state instead, a
+/// flat tile of its north-east corner's colour with a hard edge against its neighbours. "gradients" holds the same four gradients as the unnamed state.
+#define LIGHTING_SMOOTH_GRADIENT_STATE "gradients"
 /// Corner mode: turfs sampled and tiles redrawn per lighting step at most, the least done before the tick budget is looked at, and how often the counters are logged.
 #define LIGHTING_SMOOTH_SAMPLES_MAX 2048
 #define LIGHTING_SMOOTH_RENDERS_MAX 512

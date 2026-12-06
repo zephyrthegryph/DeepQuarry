@@ -89,7 +89,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	// Every glowing light dirties the turfs in its reach: the corner layer is built from the lights as they are now.
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
-	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample")
+	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample, gradient state \"[LIGHTING_SMOOTH_GRADIENT_STATE]\" (named, so a turf whose icon_state is one of the lighting icon's states cannot swap it)")
 	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles)")
 	log_world("client lighting: wall spread is [client_glow_spread_describe()] (expected face brightness as a fraction of the floor beside it: about 1 at the near edge and the middle, falling to about 0.1 at the far edge; reasoned, not measured)")
 

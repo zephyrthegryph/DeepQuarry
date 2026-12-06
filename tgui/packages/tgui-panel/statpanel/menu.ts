@@ -15,13 +15,12 @@ export const GAME_ITEMS: MenuItem[] = [
   { label: 'Changelog', command: 'changelog' },
 ];
 
-/** Round commands that left the verb panel. */
+/** Round commands that left the verb panel. (Return to lobby and Quit round are in the escape menu, where a ghost or the dead find them.) */
 export const ROUND_ITEMS: MenuItem[] = [
   { label: 'Who is online', command: 'who' },
   { label: 'Vote', command: 'vote' },
   { label: 'Round info', command: 'check-round-info' },
   { label: 'Observe', command: 'observe' },
-  { label: 'Return to lobby', command: 'return-to-menu' },
   { label: 'Cancel camera view', command: 'cancel-camera-view' },
   { label: 'Incorporeal speed', command: 'set-incorporeal-speed' },
 ];

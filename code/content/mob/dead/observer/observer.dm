@@ -84,6 +84,7 @@ CAPABILITIES(/mob/observer)
 	if(!M)
 		return
 	appearance = M
+	lighting_copy_strip() // the body's flat light, blocker and glow overlays and render_target are the body's, not its look
 	set_invisibility(initial(invisibility))
 	set_layer(initial(layer))
 	set_plane(initial(plane))

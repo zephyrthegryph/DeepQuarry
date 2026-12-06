@@ -10,6 +10,7 @@ import {
   toggleMarker,
 } from 'tgui/kit';
 import { focusMap } from 'tgui/focus';
+import { FormatButtons } from 'tgui/kit';
 import { classes } from 'tgui-core/react';
 import {
   availableChannelsAtom,
@@ -264,6 +265,7 @@ export function ChatInput() {
             {radio.label}
           </button>
         )}
+        <FormatButtons value={value} field={field} onEdit={applyEdit} />
         <input
           {...{ [CHAT_INPUT_ATTRIBUTE]: true }}
           ref={field}

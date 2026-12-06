@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
+import { FormatButtons } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { Section, Stack, TextArea } from 'tgui-core/components';
 import { isEscape, KEY } from 'tgui-core/keys';
@@ -34,6 +35,7 @@ export const TextInputModal = (props) => {
   const placeholder = data.placeholder ?? '';
 
   const [input, setInput] = useState(placeholder || '');
+  const box = useRef<HTMLDivElement>(null);
 
   function onType(value: string) {
     if (value === input) {
@@ -48,7 +50,7 @@ export const TextInputModal = (props) => {
   const visualMultiline = multiline || input.length >= 30;
   // Dynamically changes the window height based on the message.
   const windowHeight =
-    135 +
+    157 +
     (message.length > 30 ? Math.ceil(message.length / 2.7) : 0) +
     (visualMultiline ? 75 : 0) +
     (message.length && large_buttons ? 5 : 0);
@@ -75,7 +77,15 @@ export const TextInputModal = (props) => {
             <Stack.Item>
               <Label>{message}</Label>
             </Stack.Item>
+            <Stack.Item>
+              <FormatButtons
+                value={input}
+                field={() => box.current?.querySelector('textarea, input') ?? null}
+                onEdit={(edit) => onType(edit.value)}
+              />
+            </Stack.Item>
             <Stack.Item grow minWidth={TEXT_FIELD_MIN_WIDTH}>
+              <div ref={box} style={{ height: '100%' }}>
               <TextArea
                 autoFocus
                 autoSelect
@@ -90,6 +100,7 @@ export const TextInputModal = (props) => {
                 placeholder="Type something..."
                 value={input}
               />
+              </div>
             </Stack.Item>
             <Stack.Item>
               <InputButtons

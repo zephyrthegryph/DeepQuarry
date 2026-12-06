@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Glowing eyes now glow in the dark: their emissive overlay is one of the mob's own, like the marking glows, instead of being drawn inside the mob's picture"

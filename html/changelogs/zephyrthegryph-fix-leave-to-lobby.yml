@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Leave to lobby is a button in the escape menu for ghosts and the dead; it is no longer on the Menu page"

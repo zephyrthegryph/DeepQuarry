@@ -17,6 +17,7 @@ export {
   type OrderBox,
 } from './liveOrder';
 export { moveBefore } from './reorder';
+export { FormatButtons } from './speech/FormatButtons';
 export {
   FormattedBackdrop,
   FormattedText,
