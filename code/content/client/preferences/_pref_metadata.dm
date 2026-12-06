@@ -175,7 +175,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 
 	// Suit sensors are chosen on the Loadout tab, under the slots.
 	tag_pref(., /datum/preference/choiced/human/sensorpref, "loadout", "sensors")
-	tag_pref(., /datum/preference/toggle/human/ignore_shoes, "game", "roleplay")
+	tag_pref(., /datum/preference/toggle/human/ignore_shoes, "game", "roleplay", PREF_WIDGET_HIDDEN) // no button: the saved value still reads in footstep.dm
 	// The Preferences tab: backup and resleeving, capture crystals, borg petting (borgs only).
 	tag_pref(., /datum/preference/toggle/human/auto_backup_implant, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "preferences", "backup")

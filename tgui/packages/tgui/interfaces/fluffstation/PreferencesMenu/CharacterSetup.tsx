@@ -7,17 +7,14 @@
 // pixels with image-rendering: pixelated. See /datum/preferences/proc/update_character_previews
 // in code/modules/client/preferences.dm.
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Activity, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { gameDataAtom, store } from 'tgui/events/store';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
 import { createLogger } from '../../../logging';
 import { CategoryPage, FULL_HEIGHT_EDITORS } from './CategoryPage';
-import {
-  ColorToolsContext,
-  slotColors,
-} from './colors';
+import { ColorToolsContext, slotColors } from './colors';
 import type { EditorDataCache, EditorStaticCache } from './editors';
 import { labelForCategory } from './labels';
 import {
@@ -35,6 +32,12 @@ import type {
 } from './types';
 
 const logger = createLogger('prefs');
+
+/// A page that fills the window (a full-height editor) is not scrolled by the window.
+const isFullHeight = (page: PrefCategory) =>
+  page.groups.some((g) =>
+    g.items.some((i) => i.type === 'editor' && FULL_HEIGHT_EDITORS.has(i.key)),
+  );
 
 let catalogOwner = '';
 let cachedStructureVersion = 0;
@@ -60,6 +63,22 @@ const answered = <T extends object>(payload: T | null | undefined) =>
 const clearRecord = (record: Record<string, unknown>) => {
   for (const key of Object.keys(record)) delete record[key];
 };
+
+/// The tabs mounted (hidden) as soon as their page and editor data have arrived, so opening one costs no render: the
+/// two long pages. Any other tab joins them once it has been opened, and then stays mounted.
+export const PRELOAD_TABS = ['appearance', 'loadout'];
+
+/// Whether a page can be mounted now: every editor on it has its data (a prefetch answers data and catalogs together).
+export const pageReady = (
+  page: PrefCategory | undefined,
+  data: EditorDataCache,
+) =>
+  !!page &&
+  page.groups.every((group) =>
+    group.items.every(
+      (item) => item.type !== 'editor' || data[item.key] !== undefined,
+    ),
+  );
 
 /// Renders the BG image at the back and stacks the four direction sprites
 /// (SOUTH top, NORTH, EAST, WEST bottom) in the center column at 1/3 of the
@@ -248,6 +267,7 @@ export const CharacterSetup = () => {
     glow: editorDataCache.color_glow?.levels,
   };
   const requestedAt = useRef<Record<string, number>>({});
+  const loggedMounted = useRef(new Set<string>());
   // Keep the frames of every message as it is stored, rendered or not, and ask for them again when this window
   // was announced a version it never received (see previewFrames.ts).
   useEffect(
@@ -307,13 +327,7 @@ export const CharacterSetup = () => {
         force_catalogs: true,
       });
     }
-  }, [
-    act,
-    data.open_category,
-    missingEditorCatalog,
-    selected,
-    selectedPage,
-  ]);
+  }, [act, data.open_category, missingEditorCatalog, selected, selectedPage]);
 
   // How long a tab took from the click to its page (the log is where "the Loadout tab is slow" gets measured).
   useEffect(() => {
@@ -354,12 +368,7 @@ export const CharacterSetup = () => {
     }
     const timer = setTimeout(() => setPrefetching(null), 3000);
     return () => clearTimeout(timer);
-  }, [
-    prefetching,
-    selectedPage,
-    data.structure_version,
-    data.category_patch,
-  ]);
+  }, [prefetching, selectedPage, data.structure_version, data.category_patch]);
   useEffect(() => {
     if (prefetching || !selectedPage || missingEditorCatalog) return;
     const next = categoryIndex.find(
@@ -386,12 +395,26 @@ export const CharacterSetup = () => {
     categoryIndex,
   ]);
 
-  const pageIsFullHeight =
-    selectedPage?.groups.some((g) =>
-      g.items.some(
-        (i) => i.type === 'editor' && FULL_HEIGHT_EDITORS.has(i.key),
-      ),
-    ) ?? false;
+  // The tabs kept mounted: the one shown, every tab opened before, and the long ones once their data is here (hidden, so
+  // their render happens in the background and a switch only shows them).
+  const visited = useRef(new Set<string>());
+  if (selected) visited.current.add(selected);
+  const mountedTabs = categoryIndex.filter(
+    (category) =>
+      !!categoryCache[category] &&
+      (category === selected ||
+        visited.current.has(category) ||
+        (PRELOAD_TABS.includes(category) &&
+          pageReady(categoryCache[category], editorDataCache))),
+  );
+  useEffect(() => {
+    for (const category of mountedTabs) {
+      if (category === selected || loggedMounted.current.has(category))
+        continue;
+      loggedMounted.current.add(category);
+      logger.log(`tab ${category} mounted in the background`);
+    }
+  });
 
   return (
     <Window
@@ -437,28 +460,40 @@ export const CharacterSetup = () => {
                 </Tabs>
               </Stack.Item>
               <Stack.Item grow>
-                <Section fill fitted scrollable={!pageIsFullHeight}>
-                  {selectedPage ? (
-                    <Box
-                      p={0.5}
-                      style={{ height: pageIsFullHeight ? '100%' : 'auto' }}
+                {mountedTabs.map((category) => {
+                  const page = categoryCache[category];
+                  const fullHeight = isFullHeight(page);
+                  return (
+                    <Activity
+                      key={category}
+                      mode={category === selected ? 'visible' : 'hidden'}
                     >
-                      <ColorToolsContext.Provider value={colorTools}>
-                        <CategoryPage
-                          page={selectedPage}
-                          staticData={editorStaticCache}
-                          values={values}
-                          editorData={editorDataCache}
-                          fillHeight={pageIsFullHeight}
-                        />
-                      </ColorToolsContext.Provider>
-                    </Box>
-                  ) : (
+                      <Section fill fitted scrollable={!fullHeight}>
+                        <Box
+                          p={0.5}
+                          style={{ height: fullHeight ? '100%' : 'auto' }}
+                        >
+                          <ColorToolsContext.Provider value={colorTools}>
+                            <CategoryPage
+                              page={page}
+                              staticData={editorStaticCache}
+                              values={values}
+                              editorData={editorDataCache}
+                              fillHeight={fullHeight}
+                            />
+                          </ColorToolsContext.Provider>
+                        </Box>
+                      </Section>
+                    </Activity>
+                  );
+                })}
+                {!selectedPage && (
+                  <Section fill fitted>
                     <Box p={2} color="label">
                       Loading category...
                     </Box>
-                  )}
-                </Section>
+                  </Section>
+                )}
               </Stack.Item>
             </Stack>
           }
