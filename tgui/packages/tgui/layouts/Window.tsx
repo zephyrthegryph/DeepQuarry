@@ -24,7 +24,6 @@ import { useBackend } from '../backend';
 import {
   centerOverMap as centerOverMapPlace,
   dragStartHandler,
-  growWindowHeight,
   type ResolvedWindowGeometry,
   recallWindowGeometry,
   resizeStartHandler,
@@ -42,19 +41,18 @@ import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
 import { profileTransition } from '../profiling/transitions';
+import { focusPromptInput } from './focusInput';
 import { claimReveal, isProfiling, revealWindow, traceAlpha } from '../reveal';
 import { getStaticWindowGeometry } from '../windowGeometry';
 import { resolveTheme, useConsoleScanlines } from './consoleTheme';
 import {
   FIT_MIN_HEIGHT,
-  fitOverflow,
   fitTarget,
   fitWidthDelta,
   fitWidthTarget,
   measureFitHeight,
   measureFitWidth,
   measureMinSize,
-  measureNaturalBottom,
   raiseDelta,
   raiseToContent,
 } from './fitWindow';
@@ -111,8 +109,8 @@ type Props = Partial<{
   framed: boolean;
   /** An out-of-world window (menu, settings, character setup): never gated by distance or state, so the title bar shows no status eye. */
   hideStatus: boolean;
-  /** Grow the window until all of its content shows (see fitWindow.ts). */
-  fitContent: boolean;
+  /** A prompt: once the window is shown, the keyboard focus goes to its entry field (see focusInput.ts), so Enter submits at once. */
+  focusInput: boolean;
   /**
    * Fit the window's height to its content (default on; see fitWindow.ts measureFitHeight): on open and whenever the content
    * changes, clamped to the screen, never after the player resized the window. Off for a window whose content fills
@@ -276,7 +274,7 @@ function NativeWindow(props: Props) {
     fitted,
     framed,
     hideStatus,
-    fitContent,
+    focusInput,
     autoFit = true,
     fitKey,
     minHeight,
@@ -442,6 +440,10 @@ function NativeWindow(props: Props) {
         floatTrace('reveal-done', { revealed });
         // The window has its opening size now: auto-fit may start (a fit sent before would be overwritten by the reveal).
         setRevealedGeometry(true);
+        if (focusInput) {
+          // The page focused its field while the window was hidden, where the browser control takes no focus: do it now it is shown.
+          focusPromptInput(restRef.current);
+        }
         void floatTraceNative();
         if (float) {
           pendingFloat.current = null;
@@ -474,6 +476,7 @@ function NativeWindow(props: Props) {
     config.window?.key,
     config.window?.locked,
     fitted,
+    focusInput,
     height,
     isReadyToRender,
     scale,
@@ -482,40 +485,18 @@ function NativeWindow(props: Props) {
   ]);
 
   const restRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const rest = restRef.current;
-    if (!fitContent || !rest || suspended) {
-      return;
-    }
-    const fit = () => {
-      const root =
-        rest.querySelector<HTMLElement>('.Window__contentPadding') ?? rest;
-      const grow = fitOverflow(measureNaturalBottom(root), window.innerHeight);
-      if (grow > 0) {
-        growWindowHeight(grow);
-      }
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(rest);
-    for (const child of Array.from(rest.children)) {
-      observer.observe(child);
-    }
-    return () => observer.disconnect();
-  }, [fitContent, suspended, isReadyToRender]);
 
   // The fitKey the window was last fitted to (the width is refitted when it changes).
   const fittedKey = useRef<string | undefined>(fitKey);
   // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
   useLayoutEffect(() => {
     const rest = restRef.current;
-    // Read by the render checks (tools/tgui_preview): whether this window fits itself (a fitContent prompt fits on open).
+    // Read by the render checks (tools/tgui_preview): whether this window fits itself.
     document.documentElement.dataset.tguiAutofit =
       autoFit && !fitted ? 'on' : 'off';
     document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
     if (
       !autoFit ||
-      fitContent ||
       fitted ||
       !rest ||
       suspended ||
@@ -587,7 +568,6 @@ function NativeWindow(props: Props) {
     };
   }, [
     autoFit,
-    fitContent,
     fitted,
     suspended,
     revealedGeometry,
