@@ -29,7 +29,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::held::{HeldList, HeldRead};
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail};
 use vg_core::thermo::transfer::{self, Books, Edge, EdgeKind, Flow, Reservoirs, State};
 use vg_core::thermo::{Regulator, RegulatorMode};
@@ -148,7 +148,7 @@ impl Res {
     }
 
     /// Resolves DM's `(HEAT_TARGET_*, ref)`.
-    fn from_dm(kind: &ByondValue, r: &ByondValue) -> Result<Self> {
+    fn from_dm(kind: &HostValue, r: &HostValue) -> Result<Self> {
         #[allow(clippy::cast_possible_truncation)]
         let kind = num(kind)? as i32;
         Ok(match kind {
@@ -405,9 +405,9 @@ pub(crate) fn step(now: f64, first_dt: f64) {
 
 /// Advances the heat network alone by `seconds` (the unit-test kernel clock, which does not pace the native world). Returns nothing.
 #[auxmacros::bind("/proc/heat_net_advance")]
-fn heat_net_advance(seconds: ByondValue) -> Result<ByondValue> {
+fn heat_net_advance(seconds: HostValue) -> Result<HostValue> {
     step_dt(f(&seconds)?.max(0.0));
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Steps every edge over `dt` seconds.
@@ -484,7 +484,7 @@ fn insert(edge: Edge<Res>) -> f32 {
     })
 }
 
-fn slot_index(id: &ByondValue) -> Result<usize> {
+fn slot_index(id: &HostValue) -> Result<usize> {
     let v = num(id)?;
     if !(v >= 1.0 && v.fract() == 0.0) {
         bail!("bad heat edge id {v}");
@@ -493,7 +493,7 @@ fn slot_index(id: &ByondValue) -> Result<usize> {
     Ok(v as usize - 1)
 }
 
-fn f(v: &ByondValue) -> Result<f64> {
+fn f(v: &HostValue) -> Result<f64> {
     Ok(f64::from(num(v)?))
 }
 
@@ -502,14 +502,14 @@ fn f(v: &ByondValue) -> Result<f64> {
 /// positive. Integrated exactly each world step. Returns the edge id.
 #[auxmacros::bind("/proc/heat_link_create")]
 fn heat_link_create(
-    a_kind: ByondValue,
-    a_ref: ByondValue,
-    b_kind: ByondValue,
-    b_ref: ByondValue,
-    conductance: ByondValue,
-    emissivity: ByondValue,
-    area: ByondValue,
-) -> Result<ByondValue> {
+    a_kind: HostValue,
+    a_ref: HostValue,
+    b_kind: HostValue,
+    b_ref: HostValue,
+    conductance: HostValue,
+    emissivity: HostValue,
+    area: HostValue,
+) -> Result<HostValue> {
     let edge = Edge {
         a: Res::from_dm(&a_kind, &a_ref)?,
         b: Res::from_dm(&b_kind, &b_ref)?,
@@ -522,7 +522,7 @@ fn heat_link_create(
     Ok(insert(edge).into())
 }
 
-fn mode_of(v: &ByondValue) -> Result<RegulatorMode> {
+fn mode_of(v: &HostValue) -> Result<RegulatorMode> {
     #[allow(clippy::cast_possible_truncation)]
     Ok(match num(v)? as i32 {
         HEAT_PUMP_HEAT => RegulatorMode::Heat,
@@ -537,17 +537,17 @@ fn mode_of(v: &ByondValue) -> Result<RegulatorMode> {
 /// Carnot-bounded (`carnot_fraction`, `max_cop`). Returns the edge id.
 #[auxmacros::bind("/proc/heat_pump_create")]
 fn heat_pump_create(
-    controlled_kind: ByondValue,
-    controlled_ref: ByondValue,
-    other_kind: ByondValue,
-    other_ref: ByondValue,
-    watts: ByondValue,
-    target: ByondValue,
-    mode: ByondValue,
-    resistive: ByondValue,
-    carnot_fraction: ByondValue,
-    max_cop: ByondValue,
-) -> Result<ByondValue> {
+    controlled_kind: HostValue,
+    controlled_ref: HostValue,
+    other_kind: HostValue,
+    other_ref: HostValue,
+    watts: HostValue,
+    target: HostValue,
+    mode: HostValue,
+    resistive: HostValue,
+    carnot_fraction: HostValue,
+    max_cop: HostValue,
+) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation)]
     let reg = Regulator {
         target: num(&target)?.max(0.0),
@@ -580,13 +580,13 @@ fn heat_pump_create(
 /// edge id.
 #[auxmacros::bind("/proc/heat_engine_create")]
 fn heat_engine_create(
-    hot_kind: ByondValue,
-    hot_ref: ByondValue,
-    cold_kind: ByondValue,
-    cold_ref: ByondValue,
-    efficiency: ByondValue,
-    conductance: ByondValue,
-) -> Result<ByondValue> {
+    hot_kind: HostValue,
+    hot_ref: HostValue,
+    cold_kind: HostValue,
+    cold_ref: HostValue,
+    efficiency: HostValue,
+    conductance: HostValue,
+) -> Result<HostValue> {
     let edge = Edge {
         a: Res::from_dm(&hot_kind, &hot_ref)?,
         b: Res::from_dm(&cold_kind, &cold_ref)?,
@@ -600,7 +600,7 @@ fn heat_engine_create(
 
 /// Removes an edge. Unknown ids are ignored.
 #[auxmacros::bind("/proc/heat_edge_remove")]
-fn heat_edge_remove(id: ByondValue) -> Result<ByondValue> {
+fn heat_edge_remove(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
     NET.with_borrow_mut(|n| {
         if n.slots.get(i).is_some_and(Option::is_some) {
@@ -608,7 +608,7 @@ fn heat_edge_remove(id: ByondValue) -> Result<ByondValue> {
             n.free.push(i);
         }
     });
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Edge parameters by index for [`heat_edge_set`].
@@ -637,7 +637,7 @@ pub const HEAT_PARAM_AREA: i32 = 7;
 /// Changes one parameter of a live edge (a thermostat turned, a part
 /// upgraded) without recreating it. Returns whether it applied.
 #[auxmacros::bind("/proc/heat_edge_set")]
-fn heat_edge_set(id: ByondValue, param: ByondValue, value: ByondValue) -> Result<ByondValue> {
+fn heat_edge_set(id: HostValue, param: HostValue, value: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
     #[allow(clippy::cast_possible_truncation)]
     let param = num(&param)? as i32;
@@ -678,7 +678,7 @@ fn heat_edge_set(id: ByondValue, param: ByondValue, value: ByondValue) -> Result
 /// The electrical power an edge exchanged in its last step, W: positive for
 /// an engine's output, negative for a pump's draw.
 #[auxmacros::bind("/proc/heat_edge_power")]
-fn heat_edge_power(id: ByondValue) -> Result<ByondValue> {
+fn heat_edge_power(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
     let w = NET.with_borrow(|n| match n.slots.get(i) {
         Some(Some(s)) if s.last_dt > 0.0 => (s.last.work_out - s.last.work_in) / s.last_dt,
@@ -692,7 +692,7 @@ fn heat_edge_power(id: ByondValue) -> Result<ByondValue> {
 /// (positive: a pump drew it; negative: an engine made it), and resets it:
 /// what a machine pays from its cell or grid, exactly what Rust booked.
 #[auxmacros::bind("/proc/heat_edge_take_work")]
-fn heat_edge_take_work(id: ByondValue) -> Result<ByondValue> {
+fn heat_edge_take_work(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
     let w = NET.with_borrow_mut(|n| match n.slots.get_mut(i) {
         Some(Some(s)) => std::mem::take(&mut s.work_owed),
@@ -707,12 +707,12 @@ fn heat_edge_take_work(id: ByondValue) -> Result<ByondValue> {
 /// parameters are (conductance, emissivity, area) for a link, (watts,
 /// target, mode) for a pump, (efficiency, conductance, 0) for an engine.
 #[auxmacros::bind("/proc/heat_edge_info")]
-fn heat_edge_info(id: ByondValue) -> Result<ByondValue> {
+fn heat_edge_info(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
     let row = NET.with_borrow(|n| n.slots.get(i).and_then(Option::as_ref).map(edge_row));
     match row {
         Some(r) => list(r),
-        None => Ok(ByondValue::null()),
+        None => Ok(HostValue::null()),
     }
 }
 
@@ -772,7 +772,7 @@ fn edge_row(s: &Slot) -> Vec<f32> {
 
 /// Every edge touching a reservoir, for tooling: a flat list of edge ids.
 #[auxmacros::bind("/proc/heat_reservoir_links")]
-fn heat_reservoir_links(kind: ByondValue, r: ByondValue) -> Result<ByondValue> {
+fn heat_reservoir_links(kind: HostValue, r: HostValue) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;
     #[allow(clippy::cast_precision_loss)]
     let ids: Vec<f32> = NET.with_borrow(|n| {
@@ -794,7 +794,7 @@ fn heat_reservoir_links(kind: ByondValue, r: ByondValue) -> Result<ByondValue> {
 /// unbalanced steps)` then, per `HEAT_SOURCE_*` from 0, `in, out` J since
 /// boot.
 #[auxmacros::bind("/proc/heat_books")]
-fn heat_books() -> Result<ByondValue> {
+fn heat_books() -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let row = NET.with_borrow(|n| {
         let b = |b: &Books| {
@@ -819,7 +819,7 @@ fn heat_books() -> Result<ByondValue> {
     list(row)
 }
 
-fn source_index(v: &ByondValue) -> Result<usize> {
+fn source_index(v: &HostValue) -> Result<usize> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let s = if v.is_num() { num(v)? as usize } else { 0 };
     Ok(s.min(SOURCES - 1))
@@ -858,15 +858,15 @@ fn one_off(rs: &[Res], f: impl FnOnce(&mut Cache, &mut Books) -> f64) -> f64 {
 /// it is booked. Returns the joules actually moved.
 #[auxmacros::bind("/proc/heat_move")]
 fn heat_move(
-    from_kind: ByondValue,
-    from_ref: ByondValue,
-    to_kind: ByondValue,
-    to_ref: ByondValue,
-    joules: ByondValue,
-    source: ByondValue,
-) -> Result<ByondValue> {
+    from_kind: HostValue,
+    from_ref: HostValue,
+    to_kind: HostValue,
+    to_ref: HostValue,
+    joules: HostValue,
+    source: HostValue,
+) -> Result<HostValue> {
     let q = f(&joules)?;
-    let none = |k: &ByondValue| -> Result<bool> {
+    let none = |k: &HostValue| -> Result<bool> {
         Ok(k.is_null() || (k.is_num() && num(k)? as i32 == HEAT_TARGET_NONE))
     };
     let source = source_index(&source)?;
@@ -902,12 +902,12 @@ fn heat_move(
 /// the first to the second.
 #[auxmacros::bind("/proc/heat_equalize")]
 fn heat_equalize(
-    a_kind: ByondValue,
-    a_ref: ByondValue,
-    b_kind: ByondValue,
-    b_ref: ByondValue,
-    fraction: ByondValue,
-) -> Result<ByondValue> {
+    a_kind: HostValue,
+    a_ref: HostValue,
+    b_kind: HostValue,
+    b_ref: HostValue,
+    fraction: HostValue,
+) -> Result<HostValue> {
     let (a, b) = (
         Res::from_dm(&a_kind, &a_ref)?,
         Res::from_dm(&b_kind, &b_ref)?,
@@ -946,13 +946,13 @@ fn heat_equalize(
 /// joules moved from the first to the second.
 #[auxmacros::bind("/proc/heat_conduct")]
 fn heat_conduct(
-    a_kind: ByondValue,
-    a_ref: ByondValue,
-    b_kind: ByondValue,
-    b_ref: ByondValue,
-    conductance: ByondValue,
-    seconds: ByondValue,
-) -> Result<ByondValue> {
+    a_kind: HostValue,
+    a_ref: HostValue,
+    b_kind: HostValue,
+    b_ref: HostValue,
+    conductance: HostValue,
+    seconds: HostValue,
+) -> Result<HostValue> {
     let (a, b) = (
         Res::from_dm(&a_kind, &a_ref)?,
         Res::from_dm(&b_kind, &b_ref)?,
@@ -980,12 +980,12 @@ fn heat_conduct(
 /// or null for an unknown kind (nothing applied).
 #[auxmacros::bind("/proc/gas_reaction_apply")]
 fn gas_reaction_apply(
-    mixture: ByondValue,
-    kind: ByondValue,
-    extent: ByondValue,
-    aux: ByondValue,
-    deltas: ByondValue,
-) -> Result<ByondValue> {
+    mixture: HostValue,
+    kind: HostValue,
+    extent: HostValue,
+    aux: HostValue,
+    deltas: HostValue,
+) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation)]
     let kind = num(&kind)? as i32;
     let (extent, aux) = (f(&extent)?, if aux.is_num() { f(&aux)? } else { 0.0 });
@@ -1003,7 +1003,7 @@ fn gas_reaction_apply(
         Ok(vg_gas::reaction_energy::react(m, kind, extent, aux, &pairs))
     })?;
     let Some(r) = reacted else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     book_source(HEAT_SOURCE_REACTION as usize, r.applied);
     NET.with_borrow_mut(|n| {
@@ -1022,11 +1022,11 @@ fn gas_reaction_apply(
 /// temperature) expressed as the joules it takes. Returns the joules added.
 #[auxmacros::bind("/proc/heat_move_to_temperature")]
 fn heat_move_to_temperature(
-    kind: ByondValue,
-    r: ByondValue,
-    temperature: ByondValue,
-    source: ByondValue,
-) -> Result<ByondValue> {
+    kind: HostValue,
+    r: HostValue,
+    temperature: HostValue,
+    source: HostValue,
+) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;
     let t = f(&temperature)?;
     let source = source_index(&source)?;
@@ -1074,11 +1074,11 @@ fn heat_move_to_temperature(
 /// the joules added.
 #[auxmacros::bind("/proc/heat_set_energy")]
 fn heat_set_energy(
-    kind: ByondValue,
-    r: ByondValue,
-    joules: ByondValue,
-    source: ByondValue,
-) -> Result<ByondValue> {
+    kind: HostValue,
+    r: HostValue,
+    joules: HostValue,
+    source: HostValue,
+) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;
     let target = f(&joules)?;
     let source = source_index(&source)?;
@@ -1110,12 +1110,12 @@ fn gas_mixture(r: Res) -> Option<MixRef> {
 /// electrical work, booked out. Returns the work, J.
 #[auxmacros::bind("/proc/heat_engine_once")]
 fn heat_engine_once(
-    a_kind: ByondValue,
-    a_ref: ByondValue,
-    b_kind: ByondValue,
-    b_ref: ByondValue,
-    efficiency: ByondValue,
-) -> Result<ByondValue> {
+    a_kind: HostValue,
+    a_ref: HostValue,
+    b_kind: HostValue,
+    b_ref: HostValue,
+    efficiency: HostValue,
+) -> Result<HostValue> {
     let (a, b) = (
         Res::from_dm(&a_kind, &a_ref)?,
         Res::from_dm(&b_kind, &b_ref)?,
@@ -1141,7 +1141,7 @@ fn heat_engine_once(
 /// Reads a reservoir: `list(temperature K, heat capacity J/K (-1: infinite))`,
 /// or null if it does not exist.
 #[auxmacros::bind("/proc/heat_reservoir_state")]
-fn heat_reservoir_state(kind: ByondValue, r: ByondValue) -> Result<ByondValue> {
+fn heat_reservoir_state(kind: HostValue, r: HostValue) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;
     match read_state(res) {
         #[allow(clippy::cast_possible_truncation)]
@@ -1153,7 +1153,7 @@ fn heat_reservoir_state(kind: ByondValue, r: ByondValue) -> Result<ByondValue> {
                 s.capacity as f32
             },
         ]),
-        None => Ok(ByondValue::null()),
+        None => Ok(HostValue::null()),
     }
 }
 

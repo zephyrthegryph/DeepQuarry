@@ -1,6 +1,7 @@
 //! Consuming preparation result and source-independent output handoff.
 use super::*;
 use std::sync::Arc;
+mod image;
 
 /// Complete linked source preparation. Its private fields cannot be fabricated
 /// or deserialized into a source-validation certificate.

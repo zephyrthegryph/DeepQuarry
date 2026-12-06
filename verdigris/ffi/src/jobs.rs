@@ -3,7 +3,7 @@
 //! finishes by id through the binds here.
 use std::sync::{Arc, OnceLock};
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::Result;
 use vg_core::jobs::{JobId, JobRegistry, JobStatus};
 
@@ -47,18 +47,18 @@ pub fn restart() -> Result<()> {
 }
 
 /// Job ids cross to DM as decimal strings (a float would lose bits).
-pub fn parse_id(value: &ByondValue) -> Result<JobId> {
+pub fn parse_id(value: &HostValue) -> Result<JobId> {
     Ok(JobId(value.get_string()?.parse::<u64>()?))
 }
 
-pub fn id_value(id: JobId) -> Result<ByondValue> {
+pub fn id_value(id: JobId) -> Result<HostValue> {
     Ok(crate::held::Held::new_str(id.0.to_string().into_bytes())?.leak())
 }
 
 /// A job's status: `PENDING`, `READY`, `CANCELLED` or `ERROR:<reason>`
 /// (`ERROR:unknown job` once finished).
 #[auxmacros::bind("/proc/verdigris_job_poll")]
-fn verdigris_job_poll(job_id: ByondValue) -> Result<ByondValue> {
+fn verdigris_job_poll(job_id: HostValue) -> Result<HostValue> {
     let status = match registry().poll(parse_id(&job_id)?) {
         JobStatus::Pending { .. } => "PENDING".to_owned(),
         JobStatus::Ready => "READY".to_owned(),
@@ -71,34 +71,34 @@ fn verdigris_job_poll(job_id: ByondValue) -> Result<ByondValue> {
 
 /// A job's progress in 0..1 (1 once it has finished; 0 if unknown).
 #[auxmacros::bind("/proc/verdigris_job_progress")]
-fn verdigris_job_progress(job_id: ByondValue) -> Result<ByondValue> {
+fn verdigris_job_progress(job_id: HostValue) -> Result<HostValue> {
     let progress = match registry().poll(parse_id(&job_id)?) {
         JobStatus::Pending { progress } => progress,
         JobStatus::Unknown => 0.0,
         _ => 1.0,
     };
-    Ok(ByondValue::from(progress))
+    Ok(HostValue::from(progress))
 }
 
 /// Asks a job to stop; its result is dropped. Returns 1 if it was pending.
 #[auxmacros::bind("/proc/verdigris_job_cancel")]
-fn verdigris_job_cancel(job_id: ByondValue) -> Result<ByondValue> {
+fn verdigris_job_cancel(job_id: HostValue) -> Result<HostValue> {
     let pending = registry().cancel(parse_id(&job_id)?);
-    Ok(ByondValue::from(if pending { 1.0f32 } else { 0.0 }))
+    Ok(HostValue::from(if pending { 1.0f32 } else { 0.0 }))
 }
 
 /// Forgets a job and drops its result (cancelling it if still pending).
 /// Returns 1 if the job existed.
 #[auxmacros::bind("/proc/verdigris_job_finish")]
-fn verdigris_job_finish(job_id: ByondValue) -> Result<ByondValue> {
+fn verdigris_job_finish(job_id: HostValue) -> Result<HostValue> {
     let existed = registry().finish(parse_id(&job_id)?);
-    Ok(ByondValue::from(if existed { 1.0f32 } else { 0.0 }))
+    Ok(HostValue::from(if existed { 1.0f32 } else { 0.0 }))
 }
 
 /// Ids (decimal strings) of jobs that finished since the last call, for DM
 /// code that prefers one completion sweep per tick over polling each job.
 #[auxmacros::bind("/proc/verdigris_jobs_completed")]
-fn verdigris_jobs_completed() -> Result<ByondValue> {
+fn verdigris_jobs_completed() -> Result<HostValue> {
     let ids = registry()
         .drain_completed()
         .into_iter()

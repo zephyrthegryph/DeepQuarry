@@ -10,10 +10,16 @@ edition = "2018"
 crate-type = ["lib"]
 
 [dependencies]
-byondapi = { workspace = true }
+vg-host = { path = "../../host", default-features = false }
 flume = { workspace = true }
 coarsetime = { workspace = true }
 eyre = { workspace = true }
 tracing = { workspace = true }
 # The panic hook that records where a caught panic happened (core has no byondapi).
 vg-core = { path = "../../core" }
+
+[features]
+# The host the binds run under (vg-host): `byond` (the DLL) or `inproc` (the own runtime). Exactly one.
+default = ["byond"]
+byond = ["vg-host/byond"]
+inproc = ["vg-host/inproc"]

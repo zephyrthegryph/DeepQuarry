@@ -43,7 +43,7 @@ use std::collections::HashMap;
 
 use crate::gas::mix::{self, MixRef};
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::component::Component;
 use vg_core::entity::EntityId;
@@ -73,7 +73,7 @@ thread_local! {
 }
 
 /// A port or device handle from DM (an entity `SSvg.bind_datum()` minted).
-fn handle_entity(v: &ByondValue) -> Result<EntityId> {
+fn handle_entity(v: &HostValue) -> Result<EntityId> {
     entity::decode(num(v)?)
 }
 
@@ -82,10 +82,10 @@ fn handle_entity(v: &ByondValue) -> Result<EntityId> {
 /// changes its volume if it already exists. Returns whether it succeeded.
 #[auxmacros::bind("/proc/vg_pipe_upsert")]
 fn pipe_upsert(
-    port: ByondValue,
-    mixture_handle: ByondValue,
-    volume: ByondValue,
-) -> Result<ByondValue> {
+    port: HostValue,
+    mixture_handle: HostValue,
+    volume: HostValue,
+) -> Result<HostValue> {
     let e = handle_entity(&port)?;
     let volume = num(&volume)?;
     let source = mixture_arg(&mixture_handle)?;
@@ -131,7 +131,7 @@ fn pipe_upsert(
 /// in the flat list `triples`. Returns how many succeeded (a bad row is
 /// skipped, not an error).
 #[auxmacros::bind("/proc/vg_pipe_upsert_list")]
-fn pipe_upsert_list(triples: ByondValue) -> Result<ByondValue> {
+fn pipe_upsert_list(triples: HostValue) -> Result<HostValue> {
     let values = triples.held_list()?;
     if values.len() % 3 != 0 {
         bail!("triples must be a flat port, mixture_handle, volume list");
@@ -144,13 +144,13 @@ fn pipe_upsert_list(triples: ByondValue) -> Result<ByondValue> {
         }
     }
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(ok as f32))
+    Ok(HostValue::from(ok as f32))
 }
 
 /// A gas mixture argument: the `/datum/gas_mixture` itself (its handle is
 /// checked against its generation by [`MixRef::of`]), or `0`/null for none. A
 /// bare handle number is refused: it cannot say which mixture it was minted for.
-fn mixture_arg(v: &ByondValue) -> Result<Option<MixRef>> {
+fn mixture_arg(v: &HostValue) -> Result<Option<MixRef>> {
     if v.is_null() {
         return Ok(None);
     }
@@ -175,7 +175,7 @@ fn gas_from_ref(source: Option<MixRef>) -> PipeGas {
 /// Removes a port; its gas share is released, to `mixture_handle` if given
 /// (else discarded -- `RUST_PIPE_OP_REMOVE`/`REMOVE_TO_MIXTURE`).
 #[auxmacros::bind("/proc/vg_pipe_remove")]
-fn pipe_remove(port: ByondValue, mixture_handle: ByondValue) -> Result<ByondValue> {
+fn pipe_remove(port: HostValue, mixture_handle: HostValue) -> Result<HostValue> {
     let e = handle_entity(&port)?;
     // A refused target still removes the port (its gas is discarded) and then
     // reports the refusal, so a stale mixture never strands a doomed port.
@@ -197,7 +197,7 @@ fn pipe_remove(port: ByondValue, mixture_handle: ByondValue) -> Result<ByondValu
 /// `port, mixture_handle, ...` list (`mixture_handle` 0: discard), in one
 /// topology edit. Zero/null or bad ports are skipped.
 #[auxmacros::bind("/proc/vg_pipe_remove_list")]
-fn pipe_remove_list(pairs: ByondValue) -> Result<ByondValue> {
+fn pipe_remove_list(pairs: HostValue) -> Result<HostValue> {
     let values = pairs.held_list()?;
     if values.len() % 2 != 0 {
         bail!("pairs must be a flat port, mixture_handle list");
@@ -220,7 +220,7 @@ fn pipe_remove_list(pairs: ByondValue) -> Result<ByondValue> {
         doomed.push(e);
     }
     if doomed.is_empty() {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     with_world(|w| {
         w.edit_network::<Pipes>(move |host| {
@@ -233,14 +233,14 @@ fn pipe_remove_list(pairs: ByondValue) -> Result<ByondValue> {
     if let Some(err) = refused {
         return Err(err);
     }
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Connects two ports' nodes directly (`NetworkHost::connect_entities`,
 /// bypassing any geometric connection rule -- pipes manage topology
 /// explicitly).
 #[auxmacros::bind("/proc/vg_pipe_connect")]
-fn pipe_connect(port_a: ByondValue, port_b: ByondValue) -> Result<ByondValue> {
+fn pipe_connect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let (ea, eb) = (handle_entity(&port_a)?, handle_entity(&port_b)?);
     with_world(|w| {
         w.edit_network::<Pipes>(move |host| {
@@ -249,13 +249,13 @@ fn pipe_connect(port_a: ByondValue, port_b: ByondValue) -> Result<ByondValue> {
         .map_err(|e| eyre!("{e}"))?;
         Ok(true)
     })
-    .map(ByondValue::from)
+    .map(HostValue::from)
 }
 
 /// Map-load edges in one call: [`pipe_connect`] for every pair in the flat
 /// `port_a, port_b, ...` list `pairs`, in one topology edit.
 #[auxmacros::bind("/proc/vg_pipe_connect_list")]
-fn pipe_connect_list(pairs: ByondValue) -> Result<ByondValue> {
+fn pipe_connect_list(pairs: HostValue) -> Result<HostValue> {
     let values = pairs.held_list()?;
     if values.len() % 2 != 0 {
         bail!("pairs must be a flat port_a, port_b list");
@@ -274,23 +274,23 @@ fn pipe_connect_list(pairs: ByondValue) -> Result<ByondValue> {
         .map_err(|e| eyre!("{e}"))?;
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 #[auxmacros::bind("/proc/vg_pipe_disconnect")]
-fn pipe_disconnect(port_a: ByondValue, port_b: ByondValue) -> Result<ByondValue> {
+fn pipe_disconnect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let (ea, eb) = (handle_entity(&port_a)?, handle_entity(&port_b)?);
     with_world(|w| {
         w.edit_network::<Pipes>(move |host| host.disconnect_entities(ea, eb))
             .map_err(|e| eyre!("{e}"))?;
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Drops every port (a map reload).
 #[auxmacros::bind("/proc/vg_pipe_clear")]
-fn pipe_clear() -> Result<ByondValue> {
+fn pipe_clear() -> Result<HostValue> {
     RELEASE_TARGETS.with(|r| r.borrow_mut().clear());
     with_world(|w| {
         w.edit_network::<Pipes>(move |host| {
@@ -300,7 +300,7 @@ fn pipe_clear() -> Result<ByondValue> {
         })
         .map_err(|e| eyre!("{e}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Commits pending topology and returns the regions DM must rebuild, one
@@ -309,7 +309,7 @@ fn pipe_clear() -> Result<ByondValue> {
 /// the region is gone) -- the exact wire shape `rust_apply_pipe_topology`
 /// already parses.
 #[auxmacros::bind("/proc/vg_pipe_commit")]
-fn pipe_commit() -> Result<ByondValue> {
+fn pipe_commit() -> Result<HostValue> {
     let mut released: Vec<(MixRef, PipeGas)> = Vec::new();
     let out = with_world(|w| {
         w.commit_network::<Pipes>();
@@ -404,7 +404,7 @@ fn region_volume(w: &World, raw: u32) -> f32 {
 /// device's `vg_entity` handle -- no bespoke bind here, just the generic
 /// `vg_component_*` accessors every component gets.
 #[auxmacros::bind("/proc/vg_pipe_device_set")]
-fn pipe_device_set(id: ByondValue, port_a: ByondValue, port_b: ByondValue) -> Result<ByondValue> {
+fn pipe_device_set(id: HostValue, port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let e = handle_entity(&id)?;
     let (ea, eb) = (handle_entity(&port_a)?, handle_entity(&port_b)?);
     let ok = with_world(|w| {
@@ -421,7 +421,7 @@ fn pipe_device_set(id: ByondValue, port_a: ByondValue, port_b: ByondValue) -> Re
 /// list `triples`, in one call (round-start device registration). Returns how
 /// many succeeded; a bad row is skipped, not an error.
 #[auxmacros::bind("/proc/vg_pipe_device_set_list")]
-fn pipe_device_set_list(triples: ByondValue) -> Result<ByondValue> {
+fn pipe_device_set_list(triples: HostValue) -> Result<HostValue> {
     let values = triples.held_list()?;
     if values.len() % 3 != 0 {
         bail!("triples must be a flat device, port_a, port_b list");
@@ -433,7 +433,7 @@ fn pipe_device_set_list(triples: ByondValue) -> Result<ByondValue> {
         }
     }
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(ok as f32))
+    Ok(HostValue::from(ok as f32))
 }
 
 /// Registers (or replaces) a device edge between a port and a turf (a vent
@@ -450,10 +450,10 @@ const fn turf_cell(r: Option<MixRef>) -> Option<u32> {
 
 #[auxmacros::bind("/proc/vg_pipe_device_set_turf")]
 fn pipe_device_set_turf(
-    id: ByondValue,
-    port_a: ByondValue,
-    turf_air: ByondValue,
-) -> Result<ByondValue> {
+    id: HostValue,
+    port_a: HostValue,
+    turf_air: HostValue,
+) -> Result<HostValue> {
     let e = handle_entity(&id)?;
     let ea = handle_entity(&port_a)?;
     let Some(cell) = turf_cell(mixture_arg(&turf_air)?) else {
@@ -470,14 +470,14 @@ fn pipe_device_set_turf(
 }
 
 #[auxmacros::bind("/proc/vg_pipe_device_remove")]
-fn pipe_device_remove(id: ByondValue) -> Result<ByondValue> {
+fn pipe_device_remove(id: HostValue) -> Result<HostValue> {
     let e = handle_entity(&id)?;
     with_world(|w| {
         w.edit_network::<Pipes>(move |host| host.unbind_device(e))
             .map_err(|e| eyre!("{e}"))?;
         Ok(true)
     })
-    .map(ByondValue::from)
+    .map(HostValue::from)
 }
 
 /// Every `Flow`/valve-open bound to each device entity, keyed by the device

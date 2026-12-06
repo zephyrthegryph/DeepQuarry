@@ -9,7 +9,7 @@
 
 use std::cell::RefCell;
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, eyre};
 use vg_core::adjacency::AdjacencyIndex;
 
@@ -26,18 +26,18 @@ pub fn reset() {
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn kind(v: &ByondValue) -> Result<u16> {
+fn kind(v: &HostValue) -> Result<u16> {
     let k = whole(v, "kind")?;
     u16::try_from(k).map_err(|_| eyre!("adjacency kind {k} out of range"))
 }
 
 #[allow(clippy::cast_possible_wrap)]
-fn coord(v: &ByondValue, what: &str) -> Result<i32> {
+fn coord(v: &HostValue, what: &str) -> Result<i32> {
     Ok(whole(v, what)? as i32)
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn handles(h: Vec<u32>) -> Result<ByondValue> {
+fn handles(h: Vec<u32>) -> Result<HostValue> {
     list(h.into_iter().map(|x| x as f32))
 }
 
@@ -45,13 +45,13 @@ fn handles(h: Vec<u32>) -> Result<ByondValue> {
 /// sets changed: the member itself first (empty when nothing moved).
 #[auxmacros::bind("/proc/vg_adjacency_place")]
 fn adjacency_place(
-    kind_id: ByondValue,
-    handle: ByondValue,
-    x: ByondValue,
-    y: ByondValue,
-    z: ByondValue,
-    dirs: ByondValue,
-) -> Result<ByondValue> {
+    kind_id: HostValue,
+    handle: HostValue,
+    x: HostValue,
+    y: HostValue,
+    z: HostValue,
+    dirs: HostValue,
+) -> Result<HostValue> {
     let k = kind(&kind_id)?;
     let h = whole(&handle, "handle")?;
     let (x, y, z) = (coord(&x, "x")?, coord(&y, "y")?, coord(&z, "z")?);
@@ -62,7 +62,7 @@ fn adjacency_place(
 
 /// Removes `handle` from `kind`. Returns the neighbours whose sets changed.
 #[auxmacros::bind("/proc/vg_adjacency_remove")]
-fn adjacency_remove(kind_id: ByondValue, handle: ByondValue) -> Result<ByondValue> {
+fn adjacency_remove(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
     let k = kind(&kind_id)?;
     let h = whole(&handle, "handle")?;
     let changed = INDEX.with_borrow_mut(|idx| idx.remove(k, h));
@@ -72,7 +72,7 @@ fn adjacency_remove(kind_id: ByondValue, handle: ByondValue) -> Result<ByondValu
 /// The neighbours `handle` sees in `kind`: `[handle, junction bit, ...]`.
 #[auxmacros::bind("/proc/vg_adjacency_seen")]
 #[allow(clippy::cast_precision_loss)]
-fn adjacency_seen(kind_id: ByondValue, handle: ByondValue) -> Result<ByondValue> {
+fn adjacency_seen(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
     let k = kind(&kind_id)?;
     let h = whole(&handle, "handle")?;
     let (_, seen) = INDEX.with_borrow(|idx| idx.junction(k, h));
@@ -85,15 +85,15 @@ fn adjacency_seen(kind_id: ByondValue, handle: ByondValue) -> Result<ByondValue>
 /// Members placed, over every kind (diagnostics, tests).
 #[auxmacros::bind("/proc/vg_adjacency_count")]
 #[allow(clippy::cast_precision_loss)]
-fn adjacency_count() -> Result<ByondValue> {
-    Ok(ByondValue::from(
+fn adjacency_count() -> Result<HostValue> {
+    Ok(HostValue::from(
         INDEX.with_borrow(AdjacencyIndex::len) as f32
     ))
 }
 
 /// Drops every member (DM's round start).
 #[auxmacros::bind("/proc/vg_adjacency_reset")]
-fn adjacency_reset() -> Result<ByondValue> {
+fn adjacency_reset() -> Result<HostValue> {
     reset();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
