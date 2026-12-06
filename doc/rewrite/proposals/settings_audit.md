@@ -681,3 +681,7 @@ The gender and sexuality directory tags were set per round on the mind only (set
 - OOC notes (six fields): merging them needs the notes editor reworked; left for a later pass.
 - Colour slots (tail/wing/ear colour 3, palette): the palette links them; cutting them needs the palette editor changed.
 - `bgstate`, `capture_crystal`, resleeving scans, NIF settings, job and loadout settings: the default does not serve almost everyone.
+
+## Character setup cleanup (2026-12-06)
+
+Cut, and retired in `GLOB.retired_character_pref_keys` (an old slot drops them on load): `persistence_settings` (nothing is carried between rounds any more; a NIF is still saved with the character), `vore_egg_type` (an egg is the species' own), `custom_heat` and `custom_cold` (the custom hot and cold messages). The Persistence group is gone: capture crystals, the backup and resleeve switches and borg petting (borgs only) sit on the Preferences tab (the old Vore tab), with the adult content settings (visible stomach sprites, micro pick-up) moved there from the Game options window. Taste and smell moved to Identity, the suit sensor choice and the NIF status to the Loadout tab.

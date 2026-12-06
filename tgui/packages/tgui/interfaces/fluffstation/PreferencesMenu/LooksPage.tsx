@@ -47,10 +47,10 @@ const zoneGroup = (zone: string) =>
     g.zones.includes(zone === 'eyes' || zone === 'mouth' ? 'head' : zone),
   ) ?? null;
 
-type CardId = 'parts' | 'markings' | 'organs' | 'chassis';
+type CardId = 'parts' | 'markings' | 'organs';
 
 export const REGION_CARDS: Record<Region, CardId[]> = {
-  body: ['chassis', 'parts', 'markings'],
+  body: ['parts', 'markings'],
   organs: ['organs'],
 };
 
@@ -88,7 +88,6 @@ const CARD_KEYS: Record<CardId, string[]> = {
   ],
   markings: ['body_markings'],
   organs: ['organs'],
-  chassis: ['robot_chassis'],
 };
 
 /// The body layout fits a page with body parts (human mode); robot and pAI pages, which have
@@ -221,20 +220,6 @@ export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
             </Section>
           </Box>
         );
-      case 'chassis': {
-        const key = 'robot_chassis';
-        return (
-          <Box key={card}>
-            <Section title="Chassis">
-              <PrefEditor
-                editorKey={key}
-                editorData={editorData}
-                staticData={staticData}
-              />
-            </Section>
-          </Box>
-        );
-      }
     }
   };
 
@@ -327,8 +312,7 @@ export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
           .filter((card) => card !== 'markings')
           .map((card) => {
             const node = renderCard(card);
-            const wide =
-              card === 'parts' || card === 'organs' || card === 'chassis';
+            const wide = card === 'parts' || card === 'organs';
             return (
               <Box
                 key={card}

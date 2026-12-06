@@ -95,6 +95,46 @@ pub fn from_dmb_model(dmb: &Dmb) -> Res<(ProgramImage, DmbLayout)> {
     Builder::new(dmb, HashMap::new()).build()
 }
 
+/// A model whose tables are converted but which can still take strings and globals: the second producer
+/// builds every table but procedure code from the composer's record model, then adds the code it decodes
+/// from the symbolic units (`OpenImage::intern`, `global_for_var`).
+pub struct OpenImage<'a> {
+    builder: Builder<'a>,
+    /// The tables. `globals` and `strings` are filled by [`OpenImage::finish`].
+    pub image: ProgramImage,
+}
+
+impl<'a> OpenImage<'a> {
+    /// The row mapping of the model (`.dmb` index of each image entry).
+    pub fn layout(&self) -> &DmbLayout {
+        &self.builder.layout
+    }
+    /// Intern a string (the same bytes give the same id).
+    pub fn intern(&mut self, bytes: &[u8]) -> StrId {
+        self.builder.strings.intern(bytes)
+    }
+    /// The global of the model's variable record `var_id`, created on first use as the `.dmb` producer does.
+    pub fn global_for_var(&mut self, var_id: u32, what: &str) -> Res<GlobalId> {
+        self.builder.global(var_id, what)
+    }
+    /// Seconds each phase of the table walk took.
+    pub fn phases(&self) -> &[(&'static str, f64)] {
+        &self.builder.phases
+    }
+    /// Close the model: globals and strings go into the image.
+    pub fn finish(self) -> (ProgramImage, DmbLayout) {
+        self.builder.finish_open(self.image)
+    }
+}
+
+/// [`from_dmb_model`], open for code (see [`OpenImage`]). `resource_names` gives resource paths the way a sibling
+/// `.rsc` does for [`from_dmb`]: the name of the first entry with each (id, kind).
+pub fn from_dmb_model_open(dmb: &Dmb, resource_names: HashMap<(u32, u8), Vec<u8>>) -> Res<OpenImage<'_>> {
+    let mut builder = Builder::new(dmb, resource_names);
+    let image = builder.build_open()?;
+    Ok(OpenImage { builder, image })
+}
+
 fn read_rsc_names(path: &Path) -> Res<HashMap<(u32, u8), Vec<u8>>> {
     use byond_dmb::rsc::{read_entry, Entry};
     let file = std::fs::File::open(path).map_err(|e| ImageError(format!("{}: {e}", path.display())))?;
@@ -117,6 +157,9 @@ struct Builder<'a> {
     dmb: &'a Dmb,
     rsc_names: HashMap<(u32, u8), Vec<u8>>,
     strings: StringInterner,
+    /// Wall time of each phase of the table walk (name, seconds), for producers that report it.
+    phases: Vec<(&'static str, f64)>,
+    clock: std::time::Instant,
     str_map: Vec<StrId>,
     proc_map: Vec<Option<ProcId>>,
     mob_class: Vec<u32>,
@@ -131,6 +174,8 @@ impl<'a> Builder<'a> {
             dmb,
             rsc_names,
             strings: StringInterner::new(),
+            phases: Vec::new(),
+            clock: std::time::Instant::now(),
             str_map: Vec::new(),
             proc_map: Vec::new(),
             mob_class: dmb.mobs.iter().map(|m| m.class).collect(),
@@ -138,6 +183,12 @@ impl<'a> Builder<'a> {
             global_map: HashMap::new(),
             layout: DmbLayout::default(),
         }
+    }
+
+    /// Close the phase that ended now.
+    fn lap(&mut self, name: &'static str) {
+        self.phases.push((name, self.clock.elapsed().as_secs_f64()));
+        self.clock = std::time::Instant::now();
     }
 
     // ---- id resolution ----
@@ -229,8 +280,24 @@ impl<'a> Builder<'a> {
     // ---- build ----
 
     fn build(mut self) -> Res<(ProgramImage, DmbLayout)> {
+        let image = self.build_open()?;
+        Ok(self.finish_open(image))
+    }
+
+    /// Put the globals and the string table the builder still holds into `image`.
+    fn finish_open(mut self, mut image: ProgramImage) -> (ProgramImage, DmbLayout) {
+        image.globals = std::mem::take(&mut self.globals);
+        image.strings = std::mem::take(&mut self.strings).finish();
+        debug_assert_eq!(image.version, IMAGE_VERSION);
+        (image, self.layout)
+    }
+
+    /// Every table of the model, except that the globals and the string table stay in the builder (a producer
+    /// that adds code afterwards may still intern strings and create globals).
+    fn build_open(&mut self) -> Res<ProgramImage> {
         let dmb = self.dmb;
         self.layout.dmb_string_count = dmb.strings.len();
+        self.clock = std::time::Instant::now();
 
         for (index, string) in dmb.strings.iter().enumerate() {
             let id = self.strings.intern(&string.data);
@@ -250,6 +317,7 @@ impl<'a> Builder<'a> {
             extended_flags: dmb.header.extended_flags,
         };
 
+        self.lap("strings");
         // Resources.
         for (index, r) in dmb.resources.iter().enumerate() {
             let path = match self.rsc_names.get(&(r.id, r.kind)) {
@@ -260,6 +328,7 @@ impl<'a> Builder<'a> {
             self.layout.resources.push(index as u32);
         }
 
+        self.lap("resources");
         // Proc ids: every non-reserved proc keeps its place.
         for index in 0..dmb.procs.len() {
             if dmb.is_reserved_proc_slot(index) {
@@ -316,12 +385,14 @@ impl<'a> Builder<'a> {
             }
         }
 
+        self.lap("proc owners");
         // Types.
         for (index, class) in dmb.classes.iter().enumerate() {
             let what = format!("type #{index}");
             image.types.push(self.type_def(index, class, &what)?);
         }
 
+        self.lap("types");
         // Instances.
         for (index, inst) in dmb.instances.iter().enumerate() {
             let what = format!("instance #{index}");
@@ -333,6 +404,7 @@ impl<'a> Builder<'a> {
             image.instances.push(Instance { kind: inst.kind, ty, init: self.proco(inst.initializer, &what)? });
         }
 
+        self.lap("instances");
         // Procs.
         for index in 0..dmb.procs.len() {
             if dmb.is_reserved_proc_slot(index) {
@@ -342,6 +414,7 @@ impl<'a> Builder<'a> {
             image.procs.push(self.proc_def(index, owner, is_verb)?);
         }
 
+        self.lap("procs");
         // Footer flags of globals.
         let footer = dmb.global_variable_flags().ok_or_else(|| ImageError("global footer list is malformed".into()))?;
         let mut flagged = Vec::new();
@@ -353,16 +426,16 @@ impl<'a> Builder<'a> {
             self.globals[g.index()].flags = flags;
         }
 
+        self.lap("global flags");
         // World.
         image.world = self.world_settings()?;
 
+        self.lap("world");
         // Map.
         image.map = self.map()?;
 
-        image.globals = std::mem::take(&mut self.globals);
-        image.strings = std::mem::take(&mut self.strings).finish();
-        debug_assert_eq!(image.version, IMAGE_VERSION);
-        Ok((image, self.layout))
+        self.lap("map");
+        Ok(image)
     }
 
     fn type_def(&mut self, index: usize, class: &byond_dmb::dmb::Class, what: &str) -> Res<TypeDef> {

@@ -1,0 +1,8 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The character setup window has a fixed size (no resizing or maximize), and the Traits tab fills the window's height with a scroll area per column."
+  - rscdel: "Removed the persistence options (carrying spawn point, weight, organs, markings and size between rounds), the egg type choice and the custom hot and cold messages. Eggs are always the species' egg."
+  - qol: "The Vore tab of character setup is now Preferences: it also holds capture crystals, the backup and resleeve switches, borg petting (borgs only) and the adult content options."
+  - qol: "Taste and smell are on Identity; the suit sensor choice and the NIF status are on the Loadout tab under the slots; a borg picks its department and chassis on Identity under the species and has no Looks tab."
+  - qol: "Game Options and the Wiki are in the lobby menu; the Game Options button left the character setup window."

@@ -6,7 +6,6 @@
 //! [`Resolver`] what each number means, so both producers share one decoder and
 //! cannot disagree about operand shapes, branch targets or value tags.
 
-use std::collections::HashMap;
 
 use byond_dmb::bytecode::{self, Operand as DOperand};
 use byond_dmb::operands::{Value as DValue, ValueKind, Variable as DVariable};
@@ -110,18 +109,21 @@ pub fn var_ref(r: &mut dyn Resolver, v: &DVariable, what: &str) -> Res<VarRef> {
 
 /// Decode one procedure's words. Branch targets become instruction indices;
 /// the first `DbgFile`/`DbgLine` pair becomes the procedure's source location.
+///
+/// This runs once per instruction of the whole program (8 million for the game), so nothing here allocates
+/// per instruction except the instruction's own operands: a branch target is found by binary search over the
+/// decoded offsets, and the opcode and word are named in an error only when there is one.
 pub fn decode_code(r: &mut dyn Resolver, words: &[u32], what: &str) -> Res<(Vec<Insn>, Option<SourceLoc>)> {
     let decoded = bytecode::decode(words)
         .map_err(|e| ImageError(format!("{what}: decode error at word {}: {}", e.offset, e.reason)))?;
-    let mut index_of: HashMap<usize, u32> = HashMap::with_capacity(decoded.len() + 1);
-    for (i, ins) in decoded.iter().enumerate() {
-        index_of.insert(ins.offset, i as u32);
-    }
-    index_of.insert(words.len(), decoded.len() as u32);
+    let end = decoded.len() as u32;
     let target = |word: u32, ins: &bytecode::Instruction| -> Res<u32> {
-        match index_of.get(&(word as usize)) {
-            Some(&i) => Ok(i),
-            None => err(format!(
+        if word as usize == words.len() {
+            return Ok(end);
+        }
+        match decoded.binary_search_by_key(&(word as usize), |candidate| candidate.offset) {
+            Ok(i) => Ok(i as u32),
+            Err(_) => err(format!(
                 "{what}: opcode {:#x} {} at word {}: branch target {word} is not an instruction boundary",
                 ins.opcode, ins.name, ins.offset
             )),
@@ -133,60 +135,64 @@ pub fn decode_code(r: &mut dyn Resolver, words: &[u32], what: &str) -> Res<(Vec<
     let mut source: Option<SourceLoc> = None;
     for ins in &decoded {
         r.note_opcode(ins.opcode, ins.name);
-        let ctx = format!("{what}: opcode {:#x} {} at word {}", ins.opcode, ins.name, ins.offset);
-        let typed = ins.typed_operands().map_err(|e| ImageError(format!("{ctx}: {}", e.reason)))?;
-        let mut operands = Vec::with_capacity(typed.len());
-        for (i, op) in typed.iter().enumerate() {
-            operands.push(match op {
-                DOperand::Word(w) => {
-                    if i == 0 && bytecode::is_branch_opcode(ins.opcode) {
-                        Operand::Target(target(*w, ins)?)
-                    } else if i == 0 && matches!(ins.opcode, 0x02 | 0x04 | 0x84) {
-                        Operand::Str(r.s(*w, &ctx)?)
-                    } else if (ins.opcode == 0x30 && i == 1) || (ins.opcode == 0xcd && i == 0) {
-                        Operand::Proc(r.proc(*w, &ctx)?)
-                    } else {
-                        Operand::Word(*w)
+        let built: Res<Insn> = (|| {
+            let typed = ins.typed_operands().map_err(|e| ImageError(e.reason.to_string()))?;
+            let mut operands = Vec::with_capacity(typed.len());
+            for (i, op) in typed.iter().enumerate() {
+                operands.push(match op {
+                    DOperand::Word(w) => {
+                        if i == 0 && bytecode::is_branch_opcode(ins.opcode) {
+                            Operand::Target(target(*w, ins)?)
+                        } else if i == 0 && matches!(ins.opcode, 0x02 | 0x04 | 0x84) {
+                            Operand::Str(r.s(*w, what)?)
+                        } else if (ins.opcode == 0x30 && i == 1) || (ins.opcode == 0xcd && i == 0) {
+                            Operand::Proc(r.proc(*w, what)?)
+                        } else {
+                            Operand::Word(*w)
+                        }
                     }
-                }
-                DOperand::Value(v) => Operand::Value(value_of(r, v, &ctx)?),
-                DOperand::Variable(v) => Operand::Var(var_ref(r, v, &ctx)?),
-                DOperand::Switch { cases, default } => {
-                    let mut out_cases = Vec::with_capacity(cases.len());
-                    for (v, t) in cases {
-                        out_cases.push((value_of(r, v, &ctx)?, target(*t, ins)?));
+                    DOperand::Value(v) => Operand::Value(value_of(r, v, what)?),
+                    DOperand::Variable(v) => Operand::Var(var_ref(r, v, what)?),
+                    DOperand::Switch { cases, default } => {
+                        let mut out_cases = Vec::with_capacity(cases.len());
+                        for (v, t) in cases {
+                            out_cases.push((value_of(r, v, what)?, target(*t, ins)?));
+                        }
+                        Operand::Switch { cases: out_cases, default: target(*default, ins)? }
                     }
-                    Operand::Switch { cases: out_cases, default: target(*default, ins)? }
-                }
-                DOperand::PickSwitch { cases, default } => {
-                    let mut out_cases = Vec::with_capacity(cases.len());
-                    for (p, t) in cases {
-                        out_cases.push((*p, target(*t, ins)?));
+                    DOperand::PickSwitch { cases, default } => {
+                        let mut out_cases = Vec::with_capacity(cases.len());
+                        for (p, t) in cases {
+                            out_cases.push((*p, target(*t, ins)?));
+                        }
+                        Operand::PickSwitch { cases: out_cases, default: target(*default, ins)? }
                     }
-                    Operand::PickSwitch { cases: out_cases, default: target(*default, ins)? }
-                }
-                DOperand::RangeSwitch { ranges, exact, default } => {
-                    let mut rg = Vec::with_capacity(ranges.len());
-                    for (a, b, t) in ranges {
-                        rg.push((value_of(r, a, &ctx)?, value_of(r, b, &ctx)?, target(*t, ins)?));
+                    DOperand::RangeSwitch { ranges, exact, default } => {
+                        let mut rg = Vec::with_capacity(ranges.len());
+                        for (a, b, t) in ranges {
+                            rg.push((value_of(r, a, what)?, value_of(r, b, what)?, target(*t, ins)?));
+                        }
+                        let mut e = Vec::with_capacity(exact.len());
+                        for (v, t) in exact {
+                            e.push((value_of(r, v, what)?, target(*t, ins)?));
+                        }
+                        Operand::RangeSwitch { ranges: rg, exact: e, default: target(*default, ins)? }
                     }
-                    let mut e = Vec::with_capacity(exact.len());
-                    for (v, t) in exact {
-                        e.push((value_of(r, v, &ctx)?, target(*t, ins)?));
+                    DOperand::PickProb(ts) => {
+                        let mut v = Vec::with_capacity(ts.len());
+                        for t in ts {
+                            v.push(target(*t, ins)?);
+                        }
+                        Operand::PickProb(v)
                     }
-                    Operand::RangeSwitch { ranges: rg, exact: e, default: target(*default, ins)? }
-                }
-                DOperand::PickProb(ts) => {
-                    let mut v = Vec::with_capacity(ts.len());
-                    for t in ts {
-                        v.push(target(*t, ins)?);
-                    }
-                    Operand::PickProb(v)
-                }
-            });
-        }
+                });
+            }
+            Ok(Insn { opcode: ins.opcode, operands })
+        })();
+        let insn = built
+            .map_err(|e| ImageError(format!("{what}: opcode {:#x} {} at word {}: {}", ins.opcode, ins.name, ins.offset, e.0)))?;
         if source.is_none() {
-            match (ins.opcode, operands.first()) {
+            match (ins.opcode, insn.operands.first()) {
                 (0x84, Some(Operand::Str(s))) => file = Some(*s),
                 (0x85, Some(Operand::Word(line))) => {
                     if let Some(file) = file {
@@ -196,7 +202,7 @@ pub fn decode_code(r: &mut dyn Resolver, words: &[u32], what: &str) -> Res<(Vec<
                 _ => {}
             }
         }
-        out.push(Insn { opcode: ins.opcode, operands });
+        out.push(insn);
     }
     Ok((out, source))
 }

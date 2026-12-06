@@ -39,6 +39,11 @@ pub trait NonTextOutputStage {
     fn resource_contents(&self) -> Option<u128> {
         None
     }
+    /// Every archived resource alias as (content key, name), in archive order: the names the `.rsc` carries
+    /// (the runtime's image names a resource by the first alias of its content).
+    fn resource_names(&self) -> Vec<(u128, SymbolId)> {
+        Vec::new()
+    }
 }
 fn unsupported(message: impl Into<String>) -> CompositionError {
     CompositionError::Unsupported(message.into())
@@ -399,7 +404,7 @@ fn compose_records(
 }
 fn compose_records_access(
     engine_bytes: &[u8],
-    mut batch: owned::BatchAccess<'_>,
+    batch: owned::BatchAccess<'_>,
     symbols: &SymbolTable,
     projection: Option<(
         &crate::class_projection::ClassProjection,
@@ -409,6 +414,60 @@ fn compose_records_access(
     executor: Option<&dm_exec::BuildExecutor>,
     generation: Option<&RetainedGeneration>,
 ) -> Result<byond_dmb::dmb::EncodedDmb, CompositionError> {
+    match compose_records_core(engine_bytes, batch, symbols, projection, stage, executor, generation, false)? {
+        Composed::Encoded(encoded) => Ok(encoded),
+        Composed::Model(_) => Err(unsupported("a model-only composition was not requested")),
+    }
+}
+/// What a composition returns: the encoded `.dmb`, or (model only) the record tables before encoding.
+enum Composed {
+    Encoded(byond_dmb::dmb::EncodedDmb),
+    Model(Box<Dmb>),
+}
+/// The record tables of a program with no procedure code: every table the `.dmb` carries (types, members,
+/// headers, variables, instances, resources, map, world) written by the same functions that write the `.dmb`,
+/// with each procedure row present and its code list empty. The runtime's image producer takes everything but
+/// code from this model (`PreparedCold::to_image`) and builds the code from the symbolic units, so no word is
+/// linked and nothing is encoded.
+pub(crate) fn compose_model(
+    engine_bytes: &[u8],
+    batch: &FrozenBatch,
+    symbols: &SymbolTable,
+    projection: (
+        &crate::class_projection::ClassProjection,
+        &dyn crate::class_projection::TypeValuePolicy,
+    ),
+    stage: Option<&dyn NonTextOutputStage>,
+    executor: Option<&dm_exec::BuildExecutor>,
+) -> Result<Dmb, CompositionError> {
+    match compose_records_core(
+        engine_bytes,
+        owned::BatchAccess::Borrowed(batch),
+        symbols,
+        Some(projection),
+        stage,
+        executor,
+        None,
+        true,
+    )? {
+        Composed::Model(dmb) => Ok(*dmb),
+        Composed::Encoded(_) => Err(unsupported("a model-only composition produced an encoding")),
+    }
+}
+#[allow(clippy::too_many_arguments)]
+fn compose_records_core(
+    engine_bytes: &[u8],
+    mut batch: owned::BatchAccess<'_>,
+    symbols: &SymbolTable,
+    projection: Option<(
+        &crate::class_projection::ClassProjection,
+        &dyn crate::class_projection::TypeValuePolicy,
+    )>,
+    stage: Option<&dyn NonTextOutputStage>,
+    executor: Option<&dm_exec::BuildExecutor>,
+    generation: Option<&RetainedGeneration>,
+    model_only: bool,
+) -> Result<Composed, CompositionError> {
     let phase = dm_profile::detail_timer("compose.decode_engine");
     let mut dmb = {
         let _profile = dm_profile::stage("composition.decode_engine");
@@ -721,9 +780,13 @@ fn compose_records_access(
                 let unit_index = slot
                     .artifact
                     .ok_or_else(|| unsupported("missing global procedure artifact"))?;
-                let linked_words = batch
-                    .unit_words(unit_index, &mob_bindings)
-                    .map_err(CompositionError::Link)?;
+                let linked_words = if model_only {
+                    std::sync::Arc::new(Vec::new())
+                } else {
+                    batch
+                        .unit_words(unit_index, &mob_bindings)
+                        .map_err(CompositionError::Link)?
+                };
                 let metadata = metadata?;
                 let unit = &batch.units[unit_index];
                 feature_images.insert(
@@ -753,9 +816,13 @@ fn compose_records_access(
                 let helper_index = slot
                     .artifact
                     .ok_or_else(|| unsupported("missing helper artifact"))?;
-                let words = batch
-                    .helper_words(helper_index, &mob_bindings)
-                    .map_err(CompositionError::Link)?;
+                let words = if model_only {
+                    std::sync::Arc::new(Vec::new())
+                } else {
+                    batch
+                        .helper_words(helper_index, &mob_bindings)
+                        .map_err(CompositionError::Link)?
+                };
                 feature_images.insert(
                     index,
                     (
@@ -791,9 +858,13 @@ fn compose_records_access(
                 let unit_index = slot
                     .artifact
                     .ok_or_else(|| unsupported("initializer artifact absent"))?;
-                let words = batch
-                    .initializer_words(unit_index, &mob_bindings)
-                    .map_err(CompositionError::Link)?;
+                let words = if model_only {
+                    std::sync::Arc::new(Vec::new())
+                } else {
+                    batch
+                        .initializer_words(unit_index, &mob_bindings)
+                        .map_err(CompositionError::Link)?
+                };
                 feature_images.insert(
                     index,
                     (
@@ -916,6 +987,9 @@ fn compose_records_access(
         }
     }
     drop(phase);
+    if model_only {
+        return Ok(Composed::Model(Box::new(dmb)));
+    }
     let phase = dm_profile::detail_timer("compose.final_validation");
     let final_validation = dm_profile::stage("composition.final_instruction_validation");
     let (external, debug, compat) = final_instructions::validate(&dmb, &feature_images, executor)?;
@@ -972,7 +1046,7 @@ fn compose_records_access(
     })
     .map_err(CompositionError::Decode)?;
     drop(phase);
-    Ok(bytes)
+    Ok(Composed::Encoded(bytes))
 }
 fn attached_key_present(dmb: &Dmb, key: Key, index: u32, map_initializers: &HashSet<u32>) -> bool {
     match key {

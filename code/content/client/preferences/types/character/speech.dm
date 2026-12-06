@@ -1,8 +1,4 @@
 // migrated: custom speech + custom species name prefs.
-// custom_heat/custom_cold remain as lists in the legacy var because they
-// hold variable-count multiline messages — that composite shape doesn't
-// fit the value-pref model cleanly. Will revisit in the composite-data
-// follow-up.
 //
 // A verb left empty stays empty in the save (the language's own verb applies: a language may hiss); the field shows
 // props.default_text instead of a blank box, and typing that text back empties it again.

@@ -3,7 +3,7 @@
 
 /// Whether a plain click with combat mode off tries to pick up a micro (or pet, hug or help it).
 /datum/preference/toggle/micro_pickup
-	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
+	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED // changed from the Preferences tab of character setup (vore_prefs editor)
 	savefile_key = "MicroPickup"
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_PLAYER

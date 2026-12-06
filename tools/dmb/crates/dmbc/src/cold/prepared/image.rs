@@ -3,72 +3,35 @@
 //! Design and field-by-field sources: `runtime/docs/image.md`. The `.dmb` producer is
 //! `rustydream_image::from_dmb`; `rustydream image-diff` proves the two agree.
 //!
-//! What this reads: the frozen units (`FrozenBatch.units/helpers/initializers`, whose code is
-//! `SymbolicCode`: words plus relocation sites), the class projection and the symbol table. Nothing
-//! here assigns table positions or writes a `.dmb`:
+//! Two halves, neither of which links a word or writes a `.dmb`:
 //!
-//! * a relocation site is given a producer-local reference number (`SymbolicCode::link` with a
-//!   closure of our own), the words are decoded by the same decoder `from_dmb` uses
-//!   (`rustydream_image::decode`), and each number is resolved back to the symbol it stood for;
-//! * the engine template (the compiler's own input, a `.dmb`-format blob) is converted with the
-//!   `.dmb` reader once and the source program is added on top of it. Source references to engine
-//!   procs and variables are found by the engine's fixed positions (`tables.index` of a key below the
-//!   template's table length), which are template constants, not link assignments.
+//! * **Tables.** Types, members, headers, mob rows, variables, instances, resources, the map, the world and
+//!   the procedure heads are written by the composer's own record builders (`composition::compose_model`:
+//!   the functions that write the `.dmb`, run without procedure code, so every procedure row is present with an
+//!   empty code list). That model is converted with the `.dmb` reader's table walk
+//!   (`rustydream_image::from_dmb::from_dmb_model_open`), so the two producers agree on every table by construction.
+//! * **Code.** Each frozen unit's symbolic words are numbered with a producer-local reference number
+//!   (`SymbolicCode::link` with a closure of our own: no table position is assigned), decoded by the decoder
+//!   `from_dmb` uses (`rustydream_image::decode`), and every number is resolved back to the symbol it stood for
+//!   and from there to the image id of that symbol's row. The work is three passes so the expensive one runs on
+//!   the build's workers: (1) collect the distinct symbols each body mentions, (2) number and resolve them once
+//!   on one thread (the only pass that creates strings and globals), (3) link and decode every body against the
+//!   read-only resolution table.
 //!
-//! What is not produced yet is listed in `PARTS_MISSING` and printed when the image is written.
+//! The header flags and the compatibility line the composer derives from the linked code come from each
+//! unit's `BytecodeFeatures` instead.
 
 use super::PreparedCold;
-use crate::class_projection::{FieldRole, TypeValuePolicy};
-use crate::initializer_policy::DefaultValue;
-use crate::lowering::{Namespace, UnitIdentity};
-use byond_dmb::dmb::Dmb;
-use dm_codegen_byond::procedure_abi::{ArgumentSource, Category};
-use dm_ir::{SemanticValue, SymRef, SymbolId};
-use dm_link::{InitializerIdentity, Key, SourceBindingAccess};
+use crate::class_projection::TypeValuePolicy;
+use crate::composition::NonTextOutputStage;
+use crate::lowering::UnitIdentity;
+use dm_ir::{SymRef, SymbolId};
+use dm_link::{Key, SourceBindingAccess};
 use rustydream_image::decode::{self, Resolver};
-use rustydream_image::from_dmb::{from_dmb_model, ImageError};
-use rustydream_image::{
-    Const, GlobalDef, GlobalId, Instance, InstId, LocalDef, ParamDef, ProcDef, ProcId, ProcOwner, ProgramImage,
-    ResId, ResourceDef, StrId, StringInterner, TypeDef, TypeId,
-};
-use std::collections::{BTreeMap, HashMap};
-
-/// What `from_units` does not produce yet (each is a diff category the gate reports).
-pub const PARTS_MISSING: &[&str] = &[
-    "type header fields (name, desc, icon, flags, dir, layer, transform, maptext, interface) of source overrides",
-    "type var declarations, defaults and builtin overrides, mob rows",
-    "world: the client script and the savefile version of the source",
-    "resources (ids, kinds, paths), map grid and objects, map and modified-type instances",
-    "header: flags the output stage sets (map, resources) and compat requirements those add",
-];
-
-enum Target {
-    Sym(SymRef),
-    Text(Vec<u8>),
-}
-
-struct Build<'a> {
-    image: ProgramImage,
-    strings: StringInterner,
-    targets: Vec<Target>,
-    sym_ids: HashMap<SymRef, u32>,
-    text_ids: HashMap<Vec<u8>, u32>,
-    type_by_path: HashMap<Vec<u8>, TypeId>,
-    proc_by_key: BTreeMap<Key, ProcId>,
-    tmpl_proc: Vec<Option<ProcId>>,
-    tmpl_global: HashMap<u32, GlobalId>,
-    engine_procs: u32,
-    engine_vars: u32,
-    global_by_key: BTreeMap<Key, GlobalId>,
-    resource_by_hash: HashMap<u128, ResId>,
-    instance_by_alias: HashMap<SymbolId, InstId>,
-    shared_fields: HashMap<(SymbolId, SymbolId), (u32, DefaultValue)>,
-    statics: HashMap<dm_ir::ProcedureStaticIdentity, (u32, DefaultValue)>,
-    tables: &'a dm_link::LinkTables,
-    symbols: &'a dm_ir::SymbolTable,
-    values: &'a dyn TypeValuePolicy,
-    counters: BTreeMap<&'static str, usize>,
-}
+use rustydream_image::from_dmb::{from_dmb_model_open, ImageError, OpenImage};
+use rustydream_image::{GlobalId, InstId, Insn, ProcId, ProgramImage, ResId, SourceLoc, StrId, TypeId};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 
 fn err<T>(message: impl Into<String>) -> Result<T, ImageError> {
     Err(ImageError(message.into()))
@@ -100,7 +63,114 @@ fn reference_key(
     })
 }
 
-impl<'a> Build<'a> {
+/// One body of symbolic code.
+#[derive(Clone, Copy)]
+enum Job<'a> {
+    Unit(&'a crate::symbolic::FrozenUnit),
+    Helper(&'a crate::symbolic::FrozenHelper),
+    Initializer(&'a crate::symbolic::FrozenInitializer),
+}
+
+impl Job<'_> {
+    fn code(&self) -> &dm_ir::SymbolicCode {
+        match self {
+            Job::Unit(unit) => unit.frozen.code(),
+            Job::Helper(helper) => helper.frozen.code(),
+            Job::Initializer(init) => init.frozen.code(),
+        }
+    }
+    fn origins(&self) -> &(dyn SourceBindingAccess + Sync) {
+        match self {
+            Job::Unit(unit) => &unit.lowered.debug_origins,
+            Job::Helper(helper) => &helper.debug_origins,
+            Job::Initializer(init) => &init.debug_origins,
+        }
+    }
+    fn key(&self) -> Key {
+        match self {
+            Job::Unit(unit) => crate::symbolic::unit_key(unit.lowered.identity),
+            Job::Helper(helper) => crate::symbolic::helper_key(helper.owner, helper.argument),
+            Job::Initializer(init) => Key::Initializer(init.identity),
+        }
+    }
+}
+
+/// What one range of bodies asks the numbering for (pass 1).
+#[derive(Default)]
+struct Mentions {
+    /// Distinct symbols in first-mention order.
+    refs: Vec<SymRef>,
+    /// Distinct source file names in first-mention order.
+    files: Vec<SymbolId>,
+    /// The builtin `vars` global is read as a variable somewhere (not only as a value constant).
+    builtin_vars_as_variable: bool,
+}
+
+/// A reference number's meaning, decided once (pass 2).
+enum Resolved {
+    /// A number nothing refers to (skipped so no word looks like a variable modifier).
+    Filler,
+    Str(StrId),
+    Type(TypeId),
+    Res(ResId),
+    Proc(ProcId),
+    Inst(InstId),
+    Global(GlobalId),
+    Failed(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Target {
+    Sym(SymRef),
+    File(SymbolId),
+    Filler,
+}
+
+#[derive(Default)]
+struct Numbering {
+    targets: Vec<Target>,
+    by_sym: HashMap<SymRef, u32>,
+    by_file: HashMap<SymbolId, u32>,
+}
+
+impl Numbering {
+    /// The next reference number. Numbers start at 1 (payload 0 means "no class" to the decoder) and
+    /// skip the variable-modifier words (0xffcd..=0xfff1), which the decoder would read as modifiers
+    /// where a field operand is expected; the skipped numbers are never referenced.
+    fn issue(&mut self, target: Target) -> u32 {
+        while (0xffc0..=0xfff8).contains(&(self.targets.len() as u32 + 1)) {
+            self.targets.push(Target::Filler);
+        }
+        self.targets.push(target);
+        self.targets.len() as u32
+    }
+    fn sym(&mut self, reference: SymRef) -> u32 {
+        if let Some(&n) = self.by_sym.get(&reference) {
+            return n;
+        }
+        let n = self.issue(Target::Sym(reference));
+        self.by_sym.insert(reference, n);
+        n
+    }
+    fn file(&mut self, file: SymbolId) -> u32 {
+        if let Some(&n) = self.by_file.get(&file) {
+            return n;
+        }
+        let n = self.issue(Target::File(file));
+        self.by_file.insert(file, n);
+        n
+    }
+}
+
+struct Build<'a> {
+    open: OpenImage<'a>,
+    /// Image id of the procedure at each `.dmb` table index of the model (`None`: a reserved slot).
+    proc_at: Vec<Option<ProcId>>,
+    tables: &'a dm_link::LinkTables,
+    symbols: &'a dm_ir::SymbolTable,
+}
+
+impl Build<'_> {
     fn text_of(&self, id: SymbolId) -> Result<Vec<u8>, ImageError> {
         if let Some(bytes) = self.tables.content(Key::String(id)) {
             return Ok(bytes.to_vec());
@@ -111,211 +181,99 @@ impl<'a> Build<'a> {
         }
     }
 
-    fn intern_symbol(&mut self, id: SymbolId) -> Result<StrId, ImageError> {
-        let bytes = self.text_of(id)?;
-        Ok(self.strings.intern(&bytes))
-    }
-
-    /// The next reference number. Numbers start at 1 (payload 0 means "no class" to the decoder) and
-    /// skip the variable-modifier words (0xffcd..=0xfff1), which the decoder would read as modifiers
-    /// where a field operand is expected; the skipped numbers are never referenced.
-    fn issue(&mut self, target: Target) -> u32 {
-        while (0xffc0..=0xfff8).contains(&(self.targets.len() as u32 + 1)) {
-            self.targets.push(Target::Text(Vec::new()));
-        }
-        self.targets.push(target);
-        self.targets.len() as u32
-    }
-
-    fn reference_number(&mut self, reference: SymRef) -> u32 {
-        if let Some(&n) = self.sym_ids.get(&reference) {
-            return n;
-        }
-        let n = self.issue(Target::Sym(reference));
-        self.sym_ids.insert(reference, n);
-        n
-    }
-
-    fn text_number(&mut self, bytes: Vec<u8>) -> u32 {
-        if let Some(&n) = self.text_ids.get(&bytes) {
-            return n;
-        }
-        let n = self.issue(Target::Text(bytes.clone()));
-        self.text_ids.insert(bytes, n);
-        n
-    }
-
-    fn target(&self, id: u32, what: &str) -> Result<&Target, ImageError> {
-        match (id as usize).checked_sub(1).and_then(|i| self.targets.get(i)) {
-            Some(t) => Ok(t),
-            None => err(format!("{what}: reference number {id:#x} was never issued")),
+    /// The model's table index of the row `key` names.
+    fn index_of(&self, key: Key) -> Result<u32, ImageError> {
+        match self.tables.index(key) {
+            Some(index) => Ok(index),
+            None => err(format!("{key:?} has no table assignment")),
         }
     }
 
-    fn note(&mut self, what: &'static str) {
-        *self.counters.entry(what).or_default() += 1;
-    }
-
-    fn type_by_symbol(&self, symbol: SymbolId, what: &str) -> Result<TypeId, ImageError> {
-        let path = self.text_of(symbol)?;
-        match self.type_by_path.get(&path) {
-            Some(&t) => Ok(t),
-            None => err(format!("{what}: type {} is neither in the engine template nor in the source", String::from_utf8_lossy(&path))),
+    fn proc_row(&self, key: Key) -> Result<ProcId, ImageError> {
+        let index = self.index_of(key)?;
+        match self.proc_at.get(index as usize) {
+            Some(Some(p)) => Ok(*p),
+            _ => err(format!("{key:?} (row {index}) is not a procedure of the model")),
         }
     }
 
-    fn proc_by_key(&self, key: Key, what: &str) -> Result<ProcId, ImageError> {
-        if let Some(&p) = self.proc_by_key.get(&key) {
-            return Ok(p);
-        }
-        if let Some(index) = self.tables.index(key) {
-            if index < self.engine_procs {
-                if let Some(Some(p)) = self.tmpl_proc.get(index as usize) {
-                    return Ok(*p);
-                }
+    /// What the number of `target` stands for, in the image's own ids.
+    fn resolve(&mut self, target: Target, builtin_vars_as_variable: bool) -> Result<Resolved, ImageError> {
+        Ok(match target {
+            Target::Filler => Resolved::Filler,
+            Target::File(symbol) | Target::Sym(SymRef::String(symbol)) => {
+                let bytes = self.text_of(symbol)?;
+                Resolved::Str(self.open.intern(&bytes))
             }
-        }
-        err(format!("{what}: no procedure for {key:?}"))
-    }
-
-    fn resource_by_hash(&mut self, hash: u128, path: Option<SymbolId>) -> ResId {
-        if let Some(&r) = self.resource_by_hash.get(&hash) {
-            return r;
-        }
-        // Resource ids and kinds come from the resource inventory; that part is not produced yet.
-        self.note("resource ids not produced (placeholder id = low 32 bits of the content hash)");
-        let id = ResId(self.image.resources.len() as u32);
-        let path = path.and_then(|p| self.intern_symbol(p).ok());
-        self.image.resources.push(ResourceDef { id: hash as u32, kind: 0, path });
-        self.resource_by_hash.insert(hash, id);
-        id
-    }
-
-    fn global_for(&mut self, key: Key, what: &str) -> Result<GlobalId, ImageError> {
-        if let Some(&g) = self.global_by_key.get(&key) {
-            return Ok(g);
-        }
-        if let Some(index) = self.tables.index(key) {
-            if index < self.engine_vars {
-                if let Some(&g) = self.tmpl_global.get(&index) {
-                    self.global_by_key.insert(key, g);
-                    return Ok(g);
-                }
-            }
-        }
-        let (name, flags, default) = match key {
-            Key::BuiltinGlobalVars => (self.strings.intern(b"vars"), 0, Const::GlobalVars(0)),
-            Key::Variable { owner, name } => {
-                let n = self.intern_symbol(name)?;
-                match self.shared_fields.get(&(owner, name)).cloned() {
-                    Some((flags, value)) => {
-                        let default = self.default_const(&value)?;
-                        (n, flags, default)
-                    }
-                    None => {
-                        self.note("global without a declaration in the class projection");
-                        (n, 0, Const::Null)
-                    }
-                }
-            }
-            Key::ProcedureStatic(identity) => {
-                let n = self.intern_symbol(identity.name)?;
-                let found = self
-                    .values_for_static(identity)
-                    .map(|(flags, value)| (flags, value));
-                match found {
-                    Some((flags, value)) => {
-                        let default = self.default_const(&value)?;
-                        (n, flags, default)
-                    }
-                    None => {
-                        self.note("procedure static without a declaration in the class projection");
-                        (n, 1, Const::Null)
-                    }
-                }
-            }
-            other => return err(format!("{what}: {other:?} is not a variable")),
-        };
-        let id = GlobalId(self.image.globals.len() as u32);
-        self.image.globals.push(GlobalDef { name, flags, default });
-        self.global_by_key.insert(key, id);
-        Ok(id)
-    }
-
-    fn values_for_static(&self, identity: dm_ir::ProcedureStaticIdentity) -> Option<(u32, DefaultValue)> {
-        self.statics.get(&identity).cloned()
-    }
-
-    fn default_const(&mut self, value: &DefaultValue) -> Result<Const, ImageError> {
-        let value = match value {
-            DefaultValue::Transform(_) => return err("transform default outside an intrinsic transform"),
-            DefaultValue::InitializerExpression { token, .. } => return Ok(Const::Hidden(*token)),
-            DefaultValue::Scalar(value) => value,
-        };
-        Ok(match value {
-            SemanticValue::Null => Const::Null,
-            SemanticValue::NumberBits(bits) => Const::Number(*bits),
-            SemanticValue::Text(bytes) => Const::Str(self.strings.intern(bytes)),
-            SemanticValue::Type(path) => {
-                let tag = self.values.tag(*path).map_err(|e| ImageError(format!("type tag: {e:?}")))?;
-                if let Some(primitive) = dm_codegen_byond::NativePrimitiveType::from_symbol(*path) {
-                    Const::Primitive(primitive.tag())
+            Target::Sym(SymRef::Type(symbol)) => {
+                let index = self.index_of(Key::Type(symbol))?;
+                if (index as usize) < self.open.image.types.len() {
+                    Resolved::Type(TypeId(index))
                 } else {
-                    Const::Type { tag, ty: self.type_by_symbol(*path, "default value")? }
+                    return err(format!("class {index} is not in the model"));
                 }
             }
-            SemanticValue::Resource(path) => {
-                let key = self.values.resource_key(*path).map_err(|e| ImageError(format!("resource key: {e:?}")))?;
-                let Key::Resource(hash) = key else { return err("resource key is not a resource") };
-                Const::Resource(self.resource_by_hash(hash, Some(*path)))
-            }
-            SemanticValue::Procedure(identity) => {
-                let key = if identity.verb {
-                    Key::Verb { owner: identity.owner, name: identity.name, occurrence: identity.occurrence }
+            Target::Sym(SymRef::Resource(hash)) => {
+                let index = self.index_of(Key::Resource(hash))?;
+                if (index as usize) < self.open.image.resources.len() {
+                    Resolved::Res(ResId(index))
                 } else {
-                    Key::Proc { owner: identity.owner, name: identity.name, occurrence: identity.occurrence }
-                };
-                Const::Proc(self.proc_by_key(key, "default procedure value")?)
+                    return err(format!("resource {index} is not in the model"));
+                }
             }
-            SemanticValue::ModifiedInstance(instance) => {
-                Const::Instance(self.instance_for(SymbolId::of(&instance.alias())))
+            Target::Sym(SymRef::Instance(alias)) => {
+                let index = self.index_of(Key::Instance(alias))?;
+                if (index as usize) < self.open.image.instances.len() {
+                    Resolved::Inst(InstId(index))
+                } else {
+                    return err(format!("instance {index} is not in the model"));
+                }
             }
-            SemanticValue::List(_) => Const::Hidden(0),
+            Target::Sym(r @ (SymRef::Proc { .. } | SymRef::Verb { .. } | SymRef::ArgumentSource { .. })) => {
+                let key = reference_key(r, self.tables.slots()).ok_or_else(|| ImageError(format!("no key for {r:?}")))?;
+                Resolved::Proc(self.proc_row(key)?)
+            }
+            Target::Sym(SymRef::BuiltinGlobalVars) if !builtin_vars_as_variable => {
+                // Only ever a value constant (`Const::GlobalVars`): the words carry its tag, not a variable id.
+                Resolved::Failed("the builtin vars constant is not a variable here".into())
+            }
+            Target::Sym(
+                r @ (SymRef::Var { .. } | SymRef::VariableSlot(_) | SymRef::BuiltinGlobalVars | SymRef::ProcedureStatic(_)),
+            ) => {
+                let key = reference_key(r, self.tables.slots()).ok_or_else(|| ImageError(format!("no key for {r:?}")))?;
+                let index = self.index_of(key)?;
+                Resolved::Global(self.open.global_for_var(index, "variable of a body")?)
+            }
+            Target::Sym(other) => Resolved::Failed(format!("{other:?} is not a table row the image names")),
         })
-    }
-
-    fn instance_for(&mut self, alias: SymbolId) -> InstId {
-        if let Some(&i) = self.instance_by_alias.get(&alias) {
-            return i;
-        }
-        self.note("modified-type instances not produced (placeholder rows)");
-        let id = InstId(self.image.instances.len() as u32);
-        self.image.instances.push(Instance { kind: 0, ty: TypeId(0), init: None });
-        self.instance_by_alias.insert(alias, id);
-        id
     }
 }
 
-impl Resolver for Build<'_> {
+/// The read-only resolver of pass 3: a reference number's meaning from the table pass 2 built.
+struct Decoder<'a> {
+    resolved: &'a [Resolved],
+}
+
+impl Decoder<'_> {
+    fn get(&self, id: u32, what: &str) -> Result<&Resolved, ImageError> {
+        match (id as usize).checked_sub(1).and_then(|i| self.resolved.get(i)) {
+            Some(Resolved::Failed(message)) => err(format!("{what}: {message}")),
+            Some(r) => Ok(r),
+            None => err(format!("{what}: reference number {id:#x} was never issued")),
+        }
+    }
+}
+
+impl Resolver for Decoder<'_> {
     fn s(&mut self, id: u32, what: &str) -> Result<StrId, ImageError> {
-        match self.target(id, what)? {
-            Target::Text(bytes) => {
-                let bytes = bytes.clone();
-                Ok(self.strings.intern(&bytes))
-            }
-            Target::Sym(SymRef::String(symbol)) => {
-                let symbol = *symbol;
-                self.intern_symbol(symbol)
-            }
-            Target::Sym(other) => err(format!("{what}: {other:?} used as a string")),
+        match self.get(id, what)? {
+            Resolved::Str(s) => Ok(*s),
+            _ => err(format!("{what}: reference {id:#x} is not a string")),
         }
     }
     fn ty(&mut self, id: u32, what: &str) -> Result<TypeId, ImageError> {
-        match self.target(id, what)? {
-            Target::Sym(SymRef::Type(symbol)) => {
-                let symbol = *symbol;
-                self.type_by_symbol(symbol, what)
-            }
+        match self.get(id, what)? {
+            Resolved::Type(t) => Ok(*t),
             _ => err(format!("{what}: reference {id:#x} is not a type")),
         }
     }
@@ -323,559 +281,91 @@ impl Resolver for Build<'_> {
         self.ty(id, what)
     }
     fn res(&mut self, id: u32, what: &str) -> Result<ResId, ImageError> {
-        match self.target(id, what)? {
-            Target::Sym(SymRef::Resource(hash)) => {
-                let hash = *hash;
-                Ok(self.resource_by_hash(hash, None))
-            }
+        match self.get(id, what)? {
+            Resolved::Res(r) => Ok(*r),
             _ => err(format!("{what}: reference {id:#x} is not a resource")),
         }
     }
     fn proc(&mut self, id: u32, what: &str) -> Result<ProcId, ImageError> {
-        match self.target(id, what)? {
-            Target::Sym(r @ (SymRef::Proc { .. } | SymRef::Verb { .. } | SymRef::ArgumentSource { .. })) => {
-                let key = reference_key(*r, self.tables.slots());
-                match key {
-                    Some(key) => self.proc_by_key(key, what),
-                    None => err(format!("{what}: no key for {r:?}")),
-                }
-            }
+        match self.get(id, what)? {
+            Resolved::Proc(p) => Ok(*p),
             _ => err(format!("{what}: reference {id:#x} is not a procedure")),
         }
     }
     fn inst(&mut self, id: u32, what: &str) -> Result<InstId, ImageError> {
-        match self.target(id, what)? {
-            Target::Sym(SymRef::Instance(alias)) => {
-                let alias = *alias;
-                Ok(self.instance_for(alias))
-            }
+        match self.get(id, what)? {
+            Resolved::Inst(i) => Ok(*i),
             _ => err(format!("{what}: reference {id:#x} is not an instance")),
         }
     }
     fn global(&mut self, id: u32, what: &str) -> Result<GlobalId, ImageError> {
-        match self.target(id, what)? {
-            Target::Sym(r @ (SymRef::Var { .. } | SymRef::VariableSlot(_) | SymRef::BuiltinGlobalVars | SymRef::ProcedureStatic(_))) => {
-                let key = reference_key(*r, self.tables.slots());
-                match key {
-                    Some(key) => self.global_for(key, what),
-                    None => err(format!("{what}: no key for {r:?}")),
-                }
-            }
+        match self.get(id, what)? {
+            Resolved::Global(g) => Ok(*g),
             _ => err(format!("{what}: reference {id:#x} is not a variable")),
         }
     }
 }
 
+/// Run `work` over contiguous ranges of `0..len` (balanced by `weight`) on the build's workers, or on this
+/// thread without an executor; the results come back in range order.
+fn over_ranges<T: Send>(
+    executor: Option<&dm_exec::BuildExecutor>,
+    len: usize,
+    weight: impl Fn(usize) -> usize,
+    work: impl Fn(Range<usize>) -> T + Sync,
+) -> Vec<T> {
+    let Some(executor) = executor.filter(|executor| executor.workers() > 1 && len > 1) else {
+        return if len == 0 { Vec::new() } else { vec![work(0..len)] };
+    };
+    let ranges = dm_exec::weighted_ranges(len, executor.workers() * 8, weight);
+    let mut outputs: Vec<Option<T>> = (0..ranges.len()).map(|_| None).collect();
+    let work = &work;
+    executor.scope(|scope| {
+        for (range, slot) in ranges.into_iter().zip(outputs.iter_mut()) {
+            scope.spawn(move |_| *slot = Some(work(range)));
+        }
+    });
+    outputs.into_iter().map(|o| o.expect("every range ran")).collect()
+}
+
+type Decoded = Result<(Vec<Insn>, Option<SourceLoc>), ImageError>;
+
 impl PreparedCold {
-    /// The program image of this compile, from the pre-link units. `engine` is the engine template
-    /// the compile used. Returns the image and the list of parts not produced yet.
+    /// The program image of this compile, from the pre-link units. `engine` is the engine template the
+    /// compile used and `stage` the compile's non-text output stage (resources, map, skin); `executor` runs
+    /// the record model's metadata and the code decode on the build's workers. Returns the image and the time
+    /// of each step.
     pub fn to_image(
         &self,
         engine: &[u8],
         values: &dyn TypeValuePolicy,
+        stage: Option<&dyn NonTextOutputStage>,
+        executor: Option<&dm_exec::BuildExecutor>,
     ) -> Result<(ProgramImage, Vec<String>), ImageError> {
-        let dmb = Dmb::from_bytes(engine).map_err(|e| ImageError(format!("engine template: {e}")))?;
-        let (mut base, layout) = from_dmb_model(&dmb)?;
-        let engine_procs = dmb.procs.len() as u32;
-        let engine_vars = dmb.variables.len() as u32;
-
-        let mut tmpl_proc = vec![None; dmb.procs.len()];
-        for (id, &index) in layout.procs.iter().enumerate() {
-            tmpl_proc[index as usize] = Some(ProcId(id as u32));
-        }
-        let tmpl_global: HashMap<u32, GlobalId> =
-            layout.globals.iter().enumerate().map(|(g, &var)| (var, GlobalId(g as u32))).collect();
-        let mut type_by_path = HashMap::new();
-        for (i, t) in base.types.iter().enumerate() {
-            type_by_path.entry(base.string(t.path).to_vec()).or_insert(TypeId(i as u32));
-        }
-        let strings = StringInterner::from_strings(std::mem::take(&mut base.strings));
-
-        let projection = &self.projection;
-        let mut shared_fields = HashMap::new();
-        for field in projection.fields.iter() {
-            if field.shared && field.role == FieldRole::Declaration {
-                shared_fields
-                    .entry((field.declaring_owner, field.name))
-                    .or_insert((field.wire_flags.unwrap_or(0) & 3, field.value.clone()));
-            }
-        }
-        let mut statics = HashMap::new();
-        for s in projection.procedure_statics.iter() {
-            statics.insert(s.identity, (s.wire_flags & 3, s.value.clone()));
-        }
-
-        let mut b = Build {
-            image: base,
-            strings,
-            targets: Vec::new(),
-            sym_ids: HashMap::new(),
-            text_ids: HashMap::new(),
-            type_by_path,
-            proc_by_key: BTreeMap::new(),
-            tmpl_proc,
-            tmpl_global,
-            engine_procs,
-            engine_vars,
-            global_by_key: BTreeMap::new(),
-            resource_by_hash: HashMap::new(),
-            instance_by_alias: HashMap::new(),
-            shared_fields,
-            statics,
-            tables: &self.frozen.tables,
-            symbols: self.symbols.as_ref(),
-            values,
-            counters: BTreeMap::new(),
-        };
-
-        // Source types: those the engine template lacks are new rows.
-        for t in projection.types.iter() {
-            if t.path == SymbolId::of("/") {
-                continue; // the global scope has no class row
-            }
-            let path = b.text_of(t.path)?;
-            if b.type_by_path.contains_key(&path) {
-                continue;
-            }
-            let path_id = b.strings.intern(&path);
-            let id = TypeId(b.image.types.len() as u32);
-            b.image.types.push(TypeDef { path: path_id, parent: None, ..TypeDef::default() });
-            b.type_by_path.insert(path, id);
-        }
-        // Parents resolve after every row exists: a source type may precede its parent.
-        for t in projection.types.iter() {
-            if t.path == SymbolId::of("/") {
-                continue;
-            }
-            let Some(p) = t.parent else { continue };
-            if p == SymbolId::of("/") {
-                continue; // the global scope is not a class, so a root type has no parent row
-            }
-            let path = b.text_of(t.path)?;
-            let id = b.type_by_symbol(t.path, "type")?;
-            if b.image.types[id.0 as usize].parent.is_some() || b.image.types[id.0 as usize].path != b.strings.intern(&path) {
-                continue;
-            }
-            let parent = b.type_by_symbol(p, "type parent")?;
-            b.image.types[id.0 as usize].parent = Some(parent);
-        }
-
-        // Procs: allocate every row first so code can name any of them.
         let batch = &self.frozen;
-        let mut unit_ids = Vec::with_capacity(batch.units.len());
-        for unit in &batch.units {
-            let id = ProcId(b.image.procs.len() as u32);
-            b.image.procs.push(empty_proc());
-            b.proc_by_key.insert(crate::symbolic::unit_key(unit.lowered.identity), id);
-            unit_ids.push(id);
-        }
-        let mut helper_ids = Vec::with_capacity(batch.helpers.len());
-        for helper in &batch.helpers {
-            let id = ProcId(b.image.procs.len() as u32);
-            b.image.procs.push(empty_proc());
-            b.proc_by_key.insert(crate::symbolic::helper_key(helper.owner, helper.argument), id);
-            helper_ids.push(id);
-        }
-        let mut init_ids = Vec::with_capacity(batch.initializers.len());
-        for init in &batch.initializers {
-            let id = ProcId(b.image.procs.len() as u32);
-            b.image.procs.push(empty_proc());
-            b.proc_by_key.insert(Key::Initializer(init.identity), id);
-            init_ids.push(id);
-        }
-
-        let strip = self.frozen.tables.strips_debug_ops();
-        for (unit, &id) in batch.units.iter().zip(&unit_ids) {
-            let def = b.unit_proc(unit, projection, strip)?;
-            b.image.procs[id.index()] = def;
-        }
-        for (helper, &id) in batch.helpers.iter().zip(&helper_ids) {
-            let def = b.helper_proc(helper, batch, strip)?;
-            b.image.procs[id.index()] = def;
-        }
-        for (init, &id) in batch.initializers.iter().zip(&init_ids) {
-            let def = b.initializer_proc(init, strip)?;
-            b.image.procs[id.index()] = def;
-        }
-
-        // Source parameters that name a helper.
-        for (unit, &id) in batch.units.iter().zip(&unit_ids) {
-            if let Some(abi) = unit.lowered.abi.as_ref() {
-                for (n, source) in abi.argument_sources.iter().enumerate() {
-                    if let ArgumentSource::Helper { argument } = source {
-                        let key = crate::symbolic::helper_key(unit.lowered.identity, *argument as u32);
-                        let helper = b.proc_by_key(key, "argument source")?;
-                        b.image.procs[id.index()].params[n].source_proc = Some(helper);
-                    }
-                }
-            }
-        }
-
-        // Class and world proc/verb lists: the source's, then the engine's own.
-        let mut lists: BTreeMap<(SymbolId, bool), Vec<ProcId>> = BTreeMap::new();
-        for &key in projection.procedure_membership.iter() {
-            let (owner, verb) = match key {
-                Key::Proc { owner, .. } => (owner, false),
-                Key::Verb { owner, .. } => (owner, true),
-                _ => return err("a non-method key in the procedure membership order"),
-            };
-            if owner != SymbolId::of("/") {
-                let p = b.proc_by_key(key, "procedure membership")?;
-                lists.entry((owner, verb)).or_default().push(p);
-            }
-        }
-        for ((owner, verb), mut entries) in lists {
-            if owner == SymbolId::of("/world") {
-                let old = std::mem::take(&mut b.image.world.global_procs);
-                entries.extend(old);
-                for &p in &entries {
-                    if b.image.procs[p.index()].owner == ProcOwner::Generated {
-                        b.image.procs[p.index()].owner = ProcOwner::Global;
-                    }
-                }
-                b.image.world.global_procs = entries;
-            } else {
-                let t = b.type_by_symbol(owner, "procedure membership")?;
-                for &p in &entries {
-                    if b.image.procs[p.index()].owner == ProcOwner::Generated {
-                        b.image.procs[p.index()].owner = ProcOwner::Type(t);
-                        b.image.procs[p.index()].is_verb = verb;
-                    }
-                }
-                let slot = if verb { &mut b.image.types[t.index()].verbs } else { &mut b.image.types[t.index()].procs };
-                let old = std::mem::take(slot);
-                entries.extend(old);
-                *slot = entries;
-            }
-        }
-
-        // Initializers that hang off a type or the world.
-        for (init, &id) in batch.initializers.iter().zip(&init_ids) {
-            match init.identity {
-                InitializerIdentity::Global => b.image.world.global_init = Some(id),
-                InitializerIdentity::Class(owner) => {
-                    let t = b.type_by_symbol(owner, "class initializer")?;
-                    b.image.types[t.index()].initializer = Some(id);
-                }
-                InitializerIdentity::Map { .. } | InitializerIdentity::Modified(_) => {}
-            }
-        }
-
-        b.world_and_header(self, batch, strip)?;
-
-        let mut image = b.image;
-        image.strings = b.strings.finish();
-        let mut missing: Vec<String> = PARTS_MISSING.iter().map(|s| s.to_string()).collect();
-        for (what, n) in b.counters {
-            missing.push(format!("{what}: {n}"));
-        }
-        Ok((image, missing))
-    }
-}
-
-fn empty_proc() -> ProcDef {
-    ProcDef {
-        owner: ProcOwner::Generated,
-        is_verb: false,
-        path: None,
-        name: None,
-        desc: None,
-        category: None,
-        src_kind: 0,
-        src_param: 255,
-        flags_compact: 4,
-        flags_extended: None,
-        params: Vec::new(),
-        locals: Vec::new(),
-        source: None,
-        code: Vec::new(),
-    }
-}
-
-impl Build<'_> {
-    /// Words of one frozen procedure with every relocation numbered by this producer, decoded.
-    fn decode(
-        &mut self,
-        code: &dm_ir::SymbolicCode,
-        origins: &dyn SourceBindingAccess,
-        strip: bool,
-        what: &str,
-    ) -> Result<(Vec<rustydream_image::Insn>, Option<rustydream_image::SourceLoc>), ImageError> {
-        let mut failure = None;
-        let mut words = code
-            .link(|reference| match reference {
-                SymRef::LineDelta(delta) => origins.first_line().checked_add(delta),
-                SymRef::SourceLine(origin) => origins.line(origin),
-                SymRef::SourceFile(origin) => {
-                    let Some(symbol) = origins.file(origin) else {
-                        failure = Some(format!("{what}: no file for origin {origin}"));
-                        return None;
-                    };
-                    match self.text_of(symbol) {
-                        Ok(bytes) => Some(self.text_number(bytes)),
-                        Err(e) => {
-                            failure = Some(e.0);
-                            None
-                        }
-                    }
-                }
-                other => Some(self.reference_number(other)),
-            })
-            .map_err(|e| ImageError(format!("{what}: {e:?}")))?;
-        if let Some(message) = failure {
-            return err(message);
-        }
-        // The `.dmb` writer binds a client path to payload 0 (the client is not a class row).
-        for site in code.relocations() {
-            if let dm_ir::RelocationEncoding::PackedValue24 { tag: 59 } = site.encoding {
-                words[site.offset as usize] = 59;
-                words[site.offset as usize + 1] = 0;
-            }
-            if matches!(site.reference, SymRef::BuiltinGlobalVars) {
-                if let dm_ir::RelocationEncoding::PackedValue24 { tag } = site.encoding {
-                    words[site.offset as usize] = u32::from(tag);
-                    words[site.offset as usize + 1] = 0;
-                }
-            }
-        }
-        if strip {
-            crate::symbolic::debug_strip::strip_debug_ops(&mut words).map_err(|e| ImageError(format!("{what}: {e}")))?;
-        }
-        let result = decode::decode_code(self, &words, what);
-        if result.is_err() {
-            // Tracing for a decode failure: the head of the words and the relocation sites the link filled.
-            let head: Vec<String> = words.iter().take(48).map(|w| format!("{w:#x}")).collect();
-            let sites: Vec<String> = code
-                .relocations()
-                .take(16)
-                .map(|site| format!("{}:{:?}:{:?}", site.offset, site.encoding, site.reference))
-                .collect();
-            eprintln!("image decode failure in {what}: words {} = [{}]; relocations [{}]", words.len(), head.join(" "), sites.join(", "));
-        }
-        result
-    }
-
-    fn label(&self, identity: UnitIdentity) -> String {
-        format!(
-            "{}/{:?}/{} #{}",
-            self.symbols.text(identity.owner).unwrap_or("?"),
-            identity.namespace,
-            self.symbols.text(identity.name).unwrap_or("?"),
-            identity.occurrence
+        let symbols = self.symbols.as_ref();
+        let mut notes: Vec<String> = Vec::new();
+        let mut clock = std::time::Instant::now();
+        let mut lap = |notes: &mut Vec<String>, what: &str| {
+            notes.push(format!("timing {what}: {:.3}s", clock.elapsed().as_secs_f64()));
+            clock = std::time::Instant::now();
+        };
+        let modified = crate::modified_initializers::Stage { descriptors: &self.modified, types: values, next: stage };
+        let mut dmb = crate::composition::compose_model(
+            engine,
+            batch,
+            symbols,
+            (&self.projection, values),
+            Some(&modified),
+            executor,
         )
-    }
+        .map_err(|e| ImageError(format!("record model: {e:?}")))?;
+        lap(&mut notes, "record model (composer tables, no code)");
 
-    fn unit_proc(
-        &mut self,
-        unit: &crate::symbolic::FrozenUnit,
-        projection: &crate::class_projection::ClassProjection,
-        strip: bool,
-    ) -> Result<ProcDef, ImageError> {
-        let identity = unit.lowered.identity;
-        let what = self.label(identity);
-        let abi = unit.lowered.abi.as_ref().ok_or_else(|| ImageError(format!("{what}: ABI not authoritative")))?;
-        let frame = &unit.lowered.frame;
-        let declared = projection
-            .procedure_declarations
-            .get(&crate::symbolic::unit_key(identity))
-            .copied()
-            .ok_or_else(|| ImageError(format!("{what}: no declaration provenance")))?;
-        let path = unit.metadata_recipe.path(self.symbols, declared).map_err(|e| ImageError(format!("{what}: {e:?}")))?;
-        let default_display =
-            unit.metadata_recipe.display(self.symbols).map_err(|e| ImageError(format!("{what}: {e:?}")))?;
-        let display = abi.layout.display_name.as_deref().unwrap_or(default_display.as_bytes());
-        let (flags, extended) = abi.layout.encoded_flags();
-
-        let mut params = Vec::new();
-        for (n, name) in frame.argument_names.iter().enumerate() {
-            let source = abi.argument_sources.get(n).ok_or_else(|| ImageError(format!("{what}: argument source missing")))?;
-            let value_source = match source {
-                ArgumentSource::Builtin { kind, parameter } => u32::from(*kind) | (u32::from(*parameter) << 8),
-                ArgumentSource::Helper { .. } => 0x40,
-            };
-            params.push(ParamDef {
-                name: self.strings.intern(name.as_bytes()),
-                default: Const::Null,
-                type_flags: frame.argument_type_flags[n],
-                value_source,
-                source_proc: None,
-            });
-        }
-        let locals = frame
-            .local_names
-            .iter()
-            .map(|name| LocalDef { name: self.strings.intern(name.as_bytes()), default: Const::Null })
-            .collect();
-        let (code, source) = self.decode(unit.frozen.code(), &unit.lowered.debug_origins, strip, &what)?;
-        Ok(ProcDef {
-            owner: ProcOwner::Generated,
-            is_verb: identity.namespace == Namespace::Verb,
-            path: Some(self.strings.intern(path.as_bytes())),
-            name: Some(self.strings.intern(display)),
-            desc: abi.layout.description.as_deref().map(|d| self.strings.intern(d)),
-            category: match &abi.layout.category {
-                Category::Text(value) => Some(self.strings.intern(value)),
-                Category::Default | Category::Null => None,
-            },
-            src_kind: abi.layout.source_kind,
-            src_param: abi.layout.source_parameter,
-            flags_compact: flags,
-            flags_extended: extended,
-            params,
-            locals,
-            source: if strip { None } else { source },
-            code,
-        })
-    }
-
-    fn helper_proc(
-        &mut self,
-        helper: &crate::symbolic::FrozenHelper,
-        batch: &crate::symbolic::FrozenBatch,
-        strip: bool,
-    ) -> Result<ProcDef, ImageError> {
-        let what = format!("argument source {} #{}", self.label(helper.owner), helper.argument);
-        let owner = batch
-            .units
-            .iter()
-            .find(|u| u.lowered.identity == helper.owner)
-            .ok_or_else(|| ImageError(format!("{what}: owning procedure is absent")))?;
-        let argument = helper.argument as usize;
-        let count = argument.max(helper.frozen.referenced_argument_prefix() as usize);
-        let names = &owner.lowered.frame.argument_names;
-        if count > names.len() {
-            return err(format!("{what}: parameter prefix {count} exceeds the owner's {} parameters", names.len()));
-        }
-        let params = names[..count]
-            .iter()
-            .map(|name| ParamDef {
-                name: self.strings.intern(name.as_bytes()),
-                default: Const::Null,
-                type_flags: 0,
-                value_source: 0,
-                source_proc: None,
-            })
-            .collect();
-        let locals = helper
-            .local_names
-            .iter()
-            .map(|name| LocalDef { name: self.strings.intern(name.as_bytes()), default: Const::Null })
-            .collect();
-        let (code, source) = self.decode(helper.frozen.code(), &helper.debug_origins, strip, &what)?;
-        let mut def = empty_proc();
-        def.params = params;
-        def.locals = locals;
-        def.code = code;
-        def.source = if strip { None } else { source };
-        Ok(def)
-    }
-
-    fn initializer_proc(&mut self, init: &crate::symbolic::FrozenInitializer, strip: bool) -> Result<ProcDef, ImageError> {
-        let what = format!("initializer {:?}", init.identity);
-        let locals = init
-            .local_names
-            .iter()
-            .map(|name| LocalDef { name: self.strings.intern(name.as_bytes()), default: Const::Null })
-            .collect();
-        let (code, source) = self.decode(init.frozen.code(), &init.debug_origins, strip, &what)?;
-        let mut def = empty_proc();
-        def.locals = locals;
-        def.code = code;
-        def.source = if strip { None } else { source };
-        Ok(def)
-    }
-}
-
-impl Build<'_> {
-    /// The world directives of the source (`world_projection`, applied by `world_writer` in the
-    /// `.dmb` path), and the header flags and compatibility line the composer derives.
-    fn world_and_header(
-        &mut self,
-        prepared: &PreparedCold,
-        batch: &crate::symbolic::FrozenBatch,
-        strip: bool,
-    ) -> Result<(), ImageError> {
-        use crate::world_projection::{DefaultKind, Directive, TextField};
-        let projection = &prepared.projection;
-        let world = SymbolId::of("/world");
-        let mut named = Vec::new();
-        for field in projection.fields.iter().filter(|f| f.owner == world && f.intrinsic) {
-            let DefaultValue::Scalar(value) = &field.value else {
-                return err("world intrinsic constructor default unsupported");
-            };
-            let name = self.symbols.text(field.name).ok_or_else(|| ImageError("world field spelling missing".into()))?;
-            named.push((name, value));
-        }
-        let mut directives = crate::world_projection::project(named).map_err(|e| ImageError(format!("world policy {e:?}")))?;
-        let has_name = directives.iter().any(|d| matches!(d, Directive::Text { field: TextField::Name, .. }));
-        if !has_name {
-            if let Some(name) = self.values.world_name_default() {
-                directives.insert(0, Directive::Text { field: TextField::Name, bytes: Some(name) });
-            }
-        }
-        let mut flags_set = 0u32;
-        let mut flags_clear = 0u32;
-        let mut compat = dm_ir::header_compat::HeaderCompat::default();
-        for directive in directives {
-            match directive {
-                Directive::Text { field, bytes } => {
-                    let id = bytes.map(|b| self.strings.intern(&b));
-                    match field {
-                        TextField::Name => self.image.world.name = id,
-                        TextField::Status => self.image.world.server_name = id,
-                        TextField::Hub => self.image.world.hub = id,
-                        TextField::HubPassword => self.image.world.hub_password = id,
-                    }
-                }
-                Directive::DefaultType { kind, path } => {
-                    let ty = match path {
-                        Some(p) => Some(self.type_by_symbol(p, "world default")?),
-                        None => None,
-                    };
-                    match kind {
-                        DefaultKind::Mob => self.image.world.default_mob = ty,
-                        DefaultKind::Turf => self.image.world.default_turf = ty,
-                        DefaultKind::Area => self.image.world.default_area = ty,
-                    }
-                }
-                Directive::Dimension { axis, value } => {
-                    *self.image.map.dimensions.get_mut(axis).ok_or_else(|| ImageError("invalid world axis".into()))? = value;
-                }
-                Directive::View(value) => {
-                    self.image.world.view_dimensions = value;
-                    flags_clear |= 0x200;
-                    flags_set &= !0x200;
-                }
-                Directive::TickMilliseconds(v) => self.image.world.tick_lag_ms = v,
-                Directive::Version(v) => self.image.world.version = v,
-                Directive::CacheLifespan(v) => self.image.world.cache_lifespan = v,
-                Directive::IconSize(v) => {
-                    self.image.world.icon_dimensions_format[0] = v;
-                    self.image.world.icon_dimensions_format[1] = v;
-                    if self.image.world.savefile_byond_version == 0 {
-                        compat.note(514, 507);
-                    }
-                }
-                Directive::MapFormat(v) => {
-                    self.image.world.icon_dimensions_format[2] = v;
-                    if self.image.world.savefile_byond_version == 0 {
-                        compat.note(514, 507);
-                    }
-                }
-                Directive::Flag { mask, enabled } => {
-                    if enabled {
-                        flags_set |= mask;
-                        flags_clear &= !mask;
-                    } else {
-                        flags_clear |= mask;
-                        flags_set &= !mask;
-                    }
-                }
-            }
-        }
-        // Header flags the composer derives from the procedure images.
-        let mut source_features = projection.source_features;
+        // Header facts the composer reads off the linked code: from each unit's features instead.
+        let mut source_features = self.projection.source_features;
         let (mut external, mut debug) = (false, false);
+        let mut compat = dm_ir::header_compat::HeaderCompat::default();
         let mut note = |features: crate::symbolic::BytecodeFeatures| {
             let features = features.composed_under(&batch.tables);
             external |= features.external;
@@ -892,27 +382,188 @@ impl Build<'_> {
         for init in &batch.initializers {
             note(init.bytecode_features());
         }
-        let _ = strip;
-        let mut flags = self.image.header.flags;
-        flags |= flags_set;
-        flags &= !flags_clear;
         if source_features.world_cpu {
-            flags |= 1;
+            dmb.header.flags |= 1;
         }
         if source_features.native_graphics {
-            flags &= !0x40;
+            dmb.header.flags &= !0x40;
         }
         if external {
-            flags |= 0x2000_0000;
+            dmb.header.flags |= 0x2000_0000;
         }
         if debug {
-            flags |= 0x0002_0000;
+            dmb.header.flags |= 0x0002_0000;
         }
-        self.image.header.flags = flags;
-        if let Some(mut current) = dm_ir::header_compat::HeaderCompat::parse(&self.image.header.compatibility_line) {
-            current.union(compat);
-            self.image.header.compatibility_line = current.line();
+        crate::header_compat::apply(&mut dmb, compat);
+
+        // Resource names: the first alias of each (id, kind), as the `.rsc` carries them.
+        let mut names: HashMap<(u32, u8), Vec<u8>> = HashMap::new();
+        for (content, alias) in modified.resource_names() {
+            let Some(index) = batch.tables.index(Key::Resource(content)) else { continue };
+            let Some(record) = dmb.resources.get(index as usize) else { continue };
+            if let Some(text) = symbols.text(alias) {
+                names.entry((record.id, record.kind)).or_insert_with(|| text.as_bytes().to_vec());
+            }
         }
-        Ok(())
+        lap(&mut notes, "header features and resource names");
+
+        let open = from_dmb_model_open(&dmb, names)?;
+        for (what, seconds) in open.phases() {
+            notes.push(format!("timing   tables: {what}: {seconds:.3}s"));
+        }
+        let mut proc_at = vec![None; dmb.procs.len()];
+        for (id, &index) in open.layout().procs.iter().enumerate() {
+            proc_at[index as usize] = Some(ProcId(id as u32));
+        }
+        let mut b = Build { open, proc_at, tables: &batch.tables, symbols };
+        lap(&mut notes, "model to image tables");
+
+        let mut jobs: Vec<Job> = Vec::with_capacity(batch.units.len() + batch.helpers.len() + batch.initializers.len());
+        jobs.extend(batch.units.iter().map(Job::Unit));
+        jobs.extend(batch.helpers.iter().map(Job::Helper));
+        jobs.extend(batch.initializers.iter().map(Job::Initializer));
+        let strip = batch.tables.strips_debug_ops();
+        let weight = |i: usize| jobs[i].code().word_len();
+
+        // Pass 1: what each body mentions.
+        let mentions = over_ranges(executor, jobs.len(), weight, |range| {
+            let mut seen: HashSet<SymRef> = HashSet::new();
+            let mut files: HashSet<SymbolId> = HashSet::new();
+            let mut out = Mentions::default();
+            for job in &jobs[range] {
+                let origins = job.origins();
+                let mut file_cache: HashMap<u32, Option<SymbolId>> = HashMap::new();
+                for site in job.code().relocations() {
+                    match site.reference {
+                        SymRef::LineDelta(_) | SymRef::SourceLine(_) => {}
+                        SymRef::SourceFile(origin) => {
+                            let file = *file_cache.entry(origin).or_insert_with(|| origins.file(origin));
+                            if let Some(file) = file {
+                                if files.insert(file) {
+                                    out.files.push(file);
+                                }
+                            }
+                        }
+                        reference => {
+                            if reference == SymRef::BuiltinGlobalVars
+                                && !matches!(site.encoding, dm_ir::RelocationEncoding::PackedValue24 { .. })
+                            {
+                                out.builtin_vars_as_variable = true;
+                            }
+                            if seen.insert(reference) {
+                                out.refs.push(reference);
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        });
+        lap(&mut notes, "pass 1: symbols each body mentions");
+
+        // Pass 2: number and resolve each distinct symbol once.
+        let mut numbering = Numbering::default();
+        let builtin_vars_as_variable = mentions.iter().any(|m| m.builtin_vars_as_variable);
+        for m in &mentions {
+            for &file in &m.files {
+                numbering.file(file);
+            }
+            for &reference in &m.refs {
+                numbering.sym(reference);
+            }
+        }
+        let mut resolved: Vec<Resolved> = Vec::with_capacity(numbering.targets.len());
+        for (n, &target) in numbering.targets.iter().enumerate() {
+            let one = b.resolve(target, builtin_vars_as_variable).map_err(|e| ImageError(format!("reference {}: {e}", n + 1)))?;
+            resolved.push(one);
+        }
+        drop(mentions);
+        lap(&mut notes, "pass 2: number and resolve symbols");
+
+        // Pass 3: link and decode every body.
+        let label = |job: &Job| match job {
+            Job::Unit(unit) => unit_label(symbols, unit.lowered.identity),
+            Job::Helper(helper) => format!("argument source {} #{}", unit_label(symbols, helper.owner), helper.argument),
+            Job::Initializer(init) => format!("initializer {:?}", init.identity),
+        };
+        let numbering = &numbering;
+        let resolved_ref = &resolved[..];
+        let decoded: Vec<Vec<Decoded>> = over_ranges(executor, jobs.len(), weight, |range| {
+            jobs[range].iter().map(|job| decode_body(job, numbering, resolved_ref, strip, &label(job))).collect()
+        });
+        lap(&mut notes, "pass 3: link and decode bodies");
+        for (job, result) in jobs.iter().zip(decoded.into_iter().flatten()) {
+            let (code, source) = result?;
+            let id = b.proc_row(job.key()).map_err(|e| ImageError(format!("{}: {e}", label(job))))?;
+            let def = &mut b.open.image.procs[id.index()];
+            def.code = code;
+            def.source = if strip { None } else { source };
+        }
+        let (image, _layout) = b.open.finish();
+        lap(&mut notes, "finish");
+        Ok((image, notes))
     }
+}
+
+fn unit_label(symbols: &dm_ir::SymbolTable, identity: UnitIdentity) -> String {
+    format!(
+        "{}/{:?}/{} #{}",
+        symbols.text(identity.owner).unwrap_or("?"),
+        identity.namespace,
+        symbols.text(identity.name).unwrap_or("?"),
+        identity.occurrence
+    )
+}
+
+/// One body's words, every relocation numbered from the shared numbering, decoded against the resolution table.
+fn decode_body(job: &Job, numbering: &Numbering, resolved: &[Resolved], strip: bool, what: &str) -> Decoded {
+    let code = job.code();
+    let origins = job.origins();
+    let mut failure = None;
+    let mut words = code
+        .link(|reference| match reference {
+            SymRef::LineDelta(delta) => origins.first_line().checked_add(delta),
+            SymRef::SourceLine(origin) => origins.line(origin),
+            SymRef::SourceFile(origin) => {
+                let Some(symbol) = origins.file(origin) else {
+                    failure = Some(format!("{what}: no file for origin {origin}"));
+                    return None;
+                };
+                numbering.by_file.get(&symbol).copied()
+            }
+            other => numbering.by_sym.get(&other).copied(),
+        })
+        .map_err(|e| ImageError(format!("{what}: {e:?}")))?;
+    if let Some(message) = failure {
+        return err(message);
+    }
+    // The `.dmb` writer binds a client path to payload 0 (the client is not a class row).
+    for site in code.relocations() {
+        if let dm_ir::RelocationEncoding::PackedValue24 { tag: 59 } = site.encoding {
+            words[site.offset as usize] = 59;
+            words[site.offset as usize + 1] = 0;
+        }
+        if matches!(site.reference, SymRef::BuiltinGlobalVars) {
+            if let dm_ir::RelocationEncoding::PackedValue24 { tag } = site.encoding {
+                words[site.offset as usize] = u32::from(tag);
+                words[site.offset as usize + 1] = 0;
+            }
+        }
+    }
+    if strip {
+        crate::symbolic::debug_strip::strip_debug_ops(&mut words).map_err(|e| ImageError(format!("{what}: {e}")))?;
+    }
+    let mut decoder = Decoder { resolved };
+    let result = decode::decode_code(&mut decoder, &words, what);
+    if result.is_err() {
+        // Tracing for a decode failure: the head of the words and the relocation sites the link filled.
+        let head: Vec<String> = words.iter().take(48).map(|w| format!("{w:#x}")).collect();
+        let sites: Vec<String> = code
+            .relocations()
+            .take(16)
+            .map(|site| format!("{}:{:?}:{:?}", site.offset, site.encoding, site.reference))
+            .collect();
+        eprintln!("image decode failure in {what}: words {} = [{}]; relocations [{}]", words.len(), head.join(" "), sites.join(", "));
+    }
+    result
 }

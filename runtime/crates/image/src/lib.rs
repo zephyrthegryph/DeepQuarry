@@ -20,6 +20,7 @@ pub mod decode;
 pub mod ids;
 pub mod from_dmb;
 pub mod model;
+pub mod open;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};

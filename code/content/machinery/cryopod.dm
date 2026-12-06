@@ -328,7 +328,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	for(var/mob/M in to_despawn)
 		despawn_occupant(M)
 
-	persist_despawned_mob(to_despawn, src)
+	persist_despawned_mob(to_despawn)
 	if(isliving(to_despawn))
 		var/mob/living/L = to_despawn
 		for(var/obj/belly/B as anything in L.vore_organs)
@@ -686,18 +686,6 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 //Overrides!
 
-/obj/machinery/cryopod
-	// The corresponding spawn point type that user despawning here will return at next round.
-	// Note: We use a type instead of name so that its validity is checked at compile time.
-	var/spawnpoint_type = /datum/spawnpoint/cryo
-
-/obj/machinery/cryopod/robot
-	spawnpoint_type = /datum/spawnpoint/cyborg
-
-// Used at centcomm for the elevator
-/obj/machinery/cryopod/robot/door/dorms
-	spawnpoint_type = /datum/spawnpoint/tram
-
 ///Door specifically for a site in tether. Or other places that uses a 2x1 glass door.
 /obj/machinery/cryopod/robot/door/dorms/tether_glass
 	name = "elevator"
@@ -720,7 +708,6 @@ CAPABILITIES(/obj/machinery/cryopod)
 	occupied_icon_state = "tele1"
 	on_store_message = "has departed via short-range teleport."
 	on_enter_occupant_message = "The teleporter activates, and you step into the swirling portal."
-	spawnpoint_type = /datum/spawnpoint/gateway
 
 /obj/machinery/computer/cryopod/gateway
 	name = "teleport oversight console"

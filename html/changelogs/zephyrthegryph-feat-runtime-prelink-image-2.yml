@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The own runtime's program image built from the compiler's pre-link units now equals the one read from the .dmb on every fixture and on the game test build; dmbc --emit-image works through the daemon and after cached or incremental compiles, and rustydream opens an emitted image directly"

@@ -1,4 +1,4 @@
-// FluffAdd — Cyborg module + chassis picker (Looks tab, robot mode).
+// FluffAdd — Cyborg module + chassis picker (Identity tab, under the species, robot mode).
 //
 // Trigger row shows the current Module + Chassis with the chassis thumbnail.
 // Clicking Change opens a fullscreen modal overlay (matching SpeciesPicker)

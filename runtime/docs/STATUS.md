@@ -215,41 +215,54 @@ Also in this round (all shared code in bvm, hosts only add thin hooks): BYOND's 
 provide `new /savefile` and `new /file`. Conformance went from 38 differences to 3 (`text_macro_ref`, `types_new_args_order`, `types_new_named_args`: see `conformance/known_differences.md`).
 Parked in `runtime/conformance/parked/` (not in the corpus; they ran once on DreamDaemon and their results informed the code above, they need a golden run and bvm hooks for savefile/image): snippets for savefile Index/Read, PickProb, image(), RNG variants, `vars`, `\ref`/`\icon`.
 `byond_ops.md` rows were not flipped to `verified` in this round.
-## from_units (second producer of ProgramImage), 2026-12-06
+## from_units (second producer of ProgramImage), 2026-12-06 (parity reached, lane feat/runtime-prelink-image-2)
 
-Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
+The gate is met: `rustydream image-diff` reports zero differences between the image built from the pre-link units and the
+image `from_dmb` reads from the `.dmb` of the same compile, on every dmbc fixture that compiles (889 of 1,172 `.dme`; the other 283 are
+diagnostic or invalid-input fixtures the compiler refuses) and on the game test build.
 
-What exists: `PreparedCold::to_image` (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`) builds a `ProgramImage`
-from the frozen units, the class projection and the symbols, with no table assignment and no `.dmb` writer.
-`dmbc compile --emit-image <file>` (one-shot, full compile; with an incremental result pass `--no-cache`) writes it
-next to the normal outputs; "instead of the `.dmb`" is not done, and the daemon path only works when the daemon
-serves a full compile. `rustydream image-diff a.img b.img [--limit N]` runs `rustydream_image::canon::diff`
-(ignores ids, string and table order; compares everything else). The decoder is shared (`decode.rs`).
+How (details in `image.md` section 5): `composition::compose_model` runs the composer's record writers with no procedure code (no word linked,
+nothing encoded), `from_dmb::from_dmb_model_open` converts that model with the `.dmb` reader's table walk, and the code comes from the units
+(three passes: symbols each body mentions, number and resolve them once, link and decode on the build's workers). Types, headers, members, mob rows,
+type order, variables and the 370 linker-added globals, instances, resources (names from the stage's roster), the map, the world, header flags and
+the compat line are equal by construction; nothing in `image-diff` was loosened (canonical form: `image.md` section 5).
 
-Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), units image vs `from_dmb` of the same compile
-(53,224 types, 132,291 procs, 8,004,469 instructions in both): proc code and heads equal except the map-instance
-init procs; counts per category (a=dmb, b=units; only-a / only-b / differing):
-header 0/0/1 (flags), type_order 0/0/1, types 0/23/426,683, proc_set 1,337/1,337/0, proc_code 1,337/1,337/1,237,
-globals 370/47/3, resources 3,819/2,417/0, instances 3,271/0/70, world 0/0/3, map 7,994/0/1.
+Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), before / after (only-in-dmb / only-in-units / differing):
 
-Timing (this machine, dev-fast dmbc, two workers): image from units 14.9 s (+0.55 s write) vs link
-(SymbolicLinking 5.2 s) + Composition (4.1 s, includes the `.dmb` write) = 9.3 s in the same run. The units image is
-SLOWER today because it is a cold decode of 8 M instructions plus the template conversion; it also produces less.
-`from_dmb` of the `.dmb` 11 s, diff 22 s.
+| category | before | after |
+|---|---|---|
+| header | 0/0/1 | 0/0/0 |
+| type_order | 0/0/1 | 0/0/0 |
+| types | 0/23/426,683 | 0/0/0 (1,224,129 compared) |
+| proc_set | 1,337/1,337/0 | 0/0/0 |
+| proc_code | 1,337/1,337/1,237 | 0/0/0 (132,291 procs, 8,004,469 instructions) |
+| globals | 370/47/3 | 0/0/0 (4,767) |
+| resources | 3,819/2,417/0 | 0/0/0 (3,819) |
+| instances | 3,271/0/70 | 0/0/0 (3,341) |
+| world | 0/0/3 | 0/0/0 |
+| map | 7,994/0/1 | 0/0/0 (7,995) |
 
-Reproduce: build dmbc (`cargo build --profile dev-fast -p dmbc` in `tools/dmb`) and rustydream (`-p rustydream` in `runtime`), copy
-`fluffstation.dme` to `fluffstation.test.dme`, `dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG
---artifact-directory D --emit-image D/units.img fluffstation.test.dme`, then `rustydream image-from-dmb D/fluffstation.test.dmb --out D/dmb.img`,
-`rustydream image-diff D/dmb.img D/units.img`.
+Timing (same compile run, quiet machine, dev-fast dmbc, 2 workers; `DMB_TIMINGS_DETAIL=1` prints the composer's own phases):
+the image from units 5.77 s (record model 2.12, model to tables 0.61, pass 1 0.26, pass 2 0.39, pass 3 decode 2.28, +0.53 s to write it)
+against the compile's SymbolicLinking 4.81 s + Composition (links the words, writes the `.dmb`) 4.85 s + `from_dmb` load of that `.dmb` 6.41 s = 16.07 s.
+Loading the saved image takes 2.14 s (`rustydream image-info`). Before this lane the units image took 14.9 s. Under heavy machine load the same
+steps scale together (one run: units image 21.5 s against link 29.0 + composition 16.2 + `from_dmb` 10.5). `decode_code` no longer allocates a
+context string or a hash entry per instruction (it also speeds `from_dmb`).
 
-Next steps, in order of count:
-1. Types (426k): header fields, var declarations, defaults, builtin overrides and mob rows of source types; reuse the
-   projection's headers/members logic from a NEW module (class_projection*, cold.rs were off limits to this lane).
-2. Type order: the writer's class order comes from the linker's `class_inventory`; mirror it or sort canonically.
-3. Map-instance init procs (1,337 only-a/only-b: keyed differently, instance numbering) and instances/map/resources:
-   resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
-4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
-5. Print time-per-step in `to_image`; make the template conversion cached.
+`--emit-image` works in every mode: a stored session hit and a patch of the retained output are skipped for a request that carries it (the
+request compiles the whole program), so the daemon, a cached one-shot compile and a compile after an incremental one all write the image
+(`dmbc/tests/image_emit_modes.rs`; the daemon in it is private: `DMB_DAEMON_NAMESPACE`, `DMB_CACHE_DIR`, idle exit 20 s).
+`rustydream_image::open::open` loads an image or a `.dmb` (`rustydream image-info FILE`; `image-diff` takes either), so a boot needs no `.dmb`.
+
+Reproduce: in `tools/dmb`: `cargo build --profile dev-fast -p dmbc`; every fixture: `cargo test --profile dev-fast -p dmbc --test image_parity`
+(about 9 min); modes: `cargo test --profile dev-fast -p dmbc --test image_emit_modes`. The game: copy `fluffstation.dme` to `fluffstation.test.dme`, then
+`dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG --artifact-directory D --emit-image D/units.img fluffstation.test.dme`
+(prints the time of each step as `program image: timing ...`), `rustydream image-diff D/fluffstation.test.dmb D/units.img` (build rustydream with
+`cargo build -p rustydream` in `runtime`; add `--config 'profile.dev.package.rustydream-image.opt-level=3'` and the same for `byond-dmb` for a quick diff).
+
+Next: the bvm world loads the image through `open::open` (lane feat/runtime-world-from-image); the units image still needs the compile's table
+assignment (`SymbolicLinking`) and the composer's record model, so removing the whole-program link step in the compiler itself is a separate step
+(the record model is 2.1 s of the 5.8 s); `Insn.operands` is a `Vec` per instruction (a flat operand pool would cut decode time and image size).
 
 ### 2026-12-06 bvm boot items (feat/runtime-conformance-2)
 - `NewArgList` (0xcf) expansion and list `Cut`/`Join`/`Swap` already exist in bvm on master (`calls.rs`, `simple.rs`); `RemoveAll` is not a BYOND list proc and is not implemented.

@@ -89,8 +89,8 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/toggle/human/digitigrade, "appearance", "body")
 	// Cyborg chassis — driven by the RobotChassisPicker editor (appearance/chassis).
 	// The two underlying text prefs are hidden from the auto-renderer.
-	tag_pref(., /datum/preference/text/human/robot_module, "appearance", "chassis", PREF_WIDGET_HIDDEN)
-	tag_pref(., /datum/preference/text/human/robot_chassis, "appearance", "chassis", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/text/human/robot_module, "identity", "chassis", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/text/human/robot_chassis, "identity", "chassis", PREF_WIDGET_HIDDEN)
 	// Blood (moved to Identity; the savefile keys are unchanged, so saved values carry over)
 	tag_pref(., /datum/preference/text/human/b_type, "identity", "blood")
 	tag_pref(., /datum/preference/text/human/blood_reagents, "identity", "blood")
@@ -173,17 +173,16 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/typed_list/body_perks, "mind_body", null, PREF_WIDGET_HIDDEN)
 	tag_pref(., /datum/preference/typed_list/mind_perks, "mind_body", null, PREF_WIDGET_HIDDEN)
 
-	// VORE TAB REMOVED — prefs moved into Game / Identity. Backup/resleeve
-	// prefs go to Game/Persistence (they're save-state). Vore directory
-	// (player-facing ad copy) goes to Identity/Directory. Thermal messages
-	// and personal kink prefs go to Game/Roleplay.
-	tag_pref(., /datum/preference/text/human/vore_egg_type, "game", "roleplay")
-	tag_pref(., /datum/preference/choiced/human/sensorpref, "game", "input")
+	// Suit sensors are chosen on the Loadout tab, under the slots.
+	tag_pref(., /datum/preference/choiced/human/sensorpref, "loadout", "sensors")
 	tag_pref(., /datum/preference/toggle/human/ignore_shoes, "game", "roleplay")
-	// Backup / persistence
-	tag_pref(., /datum/preference/toggle/human/capture_crystal, "game", "persistence")
-	tag_pref(., /datum/preference/toggle/human/auto_backup_implant, "game", "persistence")
-	tag_pref(., /datum/preference/toggle/human/borg_petting, "game", "roleplay")
+	// The Preferences tab: backup and resleeving, capture crystals, borg petting (borgs only).
+	tag_pref(., /datum/preference/toggle/human/auto_backup_implant, "preferences", "backup")
+	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "preferences", "backup")
+	tag_pref(., /datum/preference/toggle/human/resleeve_scan, "preferences", "backup")
+	tag_pref(., /datum/preference/toggle/human/mind_scan, "preferences", "backup")
+	tag_pref(., /datum/preference/toggle/human/capture_crystal, "preferences", "capture")
+	tag_pref(., /datum/preference/toggle/human/borg_petting, "preferences", "borg")
 	// Directory subgroup (player ad copy / OOC tags) — lives under Identity.
 	tag_pref(., /datum/preference/toggle/human/show_in_directory, "identity", "directory")
 	tag_pref(., /datum/preference/choiced/human/directory_tag, "identity", "directory")
@@ -191,16 +190,8 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/choiced/human/directory_sexualitytag, "identity", "directory")
 	tag_pref(., /datum/preference/choiced/human/directory_erptag, "identity", "directory")
 	tag_pref(., /datum/preference/text/human/directory_ad, "identity", "directory")
-	// Thermal composite (editor) — under Game/Roleplay.
-	tag_pref(., /datum/preference/custom_heat, "game", "roleplay", PREF_WIDGET_HIDDEN)
-	tag_pref(., /datum/preference/custom_cold, "game", "roleplay", PREF_WIDGET_HIDDEN)
 
-	//// GAME (formerly: persistence + nif + pai + misc) ////
-	// Persistence
-	tag_pref(., /datum/preference/numeric/human/persistence_settings, "game", "persistence", PREF_WIDGET_HIDDEN)
-	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "game", "persistence")
-	tag_pref(., /datum/preference/toggle/human/resleeve_scan, "game", "persistence")
-	tag_pref(., /datum/preference/toggle/human/mind_scan, "game", "persistence")
+	//// GAME (pai + shadekin) ////
 	// PAI char config
 	tag_pref(., /datum/preference/text/pai_name, "game", "pai")
 	tag_pref(., /datum/preference/text/pai_description, "game", "pai", PREF_WIDGET_LONGTEXT)
@@ -215,10 +206,10 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/numeric/living/flicker_time, "game", "shadekin")
 	tag_pref(., /datum/preference/numeric/living/flicker_break_chance, "game", "shadekin")
 	tag_pref(., /datum/preference/numeric/living/flicker_distance, "game", "shadekin")
-	// NIF (handled by editor)
-	tag_pref(., /datum/preference/nif_path, "game", "nif", PREF_WIDGET_HIDDEN)
-	tag_pref(., /datum/preference/numeric/nif_durability, "game", "nif", PREF_WIDGET_HIDDEN)
-	tag_pref(., /datum/preference/nif_savedata, "game", "nif", PREF_WIDGET_HIDDEN)
+	// NIF (handled by the nif_status editor, under the slots of the Loadout tab)
+	tag_pref(., /datum/preference/nif_path, "loadout", "nif", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/numeric/nif_durability, "loadout", "nif", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/nif_savedata, "loadout", "nif", PREF_WIDGET_HIDDEN)
 	// Internal / hidden (derived flags, internal state)
 	tag_pref(., /datum/preference/limb_colors, "appearance", "organs", PREF_WIDGET_HIDDEN)
 	tag_pref(., /datum/preference/organ_data, null, null, PREF_WIDGET_HIDDEN)

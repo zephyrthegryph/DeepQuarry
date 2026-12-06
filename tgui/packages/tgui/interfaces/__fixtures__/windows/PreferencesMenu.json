@@ -14,9 +14,7 @@
 			"SOUND_MIDI": 1,
 			"media_volume": 60,
 			"sound_instruments": 50,
-			"SOUND_MENTORHELP": 1,
-			"VISIBLE_TUMMIES": 1,
-			"MicroPickup": 0
+			"SOUND_MENTORHELP": 1
 		}
 	}
 }
