@@ -180,6 +180,49 @@ fn changed_locals_splice_a_new_frame_and_match_fresh() {
 }
 
 #[test]
+fn procedure_statics_splice_and_match_fresh() {
+    // A body edit that adds a `var/static` local, edits its value, edits the body around it or adds a proc that declares
+    // one takes the general path: the static's Variables record and footer pair are appended (or rewritten in place).
+    // A removed static is a removal; whether it splices or declines, the output equals a fresh compile. Every revision equals a fresh compile.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let body = |statics: &str, tail: &str| {
+        TREE.replace(
+            "    var/datum/base/item = new\n    return item.value\n",
+            &format!("    var/datum/base/item = new\n{statics}    return item.value{tail}\n"),
+        )
+    };
+    let added = body("    var/static/counter = 4\n", " + counter");
+    let rewritten = body("    var/static/counter = 5\n", " + counter");
+    let texty = body("    var/static/counter = \"abc\"\n", " + length(counter)");
+    let beside = body("    var/static/counter = \"abc\"\n", " + length(counter) + 1");
+    let two = format!(
+        "{}/datum/base/proc/static_probe()\n    var/static/probe_count = 3\n    var/static/probe_null\n    return probe_count\n",
+        beside
+    );
+    let mut previous = initial.clone();
+    for source in [added, rewritten, texty, beside.clone(), TREE.to_string(), beside, two] {
+        edit_all(&roots, &source);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "a changed static must publish new content");
+        previous = current;
+    }
+    assert_eq!(
+        crate::retained_output::applied(&roots.manifest(0)),
+        6,
+        "every static edit but the removal takes the retained-output splice (the removal names the static and declines)"
+    );
+    // Removing a static is checked against a fresh compile only.
+    edit_all(&roots, TREE);
+    compare_revision(&shared, &roots);
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), 6);
+    let _ = (previous, initial);
+}
+
+#[test]
 fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
     // Added procs/verbs/overrides append to the retained model (semantic
     // equivalence is asserted by compare_revision); a referenced new name

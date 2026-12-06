@@ -387,13 +387,6 @@ pub(super) fn admit_appended(
         .collect();
     let base_index: HashMap<usize, usize> =
         aligned.iter().enumerate().map(|(old, &new)| (new, old)).collect();
-    for &index in &changed {
-        let old = &base.shape.bodies[base_index[&index]];
-        let new = &shape.bodies[index];
-        if new.text != old.text && (new.guarded || old.guarded) {
-            return Err("changed body declares a static or global var".into());
-        }
-    }
     if changed.len() + inserted.len() > SPLICE_LIMIT {
         return Err("too many bodies to patch".into());
     }
@@ -433,6 +426,7 @@ pub(super) fn splice_appended(
         Arc<crate::driver_facts::PreparedAbiUnits>,
         Arc<crate::startup::StartupFacts>,
     ),
+    statics: super::statics::StaticPlan,
     executor: &dm_exec::BuildExecutor,
 ) -> Result<Patched, String> {
     let AppendAdmission {
@@ -488,6 +482,7 @@ pub(super) fn splice_appended(
         entries.extend(unit_entries);
         fresh.push((unit, record));
     }
+    entries.extend(statics.entries());
     let (tables, added) = link
         .tables
         .extended(entries, &starts)
@@ -500,7 +495,7 @@ pub(super) fn splice_appended(
                 index,
                 tables.content(key).ok_or("appended string content")?.to_vec(),
             )),
-            dm_link::Key::Proc { .. } | dm_link::Key::Verb { .. } => {}
+            dm_link::Key::Proc { .. } | dm_link::Key::Verb { .. } | dm_link::Key::ProcedureStatic(_) => {}
             other => return Err(format!("append would add {other:?}")),
         }
     }
@@ -759,6 +754,8 @@ pub(super) fn splice_appended(
         base.dmb_hash,
         |model| crate::composition::append::append_table_strings(model, &new_strings),
         |model, strings| {
+            // Static records first: the link tables number them from the model's record count.
+            statics.apply(model, strings, &tables)?;
             for (row, words) in &rows {
                 *model.lists.get_mut(*row).ok_or_else(|| {
                     crate::composition::CompositionError::NonContiguous("code row".into())
