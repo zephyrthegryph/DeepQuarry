@@ -109,7 +109,7 @@ pub trait CapturedFieldEvaluator {
         value: &SymbolicExpression,
     ) -> Result<SemanticValue, String>;
 }
-fn wire_flags(flags: u32, owner: SymbolId) -> Result<(u32, bool), ProjectionError> {
+pub(crate) fn wire_flags(flags: u32, owner: SymbolId) -> Result<(u32, bool), ProjectionError> {
     if flags & !15 != 0 {
         return Err(ProjectionError::Unsupported(
             "unknown source variable modifiers".into(),
@@ -583,6 +583,7 @@ mod members;
 pub use members::materialize_members;
 pub(crate) use members::materialize_members_with_roster;
 pub(crate) use members::FieldRecords;
+pub(crate) use members::plain_scalar_record;
 
 fn encoded_constant(kind: u8, value: u32) -> Result<Vec<u32>, ProjectionError> {
     if kind != 42 && value > 0x00ff_ffff {
