@@ -2417,3 +2417,64 @@ expansion 2.5 s: `RetainedDeclarations` and the joined expansion are not on disk
 startup capture, ABI preparation, admission). The directive plan is still keyed by the absolute project path, so a root switch finds
 none (`frontend stored plan: none`); prepared inputs restore from disk (`disk_hits=6919`). A new compiler image still makes the first
 build after it cold (the prewarm on publish covers lanes, not the test server's production variant).
+
+## Everything through the daemon (lane `fix/one-daemon-everywhere`, 2026-12-06)
+
+User order 2026-12-06: "Fix it so everything always uses one daemon." Before it, 62 of the last 102 recorded compiles were one-shot
+(`origin.mode` "one-shot": every focused run and post-push check) and the daemon's few compiles mostly missed (`no-session`,
+`no-patch-base`).
+
+**Why the 2026-10-28 order existed.** `0ada4bd05bb` ("train: no dmbc daemon"): the batch train's precheck workers each compiled in a root of
+their own and the user wanted no resident 8-10 GB process next to the desktop; the commit records no incident. The hazards that could
+matter now are handled by the daemon itself: memory (adaptive budget: 12 GB of RAM kept free, admission waits, an idle session is released
+first, `DMB_DAEMON_MEMORY_BUDGET_GB` 16), capacity (a compile the daemon cannot admit exits 75 and `admission_retry.ts` queues it again, up
+to `NATIVE_ADMISSION_MAX_MIN`), a client killed at the focused-run cap (the daemon cancels a build whose client disconnected, `8d184659382`;
+`run_guard.js` kills only the run's own DreamDaemon worlds) and an idle daemon (exits after 3600 s with nothing to do).
+`2026-11-30` (`a2b2fa7dbac`, branch `compiler/daemon-everywhere`) had already reversed the order, but that single commit was never merged:
+master still exported `NATIVE_NO_DAEMON=1 DMB_DAEMON_AUTOSTART=0` from `focused_test.sh` and `post_push_check.sh`, and the rename commit
+carried the old text over. This lane ports its prewarm part (a daemon session of the candidate, for the variants compiled in the last six
+hours, else the unit-test variant) and removes the exports. `NATIVE_NO_DAEMON=1` stays an opt-out a caller sets on purpose.
+`tools/ci/test_focused_caps.sh` fails when an entry point forces it again.
+
+**How sessions are keyed and evicted.**
+- One daemon process per compiler image (`Endpoint::generation(identity)`): a compiler publish starts a new, cold daemon (the old one drains
+  and exits "superseded and idle"); the prewarm exists to make that daemon warm before `current` moves.
+- One session per `(compile root directory, engine template, bootstrap flag)` (`SessionKey`, `daemon/service.rs`); the production and test
+  variants of a root are variants inside it. The compile root is chosen by the machine compile slot: slot N is root N
+  (`fluffstation-l1`, `fluffstation-r2-l1`, ...). A lane that runs with `SLOTS_DM_COMPILE=1` (the lane brief) always gets slot 1, so every lane
+  shares the session of root 1 and each worktree switch is a patch or a whole compile; the test server (default capacity 2) lands in root 2.
+  Two compile sessions are the usual day.
+- `analyze` keeps a session of its own per worktree (`hosted_frontend`: bootstrap key, the worktree path itself), small (about 0.5-1 GB) but
+  counted in the same budget. The budget is 16 GB (`DEFAULT_RETAINED_BUDGET`): two compile sessions are 12.7 GB p90, so a day with ratchet
+  runs in five lanes can pass it, and the least recently used idle session (usually the test server's) is released whole
+  (`evicted:memory-budget`); its next compile restores the stored patch base from disk (a patch, not a whole compile, unless the base is
+  refused). No release was logged in the window below.
+- Everything is dropped after 3600 s idle (`DMB_DAEMON_IDLE_EXIT_SECS`); the first compile of a new process answers a repeat of the stored
+  text as a hit (`session=miss(no-session)`, `hit`, 6.6 s measured) and a changed text by restoring the stored patch base.
+
+**Why the daemon rows said `no-session` and `no-patch-base`, even for back-to-back server restarts** (rows of 2026-12-05/06):
+- `no-session`: each row was a new daemon process (pids 25536, 31636, 33216, 29336, 2676, 13336: `served_before` 0, `process_age_s` 87 to
+  6290). Each earlier one had left for `superseded and idle` (a compiler publish: 25536) or `idle-seconds=3600`. Nothing else used the daemon in
+  between, so it never stayed warm: the lanes compiled one-shot and kept no session. A restart of the test server is only "back to back" for
+  the game; the daemon had been idle for an hour or replaced by a new image.
+- `no-patch-base` / `incremental output declined: no retained output`: the first compile of a variant in a session has nothing to patch (a
+  production compile after the test variant of the same root, 12-05 13:17/13:18), a `failed` compile leaves no output (12-05 00:07 to 00:16: three
+  rows), and a `hit` served from a restored base does not retain it, so the compile after it restores the base from disk again.
+
+**What still forces whole compiles** (measured with two focused runs in a row, then a one-line body edit, same worktree and root,
+2026-12-06; `compile-stats.jsonl`):
+
+| Run | origin | session | path | wall |
+|---|---|---|---|---|
+| 1, tree unchanged (daemon 13336, age 1430 s) | daemon | miss(no-session) | hit (stored base of the same text) | 6.6 s |
+| 2, after the one-line body edit | daemon | miss(no-patch-base) | full: `non-text input changed: resource folder listing (tgui\public)` | 37.7 s |
+
+Run 2 restored the stored patch base of this program text and then declined it because `tgui/public` lists differently from the worktree
+that stored the base. `tgui/public` is gitignored build output holding every chunk a tgui build ever wrote, so each worktree's listing
+differs (pool-3 920 entries, pool-c1 4, pool-2 1299, test-server 3098; the manifest names 404). The compiler records that folder's listing as
+an input (`code/library/ui/asset_cache/assets/tgui.dm` reads chunks from it), and a shared root alternates worktrees, so **every worktree switch is a
+whole compile, which is most compiles of a lane day** (doc table above: "non-text input differs", 37 compiles, mean 55 s). The fix is not a
+tooling flag: the root should present the listing of the chunks the manifest names, not of the worktree's whole folder (a compile-root or
+snapshot change), or the compiler should not record the listing of a folder the program only reads named files from. Left for its own lane.
+Other causes unchanged: a declaration edit (whole), a new compiler image (cold), a failed compile (no retained output), a first compile of a
+variant, and a daemon that idled out.

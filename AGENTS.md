@@ -232,7 +232,9 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
 `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0` (Bun's shared cache once built a sibling worktree);
 `build.ts` refuses to run if its root differs from the invoking worktree's toplevel.
 
-- **Daemon-less entry points.** `focused_test.sh` and `post_push_check.sh` export `NATIVE_NO_DAEMON=1` and `DMB_DAEMON_AUTOSTART=0`: a focused or post-push compile never starts a dmbc daemon (user order, 2026-10-28); the daemon notes below apply to `build.sh` targets that do not set it.
+- **Everything compiles through the one shared daemon** (user order 2026-12-06, reversing the 2026-10-28 daemon-less order): focused runs,
+  post-push checks, `build.sh` targets and the prewarm. No script sets `NATIVE_NO_DAEMON`; `NATIVE_NO_DAEMON=1` is an opt-out a caller sets on
+  purpose (a benchmark, an equivalence proof). Why and what it costs: `tools/dmb/doc/retained_frontend.md`, "Everything through the daemon".
 - **Native compiler (default).** `build.sh dm`, `dm-test` and `focused_test.sh` compile with
   the in-tree Rust compiler `tools/dmb` through a resident daemon; the targets build `dmbc` first (cargo machine slot, skipped when
   current). `DM_COMPILER=dreammaker` (alias `byond`) is the other compiler. A native compiler failure fails the build: the automatic
@@ -246,7 +248,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   session per project root, evicts the least recently used past its memory budget and shares decoded values across sessions. Never kill a
   daemon process by hand (an evicted session just pays one full compile); only a `DMB_DAEMON_NAMESPACE` you set yourself isolates a caller
   (a benchmark or experiment). Variables: `doc/env_vars.md`; design: `tools/dmb/doc/retained_frontend.md`, `tools/build/lib/dmbc_daemons.ts`.
-  A new compiler is prewarmed (one compile with it, one-shot when the publisher is daemon-less, e.g. a focused run's tool prep) before it
+  A new compiler is prewarmed (a daemon session of it, for the variants compiled in the last six hours, else the unit-test variant) before it
   becomes `current`: every disk memo is keyed by the compiler image, so without it each lane's next compile is cold (about 150 s). Every
   compile, one-shot included, is recorded in `E:/fluff-cache/dmb-daemon/compile-stats.jsonl` (`dmbc --daemon-stats` groups them by origin).
 - **Icon repack** (`dmbc steps icons`, `tools/dmb/crates/dm-buildsteps/src/icons.rs`; reference semantics `tools/icon_repack/`):
