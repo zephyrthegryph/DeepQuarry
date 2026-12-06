@@ -13,7 +13,6 @@ use std::path::PathBuf;
 struct BodyParts {
     digest: u128,
     text: u128,
-    guarded: bool,
     path: u32,
     file: u32,
     line: u64,
@@ -140,7 +139,6 @@ impl OutputBase {
             .map(|body| BodyParts {
                 digest: body.digest,
                 text: body.text,
-                guarded: body.guarded,
                 path: paths.id(&body.path),
                 file: files.id(&body.file),
                 line: body.line as u64,
@@ -231,8 +229,7 @@ impl OutputBase {
                 Some(BodyShape {
                     digest: body.digest,
                     text: body.text,
-                    guarded: body.guarded,
-                    path: path(body.path)?,
+                        path: path(body.path)?,
                     file: Arc::clone(files.get(body.file as usize)?),
                     line: usize::try_from(body.line).ok()?,
                     lines: usize::try_from(body.lines).ok()?,
