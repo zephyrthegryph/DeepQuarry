@@ -18,7 +18,6 @@ pub struct AuxmosState {
     pub world_dimensions: Option<(u32, u32, u32)>,
     pub gases: BTreeMap<String, AuxmosGas>,
     pub mixtures: BTreeMap<Entity, AuxmosMixture>,
-    next_mixture: u64,
     watched_mixtures: BTreeMap<u64, u8>,
     dirty_mixtures: BTreeMap<u64, u8>,
     mixture_revisions: BTreeMap<u64, u64>,
@@ -28,9 +27,6 @@ pub struct AuxmosState {
 
 #[derive(Clone, Debug, Default)]
 struct AtmosphereTurf {
-    mixture: Option<u64>,
-    flags: i32,
-    blocked: bool,
     adjacency: BTreeMap<Entity, u8>,
 }
 
@@ -465,103 +461,6 @@ fn gas_mixture_handle(value: &DmValue, name: &str) -> Result<u64, EcsVmError> {
     }
 }
 
-fn gas_mixture_entity(value: &DmValue, name: &str) -> Result<Entity, EcsVmError> {
-    match value {
-        DmValue::Entity(entity) => Ok(*entity),
-        _ => Err(EcsVmError::Unsupported(format!(
-            "{name} expected a gas-mixture datum, received {value:?}"
-        ))),
-    }
-}
-
-fn copy_gas_mixture_state(
-    world: &mut World,
-    destination: Entity,
-    source: Entity,
-) -> Result<(), EcsVmError> {
-    let mut state = world.get_resource_mut::<AuxmosState>().ok_or_else(|| {
-        EcsVmError::Unsupported("copy_from used before Auxmos initialization".into())
-    })?;
-    let copied = state
-        .mixtures
-        .get(&source)
-        .cloned()
-        .ok_or_else(|| EcsVmError::Unsupported("copy_from source is not registered".into()))?;
-    let destination_mix = state
-        .mixtures
-        .get_mut(&destination)
-        .ok_or_else(|| EcsVmError::Unsupported("copy_from destination is not registered".into()))?;
-    destination_mix.volume = copied.volume;
-    destination_mix.temperature = copied.temperature;
-    destination_mix.moles = copied.moles;
-    let handle = destination_mix.handle;
-    mark_mixture_changed(&mut state, handle, 0xff);
-    Ok(())
-}
-
-fn gas_id(value: &DmValue, name: &str) -> Result<String, EcsVmError> {
-    match value {
-        DmValue::String(value) | DmValue::TypePath(value) => Ok(value.clone()),
-        value => Err(EcsVmError::Unsupported(format!(
-            "{name} expected a gas id, received {value:?}"
-        ))),
-    }
-}
-
-fn mark_mixture_changed(state: &mut AuxmosState, handle: u64, mask: u8) {
-    *state.mixture_revisions.entry(handle).or_default() += 1;
-    if let Some(interest) = state.watched_mixtures.get(&handle).copied() {
-        state
-            .dirty_mixtures
-            .entry(handle)
-            .and_modify(|dirty| *dirty |= mask & interest)
-            .or_insert(mask & interest);
-    }
-}
-
-fn register_atmosphere_turf(
-    runtime: &dyn GeneratedRuntime,
-    world: &mut World,
-    turf: Entity,
-    flags: i32,
-) -> Result<(), EcsVmError> {
-    if flags < 0 {
-        world
-            .get_resource_or_insert_with(AuxmosState::default)
-            .atmosphere_turfs
-            .remove(&turf);
-        return Ok(());
-    }
-    let blocked = runtime
-        .load_field(world, turf, "blocks_air")
-        .map(|value| value.truthy())
-        .unwrap_or(false);
-    let mixture = if blocked {
-        None
-    } else {
-        match runtime.load_field(world, turf, "air")? {
-            DmValue::Entity(air) => world
-                .get_resource::<AuxmosState>()
-                .and_then(|state| state.mixtures.get(&air).map(|mixture| mixture.handle)),
-            DmValue::Null => None,
-            _ => None,
-        }
-    };
-    world
-        .get_resource_or_insert_with(AuxmosState::default)
-        .atmosphere_turfs
-        .insert(
-            turf,
-            AtmosphereTurf {
-                mixture,
-                flags,
-                blocked,
-                adjacency: BTreeMap::new(),
-            },
-        );
-    Ok(())
-}
-
 fn update_atmosphere_adjacency(
     runtime: &dyn GeneratedRuntime,
     world: &mut World,
@@ -863,66 +762,6 @@ pub fn install_auxmos_startup_natives(
         )?
         .with_bevy_external_native(
             "verdigris",
-            "byond:verdigris_init_ffi",
-            0,
-            0,
-            |_, world, _| {
-                world.get_resource_or_insert_with(AuxmosState::default);
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:verdigris_cleanup_ffi",
-            0,
-            0,
-            |_, _, _| Ok(DmValue::Null),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:verdigris_version_ffi",
-            0,
-            0,
-            |_, _, _| Ok(DmValue::String("rustydream-verdigris 0.1".into())),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:verdigris_allocator_diagnostics_ffi",
-            0,
-            0,
-            |_, _, _| {
-                Ok(DmValue::list(vec![
-                    DmValue::Number(0.0),
-                    DmValue::Number(0.0),
-                ]))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:auxmos_diagnostics_ffi",
-            0,
-            0,
-            |_, world, _| {
-                let values = world
-                    .get_resource::<AuxmosState>()
-                    .map(|state| {
-                        let mixtures = state.mixtures.len() as f64;
-                        let turfs = state.atmosphere_turfs.len() as f64;
-                        let dirty = state.dirty_mixtures.len() as f64;
-                        let watched = state.watched_mixtures.len() as f64;
-                        [
-                            mixtures, mixtures, 0.0, 0.0, dirty, watched, turfs, turfs, 0.0, 0.0,
-                            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                        ]
-                    })
-                    .unwrap_or([0.0; 17]);
-                Ok(DmValue::list(
-                    values.into_iter().map(DmValue::Number).collect(),
-                ))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
             "byond:process_turf_hook_ffi",
             2,
             2,
@@ -943,13 +782,6 @@ pub fn install_auxmos_startup_natives(
         )?
         .with_bevy_external_native(
             "verdigris",
-            "byond:atmos_callback_handle_ffi",
-            1,
-            1,
-            |_, _, _| Ok(DmValue::Number(0.0)),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
             "byond:thread_running_hook_ffi",
             0,
             0,
@@ -964,50 +796,10 @@ pub fn install_auxmos_startup_natives(
         )?
         .with_bevy_external_native(
             "verdigris",
-            "byond:update_reactions_ffi",
-            0,
-            0,
-            |_, _, _| Ok(DmValue::Null),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
             "byond:process_heat_notify_ffi",
             1,
             1,
             |_, _, _| Ok(DmValue::Null),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:verdigris_features_ffi",
-            0,
-            0,
-            |_, _, _| Ok(DmValue::String("auxmos,bevy-native".into())),
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:configure_world_ffi",
-            3,
-            3,
-            |_, world, arguments| {
-                let dimension = |index: usize, name: &str| -> Result<u32, EcsVmError> {
-                    let value = number(arguments[index].clone(), name)?;
-                    if value < 0.0 || value > u32::MAX as f64 || value.fract() != 0.0 {
-                        return Err(EcsVmError::Unsupported(format!(
-                            "Auxmos world dimension {name} is invalid: {value}"
-                        )));
-                    }
-                    Ok(value as u32)
-                };
-                let dimensions = (
-                    dimension(0, "maxx")?,
-                    dimension(1, "maxy")?,
-                    dimension(2, "maxz")?,
-                );
-                world
-                    .get_resource_or_insert_with(AuxmosState::default)
-                    .world_dimensions = Some(dimensions);
-                Ok(DmValue::Null)
-            },
         )?
         .with_bevy_external_native(
             "verdigris",
@@ -1040,274 +832,12 @@ pub fn install_auxmos_startup_natives(
         )?
         .with_bevy_external_native(
             "verdigris",
-            "byond:register_gasmixture_hook_ffi",
-            1,
-            1,
-            |runtime, world, arguments| {
-                let DmValue::Entity(entity) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let volume = number(
-                    runtime.load_field(world, entity, "initial_volume")?,
-                    "initial_volume",
-                )?;
-                let handle = {
-                    let mut state = world.get_resource_or_insert_with(AuxmosState::default);
-                    if let Some(mixture) = state.mixtures.get(&entity) {
-                        mixture.handle
-                    } else {
-                        state.next_mixture += 1;
-                        let handle = state.next_mixture;
-                        state.mixtures.insert(
-                            entity,
-                            AuxmosMixture {
-                                handle,
-                                volume,
-                                temperature: 0.0,
-                                moles: BTreeMap::new(),
-                            },
-                        );
-                        handle
-                    }
-                };
-                runtime.store_field(
-                    world,
-                    entity,
-                    "_extools_pointer_gasmixture",
-                    DmValue::Number(handle as f64),
-                )?;
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:unregister_gasmixture_hook_ffi",
-            1,
-            1,
-            |runtime, world, arguments| {
-                let DmValue::Entity(entity) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                if let Some(mut state) = world.get_resource_mut::<AuxmosState>() {
-                    state.mixtures.remove(&entity);
-                }
-                runtime.store_field(world, entity, "_extools_pointer_gasmixture", DmValue::Null)?;
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:copy_from_hook_ffi",
-            2,
-            2,
-            |_, world, arguments| {
-                let destination = gas_mixture_entity(&arguments[0], "copy_from destination")?;
-                let source = gas_mixture_entity(&arguments[1], "copy_from source")?;
-                copy_gas_mixture_state(world, destination, source)?;
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:return_temperature_hook_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "return_temperature")?;
-                Ok(DmValue::Number(
-                    world
-                        .get_resource::<AuxmosState>()
-                        .and_then(|state| state.mixtures.get(&entity))
-                        .map(|mixture| mixture.temperature)
-                        .unwrap_or(0.0),
-                ))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:return_volume_hook_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "return_volume")?;
-                Ok(DmValue::Number(
-                    world
-                        .get_resource::<AuxmosState>()
-                        .and_then(|state| state.mixtures.get(&entity))
-                        .map(|mixture| mixture.volume)
-                        .unwrap_or(0.0),
-                ))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:set_temperature_hook_ffi",
-            2,
-            2,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "set_temperature")?;
-                let temperature = number(arguments[1].clone(), "temperature")?.max(2.7);
-                let mut state = world.get_resource_or_insert_with(AuxmosState::default);
-                let mixture = state.mixtures.get_mut(&entity).ok_or_else(|| {
-                    EcsVmError::Unsupported("set_temperature used an unregistered mixture".into())
-                })?;
-                mixture.temperature = temperature;
-                let handle = mixture.handle;
-                mark_mixture_changed(&mut state, handle, 0xff);
-                Ok(DmValue::Number(temperature))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:set_volume_hook_ffi",
-            2,
-            2,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "set_volume")?;
-                let volume = number(arguments[1].clone(), "volume")?.max(0.0);
-                let mut state = world.get_resource_or_insert_with(AuxmosState::default);
-                let mixture = state.mixtures.get_mut(&entity).ok_or_else(|| {
-                    EcsVmError::Unsupported("set_volume used an unregistered mixture".into())
-                })?;
-                mixture.volume = volume;
-                let handle = mixture.handle;
-                mark_mixture_changed(&mut state, handle, 0xff);
-                Ok(DmValue::Number(volume))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:total_moles_hook_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "total_moles")?;
-                let total = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| state.mixtures.get(&entity))
-                    .map(|mixture| mixture.moles.values().sum())
-                    .unwrap_or(0.0);
-                Ok(DmValue::Number(total))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:return_pressure_hook_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "return_pressure")?;
-                let pressure = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| state.mixtures.get(&entity))
-                    .map(|mixture| {
-                        if mixture.volume > 0.0 {
-                            mixture.moles.values().sum::<f64>() * 8.31 * mixture.temperature
-                                / mixture.volume
-                        } else {
-                            0.0
-                        }
-                    })
-                    .unwrap_or(0.0);
-                Ok(DmValue::Number(pressure))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:get_moles_hook_ffi",
-            2,
-            2,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "get_moles")?;
-                let gas = gas_id(&arguments[1], "get_moles")?;
-                let moles = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| state.mixtures.get(&entity))
-                    .and_then(|mixture| mixture.moles.get(&gas))
-                    .copied()
-                    .unwrap_or(0.0);
-                Ok(DmValue::Number(moles))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:set_moles_hook_ffi",
-            3,
-            3,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "set_moles")?;
-                let gas = gas_id(&arguments[1], "set_moles")?;
-                let moles = number(arguments[2].clone(), "moles")?.max(0.0);
-                let mut state = world.get_resource_or_insert_with(AuxmosState::default);
-                let mixture = state.mixtures.get_mut(&entity).ok_or_else(|| {
-                    EcsVmError::Unsupported("set_moles used an unregistered mixture".into())
-                })?;
-                if moles == 0.0 {
-                    mixture.moles.remove(&gas);
-                } else {
-                    mixture.moles.insert(gas, moles);
-                }
-                let handle = mixture.handle;
-                mark_mixture_changed(&mut state, handle, 0xff);
-                Ok(DmValue::Number(moles))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:adjust_moles_hook_ffi",
-            3,
-            3,
-            |_, world, arguments| {
-                let entity = gas_mixture_entity(&arguments[0], "adjust_moles")?;
-                let gas = gas_id(&arguments[1], "adjust_moles")?;
-                let delta = number(arguments[2].clone(), "moles")?;
-                let mut state = world.get_resource_or_insert_with(AuxmosState::default);
-                let mixture = state.mixtures.get_mut(&entity).ok_or_else(|| {
-                    EcsVmError::Unsupported("adjust_moles used an unregistered mixture".into())
-                })?;
-                let moles = (mixture.moles.get(&gas).copied().unwrap_or(0.0) + delta).max(0.0);
-                if moles == 0.0 {
-                    mixture.moles.remove(&gas);
-                } else {
-                    mixture.moles.insert(gas, moles);
-                }
-                let handle = mixture.handle;
-                mark_mixture_changed(&mut state, handle, 0xff);
-                Ok(DmValue::Number(moles))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
             "byond:hook_register_gas_ffi",
             1,
             1,
             |runtime, world, arguments| {
                 register_gas(runtime, world, &arguments[0])?;
                 Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:hook_init_ffi",
-            1,
-            1,
-            |runtime, world, arguments| {
-                let DmValue::Entity(registry) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let datums = runtime.load_field(world, registry, "datums")?;
-                let list = match datums {
-                    DmValue::List(list) | DmValue::AssociativeList(list) => list,
-                    _ => return Err(EcsVmError::ExpectedList),
-                };
-                for key in list.values() {
-                    let gas = list.get(&key);
-                    register_gas(runtime, world, &gas)?;
-                }
-                world
-                    .get_resource_or_insert_with(AuxmosState::default)
-                    .initialized = true;
-                Ok(DmValue::Number(1.0))
             },
         )?
         .with_bevy_external_native(
@@ -1382,39 +912,6 @@ pub fn install_auxmos_startup_natives(
         )?
         .with_bevy_external_native(
             "verdigris",
-            "byond:hook_register_turf_ffi",
-            2,
-            2,
-            |runtime, world, arguments| {
-                let DmValue::Entity(turf) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let flags = number(arguments[1].clone(), "simulation flags")? as i32;
-                register_atmosphere_turf(runtime, world, turf, flags)?;
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:hook_register_turfs_bulk_ffi",
-            2,
-            2,
-            |runtime, world, arguments| {
-                let turfs = match &arguments[0] {
-                    DmValue::List(list) | DmValue::AssociativeList(list) => list.values(),
-                    _ => return Err(EcsVmError::ExpectedList),
-                };
-                let flags = number(arguments[1].clone(), "simulation flags")? as i32;
-                for value in turfs {
-                    if let DmValue::Entity(turf) = value {
-                        register_atmosphere_turf(runtime, world, turf, flags)?;
-                    }
-                }
-                Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
             "byond:hook_infos_ffi",
             1,
             1,
@@ -1442,58 +939,6 @@ pub fn install_auxmos_startup_natives(
                     }
                 }
                 Ok(DmValue::Null)
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:topology_matches_ffi",
-            1,
-            1,
-            |runtime, world, arguments| {
-                let DmValue::Entity(turf) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let expected = atmosphere_adjacency(runtime, world, turf);
-                let matches = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| state.atmosphere_turfs.get(&turf))
-                    .is_some_and(|node| node.adjacency == expected);
-                Ok(DmValue::Number(f64::from(matches)))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:turf_active_hook_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let DmValue::Entity(turf) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let active = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| state.atmosphere_turfs.get(&turf))
-                    .is_some_and(|node| !node.blocked && node.flags != 0 && node.mixture.is_some());
-                Ok(DmValue::Number(f64::from(active)))
-            },
-        )?
-        .with_bevy_external_native(
-            "verdigris",
-            "byond:hook_air_revision_ffi",
-            1,
-            1,
-            |_, world, arguments| {
-                let DmValue::Entity(turf) = arguments[0] else {
-                    return Err(EcsVmError::ExpectedEntity);
-                };
-                let revision = world
-                    .get_resource::<AuxmosState>()
-                    .and_then(|state| {
-                        let handle = state.atmosphere_turfs.get(&turf)?.mixture?;
-                        state.mixture_revisions.get(&handle).copied()
-                    })
-                    .unwrap_or(0);
-                Ok(DmValue::Number(revision as f64))
             },
         )
 }
@@ -1569,44 +1014,7 @@ mod tests {
     }
 
     #[test]
-    fn gas_copy_preserves_destination_identity_and_clones_physical_state() {
-        let mut world = World::new();
-        let source = world.spawn_empty().id();
-        let destination = world.spawn_empty().id();
-        let mut state = AuxmosState::default();
-        state.mixtures.insert(
-            source,
-            AuxmosMixture {
-                handle: 7,
-                volume: 2500.0,
-                temperature: 293.15,
-                moles: BTreeMap::from([("/datum/gas/oxygen".into(), 20.0)]),
-            },
-        );
-        state.mixtures.insert(
-            destination,
-            AuxmosMixture {
-                handle: 8,
-                volume: 1.0,
-                temperature: 0.0,
-                moles: BTreeMap::new(),
-            },
-        );
-        world.insert_resource(state);
-
-        copy_gas_mixture_state(&mut world, destination, source).unwrap();
-
-        let state = world.resource::<AuxmosState>();
-        let copied = &state.mixtures[&destination];
-        assert_eq!(copied.handle, 8);
-        assert_eq!(copied.volume, 2500.0);
-        assert_eq!(copied.temperature, 293.15);
-        assert_eq!(copied.moles["/datum/gas/oxygen"], 20.0);
-        assert_eq!(state.mixture_revisions[&8], 1);
-    }
-
-    #[test]
-    fn startup_natives_provide_diagnostics_and_strip_png_metadata() {
+    fn startup_natives_strip_png_metadata() {
         let project = tempfile::tempdir().unwrap();
         let path = project.path().join("minimap.png");
         let limits = IconLimits::default();
@@ -1631,30 +1039,6 @@ mod tests {
                 .unwrap(),
             DmValue::String(String::new())
         );
-        let DmValue::List(allocator) = runtime
-            .external_call(
-                &mut world,
-                "verdigris",
-                "byond:verdigris_allocator_diagnostics_ffi",
-                vec![],
-            )
-            .unwrap()
-        else {
-            panic!("allocator diagnostics must return a list")
-        };
-        assert_eq!(allocator.len(), 2);
-        let DmValue::List(auxmos) = runtime
-            .external_call(
-                &mut world,
-                "verdigris",
-                "byond:auxmos_diagnostics_ffi",
-                vec![],
-            )
-            .unwrap()
-        else {
-            panic!("Auxmos diagnostics must return a list")
-        };
-        assert_eq!(auxmos.len(), 17);
         assert_eq!(
             rustydream_resources::icon::decode_png(&std::fs::read(path).unwrap(), limits)
                 .unwrap()
