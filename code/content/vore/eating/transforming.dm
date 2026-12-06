@@ -1,11 +1,12 @@
 /obj/belly/proc/put_in_egg(atom/movable/M, message=0)
 	var/mob/living/carbon/human/O = owner
-	var/egg_path = /obj/structure/closet/secure_closet/egg
-	var/egg_name = "odd egg"
 
-	if(STATE_GET(O, vore_fx, vore_egg_type) in GLOB.tf_vore_egg_types)
-		egg_path = GLOB.tf_vore_egg_types[STATE_GET(O, vore_fx, vore_egg_type)]
-		egg_name = "[STATE_GET(O, vore_fx, vore_egg_type)] egg"
+	// The egg is the owner's species' own (the plain egg when the species has none).
+	var/species_egg = O.species?.name
+	if(!(species_egg in GLOB.tf_vore_egg_types))
+		species_egg = "Egg"
+	var/egg_path = GLOB.tf_vore_egg_types[species_egg]
+	var/egg_name = "[species_egg] egg"
 
 	var/obj/structure/closet/secure_closet/egg/egg = new egg_path(src)
 	M.forceMove(egg)

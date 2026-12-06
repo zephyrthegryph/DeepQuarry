@@ -243,7 +243,14 @@ impl Vm {
             // `call(lib, fn)(...)` with a library name that is not a constant (checked on 516.1687).
             return Err(Trap::Runtime("library call must use a constant library name or call_ext()".into()));
         }
-        let Some(id) = self.find_str(n) else {
+        // `call(obj, "/T/proc/name")`: a proc path names the proc by its last segment.
+        let mut short: &[u8] = n;
+        for marker in [&b"/proc/"[..], &b"/verb/"[..]] {
+            if let Some(at) = n.windows(marker.len()).rposition(|w| w == marker) {
+                short = &n[at + marker.len()..];
+            }
+        }
+        let Some(id) = self.find_str(short) else {
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;

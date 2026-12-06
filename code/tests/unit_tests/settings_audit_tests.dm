@@ -4,7 +4,7 @@
 /datum/unit_test/retired_character_keys_migrate
 
 /datum/unit_test/retired_character_keys_migrate/Run()
-	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "equip_preview_mob" = 1, "vantag_volunteer" = 1, "custom_link" = "https://example.org", "ttone" = "beep", "custom_say" = "declares"))
+	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "equip_preview_mob" = 1, "vantag_volunteer" = 1, "custom_link" = "https://example.org", "ttone" = "beep", "persistence_settings" = 17, "vore_egg_type" = "Skrell", "custom_heat" = list("Warm."), "custom_cold" = list("Cold."), "custom_say" = "declares"))
 	var/list/save = P.get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	for(var/key in GLOB.retired_character_pref_keys)
 		TEST_ASSERT(!(key in save), "[key] is dropped from the slot")
@@ -111,7 +111,6 @@
 		/datum/preference/numeric/living/flicker_time = 7,
 		/datum/preference/text/human/autohiss = "Off",
 		/datum/preference/text/human/blood_reagents = "milk",
-		/datum/preference/text/human/vore_egg_type = "Skrell",
 		/datum/preference/numeric/human/weight_gain = 77,
 		/datum/preference/numeric/human/weight_loss = 33,
 		/datum/preference/toggle/human/borg_petting = FALSE,

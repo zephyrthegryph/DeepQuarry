@@ -87,18 +87,10 @@
 /datum/species/proc/get_environment_discomfort(mob/living/carbon/human/H, msg_type)
 
 	var/discomfort_message
-	var/list/custom_cold = STATE_GET(H, custom_temp, custom_cold)
-	var/list/custom_heat = STATE_GET(H, custom_temp, custom_heat)
 	if(msg_type == ENVIRONMENT_COMFORT_MARKER_COLD && length(cold_discomfort_strings) /*&& !covered*/)
-		if(custom_cold && custom_cold.len > 0)
-			discomfort_message = pick(custom_cold)
-		else
-			discomfort_message = pick(cold_discomfort_strings)
+		discomfort_message = pick(cold_discomfort_strings)
 	else if(msg_type == ENVIRONMENT_COMFORT_MARKER_HOT && length(heat_discomfort_strings) /*&& covered*/)
-		if(custom_heat && custom_heat.len > 0)
-			discomfort_message = pick(custom_heat)
-		else
-			discomfort_message = pick(heat_discomfort_strings)
+		discomfort_message = pick(heat_discomfort_strings)
 
 	if(discomfort_message && prob(5))
 		to_chat(H, span_danger(discomfort_message), type = MESSAGE_TYPE_WARNING)

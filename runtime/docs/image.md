@@ -11,8 +11,10 @@ dmbc pre-link units --> from_units  --+--> ProgramImage --> bvm interpreter / JI
 `from_dmb` is implemented (`src/from_dmb.rs`). `from_units` lives in dmbc
 (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`, `PreparedCold::to_image`, written by
 `dmbc compile --emit-image FILE`), so the dependency points from the compiler to this small data
-crate and the runtime never depends on dmbc. This note says what it supplies, how it gets each field
-without a link step, and (section 5) what is still produced only by the `.dmb` path. Both producers
+crate and the runtime never depends on dmbc. Sections 1-4 are the design (what each field is and where
+it comes from); section 5 is how `from_units` is built and what it is proven equal to. The two producers are
+at parity: `rustydream image-diff` reports zero differences on every dmbc fixture that compiles and on the game
+test build. `rustydream_image::open::open` loads either a saved image or a `.dmb` (section 6). Both producers
 share one bytecode decoder (`src/decode.rs`, trait `Resolver`), and `rustydream image-diff A B`
 (`src/canon.rs`) compares two images with ids and table order ignored.
 
@@ -55,6 +57,9 @@ non-obvious resolutions:
 | `MapGrid` | grid runs (turf, area, contents list, copies), the shared content lists, the map-object table |
 
 ## 3. What a pre-link producer (`from_units`) must supply
+
+> Design as first written. As built (section 5) the type, variable, instance, resource, map and world tables come from the composer's
+> own record model instead of being re-derived from `ClassProjection` here; only the code (3.1) and the header facts are read from the units.
 
 Inputs: dmbc's `PreparedCold` (`tools/dmb/crates/dmbc/src/cold/prepared.rs:7`),
 which owns `frozen: FrozenBatch` (`dmbc/src/symbolic.rs:231`: `units`,
@@ -189,30 +194,34 @@ symbol); `verify_round_trip` in `from_dmb.rs` shows how an id is resolved back.
 
 See the "Could not represent" list in `STATUS.md` (kept current with the code).
 
-## 5. `from_units` as built: sources, normalisations, and what is open
+## 5. `from_units` as built
 
-How each produced field is obtained without `dm-link` table assignment or the `.dmb` writer:
+Two halves; neither assigns a code table position, links a word or writes a `.dmb`.
 
-* **Code.** `SymbolicCode::link` is called with a closure of our own that numbers each relocation site
-  with a producer-local reference number (starting at 1; sites for source lines and files return the line
-  or an interned file text). The words are then decoded by the same decoder `from_dmb` uses, and each
-  number is resolved back to the symbol it stood for (`Resolver`). Debug instructions are dropped when
-  the build has no `DEBUG` (`tables.strips_debug_ops()`), exactly as the writer does, and then a proc has
-  no `source`.
-* **Engine template.** The compiler's own input (`native_template.bin`, a `.dmb`-format blob) is read with
-  the `.dmb` reader once; its types, procs, variables and world are the base image, and the source program
-  is added on top. A source reference to an engine proc or variable is found by the engine's fixed position
-  (`tables.index(key)` below the template's table length): a template constant, not a link assignment.
-* **Procs.** One `ProcDef` per frozen unit, argument-source helper and initializer; path, display name,
-  description, category, source kind/parameter and flags come from `PreparedAbi.layout`
-  (`encoded_flags()`), parameters from `FrozenFrame`, owner from the class and world membership lists
-  (`ClassProjection.procedure_membership`, source entries first, then the engine's, as the writer extends
-  them).
-* **Globals.** Created on first use from the shared declaration (`ClassProjection.fields`,
-  `procedure_statics`): name, `wire_flags & 3`, default.
-* **World and header.** The `/world` intrinsic fields are projected with `world_projection::project` (the same
-  directive list the writer applies) and applied to `WorldSettings`; header flags and the compatibility line
-  come from the per-proc `BytecodeFeatures` and the directives.
+**Tables from the composer's record model.** The composer (`dmbc/src/composition.rs`) builds the `.dmb`'s record tables
+with `compose_records_core`, then encodes them. `compose_model` runs the same function with `model_only`: every
+record writer runs (class skeletons, mob rows, members, headers, callback flags, variables, instances, resources,
+the map and the world through the non-text stage, procedure heads, argument lists, helpers, initializers) but each
+procedure's code list is empty and nothing is linked, validated or encoded. That `Dmb` model is converted by the
+`.dmb` reader's own table walk (`from_dmb::from_dmb_model_open`). Types, type order, members, headers, defaults,
+mob rows, instance rows, resources (with names from the stage's resource roster, the first alias of each
+`(id, kind)` as the `.rsc` carries them), the map, the world and every procedure head are therefore equal to the
+`.dmb` image by construction, and a change to a record writer reaches both producers.
+
+**Code from the symbolic units.** Each frozen unit, argument-source helper and initializer is a `Job`. Three passes:
+
+1. *Mentions* (parallel): the distinct `SymRef`s and source file names each body's relocation sites name, in
+   first-mention order.
+2. *Number and resolve* (one thread, deterministic): each distinct symbol gets a reference number (starting at 1,
+   skipping 0xffc0..=0xfff8 so no word looks like a variable modifier) and is resolved once to the image id of its row
+   (`tables.index(key)` is the model's table index; types, resources and instances are numbered by it, procedures through the
+   model's layout, globals through `OpenImage::global_for_var`, which creates a global on first use as the `.dmb` producer does).
+3. *Link and decode* (parallel): `SymbolicCode::link` with a closure that returns the number, the same decoder as
+   `from_dmb` (`decode.rs`), against the read-only resolution table. Debug instructions are dropped when the build
+   has no `DEBUG` (`tables.strips_debug_ops()`), exactly as the writer does, and then a proc has no `source`.
+
+The header flags and compatibility line the composer reads off the linked words (`world_cpu`, `native_graphics`,
+`external`, `debug`, compat) come from each body's `BytecodeFeatures`, applied to the model's header before conversion.
 
 Normalisations (a `.dmb` table offset has no meaning in the image, so `from_dmb` drops it):
 
@@ -221,8 +230,11 @@ Normalisations (a `.dmb` table offset has no meaning in the image, so `from_dmb`
 * `ImageHeader.flags` has `0x4000_0000` cleared (it selects the wide table ABI of the encoding).
 * A client path value (tag 59) is `Const::Primitive(59)`: the writer binds it to payload 0.
 
-Compared by `image-diff` with a written reason (`src/canon.rs` module docs): the string table itself
-(a `.dmb` carries engine strings no field reaches), the numeric token of a `Hidden` initializer value.
+Canonical form (`src/canon.rs`, one place, the image model's comparison; documented in its module docs): ids and table
+order are ignored, everything the program can observe is kept in order (list order, grid order, instruction order). The
+string table itself is not compared (a `.dmb` carries engine strings no field reaches; every reachable string is compared where
+it is used), and a `Hidden` initializer token is compared as the single word `hidden` (it only identifies equal expressions).
+No difference is hidden in `image-diff`.
 
 ### Fields that existed only after linking, and where they come from now
 
@@ -230,12 +242,25 @@ Compared by `image-diff` with a written reason (`src/canon.rs` module docs): the
 |---|---|
 | table positions in code | symbolic relocation references (`SymRef`), resolved to image ids |
 | proc-reference position of an argument source | `ArgumentSource::Helper{argument}` names the helper by key |
-| `world.default_mob` (a mob-table id in the `.dmb`) | the type path of the `/world` `mob` directive |
-| initializer order | `projection.runtime_writes` order, already the order of `FrozenBatch.initializers` |
-| engine proc and variable ids | fixed template positions (see above) |
+| type headers, var declarations/defaults, builtin overrides, mob rows, type order | the composer's record writers (`compose_model`), the linker's class order included |
+| map-instance init procs, instances, map, resources | the non-text stage in the same model; their code is the initializers' units |
+| linker-added globals (`vars`, statics) | created on first use from the model's variable record |
+| header flags and compat line | the model's header, plus each body's `BytecodeFeatures` |
+| resource paths | the stage's resource roster (alias text of the first alias of each `(id, kind)`) |
 
-### Open (each is a diff category; `dmbc --emit-image` prints the list when it writes the file)
+### Checking parity
 
-See `runtime/docs/STATUS.md` for the current counts and the exact next steps.
+* Every dmbc fixture: `cargo test --profile dev-fast -p dmbc --test image_parity` (in `tools/dmb`): compiles each `.dme`
+  under `tools/dmb/fixtures` with `--emit-image`, loads the `.dmb` through `from_dmb`, and fails on any `canon::diff` difference
+  (a fixture the compiler refuses is counted, not compared). `DMB_IMAGE_PARITY_FILTER=substring` runs one.
+* Modes: `cargo test --profile dev-fast -p dmbc --test image_emit_modes`: a cached one-shot compile, a daemon compile,
+  a daemon session hit, and a compile after an incremental (patched) one all write an image equal to the `.dmb` image
+  (an image request never takes the stored-session hit or the patch path; the request compiles the whole program).
+* The game: see `STATUS.md` for the exact commands and the last numbers.
 
-Open (2026-12-06, exact list and counts in STATUS.md): type headers, var declarations/defaults/builtin overrides and mob rows of source types, type order, map-instance init procs, instances, resources, the map, 370 linker-added globals, header flags and the compat line, the world client script. Everything else (procs, heads, code, strings by content) is produced and equal.
+## 6. Opening a program
+
+`rustydream_image::open::open(path)` is the one loader the boot path uses: a file that starts with `RDIMAGE\0` is a saved
+`ProgramImage` (`ProgramImage::load`), anything else is a `.dmb` read through `from_dmb` (and its sibling `.rsc` for resource names).
+A boot with an emitted image therefore needs no `.dmb` and no `.rsc`. `rustydream image-info FILE` runs it and prints the table
+counts; `rustydream image-diff A B` accepts either kind for each side.

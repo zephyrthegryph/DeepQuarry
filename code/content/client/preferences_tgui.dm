@@ -134,10 +134,6 @@
 		open_copy_dialog(user)
 	return TRUE
 
-/datum/preferences/proc/ui_act_game_prefs(datum/act/op/A)
-	A.actor.client.game_options()
-	return OP_OK
-
 /// A button of the Game options window: opens the volume mixer.
 /datum/preferences/proc/ui_act_open_tool(datum/act/op/A, tool)
 	var/client/player = A.actor.client

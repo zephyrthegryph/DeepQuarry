@@ -64,6 +64,11 @@ pub struct World {
     pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
     pub(crate) tags: HashMap<Vec<u8>, ObjId>,
     pub(crate) roots: Roots,
+    /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
+    pub(crate) ext_handles: Vec<(String, String)>,
+    /// Strings handed to verdigris binds, by id (they outlive one call).
+    pub(crate) vg_strings: Vec<Text>,
+    pub(crate) vg_string_ids: HashMap<Text, u32>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -126,6 +131,9 @@ impl World {
             defaults: vec![None; ntypes],
             tags: HashMap::new(),
             roots,
+            ext_handles: Vec::new(),
+            vg_strings: Vec::new(),
+            vg_string_ids: HashMap::new(),
             image,
         }
     }

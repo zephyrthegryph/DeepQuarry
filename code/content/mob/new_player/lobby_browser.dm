@@ -61,6 +61,15 @@
 	client.prefs.ShowChoices(src)
 	return TRUE
 
+/// The Game Options window (the character setup window no longer carries a button for it).
+/mob/new_player/proc/ui_act_game_options(datum/act/op/A)
+	client?.game_options()
+	return TRUE
+
+/mob/new_player/proc/ui_act_wiki(datum/act/op/A)
+	wiki_open(A.actor, WIKI_ID_HOME)
+	return TRUE
+
 /mob/new_player/proc/ui_act_ready(datum/act/op/A)
 	if(!ready && client?.login_hold_refuses()) // the login gate is still checking them
 		return TRUE

@@ -292,6 +292,11 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
     for (g, n) in by_count.iter().take(40) {
         eprintln!("[boot-image]   {n:>9} x {g}");
     }
+    let sites = runner.error_sites();
+    eprintln!("[boot-image] runtime error sites (every distinct failure of the boot, proc pc <- caller: message), {} distinct:", sites.len());
+    for (n, p, pc, c, m) in sites.iter().take(80) {
+        eprintln!("[boot-image]   {n:>7} x {p} pc {pc} <- {c}: {}", m.lines().next().unwrap_or(""));
+    }
     eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
     for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {
         eprintln!("[boot-image]   {n:>9} x {op:#x} {name}");
