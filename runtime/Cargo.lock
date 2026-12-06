@@ -1551,6 +1551,7 @@ name = "rustydream-bvm"
 version = "0.1.0"
 dependencies = [
  "byond-dmb",
+ "rustydream-image",
 ]
 
 [[package]]

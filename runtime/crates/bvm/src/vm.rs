@@ -1,0 +1,1067 @@
+//! The interpreter: fibers, frames and the instruction loop.
+//!
+//! A [`Fiber`] is one DM thread (a call stack plus a value stack). [`Vm::run`]
+//! executes it until it finishes, sleeps (returns [`Outcome::Sleep`]), or
+//! uses up its instruction budget. Nothing here ever blocks: `sleep` and the
+//! end of a budget are returned to the caller, which owns the clock
+//! (see [`crate::Scheduler`]). `spawn` blocks queue a child fiber in
+//! [`Fiber::spawned`].
+
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use rustydream_image::{Const, Insn, Operand, ProcId, ProcOwner, ProgramImage, StrId, TypeId, Value as ImgValue};
+
+use crate::host::Host;
+use crate::ids::ListId;
+use crate::ops::{self, Count};
+use crate::value::{Text, Value};
+
+/// How a fiber stopped running.
+#[derive(Debug)]
+pub enum Outcome {
+    /// The outermost proc returned.
+    Done(Value),
+    /// `sleep(delay)`: run again after `delay` ticks.
+    Sleep(f32),
+    /// The instruction budget ran out; run again whenever.
+    Yield,
+}
+
+/// A fatal error: the fiber is dead.
+#[derive(Clone, Debug)]
+pub struct VmError {
+    pub message: String,
+    pub proc: Option<ProcId>,
+    pub pc: usize,
+    /// The opcode when the error is "not implemented".
+    pub unimplemented: Option<u32>,
+}
+
+impl std::fmt::Display for VmError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (proc {:?}, pc {})", self.message, self.proc.map(|p| p.0), self.pc)
+    }
+}
+
+impl std::error::Error for VmError {}
+
+/// An error raised while executing one instruction.
+#[derive(Debug)]
+pub enum Trap {
+    /// A DM runtime error: catchable by `try`/`catch`.
+    Runtime(String),
+    /// A thrown value (`throw`).
+    Throw(Value),
+    /// An opcode the interpreter does not implement.
+    Unimplemented(u32),
+}
+
+impl From<String> for Trap {
+    fn from(s: String) -> Self {
+        Trap::Runtime(s)
+    }
+}
+
+/// Executed-instruction and unimplemented-opcode counters.
+#[derive(Clone, Debug, Default)]
+pub struct Counters {
+    pub executed: BTreeMap<u32, u64>,
+    pub unimplemented: BTreeMap<u32, u64>,
+    /// Host-class opcodes forwarded to [`Host::builtin`].
+    pub host_calls: BTreeMap<u32, u64>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum RetMode {
+    Push,
+    Discard,
+    PushValue(Value),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct IterState {
+    pub items: Vec<Value>,
+    pub pos: usize,
+    /// For key/value iteration: the list the pairs come from.
+    pub pairs: Option<ListId>,
+    pub last: Value,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TryFrame {
+    pub start: usize,
+    pub handler: usize,
+    pub stack_len: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Frame {
+    pub proc: ProcId,
+    pub pc: usize,
+    pub locals: Vec<Value>,
+    pub args: Vec<Value>,
+    pub passed: usize,
+    pub args_list: Option<ListId>,
+    pub src: Value,
+    pub usr: Value,
+    pub dot: Value,
+    pub cache: Value,
+    pub cache_key: Value,
+    pub cache_saved: Vec<Value>,
+    pub key_saved: Vec<Value>,
+    pub flag: bool,
+    pub eval: Value,
+    pub iter: Option<IterState>,
+    pub iter_saved: Vec<Option<IterState>>,
+    pub tries: Vec<TryFrame>,
+    pub base: usize,
+    pub mode: RetMode,
+}
+
+/// One DM thread.
+#[derive(Debug, Default)]
+pub struct Fiber {
+    pub(crate) frames: Vec<Frame>,
+    pub(crate) stack: Vec<Value>,
+    /// Fibers created by `spawn` since the last call to [`Fiber::take_spawned`]:
+    /// `(delay in ticks, fiber)`.
+    pub spawned: Vec<(f32, Fiber)>,
+}
+
+impl Fiber {
+    pub fn take_spawned(&mut self) -> Vec<(f32, Fiber)> {
+        std::mem::take(&mut self.spawned)
+    }
+    pub fn is_finished(&self) -> bool {
+        self.frames.is_empty()
+    }
+}
+
+pub struct Vm {
+    pub image: Arc<ProgramImage>,
+    pub globals: Vec<Value>,
+    pub counters: Counters,
+    texts: Vec<Option<Text>>,
+    proc_cache: HashMap<(TypeId, StrId), Option<ProcId>>,
+    rng: u64,
+    pub max_depth: usize,
+    pub(crate) new_name: Option<StrId>,
+    str_index: HashMap<Vec<u8>, StrId>,
+}
+
+pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
+    match insn.operands.get(i) {
+        Some(Operand::Word(w)) => *w,
+        Some(Operand::Target(t)) => *t,
+        Some(Operand::Proc(p)) => p.0,
+        Some(Operand::Str(s)) => s.0,
+        _ => 0,
+    }
+}
+
+pub(crate) fn target(insn: &Insn, i: usize) -> usize {
+    match insn.operands.get(i) {
+        Some(Operand::Target(t)) => *t as usize,
+        _ => usize::MAX,
+    }
+}
+
+pub(crate) enum Step {
+    Next,
+    Sleep(f32),
+    Done(Value),
+}
+
+impl Vm {
+    pub fn new(image: Arc<ProgramImage>) -> Vm {
+        let n = image.strings.len();
+        let new_name = image.strings.iter().position(|s| s == b"New").map(|i| StrId(i as u32));
+        let mut str_index = HashMap::with_capacity(n);
+        for (i, s) in image.strings.iter().enumerate() {
+            str_index.entry(s.clone()).or_insert(StrId(i as u32));
+        }
+        let mut vm = Vm {
+            globals: Vec::new(),
+            counters: Counters::default(),
+            texts: vec![None; n],
+            proc_cache: HashMap::new(),
+            rng: 0x9e37_79b9_7f4a_7c15,
+            max_depth: 1000,
+            new_name,
+            str_index,
+            image,
+        };
+        let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
+        vm.globals = defaults.iter().map(|c| vm.const_value(c)).collect();
+        vm
+    }
+
+    pub fn seed(&mut self, seed: u64) {
+        self.rng = seed | 1;
+    }
+
+    pub(crate) fn rand_u32(&mut self) -> u32 {
+        // xorshift64*
+        let mut x = self.rng;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.rng = x;
+        (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+    }
+
+    pub(crate) fn rand_unit(&mut self) -> f32 {
+        (self.rand_u32() >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    pub fn str_value(&mut self, id: StrId) -> Text {
+        if let Some(t) = &self.texts[id.index()] {
+            return t.clone();
+        }
+        let t: Text = Arc::from(self.image.strings[id.index()].as_slice());
+        self.texts[id.index()] = Some(t.clone());
+        t
+    }
+
+    pub fn const_value(&mut self, c: &Const) -> Value {
+        match c {
+            Const::Null => Value::Null,
+            Const::Number(bits) => Value::Num(f32::from_bits(*bits)),
+            Const::Str(s) => Value::Str(self.str_value(*s)),
+            Const::Resource(r) => Value::Res(*r),
+            Const::Type { tag, ty } => Value::Type { tag: *tag, ty: *ty },
+            Const::Primitive(t) => Value::Prim(*t),
+            Const::Proc(p) => Value::Proc(*p),
+            Const::Instance(i) => Value::Inst(i.0),
+            Const::Hidden(_) => Value::Null,
+            Const::GlobalVars(_) => Value::GlobalVars,
+        }
+    }
+
+    pub(crate) fn img_value(&mut self, v: &ImgValue) -> Value {
+        self.const_value(&v.constant)
+    }
+
+    /// Display text of a value as `"[v]"` prints it.
+    pub fn to_text<H: Host>(&mut self, host: &mut H, v: &Value) -> Vec<u8> {
+        match v {
+            Value::Null => Vec::new(),
+            Value::Num(n) => crate::text::num2text(*n),
+            Value::Str(s) => s.to_vec(),
+            Value::Obj(o) => host.obj_text(*o),
+            Value::List(_) => b"/list".to_vec(),
+            Value::Type { ty, .. } => self.image.string(self.image.types[ty.index()].path).to_vec(),
+            Value::Prim(40) => b"/list".to_vec(),
+            Value::Prim(36) => b"/savefile".to_vec(),
+            Value::Prim(39) => b"/file".to_vec(),
+            Value::Prim(59) => b"/client".to_vec(),
+            Value::Prim(_) => Vec::new(),
+            Value::Proc(p) => self.image.procs[p.index()].path.map(|s| self.image.string(s).to_vec()).unwrap_or_default(),
+            Value::Res(_) | Value::Inst(_) | Value::Hidden(_) | Value::GlobalVars => Vec::new(),
+        }
+    }
+
+    /// The interned string with these bytes, if the image has one.
+    pub fn find_str(&self, bytes: &[u8]) -> Option<StrId> {
+        self.str_index.get(bytes).copied()
+    }
+
+    /// The global proc named `name`.
+    pub fn find_global_proc(&self, name: &[u8]) -> Option<ProcId> {
+        let id = self.find_str(name)?;
+        self.image
+            .procs
+            .iter()
+            .position(|p| p.owner == ProcOwner::Global && p.name == Some(id) && !p.is_verb)
+            .map(|i| ProcId(i as u32))
+    }
+
+    /// The type chain of `ty`, leaf first.
+    pub fn type_chain(&self, ty: TypeId) -> Vec<TypeId> {
+        let mut out = vec![ty];
+        let mut cur = ty;
+        while let Some(p) = self.image.types[cur.index()].parent {
+            if out.contains(&p) {
+                break;
+            }
+            out.push(p);
+            cur = p;
+        }
+        out
+    }
+
+    pub fn is_subtype(&self, ty: TypeId, of: TypeId) -> bool {
+        let mut cur = Some(ty);
+        let mut guard = 0;
+        while let Some(t) = cur {
+            if t == of {
+                return true;
+            }
+            cur = self.image.types[t.index()].parent;
+            guard += 1;
+            if guard > 1024 {
+                break;
+            }
+        }
+        false
+    }
+
+    /// The proc named `name` visible on type `ty` (own procs first, then parents).
+    pub fn find_proc(&mut self, ty: TypeId, name: StrId) -> Option<ProcId> {
+        if let Some(c) = self.proc_cache.get(&(ty, name)) {
+            return *c;
+        }
+        let mut found = None;
+        'outer: for t in self.type_chain(ty) {
+            for p in &self.image.types[t.index()].procs {
+                let def = &self.image.procs[p.index()];
+                if def.name == Some(name) && !def.is_verb {
+                    found = Some(*p);
+                    break 'outer;
+                }
+            }
+        }
+        self.proc_cache.insert((ty, name), found);
+        found
+    }
+
+    /// The proc `..()` from `proc` reaches: the next definition of the same name above its owner.
+    pub(crate) fn parent_proc(&mut self, proc: ProcId) -> Option<ProcId> {
+        let def = &self.image.procs[proc.index()];
+        let ProcOwner::Type(owner) = def.owner else { return None };
+        let name = def.name?;
+        let parent = self.image.types[owner.index()].parent?;
+        self.find_proc(parent, name)
+    }
+
+    /// Start a fiber that calls `proc`.
+    pub fn spawn_call(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
+        let mut fib = Fiber::default();
+        self.push_frame(&mut fib, proc, src, usr, args, RetMode::Push);
+        fib
+    }
+
+    pub(crate) fn push_frame(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
+        let def = &self.image.procs[proc.index()];
+        let defaults: Vec<Const> = def.locals.iter().map(|l| l.default).collect();
+        let param_defaults: Vec<Const> = def.params.iter().map(|p| p.default).collect();
+        let nparams = param_defaults.len();
+        let locals = defaults.iter().map(|c| self.const_value(c)).collect();
+        let passed = args.len();
+        let mut args = args;
+        for c in param_defaults.iter().skip(args.len()) {
+            args.push(self.const_value(c));
+        }
+        debug_assert!(args.len() >= nparams);
+        fib.frames.push(Frame {
+            proc,
+            pc: 0,
+            locals,
+            args,
+            passed,
+            args_list: None,
+            cache: src.clone(),
+            src,
+            usr,
+            dot: Value::Null,
+            cache_key: Value::Null,
+            cache_saved: Vec::new(),
+            key_saved: Vec::new(),
+            flag: false,
+            eval: Value::Null,
+            iter: None,
+            iter_saved: Vec::new(),
+            tries: Vec::new(),
+            base: fib.stack.len(),
+            mode,
+        });
+    }
+
+    /// Run `fib` for at most `budget` instructions.
+    pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        let image = self.image.clone();
+        let mut left = budget;
+        loop {
+            let Some(frame) = fib.frames.last_mut() else {
+                return Ok(Outcome::Done(Value::Null));
+            };
+            if left == 0 {
+                return Ok(Outcome::Yield);
+            }
+            left -= 1;
+            let proc = frame.proc;
+            let pc = frame.pc;
+            let code = &image.procs[proc.index()].code;
+            let result = if pc >= code.len() {
+                self.do_return(fib, None)
+            } else {
+                frame.pc += 1;
+                let insn = &code[pc];
+                *self.counters.executed.entry(insn.opcode).or_insert(0) += 1;
+                self.exec(host, fib, insn)
+            };
+            match result {
+                Ok(Step::Next) => {}
+                Ok(Step::Sleep(d)) => return Ok(Outcome::Sleep(d)),
+                Ok(Step::Done(v)) => return Ok(Outcome::Done(v)),
+                Err(Trap::Unimplemented(op)) => {
+                    *self.counters.unimplemented.entry(op).or_insert(0) += 1;
+                    let name = ops::lookup(op).map(|r| r.name).unwrap_or("?");
+                    return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
+                }
+                Err(Trap::Runtime(msg)) => {
+                    let v = host.runtime_exception(&msg);
+                    if self.unwind(fib, v).is_err() {
+                        host.report_error(&msg);
+                        return Err(self.fatal(fib, proc, pc, msg, None));
+                    }
+                }
+                Err(Trap::Throw(v)) => {
+                    if let Err(v) = self.unwind(fib, v) {
+                        let text = self.to_text(host, &v);
+                        let msg = format!("Unhandled exception: {}", String::from_utf8_lossy(&text));
+                        host.report_error(&msg);
+                        return Err(self.fatal(fib, proc, pc, msg, None));
+                    }
+                }
+            }
+        }
+    }
+
+    fn fatal(&mut self, fib: &mut Fiber, proc: ProcId, pc: usize, message: String, unimplemented: Option<u32>) -> VmError {
+        fib.frames.clear();
+        fib.stack.clear();
+        VmError { message, proc: Some(proc), pc, unimplemented }
+    }
+
+    /// Unwind to the nearest `try`; `Err(value)` if there is none.
+    fn unwind(&mut self, fib: &mut Fiber, value: Value) -> Result<(), Value> {
+        while let Some(frame) = fib.frames.last_mut() {
+            if let Some(t) = frame.tries.pop() {
+                frame.pc = t.handler;
+                fib.stack.truncate(t.stack_len);
+                fib.stack.push(value);
+                return Ok(());
+            }
+            let base = frame.base;
+            fib.frames.pop();
+            fib.stack.truncate(base);
+        }
+        Err(value)
+    }
+
+    pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
+        let frame = fib.frames.pop().expect("return with no frame");
+        let value = value.unwrap_or(frame.dot);
+        fib.stack.truncate(frame.base);
+        if fib.frames.is_empty() {
+            return Ok(Step::Done(value));
+        }
+        match frame.mode {
+            RetMode::Push => fib.stack.push(value),
+            RetMode::Discard => {}
+            RetMode::PushValue(v) => fib.stack.push(v),
+        }
+        Ok(Step::Next)
+    }
+
+    pub(crate) fn pop(fib: &mut Fiber) -> Result<Value, Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() <= base {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        Ok(fib.stack.pop().unwrap())
+    }
+
+    pub(crate) fn peek(fib: &Fiber) -> Result<Value, Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() <= base {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        Ok(fib.stack.last().unwrap().clone())
+    }
+
+    pub(crate) fn popn(fib: &mut Fiber, n: usize) -> Result<Vec<Value>, Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() < base + n {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        let at = fib.stack.len() - n;
+        Ok(fib.stack.split_off(at))
+    }
+
+    pub(crate) fn frame(fib: &mut Fiber) -> &mut Frame {
+        fib.frames.last_mut().expect("no frame")
+    }
+
+    pub(crate) fn count_of(c: Count, insn: &Insn) -> usize {
+        let w = |i: u8| word(insn, i as usize) as usize;
+        match c {
+            Count::N(n) => n as usize,
+            Count::Op(i) => w(i),
+            Count::OpPlus(i, k) => w(i) + k as usize,
+            Count::Twice(i) => 2 * w(i),
+            Count::CallArgs(i) => {
+                let n = w(i);
+                if n == 0xffff {
+                    1
+                } else {
+                    n
+                }
+            }
+            Count::Special => 0,
+        }
+    }
+
+    fn exec<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Result<Step, Trap> {
+        let op = insn.opcode;
+        macro_rules! pop {
+            () => {
+                Self::pop(fib)?
+            };
+        }
+        macro_rules! push {
+            ($v:expr) => {{
+                let v = $v;
+                fib.stack.push(v)
+            }};
+        }
+        macro_rules! jump {
+            ($t:expr) => {{
+                let t = $t;
+                Self::frame(fib).pc = t;
+            }};
+        }
+        match op {
+            // ---- control flow
+            0x00 => return self.do_return(fib, None),
+            0x12 => {
+                let v = pop!();
+                return self.do_return(fib, Some(v));
+            }
+            0x0f | 0xf8 => jump!(target(insn, 0)),
+            0x10 | 0xf9 => {
+                if Self::frame(fib).flag {
+                    jump!(target(insn, 0))
+                }
+            }
+            0x11 | 0xfa => {
+                if !Self::frame(fib).flag {
+                    jump!(target(insn, 0))
+                }
+            }
+            0xb2 => {
+                // JmpOr: a truthy top jumps keeping it, else it is dropped.
+                if Self::peek(fib)?.truthy() {
+                    jump!(target(insn, 0))
+                } else {
+                    fib.stack.pop();
+                }
+            }
+            0xb3 => {
+                if !Self::peek(fib)?.truthy() {
+                    jump!(target(insn, 0))
+                } else {
+                    fib.stack.pop();
+                }
+            }
+            0x84 | 0x85 => {}
+            0x78 => {
+                let subject = pop!();
+                let Some(Operand::Switch { cases, default }) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad switch operand".into()));
+                };
+                let mut to = *default as usize;
+                for (v, t) in cases {
+                    let cv = self.img_value(v);
+                    if cv.dm_eq(&subject) {
+                        to = *t as usize;
+                        break;
+                    }
+                }
+                jump!(to)
+            }
+            0x7a => {
+                let subject = pop!();
+                let Some(Operand::RangeSwitch { ranges, exact, default }) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad switch operand".into()));
+                };
+                let mut to = *default as usize;
+                let mut hit = false;
+                if let Value::Num(n) = &subject {
+                    for (lo, hi, t) in ranges {
+                        let (l, h) = (self.img_value(lo), self.img_value(hi));
+                        if let (Some(l), Some(h)) = (l.as_num(), h.as_num()) {
+                            if *n >= l && *n <= h {
+                                to = *t as usize;
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !hit {
+                    for (v, t) in exact {
+                        let cv = self.img_value(v);
+                        if cv.dm_eq(&subject) {
+                            to = *t as usize;
+                            break;
+                        }
+                    }
+                }
+                jump!(to)
+            }
+            0x79 => {
+                let Some(Operand::PickSwitch { cases, default }) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad pick operand".into()));
+                };
+                let r = self.rand_u32() & 0xffff;
+                let mut to = *default as usize;
+                for (threshold, t) in cases {
+                    if r < *threshold {
+                        to = *t as usize;
+                        break;
+                    }
+                }
+                jump!(to)
+            }
+            0x24 => {
+                let d = pop!();
+                return Ok(Step::Sleep(d.as_num().unwrap_or(0.0)));
+            }
+            0x25 => {
+                let d = pop!();
+                let delay = d.as_num().unwrap_or(0.0);
+                let after = target(insn, 0);
+                let mut child_frame = Self::frame(fib).clone();
+                child_frame.base = 0;
+                child_frame.mode = RetMode::Discard;
+                child_frame.tries.clear();
+                child_frame.iter = None;
+                child_frame.iter_saved.clear();
+                let child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new() };
+                Self::frame(fib).pc = after;
+                fib.spawned.push((delay, child));
+            }
+            0x12c => {
+                let stack_len = fib.stack.len();
+                let handler = target(insn, 0);
+                let f = Self::frame(fib);
+                let start = f.pc;
+                f.tries.push(TryFrame { start, handler, stack_len });
+            }
+            0x12e => {
+                let f = Self::frame(fib);
+                f.tries.pop();
+                f.pc = target(insn, 0);
+            }
+            0x12f => {
+                let to = target(insn, 0);
+                let f = Self::frame(fib);
+                while let Some(t) = f.tries.last() {
+                    if to >= t.start && to < t.handler {
+                        break;
+                    }
+                    f.tries.pop();
+                }
+                f.pc = to;
+            }
+            0x12d => {
+                let v = pop!();
+                return Err(Trap::Throw(v));
+            }
+            0xc7 => {
+                let v = pop!();
+                let text = self.to_text(host, &v);
+                return Err(Trap::Runtime(String::from_utf8_lossy(&text).into_owned()));
+            }
+
+            // ---- stack and variables
+            0x50 => push!(Value::Num(word(insn, 0) as u16 as f32)),
+            0x60 => {
+                let Some(Operand::Value(v)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad PushVal operand".into()));
+                };
+                let val = self.img_value(v);
+                push!(val)
+            }
+            0x51 => {
+                pop!();
+            }
+            0xfb => {
+                let n = word(insn, 0) as usize;
+                Self::popn(fib, n)?;
+            }
+            0x13c => {
+                let v = Self::peek(fib)?;
+                push!(v)
+            }
+            0x33 => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad GetVar operand".into()));
+                };
+                let v = self.read_var(host, fib, var)?;
+                push!(v)
+            }
+            0x34 => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad SetVar operand".into()));
+                };
+                let v = pop!();
+                self.write_var(host, fib, var, v)?;
+            }
+            0x35 => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad SetVarExpr operand".into()));
+                };
+                let v = Self::peek(fib)?;
+                self.write_var(host, fib, var, v)?;
+            }
+            0x36 => {
+                let f = Self::frame(fib).flag;
+                push!(Value::bool(f))
+            }
+            0x0d => {
+                let v = pop!();
+                Self::frame(fib).flag = v.truthy();
+            }
+            0x0e => {
+                let v = pop!();
+                push!(Value::bool(!v.truthy()))
+            }
+            0x13f => {
+                let v = Self::frame(fib).eval.clone();
+                push!(v)
+            }
+            0x142 => {
+                let f = Self::frame(fib);
+                let c = f.cache.clone();
+                f.cache_saved.push(c);
+            }
+            0x143 => {
+                let f = Self::frame(fib);
+                f.cache = f.cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
+            }
+            0x15b => {
+                let f = Self::frame(fib);
+                let c = f.cache_key.clone();
+                f.key_saved.push(c);
+            }
+            0x15c => {
+                let f = Self::frame(fib);
+                f.cache_key = f.key_saved.pop().ok_or_else(|| Trap::Runtime("cache key save stack underflow".into()))?;
+            }
+            0x13d | 0x13e => {
+                let v = pop!();
+                let null = v.is_null();
+                Self::frame(fib).cache = v;
+                if null {
+                    if op == 0x13d {
+                        push!(Value::Null);
+                    }
+                    jump!(target(insn, 0));
+                }
+            }
+
+            // ---- increments and augmented assignment
+            0x62..=0x67 => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad increment operand".into()));
+                };
+                let place = self.place(host, fib, var)?;
+                let old = self.read_place(host, fib, &place)?;
+                let n = match &old {
+                    Value::Null => 0.0,
+                    Value::Num(n) => *n,
+                    other => {
+                        return Err(Trap::Runtime(format!("Cannot increment {}", other.kind_name())));
+                    }
+                };
+                let delta = if matches!(op, 0x62 | 0x63 | 0x66) { 1.0 } else { -1.0 };
+                let new = Value::Num(n + delta);
+                self.write_place(host, fib, &place, new.clone())?;
+                match op {
+                    0x62 | 0x64 => push!(new),
+                    0x63 | 0x65 => push!(Value::Num(n)),
+                    _ => {}
+                }
+            }
+            0x45..=0x4e | 0x177 => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad augmented-assignment operand".into()));
+                };
+                let rhs = pop!();
+                let place = self.place(host, fib, var)?;
+                let old = self.read_place(host, fib, &place)?;
+                let new = self.augment(host, op, old, rhs)?;
+                self.write_place(host, fib, &place, new.clone())?;
+                Self::frame(fib).eval = new;
+            }
+
+            // ---- comparison and arithmetic
+            0x37 | 0x71 => {
+                let b = pop!();
+                let a = Self::peek(fib)?;
+                let eq = self.equal(host, &a, &b)?;
+                Self::frame(fib).flag = eq;
+            }
+            0x38 => {
+                let b = pop!();
+                let a = pop!();
+                let eq = self.equal(host, &a, &b)?;
+                push!(Value::bool(!eq))
+            }
+            0x140 | 0x141 => {
+                let b = pop!();
+                let a = pop!();
+                let eq = a.dm_equiv(&b);
+                push!(Value::bool(eq == (op == 0x140)))
+            }
+            0x39..=0x3c => {
+                let b = pop!();
+                let a = pop!();
+                let r = self.compare(host, op, &a, &b)?;
+                push!(Value::bool(r))
+            }
+            0x3d => {
+                let v = pop!();
+                match v {
+                    Value::Obj(_) => {
+                        let r = host.operator(op, &v, &Value::Null).map_err(Trap::Runtime)?;
+                        push!(r)
+                    }
+                    other => match other.as_num() {
+                        Some(n) => push!(Value::Num(-n)),
+                        None => return Err(Trap::Runtime(format!("Cannot negate {}", other.kind_name()))),
+                    },
+                }
+            }
+            0x3e | 0x3f | 0x40 | 0x41 | 0x42 | 0x6a | 0x7e | 0x7f | 0x80 | 0x82 | 0x83 | 0x176 => {
+                let b = pop!();
+                let a = pop!();
+                let r = self.binary(host, op, a, b)?;
+                push!(r)
+            }
+            0x81 => {
+                let v = pop!();
+                let n = v.as_num().ok_or_else(|| Trap::Runtime("Cannot apply ~ to this value".into()))?;
+                push!(Value::Num((!(n as i64) & 0xff_ffff) as f32))
+            }
+
+            // ---- lists
+            0x1a => {
+                let n = word(insn, 0) as usize;
+                let items = Self::popn(fib, n)?;
+                let id = host.lists().alloc_items(items);
+                push!(Value::List(id))
+            }
+            0x19 => {
+                let id = host.lists().alloc_items(Vec::new());
+                push!(Value::List(id))
+            }
+            0xc8 | 0x17c => {
+                let n = word(insn, 0) as usize;
+                let flat = Self::popn(fib, 2 * n)?;
+                let mut l = crate::list::DmList::default();
+                for pair in flat.chunks(2) {
+                    l.push_assoc(pair[0].clone(), pair[1].clone());
+                }
+                let id = host.lists().alloc(l);
+                push!(Value::List(id))
+            }
+            0x7b => {
+                let key = pop!();
+                let list = pop!();
+                let v = self.index_value(host, &list, &key)?;
+                push!(v)
+            }
+            0x7c => {
+                let key = pop!();
+                let list = pop!();
+                let v = pop!();
+                self.set_index_value(host, &list, &key, v)?;
+            }
+            0xa9 => {
+                let mode = word(insn, 0);
+                let res = if mode == 11 {
+                    let item = pop!();
+                    let hi = pop!();
+                    let lo = pop!();
+                    match (item.as_num(), lo.as_num(), hi.as_num()) {
+                        (Some(x), Some(l), Some(h)) => x >= l && x <= h,
+                        _ => false,
+                    }
+                } else {
+                    let item = pop!();
+                    let container = pop!();
+                    match &container {
+                        Value::List(l) => host.lists().get(*l).map(|l| l.position(&item).is_some()).unwrap_or(false),
+                        Value::Null => false,
+                        other => {
+                            let items = host.contents(other).map_err(Trap::Runtime)?;
+                            items.iter().any(|i| i.dm_eq(&item))
+                        }
+                    }
+                };
+                Self::frame(fib).flag = res;
+            }
+
+            // ---- iteration
+            0x52 => {
+                let container = pop!();
+                let kind = word(insn, 0);
+                let mut state = IterState { items: Vec::new(), pos: 0, pairs: None, last: Value::Null };
+                match &container {
+                    Value::List(l) => {
+                        let list = host.lists().get(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?;
+                        state.items = list.items.clone();
+                        if kind == 20 {
+                            state.pairs = Some(*l);
+                        }
+                    }
+                    Value::Null => {}
+                    other => state.items = host.contents(other).map_err(Trap::Runtime)?,
+                }
+                Self::frame(fib).iter = Some(state);
+            }
+            0x53 => {
+                let f = Self::frame(fib);
+                let next = match &mut f.iter {
+                    Some(it) if it.pos < it.items.len() => {
+                        let v = it.items[it.pos].clone();
+                        it.pos += 1;
+                        it.last = v.clone();
+                        Some(v)
+                    }
+                    _ => None,
+                };
+                match next {
+                    Some(v) => {
+                        f.flag = true;
+                        push!(v)
+                    }
+                    None => {
+                        f.flag = false;
+                        f.iter = None;
+                        push!(Value::Null)
+                    }
+                }
+            }
+            0x54 => {
+                let f = Self::frame(fib);
+                let cur = f.iter.take();
+                f.iter_saved.push(cur);
+            }
+            0x55 => {
+                let f = Self::frame(fib);
+                f.iter = f.iter_saved.pop().unwrap_or(None);
+            }
+            0x17e => {
+                let Some(Operand::Var(var)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad IterPairValue operand".into()));
+                };
+                let (pairs, last) = {
+                    let f = Self::frame(fib);
+                    match &f.iter {
+                        Some(it) => (it.pairs, it.last.clone()),
+                        None => (None, Value::Null),
+                    }
+                };
+                let v = match pairs {
+                    Some(l) => host.lists().get(l).map(|x| x.assoc_get(&last)).unwrap_or(Value::Null),
+                    None => Value::Null,
+                };
+                self.write_var(host, fib, var, v)?;
+            }
+            0xfc | 0xfe => {
+                let n = if op == 0xfc { 2 } else { 3 };
+                let len = fib.stack.len();
+                if len < n {
+                    return Err(Trap::Runtime("stack underflow".into()));
+                }
+                for v in &fib.stack[len - n..] {
+                    if v.as_num().is_none() {
+                        return Err(Trap::Runtime("Invalid range in for loop".into()));
+                    }
+                }
+            }
+            0xfd | 0xff => {
+                let Some(Operand::Var(var)) = insn.operands.get(1) else {
+                    return Err(Trap::Runtime("bad ForRange operand".into()));
+                };
+                let n = if op == 0xfd { 2 } else { 3 };
+                let len = fib.stack.len();
+                if len < n {
+                    return Err(Trap::Runtime("stack underflow".into()));
+                }
+                let cur = fib.stack[len - n].as_num().unwrap_or(0.0);
+                let end = fib.stack[len - n + 1].as_num().unwrap_or(0.0);
+                let step = if n == 3 { fib.stack[len - 1].as_num().unwrap_or(1.0) } else { 1.0 };
+                let go = if step >= 0.0 { cur <= end } else { cur >= end };
+                if go {
+                    fib.stack[len - n] = Value::Num(cur + step);
+                    self.write_var(host, fib, var, Value::Num(cur))?;
+                } else {
+                    jump!(target(insn, 0))
+                }
+            }
+
+            // ---- calls and construction
+            0x29 | 0x2a | 0x2b | 0xcb | 0x2c | 0x2d | 0xc9 | 0x2e | 0x2f | 0xca | 0x30 | 0xcd | 0xb5 | 0xcc | 0x01 | 0xcf => {
+                return self.exec_call(host, fib, insn);
+            }
+            0x0c => {
+                let v = pop!();
+                match v {
+                    Value::Obj(o) => host.delete_object(o).map_err(Trap::Runtime)?,
+                    Value::List(l) => host.lists().free(l),
+                    _ => {}
+                }
+            }
+
+            // ---- text and formatting
+            0x02 => {
+                let Some(Operand::Str(tpl)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad Format operand".into()));
+                };
+                let n = word(insn, 1) as usize;
+                let args = Self::popn(fib, n)?;
+                let template = self.str_value(*tpl);
+                let out = self.format(host, &template, &args);
+                push!(Value::bytes(&out))
+            }
+            0x03 => {
+                let value = pop!();
+                let target = pop!();
+                let text = self.to_text(host, &value);
+                host.output(&target, &value, &text).map_err(Trap::Runtime)?;
+            }
+            0x04 => {
+                let Some(Operand::Str(tpl)) = insn.operands.first() else {
+                    return Err(Trap::Runtime("bad OutputFormat operand".into()));
+                };
+                let n = word(insn, 1) as usize;
+                let args = Self::popn(fib, n)?;
+                let target = pop!();
+                let template = self.str_value(*tpl);
+                let out = self.format(host, &template, &args);
+                let value = Value::bytes(&out);
+                host.output(&target, &value, &out).map_err(Trap::Runtime)?;
+            }
+            0x6c => {
+                let n = word(insn, 0) as usize;
+                let vals = Self::popn(fib, n)?;
+                let mut out = Vec::new();
+                for v in &vals {
+                    out.extend_from_slice(&self.to_text(host, v));
+                }
+                push!(Value::bytes(&out))
+            }
+
+            _ => return self.exec_simple(host, fib, insn),
+        }
+        Ok(Step::Next)
+    }
+}
