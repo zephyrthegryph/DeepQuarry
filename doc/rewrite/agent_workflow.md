@@ -170,6 +170,12 @@ other, and a sibling world never waits for a slot while another of the run's wor
 `SLOTS_PREHELD=test_world` and do not queue again; the run hands a slot back the moment its world exits. Shell: `slots_group_size`,
 `slots_group_acquire`, `slots_group_release_one`; TypeScript: `acquireSlotGroup()`.
 
+Every native compile, focused runs and post-push checks included, goes through the one shared dmbc daemon (user order 2026-12-06; the
+2026-10-28 order that made those two compile one-shot is gone, and nothing sets `NATIVE_NO_DAEMON` any more): the compile slot picks the root,
+the root is the daemon session, and the daemon admits a build by memory and workers (`tools/dmb/doc/retained_frontend.md`, "Everything through
+the daemon"). A compile the daemon cannot admit within its deadline exits 75 and the build queues again (`lib/admission_retry.ts`,
+`NATIVE_ADMISSION_MAX_MIN`, default 30).
+
 ```sh
 bash tools/machine_slots.sh status              # who holds what, who waits
 bash tools/machine_slots.sh stats 40            # the last 40 releases (waited, held) and the mean per class

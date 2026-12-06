@@ -252,7 +252,7 @@ export function lastUseMarker(rootsDir: string, name: string): string {
   return path.join(rootsDir, `${name}.last-compile`);
 }
 /** The marker a daemon compile leaves beside its root (`<roots>/<name>.last-daemon`): the worktree whose resident session the
- * root holds. A one-shot compile (`NATIVE_NO_DAEMON=1`, every focused run) keeps no session and leaves it alone. */
+ * root holds. A one-shot compile (`NATIVE_NO_DAEMON=1`, set on purpose) keeps no session and leaves it alone. */
 export function lastDaemonMarker(rootsDir: string, name: string): string {
   return path.join(rootsDir, `${name}.last-daemon`);
 }

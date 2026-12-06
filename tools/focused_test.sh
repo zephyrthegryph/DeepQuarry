@@ -63,8 +63,9 @@
 # FOCUS_TIMEOUT_MINUTES (default 15; 45 for a sweep or slow group) with the last log lines printed. The hard wall-clock cap
 # (FOCUSED_MAX_MIN, 10 without --allow-exhaustive) still wins over it.
 set -euo pipefail
-# User order (28 October 2026): the dmbc daemon must not run. Every focused run compiles without it, whatever the caller's environment.
-export NATIVE_NO_DAEMON=1 DMB_DAEMON_AUTOSTART=0
+# A focused run compiles through the shared dmbc daemon (user order 2026-12-06, reversing the 2026-10-28 daemon-less order): a retained
+# session answers a body edit in seconds where a one-shot compile rebuilds the front end in a new process. Nothing here sets
+# NATIVE_NO_DAEMON; a caller that wants a one-shot compile (a benchmark) sets NATIVE_NO_DAEMON=1 on purpose.
 
 cd "$(dirname "$0")/.."
 . tools/run_below_normal.sh

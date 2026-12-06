@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readCurrentDmbcVersion, readNextDmbcVersion, stageDmbcVersion } from './dmbc_cache';
-import { acquirePrewarmLock, enoughMemoryToPrewarm, lastVariant, planPrewarm, warmAndPromote } from './dmbc_prewarm';
+import { acquirePrewarmLock, enoughMemoryToPrewarm, lastVariant, planPrewarm, recentVariants, warmAndPromote } from './dmbc_prewarm';
 import { spawnSync } from 'node:child_process';
 import { publishDmbcVersion } from './dmbc_cache';
 
@@ -53,6 +53,18 @@ describe('which variant to prewarm', () => {
     );
     expect(lastVariant(state, now)).toBe('test');
   });
+
+  test('both variants when both were compiled recently, most recent first, each once', () => {
+    const now = Date.now();
+    fs.writeFileSync(
+      `${state}/compile-stats.jsonl`,
+      stat('fluffstation.dme', now - 8 * 3600 * 1000) + stat('fluffstation.dme', now - 60_000) + stat('fluffstation.test.dme', now - 30_000) + stat('fluffstation.test.dme', now - 20_000),
+    );
+    expect(recentVariants(state, now)).toEqual(['test', 'production']);
+    fs.writeFileSync(`${state}/compile-stats.jsonl`, stat('fluffstation.dme', now - 8 * 3600 * 1000) + stat('fluffstation.test.dme', now - 20_000));
+    expect(recentVariants(state, now)).toEqual(['test']);
+    expect(recentVariants(`${state}/missing`, now)).toEqual([]);
+  });
 });
 
 describe('the prewarm lock and the decision', () => {
@@ -72,20 +84,29 @@ describe('the prewarm lock and the decision', () => {
     expect(enoughMemoryToPrewarm(10e9, 20e9)).toBe(false);
     expect('skipped' in planPrewarm(bin, { DMBC_PREWARM: '0' })).toBe(true);
     expect(planPrewarm(bin, { DMB_DAEMON_AUTOSTART: '0', DMB_DAEMON_DIR: state })).toEqual({ skipped: 'DMB_DAEMON_AUTOSTART=0' });
-    const nothing = planPrewarm(bin, { DMB_DAEMON_DIR: state });
-    expect(nothing).toEqual({ skipped: 'no compile in the last 6 hours' });
   });
 
-  test('a daemon-less caller (focused run, post-push check) prewarms one-shot, the test variant when nothing recent says otherwise', () => {
+  test('a daemon caller (every focused run and post-push check since 2026-11-30) warms the test variant when nothing recent says otherwise', () => {
+    const env = { DMB_DAEMON_DIR: state, DMBC_PREWARM_NEED_GB: '0.001' };
+    const decision = planPrewarm(bin, env);
+    expect('skipped' in decision ? decision.skipped : decision.variants).toEqual(['test']);
+    if (!('skipped' in decision)) decision.release();
+    fs.writeFileSync(`${state}/compile-stats.jsonl`, stat('fluffstation.test.dme', Date.now() - 2000) + stat('fluffstation.dme', Date.now() - 1000));
+    const recorded = planPrewarm(bin, env);
+    expect('skipped' in recorded ? recorded.skipped : recorded.variants).toEqual(['production', 'test']);
+    if (!('skipped' in recorded)) recorded.release();
+  });
+
+  test('a caller that set NATIVE_NO_DAEMON=1 by hand still prewarms (one-shot), the test variant when nothing recent says otherwise', () => {
     const env = { NATIVE_NO_DAEMON: '1', DMB_DAEMON_AUTOSTART: '0', DMB_DAEMON_DIR: state, DMBC_PREWARM_NEED_GB: '0.001' };
     const decision = planPrewarm(bin, env);
     expect('skipped' in decision).toBe(false);
     if ('skipped' in decision) return;
-    expect(decision.variant).toBe('test');
+    expect(decision.variants).toEqual(['test']);
     decision.release();
     fs.writeFileSync(`${state}/compile-stats.jsonl`, stat('fluffstation.dme', Date.now() - 1000));
     const recorded = planPrewarm(bin, env);
-    expect('skipped' in recorded ? recorded.skipped : recorded.variant).toBe('production');
+    expect('skipped' in recorded ? recorded.skipped : recorded.variants).toEqual(['production']);
     if (!('skipped' in recorded)) recorded.release();
   });
 });
@@ -118,12 +139,16 @@ describe('candidate, warm, promote', () => {
     expect(readNextDmbcVersion(bin)).toBe(staged);
     const release = acquirePrewarmLock(bin);
     let during = '';
-    const outcome = await warmAndPromote({ variant: 'test', release: release ?? (() => {}) }, bin, staged as string, async () => {
+    const order: string[] = [];
+    const outcome = await warmAndPromote({ variants: ['test', 'production'], release: release ?? (() => {}) }, bin, staged as string, async (variant) => {
       during = readCurrentDmbcVersion(bin) ?? '';
+      order.push(variant);
       return 0;
-    });
+    }, () => {}, () => true);
     expect(during).toBe(old);
     expect(outcome.code).toBe(0);
+    expect(order).toEqual(['test', 'production']);
+    expect(outcome.warmed).toEqual(['test', 'production']);
     expect(readCurrentDmbcVersion(bin)).toBe(staged);
     expect(readNextDmbcVersion(bin)).toBeNull();
     expect(fs.readFileSync(`${bin}/current.commit`, 'utf8').trim()).toBe(second);
@@ -134,10 +159,30 @@ describe('candidate, warm, promote', () => {
     const { root, first, second } = repo();
     publishDmbcVersion(pair('old', 'old'), bin, { root, commit: first });
     const staged = stageDmbcVersion(pair('new', 'new'), bin, { root, commit: second }) as string;
-    await warmAndPromote({ variant: 'production', release: () => {} }, bin, staged, async () => {
+    await warmAndPromote({ variants: ['production'], release: () => {} }, bin, staged, async () => {
       throw new Error('compile failed');
     });
     expect(readCurrentDmbcVersion(bin)).toBe(staged);
+  });
+
+  test('a second variant is warmed only after the first succeeded and while memory allows', async () => {
+    const { root, first, second } = repo();
+    publishDmbcVersion(pair('old', 'old'), bin, { root, commit: first });
+    const staged = stageDmbcVersion(pair('new', 'new'), bin, { root, commit: second }) as string;
+    const failed: string[] = [];
+    const afterFailure = await warmAndPromote({ variants: ['test', 'production'], release: () => {} }, bin, staged, async (variant) => {
+      failed.push(variant);
+      return 1;
+    }, () => {}, () => true);
+    expect(failed).toEqual(['test']);
+    expect(afterFailure.warmed).toEqual([]);
+    const lowMemory: string[] = [];
+    const short = await warmAndPromote({ variants: ['test', 'production'], release: () => {} }, bin, staged, async (variant) => {
+      lowMemory.push(variant);
+      return 0;
+    }, () => {}, () => false);
+    expect(lowMemory).toEqual(['test']);
+    expect(short.warmed).toEqual(['test']);
   });
 
   test('nothing is staged for an older tree or for the version that is already current', () => {

@@ -24,7 +24,7 @@ R="$T/repo"
 mkdir -p "$R/tools/build" "$R/code" "$R/code/tests/unit_tests" "$T/bin" "$T/slots"
 export FOCUSED_NO_TOOL_PREBUILD=1 # the fake tree has a stub build.sh; the prebuild is not what this test measures
 for f in focused_test.sh test_tiers.sh run_guard.js machine_slots.sh run_below_normal.sh; do cp "$ROOT/tools/$f" "$R/tools/$f"; done
-mkdir -p "$R/tools/lib" && cp "$ROOT/tools/lib/lockfile.sh" "$R/tools/lib/lockfile.sh"   # machine_slots.sh sources it (holder liveness, the reap guard)
+mkdir -p "$R/tools/lib" && cp "$ROOT/tools/lib/lockfile.sh" "$R/tools/lib/lockfile.sh" && cp "$ROOT/tools/lib/detach_process.sh" "$R/tools/lib/detach_process.sh"   # machine_slots.sh sources it (holder liveness, the reap guard)
 # The fake world: a process whose image name matches the guard's pattern (dreamdaemon), sleeping.
 SLEEP="$(command -v sleep)"
 case "$SLEEP" in *.exe) cp "$SLEEP" "$T/bin/dreamdaemon.exe" ;; *) cp "$SLEEP" "$T/bin/dreamdaemon" 2>/dev/null || cp "$(readlink -f "$SLEEP")" "$T/bin/dreamdaemon" ;; esac
@@ -168,6 +168,16 @@ else
 	for _ in $(seq 1 15); do [ "$(slot_dirs)" -eq 0 ] && break; sleep 1; done
 	[ "$(slot_dirs)" -eq 0 ] && ok "the dead run's test_world slot is freed" || fail "a dead holder's slot is still there: $(cat "$T"/slots/test_world/slot.*/owner 2>&1)"
 fi
+
+# 4. every compile goes through the one shared dmbc daemon (user order 2026-12-06): no entry point forces a one-shot compile or
+#    forbids the daemon; NATIVE_NO_DAEMON=1 stays an opt-out a caller sets on purpose.
+for f in tools/focused_test.sh tools/post_push_check.sh tools/test_server.sh tools/land.sh tools/merge_master.sh; do
+	if grep -nE '^[[:space:]]*(export[[:space:]]+)?[^#]*(NATIVE_NO_DAEMON=1|DMB_DAEMON_AUTOSTART=0)' "$ROOT/$f" | grep -v '^[0-9]*:[[:space:]]*#' | grep -q .; then
+		fail "$f forces a one-shot or daemon-less compile"
+	else
+		ok "$f leaves the daemon on"
+	fi
+done
 
 [ "$fails" -eq 0 ] && { echo "test_focused_caps: ok"; exit 0; }
 echo "test_focused_caps: $fails FAILED"
