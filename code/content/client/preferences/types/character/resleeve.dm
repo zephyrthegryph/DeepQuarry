@@ -1,20 +1,4 @@
-// migrated: persistence + resleeve prefs.
-
-/datum/preference/numeric/human/persistence_settings
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "persistence_settings"
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-	minimum = 0
-	maximum = 65535
-	widget = PREF_WIDGET_HIDDEN  // bitfield of PERSIST_* flags; needs a checkbox panel, not a slider
-
-/datum/preference/numeric/human/persistence_settings/create_default_value()
-	return PERSIST_DEFAULT
-
-/datum/preference/numeric/human/persistence_settings/apply_to_human(mob/living/carbon/human/target, value)
-	return
-
+// migrated: the resleeve and mind-scan consent prefs (the Backup group of the Preferences tab; read by the body backup apply hook).
 
 /datum/preference/toggle/human/resleeve_lock
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL

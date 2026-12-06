@@ -1,0 +1,762 @@
+{
+	"active_slot": 1,
+	"window": 0,
+	"character_profiles": [
+		"Pin Tester",
+		null,
+		null
+	],
+	"character_preferences": {
+		"game_preferences": {}
+	},
+	"saved_notification": false,
+	"character_preview_version": 1,
+	"character_preview_assets": {
+		"south": null,
+		"north": null,
+		"east": null,
+		"west": null,
+		"bg": null
+	},
+	"server_profile": {
+		"pre_backend_ms": 0,
+		"preview_render_ms": 0
+	},
+	"catalog_cache_key": "fixture",
+	"open_category": "traits",
+	"category_index": [
+		"identity",
+		"appearance",
+		"loadout",
+		"traits",
+		"preferences",
+		"game"
+	],
+	"structure_version": 1,
+	"category_patch": {},
+	"current_values": {},
+	"color_links": {},
+	"editor_data": {
+		"birthday": null,
+		"body_markings": null,
+		"color_glow": null,
+		"ear_secondary": null,
+		"faction_affiliations": null,
+		"flavor": null,
+		"language": null,
+		"loadout": null,
+		"mind_body": null,
+		"nif_status": null,
+		"occupation": null,
+		"organs": null,
+		"robot_chassis": null,
+		"species_picker": null,
+		"trait_picker": {
+			"blood_color": "#A10808",
+			"traits_cheating": 0,
+			"starting_trait_points": 5,
+			"max_traits": 5,
+			"points_used": 2,
+			"total_traits": 1,
+			"pos_traits": [
+				"/datum/trait/positive/a"
+			],
+			"neu_traits": [],
+			"neg_traits": []
+		},
+		"vore_prefs": null
+	},
+	"editor_versions": {
+		"trait_picker": 1
+	},
+	"editor_static_patch": {
+		"trait_picker": {
+			"all_traits": {
+				"/datum/trait/positive/a": {
+					"name": "Quick Learner",
+					"desc": "Learns faster.",
+					"cost": 2,
+					"category": 1
+				},
+				"/datum/trait/positive/b": {
+					"name": "Tough",
+					"desc": "Harder to hurt.",
+					"cost": 3,
+					"category": 1
+				},
+				"/datum/trait/neutral/a": {
+					"name": "Colorful",
+					"desc": "Colors.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/negative/a": {
+					"name": "Frail",
+					"desc": "Fragile.",
+					"cost": -2,
+					"category": -1
+				},
+				"/datum/trait/positive/x0": {
+					"name": "positive trait 0",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x1": {
+					"name": "positive trait 1",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x2": {
+					"name": "positive trait 2",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x3": {
+					"name": "positive trait 3",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x4": {
+					"name": "positive trait 4",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x5": {
+					"name": "positive trait 5",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x6": {
+					"name": "positive trait 6",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x7": {
+					"name": "positive trait 7",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x8": {
+					"name": "positive trait 8",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x9": {
+					"name": "positive trait 9",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x10": {
+					"name": "positive trait 10",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x11": {
+					"name": "positive trait 11",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x12": {
+					"name": "positive trait 12",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x13": {
+					"name": "positive trait 13",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x14": {
+					"name": "positive trait 14",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x15": {
+					"name": "positive trait 15",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x16": {
+					"name": "positive trait 16",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x17": {
+					"name": "positive trait 17",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x18": {
+					"name": "positive trait 18",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x19": {
+					"name": "positive trait 19",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x20": {
+					"name": "positive trait 20",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x21": {
+					"name": "positive trait 21",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x22": {
+					"name": "positive trait 22",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x23": {
+					"name": "positive trait 23",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x24": {
+					"name": "positive trait 24",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x25": {
+					"name": "positive trait 25",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x26": {
+					"name": "positive trait 26",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x27": {
+					"name": "positive trait 27",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x28": {
+					"name": "positive trait 28",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/positive/x29": {
+					"name": "positive trait 29",
+					"desc": "A trait of the positive kind.",
+					"cost": 1,
+					"category": 0
+				},
+				"/datum/trait/neutral/x0": {
+					"name": "neutral trait 0",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x1": {
+					"name": "neutral trait 1",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x2": {
+					"name": "neutral trait 2",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x3": {
+					"name": "neutral trait 3",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x4": {
+					"name": "neutral trait 4",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x5": {
+					"name": "neutral trait 5",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x6": {
+					"name": "neutral trait 6",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x7": {
+					"name": "neutral trait 7",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x8": {
+					"name": "neutral trait 8",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x9": {
+					"name": "neutral trait 9",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x10": {
+					"name": "neutral trait 10",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x11": {
+					"name": "neutral trait 11",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x12": {
+					"name": "neutral trait 12",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x13": {
+					"name": "neutral trait 13",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x14": {
+					"name": "neutral trait 14",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x15": {
+					"name": "neutral trait 15",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x16": {
+					"name": "neutral trait 16",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x17": {
+					"name": "neutral trait 17",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x18": {
+					"name": "neutral trait 18",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x19": {
+					"name": "neutral trait 19",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x20": {
+					"name": "neutral trait 20",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x21": {
+					"name": "neutral trait 21",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x22": {
+					"name": "neutral trait 22",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x23": {
+					"name": "neutral trait 23",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x24": {
+					"name": "neutral trait 24",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x25": {
+					"name": "neutral trait 25",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x26": {
+					"name": "neutral trait 26",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x27": {
+					"name": "neutral trait 27",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x28": {
+					"name": "neutral trait 28",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/neutral/x29": {
+					"name": "neutral trait 29",
+					"desc": "A trait of the neutral kind.",
+					"cost": 0,
+					"category": 0
+				},
+				"/datum/trait/negative/x0": {
+					"name": "negative trait 0",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x1": {
+					"name": "negative trait 1",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x2": {
+					"name": "negative trait 2",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x3": {
+					"name": "negative trait 3",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x4": {
+					"name": "negative trait 4",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x5": {
+					"name": "negative trait 5",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x6": {
+					"name": "negative trait 6",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x7": {
+					"name": "negative trait 7",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x8": {
+					"name": "negative trait 8",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x9": {
+					"name": "negative trait 9",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x10": {
+					"name": "negative trait 10",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x11": {
+					"name": "negative trait 11",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x12": {
+					"name": "negative trait 12",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x13": {
+					"name": "negative trait 13",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x14": {
+					"name": "negative trait 14",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x15": {
+					"name": "negative trait 15",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x16": {
+					"name": "negative trait 16",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x17": {
+					"name": "negative trait 17",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x18": {
+					"name": "negative trait 18",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x19": {
+					"name": "negative trait 19",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x20": {
+					"name": "negative trait 20",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x21": {
+					"name": "negative trait 21",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x22": {
+					"name": "negative trait 22",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x23": {
+					"name": "negative trait 23",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x24": {
+					"name": "negative trait 24",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x25": {
+					"name": "negative trait 25",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x26": {
+					"name": "negative trait 26",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x27": {
+					"name": "negative trait 27",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x28": {
+					"name": "negative trait 28",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				},
+				"/datum/trait/negative/x29": {
+					"name": "negative trait 29",
+					"desc": "A trait of the negative kind.",
+					"cost": -1,
+					"category": 0
+				}
+			},
+			"positive_traits": [
+				"/datum/trait/positive/a",
+				"/datum/trait/positive/b",
+				"/datum/trait/positive/x0",
+				"/datum/trait/positive/x1",
+				"/datum/trait/positive/x2",
+				"/datum/trait/positive/x3",
+				"/datum/trait/positive/x4",
+				"/datum/trait/positive/x5",
+				"/datum/trait/positive/x6",
+				"/datum/trait/positive/x7",
+				"/datum/trait/positive/x8",
+				"/datum/trait/positive/x9",
+				"/datum/trait/positive/x10",
+				"/datum/trait/positive/x11",
+				"/datum/trait/positive/x12",
+				"/datum/trait/positive/x13",
+				"/datum/trait/positive/x14",
+				"/datum/trait/positive/x15",
+				"/datum/trait/positive/x16",
+				"/datum/trait/positive/x17",
+				"/datum/trait/positive/x18",
+				"/datum/trait/positive/x19",
+				"/datum/trait/positive/x20",
+				"/datum/trait/positive/x21",
+				"/datum/trait/positive/x22",
+				"/datum/trait/positive/x23",
+				"/datum/trait/positive/x24",
+				"/datum/trait/positive/x25",
+				"/datum/trait/positive/x26",
+				"/datum/trait/positive/x27",
+				"/datum/trait/positive/x28",
+				"/datum/trait/positive/x29"
+			],
+			"neutral_traits": [
+				"/datum/trait/neutral/a",
+				"/datum/trait/neutral/x0",
+				"/datum/trait/neutral/x1",
+				"/datum/trait/neutral/x2",
+				"/datum/trait/neutral/x3",
+				"/datum/trait/neutral/x4",
+				"/datum/trait/neutral/x5",
+				"/datum/trait/neutral/x6",
+				"/datum/trait/neutral/x7",
+				"/datum/trait/neutral/x8",
+				"/datum/trait/neutral/x9",
+				"/datum/trait/neutral/x10",
+				"/datum/trait/neutral/x11",
+				"/datum/trait/neutral/x12",
+				"/datum/trait/neutral/x13",
+				"/datum/trait/neutral/x14",
+				"/datum/trait/neutral/x15",
+				"/datum/trait/neutral/x16",
+				"/datum/trait/neutral/x17",
+				"/datum/trait/neutral/x18",
+				"/datum/trait/neutral/x19",
+				"/datum/trait/neutral/x20",
+				"/datum/trait/neutral/x21",
+				"/datum/trait/neutral/x22",
+				"/datum/trait/neutral/x23",
+				"/datum/trait/neutral/x24",
+				"/datum/trait/neutral/x25",
+				"/datum/trait/neutral/x26",
+				"/datum/trait/neutral/x27",
+				"/datum/trait/neutral/x28",
+				"/datum/trait/neutral/x29"
+			],
+			"negative_traits": [
+				"/datum/trait/negative/a",
+				"/datum/trait/negative/x0",
+				"/datum/trait/negative/x1",
+				"/datum/trait/negative/x2",
+				"/datum/trait/negative/x3",
+				"/datum/trait/negative/x4",
+				"/datum/trait/negative/x5",
+				"/datum/trait/negative/x6",
+				"/datum/trait/negative/x7",
+				"/datum/trait/negative/x8",
+				"/datum/trait/negative/x9",
+				"/datum/trait/negative/x10",
+				"/datum/trait/negative/x11",
+				"/datum/trait/negative/x12",
+				"/datum/trait/negative/x13",
+				"/datum/trait/negative/x14",
+				"/datum/trait/negative/x15",
+				"/datum/trait/negative/x16",
+				"/datum/trait/negative/x17",
+				"/datum/trait/negative/x18",
+				"/datum/trait/negative/x19",
+				"/datum/trait/negative/x20",
+				"/datum/trait/negative/x21",
+				"/datum/trait/negative/x22",
+				"/datum/trait/negative/x23",
+				"/datum/trait/negative/x24",
+				"/datum/trait/negative/x25",
+				"/datum/trait/negative/x26",
+				"/datum/trait/negative/x27",
+				"/datum/trait/negative/x28",
+				"/datum/trait/negative/x29"
+			]
+		}
+	},
+	"catalog_build_ms": 0,
+	"text_markers": {},
+	"pref_categories": [
+		{
+			"category": "traits",
+			"groups": [
+				{
+					"group": "",
+					"items": [
+						{
+							"type": "editor",
+							"key": "trait_picker",
+							"sort_order": 10,
+							"display_name": null
+						}
+					]
+				}
+			]
+		}
+	]
+}

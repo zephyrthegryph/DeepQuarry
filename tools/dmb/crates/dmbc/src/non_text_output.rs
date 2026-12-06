@@ -29,6 +29,9 @@ impl crate::composition::NonTextOutputStage for CapturedOutputStage<'_> {
     fn resource_contents(&self) -> Option<u128> {
         Some(resource_contents(self.resources))
     }
+    fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
+        self.resources.roster.iter().map(|row| (row.content, row.alias)).collect()
+    }
     fn validate_source(&self, frontend: &ColdFrontend) -> Result<(), String> {
         if frontend.snapshot.tree.identity() != self.source.snapshot.tree.identity()
             || frontend.snapshot.occurrences.tree_identity()
@@ -373,6 +376,9 @@ impl crate::composition::NonTextOutputStage for PreparedOutputStage {
     }
     fn resource_contents(&self) -> Option<u128> {
         Some(resource_contents(&self.resources))
+    }
+    fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
+        self.resources.roster.iter().map(|row| (row.content, row.alias)).collect()
     }
     fn validate_source(&self, source: &ColdFrontend) -> Result<(), String> {
         if !self.receipt.matches(source) {

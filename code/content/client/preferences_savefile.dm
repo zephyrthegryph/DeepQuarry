@@ -407,6 +407,11 @@ GLOBAL_LIST_INIT(retired_character_pref_keys, list(
 	"name_is_always_random",
 	"ttone",
 	"uplinklocation",
+	// The character setup cleanup cut these: nothing is carried between rounds, eggs are the species' own, and there are no custom weather messages.
+	"persistence_settings",
+	"vore_egg_type",
+	"custom_heat",
+	"custom_cold",
 ))
 
 /// A per-sound toggle that was switched off mutes the volume channel that replaced it.

@@ -40,7 +40,6 @@ describe('restored character settings', () => {
       borg_petting: 'Allow Borg Petting',
       sensorpref: 'Sensor Default',
       ignore_shoes: 'Ignore Shoes',
-      vore_egg_type: 'Egg Type',
     };
     for (const [key, label] of Object.entries(labels)) {
       expect(labelForKey(key)).toBe(label);
