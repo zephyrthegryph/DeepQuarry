@@ -152,11 +152,13 @@ pub(crate) fn rebase_debug(
         .expanded_span
         .end
         .checked_sub(body.expanded_span.start)?;
+    let mapper = frontend.site_mapper();
     let entries = offsets
         .iter()
         .map(|offset| {
-            crate::debug_sources::diagnostic_origin(
+            crate::debug_sources::diagnostic_origin_mapped(
                 frontend,
+                &mapper,
                 offset.bind(body.expanded_span.start, length)?,
             )
             .ok()
