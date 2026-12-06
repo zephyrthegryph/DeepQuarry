@@ -64,7 +64,7 @@ pub fn bind(
     attr: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
-    wrap_bind(attr, item, quote!(::byondapi::bind))
+    wrap_bind(attr, item, quote!(::byondapi::bind), false)
 }
 
 /// As [`bind`], for variadic binds: the body sees the DM arguments as `args`.
@@ -74,24 +74,80 @@ pub fn bind_raw_args(
     attr: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
-    wrap_bind(attr, item, quote!(::byondapi::bind_raw_args))
+    wrap_bind(attr, item, quote!(::byondapi::bind_raw_args), true)
 }
 
+/// The shared expansion. Under BYOND (the default) it is `#[byondapi::bind]` around the guarded body. With the
+/// `inproc` feature (the own runtime, no byondapi) the same guarded body stays a plain function and a
+/// `vg_host::NativeBind` row is submitted for it: the symbol DM names (`<fn>_ffi`), the proc path, the argument
+/// counts and a caller that unpacks the argument slice the way byondapi's generated export does (a missing argument is null).
 fn wrap_bind(
     attr: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
     inner: TokenStream,
+    raw_args: bool,
 ) -> proc_macro::TokenStream {
     let attr = TokenStream::from(attr);
-    let input = syn::parse_macro_input!(item as syn::ItemFn);
+    let mut input = syn::parse_macro_input!(item as syn::ItemFn);
+    let name = input.sig.ident.to_string();
+    let context = format!("in verdigris bind `{}`", input.sig.ident);
+    if cfg!(feature = "inproc") {
+        return wrap_bind_inproc(attr, &mut input, &name, &context, raw_args);
+    }
     let attrs = &input.attrs;
     let vis = &input.vis;
     let sig = &input.sig;
     let block = &input.block;
-    let context = format!("in verdigris bind `{}`", sig.ident);
-    let name = sig.ident.to_string();
     quote! {
         #[#inner(#attr)]
+        #(#attrs)*
+        #vis #sig {
+            static __VG_BIND_STATS: ::auxcallback::panic_guard::BindStats =
+                ::auxcallback::panic_guard::BindStats::new(#name);
+            ::auxcallback::panic_guard::run_counted(&__VG_BIND_STATS, #context, move || #block)
+        }
+    }
+    .into()
+}
+
+fn wrap_bind_inproc(
+    attr: TokenStream,
+    input: &mut syn::ItemFn,
+    name: &str,
+    context: &str,
+    raw_args: bool,
+) -> proc_macro::TokenStream {
+    let ident = input.sig.ident.clone();
+    let symbol = format!("{name}_ffi");
+    let proc_path = if attr.is_empty() {
+        let path = format!("/proc/{name}");
+        quote!(#path)
+    } else {
+        attr
+    };
+    let (min_args, max_args, call) = if raw_args {
+        let arg: syn::FnArg = syn::parse_quote!(args: &mut [::vg_host::HostValue]);
+        input.sig.inputs.push(arg);
+        (quote!(0usize), quote!(usize::MAX), quote!(#ident(args)))
+    } else {
+        let count = input.sig.inputs.len();
+        let unpack = (0..count).map(|i| quote!(args.get(#i).copied().unwrap_or_default()));
+        (quote!(#count), quote!(#count), quote!(#ident(#(#unpack),*)))
+    };
+    let attrs = &input.attrs;
+    let vis = &input.vis;
+    let sig = &input.sig;
+    let block = &input.block;
+    quote! {
+        ::vg_host::inventory::submit! {
+            ::vg_host::NativeBind {
+                symbol: #symbol,
+                proc_path: #proc_path,
+                min_args: #min_args,
+                max_args: #max_args,
+                call: |args: &mut [::vg_host::HostValue]| #call,
+            }
+        }
         #(#attrs)*
         #vis #sig {
             static __VG_BIND_STATS: ::auxcallback::panic_guard::BindStats =

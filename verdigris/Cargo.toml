@@ -9,6 +9,7 @@ resolver = "2"
 #   ffi/             vg-ffi     BYOND binds (byondapi); i686 only
 #   ffi/macros       auxmacros  panic_safe bind attribute (proc macro)
 #   ffi/callback     auxcallback  deferred callbacks to the BYOND main thread; i686 only
+#   host/            vg-host    the host-value layer under every bind (byond or inproc feature)
 #   verdigris/       verdigris  the DLL
 #   tools/bench/     vg-bench   criterion benchmarks
 #   tools/replay/    vg-replay  replays a flight-recorder log and verifies state hashes
@@ -22,6 +23,7 @@ members = [
     "ffi",
     "ffi/macros",
     "ffi/callback",
+    "host",
     "verdigris",
     "tools/bench",
     "tools/replay",

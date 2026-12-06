@@ -4,7 +4,7 @@
 //! is made again whenever the world is (`world::reset`): a soft reboot starts with no light.
 use std::cell::RefCell;
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::{BlockKind, Grid};
 use vg_core::propagate::corners::{CornerLayer, CornerLight, Redraw};
@@ -35,7 +35,7 @@ fn with_layer<T>(f: impl FnOnce(&mut CornerLayer, &Grid) -> Result<T>) -> Result
 }
 
 /// A light id: a whole number DM hands out.
-fn light_id(v: &ByondValue) -> Result<u32> {
+fn light_id(v: &HostValue) -> Result<u32> {
     crate::arg::whole(v, "light id")
 }
 
@@ -54,16 +54,16 @@ fn margin_text(margin: f32) -> String {
 #[allow(clippy::too_many_arguments)]
 #[auxmacros::bind("/proc/glow_corner_view")]
 fn glow_corner_view(
-    id: ByondValue,
-    center: ByondValue,
-    range: ByondValue,
-    margin: ByondValue,
-    half_width: ByondValue,
-    alpha: ByondValue,
-    red: ByondValue,
-    green: ByondValue,
-    blue: ByondValue,
-) -> Result<ByondValue> {
+    id: HostValue,
+    center: HostValue,
+    range: HostValue,
+    margin: HostValue,
+    half_width: HostValue,
+    alpha: HostValue,
+    red: HostValue,
+    green: HostValue,
+    blue: HostValue,
+) -> Result<HostValue> {
     let id = light_id(&id)?;
     let cell = center.get_ref()?;
     let range = num(&range)?;
@@ -97,26 +97,26 @@ fn glow_corner_view(
     let mut items: Vec<Held> = Vec::with_capacity(cells.len() + 1);
     items.push(Held::new_str(key)?);
     for c in cells {
-        items.push(Held::adopt(ByondValue::new_ref(ValueType::Turf, c)));
+        items.push(Held::adopt(HostValue::new_ref(HostType::Turf, c)));
     }
     Ok(crate::held::hand_owned_list(items)?)
 }
 
 /// Light `id` stopped glowing.
 #[auxmacros::bind("/proc/glow_corner_drop")]
-fn glow_corner_drop(id: ByondValue) -> Result<ByondValue> {
+fn glow_corner_drop(id: HostValue) -> Result<HostValue> {
     let id = light_id(&id)?;
     with_layer(|layer, _| {
         layer.drop_light(id);
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Samples the turfs of `rows`, a flat list of `turf, scale, sun red, sun green, sun blue` (scale -1: the turf has no sample, a blocker or outside
 /// dynamic lighting; else its stair scale, 1 for a plain floor; the sun 0..1 a channel, `turf.sun_light()`). Returns `list(changed, dark joins)`.
 #[auxmacros::bind("/proc/glow_corner_sample")]
-fn glow_corner_sample(rows: ByondValue) -> Result<ByondValue> {
+fn glow_corner_sample(rows: HostValue) -> Result<HostValue> {
     let values = rows.held_list()?;
     if values.len() % 5 != 0 {
         bail!("glow_corner_sample: {} values is not a list of turf, scale, sun red, sun green, sun blue", values.len());
@@ -132,12 +132,12 @@ fn glow_corner_sample(rows: ByondValue) -> Result<ByondValue> {
         let changed = cells.iter().filter(|(c, s)| layer.take_sample(*c, *s)).count();
         Ok((changed, layer.stats.dark_joined - joined))
     })?;
-    Ok(crate::held::hand_list(&[ByondValue::new_num(changed as f32), ByondValue::new_num(joined as f32)])?)
+    Ok(crate::held::hand_list(&[HostValue::new_num(changed as f32), HostValue::new_num(joined as f32)])?)
 }
 
 /// Queues the turfs of `turfs` for a redraw.
 #[auxmacros::bind("/proc/glow_corner_queue")]
-fn glow_corner_queue(turfs: ByondValue) -> Result<ByondValue> {
+fn glow_corner_queue(turfs: HostValue) -> Result<HostValue> {
     let values = turfs.held_list()?;
     let cells: Vec<u32> = values.iter().map(|t| t.get_ref()).collect::<Result<_, _>>()?;
     with_layer(|layer, _| {
@@ -146,14 +146,14 @@ fn glow_corner_queue(turfs: ByondValue) -> Result<ByondValue> {
         }
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Redraws up to `max` queued tiles. Returns a flat list: the tiles taken off the queue, then a row of fifteen for each tile whose underlay
 /// changes: the turf, 1 (it loses its underlay) or 2 (it takes one), the levels text ("" for 1), and the twelve corner channels (south-west,
 /// south-east, north-west, north-east; red, green, blue each; 0 for 1).
 #[auxmacros::bind("/proc/glow_corner_draw")]
-fn glow_corner_draw(max: ByondValue) -> Result<ByondValue> {
+fn glow_corner_draw(max: HostValue) -> Result<HostValue> {
     let max = crate::arg::whole(&max, "max")? as usize;
     let (taken, rows) = with_layer(|layer, grid| {
         let mut rows = Vec::new();
@@ -172,22 +172,22 @@ fn glow_corner_draw(max: ByondValue) -> Result<ByondValue> {
         Ok((taken, rows))
     })?;
     let mut out: Vec<Held> = Vec::with_capacity(1 + rows.len() * 15);
-    out.push(Held::adopt(ByondValue::new_num(taken as f32)));
+    out.push(Held::adopt(HostValue::new_num(taken as f32)));
     for (cell, drawn) in rows {
-        out.push(Held::adopt(ByondValue::new_ref(ValueType::Turf, cell)));
+        out.push(Held::adopt(HostValue::new_ref(HostType::Turf, cell)));
         match drawn {
             None => {
-                out.push(Held::adopt(ByondValue::new_num(1.0)));
+                out.push(Held::adopt(HostValue::new_num(1.0)));
                 out.push(Held::new_str("")?);
                 for _ in 0..12 {
-                    out.push(Held::adopt(ByondValue::new_num(0.0)));
+                    out.push(Held::adopt(HostValue::new_num(0.0)));
                 }
             }
             Some((levels, m)) => {
-                out.push(Held::adopt(ByondValue::new_num(2.0)));
+                out.push(Held::adopt(HostValue::new_num(2.0)));
                 out.push(Held::new_str(levels)?);
                 for v in m {
-                    out.push(Held::adopt(ByondValue::new_num(v)));
+                    out.push(Held::adopt(HostValue::new_num(v)));
                 }
             }
         }
@@ -198,45 +198,45 @@ fn glow_corner_draw(max: ByondValue) -> Result<ByondValue> {
 /// What the layer holds for `turf` (tests, debugging): `list(sample, levels, queued)`: the sample as `list(red, green, blue)` or null, the
 /// levels text it was drawn at or null, 1 while it waits for a redraw.
 #[auxmacros::bind("/proc/glow_corner_turf")]
-fn glow_corner_turf(turf: ByondValue) -> Result<ByondValue> {
+fn glow_corner_turf(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let (sample, levels, queued) = with_layer(|layer, _| {
         Ok((layer.sample(cell), layer.levels(cell).map(str::to_owned), layer.redraw_queued(cell)))
     })?;
     let sample = match sample {
         Some(s) => {
-            let values: Vec<ByondValue> = s.iter().map(|v| ByondValue::new_num(*v)).collect();
+            let values: Vec<HostValue> = s.iter().map(|v| HostValue::new_num(*v)).collect();
             Held::adopt(crate::held::hand_list(&values)?)
         }
-        None => Held::adopt(ByondValue::null()),
+        None => Held::adopt(HostValue::null()),
     };
     let levels = match levels {
         Some(l) => Held::new_str(l)?,
-        None => Held::adopt(ByondValue::null()),
+        None => Held::adopt(HostValue::null()),
     };
-    Ok(crate::held::hand_owned_list(vec![sample, levels, Held::adopt(ByondValue::new_num(if queued { 1.0 } else { 0.0 }))])?)
+    Ok(crate::held::hand_owned_list(vec![sample, levels, Held::adopt(HostValue::new_num(if queued { 1.0 } else { 0.0 }))])?)
 }
 
 /// The corner of tile `turf` towards (`sx`, `sy`) (tests): `list(red, green, blue)`, or null when the tile has no sample.
 #[auxmacros::bind("/proc/glow_corner_vertex")]
-fn glow_corner_vertex(turf: ByondValue, sx: ByondValue, sy: ByondValue) -> Result<ByondValue> {
+fn glow_corner_vertex(turf: HostValue, sx: HostValue, sy: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
     let (sx, sy) = (crate::arg::signed(&sx, "sx")?, crate::arg::signed(&sy, "sy")?);
     let corner = with_layer(|layer, grid| Ok(layer.vertex(grid, cell, i64::from(sx), i64::from(sy))))?;
     match corner {
         Some(rgb) => {
-            let values: Vec<ByondValue> = rgb.iter().map(|v| ByondValue::new_num(*v)).collect();
+            let values: Vec<HostValue> = rgb.iter().map(|v| HostValue::new_num(*v)).collect();
             Ok(crate::held::hand_list(&values)?)
         }
-        None => Ok(ByondValue::null()),
+        None => Ok(HostValue::null()),
     }
 }
 
 /// The layer's state for DM's log line: `list(lights, redraws queued, samples taken, samples changed, dark joins, corner reads, redraws)`.
 #[auxmacros::bind("/proc/glow_corner_stats")]
-fn glow_corner_stats() -> Result<ByondValue> {
+fn glow_corner_stats() -> Result<HostValue> {
     let (lights, queued, s) = with_layer(|layer, _| Ok((layer.light_count(), layer.redraw_len(), layer.stats)))?;
-    let values: Vec<ByondValue> = [
+    let values: Vec<HostValue> = [
         lights as f32,
         queued as f32,
         s.samples as f32,
@@ -246,17 +246,17 @@ fn glow_corner_stats() -> Result<ByondValue> {
         s.redraws as f32,
     ]
     .iter()
-    .map(|v| ByondValue::new_num(*v))
+    .map(|v| HostValue::new_num(*v))
     .collect();
     Ok(crate::held::hand_list(&values)?)
 }
 
 /// Forgets every sample, level and queued redraw (client lighting off; the lights go with their glows).
 #[auxmacros::bind("/proc/glow_corner_clear")]
-fn glow_corner_clear() -> Result<ByondValue> {
+fn glow_corner_clear() -> Result<HostValue> {
     with_layer(|layer, _| {
         layer.clear();
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }

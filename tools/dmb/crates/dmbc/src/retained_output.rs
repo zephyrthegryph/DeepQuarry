@@ -37,6 +37,11 @@ use xxhash_rust::xxh3::Xxh3;
 mod wire;
 #[path = "retained_output_append.rs"]
 mod append;
+#[path = "retained_output_defaults.rs"]
+mod defaults;
+use defaults::default_edit_records;
+#[path = "retained_output_statics.rs"]
+pub(crate) mod statics;
 #[path = "retained_output_resources.rs"]
 mod resources;
 pub(crate) use wire::BaseParts;
@@ -51,8 +56,6 @@ pub(crate) struct BodyShape {
     pub(crate) digest: u128,
     /// Expanded text only: a body whose text is unchanged merely moved.
     pub(crate) text: u128,
-    /// Declares a proc-static or global var: startup facts depend on it.
-    pub(crate) guarded: bool,
     pub(crate) path: Arc<str>,
     /// The file the body's source lives in.
     pub(crate) file: Arc<std::path::PathBuf>,
@@ -175,31 +178,6 @@ pub(crate) fn word_at(text: &[u8], at: usize, word: &[u8]) -> bool {
     before && after
 }
 
-/// Conservative: any `static` word, or a `global` word not used as `global.x`.
-fn declares_static(text: &[u8]) -> bool {
-    let mut at = 0;
-    while at < text.len() {
-        let byte = text[at];
-        if byte == b's' || byte == b'g' {
-            let (word, member_access_ok): (&[u8], bool) = if byte == b's' {
-                (b"static", false)
-            } else {
-                (b"global", true)
-            };
-            if text[at..].starts_with(word) && word_at(text, at, word) {
-                let next = text[at + word.len()..]
-                    .iter()
-                    .find(|byte| !byte.is_ascii_whitespace());
-                if !(member_access_ok && next == Some(&b'.')) {
-                    return true;
-                }
-            }
-        }
-        at += 1;
-    }
-    false
-}
-
 fn body_span(body: &dm_tree::frontend::BodyOccurrence, text: &[u8]) -> std::ops::Range<usize> {
     let span = body.expanded_span.range();
     let start = span.start.min(text.len());
@@ -247,7 +225,6 @@ fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8], project: Op
     BodyShape {
         digest: hash.digest128(),
         text: xxhash_rust::xxh3::xxh3_128(body_text),
-        guarded: declares_static(body_text),
         path: Arc::clone(&source.semantic_path),
         file: Arc::clone(&source.path),
         line: source.line,
@@ -1014,104 +991,6 @@ pub(crate) fn admit(
     })
 }
 
-/// The Variables records of a pure numeric default edit, after proving the program text outside
-/// bodies differs from the retained build's only in those defaults' own rows and that no text
-/// reads one at compile time.
-fn default_edit_records(
-    retained: &RetainedOutput<'_>,
-    frontend: &dm_tree::frontend::ColdFrontend,
-    image: &crate::composition::PatchImage,
-    edits: &dm_tree::DefaultEdits,
-    old: &SourceShape,
-    new: &SourceShape,
-) -> Result<Vec<(u32, u8, u32)>, String> {
-    let text = frontend.expanded.text.as_str().as_bytes();
-    let symbols = frontend.snapshot.tree.symbols();
-    let mut names: Vec<Vec<u8>> = Vec::with_capacity(edits.edits.len());
-    let mut values = Vec::with_capacity(edits.edits.len());
-    for edit in &edits.edits {
-        let name = symbols.text(edit.name).ok_or("edited var has no spelling")?;
-        if reads_initial(text, name.as_bytes()) {
-            return Err(format!("initial({name}) is read at compile time"));
-        }
-        let record = retained
-            .generation
-            .field_record(edit.owner, edit.name)
-            .ok_or("edited var has no retained field record")?;
-        let (kind, value, _) = image
-            .rows
-            .variable_record(record)
-            .map_err(|error| format!("variable record: {error}"))?;
-        if kind != 42 || value != edit.old_bits {
-            return Err("retained record does not hold the old numeric default".into());
-        }
-        names.push(name.as_bytes().to_vec());
-        values.push((record, 42u8, edit.value_bits));
-    }
-    let (Layout::Full(old_layout), Layout::Full(new_layout)) = (&old.layout, &new.layout) else {
-        return Err("the retained output kept no program text to compare defaults against".into());
-    };
-    let (old_hashes, _) = skeleton_rows(old_layout, None);
-    let (new_hashes, _) = skeleton_rows(new_layout, None);
-    if old_hashes.len() != new_hashes.len() {
-        return Err("declaration line count changed with the defaults".into());
-    }
-    let differing: std::collections::HashSet<usize> = old_hashes
-        .iter()
-        .zip(&new_hashes)
-        .enumerate()
-        .filter(|(_, (a, b))| a != b)
-        .map(|(index, _)| index)
-        .collect();
-    if differing.len() > edits.edits.len() {
-        return Err(format!(
-            "{} declaration lines changed for {} default edits",
-            differing.len(),
-            edits.edits.len()
-        ));
-    }
-    let (_, old_text) = skeleton_rows(old_layout, Some(&differing));
-    let (_, new_text) = skeleton_rows(new_layout, Some(&differing));
-    for index in &differing {
-        let (Some(before), Some(after)) = (old_text.get(index), new_text.get(index)) else {
-            return Err("changed declaration line is not retained".into());
-        };
-        if !is_default_row_edit(before, after, &names) {
-            return Err("a declaration line changed other than a numeric default".into());
-        }
-    }
-    Ok(values)
-}
-
-/// `var/name = <number>` rows that differ only in the number, naming an edited var.
-fn is_default_row_edit(before: &[u8], after: &[u8], names: &[Vec<u8>]) -> bool {
-    let split = |row: &[u8]| -> Option<(Vec<u8>, Vec<u8>)> {
-        let at = row.iter().position(|&byte| byte == b'=')?;
-        Some((row[..at].trim_ascii().to_vec(), row[at + 1..].trim_ascii().to_vec()))
-    };
-    let (Some((head, old_value)), Some((new_head, new_value))) = (split(before), split(after)) else {
-        return false;
-    };
-    let numeric = |value: &[u8]| {
-        !value.is_empty()
-            && value
-                .iter()
-                .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'x' | b'X' | b'.' | b'+' | b'-'))
-    };
-    if head != new_head || !numeric(&old_value) || !numeric(&new_value) {
-        return false;
-    }
-    if head.iter().any(|byte| matches!(byte, b'(' | b')' | b',' | b'=' | b'"')) {
-        return false;
-    }
-    names.iter().any(|name| {
-        head.ends_with(name)
-            && head.len().checked_sub(name.len()).is_some_and(|start| {
-                start == 0 || !(head[start - 1].is_ascii_alphanumeric() || head[start - 1] == b'_')
-            })
-    })
-}
-
 /// The hash of every row with text outside bodies (trailing blanks aside), in order, and the text
 /// of the rows whose ordinal is in `wanted`.
 fn skeleton_rows(
@@ -1156,6 +1035,7 @@ pub(crate) fn splice(
         Arc<crate::driver_facts::PreparedAbiUnits>,
         Arc<crate::startup::StartupFacts>,
     ),
+    statics: statics::StaticPlan,
     executor: &dm_exec::BuildExecutor,
 ) -> Result<Patched, String> {
     let Admitted {
@@ -1180,6 +1060,7 @@ pub(crate) fn splice(
             frontend,
             contributions,
             query,
+            statics,
             executor,
         );
     }
@@ -1241,7 +1122,8 @@ pub(crate) fn splice(
     // assignment stays, so the other units' words are unchanged.
     let mut extended = None;
     let mut new_strings = Vec::new();
-    if !string_units.is_empty() {
+    new_entries.extend(statics.entries());
+    if !string_units.is_empty() || statics.has_fresh() {
         let starts = retained
             .generation
             .model_table_starts(base.dmb_hash)
@@ -1255,6 +1137,7 @@ pub(crate) fn splice(
                     index,
                     tables.content(key).ok_or("appended string content")?.to_vec(),
                 )),
+                dm_link::Key::ProcedureStatic(_) => {}
                 other => return Err(format!("string append would add {other:?}")),
             }
         }
@@ -1398,15 +1281,18 @@ pub(crate) fn splice(
         }
         crate::daemon_eprintln!("native incremental output: {} procedure frames appended", frozen_frames.len());
     }
-    let dmb = if extended.is_some() || resources.is_some() {
+    let dmb = if extended.is_some() || resources.is_some() || !statics.is_empty() {
         // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
-        // `patch_rows` would leave the new strings and the renumbered resources out of the image.
+        // `patch_rows` would leave the new strings, the static records and the renumbered resources out of the image.
         let tables = extended.unwrap_or_else(|| link_tables.clone());
+        let static_tables = tables.clone();
         let initializers = next_initializers.unwrap_or_else(|| link.initializers.clone());
         retained.generation.patch_model(
             base.dmb_hash,
             |model| crate::composition::append::append_table_strings(model, &new_strings),
             |model, strings| {
+                // Static records first: the link tables number them from the model's record count.
+                statics.apply(model, strings, &static_tables)?;
                 // Renumber first: the relinked rows below already hold the new indexes.
                 if let Some(rename) = &resources {
                     resources::apply(model, rename, projection)?;
@@ -1482,16 +1368,4 @@ pub(crate) fn applied(project: &std::path::Path) -> u64 {
         .get(project)
         .copied()
         .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn static_and_global_declarations_are_guarded_but_global_access_is_not() {
-        assert!(declares_static(b"var/static/x = 1"));
-        assert!(declares_static(b"var/global/list/x"));
-        assert!(!declares_static(b"return global.x"));
-        assert!(!declares_static(b"var/globalish = 1; staticky()"));
-    }
 }

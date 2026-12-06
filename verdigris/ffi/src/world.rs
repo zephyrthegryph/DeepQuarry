@@ -32,7 +32,7 @@ use std::cell::RefCell;
 
 use crate::arg::{num, whole};
 use crate::held::{HeldList, HeldRead};
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::component::FieldId;
 use vg_core::conservation::Tolerance;
@@ -459,22 +459,22 @@ impl DomainRegistry for WorldKind {
 
 // --- Binds -------------------------------------------------------------------------
 
-fn field(v: &ByondValue) -> Result<FieldId> {
+fn field(v: &HostValue) -> Result<FieldId> {
     FieldId::try_from(whole(v, "field id")?).map_err(|_| eyre!("field id out of range"))
 }
 
-fn kind(w: &World, code: &ByondValue) -> Result<KindId> {
+fn kind(w: &World, code: &HostValue) -> Result<KindId> {
     let code = whole(code, "kind code")?;
     w.kind_by_code(code)
         .ok_or_else(|| eyre!("no component kind with code {code}"))
 }
 
-pub(crate) fn list(values: impl IntoIterator<Item = f32>) -> Result<ByondValue> {
-    let items: Vec<ByondValue> = values.into_iter().map(ByondValue::from).collect();
+pub(crate) fn list(values: impl IntoIterator<Item = f32>) -> Result<HostValue> {
+    let items: Vec<HostValue> = values.into_iter().map(HostValue::from).collect();
     Ok(crate::held::hand_list(&items)?)
 }
 
-fn text_list(values: impl IntoIterator<Item = String>) -> Result<ByondValue> {
+fn text_list(values: impl IntoIterator<Item = String>) -> Result<HostValue> {
     let items = values
         .into_iter()
         .map(crate::held::Held::new_str)
@@ -486,7 +486,7 @@ fn text_list(values: impl IntoIterator<Item = String>) -> Result<ByondValue> {
 /// defaults with `init` (`[field, value, ...]`) applied as validated
 /// writes. Returns the entity handle.
 #[auxmacros::bind("/proc/vg_component_bind")]
-fn component_bind(entity: ByondValue, code: ByondValue, init: ByondValue) -> Result<ByondValue> {
+fn component_bind(entity: HostValue, code: HostValue, init: HostValue) -> Result<HostValue> {
     let e = entity::bind_or_reuse(num(&entity)?)?;
     let pairs = if init.is_list() {
         init.held_list()?
@@ -508,7 +508,7 @@ fn component_bind(entity: ByondValue, code: ByondValue, init: ByondValue) -> Res
             .map_err(|err| eyre!("{err}"))?;
         Ok(())
     })?;
-    Ok(ByondValue::from(entity::entity_value(e)))
+    Ok(HostValue::from(entity::entity_value(e)))
 }
 
 /// [`component_bind`] for many entities in one call and one world lock.
@@ -518,10 +518,10 @@ fn component_bind(entity: ByondValue, code: ByondValue, init: ByondValue) -> Res
 /// whole call (nothing is half-bound past the failing row).
 #[auxmacros::bind("/proc/vg_component_bind_list")]
 fn component_bind_list(
-    code: ByondValue,
-    fields: ByondValue,
-    rows: ByondValue,
-) -> Result<ByondValue> {
+    code: HostValue,
+    fields: HostValue,
+    rows: HostValue,
+) -> Result<HostValue> {
     let field_ids = fields
         .held_list()?
         .iter()
@@ -561,33 +561,33 @@ fn component_bind_list(
 
 /// Detaches one component.
 #[auxmacros::bind("/proc/vg_component_detach")]
-fn component_detach(entity: ByondValue, code: ByondValue) -> Result<ByondValue> {
+fn component_detach(entity: HostValue, code: HostValue) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     with_world(|w| {
         let k = kind(w, &code)?;
         w.detach(e, k).map_err(|err| eyre!("{err}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Whether `entity` has component `code` (never a runtime).
 #[auxmacros::bind("/proc/vg_component_has")]
-fn component_has(entity: ByondValue, code: ByondValue) -> Result<ByondValue> {
+fn component_has(entity: HostValue, code: HostValue) -> Result<HostValue> {
     let Ok(e) = entity::decode(num(&entity)?) else {
-        return Ok(ByondValue::from(0.0f32));
+        return Ok(HostValue::from(0.0f32));
     };
     let has = with_world(|w| Ok(kind(w, &code).is_ok_and(|k| w.has(e, k))))?;
-    Ok(ByondValue::from(if has { 1.0f32 } else { 0.0 }))
+    Ok(HostValue::from(if has { 1.0f32 } else { 0.0 }))
 }
 
 /// One field (element `index` of an array field; 0 otherwise).
 #[auxmacros::bind("/proc/vg_component_get")]
 fn component_get(
-    entity: ByondValue,
-    code: ByondValue,
-    field_id: ByondValue,
-    index: ByondValue,
-) -> Result<ByondValue> {
+    entity: HostValue,
+    code: HostValue,
+    field_id: HostValue,
+    index: HostValue,
+) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     let f = field(&field_id)?;
     let i = if index.is_null() {
@@ -600,16 +600,16 @@ fn component_get(
         let k = kind(w, &code)?;
         w.get(e, k, f, i).map_err(|err| eyre!("{err}"))
     })? as f32;
-    Ok(ByondValue::from(v))
+    Ok(HostValue::from(v))
 }
 
 /// Several fields in one call (a query group): one number per field id.
 #[auxmacros::bind("/proc/vg_component_get_many")]
 fn component_get_many(
-    entity: ByondValue,
-    code: ByondValue,
-    fields: ByondValue,
-) -> Result<ByondValue> {
+    entity: HostValue,
+    code: HostValue,
+    fields: HostValue,
+) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     let ids = fields
         .held_list()?
@@ -634,12 +634,12 @@ fn component_get_many(
 /// value DM now reads back.
 #[auxmacros::bind("/proc/vg_component_set")]
 fn component_set(
-    entity: ByondValue,
-    code: ByondValue,
-    field_id: ByondValue,
-    index: ByondValue,
-    value: ByondValue,
-) -> Result<ByondValue> {
+    entity: HostValue,
+    code: HostValue,
+    field_id: HostValue,
+    index: HostValue,
+    value: HostValue,
+) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     let f = field(&field_id)?;
     let i = if index.is_null() || num(&index)? < 0.0 {
@@ -654,19 +654,19 @@ fn component_set(
         w.set(e, k, f, i, v).map_err(|err| eyre!("{err}"))?;
         w.get(e, k, f, i.unwrap_or(0)).map_err(|err| eyre!("{err}"))
     })? as f32;
-    Ok(ByondValue::from(stored))
+    Ok(HostValue::from(stored))
 }
 
 /// Take reconciliation on a conserved field: adds `delta` to the owner's
 /// current value. Returns the shortfall of a removal.
 #[auxmacros::bind("/proc/vg_component_adjust")]
 fn component_adjust(
-    entity: ByondValue,
-    code: ByondValue,
-    field_id: ByondValue,
-    index: ByondValue,
-    delta: ByondValue,
-) -> Result<ByondValue> {
+    entity: HostValue,
+    code: HostValue,
+    field_id: HostValue,
+    index: HostValue,
+    delta: HostValue,
+) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     let f = field(&field_id)?;
     let i = if index.is_null() {
@@ -679,7 +679,7 @@ fn component_adjust(
         let k = kind(w, &code)?;
         w.adjust(e, k, f, i, d).map_err(|err| eyre!("{err}"))
     })?;
-    Ok(ByondValue::from(shortfall))
+    Ok(HostValue::from(shortfall))
 }
 
 /// Pacing: feeds `seconds` of game time to the world's pacer and runs a
@@ -751,14 +751,14 @@ impl PaceLaps {
 /// length now in effect, in seconds; a non-finite or non-positive `seconds` is
 /// refused and the current length is returned.
 #[auxmacros::bind("/proc/vg_world_set_dt")]
-fn world_set_dt(seconds: ByondValue) -> Result<ByondValue> {
+fn world_set_dt(seconds: HostValue) -> Result<HostValue> {
     let s = f64::from(num(&seconds)?);
     let now = with_world(|w| {
         let _ = w.set_dt(Seconds(s));
         Ok(w.dt().0)
     })?;
     #[allow(clippy::cast_possible_truncation)]
-    Ok(ByondValue::from(now as f32))
+    Ok(HostValue::from(now as f32))
 }
 
 /// Every typed event since the last call, as `vg_core::event`'s wire form
@@ -772,14 +772,14 @@ pub(crate) fn take_events() -> Result<Vec<f32>> {
 
 /// Conservation violations since the last call, as text (empty: none).
 #[auxmacros::bind("/proc/vg_world_violations")]
-fn world_violations() -> Result<ByondValue> {
+fn world_violations() -> Result<HostValue> {
     let v = with_world(|w| Ok(w.violations()))?;
     text_list(v.into_iter().map(|v| v.to_string()))
 }
 
 /// Per-law statistics, as `name phase stepped awake` lines.
 #[auxmacros::bind("/proc/vg_world_laws")]
-fn world_laws() -> Result<ByondValue> {
+fn world_laws() -> Result<HostValue> {
     let stats = with_world(|w| Ok(w.law_stats()))?;
     text_list(stats.into_iter().map(|s| {
         format!(
@@ -795,12 +795,12 @@ fn world_laws() -> Result<ByondValue> {
 /// state, a later call is a no-op and cells past the z headroom are ignored
 /// (rebuilding would wipe every other domain's state to grow the grid).
 #[auxmacros::bind("/proc/auxmos_configure_world")]
-fn configure_world(max_x: ByondValue, max_y: ByondValue, max_z: ByondValue) -> Result<ByondValue> {
+fn configure_world(max_x: HostValue, max_y: HostValue, max_z: HostValue) -> Result<HostValue> {
     let max_x = whole(&max_x, "max_x")?.max(1);
     let max_y = whole(&max_y, "max_y")?.max(1);
     let max_z = whole(&max_z, "max_z")?.max(1);
     configure_dims(max_x, max_y, max_z)?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// [`configure_world`]'s rules. The first real size builds the world; later calls are fine while they keep the plane
@@ -839,7 +839,7 @@ fn configure_dims(max_x: u32, max_y: u32, max_z: u32) -> Result<()> {
 /// Runs `steps` world steps now, each waiting for its worker frame
 /// (deterministic, no pacing: tests and admin tools).
 #[auxmacros::bind("/proc/world_run_steps")]
-fn world_run_steps(steps: ByondValue) -> Result<ByondValue> {
+fn world_run_steps(steps: HostValue) -> Result<HostValue> {
     let n = whole(&steps, "steps")?.min(100_000);
     crate::frame::note_steps(n as u64);
     for _ in 0..n {
@@ -852,7 +852,7 @@ fn world_run_steps(steps: ByondValue) -> Result<ByondValue> {
         let (now, dt) = with_world(|w| Ok((w.now(), w.dt().0)))?;
         crate::heat_net::step(now, dt);
     }
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Host shutdown (`world/Del()`): waits for the running frame, drops the
@@ -881,9 +881,9 @@ pub fn revive() -> Result<()> {
 }
 
 #[auxmacros::bind("/proc/vg_shutdown")]
-fn world_shutdown() -> Result<ByondValue> {
+fn world_shutdown() -> Result<HostValue> {
     shutdown();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 #[cfg(test)]
@@ -953,9 +953,9 @@ mod tests {
 /// The size in bytes of a file, from its metadata: no read. Null when the file does not exist. The build-time map template
 /// bounds (`build_time_template_bounds()`) check by size that a map is the one the build measured, without loading it.
 #[auxmacros::bind("/proc/vg_file_size")]
-fn file_size(path: ByondValue) -> Result<ByondValue> {
+fn file_size(path: HostValue) -> Result<HostValue> {
     let path = path.get_string()?;
     #[allow(clippy::cast_precision_loss)]
     Ok(std::fs::metadata(&path)
-        .map_or_else(|_| ByondValue::null(), |m| ByondValue::from(m.len() as f32)))
+        .map_or_else(|_| HostValue::null(), |m| HostValue::from(m.len() as f32)))
 }
