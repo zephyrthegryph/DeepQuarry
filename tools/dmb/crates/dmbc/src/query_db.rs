@@ -295,6 +295,10 @@ struct AnswerRequest {
     /// `ReadDomain::Tree` version: declarations, procedure statics, engine configuration and
     /// catalogs); 0 when the resolver cannot version its answers.
     world: u128,
+    /// The part of `world` that no declaration of a procedure static contributes (the underlying resolver's world); equal
+    /// to `world` unless [`QueryDb::set_answer_core`] named it. A retained output built from answers that differ only in
+    /// the static inventory still proves every answer it read one by one (`QueryDb::prove_against_base`).
+    core: u128,
     /// Index of this request's (declaration identity, world) pair in `stamps`.
     stamp: u32,
     /// Every (declaration identity, world) pair a slot of the table may name; index 0 is (0, 0). Only grows, except
@@ -306,7 +310,7 @@ struct AnswerRequest {
 }
 impl Default for AnswerRequest {
     fn default() -> Self {
-        Self { request: 0, tree: None, world: 0, stamp: 0, stamps: vec![(0, 0)], bound: None }
+        Self { request: 0, tree: None, world: 0, core: 0, stamp: 0, stamps: vec![(0, 0)], bound: None }
     }
 }
 impl AnswerRequest {
@@ -317,6 +321,7 @@ impl AnswerRequest {
     fn bind(&mut self, tree: Option<Arc<dm_tree::SemanticTree>>, world: u128) {
         self.tree = tree;
         self.world = world;
+        self.core = world;
         let pair = (self.identity(), world);
         self.stamp = match self.stamps.iter().rposition(|held| *held == pair) {
             Some(index) => index as u32,
@@ -528,6 +533,8 @@ pub(crate) fn answer_hash(answer: &dm_ir::ResolvedMeaning) -> u128 {
 pub(crate) struct AnswerFacts {
     pub tree: u128,
     pub world: u128,
+    /// `world` without the procedure static inventory (equal to it when the resolver did not split them).
+    pub core: u128,
     /// Sorted by (query id, answer hash).
     pub searches: Vec<(dm_ir::ResolveQuery, u128)>,
 }
@@ -535,7 +542,7 @@ impl AnswerFacts {
     pub(crate) fn context(&self) -> u128 {
         let mut hash = xxhash_rust::xxh3::Xxh3::new();
         hash.update(b"dm-answers-context-v1\0");
-        hash.update(&self.world.to_le_bytes());
+        hash.update(&self.core.to_le_bytes());
         for (query, answer) in &self.searches {
             hash.update(&query_id(query).to_le_bytes());
             hash.update(&answer.to_le_bytes());
@@ -547,6 +554,9 @@ impl AnswerFacts {
         hash.update(b"dm-answers-version-v2\0");
         hash.update(&self.tree.to_le_bytes());
         hash.update(&self.context().to_le_bytes());
+        if self.world != self.core {
+            hash.update(&self.world.to_le_bytes());
+        }
         hash.digest128()
     }
 }
@@ -833,6 +843,13 @@ impl QueryDb {
         }
         Some((self.id, self.answers.generation.load(std::sync::atomic::Ordering::SeqCst)))
     }
+    /// Name the part of this request's answer world that excludes the procedure static inventory.
+    pub(crate) fn set_answer_core(&self, core: u128) {
+        let mut current = self.answers.current.write().unwrap_or_else(|error| error.into_inner());
+        if current.world != 0 && core != 0 {
+            current.core = core;
+        }
+    }
     pub(crate) fn answers_version(&self) -> Option<u128> {
         self.answer_facts().map(|facts| facts.version())
     }
@@ -846,9 +863,9 @@ impl QueryDb {
     /// prove the same thing in another process (see [`AnswerFacts`]). None when the resolver does
     /// not version its answers or no tree is bound.
     pub(crate) fn answer_facts(&self) -> Option<AnswerFacts> {
-        let (tree, world) = {
+        let (tree, world, core) = {
             let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
-            (current.tree.as_ref()?.declaration_identity(), current.world)
+            (current.tree.as_ref()?.declaration_identity(), current.world, current.core)
         };
         if world == 0 {
             return None;
@@ -869,6 +886,7 @@ impl QueryDb {
         Some(AnswerFacts {
             tree,
             world,
+            core,
             searches: searches.into_iter().map(|(_, query, hash)| (query, hash)).collect(),
         })
     }
