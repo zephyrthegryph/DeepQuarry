@@ -953,7 +953,8 @@ function domainEventsCanonical(d: DomainEvents): string {
 
 function abiOf(binds: Bind[], defines: Define[], components: Component[], domainEvents: DomainEvents[]): string {
   const canonical = [
-    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})${b.signature}`),
+    // HostValue is ByondValue under the DLL (verdigris/host): the hash names the one DM-visible value type, so renaming it is not an ABI change.
+    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})${b.signature.replace(/\bHostValue\b/g, 'ByondValue')}`),
     ...defines.map((d) => `${d.name}=${d.value}`),
     ...components.map(componentCanonical),
     ...domainEvents.map(domainEventsCanonical),

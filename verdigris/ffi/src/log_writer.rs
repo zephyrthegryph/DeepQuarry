@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Condvar, Mutex};
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::Result;
 
 struct Line {
@@ -228,35 +228,35 @@ pub fn set_header(path: &str, text: &str) {
 
 /// Queues `text` for `path` and returns at once.
 #[auxmacros::bind("/proc/verdigris_log_append")]
-fn verdigris_log_append(path: ByondValue, text: ByondValue) -> Result<ByondValue> {
+fn verdigris_log_append(path: HostValue, text: HostValue) -> Result<HostValue> {
     append(&path.get_string()?, &text.get_string()?);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Registers `text` as the header `path` starts with; the writer thread writes it first if it finds the file gone.
 #[auxmacros::bind("/proc/verdigris_log_header")]
-fn verdigris_log_header(path: ByondValue, text: ByondValue) -> Result<ByondValue> {
+fn verdigris_log_header(path: HostValue, text: HostValue) -> Result<HostValue> {
     set_header(&path.get_string()?, &text.get_string()?);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Blocks until everything queued so far is on disk (world reboot, shutdown, a category file reset, a test's read).
 #[auxmacros::bind("/proc/verdigris_log_flush")]
-fn verdigris_log_flush() -> Result<ByondValue> {
+fn verdigris_log_flush() -> Result<HostValue> {
     flush();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Flushes and joins the writer thread (world shutdown); a later append starts a new one.
 #[auxmacros::bind("/proc/verdigris_log_stop")]
-fn verdigris_log_stop() -> Result<ByondValue> {
+fn verdigris_log_stop() -> Result<HostValue> {
     stop();
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// `"queued,written,failed,recovered"`: counts since the DLL loaded.
 #[auxmacros::bind("/proc/verdigris_log_counts")]
-fn verdigris_log_counts() -> Result<ByondValue> {
+fn verdigris_log_counts() -> Result<HostValue> {
     let (q, w, f, r) = counts();
     Ok(crate::held::Held::new_str(format!("{q},{w},{f},{r}"))?.leak())
 }

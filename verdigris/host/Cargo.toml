@@ -1,0 +1,18 @@
+[package]
+name = "vg-host"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "The host-value layer under every verdigris bind: one value type and one small set of operations, implemented by BYOND (a thin wrapper over byondapi's ByondValue) or by an in-process host (the own runtime)."
+
+[features]
+# Exactly one of the two. `byond`: HostValue is byondapi's ByondValue, every operation is a direct byondapi call
+# (zero cost; i686 only). `inproc`: HostValue is a Copy handle and the operations go through the `Host` installed for
+# the current call (`with_host`); builds on any target.
+byond = ["dep:byondapi"]
+inproc = ["dep:inventory", "dep:eyre"]
+
+[dependencies]
+byondapi = { workspace = true, optional = true }
+inventory = { version = "0.3", optional = true }
+eyre = { workspace = true, optional = true }

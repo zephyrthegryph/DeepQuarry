@@ -115,7 +115,7 @@ pub fn solve(edges: &[(usize, usize, f64)], rhs: &[f64], initial: &[f64]) -> Res
 
 #[cfg(target_arch = "x86")]
 mod ffi {
-    use byondapi::prelude::*;
+    use vg_host::prelude::*;
     use eyre::{Result, bail};
     use std::collections::{HashMap, HashSet};
     use std::sync::{
@@ -195,7 +195,7 @@ mod ffi {
         })
     }
 
-    fn numbers(value: ByondValue) -> Result<Vec<f64>> {
+    fn numbers(value: HostValue) -> Result<Vec<f64>> {
         value
             .held_list()?
             .into_iter()
@@ -209,7 +209,7 @@ mod ffi {
             .collect()
     }
 
-    fn edges(value: ByondValue) -> Result<Vec<(usize, usize, f64)>> {
+    fn edges(value: HostValue) -> Result<Vec<(usize, usize, f64)>> {
         let flat = numbers(value)?;
         if flat.len() % 3 != 0 {
             bail!("material power edges must be triples");
@@ -226,12 +226,12 @@ mod ffi {
 
     #[auxmacros::bind("/proc/submit_material_power_graph")]
     fn submit_material_power_graph(
-        handle: ByondValue,
-        topology: ByondValue,
-        loads: ByondValue,
-        warm: ByondValue,
-        generation: ByondValue,
-    ) -> Result<ByondValue> {
+        handle: HostValue,
+        topology: HostValue,
+        loads: HostValue,
+        warm: HostValue,
+        generation: HostValue,
+    ) -> Result<HostValue> {
         let mut id = vg_ffi::arg::whole(&handle, "material power handle")?;
         if id == 0 {
             id = NEXT_ID.fetch_add(1, Ordering::Relaxed).max(1);
@@ -249,7 +249,7 @@ mod ffi {
                 .lock()
                 .map_err(|_| eyre::eyre!("material power busy lock poisoned"))?;
             if !active.insert(id) {
-                return Ok(ByondValue::from(0.0));
+                return Ok(HostValue::from(0.0));
             }
         }
         let request = SolveRequest {
@@ -265,14 +265,14 @@ mod ffi {
             }
             bail!("material power worker stopped");
         }
-        Ok(ByondValue::from(id as f32))
+        Ok(HostValue::from(id as f32))
     }
 
     #[auxmacros::bind("/proc/drop_material_power_graph")]
-    fn drop_material_power_graph(handle: ByondValue) -> Result<ByondValue> {
+    fn drop_material_power_graph(handle: HostValue) -> Result<HostValue> {
         let id = vg_ffi::arg::whole(&handle, "material power handle")?;
         if id == 0 {
-            return Ok(ByondValue::from(0.0));
+            return Ok(HostValue::from(0.0));
         }
         if let Ok(mut active) = busy().lock() {
             active.remove(&id);
@@ -283,11 +283,11 @@ mod ffi {
         sender()
             .send(WorkerRequest::Drop(id))
             .map_err(|_| eyre::eyre!("material power worker stopped"))?;
-        Ok(ByondValue::from(1.0))
+        Ok(HostValue::from(1.0))
     }
 
     #[auxmacros::bind("/proc/poll_material_power_graph")]
-    fn poll_material_power_graph(handle: ByondValue) -> Result<ByondValue> {
+    fn poll_material_power_graph(handle: HostValue) -> Result<HostValue> {
         let id = vg_ffi::arg::whole(&handle, "material power handle")?;
         let result = results()
             .lock()
@@ -301,24 +301,24 @@ mod ffi {
         }
         let solution = result.solution.map_err(|error| eyre::eyre!(error))?;
         let mut output = Vec::with_capacity(solution.voltages.len() + 3);
-        output.push(ByondValue::from(result.generation as f32));
-        output.push(ByondValue::from(solution.residual as f32));
-        output.push(ByondValue::from(solution.iterations as f32));
+        output.push(HostValue::from(result.generation as f32));
+        output.push(HostValue::from(solution.residual as f32));
+        output.push(HostValue::from(solution.iterations as f32));
         output.extend(
             solution
                 .voltages
                 .into_iter()
-                .map(|value| ByondValue::from(value as f32)),
+                .map(|value| HostValue::from(value as f32)),
         );
         Ok(vg_ffi::held::hand_list(&output)?)
     }
 
     #[auxmacros::bind("/proc/solve_material_power_graph")]
     fn solve_material_power_graph(
-        topology: ByondValue,
-        loads: ByondValue,
-        warm: ByondValue,
-    ) -> Result<ByondValue> {
+        topology: HostValue,
+        loads: HostValue,
+        warm: HostValue,
+    ) -> Result<HostValue> {
         let flat = numbers(topology)?;
         let rhs = numbers(loads)?;
         let initial = numbers(warm)?;
@@ -334,13 +334,13 @@ mod ffi {
         }
         let solution = super::solve(&edges, &rhs, &initial)?;
         let mut output = Vec::with_capacity(rhs.len() + 2);
-        output.push(ByondValue::from(solution.residual as f32));
-        output.push(ByondValue::from(solution.iterations as f32));
+        output.push(HostValue::from(solution.residual as f32));
+        output.push(HostValue::from(solution.iterations as f32));
         output.extend(
             solution
                 .voltages
                 .into_iter()
-                .map(|v| ByondValue::from(v as f32)),
+                .map(|v| HostValue::from(v as f32)),
         );
         Ok(vg_ffi::held::hand_list(&output)?)
     }

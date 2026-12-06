@@ -14,7 +14,7 @@
 //! lead to, following DM's explicit z links) is computed here at bind.
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::Dir;
 use vg_core::network::RegionId;
@@ -93,7 +93,7 @@ fn reach(p: u32, d1: u8, d2: u8, up: u32, down: u32) -> Vec<(u32, u8)> {
     out
 }
 
-fn cell(x: &ByondValue, y: &ByondValue, z: &ByondValue) -> Result<u32> {
+fn cell(x: &HostValue, y: &HostValue, z: &HostValue) -> Result<u32> {
     let (x, y, z) = (whole(x, "x")?, whole(y, "y")?, whole(z, "z")?);
     // A coordinate past its field would alias another turf, not fail.
     if x > XY_MASK || y > XY_MASK || z >= 1 << (32 - 2 * XY_BITS) {
@@ -106,7 +106,7 @@ fn cell(x: &ByondValue, y: &ByondValue, z: &ByondValue) -> Result<u32> {
 /// `[x, y, z, d1, d2, up, down, link]`. `entity` `0`: mints a new one (a
 /// cable has no component of its own). Returns the entity handle.
 #[auxmacros::bind("/proc/vg_power_bind_cable")]
-fn power_bind_cable(entity: ByondValue, shape: ByondValue) -> Result<ByondValue> {
+fn power_bind_cable(entity: HostValue, shape: HostValue) -> Result<HostValue> {
     let v = shape.held_list()?;
     let [x, y, z, d1, d2, up, down, link] = &v[..] else {
         bail!("shape must be [x, y, z, d1, d2, up, down, link]");
@@ -126,7 +126,7 @@ fn power_bind_cable(entity: ByondValue, shape: ByondValue) -> Result<ByondValue>
         })
         .map_err(|err| eyre!("{err}"))
     })?;
-    Ok(ByondValue::from(entity::entity_value(e)))
+    Ok(HostValue::from(entity::entity_value(e)))
 }
 
 /// A map-load chunk's cables in one call (`doc/rewrite/init_and_turfs.md`
@@ -135,7 +135,7 @@ fn power_bind_cable(entity: ByondValue, shape: ByondValue) -> Result<ByondValue>
 /// its `x, y, z, d1, d2, up, down, link`, flattened. Returns the handles in
 /// order.
 #[auxmacros::bind("/proc/vg_power_bind_cable_list")]
-fn power_bind_cable_list(entities: ByondValue, shapes: ByondValue) -> Result<ByondValue> {
+fn power_bind_cable_list(entities: HostValue, shapes: HostValue) -> Result<HostValue> {
     let entities = entities.held_list()?;
     let shapes = shapes.held_list()?;
     if shapes.len() != entities.len() * 8 {
@@ -157,7 +157,7 @@ fn power_bind_cable_list(entities: ByondValue, shapes: ByondValue) -> Result<Byo
             reach: reach(p, d1, d2, whole(up, "up")?, whole(down, "down")?),
         };
         nodes.push((e, p, data));
-        handles.push(ByondValue::from(entity::entity_value(e)));
+        handles.push(HostValue::from(entity::entity_value(e)));
     }
     with_world(|w| {
         w.edit_network::<Cables>(move |host| {
@@ -177,11 +177,11 @@ fn power_bind_cable_list(entities: ByondValue, shapes: ByondValue) -> Result<Byo
 /// topology-only.
 #[auxmacros::bind("/proc/vg_power_bind_machine")]
 fn power_bind_machine(
-    entity: ByondValue,
-    x: ByondValue,
-    y: ByondValue,
-    z: ByondValue,
-) -> Result<ByondValue> {
+    entity: HostValue,
+    x: HostValue,
+    y: HostValue,
+    z: HostValue,
+) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     let p = cell(&x, &y, &z)?;
     with_world(|w| {
@@ -199,7 +199,7 @@ fn power_bind_machine(
 /// so nothing is minted. Bad entries (unbound handle, bad cell) are skipped.
 /// Returns how many nodes were bound.
 #[auxmacros::bind("/proc/vg_power_bind_machine_list")]
-fn power_bind_machine_list(entities: ByondValue, coords: ByondValue) -> Result<ByondValue> {
+fn power_bind_machine_list(entities: HostValue, coords: HostValue) -> Result<HostValue> {
     let entities = entities.held_list()?;
     let coords = coords.held_list()?;
     if coords.len() != entities.len() * 3 {
@@ -225,27 +225,27 @@ fn power_bind_machine_list(entities: ByondValue, coords: ByondValue) -> Result<B
         .map_err(|err| eyre!("{err}"))
     })?;
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(count as f32))
+    Ok(HostValue::from(count as f32))
 }
 
 /// Drops `entity`'s cable/machine node (the entity and any component it
 /// holds are untouched; `entity_unbind`/`vg_component_detach` handle
 /// those).
 #[auxmacros::bind("/proc/vg_power_unbind_node")]
-fn power_unbind_node(entity: ByondValue) -> Result<ByondValue> {
+fn power_unbind_node(entity: HostValue) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
     with_world(|w| {
         w.edit_network::<Cables>(move |host| host.unbind_node(e))
             .map_err(|err| eyre!("{err}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Batched destroy's one power release (`doc/rewrite/init_and_turfs.md`
 /// §4.4 step 4): drops the node of every entity handle in `entities` in one
 /// topology edit. Zero/null or bad entries are skipped.
 #[auxmacros::bind("/proc/vg_power_unbind_node_list")]
-fn power_unbind_node_list(entities: ByondValue) -> Result<ByondValue> {
+fn power_unbind_node_list(entities: HostValue) -> Result<HostValue> {
     let mut doomed = Vec::new();
     for v in entities.held_list()? {
         // Zero/null or bad handles are skipped (the rest still go).
@@ -254,7 +254,7 @@ fn power_unbind_node_list(entities: ByondValue) -> Result<ByondValue> {
         }
     }
     if doomed.is_empty() {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     with_world(|w| {
         w.edit_network::<Cables>(move |host| {
@@ -264,34 +264,34 @@ fn power_unbind_node_list(entities: ByondValue) -> Result<ByondValue> {
         })
         .map_err(|err| eyre!("{err}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Commits pending topology now, instead of at the next `vg_frame`
 /// (an explosion or a construction burst wants its region split/merge
 /// reflected before the next machinery tick reads it).
 #[auxmacros::bind("/proc/vg_power_commit")]
-fn power_commit() -> Result<ByondValue> {
+fn power_commit() -> Result<HostValue> {
     with_world(|w| {
         w.commit_network::<Cables>();
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// `entity`'s region, `0` if it has none (never a runtime): a raw handle
 /// plus one (`0` is DM's null), stable until the node's region changes.
 #[auxmacros::bind("/proc/vg_power_region_of")]
-fn power_region_of(entity: ByondValue) -> Result<ByondValue> {
+fn power_region_of(entity: HostValue) -> Result<HostValue> {
     let Ok(e) = entity::decode(num(&entity)?) else {
-        return Ok(ByondValue::from(0.0f32));
+        return Ok(HostValue::from(0.0f32));
     };
     #[allow(clippy::cast_precision_loss)]
     let id = with_world(|w| {
         let host = w.network::<Cables>().map_err(|err| eyre!("{err}"))?;
         Ok(host.region_of(e).map_or(0, |r| r.raw().bits() + 1))
     })? as f32;
-    Ok(ByondValue::from(id))
+    Ok(HostValue::from(id))
 }
 
 fn region_id(raw: u32) -> Result<RegionId<Cables>> {
@@ -330,7 +330,7 @@ fn region_id(raw: u32) -> Result<RegionId<Cables>> {
 /// release (never surfaced as a DM runtime -- the caller's "no info this
 /// step" handling is still the right recovery either way).
 #[auxmacros::bind("/proc/vg_power_region_read")]
-fn power_region_read(region: ByondValue) -> Result<ByondValue> {
+fn power_region_read(region: HostValue) -> Result<HostValue> {
     let r = region_id(whole(&region, "region")?)?;
     let ledger: Option<PowerLedger> = with_world(|w| {
         let host = w.network::<Cables>().map_err(|err| eyre!("{err}"))?;
@@ -356,7 +356,7 @@ fn power_region_read(region: ByondValue) -> Result<ByondValue> {
         }
     })?;
     let Some(ledger) = ledger else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     list([ledger.avail, ledger.load, f64::from(u8::from(ledger.brown))].map(|v: f64| v as f32))
 }
@@ -364,7 +364,7 @@ fn power_region_read(region: ByondValue) -> Result<ByondValue> {
 /// Every entity with a node on `region` (the material power overlay's cable
 /// enumeration, `powernet.dm`'s `rebuild_material_cache()`).
 #[auxmacros::bind("/proc/vg_power_region_members")]
-fn power_region_members(region: ByondValue) -> Result<ByondValue> {
+fn power_region_members(region: HostValue) -> Result<HostValue> {
     let r = region_id(whole(&region, "region")?)?;
     let members = with_world(|w| {
         let host = w.network::<Cables>().map_err(|err| eyre!("{err}"))?;
@@ -379,14 +379,14 @@ fn power_region_members(region: ByondValue) -> Result<ByondValue> {
 /// `vg_power_region_members` answered by building a DM list of the whole
 /// station grid per machine.
 #[auxmacros::bind("/proc/vg_power_region_size")]
-fn power_region_size(region: ByondValue) -> Result<ByondValue> {
+fn power_region_size(region: HostValue) -> Result<HostValue> {
     let r = region_id(whole(&region, "region")?)?;
     let n = with_world(|w| {
         let host = w.network::<Cables>().map_err(|err| eyre!("{err}"))?;
         Ok(host.network().region(r).map_or(0, |reg| reg.members()))
     })?;
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(n as f32))
+    Ok(HostValue::from(n as f32))
 }
 
 /// A mid-tick draw against `region`'s ledger, outside the normal
@@ -394,7 +394,7 @@ fn power_region_size(region: ByondValue) -> Result<ByondValue> {
 /// resistive loss from the grid, `powernet.dm`'s `draw_power()`). Returns
 /// what was delivered (never more than the region's remaining surplus).
 #[auxmacros::bind("/proc/vg_power_region_draw")]
-fn power_region_draw(region: ByondValue, watts: ByondValue) -> Result<ByondValue> {
+fn power_region_draw(region: HostValue, watts: HostValue) -> Result<HostValue> {
     let r = region_id(whole(&region, "region")?)?;
     let amount = f64::from(num(&watts)?);
     let drawn = std::sync::Arc::new(std::sync::Mutex::new(0.0_f64));
@@ -411,5 +411,5 @@ fn power_region_draw(region: ByondValue, watts: ByondValue) -> Result<ByondValue
     })?;
     #[allow(clippy::cast_possible_truncation)]
     let d = *drawn.lock().expect("not poisoned") as f32;
-    Ok(ByondValue::from(d))
+    Ok(HostValue::from(d))
 }
