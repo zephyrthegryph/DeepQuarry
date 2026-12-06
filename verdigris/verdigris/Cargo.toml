@@ -25,6 +25,7 @@ vg-ffi = { path = "../ffi" }
 # material_power.rs still carries its own binds (it belongs to another session and
 # moves to vg-ffi / the power domain with its owner's agreement).
 byondapi = { workspace = true }
+vg-host = { path = "../host", features = ["byond"] }
 auxmacros = { path = "../ffi/macros" }
 # Pulled in transitively by every `#[auxmacros::bind]` expansion (the panic guard
 # lives in auxcallback::panic_guard); material_power.rs uses the bind macro, so this

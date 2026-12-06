@@ -2,7 +2,7 @@
 //! handles (every bind loads, changes and stores through `with_mix*`).
 
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::Result;
 use vg_gas::gas::constants::{GAS_MIN_MOLES, MINIMUM_MOLES_DELTA_TO_MOVE};
 use vg_gas::gas::{self, Mixture, constants, gas_idx_from_string};
@@ -13,12 +13,12 @@ use vg_heat::components::gas_kind;
 use super::mix::{self, MixRef, with_mix, with_mix_mut, with_mixes_mut, with_mixes2};
 use super::parser;
 
-/// Reads a `GAS_ID_*` `ByondValue`, then defers to the pure lookup
+/// Reads a `GAS_ID_*` `HostValue`, then defers to the pure lookup
 /// (`gas/types.rs`'s own docs, `rust_architecture.md` step 6 decision 1):
 /// this thin wrapper is the only reason `react_hook`'s callers below still
 /// need `byondapi` at all for gas indices, pending `lib.rs`'s own move to
 /// `ffi/src/gas.rs`.
-fn gas_idx_from_value(value: &ByondValue) -> Result<gas::GasIDX> {
+fn gas_idx_from_value(value: &HostValue) -> Result<gas::GasIDX> {
     let raw = value
         .get_number()
         .map_err(|_| eyre::eyre!("gas IDs are numbers (GAS_ID_*), got {value:?}"))?;
@@ -32,7 +32,7 @@ const BATCH_TRANSFER_STRIDE: usize = 5;
 /// `vg_pipe_upsert`/`vg_pipe_commit`, `verdigris/ffi/src/pipes.rs`). The
 /// datum's own slot is freed.
 #[auxmacros::bind("/datum/gas_mixture/proc/__bind_handle")]
-fn bind_handle(mut src: ByondValue, handle: ByondValue) -> Result<ByondValue> {
+fn bind_handle(mut src: HostValue, handle: HostValue) -> Result<HostValue> {
     let Some(target) = MixRef::from_f32(handle.get_number()?) else {
         eyre::bail!("invalid gas handle {handle:?}");
     };
@@ -43,30 +43,30 @@ fn bind_handle(mut src: ByondValue, handle: ByondValue) -> Result<ByondValue> {
         mix::free(slot);
     }
     target.store(&mut src)?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Args: (ms). Runs callbacks until time limit is reached. If time limit is omitted, runs all callbacks.
 #[auxmacros::bind("/proc/process_atmos_callbacks")]
-fn atmos_callback_handle(remaining: ByondValue) -> Result<ByondValue> {
+fn atmos_callback_handle(remaining: HostValue) -> Result<HostValue> {
     auxcallback::callback_processing_hook(remaining)
 }
 
 /// Gives a new `/datum/gas_mixture` a main-owned slot sized from its
 /// `initial_volume`, and writes the handle into it.
 #[auxmacros::bind("/datum/gas_mixture/proc/__gasmixture_register")]
-fn register_gasmixture_hook(mut src: ByondValue) -> Result<ByondValue> {
+fn register_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
     let volume = src.read_number_id(byond_string!("initial_volume"))?;
     let slot = mix::alloc(Mixture::from_vol(volume))?;
     MixRef::Main(slot).store(&mut src)?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Frees every main-owned slot whose datum is not in `mixtures` (a list of
 /// every live `/datum/gas_mixture`); `/world/New()` calls it once. Returns
 /// the number of slots freed. See [`mix::retain`].
 #[auxmacros::bind("/proc/gas_retain_mixtures")]
-fn gas_retain_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
+fn gas_retain_mixtures(mixtures: HostValue) -> Result<HostValue> {
     let keep: std::collections::HashSet<u32> = mixtures
         .held_pairs()?
         .iter()
@@ -82,22 +82,22 @@ fn gas_retain_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
 /// Frees a mixture's main-owned slot. Turf and pipe gas outlive their datums
 /// (the cell and the region own it).
 #[auxmacros::bind("/datum/gas_mixture/proc/__gasmixture_unregister")]
-fn unregister_gasmixture_hook(mut src: ByondValue) -> Result<ByondValue> {
+fn unregister_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
     // A stale handle frees nothing: its slot belongs to whoever reuses it.
     if let Ok(MixRef::Main(slot)) = MixRef::of(&src) {
         mix::free(slot);
     }
     // The datum is dead: it no longer names any mixture.
     MixRef::clear(&mut src)?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// The id other binds take for this mixture (watches, pipe ports, pump
 /// transfers). Null for a datum with no handle; a stale handle is refused.
 #[auxmacros::bind("/datum/gas_mixture/proc/__arena_id")]
-fn checked_arena_id(src: ByondValue) -> Result<ByondValue> {
+fn checked_arena_id(src: HostValue) -> Result<HostValue> {
     let Ok((r, held)) = MixRef::of_unchecked(&src) else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     mix::check_generation(r, held).map_err(|stale| stale.report(&src))?;
     #[allow(clippy::cast_precision_loss)]
@@ -108,9 +108,9 @@ fn checked_arena_id(src: ByondValue) -> Result<ByondValue> {
 /// [`checked_arena_id`]'s id (a queued batch keeps no datum). Null for a datum
 /// with no handle; a stale handle is refused.
 #[auxmacros::bind("/datum/gas_mixture/proc/__arena_generation")]
-fn checked_arena_generation(src: ByondValue) -> Result<ByondValue> {
+fn checked_arena_generation(src: HostValue) -> Result<HostValue> {
     let Ok((r, held)) = MixRef::of_unchecked(&src) else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     mix::check_generation(r, held).map_err(|stale| stale.report(&src))?;
     #[allow(clippy::cast_precision_loss)]
@@ -119,7 +119,7 @@ fn checked_arena_generation(src: ByondValue) -> Result<ByondValue> {
 
 /// The mixture's gas revision (bumped whenever its gas changes).
 #[auxmacros::bind("/datum/gas_mixture/proc/revision")]
-fn hook_mix_revision(src: ByondValue) -> Result<ByondValue> {
+fn hook_mix_revision(src: HostValue) -> Result<HostValue> {
     let r = MixRef::of(&src)?;
     #[allow(clippy::cast_precision_loss)]
     Ok(((mix::revision(r) & 0x00FF_FFFF) as f32).into())
@@ -127,89 +127,89 @@ fn hook_mix_revision(src: ByondValue) -> Result<ByondValue> {
 
 /// Returns: Heat capacity, in J/K (probably).
 #[auxmacros::bind("/datum/gas_mixture/proc/heat_capacity")]
-fn heat_cap_hook(src: ByondValue) -> Result<ByondValue> {
+fn heat_cap_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.heat_capacity().into()))
 }
 
 /// Args: (min_heat_cap). Sets the mix's minimum heat capacity.
 #[auxmacros::bind("/datum/gas_mixture/proc/set_min_heat_capacity")]
-fn min_heat_cap_hook(src: ByondValue, arg_min: ByondValue) -> Result<ByondValue> {
+fn min_heat_cap_hook(src: HostValue, arg_min: HostValue) -> Result<HostValue> {
     let min = arg_min.get_number()?;
     with_mix_mut(&src, |mix| {
         mix.set_min_heat_capacity(min);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Returns: Amount of substance, in moles.
 #[auxmacros::bind("/datum/gas_mixture/proc/total_moles")]
-fn total_moles_hook(src: ByondValue) -> Result<ByondValue> {
+fn total_moles_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.total_moles().into()))
 }
 
 /// Returns: the mix's pressure, in kilopascals.
 #[auxmacros::bind("/datum/gas_mixture/proc/return_pressure")]
-fn return_pressure_hook(src: ByondValue) -> Result<ByondValue> {
+fn return_pressure_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.return_pressure().into()))
 }
 
 /// Returns: the mix's temperature, in kelvins.
 #[auxmacros::bind("/datum/gas_mixture/proc/return_temperature")]
-fn return_temperature_hook(src: ByondValue) -> Result<ByondValue> {
+fn return_temperature_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.get_temperature().into()))
 }
 
 /// Returns: the mix's volume, in liters.
 #[auxmacros::bind("/datum/gas_mixture/proc/return_volume")]
-fn return_volume_hook(src: ByondValue) -> Result<ByondValue> {
+fn return_volume_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.volume.into()))
 }
 
 /// Returns: the mix's thermal energy, the product of the mixture's heat capacity and its temperature.
 #[auxmacros::bind("/datum/gas_mixture/proc/thermal_energy")]
-fn thermal_energy_hook(src: ByondValue) -> Result<ByondValue> {
+fn thermal_energy_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.thermal_energy().into()))
 }
 
 /// Args: (mixture). Merges the gas from the giver into src, without modifying the giver mix.
 #[auxmacros::bind("/datum/gas_mixture/proc/merge")]
-fn merge_hook(src: ByondValue, giver: ByondValue) -> Result<ByondValue> {
+fn merge_hook(src: HostValue, giver: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &giver, |src_mix, giver_mix| {
         src_mix.merge(giver_mix);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (mixture, ratio). Takes the given ratio of gas from src and puts it into the argument mixture. Ratio is a number between 0 and 1.
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove_ratio")]
 fn remove_ratio_hook(
-    src: ByondValue,
-    into: ByondValue,
-    ratio_arg: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    into: HostValue,
+    ratio_arg: HostValue,
+) -> Result<HostValue> {
     let ratio = ratio_arg.get_number().unwrap_or_default();
     with_mixes_mut(&src, &into, |src_mix, into_mix| {
         src_mix.remove_ratio_into(ratio, into_mix);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (mixture, amount). Takes the given amount of gas from src and puts it into the argument mixture. Amount is amount of substance in moles.
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove")]
-fn remove_hook(src: ByondValue, into: ByondValue, amount_arg: ByondValue) -> Result<ByondValue> {
+fn remove_hook(src: HostValue, into: HostValue, amount_arg: HostValue) -> Result<HostValue> {
     let amount = amount_arg.get_number().unwrap_or_default();
     with_mixes_mut(&src, &into, |src_mix, into_mix| {
         src_mix.remove_into(amount, into_mix);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Arg: (mixture). Makes src into a copy of the argument mixture.
 #[auxmacros::bind("/datum/gas_mixture/proc/copy_from")]
-fn copy_from_hook(src: ByondValue, giver: ByondValue) -> Result<ByondValue> {
+fn copy_from_hook(src: HostValue, giver: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &giver, |src_mix, giver_mix| {
         src_mix.copy_from_mutable(giver_mix);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
@@ -217,13 +217,13 @@ fn copy_from_hook(src: ByondValue, giver: ByondValue) -> Result<ByondValue> {
 /// mixture, with numeric `GAS_ID_*` IDs. One call replaces a get_gases() plus a
 /// get_moles() per gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/get_gases")]
-fn get_gases_hook(src: ByondValue) -> Result<ByondValue> {
+fn get_gases_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
         let mut flat = Vec::new();
         mix.for_each_gas(|idx, moles| {
             if moles > GAS_MIN_MOLES {
-                flat.push(ByondValue::from(idx as f32));
-                flat.push(ByondValue::from(moles));
+                flat.push(HostValue::from(idx as f32));
+                flat.push(HostValue::from(moles));
             }
             Ok(())
         })?;
@@ -238,7 +238,7 @@ pub const GAS_READ_HEADER: usize = 5;
 
 /// The handles of a DM list of gas mixtures, in order: `None` for a null or unregistered entry (reads as zeroes). A stale handle is a bug: refused,
 /// never read as zeroes.
-fn mixture_refs(mixtures: &ByondValue) -> Result<Vec<Option<MixRef>>> {
+fn mixture_refs(mixtures: &HostValue) -> Result<Vec<Option<MixRef>>> {
     // get_list_values, not iter(): iter() stops at the first null entry.
     mixtures
         .held_list()?
@@ -258,7 +258,7 @@ fn mixture_refs(mixtures: &ByondValue) -> Result<Vec<Option<MixRef>>> {
 /// A null or unregistered entry reads as all zeroes. Used by DM loops that used
 /// to call several getters per mixture.
 #[auxmacros::bind("/proc/read_mixtures")]
-fn read_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
+fn read_mixtures(mixtures: HostValue) -> Result<HostValue> {
     let refs = mixture_refs(&mixtures)?;
     let stride = GAS_READ_HEADER + gas::GAS_COUNT;
     let values = {
@@ -280,7 +280,7 @@ fn read_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
         values
     };
     Ok(crate::held::hand_list(
-        &values.into_iter().map(ByondValue::from).collect::<Vec<_>>(),
+        &values.into_iter().map(HostValue::from).collect::<Vec<_>>(),
     )?)
 }
 
@@ -303,7 +303,7 @@ fn levels_row(mix: &Mixture, gases: &[usize], out: &mut Vec<f32>) {
 /// asked. A null or unregistered entry reads as all zeroes; a stale handle is refused. Lighter than `read_mixtures` (no volume, heat capacity or all
 /// the gases) for a loop over many mixtures.
 #[auxmacros::bind("/proc/read_mixture_levels")]
-fn read_mixture_levels(mixtures: ByondValue, gas_ids: ByondValue) -> Result<ByondValue> {
+fn read_mixture_levels(mixtures: HostValue, gas_ids: HostValue) -> Result<HostValue> {
     let refs = mixture_refs(&mixtures)?;
     let gases = gas_ids
         .held_list()?
@@ -325,7 +325,7 @@ fn read_mixture_levels(mixtures: ByondValue, gas_ids: ByondValue) -> Result<Byon
         }
     }
     Ok(crate::held::hand_list(
-        &values.into_iter().map(ByondValue::from).collect::<Vec<_>>(),
+        &values.into_iter().map(HostValue::from).collect::<Vec<_>>(),
     )?)
 }
 
@@ -333,18 +333,18 @@ fn read_mixture_levels(mixtures: ByondValue, gas_ids: ByondValue) -> Result<Byon
 /// changes, low 24 bits), 0 for a null or unregistered entry. A stale handle is refused with an error, as in `read_mixtures`, never read as zero. The unit-test
 /// guards compare two of these reads to find the mixtures a test touched, instead of reading every mixture whole.
 #[auxmacros::bind("/proc/read_mixture_revisions")]
-fn read_mixture_revisions(mixtures: ByondValue) -> Result<ByondValue> {
+fn read_mixture_revisions(mixtures: HostValue) -> Result<HostValue> {
     let values = mixtures
         .held_list()?
         .iter()
         .map(|mix| match MixRef::of_unchecked(mix) {
             // Null or unregistered: reads as zero.
-            Err(_) => Ok(ByondValue::from(0.0_f32)),
+            Err(_) => Ok(HostValue::from(0.0_f32)),
             // A stale handle is a bug: refuse it, never read zero for it.
             Ok((r, held)) => mix::check_generation(r, held)
                 .map(|()| {
                     #[allow(clippy::cast_precision_loss)]
-                    ByondValue::from((mix::revision(r) & 0x00FF_FFFF) as f32)
+                    HostValue::from((mix::revision(r) & 0x00FF_FFFF) as f32)
                 })
                 .map_err(|stale| stale.report(mix)),
         })
@@ -369,7 +369,7 @@ struct AirWatches {
 }
 
 /// One watched mixture: its handle and generation when the datum is a registered, current mixture, else None.
-fn air_watch_entry(mix: &ByondValue) -> Result<Option<(MixRef, u32)>> {
+fn air_watch_entry(mix: &HostValue) -> Result<Option<(MixRef, u32)>> {
     match MixRef::of_unchecked(mix) {
         Err(_) => Ok(None),
         Ok((r, held)) => mix::check_generation(r, held)
@@ -379,13 +379,13 @@ fn air_watch_entry(mix: &ByondValue) -> Result<Option<(MixRef, u32)>> {
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn index_value(i: usize) -> ByondValue {
-    ByondValue::from(i as f32)
+fn index_value(i: usize) -> HostValue {
+    HostValue::from(i as f32)
 }
 
 /// Args: (list of gas mixtures). Starts a watch over them, in order, and returns its id. A stale handle is refused with an error, as in `read_mixtures`.
 #[auxmacros::bind("/proc/air_watch_new")]
-fn air_watch_new(mixtures: ByondValue) -> Result<ByondValue> {
+fn air_watch_new(mixtures: HostValue) -> Result<HostValue> {
     let entries = mixtures
         .held_list()?
         .iter()
@@ -407,7 +407,7 @@ fn air_watch_new(mixtures: ByondValue) -> Result<ByondValue> {
 /// revision is not the one given, or their handle's owner was replaced or freed since the watch resolved it (the caller then looks the mixture up again and
 /// rebinds it with `air_watch_rebind`). Null when the watch is gone (dropped past the cap), so the caller starts a new one.
 #[auxmacros::bind("/proc/air_watch_changed")]
-fn air_watch_changed(watch: ByondValue, revisions: ByondValue) -> Result<ByondValue> {
+fn air_watch_changed(watch: HostValue, revisions: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let id = crate::arg::whole(&watch, "watch id")?;
     let revs = revisions
@@ -440,7 +440,7 @@ fn air_watch_changed(watch: ByondValue, revisions: ByondValue) -> Result<ByondVa
         Some(changed)
     });
     let Some(changed) = changed else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     Ok(crate::held::hand_list(&changed)?)
 }
@@ -449,10 +449,10 @@ fn air_watch_changed(watch: ByondValue, revisions: ByondValue) -> Result<ByondVa
 /// datum). A stale handle is refused with an error.
 #[auxmacros::bind("/proc/air_watch_rebind")]
 fn air_watch_rebind(
-    watch: ByondValue,
-    indices: ByondValue,
-    mixtures: ByondValue,
-) -> Result<ByondValue> {
+    watch: HostValue,
+    indices: HostValue,
+    mixtures: HostValue,
+) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let id = crate::arg::whole(&watch, "watch id")?;
     let indices = indices.held_list()?;
@@ -474,17 +474,17 @@ fn air_watch_rebind(
         }
         Ok(())
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Args: (temperature). Sets the temperature of the mixture. Will be set to 2.7 if it's too low.
 #[auxmacros::bind("/datum/gas_mixture/proc/set_temperature")]
-fn set_temperature_hook(src: ByondValue, arg_temp: ByondValue) -> Result<ByondValue> {
+fn set_temperature_hook(src: HostValue, arg_temp: HostValue) -> Result<HostValue> {
     let v = arg_temp.get_number()?;
     if v.is_finite() {
         with_mix_mut(&src, |mix| {
             mix.set_temperature(v.max(2.7));
-            Ok(ByondValue::null())
+            Ok(HostValue::null())
         })
     } else {
         Err(eyre::eyre!(
@@ -495,7 +495,7 @@ fn set_temperature_hook(src: ByondValue, arg_temp: ByondValue) -> Result<ByondVa
 
 /// Args: (gas_id). Returns the heat capacity from the given gas, in J/K (probably).
 #[auxmacros::bind("/datum/gas_mixture/proc/partial_heat_capacity")]
-fn partial_heat_capacity(src: ByondValue, gas_id: ByondValue) -> Result<ByondValue> {
+fn partial_heat_capacity(src: HostValue, gas_id: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
         Ok(mix
             .partial_heat_capacity(gas_idx_from_value(&gas_id)?)
@@ -504,7 +504,7 @@ fn partial_heat_capacity(src: ByondValue, gas_id: ByondValue) -> Result<ByondVal
 }
 
 /// A number argument that must be finite, like `set_moles` requires.
-fn finite_arg(v: &ByondValue, what: &str) -> Result<f32> {
+fn finite_arg(v: &HostValue, what: &str) -> Result<f32> {
     let n = v.get_number()?;
     if n.is_finite() {
         Ok(n)
@@ -515,20 +515,20 @@ fn finite_arg(v: &ByondValue, what: &str) -> Result<f32> {
 
 /// Args: (volume). Sets the volume of the gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/set_volume")]
-fn set_volume_hook(src: ByondValue, vol_arg: ByondValue) -> Result<ByondValue> {
+fn set_volume_hook(src: HostValue, vol_arg: HostValue) -> Result<HostValue> {
     let volume = finite_arg(&vol_arg, "gas mixture volume")?;
     if volume < 0.0 {
         return Err(eyre::eyre!("Attempted to set a negative gas mixture volume."));
     }
     with_mix_mut(&src, |mix| {
         mix.volume = volume;
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (gas_id). Returns: the amount of substance of the given gas, in moles.
 #[auxmacros::bind("/datum/gas_mixture/proc/get_moles")]
-fn get_moles_hook(src: ByondValue, gas_id: ByondValue) -> Result<ByondValue> {
+fn get_moles_hook(src: HostValue, gas_id: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
         Ok(mix.get_moles(gas_idx_from_value(&gas_id)?).into())
     })
@@ -536,7 +536,7 @@ fn get_moles_hook(src: ByondValue, gas_id: ByondValue) -> Result<ByondValue> {
 
 /// Args: (gas_id, moles). Sets the amount of substance of the given gas, in moles.
 #[auxmacros::bind("/datum/gas_mixture/proc/set_moles")]
-fn set_moles_hook(src: ByondValue, gas_id: ByondValue, amt_val: ByondValue) -> Result<ByondValue> {
+fn set_moles_hook(src: HostValue, gas_id: HostValue, amt_val: HostValue) -> Result<HostValue> {
     let vf = amt_val.get_number()?;
     if !vf.is_finite() {
         return Err(eyre::eyre!("Attempted to set moles to NaN or infinity."));
@@ -546,31 +546,31 @@ fn set_moles_hook(src: ByondValue, gas_id: ByondValue, amt_val: ByondValue) -> R
     }
     with_mix_mut(&src, |mix| {
         mix.set_moles(gas_idx_from_value(&gas_id)?, vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 /// Args: (gas_id, moles). Adjusts the given gas's amount by the given amount, e.g. (GAS_O2, -0.1) will remove 0.1 moles of oxygen from the mixture.
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_moles")]
 fn adjust_moles_hook(
-    src: ByondValue,
-    id_val: ByondValue,
-    num_val: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    id_val: HostValue,
+    num_val: HostValue,
+) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "adjust_moles amount")?;
     with_mix_mut(&src, |mix| {
         mix.adjust_moles(gas_idx_from_value(&id_val)?, vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (gas_id, moles, temp). Adjusts the given gas's amount by the given amount, with that gas being treated as if it is at the given temperature.
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_moles_temp")]
 fn adjust_moles_temp_hook(
-    src: ByondValue,
-    id_val: ByondValue,
-    num_val: ByondValue,
-    temp_val: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    id_val: HostValue,
+    num_val: HostValue,
+    temp_val: HostValue,
+) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "adjust_moles_temp amount")?;
     let temp = temp_val.get_number().unwrap_or(2.7);
     if vf < 0.0 {
@@ -579,20 +579,20 @@ fn adjust_moles_temp_hook(
         ));
     }
     if !vf.is_normal() {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     let mut new_mix = Mixture::new();
     new_mix.set_moles(gas_idx_from_value(&id_val)?, vf);
     new_mix.set_temperature(temp);
     with_mix_mut(&src, |mix| {
         mix.merge(&new_mix);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (gas_id_1, amount_1, gas_id_2, amount_2, ...). As adjust_moles, but with variadic arguments.
 #[auxmacros::bind_raw_args("/datum/gas_mixture/proc/adjust_multi")]
-fn adjust_multi_hook() -> Result<ByondValue> {
+fn adjust_multi_hook() -> Result<HostValue> {
     if args.len() % 2 == 0 {
         Err(eyre::eyre!(
             "Incorrect arg len for adjust_multi (is even, must be odd to account for src)."
@@ -612,7 +612,7 @@ fn adjust_multi_hook() -> Result<ByondValue> {
             .collect::<Vec<_>>();
         with_mix_mut(src, |mix| {
             mix.adjust_multi(&adjustments);
-            Ok(ByondValue::null())
+            Ok(HostValue::null())
         })
     } else {
         Err(eyre::eyre!("Invalid number of args for adjust_multi"))
@@ -621,40 +621,40 @@ fn adjust_multi_hook() -> Result<ByondValue> {
 
 /// Args: (amount). Adds the given amount to each gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/add")]
-fn add_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
+fn add_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "add amount")?;
     with_mix_mut(&src, |mix| {
         mix.add(vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (amount). Subtracts the given amount from each gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/subtract")]
-fn subtract_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
+fn subtract_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "subtract amount")?;
     with_mix_mut(&src, |mix| {
         mix.add(-vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (coefficient). Multiplies all gases by this amount.
 #[auxmacros::bind("/datum/gas_mixture/proc/multiply")]
-fn multiply_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
+fn multiply_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "multiply coefficient")?;
     if vf < 0.0 {
         return Err(eyre::eyre!("Attempted to multiply a gas mixture by a negative number."));
     }
     with_mix_mut(&src, |mix| {
         mix.multiply(vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (coefficient). Divides all gases by this amount.
 #[auxmacros::bind("/datum/gas_mixture/proc/divide")]
-fn divide_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
+fn divide_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let divisor = finite_arg(&num_val, "divide coefficient")?;
     if divisor <= 0.0 {
         return Err(eyre::eyre!("Attempted to divide a gas mixture by zero or a negative number."));
@@ -662,18 +662,18 @@ fn divide_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
     let vf = divisor.recip();
     with_mix_mut(&src, |mix| {
         mix.multiply(vf);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (mixture, flag, amount). Takes `amount` from src that have the given `flag` and puts them into the given `mixture`. Returns: 0 if gas didn't have any with that flag, 1 if it did.
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove_by_flag")]
 fn remove_by_flag_hook(
-    src: ByondValue,
-    into: ByondValue,
-    flag_val: ByondValue,
-    amount_val: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    into: HostValue,
+    flag_val: HostValue,
+    amount_val: HostValue,
+) -> Result<HostValue> {
     let flag = flag_val.get_number().map_or(0, |n: f32| n as u32);
     let amount = finite_arg(&amount_val, "remove_by_flag amount")?;
     let pertinent_gases = gases_with_flag(flag);
@@ -690,7 +690,7 @@ fn remove_by_flag_hook(
 }
 /// Args: (flag). As get_gases(), but only returns gases with the given flag.
 #[auxmacros::bind("/datum/gas_mixture/proc/get_by_flag")]
-fn get_by_flag_hook(src: ByondValue, flag_val: ByondValue) -> Result<ByondValue> {
+fn get_by_flag_hook(src: HostValue, flag_val: HostValue) -> Result<HostValue> {
     let flag = flag_val.get_number().map_or(0, |n: f32| n as u32);
     let pertinent_gases = gases_with_flag(flag);
     if pertinent_gases.is_empty() {
@@ -707,11 +707,11 @@ fn get_by_flag_hook(src: ByondValue, flag_val: ByondValue) -> Result<ByondValue>
 /// Args: (mixture, ratio, gas_list). Takes gases given by `gas_list` and moves `ratio` amount of those gases from `src` into `mixture`.
 #[auxmacros::bind("/datum/gas_mixture/proc/scrub_into")]
 fn scrub_into_hook(
-    src: ByondValue,
-    into: ByondValue,
-    ratio_v: ByondValue,
-    gas_list: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    into: HostValue,
+    ratio_v: HostValue,
+    gas_list: HostValue,
+) -> Result<HostValue> {
     let ratio = finite_arg(&ratio_v, "scrub_into ratio")?;
     if !gas_list.is_list() {
         return Err(eyre::eyre!("Non-list gas_list passed to scrub_into!"));
@@ -732,25 +732,25 @@ fn scrub_into_hook(
 
 /// Marks the mix as immutable, meaning it will never change. This cannot be undone.
 #[auxmacros::bind("/datum/gas_mixture/proc/mark_immutable")]
-fn mark_immutable_hook(src: ByondValue) -> Result<ByondValue> {
+fn mark_immutable_hook(src: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
         mix.mark_immutable();
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Clears the gas mixture my removing all of its gases.
 #[auxmacros::bind("/datum/gas_mixture/proc/clear")]
-fn clear_hook(src: ByondValue) -> Result<ByondValue> {
+fn clear_hook(src: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
         mix.clear();
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Returns: true if the two mixtures are different enough for processing, false otherwise.
 #[auxmacros::bind("/datum/gas_mixture/proc/compare")]
-fn compare_hook(src: ByondValue, other: ByondValue) -> Result<ByondValue> {
+fn compare_hook(src: HostValue, other: HostValue) -> Result<HostValue> {
     with_mixes2(&src, &other, |gas_one, gas_two| {
         Ok((gas_one.temperature_compare(gas_two)
             || gas_one.compare_with(gas_two, MINIMUM_MOLES_DELTA_TO_MOVE))
@@ -760,19 +760,19 @@ fn compare_hook(src: ByondValue, other: ByondValue) -> Result<ByondValue> {
 
 /// Args: (heat). Adds a given amount of heat to the mixture, i.e. in joules taking into account capacity.
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_heat")]
-fn adjust_heat_hook(src: ByondValue, temp: ByondValue) -> Result<ByondValue> {
+fn adjust_heat_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
         mix.adjust_heat(temp.get_number()?);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (mixture, amount). Takes the `amount` given and transfers it from `src` to `mixture`.
 #[auxmacros::bind("/datum/gas_mixture/proc/transfer_to")]
-fn transfer_hook(src: ByondValue, other: ByondValue, moles: ByondValue) -> Result<ByondValue> {
+fn transfer_hook(src: HostValue, other: HostValue, moles: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &other, |our_mix, other_mix| {
         other_mix.merge(&our_mix.remove(moles.get_number()?));
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
@@ -783,12 +783,12 @@ fn transfer_hook(src: ByondValue, other: ByondValue, moles: ByondValue) -> Resul
 /// Returns the moles moved. Replaces the DM `gas_pressure_calculate` solvers.
 #[auxmacros::bind("/proc/vg_transfer_to_pressure")]
 fn transfer_to_pressure(
-    src: ByondValue,
-    sink: ByondValue,
-    target_kpa: ByondValue,
-    max_moles: ByondValue,
-    gases_mask: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    sink: HostValue,
+    target_kpa: HostValue,
+    max_moles: HostValue,
+    gases_mask: HostValue,
+) -> Result<HostValue> {
     let target = target_kpa.get_number()?;
     let cap = if max_moles.is_null() {
         f32::INFINITY
@@ -800,7 +800,7 @@ fn transfer_to_pressure(
     let mask = gases_mask.get_number().unwrap_or(0.0) as u32;
     with_mixes_mut(&src, &sink, |from, to| {
         let needed = from.moles_to_pressure(to, target, mask, 0.0).min(cap);
-        Ok(ByondValue::from(
+        Ok(HostValue::from(
             from.transfer_masked_into(to, mask, needed),
         ))
     })
@@ -811,19 +811,19 @@ fn transfer_to_pressure(
 /// `sink_volume_mod` litres, for a networked sink) to `target_kpa`.
 #[auxmacros::bind("/proc/vg_moles_to_pressure")]
 fn moles_to_pressure(
-    src: ByondValue,
-    sink: ByondValue,
-    target_kpa: ByondValue,
-    gases_mask: ByondValue,
-    sink_volume_mod: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    sink: HostValue,
+    target_kpa: HostValue,
+    gases_mask: HostValue,
+    sink_volume_mod: HostValue,
+) -> Result<HostValue> {
     let target = target_kpa.get_number()?;
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     let mask = gases_mask.get_number().unwrap_or(0.0) as u32;
     let vol_mod = sink_volume_mod.get_number().unwrap_or(0.0);
     let (a, b) = (MixRef::of(&src)?, MixRef::of(&sink)?);
     let (from, to) = (mix::load_or_err(a)?, mix::load_or_err(b)?);
-    Ok(ByondValue::from(
+    Ok(HostValue::from(
         from.moles_to_pressure(&to, target, mask, vol_mod),
     ))
 }
@@ -833,7 +833,7 @@ fn moles_to_pressure(
 /// actual mole count per operation after shared-source clamping; `-1` for an
 /// operation naming a handle that is invalid or stale (nothing moved).
 #[auxmacros::bind("/proc/auxmos_batch_transfer")]
-fn batch_transfer_hook(operations: ByondValue) -> Result<ByondValue> {
+fn batch_transfer_hook(operations: HostValue) -> Result<HostValue> {
     // `values()` walks the numbered positions directly (handle 0 is valid).
     let values = operations.held_values()?;
     let parsed = values
@@ -870,7 +870,7 @@ fn batch_transfer_hook(operations: ByondValue) -> Result<ByondValue> {
                 }
                 actual
             })
-            .map(ByondValue::from)
+            .map(HostValue::from)
             .collect::<Vec<_>>()
     };
     Ok(crate::held::hand_list(&results)?)
@@ -879,7 +879,7 @@ fn batch_transfer_hook(operations: ByondValue) -> Result<ByondValue> {
 /// Flat operation list: pipe mixture, environment mixture, exposed pipe
 /// volume. Returns one boolean residual per exposed face.
 #[auxmacros::bind("/proc/auxmos_batch_mingle")]
-fn batch_mingle_hook(operations: ByondValue) -> Result<ByondValue> {
+fn batch_mingle_hook(operations: HostValue) -> Result<HostValue> {
     let values = operations
         .held_pairs()?
         .into_iter()
@@ -937,7 +937,7 @@ fn batch_mingle_hook(operations: ByondValue) -> Result<ByondValue> {
                 mix::store(env_ref, &env_before, &environment);
                 pressure_residual || temperature_residual || composition_residual
             })
-            .map(|residual| ByondValue::from(f32::from(u8::from(residual))))
+            .map(|residual| HostValue::from(f32::from(u8::from(residual))))
             .collect::<Vec<_>>()
     };
     Ok(crate::held::hand_list(&results)?)
@@ -946,30 +946,30 @@ fn batch_mingle_hook(operations: ByondValue) -> Result<ByondValue> {
 /// Args: (mixture, ratio). Transfers `ratio` of `src` to `mixture`.
 #[auxmacros::bind("/datum/gas_mixture/proc/transfer_ratio_to")]
 fn transfer_ratio_hook(
-    src: ByondValue,
-    other: ByondValue,
-    ratio: ByondValue,
-) -> Result<ByondValue> {
+    src: HostValue,
+    other: HostValue,
+    ratio: HostValue,
+) -> Result<HostValue> {
     with_mixes_mut(&src, &other, |our_mix, other_mix| {
         other_mix.merge(&our_mix.remove_ratio(ratio.get_number()?));
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (mixture). Makes `src` a copy of `mixture`, with volumes taken into account.
 #[auxmacros::bind("/datum/gas_mixture/proc/equalize_with")]
-fn equalize_with_hook(src: ByondValue, total: ByondValue) -> Result<ByondValue> {
+fn equalize_with_hook(src: HostValue, total: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &total, |src_gas, total_gas| {
         let vol = src_gas.volume;
         src_gas.copy_from_mutable(total_gas);
         src_gas.multiply(vol / total_gas.volume);
-        Ok(ByondValue::null())
+        Ok(HostValue::null())
     })
 }
 
 /// Args: (temperature). Returns: how much fuel for fire is in the mixture at the given temperature. If temperature is omitted, just uses current temperature instead.
 #[auxmacros::bind("/datum/gas_mixture/proc/get_fuel_amount")]
-fn fuel_amount_hook(src: ByondValue, temp: ByondValue) -> Result<ByondValue> {
+fn fuel_amount_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix(&src, |air| {
         Ok(temp
             .get_number()
@@ -988,7 +988,7 @@ fn fuel_amount_hook(src: ByondValue, temp: ByondValue) -> Result<ByondValue> {
 
 /// Args: (temperature). Returns: how much oxidizer for fire is in the mixture at the given temperature. If temperature is omitted, just uses current temperature instead.
 #[auxmacros::bind("/datum/gas_mixture/proc/get_oxidation_power")]
-fn oxidation_power_hook(src: ByondValue, temp: ByondValue) -> Result<ByondValue> {
+fn oxidation_power_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix(&src, |air| {
         Ok(temp
             .get_number()
@@ -1007,7 +1007,7 @@ fn oxidation_power_hook(src: ByondValue, temp: ByondValue) -> Result<ByondValue>
 
 /// Args: (list). Takes every gas in the list and makes them all identical, scaled to their respective volumes. The total heat and amount of substance in all of the combined gases is conserved.
 #[auxmacros::bind("/proc/equalize_all_gases_in_list")]
-fn equalize_all_hook(gas_list: ByondValue) -> Result<ByondValue> {
+fn equalize_all_hook(gas_list: HostValue) -> Result<HostValue> {
     let mut refs = gas_list
         .held_pairs()?
         .iter()
@@ -1027,7 +1027,7 @@ fn equalize_all_hook(gas_list: ByondValue) -> Result<ByondValue> {
             tot_vol += f64::from(m.volume);
         }
         if tot_vol <= 0.0 {
-            return Ok(ByondValue::null());
+            return Ok(HostValue::null());
         }
         for (r, before) in loaded {
             let mut after = before.clone();
@@ -1037,23 +1037,23 @@ fn equalize_all_hook(gas_list: ByondValue) -> Result<ByondValue> {
         }
     }
 
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Returns: the amount of gas mixtures that are attached to a byond gas mixture.
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/get_amt_gas_mixes")]
-fn hook_amt_gas_mixes() -> Result<ByondValue> {
+fn hook_amt_gas_mixes() -> Result<HostValue> {
     Ok((mix::counts().0 as f32).into())
 }
 
 /// Returns: the total amount of gas mixtures in the arena, including "free" ones.
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/get_max_gas_mixes")]
-fn hook_max_gas_mixes() -> Result<ByondValue> {
+fn hook_max_gas_mixes() -> Result<HostValue> {
     Ok((mix::counts().1 as f32).into())
 }
 /// Returns: true. Parses gas strings like "o2=2500;plasma=5000;TEMP=370" and turns src mixes into the parsed gas mixture, invalid patterns will be ignored
 #[auxmacros::bind("/datum/gas_mixture/proc/__auxtools_parse_gas_string")]
-fn parse_gas_string(src: ByondValue, string: ByondValue) -> Result<ByondValue> {
+fn parse_gas_string(src: HostValue, string: HostValue) -> Result<HostValue> {
     let actual_string = string.get_string()?;
 
     let (_, vec) = parser::parse_gas_string(&actual_string)
@@ -1094,14 +1094,14 @@ fn parse_gas_string(src: ByondValue, string: ByondValue) -> Result<ByondValue> {
 /// unfilterable_moles, power_draw)`, or `null` when nothing should move.
 #[auxmacros::bind("/proc/vg_filter_transfer")]
 fn filter_transfer(
-    source: ByondValue,
-    sink_filtered: ByondValue,
-    sink_clean: ByondValue,
-    filtering: ByondValue,
-    requested: ByondValue,
-    available_power: ByondValue,
-    efficiency: ByondValue,
-) -> Result<ByondValue> {
+    source: HostValue,
+    sink_filtered: HostValue,
+    sink_clean: HostValue,
+    filtering: HostValue,
+    requested: HostValue,
+    available_power: HostValue,
+    efficiency: HostValue,
+) -> Result<HostValue> {
     let (rs, rf, rc) = (
         MixRef::of(&source)?,
         MixRef::of(&sink_filtered)?,
@@ -1132,13 +1132,13 @@ fn filter_transfer(
         ))
     })()?;
     let Some(result) = result else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     Ok(crate::held::hand_list(&[
-        ByondValue::from(result.total_transfer_moles),
-        ByondValue::from(result.filterable_moles),
-        ByondValue::from(result.unfilterable_moles),
-        ByondValue::from(result.power_draw),
+        HostValue::from(result.total_transfer_moles),
+        HostValue::from(result.filterable_moles),
+        HostValue::from(result.unfilterable_moles),
+        HostValue::from(result.power_draw),
     ])?)
 }
 
@@ -1152,12 +1152,12 @@ fn filter_transfer(
 /// iteration order, or `null` when nothing should move.
 #[auxmacros::bind("/proc/vg_mix_transfer")]
 fn mix_transfer(
-    sources: ByondValue,
-    sink: ByondValue,
-    requested: ByondValue,
-    available_power: ByondValue,
-    efficiency: ByondValue,
-) -> Result<ByondValue> {
+    sources: HostValue,
+    sink: HostValue,
+    requested: HostValue,
+    available_power: HostValue,
+    efficiency: HostValue,
+) -> Result<HostValue> {
     let rsink = MixRef::of(&sink)?;
     let requested = (!requested.is_null())
         .then(|| requested.get_number())
@@ -1192,13 +1192,13 @@ fn mix_transfer(
         ))
     })()?;
     let Some(result) = result else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     let mut flat = vec![
-        ByondValue::from(result.total_transfer_moles),
-        ByondValue::from(result.power_draw),
+        HostValue::from(result.total_transfer_moles),
+        HostValue::from(result.power_draw),
     ];
-    flat.extend(result.moles.into_iter().map(ByondValue::from));
+    flat.extend(result.moles.into_iter().map(HostValue::from));
     Ok(crate::held::hand_list(&flat)?)
 }
 
@@ -1213,13 +1213,13 @@ fn mix_transfer(
 /// iteration order, or `null` when nothing should move.
 #[auxmacros::bind("/proc/vg_filter_transfer_multi")]
 fn filter_transfer_multi(
-    source: ByondValue,
-    outputs: ByondValue,
-    sink_clean: ByondValue,
-    requested: ByondValue,
-    available_power: ByondValue,
-    efficiency: ByondValue,
-) -> Result<ByondValue> {
+    source: HostValue,
+    outputs: HostValue,
+    sink_clean: HostValue,
+    requested: HostValue,
+    available_power: HostValue,
+    efficiency: HostValue,
+) -> Result<HostValue> {
     let rs = MixRef::of(&source)?;
     let rc = MixRef::of(&sink_clean)?;
     let requested = (!requested.is_null())
@@ -1258,19 +1258,19 @@ fn filter_transfer_multi(
         ))
     })()?;
     let Some(result) = result else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     let mut flat = vec![
-        ByondValue::from(result.total_transfer_moles),
-        ByondValue::from(result.power_draw),
-        ByondValue::from(result.clean_moles),
+        HostValue::from(result.total_transfer_moles),
+        HostValue::from(result.power_draw),
+        HostValue::from(result.clean_moles),
     ];
-    flat.extend(result.moles.into_iter().map(ByondValue::from));
+    flat.extend(result.moles.into_iter().map(HostValue::from));
     Ok(crate::held::hand_list(&flat)?)
 }
 
 /// An optional number argument (`null` is `None`).
-fn opt_number(v: &ByondValue) -> Result<Option<f32>> {
+fn opt_number(v: &HostValue) -> Result<Option<f32>> {
     (!v.is_null())
         .then(|| v.get_number())
         .transpose()
@@ -1299,13 +1299,13 @@ pub const PUMP_PLAN: i32 = 2;
 /// should move (`pump_gas()`'s `-1`).
 #[auxmacros::bind("/proc/vg_pump")]
 fn pump(
-    source: ByondValue,
-    sink: ByondValue,
-    requested: ByondValue,
-    available_power: ByondValue,
-    efficiency: ByondValue,
-    mode: ByondValue,
-) -> Result<ByondValue> {
+    source: HostValue,
+    sink: HostValue,
+    requested: HostValue,
+    available_power: HostValue,
+    efficiency: HostValue,
+    mode: HostValue,
+) -> Result<HostValue> {
     let requested = opt_number(&requested)?;
     let available_power = opt_number(&available_power)?;
     let efficiency = efficiency.get_number()?;
@@ -1329,12 +1329,12 @@ fn pump(
         Ok(plan)
     })?;
     let Some(plan) = plan else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     Ok(crate::held::hand_list(&[
-        ByondValue::from(plan.moles),
-        ByondValue::from(plan.power_draw),
-        ByondValue::from(plan.flow_volume),
+        HostValue::from(plan.moles),
+        HostValue::from(plan.power_draw),
+        HostValue::from(plan.flow_volume),
     ])?)
 }
 
@@ -1346,13 +1346,13 @@ fn pump(
 /// allows nothing (the trace of a nearly-clean mix still moves).
 #[auxmacros::bind("/proc/vg_scrub")]
 fn scrub(
-    source: ByondValue,
-    sink: ByondValue,
-    mask: ByondValue,
-    requested: ByondValue,
-    available_power: ByondValue,
-    efficiency: ByondValue,
-) -> Result<ByondValue> {
+    source: HostValue,
+    sink: HostValue,
+    mask: HostValue,
+    requested: HostValue,
+    available_power: HostValue,
+    efficiency: HostValue,
+) -> Result<HostValue> {
     let requested = opt_number(&requested)?;
     let available_power = opt_number(&available_power)?;
     let efficiency = efficiency.get_number()?;
@@ -1379,22 +1379,22 @@ fn scrub(
         Ok(plan)
     })?;
     let Some(plan) = plan else {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     };
     Ok(crate::held::hand_list(&[
-        ByondValue::from(plan.moles),
-        ByondValue::from(plan.power_draw),
-        ByondValue::from(plan.flow_volume),
+        HostValue::from(plan.moles),
+        HostValue::from(plan.power_draw),
+        HostValue::from(plan.flow_volume),
     ])?)
 }
 
 /// `calculate_specific_power()`: the power (W/mol) to move one mole of
 /// `source`'s mixture into `sink`.
 #[auxmacros::bind("/proc/vg_specific_power")]
-fn specific_power(source: ByondValue, sink: ByondValue) -> Result<ByondValue> {
+fn specific_power(source: HostValue, sink: HostValue) -> Result<HostValue> {
     let (a, b) = (MixRef::of(&source)?, MixRef::of(&sink)?);
     let (from, to) = (mix::load_or_err(a)?, mix::load_or_err(b)?);
-    Ok(ByondValue::from(power_budget::pump_specific_power(
+    Ok(HostValue::from(power_budget::pump_specific_power(
         &from, &to,
     )))
 }
@@ -1449,13 +1449,13 @@ fn pipe_contact(
 /// left `air` (the caller credits a wall's heat cell).
 #[auxmacros::bind("/proc/vg_thermal_exchange")]
 fn thermal_exchange(
-    air: ByondValue,
-    other_air: ByondValue,
-    share_volume: ByondValue,
-    conductivity: ByondValue,
-    other_temperature: ByondValue,
-    other_capacity: ByondValue,
-) -> Result<ByondValue> {
+    air: HostValue,
+    other_air: HostValue,
+    share_volume: HostValue,
+    conductivity: HostValue,
+    other_temperature: HostValue,
+    other_capacity: HostValue,
+) -> Result<HostValue> {
     let share = share_volume.get_number()?;
     let k = conductivity.get_number()?;
     if other_air.is_null() {
@@ -1464,7 +1464,7 @@ fn thermal_exchange(
             other_capacity.get_number()?,
         );
         let heat = with_mix_mut(&air, |a| Ok(pipe_contact(a, share, k, t, c)))?;
-        return Ok(ByondValue::from(heat));
+        return Ok(HostValue::from(heat));
     }
     let heat = with_mixes_mut(&air, &other_air, |a, b| {
         let (t, c) = (b.get_temperature(), b.heat_capacity());
@@ -1474,7 +1474,7 @@ fn thermal_exchange(
         }
         Ok(heat)
     })?;
-    Ok(ByondValue::from(heat))
+    Ok(HostValue::from(heat))
 }
 
 /// The gases whose registry `flags` include `flag`.

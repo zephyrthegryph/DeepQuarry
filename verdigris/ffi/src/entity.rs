@@ -4,7 +4,7 @@
 //! an entity's domain slots through the registry (the world's own
 //! components sit behind [`vg_core::entity::WORLD_DOMAIN`]).
 use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::entity::{ComponentRef, EntityError, EntityId};
 
@@ -116,11 +116,11 @@ use crate::arg::num;
 /// values. Zero/null entries are skipped; the first bad handle is an error
 /// after every earlier one has been freed.
 #[auxmacros::bind("/proc/entity_unbind_list")]
-fn entity_unbind_list(entities: ByondValue) -> Result<ByondValue> {
+fn entity_unbind_list(entities: HostValue) -> Result<HostValue> {
     for entity in &entities.held_list()? {
         entity_unbind(*entity)?;
     }
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// Generic unbind (J1's `pre_destroy()`, or today's earliest guaranteed
@@ -129,10 +129,10 @@ fn entity_unbind_list(entities: ByondValue) -> Result<ByondValue> {
 /// then frees the entity itself. A zero/null handle (never bound, or
 /// already unbound) is a silent no-op.
 #[auxmacros::bind("/proc/entity_unbind")]
-fn entity_unbind(entity: ByondValue) -> Result<ByondValue> {
+fn entity_unbind(entity: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
     if v == 0.0 {
-        return Ok(ByondValue::null());
+        return Ok(HostValue::null());
     }
     let id = decode(v)?;
     let slots = with_world(|w| w.entities().components(id).map_err(|e| eyre!("{e}")))?;
@@ -152,21 +152,21 @@ fn entity_unbind(entity: ByondValue) -> Result<ByondValue> {
             .map(|_| ())
             .map_err(|e| eyre!("{e}"))
     })?;
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// A new entity with no components (a subscriber handle for a datum that
 /// is not an atom). Free it with `vg_entity_unbind`.
 #[auxmacros::bind("/proc/entity_spawn")]
-fn entity_spawn() -> Result<ByondValue> {
+fn entity_spawn() -> Result<HostValue> {
     let e = with_world(|w| w.spawn().map_err(|e| eyre!("{e}")))?;
-    Ok(ByondValue::from(entity_value(e)))
+    Ok(HostValue::from(entity_value(e)))
 }
 
 /// `vg_describe(atom)`: every attached component's fields, as one
 /// semicolon-joined line (`domain field=value, field=value; domain ...`).
 #[auxmacros::bind("/proc/entity_describe")]
-fn entity_describe(entity: ByondValue) -> Result<ByondValue> {
+fn entity_describe(entity: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
     if v == 0.0 {
         return Ok(crate::held::Held::new_str("(unbound)")?.leak());
@@ -200,10 +200,10 @@ pub(crate) fn tick_hosts() {
 
 /// Live entities (a reconciler/test metric).
 #[auxmacros::bind("/proc/entity_count")]
-fn entity_count() -> Result<ByondValue> {
+fn entity_count() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
     let n = with_world(|w| Ok(w.entities().len()))? as f32;
-    Ok(ByondValue::from(n))
+    Ok(HostValue::from(n))
 }
 
 /// A safe probe for whether `entity_v` currently resolves to a live
@@ -215,7 +215,7 @@ fn entity_count() -> Result<ByondValue> {
 /// risking one (this codebase's test harness fails a "clean" run on any
 /// runtime at all, caught or not).
 #[auxmacros::bind("/proc/entity_is_valid")]
-fn entity_is_valid(entity: ByondValue, domain: ByondValue, kind: ByondValue) -> Result<ByondValue> {
+fn entity_is_valid(entity: HostValue, domain: HostValue, kind: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let domain = num(&domain)?.max(0.0) as usize;
@@ -232,12 +232,12 @@ fn entity_is_valid(entity: ByondValue, domain: ByondValue, kind: ByondValue) -> 
     Ok(yes(valid))
 }
 
-fn yes(b: bool) -> ByondValue {
-    ByondValue::from(if b { 1.0f32 } else { 0.0 })
+fn yes(b: bool) -> HostValue {
+    HostValue::from(if b { 1.0f32 } else { 0.0 })
 }
 
-fn list(values: &[f32]) -> Result<ByondValue> {
-    let items: Vec<ByondValue> = values.iter().copied().map(ByondValue::from).collect();
+fn list(values: &[f32]) -> Result<HostValue> {
+    let items: Vec<HostValue> = values.iter().copied().map(HostValue::from).collect();
     Ok(crate::held::hand_list(&items)?)
 }
 
@@ -255,7 +255,7 @@ pub fn reset_all() -> Result<()> {
 /// Test/reconciler hook: every live entity and the domains it has a
 /// component in, as `[entity, domain, kind, cell, ...]` flat groups of 4.
 #[auxmacros::bind("/proc/entity_debug_list")]
-fn entity_debug_list() -> Result<ByondValue> {
+fn entity_debug_list() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
     let mut flat: Vec<f32> = Vec::new();
     with_world(|w| {

@@ -35,7 +35,7 @@
 use std::cell::RefCell;
 use vg_core::metrics::MetricsRegistry;
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail};
 use vg_core::timer::Tick;
 
@@ -96,20 +96,20 @@ thread_local! {
 /// Tells the frame how long a wheel tick is: `tick_lag` in deciseconds
 /// (`world.tick_lag`). Call at boot and whenever it changes.
 #[auxmacros::bind("/proc/frame_set_tick_lag")]
-fn frame_set_tick_lag(tick_lag: ByondValue) -> Result<ByondValue> {
+fn frame_set_tick_lag(tick_lag: HostValue) -> Result<HostValue> {
     let lag = f64::from(num(&tick_lag)?);
     if lag.is_nan() || lag <= 0.0 {
         bail!("bad tick lag {lag}");
     }
     CLOCK.with_borrow_mut(|c| c.tick_seconds = lag / 10.0);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// The frames run since boot (tests, the profiler).
 #[auxmacros::bind("/proc/frame_count")]
-fn frame_count() -> Result<ByondValue> {
+fn frame_count() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(CLOCK.with_borrow(|c| c.frames) as f32))
+    Ok(HostValue::from(CLOCK.with_borrow(|c| c.frames) as f32))
 }
 
 /// Counts `n` world steps run outside the frame (tests and admin tools step the world directly): `vg_world_steps_run()` reads the total, so a harness can tell that
@@ -120,18 +120,18 @@ pub(crate) fn note_steps(n: u64) {
 
 /// The world steps run by hand since boot (tests: whether native world time passed during one).
 #[auxmacros::bind("/proc/world_steps_run")]
-fn world_steps_run() -> Result<ByondValue> {
+fn world_steps_run() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(CLOCK.with_borrow(|c| c.steps) as f32))
+    Ok(HostValue::from(CLOCK.with_borrow(|c| c.steps) as f32))
 }
 
 /// Test hook: makes the next frame step the world once, so the pipe devices' law
 /// runs for a full [`PIPE_DEVICE_PERIOD`] (a deterministic step for a DM test that
 /// built a device by hand).
 #[auxmacros::bind("/proc/frame_force_devices")]
-fn frame_force_devices() -> Result<ByondValue> {
+fn frame_force_devices() -> Result<HostValue> {
     CLOCK.with_borrow_mut(|c| c.force_step = true);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// One frame: see the module docs. `elapsed` is the wheel ticks since the
@@ -139,7 +139,7 @@ fn frame_force_devices() -> Result<ByondValue> {
 /// `budget` how many normal/background wakes to take (urgent ones are never
 /// limited). Returns the outbox page.
 #[auxmacros::bind("/proc/frame")]
-fn frame(elapsed: ByondValue, budget: ByondValue) -> Result<ByondValue> {
+fn frame(elapsed: HostValue, budget: HostValue) -> Result<HostValue> {
     let elapsed = whole(&elapsed, "elapsed")?;
     let budget = whole(&budget, "budget")? as usize;
     list(run(elapsed, budget)?)
