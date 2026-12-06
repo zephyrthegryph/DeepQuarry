@@ -1315,8 +1315,15 @@ so the footprint part was unreadable; reasons are now spelled (`compile_stats::s
       variant, hot own-namespace daemon, 4 workers: body edit adding a local 12.8 s (full) -> 3.8-7.6 s (patch); revert 10.9 s -> 5.0 s.
       `dmb-equiv --all --ignore-debug --ignore-order` of the patched output against a cold one-shot compile of the same tree:
       EQUIVALENT. Cargo test `changed_locals_splice_a_new_frame_and_match_fresh`. Patcher code deleted: none yet (a shape added).
-- [ ] S2 `var/static` locals of appended procs (and body edits adding one): Variables-table keys (`Key::ProcedureStatic`) join the append-only
-      table extension next to Procedure/String keys.
+- [ ] S2 (design notes, nothing coded) `var/static` locals of new or edited procs. The decline is
+      `appended unit link: UnknownReference(ProcedureStatic(...))`: `freeze_appended` yields no `Key::ProcedureStatic` entry because statics are a
+      whole-program plan (`class_inventory.rs` pushes `Entry{key, content = identity.canonical_bytes() + wire_flags}` per `plan.procedure_statics`;
+      `class_projection/members.rs` `VariableRecord::ProcedureStatic` allocates the Variables record, requires `tables.index(key) == variable`, and adds
+      `(variable, flags & !4)` to the variable footer list unless the static is named `vars`). To append one: take the new statics of the edited tree
+      (`tree` procedure statics for the unit's procedure), add their entries to the `extended()` call before any added field (Variable table indexes
+      must equal `model.variables.len()` positions in the same order), push `Variable{kind,value,name}` for each (value = the compile-time scalar of the
+      initializer: numbers, strings, null; anything else declines), and extend `model.variable_footer`. A body edit that adds a static to an existing unit needs the same
+      inside `splice`. Reuse `scalar()` from members.rs by lifting it out of the 600-line function.
 - [ ] S3 Declaration edits outside bodies that change no existing numbering: new type (class record append), non-numeric var default
       (Variables record rewrite, string append), proc header change (ABI of the unit and its callers' answers): per-answer dirty set instead of
       "text outside bodies changed".
