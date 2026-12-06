@@ -1,0 +1,1 @@
+{"Metadata":{"Version":"D1DA3EA63B1FC329D7C203D650F2128E"},"Strings":["fixture_add","arithmetic.dm"],"Resources":[],"GlobalProcs":[0],"Maps":[],"Interface":"","Types":[{"Path":"/"}],"Procs":[{"Name":"fixture_add","MaxStackSize":1,"SourceInfo":[{"File":1,"Line":2}],"Bytecode":"OAAAKEIQ"}],"OptionalErrors":{"ListNegativeSizeException":0,"InitialVarOnPrimitiveException":0}}

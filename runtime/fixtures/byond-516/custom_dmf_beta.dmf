@@ -1,0 +1,14 @@
+window "beta_window"
+    elem "beta_window"
+        type = MAIN
+        size = 480x300
+        title = "Beta interface marker"
+    elem "beta_map"
+        type = MAP
+        pos = 8,12
+        size = 400x240
+        is-default = true
+    elem "beta_output"
+        type = OUTPUT
+        pos = 8,260
+        size = 400x32

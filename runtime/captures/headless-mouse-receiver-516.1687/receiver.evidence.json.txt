@@ -1,0 +1,23 @@
+{
+  "target": "516.1687",
+  "method": "hidden_pid_tracked_DreamDaemon_plus_synthetic_wire_client",
+  "gui_or_input_automation": false,
+  "fixture": "fixtures/byond-516/mouse_receiver_probe.dm",
+  "observations": [
+    { "payload_hex": "0300ffff010000000000", "result": "Click|location=|control=|params=", "meaning": "operation_3_dispatches_Click; missing_arguments_become_null" },
+    { "payload_hex": "0300ffff010000000003026c6f6300026374726c0002706172616d00", "result": "Click|location=loc|control=ctrl|params=param", "meaning": "first_three_values_map_positionally_to_Click_arguments" },
+    { "payload_hex": "0400ffff010000000003026c00026300027000", "result": "DblClick|location=l|control=c|params=p", "meaning": "operation_4_dispatches_DblClick" },
+    { "payload_hex": "0500ffff010000000003026c00026300027000", "result": "MouseUp|location=l|control=c|params=p", "meaning": "operation_5_dispatches_MouseUp" },
+    { "payload_hex": "0600ffff010000000003026c00026300027000", "result": "MouseDown|location=l|control=c|params=p", "meaning": "operation_6_dispatches_MouseDown" },
+    { "payload_hex": "0300ffff010000000006026c6f6300010000803f01000000400100004040026374726c0002706172616d00", "result": "Click|location=loc|control=1|params=2", "meaning": "receiver_uses_first_three_values_and_ignores_later_values_for_Click" },
+    { "payload_hex": "03000000010000000003026100026200026300", "result": "Click|location=a|control=b|params=c", "meaning": "command_reference_0000_does_not_block_or_retarget_Click" },
+    { "payload_hex": "0300efbe010000000003027800027900027a00", "result": "Click|location=x|control=y|params=z", "meaning": "command_reference_beef_does_not_block_or_retarget_Click" },
+    { "payload_hex": "0300ffff000000000003026100026200026300", "result": null, "meaning": "null_target_kind_is_silently_ignored" },
+    { "payload_hex": "0300ffff010000000001ff", "result": null, "meaning": "unknown_value_tag_does_not_invoke_proc; healthy_fresh_client_still_dispatches_afterward; offending_connection_close_not_observed" },
+    { "payload_hex": "0300ffff020000000003026100026200026300", "result": null, "meaning": "kind2_raw_lifecycle_slot0_does_not_resolve_as_mouse_header_target" },
+    { "payload_hex": "0300ffff020100000003026100026200026300", "result": null, "meaning": "kind2_raw_lifecycle_slot1_does_not_resolve_as_mouse_header_target" },
+    { "payload_hex": "0300ffff020000020003026100026200026300", "result": null, "meaning": "kind2_generation2_shift16_slot0_candidate_does_not_resolve" },
+    { "payload_hex": "0700ffff020000000006030200000000010000803f01000000400302000100000274706172616d000273706172616d00", "result": null, "meaning": "two_target_kind2_lifecycle_slot_candidate_does_not_dispatch; numeric_kind2_namespace_equivalence_is_disproven" }
+  ],
+  "boundary": "synthetic_non_stock_values_prove_receiver_dispatch_and_failure behavior; they do_not_replace_stock_producer_slot_evidence"
+}

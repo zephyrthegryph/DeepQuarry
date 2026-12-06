@@ -1,0 +1,12 @@
+// Same resources with usage order reversed.
+#define FILE_DIR .
+#include "distinct_dmi_order_ba.dm"
+// BEGIN_INTERNALS
+// END_INTERNALS
+// BEGIN_FILE_DIR
+#define FILE_DIR .
+// END_FILE_DIR
+// BEGIN_PREFERENCES
+// END_PREFERENCES
+// BEGIN_INCLUDE
+// END_INCLUDE

@@ -1,0 +1,16 @@
+{
+  "address": "127.0.0.1:17883",
+  "output_dir": "captures/guest-phase-one-516.1687",
+  "timeout_ms": 10000,
+  "cases": [
+    { "name": "nonguest-control", "args": [] },
+    { "name": "guest-zero-crc", "args": ["--guest-steam-id", "123456789", "--guest-identity-crc", "0"] },
+    { "name": "guest-one-crc", "args": ["--guest-steam-id", "123456789", "--guest-identity-crc", "1"] },
+    { "name": "guest-ffffffff-crc", "args": ["--guest-steam-id", "123456789", "--guest-identity-crc", "ffffffff"] },
+    { "name": "guest-derived-lower-crc", "args": ["--guest-steam-id", "123456789", "--guest-identity-crc", "a819f2c8"] },
+    { "name": "guest-derived-upper-crc", "args": ["--guest-steam-id", "123456789", "--guest-identity-crc", "fb27455c"] },
+    { "name": "guest-zero-id", "args": ["--guest-steam-id", "0", "--guest-identity-crc", "0"] },
+    { "name": "guest-one-id", "args": ["--guest-steam-id", "1", "--guest-identity-crc", "0"] },
+    { "name": "guest-max-id", "args": ["--guest-steam-id", "18446744073709551615", "--guest-identity-crc", "0"] }
+  ]
+}

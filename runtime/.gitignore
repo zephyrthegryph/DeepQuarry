@@ -1,0 +1,8 @@
+/target/
+*.rdcache
+*.rdcache.*.tmp
+# The repo-wide ignore list drops BYOND build products; these probe fixtures are test inputs.
+!/fixtures/**/*.dmb
+!/fixtures/**/*.rsc
+!/fixtures/**/*.int
+!/resource_*_probe.rsc

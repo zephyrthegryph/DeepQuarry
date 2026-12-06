@@ -1,0 +1,698 @@
+use rustydream_ir::{Constant, Program, TypeDefinition};
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_COMPONENTS_PER_SHARD: usize = 384;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GenerationReport {
+    pub type_paths: usize,
+    pub physical_components: usize,
+    pub field_owners: usize,
+    pub introduced_fields: usize,
+    pub default_overrides: usize,
+    pub metadata_only_types: usize,
+    pub shard_count: usize,
+    pub maximum_inheritance_depth: usize,
+    pub generated_bytes: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeneratedEcsProject {
+    pub files: BTreeMap<String, String>,
+    pub report: GenerationReport,
+}
+
+/// A generated entry in a DM virtual-procedure dispatch table. Entries with
+/// the same owner/name are ordered exactly as OpenDream supplied them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GeneratedProcInfo {
+    pub owner: u32,
+    pub name: &'static str,
+    pub procedure: u32,
+    pub override_index: u16,
+}
+
+struct Layer<'a> {
+    ty: &'a TypeDefinition,
+    fields: Vec<&'a str>,
+    capability: bool,
+}
+
+/// Analyze a complete fixed DM project and emit a sharded, project-specific
+/// Bevy representation. Every path remains in `TYPE_INFO`; only layers that
+/// introduce storage or have native-queryable meaning become physical ECS
+/// component types.
+pub fn generate_sharded_type_layers(program: &Program) -> GeneratedEcsProject {
+    let by_id: BTreeMap<_, _> = program
+        .types
+        .iter()
+        .filter_map(|ty| ty.id.map(|id| (id, ty)))
+        .collect();
+    let mut layers = Vec::new();
+    let mut default_overrides = 0;
+    let mut maximum_depth = 0;
+    for ty in &program.types {
+        let Some(_) = ty.id else { continue };
+        let fields = ty
+            .variables
+            .keys()
+            .filter(|field| ancestor_field(&by_id, ty, field).is_none())
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        default_overrides += ty
+            .variables
+            .iter()
+            .filter(|(name, value)| {
+                ancestor_field(&by_id, ty, name).is_some_and(|old| old != *value)
+            })
+            .count();
+        maximum_depth = maximum_depth.max(inheritance_depth(&by_id, ty));
+        layers.push(Layer {
+            ty,
+            fields,
+            capability: is_native_capability(&ty.path),
+        });
+    }
+
+    let physical: Vec<_> = layers
+        .iter()
+        .filter(|layer| layer.capability || !layer.fields.is_empty())
+        .collect();
+    let mut families: BTreeMap<String, Vec<&Layer<'_>>> = BTreeMap::new();
+    for layer in &physical {
+        families
+            .entry(path_family(&layer.ty.path))
+            .or_default()
+            .push(layer);
+    }
+
+    let mut files = BTreeMap::new();
+    let mut shards = Vec::new();
+    let mut shard_type_ids = Vec::new();
+    for (family, family_layers) in families {
+        for (index, chunk) in family_layers.chunks(MAX_COMPONENTS_PER_SHARD).enumerate() {
+            let module = format!("{}_{}", rust_ident(&family).to_lowercase(), index);
+            let file = format!("{module}.rs");
+            files.insert(file, emit_shard(chunk));
+            shards.push(module);
+            shard_type_ids.push(
+                chunk
+                    .iter()
+                    .map(|layer| layer.ty.id.expect("generated type id"))
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+    let layer_by_id: BTreeMap<_, _> = layers.iter().map(|l| (l.ty.id.unwrap(), l)).collect();
+    let type_by_id: BTreeMap<_, _> = layers
+        .iter()
+        .map(|layer| (layer.ty.id.unwrap(), layer.ty))
+        .collect();
+    let mut override_shards = Vec::new();
+    for (index, chunk) in layers.chunks(MAX_COMPONENTS_PER_SHARD).enumerate() {
+        let module = format!("defaults_{index}");
+        files.insert(
+            format!("{module}.rs"),
+            emit_override_shard(chunk, &layer_by_id, &type_by_id),
+        );
+        override_shards.push(module);
+    }
+    files.insert(
+        "mod.rs".into(),
+        emit_root(program, &layers, &shards, &shard_type_ids, &override_shards),
+    );
+
+    let generated_bytes = files.values().map(String::len).sum();
+    let introduced_fields = layers.iter().map(|layer| layer.fields.len()).sum();
+    let field_owners = layers
+        .iter()
+        .filter(|layer| !layer.fields.is_empty())
+        .count();
+    let report = GenerationReport {
+        type_paths: layers.len(),
+        physical_components: physical.len(),
+        field_owners,
+        introduced_fields,
+        default_overrides,
+        metadata_only_types: layers.len() - physical.len(),
+        shard_count: shards.len() + override_shards.len(),
+        maximum_inheritance_depth: maximum_depth,
+        generated_bytes,
+    };
+    GeneratedEcsProject { files, report }
+}
+
+fn emit_shard(layers: &[&Layer<'_>]) -> String {
+    let mut source = String::from(
+        "// @generated by rustydream-ecs\nuse bevy_ecs::prelude::*;\nuse rustydream_ecs::{DmFieldValue, DmValue};\n\n",
+    );
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        source.push_str("#[derive(Component)]\n");
+        source.push_str(&format!("pub struct C{id} {{\n"));
+        for (index, _) in layer.fields.iter().enumerate() {
+            source.push_str(&format!("    pub f{index}: DmFieldValue,\n"));
+        }
+        source.push_str("}\n\n");
+    }
+    source.push_str("pub fn insert(world: &mut World, entity: Entity, type_id: u32) -> bool {\n    match type_id {\n");
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        source.push_str(&format!(
+            "        {id} => {{ world.entity_mut(entity).insert(C{id} {{"
+        ));
+        for (index, name) in layer.fields.iter().enumerate() {
+            let value = &layer.ty.variables[*name];
+            source.push_str(&format!(
+                " f{index}: DmFieldValue::from({}),",
+                emit_constant(value)
+            ));
+        }
+        source.push_str(" }); true },\n");
+    }
+    source.push_str("        _ => false,\n    }\n}\n\n");
+    source.push_str("pub fn remove(world: &mut World, entity: Entity, type_id: u32) -> bool {\n    match type_id {\n");
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        source.push_str(&format!(
+            "        {id} => {{ world.entity_mut(entity).remove::<C{id}>(); true }},\n"
+        ));
+    }
+    source.push_str("        _ => false,\n    }\n}\n\n");
+    source.push_str("pub fn get(world: &World, entity: Entity, owner: u32, slot: u16) -> Option<DmValue> {\n    match (owner, slot) {\n");
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        for (index, _) in layer.fields.iter().enumerate() {
+            source.push_str(&format!(
+                "        ({id}, {index}) => world.get::<C{id}>(entity).map(|c| c.f{index}.get()),\n"
+            ));
+        }
+    }
+    source.push_str("        _ => None,\n    }\n}\n\n");
+    source.push_str("pub fn set(world: &mut World, entity: Entity, owner: u32, slot: u16, value: DmValue) -> Result<(), DmValue> {\n    match (owner, slot) {\n");
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        for (index, _) in layer.fields.iter().enumerate() {
+            source.push_str(&format!("        ({id}, {index}) => {{ let Some(mut c) = world.get_mut::<C{id}>(entity) else {{ return Err(value) }}; c.f{index}.set(value); Ok(()) }},\n"));
+        }
+    }
+    source.push_str("        _ => Err(value),\n    }\n}\n");
+    source
+}
+
+fn emit_root(
+    program: &Program,
+    layers: &[Layer<'_>],
+    shards: &[String],
+    shard_type_ids: &[Vec<u32>],
+    override_shards: &[String],
+) -> String {
+    let mut source = String::from(
+        "// @generated by rustydream-ecs\nuse bevy_ecs::prelude::*;\nuse rustydream_ecs::{DmIdentity, DmValue, EcsVmError, GeneratedFieldInfo, GeneratedProcInfo, GeneratedRuntime, GeneratedTypeInfo};\nuse rustydream_native_core::{ResolvedTypeQuery, TypeQuery};\n\n",
+    );
+    for shard in shards {
+        source.push_str(&format!("mod {shard};\n"));
+    }
+    for shard in override_shards {
+        source.push_str(&format!("mod {shard};\n"));
+    }
+    source.push_str("\npub static TYPE_INFO: &[GeneratedTypeInfo] = &[\n");
+    for layer in layers {
+        let id = layer.ty.id.expect("generated type id");
+        let parent = layer
+            .ty
+            .parent_id
+            .map_or("None".into(), |id| format!("Some({id})"));
+        let component = layer.capability || !layer.fields.is_empty();
+        let initializer = layer
+            .ty
+            .init_procedure
+            .map_or("None".into(), |id| format!("Some({id})"));
+        source.push_str(&format!(
+            "    GeneratedTypeInfo {{ id: {id}, parent: {parent}, initializer: {initializer}, path: {:?}, has_component: {component} }},\n",
+            layer.ty.path
+        ));
+    }
+    source.push_str("];\n\npub static FIELD_INFO: &[GeneratedFieldInfo] = &[\n");
+    for layer in layers {
+        let owner = layer.ty.id.expect("generated type id");
+        for (slot, name) in layer.fields.iter().enumerate() {
+            source.push_str(&format!(
+                "    GeneratedFieldInfo {{ owner: {owner}, slot: {slot}u16, name: {:?} }},\n",
+                name
+            ));
+        }
+    }
+    source.push_str("];\n\npub static PROC_INFO: &[GeneratedProcInfo] = &[\n");
+    for layer in layers {
+        let owner = layer.ty.id.expect("generated type id");
+        for (name, procedures) in &layer.ty.procedures {
+            for (override_index, procedure) in procedures.iter().enumerate() {
+                source.push_str(&format!("    GeneratedProcInfo {{ owner: {owner}, name: {:?}, procedure: {procedure}, override_index: {override_index}u16 }},\n", name));
+            }
+        }
+    }
+    source.push_str("];\n\npub static GLOBAL_INFO: &[(&str, u32)] = &[\n");
+    for (position, global) in program.globals.iter().enumerate() {
+        let id = global.id.unwrap_or(position as u32);
+        source.push_str(&format!("    ({:?}, {id}),\n", global.name));
+    }
+    source.push_str("];\n\npub const GLOBAL_INIT_PROCEDURE: Option<u32> = ");
+    source.push_str(if program.global_init_procedure.is_some() {
+        "Some(u32::MAX);\n\n"
+    } else {
+        "None;\n\n"
+    });
+    source.push_str(
+        "fn initialize_global_defaults(globals: &mut [DmValue]) -> Result<(), EcsVmError> {\n",
+    );
+    for (position, global) in program.globals.iter().enumerate() {
+        let id = global.id.unwrap_or(position as u32);
+        source.push_str(&format!(
+            "    *globals.get_mut({id}usize).ok_or(EcsVmError::InvalidGlobal({id}))? = {};\n",
+            emit_constant(&global.value)
+        ));
+    }
+    let max_type_id = layers
+        .iter()
+        .filter_map(|layer| layer.ty.id)
+        .max()
+        .unwrap_or(0) as usize;
+    let mut physical_shard_by_type = vec![u16::MAX; max_type_id + 1];
+    for (shard_index, type_ids) in shard_type_ids.iter().enumerate() {
+        for &type_id in type_ids {
+            physical_shard_by_type[type_id as usize] = shard_index as u16;
+        }
+    }
+    source.push_str("    Ok(())\n}\n\nconst UNKNOWN_PHYSICAL_SHARD: u16 = u16::MAX;\nconst PHYSICAL_SHARD_BY_TYPE: &[u16] = &[\n");
+    for chunk in physical_shard_by_type.chunks(32) {
+        source.push_str("    ");
+        for shard in chunk {
+            if *shard == u16::MAX {
+                source.push_str("UNKNOWN_PHYSICAL_SHARD, ");
+            } else {
+                source.push_str(&format!("{shard}, "));
+            }
+        }
+        source.push('\n');
+    }
+    source.push_str("];\n\nfn insert_layer(world: &mut World, entity: Entity, type_id: u32) {\n    match PHYSICAL_SHARD_BY_TYPE.get(type_id as usize).copied().unwrap_or(UNKNOWN_PHYSICAL_SHARD) {\n");
+    for (index, shard) in shards.iter().enumerate() {
+        source.push_str(&format!(
+            "        {index} => {{ {shard}::insert(world, entity, type_id); }},\n"
+        ));
+    }
+    source.push_str("        _ => {},\n    }\n}\n\nfn remove_layer(world: &mut World, entity: Entity, type_id: u32) {\n    match PHYSICAL_SHARD_BY_TYPE.get(type_id as usize).copied().unwrap_or(UNKNOWN_PHYSICAL_SHARD) {\n");
+    for (index, shard) in shards.iter().enumerate() {
+        source.push_str(&format!(
+            "        {index} => {{ {shard}::remove(world, entity, type_id); }},\n"
+        ));
+    }
+    source.push_str("        _ => {},\n    }\n}\n\npub fn get_field(world: &World, entity: Entity, owner: u32, slot: u16) -> Option<DmValue> {\n    match PHYSICAL_SHARD_BY_TYPE.get(owner as usize).copied().unwrap_or(UNKNOWN_PHYSICAL_SHARD) {\n");
+    for (index, shard) in shards.iter().enumerate() {
+        source.push_str(&format!(
+            "        {index} => {shard}::get(world, entity, owner, slot),\n"
+        ));
+    }
+    source.push_str("        _ => None,\n    }\n}\n\npub fn set_field(world: &mut World, entity: Entity, owner: u32, slot: u16, value: DmValue) -> Result<(), DmValue> {\n    match PHYSICAL_SHARD_BY_TYPE.get(owner as usize).copied().unwrap_or(UNKNOWN_PHYSICAL_SHARD) {\n");
+    for (index, shard) in shards.iter().enumerate() {
+        source.push_str(&format!(
+            "        {index} => {shard}::set(world, entity, owner, slot, value),\n"
+        ));
+    }
+    source.push_str("        _ => Err(value),\n    }\n}\n\n");
+    emit_field_lookup(&mut source, layers);
+    let max_override_type_id = layers
+        .iter()
+        .filter_map(|layer| layer.ty.id)
+        .max()
+        .unwrap_or(0) as usize;
+    let mut override_shard_by_type = vec![u16::MAX; max_override_type_id + 1];
+    for (shard_index, chunk) in layers.chunks(MAX_COMPONENTS_PER_SHARD).enumerate() {
+        for layer in chunk {
+            override_shard_by_type[layer.ty.id.unwrap() as usize] = shard_index as u16;
+        }
+    }
+    source.push_str("const UNKNOWN_OVERRIDE_SHARD: u16 = u16::MAX;\nconst OVERRIDE_SHARD_BY_TYPE: &[u16] = &[\n");
+    for chunk in override_shard_by_type.chunks(32) {
+        source.push_str("    ");
+        for shard in chunk {
+            if *shard == u16::MAX {
+                source.push_str("UNKNOWN_OVERRIDE_SHARD, ");
+            } else {
+                source.push_str(&format!("{shard}, "));
+            }
+        }
+        source.push('\n');
+    }
+    source.push_str("];\n\nfn apply_overrides(world: &mut World, entity: Entity, layer: u32) {\n    match OVERRIDE_SHARD_BY_TYPE.get(layer as usize).copied().unwrap_or(UNKNOWN_OVERRIDE_SHARD) {\n");
+    for (shard_index, shard) in override_shards.iter().enumerate() {
+        source.push_str(&format!(
+            "        {shard_index} => {{ {shard}::apply(world, entity, layer); }},\n"
+        ));
+    }
+    source.push_str("        _ => {},\n    }\n}\n\npub fn initial_field(mut type_id: u32, name: &str) -> Option<DmValue> {\n    loop {\n        let shard = OVERRIDE_SHARD_BY_TYPE.get(type_id as usize).copied().unwrap_or(UNKNOWN_OVERRIDE_SHARD);\n        let value = match shard {\n");
+    for (shard_index, shard) in override_shards.iter().enumerate() {
+        source.push_str(&format!(
+            "            {shard_index} => {shard}::initial(type_id, name),\n"
+        ));
+    }
+    source.push_str("            _ => None,\n        };\n        if value.is_some() { return value; }\n        type_id = TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id)?.parent?;\n    }\n}\n\n");
+    source.push_str("pub fn is_subtype(mut type_id: u32, ancestor: u32) -> bool {\n    loop {\n        if type_id == ancestor { return true; }\n        let Some(info) = TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id) else { return false; };\n        let Some(parent) = info.parent else { return false; };\n        type_id = parent;\n    }\n}\n\n");
+    source.push_str("pub fn resolve_initializer(mut type_id: u32) -> Option<u32> {\n    loop {\n        let info = TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id)?;\n        if let Some(initializer) = info.initializer { return Some(initializer); }\n        type_id = info.parent?;\n    }\n}\n\npub fn resolve_parent_initializer(mut type_id: u32, current_proc: u32) -> Option<u32> {\n    let mut found = false;\n    loop {\n        let info = TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id)?;\n        if let Some(initializer) = info.initializer {\n            if found { return Some(initializer); }\n            found = initializer == current_proc;\n        }\n        type_id = info.parent?;\n    }\n}\n\n");
+    emit_proc_lookup(&mut source, layers);
+    emit_type_global_lookup(&mut source, layers);
+    emit_path_query_lookup(&mut source, program, layers);
+    source.push_str("fn type_chain(type_id: u32) -> Option<Vec<u32>> {\n    let mut cursor = Some(type_id); let mut chain = Vec::new();\n    while let Some(id) = cursor { let info = TYPE_INFO.get(id as usize).filter(|i| i.id == id)?; chain.push(id); cursor = info.parent; }\n    chain.reverse(); Some(chain)\n}\n\nfn initialize_layout(world: &mut World, entity: Entity, type_id: u32) -> Option<()> {\n    let chain = type_chain(type_id)?;\n    for &id in &chain { if TYPE_INFO[id as usize].has_component { insert_layer(world, entity, id); } apply_overrides(world, entity, id); }\n    Some(())\n}\n\npub fn spawn_type(world: &mut World, type_id: u32) -> Option<Entity> {\n    type_chain(type_id)?;\n    let entity = world.spawn(DmIdentity { type_id }).id();\n    initialize_layout(world, entity, type_id)?;\n    Some(entity)\n}\n\nfn transition_layout(world: &mut World, entity: Entity, old_type: u32, new_type: u32) -> Option<()> {\n    let old = type_chain(old_type)?; let new = type_chain(new_type)?;\n    let shared = old.iter().zip(&new).take_while(|(a,b)| a == b).count();\n    for &id in old[shared..].iter().rev() { if TYPE_INFO[id as usize].has_component { remove_layer(world, entity, id); } }\n    for &id in &new[shared..] { if TYPE_INFO[id as usize].has_component { insert_layer(world, entity, id); } }\n    for &id in &new { apply_overrides(world, entity, id); }\n    Some(())\n}\n\npub fn change_type(world: &mut World, entity: Entity, new_type: u32) -> Option<()> {\n    let old_type = world.get::<DmIdentity>(entity)?.type_id;\n    transition_layout(world, entity, old_type, new_type)?;\n    world.get_mut::<DmIdentity>(entity)?.type_id = new_type;\n    Some(())\n}\n\npub struct ProjectRuntime;\n\nimpl GeneratedRuntime for ProjectRuntime {\n    fn initialize_entity(&self, world: &mut World, entity: Entity, type_id: u32) -> Result<(), EcsVmError> {\n        initialize_layout(world, entity, type_id).ok_or(EcsVmError::UnknownType(type_id))\n    }\n\n    fn load_field(&self, world: &World, entity: Entity, name: &str) -> Result<DmValue, EcsVmError> {\n        let type_id = world.get::<DmIdentity>(entity).ok_or(EcsVmError::InvalidEntity(entity))?.type_id;\n        let (owner, slot) = resolve_field_name(type_id, name).ok_or_else(|| EcsVmError::UnknownField(name.into()))?;\n        get_field(world, entity, owner, slot).ok_or_else(|| EcsVmError::UnknownField(name.into()))\n    }\n\n    fn store_field(&self, world: &mut World, entity: Entity, name: &str, value: DmValue) -> Result<(), EcsVmError> {\n        let type_id = world.get::<DmIdentity>(entity).ok_or(EcsVmError::InvalidEntity(entity))?.type_id;\n        let (owner, slot) = resolve_field_name(type_id, name).ok_or_else(|| EcsVmError::UnknownField(name.into()))?;\n        set_field(world, entity, owner, slot, value).map_err(|_| EcsVmError::UnknownField(name.into()))\n    }\n\n    fn is_subtype(&self, type_id: u32, expected: u32) -> bool { is_subtype(type_id, expected) }\n\n    fn resolve_proc(&self, type_id: u32, name: &str, override_index: usize) -> Option<u32> { resolve_proc(type_id, name, override_index) }\n\n    fn transition_entity(&self, world: &mut World, entity: Entity, from: u32, to: u32) -> Result<(), EcsVmError> {\n        let actual = world.get::<DmIdentity>(entity).ok_or(EcsVmError::InvalidEntity(entity))?.type_id;\n        if actual != from { return Err(EcsVmError::InvalidEntity(entity)); }\n        type_chain(to).ok_or(EcsVmError::UnknownType(to))?;\n        transition_layout(world, entity, from, to).ok_or(EcsVmError::UnknownType(to))\n    }\n}\n");
+    source = source.replace(
+        "fn type_chain(type_id: u32) -> Option<Vec<u32>> {\n    let mut cursor = Some(type_id); let mut chain = Vec::new();\n    while let Some(id) = cursor { let info = TYPE_INFO.get(id as usize).filter(|i| i.id == id)?; chain.push(id); cursor = info.parent; }\n    chain.reverse(); Some(chain)\n}",
+        "fn type_chain(type_id: u32) -> Option<&'static [u32]> {\n    static CHAINS: std::sync::OnceLock<Vec<Vec<u32>>> = std::sync::OnceLock::new();\n    let chains = CHAINS.get_or_init(|| TYPE_INFO.iter().map(|root| { let mut cursor = Some(root.id); let mut chain = Vec::new(); while let Some(id) = cursor { let Some(info) = TYPE_INFO.get(id as usize).filter(|info| info.id == id) else { chain.clear(); break }; chain.push(id); cursor = info.parent; } chain.reverse(); chain }).collect());\n    chains.get(type_id as usize).map(Vec::as_slice).filter(|chain| !chain.is_empty())\n}",
+    );
+    source = source
+        .replace("for &id in &chain", "for &id in chain")
+        .replace("old.iter().zip(&new)", "old.iter().zip(new)")
+        .replace(
+            "for &id in &new[shared..]",
+            "for &id in new[shared..].iter()",
+        )
+        .replace("for &id in &new {", "for &id in new {");
+    source = source.replace(
+        "    fn load_field(&self, world: &World",
+        "    fn initialize_globals(&self, globals: &mut [DmValue]) -> Result<(), EcsVmError> { initialize_global_defaults(globals) }\n\n    fn load_field(&self, world: &World",
+    );
+    source = source.replace(
+        "    fn transition_entity(&self, world: &mut World",
+        "    fn initializer(&self, type_id: u32) -> Option<u32> { resolve_initializer(type_id) }\n\n    fn resolve_parent_initializer(&self, type_id: u32, current_proc: u32) -> Option<u32> { resolve_parent_initializer(type_id, current_proc) }\n\n    fn resolve_parent_proc(&self, type_id: u32, current_proc: u32, name: &str) -> Option<u32> { resolve_parent_proc(type_id, current_proc, name) }\n\n    fn resolve_type_query(&self, query: &TypeQuery) -> ResolvedTypeQuery {\n        match query {\n            TypeQuery::Type(id) | TypeQuery::Object(id) if TYPE_INFO.get(*id as usize).is_some_and(|info| info.id == *id) => ResolvedTypeQuery::Type(*id),\n            TypeQuery::Path(path) => TYPE_INFO.iter().find(|info| info.path == path).map_or(ResolvedTypeQuery::Ignored, |info| ResolvedTypeQuery::Type(info.id)),\n            _ => ResolvedTypeQuery::Ignored,\n        }\n    }\n\n    fn descendants_inclusive(&self, type_id: u32) -> Vec<u32> { TYPE_INFO.iter().filter(|info| is_subtype(info.id, type_id)).map(|info| info.id).collect() }\n\n    fn type_path(&self, type_id: u32) -> Option<String> { TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id).map(|info| info.path.to_owned()) }\n\n    fn transition_entity(&self, world: &mut World",
+    );
+    source = source.replace(
+        "    fn initializer(&self, type_id: u32) -> Option<u32> { resolve_initializer(type_id) }",
+        "    fn initializer(&self, type_id: u32) -> Option<u32> { resolve_initializer(type_id) }\n\n    fn type_global_id(&self, type_id: u32, name: &str) -> Option<u32> { resolve_type_global_id(type_id, name) }",
+    );
+    source = source.replace(
+        "TypeQuery::Path(path) => TYPE_INFO.iter().find(|info| info.path == path).map_or(ResolvedTypeQuery::Ignored, |info| ResolvedTypeQuery::Type(info.id))",
+        "TypeQuery::Path(path) => resolve_path_query(path)",
+    );
+    source
+}
+
+fn emit_path_query_lookup(source: &mut String, program: &Program, layers: &[Layer<'_>]) {
+    let type_paths = layers
+        .iter()
+        .map(|layer| {
+            (
+                layer.ty.id.expect("generated type id"),
+                layer.ty.path.as_str(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut proc_paths = BTreeMap::<String, Vec<u32>>::new();
+    for procedure in &program.procedures {
+        // Attribute bit 0x2 marks shorthand `/type/Foo()` declarations. They
+        // are methods, but not explicit `/type/proc` path members.
+        if procedure.attributes & 0x2 != 0 {
+            continue;
+        }
+        if let Some(path) = procedure
+            .owning_type_id
+            .and_then(|type_id| type_paths.get(&type_id))
+        {
+            proc_paths
+                .entry(format!("{path}/proc"))
+                .or_default()
+                .push(procedure.id);
+        }
+    }
+    proc_paths.insert("/proc".into(), program.global_procedures.clone());
+
+    source.push_str("fn resolve_path_query(path: &str) -> ResolvedTypeQuery {\n    match path {\n");
+    for (path, procedures) in proc_paths {
+        source.push_str(&format!(
+            "        {path:?} => ResolvedTypeQuery::Procs(vec![{}]),\n",
+            procedures
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    source.push_str("        _ => TYPE_INFO.iter().find(|info| info.path == path).map_or(ResolvedTypeQuery::Ignored, |info| ResolvedTypeQuery::Type(info.id)),\n    }\n}\n\n");
+}
+
+fn emit_type_global_lookup(source: &mut String, layers: &[Layer<'_>]) {
+    source.push_str(
+        "pub fn resolve_type_global_id(mut type_id: u32, name: &str) -> Option<u32> {\n    loop {\n        match (type_id, name) {\n",
+    );
+    for layer in layers {
+        let type_id = layer.ty.id.expect("generated type id");
+        for (name, slot) in &layer.ty.global_variables {
+            source.push_str(&format!(
+                "            ({type_id}, {name:?}) => return Some({slot}),\n"
+            ));
+        }
+    }
+    source.push_str(
+        "            _ => {}\n        }\n        type_id = TYPE_INFO.get(type_id as usize).filter(|info| info.id == type_id)?.parent?;\n    }\n}\n\n",
+    );
+}
+
+/// Emit a string match once at build time instead of scanning all field
+/// metadata on every dynamic DM field access. Candidates sharing a name are
+/// disambiguated by the receiver's ancestry.
+fn emit_field_lookup(source: &mut String, layers: &[Layer<'_>]) {
+    let mut by_name: BTreeMap<&str, Vec<(u32, u16)>> = BTreeMap::new();
+    for layer in layers {
+        let owner = layer.ty.id.expect("generated type id");
+        for (slot, name) in layer.fields.iter().enumerate() {
+            by_name.entry(name).or_default().push((owner, slot as u16));
+        }
+    }
+    source.push_str(
+        "fn resolve_field_name(type_id: u32, name: &str) -> Option<(u32, u16)> {\n    match name {\n",
+    );
+    for (name, candidates) in by_name {
+        source.push_str(&format!("        {name:?} => {{\n"));
+        for (owner, slot) in candidates {
+            source.push_str(&format!(
+                "            if is_subtype(type_id, {owner}) {{ return Some(({owner}, {slot})); }}\n"
+            ));
+        }
+        source.push_str("            None\n        },\n");
+    }
+    source.push_str("        _ => None,\n    }\n}\n\n");
+}
+
+/// Preserve OpenDream's order within each type's procedure vector and then
+/// continue through ancestors. Decrementing the requested ordinal is
+/// important for `..()` when a child contributes fewer than two overrides.
+fn emit_proc_lookup(source: &mut String, layers: &[Layer<'_>]) {
+    source.push_str(
+        "fn proc_chains(type_id: u32, name: &str) -> &'static [&'static [u32]] {\n    match (type_id, name) {\n",
+    );
+    for layer in layers {
+        let owner = layer.ty.id.expect("generated type id");
+        for (name, procedures) in &layer.ty.procedures {
+            let values = layer.ty.procedure_chains.get(name).map_or_else(
+                || {
+                    format!(
+                        "&[{}]",
+                        procedures
+                            .iter()
+                            .map(u32::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                },
+                |chains| {
+                    chains
+                        .iter()
+                        .map(|chain| {
+                            format!(
+                                "&[{}]",
+                                chain
+                                    .iter()
+                                    .map(u32::to_string)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                },
+            );
+            source.push_str(&format!("        ({owner}, {name:?}) => &[{values}],\n"));
+        }
+    }
+    source.push_str("        _ => &[],\n    }\n}\n\npub fn resolve_proc(mut type_id: u32, name: &str, mut override_index: usize) -> Option<u32> {\n    loop {\n        for chain in proc_chains(type_id, name).iter().rev() {\n            if let Some(procedure) = chain.iter().rev().nth(override_index) { return Some(*procedure); }\n            override_index = override_index.checked_sub(chain.len())?;\n        }\n        let ty = TYPE_INFO.get(type_id as usize).filter(|ty| ty.id == type_id)?;\n        type_id = ty.parent?;\n    }\n}\n\npub fn resolve_parent_proc(mut type_id: u32, current_proc: u32, name: &str) -> Option<u32> {\n    let mut found_current = false;\n    loop {\n        for chain in proc_chains(type_id, name).iter().rev() {\n            if found_current { if let Some(procedure) = chain.last() { return Some(*procedure); } }\n            if let Some(index) = chain.iter().position(|procedure| *procedure == current_proc) {\n                if index > 0 { return chain.get(index - 1).copied(); }\n                found_current = true;\n            }\n        }\n        let ty = TYPE_INFO.get(type_id as usize).filter(|ty| ty.id == type_id)?;\n        type_id = ty.parent?;\n    }\n}\n\n");
+}
+
+fn emit_override_shard(
+    layers: &[Layer<'_>],
+    layer_by_id: &BTreeMap<u32, &Layer<'_>>,
+    type_by_id: &BTreeMap<u32, &TypeDefinition>,
+) -> String {
+    let mut source = String::from(
+        "// @generated by rustydream-ecs\nuse bevy_ecs::prelude::*;\nuse rustydream_ecs::DmValue;\n\npub fn apply(world: &mut World, entity: Entity, layer: u32) -> bool {\n    match layer {\n",
+    );
+    for layer in layers {
+        let mut assignments = Vec::new();
+        for (name, value) in &layer.ty.variables {
+            if ancestor_field(&type_by_id, layer.ty, name).is_some() {
+                if let Some((owner, slot)) = resolve_field(&layer_by_id, layer.ty, name) {
+                    assignments.push((owner, slot, value));
+                }
+            }
+        }
+        if !assignments.is_empty() {
+            source.push_str(&format!("        {} => {{\n", layer.ty.id.unwrap()));
+            for (owner, slot, value) in assignments {
+                source.push_str(&format!(
+                    "            let _ = super::set_field(world, entity, {owner}, {slot}, {});\n",
+                    emit_constant(value)
+                ));
+            }
+            source.push_str("            true\n        },\n");
+        }
+    }
+    source.push_str("        _ => false,\n    }\n}\n\npub fn initial(layer: u32, name: &str) -> Option<DmValue> {\n    match (layer, name) {\n");
+    for layer in layers {
+        let id = layer.ty.id.unwrap();
+        for (name, value) in &layer.ty.variables {
+            source.push_str(&format!(
+                "        ({id}, {name:?}) => Some({}),\n",
+                emit_constant(value)
+            ));
+        }
+    }
+    source.push_str("        _ => None,\n    }\n}\n");
+    source
+}
+
+fn resolve_field(
+    by_id: &BTreeMap<u32, &Layer<'_>>,
+    ty: &TypeDefinition,
+    name: &str,
+) -> Option<(u32, u16)> {
+    let mut cursor = Some(ty.id?);
+    while let Some(id) = cursor {
+        let layer = by_id.get(&id)?;
+        if let Some(slot) = layer.fields.iter().position(|field| *field == name) {
+            return Some((id, slot as u16));
+        }
+        cursor = layer.ty.parent_id;
+    }
+    None
+}
+
+fn emit_constant(value: &Constant) -> String {
+    match value {
+        Constant::Null => "DmValue::Null".into(),
+        Constant::Number(v) if v.is_nan() => "DmValue::Number(f64::NAN)".into(),
+        Constant::Number(v) if *v == f64::INFINITY => "DmValue::Number(f64::INFINITY)".into(),
+        Constant::Number(v) if *v == f64::NEG_INFINITY => {
+            "DmValue::Number(f64::NEG_INFINITY)".into()
+        }
+        Constant::Number(v) => format!("DmValue::Number({:?})", v),
+        Constant::String(v) => format!("DmValue::String({:?}.into())", v),
+        Constant::TypePath(v) => format!("DmValue::TypePath({:?}.into())", v),
+        Constant::Resource(v) => format!("DmValue::ResourcePath({:?}.into())", v),
+        Constant::TypeId(v) => format!("DmValue::Type({v})"),
+        Constant::ProcedureId(v) => format!("DmValue::Procedure({v})"),
+        Constant::PositiveInfinity => "DmValue::Number(f64::INFINITY)".into(),
+        Constant::NegativeInfinity => "DmValue::Number(f64::NEG_INFINITY)".into(),
+        Constant::List(values) => format!(
+            "DmValue::list(vec![{}])",
+            values
+                .iter()
+                .map(emit_constant)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        Constant::AssociativeList(values) => format!(
+            "DmValue::associative_list(vec![{}])",
+            values
+                .iter()
+                .map(|(k, v)| format!("({}, {})", emit_constant(k), emit_constant(v)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        Constant::Raw(value) => format!("DmValue::Raw({:?}.into())", value.to_string()),
+    }
+}
+
+fn inheritance_depth(by_id: &BTreeMap<u32, &TypeDefinition>, ty: &TypeDefinition) -> usize {
+    let mut depth = 1;
+    let mut parent = ty.parent_id;
+    let mut seen = BTreeSet::new();
+    while let Some(id) = parent {
+        if !seen.insert(id) {
+            break;
+        }
+        let Some(ty) = by_id.get(&id) else { break };
+        depth += 1;
+        parent = ty.parent_id;
+    }
+    depth
+}
+
+fn ancestor_field<'a>(
+    by_id: &BTreeMap<u32, &'a TypeDefinition>,
+    ty: &'a TypeDefinition,
+    name: &str,
+) -> Option<&'a Constant> {
+    let mut parent = ty.parent_id;
+    let mut seen = BTreeSet::new();
+    while let Some(id) = parent {
+        if !seen.insert(id) {
+            break;
+        }
+        let layer = by_id.get(&id).copied()?;
+        if let Some(value) = layer.variables.get(name) {
+            return Some(value);
+        }
+        parent = layer.parent_id;
+    }
+    None
+}
+
+fn is_native_capability(path: &str) -> bool {
+    matches!(
+        path,
+        "/datum" | "/atom" | "/atom/movable" | "/area" | "/turf" | "/obj" | "/mob" | "/client"
+    )
+}
+
+fn path_family(path: &str) -> String {
+    let segments = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .take(2)
+        .collect::<Vec<_>>();
+    if segments.is_empty() {
+        "root".into()
+    } else {
+        segments.join("_")
+    }
+}
+
+fn rust_ident(value: &str) -> String {
+    let mut output = String::new();
+    for character in value.chars() {
+        output.push(if character.is_ascii_alphanumeric() {
+            character
+        } else {
+            '_'
+        });
+    }
+    if output.is_empty() {
+        output.push_str("root");
+    }
+    if output.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+        output.insert(0, '_');
+    }
+    output
+}
+
+#[allow(dead_code)]
+fn constant_is_representable(value: &Constant) -> bool {
+    !matches!(value, Constant::Raw(_))
+}

@@ -1,0 +1,59 @@
+{
+  "format_version": 1,
+  "status": "pending_official_run",
+  "byond_version": "516.1687",
+  "probes": [
+    {
+      "label": "copytext.negative_bounds",
+      "reason": "Negative and zero text bounds are compatibility-sensitive."
+    },
+    {
+      "label": "round.negative_half",
+      "reason": "Tie direction for negative values needs an official observation."
+    },
+    {
+      "label": "round.quantum_half",
+      "reason": "Two-argument rounding at an exact half quantum needs an oracle."
+    },
+    {
+      "label": "dispatch.child.enter.src",
+      "reason": "Concrete src identity while entering an override must be observed."
+    },
+    {
+      "label": "dispatch.parent.src",
+      "reason": "src propagation through ..() must be observed."
+    },
+    {
+      "label": "dispatch.child.after_parent.src",
+      "reason": "src restoration after a parent call must be observed."
+    },
+    {
+      "label": "init.global.before_world_new",
+      "reason": "Visibility and order of global datum construction versus world/New needs an oracle."
+    },
+    {
+      "label": "init.base.new",
+      "reason": "Base New() ordering and partially initialized state need an oracle."
+    },
+    {
+      "label": "init.child.before_parent",
+      "reason": "Derived New() state immediately before ..() needs an oracle."
+    },
+    {
+      "label": "init.child.after_parent",
+      "reason": "Derived New() state immediately after ..() needs an oracle."
+    },
+    {
+      "label": "scheduler.spawn_negative",
+      "reason": "Negative spawn delay normalization needs an official observation."
+    },
+    {
+      "label": "scheduler.spawn_fractional",
+      "reason": "Fractional delay rounding against tick_lag needs an oracle."
+    },
+    {
+      "label": "scheduler.after_sleep_fractional",
+      "reason": "Fractional sleep wake time and queue ordering need an oracle."
+    }
+  ]
+}

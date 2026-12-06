@@ -1,0 +1,75 @@
+{
+  "reference": {
+    "object": "target/reference-opendream/OpenDreamRuntime/Objects/Types/DreamObjectRegex.cs",
+    "native_procs": "target/reference-opendream/OpenDreamRuntime/Procs/Native/DreamProcNativeRegex.cs"
+  },
+  "find": {
+    "pattern": "(a)(b)",
+    "flags": "g",
+    "input": "ab ab",
+    "matches": [
+      { "index": 1, "matched": "ab", "groups": ["a", "b"], "next": 3 },
+      { "index": 4, "matched": "ab", "groups": ["a", "b"], "next": 6 }
+    ]
+  },
+  "flag_case": {
+    "pattern": "^foo$",
+    "flags": "gim",
+    "input": "skip\nFOO",
+    "start": 6,
+    "index": 6,
+    "matched": "FOO",
+    "next": 9
+  },
+  "replace": [
+    { "pattern": "(a)(b)", "flags": "", "input": "ab ab", "replacement": "$2$1", "output": "ba ab", "count": 1 },
+    { "pattern": "(a)(b)", "flags": "g", "input": "ab ab", "replacement": "$2$1", "output": "ba ba", "count": 2 }
+  ],
+  "explicit_divergences": [
+    {
+      "id": "find-public-vars",
+      "opendream": "Find stores the full haystack in text and the matched substring in match.",
+      "rustydream": "RegexMatchState.text currently names the matched substring and has no separate haystack field."
+    },
+    {
+      "id": "constructor-copy",
+      "opendream": "Constructing from another regex copies its compiled Regex and global flag.",
+      "rustydream": "The portable constructor accepts RegexConstruction text metadata only."
+    },
+    {
+      "id": "flags-validation",
+      "opendream": "Flags are tested with Contains, so duplicates and unknown characters are ignored.",
+      "rustydream": "Unknown and duplicate flags are explicit construction errors."
+    },
+    {
+      "id": "byond-escapes",
+      "opendream": "Constructor translates BYOND escapes \\l, \\L, and \\_.",
+      "rustydream": "Patterns use the Rust regex portable syntax and do not translate these escapes."
+    },
+    {
+      "id": "regex-engine",
+      "opendream": "Patterns and replacement expansion use System.Text.RegularExpressions.",
+      "rustydream": "Patterns and replacement expansion use Rust regex; look-around and backreferences in patterns are rejected."
+    },
+    {
+      "id": "unmatched-groups",
+      "opendream": "Find exposes an unmatched capture as an empty string via Group.Value.",
+      "rustydream": "RegexMatchState preserves an unmatched capture as null/None."
+    },
+    {
+      "id": "replace-range-and-proc",
+      "opendream": "Replace supports start/end bounds and proc-valued replacement callbacks.",
+      "rustydream": "The portable Replace boundary currently supports whole-input string replacement only."
+    },
+    {
+      "id": "replace-state",
+      "opendream": "Replace writes the output to text and only updates next for a non-global text replacement.",
+      "rustydream": "Replace reconstructs match-oriented state from the last replaced match."
+    },
+    {
+      "id": "index-units",
+      "opendream": "Indices come from .NET UTF-16 code-unit offsets.",
+      "rustydream": "Indices are Unicode scalar-value positions."
+    }
+  ]
+}

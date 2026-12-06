@@ -1,0 +1,465 @@
+//! Managed listener used by a booted world.
+//!
+//! This deliberately reuses the capture-backed, fail-closed protocol handler
+//! from the research endpoint. It only adds lifetime observation: a connection
+//! is published to the world after the existing protocol state machine reaches
+//! resource readiness, and is unpublished when that handler ends. Topic
+//! queries remain stateless and never become DM clients.
+
+use std::{
+    net::SocketAddr,
+    sync::{Arc, mpsc},
+};
+
+use anyhow::{Context, Result};
+use rustydream_protocol::initialization::ClientPhaseOneForm5161687;
+use rustydream_protocol::packet::FixedVerbArgumentDescriptor;
+use rustydream_protocol::typed_value::OwnedClientTypedValue;
+use tokio::{
+    net::TcpListener,
+    sync::{mpsc as tokio_mpsc, watch},
+    task::JoinSet,
+};
+
+use crate::{
+    RuntimeAppearance, RuntimeResourceCatalog, RuntimeWorldLayout, ServerConnectionMetrics,
+    client_lifecycle::ConnectionId,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuntimeServerCommand {
+    SetClientMobAppearance {
+        appearance: RuntimeAppearance,
+        verb_indices: Vec<u16>,
+        bind_reference: bool,
+    },
+    RegisterVerb {
+        index: u16,
+        name: String,
+        description: String,
+        category: String,
+        arguments: Vec<FixedVerbArgumentDescriptor>,
+        attributes: u32,
+    },
+    TargetedOutput {
+        text: Vec<u8>,
+        control: Vec<u8>,
+    },
+    Browse {
+        html: Vec<u8>,
+        options: Vec<u8>,
+        operation: u8,
+    },
+    Winset {
+        control: Vec<u8>,
+        parameters: Vec<u8>,
+    },
+    InterfaceQuery {
+        control: Vec<u8>,
+    },
+    BrowseResource {
+        logical_path: String,
+        filename: String,
+    },
+    Prompt {
+        prompt_id: u32,
+        title: Vec<u8>,
+        default_value: Vec<u8>,
+        message: Vec<u8>,
+        input_flags: u32,
+    },
+    Alert {
+        prompt_id: u32,
+        title: Vec<u8>,
+        message: Vec<u8>,
+        buttons: Vec<Vec<u8>>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub enum RuntimeServerEvent {
+    InteractiveReady {
+        connection: ConnectionId,
+        peer: SocketAddr,
+        /// Strictly decoded identity evidence. This is not itself a ckey or
+        /// an authentication decision; the world-owned provider must resolve
+        /// it before `/client` allocation.
+        identity: Option<ClientPhaseOneForm5161687>,
+        outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
+    },
+    InteractiveDisconnected {
+        connection: ConnectionId,
+        peer: SocketAddr,
+    },
+    InvokeVerb {
+        connection: ConnectionId,
+        verb_index: u16,
+        arguments: Vec<OwnedClientTypedValue>,
+    },
+    Movement {
+        connection: ConnectionId,
+        direction: u16,
+    },
+    Topic {
+        connection: ConnectionId,
+        topic: Vec<u8>,
+    },
+    PromptReply {
+        connection: ConnectionId,
+        prompt_id: u32,
+        value: OwnedClientTypedValue,
+    },
+    AlertReply {
+        connection: ConnectionId,
+        prompt_id: u32,
+        button: Vec<u8>,
+    },
+}
+
+/// A bound socket which does no accepting until [`Self::run`] is called.
+/// Boot code can therefore make binding and world publication an explicit,
+/// ordered transition.
+pub struct RuntimeListener {
+    listener: TcpListener,
+    local_addr: SocketAddr,
+    resources: Arc<RuntimeResourceCatalog>,
+    world_layout: Arc<RuntimeWorldLayout>,
+}
+
+impl RuntimeListener {
+    pub async fn bind(bind: SocketAddr) -> Result<Self> {
+        Self::bind_with_resources(bind, RuntimeResourceCatalog::default()).await
+    }
+
+    pub async fn bind_with_resources(
+        bind: SocketAddr,
+        resources: RuntimeResourceCatalog,
+    ) -> Result<Self> {
+        Self::bind_with_resources_and_dimensions(bind, resources, [1, 1, 1]).await
+    }
+
+    pub async fn bind_with_resources_and_dimensions(
+        bind: SocketAddr,
+        resources: RuntimeResourceCatalog,
+        world_dimensions: [u16; 3],
+    ) -> Result<Self> {
+        let world_layout = RuntimeWorldLayout::uniform(world_dimensions)?;
+        Self::bind_with_resources_and_layout(bind, resources, world_layout).await
+    }
+
+    pub async fn bind_with_resources_and_layout(
+        bind: SocketAddr,
+        resources: RuntimeResourceCatalog,
+        world_layout: RuntimeWorldLayout,
+    ) -> Result<Self> {
+        world_layout.validate()?;
+        let listener = TcpListener::bind(bind)
+            .await
+            .with_context(|| format!("cannot bind runtime listener at {bind}"))?;
+        let local_addr = listener.local_addr()?;
+        Ok(Self {
+            listener,
+            local_addr,
+            resources: Arc::new(resources),
+            world_layout: Arc::new(world_layout),
+        })
+    }
+
+    pub const fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// Accept connections until `shutdown` becomes true, then cancel and join
+    /// every owned connection task. Dropping a connection task closes only its
+    /// owned socket and causes a matching disconnect event if it was published.
+    pub async fn run(
+        self,
+        events: mpsc::Sender<RuntimeServerEvent>,
+        mut shutdown: watch::Receiver<bool>,
+        metrics: Arc<ServerConnectionMetrics>,
+    ) -> Result<()> {
+        let mut tasks = JoinSet::new();
+        let mut next_connection = 0_u64;
+        tracing::info!(bind = %self.local_addr, "RustyDream booted-world endpoint listening");
+
+        loop {
+            tokio::select! {
+                biased;
+                changed = shutdown.changed() => {
+                    match changed {
+                        Ok(()) if *shutdown.borrow() => break,
+                        Ok(()) => continue,
+                        Err(_) => break,
+                    }
+                }
+                accepted = self.listener.accept() => {
+                    let (stream, peer) = accepted?;
+                    tracing::info!(%peer, "accepted runtime TCP connection");
+                    next_connection = next_connection
+                        .checked_add(1)
+                        .context("runtime connection id exhausted")?;
+                    let connection = ConnectionId(next_connection);
+                    let registration = ConnectionRegistration::new(connection, peer, events.clone());
+                    let resources = Arc::clone(&self.resources);
+                    let world_layout = Arc::clone(&self.world_layout);
+                    let task_metrics = Arc::clone(&metrics);
+                    let mut task_shutdown = shutdown.clone();
+                    metrics.connection_started();
+                    tasks.spawn(async move {
+                        let _guard = RuntimeConnectionTaskGuard(task_metrics);
+                        tokio::select! {
+                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout) => result,
+                            _ = wait_for_shutdown(&mut task_shutdown) => Ok(()),
+                        }
+                    });
+                }
+                joined = tasks.join_next(), if !tasks.is_empty() => {
+                    log_connection_result(joined);
+                }
+            }
+        }
+
+        // Every task owns exactly one accepted socket. Cancellation drops that
+        // socket and its registration guard; joining proves shutdown has no
+        // detached connection work left behind.
+        tasks.abort_all();
+        while let Some(joined) = tasks.join_next().await {
+            log_connection_result(Some(joined));
+        }
+        Ok(())
+    }
+}
+
+async fn wait_for_shutdown(shutdown: &mut watch::Receiver<bool>) {
+    if *shutdown.borrow() {
+        return;
+    }
+    while shutdown.changed().await.is_ok() {
+        if *shutdown.borrow() {
+            return;
+        }
+    }
+}
+
+fn log_connection_result(joined: Option<Result<Result<()>, tokio::task::JoinError>>) {
+    match joined {
+        Some(Ok(Err(error))) => tracing::warn!(%error, "runtime connection failed"),
+        Some(Err(error)) if !error.is_cancelled() => {
+            tracing::warn!(%error, "runtime connection task failed")
+        }
+        _ => {}
+    }
+}
+
+struct RuntimeConnectionTaskGuard(Arc<ServerConnectionMetrics>);
+
+impl Drop for RuntimeConnectionTaskGuard {
+    fn drop(&mut self) {
+        self.0.connection_completed();
+    }
+}
+
+/// Lifetime guard threaded through the existing protocol handler.
+pub(crate) struct ConnectionRegistration {
+    connection: ConnectionId,
+    peer: SocketAddr,
+    events: mpsc::Sender<RuntimeServerEvent>,
+    published: bool,
+    outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
+    outbound_receiver: Option<tokio_mpsc::UnboundedReceiver<RuntimeServerCommand>>,
+}
+
+impl ConnectionRegistration {
+    fn new(
+        connection: ConnectionId,
+        peer: SocketAddr,
+        events: mpsc::Sender<RuntimeServerEvent>,
+    ) -> Self {
+        let (outbound, outbound_receiver) = tokio_mpsc::unbounded_channel();
+        Self {
+            connection,
+            peer,
+            events,
+            published: false,
+            outbound,
+            outbound_receiver: Some(outbound_receiver),
+        }
+    }
+
+    pub(crate) fn publish_ready(&mut self, identity: ClientPhaseOneForm5161687) -> Result<()> {
+        if self.published {
+            return Ok(());
+        }
+        self.events
+            .send(RuntimeServerEvent::InteractiveReady {
+                connection: self.connection,
+                peer: self.peer,
+                identity: Some(identity),
+                outbound: self.outbound.clone(),
+            })
+            .context("world thread stopped before interactive registration")?;
+        self.published = true;
+        Ok(())
+    }
+
+    pub(crate) fn take_outbound_receiver(
+        &mut self,
+    ) -> tokio_mpsc::UnboundedReceiver<RuntimeServerCommand> {
+        self.outbound_receiver
+            .take()
+            .expect("runtime outbound receiver is taken exactly once")
+    }
+
+    pub(crate) fn publish_invoke_verb(
+        &self,
+        verb_index: u16,
+        arguments: Vec<OwnedClientTypedValue>,
+    ) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::InvokeVerb {
+                connection: self.connection,
+                verb_index,
+                arguments,
+            })
+            .context("world thread stopped before verb dispatch")
+    }
+
+    pub(crate) fn publish_movement(&self, direction: u16) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::Movement {
+                connection: self.connection,
+                direction,
+            })
+            .context("world thread stopped before movement dispatch")
+    }
+
+    pub(crate) fn publish_topic(&self, topic: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::Topic {
+                connection: self.connection,
+                topic,
+            })
+            .context("world thread stopped before Topic dispatch")
+    }
+
+    pub(crate) fn publish_prompt_reply(
+        &self,
+        prompt_id: u32,
+        value: OwnedClientTypedValue,
+    ) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::PromptReply {
+                connection: self.connection,
+                prompt_id,
+                value,
+            })
+            .context("world thread stopped before prompt reply dispatch")
+    }
+
+    pub(crate) fn publish_alert_reply(&self, prompt_id: u32, button: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::AlertReply {
+                connection: self.connection,
+                prompt_id,
+                button,
+            })
+            .context("world thread stopped before alert reply dispatch")
+    }
+}
+
+impl Drop for ConnectionRegistration {
+    fn drop(&mut self) {
+        if self.published {
+            let _ = self
+                .events
+                .send(RuntimeServerEvent::InteractiveDisconnected {
+                    connection: self.connection,
+                    peer: self.peer,
+                });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::Ipv4Addr, time::Duration};
+
+    use rustydream_protocol::query::encode_topic_request;
+    use tokio::{io::AsyncWriteExt, net::TcpStream};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn topic_is_stateless_and_shutdown_joins_owned_connections() {
+        let listener = RuntimeListener::bind((Ipv4Addr::LOCALHOST, 0).into())
+            .await
+            .unwrap();
+        let address = listener.local_addr();
+        let (events_tx, events_rx) = mpsc::channel();
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let metrics = Arc::new(ServerConnectionMetrics::default());
+        let task_metrics = Arc::clone(&metrics);
+        let server = tokio::spawn(listener.run(events_tx, shutdown_rx, task_metrics));
+
+        let mut topic = TcpStream::connect(address).await.unwrap();
+        topic
+            .write_all(&encode_topic_request("status").unwrap())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        assert!(events_rx.try_recv().is_err(), "Topic became a DM client");
+
+        // This idle socket proves shutdown cancels a handler blocked on input.
+        let _idle = TcpStream::connect(address).await.unwrap();
+        shutdown_tx.send(true).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), server)
+            .await
+            .expect("listener did not stop")
+            .unwrap()
+            .unwrap();
+        assert_eq!(metrics.snapshot().0, 0);
+    }
+
+    #[test]
+    fn publication_has_exactly_one_matching_disconnect() {
+        let (events, receiver) = mpsc::channel();
+        let peer = "127.0.0.1:1234".parse().unwrap();
+        let mut registration = ConnectionRegistration::new(ConnectionId(9), peer, events);
+        let identity = ClientPhaseOneForm5161687::NonGuest(
+            rustydream_protocol::initialization::ClientPhaseOnePayload5161687 {
+                opaque_prefix: [0; 23],
+                world_scoped_word: 0,
+                persistent_client_token: [0; 16],
+                opaque_post_token: 0x47,
+                identity_form: 0x16,
+                opaque_trailer: [0; 5],
+            },
+        );
+        registration.publish_ready(identity).unwrap();
+        registration.publish_ready(identity).unwrap();
+        drop(registration);
+        let events = receiver.into_iter().collect::<Vec<_>>();
+        assert_eq!(events.len(), 2);
+        assert!(matches!(
+            &events[0],
+            RuntimeServerEvent::InteractiveReady {
+                connection: ConnectionId(9),
+                peer: actual_peer,
+                identity: Some(actual_identity),
+                ..
+            } if *actual_peer == peer && *actual_identity == identity
+        ));
+        assert!(matches!(
+            events[1],
+            RuntimeServerEvent::InteractiveDisconnected {
+                connection: ConnectionId(9),
+                peer: actual_peer,
+            } if actual_peer == peer
+        ));
+    }
+}

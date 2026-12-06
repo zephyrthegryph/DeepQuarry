@@ -1,0 +1,40 @@
+{
+  "target": "BYOND 516.1687",
+  "method": "hidden PID-tracked DreamDaemon plus GUI-free synthetic client",
+  "dreamseeker_launched": false,
+  "input_automation": false,
+  "results": [
+    {
+      "world_policy": "client.authenticate=0",
+      "source": "existing guest-phase-one matrix",
+      "ordinary_control": "accepted",
+      "guest_forms": "all rejected with server 0x0000 payload 0600"
+    },
+    {
+      "world_policy": "client.authenticate=1",
+      "tracked_pid": 23628,
+      "tracked_pid_stopped": true,
+      "guest_steam_id": "123456789",
+      "guest_identity_crc": "00000000",
+      "result": "rejected with server 0x0000 payload 0600"
+    },
+    {
+      "world_policy": "ordinary initialized idle control",
+      "tracked_pid": 30436,
+      "tracked_pid_stopped": true,
+      "idle_observation_ms": 30000,
+      "result": "connection remained open without application-level keepalive"
+    }
+  ],
+  "static_policy_boundary": {
+    "DungServer_AllowGuestLogin_SIO_rva": "0x14510",
+    "behavior": "returns false unconditionally",
+    "DungClientServer_AllowGuestLogin_SIO_rva": "0x8a5b0",
+    "behavior_detail": "delegates to the owning server virtual slot",
+    "conclusion": "stock command-line DreamDaemon cannot be configured by DM client.authenticate to authorize this guest phase-one branch; guest authorization belongs to a different hosting/server policy path"
+  },
+  "invalid_configuration_probe": {
+    "note": "The dreamdaemon.exe string 'guest-login' is not a supported DreamDaemon command-line switch. Supplying it as an extra argument prevented the daemon from listening; it appears in launcher-related string context and is not retained as a guest-policy mechanism.",
+    "tracked_pids_stopped": [30276, 31816]
+  }
+}

@@ -1,0 +1,20 @@
+macro "movement"
+    elem
+        name = "North+REP"
+        command = ".north"
+    elem
+        name = "North+UP"
+        command = ".center"
+    elem
+        name = "CTRL+M"
+        command = "Movement Marker"
+
+window "main"
+    elem "main"
+        type = MAIN
+        size = 320x240
+    elem "map"
+        type = MAP
+        pos = 0,0
+        size = 320x240
+        is-default = true

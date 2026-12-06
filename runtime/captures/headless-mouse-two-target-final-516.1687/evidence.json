@@ -1,0 +1,65 @@
+{
+  "target": "516.1687",
+  "method": "hidden exact-PID-tracked DreamDaemon and synthetic wire client",
+  "fixture": "fixtures/byond-516/mouse_receiver_probe.dmb",
+  "gui_or_input_automation": false,
+  "fixture_change": "two client.images entries with distinct red/blue appearances and separate proc-result files",
+  "server_identity_traffic": {
+    "appearance_ids": [8, 9],
+    "image_membership_0033": [
+      "010000000900000001000000000000",
+      "000000000800000001010000000000"
+    ],
+    "table_a_assignment_0009_frames": [
+      "000000000500000000",
+      "000000000500000000"
+    ],
+    "conclusion": "the two images produced distinct appearances and membership records but no second 0x0009/table-A index; only index 0 was assigned"
+  },
+  "generic_reference_forms": {
+    "kind1_index0": "030100000000",
+    "kind1_index1_candidate": "030100010000"
+  },
+  "probes": [
+    {
+      "label": "op7-index0",
+      "payload_hex": "0700ffff010000000005010000803f01000000400301000000000274706172616d000273706172616d00",
+      "result": null
+    },
+    {
+      "label": "op8-index0",
+      "payload_hex": "0800ffff010000000005010000803f01000000400301000000000274706172616d000273706172616d00",
+      "result": "MouseEntered|src=LEFT|location=1|control=2|params=",
+      "other_proc_files": []
+    },
+    {
+      "label": "op29-index0",
+      "payload_hex": "1d00ffff010000000005010000803f01000000400301000000000274706172616d000273706172616d00",
+      "result": null
+    },
+    {
+      "label": "op7-index1-candidate",
+      "payload_hex": "0700ffff010000000005010000803f01000000400301000100000274706172616d000273706172616d00",
+      "result": null
+    },
+    {
+      "label": "op8-index1-candidate",
+      "payload_hex": "0800ffff010000000005010000803f01000000400301000100000274706172616d000273706172616d00",
+      "result": "MouseEntered|src=LEFT|location=1|control=2|params=",
+      "other_proc_files": []
+    },
+    {
+      "label": "op29-index1-candidate",
+      "payload_hex": "1d00ffff010000000005010000803f01000000400301000100000274706172616d000273706172616d00",
+      "result": null
+    }
+  ],
+  "semantic_correction": "raw operation 8 selects MouseEntered in the official receiver for this resolved header target; it is not evidence for MouseDrag",
+  "two_target_boundary": "no genuine second kind1 table-A identity was emitted, so MouseDrop/MouseDrag source-target argument semantics remain unresolved",
+  "processes": [
+    { "pid": 6944, "stopped_exact_pid": true },
+    { "pid": 11256, "stopped_exact_pid": true },
+    { "pid": 35376, "stopped_exact_pid": true },
+    { "pid": 20884, "stopped_exact_pid": true }
+  ]
+}

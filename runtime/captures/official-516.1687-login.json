@@ -1,0 +1,72 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "probe": "login",
+    "client_version": "516.1687",
+    "server_version": "516.1687",
+    "cache_state": "existing",
+    "upstream": "127.0.0.1:17779"
+  },
+  "chunks": [
+    {
+      "sequence": 0,
+      "unix_time_ns": 1787772997622338000,
+      "direction": "client_to_server",
+      "bytes_hex": "0001001604020000140100000e4a8e2cce83970600000000a0c0"
+    },
+    {
+      "sequence": 1,
+      "unix_time_ns": 1787772997723029000,
+      "direction": "server_to_client",
+      "bytes_hex": "0001003016c736362093c2c2c35ba8b7fa2c225d3671da07145dd34cb3681856a3d2243ca61ded4a14aea16c6128b3cf07e0302e"
+    },
+    {
+      "sequence": 2,
+      "unix_time_ns": 1787772997724945000,
+      "direction": "client_to_server",
+      "bytes_hex": "83ce001a0033c8c8a6854d7995614e3eab28a84759b3ca5e0d4243df598a26bdfe80c76c7148695cbebfd5ece5a4082746a9cb4a4a4a4a4a87"
+    },
+    {
+      "sequence": 3,
+      "unix_time_ns": 1787772997791710300,
+      "direction": "server_to_client",
+      "bytes_hex": "003b002ac8c8c9e5e5e6747474747474b4551c1c20ac43651c1c1c5f2f7af18913a4978d8caaa71414182f8989a800ef0008c7fefefe010101fc000e000100006a0009cc202020202020200400cd000100"
+    },
+    {
+      "sequence": 4,
+      "unix_time_ns": 1787773016237439300,
+      "direction": "client_to_server",
+      "bytes_hex": "1c8a00b7000100"
+    },
+    {
+      "sequence": 5,
+      "unix_time_ns": 1787773016299886700,
+      "direction": "server_to_client",
+      "bytes_hex": "003700092c808080e4a9a9a9c800c80007e8e80808080840003e0019cb3c3f8d9cb9c84047474e5459e0e541423f403f403f400840008d00010000af0005c8c8c8c800007200701ae9fdc34a2ef9441549b8eda41e88407d7dfa78c87a4379a8839994d42446af86fe6fc246ffffffffffffffffffffe51e7dd5765454b84d6ba6a94c50c0c4271f1f1f1f1f1f201f1f1f8297a8f8976ffa74e55996f14d138b3b03f53326b78d8c550bed2d57f2555455676b6295955100710005c8c8c8c8000027000e182a637709ec588f6b58eaffc5bb00110017cb3c8c5642f0f823fec519693cbf083c3c3c3b74788d0600260038cd13131355739f02e433649c9c9bd3454545b51515353555555555555557ea8383838383846e82acacad838661616161616161e12121211c0009000ac8c8c8c8cd131313130500260035ca747474d7df7eb40dc8656564477f7f7fe2545474749494949494949640404040404041323f5c5c5c5c5c5c5c5c5c5c5c5c5c5c230038000dca747474747474747474747402003e0019cb3c3f8d9ec0d10912757e4f543f446062cdcf292b8284da4c00260039c8c8c8c8386ac3f7a98c00af778a2323224ba0a0a0102a2a4a4a6a6a6a6a6a6a6c1df4f4f4f4f4f5d0f33a3a3a3a3a3a3a3a3a3a3a7a7a7aec00610010c8c8c8c8c8c8c8c8c8c8c7fefefe080300260034c9e5e5e5464681c4afafaec2ececec4d2323434363636363636365510a0a0a0a0a0b2809cdcdcdcdcdcdcdcdcdcd4d8c1315cb0800200014c8c8c8c8c7fefefe083d202020202021131313050008000dc9e5e5e5e5e5e5e5e5e5e5e50100070081afabc9ca595a22230708aa67d4d4d4d4d4d4d4d4d4d4d4d4d4d416c1b3b42d2d31e2e2e2e2e3c7c7c73a21e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e71e1e1e21221f1f1f1f201f201f20e8e8e8e90505050506949304e8e8e905050505069496413333333334adb247474748bababababb74747474747474747474747474742d"
+    },
+    {
+      "sequence": 6,
+      "unix_time_ns": 1787773016590728100,
+      "direction": "server_to_client",
+      "bytes_hex": "006a001bd17a4554545454553136a4a4a4a5606c6c6c6c6c6c6c6c6c6c6c18"
+    },
+    {
+      "sequence": 7,
+      "unix_time_ns": 1787773018683635600,
+      "direction": "client_to_server",
+      "bytes_hex": "31b8000b0005c8c8c8c8001a03000d0003477f7f"
+    },
+    {
+      "sequence": 8,
+      "unix_time_ns": 1787773018683756400,
+      "direction": "client_to_server",
+      "bytes_hex": "bad80019000100"
+    },
+    {
+      "sequence": 9,
+      "unix_time_ns": 1787773018700148100,
+      "direction": "server_to_client",
+      "bytes_hex": "0009000ac8c8c8c8cd13131313050018000100"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "target": "516.1687",
+  "method": "offline pinned byondcore.dll disassembly; no process launched",
+  "corrected_provenance": {
+    "dispatch_entry_va": "0x10016c80",
+    "primary_table_va": "0x10017610",
+    "secondary_table_va": "0x10017654",
+    "classification": "DreamSeeker client event to outbound record dispatcher, not DreamDaemon DM proc receiver",
+    "proof": "branches converge on outbound record builders 0x10017e40 and 0x10018490 and later serializer 0x10041240"
+  },
+  "operation_9": {
+    "branch_va": "0x10016f08",
+    "producer_state_pair_va": ["0x1041acdc", "0x1041ace0"],
+    "behavior": "compare current and prior target pair; suppress unchanged transition on the tested branch; store current pair before queue construction",
+    "official_receiver_proc_and_order_proven": false
+  },
+  "operation_28": {
+    "branch_va": "0x10016f8f",
+    "behavior": "one-target outbound construction using the decoded target and one-target value fields",
+    "official_receiver_proc_and_arguments_proven": false
+  },
+  "operation_30": {
+    "branch_va": "0x10016ffe",
+    "numeric_conversion_va_range": "0x1001700f..0x1001702a",
+    "coordinate_adjustment_call_va": "0x10017042",
+    "outbound_builder_call_va": "0x100170a2",
+    "behavior": "two tag-1 float values truncate toward zero to signed integers, then optional signed coordinate adjustments are added before outbound construction",
+    "official_receiver_proc_and_arguments_proven": false
+  },
+  "receiver_boundary": {
+    "successful_official_observations": [3, 4, 5, 6],
+    "unobserved_operations": [9, 28, 30],
+    "src_selection": "unresolved beyond kind1/payload0 success for operations 3 through 6",
+    "missing_extra_default_behavior": "unresolved for operations 9, 28, and 30",
+    "hover_enter_exit_sequence": "unresolved on DreamDaemon"
+  },
+  "claim_boundary": "producer routing and values are implemented; no OfficialMouseProc or DM argument projection is assigned for operations 9, 28, or 30"
+}

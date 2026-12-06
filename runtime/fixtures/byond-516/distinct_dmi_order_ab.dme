@@ -1,0 +1,13 @@
+// Two byte-distinct icon resources, A referenced before B.
+#define FILE_DIR .
+#include "distinct_dmi_order_ab.dm"
+
+// BEGIN_INTERNALS
+// END_INTERNALS
+// BEGIN_FILE_DIR
+#define FILE_DIR .
+// END_FILE_DIR
+// BEGIN_PREFERENCES
+// END_PREFERENCES
+// BEGIN_INCLUDE
+// END_INCLUDE

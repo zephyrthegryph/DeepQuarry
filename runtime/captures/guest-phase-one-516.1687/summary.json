@@ -1,0 +1,74 @@
+[
+  {
+    "name": "nonguest-control",
+    "success": true,
+    "exit_code": 0,
+    "elapsed_ms": 1048,
+    "stdout": "captures/guest-phase-one-516.1687\\nonguest-control.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\nonguest-control.stderr.txt"
+  },
+  {
+    "name": "guest-zero-crc",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 184,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-zero-crc.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-zero-crc.stderr.txt"
+  },
+  {
+    "name": "guest-one-crc",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 186,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-one-crc.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-one-crc.stderr.txt"
+  },
+  {
+    "name": "guest-ffffffff-crc",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 160,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-ffffffff-crc.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-ffffffff-crc.stderr.txt"
+  },
+  {
+    "name": "guest-derived-lower-crc",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 161,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-derived-lower-crc.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-derived-lower-crc.stderr.txt"
+  },
+  {
+    "name": "guest-derived-upper-crc",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 188,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-derived-upper-crc.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-derived-upper-crc.stderr.txt"
+  },
+  {
+    "name": "guest-zero-id",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 160,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-zero-id.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-zero-id.stderr.txt"
+  },
+  {
+    "name": "guest-one-id",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 158,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-one-id.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-one-id.stderr.txt"
+  },
+  {
+    "name": "guest-max-id",
+    "success": false,
+    "exit_code": 1,
+    "elapsed_ms": 157,
+    "stdout": "captures/guest-phase-one-516.1687\\guest-max-id.stdout.txt",
+    "stderr": "captures/guest-phase-one-516.1687\\guest-max-id.stderr.txt"
+  }
+]

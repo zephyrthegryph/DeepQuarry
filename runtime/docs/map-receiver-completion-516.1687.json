@@ -1,0 +1,49 @@
+{
+  "target": "516.1687",
+  "selector": 7,
+  "scope": "global_receiver_branch_and_retained_capture_audit",
+  "receiver_result": "shared_prefix_plus_counted_reference_sections_proven; no_outer_multi_operation_batch_recovered",
+  "implemented_forms": [
+    { "name": "initialization", "opcodes": [231], "lengths": [] },
+    { "name": "appearance_change", "opcodes": [1], "lengths": [22] },
+    { "name": "spatial_change", "opcodes": [3, 5], "lengths": [60, 77] },
+    { "name": "detach", "opcodes": [0], "lengths": [12] },
+    { "name": "reinsertion", "opcodes": [103], "lengths": [105] },
+    { "name": "detached_to_container", "opcodes": [103], "lengths": [57] },
+    { "name": "turf_to_container", "opcodes": [7], "lengths": [53] },
+    { "name": "container_to_container", "opcodes": [7], "lengths": [47] },
+    { "name": "container_to_turf", "opcodes": [7], "lengths": [95] },
+    { "name": "visibility", "opcodes": [1], "lengths": [20, 25] },
+    { "name": "atom_lifecycle_alias", "opcodes": [1], "lengths": [18, 34, 65] }
+  ],
+  "relocation_boundary": {
+    "fixed_lengths": [47, 53, 57, 95, 105],
+    "operations_per_payload": 1,
+    "has_explicit_child_reference": false,
+    "has_record_count": false,
+    "has_counted_reference_sections": true,
+    "counted_tail_offsets": { "95_byte_header_07": 39, "105_byte_header_67": 41 },
+    "first_six_record_widths_extended_reference_profile": [6, 12, 10, 7, 10, 14],
+    "nested_containment": "represented_as_repeated_single_implicit_target_packets"
+  },
+  "retained_count_topologies": [
+    { "length": 95, "profile": "origin", "first_six_counts": [0, 0, 0, 0, 0, 0], "cursor_after_six": 45, "all_section_counts": [0, 0, 0, 0, 0, 0, 1, 0, 1, 1], "terminal_flag_offset": null, "ignored_padding": null },
+    { "length": 95, "profile": "nonzero_coordinates", "first_six_counts": [3, 0, 0, 0, 1, 0], "cursor_after_six": 73, "all_section_counts": [3, 0, 0, 0, 1, 0, 0, 0, 1, 0], "terminal_flag_offset": 85, "ignored_padding": [86, 95] },
+    { "length": 105, "profile": "reinsertion", "first_six_counts": [0, 1, 1, 1, 1, 1], "cursor_after_six": 100, "all_section_counts": [0, 1, 1, 1, 1, 1, 0, 0, 0, 0], "terminal_flag_offset": 104, "ignored_padding": null }
+  ],
+  "contradicted_offset_semantics": [
+    "95-byte coordinate replica at offsets 39/41: offset 39 is section-1 count and offset 41 lies inside its first record when nonzero",
+    "95-byte direction byte at offset 63: lies inside section-5 record for the nonzero-coordinate profile",
+    "95-byte appearance u32 at offsets 71..75: begins at the final byte of section-5 record and crosses subsequent section controls"
+  ],
+  "retained_evidence": [
+    "captures/official-516.1687-container-relocation-matrix.evidence.json.txt",
+    "captures/official-516.1687-detached-container-matrix.evidence.json.txt",
+    "captures/official-516.1687-reinsertion-single-field-matrix.evidence.json.txt"
+  ],
+  "unresolved": [
+    "unnamed_non_replica_fields_inside_fixed_relocation_records",
+    "uncaptured_nested_or_multi_child_producer_combinations",
+    "unknown_future_opcode_and_length_combinations_remain_lossless"
+  ]
+}

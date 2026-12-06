@@ -1,0 +1,78 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "probe": "verb-invoke",
+    "client_version": "516.1687",
+    "server_version": "516.1687",
+    "cache_state": "existing",
+    "upstream": "127.0.0.1:17883"
+  },
+  "chunks": [
+    {
+      "sequence": 0,
+      "unix_time_ns": 1787776712330639900,
+      "direction": "client_to_server",
+      "bytes_hex": "000100160402000014010000f45cac55a32b970600000000a0c0"
+    },
+    {
+      "sequence": 1,
+      "unix_time_ns": 1787776712440744800,
+      "direction": "server_to_client",
+      "bytes_hex": "00010020fcf581816bb1515152a3ccbbae9c030166521b8b5ca2bcaa1250ced396bffce7"
+    },
+    {
+      "sequence": 2,
+      "unix_time_ns": 1787776712442693100,
+      "direction": "client_to_server",
+      "bytes_hex": "2ba3001a0033d5d5b3857e33601b4f791f89907959ccca4bd90e46eb24e7e0781261aa4d3e3449efa136e707c5b59b6d577665909090909067"
+    },
+    {
+      "sequence": 3,
+      "unix_time_ns": 1787776712518391100,
+      "direction": "server_to_client",
+      "bytes_hex": "003b002ad5d5d66b6b6c37373737373777187d7d81121d93b3b3b3f661461f96998cc5595842a8d7d7dbfb3c3ca800ef0008d4fefeff020202fc000e000100006a0009d9515151515151510400cd000100"
+    },
+    {
+      "sequence": 4,
+      "unix_time_ns": 1787776712518587900,
+      "direction": "client_to_server",
+      "bytes_hex": "796c00b7000100"
+    },
+    {
+      "sequence": 5,
+      "unix_time_ns": 1787776712612941400,
+      "direction": "server_to_client",
+      "bytes_hex": "0037000939b1b1b1155c5c5cc800c80007f5f51515151540003e0019d89da0596884937178bdc4b1b61217424340413f403f401540008d00010000af0005d5d5d5d50000720070274663c919946f45d8aa2c613c83c346f30306ec3c87a0ff73b4fff997e7a3e0b4c975c8e3ffffffffffffffffffffc68e5c53766868cc24d710f2a1091519939999999999999a707070d301464d1c0a40a895f2aad5858d8b9d427a247b3113c41fe2a611642a9e0dc15357e795957a00710005d5d5d5d5000027000e259e2631370571c0995e4bb9c8bb00110017d89ded84da87ab55049fe434d48e099d9d9d9c373b590600260038daabababedd91334f03964fdfdfc96cbcbcb3bcfcfefef0f0f0f0f0f0f11188f8f8f8f8f90748ec5c5c68f9262626262626262e22222221c0009000ad5d5d5d5daabababab0500260035d73737379a7738ba0d65ebebea547f7f7fe2171737375757575757575971717171717172ca70bdbdbdbdbdbdbdbdbdbdbdbdbdbd230038000dd7373737373737373737373702"
+    },
+    {
+      "sequence": 6,
+      "unix_time_ns": 1787776712613006500,
+      "direction": "server_to_client",
+      "bytes_hex": "003e0019d89da0596af203bcc52f38555a3f449193999bdcde6f71154c00260039d5d5d5d545de86b1d7a519eafdb82f2f2e64d2d2d2429090b0b0d0d0d0d0d0d0d2f79191919191929f907575757575757575757575b5b5b5ec00610010d5d5d5d5d5d5d5d5d5d5d4fefeff090300260034d66b6b6bcc0918d0b5b5b4ce050505662f2f4f4f6f6f6f6f6f6f7154707070707071db6f999999999999999999991958abad310800200014d5d5d5d5d4fefeff099e515151515152ababab050008000dd66b6b6b6b6b6b6b6b6b6b6b0100070081bc117c7d33340f107d7ee5689797979797979797979797979797d9f24b4cf9f9fdcfcfcfcfd03d3d3db021f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f41e1e1f222320202020211f201f20f5f5f5f68b8b8b8b8c57568af5f5f68b8b8b8b8c575972cbcbcbcbcc797ebdbdbdbef5f5f5f5f611111111111111111111111111112d"
+    },
+    {
+      "sequence": 7,
+      "unix_time_ns": 1787776713223426000,
+      "direction": "server_to_client",
+      "bytes_hex": "006a001bde5432f1f1f1f1f20005d2d2d2d3f7858585858585858585858518"
+    },
+    {
+      "sequence": 8,
+      "unix_time_ns": 1787776713989131700,
+      "direction": "client_to_server",
+      "bytes_hex": "b413000b0005d5d5d5d500e484000d0003547f7f"
+    },
+    {
+      "sequence": 9,
+      "unix_time_ns": 1787776713989177900,
+      "direction": "client_to_server",
+      "bytes_hex": "55b10019000100"
+    },
+    {
+      "sequence": 10,
+      "unix_time_ns": 1787776714011602900,
+      "direction": "server_to_client",
+      "bytes_hex": "0009000ad5d5d5d5daabababab050018000100"
+    }
+  ]
+}

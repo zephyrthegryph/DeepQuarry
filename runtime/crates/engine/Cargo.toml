@@ -1,0 +1,23 @@
+[package]
+name = "rustydream-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy_ecs = "0.19.1"
+rustydream-ecs = { path = "../ecs" }
+rustydream-ir = { path = "../ir" }
+rustydream-protocol = { path = "../protocol" }
+rustydream-server = { path = "../server" }
+rustydream-vm = { path = "../vm" }
+rustydream-world = { path = "../world" }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rustydream-compiler-opendream = { path = "../compiler-opendream" }
+serde_json.workspace = true
