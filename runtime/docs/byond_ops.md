@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 288 verified, 62 inferred, 26 unused.
+376 opcodes: 289 verified, 61 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
