@@ -19,8 +19,6 @@
 /datum/reagent/sugar/affect_blood(mob/living/carbon/M, alien, removed)
 	M.adjust_nutrition(removed * 3)
 
-	var/effective_dose = dose
-	if(issmall(M))
-		effective_dose *= 2
+	var/effective_dose = felt_dose()
 
 	sugar_sedation(M, effective_dose, deep_sleep = TRUE)

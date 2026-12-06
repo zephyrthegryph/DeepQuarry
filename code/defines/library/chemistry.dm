@@ -91,3 +91,15 @@
 #define CHEM_BODY_REMOVED 1
 #define CHEM_BODY_INGEST_REMOVED 2
 #define CHEM_BODY_INGEST_ABSORBED 3
+
+// ---- Body-size dose (/datum/reagent/proc/body_dose_factor()) ----
+/// The effect multiplier of a dose at the smallest effective size a normal-limit character reaches (CHEM_DOSE_SIZE_SMALLEST).
+#define CHEM_DOSE_FACTOR_SMALLEST 1.5
+/// The effect multiplier at effective size 1 (a human at scale 1).
+#define CHEM_DOSE_FACTOR_NORMAL 1
+/// The effect multiplier at the largest effective size a normal-limit character reaches (CHEM_DOSE_SIZE_LARGEST).
+#define CHEM_DOSE_FACTOR_LARGEST 0.5
+/// The smallest reachable effective size: the minimum player scale on the small body class (a minimum-scale Teshari; RESIZE_MINIMUM 0.25 x 0.5).
+#define CHEM_DOSE_SIZE_SMALLEST (RESIZE_MINIMUM * MOB_CLASS_SIZE(MOB_SMALL))
+/// The largest reachable effective size: the maximum player scale on the medium class (RESIZE_MAXIMUM 2).
+#define CHEM_DOSE_SIZE_LARGEST (RESIZE_MAXIMUM * MOB_CLASS_SIZE(MOB_MEDIUM))
