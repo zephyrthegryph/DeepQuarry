@@ -42,7 +42,15 @@ impl Vm {
                 Some(p) => Ok(Value::Type { tag: 0x20, ty: p }),
                 None => Ok(Value::Null),
             },
-            Value::Obj(o) => host.get_var(*o, Name { id: name, text: &text }).map_err(Trap::Runtime),
+            Value::Obj(o) => {
+                if let Some(v) = self.regex_get(*o, &text) {
+                    return Ok(v);
+                }
+                if text == b"vars" {
+                    return Ok(self.object_vars(host, *o));
+                }
+                host.get_var(*o, Name { id: name, text: &text }).map_err(Trap::Runtime)
+            }
             Value::List(l) => match text.as_slice() {
                 b"len" => {
                     let n = host.lists().get(*l).map(|x| x.len()).unwrap_or(0);
@@ -217,7 +225,7 @@ impl Vm {
                 host.get_var(*o, Name { id: *n, text: &text }).map_err(Trap::Runtime)
             }
             Place::ListLen(l) => Ok(Value::Num(host.lists().get(*l).map(|x| x.len()).unwrap_or(0) as f32)),
-            Place::Elem(l, k) => self.list_index(host, *l, k).map_err(Trap::Runtime),
+            Place::Elem(l, k) => self.list_get(host, *l, k),
             Place::CacheReg => Ok(Vm::frame(fib).cache.clone()),
             Place::KeyReg => Ok(Vm::frame(fib).cache_key.clone()),
             Place::Discard => Ok(Value::Null),
@@ -251,6 +259,9 @@ impl Vm {
             Place::Usr => Vm::frame(fib).usr = v,
             Place::Field(o, n) => {
                 let text = self.name_of(*n);
+                if self.regex_set(*o, &text, v.clone()) {
+                    return Ok(());
+                }
                 host.set_var(*o, Name { id: *n, text: &text }, v).map_err(Trap::Runtime)?;
             }
             Place::ListLen(l) => {
@@ -264,7 +275,7 @@ impl Vm {
                     }
                 }
             }
-            Place::Elem(l, k) => self.list_set_index(host, *l, k, v).map_err(Trap::Runtime)?,
+            Place::Elem(l, k) => self.list_put(host, *l, k, v)?,
             Place::CacheReg => Vm::frame(fib).cache = v,
             Place::KeyReg => Vm::frame(fib).cache_key = v,
             Place::Discard => {}
@@ -286,7 +297,7 @@ impl Vm {
 
     pub(crate) fn index_value<H: Host>(&mut self, host: &mut H, list: &Value, key: &Value) -> Result<Value, Trap> {
         match list {
-            Value::List(l) => self.list_index(host, *l, key).map_err(Trap::Runtime),
+            Value::List(l) => self.list_get(host, *l, key),
             Value::Obj(_) => match self.user_proc(host, list, b"operator[]", vec![key.clone()])? {
                 Some(v) => Ok(v),
                 None => Err(Trap::Runtime(format!("Cannot index {}", list.kind_name()))),
@@ -309,7 +320,7 @@ impl Vm {
 
     pub(crate) fn set_index_value<H: Host>(&mut self, host: &mut H, list: &Value, key: &Value, v: Value) -> Result<(), Trap> {
         match list {
-            Value::List(l) => self.list_set_index(host, *l, key, v).map_err(Trap::Runtime),
+            Value::List(l) => self.list_put(host, *l, key, v),
             Value::Null => Err(Trap::Runtime("Cannot modify null[...]".into())),
             Value::GlobalVars => match key {
                 Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
@@ -329,25 +340,83 @@ impl Vm {
         }
     }
 
-    /// `L[key]` read. The `vars` list of an object reads the object's variable.
-    pub(crate) fn list_index<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, String> {
-        if let (Some(o), Value::Str(name)) = (host.lists().get(l).and_then(|x| x.vars_of), key) {
-            return match self.find_str(name) {
-                Some(id) => host.get_var(o, Name { id, text: name }),
-                None => Ok(Value::Null),
-            };
+    /// Names `obj.vars` lists: the variables the type chain declares (sorted), then the datum builtins.
+    fn object_var_names<H: Host>(&mut self, host: &mut H, o: ObjId) -> Vec<Vec<u8>> {
+        let Some(ty) = host.type_of(o) else { return Vec::new() };
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        for t in self.type_chain(ty) {
+            for d in &self.image.types[t.index()].var_decls {
+                names.push(self.image.string(d.name).to_vec());
+            }
         }
-        host.lists().index(l, key)
+        names.sort();
+        names.dedup();
+        for b in [&b"tag"[..], b"type", b"parent_type", b"vars"] {
+            names.push(b.to_vec());
+        }
+        names
     }
 
-    /// `L[key] = v`. The `vars` list of an object writes the object's variable.
-    pub(crate) fn list_set_index<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value, v: Value) -> Result<(), String> {
-        if let (Some(o), Value::Str(name)) = (host.lists().get(l).and_then(|x| x.vars_of), key) {
-            return match self.find_str(name) {
-                Some(id) => host.set_var(o, Name { id, text: name }, v),
-                None => Err(format!("undefined var: {}", String::from_utf8_lossy(name))),
-            };
+    /// `obj.vars`: a list of the variable names whose text keys read and write the object.
+    fn object_vars<H: Host>(&mut self, host: &mut H, o: ObjId) -> Value {
+        let names = self.object_var_names(host, o);
+        let items: Vec<Value> = names.iter().map(|n| Value::bytes(n)).collect();
+        let mut list = crate::list::DmList::from_items(items);
+        list.vars_of = Some(o);
+        Value::List(host.lists().alloc(list))
+    }
+
+    fn type_path_of<H: Host>(&self, host: &mut H, o: ObjId) -> String {
+        match host.type_of(o) {
+            Some(t) => String::from_utf8_lossy(self.image.string(self.image.types[t.index()].path)).into_owned(),
+            None => "world".into(),
         }
-        host.lists().set_index(l, key, v)
+    }
+
+    /// `L[key]`, where a list bound to an object (`obj.vars`) reads the object's variable.
+    pub(crate) fn list_get<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, Trap> {
+        let bound = host.lists().get(l).and_then(|x| x.vars_of);
+        match (bound, key) {
+            (Some(o), Value::Str(name)) => {
+                let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
+                let id = self.find_str(name);
+                match (known || host.type_of(o).is_none(), id) {
+                    (true, Some(id)) => self.read_field(host, &Value::Obj(o), id),
+                    _ => Err(Trap::Runtime(format!("undefined variable {}/var/{}", self.type_path_of(host, o), String::from_utf8_lossy(name)))),
+                }
+            }
+            (Some(o), Value::Num(n)) => {
+                let items = host.lists().get(l).map(|x| x.items.clone()).unwrap_or_default();
+                let _ = o;
+                let i = *n as i64;
+                if i >= 1 && (i as usize) <= items.len() {
+                    Ok(items[i as usize - 1].clone())
+                } else {
+                    Err(Trap::Runtime("list index out of bounds".into()))
+                }
+            }
+            _ => host.lists().index(l, key).map_err(Trap::Runtime),
+        }
+    }
+
+    /// `L[key] = v`, where a list bound to an object writes the object's variable.
+    pub(crate) fn list_put<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value, v: Value) -> Result<(), Trap> {
+        let bound = host.lists().get(l).and_then(|x| x.vars_of);
+        match (bound, key) {
+            (Some(o), Value::Str(name)) => {
+                let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
+                match (known, self.find_str(name)) {
+                    (true, Some(id)) => {
+                        if self.regex_set(o, name, v.clone()) {
+                            return Ok(());
+                        }
+                        host.set_var(o, Name { id, text: name }, v).map_err(Trap::Runtime)
+                    }
+                    _ => Err(Trap::Runtime(format!("Undefined variable {}/var/{}", self.type_path_of(host, o), String::from_utf8_lossy(name)))),
+                }
+            }
+            (Some(_), _) => Err(Trap::Runtime("list index out of bounds".into())),
+            _ => host.lists().set_index(l, key, v).map_err(Trap::Runtime),
+        }
     }
 }

@@ -1718,6 +1718,383 @@ aXc 3
 === regex_text_var
  
 === end
+=== rx_alternation_empty
+1 1 
+=== end
+=== rx_alternation_order
+a
+=== end
+=== rx_atomic
+!! Regex fail: ? + * or { follows nothing
+=== end
+=== rx_backref
+2 0
+=== end
+=== rx_class_neg
+xyz
+=== end
+=== rx_class_ranges
+a1b2c
+=== end
+=== rx_classes
+
+=== end
+=== rx_classes_digit
+
+=== end
+=== rx_dot_utf8
+0 1 0
+=== end
+=== rx_empty_pattern
+1 1  0 0
+=== end
+=== rx_escape_tab_nl
+2 2 2 2
+=== end
+=== rx_escapes
+2 0 2 2
+=== end
+=== rx_find_empty_text
+1 1 
+=== end
+=== rx_find_end
+1 3 0 5
+=== end
+=== rx_find_end_zero
+3 0 0
+=== end
+=== rx_find_global_continues
+1 3 5 0 1
+=== end
+=== rx_find_global_explicit_start
+3 3
+=== end
+=== rx_find_global_new_text
+2 2
+=== end
+=== rx_find_nonglobal_repeat
+1 1 
+=== end
+=== rx_find_null_text
+0
+=== end
+=== rx_find_num_text
+0
+=== end
+=== rx_find_reset_next
+2 4
+=== end
+=== rx_find_start_beyond
+0 0 0 1
+=== end
+=== rx_find_zero_width_global
+1:1:2 2:2:3 3:3:4 4:4:5 0:4: 
+=== end
+=== rx_findtextEx_regex
+4 4
+=== end
+=== rx_findtext_regex_args
+2 4 0 2
+=== end
+=== rx_findtext_regex_global
+1 3 0
+=== end
+=== rx_findtext_regex_state
+2  aa 
+=== end
+=== rx_flag_A
+2 1
+=== end
+=== rx_flag_U
+aaa
+a
+=== end
+=== rx_flag_m_caret
+0 3
+=== end
+=== rx_flag_m_dollar
+0 1 0 2
+=== end
+=== rx_flag_s
+0 0
+=== end
+=== rx_flag_unknown
+ok q
+=== end
+=== rx_flag_x
+0 0 1 0
+=== end
+=== rx_flags_E
+ok E
+=== end
+=== rx_flags_global_i_case
+---
+=== end
+=== rx_flags_inline
+!! Regex fail: ? + * or { follows nothing
+=== end
+=== rx_flags_text
+gi|ig||1
+=== end
+=== rx_from_regex
+a+ i 2
+=== end
+=== rx_from_regex_flags
+g|
+=== end
+=== rx_game_dmi_suffix
+2 1
+=== end
+=== rx_game_dollar_alt
+3 4 4
+=== end
+=== rx_game_hex
+1 0
+=== end
+=== rx_game_last_char
+3 0
+=== end
+=== rx_game_pronoun
+%PRONOUN_they _they they
+=== end
+=== rx_game_strip_newlines
+ab
+cd
+=== end
+=== rx_game_tag_i
+xz
+=== end
+=== rx_game_url
+http://a.b/c?d=1 http://a.b/c?d=1
+=== end
+=== rx_game_word_i
+5 0
+=== end
+=== rx_greedy
+abcabc
+=== end
+=== rx_group_nested
+3 ab a b
+=== end
+=== rx_group_none
+!! Cannot read null.len
+=== end
+=== rx_group_unmatched
+2 1 b 1
+=== end
+=== rx_html_strip
+hi x
+=== end
+=== rx_i_utf8
+1 1
+=== end
+=== rx_invalid_backref
+err Regex fail: illegal backreference
+=== end
+=== rx_invalid_backslash
+err Regex fail: trailing \
+=== end
+=== rx_invalid_brace
+err Regex fail: expected comma or closing brace
+=== end
+=== rx_invalid_brace_range
+err Regex fail: invalid repeat {n,m}
+=== end
+=== rx_invalid_class
+err Regex fail: unmatched []
+=== end
+=== rx_invalid_close
+err Regex fail: unmatched ()
+=== end
+=== rx_invalid_double
+err Regex fail: nested *?+
+=== end
+=== rx_invalid_lazy_ok
+ok a+?b*?c??
+=== end
+=== rx_invalid_open
+err Regex fail: unterminated ()
+=== end
+=== rx_invalid_range
+err Regex fail: invalid [] range
+=== end
+=== rx_invalid_star
+err Regex fail: ? + * or { follows nothing
+=== end
+=== rx_lazy
+abc
+=== end
+=== rx_long_text
+1500
+=== end
+=== rx_match_utf8
+éé 4 2 
+=== end
+=== rx_name_var
+a+b|a+b|/regex
+=== end
+=== rx_named_group
+!! Regex fail: ? + * or { follows nothing
+=== end
+=== rx_nested_proc_state
+1 2
+=== end
+=== rx_new_regex
+2 Bb
+=== end
+=== rx_new_regex_path
+3
+=== end
+=== rx_next_global
+2 4
+5 7
+=== end
+=== rx_noncapture
+1 b
+=== end
+=== rx_not_digit_space
+3
+=== end
+=== rx_not_word
+, 
+=== end
+=== rx_null_pattern
+err Invalid regex
+=== end
+=== rx_num_pattern
+err Wrong number of arguments in regex operation
+=== end
+=== rx_possessive
+!! Regex fail: nested *?+
+=== end
+=== rx_quant_brace_literal
+!! Regex fail: expected comma or closing brace
+=== end
+=== rx_quantifiers
+1 1 1 0
+=== end
+=== rx_replace_backslash
+a\2\1
+=== end
+=== rx_replace_dollar0
+a<bb>c<b>
+=== end
+=== rx_replace_dollar_amp
+a<bb>c<b>
+=== end
+=== rx_replace_dollar_dollar
+a$c
+=== end
+=== rx_replace_dollar_missing
+a<>c
+=== end
+=== rx_replace_dollar_ten
+ab0c
+=== end
+=== rx_replace_dollar_text
+ax $c
+=== end
+=== rx_replace_empty_match_mid
+-a--c-
+=== end
+=== rx_replace_empty_match_nog
+-abc
+=== end
+=== rx_replace_global_after_find
+bbb
+=== end
+=== rx_replace_lookahead
+-bac
+=== end
+=== rx_replace_lookbehind
+a-cb
+=== end
+=== rx_replace_neg_lookahead
+ab-c
+=== end
+=== rx_replace_no_match
+abc
+=== end
+=== rx_replace_null_replacement
+X
+=== end
+=== rx_replace_num_replacement
+7X7
+=== end
+=== rx_replace_num_text
+
+=== end
+=== rx_replace_proc_group
+ba(ab)xba(ab)
+=== end
+=== rx_replace_proc_nog
+a1b2
+=== end
+=== rx_replace_proc_null_return
+X
+=== end
+=== rx_replace_proc_num_return
+5X5
+=== end
+=== rx_replace_proc_state
+<a>X<a>  
+=== end
+=== rx_replace_range
+abba aabb baaa
+=== end
+=== rx_replace_vars
+XX||||
+=== end
+=== rx_replace_vars_nog
+Xab|Xab|1|2|
+=== end
+=== rx_replacetext_group
+baanan
+=== end
+=== rx_replacetext_regex_g
+bonono
+=== end
+=== rx_replacetext_regex_nog
+bonana
+=== end
+=== rx_replacetext_regex_proc
+b<a>n<a>n<a>
+=== end
+=== rx_replacetext_regex_range
+banono bonana banona
+=== end
+=== rx_replacetextex_regex
+bonono
+=== end
+=== rx_set_next
+1 1
+=== end
+=== rx_set_text_var
+bab 1
+=== end
+=== rx_two_regexes
+1 2 2 3
+=== end
+=== rx_utf8_index
+3 3 
+=== end
+=== rx_vars_after_find
+|2||abc|1|b
+=== end
+=== rx_vars_after_find_global
+2|5|abc
+5|8|abc
+0|5||0|0
+=== end
+=== rx_vars_fresh
+a(b)c|gi|||||1
+=== end
+=== rx_word_boundary
+0 3 1
+=== end
+=== rx_word_utf8
+0 0
+=== end
 === text_ascii2text
 Aa1é
 === end

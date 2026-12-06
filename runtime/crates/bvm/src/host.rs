@@ -67,6 +67,13 @@ pub trait Host {
         Err(format!("host: built-in opcode {opcode:#x} is not supported"))
     }
 
+    /// `new /savefile(...)`, `new /file(...)` and the other native primitive types: the value to push,
+    /// or `None` when this host does not provide the type.
+    fn new_prim(&mut self, prim: u8, args: &[Value]) -> HostResult<Option<Value>> {
+        let _ = (prim, args);
+        Ok(None)
+    }
+
     /// A proc called on a receiver for which the image has no definition
     /// (`obj.Move()`, `usr.client.Topic()`, `list.Swap()` is handled by the core).
     /// `Ok(None)` means "no such proc".

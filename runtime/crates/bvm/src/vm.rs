@@ -14,7 +14,7 @@ use std::sync::Arc;
 use rustydream_image::{Const, Insn, Operand, ProcId, ProcOwner, ProgramImage, StrId, TypeId, Value as ImgValue};
 
 use crate::host::Host;
-use crate::ids::ListId;
+use crate::ids::{ListId, ObjId};
 use crate::ops::{self, Count};
 use crate::value::{Text, Value};
 
@@ -147,7 +147,9 @@ pub struct Vm {
     pub counters: Counters,
     texts: Vec<Option<Text>>,
     proc_cache: HashMap<(TypeId, StrId), Option<ProcId>>,
-    rng: u64,
+    rng: crate::rng::Mt,
+    pub(crate) regexes: HashMap<ObjId, crate::regexvm::RegexObj>,
+    pub(crate) regex_ty: Option<TypeId>,
     pub max_depth: usize,
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
@@ -193,7 +195,9 @@ impl Vm {
             counters: Counters::default(),
             texts: vec![None; n],
             proc_cache: HashMap::new(),
-            rng: 0x9e37_79b9_7f4a_7c15,
+            rng: crate::rng::Mt::new(5489),
+            regexes: HashMap::new(),
+            regex_ty: None,
             max_depth: 1000,
             new_name,
             str_index,
@@ -201,6 +205,7 @@ impl Vm {
             global_names: HashMap::new(),
             image,
         };
+        vm.regex_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/regex").map(|i| TypeId(i as u32));
         let mut world_procs = HashMap::new();
         for &p in &vm.image.world.global_procs {
             let def = &vm.image.procs[p.index()];
@@ -221,22 +226,17 @@ impl Vm {
         vm
     }
 
-    pub fn seed(&mut self, seed: u64) {
-        self.rng = seed | 1;
+    pub fn seed(&mut self, seed: u32) {
+        self.rng = crate::rng::Mt::new(seed);
     }
 
     pub(crate) fn rand_u32(&mut self) -> u32 {
-        // xorshift64*
-        let mut x = self.rng;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.rng = x;
-        (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+        self.rng.next_u32()
     }
 
+    /// A draw in `[0, 1)` in single precision, as BYOND computes it.
     pub(crate) fn rand_unit(&mut self) -> f32 {
-        (self.rand_u32() >> 8) as f32 / (1u32 << 24) as f32
+        self.rand_u32() as f32 / 4_294_967_296.0f32
     }
 
     pub fn str_value(&mut self, id: StrId) -> Text {
@@ -274,6 +274,9 @@ impl Vm {
             Value::Num(n) => crate::value::format_number(*n).into_bytes(),
             Value::Str(s) => s.to_vec(),
             Value::Obj(o) => {
+                if let Some(Value::Str(s)) = self.regex_get(*o, b"name") {
+                    return s.to_vec();
+                }
                 if let Ok(Some(Value::Str(s))) = self.user_proc(host, v, b"operator\"\"", vec![]) {
                     return s.to_vec();
                 }
@@ -706,9 +709,13 @@ impl Vm {
                     return Err(Trap::Runtime("bad PickProb operand".into()));
                 };
                 let weights = Self::popn(fib, targets.len())?;
-                let w: Vec<f32> = weights.iter().map(|v| v.as_num().unwrap_or(0.0).max(0.0)).collect();
+                let w: Vec<f32> = weights.iter().map(|v| v.as_num().unwrap_or(0.0)).collect();
                 let total: f32 = w.iter().sum();
-                let mut to = targets.last().copied().unwrap_or(0) as usize;
+                if total == 0.0 {
+                    return Err(Trap::Runtime("At least one element must have non-zero probability".into()));
+                }
+                // A negative total picks the first element (DreamDaemon 516.1687, `op_pickprob_neg`).
+                let mut to = if total < 0.0 { targets[0] as usize } else { targets.last().copied().unwrap_or(0) as usize };
                 if total > 0.0 {
                     let r = self.rand_unit() * total;
                     let mut acc = 0.0;
@@ -1142,6 +1149,7 @@ impl Vm {
                 let v = pop!();
                 match v {
                     Value::Obj(o) => {
+                        self.regexes.remove(&o);
                         // `del(x)` runs the type's own Del() first (its `..()` ends here).
                         self.user_proc(host, &v, b"Del", vec![])?;
                         host.delete_object(o).map_err(Trap::Runtime)?
