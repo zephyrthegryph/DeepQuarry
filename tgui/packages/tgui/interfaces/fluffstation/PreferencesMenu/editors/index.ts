@@ -18,11 +18,9 @@ import { MindBodyEditor } from './MindBodyEditor';
 import { NifStatusPanel } from './NifStatusPanel';
 import { OccupationEditor } from './OccupationEditor';
 import { OrgansEditor } from './OrgansEditor';
-import { PersistenceEditor } from './PersistenceEditor';
 import { RobotChassisPicker } from './RobotChassisPicker';
 import { SpeciesPicker } from './SpeciesPicker';
 import { TraitPicker } from './TraitPicker';
-import { VoreMessagesEditor } from './VoreMessagesEditor';
 import { VorePrefsEditor } from './VorePrefsEditor';
 
 type EditorDataMap = PreferencesMenuData['editor_data'];
@@ -64,11 +62,9 @@ export const PREF_EDITORS: {
   nif_status: NifStatusPanel,
   occupation: OccupationEditor,
   organs: OrgansEditor,
-  persistence: PersistenceEditor,
   robot_chassis: RobotChassisPicker,
   species_picker: SpeciesPicker,
   trait_picker: TraitPicker,
-  vore_messages: VoreMessagesEditor,
   vore_prefs: VorePrefsEditor,
 };
 

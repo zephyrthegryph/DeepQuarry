@@ -33,7 +33,7 @@ use std::{
 };
 
 /// Bump with any change to the stored layout or to a stored type: an old file is then ignored (and ages out).
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
 const MAGIC: &[u8; 8] = b"DMBSPIL1";
 const EXTENSION: &str = "spill";
 const DEFAULT_BUDGET_GB: u64 = 4;
@@ -335,7 +335,10 @@ pub(crate) fn read(dir: &Path, key: u128) -> Result<Restored, String> {
     let mut file = std::io::BufReader::with_capacity(1 << 20, open_checked(&path_of(dir, key))?);
     let header: Header = read_frame(&mut file, 0)?;
     if header.version != VERSION || header.key != key {
-        return Err("stored for another variant or format".into());
+        return Err(format!(
+            "stored for another variant or format (file layout {}, this build reads {VERSION})",
+            header.version
+        ));
     }
     let base_parts: BaseParts = read_frame(&mut file, 1)?;
     let link_parts: LinkParts = read_frame(&mut file, 2)?;
