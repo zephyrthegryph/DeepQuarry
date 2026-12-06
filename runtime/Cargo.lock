@@ -1471,6 +1471,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-image"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "serde",
+]
+
+[[package]]
 name = "rustydream-ir"
 version = "0.1.0"
 dependencies = [
