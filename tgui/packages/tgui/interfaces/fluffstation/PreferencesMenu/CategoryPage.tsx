@@ -18,6 +18,7 @@ import type { EditorDataCache, EditorStaticCache } from './editors';
 import { PrefEditor } from './editors/PrefEditor';
 import { LooksPage, looksHasBody } from './LooksPage';
 import { labelForGroup, labelForKey } from './labels';
+import { PageExtrasContext } from './PageExtras';
 import { isInlineWidget, PrefWidget, resolveWidget } from './PrefWidget';
 import { type SwitcherEntry, TextSwitcher } from './TextSwitcher';
 import type {
@@ -37,6 +38,15 @@ type Props = {
   fillHeight?: boolean;
 };
 
+/// Editors that fill their page and manage their own internal scrolling: the page gets the full height of the window
+/// instead of its content's height, and its other groups, if any, are handed to the editor as extras (PageExtrasContext).
+export const FULL_HEIGHT_EDITORS = new Set<string>([
+  'loadout',
+  'mind_body',
+  'faction_affiliations',
+  'trait_picker',
+]);
+
 /// Editors whose own UI is wide enough that a half-column grid cell can't
 /// host them comfortably. Groups containing one of these get
 /// `gridColumn: '1 / -1'` so they fill the full content width.
@@ -46,8 +56,8 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'organs',
   'body_markings',
   'flavor',
-  'vore_messages',
   'language',
+  'vore_prefs',
 ]);
 
 export const CategoryPage = ({
@@ -69,18 +79,40 @@ export const CategoryPage = ({
   }
 
   if (fillHeight) {
+    // The one big editor fills the page; the page's other groups (the Loadout tab's suit sensors and NIF) go to it as extras.
+    const fillGroup =
+      page.groups.find((g) =>
+        g.items.some(
+          (i) => i.type === 'editor' && FULL_HEIGHT_EDITORS.has(i.key),
+        ),
+      ) ?? page.groups[0];
+    const extras = page.groups.filter((g) => g !== fillGroup);
     return (
       <Box style={{ height: '100%' }}>
-        {page.groups.map((group, gi) => (
+        <PageExtrasContext.Provider
+          value={
+            extras.length > 0
+              ? extras.map((group, gi) => (
+                  <Box key={`${gi}-${group.group}`} mt={0.5}>
+                    <GroupBlock
+                      group={group}
+                      staticData={staticData}
+                      values={values}
+                      editorData={editorData}
+                    />
+                  </Box>
+                ))
+              : null
+          }
+        >
           <GroupBlock
-            key={`${gi}-${group.group}`}
-            group={group}
+            group={fillGroup}
             staticData={staticData}
             values={values}
             editorData={editorData}
             fillHeight
           />
-        ))}
+        </PageExtrasContext.Provider>
       </Box>
     );
   }

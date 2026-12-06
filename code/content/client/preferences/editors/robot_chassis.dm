@@ -1,6 +1,6 @@
-// Cyborg chassis + module picker editor (Looks tab, robot mode).
+// Cyborg chassis + module picker editor (Identity tab, robot mode, under the species).
 //
-// Lives in appearance/chassis. The category/group filter in
+// Lives in identity/chassis. The category/group filter in
 // /datum/preference_middleware/character_setup hides this in human mode.
 //
 // Sends per-chassis thumbnail refs (icon REF + icon_state) for the React
@@ -9,7 +9,7 @@
 
 /datum/preference_editor/robot_chassis
 	key = "robot_chassis"
-	category = "appearance"
+	category = "identity"
 	group = "chassis"
 	sort_order = 5
 	display_name = "Cyborg Chassis"

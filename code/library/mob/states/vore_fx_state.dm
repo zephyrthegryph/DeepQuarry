@@ -14,7 +14,6 @@
 	var/stuffing_feeder = FALSE
 	/// / Set while a vomit is on its way (between the first wave of nausea and puke_recovered()).
 	var/vomiting
-	var/vore_egg_type = "egg"
 
 /mob/living
 	var/datum/vore_fx_state/vore_fx

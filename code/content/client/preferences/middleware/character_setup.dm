@@ -3,7 +3,7 @@
 //
 // Replaced the old bay_adapter middleware and /datum/category_item/player_setup_item
 // framework entirely. All slot/persistence actions (load, save, reload, resetslot,
-// copy, game_prefs, refresh_character_preview, cycle_background) are now handled
+// copy, refresh_character_preview, cycle_background) are now handled
 // directly in tgui_act on /datum/preferences.
 
 /datum/preference_middleware/character_setup
@@ -21,7 +21,7 @@ GLOBAL_LIST_INIT(category_order, list(
 	"traits",
 	"mind_body",
 	"factions",
-	"vore",
+	"preferences",
 	"game",
 ))
 
@@ -41,6 +41,7 @@ GLOBAL_LIST_INIT(robot_mode_hidden_categories, list(
 	"mind_body",
 	"loadout",
 	"traits",
+	"appearance",  // A chassis look has no body to customise; the chassis itself is picked on Identity, under the species.
 	"occupation",  // Cyborg job is auto-set when picking Robot species; no need to surface the job priority editor.
 ))
 
@@ -64,7 +65,7 @@ GLOBAL_LIST_INIT(robot_mode_hidden_groups, list(
 	"background",    // Birthplace, citizenship, religion etc. don't apply to a cyborg in chargen.
 	"records",       // Medical/security records are for organic chars.
 	"directory",     // Vore directory ad / sexuality tags — out-of-character for a chassis pick.
-	"roleplay",      // Egg type / hot-cold messages / borg petting — RP flavor that doesn't apply to a fresh cyborg.
+	"roleplay",      // Ignore-shoes RP flavor that doesn't apply to a fresh cyborg.
 	// flavor group stays visible — FlavorTextEditor switches to robot flavor inputs in robot mode.
 ))
 
@@ -100,7 +101,10 @@ GLOBAL_LIST_INIT(pai_mode_hidden_groups, list(
 	"speech_verbs",
 	"spawn",
 	"records",       // Medical/security records — pAIs aren't on the station roster.
-	"persistence",   // Body resleeve / mind scan — pAIs don't have bodies.
+	"backup",        // Body resleeve / mind scan — pAIs don't have bodies.
+	"capture",       // Capture crystals are for bodies.
+	"borg",          // Borg petting — pAIs aren't cyborgs.
+	"taste_smell",   // What a body tastes and smells like.
 	"nif",           // pAIs don't have neural interfaces.
 	"directory",     // Vore directory — pAIs aren't on it.
 	"shadekin",      // Flicker settings seed the Shadekin panel of a body.
@@ -115,6 +119,7 @@ GLOBAL_LIST_INIT(pai_mode_hidden_pref_keys, list(
 
 GLOBAL_LIST_INIT(human_mode_hidden_groups, list(
 	"chassis",  // Cyborg chassis editor — humans don't have one.
+	"borg",     // Borg petting — only a cyborg character has it.
 	"pai",      // pAI card config — humans aren't pAIs.
 ))
 
@@ -210,9 +215,11 @@ GLOBAL_LIST_INIT(group_display_merge, list("gender" = "name", "demographics" = "
 // which is type-registration order (not file order), so "Name" wasn't reliably
 // first in Identity even though the metadata file lists it first.
 GLOBAL_LIST_INIT(group_order, list(
-	"identity"    = list("name", "species", "spawn", "blood", "language", "background", "speech_verbs", "voice", "size", "flavor", "directory", "records", "ooc_notes"),
-	"appearance"  = list("palette", "chassis", "body", "hair", "ears", "tail", "wings", "markings", "organs", "preview"),
-	"game"        = list("input", "view", "sound", "ui", "chat", "persistence", "roleplay", "nif", "pai", "shadekin"),
+	"identity"    = list("name", "species", "chassis", "spawn", "blood", "language", "background", "speech_verbs", "voice", "size", "flavor", "taste_smell", "directory", "records", "ooc_notes"),
+	"appearance"  = list("palette", "body", "hair", "ears", "tail", "wings", "markings", "organs", "preview"),
+	"loadout"     = list("gear", "sensors", "nif"), // the slots (the loadout editor), then the suit sensors, then the NIF
+	"preferences" = list("", "backup", "capture", "borg"),
+	"game"        = list("view", "sound", "ui", "chat", "roleplay", "pai", "shadekin"),
 ))
 
 /datum/preference_middleware/character_setup/proc/build_category_structure(category_filter, include_details = TRUE)

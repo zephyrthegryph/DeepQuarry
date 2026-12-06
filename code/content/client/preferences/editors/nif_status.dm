@@ -4,7 +4,7 @@
 
 /datum/preference_editor/nif_status
 	key = "nif_status"
-	category = "game"
+	category = "loadout"
 	group = "nif"
 	sort_order = 10
 	display_name = "NIF Status"

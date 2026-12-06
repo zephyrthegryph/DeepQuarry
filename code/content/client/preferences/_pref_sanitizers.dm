@@ -3,22 +3,6 @@
 // registry and invokes sanitize() on each entry; cross-pref invariants stay in
 // /datum/preference_constraint subtypes.
 
-// ----- Thermal messages: cap to 10 entries -----
-
-/datum/preference/custom_heat/sanitize(list/value, datum/preferences/preferences)
-	if(!islist(value))
-		return list()
-	if(value.len > 10)
-		value.Cut(11)
-	return value
-
-/datum/preference/custom_cold/sanitize(list/value, datum/preferences/preferences)
-	if(!islist(value))
-		return list()
-	if(value.len > 10)
-		value.Cut(11)
-	return value
-
 // ----- Language lists: type guards + species-relative truncation -----
 
 /datum/preference/alternate_languages/sanitize(list/value, datum/preferences/preferences)
