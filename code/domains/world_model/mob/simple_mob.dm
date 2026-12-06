@@ -535,7 +535,8 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(LAZYFIND(prey_excludes, M)) // They're excluded
 		// ai_log("vr/wont eat [M] because they are excluded", 3) // AI TEMPORARY REMOVAL
 		return 0
-	if(M.size_multiplier < vore_min_size || M.size_multiplier > vore_max_size)
+	var/prey_size = M.get_effective_size(TRUE)
+	if(prey_size < vore_min_size || prey_size > vore_max_size)
 		// ai_log("vr/wont eat [M] because they too small or too big", 3) // AI TEMPORARY REMOVAL
 		return 0
 	if(living_rules_of(src).vore_capacity != 0 && (vore_fullness >= living_rules_of(src).vore_capacity)) // We're too full to fit them
@@ -761,7 +762,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return FALSE
 	if(M in src?.buckled_mob_list())
 		return FALSE
-	if(M.size_multiplier > size_multiplier * 1.2)
+	if(M.get_effective_size(FALSE) > get_effective_size(FALSE) * 1.2)
 		to_chat(src,span_warning("This isn't a pony show! You need to be bigger for them to ride."))
 		return FALSE
 

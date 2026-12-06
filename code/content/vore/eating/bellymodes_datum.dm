@@ -82,7 +82,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	if(B.slow_digestion)
 		damage_gain = damage_gain * 0.5
 	var/offset = (1 + ((STATE_GET(L, bodyweight, weight) - 137) / 137)) // 130 pounds = .95 140 pounds = 1.02
-	var/difference = B.owner.size_multiplier / L.size_multiplier
+	var/difference = B.owner.get_effective_size(FALSE) / L.get_effective_size(TRUE)
 
 	if(B.health_impacts_size)
 		PUBLISH(B.owner, belly_change)
@@ -282,7 +282,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 			if(isliving(C))
 				var/mob/living/M = C
 				var/mob_holder_type = M.holder_type || /obj/item/holder
-				B.ownegg().set_w_class(B.ownegg().w_class + M.size_multiplier * 4) //Egg size and weight scaled to match occupant.
+				B.ownegg().set_w_class(B.ownegg().w_class + M.get_effective_size(FALSE) * 4) //Egg size and weight scaled to match occupant.
 				if(M.size_multiplier > scale_clamp)
 					scale_clamp = M.size_multiplier
 				var/obj/item/holder/H = new mob_holder_type(B.ownegg(), M)

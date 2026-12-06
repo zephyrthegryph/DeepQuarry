@@ -129,13 +129,13 @@
 
 /obj/item/holder/throw_at(atom/target, range, speed, thrower)
 	if(held_mob)
-		var/mob/localref = held_mob
+		var/mob/living/localref = held_mob
 		dump_mob()
-		var/thrower_mob_size = 1
-		if(ismob(thrower))
-			var/mob/M = thrower
-			thrower_mob_size = M.mob_size
-		var/mob_range = round(range * min(thrower_mob_size / localref.mob_size, 1))
+		var/thrower_size = 1
+		if(isliving(thrower))
+			var/mob/living/M = thrower
+			thrower_size = M.get_effective_size(FALSE)
+		var/mob_range = round(range * min(thrower_size / localref.get_effective_size(TRUE), 1))
 		localref.throw_at(target, mob_range, speed, thrower)
 
 /obj/item/holder/GetID()
@@ -315,13 +315,14 @@ CAPABILITIES(/obj/item/holder/fish)
 
 /// A holder struck with itself in harm intent squeezes what it holds (a stance-declared op ahead of holder_use, which passes the input on).
 /obj/item/holder/proc/holder_squeezed(datum/act/op/A)
-	var/mob/user = A.actor
-	if(A.held != src)
+	var/mob/living/user = A.actor
+	if(!istype(user) || A.held != src)
 		return OP_DECLINE
 	// ITION: MicroHandCrush
 	for(var/mob/living/M in contents_of(src))
-		if(user.size_multiplier > M.size_multiplier)
-			var/dam = (user.size_multiplier - M.size_multiplier)*(rand(2,5))
+		var/size_gap = user.size_over(M)
+		if(size_gap > 0)
+			var/dam = size_gap * rand(2,5)
 			to_chat(user, span_danger("You roughly squeeze [M]!"))
 			to_chat(M, span_danger("You are roughly squeezed by [user]!"))
 			log_and_message_admins("[key_name(M)] has been harmsqueezed by [key_name(user)]", A.actor)
@@ -365,7 +366,7 @@ CAPABILITIES(/obj/item/holder/fish)
 		if(grabber.incapacitated()) return
 
 	//size diff check
-	var/sizediff = grabber.size_multiplier - size_multiplier
+	var/sizediff = grabber.size_over(src)
 	if(sizediff < -0.5)
 		if(self_grab)
 			to_chat(src, span_warning("You are too big to fit in \the [grabber]\'s hands!"))

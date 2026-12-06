@@ -652,11 +652,11 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 			to_chat(src, span_warning("They won't budge!"))
 			return
 
-		if((mob_size < M.mob_size) && (movement_of(src).pull_mobs != MOB_PULL_LARGER))
+		if((get_effective_size(FALSE) < M.get_effective_size(TRUE)) && (movement_of(src).pull_mobs != MOB_PULL_LARGER))
 			to_chat(src, span_warning("[M] is too large for you to move!"))
 			return
 
-		if((mob_size == M.mob_size) && (movement_of(src).pull_mobs == MOB_PULL_SMALLER))
+		if((get_effective_size(FALSE) == M.get_effective_size(TRUE)) && (movement_of(src).pull_mobs == MOB_PULL_SMALLER))
 			to_chat(src, span_warning("[M] is too heavy for you to move!"))
 			return
 

@@ -36,7 +36,7 @@
 		return "[self ? "Your" : "\The [src]'s"] cargo compartment is full."
 	if(ismob(storing))
 		var/mob/M = storing
-		if(M.mob_size >= mob_size)
+		if(M.get_effective_size(FALSE) >= get_effective_size(FALSE))
 			return "\The [storing] is too big for [self ? "your storage compartment" : "\the [src]"]."
 	var/allowed = FALSE
 	for(var/store_type in can_store_types)

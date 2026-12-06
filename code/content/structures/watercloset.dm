@@ -252,7 +252,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 			MSG_BLIND("You hear a toilet flushing."))
 		if(!GM.internal)
 			GM.body?.add_restriction(src, STAT_AIRWAY, 0, 5 SECONDS) // a faceful of water
-		if(GM.size_multiplier <= 0.75)
+		if(GM.get_effective_size(TRUE) <= 0.75)
 			act_message(GM, src, MSG_SELF(span_userdanger("You get sucked into %T%!")), \
 				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")), chat_type = MESSAGE_TYPE_WARNING)
 			GM.forceMove(get_turf(src))
@@ -341,7 +341,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 		var/bin_bonus = 0.15
 		if(bin)
 			bin_bonus *= bin.rating
-		if(L.size_multiplier <= 0.6 + bin_bonus)
+		if(L.get_effective_size(TRUE) <= 0.6 + bin_bonus)
 			bowl_contents += L
 
 	if(!length(bowl_contents)) //Reduced recharge if nothing is being flushed
@@ -400,7 +400,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 			weight_value = I.w_class
 		if(isliving(flushed))
 			var/mob/living/L = flushed
-			weight_value = L.size_multiplier * 10
+			weight_value = L.get_effective_size(FALSE) * 10
 
 		if(flush_weight + weight_value <= max_flush_weight)
 			taken_contents += flushed

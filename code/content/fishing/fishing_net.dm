@@ -151,7 +151,7 @@ TYPE_TABLE(/obj/item/material/fishing_net/butterfly_net, fishing_net_accepted_mo
 		for(var/D in TYPE_TABLE_GET(src, fishing_net_accepted_mobs))
 			if(istype(A, D))
 				var/mob/M = A
-				if(ishuman(M) && M.size_multiplier > 0.5)
+				if(ishuman(M) && M.get_effective_size(TRUE) > 0.5)
 					accept = FALSE
 				else if(A == user)
 					accept = FALSE

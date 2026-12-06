@@ -1327,7 +1327,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 					continue
 				H.drop_from_inventory(W)
 			if(linked_mob)
-				var/how_much = H.mob_size + nutrition_of(H)
+				var/how_much = MOB_EFFECTIVE_CLASS(H) + nutrition_of(H)
 				if(!H.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1337,7 +1337,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		H.burn_skin(damage)
 		if(linked_mob)
-			var/how_much = (damage * H.size_multiplier) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * H.get_effective_size(FALSE)) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!H.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)
@@ -1350,7 +1350,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			L.set_unacidable(TRUE)//Don't touch this one again, we're gonna delete it in a second
 			L.release_vore_contents()
 			if(linked_mob)
-				var/how_much = L.mob_size + nutrition_of(L)
+				var/how_much = MOB_EFFECTIVE_CLASS(L) + nutrition_of(L)
 				if(!L.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1358,7 +1358,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		L.injure(INJURY_DIGESTION, damage, source = src)
 		if(linked_mob)
-			var/how_much = (damage * L.size_multiplier) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * L.get_effective_size(FALSE)) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!L.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)

@@ -42,7 +42,7 @@
 		for(var/mob/living/M in L?.buckled_mob_list())
 			if(ishuman(M))
 				var/mob/living/carbon/human/H = M
-				if(H.size_multiplier > L.size_multiplier)
+				if(H.get_effective_weight() > L.get_effective_weight())
 					. += 1
 
 	if(istype(src?.buckled_to(), /obj/structure/bed/chair/wheelchair))

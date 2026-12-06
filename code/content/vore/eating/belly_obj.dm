@@ -1130,8 +1130,7 @@ CAPABILITIES(/obj/belly)
 	var/belly_fullness = 0
 	for(var/mob/living/M in contents_of(src))
 		if(count_absorbed_prey_for_sprite || !M.absorbed)
-			var/fullness_to_add = M.size_multiplier
-			fullness_to_add *= M.mob_size / 20
+			var/fullness_to_add = M.get_effective_size(FALSE)
 			if(M.absorbed)
 				fullness_to_add *= absorbed_multiplier
 			if(health_impacts_size)

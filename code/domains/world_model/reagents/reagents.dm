@@ -52,6 +52,9 @@
 	/// A list of traits to apply while the reagent is being metabolized.
 	var/list/metabolized_traits
 
+	/// This cycle's body-size dose factor (body_dose_factor()), set by on_mob_life() for the length of the cycle: what scales the effect of the dose.
+	var/tmp/dose_factor = 1
+
 	/// This cycle's base overdose injury, set by on_mob_life() around its overdose() call (Rust worked it out with the cycle).
 	var/tmp/overdose_injury
 
@@ -210,17 +213,21 @@
 	// P2-S13: the species gate is data (`species_immunity`), applied once here
 	// instead of re-decided inside every affect_* proc.
 	var/route_class = active_metab.metabolism_class
+	// The one body-size dose: a small body feels more of the same units, a large one less. It scales the effect (`felt` is what the
+	// affect_* procs receive and `felt_dose()` their thresholds); the units leaving the holder, the overdose and the injuries by species stay true.
+	dose_factor = body_dose_factor(M)
+	var/felt = removed * dose_factor
 	if(effective_dose(M, removed, route_class) > 0)
 		switch(route_class)
 			if(CHEM_BLOOD)
-				affect_blood(M, alien, removed)
+				affect_blood(M, alien, felt)
 			if(CHEM_INGEST)
 				if(istype(src, /datum/reagent/toxin) && has_trait(M, INGESTED_TOXIN_IMMUNE))
 					remove_self(removed)
 					return
-				affect_ingest(M, alien, removed * ingest_abs_mult)
+				affect_ingest(M, alien, felt * ingest_abs_mult)
 			if(CHEM_TOUCH)
-				affect_touch(M, alien, removed)
+				affect_touch(M, alien, felt)
 	switch(route_class)
 		if(CHEM_BLOOD)
 			apply_species_injuries(M, species_injuries_blood, removed)
@@ -235,8 +242,25 @@
 		overdose_injury = taken[CHEM_TAKEN_OVERDOSE_INJURY]
 		overdose(M, alien, removed)
 		overdose_injury = null
+	dose_factor = 1
 	remove_self(removed)
 	return
+
+/// The multiplier a body of `owner`'s effective size puts on the effect of every reagent dose: CHEM_DOSE_FACTOR_SMALLEST at the smallest
+/// size a character can reach, 1 at effective size 1, CHEM_DOSE_FACTOR_LARGEST at the largest, linear between, clamped beyond.
+/datum/reagent/proc/body_dose_factor(mob/living/owner)
+	var/size = owner.get_effective_size(FALSE)
+	if(size >= 1)
+		if(size >= CHEM_DOSE_SIZE_LARGEST)
+			return CHEM_DOSE_FACTOR_LARGEST
+		return CHEM_DOSE_FACTOR_NORMAL + (CHEM_DOSE_FACTOR_LARGEST - CHEM_DOSE_FACTOR_NORMAL) * (size - 1) / (CHEM_DOSE_SIZE_LARGEST - 1)
+	if(size <= CHEM_DOSE_SIZE_SMALLEST)
+		return CHEM_DOSE_FACTOR_SMALLEST
+	return CHEM_DOSE_FACTOR_NORMAL + (CHEM_DOSE_FACTOR_SMALLEST - CHEM_DOSE_FACTOR_NORMAL) * (1 - size) / (1 - CHEM_DOSE_SIZE_SMALLEST)
+
+/// The cumulative dose as this body feels it, for a reagent's dose thresholds (the dose itself stays the true amount taken).
+/datum/reagent/proc/felt_dose()
+	return dose * dose_factor
 
 /// Whether this reagent does anything in `M` this cycle: a corpse only for what affects the dead (or a body kept pumping), a synthetic
 /// only for what affects robots and when its chemistry runs.
@@ -281,11 +305,11 @@
 	return description
 
 /datum/reagent/proc/affect_ingest(mob/living/carbon/M, alien, removed)
-	M.bloodstr.add_reagent(id, removed)
+	M.bloodstr.add_reagent(id, removed / dose_factor) // the units, not the felt amount
 	return
 
 /datum/reagent/proc/affect_touch(mob/living/carbon/M, alien, removed)
-	M.bloodstr.add_reagent(id, removed * dermal_absorption)
+	M.bloodstr.add_reagent(id, removed / dose_factor * dermal_absorption)
 	return
 
 /datum/reagent/proc/overdose(mob/living/carbon/M, alien, removed) // Overdose effect.

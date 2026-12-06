@@ -170,8 +170,8 @@
 /obj/item/impact_mass()
 	return thrown_of(src).force
 
-/mob/impact_mass()
-	return mob_size
+/mob/living/impact_mass()
+	return MOB_EFFECTIVE_CLASS(src)
 
 /// Thrown-atom impact.
 /atom/proc/receive_thrown(atom/movable/AM, datum/thrownthing/throwingdatum, multiplier = 1, zone = null)
