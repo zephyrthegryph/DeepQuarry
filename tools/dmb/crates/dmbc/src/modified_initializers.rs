@@ -559,6 +559,9 @@ impl crate::composition::NonTextOutputStage for Stage<'_> {
     fn resource_contents(&self) -> Option<u128> {
         self.next.and_then(|stage| stage.resource_contents())
     }
+    fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
+        self.next.map_or_else(Vec::new, |stage| stage.resource_names())
+    }
     fn apply(
         &self,
         dmb: &mut byond_dmb::dmb::Dmb,
