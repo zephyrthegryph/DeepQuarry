@@ -1,0 +1,2 @@
+// Controlled headless fixture for optional appearance-effect sections.
+#include "appearance_effects_probe.dm"

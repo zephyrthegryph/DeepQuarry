@@ -1,0 +1,12 @@
+[package]
+name = "rustydream-native-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+fancy-regex = "0.19.0"
+regex = "1.11"
+thiserror.workspace = true

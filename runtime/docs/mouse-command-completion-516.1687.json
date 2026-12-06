@@ -1,0 +1,43 @@
+{
+  "target": "516.1687",
+  "direction": "client_to_server",
+  "outer_selector": 2,
+  "completion_result": "wire_envelope_complete; stock_producer_slots_complete; official_one_target_receiver_dispatch_partially_complete",
+  "wire_layout": [
+    { "name": "operation", "offset": 0, "width": 2, "encoding": "u16le", "status": "proven" },
+    { "name": "command_reference", "offset": 2, "width": 2, "encoding": "compressed_u32_sentinel", "status": "stock_producer_constant_ffff" },
+    { "name": "target_reference_kind", "offset": 4, "width": 1, "encoding": "u8", "status": "CidToRef_kind_0_through_10" },
+    { "name": "target_reference_payload", "offset": 5, "width": 4, "encoding": "u32le", "status": "ValueToCid_payload" },
+    { "name": "value_count", "offset": 9, "width": 1, "encoding": "u8", "status": "proven" },
+    { "name": "values", "offset": 10, "width": null, "encoding": "shared_five_tag_values", "status": "structurally_complete" }
+  ],
+  "operations": {
+    "one_target": [3, 4, 5, 6, 9, 28],
+    "source_and_target": [7, 8, 29],
+    "wheel_operation": 30,
+    "official_receiver_procs": { "3": "Click", "4": "DblClick", "5": "MouseUp", "6": "MouseDown" }
+  },
+  "producer_slots": {
+    "one_target": ["target", "icon_x", "icon_y", "button_modifiers", "control", "params"],
+    "source_and_target": ["source", "source_x", "source_y", "target", "target_params", "source_params"],
+    "wheel": ["control", "params", "delta_x", "delta_y"]
+  },
+  "receiver_boundary": {
+    "target": "observed kind1/payload0 screen CID selects DM proc src; kind0 is ignored; kind2 raw lifecycle slots and generation-packed candidates do not resolve",
+    "one_target_arguments": "first three decoded generic values become the three DM proc arguments; missing values are null and later values are ignored",
+    "command_reference": "stock producers retain ffff; synthetic 0000 and beef do not block or retarget Click, so no target registry role is evidenced"
+  },
+  "retained_evidence": [
+    "captures/official-516.1687-mouse-matrix.json",
+    "captures/headless-mouse-receiver-516.1687/receiver.evidence.json.txt",
+    "captures/headless-mouse-two-target-final-516.1687/evidence.json",
+    "docs/static-client-recon-516.1687.md",
+    "docs/mouse-op9-28-30-static-boundary-516.1687.json"
+  ],
+  "unresolved": [
+    "official_receiver_argument_projection_for_operations_7_8_28_29_30_and_operation_9_proc_policy",
+    "target_reference_presentation_kind_namespace_and_lifetime; numeric kind2 is not lifecycle TableB",
+    "malformed_value_decode_connection_failure_disposition",
+    "whether_non_stock_command_reference_values_affect_completion_or_bookkeeping_after_proc_return"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "target":"BYOND 516.1687",
+  "fixture":"fixtures/byond-516/map_detached_container_matrix.dm",
+  "safety":{"dreamdaemon_pid":19656,"stopped":true,"hidden":true,"dreamseeker":false,"input_automation":false},
+  "forms":[
+    {"source":"detached","length":57,"container_slot":0,"xy_minus_one":[1,1],"payload_hex":"670100020001000200000200000000304600000000000000000000000000004201000100000400000000010000000000000000000000000000"},
+    {"source":"detached","length":57,"container_slot":1,"xy_minus_one":[1,1],"payload_hex":"670100020001000200000201000000304600000000000000000000000000004201000100000400000000010000000000000000000000000000"},
+    {"source":"detached","length":57,"container_slot":2,"xy_minus_one":[3,2],"payload_hex":"670300020002000200000202000000304600000000000000000000000000004203000200000400000000010000000000000000000000000000"},
+    {"source":"container","length":47,"container_slot":1,"xy_minus_one":[1,1],"payload_hex":"0701000200010002000002010000003046020000000000000000000000000042010001000000000000000000000000"},
+    {"source":"turf","length":53,"container_slot":0,"xy_minus_one":[1,1],"payload_hex":"0701000200010002000002000000003046020000000000000000000000000042010001000100000000010000000000000000000000"}
+  ],
+  "mapping":"All forms carry destination container slot u32le offset11 and destination container x/y u16le replicas at 1/5 and 32/34. Header/length identifies source class: 67+57 detached, 07+53 turf, 07+47 container.",
+  "negative_evidence":"Changing child direction or color while detached did not change the 57-byte destination-container fields; direction-specific appearance traffic remained separate."
+}

@@ -1,0 +1,29 @@
+{
+  "target": "BYOND 516.1687",
+  "method": "hidden PID-tracked stock DreamDaemon plus GUI-free synthetic client",
+  "safety": "DreamDaemon PID 26184 was launched hidden and stopped; pre-existing PIDs 21804 and 31216 were not touched",
+  "fixture": "fixtures/byond-516/filter_type_matrix_probe.dm",
+  "capture": "capture.headless.txt",
+  "capture_sha256": "D419C40832046CA0566CF3AC39A8390F86605537B4362859102F7D1059B52B78",
+  "interpretation": "Each candidate was assigned alone at five-tick intervals. The full decrypted 0x0026 payloads are retained in capture order. motion_blur produced no new appearance; the other names produced the listed type byte.",
+  "type_ids": {
+    "blur": 1,
+    "outline": 2,
+    "drop_shadow": 3,
+    "layer": 4,
+    "wave": 5,
+    "ripple": 6,
+    "alpha": 7,
+    "displace": 8,
+    "color": 9,
+    "radial_blur": 10,
+    "angular_blur": 11,
+    "rays": 12,
+    "gaussian_blur": 13,
+    "bloom": 14
+  },
+  "negative_result": {
+    "name": "motion_blur",
+    "result": "no new appearance or 0x0026 frame"
+  }
+}

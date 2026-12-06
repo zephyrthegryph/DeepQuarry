@@ -1,0 +1,25 @@
+[package]
+name = "rustydream-ecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy_ecs = "0.19.1"
+chrono.workspace = true
+md5.workspace = true
+parking_lot = "0.12"
+rustydream-ir = { path = "../ir" }
+rustydream-jit = { path = "../jit" }
+rustydream-native-core = { path = "../native-core" }
+rustydream-external-natives = { path = "../external-natives" }
+rustydream-savefile = { path = "../savefile" }
+rustydream-resources = { path = "../resources" }
+serde_json.workspace = true
+thiserror.workspace = true
+xxhash-rust = { version = "0.8", features = ["xxh64"] }
+
+[dev-dependencies]
+rustydream-compiler-opendream = { path = "../compiler-opendream" }
+serde_json.workspace = true
+tempfile = "3.27"

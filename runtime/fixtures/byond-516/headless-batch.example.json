@@ -1,0 +1,15 @@
+{
+  "address": "127.0.0.1:17779",
+  "output_dir": "captures/headless-batch",
+  "timeout_ms": 30000,
+  "cases": [
+    {
+      "name": "baseline",
+      "args": ["--linger-ms", "250"]
+    },
+    {
+      "name": "raw-client-frame",
+      "args": ["--send-type", "0x000d", "--send-payload-hex", "7f00", "--linger-ms", "250"]
+    }
+  ]
+}

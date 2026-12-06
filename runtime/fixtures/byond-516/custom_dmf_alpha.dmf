@@ -1,0 +1,9 @@
+window "alpha_window"
+    elem "alpha_window"
+        type = MAIN
+        size = 320x240
+    elem "alpha_map"
+        type = MAP
+        pos = 0,0
+        size = 320x240
+        is-default = true

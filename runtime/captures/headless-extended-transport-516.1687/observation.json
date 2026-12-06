@@ -1,0 +1,28 @@
+{
+  "format_version": 1,
+  "target": "BYOND 516.1687",
+  "source": "stock DreamDaemon with rd-headless-bootstrap synthetic client",
+  "fixture": "fixtures/byond-516/extended_transport_probe.dme",
+  "trigger": "indexed transfer of a large browse_rsc resource",
+  "sanitization": "encrypted resource bodies omitted; exact outer headers and decoded lengths retained",
+  "outer_frames": [
+    {
+      "header_hex": "00a00006009f0007fe15",
+      "inner_selector": 159,
+      "encoded_length": 523797,
+      "plaintext_length": 523796,
+      "transfer_id": 2342362740,
+      "part_index": 1,
+      "part_count": 3
+    },
+    {
+      "header_hex": "00a00006009f0002fd7f",
+      "inner_selector": 159,
+      "encoded_length": 195967,
+      "plaintext_length": 195966,
+      "transfer_id": 2342362740,
+      "part_index": 2,
+      "part_count": 3
+    }
+  ]
+}

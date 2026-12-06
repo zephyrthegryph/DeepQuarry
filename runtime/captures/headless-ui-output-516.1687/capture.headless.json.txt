@@ -1,0 +1,19 @@
+{
+  "target": "BYOND 516.1687",
+  "fixture": "fixtures/byond-516/ui_output_probe.dmb",
+  "client": "rd-headless-bootstrap",
+  "transport": "loopback synthetic client; decrypted application payloads",
+  "safety": "DreamDaemon was launched hidden as isolated PID 10776 on port 17983 and only that PID was stopped",
+  "frames": [
+    {
+      "direction": "server_to_client",
+      "selector": "0x00a7",
+      "payload_hex": "54415247455420616c7068610a0070726f62652e6f757470757400"
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x00a8",
+      "payload_hex": "70726f62652d636f6e74726f6c00746578743d57494e53455420616c7068613b69732d76697369626c653d7472756500"
+    }
+  ]
+}

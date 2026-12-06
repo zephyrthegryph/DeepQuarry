@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "evidence": "language_contract_or_existing_516_1687_oracle",
+  "observations": [
+    ["list.numeric.one", "alpha"],
+    ["list.numeric.two", "beta"],
+    ["list.assoc.lookup", "value"],
+    ["list.alias.numeric_mutation", "changed"],
+    ["list.alias.assoc_mutation", "changed-assoc"],
+    ["list.identity_preserved", "1"],
+    ["text2num.empty_is_null", "1"],
+    ["text2num.decimal", "12.5"],
+    ["text2num.trailing_junk_prefix", "12"],
+    ["copytext.ascii.middle", "bcd"],
+    ["round.positive.integer", "4"],
+    ["scheduler.start", "0"],
+    ["scheduler.spawn0", "0"],
+    ["scheduler.after_sleep0", "0"]
+  ]
+}

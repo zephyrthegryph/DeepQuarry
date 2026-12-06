@@ -1,0 +1,29 @@
+{
+  "target": "BYOND 516.1687",
+  "method": "one hidden PID-tracked stock DreamDaemon and two sequential GUI-free synthetic client connections",
+  "safety": "final DreamDaemon PID 8304 was launched hidden and stopped; pre-existing PIDs 21804 and 31216 were not touched",
+  "fixture": "fixtures/byond-516/extended_transport_probe.dme",
+  "advertised_resource_id": "0x2c2a077f",
+  "first_connection": {
+    "metadata_hex": "d8d39af4ffffffff0000000003000000013d561f000a7265736f7572636573002323616374696f6e3d6c6f61645f72736300012bfe0a00",
+    "transfer_id": "0xf49ad3d8",
+    "part_count": 3,
+    "requested_content_parts": 1,
+    "first_outer_header_hex": "00a00006009f0007fe15",
+    "first_plaintext_length": 523796,
+    "retained_content_length": 523776,
+    "retained_content_sha256": "EAE6F4D4BE38F0B2E322BC498C9156741C005CD0AD5F4C3F137BEFE4A3675894",
+    "termination": "client closed the TCP connection without requesting part 2 or sending a cancel"
+  },
+  "second_connection": {
+    "metadata_hex": "d8d39af4ffffffff0000000003000000013d561f000a7265736f7572636573002323616374696f6e3d6c6f61645f72736300012bfe0a00",
+    "transfer_id": "0xf49ad3d8",
+    "part_count": 3,
+    "content_part_indexes": [1, 2],
+    "outer_headers_hex": ["00a00006009f0007fe15", "00a00006009f00030040"],
+    "plaintext_lengths": [523796, 196671],
+    "complete_content_length": 720427,
+    "complete_content_sha256": "867FBA84EE8170A7A6766A3F3C78496E7D22D34BB716227F4E2527A64EC4FF5C"
+  },
+  "conclusion": "DreamDaemon cleaned up the disconnected client without invalidating the instance-scoped transfer. A fresh connection received byte-identical metadata with the same transfer id and restarted from content part 1; no range resume or cancel packet occurred."
+}

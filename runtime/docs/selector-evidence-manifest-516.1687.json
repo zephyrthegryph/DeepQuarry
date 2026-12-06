@@ -1,0 +1,66 @@
+{
+  "target": "BYOND 516.1687 desktop",
+  "scope": "raw artifacts retained in this workspace",
+  "selectors": [
+    {
+      "direction": "client_to_server",
+      "selector": "0x006b",
+      "raw_capture": null,
+      "evidence": "static_client_generator",
+      "official_producer": "byondcore.dll DSStat::SetCurStatPanel (VA 0x100875d0) -> packet builder VA 0x10041fe0",
+      "official_non_gui_producer": false,
+      "note": "The payload in protocol/tests/world_ui.rs is generated from the pinned desktop client's stat-panel builder trace, not copied from a capture. The producer is exported by byondcore.dll but depends on initialized DSStat/DungClient desktop-client state; no standalone official headless client component was found."
+    },
+    {
+      "direction": "client_to_server",
+      "selector": "0x0081",
+      "raw_capture": null,
+      "evidence": "documented_headless_differential",
+      "official_producer": "byondcore.dll DungClient::HandleLink (VA 0x100894c0) -> link classifier VA 0x10019480 -> Topic sender VA 0x100420a0",
+      "official_non_gui_producer": false,
+      "note": "The ?foo=bar payload and server outcome are documented, but the raw encrypted session/transcript is not retained. Static tracing now also recovers the official desktop producer path: its Topic branch strips one leading # or ? before calling the dedicated sender. That code requires initialized DungClient session state; no standalone official headless client component was found."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x0033",
+      "raw_capture": "captures/headless-client-images-516.1687/capture.headless.json.txt",
+      "evidence": "retained_headless_capture",
+      "note": "Hidden official DreamDaemon plus synthetic client retained two exact image-add frames."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x0034",
+      "raw_capture": "captures/headless-client-images-516.1687/capture.headless.json.txt",
+      "evidence": "retained_headless_capture",
+      "note": "Hidden official DreamDaemon plus synthetic client retained the matching two image-removal frames."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x006d",
+      "raw_capture": null,
+      "evidence": "documented_headless_differential",
+      "note": "Sound field differentials are documented, but current tests construct commands and no source raw stream is retained."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x00a7",
+      "raw_capture": "captures/headless-ui-output-516.1687/capture.headless.json.txt",
+      "evidence": "retained_headless_capture",
+      "note": "Hidden official DreamDaemon plus synthetic protocol client retained TARGET alpha plaintext and replay/encode tests."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x00a8",
+      "raw_capture": "captures/headless-ui-output-516.1687/capture.headless.json.txt",
+      "evidence": "retained_headless_capture",
+      "note": "Hidden official DreamDaemon plus synthetic protocol client retained WINSET alpha plaintext and replay/encode tests."
+    },
+    {
+      "direction": "server_to_client",
+      "selector": "0x00f0",
+      "raw_capture": null,
+      "evidence": "documented_controlled_capture",
+      "note": "Exact start/parallel payloads are hardcoded as golden vectors, but their originating encrypted capture or headless transcript is not retained."
+    }
+  ]
+}

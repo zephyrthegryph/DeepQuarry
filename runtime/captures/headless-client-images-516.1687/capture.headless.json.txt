@@ -1,0 +1,13 @@
+{
+  "target": "BYOND 516.1687",
+  "fixture": "fixtures/byond-516/animation_image_owner_probe.dmb",
+  "client": "rd-headless-bootstrap",
+  "transport": "loopback synthetic client; decrypted application payloads",
+  "safety": "DreamDaemon was launched hidden as isolated PID 28152 on port 17984 and only that PID was stopped",
+  "frames": [
+    { "selector": "0x0033", "payload_hex": "000000000700000001000000000000" },
+    { "selector": "0x0034", "payload_hex": "00000000" },
+    { "selector": "0x0033", "payload_hex": "010000000800000002000000000000" },
+    { "selector": "0x0034", "payload_hex": "01000000" }
+  ]
+}

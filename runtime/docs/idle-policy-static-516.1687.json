@@ -1,0 +1,38 @@
+{
+  "target": "516.1687",
+  "method": "offline pinned-binary import/string/disassembly audit; no process launched",
+  "binaries": [
+    "target/byond-516.1687-static/byond/bin/byondcore.dll",
+    "target/byond-516.1687-static/byond/bin/dreamdaemon.exe",
+    "target/byond-516.1687-static/byond/bin/dreamseeker.exe"
+  ],
+  "socket_wait": {
+    "symbol": "?WaitForSocketIO@SocketLib@@QAEXJE@Z",
+    "rva": "0x2bab20",
+    "caller_timeout_argument_store_va": "0x102bab55",
+    "select_call_va": "0x102bacbb",
+    "select_zero_result_exit_test_va": "0x102bacc0",
+    "winsock_import": "WSOCK32 ordinal 18 (select)",
+    "interpretation": "caller-supplied event-loop wait; expiration returns without choosing a connection or emitting a disconnect packet"
+  },
+  "negative_boundaries": {
+    "wire_keepalive_selector_in_inventory": false,
+    "application_keepalive_in_300_second_capture": false,
+    "timeout_specific_disconnect_code_recovered": false,
+    "per_client_idle_configuration_recovered": false,
+    "timer_or_select_path_linked_to_game_session_disconnect": false
+  },
+  "non_evidence": [
+    "generic GetTickCount, SetTimer, KillTimer, QueryPerformanceCounter, Sleep, and wait imports",
+    "Dream Seeker pager://ready?timeout=1 string",
+    "LocalDB idle callback symbols",
+    "DungPager connect-timeout symbol"
+  ],
+  "capture_lower_bound": {
+    "path": "captures/official-516.1687-idle-300s.evidence.json.txt",
+    "open_ms": 300000,
+    "application_frames": 0
+  },
+  "classification": "host_operational_policy_not_wire_protocol",
+  "claim_boundary": "does not claim the official host never closes idle sockets; establishes that no protocol deadline or keepalive must be implemented"
+}

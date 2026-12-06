@@ -1,0 +1,6 @@
+#define PROBE_NAME "Init FPS"
+#define PROBE_MAXX 3
+#define PROBE_MAXY 3
+#define PROBE_VIEW 2
+#define PROBE_FPS 20
+#include "initialization_settings_probe.dm"

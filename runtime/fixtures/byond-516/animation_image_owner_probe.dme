@@ -1,0 +1,2 @@
+// Controlled headless fixture for animation flags/easing and image ownership.
+#include "animation_image_owner_probe.dm"

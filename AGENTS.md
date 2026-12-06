@@ -34,6 +34,7 @@ look, stats, actions, systems, I/O, loot, atmos, construction, tests, helpers), 
 | `sound/`, `interface/`, `html/`, `strings/` | Assets, skin, browser assets, lookup text. |
 | `tgui/` | React/TypeScript front end (TypeScript only, Biome + Bun). |
 | `verdigris/` | In-tree Rust extension (cave-gen, atmos, native kernel work) loaded over FFI. |
+| `runtime/` | Our own DreamDaemon-compatible server (imported RustyDream): boots a compiled game on MIR, a Cranelift JIT and a Bevy ECS world. Its OpenDream input is temporary until dmbc feeds it. Own Cargo workspace; build with `cargo build --release` in `runtime/` (see `runtime/README.md`). |
 | `config/`, `SQL/` | Server config template, DB schema. |
 | `doc/rewrite/` | The design. Start at `README.md`; the primary design is `final_api.html`. |
 | `html/changelogs/` | One YAML stub per PR (§6). |

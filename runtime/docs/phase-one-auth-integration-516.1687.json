@@ -1,0 +1,36 @@
+{
+  "target": "516.1687",
+  "selector": "0x001a",
+  "classification": "external_authentication_policy_not_protocol_implementation_gap",
+  "producer": {
+    "source": "decoded account/session service response buffer",
+    "packet_transform": "identity_copy",
+    "accessor_va": "0x102bc3f0",
+    "packet_copy_va_range": "0x1003c6c9..0x1003c6d5",
+    "response_parser_va": "0x102bc590"
+  },
+  "official_receiver": {
+    "validated_region": "leading NUL, marker byte, and 20-byte opaque service blob",
+    "rejection": "server selector 0x0000 reason 6 then close",
+    "accepted_adjacent_byte": "common prefix offset 22",
+    "positive_algorithm_recovered": false
+  },
+  "protocol_obligations": [
+    "validate framing checksum and sequence before phase-one policy",
+    "strictly decode ordinary and guest 516.1687 forms",
+    "preserve every phase-one byte losslessly",
+    "consume a validated sequence on policy rejection",
+    "map policy rejection to reason 6 without inventing another wire code"
+  ],
+  "external_verifier_owns": [
+    "account service configuration and availability",
+    "challenge or session context not present in the packet grammar",
+    "proof validation algorithm and keys",
+    "account namespace and runtime principal mapping",
+    "expiry replay and revocation policy"
+  ],
+  "ordinary_ss13_policy": "a server may accept a structurally valid non-guest form as opaque; this is the default ConnectionState::accept_packet path",
+  "authenticated_policy": "use ConnectionState::accept_packet_with_phase_one_verifier and retain principal state outside the protocol codec",
+  "security_boundary": "Accept is only the caller's authorization decision and does not cause protocol code to infer an account identity",
+  "remaining_extension": "interoperation with BYOND's private account service and proof algorithm"
+}
