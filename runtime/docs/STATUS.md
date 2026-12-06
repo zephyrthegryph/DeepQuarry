@@ -63,6 +63,47 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
 
+## 2026-12-06 World from the image (feat/runtime-world-from-image)
+
+New crate `runtime/crates/bworld`: a world over `ProgramImage` that implements the bvm `Host` trait, plus the
+`boot-image` command. Decision: it is its own small object store rather than input-neutral `ecs`, because `ecs`
+(18.8k lines) is welded to OpenDream types; nothing in it names an OpenDream opcode.
+
+Reproduce (real game .dmb, from `runtime/`):
+
+    cargo build --release -p rustydream-bworld --examples
+    ./target/release/examples/explore.exe <game.dmb>
+    rustydream boot-image <file.dmb|file.img> [--bind ..] [--exit-after-ready] [--stage-timeout-seconds N] [--world-params "a=b&c=d"]
+
+Stages on the real game (`fluffstation.test.dmb`: 53223 types, 132291 procs, 8.0M instructions):
+
+| stage | result | time |
+|---|---|---|
+| load image | ok | 9.6 s |
+| 1 types (parents, var tables, proc tables) | 5.5M var entries; 20000 sampled (type,var) pairs vs chain walk: 0 failures | 0.13 s |
+| 2 globals | 4767 globals, 3385 constant, init order listed | <0.01 s |
+| 3 map | 35,081 objects, 3 z-levels, counts match the image; `Instance.init` run through bvm | ~1 s |
+| 4 Host | vars incl. builtins and live `vars`/`global.vars`, new/del, world vars and params, proc lookup with `..()`, Time2Text(TZ), GetConfig(env), image, locate/get_step/range/block, file ops | |
+| 5 boot | global initializers run until the first failure below; `world/New` not reached | 0.5 s |
+
+First failure now: `<generated proc 120689>` (global init) calls `RegexNew` (0x13a), not implemented.
+
+Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259, NewArgList 209 (interpreter),
+Viewers 121, RegexNew 120, MatrixNew 111, View 89, Step 78, WinOutput 64, WinSet 57, Index 55, RefCount 49, StepTowards 39.
+Undefined methods (no proc defines them): list Cut 603, Join 119, Swap 45, then OpenPort, SetConfig, RemoveAll, Flush.
+
+### For the bvm lane (interpreter core gaps found)
+Added by this lane in bvm: `DmList.vars_of` (live `vars` view), `GlobalVars` indexing, world procs get `src = world`,
+`..()` walks same-type duplicate proc entries before the parent, `NewImageArgList` pops 1, `null + list`, list `|`/`&`,
+`DmList.alist` (NewAList keys are never positional). Still open: `NewArgList` (0xcf) needs interpreter expansion,
+list `Cut`/`Join`/`Swap` methods, alist lookup is a linear scan (the game builds ~213k-row alists: needs a hash index).
+
+### Next steps
+1. RegexNew + regex methods (Find/Replace) in `bworld` host; MatrixNew; View/Viewers/Step.
+2. Keep running `explore` and fixing the top failure until `/world/New` runs; then `SetupLogging`, `RunUnitTests`
+   (world params `test-focus`, `unit-tests-file`; needs the Verdigris natives from the natives lane).
+3. Hash-index alists; scheduler already drives sleep/spawn from ticks (`run.rs`).
+
 
 ## 2026-12-06 Differential conformance harness (feat/runtime-conformance)
 
@@ -137,6 +178,26 @@ Not done / next:
 Reproduce: `cd runtime && cargo test -p rustydream-natives-rustg -p rustydream-natives-verdigris`, `cargo test -p rustydream-ecs --lib`,
 `cargo run -p rustydream-natives-verdigris --example full_boot -- tests/fixtures/boot_empty_world.json`.
 
+## 2026-12-06 Regex, RNG and conformance round 2 (feat/runtime-conformance-2)
+
+Reproduce: `cd runtime && cargo test -p rustydream-bvm` (26 unit tests, the corpus test: 796 snippets, 3 known differences), golden: `bash runtime/tools/conformance_golden.sh`.
+
+Regex (the boot blocker of the game's global initializers) is host-independent and lives in the `bvm` crate:
+`runtime/crates/bvm/src/regex.rs` (BYOND's pattern dialect over `fancy-regex`: translation, flags `g`/`i`/`m`, `Find` windows, replacement templates) and
+`runtime/crates/bvm/src/regexvm.rs` (the `/regex` object state, keyed by the object id the host allocates with `Host::new_object` of the image's `/regex` type;
+`RegexNew` 0x13a is now a core opcode; `Find`, `Replace` (text or proc callback through `Vm::call_sync`), the vars `name flags text index next match group`,
+`findtext`/`findtextEx`/`replacetext`/`replacetextEx` with a regex needle, `new /regex(...)`). A host needs nothing beyond `new_object` for `/regex`.
+The dialect was measured on DreamDaemon 516.1687 with 130 `rx_*` snippets (`conformance/snippets/regex2.dm`): flags other than g/i/m are ignored, `(?i)`, `(?>`, named groups,
+possessive quantifiers and POSIX classes are errors or literal as BYOND has them, positions are 1-based bytes, `.` and case folding are UTF-8 aware, `\d\w\s` ASCII.
+Error texts match for the malformed patterns probed (`unmatched ()`, `unterminated ()`, `unmatched []`, `invalid [] range`, `invalid repeat {n,m}`, `illegal backreference`, `trailing \`).
+Not matched: engine-internal messages for patterns not probed, `findlasttext` with a regex.
+
+Also in this round (all shared code in bvm, hosts only add thin hooks): BYOND's RNG (MT19937, `rand_seed` = `init_genrand`, single-precision `rand()`, `pick()` thresholds, `PickProb` errors;
+`runtime/crates/bvm/src/rng.rs`); `\th` (number plus suffix), `\icon`, `\ref` list tag; `obj.vars` (a list bound to the object: read, write, `in`, iteration; unknown names raise
+`undefined variable /type/var/x`); a named argument that is no parameter raises `bad arg name 'x'`; `call("lib", "fn")(...)` raises BYOND's library message. `Host::new_prim` lets a host
+provide `new /savefile` and `new /file`. Conformance went from 38 differences to 3 (`text_macro_ref`, `types_new_args_order`, `types_new_named_args`: see `conformance/known_differences.md`).
+Parked in `runtime/conformance/parked/` (not in the corpus; they ran once on DreamDaemon and their results informed the code above, they need a golden run and bvm hooks for savefile/image): snippets for savefile Index/Read, PickProb, image(), RNG variants, `vars`, `\ref`/`\icon`.
+`byond_ops.md` rows were not flipped to `verified` in this round.
 ## from_units (second producer of ProgramImage), 2026-12-06
 
 Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
@@ -172,3 +233,8 @@ Next steps, in order of count:
    resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
 4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
 5. Print time-per-step in `to_image`; make the template conversion cached.
+
+### 2026-12-06 bvm boot items (feat/runtime-conformance-2)
+- `NewArgList` (0xcf) expansion and list `Cut`/`Join`/`Swap` already exist in bvm on master (`calls.rs`, `simple.rs`); `RemoveAll` is not a BYOND list proc and is not implemented.
+- `DmList::position` (`crates/bvm/src/list.rs`) now answers from a lazy hash index for lists of 24 or more items (first occurrence of number, text, object and list keys); any edit drops the index. Alist/assoc lookups use it. `Cut` drains in one pass.
+- Regex (RegexNew 0x13a) is in `crates/bvm/src/regex.rs` and `regexvm.rs`; the `bworld` first-failure line above predates it.
