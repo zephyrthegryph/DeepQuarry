@@ -1,0 +1,67 @@
+// The wiki's source editor (components/WikiMarkup/WikiEditor.tsx): RawEditor plus a syntax help and the page picker.
+.WikiEditor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.WikiEditor > .RawEditor {
+  flex: 1;
+}
+
+.WikiEditor__help {
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.WikiEditor__help code {
+  display: inline-block;
+  min-width: 190px;
+  opacity: 0.75;
+}
+
+.WikiEditor__picker {
+  position: absolute;
+  z-index: 30;
+  top: 34px;
+  left: 8px;
+  width: min(420px, calc(100% - 16px));
+  background: #1b1b1b;
+  border: 1px solid #555;
+  padding: 6px;
+}
+
+.WikiEditor__picker input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #111;
+  color: inherit;
+  border: 1px solid #444;
+  padding: 3px 6px;
+}
+
+.WikiEditor__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.WikiEditor__list button {
+  text-align: left;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid #2c2c2c;
+  padding: 3px 4px;
+  cursor: pointer;
+}
+
+.WikiEditor__list button:hover {
+  background: #2a2a2a;
+}

@@ -369,7 +369,7 @@
 	TEST_ASSERT_EQUAL(length(wiki_article(generated)["blocks"]), before_generated, "nor into a generated one")
 
 /// The markup forms beyond paragraphs, headings, lists and notes parse to the blocks the editor's TypeScript twin
-/// (tgui/packages/tgui/components/RichEditor/blocks.ts, wikiBlocks) produces: callout tones, fact rows, tables and the rule.
+/// (tgui/packages/tgui/components/WikiMarkup/blocks.ts, wikiBlocks) produces: callout tones, fact rows, tables and the rule.
 /datum/unit_test/wiki_markup_forms
 
 /datum/unit_test/wiki_markup_forms/Run()

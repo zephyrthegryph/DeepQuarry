@@ -4,8 +4,8 @@
 // text in it, live) and a Split of the two. A save writes the page's string in the game source (api.ts) and the page shows it at once.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { wikiBlocks } from '../../tgui/packages/tgui/components/RichEditor';
-import { Tabs } from '../../tgui/packages/tgui/components/RichEditor/ui';
+import { wikiBlocks } from '../../tgui/packages/tgui/components/WikiMarkup';
+import { Tabs } from '../../tgui/packages/tgui/components/WikiMarkup/ui';
 import { StationWikiContent } from '../../tgui/packages/tgui/interfaces/StationWiki';
 import { EditPane, type Entry, isDirty, type Source } from './editor';
 import { NavBar } from './nav';

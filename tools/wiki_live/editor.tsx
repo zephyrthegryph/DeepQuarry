@@ -1,13 +1,13 @@
 // The wiki text editor of the live viewer: the page's markup in the game's rich editor (advanced tier), with the save flow
 // (a diff to confirm, then a write into the game source through /api/save).
 import { useState } from 'react';
+import { WikiEditor } from '../../tgui/packages/tgui/components/WikiMarkup';
 import {
   Button,
   Section,
   Stack,
-} from '../../tgui/packages/tgui/components/RichEditor/ui';
+} from '../../tgui/packages/tgui/components/WikiMarkup/ui';
 import { changed, diffLines, trimContext } from './diff';
-import { RawEditor } from './raweditor';
 
 export type Source = {
   kind: 'page' | 'readme' | 'generated';
@@ -204,9 +204,12 @@ export function EditPane(props: {
           basis={props.compact ? undefined : 0}
           className={`wikiEdit__editor${props.compact ? ' wikiEdit__editor--compact' : ''}`}
         >
-          <RawEditor
+          <WikiEditor
             value={entry.draft}
             links={props.links}
+            preview={null}
+            view="edit"
+            tabs={false}
             disabled={!editable}
             onChange={props.onDraft}
             placeholder="Write the page here"

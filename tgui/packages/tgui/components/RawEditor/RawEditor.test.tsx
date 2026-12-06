@@ -13,7 +13,11 @@ describe('raw editor operations', () => {
     const r = ops.wrap(at('a word b', 2, 6), '[b]', '[/b]');
     expect(r.text).toBe('a [b]word[/b] b');
     expect(ops.wrap(r, '[b]', '[/b]').text).toBe('a word b');
-    expect(ops.wrap(at('x', 1), '+')).toEqual({ text: 'x++', start: 2, end: 2 });
+    expect(ops.wrap(at('x', 1), '+')).toEqual({
+      text: 'x++',
+      start: 2,
+      end: 2,
+    });
   });
   it('inserts blocks on their own lines and text at the caret', () => {
     expect(ops.block(at('one', 1), '[hr]').text).toBe('one\n\n[hr]');
@@ -59,7 +63,12 @@ describe('RawEditor', () => {
   });
   it('switches between the edit, rendered and split views', () => {
     const { container, getByText } = render(
-      <RawEditor value="x" onChange={() => {}} tools={[]} preview={<i>pv</i>} />,
+      <RawEditor
+        value="x"
+        onChange={() => {}}
+        tools={[]}
+        preview={<i>pv</i>}
+      />,
     );
     expect(container.querySelector('textarea')).not.toBeNull();
     expect(container.querySelector('.RawEditor__preview')).not.toBeNull();

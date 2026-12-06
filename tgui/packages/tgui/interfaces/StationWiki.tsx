@@ -33,7 +33,7 @@ import {
   inlinePlain,
   parseInline as parseMarkup,
   WIKI_DIALECT,
-} from 'tgui/components/RichEditor/inline';
+} from 'tgui/components/WikiMarkup/inline';
 import { Tabs } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import {

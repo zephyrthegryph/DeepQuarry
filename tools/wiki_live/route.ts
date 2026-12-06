@@ -3,7 +3,10 @@
 //   #/folder/<path>  a folder ("#/folder/Medical/Conditions")
 //   #/<id>           an article ("#/med/cond/concussion")
 
-export type Route = { kind: 'home' } | { kind: 'folder'; path: string } | { kind: 'article'; id: string };
+export type Route =
+  | { kind: 'home' }
+  | { kind: 'folder'; path: string }
+  | { kind: 'article'; id: string };
 
 export function parseRoute(hash: string): Route {
   let h = hash.startsWith('#') ? hash.slice(1) : hash;

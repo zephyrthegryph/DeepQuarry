@@ -6,7 +6,10 @@ describe('wiki hash routes', () => {
     expect(parseRoute('')).toEqual({ kind: 'home' });
     expect(parseRoute('#/')).toEqual({ kind: 'home' });
     expect(parseRoute('#/welcome')).toEqual({ kind: 'article', id: 'welcome' });
-    expect(parseRoute('#/med/cond/concussion')).toEqual({ kind: 'article', id: 'med/cond/concussion' });
+    expect(parseRoute('#/med/cond/concussion')).toEqual({
+      kind: 'article',
+      id: 'med/cond/concussion',
+    });
     expect(parseRoute('#/folder/Medical/Treatment%20mechanisms')).toEqual({
       kind: 'folder',
       path: 'Medical/Treatment mechanisms',
@@ -14,7 +17,12 @@ describe('wiki hash routes', () => {
   });
 
   it('writes what it reads', () => {
-    for (const hash of ['#/', '#/welcome', '#/med/cond/concussion', '#/folder/Medical/Treatment%20mechanisms']) {
+    for (const hash of [
+      '#/',
+      '#/welcome',
+      '#/med/cond/concussion',
+      '#/folder/Medical/Treatment%20mechanisms',
+    ]) {
       expect(routeHash(parseRoute(hash))).toBe(hash);
     }
   });

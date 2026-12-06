@@ -28,7 +28,7 @@
 // "> " a note, "> [!tip] " (good), "> [!warning] " (average), "> [!danger] " (bad) or "> [!info] " (label, as a plain "> ")
 // callout; ": Label | text" a labelled fact (neighbouring lines are one kv block); "| a | b |" then "|---|---|" then "| c | d |" rows a table (the
 // separator makes the row above it the header; cells split on "|" outside [[...]]; a "|" run without a separator is text); "---" a rule.
-// The TypeScript twin is tgui/packages/tgui/components/RichEditor/blocks.ts (wikiBlocks()).
+// The TypeScript twin is tgui/packages/tgui/components/WikiMarkup/blocks.ts (wikiBlocks()).
 //
 // Everything is built once per world: the index (wiki_index()) on first open, each body on first read (wiki_article()). The window sends
 // the index once per open and the one article a reader is on, never the whole wiki. GLOB.wiki_trace logs every build and every read.
@@ -273,7 +273,7 @@ GLOBAL_TABLE(wiki_index_rows_table, GLOBAL_PROC_REF(build_wiki_index_rows))
 /// A callout's tag -> the note tone (a plain "> " note is "label").
 GLOBAL_LIST_INIT(wiki_callout_tones, list("info" = "label", "tip" = "good", "warning" = "average", "danger" = "bad"))
 
-/// Wiki markup to blocks (see the header). tgui/packages/tgui/components/RichEditor/blocks.ts is its TypeScript twin: change both together.
+/// Wiki markup to blocks (see the header). tgui/packages/tgui/components/WikiMarkup/blocks.ts is its TypeScript twin: change both together.
 /proc/wiki_markup_blocks(text)
 	var/static/regex/numbered = regex(@"^\d+[.)]\s+")
 	var/static/regex/callout = regex(@"^\[!(tip|warning|danger|info)\]\s*")

@@ -23,4 +23,5 @@ export {
   WIKI_DIALECT,
 } from './inline';
 export { type LinkRow, searchLinks } from './links';
-export { RichEditor, type RichEditorProps } from './RichEditor';
+export { WikiEditor } from './WikiEditor';
+export * as wikiops from './wikiops';
