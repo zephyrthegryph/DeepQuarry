@@ -30,6 +30,22 @@ enum Command {
         #[arg(default_value = "status")]
         topic: String,
     },
+    /// Load a BYOND `.dmb` into a ProgramImage; print counts, optionally save it.
+    ImageFromDmb {
+        input: PathBuf,
+        /// Write the binary image here.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Print table counts and load time.
+        #[arg(long)]
+        stats: bool,
+        /// Print the opcode histogram (count per opcode name, most used first).
+        #[arg(long)]
+        opcodes: bool,
+        /// Re-link every proc to `.dmb` words and compare with the original code.
+        #[arg(long)]
+        verify: bool,
+    },
     /// Translate an existing OpenDream compiler JSON document to RustyDream IR.
     ImportOpenDreamJson { input: PathBuf, output: PathBuf },
     /// Decode and print verified MIR from an OpenDream compiler JSON document.
@@ -108,6 +124,62 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::ImageFromDmb { input, out, stats, opcodes, verify } => {
+            use rustydream_image::from_dmb as fd;
+            let started = std::time::Instant::now();
+            let loaded = fd::from_dmb_full(&input).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let load_time = started.elapsed();
+            if stats {
+                let s = fd::stats(&loaded.image);
+                println!("load_seconds {:.2}", load_time.as_secs_f64());
+                println!("types {}", s.types);
+                println!("procs {}", s.procs);
+                println!("instructions {}", s.instructions);
+                println!("strings {}", s.strings);
+                println!("globals {}", s.globals);
+                println!("instances {}", s.instances);
+                println!("map_cells {} (runs {})", s.map_cells, s.map_runs);
+                println!("map_objects {}", s.map_objects);
+                println!("resources {}", s.resources);
+                println!(
+                    "dmb_counts classes {} procs {} strings {} instances {} resources {} map_objects {}",
+                    loaded.dmb.classes.len(),
+                    loaded.dmb.procs.len(),
+                    loaded.dmb.strings.len(),
+                    loaded.dmb.instances.len(),
+                    loaded.dmb.resources.len(),
+                    loaded.dmb.map_objects.len()
+                );
+            }
+            if opcodes {
+                let rows = fd::opcode_histogram(&loaded.image, &loaded.layout);
+                println!("distinct_opcodes {}", rows.len());
+                for (op, name, count) in rows {
+                    println!("{count:>10} {op:#06x} {name}");
+                }
+            }
+            if verify {
+                let started = std::time::Instant::now();
+                let report = fd::verify_round_trip(&loaded).map_err(|e| anyhow::anyhow!("{e}"))?;
+                println!(
+                    "round_trip procs {} mismatches {} ({:.2}s)",
+                    report.procs,
+                    report.mismatches.len(),
+                    started.elapsed().as_secs_f64()
+                );
+                for (p, at) in report.mismatches.iter().take(20) {
+                    println!("  mismatch proc {p} first differing word {at}");
+                }
+                if !report.mismatches.is_empty() {
+                    anyhow::bail!("round trip failed");
+                }
+            }
+            if let Some(out) = out {
+                let file = std::io::BufWriter::new(std::fs::File::create(&out)?);
+                loaded.image.save(file)?;
+            }
+            Ok(())
+        }
         Command::ImportOpenDreamJson { input, output } => {
             let json = std::fs::read(&input)?;
             let program = rustydream_compiler_opendream::translate_slice(&json)?;
