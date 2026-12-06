@@ -76,6 +76,7 @@ CAPABILITIES(/obj/item/paper)
 	without("ui_open")
 	op("write_field", ui_act("write_field", arg("id", schema_text(4096))), then(PROC_REF(ui_act_write_field)))
 	op("write_end", ui_act("write_end"), then(PROC_REF(ui_act_write_end)))
+	op("write_text", ui_act("write_text", arg("id", schema_text(8)), arg("text", schema_text(MAX_PAPER_MESSAGE_LEN * 2))), then(PROC_REF(ui_act_write_text)))
 	// the old object verb: any paper can mark out a small new area where it is buildable (blueprints.dm)
 	op("create_area", menu(button = "Create Area"), label("Create Area"), needs(carried(), req_conscious(), req_is(nameof(created_area), FALSE, because = MSG(paper/area_made))), then(PROC_REF(create_area_effect)))
 	op("paper_crumple", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 3), label("Crumple"), then(PROC_REF(paper_crumple_op)))
@@ -269,6 +270,20 @@ CAPABILITIES(/obj/item/paper/card)
 /obj/item/paper/proc/ui_act_write_end(datum/act/op/A)
 	var/mob/user = A.actor
 	do_write_action("end", user)
+	return TRUE
+
+/// The window's raw editor: the text written in it goes where a write prompt's answer would (a field id, or "end"), through the same
+/// checks, pencode parse and commit (paper_write_stage), so the stored paper is the one the prompt would have made.
+/obj/item/paper/proc/ui_act_write_text(datum/act/op/A, id, text)
+	var/mob/user = A.actor
+	if(!istext(text) || !length(text))
+		return TRUE
+	if(id != "end" && !isnum(text2num(id)))
+		return FALSE
+	// the prompt window html-encodes its answer and cuts it to the paper's length; do the same here
+	var/answer = copytext(html_encode(text), 1, MAX_PAPER_MESSAGE_LEN + 1)
+	paper_write_stage(id, user, answer, TRUE)
+	SStgui.update_uis(src)
 	return TRUE
 
 // Shared write-prompt + pencode-parse + commit. Same checks the legacy

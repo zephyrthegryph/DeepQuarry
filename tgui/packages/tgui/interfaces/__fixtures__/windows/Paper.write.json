@@ -1,0 +1,9 @@
+{
+	"title": "Shift report",
+	"view": "write",
+	"segments": [
+		{ "type": "text", "text": "<font face=\"Verdana\"><b>Report</b> so far.</font>", "id": null }
+	],
+	"stamps": "",
+	"garbled": false
+}

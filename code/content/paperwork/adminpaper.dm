@@ -129,6 +129,10 @@ CAPABILITIES(/obj/item/paper/admin)
 	admin_write("[id]", user)
 	return TRUE
 
+/// The admin writer asks through its own prompt; the player paper's raw-editor action does not apply to it.
+/obj/item/paper/admin/ui_act_write_text(datum/act/op/A, id, text)
+	return FALSE
+
 /obj/item/paper/admin/ui_act_write_end(datum/act/op/A)
 	var/mob/user = A.actor
 	admin_write("end", user)

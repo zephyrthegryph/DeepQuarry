@@ -366,6 +366,7 @@
 #include "denecrotizer_tests.dm"
 #include "event_headset_tests.dm"
 #include "pai_translator_tests.dm"
+#include "paper_raw_editor_write.dm"
 #include "body_continuity_tests.dm"
 #include "body_effect_tests.dm"
 #include "mind_host_tests.dm"

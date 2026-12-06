@@ -6,10 +6,14 @@
 // dangerouslySetInnerHTML. Field segments are positional blanks; in
 // write mode each is a Button that opens a tgui_input_text prompt.
 
+import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
+import { RawEditor } from 'tgui/components/RawEditor';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section } from 'tgui-core/components';
 import { HtmlRenderer } from './common/HtmlRenderer';
+import { PENCODE_TOOLS } from './common/pencodeTools';
+import { pencodePreview } from './common/pencodePreview';
 import type { PaperActions, PaperData } from './generated/Paper';
 
 type Data = PaperData;
@@ -18,6 +22,7 @@ export const Paper = () => {
   const { data, act } = useBackend<Data, PaperActions>();
   const { view, title, segments = [], stamps, garbled } = data;
   const writeMode = view === 'write';
+  const [draft, setDraft] = useState('');
 
   return (
     <Window width={560} height={620} title={title || 'Paper'}>
@@ -58,10 +63,35 @@ export const Paper = () => {
           ) : null}
         </Section>
         {writeMode ? (
-          <Section>
-            <Button icon="pen" color="good" onClick={() => act('write_end')}>
-              Append text at end
-            </Button>
+          <Section
+            title="Write"
+            buttons={
+              <Button
+                icon="pen"
+                color="good"
+                disabled={!draft.trim()}
+                onClick={() => {
+                  act('write_text', { id: 'end', text: draft });
+                  setDraft('');
+                }}
+              >
+                Write to paper
+              </Button>
+            }
+          >
+            <Box style={{ height: '16em' }}>
+              <RawEditor
+                value={draft}
+                onChange={setDraft}
+                tools={PENCODE_TOOLS}
+                placeholder="Write in pen markup: [b]bold[/b], [i]italic[/i], [u]underline[/u], [field], [sign]..."
+                preview={
+                  <Box style={{ whiteSpace: 'pre-wrap' }}>
+                    <HtmlRenderer html={pencodePreview(draft)} />
+                  </Box>
+                }
+              />
+            </Box>
           </Section>
         ) : null}
       </Window.Content>

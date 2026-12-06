@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Paper: the write window is a raw pen-markup editor with Edit / Rendered / Split views and buttons that insert the markup"
+  - qol: "The chat box, prompt text boxes and the preferences text boxes have bold, italic and underline buttons that wrap the selection in the chat markers"

@@ -9,7 +9,12 @@ import {
   useState,
 } from 'react';
 import { useBackend } from 'tgui/backend';
-import { FormattedBackdrop, SHORTCUT_MARKERS, toggleMarker } from 'tgui/kit';
+import {
+  FormatButtons,
+  FormattedBackdrop,
+  SHORTCUT_MARKERS,
+  toggleMarker,
+} from 'tgui/kit';
 
 /// The chat's markers; the say box's defaults until the server's arrive.
 export const DEFAULT_MARKERS: Record<string, string> = {
@@ -99,10 +104,16 @@ export const FormattingTextArea = ({
     setCaret([edit.start, edit.end]);
   };
   return (
-    <div
-      {...expand.handlers}
-      style={{ position: 'relative', height: expand.height }}
-    >
+    <div {...expand.handlers}>
+      <FormatButtons
+        value={value}
+        field={area}
+        onEdit={(edit) => {
+          onChange(edit.value);
+          setCaret([edit.start, edit.end]);
+        }}
+      />
+      <div style={{ position: 'relative', height: expand.height }}>
       <div
         ref={backdrop}
         aria-hidden
@@ -140,6 +151,7 @@ export const FormattingTextArea = ({
           caretColor: '#fff',
         }}
       />
+      </div>
     </div>
   );
 };
