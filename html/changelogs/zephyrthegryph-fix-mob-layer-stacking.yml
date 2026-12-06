@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Characters standing close together keep their glow (eyes, markings) and body blockers together: one character's glow no longer draws over another who stands in front of it"

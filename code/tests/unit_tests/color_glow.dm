@@ -239,7 +239,7 @@
 				marking_overlays++
 				TEST_ASSERT_EQUAL(emissive_strength_of(I.color), 255, "the marking glows at Secondary's level")
 				continue
-			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == EYES_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
+			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == ACCESSORY_BLOCKER_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
 	TEST_ASSERT_EQUAL(marking_overlays, 2, "the torso and groin zones of the marking glow, and nothing else of the body")
 	fdel(P.path)
 	test_driver_end()
@@ -274,7 +274,7 @@
 	// Every object standing on a plane under the mobs is below a mob's emissive (effects aside).
 	for(var/path in typesof(/obj) - typesof(/obj/effect)) // map markers and effects are invisible, with layer 99 and no blocker
 		var/obj/O = path
-		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_BLOCKER_LAYER)
+		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_LAYER)
 			TEST_FAIL("[path] (plane [initial(O.plane)], layer [initial(O.layer)]) would sort over a mob's emissive overlays")
 
 /// One pixel (r, g, b, a, each 0-1) through a 20-entry colour matrix, the way BYOND applies it: row i of the first sixteen entries is what input channel i adds to each output channel, the last four are added.
@@ -312,7 +312,7 @@
 	TEST_ASSERT_EQUAL(low[4], 1, "a weak emissive stays opaque, so over a blocker it shows at its own strength")
 
 /// The user's saved Unathi (eyes on Tertiary, Tertiary glowing): the eyes draw one emissive overlay at full strength, from a sprite that has pixels, and no
-/// whole-body blocker of the mob ties with it on layer: the blocker sorts strictly under the glow.
+/// whole-body blocker of the mob covers it: they share one layer and the blocker is the earlier overlay.
 /datum/unit_test/color_glow_eyes_real_save
 
 /datum/unit_test/color_glow_eyes_real_save/Run()
@@ -339,6 +339,50 @@
 	var/list/states = icon_states(eye.icon)
 	TEST_ASSERT(eye.icon_state in states, "the eye sprite [eye.icon_state] exists in [eye.icon]")
 	TEST_ASSERT(H.em_block, "a human has its own emissive blocker")
-	TEST_ASSERT(H.em_block.layer < eye.layer, "the body's blocker (layer [H.em_block.layer]) sorts under the eye glow (layer [eye.layer]): a tie would let the black silhouette cover the eyes")
+	TEST_ASSERT_EQUAL(H.em_block.layer, eye.layer, "the body's blocker and the eye glow share one layer, so they stay one run among other mobs")
+	TEST_ASSERT(cg_blocker_precedes_glows(H), "the body's blocker is drawn before every glow of the mob (same layer: the overlay order decides), so it never covers the eyes")
+	fdel(P.path)
+	test_driver_end()
+
+/// True when every emissive overlay of the mob sits on EMISSIVE_MOB_LAYER and every glow among them comes after a blocker in the mob's overlay list.
+/datum/unit_test/proc/cg_blocker_precedes_glows(mob/M)
+	var/seen_blocker = FALSE
+	var/glows = 0
+	for(var/image/I as anything in M.overlays.Copy())
+		if(I.plane != PLANE_EMISSIVE)
+			continue
+		if(I.layer != EMISSIVE_MOB_LAYER)
+			TEST_FAIL("[M]'s emissive overlay [I.icon_state] is on layer [I.layer], not the shared EMISSIVE_MOB_LAYER: it would sort against other mobs' emissive by that layer, not by the mob")
+			return FALSE
+		if(islist(I.color) && I.color[17] > 0)
+			glows++
+			if(!seen_blocker)
+				return FALSE
+		else
+			seen_blocker = TRUE
+	return glows > 0
+
+/// Two glowing characters, one in front of the other: each one's emissive overlays (blocker, marking and eye glows) draw on one shared layer, the blocker first, so the
+/// plane's sort keeps each character's overlays one run and orders the runs as it orders the mobs. (A glow on a higher layer than another mob's blocker would draw over
+/// that mob whoever stands in front.)
+/datum/unit_test/color_glow_mobs_stack_as_units
+
+/datum/unit_test/color_glow_mobs_stack_as_units/Run()
+	test_driver_begin()
+	var/datum/preferences/test_stub/P = palette_test_prefs(list(
+		"species" = "Unathi", "digitigrade" = 1, "skin_color" = "primary", "hair_color" = "primary", "eyes_color" = "tertiary",
+		"palette_linked" = TRUE, "palette_primary" = "#f29f04", "palette_secondary" = "#c66ba0", "palette_tertiary" = "#e23272",
+		"color_glow" = list("eyes_color" = 100, "slot:tertiary" = 100, "slot:primary" = 100),
+	))
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/back = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/front = allocate(/mob/living/carbon/human, T)
+	P.copy_to(back)
+	P.copy_to(front)
+	refresh_flush()
+	for(var/mob/living/carbon/human/H in list(back, front))
+		TEST_ASSERT(H.em_block, "[H] has its own emissive blocker")
+		TEST_ASSERT_EQUAL(H.em_block.layer, EMISSIVE_MOB_LAYER, "[H]'s blocker is on the shared emissive layer")
+		TEST_ASSERT(cg_blocker_precedes_glows(H), "[H]'s overlays on the emissive plane are on one layer, the blocker before every glow")
 	fdel(P.path)
 	test_driver_end()

@@ -106,11 +106,10 @@ What is the naming convention for planes or layers?
 /// The layer a mob's emissive-plane overlays (its blocker and its glows) draw at. The emissive plane flattens every plane into one, so a FLOAT_LAYER overlay
 /// takes its parent's layer and a floor object's blocker (a catwalk, DECAL_LAYER 10, on a plane far under the mobs) outranked a mob's (MOB_LAYER 4): its mesh
 /// was punched out of the mob's glow. Above every layer of the planes under the mobs, so a mob's emissive is never covered by something it stands on.
+/// Every emissive overlay of every mob (blocker, glows, worn blockers) takes this one layer: the plane sorts by layer first and by the owning atom after, so a mob's
+/// overlays stay one run, ordered by the order they were added (the blocker first, at init), and mobs sort against each other as their sprites do. A second layer
+/// for one kind of overlay (the old blocker layer) would put every mob's glow over every other mob's blocker, whoever stands in front.
 #define EMISSIVE_MOB_LAYER		30
-
-/// The layer a mob's own whole-body emissive blocker draws at: one step under EMISSIVE_MOB_LAYER, so a glow of the mob (its eyes, markings) always sorts over it and is never
-/// blacked out by the silhouette of the body it is part of, whatever the order the overlays were added in. Still above every layer of the planes under the mobs.
-#define EMISSIVE_MOB_BLOCKER_LAYER	29
 
 // Invisible things plane
 #define CLOAKED_PLANE			-15
