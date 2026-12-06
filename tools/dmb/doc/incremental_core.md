@@ -1398,3 +1398,63 @@ so a base of the old layout is not even found), and a base that is found but can
 - Next measured declines in order of payoff (test variant, hot): `var/static` local of a new or edited proc (ProcedureStatic is a Variables-table
   record plus a variable-footer entry with a compile-time value, `class_projection/members.rs` VariableRecord::ProcedureStatic), new type, non-numeric
   default, proc header change (all 14-16 s whole-program).
+
+## Status 2026-12-06, lane `tools/dmb-incremental-core-5`: slice A (measurement) and the order it sets
+
+Task: make the whole-program path itself incremental (dirty-set lowering, initializers and ABI; incremental link; section-wise
+composition and publication), then delete `retained_output*.rs`. Slices B-G of the lane brief; this section is slice A and the working log.
+
+### A. Where a declined edit spends its time (test variant, hot daemon)
+
+Setup: `fluffstation.test.dme` (`-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), own-namespace daemon, 4 workers, `DMB_TIMINGS_DETAIL=1`, one edit of
+`code/content/metrics/metrics_hooks.dm` per request, text unique per run so no stored base matches. **The machine was shared with other
+lanes' compiles, test worlds and cargo builds throughout (load 85% of 16 threads), so wall figures are the minimum of two rounds and CPU is
+the figure to trust**: the daemon process's `TotalProcessorTime` delta per request (35-44 CPU-s whatever the load). Stages are consecutive
+`detail rmark` differences (`data/meas/stages.py` in the lane's slot; the marks are the daemon's own request timeline).
+
+| Edit (all decline to the whole program) | Wall s | CPU-s | frontend | startup | ABI | initializers | lowering | link | composition | publication |
+|---|---|---|---|---|---|---|---|---|---|---|
+| new type with two vars (`program text outside bodies changed`) | 24.4 | 40.5-43.6 | 3.3 | 0.7 | 1.0 | 4.1 | 2.7 | 3.8 | 4.6 | 1.5 |
+| var removed from that type (`program text outside bodies changed`) | 28.0 | 35.6-40.7 | 3.8 | 0.7 | 1.0 | 3.8 | 4.2 | 4.8 | 3.1 | 1.8 |
+| proc header change, new default arg (`answer world or resource searches changed`; 0-3 answers changed) | 24.4 | 35.6-37.3 | 2.7 | 0.9 | 1.5 | 3.0 | 3.2 | 5.6 | 3.6 | 0.8 |
+| reparent (`parent_type = /obj`; `program text outside bodies changed`) | 37.2 | 41.1-43.7 | **12.1** | 0.8 | 1.4 | 4.1 | 3.6 | 3.7 | 3.6 | 1.0 |
+| new var of that type (`v3 is referenced outside its declaration and bodies`) | 19.5 | 34.7-39.3 | 2.2 | 0.7 | 1.6 | 3.3 | 2.5 | 3.1 | 2.9 | 1.0 |
+
+(The remaining wall is inputs/resources before startup, 0.8-2.6 s, and the required-types stage, 0.2-0.4 s.) Where the time goes inside the stages,
+hot, loaded machine, the cheapest and the dearest of the five requests:
+
+| Stage part | s (wall) | what it is |
+|---|---|---|
+| `lowering.candidate_roster` | 1.0-2.8 | `QueryDb::proven_unchanged`: every stored unit's every recorded read checked against the current answer |
+| `lowering.admission_loop_and_aggregate` | 1.4-4.9 | per unit: match, claim, `rebind_record` (`local.rebind` 3.1-4.6 CPU-s over 120,542 units), then `prepare` |
+| `init.local_warnings` | 0.35-0.8 | per-body warnings recomputed for every body every request |
+| `init.classify.values`, `init.class_projection` | 0.4-0.9, 0.4-1.0 | initializer classification and class projection |
+| `link.orders` | 0.86-1.2 | procedure and string order of the whole program |
+| `link.table_assignment` | 1.4-2.6 | `LinkTables::build`: content and index maps of every key, rebuilt |
+| `link.current_images`, `link.replay_contributions`, `link.setup` | 0.4-0.9, 0.2-0.8, ~0.5 | |
+| `compose.members_headers` | 0.7-2.0 | member and header lists of every class |
+| `compose.emit_procedures`, `compose.encode` | 0.6-0.85, 0.3-0.65 | |
+| answers: `query.answer.resolve` | 2.9-6.3 CPU-s | **611,437 answers resolved on every one of these requests (1.40 M after a hierarchy change)**, 7 us each; 0 to 3 of them changed |
+
+Answers resolved / carried per request by query kind (new counters, `native answer kinds` and `detail query kinds`; header request after a
+new-type request, then the new-type request itself): `ProcedureStatic` 134,810/0 (both), `Proc` 247,910/76,020 (323,935/0), `HasMemberProc`
+123,713/62,861, `DeclaredVarType` 47,544/162,755, `RuntimeType` 22,683/0, `Constant` 17,655/0, `GlobalProc` 7,703/0, `HasMemberVar` 5,695/45,048,
+`VarStorage` 2,564/215,654, `Var`/`GlobalVar` 442, `UniqueStaticVar` 178, `HasNamespaceMembers` 22. Why: `QueryDb`'s carry rule (`answer_reachable`) carried only
+*positive* answers of the structural kinds; an absence (the 248 k `Proc` and 124 k `HasMemberProc` answers are mostly "no such member on this
+owner chain") and every `ProcedureStatic` (a function of the static inventory alone) were resolved again each request.
+
+### Findings that set the order
+
+1. The answers change almost never (0-3 of 1.5 M held), yet every request resolves 0.6-1.4 M: the first cost is the carry rule, not any stage.
+2. Link (`orders`, `table_assignment`, images) plus composition are 7-9 s of 19-28 s and are pure whole-program rebuilds: slices D and E have the
+   largest wall payoff, but they need the unit set carried as one set (B) to have a delta to apply.
+3. Lowering plus initializers are 6-7 s: `candidate_roster` + `rebind` + `local_warnings` are all per-unit/per-body visits of clean units (slices B, C).
+4. A **reparent pays 12 s in the frontend** (`tree full (type row of an existing type changed)`: tree rebuild 6.2 s, stored tree encode 4.2 s,
+   and all 120,542 bodies re-parsed: `bodies: 0 of 120542 reused`, which is also why its lowering is the dearest). That is outside slices B-E.
+   Candidate follow-up: a hierarchy-only tree update and body reuse across a parent change.
+5. Type/header/var edits cost the same 19-28 s: nothing about the *kind* of edit matters, only that the whole program is visited. A fix that
+   makes visiting proportional helps every kind.
+
+Order chosen (payoff and dependency): **B1** the answer carry (cheapest, biggest CPU, prerequisite of everything), **B2** dirty-set
+unit proof and unit carry (candidate roster, rebind, local warnings), **D** incremental link, **E** section-wise composition and publication,
+**C** the same for initializers/ABI rows, then **F** deletions, **G**.
