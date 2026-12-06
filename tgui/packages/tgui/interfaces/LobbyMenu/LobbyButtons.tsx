@@ -82,6 +82,14 @@ export const LobbyButtons = (props: {
 
         <LobbyButton
           index={2}
+          onClick={() => act('game_options')}
+          icon="sliders"
+        >
+          Game Options
+        </LobbyButton>
+
+        <LobbyButton
+          index={3}
           onClick={() => act('manifest')}
           icon="circle-user"
         >
@@ -90,7 +98,7 @@ export const LobbyButtons = (props: {
 
         {can_submit_feedback ? (
           <LobbyButton
-            index={3}
+            index={4}
             onClick={() => act('give_feedback')}
             icon="clipboard-question"
           >
@@ -99,7 +107,7 @@ export const LobbyButtons = (props: {
         ) : null}
 
         <LobbyButton
-          index={4}
+          index={5}
           onClick={() => act('open_changelog')}
           icon="pencil"
         >
@@ -108,22 +116,26 @@ export const LobbyButtons = (props: {
 
         {show_station_news ? (
           <LobbyButton
-            index={5}
+            index={6}
             onClick={() => act('open_station_news')}
             icon="newspaper"
           >
             Show Station News {new_station_news ? '(NEW!)' : null}
           </LobbyButton>
         ) : null}
+
+        <LobbyButton index={7} onClick={() => act('wiki')} icon="book">
+          Wiki
+        </LobbyButton>
         <TimedDivider />
 
-        <LobbyButton index={5} icon="eye" onClick={() => act('observe')}>
+        <LobbyButton index={8} icon="eye" onClick={() => act('observe')}>
           Observe
         </LobbyButton>
 
         {round_start ? (
           <LobbyButton
-            index={6}
+            index={9}
             selected={!!ready}
             onClick={() => act('ready')}
             icon={ready ? 'check' : 'xmark'}
@@ -131,13 +143,13 @@ export const LobbyButtons = (props: {
             {ready ? 'Unready' : 'Ready'}
           </LobbyButton>
         ) : (
-          <LobbyButton index={6} onClick={() => act('late_join')} icon="users">
+          <LobbyButton index={9} onClick={() => act('late_join')} icon="users">
             Join Game
           </LobbyButton>
         )}
         {!!can_start_now && (
           <LobbyButton
-            index={7}
+            index={10}
             disabled={!!immediate_start}
             onClick={() => act('start_immediately')}
             color={immediate_start ? 'green' : 'red'}

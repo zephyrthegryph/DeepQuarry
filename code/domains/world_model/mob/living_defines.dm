@@ -128,7 +128,6 @@ SOURCE_DEF(fire_stacks)
 	return -0.05
 
 CAPABILITIES(/mob/living)
-	owns_one(nameof(custom_temp), /datum/custom_temp_state, lazy = TRUE)
 	section(lazy_state, "Rare state, one lazy datum per feature (storage contract): autofire, body_effect, bodyweight, breath_hazard, capture, footstep, gut_disability, living_misc, melee_swing, omen, passtable, rad_countdown, slosh, tm_instability, trait_injection, vent_crawl, vore_fx")
 	owns_one(nameof(autofire), /datum/autofire_state, lazy = TRUE)
 	owns_one(nameof(body_effect), /datum/body_effect_state, lazy = TRUE)

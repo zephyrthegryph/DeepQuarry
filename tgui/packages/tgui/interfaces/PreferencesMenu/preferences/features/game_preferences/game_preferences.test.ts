@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // The Game Options window shows one tab per category; a preference without a feature here, or a feature in a stray
 // category, would show as the "ERROR" tab or as a tab of its own.
-const CATEGORIES = ['Admin', 'Adult content', 'Interface', 'Sound'];
+const CATEGORIES = ['Admin', 'Interface', 'Sound'];
 
 // Game preferences the server keeps for itself: they never reach the window (is_accessible() is false).
 const HIDDEN = ['lastchangelog', 'MAP_SPLIT'];

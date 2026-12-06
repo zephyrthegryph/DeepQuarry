@@ -60,8 +60,6 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/custom_ask
 	var/custom_whisper
 	var/custom_exclaim
-	var/list/custom_heat
-	var/list/custom_cold
 	var/digitigrade = 0 //0, Not FALSE, for future use as indicator for digitigrade types
 	var/custom_footstep = FOOTSTEP_MOB_SHOE
 
@@ -175,8 +173,6 @@ SCHEMA(/datum/dna, base_species, schema_text())
 	src.custom_ask = character.bio.custom_ask
 	src.custom_whisper = character.bio.custom_whisper
 	src.custom_exclaim = character.bio.custom_exclaim
-	src.custom_heat = STATE_GET(character, custom_temp, custom_heat)
-	src.custom_cold = STATE_GET(character, custom_temp, custom_cold)
 	src.digitigrade = character.looks.digitigrade
 	src.custom_footstep = footstep_of(character).custom_footstep
 
@@ -360,8 +356,6 @@ SCHEMA(/datum/dna, base_species, schema_text())
 	H.bio.custom_whisper = custom_whisper
 	H.bio.custom_exclaim = custom_exclaim
 	H.bio.custom_speech_bubble = custom_speech_bubble
-	STATE_SET(H, custom_temp, custom_heat, custom_heat)
-	STATE_SET(H, custom_temp, custom_cold, custom_cold)
 	H.set_custom_footstep(custom_footstep)
 	H.looks.set_digitigrade(digitigrade)
 

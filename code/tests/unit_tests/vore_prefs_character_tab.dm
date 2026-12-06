@@ -1,12 +1,12 @@
-/// The Vore tab of character setup changes the same stored values the Vore Panel's buttons did: its action runs the panel's own handler on the
+/// The Preferences tab of character setup changes the same stored values the Vore Panel's buttons did: its action runs the panel's own handler on the
 /// live mob's vore prefs, the tab reads the panel's preference data, and the mob's settings go to the vore save.
 /datum/unit_test/vore_prefs_character_tab
 
 /datum/unit_test/vore_prefs_character_tab/Run()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/preference_editor/vore_prefs/editor = GLOB.preference_editors_by_key["vore_prefs"]
-	TEST_ASSERT_NOTNULL(editor, "the Vore tab's editor is registered")
-	TEST_ASSERT_EQUAL(editor.category, "vore", "it is its own tab")
+	TEST_ASSERT_NOTNULL(editor, "the Preferences tab's editor is registered")
+	TEST_ASSERT_EQUAL(editor.category, "preferences", "it is its own tab")
 	var/datum/vore_look/panel = H.vore_panel_ensure()
 	var/was = H.vore_prefs.digestable
 	TEST_ASSERT_EQUAL(panel.get_preference_data(H)["digestable"], was, "the tab reads the live mob's value")
