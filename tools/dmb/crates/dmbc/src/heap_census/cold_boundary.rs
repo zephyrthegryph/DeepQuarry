@@ -95,31 +95,15 @@ impl HeapCensus {
                             self.observe_items("cold_boundary.link_assignments", assignments);
                             self.observe_items("cold_boundary.link_slots", slots);
                             if assignments != 0 || slots != 0 {
-                                self.unknown("cold_boundary.link_bindings_indexes", "BTree assignment/slot node allocation backing, publication/pending lease controls and Arc control blocks private; logical entry counts are not capacity measurements");
+                                self.unknown("cold_boundary.link_bindings_indexes", "hash shard assignment/slot backing, publication/pending lease controls and Arc control blocks private; logical entry counts are not capacity measurements");
                             }
                         }
                     }
                 });
-                let mut recipe_buffers = Vec::new();
-                let mut recipe_entries = 0usize;
-                store.visit_recipe_storage(
-                    |address, bytes, capacity| recipe_buffers.push((address, bytes, capacity)),
-                    |entries| recipe_entries = recipe_entries.saturating_add(entries),
-                );
-                for (address, bytes, capacity) in recipe_buffers {
-                    self.buffer(
-                        "cold_boundary.link_assignment_recipe",
-                        address,
-                        bytes,
-                        capacity,
-                    );
-                }
-                self.observe_items(
-                    "cold_boundary.link_assignment_recipe_policy",
-                    recipe_entries,
-                );
-                if recipe_entries != 0 {
-                    self.unknown("cold_boundary.link_assignment_recipe_policy", "BTree policy nodes and Arc control blocks are private; only exposed inline payloads and vector capacities are counted");
+                let contributors = store.session_contributors();
+                self.observe_items("cold_boundary.link_session_contributors", contributors);
+                if contributors != 0 {
+                    self.unknown("cold_boundary.link_session_contributors", "link session hash shards, contributor sources and Arc control blocks are private; only the contributor count is observed");
                 }
             }
         }

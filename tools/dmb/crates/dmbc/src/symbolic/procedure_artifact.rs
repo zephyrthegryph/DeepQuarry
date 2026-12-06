@@ -341,6 +341,56 @@ impl Contribution {
     pub(super) fn shared_artifact(&self) -> Arc<ReusableProcedureArtifact> {
         self.artifact.clone()
     }
+    /// This unit's link rows as a link session contributor (`dm_link::session`): the shared artifact plus the
+    /// spellings and debug paths the replay adds beside it.
+    pub(super) fn link_source(
+        &self,
+        symbols: &SymbolTable,
+        spellings: &mut super::link_sources::Spellings,
+    ) -> Arc<UnitLinkSource> {
+        let identity = self.artifact.identity;
+        Arc::new(UnitLinkSource {
+            artifact: Arc::clone(&self.artifact),
+            spellings: [
+                spellings.of(symbols, identity.owner),
+                spellings.of(symbols, identity.name),
+            ],
+            debug: self.binding.debug.clone(),
+            helpers: self.binding.helpers.clone(),
+        })
+    }
+    /// The unit and its helpers, without replaying link rows (the link session reads those from `link_source`).
+    pub(super) fn into_frozen(self, units: &mut Vec<FrozenUnit>, helpers: &mut Vec<FrozenHelper>) {
+        let Self { artifact, binding } = self;
+        units.push(FrozenUnit {
+            lowered: FrozenUnitMetadata {
+                warnings: artifact.warnings.clone(),
+                identity: artifact.identity,
+                origin: binding.origin,
+                abi: binding.abi,
+                debug_origins: binding.debug,
+                frame: artifact.frame.clone(),
+            },
+            frozen: artifact.frozen.clone(),
+            metadata_recipe: artifact.metadata_recipe.clone(),
+            image_owner: artifact.image_owner.clone(),
+            features: artifact.features,
+            current_image: None,
+        });
+        for (retained, debug_origins) in artifact.helpers.iter().zip(binding.helpers) {
+            helpers.push(FrozenHelper {
+                warnings: retained.warnings.clone(),
+                owner: artifact.identity,
+                argument: retained.argument,
+                frozen: retained.frozen.clone(),
+                image_owner: retained.image_owner.clone(),
+                features: retained.features,
+                current_image: None,
+                debug_origins,
+                local_names: retained.local_names.clone(),
+            });
+        }
+    }
     pub(super) fn replay(
         self,
         inventory: &mut LinkInventory,
@@ -414,6 +464,43 @@ impl Contribution {
             census.prepared_helper_parts(&helper.frozen, &helper.local_names, debug);
             census.prepared_inventory_contribution(&helper.inventory);
         }
+    }
+}
+
+/// One procedure unit's link rows (`Contribution::link_source`): the same rows `replay` adds, in the same order.
+pub(crate) struct UnitLinkSource {
+    artifact: Arc<ReusableProcedureArtifact>,
+    spellings: [(SymbolId, Arc<[u8]>); 2],
+    debug: crate::debug_sources::FrozenDebugOrigins,
+    helpers: Vec<crate::debug_sources::FrozenDebugOrigins>,
+}
+impl dm_link::session::ContributorSource for UnitLinkSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        rows.append_shared_strings(Arc::clone(&self.artifact.inventory));
+        rows.spellings.extend(self.spellings.iter().cloned());
+        super::link_sources::debug_rows(&self.debug, rows);
+        rows.append_shared(Arc::clone(&self.artifact.inventory));
+        for (helper, debug) in self.artifact.helpers.iter().zip(&self.helpers) {
+            rows.append_shared_strings(Arc::clone(&helper.inventory));
+            super::link_sources::debug_rows(debug, rows);
+            rows.append_shared(Arc::clone(&helper.inventory));
+        }
+    }
+    fn same_as(&self, previous: &dyn dm_link::session::ContributorSource) -> bool {
+        let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        Arc::ptr_eq(&self.artifact, &previous.artifact)
+            && self.debug.same_paths(&previous.debug)
+            && self.helpers.len() == previous.helpers.len()
+            && self
+                .helpers
+                .iter()
+                .zip(&previous.helpers)
+                .all(|(a, b)| a.same_paths(b))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
     }
 }
 

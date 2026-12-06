@@ -1,0 +1,279 @@
+//! The link stage's contributors and the choice between the link session (delta) and the full build.
+//!
+//! Every request names its contributors in replay order: the base inventory (types, variables, instances, lists,
+//! resources, engine strings, field names), each procedure unit with its helpers (`UnitLinkSource`), each initializer
+//! (`InitializerLinkSource`). The full build replays all of them into one inventory, completes the procedure and
+//! string orders and numbers every key (`LinkTables::build_with_bindings`). The link session (`dm_link::session`)
+//! applies only what changed; `DMB_LINK_VERIFY=1` runs the full build beside it and reports every difference as a
+//! `native link delta mismatch` line.
+use super::*;
+use dm_link::session::{Contributor, ContributorId, ContributorSource, SessionInput};
+use dm_link::Table;
+use std::collections::HashSet;
+
+/// Spellings of identity symbols, shared within a request (many units have one owner).
+#[derive(Default)]
+pub(super) struct Spellings(std::collections::HashMap<SymbolId, Arc<[u8]>>);
+impl Spellings {
+    pub(super) fn of(&mut self, symbols: &SymbolTable, id: SymbolId) -> (SymbolId, Arc<[u8]>) {
+        let bytes = self.0.entry(id).or_insert_with(|| {
+            Arc::from(
+                symbols
+                    .text(id)
+                    .expect("spelling checked before contribution publication")
+                    .as_bytes(),
+            )
+        });
+        (id, Arc::clone(bytes))
+    }
+}
+
+/// The debug path strings a body's origins add (`append_debug_inventory`), each distinct path once.
+pub(super) fn debug_rows(origins: &crate::debug_sources::FrozenDebugOrigins, rows: &mut LinkInventory) {
+    for path in origins.paths() {
+        let bytes: Arc<[u8]> = Arc::from(Arc::clone(path));
+        let id = SymbolId::of_bytes(&bytes);
+        rows.spellings.push((id, Arc::clone(&bytes)));
+        rows.entries.push(Entry {
+            key: Key::String(id),
+            content: bytes.into(),
+        });
+    }
+}
+
+/// The base inventory as one contributor. A new base every request: it is diffed row by row.
+pub(super) struct BaseLinkSource {
+    pub(super) inventory: Arc<LinkInventory>,
+}
+impl ContributorSource for BaseLinkSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        rows.entries.extend(self.inventory.entry_iter());
+        rows.spellings.extend(
+            self.inventory
+                .spelling_iter()
+                .map(|(id, bytes)| (id, Arc::clone(bytes))),
+        );
+        rows.slots.extend(self.inventory.slot_iter().copied());
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        previous
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|previous| Arc::ptr_eq(&previous.inventory, &self.inventory))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// One initializer's rows, in the order `finish_frozen_inventory` replayed them.
+pub(super) struct InitializerLinkSource {
+    pub(super) owner: Option<(SymbolId, Arc<[u8]>)>,
+    pub(super) contribution: Arc<initializer_contribution::FrozenInitializerContribution>,
+    pub(super) debug: crate::debug_sources::FrozenDebugOrigins,
+    pub(super) key: Key,
+    pub(super) content: dm_link::EntryContent,
+}
+impl ContributorSource for InitializerLinkSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        if let Some(owner) = &self.owner {
+            rows.spellings.push(owner.clone());
+        }
+        for payload in &self.contribution.strings {
+            rows.spellings.push((payload.id, Arc::clone(&payload.bytes)));
+            rows.entries.push(Entry {
+                key: Key::String(payload.id),
+                content: Arc::clone(&payload.bytes).into(),
+            });
+        }
+        rows.slots.extend(self.contribution.slots.iter().copied());
+        debug_rows(&self.debug, rows);
+        rows.entries.push(Entry {
+            key: self.key,
+            content: self.content.clone(),
+        });
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        Arc::ptr_eq(&self.contribution, &previous.contribution)
+            && self.key == previous.key
+            && self.owner == previous.owner
+            && self.debug.same_paths(&previous.debug)
+            && self.content == previous.content
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+fn detail_or_verify() -> bool {
+    std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1") || verify_enabled()
+}
+fn verify_enabled() -> bool {
+    std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1")
+}
+
+/// The full build: every contributor replayed after the base, the procedure and string orders completed, every key
+/// numbered against `previous`.
+fn full_build(
+    mut inventory: LinkInventory,
+    sources: &[Contributor],
+    units: &[FrozenUnit],
+    previous: Option<&dm_link::BindingTables>,
+) -> Result<LinkTables, IntegrationError> {
+    let replay = dm_profile::detail_timer("link.full.replay");
+    for contributor in sources {
+        contributor.source.rows(&mut inventory);
+    }
+    drop(replay);
+    let procedure_timer = dm_profile::detail_timer("link.orders.procedures");
+    procedure_order::complete(&mut inventory).map_err(IntegrationError::InvalidInitializer)?;
+    drop(procedure_timer);
+    let string_timer = dm_profile::detail_timer("link.orders.strings");
+    string_order::complete(&mut inventory, units).map_err(IntegrationError::InvalidInitializer)?;
+    drop(string_timer);
+    let _detail = dm_profile::detail_timer("link.table_assignment");
+    let _profile = dm_profile::stage("linking.table_assignment");
+    LinkTables::build_with_bindings(inventory, previous).map_err(IntegrationError::Link)
+}
+
+/// Why this request cannot use the link session, if it cannot.
+fn session_unsupported(base: &LinkInventory) -> Option<&'static str> {
+    if !base.shared.is_empty() {
+        return Some("base inventory replays shared contributions");
+    }
+    if base.append_orders.keys().any(|table| *table != Table::Procedure) {
+        return Some("a fresh order other than the procedure roster");
+    }
+    if base.string_registration.is_some()
+        && (base.orders.contains_key(&Table::String) || base.append_orders.contains_key(&Table::String))
+    {
+        return Some("source string registrations beside a supplied String order");
+    }
+    None
+}
+
+/// The full build with the retained previous bindings, outside the session.
+fn retained_full(
+    mut inventory: LinkInventory,
+    sources: &[Contributor],
+    units: &[FrozenUnit],
+    bindings: &dm_link::RetainedBindings,
+) -> Result<LinkTables, IntegrationError> {
+    let replay = dm_profile::detail_timer("link.full.replay");
+    for contributor in sources {
+        contributor.source.rows(&mut inventory);
+    }
+    drop(replay);
+    procedure_order::complete(&mut inventory).map_err(IntegrationError::InvalidInitializer)?;
+    string_order::complete(&mut inventory, units).map_err(IntegrationError::InvalidInitializer)?;
+    let _detail = dm_profile::detail_timer("link.table_assignment");
+    bindings.build(inventory).map_err(IntegrationError::Link)
+}
+
+/// Number the request's keys: through the link session when the request has one, else the full build.
+pub(super) fn link_tables(
+    base: LinkInventory,
+    sources: Vec<Contributor>,
+    units: &[FrozenUnit],
+    bindings: Option<&dm_link::RetainedBindings>,
+) -> Result<LinkTables, IntegrationError> {
+    let Some(bindings) = bindings else {
+        return full_build(base, &sources, units, None);
+    };
+    if let Some(reason) = session_unsupported(&base) {
+        dm_profile::detail_note(format_args!("detail link delta declined: {reason}"));
+        return retained_full(base, &sources, units, bindings);
+    }
+    let lead_timer = dm_profile::detail_timer("link.session.leads");
+    let fixed: HashSet<Key> = base.fixed.iter().map(|(key, _)| *key).collect();
+    let mut lead_orders = std::collections::BTreeMap::new();
+    if let Some(roster) = base.append_orders.get(&Table::Procedure) {
+        lead_orders.insert(Table::Procedure, roster.clone());
+    }
+    let string_lead = match &base.string_registration {
+        Some(registration) => Some(string_order::session_lead(registration, &fixed, units)),
+        None => None,
+    };
+    drop(lead_timer);
+    let base = Arc::new(base);
+    match string_lead {
+        Some(Ok(lead)) => {
+            lead_orders.insert(Table::String, lead);
+        }
+        Some(Err(error)) => {
+            // Invalid registrations: the full build reports them in its own order.
+            dm_profile::detail_note(format_args!("detail link delta declined: {error}"));
+            return retained_full((*base).clone(), &sources, units, bindings);
+        }
+        None => {}
+    }
+    let mut contributors = Vec::with_capacity(sources.len() + 1);
+    contributors.push(Contributor {
+        id: ContributorId::Base(0),
+        source: Arc::new(BaseLinkSource {
+            inventory: Arc::clone(&base),
+        }),
+    });
+    contributors.extend(sources);
+    let input = SessionInput {
+        contributors,
+        fixed: base.fixed.clone(),
+        orders: base.orders.clone(),
+        lead_orders,
+        reserved_prefixes: base.reserved_prefixes.clone(),
+        strip_debug_ops: base.strip_debug_ops,
+    };
+    let full = |previous: Option<&dm_link::BindingTables>| {
+        full_build((*base).clone(), &input.contributors[1..], units, previous)
+    };
+    let session_timer = dm_profile::detail_timer("link.table_assignment");
+    let (tables, path, previous) = bindings.build_session(&input, full)?;
+    drop(session_timer);
+    if detail_or_verify() {
+        match (&path, tables.delta()) {
+            (dm_link::LinkPath::Full(reason), _) => {
+                crate::daemon_eprintln!("native link: full build ({reason})")
+            }
+            (path, Some(delta)) => crate::daemon_eprintln!(
+                "native link: {} (contributors {} clean, {} dirty, {} removed; keys {} added, {} removed, {} moved, {} content changed{})",
+                match path {
+                    dm_link::LinkPath::Delta => "delta".to_string(),
+                    dm_link::LinkPath::Rebuild(reason) => format!("rebuild: {reason}"),
+                    dm_link::LinkPath::Full(_) => unreachable!(),
+                },
+                delta.clean,
+                delta.dirty.len(),
+                delta.removed_contributors.len(),
+                delta.added.len(),
+                delta.removed.len(),
+                delta.moved.len(),
+                delta.content_changed.len(),
+                if delta.same_bindings() { "; previous bindings kept" } else { "" },
+            ),
+            (_, None) => {}
+        }
+    }
+    if verify_enabled() && !matches!(path, dm_link::LinkPath::Full(_)) {
+        let _timer = dm_profile::detail_timer("link.verify");
+        match full(previous.as_ref()) {
+            Ok(reference) => {
+                let mismatches = dm_link::session::compare(&tables, &reference, 50);
+                for line in &mismatches {
+                    crate::daemon_eprintln!("native link delta mismatch: {line}");
+                }
+                crate::daemon_eprintln!(
+                    "native link verify: {} mismatches ({} keys)",
+                    mismatches.len(),
+                    reference.len()
+                );
+            }
+            Err(error) => crate::daemon_eprintln!(
+                "native link delta mismatch: the full build fails where the delta succeeded: {error:?}"
+            ),
+        }
+    }
+    Ok(tables)
+}
