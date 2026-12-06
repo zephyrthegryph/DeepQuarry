@@ -46,6 +46,14 @@ enum Command {
         #[arg(long)]
         verify: bool,
     },
+    /// Compare two saved ProgramImages by what their ids stand for (ids and table order ignored).
+    ImageDiff {
+        a: PathBuf,
+        b: PathBuf,
+        /// How many differences to print per kind and category.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
     /// Translate an existing OpenDream compiler JSON document to RustyDream IR.
     ImportOpenDreamJson { input: PathBuf, output: PathBuf },
     /// Decode and print verified MIR from an OpenDream compiler JSON document.
@@ -124,6 +132,21 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::ImageDiff { a, b, limit } => {
+            let load = |path: &PathBuf| -> Result<rustydream_image::ProgramImage> {
+                let file = std::fs::File::open(path)?;
+                Ok(rustydream_image::ProgramImage::load(std::io::BufReader::new(file))?)
+            };
+            let (image_a, image_b) = (load(&a)?, load(&b)?);
+            let started = std::time::Instant::now();
+            let report = rustydream_image::canon::diff(&image_a, &image_b, limit);
+            print!("{report}");
+            println!("compare_seconds {:.2}", started.elapsed().as_secs_f64());
+            if report.total() != 0 {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Command::ImageFromDmb { input, out, stats, opcodes, verify } => {
             use rustydream_image::from_dmb as fd;
             let started = std::time::Instant::now();

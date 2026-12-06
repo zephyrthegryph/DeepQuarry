@@ -8,8 +8,13 @@ dmbc .dmb ------------> from_dmb    --+
 dmbc pre-link units --> from_units  --+--> ProgramImage --> bvm interpreter / JIT
 ```
 
-`from_dmb` is implemented (`src/from_dmb.rs`). `from_units` is not; this note
-says what it must supply so the compiler-side lane can write it without asking.
+`from_dmb` is implemented (`src/from_dmb.rs`). `from_units` lives in dmbc
+(`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`, `PreparedCold::to_image`, written by
+`dmbc compile --emit-image FILE`), so the dependency points from the compiler to this small data
+crate and the runtime never depends on dmbc. This note says what it supplies, how it gets each field
+without a link step, and (section 5) what is still produced only by the `.dmb` path. Both producers
+share one bytecode decoder (`src/decode.rs`, trait `Resolver`), and `rustydream image-diff A B`
+(`src/canon.rs`) compares two images with ids and table order ignored.
 
 ## 1. Shape
 
@@ -183,3 +188,54 @@ symbol); `verify_round_trip` in `from_dmb.rs` shows how an id is resolved back.
 ## 4. Not representable
 
 See the "Could not represent" list in `STATUS.md` (kept current with the code).
+
+## 5. `from_units` as built: sources, normalisations, and what is open
+
+How each produced field is obtained without `dm-link` table assignment or the `.dmb` writer:
+
+* **Code.** `SymbolicCode::link` is called with a closure of our own that numbers each relocation site
+  with a producer-local reference number (starting at 1; sites for source lines and files return the line
+  or an interned file text). The words are then decoded by the same decoder `from_dmb` uses, and each
+  number is resolved back to the symbol it stood for (`Resolver`). Debug instructions are dropped when
+  the build has no `DEBUG` (`tables.strips_debug_ops()`), exactly as the writer does, and then a proc has
+  no `source`.
+* **Engine template.** The compiler's own input (`native_template.bin`, a `.dmb`-format blob) is read with
+  the `.dmb` reader once; its types, procs, variables and world are the base image, and the source program
+  is added on top. A source reference to an engine proc or variable is found by the engine's fixed position
+  (`tables.index(key)` below the template's table length): a template constant, not a link assignment.
+* **Procs.** One `ProcDef` per frozen unit, argument-source helper and initializer; path, display name,
+  description, category, source kind/parameter and flags come from `PreparedAbi.layout`
+  (`encoded_flags()`), parameters from `FrozenFrame`, owner from the class and world membership lists
+  (`ClassProjection.procedure_membership`, source entries first, then the engine's, as the writer extends
+  them).
+* **Globals.** Created on first use from the shared declaration (`ClassProjection.fields`,
+  `procedure_statics`): name, `wire_flags & 3`, default.
+* **World and header.** The `/world` intrinsic fields are projected with `world_projection::project` (the same
+  directive list the writer applies) and applied to `WorldSettings`; header flags and the compatibility line
+  come from the per-proc `BytecodeFeatures` and the directives.
+
+Normalisations (a `.dmb` table offset has no meaning in the image, so `from_dmb` drops it):
+
+* `ParamDef.value_source` of a helper source (kind `0x40`) keeps only the kind byte; the proc-reference
+  table position is the `.dmb`'s, and `source_proc` names the helper.
+* `ImageHeader.flags` has `0x4000_0000` cleared (it selects the wide table ABI of the encoding).
+* A client path value (tag 59) is `Const::Primitive(59)`: the writer binds it to payload 0.
+
+Compared by `image-diff` with a written reason (`src/canon.rs` module docs): the string table itself
+(a `.dmb` carries engine strings no field reaches), the numeric token of a `Hidden` initializer value.
+
+### Fields that existed only after linking, and where they come from now
+
+| Field | Where it comes from without linking |
+|---|---|
+| table positions in code | symbolic relocation references (`SymRef`), resolved to image ids |
+| proc-reference position of an argument source | `ArgumentSource::Helper{argument}` names the helper by key |
+| `world.default_mob` (a mob-table id in the `.dmb`) | the type path of the `/world` `mob` directive |
+| initializer order | `projection.runtime_writes` order, already the order of `FrozenBatch.initializers` |
+| engine proc and variable ids | fixed template positions (see above) |
+
+### Open (each is a diff category; `dmbc --emit-image` prints the list when it writes the file)
+
+See `runtime/docs/STATUS.md` for the current counts and the exact next steps.
+
+Open (2026-12-06, exact list and counts in STATUS.md): type headers, var declarations/defaults/builtin overrides and mob rows of source types, type order, map-instance init procs, instances, resources, the map, 370 linker-added globals, header flags and the compat line, the world client script. Everything else (procs, heads, code, strings by content) is produced and equal.

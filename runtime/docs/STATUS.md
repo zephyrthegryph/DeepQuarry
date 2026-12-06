@@ -43,3 +43,39 @@ Could not represent (kept as the `.dmb` has them, or dropped):
 
 Next: the interpreter lane executes `ProgramImage` code from the histogram top down; the compiler lane
 writes `from_units` from `image.md`; loading a saved image was not timed.
+
+## from_units (second producer of ProgramImage), 2026-12-06
+
+Built, not yet equal to `from_dmb`. The gate (zero differences) is NOT met.
+
+What exists: `PreparedCold::to_image` (`tools/dmb/crates/dmbc/src/cold/prepared/image.rs`) builds a `ProgramImage`
+from the frozen units, the class projection and the symbols, with no table assignment and no `.dmb` writer.
+`dmbc compile --emit-image <file>` (one-shot, full compile; with an incremental result pass `--no-cache`) writes it
+next to the normal outputs; "instead of the `.dmb`" is not done, and the daemon path only works when the daemon
+serves a full compile. `rustydream image-diff a.img b.img [--limit N]` runs `rustydream_image::canon::diff`
+(ignores ids, string and table order; compares everything else). The decoder is shared (`decode.rs`).
+
+Game test build (`fluffstation.test.dme`, `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`), units image vs `from_dmb` of the same compile
+(53,224 types, 132,291 procs, 8,004,469 instructions in both): proc code and heads equal except the map-instance
+init procs; counts per category (a=dmb, b=units; only-a / only-b / differing):
+header 0/0/1 (flags), type_order 0/0/1, types 0/23/426,683, proc_set 1,337/1,337/0, proc_code 1,337/1,337/1,237,
+globals 370/47/3, resources 3,819/2,417/0, instances 3,271/0/70, world 0/0/3, map 7,994/0/1.
+
+Timing (this machine, dev-fast dmbc, two workers): image from units 14.9 s (+0.55 s write) vs link
+(SymbolicLinking 5.2 s) + Composition (4.1 s, includes the `.dmb` write) = 9.3 s in the same run. The units image is
+SLOWER today because it is a cold decode of 8 M instructions plus the template conversion; it also produces less.
+`from_dmb` of the `.dmb` 11 s, diff 22 s.
+
+Reproduce: build dmbc (`cargo build --profile dev-fast -p dmbc` in `tools/dmb`) and rustydream (`-p rustydream` in `runtime`), copy
+`fluffstation.dme` to `fluffstation.test.dme`, `dmbc compile --no-daemon --no-cache -DCBT -DCIBUILDING -DCITESTING -DDEBUG
+--artifact-directory D --emit-image D/units.img fluffstation.test.dme`, then `rustydream image-from-dmb D/fluffstation.test.dmb --out D/dmb.img`,
+`rustydream image-diff D/dmb.img D/units.img`.
+
+Next steps, in order of count:
+1. Types (426k): header fields, var declarations, defaults, builtin overrides and mob rows of source types; reuse the
+   projection's headers/members logic from a NEW module (class_projection*, cold.rs were off limits to this lane).
+2. Type order: the writer's class order comes from the linker's `class_inventory`; mirror it or sort canonically.
+3. Map-instance init procs (1,337 only-a/only-b: keyed differently, instance numbering) and instances/map/resources:
+   resources need the `.rsc` file list (resources_maps stage), the map grid comes from the map stage.
+4. Globals (370 only-a): globals the linker adds (builtins); header flags and compat line; world client script.
+5. Print time-per-step in `to_image`; make the template conversion cached.

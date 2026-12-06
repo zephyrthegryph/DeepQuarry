@@ -21,6 +21,7 @@ pub(super) fn validate(request: &BuildRequest) -> Result<(), RequestFailure> {
         ("replay_inputs", &request.replay_inputs),
         ("artifact_directory", &request.artifact_directory),
         ("trace_path", &request.trace_path),
+        ("emit_image", &request.emit_image),
     ] {
         if let Some(path) = path {
             absolute(name, path)?;
@@ -59,6 +60,7 @@ mod tests {
             no_daemon: false,
             trace_path: None,
             warnings: Default::default(),
+            emit_image: None,
         }
     }
     #[test]
