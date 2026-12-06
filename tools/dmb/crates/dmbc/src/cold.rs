@@ -53,6 +53,7 @@ pub(crate) fn begin_answers<R: Resolver>(
                 db.begin_answers(&frontend.snapshot.tree, world, &|query| statics.resolve(*query));
                 // The inventory of procedure statics is the only part of the world a body edit moves.
                 db.set_answer_core(dm_ir::Resolver::answer_world(statics.underlying).unwrap_or(0));
+                db.set_answer_statics(statics.inventory_digest());
             }
             Err(_) => db.begin_answers(&frontend.snapshot.tree, None, &|query| {
                 resolver.resolve(*query)
