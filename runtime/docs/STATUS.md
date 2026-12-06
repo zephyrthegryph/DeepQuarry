@@ -52,7 +52,7 @@ feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchang
 `Copy` handle served by an installed `Host`. `#[auxmacros::bind]` emits a `NativeBind` row per bind under `inproc`.
 `runtime/crates/natives-verdigris` builds `vg-ffi` and `verdigris` (material_power) for x86_64, implements `Host` over
 `DmValue` (`load_field`/`store_field`, per-call list tables, persistent string/entity ids) and `install()` registers all
-259 binds as external natives (`verdigris`, `byond:<fn>_ffi`). 27 hand-written duplicates were deleted from
+259 binds as external natives (`verdigris`, `byond:<fn>_ffi`). 29 hand-written duplicates were deleted from
 `ecs/src/auxmos.rs`. x86_64 needed no source changes beyond the host layer (no 32-bit pointer assumptions were found in
 `vg-ffi`; i686-only pieces are the byondapi dependency and the DLL's global allocator, both outside the `inproc` build).
 
