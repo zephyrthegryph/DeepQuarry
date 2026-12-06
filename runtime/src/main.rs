@@ -10,6 +10,8 @@ use tokio::{
     net::TcpStream,
 };
 
+mod test_diff;
+
 #[derive(Debug, Parser)]
 #[command(name = "rustydream", version, about)]
 struct Cli {
@@ -45,6 +47,15 @@ enum Command {
         /// Re-link every proc to `.dmb` words and compare with the original code.
         #[arg(long)]
         verify: bool,
+    },
+    /// Compare two `unit_tests.json` results (DreamDaemon first, the runtime second), test for test.
+    /// Exits 1 when anything differs.
+    TestDiff {
+        dreamdaemon: PathBuf,
+        runtime: PathBuf,
+        /// Do not compare `duration_ds`.
+        #[arg(long)]
+        ignore_duration: bool,
     },
     /// Translate an existing OpenDream compiler JSON document to RustyDream IR.
     ImportOpenDreamJson { input: PathBuf, output: PathBuf },
@@ -124,6 +135,19 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::TestDiff { dreamdaemon, runtime, ignore_duration } => {
+            let load = |p: &PathBuf| -> Result<test_diff::Rows> {
+                let text = std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?;
+                let doc: serde_json::Value = serde_json::from_str(&text).with_context(|| format!("parse {}", p.display()))?;
+                test_diff::rows(&doc).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))
+            };
+            let report = test_diff::compare(&load(&dreamdaemon)?, &load(&runtime)?, ignore_duration);
+            print!("{}", test_diff::render(&report));
+            if report.differences() > 0 {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Command::ImageFromDmb { input, out, stats, opcodes, verify } => {
             use rustydream_image::from_dmb as fd;
             let started = std::time::Instant::now();

@@ -4,6 +4,7 @@
 //! `rustydream_image::ProgramImage` against a [`Host`] that owns objects and
 //! the world. See `runtime/docs/byond_ops.md`.
 
+pub mod conformance;
 pub mod ops;
 
 mod arith;

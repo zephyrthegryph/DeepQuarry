@@ -123,8 +123,27 @@ impl Vm {
                     }
                     last = Some(v);
                 }
+                0x05 => {
+                    // `\th`: ordinal suffix of the number just substituted.
+                    // The number is the digits just written (a constant slot is folded into the template).
+                    let digits: Vec<u8> = out.iter().rev().take_while(|c| c.is_ascii_digit()).copied().collect::<Vec<u8>>().into_iter().rev().collect();
+                    let k = String::from_utf8_lossy(&digits).parse::<i64>().unwrap_or(0);
+                    out.extend_from_slice(match (k % 100, k % 10) {
+                        (11..=13, _) => b"th",
+                        (_, 1) => b"st",
+                        (_, 2) => b"nd",
+                        (_, 3) => b"rd",
+                        _ => b"th",
+                    });
+                }
+                // Style markers (`\proper`, `\bold`, `\red`, ...) print nothing in the log.
+                0x15..=0x29 => {}
                 0x0a..=0x11 | 0x14 => {
                     let prev = last.clone();
+                    if matches!(m, 0x0a..=0x11) && matches!(prev, Some(Value::Obj(_))) && host.format_marker(m, prev.as_ref()).is_none() {
+                        // A pronoun for a plain datum is empty (checked against 516.1687).
+                        continue;
+                    }
                     if let Some(r) = host.format_marker(m, prev.as_ref()) {
                         out.extend_from_slice(&r);
                     } else {
@@ -236,11 +255,14 @@ impl Vm {
                         }
                     }
                 }
-                Value::Num(n as f32)
+                Value::Num((n > 0) as i32 as f32)
             }
             b"Cut" => {
                 let start = if args.is_empty() { 1 } else { int(&arg(0)) };
                 let end = int(&arg(1));
+                if start < 0 || end < 0 {
+                    return Err(Trap::Runtime("list index out of bounds".into()));
+                }
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
                     let list = host.lists().get_mut(l).unwrap();
                     for _ in s..e {
@@ -252,6 +274,9 @@ impl Vm {
             b"Copy" => {
                 let start = if args.is_empty() { 1 } else { int(&arg(0)) };
                 let end = int(&arg(1));
+                if start < 0 || end < 0 {
+                    return Err(Trap::Runtime("list index out of bounds".into()));
+                }
                 let src = host.lists().get(l).cloned().unwrap_or_default();
                 let mut out = DmList::default();
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
@@ -283,9 +308,16 @@ impl Vm {
             b"Insert" => {
                 let at = int(&arg(0));
                 let idx = if at <= 0 { len } else { (at as usize - 1).min(len) };
+                let mut flat = Vec::new();
+                for a in &args[1..] {
+                    match a {
+                        Value::List(_) => flat.extend(Self::list_items(host, a).unwrap_or_default()),
+                        other => flat.push(other.clone()),
+                    }
+                }
                 let list = host.lists().get_mut(l).unwrap();
-                for (k, a) in args[1..].iter().enumerate() {
-                    list.insert(idx + k, a.clone());
+                for (k, a) in flat.into_iter().enumerate() {
+                    list.insert(idx + k, a);
                 }
                 Value::Num((idx + 1) as f32)
             }
@@ -349,7 +381,7 @@ impl Vm {
     }
 
     fn core_op<H: Host>(&mut self, host: &mut H, op: u32, a: &[Value]) -> Result<Option<Value>, Trap> {
-        let num = |i: usize| -> Result<f32, Trap> { a[i].as_num().ok_or_else(|| bad("math", &a[i])) };
+        let num = |i: usize| -> Result<f32, Trap> { Ok(a[i].as_num().unwrap_or(0.0)) };
         let b = Value::bool;
         let n = |x: f32| Value::Num(x);
         let deg = std::f32::consts::PI / 180.0;
@@ -368,7 +400,11 @@ impl Vm {
             0x44 => {
                 let m = num(1)?;
                 if m == 0.0 {
-                    n(num(0)?)
+                    if a[1].is_null() {
+                        n(num(0)?)
+                    } else {
+                        return Err(Trap::Runtime("Division by zero".into()));
+                    }
                 } else {
                     n(((num(0)? / m) + 0.5).floor() * m)
                 }
@@ -388,21 +424,41 @@ impl Vm {
             0x69 => {
                 let x = num(0)?;
                 if x < 0.0 {
-                    return Err(Trap::Runtime("Cannot take the square root of a negative number".into()));
+                    return Err(Trap::Runtime(format!("illegal: sqrt({:.6})", x)));
                 }
                 n(x.sqrt())
             }
-            0x6d | 0x14d => match &a[0] {
+            0x14d => match &a[0] {
+                Value::Str(s) => n(String::from_utf8_lossy(s).chars().count() as f32),
+                other => n(Self::list_items(host, other).map(|i| i.len()).unwrap_or(0) as f32),
+            },
+            0x6d => match &a[0] {
                 Value::Str(s) => n(s.len() as f32),
                 Value::List(l) => n(host.lists().get(*l).map(|x| x.len()).unwrap_or(0) as f32),
                 _ => n(0.0),
             },
-            0x6e | 0x14e => match &a[0] {
+            0x14e => match &a[0] {
+                // Character positions: the text is read as UTF-8.
+                Value::Str(s) => {
+                    let chars: Vec<char> = String::from_utf8_lossy(s).chars().collect();
+                    match text::resolve_range(chars.len(), int(&a[1]), int(&a[2])) {
+                        Some((b, e)) => Value::text(&chars[b..e].iter().collect::<String>()),
+                        None => Value::text(""),
+                    }
+                }
+                _ => Value::Null,
+            },
+            0x6e => match &a[0] {
                 Value::Str(s) => Value::bytes(&text::copytext(s, int(&a[1]), int(&a[2]))),
                 _ => Value::Null,
             },
             0x6f | 0x70 | 0x14f | 0x150 => match (&a[0], &a[1]) {
-                (Value::Str(h), Value::Str(nd)) => n(text::findtext(h, nd, int(&a[2]), int(&a[3]), matches!(op, 0x70 | 0x150)) as f32),
+                (Value::Str(_) | Value::Num(_), Value::Str(_) | Value::Num(_)) => {
+                    // Numbers are not converted: findtext(12345, 3) is 1 (both read as empty text).
+                    let h = if let Value::Str(s) = &a[0] { s.to_vec() } else { Vec::new() };
+                    let nd = if let Value::Str(s) = &a[1] { s.to_vec() } else { Vec::new() };
+                    n(text::findtext(&h, &nd, int(&a[2]), int(&a[3]), matches!(op, 0x70 | 0x150)) as f32)
+                }
                 _ => n(0.0),
             },
             0x132 | 0x133 | 0x153 | 0x154 => match (&a[0], &a[1]) {
@@ -449,11 +505,11 @@ impl Vm {
                 } else {
                     a.to_vec()
                 };
-                n(self.extreme(&items, op == 0xa5)?)
+                self.extreme(host, &items, op == 0xa5)?
             }
             0xd0 | 0xd1 => {
-                let items = Self::list_items(host, &a[0]).unwrap_or_default();
-                n(self.extreme(&items, op == 0xd0)?)
+                let items = Self::list_items(host, &a[0]).unwrap_or_else(|| a.to_vec());
+                self.extreme(host, &items, op == 0xd0)?
             }
             0xa8 => Value::bytes(&text::ckey(&self.text_arg(host, &a[0]))),
             0xbb => Value::text(&format!("#{:02x}{:02x}{:02x}", int(&a[0]).clamp(0, 255), int(&a[1]).clamp(0, 255), int(&a[2]).clamp(0, 255))),
@@ -481,7 +537,7 @@ impl Vm {
             0xd2 => {
                 let items = Self::list_items(host, &a[0]).unwrap_or_default();
                 if items.is_empty() {
-                    Value::Null
+                    return Err(Trap::Runtime("pick() from empty list".into()));
                 } else {
                     let i = (self.rand_unit() * items.len() as f32) as usize;
                     items[i.min(items.len() - 1)].clone()
@@ -491,8 +547,16 @@ impl Vm {
                 self.seed(num(0)? as i64 as u64);
                 Value::Null
             }
-            0xdb | 0x14c => match &a[0] {
+            0xdb => match &a[0] {
                 Value::Str(s) => text::text2ascii(s, int(&a[1])),
+                _ => Value::Null,
+            },
+            0x14c => match &a[0] {
+                Value::Str(s) => {
+                    let chars: Vec<char> = String::from_utf8_lossy(s).chars().collect();
+                    let i = int(&a[1]);
+                    n(if i >= 1 && (i as usize) <= chars.len() { chars[i as usize - 1] as u32 as f32 } else { 0.0 })
+                }
                 _ => Value::Null,
             },
             0xdc => Value::bytes(&text::ascii2text(num(0)?)),
@@ -518,10 +582,16 @@ impl Vm {
                     let items = parts.iter().map(|p| Value::bytes(p)).collect();
                     Value::List(host.lists().alloc_items(items))
                 }
+                (Value::Null, _) => Value::List(host.lists().alloc_items(Vec::new())),
                 _ => Value::Null,
             },
             0x137 => {
-                let Some(items) = Self::list_items(host, &a[0]) else { return Ok(Some(Value::Null)) };
+                let Some(items) = Self::list_items(host, &a[0]) else {
+                    return Ok(Some(match &a[0] {
+                        Value::Null => Value::Null,
+                        other => Value::bytes(&self.to_text(host, other)),
+                    }));
+                };
                 let glue = self.text_arg(host, &a[1]);
                 let len = items.len();
                 let mut out = Vec::new();
@@ -558,8 +628,12 @@ impl Vm {
                     digits.push(b'0');
                 }
                 while v > 0 {
-                    digits.push(std::char::from_digit((v % radix as i64) as u32, radix).unwrap().to_ascii_uppercase() as u8);
+                    digits.push(std::char::from_digit((v % radix as i64) as u32, radix).unwrap().to_ascii_lowercase() as u8);
                     v /= radix as i64;
+                }
+                let width = int(&a[1]).clamp(0, 64) as usize;
+                while digits.len() < width {
+                    digits.push(b'0');
                 }
                 if neg {
                     digits.push(b'-');
@@ -605,7 +679,7 @@ impl Vm {
                 Value::Str(s) => self.json_decode(host, s)?,
                 _ => Value::Null,
             },
-            0x107 => Value::bytes(&codec::url_encode(&self.text_arg(host, &a[0]), int(&a[1]) == 1)),
+            0x107 => Value::bytes(&codec::url_encode(&self.text_arg(host, &a[0]), int(&a[1]) != 1)),
             0x108 => Value::bytes(&codec::url_decode(&self.text_arg(host, &a[0]))),
             0x109 => Value::bytes(&codec::hex(&codec::md5(&self.text_arg(host, &a[0])))),
             0x14b => Value::bytes(&codec::hex(&codec::sha1(&self.text_arg(host, &a[0])))),
@@ -639,24 +713,34 @@ impl Vm {
     fn is_type<H: Host>(&mut self, host: &mut H, v: &Value, ty: &Value) -> bool {
         match (v, ty) {
             (Value::Obj(o), Value::Type { ty, .. }) => host.type_of(*o).map(|t| self.is_subtype(t, *ty)).unwrap_or(false),
-            (Value::Type { ty: x, .. }, Value::Type { ty: y, .. }) => self.is_subtype(*x, *y),
             (Value::List(_), Value::Prim(40)) => true,
             (Value::Prim(x), Value::Prim(y)) => x == y,
             _ => false,
         }
     }
 
-    fn extreme(&mut self, items: &[Value], min: bool) -> Result<f32, Trap> {
-        let mut best: Option<f32> = None;
+    fn value_less<H: Host>(&mut self, host: &mut H, a: &Value, b: &Value) -> Result<bool, Trap> {
+        match (a.is_null(), b.is_null()) {
+            (true, true) => Ok(false),
+            (true, false) => Ok(true),
+            (false, true) => Ok(false),
+            _ => self.compare(host, 0x39, a, b),
+        }
+    }
+
+    /// `min()` / `max()`: numbers and text compare as `<` does, null is below every number.
+    fn extreme<H: Host>(&mut self, host: &mut H, items: &[Value], min: bool) -> Result<Value, Trap> {
+        let mut best: Option<Value> = None;
         for it in items {
-            let x = it.as_num().ok_or_else(|| bad("min/max", it))?;
             best = Some(match best {
-                None => x,
-                Some(b) if min => b.min(x),
-                Some(b) => b.max(x),
+                None => it.clone(),
+                Some(b) => {
+                    let replace = if min { self.value_less(host, it, &b)? } else { self.value_less(host, &b, it)? };
+                    if replace { it.clone() } else { b }
+                }
             });
         }
-        Ok(best.unwrap_or(0.0))
+        Ok(best.unwrap_or(Value::Num(0.0)))
     }
 
     fn rand_range(&mut self, lo: i64, hi: i64) -> f32 {

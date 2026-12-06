@@ -81,3 +81,34 @@ sql_query_blocking, url_decode, url_encode. (Implemented but never called: `git_
 
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
+
+
+## 2026-12-06 Differential conformance harness (feat/runtime-conformance)
+
+Works: `runtime/conformance/snippets/*.dm` is the one corpus (667 snippets; the 157 old bvm snippets plus new probes of `inferred` rows, in 16 files).
+`runtime/conformance/golden.txt` is the DreamDaemon transcript (header `# byond 516.1687`). `cargo test -p rustydream-bvm` builds the corpus
+into one `.dme` (`runtime/crates/bvm/src/conformance.rs`, driver runs each entry under try/catch, `del(world)` at the end), runs it on bvm and
+requires every snippet to equal golden or be a `## <name>` entry of `runtime/conformance/known_differences.md` (exact golden/ours lines); an
+entry that now matches also fails. No silent skips.
+
+First run: 7 of 164 snippets differed; on the 667 corpus 140 differed. Now 38 differ, all listed (regex 0x13a unimplemented in the mem host, 8 RNG
+sequence snippets, `\icon`/`\ref`/`\th`, dynamic `vars`, `new()` Del at scope end, two error texts).
+
+Commands:
+- Regenerate golden (real DD, headless, test_world slot, 5 min cap, killed by PID): `bash runtime/tools/conformance_golden.sh`
+- Diff now (rewrites golden with `--write-golden`): `bash runtime/tools/conformance_run.sh`
+- Needs `cargo build -p rustydream-bvm --example conformance` first.
+
+Not done: `byond_ops.md` rows were not flipped to `verified` in bulk (the snippets prove them but the table in `ops.rs` was not edited); the 38 known
+differences above; regex and the `vars` list in the mem host.
+
+### `rustydream test-diff`
+
+`rustydream test-diff <dreamdaemon.json> <runtime.json> [--ignore-duration]` compares two unit-test result files (object keyed by test name, array of
+rows with `name`, or a `data/test-runs/<id>.json` record with `.tests`). Prints counts (both pass, both fail same message, status differs, only in
+one side) and each differing test; exit 1 on any difference. Statuses 0/1/2 are passed/failed/skipped; messages, runtimes and runtime_errors are
+compared; `ticks` never.
+DreamDaemon side: `bash tools/focused_test.sh /datum/unit_test/<name> [...]`; it prints `FOCUSED RESULT ... (json: <path>)`, normally
+`data/test-runs/<id>.json` (rows under `.tests`); the raw per-world file is `data/unit_tests.json` (world param `unit-tests-file`).
+
+Number format, verified on DreamDaemon 516.1687 (`num_format.dm`, `numfmt_pin_*`): an integer-valued number up to 2^24 prints in full in text embedding, `world.log` and json_encode (`[1000*1000]` is `1000000`, `[1234567]` is `1234567`); a non-integer or larger value prints with 6 significant digits (`1000000.5` is `1e+06`, `1234567.89` is `1.23457e+06`, `[100000*100000]` is `1e+10`); `num2text(1234567)` is always `%.6g` (`1.23457e+06`). `null == 0` is false (`eq_null_zero` prints 0).

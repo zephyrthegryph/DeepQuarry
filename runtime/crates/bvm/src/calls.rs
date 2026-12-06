@@ -206,21 +206,27 @@ impl Vm {
                     self.enter(fib, *p, Value::Null, args, RetMode::Push)
                 }
             }
-            Value::Str(s) => match self.find_global_proc(s) {
-                Some(p) => self.enter(fib, p, Value::Null, args, RetMode::Push),
-                None => {
-                    let _ = host;
-                    Err(Trap::Runtime(format!("call(): no global proc \"{}\"", String::from_utf8_lossy(s))))
+            Value::Str(s) => {
+                let name = s.strip_prefix(b"/proc/").unwrap_or(s);
+                match self.find_global_proc(name) {
+                    Some(p) => self.enter(fib, p, Value::Null, args, RetMode::Push),
+                    None => {
+                        let _ = host;
+                        Err(Trap::Runtime("bad proc".into()))
+                    }
                 }
-            },
-            other => Err(Trap::Runtime(format!("call() of {}", other.kind_name()))),
+            }
+            _ => Err(Trap::Runtime("bad proc".into())),
         }
     }
 
     /// `call(obj, name)(args)`.
     fn call_by_name<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, obj: Value, name: &Value, args: CallArgs) -> Result<(), Trap> {
+        if let Value::Proc(p) = name {
+            return self.enter(fib, *p, obj, args, RetMode::Push);
+        }
         let Value::Str(n) = name else {
-            return Err(Trap::Runtime("call(): the proc name must be text".into()));
+            return Err(Trap::Runtime("bad proc".into()));
         };
         let Some(id) = self.find_str(n) else {
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
@@ -239,7 +245,7 @@ impl Vm {
                 fib.stack.push(Value::List(id));
                 return Ok(());
             }
-            other => return Err(Trap::Runtime(format!("Cannot create an object of {}", other.kind_name()))),
+            other => return Err(Trap::Runtime(format!("Cannot create objects of type {}.", if other.is_null() { "null".to_string() } else { other.kind_name().to_string() }))),
         };
         let obj = host.new_object(tid).map_err(Trap::Runtime)?;
         let chain = self.type_chain(tid);

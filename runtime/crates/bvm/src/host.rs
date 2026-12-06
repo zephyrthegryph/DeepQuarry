@@ -106,6 +106,11 @@ pub trait Host {
         let _ = message;
     }
 
+    /// The scheduler's clock (ticks) before each fiber slice; hosts serve `world.time` from it.
+    fn set_clock(&mut self, now: f32) {
+        let _ = now;
+    }
+
     /// A text-macro marker byte after `0xff` in a format template (`\the`,
     /// `\he`, ...). `arg` is the value of the following slot, if the marker
     /// takes one. `None` keeps the two raw bytes in the text.

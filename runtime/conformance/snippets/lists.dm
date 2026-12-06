@@ -1,8 +1,3 @@
-//! Lists and associative lists.
-#[macro_use]
-mod common;
-
-suite!(img, r####"
 /proc/llen()
     var/list/L = list(1, 2, 3)
     return L.len
@@ -131,44 +126,67 @@ suite!(img, r####"
     var/list/L = list(2, 2, 2)
     L -= 2
     return L.len
-"####);
-
-num_tests!(img;
-    length: "llen"() => 3.0;
-    index_read: "lget"() => 20.0;
-    index_write: "lset"() => 45.0;
-    append_with_plus_equals: "ladd"() => 26.0;
-    minus_equals_removes_one_instance: "lremove"() => 3.0;
-    assoc_read: "assoc"() => 3.0;
-    assoc_write_adds_a_key: "assocset"() => 71.0;
-    assoc_missing_key_is_null: "assocmissing"() => 1.0;
-    assoc_augmented_assignment: "assocaug"() => 5.0;
-    in_operator: "inlist"() => 10.0;
-    add_remove_find: "procs"() => 202.0;
-    cut_range: "cut"() => 34.0;
-    copy_is_independent: "copy"() => 19.0;
-    insert_at_index: "insert"() => 123.0;
-    swap_elements: "swap"() => 321.0;
-    list_plus_list: "concatlists"() => 3.0;
-    lists_are_references: "alias"() => 2.0;
-    set_length: "lenset"() => 1.0;
-    for_in_list: "forin"() => 10.0;
-    for_over_assoc_keys: "forassoc"() => 3.0;
-    nested_lists: "nested"() => 32.0;
-    list_minus_list: "lsub"() => 2.0;
-    splittext_gives_a_list: "split"() => 31.0;
-    find_missing_is_zero: "findmissing"() => 0.0;
-    for_over_empty_list: "emptyfor"() => 5.0;
-    list_passed_by_reference: "byref"() => 2.0;
-    null_entries_are_kept: "nullentry"() => 31.0;
-    add_flattens_a_list_argument: "addlist"() => 3.0;
-    #[ignore = "unsure: whether L -= x removes every instance or only the first"]
-    minus_equals_removes_every_instance: "removeall"() => 0.0;
-    #[ignore = "unsure: the return value of list.Add()"]
-    add_returns: "addret"() => 1.0;
-);
-
-text_tests!(img;
-    join_with_glue: "join" => "a-b-c";
-    list_length_in_text: "listtext" => "2";
-);
+/proc/snip_lists_length()
+    world.log << llen()
+/proc/snip_lists_index_read()
+    world.log << lget()
+/proc/snip_lists_index_write()
+    world.log << lset()
+/proc/snip_lists_append_with_plus_equals()
+    world.log << ladd()
+/proc/snip_lists_minus_equals_removes_one_instance()
+    world.log << lremove()
+/proc/snip_lists_assoc_read()
+    world.log << assoc()
+/proc/snip_lists_assoc_write_adds_a_key()
+    world.log << assocset()
+/proc/snip_lists_assoc_missing_key_is_null()
+    world.log << assocmissing()
+/proc/snip_lists_assoc_augmented_assignment()
+    world.log << assocaug()
+/proc/snip_lists_in_operator()
+    world.log << inlist()
+/proc/snip_lists_add_remove_find()
+    world.log << procs()
+/proc/snip_lists_cut_range()
+    world.log << cut()
+/proc/snip_lists_copy_is_independent()
+    world.log << copy()
+/proc/snip_lists_insert_at_index()
+    world.log << insert()
+/proc/snip_lists_swap_elements()
+    world.log << swap()
+/proc/snip_lists_list_plus_list()
+    world.log << concatlists()
+/proc/snip_lists_lists_are_references()
+    world.log << alias()
+/proc/snip_lists_set_length()
+    world.log << lenset()
+/proc/snip_lists_for_in_list()
+    world.log << forin()
+/proc/snip_lists_for_over_assoc_keys()
+    world.log << forassoc()
+/proc/snip_lists_nested_lists()
+    world.log << nested()
+/proc/snip_lists_list_minus_list()
+    world.log << lsub()
+/proc/snip_lists_splittext_gives_a_list()
+    world.log << split()
+/proc/snip_lists_find_missing_is_zero()
+    world.log << findmissing()
+/proc/snip_lists_for_over_empty_list()
+    world.log << emptyfor()
+/proc/snip_lists_list_passed_by_reference()
+    world.log << byref()
+/proc/snip_lists_null_entries_are_kept()
+    world.log << nullentry()
+/proc/snip_lists_add_flattens_a_list_argument()
+    world.log << addlist()
+/proc/snip_lists_minus_equals_removes_every_instance()
+    world.log << removeall()
+/proc/snip_lists_add_returns()
+    world.log << addret()
+/proc/snip_lists_join_with_glue()
+    world.log << join()
+/proc/snip_lists_list_length_in_text()
+    world.log << listtext()
