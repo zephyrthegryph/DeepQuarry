@@ -81,3 +81,44 @@ sql_query_blocking, url_decode, url_encode. (Implemented but never called: `git_
 
 Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
 DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.
+
+## 2026-12-06 World from the image (feat/runtime-world-from-image)
+
+New crate `runtime/crates/bworld`: a world over `ProgramImage` that implements the bvm `Host` trait, plus the
+`boot-image` command. Decision: it is its own small object store rather than input-neutral `ecs`, because `ecs`
+(18.8k lines) is welded to OpenDream types; nothing in it names an OpenDream opcode.
+
+Reproduce (real game .dmb, from `runtime/`):
+
+    cargo build --release -p rustydream-bworld --examples
+    ./target/release/examples/explore.exe <game.dmb>
+    rustydream boot-image <file.dmb|file.img> [--bind ..] [--exit-after-ready] [--stage-timeout-seconds N] [--world-params "a=b&c=d"]
+
+Stages on the real game (`fluffstation.test.dmb`: 53223 types, 132291 procs, 8.0M instructions):
+
+| stage | result | time |
+|---|---|---|
+| load image | ok | 9.6 s |
+| 1 types (parents, var tables, proc tables) | 5.5M var entries; 20000 sampled (type,var) pairs vs chain walk: 0 failures | 0.13 s |
+| 2 globals | 4767 globals, 3385 constant, init order listed | <0.01 s |
+| 3 map | 35,081 objects, 3 z-levels, counts match the image; `Instance.init` run through bvm | ~1 s |
+| 4 Host | vars incl. builtins and live `vars`/`global.vars`, new/del, world vars and params, proc lookup with `..()`, Time2Text(TZ), GetConfig(env), image, locate/get_step/range/block, file ops | |
+| 5 boot | global initializers run until the first failure below; `world/New` not reached | 0.5 s |
+
+First failure now: `<generated proc 120689>` (global init) calls `RegexNew` (0x13a), not implemented.
+
+Missing host built-ins by call sites (game-wide): CallLib 409, LoadExt 260, CallExt 259, NewArgList 209 (interpreter),
+Viewers 121, RegexNew 120, MatrixNew 111, View 89, Step 78, WinOutput 64, WinSet 57, Index 55, RefCount 49, StepTowards 39.
+Undefined methods (no proc defines them): list Cut 603, Join 119, Swap 45, then OpenPort, SetConfig, RemoveAll, Flush.
+
+### For the bvm lane (interpreter core gaps found)
+Added by this lane in bvm: `DmList.vars_of` (live `vars` view), `GlobalVars` indexing, world procs get `src = world`,
+`..()` walks same-type duplicate proc entries before the parent, `NewImageArgList` pops 1, `null + list`, list `|`/`&`,
+`DmList.alist` (NewAList keys are never positional). Still open: `NewArgList` (0xcf) needs interpreter expansion,
+list `Cut`/`Join`/`Swap` methods, alist lookup is a linear scan (the game builds ~213k-row alists: needs a hash index).
+
+### Next steps
+1. RegexNew + regex methods (Find/Replace) in `bworld` host; MatrixNew; View/Viewers/Step.
+2. Keep running `explore` and fixing the top failure until `/world/New` runs; then `SetupLogging`, `RunUnitTests`
+   (world params `test-focus`, `unit-tests-file`; needs the Verdigris natives from the natives lane).
+3. Hash-index alists; scheduler already drives sleep/spawn from ticks (`run.rs`).

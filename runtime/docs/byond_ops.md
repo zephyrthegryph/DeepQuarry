@@ -204,7 +204,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0xd0 | MinList | `-` | 1 | 1 | fall | verified | core | MinList: min(list). |
 | 0xd1 | MaxList | `-` | 1 | 1 | fall | verified | core | MaxList: max(list). |
 | 0xd2 | Pick | `-` | 1 | 1 | fall | verified | core | Pick: pops a list; pushes a random element. |
-| 0xd3 | NewImageArgList | `-` | 2 | 1 | fall | inferred | host | NewImageArgList: image(arglist) with a leading target. |
+| 0xd3 | NewImageArgList | `-` | 1 | 1 | fall | verified | host | NewImageArgList: image(a, b, name = c): pops one assoc list of the arguments (dmbc: named_arguments, then 0xd3). |
 | 0xd4 | NewImageArgs | `u` | op0 | 1 | fall | inferred | host | NewImageArgs: image(a, b, ...) pops n. |
 | 0xd7 | FCopyRsc | `-` | 1 | 1 | fall | verified | host | FCopyRsc. |
 | 0xd9 | ShellAllowed | `-` | see note | 0 | fall | unused | host | ShellAllowed: not emitted. |

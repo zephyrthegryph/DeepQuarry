@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rustydream_bvm::ops::{Class, ROWS};
 use rustydream_image::{Const, Operand, ProgramImage, StrId, TypeId, VarRef, from_dmb};
+use rustydream_bvm as _;
 
+use crate::run::Runner;
 use crate::world::World;
 
 #[derive(Clone, Debug, Default)]
@@ -219,10 +221,12 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         ),
     );
     let failures = check_types(&world, 20_000);
+    let globals_pending = image.globals.iter().filter(|g| matches!(g.default, Const::Hidden(_))).count();
 
     let t = Instant::now();
     let order = world.global_init_order();
-    let pending: std::collections::HashSet<_> = world.globals_pending.iter().copied().collect();
+    let pending: std::collections::HashSet<_> = image.globals.iter().enumerate().filter(|(_, g)| matches!(g.default, Const::Hidden(_))).map(|(i, _)| rustydream_image::GlobalId(i as u32)).collect();
+    let _ = globals_pending;
     let assigned: std::collections::HashSet<_> = order.iter().map(|e| e.0).collect();
     let unassigned = pending.iter().filter(|g| !assigned.contains(g)).count();
     stage(
@@ -243,44 +247,93 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         eprintln!("[boot-image]   init #{i}: global {} ({name}) {line}", g.0);
     }
 
-    // Stage 3.
+    // Stages 3 to 5: global initializers, the map, world/New(), through the interpreter.
+    world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();
-    let report = world.instantiate_map();
-    stage(
-        "map",
-        t,
-        &format!(
-            "{:?} = {} cells, {} areas, {} objects now in the world; placements with overrides {}",
-            report.dimensions, report.cells, report.areas, report.objects_total_after, report.placements_with_init
-        ),
-    );
+    let vm = rustydream_bvm::Vm::new(image.clone());
+    stage("interpreter", t, "string index and global table built");
+    let mut runner = Runner::new(vm, world);
+    let timeout = opts.stage_timeout_seconds.map(Duration::from_secs);
+    let outcome = runner.boot(timeout, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
     let mut map_failed = 0;
-    for z in 0..report.turfs_per_z.len() {
-        let placed = report.objects_per_z[z] + report.mobs_per_z[z];
-        let ok = placed == report.image_objects_per_z[z];
-        if !ok {
-            map_failed += 1;
+    if let Some(report) = &outcome.map {
+        stage(
+            "map",
+            Instant::now() - Duration::from_secs_f64(outcome.map_seconds),
+            &format!(
+                "{:?} = {} cells, {} areas, {} objects now in the world; {} placements with overrides, {} failed procs",
+                report.dimensions, report.cells, report.areas, report.objects_total_after, report.placements_with_init, report.proc_errors
+            ),
+        );
+        if let Some(e) = &report.first_error {
+            eprintln!("[boot-image]   first map proc failure: {e}");
         }
+        for z in 0..report.turfs_per_z.len() {
+            let placed = report.objects_per_z[z] + report.mobs_per_z[z];
+            let ok = placed == report.image_objects_per_z[z];
+            if !ok {
+                map_failed += 1;
+            }
+            eprintln!(
+                "[boot-image]   z={}: {} turfs, {} objs + {} mobs placed, image lists {} {}",
+                z + 1,
+                report.turfs_per_z[z],
+                report.objects_per_z[z],
+                report.mobs_per_z[z],
+                report.image_objects_per_z[z],
+                if ok { "ok" } else { "MISMATCH" }
+            );
+        }
+    }
+    let world = &runner.world;
+    let mut by_count: Vec<(&String, &u64)> = world.gaps.iter().collect();
+    by_count.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    eprintln!("[boot-image] world gaps and notes (named, counted), {} distinct:", by_count.len());
+    for (g, n) in by_count.iter().take(40) {
+        eprintln!("[boot-image]   {n:>9} x {g}");
+    }
+    eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
+    for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {
+        eprintln!("[boot-image]   {n:>9} x {op:#x} {name}");
+    }
+    eprintln!("[boot-image] host built-in opcode calls (count):");
+    for (op, name, n) in runner.host_builtin_calls().iter().take(30) {
+        eprintln!("[boot-image]   {n:>9} x {op:#x} {name}");
+    }
+    if let Some(f) = &outcome.global_init {
+        eprintln!("[boot-image] instructions around the global initializer failure (pc {}):", f.pc);
+        for l in runner.window(f, 12) {
+            eprintln!("[boot-image]   {l}");
+        }
+    }
+    for (i, f) in runner.failures.iter().enumerate().take(10) {
         eprintln!(
-            "[boot-image]   z={}: {} turfs, {} objs + {} mobs placed, image lists {} {}",
-            z + 1,
-            report.turfs_per_z[z],
-            report.objects_per_z[z],
-            report.mobs_per_z[z],
-            report.image_objects_per_z[z],
-            if ok { "ok" } else { "MISMATCH" }
+            "[boot-image] fiber failure #{i} at tick {}: {} (pc {}): {}{}",
+            f.when_tick,
+            f.proc_label,
+            f.pc,
+            f.message,
+            f.unimplemented_opcode.map(|o| format!(" [opcode {o:#x}]")).unwrap_or_default()
         );
     }
-    if !world.gaps.is_empty() {
-        eprintln!("[boot-image] gaps hit while building the world (named, counted):");
-        for (g, n) in &world.gaps {
-            eprintln!("[boot-image]   {n:>8} x {}", world.gap_text(g));
-        }
-    }
+    eprintln!(
+        "[boot-image] boot: global init {}, world/New {}, ticks {}, fibers finished {}, still queued {}, timed out {}",
+        if outcome.global_init.is_none() { "ok" } else { "FAILED" },
+        match (outcome.world_new_started, outcome.world_new_returned, &outcome.world_new_failure) {
+            (false, _, _) => "not started".to_string(),
+            (_, true, _) => "returned".to_string(),
+            (_, _, Some(f)) => format!("FAILED in {} (pc {}): {}", f.proc_label, f.pc, f.message),
+            _ => "still running".to_string(),
+        },
+        outcome.ticks,
+        runner.fibers_run,
+        runner.live_fibers(),
+        outcome.timed_out
+    );
 
     // Census for stage 4/5.
     let t = Instant::now();
-    let c = census(&world);
+    let c = census(&runner.world);
     let host_ops: u64 = c.opcodes.iter().filter(|o| o.1 == Class::Host).map(|o| o.2).sum();
     stage(
         "census",
@@ -297,9 +350,6 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         eprintln!("[boot-image]   {n:>9} {name}");
     }
 
-    eprintln!(
-        "[boot-image] stages 4-5 (host + boot sequence): not run, the bvm interpreter has not landed (see runtime/docs/STATUS.md)"
-    );
     eprintln!("[boot-image] total {:.2}s", total.elapsed().as_secs_f64());
     if failures > 0 || map_failed > 0 {
         return Err(format!("{failures} type check failures, {map_failed} map count mismatches"));

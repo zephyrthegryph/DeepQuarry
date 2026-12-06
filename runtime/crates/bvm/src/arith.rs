@@ -56,6 +56,34 @@ impl Vm {
         match op {
             OP_ADD => self.add(host, a, b),
             OP_SUB => self.sub(host, a, b),
+            OP_BOR | OP_BAND if matches!(a, Value::List(_)) => {
+                let Value::List(l) = a else { unreachable!() };
+                let mut out = host.lists().get(l).ok_or_else(|| Trap::Runtime("bad list".into()))?.clone();
+                let rhs: Vec<Value> = match &b {
+                    Value::List(r) => host.lists().get(*r).ok_or_else(|| Trap::Runtime("bad list".into()))?.items.clone(),
+                    Value::Null => Vec::new(),
+                    other => vec![other.clone()],
+                };
+                if op == OP_BOR {
+                    for it in rhs {
+                        if out.position(&it).is_none() {
+                            out.push(it);
+                        }
+                    }
+                } else {
+                    let mut kept = crate::list::DmList::default();
+                    for (i, it) in out.items.iter().enumerate() {
+                        if rhs.iter().any(|r| r.dm_eq(it)) {
+                            match &out.assoc {
+                                Some(av) if !av[i].is_null() => kept.push_assoc(it.clone(), av[i].clone()),
+                                _ => kept.push(it.clone()),
+                            }
+                        }
+                    }
+                    out = kept;
+                }
+                Ok(Value::List(host.lists().alloc(out)))
+            }
             _ => {
                 let (x, y) = match (a.as_num(), b.as_num()) {
                     (Some(x), Some(y)) => (x, y),
@@ -122,6 +150,10 @@ impl Vm {
                 Ok(Value::bytes(&out))
             }
             (Value::Null, Value::Str(_)) => Ok(b),
+            (Value::Null, Value::List(_)) => {
+                let empty = Value::List(host.lists().alloc(Default::default()));
+                self.add(host, empty, b)
+            }
             (Value::List(l), _) => {
                 let mut items = host.lists().get(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?.clone();
                 match &b {

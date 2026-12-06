@@ -46,6 +46,19 @@ enum Command {
         #[arg(long)]
         verify: bool,
     },
+    /// Boot a game from a `.dmb` (or a saved `.img`) through the BYOND-instruction interpreter.
+    BootImage {
+        input: PathBuf,
+        #[arg(long)]
+        bind: Option<String>,
+        #[arg(long)]
+        exit_after_ready: bool,
+        #[arg(long)]
+        stage_timeout_seconds: Option<u64>,
+        /// `world.params` as `a=b&c=d`.
+        #[arg(long)]
+        world_params: Option<String>,
+    },
     /// Translate an existing OpenDream compiler JSON document to RustyDream IR.
     ImportOpenDreamJson { input: PathBuf, output: PathBuf },
     /// Decode and print verified MIR from an OpenDream compiler JSON document.
@@ -124,6 +137,10 @@ async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Serve { bind } => rustydream_server::serve(bind).await,
         Command::Query { address, topic } => query(address, &topic).await,
+        Command::BootImage { input, bind, exit_after_ready, stage_timeout_seconds, world_params } => {
+            let opts = rustydream_bworld::boot::BootOptions { input, bind, exit_after_ready, stage_timeout_seconds, world_params };
+            rustydream_bworld::boot::run(&opts).map_err(|e| anyhow::anyhow!("{e}"))
+        }
         Command::ImageFromDmb { input, out, stats, opcodes, verify } => {
             use rustydream_image::from_dmb as fd;
             let started = std::time::Instant::now();

@@ -8,11 +8,17 @@ pub struct DmList {
     pub items: Vec<Value>,
     /// Associated value per item (same length as `items`) once any key has one.
     pub assoc: Option<Vec<Value>>,
+    /// Set on the `vars` list of an object: a live view. The items are the
+    /// variable names; `L[name]` reads and writes go to the host's variable
+    /// store instead of this list.
+    pub vars_of: Option<crate::ids::ObjId>,
+    /// An `alist()`: every key, numbers included, is an association key (no positional indexing).
+    pub alist: bool,
 }
 
 impl DmList {
     pub fn from_items(items: Vec<Value>) -> Self {
-        Self { items, assoc: None }
+        Self { items, assoc: None, vars_of: None, alist: false }
     }
 
     pub fn len(&self) -> usize {
@@ -155,6 +161,7 @@ impl ListStore {
     pub fn index(&self, id: ListId, key: &Value) -> Result<Value, String> {
         let l = self.get(id).ok_or("bad list")?;
         match key {
+            k if l.alist => Ok(l.assoc_get(k)),
             Value::Num(n) => {
                 let i = *n as i64;
                 if i >= 1 && (i as usize) <= l.len() {
@@ -172,6 +179,10 @@ impl ListStore {
     pub fn set_index(&mut self, id: ListId, key: &Value, v: Value) -> Result<(), String> {
         let l = self.get_mut(id).ok_or("bad list")?;
         match key {
+            k if l.alist => {
+                l.assoc_set(k.clone(), v);
+                Ok(())
+            }
             Value::Num(n) => {
                 let i = *n as i64;
                 if i >= 1 && (i as usize) <= l.len() {

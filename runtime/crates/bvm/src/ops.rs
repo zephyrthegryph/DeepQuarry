@@ -286,7 +286,7 @@ pub static ROWS: &[OpInfo] = &[
     row(0xd0, "MinList", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "MinList: min(list)."),
     row(0xd1, "MaxList", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "MaxList: max(list)."),
     row(0xd2, "Pick", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Core, "Pick: pops a list; pushes a random element."),
-    row(0xd3, "NewImageArgList", "-", Count::N(2), Count::N(1), Flow::Fall, Status::Inferred, Class::Host, "NewImageArgList: image(arglist) with a leading target."),
+    row(0xd3, "NewImageArgList", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Host, "NewImageArgList: image(a, b, name = c): pops one assoc list of the arguments (dmbc: named_arguments, then 0xd3)."),
     row(0xd4, "NewImageArgs", "u", Count::Op(0), Count::N(1), Flow::Fall, Status::Inferred, Class::Host, "NewImageArgs: image(a, b, ...) pops n."),
     row(0xd7, "FCopyRsc", "-", Count::N(1), Count::N(1), Flow::Fall, Status::Verified, Class::Host, "FCopyRsc."),
     row(0xd9, "ShellAllowed", "-", Count::Special, Count::N(0), Flow::Fall, Status::Unused, Class::Host, "ShellAllowed: not emitted."),

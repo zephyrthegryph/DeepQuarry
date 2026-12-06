@@ -161,7 +161,7 @@ impl TypeTable {
                 Some(p) => infos[p.index()].vars.to_vec(),
                 None => Vec::new(),
             };
-            let mut set = |table: &mut Vec<(StrId, Const)>, k: StrId, v: Const| {
+            let set = |table: &mut Vec<(StrId, Const)>, k: StrId, v: Const| {
                 match table.binary_search_by_key(&k, |e| e.0) {
                     Ok(at) => table[at].1 = v,
                     Err(at) => table.insert(at, (k, v)),
@@ -272,13 +272,6 @@ impl TypeTable {
             cur = self.types[ty.index()].parent;
         }
         None
-    }
-
-    /// The proc `..()` reaches from a proc listed by `listed_on`: the next one
-    /// named `name` above that type.
-    pub fn find_parent_proc(&self, listed_on: TypeId, name: StrId) -> Option<(ProcId, TypeId)> {
-        let parent = self.types[listed_on.index()].parent?;
-        self.find_proc(parent, name)
     }
 
     pub fn find_global_proc(&self, name: StrId) -> Option<ProcId> {

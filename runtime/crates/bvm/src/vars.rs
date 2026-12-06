@@ -210,7 +210,7 @@ impl Vm {
                 host.get_var(*o, Name { id: *n, text: &text }).map_err(Trap::Runtime)
             }
             Place::ListLen(l) => Ok(Value::Num(host.lists().get(*l).map(|x| x.len()).unwrap_or(0) as f32)),
-            Place::Elem(l, k) => host.lists().index(*l, k).map_err(Trap::Runtime),
+            Place::Elem(l, k) => self.list_index(host, *l, k).map_err(Trap::Runtime),
             Place::CacheReg => Ok(Vm::frame(fib).cache.clone()),
             Place::KeyReg => Ok(Vm::frame(fib).cache_key.clone()),
             Place::Discard => Ok(Value::Null),
@@ -257,7 +257,7 @@ impl Vm {
                     }
                 }
             }
-            Place::Elem(l, k) => host.lists().set_index(*l, k, v).map_err(Trap::Runtime)?,
+            Place::Elem(l, k) => self.list_set_index(host, *l, k, v).map_err(Trap::Runtime)?,
             Place::CacheReg => Vm::frame(fib).cache = v,
             Place::KeyReg => Vm::frame(fib).cache_key = v,
             Place::Discard => {}
@@ -277,8 +277,15 @@ impl Vm {
 
     pub(crate) fn index_value<H: Host>(&mut self, host: &mut H, list: &Value, key: &Value) -> Result<Value, Trap> {
         match list {
-            Value::List(l) => host.lists().index(*l, key).map_err(Trap::Runtime),
+            Value::List(l) => self.list_index(host, *l, key).map_err(Trap::Runtime),
             Value::Null => Err(Trap::Runtime("Cannot read null[...]".into())),
+            Value::GlobalVars => match key {
+                Value::Str(name) => Ok(self
+                    .find_str(name)
+                    .and_then(|id| self.global_names.get(&id).copied())
+                    .map_or(Value::Null, |i| self.globals[i].clone())),
+                other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
+            },
             Value::Str(s) => match key {
                 Value::Num(n) if *n >= 1.0 && (*n as usize) <= s.len() => Ok(Value::bytes(&s[*n as usize - 1..*n as usize])),
                 _ => Err(Trap::Runtime("Bad text index".into())),
@@ -289,9 +296,41 @@ impl Vm {
 
     pub(crate) fn set_index_value<H: Host>(&mut self, host: &mut H, list: &Value, key: &Value, v: Value) -> Result<(), Trap> {
         match list {
-            Value::List(l) => host.lists().set_index(*l, key, v).map_err(Trap::Runtime),
+            Value::List(l) => self.list_set_index(host, *l, key, v).map_err(Trap::Runtime),
             Value::Null => Err(Trap::Runtime("Cannot modify null[...]".into())),
+            Value::GlobalVars => match key {
+                Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
+                    Some(i) => {
+                        self.globals[i] = v;
+                        Ok(())
+                    }
+                    None => Err(Trap::Runtime(format!("undefined global var: {}", String::from_utf8_lossy(name)))),
+                },
+                other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
+            },
             other => Err(Trap::Runtime(format!("Cannot assign into {}", other.kind_name()))),
         }
+    }
+
+    /// `L[key]` read. The `vars` list of an object reads the object's variable.
+    pub(crate) fn list_index<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, String> {
+        if let (Some(o), Value::Str(name)) = (host.lists().get(l).and_then(|x| x.vars_of), key) {
+            return match self.find_str(name) {
+                Some(id) => host.get_var(o, Name { id, text: name }),
+                None => Ok(Value::Null),
+            };
+        }
+        host.lists().index(l, key)
+    }
+
+    /// `L[key] = v`. The `vars` list of an object writes the object's variable.
+    pub(crate) fn list_set_index<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value, v: Value) -> Result<(), String> {
+        if let (Some(o), Value::Str(name)) = (host.lists().get(l).and_then(|x| x.vars_of), key) {
+            return match self.find_str(name) {
+                Some(id) => host.set_var(o, Name { id, text: name }, v),
+                None => Err(format!("undefined var: {}", String::from_utf8_lossy(name))),
+            };
+        }
+        host.lists().set_index(l, key, v)
     }
 }

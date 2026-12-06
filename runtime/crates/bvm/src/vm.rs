@@ -149,6 +149,10 @@ pub struct Vm {
     pub max_depth: usize,
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
+    /// `/world/proc/x` and `/world/New`: listed in the world proc list, not on a class; they run with `src = world`.
+    pub(crate) world_procs: HashMap<StrId, ProcId>,
+    /// `global.vars[name]`: index of each `global`-flagged variable by name (first wins).
+    pub(crate) global_names: HashMap<StrId, usize>,
 }
 
 pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
@@ -191,8 +195,25 @@ impl Vm {
             max_depth: 1000,
             new_name,
             str_index,
+            world_procs: HashMap::new(),
+            global_names: HashMap::new(),
             image,
         };
+        let mut world_procs = HashMap::new();
+        for &p in &vm.image.world.global_procs {
+            let def = &vm.image.procs[p.index()];
+            if let (Some(path), Some(name)) = (def.path, def.name) {
+                if vm.image.string(path).starts_with(b"/world/") {
+                    world_procs.entry(name).or_insert(p);
+                }
+            }
+        }
+        vm.world_procs = world_procs;
+        for (i, g) in vm.image.globals.iter().enumerate() {
+            if g.flags & 1 != 0 {
+                vm.global_names.entry(g.name).or_insert(i);
+            }
+        }
         let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
         vm.globals = defaults.iter().map(|c| vm.const_value(c)).collect();
         vm
@@ -268,6 +289,12 @@ impl Vm {
         self.str_index.get(bytes).copied()
     }
 
+    /// The proc of the `world` object named `name` (`/world/proc/Genesis`, `/world/New`).
+    pub fn find_world_proc(&self, name: &[u8]) -> Option<ProcId> {
+        let id = self.find_str(name)?;
+        self.world_procs.get(&id).copied()
+    }
+
     /// The global proc named `name`.
     pub fn find_global_proc(&self, name: &[u8]) -> Option<ProcId> {
         let mut want = b"/proc/".to_vec();
@@ -329,11 +356,24 @@ impl Vm {
         found
     }
 
-    /// The proc `..()` from `proc` reaches: the next definition of the same name above its owner.
+    /// The proc `..()` from `proc` reaches: the next definition of the same name
+    /// after it in its owner's own proc list (a type can list a proc twice: the
+    /// generated override first, the declaration after), else the first one
+    /// above the owner.
     pub(crate) fn parent_proc(&mut self, proc: ProcId) -> Option<ProcId> {
         let def = &self.image.procs[proc.index()];
         let ProcOwner::Type(owner) = def.owner else { return None };
         let name = def.name?;
+        let is_verb = def.is_verb;
+        let listed = &self.image.types[owner.index()].procs;
+        if let Some(at) = listed.iter().position(|p| *p == proc) {
+            for p in &listed[at + 1..] {
+                let d = &self.image.procs[p.index()];
+                if d.name == Some(name) && d.is_verb == is_verb {
+                    return Some(*p);
+                }
+            }
+        }
         let parent = self.image.types[owner.index()].parent?;
         self.find_proc(parent, name)
     }
@@ -888,6 +928,7 @@ impl Vm {
                 let n = word(insn, 0) as usize;
                 let flat = Self::popn(fib, 2 * n)?;
                 let mut l = crate::list::DmList::default();
+                l.alist = insn.opcode == 0x17c;
                 for pair in flat.chunks(2) {
                     l.push_assoc(pair[0].clone(), pair[1].clone());
                 }

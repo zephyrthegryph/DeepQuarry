@@ -1,128 +1,218 @@
-//! The world store: objects, lists, globals; built from a `ProgramImage`.
+//! The object store, built from a `ProgramImage`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use rustydream_image::{Const, GlobalId, InstId, Operand, ProcId, ProgramImage, StrId, TypeId, VarRef};
+use rustydream_bvm::{ListId, ListStore, ObjId, Text, Value};
+use rustydream_image::{Const, GlobalId, Operand, ProcId, ProgramImage, StrId, TypeId, VarRef};
 
 use crate::names::Names;
 use crate::types::{TypeTable, proc_label};
-use crate::value::{ListId, ObjId, Value};
 
-/// A named, counted failure. Nothing pretends to succeed: whatever the world
-/// cannot do yet is recorded here with what it was asked.
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub enum Gap {
-    /// An instance initializer used an instruction the constant decoder does not read.
-    InitInstruction { opcode: u32 },
-    /// An instance initializer wrote a variable its type does not have.
-    InitUnknownVar { ty: TypeId, name: StrId },
-    /// An instance initializer wrote a receiver other than `src`.
-    InitReceiver,
-    /// An initializer popped from an empty stack.
-    InitStack,
-    /// A default needs the type's initializer proc (a list or `new`), which
-    /// needs the interpreter.
-    HiddenDefault,
-    /// A map-style instance constant used where the world needs a value.
-    UnresolvedInstance,
+#[derive(Clone, Debug)]
+pub enum Kind {
+    /// An object of an image type.
+    Real,
+    /// The `world` object.
+    World,
+    /// `world.log`.
+    Log,
 }
 
 #[derive(Clone, Debug)]
 pub struct Obj {
-    pub ty: TypeId,
+    pub kind: Kind,
+    pub ty: Option<TypeId>,
     /// Parallel to `types.info(ty).vars`.
     pub vars: Vec<Value>,
+    /// Variables with no slot in the type's table (builtins the image does not declare).
+    pub extra: Vec<(StrId, Value)>,
     pub loc: Option<ObjId>,
     pub contents: Vec<ObjId>,
-    /// `(x, y, z)`, 1-based; zero when not on the map.
+    /// The list handed out for `contents`, refreshed on each read.
+    pub contents_list: Option<ListId>,
+    /// The live `vars` list handed out for this object.
+    pub vars_list: Option<ListId>,
+    /// `(x, y, z)` of a turf, 1-based; zero for everything else.
     pub pos: [u16; 3],
     pub deleted: bool,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct List {
-    pub items: Vec<Value>,
-    /// Associative entries `(key, value)`, in insertion order.
-    pub assoc: Vec<(Value, Value)>,
-}
+/// What the world is told to do that it cannot do yet. Counted by name; the
+/// boot report prints them sorted by count.
+pub type Gaps = BTreeMap<String, u64>;
 
 pub struct World {
     pub image: Arc<ProgramImage>,
     pub names: Names,
     pub types: TypeTable,
     pub objects: Vec<Obj>,
-    pub lists: Vec<List>,
-    pub globals: Vec<Value>,
-    /// Globals whose value is built by the global initializer proc.
-    pub globals_pending: Vec<GlobalId>,
-    /// Gaps hit, with counts.
-    pub gaps: BTreeMap<Gap, u64>,
-    /// `[x][y][z]` turf of each cell, linear index x fastest then y then z.
+    pub lists: ListStore,
+    /// `[x + y*dx + z*dx*dy]` turf of each map cell.
     pub cells: Vec<Option<ObjId>>,
+    pub dims: [u16; 3],
+    pub gaps: Gaps,
+    /// `world.params` as pairs.
+    pub params: Vec<(String, String)>,
+    /// `world.time` in ticks (set by the scheduler).
+    pub time: f32,
+    /// Lines written to `world.log`.
+    pub log_lines: u64,
+    pub echo_log: bool,
+    pub(crate) world_vars: HashMap<StrId, Value>,
+    pub(crate) texts: Vec<Option<Text>>,
+    pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
+    pub(crate) tags: HashMap<Vec<u8>, ObjId>,
+    pub(crate) roots: Roots,
 }
 
+/// Types that classify objects (`ismob`, `isturf`, ...).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Roots {
+    pub atom: Option<TypeId>,
+    pub movable: Option<TypeId>,
+    pub obj: Option<TypeId>,
+    pub mob: Option<TypeId>,
+    pub turf: Option<TypeId>,
+    pub area: Option<TypeId>,
+}
+
+pub const WORLD_OBJ: ObjId = ObjId(0);
+pub const LOG_OBJ: ObjId = ObjId(1);
+
 impl World {
-    /// Stage 1 and 2: the type tree and the globals' declared values.
+    /// Stages 1 and 2: the type tree and the empty object store.
     pub fn from_image(image: Arc<ProgramImage>) -> Self {
         let names = Names::new(image.clone());
         let types = TypeTable::build(&image, &names);
-        let mut globals = Vec::with_capacity(image.globals.len());
-        let mut globals_pending = Vec::new();
-        for (i, g) in image.globals.iter().enumerate() {
-            match Value::from_const(&g.default) {
-                Some(v) => globals.push(v),
-                None => {
-                    globals.push(Value::Null);
-                    globals_pending.push(GlobalId(i as u32));
-                }
-            }
-        }
+        let by = |p: &str| types.by_path(p);
+        let roots = Roots {
+            atom: by("/atom"),
+            movable: by("/atom/movable"),
+            obj: by("/obj"),
+            mob: by("/mob"),
+            turf: by("/turf"),
+            area: by("/area"),
+        };
+        let nstr = image.strings.len();
+        let ntypes = image.types.len();
+        let pseudo = |kind| Obj {
+            kind,
+            ty: None,
+            vars: Vec::new(),
+            extra: Vec::new(),
+            loc: None,
+            contents: Vec::new(),
+            contents_list: None,
+            vars_list: None,
+            pos: [0; 3],
+            deleted: false,
+        };
+        let dims = image.map.dimensions;
         Self {
-            image,
             names,
             types,
-            objects: Vec::new(),
-            lists: Vec::new(),
-            globals,
-            globals_pending,
-            gaps: BTreeMap::new(),
+            objects: vec![pseudo(Kind::World), pseudo(Kind::Log)],
+            lists: ListStore::new(),
             cells: Vec::new(),
+            dims,
+            gaps: Gaps::new(),
+            params: Vec::new(),
+            time: 0.0,
+            log_lines: 0,
+            echo_log: true,
+            world_vars: HashMap::new(),
+            texts: vec![None; nstr],
+            defaults: vec![None; ntypes],
+            tags: HashMap::new(),
+            roots,
+            image,
         }
     }
 
-    pub fn gap(&mut self, g: Gap) {
-        *self.gaps.entry(g).or_insert(0) += 1;
+    /// Count a named thing the world could not do.
+    pub fn gap(&mut self, what: impl Into<String>) {
+        *self.gaps.entry(what.into()).or_insert(0) += 1;
     }
 
-    pub fn new_list(&mut self, items: Vec<Value>) -> ListId {
-        self.lists.push(List { items, assoc: Vec::new() });
-        ListId((self.lists.len() - 1) as u32)
+    pub fn text_value(&mut self, id: StrId) -> Value {
+        let n = self.image.strings.len();
+        if id.index() >= n {
+            return Value::Str(Arc::from(self.names.bytes(id)));
+        }
+        if let Some(t) = &self.texts[id.index()] {
+            return Value::Str(t.clone());
+        }
+        let t: Text = Arc::from(self.image.strings[id.index()].as_slice());
+        self.texts[id.index()] = Some(t.clone());
+        Value::Str(t)
     }
 
-    /// A new object of `ty` with the type's default values. Defaults built by
-    /// code (`Hidden`) are left null and counted as a gap; the interpreter's
-    /// run of the type initializer fills them in.
-    pub fn create_object(&mut self, ty: TypeId) -> ObjId {
+    pub fn const_value(&mut self, c: &Const) -> Value {
+        match *c {
+            Const::Null | Const::Hidden(_) => Value::Null,
+            Const::Number(bits) => Value::Num(f32::from_bits(bits)),
+            Const::Str(s) => self.text_value(s),
+            Const::Resource(r) => Value::Res(r),
+            Const::Type { tag, ty } => Value::Type { tag, ty },
+            Const::Primitive(t) => Value::Prim(t),
+            Const::Proc(p) => Value::Proc(p),
+            Const::Instance(i) => Value::Inst(i.0),
+            Const::GlobalVars(_) => Value::GlobalVars,
+        }
+    }
+
+    /// The `.dmb` root-category tag of a type (`Value::Type::tag`).
+    pub fn type_tag(&self, ty: TypeId) -> u8 {
+        let is = |r: Option<TypeId>| r.is_some_and(|r| self.types.is_a(ty, r));
+        if is(self.roots.mob) {
+            8
+        } else if is(self.roots.movable) {
+            9
+        } else if is(self.roots.area) {
+            11
+        } else if is(self.roots.atom) {
+            10
+        } else {
+            32
+        }
+    }
+
+    pub fn type_value(&self, ty: TypeId) -> Value {
+        Value::Type { tag: self.type_tag(ty), ty }
+    }
+
+    fn defaults_of(&mut self, ty: TypeId) -> Arc<[Value]> {
+        if let Some(d) = &self.defaults[ty.index()] {
+            return d.clone();
+        }
         let n = self.types.info(ty).vars.len();
-        let mut vars = Vec::with_capacity(n);
-        let mut hidden = 0u64;
+        let mut out = Vec::with_capacity(n);
         for i in 0..n {
             let c = self.types.info(ty).vars[i].1;
-            match Value::from_const(&c) {
-                Some(v) => vars.push(v),
-                None => {
-                    if matches!(c, Const::Hidden(_)) {
-                        hidden += 1;
-                    }
-                    vars.push(Value::Null);
-                }
-            }
+            out.push(self.const_value(&c));
         }
-        if hidden > 0 {
-            *self.gaps.entry(Gap::HiddenDefault).or_insert(0) += hidden;
-        }
-        self.objects.push(Obj { ty, vars, loc: None, contents: Vec::new(), pos: [0; 3], deleted: false });
+        let d: Arc<[Value]> = out.into();
+        self.defaults[ty.index()] = Some(d.clone());
+        d
+    }
+
+    /// A new object of `ty` with the type's constant defaults. A default built
+    /// by code (`Hidden`) is null until the type's initializer procs run.
+    pub fn create_object(&mut self, ty: TypeId) -> ObjId {
+        let vars = self.defaults_of(ty).to_vec();
+        self.objects.push(Obj {
+            kind: Kind::Real,
+            ty: Some(ty),
+            vars,
+            extra: Vec::new(),
+            loc: None,
+            contents: Vec::new(),
+            contents_list: None,
+            vars_list: None,
+            pos: [0; 3],
+            deleted: false,
+        });
         ObjId((self.objects.len() - 1) as u32)
     }
 
@@ -130,110 +220,71 @@ impl World {
         self.types.info(ty).vars.binary_search_by_key(&name, |e| e.0).ok()
     }
 
-    pub fn get_var(&self, o: ObjId, name: StrId) -> Option<Value> {
-        let obj = &self.objects[o.0 as usize];
-        self.var_slot(obj.ty, name).map(|s| obj.vars[s])
+    pub fn obj(&self, o: ObjId) -> &Obj {
+        &self.objects[o.0 as usize]
     }
 
-    /// Apply a map placement's variable overrides.
-    ///
-    /// An instance initializer is a proc of bytecode; the ones the compiler
-    /// writes for placements are straight-line constant assignments:
-    /// `value pushes ... ; SetVar src.<field>` repeated, then `End`. This
-    /// reads exactly that and records a named gap for anything else.
-    pub fn apply_instance_init(&mut self, obj: ObjId, init: ProcId) -> bool {
-        let image = self.image.clone();
-        let proc = &image.procs[init.index()];
-        let mut stack: Vec<Value> = Vec::new();
-        let mut ok = true;
-        for insn in &proc.code {
-            match insn.opcode {
-                0x84 | 0x85 => {}
-                0x50 => match insn.operands.first() {
-                    Some(Operand::Word(w)) => stack.push(Value::Num(*w as f32)),
-                    _ => ok = false,
-                },
-                0x60 => match insn.operands.first() {
-                    Some(Operand::Value(v)) => match Value::from_const(&v.constant) {
-                        Some(val) => stack.push(val),
-                        None => match v.constant {
-                            Const::Instance(i) => {
-                                let o = self.create_from_instance(i);
-                                stack.push(Value::Obj(o));
-                            }
-                            _ => {
-                                self.gap(Gap::UnresolvedInstance);
-                                ok = false;
-                                stack.push(Value::Null);
-                            }
-                        },
-                    },
-                    _ => ok = false,
-                },
-                0x1a => {
-                    let n = match insn.operands.first() {
-                        Some(Operand::Word(w)) => *w as usize,
-                        _ => 0,
-                    };
-                    if stack.len() < n {
-                        self.gap(Gap::InitStack);
-                        ok = false;
-                        continue;
-                    }
-                    let items = stack.split_off(stack.len() - n);
-                    let id = self.new_list(items);
-                    stack.push(Value::List(id));
-                }
-                0x34 => {
-                    let Some(Operand::Var(VarRef::SetCache(recv, field))) = insn.operands.first() else {
-                        self.gap(Gap::InitReceiver);
-                        ok = false;
-                        stack.pop();
-                        continue;
-                    };
-                    let (VarRef::Src, VarRef::Field(name)) = (&**recv, &**field) else {
-                        self.gap(Gap::InitReceiver);
-                        ok = false;
-                        stack.pop();
-                        continue;
-                    };
-                    let Some(v) = stack.pop() else {
-                        self.gap(Gap::InitStack);
-                        ok = false;
-                        continue;
-                    };
-                    let ty = self.objects[obj.0 as usize].ty;
-                    match self.var_slot(ty, *name) {
-                        Some(slot) => self.objects[obj.0 as usize].vars[slot] = v,
-                        None => {
-                            self.gap(Gap::InitUnknownVar { ty, name: *name });
-                            ok = false;
-                        }
-                    }
-                }
-                0x0 => break,
-                op => {
-                    self.gap(Gap::InitInstruction { opcode: op });
-                    ok = false;
-                }
+    pub fn obj_mut(&mut self, o: ObjId) -> &mut Obj {
+        &mut self.objects[o.0 as usize]
+    }
+
+    /// Move `o` into `to` (or out of the world). Updates both contents lists.
+    pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
+        if let Some(old) = self.obj(o).loc {
+            let c = &mut self.obj_mut(old).contents;
+            if let Some(at) = c.iter().position(|x| *x == o) {
+                c.remove(at);
             }
         }
-        ok
-    }
-
-    /// A new object for a placement record, overrides applied.
-    pub fn create_from_instance(&mut self, inst: InstId) -> ObjId {
-        let rec = self.image.instances[inst.index()];
-        let obj = self.create_object(rec.ty);
-        if let Some(init) = rec.init {
-            self.apply_instance_init(obj, init);
+        self.obj_mut(o).loc = to;
+        if let Some(new) = to {
+            self.obj_mut(new).contents.push(o);
         }
-        obj
     }
 
-    /// The globals the global initializer assigns, in the order it assigns them
-    /// the first time, with the source line of the assignment when the program
-    /// has debug markers. This is the run order the interpreter must reproduce.
+    /// `(x, y, z)` of the turf an object is on (itself, or the first turf up its `loc` chain).
+    pub fn coords(&self, o: ObjId) -> Option<[u16; 3]> {
+        let mut cur = Some(o);
+        for _ in 0..16 {
+            let obj = self.obj(cur?);
+            if obj.pos[2] != 0 {
+                return Some(obj.pos);
+            }
+            cur = obj.loc;
+        }
+        None
+    }
+
+    pub fn turf_at(&self, x: i32, y: i32, z: i32) -> Option<ObjId> {
+        let [dx, dy, dz] = self.dims;
+        if x < 1 || y < 1 || z < 1 || x > i32::from(dx) || y > i32::from(dy) || z > i32::from(dz) {
+            return None;
+        }
+        let at = (x - 1) as usize + (y - 1) as usize * usize::from(dx) + (z - 1) as usize * usize::from(dx) * usize::from(dy);
+        self.cells.get(at).copied().flatten()
+    }
+
+    pub fn is_type(&self, o: ObjId, root: Option<TypeId>) -> bool {
+        match (self.obj(o).ty, root) {
+            (Some(t), Some(r)) => self.types.is_a(t, r),
+            _ => false,
+        }
+    }
+
+    /// Type chain leaf first, root last.
+    pub fn chain(&self, ty: TypeId) -> Vec<TypeId> {
+        let mut out = vec![ty];
+        let mut cur = ty;
+        while let Some(p) = self.types.info(cur).parent {
+            out.push(p);
+            cur = p;
+        }
+        out
+    }
+
+    /// The globals the global initializer assigns, in the order it first
+    /// assigns them, with the source line when the program has debug markers.
+    /// This is the run order the interpreter reproduces.
     pub fn global_init_order(&self) -> Vec<(GlobalId, Option<(StrId, u32)>)> {
         let Some(init) = self.image.world.global_init else { return Vec::new() };
         let proc = &self.image.procs[init.index()];
@@ -258,20 +309,5 @@ impl World {
 
     pub fn proc_label(&self, p: ProcId) -> String {
         proc_label(&self.image, p)
-    }
-
-    pub fn gap_text(&self, g: &Gap) -> String {
-        match g {
-            Gap::InitInstruction { opcode } => format!("instance initializer instruction {opcode:#x}"),
-            Gap::InitUnknownVar { ty, name } => format!(
-                "instance initializer sets unknown var {} on {}",
-                self.names.text(*name),
-                self.image.text(self.image.types[ty.index()].path)
-            ),
-            Gap::InitReceiver => "instance initializer writes a receiver other than src".into(),
-            Gap::InitStack => "instance initializer popped an empty stack".into(),
-            Gap::HiddenDefault => "variable default built by a type initializer proc (needs the interpreter)".into(),
-            Gap::UnresolvedInstance => "instance constant that is not a placement".into(),
-        }
     }
 }

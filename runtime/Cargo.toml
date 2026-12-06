@@ -47,6 +47,7 @@ rustydream-protocol = { path = "crates/protocol" }
 rustydream-compiler-opendream = { path = "crates/compiler-opendream" }
 rustydream-ir = { path = "crates/ir" }
 rustydream-image = { path = "crates/image" }
+rustydream-bworld = { path = "crates/bworld" }
 rustydream-vm = { path = "crates/vm" }
 rustydream-ecs = { path = "crates/ecs" }
 rustydream-engine = { path = "crates/engine" }
