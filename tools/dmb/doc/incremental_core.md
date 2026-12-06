@@ -1499,3 +1499,42 @@ Measurement harness (gitignored, recreate if lost): `data/meas/{run,ab,shapes}.s
 `E:/fluff-cache/dmb-dev/<hash>/release/dmbc.exe` (built by `build.sh dmbc`). Cargo tests: use `CARGO_TARGET_DIR` inside the worktree and delete it
 before landing (`land.sh` refuses an untracked tree); `dmb-equiv` builds with `CARGO_TARGET_DIR=$(bash tools/cargo_target_dir.sh dmb-equiv)`.
 Also open: the reparent frontend cost (12 s) and slice G's `a_new_process_patches_another_declaration_sets_stored_base` failure text.
+
+## Status 2026-12-06, lane `tools/dmb-incremental-core-6`: slice B2 (debug-origin carry and leaf verdicts)
+
+### What landed
+
+- `lowering/symbolic_debug_carry.rs`: a per-unit carry of the debug origins a body was bound to last time. When a unit's recipes are
+  unmodified, `rebind_record` binds the body through the carry instead of re-running `rebase_debug` over the frontend origin rows
+  (anchors that look past the body end, `LexerCursorAfterBodyOffset`, are checked against the next significant token). The fallback is
+  the old rebase. `DMB_DEBUG_CARRY_VERIFY=1` compares every carry hit with a fresh rebase and prints `native debug carry mismatch`.
+- `rebase_debug` takes a hinted `SiteMapper` (`SiteMapper::debug_site`), so the remaining rebases walk origin rows from the last hit.
+- `query_db.rs`: receipt leaves are shared across units (1.28M unit-leaves, 688k distinct). `LeafReads` caches a per-leaf verdict
+  stamped with the request, so `proven_unchanged` checks each distinct leaf once.
+- Link order sets are `HashSet`; `link.orders.*` and dm-link lap lines print through `dm_profile::detail_note` (detail only).
+
+### Measured (CPU-s of the daemon per request, test variant, own namespace; base to this slice)
+
+| edit | base | now |
+|---|---|---|
+| addvar | 35.6 | 33.7 |
+| newtype | 35.0 | 27.7 |
+| reparent | 33.9 | 28.5 |
+| rmvar | 26.4 | 21.4 |
+| body | 30.4 | 13.2 |
+
+`local.rebind` fell from about 3.1 to about 0.8 CPU-s.
+
+### Proof
+
+`DMB_QUERY_VERIFY=1 DMB_DEBUG_CARRY_VERIFY=1` over body, newtype, header, addvar, rmvar, reparent, dmeadd, noop: 0 answer mismatches,
+0 carry mismatches. `dmb-equiv` of the daemon output against a cold `--no-daemon --no-cache` compile reports EQUIVALENT on the test dme.
+No stored layout changed (`variant_spill::VERSION` unchanged).
+
+### Not done, and why (D, E, C, F, G)
+
+On a newtype edit the steady-state general path still spends, in wall seconds: initializers 2.5, link 2.8, compose 2.6, frontend 1.7,
+lowering 1.05. D (incremental link incl. relocation) and E (section-wise composition) need per-unit and per-section delta carry
+through `LinkTables::build` (BTreeMaps, `stabilize`, `RetainedBindings`) and the `Dmb` model/`generation` recipes; that is a
+redesign of those two stages, not a slice that fits beside B2. The patcher files (`retained_output*.rs`, admit/splice) cannot be deleted
+until D, E and C make the general path as cheap on their shapes, so F and G (and S7 docs) remain open and unchanged.

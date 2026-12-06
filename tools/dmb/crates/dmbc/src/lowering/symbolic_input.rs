@@ -17,6 +17,11 @@ mod candidates;
 mod partial_admission;
 #[path = "symbolic_publication.rs"]
 mod symbolic_publication;
+#[path = "symbolic_debug_carry.rs"]
+mod debug_carry;
+#[cfg(test)]
+#[path = "symbolic_debug_carry_tests.rs"]
+mod debug_carry_tests;
 pub(super) use candidates::RequestCandidates;
 
 #[derive(Default)]
@@ -654,14 +659,38 @@ impl SessionSymbolicMemo {
             RecordValue::Executable(artifact) if !selections_only => artifact,
             RecordValue::Executable(_) => return None,
         };
-        let debug = crate::lowering_memo::rebase_debug(frontend, body, &record.relative_debug)
-            .or_else(|| {
-                self.declines.debug_rebase.fetch_add(1, Ordering::Relaxed);
-                None
-            })?;
+        static REBASE: dm_profile::Accumulator = dm_profile::Accumulator::new("local.rebind.debug");
+        static CONTRIB: dm_profile::Accumulator = dm_profile::Accumulator::new("local.rebind.contribution");
+        let rebase_timer = REBASE.time();
+        // A unit with no modified-instance recipe needs only its frozen origins: the carry answers them from the request
+        // that bound this unit last (`debug_carry`). Recipes are reissued against the owned origins, as before.
+        let carried = if record.modified_recipes.is_empty() {
+            self.publication.as_ref().and_then(|owner| {
+                owner.debug_carries.bind(
+                    frontend,
+                    current.source().identity,
+                    body,
+                    current.code_identity(),
+                    &record.relative_debug,
+                )
+            })
+        } else {
+            None
+        };
+        let debug: crate::debug_sources::FrozenDebugOrigins = match carried {
+            Some(frozen) => frozen,
+            None => crate::lowering_memo::rebase_debug(frontend, body, &record.relative_debug)
+                .or_else(|| {
+                    self.declines.debug_rebase.fetch_add(1, Ordering::Relaxed);
+                    None
+                })?
+                .into(),
+        };
+        drop(rebase_timer);
         let modified_seeds = if record.modified_recipes.is_empty() {
             Vec::new()
         } else {
+            let owned = debug.to_owned_origins();
             bodies
                 .with_parsed(body, |parsed| {
                     record
@@ -673,7 +702,7 @@ impl SessionSymbolicMemo {
                                 frontend,
                                 host,
                                 frontend.snapshot.tree.symbols(),
-                                &debug,
+                                &owned,
                             )
                         })
                         .collect::<Option<Vec<_>>>()
@@ -687,6 +716,7 @@ impl SessionSymbolicMemo {
                     None
                 })?
         };
+        let _contrib_timer = CONTRIB.time();
         let contribution = crate::symbolic::PreparedContribution::rebind_with_modified_current(
             artifact,
             frontend,
