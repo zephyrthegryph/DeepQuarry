@@ -5,6 +5,7 @@ import fixture from './__fixtures__/windows/StationWiki.json';
 import {
   buildTree,
   calloutOf,
+  folderTarget,
   parentKey,
   plainText,
   StationWiki,
@@ -113,6 +114,31 @@ describe('StationWiki', () => {
     ).toContain('Station reference');
     expect(parentKey('Medical/Conditions')).toBe('Medical');
     expect(parentKey('Medical')).toBe('');
+  });
+
+  it('a link ending in / opens that folder; a missing folder is a dead link', () => {
+    store.set(gameDataAtom, {
+      ...fixture,
+      requested: '',
+      article: null,
+      readmes: {
+        ...fixture.readmes,
+        '': 'Read [[Medical/Conditions/|conditions]] or [[Medical/Nowhere/|nothing]].',
+      },
+    });
+    act(() => render(<StationWiki />));
+    const body = document.body.querySelector('.StationWiki__body');
+    const link = body?.querySelector('a.StationWiki__link') as HTMLElement;
+    expect(link.textContent).toBe('conditions');
+    expect(body?.querySelector('.StationWiki__deadLink')?.textContent).toBe(
+      'nothing',
+    );
+    act(() => link.click());
+    expect(
+      document.body.querySelector('.Section__titleText')?.textContent,
+    ).toBe('/Medical/Conditions/');
+    expect(folderTarget('A/B/')).toBe('A/B');
+    expect(folderTarget('a/b')).toBeNull();
   });
 
   it('shows a folder that has a README but no files yet', () => {

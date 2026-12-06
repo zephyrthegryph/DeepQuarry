@@ -73,6 +73,7 @@ export const SYNTAX: readonly [string, string][] = [
   ['| a | b |  then  | --- | --- |', 'Table'],
   ['**bold**  *italic*  __underline__  ~~strike~~', 'Inline formats'],
   ['[[page-id]]  [[page-id|label]]', 'Link to a page'],
+  ['[[Departments/Medical/Drugs/|label]]', 'Link to a folder (the path ends in /)'],
   ['Ctrl+B / I / U / K', 'Bold, italic, underline, link'],
 ];
 

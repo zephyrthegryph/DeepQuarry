@@ -42,18 +42,54 @@ Make sure to read the rules, lore primer, and character creation guidelines!
 	"Game/Chat" = "Talking: the markers that style your words and the prefixes that send them down a radio channel.",
 	"Departments/Medical" = {"Medical is responsible for all the carbons on the station, curing the various horrifying ailments plaguing the station's inhabitants.
 
-Patients will come in with **conditions**, the underlying cause of their **symptoms** which is caused by a **trigger**. The two main treatment methods are **drugs** and **surgery**.
+Patients will come in with \[\[Departments/Medical/Conditions/|conditions]], the underlying cause of their \[\[Departments/Medical/Symptoms/|symptoms]] which is caused by a \[\[Departments/Medical/Triggers/|trigger]]. The two main treatment methods are \[\[Departments/Medical/Drugs/|drugs]] and \[\[Departments/Medical/Surgery/|surgery]].
 
 ## Triage
 
 The first step of treating any patient making sure they don't die before you figure out what's wrong with them. Symptoms can be detected by:
 - **Examining** the patient, which reveals visual symptoms such as pale skin
-- **Scanning** the patient, which reveals internal symptoms such as organ damage
+- \[\[cat/item/healthanalyzer|Scanning]] the patient, which reveals internal symptoms such as organ damage
 - **Asking** the patient, which reveals personal symptoms such as pain or cramping
+
+Always make sure to check the patient's medical records for anything important like allergies, Do Not Revive requests, etc.
 
 > \[!danger] A patient dies when their brain takes too much damage. So... don't let that happen, yeah?
 
-"},
+When a condition progresses, it can cascade into other conditions, for instance lung damage leading to oxygen depravation causing brain damage. If those symptoms are getting worse, stabilizing chems like **(name)** can buy you more time.
+
+## Diagnosis
+
+Each condition can potentially have a pool of different symptoms, luckily your PDA has the Clipboard app, which can help match symptoms to conditions. Open it, document the symptoms, and pick out the matching condition. Print out the diagnosis after you finish to document it.
+
+> \[!tip] If you don't have the Clipboard app, there's a cartridge in the Medical Vending Machine that sells it.
+
+## Treatment
+
+Treatment usually comes in one of two forms: Drugs, or surgery. Each option comes with its own downsides.
+
+## Drugs
+
+Drugs can be synthesized by Chemistry or bought through Cargo. Each drug treats a class of issue, like organ damage or high blood pressure. The more of a drug someone takes, the more of an effect it has. Not all drugs are equal, a drug's quality shows how much \[\[chem/purity|contaminants]] it has, which can cause adverse effects in a patient.
+
+## Surgery
+
+Surgery is used to fix physical issues like broken bones or damaged organs. It can cure patients much cheaper than a drug at the cost of requiring an unconscious patient and clean operating area. 
+
+## Stasis
+
+Stasis can help to keep a patient alive for a little longer. \[\[cat/item/bodybag/cryobag|Stasis bags]] allow dragging a patient, but prevents injecting chems and deprives them of oxygen. \[\[cat/machinery/atmospherics/unary/cryo_cell|Cryo tubes]] can treat a variety of symptoms and slow metabolism, preventing most chems from having an effect. The \[\[cat/machinery/sleeper|sleeper]] can put a patient in stasis without harming them and allow removal of chems and toxins from the bloodstream.
+
+## Revival
+
+If you manage to barely save a patient's brain, a \[\[cat/item/defib_kit|Defibrilator]] can bring them back to life. If not, the **Resleever** can print them out from a \[\[cat/item/backup_implanter|Backup]]. 
+
+> \[!danger] If they're past the point of saving a MMI can make them Robotic's problem as well. Just make sure they don't have a Do Not Borgify request.
+
+## Finishing
+
+After a patient is treated, you can submit the initial and final scan along with your diagnosis to the NanoTrasen Insurance Department to get a reward for your work. 
+
+> \[!danger] Don't do drugs, kids. Taking too much can cause an overdose. However, some overdoses can have upsides. A master doctor might use one to heal their patient."},
 	"Departments/Miscellaneous" = "Posts that belong to no department.",
 	"Departments/Non crew" = "Roles that are aboard without being on the manifest.",
 	"Departments/Medical/Chemistry" = "The chem lab's reference: every reagent that is not a medicine, sorted by family, and the rules of purity. Chemists are part of the medical staff.",

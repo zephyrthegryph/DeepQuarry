@@ -26,12 +26,13 @@
 /datum/unit_test/wiki_links_resolve/Run()
 	var/list/index = wiki_index()
 	var/list/opens = GLOBAL_TABLE_GET(wiki_readme_of_table)
+	var/list/folders = wiki_folder_paths()
 	var/list/broken = list()
 	for(var/id in index)
 		for(var/target in wiki_link_ids(wiki_article(id)["blocks"]))
 			if(isnull(target))
 				continue
-			if(!index[target] && !opens[target])
+			if(!wiki_link_resolves(target, index, opens, folders))
 				broken |= "[id] -> [target]"
 	// Every README, whether its text was moved from a page or written in readmes.dm.
 	var/list/readmes = GLOBAL_TABLE_GET(wiki_readmes_table)
@@ -40,12 +41,12 @@
 		for(var/target in wiki_link_ids(readmes[folder]))
 			if(isnull(target))
 				continue
-			if(!index[target] && !opens[target])
+			if(!wiki_link_resolves(target, index, opens, folders))
 				broken |= "README of [folder || "/"] -> [target]"
 	// Notes (notes.dm) are shown on pages, so the links in them must resolve too.
 	for(var/id in GLOB.wiki_notes)
 		for(var/target in wiki_link_ids(wiki_markup_blocks(GLOB.wiki_notes[id])))
-			if(!index[target] && !opens[target])
+			if(!wiki_link_resolves(target, index, opens, folders))
 				broken |= "note on [id] -> [target]"
 		if(!index[id])
 			broken |= "note on [id] (no such page)"
@@ -135,6 +136,13 @@
 	TEST_ASSERT_EQUAL(blocks[4]["items"][2], "second", "numbered steps lose their numbers")
 	var/list/ids = wiki_text_link_ids("See [wiki_ref("a/b", "label")] and [wiki_ref("c")].")
 	TEST_ASSERT_EQUAL(jointext(ids, ","), "a/b,c", "inline links are found with and without a label")
+	var/list/folder_ids = wiki_text_link_ids("Open \[\[Departments/Medical/Drugs/|drugs]] or \[\[nope/|x]].")
+	TEST_ASSERT_EQUAL(jointext(folder_ids, ","), "Departments/Medical/Drugs/,nope/", "a folder link keeps its trailing slash")
+	var/list/folders = wiki_folder_paths()
+	var/list/no_ids = list()
+	TEST_ASSERT(wiki_link_resolves("Departments/Medical/Drugs/", no_ids, no_ids, folders), "a link ending in / resolves to a real folder")
+	TEST_ASSERT(!wiki_link_resolves("nope/", no_ids, no_ids, folders), "a link to a folder that does not exist is broken")
+	TEST_ASSERT(!wiki_link_resolves("Departments/Medical/Drugs", no_ids, no_ids, folders), "without the slash a folder path is not an article id")
 
 /// The window sends the index once and the article the reader is on.
 /datum/unit_test/wiki_window_sends_one_article

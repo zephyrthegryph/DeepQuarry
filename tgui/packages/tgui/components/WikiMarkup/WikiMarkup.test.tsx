@@ -29,6 +29,16 @@ describe('inline markup', () => {
     expect(nodes.find((n) => n.t === 'fmt')).toMatchObject({ f: 'b' });
   });
 
+  it('wiki dialect: a folder link keeps its trailing slash', () => {
+    const text = 'Open [[Departments/Medical/Drugs/|drugs]] now';
+    const nodes = parseInline(text, wiki);
+    expect(nodes.filter((n) => n.t === 'link')).toEqual([
+      { t: 'link', id: 'Departments/Medical/Drugs/', label: 'drugs' },
+    ]);
+    expect(inlinePlain(nodes)).toBe('Open drugs now');
+    expect(serializeInline(nodes, wiki)).toBe(text);
+  });
+
   it('wiki dialect: a marker with no partner stays text', () => {
     for (const text of [
       '**open',

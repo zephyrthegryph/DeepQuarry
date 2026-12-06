@@ -181,6 +181,22 @@ function findNode(root: Node, key: string): Node | null {
   return node;
 }
 
+/** A link target ending in "/" names a folder ("Departments/Medical/Conditions/"); its path, or null for an article id. */
+export function folderTarget(id: string): string | null {
+  return id.endsWith('/') ? id.slice(0, -1) : null;
+}
+
+/** Every folder path in the tree (the root, "", included). */
+function folderKeys(root: Node): Set<string> {
+  const keys = new Set<string>();
+  const walk = (node: Node) => {
+    keys.add(node.key);
+    node.children.forEach(walk);
+  };
+  walk(root);
+  return keys;
+}
+
 function sortedChildren(node: Node): Node[] {
   return [...node.children.values()].sort((a, b) =>
     compareSections(a.name, b.name),
@@ -199,6 +215,8 @@ export function plainText(text: string, titles: Map<string, string>): string {
 type Ctx = {
   titles: Map<string, string>;
   go: (id: string) => void;
+  /** Every folder path, so a link to "Some/Folder/" can tell a real folder from a dead one. */
+  folders?: Set<string>;
   /** The article the reader is on. */
   current?: string;
 };
@@ -220,7 +238,13 @@ function InlineNodes(props: { nodes: InlineNode[]; ctx: Ctx }) {
             </Tag>
           );
         }
-        const title = ctx.titles.get(node.id);
+        const folder = folderTarget(node.id);
+        const title =
+          folder !== null
+            ? ctx.folders?.has(folder)
+              ? folder.split('/').pop() || 'Home'
+              : undefined
+            : ctx.titles.get(node.id);
         const label = node.label || title || node.id;
         if (!title)
           return (
@@ -780,6 +804,7 @@ export const StationWikiContent = (props: {
     }
     return map;
   }, [index, data.readme_of]);
+  const folders = useMemo(() => folderKeys(tree), [tree]);
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   /** Visited pages, oldest first; "" is the home (the root folder). */
@@ -828,6 +853,11 @@ export const StationWikiContent = (props: {
     act('open', { id });
   };
   const go = (id: string) => {
+    const folder = folderTarget(id);
+    if (folder !== null) {
+      openSection(folder);
+      return;
+    }
     if (readmeOf[id] !== undefined) {
       openSection(readmeOf[id]);
       return;
@@ -852,7 +882,7 @@ export const StationWikiContent = (props: {
     setSection(key);
     setQuery('');
   };
-  const ctx: Ctx = { titles, go, current: requested };
+  const ctx: Ctx = { titles, go, folders, current: requested };
   const results = useMemo(() => searchIndex(index, query), [index, query]);
   useEffect(() => setCursor(0), [query]);
 

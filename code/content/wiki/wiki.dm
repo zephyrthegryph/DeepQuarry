@@ -24,7 +24,7 @@
 //   sp    list("k" = "sp")                                              one blank line of space (each blank line past the first between two blocks)
 //   tabs  list("k" = "tabs", "tabs" = list(list("name" = text, "blocks" = list(block, ...)), ...))
 //
-// Inline links in any text: [[id]] (shows the target's title) or [[id|label]]. wiki_link_ids() finds them; the link test resolves every one.
+// Inline links in any text: [[id]] (shows the target's title) or [[id|label]]. A target ending in "/" is a folder ("Departments/Medical/Drugs/"): the link opens it (wiki_link_resolves()). wiki_link_ids() finds them; the link test resolves every one.
 // In a DM string the brackets are escaped: "\[\[med/index|Medical]]". Markup (authored bodies, wiki_markup_blocks()): a blank line ends a paragraph and each extra blank line adds a blank line of space; the lines of a paragraph keep their line breaks; "## " a heading; "- " a bullet; "1. " a numbered step;
 // "> " a note, "> [!tip] " (good), "> [!warning] " (average), "> [!danger] " (bad) or "> [!info] " (label, as a plain "> ")
 // callout; ": Label | text" a labelled fact (neighbouring lines are one kv block); "| a | b |" then "|---|---|" then "| c | d |" rows a table (the
@@ -377,6 +377,15 @@ GLOBAL_LIST_INIT(wiki_callout_tones, list("info" = "label", "tip" = "good", "war
 	var/regex/link = regex(@"\[\[([^\]|]+)(\|[^\]]*)?\]\]", "g")
 	while(link.Find(text))
 		. += link.group[1]
+
+/// A link target resolves when it is an article id, an id that opens a folder (`opens`, wiki_readme_of_table), or a folder path ending in "/"
+/// that is in `folders` (wiki_folder_paths()).
+/proc/wiki_link_resolves(target, list/index, list/opens, list/folders)
+	if(index[target] || opens[target])
+		return TRUE
+	if(copytext(target, -1) == "/")
+		return !!folders[copytext(target, 1, -1)]
+	return FALSE
 
 /// Every article id a body links to: its links blocks and every inline link in its text, tabs included.
 /proc/wiki_link_ids(list/blocks)
