@@ -719,6 +719,20 @@ impl Host for World {
                 },
                 _ => Ok(Value::Null),
             },
+            "Text2File" => match (args.first(), args.get(1)) {
+                (Some(t), Some(Value::Str(p))) => {
+                    use std::io::Write;
+                    let text = match t {
+                        Value::Str(s) => s.to_vec(),
+                        Value::Num(n) => rustydream_bvm::format_number(*n).into_bytes(),
+                        _ => Vec::new(),
+                    };
+                    let path = String::from_utf8_lossy(p).into_owned();
+                    let ok = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text)).is_ok();
+                    Ok(Value::bool(ok))
+                }
+                _ => Err("text2file: the target is not a file path".into()),
+            },
             "FDel" => match a0 {
                 Some(Value::Str(p)) => Ok(Value::bool(std::fs::remove_file(&*String::from_utf8_lossy(p)).is_ok())),
                 _ => Ok(Value::Num(0.0)),
