@@ -6,6 +6,7 @@ license = "MIT OR Apache-2.0"
 description = "Reference interpreter for BYOND instructions"
 
 [dependencies]
+rustydream-image = { path = "../image" }
 
 [dev-dependencies]
 byond-dmb = { path = "../../../tools/dmb" }

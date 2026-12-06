@@ -3,6 +3,7 @@
 One line per landed step: what works, what is next, how to reproduce.
 
 - bvm step 1 (semantics table): `runtime/crates/bvm/src/ops.rs` has a row for every opcode of `tools/dmb/src/opcodes.txt`; `runtime/docs/byond_ops.md` is generated from it. Next: the interpreter core. Reproduce: `cd runtime && cargo test -p rustydream-bvm ops` (`UPDATE_DOCS=1` regenerates the doc).
+- bvm steps 2-4 (interpreter, snippet tests, coverage): `Vm::run` executes `ProgramImage` code against a `Host` (values, frames, Cache register, calls incl. `..()` and named args, iterators, try/catch, `sleep`/`spawn` returned as data to `Scheduler`). 157 snippets compiled with `dmbc` and run on an in-memory host pass; 6 are `#[ignore]`d where BYOND's behaviour is unconfirmed. Opcode coverage against `opcode_histogram.md` (8,012,279 instructions, 294 distinct opcodes): 99.84% of instructions run in the core (197 opcodes), 0.16% are routed to `Host::builtin` (97 opcodes), none missing. Reproduce: `cd runtime && cargo test -p rustydream-bvm` and `cargo run -p rustydream-bvm --example coverage -- docs/opcode_histogram.md` (snippet tests need `dmbc`: set `DMBC_BIN` or have one under `E:/fluff-cache/dmb-bin/v/`).
 
 
 ## 2026-12-06 ProgramImage and `.dmb` loader (feat/runtime-image)
@@ -43,3 +44,40 @@ Could not represent (kept as the `.dmb` has them, or dropped):
 
 Next: the interpreter lane executes `ProgramImage` code from the histogram top down; the compiler lane
 writes `from_units` from `image.md`; loading a saved image was not timed.
+
+## 2026-12-06 Real verdigris binds in the runtime (feat/runtime-natives)
+
+Works: one native code base, two hosts. `verdigris/host` (`vg-host`) defines `HostValue` and a 14-operation `Host` trait;
+feature `byond` makes `HostValue` the `ByondValue` itself (the i686 DLL, unchanged ABI hash), feature `inproc` makes it a
+`Copy` handle served by an installed `Host`. `#[auxmacros::bind]` emits a `NativeBind` row per bind under `inproc`.
+`runtime/crates/natives-verdigris` builds `vg-ffi` and `verdigris` (material_power) for x86_64, implements `Host` over
+`DmValue` (`load_field`/`store_field`, per-call list tables, persistent string/entity ids) and `install()` registers all
+259 binds as external natives (`verdigris`, `byond:<fn>_ffi`). 29 hand-written duplicates were deleted from
+`ecs/src/auxmos.rs`. x86_64 needed no source changes beyond the host layer (no 32-bit pointer assumptions were found in
+`vg-ffi`; i686-only pieces are the byondapi dependency and the DLL's global allocator, both outside the `inproc` build).
+
+Not available to natives yet (named `BYOND-only:` errors, never fake success):
+* calling a DM proc from a bind (`Host::call`, `call_global`): `gas::react`/`load_reactions`, `air_template`,
+  `handle_owner_label`, the `auxcallback` error report, `process_atmos_callbacks` handlers that call into DM;
+* turf references (`HostType::Turf` ids from corners/sight/turf binds): needs the runtime's turf id to entity table;
+* `Host::runtime_error` is recorded in the `HostRuntimeErrors` resource instead of raising a DM runtime.
+Kept in `auxmos.rs` because no real bind has the name: process_turf_hook, finish_process_turfs, thread_running_hook,
+finalize_gas_refs, process_heat_notify, set_world_dims, hook_register_gas, pipenet_topology_batch,
+pipenet_publish_regions, watch_dirty_gas_mixture, unwatch_dirty_gas_mixture, drain_dirty_gas_mixtures,
+drain_dirty_gas_observations, hook_infos, hook_infos_bulk (current DM calls none of them; delete when the boot path
+moves to the real binds), plus the `rust_g64` natives below.
+
+rust_g gap: the DM code calls 70 distinct `rustg_*` symbols (`RUSTG_CALL(RUST_G, "...")`); `external-natives`
+implements 20 and `ecs/src/auxmos.rs` 11 (`rust_g64`: file_exists, file_read, file_write, dmi_read_metadata,
+dmi_strip_metadata, iconforge_generate(_async), iconforge_check, iconforge_cleanup, iconforge_cache_valid(_async)).
+42 symbols are called by the game and implemented nowhere: acreplace, acreplace_with_replacements, add_node_astar,
+cnoise_generate, create_qr_code_png, create_qr_code_svg, dbp_generate, decode_base64, dmi_create_png, dmi_icon_states,
+dmi_inject_metadata, dmi_resize_png, file_get_line_count, file_seek_line, generate_path_astar, generate_totp,
+generate_totp_tolerance, http_check_request, http_request_async, http_request_blocking, http_request_fire_and_forget,
+iconforge_gags, iconforge_gags_async, iconforge_generate_headless, iconforge_load_gags_config(_async),
+noise_get_at_coordinates, noise_poisson_map, register_nodes_astar, remove_node_astar, sanitize_html, setup_acreplace,
+sound_len, sound_len_list, sql_check_query, sql_connect_pool, sql_connected, sql_disconnect_pool, sql_query_async,
+sql_query_blocking, url_decode, url_encode. (Implemented but never called: `git_version`, `json_compact`.)
+
+Reproduce: `cd runtime && cargo test -p rustydream-natives-verdigris` (6 tests, no BYOND), `cargo test -p rustydream-ecs --lib auxmos`;
+DLL side: `cd verdigris && cargo check --target i686-pc-windows-msvc -p vg-ffi`, `cargo check -p vg-ffi --no-default-features --features inproc`.

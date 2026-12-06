@@ -70,12 +70,12 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "auxcallback"
 version = "0.2.1"
 dependencies = [
- "byondapi",
  "coarsetime",
  "eyre",
  "flume",
  "tracing",
  "vg-core",
+ "vg-host",
 ]
 
 [[package]]
@@ -1520,6 +1520,7 @@ dependencies = [
  "eyre",
  "vg-ffi",
  "vg-gas",
+ "vg-host",
 ]
 
 [[package]]
@@ -1572,6 +1573,7 @@ dependencies = [
  "vg-core",
  "vg-gas",
  "vg-heat",
+ "vg-host",
  "vg-layout",
  "vg-power",
 ]
@@ -1602,6 +1604,15 @@ dependencies = [
  "proptest",
  "rayon",
  "vg-core",
+]
+
+[[package]]
+name = "vg-host"
+version = "0.1.0"
+dependencies = [
+ "byondapi",
+ "eyre",
+ "inventory",
 ]
 
 [[package]]

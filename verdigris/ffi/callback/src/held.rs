@@ -1,7 +1,7 @@
 //! Owned Byondapi values: the one place a reference the API creates is released.
 //!
 //! Every reference a Byondapi call hands native code (a list element, a var read, a proc result, a created list) is
-//! persistent since BYOND 516.1674 and stays pinned until `ByondValue_DecRef()`. `byondapi-rs`'s `ByondValue` is `Copy`
+//! persistent since BYOND 516.1674 and stays pinned until `ByondValue_DecRef()`. `byondapi-rs`'s `ByondValue` (our `HostValue` under BYOND) is `Copy`
 //! with no `Drop`, so forgetting the release silently pins the DM object forever: a map atom read out of a turf's
 //! contents kept one reference a `new` one did not and showed up as a GC LEAK. [`Held`] makes the release automatic.
 //!
@@ -9,7 +9,7 @@
 //! - Outside this module the API's reading methods (`read_var`, `read_var_id`, `get_list_values`, `get_list`,
 //!   `read_list_index`, `call`, `call_id`, `call_global*`, `read_list`, ...) are not called. Use the [`HeldRead`]
 //!   methods, which return a [`Held`] / [`HeldList`] that releases on drop.
-//! - Arguments a DM caller passes to a bind are the caller's: they are plain `ByondValue`s and not released here.
+//! - Arguments a DM caller passes to a bind are the caller's: they are plain `HostValue`s and not released here.
 //! - A value Rust must keep past the current call, or hand back to DM as a return value, leaves through
 //!   [`Held::leak`]; whoever receives the raw value then owns the release (a return value goes to DM).
 //!
@@ -20,8 +20,8 @@
 use std::convert::TryInto;
 use std::ops::Deref;
 
-use byondapi::prelude::*;
-use byondapi::value::types::ValueType;
+use vg_host::prelude::*;
+use vg_host::{call_global_id, raw_type, release_value};
 
 #[cfg(test)]
 thread_local! {
@@ -33,46 +33,46 @@ thread_local! {
 /// does not refcount) do not; every other kind (objects, mobs, datums, lists, strings, clients, images, ...) does.
 #[must_use]
 pub fn needs_release(raw_type: u8) -> bool {
-    raw_type != ValueType::Null as u8
-        && raw_type != ValueType::Number as u8
-        && raw_type != ValueType::Turf as u8
+    raw_type != HostType::Null as u8
+        && raw_type != HostType::Number as u8
+        && raw_type != HostType::Turf as u8
 }
 
-fn release(value: &mut ByondValue) {
+fn release(value: &mut HostValue) {
     #[cfg(test)]
     RELEASED.with(|c| c.set(c.get() + 1));
     #[cfg(not(test))]
-    value.decrement_ref();
+    release_value(value);
     #[cfg(test)]
     let _ = value;
 }
 
 /// A value the Byondapi created for us, released when it goes out of scope. Not `Copy`, not `Clone`: one owner, one
 /// release. Reads that do not return references (`get_number`, `get_type`, `read_number_id`, ...) go through `Deref`.
-pub struct Held(ByondValue);
+pub struct Held(HostValue);
 
 impl Held {
     /// Takes ownership of a value the API just returned. Call it only on a value fresh from a Byondapi call (the
     /// [`HeldRead`] methods do), never on an argument DM passed in.
     #[must_use]
-    pub fn adopt(value: ByondValue) -> Held {
+    pub fn adopt(value: HostValue) -> Held {
         Held(value)
     }
 
     /// A newly created DM list, owned (it is released on drop unless it leaves through [`Held::leak`]).
-    pub fn new_list() -> Result<Held, byondapi::Error> {
-        ByondValue::new_list().map(Held)
+    pub fn new_list() -> Result<Held, vg_host::HostError> {
+        HostValue::new_list().map(Held)
     }
 
     /// A newly created DM string, owned (released on drop unless it leaves through [`Held::leak`]). Strings are
     /// refcounted references like any object.
-    pub fn new_str<T: Into<Vec<u8>>>(text: T) -> Result<Held, byondapi::Error> {
-        ByondValue::new_str(text).map(Held)
+    pub fn new_str<T: Into<Vec<u8>>>(text: T) -> Result<Held, vg_host::HostError> {
+        HostValue::new_str(text).map(Held)
     }
 
     /// Gives up ownership without releasing. The caller (or DM, for a bind's return value) now owns the reference.
     #[must_use]
-    pub fn leak(self) -> ByondValue {
+    pub fn leak(self) -> HostValue {
         let value = self.0;
         std::mem::forget(self);
         value
@@ -80,21 +80,21 @@ impl Held {
 
     /// The raw value, to pass as an argument to another API call. It is borrowed: it is invalid after this `Held` drops.
     #[must_use]
-    pub fn raw(&self) -> ByondValue {
+    pub fn raw(&self) -> HostValue {
         self.0
     }
 }
 
 impl Deref for Held {
-    type Target = ByondValue;
-    fn deref(&self) -> &ByondValue {
+    type Target = HostValue;
+    fn deref(&self) -> &HostValue {
         &self.0
     }
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
-        if needs_release(self.0.0.type_) {
+        if needs_release(raw_type(&self.0)) {
             release(&mut self.0);
         }
     }
@@ -102,24 +102,24 @@ impl Drop for Held {
 
 impl std::fmt::Debug for Held {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Held(type {:#04x})", self.0.0.type_)
+        write!(f, "Held(type {:#04x})", raw_type(&self.0))
     }
 }
 
-/// The values of a DM list, each owned by the list. It derefs to `&[ByondValue]` so the values read like a slice (they are
+/// The values of a DM list, each owned by the list. It derefs to `&[HostValue]` so the values read like a slice (they are
 /// borrowed: invalid once the list drops); the list releases every one when it drops. Consuming it yields owned [`Held`]s.
 #[derive(Debug, Default)]
-pub struct HeldList(Vec<ByondValue>);
+pub struct HeldList(Vec<HostValue>);
 
 impl HeldList {
-    fn adopt_all(values: Vec<ByondValue>) -> HeldList {
+    fn adopt_all(values: Vec<HostValue>) -> HeldList {
         HeldList(values)
     }
 }
 
 impl Deref for HeldList {
-    type Target = [ByondValue];
-    fn deref(&self) -> &[ByondValue] {
+    type Target = [HostValue];
+    fn deref(&self) -> &[HostValue] {
         &self.0
     }
 }
@@ -127,7 +127,7 @@ impl Deref for HeldList {
 impl Drop for HeldList {
     fn drop(&mut self) {
         for value in &mut self.0 {
-            if needs_release(value.0.type_) {
+            if needs_release(raw_type(value)) {
                 release(value);
             }
         }
@@ -135,7 +135,7 @@ impl Drop for HeldList {
 }
 
 /// The owned values of a consumed [`HeldList`]; any left unvisited when it drops are released.
-pub struct HeldIntoIter(std::vec::IntoIter<ByondValue>);
+pub struct HeldIntoIter(std::vec::IntoIter<HostValue>);
 
 impl Iterator for HeldIntoIter {
     type Item = Held;
@@ -164,8 +164,8 @@ impl IntoIterator for HeldList {
 }
 
 impl<'a> IntoIterator for &'a HeldList {
-    type Item = &'a ByondValue;
-    type IntoIter = std::slice::Iter<'a, ByondValue>;
+    type Item = &'a HostValue;
+    type IntoIter = std::slice::Iter<'a, HostValue>;
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
     }
@@ -174,7 +174,7 @@ impl<'a> IntoIterator for &'a HeldList {
 /// A new DM list holding `values`, handed to DM as a bind's return value. The reference the API created for the list
 /// is not released here: it goes back to DM with the return, which owns it from there. Values that are themselves
 /// owned lists must be released by the caller after this call (the list holds its own reference to each).
-pub fn hand_list(values: &[ByondValue]) -> Result<ByondValue, byondapi::Error> {
+pub fn hand_list(values: &[HostValue]) -> Result<HostValue, vg_host::HostError> {
     let list = Held::new_list()?;
     list.write_list(values)?;
     Ok(list.leak())
@@ -183,8 +183,8 @@ pub fn hand_list(values: &[ByondValue]) -> Result<ByondValue, byondapi::Error> {
 /// A new DM list holding owned `values`, handed to DM as a bind's return value. The list takes its own reference to
 /// each element, so ours are released once the list is written (on success or failure): a string or object built in
 /// Rust and placed in a returned list is not pinned forever.
-pub fn hand_owned_list(values: Vec<Held>) -> Result<ByondValue, byondapi::Error> {
-    let raws: Vec<ByondValue> = values.iter().map(Held::raw).collect();
+pub fn hand_owned_list(values: Vec<Held>) -> Result<HostValue, vg_host::HostError> {
+    let raws: Vec<HostValue> = values.iter().map(Held::raw).collect();
     let result = hand_list(&raws);
     release_all(values);
     result
@@ -195,58 +195,58 @@ fn release_all(values: Vec<Held>) {
     drop(values);
 }
 
-/// Reads that return references, handing each one back owned. Implemented for every `ByondValue`, so it also applies
+/// Reads that return references, handing each one back owned. Implemented for every `HostValue`, so it also applies
 /// through a [`Held`].
 pub trait HeldRead {
     /// `get_list_values()`: the list's values (for an assoc list the keys), each released on drop.
-    fn held_list(&self) -> Result<HeldList, byondapi::Error>;
+    fn held_list(&self) -> Result<HeldList, vg_host::HostError>;
     /// `values()`: the list's numbered positions walked one by one (a null entry is a value, not the end), each released on drop.
-    fn held_values(&self) -> Result<HeldList, byondapi::Error>;
+    fn held_values(&self) -> Result<HeldList, vg_host::HostError>;
     /// `iter()`: `(key, value)` per entry (`value` is null in a list without associations), each side released on drop.
-    fn held_pairs(&self) -> Result<Vec<(Held, Held)>, byondapi::Error>;
+    fn held_pairs(&self) -> Result<Vec<(Held, Held)>, vg_host::HostError>;
     /// `read_var_id()`.
-    fn held_var_id(&self, name: u32) -> Result<Held, byondapi::Error>;
+    fn held_var_id(&self, name: u32) -> Result<Held, vg_host::HostError>;
     /// `read_var()`.
-    fn held_var(&self, name: &str) -> Result<Held, byondapi::Error>;
+    fn held_var(&self, name: &str) -> Result<Held, vg_host::HostError>;
     /// `read_list_index()` (1-based DM index or an assoc key).
-    fn held_index<I: TryInto<ByondValue>>(&self, index: I) -> Result<Held, byondapi::Error>;
+    fn held_index<I: TryInto<HostValue>>(&self, index: I) -> Result<Held, vg_host::HostError>;
     /// `call_id()`: the proc's result.
-    fn held_call_id(&self, name: u32, args: &[ByondValue]) -> Result<Held, byondapi::Error>;
+    fn held_call_id(&self, name: u32, args: &[HostValue]) -> Result<Held, vg_host::HostError>;
     /// `call()`: the proc's result.
-    fn held_call(&self, name: &str, args: &[ByondValue]) -> Result<Held, byondapi::Error>;
+    fn held_call(&self, name: &str, args: &[HostValue]) -> Result<Held, vg_host::HostError>;
 }
 
-impl HeldRead for ByondValue {
-    fn held_list(&self) -> Result<HeldList, byondapi::Error> {
+impl HeldRead for HostValue {
+    fn held_list(&self) -> Result<HeldList, vg_host::HostError> {
         self.get_list_values().map(HeldList::adopt_all)
     }
-    fn held_values(&self) -> Result<HeldList, byondapi::Error> {
+    fn held_values(&self) -> Result<HeldList, vg_host::HostError> {
         self.values().map(|it| HeldList::adopt_all(it.collect()))
     }
-    fn held_pairs(&self) -> Result<Vec<(Held, Held)>, byondapi::Error> {
+    fn held_pairs(&self) -> Result<Vec<(Held, Held)>, vg_host::HostError> {
         self.iter()
             .map(|it| it.map(|(k, v)| (Held(k), Held(v))).collect())
     }
-    fn held_var_id(&self, name: u32) -> Result<Held, byondapi::Error> {
+    fn held_var_id(&self, name: u32) -> Result<Held, vg_host::HostError> {
         self.read_var_id(name).map(Held)
     }
-    fn held_var(&self, name: &str) -> Result<Held, byondapi::Error> {
+    fn held_var(&self, name: &str) -> Result<Held, vg_host::HostError> {
         self.read_var(name).map(Held)
     }
-    fn held_index<I: TryInto<ByondValue>>(&self, index: I) -> Result<Held, byondapi::Error> {
+    fn held_index<I: TryInto<HostValue>>(&self, index: I) -> Result<Held, vg_host::HostError> {
         self.read_list_index(index).map(Held)
     }
-    fn held_call_id(&self, name: u32, args: &[ByondValue]) -> Result<Held, byondapi::Error> {
+    fn held_call_id(&self, name: u32, args: &[HostValue]) -> Result<Held, vg_host::HostError> {
         self.call_id(name, args).map(Held)
     }
-    fn held_call(&self, name: &str, args: &[ByondValue]) -> Result<Held, byondapi::Error> {
+    fn held_call(&self, name: &str, args: &[HostValue]) -> Result<Held, vg_host::HostError> {
         self.call(name, args).map(Held)
     }
 }
 
 /// `call_global_id()`: a global proc's result, owned.
-pub fn held_call_global_id(name: u32, args: &[ByondValue]) -> Result<Held, byondapi::Error> {
-    byondapi::global_call::call_global_id(name, args).map(Held)
+pub fn held_call_global_id(name: u32, args: &[HostValue]) -> Result<Held, vg_host::HostError> {
+    call_global_id(name, args).map(Held)
 }
 
 #[cfg(test)]
@@ -260,17 +260,17 @@ mod tests {
     #[test]
     fn refcounted_kinds_release_and_the_rest_do_not() {
         for t in [
-            ValueType::Obj,
-            ValueType::Mob,
-            ValueType::Datum,
-            ValueType::List,
-            ValueType::TurfContents,
-            ValueType::String,
-            ValueType::Client,
+            HostType::Obj,
+            HostType::Mob,
+            HostType::Datum,
+            HostType::List,
+            HostType::TurfContents,
+            HostType::String,
+            HostType::Client,
         ] {
             assert!(needs_release(t as u8), "{:?} is refcounted", t);
         }
-        for t in [ValueType::Null, ValueType::Number, ValueType::Turf] {
+        for t in [HostType::Null, HostType::Number, HostType::Turf] {
             assert!(!needs_release(t as u8), "{:?} is not refcounted", t);
         }
     }
@@ -279,7 +279,7 @@ mod tests {
     fn drop_releases_an_object_once() {
         let before = released();
         {
-            let _held = Held::adopt(ByondValue::new_ref(ValueType::Obj, 7));
+            let _held = Held::adopt(HostValue::new_ref(HostType::Obj, 7));
         }
         assert_eq!(released() - before, 1);
     }
@@ -287,27 +287,27 @@ mod tests {
     #[test]
     fn drop_skips_numbers_null_and_turfs() {
         let before = released();
-        drop(Held::adopt(ByondValue::new_num(3.0)));
-        drop(Held::adopt(ByondValue::null()));
-        drop(Held::adopt(ByondValue::new_ref(ValueType::Turf, 9)));
+        drop(Held::adopt(HostValue::new_num(3.0)));
+        drop(Held::adopt(HostValue::null()));
+        drop(Held::adopt(HostValue::new_ref(HostType::Turf, 9)));
         assert_eq!(released(), before);
     }
 
     #[test]
     fn leak_hands_the_reference_on_unreleased() {
         let before = released();
-        let raw = Held::adopt(ByondValue::new_ref(ValueType::Datum, 11)).leak();
+        let raw = Held::adopt(HostValue::new_ref(HostType::Datum, 11)).leak();
         assert_eq!(released(), before);
-        assert_eq!(raw.0.type_, ValueType::Datum as u8);
+        assert_eq!(raw_type(&raw), HostType::Datum as u8);
     }
 
     #[test]
     fn a_list_releases_every_element_even_when_not_consumed() {
         let before = released();
         let list = HeldList::adopt_all(vec![
-            ByondValue::new_ref(ValueType::Obj, 1),
-            ByondValue::new_num(2.0),
-            ByondValue::new_ref(ValueType::Mob, 3),
+            HostValue::new_ref(HostType::Obj, 1),
+            HostValue::new_num(2.0),
+            HostValue::new_ref(HostType::Mob, 3),
         ]);
         assert_eq!(list.len(), 3);
         drop(list);
@@ -318,12 +318,12 @@ mod tests {
     fn consuming_a_list_releases_each_element_once() {
         let before = released();
         let list = HeldList::adopt_all(vec![
-            ByondValue::new_ref(ValueType::Obj, 1),
-            ByondValue::new_ref(ValueType::Obj, 2),
+            HostValue::new_ref(HostType::Obj, 1),
+            HostValue::new_ref(HostType::Obj, 2),
         ]);
         let mut seen = 0;
         for held in list {
-            assert!(held.raw().0.type_ == ValueType::Obj as u8);
+            assert!(raw_type(&held.raw()) == HostType::Obj as u8);
             seen += 1;
         }
         assert_eq!(seen, 2);
@@ -334,9 +334,9 @@ mod tests {
     fn owned_list_elements_release_after_the_hand_off() {
         let before = released();
         let values = vec![
-            Held::adopt(ByondValue::new_ref(ValueType::String, 1)),
-            Held::adopt(ByondValue::new_num(2.0)),
-            Held::adopt(ByondValue::new_ref(ValueType::String, 3)),
+            Held::adopt(HostValue::new_ref(HostType::String, 1)),
+            Held::adopt(HostValue::new_num(2.0)),
+            Held::adopt(HostValue::new_ref(HostType::String, 3)),
         ];
         release_all(values);
         assert_eq!(released() - before, 2);
@@ -346,9 +346,9 @@ mod tests {
     fn an_abandoned_consuming_walk_still_releases_the_rest() {
         let before = released();
         let list = HeldList::adopt_all(vec![
-            ByondValue::new_ref(ValueType::Obj, 1),
-            ByondValue::new_ref(ValueType::Obj, 2),
-            ByondValue::new_ref(ValueType::Obj, 3),
+            HostValue::new_ref(HostType::Obj, 1),
+            HostValue::new_ref(HostType::Obj, 2),
+            HostValue::new_ref(HostType::Obj, 3),
         ]);
         let mut walk = list.into_iter();
         let first = walk.next().expect("first element");

@@ -1,6 +1,6 @@
 //! Binds for `vg-layout`: cave generation and station-layout planning, which
 //! runs on the job registry (`jobs.rs`).
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::Result;
 use vg_core::alloc::AllocTag;
 use vg_layout::{random_map, station_layout};
@@ -9,11 +9,11 @@ use vg_layout::{random_map, station_layout};
 /// row-major DM list of 1/0 (wall/floor) of length limit_x * limit_y.
 #[auxmacros::bind("/proc/generate_automata")]
 fn generate_automata(
-    limit_x: ByondValue,
-    limit_y: ByondValue,
-    iterations: ByondValue,
-    initial_wall_cell: ByondValue,
-) -> Result<ByondValue> {
+    limit_x: HostValue,
+    limit_y: HostValue,
+    iterations: HostValue,
+    initial_wall_cell: HostValue,
+) -> Result<HostValue> {
     // get_number() yields f32; widen to f64 so validation/ceiling math has
     // integer headroom.
     let (x, y, iterations, wall) = (
@@ -25,15 +25,15 @@ fn generate_automata(
     let map = crate::allocator::tagged(AllocTag::Layout, || {
         random_map::generate_automata(x, y, iterations, wall)
     })?;
-    let elems: Vec<ByondValue> = map
+    let elems: Vec<HostValue> = map
         .iter()
-        .map(|&b| ByondValue::from(if b { 1.0f32 } else { 0.0f32 }))
+        .map(|&b| HostValue::from(if b { 1.0f32 } else { 0.0f32 }))
         .collect();
     Ok(crate::held::hand_list(&elems)?)
 }
 
 #[auxmacros::bind("/proc/verdigris_generate_station_layout")]
-fn verdigris_generate_station_layout(payload: ByondValue) -> Result<ByondValue> {
+fn verdigris_generate_station_layout(payload: HostValue) -> Result<HostValue> {
     let response = station_layout::generate_catalog_plan(&payload.get_string()?)?;
     Ok(crate::held::Held::new_str(response.into_bytes())?.leak())
 }
@@ -43,7 +43,7 @@ fn verdigris_generate_station_layout(payload: ByondValue) -> Result<ByondValue> 
 /// `vg_verdigris_job_poll`, read with `vg_verdigris_station_layout_section`,
 /// release with `vg_verdigris_job_finish`.
 #[auxmacros::bind("/proc/verdigris_submit_station_layout")]
-fn verdigris_submit_station_layout(payload: ByondValue) -> Result<ByondValue> {
+fn verdigris_submit_station_layout(payload: HostValue) -> Result<HostValue> {
     let payload = payload.get_string()?;
     let id = crate::jobs::registry().submit(station_layout::PLANNING_JOB, None, move |ctx| {
         crate::allocator::tagged(AllocTag::Layout, || {
@@ -57,11 +57,11 @@ fn verdigris_submit_station_layout(payload: ByondValue) -> Result<ByondValue> {
 /// `[offset, offset + limit)` of an array section.
 #[auxmacros::bind("/proc/verdigris_station_layout_section")]
 fn verdigris_station_layout_section(
-    job_id: ByondValue,
-    section: ByondValue,
-    offset: ByondValue,
-    limit: ByondValue,
-) -> Result<ByondValue> {
+    job_id: HostValue,
+    section: HostValue,
+    offset: HostValue,
+    limit: HostValue,
+) -> Result<HostValue> {
     let job_id = crate::jobs::parse_id(&job_id)?;
     let section = section.get_string()?;
     let offset = offset.get_string()?.parse::<usize>()?;
