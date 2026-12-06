@@ -62,8 +62,6 @@
 		L.adjust_fire_stacks(amount / 15)
 
 /datum/reagent/ethanol/affect_blood(mob/living/carbon/M, alien, removed) //This used to do just toxin. That's boring. Let's make this FUN.
-	if(issmall(M))
-		removed *= 2
 
 	var/strength_mod = 3 //Alcohol is 3x stronger when injected into the veins.
 	if(!strength_mod)
@@ -97,8 +95,6 @@
 /datum/reagent/ethanol/affect_ingest(mob/living/carbon/M, alien, removed)
 	var/ep_base_power = 60	//base nutrition gain for ethanol-processing synthetics, reduced by alcohol strength
 	var/ep_final_mod = 30	//final divisor on nutrition gain
-	if(issmall(M))
-		removed *= 2
 
 	if(!(M.species.allergens & allergen_type) && !(M.species.medallergens & medallergen_type) && !(HAS_SYNTHETIC_BIOLOGY(M))) // assuming it doesn't cause a horrible reaction, we get the nutrition effects - (added synth check)
 		M.adjust_nutrition(nutriment_factor * removed)

@@ -84,6 +84,10 @@ impl OriginAccess for FrozenDebugOrigins {
     }
 }
 impl FrozenDebugOrigins {
+    /// Whether both are one allocation (a carried roster is shared, not copied).
+    pub(crate) fn same_storage(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
     pub fn len(&self) -> usize {
         self.0.origins.len()
     }

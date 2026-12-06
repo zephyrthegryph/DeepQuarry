@@ -49,7 +49,6 @@
 	M.status_adjust(STAT_SLEEPING, adj_sleepy)
 	if(adj_temp)
 		drive_body_temperature(M, BODYTEMP_NORMAL, abs(adj_temp) * TEMPERATURE_DAMAGE_COEFFICIENT, removed, warm = adj_temp > 0, cool = adj_temp < 0)
-	if(issmall(M)) removed *= 2
 	// B18: through adjust_nutrition (its clamp), scaled by the coefficient instead of gated on it.
 	if(M.species.organic_food_coeff)
 		M.adjust_nutrition(nutriment_factor * removed * M.species.organic_food_coeff)

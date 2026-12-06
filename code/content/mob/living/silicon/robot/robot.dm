@@ -1499,7 +1499,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		return FALSE
 	if(M in src?.buckled_mob_list())
 		return FALSE
-	if(M.size_multiplier > size_multiplier * 1.2)
+	if(M.get_effective_size(FALSE) > get_effective_size(FALSE) * 1.2)
 		to_chat(src, span_warning("This isn't a pony show! You need to be bigger for them to ride."))
 		return FALSE
 

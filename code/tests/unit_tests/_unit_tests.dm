@@ -664,6 +664,8 @@
 #include "dx_click_order_golden.dm"
 #include "ability_tests.dm"
 #include "simple_mob_ability_ops_tests.dm"
+#include "size_weight_unified_tests.dm"
+#include "chem_body_size_dose_tests.dm"
 #include "pickweight_tests.dm"
 #include "living_ability_tests.dm"
 #include "sys_sfx_tests.dm"

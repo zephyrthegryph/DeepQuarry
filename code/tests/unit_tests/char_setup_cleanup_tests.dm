@@ -62,3 +62,14 @@
 		var/datum/preference/pref = GLOB.preference_entries[type]
 		TEST_ASSERT(pref.category != PREFERENCE_CATEGORY_GAME_PREFERENCES, "[type] is not a Game options setting any more")
 	fdel(prefs.path)
+
+/// Mind & Body is not a tab for now (its prefs, editor and saved data stay), and the ignore-shoes setting has no button but still saves.
+/datum/unit_test/char_setup_hidden_tab_and_button
+
+/datum/unit_test/char_setup_hidden_tab_and_button/Run()
+	for(var/mode in list("human", "robot", "pai"))
+		TEST_ASSERT(!("mind_body" in character_category_index(mode)), "Mind & Body is not offered in [mode] mode: [json_encode(character_category_index(mode))]")
+	TEST_ASSERT_NOTNULL(GLOB.preference_editors_by_key["mind_body"], "the Mind & Body editor still exists")
+	TEST_ASSERT(!("roleplay" in cleanup_test_groups("human", "game")), "the ignore-shoes button is gone from the Game tab")
+	var/datum/preference/pref = GLOB.preference_entries[/datum/preference/toggle/human/ignore_shoes]
+	TEST_ASSERT_EQUAL(pref.get_widget(null), PREF_WIDGET_HIDDEN, "ignore shoes has no widget")

@@ -15,12 +15,3 @@
 			return TRUE
 	return FALSE
 
-
-//allow teshari permission to pass plastic flaps.
-/obj/structure/plasticflaps/CanPass(atom/A, turf/T)
-	var/mob/living/carbon/human/H = A
-	if(istype(H))
-		if(H.species?.is_micro_carry(H))
-			return 1
-
-	return ..()

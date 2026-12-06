@@ -48,7 +48,7 @@
 	snow_movement = -2	// Ignores light snow
 	item_slowdown_mod = 2	// Tiny birds don't like heavy things
 	total_health = 75
-	mob_size = MOB_MEDIUM
+	mob_size = MOB_SMALL // the body class that makes a Teshari 0.5 effective size (get_effective_size) and light (get_effective_weight) at scale 1
 	pass_flags = PASSTABLE
 	holder_type = /obj/item/holder/micro
 	has_vibration_sense = TRUE

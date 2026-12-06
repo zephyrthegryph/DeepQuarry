@@ -59,7 +59,7 @@
 			var/mob/living/A = AM
 			if(A.is_incorporeal()) // Bad kin, no squishing the roach
 				return
-			if(A.mob_size > MOB_SMALL)
+			if(A.get_effective_size(FALSE) > MOB_CLASS_SIZE(MOB_SMALL))
 				if(prob(squish_chance))
 					act_message(A, src, MSG_SELF(span_notice("You squashed %T%.")), MSG_OTHERS(span_notice("%U% squashed %T%.")))
 					injure(INJURY_BLUNT, 1, source = A) //kills a normal cockroach

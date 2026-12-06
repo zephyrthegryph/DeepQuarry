@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/plasticflaps)
 			return TRUE
 		if(L.can_ventcrawl())
 			return TRUE
-		if(L.mob_size <= MOB_TINY)
+		if(L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY))
 			return TRUE
 		return FALSE
 	return TRUE

@@ -50,6 +50,7 @@ and which lane removes each). Before you write a new helper, system, cache, lazy
 | Need | Use | Section |
 |---|---|---|
 | Declare what a type does | `CAPABILITIES(T)` block of entries | 3 |
+| How big or how heavy a mob is, or how much larger it is than another | `get_effective_size()`, `get_effective_weight()`, `size_over()` | 13 |
 | A number or flag composed from several sources | `STAT` + `hold()` / `contributes()` / `factors()` | 4 |
 | A var that other code reacts to | any var read by reactive code; write through the generated `set_<v>()` | 4 |
 | A rare per-instance value on a base type | `owns_one(lazy = TRUE)` state datum, `burn_of(A).set_fuel(5)` (a `sparse()` slot is the old form) | 6 |
@@ -935,6 +936,21 @@ Example: `forceMove` crashes on a null destination and routes to `doMove`.
 Replaces / bans: raw `loc` writes (the `containment` lint).
 Notes: `abstract_move` is for ghosts and effects. For owned slots use `move_into` (section 6).
 
+### Size and weight
+
+#### `get_effective_size(micro)`, `get_effective_weight()`, `size_over(other)`
+Need: how big and how heavy a living mob is for any interaction (pick-up, step-on, grab, throw, seat, vent, flap, fall, vore fit, digestion, weighing).
+Defined: `get_effective_size` at `code/content/vore/resizing/resize.dm:50`, `get_effective_weight` at `code/content/vore/resizing/resize.dm:67`, `size_over` at `code/content/vore/resizing/resize.dm:73`; unit conversions `MOB_CLASS_SIZE()` and `MOB_EFFECTIVE_CLASS()` at `code/defines/base/mobs.dm:156`
+Example: `var/size_diff = M.size_over(src)` (a pick-up needs 0.50), `code/content/vore/resizing/resize.dm:246`; `if(get_effective_weight() > 325)` (a heavy fall), `code/content/multiz/movement.dm:608`
+Replaces / bans: reading `size_multiplier` or `mob_size` for an interaction check, a `mob_size < MOB_SMALL ||` clause beside a scale check, and a `weight > N || size_multiplier > M` pair.
+Notes: effective size is the character's scale (`size_multiplier`) times the body class (`mob_size` over `MOB_MEDIUM`); a human at scale 1 is 1, a Teshari (`MOB_SMALL`) is 0.5, a human scaled to half is 0.5. Effective weight is the weight pref (`bodyweight` state) times effective size squared. `size_multiplier` stays the drawn scale (icon transform, `resize()`, scale-only effects) and `mob_size` the body class (species, simple mobs, traits); a mob_size-sized number for a formula is `MOB_EFFECTIVE_CLASS(L)`, a threshold for a class is `MOB_CLASS_SIZE(MOB_SMALL)`. The Light/Heavy Frame traits shift the micro (`TRUE`) reading only.
+#### `body_dose_factor()` and `felt_dose()`
+Need: a reagent's effect depends on the size of the body that takes it (small bodies feel a dose more, large ones less). One factor for every reagent, never a per-reagent `issmall()` clause.
+Defined: `body_dose_factor` at `code/domains/world_model/reagents/reagents.dm:251`, `felt_dose` at `code/domains/world_model/reagents/reagents.dm:262`; anchors `CHEM_DOSE_FACTOR_SMALLEST/NORMAL/LARGEST` and `CHEM_DOSE_SIZE_SMALLEST/LARGEST` at `code/defines/library/chemistry.dm`
+Example: `var/effective_dose = felt_dose()` in an `affect_ingest`, `code/content/reagents/reagents/content/food/honey.dm`; the `removed` an `affect_*` proc receives is already scaled.
+Replaces / bans: `if(issmall(M)) removed *= 2` and `effective_dose *= 2` in a reagent's own effect.
+Notes: `on_mob_life()` applies the factor once (effective size 1 is x1, the smallest reachable size x1.5, the largest x0.5, linear between, clamped). It scales the effect amount and the felt dose; the units leaving the holder, the overdose and the species injury tables use the true amount. The base `affect_ingest`/`affect_touch` move the true units into the blood.
+
 ## 14. The Rust boundary
 
 DM holds handles; simulation state lives in Rust (verdigris). `vg_*` binds are generated; content calls its domain's api, never the bind.
@@ -1103,6 +1119,7 @@ you are extending the winner, or the design is changing (section 1 of "Before yo
 | Pending-work queues | `GLOB.refresh_queue` (`code/engine/change/refresh.dm:262`); `refresh_push_queue`; `GLOB.stat_marked`; `rx_drain`; `look_effects_due` | Write tracked state and let the engine mark; never queue work by hand. | `engine/demand-refresh` (S2.4: one scheduler with lanes) |
 | Watches on Rust state | `watched()` (`code/domains/heat/watched.dm:45`); `world_watch_*` (`code/engine/time/world_watches.dm:47`); `sense_heat` (`code/domains/heat/heat_sense.dm:58`); `gas_dependency_watch` (`code/domains/atmos/gasmixtures/gas_mixture.dm:157`); `sensed` (`code/domains/verdigris/sense.dm:18`); `on_cross` | Reactive code: `watched()` or `sensed()`. Imperative code: the `*_watch_*` procs. Do not add a sixth. | `native/sensing` (S5: `sensed()` / `on_sense()`), after `gas/watch-on-read` |
 | Timers | `after()`; `every()`; `after_init()`; `job()`; `wait()` on an op; `COOLDOWN_*` (a var, not a timer) | Delays are `after`, periodic work is `every` with `when =`, yielding work is `job`. | `engine/refs` (S4.7: timer fixes) |
+| How big or heavy a mob is | `get_effective_size()` / `get_effective_weight()` (`code/content/vore/resizing/resize.dm:50`); raw `size_multiplier` (drawn scale); raw `mob_size` (body class); `species.micro_size_mod` / `macro_size_mod` (Light/Heavy Frame, folded into `get_effective_size`) | `get_effective_size()` / `get_effective_weight()` / `size_over()` for every interaction check; `size_multiplier` only for the drawn scale and `resize()`; `mob_size` only as the body class that feeds them. | none |
 | Appearance caches | `look_cached_image` (`code/engine/present/appearance_builder.dm:900`); the look key `rx.look_key`; `GLOB.overlay_cache` (`code/content/core/global_lists.dm:641`); `set_cached_examine_icon` (`code/host/helpers/icons.dm:342`); `getFlatIcon` (`code/host/helpers/icons.dm:103`) | `draw(look)` with `look_overlay_image` / `look_cached_image`. | none scheduled; do not add a cache |
 | Temperature reads and writes | `get_temperature()` (`code/domains/heat/heat.dm:28`); `body_temperature()`; `return_temperature()` on a mixture; `set_bodytemperature` / `adjust_bodytemperature` | Reads: `get_temperature` (`body_temperature` for mobs, `return_temperature` for mixtures). Writes: always `heat_add` / `heat_set` with a `HEAT_SOURCE_*`. | none; the wrappers stay |
 | Gas getters | per-call `return_*` / `get_moles`; batched `gas_sample` / `read_gas_mixtures`; `adjust_gas`, `adjust_moles`, `set_gas` (one bind) | `gas_sample` for multi-field reads, `adjust_gas` for writes. `assume_gas` is a stable compatibility shim. | `native/sensing` (S5.3-S5.4: snapshot reads and batched writes) |

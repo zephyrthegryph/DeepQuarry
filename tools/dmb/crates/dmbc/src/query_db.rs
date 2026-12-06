@@ -760,7 +760,7 @@ impl RequestAnswers<'_> {
         if own != hash {
             let mismatches = self.db.answers.mismatches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if mismatches < 8 {
-                eprintln!("native answer mismatch ({how}): {query:?}");
+                crate::daemon_eprintln!("native answer mismatch ({how}): {query:?}");
             }
             debug_assert_eq!(own, hash, "answer resolvers disagree ({how}) on {query:?}");
         }
@@ -803,6 +803,27 @@ type ReadLeaf = Arc<[dm_session::Observation<dm_ir::ResolveQuery, dm_ir::Resolve
 struct LeafReads {
     owner: ReadLeaf,
     reads: Vec<(u128, u128)>,
+    /// The last verdict given on this leaf: `(proof stamp << 1) | holds`. Units share their leaves (the receipt pool interns
+    /// them), and one request's answers do not change while it checks, so a leaf is checked once per request, not once per
+    /// unit that holds it. 0: never checked.
+    verdict: std::sync::atomic::AtomicU64,
+}
+impl LeafReads {
+    /// Whether every read of the leaf still has its recorded answer, under the proof `stamp` (`QueryDb::proof_stamp`).
+    fn holds(&self, stamp: u64, answers: &RequestAnswers<'_>) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let known = self.verdict.load(Relaxed);
+        if known != 0 && known >> 1 == stamp {
+            return known & 1 == 1;
+        }
+        let holds = self
+            .owner
+            .iter()
+            .zip(self.reads.iter())
+            .all(|(read, (id, recorded))| answers.matches(*id, &read.query, *recorded));
+        self.verdict.store((stamp << 1) | u64::from(holds), Relaxed);
+        holds
+    }
 }
 /// A stored unit's recorded reads: its receipt's leaves, each with its derived list.
 struct UnitReads {
@@ -825,6 +846,7 @@ impl LeafProofs {
         let proof = Arc::new(LeafReads {
             owner: Arc::clone(leaf),
             reads: leaf.iter().map(|read| (query_id(&read.query), answer_hash(&read.answer))).collect(),
+            verdict: Default::default(),
         });
         leaves.insert(address, Arc::downgrade(&proof));
         proof
@@ -1165,6 +1187,11 @@ impl QueryDb {
         )
     }
 
+    /// Names this database's current request in a leaf verdict (`LeafReads::holds`): the database, then the request. Never 0.
+    fn proof_stamp(&self) -> u64 {
+        let request = self.answers.current.read().unwrap_or_else(|error| error.into_inner()).request;
+        (self.id << TOKEN_REVISION_BITS | (request & ((1 << TOKEN_REVISION_BITS) - 1))).max(1)
+    }
     /// The stored units whose every recorded answer equals the current one.
     pub(crate) fn proven_unchanged<T: Send + Sync + 'static>(
         &self,
@@ -1198,20 +1225,14 @@ impl QueryDb {
         let after_units = started.elapsed();
         let threads = workers.clamp(1, 16);
         let chunk = units.len().div_ceil(threads).max(1);
+        let stamp = self.proof_stamp();
         let verdicts: Vec<bool> = std::thread::scope(|scope| {
             let handles: Vec<_> = units
                 .chunks(chunk)
                 .map(|part| {
                     scope.spawn(move || {
                         part.iter()
-                            .map(|unit| {
-                                unit.leaves.iter().all(|leaf| {
-                                    leaf.owner
-                                        .iter()
-                                        .zip(leaf.reads.iter())
-                                        .all(|(read, (id, recorded))| answers.matches(*id, &read.query, *recorded))
-                                })
-                            })
+                            .map(|unit| unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers)))
                             .collect::<Vec<_>>()
                     })
                 })
@@ -1228,9 +1249,13 @@ impl QueryDb {
             .collect();
         if detail {
             let (resolved, carried, held) = self.answer_counts();
-            eprintln!("detail query answers: {}", self.answer_diff().summary());
-            eprintln!("detail query kinds (resolved/carried): {}", self.answer_kind_summary());
-            eprintln!(
+            dm_profile::detail_note(format_args!("detail query answers: {}", self.answer_diff().summary()));
+            dm_profile::detail_note(format_args!("detail query kinds (resolved/carried): {}", self.answer_kind_summary()));
+            let visits: usize = units.iter().map(|unit| unit.leaves.len()).sum();
+            let distinct: std::collections::HashSet<usize> =
+                units.iter().flat_map(|unit| unit.leaves.iter().map(|leaf| Arc::as_ptr(leaf) as usize)).collect();
+            dm_profile::detail_note(format_args!("detail query leaves: {visits} unit leaves, {} distinct", distinct.len()));
+            dm_profile::detail_note(format_args!(
                 "detail query units: stored={} proven={} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
                 units.len(),
                 proven.len(),
@@ -1240,7 +1265,7 @@ impl QueryDb {
                 self.answer_mismatches(),
                 after_units.as_secs_f64(),
                 (started.elapsed() - after_units).as_secs_f64(),
-            );
+            ));
         }
         proven
     }
