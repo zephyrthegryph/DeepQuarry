@@ -60,6 +60,15 @@ impl World {
         if lib.contains("rust_g") {
             let texts: Vec<String> = args.iter().map(text_of).collect();
             self.gap(format!("note: rust-g call {func}"));
+            if crate::stackdump::ext_on() {
+                let t = std::time::Instant::now();
+                let r = rustydream_natives_rustg::call(func, &texts);
+                crate::stackdump::note_ext(&format!("rust_g:{func}"), 0, t.elapsed().as_nanos() as u64);
+                return match r {
+                    Ok(s) => Ok(Value::text(&s)),
+                    Err(e) => Err(format!("{e}")),
+                };
+            }
             return match rustydream_natives_rustg::call(func, &texts) {
                 Ok(s) => Ok(Value::text(&s)),
                 Err(e) => Err(format!("{e}")),
@@ -80,14 +89,24 @@ impl World {
                 let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
                 eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
             }
+            // Boot profile (`stackdump.rs`): the crossing (argument and result conversion) apart from the work inside the bind
+            // (its own host reads and writes and any DM it runs included).
+            let prof = crate::stackdump::ext_on();
+            let t0 = std::time::Instant::now();
             let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
             let mut values = Vec::with_capacity(args.len());
             for a in args {
                 values.push(host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?);
             }
+            let t1 = std::time::Instant::now();
             let out = vg_host::with_host(&host, || call(&mut values)).map_err(|e| format!("verdigris {name}: {e:?}"));
+            let t2 = std::time::Instant::now();
             let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
             drop(host);
+            if prof {
+                let conv = (t1 - t0).as_nanos() as u64 + t2.elapsed().as_nanos() as u64;
+                crate::stackdump::note_ext(&format!("verdigris:{name}"), conv, (t2 - t1).as_nanos() as u64);
+            }
             if self.heat_trace.is_some() {
                 self.heat_trace_after(vm, &name, args);
             }

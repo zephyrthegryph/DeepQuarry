@@ -107,7 +107,13 @@ impl Vm {
     pub fn call_sync<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, args: Vec<Value>) -> Result<Value, VmError> {
         let mut fiber = self.spawn_call(host, proc, src, Value::Null, args);
         self.nest += 1;
+        // Boot profile (`stackprof.rs`): the nested run's wall time, so the instruction that made the call is charged only its
+        // own work. Calls nested inside this one are part of this time, so the total is set, not added to, when it returns.
+        let timed = self.stackprof.as_ref().map(|s| (s.nested_ns, std::time::Instant::now()));
         let r = self.call_sync_run(host, proc, &mut fiber);
+        if let (Some((before, t)), Some(sp)) = (timed, self.stackprof.as_mut()) {
+            sp.nested_ns = before + t.elapsed().as_nanos() as u64;
+        }
         self.nest -= 1;
         r
     }

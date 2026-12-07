@@ -68,7 +68,9 @@ impl Vm {
     fn type_var_initial<H: Host>(&mut self, host: &mut H, ty: TypeId, name: StrId) -> Value {
         for t in self.type_chain(ty) {
             let def = &self.image.types[t.index()];
-            let hit = def.var_defaults.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
+            // A type that sets a variable twice (`display_name = "a"` then `display_name = "b"`, or two blocks of one path) has
+            // both in its list: the last one is the default, as DreamDaemon reads it (host corpus `initial_duplicate_override`).
+            let hit = def.var_defaults.iter().rev().find(|(n, _)| *n == name).map(|(_, c)| *c);
             if let Some(c) = hit {
                 return self.initial_const(&c);
             }
@@ -338,7 +340,8 @@ impl Vm {
                         if let Some(ty) = host.type_of(o) {
                             for t in self.type_chain(ty) {
                                 let def = &self.image.types[t.index()];
-                                let hit = def.var_defaults.iter().find(|(n, _)| n == name).map(|(_, c)| *c);
+                                // The last of a twice-set variable (see `type_var_initial`).
+                                let hit = def.var_defaults.iter().rev().find(|(n, _)| n == name).map(|(_, c)| *c);
                                 if let Some(c) = hit {
                                     return Ok(self.initial_const(&c));
                                 }

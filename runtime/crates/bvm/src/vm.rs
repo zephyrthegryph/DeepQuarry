@@ -239,6 +239,8 @@ pub struct Vm {
     /// Runtime errors caught by a `try` (by site, as [`Counters::errors`]): DreamDaemon does not call `world.Error` for these.
     pub errors_caught: BTreeMap<(u32, usize, u32, String), u64>,
     /// The proc running the host built-in in progress (host traces name the DM caller of a native call).
+    /// The calling frame's `usr` while a host built-in runs (`view()`/`range()` without a centre use it, as DreamDaemon does).
+    pub host_usr: Option<crate::ids::ObjId>,
     pub host_caller: Option<ProcId>,
     /// Per proc, the values a new frame starts its locals and its missing arguments with (built at the proc's first call: a
     /// default is a constant, so the frame copies a slice instead of reading the image each call).
@@ -261,6 +263,8 @@ pub struct Vm {
     pub(crate) call_ic: Vec<(u32, u32)>,
     /// Nested interpreter runs in progress ([`Vm::call_sync`]): the reclaim step runs only at 0 (`lifetime.rs`).
     pub(crate) nest: u32,
+    /// Sampled call stacks for the boot profile (`BVM_PROFILE=1` with `BVM_PROFILE_STACKS=<dir>`, `stackprof.rs`).
+    pub stackprof: Option<Box<crate::stackprof::StackProf>>,
     /// The number of frames at or under which a statement may have let go of something the last pass kept for a temporary only
     /// (a stack value or a register, which change without a store): 0 when nothing is kept for a temporary only.
     pub(crate) kept_depth: usize,
@@ -453,6 +457,7 @@ impl Vm {
             errors_at_census: None,
             errors_caught: BTreeMap::new(),
             host_caller: None,
+            host_usr: None,
             proc_defaults: Vec::new(),
             vec_pool: Vec::new(),
             type_pre: Vec::new(),
@@ -462,6 +467,7 @@ impl Vm {
             new_plans: Vec::new(),
             call_ic: Vec::new(),
             nest: 0,
+            stackprof: if std::env::var_os("BVM_PROFILE").is_some() { crate::stackprof::StackProf::from_env() } else { None },
             kept_depth: 0,
             rc_marks_obj: Vec::new(),
             rc_marks_list: Vec::new(),
@@ -1352,7 +1358,11 @@ impl Vm {
         }
         self.counters.executed[op] += 1;
         let allocs = (ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed), LISTS_MADE.load(std::sync::atomic::Ordering::Relaxed));
-        if self.counters.executed[op] % 64 != 0 {
+        let sampled = self.counters.executed[op] % 64 == 0;
+        if self.stackprof.is_some() {
+            return self.step_stacks(host, fib, insn, fop, proc, op, allocs, sampled);
+        }
+        if !sampled {
             let r = self.step(host, fib, insn, fop);
             self.note_op_allocs(op, allocs);
             return r;
@@ -1360,11 +1370,64 @@ impl Vm {
         let t = std::time::Instant::now();
         let r = self.step(host, fib, insn, fop);
         self.note_op_allocs(op, allocs);
+        self.note_sampled(insn, op, proc, t.elapsed().as_nanos() as u64);
+        r
+    }
+
+    /// [`Vm::step_profiled`] with call stacks on (`stackprof.rs`): a generic instruction notes the fiber's procs first (it may
+    /// start a nested call), a host-class opcode is timed on every run, and a timed instruction is charged, less the nested calls
+    /// it made, to its stack.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn step_stacks<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fop: crate::fastcode::Fast, proc: ProcId, op: usize, allocs: (u64, u64), sampled: bool) -> crate::fastcode::Flow {
+        let generic = matches!(fop, crate::fastcode::Fast::Generic);
+        let host_op = generic && crate::ops::lookup(op as u32).is_some_and(|r| r.class == crate::ops::Class::Host);
+        let nests = crate::stackprof::may_nest(fop);
+        if generic {
+            if let Some(sp) = self.stackprof.as_mut() {
+                *sp.generic_runs.entry(op as u32).or_insert(0) += 1;
+            }
+        }
+        if nests {
+            self.sp_push_outer(host, fib);
+        }
+        if !sampled && !host_op {
+            let r = self.step(host, fib, insn, fop);
+            self.note_op_allocs(op, allocs);
+            if nests {
+                self.sp_pop_outer();
+            }
+            return r;
+        }
+        let nested0 = self.stackprof.as_ref().map_or(0, |s| s.nested_ns);
+        let t = std::time::Instant::now();
+        let r = self.step(host, fib, insn, fop);
+        let all = t.elapsed().as_nanos() as u64;
+        self.note_op_allocs(op, allocs);
+        if nests {
+            self.sp_pop_outer();
+        }
+        let nested = self.stackprof.as_ref().map_or(0, |s| s.nested_ns) - nested0;
+        let own = all.saturating_sub(nested);
+        if host_op {
+            if let Some(sp) = self.stackprof.as_mut() {
+                sp.note_host(op, own, all);
+            }
+        }
+        if sampled {
+            self.note_sampled(insn, op, proc, all);
+            let leaf = if generic { crate::stackprof::LEAF } else { crate::stackprof::LEAF_FAST } | op as u32;
+            self.sp_sample(host, fib, leaf, own);
+        }
+        r
+    }
+
+    /// The per-opcode, per-proc and per-variable-kind accounting of one timed instruction (`ns`: its elapsed time).
+    fn note_sampled(&mut self, insn: &Insn, op: usize, proc: ProcId, ns: u64) {
         if op >= self.counters.op_nanos.len() {
             self.counters.op_nanos.resize(op + 1, (0, 0));
         }
         let e = &mut self.counters.op_nanos[op];
-        let ns = t.elapsed().as_nanos() as u64;
         e.0 += ns;
         e.1 += 1;
         *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
@@ -1384,7 +1447,6 @@ impl Vm {
                 }
             }
         }
-        r
     }
 
     #[inline]
@@ -2246,7 +2308,13 @@ impl Vm {
                         if n == 2 && matches!(args[0], Value::Obj(_)) && !matches!(args[1], Value::Obj(_)) && op != 0x1f {
                             args.swap(0, 1);
                         }
-                        host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime)?
+                        self.host_usr = fib.frames.last().and_then(|f| match f.usr {
+                            Value::Obj(o) => Some(o),
+                            _ => None,
+                        });
+                        let r = host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime);
+                        self.host_usr = None;
+                        r?
                     }
                     None => pop!(),
                 };

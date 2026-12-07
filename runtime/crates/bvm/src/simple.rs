@@ -489,7 +489,13 @@ impl Vm {
                 Some(v) => v,
                 None => {
                     self.host_caller = fib.frames.last().map(|f| f.proc);
-                    host.builtin_vm(self, op, a, &insn.operands).map_err(Trap::Runtime)?
+                    self.host_usr = fib.frames.last().and_then(|f| match f.usr {
+                        Value::Obj(o) => Some(o),
+                        _ => None,
+                    });
+                    let r = host.builtin_vm(self, op, a, &insn.operands).map_err(Trap::Runtime);
+                    self.host_usr = None;
+                    r?
                 }
             }
         } else {

@@ -982,6 +982,17 @@ cached contents and vars list ids (16), position (6), three flags. Counts live o
 - Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
   an enumeration difference; DreamDaemon's own `new`/`del` cost split.
 
+## 2026-12-07 Boot profile (feat/runtime-boot-profile-1, brief runtime_boot_profile_1)
+
+`runtime/docs/boot_profile.md`: per-system times against DreamDaemon (paired boots, medians of 3: Atoms 33.96 s against 26.10 s,
+init complete 49.4 s against 40.0 s), DM procs by self and total time, built-ins and host operations, the Atoms split, and the
+ranked native candidates (classes A, B, C) with their fit to the replacement-table design. About 72 % of the sampled VM time is
+the decoded simple instructions; procs each under 0.1 % of the boot hold 23 % of own time. New profile output (profile-only
+paths, no interpreter behaviour change): `BVM_PROFILE=1 BVM_PROFILE_STACKS=<dir>` writes per-window call stacks with the atom
+type being set up, exact host-class opcode times and calls, Verdigris/rust-g crossing and work times (bvm `stackprof.rs`,
+bworld `stackdump.rs`); tables with `python3 runtime/tools/boot_profile.py`. Runs: `runtime/tools/boot_profile_run.sh <tag>
+<examples dir> [profile]`, `runtime/tools/boot_pair_dd.sh <tag> <examples dir>` (ours and DreamDaemon booting together).
+Profile overhead about 2x (Atoms 63-76 s profiled against 34 s plain).
 ## 2026-12-07 Deferred counting, `new`, allocation, tick (feat/runtime-speed-4, brief runtime_speed_4)
 
 **Deferred reference counting (step 1).** Heap places stay counted (object slots, list items, globals, host holders, parked
