@@ -42,6 +42,34 @@ pub fn parse_color(t: &[u8]) -> Option<[u8; 4]> {
     }
 }
 
+/// What `atom.color = "text"` stores, and the alpha it sets: a `#rgb`/`#rgba`/`#rrggbb`/`#rrggbbaa` or a colour name (any case)
+/// reads back as lowercase `#rrggbb`; white, an unknown name or bad text is null; the alpha digits, when present, set `alpha`
+/// (host corpus `color_text_normalised`, `color_names`; client lighting's base is `color = "#000"`).
+pub fn color_var_text(t: &[u8]) -> (Option<Value>, Option<u8>) {
+    const NAMES: [(&[u8], [u8; 3]); 19] = [
+        (b"black", [0, 0, 0]), (b"silver", [0xc0, 0xc0, 0xc0]), (b"gray", [0x80, 0x80, 0x80]), (b"grey", [0x80, 0x80, 0x80]),
+        (b"white", [0xff, 0xff, 0xff]), (b"maroon", [0x80, 0, 0]), (b"red", [0xff, 0, 0]), (b"purple", [0x80, 0, 0x80]),
+        (b"fuchsia", [0xff, 0, 0xff]), (b"magenta", [0xff, 0, 0xff]), (b"green", [0, 0xc0, 0]), (b"lime", [0, 0xff, 0]),
+        (b"olive", [0x80, 0x80, 0]), (b"yellow", [0xff, 0xff, 0]), (b"navy", [0, 0, 0x80]), (b"blue", [0, 0, 0xff]),
+        (b"teal", [0, 0x80, 0x80]), (b"aqua", [0, 0xff, 0xff]), (b"cyan", [0, 0xff, 0xff]),
+    ];
+    let (rgb, alpha) = if t.starts_with(b"#") {
+        match parse_color(t) {
+            Some(c) => ([c[0], c[1], c[2]], matches!(t.len(), 5 | 9).then_some(c[3])),
+            None => return (None, None),
+        }
+    } else {
+        match NAMES.iter().find(|(n, _)| n.eq_ignore_ascii_case(t)) {
+            Some((_, c)) => (*c, None),
+            None => return (None, None),
+        }
+    };
+    if rgb == [0xff, 0xff, 0xff] {
+        return (None, alpha);
+    }
+    (Some(Value::text(&format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]))), alpha)
+}
+
 /// `ICON_ADD` 0, `ICON_SUBTRACT` 1, `ICON_MULTIPLY` 2, `ICON_OVERLAY` 3, `ICON_AND` 4, `ICON_OR` 5, `ICON_UNDERLAY` 6.
 fn blend_mode(f: f32) -> Result<BlendMode, String> {
     Ok(match f as i32 {

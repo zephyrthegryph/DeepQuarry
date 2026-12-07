@@ -48,8 +48,10 @@ times. Not modelled: the game opens each savefile once.
 As `savefile_roundtrip_fresh`.
 
 
+
 ## sp2h_recursion_limit
 
 The recursion limit is 200 frames per thread on both sides (a spawned thread reaches 199 calls below its own frame on both: corpus
-`sp2_recursion_limit_spawned`), but in this world DreamDaemon's main thread stops one call earlier (196 dives under world/New, the driver
-and the snippet; the language corpus's world stops at 197, as bworld does here). The extra frame DreamDaemon counts is not identified.
+`sp2_recursion_limit_spawned`), but the depth DreamDaemon's main thread reaches here moves with the size of the corpus (196, 197 and
+198 in successive goldens of this lane as snippets were added; bworld stays at 197). What DreamDaemon counts on the main thread is not
+identified.

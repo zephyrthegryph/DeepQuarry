@@ -16,7 +16,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "density", "luminosity", "gender", "mouse_opacity", "animate_movement", "mouse_drop_zone",
     "appearance_flags", "layer", "maptext_x", "maptext_y", "maptext_width", "maptext_height",
     "key", "sight", "see_in_dark", "see_invisible", "loc", "x", "y", "z", "contents", "type",
-    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy", "invisibility",
+    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy", "invisibility", "color", "alpha",
 ];
 
 /// Which objects carry a builtin variable that BYOND defines with a fixed default and the type record does not hold.
@@ -86,6 +86,8 @@ pub struct Builtin {
     pub opacity: StrId,
     pub density: StrId,
     pub luminosity: StrId,
+    pub color: StrId,
+    pub alpha: StrId,
     pub gender: StrId,
     pub mouse_opacity: StrId,
     pub animate_movement: StrId,
@@ -161,6 +163,8 @@ impl Names {
             opacity: get("opacity"),
             density: get("density"),
             luminosity: get("luminosity"),
+            color: get("color"),
+            alpha: get("alpha"),
             gender: get("gender"),
             mouse_opacity: get("mouse_opacity"),
             animate_movement: get("animate_movement"),
