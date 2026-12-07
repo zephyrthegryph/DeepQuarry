@@ -641,6 +641,95 @@ pub(super) fn write_reusing_lists(
     Ok((hash.finish(w), list_spans))
 }
 
+/// Overwrite procedure and variable rows of a canonical image whose list table
+/// ends at `lists_end`, in place. Every other byte must already be `dmb`'s: the
+/// caller changed only these rows (and spliced the list rows). A row whose size
+/// would change, a count or footer that disagrees with `dmb`, or an object ID
+/// beyond the width is an error and the caller encodes in full.
+pub(super) fn overwrite_rows(
+    dmb: &Dmb,
+    bytes: &mut [u8],
+    lists_end: usize,
+    procs: &[usize],
+    variables: &[usize],
+) -> io::Result<()> {
+    let width = if dmb.header.flags & 0x4000_0000 != 0 { 4 } else { 2 };
+    let version = compatibility_version(&dmb.header.compatibility_line)?;
+    let object_at = |bytes: &[u8], at: usize| -> io::Result<u32> {
+        let field = bytes
+            .get(at..at + width)
+            .ok_or_else(|| invalid("row offset outside image"))?;
+        Ok(if width == 2 {
+            u32::from(u16::from_le_bytes([field[0], field[1]]))
+        } else {
+            u32::from_le_bytes([field[0], field[1], field[2], field[3]])
+        })
+    };
+    let proc_size = |proc: &Proc| 7 * width + 3 + if proc.extended_flags.is_some() { 5 } else { 0 };
+    if object_at(bytes, lists_end)? as usize != dmb.procs.len() {
+        return Err(invalid("procedure count differs from the image"));
+    }
+    let mut changed = procs.to_vec();
+    changed.sort_unstable();
+    changed.dedup();
+    let mut next = changed.iter().peekable();
+    let mut at = lists_end + width;
+    for (index, proc) in dmb.procs.iter().enumerate() {
+        let size = proc_size(proc);
+        if next.peek() == Some(&&index) {
+            next.next();
+            // Offsets so far are the old image's: every earlier changed row kept its size.
+            let flags = *bytes
+                .get(at + 4 * width + 2)
+                .ok_or_else(|| invalid("procedure row outside image"))?;
+            if (flags & 0x80 != 0) != proc.extended_flags.is_some() {
+                return Err(invalid("procedure row changes size"));
+            }
+            let mut w = Writer::new(width, version);
+            proc.write(&mut w);
+            if w.object_overflow || w.at() != size {
+                return Err(invalid("procedure row encoding differs in size"));
+            }
+            bytes[at..at + size].copy_from_slice(&w.bytes);
+        }
+        at += size;
+    }
+    if next.peek().is_some() {
+        return Err(invalid("procedure row out of range"));
+    }
+    if object_at(bytes, at)? as usize != dmb.variables.len() {
+        return Err(invalid("variable count differs from the image"));
+    }
+    let start = at + width;
+    let size = 5 + width;
+    for &index in variables {
+        let variable = dmb
+            .variables
+            .get(index)
+            .ok_or_else(|| invalid("variable row out of range"))?;
+        let mut w = Writer::new(width, version);
+        w.u8(variable.kind);
+        w.u32(variable.value);
+        w.object(variable.name);
+        if w.object_overflow || w.at() != size {
+            return Err(invalid("variable row encoding differs in size"));
+        }
+        let at = start + index * size;
+        bytes
+            .get_mut(at..at + size)
+            .ok_or_else(|| invalid("variable row outside image"))?
+            .copy_from_slice(&w.bytes);
+    }
+    let footer = start + dmb.variables.len() * size;
+    let field = bytes
+        .get(footer..footer + 4)
+        .ok_or_else(|| invalid("variable footer outside image"))?;
+    if u32::from_le_bytes([field[0], field[1], field[2], field[3]]) != dmb.variable_footer {
+        return Err(invalid("variable footer differs from the image"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

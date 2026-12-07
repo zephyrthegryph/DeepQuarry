@@ -198,6 +198,9 @@ impl crate::composition::NonTextOutputStage for OwnedModifiedStage {
     fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
         self.view().resource_names()
     }
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        self.view().output_identity()
+    }
     fn apply(
         &self,
         dmb: &mut byond_dmb::dmb::Dmb,
