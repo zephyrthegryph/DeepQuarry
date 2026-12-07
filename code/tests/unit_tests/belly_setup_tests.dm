@@ -80,7 +80,9 @@
 	var/obj/belly/live_first = live.vore_organs[1]
 	TEST_ASSERT_EQUAL(first.is_feedable, live_first.is_feedable, "and the edited setting")
 	qdel(live_panel)
+	prefs.belly_setup_end("test over", store)
 	fdel(prefs.path)
+	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture
 	fdel(store.path)
 
 /// In setup mode, what needs a body in the round or is a character setting is refused by the op itself, not only hidden.
@@ -116,7 +118,10 @@
 	var/datum/op_result/live_result = op_ui_act(live, live_panel, "toggle_digest", list())
 	TEST_ASSERT(live_result && (live_result.outcome & ACT_COMMITTED), "a live panel still toggles a setting")
 	qdel(live_panel)
+	prefs.belly_setup_end("test over", store)
 	fdel(prefs.path)
+	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture
+	fdel(store.path)
 
 /// A slot switch rebuilds the setup body from the slot; the creator closing saves unsaved edits and deletes the body.
 /datum/unit_test/belly_setup_rebuild_and_close
@@ -163,4 +168,5 @@
 		TEST_ASSERT(!(body in REGISTRY_MEMBERS(registry_id)), "no mob registry holds it ([registry_id])")
 	TEST_ASSERT_EQUAL(json_encode(belly_setup_test_saved_names(src, store)), json_encode(list("Stomach", "Maw", "Crop")), "the unsaved edit reached the slot")
 	fdel(prefs.path)
+	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture
 	fdel(store.path)
