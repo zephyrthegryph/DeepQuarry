@@ -76,17 +76,21 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let checked: Vec<(Vec<(usize, String, Option<SourceLocation>)>, Option<(SymbolId, u128)>)> = bodies
         .par_iter()
         .map(|body| {
-            let Ok(input) = frontend.body_input(body) else {
+            // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+            let Some(digest) = crate::body_digest::of_body(frontend, body) else {
                 return (Vec::new(), None);
             };
             let owner = tree
                 .member(body.member)
                 .and_then(|member| tree.type_node(member.owner))
                 .map(|owner| owner.path);
-            let key = owner.map(|owner| (owner, xxhash_rust::xxh3::xxh3_128(input.source().as_bytes())));
+            let key = owner.map(|owner| (owner, digest));
             if key.is_some_and(|key| clean.contains(&key)) {
                 return (Vec::new(), key);
             }
+            let Ok(input) = frontend.body_input(body) else {
+                return (Vec::new(), None);
+            };
             let errors = body_errors(frontend, body, input.source(), &var_names);
             let key = if errors.is_empty() { key } else { None };
             (errors, key)

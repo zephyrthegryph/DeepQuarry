@@ -21,6 +21,20 @@ pub struct RelativeSyntax {
 #[derive(Debug)]
 pub struct BodyCodeIdentity {
     _private: u8,
+    /// xxh3-128 of the body's text, computed once: an identity is minted with the parsed text it names and carried only
+    /// with that text, so every request that holds it reads the same body.
+    digest: std::sync::OnceLock<u128>,
+}
+impl BodyCodeIdentity {
+    /// The digest of `source`, which must be the text of the body this identity names: computed on the first call and
+    /// held for every later one (startup keys, source checks and local warnings share it across requests).
+    pub fn source_digest(&self, source: &str) -> u128 {
+        *self.digest.get_or_init(|| xxhash_rust::xxh3::xxh3_128(source.as_bytes()))
+    }
+    /// The digest, once a caller computed it.
+    pub fn held_digest(&self) -> Option<u128> {
+        self.digest.get().copied()
+    }
 }
 #[derive(Debug)]
 struct RelativeBody {
@@ -44,7 +58,7 @@ fn capture_bodies(
             let mut settings = Vec::new();
             crate::settings::setting_spans(&item.children, &mut settings);
             output.push(RelativeBody {
-                code: Arc::new(BodyCodeIdentity { _private: 0 }),
+                code: Arc::new(BodyCodeIdentity { _private: 0, digest: std::sync::OnceLock::new() }),
                 path: path.clone().into(),
                 span: item.span,
                 settings: settings.into(),
