@@ -7,6 +7,18 @@ pub(crate) struct LatestImage {
     value: std::sync::Mutex<Option<Linked>>,
     wire: super::wire_image::WireImage,
 }
+/// How a request's images were issued (`DMB_TIMINGS_DETAIL` / `DMB_LINK_VERIFY` lines of `current_images::issue`).
+#[derive(Default)]
+pub(crate) struct ImageTally {
+    /// The image's bindings are the request's (an unchanged link).
+    pub(crate) same: std::sync::atomic::AtomicUsize,
+    /// Carried through the request's link delta: none of its answers moved.
+    pub(crate) carried: std::sync::atomic::AtomicUsize,
+    /// Bound again (a changed unit, a moved answer, or no delta relative to its bindings).
+    pub(crate) bound: std::sync::atomic::AtomicUsize,
+    /// `DMB_LINK_VERIFY=1`: carried images whose fresh binding disagreed.
+    pub(crate) mismatches: std::sync::atomic::AtomicUsize,
+}
 struct Linked {
     frozen: Arc<FrozenProc>,
     bindings: dm_link::BindingTables,
@@ -23,26 +35,60 @@ impl LatestImage {
         drop(retired);
         linked + usize::from(self.wire.release())
     }
+    #[cfg(test)]
     pub(super) fn link(
         &self,
         frozen: &Arc<FrozenProc>,
         origins: &crate::debug_sources::FrozenDebugOrigins,
         tables: &LinkTables,
     ) -> Result<ProcedureImage, IntegrationError> {
+        self.link_counted(frozen, origins, tables, &ImageTally::default())
+    }
+    pub(super) fn link_counted(
+        &self,
+        frozen: &Arc<FrozenProc>,
+        origins: &crate::debug_sources::FrozenDebugOrigins,
+        tables: &LinkTables,
+        tally: &ImageTally,
+    ) -> Result<ProcedureImage, IntegrationError> {
+        use std::sync::atomic::Ordering::Relaxed;
         let bindings = tables.binding_tables();
         {
-            let latest = self.value.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(hit) = latest.as_ref().filter(|hit| {
-                Arc::ptr_eq(&hit.frozen, frozen)
-                    && hit.bindings.same_owner(&bindings)
-                    && hit.origins == *origins
-            }) {
-                // Same privately validated numeric assignments and exact ordered
-                // current source answers as the prior successful binder. This
-                // certifies only the base image; wire mob/site checks remain separate.
-                return Ok(hit.image.clone());
+            let mut latest = self.value.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(hit) = latest
+                .as_mut()
+                .filter(|hit| Arc::ptr_eq(&hit.frozen, frozen) && hit.origins == *origins)
+            {
+                if hit.bindings.same_owner(&bindings) {
+                    // Same privately validated numeric assignments and exact ordered
+                    // current source answers as the prior successful binder. This
+                    // certifies only the base image; wire mob/site checks remain separate.
+                    tally.same.fetch_add(1, Relaxed);
+                    return Ok(hit.image.clone());
+                }
+                if tables
+                    .delta()
+                    .is_some_and(|delta| delta.relative_to(&hit.bindings) && !delta.invalidates(&hit.answers.storage()[..]))
+                {
+                    // The link delta is relative to the bindings this image was certified against and moved or removed
+                    // none of its answers' indexes: binding again would give the same answers (the same code, origins and
+                    // slots resolve the same keys), so the image carries to the request's bindings.
+                    if super::link_sources::verify_enabled() {
+                        let same = tables
+                            .bind_relocations_from(frozen.code(), origins)
+                            .is_ok_and(|bound| bound.matches(&hit.answers));
+                        if !same {
+                            tally.mismatches.fetch_add(1, Relaxed);
+                            crate::daemon_eprintln!("native link delta mismatch: a carried image binds differently now");
+                        }
+                    }
+                    hit.bindings = bindings;
+                    tally.carried.fetch_add(1, Relaxed);
+                    return Ok(hit.image.clone());
+                }
             }
         }
+        tally.bound.fetch_add(1, Relaxed);
         let bound = tables
             .bind_relocations_from(frozen.code(), origins)
             .map_err(IntegrationError::Link)?;

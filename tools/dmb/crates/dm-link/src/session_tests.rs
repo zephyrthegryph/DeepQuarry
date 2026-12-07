@@ -468,6 +468,27 @@ fn a_body_edit_is_a_content_change_with_the_same_bindings() {
     assert!(delta.moved.len() <= 1);
     let reference = full(&world.input(), Some(&second.binding_tables())).unwrap();
     assert!(compare(&third, &reference, 10).is_empty());
+    // Images bound against the second bindings carry through this delta unless an answer is a moved or removed index.
+    assert!(delta.relative_to(&second.binding_tables()));
+    assert!(!delta.relative_to(&first.binding_tables()) || first.binding_tables().same_owner(&second.binding_tables()));
+    let (_, gone) = delta.removed[0];
+    assert!(delta.invalidates(&[gone]));
+    for (_, old, _) in &delta.moved {
+        assert!(delta.invalidates(&[*old]));
+    }
+    let untouched: Vec<u32> = third
+        .binding_tables()
+        .iter()
+        .map(|(_, index)| *index)
+        .filter(|index| *index != gone && !delta.moved.iter().any(|(_, old, _)| old == index))
+        .collect();
+    assert!(!untouched.is_empty());
+    assert!(!delta.invalidates(&untouched));
+    // A rebuild is relative to the same previous bindings and reports what moved from them.
+    let (_, rebuilt_tables, rebuilt) = session.rebuild(&world.input()).unwrap();
+    assert!(rebuilt.full && rebuilt.relative_to(&third.binding_tables()));
+    assert!(rebuilt.moved.is_empty() && rebuilt.removed.is_empty() && !rebuilt.slots_changed);
+    assert!(compare(&rebuilt_tables, &third, 10).is_empty());
 }
 
 #[test]
