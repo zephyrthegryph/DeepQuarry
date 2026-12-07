@@ -130,6 +130,10 @@ impl Vm {
             }
             return host.operator(op, &a, &b).map_err(Trap::Runtime);
         }
+        // An icon file plus, minus or times a colour or icon is a new icon resource (host corpus `icon_resource_arithmetic`).
+        if matches!(a, Value::Res(_)) && matches!(op, OP_ADD | OP_SUB | OP_MUL) && host.is_icon(&a) {
+            return host.operator(op, &a, &b).map_err(|_| self.op_error(host, op, &a, &b, false));
+        }
         match op {
             OP_ADD => self.add(host, a, b),
             OP_SUB => self.sub(host, a, b),
@@ -334,8 +338,17 @@ impl Vm {
             if let Some(v) = self.user_proc(host, &old, name, vec![rhs.clone()])? {
                 return Ok(v);
             }
+            if let Some(r) = host.operator_assign(binop, &old, &rhs) {
+                return r.map_err(Trap::Runtime);
+            }
         }
         if let Value::List(l) = old {
+            // `L += x` of one plain value appends it: no item list is built (the common case, one push).
+            if binop == OP_ADD && !matches!(rhs, Value::List(_) | Value::Null) {
+                let Some(list) = host.lists().get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
+                list.push(rhs);
+                return Ok(Value::List(l));
+            }
             // Each right-hand item with its association (a list's items keep theirs: host corpus `list_and_assoc`).
             let rhs_items: Vec<(Value, Value)> = match &rhs {
                 Value::List(r) => host

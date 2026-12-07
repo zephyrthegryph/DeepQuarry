@@ -44,8 +44,30 @@ impl World {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
 
+    /// What an object's `contents` holds: its own contents, and for an area each turf followed by what stands on it (not what that holds;
+    /// host corpus `area_contents_order`, `contents_list_procs`).
+    pub(crate) fn contents_items(&self, o: ObjId) -> Vec<Value> {
+        let own = &self.obj(o).contents;
+        if !self.is_type(o, self.roots.area) {
+            return own.iter().map(|c| Value::Obj(*c)).collect();
+        }
+        let mut items = Vec::with_capacity(own.len());
+        for &t in own {
+            items.push(Value::Obj(t));
+            items.extend(self.obj(t).contents.iter().map(|c| Value::Obj(*c)));
+        }
+        items
+    }
+
     fn contents_value(&mut self, o: ObjId) -> Value {
-        let items: Vec<Value> = self.obj(o).contents.iter().map(|c| Value::Obj(*c)).collect();
+        if let Some(l) = self.obj(o).contents_list.filter(|l| self.contents_fresh.get(&o).is_some_and(|n| self.lists.get(*l).is_some_and(|x| x.len() == *n))) {
+            return Value::List(l);
+        }
+        let items: Vec<Value> = self.contents_items(o);
+        // Only an area's list is kept between reads (building it walks every turf); any other is small and built each time.
+        if self.is_type(o, self.roots.area) {
+            self.contents_fresh.insert(o, items.len());
+        }
         match self.obj(o).contents_list {
             Some(l) if self.lists.get(l).is_some() => {
                 if let Some(list) = self.lists.get_mut(l) {
@@ -56,9 +78,37 @@ impl World {
             _ => {
                 let l = self.lists.alloc_items(items);
                 self.obj_mut(o).contents_list = Some(l);
+                self.contents_owner.insert(l, o);
                 Value::List(l)
             }
         }
+    }
+
+    /// The objects' places follow an edited `contents` list (`A.contents += T`, `A.contents.Add(T)`): an item that is not inside moves in (a
+    /// turf only into an area), a movable no longer listed moves to a null loc.
+    pub(crate) fn contents_write_back(&mut self, obj: ObjId, l: ListId) -> HostResult<()> {
+        let wanted: Vec<ObjId> =
+            self.lists.get(l).map(|x| x.items.iter().filter_map(|v| if let Value::Obj(o) = v { Some(*o) } else { None }).collect()).unwrap_or_default();
+        let is_area = self.is_type(obj, self.roots.area);
+        for o in wanted.iter().copied() {
+            // Already inside, or (an area's list) standing on one of its turfs.
+            if self.obj(o).loc == Some(obj) || o == obj || self.obj(o).loc.is_some_and(|l| self.obj(l).loc == Some(obj) && self.obj(l).pos[2] != 0) {
+                continue;
+            }
+            let turf = self.obj(o).pos[2] != 0;
+            if turf && !is_area || !turf && is_area {
+                return Err("contents: a turf goes only into an area and only a turf goes into one".into());
+            }
+            self.relocate(o, Some(obj));
+        }
+        let wanted: std::collections::HashSet<ObjId> = wanted.into_iter().collect();
+        let gone: Vec<ObjId> = self.obj(obj).contents.iter().copied().filter(|c| !wanted.contains(c)).collect();
+        for o in gone {
+            if self.obj(o).pos[2] == 0 {
+                self.relocate(o, None);
+            }
+        }
+        Ok(())
     }
 
     /// `obj.vars`: a list of the variable names whose element reads and writes
@@ -223,6 +273,14 @@ impl World {
             return self.obj(o).loc.map_or(Value::Null, Value::Obj);
         }
         if name.id == b.x || name.id == b.y || name.id == b.z {
+            // An area's coordinates are its first turf in map order (lowest z, then y, then x); null while it has none (host corpus
+            // `area_coords`: an alarm compares its area origin's z with a console's levels).
+            if self.is_type(o, self.roots.area) {
+                let first = self.obj(o).contents.iter().map(|t| self.obj(*t).pos).filter(|p| p[2] != 0).min_by_key(|p| (p[2], p[1], p[0]));
+                let Some(p) = first else { return Value::Null };
+                let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
+                return Value::Num(f32::from(p[i]));
+            }
             let c = self.coords(o).unwrap_or([0; 3]);
             let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
             return Value::Num(f32::from(c[i]));
@@ -332,6 +390,7 @@ impl Host for World {
             return Ok(());
         }
         self.relocate(obj, None);
+        self.contents_fresh.remove(&obj);
         let inside: Vec<ObjId> = std::mem::take(&mut self.obj_mut(obj).contents);
         for c in inside {
             self.obj_mut(c).loc = None;
@@ -569,26 +628,7 @@ impl Host for World {
         // to a null loc).
         if name.id == b.contents && matches!(value, Value::List(l) if self.obj(obj).contents_list == Some(l)) {
             let Value::List(l) = value else { unreachable!() };
-            let wanted: Vec<ObjId> =
-                self.lists.get(l).map(|x| x.items.iter().filter_map(|v| if let Value::Obj(o) = v { Some(*o) } else { None }).collect()).unwrap_or_default();
-            let is_area = self.is_type(obj, self.roots.area);
-            for o in wanted.iter().copied() {
-                if self.obj(o).loc == Some(obj) || o == obj {
-                    continue;
-                }
-                let turf = self.obj(o).pos[2] != 0;
-                if turf && !is_area || !turf && is_area {
-                    return Err("contents: a turf goes only into an area and only a turf goes into one".into());
-                }
-                self.relocate(o, Some(obj));
-            }
-            let gone: Vec<ObjId> = self.obj(obj).contents.iter().copied().filter(|c| !wanted.contains(c)).collect();
-            for o in gone {
-                if self.obj(o).pos[2] == 0 {
-                    self.relocate(o, None);
-                }
-            }
-            return Ok(());
+            return self.contents_write_back(obj, l);
         }
         if name.id == b.contents || name.id == b.type_ || name.id == b.parent_type {
             return Err(format!("variable {} is read-only", String::from_utf8_lossy(name.text)));
@@ -668,7 +708,88 @@ impl Host for World {
         if let Some(r) = self.matrix_operator(op, a, b) {
             return r;
         }
+        if let Some(r) = self.icon_operator(op, a, b) {
+            return r;
+        }
         Err("host: operator on objects is not supported".into())
+    }
+
+    fn list_proc_first(&mut self, l: ListId, name: &[u8], args: &[Value]) -> Option<HostResult<Value>> {
+        // `A.contents.Add(x)` / `.Remove(x)` (the map reader adds each turf to its area that way): the objects move at once, without
+        // comparing the whole list (an area of a new z-level holds 65,536 turfs).
+        if !matches!(name, b"Add" | b"Remove") {
+            return None;
+        }
+        let o = self.contents_owner.get(&l).copied().filter(|o| self.obj(*o).contents_list == Some(l))?;
+        let is_area = self.is_type(o, self.roots.area);
+        let mut items: Vec<Value> = Vec::new();
+        for a in args {
+            match a {
+                Value::List(x) => items.extend(self.lists.get(*x).map(|x| x.items.clone()).unwrap_or_default()),
+                other => items.push(other.clone()),
+            }
+        }
+        let mut removed = 0;
+        for v in &items {
+            let Value::Obj(x) = v else { continue };
+            let x = *x;
+            let turf = self.obj(x).pos[2] != 0;
+            if name == b"Add" {
+                let inside = self.obj(x).loc == Some(o) || self.obj(x).loc.is_some_and(|t| is_area && self.obj(t).loc == Some(o) && self.obj(t).pos[2] != 0);
+                if inside || x == o {
+                    continue;
+                }
+                if turf != is_area {
+                    return Some(Err("contents: a turf goes only into an area and only a turf goes into one".into()));
+                }
+                let fresh = self.contents_fresh.contains_key(&o);
+                self.relocate(x, Some(o));
+                if let Some(list) = self.lists.get_mut(l) {
+                    list.push(v.clone());
+                }
+                if is_area {
+                    let on: Vec<Value> = self.obj(x).contents.iter().map(|c| Value::Obj(*c)).collect();
+                    if let Some(list) = self.lists.get_mut(l) {
+                        for c in on {
+                            list.push(c);
+                        }
+                    }
+                }
+                if fresh {
+                    let n = self.lists.get(l).map_or(0, |x| x.len());
+                    self.contents_fresh.insert(o, n);
+                }
+            } else if self.obj(x).loc == Some(o) && !turf {
+                removed += 1;
+                let fresh = self.contents_fresh.contains_key(&o);
+                self.relocate(x, None);
+                if let Some(list) = self.lists.get_mut(l) {
+                    if let Some(i) = list.items.iter().position(|y| matches!(y, Value::Obj(z) if *z == x)) {
+                        list.remove_at(i);
+                    }
+                }
+                if fresh {
+                    let n = self.lists.get(l).map_or(0, |x| x.len());
+                    self.contents_fresh.insert(o, n);
+                }
+            }
+        }
+        // `Add` gives null, `Remove` whether anything went (as the interpreter's list procs do).
+        Some(Ok(if name == b"Add" { Value::Null } else { Value::Num(if removed > 0 { 1.0 } else { 0.0 }) }))
+    }
+
+    fn list_changed(&mut self, l: ListId) -> HostResult<()> {
+        match self.contents_owner.get(&l).copied() {
+            Some(o) if self.obj(o).contents_list == Some(l) => {
+                self.contents_fresh.remove(&o);
+                self.contents_write_back(o, l)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<HostResult<Value>> {
+        self.icon_operator_assign(op, a, b)
     }
 
     fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
@@ -710,6 +831,17 @@ impl Host for World {
         self.path_of(&Value::Res(res)).filter(|p| !p.is_empty())
     }
 
+    fn file_length(&mut self, v: &Value) -> Option<Value> {
+        match v {
+            Value::Obj(o) => match &self.obj(*o).kind {
+                Kind::File(p) => Some(std::fs::metadata(String::from_utf8_lossy(p).as_ref()).map_or(Value::Null, |m| Value::Num(m.len() as f32))),
+                _ => None,
+            },
+            Value::Res(_) => Some(Value::Num(self.resource_bytes(v).map_or(0.0, |b| b.len() as f32))),
+            _ => None,
+        }
+    }
+
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
@@ -745,7 +877,7 @@ impl Host for World {
                 if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(text).and_then(|()| f.write_all(b"\n"))).map_err(|e| format!("{path}: {e}"))
+                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(_) => {
                 self.gap("note: output to a mob or client dropped (no clients are connected)");
@@ -943,7 +1075,7 @@ impl Host for World {
                 })
                 .map(|i| Value::Obj(ObjId(i as u32)))
                 .collect()),
-            Value::Obj(o) => Ok(self.obj(*o).contents.iter().map(|c| Value::Obj(*c)).collect()),
+            Value::Obj(o) => Ok(self.contents_items(*o)),
             Value::Type { ty, .. } => {
                 let ty = *ty;
                 Ok((2..self.objects.len())
@@ -1456,10 +1588,16 @@ impl Host for World {
                 let items = self.sight_list(kind, args);
                 Ok(Value::List(self.lists.alloc_items(items)))
             }
-            "Block" => {
-                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.
+            "Block" | "BlockCoordinates" => {
+                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map; a missing x2/y2/z2 is x1/y1/z1: host
+                // corpus `block_coordinates_defaults`) or `block(A, B)` of two turfs.
                 let corners = if args.len() == 6 {
-                    let c: Vec<i32> = args.iter().map(|v| v.as_num().unwrap_or(0.0) as i32).collect();
+                    let c: Vec<i32> = (0..6)
+                        .map(|i| match &args[i] {
+                            Value::Null if i >= 3 => args[i - 3].as_num().unwrap_or(0.0) as i32,
+                            v => v.as_num().unwrap_or(0.0) as i32,
+                        })
+                        .collect();
                     let [dx, dy, dz] = self.dims.map(i32::from);
                     let cl = |v: i32, hi: i32| v.clamp(1, hi.max(1)) as u16;
                     Some(([cl(c[0], dx), cl(c[1], dy), cl(c[2], dz)], [cl(c[3], dx), cl(c[4], dy), cl(c[5], dz)]))
@@ -1639,7 +1777,7 @@ impl Host for World {
             },
             "File2Text" => match a0.and_then(|v| self.path_of(v)) {
                 Some(p) => match std::fs::read(&*String::from_utf8_lossy(&p)) {
-                    Ok(b) => Ok(Value::Str(Arc::from(b.as_slice()))),
+                    Ok(b) => Ok(Value::Str(Arc::from(text_file_read(b).as_slice()))),
                     Err(_) => Ok(Value::Null),
                 },
                 _ => Ok(Value::Null),
@@ -1654,6 +1792,7 @@ impl Host for World {
                     };
                     // Each call ends its text with a newline (host corpus `text2file_newline`: "ab" then "cd" read back "ab\ncd\n").
                     text.push(b'\n');
+                    let text = text_file_write(&text);
                     let path = String::from_utf8_lossy(&p).into_owned();
                     // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
                     // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.
@@ -2043,4 +2182,29 @@ impl World {
         }
         Ok(())
     }
+}
+
+/// The bytes `text2file()` and `file << x` write for a text: on Windows each newline is written as CR LF, as DreamDaemon does
+/// (host corpus `file_line_ends`: "a\nb" is 6 bytes on disk with the line's own newline).
+fn text_file_write(text: &[u8]) -> Vec<u8> {
+    if !cfg!(windows) {
+        return text.to_vec();
+    }
+    let mut out = Vec::with_capacity(text.len() + 8);
+    for &b in text {
+        if b == b'\n' {
+            out.push(b'\r');
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// The text `file2text()` reads: on Windows DreamDaemon drops every carriage return (host corpus `file_line_ends`: a written
+/// "p\r\nq" reads back "p\nq\n").
+fn text_file_read(bytes: Vec<u8>) -> Vec<u8> {
+    if !cfg!(windows) || !bytes.contains(&b'\r') {
+        return bytes;
+    }
+    bytes.into_iter().filter(|&b| b != b'\r').collect()
 }

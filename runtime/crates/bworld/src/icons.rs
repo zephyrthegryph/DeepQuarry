@@ -432,6 +432,65 @@ impl World {
         Ok(Value::Null)
     }
 
+    /// `icon + x`, `icon - x`, `icon * x` (x a colour or an icon): a new icon, the left one blended with x by ICON_ADD,
+    /// ICON_SUBTRACT or ICON_MULTIPLY; `I += x` stores that new icon (host corpus `icon_arithmetic`). None when `a` is not an icon.
+    pub(crate) fn icon_operator(&mut self, op: u32, a: &Value, b: &Value) -> Option<Result<Value, String>> {
+        use rustydream_bvm::arith::{OP_ADD, OP_MUL, OP_SUB};
+        let from_file = matches!(a, Value::Res(_));
+        if !from_file {
+            let Value::Obj(o) = a else { return None };
+            let is_icon = match self.obj(*o).kind {
+                Kind::Icon(_) => true,
+                Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+                _ => false,
+            };
+            if !is_icon {
+                return None;
+            }
+        }
+        let mode = match op {
+            OP_ADD => 0.0,
+            OP_SUB => 1.0,
+            OP_MUL => 2.0,
+            _ => return Some(Err("host: this operator on an icon is not implemented".into())),
+        };
+        Some((|| {
+            let copy = self.icon_new(std::slice::from_ref(a))?;
+            self.icon_blend(&[copy.clone(), b.clone(), Value::Num(mode)])?;
+            // An icon file's result is a new icon resource, not an /icon datum (host corpus `icon_resource_arithmetic`).
+            if from_file {
+                return Ok(Value::Res(self.icon_resource(&copy)?));
+            }
+            // The result is an /icon datum holding the new icon, as `icon()` gives (its procs, GetPixel, are called on it).
+            let Some(ty) = self.types.by_path("/icon") else { return Ok(copy) };
+            let d = self.create_object(ty);
+            self.set_named(d, b"icon", copy);
+            Ok(Value::Obj(d))
+        })())
+    }
+
+    /// `I += x` / `I -= x` / `I *= x` on an /icon: blends the left icon itself (the same datum stays in the var; host corpus
+    /// `icon_arithmetic`), where `I + x` makes a new icon.
+    pub(crate) fn icon_operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<Result<Value, String>> {
+        use rustydream_bvm::arith::{OP_ADD, OP_MUL, OP_SUB};
+        let Value::Obj(o) = a else { return None };
+        let is_icon = match self.obj(*o).kind {
+            Kind::Icon(_) => true,
+            Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+            _ => false,
+        };
+        if !is_icon {
+            return None;
+        }
+        let mode = match op {
+            OP_ADD => 0.0,
+            OP_SUB => 1.0,
+            OP_MUL => 2.0,
+            _ => return None,
+        };
+        Some(self.icon_blend(&[a.clone(), b.clone(), Value::Num(mode)]).map(|_| a.clone()))
+    }
+
     /// `I.Crop(x1, y1, x2, y2)`: args `[I, x1, y1, x2, y2]`. 1-based, inclusive, from the bottom-left; outside the icon is
     /// transparent, and the icon takes the new size (host corpus `icon_crop_scale`).
     pub fn icon_crop(&mut self, args: &[Value]) -> Result<Value, String> {

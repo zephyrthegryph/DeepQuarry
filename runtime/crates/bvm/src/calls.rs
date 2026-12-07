@@ -20,6 +20,15 @@ impl CallArgs {
     }
 }
 
+/// What `new` of a type runs ([`Vm::new_plan`]): its `New` (own or inherited), its initializers leaf to root, and whether it
+/// is an `/image` built by the built-in `image()` (no `New` of its own under `/image`).
+#[derive(Debug)]
+pub(crate) struct NewPlan {
+    pub new_proc: Option<ProcId>,
+    pub inits: Box<[ProcId]>,
+    pub image_builtin: bool,
+}
+
 /// The proc a `Call` operand names, before the receiver decides which override runs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum CallTarget {
@@ -77,11 +86,12 @@ impl Vm {
         if a.named.is_empty() {
             return Ok(args);
         }
-        let names: Vec<Vec<u8>> = self.image.procs[proc.index()].params.iter().map(|p| self.image.string(p.name).to_vec()).collect();
-        let defaults: Vec<_> = self.image.procs[proc.index()].params.iter().map(|p| p.default).collect();
+        // Parameter names are compared in the image (no copy of the parameter list per call).
+        let image = self.image.clone();
+        let params = &image.procs[proc.index()].params;
         let mut filled: Vec<bool> = vec![true; args.len()];
         for (name, v) in a.named {
-            if let Some(i) = names.iter().position(|n| *n == name) {
+            if let Some(i) = params.iter().position(|p| image.string(p.name) == name.as_slice()) {
                 if args.len() <= i {
                     args.resize(i + 1, Value::Null);
                     filled.resize(i + 1, false);
@@ -92,7 +102,7 @@ impl Vm {
                 if std::env::var_os("BVM_ERR_TRACE").is_some() {
                     let d = &self.image.procs[proc.index()];
                     let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned());
-                    let params: Vec<String> = names.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect();
+                    let params: Vec<String> = params.iter().map(|p| String::from_utf8_lossy(image.string(p.name)).into_owned()).collect();
                     eprintln!("[bvm-err] bad arg name '{}' binding {path:?} owner {:?} params {params:?}", String::from_utf8_lossy(&name), d.owner);
                 }
                 return Err(Trap::Runtime(format!("bad arg name '{}'", String::from_utf8_lossy(&name))));
@@ -100,7 +110,7 @@ impl Vm {
         }
         for i in 0..args.len() {
             if !filled[i] {
-                args[i] = self.const_value(&defaults[i]);
+                args[i] = self.const_value(&params[i].default);
             }
         }
         Ok(args)
@@ -109,7 +119,8 @@ impl Vm {
     /// Push a frame for `proc`.
     pub(crate) fn enter(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, args: CallArgs, mode: RetMode) -> Result<(), Trap> {
         if fib.frames.len() >= self.max_depth {
-            return Err(Trap::Runtime("Maximum recursion level reached".into()));
+            // DreamDaemon 516.1687's text, both lines (corpus `sp2_recursion_limit_spawned`, host `sp2h_recursion_limit`).
+            return Err(Trap::Runtime("Maximum recursion level reached (perhaps there is an infinite loop)\nTo avoid this safety check, set world.loop_checks=0.".into()));
         }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_args(proc, args)?;
@@ -171,7 +182,14 @@ impl Vm {
             all.push(v);
         }
         if let Value::List(l) = recv {
+            if let Some(r) = host.list_proc_first(*l, &text, &all) {
+                Self::finish_call(fib, r.map_err(Trap::Runtime)?);
+                return Ok(());
+            }
             if let Some(v) = self.list_proc(host, *l, &text, &all)? {
+                if matches!(text.as_slice(), b"Add" | b"Remove" | b"Cut" | b"Insert" | b"Swap" | b"Splice" | b"RemoveAll") {
+                    host.list_changed(*l).map_err(Trap::Runtime)?;
+                }
                 Self::finish_call(fib, v);
                 return Ok(());
             }
@@ -244,7 +262,20 @@ impl Vm {
 
     /// The image's interned name of a proc spelled as in source: the image keeps display names
     /// (`build_ship_names` is `build ship names`, `_x` is ` x`), so a runtime text is mapped the same way.
-    pub(crate) fn proc_name_id(&self, text: &[u8]) -> Option<StrId> {
+    pub(crate) fn proc_name_id(&mut self, text: &[u8]) -> Option<StrId> {
+        if let Some(hit) = self.proc_name_cache.get(text) {
+            return *hit;
+        }
+        let id = self.proc_name_id_uncached(text);
+        // Bounded: texts built at run time could otherwise grow it without end.
+        if self.proc_name_cache.len() >= 1 << 16 {
+            self.proc_name_cache.clear();
+        }
+        self.proc_name_cache.insert(text.into(), id);
+        id
+    }
+
+    fn proc_name_id_uncached(&self, text: &[u8]) -> Option<StrId> {
         if text.contains(&b'_') {
             let spaced: Vec<u8> = text.iter().map(|&c| if c == b'_' { b' ' } else { c }).collect();
             if let Some(id) = self.find_str(&spaced) {
@@ -274,6 +305,29 @@ impl Vm {
             }
         }
         let Some(id) = self.proc_name_id(short) else {
+            // No string in the image spells the name (a proc with `set name = "Psychic Whisper"` is listed under that name, and
+            // nothing else says `psychic whisper`): the proc is found by the last segment of its path (host corpus
+            // `call_by_name_set_name_only`).
+            if let Value::Obj(o) = &obj {
+                if let Some(ty) = host.type_of(*o) {
+                    let want: Vec<u8> = short.to_vec();
+                    let mut found = None;
+                    'by_path: for t in self.type_chain(ty) {
+                        for p in &self.image.types[t.index()].procs {
+                            let def = &self.image.procs[p.index()];
+                            let Some(path) = def.path else { continue };
+                            let path = self.image.string(path);
+                            if path.rsplit(|&c| c == b'/').next() == Some(want.as_slice()) {
+                                found = Some(*p);
+                                break 'by_path;
+                            }
+                        }
+                    }
+                    if let Some(p) = found {
+                        return self.enter(fib, p, obj, args, RetMode::Push);
+                    }
+                }
+            }
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;
@@ -374,10 +428,17 @@ impl Vm {
         };
         let tid = match &ty {
             Value::Type { ty, .. } => *ty,
+            // `new /list(a, b, ...)`: a list of a items, each a new list of b items, and so on; the last size's items are null
+            // (a trailing 0 makes them empty lists: rogueminer's `new/list(w, w, 0)`; host corpus `new_list_zero_dimension`).
             Value::Prim(40) => {
-                let n = args.pos.first().and_then(|v| v.as_num()).unwrap_or(0.0).max(0.0) as usize;
-                let id = host.lists().alloc_items(vec![Value::Null; n]);
-                fib.stack.push(Value::List(id));
+                let sizes: Vec<usize> = args.pos.iter().map(|v| v.as_num().unwrap_or(0.0).max(0.0) as usize).collect();
+                fn build<H: Host>(host: &mut H, sizes: &[usize]) -> Value {
+                    let n = sizes.first().copied().unwrap_or(0);
+                    let items: Vec<Value> = if sizes.len() > 1 { (0..n).map(|_| build(host, &sizes[1..])).collect() } else { vec![Value::Null; n] };
+                    Value::List(host.lists().alloc_items(items))
+                }
+                let v = build(host, &sizes);
+                fib.stack.push(v);
                 return Ok(());
             }
             Value::Prim(p) => {
@@ -414,49 +475,59 @@ impl Vm {
         if replaced.is_none() {
             host.place_created(obj, args.pos.first().unwrap_or(&Value::Null));
         }
-        let chain = self.type_chain(tid);
         // Frames to run, deepest first: New, then the initializers leaf to root
-        // (so the root's initializer runs first).
-        let new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        // (so the root's initializer runs first). The type's part of the plan is worked out once per type ([`NewPlan`]).
+        let plan = self.new_plan(tid);
+        let new_proc = plan.new_proc;
         // `new /image(icon, loc, icon_state = ...)`: with no `New` of its own the type is built by the built-in
         // `image()` (named arguments included), which the host knows; the inherited `/datum/New` takes none of them.
-        if let Some(img) = self.image_ty {
-            let own_new = new_proc.is_some_and(|p| match self.image.procs[p.index()].owner {
-                ProcOwner::Type(o) => self.is_subtype(o, img),
-                _ => false,
-            });
-            if self.is_subtype(tid, img) && !own_new {
-                host.new_builtin_args(obj, &args.pos, &args.named).map_err(Trap::Runtime)?;
-                args = CallArgs::default();
-            }
-        }
-        let mut plan: Vec<(ProcId, bool)> = Vec::new();
-        if let Some(p) = new_proc {
-            plan.push((p, true));
-        }
-        if let Some(p) = inst_init {
-            plan.push((p, false));
-        }
-        for t in &chain {
-            if let Some(init) = self.image.types[t.index()].initializer {
-                plan.push((init, false));
-            }
+        if plan.image_builtin {
+            host.new_builtin_args(obj, &args.pos, &args.named).map_err(Trap::Runtime)?;
+            args = CallArgs::default();
         }
         if new_proc.is_none() {
             let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
             host.call_parent(&Value::Obj(obj), b"New", &all).map_err(Trap::Runtime)?;
         }
-        if plan.is_empty() {
-            fib.stack.push(Value::Obj(obj));
-            return Ok(());
-        }
+        let steps = new_proc.map(|p| (p, true)).into_iter().chain(inst_init.map(|p| (p, false))).chain(plan.inits.iter().map(|&p| (p, false)));
         let mut args = Some(args);
-        for (i, (p, is_new)) in plan.iter().enumerate() {
+        let mut any = false;
+        for (i, (p, is_new)) in steps.enumerate() {
+            any = true;
             let mode = if i == 0 { RetMode::PushValue(Value::Obj(obj)) } else { RetMode::Discard };
-            let a = if *is_new { args.take().unwrap_or_default() } else { CallArgs::default() };
-            self.enter(fib, *p, Value::Obj(obj), a, mode)?;
+            let a = if is_new { args.take().unwrap_or_default() } else { CallArgs::default() };
+            self.enter(fib, p, Value::Obj(obj), a, mode)?;
+        }
+        if !any {
+            fib.stack.push(Value::Obj(obj));
         }
         Ok(())
+    }
+
+    /// The type's part of a `new` ([`NewPlan`]), worked out at its first `new`.
+    fn new_plan(&mut self, tid: TypeId) -> std::sync::Arc<NewPlan> {
+        if let Some(Some(p)) = self.new_plans.get(tid.index()) {
+            return p.clone();
+        }
+        let chain = self.type_chain(tid);
+        let new_proc = self.new_name.and_then(|n| self.find_proc(tid, n));
+        let image_builtin = match self.image_ty {
+            Some(img) => {
+                let own_new = new_proc.is_some_and(|p| match self.image.procs[p.index()].owner {
+                    ProcOwner::Type(o) => self.is_subtype(o, img),
+                    _ => false,
+                });
+                self.is_subtype(tid, img) && !own_new
+            }
+            None => false,
+        };
+        let inits: Box<[ProcId]> = chain.iter().filter_map(|t| self.image.types[t.index()].initializer).collect();
+        let plan = std::sync::Arc::new(NewPlan { new_proc, inits, image_builtin });
+        if self.new_plans.len() <= tid.index() {
+            self.new_plans.resize(tid.index() + 1, None);
+        }
+        self.new_plans[tid.index()] = Some(plan.clone());
+        plan
     }
 
     pub(crate) fn exec_call<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Result<Step, Trap> {

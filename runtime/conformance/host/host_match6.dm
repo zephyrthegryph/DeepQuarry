@@ -70,6 +70,7 @@
     var/desc as text
     var/category as text
     var/invisibility as num
+    var/hidden as num
 
 // A proc path's verb settings read through a /procpath var (verb_panel_listed: `istext(P.category)`).
 /proc/snip_proc_path_settings()
@@ -285,3 +286,193 @@
 /proc/snip_ispath_kinds()
     world.log << "[ispath(/proc/match6_at)] [ispath(/obj/match6_caller/proc/match6_whisper)] [ispath(/obj)] [ispath(/obj/match6_thing)] [ispath("/obj")] [ispath(null)] [ispath(5)]"
     world.log << "[ispath(/proc/match6_at, /datum)] [ispath(/obj/match6_thing, /obj)] [ispath(/obj, /obj/match6_thing)] [ispath(/list)] [ispath(/datum)]"
+
+// icon + colour, icon - colour, icon * colour: a new icon blended; `+=` stores the new one.
+/proc/snip_icon_arithmetic()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    I.DrawBox("#10203080", 1, 1, 8, 8)
+    var/icon/J = I + "#010203"
+    world.log << "[J == I] [J.GetPixel(1, 1)] [I.GetPixel(1, 1)] [istype(J, /icon)]"
+    var/icon/K = I
+    I += "#100000"
+    world.log << "[K == I] [I.GetPixel(1, 1)] [K.GetPixel(1, 1)]"
+    I -= "#000010"
+    world.log << "[I.GetPixel(1, 1)]"
+    I *= "#808080"
+    world.log << "[I.GetPixel(1, 1)]"
+
+// block() with numbers: a missing x2/y2/z2 defaults; out-of-map corners.
+/proc/snip_block_coordinates_defaults()
+    var/x2 = 2
+    world.log << "[length(block(1, 1, 1, x2, 2))] [length(block(2, 2, 1))] [length(block(1, 1, 1, 3))] [length(block(1, 1, 1, 3, 3, 1))] [length(block(0, 0, 1, 100, 2, 1))]"
+
+// length() of a file() value and of a compiled resource is its size in bytes; of a missing file 0.
+/proc/snip_file_length()
+    fdel("data/match6_len.txt")
+    text2file("abcdef", "data/match6_len.txt")
+    world.log << "[length(file("data/match6_len.txt"))] [length(file("data/match6_missing.txt"))] [length('conf_icon.dmi') > 0]"
+    fdel("data/match6_len.txt")
+
+/obj/match6_caller/proc/match6_args(message, blind, range = 7, chat_type)
+    return "[message]|[blind]|[range]|[chat_type]"
+
+// Named arguments through `?.` and through arglist(): a text item with no association is positional.
+/proc/snip_named_args_null_conditional()
+    var/obj/match6_caller/C = new
+    world.log << C?.match6_args("hi there", chat_type = 3)
+    world.log << C.match6_args("hi there", chat_type = 3)
+    world.log << call(C, "match6_args")(arglist(list("hi there", "chat_type" = 4)))
+    world.log << call(C, "match6_args")(arglist(list("hi there", "range" = null)))
+    try
+        world.log << call(C, "match6_args")(arglist(list("hi there", "bogus" = 1)))
+    catch(var/exception/e)
+        world.log << "err [e.name]"
+    del(C)
+
+// new /list(a, b, 0): nested lists down to empty lists at the last level (rogueminer's asteroid map).
+/proc/snip_new_list_zero_dimension()
+    var/list/L = new/list(2, 3, 0)
+    world.log << "[length(L)] [length(L[1])] [islist(L[1][2])] [length(L[1][2])] [L[1][2] == L[2][2]]"
+    var/list/M = new/list(2, 0)
+    world.log << "[length(M)] [islist(M[1])] [length(M[1])]"
+    var/list/N = new/list(0, 3)
+    world.log << "[length(N)]"
+    var/list/P = new/list(2, 2)
+    world.log << "[length(P)] [islist(P[1])] [isnull(P[1][1])]"
+
+// The bytes text2file() and `file << x` write (line ends), and what file2text() reads back.
+/proc/snip_file_line_ends()
+    fdel("data/match6_le.txt")
+    text2file("a[ascii2text(10)]b", "data/match6_le.txt")
+    var/t = file2text("data/match6_le.txt")
+    world.log << "t2f [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
+    file("data/match6_le.txt") << "xy"
+    t = file2text("data/match6_le.txt")
+    world.log << "out [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
+    text2file("p[ascii2text(13)][ascii2text(10)]q", "data/match6_le.txt")
+    t = file2text("data/match6_le.txt")
+    world.log << "crlf [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
+
+// List procs on an atom's contents move the objects, as `contents +=` does (the map reader's `area.contents.Add(turf)`).
+/area/match6_contents_add
+/proc/snip_contents_list_procs()
+    var/area/match6_contents_add/A = new
+    var/turf/T = locate(2, 2, 1)
+    var/area/old = T.loc
+    A.contents.Add(T)
+    world.log << "add [T.loc == A] [(T in A.contents)] [length(A.contents) - length(T.contents)]"
+    var/obj/O = new
+    T.contents.Add(O)
+    var/obj/inner = new(O)
+    world.log << "obj [O.loc == T] [(O in A.contents)] [(inner in A.contents)]"
+    var/list/L = T.contents
+    L.Remove(O)
+    world.log << "remove [isnull(O.loc)]"
+    old.contents.Add(T)
+    world.log << "back [T.loc == old] [length(A.contents)]"
+
+// The order of an area's contents (its turfs and what stands on them) and what `for(x in area)` visits.
+/area/match6_contents_order
+/obj/match6_order_a
+/obj/match6_order_b
+/proc/snip_area_contents_order()
+    var/area/match6_contents_order/A = new
+    var/turf/T1 = locate(4, 4, 1)
+    var/turf/T2 = locate(5, 4, 1)
+    var/area/old = T1.loc
+    A.contents += T1
+    A.contents += T2
+    var/obj/match6_order_a/OA = new(T1)
+    var/obj/match6_order_b/OB = new(T2)
+    var/list/names = list()
+    for(var/atom/X in A.contents)
+        if(X == T1) names += "T1"
+        else if(X == T2) names += "T2"
+        else if(X == OA) names += "a"
+        else if(X == OB) names += "b"
+    world.log << "list [jointext(names, ",")]"
+    names = list()
+    for(var/atom/X in A)
+        if(X == T1) names += "T1"
+        else if(X == T2) names += "T2"
+        else if(X == OA) names += "a"
+        else if(X == OB) names += "b"
+    world.log << "in [jointext(names, ",")]"
+    var/n = 0
+    for(var/obj/match6_order_b/B in A)
+        n++
+    world.log << "typed [n]"
+    del(OA)
+    del(OB)
+    old.contents += T1
+    old.contents += T2
+
+// A proc path's verb settings read through a typed var: `hidden`, with and without `set hidden`.
+/mob/match6_verbs/verb/shown_verb()
+    set category = "Match"
+/mob/match6_verbs/verb/hidden_verb()
+    set hidden = 1
+/mob/match6_verbs/proc/plain_proc()
+/proc/snip_proc_path_hidden()
+    var/procpath/P = /mob/match6_verbs/verb/shown_verb
+    var/procpath/H = /mob/match6_verbs/verb/hidden_verb
+    var/procpath/Q = /mob/match6_verbs/proc/plain_proc
+    world.log << "[P.hidden] [H.hidden] [Q.hidden] [P.category] [isnull(Q.category)] [P.invisibility] [Q.invisibility]"
+
+// call(obj, name) with a name made at run time that no string of the program spells, for a proc with `set name`.
+/obj/match6_caller/proc/match6_shout(x)
+    set name = "Match Shout"
+    return x * 2
+/proc/snip_call_by_name_set_name_only()
+    var/obj/match6_caller/O = new
+    var/head = "match6_"
+    var/tail = "sho"
+    world.log << "[call(O, head + tail + "ut")(5)]"
+
+// A dmi resource plus a colour is a new /icon (the chem puff tints its icon file that way).
+/proc/snip_icon_resource_arithmetic()
+    var/r = 'conf_icon.dmi'
+    var/icon/I = r + "#ff000080"
+    world.log << "[istype(I, /icon)] [isicon(r)] [r == 'conf_icon.dmi']"
+    var/obj/O = new
+    O.icon = 'conf_icon.dmi'
+    O.icon += "#00ff00"
+    world.log << "[istype(O.icon, /icon)] [isicon(O.icon)]"
+    var/icon/M = r * "#808080"
+    world.log << "[istype(M, /icon)]"
+
+// An area's x, y, z: read from its turfs (the alarm handlers compare an area origin's z with the console's levels).
+/area/match6_area_coords
+/proc/snip_area_coords()
+    var/area/match6_area_coords/A = new
+    world.log << "empty [A.x] [A.y] [A.z]"
+    var/turf/T1 = locate(4, 2, 1)
+    var/turf/T2 = locate(2, 4, 1)
+    var/turf/T3 = locate(5, 1, 1)
+    var/area/old = T1.loc
+    A.contents += T1
+    world.log << "one [A.x] [A.y] [A.z]"
+    A.contents += T2
+    world.log << "two [A.x] [A.y] [A.z]"
+    A.contents += T3
+    world.log << "three [A.x] [A.y] [A.z]"
+    old.contents += T1
+    world.log << "less [A.x] [A.y] [A.z]"
+    old.contents += T2
+    old.contents += T3
+
+// refcount() of an area: with no turfs, with one, and after the turf leaves (the slot-leak check counts an area's references).
+/area/match6_refcount
+/proc/snip_area_refcount()
+    var/area/match6_refcount/A = new
+    var/datum/D = new
+    world.log << "fresh [refcount(A)] datum [refcount(D)]"
+    var/turf/T = locate(3, 3, 1)
+    var/area/old = T.loc
+    A.contents += T
+    world.log << "turf [refcount(A)]"
+    old.contents += T
+    world.log << "gone [refcount(A)]"
