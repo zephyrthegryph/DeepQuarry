@@ -31,9 +31,8 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let source = self.read_recorded(&path).map_err(|e| e.to_string())?;
         let mut inputs = InputSnapshot::new(now);
         let fact = self
-            .snapshot
-            .lock()
-            .map_err(|_| "input capture mutex poisoned")?
+            .locked()
+            .map_err(|error| error.to_string())?
             .files
             .get(&path)
             .cloned()

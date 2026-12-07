@@ -76,17 +76,21 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let checked: Vec<(Vec<(usize, String, Option<SourceLocation>)>, Option<(SymbolId, u128)>)> = bodies
         .par_iter()
         .map(|body| {
-            let Ok(input) = frontend.body_input(body) else {
+            // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+            let Some(digest) = crate::body_digest::of_body(frontend, body) else {
                 return (Vec::new(), None);
             };
             let owner = tree
                 .member(body.member)
                 .and_then(|member| tree.type_node(member.owner))
                 .map(|owner| owner.path);
-            let key = owner.map(|owner| (owner, xxhash_rust::xxh3::xxh3_128(input.source().as_bytes())));
+            let key = owner.map(|owner| (owner, digest));
             if key.is_some_and(|key| clean.contains(&key)) {
                 return (Vec::new(), key);
             }
+            let Ok(input) = frontend.body_input(body) else {
+                return (Vec::new(), None);
+            };
             let errors = body_errors(frontend, body, input.source(), &var_names);
             let key = if errors.is_empty() { key } else { None };
             (errors, key)
@@ -131,7 +135,7 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
 fn unclosed_braces(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     // First occurrence of each DM file, in include order.
     let mut seen = HashSet::new();
-    let candidates: Vec<(usize, usize, &str)> = frontend
+    let candidates: Vec<(usize, usize, &std::path::PathBuf, &dm_preprocess::SourceText)> = frontend
         .plan
         .occurrences
         .iter()
@@ -143,30 +147,18 @@ fn unclosed_braces(frontend: &ColdFrontend) -> Vec<Diagnostic> {
                 return None;
             }
             let text = frontend.plan.source_texts.get(occurrence.path.as_ref())?;
-            Some((index, parent, text.as_str()))
+            Some((index, parent, occurrence.path.as_ref(), text))
         })
         .collect();
-    // Open-brace state per file text, cached by text digest: an edit relexes
-    // only the files it changed.
-    let cache = braces_cache();
-    let open: Vec<bool> = candidates
-        .par_iter()
-        .map(|(_, _, text)| {
-            let digest = xxhash_rust::xxh3::xxh3_128(text.as_bytes());
-            if let Some(&open) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&digest) {
-                return open;
-            }
-            let open = braces_open(text);
-            let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
-            if cache.len() > 1 << 18 {
-                cache.clear();
-            }
-            cache.insert(digest, open);
-            open
-        })
-        .collect();
+    // Open-brace state per file: kept by the file's text receipt (`FileReceipts`), else cached by text digest, so an edit
+    // relexes only the files it changed and hashes no other.
+    let open = BRACES.findings(
+        "braces",
+        candidates.iter().map(|(_, _, path, text)| (path.as_path(), *text)).collect(),
+        |text| braces_open_cached(text),
+    );
     let mut errors = Vec::new();
-    for ((index, parent, _), open) in candidates.into_iter().zip(open) {
+    for ((index, parent, _, _), open) in candidates.into_iter().zip(open) {
         if open {
             let occurrence = &frontend.plan.occurrences[index];
             let mut location = frontend.bodies.first().map(|body| body.source.clone());
@@ -178,6 +170,90 @@ fn unclosed_braces(frontend: &ColdFrontend) -> Vec<Diagnostic> {
         }
     }
     errors
+}
+
+/// Findings of a per-file check by the file's text receipt: the text view (`SourceText::same_view`, the same immutable
+/// allocation, which a file carries between requests while its text is unchanged) each finding was computed from, by path.
+/// A file whose view is the held one keeps its finding without hashing or reading its text. `DMB_SOURCE_CHECKS_VERIFY=1`
+/// computes every file's finding as well and reports any held one that differs.
+struct FileReceipts<T> {
+    held: std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (dm_preprocess::SourceText, T)>>,
+}
+static BRACES: std::sync::LazyLock<FileReceipts<bool>> = std::sync::LazyLock::new(FileReceipts::new);
+static RAW_TEXT: std::sync::LazyLock<FileReceipts<Vec<usize>>> = std::sync::LazyLock::new(FileReceipts::new);
+fn source_checks_verify() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_SOURCE_CHECKS_VERIFY").is_some_and(|value| value == "1"))
+}
+impl<T: Clone + PartialEq + Send + Sync> FileReceipts<T> {
+    fn new() -> Self {
+        Self { held: std::sync::Mutex::new(std::collections::HashMap::new()) }
+    }
+    fn findings(
+        &self,
+        name: &str,
+        files: Vec<(&std::path::Path, &dm_preprocess::SourceText)>,
+        compute: impl Fn(&str) -> T + Sync,
+    ) -> Vec<T> {
+        let verify = source_checks_verify();
+        let mut held = self.held.lock().unwrap_or_else(|error| error.into_inner());
+        let differed = std::sync::atomic::AtomicUsize::new(0);
+        let found: Vec<(T, bool)> = files
+            .par_iter()
+            .map(|(path, text)| {
+                if let Some((view, value)) = held.get(*path).filter(|(view, _)| view.same_view(text)) {
+                    if verify && compute(text.as_str()) != *value {
+                        differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    return (value.clone(), true);
+                }
+                (compute(text.as_str()), false)
+            })
+            .collect();
+        let kept = found.iter().filter(|(_, kept)| *kept).count();
+        for ((path, text), (value, kept)) in files.iter().zip(&found) {
+            if !kept {
+                held.insert(path.to_path_buf(), ((*text).clone(), value.clone()));
+            }
+        }
+        if held.len() > files.len() {
+            // A file left the build: hold only the current ones.
+            let current: HashSet<&std::path::Path> = files.iter().map(|(path, _)| *path).collect();
+            held.retain(|path, _| current.contains(path.as_path()));
+        }
+        drop(held);
+        let differed = differed.into_inner();
+        if verify || std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+            crate::daemon_eprintln!(
+                "detail source_checks.{name} receipts: files={} kept={kept}{}",
+                files.len(),
+                if !verify {
+                    String::new()
+                } else if differed == 0 {
+                    " verify: equal".to_owned()
+                } else {
+                    format!(" verify: {differed} DIFFER")
+                }
+            );
+        }
+        found.into_iter().map(|(value, _)| value).collect()
+    }
+}
+
+/// Whether a file's `{` blocks are still open at its end, cached by text digest.
+fn braces_open_cached(text: &str) -> bool {
+    let cache = braces_cache();
+    let digest = xxhash_rust::xxh3::xxh3_128(text.as_bytes());
+    if let Some(&open) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&digest) {
+        return open;
+    }
+    let open = braces_open(text);
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.len() > 1 << 18 {
+        cache.clear();
+    }
+    cache.insert(digest, open);
+    open
 }
 
 /// Whether a file's `{` blocks are still open at its end.
@@ -799,12 +875,23 @@ fn unterminated_text_offsets(text: &str) -> Vec<usize> {
 /// `"text"` over a line break, read from the source files themselves: in expanded text a backslash continuation has already become
 /// a break, so only the original bytes tell the two apart. DreamMaker: `unterminated text (expecting ")` at the opening line.
 fn raw_text_errors(frontend: &ColdFrontend) -> Vec<Diagnostic> {
-    let found: Vec<(usize, Vec<usize>)> = frontend
+    let _timer = dm_profile::detail_timer("source_checks.raw_text");
+    // Per file by its text receipt (`FileReceipts`): an unchanged file is neither hashed nor lexed.
+    let files: Vec<(usize, &dm_tree::frontend::SourceFile)> = frontend
         .files
-        .par_iter()
+        .iter()
         .enumerate()
         .filter(|(_, file)| file.captured && file.path.extension().is_some_and(|extension| extension == "dm"))
-        .map(|(index, file)| (index, unterminated_text_offsets(file.text.as_str())))
+        .collect();
+    let offsets = RAW_TEXT.findings(
+        "raw_text",
+        files.iter().map(|(_, file)| (file.path.as_path(), &file.text)).collect(),
+        unterminated_text_offsets,
+    );
+    let found: Vec<(usize, Vec<usize>)> = files
+        .iter()
+        .zip(offsets)
+        .map(|((index, _), offsets)| (*index, offsets))
         .filter(|(_, offsets)| !offsets.is_empty())
         .collect();
     let mut errors = Vec::new();
@@ -938,33 +1025,35 @@ fn text_may_error(frontend: &ColdFrontend) -> bool {
         .par_iter()
         .map(|piece| xxhash_rust::xxh3::xxh3_128(piece.as_bytes()))
         .collect();
-    let cached: Vec<Option<PieceScreen>> = {
+    // Screens are read from the cache in place: cloning each piece's screen (its head and tail token strings) out of the
+    // cache and back cost an allocation per token of 120k pieces on every request.
+    let missing: Vec<usize> = {
         let cache = piece_cache().lock().unwrap_or_else(|e| e.into_inner());
-        digests.iter().map(|digest| cache.get(digest).cloned()).collect()
+        digests.iter().enumerate().filter(|(_, digest)| !cache.contains_key(digest)).map(|(index, _)| index).collect()
     };
-    let screens: Vec<PieceScreen> = pieces
-        .par_iter()
-        .zip(cached)
-        .map(|(piece, cached)| cached.unwrap_or_else(|| screen_piece(piece)))
-        .collect();
-    {
+    let screened: Vec<PieceScreen> = missing.par_iter().map(|&index| screen_piece(pieces[index])).collect();
+    let cache = {
         let mut cache = piece_cache().lock().unwrap_or_else(|e| e.into_inner());
-        if cache.len() > 1 << 20 {
-            cache.clear();
+        if cache.len() + screened.len() > 1 << 20 {
+            // Only the current pieces are kept: the ones already held are screened again below.
+            let current: HashSet<u128> = digests.iter().copied().collect();
+            cache.retain(|digest, _| current.contains(digest));
         }
-        for (digest, screen) in digests.iter().zip(&screens) {
-            cache.entry(*digest).or_insert_with(|| screen.clone());
+        for (&index, screen) in missing.iter().zip(screened) {
+            cache.entry(digests[index]).or_insert(screen);
         }
-    }
-    let mut previous: Vec<(TokenKind, String)> = Vec::new();
-    for screen in &screens {
+        cache
+    };
+    let screens = digests.iter().map(|digest| cache.get(digest).expect("every current piece was screened"));
+    let mut previous: Vec<&(TokenKind, String)> = Vec::new();
+    for screen in screens {
         if screen.candidate {
             return true;
         }
         // A zero among a piece's first two tokens may complete `% 0` or
         // `number / 0` with tokens of the preceding pieces.
         let mut window = previous.clone();
-        window.extend(screen.head.iter().cloned());
+        window.extend(screen.head.iter());
         let base = previous.len();
         for index in base..window.len() {
             if index >= 2 && window[index].0 == TokenKind::Number {
@@ -978,7 +1067,7 @@ fn text_may_error(frontend: &ColdFrontend) -> bool {
         }
         if !screen.tail.is_empty() {
             let mut last = previous;
-            last.extend(screen.tail.iter().cloned());
+            last.extend(screen.tail.iter());
             let keep = last.len().saturating_sub(2);
             previous = last.split_off(keep);
         }
@@ -987,7 +1076,10 @@ fn text_may_error(frontend: &ColdFrontend) -> bool {
 }
 
 fn text_errors(frontend: &ColdFrontend) -> Vec<Diagnostic> {
-    if !text_may_error(frontend) {
+    let screen_timer = dm_profile::detail_timer("source_checks.text_screen");
+    let may_error = text_may_error(frontend);
+    drop(screen_timer);
+    if !may_error {
         return Vec::new();
     }
     let text = frontend.expanded.text.as_str();
