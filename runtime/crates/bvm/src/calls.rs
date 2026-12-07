@@ -307,6 +307,25 @@ impl Vm {
         Ok(())
     }
 
+    /// Construct the objects the host made itself (see [`Host::take_host_created`]): the initializer procs root to leaf, then
+    /// `New()` with no arguments, each to completion (a sleep detaches as in [`Vm::call_sync`]).
+    pub(crate) fn construct_host_created<H: Host>(&mut self, host: &mut H) -> Result<(), Trap> {
+        let made = host.take_host_created();
+        for obj in made {
+            let Some(tid) = host.type_of(obj) else { continue };
+            let chain = self.type_chain(tid);
+            for t in chain.iter().rev() {
+                if let Some(init) = self.image.types[t.index()].initializer {
+                    self.call_sync(host, init, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
+                }
+            }
+            if let Some(p) = self.new_name.and_then(|n| self.find_proc(tid, n)) {
+                self.call_sync(host, p, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
+            }
+        }
+        Ok(())
+    }
+
     /// `new tid(args)` run to completion: a host built-in that has to make a DM object (`matrix(...)` is `/matrix/New`).
     pub fn new_sync<H: Host>(&mut self, host: &mut H, tid: TypeId, args: Vec<Value>) -> Result<Value, VmError> {
         let fail = |m: String| VmError { message: m, proc: None, pc: 0, unimplemented: None };
@@ -315,6 +334,7 @@ impl Vm {
             Trap::Runtime(m) => fail(m),
             _ => fail("new: defaults trapped".into()),
         })?;
+        host.place_created(obj, args.first().unwrap_or(&Value::Null));
         let chain = self.type_chain(tid);
         for t in chain.iter().rev() {
             if let Some(init) = self.image.types[t.index()].initializer {
@@ -363,8 +383,19 @@ impl Vm {
             fib.stack.push(v);
             return Ok(());
         }
-        let obj = host.new_object(tid).map_err(Trap::Runtime)?;
+        let replaced = host.replace_turf(tid, args.pos.first().unwrap_or(&Value::Null));
+        let obj = match replaced {
+            Some(t) => {
+                // The same reference, now of another type: its `vars` list names the old type's variables.
+                self.vars_lists.remove(&t);
+                t
+            }
+            None => host.new_object(tid).map_err(Trap::Runtime)?,
+        };
         self.apply_defaults(host, obj, tid)?;
+        if replaced.is_none() {
+            host.place_created(obj, args.pos.first().unwrap_or(&Value::Null));
+        }
         let chain = self.type_chain(tid);
         // Frames to run, deepest first: New, then the initializers leaf to root
         // (so the root's initializer runs first).

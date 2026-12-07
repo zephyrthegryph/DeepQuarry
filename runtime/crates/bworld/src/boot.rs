@@ -18,9 +18,16 @@ pub struct BootOptions {
     pub bind: Option<String>,
     pub exit_after_ready: bool,
     pub stage_timeout_seconds: Option<u64>,
+    /// Stop when the world clock passes this tick (`BWORLD_MAX_TICK`): a diagnostic run ends where it has its answer.
+    pub max_tick: Option<f32>,
     /// `world.params` as given (`a=b&c=d`).
     pub world_params: Option<String>,
 }
+
+/// The longest any boot run may take, in real seconds, when none is given and as the ceiling of one that is.
+pub const DEFAULT_CAP_SECONDS: u64 = 600;
+/// How long past the cap the guard thread waits for the scheduler before it ends the process.
+const GUARD_GRACE_SECONDS: u64 = 20;
 
 /// Parse `a=b&c=d` into pairs (percent-decoding is the interpreter lane's `params2list`).
 pub fn parse_world_params(text: &str) -> Vec<(String, String)> {
@@ -184,6 +191,7 @@ pub fn census(world: &World) -> Census {
 
 /// Run the stages the world side has so far. Returns an error when a check fails.
 pub fn run(opts: &BootOptions) -> Result<(), String> {
+    let _ = crate::run::epoch(); // the `[N s]` stamps of the world.log echo count from here
     let total = Instant::now();
     let t = Instant::now();
     let image = Arc::new(load_image(&opts.input)?);
@@ -249,8 +257,50 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
     let vm = rustydream_bvm::Vm::new(image.clone());
     stage("interpreter", t, "string index and global table built");
     let mut runner = Runner::new(vm, world);
-    let timeout = opts.stage_timeout_seconds.map(Duration::from_secs);
-    let outcome = runner.boot(timeout, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
+    // Every run is capped (user order 2026-12-06): no explicit cap means DEFAULT_CAP_SECONDS. The deadline is checked between slices;
+    // a guard thread ends the process if one slice never comes back (a host call or nested call that does not return).
+    let cap = opts.stage_timeout_seconds.unwrap_or(DEFAULT_CAP_SECONDS).min(DEFAULT_CAP_SECONDS);
+    if opts.stage_timeout_seconds.is_none() {
+        eprintln!("[boot-image] no cap given: capped at {DEFAULT_CAP_SECONDS} s (BWORLD_TIMEOUT sets a shorter one)");
+    }
+    let started_at = total;
+    let _ = crate::run::epoch();
+    // `BWORLD_STALL_SECONDS` (default 30): a slice that runs longer prints where it is (the interpreter's stack at its next
+    // instruction, or the host built-in it is inside); again every further stall period of the same slice.
+    let stall = std::env::var("BWORLD_STALL_SECONDS").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(30).max(1);
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut reported: (u64, u64) = (0, 0);
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let began = crate::run::SLICE_STARTED_MS.load(Relaxed);
+            if began != 0 {
+                let ran = (crate::run::epoch().elapsed().as_millis() as u64).saturating_sub(began - 1) / 1000;
+                let period = ran / stall;
+                if period > 0 && (began, period) != reported {
+                    reported = (began, period);
+                    let op = rustydream_bvm::CURRENT_OP.load(Relaxed);
+                    eprintln!(
+                        "[bvm-stall] one slice has run {ran} s without returning to the scheduler; last opcode started {op:#x} {}",
+                        rustydream_bvm::ops::lookup(op).map_or("?", |r| r.name)
+                    );
+                    rustydream_bvm::DUMP_REQUEST.store(true, Relaxed);
+                }
+            }
+            if started_at.elapsed() >= Duration::from_secs(cap + GUARD_GRACE_SECONDS) {
+                eprintln!(
+                    "[boot-image] HARD CAP: the run passed its {cap} s cap by {GUARD_GRACE_SECONDS} s without returning to the scheduler (a slice that never ends); ending the process after {:.0} s",
+                    started_at.elapsed().as_secs_f64()
+                );
+                std::process::exit(3);
+            }
+        }
+    });
+    let timeout = Some(Duration::from_secs(cap).saturating_sub(total.elapsed()));
+    let outcome = runner.boot(timeout, opts.max_tick, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
+    if outcome.timed_out {
+        eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
+    }
     let mut map_failed = 0;
     if let Some(report) = &outcome.map {
         stage(
@@ -282,6 +332,7 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         }
     }
     let world = &runner.world;
+    eprintln!("[boot-image] turfs replaced in place by `new /turf/x(T)`: {}", world.turfs_replaced);
     let mut by_count: Vec<(&String, &u64)> = world.gaps.iter().collect();
     by_count.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     eprintln!("[boot-image] world gaps and notes (named, counted), {} distinct:", by_count.len());
@@ -367,6 +418,12 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         for (p, ns) in v.iter().take(40) {
             eprintln!("[boot-image]   {:>8} ms {}", ns / 1_000_000, runner.world.proc_label(rustydream_image::ProcId(*p)));
         }
+    }
+    eprintln!("[boot-image] refcount(): {} answered from the heap cache, {} heap walks", runner.vm.refcount_stats.0, runner.vm.refcount_stats.1);
+    let mut nested: Vec<(u32, u64)> = runner.vm.nested_sleeps.iter().map(|(p, n)| (*p, *n)).collect();
+    nested.sort_by(|a, b| b.1.cmp(&a.1));
+    for (p, n) in nested.iter().take(10) {
+        eprintln!("[boot-image] nested call slept (detached to the scheduler) {n} x: {}", runner.world.proc_label(rustydream_image::ProcId(*p)));
     }
     let executed: u64 = runner.vm.counters.executed.iter().sum();
     eprintln!("[boot-image] instructions run: {executed} ({:.1} M/s over the whole boot)", executed as f64 / 1e6 / total.elapsed().as_secs_f64());

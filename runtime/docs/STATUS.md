@@ -283,3 +283,93 @@ Reproduce: `CARGO_TARGET_DIR=$PWD/target-lane cargo build --profile lane -p rust
 
 Fixed here: proc lookup by name failed for every proc with an underscore: the `.dmb` writes proc names with spaces, so `call(x, "generated_reads")` (a name made at run time) found no proc (463 sites, `build_ship_names`, `hover_input` followed from it). `Vm::find_proc` now looks for both spellings (`Vm::alt_spelling`).
 Also: `new "/icon"(...)` (type by text), `new /image(icon, icon_state = ..)` named arguments, `file()`/`new /savefile` (`bworld/src/files.rs`: interned file objects, in-memory savefile that refuses to read an existing one), `IconNew`/`IconStatesMode`/`IconSize` over the `.dmi` metadata (bytes from the sibling `.rsc`; pixel operations Blend/Insert/... still fail by name), `FilterNewArgList`, `MatrixNew` constructor form (operation forms fail by name), `ref(list)`, `text2path("/T/proc/x")`, `world.Error` default, `OpenPort` (returns 0: no listener), `SetConfig("env")`, `Flush`, `WinOutput`/`WinSet` (dropped: no client, as DreamDaemon does), `Host::builtin_vm` (natives get the interpreter: verdigris binds read globals and call DM procs through it), `boot-image` loads images through `open::open`.
+
+## 2026-12-06 Boot to the first test: hang, clock, costs, host gaps (feat/runtime-boot-2, brief runtime_boot_3)
+
+Reproduce (from the worktree root; the image was made from pool-2's test `.dmb`, so it reads pool-2's `.rsc`):
+`cd runtime && CARGO_TARGET_DIR=$PWD/target-lane cargo build --profile lane -p rustydream-bworld --example explore`, then
+`BVM_PROFILE=1 BWORLD_MAX_TICK=6000 BWORLD_STALL_SECONDS=20 BWORLD_RSC=E:/projects/dq-wt/pool-2/fluffstation.test.rsc BWORLD_TIMEOUT=560 BWORLD_PARAMS="test-focus=data/runtime-boot/focus.txt&unit-tests-file=data/runtime-boot/unit_tests.json&staleness=bounded" runtime/target-lane/lane/examples/explore.exe data/runtime-boot/game.img > run.out 2> run.log`
+(`focus.txt` holds `/datum/unit_test/rights2text`; stdout has the `world.log:` lines, stderr the profile, the gap census and the traces).
+
+**Run limits.** Every boot run is capped: `boot::DEFAULT_CAP_SECONDS` (600 s) is the most a run may ask for and the default when it asks for nothing
+(it prints that it was cut); a guard thread exits the process 20 s past the cap even if one slice never returns. `BWORLD_MAX_TICK=<t>` stops at
+world tick `t` and dumps every queued fiber; `BVM_FIBER_DUMP=<t1,t2>` dumps them at those ticks and runs on; `BWORLD_STALL_SECONDS` (default 30)
+prints a `[bvm-stall]` backtrace (and the proc profile so far) when one slice runs that long.
+
+**Clock model.** `world.time` jumps to the next wake-up (no idle waiting); `world.realtime`/`timeofday` stay real; `world.tick_usage` is the real
+time spent in the current tick over `tick_lag` (percent), reset when the clock moves; `world.cpu` is the last tick's usage. A tick that overruns
+therefore reads as overrun, so the kernel's budget checks and its "shedding" lines behave as on a loaded server, not as on an idle one.
+
+**"33 of 87 systems".** Not a gap: every run logs all 87 "System X initialized" lines, the same as DreamDaemon. The 33 was a log cut short by the hang below.
+
+**The hang (step 1).** `rights2text` never started: the boot gate's `slot_leak_report()` calls `refcount()` once per slot, and each call walked the whole
+heap (12.7 GB, one slice that never returned). `refcount()` now keeps the heap part (globals and every object's values and the lists they reach) in a
+cache keyed by the object generation and the globals generation, invalidated through the list store's dirty set, and keeps the outer frames of the
+running fiber too (only the innermost 3 frames are walked per call): 22154 answers from the cache, 6 heap walks, the boot gate 1.6 s.
+
+**Host and interpreter fixes, each found by a run (cause, then fix):**
+- A deleted object read through a variable or a list was still an object (`gc_destroyed` read on it). DreamDaemon nulls every reference at `del()`;
+  here a deleted object reads as null (`Vm::live`).
+- `world.maxz++` only stored the number: no level was made, so `load_new_z()` failed. The host now makes the level (`World::grow_z`: `world.turf` in
+  `world.area`), and the interpreter runs the new turfs' initializers and `New()` (`Host::take_host_created`).
+- `isfile(file("x"))` was false (only a compiled resource counted), so the map reader never read a template's text: all 188 boot parses and every
+  `load_new_z()` placed nothing. `isfile()` asks the host (`Host::is_file`).
+- `for(var/area/A in world)` yielded every atom: IterLoad's category mask (mob 1, obj 2, turf 32, area 256) was ignored. The iterator skips other
+  categories (`setupTeleportLocs`/`setupGhostTeleportLocs` picked from an empty `get_area_turfs()` of a non-area).
+- No atom had its builtin defaults (`name`, `icon_state`, `density`, `opacity`, ...): the "atom-like" test took the root-most ancestor, which is
+  `/datum` for `/atom` itself. It now looks for `/atom` or `/image` anywhere in the ancestry (`teleportlocs[AR.name]` with a null name).
+- `atom.overlays`/`underlays`/`vis_contents`/`filters` read null; they are lists made on first read (`underlays -= x` on a turf).
+- `world.view` read null (flash_powder's `range = world.view` failed its `isnum()` check, the DECLARE error): read from the compiled view word; a
+  square odd view (`"15x15"` and `7` are the same word) reads as the radius.
+- `savefile.dir`/`cd` were not modelled (`LoadBans`: `null.Find()`): directories, `cd` (relative, absolute, `..`), `dir` (children of `cd`; entries
+  added to or removed from the returned list take effect at the next use) and keys resolved against `cd` (`files.rs`, in memory as before).
+- `L[null]` raised "Bad index: null"; it reads as a missing key (null). DreamDaemon runs `observe()` on every new hook shape through exactly that read;
+  the error aborted the first shuttle's `New()`, so `initialize_shuttles()` kept its queue and every later map load built the shuttles again
+  ("A shuttle with the name 'Overmap-Demo' is already defined").
+- `new /obj/x(loc)` left the object nowhere when its `New()` did not call `..()` up to the built-in: the game's `/atom/New` never does,
+  so no atom made after boot was ever placed (the unit-test block's landmarks were made and found in no turf: "loaded no content").
+  BYOND places a new movable before `New()` runs; the interpreter now asks the host to (`Host::place_created`).
+- `new /turf/x(T)` made a second, unplaced turf: BYOND replaces the turf at that cell in place (the same reference, the new type with its
+  defaults, its contents and area kept); `Host::replace_turf` / `World::replace_turf` (ChangeTurf and every template load; the boot census
+  prints the count).
+- `BVM_ERR_TRACE` now also prints the failing frame's src, arguments and locals (objects with their type), `BVM_REGEX_TRACE=<text>` every `Find()`
+  of a matching pattern (start, armed state, result).
+
+**Costs (step 2).** Interpreter and host, no game code changed:
+- `GLOB.x` reads scanned `/datum/controller/global_vars`' thousands of declarations per read (`static_slot`); answered once per (type, name).
+- `D.vars` built a new list of every name on each read, and `D.vars[name]` scanned it: `for(name in D.vars) D.vars[name]` was quadratic per object
+  (`lifecycle_leak_lines` 15.3 s, `def_freeze_digest` 10.3 s). One list per object, names built once per type, lookups through the list index.
+- The list hash index skipped type, proc, primitive and resource keys (`typecache[/obj/x]`, tables keyed by path were linear scans).
+- `text2file()` reopened the file per line (13,560 error lines took 56 s); append handles stay open.
+- `typesof()` walks per-root subtrees (cached per root set); the Fx hasher for the interpreter's hot maps; the list index is built only after 4
+  linear searches since the last edit; `push_frame` no longer copies the default lists per call.
+
+| Run | Static entries | Atoms | Initializations complete | Suite starting |
+|---|---:|---:|---:|---:|
+| run10 (before) | 15.26 s | 67.8 s | 126.7 s | 142.9 s |
+| run11 (text2file) | 14.14 s | 53.96 s | 100.6 s | 115.2 s |
+| run19 (GLOB, vars, index) | 7.77 s | 44.21 s | 83.5 s | 94.9 s |
+| run21 (all, `BVM_ERR_TRACE` on) | 6.85 s | 39.4 s | 78.7 s | 91.3 s |
+| run25 (placement, turf replacement; no trace) | 9.04 s | 34.52 s | 63.6 s | 77.1 s |
+| DreamDaemon (pool-2 run1) | 2.84 s | 19.78 s | 33.1 s | |
+
+A 10-minute run now gets through the whole boot, the focused suite and the reboot in about 100 s (the clock stops at the requested tick).
+
+Opcode time, run17 before and run19 after the GLOB/vars/index fixes (sampled, estimated ms): GetVar 64759 -> 22372 (127M runs), ListGet 24714 -> 7252,
+ListSet 7435 -> 5257, CallGlob 5729 -> 9707 (the same 8.4M calls; the sample moved), SetVar 5292 -> 5147. Proc self time after (top): `entry_signature`
+2562, `lifecycle_leak_lines` 2357 (was 15292), `shared_cache/put` 2235, `state_changed` 2214, `slot_known` 2181, `def_freeze_digest` 1085 (was 10266).
+Instructions: 474M at 4.7 M/s (was 3.0 M/s).
+
+Per system, run21 against DreamDaemon (`initialized in` lines; systems under 0.05 s on both sides left out): Atoms 39.4 / 19.78, Static entries
+6.85 / 2.84, Mapping 2.14 / 0.28, Research 1.86 / 0.76, Atmospherics 0.59 / 1.41, Early Assets 0.02 / 0.86, Planets 0 / 0.23, Lighting 0.01 / 0.2,
+Robot Sprites 0.19 / 0.06, Radio 0.04 / 0.17, Machines 0.14 / 0.04, Contracts 0.12 / 0.04, Supply 0.09 / 0.03, Shuttles 0.07 / 0.03; 87 systems on
+both sides, sum 51.75 s against 26.86 s. (Several of ours are fast because a host built-in they need fails: FList, IconBlend, icon `turn()`.)
+
+Conformance: the language-level causes above have snippets in `runtime/conformance/parked/host_values.dm` (isfile of a file value, world.view,
+maxz growth, placement before `New()`, turf replacement in place, savefile cd/dir, `L[null]`, typed-loop category). They are parked (not in the corpus) until a DreamDaemon golden run measures them.
+
+`rights2text` now gets its block (run25) and fails in the harness's floor guard: 20 hand-run world steps move the airless floors of z1's
+Space area from about 282 K toward their 2.7 K vacuum by 42 K (DreamDaemon's run: 3.47 K at most). The floors had already drifted from their
+293.15 K seed during boot, so the heat field couples a floor to vacuum air (or to space) that DreamDaemon's does not; next is what the
+Verdigris heat core is handed for those cells (`vg_heat_set_turf`, the gas cell of an `AIRLESS_ATMOS` turf).
+

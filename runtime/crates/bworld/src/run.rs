@@ -16,6 +16,15 @@ use rustydream_image::ProcId;
 use crate::map::MapReport;
 use crate::world::{WORLD_OBJ, World};
 
+/// Real milliseconds (since [`epoch`]) the running slice began; 0 between slices. The boot's guard thread reads it.
+pub static SLICE_STARTED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The process's reference instant for [`SLICE_STARTED_MS`].
+pub fn epoch() -> Instant {
+    static E: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *E.get_or_init(Instant::now)
+}
+
 /// Instructions one fiber runs before it is put back in the queue.
 const SLICE: u64 = 5_000_000;
 
@@ -45,6 +54,9 @@ pub struct Runner {
     /// `BWORLD_SAMPLE=<seconds>`: print what the running fiber is doing that often (where a slow boot spends its time).
     sample_every: Option<Duration>,
     last_sample: Instant,
+    /// `BVM_FIBER_DUMP=<tick>[,<tick>...]`: when the clock first reaches each tick, print every parked fiber (proc stack, wake-up tick)
+    /// and the count of ready ones. Where a run that never finishes is waiting.
+    fiber_dumps: Vec<f32>,
 }
 
 #[derive(Debug, Default)]
@@ -64,7 +76,7 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now() }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default() }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -108,13 +120,7 @@ impl Runner {
         loop {
             if deadline.is_some_and(|d| Instant::now() >= d) {
                 // Say what every queued fiber is doing: this is where a run that does not finish is stuck.
-                for ((_, _), (f, main)) in self.queue.iter().take(8) {
-                    let frames = f.backtrace();
-                    eprintln!("[boot-image] at the deadline: {}fiber with {} frames, innermost last:", if *main { "main " } else { "" }, frames.len());
-                    for (p, pc) in frames.iter().rev().take(12) {
-                        eprintln!("[boot-image]     {} pc {pc}", self.world.proc_label(*p));
-                    }
-                }
+                self.dump_fibers(self.now, None);
                 return true;
             }
             let Some((&key, _)) = self.queue.iter().next() else { return false };
@@ -122,6 +128,11 @@ impl Runner {
             let t = f32::from_bits(key.0);
             if t > self.now {
                 self.now = t;
+                self.world.begin_tick();
+            }
+            while self.fiber_dumps.last().is_some_and(|d| self.now >= *d) {
+                let at = self.fiber_dumps.pop().unwrap_or(0.0);
+                self.dump_fibers(at, Some((&fiber, main, t)));
             }
             if max_tick.is_some_and(|m| self.now > m) {
                 self.queue.insert(key, (fiber, main));
@@ -129,8 +140,12 @@ impl Runner {
             }
             self.world.time = self.now;
             self.slices += 1;
+            SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
             let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
-            for (delay, child) in fiber.take_spawned() {
+            SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+            let mut children = fiber.take_spawned();
+            children.extend(self.vm.take_detached());
+            for (delay, child) in children {
                 self.enqueue(self.now + delay.max(0.0), child, false);
             }
             match out {
@@ -173,7 +188,7 @@ impl Runner {
     }
 
     /// The whole sequence. `log` receives one line per stage.
-    pub fn boot(&mut self, timeout: Option<Duration>, exit_after_ready: bool, mut log: impl FnMut(&str)) -> BootOutcome {
+    pub fn boot(&mut self, timeout: Option<Duration>, max_tick: Option<f32>, exit_after_ready: bool, mut log: impl FnMut(&str)) -> BootOutcome {
         let started = Instant::now();
         let deadline = timeout.map(|t| started + t);
         let mut out = BootOutcome::default();
@@ -211,7 +226,11 @@ impl Runner {
         self.call(new_proc, Value::Obj(WORLD_OBJ), Vec::new(), true);
         // Run until world/New() returns (its fiber leaves the queue after finishing
         // or sleeping; the first Done counter change marks the return), then on.
-        let timed_out = self.drain(deadline, None, exit_after_ready);
+        let timed_out = self.drain(deadline, max_tick, exit_after_ready);
+        if max_tick.is_some_and(|m| self.now > m) || (!timed_out && max_tick.is_some() && !self.queue.is_empty()) {
+            log(&format!("stopped at the requested tick {} (BWORLD_MAX_TICK); the clock reads {}", max_tick.unwrap_or(0.0), self.now));
+            self.dump_fibers(self.now, None);
+        }
         out.timed_out = timed_out;
         out.idle = self.queue.is_empty();
         out.ticks = self.now;
@@ -223,6 +242,34 @@ impl Runner {
             out.ready_at_tick = Some(self.now);
         }
         out
+    }
+
+    /// Print every queued fiber (the one just taken off the queue first): wake-up tick, ready or parked, proc stack innermost first.
+    pub fn dump_fibers(&self, at: f32, current: Option<(&Fiber, bool, f32)>) {
+        let ready = self.queue.keys().filter(|k| f32::from_bits(k.0) <= self.now).count() + usize::from(current.is_some());
+        eprintln!(
+            "[fiber-dump] requested tick {at}, clock {} (world.time), {} fibers queued, {ready} ready now",
+            self.now,
+            self.queue.len() + usize::from(current.is_some())
+        );
+        let print = |f: &Fiber, main: bool, wake: f32| {
+            let frames = f.backtrace();
+            eprintln!(
+                "[fiber-dump] {}fiber wakes at {wake} ({}), {} frames:",
+                if main { "main " } else { "" },
+                if wake <= self.now { "ready" } else { "parked" },
+                frames.len()
+            );
+            for (p, pc) in frames.iter().rev().take(16) {
+                eprintln!("[fiber-dump]     {} pc {pc}", self.world.proc_label(*p));
+            }
+        };
+        if let Some((f, main, wake)) = current {
+            print(f, main, wake);
+        }
+        for (k, (f, main)) in self.queue.iter() {
+            print(f, *main, f32::from_bits(k.0));
+        }
     }
 
     /// Opcode counters from the interpreter, named, most used first.

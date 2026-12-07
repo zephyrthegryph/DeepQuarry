@@ -31,6 +31,45 @@ pub trait Host {
         let _ = f;
     }
 
+    /// A counter that changes whenever any object is made or any object's variables, container or contents change (lists are
+    /// followed by the list store's own dirty set). `None` (the default) means the host cannot say, and nothing is cached across calls.
+    fn heap_generation(&mut self) -> Option<u64> {
+        None
+    }
+
+    /// Was `obj` deleted with `del()`? DreamDaemon sets every reference to a deleted object to null; the interpreter reads one
+    /// as null instead ([`crate::vm::Vm::live`]), which is the same for every reader since object ids are never reused.
+    /// `isfile(v)` for a value the host made: a `file("path")` object (a compiled resource is a file without asking).
+    fn is_file(&self, v: &Value) -> bool {
+        let _ = v;
+        false
+    }
+
+    fn is_deleted(&self, obj: ObjId) -> bool {
+        let _ = obj;
+        false
+    }
+
+    /// Objects the host made on its own that the program must now construct: their type's initializer procs and `New()`
+    /// (the turfs of a z-level `world.maxz` grew by). The interpreter takes them after a write to a `world` variable.
+    fn take_host_created(&mut self) -> Vec<ObjId> {
+        Vec::new()
+    }
+
+    /// `new /turf/x(T)` with `T` on the map replaces the turf at that cell in place (BYOND: the same reference, now of the
+    /// new type with its defaults, keeping what it holds and its area). The host resets it and returns it for the
+    /// interpreter to construct; `None` makes a fresh object (not a turf type, or `T` is not on the map).
+    fn replace_turf(&mut self, ty: TypeId, at: &Value) -> Option<ObjId> {
+        let _ = (ty, at);
+        None
+    }
+
+    /// `new /obj/x(loc)`: BYOND puts a new movable in `loc` before its `New()` runs (so `/atom/New` overrides that never
+    /// call `..()` still find themselves placed). Called once the object exists, before its initializers and `New()`.
+    fn place_created(&mut self, obj: ObjId, loc: &Value) {
+        let _ = (obj, loc);
+    }
+
     /// The `world` object.
     fn world(&self) -> ObjId;
 

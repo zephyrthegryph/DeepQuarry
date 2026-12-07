@@ -175,6 +175,10 @@ impl MemHost {
 }
 
 impl Host for MemHost {
+    fn is_file(&self, v: &Value) -> bool {
+        matches!(v, Value::Obj(o) if self.files.contains_key(o))
+    }
+
     fn lists(&mut self) -> &mut ListStore {
         &mut self.lists
     }

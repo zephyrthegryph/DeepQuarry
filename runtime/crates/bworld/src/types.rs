@@ -133,20 +133,22 @@ impl TypeTable {
             }
         }
 
-        // Which types carry the atom builtins: those under `/atom` or `/image`.
-        let root_of = |mut i: usize| {
-            for _ in 0..64 {
-                match image.types[i].parent {
-                    Some(p) if p.index() < n => i = p.index(),
-                    _ => break,
-                }
-            }
-            i
-        };
+        // Which types carry the atom builtins: `/atom` or `/image` or a type under one of them. Walk the whole ancestry: `/atom`
+        // itself has `/datum` as its parent in the image, so the root-most ancestor is `/datum` for every type (taking the root
+        // made no type atom-like, and every atom read null for `name`, `icon_state`, `density`, `opacity`, ...).
         let atom_like: Vec<bool> = (0..n)
-            .map(|i| {
-                let root = image.string(image.types[root_of(i)].path);
-                root == b"/atom" || root == b"/image"
+            .map(|mut i| {
+                for _ in 0..64 {
+                    let path = image.string(image.types[i].path);
+                    if path == b"/atom" || path == b"/image" {
+                        return true;
+                    }
+                    match image.types[i].parent {
+                        Some(p) if p.index() < n => i = p.index(),
+                        _ => return false,
+                    }
+                }
+                false
             })
             .collect();
 

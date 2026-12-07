@@ -177,7 +177,7 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::BootImage { input, bind, exit_after_ready, stage_timeout_seconds, world_params } => {
-            let opts = rustydream_bworld::boot::BootOptions { input, bind, exit_after_ready, stage_timeout_seconds, world_params };
+            let opts = rustydream_bworld::boot::BootOptions { input, bind, exit_after_ready, stage_timeout_seconds, world_params, max_tick: std::env::var("BWORLD_MAX_TICK").ok().and_then(|s| s.parse().ok()) };
             rustydream_bworld::boot::run(&opts).map_err(|e| anyhow::anyhow!("{e}"))
         }
         Command::ImageDiff { a, b, limit } => {

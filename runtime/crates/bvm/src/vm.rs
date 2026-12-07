@@ -94,6 +94,9 @@ pub(crate) struct IterState {
     /// For key/value iteration: the list the pairs come from.
     pub pairs: Option<ListId>,
     pub last: Value,
+    /// IterLoad's category filter from the loop variable's declared type (mob 1, obj 2, turf 32, area 256; 0 none): items of
+    /// another category are skipped. A subtype filter below the category is a separate `istype()` the compiler emits.
+    pub mask: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -135,6 +138,8 @@ pub struct Fiber {
     /// Fibers created by `spawn` since the last call to [`Fiber::take_spawned`]:
     /// `(delay in ticks, fiber)`.
     pub spawned: Vec<(f32, Fiber)>,
+    /// Unique per fiber (0 for one made with `Default`): keys the `refcount()` frame cache.
+    pub(crate) uid: u64,
 }
 
 impl Fiber {
@@ -155,10 +160,12 @@ pub struct Vm {
     pub globals: Vec<Value>,
     pub counters: Counters,
     texts: Vec<Option<Text>>,
-    proc_cache: HashMap<(TypeId, StrId), Option<ProcId>>,
+    proc_cache: crate::fxhash::FxHashMap<(TypeId, StrId), Option<ProcId>>,
     rng: crate::rng::Mt,
-    pub(crate) regexes: HashMap<ObjId, crate::regexvm::RegexObj>,
+    pub(crate) regexes: crate::fxhash::FxHashMap<ObjId, crate::regexvm::RegexObj>,
     pub(crate) regex_ty: Option<TypeId>,
+    /// `/mob`, `/obj`, `/turf`, `/area`: the categories of an iteration filter ([`IterState::mask`]).
+    pub(crate) category_roots: [Option<TypeId>; 4],
     /// `/image`: its constructor is the built-in `image()` (named arguments), not the inherited `/datum/New`.
     pub(crate) image_ty: Option<TypeId>,
     type_paths: Option<HashMap<Vec<u8>, TypeId>>,
@@ -169,11 +176,71 @@ pub struct Vm {
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
     /// `/world/proc/x` and `/world/New`: listed in the world proc list, not on a class; they run with `src = world`.
-    pub(crate) world_procs: HashMap<StrId, ProcId>,
+    pub(crate) world_procs: crate::fxhash::FxHashMap<StrId, ProcId>,
     /// `global.vars[name]`: index of each `global`-flagged variable by name (first wins).
-    pub(crate) global_names: HashMap<StrId, usize>,
+    pub(crate) global_names: crate::fxhash::FxHashMap<StrId, usize>,
     /// Names declared `var/global` on some type (bit per string id): an object's variable of such a name is the global itself (`GLOB.x`).
     pub(crate) static_decl_names: Vec<bool>,
+    /// [`Vm::static_slot`] answers by (type, name).
+    /// `obj.vars` lists by object, and the variable names by type ([`Vm::object_vars`]).
+    pub(crate) vars_lists: crate::fxhash::FxHashMap<crate::ids::ObjId, crate::ids::ListId>,
+    pub(crate) vars_names: crate::fxhash::FxHashMap<TypeId, std::sync::Arc<Vec<Value>>>,
+    pub(crate) static_slot_cache: std::cell::RefCell<crate::fxhash::FxHashMap<(TypeId, StrId), Option<usize>>>,
+    /// Fibers that left a synchronous nested call (`call_sync`: `new` run by a host built-in, an operator overload, a native
+    /// calling DM): the nested proc slept, or spawned. The scheduler takes them (`take_detached`) after each slice and runs them
+    /// on the world clock; before this they were dropped or the sleep was spun on with the clock stopped.
+    pub detached: Vec<(f32, Fiber)>,
+    /// Bumped by every write to a global (part of the `refcount` cache key).
+    pub(crate) globals_gen: u64,
+    /// `refcount()`: the references the heap (globals, live objects, the lists they reach) holds, by object or list, valid while
+    /// the heap generation it was built at holds. A loop of `refcount()` calls over a quiet heap walks it once, not once a call.
+    refcount_cache: Option<RefCountCache>,
+    refcount_outer: Option<OuterPart>,
+    /// `(hits, rebuilds)` of that cache, for the profile.
+    pub refcount_stats: (u64, u64),
+    /// Values visited in lists only the running fiber's frames reach, over all `refcount()` calls.
+    pub refcount_frame_values: u64,
+    /// Count of nested calls that slept, by the proc that was called (`BVM_TRACE_NESTED_SLEEP=1` prints the first ones).
+    pub nested_sleeps: HashMap<u32, u64>,
+}
+
+/// Stall watch: a guard thread sets [`DUMP_REQUEST`] when one slice has run too long; the next instruction any running
+/// interpreter loop executes (nested calls included) prints its fiber's stack and clears it. [`CURRENT_OP`] is the
+/// opcode last started: when no stack is printed, the time is inside that host built-in.
+pub static DUMP_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static CURRENT_OP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `refcount()` walks the innermost this many frames on every call; the frames below them are cached ([`Vm::count_frames`]).
+const REFCOUNT_INNER_FRAMES: usize = 3;
+/// The IterLoad filter bits modelled: mob 1, obj 2, turf 32, area 256 (DreamMaker: `atom` 291, `atom/movable` 3). Other bits are kept
+/// unfiltered (no measured meaning).
+const ITER_CATEGORIES: u32 = 1 | 2 | 32 | 256;
+
+#[derive(Clone, Default, PartialEq, Eq)]
+struct OuterKey {
+    gen: (u64, u64),
+    fiber: u64,
+    frames: Vec<(u32, usize)>,
+    stack_end: usize,
+}
+
+struct OuterPart {
+    key: OuterKey,
+    counts: crate::fxhash::FxHashMap<(bool, u32), u32>,
+    seen: crate::fxhash::FxHashSet<u32>,
+}
+
+/// Fiber ids for the `refcount()` cache (0: none given).
+static NEXT_FIBER_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub(crate) fn fiber_uid() -> u64 {
+    NEXT_FIBER_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+struct RefCountCache {
+    gen: (u64, u64),
+    counts: crate::fxhash::FxHashMap<(bool, u32), u32>,
+    seen: crate::fxhash::FxHashSet<u32>,
 }
 
 pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
@@ -211,10 +278,11 @@ impl Vm {
             globals: Vec::new(),
             counters: Counters::default(),
             texts: vec![None; n],
-            proc_cache: HashMap::new(),
+            proc_cache: Default::default(),
             rng: crate::rng::Mt::new(5489),
-            regexes: HashMap::new(),
+            regexes: Default::default(),
             regex_ty: None,
+            category_roots: [None; 4],
             image_ty: None,
             type_paths: None,
             max_depth: 1000,
@@ -222,14 +290,26 @@ impl Vm {
             call_trace: std::env::var("BVM_CALL_TRACE").ok(),
             new_name,
             str_index,
-            world_procs: HashMap::new(),
-            global_names: HashMap::new(),
+            world_procs: Default::default(),
+            global_names: Default::default(),
             static_decl_names: Vec::new(),
+            static_slot_cache: Default::default(),
+            vars_lists: Default::default(),
+            vars_names: Default::default(),
+            detached: Vec::new(),
+            globals_gen: 0,
+            refcount_cache: None,
+            refcount_outer: None,
+            refcount_stats: (0, 0),
+            refcount_frame_values: 0,
+            nested_sleeps: HashMap::new(),
             image,
         };
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
+        let by_path = |p: &[u8]| vm.image.types.iter().position(|t| vm.image.string(t.path) == p).map(|i| TypeId(i as u32));
+        vm.category_roots = [by_path(b"/mob"), by_path(b"/obj"), by_path(b"/turf"), by_path(b"/area")];
         vm.regex_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/regex").map(|i| TypeId(i as u32));
-        let mut world_procs = HashMap::new();
+        let mut world_procs = crate::fxhash::FxHashMap::default();
         for &p in &vm.image.world.global_procs {
             let def = &vm.image.procs[p.index()];
             if let (Some(path), Some(name)) = (def.path, def.name) {
@@ -293,6 +373,7 @@ impl Vm {
     pub fn global_set(&mut self, name: &[u8], value: Value) -> bool {
         match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
             Some(i) => {
+                self.globals_gen += 1;
                 self.globals[i] = value;
                 true
             }
@@ -487,41 +568,188 @@ impl Vm {
     }
 
     fn count_refs<H: Host>(&mut self, host: &mut H, fib: &Fiber, target: &Value) -> usize {
-        let mut count = 0usize;
-        let mut pending: Vec<crate::ids::ListId> = Vec::new();
-        let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
-        let mut take = |v: &Value, count: &mut usize, pending: &mut Vec<crate::ids::ListId>| {
-            if v.dm_eq(target) && matches!(v, Value::Obj(_) | Value::List(_)) {
-                *count += 1;
-            }
-            if let Value::List(l) = v {
-                if seen.insert(l.0) {
-                    pending.push(*l);
-                }
+        let key = |v: &Value| -> Option<(bool, u32)> {
+            match v {
+                Value::Obj(o) => Some((false, o.0)),
+                Value::List(l) => Some((true, l.0)),
+                _ => None,
             }
         };
-        for v in &self.globals {
-            take(v, &mut count, &mut pending);
-        }
-        for f in &fib.frames {
-            for v in f.locals.iter().chain(f.args.iter()).chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval]) {
-                take(v, &mut count, &mut pending);
+        let Some(want) = key(target) else { return 0 };
+        // The heap part: globals and every live object's values, and the lists they reach (each list once).
+        let gen = host.heap_generation().map(|g| (g, self.globals_gen));
+        let mut cached = matches!((&self.refcount_cache, gen), (Some(c), Some(g)) if c.gen == g);
+        if cached {
+            // Lists changed since: the heap part holds while none of them is one the heap reaches; the outer-frames part
+            // likewise for its own lists. Those checked are dropped from the dirty set.
+            let store = host.lists();
+            match store.dirty() {
+                None => cached = false,
+                Some(d) => {
+                    let heap = self.refcount_cache.as_ref().expect("checked above");
+                    if d.iter().any(|l| heap.seen.contains(l)) {
+                        cached = false;
+                    } else {
+                        if self.refcount_outer.as_ref().is_some_and(|o| d.iter().any(|l| o.seen.contains(l))) {
+                            self.refcount_outer = None;
+                        }
+                        store.clear_dirty();
+                    }
+                }
             }
-            if let Some(l) = f.args_list {
-                take(&Value::List(l), &mut count, &mut pending);
+        }
+        if cached {
+            self.refcount_stats.0 += 1;
+        } else {
+            self.refcount_stats.1 += 1;
+            let mut counts: crate::fxhash::FxHashMap<(bool, u32), u32> = Default::default();
+            let mut seen: crate::fxhash::FxHashSet<u32> = Default::default();
+            let mut pending: Vec<crate::ids::ListId> = Vec::new();
+            let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, pending: &mut Vec<crate::ids::ListId>, seen: &mut crate::fxhash::FxHashSet<u32>| {
+                if let Some(k) = key(v) {
+                    *counts.entry(k).or_insert(0) += 1;
+                }
+                if let Value::List(l) = v {
+                    if seen.insert(l.0) {
+                        pending.push(*l);
+                    }
+                }
+            };
+            for v in &self.globals {
+                take(v, &mut counts, &mut pending, &mut seen);
+            }
+            let mut found: Vec<Value> = Vec::new();
+            host.visit_object_values(&mut |_, v| {
+                if matches!(v, Value::Obj(_) | Value::List(_)) {
+                    found.push(v.clone());
+                }
+            });
+            for v in &found {
+                take(v, &mut counts, &mut pending, &mut seen);
+            }
+            drop(found);
+            while let Some(l) = pending.pop() {
+                let Some(list) = host.lists().get(l) else { continue };
+                if list.vars_of.is_some() {
+                    continue;
+                }
+                let items: Vec<Value> = list.items.iter().chain(list.assoc.iter().flatten()).cloned().collect();
+                for v in &items {
+                    take(v, &mut counts, &mut pending, &mut seen);
+                }
+            }
+            let gen = host.heap_generation().map(|g| (g, self.globals_gen));
+            host.lists().begin_tracking();
+            self.refcount_outer = None;
+            match gen {
+                Some(gen) => self.refcount_cache = Some(RefCountCache { gen, counts, seen }),
+                None => {
+                    // No generation from the host: answer this call from the walk just made, cache nothing.
+                    self.refcount_cache = None;
+                    return self.count_frames(host, fib, want, &counts, &seen);
+                }
             }
         }
-        for v in &fib.stack {
-            take(v, &mut count, &mut pending);
-        }
-        let mut found: Vec<Value> = Vec::new();
-        host.visit_object_values(&mut |_, v| {
-            if matches!(v, Value::Obj(_) | Value::List(_)) {
-                found.push(v.clone());
-            }
+        let cache = self.refcount_cache.take().expect("cache built or kept above");
+        let n = self.count_frames(host, fib, want, &cache.counts, &cache.seen);
+        self.refcount_cache = Some(cache);
+        n
+    }
+
+    /// The heap part's count of `want` plus the references the running fiber's frames and stack hold, and the lists only they reach.
+    /// The outer frames (all but the innermost [`REFCOUNT_INNER_FRAMES`]) cannot change while the inner ones run (a caller is
+    /// parked), so their part is cached with the heap generation, the fiber and the outer frames' `(proc, pc)` as its key.
+    fn count_frames<H: Host>(&mut self, host: &mut H, fib: &Fiber, want: (bool, u32), counts: &crate::fxhash::FxHashMap<(bool, u32), u32>, heap_seen: &crate::fxhash::FxHashSet<u32>) -> usize {
+        let n = fib.frames.len();
+        let k = n.saturating_sub(REFCOUNT_INNER_FRAMES);
+        let outer_stack_end = if k < n { fib.frames[k].base.min(fib.stack.len()) } else { fib.stack.len() };
+        let heap_gen = host.heap_generation().map(|g| (g, self.globals_gen));
+        let key = heap_gen.filter(|_| fib.uid != 0 && k > 0).map(|g| OuterKey {
+            gen: g,
+            fiber: fib.uid,
+            frames: fib.frames[..k].iter().map(|f| (f.proc.0, f.pc)).collect(),
+            stack_end: outer_stack_end,
         });
-        for v in &found {
-            take(v, &mut count, &mut pending);
+        let outer_ok = matches!((&self.refcount_outer, &key), (Some(c), Some(k)) if c.key == *k);
+        if !outer_ok {
+            let mut part = OuterPart { key: key.clone().unwrap_or_default(), counts: Default::default(), seen: Default::default() };
+            let mut pending: Vec<crate::ids::ListId> = Vec::new();
+            let values: Vec<Value> = fib.frames[..k]
+                .iter()
+                .flat_map(|f| {
+                    f.locals
+                        .iter()
+                        .chain(f.args.iter())
+                        .chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval])
+                        .cloned()
+                        .chain(f.args_list.map(Value::List))
+                })
+                .chain(fib.stack[..outer_stack_end].iter().cloned())
+                .collect();
+            Self::refcount_walk(host, &values, &mut part.counts, &mut part.seen, heap_seen, None, &mut pending, &mut self.refcount_frame_values);
+            if key.is_none() {
+                // Nothing to key a cache on: use the part once.
+                self.refcount_outer = None;
+                let base = counts.get(&want).copied().unwrap_or(0) as usize + part.counts.get(&want).copied().unwrap_or(0) as usize;
+                return base + self.count_inner(host, fib, k, outer_stack_end, want, heap_seen, &part.seen);
+            }
+            self.refcount_outer = Some(part);
+        }
+        let part = self.refcount_outer.take().expect("outer part built or kept above");
+        let base = counts.get(&want).copied().unwrap_or(0) as usize + part.counts.get(&want).copied().unwrap_or(0) as usize;
+        let inner = self.count_inner(host, fib, k, outer_stack_end, want, heap_seen, &part.seen);
+        self.refcount_outer = Some(part);
+        base + inner
+    }
+
+    /// References to `want` from the innermost frames `frames[k..]`, the stack above `stack_from`, and the lists only they reach.
+    #[allow(clippy::too_many_arguments)]
+    fn count_inner<H: Host>(&mut self, host: &mut H, fib: &Fiber, k: usize, stack_from: usize, want: (bool, u32), heap_seen: &crate::fxhash::FxHashSet<u32>, outer_seen: &crate::fxhash::FxHashSet<u32>) -> usize {
+        let values: Vec<Value> = fib.frames[k..]
+            .iter()
+            .flat_map(|f| {
+                f.locals
+                    .iter()
+                    .chain(f.args.iter())
+                    .chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval])
+                    .cloned()
+                    .chain(f.args_list.map(Value::List))
+            })
+            .chain(fib.stack[stack_from.min(fib.stack.len())..].iter().cloned())
+            .collect();
+        let mut counts = crate::fxhash::FxHashMap::default();
+        let mut seen = crate::fxhash::FxHashSet::default();
+        let mut pending = Vec::new();
+        Self::refcount_walk(host, &values, &mut counts, &mut seen, heap_seen, Some(outer_seen), &mut pending, &mut self.refcount_frame_values);
+        counts.get(&want).copied().unwrap_or(0) as usize
+    }
+
+    /// Count every object and list reference in `roots` and in the lists they reach that are in neither `skip` set (each list once).
+    #[allow(clippy::too_many_arguments)]
+    fn refcount_walk<H: Host>(
+        host: &mut H,
+        roots: &[Value],
+        counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>,
+        seen: &mut crate::fxhash::FxHashSet<u32>,
+        skip: &crate::fxhash::FxHashSet<u32>,
+        skip2: Option<&crate::fxhash::FxHashSet<u32>>,
+        pending: &mut Vec<crate::ids::ListId>,
+        visited: &mut u64,
+    ) {
+        let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, seen: &mut crate::fxhash::FxHashSet<u32>, pending: &mut Vec<crate::ids::ListId>| {
+            match v {
+                Value::Obj(o) => *counts.entry((false, o.0)).or_insert(0) += 1,
+                Value::List(l) => {
+                    *counts.entry((true, l.0)).or_insert(0) += 1;
+                    if !skip.contains(&l.0) && !skip2.is_some_and(|s| s.contains(&l.0)) && seen.insert(l.0) {
+                        pending.push(*l);
+                    }
+                }
+                _ => {}
+            }
+        };
+        for v in roots {
+            take(v, counts, seen, pending);
         }
         while let Some(l) = pending.pop() {
             let Some(list) = host.lists().get(l) else { continue };
@@ -529,11 +757,11 @@ impl Vm {
                 continue;
             }
             let items: Vec<Value> = list.items.iter().chain(list.assoc.iter().flatten()).cloned().collect();
+            *visited += items.len() as u64;
             for v in &items {
-                take(v, &mut count, &mut pending);
+                take(v, counts, seen, pending);
             }
         }
-        count
     }
 
     fn world_def_path_ok(&self, p: ProcId) -> bool {
@@ -558,7 +786,7 @@ impl Vm {
 
     /// Start a fiber that calls `proc`.
     pub fn spawn_call(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
-        let mut fib = Fiber::default();
+        let mut fib = Fiber { uid: fiber_uid(), ..Fiber::default() };
         self.push_frame(&mut fib, proc, src, usr, args, RetMode::Push);
         fib
     }
@@ -568,18 +796,26 @@ impl Vm {
             let d = &self.image.procs[proc.index()];
             let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()).unwrap_or_default();
             if pat.split('|').any(|p| path.contains(p)) {
-                eprintln!("[bvm-call] {path} args {:?}", args.iter().map(|a| a.kind_name()).collect::<Vec<_>>());
+                // Paths of type values, ids of objects (`obj#id`, matched with `[bvm-err]` and the dumps), short texts and numbers.
+                let show = |v: &Value| match v {
+                    Value::Type { ty, .. } => String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned(),
+                    Value::Obj(o) => format!("obj#{}", o.0),
+                    Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(40)])),
+                    Value::Num(n) => format!("{n}"),
+                    other => other.kind_name().to_string(),
+                };
+                eprintln!("[bvm-call] {path} src {} args {:?}", show(&src), args.iter().map(show).collect::<Vec<_>>());
             }
         }
-        let def = &self.image.procs[proc.index()];
-        let defaults: Vec<Const> = def.locals.iter().map(|l| l.default).collect();
-        let param_defaults: Vec<Const> = def.params.iter().map(|p| p.default).collect();
-        let nparams = param_defaults.len();
-        let locals = defaults.iter().map(|c| self.const_value(c)).collect();
+        // The defaults are read through a clone of the image `Arc` (no per-call copy of the default lists).
+        let image = self.image.clone();
+        let def = &image.procs[proc.index()];
+        let nparams = def.params.len();
+        let locals = def.locals.iter().map(|l| self.const_value(&l.default)).collect();
         let passed = args.len();
         let mut args = args;
-        for c in param_defaults.iter().skip(args.len()) {
-            args.push(self.const_value(c));
+        for p in def.params.iter().skip(args.len()) {
+            args.push(self.const_value(&p.default));
         }
         debug_assert!(args.len() >= nparams);
         fib.frames.push(Frame {
@@ -606,6 +842,50 @@ impl Vm {
         });
     }
 
+    /// The sampled per-proc self time (`BVM_PROFILE=1`), most first, estimated ms (one instruction in 64 is timed).
+    pub fn print_proc_profile(&self, title: &str, n: usize) {
+        let mut v: Vec<(u32, u64)> = self.counters.proc_nanos.iter().map(|(p, ns)| (*p, *ns * 64)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        eprintln!("{title} (sampled, estimated ms):");
+        for (p, ns) in v.iter().take(n) {
+            eprintln!("    {:>8} ms {}", ns / 1_000_000, self.proc_label(ProcId(*p)));
+        }
+    }
+
+    /// The iteration category bit of a value: mob 1, obj 2, turf 32, area 256; 0 for anything else (a datum, a number, text).
+    fn category_of<H: Host>(host: &H, roots: &[Option<TypeId>; 4], image: &ProgramImage, v: &Value) -> u32 {
+        let Value::Obj(o) = v else { return 0 };
+        let Some(mut t) = host.type_of(*o) else { return 0 };
+        loop {
+            for (i, bit) in [1u32, 2, 32, 256].iter().enumerate() {
+                if roots[i] == Some(t) {
+                    return *bit;
+                }
+            }
+            match image.types[t.index()].parent {
+                Some(p) => t = p,
+                None => return 0,
+            }
+        }
+    }
+
+    /// A reference to an object `del()` deleted reads as null (DreamDaemon nulls every reference when it deletes).
+    #[inline]
+    pub(crate) fn live<H: Host>(host: &H, v: Value) -> Value {
+        match v {
+            Value::Obj(o) if host.is_deleted(o) => Value::Null,
+            v => v,
+        }
+    }
+
+    /// `path/name` of a proc, for traces.
+    pub fn proc_label(&self, p: ProcId) -> String {
+        let def = &self.image.procs[p.index()];
+        let path = def.path.map(|x| String::from_utf8_lossy(self.image.string(x)).into_owned()).unwrap_or_default();
+        let name = def.name.map(|x| String::from_utf8_lossy(self.image.string(x)).into_owned()).unwrap_or_default();
+        format!("{path}/{name}")
+    }
+
     /// Run `fib` for at most `budget` instructions.
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         let image = self.image.clone();
@@ -630,6 +910,25 @@ impl Vm {
                     continue;
                 }
                 let op = insn.opcode as usize;
+                CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
+                if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
+                    DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let frames: Vec<String> = fib.backtrace().iter().rev().take(24).map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p))).collect();
+                    eprintln!(
+                        "[bvm-stall] running fiber ({} frames, innermost first, {} detached waiting; refcount() so far: {} from the heap cache, {} heap walks, {} values in frame-only lists):",
+                        fib.frames.len(),
+                        self.detached.len(),
+                        self.refcount_stats.0,
+                        self.refcount_stats.1,
+                        self.refcount_frame_values
+                    );
+                    for f in frames {
+                        eprintln!("[bvm-stall]     {f}");
+                    }
+                    if self.profile {
+                        self.print_proc_profile("[bvm-stall] proc self time so far", 15);
+                    }
+                }
                 if op >= self.counters.executed.len() {
                     self.counters.executed.resize(op + 1, 0);
                 }
@@ -668,7 +967,7 @@ impl Vm {
                                 RetMode::Discard => {}
                                 RetMode::PushValue(v) => fib.stack.push(v),
                             }
-                            fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new() }));
+                            fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid() }));
                         }
                         _ => return Ok(Outcome::Sleep(d)),
                     }
@@ -685,6 +984,27 @@ impl Vm {
                         let path = def.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
                         let name = def.name.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
                         eprintln!("[bvm-err] {msg} in {path}/{name} pc {pc} (opcode {:#x})", insn_op(&image.procs[proc.index()].code, pc));
+                        // The frame's values: src, args and locals by name, objects with their type (which instance failed).
+                        if let Some(f) = fib.frames.last() {
+                            let show = |v: &Value| match v {
+                                Value::Obj(o) => match host.type_of(*o) {
+                                    Some(t) => format!("{}#{}", String::from_utf8_lossy(image.string(image.types[t.index()].path)), o.0),
+                                    None => format!("obj#{}", o.0),
+                                },
+                                Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(60)])),
+                                Value::Num(n) => format!("{n}"),
+                                other => other.kind_name().to_string(),
+                            };
+                            let named = |n: StrId| String::from_utf8_lossy(image.string(n)).into_owned();
+                            let mut line = format!("  src {}", show(&f.src));
+                            for (i, a) in f.args.iter().enumerate() {
+                                line.push_str(&format!(" | {}={}", def.params.get(i).map_or(String::new(), |p| named(p.name)), show(a)));
+                            }
+                            for (i, l) in f.locals.iter().enumerate() {
+                                line.push_str(&format!(" | {}={}", def.locals.get(i).map_or(String::new(), |p| named(p.name)), show(l)));
+                            }
+                            eprintln!("[bvm-err]{line}");
+                        }
                     }
                     let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
                     *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
@@ -957,7 +1277,7 @@ impl Vm {
                 child_frame.tries.clear();
                 child_frame.iter = None;
                 child_frame.iter_saved.clear();
-                let child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new() };
+                let child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid() };
                 Self::frame(fib).pc = after;
                 fib.spawned.push((delay, child));
             }
@@ -1259,7 +1579,8 @@ impl Vm {
             0x52 => {
                 let container = pop!();
                 let kind = word(insn, 0);
-                let mut state = IterState { items: Vec::new(), pos: 0, pairs: None, last: Value::Null };
+                let mask = word(insn, 1);
+                let mut state = IterState { items: Vec::new(), pos: 0, pairs: None, last: Value::Null, mask: mask & ITER_CATEGORIES };
                 match &container {
                     Value::List(l) => {
                         let list = host.lists().get(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?;
@@ -1274,16 +1595,27 @@ impl Vm {
                 Self::frame(fib).iter = Some(state);
             }
             0x53 => {
-                let f = Self::frame(fib);
-                let next = match &mut f.iter {
-                    Some(it) if it.pos < it.items.len() => {
-                        let v = it.items[it.pos].clone();
-                        it.pos += 1;
-                        it.last = v.clone();
-                        Some(v)
+                let roots = self.category_roots;
+                let next = loop {
+                    let f = Self::frame(fib);
+                    let (v, mask) = match &mut f.iter {
+                        Some(it) if it.pos < it.items.len() => {
+                            let v = it.items[it.pos].clone();
+                            it.pos += 1;
+                            (v, it.mask)
+                        }
+                        _ => break None,
+                    };
+                    if mask != 0 && Self::category_of(host, &roots, &self.image, &v) & mask == 0 {
+                        continue;
                     }
-                    _ => None,
+                    if let Some(it) = &mut Self::frame(fib).iter {
+                        it.last = v.clone();
+                    }
+                    break Some(v);
                 };
+                let next = next.map(|v| Self::live(host, v));
+                let f = Self::frame(fib);
                 match next {
                     Some(v) => {
                         f.flag = true;

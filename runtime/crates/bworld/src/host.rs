@@ -89,6 +89,8 @@ impl World {
         let t = name.text;
         match t {
             b"time" => Value::Num(self.time),
+            b"tick_usage" => Value::Num(self.tick_usage()),
+            b"cpu" => Value::Num(self.last_tick_usage),
             b"realtime" => Value::Num(byond_realtime() as f32),
             b"timeofday" => Value::Num((byond_realtime() % 864_000.0) as f32),
             b"tick_lag" => Value::Num(self.image.world.tick_lag_ms as f32 / 100.0),
@@ -111,6 +113,24 @@ impl World {
                         self.obj_mut(WORLD_OBJ).contents_list = Some(l);
                         Value::List(l)
                     }
+                }
+            }
+            // The compiled `world.view` word: a radius (a number) up to 255, else width in the high byte and height in the low
+            // byte, read as the text "WxH" (`view = "15x15"`). A runtime write wins.
+            b"view" => {
+                if let Some(v) = self.world_vars.get(&name.id) {
+                    return v.clone();
+                }
+                let w = self.image.world.view_dimensions;
+                let (wide, high) = (w >> 8, w & 0xff);
+                if (w as i16) <= 255 {
+                    Value::Num(f32::from(w as i16))
+                } else if wide == high && wide % 2 == 1 {
+                    // A square odd view is stored as its side whether written `7` or "15x15", and reads as the radius
+                    // (DreamDaemon: `range = world.view` with view = "15x15" passes an isnum() check).
+                    Value::Num(f32::from((wide - 1) / 2))
+                } else {
+                    Value::text(&format!("{wide}x{high}"))
                 }
             }
             b"hub" => match self.image.world.hub {
@@ -155,7 +175,7 @@ impl World {
                 // network, profiler or tick meter. Each read is counted.
                 let default = match t {
                     b"status" | b"host" => Some(Value::text("")),
-                    b"cpu" | b"map_cpu" | b"tick_usage" | b"sleep_offline" => Some(Value::Num(0.0)),
+                    b"map_cpu" | b"sleep_offline" => Some(Value::Num(0.0)),
                     b"loop_checks" | b"visibility" => Some(Value::Num(1.0)),
                     _ => None,
                 };
@@ -203,6 +223,15 @@ impl World {
         }
         if let Some((_, v)) = self.obj(o).extra.iter().find(|e| e.0 == name.id) {
             return v.clone();
+        }
+        // An atom's (or image's) appearance lists are never null in BYOND: `underlays -= x` on a fresh turf works. The list is
+        // made on first read and kept as the object's own.
+        if matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
+            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
+        {
+            let l = self.lists.alloc(DmList::default());
+            self.obj_mut(o).extra.push((name.id, Value::List(l)));
+            return Value::List(l);
         }
         // A builtin never written: BYOND's default for it is null/0. Counted so
         // the list of builtin variables the game reads is visible.
@@ -258,7 +287,14 @@ impl Host for World {
             }
             Kind::Real => self.real_get(obj, &name),
             Kind::Filter(ref params) => params.iter().find(|p| p.0 == name.text).map_or(Value::Null, |p| p.1.clone()),
-            Kind::File(_) | Kind::Savefile(_) | Kind::SavefileNode(..) | Kind::Icon(_) => {
+            Kind::Savefile(id) => match self.savefile_get(id, name.text) {
+                Some(v) => v,
+                None => {
+                    self.gap(format!("read of savefile var `{}`", String::from_utf8_lossy(name.text)));
+                    Value::Null
+                }
+            },
+            Kind::File(_) | Kind::SavefileNode(..) | Kind::Icon(_) => {
                 self.gap(format!("read of var `{}` on a file, savefile or icon value", String::from_utf8_lossy(name.text)));
                 Value::Null
             }
@@ -266,9 +302,32 @@ impl Host for World {
     }
 
     fn set_var(&mut self, obj: ObjId, name: Name<'_>, value: Value) -> HostResult<()> {
+        if let Some(Kind::Savefile(id)) = self.objects.get(obj.0 as usize).map(|o| &o.kind) {
+            let id = *id;
+            if self.savefile_set(id, name.text, &value) {
+                return Ok(());
+            }
+        }
         let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
         match o.kind {
             Kind::World => {
+                // `world.maxz = n` past the current top makes the new levels (BYOND fills them with `world.turf` in `world.area`).
+                if name.text == b"maxz" {
+                    let want = value.as_num().unwrap_or(0.0);
+                    if want > f32::from(self.dims[2]) && want <= 1000.0 {
+                        self.grow_z(want as u16);
+                    } else if want < f32::from(self.dims[2]) {
+                        self.gap("world.maxz lowered: levels are not removed");
+                    }
+                    return Ok(());
+                }
+                if name.text == b"maxx" || name.text == b"maxy" {
+                    let have = if name.text == b"maxx" { self.dims[0] } else { self.dims[1] };
+                    if value.as_num() != Some(f32::from(have)) {
+                        self.gap(format!("world.{} changed: the map's width and height are fixed here", String::from_utf8_lossy(name.text)));
+                    }
+                    return Ok(());
+                }
                 self.world_vars.insert(name.id, value);
                 return Ok(());
             }
@@ -371,7 +430,7 @@ impl Host for World {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
                 self.log_lines += 1;
                 if self.echo_log {
-                    println!("world.log: {}", String::from_utf8_lossy(text));
+                    println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
                 }
                 Ok(())
             }
@@ -507,7 +566,7 @@ impl Host for World {
                 for line in lines {
                     self.log_lines += 1;
                     if self.echo_log {
-                        println!("world.log: {line}");
+                        println!("world.log: [{:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), self.time);
                     }
                 }
                 self.gap("note: world.Error default handler logged a runtime error");
@@ -582,6 +641,38 @@ impl Host for World {
             self.obj_mut(id).extra.push((name, Value::text(message)));
         }
         Value::Obj(id)
+    }
+
+    fn take_host_created(&mut self) -> Vec<ObjId> {
+        std::mem::take(&mut self.host_created)
+    }
+
+    fn place_created(&mut self, obj: ObjId, loc: &Value) {
+        if let Value::Obj(l) = loc
+            && self.is_obj_of(&Value::Obj(obj), self.roots.movable)
+            && self.objects.get(l.0 as usize).is_some_and(|o| !o.deleted && matches!(o.kind, Kind::Real))
+        {
+            self.relocate(obj, Some(*l));
+        }
+    }
+
+    fn replace_turf(&mut self, ty: TypeId, at: &Value) -> Option<ObjId> {
+        match at {
+            Value::Obj(l) => World::replace_turf(self, ty, *l),
+            _ => None,
+        }
+    }
+
+    fn is_file(&self, v: &Value) -> bool {
+        matches!(v, Value::Obj(o) if self.objects.get(o.0 as usize).is_some_and(|ob| matches!(ob.kind, Kind::File(_))))
+    }
+
+    fn is_deleted(&self, obj: ObjId) -> bool {
+        self.objects.get(obj.0 as usize).is_some_and(|o| o.deleted)
+    }
+
+    fn heap_generation(&mut self) -> Option<u64> {
+        Some(self.obj_gen)
     }
 
     fn visit_object_values(&mut self, f: &mut dyn FnMut(ObjId, &Value)) {
@@ -757,12 +848,38 @@ impl Host for World {
                 }
                 let mut out = proc_paths;
                 // The matching types in image order, found once per root set (the game asks for the same few roots thousands of times).
+                // Each root's subtree is walked through the child lists (built once), not by testing every type against every
+                // root: the static-entry build asks for one distinct root per declaring block (6934 of them).
                 if !self.typesof_cache.contains_key(&roots) {
-                    let found: Vec<Value> = (0..self.types.types.len())
-                        .map(|i| TypeId(i as u32))
-                        .filter(|t| roots.iter().any(|r| self.types.is_a(*t, *r)))
-                        .map(|t| self.type_value(t))
-                        .collect();
+                    if self.type_children.is_empty() {
+                        let mut children = vec![Vec::new(); self.types.types.len()];
+                        for (i, t) in self.types.types.iter().enumerate() {
+                            if let Some(p) = t.parent {
+                                children[p.index()].push(TypeId(i as u32));
+                            }
+                        }
+                        self.type_children = children;
+                    }
+                    let mut hit = vec![false; 0];
+                    let mut found_ids: Vec<TypeId> = Vec::new();
+                    for r in &roots {
+                        if r.index() >= self.type_children.len() {
+                            continue;
+                        }
+                        let mut stack = vec![*r];
+                        while let Some(t) = stack.pop() {
+                            if hit.len() <= t.index() {
+                                hit.resize(self.type_children.len(), false);
+                            }
+                            if std::mem::replace(&mut hit[t.index()], true) {
+                                continue;
+                            }
+                            found_ids.push(t);
+                            stack.extend(self.type_children[t.index()].iter().copied());
+                        }
+                    }
+                    found_ids.sort_unstable(); // image order, as the full scan gave
+                    let found: Vec<Value> = found_ids.into_iter().map(|t| self.type_value(t)).collect();
                     self.typesof_cache.insert(roots.clone(), found);
                 }
                 out.extend(self.typesof_cache[&roots].iter().cloned());
@@ -934,13 +1051,28 @@ impl Host for World {
                         _ => Vec::new(),
                     };
                     let path = String::from_utf8_lossy(&p).into_owned();
-                    let ok = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text)).is_ok();
+                    // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
+                    // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.
+                    if !self.append_files.contains_key(&path) {
+                        match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                            Ok(f) => {
+                                self.append_files.insert(path.clone(), f);
+                            }
+                            Err(_) => return Ok(Value::bool(false)),
+                        }
+                    }
+                    let ok = self.append_files.get_mut(&path).is_some_and(|f| f.write_all(&text).is_ok());
                     Ok(Value::bool(ok))
                 }
                 _ => Err("text2file: the target is not a file path".into()),
             },
             "FDel" => match a0.and_then(|v| self.path_of(v)) {
-                Some(p) => Ok(Value::bool(std::fs::remove_file(&*String::from_utf8_lossy(&p)).is_ok())),
+                Some(p) => {
+                    let path = String::from_utf8_lossy(&p).into_owned();
+                    // A held append handle would keep the file from being deleted on Windows.
+                    self.append_files.retain(|k, _| !k.starts_with(path.as_str()));
+                    Ok(Value::bool(std::fs::remove_file(&path).is_ok()))
+                }
                 _ => Ok(Value::Num(0.0)),
             },
             _ => {
