@@ -21,6 +21,22 @@ fn main() {
         }
         return;
     }
+    // `vars:<path>`: a type's own compiled defaults in image order (initial values, builtin overrides) and its initializer.
+    if let Some(q) = a[2].strip_prefix("vars:") {
+        for t in &w.image.types {
+            if w.image.text(t.path) != q {
+                continue;
+            }
+            for (n, v) in &t.var_defaults {
+                println!("default {} = {:?}", w.image.text(*n), v);
+            }
+            for (n, v) in &t.builtin_overrides {
+                println!("override {} = {:?}", w.image.text(*n), v);
+            }
+            println!("initializer {:?}", t.initializer.map(|p| w.proc_label(p)));
+        }
+        return;
+    }
     if let Some(q) = a[2].strip_prefix("type:") {
         for t in &w.image.types {
             let path = w.image.text(t.path);
