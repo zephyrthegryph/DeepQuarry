@@ -620,6 +620,12 @@ fn normalize(path: &Path) -> PathBuf {
 /// are bracket-delimited by lexical tokens and parsed before their tokens are
 /// visited; arbitrary quoted string text never becomes a resource request.
 /// [`discover_literals`] over independent pieces split at `boundaries`, lexed in parallel.
+/// Each piece's literal requests (spans relative to the piece), keyed by the piece's text, as the last call found them: a body
+/// edit re-lexes only the pieces whose text changed (one of several thousand) instead of the whole expanded program (about
+/// 0.3 s). Lexing is already per piece, so a piece's requests depend on its text alone. Replaced by each call's pieces, so it
+/// holds one program's pieces at most. `DMB_RESOURCE_DEMAND_VERIFY=1` compares the result with a whole discovery.
+static PIECE_LITERALS: std::sync::Mutex<Option<HashMap<u128, Arc<[LiteralRequest]>>>> = std::sync::Mutex::new(None);
+
 pub fn discover_literals_in_pieces(
     source: &str,
     boundaries: &[usize],
@@ -637,6 +643,18 @@ pub fn discover_literals_in_pieces(
         .zip(starts.iter().skip(1).chain(std::iter::once(&source.len())))
         .map(|(&start, &end)| (start, end))
         .collect();
+    let keys: Vec<u128> = pieces
+        .iter()
+        .map(|&(start, end)| xxhash_rust::xxh3::xxh3_128(source[start..end].as_bytes()))
+        .collect();
+    let previous = PIECE_LITERALS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .unwrap_or_default();
+    let known: Vec<Option<Arc<[LiteralRequest]>>> = keys.iter().map(|key| previous.get(key).cloned()).collect();
+    drop(previous);
+    let missing: Vec<usize> = (0..pieces.len()).filter(|&index| known[index].is_none()).collect();
     type Lexed = (Vec<dm_syntax::Diagnostic>, Vec<SpanToken>);
     let lex = |(start, end): (usize, usize)| -> Lexed {
         let mut relevant = Vec::new();
@@ -650,20 +668,24 @@ pub fn discover_literals_in_pieces(
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .min(8)
-        .min(pieces.len());
-    let group = pieces.len().div_ceil(threads.max(1));
+        .min(missing.len())
+        .max(1);
+    let group = missing.len().div_ceil(threads).max(1);
+    let (pieces_ref, lex_ref) = (&pieces, &lex);
     let lexed: Vec<Lexed> = std::thread::scope(|scope| {
-        let handles: Vec<_> = pieces
+        let handles: Vec<_> = missing
             .chunks(group)
-            .map(|part| scope.spawn(move || part.iter().map(|&piece| lex(piece)).collect::<Vec<_>>()))
+            .map(|part| scope.spawn(move || part.iter().map(|&index| lex_ref(pieces_ref[index])).collect::<Vec<_>>()))
             .collect();
         handles
             .into_iter()
             .flat_map(|handle| handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
             .collect()
     });
-    for (&(start, _), (diagnostics, _)) in pieces.iter().zip(&lexed) {
+    // Complete lexical validation precedes resource admission, in piece order: a remembered piece lexed without a diagnostic.
+    for (&index, (diagnostics, _)) in missing.iter().zip(&lexed) {
         if let Some(error) = diagnostics.first() {
+            let start = pieces[index].0;
             return Err(CaptureError::Source {
                 span: Span {
                     start: start + error.span.start,
@@ -673,10 +695,35 @@ pub fn discover_literals_in_pieces(
             });
         }
     }
-    let mut found = Vec::new();
-    for (&(start, end), (_, tokens)) in pieces.iter().zip(&lexed) {
-        collect_tokens(&source[start..end], tokens, start, &mut found)?;
+    let mut fresh: Vec<Option<&[SpanToken]>> = vec![None; pieces.len()];
+    for (&index, (_, tokens)) in missing.iter().zip(&lexed) {
+        fresh[index] = Some(tokens);
     }
+    let mut found = Vec::new();
+    let mut remembered = HashMap::with_capacity(pieces.len());
+    for (index, &(start, end)) in pieces.iter().enumerate() {
+        let relative: Arc<[LiteralRequest]> = match (&known[index], fresh[index]) {
+            (Some(known), _) => Arc::clone(known),
+            (None, Some(tokens)) => {
+                let mut local = Vec::new();
+                if collect_tokens(&source[start..end], tokens, 0, &mut local).is_err() {
+                    // The same refusal, spanned in the whole text.
+                    collect_tokens(&source[start..end], tokens, start, &mut Vec::new())?;
+                }
+                local.into()
+            }
+            (None, None) => unreachable!("every piece is remembered or lexed"),
+        };
+        found.extend(relative.iter().map(|request| LiteralRequest {
+            path: request.path.clone(),
+            span: Span {
+                start: start + request.span.start,
+                end: start + request.span.end,
+            },
+        }));
+        remembered.insert(keys[index], relative);
+    }
+    *PIECE_LITERALS.lock().unwrap_or_else(|error| error.into_inner()) = Some(remembered);
     Ok(found)
 }
 pub fn discover_literals(source: &str) -> Result<Vec<LiteralRequest>, CaptureError> {
