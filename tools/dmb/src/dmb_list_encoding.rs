@@ -9,6 +9,10 @@ pub(in crate::dmb) struct ListEncoding {
     ranges: Vec<Range<usize>>,
     width: usize,
     by_owner: HashMap<usize, usize>,
+    /// The class order the rows' bytes were written under (`dmb_class_order.rs`).
+    order: crate::dmb::ClassOrder,
+    /// The class sites of each row that holds class ids, where known (empty: none known).
+    sites: Vec<Option<Arc<[u32]>>>,
 }
 impl ListEncoding {
     /// Called only after the ordinary canonical writer and independent output
@@ -18,8 +22,10 @@ impl ListEncoding {
         image: &EncodedDmb,
         ranges: Vec<Range<usize>>,
         width: usize,
+        order: crate::dmb::ClassOrder,
+        sites: Vec<Option<Arc<[u32]>>>,
     ) -> io::Result<Self> {
-        if !matches!(width, 2 | 4) || words.len() != ranges.len() {
+        if !matches!(width, 2 | 4) || words.len() != ranges.len() || !(sites.is_empty() || sites.len() == words.len()) {
             return Err(io::Error::other("list encoding shape differs"));
         }
         let mut through = 0;
@@ -50,7 +56,46 @@ impl ListEncoding {
             ranges,
             width,
             by_owner,
+            order,
+            sites,
         })
+    }
+    /// The class order this certificate's bytes were written under.
+    pub(in crate::dmb) fn order(&self) -> &crate::dmb::ClassOrder {
+        &self.order
+    }
+    /// The index of the certified row `words` is (`row`'s lookup), when it is one.
+    fn certified(&self, words: &Arc<Vec<u32>>, ordinal: usize) -> Option<usize> {
+        let index = self
+            .by_owner
+            .get(&(Arc::as_ptr(words) as usize))
+            .copied()
+            .or_else(|| (ordinal < self.words.len()).then_some(ordinal))?;
+        let previous = self.words.get(index)?;
+        (Arc::ptr_eq(words, previous) || words.as_ref() == previous.as_ref()).then_some(index)
+    }
+    /// The known class sites of the certified row `words` is.
+    pub(in crate::dmb) fn sites(&self, words: &Arc<Vec<u32>>, ordinal: usize) -> Option<Arc<[u32]>> {
+        let index = self.certified(words, ordinal)?;
+        self.sites.get(index)?.clone()
+    }
+    /// `row` for a model written under `order`: the bytes hold only when they were written under the same order or the
+    /// row is known to hold no class id (`class_row`: the row holds class ids by its role).
+    pub(in crate::dmb) fn row_under(
+        &self,
+        words: &Arc<Vec<u32>>,
+        ordinal: usize,
+        width: usize,
+        order: &crate::dmb::ClassOrder,
+        class_row: bool,
+    ) -> Option<&[u8]> {
+        if class_row && !self.order.same(order) {
+            let index = self.certified(words, ordinal)?;
+            if !self.sites.get(index)?.as_ref()?.is_empty() {
+                return None;
+            }
+        }
+        self.row(words, ordinal, width)
     }
     pub(in crate::dmb) fn matches(&self, words: &[Arc<Vec<u32>>]) -> bool {
         self.words.len() == words.len()
@@ -93,22 +138,30 @@ impl ListEncoding {
         &self,
         replacements: &[(usize, Arc<Vec<u32>>)],
     ) -> io::Result<(EncodedDmb, Self)> {
-        self.splice_with(None, replacements, |_, _| Ok(()))
+        if !self.order.is_identity() {
+            return Err(io::Error::other("rows written under a class order are spliced by the model's encoder"));
+        }
+        self.splice_with(None, replacements, &HashMap::new(), |_, _| Ok(()))
     }
     /// `splice`, then `edit` rewrites bytes outside the list table (rows of later
     /// tables) before the image is hashed and certified. `head` replaces the
     /// image's bytes before the list table (`list_rows::splice_rows`).
+    /// `written`: for a replacement row that holds class ids under a non-identity order, the words its bytes are written
+    /// from (translated) and its class sites; the certificate keeps the model's row.
     pub(in crate::dmb) fn splice_with(
         &self,
         head: Option<(&[u8], usize)>,
         replacements: &[(usize, Arc<Vec<u32>>)],
+        written: &HashMap<usize, (Vec<u32>, Arc<[u32]>)>,
         edit: impl FnOnce(&mut Vec<u8>, &[Range<usize>]) -> io::Result<()>,
     ) -> io::Result<(EncodedDmb, Self)> {
         let mut ordered: Vec<&(usize, Arc<Vec<u32>>)> = replacements.iter().collect();
         ordered.sort_by_key(|(index, _)| *index);
         let rows: Vec<(usize, &[u32])> = ordered
             .iter()
-            .map(|(index, words)| (*index, words.as_slice()))
+            .map(|(index, words)| {
+                (*index, written.get(index).map_or(words.as_slice(), |(words, _)| words.as_slice()))
+            })
             .collect();
         let (mut bytes, ranges) = crate::dmb::list_rows::splice_rows(
             self.image.bytes(),
@@ -138,12 +191,20 @@ impl ListEncoding {
                 .entry(Arc::as_ptr(replacement) as usize)
                 .or_insert(*index);
         }
+        let mut sites = self.sites.clone();
+        if !sites.is_empty() {
+            for (index, _) in &ordered {
+                sites[*index] = written.get(index).map(|(_, sites)| Arc::clone(sites));
+            }
+        }
         let encoding = Self {
             words,
             image: image.clone(),
             ranges,
             width: self.width,
             by_owner,
+            order: self.order.clone(),
+            sites,
         };
         Ok((image, encoding))
     }
@@ -468,7 +529,7 @@ mod tests {
         } else {
             2
         };
-        let cached = ListEncoding::capture(model.lists.storage(), &image, ranges, width).unwrap();
+        let cached = ListEncoding::capture(model.lists.storage(), &image, ranges, width, Default::default(), Vec::new()).unwrap();
         let last = model.lists.len() - 1;
         let words = model.lists.shared(last).unwrap();
         assert_eq!(
@@ -490,6 +551,6 @@ mod tests {
                 .unwrap(),
             [0, 0]
         );
-        assert!(ListEncoding::capture(model.lists.storage(), &image, vec![0..2], width).is_err());
+        assert!(ListEncoding::capture(model.lists.storage(), &image, vec![0..2], width, Default::default(), Vec::new()).is_err());
     }
 }
