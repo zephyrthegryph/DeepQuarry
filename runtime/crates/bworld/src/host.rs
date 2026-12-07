@@ -252,7 +252,7 @@ impl World {
             },
             // No network listener: no address, port 0.
             b"address" | b"internet_address" => Value::Null,
-            b"port" => Value::Num(0.0),
+            b"port" => Value::Num(self.net.as_ref().map_or(0.0, |n| f32::from(n.port))),
             b"byond_version" => Value::Num(516.0),
             b"byond_build" => Value::Num(1683.0),
             b"version" => Value::Num(self.image.world.version as f32),
@@ -1188,10 +1188,10 @@ impl Host for World {
                         _ => Value::Null,
                     }));
                 }
-                // No network listener exists in this runtime: `OpenPort` answers 0, which is what BYOND returns when it cannot open the port.
+                // `OpenPort(port)` starts the listener (`net.rs`): 1 when the world listens afterwards, 0 when it cannot.
                 b"OpenPort" => {
-                    self.gap("note: world.OpenPort opens nothing (no network listener) and returns 0");
-                    return Ok(Some(Value::Num(0.0)));
+                    let port = args.first().cloned().unwrap_or(Value::Null);
+                    return Ok(Some(Value::Num(crate::net::open_port(self, &port))));
                 }
                 // The log is written as it is produced.
                 b"Flush" => return Ok(Some(Value::Null)),

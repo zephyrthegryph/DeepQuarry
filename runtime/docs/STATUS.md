@@ -1169,3 +1169,25 @@ From `runtime/docs/boot_profile.md` class A, as reassigned to this lane (A1 and 
 Paired boots (focus11, 3 pairs, base = master at 12c83bb vs A3+A5; machine heavily loaded, walls 143-180 s): Atoms init medians 36.63 s vs
 36.94 s, "Initializations complete" medians 58.71 s vs 59.31 s, 11/11 tests on every boot. The difference is inside the noise; the gain the
 items target (about 0.4 s for A3, less for A5) cannot be seen at this load. Not verified: a census against DreamDaemon for A3/A5.
+
+## 2026-12-07 Network: inventory, `OpenPort`, topic queries (feat/runtime-net-1, brief runtime_net_threads_design)
+
+Inventory: `runtime/docs/net-inventory.md` (every packet family against what bworld can supply, the `/client` procs and vars the
+game uses at login, and where the design did not fit the code). Its main findings: bworld has no `/client` object, no appearance
+interning (so no appearance ids), a virtual clock, and the server crate's bootstrap is sent from a fixed layout before the world
+knows the client, while DreamDaemon runs `client/New` and `Login` in the middle of it.
+
+Step 1 works: `world.OpenPort(port)` (and `BWORLD_PORT=<port>` at boot, as DreamDaemon's port argument) starts the server crate's
+listener on its own tokio threads (`crates/bworld/src/net.rs`). Only the world thread touches DM state: the I/O side pushes
+`RuntimeServerEvent`s on one queue, the scheduler drains it at each tick (`Runner::poll_net`). A stateless `0x83` query is answered
+by `world/Topic` on the world thread (`Runner::call_now`); text and number results are replied, a null result closes the query
+without a reply (no DreamDaemon capture of the null reply form exists). While a port is open the clock follows the wall clock
+(`Runner::pace`, `Runner::serve`) instead of jumping to the next wake-up. `world.port` reads the bound port. Port 1337 is refused.
+Flags: `BWORLD_NET_BIND` (default `127.0.0.1`), `BWORLD_NET_TRACE=1` (world-thread events), `RUSTYDREAM_PACKET_TRACE=all|<ids>`
+(every decrypted frame of the selected connections, both directions).
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_topic` (the probe world over loopback with the
+protocol crate's own encoder) and `cargo test --profile lane -p rustydream-server`.
+
+Next: step 2 (a `/client` object in bworld, `client/New` and `Login` from a connect event, the login barrier inside the bootstrap).
+Interactive connections complete the protocol handshake today but are counted as `note: network event not handled yet`.
