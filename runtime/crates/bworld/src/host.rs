@@ -61,6 +61,22 @@ impl World {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
 
+    /// The IterLoad category of an object (the interpreter's `category_of`): mob 1, obj 2, turf 32, area 256, another movable 2, else 0.
+    fn loop_category(&self, o: ObjId) -> u32 {
+        let r = self.roots;
+        if self.is_type(o, r.mob) {
+            1
+        } else if self.is_type(o, r.obj) || self.is_type(o, r.movable) {
+            2
+        } else if self.is_type(o, r.turf) {
+            32
+        } else if self.is_type(o, r.area) {
+            256
+        } else {
+            0
+        }
+    }
+
     fn empty_list(&mut self) -> Value {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
@@ -1335,6 +1351,28 @@ impl Host for World {
                     .collect())
             }
             other => Err(format!("iteration over a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn contents_for_loop(&mut self, container: &Value, mask: u32) -> HostResult<Vec<Value>> {
+        if mask == 0 {
+            return self.contents(container);
+        }
+        match container {
+            // `for(var/area/A in world)`: the objects of the loop's categories only (was every atom, then skipped one by one).
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len() as u32)
+                .map(ObjId)
+                .filter(|&i| !self.objects[i.0 as usize].deleted && self.loop_category(i) & mask != 0)
+                .map(Value::Obj)
+                .collect()),
+            // `for(var/turf/T in area)`: an area holds its turfs and what stands on them; only the turfs when the loop takes no movable.
+            Value::Obj(o) if mask & (1 | 2) == 0 && self.is_type(*o, self.roots.area) => {
+                if mask & 32 == 0 {
+                    return Ok(Vec::new());
+                }
+                Ok(self.obj(*o).contents.iter().map(|t| Value::Obj(*t)).collect())
+            }
+            _ => self.contents(container),
         }
     }
 

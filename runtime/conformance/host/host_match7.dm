@@ -241,3 +241,39 @@
     M.icon = I
     O.icon = I
     world.log << "[istype(O.icon, /icon)] [isicon(O.icon)] [isfile(O.icon)] [istype(M.icon, /icon)] [isfile(M.icon)]"
+
+// Blend with an animated icon: the state grows to the other's frames (its own first frame repeated), each frame blended with
+// the other's same frame; GetPixel of a frame past the last is null.
+/proc/m7_p(icon/I, f)
+    return "[I.GetPixel(1, 1, "", null, f) || "_"]"
+
+/proc/m7_anim(list/states)
+    var/icon/anim = new
+    for(var/i in 1 to length(states))
+        anim.Insert(icon('conf_icon.dmi', states[i]), "s", SOUTH, i, 0, i)
+    return icon(anim, "s", SOUTH)
+
+/proc/snip_animated_blend_frames()
+    var/icon/flat = icon('conf_icon.dmi', "a")
+    flat.Blend(m7_anim(list("a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "1+2: [m7_p(flat, 1)] [m7_p(flat, 2)] [m7_p(flat, 3)]"
+    var/icon/two = m7_anim(list("a", "b"))
+    two.Blend(m7_anim(list("b", "a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "2+3: [m7_p(two, 1)] [m7_p(two, 2)] [m7_p(two, 3)] [m7_p(two, 4)]"
+    var/icon/three = m7_anim(list("a", "b", "a"))
+    three.Blend(m7_anim(list("b", "a")), ICON_OVERLAY, 1, 1)
+    world.log << "3+2: [m7_p(three, 1)] [m7_p(three, 2)] [m7_p(three, 3)] [m7_p(three, 4)]"
+    var/icon/m = icon('conf_icon.dmi', "b")
+    m.Blend(m7_anim(list("a", "b")), ICON_MULTIPLY)
+    world.log << "mul: [m7_p(m, 1)] [m7_p(m, 2)]"
+    var/icon/u = icon('conf_icon.dmi', "b")
+    u.Blend(m7_anim(list("a", "b")), ICON_UNDERLAY)
+    world.log << "under: [m7_p(u, 1)] [m7_p(u, 2)]"
+    var/icon/s = icon('conf_icon.dmi', "a")
+    s.Blend(m7_anim(list("b", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "same: [m7_p(s, 1)] [m7_p(s, 2)] [length(icon_states(s))]"
+    var/icon/F = new
+    F.Insert(flat, "", SOUTH, 1, 0)
+    world.log << "ins: [m7_p(F, 1)] [m7_p(F, 2)]"
+    var/icon/G = icon(flat, "", SOUTH)
+    world.log << "icon: [m7_p(G, 1)] [m7_p(G, 2)]"

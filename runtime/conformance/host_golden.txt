@@ -2,6 +2,16 @@
 === animate_then_set
 255 5 7 1
 === end
+=== animated_blend_frames
+1+2: #ff0000 #7f0080 _
+2+3: #7f0080 #ff0000 #7f0080 _
+3+2: #7f0080 #ff0000 #7f0080 _
+mul: #00000080 #0000ff40
+under: #7f0080 #0000ffc0
+same: #7f0080 #7f0080 1
+ins: #ff0000 _
+icon: #ff0000 #7f0080
+=== end
 === appearance_interned
 1 1 1
 0
@@ -30,6 +40,16 @@ less 5 1 1
 === end
 === area_coords_cached
 1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
+=== end
+=== area_loop_categories
+turfs T1,T2
+objs o
+mobs m
+movables o,m
+areas in area 0
+area in world 1
+turfs in world 1
+objs in world 1
 === end
 === area_refcount
 fresh 1 datum 1
@@ -1150,6 +1170,13 @@ loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,
 === end
 === vars_independent
 2 1
+=== end
+=== vars_index_shared
+reads 1/1 2/2 3/3 4/4 5/5 6/6 7/70 8/8
+find 1 1 0
+write 33 3 33
+len 1
+unknown error 1
 === end
 === vars_len_datum
 8
