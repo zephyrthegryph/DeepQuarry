@@ -744,3 +744,81 @@ built-ins through a site; golden from DreamDaemon 516.1687), the 11 known differ
   opcode's name text; a table by opcode is the fix; that file is lane runtime-match-6's).
 - Not verified: lane 5's three rounds of 40 (their lists were not kept in any slot); focus11 and the conformance corpora are the check.
   The sampled per-op ns include about 40 ns of timer; the micro-benchmark is the better ns figure.
+
+## 2026-12-07 Interpreter loop, frames, calls (feat/runtime-speed-2, brief runtime_speed_2)
+
+**Micro-benchmark (step 0).** `runtime/bench/micro/bench.dm` times one statement per row in a calibrated loop (about 2 s each, n capped
+at 16 M: past 2^24 an f32 counter stops counting), and DreamDaemon and bworld run the same `.dmb`:
+`python3 runtime/tools/bench_micro.py build`, `dd --runs 5`, `ours --runs 5 --label L [--exe hostconf.exe]`, `table --labels a,b`
+(rows in `data/bench-micro/`, each run holds a test-world slot and is capped). Medians of 5, ns per iteration (loop included); "net"
+is less the empty loop. DreamDaemon is 516.1687 headless. Same machine, other lanes running.
+
+| statement | DD | before | after | before/DD | after/DD |
+|---|---:|---:|---:|---:|---:|
+| empty loop `i <= n; i++` | 119.5 | 200.4 | 49.8 | 1.68 | 0.42 |
+| empty loop `in 1 to n` | 39.5 | 63.5 | 11.3 | 1.61 | 0.29 |
+| `x = 5` | 175.6 | 240.4 | 76.6 | 1.37 | 0.44 |
+| `x = y` | 185.3 | 255.7 | 82.6 | 1.38 | 0.45 |
+| `x = y + i` | 220.1 | 332.9 | 105.3 | 1.51 | 0.48 |
+| `x = D.a` | 282.9 | 290.1 | 109.8 | 1.03 | 0.39 |
+| `D.b = i` | 235.7 | 284.4 | 109.0 | 1.21 | 0.46 |
+| call, 0 args | 362.1 | 492.9 | 243.8 | 1.36 | 0.67 |
+| call, 3 args | 433.0 | 604.9 | 307.0 | 1.40 | 0.71 |
+| `D.m0()` | 432.3 | 510.3 | 260.2 | 1.18 | 0.60 |
+| `for(x in L)` per item | 110.7 | 141.6 | 88.3 | 1.28 | 0.80 |
+| `x = L[3]` | 246.1 | 335.6 | 108.6 | 1.36 | 0.44 |
+| `L[3] = i` | 262.6 | 330.6 | 122.9 | 1.26 | 0.47 |
+| `L += i` | 354.6 | 567.7 | 224.7 | 1.60 | 0.63 |
+| `s = a + b` (text) | 448.0 | 596.7 | 341.0 | 1.33 | 0.76 |
+| `s = "[a] [b]"` | 859.6 | 812.6 | 306.9 | 0.95 | 0.36 |
+| `istype` | 297.4 | 384.3 | 124.4 | 1.29 | 0.42 |
+| `new /datum` dropped | 389.3 | 972.5 | 454.6 | 2.50 | 1.17 |
+| `new /datum`, `del` | 503.7 | 1351.7 | 715.1 | 2.68 | 1.42 |
+
+**What one instruction paid for (step 1).** The empty loop is seven instructions; removing one cost at a time from the old loop
+(medians of 3, cumulative, ns per iteration: 199.6 baseline): the per-opcode counter and the profile test 13 ns (7 %), the
+`CURRENT_OP`/`DUMP_REQUEST` atomic store and load per instruction 16 ns (8 %), the budget check and the debug-marker test within noise.
+The rest (about 170 ns) was the generic path (`exec` and its `Result`/`Place` plumbing) for two of the seven instructions, the
+frame lookup per instruction and Value moves.
+
+**What changed (step 2).**
+- One decoded loop (`fastcode.rs`): every proc has a decoded form (`Fast`), and `step()` runs it; an operand form not covered falls to
+  `exec` through one cold helper, so the form is total. The loop is two monomorphised copies, one for `BVM_PROFILE` (counts, timing,
+  allocation attribution) and one without any of it. The budget and the stall watch are checked on back-edges and at frame entry, not
+  per instruction; `CURRENT_OP` is stored only on the generic path. Every trace flag still works.
+- Decoded forms for: locals/args/`.`/src/global reads and writes, `x++`/`x += n` on a local, compare and arithmetic, bit ops, `for`
+  ranges on a local, list index read/write, `istype`, global calls (`CallGlob`) and method calls (`CallMethod`) with a per-site inline
+  cache (receiver type to proc), pop.
+- Frames: per-proc defaults precomputed (`proc_defaults`), locals/args vectors from a pool (`vec_pool`) and given back on return;
+  `bind_args` compares names in the image; proc names by id cached.
+- Types: `is_subtype` is O(1) (preorder numbering). `new` reads a per-type plan (`NewPlan`: New proc, initializers).
+- Text: `format` writes into one reused buffer; `L += x` of one non-list value pushes in place; list search matches on the needle's
+  kind once.
+- Allocation accounting: `BVM_PROFILE=1` prints heap allocations by opcode per window (the explorer's counting allocator).
+- Recursion limit: 200 frames with DreamDaemon's message (was 1000).
+
+**Paired boots** (focus11, the two binaries started together, 3 pairs, medians, seconds; before = master at the lane's start,
+after = the lane's head after its last master merge). DreamDaemon's Atoms is 19.8 s.
+
+| | Static entries | Atoms | Init complete | Suite start |
+|---|---:|---:|---:|---:|
+| before | 4.84 | 34.15 | 56.33 | 64.30 |
+| after | 3.56 | 26.03 | 42.75 | 49.47 |
+
+Tests: before 10 of 11 (`after_owner_correct_forms_fire`, a DMI read), after 11 of 11 (the master merge brought the fix).
+Repro: `data/speed2/pair.sh <tag> <exeA> <exeB>` (a scratch script, not committed: two `explore.exe` runs with the focus11 params above).
+
+### Where speed lane 2 stopped
+
+- Every benchmarked statement is now faster than DreamDaemon except `new` (1.17x dropped, 1.42x with `del`): bvm has no refcount or
+  collection, so a dropped datum stays (a known difference), and `del` walks for references.
+- The empty `i <= n; i++` loop is 50 ns, not the 20 ns target: seven decoded instructions with a back-edge check. A fused
+  compare-and-branch on a local (`GetLocal; GetArg; Tle; Jz`) is the next step; the `in 1 to n` form (one instruction) is 11 ns.
+- Atoms is 26 s in a paired boot (two worlds at once), 24 s alone, against 19.8 s. A sampled boot (`BWORLD_PCSAMPLE=1`) is flat:
+  about 19 % in system DLLs (the allocator: remaining allocations per window are `x.vars`/`contents` reads building lists, JoinText,
+  IterLoad snapshots, Call argument vectors), the hottest in-module addresses are object-slot loads (cache misses over 627 k objects),
+  then Value clone/drop and `Arc` text refcounts. Turf `appearance = x` writes 16 slots (3.9 us each, 1.3 s of Atoms under profile):
+  an appearance id per object would cut it (host side).
+- Host built-ins are still dispatched by name text (`World::builtin`, lane runtime-match-6's file).
+- Not verified: the whole-tier census (`test_census.py`) was not run; the corpora, the bvm/bworld cargo tests and focus11 were.
+  `host_known_differences.md` lists the recursion limit off by one frame against DreamDaemon (196 vs 197).
