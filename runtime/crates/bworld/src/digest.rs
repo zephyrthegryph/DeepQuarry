@@ -29,6 +29,9 @@ pub struct DigestPlan {
     next: u64,
     /// Systems whose init line was written since the last digest.
     pub marks: Vec<String>,
+    /// Digest numbers whose text is written to a file (`BWORLD_STATE_DIGEST_DUMP`, `all` for every one); the rest only print
+    /// and index their hash (a full digest of the test world is about 900 MB).
+    dump: Option<Vec<u32>>,
 }
 
 /// `world.realtime` of a digest run at world time 0 (2026-01-01 in BYOND deciseconds): the clock then follows world time.
@@ -45,8 +48,15 @@ impl DigestPlan {
             .filter_map(|t| t.trim().parse().ok())
             .collect();
         ticks.sort_by(|a, b| a.total_cmp(b));
-        eprintln!("[digest] state digests to {} (ticks {ticks:?}); deterministic clock, no budget yields", dir.display());
-        Some(DigestPlan { dir, ticks, taken: 0, serials: Vec::new(), next: 0, marks: Vec::new() })
+        let dump_env = std::env::var("BWORLD_STATE_DIGEST_DUMP").unwrap_or_default();
+        let dump = if dump_env.trim() == "all" {
+            None
+        } else {
+            Some(dump_env.split(',').filter_map(|t| t.trim().parse().ok()).collect())
+        };
+        let _ = std::fs::write(dir.join("index.txt"), "");
+        eprintln!("[digest] state digests to {} (ticks {ticks:?}, text written for {dump_env:?}); deterministic clock, no budget yields", dir.display());
+        Some(DigestPlan { dir, ticks, taken: 0, serials: Vec::new(), next: 0, marks: Vec::new(), dump })
     }
 
     pub(crate) fn note_created(&mut self, id: ObjId) {
@@ -66,15 +76,24 @@ impl DigestPlan {
         }
     }
 
-    /// Write one digest (`NNN_<label>.txt`, one line per global, world variable and object) and print its hash.
+    /// Take one digest: print its hash, append `NNN <hash> <label>` to `index.txt`, and when its number is in the dump set write
+    /// the text (`NNN_<label>.txt`, one line per global, world variable and object).
     pub fn take(&mut self, vm: &Vm, world: &World, label: &str) {
         self.taken += 1;
         let text = digest_text(vm, world, &self.serials);
         let hash = rustydream_bvm::replace::fnv(text.as_bytes());
-        let safe: String = label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-        let file = self.dir.join(format!("{:03}_{safe}.txt", self.taken));
-        if let Err(e) = std::fs::write(&file, &text) {
-            eprintln!("[digest] {}: {e}", file.display());
+        if self.dump.as_ref().is_none_or(|d| d.contains(&self.taken)) {
+            let safe: String = label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let file = self.dir.join(format!("{:03}_{safe}.txt", self.taken));
+            if let Err(e) = std::fs::write(&file, &text) {
+                eprintln!("[digest] {}: {e}", file.display());
+            }
+        }
+        {
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(self.dir.join("index.txt")) {
+                let _ = writeln!(f, "{:03} {hash:016x} {label}", self.taken);
+            }
         }
         eprintln!("[digest] {:03} {label} at t{}: {hash:016x} ({} lines, {:.1} MB)", self.taken, world.time, text.lines().count(), text.len() as f64 / 1e6);
     }
@@ -258,11 +277,13 @@ impl World {
 }
 
 impl crate::run::Runner {
-    /// A digest for each system whose init line the last slice wrote.
+    /// A digest after a slice in which systems wrote their init line.
     pub(crate) fn take_digests(&mut self) {
         let Some(mut plan) = self.world.digest.take() else { return };
-        for m in std::mem::take(&mut plan.marks) {
-            plan.take(&self.vm, &self.world, &format!("init {m}"));
+        // Systems that finished in the same slice share one state: one digest, labelled with all of them.
+        let marks = std::mem::take(&mut plan.marks);
+        if !marks.is_empty() {
+            plan.take(&self.vm, &self.world, &format!("init {}", marks.join(", ")));
         }
         self.world.digest = Some(plan);
     }

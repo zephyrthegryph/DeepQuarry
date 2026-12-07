@@ -75,6 +75,7 @@ static AREA: Replacement = Replacement {
 | `BVM_PROFILE=1` | time each replacement; the boot report prints `replacement <name>: N calls, X ms` |
 | `BWORLD_STATE_DIGEST=<dir>` | state digests (below) |
 | `BWORLD_STATE_DIGEST_TICKS=50,100` | also digest when world time first passes each value |
+| `BWORLD_STATE_DIGEST_DUMP=7,9` | write the text of these digest points (`all` for every one); the rest only index their hash |
 
 ## Verify
 
@@ -87,5 +88,8 @@ static AREA: Replacement = Replacement {
   line) and at the listed ticks. A digest is every image global, the world's variables, every live object in creation order (type,
   container, every stored variable by name) and every list they reach by content; objects are named by creation index, lists by the
   order they are first named. A digest run is deterministic: `world.tick_usage` reads 0, `realtime`/`timeofday` follow world time,
-  and a fiber runs until it sleeps or ends (no instruction-budget yields, which would move with the instruction count). The tool
-  prints the first differing digest, object line and variable with both values.
+  and a fiber runs until it sleeps or ends (no instruction-budget yields, which would move with the instruction count). Each
+  side's `index.txt` holds one `NNN <hash> <label>` line per point; the text (about 900 MB per point on the test world) is written
+  only for the points in `DUMP=`. The tool prints both hashes per point and, at the first difference, the object line and variable
+  that differ with both values, or the `DUMP=` to rerun with. The two boots run one after the other (`SIDE=off`, `SIDE=on`,
+  `SIDE=compare` split them across calls): side by side they write the same `data/logs` files and their log counters differ.
