@@ -129,9 +129,13 @@ impl Vm {
             CallTarget::Static(p) => {
                 let def = &self.image.procs[p.index()];
                 if !matches!(def.owner, ProcOwner::Type(_)) {
-                    let is_world_proc = def.name.is_some_and(|n| self.world_procs.get(&n) == Some(&p));
+                    // A world proc redefined later in the program (`/world/RunUnattendedFunctions()` over `/world/proc/...`): the call
+                    // site names the first definition, the most derived one runs and reaches it through `..()`.
+                    let head = def.name.and_then(|n| self.world_procs.get(&n).copied());
+                    let is_world_proc = head.is_some() && self.is_world_chain(p);
                     let src = if is_world_proc { Value::Obj(host.world()) } else { Value::Null };
-                    return self.enter(fib, p, src, args, RetMode::Push);
+                    let target = if is_world_proc { head.unwrap_or(p) } else { p };
+                    return self.enter(fib, target, src, args, RetMode::Push);
                 }
                 (def.name.ok_or_else(|| Trap::Runtime("call of an unnamed proc".into()))?, Some(p))
             }

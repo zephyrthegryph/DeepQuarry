@@ -35,6 +35,16 @@ impl Vm {
         self.image.string(id).to_vec()
     }
 
+    /// The global an object's variable `name` is, when the type chain declares it `var/global` (`GLOB.station_account`, `GLOB.vars[...]`).
+    pub(crate) fn static_slot<H: Host>(&self, host: &mut H, o: ObjId, name: StrId) -> Option<usize> {
+        if !self.static_decl_names.get(name.index()).copied().unwrap_or(false) {
+            return None;
+        }
+        let ty = host.type_of(o)?;
+        let declared = self.type_chain(ty).into_iter().any(|t| self.image.types[t.index()].var_decls.iter().any(|d| d.name == name && d.flags & 1 != 0));
+        if declared { self.global_names.get(&name).copied() } else { None }
+    }
+
     fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
         let text = self.name_of(name);
         match recv {
@@ -48,6 +58,9 @@ impl Vm {
                 }
                 if text == b"vars" {
                     return Ok(self.object_vars(host, *o));
+                }
+                if let Some(i) = self.static_slot(host, *o, name) {
+                    return Ok(self.globals[i].clone());
                 }
                 host.get_var(*o, Name { id: name, text: &text }).map_err(Trap::Runtime)
             }
@@ -72,6 +85,49 @@ impl Vm {
                 Err(Trap::Runtime(format!("Cannot read {}.{}", r, String::from_utf8_lossy(&text))))
             }
         }
+    }
+
+    /// `callee` / `caller`: a `/callee` object describing frame `idx` of the fiber (null below the first frame), its `caller` the frame under it.
+    fn callee_object<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, idx: isize) -> Result<Value, Trap> {
+        if idx < 0 {
+            return Ok(Value::Null);
+        }
+        let Some(ty) = self.type_by_path(b"/callee") else { return Err(Trap::Runtime("the program has no /callee type".into())) };
+        let obj = host.new_object(ty).map_err(Trap::Runtime)?;
+        let (proc, pc, src, usr, args) = {
+            let f = &fib.frames[idx as usize];
+            (f.proc, f.pc, f.src.clone(), f.usr.clone(), f.args[..f.passed.min(f.args.len())].to_vec())
+        };
+        // The nearest debug markers before the running instruction give the source line (0x85 line, 0x84 file).
+        let (mut file, mut line) = (None, None);
+        for insn in self.image.procs[proc.index()].code[..pc.min(self.image.procs[proc.index()].code.len())].iter().rev() {
+            match (insn.opcode, insn.operands.first()) {
+                (0x85, Some(rustydream_image::Operand::Word(l))) if line.is_none() => line = Some(*l),
+                (0x84, Some(rustydream_image::Operand::Str(f))) => {
+                    file = Some(*f);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let name = self.image.procs[proc.index()].name.map(|n| self.image.string(n).iter().map(|c| if *c == b' ' { b'_' } else { *c }).collect::<Vec<u8>>()).unwrap_or_default();
+        let args_list = host.lists().alloc_items(args);
+        let caller = self.callee_object(host, fib, idx - 1)?;
+        let file_v = file.map_or(Value::Null, |f| Value::Str(self.str_value(f)));
+        let pairs: Vec<(&[u8], Value)> = vec![
+            (b"proc", Value::bytes(&name)),
+            (b"file", file_v),
+            (b"line", line.map_or(Value::Null, |l| Value::Num(l as f32))),
+            (b"src", src),
+            (b"usr", usr),
+            (b"args", Value::List(args_list)),
+            (b"caller", caller),
+        ];
+        for (n, v) in pairs {
+            let id = self.find_str(n).ok_or_else(|| Trap::Runtime(format!("callee: the program has no string `{}`", String::from_utf8_lossy(n))))?;
+            host.set_var(obj, crate::host::Name { id, text: n }, v).map_err(Trap::Runtime)?;
+        }
+        Ok(Value::Obj(obj))
     }
 
     pub(crate) fn args_list<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Value {
@@ -113,7 +169,14 @@ impl Vm {
                 self.read_var(host, fib, b)
             }
             VarRef::Initial(inner) => self.read_initial(host, fib, inner),
-            VarRef::Caller | VarRef::Callee => Err(Trap::Unimplemented(0x33)),
+            VarRef::Callee => {
+                let n = fib.frames.len();
+                self.callee_object(host, fib, n as isize - 1)
+            }
+            VarRef::Caller => {
+                let n = fib.frames.len();
+                self.callee_object(host, fib, n as isize - 2)
+            }
             VarRef::IsSaved(inner) => self.read_issaved(host, fib, inner),
             VarRef::DynamicProc(_) | VarRef::DynamicVerb(_) | VarRef::StaticProc(_) | VarRef::StaticVerb(_) => {
                 Err(Trap::Runtime("this variable operand cannot be read as a value".into()))
@@ -194,6 +257,11 @@ impl Vm {
                             if let Some(c) = hit {
                                 return Ok(self.const_value(&c));
                             }
+                            // The declaring type's own default (`var/x = 3`), when no subtype overrides it.
+                            let decl = def.var_decls.iter().find(|d| d.name == *name).map(|d| d.default);
+                            if let Some(c) = decl {
+                                return Ok(self.const_value(&c));
+                            }
                         }
                         Ok(Value::Null)
                     }
@@ -260,6 +328,9 @@ impl Vm {
             Place::Src => Ok(Vm::frame(fib).src.clone()),
             Place::Usr => Ok(Vm::frame(fib).usr.clone()),
             Place::Field(o, n) => {
+                if let Some(i) = self.static_slot(host, *o, *n) {
+                    return Ok(self.globals[i].clone());
+                }
                 let text = self.name_of(*n);
                 host.get_var(*o, Name { id: *n, text: &text }).map_err(Trap::Runtime)
             }
@@ -297,6 +368,10 @@ impl Vm {
             Place::Src => Vm::frame(fib).src = v,
             Place::Usr => Vm::frame(fib).usr = v,
             Place::Field(o, n) => {
+                if let Some(i) = self.static_slot(host, *o, *n) {
+                    self.globals[i] = v;
+                    return Ok(());
+                }
                 let text = self.name_of(*n);
                 if self.regex_set(*o, &text, v.clone()) {
                     return Ok(());
@@ -446,6 +521,10 @@ impl Vm {
                 let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
                 match (known, self.find_str(name)) {
                     (true, Some(id)) => {
+                        if let Some(i) = self.static_slot(host, o, id) {
+                            self.globals[i] = v;
+                            return Ok(());
+                        }
                         if self.regex_set(o, name, v.clone()) {
                             return Ok(());
                         }

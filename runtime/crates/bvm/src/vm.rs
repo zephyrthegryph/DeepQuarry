@@ -67,7 +67,12 @@ impl From<String> for Trap {
 /// Executed-instruction and unimplemented-opcode counters.
 #[derive(Clone, Debug, Default)]
 pub struct Counters {
-    pub executed: BTreeMap<u32, u64>,
+    /// Instructions run by opcode (index = opcode).
+    pub executed: Vec<u64>,
+    /// Sampled time (ns) and sample count by opcode, one instruction in 64 timed (`BVM_PROFILE=1`).
+    pub op_nanos: Vec<(u64, u64)>,
+    /// Sampled time (ns) by the proc running the timed instruction (`BVM_PROFILE=1`): self time, host calls included.
+    pub proc_nanos: HashMap<u32, u64>,
     pub unimplemented: BTreeMap<u32, u64>,
     /// Host-class opcodes forwarded to [`Host::builtin`].
     pub host_calls: BTreeMap<u32, u64>,
@@ -136,6 +141,10 @@ impl Fiber {
     pub fn take_spawned(&mut self) -> Vec<(f32, Fiber)> {
         std::mem::take(&mut self.spawned)
     }
+    /// The frames of the fiber, innermost last: `(proc, pc)` (what it is doing now).
+    pub fn backtrace(&self) -> Vec<(ProcId, usize)> {
+        self.frames.iter().map(|f| (f.proc, f.pc)).collect()
+    }
     pub fn is_finished(&self) -> bool {
         self.frames.is_empty()
     }
@@ -154,12 +163,17 @@ pub struct Vm {
     pub(crate) image_ty: Option<TypeId>,
     type_paths: Option<HashMap<Vec<u8>, TypeId>>,
     pub max_depth: usize,
+    pub profile: bool,
+    /// BVM_CALL_TRACE=text: every call of a proc whose path contains the text is printed.
+    pub call_trace: Option<String>,
     pub(crate) new_name: Option<StrId>,
     str_index: HashMap<Vec<u8>, StrId>,
     /// `/world/proc/x` and `/world/New`: listed in the world proc list, not on a class; they run with `src = world`.
     pub(crate) world_procs: HashMap<StrId, ProcId>,
     /// `global.vars[name]`: index of each `global`-flagged variable by name (first wins).
     pub(crate) global_names: HashMap<StrId, usize>,
+    /// Names declared `var/global` on some type (bit per string id): an object's variable of such a name is the global itself (`GLOB.x`).
+    pub(crate) static_decl_names: Vec<bool>,
 }
 
 pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
@@ -204,10 +218,13 @@ impl Vm {
             image_ty: None,
             type_paths: None,
             max_depth: 1000,
+            profile: std::env::var_os("BVM_PROFILE").is_some(),
+            call_trace: std::env::var("BVM_CALL_TRACE").ok(),
             new_name,
             str_index,
             world_procs: HashMap::new(),
             global_names: HashMap::new(),
+            static_decl_names: Vec::new(),
             image,
         };
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
@@ -225,6 +242,17 @@ impl Vm {
         for (i, g) in vm.image.globals.iter().enumerate() {
             if g.flags & 1 != 0 {
                 vm.global_names.entry(g.name).or_insert(i);
+            }
+        }
+        for t in &vm.image.types {
+            for d in &t.var_decls {
+                if d.flags & 1 != 0 {
+                    let i = d.name.index();
+                    if vm.static_decl_names.len() <= i {
+                        vm.static_decl_names.resize(i + 1, false);
+                    }
+                    vm.static_decl_names[i] = true;
+                }
             }
         }
         let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
@@ -429,7 +457,9 @@ impl Vm {
     /// above the owner.
     pub(crate) fn parent_proc(&mut self, proc: ProcId) -> Option<ProcId> {
         let def = &self.image.procs[proc.index()];
-        let ProcOwner::Type(owner) = def.owner else { return None };
+        let ProcOwner::Type(owner) = def.owner else {
+            return self.world_parent_proc(proc);
+        };
         let name = def.name?;
         let is_verb = def.is_verb;
         let listed = &self.image.types[owner.index()].procs;
@@ -445,6 +475,87 @@ impl Vm {
         self.find_proc(parent, name)
     }
 
+    /// `refcount(obj)`: the references to `obj` held by everything reachable from the roots (the globals, the running fiber's frames and
+    /// stack, every live object's variables and its container) and the lists those reach. The argument itself is not counted.
+    /// Limits: another fiber's frames are not roots (they are not visible from here), and every live object is a root.
+    pub(crate) fn ref_count<H: Host>(&mut self, host: &mut H, fib: &Fiber, target: crate::ids::ObjId) -> usize {
+        self.count_refs(host, fib, &Value::Obj(target))
+    }
+
+    pub(crate) fn list_ref_count<H: Host>(&mut self, host: &mut H, fib: &Fiber, target: crate::ids::ListId) -> usize {
+        self.count_refs(host, fib, &Value::List(target))
+    }
+
+    fn count_refs<H: Host>(&mut self, host: &mut H, fib: &Fiber, target: &Value) -> usize {
+        let mut count = 0usize;
+        let mut pending: Vec<crate::ids::ListId> = Vec::new();
+        let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        let mut take = |v: &Value, count: &mut usize, pending: &mut Vec<crate::ids::ListId>| {
+            if v.dm_eq(target) && matches!(v, Value::Obj(_) | Value::List(_)) {
+                *count += 1;
+            }
+            if let Value::List(l) = v {
+                if seen.insert(l.0) {
+                    pending.push(*l);
+                }
+            }
+        };
+        for v in &self.globals {
+            take(v, &mut count, &mut pending);
+        }
+        for f in &fib.frames {
+            for v in f.locals.iter().chain(f.args.iter()).chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval]) {
+                take(v, &mut count, &mut pending);
+            }
+            if let Some(l) = f.args_list {
+                take(&Value::List(l), &mut count, &mut pending);
+            }
+        }
+        for v in &fib.stack {
+            take(v, &mut count, &mut pending);
+        }
+        let mut found: Vec<Value> = Vec::new();
+        host.visit_object_values(&mut |_, v| {
+            if matches!(v, Value::Obj(_) | Value::List(_)) {
+                found.push(v.clone());
+            }
+        });
+        for v in &found {
+            take(v, &mut count, &mut pending);
+        }
+        while let Some(l) = pending.pop() {
+            let Some(list) = host.lists().get(l) else { continue };
+            if list.vars_of.is_some() {
+                continue;
+            }
+            let items: Vec<Value> = list.items.iter().chain(list.assoc.iter().flatten()).cloned().collect();
+            for v in &items {
+                take(v, &mut count, &mut pending);
+            }
+        }
+        count
+    }
+
+    fn world_def_path_ok(&self, p: ProcId) -> bool {
+        self.image.procs[p.index()].path.is_some_and(|path| self.image.string(path).starts_with(b"/world/"))
+    }
+
+    /// Is `p` one of the `/world/` definitions of its name (the chain a world proc's `..()` walks)?
+    pub(crate) fn is_world_chain(&self, p: ProcId) -> bool {
+        self.world_def_path_ok(p) && self.image.world.global_procs.contains(&p)
+    }
+
+    /// The next, earlier-listed-last definition of the same `/world/` proc (the program lists the most derived first).
+    fn world_parent_proc(&self, proc: ProcId) -> Option<ProcId> {
+        if !self.world_def_path_ok(proc) {
+            return None;
+        }
+        let name = self.image.procs[proc.index()].name?;
+        let listed = &self.image.world.global_procs;
+        let at = listed.iter().position(|p| *p == proc)?;
+        listed[at + 1..].iter().copied().find(|p| self.world_def_path_ok(*p) && self.image.procs[p.index()].name == Some(name))
+    }
+
     /// Start a fiber that calls `proc`.
     pub fn spawn_call(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
         let mut fib = Fiber::default();
@@ -453,6 +564,13 @@ impl Vm {
     }
 
     pub(crate) fn push_frame(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
+        if let Some(pat) = self.call_trace.as_ref() {
+            let d = &self.image.procs[proc.index()];
+            let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()).unwrap_or_default();
+            if pat.split('|').any(|p| path.contains(p)) {
+                eprintln!("[bvm-call] {path} args {:?}", args.iter().map(|a| a.kind_name()).collect::<Vec<_>>());
+            }
+        }
         let def = &self.image.procs[proc.index()];
         let defaults: Vec<Const> = def.locals.iter().map(|l| l.default).collect();
         let param_defaults: Vec<Const> = def.params.iter().map(|p| p.default).collect();
@@ -508,12 +626,53 @@ impl Vm {
             } else {
                 frame.pc += 1;
                 let insn = &code[pc];
-                *self.counters.executed.entry(insn.opcode).or_insert(0) += 1;
-                self.exec(host, fib, insn)
+                if matches!(insn.opcode, 0x84 | 0x85) {
+                    continue;
+                }
+                let op = insn.opcode as usize;
+                if op >= self.counters.executed.len() {
+                    self.counters.executed.resize(op + 1, 0);
+                }
+                self.counters.executed[op] += 1;
+                if self.profile && self.counters.executed[op] % 64 == 0 {
+                    let t = std::time::Instant::now();
+                    let r = self.exec(host, fib, insn);
+                    if op >= self.counters.op_nanos.len() {
+                        self.counters.op_nanos.resize(op + 1, (0, 0));
+                    }
+                    let e = &mut self.counters.op_nanos[op];
+                    let ns = t.elapsed().as_nanos() as u64;
+                    e.0 += ns;
+                    e.1 += 1;
+                    *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
+                    r
+                } else {
+                    self.exec(host, fib, insn)
+                }
             };
             match result {
                 Ok(Step::Next) => {}
-                Ok(Step::Sleep(d)) => return Ok(Outcome::Sleep(d)),
+                Ok(Step::Sleep(d)) => {
+                    // `set waitfor = FALSE`: the proc's caller carries on at once with null while the proc (and what it called) sleeps on.
+                    let detach = fib.frames.iter().rposition(|f| image.procs[f.proc.index()].flags_compact & 4 == 0);
+                    match detach {
+                        Some(k) if k > 0 => {
+                            let mut tail = fib.frames.split_off(k);
+                            let base = tail[0].base;
+                            let stack = fib.stack.split_off(base);
+                            for f in tail.iter_mut() {
+                                f.base -= base;
+                            }
+                            match std::mem::replace(&mut tail[0].mode, RetMode::Discard) {
+                                RetMode::Push => fib.stack.push(Value::Null),
+                                RetMode::Discard => {}
+                                RetMode::PushValue(v) => fib.stack.push(v),
+                            }
+                            fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new() }));
+                        }
+                        _ => return Ok(Outcome::Sleep(d)),
+                    }
+                }
                 Ok(Step::Done(v)) => return Ok(Outcome::Done(v)),
                 Err(Trap::Unimplemented(op)) => {
                     *self.counters.unimplemented.entry(op).or_insert(0) += 1;
