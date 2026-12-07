@@ -7,7 +7,8 @@
 # DM-reported system times (`System X initialized in Ns.`) for Static entries and Atoms, `Initializations complete within`,
 # the wall seconds to exit, the interpreter thread's CPU seconds in Atoms and to init complete (a build that prints `cpu=` on its
 # world.log lines; nan for an older one) and the tests passed; then the medians. Logs: data/runtime-pair/<tag>/.
-# Run from the worktree root.
+# PAIR_ENV_A / PAIR_ENV_B: extra `NAME=value` words for one side's boot (e.g. PAIR_ENV_A=BWORLD_REPLACE=0 with the same
+# examples dir on both sides compares one build with replacements off and on). Run from the worktree root.
 set -euo pipefail
 tag="$1"; A="$2"; B="$3"; pairs="${4:-3}"; list="${5:-data/runtime-boot/focus11.txt}"
 out="data/runtime-pair/$tag"; mkdir -p "$out"
@@ -18,8 +19,9 @@ for side in A B; do
 done
 one() { # side pair
   local side="$1" i="$2" ex; ex="${!side}"
+  local extra_name="PAIR_ENV_$side"; local -a extra=(${!extra_name:-})
   local t0; t0=$(date +%s)
-  BWORLD_RSC="$rsc" BWORLD_TIMEOUT=540 BWORLD_MAX_TICK=60000 \
+  env ${extra[@]+"${extra[@]}"} BWORLD_RSC="$rsc" BWORLD_TIMEOUT=540 BWORLD_MAX_TICK=60000 \
     BWORLD_PARAMS="test-focus=$list&unit-tests-file=$out/$side$i.json&staleness=bounded" \
     bash tools/machine_slots.sh run test_world --label "pair $tag $side$i" -- \
     timeout 580 "$ex/explore.exe" "$out/$side.img" > "$out/$side$i.out" 2> "$out/$side$i.log" || true
