@@ -25,7 +25,7 @@
 /// Starlight and the edge/dust sprite, picked from the turf's position.
 /turf/space/proc/space_appearance()
 	PRIVATE_PROC(TRUE)
-	if(CONFIG_GET(number/starlight))
+	if(SSskybox.starlight_value()) // the config value, read once per load by the skybox system, not once per turf
 		update_starlight()
 
 	//Sprite stuff only beyond here
