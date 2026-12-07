@@ -202,15 +202,24 @@ fn rows_proved_at_the_same_answer_generation_are_not_asked_again() {
     const BASE: &str = "/datum/a/proc/p(x=1)\n    return x\n/datum/a/mid/p(x=2)\n    return ..()\n/datum/b/proc/q(y)\n    return y\n/datum/b/proc/r(z)\n    return z\n";
     let mut request = |text: &str| {
         let front = retained_frontend(text, engine, &mut state);
-        let before = (store.proven_reused(), db.answers_generation());
+        // Rows admitted on their proof, and units served by the retained preparation (every input held, `abi_retained`).
+        let before = (store.proven_reused(), store.retained_reused(), db.answers_generation());
         let retained = prepared_with_answers(&front, engine, Some(&store), Some(&db));
         same(&retained, &prepared(&front, engine, None));
-        (store.proven_reused() - before.0, before.1, db.answers_generation())
+        let proven = store.proven_reused() - before.0;
+        let served = store.retained_reused() - before.1;
+        (proven, served, before.2, db.answers_generation())
     };
-    // First the rows are computed, then proved once against the table: nothing was proved before either.
+    // First the rows are computed, then the same program again: no row was proved before, and the retained preparation of
+    // the first request (all of its inputs unchanged) serves the second whole.
     assert_eq!(request(BASE).0, 0);
-    let (proven, _, at) = request(BASE);
+    let (proven, served, _, at) = request(BASE);
     assert_eq!(proven, 0, "no row was proved before this request");
+    assert_eq!(served, 4, "the unchanged program takes the retained preparation");
+    let mut request = |text: &str| {
+        let (proven, served, before, after) = request(text);
+        (proven + served, before, after)
+    };
     // A body edit leaves every answer where it was: each row proved last request is admitted without asking again.
     let (proven, before, after) = request(&BASE.replace("return y", "return y + 1"));
     assert_eq!((before, after), (at, at), "a body edit moves no answer");

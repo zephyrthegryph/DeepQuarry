@@ -328,8 +328,13 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         memo.and_then(|memo| memo.startup.as_deref()),
         &roster,
         // A request that may patch the retained output never reads the initializer plan unless it falls back to the
-        // whole program (built there, below).
-        if retained.is_some() { crate::startup::PlanMode::Deferred } else { crate::startup::PlanMode::Eager },
+        // whole program (built there, below). With the patchers off no retained output is offered, and the whole program
+        // is the only path: its plan is built when the initializer stage runs, as on a declined patch.
+        if retained.is_some() || !crate::retained_output::patchers_enabled() {
+            crate::startup::PlanMode::Deferred
+        } else {
+            crate::startup::PlanMode::Eager
+        },
     )
     .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
     measurement.complete();
@@ -443,7 +448,7 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
 ) -> Result<crate::retained_output::Patched, String> {
     // DMB_INCREMENTAL_OUTPUT=0 declines every patch, so the general path runs on the same edit: the patch-against-general
     // A/B of slice F and the link/composition verify runs (doc/incremental_core.md). A diagnostic; unset, nothing changes.
-    if std::env::var_os("DMB_INCREMENTAL_OUTPUT").is_some_and(|value| value == "0") {
+    if !crate::retained_output::patchers_enabled() {
         return Err("DMB_INCREMENTAL_OUTPUT=0".into());
     }
     let started = Instant::now();
