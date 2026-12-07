@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use rustydream_bvm::ops;
-use rustydream_bvm::{DmList, Host, HostResult, ListId, ListStore, Name, ObjId, Value};
+use rustydream_bvm::{DmList, FieldSlot, Host, HostResult, ListId, ListStore, Name, ObjId, Value};
 use rustydream_image::{Operand, TypeId};
 
-use crate::world::{Kind, LOG_OBJ, WORLD_OBJ, World};
+use crate::world::{BI_LOC, BI_TYPE, BI_WORLD_MAXX, BI_WORLD_MAXY, BI_WORLD_MAXZ, BI_WORLD_TIME, BI_X, BI_Y, BI_Z, BUILTIN_SLOT, Kind, LOG_OBJ, WORLD_KEY, WORLD_OBJ, World};
 
 pub const NORTH: i32 = 1;
 pub const SOUTH: i32 = 2;
@@ -205,7 +205,7 @@ impl World {
         let ty = self.obj(o).ty;
         if let Some(ty) = ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
-                return self.obj(o).vars[slot].clone();
+                return self.obj(o).slot(slot).cloned().unwrap_or(Value::Null);
             }
         }
         let b = self.names.builtin;
@@ -304,7 +304,7 @@ impl Host for World {
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
         if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).vars[slot].clone();
+            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
             if !tag.is_null() {
                 self.register_tag(obj, &tag);
             }
@@ -328,7 +328,8 @@ impl Host for World {
         }
         let o = self.obj_mut(obj);
         o.deleted = true;
-        o.vars.clear();
+        o.base = Arc::from(Vec::new());
+        o.own = Vec::new();
         o.extra.clear();
         Ok(())
     }
@@ -358,6 +359,89 @@ impl Host for World {
                 Value::Null
             }
         })
+    }
+
+    fn field_slot(&mut self, obj: ObjId, name: rustydream_image::StrId) -> Option<FieldSlot> {
+        let o = self.objects.get(obj.0 as usize)?;
+        if o.deleted {
+            return None;
+        }
+        let b = self.names.builtin;
+        let builtin = |id: u32, lo: u32, hi: u32| Some(FieldSlot { lo, hi, slot: BUILTIN_SLOT | id, plain_write: false });
+        match o.kind {
+            Kind::Real => {}
+            Kind::World => {
+                return match self.image.string(name) {
+                    b"time" => builtin(BI_WORLD_TIME, WORLD_KEY, WORLD_KEY),
+                    b"maxx" => builtin(BI_WORLD_MAXX, WORLD_KEY, WORLD_KEY),
+                    b"maxy" => builtin(BI_WORLD_MAXY, WORLD_KEY, WORLD_KEY),
+                    b"maxz" => builtin(BI_WORLD_MAXZ, WORLD_KEY, WORLD_KEY),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
+        let ty = o.ty?;
+        if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
+            // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && self.image.string(name) != b"appearance";
+            return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
+        }
+        // Built-ins `real_get` computes from the object itself, read by id (never written through the cache).
+        let id = if name == b.loc {
+            BI_LOC
+        } else if name == b.x {
+            BI_X
+        } else if name == b.y {
+            BI_Y
+        } else if name == b.z {
+            BI_Z
+        } else if name == b.type_ {
+            BI_TYPE
+        } else {
+            return None;
+        };
+        let (lo, hi) = self.builtin_guard(ty, name);
+        builtin(id, lo, hi)
+    }
+
+    fn type_key(&self, ty: TypeId) -> Option<u32> {
+        (ty.index() < self.types.types.len()).then(|| self.types.info(ty).pre)
+    }
+
+    #[inline]
+    fn slot_read(&self, obj: ObjId, lo: u32, hi: u32, slot: u32) -> Option<Value> {
+        let o = self.objects.get(obj.0 as usize)?;
+        if o.pre < lo || o.pre > hi || o.deleted {
+            return None;
+        }
+        if slot < BUILTIN_SLOT {
+            return o.slot(slot as usize).cloned();
+        }
+        Some(match slot & !BUILTIN_SLOT {
+            BI_LOC => o.loc.map_or(Value::Null, Value::Obj),
+            BI_X | BI_Y | BI_Z => {
+                let c = if o.pos[2] != 0 { o.pos } else { self.coords(obj).unwrap_or([0; 3]) };
+                Value::Num(f32::from(c[((slot & !BUILTIN_SLOT) - BI_X) as usize]))
+            }
+            BI_TYPE => self.type_value(o.ty?),
+            BI_WORLD_TIME => Value::Num(self.time),
+            BI_WORLD_MAXX => Value::Num(f32::from(self.dims[0])),
+            BI_WORLD_MAXY => Value::Num(f32::from(self.dims[1])),
+            BI_WORLD_MAXZ => Value::Num(f32::from(self.dims[2])),
+            _ => return None,
+        })
+    }
+
+    #[inline]
+    fn slot_write(&mut self, obj: ObjId, lo: u32, hi: u32, slot: u32, value: Value) -> Result<(), Value> {
+        match self.objects.get(obj.0 as usize) {
+            Some(o) if slot < BUILTIN_SLOT && o.pre >= lo && o.pre <= hi && !o.deleted && (slot as usize) < o.slot_count() => {
+                self.set_slot(obj, slot as usize, value);
+                Ok(())
+            }
+            _ => Err(value),
+        }
     }
 
     fn set_var(&mut self, obj: ObjId, name: Name<'_>, value: Value) -> HostResult<()> {
@@ -433,7 +517,7 @@ impl Host for World {
                     self.register_tag(obj, &value);
                 }
                 let sight = name.id == self.names.builtin.opacity || name.id == self.names.builtin.luminosity;
-                self.obj_mut(obj).vars[slot] = value;
+                self.set_slot(obj, slot, value);
                 if sight {
                     self.sight_touch(obj);
                 }
@@ -564,7 +648,7 @@ impl Host for World {
         }
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, self.names.builtin.name) {
-                if let Some(Value::Str(s)) = o.vars.get(slot) {
+                if let Some(Value::Str(s)) = o.slot(slot) {
                     return s.to_vec();
                 }
             }
@@ -810,7 +894,7 @@ impl Host for World {
         let id = self.create_object(ty);
         let name = self.names.builtin.name;
         if let Some(slot) = self.var_slot(ty, name) {
-            self.obj_mut(id).vars[slot] = Value::text(message);
+            self.set_slot(id, slot, Value::text(message));
         } else {
             self.obj_mut(id).extra.push((name, Value::text(message)));
         }
@@ -889,9 +973,7 @@ impl Host for World {
                 continue;
             }
             let id = ObjId(i as u32);
-            for v in &o.vars {
-                f(id, v);
-            }
+            o.for_each_slot_value(|v| f(id, v));
             for (_, v) in &o.extra {
                 f(id, v);
             }
@@ -1479,7 +1561,7 @@ impl World {
         let id = self.names.intern(name);
         let ty = self.obj(o).ty;
         if let Some(slot) = ty.and_then(|t| self.var_slot(t, id)) {
-            self.obj_mut(o).vars[slot] = value;
+            self.set_slot(o, slot, value);
             return;
         }
         let ob = self.obj_mut(o);

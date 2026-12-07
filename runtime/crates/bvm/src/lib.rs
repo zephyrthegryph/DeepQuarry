@@ -12,6 +12,8 @@ mod calls;
 mod codec;
 mod coverage;
 pub mod fxhash;
+pub mod fieldic;
+mod fastcode;
 mod host;
 mod ids;
 mod list;
@@ -26,7 +28,7 @@ mod vars;
 mod vm;
 
 pub use coverage::{route, Route, CORE};
-pub use host::{Host, HostResult, Name};
+pub use host::{FieldSlot, Host, HostResult, Name};
 pub use ids::{ListId, ObjId};
 pub use list::{DmList, ListStore};
 pub use sched::{Scheduler, DEFAULT_SLICE};

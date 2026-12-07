@@ -188,7 +188,7 @@ impl World {
         let obj = self.obj(o);
         if let Some(ty) = obj.ty {
             if let Some(slot) = self.var_slot(ty, id) {
-                return obj.vars[slot].as_num().unwrap_or(0.0);
+                return obj.slot(slot).and_then(Value::as_num).unwrap_or(0.0);
             }
         }
         obj.extra

@@ -22,7 +22,8 @@ pub(crate) enum Place {
     Dot,
     Src,
     Usr,
-    Field(ObjId, StrId),
+    /// `o.name`, and the site's field-cache key (`fieldic.rs`; 0: no site).
+    Field(ObjId, StrId, usize),
     ListLen(ListId),
     Elem(ListId, Value),
     CacheReg,
@@ -52,7 +53,7 @@ impl Vm {
         slot
     }
 
-    fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
+    pub(crate) fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
         // The name borrowed from the image (an `Arc` clone), not copied: this runs for every `x.y` read.
         let image = self.image.clone();
         let text: &[u8] = image.string(name);
@@ -62,8 +63,11 @@ impl Vm {
                 None => Ok(Value::Null),
             },
             Value::Obj(o) => {
-                if let Some(v) = self.regex_get(*o, text) {
-                    return Ok(v);
+                // The `/regex` variables the interpreter keeps (only looked up when a regex exists: this was a hash lookup on every read).
+                if !self.regexes.is_empty() {
+                    if let Some(v) = self.regex_get(*o, text) {
+                        return Ok(v);
+                    }
                 }
                 if text == b"vars" {
                     return Ok(self.object_vars(host, *o));
@@ -174,6 +178,9 @@ impl Vm {
                 self.index_value(host, &c, &k)
             }
             VarRef::Field(name) => {
+                if let Value::Obj(o) = Vm::frame(fib).cache {
+                    return self.read_obj_field(host, o, *name, crate::fieldic::site_key(var));
+                }
                 let recv = Vm::frame(fib).cache.clone();
                 self.read_field(host, &recv, *name)
             }
@@ -331,7 +338,7 @@ impl Vm {
             VarRef::Field(name) => {
                 let recv = Vm::frame(fib).cache.clone();
                 match recv {
-                    Value::Obj(o) => Place::Field(o, *name),
+                    Value::Obj(o) => Place::Field(o, *name, crate::fieldic::site_key(var)),
                     Value::List(l) if self.image.string(*name) == b"len" => Place::ListLen(l),
                     Value::Null => {
                         return Err(Trap::Runtime(format!(
@@ -365,13 +372,7 @@ impl Vm {
             Place::Dot => Ok(Vm::frame(fib).dot.clone()),
             Place::Src => Ok(Vm::frame(fib).src.clone()),
             Place::Usr => Ok(Vm::frame(fib).usr.clone()),
-            Place::Field(o, n) => {
-                if let Some(i) = self.static_slot(host, *o, *n) {
-                    return Ok(self.globals[i].clone());
-                }
-                let text = self.name_of(*n);
-                host.get_var(*o, Name { id: *n, text: &text }).map_err(Trap::Runtime)
-            }
+            Place::Field(o, n, key) => self.read_obj_field(host, *o, *n, *key),
             Place::ListLen(l) => Ok(Value::Num(host.lists().get(*l).map(|x| x.len()).unwrap_or(0) as f32)),
             Place::Elem(l, k) => self.list_get(host, *l, k),
             Place::CacheReg => Ok(Vm::frame(fib).cache.clone()),
@@ -406,20 +407,9 @@ impl Vm {
             Place::Dot => Vm::frame(fib).dot = v,
             Place::Src => Vm::frame(fib).src = v,
             Place::Usr => Vm::frame(fib).usr = v,
-            Place::Field(o, n) => {
-                if let Some(i) = self.static_slot(host, *o, *n) {
-                    self.globals_gen += 1;
-                    self.globals[i] = v;
-                    return Ok(());
-                }
-                let text = self.name_of(*n);
-                if self.regex_set(*o, &text, v.clone()) {
-                    return Ok(());
-                }
-                host.set_var(*o, Name { id: *n, text: &text }, v).map_err(Trap::Runtime)?;
-                if *o == host.world() {
-                    self.construct_host_created(host)?;
-                }
+            Place::Field(o, n, key) => {
+                let Some(v) = self.write_obj_field_fast(host, *o, *key, v) else { return Ok(()) };
+                self.write_obj_field_slow(host, *o, *n, *key, crate::fieldic::index(*key), v)?;
             }
             Place::ListLen(l) => {
                 let n = v.as_num().unwrap_or(0.0).max(0.0) as usize;
@@ -436,6 +426,28 @@ impl Vm {
             Place::CacheReg => Vm::frame(fib).cache = v,
             Place::KeyReg => Vm::frame(fib).cache_key = v,
             Place::Discard => {}
+        }
+        Ok(())
+    }
+
+    /// `o.name = v` by name (the field cache missed or the variable is not a plain slot), then the site's cache entry
+    /// `idx` (keyed `key`) is filled for the next write.
+    pub(crate) fn write_obj_field_slow<H: Host>(&mut self, host: &mut H, o: ObjId, n: StrId, key: usize, idx: usize, v: Value) -> Result<(), Trap> {
+        if let Some(i) = self.static_slot(host, o, n) {
+            self.globals_gen += 1;
+            self.globals[i] = v;
+            return Ok(());
+        }
+        let image = self.image.clone();
+        let text = image.string(n);
+        if !self.regexes.is_empty() && self.regex_set(o, text, v.clone()) {
+            return Ok(());
+        }
+        host.set_var(o, Name { id: n, text }, v).map_err(Trap::Runtime)?;
+        if o == host.world() {
+            self.construct_host_created(host)?;
+        } else {
+            self.ic_after_slow_write(host, o, n, key, idx);
         }
         Ok(())
     }

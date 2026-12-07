@@ -628,3 +628,99 @@ runtime errors.
   `step_to` takes the direct step only (no path search); the savefile second-handle quirk; the sight differences listed in
   `host_known_differences.md`.
 - Timing on this machine needs paired, repeated runs: a single before/after pair is within the noise.
+
+
+## 2026-12-07 Variable access, object storage, dispatch (feat/runtime-speed-1, brief runtime_speed_1)
+
+Same reproduction as lane 5 (image of this worktree's test `.dmb`, built at add0a6ab93; `data/runtime-boot/focus11.txt`). Timing
+runs: `BWORLD_MAX_TICK=60000 BWORLD_TIMEOUT=540`, the focus11 params, tracing off. The machine ran other lanes throughout, and one
+binary run alone moved 32 s to 46 s in Atoms between runs, so every before/after pair below ran the two binaries **at the same
+time** (same load), alternating which started first.
+
+**What the per-read "regex lookup" was.** `read_field` asked `regex_get(obj, name)` first on every `x.field` read: a hash lookup of
+the object id in the interpreter's map of `/regex` objects (their `name`, `text`, `match`, `index`, `next`, `group` live in the VM,
+not in the host). It now runs only when a regex exists, and the field cache never caches a `/regex` subtype.
+
+**1. Slots and guards (bworld `types.rs`).** Each type's storage is a slot vector laid out prefix-compatibly: a child keeps every slot
+of its parent and appends its own new variables, so a variable has one slot in the whole subtree of the type that first has it
+(`TypeInfo::slots`/`layout`; `layout_holes` in the type report stays 0). Types are numbered in depth-first preorder (`pre`, `last`),
+so "descends from T" is `T.pre <= pre <= T.last` (`is_a` uses it). `TypeTable::field_guard(t, name)` gives (lo, hi, slot).
+
+**2. Field cache (bvm `fieldic.rs`, `fastcode.rs`).** A field access resolves once per site to a slot and a preorder range guard
+(`Host::field_slot`, `slot_read`, `slot_write`, `type_key`): one entry serves every subtype; a guard miss refills it. Built-ins the
+host computes resolve to an id (`loc`, `x`, `y`, `z`, `type` on atoms, guarded by the largest ancestor whose subtree stores no
+variable of that name; `world.time`, `maxx`, `maxy`, `maxz`), dispatched on the id. Not cached: `vars`, `parent_type`, names some
+type declares `var/global`, `/regex` objects, and writes with side effects (`tag`, `opacity`, `luminosity`, `appearance`: they keep
+the name path, `set_var`). Sites in pre-decoded code have their own entry (dense, never evicted); other `VarRef::Field` nodes use a
+direct-mapped table keyed by node address. Counts: `field_ic` (read/write hit, miss, by name), evictions, per-site hits and misses
+and slow reads by name under `BVM_PROFILE` (`[profile] ... field cache`, `[boot-image] field cache (whole run)`).
+
+**3. Storage (bworld `world.rs`).** An object's slots are its type's shared default vector plus up to 16 overrides; a write equal to
+the default drops the override (no reader can tell); the 17th distinct override copies the vector and the object writes in place
+from then on (`World::set_slot`, `Obj::slot`). `initial()` reads the type table, unchanged. List-literal defaults are built by the
+type's initializer per instance as before (new host snippet `speed1_list_default_per_instance`). `[profile] ... object storage`
+prints objects, sharing, override counts, bytes per object, turf writes by name.
+
+**4. Values.** `Value` is 24 bytes (text is `Arc<[u8]>`, a fat pointer); numbers and null carry no count; a slot read clones one
+value (a count bump only for text). Not changed in this lane.
+
+**5. Pre-decoded instructions (bvm `fastcode.rs`).** The profile showed the cost is per instruction, not per proc or per field: a
+local read and a jump each cost 30-40 ns in a tight loop. On its first run a proc's common instructions are resolved into `Fast`
+forms (GetVar/SetVar of a local, an argument, `l.f`, `a.f`, `src.f`, the Cache register's field; PushInt/PushVal constants;
+Jmp/Jz/Jnz/JmpAnd/JmpOr; Test, Not, IsNull, Ret, End); everything else runs through `exec` unchanged. Simple built-ins pop up to four
+arguments into an array instead of allocating a vector, and `ops::lookup` is a direct index (it was 1.5 % of a boot as a binary
+search). `BWORLD_PCSAMPLE=<ms>` (bworld `pcsample.rs`) samples the interpreter thread's instruction pointer for `llvm-symbolizer`.
+
+Counts (Atoms window, `BVM_PROFILE=1`):
+
+| | before (add0a6ab93) | after |
+|---|---:|---:|
+| field cache read hit rate | none | 93.8 % (by name: `vars`, `contents`, a few undeclared names) |
+| field cache write hit rate | none | 91.2 % (the rest: `appearance`, `luminosity`, `tag`) |
+| bytes per object (record + own vectors + overrides/extras/contents) | 2290 | 402 |
+| objects sharing their type's defaults | 10,315 of 623,679 | 616,147 |
+| turf vectors copied | 196,608 (3.8 KB each) | 580 |
+| turf slot writes per turf / slots that differ from the default | 22.65 / 5.22 | same |
+| GetVar `x.field` / local, sampled (includes the timer, about 40 ns) | 242 / 77 ns | 181-213 / 64-70 ns |
+
+Micro-benchmark (`data/speed1/bench`, 5 M iterations of one statement, medians of 3 alternating runs, ns per iteration):
+
+| statement | before | after |
+|---|---:|---:|
+| empty loop | 70.6 | 67.5 |
+| `x = 5` | 146 | 115 |
+| `x = y` | 161 | 118 |
+| `x = D.a` | 228 | 146 |
+| `x = a` (src field) | 239 | 138 |
+| `D.b = i` | 303 | 152 |
+| `x = D.type` | 264 | 163 |
+
+Over the `x = 5` line, a local read costs about 3 ns plus a PushInt and a field read about 31 ns plus a PushInt (before: 15 and 82).
+
+Boot, both binaries at once (seconds; DreamDaemon 2.84 / 19.78 / 33.1):
+
+| pair | Static entries before / after | Atoms before / after | Init complete before / after | Suite start* before / after |
+|---|---|---|---|---|
+| 1 | 5.99 / 4.66 | 44.17 / 32.80 | 69.76 / 53.39 | 76.93 / 57.97 |
+| 2 | 6.10 / 4.66 | 46.29 / 35.09 | 72.82 / 57.06 | 78.56 / 61.51 |
+| 3 | 6.25 / 4.90 | 44.37 / 34.10 | 71.33 / 55.43 | 77.30 / 60.07 |
+| median | 6.10 / 4.66 (-24 %) | 44.37 / 34.10 (-23 %) | 71.33 / 55.43 (-22 %) | 77.30 / 60.07 (-22 %) |
+
+(*from "World loaded" to "Unit-test suite starting".) A three-way run split the steps: base 45.70, steps 1-3 alone (slots, cache,
+storage) 44.73, all steps 35.59 s Atoms: slots, cache and storage give about 2 % (kept: the pre-decoded field forms are built on
+them, and the storage is 5.7x smaller); the pre-decoded instructions give the rest. Every run passed focus11 11/11 (DreamDaemon
+11/11, `data/test-runs/20261207T091008_add0a6ab93.json`). Host corpus 136 snippets (7 new, `host_speed1.dm`: one site over many
+types and sibling branches, writes per object, list defaults, a regex beside a datum, a turf replaced under a cached site,
+built-ins through a site; golden from DreamDaemon 516.1687), the 11 known differences unchanged; sight corpus unchanged.
+
+### Where speed lane 1 stopped
+
+- Atoms is 34-35 s against DreamDaemon's 19.8 s. A sampled boot (`BWORLD_PCSAMPLE=1`) is flat: no function over 8 %. The cost is the
+  generic interpreter for the instructions that are not pre-decoded (calls: CallGlob, Call, CallStatement and `push_frame`; ListGet;
+  IterNext; Format), `Result`/`Place` plumbing in `exec`, Value clone/drop, list searches (`dm_eq`, `DmList::position`: game `in`
+  and `Find`), and `refcount()` heap walks (`visit_object_values`, about 5 % of samples).
+- Next: pre-decode calls (callee resolved per site, argument vectors without allocation, frames from an arena: `push_frame` and
+  `Frame` are large), ListGet/ListSet, IterNext, and the host built-ins' dispatch by name string (`World::builtin` matches the
+  opcode's name text; a table by opcode is the fix; that file is lane runtime-match-6's).
+- Not verified: lane 5's three rounds of 40 (their lists were not kept in any slot); focus11 and the conformance corpora are the check.
+  The sampled per-op ns include about 40 ns of timer; the micro-benchmark is the better ns figure.

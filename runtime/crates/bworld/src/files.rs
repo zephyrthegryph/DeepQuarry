@@ -221,7 +221,9 @@ impl World {
         self.objects.push(Obj {
             kind,
             ty: None,
-            vars: Vec::new(),
+            base: Arc::from(Vec::new()),
+            own: Vec::new(),
+            pre: u32::MAX,
             extra: Vec::new(),
             loc: None,
             contents: Vec::new(),
