@@ -137,7 +137,7 @@
 		if(H.species.name == src.species.name)
 			return
 		to_chat(H, span_filter_notice("[span_red("Your nose begins to bleed...")]"))
-		H.drip(1)
+		H.drip(H.blood_share(1))
 
 /mob/living/carbon/human/proc/psychic_whisper(mob/M)
 	set name = "Psychic Whisper"

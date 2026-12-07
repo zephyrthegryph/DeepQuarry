@@ -2031,7 +2031,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		if(blood_volume < blood_capacity()*species?.blood_level_fatal)
 			return
 
-		remove_blood(1)
+		remove_blood(blood_share(1))
 		if(istype(loc, /turf/simulated))
 			var/turf/simulated/T = loc
 			T.add_blood(src)

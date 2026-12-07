@@ -171,7 +171,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 
 		if(!src.docile && ishuman(src.host) && src.chemicals < src.max_chemicals)
 			var/mob/living/carbon/human/H = src.host
-			H.remove_blood(1)
+			H.remove_blood(H.blood_share(1))
 			if(!H.reagents.has_reagent(REAGENT_ID_INAPROVALINE))
 				H.reagents.add_reagent(REAGENT_ID_INAPROVALINE, 1)
 			set_chemicals(src.chemicals + 2)

@@ -156,7 +156,7 @@ fn unpublished_link_binding_changes_cannot_replace_published_recipe() {
     ));
     // A sealed request remains usable as a fresh builder but never mutates its publication.
     first.build(changed_inventory()).unwrap();
-    assert!(original.same_owner(&first.current.lock().unwrap().as_ref().unwrap().bindings));
+    assert!(original.same_owner(first.current.lock().unwrap().as_ref().unwrap()));
 }
 #[test]
 fn restored_tables_keep_the_numbering_and_strings_and_refuse_what_they_cannot_prove() {

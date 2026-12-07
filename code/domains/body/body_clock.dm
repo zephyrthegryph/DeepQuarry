@@ -13,6 +13,8 @@
 //              hands and feet, -5 for punctures, +5 for bruises, +10 stabilised; pressure helps)
 //   arterial   damage / (divisor + 10), and the tear grows ARTERIAL_TEAR_PER_CYCLE until clotted or controlled
 //   refill     BLOOD_REGEN_PER_CYCLE + STAT_BLOOD_REGEN while below the blood capacity (blood_capacity())
+//   Every blood amount above is authored for a standard body and taken as this body's share of it (blood_share()), so a bleed or a
+//   refill moves the same fraction of the blood on every body; the rate procs return the body's own units.
 //   bleed clock  a small wound's bleed_timer runs down one per cycle of bleeding
 
 /// Integration step of the body clock. Rates are scaled by the time that actually passed, so the step length only
@@ -164,7 +166,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	if(blood_volume_raw < capacity)
 		var/datum/reagent/blood/B = own_blood()
 		if(B)
-			B.set_volume(B.volume + ((BLOOD_REGEN_PER_CYCLE + src.blood_regen) * cycles))
+			B.set_volume(B.volume + blood_share((BLOOD_REGEN_PER_CYCLE + src.blood_regen) * cycles))
 
 	// FluffStation medical owns blood-loss presentation (internal_hemorrhage / hypovolemic_shock symptoms) and the physiology owns
 	// its consequence (low perfusion -> oxygen debt). Here: the pale sprite cue, and the fatal collapse below the
@@ -210,7 +212,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 		external += external_bleed_rate(E)
 	drip(external * cycles)
 
-/// Blood per Life cycle this limb loses outside: its bleeding wounds and an open, unclamped surgical site.
+/// Blood per Life cycle this limb loses outside: its bleeding wounds and an open, unclamped surgical site, as this body's share (blood_share()).
 /mob/living/carbon/human/proc/external_bleed_rate(obj/item/organ/external/E)
 	if(E.is_robotic() || E.flow_occluded())
 		return 0
@@ -244,8 +246,9 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 			. += max(min_eff_damage, W.damage - 30) / temp_bld
 		else
 			. += W.damage / temp_bld
+	. = blood_share(.)
 
-/// Blood per Life cycle an arterial tear bleeds inside.
+/// Blood per Life cycle an arterial tear bleeds inside, as this body's share (blood_share()).
 /mob/living/carbon/human/proc/internal_bleed_rate(datum/affliction/wound/internal_bleeding/W, applied_pressure = FALSE)
 	var/temp_bld = blood_loss_divisor() + 10 // slower than an open wound
 	if(src.stabilization || W.strongly_clotted())
@@ -254,7 +257,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 		temp_bld += 30
 	if(W.clamped)
 		temp_bld *= 10 // a clamped tear bleeds ten times slower
-	return W.damage / temp_bld
+	return blood_share(W.damage / temp_bld)
 
 /// Blood per Life cycle the whole body loses: outside, and (with `count_internal`) inside. `only` limits it to one limb.
 /mob/living/carbon/human/proc/blood_loss_rate(obj/item/organ/external/only, count_internal = FALSE)

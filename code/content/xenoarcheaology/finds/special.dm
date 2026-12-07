@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/vampiric)
 		var/obj/effect/decal/cleanable/blood/splatter/animated/B = new(M.loc)
 		//legacy .target reference removed (no equivalent on /datum/ai_brain).
 		B.add_blooddna(M.dna,M)
-		M.remove_blood(rand(25,50))
+		M.remove_blood(M.blood_share(rand(25,50)))
 
 //animated blood 2 SPOOKY
 /obj/effect/decal/cleanable/blood/splatter/animated

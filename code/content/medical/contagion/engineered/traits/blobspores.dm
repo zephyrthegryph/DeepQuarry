@@ -81,7 +81,7 @@ BONUS
 			if(ishuman(M))
 				var/mob/living/carbon/human/H = M
 				var/bleeding_rng = rand(1, 2)
-				H.drip(bleeding_rng)
+				H.drip(H.blood_share(bleeding_rng))
 
 /datum/viral_trait/blobspores/OnStageChange(datum/affliction/contagion/engineered/A)
 	if(!..())

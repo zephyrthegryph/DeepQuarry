@@ -89,7 +89,7 @@
 						// the power fault only lands on synthetic parts, and bloodless
 						// bodies lose no blood.
 						H.injure(INJURY_ELECTRIC, deficit, BP_TORSO, src, affliction = /datum/affliction/synthetic/power_fault, flags = INJURE_SILENT)
-						H.remove_blood(deficit)
+						H.remove_blood(H.blood_share(deficit))
 
 			power_supply.give(rechargeamt) //... to recharge 1/5th the battery
 			var/mob/living/M = loc // TGMC Ammo HUD

@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		if(nutrition_of(owner) > 0)
 			owner.adjust_nutrition(-rand(growth * feedmodmin, growth * feedmodmax))
 		else
-			owner.remove_blood(1 + rand( growth * feedmodmin, growth * feedmodmax))
+			owner.remove_blood(owner.blood_share(1 + rand( growth * feedmodmin, growth * feedmodmax)))
 	// by default, don't grow. Other parasites might thought!
 	return FALSE
 
