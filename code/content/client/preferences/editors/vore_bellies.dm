@@ -35,6 +35,10 @@ UI_SCHEMA(pref_editor_vore_bellies_static, row(vore_words = map_of(schema_text()
 /datum/preference_editor/vore_bellies/handle_action(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
 	if(!user?.client || user.client != preferences.client())
 		return PREF_UPDATE_REJECTED
+	// A belly's spontaneous-vore sides are a character setting: the creator's own setter (the Preferences tab's), on the player's mob.
+	if(action == "set_spont_belly")
+		var/datum/preference_editor/vore_prefs/settings = GLOB.preference_editors_by_key["vore_prefs"]
+		return settings.apply_action(user, action, params)
 	before_action(preferences, user, action)
 	return pass_to_panel(preferences, action, params, user, window)
 

@@ -501,6 +501,8 @@ fn compose_records_core(
     }
     let engine_strings = dmb.strings.len();
     let engine_procs = dmb.procs.len();
+    // Variable and list rows composition appends, by producer (`detail compose.rows`, incremental_core.md lane 11).
+    let mut row_census = RowCensus::start(&dmb);
     let mut strings = BTreeMap::new();
     // The existing binding owner proves exact assignment contents. The floor is
     // the only engine input selecting these three raw emission rosters. Current
@@ -512,9 +514,15 @@ fn compose_records_core(
     let mut plan = procedure_plan::CompositionPlan::default();
     let mut stage_keys = BTreeSet::new();
     let mut builtin_global_vars = None;
+    // One past the highest index the link gave a variable record (lane 11, N1): composition writes every record at its
+    // link index into a table of this length.
+    let mut variable_end = dmb.variables.len();
     // Every binding is visited once, in no defined order (a key-ordered walk would sort every key); an invalid binding
     // is then reported as the first one in key order, as before.
     let mut visit = |key: Key, index: u32| -> Result<(), CompositionError> {
+            if key.table() == dm_link::Table::Variable {
+                variable_end = variable_end.max(index as usize + 1);
+            }
             match key {
                 Key::String(_) if (index as usize) >= engine_strings => {
                     let bytes = batch
@@ -569,6 +577,7 @@ fn compose_records_core(
                             .get(index as usize)
                             .is_none_or(|class| class.path_string_id() == byond_dmb::ids::NONE) => {}
                 Key::Variable { .. } | Key::ProcedureStatic(_) if projection.is_some() => {}
+                Key::LocalVariable { .. } => {}
                 Key::ArgumentSource { .. } if (index as usize) >= engine_procs => {
                     if admitted_plan.is_none() {
                         plan.helpers.push((index, key));
@@ -616,6 +625,10 @@ fn compose_records_core(
         return Err(unsupported("a binding failed in one key order and not in another"));
     }
     drop(visit);
+    // Every record the link numbered gets its row at its index; a producer fills it (`put_variable`). Rows still unwritten
+    // at the end are records the link numbered that no producer wrote (over-listing), reported below.
+    dmb.variables.resize(variable_end, UNWRITTEN_VARIABLE);
+    row_census.restart(&dmb);
     // The plan's rows arrive in table order, not key order; admission compares canonical plans.
     plan.canonicalize();
     let plan = match (admitted_plan, generation) {
@@ -680,6 +693,7 @@ fn compose_records_core(
         None
     };
     appended.note("types", &string_index);
+    row_census.note("types", &dmb);
     // VM MobPath values use the mob table, not the class table. Allocate the
     // shared domain before admitting any compiler-owned procedure words.
     let mob_bindings = if let Some((plan, _)) = projection {
@@ -699,19 +713,15 @@ fn compose_records_core(
     }
     let linked_records_profile = dm_profile::stage("composition.linked_records");
     if let Some(index) = builtin_global_vars {
-        if index as usize != dmb.variables.len() {
+        let name = string_index.intern(&mut dmb, b"vars")?;
+        if put_variable(&mut dmb, Some(index), Variable { kind: 82, value: 0, name })? != index {
             return Err(CompositionError::NonContiguous(
                 "builtin variable record index".into(),
             ));
         }
-        let name = string_index.intern(&mut dmb, b"vars")?;
-        dmb.variables.push(Variable {
-            kind: 82,
-            value: 0,
-            name,
-        });
     }
     appended.note("vars", &string_index);
+    row_census.note("vars", &dmb);
     if helper_count != batch.helpers.len() {
         return Err(unsupported("helper inventory coverage mismatch"));
     }
@@ -819,15 +829,17 @@ fn compose_records_core(
                         unit.bytecode_features().composed_under(&batch.tables),
                     ),
                 );
-                frame_contribution::emit(
+                frame_contribution::emit_numbered(
                     &mut dmb,
                     &mut string_index,
                     unit,
                     linked_words,
                     metadata,
                     generation.is_some(),
+                    Some(&batch.tables),
                 )?;
                 appended.note("frames", &string_index);
+    row_census.note("frames", &dmb);
             }
             Row::Helper(slot) => {
                 let index = slot.table_index;
@@ -862,14 +874,19 @@ fn compose_records_core(
                     helper.argument,
                     helper.frozen.referenced_argument_prefix(),
                 )?;
-                helper_metadata::emit(
+                helper_metadata::emit_numbered(
                     &mut dmb,
                     &mut string_index,
                     words,
                     &helper.local_names,
                     prefix,
+                    Some((
+                        crate::symbolic::helper_key(helper.owner, helper.argument),
+                        &batch.tables,
+                    )),
                 )?;
                 appended.note("helpers", &string_index);
+    row_census.note("helpers", &dmb);
             }
             Row::Initializer(slot) => {
                 let index = slot.table_index;
@@ -897,13 +914,16 @@ fn compose_records_core(
                         batch.initializers[unit_index].bytecode_features().composed_under(&batch.tables),
                     ),
                 );
-                emit_anonymous(
+                helper_metadata::emit_numbered(
                     &mut dmb,
                     &mut string_index,
                     words,
                     &batch.initializers[unit_index].local_names,
+                    &[],
+                    Some((Key::Initializer(identity), &batch.tables)),
                 )?;
                 appended.note("initializers", &string_index);
+    row_census.note("initializers", &dmb);
                 match identity {
                     dm_link::InitializerIdentity::Global => {
                         if dmb.world.ids[4] != NONE {
@@ -960,6 +980,7 @@ fn compose_records_core(
             error => unsupported(format!("class members {error:?}")),
         })?;
         appended.note("members", &string_index);
+    row_census.note("members", &dmb);
         if let Some(generation) = generation {
             generation.capture_field_records(field_records);
         }
@@ -979,12 +1000,14 @@ fn compose_records_core(
         )
         .map_err(|e| unsupported(format!("class headers {e:?}")))?;
         appended.note("headers", &string_index);
+    row_census.note("headers", &dmb);
         drop(headers_profile);
         drop(_mh_headers);
         let _profile = dm_profile::stage("composition.callback_flags");
         let _mh_callbacks = dm_profile::detail_timer("compose.mh.callbacks");
         crate::class_projection::materialize_callback_flags(&mut dmb, plan, &batch.tables)
             .map_err(|e| unsupported(format!("class callbacks {e:?}")))?;
+        row_census.note("callbacks", &dmb);
     }
     drop(class_roster);
     appended.report(&string_index);
@@ -1015,6 +1038,9 @@ fn compose_records_core(
             }
         }
     }
+    row_census.note("output_stage", &dmb);
+    row_census.report(&dmb, &batch.tables);
+    report_variable_numbering(&dmb, variable_end)?;
     drop(phase);
     if model_only {
         return Ok(Composed::Model(Box::new(dmb)));
@@ -1141,6 +1167,159 @@ impl AppendedStrings {
     }
 }
 
+/// A variable row no producer has written yet: the placeholder `compose_records_core` fills the link's variable table
+/// with before the producers write their records at their link indexes (lane 11, N1).
+pub(crate) const UNWRITTEN_VARIABLE: Variable = Variable {
+    kind: u8::MAX,
+    value: u32::MAX,
+    name: u32::MAX,
+};
+fn is_unwritten(row: &Variable) -> bool {
+    row.kind == UNWRITTEN_VARIABLE.kind && row.value == UNWRITTEN_VARIABLE.value && row.name == UNWRITTEN_VARIABLE.name
+}
+/// Write one variable record at the index the link gave it and return that index. `None` (a record the link did not
+/// number, or a caller without link tables: the retained-output patchers and fixtures) appends it, as composition did
+/// before the link numbered records; the census counts such rows. An index at the table end appends; an index past it,
+/// or onto a row already written, is a numbering error.
+pub(crate) fn put_variable(dmb: &mut Dmb, index: Option<u32>, row: Variable) -> Result<u32, CompositionError> {
+    let next = u32::try_from(dmb.variables.len()).map_err(|_| unsupported("variable record overflow"))?;
+    match index {
+        Some(index) if index < next => {
+            let slot = &mut dmb.variables[index as usize];
+            if !is_unwritten(slot) {
+                return Err(CompositionError::NonContiguous(format!("variable record {index} written twice")));
+            }
+            *slot = row;
+            Ok(index)
+        }
+        Some(index) if index > next => {
+            Err(CompositionError::NonContiguous(format!("variable record {index} past the table end {next}")))
+        }
+        _ => {
+            dmb.variables.push(row);
+            Ok(next)
+        }
+    }
+}
+/// The link numbers every variable record (lane 11, N1): rows appended past the link's table (records no listing named)
+/// and rows the link numbered that no producer wrote (a listing naming a record composition never writes) are both
+/// listing bugs. Printed as `native compose:` lines; `DMB_LINK_VERIFY=1` fails the request on either.
+fn report_variable_numbering(dmb: &Dmb, variable_end: usize) -> Result<(), CompositionError> {
+    let appended = dmb.variables.len().saturating_sub(variable_end);
+    let unwritten = dmb.variables.iter().take(variable_end).filter(|row| is_unwritten(row)).count();
+    if appended == 0 && unwritten == 0 {
+        return Ok(());
+    }
+    crate::daemon_eprintln!(
+        "native compose: {appended} variable records not numbered by the link, {unwritten} numbered by the link and not written"
+    );
+    if std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1") {
+        return Err(unsupported("variable records disagree with the link numbering (DMB_LINK_VERIFY=1)"));
+    }
+    Ok(())
+}
+/// Variable and list rows a composition appends, attributed to the producer between consecutive `note`s, and how many
+/// of them the link numbered (`detail compose.rows`, printed only with `DMB_TIMINGS_DETAIL=1`). The list part also says
+/// whether list rows are shared: rows, distinct contents, and rows referenced by more than one owner field.
+struct RowCensus {
+    engine: (usize, usize),
+    last: (usize, usize),
+    by_producer: Vec<(&'static str, usize, usize)>,
+}
+impl RowCensus {
+    fn start(dmb: &Dmb) -> Self {
+        let now = (dmb.variables.len(), dmb.lists.len());
+        Self { engine: now, last: now, by_producer: Vec::new() }
+    }
+    /// Count from here: the link-numbered variable table is in place, so later variable rows are rows past it.
+    fn restart(&mut self, dmb: &Dmb) {
+        self.last = (dmb.variables.len(), dmb.lists.len());
+    }
+    fn note(&mut self, producer: &'static str, dmb: &Dmb) {
+        if !dm_profile::detail_enabled() {
+            return;
+        }
+        let now = (dmb.variables.len(), dmb.lists.len());
+        let added = (now.0.saturating_sub(self.last.0), now.1.saturating_sub(self.last.1));
+        self.last = now;
+        if added == (0, 0) {
+            return;
+        }
+        match self.by_producer.iter_mut().find(|(name, ..)| *name == producer) {
+            Some((_, variables, lists)) => {
+                *variables += added.0;
+                *lists += added.1;
+            }
+            None => self.by_producer.push((producer, added.0, added.1)),
+        }
+    }
+    fn report(&self, dmb: &Dmb, tables: &dm_link::LinkTables) {
+        if !dm_profile::detail_enabled() {
+            return;
+        }
+        let (mut linked_variables, mut linked_lists) = (0usize, 0usize);
+        for (key, index) in tables.iter_assignments() {
+            match key.table() {
+                dm_link::Table::Variable | dm_link::Table::VariableRecord if index as usize >= self.engine.0 => {
+                    linked_variables += 1
+                }
+                dm_link::Table::List if index as usize >= self.engine.1 => linked_lists += 1,
+                _ => {}
+            }
+        }
+        let mut references = vec![0u32; dmb.lists.len()];
+        let mut mark = |id: u32| {
+            if let Some(count) = references.get_mut(id as usize) {
+                *count += 1;
+            }
+        };
+        for class in &dmb.classes {
+            for index in [0, 1, 3, 4] {
+                mark(class.lists_and_procs[index]);
+            }
+            mark(class.overrides);
+        }
+        for proc in &dmb.procs {
+            for &id in &proc.code_locals_args {
+                mark(id);
+            }
+        }
+        for run in &dmb.grid {
+            mark(run.contents);
+        }
+        mark(dmb.world.ids[3]);
+        mark(dmb.variable_footer);
+        let fresh = self.engine.1..dmb.lists.len();
+        let (mut unreferenced, mut shared) = (0usize, 0usize);
+        let mut distinct = HashSet::new();
+        for id in fresh.clone() {
+            match references[id] {
+                0 => unreferenced += 1,
+                1 => {}
+                _ => shared += 1,
+            }
+            distinct.insert(dmb.lists.get(id).map(|words| words.as_slice()));
+        }
+        let parts: Vec<String> = self
+            .by_producer
+            .iter()
+            .map(|(name, variables, lists)| format!("{name}={variables}/{lists}"))
+            .collect();
+        dm_profile::detail_note(format_args!(
+            "detail compose.rows: variables {} after the engine ({} numbered by the link), lists {} appended ({} numbered by the link, \
+             {} distinct contents, {} referenced by several owner fields, {} by none) [producer=variables appended past the \
+             link's table/lists: {}]",
+            dmb.variables.len() - self.engine.0,
+            linked_variables,
+            fresh.len(),
+            linked_lists,
+            distinct.len(),
+            shared,
+            unreferenced,
+            parts.join(" ")
+        ));
+    }
+}
 /// Native wide ProcIDs keep the nullable NONE slot as an exact blank record.
 fn reserve_procedure_sentinel(dmb: &mut Dmb) {
     if dm_link::is_reserved_table_index(dm_link::Table::Procedure, dmb.procs.len() as u32) {
@@ -1155,14 +1334,6 @@ fn reserve_procedure_sentinel(dmb: &mut Dmb) {
     }
 }
 mod helper_metadata;
-fn emit_anonymous(
-    dmb: &mut Dmb,
-    strings: &mut StringIndex,
-    words: impl Into<std::sync::Arc<Vec<u32>>>,
-    names: &[String],
-) -> Result<(), CompositionError> {
-    helper_metadata::emit(dmb, strings, words, names, &[])
-}
 
 #[cfg(test)]
 #[path = "composition/tests.rs"]

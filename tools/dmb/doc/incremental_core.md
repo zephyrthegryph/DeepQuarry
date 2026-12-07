@@ -2181,3 +2181,122 @@ class emits into its own numbered range, and one remap at encode gives the final
 `DMB_COMPOSE_VERIFY=1` and dmb-equiv on both dmes before any retention: the change must leave the cold `.dmb` equivalent.
 After that, E2 can keep each owner's range and replace only the dirty owners. A smaller independent item:
 `link.session.numbering` costs 0.55 s when a string is removed (dropstr), because the table renumbers.
+
+### 13. Lane 11: composition stops numbering lists and variables
+
+Lane `tools/dmb-incremental-core-11`. Coordinator decision (replacing lane 10's per-owner ranges with a remap): the link
+numbers every table and composition only writes rows at the indexes it is given, as E1 did for strings. Slices N1
+(variables), N2 (lists), N3 (E2 proper: the retained model takes the `LinkDelta`), N4 (a removed string does not renumber).
+
+#### What was established first (test dme, warm request, base compiler)
+
+Counted with `detail compose.rows` (composition's row census, `RowCensus` in `composition.rs`: rows each producer
+appends between consecutive notes, how many of them the link numbered, and for lists the distinct contents and the
+owner fields referring to each row). Base = origin/master 5e48e025e55 plus the census only.
+
+- Variables: composition appended **301,876** rows after the engine's; the link numbered **4,706** of them (shared fields
+  and procedure statics as `fixed` pins computed by counting the frame records composition would append first, and the
+  builtin `vars` record). The other **297,170** were numbered by composition alone: frames 269,451 (procedure locals and
+  arguments), members about 27,680 (instance field records), helpers 37, initializers 0 (no initializer here has locals),
+  builtin 1 (numbered). `Key::Variable` moved 2,028-4,700 rows on every var edit because the pins were derived from the
+  frame record count: one more local anywhere moved every field record after it.
+- Lists: **483,945** rows appended, **0** numbered by the link (`Key::List` exists for constant lists and has no row
+  here). Producers: frames 362,047 (code, locals and arguments: three per procedure), members 65,627 (class variable
+  lists), initializers 34,797, headers 21,234, helpers 240. **306,183** distinct contents; **1** row referred to by more
+  than one owner field, **1,225** by none of the fields the census walks (class lists, procedure code/locals/arguments, map grid, world list,
+  footer; the reserved NONE slot is one of them; the rest are not attributed yet, N2 must account for them). So list rows are **one row per
+  use**, not interned: `append_list` always pushes and `Dmb::compact_lists` (the interner) is never called by composition.
+  The key of a list row is therefore (owner, ordinal within owner): an owner whose content changes re-lists its rows and
+  nothing else moves.
+- Row images: a variable row holds a string index (its name) and, for a field, a value index (type, procedure, instance,
+  resource); a list row holds variable, procedure, string and type indexes and bytecode words, never a list index
+  (`Dmb::compact_lists` states and checks it). When N3 keeps a row, the indexes it holds are checked with the guard D2
+  uses for carried unit images (`LinkDelta::invalidates` over the row's answers, relative to `LinkDelta::previous`): no new
+  image type. In N1 and N2 composition is still whole, so rows are rewritten every request and need no guard.
+- Order: `dmb-equiv` canonicalizes variables by name and lists by content and referrer (`canon.rs`), so variable and
+  list row order is not observable under `--ignore-order`; each slice proves it against the previous compiler's cold
+  output.
+
+#### N1 (landed): every variable record is a link row
+
+- Keys: a declared field's record is `Key::Variable { owner, name }` for every field (shared or not; an instance field's
+  row is added by `class_inventory::bind_global_records`, content `dm-field-record-v1`); statics stay
+  `Key::ProcedureStatic`; the builtin `vars` record is `Key::BuiltinGlobalVars`, now in `Table::Variable` with the rest
+  (`Table::VariableRecord` keeps its prefix entry and holds no key); a frame's records are the new
+  `Key::LocalVariable { procedure, slot }`, `procedure` a 128-bit digest of the owning procedure-table key (procedure,
+  helper `ArgumentSource`, or `Initializer`), `slot` the record's position (locals, then arguments or helper formals),
+  content `dm-local-variable-v1` + name (`symbolic::local_variable_key`). They are rows of the contributor that emits
+  them: `UnitLinkSource` (the unit's frame and its helpers' frames), `InitializerLinkSource`, and the base `classes`/
+  `globals` sections for fields and statics.
+- Numbering: the frame-record count and the pins it produced are gone (`cold.rs` no longer counts
+  `variable_record_count`; `bind_global_records` pins nothing; `contribute` no longer supplies the shared slot order as
+  the variable append order: that order is the footer's, checked and kept for `members.rs`). The link numbers the one
+  `Variable` table with the carry rule like any other table.
+- Composition: `compose_records_core` sizes `dmb.variables` to the link's table and every producer writes its record at
+  its link index (`composition::put_variable`: frames via `frame_contribution::emit_numbered`, helpers and initializers
+  via `helper_metadata::emit_numbered`, fields and statics in `members.rs`, the builtin record). Locals and argument lists
+  take explicit record ids (`ProcedureMetadataRecipe::local_list(&ids)`, `argument_list(&ids, ..)`); the retained frame
+  admits a hit when its record ids equal the link's now. A record the link did not number is appended (and counted in
+  `detail compose.rows` as appended past the link's table); a numbered record no producer wrote stays a placeholder; both
+  print `native compose: N variable records not numbered by the link, M numbered by the link and not written`, and
+  `DMB_LINK_VERIFY=1` fails the request. The retained-output patchers and fixtures call the emitters without tables and
+  append as before (no patcher shape changed).
+- `variant_spill::VERSION` 6 -> 7 (`Key` gained a variant and the builtin record changed table).
+
+Proof (test dme, `DMB_LINK_VERIFY=1 DMB_INCREMENTAL_OUTPUT=0`, all 16 shapes): 0 table mismatches (1,009,599-1,009,613
+keys compared), 0 image mismatches, 0 orphan string rows, 0 variable records appended past the link's table and 0
+unwritten on every request (`detail compose.rows: variables 301,8xx after the engine (all numbered by the link)`). The
+Variable moves of a declaration edit are gone: addvar 2,033 -> 0 moved, rmvar 1, header 0 (was 4,700), rmproc 1, rmtype 2,
+dmerm 1 (the swap-remove of a removed record), and a body edit keeps the previous bindings. `dmb-equiv --all
+--ignore-debug --ignore-order` after dmerm: daemon vs a cold compile of the same compiler EQUIVALENT; that cold output vs
+the base compiler's cold output of the same state EQUIVALENT (variable order is not observable, and nothing was listed
+that composition does not write). Production dme (`-DCBT`, own daemon, warm then newtype, addvar, body, midtype, same
+flags): 0 table mismatches (884,170-884,177 keys), 0 image mismatches, 0 orphan string rows, every variable record
+(208,252-208,255) numbered by the link; addvar 0 moved, body 1 Variable move (a dropped local's swap-remove);
+`dmb-equiv` after midtype EQUIVALENT.
+
+Stage table, base (test dme, `DMB_INCREMENTAL_OUTPUT=0`, one run, loaded desktop):
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 46.21 | 76.14 | 0.00/0.0 | 0.00/0.0 | 2.66/3.2 | 11.10/18.3 | 1.16/1.7 | 0.06/0.1 | 1.42/2.1 | 4.02/5.8 | 5.00/10.1 | 11.22/23.9 | 0.25/0.2 | 4.43/5.2 | 2.85/3.7 | 1.11/0.5 | 0.54/1.0 | 0.37 |
+| noop | hit | 1.47 | 0.78 | 0.51/0.0 | 0.00/0.0 | 0.42/0.4 | - | - | - | - | - | - | - | - | - | - | - | 0.39/0.3 | 0.16 |
+| newtype | full | 20.40 | 33.72 | 0.00/0.0 | 0.00/0.0 | 1.60/1.7 | 2.29/5.5 | 2.87/1.8 | 0.10/0.1 | 0.55/1.1 | 0.95/1.6 | 2.85/8.4 | 2.73/4.8 | 0.26/0.3 | 1.50/2.3 | 3.10/4.2 | 1.30/0.4 | 0.14/0.5 | 0.17 |
+| addvar | full | 17.87 | 28.97 | 2.10/0.3 | 0.00/0.0 | 1.10/1.3 | 1.71/4.3 | 1.15/2.1 | 0.13/0.2 | 0.63/1.0 | 1.08/1.5 | 2.75/7.3 | 1.13/2.6 | 0.23/0.2 | 1.50/1.6 | 3.23/4.2 | 0.88/0.5 | 0.11/0.5 | 0.14 |
+| rmvar | full | 14.78 | 28.85 | 0.00/0.0 | 0.00/0.0 | 1.09/1.4 | 2.18/4.8 | 0.97/1.9 | 0.13/0.2 | 0.50/0.9 | 0.96/1.4 | 2.71/7.4 | 0.99/2.9 | 0.23/0.2 | 0.86/1.0 | 2.96/4.0 | 0.96/0.5 | 0.09/0.3 | 0.15 |
+| body | full | 10.14 | 16.37 | 0.00/0.0 | 0.00/0.0 | 1.18/1.5 | 0.45/1.0 | 0.55/0.9 | 0.10/0.1 | 0.45/0.9 | 0.99/1.5 | 0.42/0.6 | 0.91/2.7 | 0.22/0.2 | 0.57/0.6 | 3.17/4.2 | 0.86/0.5 | 0.13/0.2 | 0.15 |
+| addstr | full | 10.01 | 15.28 | 0.00/0.0 | 0.00/0.0 | 1.15/1.4 | 0.51/0.7 | 0.56/1.0 | 0.11/0.1 | 0.40/0.8 | 0.62/0.8 | 0.41/0.5 | 1.10/2.8 | 0.23/0.2 | 0.54/0.6 | 3.20/4.2 | 0.87/0.5 | 0.15/0.3 | 0.15 |
+| dropstr | full | 9.98 | 15.65 | 0.00/0.0 | 0.00/0.0 | 1.15/1.4 | 0.46/0.8 | 0.53/0.9 | 0.12/0.1 | 0.50/1.0 | 0.75/0.9 | 0.41/0.7 | 0.89/2.9 | 0.21/0.2 | 0.95/1.1 | 2.93/4.0 | 0.83/0.4 | 0.10/0.2 | 0.15 |
+| header | full | 14.30 | 27.68 | 0.00/0.0 | 0.00/0.0 | 1.22/1.4 | 1.61/3.7 | 0.54/1.5 | 0.10/0.2 | 0.44/1.2 | 1.30/1.7 | 2.80/7.1 | 0.98/3.0 | 0.23/0.2 | 0.92/1.2 | 3.07/4.2 | 0.87/0.4 | 0.07/0.3 | 0.15 |
+| rmproc | full | 18.88 | 30.76 | 0.00/0.0 | 0.00/0.0 | 1.26/1.5 | 2.58/5.2 | 1.29/1.9 | 0.10/0.1 | 0.73/1.2 | 1.13/1.6 | 2.25/6.9 | 0.97/2.7 | 0.24/0.2 | 2.36/2.3 | 4.61/4.7 | 1.06/0.6 | 0.15/0.4 | 0.14 |
+| reparent | full | 22.73 | 35.97 | 1.60/0.1 | 0.00/0.0 | 1.30/1.5 | 7.07/10.5 | 1.24/1.8 | 0.11/0.1 | 0.74/1.2 | 1.03/1.6 | 2.57/7.0 | 0.95/2.8 | 0.24/0.2 | 1.28/1.9 | 3.40/4.4 | 0.97/0.9 | 0.06/0.3 | 0.18 |
+| midtype | full | 16.89 | 29.59 | 0.00/0.0 | 0.00/0.0 | 1.64/1.5 | 2.93/5.4 | 0.94/1.5 | 0.08/0.1 | 0.54/0.9 | 1.26/1.8 | 2.61/7.1 | 1.00/2.9 | 0.29/0.2 | 1.33/2.1 | 3.13/4.1 | 0.82/0.4 | 0.14/0.5 | 0.17 |
+| dmeadd | full | 17.04 | 30.49 | 0.10/0.0 | 0.00/0.0 | 0.85/1.0 | 3.16/6.3 | 1.17/1.5 | 0.09/0.1 | 0.67/1.1 | 1.17/1.7 | 2.36/7.2 | 0.84/2.6 | 0.20/0.2 | 1.70/2.2 | 3.25/4.2 | 1.03/0.5 | 0.11/0.4 | 0.33 |
+| rmtype | full | 16.04 | 29.56 | 0.00/0.0 | 0.00/0.0 | 1.04/1.3 | 2.29/5.1 | 0.98/1.5 | 0.10/0.1 | 0.78/1.2 | 0.95/1.4 | 2.83/7.6 | 0.98/3.0 | 0.26/0.2 | 1.62/1.7 | 3.08/4.2 | 0.85/0.5 | 0.12/0.3 | 0.17 |
+| dmerm | full | 20.23 | 32.52 | 0.57/0.0 | 0.00/0.0 | 1.06/0.9 | 3.33/6.3 | 0.92/1.6 | 0.10/0.1 | 0.62/1.1 | 1.60/1.8 | 2.94/7.4 | 1.08/3.0 | 0.25/0.2 | 2.16/2.8 | 3.28/4.5 | 1.62/0.5 | 0.13/0.4 | 0.59 |
+| revert | full | 17.21 | 27.38 | 0.18/0.0 | 0.01/0.0 | 1.10/1.2 | 2.14/2.5 | 0.55/0.9 | 0.08/0.1 | 0.78/1.2 | 1.26/1.8 | 2.90/7.3 | 1.65/2.9 | 0.27/0.3 | 2.24/2.8 | 3.16/4.4 | 0.54/0.3 | 0.13/0.4 | 0.20 |
+
+N1:
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 49.82 | 84.69 | 0.00/0.0 | 0.00/0.0 | 4.66/8.1 | 11.73/18.6 | 1.43/1.8 | 0.10/0.1 | 1.51/2.2 | 2.91/6.1 | 4.94/10.4 | 11.67/23.9 | 0.21/0.2 | 5.52/6.3 | 3.45/4.5 | 0.98/0.4 | 0.35/0.8 | 0.36 |
+| noop | hit | 0.92 | 0.78 | 0.00/0.0 | 0.00/0.0 | 0.43/0.4 | - | - | - | - | - | - | - | - | - | - | - | 0.38/0.4 | 0.12 |
+| newtype | full | 17.37 | 31.14 | 0.00/0.0 | 0.00/0.0 | 1.54/1.6 | 2.10/4.5 | 1.54/1.9 | 0.07/0.1 | 0.43/0.8 | 0.77/1.3 | 2.54/8.0 | 3.03/4.7 | 0.21/0.2 | 1.11/1.8 | 3.00/4.2 | 0.78/0.3 | 0.09/0.5 | 0.17 |
+| addvar | full | 12.82 | 25.58 | 0.00/0.0 | 0.00/0.0 | 0.81/1.0 | 1.42/4.2 | 0.92/1.5 | 0.10/0.1 | 0.45/0.8 | 0.76/1.3 | 2.31/6.5 | 0.75/2.6 | 0.19/0.2 | 1.27/1.4 | 2.75/3.9 | 0.84/0.5 | 0.12/0.4 | 0.13 |
+| rmvar | full | 13.64 | 26.86 | 0.10/0.0 | 0.00/0.0 | 0.93/1.1 | 1.83/4.4 | 0.85/1.5 | 0.07/0.1 | 0.49/1.0 | 0.81/1.3 | 2.40/6.8 | 0.80/2.6 | 0.19/0.2 | 0.93/1.0 | 3.21/4.1 | 0.84/0.8 | 0.05/0.3 | 0.16 |
+| body | full | 10.65 | 15.89 | 0.00/0.0 | 0.00/0.0 | 1.37/1.6 | 0.57/0.8 | 0.55/1.0 | 0.09/0.1 | 0.51/1.1 | 1.21/1.5 | 0.48/0.6 | 1.06/2.6 | 0.25/0.2 | 0.52/0.5 | 2.97/4.0 | 0.85/0.4 | 0.08/0.2 | 0.15 |
+| addstr | full | 8.92 | 15.11 | 0.00/0.0 | 0.00/0.0 | 0.99/1.1 | 0.39/1.2 | 0.39/0.8 | 0.07/0.1 | 0.40/0.9 | 0.56/0.8 | 0.38/0.6 | 0.95/2.8 | 0.20/0.2 | 0.49/1.0 | 3.06/4.1 | 0.75/0.3 | 0.13/0.2 | 0.14 |
+| dropstr | full | 9.79 | 14.68 | 0.00/0.0 | 0.00/0.0 | 0.88/1.1 | 0.53/0.6 | 0.48/0.8 | 0.08/0.1 | 0.43/0.9 | 0.61/0.8 | 0.36/0.6 | 0.88/2.8 | 0.20/0.2 | 0.84/0.9 | 3.10/4.2 | 1.15/0.4 | 0.10/0.2 | 0.14 |
+| header | full | 13.38 | 25.58 | 0.45/0.0 | 0.00/0.0 | 0.90/1.2 | 1.40/4.1 | 0.50/1.2 | 0.09/0.2 | 0.45/1.2 | 0.87/1.4 | 2.09/6.4 | 0.90/2.7 | 0.21/0.2 | 0.69/0.8 | 3.17/4.2 | 1.43/0.4 | 0.06/0.2 | 0.16 |
+| rmproc | full | 15.58 | 27.69 | 0.55/0.0 | 0.00/0.0 | 1.01/1.2 | 2.04/4.8 | 0.94/1.6 | 0.09/0.1 | 0.61/1.1 | 0.96/1.5 | 2.12/6.5 | 0.97/2.8 | 0.26/0.2 | 1.86/1.9 | 2.95/4.0 | 0.76/0.3 | 0.12/0.4 | 0.35 |
+| reparent | full | 17.67 | 32.11 | 1.05/0.6 | 0.00/0.0 | 0.94/1.2 | 5.14/9.3 | 0.84/1.5 | 0.07/0.1 | 0.50/0.9 | 0.89/1.5 | 2.02/6.2 | 0.81/2.6 | 0.20/0.2 | 0.98/1.7 | 3.16/4.3 | 0.82/0.3 | 0.11/0.3 | 0.14 |
+| midtype | full | 18.34 | 28.50 | 0.00/0.0 | 0.00/0.0 | 0.88/1.1 | 2.18/5.3 | 0.75/1.2 | 0.07/0.1 | 0.50/1.0 | 0.88/1.4 | 2.31/6.6 | 0.87/2.8 | 0.22/0.2 | 1.27/1.9 | 6.85/4.6 | 1.24/0.5 | 0.15/0.5 | 0.17 |
+| dmeadd | full | 22.08 | 30.05 | 0.30/0.0 | 0.00/0.0 | 0.95/1.0 | 8.58/6.2 | 0.83/1.4 | 0.10/0.1 | 0.68/1.2 | 1.13/1.6 | 2.51/7.0 | 0.84/2.7 | 0.20/0.2 | 1.72/2.4 | 3.02/4.1 | 0.91/0.4 | 0.12/0.4 | 0.19 |
+| rmtype | full | 15.50 | 28.50 | 0.00/0.0 | 0.00/0.0 | 0.91/1.1 | 2.39/5.1 | 0.74/1.2 | 0.07/0.1 | 0.53/1.0 | 0.95/1.5 | 2.61/7.3 | 0.88/2.6 | 0.28/0.2 | 1.98/2.0 | 3.06/4.1 | 0.84/0.4 | 0.07/0.4 | 0.22 |
+| dmerm | full | 24.19 | 33.32 | 0.00/0.0 | 0.00/0.0 | 4.32/1.1 | 3.08/6.1 | 0.86/1.3 | 0.07/0.1 | 0.81/1.2 | 1.22/1.7 | 3.54/7.6 | 2.13/3.2 | 0.28/0.3 | 2.66/3.2 | 3.79/4.6 | 0.96/0.9 | 0.15/0.6 | 0.30 |
+| revert | full | 19.25 | 28.67 | 0.26/0.0 | 0.00/0.0 | 0.82/1.1 | 2.06/2.7 | 0.42/0.8 | 0.08/0.1 | 0.66/1.1 | 1.28/1.8 | 3.17/7.6 | 0.93/2.7 | 0.24/0.2 | 2.38/3.1 | 5.39/5.2 | 1.01/0.6 | 0.08/0.3 | 0.47 |
+
+The link pays about 1 s more on the warm request (one more contributor row per variable record, 300k keys) and nothing
+measurable on the edit shapes (body 0.57 -> 0.52 s, addvar 1.50 -> 1.27 s, newtype 1.50 -> 1.11 s; noise is about
+0.3 s). Composition is unchanged in cost (it is still whole); N1 is the ownership step N3 needs, not a speed step.

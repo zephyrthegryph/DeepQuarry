@@ -53,6 +53,17 @@ pub(crate) fn string_rows(strings: impl IntoIterator<Item = Arc<[u8]>>, rows: &m
     }
 }
 
+/// Variable record rows of one procedure-table row's frame (lane 11, N1): record `slot` of `owner` is
+/// `local_variable_key(owner, slot)`, in the order composition writes them (locals, then arguments or formals).
+pub(crate) fn variable_rows<'a>(owner: Key, names: impl IntoIterator<Item = &'a str>, rows: &mut LinkInventory) {
+    for (slot, name) in names.into_iter().enumerate() {
+        rows.entries.push(Entry {
+            key: super::local_variable_key(owner, slot as u32),
+            content: super::local_variable_content(name),
+        });
+    }
+}
+
 /// A contributor that adds only strings composition asks for: one class's skeleton and member strings, the header
 /// strings, the configuration strings or the procedure static strings. Its list is computed every request (slice C makes
 /// it retained); it is clean when the list is equal.
@@ -155,6 +166,7 @@ impl ContributorSource for InitializerLinkSource {
             content: self.content.clone(),
         });
         string_rows(self.local_names.iter().map(|name| Arc::from(name.as_bytes())), rows);
+        variable_rows(self.key, self.local_names.iter().map(String::as_str), rows);
     }
     fn same_as(&self, previous: &dyn ContributorSource) -> bool {
         let Some(previous) = previous.as_any().downcast_ref::<Self>() else {

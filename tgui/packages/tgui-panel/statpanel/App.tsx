@@ -308,19 +308,17 @@ function ticketHref(token: string | null) {
 
 function StatusView({ state }: { state: State }) {
   return (
-    <>
-      <div className="stat-status">
-        {state.statusParts.map((part, index) =>
-          part.trim() ? (
-            <div className="status-line" key={index}>
-              {part}
-            </div>
-          ) : (
-            <br key={index} />
-          ),
-        )}
-      </div>
-    </>
+    <div className="stat-status">
+      {state.statusParts.map((part, index) =>
+        part.trim() ? (
+          <div className="status-line" key={index}>
+            {part}
+          </div>
+        ) : (
+          <br key={index} />
+        ),
+      )}
+    </div>
   );
 }
 

@@ -116,6 +116,7 @@ const VoreSoulcatcherSection = (props: {
 
   return (
     <Section
+      className="VorePanel__soulcatcher"
       title={`Soulcatcher (${name})`}
       fill
       buttons={
