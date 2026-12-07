@@ -5,20 +5,21 @@
 // the actor and there is none, or a role nobody plays) does not hold, negated or not, so the rule is skipped.
 
 /// The verdict (PREF_YES / PREF_NO / PREF_ASK) of the first rule that matches, the global rules before the mechanic's own; null when none does.
-/proc/pref_rules_decide(datum/record/vore_prefs/R, mob/owner, atom/actor, datum/pref_mechanic/M, role)
+/proc/pref_rules_decide(datum/record/vore_prefs/R, mob/owner, atom/actor, datum/pref_mechanic/M, role, list/explain = null, prefix = "")
 	if(!length(R.pref_global_rules) && !length(R.pref_rules))
 		return null
 	var/list/own = R.pref_rules ? R.pref_rules[M.id] : null
 	for(var/list/rule as anything in R.pref_global_rules)
 		if(pref_rule_matches(rule, owner, actor, role))
-			return pref_rule_decided(rule, owner, actor, M, PREF_RULES_GLOBAL)
+			return pref_rule_decided(rule, owner, actor, M, PREF_RULES_GLOBAL, explain, prefix)
 	for(var/list/rule as anything in own)
 		if(pref_rule_matches(rule, owner, actor, role))
-			return pref_rule_decided(rule, owner, actor, M, M.id)
+			return pref_rule_decided(rule, owner, actor, M, M.id, explain, prefix)
 	return null
 
-/proc/pref_rule_decided(list/rule, mob/owner, atom/actor, datum/pref_mechanic/M, list_key)
+/proc/pref_rule_decided(list/rule, mob/owner, atom/actor, datum/pref_mechanic/M, list_key, list/explain, prefix)
 	var/verdict = rule[PRK_VERDICT]
+	explain?.Add("[prefix]a [list_key == PREF_RULES_GLOBAL ? "rule for every mechanic" : "rule of this mechanic"] decided: [pref_rule_sentence(rule)]")
 	log_vore("PREF RULE: [owner] ([owner?.ckey]) decided [M.id] as [verdict] for [actor] by a [list_key] rule")
 	return verdict
 
