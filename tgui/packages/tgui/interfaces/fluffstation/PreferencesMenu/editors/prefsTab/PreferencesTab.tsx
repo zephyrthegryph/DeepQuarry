@@ -1,10 +1,10 @@
-// The Preferences tab of character setup: one page, a section list with a search box on the left (a row of chips when
-// narrow), the picked section on the right. Every option is one row: a label that never changes, the control showing the
-// state, the old tooltip as help. The rows come from model.ts; the server side is the vore_prefs and vore_rules editors and
-// the character preferences filed on the tab (the backup group), unchanged. What is open (the section, a mechanic's rules,
-// the search) is this component's own state, so a data update keeps it.
+// The Preferences tab of character setup: one line of three section tabs and a search box, then the picked section's rows. Every
+// option is one row: a label that never changes, the control showing the state, the old tooltip as its help. The rows come from
+// model.ts; the server side is the vore_prefs and vore_rules editors and the character preferences filed on the tab (the backup
+// group), unchanged. What is open (the section, a rule list, the rule form being edited and its draft, the search) is this
+// component's own state, kept by rule list key, so a data update that re-renders or remounts a list keeps it.
 
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { Box, Button, Input, Tooltip } from 'tgui-core/components';
@@ -21,8 +21,11 @@ import type { EditorDataCache } from '../index';
 import {
   GLOBAL_KEY,
   NameList,
+  nameCount,
+  type RuleEdit,
   RuleList,
   ruleCount,
+  rulesLog,
   Tester,
   useVoreRulesSend,
 } from '../VoreRulesEditor';
@@ -34,7 +37,6 @@ import {
   SECTIONS,
   type SectionId,
   type Senders,
-  sectionTitle,
   type TabData,
   tabWidgets,
 } from './model';
@@ -44,9 +46,6 @@ type Props = {
   values: Record<string, unknown>;
   editorData: EditorDataCache;
 };
-
-const NO_BODY =
-  'Vore preferences are available once you have a body to hold them.';
 
 export const PreferencesTab = ({ page, values, editorData }: Props) => {
   const { act } = useBackend();
@@ -68,7 +67,6 @@ export const PreferencesTab = ({ page, values, editorData }: Props) => {
   const rules = editorData.vore_rules ?? null;
   const data: TabData = {
     prefs: vorePrefs?.prefs ?? null,
-    spont: vorePrefs?.spont ?? null,
     adult: vorePrefs?.adult ?? null,
     rules,
     widgets: tabWidgets(page),
@@ -82,6 +80,12 @@ export const PreferencesTab = ({ page, values, editorData }: Props) => {
   const [picked, setPicked] = useState<SectionId>('consent');
   const [search, setSearch] = useState('');
   const [openRules, setOpenRules] = useState<string | null>(null);
+  // The rule form open in each rule list, by its key: the rule's place and the draft as typed.
+  const [edits, setEdits] = useState<Record<string, RuleEdit>>({});
+  useEffect(() => {
+    rulesLog.info('preferences tab mounted');
+    return () => rulesLog.info('preferences tab unmounted');
+  }, []);
   const section = present.some((s) => s.id === picked)
     ? picked
     : (present[0]?.id ?? 'consent');
@@ -90,64 +94,76 @@ export const PreferencesTab = ({ page, values, editorData }: Props) => {
     ? rows.filter((row) => rowMatches(row, query))
     : rows.filter((row) => row.section === section);
 
-  const view = {
-    rows,
+  const view: View = {
     rules,
     sendRules,
     openRules,
     toggleRules: (key: string) =>
-      setOpenRules((open) => (open === key ? null : key)),
+      setOpenRules((open) => {
+        rulesLog.info(`list ${key} ${open === key ? 'closed' : 'opened'}`);
+        return open === key ? null : key;
+      }),
+    edits,
+    setEdit: (key, edit, why) => {
+      // Typing is not traced (one line per keystroke); opening, saving and closing a form are.
+      if (why !== 'typed') {
+        rulesLog.info(
+          `form ${edit ? `opened on ${key} at ${edit.index}` : `closed on ${key}`} (${why})`,
+        );
+      }
+      setEdits((all) => {
+        const next = { ...all };
+        if (edit) next[key] = edit;
+        else delete next[key];
+        return next;
+      });
+    },
   };
 
   return (
     <Box className="PrefsTab">
-      <Box className="PrefsTab__layout">
-        <Box className="PrefsTab__nav">
+      <Box className="PrefsTab__bar">
+        <Box className="PrefsTab__navlist">
+          {present.map((s) => (
+            <Button
+              key={s.id}
+              className="PrefsTab__navitem"
+              selected={!query && s.id === section}
+              onClick={() => {
+                setSearch('');
+                setPicked(s.id);
+              }}
+            >
+              {s.title}
+            </Button>
+          ))}
+        </Box>
+        <Box className="PrefsTab__search">
           <Input
             fluid
             placeholder="Search settings"
             value={search}
             onChange={setSearch}
           />
-          <Box className="PrefsTab__navlist" mt={0.4}>
-            {present.map((s) => (
-              <Button
-                key={s.id}
-                className="PrefsTab__navitem"
-                selected={!query && s.id === section}
-                onClick={() => {
-                  setSearch('');
-                  setPicked(s.id);
-                }}
-              >
-                {s.title}
-              </Button>
-            ))}
-          </Box>
-        </Box>
-        <Box className="PrefsTab__main">
-          {query ? (
-            <SearchResults shown={shown} query={query} view={view} />
-          ) : (
-            <SectionView
-              id={section}
-              shown={shown}
-              view={view}
-              noBody={!data.prefs}
-            />
-          )}
         </Box>
       </Box>
+      {!data.prefs && !query && <EmptyState>No body.</EmptyState>}
+      {query ? (
+        <SearchResults shown={shown} view={view} />
+      ) : (
+        <SectionView id={section} shown={shown} view={view} />
+      )}
     </Box>
   );
 };
 
 type View = {
-  rows: Row[];
   rules: TabData['rules'];
   sendRules: ReturnType<typeof useVoreRulesSend>;
   openRules: string | null;
   toggleRules: (key: string) => void;
+  edits: Record<string, RuleEdit>;
+  setEdit: (key: string, edit: RuleEdit | null, why: string) => void;
 };
 
 const Heading = ({ children }: { children: string }) => (
@@ -158,49 +174,24 @@ const SectionView = ({
   id,
   shown,
   view,
-  noBody,
 }: {
   id: SectionId;
   shown: Row[];
   view: View;
-  noBody: boolean;
-}) => (
-  <Box>
-    <Heading>{sectionTitle(id)}</Heading>
-    {id === 'consent' && (
-      <Box color="label" mb={0.5}>
-        Each mechanic has a setting, and rules that are checked in order above
-        it: the first rule whose conditions all hold decides.
-        <br />
-        With no rule deciding, the setting applies. The rules for every mechanic
-        are checked before any mechanic's own.
-      </Box>
-    )}
-    {noBody && id !== 'backup' && id !== 'other' && (
-      <Box mb={0.5}>
-        <EmptyState>{NO_BODY}</EmptyState>
-      </Box>
-    )}
+}) =>
+  id === 'people' ? (
+    <Box className="PrefsTab__people">
+      {shown.map((row) => (
+        <BlockView key={row.id} row={row} view={view} />
+      ))}
+    </Box>
+  ) : (
     <RowGrid rows={shown} view={view} />
-  </Box>
-);
+  );
 
-const SearchResults = ({
-  shown,
-  query,
-  view,
-}: {
-  shown: Row[];
-  query: string;
-  view: View;
-}) => {
+const SearchResults = ({ shown, view }: { shown: Row[]; view: View }) => {
   if (!shown.length) {
-    return (
-      <Box>
-        <Heading>Search</Heading>
-        <EmptyState>No setting matches "{query}".</EmptyState>
-      </Box>
-    );
+    return <EmptyState>No match.</EmptyState>;
   }
   const sections = SECTIONS.filter((s) =>
     shown.some((row) => row.section === s.id),
@@ -208,7 +199,7 @@ const SearchResults = ({
   return (
     <Box>
       {sections.map((s) => (
-        <Box key={s.id} mb={0.75}>
+        <Box key={s.id} mb={0.5}>
           <Heading>{s.title}</Heading>
           <RowGrid
             rows={shown.filter((row) => row.section === s.id)}
@@ -220,10 +211,8 @@ const SearchResults = ({
   );
 };
 
-/// The rows of one section (or of one section's search matches), under their headings, with the line saying why governed
-/// rows are off once above the first of them.
+/// The rows of one section (or of one section's search matches), under their small headings.
 const RowGrid = ({ rows, view }: { rows: Row[]; view: View }) => {
-  const said = new Set<string>();
   let heading: string | undefined;
   return (
     <Box className="PrefsTab__rows">
@@ -237,17 +226,45 @@ const RowGrid = ({ rows, view }: { rows: Row[]; view: View }) => {
           );
         }
         heading = row.heading;
-        if (row.off && !said.has(row.off)) {
-          said.add(row.off);
-          parts.push(
-            <Box key="off" className="PrefsTab__wide" color="average">
-              {row.off}
-            </Box>,
-          );
-        }
-        parts.push(<RowView key="row" row={row} view={view} />);
+        parts.push(
+          row.control.kind === 'block' ? (
+            <BlockView key="row" row={row} view={view} />
+          ) : (
+            <RowView key="row" row={row} view={view} />
+          ),
+        );
         return <Fragment key={row.id}>{parts}</Fragment>;
       })}
+    </Box>
+  );
+};
+
+/// A tool that is a block of its own (a name list with its count, the tester): its label, help as the label's tooltip.
+const BlockView = ({ row, view }: { row: Row; view: View }) => {
+  const { control } = row;
+  if (control.kind !== 'block') return null;
+  const count =
+    view.rules && control.block !== 'tester'
+      ? ` ${nameCount(view.rules, control.block)}`
+      : '';
+  return (
+    <Box className="PrefsTab__block" data-row={row.id}>
+      <Tooltip content={row.help} position="top">
+        <Box className="PrefsTab__heading">
+          {row.label}
+          {count}
+        </Box>
+      </Tooltip>
+      {view.rules &&
+        (control.block === 'tester' ? (
+          <Tester data={view.rules} send={view.sendRules} />
+        ) : (
+          <NameList
+            listKey={control.block}
+            data={view.rules}
+            send={view.sendRules}
+          />
+        ))}
     </Box>
   );
 };
@@ -255,28 +272,6 @@ const RowGrid = ({ rows, view }: { rows: Row[]; view: View }) => {
 const RowView = ({ row, view }: { row: Row; view: View }) => {
   const { control } = row;
   const disabled = !!row.off;
-  if (control.kind === 'block') {
-    return (
-      <Box className="PrefsTab__wide PrefsTab__block" data-row={row.id}>
-        <Box bold>{row.label}</Box>
-        {row.help && (
-          <Box color="label" mb={0.3}>
-            {row.help}
-          </Box>
-        )}
-        {view.rules &&
-          (control.block === 'tester' ? (
-            <Tester data={view.rules} send={view.sendRules} />
-          ) : (
-            <NameList
-              listKey={control.block}
-              data={view.rules}
-              send={view.sendRules}
-            />
-          ))}
-      </Box>
-    );
-  }
   const rulesKey =
     control.kind === 'consent'
       ? control.mechanic.id
@@ -297,7 +292,7 @@ const RowView = ({ row, view }: { row: Row; view: View }) => {
         data-row={row.id}
         style={{ opacity: disabled ? 0.6 : 1 }}
       >
-        <Tooltip content={row.help} position="top">
+        <Tooltip content={row.off ?? row.help} position="top">
           <Label className="PrefsTab__label">{row.label}</Label>
         </Tooltip>
         <Box className="PrefsTab__control">
@@ -308,7 +303,6 @@ const RowView = ({ row, view }: { row: Row; view: View }) => {
               color="transparent"
               icon={open ? 'chevron-up' : 'chevron-down'}
               disabled={disabled}
-              tooltip={open ? 'Hide the rules' : 'Show and edit the rules'}
               onClick={() => view.toggleRules(rulesKey)}
             >
               {ruleCount(ruleRows.length)}
@@ -316,7 +310,7 @@ const RowView = ({ row, view }: { row: Row; view: View }) => {
           )}
         </Box>
       </Box>
-      {open && view.rules && (
+      {open && view.rules && rulesKey !== null && (
         <Box className="PrefsTab__wide PrefsTab__rules">
           <RuleList
             listKey={rulesKey}
@@ -328,6 +322,8 @@ const RowView = ({ row, view }: { row: Row; view: View }) => {
             }
             menu={view.rules.menu}
             send={view.sendRules}
+            edit={view.edits[rulesKey] ?? null}
+            onEdit={(edit, why) => view.setEdit(rulesKey, edit, why)}
           />
         </Box>
       )}

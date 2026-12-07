@@ -16,6 +16,7 @@ import { Provider } from 'jotai';
 import { type ComponentType, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadedMappings } from '../assets';
+import { update } from '../events/handlers/update';
 import {
   configAtom,
   gameDataAtom,
@@ -176,11 +177,18 @@ store.set(configAtom, {
 store.set(gameStaticDataAtom, {});
 // A preset's `__shared` key presets the window's useSharedState values (an intro already seen, a tab already open), and
 // `__click` names buttons (by their exact text) clicked in order once the window is drawn, before the shot: a view that is
-// the window's own state (a section picked), not its data.
-const { __shared, __click, ...windowData } = dataFor(name, variant) as Data & {
+// the window's own state (a section picked), not its data. `__check` is a list of steps the harness runs over the drawn
+// window with real input (tools/tgui_preview/render.ts runChecks): it is read from window.__previewCheck, never window data.
+const { __shared, __click, __check, ...windowData } = dataFor(
+  name,
+  variant,
+) as Data & {
   __shared?: Record<string, unknown>;
   __click?: string[];
+  __check?: unknown[];
 };
+(window as any).__previewCheck = __check ?? [];
+(window as any).__previewData = windowData;
 store.set(sharedAtom, __shared ?? {});
 store.set(gameDataAtom, windowData);
 // useBackend reads the store without subscribing, so the data is in place before the first render.
@@ -330,6 +338,14 @@ async function clickThrough(labels: string[]) {
     else console.warn(`preview: no button "${label}" to click`);
   }
 }
+
+/** A server answer delivered through the real update handler (the harness replays one): `data` replaces the window's data, as in the game. */
+(window as any).__previewUpdate = (data: Data) =>
+  update({
+    config: store.get(configAtom),
+    data,
+    static_data: undefined,
+  } as any);
 
 /** The window's fitted inner height (layouts/fitWindow.ts), for the render checks. */
 (window as any).__tguiFitWidth = () => measureFitWidth(document);

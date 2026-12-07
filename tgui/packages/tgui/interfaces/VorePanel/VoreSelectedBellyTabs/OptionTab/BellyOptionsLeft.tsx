@@ -9,12 +9,14 @@ import { VorePanelEditNumber } from '../../VorePanelElements/VorePanelEditNumber
 import { VorePanelEditSwitch } from '../../VorePanelElements/VorePanelEditSwitch';
 import { VorePanelEditText } from '../../VorePanelElements/VorePanelEditText';
 import { VoreSelectedWhitelist } from '../VisualTab/VoreSelecetedWhitelist';
+import { BellySpontSides } from './BellySpontSides';
 
 export const BellyOptionsLeft = (props: {
   editMode: boolean;
+  bellyName: string;
   bellyOptionData: BellyOptionData;
 }) => {
-  const { editMode, bellyOptionData } = props;
+  const { editMode, bellyName, bellyOptionData } = props;
   const {
     can_taste,
     is_feedable,
@@ -35,11 +37,19 @@ export const BellyOptionsLeft = (props: {
     vorespawn_blacklist,
     vorespawn_whitelist,
     vorespawn_absorbed,
+    spont_sides,
   } = bellyOptionData;
 
   return (
     <>
       <LabeledList>
+        <LabeledList.Item label="Spontaneous">
+          <BellySpontSides
+            editMode={editMode}
+            bellyName={bellyName}
+            sides={spont_sides ?? []}
+          />
+        </LabeledList.Item>
         <LabeledList.Item label="Can Taste">
           <VorePanelEditSwitch
             action="set_attribute"

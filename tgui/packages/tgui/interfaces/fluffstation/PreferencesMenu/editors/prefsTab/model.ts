@@ -15,35 +15,24 @@ import type { SegmentedOption } from '../../controls';
 import { labelForGroup, labelForKey } from '../../labels';
 import type { PrefCategory, PrefWidgetItem } from '../../types';
 
-export type SectionId =
-  | 'consent'
-  | 'people'
-  | 'prey'
-  | 'pred'
-  | 'spontaneous'
-  | 'size'
-  | 'soulcatcher'
-  | 'spawn'
-  | 'effects'
-  | 'privacy'
-  | 'backup'
-  | 'other';
+export type SectionId = 'consent' | 'people' | 'options';
 
-/// The sections in the order the list shows them. A section with no rows is left out of the list.
+/// The sections in the order the tabs show them. A section with no rows is left out.
 export const SECTIONS: { id: SectionId; title: string }[] = [
   { id: 'consent', title: 'Consent' },
   { id: 'people', title: 'People' },
-  { id: 'prey', title: 'As prey' },
-  { id: 'pred', title: 'As predator' },
-  { id: 'spontaneous', title: 'Spontaneous' },
-  { id: 'size', title: 'Size and handling' },
-  { id: 'soulcatcher', title: 'Soulcatcher' },
-  { id: 'spawn', title: 'Spawning' },
-  { id: 'effects', title: 'Sounds and effects' },
-  { id: 'privacy', title: 'Privacy' },
-  { id: 'backup', title: 'Backup and resleeving' },
-  { id: 'other', title: 'Other' },
+  { id: 'options', title: 'Options' },
 ];
+
+/// The small headings of the Options section, in order (a character preference group of the tab not named here follows them).
+export const OPTION_HEADINGS = [
+  'Prey',
+  'Size',
+  'Privacy',
+  'Spawning',
+  'Effects',
+  'Backup',
+] as const;
 
 export const sectionTitle = (id: SectionId) =>
   SECTIONS.find((s) => s.id === id)?.title ?? id;
@@ -86,14 +75,14 @@ export type Row = {
   /// Stable id: the inventory names rows by it.
   id: string;
   section: SectionId;
-  /// A plain heading the row is filed under inside its section (the consent groups), or none.
+  /// The small heading the row is filed under inside its section (a consent group, an Options heading), or none.
   heading?: string;
   /// A positive noun label that never changes with the value.
   label: string;
   /// The old tooltip, kept as the row's help.
   help?: string;
   control: Control;
-  /// Why the row is off: set while the setting that governs it is off. The row is shown disabled, never hidden.
+  /// Why the row is off: set while the setting that governs it is off. The row is shown disabled (this as its tooltip), never hidden.
   off?: string;
   /// The server actions (or preference keys) the row's control sends, as "editor:action" / "pref:key".
   sends: string[];
@@ -108,14 +97,6 @@ export type Senders = {
 export type TabData = {
   /// /datum/vore_look/proc/get_preference_data(): null while there is no body to read it from.
   prefs: Record<string, unknown> | null;
-  spont: {
-    active_belly: string | null;
-    bellies: Record<string, unknown>[];
-    spont_rear: string | null;
-    spont_front: string | null;
-    spont_left: string | null;
-    spont_right: string | null;
-  } | null;
   adult: { visible_tummies: boolean; micro_pickup: boolean } | null;
   rules: PrefEditorVoreRules | null;
   /// The character preferences the tab holds (the backup group, and any other group filed on the tab).
@@ -282,13 +263,6 @@ export const consentOptions = (mechanic: Mechanic): SegmentedOption[] => [
   ['0', 'No'],
 ];
 
-const SPONT_SIDES = [
-  ['rear', 'Belly for prey from behind'],
-  ['front', 'Belly for prey from the front'],
-  ['left', 'Belly for prey from the left'],
-  ['right', 'Belly for prey from the right'],
-] as const;
-
 /// Friendlier labels for the character preferences on the tab (the server's display_label is the fallback).
 const PREF_LABELS: Record<string, { label: string; help?: string }> = {
   auto_backup_implant: {
@@ -309,8 +283,8 @@ const PREF_LABELS: Record<string, { label: string; help?: string }> = {
   },
 };
 
-/// Which section a character preference group of the tab goes to.
-const PREF_GROUP_SECTION: Record<string, SectionId> = { backup: 'backup' };
+/// The Options heading of a character preference group of the tab (any other group is headed by its own label).
+const PREF_GROUP_HEADING: Record<string, string> = { backup: 'Backup' };
 
 /// Every row of the tab, in section order.
 export const buildRows = (data: TabData, send: Senders): Row[] => {
@@ -319,7 +293,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
   const flag = (key: string) => !!prefs?.[key];
   const voreSwitch = (
     id: string,
-    section: SectionId,
+    heading: (typeof OPTION_HEADINGS)[number],
     label: string,
     help: string,
     action: string,
@@ -327,7 +301,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
   ) =>
     rows.push({
       id,
-      section,
+      section: 'options',
+      heading,
       label,
       help,
       control: {
@@ -413,7 +388,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     // As prey.
     rows.push({
       id: 'selective_mode',
-      section: 'prey',
+      section: 'options',
+      heading: 'Prey',
       label: 'Selective belly mode',
       help: selectiveModeModel.tooltip,
       control: {
@@ -429,7 +405,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     });
     voreSwitch(
       'autotransfer',
-      'prey',
+      'Prey',
       'Auto-transfer between bellies',
       'Whether belly auto-transfer mechanics can move you.',
       'toggle_autotransferable',
@@ -437,7 +413,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     );
     voreSwitch(
       'leave_remains',
-      'prey',
+      'Prey',
       'Leave remains',
       'Your predator must have this setting enabled in their belly modes to allow remains to show up; if they do not, they will not leave your remains behind, even with this on.',
       'toggle_leaveremains',
@@ -445,49 +421,18 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     );
     voreSwitch(
       'digest_pain',
-      'prey',
+      'Prey',
       'Digestion pain messages',
       'Pain messages show when being digested.',
       'toggle_digest_pain',
       'digest_pain',
     );
 
-    // Spontaneous: which belly a spontaneously eaten prey goes into, per side.
-    if (data.spont) {
-      const spont = data.spont;
-      const active = spont.active_belly && capitalize(spont.active_belly);
-      const bellies = spont.bellies.map((belly) =>
-        String(belly.display_name || belly.name),
-      );
-      const options: [string, string][] = [
-        ...bellies.map((name): [string, string] => [name, name]),
-        ['Current Selected', 'Selected belly'],
-      ];
-      for (const [side, label] of SPONT_SIDES) {
-        rows.push({
-          id: `spont_${side}`,
-          section: 'spontaneous',
-          label,
-          help: `Which belly a prey caught by spontaneous vore from this side goes into. "Selected belly" is the one picked in the Vore Panel${active ? ` (now ${active})` : ''}.`,
-          control: {
-            kind: 'dropdown',
-            value: spont[`spont_${side}`] || 'Current Selected',
-            options,
-            onSelect: (value) =>
-              send.vorePrefs('set_spont_belly', {
-                attribute: side,
-                val: value,
-              }),
-          },
-          sends: ['vore_prefs:set_spont_belly'],
-        });
-      }
-    }
-
     // Size and handling.
     rows.push({
       id: 'size_strip',
-      section: 'size',
+      section: 'options',
+      heading: 'Size',
       label: 'Size stripping',
       help: stripModeModel.tooltip,
       control: {
@@ -516,7 +461,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     ) => {
       voreSwitch(
         `${who}_autoaccept`,
-        'spawn',
+        'Spawning',
         `Auto-accept latejoin ${noun}`,
         `Accepts a latejoiner's request to spawn as your ${noun === 'prey' ? 'prey' : 'predator'} on its own, after the delay below, instead of asking you.`,
         action,
@@ -524,7 +469,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
       );
       rows.push({
         id: `${who}_autoaccept_time`,
-        section: 'spawn',
+        section: 'options',
+        heading: 'Spawning',
         label: `Latejoin ${noun} auto-accept delay`,
         help: 'Seconds before the request is accepted for you.',
         control: {
@@ -541,7 +487,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
       });
       voreSwitch(
         `${who}_autoaccept_keep`,
-        'spawn',
+        'Spawning',
         `Keep latejoin ${noun} auto-accept between rounds`,
         'Saves the auto-accept and its delay with the character; without it they reset every round.',
         keepAction,
@@ -570,7 +516,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     // Sounds and effects: Vore FX governs the overlay opacity, so it comes first.
     voreSwitch(
       'vore_fx',
-      'effects',
+      'Effects',
       'Vore FX',
       "Whether a predator's belly may change your HUD and fullscreen overlays. Off, you never see their FX settings.",
       'toggle_fx',
@@ -578,7 +524,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     );
     rows.push({
       id: 'overlay_alpha',
-      section: 'effects',
+      section: 'options',
+      heading: 'Effects',
       label: 'Overlay opacity limit',
       help: 'Sets the maximum opacity of vore overlays, so that you can always have them be transparent if you want.',
       control: {
@@ -597,7 +544,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     });
     voreSwitch(
       'hunger_noises',
-      'effects',
+      'Effects',
       'Hunger noises',
       'Audible hunger noises.',
       'toggle_noisy',
@@ -605,7 +552,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     );
     voreSwitch(
       'belching',
-      'effects',
+      'Effects',
       'Belching while full',
       'Belching while full.',
       'toggle_noisy_full',
@@ -615,7 +562,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     // Privacy.
     voreSwitch(
       'eating_privacy',
-      'privacy',
+      'Privacy',
       'Subtle eating messages',
       'Sets the default for your bellies announcing ingesting or expelling prey: on, the messages are subtle; off, loud. Overwritten by belly-specific preferences if set.',
       'toggle_global_privacy',
@@ -623,7 +570,7 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     );
     voreSwitch(
       'death_privacy',
-      'privacy',
+      'Privacy',
       'Vore death privacy',
       'On, your vore deaths are not announced to ghosts.',
       'toggle_death_privacy',
@@ -637,7 +584,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     rows.push(
       {
         id: 'visible_tummies',
-        section: 'effects',
+        section: 'options',
+        heading: 'Effects',
         label: 'Visible stomach sprites',
         help: 'Enable seeing the various stomach sprites.',
         control: {
@@ -650,7 +598,8 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
       },
       {
         id: 'micro_pickup',
-        section: 'size',
+        section: 'options',
+        heading: 'Size',
         label: 'Pick up micros with help',
         help: 'Whether your help action (combat mode off) tries to pick up a micro, or to pet, hug or help them. It does not turn off the pick-up mechanics: that is "Be picked up, or pick others up" under Consent.',
         control: {
@@ -670,12 +619,11 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
       ? data.values[item.key]
       : item.value;
     const named = PREF_LABELS[item.key];
-    const section = PREF_GROUP_SECTION[group] ?? 'other';
     const isSwitch = item.widget === 'boolean';
     rows.push({
       id: `pref:${item.key}`,
-      section,
-      heading: section === 'other' && group ? labelForGroup(group) : undefined,
+      section: 'options',
+      heading: PREF_GROUP_HEADING[group] ?? labelForGroup(group),
       label: named?.label ?? labelForKey(item.key, item.label),
       help: named?.help,
       control: isSwitch
@@ -697,13 +645,21 @@ export const buildRows = (data: TabData, send: Senders): Row[] => {
     }
   }
 
-  // Keep section order, then the order the rows were made in.
+  // Keep section order, then (in Options) heading order, then the order the rows were made in.
   const order = new Map(SECTIONS.map((s, i) => [s.id, i]));
+  const headingOrder = (row: Row) => {
+    if (row.section !== 'options') return 0;
+    const at = (OPTION_HEADINGS as readonly string[]).indexOf(
+      row.heading ?? '',
+    );
+    return at < 0 ? OPTION_HEADINGS.length : at;
+  };
   return rows
     .map((row, i) => ({ row, i }))
     .sort(
       (a, b) =>
         (order.get(a.row.section) ?? 99) - (order.get(b.row.section) ?? 99) ||
+        headingOrder(a.row) - headingOrder(b.row) ||
         a.i - b.i,
     )
     .map(({ row }) => row);
