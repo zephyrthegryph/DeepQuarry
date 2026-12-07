@@ -1092,3 +1092,24 @@ rustydream` passes. Census sample (`test_census.py bw`, the first 600 normal-tie
 base = the lane's start with counters off, head = this lane, same image): 580 pass / 20 fail on both, 0 status and 0 message
 differences; 0 runtime errors before the first test on all four worlds. focus11 11/11 on both in the paired boots. Not compared
 against DreamDaemon (no DreamDaemon census rows on disk; base and head were compared with each other).
+
+## 2026-12-07 Boot class A items A2, A3, A5 (feat/runtime-natives-direct-1)
+
+From `runtime/docs/boot_profile.md` class A, as reassigned to this lane (A1 and A4 stay with `feat/runtime-speed-4`).
+
+- **A2 (`list -= x` in the generated `remove_materials`): not reproduced on current master, no change.** In a profiled research window
+  `remove_materials` is not in the top 25 by self time (the cutoff is 24.6 ms; the doc measured 1.56 s). A per-instruction timer found no
+  instruction of 300 us or more inside it, and an isolated probe of the same `list -= x` costs 2.6 us per call. The likeliest cause is
+  speed-4's deferred reference counting, which landed after the doc's measurement; not traced further.
+- **A3 (`for(turf in area)` in `get_area_turfs`).** Cause: the slow-op log puts the cost in the `IterLoad` of the outer `for(x in world)`
+  (245 ms), its first `IterNext` (130 ms) and `Ret` (35 ms): the loop built world contents for every object and filtered afterwards; the
+  inner area loop was cheap. Change: `Host::contents_for_loop(container, mask)` (default: `contents`); bworld builds only the categories the
+  loop's type mask names, from the world's object table, and an area loop that asks only for turfs takes the area's own contents. Snippet
+  `snip_area_loop_categories` in `runtime/conformance/host/host_natives1.dm`, DreamDaemon golden in `host_golden.txt`.
+- **A5 (`x.vars[name]` builds the whole vars list).** Change: the names list and its lookup index are built once per type; each `vars`
+  list starts with the shared index (`DmList::with_index`, `SharedIndex`, the index's first-position map is an `Arc` copied on its first
+  edit), so a read by name no longer scans or rebuilds the index. Snippet `snip_vars_index_shared` (a datum with 30 vars), golden beside it.
+
+Paired boots (focus11, 3 pairs, base = master at 12c83bb vs A3+A5; machine heavily loaded, walls 143-180 s): Atoms init medians 36.63 s vs
+36.94 s, "Initializations complete" medians 58.71 s vs 59.31 s, 11/11 tests on every boot. The difference is inside the noise; the gain the
+items target (about 0.4 s for A3, less for A5) cannot be seen at this load. Not verified: a census against DreamDaemon for A3/A5.
