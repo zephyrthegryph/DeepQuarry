@@ -1,0 +1,517 @@
+//! `/client` objects: a connection logged in to the world (step 2 of `runtime/docs/net-inventory.md`).
+//!
+//! Only the world thread runs this. The I/O side publishes a [`RuntimeServerEvent::ClientLogin`] at the login point of the
+//! bootstrap (after the client's phase-two acknowledgement, as DreamDaemon does); [`login`] makes the `/client` object, runs
+//! `/client/New` (the game's, or BYOND's default: find or make the mob, give it the key, run `Login()`), and answers on the
+//! connection's queue: first what the login itself produced (`output` to the client, then its verbs), then
+//! [`RuntimeServerCommand::LoginComplete`] with the world as the bootstrap describes it. The world encodes nothing; the I/O task
+//! turns each command into packets.
+//!
+//! Identity: the phase-one payload carries no key (`net-inventory.md`, "Login identity"). The key is the operator's:
+//! `BWORLD_CLIENT_KEY` (every login gets it), else `Guest-<connection id>`. A test sets [`Clients::key_policy`].
+//!
+//! Appearance ids: [`AppearanceIds`] interns every appearance the bootstrap describes into dense ids in the order they are
+//! first needed (turfs, areas, the view center, the mob). DreamDaemon's ids differ (its mob is 5 in the login capture, where
+//! ours is 3: it also numbers appearances it never sends); the replay compares packets with ids mapped one to one.
+//!
+//! Trace: `BWORLD_NET_TRACE=1` prints each login and logout on the world thread.
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use rustydream_bvm::{Host, Name, ObjId, Value};
+use rustydream_image::{ProcId, TypeId};
+use rustydream_protocol::initialization::ClientPhaseOneForm5161687;
+use rustydream_server::client_lifecycle::ConnectionId;
+use rustydream_server::runtime_listener::{RuntimeLogin, RuntimeLoginMob, RuntimeServerCommand};
+use rustydream_server::{RuntimeAppearance, RuntimeAppearanceKind, RuntimeResourceCatalog, RuntimeWorldLayout};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::run::Runner;
+use crate::world::{WORLD_OBJ, World};
+
+/// One logged-in connection.
+pub struct ClientConn {
+    pub connection: ConnectionId,
+    /// The `/client` object.
+    pub obj: ObjId,
+    pub peer: SocketAddr,
+    pub key: String,
+    pub outbound: UnboundedSender<RuntimeServerCommand>,
+}
+
+#[derive(Default)]
+pub struct Clients {
+    pub conns: Vec<ClientConn>,
+    /// The key every login gets (`BWORLD_CLIENT_KEY`); `None`: `Guest-<connection id>`.
+    pub key_policy: Option<String>,
+    /// The resource catalog the listener serves, to describe icons only by a registration the client has.
+    pub(crate) catalog: Option<Arc<RuntimeResourceCatalog>>,
+}
+
+impl Clients {
+    pub fn by_obj(&self, o: ObjId) -> Option<&ClientConn> {
+        self.conns.iter().find(|c| c.obj == o)
+    }
+
+    pub fn by_connection(&self, connection: ConnectionId) -> Option<&ClientConn> {
+        self.conns.iter().find(|c| c.connection == connection)
+    }
+}
+
+/// Dense appearance ids, in the order the bootstrap first needs each appearance.
+#[derive(Default)]
+pub struct AppearanceIds {
+    ids: BTreeMap<RuntimeAppearance, u32>,
+    pub list: Vec<RuntimeAppearance>,
+}
+
+impl AppearanceIds {
+    pub fn intern(&mut self, mut appearance: RuntimeAppearance) -> u32 {
+        appearance.id = 0;
+        if let Some(id) = self.ids.get(&appearance) {
+            return *id;
+        }
+        let id = self.list.len() as u32;
+        let mut record = appearance.clone();
+        record.id = id;
+        self.ids.insert(appearance, id);
+        self.list.push(record);
+        id
+    }
+}
+
+fn var(world: &mut World, o: ObjId, name: &[u8]) -> Value {
+    let id = world.names.intern(name);
+    Host::get_var(world, o, Name { id, text: name }).unwrap_or(Value::Null)
+}
+
+fn text_of(v: &Value) -> Option<String> {
+    match v {
+        Value::Str(s) => Some(String::from_utf8_lossy(s).into_owned()),
+        _ => None,
+    }
+}
+
+fn num_of(v: &Value) -> f32 {
+    v.as_num().unwrap_or(0.0)
+}
+
+/// BYOND's `ckey()`: the key lowercased with everything but letters and digits removed.
+pub fn ckey(key: &str) -> String {
+    key.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+fn client_type(world: &World) -> Option<TypeId> {
+    world.image.world.client_type.or_else(|| world.types.by_path("/client"))
+}
+
+/// The DM-defined proc `name` of `ty` (inherited included); `None` when only BYOND's built-in exists.
+fn dm_proc(runner: &mut Runner, ty: TypeId, name: &[u8]) -> Option<ProcId> {
+    let id = runner.vm.find_str(name)?;
+    runner.vm.find_proc(ty, id)
+}
+
+impl World {
+    /// The connection that plays `o`: `o` itself when it is a `/client`, else the client of a mob.
+    pub(crate) fn client_conn_of(&mut self, o: ObjId) -> Option<usize> {
+        if self.clients.conns.is_empty() {
+            return None;
+        }
+        if let Some(i) = self.clients.conns.iter().position(|c| c.obj == o) {
+            return Some(i);
+        }
+        if !self.is_type(o, self.roots.mob) {
+            return None;
+        }
+        match var(self, o, b"client") {
+            Value::Obj(c) => self.clients.conns.iter().position(|x| x.obj == c),
+            _ => None,
+        }
+    }
+
+    /// Queue a command for the connection at `index` (a closed connection drops it: its disconnect event follows).
+    pub(crate) fn send_client(&self, index: usize, command: RuntimeServerCommand) {
+        if let Some(c) = self.clients.conns.get(index) {
+            let _ = c.outbound.send(command);
+        }
+    }
+
+    /// The appearance of atom `o` as the client draws it, from its vars.
+    pub(crate) fn atom_appearance(&mut self, o: ObjId, kind: RuntimeAppearanceKind) -> RuntimeAppearance {
+        let name = text_of(&var(self, o, b"name")).unwrap_or_default();
+        let description = text_of(&var(self, o, b"desc")).unwrap_or_default();
+        let icon = match var(self, o, b"icon") {
+            Value::Null => None,
+            v => {
+                let path = self.path_of(&v).map(|p| String::from_utf8_lossy(&p).replace('\\', "/"));
+                match path {
+                    Some(p) if self.clients.catalog.as_ref().is_some_and(|c| c.registration_for(&p).is_some()) => Some(p),
+                    _ => {
+                        self.gap("note: login appearance icon has no resource registration (drawn without it)");
+                        None
+                    }
+                }
+            }
+        };
+        let icon_state = text_of(&var(self, o, b"icon_state")).unwrap_or_default();
+        let color = text_of(&var(self, o, b"color")).filter(|c| c.starts_with('#') && matches!(c.len(), 7 | 9));
+        let text = text_of(&var(self, o, b"text")).and_then(|t| t.bytes().next());
+        RuntimeAppearance {
+            id: 0,
+            kind,
+            name,
+            description,
+            icon,
+            icon_state,
+            direction: num_of(&var(self, o, b"dir")) as i32,
+            opacity: var(self, o, b"opacity").truthy(),
+            density: var(self, o, b"density").truthy(),
+            luminosity: num_of(&var(self, o, b"luminosity")).clamp(0.0, 255.0) as u8,
+            layer_bits: f64::from(num_of(&var(self, o, b"layer"))).to_bits(),
+            plane: num_of(&var(self, o, b"plane")) as i16,
+            invisibility: num_of(&var(self, o, b"invisibility")).clamp(0.0, 255.0) as u8,
+            pixel_x: num_of(&var(self, o, b"pixel_x")) as i16,
+            pixel_y: num_of(&var(self, o, b"pixel_y")) as i16,
+            pixel_w: num_of(&var(self, o, b"pixel_w")) as i16,
+            pixel_z: num_of(&var(self, o, b"pixel_z")) as i16,
+            alpha: match var(self, o, b"alpha") {
+                Value::Null => 255,
+                v => num_of(&v).clamp(0.0, 255.0) as u8,
+            },
+            color,
+            blend_mode: num_of(&var(self, o, b"blend_mode")).clamp(0.0, 255.0) as u8,
+            appearance_flags: num_of(&var(self, o, b"appearance_flags")) as u32,
+            text,
+        }
+    }
+
+    /// The world as a login bootstrap describes it: settings, map size, and every cell's turf and area with their
+    /// appearances (interned into `ids`). Computed at each login (the map step replaces it with the published snapshot).
+    pub(crate) fn login_layout(&mut self, ids: &mut AppearanceIds) -> Result<RuntimeWorldLayout, String> {
+        let world_name = text_of(&var(self, WORLD_OBJ, b"name")).unwrap_or_default();
+        let status = text_of(&var(self, WORLD_OBJ, b"status")).unwrap_or_default();
+        let view_size = match var(self, WORLD_OBJ, b"view") {
+            Value::Num(r) => {
+                let side = (2.0 * r.max(0.0) + 1.0) as u16;
+                [side, side]
+            }
+            Value::Str(s) => {
+                let s = String::from_utf8_lossy(&s).into_owned();
+                let mut it = s.split('x').map(|p| p.trim().parse::<u16>().unwrap_or(15));
+                [it.next().unwrap_or(15), it.next().unwrap_or(15)]
+            }
+            _ => [15, 15],
+        };
+        let [iw, ih, _] = self.image.world.icon_dimensions_format;
+        let tick_ms = if self.image.world.tick_lag_ms == 0 { 100 } else { self.image.world.tick_lag_ms };
+        let dims = self.dims;
+        let mut layout = RuntimeWorldLayout::uniform(dims).map_err(|e| format!("{e:#}"))?;
+        layout.world_name = world_name;
+        layout.status = status;
+        layout.tick_interval_ms = u16::try_from(tick_ms).unwrap_or(u16::MAX);
+        layout.icon_dimensions = [if iw == 0 { 32 } else { iw }, if ih == 0 { 32 } else { ih }];
+        layout.view_size = view_size;
+        let cells = self.cells.clone();
+        let mut turfs = Vec::with_capacity(cells.len());
+        let mut area_of_cell = Vec::with_capacity(cells.len());
+        for t in &cells {
+            match t {
+                Some(t) => {
+                    let a = self.atom_appearance(*t, RuntimeAppearanceKind::Turf);
+                    turfs.push(ids.intern(a));
+                    area_of_cell.push(self.obj(*t).loc);
+                }
+                None => {
+                    turfs.push(0);
+                    area_of_cell.push(None);
+                }
+            }
+        }
+        // Area instances are dense by first occurrence in map order; each maps to its area's appearance.
+        let mut instance_of: BTreeMap<Option<ObjId>, u32> = BTreeMap::new();
+        let mut instances = Vec::with_capacity(cells.len());
+        let mut area_appearances = BTreeMap::new();
+        for a in &area_of_cell {
+            let next = instance_of.len() as u32;
+            let instance = *instance_of.entry(*a).or_insert(next);
+            if instance == next {
+                let appearance = match a {
+                    Some(a) => {
+                        let ap = self.atom_appearance(*a, RuntimeAppearanceKind::Area);
+                        ids.intern(ap)
+                    }
+                    None => 0,
+                };
+                area_appearances.insert(instance, appearance);
+            }
+            instances.push(instance);
+        }
+        layout.turf_appearances = turfs;
+        layout.area_instances = instances;
+        layout.area_appearances = area_appearances;
+        Ok(layout)
+    }
+}
+
+/// The key a new connection logs in with (see the module doc).
+fn login_key(world: &World, connection: ConnectionId) -> String {
+    if let Some(k) = &world.clients.key_policy {
+        return k.clone();
+    }
+    match std::env::var("BWORLD_CLIENT_KEY") {
+        Ok(k) if !k.trim().is_empty() => k.trim().to_string(),
+        _ => format!("Guest-{}", connection.0),
+    }
+}
+
+/// `ClientLogin`: make the `/client`, run `/client/New`, answer the I/O task (see the module doc).
+pub fn login(
+    runner: &mut Runner,
+    connection: ConnectionId,
+    peer: SocketAddr,
+    identity: ClientPhaseOneForm5161687,
+    outbound: UnboundedSender<RuntimeServerCommand>,
+) {
+    let trace = runner.world.net.as_ref().is_some_and(|n| n.trace);
+    let Some(ty) = client_type(&runner.world) else {
+        runner.world.gap("note: client login refused (the program has no /client type)");
+        let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+        return;
+    };
+    let key = login_key(&runner.world, connection);
+    let c = runner.world.create_object(ty);
+    let w = &mut runner.world;
+    w.set_named(c, b"key", Value::text(&key));
+    w.set_named(c, b"ckey", Value::text(&ckey(&key)));
+    w.set_named(c, b"address", Value::text(&peer.ip().to_string()));
+    // The phase-one payload's persistent token stands in for the computer id (a stable per-installation value).
+    let computer_id = match identity {
+        ClientPhaseOneForm5161687::NonGuest(p) => p.persistent_client_token.iter().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(*b))),
+        _ => 0,
+    };
+    w.set_named(c, b"computer_id", Value::text(&computer_id.to_string()));
+    w.set_named(c, b"byond_version", Value::Num(516.0));
+    w.set_named(c, b"byond_build", Value::Num(1687.0));
+    w.set_named(c, b"connection", Value::text("seeker"));
+    w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone() });
+    if trace {
+        eprintln!("[net] c{} login: key {key:?} from {peer}, /client {:?}", connection.0, c);
+    }
+    // `/client/New()`: the game's, whose `..()` reaches the default (host `call_parent_vm`), or the default itself.
+    let result = match dm_proc(runner, ty, b"New") {
+        Some(p) => runner.call_now(p, Value::Obj(c), Vec::new()),
+        None => Some(default_client_new(&mut runner.vm, &mut runner.world, c)),
+    };
+    // A New that returned null refuses the client (one that slept counts as accepted: it goes on in the scheduler).
+    if matches!(result, Some(Value::Null)) && !matches!(var(&mut runner.world, c, b"mob"), Value::Obj(_)) {
+        if trace {
+            eprintln!("[net] c{} /client/New returned null: refused", connection.0);
+        }
+        runner.world.clients.conns.retain(|x| x.connection != connection);
+        let _ = Host::delete_object(&mut runner.world, c);
+        let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+        return;
+    }
+    match login_answer(runner, c) {
+        Ok(answer) => {
+            for command in answer.verbs {
+                let _ = outbound.send(command);
+            }
+            let _ = outbound.send(RuntimeServerCommand::LoginComplete(Box::new(answer.login)));
+        }
+        Err(e) => {
+            runner.world.gap(format!("note: client login could not be described ({e})"));
+            eprintln!("[net] c{} login failed: {e}", connection.0);
+            let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+        }
+    }
+}
+
+struct LoginAnswer {
+    verbs: Vec<RuntimeServerCommand>,
+    login: RuntimeLogin,
+}
+
+/// The client's verbs (its mob's, then its own; a proc once), the bootstrap layout, the view center and the mob.
+fn login_answer(runner: &mut Runner, c: ObjId) -> Result<LoginAnswer, String> {
+    let w = &mut runner.world;
+    let mob = match var(w, c, b"mob") {
+        Value::Obj(m) if !w.obj(m).deleted => Some(m),
+        _ => None,
+    };
+    let mut procs: Vec<ProcId> = Vec::new();
+    for holder in mob.into_iter().chain(std::iter::once(c)) {
+        if let Value::List(l) = var(w, holder, b"verbs") {
+            for item in w.lists.get(l).map(|x| x.items.clone()).unwrap_or_default() {
+                if let Value::Proc(p) = item {
+                    if !procs.contains(&p) {
+                        procs.push(p);
+                    }
+                }
+            }
+        }
+    }
+    let mut verbs = Vec::new();
+    let mut verb_indices = Vec::new();
+    let image = w.image.clone();
+    for p in procs {
+        let def = &image.procs[p.index()];
+        // The verb index on the wire is the proc's index in the program (the probe's one verb is proc 3, and the login
+        // capture registers index 3).
+        let Ok(index) = u16::try_from(p.index()) else {
+            w.gap("note: verb not registered (its proc index does not fit the verb index)");
+            continue;
+        };
+        if !def.params.is_empty() {
+            w.gap("note: verb with arguments not registered yet (argument descriptors: step 3)");
+            continue;
+        }
+        let s = |id: Option<rustydream_image::StrId>| id.map(|i| String::from_utf8_lossy(image.string(i)).into_owned()).unwrap_or_default();
+        verbs.push(RuntimeServerCommand::RegisterVerb {
+            index,
+            name: s(def.name),
+            description: s(def.desc),
+            category: s(def.category),
+            arguments: Vec::new(),
+            // The ordinary tail's flag byte is 4 for the probe verb; attribute bits 3 and 4 add 0x01 and 0x40 (server crate).
+            attributes: 0,
+        });
+        verb_indices.push(index);
+    }
+    let mut ids = AppearanceIds::default();
+    let layout = w.login_layout(&mut ids)?;
+    // DreamDaemon's view center: an appearance named "client", text "c", facing south.
+    let view_center = RuntimeAppearance {
+        id: 0,
+        kind: RuntimeAppearanceKind::ViewCenter,
+        name: "client".into(),
+        description: String::new(),
+        icon: None,
+        icon_state: String::new(),
+        direction: 2,
+        opacity: false,
+        density: false,
+        luminosity: 0,
+        layer_bits: 0.0_f64.to_bits(),
+        plane: 0,
+        invisibility: 0,
+        pixel_x: 0,
+        pixel_y: 0,
+        pixel_w: 0,
+        pixel_z: 0,
+        alpha: 255,
+        color: None,
+        blend_mode: 0,
+        appearance_flags: 0,
+        text: Some(b'c'),
+    };
+    let mut view_center_record = view_center.clone();
+    view_center_record.id = ids.intern(view_center);
+    let mob = mob.map(|m| {
+        let a = w.atom_appearance(m, RuntimeAppearanceKind::Movable);
+        let mut record = a.clone();
+        record.id = ids.intern(a);
+        RuntimeLoginMob { appearance: record, verb_indices }
+    });
+    let mut layout = layout;
+    layout.appearances = ids.list;
+    Ok(LoginAnswer { verbs, login: RuntimeLogin { layout: Arc::new(layout), view_center: view_center_record, mob } })
+}
+
+/// BYOND's default `/client/New()`: the mob whose key is the client's (and that nobody plays), else a new `world.mob`
+/// named after the key; the mob gets the key, which runs its `Login()`. Returns the mob.
+pub(crate) fn default_client_new(vm: &mut rustydream_bvm::Vm, world: &mut World, c: ObjId) -> Value {
+    let key = text_of(&var(world, c, b"key")).unwrap_or_default();
+    let mut mob = None;
+    let mob_root = world.roots.mob;
+    for i in 0..world.objects.len() {
+        let o = ObjId(i as u32);
+        let rec = world.obj(o);
+        if rec.deleted || rec.freed || !matches!(rec.kind, crate::world::Kind::Real) || !world.is_type(o, mob_root) {
+            continue;
+        }
+        if text_of(&var(world, o, b"key")).as_deref() == Some(key.as_str()) && !matches!(var(world, o, b"client"), Value::Obj(_)) {
+            mob = Some(o);
+            break;
+        }
+    }
+    let mob = match mob {
+        Some(m) => m,
+        None => {
+            let Some(ty) = world.image.world.default_mob.or(mob_root) else {
+                world.gap("note: default client/New has no world.mob type");
+                return Value::Null;
+            };
+            match vm.new_sync(world, ty, Vec::new()) {
+                Ok(Value::Obj(m)) => {
+                    world.set_named(m, b"name", Value::text(&key));
+                    m
+                }
+                Ok(_) => return Value::Null,
+                Err(e) => {
+                    world.gap(format!("note: default client/New could not make the mob ({})", e.message));
+                    return Value::Null;
+                }
+            }
+        }
+    };
+    world.set_named(mob, b"key", Value::text(&key));
+    world.set_named(mob, b"ckey", Value::text(&ckey(&key)));
+    world.set_named(mob, b"client", Value::Obj(c));
+    world.set_named(c, b"mob", Value::Obj(mob));
+    world.set_named(c, b"eye", Value::Obj(mob));
+    let login = world.obj(mob).ty.and_then(|t| vm.find_str(b"Login").and_then(|n| vm.find_proc(t, n)));
+    match login {
+        Some(p) => {
+            if let Err(e) = vm.call_sync(world, p, Value::Obj(mob), Vec::new()) {
+                world.gap(format!("note: Login() failed at login ({})", e.message));
+            }
+        }
+        None => default_login(world, mob),
+    }
+    Value::Obj(mob)
+}
+
+/// BYOND's default `/mob/Login()`: a mob with no location is put on the first turf (map order) that is not dense and holds
+/// nothing dense.
+pub(crate) fn default_login(world: &mut World, mob: ObjId) {
+    if world.obj(mob).loc.is_some() {
+        return;
+    }
+    let cells = world.cells.clone();
+    for t in cells.into_iter().flatten() {
+        if var(world, t, b"density").truthy() {
+            continue;
+        }
+        let contents = world.obj(t).contents.clone();
+        if contents.into_iter().any(|o| var(world, o, b"density").truthy()) {
+            continue;
+        }
+        world.relocate(mob, Some(t));
+        return;
+    }
+}
+
+/// The connection closed: `/client/Del()` (the game's, else the default, which runs the mob's `Logout()`), then the client
+/// is gone and its mob has no client.
+pub fn logout(runner: &mut Runner, connection: ConnectionId) {
+    let Some(i) = runner.world.clients.conns.iter().position(|c| c.connection == connection) else { return };
+    let c = runner.world.clients.conns[i].obj;
+    if runner.world.net.as_ref().is_some_and(|n| n.trace) {
+        eprintln!("[net] c{} logout", connection.0);
+    }
+    let ty = runner.world.obj(c).ty;
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Del")) {
+        runner.call_now(p, Value::Obj(c), Vec::new());
+    }
+    if let Value::Obj(m) = var(&mut runner.world, c, b"mob") {
+        if let Some(p) = runner.world.obj(m).ty.and_then(|t| dm_proc(runner, t, b"Logout")) {
+            runner.call_now(p, Value::Obj(m), Vec::new());
+        }
+        runner.world.set_named(m, b"client", Value::Null);
+    }
+    runner.world.clients.conns.retain(|x| x.connection != connection);
+    let _ = Host::delete_object(&mut runner.world, c);
+}

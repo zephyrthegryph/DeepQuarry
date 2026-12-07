@@ -120,3 +120,14 @@ from the phase-one bytes (see "Login identity"), so a replay needs the key suppl
 - **Identity.** No key is on the wire; an operator-chosen identity policy is required (see "Login identity").
 - **Topic null reply and `0x83` captures.** The tree has no DreamDaemon capture of a `0x83` query or reply (`protocol.md` cites
   community clients); the null-result form is unknown. Step 1 closes the query without a reply on null and says so.
+
+## Step 2 (landed): what changed in the table
+
+- Client mob reference (`0x0071`), eye (`0x0038`): bworld has a `/client` (`client.rs`); `client.mob`, `client.eye`, `mob.client`,
+  `key`, `ckey`, `address`, `computer_id`, `byond_version`, `byond_build`, `connection` are set at login.
+- Incoming text (`0x0027`): routed to the client queue. Verbs (`0x0011`): registered at login (verbs without arguments).
+- Phase two (`0x003b`): from the program, except `client.authenticate`, which the image does not expose (`BWORLD_CLIENT_AUTHENTICATE`).
+- Appearance (`0x0026`): interned per login into dense ids (`client::AppearanceIds`), not yet a world-level table (step 4).
+- The design's "connect event" is `ClientLogin` inside the bootstrap, not `InteractiveReady` after readiness: DreamDaemon's
+  stream carries the login's output before the map, so the world must log the client in before the I/O task sends the map.
+

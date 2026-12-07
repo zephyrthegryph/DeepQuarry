@@ -347,6 +347,12 @@ impl LiveWorldCoordinator {
                 let _ = reply.send(answer);
                 Ok(BridgeProgress::default())
             }
+            // Only bworld's listener enables the world-login bootstrap (`RuntimeListenerOptions::world_login`); this
+            // bridge's listener publishes connections at readiness instead, so the event never reaches it.
+            RuntimeServerEvent::ClientLogin { outbound, .. } => {
+                let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+                Ok(BridgeProgress::default())
+            }
             RuntimeServerEvent::InteractiveReady {
                 connection,
                 peer,
@@ -1375,6 +1381,7 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         color: appearance.color,
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
+        text: None,
     }
 }
 

@@ -141,7 +141,10 @@ Work list and per-family state: `net-inventory.md`.
 - [x] Stateless `0x83` query answered by `world/Topic` on the world thread (text and number results; the null result
       closes without a reply: no DreamDaemon capture of that form is retained)
 - [x] Per-connection packet trace (`RUSTYDREAM_PACKET_TRACE`)
-- [ ] `/client` object, `client/New` and `Login` from a connect event, initialization packets from bworld's data
+- [x] `/client` object, `client/New` and `Login` from a connect event, initialization packets from bworld's data
+      (`crates/bworld/tests/net_login.rs`: the login capture replayed, 23 of 28 server packets byte-equal, `0x0072`
+      equal but for the instance word, the login mob's raw flag 0x40 a known difference, the map packets `0x0008`,
+      `0x0007` and the `0x006a` viewport are step 4)
 - [ ] Direct messages (`output`, `browse`, `winset`, sounds, verbs) and input routed between DM and the client queue
 - [ ] Map snapshot, per-client view state, map workers
 

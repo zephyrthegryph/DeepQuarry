@@ -1093,6 +1093,12 @@ impl Host for World {
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
+                // `world << x` also reaches every connected client (`world.log << x` only the log).
+                if matches!(self.obj(*o).kind, Kind::World) {
+                    for i in 0..self.clients.conns.len() {
+                        self.send_client(i, client_text(text));
+                    }
+                }
                 self.log_lines += 1;
                 if self.echo_log {
                     println!("world.log: [{:.2}s cpu={:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time, String::from_utf8_lossy(text));
@@ -1139,8 +1145,12 @@ impl Host for World {
                 }
                 std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
-            Value::Obj(_) => {
-                self.gap("note: output to a mob or client dropped (no clients are connected)");
+            Value::Obj(o) => {
+                // A client, or a mob a client plays: incoming text on that connection (`client.rs`).
+                match self.client_conn_of(*o) {
+                    Some(i) => self.send_client(i, client_text(text)),
+                    None => self.gap("note: output to a mob or client nobody plays dropped"),
+                }
                 Ok(())
             }
             // `null << x` (a pilot slot that is empty) does nothing, as on DreamDaemon (host corpus `output_to_null_and_list`).
@@ -1248,9 +1258,23 @@ impl Host for World {
         Ok(None)
     }
 
+    fn call_parent_vm(&mut self, vm: &mut rustydream_bvm::Vm, src: &Value, name: &[u8], _args: &[Value]) -> Option<HostResult<Value>> {
+        // The default `/client/New()` makes (or finds) the mob and runs its `Login()`, which needs the interpreter.
+        let Value::Obj(c) = src else { return None };
+        if name == b"New" && self.clients.by_obj(*c).is_some() {
+            return Some(Ok(crate::client::default_client_new(vm, self, *c)));
+        }
+        None
+    }
+
     fn call_parent(&mut self, src: &Value, name: &[u8], args: &[Value]) -> HostResult<Value> {
         let Value::Obj(o) = src else { return Ok(Value::Null) };
         let o = *o;
+        // The default `/mob/Login()` places a mob that has no location (`client.rs`).
+        if name == b"Login" && self.is_type(o, self.roots.mob) {
+            crate::client::default_login(self, o);
+            return Ok(Value::Null);
+        }
         match name {
             // `/atom/movable/New(loc)` places the new atom.
             b"New" => {
@@ -2675,4 +2699,12 @@ fn text_file_read(bytes: Vec<u8>) -> Vec<u8> {
         return bytes;
     }
     bytes.into_iter().filter(|&b| b != b'\r').collect()
+}
+
+/// Incoming text for a client: what `<<` wrote and the line break DreamDaemon adds (`official-516.1687-login.json`:
+/// `src << "PROBE login"` arrives as `PROBE login\n`).
+fn client_text(text: &[u8]) -> rustydream_server::runtime_listener::RuntimeServerCommand {
+    let mut t = text.to_vec();
+    t.push(b'\n');
+    rustydream_server::runtime_listener::RuntimeServerCommand::Text { text: t }
 }
