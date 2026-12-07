@@ -788,7 +788,7 @@ impl Vm {
             let mut counts: crate::fxhash::FxHashMap<(bool, u32), u32> = Default::default();
             let mut seen: crate::fxhash::FxHashSet<u32> = Default::default();
             let mut pending: Vec<crate::ids::ListId> = Vec::new();
-            let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, pending: &mut Vec<crate::ids::ListId>, seen: &mut crate::fxhash::FxHashSet<u32>| {
+            let take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, pending: &mut Vec<crate::ids::ListId>, seen: &mut crate::fxhash::FxHashSet<u32>| {
                 if let Some(k) = key(v) {
                     *counts.entry(k).or_insert(0) += 1;
                 }
@@ -919,7 +919,7 @@ impl Vm {
         pending: &mut Vec<crate::ids::ListId>,
         visited: &mut u64,
     ) {
-        let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, seen: &mut crate::fxhash::FxHashSet<u32>, pending: &mut Vec<crate::ids::ListId>| {
+        let take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, seen: &mut crate::fxhash::FxHashSet<u32>, pending: &mut Vec<crate::ids::ListId>| {
             match v {
                 Value::Obj(o) => *counts.entry((false, o.0)).or_insert(0) += 1,
                 Value::List(l) => {
