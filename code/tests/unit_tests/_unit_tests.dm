@@ -1547,6 +1547,7 @@
 #include "machinery_arg_fields_tests.dm"
 #include "machinery_keeps_dead_tests.dm"
 #include "beacon_topic_gate_tests.dm"
+#include "belly_setup_tests.dm"
 #include "machinery_last_kiosk_tests.dm"
 #include "machinery_last_occupant_tests.dm"
 #include "machinery_last_aicore_tests.dm"

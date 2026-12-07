@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Character setup has a Bellies tab: open the Vore Panel on your character slot's bellies from the lobby (or in game) and edit, add, remove and reorder them, with their messages, liquids, visuals, sounds and soulcatcher settings. Edits save to the slot; your body in a round keeps its bellies until you load them from the slot."
+  - bugfix: "The Vore Panel's belly import and export now act on the panel's bellies, and an import marks the panel unsaved."

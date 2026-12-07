@@ -43,4 +43,6 @@
 		gem.set_setting_flags(NONE)
 		gem.toggle_setting(soulcatcher_data["setting_flags"])
 
+	// The host's own panel shows the import unsaved (its Save writes it), not the import window.
+	host.vore_panel()?.set_unsaved_changes(TRUE)
 	return TRUE
