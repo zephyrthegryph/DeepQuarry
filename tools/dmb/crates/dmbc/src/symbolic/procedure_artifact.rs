@@ -362,8 +362,15 @@ impl Contribution {
             && self.binding.helpers.iter().zip(&previous.helpers).all(|(a, b)| a.same_paths(b))
     }
     /// The unit and its helpers, without replaying link rows (the link session reads those from `link_source`).
-    pub(super) fn into_frozen(self, units: &mut Vec<FrozenUnit>, helpers: &mut Vec<FrozenHelper>) {
+    /// The frozen unit and helpers of this contribution, copied (the contribution is kept for the next request).
+    pub(super) fn frozen_copy(&self, units: &mut Vec<FrozenUnit>, helpers: &mut Vec<FrozenHelper>) {
         let Self { artifact, binding } = self;
+        let binding = ProcedureRevisionBinding {
+            origin: binding.origin.clone(),
+            debug: binding.debug.clone(),
+            helpers: binding.helpers.clone(),
+            abi: binding.abi.clone(),
+        };
         units.push(FrozenUnit {
             lowered: FrozenUnitMetadata {
                 warnings: artifact.warnings.clone(),
