@@ -68,7 +68,9 @@ impl Vm {
     fn type_var_initial<H: Host>(&mut self, host: &mut H, ty: TypeId, name: StrId) -> Value {
         for t in self.type_chain(ty) {
             let def = &self.image.types[t.index()];
-            let hit = def.var_defaults.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
+            // A type that sets a variable twice (`display_name = "a"` then `display_name = "b"`, or two blocks of one path) has
+            // both in its list: the last one is the default, as DreamDaemon reads it (host corpus `initial_duplicate_override`).
+            let hit = def.var_defaults.iter().rev().find(|(n, _)| *n == name).map(|(_, c)| *c);
             if let Some(c) = hit {
                 return self.initial_const(&c);
             }
@@ -199,8 +201,7 @@ impl Vm {
         }
         let items = f.args[..f.passed.min(f.args.len())].to_vec();
         let id = host.lists().alloc_items(items);
-        // The frame holds its `args` list (released with the frame).
-        host.lists().rc.inc_list(id);
+        // The frame holds its `args` list (a frame place: not counted while the fiber runs, let go with the frame).
         Vm::frame(fib).args_list = Some(id);
         Value::List(id)
     }
@@ -237,7 +238,7 @@ impl Vm {
             }
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_var(host, fib, b)
             }
             VarRef::Initial(inner) => self.read_initial(host, fib, inner),
@@ -262,7 +263,7 @@ impl Vm {
         match inner {
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_issaved(host, fib, b)
             }
             VarRef::CacheIndex => {
@@ -299,7 +300,7 @@ impl Vm {
         match inner {
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_initial(host, fib, b)
             }
             // `initial(D.vars[name])` (datum_signature compares each var with it): the declared default of the var the bound
@@ -339,7 +340,8 @@ impl Vm {
                         if let Some(ty) = host.type_of(o) {
                             for t in self.type_chain(ty) {
                                 let def = &self.image.types[t.index()];
-                                let hit = def.var_defaults.iter().find(|(n, _)| n == name).map(|(_, c)| *c);
+                                // The last of a twice-set variable (see `type_var_initial`).
+                                let hit = def.var_defaults.iter().rev().find(|(n, _)| n == name).map(|(_, c)| *c);
                                 if let Some(c) = hit {
                                     return Ok(self.initial_const(&c));
                                 }
@@ -416,7 +418,7 @@ impl Vm {
             }
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.place(host, fib, b)?
             }
             _ => return Err(Trap::Runtime("this variable operand cannot be assigned".into())),
@@ -465,9 +467,9 @@ impl Vm {
                 self.globals_gen += 1;
                 Vm::store_counted(host, &mut self.globals[*i], v);
             }
-            Place::Dot => Vm::store_counted(host, &mut Vm::frame(fib).dot, v),
-            Place::Src => Vm::store_counted(host, &mut Vm::frame(fib).src, v),
-            Place::Usr => Vm::store_counted(host, &mut Vm::frame(fib).usr, v),
+            Place::Dot => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Dot, v),
+            Place::Src => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Src, v),
+            Place::Usr => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Usr, v),
             Place::Field(o, n, key) => {
                 let Some(v) = self.write_obj_field_fast(host, *o, *key, v) else { return Ok(()) };
                 self.write_obj_field_slow(host, *o, *n, *key, crate::fieldic::index(*key), v)?;
@@ -484,8 +486,8 @@ impl Vm {
                 }
             }
             Place::Elem(l, k) => self.list_put(host, *l, k, v)?,
-            Place::CacheReg => Vm::frame(fib).cache = v,
-            Place::KeyReg => Vm::frame(fib).cache_key = v,
+            Place::CacheReg => self.set_cache(host, fib, v),
+            Place::KeyReg => self.set_cache_key(host, fib, v),
             Place::Discard => {}
         }
         Ok(())
@@ -609,18 +611,25 @@ impl Vm {
                 return Value::List(l);
             }
         }
-        let items: Vec<Value> = match host.type_of(o) {
-            Some(ty) => match self.vars_names.get(&ty) {
-                Some(cached) => cached.as_ref().clone(),
-                None => {
-                    let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
-                    self.vars_names.insert(ty, std::sync::Arc::new(names.clone()));
-                    names
-                }
-            },
-            None => self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect(),
+        // The names and their lookup index are built once per type: each object's list starts with the type's index, so
+        // `vars[name]` reads hash at once (`look_cache_key` reads a few names of every atom's `vars`: each list used to be scanned,
+        // then indexed again, per atom).
+        let mut list = match host.type_of(o) {
+            Some(ty) => {
+                let (names, index) = match self.vars_names.get(&ty) {
+                    Some(cached) => cached.clone(),
+                    None => {
+                        let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
+                        let index = crate::list::DmList::index_of_items(&names);
+                        let entry = (std::sync::Arc::new(names), index);
+                        self.vars_names.insert(ty, entry.clone());
+                        entry
+                    }
+                };
+                crate::list::DmList::with_index(names.as_ref().clone(), &index)
+            }
+            None => crate::list::DmList::from_items(self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect()),
         };
-        let mut list = crate::list::DmList::from_items(items);
         list.vars_of = Some(o);
         let l = host.lists().alloc(list);
         // The list holds its object (`ListStore::alloc` counts `vars_of`); the map here is only a cache of it.

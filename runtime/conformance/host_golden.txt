@@ -2,6 +2,28 @@
 === animate_then_set
 255 5 7 1
 === end
+=== animated_blend_frames
+1+2: #ff0000 #7f0080 _
+2+3: #7f0080 #ff0000 #7f0080 _
+3+2: #7f0080 #ff0000 #7f0080 _
+mul: #00000080 #0000ff40
+under: #7f0080 #0000ffc0
+same: #7f0080 #7f0080 1
+ins: #ff0000 _
+icon: #ff0000 #7f0080
+=== end
+=== animated_icon_ops
+copy: #ff0000 #0000ff80 _
+mask: #ff000080 #0000ff40 _
+tone: #1f5c7a80 #0b212c40 _
+map: #80000080 #00008040
+icon(): #0000ff80 #0000ff80 #0000ff80 _
+=== end
+=== animated_icon_resource
+res: #ff0000 #0000ff80 _ 1
+flat: #ff0000 #7f0080
+res2: #ff0000 #7f0080 _
+=== end
 === appearance_interned
 1 1 1
 0
@@ -30,6 +52,16 @@ less 5 1 1
 === end
 === area_coords_cached
 1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
+=== end
+=== area_loop_categories
+turfs T1,T2
+objs o
+mobs m
+movables o,m
+areas in area 0
+area in world 1
+turfs in world 1
+objs in world 1
 === end
 === area_refcount
 fresh 1 datum 1
@@ -228,6 +260,18 @@ obj 1 1 0
 remove 1
 back 1 0
 === end
+=== database_rows
+open 1 0 0
+create 1 0 0 
+insert 1 1
+select 1
+row 1 alice 2.5 1 3
+row 2 bob's 7 2 3
+after 1 0 id,name,score name
+diff 1
+error 0 1 no such table: missing
+add 1 1 {"one":1,"two":2}
+=== end
 === fcopy_rsc_file
 1 0 0
 1 {"a":1}
@@ -298,6 +342,9 @@ value 3
 4 4 #ff0000 #ff0000
 16 16 #0000ff80 #0000ff80
 4 4 #ff0000
+=== end
+=== icon_datum_written_by_own_proc
+0 1 1 0 1
 === end
 === icon_dir_argument
 0 1 1 0 2
@@ -373,6 +420,12 @@ d 1 b 7 3
 e 1 b 7 3
 f 1 0 
 === end
+=== image_template_overlays
+1 1 1 1 1 1 b
+b #ff0000
+0 1
+1 1
+=== end
 === image_text_first
 1 a 1 b 1 b 0
 === end
@@ -383,6 +436,9 @@ f 1 0
 num 0 0
 text 0
 datum 0
+=== end
+=== initial_duplicate_override
+second second second two two two
 === end
 === initial_of_built_default
 0 0 0 0 1 0 0 0 0
@@ -436,12 +492,25 @@ value null
 === list_index_null_reads_null
 1 2
 === end
+=== list_or_null
+or 1 1
+again 1
+list 1 1
+plus 2 1
+dup 2
+=== end
+=== list_or_null_binary
+2 0 1 1 1 1
+=== end
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
 === end
 === loc_cycle
 0 1 0 1 1 0 1
 0 0 0
+=== end
+=== locate_ref_resource
+1 conf_icon.dmi 1 1
 === end
 === logout_default
 logout parent null
@@ -535,6 +604,55 @@ after null
 Del b
 after replace
 Del c
+=== end
+=== lt_order_arg
+took ordarg
+Del ordarg
+after call
+=== end
+=== lt_order_field
+field set
+Del held
+field dropped
+Del holder
+holder dropped
+=== end
+=== lt_order_list
+Del item2
+cut, first item1
+Del item1
+first dropped
+list replaced
+Del item3
+list dropped
+=== end
+=== lt_order_loop
+made 1
+Del loop1
+made 2
+Del loop2
+made 3
+Del loop3
+loop done
+=== end
+=== lt_order_outer
+inner outer
+inner returned
+inner outer
+inner outer
+nested returned
+Del outer
+outer dropped
+=== end
+=== lt_order_return
+got kept
+Del discarded
+discarded call
+inline inline
+Del inline
+after inline
+Del kept
+returned dropped
 === end
 === lt_overlays
 image 1
@@ -752,6 +870,11 @@ done
 a:0:-1 b:1:-1
 a 1
 === end
+=== overlays_appearance_values
+0 2 1 1 0
+1 0
+1
+=== end
 === proc_path_hidden
    Match 1 0 0
 === end
@@ -765,6 +888,12 @@ match6 plain 1 0
 1 0
 
 1 1
+=== end
+=== range_default_usr
+range census plain,census plain,census plain,viewer,probe,snip placed probe,obj,near,obj
+orange census plain,census plain,census plain,probe,snip placed probe,obj,near,obj
+list 1 1 0
+no usr 0
 === end
 === ref_text
 1 [0x 1 0 1
@@ -867,6 +996,13 @@ bbbbbbbbbb
 === rng_swapped_values
 9 8 6
 === end
+=== s4_enumerated_kinds
+image +0
+matrix +3
+mutable +0
+in held 9 of 9
+typed image loop misses them
+=== end
 === savefile_cd_dir
 / 0
 1
@@ -890,6 +1026,15 @@ Nzz = 1Nb = 2NaN	x = 3Nc = 4Ny = 5N
 
 1
 === end
+=== savefile_flush_exists
+new 1
+write 1
+flush 1 1
+dropped 1
+read 2 x
+fdel 1 0
+after fdel 1
+=== end
 === savefile_index_value
 y 1 5
 === end
@@ -897,6 +1042,10 @@ y 1 5
 1 6
 0 5
 5 6
+=== end
+=== savefile_root_value
+root 2 b k
+sub 7 7 k,sub
 === end
 === savefile_roundtrip_fresh
 1 / a,b,sub
@@ -1039,6 +1188,13 @@ loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,
 === vars_independent
 2 1
 === end
+=== vars_index_shared
+reads 1/1 2/2 3/3 4/4 5/5 6/6 7/70 8/8
+find 1 1 0
+write 33 3 33
+len 1
+unknown error 1
+=== end
 === vars_len_datum
 8
 === end
@@ -1135,6 +1291,16 @@ list 2
 add 2
 removed 1 0 1
 overlays 2
+=== end
+=== vis_locs_owners
+fresh 0
+held 2 1 1
+after 0 0 0
+again 2 1 1
+newer 3 1
+=== end
+=== vis_locs_same_list
+same 1 1
 === end
 === visibility_boolean
 1 1 0 1 1 1 0 1

@@ -426,6 +426,11 @@ impl Vm {
         if matches!(info.pops, Count::Special) || matches!(info.pushes, Count::Special) {
             return Err(Trap::Unimplemented(op));
         }
+        // Where a program can see whether something is gone (`refcount()`, `locate()` of a ref text or a tag): the deferred frees
+        // happen first (`lifetime.rs`). The arguments are still on the stack, so the pass keeps them.
+        if matches!(op, 0x5b | 0x97 | 0x178) && self.nest == 0 && !host.lists().rc.zero.is_empty() {
+            self.reclaim(host, fib, &[]);
+        }
         let n = Vm::count_of(info.pops, insn);
         // The arguments: up to four popped into an array (no allocation per instruction), more into a vector.
         let icon_op = matches!(op, 0x119 | 0xe1 | 0xe2 | 0xe3 | 0x105 | 0x111 | 0x112);
@@ -484,7 +489,13 @@ impl Vm {
                 Some(v) => v,
                 None => {
                     self.host_caller = fib.frames.last().map(|f| f.proc);
-                    host.builtin_vm(self, op, a, &insn.operands).map_err(Trap::Runtime)?
+                    self.host_usr = fib.frames.last().and_then(|f| match f.usr {
+                        Value::Obj(o) => Some(o),
+                        _ => None,
+                    });
+                    let r = host.builtin_vm(self, op, a, &insn.operands).map_err(Trap::Runtime);
+                    self.host_usr = None;
+                    r?
                 }
             }
         } else {

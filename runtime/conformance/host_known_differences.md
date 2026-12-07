@@ -26,6 +26,13 @@ differs from BYOND's; positive seeds match (`rng2.dm`'s other snippets).
 
 `rand(9, 1)` (bounds swapped): BYOND draws a different sequence than `rand(1, 9)`; bworld swaps the bounds.
 
+## s4_enumerated_kinds
+
+`for(var/datum/D)` and `for(var/image/I)` over the world: DreamDaemon lists matrices but not images or mutable appearances
+(they are appearances, not world datums); bworld lists all three (and counts a mutable appearance as an image). The live-object
+census of speed lane 3 (5 073 `/image` and 1 750 `/mutable_appearance` more than DreamDaemon) compared things DreamDaemon does not
+enumerate; only its 4 499 extra `/matrix` are comparable. World-loop enumeration is host built-in behaviour (the match lane's).
+
 ## vars_write_new_key
 
 `d.vars["zz"] = 1` raises the same error with the same text, but DreamDaemon's exception `name` ends with a newline (the
@@ -73,3 +80,19 @@ The recursion limit is 200 frames per thread on both sides (a spawned thread rea
 `sp2_recursion_limit_spawned`), but the depth DreamDaemon's main thread reaches here moves with the size of the corpus (196, 197 and
 198 in successive goldens of this lane as snippets were added; bworld stays at 197). What DreamDaemon counts on the main thread is not
 identified.
+
+## vis_locs_same_list
+
+`x.vis_locs` read twice: DreamDaemon hands out the same list (`L1 == L2` is 1); bworld builds a new list on each read from the
+`vis_contents` lists that hold `x` (the same owners, so a loop over it, `in` and `length()` agree). Keeping one list per atom
+would make it a counted holder of its owners. The order of the owners is not compared either: DreamDaemon's follows its own
+object ids (`vis_locs_owners`), bworld's is by object id.
+
+## overlays_appearance_values
+
+An atom's `overlays` and `underlays` hold appearances in DreamDaemon: an image added is converted, so an equal image removes it
+(`-=`, `Remove()`), and the list compares equal item by item with an earlier copy of it (`overlays ^ copy` is empty after the same
+look is rebuilt from new images). bworld keeps the image objects themselves, so `-=` and `Remove()` of an equal image remove
+nothing, and a rebuilt look differs from a saved copy item by item (test `worn_redraw_glasses_toggle`). Converting needs an
+appearance value for every item added (an interned look per distinct set of appearance vars, as `x.appearance` reads already
+are) and a host hook on `+=`/`-=` of those lists in the interpreter; not done in lane 7.

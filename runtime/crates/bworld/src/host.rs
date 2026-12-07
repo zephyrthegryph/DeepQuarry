@@ -61,6 +61,22 @@ impl World {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
 
+    /// The IterLoad category of an object (the interpreter's `category_of`): mob 1, obj 2, turf 32, area 256, another movable 2, else 0.
+    fn loop_category(&self, o: ObjId) -> u32 {
+        let r = self.roots;
+        if self.is_type(o, r.mob) {
+            1
+        } else if self.is_type(o, r.obj) || self.is_type(o, r.movable) {
+            2
+        } else if self.is_type(o, r.turf) {
+            32
+        } else if self.is_type(o, r.area) {
+            256
+        } else {
+            0
+        }
+    }
+
     fn empty_list(&mut self) -> Value {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
@@ -171,8 +187,8 @@ impl World {
             b"time" => Value::Num(self.time),
             b"tick_usage" => Value::Num(self.tick_usage()),
             b"cpu" => Value::Num(self.last_tick_usage),
-            b"realtime" => Value::Num(byond_realtime() as f32),
-            b"timeofday" => Value::Num((byond_realtime() % 864_000.0) as f32),
+            b"realtime" => Value::Num(self.realtime_now() as f32),
+            b"timeofday" => Value::Num((self.realtime_now() % 864_000.0) as f32),
             b"tick_lag" => Value::Num(self.image.world.tick_lag_ms as f32 / 100.0),
             b"fps" => Value::Num(if self.image.world.tick_lag_ms == 0 { 10.0 } else { 1000.0 / self.image.world.tick_lag_ms as f32 }),
             // The compiled icon size: a number when square (32 unless the program sets it), else "WxH" (test
@@ -348,12 +364,29 @@ impl World {
             let l = self.lists.alloc(DmList::default());
             self.lists.rc.inc_list(l);
             if name.text == b"vis_contents" {
-                self.vis_lists.insert(l);
+                self.vis_lists.insert(l, o);
             }
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
         let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
+        // `x.vis_locs`: a new list of the atoms and images whose `vis_contents` hold `x` (an object's destroy walks it to leave
+        // every vis_contents: interim_particle_parent_cleanup/attached; host corpus `vis_locs_owners`). Not stored: it is
+        // computed from the vis_contents lists on each read, owners by object id.
+        if atom_like && name.text == b"vis_locs" {
+            let mut owners: Vec<ObjId> = Vec::new();
+            for (l, owner) in self.vis_lists.iter() {
+                if self.lists.get(*l).is_some_and(|x| x.items.iter().any(|v| matches!(v, Value::Obj(i) if *i == o)))
+                    && self.objects.get(owner.0 as usize).is_some_and(|x| !x.freed && x.extra.iter().any(|e| matches!(e.1, Value::List(y) if y == *l)))
+                {
+                    owners.push(*owner);
+                }
+            }
+            owners.sort_unstable_by_key(|x| x.0);
+            owners.dedup();
+            let items = owners.into_iter().map(Value::Obj).collect();
+            return Value::List(self.lists.alloc_items(items));
+        }
         // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
         // iconstate2appearance() reuses one static image for every text overlay).
         if atom_like && name.text == b"appearance" {
@@ -429,10 +462,24 @@ impl Host for World {
         let obj = self.create_object(ty);
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
-        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
-            if !tag.is_null() {
-                self.register_tag(obj, &tag);
+        let i = ty.index();
+        if self.default_tag.len() <= i {
+            self.default_tag.resize(i + 1, None);
+        }
+        let tagged = match self.default_tag[i] {
+            Some(b) => b,
+            None => {
+                let b = self.var_slot(ty, self.names.builtin.tag).is_some_and(|slot| self.obj(obj).slot(slot).is_some_and(|t| !t.is_null()));
+                self.default_tag[i] = Some(b);
+                b
+            }
+        };
+        if tagged {
+            if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+                let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
+                if !tag.is_null() {
+                    self.register_tag(obj, &tag);
+                }
             }
         }
         Ok(obj)
@@ -476,6 +523,9 @@ impl Host for World {
     }
 
     fn free_object(&mut self, obj: ObjId) {
+        if !self.databases.is_empty() && self.objects.get(obj.0 as usize).is_some_and(|o| !o.freed && matches!(o.kind, Kind::Real)) {
+            self.database_forget(obj);
+        }
         let Some(o) = self.objects.get(obj.0 as usize) else { return };
         if o.freed || !matches!(o.kind, Kind::Real) {
             return;
@@ -483,7 +533,7 @@ impl Host for World {
         if !o.deleted {
             self.release_places(obj);
         }
-        if let Some(key) = self.appearance_of.remove(&obj) {
+        if let Some(key) = if self.appearance_of.is_empty() { None } else { self.appearance_of.remove(&obj) } {
             if self.appearances.get(&key) == Some(&obj) {
                 self.appearances.remove(&key);
             }
@@ -569,8 +619,10 @@ impl Host for World {
             return None;
         }
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
-            // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
+            // These writes do more than store: the tag registry, the sight cache, the look copy, an /icon kept as a cache
+            // resource (`set_var`; a human's `icon = icon(template, "blank")` reached the preview flattener as an /icon datum:
+            // looks_change_regenerates_preview).
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && name != b.icon && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
         // An area's x, y and z are its first turf's (`real_get`); never the cached coordinate read (gravity generator update_areas
@@ -801,7 +853,7 @@ impl Host for World {
         // overlay cache hands one overlay out twice and remove_vis_overlay takes it off once).
         if name.text == b"vis_contents" && self.is_appearance_holder(obj) {
             if let Value::List(l) = value {
-                self.vis_lists.insert(l);
+                self.vis_lists.insert(l, obj);
                 self.vis_dedupe(l);
             }
         }
@@ -952,7 +1004,7 @@ impl Host for World {
     }
 
     fn list_changed(&mut self, l: ListId) -> HostResult<()> {
-        if self.vis_lists.contains(&l) {
+        if self.vis_lists.contains_key(&l) {
             self.vis_dedupe(l);
             return Ok(());
         }
@@ -1043,7 +1095,15 @@ impl Host for World {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
                 self.log_lines += 1;
                 if self.echo_log {
-                    println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
+                    println!("world.log: [{:.2}s cpu={:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time, String::from_utf8_lossy(text));
+                }
+                // The native-call counters' boot table (`ext.rs`).
+                if self.ext.prof.is_some() && text.starts_with(b"Initializations complete") {
+                    self.ext_report("boot");
+                }
+                // `BWORLD_STATE_DIGEST`: a system's init line asks for a digest (the runner takes it after the slice: `digest.rs`).
+                if let Some(d) = self.digest.as_mut() {
+                    d.note_log(text);
                 }
                 // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
                 if self.profile_windows {
@@ -1051,6 +1111,10 @@ impl Host for World {
                         if let Some(at) = rest.windows(15).position(|w| w == b" initialized in") {
                             self.profile_marks.push(String::from_utf8_lossy(&rest[..at]).into_owned());
                         }
+                    }
+                    // The end of init closes a window too (the boot profile's last init window, `stackdump.rs`).
+                    if text.starts_with(b"Initializations complete") {
+                        self.profile_marks.push("_init_complete".into());
                     }
                 }
                 if let Some(c) = self.log_capture.as_mut() {
@@ -1060,7 +1124,7 @@ impl Host for World {
                 }
                 Ok(())
             }
-            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::SavefileNode(..)) => {
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::SavefileNode(..) | Kind::Savefile(_)) => {
                 self.savefile_write(*o, _value);
                 Ok(())
             }
@@ -1165,6 +1229,12 @@ impl Host for World {
                 if name == b"ExportText" {
                     return self.savefile_export_text(id, args.first()).map(Some);
                 }
+                // `S.Flush()`: DreamDaemon writes the buffered savefile out; ours lives in memory (`fexists` reports an open
+                // savefile's path), so there is nothing to write. Returns null (host corpus `savefile_flush_exists`).
+                if name == b"Flush" {
+                    self.gap("note: savefile.Flush() writes nothing (savefiles are in memory only)");
+                    return Ok(Some(Value::Null));
+                }
             }
         }
         // A built-in event proc of an atom that no DM type overrides on this branch (`thing.Uncrossed(src)` on an /obj that never
@@ -1220,7 +1290,7 @@ impl Host for World {
                 for line in lines {
                     self.log_lines += 1;
                     if self.echo_log {
-                        println!("world.log: [{:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), self.time);
+                        println!("world.log: [{:.2}s cpu={:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time);
                     }
                     if let Some(c) = self.log_capture.as_mut() {
                         c.push(line.clone());
@@ -1285,6 +1355,28 @@ impl Host for World {
                     .collect())
             }
             other => Err(format!("iteration over a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn contents_for_loop(&mut self, container: &Value, mask: u32) -> HostResult<Vec<Value>> {
+        if mask == 0 {
+            return self.contents(container);
+        }
+        match container {
+            // `for(var/area/A in world)`: the objects of the loop's categories only (was every atom, then skipped one by one).
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len() as u32)
+                .map(ObjId)
+                .filter(|&i| !self.objects[i.0 as usize].deleted && self.loop_category(i) & mask != 0)
+                .map(Value::Obj)
+                .collect()),
+            // `for(var/turf/T in area)`: an area holds its turfs and what stands on them; only the turfs when the loop takes no movable.
+            Value::Obj(o) if mask & (1 | 2) == 0 && self.is_type(*o, self.roots.area) => {
+                if mask & 32 == 0 {
+                    return Ok(Vec::new());
+                }
+                Ok(self.obj(*o).contents.iter().map(|t| Value::Obj(*t)).collect())
+            }
+            _ => self.contents(container),
         }
     }
 
@@ -1433,6 +1525,15 @@ impl Host for World {
             // direction DreamDaemon draws, and whether it retries a blocked one, is not matched: host corpus `step_rand_moves_once`
             // checks only that the mover ends on an adjacent turf and the flag.
             "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => self.step_builtin(vm, name, args),
+            // `view()`, `range(1)`, ... without a centre: the centre is the caller's `usr` (storage pickup closes the windows of
+            // the mobs in `range(1)`: p2_storage/picking_up_a_storage_closes_it; host corpus `range_default_usr`).
+            "View" | "OView" | "Viewers" | "OViewers" | "Hearers" | "OHearers" | "Range" | "ORange"
+                if !args.iter().any(|a| matches!(a, Value::Obj(_))) && vm.host_usr.is_some() =>
+            {
+                let usr = vm.host_usr.map_or(Value::Null, Value::Obj);
+                let full = [args.first().cloned().unwrap_or(Value::Null), usr];
+                self.builtin(opcode, &full, operands)
+            }
             // `turn(d, angle)` of anything but the eight directions by a non-zero angle: a random one of the eight (DreamDaemon answered
             // turn(0, 90) with 10 in one run and 8 in the next; host corpus `step_no_direction`; a table flip with the actor on the
             // table's turf recursed forever on turn(0, 90) == 0). The other forms are `builtin`'s.
@@ -1694,6 +1795,13 @@ impl Host for World {
                             Ok(Value::Obj(ObjId(n & 0xff_ffff)))
                         }
                         Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
+                        // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an
+                        // icon file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
+                        Ok(n) if n >> 24 == 0x0c => {
+                            let r = rustydream_image::ResId(n & 0xff_ffff);
+                            let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
+                            Ok(if known { Value::Res(r) } else { Value::Null })
+                        }
                         _ => Ok(Value::Null),
                     }
                 }
@@ -1786,6 +1894,8 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "NewImage" | "NewImageArgs" | "NewImageArgList" => self.make_image(name, args),
+            // The built-in `/database` and `/database/query` (database.rs).
+            "Database" => self.database_op(args),
             "Index" => match (a0, args.get(1)) {
                 (Some(sf), Some(k)) => self.savefile_index(sf, k),
                 _ => Err("savefile index needs a savefile and a key".into()),
@@ -1847,7 +1957,7 @@ impl Host for World {
                     Some(v) => num(v).map_or(0.0, |h| f64::from(h) * 36000.0),
                     None => 0.0,
                 };
-                let ts = a0.and_then(num).map_or_else(|| byond_realtime(), f64::from);
+                let ts = a0.and_then(num).map_or_else(|| self.realtime_now(), f64::from);
                 let fmt = match args.get(1) {
                     Some(Value::Str(f)) => String::from_utf8_lossy(f).into_owned(),
                     _ => "DDD MMM DD hh:mm:ss YYYY".to_string(),
@@ -1938,7 +2048,11 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(items)))
             }
             "FExists" => match a0.and_then(|v| self.path_of(v)) {
-                Some(p) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(&p)).exists())),
+                // A savefile this world opened exists as a file on DreamDaemon from its `new` on; ours is in memory
+                // (host corpus `savefile_flush_exists`).
+                Some(p) => Ok(Value::bool(
+                    std::path::Path::new(&*String::from_utf8_lossy(&p)).exists() || self.savefile_open_at(&p),
+                )),
                 _ => Ok(Value::Num(0.0)),
             },
             "File2Text" => match a0.and_then(|v| self.path_of(v)) {
@@ -1985,10 +2099,12 @@ impl Host for World {
                     // A held append handle would keep the file from being deleted on Windows.
                     self.append_files.retain(|k, _| !k.starts_with(path.as_str()));
                     // `fdel("dir/")` deletes the directory and everything under it.
+                    // An in-memory savefile at the path (or under the directory) goes too: a later `new /savefile(path)` starts empty.
+                    let in_memory = self.savefile_forget(&p);
                     if path.ends_with('/') {
-                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok()));
+                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok() || in_memory));
                     }
-                    Ok(Value::bool(std::fs::remove_file(&path).is_ok()))
+                    Ok(Value::bool(std::fs::remove_file(&path).is_ok() || in_memory))
                 }
                 _ => Ok(Value::Num(0.0)),
             },
@@ -2221,7 +2337,9 @@ impl World {
             named.insert(0, (b"icon_state".to_vec(), t));
         }
         // An image, an atom or an atom type as the icon is a template: its appearance vars are copied first and the other
-        // arguments override them (host corpus `image_template`). Its overlays and underlays are not copied.
+        // arguments override them (host corpus `image_template`). An image's or atom's overlays and underlays are copied too,
+        // into lists of the new image's own (host corpus `image_template_overlays`).
+        let mut template_obj = None;
         if let Some(at) = named.iter().position(|(k, _)| k == b"icon") {
             let t = named[at].1.clone();
             let atom = self.roots.atom;
@@ -2231,6 +2349,9 @@ impl World {
                 _ => false,
             };
             if template {
+                if let Value::Obj(o) = &t {
+                    template_obj = Some(*o);
+                }
                 let mut copied = Vec::new();
                 for n in APPEARANCE_VARS {
                     let id = self.names.intern(n);
@@ -2268,6 +2389,23 @@ impl World {
                 };
             } else {
                 self.set_named(obj, &k, v);
+            }
+        }
+        if let Some(from) = template_obj {
+            for n in [&b"overlays"[..], b"underlays"] {
+                let id = self.names.intern(n);
+                let items = match rustydream_bvm::Host::get_var(self, from, Name { id, text: n }) {
+                    Ok(Value::List(l)) => self.lists.get(l).cloned().unwrap_or_default(),
+                    _ => continue,
+                };
+                if items.items.is_empty() {
+                    continue;
+                }
+                if let Ok(Value::List(d)) = rustydream_bvm::Host::get_var(self, obj, Name { id, text: n }) {
+                    if let Some(mut list) = self.lists.get_mut(d) {
+                        list.set_all(items);
+                    }
+                }
             }
         }
     }

@@ -47,7 +47,7 @@ impl Vm {
             VarRef::DynamicProc(s) | VarRef::DynamicVerb(s) => Ok(CallTarget::Dynamic(*s)),
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.call_target(host, fib, b)
             }
             _ => Err(Trap::Runtime("a call operand does not name a proc".into())),
@@ -124,6 +124,12 @@ impl Vm {
         if fib.frames.len() >= self.max_depth {
             // DreamDaemon 516.1687's text, both lines (corpus `sp2_recursion_limit_spawned`, host `sp2h_recursion_limit`).
             return Err(Trap::Runtime("Maximum recursion level reached (perhaps there is an infinite loop)\nTo avoid this safety check, set world.loop_checks=0.".into()));
+        }
+        // The replacement table (`replace.rs`): one bounds test while nothing is installed.
+        if let Some(i) = self.repl.slot(proc) {
+            if matches!(mode, RetMode::Push) {
+                return self.enter_replaced(host, fib, i, proc, src, args);
+            }
         }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_args(proc, args)?;
@@ -342,7 +348,7 @@ impl Vm {
             }
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
-        Vm::frame(fib).cache = obj;
+        self.set_cache(host, fib, obj);
         self.dispatch_call(host, fib, CallTarget::Dynamic(id), args)
     }
 
@@ -460,7 +466,7 @@ impl Vm {
     }
 
     /// `new type(args)`.
-    fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, mut args: CallArgs) -> Result<(), Trap> {
+    pub(crate) fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, mut args: CallArgs) -> Result<(), Trap> {
         // `new "/icon"(...)`: a type named by text.
         let ty = match &ty {
             Value::Str(path) => match self.type_by_path(path) {
@@ -541,7 +547,8 @@ impl Vm {
             host.new_builtin_args(obj, &args.pos, &args.named).map_err(Trap::Runtime)?;
             args = CallArgs::default();
         }
-        if new_proc.is_none() {
+        // The built-in `New` does something only with arguments (an atom's `loc`, an image's icon, an exception's text).
+        if new_proc.is_none() && !(args.pos.is_empty() && args.named.is_empty()) {
             let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
             host.call_parent(&Value::Obj(obj), b"New", &all).map_err(Trap::Runtime)?;
         }
@@ -684,10 +691,10 @@ impl Vm {
             }
             0x01 | 0xcf => {
                 let (ty, args) = if op == 0x01 {
+                    // The arguments are above the type: no vector for an argument-less `new`, no shift for the rest.
                     let n = word(insn, 0) as usize;
-                    let mut all = Vm::popn(fib, n + 1)?;
-                    let ty = all.remove(0);
-                    (ty, CallArgs::positional(all))
+                    let args = if n == 0 { CallArgs::default() } else { CallArgs::positional(Vm::popn(fib, n)?) };
+                    (Vm::pop(fib)?, args)
                 } else {
                     let l = Vm::pop(fib)?;
                     let ty = Vm::pop(fib)?;

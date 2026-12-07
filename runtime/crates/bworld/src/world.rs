@@ -171,17 +171,8 @@ pub struct World {
     pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
     pub(crate) tags: HashMap<Vec<u8>, ObjId>,
     pub(crate) roots: Roots,
-    /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
-    pub(crate) ext_handles: Vec<(String, String)>,
-    /// `BWORLD_HEAT_TRACE=x,y,z`: after every verdigris call, the solid temperature of that turf is read and every change
-    /// is printed (`[heat-trace]`: world time, the bind, its DM caller, old -> new); the last value read.
-    pub(crate) heat_trace: Option<[i32; 3]>,
-    pub(crate) heat_trace_last: Option<f32>,
-    /// The neighbourhood report of the traced turf was printed (once per run).
-    pub(crate) heat_trace_reported: bool,
-    /// Strings handed to verdigris binds, by id (they outlive one call).
-    pub(crate) vg_strings: Vec<Text>,
-    pub(crate) vg_string_ids: HashMap<Text, u32>,
+    /// `load_ext` handles, the verdigris string table, the ext traces and counters (`ext.rs`).
+    pub(crate) ext: crate::ext::ExtState,
     pub(crate) files: HashMap<Vec<u8>, ObjId>,
     pub(crate) typesof_cache: HashMap<Vec<TypeId>, Vec<Value>>,
     /// Each type's direct subtypes (built on the first `typesof`).
@@ -194,8 +185,9 @@ pub struct World {
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
     pub(crate) contents_owner: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
-    /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
-    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashSet<rustydream_bvm::ListId>,
+    /// The `vis_contents` lists of atoms and images, with the atom or image each belongs to: each holds an object once (host corpus
+    /// `vis_contents_unique`); `x.vis_locs` is the owners of the lists that hold `x` (host corpus `vis_locs_owners`).
+    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
     /// `walk()`, `walk_to()`, `walk_towards()`, `walk_away()`, `walk_rand()`: each mover's one walk, by object index (one walk
     /// per mover; a new walk replaces it, a walk to 0 or null stops it). The scheduler steps them (`run.rs`, `step_walks`).
     pub(crate) walks: std::collections::BTreeMap<u32, Walk>,
@@ -204,6 +196,8 @@ pub struct World {
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
     pub(crate) contents_fresh: rustydream_bvm::fxhash::FxHashMap<ObjId, usize>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
+    /// The sqlite state of `/database` and `/database/query` objects, by object index (`database.rs`).
+    pub(crate) databases: rustydream_bvm::fxhash::FxHashMap<u32, crate::database::DbObj>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
     pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
@@ -230,9 +224,13 @@ pub struct World {
     pub(crate) free_ids: Vec<u32>,
     /// Types whose default vector holds an object or list (each new object counts those).
     pub(crate) defaults_hold: Vec<Option<bool>>,
+    /// Per type: whether its default `tag` is set (`new_object` registers it), worked out at its first `new`.
+    pub(crate) default_tag: Vec<Option<bool>>,
     /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
     pub profile_windows: bool,
     pub profile_marks: Vec<String>,
+    /// `BWORLD_STATE_DIGEST=<dir>`: the state digest (`digest.rs`): creation indices, pending digests, the deterministic clock.
+    pub digest: Option<Box<crate::digest::DigestPlan>>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -321,15 +319,7 @@ impl World {
             defaults: vec![None; ntypes],
             tags: HashMap::new(),
             roots,
-            ext_handles: Vec::new(),
-            heat_trace: std::env::var("BWORLD_HEAT_TRACE").ok().and_then(|s| {
-                let v: Vec<i32> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
-                (v.len() == 3).then(|| [v[0], v[1], v[2]])
-            }),
-            heat_trace_last: None,
-            heat_trace_reported: false,
-            vg_strings: Vec::new(),
-            vg_string_ids: HashMap::new(),
+            ext: crate::ext::ExtState::from_env(),
             files: HashMap::new(),
             typesof_cache: HashMap::new(),
             type_children: Vec::new(),
@@ -341,6 +331,7 @@ impl World {
             host_created: Vec::new(),
             turfs_replaced: 0,
             savefiles: Vec::new(),
+            databases: Default::default(),
             icons: Vec::new(),
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
@@ -352,8 +343,10 @@ impl World {
             empty_base: Arc::from(Vec::new()),
             free_ids: Vec::new(),
             defaults_hold: Vec::new(),
+            default_tag: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
             profile_marks: Vec::new(),
+            digest: crate::digest::DigestPlan::from_env().map(Box::new),
             sight: Default::default(),
             rsc: None,
             image,
@@ -469,6 +462,9 @@ impl World {
             }
         };
         self.lists.rc.born(Value::Obj(id));
+        if let Some(d) = self.digest.as_mut() {
+            d.note_created(id);
+        }
         if self.defaults_hold_handles(ty) {
             let base = self.objects[id.0 as usize].base.clone();
             for v in base.iter() {
@@ -509,7 +505,9 @@ impl World {
             self.contents_owner.remove(&l);
             self.lists.rc.dec_list(l);
         }
-        self.contents_fresh.remove(&o);
+        if !self.contents_fresh.is_empty() {
+            self.contents_fresh.remove(&o);
+        }
     }
 
     /// `o`'s slots and extra variables let go of their values; its slots become `base` (a turf replaced in place takes its new
@@ -903,6 +901,10 @@ pub struct Walk {
 impl World {
     /// `world.tick_usage`: percent of `tick_lag` of real time spent since the current tick began.
     pub fn tick_usage(&self) -> f32 {
+        // A digest run's clock is deterministic (`digest.rs`): no real time leaks into the program.
+        if self.digest.is_some() {
+            return 0.0;
+        }
         let lag_ms = if self.image.world.tick_lag_ms == 0 { 100.0 } else { self.image.world.tick_lag_ms as f64 };
         (self.tick_started.elapsed().as_secs_f64() * 1000.0 / lag_ms * 100.0) as f32
     }
