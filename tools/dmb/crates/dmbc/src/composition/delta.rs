@@ -110,22 +110,24 @@ enum Undo {
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
 impl UndoLog {
-    /// The list, procedure and variable rows written, each once.
-    fn changed_rows(&self) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
-        let (mut lists, mut procs, mut variables) = (Vec::new(), Vec::new(), Vec::new());
+    /// The list, procedure and variable rows written, each once, and the string and variable tails cut and grown.
+    fn changed_rows(&self) -> byond_dmb::dmb::ChangedRows {
+        let mut changed = byond_dmb::dmb::ChangedRows::default();
         for undo in &self.0 {
             match undo {
-                Undo::Proc(index, _) => procs.push(*index),
-                Undo::List(index, _) => lists.push(*index),
-                Undo::Variable(index, _) => variables.push(*index),
-                Undo::Certificate(..) | Undo::Strings(..) | Undo::Variables(..) => {}
+                Undo::Proc(index, _) => changed.procs.push(*index),
+                Undo::List(index, _) => changed.lists.push(*index),
+                Undo::Variable(index, _) => changed.variables.push(*index),
+                Undo::Strings(keep, old) => changed.strings = Some((*keep, old.clone())),
+                Undo::Variables(keep, old) => changed.variable_tail = Some((*keep, keep + old.len())),
+                Undo::Certificate(..) => {}
             }
         }
-        for rows in [&mut lists, &mut procs, &mut variables] {
+        for rows in [&mut changed.lists, &mut changed.procs, &mut changed.variables] {
             rows.sort_unstable();
             rows.dedup();
         }
-        (lists, procs, variables)
+        changed
     }
     fn restore(self, dmb: &mut Dmb, state: &mut ComposeState) {
         for undo in self.0.into_iter().rev() {
@@ -326,9 +328,27 @@ pub(super) fn compose(
         let (index, next_seed) = match strings {
             None => (seed.admit_same(&dmb).ok_or("the retained string seed does not cover the retained model")?, None),
             Some(_) => {
-                // The table's tail changed: index it again (the full composition builds this index every request).
-                let mut index = StringIndex::build(&dmb).map_err(|error| format!("string index: {error:?}"))?;
-                let next = index.seed(dmb.strings.len());
+                // The table's tail changed: keep the seed's index of the rows before it and index the new tail.
+                let _timer = dm_profile::detail_timer("compose.delta.string_index");
+                let keep = undo
+                    .0
+                    .iter()
+                    .find_map(|undo| match undo {
+                        Undo::Strings(keep, _) => Some(*keep),
+                        _ => None,
+                    })
+                    .ok_or("the string tail change was not recorded")?;
+                let (index, next) = seed.extend(&dmb, keep).map_err(|error| format!("string index: {error:?}"))?;
+                if verify_enabled() {
+                    let equal = next.equals_built(&dmb).map_err(|error| format!("string index: {error:?}"))?;
+                    crate::daemon_eprintln!(
+                        "native compose verify: string index {} the built one (tail from row {keep})",
+                        if equal { "equals" } else { "differs from" }
+                    );
+                    if !equal {
+                        return Err("the extended string index differs from the built one".into());
+                    }
+                }
                 (index, Some(next))
             }
         };
@@ -426,10 +446,9 @@ pub(super) fn compose(
         .with_string_seed(Some(seed))
         .with_compose_state(state)
         .with_previous_rows(rows_previous);
-    if same_header && strings_changed.is_none() && variables_changed.is_none() {
-        // The undo log names every row the delta wrote; nothing else differs from the previous image.
-        let (lists, procs, variables) = undo.changed_rows();
-        inputs = inputs.with_changed_rows(lists, procs, variables);
+    if same_header {
+        // The undo log names every row and table tail the delta wrote; nothing else differs from the previous image.
+        inputs = inputs.with_changed_rows(undo.changed_rows());
     }
     let encoded = generation.encode(inputs, executor)?;
     drop(timer);

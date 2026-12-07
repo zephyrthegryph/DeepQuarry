@@ -93,12 +93,14 @@ impl ListEncoding {
         &self,
         replacements: &[(usize, Arc<Vec<u32>>)],
     ) -> io::Result<(EncodedDmb, Self)> {
-        self.splice_with(replacements, |_, _| Ok(()))
+        self.splice_with(None, replacements, |_, _| Ok(()))
     }
     /// `splice`, then `edit` rewrites bytes outside the list table (rows of later
-    /// tables, same sizes) before the image is hashed and certified.
+    /// tables) before the image is hashed and certified. `head` replaces the
+    /// image's bytes before the list table (`list_rows::splice_rows`).
     pub(in crate::dmb) fn splice_with(
         &self,
+        head: Option<(&[u8], usize)>,
         replacements: &[(usize, Arc<Vec<u32>>)],
         edit: impl FnOnce(&mut Vec<u8>, &[Range<usize>]) -> io::Result<()>,
     ) -> io::Result<(EncodedDmb, Self)> {
@@ -110,6 +112,7 @@ impl ListEncoding {
             .collect();
         let (mut bytes, ranges) = crate::dmb::list_rows::splice_rows(
             self.image.bytes(),
+            head,
             &self.ranges,
             self.width,
             &rows,
@@ -146,6 +149,13 @@ impl ListEncoding {
     }
     pub(in crate::dmb) fn rows(&self) -> usize {
         self.words.len()
+    }
+    pub(in crate::dmb) fn image_bytes(&self) -> &[u8] {
+        self.image.bytes()
+    }
+    /// Offset of the first list row in the certified image.
+    pub(in crate::dmb) fn first_row_start(&self) -> Option<usize> {
+        self.ranges.first().map(|range| range.start)
     }
     pub(in crate::dmb) fn width(&self) -> usize {
         self.width
@@ -262,7 +272,15 @@ mod tests {
         next.procs[last_proc - 1].code_locals_args[0] = last_list as u32;
         next.variables[last_variable].value = 99;
         let (image, certificate) = next
-            .encode_changed_rows(&base, &[last_list - 1], &[last_proc - 1], &[last_variable])
+            .encode_changed_rows(
+                &base,
+                &crate::dmb::ChangedRows {
+                    lists: vec![last_list - 1],
+                    procs: vec![last_proc - 1],
+                    variables: vec![last_variable],
+                    ..Default::default()
+                },
+            )
             .unwrap();
         let fresh = next.encode().unwrap();
         assert_eq!(image.bytes(), fresh.bytes());
@@ -276,7 +294,75 @@ mod tests {
             None => Some((0x100, 0)),
         };
         grown.procs[last_proc].flags ^= 0x80;
-        assert!(grown.encode_changed_rows(&base, &[], &[last_proc], &[]).is_err());
+        assert!(grown
+            .encode_changed_rows(
+                &base,
+                &crate::dmb::ChangedRows { procs: vec![last_proc], ..Default::default() }
+            )
+            .is_err());
+    }
+    #[test]
+    fn changed_tails_encode_equals_canonical_encoding() {
+        let mut model =
+            crate::dmb::Dmb::from_bytes(include_bytes!("../fixtures/native_template.bin")).unwrap();
+        model.lists.push(vec![1, 2, 3]);
+        for text in [&b"kept"[..], b"old tail one", b"old tail two"] {
+            model.strings.push(crate::dmb::DmString { data: text.to_vec(), long_chunks: 0 });
+        }
+        for value in 0..4 {
+            model.variables.push(crate::dmb::Variable { kind: 42, value, name: 0 });
+        }
+        retain(&model);
+        let base = model.lists.encoded_rows().unwrap();
+        // Cut two strings, add three (one long); cut one variable, add two; change a list row.
+        let keep = model.strings.len() - 2;
+        let old_tail = model.strings[keep..].to_vec();
+        let vlen = model.variables.len();
+        let mut next = model.clone();
+        next.strings.truncate(keep);
+        next.strings.push(crate::dmb::DmString { data: b"new tail".to_vec(), long_chunks: 0 });
+        next.strings.push(crate::dmb::DmString { data: vec![b'y'; 65540], long_chunks: 1 });
+        next.strings.push(crate::dmb::DmString { data: b"last".to_vec(), long_chunks: 0 });
+        next.variables.truncate(vlen - 1);
+        next.variables.push(crate::dmb::Variable { kind: 42, value: 70, name: 0 });
+        next.variables.push(crate::dmb::Variable { kind: 42, value: 71, name: 0 });
+        next.variables[0].value ^= 5;
+        let last_list = next.lists.len() - 1;
+        next.lists.set_shared(last_list, Arc::new(vec![7, 7]));
+        let (image, certificate) = next
+            .encode_changed_rows(
+                &base,
+                &crate::dmb::ChangedRows {
+                    lists: vec![last_list],
+                    variables: vec![0, vlen],
+                    strings: Some((keep, old_tail)),
+                    variable_tail: Some((vlen - 1, vlen)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let fresh = next.encode().unwrap();
+        assert_eq!(image.bytes(), fresh.bytes());
+        assert!(next.lists.retain_encoded_rows(certificate));
+        // A wrong old tail is refused, not mis-encoded.
+        let base = next.lists.encoded_rows().unwrap();
+        let mut again = next.clone();
+        again.strings.push(crate::dmb::DmString { data: b"more".to_vec(), long_chunks: 0 });
+        let wrong = vec![crate::dmb::DmString { data: b"x".to_vec(), long_chunks: 0 }];
+        assert!(again
+            .encode_changed_rows(
+                &base,
+                &crate::dmb::ChangedRows { strings: Some((again.strings.len() - 1, wrong)), ..Default::default() }
+            )
+            .is_err());
+        let keep = again.strings.len() - 1;
+        let (image, _) = again
+            .encode_changed_rows(
+                &base,
+                &crate::dmb::ChangedRows { strings: Some((keep, Vec::new())), ..Default::default() },
+            )
+            .unwrap();
+        assert_eq!(image.bytes(), again.encode().unwrap().bytes());
     }
     #[test]
     fn spliced_row_patches_equal_canonical_encoding() {

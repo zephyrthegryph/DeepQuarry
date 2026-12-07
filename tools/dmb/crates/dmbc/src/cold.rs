@@ -390,10 +390,8 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
                 crate::compile_stats::note_full(format!("incremental output declined: {reason}"));
                 crate::daemon_eprintln!("native incremental output: declined, whole program: {reason}");
                 generation.release_declined_restored_base();
-                // The whole-program path reads the initializer plan the patch attempt deferred.
-                startup
-                    .complete_plan()
-                    .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
+                // The whole-program path builds the initializer plan the patch attempt deferred only if it runs the
+                // initializer stage (a reused stage reads none of it).
                 // The attempt consumed the parsed bodies it lowered; the whole-program path needs them all.
                 let renewed = bodies.renew();
                 crate::daemon_eprintln!("native body arena: renewed {renewed} slots after the declined patch");
@@ -697,7 +695,9 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         .resolver(frontend, resolver)
         .map_err(ColdError::Initializer)?;
     let resolver = &static_resolver;
-    let plan = startup.plan();
+    // The initializer plan's symbol table is the capture's (`startup::build_plan`); the plan itself is read only when the
+    // initializer stage runs, and built there when the capture deferred it.
+    let symbols = std::sync::Arc::clone(startup.symbols());
     crate::heap_census::emit_if_enabled("startup.ready", |census| {
         census.frontend(frontend);
         census.startup(startup);
@@ -708,7 +708,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         resource_search_context: declarations.resource_search_context,
         ordinary: declarations.initializers,
         resolver,
-        symbols: plan.symbols.as_ref(),
+        symbols: symbols.as_ref(),
     };
     let evaluator = crate::initializer_policy::EngineCapturedEvaluator {
         engine: links.engine,
@@ -720,7 +720,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         .map(|ordinary| initializer_factory::StartupParallelFactory {
             ordinary,
             resolver,
-            symbols: plan.symbols.as_ref(),
+            symbols: symbols.as_ref(),
             resource_search_context: declarations.resource_search_context,
         });
     let initializer_observer = |event: crate::initializer_lowering::InitializerMeasurement| {
@@ -786,6 +786,15 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             )
         }
         None => {
+            startup
+                .complete_plan()
+                .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
+            let plan = startup.plan();
+            if verify_plan_symbols() && !std::sync::Arc::ptr_eq(&plan.symbols, &symbols) {
+                return Err(ColdError::InitializerInvariant(
+                    "the initializer plan's symbol table is not the capture's".into(),
+                ));
+            }
             let detail_phase = dm_profile::detail_timer("init.startup_allocation");
             let startup_allocation =
                 crate::startup_allocation::StartupAllocationRoster::issue_current_with_artifacts(
@@ -950,7 +959,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     let lowering_stage_timer = dm_profile::detail_timer("cold.lowering_stage_call");
     let complete = |unit: crate::lowering::CompletedInput| {
         unit.prepare(
-            plan.symbols.as_ref(),
+            symbols.as_ref(),
             source_bindings,
             links.references,
             freeze_detail,
@@ -1038,7 +1047,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         body_seeds,
         seeds,
         &modified_defaults,
-        plan.symbols.as_ref(),
+        symbols.as_ref(),
         resolver,
         declarations.initializers.pure_calls(),
         memo.and_then(|memo| memo.initializer_fragments.as_deref()),
@@ -1078,7 +1087,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             initializers: &initializer_units,
             maps: &initialization_artifacts,
             inventory: &inventory,
-            symbols: plan.symbols.as_ref(),
+            symbols: symbols.as_ref(),
             non_text_types: &non_text_types,
         },
         memo.and_then(|memo| memo.required_types.as_deref()),
@@ -1087,14 +1096,15 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     drop(admit_timer);
     let contribute_timer = dm_profile::detail_timer("required.class_inventory");
     drop(body_types);
-    crate::class_inventory::contribute(
+    crate::class_inventory::contribute_retained(
         &projection,
-        plan.symbols.as_ref(),
+        symbols.as_ref(),
         &source_type_order,
         declarations
             .source_allocation_roster
             .map_or(&[][..], |roster| roster.touches()),
         &mut inventory,
+        memo.and_then(|memo| memo.required_types.as_deref()).map(|artifacts| artifacts.class_rows.as_ref()),
     )
     .map_err(ColdError::Initializer)?;
     inventory.close_section("classes");
@@ -1126,7 +1136,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     };
     let frozen = crate::symbolic::link_prepared_artifact_tables_on_executor_with_bindings(
         contributions,
-        plan.symbols.as_ref(),
+        symbols.as_ref(),
         links.references,
         inventory,
         initialization,
@@ -1151,7 +1161,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         frozen,
         projection,
         modified: modified.descriptors,
-        symbols: std::sync::Arc::clone(&plan.symbols),
+        symbols: std::sync::Arc::clone(&symbols),
         startup: Some(startup.facts()),
         query_abi: None,
         patch_records,
@@ -1182,3 +1192,10 @@ mod ledger_release_tests;
 
 #[path = "cold/static_diagnostics.rs"]
 mod static_diagnostics;
+
+/// `DMB_STARTUP_PLAN_VERIFY=1`: when the initializer stage runs, its plan's symbol table must be the capture's one, which
+/// every stage after it reads in its place (a reused stage builds no plan).
+fn verify_plan_symbols() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("DMB_STARTUP_PLAN_VERIFY").is_some_and(|value| value == "1"))
+}

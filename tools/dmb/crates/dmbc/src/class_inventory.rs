@@ -11,6 +11,103 @@ mod string_registration;
 pub(crate) use string_registration::contribute_source_strings;
 pub(crate) mod dreammaker_type_order;
 
+/// What `contribute` adds to an inventory, and what it was computed from: the projection's parts (by `Arc` identity), the
+/// source class order, the touched paths and the inventory's pinned rows. A body edit keeps all of them, so the next
+/// request adds the retained rows instead of computing them again (`contribute_retained`).
+pub(crate) struct ClassRows {
+    types: Arc<[crate::class_projection::TypeProjection]>,
+    fields: Arc<[Arc<crate::class_projection::FieldProjection>]>,
+    procedure_statics: Arc<[crate::class_projection::ProcedureStaticProjection]>,
+    shared_slot_order: Arc<[Key]>,
+    procedure_membership: Arc<[Key]>,
+    source_type_order: Vec<SymbolId>,
+    touches: Vec<SymbolId>,
+    fixed: Vec<(Key, u32)>,
+    entries: Vec<Entry>,
+    spellings: Vec<(SymbolId, Arc<[u8]>)>,
+    type_order: Vec<Key>,
+    procedure_order: Vec<Key>,
+}
+impl ClassRows {
+    fn same_inputs(
+        &self,
+        plan: &ClassProjection,
+        source_type_order: &[SymbolId],
+        touches: &[SymbolId],
+        fixed: &[(Key, u32)],
+    ) -> bool {
+        Arc::ptr_eq(&self.types, &plan.types)
+            && Arc::ptr_eq(&self.fields, &plan.fields)
+            && Arc::ptr_eq(&self.procedure_statics, &plan.procedure_statics)
+            && Arc::ptr_eq(&self.shared_slot_order, &plan.shared_slot_order)
+            && Arc::ptr_eq(&self.procedure_membership, &plan.procedure_membership)
+            && self.source_type_order == source_type_order
+            && self.touches == touches
+            && self.fixed == fixed
+    }
+    fn same_rows(&self, other: &Self) -> Option<&'static str> {
+        if self.entries != other.entries {
+            Some("entries")
+        } else if self.spellings != other.spellings {
+            Some("spellings")
+        } else if self.type_order != other.type_order {
+            Some("type order")
+        } else if self.procedure_order != other.procedure_order {
+            Some("procedure order")
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether `DMB_CLASS_INVENTORY_VERIFY=1`: retained class rows are computed again and compared.
+fn verify_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("DMB_CLASS_INVENTORY_VERIFY").is_some_and(|value| value == "1"))
+}
+
+/// `contribute` through `retained`, the rows of the last request: when this request's inputs are the same, those rows are
+/// added again without computing them; otherwise they are computed and kept for the next request. A request that fails
+/// later leaves rows that are still a function of their inputs, so nothing is undone.
+pub(crate) fn contribute_retained(
+    plan: &ClassProjection,
+    symbols: &SymbolTable,
+    source_type_order: &[SymbolId],
+    touches: &[SymbolId],
+    inventory: &mut LinkInventory,
+    retained: Option<&std::sync::Mutex<Option<Arc<ClassRows>>>>,
+) -> Result<(), String> {
+    let Some(retained) = retained else {
+        return contribute(plan, symbols, source_type_order, touches, inventory);
+    };
+    let held = retained.lock().unwrap_or_else(|error| error.into_inner()).clone();
+    let rows = match held.filter(|rows| rows.same_inputs(plan, source_type_order, touches, &inventory.fixed)) {
+        Some(rows) => {
+            if verify_enabled() {
+                let fresh = rows_of(plan, symbols, source_type_order, touches, inventory)?;
+                let difference = rows.same_rows(&fresh);
+                crate::daemon_eprintln!(
+                    "native class inventory verify: {}",
+                    difference.map_or("retained rows equal".to_string(), |part| format!("mismatch ({part})"))
+                );
+                if difference.is_some() {
+                    *retained.lock().unwrap_or_else(|error| error.into_inner()) = None;
+                    return Err(format!("retained class rows differ from the computed ones ({})", difference.unwrap()));
+                }
+            }
+            crate::daemon_eprintln!("native class inventory: retained ({} rows)", rows.entries.len());
+            rows
+        }
+        None => {
+            let rows = Arc::new(rows_of(plan, symbols, source_type_order, touches, inventory)?);
+            *retained.lock().unwrap_or_else(|error| error.into_inner()) = Some(Arc::clone(&rows));
+            crate::daemon_eprintln!("native class inventory: computed ({} rows)", rows.entries.len());
+            rows
+        }
+    };
+    apply(&rows, inventory)
+}
+
 /// `touches`: every path a declaration block names, first encounter first
 /// (`AllocationRoster::touches`); it orders the class table as DreamMaker does.
 pub fn contribute(
@@ -20,6 +117,48 @@ pub fn contribute(
     touches: &[SymbolId],
     inventory: &mut LinkInventory,
 ) -> Result<(), String> {
+    let rows = rows_of(plan, symbols, source_type_order, touches, inventory)?;
+    apply(&rows, inventory)
+}
+
+/// Add computed class rows and orders to the inventory.
+fn apply(rows: &ClassRows, inventory: &mut LinkInventory) -> Result<(), String> {
+    inventory.entries.extend(rows.entries.iter().cloned());
+    inventory.spellings.extend(rows.spellings.iter().cloned());
+    if inventory.orders.contains_key(&Table::Type) || inventory.append_orders.contains_key(&Table::Type) {
+        return Err("class order supplied twice".into());
+    }
+    inventory
+        .fixed
+        .retain(|(key, _)| !matches!(key, Key::Type(_)));
+    inventory.reserved_prefixes.remove(&Table::Type);
+    inventory.orders.insert(Table::Type, rows.type_order.clone());
+    for (table, fresh) in [(Table::Procedure, rows.procedure_order.clone())] {
+        if inventory.orders.contains_key(&table) {
+            return Err("fresh append order conflicts with complete table order".into());
+        }
+        if inventory
+            .append_orders
+            .get(&table)
+            .is_some_and(|existing| *existing != fresh)
+        {
+            return Err("source order conflicts with supplied table order".into());
+        }
+        inventory.append_orders.insert(table, fresh);
+    }
+    Ok(())
+}
+
+/// The rows and orders `contribute` adds, computed from the projection and the inventory's pinned rows.
+fn rows_of(
+    plan: &ClassProjection,
+    symbols: &SymbolTable,
+    source_type_order: &[SymbolId],
+    touches: &[SymbolId],
+    inventory: &LinkInventory,
+) -> Result<ClassRows, String> {
+    let mut entries = Vec::new();
+    let mut spellings = Vec::new();
     let retained: BTreeSet<_> = inventory.fixed.iter().map(|(key, _)| *key).collect();
     let mut source_types = HashSet::new();
     for ty in plan.types.iter() {
@@ -35,12 +174,11 @@ pub fn contribute(
                 content.extend_from_slice(&parent.bits().to_le_bytes());
             }
         }
-        inventory.entries.push(Entry {
+        entries.push(Entry {
             key: Key::Type(ty.path),
             content: content.into(),
         });
-        inventory
-            .spellings
+        spellings
             .push((ty.path, Arc::from(text.as_bytes())));
         source_types.insert(ty.path);
     }
@@ -81,12 +219,12 @@ pub fn contribute(
         let flags = field.wire_flags.ok_or("shared formal flags unknown")?;
         let mut content = b"dm-shared-slot-v1\0".to_vec();
         content.extend_from_slice(&flags.to_le_bytes());
-        inventory.entries.push(Entry {
+        entries.push(Entry {
             key,
             content: content.into(),
         });
         for symbol in [field.owner, field.name] {
-            inventory.spellings.push((
+            spellings.push((
                 symbol,
                 Arc::from(
                     symbols
@@ -105,7 +243,7 @@ pub fn contribute(
         }
         let mut content = local.identity.canonical_bytes();
         content.extend_from_slice(&local.wire_flags.to_le_bytes());
-        inventory.entries.push(Entry {
+        entries.push(Entry {
             key,
             content: content.into(),
         });
@@ -114,7 +252,7 @@ pub fn contribute(
             local.identity.procedure.name,
             local.identity.name,
         ] {
-            inventory.spellings.push((
+            spellings.push((
                 symbol,
                 Arc::from(
                     symbols
@@ -173,30 +311,20 @@ pub fn contribute(
         .map(|ty| (ty.path, ty.parent))
         .collect();
     let type_order = dreammaker_type_order::order(&engine, touches, &source, symbols)?;
-    if inventory.orders.contains_key(&Table::Type) || inventory.append_orders.contains_key(&Table::Type) {
-        return Err("class order supplied twice".into());
-    }
-    inventory
-        .fixed
-        .retain(|(key, _)| !matches!(key, Key::Type(_)));
-    inventory.reserved_prefixes.remove(&Table::Type);
-    inventory
-        .orders
-        .insert(Table::Type, type_order.into_iter().map(Key::Type).collect());
-    for (table, fresh) in [(Table::Procedure, procedure_order)] {
-        if inventory.orders.contains_key(&table) {
-            return Err("fresh append order conflicts with complete table order".into());
-        }
-        if inventory
-            .append_orders
-            .get(&table)
-            .is_some_and(|existing| *existing != fresh)
-        {
-            return Err("source order conflicts with supplied table order".into());
-        }
-        inventory.append_orders.insert(table, fresh);
-    }
-    Ok(())
+    Ok(ClassRows {
+        types: Arc::clone(&plan.types),
+        fields: Arc::clone(&plan.fields),
+        procedure_statics: Arc::clone(&plan.procedure_statics),
+        shared_slot_order: Arc::clone(&plan.shared_slot_order),
+        procedure_membership: Arc::clone(&plan.procedure_membership),
+        source_type_order: source_type_order.to_vec(),
+        touches: touches.to_vec(),
+        fixed: inventory.fixed.clone(),
+        entries,
+        spellings,
+        type_order: type_order.into_iter().map(Key::Type).collect(),
+        procedure_order,
+    })
 }
 
 /// The variable records the class side writes, as link rows (incremental_core.md, lane 11, N1): every declared field's

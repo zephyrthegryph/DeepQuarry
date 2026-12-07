@@ -866,17 +866,16 @@ impl Dmb {
         Ok((image, certificate))
     }
     /// Encode this model row by row on `base`, the certificate of the canonical
-    /// image of a model that differs from this one only in the named list,
-    /// procedure and variable rows (same table lengths, same header, strings and
-    /// every other table). List rows are spliced, procedure and variable rows
-    /// overwritten in place; the bytes equal `encode()` of this model when that
-    /// precondition holds. Any shape it cannot splice is an error: encode in full.
+    /// image of a model that differs from this one only in `changed` (same header
+    /// and every other table): list rows are spliced, procedure and variable rows
+    /// overwritten in place, a string or variable table whose tail changed has
+    /// the tail encoded again (its count, total and checksum fields rewritten).
+    /// The bytes equal `encode()` of this model when that precondition holds. Any
+    /// shape it cannot splice is an error: encode in full.
     pub fn encode_changed_rows(
         &self,
         base: &EncodedListRows,
-        lists: &[usize],
-        procs: &[usize],
-        variables: &[usize],
+        changed: &ChangedRows,
     ) -> io::Result<(EncodedDmb, EncodedListRows)> {
         let width = if self.header.flags & 0x4000_0000 != 0 {
             4
@@ -887,7 +886,7 @@ impl Dmb {
         if encoding.width() != width || encoding.rows() != self.lists.len() || self.lists.is_empty() {
             return Err(io::Error::other("certified list rows differ in width or count"));
         }
-        let mut indices = lists.to_vec();
+        let mut indices = changed.lists.clone();
         indices.sort_unstable();
         indices.dedup();
         let replacements = indices
@@ -899,9 +898,27 @@ impl Dmb {
                     .ok_or_else(|| io::Error::other("list row out of range"))
             })
             .collect::<io::Result<Vec<_>>>()?;
-        let (image, next) = encoding.splice_with(&replacements, |bytes, ranges| {
+        let head = match &changed.strings {
+            Some((keep, old_tail)) => Some(writing::string_tail_head(
+                self,
+                encoding.image_bytes(),
+                encoding.first_row_start().ok_or_else(|| io::Error::other("no list rows"))?,
+                *keep,
+                old_tail,
+            )?),
+            None => None,
+        };
+        let head = head.as_ref().map(|(bytes, cut)| (bytes.as_slice(), *cut));
+        let (image, next) = encoding.splice_with(head, &replacements, |bytes, ranges| {
             let lists_end = ranges.last().map_or(0, |range| range.end);
-            writing::overwrite_rows(self, bytes, lists_end, procs, variables)
+            writing::overwrite_rows(
+                self,
+                bytes,
+                lists_end,
+                &changed.procs,
+                &changed.variables,
+                changed.variable_tail,
+            )
         })?;
         Ok((image, EncodedListRows::new(next)))
     }
@@ -945,6 +962,19 @@ impl Dmb {
     ) -> io::Result<(Vec<u8>, Vec<std::ops::Range<usize>>)> {
         writing::write(self, Some(executor)).map(|(owner, spans)| (owner.into_bytes(), spans))
     }
+}
+
+/// The rows a model changed since the canonical image `Dmb::encode_changed_rows` encodes it on.
+#[derive(Clone, Debug, Default)]
+pub struct ChangedRows {
+    pub lists: Vec<usize>,
+    pub procs: Vec<usize>,
+    /// Variable rows rewritten in place (rows of a changed tail are encoded with it).
+    pub variables: Vec<usize>,
+    /// The string table changed only from row `.0` on; `.1` are the rows it had from there.
+    pub strings: Option<(usize, Vec<DmString>)>,
+    /// The variable table changed only from row `.0` on; it had `.1` rows.
+    pub variable_tail: Option<(usize, usize)>,
 }
 
 #[cfg(test)]

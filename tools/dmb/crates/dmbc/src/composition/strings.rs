@@ -48,6 +48,46 @@ impl StringSeed {
             samples: Vec::new(),
         })
     }
+    /// The index of the model this seed was taken from after its string table changed only from row `keep` on (a
+    /// composition from the delta cut and grew the tail): the seed's entries below `keep` are kept, those at or past it
+    /// dropped, and the new tail indexed in order, which is the index `StringIndex::build` makes of the model (it
+    /// indexes rows in order and the first row of equal bytes wins). Also returns the seed of the result.
+    pub(super) fn extend(&self, model: &Dmb, keep: usize) -> Result<(StringIndex, StringSeed), CompositionError> {
+        let keep_id = u32::try_from(keep).map_err(|_| unsupported("string count overflow"))?;
+        let mut buckets = self.base.buckets.clone();
+        buckets.retain(|_, id| *id < keep_id);
+        let mut collisions = self.base.collisions.clone();
+        collisions.retain(|_, rows| {
+            rows.retain(|id| *id < keep_id);
+            !rows.is_empty()
+        });
+        let mut index = StringIndex {
+            base: None,
+            buckets,
+            collisions,
+            appended: 0,
+            samples: Vec::new(),
+        };
+        for (offset, string) in model.strings.get(keep..).unwrap_or_default().iter().enumerate() {
+            let id = u32::try_from(keep + offset).map_err(|_| unsupported("string count overflow"))?;
+            if dm_link::is_reserved_string_index(id) {
+                continue;
+            }
+            let hash = xxhash_rust::xxh3::xxh3_128(&string.data);
+            if index.find(model, hash, &string.data).is_none() {
+                index.remember(hash, id);
+            }
+        }
+        let seed = index.seed(model.strings.len());
+        Ok((index, seed))
+    }
+    /// Whether this seed's index equals `StringIndex::build` of `model` (the string-index verify, `DMB_COMPOSE_VERIFY`).
+    pub(super) fn equals_built(&self, model: &Dmb) -> Result<bool, CompositionError> {
+        let built = StringIndex::build(model)?;
+        Ok(self.len == model.strings.len()
+            && self.base.buckets == built.buckets
+            && self.base.collisions == built.collisions)
+    }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
         if census.arc_object("retained.generation.string_index", &self.base) {
             for rows in self.base.collisions.values() {
