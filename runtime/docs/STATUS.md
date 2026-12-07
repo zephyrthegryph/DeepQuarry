@@ -1226,3 +1226,83 @@ From `runtime/docs/boot_profile.md` class A, as reassigned to this lane (A1 and 
 Paired boots (focus11, 3 pairs, base = master at 12c83bb vs A3+A5; machine heavily loaded, walls 143-180 s): Atoms init medians 36.63 s vs
 36.94 s, "Initializations complete" medians 58.71 s vs 59.31 s, 11/11 tests on every boot. The difference is inside the noise; the gain the
 items target (about 0.4 s for A3, less for A5) cannot be seen at this load. Not verified: a census against DreamDaemon for A3/A5.
+
+## 2026-12-07 Network: inventory, `OpenPort`, topic queries (feat/runtime-net-1, brief runtime_net_threads_design)
+
+Inventory: `runtime/docs/net-inventory.md` (every packet family against what bworld can supply, the `/client` procs and vars the
+game uses at login, and where the design did not fit the code). Its main findings: bworld has no `/client` object, no appearance
+interning (so no appearance ids), a virtual clock, and the server crate's bootstrap is sent from a fixed layout before the world
+knows the client, while DreamDaemon runs `client/New` and `Login` in the middle of it.
+
+Step 1 works: `world.OpenPort(port)` (and `BWORLD_PORT=<port>` at boot, as DreamDaemon's port argument) starts the server crate's
+listener on its own tokio threads (`crates/bworld/src/net.rs`). Only the world thread touches DM state: the I/O side pushes
+`RuntimeServerEvent`s on one queue, the scheduler drains it at each tick (`Runner::poll_net`). A stateless `0x83` query is answered
+by `world/Topic` on the world thread (`Runner::call_now`); text and number results are replied, a null result closes the query
+without a reply (no DreamDaemon capture of the null reply form exists). While a port is open the clock follows the wall clock
+(`Runner::pace`, `Runner::serve`) instead of jumping to the next wake-up. `world.port` reads the bound port. Port 1337 is refused.
+Flags: `BWORLD_NET_BIND` (default `127.0.0.1`), `BWORLD_NET_TRACE=1` (world-thread events), `RUSTYDREAM_PACKET_TRACE=all|<ids>`
+(every decrypted frame of the selected connections, both directions).
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_topic` (the probe world over loopback with the
+protocol crate's own encoder) and `cargo test --profile lane -p rustydream-server`.
+
+Next: step 2 (a `/client` object in bworld, `client/New` and `Login` from a connect event, the login barrier inside the bootstrap).
+Interactive connections complete the protocol handshake today but are counted as `note: network event not handled yet`.
+
+## 2026-12-07 Network step 2: a client logs in to a booted world (feat/runtime-net-1)
+
+A connection is logged in during its bootstrap, where DreamDaemon does it (`runtime/docs/net-inventory.md`, "login order"). After
+the client's phase-two acknowledgement the I/O task publishes `ClientLogin` and waits; the world thread makes the `/client`
+(`crates/bworld/src/client.rs`), runs `/client/New` (the game's, whose `..()` reaches BYOND's default through a new
+`Host::call_parent_vm` hook in bvm, or the default itself: find or make the `world.mob`, name it after the key, give it the key,
+run `Login()`; the default `Login()` places a mob with no location on the first free turf) and answers on the connection's
+queue: the login's own output (`<<` to the client or its mob is incoming text `0x0027`, `world <<` reaches every client), the
+client's verbs (`0x0011`, the verb index is the proc's index in the program), then `LoginComplete` with the world layout (world
+name, status, tick, icon size, view, every cell's turf and area with interned appearance ids), the view-center appearance and
+the mob with its verb section. The I/O task sends it in DreamDaemon's order and repeats the mob association before `0x0018`.
+Phase two (`0x003b`) comes from the program (client `Click`/input overrides, icon presence, resource count) on the
+default-client template. A closed connection runs `/client/Del` and the mob's `Logout()`.
+
+Identity policy: `BWORLD_CLIENT_KEY` (every login), else `Guest-<connection>`; `BWORLD_CLIENT_AUTHENTICATE=0` for a program that
+sets `client.authenticate = 0` (the image does not expose it: protocol_probe's `/client` has no var defaults; where the `.dmb`
+keeps it is not decoded).
+
+Proof: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` replays the client side of
+`captures/official-516.1687-login.json` against the probe world on loopback (pinned handshake, key `BigBadE`) and compares our
+stream with DreamDaemon's packet by packet: handshake identical; of 28 packets, 23 byte-equal (`003b 00ef 000e 006a 00cd 0037
+00c8 003e 008d 00af 0071 0027 0011 0009 0026x3 0038 003e 0061 0020 0009 0018`), `0072` equal but for the instance word (per
+server instance), the mob `0x0026` differs only in raw flag bit 0x40 (unexplained; both captured login mobs have it, no other
+appearance does; hypothesis: the key's gender), and three are the map step's (`0x0008`, `0x0007`, the `0x006a` viewport; ours
+sends the typed initial index). Appearance ids are compared through the one-to-one map of the `0x0026` records (DreamDaemon's mob
+is 5, ours 3).
+
+Findings: byte 0 of the appearance core is the atom's `text` var (DM's default is the name's first letter): all nine distinct
+appearances in the corpus fit (`RuntimeAppearance::text`). The view-center appearance is the `/client` type's own ("client",
+text "c", no atom flags, layer 0). The two `0x003e` records are the same layout with overscan 1 and 2. The world layout is
+computed at each login (an O(map) walk); the map step replaces it with the published snapshot.
+
+Not verified: a real Dream Seeker (the user's check, step 5); a game login (CHOMP's `client/New` sleeps on SQL and prefs: a New
+that sleeps counts as accepted and its login answer describes the world at that moment); verbs with arguments (skipped, step 3).
+
+Next: step 3 (input to DM: verbs, Topic, movement, prompts; `browse`/`winset`/sounds to the client queue).
+
+## 2026-12-07 Network step 3: direct messages and input (feat/runtime-net-1)
+
+Direct messages: `output()`, `browse()` (with options; `null` closes, operation 1), `winset()` and `<<` text reach the client's
+queue from the bworld host (`host.rs`); `output()` puts the line's newline on the wire. Input (`client.rs`): a verb (`0x0002`)
+runs with `usr` the mob, `src` the mob or the client (a `/client` verb), only if the client has it, number and text arguments; a
+movement key runs `client/North()` (...) or `client/Move(turf, dir)` when the game has them, else the mob's step; a link
+(`0x0081`) runs `/client/Topic(href, params2list(href), null)`. Two fixes on the way: what a login `spawn`s (`client/New`,
+`Login` run synchronously) now joins the world's queue (`Runner::poll_net`; before, it waited until some other fiber ran); and a
+client that sends input without the `0x000c` readiness packet (no capture has one) goes active at its first input packet.
+
+Proof (`cargo test --profile lane -p rustydream-bworld --test net_login`): `ui_output_matches_headless_capture` logs the login
+capture's client into `ui_output_probe.dmb` and finds the `0x00a7` and `0x00a8` payloads byte-equal to the headless capture's
+(the only payloads it keeps); `verb_and_movement_after_login` sends `Protocol Ping` and North through the protocol crate's
+encoders after the login replay and gets `0x0027 "PROBE ping\n"` and the mob on (2,3,1). No capture has a verb, movement or Topic
+after login, so these are behaviour checks, not byte comparisons. Also fixed: the root `rustydream` binary did not build after
+step 2 (`RuntimeAppearance::text`).
+
+Not done: sounds (dropped, gap note), stat panels, `browse_rsc`, prompts (need a fiber parked on a network reply), mouse and key
+input, BYOND's default `hsrc` Topic dispatch.
+

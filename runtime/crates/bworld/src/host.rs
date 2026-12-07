@@ -252,7 +252,7 @@ impl World {
             },
             // No network listener: no address, port 0.
             b"address" | b"internet_address" => Value::Null,
-            b"port" => Value::Num(0.0),
+            b"port" => Value::Num(self.net.as_ref().map_or(0.0, |n| f32::from(n.port))),
             b"byond_version" => Value::Num(516.0),
             b"byond_build" => Value::Num(1683.0),
             b"version" => Value::Num(self.image.world.version as f32),
@@ -1093,6 +1093,12 @@ impl Host for World {
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
+                // `world << x` also reaches every connected client (`world.log << x` only the log).
+                if matches!(self.obj(*o).kind, Kind::World) {
+                    for i in 0..self.clients.conns.len() {
+                        self.send_client(i, client_text(text));
+                    }
+                }
                 self.log_lines += 1;
                 if self.echo_log {
                     println!("world.log: [{:.2}s cpu={:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time, String::from_utf8_lossy(text));
@@ -1139,8 +1145,21 @@ impl Host for World {
                 }
                 std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
-            Value::Obj(_) => {
-                self.gap("note: output to a mob or client dropped (no clients are connected)");
+            Value::Obj(o) => {
+                // `<< sound(...)` is not text: the sound packets are not sent yet (no server command carries them; step 3 gap).
+                if let Value::Obj(v) = _value {
+                    if self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))) {
+                        if self.client_conn_of(*o).is_some() {
+                            self.gap("note: sound to a client not sent (no sound packet yet)");
+                        }
+                        return Ok(());
+                    }
+                }
+                // A client, or a mob a client plays: incoming text on that connection (`client.rs`).
+                match self.client_conn_of(*o) {
+                    Some(i) => self.send_client(i, client_text(text)),
+                    None => self.gap("note: output to a mob or client nobody plays dropped"),
+                }
                 Ok(())
             }
             // `null << x` (a pilot slot that is empty) does nothing, as on DreamDaemon (host corpus `output_to_null_and_list`).
@@ -1192,10 +1211,10 @@ impl Host for World {
                         _ => Value::Null,
                     }));
                 }
-                // No network listener exists in this runtime: `OpenPort` answers 0, which is what BYOND returns when it cannot open the port.
+                // `OpenPort(port)` starts the listener (`net.rs`): 1 when the world listens afterwards, 0 when it cannot.
                 b"OpenPort" => {
-                    self.gap("note: world.OpenPort opens nothing (no network listener) and returns 0");
-                    return Ok(Some(Value::Num(0.0)));
+                    let port = args.first().cloned().unwrap_or(Value::Null);
+                    return Ok(Some(Value::Num(crate::net::open_port(self, &port))));
                 }
                 // The log is written as it is produced.
                 b"Flush" => return Ok(Some(Value::Null)),
@@ -1248,9 +1267,23 @@ impl Host for World {
         Ok(None)
     }
 
+    fn call_parent_vm(&mut self, vm: &mut rustydream_bvm::Vm, src: &Value, name: &[u8], _args: &[Value]) -> Option<HostResult<Value>> {
+        // The default `/client/New()` makes (or finds) the mob and runs its `Login()`, which needs the interpreter.
+        let Value::Obj(c) = src else { return None };
+        if name == b"New" && self.clients.by_obj(*c).is_some() {
+            return Some(Ok(crate::client::default_client_new(vm, self, *c)));
+        }
+        None
+    }
+
     fn call_parent(&mut self, src: &Value, name: &[u8], args: &[Value]) -> HostResult<Value> {
         let Value::Obj(o) = src else { return Ok(Value::Null) };
         let o = *o;
+        // The default `/mob/Login()` places a mob that has no location (`client.rs`).
+        if name == b"Login" && self.is_type(o, self.roots.mob) {
+            crate::client::default_login(self, o);
+            return Ok(Value::Null);
+        }
         match name {
             // `/atom/movable/New(loc)` places the new atom.
             b"New" => {
@@ -1948,8 +1981,39 @@ impl Host for World {
             },
             // With no client connected a window command has no one to reach: DreamDaemon runs it and nothing happens. `browse()` and
             // `browse_rsc()` to a receiver without a client (world, a datum, a mob nobody plays) are the same: host corpus `op_browse_*`.
-            "WinOutput" | "WinSet" | "Browse" | "BrowseOpt" | "BrowseRsc" => {
-                self.gap(format!("note: {name} dropped (no clients are connected)"));
+            // To a client (or a mob a client plays) they go on that connection's queue (`client.rs`); the I/O task encodes them.
+            "WinOutput" | "WinSet" | "Browse" | "BrowseOpt" => {
+                let target = match a0 {
+                    Some(Value::Obj(o)) => self.client_conn_of(*o),
+                    _ => None,
+                };
+                let Some(i) = target else {
+                    self.gap(format!("note: {name} dropped (no client plays the receiver)"));
+                    return Ok(Value::Null);
+                };
+                let text = |w: &mut Self, v: Option<&Value>| w.client_bytes(v);
+                let command = match name {
+                    // Output to a control is a line, like `<<` text: the newline is on the wire (headless `ui-output` capture).
+                    "WinOutput" => RuntimeServerCommand::TargetedOutput { text: [text(self, args.get(1)), b"\n".to_vec()].concat(), control: text(self, args.get(2)) },
+                    "WinSet" => RuntimeServerCommand::Winset { control: text(self, args.get(1)), parameters: text(self, args.get(2)) },
+                    _ => {
+                        // `browse(null, options)` closes the window: operation 1 with no body (engine bridge, `ui-packets`).
+                        let close = matches!(args.get(1), None | Some(Value::Null));
+                        RuntimeServerCommand::Browse {
+                            html: if close { Vec::new() } else { text(self, args.get(1)) },
+                            options: if name == "BrowseOpt" { text(self, args.get(2)) } else { Vec::new() },
+                            operation: u8::from(close),
+                        }
+                    }
+                };
+                if self.net.as_ref().is_some_and(|n| n.trace) {
+                    eprintln!("[net] {name} to client {i}");
+                }
+                self.send_client(i, command);
+                Ok(Value::Null)
+            }
+            "BrowseRsc" => {
+                self.gap("note: BrowseRsc not sent yet (late resource registration from the world: step 3 follow-up)");
                 Ok(Value::Null)
             }
             "Time2Text" | "Time2TextTZ" => {
@@ -2118,7 +2182,7 @@ impl Host for World {
 
 impl World {
     /// `step()` and its family, one call (`builtin_vm`; a walk repeats one: `step_walks`).
-    fn step_builtin(&mut self, vm: &mut rustydream_bvm::Vm, name: &str, args: &[Value]) -> HostResult<Value> {
+    pub(crate) fn step_builtin(&mut self, vm: &mut rustydream_bvm::Vm, name: &str, args: &[Value]) -> HostResult<Value> {
             let Some(Value::Obj(m)) = args.first() else { return Ok(Value::Num(0.0)) };
             let m = *m;
             let Some(p) = self.coords(m) else { return Ok(Value::Num(0.0)) };
@@ -2675,4 +2739,27 @@ fn text_file_read(bytes: Vec<u8>) -> Vec<u8> {
         return bytes;
     }
     bytes.into_iter().filter(|&b| b != b'\r').collect()
+}
+
+/// Incoming text for a client: what `<<` wrote and the line break DreamDaemon adds (`official-516.1687-login.json`:
+/// `src << "PROBE login"` arrives as `PROBE login\n`).
+use rustydream_server::runtime_listener::RuntimeServerCommand;
+
+impl World {
+    /// A value as the text a client command carries: text as is, a number as DM prints it, null as nothing.
+    fn client_bytes(&mut self, v: Option<&Value>) -> Vec<u8> {
+        match v {
+            Some(Value::Str(s)) => s.to_vec(),
+            Some(Value::Num(n)) => rustydream_bvm::format_number(*n).into_bytes(),
+            Some(Value::Obj(o)) => self.obj_text(*o),
+            Some(Value::Null) | None => Vec::new(),
+            Some(other) => self.path_of(other).unwrap_or_default(),
+        }
+    }
+}
+
+fn client_text(text: &[u8]) -> rustydream_server::runtime_listener::RuntimeServerCommand {
+    let mut t = text.to_vec();
+    t.push(b'\n');
+    rustydream_server::runtime_listener::RuntimeServerCommand::Text { text: t }
 }

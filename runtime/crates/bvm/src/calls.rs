@@ -245,7 +245,11 @@ impl Vm {
                 for (_, v) in args.named {
                     all.push(v);
                 }
-                let v = host.call_parent(&src, &name, &all).map_err(Trap::Runtime)?;
+                let v = match host.call_parent_vm(self, &src, &name, &all) {
+                    Some(r) => r,
+                    None => host.call_parent(&src, &name, &all),
+                }
+                .map_err(Trap::Runtime)?;
                 Self::finish_call(fib, v);
                 Ok(())
             }

@@ -132,6 +132,26 @@ labels, not claims about BYOND internals.
 - [ ] Built-ins, regex, savefiles, filesystem, database/HTTP and native-call API
 - [ ] Map initialization and world/client/mob lifecycle procs
 
+## bworld (the world that boots the game) on the network
+
+Work list and per-family state: `net-inventory.md`.
+
+- [x] `world.OpenPort` / `BWORLD_PORT` start the listener; all socket work stays on the I/O threads, the world thread
+      drains one event queue per tick
+- [x] Stateless `0x83` query answered by `world/Topic` on the world thread (text and number results; the null result
+      closes without a reply: no DreamDaemon capture of that form is retained)
+- [x] Per-connection packet trace (`RUSTYDREAM_PACKET_TRACE`)
+- [x] `/client` object, `client/New` and `Login` from a connect event, initialization packets from bworld's data
+      (`crates/bworld/tests/net_login.rs`: the login capture replayed, 23 of 28 server packets byte-equal, `0x0072`
+      equal but for the instance word, the login mob's raw flag 0x40 a known difference, the map packets `0x0008`,
+      `0x0007` and the `0x006a` viewport are step 4)
+- [x] Direct messages `output()` (`0x00a7`), `browse()` (`0x0084`, `null` closes), `winset()` (`0x00a8`) and `<<` text to the
+      client queue; input: verbs (`0x0002`, number and text arguments), movement (`client/North()`... or the default step),
+      `Topic` (`/client/Topic`) (`net_login.rs`: `output`/`winset` byte-equal to the headless `ui-output` capture, a verb's
+      output and a step north observed)
+- [ ] Sounds, stat panels, `browse_rsc`, prompts (`input()`/`alert()` to a client), mouse input, the default `hsrc` Topic dispatch
+- [ ] Map snapshot, per-client view state, map workers
+
 ## Verification needed before “playable prototype”
 
 1. Stock Dream Seeker accepts RustyDream's handshake and completes initialization.

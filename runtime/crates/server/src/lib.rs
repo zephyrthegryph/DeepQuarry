@@ -204,6 +204,11 @@ pub struct RuntimeAppearance {
     pub color: Option<String>,
     pub blend_mode: u8,
     pub appearance_flags: u32,
+    /// The first byte of the atom's `text` var (DM defaults it to the first letter of the name). It is byte 0 of the
+    /// appearance core in every retained capture: `p` for "probe turf" and for the login mob of type "probe mob" renamed
+    /// to its key, `L`/`R` for "LEFT RED"/"RIGHT BLUE", `t` for "turf", `a` for "area", `c` for the "client" view center.
+    /// `None` writes the kind's letter.
+    pub text: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -211,6 +216,9 @@ pub enum RuntimeAppearanceKind {
     Area,
     Turf,
     Movable,
+    /// The client's view-center appearance (`0x0038`): DreamDaemon's is named "client", text `c`, with no atom flags and
+    /// layer 0.
+    ViewCenter,
 }
 
 impl RuntimeWorldLayout {
@@ -607,7 +615,7 @@ impl RuntimeResourceCatalog {
         })
     }
 
-    fn registration_for(&self, logical_path: &str) -> Option<u32> {
+    pub fn registration_for(&self, logical_path: &str) -> Option<u32> {
         let normalized = logical_path.replace('\\', "/");
         self.by_path.get(&normalized).copied().or_else(|| {
             normalized
@@ -727,12 +735,13 @@ use rustydream_protocol::resources::RESOURCE_EXCHANGE_TYPE;
 use rustydream_protocol::{
     initialization::{
         IconDimensionControl, IconDimensions, InterfaceDefinition, InterfaceDefinitionEncoding,
-        SERVER_PHASE_THREE_TYPE, SERVER_PHASE_TWO_TYPE, ServerPhaseThree5161687, TickInterval,
+        SERVER_PHASE_THREE_TYPE, SERVER_PHASE_TWO_TYPE, ServerPhaseThree5161687, ServerPhaseTwo5161687,
+        TickInterval,
         ViewLayout, ViewOverscan, decode_client_phase_one_form_516_1687,
         encode_pinned_default_server_information_516_1687, encode_server_phase_three_516_1687,
     },
     packet::{
-        BrowserContent, ClientMobReference, ConnectionProtocolState, InstantVerbTail,
+        BrowserContent, ClientMobReference, ConnectionProtocolState, IncomingText, InstantVerbTail,
         OrdinaryVerbTail, OutboundServerBuilder, RegisteredVerbDeclaration, RegisteredVerbTail,
         ServerPacket, SoundCommand, TargetedOutput, ViewCenterAppearance, WinsetCommand,
         kind::server::DISCONNECT as SERVER_DISCONNECT_TYPE,
@@ -1401,6 +1410,7 @@ pub async fn serve_with_metrics(
                 None,
                 Arc::new(RuntimeResourceCatalog::default()),
                 Arc::new(RuntimeWorldLayout::uniform([1, 1, 1]).expect("unit world")),
+                runtime_listener::RuntimeListenerOptions::default(),
             )
             .await
             {
@@ -1468,6 +1478,7 @@ pub(crate) async fn handle_connection(
     mut world_registration: Option<runtime_listener::ConnectionRegistration>,
     runtime_resources: Arc<RuntimeResourceCatalog>,
     world_layout: Arc<RuntimeWorldLayout>,
+    options: runtime_listener::RuntimeListenerOptions,
 ) -> Result<()> {
     stream.set_nodelay(true)?;
     // Probe resources belong only to the standalone research endpoint. A
@@ -1503,7 +1514,9 @@ pub(crate) async fn handle_connection(
             handshake.byond_version,
         );
         let (reply, session_key) =
-            if std::env::var_os("RUSTYDREAM_PINNED_SERVER_HANDSHAKE").is_some() {
+            if options.pinned_handshake
+                || std::env::var_os("RUSTYDREAM_PINNED_SERVER_HANDSHAKE").is_some()
+            {
                 (
                     encode_pinned_516_1687_server_handshake(initial_key)?,
                     pinned_516_1687_session_key(initial_key),
@@ -1539,7 +1552,7 @@ pub(crate) async fn handle_connection(
             u32::try_from(initial_resource_count).context("too many resource registrations")?,
         );
         let (sequence, kind, payload, tail) =
-            match decode_encrypted_client_frame(&phase, session_key, DEFAULT_MAX_FRAME_LEN) {
+            match decode_client_frame(&phase, session_key) {
                 Ok(decoded) => decoded,
                 Err(DecodeError::InvalidInitializationPacket) => {
                     let rejection = encode_disconnect_frame(
@@ -1603,6 +1616,12 @@ pub(crate) async fn handle_connection(
                 "RUSTYDREAM_PHASE_TWO_HEX must encode 41 bytes"
             );
             bytes.try_into().expect("length checked")
+        } else if let Some(world) = options.world_phase_two {
+            world_phase_two_payload(
+                phase_two_resource_count,
+                world,
+                runtime_resources.first_dmi_registration().is_some(),
+            )
         } else {
             phase_two_payload_for_resource_count(phase_two_resource_count)?
         };
@@ -1653,7 +1672,11 @@ pub(crate) async fn handle_connection(
         }
         // A partial or total miss proceeds directly to the finalization
         // barrier. The client will request any bodies it does not have.
-        let cache_outcome = if std::env::var_os("RUSTYDREAM_RESOURCE_CACHE_CAPTURE").is_some() {
+        // An empty table: DreamDaemon still sends the all-cached acknowledgement (`official-516.1687-login.json`, a world
+        // with no resources). Only the world-login bootstrap follows it; the research endpoint keeps its pinned shape.
+        let cache_outcome = if std::env::var_os("RUSTYDREAM_RESOURCE_CACHE_CAPTURE").is_some()
+            || (options.world_login && initial_advertisements.is_empty())
+        {
             ResourceCacheOutcome::AllAdvertisedResourcesCached
         } else {
             ResourceCacheOutcome::CacheMiss
@@ -1683,7 +1706,7 @@ pub(crate) async fn handle_connection(
         ack.resize(6 + ack_len, 0);
         read_exact_bounded(&mut stream, &mut ack[6..]).await?;
         let (ack_sequence, ack_kind, ack_payload, ack_tail) =
-            decode_encrypted_client_frame(&ack, session_key, DEFAULT_MAX_FRAME_LEN)?;
+            decode_client_frame(&ack, session_key)?;
         if !ack_tail.is_empty() {
             apply_failure_disposition(
                 &mut stream,
@@ -1712,20 +1735,65 @@ pub(crate) async fn handle_connection(
         }
         tracing::info!(%peer, sequence = ack_sequence, "Dream Seeker accepted capture-backed phase packets");
 
-        send_world_bootstrap(
-            &mut stream,
-            session_key,
-            &mut outbound,
-            &world_layout,
-            &runtime_resources,
-            built_in_resources,
-            runtime_world,
-        )
-        .await?;
+        let mut late_resources = Vec::<LoadedRuntimeResource>::new();
+        // Runtime appearances occupy a high connection-local range so they
+        // cannot collide with pinned bootstrap or map appearance ids.
+        let mut next_runtime_appearance_id = 0x8000_u32;
+        // The world-login bootstrap: the world creates the client here and the bootstrap carries what its login did.
+        let mut login_outbound = None;
+        let mut login_mob_appearance = None;
+        match world_registration.as_mut().filter(|_| options.world_login) {
+            Some(registration) => {
+                registration.publish_login(phase_one_identity)?;
+                let mut receiver = registration.take_outbound_receiver();
+                let mut buffered = Vec::new();
+                let login = loop {
+                    match tokio::time::timeout(LOGIN_TIMEOUT, receiver.recv()).await {
+                        Ok(Some(runtime_listener::RuntimeServerCommand::LoginComplete(login))) => break login,
+                        Ok(Some(runtime_listener::RuntimeServerCommand::LoginRefused)) | Ok(None) => {
+                            tracing::info!(%peer, "world refused the login");
+                            let rejection = encode_clean_disconnect_frame(session_key)?;
+                            write_all_bounded(&mut stream, &rejection).await?;
+                            stream.shutdown().await?;
+                            return Ok(());
+                        }
+                        Ok(Some(command)) => buffered.push(command),
+                        Err(_) => anyhow::bail!("the world did not log the client in within {LOGIN_TIMEOUT:?}"),
+                    }
+                };
+                login_mob_appearance = login.mob.as_ref().map(|mob| mob.appearance.id);
+                send_login_bootstrap(
+                    &mut stream,
+                    session_key,
+                    &mut outbound,
+                    &login,
+                    buffered,
+                    &runtime_resources,
+                    built_in_resources,
+                    &mut session,
+                    &mut late_resources,
+                    &mut next_runtime_appearance_id,
+                )
+                .await?;
+                login_outbound = Some(receiver);
+            }
+            None => {
+                send_world_bootstrap(
+                    &mut stream,
+                    session_key,
+                    &mut outbound,
+                    &world_layout,
+                    &runtime_resources,
+                    built_in_resources,
+                    runtime_world,
+                )
+                .await?;
+            }
+        }
         loop {
             let frame = read_client_interactive_frame(&mut stream).await?;
             let (sequence, actual_kind, payload, tail) =
-                decode_encrypted_client_frame(&frame, session_key, DEFAULT_MAX_FRAME_LEN)?;
+                decode_client_frame(&frame, session_key)?;
             anyhow::ensure!(tail.is_empty(), "trailing initialization response bytes");
             match session.accept_packet(InboundPacket {
                 sequence,
@@ -1742,6 +1810,20 @@ pub(crate) async fn handle_connection(
                 action => anyhow::bail!("unexpected initialization action {action:?}"),
             }
         }
+        // DreamDaemon repeats the mob's appearance assignment before `0x0018` (every retained login).
+        if let Some(appearance_id) = login_mob_appearance {
+            stream
+                .write_all(&encode_typed_server_frame(
+                    &mut outbound,
+                    &ServerPacket::AppearanceAssignment(AppearanceAssignment {
+                        target: AppearanceAssignmentTarget::ClientMob,
+                        appearance_id,
+                        reserved: 0,
+                    }),
+                    session_key,
+                )?)
+                .await?;
+        }
         stream
             .write_all(&encode_typed_server_frame(
                 &mut outbound,
@@ -1749,19 +1831,26 @@ pub(crate) async fn handle_connection(
                 session_key,
             )?)
             .await?;
-        let readiness = read_client_interactive_frame(&mut stream).await?;
-        let (sequence, kind, payload, tail) =
-            decode_encrypted_client_frame(&readiness, session_key, DEFAULT_MAX_FRAME_LEN)?;
-        anyhow::ensure!(tail.is_empty(), "trailing resource readiness bytes");
-        let registration = match session.accept_packet(InboundPacket {
-            sequence,
-            kind,
-            payload: &payload,
-        })? {
-            SessionAction::CompleteInitialization { registration } => registration,
-            action => anyhow::bail!("unexpected resource readiness action {action:?}"),
+        // A logged-in client may go straight to active traffic after `0x0018` (the interactive-matrix capture sends a
+        // prompt reply next): its readiness, when it comes, is handled by the active loop.
+        let registration = if login_outbound.is_some() {
+            None
+        } else {
+            let readiness = read_client_interactive_frame(&mut stream).await?;
+            let (sequence, kind, payload, tail) =
+                decode_client_frame(&readiness, session_key)?;
+            anyhow::ensure!(tail.is_empty(), "trailing resource readiness bytes");
+            let registration = match session.accept_packet(InboundPacket {
+                sequence,
+                kind,
+                payload: &payload,
+            })? {
+                SessionAction::CompleteInitialization { registration } => registration,
+                action => anyhow::bail!("unexpected resource readiness action {action:?}"),
+            };
+            tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
+            registration
         };
-        tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
         tracing::info!(%peer, "Dream Seeker completed world initialization");
         if defer_initial_resources {
             anyhow::ensure!(
@@ -1800,14 +1889,13 @@ pub(crate) async fn handle_connection(
             // the connection that caused them.
             send_pinned_post_ready_baseline(&mut stream, session_key, &mut outbound).await?;
         }
-        let mut runtime_outbound = world_registration
-            .as_mut()
-            .map(runtime_listener::ConnectionRegistration::take_outbound_receiver);
+        let mut runtime_outbound = match login_outbound {
+            Some(receiver) => Some(receiver),
+            None => world_registration
+                .as_mut()
+                .map(runtime_listener::ConnectionRegistration::take_outbound_receiver),
+        };
         let mut resource_serve = ResourceServeState::new(registration.unwrap_or(0));
-        let mut late_resources = Vec::<LoadedRuntimeResource>::new();
-        // Runtime appearances occupy a high connection-local range so they
-        // cannot collide with pinned bootstrap or map appearance ids.
-        let mut next_runtime_appearance_id = 0x8000_u32;
         let mut awaiting_browser_control = false;
 
         loop {
@@ -1854,7 +1942,7 @@ pub(crate) async fn handle_connection(
                 }
             };
             let (sequence, kind, payload, tail) =
-                match decode_encrypted_client_frame(&frame, session_key, DEFAULT_MAX_FRAME_LEN) {
+                match decode_client_frame(&frame, session_key) {
                     Ok(decoded) => decoded,
                     Err(DecodeError::RunsubChecksumMismatch { .. }) => {
                         let rejection = encode_disconnect_frame(
@@ -1879,6 +1967,10 @@ pub(crate) async fn handle_connection(
                 }) => {
                     tracing::info!(%peer, response = %hex_preview(&payload), "received browser control response");
                     awaiting_browser_control = false;
+                }
+                Ok(SessionAction::CompleteInitialization { registration }) => {
+                    tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
+                    resource_serve = ResourceServeState::new(registration.unwrap_or(0));
                 }
                 Ok(SessionAction::Quit(_)) => {
                     tracing::info!(%peer, sequence, "client requested a clean disconnect");
@@ -2126,15 +2218,67 @@ pub(crate) async fn handle_connection(
 
     let topic = decode_topic_request(frame)?;
     tracing::info!(%peer, %topic, "received Topic query");
-    let response = if topic == "?ping" {
-        // DreamDaemon's built-in ping result is one plus the player count.
-        encode_topic_number_response(1.0)?
-    } else {
-        encode_topic_text_response("name=RustyDream&players=0&prototype=topic")?
+    trace_packet("C->S", u16::from(TOPIC_PACKET_ID), topic.as_bytes());
+    let response = match world_registration.as_ref() {
+        // A booted world answers through world/Topic on its own thread.
+        Some(registration) => {
+            let mut answer = registration.query_topic(topic.as_bytes().to_vec())?;
+            match tokio::time::timeout(TOPIC_QUERY_TIMEOUT, answer.recv()).await {
+                Ok(Some(runtime_listener::TopicQueryReply::Text(text))) => {
+                    Some(encode_topic_text_response(&String::from_utf8_lossy(&text))?)
+                }
+                Ok(Some(runtime_listener::TopicQueryReply::Number(number))) => {
+                    Some(encode_topic_number_response(number)?)
+                }
+                Ok(Some(runtime_listener::TopicQueryReply::Null)) | Ok(None) => None,
+                Err(_) => {
+                    tracing::warn!(%peer, %topic, "world did not answer the Topic query in time");
+                    None
+                }
+            }
+        }
+        // The standalone research endpoint has no world.
+        None if topic == "?ping" => {
+            // DreamDaemon's built-in ping result is one plus the player count.
+            Some(encode_topic_number_response(1.0)?)
+        }
+        None => Some(encode_topic_text_response(
+            "name=RustyDream&players=0&prototype=topic",
+        )?),
     };
-    write_all_bounded(&mut stream, &response).await?;
+    if let Some(response) = response {
+        trace_packet("S->C", u16::from(TOPIC_PACKET_ID), &response[4..]);
+        write_all_bounded(&mut stream, &response).await?;
+    }
     stream.shutdown().await?;
     Ok(())
+}
+
+/// How long a world-login bootstrap waits for the world to run `/client/New` (it does so at its next tick).
+const LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long a stateless query waits for the world thread (it answers at its next tick).
+const TOPIC_QUERY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// One line per decrypted frame of a connection `RUSTYDREAM_PACKET_TRACE` selects (`runtime_listener::PACKET_TRACE`).
+fn trace_packet(direction: &str, kind: u16, payload: &[u8]) {
+    if let Ok(Some(connection)) = runtime_listener::PACKET_TRACE.try_with(|c| *c) {
+        eprintln!(
+            "[packet c{connection}] {direction} {kind:#06x} len {} {}",
+            payload.len(),
+            hex::encode(payload)
+        );
+    }
+}
+
+/// [`decode_encrypted_client_frame`], traced.
+fn decode_client_frame(
+    frame: &[u8],
+    key: u32,
+) -> std::result::Result<(u16, u16, Vec<u8>, &[u8]), DecodeError> {
+    let decoded = decode_encrypted_client_frame(frame, key, DEFAULT_MAX_FRAME_LEN)?;
+    trace_packet("C->S", decoded.1, &decoded.2);
+    Ok(decoded)
 }
 
 fn phase_two_payload_for_resource_count(resource_count: usize) -> Result<[u8; 41]> {
@@ -2145,6 +2289,38 @@ fn phase_two_payload_for_resource_count(resource_count: usize) -> Result<[u8; 41
     phase.initialization_resource_count =
         u32::try_from(resource_count).context("too many initialization resources")?;
     Ok(rustydream_protocol::initialization::encode_server_phase_two_516_1687(phase))
+}
+
+/// Phase two for a world-login listener: the default-client probe's body (`official-516.1687-login.json`), with the fields
+/// the differential captures tie to the program set from it. Bytes the captures have not explained (1, 2, 14, 15, 21, 22;
+/// set in the CHOMP template, clear in the probe) keep the probe's zeros.
+fn world_phase_two_payload(
+    resource_count: usize,
+    world: runtime_listener::WorldPhaseTwo,
+    icon_resource_present: bool,
+) -> [u8; 41] {
+    let mut phase = rustydream_protocol::initialization::decode_server_phase_two_516_1687(&hex_literal::hex!(
+        "00000100000100000000000040a100000402ea01000000436f6d6d616e647300ff9706000004020000"
+    ))
+    .expect("capture-backed phase two");
+    phase.initialization_resource_count = u32::try_from(resource_count).unwrap_or(u32::MAX);
+    phase.custom_click_handler = world.custom_click;
+    phase.icon_resource_present = icon_resource_present;
+    let mut flags = phase.feature_flags
+        & !(ServerPhaseTwo5161687::FEATURE_CUSTOM_INPUT_PROC
+            | ServerPhaseTwo5161687::FEATURE_CUSTOM_CLICK_PROC
+            | ServerPhaseTwo5161687::FEATURE_AUTHENTICATION_DISABLED);
+    if world.custom_input || world.custom_click {
+        flags |= ServerPhaseTwo5161687::FEATURE_CUSTOM_INPUT_PROC;
+    }
+    if world.custom_click {
+        flags |= ServerPhaseTwo5161687::FEATURE_CUSTOM_CLICK_PROC;
+    }
+    if world.authentication_disabled {
+        flags |= ServerPhaseTwo5161687::FEATURE_AUTHENTICATION_DISABLED;
+    }
+    phase.feature_flags = flags;
+    rustydream_protocol::initialization::encode_server_phase_two_516_1687(phase)
 }
 
 // The encrypted server frame stores `payload length + 1` in a u16. Each cache
@@ -2189,28 +2365,12 @@ async fn send_runtime_server_command(
                 .checked_add(1)
                 .context("runtime appearance id overflow")?;
             appearance.id = appearance_id;
-            let (mut core, icon_resource_index) = encode_runtime_appearance_with_base(
+            let (core, icon_resource_index) = encode_runtime_appearance_with_verbs(
                 &appearance,
                 runtime_resources,
                 built_in_resources.len(),
+                &verb_indices,
             )?;
-            let marker = [1, 0xff, 0xff, 0, 0];
-            let count_offset = core
-                .windows(marker.len())
-                .position(|window| window == marker)
-                .map(|offset| offset + marker.len())
-                .context("runtime appearance has no verb membership section")?;
-            anyhow::ensure!(
-                core[count_offset..].len() >= 2,
-                "truncated verb membership section"
-            );
-            core[count_offset..count_offset + 2]
-                .copy_from_slice(&u16::try_from(verb_indices.len())?.to_le_bytes());
-            let encoded_indices = verb_indices
-                .iter()
-                .flat_map(|index| index.to_le_bytes())
-                .collect::<Vec<_>>();
-            core.splice(count_offset + 2..count_offset + 2, encoded_indices);
             let mut frames = encode_typed_server_frame(
                 outbound,
                 &ServerPacket::Appearance(AppearanceDescription {
@@ -2487,6 +2647,16 @@ async fn send_runtime_server_command(
             }),
             key,
         )?,
+        RuntimeServerCommand::Text { text } => encode_typed_server_frame(
+            outbound,
+            &ServerPacket::Text(IncomingText { bytes: &text }),
+            key,
+        )?,
+        // A login answer belongs inside the bootstrap; one arriving afterwards has nothing left to do.
+        RuntimeServerCommand::LoginComplete(_) | RuntimeServerCommand::LoginRefused => {
+            tracing::warn!("login answer after the bootstrap ignored");
+            return Ok(false);
+        }
     };
     write_all_bounded(stream, &encoded).await?;
     Ok(false)
@@ -2753,6 +2923,7 @@ fn encode_typed_server_frame(
 }
 
 fn encode_outbound_frame(kind: u16, payload: &[u8], key: u32) -> Result<Vec<u8>> {
+    trace_packet("S->C", kind, payload);
     if payload.len() + 1 > usize::from(u16::MAX) {
         Ok(encode_large_server_frame(kind, payload, key)?)
     } else {
@@ -3153,13 +3324,15 @@ fn encode_runtime_appearance_with_base(
     let mut core =
         hex_literal::hex!("74000020002000000000000204000000000001ffff00000000000000000000004000")
             .to_vec();
-    core[0] = match appearance.kind {
+    core[0] = appearance.text.unwrap_or(match appearance.kind {
         RuntimeAppearanceKind::Area => b'a',
         RuntimeAppearanceKind::Turf => b't',
         RuntimeAppearanceKind::Movable => b'm',
-    };
+        RuntimeAppearanceKind::ViewCenter => b'c',
+    });
     core[11] = appearance.direction as u8;
-    let mut raw_flags = 0x0004_u32;
+    // Atom appearances carry 0x04; the "client" view center carries none (login capture).
+    let mut raw_flags = if appearance.kind == RuntimeAppearanceKind::ViewCenter { 0 } else { 0x0004_u32 };
     raw_flags |= u32::from(appearance.opacity);
     raw_flags |= u32::from(appearance.density) << 1;
     raw_flags |= u32::from(appearance.luminosity.min(7)) << 3;
@@ -3245,6 +3418,246 @@ fn encode_runtime_appearance_with_base(
         &fields,
     )?);
     Ok((core, icon_resource_index))
+}
+
+/// An appearance with its verb membership section filled: the count and the verb indices (the login mob's
+/// `0x0026` carries the client's verbs, `official-516.1687-login.json`: one verb, index 3).
+fn encode_runtime_appearance_with_verbs(
+    appearance: &RuntimeAppearance,
+    resources: &RuntimeResourceCatalog,
+    resource_registration_base: usize,
+    verb_indices: &[u16],
+) -> Result<(Vec<u8>, u32)> {
+    let (mut core, icon_resource_index) =
+        encode_runtime_appearance_with_base(appearance, resources, resource_registration_base)?;
+    let marker = [1, 0xff, 0xff, 0, 0];
+    let count_offset = core
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .map(|offset| offset + marker.len())
+        .context("runtime appearance has no verb membership section")?;
+    anyhow::ensure!(
+        core[count_offset..].len() >= 2,
+        "truncated verb membership section"
+    );
+    core[count_offset..count_offset + 2]
+        .copy_from_slice(&u16::try_from(verb_indices.len())?.to_le_bytes());
+    let encoded_indices = verb_indices
+        .iter()
+        .flat_map(|index| index.to_le_bytes())
+        .collect::<Vec<_>>();
+    core.splice(count_offset + 2..count_offset + 2, encoded_indices);
+    Ok((core, icon_resource_index))
+}
+
+/// The view record (`0x003e`) for a layout with `overscan` tiles on every side. DreamDaemon sends it twice at login: with
+/// overscan 1 before the client has a mob and with overscan 2 after (`official-516.1687-login.json`, a 3x3 world with
+/// view 5: `[3,3,15,15,7,7,5,5,1,1,1,1]` then `[3,3,17,17,9,9,5,5,2,2,2,2]`). The outer span is the padded span plus 8,
+/// which holds for that capture only: a 1x1 world gives other outer spans (`map-appearance-516.1687.md`).
+fn runtime_view_layout(world_layout: &RuntimeWorldLayout, overscan: u16) -> ViewLayout {
+    let [world_width, world_height, _] = world_layout.dimensions;
+    let padded_span = [
+        world_layout.view_size[0].saturating_add(2 * overscan),
+        world_layout.view_size[1].saturating_add(2 * overscan),
+    ];
+    ViewLayout {
+        world_width,
+        world_height,
+        outer_span: [
+            padded_span[0].saturating_add(8),
+            padded_span[1].saturating_add(8),
+        ],
+        padded_span,
+        view_size: world_layout.view_size,
+        overscan: ViewOverscan {
+            leading: [overscan, overscan],
+            trailing: [overscan, overscan],
+        },
+    }
+}
+
+/// The bootstrap of a world-login connection, in DreamDaemon's order (`official-516.1687-login-transcript.md`): the world
+/// prefix (`0x0037`, `0x00c8`, `0x003e`, `0x008d`, `0x00af`, `0x0072`, `0x0071`), resource names, what the login itself
+/// queued (its output and the client's verbs), the mob (`0x0026`, `0x0009`), the view center (`0x0026`, `0x0038`), the view
+/// record again, then the turfs and areas (`0x0026` before `0x0061`, `0x0026` before `0x0020`). The atom table and map
+/// body (`0x0008`, `0x0007`) are the map step's; a typed initial viewport index stands in for the capture's `0x006a`.
+#[allow(clippy::too_many_arguments)]
+async fn send_login_bootstrap(
+    stream: &mut TcpStream,
+    key: u32,
+    outbound: &mut OutboundServerBuilder,
+    login: &runtime_listener::RuntimeLogin,
+    buffered: Vec<runtime_listener::RuntimeServerCommand>,
+    runtime_resources: &RuntimeResourceCatalog,
+    built_in_resources: &[RegisteredResource<'_>],
+    session: &mut ConnectionState,
+    late_resources: &mut Vec<LoadedRuntimeResource>,
+    next_runtime_appearance_id: &mut u32,
+) -> Result<()> {
+    let world_layout = &*login.layout;
+    world_layout.validate()?;
+    let information_payload = encode_pinned_default_server_information_516_1687(
+        &world_layout.world_name,
+        &world_layout.status,
+        runtime_world_instance_word(&world_layout.world_name),
+    )?;
+    let information = ServerPacket::decode(0x0072, &information_payload)?;
+    let prefix = [
+        ServerPacket::TickInterval(TickInterval::duplicated(u32::from(
+            world_layout.tick_interval_ms,
+        ))),
+        ServerPacket::IconDimensions(IconDimensions {
+            width: world_layout.icon_dimensions[0],
+            height: world_layout.icon_dimensions[1],
+            control: IconDimensionControl(0),
+        }),
+        ServerPacket::ViewBounds(runtime_view_layout(world_layout, 1)),
+        ServerPacket::InitializationControlA,
+        ServerPacket::Interface(InterfaceDefinition {
+            definition: &world_layout.interface_definition,
+            encoding: if world_layout.interface_definition.is_empty() {
+                InterfaceDefinitionEncoding::Default
+            } else {
+                InterfaceDefinitionEncoding::LegacyBytes(&world_layout.interface_definition)
+            },
+        }),
+        information,
+        ServerPacket::ClientMobReference(ClientMobReference { reference: 0 }),
+    ];
+    let mut output = Vec::new();
+    for packet in &prefix {
+        output.extend_from_slice(&encode_typed_server_frame(outbound, packet, key)?);
+    }
+    for (index, resource) in built_in_resources.iter().enumerate() {
+        let packet = ServerPacket::ResourceName(ResourceName {
+            registration_index: u32::try_from(index)?,
+            filename: resource.name,
+        });
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
+    }
+    for (index, filename) in runtime_resources.names() {
+        let packet = ServerPacket::ResourceName(ResourceName {
+            registration_index: u32::try_from(built_in_resources.len())?
+                .checked_add(index)
+                .context("runtime resource registration overflow")?,
+            filename,
+        });
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
+    }
+    write_all_bounded(stream, &output).await?;
+    for command in buffered {
+        send_runtime_server_command(
+            stream,
+            key,
+            outbound,
+            command,
+            runtime_resources,
+            built_in_resources,
+            session,
+            late_resources,
+            next_runtime_appearance_id,
+        )
+        .await?;
+    }
+    let mut output = Vec::new();
+    let appearance = |output: &mut Vec<u8>,
+                          outbound: &mut OutboundServerBuilder,
+                          appearance: &RuntimeAppearance,
+                          verbs: Option<&[u16]>|
+     -> Result<()> {
+        let (core, icon_resource_index) = match verbs {
+            Some(verbs) => encode_runtime_appearance_with_verbs(
+                appearance,
+                runtime_resources,
+                built_in_resources.len(),
+                verbs,
+            )?,
+            None => encode_runtime_appearance_with_base(
+                appearance,
+                runtime_resources,
+                built_in_resources.len(),
+            )?,
+        };
+        let packet = ServerPacket::Appearance(AppearanceDescription {
+            appearance_id: appearance.id,
+            name: &appearance.name,
+            description: &appearance.description,
+            icon_resource_index,
+            icon_state: &appearance.icon_state,
+            core_data: &core,
+        });
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
+        Ok(())
+    };
+    if let Some(mob) = &login.mob {
+        appearance(&mut output, outbound, &mob.appearance, Some(&mob.verb_indices))?;
+        output.extend_from_slice(&encode_typed_server_frame(
+            outbound,
+            &ServerPacket::AppearanceAssignment(AppearanceAssignment {
+                target: AppearanceAssignmentTarget::ClientMob,
+                appearance_id: mob.appearance.id,
+                reserved: 0,
+            }),
+            key,
+        )?);
+    }
+    appearance(&mut output, outbound, &login.view_center, None)?;
+    output.extend_from_slice(&encode_typed_server_frame(
+        outbound,
+        &ServerPacket::ViewCenterAppearance(ViewCenterAppearance {
+            appearance_reference: login.view_center.id,
+            pixel_bounds: Some([0; 4]),
+        }),
+        key,
+    )?);
+    output.extend_from_slice(&encode_typed_server_frame(
+        outbound,
+        &ServerPacket::ViewBounds(runtime_view_layout(world_layout, 2)),
+        key,
+    )?);
+    // Each appearance is described before the first stream that names it: turfs before `0x0061`, areas before `0x0020`.
+    let by_id = world_layout
+        .appearances
+        .iter()
+        .map(|a| (a.id, a))
+        .collect::<BTreeMap<_, _>>();
+    let mut described = std::collections::BTreeSet::new();
+    let mut describe = |output: &mut Vec<u8>,
+                        outbound: &mut OutboundServerBuilder,
+                        ids: &mut dyn Iterator<Item = u32>|
+     -> Result<()> {
+        for id in ids {
+            if described.insert(id) {
+                let record = by_id
+                    .get(&id)
+                    .with_context(|| format!("layout names undescribed appearance {id}"))?;
+                appearance(output, outbound, record, None)?;
+            }
+        }
+        Ok(())
+    };
+    describe(&mut output, outbound, &mut world_layout.turf_appearances.iter().copied())?;
+    let tiles = encode_tile_appearances(&world_layout.turf_appearances)?;
+    output.extend_from_slice(&encode_typed_server_frame(
+        outbound,
+        &ServerPacket::decode(0x0061, &tiles)?,
+        key,
+    )?);
+    describe(&mut output, outbound, &mut world_layout.area_appearances.values().copied())?;
+    let areas = encode_area_instances(&world_layout.area_instances, &world_layout.area_appearances)?;
+    output.extend_from_slice(&encode_typed_server_frame(
+        outbound,
+        &ServerPacket::AreaComposition(areas),
+        key,
+    )?);
+    // Dream Seeker sends its initialization acknowledgements only after a `0x006a` (see `send_world_bootstrap`).
+    output.extend_from_slice(&encode_typed_server_frame(
+        outbound,
+        &ServerPacket::ViewportUpdate(ViewportUpdate::InitialIndex(0)),
+        key,
+    )?);
+    write_all_bounded(stream, &output).await?;
+    Ok(())
 }
 
 fn parse_dm_color(color: Option<&str>) -> Result<[u8; 4]> {
@@ -4289,6 +4702,7 @@ mod tests {
             color: Some("#112233".into()),
             blend_mode: 1,
             appearance_flags: 1,
+            text: None,
         };
         let (core, resource) =
             encode_runtime_appearance(&appearance, &RuntimeResourceCatalog::default()).unwrap();
@@ -4368,6 +4782,7 @@ mod tests {
             color: None,
             blend_mode: 0,
             appearance_flags: 0,
+            text: None,
         };
         let (_, registration) =
             encode_runtime_appearance_with_base(&appearance, &resources, 0).unwrap();

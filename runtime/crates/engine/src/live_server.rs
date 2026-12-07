@@ -33,7 +33,7 @@ use rustydream_server::{
         ClientLifecycle, ClientLifecycleEffect, ClientLifecycleError, ConnectionId, LoginState,
         RuntimeEntityId, WorldReadiness,
     },
-    runtime_listener::{RuntimeServerCommand, RuntimeServerEvent},
+    runtime_listener::{RuntimeServerCommand, RuntimeServerEvent, TopicQueryReply},
 };
 
 use crate::world_thread::{BridgeProgress, ClientBuiltins, WorldThreadBridge, WorldThreadRuntime};
@@ -336,6 +336,23 @@ impl LiveWorldCoordinator {
         event: RuntimeServerEvent,
     ) -> Result<BridgeProgress, LiveWorldError> {
         match event {
+            // The ECS runtime has no world/Topic bridge: it answers the canned status the
+            // research endpoint gives.
+            RuntimeServerEvent::TopicQuery { topic, reply, .. } => {
+                let answer = if topic == b"?ping" {
+                    TopicQueryReply::Number(1.0)
+                } else {
+                    TopicQueryReply::Text(b"name=RustyDream&players=0&prototype=topic".to_vec())
+                };
+                let _ = reply.send(answer);
+                Ok(BridgeProgress::default())
+            }
+            // Only bworld's listener enables the world-login bootstrap (`RuntimeListenerOptions::world_login`); this
+            // bridge's listener publishes connections at readiness instead, so the event never reaches it.
+            RuntimeServerEvent::ClientLogin { outbound, .. } => {
+                let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+                Ok(BridgeProgress::default())
+            }
             RuntimeServerEvent::InteractiveReady {
                 connection,
                 peer,
@@ -1364,6 +1381,7 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         color: appearance.color,
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
+        text: None,
     }
 }
 

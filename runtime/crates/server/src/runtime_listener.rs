@@ -74,10 +74,85 @@ pub enum RuntimeServerCommand {
         message: Vec<u8>,
         buttons: Vec<Vec<u8>>,
     },
+    /// `mob << "text"` / `client << "text"`: incoming text (`0x0027`) for the default output control.
+    Text {
+        text: Vec<u8>,
+    },
+    /// The world ran `/client/New` (and through it `Login()`) for a [`RuntimeServerEvent::ClientLogin`]. Everything the
+    /// world queued on this connection before it is the login's own output, sent inside the bootstrap where DreamDaemon
+    /// sends it (after `0x0071`, before the map).
+    LoginComplete(Box<RuntimeLogin>),
+    /// `/client/New` returned null: the connection is closed.
+    LoginRefused,
+}
+
+/// What the world thread hands the I/O task when a login completes: the world as the bootstrap describes it, after
+/// `Login()`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLogin {
+    /// World settings, map size and the turf and area composition (with their appearances).
+    pub layout: Arc<RuntimeWorldLayout>,
+    /// The view-center appearance `0x0038` names (DreamDaemon's is named "client").
+    pub view_center: RuntimeAppearance,
+    /// The client's mob, when `/client/New` gave it one.
+    pub mob: Option<RuntimeLoginMob>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLoginMob {
+    /// The mob's appearance (its `id` is the world's appearance id).
+    pub appearance: RuntimeAppearance,
+    /// The verbs the client has (indices registered with `RegisterVerb` before `LoginComplete`), carried in the mob
+    /// appearance's verb section.
+    pub verb_indices: Vec<u16>,
+}
+
+/// How a listener serves its connections.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuntimeListenerOptions {
+    /// Use the pinned 516.1687 server handshake (the key material of the retained captures), so a recorded client
+    /// stream can be replayed against the server. Tests only; `RUSTYDREAM_PINNED_SERVER_HANDSHAKE` does the same.
+    pub pinned_handshake: bool,
+    /// The world logs the client in during the bootstrap (DreamDaemon's order): after the phase-two acknowledgement the
+    /// connection is published as [`RuntimeServerEvent::ClientLogin`] and the bootstrap waits for
+    /// [`RuntimeServerCommand::LoginComplete`]. Without it the connection is published after resource readiness
+    /// ([`RuntimeServerEvent::InteractiveReady`]) and the bootstrap comes from the listener's fixed layout.
+    pub world_login: bool,
+    /// Phase two (`0x003b`) from the world rather than the pinned CHOMP template (world-login listeners): these are the
+    /// fields the differential captures tie to the program (`initialization-packets-516.1687.md`).
+    pub world_phase_two: Option<WorldPhaseTwo>,
+}
+
+/// What phase two says about the program (`ServerPhaseTwo5161687`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldPhaseTwo {
+    /// `/client/Click()` is overridden in DM.
+    pub custom_click: bool,
+    /// A built-in client input proc (`North()` ... or `Click()`) is overridden in DM.
+    pub custom_input: bool,
+    /// `client.authenticate` is 0.
+    pub authentication_disabled: bool,
+}
+
+/// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
+/// a number) closes the query without a reply: no DreamDaemon capture of the null reply form is retained.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TopicQueryReply {
+    Text(Vec<u8>),
+    Number(f32),
+    Null,
 }
 
 #[derive(Clone, Debug)]
 pub enum RuntimeServerEvent {
+    /// A stateless `0x83` query (not a client). The world thread calls `world/Topic` and sends its result on `reply`; the I/O
+    /// task waits a bounded time for it.
+    TopicQuery {
+        peer: SocketAddr,
+        /// The request text as sent, usually with its leading `?`.
+        topic: Vec<u8>,
+        reply: tokio_mpsc::UnboundedSender<TopicQueryReply>,
+    },
     InteractiveReady {
         connection: ConnectionId,
         peer: SocketAddr,
@@ -90,6 +165,15 @@ pub enum RuntimeServerEvent {
     InteractiveDisconnected {
         connection: ConnectionId,
         peer: SocketAddr,
+    },
+    /// A client reached the login point of the bootstrap ([`RuntimeListenerOptions::world_login`]). The world creates the
+    /// `/client`, runs `/client/New`, queues what the login produced on `outbound` and ends with
+    /// [`RuntimeServerCommand::LoginComplete`] or [`RuntimeServerCommand::LoginRefused`].
+    ClientLogin {
+        connection: ConnectionId,
+        peer: SocketAddr,
+        identity: ClientPhaseOneForm5161687,
+        outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
     },
     InvokeVerb {
         connection: ConnectionId,
@@ -116,6 +200,21 @@ pub enum RuntimeServerEvent {
     },
 }
 
+tokio::task_local! {
+    /// The connection id of the task when `RUSTYDREAM_PACKET_TRACE` selects it: every decrypted frame it sends or receives is
+    /// printed (`lib.rs` `trace_packet`).
+    pub(crate) static PACKET_TRACE: Option<u64>;
+}
+
+/// `RUSTYDREAM_PACKET_TRACE`: `all`, or a comma-separated list of connection ids (1 is the first accepted connection) whose
+/// decrypted packets are printed to stderr, one line per frame with its direction, selector, length and bytes.
+fn packet_trace_selects(connection: ConnectionId) -> bool {
+    match std::env::var("RUSTYDREAM_PACKET_TRACE") {
+        Ok(v) => v.split(',').map(str::trim).any(|t| t == "all" || t.parse::<u64>() == Ok(connection.0)),
+        Err(_) => false,
+    }
+}
+
 /// A bound socket which does no accepting until [`Self::run`] is called.
 /// Boot code can therefore make binding and world publication an explicit,
 /// ordered transition.
@@ -124,9 +223,15 @@ pub struct RuntimeListener {
     local_addr: SocketAddr,
     resources: Arc<RuntimeResourceCatalog>,
     world_layout: Arc<RuntimeWorldLayout>,
+    options: RuntimeListenerOptions,
 }
 
 impl RuntimeListener {
+    pub fn with_options(mut self, options: RuntimeListenerOptions) -> Self {
+        self.options = options;
+        self
+    }
+
     pub async fn bind(bind: SocketAddr) -> Result<Self> {
         Self::bind_with_resources(bind, RuntimeResourceCatalog::default()).await
     }
@@ -162,6 +267,7 @@ impl RuntimeListener {
             local_addr,
             resources: Arc::new(resources),
             world_layout: Arc::new(world_layout),
+            options: RuntimeListenerOptions::default(),
         })
     }
 
@@ -202,16 +308,21 @@ impl RuntimeListener {
                     let registration = ConnectionRegistration::new(connection, peer, events.clone());
                     let resources = Arc::clone(&self.resources);
                     let world_layout = Arc::clone(&self.world_layout);
+                    let options = self.options;
                     let task_metrics = Arc::clone(&metrics);
                     let mut task_shutdown = shutdown.clone();
                     metrics.connection_started();
-                    tasks.spawn(async move {
+                    let trace = packet_trace_selects(connection).then_some(connection.0);
+                    if trace.is_some() {
+                        eprintln!("[packet c{}] accepted {peer}", connection.0);
+                    }
+                    tasks.spawn(PACKET_TRACE.scope(trace, async move {
                         let _guard = RuntimeConnectionTaskGuard(task_metrics);
                         tokio::select! {
-                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout) => result,
+                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout, options) => result,
                             _ = wait_for_shutdown(&mut task_shutdown) => Ok(()),
                         }
-                    });
+                    }));
                 }
                 joined = tasks.join_next(), if !tasks.is_empty() => {
                     log_connection_result(joined);
@@ -302,6 +413,38 @@ impl ConnectionRegistration {
         Ok(())
     }
 
+    /// The login point of a world-login bootstrap: the world creates the client now. The connection counts as published
+    /// (its disconnect is reported) from here on.
+    pub(crate) fn publish_login(&mut self, identity: ClientPhaseOneForm5161687) -> Result<()> {
+        anyhow::ensure!(!self.published, "connection already published");
+        self.events
+            .send(RuntimeServerEvent::ClientLogin {
+                connection: self.connection,
+                peer: self.peer,
+                identity,
+                outbound: self.outbound.clone(),
+            })
+            .context("world thread stopped before client login")?;
+        self.published = true;
+        Ok(())
+    }
+
+    /// Hand a stateless `0x83` query to the world thread; the receiver gets `world/Topic`'s answer.
+    pub(crate) fn query_topic(
+        &self,
+        topic: Vec<u8>,
+    ) -> Result<tokio_mpsc::UnboundedReceiver<TopicQueryReply>> {
+        let (reply, answer) = tokio_mpsc::unbounded_channel();
+        self.events
+            .send(RuntimeServerEvent::TopicQuery {
+                peer: self.peer,
+                topic,
+                reply,
+            })
+            .context("world thread stopped before Topic query")?;
+        Ok(answer)
+    }
+
     pub(crate) fn take_outbound_receiver(
         &mut self,
     ) -> tokio_mpsc::UnboundedReceiver<RuntimeServerCommand> {
@@ -389,8 +532,11 @@ impl Drop for ConnectionRegistration {
 mod tests {
     use std::{net::Ipv4Addr, time::Duration};
 
-    use rustydream_protocol::query::encode_topic_request;
-    use tokio::{io::AsyncWriteExt, net::TcpStream};
+    use rustydream_protocol::query::{encode_topic_request, encode_topic_text_response};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+    };
 
     use super::*;
 
@@ -411,7 +557,29 @@ mod tests {
             .write_all(&encode_topic_request("status").unwrap())
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(25)).await;
+        // The query reaches the world as a query, never as a client, and its answer is the reply.
+        let event = tokio::task::spawn_blocking(move || {
+            let event = events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            (event, events_rx)
+        })
+        .await
+        .unwrap();
+        let (event, events_rx) = event;
+        match event {
+            RuntimeServerEvent::TopicQuery { topic: text, reply, .. } => {
+                assert_eq!(text, b"?status");
+                reply
+                    .send(TopicQueryReply::Text(b"name=world".to_vec()))
+                    .unwrap();
+            }
+            other => panic!("Topic query became {other:?}"),
+        }
+        let mut answer = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), topic.read_to_end(&mut answer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(answer, encode_topic_text_response("name=world").unwrap());
         assert!(events_rx.try_recv().is_err(), "Topic became a DM client");
 
         // This idle socket proves shutdown cancels a handler blocked on input.

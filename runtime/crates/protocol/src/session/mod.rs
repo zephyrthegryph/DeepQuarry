@@ -599,7 +599,12 @@ impl ConnectionState {
             return Ok(SessionAction::CompleteInitialization { registration: None });
         }
         if kind != CLIENT_RESOURCE_REGISTRATION_TYPE {
-            return Err(self.unexpected(kind));
+            // A client with no resource to select goes straight to active traffic: in
+            // `official-516.1687-interactive-matrix.json` the prompt reply `0x0062` follows `0x0018` with no `0x000c` or
+            // registration, and the login and verb captures send nothing more. Initialization is complete without a
+            // selected registration; the packet is handled as an active one.
+            self.phase = SessionPhase::Active;
+            return self.accept_active(kind, payload);
         }
         let registration = self.decode_registration(payload)?;
         self.selected_resource = Some(registration);

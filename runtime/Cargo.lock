@@ -4465,13 +4465,20 @@ dependencies = [
 name = "rustydream-bworld"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "hex",
  "rusqlite",
  "rustydream-bvm",
+ "rustydream-conformance",
  "rustydream-game-fast",
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
+ "rustydream-protocol",
  "rustydream-resources",
+ "rustydream-server",
+ "serde_json",
+ "tokio",
  "vg-host",
 ]
 
