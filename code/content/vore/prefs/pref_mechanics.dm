@@ -251,3 +251,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pref_mechanic)
 	name = "Be petted (cyborgs)"
 	field = "allow_borg_petting"
 	group = "capture"
+
+/// Whether the settings panel offers Ask for a mechanic: one a player starts on purpose and a plain setting (not a flag of the soulcatcher set).
+/proc/pref_can_ask(datum/pref_mechanic/M)
+	return !M.accidental && !M.flag
