@@ -10,14 +10,19 @@ mod tests;
 /// graph/member roster. Current body issuance and source binding stay separate.
 pub struct LocalInputRoster<'a> {
     frontend: &'a ColdFrontend,
-    units: &'a crate::driver_facts::PreparedAbiUnits,
+    units: &'a std::sync::Arc<crate::driver_facts::PreparedAbiUnits>,
 }
 impl<'a> LocalInputRoster<'a> {
     pub(super) fn from_admitted(
         frontend: &'a ColdFrontend,
-        units: &'a crate::driver_facts::PreparedAbiUnits,
+        units: &'a std::sync::Arc<crate::driver_facts::PreparedAbiUnits>,
     ) -> Self {
         Self { frontend, units }
+    }
+    /// The prepared ABI units this roster answers from: the same allocation answers every unit alike (lowering keeps its
+    /// last units while it holds, `lowering/symbolic_carry.rs`).
+    pub(crate) fn units_owner(&self) -> &std::sync::Arc<crate::driver_facts::PreparedAbiUnits> {
+        self.units
     }
     pub(crate) fn selected(
         &self,

@@ -340,7 +340,13 @@ fn capture_impl_with_bodies_and_artifacts(
         procedures.extend(result?);
     }
     dm_profile::request_mark("startup.procs_collected");
-    let symbols = std::sync::Arc::new(capture_symbols(frontend, &procedures)?);
+    let symbols = capture_symbols(frontend, &procedures)?;
+    // The same table as the last request's (same parent, same spellings) is that request's `Arc`, so the link spellings
+    // overlay built over it can be kept too (`startup_receipts.rs`).
+    let symbols = match artifacts {
+        Some(artifacts) => artifacts.receipts().captured_symbols(symbols),
+        None => std::sync::Arc::new(symbols),
+    };
     let plan = std::sync::OnceLock::new();
     if mode == PlanMode::Eager {
         let _ = plan.set(build_plan(frontend, &procedures, &symbols)?);
@@ -585,23 +591,43 @@ fn capture_facts_with_executor_and_bodies_and_artifacts(
         frontend, executor, bodies, true, artifacts, prepared, mode,
     )?;
     dm_profile::request_mark("startup.impl_done");
-    let mut symbols = dm_ir::SymbolTable::overlay(startup.symbols.clone());
-    for (expected, bytes) in spellings {
-        let text =
-            std::str::from_utf8(bytes).map_err(|_| "captured symbol spelling is not UTF-8")?;
-        let actual = symbols
-            .intern(text)
-            .map_err(|error| format!("captured symbol collision: {error:?}"))?;
-        if actual != *expected {
-            return Err("captured spelling does not match symbolic identity".into());
-        }
-    }
-    startup.symbols = std::sync::Arc::new(symbols);
+    // The link spellings over the captured table: kept from the last request when both are the same
+    // (`startup_receipts.rs`), else interned afresh.
+    startup.symbols = match artifacts {
+        Some(artifacts) => artifacts.receipts().spelling_overlay(&startup.symbols, spellings)?,
+        None => std::sync::Arc::new(intern_spellings(&startup.symbols, spellings)?),
+    };
     if let Some(plan) = startup.plan.get_mut() {
         plan.symbols = std::sync::Arc::clone(&startup.symbols);
     }
     dm_profile::request_mark("startup.spellings_done");
     Ok(std::sync::Arc::new(startup))
+}
+/// The link inventory's spellings interned into an overlay of `parent`: each must be valid UTF-8, must not collide and must
+/// name the symbol it is listed under.
+pub(crate) fn intern_spellings(
+    parent: &std::sync::Arc<dm_ir::SymbolTable>,
+    spellings: &[(dm_ir::SymbolId, std::sync::Arc<[u8]>)],
+) -> Result<dm_ir::SymbolTable, String> {
+    let mut symbols = dm_ir::SymbolTable::overlay(std::sync::Arc::clone(parent));
+    for (expected, bytes) in spellings {
+        intern_spelling(&mut symbols, *expected, bytes)?;
+    }
+    Ok(symbols)
+}
+pub(crate) fn intern_spelling(
+    symbols: &mut dm_ir::SymbolTable,
+    expected: dm_ir::SymbolId,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "captured symbol spelling is not UTF-8")?;
+    let actual = symbols
+        .intern(text)
+        .map_err(|error| format!("captured symbol collision: {error:?}"))?;
+    if actual != expected {
+        return Err("captured spelling does not match symbolic identity".into());
+    }
+    Ok(())
 }
 /// Re-capture all current body facts before accepting an escaping generic plan.
 /// This rejects stale same-tree plans after an executable static declaration edit.
