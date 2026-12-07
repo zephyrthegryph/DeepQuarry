@@ -1350,3 +1350,25 @@ Then open `byond://127.0.0.1:1400` in Dream Seeker. Look for: the console prints
 `Protocol Ping` verb in its Commands panel; running it prints `PROBE ping`; the arrow keys move the mob (the console's
 `[net] c1 movement North`). The map is not sent (step 4), so expect no map or a blank one. The run stops at its 600 s cap.
 
+
+## 2026-12-07 Network lane 2, step 1: input wakes the world thread; bounded queues (feat/runtime-net-2)
+
+`docs/net-threads.md`: what each client feature reuses from the original protocol/world/engine/server crates (and the three
+inventory rows that were wrong), what runs off the world thread, and the input path with numbers. The world thread no longer
+polls: idle, it blocks on the event channel (`Net::wait`, `recv_timeout` to the next tick) and an input wakes it at once; the
+process runs at a 1 ms timer period while a port is open. Inputs are answered round-robin per connection with a per-tick budget
+(32; a client past it goes after everyone within budget), queued movement keys coalesce to the newest direction, and each
+connection's I/O task drops input past a token bucket (`InputRate`, 240/s, burst 480, `RuntimeListenerOptions::input_rate`).
+Every connection's command queue is counted (`ClientOutbound`); past 8192 unsent commands the client is dropped.
+
+Verb round trip, one client: p50 0.1 ms (lane 1: 2.5 ms); 100 clients each sending 30x a player's rate: p50 3.4 ms, world side
+4 us p50, 3.2 us world-thread time per input. A flooding client does not delay another (p95 0.26 ms).
+
+Captures for the map step (`captures/headless-net-scene-516.1687/`): DreamDaemon serving two scripted scene probes
+(`fixtures/byond-516/net_scene_probe.dm`, `net_scene2_probe.dm`) to the GUI-free synthetic client. They settle two lane-1
+questions: the one-byte `0x006a` difference is the mob's turf index (that packet is the stat panel's, flag 0x08 carries the
+mob's `loc`; ours sends 0), and the 0x40 appearance flag bit is set on mobs that have a client (the scene's npc mob has 0x06,
+the client mobs 0x46).
+
+Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
+runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.

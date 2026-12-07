@@ -66,6 +66,7 @@ fn all_sections() -> LifecycleMixedPacket {
             10,
             vec![LifecycleTypedValueEntry { tag: 2, value: 44 }],
         )],
+        trailing_state: None,
         section_10: Some(record(
             10,
             LifecycleVisualStateBlock {
@@ -175,6 +176,7 @@ fn section_ten_is_terminal_bounded_and_rejects_trailing_or_multiple_records() {
         section_8: vec![],
         section_9: vec![],
         section_10: None,
+        trailing_state: None,
     };
     let mut malformed = encode_lifecycle_mixed_packet(&empty, context).unwrap();
     *malformed.last_mut().unwrap() = 2;
@@ -216,6 +218,7 @@ fn all_header_flag_bytes_are_either_strictly_typed_or_rejected() {
             section_8: vec![],
             section_9: vec![],
             section_10: None,
+            trailing_state: None,
         };
         let bytes = encode_lifecycle_mixed_packet(&packet, context).unwrap();
         assert_eq!(
@@ -284,6 +287,7 @@ fn revision_boundaries_select_exact_context_coordinate_and_section_gates() {
             section_8: vec![],
             section_9: vec![],
             section_10: None,
+            trailing_state: None,
         };
         let bytes = encode_lifecycle_mixed_packet(&packet, context).unwrap();
         assert_eq!(
