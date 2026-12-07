@@ -1,35 +1,29 @@
-// The rules panel of the Preferences tab (/datum/preference_editor/vore_rules): every consent mechanic's setting and its ordered
-// rules, the rules for every mechanic, and a tester. A rule is built from dropdowns only (the condition menu comes from the server);
-// the server validates every rule it is sent and writes the vore save, so this component keeps no copy of the rules.
+// The pieces of the Preferences tab that edit /datum/preference_editor/vore_rules: a list of ordered rules (a mechanic's, or the
+// ones for every mechanic), the allow and block lists, and the tester. The tab itself (prefsTab/PreferencesTab.tsx) places them.
+// A rule is built from dropdowns only (the condition menu comes from the server); the server validates every rule it is sent
+// and writes the vore save, so these components keep no copy of the rules.
 
 import { useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
-import {
-  Box,
-  Button,
-  Collapsible,
-  Dropdown,
-  Section,
-} from 'tgui-core/components';
+import { Box, Button, Dropdown } from 'tgui-core/components';
 import type {
   PrefEditorVoreRules,
   PrefRuleRow,
 } from '../../../generated/_schemas';
-import type { EditorProps } from './index';
 
 type Menu = PrefEditorVoreRules['menu'];
 type Kind = Menu['kinds'][number];
 type Condition = PrefRuleRow['conditions'][number];
 type Draft = { verdict: number; conditions: Condition[] };
-type Send = (action: string, params?: Record<string, unknown>) => void;
+export type Send = (action: string, params?: Record<string, unknown>) => void;
 
-const GLOBAL_KEY = 'all';
+/// The rule list key of the rules for every mechanic (PREF_RULES_GLOBAL).
+export const GLOBAL_KEY = 'all';
 const VERDICTS = [
   { value: 0, displayText: 'Refuse' },
   { value: 1, displayText: 'Allow' },
   { value: 2, displayText: 'Ask' },
 ];
-const SETTINGS: Record<number, string> = { 0: 'No', 1: 'Yes', 2: 'Ask' };
 const ROLES = [
   { value: 0, displayText: 'Any role' },
   { value: 1, displayText: 'I am the prey' },
@@ -43,7 +37,7 @@ const blankCondition = (kind: Kind): Condition => ({
   p: kind.amount_mode === 2 ? (kind.amounts[0] ?? 100) : 0,
 });
 
-const count = (n: number) => `${n} ${n === 1 ? 'rule' : 'rules'}`;
+export const ruleCount = (n: number) => `${n} ${n === 1 ? 'rule' : 'rules'}`;
 
 const percent = (value: number) => ({ value, displayText: `${value}%` });
 
@@ -258,7 +252,7 @@ const RuleEditor = (props: {
 };
 
 /// One list of rules (a mechanic's, or the ones for every mechanic): the rules as sentences, with edit, order and delete, and a form to add.
-const RuleList = (props: {
+export const RuleList = (props: {
   listKey: string;
   rules: PrefRuleRow[];
   cap: number;
@@ -304,7 +298,9 @@ const RuleList = (props: {
             <Box color="label" width="1.5em">
               {index}.
             </Box>
-            <Box style={{ flex: '1 1 14em', minWidth: '10em' }}>{rule.sentence}</Box>
+            <Box style={{ flex: '1 1 14em', minWidth: '10em' }}>
+              {rule.sentence}
+            </Box>
             <Button
               icon="arrow-up"
               compact
@@ -361,83 +357,73 @@ const RuleList = (props: {
   );
 };
 
-/// The allow and block lists: characters, added from the characters here now (a dropdown) and removed with a button. A list keeps each
-/// character's player with its name on the server, so two characters of one name are two rows; an old entry kept only a name and is
-/// marked to be re-added.
-const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
-  const { data, send } = props;
-  const lists = [
-    { key: 'allow', title: 'Allow list', names: data.lists.allow },
-    { key: 'block', title: 'Block list', names: data.lists.block },
-  ] as const;
+/// One of the allow and block lists: characters, added from the characters here now (a dropdown) and removed with a button. A list
+/// keeps each character's player with its name on the server, so two characters of one name are two rows; an old entry kept only a
+/// name and is marked to be re-added.
+export const NameList = (props: {
+  listKey: 'allow' | 'block';
+  data: PrefEditorVoreRules;
+  send: Send;
+}) => {
+  const { listKey, data, send } = props;
+  const names = data.lists[listKey];
   return (
-    <Section title="Allow and block lists">
-      <Box color="label" mb={0.5}>
-        Characters that a rule can ask about ("they are on my allow list"). Up
-        to {data.lists.cap} each.
-        {lists.some((list) => list.names.some((entry) => entry.legacy)) &&
+    <Box>
+      <Box color="label" mb={0.3}>
+        {names.length} of {data.lists.cap}.
+        {names.some((entry) => entry.legacy) &&
           ' An entry marked "needs re-adding" was saved with its name only and never matches: remove it and add the character again.'}
       </Box>
-      <Box style={{ display: 'flex', flexWrap: 'wrap', gap: '1em' }}>
-        {lists.map((list) => (
-          <Box key={list.key} style={{ flex: '1 1 14em' }}>
-            <Box bold mb={0.3}>
-              {list.title} ({list.names.length})
-            </Box>
-            {list.names.map((entry, i) => (
-              <Box key={i} style={{ display: 'flex', alignItems: 'center' }}>
-                <Box style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                  {entry.name}
-                  {!!entry.legacy && (
-                    <Box as="span" color="average" ml={0.5}>
-                      (needs re-adding)
-                    </Box>
-                  )}
-                </Box>
-                <Button
-                  icon="trash"
-                  compact
-                  color="bad"
-                  tooltip="Remove from the list"
-                  onClick={() =>
-                    send('name_remove', { list: list.key, index: i + 1 })
-                  }
-                />
+      {names.map((entry, i) => (
+        <Box
+          // A list may hold two characters of one name: the place is the identity.
+          key={i}
+          style={{ display: 'flex', alignItems: 'center' }}
+        >
+          <Box style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {entry.name}
+            {!!entry.legacy && (
+              <Box as="span" color="average" ml={0.5}>
+                (needs re-adding)
               </Box>
-            ))}
-            {list.names.length < data.lists.cap && (
-              <Dropdown
-                width="12em"
-                menuWidth="14em"
-                selected=""
-                displayText="Add a character here now"
-                options={data.partners
-                  .filter((p) => !p[list.key])
-                  .map((p) => ({ value: p.id, displayText: p.name }))}
-                onSelected={(v) =>
-                  send('name_add', { list: list.key, partner: String(v) })
-                }
-              />
             )}
           </Box>
-        ))}
-      </Box>
-    </Section>
+          <Button
+            icon="trash"
+            compact
+            color="bad"
+            tooltip="Remove from the list"
+            onClick={() => send('name_remove', { list: listKey, index: i + 1 })}
+          />
+        </Box>
+      ))}
+      {names.length < data.lists.cap && (
+        <Dropdown
+          width="100%"
+          menuWidth="14em"
+          selected=""
+          displayText="Add a character"
+          options={data.partners
+            .filter((p) => !p[listKey])
+            .map((p) => ({ value: p.id, displayText: p.name }))}
+          onSelected={(v) =>
+            send('name_add', { list: listKey, partner: String(v) })
+          }
+        />
+      )}
+    </Box>
   );
 };
 
-const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
+/// Asks the server what the player's settings and rules would answer a character here now, and shows the answer and why.
+export const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
   const { data, send } = props;
   const [partner, setPartner] = useState(data.tested?.partner ?? '');
   const [mechanic, setMechanic] = useState(data.tested?.mechanic ?? 'devour');
   const [role, setRole] = useState(data.tested?.role ?? 0);
   const tested = data.tested;
   return (
-    <Section title="Test against a character">
-      <Box color="label" mb={0.5}>
-        Pick a character who is here now and a mechanic: this shows what your
-        settings and rules would answer, and why. They are never told.
-      </Box>
+    <Box>
       <Box style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3em' }}>
         <Dropdown
           width="12em"
@@ -492,13 +478,14 @@ const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
           ))}
         </Box>
       )}
-    </Section>
+    </Box>
   );
 };
 
-export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
+/// The sender of the rules editor's actions, through the preferences window.
+export const useVoreRulesSend = (): Send => {
   const { act } = useBackend();
-  const send: Send = useMemo(
+  return useMemo(
     () => (action, params) =>
       act('editor_action', {
         editor: 'vore_rules',
@@ -506,81 +493,5 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
         params: params ?? {},
       }),
     [act],
-  );
-  const groups = useMemo(() => {
-    const byGroup = new Map<string, typeof data.mechanics>();
-    for (const mechanic of data.mechanics) {
-      byGroup.set(mechanic.group, [
-        ...(byGroup.get(mechanic.group) ?? []),
-        mechanic,
-      ]);
-    }
-    return [...byGroup.entries()];
-  }, [data]);
-  return (
-    <Section title="Rules">
-      <Box color="label" mb={0.5}>
-        Each mechanic has a setting and, above it, rules that are checked in
-        order: the first one whose conditions all hold decides, and with none
-        the setting applies. The rules for every mechanic are checked before any
-        mechanic's own.
-      </Box>
-      <Collapsible
-        title={`Every mechanic (${data.global_rules.length})`}
-      >
-        <RuleList
-          listKey={GLOBAL_KEY}
-          rules={data.global_rules}
-          cap={data.menu.caps.global_rules}
-          menu={data.menu}
-          send={send}
-        />
-      </Collapsible>
-      {groups.map(([group, mechanics]) => (
-        <Collapsible
-          key={group}
-          open={mechanics.some((m) => m.rules.length > 0)}
-          title={`${group} (${count(mechanics.reduce((n, m) => n + m.rules.length, 0))})`}
-        >
-          {mechanics.map((mechanic) => (
-            <Box key={mechanic.id} mb={0.6}>
-              <Box
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5em' }}
-              >
-                <Box bold>{mechanic.name}</Box>
-                <Dropdown
-                  width="6.5em"
-                  menuWidth="6.5em"
-                  selected={String(mechanic.setting)}
-                  displayText={SETTINGS[mechanic.setting] ?? 'No'}
-                  options={[
-                    { value: 1, displayText: 'Yes' },
-                    { value: 0, displayText: 'No' },
-                    ...(mechanic.can_ask
-                      ? [{ value: 2, displayText: 'Ask' }]
-                      : []),
-                  ]}
-                  onSelected={(v) =>
-                    send('set_setting', {
-                      mechanic: mechanic.id,
-                      setting: Number(v),
-                    })
-                  }
-                />
-              </Box>
-              <RuleList
-                listKey={mechanic.id}
-                rules={mechanic.rules}
-                cap={data.menu.caps.rules}
-                menu={data.menu}
-                send={send}
-              />
-            </Box>
-          ))}
-        </Collapsible>
-      ))}
-      <NameLists data={data} send={send} />
-      <Tester data={data} send={send} />
-    </Section>
   );
 };

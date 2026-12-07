@@ -1960,3 +1960,63 @@ top-level `detail compose.*` timers, after s = `cold.linked` -> `daemon.build_re
 `equiv.sh` (`dmb-equiv --all --ignore-debug --ignore-order`) and `prod.sh` (the production dme). Shape order: warm, noop,
 newtype, addvar, rmvar (removes a var the type had from the start, so the state is not newtype's again), body, addstr,
 dropstr, header, rmproc, reparent, midtype, dmeadd, rmtype, dmerm, revert.
+
+#### E1 as built (lane 9)
+
+Measured before the change (test dme, warm request): composition appended 327,555 strings the link never numbered
+(types 76,168, frames 197,322, members 54,065; headers, helpers, initializers and the builtin `vars` record 0).
+
+- Listing: `frame_contribution::string_demands` (local and argument names, the path for the unit's declaration
+  provenance, display, description, category) and the helper local names join each `UnitLinkSource`, which now carries
+  the declaration provenance and the prepared ABI so `same_as` sees a metadata change. Initializer local names join each
+  `InitializerLinkSource` (its content suffix already holds them). `class_projection::string_demands` lists the class
+  skeletons (path, display, letter), members (declaration and assignment text defaults, native selector names of
+  intrinsic non-header fields), headers, the world/client configuration and the statics: one `Keyed(Type(path))`
+  contributor per class, `Base(1)` headers, `Base(2)` configuration, `Base(3)` statics. `bind_global_records` lists
+  `vars` with the builtin record.
+- Departure: the client configuration order is read from the supplied `orders[Type]` (index = position), the input the
+  link numbers types from, not from the link result; the writers use the link's type indexes. Verify mode would show a
+  disagreement as a miss.
+- Departure: a miss does not decline. Composition is still whole in E1, so there is no cheaper path to decline to; the
+  string is appended as before (output correct) and `native compose: N strings not numbered by the link [producer=n]
+  samples ...` is printed on every request that has one. E2's delta path declines on a miss.
+- Over-listing check: instead of a per-producer found-set assertion, the E1 output is compared with `dmb-equiv
+  --ignore-order` against the pre-E1 compiler's output of the same state: a listed string composition never asks for
+  would be an extra string-table row there.
+- Session invariant: in `DMB_LINK_VERIFY=1` the link prints `native link verify: N orphan string rows` (numbered string
+  keys no current contributor holds, pins excepted; `LinkSession::orphan_strings`).
+- Cost found by the table: a shape that adds a name now adds a String key, and the session renumbered the whole
+  string table (about 700k rows) for it (`link.session.numbering` 0.05 s -> 1.1-1.5 s on newtype/addvar). A table that
+  only gained keys (no removal, pins, prefix and order unchanged) now takes `LinkSession::append_fresh`: the carry
+  rule's checks on the previous rows (a bitmap, no key-map walk), then the fresh keys appended after the highest
+  index, the same numbers `carry_table` + `allocate` give (`DMB_LINK_VERIFY=1` compares them with the full build).
+- The class listing is memoized on the identity of its inputs (projection types, fields and statics, engine classes,
+  type order, world name; one slot that holds them), so an unchanged class side lists nothing and its contributors are
+  clean by pointer.
+
+E1 measured (test dme, `DMB_INCREMENTAL_OUTPUT=0`, base = the published compiler of origin/master d1c4cf3d391's
+`tools/dmb` tree; one run each on a loaded desktop, so a second either way is noise; `link`, `compose`, `after` as in
+`stages.py`). Verify (`DMB_LINK_VERIFY=1`): 0 mismatches, 0 orphan string rows and 0 appended strings on all 15
+requests; `dmb-equiv` EQUIVALENT after dmerm on both dmes and against the pre-E1 compiler's cold output.
+
+| shape | CPU-s base | CPU-s E1 | wall base | wall E1 | link s base/E1 | compose s base/E1 | after s base/E1 |
+|---|---|---|---|---|---|---|---|
+| warm | 131.00 | 88.98 | 76.86 | 56.71 | 2.76/8.84 | 6.03/5.45 | 10.11/8.82 |
+| noop | 6.13 | 1.21 | 9.44 | 2.24 | -/- | -/- | -/- |
+| newtype | 43.82 | 35.61 | 32.23 | 21.68 | 1.00/1.70 | 2.27/2.79 | 4.02/4.10 |
+| addvar | 28.53 | 29.08 | 16.97 | 17.74 | 1.06/1.85 | 3.34/2.92 | 4.81/4.60 |
+| rmvar | 30.50 | 29.62 | 19.25 | 17.20 | 1.14/1.44 | 2.76/2.49 | 4.25/3.93 |
+| body | 16.48 | 15.66 | 13.13 | 10.94 | 0.87/0.81 | 3.20/1.96 | 4.58/3.21 |
+| addstr | 16.66 | 15.09 | 12.22 | 12.01 | 1.16/0.76 | 2.80/3.53 | 4.30/5.54 |
+| dropstr | 17.33 | 16.71 | 12.30 | 12.58 | 1.18/1.57 | 2.94/3.44 | 4.49/4.87 |
+| header | 28.03 | 29.88 | 15.75 | 19.28 | 1.05/1.49 | 2.76/3.77 | 4.77/5.30 |
+| rmproc | 31.03 | 28.19 | 19.50 | 17.56 | 1.62/1.75 | 2.96/2.19 | 4.46/4.01 |
+| reparent | 32.92 | 33.68 | 19.68 | 19.45 | 1.10/1.45 | 2.87/2.48 | 4.16/3.70 |
+| midtype | 31.08 | 29.93 | 19.68 | 18.14 | 1.05/1.74 | 4.14/2.66 | 6.52/3.88 |
+| dmeadd | 35.50 | 30.66 | 32.29 | 19.62 | 3.18/1.94 | 7.93/2.34 | 10.24/4.54 |
+| rmtype | 33.03 | 28.76 | 35.94 | 16.97 | 1.57/1.68 | 4.27/2.54 | 12.10/5.17 |
+| dmerm | 33.70 | 32.01 | 22.81 | 18.18 | 1.70/2.33 | 3.17/2.88 | 5.25/4.17 |
+| revert | 30.54 | 25.68 | 23.65 | 15.64 | 2.05/1.99 | 3.38/2.49 | 5.05/3.52 |
+
+The link pays for the class listing when the projection changes (`link.class_strings` about 0.45 s; reused by
+the memo on body/addstr/dropstr). E1 is the ownership step E2 needs, not a speed step.
