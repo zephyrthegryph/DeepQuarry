@@ -1,4 +1,10 @@
 # byond 516.1687
+=== census_alist_copy
+1 0 2 five 1 1
+=== end
+=== census_animate_value
+1 1 0
+=== end
 === census_atom_builtin_defaults
 255 1 0 0 0 0 0 0 0 1 0 3 1 1
 === end
@@ -10,6 +16,18 @@
 === end
 === census_atom_verbs_list
 1 0
+=== end
+=== census_builtin_event_procs
+1 1 1 1 1
+=== end
+=== census_fcopy_rsc
+1 1 1 1 1
+=== end
+=== census_filters_cleared
+2 1 0 1
+=== end
+=== census_flist
+a.txt,ab.dm,b.txt,sub/ | a.txt,ab.dm | 1 0
 === end
 === census_icon_blend_color
 #ffff00
@@ -47,6 +65,15 @@
 === census_initial_of_vars_entry
 1 a 1 0 /datum/census_sig
 === end
+=== census_islist_alist
+1 1 1 0 1
+=== end
+=== census_iter_builtins
+9 4 9 8 4
+=== end
+=== census_list_plus_object
+2 1 2 1
+=== end
 === census_matrix_chain
 1 1 0.5 1 1.5
 === end
@@ -62,11 +89,29 @@
 === census_matrix_turn
 0 1 0 -1 0 0
 === end
+=== census_mixed_list_literal
+3 a b c 1 1 a=1,b=,c=,
+=== end
+=== census_mixed_list_var
+3 Condition=7,True=,False=,
+=== end
 === census_movable_locs
 1 1 1
 === end
+=== census_new_instance
+5 2 3 5-2-3 1 7 1-7-0
+=== end
+=== census_parent_type_initial
+/obj/census_tree/leaf /obj  1 0
+=== end
+=== census_read_rgb
+255,255,255 18,52,86,120 170,187,204
+=== end
 === census_ref_resource
 1 [0x 1 1
+=== end
+=== census_sized_list
+5 1 2 4 3
 === end
 === census_text_plus_null
 exposed|exposed
@@ -77,6 +122,9 @@ exposed
 === end
 === census_vars_builtins_datum
 tag,type,parent_type,vars,
+=== end
+=== census_walk_stop
+2 2
 === end
 === isfile_file_value
 1 0 0 0

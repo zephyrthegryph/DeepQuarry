@@ -392,6 +392,7 @@ run".
 | run25 (lane 3, before) | not cut | about 23,400 (REF of a resource 8310, IconBlend 8030, IconInsert 2205, `object.density()` 3297, MatrixNew 960, ...) | 40+ |
 | r1 (resource refs, vars builtins, matrix, initial(), text+null) | not cut | 8,012 | 33 |
 | r2 (icon pixels, `/icon` datum receivers) | 935 (929 caught by a `try`) | 940 | 31 |
+| r11 (sized lists, `initial(parent_type)`, list + object, built-in iterators, atom event procs, walk stop) | 56 (51 caught) | 60 | 19 |
 
 **Fixes, each with a host-corpus snippet and its DreamDaemon golden (`runtime/conformance/host/host_census.dm`, `host_golden.txt`):**
 - `ref()` of a compiled resource is `[0x...]` (was an error: 8310); `ref(null)` is `[0x0]`.
@@ -410,22 +411,85 @@ run".
   state, or one dir/frame of it), `GetPixel` (`#rrggbb`, `#rrggbbaa` when not opaque), `icon_states()` of a file. The `/icon` procs pass
   `src.icon`: `IconInsert` and `IconGetPixel` pop operand0 values (the icon first) and push one; the ops table was off by one.
 - `global.vars["missing"]` raises "Global var x does not exist."; `pick(x)` of one non-list value returns it.
+- `var/L[n]` (opcode `EmptyList`) pops its size and makes n nulls (the walls' `var/global/damage_overlays[16]` read `[1]` out of
+  bounds: 580 errors).
+- `initial(typed.parent_type)` of a path is its parent type (it was null, so `type_has_proc()` never left the first type: the
+  178 + 35 DECLARE "hover/drag_onto names ..., which is neither a proc of the type" reports).
+- `list + object` appends (only an object on the left asks for an operator): floor decals.
+- `for(x in block(x1, y1, z1, x2, y2, z2))`, `in block(A, B)`, `in range()`/`orange()`/`view()`/`oview()`/`viewers()`/
+  `oviewers()`/`hearers()`/`ohearers()` compile to `IterLoad` kinds 19, 6, 13, 14, 7, 8, 15, 16, 17, 18 that pop their arguments
+  (six or two) and iterate the built-in's list; they popped one value (the iteration ran over a number or the center's contents, and
+  left values on the stack). `orange()` is implemented; `view()` and the hearers family still raise by name.
+- An atom's built-in `Crossed`/`Uncrossed`/`Cross`/`Uncross`/`Enter`/`Exit`/`Entered`/`Exited`/`Bump` with no DM override run BYOND's
+  default; `walk(A, 0)` stops nothing (no walk runs); a walk in a direction raises.
 
 Host corpus: the parked snippets (`host_values`, `vars3`, `ops3`, `rng2`) moved to `runtime/conformance/host` with a map and a DMI;
 `bash runtime/tools/conformance_golden.sh --host` writes `host_golden.txt` (DreamDaemon 516.1687, headless); `cargo test -p
-rustydream-bworld --test host_conformance` runs the corpus on bworld: 113 snippets, 102 equal, 11 listed in `host_known_differences.md`.
+rustydream-bworld --test host_conformance` runs the corpus on bworld: 119 snippets, 108 equal, 11 listed in `host_known_differences.md`.
 
 Boot (r3, no trace): Static entries 5.36 s (run25 9.04), Atoms 28.11 s (34.52), initializations complete 44.3 s (63.6), suite starting 50.9 s
 (77.1); DreamDaemon 2.84 / 19.78 / 33.1 s.
 
-**Floor heat (step 4), not solved.** `BWORLD_HEAT_TRACE=x,y,z` prints every change of one turf's solid temperature with the bind and its DM
+**Floor heat (step 4), solved.** `BWORLD_HEAT_TRACE=x,y,z` prints every change of one turf's solid temperature with the bind and its DM
 caller, and once a report of the turf and its neighbours as the heat core reads them (`BWORLD_HEAT_TRACE_ROW=n` adds n cells each way);
-`BWORLD_EXT_TRACE=<a|b>` prints every call of matching Verdigris binds with their arguments. For (49,18,1), an airless floor in z1's Space area:
-- no DM code writes it: it changes only inside world steps (`vg_frame`, `vg_world_run_steps`), about 2.1-2.35 K per step from the 293.15 K seed;
-- what the core holds is as DreamDaemon's should be: capacity 80000, conductivity 0.04, emissivity 0.9, air a vacuum (0 mol, heat capacity 0);
-  neighbours airless floors, space (reservoir, 2.7 K) a few cells away, reinforced walls with conductivity 0; no heat-network edge on its
-  solid or air; z links all 0 (no vertical neighbour); the grid is 100x100x3 (z capacity 256), cell ids `(x-1) + (y-1)*maxx + (z-1)*maxx*maxy`;
-  the step is the core's default 0.5 s (no `vg_world_set_dt` call);
-- the drop is uniform per 8-cell chunk (x 40-48 at 286.26 K, x 49-56 at 288.45-288.54 K after two steps, across walls that conduct nothing),
-  which conduction between equal neighbours cannot produce: the core computes something per chunk that it does not on DreamDaemon. Next: step
-  the core once by hand on this map in a Verdigris test (`configure_for_test`) with these cells, and compare with the same step in the DLL.
+`BWORLD_EXT_TRACE=<a|b>` prints every call of matching Verdigris binds with their arguments and DM caller. Both stay.
+
+- Symptom: `unit_test_settle_floors()` saw z1's airless floors (x 40-57, y 13-19, /area/space) lose about 2.1 K per hand-run step, 42.66 K
+  in 20 steps (DreamDaemon: largest move 3.47 K). No DM code wrote them; the drop happened inside world steps only.
+- Cause: a type path could not cross the bind boundary (`VgHost::to_host` raised "a type cannot be passed"). Verdigris' `air_template()`
+  caches a turf's air template by `(type, initial_gas_mix, initial_temperature)` and reads `type` with `unwrap_or(0)`, so every turf type
+  keyed as 0. `/turf/space` and `/turf/simulated/floor/airless` both have `initial_gas_mix = ""` and `initial_temperature = 293.15`; space
+  registers first in each row, so every airless floor took space's immutable mixture as its template and its gas cell became a 2.7 K reservoir.
+  `SolidGasExchange` then drained each floor into it at `GAS_COUPLING * conductivity` (0.016/s): about 2.3 K per 0.5 s step at 288 K,
+  the same for every cell, which is why the drop looked uniform.
+- Fix: a type value goes to Verdigris as BYOND passes it, its `.dmb` path tag and the type index (`HostValue::from_raw(tag, ty)`), and
+  comes back as the same type (`TYPE_TAGS` in `bworld/src/ext.rs`).
+- Evidence: r13 (rights2text) logs "the largest floor moved 3.47 K", DreamDaemon's run of 8d36d2b3ef logs 3.47 K; rights2text passes.
+  Not covered by a host-corpus snippet: the corpus world does not load Verdigris, and the boundary is not visible from DM.
+
+**Tests against DreamDaemon (r14, `data/runtime-boot/focus11.txt`: the 11 tests DreamDaemon passed at 8d36d2b3ef).** 7 pass on both:
+rights2text, cow_list_shared_until_written, pref_composite_roundtrip, loot_roll_yields_table_item, after_owner_correct_forms_fire,
+map_resolver_inherited, body_factor_book_text. 4 fail here only: alist_semantics ("islist() is FALSE for an alist": `islist()` of an
+alist), amputation_needs_open_limb, body_injure_marks_dirty, draw_chair_follows_buckling (each "value stack underflow" in `Run()`: the
+census's `Pop` group). Pre-test runtimes 56 (51 caught), whole run 62.
+
+**Second batch (r22).** Each with a host-corpus snippet whose DreamDaemon golden it now matches (`host_census.dm`; corpus 128 snippets,
+117 equal, the 11 known differences unchanged):
+- `animate()` is an expression: `Animate`/`NullAnimate` push null (the compiler pops it after a statement call: the `update_transform`
+  stack underflows), and set the target's animated vars to the end state at once (`census_animate_value`).
+- `istype(alist, /list)` is false and `istype(alist, /alist)` true (`islist()` is a macro over istype in the game; `census_islist_alist`);
+  `Copy()` of an alist is an alist that keeps null-valued keys (`census_alist_copy`).
+- `text2ascii(T)` with no position reads the first character (it read position 0: `ReadRGB("#ffffff")` was null, and the DNA UI indexed it;
+  `census_read_rgb`, the game's proc verbatim).
+- A `list()` literal mixing pairs and plain items holds the plain items as elements (`list("a" = 1, "b")`; they were number keys: circuit
+  pins made `new 2(...)`, closet decals blended a number; `census_mixed_list_*`). A named-argument package (the next instruction pops it
+  as an arglist) keeps number keys, which is how a positional argument differs from a named one whose value is null.
+- `fcopy_rsc()` of a compiled resource is the resource (`sound()`), of a path the compiled resource of that name; `fcopy()` writes a
+  resource's or file's bytes (`census_fcopy_rsc`); `flist()` (`census_flist`); `text2file()` makes the directories of its path and
+  `fdel("dir/")` removes a directory.
+- `filters = null` (and `overlays`, `underlays`, `vis_contents`) leaves an empty list, so `filters += filter(...)` adds to it
+  (`census_filters_cleared`).
+
+Tests (r22, focus11): 10 of DreamDaemon's 11 pass; draw_chair_follows_buckling fails here on `oview()` (not implemented). Pre-test runtimes
+56 -> 20 (18 caught), whole run 22. The pre-test groups left: `new` of an instance prototype 6, `view()` 4, then single sites
+(`null.Copy()`, `null.set dir()`, `pipe_upsert_list`, two DECLARE variants rows, `fcopy_rsc` of a file outside the .rsc, `SwapColor`,
+`Bad index: null`, regex `\l`, the banlist savefile).
+
+**Third step (r23).** `new /type{var = value}` (an instance prototype: `get_tgui_plane_masters`) makes the type and runs the instance's
+override proc after the type's initializers and before `New()` (`census_new_instance`; corpus 129 snippets, 118 equal, 11 known).
+Pre-test runtimes 14 (12 caught), whole run 17; focus11 10 of 11.
+
+| census (pre-test) | before lane 4 step 2 (r11) | r14 (heat fix) | r22 | r23 |
+|---|---:|---:|---:|---:|
+| errors (caught) | 56 (51) | 56 (51) | 20 (18) | 14 (12) |
+| whole run | 60 | 62 | 22 | 17 |
+
+Boot r23 (`BVM_ERR_TRACE=1 BVM_PROFILE=1`): Static entries 5.46 s, Atoms 31.13 s, initializations complete 50.76 s, suite starting 57.9 s;
+DreamDaemon 2.84 / 19.78 / 33.1 s. Atoms is slower than r11 (26.57 s) because init no longer stops at the errors fixed above; not profiled.
+
+**Where lane 4 stopped.** Landed: the census tool, the host corpus, the floor heat cause (types across the bind boundary), and the
+fixes above. Not done: `view()`/`oview()` (pre-test 5, and draw_chair_follows_buckling's `Check_Dense_Object`): BYOND's line of sight
+and its darkness rule (`luminosity`, `see_in_dark`) need their own snippets before an implementation; `SwapColor`; regex `\l`; reading a
+BYOND savefile (the banlist); `fcopy_rsc()` of a file outside the .rsc; the single `null.set dir()`, `Bad index: null`, `pipe_upsert_list`
+and DECLARE variants sites (each needs a trace to its cause). Next step: snippets for `view(d, center)` and `oview()` around opaque turfs
+and dark areas against DreamDaemon, then the implementation; then a run of more cheap tests against DreamDaemon's list.

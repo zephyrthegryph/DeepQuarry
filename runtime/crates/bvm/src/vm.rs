@@ -900,6 +900,18 @@ impl Vm {
         }
     }
 
+    /// Whether the instruction at `pc` of `proc` (debug lines skipped) pops the value below it as a call's argument list: the arglist
+    /// call forms, `new` and `image()` with named arguments, `animate()`, `filter()`, and a call whose argument count is 0xffff.
+    fn next_pops_arglist(&self, proc: ProcId, pc: usize) -> bool {
+        let code = &self.image.procs[proc.index()].code;
+        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85)) else { return false };
+        match next.opcode {
+            0xc9 | 0xca | 0xcb | 0xcc | 0xcd | 0xcf | 0xd3 | 0x117 | 0x128 | 0x13b | 0x17b => true,
+            0x29 | 0x2a => word(next, 1) == 0xffff,
+            _ => false,
+        }
+    }
+
     /// `path/name` of a proc, for traces.
     pub fn proc_label(&self, p: ProcId) -> String {
         let def = &self.image.procs[p.index()];
@@ -1541,8 +1553,14 @@ impl Vm {
                 let id = host.lists().alloc_items(items);
                 push!(Value::List(id))
             }
+            // `var/L[n]` and `var/global/L[n]`: pops the size, pushes a list of that many nulls (host corpus `census_sized_list`;
+            // the walls' `damage_overlays[16]` read `[1]` out of bounds when the size was ignored).
             0x19 => {
-                let id = host.lists().alloc_items(Vec::new());
+                let n = match Self::popn(fib, 1)?.pop() {
+                    Some(Value::Num(n)) if n > 0.0 => n as usize,
+                    _ => 0,
+                };
+                let id = host.lists().alloc_items(vec![Value::Null; n]);
                 push!(Value::List(id))
             }
             0xc8 | 0x17c => {
@@ -1550,10 +1568,14 @@ impl Vm {
                 let flat = Self::popn(fib, 2 * n)?;
                 let mut l = crate::list::DmList::default();
                 l.alist = insn.opcode == 0x17c;
+                // Positional elements arrive as (index, value) pairs. A call's named-argument package (the next instruction pops it as an
+                // arglist) keeps them as number keys, which tell a positional argument from a named one whose value is null; a list()
+                // holds them as plain elements (`list("a" = 1, "b")` holds "a" and "b": host corpus `census_mixed_list_literal`).
+                let package = !l.alist && self.next_pops_arglist(Self::frame(fib).proc, Self::frame(fib).pc);
                 for pair in flat.chunks(2) {
-                    // A repeated key overwrites (checked against DreamDaemon 516.1687). Positional
-                    // elements arrive as (index, value) pairs: call-argument lists rely on that.
+                    // A repeated key overwrites (checked against DreamDaemon 516.1687).
                     match &pair[0] {
+                        Value::Num(_) if !l.alist && !package => l.push(pair[1].clone()),
                         Value::Num(_) | Value::Null => l.push_assoc(pair[0].clone(), pair[1].clone()),
                         key => l.assoc_set(key.clone(), pair[1].clone()),
                     }
@@ -1600,8 +1622,36 @@ impl Vm {
 
             // ---- iteration
             0x52 => {
-                let container = pop!();
                 let kind = word(insn, 0);
+                // Kinds that iterate a built-in's result without making the list first: `block(A, B)` (6), `view` (7),
+                // `oview` (8), `range` (13), `orange` (14), `viewers` (15), `oviewers` (16), `hearers` (17), `ohearers` (18)
+                // with their two arguments, and `block(x1, y1, z1, x2, y2, z2)` (19) with six (read off the game's
+                // disassembly: `for(var/turf/T in RANGE_TURFS(r, centre))` is kind 19). The host computes the list.
+                let builtin = match kind {
+                    6 => Some((2usize, 0x1f_u32)),
+                    7 => Some((2, 0x1b)),
+                    8 => Some((2, 0x1c)),
+                    13 => Some((2, 0x59)),
+                    14 => Some((2, 0xad)),
+                    15 => Some((2, 0xe5)),
+                    16 => Some((2, 0xe6)),
+                    17 => Some((2, 0xe7)),
+                    18 => Some((2, 0xe8)),
+                    19 => Some((6, 0x1f)),
+                    _ => None,
+                };
+                let container = match builtin {
+                    Some((n, op)) => {
+                        let mut args = Self::popn(fib, n)?;
+                        // `hearers(src, null)`: BYOND takes the two arguments in either order; the host's built-ins read
+                        // [dist, center].
+                        if n == 2 && matches!(args[0], Value::Obj(_)) && !matches!(args[1], Value::Obj(_)) && op != 0x1f {
+                            args.swap(0, 1);
+                        }
+                        host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime)?
+                    }
+                    None => pop!(),
+                };
                 let mask = word(insn, 1);
                 let mut state = IterState { items: Vec::new(), pos: 0, pairs: None, last: Value::Null, mask: mask & ITER_CATEGORIES };
                 match &container {

@@ -311,10 +311,12 @@ impl Vm {
                 }
                 let src = host.lists().get(l).cloned().unwrap_or_default();
                 let mut out = DmList::default();
+                // The copy of an alist is an alist, and keeps a key whose value is null (host corpus `census_alist_copy`).
+                out.alist = src.alist;
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
                     for i in s..e {
                         match &src.assoc {
-                            Some(av) if !av[i].is_null() => out.push_assoc(src.items[i].clone(), av[i].clone()),
+                            Some(av) if !av[i].is_null() || src.alist => out.push_assoc(src.items[i].clone(), av[i].clone()),
                             _ => out.push(src.items[i].clone()),
                         }
                     }
@@ -672,13 +674,14 @@ impl Vm {
                 Value::Null
             }
             0xdb => match &a[0] {
-                Value::Str(s) => text::text2ascii(s, int(&a[1])),
+                // `text2ascii(T)` passes a null position: the first character (host corpus `census_read_rgb`).
+                Value::Str(s) => text::text2ascii(s, if a[1].is_null() { 1 } else { int(&a[1]) }),
                 _ => Value::Null,
             },
             0x14c => match &a[0] {
                 Value::Str(s) => {
                     let chars: Vec<char> = String::from_utf8_lossy(s).chars().collect();
-                    let i = int(&a[1]);
+                    let i = if a[1].is_null() { 1 } else { int(&a[1]) };
                     n(if i >= 1 && (i as usize) <= chars.len() { chars[i as usize - 1] as u32 as f32 } else { 0.0 })
                 }
                 _ => Value::Null,
@@ -837,7 +840,11 @@ impl Vm {
     fn is_type<H: Host>(&mut self, host: &mut H, v: &Value, ty: &Value) -> bool {
         match (v, ty) {
             (Value::Obj(o), Value::Type { ty, .. }) => host.type_of(*o).map(|t| self.is_subtype(t, *ty)).unwrap_or(false),
-            (Value::List(_), Value::Prim(40)) => true,
+            // An alist is not a /list to istype() (islist() is TRUE for both), and is an /alist (host corpus `census_islist_alist`).
+            (Value::List(l), Value::Prim(40)) => !host.lists().get(*l).is_some_and(|l| l.alist),
+            (Value::List(l), Value::Type { ty, .. }) => {
+                host.lists().get(*l).is_some_and(|l| l.alist) && self.type_by_path(b"/alist") == Some(*ty)
+            }
             (Value::Prim(x), Value::Prim(y)) => x == y,
             _ => false,
         }

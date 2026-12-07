@@ -223,14 +223,19 @@ impl World {
         if name.id == b.parent_type {
             return ty.and_then(|t| self.types.info(t).parent).map_or(Value::Null, |p| self.type_value(p));
         }
-        if let Some((_, v)) = self.obj(o).extra.iter().find(|e| e.0 == name.id) {
-            return v.clone();
+        let appearance_list = matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
+            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        if let Some(i) = self.obj(o).extra.iter().position(|e| e.0 == name.id) {
+            let v = self.obj(o).extra[i].1.clone();
+            if !(appearance_list && v.is_null()) {
+                return v;
+            }
+            // `filters = null` (update_filters) empties the list: it reads as an empty list again (host corpus `census_filters_cleared`).
+            self.obj_mut(o).extra.remove(i);
         }
         // An atom's (or image's) appearance lists are never null in BYOND: `underlays -= x` on a fresh turf works. The list is
         // made on first read and kept as the object's own.
-        if matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
-            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
-        {
+        if appearance_list {
             let l = self.lists.alloc(DmList::default());
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
@@ -478,6 +483,14 @@ impl Host for World {
     }
 
     fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
+        // `initial(typed.parent_type)` / `initial(typed.type)` of a path (`type_parent_of()`: the declare checker walks a type's
+        // ancestors with it; host corpus `census_parent_type_initial`).
+        if name.id == self.names.builtin.parent_type {
+            return Some(self.types.info(ty).parent.map_or(Value::Null, |p| self.type_value(p)));
+        }
+        if name.id == self.names.builtin.type_ {
+            return Some(self.type_value(ty));
+        }
         let c = self.types.var_default(ty, name.id).copied()?;
         Some(self.const_value(&c))
     }
@@ -608,6 +621,13 @@ impl Host for World {
                 }
                 _ => {}
             }
+        }
+        // A built-in event proc of an atom that no DM type overrides on this branch (`thing.Uncrossed(src)` on an /obj that never
+        // defines it): BYOND's own default runs, as for `..()` (host corpus `census_builtin_event_procs`).
+        if matches!(name, b"Enter" | b"Exit" | b"Cross" | b"Uncross" | b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump")
+            && self.is_obj_of(receiver, self.roots.atom)
+        {
+            return self.call_parent(receiver, name, args).map(Some);
         }
         self.gap(format!("call_proc: built-in proc `{}` on an object", String::from_utf8_lossy(name)));
         Ok(None)
@@ -1045,6 +1065,15 @@ impl Host for World {
                 Some(Value::Null) | None => Ok(Value::text("[0x0]")),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
+            // `orange(d, center)`: `range()` without the center and its contents.
+            "ORange" => {
+                let Some(Value::Obj(center)) = args.get(1).cloned() else { return Ok(self.empty_list()) };
+                let all = self.builtin(0x59, args, &[])?;
+                let Value::List(l) = all else { return Ok(all) };
+                let inside: std::collections::HashSet<ObjId> = self.obj(center).contents.iter().copied().chain([center]).collect();
+                let kept: Vec<Value> = self.lists.get(l).map(|x| x.items.iter().filter(|v| !matches!(v, Value::Obj(o) if inside.contains(o))).cloned().collect()).unwrap_or_default();
+                Ok(Value::List(self.lists.alloc_items(kept)))
+            }
             "Range" => {
                 let (Some(d), Some(Value::Obj(center))) = (a0.and_then(num), args.get(1)) else { return Ok(self.empty_list()) };
                 let Some(c) = self.coords(*center) else { return Ok(self.empty_list()) };
@@ -1061,8 +1090,18 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "Block" => {
-                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(self.empty_list()) };
-                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*b)) else { return Ok(self.empty_list()) };
+                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.
+                let corners = if args.len() == 6 {
+                    let c: Vec<i32> = args.iter().map(|v| v.as_num().unwrap_or(0.0) as i32).collect();
+                    let [dx, dy, dz] = self.dims.map(i32::from);
+                    let cl = |v: i32, hi: i32| v.clamp(1, hi.max(1)) as u16;
+                    Some(([cl(c[0], dx), cl(c[1], dy), cl(c[2], dz)], [cl(c[3], dx), cl(c[4], dy), cl(c[5], dz)]))
+                } else if let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) {
+                    self.coords(*a).zip(self.coords(*b))
+                } else {
+                    None
+                };
+                let Some((p, q)) = corners else { return Ok(self.empty_list()) };
                 let mut out = Vec::new();
                 for z in p[2].min(q[2])..=p[2].max(q[2]) {
                     for y in p[1].min(q[1])..=p[1].max(q[1]) {
@@ -1085,6 +1124,12 @@ impl Host for World {
                 None => Err("savefile read without a node".into()),
             },
             "IconNew" => self.icon_new(args),
+            // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
+            "Walk" => match args.get(1) {
+                Some(Value::Num(d)) if *d == 0.0 => Ok(Value::Null),
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
+            },
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),
@@ -1121,9 +1166,70 @@ impl Host for World {
                 };
                 Ok(Value::text(&time2text(ts + tz_shift, &fmt)))
             }
-            "Flick" | "Animate" => {
+            "Flick" => {
                 self.gap(format!("note: {name} is visual only and does nothing without clients"));
                 Ok(Value::Null)
+            }
+            // `animate(A, var = v, ..., time = t)` sets A's vars to the end state at once (clients interpolate) and is null; host corpus
+            // `census_animate_value`.
+            "Animate" => {
+                self.animate(args)?;
+                Ok(Value::Null)
+            }
+            // `animate(A)` stops A's animation: its vars already hold the end state.
+            "NullAnimate" => Ok(Value::Null),
+            // `fcopy_rsc(x)`: a compiled resource is already in the cache (`sound()` passes its file through it); a path names the compiled
+            // resource of that name. A file outside the .rsc would need a new cache entry, which is not implemented (host corpus `census_fcopy_rsc`).
+            "FCopyRsc" => match a0 {
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(Value::Res(r)) => Ok(Value::Res(*r)),
+                Some(v) => {
+                    let path = self.path_of(v).ok_or("fcopy_rsc(): the argument is not a file or a path")?;
+                    let found = self.image.resources.iter().position(|d| d.path.is_some_and(|p| self.image.string(p) == &path[..]));
+                    match found {
+                        Some(i) => Ok(Value::Res(rustydream_image::ResId(i as u32))),
+                        None => Err(format!("fcopy_rsc(\"{}\"): adding a file to the resource cache is not implemented", String::from_utf8_lossy(&path))),
+                    }
+                }
+            },
+            // `fcopy(src, dst)`: a resource's bytes or a file, written to the path; 1 on success, 0 on failure (host corpus `census_fcopy_rsc`).
+            "FCopy" => {
+                let Some(dst) = args.get(1).and_then(|v| self.path_of(v)) else { return Err("fcopy(): the destination is not a path".into()) };
+                let dst = String::from_utf8_lossy(&dst).into_owned();
+                let bytes = match a0 {
+                    Some(v) => self.resource_bytes(v),
+                    None => Err("fcopy(): no source".into()),
+                };
+                let ok = bytes.is_ok_and(|b| {
+                    if let Some(dir) = std::path::Path::new(&dst).parent().filter(|d| !d.as_os_str().is_empty()) {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    std::fs::write(&dst, b).is_ok()
+                });
+                Ok(Value::bool(ok))
+            }
+            // `flist("dir/prefix")`: the files and subdirectories (with a trailing "/") of dir whose names start with prefix, sorted
+            // (host corpus `census_flist`).
+            "FList" => {
+                let path = a0.and_then(|v| self.path_of(v)).map(|p| String::from_utf8_lossy(&p).into_owned()).unwrap_or_default();
+                let (dir, prefix) = match path.rfind('/') {
+                    Some(i) => (&path[..=i], &path[i + 1..]),
+                    None => ("", &path[..]),
+                };
+                let mut names: Vec<String> = Vec::new();
+                if let Ok(rd) = std::fs::read_dir(if dir.is_empty() { "." } else { dir }) {
+                    for e in rd.flatten() {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        if !name.starts_with(prefix) {
+                            continue;
+                        }
+                        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+                        names.push(if is_dir { format!("{name}/") } else { name });
+                    }
+                }
+                names.sort();
+                let items = names.iter().map(|n| Value::text(n)).collect();
+                Ok(Value::List(self.lists.alloc_items(items)))
             }
             "FExists" => match a0.and_then(|v| self.path_of(v)) {
                 Some(p) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(&p)).exists())),
@@ -1148,6 +1254,10 @@ impl Host for World {
                     // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
                     // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.
                     if !self.append_files.contains_key(&path) {
+                        // text2file() makes the directories a path names (host corpus `census_flist`).
+                        if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
+                            let _ = std::fs::create_dir_all(dir);
+                        }
                         match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
                             Ok(f) => {
                                 self.append_files.insert(path.clone(), f);
@@ -1165,6 +1275,10 @@ impl Host for World {
                     let path = String::from_utf8_lossy(&p).into_owned();
                     // A held append handle would keep the file from being deleted on Windows.
                     self.append_files.retain(|k, _| !k.starts_with(path.as_str()));
+                    // `fdel("dir/")` deletes the directory and everything under it.
+                    if path.ends_with('/') {
+                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok()));
+                    }
                     Ok(Value::bool(std::fs::remove_file(&path).is_ok()))
                 }
                 _ => Ok(Value::Num(0.0)),
@@ -1323,5 +1437,41 @@ mod tests {
         assert_eq!(time2text(0.0, "DDD MMM DD"), "Sat Jan 01");
         // 2024-02-29 12:34:56 = 8825 days + 45296 s after the epoch.
         assert_eq!(time2text((8825.0 * 86400.0 + 45296.0) * 10.0, "Day, DD Month YY hh:mm:ss"), "Thursday, 29 February 24 12:34:56");
+    }
+}
+
+/// The atom vars `animate()` changes; its other named arguments (`time`, `loop`, `easing`, `flags`, `delay`, `tag`) shape the animation.
+const ANIMATED_VARS: &[&[u8]] = &[
+    b"alpha", b"color", b"dir", b"glide_size", b"icon", b"icon_state", b"infra_luminosity", b"invisibility", b"layer", b"luminosity",
+    b"maptext", b"maptext_width", b"maptext_height", b"maptext_x", b"maptext_y", b"pixel_x", b"pixel_y", b"pixel_w", b"pixel_z", b"suffix",
+    b"transform",
+];
+
+impl World {
+    /// `animate()`'s argument package: the target first (positional), then `var = value` pairs. With no object (a step chained onto the
+    /// last animation) nothing is set: the last step's end state was set when it was asked for.
+    fn animate(&mut self, args: &[Value]) -> HostResult<()> {
+        let Some(Value::List(l)) = args.first() else { return Ok(()) };
+        let Some(list) = self.lists.get(*l).cloned() else { return Ok(()) };
+        // The positional target arrives as the pair (1, A): key 1, value A.
+        let target = match list.items.first() {
+            Some(Value::Obj(o)) => Some(*o),
+            Some(k @ Value::Num(_)) => match list.assoc_get(k) {
+                Value::Obj(o) => Some(o),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(target) = target else { return Ok(()) };
+        for key in &list.items[1..] {
+            let Value::Str(k) = key else { continue };
+            if !ANIMATED_VARS.contains(&&k[..]) {
+                continue;
+            }
+            let value = list.assoc_get(key);
+            let id = self.names.intern(k);
+            rustydream_bvm::Host::set_var(self, target, Name { id, text: k }, value)?;
+        }
+        Ok(())
     }
 }

@@ -5,6 +5,7 @@
 
 /datum/preference_editor/vore_rules
 	key = "vore_rules"
+	data_reads_outside_prefs = TRUE // the body's vore state and the belly setup body, not only the settings
 	category = "preferences"
 	sort_order = 11
 	/// The tester's last answer per player (ckey -> list(partner, mechanic, role, allowed, lines)); view state of the open window only.
