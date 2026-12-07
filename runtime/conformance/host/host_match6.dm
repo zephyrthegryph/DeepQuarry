@@ -857,3 +857,33 @@ var/global/match6_gv_beta = "b"
     del(M2)
     del(O)
     del(P)
+
+// initial() of a variable whose default is built at creation (`= list()`, `= new`): ownership.dm tells an eager list from a lazy one with
+// `isnull(initial(holder.vars[var_name]))`.
+/obj/match6_eager
+    var/list/eager = list()
+    var/list/filled = list(1, 2)
+    var/list/lazy
+    var/datum/made = new
+/proc/snip_initial_of_built_default()
+    var/obj/match6_eager/O = new
+    var/a = initial(O.eager)
+    var/b = initial(O.vars["eager"])
+    var/c = initial(O.vars["lazy"])
+    var/d = initial(O.filled)
+    var/e = initial(O.made)
+    world.log << "[isnull(a)] [islist(a)] [isnull(b)] [islist(b)] [isnull(c)] [isnull(d)] [islist(d)] [length(d)] [isnull(e)]"
+    world.log << "[a == O.eager] [b == O.eager]"
+    var/obj/match6_eager/P = new
+    world.log << "text \[[a]\] [initial(P.eager) == a] [isnum(a)] [istext(a)] [istype(a, /datum)]"
+    del(P)
+    del(O)
+
+// initial() through a typed var that holds null (pipelayer: `initial(p_type.piping_layer)` before a pipe type is chosen).
+/proc/snip_initial_of_null_typed()
+    var/obj/match6_proto/O = null
+    try
+        var/v = initial(O.desc)
+        world.log << "value [isnull(v) ? "null" : v]"
+    catch(var/exception/e)
+        world.log << "error [e.name]"

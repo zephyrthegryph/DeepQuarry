@@ -365,8 +365,16 @@ num 0 0
 text 0
 datum 0
 === end
+=== initial_of_built_default
+0 0 0 0 1 0 0 0 0
+0 0
+text [] 1 0 0 0
+=== end
 === initial_of_instance
  
+=== end
+=== initial_of_null_typed
+value null
 === end
 === isfile_file_value
 1 0 0 0
