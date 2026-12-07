@@ -431,6 +431,7 @@
 #include "tracked_null_tests.dm"
 #include "tracked_list_tests.dm"
 #include "cow_list_tests.dm"
+#include "creator_speed_tests.dm"
 #include "integrity_pool_tests.dm"
 #include "mech_body_tests.dm"
 #include "ownership_unit_tests.dm"
