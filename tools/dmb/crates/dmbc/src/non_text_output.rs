@@ -380,6 +380,27 @@ impl crate::composition::NonTextOutputStage for PreparedOutputStage {
     fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
         self.resources.roster.iter().map(|row| (row.content, row.alias)).collect()
     }
+    /// What `apply_output` reads: the map projection and descriptors, the resource rows, inventory, aliases and archive,
+    /// and the skin selection with its captured sources (the source receipt only validates, it writes nothing).
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        let skin_sources: Vec<_> = self
+            .skin
+            .sources
+            .iter()
+            .map(|skin| (std::sync::Arc::clone(&skin.path), skin.include_occurrence, skin.source_identity, std::sync::Arc::clone(&skin.source)))
+            .collect();
+        use crate::composition::output_identity;
+        Some(Box::new(crate::composition::PartsIdentity(vec![
+            output_identity("map projection", self.map.clone()),
+            output_identity("map descriptors", self.descriptors.clone()),
+            output_identity("resource records", self.resources.records.clone()),
+            output_identity("resource inventory", self.resources.inventory.clone()),
+            output_identity("resource aliases", std::sync::Arc::clone(&self.resources.roster)),
+            output_identity("resource archive", self.resources.archive.identity()),
+            output_identity("skin selection", self.skin.model.clone()),
+            output_identity("skin sources", skin_sources),
+        ])))
+    }
     fn validate_source(&self, source: &ColdFrontend) -> Result<(), String> {
         if !self.receipt.matches(source) {
             return Err(

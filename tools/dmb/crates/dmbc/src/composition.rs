@@ -44,6 +44,55 @@ pub trait NonTextOutputStage {
     fn resource_names(&self) -> Vec<(u128, SymbolId)> {
         Vec::new()
     }
+    /// A retained copy of everything `apply` writes the output from besides the batch and the model (maps, descriptors,
+    /// resource rows, skin, modified instances), compared with the next request's: equal identities write equal rows,
+    /// so a composition from the delta need not apply the stage again (`delta.rs`). None: not comparable (full path).
+    fn output_identity(&self) -> Option<Box<dyn OutputIdentity>> {
+        None
+    }
+}
+/// A request input's retained output identity (`NonTextOutputStage::output_identity`,
+/// `TypeValuePolicy::output_identity`): plain data, compared exactly with the next request's.
+pub trait OutputIdentity: Send + Sync {
+    /// The first part that differs (its name), None when the identities are equal.
+    fn difference(&self, other: &dyn OutputIdentity) -> Option<String>;
+    fn as_any(&self) -> &dyn std::any::Any;
+    fn same(&self, other: &dyn OutputIdentity) -> bool {
+        self.difference(other).is_none()
+    }
+}
+struct ValueIdentity<T>(&'static str, T);
+impl<T: PartialEq + Send + Sync + 'static> OutputIdentity for ValueIdentity<T> {
+    fn difference(&self, other: &dyn OutputIdentity) -> Option<String> {
+        match other.as_any().downcast_ref::<Self>() {
+            Some(other) if other.1 == self.1 => None,
+            Some(_) => Some(self.0.to_string()),
+            None => Some(format!("{} (another kind)", self.0)),
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+/// The identity of a value compared by `PartialEq`, named `name` in a difference.
+pub fn output_identity<T: PartialEq + Send + Sync + 'static>(name: &'static str, value: T) -> Box<dyn OutputIdentity> {
+    Box::new(ValueIdentity(name, value))
+}
+/// An identity of named parts, each compared on its own (the first that differs is named).
+pub struct PartsIdentity(pub Vec<Box<dyn OutputIdentity>>);
+impl OutputIdentity for PartsIdentity {
+    fn difference(&self, other: &dyn OutputIdentity) -> Option<String> {
+        let Some(other) = other.as_any().downcast_ref::<Self>() else {
+            return Some("parts (another kind)".into());
+        };
+        if self.0.len() != other.0.len() {
+            return Some("part count".into());
+        }
+        self.0.iter().zip(&other.0).find_map(|(a, b)| a.difference(b.as_ref()))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 fn unsupported(message: impl Into<String>) -> CompositionError {
     CompositionError::Unsupported(message.into())
@@ -413,7 +462,7 @@ fn compose_records_access(
     executor: Option<&dm_exec::BuildExecutor>,
     generation: Option<&RetainedGeneration>,
 ) -> Result<byond_dmb::dmb::EncodedDmb, CompositionError> {
-    match compose_records_core(engine_bytes, batch, symbols, projection, stage, executor, generation, false)? {
+    match compose_records_core(engine_bytes, batch, symbols, projection, stage, executor, generation, Mode::Encode)? {
         Composed::Encoded(encoded) => Ok(encoded),
         Composed::Model(_) => Err(unsupported("a model-only composition was not requested")),
     }
@@ -447,11 +496,21 @@ pub(crate) fn compose_model(
         stage,
         executor,
         None,
-        true,
+        Mode::ModelOnly,
     )? {
         Composed::Model(dmb) => Ok(*dmb),
         Composed::Encoded(_) => Err(unsupported("a model-only composition produced an encoding")),
     }
+}
+/// What `compose_records_core` produces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// The encoded output (the composition from the delta is tried first when a generation is given).
+    Encode,
+    /// The record tables with every procedure's code list empty (the runtime image producer).
+    ModelOnly,
+    /// The complete model just before encoding, composed in full (`DMB_COMPOSE_VERIFY=1`'s reference).
+    FinalModel,
 }
 #[allow(clippy::too_many_arguments)]
 fn compose_records_core(
@@ -465,8 +524,16 @@ fn compose_records_core(
     stage: Option<&dyn NonTextOutputStage>,
     executor: Option<&dm_exec::BuildExecutor>,
     generation: Option<&RetainedGeneration>,
-    model_only: bool,
+    mode: Mode,
 ) -> Result<Composed, CompositionError> {
+    let model_only = mode == Mode::ModelOnly;
+    if let (Some(generation), Some((plan, values)), Mode::Encode) = (generation, projection, mode) {
+        if let Some(encoded) =
+            delta::compose(engine_bytes, &mut batch, symbols, plan, values, stage, executor, generation)?
+        {
+            return Ok(Composed::Encoded(encoded));
+        }
+    }
     let phase = dm_profile::detail_timer("compose.decode_engine");
     let mut dmb = {
         let _profile = dm_profile::stage("composition.decode_engine");
@@ -971,6 +1038,10 @@ fn compose_records_core(
     drop(linked_records_profile);
     drop(phase);
     let phase = dm_profile::detail_timer("compose.members_headers");
+    // The composition state the next request's composition from the delta starts from (`delta.rs`).
+    let keep_state = generation.is_some() && projection.is_some() && mode == Mode::Encode;
+    let retained_mobs = keep_state.then(|| mob_bindings.clone());
+    let mut retained_fields = None;
     if let Some((plan, values)) = projection {
         let members_profile = dm_profile::stage("composition.member_records");
         let _mh_members = dm_profile::detail_timer("compose.mh.members");
@@ -998,6 +1069,9 @@ fn compose_records_core(
         appended.note("members", &string_index);
     row_census.note("members", &dmb);
         if let Some(generation) = generation {
+            if keep_state {
+                retained_fields = Some(field_records.clone());
+            }
             generation.capture_field_records(field_records);
         }
         drop(members_profile);
@@ -1072,32 +1146,34 @@ fn compose_records_core(
     }
     let phase = dm_profile::detail_timer("compose.final_validation");
     let final_validation = dm_profile::stage("composition.final_instruction_validation");
-    let (external, debug, compat) = final_instructions::validate(&dmb, &feature_images, executor)?;
-    let mut source_features = final_instructions::source_features(&dmb, &feature_images)?;
-    if let Some((projection, _)) = projection {
-        source_features.union(projection.source_features);
-    }
-    drop(feature_images);
+    let header_before_flags = dmb.header.clone();
+    delta::apply_final_flags(&mut dmb, &feature_images, projection.map(|(plan, _)| plan), executor)?;
     drop(final_validation);
+    let compose_state = match (keep_state, projection, retained_mobs, retained_fields) {
+        (true, Some((plan, values)), Some(mobs), Some(fields)) => delta::ComposeState::of_full(
+            delta::FullComposition {
+                engine: engine_bytes,
+                batch: &batch,
+                projection: plan,
+                values,
+                stage,
+                procedures: std::sync::Arc::clone(&procedures),
+                helper_slots: std::sync::Arc::clone(&helper_slots),
+                references: std::sync::Arc::clone(&source_references),
+                mobs,
+                fields,
+            },
+            feature_images,
+            header_before_flags,
+        ),
+        _ => {
+            drop(feature_images);
+            None
+        }
+    };
     // All output-stage and final instruction checks are complete. Consuming
     // requests release frozen IR/table inventories before encode/decode overlap.
     drop(batch);
-    if source_features.world_cpu {
-        dmb.header.flags |= 1;
-    }
-    if source_features.native_graphics {
-        dmb.header.flags &= !0x40;
-    }
-    if external {
-        dmb.header.flags |= 0x2000_0000;
-    }
-    if debug {
-        dmb.header.flags |= 0x0002_0000;
-    }
-    crate::header_compat::apply(&mut dmb, compat);
-    // Choose the wide table ABI explicitly for the composed model. No instruction
-    // operand is guessed/rebased; shared symbolic linking already fixed those.
-    dmb.header.flags |= 0x4000_0000;
     if generation::full_verification() {
         let references_profile = dm_profile::stage("composition.reference_validation");
         dmb.validate_references()
@@ -1107,13 +1183,19 @@ fn compose_records_core(
     crate::heap_census::emit_if_enabled("composition.model", |census| census.dmb(&dmb))
         .map_err(CompositionError::Decode)?;
     drop(phase);
+    if mode == Mode::FinalModel {
+        return Ok(Composed::Model(Box::new(dmb)));
+    }
     let phase = dm_profile::detail_timer("compose.encode");
     let bytes = match generation {
-        Some(generation) => generation.encode(
-            generation::CertifiedGenerationInputs::after_validation(dmb)
-                .with_string_seed(string_seed),
-            executor,
-        )?,
+        Some(generation) => {
+            let inputs = generation::CertifiedGenerationInputs::after_validation(dmb).with_string_seed(string_seed);
+            let inputs = match compose_state {
+                Some(state) => inputs.with_compose_state(state),
+                None => inputs,
+            };
+            generation.encode(inputs, executor)?
+        }
         None => {
             let encoded = generation::encode_model(&dmb, executor)?;
             drop(dmb);
@@ -1438,6 +1520,7 @@ fn reserve_procedure_sentinel(dmb: &mut Dmb) {
     }
 }
 mod helper_metadata;
+mod delta;
 
 #[cfg(test)]
 #[path = "composition/tests.rs"]
