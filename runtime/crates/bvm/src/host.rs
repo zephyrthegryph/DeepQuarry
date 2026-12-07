@@ -21,6 +21,16 @@ pub struct Name<'a> {
     pub text: &'a [u8],
 }
 
+/// A stored variable's place, as [`Host::field_slot`] gives it.
+#[derive(Clone, Copy, Debug)]
+pub struct FieldSlot {
+    pub lo: u32,
+    pub hi: u32,
+    pub slot: u32,
+    /// A write is only the store (no tag registry, sight cache, appearance copy, ...).
+    pub plain_write: bool,
+}
+
 pub trait Host {
     /// The list arena. The interpreter allocates and edits lists here.
     fn lists(&mut self) -> &mut ListStore;
@@ -108,6 +118,36 @@ pub trait Host {
 
     /// Write a variable of an object.
     fn set_var(&mut self, obj: ObjId, name: Name<'_>, value: Value) -> HostResult<()>;
+
+    /// Where `obj`'s variable `name` is stored, for the interpreter's field cache ([`crate::vm::Vm`] `field_ic`): the slot and
+    /// the guard, a range of the host's type keys ([`Host::slot_read`]) over which every object stores `name` at that slot. `None`
+    /// (the default): not a plain stored variable (a built-in the host computes, an extra, a pseudo-object); the name path serves it.
+    fn field_slot(&mut self, obj: ObjId, name: StrId) -> Option<FieldSlot> {
+        let _ = (obj, name);
+        None
+    }
+
+    /// The key [`Host::field_slot`] guards compare for type `ty` (its preorder number); `None` when the host has none.
+    fn type_key(&self, ty: TypeId) -> Option<u32> {
+        let _ = ty;
+        None
+    }
+
+    /// The value at `slot` when `obj` is live and its type key lies in `lo..=hi`; `None` sends the read to [`Host::get_var`].
+    /// Must answer exactly what `get_var` would for a slot [`Host::field_slot`] gave.
+    #[inline]
+    fn slot_read(&self, obj: ObjId, lo: u32, hi: u32, slot: u32) -> Option<Value> {
+        let _ = (obj, lo, hi, slot);
+        None
+    }
+
+    /// Write `slot` when `obj` is live and its type key lies in `lo..=hi` and the slot's write has no side effect
+    /// ([`FieldSlot::plain_write`]); gives the value back otherwise, and the write goes to [`Host::set_var`].
+    #[inline]
+    fn slot_write(&mut self, obj: ObjId, lo: u32, hi: u32, slot: u32, value: Value) -> Result<(), Value> {
+        let _ = (obj, lo, hi, slot);
+        Err(value)
+    }
 
     /// `initial(obj.name)` when the type chain declares no default for it.
     fn initial_var(&mut self, obj: ObjId, name: Name<'_>) -> HostResult<Value> {

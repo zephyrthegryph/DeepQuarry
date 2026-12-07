@@ -396,22 +396,39 @@ impl Vm {
             return Err(Trap::Unimplemented(op));
         }
         let n = Vm::count_of(info.pops, insn);
-        let mut a = Vm::popn(fib, n)?;
-        // The icon operations that mutate an icon (`Blend`, `SetIntensity`, `SwapColor`, `Shift`, `DrawBox`, `Scale`, `Crop`) name it
-        // with a variable operand (the `/icon` proc's `src.icon`), not on the stack: the host gets its value first. (`Insert` and
-        // `GetPixel` push `src.icon` with their arguments: operand0 counts it.)
-        if matches!(op, 0x119 | 0xe1 | 0xe2 | 0xe3 | 0x105 | 0x111 | 0x112) {
-            if let Some(var) = insn.operands.iter().find_map(|o| if let rustydream_image::Operand::Var(v) = o { Some(v.clone()) } else { None }) {
-                let target = self.read_var(host, fib, &var)?;
-                a.insert(0, target);
+        // The arguments: up to four popped into an array (no allocation per instruction), more into a vector.
+        let icon_op = matches!(op, 0x119 | 0xe1 | 0xe2 | 0xe3 | 0x105 | 0x111 | 0x112);
+        let mut small: [Value; 4] = [Value::Null, Value::Null, Value::Null, Value::Null];
+        let mut big: Vec<Value>;
+        let a: &[Value] = if n <= small.len() && !icon_op {
+            let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+            if fib.stack.len() < base + n {
+                return Err(Trap::Runtime("value stack underflow".into()));
             }
-        }
+            let at = fib.stack.len() - n;
+            for (slot, v) in small.iter_mut().zip(fib.stack.drain(at..)) {
+                *slot = v;
+            }
+            &small[..n]
+        } else {
+            big = Vm::popn(fib, n)?;
+            // The icon operations that mutate an icon (`Blend`, `SetIntensity`, `SwapColor`, `Shift`, `DrawBox`, `Scale`, `Crop`) name it
+            // with a variable operand (the `/icon` proc's `src.icon`), not on the stack: the host gets its value first. (`Insert` and
+            // `GetPixel` push `src.icon` with their arguments: operand0 counts it.)
+            if icon_op {
+                if let Some(var) = insn.operands.iter().find_map(|o| if let rustydream_image::Operand::Var(v) = o { Some(v.clone()) } else { None }) {
+                    let target = self.read_var(host, fib, &var)?;
+                    big.insert(0, target);
+                }
+            }
+            &big
+        };
         let pushes = Vm::count_of(info.pushes, insn);
         let flag_only = pushes == 0 && matches!(op, 0x13..=0x17 | 0x149 | 0x16c | 0x16d | 0x86..=0x8a | 0x11e..=0x122);
         let result: Value = if info.class == Class::Host {
             *self.counters.host_calls.entry(op).or_insert(0) += 1;
             let pre = match (op, a.first()) {
-                (0xa7, _) => self.typesof_procs(host, &a, &insn.operands)?,
+                (0xa7, _) => self.typesof_procs(host, a, &insn.operands)?,
                 // `ref(list)`: lists live in the VM's store, so the host cannot name them (same text as `\ref`).
                 (0x178, Some(Value::Obj(o))) => Some(Value::Num(self.ref_count(host, fib, *o) as f32)),
                 (0x178, Some(Value::List(l))) => Some(Value::Num(self.list_ref_count(host, fib, *l) as f32)),
@@ -422,11 +439,11 @@ impl Vm {
                 Some(v) => v,
                 None => {
                     self.host_caller = fib.frames.last().map(|f| f.proc);
-                    host.builtin_vm(self, op, &a, &insn.operands).map_err(Trap::Runtime)?
+                    host.builtin_vm(self, op, a, &insn.operands).map_err(Trap::Runtime)?
                 }
             }
         } else {
-            match self.core_op(host, op, &a)? {
+            match self.core_op(host, op, a)? {
                 Some(v) => v,
                 None => return Err(Trap::Unimplemented(op)),
             }

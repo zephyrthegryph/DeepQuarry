@@ -529,6 +529,27 @@ y 1 5
 1 / a,b,sub
  t 2 x
 === end
+=== speed1_builtins_through_a_site
+5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;
+=== end
+=== speed1_list_default_per_instance
+3 2 0 0
+=== end
+=== speed1_one_site_many_types
+1:base,1:child,other:9,1:child,other:9,1:base,1:base,1:child,other:9,1:child,other:9,1:base,1:base,1:child,other:9,1:child,other:9,1:base,
+=== end
+=== speed1_regex_and_datum_name
+named|ab+|named|named|ab+|named|
+=== end
+=== speed1_site_writes_many_types
+10,20,30, 1 4
+=== end
+=== speed1_turf_replaced_reads_new_defaults
+a,written,b,a
+=== end
+=== speed1_write_is_per_object
+10 1 x child 1 child
+=== end
 === step_builtins
 Move 1 4
 to 1 3 2

@@ -20,6 +20,16 @@ pub struct TypeInfo {
     /// and builtin variables with the default the chain assigns. A `Hidden`
     /// default is built by the type's initializer proc at instance creation.
     pub vars: Box<[(StrId, Const)]>,
+    /// The storage slot of each entry of `vars` (parallel to it). Layouts are prefix-compatible: a child keeps every slot of its
+    /// parent and appends its own new variables (in name order), so a variable has one slot in the whole subtree of the type
+    /// that first has it ([`TypeTable::field_guard`]). An object's storage is indexed by slot, not by `vars` position.
+    pub slots: Box<[u32]>,
+    /// Position in `vars` of the variable each slot holds (the inverse of `slots`).
+    pub layout: Box<[u32]>,
+    /// Depth-first preorder number of the type: `t` descends from `a` exactly when `a.pre <= t.pre <= a.last`.
+    pub pre: u32,
+    /// The largest preorder number in the type's subtree.
+    pub last: u32,
     /// Procs and verbs this type lists, sorted by name id. A name can be
     /// listed twice (a proc and a verb of one name); the proc comes first.
     pub procs: Box<[(StrId, ProcId)]>,
@@ -38,6 +48,10 @@ pub struct TypeReport {
     pub bad_parents: Vec<TypeId>,
     pub cycles: Vec<TypeId>,
     pub total_var_entries: usize,
+    /// Types whose slot layout has a slot no variable fills (a parent variable missing from a child: never expected).
+    pub layout_holes: usize,
+    /// Types reached by the preorder walk (every type when the tree has no cycle).
+    pub preorder_numbered: usize,
     pub total_own_procs: usize,
     pub hidden_defaults: usize,
     pub types_with_initializer: usize,
@@ -244,10 +258,40 @@ impl TypeTable {
             }
             procs.sort_by_key(|e| e.0); // stable: procs before verbs for one name
             report.total_own_procs += procs.len();
+            // Slots: the parent's layout first, then this type's new variables in name order (the table is a superset of the
+            // parent's: it starts as a copy and only gains or overrides entries).
+            let mut slots = vec![u32::MAX; table.len()];
+            let mut next = 0u32;
+            if let Some(p) = parent_ok {
+                let pi = &infos[p.index()];
+                next = pi.layout.len() as u32;
+                for (k, (name, _)) in pi.vars.iter().enumerate() {
+                    if let Ok(at) = table.binary_search_by_key(name, |e| e.0) {
+                        slots[at] = pi.slots[k];
+                    }
+                }
+            }
+            for s in slots.iter_mut() {
+                if *s == u32::MAX {
+                    *s = next;
+                    next += 1;
+                }
+            }
+            let mut layout = vec![u32::MAX; next as usize];
+            for (k, s) in slots.iter().enumerate() {
+                layout[*s as usize] = k as u32;
+            }
+            if layout.contains(&u32::MAX) {
+                report.layout_holes += 1;
+            }
             infos[i] = TypeInfo {
                 parent: parent_ok,
                 depth: depth[i].unwrap_or(0),
                 vars: table.into_boxed_slice(),
+                slots: slots.into_boxed_slice(),
+                layout: layout.into_boxed_slice(),
+                pre: 0,
+                last: 0,
                 procs: procs.into_boxed_slice(),
                 static_decls: statics,
                 is_mob: t.mob.is_some(),
@@ -257,6 +301,31 @@ impl TypeTable {
                 report.roots += 1;
             }
         }
+
+        // Depth-first preorder over the parent tree (roots and children in index order): a subtree is one range of numbers.
+        let mut children: Vec<Vec<u32>> = vec![Vec::new(); n];
+        let mut roots = Vec::new();
+        for (i, info) in infos.iter().enumerate() {
+            match info.parent {
+                Some(p) => children[p.index()].push(i as u32),
+                None => roots.push(i as u32),
+            }
+        }
+        let mut counter = 0u32;
+        let mut stack: Vec<(u32, bool)> = roots.iter().rev().map(|&r| (r, false)).collect();
+        while let Some((t, done)) = stack.pop() {
+            if done {
+                infos[t as usize].last = counter - 1;
+                continue;
+            }
+            infos[t as usize].pre = counter;
+            counter += 1;
+            stack.push((t, true));
+            for &c in children[t as usize].iter().rev() {
+                stack.push((c, false));
+            }
+        }
+        report.preorder_numbered = counter as usize;
 
         let mut by_path = HashMap::with_capacity(n);
         for (i, t) in image.types.iter().enumerate() {
@@ -286,16 +355,32 @@ impl TypeTable {
         vars.binary_search_by_key(&name, |e| e.0).ok().map(|i| &vars[i].1)
     }
 
+    /// The storage slot of `name` on instances of `t`.
+    #[inline]
+    pub fn slot_of(&self, t: TypeId, name: StrId) -> Option<usize> {
+        let info = &self.types[t.index()];
+        info.vars.binary_search_by_key(&name, |e| e.0).ok().map(|i| info.slots[i] as usize)
+    }
+
+    /// For `name` on `t`: its slot and the preorder range in which every type stores it at that slot (the subtree of the
+    /// highest ancestor of `t` that has the variable).
+    pub fn field_guard(&self, t: TypeId, name: StrId) -> Option<(u32, u32, usize)> {
+        let slot = self.slot_of(t, name)?;
+        let mut decl = t;
+        while let Some(p) = self.types[decl.index()].parent {
+            if self.slot_of(p, name) != Some(slot) {
+                break;
+            }
+            decl = p;
+        }
+        let d = &self.types[decl.index()];
+        Some((d.pre, d.last, slot))
+    }
+
     /// `child` is `ancestor` or descends from it.
     pub fn is_a(&self, child: TypeId, ancestor: TypeId) -> bool {
-        let mut cur = Some(child);
-        while let Some(t) = cur {
-            if t == ancestor {
-                return true;
-            }
-            cur = self.types[t.index()].parent;
-        }
-        false
+        let (c, a) = (&self.types[child.index()], &self.types[ancestor.index()]);
+        a.pre <= c.pre && c.pre <= a.last
     }
 
     /// First proc named `name` on `t` or its ancestors (the proc a call on an

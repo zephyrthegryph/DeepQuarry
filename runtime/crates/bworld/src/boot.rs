@@ -191,6 +191,15 @@ pub fn census(world: &World) -> Census {
 
 /// Run the stages the world side has so far. Returns an error when a check fails.
 pub fn run(opts: &BootOptions) -> Result<(), String> {
+    let sampler = crate::pcsample::from_env();
+    let r = run_inner(opts);
+    if let Some(s) = sampler {
+        s.finish();
+    }
+    r
+}
+
+fn run_inner(opts: &BootOptions) -> Result<(), String> {
     let _ = crate::run::epoch(); // the `[N s]` stamps of the world.log echo count from here
     let total = Instant::now();
     let t = Instant::now();
@@ -355,6 +364,12 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
             None => eprintln!("[census] the census cut (BVM_CENSUS_AT) was never called: no pre-test table"),
         }
         crate::census::print("whole run", &crate::census::group(image, &runner.vm.counters.errors, &runner.vm.errors_caught, label));
+        let ic = runner.vm.counters.field_ic;
+        eprintln!(
+            "[boot-image] field cache (whole run): reads {} hit, {} miss, {} by name; writes {} hit, {} miss, {} by name; {} evictions",
+            ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], runner.vm.counters.field_ic_evictions
+        );
+        eprintln!("[boot-image] object storage: {}", runner.world.storage_report());
     }
     eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
     for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {

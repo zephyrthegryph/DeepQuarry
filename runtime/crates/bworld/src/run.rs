@@ -390,6 +390,31 @@ impl Runner {
             for (k, ns, n) in fw.iter().take(10) {
                 eprintln!("[profile]   {:>8.1} ms {:>10} {} ({:.0} ns)", *ns as f64 / 1e6, n, String::from_utf8_lossy(self.world.image.string(*k)), *ns as f64 / (*n).max(1) as f64);
             }
+            {
+                let ic = |i: usize| now.field_ic[i] - base.field_ic[i];
+                let (rh, rm, rs, wh, wm, ws) = (ic(0), ic(1), ic(2), ic(3), ic(4), ic(5));
+                let pct = |a: u64, b: u64| 100.0 * a as f64 / (a + b).max(1) as f64;
+                eprintln!(
+                    "[profile] `{name}` field cache: reads {rh} hit, {rm} miss, {rs} by name (no slot): {:.1} % hit; writes {wh} hit, {wm} miss, {ws} by name: {:.1} % hit; {} evictions",
+                    pct(rh, rm + rs),
+                    pct(wh, wm + ws),
+                    now.field_ic_evictions - base.field_ic_evictions
+                );
+                let sites = self.vm.field_ic_sites();
+                let poly = sites.iter().filter(|e| e.2 > e.1 / 16 && e.2 > 64).count();
+                eprintln!("[profile] `{name}` field cache sites (whole run so far): {} sites, {} with misses over 1/16 of hits", sites.len(), poly);
+                let mut slow: Vec<(rustydream_image::StrId, u64)> = now
+                    .field_slow_names
+                    .iter()
+                    .map(|(k, v)| (*k, v - base.field_slow_names.get(k).copied().unwrap_or(0)))
+                    .filter(|e| e.1 > 0)
+                    .collect();
+                slow.sort_by(|a, b| b.1.cmp(&a.1));
+                let row: Vec<String> = slow.iter().take(12).map(|(k, n)| format!("{} {n}", String::from_utf8_lossy(self.world.image.string(*k)))).collect();
+                eprintln!("[profile] `{name}` field reads by name: {}", row.join(", "));
+                let st = self.world.storage_report();
+                eprintln!("[profile] `{name}` object storage: {st}");
+            }
             eprintln!("[profile] `{name}` host built-ins by time (sampled, estimated ms, calls):");
             for (op, ns, n) in ops.iter().filter(|e| rustydream_bvm::ops::lookup(e.0 as u32).is_some_and(|r| r.class == rustydream_bvm::ops::Class::Host)).take(15) {
                 eprintln!("[profile]   {:>8.1} ms {:>10} calls {:#x} {}", *ns as f64 / 1e6, n, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));

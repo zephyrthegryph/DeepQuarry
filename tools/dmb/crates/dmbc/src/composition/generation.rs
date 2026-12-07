@@ -14,6 +14,9 @@ pub(super) struct CertifiedGenerationInputs {
     compose: Option<super::delta::ComposeState>,
     /// The list certificate of the model before a composition from the delta edited it in place.
     previous_rows: Option<byond_dmb::dmb::EncodedListRows>,
+    /// The rows that edit changed (lists, procedures, variables): with `previous_rows` the image is encoded row by
+    /// row on the previous one (`Dmb::encode_changed_rows`), else in full.
+    changed_rows: Option<(Vec<usize>, Vec<usize>, Vec<usize>)>,
 }
 impl CertifiedGenerationInputs {
     pub(super) fn with_compose_state(mut self, state: super::delta::ComposeState) -> Self {
@@ -22,6 +25,10 @@ impl CertifiedGenerationInputs {
     }
     pub(super) fn with_previous_rows(mut self, rows: Option<byond_dmb::dmb::EncodedListRows>) -> Self {
         self.previous_rows = rows;
+        self
+    }
+    pub(super) fn with_changed_rows(mut self, lists: Vec<usize>, procs: Vec<usize>, variables: Vec<usize>) -> Self {
+        self.changed_rows = Some((lists, procs, variables));
         self
     }
     pub(super) fn with_string_seed(mut self, seed: Option<strings::StringSeed>) -> Self {
@@ -34,6 +41,7 @@ impl CertifiedGenerationInputs {
             string_seed: None,
             compose: None,
             previous_rows: None,
+            changed_rows: None,
         }
     }
 }
@@ -219,10 +227,34 @@ impl RetainedGeneration {
                 .as_ref()
                 .and_then(|previous| previous.inputs.model.lists.encoded_rows())
                 .or_else(|| inputs.previous_rows.take());
-            inputs
-                .model
-                .encode_reusing_rows(previous.as_ref(), executor)
-                .map_err(CompositionError::Decode)
+            let by_rows = match (current.as_ref(), previous.as_ref(), inputs.changed_rows.take()) {
+                (None, Some(base), Some((lists, procs, variables))) => {
+                    let _timer = dm_profile::detail_timer("compose.encode_rows");
+                    match inputs.model.encode_changed_rows(base, &lists, &procs, &variables) {
+                        Ok(encoded) => {
+                            crate::daemon_eprintln!(
+                                "native compose: encoded by rows ({} lists, {} procedures, {} variables)",
+                                lists.len(),
+                                procs.len(),
+                                variables.len()
+                            );
+                            Some(encoded)
+                        }
+                        Err(error) => {
+                            crate::daemon_eprintln!("native compose: encoded in full (rows: {error})");
+                            None
+                        }
+                    }
+                }
+                _ => None,
+            };
+            match by_rows {
+                Some(encoded) => Ok(encoded),
+                None => inputs
+                    .model
+                    .encode_reusing_rows(previous.as_ref(), executor)
+                    .map_err(CompositionError::Decode),
+            }
         };
         // The previous generation is only a source of immutable row encodings.
         // Release it before decoder validation and publication of its replacement.

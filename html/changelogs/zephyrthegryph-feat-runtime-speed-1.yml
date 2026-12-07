@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Runtime: prefix-compatible slot layouts, a field cache, shared type defaults with sparse overrides and pre-decoded common instructions in the Rust server (boot Atoms phase about 23 % faster, about 5x less object memory)."

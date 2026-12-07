@@ -29,12 +29,90 @@ pub enum Kind {
     Filter(Vec<(Vec<u8>, Value)>),
 }
 
+/// Same stored value (identity for handles, bits for numbers, bytes for text): what a copy of a default still holds.
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Num(x), Value::Num(y)) => x.to_bits() == y.to_bits(),
+        (Value::Str(x), Value::Str(y)) => x == y,
+        (Value::Null, Value::Null) => true,
+        _ => a.dm_eq(b) && std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
+/// Writes kept as overrides on the shared default vector before the object takes a vector of its own.
+pub const SPARSE_MAX: usize = 16;
+
+impl Obj {
+    /// The value of slot `slot`: an override, else the base vector.
+    #[inline]
+    pub fn slot(&self, slot: usize) -> Option<&Value> {
+        for (s, v) in &self.own {
+            if *s as usize == slot {
+                return Some(v);
+            }
+        }
+        self.base.get(slot)
+    }
+
+    /// Calls `f` with every stored value (the base with its overrides applied; order: the base's slots not overridden,
+    /// then the overrides). One pass: the overridden slots are a bit mask, not a search per slot.
+    pub fn for_each_slot_value(&self, mut f: impl FnMut(&Value)) {
+        if self.own.is_empty() {
+            self.base.iter().for_each(f);
+            return;
+        }
+        let mut mask = [0u64; 8];
+        let mut wide = false;
+        for (s, _) in &self.own {
+            match mask.get_mut(*s as usize / 64) {
+                Some(m) => *m |= 1 << (*s % 64),
+                None => wide = true,
+            }
+        }
+        for (i, v) in self.base.iter().enumerate() {
+            let hidden = match mask.get(i / 64) {
+                Some(m) => m & (1 << (i % 64)) != 0,
+                None => wide && self.own.iter().any(|e| e.0 as usize == i),
+            };
+            if !hidden {
+                f(v);
+            }
+        }
+        for (_, v) in &self.own {
+            f(v);
+        }
+    }
+
+    pub fn slot_count(&self) -> usize {
+        self.base.len()
+    }
+}
+
+/// Counts of object variable storage (`World::set_slot`).
+#[derive(Clone, Debug, Default)]
+pub struct SlotStats {
+    /// Objects whose first write copied the type's default vector, and the bytes those copies took.
+    pub copies: u64,
+    pub copied_bytes: u64,
+    /// Slot writes to turfs, and turfs that took their own vector.
+    pub turf_writes: u64,
+    pub turf_copies: u64,
+    /// `BVM_PROFILE=1`: slot writes to turfs by variable name.
+    pub turf_write_names: HashMap<StrId, u64>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Obj {
     pub kind: Kind,
     pub ty: Option<TypeId>,
-    /// Parallel to `types.info(ty).vars`.
-    pub vars: Vec<Value>,
+    /// Indexed by slot (`types.info(ty).slots`): the type's shared default vector (`World::defaults_of`) while the object has
+    /// written few variables, the object's own vector once it has written many ([`World::set_slot`]). BYOND keeps the type's
+    /// defaults and what an instance changed; read a slot with [`Obj::slot`].
+    pub base: Arc<[Value]>,
+    /// What the object changed while `base` is shared: (slot, value), at most [`SPARSE_MAX`] entries; empty once `base` is its own.
+    pub own: Vec<(u32, Value)>,
+    /// Preorder number of the type (`TypeInfo::pre`) for a real object, `u32::MAX` otherwise: the field cache's guard.
+    pub pre: u32,
     /// Variables with no slot in the type's table (builtins the image does not declare).
     pub extra: Vec<(StrId, Value)>,
     pub loc: Option<ObjId>,
@@ -81,6 +159,10 @@ pub struct World {
     /// conformance runner reads the transcript from it.
     pub log_capture: Option<Vec<String>>,
     pub(crate) world_vars: HashMap<StrId, Value>,
+    /// By variable name: the preorder ranges of the types that first have it as a slot (`builtin_guard`).
+    pub(crate) slot_owners: HashMap<StrId, Vec<(u32, u32)>>,
+    /// Object slot writes and copy-on-write copies (`BVM_PROFILE` prints them with the boot report).
+    pub slot_stats: SlotStats,
     pub(crate) texts: Vec<Option<Text>>,
     pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
     pub(crate) tags: HashMap<Vec<u8>, ObjId>,
@@ -141,6 +223,19 @@ pub struct Roots {
 }
 
 pub const WORLD_OBJ: ObjId = ObjId(0);
+/// The field-cache type key of the `world` object (no type has it): its built-ins `time`, `maxx`, ... are cached by id.
+pub const WORLD_KEY: u32 = u32::MAX - 1;
+/// A field-cache slot at or above this is a built-in the host computes, by id ([`crate::host`] `slot_read`), not a stored slot.
+pub const BUILTIN_SLOT: u32 = 0x8000_0000;
+pub const BI_LOC: u32 = 1;
+pub const BI_X: u32 = 2;
+pub const BI_Y: u32 = 3;
+pub const BI_Z: u32 = 4;
+pub const BI_TYPE: u32 = 5;
+pub const BI_WORLD_TIME: u32 = 6;
+pub const BI_WORLD_MAXX: u32 = 7;
+pub const BI_WORLD_MAXY: u32 = 8;
+pub const BI_WORLD_MAXZ: u32 = 9;
 pub const LOG_OBJ: ObjId = ObjId(1);
 
 impl World {
@@ -162,7 +257,9 @@ impl World {
         let pseudo = |kind| Obj {
             kind,
             ty: None,
-            vars: Vec::new(),
+            base: Arc::from(Vec::new()),
+            own: Vec::new(),
+            pre: u32::MAX,
             extra: Vec::new(),
             loc: None,
             contents: Vec::new(),
@@ -175,7 +272,7 @@ impl World {
         Self {
             names,
             types,
-            objects: vec![pseudo(Kind::World), pseudo(Kind::Log)],
+            objects: vec![Obj { pre: WORLD_KEY, ..pseudo(Kind::World) }, pseudo(Kind::Log)],
             lists: ListStore::new(),
             cells: Vec::new(),
             dims,
@@ -189,6 +286,8 @@ impl World {
             echo_log: true,
             log_capture: None,
             world_vars: HashMap::new(),
+            slot_stats: SlotStats::default(),
+            slot_owners: HashMap::new(),
             texts: vec![None; nstr],
             defaults: vec![None; ntypes],
             tags: HashMap::new(),
@@ -276,15 +375,16 @@ impl World {
         Value::Type { tag: self.type_tag(ty), ty }
     }
 
-    fn defaults_of(&mut self, ty: TypeId) -> Arc<[Value]> {
+    pub(crate) fn defaults_of(&mut self, ty: TypeId) -> Arc<[Value]> {
         if let Some(d) = &self.defaults[ty.index()] {
             return d.clone();
         }
-        let n = self.types.info(ty).vars.len();
+        let n = self.types.info(ty).layout.len();
         let mut out = Vec::with_capacity(n);
-        for i in 0..n {
-            let c = self.types.info(ty).vars[i].1;
-            out.push(self.const_value(&c));
+        for s in 0..n {
+            let at = self.types.info(ty).layout[s];
+            let c = self.types.info(ty).vars.get(at as usize).map(|e| e.1);
+            out.push(c.map_or(Value::Null, |c| self.const_value(&c)));
         }
         let d: Arc<[Value]> = out.into();
         self.defaults[ty.index()] = Some(d.clone());
@@ -294,12 +394,14 @@ impl World {
     /// A new object of `ty` with the type's constant defaults. A default built
     /// by code (`Hidden`) is null until the type's initializer procs run.
     pub fn create_object(&mut self, ty: TypeId) -> ObjId {
-        let vars = self.defaults_of(ty).to_vec();
+        let base = self.defaults_of(ty);
         self.obj_gen += 1;
         self.objects.push(Obj {
             kind: Kind::Real,
             ty: Some(ty),
-            vars,
+            base,
+            own: Vec::new(),
+            pre: self.types.info(ty).pre,
             extra: Vec::new(),
             loc: None,
             contents: Vec::new(),
@@ -312,7 +414,146 @@ impl World {
     }
 
     pub fn var_slot(&self, ty: TypeId, name: StrId) -> Option<usize> {
-        self.types.info(ty).vars.binary_search_by_key(&name, |e| e.0).ok()
+        self.types.slot_of(ty, name)
+    }
+
+    /// For a built-in variable `name` that type `t` does not store: the preorder range of the highest ancestor of `t` whose
+    /// whole subtree stores no variable of that name (every object there reads the built-in).
+    pub(crate) fn builtin_guard(&mut self, t: TypeId, name: StrId) -> (u32, u32) {
+        if !self.slot_owners.contains_key(&name) {
+            let mut owners = Vec::new();
+            for (i, info) in self.types.types.iter().enumerate() {
+                if self.types.slot_of(TypeId(i as u32), name).is_some() && info.parent.is_none_or(|p| self.types.slot_of(p, name).is_none()) {
+                    owners.push((info.pre, info.last));
+                }
+            }
+            self.slot_owners.insert(name, owners);
+        }
+        let owners = &self.slot_owners[&name];
+        let free = |lo: u32, hi: u32| owners.iter().all(|&(a, b)| b < lo || a > hi);
+        let mut best = (self.types.info(t).pre, self.types.info(t).pre);
+        let mut cur = Some(t);
+        while let Some(c) = cur {
+            let i = self.types.info(c);
+            if !free(i.pre, i.last) {
+                break;
+            }
+            best = (i.pre, i.last);
+            cur = i.parent;
+        }
+        best
+    }
+
+    /// One line on object storage: objects, turfs, how many still share their type's default vector, the bytes of the
+    /// object records and of their own vectors, bytes per atom, slot writes and copy-on-write copies.
+    pub fn storage_report(&self) -> String {
+        let (mut real, mut turfs, mut shared, mut own_bytes, mut turf_own) = (0u64, 0u64, 0u64, 0u64, 0u64);
+        let mut heap = 0u64;
+        let mut turf_slots = 0u64;
+        let mut turf_differ = 0u64;
+        let mut sparse = 0u64;
+        let mut overrides = 0u64;
+        for o in &self.objects {
+            if !matches!(o.kind, Kind::Real) || o.deleted {
+                continue;
+            }
+            real += 1;
+            let is_turf = o.pos[2] != 0;
+            if is_turf {
+                turfs += 1;
+                turf_slots += o.base.len() as u64;
+            }
+            if Arc::strong_count(&o.base) > 1 {
+                shared += 1;
+                if !o.own.is_empty() {
+                    sparse += 1;
+                    overrides += o.own.len() as u64;
+                }
+                if is_turf {
+                    turf_differ += o.own.len() as u64;
+                }
+            } else {
+                own_bytes += (o.base.len() * std::mem::size_of::<Value>()) as u64;
+                if is_turf {
+                    turf_own += 1;
+                    if let Some(Some(d)) = o.ty.map(|t| self.defaults.get(t.index()).cloned().flatten()) {
+                        turf_differ += o.base.iter().zip(d.iter()).filter(|(a, b)| !same_value(a, b)).count() as u64;
+                    }
+                }
+            }
+            heap += (o.own.capacity() * std::mem::size_of::<(u32, Value)>() + o.extra.capacity() * std::mem::size_of::<(StrId, Value)>() + o.contents.capacity() * 4) as u64;
+        }
+        let rec = std::mem::size_of::<Obj>() as u64;
+        let per = (real * rec + own_bytes + heap) as f64 / real.max(1) as f64;
+        let s = &self.slot_stats;
+        let mut names: Vec<(&StrId, &u64)> = s.turf_write_names.iter().collect();
+        names.sort_by(|a, b| b.1.cmp(a.1));
+        let names: Vec<String> = names.iter().take(16).map(|(k, n)| format!("{} {n}", String::from_utf8_lossy(self.image.string(**k)))).collect();
+        format!(
+            "{real} objects ({turfs} turfs, {:.0} slots each), {shared} sharing their type's defaults ({sparse} with {overrides} overrides); record {rec} B, own vectors {:.1} MB, overrides+extras+contents {:.1} MB: {per:.0} B per object; value {} B; slot writes to turfs {} ({:.2} per turf), turfs with their own vector {turf_own}, slots differing from the type's default {:.2} per turf; vectors copied {} ({:.1} MB); turf writes by name: {}",
+            turf_slots as f64 / turfs.max(1) as f64,
+            own_bytes as f64 / 1e6,
+            heap as f64 / 1e6,
+            std::mem::size_of::<Value>(),
+            s.turf_writes,
+            s.turf_writes as f64 / turfs.max(1) as f64,
+            turf_differ as f64 / turfs.max(1) as f64,
+            s.copies,
+            s.copied_bytes as f64 / 1e6,
+            names.join(", ")
+        )
+    }
+
+    /// Write slot `slot` of `o`. While the object shares its type's default vector the write is an override (a value the
+    /// same as the default removes it: reads cannot tell); past [`SPARSE_MAX`] overrides the object copies the vector and
+    /// writes in place from then on. Counted for the profile.
+    pub fn set_slot(&mut self, o: ObjId, slot: usize, v: Value) {
+        self.obj_gen += 1;
+        let obj = &mut self.objects[o.0 as usize];
+        let turf = obj.pos[2] != 0;
+        if turf {
+            self.slot_stats.turf_writes += 1;
+            if self.profile_windows {
+                if let Some(t) = obj.ty {
+                    let info = self.types.info(t);
+                    if let Some(e) = info.layout.get(slot).and_then(|&i| info.vars.get(i as usize)) {
+                        *self.slot_stats.turf_write_names.entry(e.0).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        // The object's own vector (the type's default vector is always shared: the defaults cache holds it).
+        if Arc::strong_count(&obj.base) == 1 {
+            if let Some(x) = Arc::get_mut(&mut obj.base).and_then(|b| b.get_mut(slot)) {
+                *x = v;
+            }
+            return;
+        }
+        let at = obj.own.iter().position(|e| e.0 as usize == slot);
+        if obj.base.get(slot).is_some_and(|d| same_value(d, &v)) {
+            if let Some(at) = at {
+                obj.own.swap_remove(at);
+            }
+            return;
+        }
+        match at {
+            Some(at) => obj.own[at].1 = v,
+            None if obj.own.len() < SPARSE_MAX => obj.own.push((slot as u32, v)),
+            None => {
+                let mut mine: Vec<Value> = obj.base.to_vec();
+                for (s, x) in obj.own.drain(..) {
+                    mine[s as usize] = x;
+                }
+                mine[slot] = v;
+                self.slot_stats.copies += 1;
+                self.slot_stats.copied_bytes += (mine.len() * std::mem::size_of::<Value>()) as u64;
+                if turf {
+                    self.slot_stats.turf_copies += 1;
+                }
+                obj.base = mine.into();
+                obj.own = Vec::new();
+            }
+        }
     }
 
     pub fn obj(&self, o: ObjId) -> &Obj {
@@ -459,10 +700,13 @@ impl World {
         }
         let [x, y, z] = self.coords(at)?;
         let t = self.turf_at(i32::from(x), i32::from(y), i32::from(z))?;
-        let vars = self.defaults_of(ty).to_vec();
+        let base = self.defaults_of(ty);
+        let pre = self.types.info(ty).pre;
         let turf = self.obj_mut(t);
         turf.ty = Some(ty);
-        turf.vars = vars;
+        turf.base = base;
+        turf.own.clear();
+        turf.pre = pre;
         turf.extra.clear();
         turf.vars_list = None;
         self.turfs_replaced += 1;

@@ -84,6 +84,14 @@ pub struct Counters {
     pub host_calls: BTreeMap<u32, u64>,
     /// Runtime errors by site: `(proc index, pc, caller proc index or u32::MAX, message)` -> count.
     pub errors: BTreeMap<(u32, usize, u32, String), u64>,
+    /// Field cache counts (`fieldic.rs`): read hit, read miss, read by name (no slot), write hit, write miss, write by name.
+    pub field_ic: [u64; 6],
+    /// Field cache entries replaced by another site (direct-mapped collisions).
+    pub field_ic_evictions: u64,
+    /// `BVM_PROFILE=1`: (hits, misses) by site (the `VarRef::Field` node's address); hits move here when an entry is replaced.
+    pub ic_sites: crate::fxhash::FxHashMap<usize, (u64, u64)>,
+    /// `BVM_PROFILE=1`: field reads served by name (a cache miss or a site with no slot), by variable name.
+    pub field_slow_names: HashMap<StrId, u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -169,6 +177,10 @@ pub struct Vm {
     proc_cache: crate::fxhash::FxHashMap<(TypeId, StrId), Option<ProcId>>,
     rng: crate::rng::Mt,
     pub(crate) regexes: crate::fxhash::FxHashMap<ObjId, crate::regexvm::RegexObj>,
+    /// The field cache (`fieldic.rs`).
+    pub(crate) field_ic: Vec<crate::fieldic::IcEntry>,
+    /// Pre-decoded code by proc (`fastcode.rs`), built on first run.
+    pub(crate) fast: Vec<Option<Arc<[crate::fastcode::Fast]>>>,
     pub(crate) regex_ty: Option<TypeId>,
     /// `/mob`, `/obj`, `/turf`, `/area`: the categories of an iteration filter ([`IterState::mask`]).
     pub(crate) category_roots: [Option<TypeId>; 4],
@@ -295,6 +307,8 @@ impl Vm {
             proc_cache: Default::default(),
             rng: crate::rng::Mt::new(5489),
             regexes: Default::default(),
+            field_ic: crate::fieldic::new_table(),
+            fast: Vec::new(),
             regex_ty: None,
             category_roots: [None; 4],
             image_ty: None,
@@ -955,6 +969,9 @@ impl Vm {
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         let image = self.image.clone();
         let mut left = budget;
+        // The running proc's pre-decoded code (`fastcode.rs`), refreshed when a call or return changes the proc.
+        let mut cur_proc: Option<ProcId> = None;
+        let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
         loop {
             let Some(frame) = fib.frames.last_mut() else {
                 return Ok(Outcome::Done(Value::Null));
@@ -975,6 +992,11 @@ impl Vm {
                     continue;
                 }
                 let op = insn.opcode as usize;
+                if cur_proc != Some(proc) {
+                    cur_fast = self.fast_code(proc);
+                    cur_proc = Some(proc);
+                }
+                let fop = cur_fast.get(pc).copied().unwrap_or(crate::fastcode::Fast::Generic);
                 CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
                 if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
                     DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -1000,7 +1022,7 @@ impl Vm {
                 self.counters.executed[op] += 1;
                 if self.profile && self.counters.executed[op] % 64 == 0 {
                     let t = std::time::Instant::now();
-                    let r = self.exec(host, fib, insn);
+                    let r = self.exec_fast(host, fib, insn, fop);
                     if op >= self.counters.op_nanos.len() {
                         self.counters.op_nanos.resize(op + 1, (0, 0));
                     }
@@ -1027,7 +1049,7 @@ impl Vm {
                     }
                     r
                 } else {
-                    self.exec(host, fib, insn)
+                    self.exec_fast(host, fib, insn, fop)
                 }
             };
             match result {
@@ -1176,6 +1198,16 @@ impl Vm {
         Ok(fib.stack.last().unwrap().clone())
     }
 
+    /// The top of the value stack, borrowed (above the frame's base), as [`Vm::peek`] checks it.
+    #[inline]
+    pub(crate) fn peek_ref(fib: &Fiber) -> Result<&Value, Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() <= base {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        Ok(&fib.stack[fib.stack.len() - 1])
+    }
+
     pub(crate) fn popn(fib: &mut Fiber, n: usize) -> Result<Vec<Value>, Trap> {
         let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
         if fib.stack.len() < base + n {
@@ -1208,7 +1240,7 @@ impl Vm {
         }
     }
 
-    fn exec<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Result<Step, Trap> {
+    pub(crate) fn exec<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Result<Step, Trap> {
         let op = insn.opcode;
         macro_rules! pop {
             () => {
