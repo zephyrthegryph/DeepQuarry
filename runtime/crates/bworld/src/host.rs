@@ -327,11 +327,10 @@ impl World {
                 }
             };
         }
-        // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`), the atom's own.
+        // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`): a new one per read, as
+        // DreamDaemon's appearance read gives (the atom does not keep it: one /matrix per atom was 190 k datums after boot).
         if atom_like && name.text == b"transform" {
             if let Ok(m) = self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]) {
-                self.lists.rc.inc(&m);
-                self.obj_mut(o).extra.push((name.id, m.clone()));
                 return m;
             }
         }
@@ -426,6 +425,11 @@ impl Host for World {
         }
         if !o.deleted {
             self.release_places(obj);
+        }
+        if let Some(key) = self.appearance_of.remove(&obj) {
+            if self.appearances.get(&key) == Some(&obj) {
+                self.appearances.remove(&key);
+            }
         }
         let o = self.obj_mut(obj);
         o.deleted = true;
@@ -1913,6 +1917,15 @@ impl World {
     }
 
     /// Write an extra variable of `o` (one with no slot), counting what it holds.
+    /// `o` no longer keeps the built-in `id` (it reads its default again); what it held is let go.
+    pub(crate) fn clear_extra(&mut self, o: ObjId, id: rustydream_image::StrId) {
+        let ob = self.obj_mut(o);
+        if let Some(i) = ob.extra.iter().position(|e| e.0 == id) {
+            let (_, old) = ob.extra.remove(i);
+            self.lists.rc.dec(&old);
+        }
+    }
+
     pub(crate) fn set_extra(&mut self, o: ObjId, id: rustydream_image::StrId, value: Value) {
         self.lists.rc.inc(&value);
         let ob = self.obj_mut(o);
@@ -2068,9 +2081,12 @@ impl World {
         let image_ty = self.types.by_path("/image").ok_or("the program has no /image type")?;
         let snap = self.create_object(image_ty);
         self.appearance_copy(o, snap)?;
-        // The interning table holds its snapshots.
-        self.lists.rc.inc_obj(snap);
-        self.appearances.insert(key, snap);
+        // The interning table does not hold its snapshots: one nothing names any more is freed and leaves the table
+        // (`free_object`), so the table holds only looks in use (it kept every look ever read: 5.7 k images after boot).
+        if let Some(old) = self.appearances.insert(key.clone(), snap) {
+            self.appearance_of.remove(&old);
+        }
+        self.appearance_of.insert(snap, key);
         Ok(Value::Obj(snap))
     }
 
@@ -2109,15 +2125,24 @@ impl World {
         }
         for n in APPEARANCE_VARS {
             let id = self.names.intern(n);
-            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
-            let v = match (n, &v) {
-                // A matrix is a datum: the copy gets its own.
-                (b"transform", Value::Obj(m)) if self.is_matrix(&v) => {
-                    let m = self.matrix_read(*m)?;
-                    self.matrix_new(m)?
+            if n == b"transform" {
+                // A matrix is a datum: the copy gets its own, unless the look has none set (identity), when the copy keeps none
+                // either and reads identity like any atom that never set one.
+                let held = self.obj(from).extra.iter().find(|e| e.0 == id).map(|e| e.1.clone());
+                let m = match held {
+                    Some(Value::Obj(m)) if self.is_matrix(&Value::Obj(m)) => Some(self.matrix_read(m)?),
+                    _ => None,
+                };
+                match m {
+                    Some(m) if m != [1.0, 0.0, 0.0, 0.0, 1.0, 0.0] => {
+                        let v = self.matrix_new(m)?;
+                        rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
+                    }
+                    _ => self.clear_extra(to, id),
                 }
-                _ => v,
-            };
+                continue;
+            }
+            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
             rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
         }
         for n in [&b"overlays"[..], b"underlays"] {

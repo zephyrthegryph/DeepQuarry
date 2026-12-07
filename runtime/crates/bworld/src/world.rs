@@ -216,6 +216,8 @@ pub struct World {
     pub(crate) dyn_res_index: std::collections::HashMap<u64, Vec<usize>>,
     /// Appearance snapshots by their look (`x.appearance` of equal looks is one value: host corpus `appearance_interned`).
     pub(crate) appearances: std::collections::HashMap<String, ObjId>,
+    /// The key of each snapshot in `appearances` (it leaves the table when freed).
+    pub(crate) appearance_of: std::collections::HashMap<ObjId, String>,
     /// Ids of destroyed objects, the last freed on top: the next object made takes it (DreamDaemon gives a destroyed object's
     /// id to the next one: host corpus `lt_ref_reuse`).
     pub(crate) free_ids: Vec<u32>,
@@ -334,6 +336,7 @@ impl World {
             dyn_res: Vec::new(),
             dyn_res_index: std::collections::HashMap::new(),
             appearances: std::collections::HashMap::new(),
+            appearance_of: std::collections::HashMap::new(),
             free_ids: Vec::new(),
             defaults_hold: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
@@ -713,6 +716,16 @@ impl World {
             // From the end: what moves is most often what came last (a new z-level's turfs leaving its area for a template's).
             if let Some(at) = c.iter().rposition(|x| *x == o) {
                 c.remove(at);
+                // A `contents` list handed out for the old place follows at once: it is a live view (host corpus `lt_views`).
+                if let Some(l) = self.live_contents_list(old) {
+                    if let Some(mut list) = self.lists.get_mut(l) {
+                        if list.items.get(at).is_some_and(|v| matches!(v, Value::Obj(x) if *x == o)) {
+                            list.remove_at(at);
+                        } else {
+                            list.remove_value(&Value::Obj(o));
+                        }
+                    }
+                }
             }
         }
         // A container holds what it contains (host corpus `lt_atom_loc`: an obj on a turf has a count of 2 with one local).
@@ -736,6 +749,18 @@ impl World {
                 Some(i) => c.insert(i, o),
                 None => c.push(o),
             }
+            if let Some(l) = self.live_contents_list(new) {
+                let n = self.obj(new).contents.len();
+                if let Some(mut list) = self.lists.get_mut(l) {
+                    // In step with `contents` (same length before the move): the same place; otherwise the next read rebuilds it.
+                    if list.len() + 1 == n {
+                        match at {
+                            Some(i) => list.insert(i, Value::Obj(o)),
+                            None => list.push(Value::Obj(o)),
+                        }
+                    }
+                }
+            }
         }
         if sight {
             for t in [from, to].into_iter().flatten() {
@@ -744,6 +769,16 @@ impl World {
                 }
             }
         }
+    }
+
+    /// The `contents` list handed out for `holder`, when it is kept in step with each move (not an area's: its list also holds
+    /// what stands on its turfs, and is rebuilt on read).
+    fn live_contents_list(&self, holder: ObjId) -> Option<rustydream_bvm::ListId> {
+        let l = self.obj(holder).contents_list?;
+        if self.obj(holder).pos[2] == 0 && self.is_type(holder, self.roots.area) {
+            return None;
+        }
+        Some(l)
     }
 
     /// `(x, y, z)` of the turf an object is on (itself, or the first turf up its `loc` chain).

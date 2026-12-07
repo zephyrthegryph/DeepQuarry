@@ -66,9 +66,3 @@ an appearance copy and lets the object go when `vis_contents` (its last real hol
 `refcount()` in two transient positions: `L[x] = x` reads 3 (DreamDaemon 4: its key register still names `x` after the write)
 and `refcount(src)` in a method called as `x.f()` reads 4 (DreamDaemon 3: bworld also counts the caller's `cache` register
 naming `x` beside the callee's `src`). Every stored place (locals, args, list items, vars, tag, `vars` lists) reads the same.
-
-## lt_views
-
-`contents` is not a live view yet: a list read from `T.contents` does not see an object made on `T` afterwards until
-`T.contents` is read again (it is the same list, refreshed on read), and an object deleted from `T` stays in it until then.
-`vars` lists match (live, the same list, holding their object).
