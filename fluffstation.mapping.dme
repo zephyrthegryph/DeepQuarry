@@ -6728,6 +6728,8 @@
 #include "code\content\vore\persist\persist.dm"
 #include "code\content\vore\prefs\pref_allows.dm"
 #include "code\content\vore\prefs\pref_mechanics.dm"
+#include "code\content\vore\prefs\pref_rule_eval.dm"
+#include "code\content\vore\prefs\pref_rule_store.dm"
 #include "code\content\vore\prefs\pref_store.dm"
 #include "code\content\vore\resizing\crackers.dm"
 #include "code\content\vore\resizing\holder.dm"
