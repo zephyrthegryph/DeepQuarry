@@ -769,6 +769,7 @@
 #include "interim_vore_panel_attributes.dm"
 #include "vore_prefs_character_tab.dm"
 #include "vore_spont_belly_select.dm"
+#include "vore_spont_on_belly.dm"
 #include "change_baseline_skip.dm"
 #include "interim_armor_lifecycle.dm"
 #include "interim_autopsy_actor.dm"

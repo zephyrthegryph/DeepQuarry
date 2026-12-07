@@ -1,0 +1,8 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Character setup Preferences tab: three sections (Consent, People, Options) with tabs and search on one line, two columns, tighter rows."
+  - qol: "Spontaneous vore sides are set per belly (Options tab of a belly), in the creator and the Vore Panel; renaming a belly keeps them, deleting clears them."
+  - qol: "Rule editor: one line per condition, icon save/cancel buttons; the open rule form survives server updates."
+  - bugfix: "Soulcatcher title no longer overlaps its buttons in a narrow window."
+  - qol: "Removed explanatory text from the character creator's vore tabs."

@@ -314,18 +314,3 @@
 	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture
 	fdel(store.path)
 	test_driver_end()
-
-/// The spontaneous-vore choices of the Preferences tab are the slot's bellies, read from its vore save with no setup body.
-/datum/unit_test/belly_setup_spont_choices_from_slot
-
-/datum/unit_test/belly_setup_spont_choices_from_slot/Run()
-	var/datum/vore_preferences/store = belly_setup_test_store(src)
-	var/list/names = list()
-	for(var/list/row in store.saved_belly_rows())
-		names += row["name"]
-		TEST_ASSERT(istext(row["display_name"]), "each choice has a display name ([row["name"]])")
-	TEST_ASSERT_EQUAL(json_encode(names), json_encode(list("Stomach", "Gut")), "the choices are the saved bellies, in order")
-	var/datum/vore_preferences/empty = allocate(/datum/vore_preferences)
-	var/list/empty_rows = empty.saved_belly_rows()
-	TEST_ASSERT_EQUAL(length(empty_rows), 1, "a slot with no bellies lists one")
-	TEST_ASSERT_EQUAL(empty_rows[1]["name"], "Stomach", "the default Stomach a body from it gets")

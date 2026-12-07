@@ -16,10 +16,15 @@ Output: `E:/fluff-cache/tgui-preview/runs/latest/` (`--label x` writes `runs/x`,
 "problems only" toggle). Open the PNGs directly (an agent can Read them) or the sheet in a browser.
 
 A preset (`tgui/packages/tgui/interfaces/__fixtures__/windows/<Window>.<variant>.json`) is laid over the window's base fixture and
-names only the keys it changes. Three keys are the harness's, not the window's: `__shared` presets useSharedState values,
-`__base` names another preset of the same window to lay this one over (one full payload, several views of it), and `__click` lists
+names only the keys it changes. Four keys are the harness's, not the window's: `__shared` presets useSharedState values,
+`__base` names another preset of the same window to lay this one over (one full payload, several views of it), `__click` lists
 buttons, by their exact text, clicked in order once the window is drawn and before the shot (a view that is the window's own
-state, such as a picked section: `PreferencesMenu.prefs_spawn.json`).
+state, such as a picked section: `PreferencesMenu.prefs_options.json`), and `__check` lists interaction checks run with real
+input after the clicks, at every width, each failure a `check:<step>:<why>` problem: `{"click": "<text>"}` (the element under the
+button's centre must be the button, then a real CDP mouse click there), `{"update": true}` (the window's data delivered again
+through the real update handler, as a server push), `{"sent": N}` (exactly N acts sent since the checks began) and
+`{"expect": "<selector>"}` (something matches). `PreferencesMenu.prefs_add_rule.json` checks that "Add a rule" opens the form,
+sends nothing, and keeps it open across an update.
 
 Options: `--jobs N` parallel pages (default 6, one browser), `--widths std,narrow` (narrow is 360 px), `--theme <name>` draws
 every window in one theme (`console` is the default dark look; `ntos`, `paper`, `retro`, ...), `--reuse` skips the bundle
