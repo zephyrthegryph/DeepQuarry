@@ -1,8 +1,8 @@
-import { useBackend } from 'tgui/backend';
 import { Button, Section, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 import { getOverlays } from '../../functions';
 import { MultiOverlayImage } from '../../VorePanelElements/MultiOverlayImage';
+import { useVoreAct } from '../../VorePanelElements/voreAct';
 import { BellyFullscreenPreview } from './BellyFullscreenPreview';
 
 export const BellyFullscreenSelection = (props: {
@@ -14,7 +14,7 @@ export const BellyFullscreenSelection = (props: {
   colorization_enabled: BooleanLike;
   possible_fullscreens: string[];
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     colors,

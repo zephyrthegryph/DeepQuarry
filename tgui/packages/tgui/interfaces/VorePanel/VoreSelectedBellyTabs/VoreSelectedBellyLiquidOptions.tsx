@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { Box, Button, LabeledList, Section, Stack } from 'tgui-core/components';
 import { liquidToTooltip, reagentToColor } from '../constants';
 import type { BellyLiquidData } from '../types';
 import { VorePanelEditCheckboxes } from '../VorePanelElements/VorePanelEditCheckboxes';
 import { VorePanelEditSwitch } from '../VorePanelElements/VorePanelEditSwitch';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { LiquidOptionsLeft } from './LiquidTab/LiquidOptionsLeft';
 import { LiquidOptionsRight } from './LiquidTab/LiquidOptionsRight';
 
@@ -14,7 +14,7 @@ export const VoreSelectedBellyLiquidOptions = (props: {
   bellyLiquidData: BellyLiquidData;
   presets: string;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { editMode, bellyLiquidData, presets } = props;
   const { show_liq, liq_gen_resources, liq_interacts } = bellyLiquidData;
