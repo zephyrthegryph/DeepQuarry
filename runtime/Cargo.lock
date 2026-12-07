@@ -4473,6 +4473,7 @@ dependencies = [
 name = "rustydream-bworld"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "rusqlite",
  "rustydream-bvm",
  "rustydream-game-aot",
@@ -4480,7 +4481,10 @@ dependencies = [
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
+ "rustydream-protocol",
  "rustydream-resources",
+ "rustydream-server",
+ "tokio",
  "vg-host",
 ]
 
