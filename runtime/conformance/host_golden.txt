@@ -2,6 +2,16 @@
 === animate_then_set
 255 5 7 1
 === end
+=== animated_blend_frames
+1+2: #ff0000 #7f0080 _
+2+3: #7f0080 #ff0000 #7f0080 _
+3+2: #7f0080 #ff0000 #7f0080 _
+mul: #00000080 #0000ff40
+under: #7f0080 #0000ffc0
+same: #7f0080 #7f0080 1
+ins: #ff0000 _
+icon: #ff0000 #7f0080
+=== end
 === appearance_interned
 1 1 1
 0
