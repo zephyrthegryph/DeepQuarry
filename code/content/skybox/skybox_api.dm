@@ -9,6 +9,25 @@
 	RETURN_TYPE(/datum/system/skybox)
 	return ..()
 
+/// The starlight config value (number/starlight), read from the config once and kept: every space turf asks at map load (space_appearance()).
+/datum/system/skybox/proc/starlight_value()
+	if(isnull(starlight))
+		starlight = CONFIG_GET(number/starlight)
+	return starlight
+
+/// The starlight config value changed or the config reloaded: the next starlight_value() reads it again.
+/datum/system/skybox/proc/starlight_forget()
+	starlight = null
+
+/// A change to the starlight entry (load, an admin's Set or VV edit, a reset) drops the skybox system's copy.
+/datum/config_entry/number/starlight/ValidateAndSet(str_val)
+	. = ..()
+	SSskybox?.starlight_forget()
+
+/datum/config_entry/number/starlight/reset_to_default()
+	..()
+	SSskybox?.starlight_forget()
+
 /// The map-edge appearance for an edge key (the static cache, read through the typed system).
 /datum/system/skybox/proc/mapedge_appearance(key)
 	return mapedge_cache[key]

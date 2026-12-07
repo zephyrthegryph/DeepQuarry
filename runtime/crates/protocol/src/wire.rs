@@ -3764,12 +3764,22 @@ pub struct MapUpdateExtendedPayload5161687 {
     pub pixel_bounds_quad: Option<[u16; 4]>,
 }
 
+/// The block a world update carries when header bit 0x02 or 0x04 is set (the eye moved). Read by the receiver at VA
+/// `0x100489e6`..`0x10048c22` of the pinned `byondcore.dll` (client build >= 0x611, revision >= 0x0203), in this order: a
+/// `u8` that is nonzero when the eye is the client's own mob, else a `u8` reference type and a `u32` reference follow; a
+/// `u8` state byte; two `u32` words (stored together as one 64-bit value); two `f32` scalars (`0x1041ad80`, `0x1041ad84`);
+/// the eye's `x` and `y` (0-based). 22 bytes when the eye is the mob: every eye move of the DreamDaemon scene captures
+/// (`captures/headless-net-scene-516.1687`) is `01 03 46|02 00.. 00 00.. 00000000 00000042 x y` (scalars 0.0 and 32.0).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapUpdateCommonBlock5161687 {
-    pub presence_type: u8,
+    pub eye_is_mob: u8,
+    /// `(type, reference)` of the eye, present exactly when `eye_is_mob` is 0.
+    pub eye: Option<(u8, u32)>,
     pub state_byte: u8,
-    pub words: [u32; 6],
-    pub trailing_words: [u16; 2],
+    pub words: [u32; 2],
+    /// Raw `f32` bits.
+    pub scalars: [u32; 2],
+    pub position: [u16; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3810,18 +3820,15 @@ pub fn decode_map_update_prefix_516_1687(
         .then(|| read_u16_array::<2>(&mut reader))
         .transpose()?;
     let common = if flags.raw() & 0x06 != 0 {
+        let eye_is_mob = reader.read_u8()?;
+        let eye = if eye_is_mob == 0 { Some((reader.read_u8()?, reader.read_u32_le()?)) } else { None };
         Some(MapUpdateCommonBlock5161687 {
-            presence_type: reader.read_u8()?,
+            eye_is_mob,
+            eye,
             state_byte: reader.read_u8()?,
-            words: [
-                reader.read_u32_le()?,
-                reader.read_u32_le()?,
-                reader.read_u32_le()?,
-                reader.read_u32_le()?,
-                reader.read_u32_le()?,
-                reader.read_u32_le()?,
-            ],
-            trailing_words: read_u16_array::<2>(&mut reader)?,
+            words: [reader.read_u32_le()?, reader.read_u32_le()?],
+            scalars: [reader.read_u32_le()?, reader.read_u32_le()?],
+            position: read_u16_array::<2>(&mut reader)?,
         })
     } else {
         None
@@ -3948,12 +3955,19 @@ pub fn encode_map_update_prefix_516_1687(
         write_u16_array(&mut writer, values);
     }
     if let Some(common) = &prefix.common {
-        writer.write_u8(common.presence_type);
+        if (common.eye_is_mob == 0) != common.eye.is_some() {
+            return Err(invalid("map update eye presence"));
+        }
+        writer.write_u8(common.eye_is_mob);
+        if let Some((kind, reference)) = common.eye {
+            writer.write_u8(kind);
+            writer.write_u32_le(reference);
+        }
         writer.write_u8(common.state_byte);
-        for word in common.words {
+        for word in common.words.into_iter().chain(common.scalars) {
             writer.write_u32_le(word);
         }
-        write_u16_array(&mut writer, common.trailing_words);
+        write_u16_array(&mut writer, common.position);
     }
     if let Some(bytes) = prefix.skipped_a {
         writer.write_slice(&bytes);
@@ -5748,7 +5762,9 @@ pub struct LifecycleMixedPacket {
     pub section_1: Vec<LifecycleMixedRecord<()>>,
     pub section_2: Vec<LifecycleMixedRecord<LifecycleSection2Coordinates>>,
     pub section_3: Vec<LifecycleMixedRecord<LifecycleReferencePair>>,
-    pub section_4: Vec<LifecycleMixedRecord<u16>>,
+    /// Direction: one byte. DreamDaemon 516.1687 sends `u8` here in `0x0008` exactly as in
+    /// `0x0007` (`captures/headless-net-scene-516.1687`, every creation and turn record).
+    pub section_4: Vec<LifecycleMixedRecord<u8>>,
     pub section_5: Vec<LifecycleMixedRecord<LifecycleReferencePair>>,
     pub section_6: Vec<LifecycleMixedRecord<LifecyclePackedRectangle>>,
     pub section_7: Vec<LifecycleMixedRecord<LifecyclePackedRectangle>>,
@@ -5756,6 +5772,9 @@ pub struct LifecycleMixedPacket {
     pub section_9: Vec<LifecycleMixedRecord<Vec<LifecycleTypedValueEntry>>>,
     /// The receiver accepts zero or one terminal visual-state replacement.
     pub section_10: Option<LifecycleMixedRecord<LifecycleVisualStateBlock>>,
+    /// The one state byte DreamDaemon writes after an empty section 10 (always `0x00` in the
+    /// scene captures); absent when section 10 carries a record, which owns the remainder.
+    pub trailing_state: Option<u8>,
 }
 
 fn read_lifecycle_reference(
@@ -5840,7 +5859,7 @@ pub fn decode_lifecycle_mixed_packet(
             secondary: read_lifecycle_reference(&mut r, context.secondary_reference_width)?,
         }
     );
-    let section_4 = records!(false, r.read_u16_le()?);
+    let section_4 = records!(false, r.read_u8()?);
     let section_5 = records!(
         false,
         LifecycleReferencePair {
@@ -5931,6 +5950,11 @@ pub fn decode_lifecycle_mixed_packet(
     } else {
         None
     };
+    let trailing_state = if section_10.is_none() && r.remaining_len() == 1 {
+        Some(r.read_u8()?)
+    } else {
+        None
+    };
     r.finish()?;
     Ok(LifecycleMixedPacket {
         header,
@@ -5944,6 +5968,7 @@ pub fn decode_lifecycle_mixed_packet(
         section_8,
         section_9,
         section_10,
+        trailing_state,
     })
 }
 
@@ -6107,6 +6132,15 @@ pub fn encode_lifecycle_mixed_packet(
             offset: out.len(),
             field: "section-10 revision gate",
         });
+    }
+    if let Some(state) = packet.trailing_state {
+        if packet.section_10.is_some() {
+            return Err(crate::codec::WireError::InvalidValue {
+                offset: out.len(),
+                field: "trailing state after section 10",
+            });
+        }
+        out.push(state);
     }
     Ok(out)
 }

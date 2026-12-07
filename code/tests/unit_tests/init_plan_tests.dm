@@ -146,3 +146,94 @@
 		if(code >= 32 && code < 127)
 			kept += ascii2text(code)
 	return jointext(kept, "")
+
+/// The inert path (InitAtomInert(), CTOR_INERT) leaves an atom in the state InitAtom() leaves it in: for every inert type the map load initialized, one
+/// instance made through the map-load path with the plan as built and one with its CTOR_INERT bit masked (InitAtom()), compared var by var, with the
+/// engine records, the pending init lists and the location's state.
+/datum/unit_test/init_inert_parity
+
+/datum/unit_test/init_inert_parity/Run()
+	var/list/failures = list()
+	var/checked = 0
+	var/list/inert_types = list()
+	for(var/type in ctor_plans)
+		if((ctor_plans[type] & CTOR_INERT) && ctor_plan_scanned?[type])
+			inert_types += type
+	TEST_ASSERT(length(inert_types), "the map load initialized atoms of inert types")
+	var/turf/tile = run_loc_floor_bottom_left
+	var/tx = tile.x
+	var/ty = tile.y
+	var/tz = tile.z
+	var/original = tile.type
+	for(var/type in inert_types)
+		if(ispath(type, /area))
+			continue
+		// Each instance is made on the tile as the test found it: a turf is put back after each.
+		var/list/inert = init_inert_snapshot(type, locate(tx, ty, tz), TRUE)
+		init_inert_restore(tx, ty, tz, original)
+		var/list/full = init_inert_snapshot(type, locate(tx, ty, tz), FALSE)
+		init_inert_restore(tx, ty, tz, original)
+		var/list/diffs = list()
+		for(var/key in inert | full)
+			if("[inert[key]]" != "[full[key]]")
+				diffs += "[key]: inert [inert[key]] / InitAtom [full[key]]"
+		if(length(diffs))
+			failures += "[type]: [jointext(diffs, "; ")]"
+		checked++
+	log_world("init_inert_parity: [checked] inert types compared ([jointext(inert_types, ", ")])")
+	TEST_ASSERT(!length(failures), jointext(failures, "\n"))
+
+/// The state of a fresh `type` made at `at` through the map-load path (CreateAtoms()), with its plan's CTOR_INERT bit as built (`inert`) or masked.
+/// A movable is deleted after; a turf stays (the caller puts the tile back).
+/proc/init_inert_snapshot(type, turf/at, inert)
+	var/bits = ctor_plans[type]
+	if(!inert)
+		ctor_plans[type] = bits & ~CTOR_INERT
+	var/list/had = at.contents.Copy()
+	var/at_queued = at.refresh_queued
+	rand_seed(4242)
+	SSatoms.set_tracked_initalized(INITIALIZATION_INSSATOMS, "init_inert_parity")
+	var/atom/A = new type(at)
+	SSatoms.clear_tracked_initalize("init_inert_parity")
+	var/list/run = SSatoms.initialize_atoms_begin(null)
+	SSatoms.CreateAtoms(run[ATOM_RUN_BATCH], list(A))
+	SSatoms.initialize_atoms_finish(run, null)
+	ctor_plans[type] = bits
+	. = list()
+	var/static/list/skip = list("x", "y", "z", "loc", "vars", "type", "parent_type", "tag", "contents", "gc_destroyed", "serial", "weak_reference", "datum_id", "rx", "handle_slot", "own_holder_ref", "_air")
+	for(var/V in A.vars)
+		if(V in skip)
+			continue
+		var/value = A.vars[V]
+		if(istext(value) && findtext(value, "\[0x"))
+			.[V] = "(instance ref)"
+		else if(isnull(value) || isnum(value) || istext(value) || ispath(value))
+			.[V] = value
+		else if(islist(value))
+			var/list/L = value
+			.["[V].len"] = length(L)
+		else if(isdatum(value))
+			var/datum/held = value
+			.[V] = "(a [held.type])"
+	.["appearance"] = "[A.icon]|[A.icon_state]|[A.color]|[A.alpha]|[A.plane]|[A.layer]|[A.luminosity]|[length(A.overlays)]|[length(A.underlays)]"
+	.["refresh_queued"] = A.refresh_queued
+	.["setup_pending"] = !!setup_pending?[A]
+	.["after_init_pending"] = !!SSatoms.after_init_pending?[A]
+	var/datum/rx_state/rx = A.rx
+	.["change_last"] = rx ? LAZYLEN(rx.change_last) : 0
+	.["every_parked"] = rx ? LAZYLEN(rx.every_parked) : 0
+	.["activations"] = rx ? LAZYLEN(rx.activations) : 0
+	.["hooks"] = rx ? LAZYLEN(rx.hooks) : 0
+	.["verbs"] = length(A.verbs)
+	var/atom/location = A.loc
+	.["location"] = location ? "[location.type] queued [location.refresh_queued] contents [length(location.contents)]" : "none"
+	if(!isturf(A))
+		.["tile queued"] = "[at_queued] -> [at.refresh_queued]"
+		qdel(A)
+		for(var/atom/movable/left in at.contents - had)
+			qdel(left)
+
+/proc/init_inert_restore(x, y, z, original)
+	var/turf/now = locate(x, y, z)
+	if(now.type != original)
+		now.ChangeTurf(original)
