@@ -6,6 +6,7 @@
 
 /datum/preference_editor/vore_bellies
 	key = "vore_bellies"
+	data_reads_outside_prefs = TRUE // the body's vore state and the belly setup body, not only the settings
 	category = "bellies"
 	sort_order = 10
 

@@ -70,31 +70,28 @@ UI_SCHEMA(pref_editor_species_picker_static, row(all_species = map_of(schema_tex
 		return text
 	return copytext_char(text, 1, 138) + "…"
 
-/// Per-species base64 thumbnail cache. Built once at world init from the
-/// species icobase "preview" state — pure icon() + icon2base64, no mannequin
-/// spawn, no apply pipeline, no subsystem dependencies. The whole warm-up
-/// is millisecond-scale per species and runs synchronously at world init so
-/// the cache is ready before any prefs window can open.
+/// Per-species base64 thumbnail cache. A species with an icobase "preview" state is filed at world init (pure icon() + icon2base64,
+/// milliseconds each). One without needs a mannequin built and rendered (a few hundred ms): those are listed in
+/// GLOB.species_preview_slow_pending and built one per step by the creator warm-up job SScharacter_setup starts once every system is
+/// ready (creator_warmup_step()), so no player's picker and no answer pays for one.
 GLOBAL_LIST_EMPTY(species_preview_cache) // ALLOW(cache): prewarmed preview store with synthetic keys written from several places
+
+/// The species whose thumbnail needs a mannequin, waiting for the creator warm-up job.
+GLOBAL_LIST_EMPTY(species_preview_slow_pending)
 
 GLOBAL_LIST_INIT(species_preview_cache_warm_init, warm_species_preview_cache()) // ALLOW(cache): warm-up initializer, not a cache
 GLOBAL_PROTECT(species_preview_cache_warm_init)
 
 /proc/warm_species_preview_cache()
 	. = list()
-	var/list/slow = list()
 	for(var/species_name in GLOB.playable_species)
 		var/datum/species/S = GLOB.all_species[species_name]
 		if(!S || species_name == SPECIES_CUSTOM)
 			continue
-		// A species with a "preview" state is filed now. One without needs a mannequin built (a few hundred ms, the body's icons): those are
-		// built one at a time in the background once the world runs (species_preview_warm_next), so nobody's picker pays for one.
 		if(icon_exists(S.icobase, "preview"))
 			species_preview_b64(S)
 		else
-			slow += species_name
-	if(length(slow))
-		after(null, 10 SECONDS, GLOBAL_PROC_REF(species_preview_warm_next), clock = CLOCK_WORLD, with = list(slow))
+			GLOB.species_preview_slow_pending |= species_name
 	// Synthetic Robot / pAI entries share the same cache so the picker can
 	// render them through the same <img data:...> path as real species.
 	var/icon/r = icon('icons/mob/robot/default.dmi', "default", dir = SOUTH, frame = 1, moving = FALSE)
@@ -109,31 +106,17 @@ GLOBAL_PROTECT(species_preview_cache_warm_init)
 			return TRUE
 	return FALSE
 
-/// Builds the thumbnail of the next species in `remaining` (one mannequin per step, two seconds apart), then the next. A step waits while a
-/// client is joining or the tick is already over its budget (a mannequin costs a few hundred ms). Logs each build and the end.
-/proc/species_preview_warm_next(list/remaining, built = 0, deferred = 0)
-	if(length(remaining) && (species_preview_someone_joining() || KERNEL_OVER_BUDGET))
-		after(null, 2 SECONDS, GLOBAL_PROC_REF(species_preview_warm_next), clock = CLOCK_WORLD, with = list(remaining, built, deferred + 1))
-		return
-	while(length(remaining))
-		var/species_name = remaining[1]
-		remaining.Cut(1, 2)
-		var/datum/species/S = GLOB.all_species[species_name]
-		if(!S || GLOB.species_preview_cache[species_name])
-			continue
-		var/started = TICK_USAGE_REAL
-		species_preview_b64(S)
-		built++
-		log_world("SPECIES_WARMUP built the [species_name] thumbnail mannequin in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.1)] ms ([length(remaining)] left)")
-		break
-	if(length(remaining))
-		after(null, 2 SECONDS, GLOBAL_PROC_REF(species_preview_warm_next), clock = CLOCK_WORLD, with = list(remaining, built, deferred))
-		return
-	log_world("SPECIES_WARMUP done: [built] species built in the background, [deferred] steps waited for a joining client or a busy tick")
-	GLOB.species_preview_warmed = TRUE
-
-/// TRUE once the background thumbnail builds after init are done (the warm-up test reads it).
-GLOBAL_VAR_INIT(species_preview_warmed, FALSE)
+/// The thumbnail a catalog may show now: the cached one, or one from a "preview" state (milliseconds). Never a mannequin build: a species
+/// that needs one shows none until the warm-up job (or its portrait landing) files it, and every picker is pushed it then.
+/proc/species_preview_if_cheap(datum/species/S)
+	if(!istype(S))
+		return null
+	if(GLOB.species_preview_cache[S.name])
+		return GLOB.species_preview_cache[S.name]
+	if(icon_exists(S.icobase, "preview"))
+		return species_preview_b64(S)
+	GLOB.species_preview_slow_pending |= S.name
+	return null
 
 /// Species thumbnails rendering in the portrait cache: species name -> when it was asked for (a render that never landed is asked again).
 GLOBAL_LIST_EMPTY(species_preview_waits)
@@ -242,7 +225,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 			"name" = S.name,
 			"pitch" = species_pitch(S.blurb),
 			"blurb" = S.blurb,
-			"thumb_b64" = species_preview_b64(S),
+			"thumb_b64" = species_preview_if_cheap(S),
 		)
 	// Synthetic entries — not in GLOB.playable_species. Pin them so the
 	// player can flip the character setup UI into cyborg / pAI mode through
@@ -257,7 +240,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 	all_species[PLAY_MODE_PAI_KEY] = list(
 		"name" = "pAI",
 		"pitch" = "A personal AI bound to a portable card.",
-		"blurb" = "A personal AI — a portable holographic companion bound to a card. Configure your card details under the Game tab.",
+		"blurb" = "A personal AI — a portable holographic companion bound to a card. Configure your card details on the Identity tab.",
 		"thumb_b64" = GLOB.species_preview_cache["__pai__"],
 	)
 	return list(

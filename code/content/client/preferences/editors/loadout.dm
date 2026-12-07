@@ -580,7 +580,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	active[gear_name] = item_meta
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	SStgui.update_uis(preferences)
 
 /// A colour for one of an equipped gear's tweaks. Re-checked on the answer: the same prefs, the
@@ -616,7 +616,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	active[ask.gear_name] = item_meta
 	gear_list[ask.loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	SStgui.update_uis(preferences)
 
 /datum/preference_editor/loadout/proc/tweak_color_picked(datum/act/request/A)
@@ -650,7 +650,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return PREF_UPDATE_REJECTED
 	preferences.update_preference_by_type(/datum/preference/text/human/gear_slot, new_key)
 	_active_list(preferences, new_key)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_toggle_gear(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -666,7 +666,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 			return PREF_UPDATE_REJECTED
 		LAZYSET(active, G.display_name, list())
 	_save_active(preferences, slot, active)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_set_body_slot(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -694,7 +694,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return PREF_UPDATE_REJECTED
 	LAZYSET(active, G.display_name, list())
 	_save_active(preferences, slot, active)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_clear_body_slot(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -706,13 +706,13 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		if(existing && slot_key_for(existing) == body_slot_str)
 			active -= existing_name
 	_save_active(preferences, slot, active)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_clear_loadout(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
 	var/slot = _current_slot(preferences)
 	_save_active(preferences, slot, list())
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_set_tweak(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -765,7 +765,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
 	if(gear_tweak_affects_preview(gt))
-		preferences.update_preview_icon()
+		preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_pick_tweak_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -838,7 +838,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	active[gear_name] = item_meta
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/loadout/proc/ui_act_reset_tweaks(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
@@ -851,7 +851,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	active[gear_name] = list()
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	preferences.update_preview_icon()
+	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
 // copy_to_slot was a dead remnant of the numeric-slot model. Under the title-keyed

@@ -144,8 +144,8 @@
 		TEST_FAIL("[unresolved.len] prefs returned PREF_WIDGET_AUTO from get_widget(): [english_list(unresolved)]")
 
 
-/// The character setup tabs open on the ones every new character needs (Identity, Looks, Loadout, Jobs), and Game
-/// (the general settings) comes last; there is no More tab folding rarely-changed ones away.
+/// The character setup tabs open on the ones every new character needs (Identity, Looks, Loadout, Jobs); there is no Game tab (its pAI
+/// and Shadekin settings moved to Identity and Looks) and no More tab folding rarely-changed ones away.
 /datum/unit_test/charsetup_category_order
 
 /datum/unit_test/charsetup_category_order/Run()
@@ -154,7 +154,7 @@
 	var/list/first = list("identity", "appearance", "loadout", "occupation")
 	for(var/i in 1 to length(first))
 		TEST_ASSERT_EQUAL(index[i], first[i], "tab [i] of [jointext(index, ", ")]")
-	TEST_ASSERT_EQUAL(index[length(index)], "game", "Game is the last tab of [jointext(index, ", ")]")
+	TEST_ASSERT(!("game" in index), "no Game tab: [jointext(index, ", ")]")
 	TEST_ASSERT(!("misc" in index), "no Misc tab: [jointext(index, ", ")]")
 	// Robot and pAI modes keep the order of what they show.
 	for(var/mode in list("robot", "pai"))
@@ -178,6 +178,9 @@
 	P.path = path
 	P.load_savefile()
 	P.load_character(1)
+	// The test's to delete when it ends: the stub schedules work (its catalog job, a deferred preview render), and a stub dropped
+	// with a scheduler record is reported by the ownership audit.
+	GLOB.current_test?.own(P)
 	return P
 
 /// A field saves a slot's name or its own hex, across a real save and load, and reads as hex either way.

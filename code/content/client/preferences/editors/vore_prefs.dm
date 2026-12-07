@@ -30,6 +30,7 @@ GLOBAL_LIST_INIT(vore_pref_actions, list(
 
 /datum/preference_editor/vore_prefs
 	key = "vore_prefs"
+	data_reads_outside_prefs = TRUE // the body's vore state and the belly setup body, not only the settings
 	category = "preferences"
 	sort_order = 10
 

@@ -26,10 +26,10 @@
 	"open_category": "preferences",
 	"category_index": [
 		"identity",
-		"preferences",
-		"game"
+		"preferences"
 	],
 	"structure_version": 1,
+	"gone_categories": [],
 	"category_patch": {},
 	"current_values": {
 		"auto_backup_implant": false,

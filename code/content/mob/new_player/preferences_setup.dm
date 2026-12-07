@@ -246,28 +246,19 @@
 						if(G.slot != SLOT_ID_TIE)
 							equipped_slots += G.slot
 
-// Preview rebuild runs synchronously so pref changes feel instant; only
-// the static_data PUSH to tgui viewers is deferred. The push is what was hitting
-// BYOND's recursion limit on size_multiplier — send_full_update + ui_static_data
-// + middleware.get_ui_static_data walks every editor catalog AND every pref via
-// compile_character_preferences. Combined with the apply pipeline depth from
-// /mob/living/carbon/human/update_transform on a size change, it tipped over.
-//
-// Splitting the work:
-//   1. update_preview_icon() — dresses the mannequin and queues an async
-//      iconforge render of character_preview_b64 (see preview_async.dm).
-//      Stays inside update_preference's call stack, but isn't itself recursive.
-//   2. After the rebuild, mark "push pending" and after() the actual
-//      send_full_update fan-out. The push runs on a fresh stack one tick later.
-//
-// Multiple rapid pref changes coalesce because the push_pending guard
-// skips re-queuing if a push is already on its way.
+// A preview request (an edit that changes what the mannequin shows, a tab switch into or out of Loadout, a loadout change) never renders
+// inside the request: update_preview_icon_lazy() counts it and schedules one render on a fresh tick with after(src, 0, ...) under one
+// key, so every request of a tick (a slider drag, a constraint cascade) is one render, and the act's answer goes out first.
+//   1. update_preview_icon() dresses the mannequin and queues an async iconforge render of the four directions (preview_async.dm).
+//   2. Its end schedules the data push that carries the frames to the open windows (schedule_data_push()).
 
 /datum/preferences/proc/update_preview_icon_lazy()
-	if(updating_preview_icon)
-		return
-	update_preview_icon(south_only = TRUE)
-	after(src, 0.1 SECONDS, TYPE_PROC_REF(/datum/preferences, update_preview_icon), key = "preferences_preview_full")
+	preview_requests++
+	after(src, 0, TYPE_PROC_REF(/datum/preferences, render_requested_preview), key = "preferences_preview_render")
+
+/// The deferred render of the preview requests of the last tick.
+/datum/preferences/proc/render_requested_preview()
+	update_preview_icon()
 
 /datum/preferences/proc/preference_affects_preview(datum/preference/preference)
 	if(!preference || preference.savefile_identifier != PREFERENCE_CHARACTER)
@@ -298,7 +289,8 @@
 		return
 	var/profile_started = TICK_USAGE_REAL
 	updating_preview_icon = TRUE
-	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
+	previews_rendered++
+	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], render [previews_rendered] for [preview_requests] request(s) this open, limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
 	try
 		render_preview(south_only)
 	catch(var/exception/e)
