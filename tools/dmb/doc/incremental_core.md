@@ -2640,8 +2640,80 @@ copied. What the 0.33 s is now: about 0.2 s between `compilation.prepared` and `
 (`PreparedResourceValues::capture`, dropping the request's resolver memo, `validate_projected`), then admission 0.02,
 final validation 0.03, encode 0.05.
 
+#### Step 2b (landed): string and local-variable keys at the tables' end
+
+addstr and dropstr are procedure-only deltas whose one key change is a string key added or removed, header one whose key
+change is a `LocalVariable` (the new parameter, slot 1) added or removed; none moves a key, and all three declined on
+"keys changed". `delta::resize_tails` now brings the string table to the link's rows when only its tail
+changed (a removed key must be the last row, added keys follow the kept rows, reserved indexes padded as the full
+composition pads them; every string is link-numbered, `0 strings not numbered`), recorded in the undo log
+(`Undo::Strings`); the string index is built again for that request (the full composition builds it every request).
+Local-variable keys likewise at the variable table's end: removed ones must be the last rows, added ones follow the kept
+rows, are left unwritten and must belong to a procedure being rewritten (its re-emission writes them; `Undo::Variables`).
+Encode by rows declines while either table changed length (strings precede the list table and carry the offset cipher
+and CRC; the variable count is checked against the image), so these requests encode in full with list rows reused. Any
+other key change still declines, and the reason names the first other key.
+
+Proof (`DMB_COMPOSE_VERIFY=1`, cycles `body#k addstr#k dropstr#k header#k`, k = 1..3, one session): body, addstr and
+dropstr 9 of 9 by delta (`strings: 0 cut, 1 added` / `1 cut, 0 added`), 0 row mismatches and image equal every time;
+`dmb-equiv` after `header#3` against cold: EQUIVALENT. With local variables admitted too, the same run: 12 of 12
+(body, addstr, dropstr, header, k = 1..3) by delta, 0 row mismatches and image equal every time, dmb-equiv after
+`header#3` EQUIVALENT.
+
+Five cycles `body#k addstr#k dropstr#k header#k` in one session (median wall s / CPU-s; master is decision 4's run,
+same harness and shapes; every one of the 20 requests by delta):
+
+| shape | master wall | master compose | lane 13 wall | lane 13 compose | delta admit | delta encode |
+|---|---|---|---|---|---|---|
+| body | 9.19 / 14.69 | 2.74 / 3.8 | 7.68 / 12.90 | 0.33 / 1.3 | 0.02 | 0.04 (by rows) |
+| addstr | 9.06 / 14.12 | 3.27 / 4.2 | 8.14 / 13.15 | 0.74 / 1.8 | 0.15 | 0.28 (full, strings changed) |
+| dropstr | 9.74 / 14.42 | 3.16 / 4.2 | 8.75 / 13.40 | 0.66 / 1.8 | 0.13 | 0.26 (full) |
+| header | 11.92 / 21.78 | 3.31 / 4.4 | 11.40 / 21.33 | 0.59 / 1.7 | 0.02 | 0.28 (full, variables changed) |
+
+Rows rewritten: 1 procedure row, its 3 lists and its local variables, plus 1 string (addstr, dropstr) or 1 variable
+(header) added or cut; master rewrites every table. On addstr and dropstr the admission includes the string index
+build (about 0.12 s). Publish is disk-bound and noisy on this machine (0.25-2.25 s for `publication.installed` plus
+`pair_stored` across shapes in one run at about 0.1 CPU-s), so compare it by CPU-s.
+
+#### Decision 6 (dmb-equiv without `--ignore-order`): one ordering difference, recorded
+
+`warm`, `dropstr`, `addvar` in one session (step 2 compiler, patchers off), then a cold compile of the same tree:
+`dmb-equiv --all --ignore-debug --ignore-order` EQUIVALENT; without `--ignore-order` NOT EQUIVALENT with exactly one
+difference, `order.var_name_strings`: `v3: relative order differs (position 22541 in A, 15331 in B)`. The link appends
+a new string key at the end of the string table (`added` keys never move others), a cold compile numbers it in source
+order. Nothing else is ordered differently. Nothing was built for it.
+
 #### Decision 5 (publish)
 
 `publish_install.rs` already hard-links the outputs inside compile roots (marker `.dmb-link-outputs`,
 `DMB_INSTALL_LINK`); user worktrees get copies on purpose (a hard link there would let a running world see a later
 build's bytes). Nothing to build.
+
+### Where lane 13 stopped
+
+Landed: step 1 (`compose(delta)` for procedure rows, undo log, `DMB_COMPOSE_VERIFY=1`), step 2 (encode by rows), step
+2b (string and local-variable keys at the tables' end). Every repeated shape of the harness (body, addstr, dropstr,
+header) now composes by delta: compose 0.33-0.74 s against 2.74-3.31 s on master. Decision 4: no regression. Decision 5:
+already hard links in compile roots. Decision 6: one ordering difference (`v3` in `order.var_name_strings`), recorded.
+
+Not done: step 3 (classes). What declines today: newtype (6 keys added, 34624 `Type` keys moved: full by design),
+addvar (2 keys added; `Type` and `base/globals` and `base/nontext` contributors dirty), rmvar (1 key removed, 1
+`Variable` moved), and every delta whose class projection output, type answers or non-text identity differ.
+
+Next step, in this order:
+
+1. Encode by rows when only the string table's tail changed (addstr, dropstr): the string table precedes the lists and
+   is offset-ciphered, but rows before the changed tail keep their bytes and cipher; splice the tail, rewrite the
+   total-bytes and count fields and the CRC (a serial fold over every string: keep the fold state at the old tail
+   start in the certificate), shift the list ranges. Then the variable table's tail (header) the same way, after the
+   procedure rows. That takes addstr/dropstr/header from about 0.7 s to about 0.35 s. Keep the string index across
+   requests (`StringSeed` over a prefix plus the new tail) instead of building it (0.12 s).
+2. Step 3, classes, as designed (decision 2, children by comparison): give `materialize_members_with_roster`,
+   `finalize_headers_retained`, `ClassLists::flush` and `materialize_callback_flags` an entry over a class set (today
+   each walks every class), writing through the undo log; the admission computes the set from dirty `Type`
+   contributors plus classes whose projection output parts differ (`ProjectionOutput::difference` names the part; it
+   needs to name the classes), then adds a child when its re-materialized header or overrides differ from the
+   retained ones. Keys: extend `resize_tails` to `Variable` and `List` keys added at the end (addvar) and to a moved
+   non-`Type` key by rewriting its referrers (`LinkDelta::invalidates`); keep `Type` moves full. `base/globals` and
+   `base/nontext` dirty: compare their outputs (globals table rows, non-text identity) instead of declining. Prove with
+   `DMB_COMPOSE_VERIFY=1` on all 16 `ORDER` shapes and production's four, as for steps 1-2.
