@@ -1041,3 +1041,8 @@ var/global/match6_atom_new_first
     for(var/area/R in list(A, B))
         out += " [R.z]"
     world.log << out
+
+// turn() of an icon file: a new icon resource (no /icon datum), turned (meteorite: set_icon(turn(icon, 90)), test a13_initialization/meteorite_rotation).
+/proc/snip_turn_icon_file()
+    var/I = turn('conf_icon.dmi', 90)
+    world.log << "[isicon(I)] [istype(I, /icon)] [I == 'conf_icon.dmi'] [length(icon_states(I))]"

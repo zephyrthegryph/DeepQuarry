@@ -1466,6 +1466,11 @@ impl Host for World {
                     let v = v.clone();
                     return self.icon_turn(&v, a);
                 }
+                // `turn('file.dmi', angle)`: the file read as an icon, turned; a new icon resource (host corpus `turn_icon_file`).
+                if let (Some(v @ Value::Res(_)), Some(a)) = (a0, args.get(1).and_then(num)) {
+                    let icon = self.icon_new(std::slice::from_ref(v))?;
+                    return self.icon_turn(&icon, a);
+                }
                 let (Some(Value::Num(d)), Some(a)) = (a0, args.get(1).and_then(num)) else {
                     return Err("turn() of this value is not implemented".into());
                 };
