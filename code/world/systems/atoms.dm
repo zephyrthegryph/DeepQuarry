@@ -63,6 +63,9 @@ SYSTEM_DEF(atoms)
 	log_world("Atoms boot: InitializeAtoms (map atoms) took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
 	log_world("Atoms boot split (map atoms): [atoms_boot_split_text(lazy_before)]")
 	boot_phase_report("map atoms")
+	ctor_plan_census_report("map atoms")
+	ctor_plan_census_scanned_report("map atoms")
+	rx_enrol_census_report("map atoms")
 	log_world("Atoms boot: hook capabilities: [length(GLOB.hook_caps_interned)] built, [GLOB.hook_caps_reused] reused from the pool (each reuse skipped a datum_signature() walk).")
 	booting = FALSE
 	atom_initialized = INITIALIZATION_INNEW_REGULAR
@@ -241,8 +244,17 @@ SYSTEM_DEF(atoms)
 		var/split_kind
 		var/split_run = 0
 		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
+		// The census of what the scan initializes, by type (ctor_plan_census_scanned_report()): counted by run of one type, written where the type changes.
+		var/census_type
+		var/census_run = 0
 		for(var/atom/A as anything in world)
 			if(!(A.flags & ATOM_INITIALIZED))
+				if(A.type != census_type)
+					if(census_run)
+						ctor_plan_census_scanned(census_type, census_run)
+					census_type = A.type
+					census_run = 0
+				census_run++
 				if(split)
 					var/kind = isturf(A) ? "turfs" : isobj(A) ? "objs" : ismob(A) ? "mobs" : isarea(A) ? "areas" : "other atoms"
 					if(kind != split_kind)
@@ -270,6 +282,8 @@ SYSTEM_DEF(atoms)
 					batch_yield_point(batch)
 		if(in_chunk)
 			batch.chunks++
+		if(census_run)
+			ctor_plan_census_scanned(census_type, census_run)
 		if(split_kind)
 			atoms_boot_split_add(split_kind, split_at)
 			GLOB.atoms_boot_split_counts[split_kind] += split_run

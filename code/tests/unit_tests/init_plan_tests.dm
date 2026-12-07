@@ -101,6 +101,11 @@
 		for(var/key in index)
 			var/key_id = isnum(key) ? key : text2num("[key]")
 			var/key_name = (key_id && change_key_name(key_id)) || "[key]"
+			// A stat's key carries its generated id, which moves whenever a stat is declared: the snapshot names it by the stat's name.
+			if(findtext(key_name, "stat:") == 1)
+				var/datum/stat_def/def = stat_def_of(text2num(copytext(key_name, 6)))
+				if(def)
+					key_name = "stat:[def.name]"
 			var/n = 0
 			for(var/datum/hook/H as anything in index[key])
 				n++
