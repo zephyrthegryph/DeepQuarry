@@ -1204,7 +1204,7 @@ impl QueryDb {
     }
     /// A nonzero key of this database and its answer generation (`Answers::generation`), 0 while no versioned world is
     /// bound. Equal keys at two points mean every answer asked at the first gives the same value at the second.
-    fn generation_key(&self) -> u64 {
+    pub(crate) fn generation_key(&self) -> u64 {
         self.answers_generation()
             .map_or(0, |(id, generation)| xxhash_rust::xxh3::xxh3_64(&[id.to_le_bytes(), generation.to_le_bytes()].concat()).max(1))
     }

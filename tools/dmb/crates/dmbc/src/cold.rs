@@ -1000,30 +1000,41 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     if let Some((_, error)) = batch.completion_errors.into_iter().next() {
         return Err(error);
     }
+    let after_units_timer = dm_profile::detail_timer("lowering.after_units");
     let mut contributions: Vec<_> = batch.units.into_iter().map(|unit| unit.value).collect();
-    // Body-edit patch base: Arc-only copies of each unit's link footprint inputs.
-    let patch_records: Vec<_> = contributions
-        .iter()
-        .map(crate::symbolic::PreparedContribution::patch_record)
-        .collect();
+    // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
+    // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
+    let patch_base = crate::retained_output::patchers_enabled();
+    let patch_records: Vec<_> = if patch_base {
+        contributions
+            .iter()
+            .map(crate::symbolic::PreparedContribution::patch_record)
+            .collect()
+    } else {
+        Vec::new()
+    };
     crate::heap_census::emit_if_enabled("lowering.ready", |census| {
         census.frontend(frontend);
         census.startup(startup);
         census.prepared(&contributions);
     })
     .map_err(|error| ColdError::InitializerInvariant(format!("heap census: {error}")))?;
-    let mut unit_warnings = Vec::with_capacity(contributions.len());
+    let mut unit_warnings = Vec::with_capacity(if patch_base { contributions.len() } else { 0 });
     for contribution in &contributions {
         let current = contribution
             .current_warnings(frontend.snapshot.tree.symbols())
             .map_err(ColdError::InitializerInvariant)?;
-        unit_warnings.push((contribution.identity(), current.clone()));
+        if patch_base {
+            unit_warnings.push((contribution.identity(), current.clone()));
+        }
         warnings.extend(current);
     }
-    let patch_warnings = crate::retained_output::OutputWarnings::new(
-        warnings[..initializer_warning_count].to_vec(),
-        unit_warnings,
-    );
+    let patch_warnings = patch_base.then(|| {
+        crate::retained_output::OutputWarnings::new(
+            warnings[..initializer_warning_count].to_vec(),
+            unit_warnings,
+        )
+    });
     let body_types: Vec<_> = contributions
         .iter()
         .flat_map(|value| value.required_types().iter().copied())
@@ -1035,6 +1046,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     // Consume the request-local parse owner before linking/composition.
     // Reusable startup facts never retain executable syntax.
     drop(bodies);
+    drop(after_units_timer);
     measurement.complete();
     dm_profile::request_mark("cold.lowered");
     // Discover anonymous descriptors only from actual emitted operand sites.
@@ -1170,7 +1182,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         startup: Some(startup.facts()),
         query_abi: None,
         patch_records,
-        patch_warnings: Some(patch_warnings),
+        patch_warnings,
         timings: ColdTimings {
             abi_preparation: Duration::ZERO,
             lowering,

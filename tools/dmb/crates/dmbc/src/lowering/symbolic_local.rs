@@ -133,6 +133,16 @@ impl Certificate {
         }
         result.ok()
     }
+    /// The current prepared unit when every witness holds, as `matches` without counting a decline (the carry asks it).
+    pub(super) fn holds(
+        &self,
+        roster: &LocalInputRoster<'_>,
+        row: &PreparedBody<'_>,
+        policy: u128,
+        record: &Record,
+    ) -> Option<PreparedUnit> {
+        self.matches_reason(roster, row, policy, record).ok()
+    }
     fn matches_reason(
         &self,
         roster: &LocalInputRoster<'_>,
@@ -177,9 +187,10 @@ impl Certificate {
         if !Arc::ptr_eq(&abi, prepared.abi.as_ref().ok_or(Decline::NoPrepared)?) {
             return Err(Decline::AbiChanged);
         }
-        if record.recipe.as_ref().ok_or(Decline::NoRecipe)?.metadata.as_ref()
-            != roster.metadata(row).ok_or(Decline::NoPrepared)?.as_ref()
-        {
+        let recorded = &record.recipe.as_ref().ok_or(Decline::NoRecipe)?.metadata;
+        let current = roster.metadata(row).ok_or(Decline::NoPrepared)?;
+        // The same allocation is the same metadata; another one is compared by value.
+        if !Arc::ptr_eq(recorded, current) && recorded.as_ref() != current.as_ref() {
             return Err(Decline::MetadataChanged);
         }
         if !(self
@@ -320,7 +331,8 @@ impl SessionSymbolicMemo {
                 })
                 .flatten();
             drop(claim_timer);
-            if claimed.is_some() {
+            if let Some(claimed) = &claimed {
+                self.note_admitted(row.source().identity, claimed);
                 let mut input = completed?;
                 if let Input::Reused(value) = &mut input.inner {
                     let _share_timer = SHARE.time();

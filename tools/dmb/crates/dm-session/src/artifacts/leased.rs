@@ -197,6 +197,46 @@ impl<T, Q, A, D> ObservedArtifactLease<T, Q, A, D> {
         }
         claimed
     }
+    /// Release this lease's claim on the stored variant `value` of `key`, and only that variant: a claim the lease made
+    /// since on another variant of the key stays. The variant is removed when nobody else holds it. One bucket is read,
+    /// so a caller that carried a whole roster with [`Self::claim_all_held_by`] drops the few claims it replaced for the
+    /// cost of those few. Returns whether this lease held it.
+    pub fn release_claim(&self, key: &[u8], value: &Arc<T>) -> bool {
+        let hash = xxhash_rust::xxh3::xxh3_128(key);
+        let mut state = self.store.state.write().unwrap_or_else(|error| error.into_inner());
+        let mut released = false;
+        let mut detached = None;
+        if let Some(bucket) = state.buckets.get_mut(&hash) {
+            if let Some(index) = bucket.iter().position(|entry| {
+                Arc::ptr_eq(&entry.value, value) && entry.key.as_ref() == key && entry.holders.has(self.slot)
+            }) {
+                bucket[index].holders.clear(self.slot);
+                released = true;
+                if bucket[index].holders.is_empty() {
+                    detached = Some(bucket.remove(index));
+                }
+            }
+            if bucket.is_empty() {
+                state.buckets.remove(&hash);
+            }
+        }
+        if let Some(removed) = &detached {
+            state.bytes = state.bytes.saturating_sub(removed.weight);
+        }
+        drop(state);
+        drop(detached);
+        released
+    }
+    /// Whether this lease claims the stored variant `value` of `key`.
+    pub fn claims(&self, key: &[u8], value: &Arc<T>) -> bool {
+        let hash = xxhash_rust::xxh3::xxh3_128(key);
+        let state = self.store.state.read().unwrap_or_else(|error| error.into_inner());
+        state.buckets.get(&hash).is_some_and(|bucket| {
+            bucket
+                .iter()
+                .any(|entry| Arc::ptr_eq(&entry.value, value) && entry.key.as_ref() == key && entry.holders.has(self.slot))
+        })
+    }
     /// Variants this lease claims.
     pub fn claimed(&self) -> usize {
         let state = self.store.state.read().unwrap_or_else(|error| error.into_inner());
