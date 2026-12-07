@@ -1862,3 +1862,15 @@ Baseline of the two lib tests lane 6 saw fail, on clean origin/master 709d4dcbf7
 - `intrinsic_initializer_facts::tests::every_mutability_receipt_has_exact_native_src_assignment`: `unwrap()` on `None` at
   `intrinsic_initializer_facts.rs:94`: the checked-in fixture `control.native.bin` has no proc path starting `mutable_`.
   Fails every run.
+
+### 10. Where lane 8 stopped, and the next action
+
+D (D1 88f1292a876, D2 19a61e48803) is landed with its proofs. E, C, F and G are not started. The next action is E1, and it
+starts with section 7 item 2: composition interns strings the link does not number (`frame_contribution::record_string` and
+its `StringRequest`s, `helper_metadata::emit`, `class_projection` class strings, `class_projection/headers.rs`). Make each of
+those a `Key::String` row of the contributor that emits it (the unit's `UnitLinkSource` rows for frame and helper strings; a
+class contributor, or the base until C, for class and header strings), so `StringIndex::intern` only finds strings and never
+appends. Then the retained `Dmb` model can take the link delta by index (section 4.2): strings by `added`/`moved`/`removed`,
+procedure rows for dirty units plus moved procedure keys, every other row kept. Measure with the harness of section 9 and
+`DMB_INCREMENTAL_OUTPUT=0`; the per-request floor today is the rest of the whole-program pipeline (16 CPU-s on a body edit on
+the general path against 7 for the body patch), which is what E and C remove.
