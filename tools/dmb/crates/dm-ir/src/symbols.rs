@@ -92,6 +92,23 @@ impl SymbolTable {
                 .as_ref()
                 .is_some_and(|parent| Arc::ptr_eq(parent, source))
     }
+    /// Whether this overlay sits directly on `parent` (the same allocation) and holds exactly `other`'s local
+    /// spellings over the same parent: the two tables answer every lookup alike. Startup keeps the last request's
+    /// table by this test (`dmbc` `startup_receipts.rs`).
+    pub fn same_overlay(&self, other: &SymbolTable) -> bool {
+        match (&self.parent, &other.parent) {
+            (Some(own), Some(theirs)) => Arc::ptr_eq(own, theirs) && self.texts == other.texts,
+            _ => false,
+        }
+    }
+    /// The parent this overlay sits on, if any.
+    pub fn parent(&self) -> Option<&Arc<SymbolTable>> {
+        self.parent.as_ref()
+    }
+    /// The number of spellings this table holds itself (not its parent's).
+    pub fn local_len(&self) -> usize {
+        self.texts.len()
+    }
     pub fn overlay(parent: Arc<SymbolTable>) -> Self {
         Self {
             texts: HashMap::new(),

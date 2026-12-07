@@ -287,6 +287,8 @@ pub struct Vm {
     pub lifetime: crate::lifetime::LifetimeStats,
     /// Generated native bodies by proc (`aot.rs`, [`Vm::install_aot`]).
     pub(crate) aot: crate::aot::AotState,
+    /// The replacement table (`replace.rs`): procs a Rust function runs in place of the DM body.
+    pub(crate) repl: crate::replace::Table,
 }
 
 /// The constant starting values of a proc's frame ([`Vm::proc_defaults`]).
@@ -483,6 +485,7 @@ impl Vm {
             del_procs: Vec::new(),
             lifetime: Default::default(),
             aot: Default::default(),
+            repl: Default::default(),
             image,
         };
         (vm.type_pre, vm.type_last) = preorder(&vm.image);

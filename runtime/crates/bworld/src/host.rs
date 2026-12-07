@@ -187,8 +187,8 @@ impl World {
             b"time" => Value::Num(self.time),
             b"tick_usage" => Value::Num(self.tick_usage()),
             b"cpu" => Value::Num(self.last_tick_usage),
-            b"realtime" => Value::Num(byond_realtime() as f32),
-            b"timeofday" => Value::Num((byond_realtime() % 864_000.0) as f32),
+            b"realtime" => Value::Num(self.realtime_now() as f32),
+            b"timeofday" => Value::Num((self.realtime_now() % 864_000.0) as f32),
             b"tick_lag" => Value::Num(self.image.world.tick_lag_ms as f32 / 100.0),
             b"fps" => Value::Num(if self.image.world.tick_lag_ms == 0 { 10.0 } else { 1000.0 / self.image.world.tick_lag_ms as f32 }),
             // The compiled icon size: a number when square (32 unless the program sets it), else "WxH" (test
@@ -1107,6 +1107,10 @@ impl Host for World {
                 if self.ext.prof.is_some() && text.starts_with(b"Initializations complete") {
                     self.ext_report("boot");
                 }
+                // `BWORLD_STATE_DIGEST`: a system's init line asks for a digest (the runner takes it after the slice: `digest.rs`).
+                if let Some(d) = self.digest.as_mut() {
+                    d.note_log(text);
+                }
                 // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
                 if self.profile_windows {
                     if let Some(rest) = text.strip_prefix(b"System ") {
@@ -1959,7 +1963,7 @@ impl Host for World {
                     Some(v) => num(v).map_or(0.0, |h| f64::from(h) * 36000.0),
                     None => 0.0,
                 };
-                let ts = a0.and_then(num).map_or_else(|| byond_realtime(), f64::from);
+                let ts = a0.and_then(num).map_or_else(|| self.realtime_now(), f64::from);
                 let fmt = match args.get(1) {
                     Some(Value::Str(f)) => String::from_utf8_lossy(f).into_owned(),
                     _ => "DDD MMM DD hh:mm:ss YYYY".to_string(),

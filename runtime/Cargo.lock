@@ -4476,6 +4476,7 @@ dependencies = [
  "rusqlite",
  "rustydream-bvm",
  "rustydream-game-aot",
+ "rustydream-game-fast",
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
@@ -4577,6 +4578,14 @@ name = "rustydream-game-aot"
 version = "0.1.0"
 dependencies = [
  "byond-dmb",
+ "rustydream-bvm",
+ "rustydream-image",
+]
+
+[[package]]
+name = "rustydream-game-fast"
+version = "0.1.0"
+dependencies = [
  "rustydream-bvm",
  "rustydream-image",
 ]

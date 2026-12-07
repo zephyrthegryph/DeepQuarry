@@ -10,6 +10,8 @@ rustydream-image = { path = "../image" }
 rustydream-bvm = { path = "../bvm" }
 # Generated native bodies (AOT, `runtime/docs/aot.md`), installed by `Runner::new` with the `aot` feature.
 rustydream-game-aot = { path = "../game-aot", optional = true }
+# The game's replacement table (`runtime/docs/replacements.md`), installed at boot.
+rustydream-game-fast = { path = "../game-fast" }
 rustydream-resources = { path = "../resources" }
 rustydream-natives-rustg = { path = "../natives-rustg" }
 # The built-in `/database` (sqlite compiled in, no system library): the one new dependency the user allowed for it (2026-12-07).

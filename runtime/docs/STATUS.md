@@ -1067,6 +1067,34 @@ matrices but not images or mutable appearances, and `for(var/image/I)` over the 
 5 073 `/image` and 1 750 `/mutable_appearance` excess compared things DreamDaemon does not enumerate; only the 4 499 extra `/matrix`
 are comparable. Listed in `host_known_differences.md` (world-loop enumeration is the match lane's).
 
+**Idle tick (step 4, measured only).** `bench_tick.py` (120 s idle, no clients), the two hosts run one after the other under heavy
+machine load (DreamDaemon's Behaviours read 2.70 ms per tick against 1.155 at lane 3, so neither row compares with lane 3's table):
+
+| run | init s | ticks | mean ms/tick | p50 | p99 | max | Behaviours ms/tick |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DreamDaemon | 61.0 | 4 681 | 3.877 | 2.500 | 10.000 | 1109.0 | 2.701 |
+| ours (lane head) | 67.3 | 36 321 | 3.133 | 2.000 | 13.750 | 199.6 | 2.523 |
+
+Running both at once is not possible with this tool: each world writes `data/bench/scenarios.json` and the tool copies it after
+exit, so two runs at once report the same file (the first attempt here did). A profiled idle run (`BVM_PROFILE=1
+BVM_PROFILE_STACKS=...`) writes windows up to `_init_complete` but none for the idle part: the bench world is stopped at its cap
+before the exit window is written.
+
+### Where speed lane 4 stopped
+
+- Step 1 landed (deferred counting): Atoms is level with master, not at 24.9 s. Counting frame places cost little; the pass per
+  let-go value costs about what it saved. The remaining lifetime cost is the pass itself, one per freed temporary (13.6 M over a boot).
+- Step 2 landed in part: a dropped `new` costs about 230 ns of CPU (loop excluded) against about 360 on master; under load the
+  wall-clock micro-benchmark still reads 1.67x DreamDaemon for a dropped `new` and 1.54x for `new`+`del`. What is left is freeing at
+  the next boundary after a frame scan, where DreamDaemon frees at the store.
+- Part 3: only the image-count question was answered (`s4_enumerated_kinds`). `vars`/`contents` as views (687 k lists made by
+  variable reads in the Atoms window), copy-on-write lists for iteration, arguments in the callee frame and fused instructions were
+  not started.
+- Step 4: measured, not profiled or fixed (above). The idle-window profile needs an exit window from `stackdump.rs` when the bench
+  world stops at its cap.
+- Not verified: the census beyond the first 500 tests (the match lane's results directory was not on disk); timings on a quiet
+  machine; DreamDaemon's CPU time for the fixed-work `new` loop (its runner gives wall time only).
+
 ## 2026-12-07 Native calls: counters, resolve once, cheap conversion (feat/runtime-natives-direct-1, brief runtime_natives_direct_1)
 
 **Counters (part 0).** `BVM_PROFILE=1`, or `BWORLD_EXT_PROFILE=1` alone (leaves the interpreter unprofiled, so fractions are of an
@@ -1120,6 +1148,57 @@ rustydream` passes. Census sample (`test_census.py bw`, the first 600 normal-tie
 base = the lane's start with counters off, head = this lane, same image): 580 pass / 20 fail on both, 0 status and 0 message
 differences; 0 runtime errors before the first test on all four worlds. focus11 11/11 on both in the paired boots. Not compared
 against DreamDaemon (no DreamDaemon census rows on disk; base and head were compared with each other).
+## 2026-12-07 Replacement table (feat/runtime-replace-1, design `_briefs/runtime_replace_table_design.md`)
+
+**Step 1: the table.** `bvm/src/replace.rs`: `Replacement` (one exact definition by path, `covers`, `Kind`, declared fields, call
+names, types), `Native` (fields through their own field-cache entries, `call`, `call_proc`, `fall_through`, lists, globals, text),
+the hook in `Vm::enter` and `Vm::call_sync` (one bounds test while nothing is installed), the hash lock (canonical body listings,
+sealed override sets), install refusals (sleeping bodies, tracked vars written past their setter), `BWORLD_REPLACE`,
+`BWORLD_REPLACE_TRACE`, `BWORLD_REPLACE_VERIFY` (pure verify), profile rows in the boot report. Crate `game-fast` holds the game's
+table, `replacements.lock` and the `replacements <image> [--check|--update]` tool. How to write one: `runtime/docs/replacements.md`.
+Fixture test `bworld/tests/replace_fixtures.rs` (pure + verify, a wrong pure caught by verify, field write, call back into DM with
+override dispatch, child `..()` into a replacement, named args, an error, fall-through, both refusals, an edited body and an added
+override going stale): passes. Reproduce: `CARGO_TARGET_DIR=$PWD/target-lane cargo test --profile lane -p rustydream-bworld --test replace_fixtures`.
+
+Hook cost, `bench_micro.py` (hostconf, same source with the hook compiled out = before; 4 and 5 runs, medians, ns/iteration, a
+loaded machine): `call_0_args` 389.8 -> 298.1, `call_3_args` 365.1 -> 364.8, `D.m0()` 324.0 -> 353.3, `empty_loop` 74.0 -> 76.6.
+The run-to-run spread (10-25 %) is larger than the hook; no cost is measurable.
+
+**Step 2: the state digest and the paired boot.** `bworld/src/digest.rs` (`BWORLD_STATE_DIGEST=<dir>`): every image global, the
+world's variables, every live object by creation serial (type, container, place, every stored variable) and every list it reaches
+by content, hashed at the end of each slice in which systems wrote `System X initialized in` and at the ticks listed; the text of a
+point is written only on request (`BWORLD_STATE_DIGEST_DUMP`, 0.9-1.3 GB per point on the test world). A digest run is
+deterministic: `world.tick_usage` reads 0, `realtime`/`timeofday`/`time2text` follow world time, and a fiber runs until it sleeps or
+ends. `runtime/tools/digest_pair.sh` boots off then on (each side with its own fresh `log-directory`; booted side by side, or after
+one another in the same log directory, the log writer's counters differ) and compares. Result on the test world (focus11 list,
+`BWORLD_MAX_TICK=50`; `data/replace/pair2`, `pair3`): the end-of-init digest (1 225 017 lines) and the tick-45 digest (1 969 617
+lines) are equal with `entry_signature` on and off except the readings of the native wall clocks, which the deterministic clock does
+not cover (`rustg_time_milliseconds`, `rustg_unix_timestamp`, the rustg log timestamp): `/datum/log_entry` `timestamp` (752) and the
+19 `System X initialized in Ns.` messages, `init_time_ms` of 23-33 systems, `/datum/log_holder` `logging_start_timestamp` and its 7
+log header lists, and two timing tables (the Atoms boot split and SSair's step milliseconds). The compare counts those apart. Ticks 15
+and 30 were hashed but not dumped (their hashes differ by the same clock readings, not checked line by line).
+
+**Step 3: `entry_signature` (B5).** `game-fast/src/entry_signature.rs` replaces `/proc/entry_signature` (covering
+`/proc/entry_value_signature`) and `/proc/entry_value_signature`, Pure. Values signed in Rust: null, numbers, text, type paths,
+entries (their `sig`), lists and alists (by value, `L[k]` first match), capabilities. An atom or plain datum argument (which reaches
+`SHARED_CACHE_UID` and `signature_vars_of`'s per-type cache, both writes), an alist given as the args, numeric keys in the args and
+non-list args **fall through to the DM body** (`n.fall_through`), so the Rust never writes and the Pure kind holds. Boot counts:
+89 566 `entry_signature` calls, 997 fell through; 3 766 direct `entry_value_signature` calls, 2 705 fell through. Verify boot
+(`BWORLD_REPLACE_VERIFY=1`): every call compared equal, 11/11 tests pass. Seconds, 4 paired boots run side by side (`pair_boot.sh`
+with `PAIR_ENV_A=BWORLD_REPLACE=0`, same build), medians off / on and the median of the paired differences:
+
+| | off | on | paired diff |
+|---|---:|---:|---:|
+| Static entries (DM-reported) | 5.30 | 4.44 | -0.85 |
+| Static entries, interpreter CPU | 4.39 | 3.82 | -0.64 |
+| Atoms (DM-reported) | 40.15 | 39.66 | -0.81 |
+| Atoms, interpreter CPU | 34.42 | 34.31 | -0.21 |
+| Initializations complete | 62.47 | 65.11 | -2.86 |
+| Init, interpreter CPU | 61.47 | 61.00 | -0.51 |
+
+The Static entries CPU drop (0.64 s, every pair) is the clear part; the whole-init CPU drop (0.51 s) is within the noise of a
+loaded machine (pairs of 115-386 s wall). The boot profile's estimate for B5 was 1.4 s (with `datum_signature`, not replaced here).
+
 
 ## 2026-12-07 Boot class A items A2, A3, A5 (feat/runtime-natives-direct-1)
 

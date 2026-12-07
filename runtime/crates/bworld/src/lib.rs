@@ -17,6 +17,7 @@ pub mod boot;
 pub mod census;
 pub mod conformance;
 pub mod database;
+pub mod digest;
 pub mod ext;
 pub mod files;
 pub mod host;

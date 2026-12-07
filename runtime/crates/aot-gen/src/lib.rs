@@ -453,6 +453,10 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -
             let _ = writeln!(out, "                let fl = vm.op_generic(host, fib, &code[{pc}]);");
             after(out, false);
         }
+        Fast::NewNoArgs => {
+            let _ = writeln!(out, "                let fl = vm.op_new_no_args(host, fib, &code[{pc}]);");
+            after(out, false);
+        }
         Fast::Ret => {
             let _ = writeln!(out, "                return Err(vm.op_ret(host, fib));");
             return false;

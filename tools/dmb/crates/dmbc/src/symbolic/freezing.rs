@@ -19,6 +19,47 @@ impl SortedLicenses {
         references.dedup();
         Self(references)
     }
+    /// The same set from two runs, `references[..split]` and the rest, each usually already ascending (the inventory's types in
+    /// key order, the units in identity order): a run that is sorted is merged in one pass, otherwise the whole is sorted.
+    /// `verify` (`DMB_LINK_VERIFY=1`) also sorts and compares.
+    pub(crate) fn from_runs(references: Vec<SymRef>, split: usize, verify: bool) -> Self {
+        let (head, tail) = references.split_at(split.min(references.len()));
+        let merged = if head.is_sorted() && tail.is_sorted() {
+            let mut merged = Vec::with_capacity(references.len());
+            let (mut a, mut b) = (head.iter().peekable(), tail.iter().peekable());
+            loop {
+                let next = match (a.peek(), b.peek()) {
+                    (Some(x), Some(y)) if x <= y => a.next(),
+                    (Some(_), Some(_)) => b.next(),
+                    (Some(_), None) => a.next(),
+                    (None, Some(_)) => b.next(),
+                    (None, None) => break,
+                };
+                let next = *next.expect("peeked");
+                if merged.last() != Some(&next) {
+                    merged.push(next);
+                }
+            }
+            Some(merged)
+        } else {
+            None
+        };
+        match merged {
+            Some(merged) => {
+                if verify {
+                    let expected = Self::new(references);
+                    if expected.0 != merged {
+                        crate::daemon_eprintln!("native link verify: license runs merge MISMATCH");
+                    }
+                }
+                Self(merged)
+            }
+            None => Self::new(references),
+        }
+    }
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
 }
 impl SourceLicenses for SortedLicenses {
     fn licenses(&self, reference: &SymRef) -> bool {
