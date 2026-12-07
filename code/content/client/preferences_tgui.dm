@@ -99,6 +99,7 @@
 /datum/preferences/proc/ui_act_save(datum/act/op/A)
 	save_character()
 	save_preferences()
+	belly_setup_flush("the creator saved")
 	COOLDOWN_START(src, saved_notification, 1 SECONDS)
 	return OP_OK
 
@@ -107,6 +108,7 @@
 	load_character()
 	client().prefs_vr.load_vore()
 	sanitize_preferences()
+	belly_setup_rebuild(null, "the creator reloaded the slot")
 	return OP_OK
 
 /datum/preferences/proc/ui_act_resetslot(datum/act/op/A)
@@ -114,6 +116,9 @@
 		return FALSE
 	reset_slot()
 	sanitize_preferences()
+	// The slot is gone and slot 1 is open: its vore save is loaded (the bellies were still the reset slot's) and the belly setup follows it.
+	client()?.prefs_vr?.load_vore()
+	belly_setup_rebuild(null, "the slot was reset")
 	return TRUE
 
 /// Why the slot can't be reset, or null: only a player in the lobby may.
@@ -237,6 +242,8 @@
 	SScharacter_setup.queue_preferences_save(src)
 	// A reopened window may have a fresh page: send it the preview again.
 	set_preview_unsent(TRUE)
+	// The belly setup body lives as long as the window (its unsaved edits are saved first, like every other edit of the creator).
+	belly_setup_end("the creator window closed")
 
 /datum/preferences/proc/create_character_profiles()
 	var/list/profiles = list()

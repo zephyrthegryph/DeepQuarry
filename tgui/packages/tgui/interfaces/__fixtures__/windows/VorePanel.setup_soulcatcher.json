@@ -1,0 +1,80 @@
+{
+	"abilities": {
+		"nutrition": 6000,
+		"size_change": {
+			"current_size": 1,
+			"minimum_size": 0.25,
+			"maximum_size": 2,
+			"resize_cost": 125
+		}
+	},
+	"active_tab": 2,
+	"general_pref_data": null,
+	"host_mobtype": null,
+	"icon_overflow": null,
+	"inside": null,
+	"intent_data": null,
+	"our_bellies": [
+		{
+			"name": "Gullet",
+			"display_name": "",
+			"ref": "[ref]",
+			"selected": 1,
+			"digest_mode": "Hold",
+			"contents": 0,
+			"prevent_saving": 0
+		},
+		{
+			"name": "Crop",
+			"display_name": "",
+			"ref": "[ref2]",
+			"selected": 0,
+			"digest_mode": "Hold",
+			"contents": 0,
+			"prevent_saving": 0
+		}
+	],
+	"persist_edit_mode": 0,
+	"presets": "",
+	"prey_abilities": null,
+	"selected": null,
+	"setup": 1,
+	"show_pictures": null,
+	"soulcatcher": {
+		"active": 1,
+		"name": "Soulcatcher",
+		"caught_souls": [],
+		"selected_soul": null,
+		"selected_sfx": "Stomach",
+		"sc_message_data": {
+			"possible_messages": [
+				"Interior Design",
+				"Capture Message",
+				"Transit Message",
+				"Transfer Message",
+				"Release Message",
+				"Delete Message"
+			],
+			"sc_subtab": "Interior Design",
+			"max_length": 2048,
+			"active_message": "A warm, soft space.",
+			"set_action": "sc_interior",
+			"tooltip": "Displayed to prey after being caught."
+		},
+		"taken_over": 0,
+		"catch_self": 1,
+		"catch_prey": 0,
+		"catch_drain": 0,
+		"catch_ghost": 0,
+		"ext_hearing": 1,
+		"ext_vision": 0,
+		"mind_backups": 0,
+		"sr_projecting": 0,
+		"show_vore_sfx": 1,
+		"see_sr_projecting": 0
+	},
+	"unsaved_changes": 0,
+	"vore_words": {},
+	"min_belly_name": 2,
+	"max_belly_name": 40
+}
