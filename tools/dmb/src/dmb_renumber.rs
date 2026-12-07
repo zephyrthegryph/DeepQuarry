@@ -15,7 +15,7 @@ fn remap(map: &[u32], id: u32) -> u32 {
     }
 }
 
-fn class_tagged(tag: u8, id: u32) -> bool {
+pub(super) fn class_tagged(tag: u8, id: u32) -> bool {
     match ValueKind::from_tag(tag) {
         ValueKind::ClientPath
         | ValueKind::ListPath

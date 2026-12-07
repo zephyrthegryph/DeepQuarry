@@ -17,7 +17,7 @@ pub fn visit_instructions<'a>(
     mut instruction: impl FnMut(InstructionView<'a>),
     mut branch: impl FnMut(usize),
 ) -> Result<(), DecodeError> {
-    let mut reader = Decoder { words, at: 0 };
+    let mut reader = Decoder::new(words);
     while reader.at < words.len() {
         let offset = reader.at;
         let opcode = reader.word()?;
@@ -41,11 +41,33 @@ pub fn visit_instructions<'a>(
     Ok(())
 }
 
+/// The word offset of every operand value of `words` that `accept` takes, in code order (the same grammar and checks
+/// as `visit_instructions`). The writer finds a code list's class ids this way (`dmb_class_order.rs`).
+pub fn value_sites(
+    words: &[u32],
+    accept: fn(&crate::operands::Value) -> bool,
+) -> Result<Vec<u32>, DecodeError> {
+    let mut reader = Decoder::new(words);
+    reader.site_filter = Some(accept);
+    while reader.at < words.len() {
+        let offset = reader.at;
+        let opcode = reader.word()?;
+        let descriptor = descriptors().get(&opcode).ok_or_else(|| DecodeError {
+            offset,
+            reason: format!("unknown opcode {opcode:#x}"),
+        })?;
+        for kind in descriptor.operands.chars() {
+            reader.walk_operand(kind, false, &mut |_| {})?;
+        }
+    }
+    Ok(reader.sites)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     fn collected_reference(words: &[u32]) -> Result<Vec<Instruction>, DecodeError> {
-        let mut reader = Decoder { words, at: 0 };
+        let mut reader = Decoder::new(words);
         let mut result = Vec::new();
         while reader.at < words.len() {
             let offset = reader.at;
