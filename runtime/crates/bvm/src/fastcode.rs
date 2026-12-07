@@ -300,7 +300,7 @@ impl Vm {
             }
             Fast::Nop => Flow::Same,
             Fast::Line => {
-                self.statement_boundary(fib);
+                self.statement_boundary(host, fib);
                 Flow::Same
             }
             Fast::GetLocal(i) => {
@@ -354,7 +354,7 @@ impl Vm {
             }
             Fast::SetDot => {
                 let v = tr!(Vm::pop(fib));
-                Vm::store_counted(host, &mut Vm::frame(fib).dot, v);
+                self.store_frame_place(host, fib, crate::lifetime::FramePlace::Dot, v);
                 Flow::Same
             }
             Fast::SetGlobal(g) => {
@@ -482,8 +482,10 @@ impl Vm {
             Fast::End => Flow::Out(self.do_return(host, fib, None)),
             Fast::Pop => {
                 // A discarded statement value (`new /x` alone, a call's unused result): what the reclaim kept for it is looked at again.
-                if matches!(tr!(Vm::pop(fib)), Value::Obj(_) | Value::List(_)) {
-                    self.retry_kept(fib);
+                let v = tr!(Vm::pop(fib));
+                if matches!(v, Value::Obj(_) | Value::List(_)) {
+                    let frame = fib.frames.len().saturating_sub(1);
+                    self.let_go(host, &v, frame);
                 }
                 Flow::Same
             }
@@ -593,7 +595,9 @@ impl Vm {
                     if i >= f.locals.len() {
                         f.locals.resize(i + 1, Value::Null);
                     }
-                    Vm::store_counted(host, &mut f.locals[i], Value::Num(cur));
+                    let old = std::mem::replace(&mut f.locals[i], Value::Num(cur));
+                    let top = fib.frames.len() - 1;
+                    self.let_go(host, &old, top);
                 } else {
                     Vm::frame(fib).pc = exit as usize;
                 }
@@ -663,7 +667,7 @@ impl Vm {
                     }
                 };
                 // As `call_target` leaves it: the receiver in the Cache register.
-                Vm::frame(fib).cache = Value::Obj(o);
+                self.set_cache(host, fib, Value::Obj(o));
                 let args = tr!(self.pop_args_pooled(fib, n as usize));
                 Flow::Out(self.enter(host, fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
             }
@@ -706,14 +710,14 @@ impl Vm {
         let v = match recv {
             Value::Obj(o) => {
                 if set_cache {
-                    Vm::frame(fib).cache = Value::Obj(o);
+                    self.set_cache(host, fib, Value::Obj(o));
                 }
                 self.read_obj_field_site(host, o, name, site as usize)?
             }
             other => {
                 let v = self.read_field(host, &other, name);
                 if set_cache {
-                    Vm::frame(fib).cache = other;
+                    self.set_cache(host, fib, other);
                 }
                 v?
             }
@@ -726,7 +730,7 @@ impl Vm {
     #[allow(clippy::too_many_arguments)]
     fn fast_set_field<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, recv: Value, name: StrId, site: u32, set_cache: bool, v: Value, insn: &Insn) -> Result<Step, Trap> {
         if set_cache {
-            Vm::frame(fib).cache = recv.clone();
+            self.set_cache(host, fib, recv.clone());
         }
         match recv {
             Value::Obj(o) => {

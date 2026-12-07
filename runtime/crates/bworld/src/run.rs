@@ -25,6 +25,26 @@ pub fn epoch() -> Instant {
     *E.get_or_init(Instant::now)
 }
 
+/// CPU seconds the calling thread has run (user + kernel; Windows `GetThreadTimes`, elsewhere 0): the echoed `world.log` lines carry
+/// it (`cpu=`) so a boot phase can be timed in CPU as well as wall time on a loaded machine (`runtime/tools/pair_boot.sh`).
+pub fn thread_cpu_secs() -> f64 {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+            fn GetThreadTimes(h: *mut std::ffi::c_void, c: *mut u64, e: *mut u64, k: *mut u64, u: *mut u64) -> i32;
+        }
+        let (mut c, mut e, mut k, mut u) = (0u64, 0u64, 0u64, 0u64);
+        // SAFETY: the pseudo-handle of the current thread and four out-parameters of FILETIME size.
+        let ok = unsafe { GetThreadTimes(GetCurrentThread(), &mut c, &mut e, &mut k, &mut u) };
+        if ok != 0 {
+            return (k + u) as f64 / 1e7;
+        }
+    }
+    0.0
+}
+
 /// Instructions one fiber runs before it is put back in the queue.
 const SLICE: u64 = 5_000_000;
 
@@ -234,7 +254,7 @@ impl Runner {
         let lists = self.world.lists.live();
         let s = &self.vm.lifetime;
         eprintln!(
-            "[live] t={:.0}s world_time={} objects={live} tombstones={tombstones} lists={lists} freed_objects={} freed_lists={} gc_dels={} deleted={} resurrected={} kept={} reclaims={} underflows={}",
+            "[live] t={:.0}s world_time={} objects={live} tombstones={tombstones} lists={lists} freed_objects={} freed_lists={} gc_dels={} deleted={} resurrected={} kept={} reclaims={} cheap={} scanned={} stops={} on_store={} table={} kept_list={} underflows={}",
             self.live_started.elapsed().as_secs_f64(),
             self.now,
             s.objects_freed,
@@ -244,6 +264,12 @@ impl Runner {
             s.resurrected,
             s.kept_by_temporaries,
             s.reclaims,
+            s.reclaims_cheap,
+            s.scanned,
+            s.scan_stops,
+            s.kept_on_store,
+            self.world.lists.rc.zero.len(),
+            self.vm.kept_len(),
             self.world.lists.rc.underflows
         );
         self.world.ext_report("since boot");
@@ -435,6 +461,19 @@ impl Runner {
                 for (op, n) in al.iter().take(15) {
                     let runs = now.executed.get(*op).copied().unwrap_or(0) - base.executed.get(*op).copied().unwrap_or(0);
                     eprintln!("[profile]   {:>10} allocations {:>6.2} per run {:#x} {}", n, *n as f64 / runs.max(1) as f64, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
+                }
+            }
+            if rustydream_bvm::COUNT_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed) {
+                let mut al: Vec<(usize, u64)> = (0..now.op_lists.len())
+                    .map(|i| (i, now.op_lists[i] - base.op_lists.get(i).copied().unwrap_or(0)))
+                    .filter(|e| e.1 > 0)
+                    .collect();
+                al.sort_by(|a, b| b.1.cmp(&a.1));
+                let all: u64 = al.iter().map(|e| e.1).sum();
+                eprintln!("[profile] `{name}` lists made by opcode ({all} in all; host reads such as `vars` and `contents` included):");
+                for (op, n) in al.iter().take(12) {
+                    let runs = now.executed.get(*op).copied().unwrap_or(0) - base.executed.get(*op).copied().unwrap_or(0);
+                    eprintln!("[profile]   {:>10} lists {:>6.3} per run {:#x} {}", n, *n as f64 / runs.max(1) as f64, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
                 }
             }
             eprintln!("[profile] `{name}` GetVar/SetVar by variable kind (sampled, estimated ms, est. runs, ns each):");
