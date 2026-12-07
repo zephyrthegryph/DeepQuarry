@@ -102,7 +102,8 @@ describe('the character setup across updates', () => {
     const base = fixture();
     store.set(gameDataAtom, base);
     render(<Host />);
-    fireEvent.click(screen.getByText(/Every mechanic/));
+    // The Preferences tab opens a consent row's rules inline.
+    fireEvent.click(screen.getAllByText(/^\d+ rules?$/)[0]);
     fireEvent.click(screen.getAllByText('Add a rule')[0]);
     fireEvent.click(screen.getByText('Add condition'));
     expect(screen.queryByText('Save rule')).toBeTruthy();
@@ -119,7 +120,7 @@ describe('the character setup across updates', () => {
     const base = fixture();
     store.set(gameDataAtom, base);
     const { container } = render(<Host />);
-    fireEvent.click(screen.getByText(/Every mechanic/));
+    fireEvent.click(screen.getByText('2 rules'));
     const pen = container.querySelector('.fa-pen')?.closest('.Button');
     expect(pen).toBeTruthy();
     fireEvent.click(pen as Element);
