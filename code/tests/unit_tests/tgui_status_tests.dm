@@ -291,37 +291,83 @@
 	opening = FALSE
 	document_id = "[id]-resent-[resent]"
 
-/// The bare first page's `ready` arrives after the real page was pushed: it aborts the new document's load, which then never speaks.
-/// While the new document is silent the page is sent again once; a ready from the current document ends it, and the count is bounded.
-/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page
-/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page/run_engine(list/made)
+/// The login sequence of the log that left the chat column grey (round-23.30.42): the column page is opened, opened again, the first
+/// document's ready arrives while the second is still opening, and the second's ready after a third was sent. A stale ready is the normal
+/// case for a page replaced within moments, not a failed load: it sends nothing. Only the silent-page watch sends the page again, once.
+/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page
+/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, "resend-probe")
 	window.status = TGUI_WINDOW_LOADING
 	window.opening = TRUE
 	window.document_id = "resend-probe-3"
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent while the open is still probing")
+	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready while the open is still probing sends nothing")
 	window.open_probe_browser("BROWSER", "resend-probe-3")
-	TEST_ASSERT_EQUAL(window.resent, 1, "the open finished with the current document still silent: the page is sent again once")
+	TEST_ASSERT_EQUAL(window.resent, 0, "the open finishing with the document still silent sends nothing: it arms the watch")
+	TEST_ASSERT(after_pending(window, "ready_watch"), "the watch is armed for the silent document")
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that is not opening sends it again at once")
-	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "the resends are bounded")
-	window.ready_watch_rounds = 0
+	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready on a window that is not opening sends nothing either")
+	scheduler_advance(TGUI_READY_WATCH / 10 - 0.5)
+	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent before the watch's first delay")
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "the watch sends the silent page again once its first delay is up")
+	window.on_message("ready", list(), list("document_id" = "resend-probe-3"))
+	TEST_ASSERT_EQUAL(window.resent, 1, "the ready of the document the watch replaced sends nothing")
 	window.on_message("ready", list(), list("document_id" = window.document_id))
 	TEST_ASSERT_EQUAL(window.status, TGUI_WINDOW_READY, "a ready from the current document makes the window ready")
+	TEST_ASSERT_EQUAL(window.ready_watch_rounds, 0, "a ready resets the watch's rounds")
+	scheduler_advance(TGUI_READY_WATCH_MAX / 10 * 2)
+	TEST_ASSERT_EQUAL(window.resent, 1, "the page was sent again at most once in the whole sequence")
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that answered sends nothing")
+	TEST_ASSERT_EQUAL(window.resent, 1, "a stale ready on a window that answered sends nothing")
 	qdel(window)
 
-/// The chat page (browseroutput) is a dedicated window: a page that says nothing after its open is watched, logged and sent again.
+/// The chat column page (browseroutput) is a dedicated window: a page that says nothing after its open is sent again at 3, 6, 12 s and
+/// then every 30 s, with no cap on rounds, on the world clock (the test clock: world.time itself is frozen in the test), until it reports ready.
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, SKIN_CHAT_BROWSER)
 	window.status = TGUI_WINDOW_LOADING
 	window.opening = TRUE
 	window.document_id = "[SKIN_CHAT_BROWSER]-1"
+	var/frozen_world_time = world.time
 	window.open_probe_browser("BROWSER", window.document_id)
-	scheduler_advance(TGUI_READY_WATCH / 10 + 1)
-	TEST_ASSERT_EQUAL(window.resent, 1, "a dedicated page that sent nothing is sent again by the watch")
+	var/list/gaps = list(3, 6, 12, 30, 30, 30)
+	for(var/round in 1 to length(gaps))
+		var/gap = gaps[round]
+		scheduler_advance(gap - 0.5)
+		TEST_ASSERT_EQUAL(window.resent, round - 1, "round [round]: nothing is sent before [gap] s have passed")
+		scheduler_advance(0.5)
+		TEST_ASSERT_EQUAL(window.resent, round, "round [round]: the silent page is sent again [gap] s after the last send")
+		TEST_ASSERT_EQUAL(tgui_ready_watch_delay(round - 1), gap SECONDS, "the delay before round [round] is [gap] s")
+	TEST_ASSERT_EQUAL(world.time, frozen_world_time, "the watch ran on the test clock with world.time frozen")
+	window.on_message("ready", list(), list("document_id" = window.document_id))
+	TEST_ASSERT(!after_pending(window, "ready_watch"), "a ready ends the watch")
+	scheduler_advance(TGUI_READY_WATCH_MAX / 10 * 3)
+	TEST_ASSERT_EQUAL(window.resent, length(gaps), "nothing is sent after the page answered")
+	qdel(window)
+
+/// A window that counts its opens instead of talking to a client.
+/datum/tgui_window/open_count_probe
+	var/opens = 0
+
+/datum/tgui_window/open_count_probe/reachable()
+	return TRUE
+
+/datum/tgui_window/open_count_probe/initialize(strict_mode = FALSE, fancy = FALSE, assets = list(), inline_html = "", inline_js = "", inline_css = "")
+	opens++
+	initial_assets = assets
+	status = TGUI_WINDOW_LOADING
+
+/// One open of the column page per connection: client/New() applies the preferences (the UI scale one refreshes every window of the
+/// session) before the panel's own initialize(). A window that was never given a page is not reopened, so the column page opens once.
+/datum/unit_test/engine/tgui_column_page_opens_once_per_connection
+/datum/unit_test/engine/tgui_column_page_opens_once_per_connection/run_engine(list/made)
+	var/datum/tgui_window/open_count_probe/window = new(null, SKIN_CHAT_BROWSER)
+	window.reinitialize()
+	TEST_ASSERT_EQUAL(window.opens, 0, "a refresh before the panel opened its page opens nothing")
+	window.initialize(strict_mode = TRUE, assets = list())
+	TEST_ASSERT_EQUAL(window.opens, 1, "the panel's own initialize() is the one open")
+	window.reinitialize()
+	TEST_ASSERT_EQUAL(window.opens, 2, "a window that has a page is reopened by a refresh (Fix UI, the UI scale preference)")
 	qdel(window)
