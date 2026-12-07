@@ -52,11 +52,9 @@
 	var/initial_inline_html
 	var/initial_inline_js
 	var/initial_inline_css
-	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()).
+	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()); a ready resets it. It sets the
+	/// watch's next delay (ready_watch_delay()).
 	var/ready_watch_rounds = 0
-	/// A superseded page's `ready` arrived while this document's open was still probing: the page is sent again when the open finishes
-	/// if the new document has said nothing by then (stale_ready()).
-	var/resend_after_open = FALSE
 
 	var/list/oversized_payloads
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
@@ -131,7 +129,6 @@
 	src.initial_inline_js = inline_js
 	src.initial_inline_css = inline_css
 	status = TGUI_WINDOW_LOADING
-	resend_after_open = FALSE
 	fatally_errored = FALSE
 	last_sent = null // a fresh page holds nothing
 	// A fresh page gets a fresh document token; see on_message().
@@ -258,44 +255,50 @@
 	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
 	if(status == TGUI_WINDOW_READY)
 		flush_message_queue()
-	else if(resend_after_open)
-		// The superseded page's navigation may have aborted this document's load: it is sent again (the watch is armed by that open).
-		resend_after_open = FALSE
-		resend_page("the superseded page reported ready while this document was opening")
 	else if(!pooled)
 		// A dedicated browser (the lobby, the chat page, the media panel) that never says anything leaves no trace and no recovery.
-		after(src, TGUI_READY_WATCH, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id))
+		arm_ready_watch()
 
-/// A dedicated window's page has said nothing since it opened: logged, and opened again (twice at most; a page that is only slow
-/// answers the first and the watch ends).
-/datum/tgui_window/proc/ready_watch(for_document)
+/// The watch's delay after `rounds` resends: TGUI_READY_WATCH, doubled each round, then TGUI_READY_WATCH_MAX for good (3, 6, 12, 30, 30 s...).
+/proc/tgui_ready_watch_delay(rounds)
+	return rounds >= 3 ? TGUI_READY_WATCH_MAX : TGUI_READY_WATCH * (2 ** rounds)
+
+/// Arms the silent-page watch for the current document of a dedicated window (replacing any pending one). On the world clock, never
+/// the window's own: it runs while the player sits in the lobby. BYOND timers count server ticks, so while the server is still booting
+/// (ticks overrun for minutes) it fires late; the log line says how late.
+/datum/tgui_window/proc/arm_ready_watch()
+	if(pooled)
+		return
+	var/delay = tgui_ready_watch_delay(ready_watch_rounds)
+	after(src, delay, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id, delay, REALTIMEOFDAY))
+
+/// A dedicated window's page has said nothing since it opened: logged, and opened again. A dedicated page (the chat column, the lobby,
+/// the media panel) is watched until it reports ready or the window closes: no cap on rounds, the delay backs off to one page per
+/// TGUI_READY_WATCH_MAX. The watch is the only thing that sends a page again.
+/datum/tgui_window/proc/ready_watch(for_document, delay, armed_at_realtime)
 	if(for_document != document_id || status != TGUI_WINDOW_LOADING || !reachable())
 		return
-	log_tgui_lifecycle(client(), "Page of [id] has sent nothing [DisplayTimeText(TGUI_READY_WATCH)] after it opened ([document_id]): status [status], queued [length(message_queue)], watch round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
-	if(ready_watch_rounds >= 2)
-		return
+	var/real_wait = isnum(armed_at_realtime) ? DisplayTimeText(REALTIMEOFDAY - armed_at_realtime) : "unknown"
 	ready_watch_rounds++
+	log_tgui_lifecycle(client(), "Page of [id] has sent nothing [DisplayTimeText(delay)] after it opened ([document_id], [real_wait] real): status [status], queued [length(message_queue)], world.time [world.time]; sending it again, watch round [ready_watch_rounds], next check in [DisplayTimeText(tgui_ready_watch_delay(ready_watch_rounds))].", window = src, context = "tgui/ready_watch")
+	// What the superseded document was assembling is of no use to the next one; what it was sent (message_queue) is, and stays.
+	oversized_payloads = null
 	reinitialize()
+	// The open in flight re-arms the watch when it finishes (open_probe_browser()); armed here too, so an open that never finishes is
+	// still watched.
+	if(status == TGUI_WINDOW_LOADING)
+		arm_ready_watch()
 
-/// A `ready` from a document this window has left arrived. Its navigation can abort the load of the current document, which then never
-/// says anything: while the current document is still silent the page is sent again (bounded by the watch's rounds, logged).
+/// A `ready` from a document this window has left arrived. That is the normal case (a page replaced within moments of being sent
+/// always gets far enough to say ready), not evidence that the current load failed: resending on it would supersede the page that is
+/// loading and so make the next stale ready. Nothing is sent here; the silent-page watch is made sure of for the current document.
 /datum/tgui_window/proc/stale_ready(reported_document)
-	if(status != TGUI_WINDOW_LOADING || !reachable())
+	if(pooled || status != TGUI_WINDOW_LOADING || !reachable())
 		return
-	if(opening)
-		resend_after_open = TRUE
-		log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is opening: the page is sent again when the open finishes if it is still silent.", window = src, context = "tgui/ready_watch")
-		return
-	resend_page("stale ready from [reported_document] while [document_id] is silent")
-
-/// Sends the current page again as a new document (twice at most per silence; any ready ends the count).
-/datum/tgui_window/proc/resend_page(why)
-	if(ready_watch_rounds >= 2)
-		log_tgui_lifecycle(client(), "Not sending [id] again ([document_id]): [why]; already sent again [ready_watch_rounds] times.", window = src, context = "tgui/ready_watch")
-		return
-	ready_watch_rounds++
-	log_tgui_lifecycle(client(), "Sending the page of [id] again ([document_id]): [why]; round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
-	reinitialize()
+	if(opening || after_pending(src, "ready_watch"))
+		return // the open arms the watch when it finishes; an armed watch stands
+	log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is silent: arming the watch for it, nothing is sent now.", window = src, context = "tgui/ready_watch")
+	arm_ready_watch()
 
 /// The last probe may answer after the page already reported ready; any other state means the open was superseded.
 /datum/tgui_window/proc/open_current_or_ready(for_document)
@@ -334,6 +337,12 @@
  * Reinitializes the panel with previous data used for initialization.
  */
 /datum/tgui_window/proc/reinitialize()
+	// A window that was never given a page has nothing to reopen. Doing it anyway sent a bare page (no assets) to the chat column at
+	// login (a preference applied in client/New() refreshes every window before the panel's own initialize()), and that page's late
+	// ready then made the real page be sent again.
+	if(isnull(initial_assets))
+		log_tgui_lifecycle(client(), "Not reopening [id]: it has never been opened.", window = src)
+		return
 	initialize(
 		strict_mode = initial_strict_mode,
 		fancy = initial_fancy,

@@ -1,40 +1,55 @@
+initial | autoruncode: 0
 initial | network: "pin_net"
 initial | screen: 0
+initial | selected_id: null
 initial | servers: []
-initial | temp: ""
+initial | temp: null
+scanned | autoruncode: 0
 scanned | network: "pin_net"
 scanned | screen: 0
-scanned | servers: [{"id":"pin_server","name":"Telecommunication Server","ref":"pin_server"}]
-scanned | temp: "<span class='blue'>- 1 SERVERS PROBED & BUFFERED -</span>"
+scanned | selected_id: null
+scanned | servers: [{"id":"pin_server","name":"Telecommunication Server"}]
+scanned | temp: {"color":"good","text":"- 1 SERVERS PROBED & BUFFERED -"}
+scan_refused_buffer_full | autoruncode: 0
 scan_refused_buffer_full | network: "pin_net"
 scan_refused_buffer_full | screen: 0
-scan_refused_buffer_full | servers: [{"id":"pin_server","name":"Telecommunication Server","ref":"pin_server"}]
-scan_refused_buffer_full | temp: "<span class='red'>- FAILED: CANNOT PROBE WHEN BUFFER FULL -</span>"
+scan_refused_buffer_full | selected_id: null
+scan_refused_buffer_full | servers: [{"id":"pin_server","name":"Telecommunication Server"}]
+scan_refused_buffer_full | temp: {"color":"bad","text":"- FAILED: CANNOT PROBE WHEN BUFFER FULL -"}
 server_viewed | autoruncode: 0
 server_viewed | network: "pin_net"
 server_viewed | screen: 1
 server_viewed | selected_id: "pin_server"
-server_viewed | temp: "<span class='red'>- FAILED: CANNOT PROBE WHEN BUFFER FULL -</span>"
+server_viewed | servers: []
+server_viewed | temp: {"color":"bad","text":"- FAILED: CANNOT PROBE WHEN BUFFER FULL -"}
 autorun_on | autoruncode: 1
 autorun_on | network: "pin_net"
 autorun_on | screen: 1
 autorun_on | selected_id: "pin_server"
-autorun_on | temp: "<span class='red'>- FAILED: CANNOT PROBE WHEN BUFFER FULL -</span>"
+autorun_on | servers: []
+autorun_on | temp: {"color":"bad","text":"- FAILED: CANNOT PROBE WHEN BUFFER FULL -"}
 autorun_off | autoruncode: 0
 autorun_off | network: "pin_net"
 autorun_off | screen: 1
 autorun_off | selected_id: "pin_server"
-autorun_off | temp: "<span class='red'>- FAILED: CANNOT PROBE WHEN BUFFER FULL -</span>"
+autorun_off | servers: []
+autorun_off | temp: {"color":"bad","text":"- FAILED: CANNOT PROBE WHEN BUFFER FULL -"}
+main_menu | autoruncode: 0
 main_menu | network: "pin_net"
 main_menu | screen: 0
-main_menu | servers: [{"id":"pin_server","name":"Telecommunication Server","ref":"pin_server"}]
-main_menu | temp: "<span class='red'>- FAILED: CANNOT PROBE WHEN BUFFER FULL -</span>"
+main_menu | selected_id: null
+main_menu | servers: [{"id":"pin_server","name":"Telecommunication Server"}]
+main_menu | temp: {"color":"bad","text":"- FAILED: CANNOT PROBE WHEN BUFFER FULL -"}
+temp_cleared | autoruncode: 0
 temp_cleared | network: "pin_net"
 temp_cleared | screen: 0
-temp_cleared | servers: [{"id":"pin_server","name":"Telecommunication Server","ref":"pin_server"}]
-temp_cleared | temp: ""
+temp_cleared | selected_id: null
+temp_cleared | servers: [{"id":"pin_server","name":"Telecommunication Server"}]
+temp_cleared | temp: null
+buffer_flushed | autoruncode: 0
 buffer_flushed | network: "pin_net"
 buffer_flushed | screen: 0
+buffer_flushed | selected_id: null
 buffer_flushed | servers: []
-buffer_flushed | temp: ""
+buffer_flushed | temp: null
 

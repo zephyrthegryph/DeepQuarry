@@ -4,6 +4,7 @@ import { Button, LabeledList, Section, Stack } from 'tgui-core/components';
 import type { BellyVisualData, HostMob } from '../types';
 import { VorePanelEditColor } from '../VorePanelElements/VorePanelEditColor';
 import { VorePanelEditSwitch } from '../VorePanelElements/VorePanelEditSwitch';
+import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { BellyFullscreenSelection } from './VisualTab/BellyFullscreenSelection';
 import { VoreSpriteAffects } from './VisualTab/VoreSpriteAffect';
 
@@ -17,6 +18,8 @@ export const VoreSelectedBellyVisuals = (props: {
   const { act } = useBackend();
 
   const { editMode, belly_name, bellyVisualData, hostMobtype, presets } = props;
+  // Setup mode: no body in a round to preview the belly overlay on.
+  const setup = useVoreSetup();
   const {
     belly_fullscreen,
     colorization_enabled,
@@ -105,28 +108,34 @@ export const VoreSelectedBellyVisuals = (props: {
                     </LabeledList.Item>
                   </LabeledList>
                 </Stack.Item>
-                <Stack.Item basis="49%" grow>
-                  <LabeledList>
-                    <LabeledList.Item label="Preview Belly">
-                      <Button
-                        onClick={() =>
-                          act('set_attribute', { attribute: 'b_preview_belly' })
-                        }
-                      >
-                        Preview
-                      </Button>
-                    </LabeledList.Item>
-                    <LabeledList.Item label="Clear Preview">
-                      <Button
-                        onClick={() =>
-                          act('set_attribute', { attribute: 'b_clear_preview' })
-                        }
-                      >
-                        Clear
-                      </Button>
-                    </LabeledList.Item>
-                  </LabeledList>
-                </Stack.Item>
+                {!setup && (
+                  <Stack.Item basis="49%" grow>
+                    <LabeledList>
+                      <LabeledList.Item label="Preview Belly">
+                        <Button
+                          onClick={() =>
+                            act('set_attribute', {
+                              attribute: 'b_preview_belly',
+                            })
+                          }
+                        >
+                          Preview
+                        </Button>
+                      </LabeledList.Item>
+                      <LabeledList.Item label="Clear Preview">
+                        <Button
+                          onClick={() =>
+                            act('set_attribute', {
+                              attribute: 'b_clear_preview',
+                            })
+                          }
+                        >
+                          Clear
+                        </Button>
+                      </LabeledList.Item>
+                    </LabeledList>
+                  </Stack.Item>
+                )}
               </Stack>
             </Stack.Item>
             {!!colorization_enabled && (

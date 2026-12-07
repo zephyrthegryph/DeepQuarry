@@ -21,6 +21,7 @@ import { OrgansEditor } from './OrgansEditor';
 import { RobotChassisPicker } from './RobotChassisPicker';
 import { SpeciesPicker } from './SpeciesPicker';
 import { TraitPicker } from './TraitPicker';
+import { VoreBelliesEditor } from './VoreBelliesEditor';
 import { VorePrefsEditor } from './VorePrefsEditor';
 import { VoreRulesEditor } from './VoreRulesEditor';
 
@@ -64,6 +65,7 @@ export const PREF_EDITORS: {
   robot_chassis: RobotChassisPicker,
   species_picker: SpeciesPicker,
   trait_picker: TraitPicker,
+  vore_bellies: VoreBelliesEditor,
   vore_prefs: VorePrefsEditor,
   vore_rules: VoreRulesEditor,
 };
