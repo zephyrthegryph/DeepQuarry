@@ -981,3 +981,48 @@ cached contents and vars list ids (16), position (6), three flags. Counts live o
   fused instructions) were not started; the time went to correctness of the counts (every store site) and the free path.
 - Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
   an enumeration difference; DreamDaemon's own `new`/`del` cost split.
+
+## 2026-12-07 Deferred counting, `new`, allocation, tick (feat/runtime-speed-4, brief runtime_speed_4)
+
+**Deferred reference counting (step 1).** Heap places stay counted (object slots, list items, globals, host holders, parked
+fibers); the running fiber's frame places (locals, arguments, `src`, `usr`, `.`, the `args` list) and its registers are not.
+- Invariant: an object or list with count 0 is in the zero table (`Counts::zero`) or on the kept list (`Vm::rc_kept_list`, with a
+  `Mark` per id: the frame that holds it, whether a named place does, whether the entry is current). A value made (`born`), a heap
+  count reaching zero and a frame place letting go (`let_go`: a local overwritten, a pop, a frame returning, the cache register
+  replaced) make a pass due; it runs at the next instruction boundary of the outermost loop (`nest == 0`), and before `refcount()`,
+  `locate()` and tag lookups.
+- A pass (`Vm::reclaim`) scans the running fiber from the top frame down and stops at the first frame pushed before every candidate
+  was made (`Frame::pushed_at`, `Counts::obj_born`/`list_born`). What a frame holds is kept: by a named place (a local, the Cache or
+  key register) until a write to it lets go, by a temporary until a statement of that frame or one under it (`kept_depth`). The rest
+  is freed depth first, last held first (`lt_chain`), with `Del()` as before. A pass with one value skips the batch machinery
+  (`decide_one`).
+- A fiber that sleeps, yields or waits to start counts every frame value (`park`) and drops those counts when it runs again
+  (`unpark`); the kept list is looked at again when another fiber runs (`requeue_kept`).
+- New counters on `[live]`: `cheap=` (passes that found nothing to scan), `scanned=`, `stops=` (scans that stopped early),
+  `on_store=` (made values a local took straight from the table), `table=`, `kept_list=`.
+- Host corpus: `lt_order_arg`, `lt_order_loop`, `lt_order_field`, `lt_order_outer`, `lt_order_return`, `lt_order_list` (when `Del()`
+  runs relative to the next statement for a value held by an argument, a loop, a field, an outer frame, a return value and a list);
+  the golden was regenerated with DreamDaemon (`tools/conformance_golden.sh --host`), only these 49 lines changed.
+- The built-in `New` is no longer called by name for a `new` with no arguments (it only acts on `loc`, an image's icon or an
+  exception's text).
+- Tools: `pair_boot.sh` prints the interpreter thread's CPU seconds in Atoms and to init complete (echoed `world.log` lines now carry
+  `cpu=`); `runtime/tools/pcsym.py` aggregates a `BWORLD_PCSAMPLE` profile with llvm-symbolizer; `BVM_PROFILE=1` adds "lists made by
+  opcode".
+
+Paired boots (focus11, base = origin/master 366413f2d2, 3 pairs at once, medians, seconds; B's CPU = thread CPU):
+
+| | Static entries | Atoms | Init complete | Wall to exit | Atoms CPU | Tests |
+|---|---:|---:|---:|---:|---:|---:|
+| master | 3.86 | 30.82 | 47.29 | 80 | | 11/11 |
+| deferred counting | 4.41 | 30.12 | 47.88 | 86 | 27.64 | 11/11 |
+
+Atoms is level with master (-2 %), not the 24.9 s the brief asked for: lane 3's counting of frame places was cheap (an array
+increment per store), and its replacement, a pass per let-go value with a short scan, costs about the same. Where the passes come
+from (Atoms window, profiled): 2.18 M lists made, 834 k by `list()`, 687 k by variable reads (`vars`, `contents`), 365 k by writes;
+13.6 M passes over the whole boot, 76 % of whose candidates are found held. Fixed-work CPU runs (`hostconf`, min of 3, s): a dropped
+`new` 1.06 -> 1.30-1.38 (one scan per let-go object), a temporary list 0.84 -> 1.0-1.1, calls and field access level, `L += i` level.
+
+Live counts (boot then idle to 210 s, `BWORLD_LIVE_EVERY=30`): master 519 376 objects / 1 530 787 lists, this lane 519 336 /
+1 530 676, both flat after 60 s; underflows 0. Census: the first 500 tests of the normal-tier inventory on master and on this lane,
+same image: 480 pass, 20 fail on both, no row differs. bvm and bworld cargo tests (unit, conformance, fixtures, host and sight
+corpora) pass; focus11 11/11 after the master merge.
