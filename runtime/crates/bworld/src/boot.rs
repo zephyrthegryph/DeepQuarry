@@ -310,6 +310,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     if outcome.timed_out {
         eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
     }
+    runner.dump_stack_window("zz-end");
     let mut map_failed = 0;
     if let Some(report) = &outcome.map {
         stage(

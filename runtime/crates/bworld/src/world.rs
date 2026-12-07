@@ -185,8 +185,9 @@ pub struct World {
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
     pub(crate) contents_owner: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
-    /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
-    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashSet<rustydream_bvm::ListId>,
+    /// The `vis_contents` lists of atoms and images, with the atom or image each belongs to: each holds an object once (host corpus
+    /// `vis_contents_unique`); `x.vis_locs` is the owners of the lists that hold `x` (host corpus `vis_locs_owners`).
+    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
     /// `walk()`, `walk_to()`, `walk_towards()`, `walk_away()`, `walk_rand()`: each mover's one walk, by object index (one walk
     /// per mover; a new walk replaces it, a walk to 0 or null stops it). The scheduler steps them (`run.rs`, `step_walks`).
     pub(crate) walks: std::collections::BTreeMap<u32, Walk>,
@@ -195,6 +196,8 @@ pub struct World {
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
     pub(crate) contents_fresh: rustydream_bvm::fxhash::FxHashMap<ObjId, usize>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
+    /// The sqlite state of `/database` and `/database/query` objects, by object index (`database.rs`).
+    pub(crate) databases: rustydream_bvm::fxhash::FxHashMap<u32, crate::database::DbObj>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
     pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
@@ -324,6 +327,7 @@ impl World {
             host_created: Vec::new(),
             turfs_replaced: 0,
             savefiles: Vec::new(),
+            databases: Default::default(),
             icons: Vec::new(),
             icon_cache: Default::default(),
             icon_sheets: Default::default(),

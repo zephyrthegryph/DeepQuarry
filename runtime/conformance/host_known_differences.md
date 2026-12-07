@@ -73,3 +73,10 @@ The recursion limit is 200 frames per thread on both sides (a spawned thread rea
 `sp2_recursion_limit_spawned`), but the depth DreamDaemon's main thread reaches here moves with the size of the corpus (196, 197 and
 198 in successive goldens of this lane as snippets were added; bworld stays at 197). What DreamDaemon counts on the main thread is not
 identified.
+
+## vis_locs_same_list
+
+`x.vis_locs` read twice: DreamDaemon hands out the same list (`L1 == L2` is 1); bworld builds a new list on each read from the
+`vis_contents` lists that hold `x` (the same owners, so a loop over it, `in` and `length()` agree). Keeping one list per atom
+would make it a counted holder of its owners. The order of the owners is not compared either: DreamDaemon's follows its own
+object ids (`vis_locs_owners`), bworld's is by object id.

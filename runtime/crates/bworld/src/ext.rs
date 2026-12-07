@@ -354,7 +354,11 @@ impl World {
                     other => text_of(other).into_bytes(),
                 });
                 // The C strings are built inside the call: their time is counted as the call's own.
+                let sd = crate::stackdump::ext_on().then(Instant::now);
                 let out = rustydream_natives_rustg::call_symbol(*sym, texts);
+                if let Some(t) = sd {
+                    crate::stackdump::note_ext(&format!("rust_g:{}", sym.name()), 0, ns_since(t));
+                }
                 lap.skip();
                 let res = match out {
                     Ok(s) => Ok(Value::text(&s)),
@@ -374,16 +378,25 @@ impl World {
                     eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
                 }
                 lap.to(|s| &mut s.dispatch_ns);
+                // Boot profile (`stackdump.rs`): the crossing (argument and result conversion) apart from the work inside the bind
+                // (its own host reads and writes and any DM it runs included).
+                let sd = crate::stackdump::ext_on().then(Instant::now);
                 let host = VgHost::new(self, vm, lap.on());
                 let mut values = ArgBuf::new(args.len());
                 for (slot, a) in values.as_mut().iter_mut().zip(args) {
                     *slot = host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?;
                 }
                 lap.to(|s| &mut s.conv_ns);
+                let t1 = sd.map(|_| Instant::now());
                 let out = vg_host::with_host(&host, || call(values.as_mut())).map_err(|e| format!("verdigris {name}: {e:?}"));
+                let t2 = sd.map(|_| Instant::now());
                 lap.skip();
                 let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
                 lap.to(|s| &mut s.conv_ns);
+                if let (Some(t0), Some(t1), Some(t2)) = (sd, t1, t2) {
+                    let conv = (t1 - t0).as_nanos() as u64 + t2.elapsed().as_nanos() as u64;
+                    crate::stackdump::note_ext(&format!("verdigris:{name}"), conv, (t2 - t1).as_nanos() as u64);
+                }
                 if let Some(st) = lap.stat() {
                     let (cb, dm) = (host.cb.get(), host.dm.get());
                     st.cb_calls += cb.0;

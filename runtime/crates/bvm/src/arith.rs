@@ -203,9 +203,10 @@ impl Vm {
             l.items.iter().enumerate().map(|(i, it)| (it.clone(), l.assoc.as_ref().map_or(Value::Null, |a| a[i].clone()))).collect()
         };
         let left = pairs(host.lists().get(*la).ok_or_else(|| Trap::Runtime("bad list".into()))?);
+        // A null right side is one null element (host corpus `list_or_null_binary`: `list(1) | null` has two items,
+        // `list(1, null) ^ null` one).
         let right: Vec<(Value, Value)> = match b {
             Value::List(lb) => pairs(host.lists().get(*lb).ok_or_else(|| Trap::Runtime("bad list".into()))?),
-            Value::Null => Vec::new(),
             other => vec![(other.clone(), Value::Null)],
         };
         let has = |v: &[(Value, Value)], x: &Value| v.iter().any(|y| y.0.dm_eq(x));
@@ -356,10 +357,10 @@ impl Vm {
                     .get(*r)
                     .map(|x| x.items.iter().enumerate().map(|(i, it)| (it.clone(), x.assoc.as_ref().map_or(Value::Null, |a| a[i].clone()))).collect())
                     .unwrap_or_default(),
-                // `L += null` appends a null and `L -= null` removes one (host corpus `list_add_null`: the pipe network's
-                // `upserts += port_air(index)` keeps its triples aligned when a port has no air).
-                Value::Null if matches!(binop, OP_ADD | OP_SUB) => vec![(Value::Null, Value::Null)],
-                Value::Null => Vec::new(),
+                // A null right side is one null element: `L += null` appends one and `L -= null` removes one (host corpus
+                // `list_add_null`: the pipe network's `upserts += port_air(index)` keeps its triples aligned when a port has no
+                // air); `L |= null` adds one the list does not hold (`list_or_null`: a clientless mob's null ckey in a beacon's
+                // warned list, round2_tele_beacon_native_warning); `^=` and `&=` take it the same way.
                 other => vec![(other.clone(), Value::Null)],
             };
             let store = host.lists();
