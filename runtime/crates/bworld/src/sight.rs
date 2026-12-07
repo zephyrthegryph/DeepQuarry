@@ -586,8 +586,26 @@ impl World {
         }
     }
 
-    /// The list a sight built-in returns. `args` are `[dist, center]` in either order.
+    /// The list a sight built-in returns. `args` are `[dist, center]` in either order. `view()` and `range()` of a movable also
+    /// hold what it carries directly (not what a carried bag holds); `oview()`/`orange()` do not (host corpus
+    /// `view_includes_carried`; tgui's `src_object in view(src)` for an item in the user's hand).
     pub fn sight_list(&mut self, kind: SightKind, args: &[Value]) -> Vec<Value> {
+        let mut out = self.sight_list_inner(kind, args);
+        if matches!(kind, SightKind::View | SightKind::Range) {
+            let center = args.iter().find_map(|a| match a {
+                Value::Obj(o) => Some(*o),
+                _ => None,
+            });
+            if let Some(c) = center.filter(|c| self.objects.get(c.0 as usize).is_some_and(|o| !o.deleted && o.pos[2] == 0)) {
+                if self.is_type(c, self.roots.movable) {
+                    out.extend(self.obj(c).contents.iter().map(|o| Value::Obj(*o)));
+                }
+            }
+        }
+        out
+    }
+
+    fn sight_list_inner(&mut self, kind: SightKind, args: &[Value]) -> Vec<Value> {
         let (mut dist, mut center) = (
             args.first().cloned().unwrap_or(Value::Null),
             args.get(1).cloned().unwrap_or(Value::Null),

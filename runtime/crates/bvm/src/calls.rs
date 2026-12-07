@@ -27,6 +27,9 @@ pub(crate) struct NewPlan {
     pub new_proc: Option<ProcId>,
     pub inits: Box<[ProcId]>,
     pub image_builtin: bool,
+    /// Set when a subtype gives a constant to a variable an ancestor's initializer builds (`premium = null` under
+    /// `premium = list(...)`): the initializers, root first, each with the constants to put back after it ([`Vm::init_shadows`]).
+    pub sync_inits: Option<Box<[(ProcId, Box<[(StrId, rustydream_image::Const)]>)]>>,
 }
 
 /// The proc a `Call` operand names, before the receiver decides which override runs.
@@ -361,18 +364,64 @@ impl Vm {
         Ok(())
     }
 
+    /// For each initializer of `tid`'s chain, root first: the variables it builds that a type below it (down to `tid`) gives a
+    /// constant instead, with the constant of the type nearest `tid`.
+    pub(crate) fn init_shadows(&self, tid: TypeId) -> Vec<(ProcId, Box<[(StrId, rustydream_image::Const)]>)> {
+        use rustydream_image::Const;
+        let chain = self.type_chain(tid); // leaf first
+        let own = |t: TypeId| -> Vec<(StrId, Const)> {
+            let def = &self.image.types[t.index()];
+            def.var_decls.iter().filter(|d| d.flags & 1 == 0).map(|d| (d.name, d.default)).chain(def.var_defaults.iter().copied()).collect()
+        };
+        let mut out = Vec::new();
+        for (i, t) in chain.iter().enumerate().rev() {
+            let Some(init) = self.image.types[t.index()].initializer else { continue };
+            let built: Vec<StrId> = own(*t).into_iter().filter(|(_, c)| matches!(c, Const::Hidden(_))).map(|(n, _)| n).collect();
+            let mut back = Vec::new();
+            for n in built {
+                // The nearest declaration below this type (leaf first) decides; a Hidden one is that type's own initializer's.
+                let nearest = chain[..i].iter().find_map(|b| own(*b).into_iter().find(|(m, _)| *m == n).map(|(_, c)| c));
+                if let Some(c) = nearest.filter(|c| !matches!(c, Const::Hidden(_))) {
+                    back.push((n, c));
+                }
+            }
+            out.push((init, back.into_boxed_slice()));
+        }
+        out
+    }
+
+    /// Run `steps` (from [`Vm::init_shadows`]) on `obj` to completion, putting each one's shadowed constants back after it.
+    fn run_inits_shadowed<H: Host>(&mut self, host: &mut H, obj: ObjId, steps: &[(ProcId, Box<[(StrId, rustydream_image::Const)]>)]) -> Result<(), Trap> {
+        for (init, back) in steps {
+            self.call_sync(host, *init, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
+            for (n, c) in back.iter() {
+                let v = self.const_value(c);
+                let text = self.image.string(*n).to_vec();
+                host.set_var(obj, crate::host::Name { id: *n, text: &text }, v).map_err(Trap::Runtime)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `tid`'s initializers on `obj`, root first, each to completion (the shadowed constants put back: [`Vm::init_shadows`]).
+    fn run_inits_now<H: Host>(&mut self, host: &mut H, obj: ObjId, tid: TypeId) -> Result<(), Trap> {
+        let plan = self.new_plan(tid);
+        if let Some(steps) = &plan.sync_inits {
+            return self.run_inits_shadowed(host, obj, steps);
+        }
+        for init in plan.inits.iter().rev() {
+            self.call_sync(host, *init, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
+        }
+        Ok(())
+    }
+
     /// Construct the objects the host made itself (see [`Host::take_host_created`]): the initializer procs root to leaf, then
     /// `New()` with no arguments, each to completion (a sleep detaches as in [`Vm::call_sync`]).
     pub(crate) fn construct_host_created<H: Host>(&mut self, host: &mut H) -> Result<(), Trap> {
         let made = host.take_host_created();
         for obj in made {
             let Some(tid) = host.type_of(obj) else { continue };
-            let chain = self.type_chain(tid);
-            for t in chain.iter().rev() {
-                if let Some(init) = self.image.types[t.index()].initializer {
-                    self.call_sync(host, init, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
-                }
-            }
+            self.run_inits_now(host, obj, tid)?;
             if let Some(p) = self.new_name.and_then(|n| self.find_proc(tid, n)) {
                 self.call_sync(host, p, Value::Obj(obj), Vec::new()).map_err(|e| Trap::Runtime(e.message))?;
             }
@@ -391,12 +440,10 @@ impl Vm {
             })?;
         }
         host.place_created(obj, args.first().unwrap_or(&Value::Null));
-        let chain = self.type_chain(tid);
-        for t in chain.iter().rev() {
-            if let Some(init) = self.image.types[t.index()].initializer {
-                self.call_sync(host, init, Value::Obj(obj), Vec::new())?;
-            }
-        }
+        self.run_inits_now(host, obj, tid).map_err(|t| match t {
+            Trap::Runtime(m) => fail(m),
+            _ => fail("new: initializer trapped".into()),
+        })?;
         if let Some(p) = self.new_name.and_then(|n| self.find_proc(tid, n)) {
             self.call_sync(host, p, Value::Obj(obj), args)?;
         }
@@ -489,7 +536,16 @@ impl Vm {
             let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
             host.call_parent(&Value::Obj(obj), b"New", &all).map_err(Trap::Runtime)?;
         }
-        let steps = new_proc.map(|p| (p, true)).into_iter().chain(inst_init.map(|p| (p, false))).chain(plan.inits.iter().map(|&p| (p, false)));
+        // A constant a subtype gives to a variable an ancestor's initializer builds wins over it, as on DreamDaemon (host corpus
+        // `list_default_overridden_null`): those initializers run here to completion, each followed by the constants.
+        let frame_inits: &[ProcId] = match &plan.sync_inits {
+            Some(steps) => {
+                self.run_inits_shadowed(host, obj, steps)?;
+                &[]
+            }
+            None => &plan.inits,
+        };
+        let steps = new_proc.map(|p| (p, true)).into_iter().chain(inst_init.map(|p| (p, false))).chain(frame_inits.iter().map(|&p| (p, false)));
         let mut args = Some(args);
         let mut any = false;
         for (i, (p, is_new)) in steps.enumerate() {
@@ -522,7 +578,9 @@ impl Vm {
             None => false,
         };
         let inits: Box<[ProcId]> = chain.iter().filter_map(|t| self.image.types[t.index()].initializer).collect();
-        let plan = std::sync::Arc::new(NewPlan { new_proc, inits, image_builtin });
+        let shadowed = self.init_shadows(tid);
+        let sync_inits = shadowed.iter().any(|(_, s)| !s.is_empty()).then(|| shadowed.into_boxed_slice());
+        let plan = std::sync::Arc::new(NewPlan { new_proc, inits, image_builtin, sync_inits });
         if self.new_plans.len() <= tid.index() {
             self.new_plans.resize(tid.index() + 1, None);
         }

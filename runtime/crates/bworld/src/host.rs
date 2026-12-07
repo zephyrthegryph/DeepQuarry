@@ -357,9 +357,27 @@ impl World {
                 return m;
             }
         }
-        // `verbs`: a list, empty until a verb is added (`census_atom_verbs_list`; verb_store_write does `verbs += proc`).
+        // `verbs`: the type's verbs, its own first and then each ancestor's (an override once), made on first read and kept as
+        // the object's own (`census_atom_verbs_list`, `verbs_hold_type_verbs`; sys_grants: `/mob/verb/observe in H.verbs`).
         if atom_like && name.text == b"verbs" {
-            let l = self.lists.alloc(DmList::default());
+            let mut items: Vec<Value> = Vec::new();
+            let mut names: Vec<rustydream_image::StrId> = Vec::new();
+            let mut t = ty;
+            while let Some(tt) = t {
+                let def = &self.image.types[tt.index()];
+                for &p in def.verbs.iter() {
+                    let pname = self.image.procs.get(p.index()).and_then(|d| d.name);
+                    if pname.is_some_and(|n| names.contains(&n)) {
+                        continue;
+                    }
+                    if let Some(n) = pname {
+                        names.push(n);
+                    }
+                    items.push(Value::Proc(p));
+                }
+                t = def.parent;
+            }
+            let l = self.lists.alloc_items(items);
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
@@ -1096,6 +1114,8 @@ impl Host for World {
             b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump" | b"Click" | b"DblClick" | b"MouseDown"
             | b"MouseUp" | b"MouseDrop" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel"
             | b"Stat" | b"Topic" => Ok(Value::Null),
+            // mob/Logout()'s default does nothing (host corpus `logout_default`; mob_state_keys).
+            b"Logout" => Ok(Value::Null),
             // The profiler is not built; its controls do nothing and read back empty: `format = "json"` is an empty JSON array, as
             // DreamDaemon's sendmaps profile is with no clients (host corpus `profile_sendmaps_json`; `time_track` copies it).
             b"Profile" => {

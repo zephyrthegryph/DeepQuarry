@@ -732,3 +732,128 @@ var/global/match6_gv_beta = "b"
     for(var/mob/M in L)
         f++
     world.log << "[a] [b] [c] [d] [e] [f]"
+
+// Articles before a proper name (sys messages: "\The [user] pries ..." where the user is "Alice Test").
+/proc/snip_article_proper_names()
+    var/obj/A = new
+    A.name = "Alice Test"
+    var/obj/B = new
+    B.name = "closet"
+    var/obj/C = new
+    C.name = "\proper closet"
+    var/obj/D = new
+    D.name = "\improper Bob"
+    var/obj/E = new
+    E.name = "apple"
+    var/obj/F = new
+    F.name = "1st thing"
+    world.log << "\The [A]|\the [A]|\A [A]|\a [A]"
+    world.log << "\The [B]|\the [B]|\A [B]|\a [B]"
+    world.log << "\The [C]|\the [C]|\a [C]"
+    world.log << "\The [D]|\the [D]|\a [D]"
+    world.log << "\a [E]|\An [E]|\the [F]"
+    var/t = "Bob"
+    var/u = "closet"
+    world.log << "\The [t]|\the [u]|\a [t]|\a [u]"
+    var/mob/M = new
+    M.name = "Zed"
+    world.log << "\The [M] waves.|\the [M]"
+    del(A)
+    del(B)
+    del(C)
+    del(D)
+    del(E)
+    del(F)
+    del(M)
+
+// mob/Logout()'s default (`..()` from an override, with no client): does nothing (mob_state_keys calls it on a test mob).
+/mob/match6_lo/Logout()
+    . = ..()
+    world.log << "logout parent [isnull(.) ? "null" : .]"
+/proc/snip_logout_default()
+    var/mob/match6_lo/M = new
+    M.Logout()
+    world.log << "after [isnull(M.loc)]"
+    del(M)
+
+// view(M) holds what M carries (tgui's `src_object in view(src)` for an item in the user's hand), not what a carried bag holds.
+/proc/snip_view_includes_carried()
+    var/turf/T = locate(3, 3, 1)
+    var/mob/M = new(T)
+    var/obj/held = new(M)
+    var/obj/bag = new(M)
+    var/obj/inbag = new(bag)
+    var/obj/floor = new(T)
+    var/obj/infloor = new(floor)
+    world.log << "view [(held in view(M))] [(bag in view(M))] [(inbag in view(M))] [(floor in view(M))] [(infloor in view(M))] [(M in view(M))]"
+    world.log << "oview [(held in oview(M))] [(M in oview(M))] [(floor in oview(M))]"
+    world.log << "range [(held in range(1, M))] [(held in orange(1, M))] [(inbag in range(1, M))]"
+    world.log << "view0 [(held in view(0, M))] [(floor in view(0, M))]"
+    var/obj/item_center = new(T)
+    var/obj/sub = new(item_center)
+    world.log << "objcenter [(sub in view(item_center))]"
+    del(inbag)
+    del(bag)
+    del(held)
+    del(infloor)
+    del(floor)
+    del(sub)
+    del(item_center)
+    del(M)
+
+// A subtype that sets a parent's list default to null keeps null (vending `premium = null`).
+/obj/match6_lists
+    var/list/a = list(1)
+    var/list/b = list(1, 2)
+    var/c = 5
+/obj/match6_lists/nulled
+    a = null
+    c = null
+/obj/match6_lists/nulled/deeper
+/obj/match6_lists/other
+    b = list(7)
+/obj/match6_lists/other/deeper
+    a = null
+/proc/snip_list_default_overridden_null()
+    var/obj/match6_lists/P = new
+    var/obj/match6_lists/nulled/N = new
+    var/obj/match6_lists/nulled/deeper/D = new
+    var/obj/match6_lists/other/O = new
+    var/obj/match6_lists/other/deeper/E = new
+    world.log << "[length(P.a)] [length(P.b)] [P.c]"
+    world.log << "[isnull(N.a)] [length(N.b)] [isnull(N.c)]"
+    world.log << "[isnull(D.a)] [length(D.b)] [isnull(D.c)]"
+    world.log << "[length(O.a)] [length(O.b)] [O.b[1]]"
+    world.log << "[isnull(E.a)] [length(E.b)] [E.b[1]]"
+    del(P)
+    del(N)
+    del(D)
+    del(O)
+    del(E)
+
+// An atom's verbs list holds its type's verbs, inherited ones too (sys_grants: `/mob/verb/observe in H.verbs`).
+/mob/match6_verbs/sub/verb/sub_verb()
+/obj/match6_vobj/verb/use_it()
+    set src in view()
+/proc/snip_verbs_hold_type_verbs()
+    var/mob/match6_verbs/sub/M = new
+    var/obj/match6_vobj/O = new
+    var/obj/P = new
+    world.log << "[length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)] [(/mob/match6_verbs/verb/hidden_verb in M.verbs)] [(/mob/match6_verbs/sub/verb/sub_verb in M.verbs)] [(/mob/match6_verbs/proc/plain_proc in M.verbs)]"
+    world.log << "[length(O.verbs)] [(/obj/match6_vobj/verb/use_it in O.verbs)] [length(P.verbs)]"
+    M.verbs -= /mob/match6_verbs/verb/shown_verb
+    world.log << "removed [length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)]"
+    M.verbs += /mob/match6_verbs/verb/shown_verb
+    world.log << "back [length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)]"
+    M.verbs += /mob/match6_verbs/proc/plain_proc
+    world.log << "proc [length(M.verbs)] [(/mob/match6_verbs/proc/plain_proc in M.verbs)]"
+    var/mob/match6_verbs/sub/M2 = new
+    world.log << "fresh [length(M2.verbs)]"
+    var/out = ""
+    for(var/v in M2.verbs)
+        out += " [v]"
+    world.log << "order[out]"
+    del(M)
+    del(M2)
+    del(O)
+    del(P)

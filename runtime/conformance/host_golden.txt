@@ -33,6 +33,15 @@ fresh 1 datum 1
 turf 1
 gone 1
 === end
+=== article_proper_names
+Alice Test|Alice Test|Alice Test|Alice Test
+The closet|the closet|A closet|a closet
+closet|closet|closet
+The Bob|the Bob|a Bob
+an apple|An apple|1st thing
+Bob|the closet|Bob|a closet
+Zed waves.|Zed
+=== end
 === assoc_list_default_override
 ["welder"] {"welder":2} 2 1
 === end
@@ -381,6 +390,13 @@ datum 0
 2 c=3 b=1
 3
 === end
+=== list_default_overridden_null
+1 2 5
+1 2 1
+1 2 1
+1 1 7
+1 1 7
+=== end
 === list_equiv_assoc
 1 0 0 0
 0 1 0
@@ -391,6 +407,10 @@ datum 0
 === end
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
+=== end
+=== logout_default
+logout parent null
+after 1
 === end
 === matrix_copy
 1 2 9 3 4 5
@@ -852,6 +872,22 @@ err Undefined variable /datum/v3/var/zz
 === end
 === vars_write_ref
 1
+=== end
+=== verbs_hold_type_verbs
+3 1 1 1 0
+1 1 0
+removed 2 0
+back 3 1
+proc 4 1
+fresh 3
+order /mob/match6_verbs/sub/verb/sub_verb /mob/match6_verbs/verb/hidden_verb /mob/match6_verbs/verb/shown_verb
+=== end
+=== view_includes_carried
+view 1 1 0 1 0 1
+oview 0 0 1
+range 1 0 0
+view0 1 1
+objcenter 1
 === end
 === vis_contents_unique
 twice 1
