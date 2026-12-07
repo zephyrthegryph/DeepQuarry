@@ -104,6 +104,8 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
+        let mut vm = vm;
+        crate::aot::install(&mut vm);
         if vm.stackprof.is_some() {
             crate::stackdump::enable_ext();
         }

@@ -1,0 +1,98 @@
+# Generated native code for DM procs (AOT)
+
+The server can run a DM proc as generated Rust built into it instead of interpreting it. The DM stays the reference
+(DreamDaemon runs it) and the interpreter stays the fallback: a proc without a body, or whose body no longer matches its
+code, is interpreted. Design: `_briefs/runtime_aot_design.md` (coordinator, 2026-12-07); this file says what is built.
+
+Code: `crates/bvm/src/aot.rs` (the table, the install, the shape hash, what bodies call), the run-loop hook in
+`crates/bvm/src/vm.rs` (`run_loop`), the per-instruction methods in `crates/bvm/src/fastcode.rs` (`Vm::op_*`, which `step`
+dispatches to), `crates/aot-gen` (the generator and the may-sleep analysis), `crates/game-aot` (the generated bodies, build
+output in `src/gen/`, not committed), `crates/bworld/src/aot.rs` (the install at `Runner::new`, feature `aot`).
+Tools: `tools/aot_build.sh`, `tools/aot_corpus_proof.sh`, `tools/aot_bisect.py`.
+
+## How it works
+
+**A generated body is a frame, not a replacement.** A call pushes the usual frame (`enter`, `push_frame`: arguments,
+defaults, `src`, `usr`, the registers, the recursion limit, the call trace). The run loop, when it switches to a frame whose
+proc has a body installed (`Host::aot_body`, one indexed load per frame switch), calls the body instead of stepping the
+decoded code. The body runs until the frame calls, returns, traps, sleeps or spends the slice budget; then the loop goes on
+exactly as after an interpreted instruction (`settle` for a trap, the callee's frame for a call). On the way back the loop
+calls the body again and it resumes at the frame's `pc`. All live state is where the interpreter keeps it (the frame, the
+fiber's value stack, the Cache/flag registers), so sleep, `spawn`, runtime errors and their stacks, the stall dump, the
+reclaim pass and `refcount()` see nothing different.
+
+**The body** (`aot-gen`, `emit_body`) is a loop over the proc's resume points: the entry, every branch destination, and
+the instruction after anything that may leave the frame or move the pc (a call, an `exec`, a jump). Each resume point starts
+an arm, and each arm is its own `#[inline(never)]` function (`{name}_{pc}`) returning the next pc or the `Flow` to hand
+back; the main function is `loop { pc = match pc { 12 => name_12(..)?, ... _ => aot::fallback(..) } }`. Inside an arm the
+instructions run in order. Each instruction does what the interpreter loop does around `step`: the reclaim check
+(`aot::due`), the frame's pc set past it, then the operation.
+
+- Number fast paths (`GetLocal`, `GetArg`, `SetLocal`, `PushNum`, `Cmp`, `Arith`, `Test`, the jumps): inline code in
+  `aot.rs` that handles numbers and nulls on the spot and calls the `Vm::op_*` method (out of line) for anything else, so the
+  semantics stay the method's.
+- Every other instruction: `aot::step_one` (the interpreter's own `step`, not inlined) on that instruction. The arm still
+  saves the dispatch and the loop around it.
+
+Operands that are content (local and argument indices, number constants, jump targets, opcodes) are written into the code;
+operands that are image ids (field names, strings, globals, procs, the field-cache and call-cache sites) are read from the
+decoded form at run time. An instruction with no decoded form runs `op_generic` (`exec`): every proc is eligible. A pc the
+body has no arm for runs through `aot::fallback`, which steps the instruction as the loop would.
+
+**Compile cost** decided this split. Inlining every op cost about 70 ms of rustc time per generated instruction (92 bodies,
+1,499 instructions: +107 s). Heavy ops through `step_one`, one function per arm and the number fast paths bring it to about
+8 ms per instruction (the full corpus, 1,388 bodies and 47,700 instructions: 410 s on the lane profile).
+
+**Budget.** A loop back-edge charges the slice budget as the loop does (`aot::back_edge`), and an `exec` that stays in the
+frame charges what the loop's frame turn would (`aot::stay`): a yield happens at the same instruction with a body as without.
+
+**No operation is written twice.** `step`'s arms are the `Vm::op_*` methods; the generator only calls them. Control flow
+(jumps, the budget) is the generator's own.
+
+**Matching bodies to procs: the shape.** `aot::shape_hash` hashes what a body depends on: the instruction count, every
+opcode, and every operand with the image ids masked (targets, words, local and argument indices and number constants are
+kept). Two procs of one shape run one body correctly, whatever they are called and whatever ids the image gave their
+strings. At install every proc's shape is looked up; a body whose label (the path it was generated from) names a proc that
+no longer has its shape is reported stale (`aot: stale <path>: body changed`) and that proc is interpreted.
+
+## Flags
+
+- `BWORLD_AOT=0`: install nothing. Unset, `1` or `all`: install every matching body. `BWORLD_AOT=a|b` (proc paths) or
+  `BWORLD_AOT=@file` (one path a line): only those procs.
+- `BWORLD_AOT_TRACE=1`: print the install report from `Vm::install_aot` (bworld prints its summary line anyway: `[aot] ...`).
+- `BVM_PROFILE=1`: every proc runs interpreted (the profile counts and times instructions in the interpreter loop).
+
+## Building
+
+    bash runtime/tools/aot_build.sh <image>... [--procs all|list:<file>] [--examples "explore hostconf"]
+
+runs `aot-gen` (lane profile) over the images into `crates/game-aot/src/gen/`, prints the may-sleep counts, then builds the
+bworld examples with `--features aot` and prints cargo's time and the binary sizes. A server built without the feature, or
+with no `src/gen`, interprets every proc. `--procs list:<file>` takes proc paths, one a line (a profile's top list).
+
+## Proofs
+
+1. `bash runtime/tools/aot_corpus_proof.sh`: bodies for every proc of the interpreter corpus, the host and sight corpora and
+   the micro-benchmark; the host and sight corpora run with `BWORLD_AOT=0` and `1` and must print identical transcripts; the
+   interpreter corpus runs both ways in `game-aot/tests/corpus.rs` (MemHost) and must too.
+2. Game boot, off and on (`BWORLD_STATE_DIGEST`, the replacement lane's paired boot, when it lands).
+3. Bisect (`tools/aot_bisect.py`): halves the installed set through `BWORLD_AOT=@file` until one proc is left.
+
+## Adding an emitter
+
+A new decoded shape is added in `fastcode.rs` as a `Fast` variant, a `decode_fast` arm and an `op_*` method that `step` calls;
+then `aot-gen`'s `kind_of` gets its kind. That is enough: a non-inline op runs through `aot::step_one`. To make it
+inline, add it to `inline()` and give `emit_insn` an arm calling a fast path in `aot.rs` (number case inline, the `op_*`
+method out of line; content operands as constants, id operands through `from_fast`). Its kind (`Straight` stays in the frame, `Jump` may move the pc, `Leave` may leave the frame).
+The operation's behaviour lives in the one method. `AOT_GEN_INLINE=0` makes the generator emit jumps only (for
+measuring what the fast paths buy).
+
+## Bisecting a difference
+
+    python runtime/tools/aot_bisect.py --procs <file> --check "<command that exits 0 when the run matches>"
+
+`--procs` lists the suspect proc paths, one a line (`crates/game-aot/src/gen/index.txt` works as it is: its rows are
+`<shape> <file> <paths>...`). The check runs with `BWORLD_AOT=@<subset>`; each step keeps the half that still fails, until
+one proc is left (or the failure needs two procs together, which it reports). A check is a paired digest comparison, or a
+`hostconf` run compared with `cmp` against the `BWORLD_AOT=0` transcript. `BWORLD_AOT_TRACE=1` on the last run shows the
+body installed.

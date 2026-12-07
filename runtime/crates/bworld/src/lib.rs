@@ -12,6 +12,7 @@
 //! * `census`: runtime errors grouped by failing opcode and message shape (the boot report's census tables).
 //! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
+pub mod aot;
 pub mod boot;
 pub mod census;
 pub mod conformance;

@@ -1,0 +1,14 @@
+[package]
+name = "rustydream-aot-gen"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Writes generated native bodies of DM procs as Rust source for game-aot (runtime/docs/aot.md)"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }
+
+[[bin]]
+name = "aot-gen"
+path = "src/main.rs"

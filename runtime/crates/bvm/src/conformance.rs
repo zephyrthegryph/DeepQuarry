@@ -185,6 +185,10 @@ impl MemHost {
 }
 
 impl Host for MemHost {
+    fn aot_body(&self, vm: &Vm, proc: rustydream_image::ProcId) -> Option<crate::aot::NativeBody<Self>> {
+        vm.aot_body::<Self>(proc)
+    }
+
     fn is_file(&self, v: &Value) -> bool {
         matches!(v, Value::Obj(o) if self.files.contains_key(o))
     }
@@ -379,13 +383,21 @@ impl Host for MemHost {
 
 /// Run `conf_main()` of a compiled corpus; returns the log lines it wrote.
 pub fn run_bvm(dmb: &Path) -> Result<Vec<String>, String> {
+    run_bvm_with(dmb, |_| {}, |_| {})
+}
+
+/// [`run_bvm`] with `setup` run on the interpreter first and `after` on it at the end (the generated-code corpus test installs
+/// its bodies, then counts the frames they ran).
+pub fn run_bvm_with(dmb: &Path, setup: impl FnOnce(&mut Vm), after: impl FnOnce(&Vm)) -> Result<Vec<String>, String> {
     let image = Arc::new(rustydream_image::from_dmb::from_dmb(dmb).map_err(|e| format!("from_dmb: {e:?}"))?);
     let mut vm = Vm::new(image.clone());
+    setup(&mut vm);
     let mut host = MemHost::new(image);
     vm.run_global_init(&mut host).map_err(|e| format!("global init: {e}"))?;
     let proc = vm.find_global_proc(b"conf_main").ok_or("no conf_main")?;
     let mut sched = Scheduler::new();
     sched.call(&mut vm, &mut host, proc, Value::Null, vec![]).map_err(|e| format!("conf_main: {e}"))?;
+    after(&vm);
     let text = host.log.join("\n");
     Ok(text.split('\n').map(str::to_string).collect())
 }

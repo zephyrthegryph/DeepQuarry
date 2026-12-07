@@ -4453,6 +4453,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-aot-gen"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-image",
+]
+
+[[package]]
 name = "rustydream-bvm"
 version = "0.1.0"
 dependencies = [
@@ -4467,6 +4475,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "rustydream-bvm",
+ "rustydream-game-aot",
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
@@ -4561,6 +4570,15 @@ dependencies = [
  "thiserror 2.0.20",
  "toml 0.8.23",
  "xxhash-rust",
+]
+
+[[package]]
+name = "rustydream-game-aot"
+version = "0.1.0"
+dependencies = [
+ "byond-dmb",
+ "rustydream-bvm",
+ "rustydream-image",
 ]
 
 [[package]]
