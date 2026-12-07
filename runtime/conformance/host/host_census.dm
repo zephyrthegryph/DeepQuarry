@@ -316,3 +316,16 @@ var/global/census_gsized[4]
     var/list/none = flist("data/census_flist_missing/")
     fdel("data/census_flist/")
     world.log << "[jointext(all, ",")] | [jointext(some, ",")] | [islist(none)] [length(none)]"
+// `new /type{var = value}` (get_tgui_plane_masters: `new /atom/movable/screen/plane_master{plane = X}`): the override is set before New().
+/obj/census_inst
+    var/a = 1
+    var/b = 2
+    var/seen
+/obj/census_inst/New()
+    seen = "[a]-[b]-[plane]"
+/proc/snip_census_new_instance()
+    var/obj/census_inst/O = new /obj/census_inst{a = 5; plane = 3}
+    var/list/L = list()
+    L += new /obj/census_inst{b = 7}
+    var/obj/census_inst/P = L[1]
+    world.log << "[O.a] [O.b] [O.plane] [O.seen] [P.a] [P.b] [P.seen]"
