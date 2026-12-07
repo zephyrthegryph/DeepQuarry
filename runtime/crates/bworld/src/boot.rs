@@ -341,6 +341,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             );
         }
     }
+    runner.world.ext_report("end");
     let world = &runner.world;
     eprintln!("[boot-image] turfs replaced in place by `new /turf/x(T)`: {}", world.turfs_replaced);
     let mut by_count: Vec<(&String, &u64)> = world.gaps.iter().collect();

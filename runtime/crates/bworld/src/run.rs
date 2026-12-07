@@ -272,6 +272,7 @@ impl Runner {
             self.vm.kept_len(),
             self.world.lists.rc.underflows
         );
+        self.world.ext_report("since boot");
     }
 
     /// The whole sequence. `log` receives one line per stage.

@@ -171,17 +171,8 @@ pub struct World {
     pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
     pub(crate) tags: HashMap<Vec<u8>, ObjId>,
     pub(crate) roots: Roots,
-    /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
-    pub(crate) ext_handles: Vec<(String, String)>,
-    /// `BWORLD_HEAT_TRACE=x,y,z`: after every verdigris call, the solid temperature of that turf is read and every change
-    /// is printed (`[heat-trace]`: world time, the bind, its DM caller, old -> new); the last value read.
-    pub(crate) heat_trace: Option<[i32; 3]>,
-    pub(crate) heat_trace_last: Option<f32>,
-    /// The neighbourhood report of the traced turf was printed (once per run).
-    pub(crate) heat_trace_reported: bool,
-    /// Strings handed to verdigris binds, by id (they outlive one call).
-    pub(crate) vg_strings: Vec<Text>,
-    pub(crate) vg_string_ids: HashMap<Text, u32>,
+    /// `load_ext` handles, the verdigris string table, the ext traces and counters (`ext.rs`).
+    pub(crate) ext: crate::ext::ExtState,
     pub(crate) files: HashMap<Vec<u8>, ObjId>,
     pub(crate) typesof_cache: HashMap<Vec<TypeId>, Vec<Value>>,
     /// Each type's direct subtypes (built on the first `typesof`).
@@ -326,15 +317,7 @@ impl World {
             defaults: vec![None; ntypes],
             tags: HashMap::new(),
             roots,
-            ext_handles: Vec::new(),
-            heat_trace: std::env::var("BWORLD_HEAT_TRACE").ok().and_then(|s| {
-                let v: Vec<i32> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
-                (v.len() == 3).then(|| [v[0], v[1], v[2]])
-            }),
-            heat_trace_last: None,
-            heat_trace_reported: false,
-            vg_strings: Vec::new(),
-            vg_string_ids: HashMap::new(),
+            ext: crate::ext::ExtState::from_env(),
             files: HashMap::new(),
             typesof_cache: HashMap::new(),
             type_children: Vec::new(),
