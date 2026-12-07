@@ -21,7 +21,7 @@
 #define VORE_SC_MAX 2048
 #define VORE_SC_DESC_MAX 8192
 
-#define VORE_VERSION	4	//This is a Define so you don't have to worry about magic numbers.
+#define VORE_VERSION	5	//This is a Define so you don't have to worry about magic numbers.
 
 #define VPANEL_DESCRIPTION_TAB 0
 #define VPANEL_EXAMINE_TAB 1

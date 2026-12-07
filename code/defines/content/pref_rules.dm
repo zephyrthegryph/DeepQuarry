@@ -118,5 +118,3 @@
 // Ask: a mechanic another player starts on purpose can ask its owner. The answer is a grant for that one player and mechanic.
 #define PREF_ASK_TIMEOUT (30 SECONDS)
 #define PREF_ASK_GRANT_TIME (60 SECONDS)
-/// Shown to the one who tried, besides the refusal, when its target was asked.
-#define PREF_ASKED "That character has been asked. Try again if they agree."
