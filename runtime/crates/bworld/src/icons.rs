@@ -103,6 +103,29 @@ impl World {
         }
     }
 
+    /// `icon(file, state, dir, frame)`: icon `i` keeps only frame `frame` (1-based) of each state, as a one-frame state; a state
+    /// with fewer frames is dropped (host corpus `animated_icon_ops`: `icon(I, null, null, 2)` is I's second frame alone).
+    pub(crate) fn icon_pick_frame(&mut self, i: usize, frame: u32) -> Result<(), String> {
+        let f = frame.saturating_sub(1);
+        self.icon_pixels(i)?;
+        let icon = &mut self.icons[i];
+        let px = icon.pixels.take().unwrap_or_default();
+        let (mut states, mut pixels) = (Vec::new(), Vec::new());
+        for (mut st, frames) in std::mem::take(&mut icon.states).into_iter().zip(px) {
+            if f >= st.frames.max(1) {
+                continue;
+            }
+            let dirs = st.directions.max(1);
+            pixels.push((0..dirs).filter_map(|d| frames.get((f * dirs + d) as usize).cloned()).collect());
+            st.frames = 1;
+            st.sheet = None;
+            states.push(st);
+        }
+        icon.states = states;
+        icon.pixels = Some(pixels);
+        Ok(())
+    }
+
     /// `icon(file, state, dir)`: icon `i` keeps only direction `dir` of each state; a state without that direction is dropped
     /// (`icon(f, s, NORTH)` of a one-direction state has no states: test `icon_state_directions_match_the_icon`).
     pub(crate) fn icon_pick_dir(&mut self, i: usize, dir: i32) -> Result<(), String> {

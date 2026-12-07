@@ -1,0 +1,11 @@
+# The replacement lock (runtime/docs/replacements.md): each replacement's covered DM bodies (hash of the canonical listing)
+# and the overrides of each in its owner's subtree. Written by `replacements <image> --update` only after the Rust was
+# brought in line with the DM; a mismatch at load leaves the DM running and prints `replace: stale`.
+replacement entry_signature /proc/entry_signature
+  body /proc/entry_signature b72c6574c3cf457e
+  sealed /proc/entry_signature = -
+  body /proc/entry_value_signature 665359a656613200
+  sealed /proc/entry_value_signature = -
+replacement entry_value_signature /proc/entry_value_signature
+  body /proc/entry_value_signature 665359a656613200
+  sealed /proc/entry_value_signature = -

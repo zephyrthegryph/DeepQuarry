@@ -125,6 +125,12 @@ impl Vm {
             // DreamDaemon 516.1687's text, both lines (corpus `sp2_recursion_limit_spawned`, host `sp2h_recursion_limit`).
             return Err(Trap::Runtime("Maximum recursion level reached (perhaps there is an infinite loop)\nTo avoid this safety check, set world.loop_checks=0.".into()));
         }
+        // The replacement table (`replace.rs`): one bounds test while nothing is installed.
+        if let Some(i) = self.repl.slot(proc) {
+            if matches!(mode, RetMode::Push) {
+                return self.enter_replaced(host, fib, i, proc, src, args);
+            }
+        }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_args(proc, args)?;
         self.push_frame(host, fib, proc, src, usr, args, mode);

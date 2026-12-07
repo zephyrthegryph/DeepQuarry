@@ -1003,7 +1003,7 @@ pub use prepared_contribution::{
     link_prepared_artifact_tables_on_executor_with_bindings, prepare_contribution,
     PreparedContribution, PreparedModifiedSeed, ReusableProcedureArtifact,
 };
-pub(crate) use prepared_contribution::PreparedPatchRecord;
+pub(crate) use prepared_contribution::{link_prepared_units_on_executor_with_bindings, PreparedPatchRecord};
 pub(crate) use procedure_artifact::patch::{Footprint, FOOTPRINT_NAMES};
 
 #[cfg(test)]

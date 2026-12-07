@@ -8,6 +8,8 @@ description = "World model built from a ProgramImage: types, globals, map, and t
 [dependencies]
 rustydream-image = { path = "../image" }
 rustydream-bvm = { path = "../bvm" }
+# The game's replacement table (`runtime/docs/replacements.md`), installed at boot.
+rustydream-game-fast = { path = "../game-fast" }
 rustydream-resources = { path = "../resources" }
 # The network side (`net.rs`): the listener and protocol state machine run on the server crate's tokio threads.
 rustydream-server = { path = "../server" }

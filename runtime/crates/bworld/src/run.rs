@@ -183,6 +183,9 @@ impl Runner {
                         return true;
                     }
                 }
+                if self.world.digest.as_ref().is_some_and(|d| d.ticks.first().is_some_and(|k| *k < t)) {
+                    self.take_tick_digests(t);
+                }
                 self.now = t;
                 self.world.begin_tick();
                 if self.world.net.is_some() {
@@ -200,8 +203,13 @@ impl Runner {
             self.world.time = self.now;
             self.slices += 1;
             SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
-            let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
+            // A digest run yields only when a fiber sleeps or ends (`digest.rs`: the interleaving may not depend on instruction counts).
+            let budget = if self.world.digest.is_some() { u64::MAX } else { SLICE };
+            let out = self.vm.run(&mut self.world, &mut fiber, budget);
             SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+            if self.world.digest.as_ref().is_some_and(|d| !d.marks.is_empty()) {
+                self.take_digests();
+            }
             if !self.world.profile_marks.is_empty() {
                 self.profile_windows();
             }

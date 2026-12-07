@@ -87,3 +87,12 @@ identified.
 `vis_contents` lists that hold `x` (the same owners, so a loop over it, `in` and `length()` agree). Keeping one list per atom
 would make it a counted holder of its owners. The order of the owners is not compared either: DreamDaemon's follows its own
 object ids (`vis_locs_owners`), bworld's is by object id.
+
+## overlays_appearance_values
+
+An atom's `overlays` and `underlays` hold appearances in DreamDaemon: an image added is converted, so an equal image removes it
+(`-=`, `Remove()`), and the list compares equal item by item with an earlier copy of it (`overlays ^ copy` is empty after the same
+look is rebuilt from new images). bworld keeps the image objects themselves, so `-=` and `Remove()` of an equal image remove
+nothing, and a rebuilt look differs from a saved copy item by item (test `worn_redraw_glasses_toggle`). Converting needs an
+appearance value for every item added (an interned look per distinct set of appearance vars, as `x.appearance` reads already
+are) and a host hook on `+=`/`-=` of those lists in the interpreter; not done in lane 7.

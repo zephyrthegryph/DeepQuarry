@@ -263,8 +263,14 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     world.rsc_path = Some(std::env::var_os("BWORLD_RSC").map(std::path::PathBuf::from).unwrap_or_else(|| opts.input.with_extension("rsc")));
     world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();
-    let vm = rustydream_bvm::Vm::new(image.clone());
+    let mut vm = rustydream_bvm::Vm::new(image.clone());
     stage("interpreter", t, "string index and global table built");
+    let t = Instant::now();
+    let replaced = vm.install_replacements(rustydream_game_fast::REPLACEMENTS, rustydream_game_fast::LOCK);
+    for line in replaced.stale.iter().chain(replaced.refused.iter()) {
+        eprintln!("[boot-image] {line}");
+    }
+    stage("replacements", t, &replaced.summary());
     let mut runner = Runner::new(vm, world);
     // `BWORLD_PORT=<port>`: DreamDaemon's port argument, opened before world/New (`net.rs`; 0 is any free port, 1337 is refused).
     if let Ok(port) = std::env::var("BWORLD_PORT") {
@@ -387,6 +393,15 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], runner.vm.counters.field_ic_evictions
         );
         eprintln!("[boot-image] object storage: {}", runner.world.storage_report());
+        // The replacement table's rows (`runtime/docs/replacements.md`): calls, time (BVM_PROFILE=1), pure verifies.
+        let fallbacks = runner.vm.replacement_fallbacks();
+        for (name, proc, calls, ns, verified) in runner.vm.replacement_profile() {
+            let fell = fallbacks.iter().find(|f| f.0 == name).map_or(0, |f| f.1);
+            eprintln!("[boot-image] replacement {name} ({proc}): {calls} calls, {fell} fell through to the DM, {:.1} ms (BVM_PROFILE), {verified} verified", ns as f64 / 1e6);
+        }
+        if runner.vm.replacement_verify_failures() > 0 {
+            eprintln!("[boot-image] replacement verify FAILED {} times (`[replace-verify]` lines)", runner.vm.replacement_verify_failures());
+        }
     }
     eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
     for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {

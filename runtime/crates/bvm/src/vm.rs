@@ -285,6 +285,8 @@ pub struct Vm {
     pub(crate) del_procs: Vec<Option<Option<ProcId>>>,
     /// What the reclaim step did (`lifetime.rs`).
     pub lifetime: crate::lifetime::LifetimeStats,
+    /// The replacement table (`replace.rs`): procs a Rust function runs in place of the DM body.
+    pub(crate) repl: crate::replace::Table,
 }
 
 /// The constant starting values of a proc's frame ([`Vm::proc_defaults`]).
@@ -478,6 +480,7 @@ impl Vm {
             rc_cands: Vec::new(),
             del_procs: Vec::new(),
             lifetime: Default::default(),
+            repl: Default::default(),
             image,
         };
         (vm.type_pre, vm.type_last) = preorder(&vm.image);
