@@ -37,6 +37,17 @@ impl StringSeed {
             samples: Vec::new(),
         })
     }
+    /// The index of the very model this seed was taken from (a composition from the delta edits it in place, and every
+    /// string it interns is one the link numbered, so the table is the seed's).
+    pub(super) fn admit_same(&self, model: &Dmb) -> Option<StringIndex> {
+        (model.strings.len() == self.len).then(|| StringIndex {
+            base: Some(self.base.clone()),
+            buckets: HashMap::new(),
+            collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
+        })
+    }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
         if census.arc_object("retained.generation.string_index", &self.base) {
             for rows in self.base.collisions.values() {

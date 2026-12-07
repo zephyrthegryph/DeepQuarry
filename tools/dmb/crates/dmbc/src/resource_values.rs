@@ -59,6 +59,7 @@ impl crate::class_projection::TypeValuePolicy for CapturedResourceValues<'_> {
 
 /// Owned exact answers for final emission. Linker-assigned dense indexes remain
 /// the composition wrapper's responsibility, not a source policy snapshot.
+#[derive(Clone, PartialEq)]
 pub struct PreparedResourceValues {
     types: crate::type_values::PreparedTypeValues,
     resources: std::collections::BTreeMap<SymbolId, Result<dm_link::Key, ProjectionError>>,
@@ -92,6 +93,9 @@ impl PreparedResourceValues {
     }
 }
 impl crate::class_projection::TypeValuePolicy for PreparedResourceValues {
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        Some(crate::composition::output_identity("type and resource answers", self.clone()))
+    }
     fn world_name_default(&self) -> Option<Arc<[u8]>> {
         self.project_name.clone()
     }

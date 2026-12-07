@@ -26,8 +26,36 @@ ORDER = [
 ]
 
 
+# Repeated shapes `<base>#<k>` (k >= 1) for medians and accumulated edits in one session: each is a step of the same kind
+# from the state before it, on top of the rmvar state. The cycle body#k, addstr#k, dropstr#k, header#k (any prefix of it,
+# e.g. body#1 body#2 ... for repeated body edits) runs as: body#k sets p1's return to an integer of its own (from
+# dropstr#(k-1)'s or body#(k-1)'s); addstr#k returns a string of its own; dropstr#k returns an integer again; header#k
+# toggles p2's second parameter (present after odd k). Run them after warm newtype addvar rmvar.
+# `edit#k` is a body edit of its own (p1 returns 10k + 2) that never toggles the header: edit#1 ... edit#10 is the
+# repeated body shape with edits accumulating in one session.
+REPEATED = ("body", "addstr", "dropstr", "header", "edit")
+
+
+def repeated(shape):
+    """(base, k) of a repeated shape, else None."""
+    base, sep, k = shape.partition("#")
+    if not sep:
+        return None
+    if base not in REPEATED or not k.isdigit() or int(k) < 1:
+        sys.exit(f"shapes.py: unknown repeated shape {shape}")
+    return base, int(k)
+
+
 def features(shape):
     """The cumulative feature set of a shape's state."""
+    rep = repeated(shape)
+    if rep:
+        base, k = rep
+        f = features("rmvar")
+        f["header"] = (k % 2 == 1) if base == "header" else (base != "edit" and (k - 1) % 2 == 1)
+        f["body"] = {"body": ("edit", k), "edit": ("edit", k), "addstr": ("str", k), "dropstr": ("drop", k),
+                     "header": ("drop", k)}[base]
+        return f
     index = ORDER.index(shape)
     done = set(ORDER[: index + 1])
     f = {
@@ -55,7 +83,10 @@ def features(shape):
 def block(salt, f):
     t = f"/datum/lane_bench_{salt}"
     lines = ["", f"// lane bench block {salt}", t, "\tvar/v1 = 1", ""]
-    if f["body"] == "str":
+    if isinstance(f["body"], tuple):
+        kind, k = f["body"]
+        ret = f'"lane bench string {salt} {k}"' if kind == "str" else f"v1 + {10 * k + (2 if kind == 'edit' else 3)}"
+    elif f["body"] == "str":
         ret = f'"lane bench string {salt}"'
     elif f["body"] == "edit":
         ret = "v1 + 2"
