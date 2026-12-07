@@ -34,7 +34,8 @@ GLOBAL_LIST_INIT(vore_pref_actions, list(
 	sort_order = 10
 
 /// The wire shape of /datum/preference_editor/vore_prefs's build_ui_data(): the Vore Panel's preference data (/datum/vore_look/proc/get_preference_data())
-/// and the spontaneous-vore belly choices, null while the player has no body to read them from; and the adult content settings.
+/// and the spontaneous-vore choices (the bellies listed are the open slot's, read from its vore save), null while the player has no body to read the
+/// settings from; and the adult content settings.
 UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micro_pickup = bool()), prefs = nullable(row()), spont = nullable(row(active_belly = nullable(schema_text()), bellies = list_of(row()), spont_rear = nullable(schema_text()), spont_front = nullable(schema_text()), spont_left = nullable(schema_text()), spont_right = nullable(schema_text())))))
 
 /datum/preference_editor/vore_prefs/build_ui_data(datum/preferences/preferences)
@@ -45,12 +46,16 @@ UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micr
 	if(!M)
 		return list("adult" = adult, "prefs" = null, "spont" = null)
 	var/datum/vore_look/panel = M.vore_panel_ensure()
+	// The choices are the slot's bellies (the vore save the creator edits), not the bellies of the mob the player has now: a lobby mob has
+	// none, and a body in the round may hold others. The current belly of a body loaded from the slot is its first.
+	var/list/slot_bellies = preferences.belly_setup_store()?.saved_belly_rows() || list()
+	var/list/first_belly = length(slot_bellies) ? slot_bellies[1] : null
 	return list(
 		"adult" = adult,
 		"prefs" = panel.get_preference_data(M),
 		"spont" = list(
-			"active_belly" = vore_selected_of(M)?.name,
-			"bellies" = panel.get_vorebellies(M, FALSE),
+			"active_belly" = first_belly?["name"],
+			"bellies" = slot_bellies,
 			"spont_rear" = STATE_GET(M, spont_belly, spont_belly_rear),
 			"spont_front" = STATE_GET(M, spont_belly, spont_belly_front),
 			"spont_left" = STATE_GET(M, spont_belly, spont_belly_left),

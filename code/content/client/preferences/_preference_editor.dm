@@ -106,7 +106,9 @@ GLOBAL_LIST_EMPTY(editor_static_shared)
 ///   PREF_UPDATE_ACCEPTED  — apply preview, persist, refresh UI
 ///   PREF_UPDATE_REJECTED  — show an error (also: an argument failed its schema)
 ///   PREF_UPDATE_UNCHANGED — no-op (also: no handler for `action`)
-/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/// `window` is the creator's tgui window the action was sent from (A.window_ui() of its editor_action), or null (a test, a call from code): an
+/// editor that runs another holder's ops passes it on, so their questions belong to the window the button was pressed in.
+/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
 	return PREF_UPDATE_UNCHANGED
 
 /// Runs before each of this editor's actions (after its args validated).

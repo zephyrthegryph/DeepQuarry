@@ -5,7 +5,6 @@ import {
   useEffectEvent,
   useState,
 } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { ColorSelector } from 'tgui/interfaces/ColorPickerModal';
 import { type HsvaColor, hexToHsva, hsvaToHex } from 'tgui-core/color';
@@ -13,6 +12,7 @@ import { Box, Floating, Stack } from 'tgui-core/components';
 import { VorePanelColorBox } from './VorePanelCommonElements';
 import { VorePanelEditNumber } from './VorePanelEditNumber';
 import { VorePanelTooltip } from './VorePanelTooltip';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelEditColor = (
   props: {
@@ -41,7 +41,7 @@ export const VorePanelEditColor = (
     onRealtimeValue: (val: string) => void;
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
   const {
     editMode,
     action,

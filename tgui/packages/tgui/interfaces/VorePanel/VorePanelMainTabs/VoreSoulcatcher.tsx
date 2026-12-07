@@ -1,4 +1,3 @@
-import { useBackend } from 'tgui/backend';
 import {
   Box,
   Dropdown,
@@ -15,6 +14,7 @@ import { VorePanelEditTextTabs } from '../VorePanelElements/VorePaneldEditTextTa
 import { VorePanelEditDropdown } from '../VorePanelElements/VorePanelEditDropdown';
 import { VorePanelEditSwitch } from '../VorePanelElements/VorePanelEditSwitch';
 import { VorePanelEditText } from '../VorePanelElements/VorePanelEditText';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { CatchSettings } from '../VoreSoulcatcherSettings/CatchSettings';
 import { GlobalOptions } from '../VoreSoulcatcherSettings/GlobalOptions';
@@ -82,7 +82,7 @@ const VoreSoulcatcherSection = (props: {
   editMode: boolean;
   persist_edit_mode: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     soulcatcher,

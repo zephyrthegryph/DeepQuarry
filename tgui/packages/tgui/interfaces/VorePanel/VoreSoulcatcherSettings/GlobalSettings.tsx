@@ -1,6 +1,6 @@
-import { useBackend } from 'tgui/backend';
 import { Button, LabeledList, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 
 export const GlobalSettings = (props: {
   editMode: boolean;
@@ -11,7 +11,7 @@ export const GlobalSettings = (props: {
   see_sr_projecting: BooleanLike;
   show_vore_sfx: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     editMode,
@@ -25,7 +25,7 @@ export const GlobalSettings = (props: {
 
   return (
     <LabeledList.Item label="Global Settings">
-      <Stack>
+      <Stack wrap="wrap">
         <Stack.Item>
           <Button
             disabled={!editMode}

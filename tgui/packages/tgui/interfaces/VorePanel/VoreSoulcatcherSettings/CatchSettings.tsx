@@ -1,6 +1,6 @@
-import { useBackend } from 'tgui/backend';
 import { Button, LabeledList, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 
 export const CatchSettings = (props: {
   editMode: boolean;
@@ -9,13 +9,13 @@ export const CatchSettings = (props: {
   catch_drain: BooleanLike;
   catch_ghost: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { editMode, catch_self, catch_prey, catch_drain, catch_ghost } = props;
 
   return (
     <LabeledList.Item label="Catch Settings">
-      <Stack>
+      <Stack wrap="wrap">
         <Stack.Item>
           <Button
             disabled={!editMode}
