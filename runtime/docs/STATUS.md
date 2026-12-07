@@ -1199,6 +1199,12 @@ with `PAIR_ENV_A=BWORLD_REPLACE=0`, same build), medians off / on and the median
 The Static entries CPU drop (0.64 s, every pair) is the clear part; the whole-init CPU drop (0.51 s) is within the noise of a
 loaded machine (pairs of 115-386 s wall). The boot profile's estimate for B5 was 1.4 s (with `datum_signature`, not replaced here).
 
+**Census, replacements off and on.** `test_census.py bw` on the first 600 normal-tier tests of the inventory, two 300-test worlds
+per side, same image and binary, `BWORLD_REPLACE=0` against the default (`2 installed, 0 stale` in the on side's boot report): 585
+pass / 15 fail on both sides, 0 status differences and 0 message differences (byte for byte). `replace_fixtures` passes and
+`replacements <image> --check` reports 2 installed, 0 stale on the master of 14:09. Not verified: the census beyond the first 600
+tests, a census against DreamDaemon, the tick-15 and tick-30 digests line by line, and timings on a quiet machine.
+
 
 ## 2026-12-07 Boot class A items A2, A3, A5 (feat/runtime-natives-direct-1)
 
