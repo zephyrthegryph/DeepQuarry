@@ -218,6 +218,9 @@ pub fn path_text(bytes: &[u8]) -> String {
 impl World {
     pub(crate) fn push_obj(&mut self, kind: Kind) -> ObjId {
         self.obj_gen += 1;
+        if let Some(d) = self.digest.as_mut() {
+            d.note_created(ObjId(self.objects.len() as u32));
+        }
         self.objects.push(Obj {
             kind,
             ty: None,
