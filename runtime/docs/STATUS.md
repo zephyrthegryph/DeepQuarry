@@ -822,3 +822,99 @@ Repro: `data/speed2/pair.sh <tag> <exeA> <exeB>` (a scratch script, not committe
 - Host built-ins are still dispatched by name text (`World::builtin`, lane runtime-match-6's file).
 - Not verified: the whole-tier census (`test_census.py`) was not run; the corpora, the bvm/bworld cargo tests and focus11 were.
   `host_known_differences.md` lists the recursion limit off by one frame against DreamDaemon (196 vs 197).
+
+## 2026-12-07 Object lifetime, tick benchmark (feat/runtime-speed-3, brief runtime_speed_3)
+
+**Lifetime rules (part 1).** bvm counts references and frees an object or list when its count reaches zero, as DreamDaemon does.
+- A count is one stored place: an object slot, a list item or associated value, a global, a frame's local, argument, `src`, `usr` or
+  `.`, an iteration snapshot, a parked fiber's value stack, and the host's holders (an atom's container, `world` variables, the tag
+  registry, an appearance's lists). Every store goes through a counted path (`Vm::store_counted`, `store_var`, `ListMut`, the host's
+  slot writes); `Counts::underflows` (`[live] underflows=`) is zero over boot and 120 s idle.
+- Expression temporaries (the running fiber's value stack, the `cache`/`cache_key` registers and their saved copies, a pending return
+  value) are not counted. The reclaim step (`Vm::reclaim`, `lifetime.rs`) runs at an instruction boundary of the outermost
+  interpreter loop (`nest == 0`) when something reached zero; it keeps what a temporary still holds and looks again after the next
+  local store, discarded value or statement marker at or above that frame (`kept_depth`). A value just made (`new`, `list()`) waits
+  in `Counts::fresh` until the next statement, store, pop or stop, where it has nearly always reached a variable.
+- Freeing an object runs its `Del()` (if the type has one) as a nested call; if `Del()` stored `src` somewhere the object stays
+  (`resurrected=`). Then its slots, extras, tag and cached lists are released last first, from a work list (no recursion, so a long
+  chain frees in one pass), and its id goes on a free list for the next object made (lists likewise, `ListStore` with `in_free`).
+- `del x` runs `Del()`, releases what `x` held and leaves a tombstone while references remain; the record is freed when the last
+  stale reference goes.
+- No cycle collection: a cycle stays until something `del`s a member, as on DreamDaemon.
+- Atoms on the map are held by their container's `contents`; an atom in null with no other reference is freed.
+- Tracing: `BVM_RC_KEEP_TRACE=1` (each reclaim pass and what it kept, with the holding frame and pc), `BVM_RC_TRACE=1` (first
+  underflows), `BVM_RC_CHECK=1` (`refcount()` against a heap walk), `BWORLD_LIVE_EVERY=<s>` (`[live]` counts).
+- Host corpus `host_lifetime.dm` (`lt_*`, DreamDaemon goldens); `host_known_differences.md` lists `lt_assoc_counts`, `lt_overlays` and
+  `lt_refcount_places`: the number `refcount()` reports for an associated key and in two transient positions, and an overlay object
+  that goes with its holder rather than when `vis_contents` is cut; no object goes earlier than on DreamDaemon.
+
+**Live objects** (`runtime/tools/bench_tick.py run --live 10`, the `-DBENCHMARK` world plus the probe `runtime/tools/bench/live_objects.dm`,
+`for(var/datum/D)` and `for(var/atom/A)` counts; boot, then 120 s idle; both hosts flat after init):
+
+| | after init | +60 s idle | +120 s idle |
+|---|---:|---:|---:|
+| DreamDaemon datums / atoms | 151 622 / 203 203 | 165 552 / 203 915 | 165 639 / 203 915 |
+| ours datums / atoms | 175 117 / 204 098 | 177 436 / 204 249 | 178 016 / 204 249 |
+| ours before this lane | | 567 936 / 203 979 (and growing) | |
+
+The remaining 12 k datums (a type census at 100 s, `--census`): 5 073 `/image`, 4 499 `/matrix`, 1 750 `/mutable_appearance`, 532
+`/datum/gas_mixture/turf`; every other type is within 200 of DreamDaemon. Whether DreamDaemon's `for(var/datum/D)` lists images,
+matrices and mutable appearances at all was not checked. Ours grows about 600 datums over 120 s idle against 90 on DreamDaemon,
+over ten times as many ticks (below).
+
+**Idle tick benchmark (part 2).** `runtime/tools/bench_tick.py` (`build`, `run --host dd|ours`, `table`) runs the game's `idle` scenario
+(the kernel's tick meter, `code/tests/benchmarks/_benchmark.dm`), 120 s with no clients. Our clock is not paced, so compare per tick.
+
+| run | init s | ticks | mean ms/tick | p50 | p99 | max |
+|---|---:|---:|---:|---:|---:|---:|
+| DreamDaemon | 52.7 | 4 720 | 2.315 | 1.500 | 6.250 | 100.6 |
+| ours | 52.4 | 48 887 | 2.281 | 1.500 | 9.500 | 126.1 |
+
+Top systems, ms per tick (fires): DreamDaemon Behaviours 1.155 (4 724), Lighting 0.043, Radiation 0.013, Stat Panels 0.011; ours
+Behaviours 1.854 (54 948), Lighting 0.040, Atmospherics 0.026, Radiation 0.017. Our Behaviours costs 1.6x per tick.
+
+**Micro-benchmark** (`runtime/tools/bench_micro.py`, medians of 5, ns per iteration; before = master at the lane's start, after = the
+lane's head; other lanes were running):
+
+| statement | DD | before | after | after/DD |
+|---|---:|---:|---:|---:|
+| empty loop | 124.6 | 61.3 | 55.1 | 0.44 |
+| `x = D.a` | 267.8 | 111.5 | 119.1 | 0.44 |
+| call, 0 args | 343.2 | 271.9 | 286.2 | 0.83 |
+| `L += i` | 331.0 | 240.0 | 255.2 | 0.77 |
+| `s = a + b` | 411.3 | 381.9 | 361.1 | 0.88 |
+| `new /datum` dropped | 363.5 | 536.6 | 615.5 | 1.69 |
+| `new /datum`, `del` | 468.5 | 986.6 | 875.2 | 1.87 |
+
+Before this lane a dropped datum was never freed; now each one is (`Del` lookup, slot release, id reuse), which is the extra cost of
+the dropped row. Stores of locals cost 5-15 ns more (the counted store).
+
+**Paired boots** (`runtime/tools/pair_boot.sh`, focus11, two builds started together, 3 pairs, medians, seconds):
+
+| | Static entries | Atoms | Init complete | Wall to exit | Tests |
+|---|---:|---:|---:|---:|---:|
+| before (lane start) | 3.56 | 24.91 | 41.50 | 75 | 11/11 |
+| after counting (50942d5) | 3.79 | 28.15 | 45.90 | 79 | 11/11 |
+
+A second set, counting against the head (deferred reclaim of made values), under heavier machine load: 36.61 against 37.67 Atoms,
+62.42 against 62.69 init: no measurable change.
+
+**Tests.** bvm and bworld cargo tests (unit, conformance, fixtures, host and sight corpora) pass; focus11 11/11 on DreamDaemon and on
+ours. `test_census.py` on a subset (the first 600 normal-tier tests, base and head on the same image): 595 of 600 match DreamDaemon
+both ways; one test newly matches (`engine/interim_pai_hud_actor`), one differed once (`shapeshift_panel_lists_granted_commands`, a
+10 s real-time wait for an off-tick portrait; it passed twice alone on the head, 9.3 s and 5.9 s, so it is load-sensitive).
+
+**Object header (part 3, item 6).** `bworld::world::Obj`, by field arithmetic about 136 bytes: kind, type (8), shared defaults
+`Arc<[Value]>` (16), sparse overrides `Vec<(u32, Value)>` (24), preorder (4), extras `Vec` (24), loc (8), contents `Vec<ObjId>` (24),
+cached contents and vars list ids (16), position (6), three flags. Counts live outside it (`Counts::obj`, one `u32` per id).
+
+### Where speed lane 3 stopped
+
+- Atoms is 28 s in a paired boot against 25 s at the lane's start and 19.8 s on DreamDaemon: counting costs about 3 s of boot. A
+  sampled boot is flat; the lifetime work visible in it (reclaim, `temporary_depth`, counted stores, `Counts::inc/dec`) is about 5 %.
+- `new` is still slower than DreamDaemon (1.7x dropped, 1.9x with `del`): the creation path (`exec_call` builds an argument vector,
+  `new_plan`, `create_object`, the `New` host call by name) was not reworked.
+- Part 3 items 1-5 (appearance ids, `vars`/`contents` as views, copy-on-write lists for iteration, arguments in the callee frame,
+  fused instructions) were not started; the time went to correctness of the counts (every store site) and the free path.
+- Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
+  an enumeration difference; DreamDaemon's own `new`/`del` cost split.
