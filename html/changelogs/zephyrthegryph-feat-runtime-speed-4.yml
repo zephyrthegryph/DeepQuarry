@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "RustyDream runtime: deferred reference counting. Frame places and the value stack are no longer counted while a proc runs; a reclaim pass scans the running fiber for what reached zero. The built-in New with no arguments is no longer called by name."

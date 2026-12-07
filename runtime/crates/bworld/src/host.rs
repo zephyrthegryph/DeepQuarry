@@ -1063,7 +1063,7 @@ impl Host for World {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
                 self.log_lines += 1;
                 if self.echo_log {
-                    println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
+                    println!("world.log: [{:.2}s cpu={:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time, String::from_utf8_lossy(text));
                 }
                 // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
                 if self.profile_windows {
@@ -1071,6 +1071,10 @@ impl Host for World {
                         if let Some(at) = rest.windows(15).position(|w| w == b" initialized in") {
                             self.profile_marks.push(String::from_utf8_lossy(&rest[..at]).into_owned());
                         }
+                    }
+                    // The end of init closes a window too (the boot profile's last init window, `stackdump.rs`).
+                    if text.starts_with(b"Initializations complete") {
+                        self.profile_marks.push("_init_complete".into());
                     }
                 }
                 if let Some(c) = self.log_capture.as_mut() {
@@ -1246,7 +1250,7 @@ impl Host for World {
                 for line in lines {
                     self.log_lines += 1;
                     if self.echo_log {
-                        println!("world.log: [{:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), self.time);
+                        println!("world.log: [{:.2}s cpu={:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), crate::run::thread_cpu_secs(), self.time);
                     }
                     if let Some(c) = self.log_capture.as_mut() {
                         c.push(line.clone());

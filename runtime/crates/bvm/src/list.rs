@@ -233,19 +233,27 @@ impl DmList {
 /// Reference counts of the heap (runtime_speed_3, part 1): how many stored places hold each object and each list. A place is a
 /// variable slot of an object, a list item or associated value, a global, a frame's local, argument, `src`, `usr` or `.`, an
 /// iteration's snapshot, a suspended fiber's value stack and the host's own holders (an atom's container, a `world` variable).
-/// Expression temporaries on a running fiber's value stack are not counted: the interpreter's reclaim step
-/// (`Vm::reclaim`) checks the running fiber's stack before it frees anything whose count reached zero.
+/// The running fiber's frames, value stack and registers are not counted (deferred counting, `lifetime.rs`): the interpreter's
+/// reclaim pass (`Vm::reclaim`) scans them before it frees anything in the zero table.
 #[derive(Debug, Default)]
 pub struct Counts {
     obj: Vec<u32>,
     list: Vec<u32>,
-    /// Objects and lists whose count reached zero (or that were made with none) since the last reclaim, while
-    /// [`Counts::collecting`]: the reclaim step's work list.
+    /// The zero table: objects and lists whose heap count reached zero, or that were made with none, since the last reclaim
+    /// pass, while [`Counts::collecting`]; and the entries the last pass kept because the running fiber held them. The running
+    /// fiber's frames are not counted (`lifetime.rs`), so an entry here may still be in use: the pass decides.
     pub zero: Vec<Value>,
-    /// Objects and lists made since the last statement boundary (made with no count): they join [`Counts::zero`] at the next
-    /// statement, discarded value or stop, not at the next instruction, where they are nearly always still on the value stack
-    /// on their way to a variable.
-    pub fresh: Vec<Value>,
+    /// A reclaim pass is due at the next instruction boundary of the outermost interpreter loop: a heap count reached zero, a
+    /// frame place let go of an uncounted value, or a statement began with new table entries (`lifetime.rs`). Made values do
+    /// not set it: they wait for the next statement, store or return, by when nearly all have reached a variable.
+    pub due: bool,
+    /// The frame clock: one tick per frame pushed (`Vm::push_frame`). A frame is frozen from the moment the frame above it is
+    /// pushed until that one returns, so a frame under one pushed at tick `p` cannot hold anything made at tick `p` or later:
+    /// the reclaim pass stops its scan there (`lifetime.rs`).
+    pub clock: u64,
+    /// The clock tick at which each object and list was made ([`Counts::born`]).
+    pub obj_born: Vec<u64>,
+    pub list_born: Vec<u64>,
     /// Set by the interpreter when its host frees objects ([`crate::Host::collects`]): only then is [`Counts::zero`] kept.
     pub collecting: bool,
     /// Decrements of a count that was already zero: a place stored a handle without counting it (a bug to trace with
@@ -297,6 +305,7 @@ impl Counts {
                 *n -= 1;
                 if *n == 0 && self.collecting {
                     self.zero.push(Value::Obj(o));
+                    self.due = true;
                 }
             }
             _ => self.underflow(&Value::Obj(o)),
@@ -310,6 +319,7 @@ impl Counts {
                 *n -= 1;
                 if *n == 0 && self.collecting {
                     self.zero.push(Value::List(l));
+                    self.due = true;
                 }
             }
             _ => self.underflow(&Value::List(l)),
@@ -340,25 +350,33 @@ impl Counts {
     /// if nothing does.
     #[inline]
     pub fn born(&mut self, v: Value) {
+        let clock = self.clock;
         match &v {
             Value::Obj(o) => {
-                if let Some(n) = self.obj.get_mut(o.0 as usize) {
+                let i = o.0 as usize;
+                if let Some(n) = self.obj.get_mut(i) {
                     *n = 0;
                 }
+                if i >= self.obj_born.len() {
+                    self.obj_born.resize(i + 1, 0);
+                }
+                self.obj_born[i] = clock;
             }
             Value::List(l) => {
-                if let Some(n) = self.list.get_mut(l.0 as usize) {
+                let i = l.0 as usize;
+                if let Some(n) = self.list.get_mut(i) {
                     *n = 0;
                 }
+                if i >= self.list_born.len() {
+                    self.list_born.resize(i + 1, 0);
+                }
+                self.list_born[i] = clock;
             }
             _ => return,
         }
         if self.collecting {
-            self.fresh.push(v);
-            // A proc without statement markers still reclaims: past this many the made values join the work list at once.
-            if self.fresh.len() >= 4096 {
-                self.zero.append(&mut self.fresh);
-            }
+            // Made with no count: a temporary until something on the heap stores it (the next pass frees it if nothing does).
+            self.zero.push(v);
         }
     }
 }
@@ -518,6 +536,9 @@ impl ListStore {
     }
 
     pub fn alloc(&mut self, list: DmList) -> ListId {
+        if crate::vm::COUNT_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::vm::LISTS_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         // No bump: a new list changes no reference count until it is stored somewhere, and every store bumps (`get_mut`, an
         // object's `obj_mut`, a global write). An id reused after `free` is covered by the bump in `free`.
         for v in list.items.iter().chain(list.assoc.iter().flatten()) {
