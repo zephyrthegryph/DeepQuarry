@@ -109,7 +109,8 @@ impl Vm {
     /// Push a frame for `proc`.
     pub(crate) fn enter(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, args: CallArgs, mode: RetMode) -> Result<(), Trap> {
         if fib.frames.len() >= self.max_depth {
-            return Err(Trap::Runtime("Maximum recursion level reached".into()));
+            // DreamDaemon 516.1687's text, both lines (corpus `sp2_recursion_limit_spawned`, host `sp2h_recursion_limit`).
+            return Err(Trap::Runtime("Maximum recursion level reached (perhaps there is an infinite loop)\nTo avoid this safety check, set world.loop_checks=0.".into()));
         }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_args(proc, args)?;

@@ -67,7 +67,7 @@ impl From<String> for Trap {
 /// Executed-instruction and unimplemented-opcode counters.
 #[derive(Clone, Debug, Default)]
 pub struct Counters {
-    /// Instructions run by opcode (index = opcode).
+    /// Instructions run by opcode (index = opcode); counted by the profiling loop only (`BVM_PROFILE=1`).
     pub executed: Vec<u64>,
     /// Sampled time (ns) and sample count by opcode, one instruction in 64 timed (`BVM_PROFILE=1`).
     pub op_nanos: Vec<(u64, u64)>,
@@ -228,7 +228,23 @@ pub struct Vm {
     pub errors_caught: BTreeMap<(u32, usize, u32, String), u64>,
     /// The proc running the host built-in in progress (host traces name the DM caller of a native call).
     pub host_caller: Option<ProcId>,
+    /// Per proc, the values a new frame starts its locals and its missing arguments with (built at the proc's first call: a
+    /// default is a constant, so the frame copies a slice instead of reading the image each call).
+    pub(crate) proc_defaults: Vec<Option<ProcDefaults>>,
+    /// Emptied local and argument vectors of returned frames, reused by the next frames ([`Vm::take_vec`]): a call allocates
+    /// nothing once the pool is warm.
+    pub(crate) vec_pool: Vec<Vec<Value>>,
 }
+
+/// The constant starting values of a proc's frame ([`Vm::proc_defaults`]).
+pub(crate) struct ProcDefaults {
+    pub locals: Box<[Value]>,
+    pub params: Box<[Value]>,
+}
+
+/// Vectors kept in [`Vm::vec_pool`]; a vector larger than [`POOL_VEC_MAX`] is freed instead.
+const POOL_MAX: usize = 256;
+const POOL_VEC_MAX: usize = 64;
 
 /// Stall watch: a guard thread sets [`DUMP_REQUEST`] when one slice has run too long; the next instruction any running
 /// interpreter loop executes (nested calls included) prints its fiber's stack and clears it. [`CURRENT_OP`] is the
@@ -313,7 +329,9 @@ impl Vm {
             category_roots: [None; 4],
             image_ty: None,
             type_paths: None,
-            max_depth: 1000,
+            // A thread holds at most 200 frames on DreamDaemon 516.1687 (corpus `sp2_recursion_limit_spawned`: a spawned thread
+            // reaches 199 calls below its own frame; host `sp2h_recursion_limit`).
+            max_depth: 200,
             profile: std::env::var_os("BVM_PROFILE").is_some(),
             call_trace: std::env::var("BVM_CALL_TRACE").ok(),
             new_name,
@@ -335,6 +353,8 @@ impl Vm {
             errors_at_census: None,
             errors_caught: BTreeMap::new(),
             host_caller: None,
+            proc_defaults: Vec::new(),
+            vec_pool: Vec::new(),
             image,
         };
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
@@ -874,15 +894,18 @@ impl Vm {
         if self.profile {
             *self.counters.proc_calls.entry(proc.0).or_insert(0) += 1;
         }
-        // The defaults are read through a clone of the image `Arc` (no per-call copy of the default lists).
-        let image = self.image.clone();
-        let def = &image.procs[proc.index()];
-        let nparams = def.params.len();
-        let locals = def.locals.iter().map(|l| self.const_value(&l.default)).collect();
+        let i = proc.index();
+        if self.proc_defaults.len() <= i || self.proc_defaults[i].is_none() {
+            self.build_proc_defaults(proc);
+        }
+        let Some(d) = &self.proc_defaults[i] else { unreachable!("built above") };
+        let nparams = d.params.len();
+        let mut locals = self.vec_pool.pop().unwrap_or_default();
+        locals.extend_from_slice(&d.locals);
         let passed = args.len();
         let mut args = args;
-        for p in def.params.iter().skip(args.len()) {
-            args.push(self.const_value(&p.default));
+        if passed < nparams {
+            args.extend_from_slice(&d.params[passed..]);
         }
         debug_assert!(args.len() >= nparams);
         fib.frames.push(Frame {
@@ -907,6 +930,47 @@ impl Vm {
             base: fib.stack.len(),
             mode,
         });
+    }
+
+    #[cold]
+    fn build_proc_defaults(&mut self, proc: ProcId) {
+        let image = self.image.clone();
+        let def = &image.procs[proc.index()];
+        let locals: Box<[Value]> = def.locals.iter().map(|l| self.const_value(&l.default)).collect();
+        let params: Box<[Value]> = def.params.iter().map(|p| self.const_value(&p.default)).collect();
+        let i = proc.index();
+        if self.proc_defaults.len() <= i {
+            self.proc_defaults.resize_with(i + 1, || None);
+        }
+        self.proc_defaults[i] = Some(ProcDefaults { locals, params });
+    }
+
+    /// An empty vector for a frame's locals or a call's arguments, from the pool when it has one.
+    #[inline]
+    pub(crate) fn take_vec(&mut self) -> Vec<Value> {
+        self.vec_pool.pop().unwrap_or_default()
+    }
+
+    /// Give a frame's vector back to the pool (its values are dropped now).
+    #[inline]
+    pub(crate) fn recycle_vec(&mut self, mut v: Vec<Value>) {
+        if v.capacity() != 0 && v.capacity() <= POOL_VEC_MAX && self.vec_pool.len() < POOL_MAX {
+            v.clear();
+            self.vec_pool.push(v);
+        }
+    }
+
+    /// Pop a call's `n` arguments into a pooled vector (bottom first).
+    #[inline]
+    pub(crate) fn pop_args_pooled(&mut self, fib: &mut Fiber, n: usize) -> Result<Vec<Value>, Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() < base + n {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        let mut v = self.take_vec();
+        let at = fib.stack.len() - n;
+        v.extend(fib.stack.drain(at..));
+        Ok(v)
     }
 
     /// The sampled per-proc self time (`BVM_PROFILE=1`), most first, estimated ms (one instruction in 64 is timed).
@@ -965,170 +1029,227 @@ impl Vm {
         format!("{path}/{name}")
     }
 
-    /// Run `fib` for at most `budget` instructions.
+    /// Run `fib` until it finishes, sleeps, or has spent `budget`. The budget is charged once per frame entry (a call, a
+    /// return, any instruction `exec` runs) and once per loop back-edge, not per instruction: it bounds a runaway loop and
+    /// sets how often a long fiber yields, and those are the only places where either can happen.
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        if self.profile {
+            self.run_loop::<true, H>(host, fib, budget)
+        } else {
+            self.run_loop::<false, H>(host, fib, budget)
+        }
+    }
+
+    /// The interpreter loop. `PROFILE` (`BVM_PROFILE=1`) counts every instruction by opcode and times one in 64; the plain
+    /// loop does neither.
+    fn run_loop<const PROFILE: bool, H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         let image = self.image.clone();
         let mut left = budget;
-        // The running proc's pre-decoded code (`fastcode.rs`), refreshed when a call or return changes the proc.
+        // The running proc's decoded code (`fastcode.rs`), refreshed when a call or return changes the proc.
         let mut cur_proc: Option<ProcId> = None;
         let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
-        loop {
-            let Some(frame) = fib.frames.last_mut() else {
+        'frame: loop {
+            let Some(frame) = fib.frames.last() else {
                 return Ok(Outcome::Done(Value::Null));
             };
             if left == 0 {
                 return Ok(Outcome::Yield);
             }
             left -= 1;
+            if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
+                self.stall_dump(fib);
+            }
             let proc = frame.proc;
-            let pc = frame.pc;
+            if cur_proc != Some(proc) {
+                cur_fast = self.fast_code(proc);
+                cur_proc = Some(proc);
+            }
             let code = &image.procs[proc.index()].code;
-            let result = if pc >= code.len() {
-                self.do_return(fib, None)
-            } else {
-                frame.pc += 1;
-                let insn = &code[pc];
-                if matches!(insn.opcode, 0x84 | 0x85) {
-                    continue;
-                }
-                let op = insn.opcode as usize;
-                if cur_proc != Some(proc) {
-                    cur_fast = self.fast_code(proc);
-                    cur_proc = Some(proc);
-                }
-                let fop = cur_fast.get(pc).copied().unwrap_or(crate::fastcode::Fast::Generic);
-                CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
-                if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
-                    DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
-                    let frames: Vec<String> = fib.backtrace().iter().rev().take(24).map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p))).collect();
-                    eprintln!(
-                        "[bvm-stall] running fiber ({} frames, innermost first, {} detached waiting; refcount() so far: {} from the heap cache, {} heap walks, {} values in frame-only lists):",
-                        fib.frames.len(),
-                        self.detached.len(),
-                        self.refcount_stats.0,
-                        self.refcount_stats.1,
-                        self.refcount_frame_values
-                    );
-                    for f in frames {
-                        eprintln!("[bvm-stall]     {f}");
+            loop {
+                let pc = Vm::frame(fib).pc;
+                let (fop, insn) = match (cur_fast.get(pc), code.get(pc)) {
+                    (Some(f), Some(i)) => (*f, i),
+                    _ => {
+                        let r = self.do_return(fib, None);
+                        if let Some(out) = self.settle(host, fib, &image, proc, pc, r)? {
+                            return Ok(out);
+                        }
+                        continue 'frame;
                     }
-                    if self.profile {
-                        self.print_proc_profile("[bvm-stall] proc self time so far", 15);
-                    }
-                }
-                if op >= self.counters.executed.len() {
-                    self.counters.executed.resize(op + 1, 0);
-                }
-                self.counters.executed[op] += 1;
-                if self.profile && self.counters.executed[op] % 64 == 0 {
-                    let t = std::time::Instant::now();
-                    let r = self.exec_fast(host, fib, insn, fop);
-                    if op >= self.counters.op_nanos.len() {
-                        self.counters.op_nanos.resize(op + 1, (0, 0));
-                    }
-                    let e = &mut self.counters.op_nanos[op];
-                    let ns = t.elapsed().as_nanos() as u64;
-                    e.0 += ns;
-                    e.1 += 1;
-                    *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
-                    if op == 0x33 || op == 0x34 {
-                        if let Some(Operand::Var(v)) = insn.operands.first() {
-                            let e = self.counters.var_nanos.entry((if op == 0x33 { "GetVar" } else { "SetVar" }, var_kind(v))).or_insert((0, 0));
-                            e.0 += ns;
-                            e.1 += 1;
-                            if op == 0x34 {
-                                if let rustydream_image::VarRef::SetCache(_, b) = v {
-                                    if let rustydream_image::VarRef::Field(f) = b.as_ref() {
-                                        let e = self.counters.field_write_nanos.entry(*f).or_insert((0, 0));
-                                        e.0 += ns;
-                                        e.1 += 1;
-                                    }
-                                }
-                            }
+                };
+                Vm::frame(fib).pc = pc + 1;
+                let flow = if PROFILE { self.step_profiled(host, fib, insn, fop, proc) } else { self.step(host, fib, insn, fop) };
+                match flow {
+                    crate::fastcode::Flow::Same => {}
+                    crate::fastcode::Flow::Back => {
+                        if left == 0 {
+                            return Ok(Outcome::Yield);
+                        }
+                        left -= 1;
+                        if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
+                            self.stall_dump(fib);
                         }
                     }
-                    r
-                } else {
-                    self.exec_fast(host, fib, insn, fop)
-                }
-            };
-            match result {
-                Ok(Step::Next) => {}
-                Ok(Step::Sleep(d)) => {
-                    // `set waitfor = FALSE`: the proc's caller carries on at once with null while the proc (and what it called) sleeps on.
-                    let detach = fib.frames.iter().rposition(|f| image.procs[f.proc.index()].flags_compact & 4 == 0);
-                    match detach {
-                        Some(k) if k > 0 => {
-                            let mut tail = fib.frames.split_off(k);
-                            let base = tail[0].base;
-                            let stack = fib.stack.split_off(base);
-                            for f in tail.iter_mut() {
-                                f.base -= base;
-                            }
-                            match std::mem::replace(&mut tail[0].mode, RetMode::Discard) {
-                                RetMode::Push => fib.stack.push(Value::Null),
-                                RetMode::Discard => {}
-                                RetMode::PushValue(v) => fib.stack.push(v),
-                            }
-                            fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid() }));
+                    crate::fastcode::Flow::Out(Ok(Step::Next)) => continue 'frame,
+                    crate::fastcode::Flow::Out(r) => {
+                        if let Some(out) = self.settle(host, fib, &image, proc, pc, r)? {
+                            return Ok(out);
                         }
-                        _ => return Ok(Outcome::Sleep(d)),
-                    }
-                }
-                Ok(Step::Done(v)) => return Ok(Outcome::Done(v)),
-                Err(Trap::Unimplemented(op)) => {
-                    *self.counters.unimplemented.entry(op).or_insert(0) += 1;
-                    let name = ops::lookup(op).map(|r| r.name).unwrap_or("?");
-                    return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
-                }
-                Err(Trap::Runtime(msg)) => {
-                    if std::env::var_os("BVM_ERR_TRACE").is_some() {
-                        let def = &image.procs[proc.index()];
-                        let path = def.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
-                        let name = def.name.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
-                        eprintln!("[bvm-err] {msg} in {path}/{name} pc {pc} (opcode {:#x})", insn_op(&image.procs[proc.index()].code, pc));
-                        // The frame's values: src, args and locals by name, objects with their type (which instance failed).
-                        if let Some(f) = fib.frames.last() {
-                            let show = |v: &Value| match v {
-                                Value::Obj(o) => match host.type_of(*o) {
-                                    Some(t) => format!("{}#{}", String::from_utf8_lossy(image.string(image.types[t.index()].path)), o.0),
-                                    None => format!("obj#{}", o.0),
-                                },
-                                Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(60)])),
-                                Value::Num(n) => format!("{n}"),
-                                other => other.kind_name().to_string(),
-                            };
-                            let named = |n: StrId| String::from_utf8_lossy(image.string(n)).into_owned();
-                            let mut line = format!("  src {}", show(&f.src));
-                            for (i, a) in f.args.iter().enumerate() {
-                                line.push_str(&format!(" | {}={}", def.params.get(i).map_or(String::new(), |p| named(p.name)), show(a)));
-                            }
-                            for (i, l) in f.locals.iter().enumerate() {
-                                line.push_str(&format!(" | {}={}", def.locals.get(i).map_or(String::new(), |p| named(p.name)), show(l)));
-                            }
-                            eprintln!("[bvm-err]{line}");
-                        }
-                    }
-                    let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
-                    *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
-                    if fib.frames.iter().any(|f| !f.tries.is_empty()) {
-                        *self.errors_caught.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
-                        let v = host.runtime_exception(&msg);
-                        let _ = self.unwind(fib, v);
-                    } else {
-                        self.abort_proc(host, fib, &msg)?;
-                    }
-                }
-                Err(Trap::Throw(v)) => {
-                    if fib.frames.iter().any(|f| !f.tries.is_empty()) {
-                        let _ = self.unwind(fib, v);
-                    } else {
-                        // DreamDaemon logs a thrown non-exception with an empty message.
-                        self.abort_proc(host, fib, "")?;
+                        continue 'frame;
                     }
                 }
             }
         }
+    }
+
+    /// One instruction under `BVM_PROFILE`: counted by opcode, one in 64 timed (by opcode, by proc, by variable kind).
+    #[inline(never)]
+    fn step_profiled<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fop: crate::fastcode::Fast, proc: ProcId) -> crate::fastcode::Flow {
+        if matches!(fop, crate::fastcode::Fast::Nop) {
+            return crate::fastcode::Flow::Same;
+        }
+        let op = insn.opcode as usize;
+        if op >= self.counters.executed.len() {
+            self.counters.executed.resize(op + 1, 0);
+        }
+        self.counters.executed[op] += 1;
+        if self.counters.executed[op] % 64 != 0 {
+            return self.step(host, fib, insn, fop);
+        }
+        let t = std::time::Instant::now();
+        let r = self.step(host, fib, insn, fop);
+        if op >= self.counters.op_nanos.len() {
+            self.counters.op_nanos.resize(op + 1, (0, 0));
+        }
+        let e = &mut self.counters.op_nanos[op];
+        let ns = t.elapsed().as_nanos() as u64;
+        e.0 += ns;
+        e.1 += 1;
+        *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
+        if op == 0x33 || op == 0x34 {
+            if let Some(Operand::Var(v)) = insn.operands.first() {
+                let e = self.counters.var_nanos.entry((if op == 0x33 { "GetVar" } else { "SetVar" }, var_kind(v))).or_insert((0, 0));
+                e.0 += ns;
+                e.1 += 1;
+                if op == 0x34 {
+                    if let rustydream_image::VarRef::SetCache(_, b) = v {
+                        if let rustydream_image::VarRef::Field(f) = b.as_ref() {
+                            let e = self.counters.field_write_nanos.entry(*f).or_insert((0, 0));
+                            e.0 += ns;
+                            e.1 += 1;
+                        }
+                    }
+                }
+            }
+        }
+        r
+    }
+
+    /// The stall watch's request ([`DUMP_REQUEST`]): print the running fiber's stack, answered at a frame entry or a loop
+    /// back-edge.
+    #[cold]
+    #[inline(never)]
+    fn stall_dump(&mut self, fib: &Fiber) {
+        DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
+        let frames: Vec<String> = fib.backtrace().iter().rev().take(24).map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p))).collect();
+        eprintln!(
+            "[bvm-stall] running fiber ({} frames, innermost first, {} detached waiting; refcount() so far: {} from the heap cache, {} heap walks, {} values in frame-only lists):",
+            fib.frames.len(),
+            self.detached.len(),
+            self.refcount_stats.0,
+            self.refcount_stats.1,
+            self.refcount_frame_values
+        );
+        for f in frames {
+            eprintln!("[bvm-stall]     {f}");
+        }
+        if self.profile {
+            self.print_proc_profile("[bvm-stall] proc self time so far", 15);
+        }
+    }
+
+    /// What an instruction's result means for the fiber, other than carrying on (`Ok(Step::Next)` returns `None` at once):
+    /// a sleep (here or detached for `set waitfor = FALSE`), the end, or a runtime error, thrown value or unimplemented opcode
+    /// raised by the instruction at `pc` of `proc`.
+    #[inline(never)]
+    fn settle<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, image: &Arc<ProgramImage>, proc: ProcId, pc: usize, result: Result<Step, Trap>) -> Result<Option<Outcome>, VmError> {
+            match result {
+            Ok(Step::Next) => {}
+            Ok(Step::Sleep(d)) => {
+                // `set waitfor = FALSE`: the proc's caller carries on at once with null while the proc (and what it called) sleeps on.
+                let detach = fib.frames.iter().rposition(|f| image.procs[f.proc.index()].flags_compact & 4 == 0);
+                match detach {
+                    Some(k) if k > 0 => {
+                        let mut tail = fib.frames.split_off(k);
+                        let base = tail[0].base;
+                        let stack = fib.stack.split_off(base);
+                        for f in tail.iter_mut() {
+                            f.base -= base;
+                        }
+                        match std::mem::replace(&mut tail[0].mode, RetMode::Discard) {
+                            RetMode::Push => fib.stack.push(Value::Null),
+                            RetMode::Discard => {}
+                            RetMode::PushValue(v) => fib.stack.push(v),
+                        }
+                        fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid() }));
+                    }
+                    _ => return Ok(Some(Outcome::Sleep(d))),
+                }
+            }
+            Ok(Step::Done(v)) => return Ok(Some(Outcome::Done(v))),
+            Err(Trap::Unimplemented(op)) => {
+                *self.counters.unimplemented.entry(op).or_insert(0) += 1;
+                let name = ops::lookup(op).map(|r| r.name).unwrap_or("?");
+                return Err(self.fatal(fib, proc, pc, format!("opcode {op:#x} ({name}) is not implemented"), Some(op)));
+            }
+            Err(Trap::Runtime(msg)) => {
+                if std::env::var_os("BVM_ERR_TRACE").is_some() {
+                    let def = &image.procs[proc.index()];
+                    let path = def.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                    let name = def.name.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                    eprintln!("[bvm-err] {msg} in {path}/{name} pc {pc} (opcode {:#x})", insn_op(&image.procs[proc.index()].code, pc));
+                    // The frame's values: src, args and locals by name, objects with their type (which instance failed).
+                    if let Some(f) = fib.frames.last() {
+                        let show = |v: &Value| match v {
+                            Value::Obj(o) => match host.type_of(*o) {
+                                Some(t) => format!("{}#{}", String::from_utf8_lossy(image.string(image.types[t.index()].path)), o.0),
+                                None => format!("obj#{}", o.0),
+                            },
+                            Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(60)])),
+                            Value::Num(n) => format!("{n}"),
+                            other => other.kind_name().to_string(),
+                        };
+                        let named = |n: StrId| String::from_utf8_lossy(image.string(n)).into_owned();
+                        let mut line = format!("  src {}", show(&f.src));
+                        for (i, a) in f.args.iter().enumerate() {
+                            line.push_str(&format!(" | {}={}", def.params.get(i).map_or(String::new(), |p| named(p.name)), show(a)));
+                        }
+                        for (i, l) in f.locals.iter().enumerate() {
+                            line.push_str(&format!(" | {}={}", def.locals.get(i).map_or(String::new(), |p| named(p.name)), show(l)));
+                        }
+                        eprintln!("[bvm-err]{line}");
+                    }
+                }
+                let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
+                *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
+                if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                    *self.errors_caught.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
+                    let v = host.runtime_exception(&msg);
+                    let _ = self.unwind(fib, v);
+                } else {
+                    self.abort_proc(host, fib, &msg)?;
+                }
+            }
+            Err(Trap::Throw(v)) => {
+                if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                    let _ = self.unwind(fib, v);
+                } else {
+                    // DreamDaemon logs a thrown non-exception with an empty message.
+                    self.abort_proc(host, fib, "")?;
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// No `try` anywhere in the fiber: DreamDaemon logs the error and ends only the proc that
@@ -1169,12 +1290,16 @@ impl Vm {
 
     pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
         let frame = fib.frames.pop().expect("return with no frame");
-        let value = value.unwrap_or(frame.dot);
-        fib.stack.truncate(frame.base);
+        let Frame { locals, args, dot, base, mode, .. } = frame;
+        let value = value.unwrap_or(dot);
+        fib.stack.truncate(base);
+        self.recycle_vec(locals);
+        self.recycle_vec(args);
+        let frame_mode = mode;
         if fib.frames.is_empty() {
             return Ok(Step::Done(value));
         }
-        match frame.mode {
+        match frame_mode {
             RetMode::Push => fib.stack.push(value),
             RetMode::Discard => {}
             RetMode::PushValue(v) => fib.stack.push(v),

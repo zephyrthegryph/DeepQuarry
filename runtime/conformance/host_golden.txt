@@ -529,6 +529,11 @@ y 1 5
 1 / a,b,sub
  t 2 x
 === end
+=== sp2h_recursion_limit
+196 Maximum recursion level reached (perhaps there is an infinite loop)
+To avoid this safety check, set world.loop_checks=0.
+after 196
+=== end
 === speed1_builtins_through_a_site
 5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;
 === end

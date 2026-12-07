@@ -1619,6 +1619,10 @@ caught illegal: sqrt(-1.000000)
 === op_text_of
 opv4
 === end
+=== procnames_call_underscore
+u1
+1
+=== end
 === rand_float_args
 1 1
 === end
@@ -2095,6 +2099,46 @@ a(b)c|gi|||||1
 === rx_word_utf8
 0 0
 === end
+=== sp2_for_range
+123<1><2><3><4><5><6>
+=== end
+=== sp2_global
+10 10
+=== end
+=== sp2_named_args
+7,2,9
+4,2,8
+5,2,6
+1,2,3
+=== end
+=== sp2_number_forms
+1 1 4.5 pq 1.5 1 1 -2 3
+1 2 3 3 1
+div Division by zero
+=== end
+=== sp2_parent_chain
+c9ba25
+ba25
+=== end
+=== sp2_recursion
+11325
+11325
+=== end
+=== sp2_recursion_limit_spawned
+spawned 199 Maximum recursion level reached (perhaps there is an infinite loop)
+To avoid this safety check, set world.loop_checks=0.
+=== end
+=== sp2_sleep_mid_proc
+15
+=== end
+=== sp2_try_across_frames
+caught list index out of bounds b
+1,2,3
+=== end
+=== sp2_waitfor_false
+ start,caller
+start,caller,woke
+=== end
 === text_ascii2text
 Aa1é
 === end
@@ -2434,9 +2478,5 @@ ab
 === end
 === types_vars_write
 77
-=== end
-=== procnames_call_underscore
-u1
-1
 === end
 # end

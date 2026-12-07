@@ -452,8 +452,13 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     for (p, n) in nested.iter().take(10) {
         eprintln!("[boot-image] nested call slept (detached to the scheduler) {n} x: {}", runner.world.proc_label(rustydream_image::ProcId(*p)));
     }
-    let executed: u64 = runner.vm.counters.executed.iter().sum();
-    eprintln!("[boot-image] instructions run: {executed} ({:.1} M/s over the whole boot)", executed as f64 / 1e6 / total.elapsed().as_secs_f64());
+    // Instructions are counted only by the profiling loop (`BVM_PROFILE=1`): the plain loop counts nothing per instruction.
+    if runner.vm.profile {
+        let executed: u64 = runner.vm.counters.executed.iter().sum();
+        eprintln!("[boot-image] instructions run: {executed} ({:.1} M/s over the whole boot)", executed as f64 / 1e6 / total.elapsed().as_secs_f64());
+    } else {
+        eprintln!("[boot-image] instructions run: not counted (BVM_PROFILE=1 counts them)");
+    }
     eprintln!("[boot-image] total {:.2}s", total.elapsed().as_secs_f64());
     if failures > 0 || map_failed > 0 {
         return Err(format!("{failures} type check failures, {map_failed} map count mismatches"));
