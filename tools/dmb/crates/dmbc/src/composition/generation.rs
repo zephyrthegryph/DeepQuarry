@@ -436,10 +436,31 @@ impl RetainedGeneration {
             .ok_or("no retained image of the patch base")?;
         let _timer = DECODED.time();
         let encoded = image.rows.image().clone();
-        let model = Dmb::from_bytes(encoded.bytes()).map_err(|error| format!("retained image decode: {error:?}"))?;
+        let mut model = Dmb::from_bytes(encoded.bytes()).map_err(|error| format!("retained image decode: {error:?}"))?;
         let reencoded = encode_model(&model, None).map_err(|error| format!("retained image re-encode: {error:?}"))?;
         if reencoded.content_hash() != encoded.content_hash() {
             return Err("retained image does not re-encode from its model".into());
+        }
+        // The image is written in class order; the model the link edits holds class slots.
+        let order = self
+            .patch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .link
+            .as_ref()
+            .map(|link| crate::composition::class_order_of(&link.tables))
+            .transpose()
+            .map_err(|error| format!("{error:?}"))?
+            .unwrap_or_default();
+        if let Some(slots) = order.slots() {
+            crate::daemon_eprintln!("native incremental output: retained image decoded into class slots");
+            let len = model.classes.len();
+            let mut placeholder = model.classes.first().cloned().ok_or("retained image has no classes")?;
+            placeholder.initial_ids[0] = byond_dmb::ids::NONE;
+            model
+                .renumber_classes(&slots, len, &placeholder)
+                .map_err(|error| format!("retained image class slots: {error}"))?;
+            model.class_order = order;
         }
         *current = Some(Arc::new(Generation {
             inputs: CertifiedGenerationInputs::after_validation(model),
@@ -623,6 +644,35 @@ impl RetainedGeneration {
     ) -> Result<byond_dmb::dmb::EncodedDmb, String> {
         self.attempt
             .with_pending(|_| {
+                // The relinked rows hold class slots; the image is written in class order.
+                let order = self
+                    .patch
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .link
+                    .as_ref()
+                    .map(|link| crate::composition::class_order_of(&link.tables))
+                    .transpose()
+                    .map_err(|error| format!("{error:?}"))?
+                    .unwrap_or_default();
+                let translated: Vec<(usize, Arc<Vec<u32>>)>;
+                let rows = if order.is_identity() {
+                    rows
+                } else {
+                    let _profile = dm_profile::stage("patch.class_order");
+                    translated = rows
+                        .iter()
+                        .map(|(index, words)| {
+                            let words = match order.translate_code(words) {
+                                Ok(Some(written)) => Arc::new(written),
+                                Ok(None) => Arc::clone(words),
+                                Err(error) => return Err(format!("class order: {error}")),
+                            };
+                            Ok((*index, words))
+                        })
+                        .collect::<Result<_, String>>()?;
+                    &translated
+                };
                 let mut spliced = {
                     let _profile = dm_profile::stage("patch.splice");
                     image
