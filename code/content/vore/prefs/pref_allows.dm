@@ -40,7 +40,8 @@
 		return PREF_YES
 	if(M.afk_only && !pref_owner_is_away(owner))
 		return PREF_YES
-	return pref_setting_of(R, M)
+	var/ruled = pref_rules_decide(R, owner, actor, M, role || M.role)
+	return isnull(ruled) ? pref_setting_of(R, M) : ruled
 
 /// A non-player animal acting: what the "mobs may hunt me" setting is about.
 /proc/pref_actor_is_ai_animal(atom/actor)

@@ -42,6 +42,10 @@
 	var/consume_liquid_belly = FALSE	//starting off because if someone is into that, they'll toggle it first time they get the error. Otherway around would be more pref breaky.
 	var/receive_reagents = FALSE			//Pref for people to avoid others transfering reagents into them.
 	var/apply_reagents = TRUE				//Pref for people to avoid having stomach reagents applied to them
+	/// Rules by mechanic id (code/content/vore/prefs/pref_rule_store.dm): mechanic -> ordered list of rule rows. Null while there are none.
+	var/list/pref_rules
+	/// The rules checked before every mechanic's own.
+	var/list/pref_global_rules
 	var/give_reagents = FALSE				//Pref for people to avoid others taking reagents from them.
 	var/list/nutrition_messages = list( // ALLOW(instance_list): d: a record's nutrition_messages with starting entries, edited at runtime; one per mob
 							"They are starving! You can hear their stomach snarling from across the room!",

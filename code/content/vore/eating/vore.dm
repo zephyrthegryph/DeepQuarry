@@ -192,6 +192,10 @@
 			json_from_file["allow_capture_crystal"] = character["capture_crystal"] ? TRUE : FALSE
 		if(isnull(json_from_file["allow_borg_petting"]) && islist(character) && !isnull(character["borg_petting"]))
 			json_from_file["allow_borg_petting"] = character["borg_petting"] ? TRUE : FALSE
+	if(isnull(version) || version < 4)
+		// Version 4 added the rule lists. An older file's on/off settings load as the setting with no rules: the keys are written empty, never guessed.
+		json_from_file["pref_rules"] = null
+		json_from_file["pref_global_rules"] = null
 	return json_from_file
 
 /// the client this refers to (a relation view: null once it is deleted).
