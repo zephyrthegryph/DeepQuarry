@@ -65,7 +65,11 @@ pub(super) fn emit_numbered(
     prefix: &[String],
     numbering: Option<(Key, &dm_link::LinkTables)>,
 ) -> Result<(), CompositionError> {
-    let code = append_list(dmb, words)?;
+    // The frame's three list rows are link rows too (lane 11, N2).
+    let list_index = |slot: u32| {
+        numbering.and_then(|(owner, tables)| tables.index(crate::symbolic::procedure_list_key(owner, slot)))
+    };
+    let code = put_list(dmb, list_index(crate::symbolic::CODE_LIST), words)?;
     let index_of = |slot: usize| {
         numbering.and_then(|(owner, tables)| {
             tables.index(crate::symbolic::local_variable_key(owner, slot as u32))
@@ -77,7 +81,7 @@ pub(super) fn emit_numbered(
         let id = put_variable(dmb, index_of(slot), Variable { kind: 0, value: 0, name })?;
         locals.push(id);
     }
-    let locals = append_list(dmb, locals)?;
+    let locals = put_list(dmb, list_index(crate::symbolic::LOCALS_LIST), locals)?;
     let mut arguments = Vec::with_capacity(prefix.len().saturating_mul(4));
     for (position, name) in prefix.iter().enumerate() {
         let name = strings.intern(dmb, name.as_bytes())?;
@@ -86,7 +90,7 @@ pub(super) fn emit_numbered(
         // owner's declared types/defaults/value sources are intentionally absent.
         arguments.extend_from_slice(&[0, 0, id, 0]);
     }
-    let args = append_list(dmb, arguments)?;
+    let args = put_list(dmb, list_index(crate::symbolic::ARGUMENTS_LIST), arguments)?;
     dmb.procs.push(Proc {
         strings: [NONE; 4],
         source_parameter: 255,

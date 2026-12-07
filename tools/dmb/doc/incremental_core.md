@@ -2300,3 +2300,78 @@ N1:
 The link pays about 1 s more on the warm request (one more contributor row per variable record, 300k keys) and nothing
 measurable on the edit shapes (body 0.57 -> 0.52 s, addvar 1.50 -> 1.27 s, newtype 1.50 -> 1.11 s; noise is about
 0.3 s). Composition is unchanged in cost (it is still whole); N1 is the ownership step N3 needs, not a speed step.
+
+#### N2, first part (landed): the procedure-table rows' lists are link rows
+
+N2 is split in two because its two halves have different listings. This part covers the 397k list rows of
+procedure-table rows (82% of composition's lists); the class side's 87k (members 65.6k, headers 21.2k, plus the footer
+and the world procedure list) is the second part.
+
+- Keys: `Key::ListRow { owner, slot }` in `Table::List`, `owner` the same procedure digest as the frame's variable
+  records (`symbolic::procedure_list_key`), `slot` `CODE_LIST` 0, `LOCALS_LIST` 1, `ARGUMENTS_LIST` 2. Every procedure,
+  helper and initializer has exactly three (composition pushes all three even when empty), listed by `UnitLinkSource`
+  (the unit and each helper) and `InitializerLinkSource`; content `dm-procedure-list-v1` + slot.
+- Composition sizes `dmb.lists` to the link's `ListRow` extent with a shared placeholder (identity-compared; the reserved
+  0xFFFF row stays an empty row) and writes each row at its index (`composition::put_list`, from
+  `frame_contribution::emit_numbered`, the hit path included, and `helper_metadata::emit_numbered`). The class side
+  still appends after the link's rows (`append_list`). `WordLists` gained `set_shared` and `resize_shared`.
+- A procedure producer that appended a list, or a numbered row no producer wrote, prints `native compose: N procedure
+  list rows not numbered by the link, M numbered by the link and not written`, and `DMB_LINK_VERIFY=1` fails the request.
+  The row census now always counts (two lengths per note), since that line reads it.
+
+Not done in this part, and why: the class side's rows. Their listing must mirror the writers' branches exactly, as E1's
+class string listing does (`class_projection/string_demands.rs`): per class, the declaration list (`lists_and_procs[4]`,
+extended in place when the engine class already has one), the initial values list (`[3]`), the overrides list (written by
+members for native selectors and luminosity, then **replaced** by a new row in `headers.rs` `inherit_builtin_defaults`
+for a child class: the members row becomes unreferenced, which is most of the 1,225 unreferenced rows of the census), the
+procedure and verb lists (`[1]`/`[0]`, always a new row that copies the engine row's entries first, so the engine row
+becomes unreferenced too), the world procedure list and the variable footer. Keys: `ListRow { owner: digest of
+Key::Type(path) (or the world / footer), slot: the class field }`. The header writer should write its overrides row at
+the overrides key instead of appending a second row, so the unreferenced rows disappear (equivalent output, fewer rows).
+
+Proof (test dme, 16 shapes, `DMB_LINK_VERIFY=1`): 0 table, image and orphan mismatches; 397,194 lists numbered by the
+link, 0 appended by frames, helpers and initializers, no unwritten row (members 65,630 and headers 21,234 still append).
+`dmb-equiv --all --ignore-debug --ignore-order`: EQUIVALENT after dmerm against a cold compile, and against the base
+compiler's cold output. Production (newtype, addvar, body, midtype): 0 mismatches over 1,317,766-1,317,773 keys, 433,368
+lists numbered, EQUIVALENT after midtype. Tests: dm-link 43 passed; dmbc lib 1141 passed plus the two known failures
+(fs_watch rearming, flaky; intrinsic_initializer_facts mutability).
+
+Stage table after N2a (test dme; seconds wall/CPU). Link and compose are unchanged against N1 within noise: this part
+moves numbering, it does not yet make composition take deltas (N3).
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 42.88 | 74.63 | 0.00/0.0 | 0.00/0.0 | 2.51/3.2 | 9.45/17.1 | 1.04/1.7 | 0.07/0.1 | 1.30/2.1 | 2.83/6.0 | 4.59/9.8 | 10.41/21.5 | 0.21/0.2 | 5.81/6.6 | 3.21/4.5 | 0.74/0.4 | 0.28/0.6 | 0.45 |
+| noop | hit | 1.20 | 0.79 | 0.00/0.0 | 0.00/0.0 | 0.42/0.4 | - | - | - | - | - | - | - | - | - | - | - | 0.38/0.3 | 0.40 |
+| newtype | full | 16.32 | 30.62 | 0.00/0.0 | 0.00/0.0 | 1.23/1.5 | 2.09/5.0 | 1.40/2.2 | 0.07/0.1 | 0.42/0.8 | 0.78/1.4 | 2.30/7.7 | 2.17/4.2 | 0.19/0.2 | 1.02/1.5 | 2.80/4.0 | 1.60/0.3 | 0.11/0.5 | 0.14 |
+| addvar | full | 15.09 | 25.62 | 1.07/0.1 | 0.00/0.0 | 0.83/1.1 | 1.21/3.8 | 2.13/1.9 | 0.07/0.1 | 0.42/0.8 | 0.91/1.4 | 2.09/6.3 | 0.77/2.7 | 0.19/0.2 | 1.17/1.3 | 2.97/4.0 | 1.02/0.4 | 0.07/0.3 | 0.16 |
+| rmvar | full | 14.14 | 24.95 | 0.77/0.0 | 0.00/0.0 | 0.79/1.0 | 1.77/4.5 | 1.11/1.6 | 0.12/0.1 | 0.46/0.8 | 0.77/1.3 | 2.14/6.4 | 0.76/2.5 | 0.17/0.2 | 0.86/1.0 | 2.98/4.1 | 1.16/0.3 | 0.08/0.4 | 0.22 |
+| body | full | 10.92 | 15.86 | 0.00/0.0 | 0.00/0.0 | 0.99/1.3 | 0.37/0.8 | 0.39/0.6 | 0.09/0.1 | 0.42/0.9 | 0.99/1.5 | 0.41/0.7 | 0.91/3.0 | 0.21/0.2 | 0.52/0.6 | 3.94/4.2 | 0.84/0.4 | 0.12/0.2 | 0.72 |
+| addstr | full | 10.03 | 15.18 | 0.00/0.0 | 0.00/0.0 | 1.18/1.5 | 0.44/0.7 | 0.47/0.8 | 0.08/0.1 | 0.35/0.8 | 0.59/0.8 | 0.34/0.5 | 1.00/2.8 | 0.19/0.2 | 0.47/0.5 | 3.24/4.5 | 1.40/0.4 | 0.10/0.2 | 0.18 |
+| dropstr | full | 9.69 | 14.98 | 0.30/0.0 | 0.00/0.0 | 1.09/1.4 | 0.46/1.1 | 0.40/0.7 | 0.09/0.1 | 0.47/0.9 | 0.68/0.9 | 0.34/0.5 | 0.88/2.6 | 0.20/0.2 | 0.83/1.0 | 2.93/4.1 | 0.71/0.3 | 0.14/0.3 | 0.15 |
+| header | full | 11.65 | 24.05 | 0.08/0.0 | 0.00/0.0 | 1.02/1.2 | 1.25/3.4 | 0.59/1.4 | 0.08/0.2 | 0.38/0.8 | 0.76/1.3 | 1.92/6.1 | 0.76/2.6 | 0.18/0.2 | 0.67/0.7 | 2.94/3.9 | 0.78/0.3 | 0.11/0.4 | 0.13 |
+| rmproc | full | 15.64 | 27.69 | 0.42/0.1 | 0.00/0.0 | 1.03/1.4 | 1.94/4.8 | 1.06/1.5 | 0.07/0.1 | 0.57/1.0 | 0.85/1.3 | 2.04/6.4 | 0.82/2.6 | 0.18/0.2 | 2.01/2.1 | 3.51/4.3 | 0.83/0.4 | 0.14/0.5 | 0.17 |
+| reparent | full | 21.50 | 31.07 | 4.49/0.2 | 0.00/0.0 | 1.07/1.3 | 5.04/8.9 | 0.96/1.3 | 0.08/0.1 | 0.43/0.8 | 0.79/1.3 | 1.96/6.2 | 0.81/2.6 | 0.21/0.2 | 0.97/1.6 | 3.13/4.3 | 1.31/0.7 | 0.10/0.4 | 0.16 |
+| midtype | full | 15.12 | 27.34 | 0.91/0.1 | 0.00/0.0 | 1.04/1.3 | 2.01/4.9 | 1.10/1.2 | 0.07/0.1 | 0.48/0.9 | 0.76/1.2 | 2.33/6.6 | 0.81/2.7 | 0.23/0.2 | 1.16/1.8 | 3.05/4.2 | 0.82/0.4 | 0.18/0.5 | 0.16 |
+| dmeadd | full | 15.41 | 28.39 | 0.69/0.1 | 0.00/0.0 | 0.77/1.0 | 2.76/5.7 | 0.73/1.2 | 0.07/0.1 | 0.56/1.0 | 0.91/1.4 | 2.47/6.7 | 0.86/2.9 | 0.21/0.2 | 1.25/1.9 | 3.06/4.2 | 0.78/0.5 | 0.10/0.3 | 0.18 |
+| rmtype | full | 14.78 | 27.64 | 0.00/0.0 | 0.00/0.0 | 0.90/1.2 | 2.09/5.1 | 1.12/1.3 | 0.07/0.1 | 0.46/0.9 | 0.84/1.3 | 2.44/6.9 | 0.84/2.8 | 0.22/0.2 | 1.59/1.7 | 3.18/4.3 | 0.78/0.4 | 0.11/0.4 | 0.13 |
+| dmerm | full | 17.82 | 30.20 | 1.01/0.0 | 0.00/0.0 | 0.75/1.0 | 2.89/6.4 | 0.88/1.2 | 0.08/0.1 | 0.67/1.2 | 1.02/1.6 | 2.44/6.8 | 0.81/2.6 | 0.21/0.2 | 2.39/3.1 | 3.18/4.2 | 1.27/0.4 | 0.09/0.4 | 0.16 |
+| revert | full | 16.31 | 25.76 | 0.83/0.0 | 0.00/0.0 | 0.82/1.0 | 2.02/2.5 | 0.80/1.1 | 0.07/0.1 | 0.58/1.0 | 0.94/1.5 | 2.33/6.8 | 0.79/2.7 | 0.21/0.2 | 2.28/2.9 | 3.12/4.2 | 1.24/0.4 | 0.14/0.4 | 0.14 |
+
+### Where lane 11 stopped
+
+N1 (variables) and the first part of N2 (the procedure-table rows' lists) are landed: the link numbers every variable
+record and 397k of composition's 484k lists, and verify proves the carried rows on all 16 shapes. Nothing in
+composition takes deltas yet, so link and compose times are unchanged; N3 is where the stage table moves.
+
+Next, in order:
+
+1. N2 second part: list the class side's rows (`ListRow { owner: digest of Key::Type(path), slot: class field }`, plus
+   the world procedure list and the footer), mirroring the writers' branches the way `class_projection/string_demands.rs`
+   mirrors E1's string writers; make `headers.rs` `inherit_builtin_defaults` and the procedure/verb list writers write at
+   their key instead of appending a replacement row. Proof: `report_list_numbering` extended to members and headers
+   (0 appended), verify 0 mismatches on 16 shapes, dmb-equiv EQUIVALENT (the unreferenced rows go away; `--ignore-order`
+   already canonicalizes lists by content and referrer).
+2. N3 (E2 proper): the retained output takes `LinkDelta`: rewrite only the rows whose key `LinkDelta::invalidates`
+   names, keep every other row of the retained dmb.
+3. N4: a removed string stops renumbering (swap-remove carry already does it for variables and lists).
