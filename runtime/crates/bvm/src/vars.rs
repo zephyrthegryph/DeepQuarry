@@ -55,17 +55,27 @@ impl Vm {
 
     /// The initial value of var `name` on type `ty`: `initial(T.x)` and a plain read `T.x` of a type path (DreamDaemon reads the
     /// prototype; host corpus `type_path_var_read`).
+    /// What `initial()` reads for a default constant: a default built at creation (`= list()`, `= new /x`) is not null, not a
+    /// list and not the instance's value (host corpus `initial_of_built_default`; ownership.dm tells an eager list from a lazy one
+    /// with `isnull(initial(holder.vars[var_name]))`).
+    fn initial_const(&mut self, c: &rustydream_image::Const) -> Value {
+        match c {
+            rustydream_image::Const::Hidden(i) => Value::Hidden(*i),
+            other => self.const_value(other),
+        }
+    }
+
     fn type_var_initial<H: Host>(&mut self, host: &mut H, ty: TypeId, name: StrId) -> Value {
         for t in self.type_chain(ty) {
             let def = &self.image.types[t.index()];
             let hit = def.var_defaults.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
             if let Some(c) = hit {
-                return self.const_value(&c);
+                return self.initial_const(&c);
             }
             // The declaring type's own default (`var/x = 3`), when no subtype overrides it.
             let decl = def.var_decls.iter().find(|d| d.name == name).map(|d| d.default);
             if let Some(c) = decl {
-                return self.const_value(&c);
+                return self.initial_const(&c);
             }
         }
         // A builtin the type record carries (`name`, `desc`, `icon`, ...): the host's type table has it.
@@ -331,11 +341,11 @@ impl Vm {
                                 let def = &self.image.types[t.index()];
                                 let hit = def.var_defaults.iter().find(|(n, _)| n == name).map(|(_, c)| *c);
                                 if let Some(c) = hit {
-                                    return Ok(self.const_value(&c));
+                                    return Ok(self.initial_const(&c));
                                 }
                                 let decl = def.var_decls.iter().find(|d| d.name == *name).map(|d| d.default);
                                 if let Some(c) = decl {
-                                    return Ok(self.const_value(&c));
+                                    return Ok(self.initial_const(&c));
                                 }
                             }
                         }
@@ -346,6 +356,11 @@ impl Vm {
                     // `initial(P.x)` where P holds a path as text (`path = "/obj/x"`): DreamDaemon answers null, no error
                     // (host corpus `census_initial_of_text_path`).
                     Value::Str(_) => Ok(Value::Null),
+                    // `initial(O.name)` where O holds an instance prototype (`/obj/x{name = "y"}`): null, not the override nor the
+                    // type's default (the wiki catalogue; host corpus `initial_of_instance`).
+                    Value::Inst(_) => Ok(Value::Null),
+                    // `initial(p_type.piping_layer)` with `p_type` null: null, no error (pipelayer; host corpus `initial_of_null_typed`).
+                    Value::Null => Ok(Value::Null),
                     other => Err(Trap::Runtime(format!("initial() of {}", other.kind_name()))),
                 }
             }

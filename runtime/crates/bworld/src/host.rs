@@ -36,6 +36,27 @@ fn num(v: &Value) -> Option<f32> {
 }
 
 impl World {
+    /// Drop the later copies of an object a `vis_contents` list holds twice (host corpus `vis_contents_unique`).
+    pub(crate) fn vis_dedupe(&mut self, l: ListId) {
+        let Some(list) = self.lists.get(l) else { return };
+        let mut seen = std::collections::HashSet::new();
+        let dupes: Vec<usize> = list
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| match v {
+                Value::Obj(o) => !seen.insert(*o),
+                _ => false,
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if let Some(mut list) = self.lists.get_mut(l) {
+            for i in dupes.into_iter().rev() {
+                list.remove_at(i);
+            }
+        }
+    }
+
     fn is_obj_of(&self, v: &Value, root: Option<TypeId>) -> bool {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
@@ -280,6 +301,14 @@ impl World {
             return self.obj(o).loc.map_or(Value::Null, Value::Obj);
         }
         if name.id == b.x || name.id == b.y || name.id == b.z {
+            // An area's coordinates are its first turf in map order (lowest z, then y, then x); null while it has none (host corpus
+            // `area_coords`: an alarm compares its area origin's z with a console's levels).
+            if self.is_type(o, self.roots.area) {
+                let first = self.obj(o).contents.iter().map(|t| self.obj(*t).pos).filter(|p| p[2] != 0).min_by_key(|p| (p[2], p[1], p[0]));
+                let Some(p) = first else { return Value::Null };
+                let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
+                return Value::Num(f32::from(p[i]));
+            }
             let c = self.coords(o).unwrap_or([0; 3]);
             let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
             return Value::Num(f32::from(c[i]));
@@ -312,6 +341,9 @@ impl World {
         if appearance_list {
             let l = self.lists.alloc(DmList::default());
             self.lists.rc.inc_list(l);
+            if name.text == b"vis_contents" {
+                self.vis_lists.insert(l);
+            }
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
@@ -334,9 +366,27 @@ impl World {
                 return m;
             }
         }
-        // `verbs`: a list, empty until a verb is added (`census_atom_verbs_list`; verb_store_write does `verbs += proc`).
+        // `verbs`: the type's verbs, its own first and then each ancestor's (an override once), made on first read and kept as
+        // the object's own (`census_atom_verbs_list`, `verbs_hold_type_verbs`; sys_grants: `/mob/verb/observe in H.verbs`).
         if atom_like && name.text == b"verbs" {
-            let l = self.lists.alloc(DmList::default());
+            let mut items: Vec<Value> = Vec::new();
+            let mut names: Vec<rustydream_image::StrId> = Vec::new();
+            let mut t = ty;
+            while let Some(tt) = t {
+                let def = &self.image.types[tt.index()];
+                for &p in def.verbs.iter() {
+                    let pname = self.image.procs.get(p.index()).and_then(|d| d.name);
+                    if pname.is_some_and(|n| names.contains(&n)) {
+                        continue;
+                    }
+                    if let Some(n) = pname {
+                        names.push(n);
+                    }
+                    items.push(Value::Proc(p));
+                }
+                t = def.parent;
+            }
+            let l = self.lists.alloc_items(items);
             self.lists.rc.inc_list(l);
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
@@ -445,6 +495,8 @@ impl Host for World {
     }
 
     fn list_freed(&mut self, l: ListId) {
+        // Its id is reused for another list: it is no longer a vis_contents list.
+        self.vis_lists.remove(&l);
         if let Some(o) = self.contents_owner.remove(&l) {
             if self.objects.get(o.0 as usize).is_some_and(|x| x.contents_list == Some(l)) {
                 self.obj_mut(o).contents_list = None;
@@ -507,7 +559,7 @@ impl Host for World {
         let ty = o.ty?;
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
             // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && self.image.string(name) != b"appearance";
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
         // Built-ins `real_get` computes from the object itself, read by id (never written through the cache).
@@ -650,6 +702,18 @@ impl Host for World {
         // An /icon written to an atom's or an image's `icon` is stored as a cache resource (`istype(A.icon, /icon)` is false
         // after; host corpus `image_template`; test `preview_async_matches_getflaticon`).
         let value = if name.id == self.names.builtin.icon && self.is_appearance_holder(obj) { self.appearance_icon_value(value)? } else { value };
+        // `color = "text"` stores the normalised colour and sets `alpha` from the alpha digits (host corpus `color_text_normalised`).
+        let value = match &value {
+            Value::Str(t) if name.id == self.names.builtin.color && self.is_appearance_holder(obj) => {
+                let (stored, alpha) = crate::icons::color_var_text(t);
+                if let Some(a) = alpha {
+                    let alpha_name = self.names.builtin.alpha;
+                    self.set_var(obj, Name { id: alpha_name, text: b"alpha" }, Value::Num(f32::from(a)))?;
+                }
+                stored.unwrap_or(Value::Null)
+            }
+            _ => value,
+        };
         let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
@@ -689,6 +753,14 @@ impl Host for World {
         if name.id == b.contents && matches!(value, Value::List(l) if self.obj(obj).contents_list == Some(l)) {
             let Value::List(l) = value else { unreachable!() };
             return self.contents_write_back(obj, l);
+        }
+        // `vis_contents += x` writes the list back: it holds each object once (host corpus `vis_contents_unique`; the vis
+        // overlay cache hands one overlay out twice and remove_vis_overlay takes it off once).
+        if name.text == b"vis_contents" && self.is_appearance_holder(obj) {
+            if let Value::List(l) = value {
+                self.vis_lists.insert(l);
+                self.vis_dedupe(l);
+            }
         }
         if name.id == b.contents || name.id == b.type_ || name.id == b.parent_type {
             return Err(format!("variable {} is read-only", String::from_utf8_lossy(name.text)));
@@ -835,6 +907,10 @@ impl Host for World {
     }
 
     fn list_changed(&mut self, l: ListId) -> HostResult<()> {
+        if self.vis_lists.contains(&l) {
+            self.vis_dedupe(l);
+            return Ok(());
+        }
         match self.contents_owner.get(&l).copied() {
             Some(o) if self.obj(o).contents_list == Some(l) => {
                 self.contents_fresh.remove(&o);
@@ -842,6 +918,13 @@ impl Host for World {
             }
             _ => Ok(()),
         }
+    }
+
+    fn objects_equivalent(&mut self, a: ObjId, b: ObjId) -> Option<bool> {
+        if !(self.is_matrix(&Value::Obj(a)) && self.is_matrix(&Value::Obj(b))) {
+            return None;
+        }
+        Some(matches!((self.matrix_read(a), self.matrix_read(b)), (Ok(x), Ok(y)) if x == y))
     }
 
     fn operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<HostResult<Value>> {
@@ -1097,6 +1180,8 @@ impl Host for World {
             b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump" | b"Click" | b"DblClick" | b"MouseDown"
             | b"MouseUp" | b"MouseDrop" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel"
             | b"Stat" | b"Topic" => Ok(Value::Null),
+            // mob/Logout()'s default does nothing (host corpus `logout_default`; mob_state_keys).
+            b"Logout" => Ok(Value::Null),
             // The profiler is not built; its controls do nothing and read back empty: `format = "json"` is an empty JSON array, as
             // DreamDaemon's sendmaps profile is with no clients (host corpus `profile_sendmaps_json`; `time_track` copies it).
             b"Profile" => {

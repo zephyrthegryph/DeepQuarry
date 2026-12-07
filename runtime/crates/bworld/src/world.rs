@@ -194,6 +194,8 @@ pub struct World {
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
     pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
+    /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
+    pub(crate) vis_lists: std::collections::HashSet<rustydream_bvm::ListId>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
@@ -325,6 +327,7 @@ impl World {
             type_children: Vec::new(),
             append_files: HashMap::new(),
             contents_owner: HashMap::new(),
+            vis_lists: std::collections::HashSet::new(),
             contents_fresh: HashMap::new(),
             host_created: Vec::new(),
             turfs_replaced: 0,
@@ -409,6 +412,15 @@ impl World {
             let at = self.types.info(ty).layout[s];
             let c = self.types.info(ty).vars.get(at as usize).map(|e| e.1);
             out.push(c.map_or(Value::Null, |c| self.const_value(&c)));
+        }
+        // A compiled `color = "#000"` reads back normalised on an instance (`#000000`), while `initial(color)` keeps the text
+        // (host corpus `color_text_normalised`).
+        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i));
+        if let Some(slot) = self.var_slot(ty, self.names.builtin.color).filter(|_| holder) {
+            if let Some(Value::Str(t)) = out.get(slot) {
+                let (stored, _) = crate::icons::color_var_text(t);
+                out[slot] = stored.unwrap_or(Value::Null);
+            }
         }
         let d: Arc<[Value]> = out.into();
         self.defaults[ty.index()] = Some(d.clone());

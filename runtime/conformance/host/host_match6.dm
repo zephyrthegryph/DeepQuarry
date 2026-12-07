@@ -443,3 +443,447 @@
     world.log << "[istype(O.icon, /icon)] [isicon(O.icon)]"
     var/icon/M = r * "#808080"
     world.log << "[istype(M, /icon)]"
+
+// An area's x, y, z: read from its turfs (the alarm handlers compare an area origin's z with the console's levels).
+/area/match6_area_coords
+/proc/snip_area_coords()
+    var/area/match6_area_coords/A = new
+    world.log << "empty [A.x] [A.y] [A.z]"
+    var/turf/T1 = locate(4, 2, 1)
+    var/turf/T2 = locate(2, 4, 1)
+    var/turf/T3 = locate(5, 1, 1)
+    var/area/old = T1.loc
+    A.contents += T1
+    world.log << "one [A.x] [A.y] [A.z]"
+    A.contents += T2
+    world.log << "two [A.x] [A.y] [A.z]"
+    A.contents += T3
+    world.log << "three [A.x] [A.y] [A.z]"
+    old.contents += T1
+    world.log << "less [A.x] [A.y] [A.z]"
+    old.contents += T2
+    old.contents += T3
+
+// refcount() of an area: with no turfs, with one, and after the turf leaves (the slot-leak check counts an area's references).
+/area/match6_refcount
+/proc/snip_area_refcount()
+    var/area/match6_refcount/A = new
+    var/datum/D = new
+    world.log << "fresh [refcount(A)] datum [refcount(D)]"
+    var/turf/T = locate(3, 3, 1)
+    var/area/old = T.loc
+    A.contents += T
+    world.log << "turf [refcount(A)]"
+    old.contents += T
+    world.log << "gone [refcount(A)]"
+
+// Vars written right after animate() read back as written (the radial menu sets each slice's alpha after animating it in).
+/proc/snip_animate_then_set()
+    var/obj/O = new
+    O.alpha = 0
+    var/matrix/M = matrix()
+    M.Scale(0.1, 0.1)
+    O.transform = M
+    animate(O, pixel_x = 5, pixel_y = 7, transform = matrix(), time = 5)
+    O.alpha = 255
+    world.log << "[O.alpha] [O.pixel_x] [O.pixel_y] [O.transform ? O.transform.a : "null"]"
+
+// An icon written to a savefile and exported as text (icon2base64(): the look tests hash pictures that way): two different
+// pictures give different text.
+/proc/snip_icon_savefile_export()
+    var/savefile/S = new
+    var/icon/A = icon('conf_icon.dmi', "a")
+    var/icon/B = icon('conf_icon.dmi', "b")
+    S["dummy"] << A
+    var/ta = S.ExportText("dummy")
+    S["dummy"] << B
+    var/tb = S.ExportText("dummy")
+    var/list/pa = splittext(ta, "{")
+    var/list/pb = splittext(tb, "{")
+    world.log << "[length(pa)] [length(pb)] [ta == tb] [length(ta) > 40]"
+    var/icon/C = icon('conf_icon.dmi', "a")
+    C.Blend("#ff0000", ICON_MULTIPLY)
+    S["dummy"] << C
+    var/tc = S.ExportText("dummy")
+    world.log << "[ta == tc]"
+
+// Iterating global.vars and `in global.vars` (p2_apc night shift; stats recompute `if(ss_key in global.vars)`).
+var/global/match6_gv_alpha = 3
+var/global/match6_gv_beta = "b"
+/proc/snip_global_vars_iterate()
+    var/seen_a = 0
+    var/seen_b = 0
+    var/order = ""
+    var/all_text = 1
+    for(var/k in global.vars)
+        if(!istext(k))
+            all_text = 0
+        if(k == "match6_gv_alpha")
+            seen_a++
+            order += "a"
+        if(k == "match6_gv_beta")
+            seen_b++
+            order += "b"
+    world.log << "[seen_a] [seen_b] [order] [all_text]"
+    world.log << "[("match6_gv_alpha" in global.vars)] [("match6_gv_nope" in global.vars)] [(3 in global.vars)]"
+    for(var/k in global.vars)
+        if(k == "match6_gv_alpha")
+            world.log << "value [global.vars[k]]"
+
+// atom.color as text: a short or mixed-case colour read back (client lighting's base is `color = "#000"`).
+/obj/match6_color
+    color = "#000"
+/proc/snip_color_text_normalised()
+    var/obj/match6_color/O = new
+    world.log << "default [O.color] [initial(O.color)]"
+    for(var/c in list("#ABC", "#AbCdEf", "#ff000080", "#FF0000FF", "red", "#1234", "#ffffff", rgb(1, 2, 3), "#000000"))
+        O.color = c
+        world.log << "[c] -> [O.color]"
+    O.color = null
+    world.log << "null -> [isnull(O.color)]"
+    O.color = "#ff000080"
+    world.log << "alpha [O.alpha]"
+    O.color = "#ABC"
+    var/list/L = list(O.color)
+    world.log << "stored [L[1]] [O.vars["color"]]"
+    var/image/I = image('conf_icon.dmi', "a")
+    I.color = "#ABC"
+    world.log << "image [I.color]"
+    var/mutable_appearance/M = new
+    M.color = "#ABC"
+    world.log << "ma [M.color]"
+    del(O)
+
+// initial() of a var read through an instance prototype held in a typed var (the wiki catalogue's `initial(O.name)`).
+/obj/match6_proto
+    name = "plain"
+    desc = "plain desc"
+/proc/snip_initial_of_instance()
+    var/obj/match6_proto/O = /obj/match6_proto{name = "over"}
+    world.log << "[initial(O.name)] [initial(O.desc)]"
+
+// `x in` a container that is not a list (ntnet relay's `src in L ? 1 : 0` parses as `src in (L ? 1 : 0)`).
+/proc/snip_in_non_list()
+    var/n = 5
+    var/t = "abc"
+    var/datum/D = new
+    try
+        world.log << "num [(1 in n)] [(5 in n)]"
+    catch(var/exception/e1)
+        world.log << "num error [e1.name]"
+    try
+        world.log << "text [("a" in t)]"
+    catch(var/exception/e2)
+        world.log << "text error [e2.name]"
+    try
+        world.log << "datum [(1 in D)]"
+    catch(var/exception/e3)
+        world.log << "datum error [e3.name]"
+
+// Two fresh mutable appearances compared var by var with `~=` (overlays.dm diff_appearances).
+/proc/snip_appearance_vars_equivalent()
+    var/mutable_appearance/A = new
+    var/mutable_appearance/B = new
+    A.icon = 'conf_icon.dmi'
+    B.icon = 'conf_icon.dmi'
+    A.icon_state = "a"
+    B.icon_state = "a"
+    var/list/av = A.vars
+    var/list/bv = B.vars
+    var/out = ""
+    for(var/name in A.vars)
+        var/x = av[name]
+        var/y = bv[name]
+        if(x ~= y)
+            continue
+        if((islist(x) || islist(y)) && length(x) == 0 && length(y) == 0)
+            continue
+        out += " [name]"
+    world.log << "differ:[out]"
+    var/matrix/M1 = matrix()
+    var/matrix/M2 = matrix()
+    world.log << "matrix [M1 ~= M2] [M1 == M2]"
+
+// A positional text argument that spells the name of a named argument in the same call (sets_off("blast", blast = ...)).
+/proc/match6_three(a, b, c)
+    return "[isnull(a) ? "null" : a] [isnull(b) ? "null" : b] [isnull(c) ? "null" : c]"
+/proc/snip_named_arg_spelled_positionally()
+    try
+        world.log << match6_three("b", b = 2)
+    catch(var/exception/e1)
+        world.log << "1 [e1.name]"
+    try
+        world.log << match6_three("b", 7, b = 2)
+    catch(var/exception/e2)
+        world.log << "2 [e2.name]"
+    try
+        world.log << match6_three("x", b = 2)
+    catch(var/exception/e3)
+        world.log << "3 [e3.name]"
+    try
+        world.log << match6_three(1, "c", c = 3)
+    catch(var/exception/e4)
+        world.log << "4 [e4.name]"
+    try
+        world.log << match6_three("c", "b", b = 5)
+    catch(var/exception/e5)
+        world.log << "5 [e5.name]"
+    try
+        world.log << match6_three("a", a = 9)
+    catch(var/exception/e6)
+        world.log << "6 [e6.name]"
+    try
+        world.log << match6_three("b", c = null)
+    catch(var/exception/e7)
+        world.log << "7 [e7.name]"
+    try
+        world.log << match6_three(null, c = 1)
+    catch(var/exception/e8)
+        world.log << "8 [e8.name]"
+    try
+        world.log << match6_three("q", "q", c = 1)
+    catch(var/exception/e9)
+        world.log << "9 [e9.name]"
+
+// atom.color written as a colour name, and the alpha a short or long form carries.
+/proc/snip_color_names()
+    var/obj/O = new
+    var/out = ""
+    for(var/c in list("black", "silver", "gray", "grey", "white", "maroon", "red", "purple", "fuchsia", "magenta", "green", "lime", "olive", "yellow", "navy", "blue", "teal", "aqua", "cyan", "Red", "RED", "orange", "nosuch", "#12", "#ggg", ""))
+        O.color = c
+        out += " [c]=[isnull(O.color) ? "null" : O.color]"
+    world.log << out
+    out = ""
+    for(var/c in list("#1234", "#ffffffff", "#ffffff80", "#abc", "#00000000"))
+        O.alpha = 200
+        O.color = c
+        out += " [c]=[isnull(O.color) ? "null" : O.color]/[O.alpha]"
+    world.log << out
+    del(O)
+
+// vis_contents holds each object once (the vis overlay cache hands the same overlay out twice; remove_vis_overlay takes it off once).
+/proc/snip_vis_contents_unique()
+    var/obj/A = new
+    var/obj/B = new
+    var/obj/C = new
+    A.vis_contents += B
+    A.vis_contents += B
+    world.log << "twice [length(A.vis_contents)]"
+    A.vis_contents += list(C, C, B)
+    world.log << "list [length(A.vis_contents)]"
+    A.vis_contents.Add(B)
+    world.log << "add [length(A.vis_contents)]"
+    A.vis_contents -= B
+    world.log << "removed [length(A.vis_contents)] [(B in A.vis_contents)] [(C in A.vis_contents)]"
+    A.overlays += B
+    A.overlays += B
+    world.log << "overlays [length(A.overlays)]"
+    del(A)
+    del(B)
+    del(C)
+
+// for(x in a?.list) with a typed loop var (pAI refresh_software_status walks hud_used?.other).
+/datum/match6_holder
+    var/list/other
+/mob/match6_owner
+    var/datum/match6_holder/held
+/proc/snip_for_in_null_conditional()
+    var/datum/match6_holder/H = new
+    H.other = list(new /obj, new /datum, new /obj)
+    var/mob/match6_owner/M = new
+    M.held = H
+    var/n = 0
+    for(var/obj/O in M.held?.other)
+        n++
+    var/m = 0
+    for(var/obj/O in M.held.other)
+        m++
+    var/k = 0
+    for(var/x in M.held?.other)
+        k++
+    M.held = null
+    var/z = 0
+    for(var/obj/O in M.held?.other)
+        z++
+    world.log << "[n] [m] [k] [z]"
+    del(M)
+
+// A typed loop over a list holding plain movables (screen objects are /atom/movable, neither obj nor mob).
+/atom/movable/match6_scr
+/atom/movable/match6_scr/sub
+/proc/snip_for_typed_plain_movable()
+    var/list/L = list(new /atom/movable/match6_scr, new /atom/movable/match6_scr/sub, new /obj, new /mob, new /datum, locate(1, 1, 1))
+    var/a = 0
+    var/b = 0
+    var/c = 0
+    var/d = 0
+    var/e = 0
+    var/f = 0
+    for(var/atom/movable/match6_scr/S in L)
+        a++
+    for(var/atom/movable/match6_scr/sub/S in L)
+        b++
+    for(var/atom/movable/A in L)
+        c++
+    for(var/atom/A in L)
+        d++
+    for(var/obj/O in L)
+        e++
+    for(var/mob/M in L)
+        f++
+    world.log << "[a] [b] [c] [d] [e] [f]"
+
+// Articles before a proper name (sys messages: "\The [user] pries ..." where the user is "Alice Test").
+/proc/snip_article_proper_names()
+    var/obj/A = new
+    A.name = "Alice Test"
+    var/obj/B = new
+    B.name = "closet"
+    var/obj/C = new
+    C.name = "\proper closet"
+    var/obj/D = new
+    D.name = "\improper Bob"
+    var/obj/E = new
+    E.name = "apple"
+    var/obj/F = new
+    F.name = "1st thing"
+    world.log << "\The [A]|\the [A]|\A [A]|\a [A]"
+    world.log << "\The [B]|\the [B]|\A [B]|\a [B]"
+    world.log << "\The [C]|\the [C]|\a [C]"
+    world.log << "\The [D]|\the [D]|\a [D]"
+    world.log << "\a [E]|\An [E]|\the [F]"
+    var/t = "Bob"
+    var/u = "closet"
+    world.log << "\The [t]|\the [u]|\a [t]|\a [u]"
+    var/mob/M = new
+    M.name = "Zed"
+    world.log << "\The [M] waves.|\the [M]"
+    del(A)
+    del(B)
+    del(C)
+    del(D)
+    del(E)
+    del(F)
+    del(M)
+
+// mob/Logout()'s default (`..()` from an override, with no client): does nothing (mob_state_keys calls it on a test mob).
+/mob/match6_lo/Logout()
+    . = ..()
+    world.log << "logout parent [isnull(.) ? "null" : .]"
+/proc/snip_logout_default()
+    var/mob/match6_lo/M = new
+    M.Logout()
+    world.log << "after [isnull(M.loc)]"
+    del(M)
+
+// view(M) holds what M carries (tgui's `src_object in view(src)` for an item in the user's hand), not what a carried bag holds.
+/proc/snip_view_includes_carried()
+    var/turf/T = locate(3, 3, 1)
+    var/mob/M = new(T)
+    var/obj/held = new(M)
+    var/obj/bag = new(M)
+    var/obj/inbag = new(bag)
+    var/obj/floor = new(T)
+    var/obj/infloor = new(floor)
+    world.log << "view [(held in view(M))] [(bag in view(M))] [(inbag in view(M))] [(floor in view(M))] [(infloor in view(M))] [(M in view(M))]"
+    world.log << "oview [(held in oview(M))] [(M in oview(M))] [(floor in oview(M))]"
+    world.log << "range [(held in range(1, M))] [(held in orange(1, M))] [(inbag in range(1, M))]"
+    world.log << "view0 [(held in view(0, M))] [(floor in view(0, M))]"
+    var/obj/item_center = new(T)
+    var/obj/sub = new(item_center)
+    world.log << "objcenter [(sub in view(item_center))]"
+    del(inbag)
+    del(bag)
+    del(held)
+    del(infloor)
+    del(floor)
+    del(sub)
+    del(item_center)
+    del(M)
+
+// A subtype that sets a parent's list default to null keeps null (vending `premium = null`).
+/obj/match6_lists
+    var/list/a = list(1)
+    var/list/b = list(1, 2)
+    var/c = 5
+/obj/match6_lists/nulled
+    a = null
+    c = null
+/obj/match6_lists/nulled/deeper
+/obj/match6_lists/other
+    b = list(7)
+/obj/match6_lists/other/deeper
+    a = null
+/proc/snip_list_default_overridden_null()
+    var/obj/match6_lists/P = new
+    var/obj/match6_lists/nulled/N = new
+    var/obj/match6_lists/nulled/deeper/D = new
+    var/obj/match6_lists/other/O = new
+    var/obj/match6_lists/other/deeper/E = new
+    world.log << "[length(P.a)] [length(P.b)] [P.c]"
+    world.log << "[isnull(N.a)] [length(N.b)] [isnull(N.c)]"
+    world.log << "[isnull(D.a)] [length(D.b)] [isnull(D.c)]"
+    world.log << "[length(O.a)] [length(O.b)] [O.b[1]]"
+    world.log << "[isnull(E.a)] [length(E.b)] [E.b[1]]"
+    del(P)
+    del(N)
+    del(D)
+    del(O)
+    del(E)
+
+// An atom's verbs list holds its type's verbs, inherited ones too (sys_grants: `/mob/verb/observe in H.verbs`).
+/mob/match6_verbs/sub/verb/sub_verb()
+/obj/match6_vobj/verb/use_it()
+    set src in view()
+/proc/snip_verbs_hold_type_verbs()
+    var/mob/match6_verbs/sub/M = new
+    var/obj/match6_vobj/O = new
+    var/obj/P = new
+    world.log << "[length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)] [(/mob/match6_verbs/verb/hidden_verb in M.verbs)] [(/mob/match6_verbs/sub/verb/sub_verb in M.verbs)] [(/mob/match6_verbs/proc/plain_proc in M.verbs)]"
+    world.log << "[length(O.verbs)] [(/obj/match6_vobj/verb/use_it in O.verbs)] [length(P.verbs)]"
+    M.verbs -= /mob/match6_verbs/verb/shown_verb
+    world.log << "removed [length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)]"
+    M.verbs += /mob/match6_verbs/verb/shown_verb
+    world.log << "back [length(M.verbs)] [(/mob/match6_verbs/verb/shown_verb in M.verbs)]"
+    M.verbs += /mob/match6_verbs/proc/plain_proc
+    world.log << "proc [length(M.verbs)] [(/mob/match6_verbs/proc/plain_proc in M.verbs)]"
+    var/mob/match6_verbs/sub/M2 = new
+    world.log << "fresh [length(M2.verbs)]"
+    var/out = ""
+    for(var/v in M2.verbs)
+        out += " [v]"
+    world.log << "order[out]"
+    del(M)
+    del(M2)
+    del(O)
+    del(P)
+
+// initial() of a variable whose default is built at creation (`= list()`, `= new`): ownership.dm tells an eager list from a lazy one with
+// `isnull(initial(holder.vars[var_name]))`.
+/obj/match6_eager
+    var/list/eager = list()
+    var/list/filled = list(1, 2)
+    var/list/lazy
+    var/datum/made = new
+/proc/snip_initial_of_built_default()
+    var/obj/match6_eager/O = new
+    var/a = initial(O.eager)
+    var/b = initial(O.vars["eager"])
+    var/c = initial(O.vars["lazy"])
+    var/d = initial(O.filled)
+    var/e = initial(O.made)
+    world.log << "[isnull(a)] [islist(a)] [isnull(b)] [islist(b)] [isnull(c)] [isnull(d)] [islist(d)] [length(d)] [isnull(e)]"
+    world.log << "[a == O.eager] [b == O.eager]"
+    var/obj/match6_eager/P = new
+    world.log << "text \[[a]\] [initial(P.eager) == a] [isnum(a)] [istext(a)] [istype(a, /datum)]"
+    del(P)
+    del(O)
+
+// initial() through a typed var that holds null (pipelayer: `initial(p_type.piping_layer)` before a pipe type is chosen).
+/proc/snip_initial_of_null_typed()
+    var/obj/match6_proto/O = null
+    try
+        var/v = initial(O.desc)
+        world.log << "value [isnull(v) ? "null" : v]"
+    catch(var/exception/e)
+        world.log << "error [e.name]"

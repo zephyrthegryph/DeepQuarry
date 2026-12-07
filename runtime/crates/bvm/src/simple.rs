@@ -124,6 +124,19 @@ impl Vm {
                         out.extend_from_slice(&r);
                     } else {
                         let noun = self.to_text(host, &v);
+                        // A proper noun takes no article: `\proper` (marker 0x15) at its start, or a first character that is not a
+                        // lowercase letter ("Alice Test", "1st thing"); `\improper` (0x16) forces one (host corpus `article_proper_names`).
+                        let (forced, body) = match noun.as_slice() {
+                            [0xff, 0x15, rest @ ..] => (Some(true), rest),
+                            [0xff, 0x16, rest @ ..] => (Some(false), rest),
+                            rest => (None, rest),
+                        };
+                        if forced.unwrap_or_else(|| !body.first().is_some_and(|c| c.is_ascii_lowercase())) {
+                            out.extend_from_slice(&noun);
+                            last = Some(v);
+                            continue;
+                        }
+                        let noun = body.to_vec();
                         let art: &[u8] = match m {
                             0x08 => b"the ",
                             0x09 => b"The ",

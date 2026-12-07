@@ -66,3 +66,10 @@ an appearance copy and lets the object go when `vis_contents` (its last real hol
 `refcount()` in two transient positions: `L[x] = x` reads 3 (DreamDaemon 4: its key register still names `x` after the write)
 and `refcount(src)` in a method called as `x.f()` reads 4 (DreamDaemon 3: bworld also counts the caller's `cache` register
 naming `x` beside the callee's `src`). Every stored place (locals, args, list items, vars, tag, `vars` lists) reads the same.
+
+## sp2h_recursion_limit
+
+The recursion limit is 200 frames per thread on both sides (a spawned thread reaches 199 calls below its own frame on both: corpus
+`sp2_recursion_limit_spawned`), but the depth DreamDaemon's main thread reaches here moves with the size of the corpus (196, 197 and
+198 in successive goldens of this lane as snippets were added; bworld stays at 197). What DreamDaemon counts on the main thread is not
+identified.

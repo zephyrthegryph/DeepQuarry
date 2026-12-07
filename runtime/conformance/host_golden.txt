@@ -1,4 +1,7 @@
 # byond 516.1687
+=== animate_then_set
+255 5 7 1
+=== end
 === appearance_interned
 1 1 1
 0
@@ -9,10 +12,35 @@
 a 4 1
 a,b
 === end
+=== appearance_vars_equivalent
+differ:
+matrix 1 0
+=== end
 === area_contents_order
 list T1,a,T2,b
 in T1,a,T2,b
 typed 1
+=== end
+=== area_coords
+empty   
+one 4 2 1
+two 4 2 1
+three 5 1 1
+less 5 1 1
+=== end
+=== area_refcount
+fresh 1 datum 1
+turf 1
+gone 1
+=== end
+=== article_proper_names
+Alice Test|Alice Test|Alice Test|Alice Test
+The closet|the closet|A closet|a closet
+closet|closet|closet
+The Bob|the Bob|a Bob
+an apple|An apple|1st thing
+Bob|the closet|Bob|a closet
+Zed waves.|Zed
 === end
 === assoc_list_default_override
 ["welder"] {"welder":2} 2 1
@@ -160,6 +188,27 @@ tag,type,parent_type,vars,
 === census_walk_stop
 2 2
 === end
+=== color_names
+ black=#000000 silver=#c0c0c0 gray=#808080 grey=#808080 white=null maroon=#800000 red=#ff0000 purple=#800080 fuchsia=#ff00ff magenta=#ff00ff green=#00c000 lime=#00ff00 olive=#808000 yellow=#ffff00 navy=#000080 blue=#0000ff teal=#008080 aqua=#00ffff cyan=#00ffff Red=#ff0000 RED=#ff0000 orange=null nosuch=null #12=null #ggg=null =null
+ #1234=#112233/68 #ffffffff=null/255 #ffffff80=null/128 #abc=#aabbcc/200 #00000000=#000000/0
+=== end
+=== color_text_normalised
+default #000000 #000
+#ABC -> #aabbcc
+#AbCdEf -> #abcdef
+#ff000080 -> #ff0000
+#FF0000FF -> #ff0000
+red -> #ff0000
+#1234 -> #112233
+#ffffff -> 
+#010203 -> #010203
+#000000 -> #000000
+null -> 1
+alpha 128
+stored #aabbcc #aabbcc
+image #aabbcc
+ma #aabbcc
+=== end
 === contents_augmented
 1 1 0
 1
@@ -202,6 +251,12 @@ len 9 cr 0
 0 1 1
 unnamed [0xc
 === end
+=== for_in_null_conditional
+2 2 3 0
+=== end
+=== for_typed_plain_movable
+2 1 4 5 1 1
+=== end
 === generator_make
 1 0
 === end
@@ -216,6 +271,11 @@ to 3,3 towards 3,3
 away 3,3
 step_to 1 3,3
 step_towards 1 4,3
+=== end
+=== global_vars_iterate
+1 1 ab 1
+1 0 0
+value 3
 === end
 === icon_arithmetic
 0 #11223380 #10203080 1
@@ -265,6 +325,10 @@ _,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
 0 1
 0
 === end
+=== icon_savefile_export
+2 2 0 1
+1
+=== end
 === icon_set_intensity
 #40302080
 #c0300b80
@@ -296,6 +360,22 @@ f 1 0
 === image_text_first
 1 a 1 b 1 b 0
 === end
+=== in_non_list
+num 0 0
+text 0
+datum 0
+=== end
+=== initial_of_built_default
+0 0 0 0 1 0 0 0 0
+0 0
+text [] 1 0 0 0
+=== end
+=== initial_of_instance
+ 
+=== end
+=== initial_of_null_typed
+value null
+=== end
 === isfile_file_value
 1 0 0 0
 === end
@@ -318,6 +398,13 @@ f 1 0
 2 c=3 b=1
 3
 === end
+=== list_default_overridden_null
+1 2 5
+1 2 1
+1 2 1
+1 1 7
+1 1 7
+=== end
 === list_equiv_assoc
 1 0 0 0
 0 1 0
@@ -328,6 +415,10 @@ f 1 0
 === end
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
+=== end
+=== logout_default
+logout parent null
+after 1
 === end
 === lt_assoc_counts
 key with value 3
@@ -508,6 +599,17 @@ after del 0
 === end
 === matrix_copy
 1 2 9 3 4 5
+=== end
+=== named_arg_spelled_positionally
+null 2 null
+2 positional parameters must precede all named args
+x 2 null
+1 null 3
+c 5 null
+9 null null
+b null null
+null null 1
+q q 1
 === end
 === named_args_null_conditional
 hi there||7|3
@@ -771,9 +873,9 @@ y 1 5
  t 2 x
 === end
 === sp2h_recursion_limit
-197 Maximum recursion level reached (perhaps there is an infinite loop)
+198 Maximum recursion level reached (perhaps there is an infinite loop)
 To avoid this safety check, set world.loop_checks=0.
-after 197
+after 198
 === end
 === speed1_builtins_through_a_site
 5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;
@@ -955,6 +1057,29 @@ err Undefined variable /datum/v3/var/zz
 === end
 === vars_write_ref
 1
+=== end
+=== verbs_hold_type_verbs
+3 1 1 1 0
+1 1 0
+removed 2 0
+back 3 1
+proc 4 1
+fresh 3
+order /mob/match6_verbs/sub/verb/sub_verb /mob/match6_verbs/verb/hidden_verb /mob/match6_verbs/verb/shown_verb
+=== end
+=== view_includes_carried
+view 1 1 0 1 0 1
+oview 0 0 1
+range 1 0 0
+view0 1 1
+objcenter 1
+=== end
+=== vis_contents_unique
+twice 1
+list 2
+add 2
+removed 1 0 1
+overlays 2
 === end
 === walk_stop
 1 1 1 2,2
