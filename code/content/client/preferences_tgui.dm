@@ -156,7 +156,7 @@
 	var/mob/user = A.actor
 	if(!COOLDOWN_FINISHED(src, ui_refresh_cooldown))
 		return FALSE
-	update_preview_icon()
+	update_preview_icon_lazy()
 	update_tgui_static_data(user)
 	COOLDOWN_START(src, ui_refresh_cooldown, 5 SECONDS)
 	return TRUE
@@ -170,7 +170,7 @@
 		var/idx = bg.bgstate_choices.Find(current)
 		idx = (idx % bg.bgstate_choices.len) + 1
 		update_preference_by_type(/datum/preference/text/human/bgstate, bg.bgstate_choices[idx])
-		update_preview_icon()
+		update_preview_icon_lazy() // the bgstate write above already asked: one render for both
 		update_tgui_static_data(A.actor)
 	return OP_OK
 
@@ -240,6 +240,7 @@
 	// already-written player prefs — costing ~2s of synchronous, blocking savefile I/O on the
 	// close click. Keep the preview byte cache warm and queue one async straggler-flush.
 	SScharacter_setup.queue_preferences_save(src)
+	log_creator_counters("the window closed")
 	// A reopened window may have a fresh page: send it the preview again.
 	set_preview_unsent(TRUE)
 	// The belly setup body lives as long as the window (its unsaved edits are saved first, like every other edit of the creator).
@@ -298,3 +299,12 @@
 	buttons = TRUE
 	timeout = 0
 
+/// Logs (PREFS_OPEN_COUNTERS) and resets the counters of one window open: answers sent, catalogs built by the catalog job and inline (an
+/// answer that built one: must be 0), preview requests (edits that change the preview) and previews rendered (at most one per request).
+/datum/preferences/proc/log_creator_counters(why)
+	log_world("PREFS_OPEN_COUNTERS: [client_ckey] ([why]): [creator_answers_sent] answers sent, [creator_catalogs_built_in_job] catalogs built by the job, [creator_catalogs_built_inline] built inline, [preview_requests] preview requests, [previews_rendered] previews rendered")
+	creator_answers_sent = 0
+	creator_catalogs_built_in_job = 0
+	creator_catalogs_built_inline = 0
+	preview_requests = 0
+	previews_rendered = 0

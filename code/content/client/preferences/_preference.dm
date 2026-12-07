@@ -351,9 +351,13 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /datum/preferences/proc/write_preference(datum/preference/preference, preference_value)
 	var/save_data = get_save_data_for_savefile_identifier(preference.savefile_identifier)
 	var/new_value = preference.pref_deserialize(preference_value, src)
+	var/changed = LAZYACCESS(value_cache, preference.type) != new_value // (a list compares by identity: always a change)
 	var/success = preference.write(save_data, new_value)
 	if(success)
 		set_value_cache_at(preference.type, new_value)
+		// The trait hook rewrites its flags on every preview render: an unchanged value leaves the editors' data alone.
+		if(changed)
+			note_editor_data_changed()
 	return success
 
 /// Writes a value and saves to disk immediately
@@ -421,6 +425,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 
 		LAZYOR(recently_updated_keys, preference.type)
 		set_value_cache_at(preference.type, new_value)
+		note_editor_data_changed()
 		save_batch_dirty = TRUE
 
 		// invalidate ONLY the editor static_data cache entries that

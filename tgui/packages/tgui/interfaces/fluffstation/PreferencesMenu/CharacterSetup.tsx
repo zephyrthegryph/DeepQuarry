@@ -7,7 +7,14 @@
 // pixels with image-rendering: pixelated. See /datum/preferences/proc/update_character_previews
 // in code/modules/client/preferences.dm.
 
-import { Activity, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useBackend } from 'tgui/backend';
 import { gameDataAtom, store } from 'tgui/events/store';
 import { Window } from 'tgui/layouts';
@@ -53,6 +60,12 @@ const valuesCache: Record<string, unknown> = {};
 const colorLinksCache: Record<string, string> = {};
 /// The tabs whose prefetch has been requested ("owner|structure version|tab"): one tab per request, so no answer is huge.
 const prefetchRequested = new Set<string>();
+/// Tabs the server said have no page (gone_categories): never shown, selected or asked for again, until the structure changes.
+const goneCategories = new Set<string>();
+
+/// The tabs to show: the server's index without the ones it said are gone.
+export const visibleTabs = (index: string[], gone: ReadonlySet<string>) =>
+  index.filter((category) => !gone.has(category));
 
 /// The entries of a per-editor payload that the server answered (not null).
 const answered = <T extends object>(payload: T | null | undefined) =>
@@ -226,6 +239,7 @@ export const CharacterSetup = () => {
     clearRecord(colorLinksCache);
     resetPreviewFrames();
     prefetchRequested.clear();
+    goneCategories.clear();
   }
   const structureVersion = data.structure_version ?? 1;
   if (cachedStructureVersion !== structureVersion) {
@@ -235,6 +249,17 @@ export const CharacterSetup = () => {
     cachedStructureVersion = structureVersion;
     for (const key of Object.keys(categoryCache)) staleCategories.add(key);
     prefetchRequested.clear();
+    goneCategories.clear();
+  }
+  for (const category of data.gone_categories ?? []) {
+    if (!goneCategories.has(category)) {
+      logger.log(
+        `tab ${category} has no page (the server says it is gone): dropped`,
+      );
+    }
+    goneCategories.add(category);
+    delete categoryCache[category];
+    staleCategories.delete(category);
   }
   for (const category of data.pref_categories ?? []) {
     categoryCache[category.category] = category;
@@ -257,7 +282,17 @@ export const CharacterSetup = () => {
   // that skips a message would lose the only one that carried them. This covers the message being rendered.
   takePreviewFrames(data);
 
-  const categoryIndex = data.category_index ?? Object.keys(categoryCache);
+  // One list per server index and gone set (a new array every render would restart the effects that depend on it).
+  const goneKey = [...goneCategories].join('|');
+  const serverIndex = data.category_index;
+  const categoryIndex = useMemo(
+    () =>
+      visibleTabs(
+        serverIndex ?? Object.keys(categoryCache),
+        new Set(goneKey ? goneKey.split('|') : []),
+      ),
+    [serverIndex, goneKey],
+  );
   const values = valuesCache;
   const previewAssets = heldPreviewFrames();
   const [selected, setSelected] = useState<string | null>(null);
@@ -301,7 +336,12 @@ export const CharacterSetup = () => {
     if (!selected && categoryIndex.length > 0) {
       setSelected(data.open_category ?? categoryIndex[0]);
     } else if (selected && !categoryIndex.includes(selected)) {
-      setSelected(data.open_category ?? categoryIndex[0] ?? null);
+      // The tab went away (a play-mode change, or the server said it has no page): the server's open tab, else the first one.
+      setSelected(
+        data.open_category && categoryIndex.includes(data.open_category)
+          ? data.open_category
+          : (categoryIndex[0] ?? null),
+      );
     }
   }, [categoryIndex, data.open_category, selected]);
 
@@ -321,6 +361,7 @@ export const CharacterSetup = () => {
 
   useEffect(() => {
     if (!selected || selected !== data.open_category) return;
+    if (goneCategories.has(selected)) return;
     if (!selectedPage || missingEditorCatalog) {
       act('select_category', {
         category: selected,
@@ -343,7 +384,7 @@ export const CharacterSetup = () => {
   // A tab with no page after a while is asked for again (and the wait logged), so a lost answer cannot leave it on
   // "Loading category..." for good.
   useEffect(() => {
-    if (!selected || selectedPage) return;
+    if (!selected || selectedPage || goneCategories.has(selected)) return;
     let tries = 0;
     const timer = setInterval(() => {
       tries++;

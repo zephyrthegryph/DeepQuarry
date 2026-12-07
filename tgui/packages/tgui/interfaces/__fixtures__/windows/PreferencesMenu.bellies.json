@@ -25,10 +25,10 @@
 		"appearance",
 		"loadout",
 		"preferences",
-		"bellies",
-		"game"
+		"bellies"
 	],
 	"structure_version": 1,
+	"gone_categories": [],
 	"category_patch": {},
 	"current_values": {
 		"auto_backup_implant": false,

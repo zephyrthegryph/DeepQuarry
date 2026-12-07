@@ -68,6 +68,10 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	/// Empty list (default) means "never invalidate after first build".
 	var/list/static_invalidator_keys
 
+	/// TRUE when build_ui_data() reads state outside the settings (the body's vore state, the belly setup body): its data is built on every
+	/// answer that carries its tab. FALSE (default): built again only after a setting, an editor action or a slot load changed something.
+	var/data_reads_outside_prefs = FALSE
+
 /// Produce the editor-specific UI payload. Free-form list; the matching React component
 /// owns the schema on the other side. Called every time the UI refreshes.
 /datum/preference_editor/proc/build_ui_data(datum/preferences/preferences)
@@ -98,6 +102,9 @@ GLOBAL_LIST_EMPTY(editor_static_shared)
 		by_key = list()
 		GLOB.editor_static_shared[editor.key] = by_key
 	if(!(cache_key in by_key))
+		if(preferences && !preferences.catalog_step_running)
+			preferences.creator_catalogs_built_inline++
+			log_world("PREFS_CATALOG: [editor.key] built inline (outside the catalog job) for [preferences.client_ckey]")
 		by_key[cache_key] = editor.build_ui_static_data(preferences) || list()
 	return by_key[cache_key]
 

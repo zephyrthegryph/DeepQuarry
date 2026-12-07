@@ -25,7 +25,7 @@ export const FlavorTextEditor = ({
   if (mode === 'pai') {
     return (
       <Label italic>
-        pAIs use the card details under the Game tab — no body flavor needed.
+        pAIs use the card details on this tab — no body flavor needed.
       </Label>
     );
   }

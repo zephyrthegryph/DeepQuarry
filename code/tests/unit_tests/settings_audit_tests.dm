@@ -121,7 +121,8 @@
 		/datum/preference/toggle/human/offset_override = FALSE,
 	)
 
-/// Each restored setting exists, is not a retired key, and is tagged to a tab (the flicker settings to the Game tab's Shadekin section); the settings that stay cut are still retired.
+/// Each restored setting exists, is not a retired key, and is tagged to a tab (the flicker settings to the Looks tab's Shadekin section) unless
+/// it has no button (ignore shoes: no tab, saved all the same); the settings that stay cut are still retired.
 /datum/unit_test/restored_character_settings_present
 
 /datum/unit_test/restored_character_settings_present/Run()
@@ -132,12 +133,15 @@
 		TEST_ASSERT(!(pref.savefile_key in GLOB.retired_character_pref_keys), "[pref.savefile_key] is not retired")
 		TEST_ASSERT_EQUAL(pref.savefile_identifier, PREFERENCE_CHARACTER, "[pref_type] is a character setting")
 		var/list/entry = GLOB.pref_metadata_table[pref_type]
+		if(entry?["widget"] == PREF_WIDGET_HIDDEN)
+			TEST_ASSERT_NULL(entry["category"], "[pref_type] has no button and no tab")
+			continue
 		TEST_ASSERT_NOTNULL(entry?["category"], "[pref_type] is tagged to a tab")
 		TEST_ASSERT_NOTNULL(entry?["group"], "[pref_type] is tagged to a section")
 	TEST_ASSERT_EQUAL(GLOB.pref_metadata_table[/datum/preference/numeric/living/flicker_time]["group"], "shadekin", "the flicker settings sit together")
 	for(var/key in list("antag_faction", "antag_vis", "bday_announce", "communicator_visibility", "custom_link", "exploit_record", "name_is_always_random", "ttone", "uplinklocation"))
 		TEST_ASSERT(key in GLOB.retired_character_pref_keys, "[key] stays cut")
-	TEST_ASSERT("shadekin" in GLOB.group_order["game"], "the Shadekin section is ordered on the Game tab")
+	TEST_ASSERT("shadekin" in GLOB.group_order["appearance"], "the Shadekin section is ordered on the Looks tab")
 
 /// Every restored setting keeps its value across a real save and load.
 /datum/unit_test/restored_character_settings_round_trip

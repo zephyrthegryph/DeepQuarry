@@ -156,7 +156,7 @@
 	TEST_ASSERT_EQUAL(differing, 0, "[differing] of [length(coloured)] forged pictures differ from the BYOND ones")
 	TEST_NOTICE(src, "VENDPROD_BENCH [length(coloured)] coloured product pictures, cold: BYOND cut+Blend+hash [round(byond_ms, 0.01)] ms, iconforge [round(forge_ms, 0.01)] ms")
 
-/// The background species thumbnail warm-up runs (built one at a time after init), and waits while a client is joining.
+/// The background species thumbnail warm-up (the creator warm-up job SScharacter_setup starts after init) runs, and waits while a client is joining.
 /datum/unit_test/species_warmup_runs
 
 /datum/unit_test/species_warmup_runs/Run()
@@ -164,7 +164,7 @@
 	GLOB.species_preview_cache -= S.name
 	GLOB.species_preview_waits -= S.name
 	set_global(nameof(GLOB.species_preview_warmed), FALSE) // teardown restores it
-	species_preview_warm_next(list(S.name))
+	SScharacter_setup.start_creator_warmup(list(S.name))
 	var/deadline = world.time + 30 SECONDS
 	UNTIL((GLOB.species_preview_warmed && GLOB.species_preview_cache[S.name]) || world.time > deadline)
 	TEST_ASSERT(GLOB.species_preview_warmed, "the warm-up finished")

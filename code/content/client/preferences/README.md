@@ -146,7 +146,8 @@ Window data shape:
 
 ```ts
 {
-  category_index: ["identity", "appearance", ...],
+  category_index: ["identity", "appearance", ...],  // exactly the tabs the page builder has a visible item for (character_category_index())
+  gone_categories: ["..."],                  // tabs this window asked for that have no page: it drops them, never asks again
   open_category: "identity",
   category_patch?: {                         // once per pool slot/version
     identity: { groups: [...] }
@@ -163,6 +164,18 @@ Window data shape:
 The browser caches category/catalog patches across tab switches and Preferences
 reopens. The server tracks delivered versions per pooled window; invalidating an
 editor catalog increments its version so only that catalog is resent.
+
+Nothing a tab shows is built inside the answer that shows it:
+
+- A catalog that is not built yet is left out of the answer; its build is queued in the player's catalog job (one catalog per step,
+  `PREFS_CATALOG` logs) and the job's end pushes the windows, which get it then. The species thumbnails that need a mannequin and one
+  preview mannequin are built after init by SScharacter_setup's creator warm-up job (`SPECIES_WARMUP`, `CREATOR_WARMUP`).
+- An editor's data is built again only when something it may read changed since that window last got it (`editor_data_version`: a
+  setting, an editor action, a slot load, a tab switch), or every time its tab is carried when it reads state outside the settings
+  (`data_reads_outside_prefs`, the vore editors).
+- A preview request (`update_preview_icon_lazy()`) schedules one render on a fresh tick; the mannequin keeps its body unless the species,
+  limb, organ or leg settings changed (`mannequin_body_key_now()`).
+- `PREFS_OPEN_COUNTERS` logs, at window close, the answers sent, catalogs built by the job and inline (0), preview requests and renders.
 
 Actions from the window:
 
