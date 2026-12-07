@@ -46,7 +46,7 @@
 	var/list/pref_rules
 	/// The rules checked before every mechanic's own.
 	var/list/pref_global_rules
-	/// The names of the characters on the allow and block lists (the "on my list" condition), lowercase-compared.
+	/// The characters on the allow and block lists (the "on my list" condition): list("ckey" = player, "name" = character name) each (pref_names.dm).
 	var/list/pref_allow_names
 	var/list/pref_block_names
 	/// Not saved: the Ask answers still good (player key and mechanic -> when they lapse).

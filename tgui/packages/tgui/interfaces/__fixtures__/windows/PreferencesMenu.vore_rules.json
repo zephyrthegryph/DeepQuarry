@@ -409,16 +409,20 @@
 			},
 			"partners": [
 				{
-					"id": "alex",
-					"name": "Alex Tester"
+					"id": "1042",
+					"name": "Alex Tester",
+					"allow": true,
+					"block": false
 				},
 				{
-					"id": "sam",
-					"name": "Sam Example"
+					"id": "2077",
+					"name": "Sam Example",
+					"allow": false,
+					"block": false
 				}
 			],
 			"tested": {
-				"partner": "alex",
+				"partner": "1042",
 				"mechanic": "devour",
 				"role": 0,
 				"allowed": false,
@@ -428,11 +432,24 @@
 			},
 			"lists": {
 				"allow": [
-					"Alex Tester",
-					"Pin Tester"
+					{
+						"name": "Alex Tester",
+						"legacy": false
+					},
+					{
+						"name": "Pin Tester",
+						"legacy": false
+					},
+					{
+						"name": "Pin Tester",
+						"legacy": false
+					}
 				],
 				"block": [
-					"Sam Example"
+					{
+						"name": "Sam Example With A Rather Long Character Name",
+						"legacy": true
+					}
 				],
 				"cap": 50
 			}
