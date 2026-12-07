@@ -685,10 +685,10 @@ impl Vm {
             }
             0x01 | 0xcf => {
                 let (ty, args) = if op == 0x01 {
+                    // The arguments are above the type: no vector for an argument-less `new`, no shift for the rest.
                     let n = word(insn, 0) as usize;
-                    let mut all = Vm::popn(fib, n + 1)?;
-                    let ty = all.remove(0);
-                    (ty, CallArgs::positional(all))
+                    let args = if n == 0 { CallArgs::default() } else { CallArgs::positional(Vm::popn(fib, n)?) };
+                    (Vm::pop(fib)?, args)
                 } else {
                     let l = Vm::pop(fib)?;
                     let ty = Vm::pop(fib)?;
