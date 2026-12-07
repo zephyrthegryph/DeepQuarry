@@ -1,5 +1,5 @@
 {
-	"about": "Every control the Preferences tab of character setup offered before the 2026-12 redesign, with the server action or saved key it sends and what reads it. prefs_tab_inventory (code/tests/unit_tests/prefs_tab_inventory.dm) checks it against the server in each play mode and PreferencesTab.test.tsx checks every row is on the tab. An entry with merged_into was an old toggle of the same stored field as that consent mechanic: its one control is the mechanic's setting. modes lists the play modes that offer an entry (default: all).",
+	"about": "Every control the Preferences tab of character setup offered before the 2026-12 redesign, with the server action or saved key it sends and what reads it. prefs_tab_inventory (code/tests/unit_tests/prefs_tab_inventory.dm) checks it against the server in each play mode and PreferencesTab.test.tsx checks every row is on the tab. An entry with moved_to is no longer on the tab: moved_to names where it is now (belly_editor: an option on each belly of the belly editor, BellySpontSides.tsx), and both tests check it there. An entry with merged_into was an old toggle of the same stored field as that consent mechanic: its one control is the mechanic's setting. modes lists the play modes that offer an entry (default: all).",
 	"modes": ["human", "robot", "pai"],
 	"entries": [
 		{
@@ -126,7 +126,8 @@
 			"action": "toggle_digest_pain",
 			"reads": "digest_pain",
 			"rows": ["digest_pain"],
-			"section": "prey"
+			"section": "options",
+			"heading": "Prey"
 		},
 		{
 			"kind": "vore_action",
@@ -154,56 +155,64 @@
 			"action": "toggle_no_latejoin_vore_warning",
 			"reads": "no_spawnpred_warning",
 			"rows": ["prey_autoaccept"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_no_latejoin_prey_warning",
 			"reads": "no_spawnprey_warning",
 			"rows": ["pred_autoaccept"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_no_latejoin_vore_warning_persists",
 			"reads": "no_spawnpred_warning_save",
 			"rows": ["prey_autoaccept_keep"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_no_latejoin_prey_warning_persists",
 			"reads": "no_spawnprey_warning_save",
 			"rows": ["pred_autoaccept_keep"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "adjust_no_latejoin_vore_warning_time",
 			"reads": "no_spawnpred_warning_time",
 			"rows": ["prey_autoaccept_time"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "adjust_no_latejoin_prey_warning_time",
 			"reads": "no_spawnprey_warning_time",
 			"rows": ["pred_autoaccept_time"],
-			"section": "spawn"
+			"section": "options",
+			"heading": "Spawning"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_noisy",
 			"reads": "noisy",
 			"rows": ["hunger_noises"],
-			"section": "effects"
+			"section": "options",
+			"heading": "Effects"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_noisy_full",
 			"reads": "noisy_full",
 			"rows": ["belching"],
-			"section": "effects"
+			"section": "options",
+			"heading": "Effects"
 		},
 		{
 			"kind": "vore_action",
@@ -245,7 +254,8 @@
 			"action": "toggle_leaveremains",
 			"reads": "digest_leave_remains",
 			"rows": ["leave_remains"],
-			"section": "prey"
+			"section": "options",
+			"heading": "Prey"
 		},
 		{
 			"kind": "vore_action",
@@ -266,14 +276,16 @@
 			"action": "toggle_global_privacy",
 			"reads": "eating_privacy_global",
 			"rows": ["eating_privacy"],
-			"section": "privacy"
+			"section": "options",
+			"heading": "Privacy"
 		},
 		{
 			"kind": "vore_action",
 			"action": "toggle_death_privacy",
 			"reads": "vore_death_privacy",
 			"rows": ["death_privacy"],
-			"section": "privacy"
+			"section": "options",
+			"heading": "Privacy"
 		},
 		{
 			"kind": "vore_action",
@@ -287,7 +299,8 @@
 			"action": "toggle_autotransferable",
 			"reads": "autotransferable",
 			"rows": ["autotransfer"],
-			"section": "prey"
+			"section": "options",
+			"heading": "Prey"
 		},
 		{
 			"kind": "vore_action",
@@ -329,35 +342,40 @@
 			"action": "toggle_fx",
 			"reads": "show_vore_fx",
 			"rows": ["vore_fx"],
-			"section": "effects"
+			"section": "options",
+			"heading": "Effects"
 		},
 		{
 			"kind": "vore_action",
 			"action": "set_max_voreoverlay_alpha",
 			"reads": "max_voreoverlay_alpha",
 			"rows": ["overlay_alpha"],
-			"section": "effects"
+			"section": "options",
+			"heading": "Effects"
 		},
 		{
 			"kind": "vore_action",
 			"action": "set_spont_belly",
-			"reads": "spont.spont_rear|front|left|right",
-			"rows": ["spont_rear", "spont_front", "spont_left", "spont_right"],
-			"section": "spontaneous"
+			"reads": "belly_option_data.spont_sides",
+			"rows": [],
+			"moved_to": "belly_editor",
+			"belly_sides": ["rear", "front", "left", "right"]
 		},
 		{
 			"kind": "vore_action",
 			"action": "switch_selective_mode_pref",
 			"reads": "dropdown_preferences.selective_active",
 			"rows": ["selective_mode"],
-			"section": "prey"
+			"section": "options",
+			"heading": "Prey"
 		},
 		{
 			"kind": "vore_action",
 			"action": "switch_strip_mode_pref",
 			"reads": "dropdown_preferences.strip_active",
 			"rows": ["size_strip"],
-			"section": "size"
+			"section": "options",
+			"heading": "Size"
 		},
 		{
 			"kind": "vore_action",
@@ -392,14 +410,16 @@
 			"pref": "visible_tummies",
 			"reads": "adult.visible_tummies",
 			"rows": ["visible_tummies"],
-			"section": "effects"
+			"section": "options",
+			"heading": "Effects"
 		},
 		{
 			"kind": "adult",
 			"pref": "micro_pickup",
 			"reads": "adult.micro_pickup",
 			"rows": ["micro_pickup"],
-			"section": "size"
+			"section": "options",
+			"heading": "Size"
 		},
 		{
 			"kind": "mechanic",
@@ -742,7 +762,8 @@
 			"key": "auto_backup_implant",
 			"reads": "current_values.auto_backup_implant",
 			"rows": ["pref:auto_backup_implant"],
-			"section": "backup",
+			"section": "options",
+			"heading": "Backup",
 			"modes": ["human", "robot"]
 		},
 		{
@@ -750,7 +771,8 @@
 			"key": "resleeve_lock",
 			"reads": "current_values.resleeve_lock",
 			"rows": ["pref:resleeve_lock"],
-			"section": "backup",
+			"section": "options",
+			"heading": "Backup",
 			"modes": ["human", "robot"]
 		},
 		{
@@ -758,7 +780,8 @@
 			"key": "resleeve_scan",
 			"reads": "current_values.resleeve_scan",
 			"rows": ["pref:resleeve_scan"],
-			"section": "backup",
+			"section": "options",
+			"heading": "Backup",
 			"modes": ["human", "robot"]
 		},
 		{
@@ -766,7 +789,8 @@
 			"key": "mind_scan",
 			"reads": "current_values.mind_scan",
 			"rows": ["pref:mind_scan"],
-			"section": "backup",
+			"section": "options",
+			"heading": "Backup",
 			"modes": ["human", "robot"]
 		}
 	]

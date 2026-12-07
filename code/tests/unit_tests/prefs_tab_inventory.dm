@@ -79,4 +79,23 @@
 				changed = TRUE
 		TEST_ASSERT(changed, "[entry["action"]] changes the setting of [json_encode(merged)]: the same stored decision")
 
+	// A control moved off the tab to the belly editor (moved_to "belly_editor"): each side it names is set on a belly through the same
+	// action, and the selected belly's option data (the belly editor's) shows it there.
+	var/made_belly = FALSE
+	for(var/list/entry as anything in entries)
+		if(entry["moved_to"] != "belly_editor")
+			continue
+		TEST_ASSERT(!length(entry["rows"]), "[entry["action"]] moved to the belly editor has no row on the tab")
+		if(!made_belly)
+			op_ui_act(H, panel, "newbelly", list("val" = "Inventory Belly"))
+			made_belly = TRUE
+		var/obj/belly/target = vore_spont_test_belly(H, "Inventory Belly")
+		TEST_ASSERT_NOTNULL(target, "a belly to hold the moved control")
+		set_vore_selected(H, target)
+		op_ui_act(H, panel, "change_vore_tab", list("tab" = 2)) // the Options sub-tab, where the belly editor shows it
+		for(var/side in entry["belly_sides"])
+			TEST_ASSERT_EQUAL(editor.apply_action(H, entry["action"], list("attribute" = side, "val" = target.name)), PREF_UPDATE_ACCEPTED, "[entry["action"]] [side] is accepted")
+		var/list/shown = panel.get_selected_data(H)?["belly_option_data"]?["spont_sides"]
+		TEST_ASSERT_EQUAL(json_encode(shown), json_encode(entry["belly_sides"]), "the belly editor shows every side of [entry["action"]] on the belly")
+
 #undef PREFS_TAB_INVENTORY_FILE
