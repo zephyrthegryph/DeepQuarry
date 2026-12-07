@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import { Reconnector, reconnectDelay } from './reconnect-model';
+import {
+  MEDIA_PANEL_RECONNECT_OFFSET,
+  Reconnector,
+  reconnectDelay,
+} from './reconnect-model';
 
-function setup() {
+function setup(firstDelayOffset?: number) {
   let clock = 0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
@@ -21,6 +25,7 @@ function setup() {
     reconnect: () => calls.push('reconnect'),
     log: (m) => logs.push(m),
     onChange: () => {},
+    firstDelayOffset,
   });
   function advance(ms: number) {
     const end = clock + ms;
@@ -95,5 +100,25 @@ describe('Reconnector', () => {
     expect(logs.filter((l) => l.startsWith('reconnect attempt')).length).toBe(
       2,
     );
+  });
+
+  it('the media panel page fires 1 s after the chat page, attempt for attempt', () => {
+    const chat = setup();
+    const media = setup(MEDIA_PANEL_RECONNECT_OFFSET);
+    chat.r.setDown(true);
+    media.r.setDown(true);
+    const fired = (s: ReturnType<typeof setup>) => {
+      const at: number[] = [];
+      for (let t = 0; t < 40000; t += 100) {
+        const before = s.calls.length;
+        s.advance(100);
+        if (s.calls.length > before) at.push(t + 100);
+      }
+      return at;
+    };
+    const chatAt = fired(chat);
+    const mediaAt = fired(media);
+    expect(chatAt).toEqual([2000, 7000, 17000, 32000]);
+    expect(mediaAt).toEqual([3000, 8000, 18000, 33000]);
   });
 });
