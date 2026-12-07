@@ -28,6 +28,7 @@ pub mod pcsample;
 pub mod run;
 pub mod savefile_byond;
 pub mod sight;
+pub mod stackdump;
 pub mod types;
 pub mod world;
 

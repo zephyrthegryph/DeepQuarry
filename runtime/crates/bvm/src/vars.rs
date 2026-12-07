@@ -201,8 +201,7 @@ impl Vm {
         }
         let items = f.args[..f.passed.min(f.args.len())].to_vec();
         let id = host.lists().alloc_items(items);
-        // The frame holds its `args` list (released with the frame).
-        host.lists().rc.inc_list(id);
+        // The frame holds its `args` list (a frame place: not counted while the fiber runs, let go with the frame).
         Vm::frame(fib).args_list = Some(id);
         Value::List(id)
     }
@@ -239,7 +238,7 @@ impl Vm {
             }
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_var(host, fib, b)
             }
             VarRef::Initial(inner) => self.read_initial(host, fib, inner),
@@ -264,7 +263,7 @@ impl Vm {
         match inner {
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_issaved(host, fib, b)
             }
             VarRef::CacheIndex => {
@@ -301,7 +300,7 @@ impl Vm {
         match inner {
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.read_initial(host, fib, b)
             }
             // `initial(D.vars[name])` (datum_signature compares each var with it): the declared default of the var the bound
@@ -419,7 +418,7 @@ impl Vm {
             }
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.place(host, fib, b)?
             }
             _ => return Err(Trap::Runtime("this variable operand cannot be assigned".into())),
@@ -468,9 +467,9 @@ impl Vm {
                 self.globals_gen += 1;
                 Vm::store_counted(host, &mut self.globals[*i], v);
             }
-            Place::Dot => Vm::store_counted(host, &mut Vm::frame(fib).dot, v),
-            Place::Src => Vm::store_counted(host, &mut Vm::frame(fib).src, v),
-            Place::Usr => Vm::store_counted(host, &mut Vm::frame(fib).usr, v),
+            Place::Dot => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Dot, v),
+            Place::Src => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Src, v),
+            Place::Usr => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Usr, v),
             Place::Field(o, n, key) => {
                 let Some(v) = self.write_obj_field_fast(host, *o, *key, v) else { return Ok(()) };
                 self.write_obj_field_slow(host, *o, *n, *key, crate::fieldic::index(*key), v)?;
@@ -487,8 +486,8 @@ impl Vm {
                 }
             }
             Place::Elem(l, k) => self.list_put(host, *l, k, v)?,
-            Place::CacheReg => Vm::frame(fib).cache = v,
-            Place::KeyReg => Vm::frame(fib).cache_key = v,
+            Place::CacheReg => self.set_cache(host, fib, v),
+            Place::KeyReg => self.set_cache_key(host, fib, v),
             Place::Discard => {}
         }
         Ok(())

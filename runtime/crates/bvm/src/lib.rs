@@ -24,6 +24,7 @@ mod regexvm;
 mod rng;
 mod sched;
 mod simple;
+pub mod stackprof;
 pub mod text;
 mod value;
 mod vars;

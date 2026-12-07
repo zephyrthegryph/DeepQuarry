@@ -56,21 +56,45 @@ impl std::fmt::Display for CallError {
 
 impl std::error::Error for CallError {}
 
+/// A rust-g symbol found once ([`resolve`]) and called many times ([`call_symbol`]) with no name search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Symbol {
+    /// The position in the symbol table; `None` is `get_version`, which the table does not hold.
+    index: Option<usize>,
+    name: &'static str,
+}
+
+impl Symbol {
+    /// The symbol's name.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+}
+
+/// The rust-g symbol `symbol`, when rust-g has it.
+#[must_use]
+pub fn resolve(symbol: &str) -> Option<Symbol> {
+    if symbol == "get_version" {
+        return Some(Symbol { index: None, name: "get_version" });
+    }
+    table::TABLE.iter().position(|(name, _)| *name == symbol).map(|i| Symbol { index: Some(i), name: table::TABLE[i].0 })
+}
+
 /// Calls rust-g's `symbol` with text arguments and returns its text answer (empty when rust-g answers nothing).
 pub fn call(symbol: &str, args: &[String]) -> Result<String, CallError> {
-    if symbol == "get_version" {
-        return Ok(RUST_G_VERSION.to_owned());
-    }
-    let (_, function) = table::TABLE
-        .iter()
-        .find(|(name, _)| *name == symbol)
-        .ok_or_else(|| CallError::UnknownSymbol(symbol.to_owned()))?;
+    let sym = resolve(symbol).ok_or_else(|| CallError::UnknownSymbol(symbol.to_owned()))?;
+    call_symbol(sym, args.iter().map(|a| a.as_bytes().to_vec()))
+}
+
+/// Calls a resolved symbol; each argument is its text's bytes (no NUL inside).
+pub fn call_symbol(sym: Symbol, args: impl IntoIterator<Item = Vec<u8>>) -> Result<String, CallError> {
+    let Some(index) = sym.index else { return Ok(RUST_G_VERSION.to_owned()) };
+    let function = table::TABLE[index].1;
     let owned: Vec<CString> = args
-        .iter()
+        .into_iter()
         .enumerate()
-        .map(|(index, a)| {
-            CString::new(a.as_bytes()).map_err(|_| CallError::NulInArgument { symbol: symbol.to_owned(), index })
-        })
+        .map(|(index, a)| CString::new(a).map_err(|_| CallError::NulInArgument { symbol: sym.name.to_owned(), index }))
         .collect::<Result<_, _>>()?;
     let pointers: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
     // Safety: `pointers` holds `owned.len()` valid NUL-terminated strings that outlive the call; rust-g reads them and
@@ -80,7 +104,7 @@ pub fn call(symbol: &str, args: &[String]) -> Result<String, CallError> {
         let out = function(pointers.len() as std::os::raw::c_int, pointers.as_ptr());
         if out.is_null() { String::new() } else { CStr::from_ptr(out).to_string_lossy().into_owned() }
     }));
-    answer.map_err(|_| CallError::Panicked(symbol.to_owned()))
+    answer.map_err(|_| CallError::Panicked(sym.name.to_owned()))
 }
 
 /// DM's text of a number (`"[n]"`, what BYOND passes a native for a numeric argument): `%g` with six significant digits.

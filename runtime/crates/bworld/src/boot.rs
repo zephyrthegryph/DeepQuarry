@@ -316,6 +316,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     if outcome.timed_out {
         eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
     }
+    runner.dump_stack_window("zz-end");
     let mut map_failed = 0;
     if let Some(report) = &outcome.map {
         stage(
@@ -346,6 +347,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             );
         }
     }
+    runner.world.ext_report("end");
     let world = &runner.world;
     eprintln!("[boot-image] turfs replaced in place by `new /turf/x(T)`: {}", world.turfs_replaced);
     let mut by_count: Vec<(&String, &u64)> = world.gaps.iter().collect();

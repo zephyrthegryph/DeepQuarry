@@ -982,6 +982,116 @@ cached contents and vars list ids (16), position (6), three flags. Counts live o
 - Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
   an enumeration difference; DreamDaemon's own `new`/`del` cost split.
 
+## 2026-12-07 Boot profile (feat/runtime-boot-profile-1, brief runtime_boot_profile_1)
+
+`runtime/docs/boot_profile.md`: per-system times against DreamDaemon (paired boots, medians of 3: Atoms 33.96 s against 26.10 s,
+init complete 49.4 s against 40.0 s), DM procs by self and total time, built-ins and host operations, the Atoms split, and the
+ranked native candidates (classes A, B, C) with their fit to the replacement-table design. About 72 % of the sampled VM time is
+the decoded simple instructions; procs each under 0.1 % of the boot hold 23 % of own time. New profile output (profile-only
+paths, no interpreter behaviour change): `BVM_PROFILE=1 BVM_PROFILE_STACKS=<dir>` writes per-window call stacks with the atom
+type being set up, exact host-class opcode times and calls, Verdigris/rust-g crossing and work times (bvm `stackprof.rs`,
+bworld `stackdump.rs`); tables with `python3 runtime/tools/boot_profile.py`. Runs: `runtime/tools/boot_profile_run.sh <tag>
+<examples dir> [profile]`, `runtime/tools/boot_pair_dd.sh <tag> <examples dir>` (ours and DreamDaemon booting together).
+Profile overhead about 2x (Atoms 63-76 s profiled against 34 s plain).
+## 2026-12-07 Deferred counting, `new`, allocation, tick (feat/runtime-speed-4, brief runtime_speed_4)
+
+**Deferred reference counting (step 1).** Heap places stay counted (object slots, list items, globals, host holders, parked
+fibers); the running fiber's frame places (locals, arguments, `src`, `usr`, `.`, the `args` list) and its registers are not.
+- Invariant: an object or list with count 0 is in the zero table (`Counts::zero`) or on the kept list (`Vm::rc_kept_list`, with a
+  `Mark` per id: the frame that holds it, whether a named place does, whether the entry is current). A value made (`born`), a heap
+  count reaching zero and a frame place letting go (`let_go`: a local overwritten, a pop, a frame returning, the cache register
+  replaced) make a pass due; it runs at the next instruction boundary of the outermost loop (`nest == 0`), and before `refcount()`,
+  `locate()` and tag lookups.
+- A pass (`Vm::reclaim`) scans the running fiber from the top frame down and stops at the first frame pushed before every candidate
+  was made (`Frame::pushed_at`, `Counts::obj_born`/`list_born`). What a frame holds is kept: by a named place (a local, the Cache or
+  key register) until a write to it lets go, by a temporary until a statement of that frame or one under it (`kept_depth`). The rest
+  is freed depth first, last held first (`lt_chain`), with `Del()` as before. A pass with one value skips the batch machinery
+  (`decide_one`).
+- A fiber that sleeps, yields or waits to start counts every frame value (`park`) and drops those counts when it runs again
+  (`unpark`); the kept list is looked at again when another fiber runs (`requeue_kept`).
+- New counters on `[live]`: `cheap=` (passes that found nothing to scan), `scanned=`, `stops=` (scans that stopped early),
+  `on_store=` (made values a local took straight from the table), `table=`, `kept_list=`.
+- Host corpus: `lt_order_arg`, `lt_order_loop`, `lt_order_field`, `lt_order_outer`, `lt_order_return`, `lt_order_list` (when `Del()`
+  runs relative to the next statement for a value held by an argument, a loop, a field, an outer frame, a return value and a list);
+  the golden was regenerated with DreamDaemon (`tools/conformance_golden.sh --host`), only these 49 lines changed.
+- The built-in `New` is no longer called by name for a `new` with no arguments (it only acts on `loc`, an image's icon or an
+  exception's text).
+- Tools: `pair_boot.sh` prints the interpreter thread's CPU seconds in Atoms and to init complete (echoed `world.log` lines now carry
+  `cpu=`); `runtime/tools/pcsym.py` aggregates a `BWORLD_PCSAMPLE` profile with llvm-symbolizer; `BVM_PROFILE=1` adds "lists made by
+  opcode".
+
+Paired boots (focus11, base = origin/master 366413f2d2, 3 pairs at once, medians, seconds; B's CPU = thread CPU):
+
+| | Static entries | Atoms | Init complete | Wall to exit | Atoms CPU | Tests |
+|---|---:|---:|---:|---:|---:|---:|
+| master | 3.86 | 30.82 | 47.29 | 80 | | 11/11 |
+| deferred counting | 4.41 | 30.12 | 47.88 | 86 | 27.64 | 11/11 |
+
+Atoms is level with master (-2 %), not the 24.9 s the brief asked for: lane 3's counting of frame places was cheap (an array
+increment per store), and its replacement, a pass per let-go value with a short scan, costs about the same. Where the passes come
+from (Atoms window, profiled): 2.18 M lists made, 834 k by `list()`, 687 k by variable reads (`vars`, `contents`), 365 k by writes;
+13.6 M passes over the whole boot, 76 % of whose candidates are found held. Fixed-work CPU runs (`hostconf`, min of 3, s): a dropped
+`new` 1.06 -> 1.30-1.38 (one scan per let-go object), a temporary list 0.84 -> 1.0-1.1, calls and field access level, `L += i` level.
+
+Live counts (boot then idle to 210 s, `BWORLD_LIVE_EVERY=30`): master 519 376 objects / 1 530 787 lists, this lane 519 336 /
+1 530 676, both flat after 60 s; underflows 0. Census: the first 500 tests of the normal-tier inventory on master and on this lane,
+same image: 480 pass, 20 fail on both, no row differs. bvm and bworld cargo tests (unit, conformance, fixtures, host and sight
+corpora) pass; focus11 11/11 after the master merge.
+
+
+## 2026-12-07 Native calls: counters, resolve once, cheap conversion (feat/runtime-natives-direct-1, brief runtime_natives_direct_1)
+
+**Counters (part 0).** `BVM_PROFILE=1`, or `BWORLD_EXT_PROFILE=1` alone (leaves the interpreter unprofiled, so fractions are of an
+ordinary run), counts every `call_ext` / `call()` by function in `bworld/src/ext.rs` (`ExtStat`): calls, wall ns, dispatch (handle,
+library and function, bind search, trace flags, gap note), argument and result conversion, `Host` callbacks (ns and count), DM code a
+bind ran. `[ext-profile]` tables print at `Initializations complete` (`boot`), with each `BWORLD_LIVE_EVERY` line (since boot) and at
+the end. Times include the counters' own clock reads (two per part, about 20-30 ns each).
+
+Reproduce: `python runtime/tools/bench_tick.py build`, then
+`BWORLD_EXT_PROFILE=1 python runtime/tools/bench_tick.py run --host ours --label p --seconds 60 --live 15`; tables in `data/runtime-bench/p.log`.
+
+Master at the lane's start (boot 48.2 s to `Initializations complete`, then 60.7 s idle):
+
+| | natives (excl. DM they ran) | dispatch | conversion | callbacks | own work |
+|---|---:|---:|---:|---:|---:|
+| boot | 1814 ms, 3.77 % | 61.8 ms, 0.13 % | 19.5 ms, 0.04 % | 690 ms in 3.79 M, 1.43 % | 1043 ms, 2.17 % |
+| idle | 4873 ms, 8.03 % | 354.7 ms, 0.58 % | 53.4 ms, 0.09 % | 204 ms in 421 k, 0.34 % | 4260 ms, 7.02 % |
+
+Dispatch plus conversion is under 1 % of boot and of idle, so part 3 (bulk `Host` reads) was not done (the brief's stop rule).
+Where the time is: boot, `hook_register_world_turfs_ffi` 1161 ms in one call (3.72 M callbacks, 659 ms of them: the one bulk-read
+candidate), rust-g `rg_git_revparse` 117 ms, `hash_file` 105 ms, `file_write` 98 ms, `adjacency_place_ffi` 93 ms and
+`adjacency_seen_ffi` 57 ms (13 496 calls each, a third of it dispatch); idle, `frame_ffi` 3703 ms (24 481 calls, 151 us each, its own
+work: the Rust frame), then `glow_corner_stats_ffi` 141 ms, `read_mixtures_ffi` 89 ms, `return_pressure_hook_ffi` 79 ms,
+`get_gases_hook_ffi` 71 ms, each 2-9 us per call of which 1.2-2.5 us was dispatch. Per call, dispatch was 1.7 us (linear search of 259
+binds by name, two `String` clones, `BWORLD_EXT_TRACE` read from the environment) and conversion 0.26 us.
+
+**Resolve once (part 1).** `load_ext` resolves to `ExtTarget` (`RustG(Symbol)`, `Verdigris(&NativeBind, traced)`, `NoBind`,
+`Unknown`) in the handle table; `call_ext` indexes it; `call(lib, func)` caches the target by the two texts
+(`ExtState::by_text`). `BWORLD_EXT_TRACE` is read once and decided per target; the rust-g gap note is formatted once per function and
+counted. `rustydream_natives_rustg::{resolve, call_symbol, Symbol}` (`call` is `resolve` + `call_symbol`).
+
+**Cheap conversion (part 2).** Arguments in an 8-slot inline buffer (no allocation up to 8); rust-g arguments copied once into their C
+strings (was `String` then `CString`); a DM text that crossed before is found by its address, checked against the stored text, before
+hashing its bytes (Fx maps). Not done: a raw-pointer `VgHost` in place of the two `RefCell`s. Building a `RefCell` is storing a flag
+word and a borrow is one compare; callbacks are 0.34 % of idle including their timing, and the re-entrancy guard a raw pointer needs is
+the same flag, so it would add `unsafe` for nothing measurable. `HostValue` and the `byond` feature are untouched (no verdigris file
+changed).
+
+After (same run, counters on): boot dispatch 5.9 ms (0.013 %), conversion 7.3 ms (0.016 %); idle (63.5 s) dispatch 36.9 ms
+(0.058 %), conversion 45.4 ms (0.071 %). Per call: dispatch 1.71 us -> 0.11 us, conversion 0.26 us -> 0.14 us (clock reads included).
+
+**Boot and tick, before/after** (counters off; other lanes loaded the machine throughout). Paired boots (`pair_boot.sh`, focus11, 3
+pairs, medians, s): before Static 3.94, Atoms 29.98, init 49.50, wall 84; after 3.85, 32.33, 50.06, 93 (one pair 149 s wall);
+11/11 both. Idle tick (`bench_tick.py`, 60 s, one run each): before init 57.7 s, 22 316 ticks, 2.554 ms/tick; after init 39.2 s,
+29 990 ticks, 1.896 ms/tick. Both differences are inside the load noise (the before run's init is 18 s slower); the counters put the
+saving at about 13 us per idle tick (8 calls a tick), about 0.6 % of it.
+
+**Results unchanged.** `cargo test --profile lane -p rustydream-natives-rustg -p rustydream-natives-verdigris -p rustydream-bworld`
+(host and sight corpora, fixtures, 13 rust-g families, 6 bind + 3 world-access tests, two new `ext::tests`) pass; `cargo check -p
+rustydream` passes. Census sample (`test_census.py bw`, the first 600 normal-tier tests of the inventory, two 300-test worlds per side,
+base = the lane's start with counters off, head = this lane, same image): 580 pass / 20 fail on both, 0 status and 0 message
+differences; 0 runtime errors before the first test on all four worlds. focus11 11/11 on both in the paired boots. Not compared
+against DreamDaemon (no DreamDaemon census rows on disk; base and head were compared with each other).
 ## 2026-12-07 Replacement table (feat/runtime-replace-1, design `_briefs/runtime_replace_table_design.md`)
 
 **Step 1: the table.** `bvm/src/replace.rs`: `Replacement` (one exact definition by path, `covers`, `Kind`, declared fields, call

@@ -74,6 +74,8 @@ pub struct Counters {
     /// Heap allocations made while each opcode ran, every instruction counted (`BVM_PROFILE=1` with a counting allocator,
     /// [`ALLOCATIONS`]; host built-ins and the procs a call runs synchronously included).
     pub op_allocs: Vec<u64>,
+    /// Lists made while each opcode ran (`BVM_PROFILE=1` with the counting allocator; [`LISTS_MADE`]).
+    pub op_lists: Vec<u64>,
     /// Sampled time (ns) by the proc running the timed instruction (`BVM_PROFILE=1`): self time, host calls included.
     pub proc_nanos: HashMap<u32, u64>,
     /// Calls by proc (`BVM_PROFILE=1`): frames pushed, sync calls included.
@@ -145,6 +147,9 @@ pub(crate) struct Frame {
     pub tries: Vec<TryFrame>,
     pub base: usize,
     pub mode: RetMode,
+    /// The frame clock tick at which this frame was pushed ([`crate::list::Counts::clock`]): the frame under it has been frozen
+    /// since, so it holds nothing made at this tick or later.
+    pub pushed_at: u64,
 }
 
 /// One DM thread.
@@ -258,12 +263,24 @@ pub struct Vm {
     pub(crate) call_ic: Vec<(u32, u32)>,
     /// Nested interpreter runs in progress ([`Vm::call_sync`]): the reclaim step runs only at 0 (`lifetime.rs`).
     pub(crate) nest: u32,
-    /// Zero-count candidates the last reclaim kept because a temporary held them: the next runs when more arrive.
-    pub(crate) rc_kept: usize,
-    /// A statement boundary, a discarded value or a stop passed since the last reclaim: what was made since ([`crate::list::Counts::fresh`]) is due.
-    pub(crate) fresh_due: bool,
-    /// The frame depth at or above which what the reclaim kept for a temporary may have been let go ([`Vm::retry_kept`]).
+    /// Sampled call stacks for the boot profile (`BVM_PROFILE=1` with `BVM_PROFILE_STACKS=<dir>`, `stackprof.rs`).
+    pub stackprof: Option<Box<crate::stackprof::StackProf>>,
+    /// The number of frames at or under which a statement may have let go of something the last pass kept for a temporary only
+    /// (a stack value or a register, which change without a store): 0 when nothing is kept for a temporary only.
     pub(crate) kept_depth: usize,
+    /// What reclaim passes know of each object and list id (`lifetime.rs`, [`crate::lifetime::Mark`]).
+    pub(crate) rc_marks_obj: Vec<crate::lifetime::Mark>,
+    pub(crate) rc_marks_list: Vec<crate::lifetime::Mark>,
+    /// The number of the last reclaim round (a mark of another number is from an earlier round).
+    pub(crate) rc_epoch: u32,
+    /// Zero-count objects and lists the last passes found the running fiber holding ([`crate::lifetime::Mark::hold`]): looked at
+    /// again when their holder frame runs again or returns, or when another fiber runs ([`Vm::requeue_kept`]).
+    pub(crate) rc_kept_list: Vec<Value>,
+    /// The fiber the kept list describes.
+    pub(crate) rc_fiber: u64,
+    /// Buffers a reclaim pass reuses: the table's next buffer, the candidates of a batch.
+    pub(crate) rc_spare: Vec<Value>,
+    pub(crate) rc_cands: Vec<Value>,
     /// Each type's `Del` proc (`None` not looked up yet).
     pub(crate) del_procs: Vec<Option<Option<ProcId>>>,
     /// What the reclaim step did (`lifetime.rs`).
@@ -291,6 +308,9 @@ pub static CURRENT_OP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 /// Heap allocations counted by a binary whose global allocator calls [`note_allocation`] (bworld's `explore` under
 /// `BVM_PROFILE=1`): the profiling loop charges each instruction's allocations to its opcode ([`Counters::op_allocs`]).
 pub static ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Lists made ([`crate::list::ListStore::alloc`]) while [`COUNT_ALLOCATIONS`] is set: the profile charges them to the opcode
+/// that made them ([`Counters::op_lists`]), the list made for a read (`vars`, `contents`) included.
+pub static LISTS_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Set by that binary when it counts ([`ALLOCATIONS`]).
 pub static COUNT_ALLOCATIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -449,9 +469,15 @@ impl Vm {
             new_plans: Vec::new(),
             call_ic: Vec::new(),
             nest: 0,
-            rc_kept: 0,
-            fresh_due: false,
-            kept_depth: usize::MAX,
+            stackprof: if std::env::var_os("BVM_PROFILE").is_some() { crate::stackprof::StackProf::from_env() } else { None },
+            kept_depth: 0,
+            rc_marks_obj: Vec::new(),
+            rc_marks_list: Vec::new(),
+            rc_epoch: 0,
+            rc_kept_list: Vec::new(),
+            rc_fiber: u64::MAX,
+            rc_spare: Vec::new(),
+            rc_cands: Vec::new(),
             del_procs: Vec::new(),
             lifetime: Default::default(),
             repl: Default::default(),
@@ -1029,6 +1055,8 @@ impl Vm {
     pub fn spawn_call<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
         let mut fib = Fiber { uid: fiber_uid(), ..Fiber::default() };
         self.push_frame(host, &mut fib, proc, src, usr, args, RetMode::Push);
+        // It waits to start: its arguments, `src` and `usr` are counted until it runs ([`Vm::run`] unparks it).
+        Self::park(host, &mut fib);
         fib
     }
 
@@ -1069,15 +1097,13 @@ impl Vm {
             args.extend_from_slice(&d.params[passed..]);
         }
         debug_assert!(args.len() >= nparams);
-        // The frame's places hold its arguments, `src` and `usr` (the locals start as constants: nothing to count).
-        {
+        // The frame's places (arguments, `src`, `usr`) are not counted while the fiber runs (`lifetime.rs`); a fiber that waits
+        // to start is parked ([`Vm::spawn_call`]).
+        let pushed_at = {
             let rc = &mut host.lists().rc;
-            for a in &args {
-                rc.inc(a);
-            }
-            rc.inc(&src);
-            rc.inc(&usr);
-        }
+            rc.clock += 1;
+            rc.clock
+        };
         fib.frames.push(Frame {
             proc,
             pc: 0,
@@ -1099,6 +1125,7 @@ impl Vm {
             tries: Vec::new(),
             base: fib.stack.len(),
             mode,
+            pushed_at,
         });
     }
 
@@ -1216,10 +1243,17 @@ impl Vm {
                 }
             }
         }
+        // The kept list describes the fiber that ran last: another one's entries are looked at again.
+        self.requeue_kept(host, fib);
         let out = if self.profile { self.run_loop::<true, H>(host, fib, budget) } else { self.run_loop::<false, H>(host, fib, budget) };
-        self.fresh_due = true;
-        if self.reclaim_due(host) {
-            self.reclaim(host, fib);
+        // Before the fiber stops, sleeps or yields: a pass when the table has anything (its result is held by the caller).
+        let done = matches!(out, Ok(Outcome::Done(_)) | Err(_));
+        if self.nest == 0 && (!host.lists().rc.zero.is_empty() || (done && !self.rc_kept_list.is_empty())) {
+            let result = match &out {
+                Ok(Outcome::Done(v)) => v.clone(),
+                _ => Value::Null,
+            };
+            self.reclaim(host, fib, std::slice::from_ref(&result));
         }
         if matches!(out, Ok(Outcome::Sleep(_) | Outcome::Yield)) {
             Self::park(host, fib);
@@ -1273,8 +1307,8 @@ impl Vm {
             }
             let code = &image.procs[proc.index()].code;
             loop {
-                if self.reclaim_due(host) {
-                    self.reclaim(host, fib);
+                if self.nest == 0 && host.lists().rc.due {
+                    self.reclaim(host, fib, &[]);
                     if fib.frames.last().map(|f| f.proc) != Some(proc) {
                         continue 'frame;
                     }
@@ -1326,8 +1360,12 @@ impl Vm {
             self.counters.executed.resize(op + 1, 0);
         }
         self.counters.executed[op] += 1;
-        let allocs = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed);
-        if self.counters.executed[op] % 64 != 0 {
+        let allocs = (ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed), LISTS_MADE.load(std::sync::atomic::Ordering::Relaxed));
+        let sampled = self.counters.executed[op] % 64 == 0;
+        if self.stackprof.is_some() {
+            return self.step_stacks(host, fib, insn, fop, proc, op, allocs, sampled);
+        }
+        if !sampled {
             let r = self.step(host, fib, insn, fop);
             self.note_op_allocs(op, allocs);
             return r;
@@ -1335,11 +1373,64 @@ impl Vm {
         let t = std::time::Instant::now();
         let r = self.step(host, fib, insn, fop);
         self.note_op_allocs(op, allocs);
+        self.note_sampled(insn, op, proc, t.elapsed().as_nanos() as u64);
+        r
+    }
+
+    /// [`Vm::step_profiled`] with call stacks on (`stackprof.rs`): a generic instruction notes the fiber's procs first (it may
+    /// start a nested call), a host-class opcode is timed on every run, and a timed instruction is charged, less the nested calls
+    /// it made, to its stack.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn step_stacks<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fop: crate::fastcode::Fast, proc: ProcId, op: usize, allocs: (u64, u64), sampled: bool) -> crate::fastcode::Flow {
+        let generic = matches!(fop, crate::fastcode::Fast::Generic);
+        let host_op = generic && crate::ops::lookup(op as u32).is_some_and(|r| r.class == crate::ops::Class::Host);
+        let nests = crate::stackprof::may_nest(fop);
+        if generic {
+            if let Some(sp) = self.stackprof.as_mut() {
+                *sp.generic_runs.entry(op as u32).or_insert(0) += 1;
+            }
+        }
+        if nests {
+            self.sp_push_outer(host, fib);
+        }
+        if !sampled && !host_op {
+            let r = self.step(host, fib, insn, fop);
+            self.note_op_allocs(op, allocs);
+            if nests {
+                self.sp_pop_outer();
+            }
+            return r;
+        }
+        let nested0 = self.stackprof.as_ref().map_or(0, |s| s.nested_ns);
+        let t = std::time::Instant::now();
+        let r = self.step(host, fib, insn, fop);
+        let all = t.elapsed().as_nanos() as u64;
+        self.note_op_allocs(op, allocs);
+        if nests {
+            self.sp_pop_outer();
+        }
+        let nested = self.stackprof.as_ref().map_or(0, |s| s.nested_ns) - nested0;
+        let own = all.saturating_sub(nested);
+        if host_op {
+            if let Some(sp) = self.stackprof.as_mut() {
+                sp.note_host(op, own, all);
+            }
+        }
+        if sampled {
+            self.note_sampled(insn, op, proc, all);
+            let leaf = if generic { crate::stackprof::LEAF } else { crate::stackprof::LEAF_FAST } | op as u32;
+            self.sp_sample(host, fib, leaf, own);
+        }
+        r
+    }
+
+    /// The per-opcode, per-proc and per-variable-kind accounting of one timed instruction (`ns`: its elapsed time).
+    fn note_sampled(&mut self, insn: &Insn, op: usize, proc: ProcId, ns: u64) {
         if op >= self.counters.op_nanos.len() {
             self.counters.op_nanos.resize(op + 1, (0, 0));
         }
         let e = &mut self.counters.op_nanos[op];
-        let ns = t.elapsed().as_nanos() as u64;
         e.0 += ns;
         e.1 += 1;
         *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
@@ -1359,17 +1450,23 @@ impl Vm {
                 }
             }
         }
-        r
     }
 
     #[inline]
-    fn note_op_allocs(&mut self, op: usize, before: u64) {
-        let n = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(before);
+    fn note_op_allocs(&mut self, op: usize, before: (u64, u64)) {
+        let n = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(before.0);
         if n != 0 {
             if op >= self.counters.op_allocs.len() {
                 self.counters.op_allocs.resize(op + 1, 0);
             }
             self.counters.op_allocs[op] += n;
+        }
+        let l = LISTS_MADE.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(before.1);
+        if l != 0 {
+            if op >= self.counters.op_lists.len() {
+                self.counters.op_lists.resize(op + 1, 0);
+            }
+            self.counters.op_lists[op] += l;
         }
     }
 
@@ -1496,7 +1593,7 @@ impl Vm {
         host.report_error(msg);
         match self.do_return(host, fib, Some(Value::Null)) {
             Ok(Step::Done(_)) => {
-                Self::release_all_frames(host, fib);
+                self.release_all_frames(host, fib);
                 Ok(())
             }
             Ok(_) => Ok(()),
@@ -1521,7 +1618,8 @@ impl Vm {
             }
             let base = frame.base;
             if let Some(mut f) = fib.frames.pop() {
-                Self::release_frame_places(host, &mut f);
+                let top = fib.frames.len();
+                self.release_frame_places(host, &mut f, top);
             }
             fib.stack.truncate(base);
         }
@@ -1530,16 +1628,18 @@ impl Vm {
 
     pub(crate) fn do_return<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
         let mut frame = fib.frames.pop().expect("return with no frame");
+        let top = fib.frames.len();
         let value = match value {
             Some(v) => v,
-            None => {
-                // `.` stops holding the value: it is the call's result now, a temporary of the caller.
-                let v = std::mem::replace(&mut frame.dot, Value::Null);
-                host.lists().rc.dec(&v);
-                v
-            }
+            // `.` stops holding the value: it is the call's result now, a temporary of the caller.
+            None => std::mem::replace(&mut frame.dot, Value::Null),
         };
-        Self::release_frame_places(host, &mut frame);
+        self.release_frame_places(host, &mut frame, top);
+        // The value given back leaves the frame's places too (`.` or a `return x` of a local): when nothing counts it, the next
+        // instruction's pass sees it on the caller's stack (or gone, for a discarded call).
+        if matches!(value, Value::Obj(_) | Value::List(_)) {
+            self.let_go(host, &value, top);
+        }
         // BVM_CALL_TRACE also prints what a traced proc returns (`[bvm-ret]`), matched to its `[bvm-call]` line by path and src.
         if let Some(pat) = self.call_trace.as_ref() {
             let d = &self.image.procs[frame.proc.index()];
@@ -1561,6 +1661,8 @@ impl Vm {
         self.recycle_vec(cache_saved);
         self.recycle_vec(key_saved);
         let frame_mode = mode;
+        // The frame's stack part and registers went: a pass is due if the last one kept something for them.
+        self.statement_boundary(host, fib);
         if fib.frames.is_empty() {
             return Ok(Step::Done(value));
         }
@@ -1582,7 +1684,8 @@ impl Vm {
     pub(crate) fn stop_deleted_frames<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Result<Step, Trap> {
         while fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
             let mut frame = fib.frames.pop().expect("checked above");
-            Self::release_frame_places(host, &mut frame);
+            let top = fib.frames.len();
+            self.release_frame_places(host, &mut frame, top);
             fib.stack.truncate(frame.base);
             let Frame { locals, args, cache_saved, key_saved, mode, .. } = frame;
             self.recycle_vec(locals);
@@ -1715,7 +1818,7 @@ impl Vm {
                 }
             }
             0x84 => {}
-            0x85 => self.statement_boundary(fib),
+            0x85 => self.statement_boundary(host, fib),
             0x78 => {
                 let subject = pop!();
                 let Some(Operand::Switch { cases, default }) = insn.operands.first() else {
@@ -1814,8 +1917,7 @@ impl Vm {
                 child_frame.tries.clear();
                 child_frame.iter = None;
                 child_frame.iter_saved.clear();
-                // The copy holds what the frame holds (spawn copies the locals), and waits parked.
-                Self::retain_frame(host, &child_frame);
+                // The copy holds what the frame holds (spawn copies the locals): it waits parked, which counts its places.
                 let mut child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false };
                 Self::park(host, &mut child);
                 Self::frame(fib).pc = after;
@@ -1864,8 +1966,11 @@ impl Vm {
                 push!(val)
             }
             0x51 => {
-                if matches!(pop!(), Value::Obj(_) | Value::List(_)) {
-                    self.retry_kept(fib);
+                // A discarded value (`new /x` alone, a call's unused result) may have been the last reference.
+                let v = pop!();
+                if matches!(v, Value::Obj(_) | Value::List(_)) {
+                    let frame = fib.frames.len().saturating_sub(1);
+                    self.let_go(host, &v, frame);
                 }
             }
             0xfb => {
@@ -1922,8 +2027,8 @@ impl Vm {
                 f.cache_saved.push(c);
             }
             0x143 => {
-                let f = Self::frame(fib);
-                f.cache = f.cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
+                let v = Self::frame(fib).cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
+                self.set_cache(host, fib, v);
             }
             0x15b => {
                 let f = Self::frame(fib);
@@ -1934,13 +2039,13 @@ impl Vm {
                 f.key_saved.push(c);
             }
             0x15c => {
-                let f = Self::frame(fib);
-                f.cache_key = f.key_saved.pop().ok_or_else(|| Trap::Runtime("cache key save stack underflow".into()))?;
+                let v = Self::frame(fib).key_saved.pop().ok_or_else(|| Trap::Runtime("cache key save stack underflow".into()))?;
+                self.set_cache_key(host, fib, v);
             }
             0x13d | 0x13e => {
                 let v = pop!();
                 let null = v.is_null();
-                Self::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 if null {
                     if op == 0x13d {
                         push!(Value::Null);
@@ -2016,21 +2121,20 @@ impl Vm {
                     // Element-wise, and each item's associated value too (null when it has none); a nested list is compared
                     // by identity (host corpus `list_equiv_assoc`).
                     (Value::List(x), Value::List(y)) => {
-                        let side = |l: Option<&crate::list::DmList>| {
-                            l.map(|l| {
-                                let vals: Vec<Value> = match &l.assoc {
-                                    Some(a) => a.clone(),
-                                    None => vec![Value::Null; l.items.len()],
-                                };
-                                (l.items.clone(), vals)
-                            })
-                        };
-                        let (xs, ys) = (side(host.lists().get(*x)), side(host.lists().get(*y)));
-                        match (xs, ys) {
-                            (Some((xi, xv)), Some((yi, yv))) => {
-                                xi.len() == yi.len()
-                                    && xi.iter().zip(&yi).all(|(p, q)| p.dm_equiv(q))
-                                    && xv.iter().zip(&yv).all(|(p, q)| p.dm_equiv(q))
+                        // Compared in place: no copy of either side (a copy of both lists per `~=` was most of the
+                        // shared-cache guard's boot time).
+                        let lists = host.lists();
+                        match (lists.get(*x), lists.get(*y)) {
+                            (Some(xl), Some(yl)) => {
+                                fn val(l: &crate::list::DmList, i: usize) -> Option<&Value> {
+                                    l.assoc.as_ref().and_then(|a| a.get(i))
+                                }
+                                xl.items.len() == yl.items.len()
+                                    && xl.items.iter().zip(&yl.items).all(|(p, q)| p.dm_equiv(q))
+                                    && (0..xl.items.len()).all(|i| match (val(xl, i), val(yl, i)) {
+                                        (None, None) => true,
+                                        (p, q) => p.unwrap_or(&Value::Null).dm_equiv(q.unwrap_or(&Value::Null)),
+                                    })
                             }
                             _ => false,
                         }
