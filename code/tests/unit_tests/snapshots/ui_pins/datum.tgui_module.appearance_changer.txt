@@ -35,7 +35,6 @@ initial | is_design_console: 0
 initial | markings: []
 initial | name: "Pin Tester"
 initial | offset_override: "Odd"
-initial | saveslot_load: 510
 initial | scale_appearance: "Sharp"
 initial | secondary_ears_alpha: 255
 initial | selected_a_record: 0
@@ -43,12 +42,8 @@ initial | size_scale: "Normal"
 initial | skin_color: "#EECEB3"
 initial | species_name: null
 initial | species_sound: "Human Male"
-initial | species_sounds_female: "Human Female"
-initial | species_sounds_gendered: 1
-initial | species_sounds_male: "Human Male"
 initial | specimen: "Human"
 initial | stock_records: []
-initial | synthetic: "No"
 initial | tail2_color: "#1e1e1e"
 initial | tail3_color: "#1e1e1e"
 initial | tail_alpha: 255
@@ -98,7 +93,6 @@ custom species name | is_design_console: 0
 custom species name | markings: []
 custom species name | name: "Pin Tester"
 custom species name | offset_override: "Odd"
-custom species name | saveslot_load: 510
 custom species name | scale_appearance: "Sharp"
 custom species name | secondary_ears_alpha: 255
 custom species name | selected_a_record: 0
@@ -106,12 +100,8 @@ custom species name | size_scale: "Normal"
 custom species name | skin_color: "#EECEB3"
 custom species name | species_name: "Pinfolk"
 custom species name | species_sound: "Human Male"
-custom species name | species_sounds_female: "Human Female"
-custom species name | species_sounds_gendered: 1
-custom species name | species_sounds_male: "Human Male"
 custom species name | specimen: "Human"
 custom species name | stock_records: []
-custom species name | synthetic: "No"
 custom species name | tail2_color: "#1e1e1e"
 custom species name | tail3_color: "#1e1e1e"
 custom species name | tail_alpha: 255
@@ -161,7 +151,6 @@ size set | is_design_console: 0
 size set | markings: []
 size set | name: "Pin Tester"
 size set | offset_override: "Odd"
-size set | saveslot_load: 510
 size set | scale_appearance: "Sharp"
 size set | secondary_ears_alpha: 255
 size set | selected_a_record: 0
@@ -169,12 +158,8 @@ size set | size_scale: "Small"
 size set | skin_color: "#EECEB3"
 size set | species_name: "Pinfolk"
 size set | species_sound: "Human Male"
-size set | species_sounds_female: "Human Female"
-size set | species_sounds_gendered: 1
-size set | species_sounds_male: "Human Male"
 size set | specimen: "Human"
 size set | stock_records: []
-size set | synthetic: "No"
 size set | tail2_color: "#1e1e1e"
 size set | tail3_color: "#1e1e1e"
 size set | tail_alpha: 255
@@ -224,7 +209,6 @@ species sound | is_design_console: 0
 species sound | markings: []
 species sound | name: "Pin Tester"
 species sound | offset_override: "Odd"
-species sound | saveslot_load: 510
 species sound | scale_appearance: "Sharp"
 species sound | secondary_ears_alpha: 255
 species sound | selected_a_record: 0
@@ -232,12 +216,8 @@ species sound | size_scale: "Small"
 species sound | skin_color: "#EECEB3"
 species sound | species_name: "Pinfolk"
 species sound | species_sound: "Canine"
-species sound | species_sounds_female: "Human Female"
-species sound | species_sounds_gendered: 1
-species sound | species_sounds_male: "Human Male"
 species sound | specimen: "Human"
 species sound | stock_records: []
-species sound | synthetic: "No"
 species sound | tail2_color: "#1e1e1e"
 species sound | tail3_color: "#1e1e1e"
 species sound | tail_alpha: 255
@@ -287,7 +267,6 @@ general flavor text | is_design_console: 0
 general flavor text | markings: []
 general flavor text | name: "Pin Tester"
 general flavor text | offset_override: "Odd"
-general flavor text | saveslot_load: 510
 general flavor text | scale_appearance: "Sharp"
 general flavor text | secondary_ears_alpha: 255
 general flavor text | selected_a_record: 0
@@ -295,12 +274,8 @@ general flavor text | size_scale: "Small"
 general flavor text | skin_color: "#EECEB3"
 general flavor text | species_name: "Pinfolk"
 general flavor text | species_sound: "Canine"
-general flavor text | species_sounds_female: "Human Female"
-general flavor text | species_sounds_gendered: 1
-general flavor text | species_sounds_male: "Human Male"
 general flavor text | specimen: "Human"
 general flavor text | stock_records: []
-general flavor text | synthetic: "No"
 general flavor text | tail2_color: "#1e1e1e"
 general flavor text | tail3_color: "#1e1e1e"
 general flavor text | tail_alpha: 255
@@ -350,7 +325,6 @@ head flavor text | is_design_console: 0
 head flavor text | markings: []
 head flavor text | name: "Pin Tester"
 head flavor text | offset_override: "Odd"
-head flavor text | saveslot_load: 510
 head flavor text | scale_appearance: "Sharp"
 head flavor text | secondary_ears_alpha: 255
 head flavor text | selected_a_record: 0
@@ -358,12 +332,8 @@ head flavor text | size_scale: "Small"
 head flavor text | skin_color: "#EECEB3"
 head flavor text | species_name: "Pinfolk"
 head flavor text | species_sound: "Canine"
-head flavor text | species_sounds_female: "Human Female"
-head flavor text | species_sounds_gendered: 1
-head flavor text | species_sounds_male: "Human Male"
 head flavor text | specimen: "Human"
 head flavor text | stock_records: []
-head flavor text | synthetic: "No"
 head flavor text | tail2_color: "#1e1e1e"
 head flavor text | tail3_color: "#1e1e1e"
 head flavor text | tail_alpha: 255
@@ -413,7 +383,6 @@ hair colour | is_design_console: 0
 hair colour | markings: []
 hair colour | name: "Pin Tester"
 hair colour | offset_override: "Odd"
-hair colour | saveslot_load: 510
 hair colour | scale_appearance: "Sharp"
 hair colour | secondary_ears_alpha: 255
 hair colour | selected_a_record: 0
@@ -421,12 +390,8 @@ hair colour | size_scale: "Small"
 hair colour | skin_color: "#EECEB3"
 hair colour | species_name: "Pinfolk"
 hair colour | species_sound: "Canine"
-hair colour | species_sounds_female: "Human Female"
-hair colour | species_sounds_gendered: 1
-hair colour | species_sounds_male: "Human Male"
 hair colour | specimen: "Human"
 hair colour | stock_records: []
-hair colour | synthetic: "No"
 hair colour | tail2_color: "#1e1e1e"
 hair colour | tail3_color: "#1e1e1e"
 hair colour | tail_alpha: 255
@@ -476,7 +441,6 @@ eye colour | is_design_console: 0
 eye colour | markings: []
 eye colour | name: "Pin Tester"
 eye colour | offset_override: "Odd"
-eye colour | saveslot_load: 510
 eye colour | scale_appearance: "Sharp"
 eye colour | secondary_ears_alpha: 255
 eye colour | selected_a_record: 0
@@ -484,12 +448,8 @@ eye colour | size_scale: "Small"
 eye colour | skin_color: "#EECEB3"
 eye colour | species_name: "Pinfolk"
 eye colour | species_sound: "Canine"
-eye colour | species_sounds_female: "Human Female"
-eye colour | species_sounds_gendered: 1
-eye colour | species_sounds_male: "Human Male"
 eye colour | specimen: "Human"
 eye colour | stock_records: []
-eye colour | synthetic: "No"
 eye colour | tail2_color: "#1e1e1e"
 eye colour | tail3_color: "#1e1e1e"
 eye colour | tail_alpha: 255
@@ -539,7 +499,6 @@ skin colour | is_design_console: 0
 skin colour | markings: []
 skin colour | name: "Pin Tester"
 skin colour | offset_override: "Odd"
-skin colour | saveslot_load: 510
 skin colour | scale_appearance: "Sharp"
 skin colour | secondary_ears_alpha: 255
 skin colour | selected_a_record: 0
@@ -547,12 +506,8 @@ skin colour | size_scale: "Small"
 skin colour | skin_color: "#aa8866"
 skin colour | species_name: "Pinfolk"
 skin colour | species_sound: "Canine"
-skin colour | species_sounds_female: "Human Female"
-skin colour | species_sounds_gendered: 1
-skin colour | species_sounds_male: "Human Male"
 skin colour | specimen: "Human"
 skin colour | stock_records: []
-skin colour | synthetic: "No"
 skin colour | tail2_color: "#1e1e1e"
 skin colour | tail3_color: "#1e1e1e"
 skin colour | tail_alpha: 255
