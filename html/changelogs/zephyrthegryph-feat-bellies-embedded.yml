@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The character creator's Bellies tab edits your bellies in the tab itself (belly list and editor, soulcatcher), with no Vore Panel window."
+  - qol: "Belly edits in the character creator save to the slot as you make them, like the rest of the creator; there is no Save or Discard."
+  - bugfix: "The Vore Panel's confirmations (delete a belly, reset messages, size multipliers) work from the character creator: a question belongs to the window it was asked from."
+  - bugfix: "The spontaneous-vore belly choices on the Preferences tab list the character slot's bellies, not the lobby body's."

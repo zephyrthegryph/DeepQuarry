@@ -1,8 +1,8 @@
-import { useBackend } from 'tgui/backend';
 import { Button, Section, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 import { preyAbilityToData } from '../constants';
 import type { InsideData, IntentData, PreyAbilityData } from '../types';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { VoreContentsPanel } from './VoreContentsPanel';
 
 export const VoreContentsPreyPanel = (props: {
@@ -12,7 +12,7 @@ export const VoreContentsPreyPanel = (props: {
   show_pictures: BooleanLike;
   icon_overflow: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { inside, prey_abilities, intent_data, show_pictures, icon_overflow } =
     props;

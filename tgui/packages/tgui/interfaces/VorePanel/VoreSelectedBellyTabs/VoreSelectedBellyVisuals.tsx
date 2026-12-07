@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Button, LabeledList, Section, Stack } from 'tgui-core/components';
 import type { BellyVisualData, HostMob } from '../types';
 import { VorePanelEditColor } from '../VorePanelElements/VorePanelEditColor';
 import { VorePanelEditSwitch } from '../VorePanelElements/VorePanelEditSwitch';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { BellyFullscreenSelection } from './VisualTab/BellyFullscreenSelection';
 import { VoreSpriteAffects } from './VisualTab/VoreSpriteAffect';
@@ -15,7 +15,7 @@ export const VoreSelectedBellyVisuals = (props: {
   hostMobtype: HostMob;
   presets: string;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { editMode, belly_name, bellyVisualData, hostMobtype, presets } = props;
   // Setup mode: no body in a round to preview the belly overlay on.

@@ -45,6 +45,7 @@ export const FULL_HEIGHT_EDITORS = new Set<string>([
   'mind_body',
   'faction_affiliations',
   'trait_picker',
+  'vore_bellies',
 ]);
 
 /// Editors whose own UI is wide enough that a half-column grid cell can't
@@ -57,7 +58,6 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'body_markings',
   'flavor',
   'language',
-  'vore_bellies',
   'vore_prefs',
   'vore_rules',
 ]);
