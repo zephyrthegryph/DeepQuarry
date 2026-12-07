@@ -120,6 +120,7 @@ fn authored_gender_and_inheritance_match_captured_byond_headers() {
     for _ in 0..2 {
         let mut retained = before_headers.clone();
         let mut strings = crate::composition::StringIndex::build(&retained).unwrap();
+        let mut lists = crate::class_projection::class_lists::ClassLists::default();
         headers::finalize_headers_with_engine(
             &mut retained,
             &engine,
@@ -129,8 +130,10 @@ fn authored_gender_and_inheritance_match_captured_byond_headers() {
             &mut strings,
             None,
             Some(&recipes),
+            &mut lists,
         )
         .unwrap();
+        lists.flush(&mut retained, Some(&tables)).unwrap();
         assert_eq!(retained.to_bytes().unwrap(), dmb.to_bytes().unwrap());
     }
     assert!(recipes.hits.load(std::sync::atomic::Ordering::Relaxed) > 0);

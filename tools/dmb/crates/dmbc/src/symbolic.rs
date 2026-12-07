@@ -593,13 +593,42 @@ fn finish_frozen_inventory(
             })
         };
         let mut listed = 0usize;
+        // One contributor per class: its strings and its list rows (lane 12). Classes with strings first, in listing
+        // order, then classes that only write lists, in path order.
+        let class_slots: std::collections::HashMap<SymbolId, &Arc<[u32]>> =
+            lists.class_lists.iter().map(|(path, slots)| (*path, slots)).collect();
+        let no_slots: Arc<[u32]> = Arc::from(Vec::new());
+        let no_strings: Arc<[Arc<[u8]>]> = Arc::from(Vec::new());
+        let mut list_rows = 0usize;
+        let mut class_source = |path: SymbolId, strings: &Arc<[Arc<[u8]>]>, slots: &Arc<[u32]>| {
+            list_rows += slots.len();
+            sources.push(dm_link::session::Contributor {
+                id: dm_link::session::ContributorId::Keyed(Key::Type(path)),
+                source: Arc::new(link_sources::ClassLinkSource {
+                    path,
+                    strings: Arc::clone(strings),
+                    lists: Arc::clone(slots),
+                }),
+            });
+        };
+        let mut with_strings = std::collections::HashSet::new();
         for (path, strings) in &lists.classes {
             listed += strings.len();
-            sources.push(dm_link::session::Contributor {
-                id: dm_link::session::ContributorId::Keyed(Key::Type(*path)),
-                source: list(strings),
-            });
+            with_strings.insert(*path);
+            class_source(*path, strings, class_slots.get(path).copied().unwrap_or(&no_slots));
         }
+        for (path, slots) in &lists.class_lists {
+            if !with_strings.contains(path) {
+                class_source(*path, &no_strings, slots);
+            }
+        }
+        list_rows += lists.side_lists.len();
+        sources.push(dm_link::session::Contributor {
+            id: dm_link::session::ContributorId::Base(4),
+            source: Arc::new(link_sources::SideListSource {
+                lists: Arc::clone(&lists.side_lists),
+            }),
+        });
         let counts = [
             lists.headers.len(),
             lists.configuration.len(),
@@ -612,7 +641,7 @@ fn finish_frozen_inventory(
             });
         }
         dm_profile::detail_note(format_args!(
-            "detail link.class_strings: classes={listed} headers={} configuration={} statics={}",
+            "detail link.class_strings: classes={listed} headers={} configuration={} statics={} class_lists={list_rows}",
             counts[0], counts[1], counts[2]
         ));
     }
@@ -835,6 +864,49 @@ pub(crate) fn procedure_list_key(owner: Key, slot: u32) -> Key {
 /// The content of a procedure list's link row: which list it is (its words are bound by composition).
 pub(crate) fn procedure_list_content(slot: u32) -> dm_link::EntryContent {
     let mut content = b"dm-procedure-list-v1\0".to_vec();
+    content.extend_from_slice(&slot.to_le_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
+/// Which list a class-side `Key::ListRow` names (lane 12, N2 second part): a class record's verb list
+/// (`lists_and_procs[0]`), procedure list (`[1]`), initial values (`[3]`), declarations (`[4]`) and builtin overrides; the
+/// world's procedure list (owner `ClassListOwner::World`, slot `PROC_LIST`) and the shared variable footer
+/// (`ClassListOwner::Footer`, slot `FOOTER_LIST`). The slot numbers are the class record's field numbers where it has one.
+pub(crate) const VERB_LIST: u32 = 0;
+pub(crate) const PROC_LIST: u32 = 1;
+pub(crate) const INITIAL_VALUES_LIST: u32 = 3;
+pub(crate) const DECLARATIONS_LIST: u32 = 4;
+pub(crate) const OVERRIDES_LIST: u32 = 6;
+pub(crate) const FOOTER_LIST: u32 = 7;
+/// The owner of a class-side list row: one key, one writer, one row (lane 12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum ClassListOwner {
+    /// A class record, by path (`Key::Type(path)`).
+    Class(SymbolId),
+    /// The world record (its procedure list).
+    World,
+    /// The shared variable declaration footer.
+    Footer,
+}
+/// The link key of class-side list `slot` of `owner`: a content digest of the owner in its own domain (procedure-table
+/// digests use tags 1-7), so the key is the same in every request and never meets a procedure list's key.
+pub(crate) fn class_list_key(owner: ClassListOwner, slot: u32) -> Key {
+    let mut bytes = Vec::with_capacity(16);
+    match owner {
+        ClassListOwner::Class(path) => {
+            bytes.extend_from_slice(&16u64.to_le_bytes());
+            bytes.extend_from_slice(&path.bits().to_le_bytes());
+        }
+        ClassListOwner::World => bytes.extend_from_slice(&17u64.to_le_bytes()),
+        ClassListOwner::Footer => bytes.extend_from_slice(&18u64.to_le_bytes()),
+    }
+    Key::ListRow {
+        owner: xxhash_rust::xxh3::xxh3_128(&bytes),
+        slot,
+    }
+}
+/// The content of a class-side list's link row: which list it is (its words are bound by composition).
+pub(crate) fn class_list_content(slot: u32) -> dm_link::EntryContent {
+    let mut content = b"dm-class-list-v1\0".to_vec();
     content.extend_from_slice(&slot.to_le_bytes());
     std::sync::Arc::<[u8]>::from(content).into()
 }
