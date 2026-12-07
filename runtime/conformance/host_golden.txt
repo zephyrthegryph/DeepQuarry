@@ -395,6 +395,10 @@ text [] 1 0 0 0
 === initial_of_null_typed
 value null
 === end
+=== initial_visibility
+0 0 0 0 0
+0 0 1 1 1
+=== end
 === isfile_file_value
 1 0 0 0
 === end
@@ -434,6 +438,10 @@ value null
 === end
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
+=== end
+=== loc_cycle
+0 1 0 1 1 0 1
+0 0 0
 === end
 === logout_default
 logout parent null
@@ -931,6 +939,10 @@ step 1 3 2
 Move 0 8
 away 1 2 2
 === end
+=== step_no_direction
+2,2 0 3 16 8 4
+11111 11111 11111 11111 11111 11111 11111 
+=== end
 === step_rand_moves_once
 Move dir 32
 1 1 1
@@ -1087,6 +1099,19 @@ err Undefined variable /datum/v3/var/zz
 === end
 === vars_write_ref
 1
+=== end
+=== verb_called_as_proc
+verb ran null /mob/match6_soul
+returned 5
+verb ran hi /mob/match6_soul
+=== end
+=== verb_override_set_name
+override ran
+verb ran x /mob/match6_soul/sub
+r=5
+override ran
+verb ran null /mob/match6_soul/sub
+returned 5
 === end
 === verbs_hold_type_verbs
 3 1 1 1 0

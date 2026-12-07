@@ -764,6 +764,20 @@ impl Host for World {
                 self.attach_loc(obj, to);
                 return Ok(());
             }
+            // A loc that is the object itself or inside it is refused: the object stays where it is (host corpus `loc_cycle`; a
+            // containment cycle made onTransitZ() recurse over contents forever in test round2_cracker_pull_request).
+            let mut up = to;
+            let mut hops = 0;
+            while let Some(u) = up {
+                if u == obj {
+                    return Ok(());
+                }
+                hops += 1;
+                if hops > 4096 {
+                    break;
+                }
+                up = self.objects.get(u.0 as usize).and_then(|o| o.loc);
+            }
             self.relocate(obj, to);
             return Ok(());
         }
@@ -810,6 +824,8 @@ impl Host for World {
             None if name.id == self.names.builtin.type_ || name.id == self.names.builtin.parent_type => Ok(self.real_get(obj, &name)),
             // An atom's initial `transform` is a new identity matrix (host corpus `transform_set_null`).
             None if name.text == b"transform" && self.is_appearance_holder(obj) => self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            // An atom's `visibility` with no declared default starts at 1 (host corpus `initial_visibility`).
+            None if name.id == self.names.builtin.visibility && self.is_type(obj, self.roots.atom) => Ok(Value::Num(1.0)),
             None => Ok(Value::Null),
         }
     }
@@ -1417,6 +1433,15 @@ impl Host for World {
             // direction DreamDaemon draws, and whether it retries a blocked one, is not matched: host corpus `step_rand_moves_once`
             // checks only that the mover ends on an adjacent turf and the flag.
             "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => self.step_builtin(vm, name, args),
+            // `turn(d, angle)` of anything but the eight directions by a non-zero angle: a random one of the eight (DreamDaemon answered
+            // turn(0, 90) with 10 in one run and 8 in the next; host corpus `step_no_direction`; a table flip with the actor on the
+            // table's turf recursed forever on turn(0, 90) == 0). The other forms are `builtin`'s.
+            "Turn" if matches!(args.first(), Some(Value::Num(d)) if ![1, 2, 4, 8, 5, 6, 9, 10].contains(&(*d as i32)) || d.fract() != 0.0)
+                && args.get(1).and_then(num).is_some_and(|a| (((a / 45.0).round() as i32) * 45).rem_euclid(360) != 0) =>
+            {
+                const DIRS: [i32; 8] = [NORTH, SOUTH, EAST, WEST, NORTH | EAST, NORTH | WEST, SOUTH | EAST, SOUTH | WEST];
+                Ok(Value::Num(DIRS[((vm.rand_unit() * 8.0) as usize).min(7)] as f32))
+            }
             // `get_step_away(ref, trg)` with ref at trg: a random neighbour (host corpus `get_step_family`); otherwise the
             // plain builtin.
             "GetStepAway" => {
@@ -1552,9 +1577,12 @@ impl Host for World {
                     9 => Some(315),
                     _ => None,
                 };
-                let Some(start) = deg(*d as i32) else { return Ok(Value::Num(*d)) };
                 let step = ((a / 45.0).round() as i32) * 45;
-                let end = (start + step).rem_euclid(360);
+                // Anything but the eight directions comes back as it is when turned by no angle; turned by an angle it is a random
+                // one of the eight, drawn in `builtin_vm` (host corpus `step_no_direction`).
+                let Some(start) = deg(*d as i32) else { return Ok(Value::Num(*d)) };
+                // A positive angle turns anticlockwise (turn(NORTH, 90) is WEST; host corpus `step_no_direction`).
+                let end = (start - step).rem_euclid(360);
                 let out = [(0, 1), (45, 5), (90, 4), (135, 6), (180, 2), (225, 10), (270, 8), (315, 9)];
                 Ok(Value::Num(out.iter().find(|e| e.0 == end).map_or(0.0, |e| e.1 as f32)))
             }
