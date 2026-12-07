@@ -9,7 +9,16 @@ pub(super) use encoding::ListEncoding;
 #[derive(Default)]
 pub struct WordLists(Vec<Arc<Vec<u32>>>, Mutex<Option<Arc<ListEncoding>>>);
 /// Private canonical-writer issuance; bytes and word bindings cannot be replaced.
+#[derive(Clone)]
 pub struct EncodedListRows(Arc<ListEncoding>);
+impl EncodedListRows {
+    pub(super) fn new(encoding: ListEncoding) -> Self {
+        Self(Arc::new(encoding))
+    }
+    pub(super) fn encoding(&self) -> &ListEncoding {
+        &self.0
+    }
+}
 impl Clone for WordLists {
     fn clone(&self) -> Self {
         Self(
@@ -34,6 +43,12 @@ impl WordLists {
     }
     pub(super) fn encoding(&self) -> Option<Arc<ListEncoding>> {
         self.1.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// The retained certificate of this table's last canonical encoding, kept apart from the rows: a caller that edits
+    /// rows in place (which clears the certificate) encodes again reusing the unchanged rows' bytes
+    /// (`Dmb::encode_reusing_rows`), or reinstalls it after restoring the rows (`retain_encoded_rows`).
+    pub fn encoded_rows(&self) -> Option<EncodedListRows> {
+        self.encoding().map(EncodedListRows)
     }
     pub(super) fn issue_encoding(
         &self,

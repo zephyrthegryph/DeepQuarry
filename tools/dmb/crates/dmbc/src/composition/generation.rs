@@ -10,8 +10,27 @@ use std::sync::Mutex;
 pub(super) struct CertifiedGenerationInputs {
     model: Dmb,
     string_seed: Option<strings::StringSeed>,
+    /// What the model was composed from, for the next request's composition from the delta (`delta.rs`).
+    compose: Option<super::delta::ComposeState>,
+    /// The list certificate of the model before a composition from the delta edited it in place.
+    previous_rows: Option<byond_dmb::dmb::EncodedListRows>,
+    /// The rows that edit changed (lists, procedures, variables): with `previous_rows` the image is encoded row by
+    /// row on the previous one (`Dmb::encode_changed_rows`), else in full.
+    changed_rows: Option<(Vec<usize>, Vec<usize>, Vec<usize>)>,
 }
 impl CertifiedGenerationInputs {
+    pub(super) fn with_compose_state(mut self, state: super::delta::ComposeState) -> Self {
+        self.compose = Some(state);
+        self
+    }
+    pub(super) fn with_previous_rows(mut self, rows: Option<byond_dmb::dmb::EncodedListRows>) -> Self {
+        self.previous_rows = rows;
+        self
+    }
+    pub(super) fn with_changed_rows(mut self, lists: Vec<usize>, procs: Vec<usize>, variables: Vec<usize>) -> Self {
+        self.changed_rows = Some((lists, procs, variables));
+        self
+    }
     pub(super) fn with_string_seed(mut self, seed: Option<strings::StringSeed>) -> Self {
         self.string_seed = seed;
         self
@@ -20,6 +39,9 @@ impl CertifiedGenerationInputs {
         Self {
             model,
             string_seed: None,
+            compose: None,
+            previous_rows: None,
+            changed_rows: None,
         }
     }
 }
@@ -76,6 +98,63 @@ mod spill;
 mod publication;
 use publication::Pending;
 impl RetainedGeneration {
+    /// Take the retained model with its string seed and composition state out of the generation, for a composition from
+    /// the delta that edits it in place (`delta.rs`): only for a pending attempt, only when this request holds the one
+    /// reference (the published generation's memo is detached first, as an encode does), and only for a model a full
+    /// composition or a composition from the delta produced. None leaves everything as it was.
+    pub(super) fn take_for_delta(
+        &self,
+    ) -> Option<(Dmb, strings::StringSeed, super::delta::ComposeState, byond_dmb::dmb::EncodedDmb)> {
+        self.attempt.with_pending(|_| ())?;
+        let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        let ready = current
+            .as_ref()
+            .is_some_and(|generation| generation.inputs.compose.is_some() && generation.inputs.string_seed.is_some());
+        if !ready {
+            return None;
+        }
+        let generation = current.take()?;
+        let mut published = None;
+        self.visit_published(|old| {
+            let mut slot = old.current.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.as_ref().is_some_and(|held| Arc::ptr_eq(held, &generation)) {
+                published = slot.take();
+            }
+        });
+        drop(published);
+        match Arc::try_unwrap(generation) {
+            Ok(Generation { inputs, encoded }) => {
+                let CertifiedGenerationInputs { model, string_seed, compose, .. } = inputs;
+                Some((model, string_seed?, compose?, encoded))
+            }
+            Err(shared) => {
+                *current = Some(shared);
+                None
+            }
+        }
+    }
+    /// Put a model taken by `take_for_delta` back unchanged (the delta declined, or failed and was undone).
+    pub(super) fn give_back(
+        &self,
+        model: Dmb,
+        seed: strings::StringSeed,
+        state: super::delta::ComposeState,
+        encoded: byond_dmb::dmb::EncodedDmb,
+    ) {
+        let generation = Arc::new(Generation {
+            inputs: CertifiedGenerationInputs::after_validation(model)
+                .with_string_seed(Some(seed))
+                .with_compose_state(state),
+            encoded,
+        });
+        self.visit_published(|old| {
+            let mut slot = old.current.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                *slot = Some(Arc::clone(&generation));
+            }
+        });
+        *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(generation);
+    }
     pub(super) fn string_index(
         &self,
         model: &Dmb,
@@ -127,7 +206,7 @@ impl RetainedGeneration {
     /// A mismatch follows the ordinary canonical encoder and independent decoder.
     pub(super) fn encode_pending(
         &self,
-        inputs: CertifiedGenerationInputs,
+        mut inputs: CertifiedGenerationInputs,
         executor: Option<&dm_exec::BuildExecutor>,
     ) -> Result<byond_dmb::dmb::EncodedDmb, CompositionError> {
         let mut current = self
@@ -144,15 +223,38 @@ impl RetainedGeneration {
         // during canonical row encoding; errors leave an empty performance memo.
         let encoded_result = {
             let _profile = dm_profile::stage("composition.encode");
-            inputs
-                .model
-                .encode_reusing_list_rows(
-                    current
-                        .as_ref()
-                        .map(|previous| &previous.inputs.model.lists),
-                    executor,
-                )
-                .map_err(CompositionError::Decode)
+            let previous = current
+                .as_ref()
+                .and_then(|previous| previous.inputs.model.lists.encoded_rows())
+                .or_else(|| inputs.previous_rows.take());
+            let by_rows = match (current.as_ref(), previous.as_ref(), inputs.changed_rows.take()) {
+                (None, Some(base), Some((lists, procs, variables))) => {
+                    let _timer = dm_profile::detail_timer("compose.encode_rows");
+                    match inputs.model.encode_changed_rows(base, &lists, &procs, &variables) {
+                        Ok(encoded) => {
+                            crate::daemon_eprintln!(
+                                "native compose: encoded by rows ({} lists, {} procedures, {} variables)",
+                                lists.len(),
+                                procs.len(),
+                                variables.len()
+                            );
+                            Some(encoded)
+                        }
+                        Err(error) => {
+                            crate::daemon_eprintln!("native compose: encoded in full (rows: {error})");
+                            None
+                        }
+                    }
+                }
+                _ => None,
+            };
+            match by_rows {
+                Some(encoded) => Ok(encoded),
+                None => inputs
+                    .model
+                    .encode_reusing_rows(previous.as_ref(), executor)
+                    .map_err(CompositionError::Decode),
+            }
         };
         // The previous generation is only a source of immutable row encodings.
         // Release it before decoder validation and publication of its replacement.

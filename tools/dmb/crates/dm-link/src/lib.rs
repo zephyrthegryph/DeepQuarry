@@ -133,7 +133,7 @@ impl Key {
         }
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub key: Key,
     pub content: EntryContent,

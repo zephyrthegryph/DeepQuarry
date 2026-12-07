@@ -2548,3 +2548,100 @@ removed rows; record (table, index, old row) for every write and undo on failure
 full model too and compares row for row. Measure on body first (0 classes, one procedure): the parts left are
 `final_instructions::validate` and encode, both whole-model today, and they need per-row certificates kept with the
 model before compose can reach 0.5 s.
+
+### 15. Lane 13: E2, composition as a delta on the retained model
+
+Harness: `tools/dmb/scripts/incremental_bench/` (`run_shapes.sh`, one own-namespace daemon per run, test variant, patchers
+off with `DMB_INCREMENTAL_OUTPUT=0`); repeated shapes `body#k`, `addstr#k`, `dropstr#k`, `header#k`, `edit#k`
+(`shapes.py`; `edit#k` is a pure body edit that never toggles the header flag, so `edit#1..#n` in a row is n body
+requests); `medians.py <run dirs> --markdown --parts` prints the medians per shape kind, the `compose.*` parts and how
+many requests composed by delta.
+
+#### Decision 4 (ClassLists regression): none
+
+5 runs each, same harness, on 9368dea4360 (before slice A) and master: median compose wall base to master was body 2.98
+to 2.74 s, addstr 3.57 to 3.27, dropstr 3.38 to 3.16, header 3.40 to 3.31; `compose.members_headers` 0.66-0.76 s on
+base, 0.68-0.77 on master. Lane 12's +0.2-1.0 s was single-run noise; ClassLists is unchanged. (These `body#k` samples
+alternate the header flag on even k; the clean body numbers are the `edit#k` ones below.)
+
+#### Step 1 (landed): `compose(delta)` for procedure rows
+
+`composition/delta.rs`. The full composition keeps a `ComposeState` with the model it publishes (bindings, engine
+hash, the class projection's output parts, the identities of the type/resource answers and of the non-text output
+stage, the rosters, procedure and helper slots, argument-source references, mob bindings, field records, the
+final-instruction certificates and the header before the final flags). The next request takes the retained model
+(`CertifiedGenerationInputs::take_for_delta`, which detaches the published memo when it holds the same `Arc`) and
+`delta::admit` decides:
+
+- delta: no link delta, a full delta, a delta not relative to the retained bindings, keys added/removed/moved
+  (`keys changed (a added, r removed, m moved)`), removed contributors, content changes outside
+  Proc/Verb/ArgumentSource/LocalVariable/String rows, a different engine image, different rosters;
+- outputs: a different class projection output (named part), type/resource answers or non-text stage identity
+  (`PartsIdentity` names the first differing part; modified-instance descriptors compare without source spans, which
+  shift on every edit);
+- dirty contributors: only `Proc`/`Verb` unit contributors (and their helpers) are rewritten; a dirty class contributor
+  declines.
+
+Anything declined composes fully and logs `native compose: full (<reason>)`. An admitted delta clears each dirty
+procedure row (the row, its three procedure lists, its local variables), re-emits it at the same index, updates the
+certificate and records every write in an undo log; any error restores the log, the header and the list certificate
+and falls back to the full composition. `DMB_COMPOSE_VERIFY=1` also composes fully and compares every table row for
+row (`native compose verify: N mismatches`, the first ones named by table, index and key); a mismatch undoes and
+publishes the full model. Success logs `native compose: delta (U procedure rows, H helper rows rewritten; W writes
+undoable)` and encodes reusing the previous list-row image.
+
+Proof: `edit#1..#10` in one session with `DMB_COMPOSE_VERIFY=1`: 10 of 10 composed by delta (1 procedure row, 0
+helper rows, 5 writes each), every one `0 mismatches (132470 procedure rows, 482963 lists, 302259 variables)`;
+`dmb-equiv` of the request after `edit#10` against a cold compile: EQUIVALENT. Delta parts on a verified edit:
+admit 0.013 s, rewrite 0.000 s, final validation 0.020 s, encode 0.227 s.
+
+Body, 5 requests in a row (`edit#1..#5`, median wall s / CPU-s; master then this step):
+
+| run | wall | inputs | frontend | lowering | link | compose | publish |
+|---|---|---|---|---|---|---|---|
+| master | 9.77 / 15.60 | 1.22 | 0.48 | 0.90 | 0.53 | 3.00 / 4.0 | 0.84 |
+| step 1 | 7.51 / 12.95 | 1.17 | 0.44 | 0.90 | 0.52 | 0.56 / 1.6 | 0.85 |
+
+Rows rewritten: 1 procedure row, 3 procedure lists, its local variables; 0 classes, 0 helpers. Master rewrites every
+table. What the 0.56 s still is (stage marks `compilation.prepared` to `compilation`): `PreparedResourceValues::capture`
+and `seal` about 0.2 s wall (1.2 CPU-s), then `compose_with_generation` 0.34 s: encode 0.27 s (the whole image; list
+rows reused by certificate, every other table written), final validation 0.02-0.03 s, admission 0.01-0.02 s, rewrite
+0.001 s.
+
+addstr, dropstr and header add or remove a key (a string, a type) and compose fully by design, as does an `edit` that
+follows a header toggle (the toggle removes a type key).
+
+#### Step 2 (landed): encode by rows
+
+Of bind_assignments, encode and output_stage, only encode still ran on the delta path: step 1's admission already
+skips bind_assignments and output_stage when the answers and the stage identity are unchanged. `Dmb::encode_changed_rows`
+(`tools/dmb/src/dmb.rs`, `dmb_write.rs::overwrite_rows`) encodes on the previous image's list certificate: the changed
+list rows are spliced (`ListEncoding::splice_with`), the changed procedure and variable rows overwritten in place, the
+image hashed once. The undo log names the rows (`UndoLog::changed_rows`); the header must be the previous one. A
+procedure row whose extended-flags presence flips (its size changes), a count or the variable footer that disagrees with
+the model, or an object ID beyond the width is refused and the image is encoded in full (`native compose: encoded in
+full (rows: <reason>)`). Unit test: `changed_rows_encode_equals_canonical_encoding`. In verify mode the delta's bytes are
+compared with a fresh encode of the full composition's model (`native compose verify: image equal (N bytes)`).
+
+Proof: `edit#1..#10`, `DMB_COMPOSE_VERIFY=1`: 10 of 10 by delta and encoded by rows (3 lists, 1 procedure, 0
+variables), 0 row mismatches, image equal (115507830 bytes) every time; `dmb-equiv` after `edit#10` against cold:
+EQUIVALENT.
+
+Body, 5 requests in a row (median):
+
+| run | wall / CPU-s | compose / CPU-s | delta encode |
+|---|---|---|---|
+| master | 9.77 / 15.60 | 3.00 / 4.0 | (encode 0.35) |
+| step 1 | 7.51 / 12.95 | 0.56 / 1.6 | 0.27 |
+| step 2 | 6.97 / 12.50 | 0.33 / 1.3 | 0.05 (of which `compose.encode_rows` 0.046: one 115 MB copy and hash) |
+
+Rows rewritten: 1 procedure row, 3 lists, its local variables (0 on this shape); bytes rewritten: those rows, the rest
+copied. What the 0.33 s is now: about 0.2 s between `compilation.prepared` and `compilation.sealed`
+(`PreparedResourceValues::capture`, dropping the request's resolver memo, `validate_projected`), then admission 0.02,
+final validation 0.03, encode 0.05.
+
+#### Decision 5 (publish)
+
+`publish_install.rs` already hard-links the outputs inside compile roots (marker `.dmb-link-outputs`,
+`DMB_INSTALL_LINK`); user worktrees get copies on purpose (a hard link there would let a running world see a later
+build's bytes). Nothing to build.

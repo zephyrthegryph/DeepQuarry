@@ -407,6 +407,38 @@ impl World {
         Ok(Value::Null)
     }
 
+    /// `I.DrawBox(rgb, x1, y1, x2 = x1, y2 = y1)`: args `[I, rgb, x1, y1, x2, y2]`. Every pixel of the box (corners in either
+    /// order, clipped to the icon, y from the bottom) of every frame becomes `rgb`; a null `rgb` clears it (host corpus
+    /// `icon_draw_box`).
+    pub fn icon_draw_box(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let color = match args.get(1) {
+            None | Some(Value::Null) => [0, 0, 0, 0],
+            Some(Value::Str(t)) => parse_color(t).ok_or_else(|| format!("icon DrawBox: bad color {:?}", String::from_utf8_lossy(t)))?,
+            Some(other) => return Err(format!("icon DrawBox with a {} colour", other.kind_name())),
+        };
+        // An argument left out arrives as null.
+        let n = |k: usize| args.get(k).filter(|v| !matches!(v, Value::Null)).and_then(Value::as_num).map(|v| v as i64);
+        let x1 = n(2).unwrap_or(1);
+        let y1 = n(3).unwrap_or(1);
+        let x2 = n(4).unwrap_or(x1);
+        let y2 = n(5).unwrap_or(y1);
+        self.icon_pixels(i)?;
+        let (w, h) = (i64::from(self.icons[i].width), i64::from(self.icons[i].height));
+        let (lx, hx) = (x1.min(x2).max(1), x1.max(x2).min(w));
+        let (ly, hy) = (y1.min(y2).max(1), y1.max(y2).min(h));
+        if lx > hx || ly > hy {
+            return Ok(Value::Null);
+        }
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                // Rows run from the top in the image.
+                f.draw_box(color, (lx - 1) as u32, (h - hy) as u32, (hx - lx + 1) as u32, (hy - ly + 1) as u32);
+            }
+        }
+        Ok(Value::Null)
+    }
+
     /// `I.Scale(width, height)`: args `[I, width, height]`. Nearest-neighbour (DreamDaemon's filter is not measured beyond
     /// whole-pixel sizes; host corpus `icon_crop_scale`).
     pub fn icon_scale(&mut self, args: &[Value]) -> Result<Value, String> {

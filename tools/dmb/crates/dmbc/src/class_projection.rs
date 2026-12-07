@@ -95,6 +95,72 @@ pub struct ClassProjection {
     /// Independent of hashed linker table indexes and semantic super chains.
     pub procedure_membership: Arc<[Key]>,
 }
+/// The part of a projection that composition writes rows from (everything but the source locations of diagnostics, the
+/// type-construction memo and the derived variable roster, and the identities `owned::validate_projected` checks): a
+/// retained copy of Arcs, compared with the next request's projection by `same` (Arc identity first, then content).
+#[derive(Clone)]
+pub(crate) struct ProjectionOutput {
+    source_features: dm_codegen_byond::SourceFeatures,
+    procedure_declarations: Arc<BTreeMap<Key, bool>>,
+    shared_slot_order: Arc<[Key]>,
+    procedure_statics: Arc<[ProcedureStaticProjection]>,
+    runtime_writes: Arc<[(usize, dm_link::InitializerIdentity)]>,
+    types: Arc<[TypeProjection]>,
+    fields: Arc<[Arc<FieldProjection>]>,
+    chains: Arc<[ProcedureChain]>,
+    procedure_membership: Arc<[Key]>,
+}
+impl ProjectionOutput {
+    /// The first part that differs, None when every part is equal.
+    pub(crate) fn difference(&self, other: &Self) -> Option<&'static str> {
+        fn same<T: ?Sized + PartialEq>(a: &Arc<T>, b: &Arc<T>) -> bool {
+            Arc::ptr_eq(a, b) || **a == **b
+        }
+        if self.source_features != other.source_features {
+            return Some("source features");
+        }
+        if !same(&self.types, &other.types) {
+            return Some("types");
+        }
+        if !same(&self.fields, &other.fields) {
+            return Some("fields");
+        }
+        if !same(&self.chains, &other.chains) {
+            return Some("procedure chains");
+        }
+        if !same(&self.procedure_membership, &other.procedure_membership) {
+            return Some("procedure membership");
+        }
+        if !same(&self.procedure_declarations, &other.procedure_declarations) {
+            return Some("procedure declarations");
+        }
+        if !same(&self.shared_slot_order, &other.shared_slot_order) {
+            return Some("shared slot order");
+        }
+        if !same(&self.procedure_statics, &other.procedure_statics) {
+            return Some("procedure statics");
+        }
+        if !same(&self.runtime_writes, &other.runtime_writes) {
+            return Some("runtime writes");
+        }
+        None
+    }
+}
+impl ClassProjection {
+    pub(crate) fn output(&self) -> ProjectionOutput {
+        ProjectionOutput {
+            source_features: self.source_features,
+            procedure_declarations: Arc::clone(&self.procedure_declarations),
+            shared_slot_order: Arc::clone(&self.shared_slot_order),
+            procedure_statics: Arc::clone(&self.procedure_statics),
+            runtime_writes: Arc::clone(&self.runtime_writes),
+            types: Arc::clone(&self.types),
+            fields: Arc::clone(&self.fields),
+            chains: Arc::clone(&self.chains),
+            procedure_membership: Arc::clone(&self.procedure_membership),
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcedureStaticProjection {
     pub identity: dm_ir::ProcedureStaticIdentity,
@@ -632,6 +698,10 @@ pub trait TypeValuePolicy {
     fn tag(&self, path: SymbolId) -> Result<u8, ProjectionError>;
     /// `world.name` when the source does not set it: DreamMaker names the world after the project file.
     fn world_name_default(&self) -> Option<Arc<[u8]>> {
+        None
+    }
+    /// A retained copy of every answer this policy gives (`crate::composition::OutputIdentity`); None: not comparable.
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
         None
     }
 }

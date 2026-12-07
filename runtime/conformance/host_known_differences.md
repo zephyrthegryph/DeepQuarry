@@ -4,19 +4,6 @@ Each heading is a snippet of `runtime/conformance/host`; the block says why it d
 `host_golden.txt`). `crates/bworld/tests/host_conformance.rs` fails on a difference not listed here, and on a listed one that
 now matches.
 
-## op_browse_opt
-
-`browse()` with options to `world`: DreamDaemon does nothing (no client). bworld raises `BrowseOpt (0xab) is not implemented`.
-Missing piece: `BrowseOpt`/`BrowseRsc` as no-ops when the receiver has no client, as `WinOutput`/`WinSet` are.
-
-## op_browse_rsc_world
-
-As `op_browse_opt` (`BrowseRsc 0x27`).
-
-## op_browse_world
-
-As `op_browse_opt`.
-
 ## op_callext_arglist
 
 `call_ext()` of a library that does not exist: DreamDaemon's error text is Windows' "The specified procedure could not be

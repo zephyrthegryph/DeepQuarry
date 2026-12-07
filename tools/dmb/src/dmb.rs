@@ -848,6 +848,63 @@ impl Dmb {
         let certificate = self.lists.issue_encoding(&image, ranges, width)?;
         Ok((image, certificate))
     }
+    /// `encode_reusing_list_rows` with the certificate of an earlier encoding of rows this model may have edited since
+    /// (`WordLists::encoded_rows`, taken before the edit): a row reuses its bytes when it is still the certified row.
+    pub fn encode_reusing_rows(
+        &self,
+        previous: Option<&EncodedListRows>,
+        executor: Option<&dm_exec::BuildExecutor>,
+    ) -> io::Result<(EncodedDmb, EncodedListRows)> {
+        let previous = previous.map(EncodedListRows::encoding);
+        let (image, ranges) = writing::write_reusing_lists(self, executor, previous)?;
+        let width = if self.header.flags & 0x4000_0000 != 0 {
+            4
+        } else {
+            2
+        };
+        let certificate = self.lists.issue_encoding(&image, ranges, width)?;
+        Ok((image, certificate))
+    }
+    /// Encode this model row by row on `base`, the certificate of the canonical
+    /// image of a model that differs from this one only in the named list,
+    /// procedure and variable rows (same table lengths, same header, strings and
+    /// every other table). List rows are spliced, procedure and variable rows
+    /// overwritten in place; the bytes equal `encode()` of this model when that
+    /// precondition holds. Any shape it cannot splice is an error: encode in full.
+    pub fn encode_changed_rows(
+        &self,
+        base: &EncodedListRows,
+        lists: &[usize],
+        procs: &[usize],
+        variables: &[usize],
+    ) -> io::Result<(EncodedDmb, EncodedListRows)> {
+        let width = if self.header.flags & 0x4000_0000 != 0 {
+            4
+        } else {
+            2
+        };
+        let encoding = base.encoding();
+        if encoding.width() != width || encoding.rows() != self.lists.len() || self.lists.is_empty() {
+            return Err(io::Error::other("certified list rows differ in width or count"));
+        }
+        let mut indices = lists.to_vec();
+        indices.sort_unstable();
+        indices.dedup();
+        let replacements = indices
+            .into_iter()
+            .map(|index| {
+                self.lists
+                    .shared(index)
+                    .map(|words| (index, std::sync::Arc::clone(words)))
+                    .ok_or_else(|| io::Error::other("list row out of range"))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let (image, next) = encoding.splice_with(&replacements, |bytes, ranges| {
+            let lists_end = ranges.last().map_or(0, |range| range.end);
+            writing::overwrite_rows(self, bytes, lists_end, procs, variables)
+        })?;
+        Ok((image, EncodedListRows::new(next)))
+    }
     /// Replace whole list rows (procedure code, for example) of a model whose
     /// certified list encoding is retained, splicing the certified image instead
     /// of re-encoding. The result is byte-identical to `encode()` of the patched

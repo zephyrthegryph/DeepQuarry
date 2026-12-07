@@ -429,7 +429,7 @@ impl Vm {
     }
 
     /// A draw in `[0, 1)` in single precision, as BYOND computes it.
-    pub(crate) fn rand_unit(&mut self) -> f32 {
+    pub fn rand_unit(&mut self) -> f32 {
         self.rand_u32() as f32 / 4_294_967_296.0f32
     }
 
@@ -564,6 +564,26 @@ impl Vm {
                 if (def.name == Some(name) || (alt.is_some() && def.name == alt)) && !def.is_verb {
                     found = Some(*p);
                     break 'outer;
+                }
+            }
+        }
+        // A proc with `set name = "Psychic Whisper"` keeps that display name in the image; `call(M, "psychic_whisper")` names it by
+        // its path (host corpus `call_by_name_set_name`). Looked for only when no display name matched.
+        if found.is_none() {
+            let want: Vec<u8> = self.image.string(name).iter().map(|&c| if c == b' ' { b'_' } else { c }).collect();
+            'by_path: for t in self.type_chain(ty) {
+                for p in &self.image.types[t.index()].procs {
+                    let def = &self.image.procs[p.index()];
+                    if def.is_verb {
+                        continue;
+                    }
+                    let Some(path) = def.path else { continue };
+                    let path = self.image.string(path);
+                    let tail = path.rsplit(|&c| c == b'/').next().unwrap_or(path);
+                    if tail == want.as_slice() {
+                        found = Some(*p);
+                        break 'by_path;
+                    }
                 }
             }
         }
