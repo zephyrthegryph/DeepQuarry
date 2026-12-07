@@ -499,6 +499,12 @@ impl AnswerDiff {
 
 /// `DMB_QUERY_VERIFY=1` (and every debug build) re-resolves each shared or carried answer through
 /// the asking stage's resolver.
+/// `DMB_UNITS_VERIFY=1`: a unit proof carried by the answer generation (`QueryDb::proven_unchanged`) is checked leaf by
+/// leaf as well, and a refuted carry is counted (`native unit proof verify: N mismatches`).
+fn verify_units() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_UNITS_VERIFY").is_some_and(|value| value == "1"))
+}
 fn verify_answers() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VERIFY.get_or_init(|| {
@@ -829,6 +835,10 @@ impl LeafReads {
 struct UnitReads {
     _owner: Arc<dyn std::any::Any + Send + Sync>,
     leaves: Vec<Arc<LeafReads>>,
+    /// The answer generation (`QueryDb::generation_key`) under which every leaf last held (0: none). While the database's
+    /// generation stays there, every answer the leaves read gives the value it gave then, so the unit still holds without
+    /// visiting its leaves (`QueryDb::proven_unchanged`).
+    held: std::sync::atomic::AtomicU64,
 }
 /// Derived read lists by leaf address (the held leaf keeps the address from being reused while an entry is alive; entries
 /// die with their last unit). Daemon-wide when the daemon runs.
@@ -1192,6 +1202,12 @@ impl QueryDb {
         let request = self.answers.current.read().unwrap_or_else(|error| error.into_inner()).request;
         (self.id << TOKEN_REVISION_BITS | (request & ((1 << TOKEN_REVISION_BITS) - 1))).max(1)
     }
+    /// A nonzero key of this database and its answer generation (`Answers::generation`), 0 while no versioned world is
+    /// bound. Equal keys at two points mean every answer asked at the first gives the same value at the second.
+    fn generation_key(&self) -> u64 {
+        self.answers_generation()
+            .map_or(0, |(id, generation)| xxhash_rust::xxh3::xxh3_64(&[id.to_le_bytes(), generation.to_le_bytes()].concat()).max(1))
+    }
     /// The stored units whose every recorded answer equals the current one.
     pub(crate) fn proven_unchanged<T: Send + Sync + 'static>(
         &self,
@@ -1212,7 +1228,7 @@ impl QueryDb {
                     let unit = cache.remove(&address).unwrap_or_else(|| {
                         let leaves = artifact.reads.leaves().map(|leaf| self.unit_proofs.leaves.proof(leaf)).collect();
                         let owner: Arc<dyn std::any::Any + Send + Sync> = artifact.value.clone();
-                        Arc::new(UnitReads { _owner: owner, leaves })
+                        Arc::new(UnitReads { _owner: owner, leaves, held: Default::default() })
                     });
                     live.insert(address, Arc::clone(&unit));
                     unit
@@ -1226,13 +1242,32 @@ impl QueryDb {
         let threads = workers.clamp(1, 16);
         let chunk = units.len().div_ceil(threads).max(1);
         let stamp = self.proof_stamp();
+        // A unit that held under this answer generation holds again without visiting its leaves; the generation is read
+        // before the check, so a change any read makes during it leaves the next request a different key.
+        let generation = self.generation_key();
+        let verify = verify_units();
+        let carried = std::sync::atomic::AtomicUsize::new(0);
+        let mismatched = std::sync::atomic::AtomicUsize::new(0);
         let verdicts: Vec<bool> = std::thread::scope(|scope| {
             let handles: Vec<_> = units
                 .chunks(chunk)
                 .map(|part| {
+                    let (carried, mismatched) = (&carried, &mismatched);
                     scope.spawn(move || {
                         part.iter()
-                            .map(|unit| unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers)))
+                            .map(|unit| {
+                                use std::sync::atomic::Ordering::Relaxed;
+                                if generation != 0 && unit.held.load(Relaxed) == generation {
+                                    carried.fetch_add(1, Relaxed);
+                                    if verify && !unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers)) {
+                                        mismatched.fetch_add(1, Relaxed);
+                                    }
+                                    return true;
+                                }
+                                let holds = unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers));
+                                unit.held.store(if holds { generation } else { 0 }, Relaxed);
+                                holds
+                            })
                             .collect::<Vec<_>>()
                     })
                 })
@@ -1242,6 +1277,18 @@ impl QueryDb {
                 .flat_map(|handle| handle.join().expect("unit proof worker"))
                 .collect()
         });
+        let (carried, mismatched) = (carried.into_inner(), mismatched.into_inner());
+        if verify {
+            crate::daemon_eprintln!(
+                "native unit proof verify: {mismatched} mismatches ({carried} units carried by answer generation)"
+            );
+            if mismatched > 0 {
+                // A carried verdict that the leaves refute: forget every carried verdict so the next request checks all.
+                for unit in &units {
+                    unit.held.store(0, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
         let proven: Vec<Stored<T>> = stored
             .into_iter()
             .zip(verdicts)
@@ -1256,7 +1303,7 @@ impl QueryDb {
                 units.iter().flat_map(|unit| unit.leaves.iter().map(|leaf| Arc::as_ptr(leaf) as usize)).collect();
             dm_profile::detail_note(format_args!("detail query leaves: {visits} unit leaves, {} distinct", distinct.len()));
             dm_profile::detail_note(format_args!(
-                "detail query units: stored={} proven={} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
+                "detail query units: stored={} proven={} carried by generation={carried} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
                 units.len(),
                 proven.len(),
                 resolved,
