@@ -47,7 +47,7 @@ Patients will come in with \[\[Departments/Medical/Conditions/|conditions]], the
 ## Triage
 
 The first step of treating any patient making sure they don't die before you figure out what's wrong with them. Symptoms can be detected by:
-- **Examining** the patient, which reveals visual symptoms such as pale skin
+- **Examining** the patient, which reveals visual symptoms such as tremors
 - \[\[cat/item/healthanalyzer|Scanning]] the patient, which reveals internal symptoms such as organ damage
 - **Asking** the patient, which reveals personal symptoms such as pain or cramping
 
