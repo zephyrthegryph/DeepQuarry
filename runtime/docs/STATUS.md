@@ -493,3 +493,25 @@ and its darkness rule (`luminosity`, `see_in_dark`) need their own snippets befo
 BYOND savefile (the banlist); `fcopy_rsc()` of a file outside the .rsc; the single `null.set dir()`, `Bad index: null`, `pipe_upsert_list`
 and DECLARE variants sites (each needs a trace to its cause). Next step: snippets for `view(d, center)` and `oview()` around opaque turfs
 and dark areas against DreamDaemon, then the implementation; then a run of more cheap tests against DreamDaemon's list.
+
+
+## 2026-12-07 Sight, boot errors, test match, speed (feat/runtime-boot-5, brief runtime_boot_5)
+
+Same reproduction as lane 4 (the image from this worktree's test `.dmb`); runs here use `data/runtime-boot/focus11.txt` (the 11 tests of
+lane 4's DreamDaemon list).
+
+**Step 1, sight.** `view`, `oview`, `viewers`, `oviewers`, `hearers` and `ohearers` come from one kernel, `World::visible_turfs`
+(`bworld/src/sight.rs`; the rule, the light model and the list order are in `runtime/docs/sight.md`). The rule was fitted to a new
+DreamDaemon corpus, `runtime/conformance/sight` (163 snippets, `sight_golden.txt` from `conformance_golden.sh --sight`;
+`cargo test -p rustydream-bworld --test sight_conformance`): 154 equal, 9 in `sight_known_differences.md` (the implicit `world.view` of a
+world that never sets one, as the host corpus's `world_view_reads_radius`; six random dark scenes with lights of luminosity above 1 next to
+walls, which the game's 0/1 lighting never makes). The kernel allocates nothing per tile (grids kept between calls) and reads opacity and
+luminosity from a per-cell cache kept current where they change (`relocate`, a write of `opacity`/`luminosity`, turf replacement);
+`BWORLD_SIGHT_CHECK=1` recounts and reports a stale cell. Also: a mob's default `see_in_dark` is 2 and `see_invisible` 0 (`BUILTIN_DEFAULTS`),
+and a non-mob entering a turf goes before the turf's first mob (a turf lists its objs before its mobs). The host corpus is unchanged (129, 118
+equal). An earlier golden had `oviewers()` listing a mob behind a wall; rerun on the same snippet (and six variants of it) DreamDaemon does
+not, so `oviewers` is `viewers` without the centre.
+
+Run s1 (focus11, `BVM_ERR_TRACE=1 BVM_PROFILE=1`): pre-test errors 14 -> 8 (6 caught): the `view()` group and the `null.set dir()` site are
+gone. draw_chair_follows_buckling passes; 10 of 11 pass. after_owner_correct_forms_fire now fails on `IconMapColors` (a human's mask, made
+in that test now that init gets further), then staleness reports of the organs' filter that follow from it.

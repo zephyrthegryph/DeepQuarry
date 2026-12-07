@@ -114,23 +114,6 @@
 					"selective_active": "Default"
 				}
 			},
-			"spont": {
-				"active_belly": "Stomach",
-				"bellies": [
-					{
-						"name": "Stomach",
-						"display_name": ""
-					},
-					{
-						"name": "Gullet",
-						"display_name": ""
-					}
-				],
-				"spont_rear": null,
-				"spont_front": "Gullet",
-				"spont_left": null,
-				"spont_right": null
-			},
 			"adult": {
 				"visible_tummies": true,
 				"micro_pickup": false

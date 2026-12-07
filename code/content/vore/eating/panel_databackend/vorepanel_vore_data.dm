@@ -226,6 +226,7 @@
 					"absorbedrename_name_min" = BELLIES_NAME_MIN,
 					"drainmode" = selected.drainmode,
 					"drainmode_options" = selected.drainmodes,
+					"spont_sides" = vore_spont_sides(spont_holder(), selected.name),
 				)
 				if(selected.contaminates)
 					belly_option_data += list(

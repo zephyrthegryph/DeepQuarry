@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  act as rtlAct,
   cleanup,
   fireEvent,
   render,
+  act as rtlAct,
   screen,
 } from '@testing-library/react';
 import { useAtomValue } from 'jotai';
@@ -105,13 +105,13 @@ describe('the character setup across updates', () => {
     // The Preferences tab opens a consent row's rules inline.
     fireEvent.click(screen.getAllByText(/^\d+ rules?$/)[0]);
     fireEvent.click(screen.getAllByText('Add a rule')[0]);
-    fireEvent.click(screen.getByText('Add condition'));
-    expect(screen.queryByText('Save rule')).toBeTruthy();
+    fireEvent.click(screen.getByText('Condition'));
+    expect(document.querySelector('.PrefsRuleEditor')).toBeTruthy();
     const rows = conditionRows();
     expect(rows).toBeGreaterThan(0);
     for (const payload of updates(base)) {
       await deliver(payload);
-      expect(screen.queryByText('Save rule')).toBeTruthy();
+      expect(document.querySelector('.PrefsRuleEditor')).toBeTruthy();
       expect(conditionRows()).toBe(rows);
     }
   });
@@ -124,12 +124,12 @@ describe('the character setup across updates', () => {
     const pen = container.querySelector('.fa-pen')?.closest('.Button');
     expect(pen).toBeTruthy();
     fireEvent.click(pen as Element);
-    expect(screen.queryByText('Save rule')).toBeTruthy();
-    fireEvent.click(screen.getByText('Add condition'));
+    expect(document.querySelector('.PrefsRuleEditor')).toBeTruthy();
+    fireEvent.click(screen.getByText('Condition'));
     const rows = conditionRows();
     for (const payload of updates(base)) {
       await deliver(payload);
-      expect(screen.queryByText('Save rule')).toBeTruthy();
+      expect(document.querySelector('.PrefsRuleEditor')).toBeTruthy();
       expect(conditionRows()).toBe(rows);
     }
   });
@@ -143,7 +143,9 @@ describe('the character setup across updates', () => {
     });
     render(<Host />);
     fireEvent.click(screen.getByText('Game'));
-    expect(sent.some(([a, p]) => a === 'select_category' && p?.category === 'game')).toBe(true);
+    expect(
+      sent.some(([a, p]) => a === 'select_category' && p?.category === 'game'),
+    ).toBe(true);
     await deliver({
       ...base,
       open_category: 'identity',
@@ -155,9 +157,7 @@ describe('the character setup across updates', () => {
     await rtlAct(async () => {
       await new Promise((r) => setTimeout(r, 2300));
     });
-    expect(
-      sent.filter(([, p]) => p?.category === 'game'),
-    ).toEqual([]);
+    expect(sent.filter(([, p]) => p?.category === 'game')).toEqual([]);
   });
 
   it('lists only the tabs that are not gone', () => {

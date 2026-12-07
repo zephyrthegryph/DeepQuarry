@@ -18,7 +18,9 @@
 		tgui_alert_async(user,failure_msg,"Error!")
 		return FALSE
 
+	var/old_name = vore_selected_of(host()).name
 	vore_selected_of(host()).name = new_name
+	spont_follow_belly(old_name, new_name)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
@@ -1515,8 +1517,10 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 	if(host().soulgem?.linked_belly() == vore_selected_of(host()))
 		host().soulgem.linked_belly = null
 
+	var/deleted_name = vore_selected_of(host()).name
 	spent(vore_selected_of(host()), src)
 	set_vore_selected(host(), host().vore_organs[1])
+	spont_follow_belly(deleted_name, null)
 
 /// /datum/vore_look's "attr" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
 /datum/vore_look/proc/attr_subaction(action, list/data, mob/user, extra)

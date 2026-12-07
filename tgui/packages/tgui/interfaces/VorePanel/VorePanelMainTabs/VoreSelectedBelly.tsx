@@ -80,6 +80,7 @@ export const VoreSelectedBelly = (props: {
   tabs[2] = belly_option_data && (
     <VoreSelectedBellyOptions
       editMode={editMode}
+      bellyName={belly_name}
       bellyOptionData={belly_option_data}
     />
   );
@@ -144,9 +145,7 @@ export const VoreSelectedBelly = (props: {
       </Stack.Item>
       <Stack.Item grow>
         <Section noTopPadding fill scrollable={activeVoreTab !== 6}>
-          {tabs[activeVoreTab] || (
-            <EmptyState>This tab's data has not arrived yet.</EmptyState>
-          )}
+          {tabs[activeVoreTab] || <EmptyState>Loading.</EmptyState>}
         </Section>
       </Stack.Item>
     </Stack>

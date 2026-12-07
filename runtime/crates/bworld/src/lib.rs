@@ -9,6 +9,7 @@
 //! * `run` (stage 5): the boot sequence and its scheduler.
 //! * `boot`: the `boot-image` command and its stage log.
 //! * `census`: runtime errors grouped by failing opcode and message shape (the boot report's census tables).
+//! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
 pub mod boot;
 pub mod census;
@@ -21,6 +22,7 @@ pub mod map;
 pub mod matrix;
 pub mod names;
 pub mod run;
+pub mod sight;
 pub mod types;
 pub mod world;
 

@@ -200,19 +200,6 @@
 	if(length(errors))
 		log_state("store_bellies_of: soulgem of [body] did not serialize: [jointext(errors, "; ")]")
 
-/// The bellies this save holds, read from the saved blobs without loading them: one list(name, display_name) each, in order. A save with no
-/// bellies lists the default Stomach a body loaded from it gets (load_bellies_onto()). The character creator lists a slot's bellies with it.
-/datum/vore_preferences/proc/saved_belly_rows()
-	var/list/rows = list()
-	for(var/list/blob in belly_prefs)
-		var/list/saved_vars = blob[STATE_KEY_VARS]
-		var/belly_name = saved_vars?["name"]
-		var/display_name = saved_vars?["display_name"]
-		UNTYPED_LIST_ADD(rows, list("name" = istext(belly_name) ? belly_name : "Stomach", "display_name" = istext(display_name) ? display_name : ""))
-	if(!length(rows))
-		UNTYPED_LIST_ADD(rows, list("name" = "Stomach", "display_name" = ""))
-	return rows
-
 /// Replaces the bellies and the soulcatcher of `body` with this save's (what is inside the old ones is let out first). A save with no
 /// bellies gives the body the default Stomach. The one loader of a slot's bellies: a live body (/mob/proc/copy_from_prefs_vr()) and the
 /// character creator's setup body (/datum/preferences/proc/belly_setup_ensure()) both call it.

@@ -1,11 +1,13 @@
 // The pieces of the Preferences tab that edit /datum/preference_editor/vore_rules: a list of ordered rules (a mechanic's, or the
 // ones for every mechanic), the allow and block lists, and the tester. The tab itself (prefsTab/PreferencesTab.tsx) places them.
 // A rule is built from dropdowns only (the condition menu comes from the server); the server validates every rule it is sent
-// and writes the vore save, so these components keep no copy of the rules.
+// and writes the vore save, so these components keep no copy of the rules. Which rule is being edited, and the draft, belong to
+// the caller (the tab keeps them by rule list key), so nothing a data update re-renders can drop an open form.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
-import { Box, Button, Dropdown } from 'tgui-core/components';
+import { Box, Button, Dropdown, Icon, Tooltip } from 'tgui-core/components';
+import { createLogger } from '../../../../logging';
 import type {
   PrefEditorVoreRules,
   PrefRuleRow,
@@ -14,7 +16,9 @@ import type {
 type Menu = PrefEditorVoreRules['menu'];
 type Kind = Menu['kinds'][number];
 type Condition = PrefRuleRow['conditions'][number];
-type Draft = { verdict: number; conditions: Condition[] };
+export type Draft = { verdict: number; conditions: Condition[] };
+/// The open form of a rule list: the rule's place in the list (0 for a new one) and the draft as typed so far.
+export type RuleEdit = { index: number; draft: Draft };
 export type Send = (action: string, params?: Record<string, unknown>) => void;
 
 /// The rule list key of the rules for every mechanic (PREF_RULES_GLOBAL).
@@ -37,6 +41,9 @@ const blankCondition = (kind: Kind): Condition => ({
   p: kind.amount_mode === 2 ? (kind.amounts[0] ?? 100) : 0,
 });
 
+/// The rules panel's trace (info and above reach the server's tgui log): when a list or a form opens, closes or remounts.
+export const rulesLog = createLogger('prefs.rules');
+
 export const ruleCount = (n: number) => `${n} ${n === 1 ? 'rule' : 'rules'}`;
 
 const percent = (value: number) => ({ value, displayText: `${value}%` });
@@ -52,18 +59,10 @@ const ConditionRow = (props: {
   if (!kind) return null;
   const species = Array.isArray(condition.a) ? (condition.a as string[]) : [];
   return (
-    <Box
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: '0.3em',
-        marginBottom: '0.3em',
-      }}
-    >
+    <Box className="PrefsRuleEditor__condition">
       <Dropdown
-        width="9em"
-        menuWidth="9em"
+        width="13em"
+        menuWidth="13em"
         selected={String(condition.n ? 1 : 0)}
         displayText={condition.n ? 'It is not true that' : 'It is true that'}
         options={[
@@ -88,8 +87,8 @@ const ConditionRow = (props: {
       />
       {kind.args.length > 0 && (
         <Dropdown
-          width="12em"
-          menuWidth="12em"
+          width="15em"
+          menuWidth="15em"
           selected={String(condition.a)}
           displayText={
             kind.args.find((arg) => arg.id === condition.a)?.label ?? '?'
@@ -103,8 +102,8 @@ const ConditionRow = (props: {
       )}
       {kind.amount_mode > 0 && (
         <Dropdown
-          width="7em"
-          menuWidth="7em"
+          width="8.5em"
+          menuWidth="8.5em"
           selected={String(condition.p)}
           displayText={
             condition.p
@@ -154,7 +153,8 @@ const ConditionRow = (props: {
       <Button
         icon="trash"
         color="bad"
-        tooltip="Remove this condition"
+        compact
+        tooltip="Remove"
         onClick={onRemove}
       />
     </Box>
@@ -163,25 +163,18 @@ const ConditionRow = (props: {
 
 const RuleEditor = (props: {
   menu: Menu;
-  initial: Draft;
-  onSave: (draft: Draft) => void;
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+  onSave: () => void;
   onCancel: () => void;
 }) => {
-  const { menu, initial, onSave, onCancel } = props;
-  const [draft, setDraft] = useState<Draft>(initial);
+  const { menu, draft, onChange, onSave, onCancel } = props;
   const complete = draft.conditions.every(
     (c) => c.k !== 'actor_species' || (Array.isArray(c.a) && c.a.length > 0),
   );
   return (
-    <Box
-      style={{
-        padding: '0.4em',
-        margin: '0.3em 0',
-        border: '1px solid rgba(255,255,255,0.2)',
-        borderRadius: '0.2em',
-      }}
-    >
-      <Box mb={0.4}>
+    <Box className="PrefsRuleEditor">
+      <Box className="PrefsRuleEditor__head">
         <Dropdown
           width="7em"
           menuWidth="7em"
@@ -190,40 +183,18 @@ const RuleEditor = (props: {
             VERDICTS.find((v) => v.value === draft.verdict)?.displayText
           }
           options={VERDICTS}
-          onSelected={(v) => setDraft({ ...draft, verdict: Number(v) })}
+          onSelected={(v) => onChange({ ...draft, verdict: Number(v) })}
         />
-        <Box as="span" ml={0.5} color="label">
-          when all of these hold:
+        <Box as="span" color="label">
+          when
         </Box>
-      </Box>
-      {draft.conditions.map((condition, index) => (
-        <ConditionRow
-          // The conditions have no id of their own: their place in the draft is their identity.
-          key={index}
-          condition={condition}
-          menu={menu}
-          onChange={(next) =>
-            setDraft({
-              ...draft,
-              conditions: draft.conditions.map((c, i) =>
-                i === index ? next : c,
-              ),
-            })
-          }
-          onRemove={() =>
-            setDraft({
-              ...draft,
-              conditions: draft.conditions.filter((_, i) => i !== index),
-            })
-          }
-        />
-      ))}
-      <Box>
+        <Box style={{ flex: 1 }} />
         {draft.conditions.length < menu.caps.conditions && (
           <Button
             icon="plus"
+            compact
             onClick={() =>
-              setDraft({
+              onChange({
                 ...draft,
                 conditions: [
                   ...draft.conditions,
@@ -232,69 +203,94 @@ const RuleEditor = (props: {
               })
             }
           >
-            Add condition
+            Condition
           </Button>
         )}
         <Button
           icon="check"
+          compact
           color="good"
+          tooltip="Save"
           disabled={!draft.conditions.length || !complete}
-          onClick={() => onSave(draft)}
-        >
-          Save rule
-        </Button>
-        <Button icon="times" onClick={onCancel}>
-          Cancel
-        </Button>
+          onClick={onSave}
+        />
+        <Button icon="times" compact tooltip="Cancel" onClick={onCancel} />
       </Box>
+      {draft.conditions.map((condition, index) => (
+        <ConditionRow
+          // The conditions have no id of their own: their place in the draft is their identity.
+          key={index}
+          condition={condition}
+          menu={menu}
+          onChange={(next) =>
+            onChange({
+              ...draft,
+              conditions: draft.conditions.map((c, i) =>
+                i === index ? next : c,
+              ),
+            })
+          }
+          onRemove={() =>
+            onChange({
+              ...draft,
+              conditions: draft.conditions.filter((_, i) => i !== index),
+            })
+          }
+        />
+      ))}
     </Box>
   );
 };
 
-/// One list of rules (a mechanic's, or the ones for every mechanic): the rules as sentences, with edit, order and delete, and a form to add.
+/// The draft a form starts from: the rule as saved, or a new rule of one condition.
+export const startDraft = (menu: Menu, rule?: PrefRuleRow): Draft =>
+  rule
+    ? { verdict: rule.verdict, conditions: rule.conditions }
+    : { verdict: 0, conditions: [blankCondition(menu.kinds[0])] };
+
+/// One list of rules (a mechanic's, or the ones for every mechanic): the rules as sentences, with edit, order and delete, and a form to
+/// add. The open form (`edit`) is the caller's: an update that re-renders or remounts this list keeps it.
 export const RuleList = (props: {
   listKey: string;
   rules: PrefRuleRow[];
   cap: number;
   menu: Menu;
   send: Send;
+  edit: RuleEdit | null;
+  onEdit: (edit: RuleEdit | null, why: string) => void;
 }) => {
-  const { listKey, rules, cap, menu, send } = props;
-  // Which rule is being edited: its place in the list, 0 for a new one, null for none.
-  const [editing, setEditing] = useState<number | null>(null);
+  const { listKey, rules, cap, menu, send, edit, onEdit } = props;
+  useEffect(() => {
+    rulesLog.info(`list ${listKey} mounted (${rules.length} rules)`);
+    return () => rulesLog.info(`list ${listKey} unmounted`);
+  }, [listKey]);
   const save = (index: number, draft: Draft) => {
     send('rule_save', {
       key: listKey,
       index,
       rule: { v: draft.verdict, c: draft.conditions },
     });
-    setEditing(null);
+    onEdit(null, 'saved');
   };
+  const form = (index: number) =>
+    edit && (
+      <RuleEditor
+        menu={menu}
+        draft={edit.draft}
+        onChange={(draft) => onEdit({ index, draft }, 'typed')}
+        onSave={() => save(index, edit.draft)}
+        onCancel={() => onEdit(null, 'cancelled')}
+      />
+    );
   return (
     <Box>
       {rules.map((rule, i) => {
         const index = i + 1;
-        if (editing === index) {
-          return (
-            <RuleEditor
-              key={rule.sentence + index}
-              menu={menu}
-              initial={{ verdict: rule.verdict, conditions: rule.conditions }}
-              onSave={(draft) => save(index, draft)}
-              onCancel={() => setEditing(null)}
-            />
-          );
+        if (edit?.index === index) {
+          return <Box key={rule.sentence + index}>{form(index)}</Box>;
         }
         return (
-          <Box
-            key={rule.sentence + index}
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: '0.2em',
-            }}
-          >
+          <Box key={rule.sentence + index} className="PrefsRule">
             <Box color="label" width="1.5em">
               {index}.
             </Box>
@@ -305,7 +301,7 @@ export const RuleList = (props: {
               icon="arrow-up"
               compact
               disabled={index === 1}
-              tooltip="Check this rule earlier"
+              tooltip="Earlier"
               onClick={() =>
                 send('rule_move', { key: listKey, index, delta: -1 })
               }
@@ -314,7 +310,7 @@ export const RuleList = (props: {
               icon="arrow-down"
               compact
               disabled={index === rules.length}
-              tooltip="Check this rule later"
+              tooltip="Later"
               onClick={() =>
                 send('rule_move', { key: listKey, index, delta: 1 })
               }
@@ -322,33 +318,30 @@ export const RuleList = (props: {
             <Button
               icon="pen"
               compact
-              tooltip="Edit this rule"
-              onClick={() => setEditing(index)}
+              tooltip="Edit"
+              onClick={() =>
+                onEdit({ index, draft: startDraft(menu, rule) }, 'edit')
+              }
             />
             <Button
               icon="trash"
               compact
               color="bad"
-              tooltip="Delete this rule"
+              tooltip="Delete"
               onClick={() => send('rule_remove', { key: listKey, index })}
             />
           </Box>
         );
       })}
-      {editing === 0 ? (
-        <RuleEditor
-          menu={menu}
-          initial={{ verdict: 0, conditions: [blankCondition(menu.kinds[0])] }}
-          onSave={(draft) => save(0, draft)}
-          onCancel={() => setEditing(null)}
-        />
+      {edit?.index === 0 ? (
+        form(0)
       ) : (
         <Button
           icon="plus"
           compact
           disabled={rules.length >= cap}
-          tooltip={rules.length >= cap ? 'This list is full.' : undefined}
-          onClick={() => setEditing(0)}
+          tooltip={rules.length >= cap ? `${cap}/${cap}` : undefined}
+          onClick={() => onEdit({ index: 0, draft: startDraft(menu) }, 'add')}
         >
           Add a rule
         </Button>
@@ -359,7 +352,7 @@ export const RuleList = (props: {
 
 /// One of the allow and block lists: characters, added from the characters here now (a dropdown) and removed with a button. A list
 /// keeps each character's player with its name on the server, so two characters of one name are two rows; an old entry kept only a
-/// name and is marked to be re-added.
+/// name and is marked to be re-added. Its count is in the row's heading (nameCount).
 export const NameList = (props: {
   listKey: 'allow' | 'block';
   data: PrefEditorVoreRules;
@@ -369,11 +362,6 @@ export const NameList = (props: {
   const names = data.lists[listKey];
   return (
     <Box>
-      <Box color="label" mb={0.3}>
-        {names.length} of {data.lists.cap}.
-        {names.some((entry) => entry.legacy) &&
-          ' An entry marked "needs re-adding" was saved with its name only and never matches: remove it and add the character again.'}
-      </Box>
       {names.map((entry, i) => (
         <Box
           // A list may hold two characters of one name: the place is the identity.
@@ -383,16 +371,18 @@ export const NameList = (props: {
           <Box style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
             {entry.name}
             {!!entry.legacy && (
-              <Box as="span" color="average" ml={0.5}>
-                (needs re-adding)
-              </Box>
+              <Tooltip content="Saved by name only: never matches. Remove it and add the character again.">
+                <Box as="span" ml={0.5} data-legacy>
+                  <Icon name="triangle-exclamation" color="average" />
+                </Box>
+              </Tooltip>
             )}
           </Box>
           <Button
             icon="trash"
             compact
             color="bad"
-            tooltip="Remove from the list"
+            tooltip="Remove"
             onClick={() => send('name_remove', { list: listKey, index: i + 1 })}
           />
         </Box>
@@ -414,6 +404,12 @@ export const NameList = (props: {
     </Box>
   );
 };
+
+/// A name list's count against its cap, for its heading ("2/50").
+export const nameCount = (
+  data: PrefEditorVoreRules,
+  listKey: 'allow' | 'block',
+) => `${data.lists[listKey].length}/${data.lists.cap}`;
 
 /// Asks the server what the player's settings and rules would answer a character here now, and shows the answer and why.
 export const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {

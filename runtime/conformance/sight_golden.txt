@@ -1,0 +1,4258 @@
+# byond 516.1687
+=== block_center_obj
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+=== end
+=== block_center_self_opaque
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+=== end
+=== block_center_turf
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+=== end
+=== block_mob
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@o...
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+movables: M:wall
+=== end
+=== block_obj
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@o...
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+movables: O:wall
+=== end
+=== block_obj_moved
+ooooooo
+ooooooo
+ooooooo
+ooo@o..
+ooooooo
+ooooooo
+ooooooo
+ooo.ooo
+ooo.ooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+=== end
+=== block_turf_toggle
+ooooooo
+ooooooo
+ooooooo
+ooo@X..
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+=== end
+=== contents_order_turf
+4: O:o1 O:o2 M:m1 M:m2
+6: 0,0 A O:o1 O:o2 M:m1 M:m2
+6: 0,0 A O:o1 O:o2 M:m1 M:m2
+=== end
+=== dark_area_lit_toggle
+ooooooo
+ooooooo
+ooooooo
+ooo@ooo
+ooooooo
+ooooooo
+ooooooo
+.......
+.......
+.......
+...!...
+.......
+.......
+.......
+=== end
+=== dark_lum_center_turf
+...........
+...........
+...........
+...ooooo...
+...ooooo...
+...oo@oo...
+...ooooo...
+...ooooo...
+...........
+...........
+...........
+...........
+...........
+...........
+...ooooo...
+...ooooX...
+...oo@oX...
+...ooooo...
+...ooooo...
+...........
+...........
+...........
+=== end
+=== dark_lum_inside_obj
+...........
+...........
+...........
+...........
+...........
+.....!.....
+...........
+...........
+...........
+...........
+...........
+=== end
+=== dark_lum_obj
+...........
+...........
+...........
+...........
+......ooo..
+.....!ooo..
+......ooo..
+...........
+...........
+...........
+...........
+movables: O:lamp
+=== end
+=== dark_lum_opaque_source
+...........
+...........
+...........
+...........
+......ooo..
+.....!oX...
+......ooo..
+...........
+...........
+...........
+...........
+=== end
+=== dark_lum_outside_range
+.........
+.........
+.........
+.........
+....!....
+.........
+.........
+.........
+.........
+=== end
+=== dark_lum_self
+...........
+...........
+...........
+...........
+....ooo....
+....o@o....
+....ooo....
+...........
+...........
+...........
+...........
+=== end
+=== dark_lum_turf1
+...........
+...........
+...........
+...........
+...........
+.....!.o...
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+.....!.o...
+...........
+...........
+...........
+...........
+...........
+=== end
+=== dark_lum_turf2
+...........
+...........
+...........
+...........
+......ooo..
+.....!ooo..
+......ooo..
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+...........
+......ooo..
+.....!ooo..
+......ooo..
+...........
+...........
+...........
+...........
+=== end
+=== dark_lum_turf3
+...........
+...........
+...........
+.....ooooo.
+.....ooooo.
+.....@oooo.
+.....ooooo.
+.....ooooo.
+...........
+...........
+...........
+...........
+...........
+...........
+.....ooooo.
+.....ooooo.
+.....@oooo.
+.....ooooo.
+.....ooooo.
+...........
+...........
+...........
+=== end
+=== dark_lum_wall
+.............
+.............
+.............
+.............
+.......o.....
+......oXoX...
+......@ooX...
+......oooX...
+......oooo...
+.............
+.............
+.............
+.............
+=== end
+=== dark_mob_listed
+0:
+0:
+=== end
+=== dark_mob_sid0
+.........
+.........
+.........
+.........
+....!....
+.........
+.........
+.........
+.........
+=== end
+=== dark_mob_sid1
+.........
+.........
+.........
+.........
+....@....
+.........
+.........
+.........
+.........
+=== end
+=== dark_mob_sid1_order
+3: 0,0 A M:me
+=== end
+=== dark_mob_sid2
+.........
+.........
+.........
+...ooo...
+...o@o...
+...ooo...
+.........
+.........
+.........
+=== end
+=== dark_mob_sid3
+.........
+.........
+..ooooo..
+..ooooo..
+..oo@oo..
+..ooooo..
+..ooooo..
+.........
+.........
+=== end
+=== dark_mob_sid4
+.........
+.ooooooo.
+.ooooooo.
+.ooooooo.
+.ooo@ooo.
+.ooooooo.
+.ooooooo.
+.ooooooo.
+.........
+=== end
+=== dark_obj_center
+.......
+.......
+.......
+...!...
+.......
+.......
+.......
+=== end
+=== dark_see_in_dark_walls
+.........
+.........
+..oo.....
+..ooXX...
+..oo@X...
+..ooooo..
+..ooooo..
+.........
+.........
+=== end
+=== dark_turf_center
+.........
+.........
+.........
+.........
+....!....
+.........
+.........
+.........
+.........
+0:
+=== end
+=== hearers_dark
+1: M:a
+2: M:me M:a
+0:
+=== end
+=== light_behind_wall
+...........
+...........
+...........
+.....ooooo.
+.....ooooo.
+.....@ooX..
+.....ooooo.
+.....ooooo.
+...........
+...........
+...........
+=== end
+=== light_corner_blocked
+...........
+...........
+...........
+......o.oo.
+.....oXooo.
+.....@oooo.
+.....ooooo.
+.....ooooo.
+...........
+...........
+...........
+=== end
+=== light_diag_gap
+...........
+...........
+....ooooo..
+....ooooooo
+....oooXXoo
+....o@ooooo
+....ooooooo
+....ooooooo
+....ooooooo
+...........
+...........
+=== end
+=== light_edge_corner
+...........
+...........
+...........
+.ooooo.....
+.ooooo.....
+.oooo@.....
+.oooXo.....
+.oo.o......
+...........
+...........
+...........
+=== end
+=== light_inner_corner
+......ooooo
+.....oooooo
+.....ooXooo
+.....oooooo
+.....oooooo
+.....@ooooo
+.....oooooo
+...........
+...........
+...........
+...........
+=== end
+=== light_open3
+...........
+...........
+.....ooooo.
+.....ooooo.
+.....ooooo.
+.....@oooo.
+.....ooooo.
+...........
+...........
+...........
+...........
+=== end
+=== light_open5
+...........
+...........
+ooooooooo..
+ooooooooo..
+ooooooooo..
+ooooo@ooo..
+ooooooooo..
+ooooooooo..
+ooooooooo..
+ooooooooo..
+ooooooooo..
+=== end
+=== light_wall_line
+...........
+...........
+....oooooo.
+....oooooo.
+....ooooX..
+....o@ooX..
+....ooooX..
+....oooooo.
+....oooooo.
+...........
+...........
+=== end
+=== list_invisible
+12: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:ghost O:plain 1,1
+movables: M:me O:plain
+movables: M:me O:ghost O:plain
+movables: O:plain
+movables: O:plain
+=== end
+=== list_invisible_turf
+10: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1
+10: 0,0 A M:me -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,1
+=== end
+=== list_mob_in_obj
+2: O:box M:me
+1: O:box
+2: O:box M:me
+=== end
+=== list_nested
+11: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:box 1,1
+=== end
+=== list_obj_in_obj
+2: O:box O:me
+=== end
+=== list_sight_blind
+0:
+0:
+=== end
+=== list_sight_mobs
+.........
+.........
+..XXXXX..
+..XoooX..
+..Xo@oX..
+..XoooX..
+..XXXXX..
+.........
+.........
+movables: M:me
+=== end
+=== list_sight_objs
+.........
+.........
+..XXXXX..
+..XoooX..
+..Xo@oX..
+..XoooX..
+..XXXXX..
+.........
+.........
+movables: M:me
+=== end
+=== list_sight_self
+movables: M:me
+movables:
+=== end
+=== list_sight_turfs
+.........
+.........
+..XXXXX..
+..XoooX..
+..Xo@oX..
+..XoooX..
+..XXXXX..
+.........
+.........
+movables: M:me
+=== end
+=== los_L
+.........
+o........
+ooXXXXX..
+ooooooX..
+oooo@oX..
+ooooooX..
+ooooooX..
+ooooooo..
+oooooooo.
+=== end
+=== los_adj_diag
+oooooooo.
+ooooooo.o
+oooooo.oo
+oooooXooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_adj_orth
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@X...
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_around_center
+.........
+.........
+.........
+...XXX...
+...X@X...
+...XXX...
+.........
+.........
+.........
+=== end
+=== los_around_center_diag_gap
+.........
+.........
+.........
+...XX....
+...X@X...
+...XXX...
+.........
+.........
+.........
+=== end
+=== los_around_center_gap
+.........
+........o
+.......oo
+...XXXooo
+...X@oooo
+...XXXooo
+.......oo
+........o
+.........
+=== end
+=== los_corner_touch
+oooo.....
+oooo.....
+oooo.....
+ooooX....
+oooo@X...
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_corner_touch2
+ooooooooo
+ooooooooo
+oooooX.oo
+ooooooXoo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_corner_touch3
+oooooooo.
+ooooooo..
+oooooo...
+oooooX...
+oooo@oX..
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_corridor
+.............
+.............
+.............
+.............
+.............
+oXXXXXXXXXXXo
+oooooo@oooooo
+oXXXXXXXXXXXo
+.............
+.............
+.............
+.............
+.............
+=== end
+=== los_d2_axis
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@oX..
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_d2_off
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooXoo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_d3_axis
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@ooX.
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_d3_diag
+oooooooooooo.
+ooooooooooo.o
+oooooooooo.oo
+oooooooooXooo
+ooooooooooooo
+ooooooooooooo
+oooooo@oooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+=== end
+=== los_d3_knight
+ooooooooo
+ooooooooo
+ooooooooo
+oooooooXo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_d3_off2
+ooooooooo
+ooooooooo
+oooooooXo
+ooooooooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_diag_line
+oooooooo.
+ooooooo.o
+ooooooXoo
+oooooXooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_diag_line_off
+ooooooooo
+ooooooXoo
+oooooXooo
+ooooooooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_gap
+ooooooX..
+ooooooX..
+ooooooX.o
+ooooooXoo
+oooo@oooo
+ooooooXoo
+ooooooX.o
+ooooooX..
+ooooooX..
+=== end
+=== los_gap_off
+ooooooX..
+ooooooX.o
+ooooooXoo
+ooooooooo
+oooo@oX..
+ooooooX..
+ooooooX..
+ooooooX..
+ooooooX..
+=== end
+=== los_gap_wide
+ooooooooooo..
+oooooooooo...
+oooooooooX..o
+oooooooooX.oo
+oooooooooXooo
+ooooooooooooo
+oooooo@oooooo
+oooooooooXooo
+oooooooooX.oo
+oooooooooX..o
+oooooooooX...
+oooooooooo...
+ooooooooooo..
+=== end
+=== los_open
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_oview_wall3
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooX..
+oooo!oX..
+ooooooX..
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_pillar_far
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooXoo
+oooooo@oooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+=== end
+=== los_room_inside
+.........
+.........
+..XXXXX..
+..XoooX..
+..Xo@oX..
+..XoooX..
+..XXXXX..
+.........
+.........
+=== end
+=== los_room_inside_gap
+.........
+.........
+..XXXXX.o
+..XoooXoo
+..Xo@oooo
+..XoooXoo
+..XXXXX.o
+.........
+.........
+=== end
+=== los_room_inside_gap_corner
+.........
+.........
+..XXXX...
+..XoooX..
+..Xo@oX..
+..XoooX..
+..XXXXX..
+.........
+.........
+=== end
+=== los_room_outside
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+oooooooooX##.
+oooooo@ooX.#.
+oooooooooX##.
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+ooooooooooooo
+=== end
+=== los_two_pillars
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooXoo
+oooo@oooo
+ooooooXoo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_wall3
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooX..
+oooo@oX..
+ooooooX..
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== los_wall5
+oooooooo.
+ooooooo..
+ooooooX..
+ooooooX..
+oooo@oX..
+ooooooX..
+ooooooX..
+ooooooo..
+oooooooo.
+=== end
+=== los_wall_row
+.........
+.........
+oXXXXXXXo
+ooooooooo
+oooo@oooo
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== order_orange_d1
+12: -1,-1 A M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b O:c 1,1
+=== end
+=== order_oview_d1
+12: -1,-1 A M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b O:c 1,1
+=== end
+=== order_range_d1
+14: 0,0 A O:a -1,-1 M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b O:c 1,1
+=== end
+=== order_view_d0
+3: 0,0 A O:a
+0:
+=== end
+=== order_view_d1
+14: 0,0 A O:a -1,-1 M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b O:c 1,1
+=== end
+=== order_view_d1_mob
+14: 0,0 A O:a M:me -1,-1 M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b 1,1
+13: 0,0 A O:a -1,-1 M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b 1,1
+14: 0,0 A O:a M:me -1,-1 M:m -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b 1,1
+=== end
+=== order_view_d1_obj
+13: 0,0 A O:me O:a -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b 1,1
+12: 0,0 A O:a -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 O:b 1,1
+=== end
+=== order_view_d2
+26: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1 2,0 2,1 2,2
+26: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1 2,0 2,1 2,2
+=== end
+=== order_view_d2_wall
+23: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1
+=== end
+=== order_view_d3
+50: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1 2,0 2,1 2,2 -3,-3 -3,-2 -3,-1 -3,0 -3,1 -3,2 -3,3 -2,-3 -2,3 -1,-3 -1,3 0,-3 0,3 1,-3 1,3 2,-3 2,3 3,-3 3,-2 3,-1 3,0 3,1 3,2 3,3
+50: 0,0 A -1,-1 -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1 2,0 2,1 2,2 -3,-3 -3,-2 -3,-1 -3,0 -3,1 -3,2 -3,3 -2,-3 -2,3 -1,-3 -1,3 0,-3 0,3 1,-3 1,3 2,-3 2,3 3,-3 3,-2 3,-1 3,0 3,1 3,2 3,3
+=== end
+=== random_dark_00
+dark 361: turf light 1,3 lum 1 opaque 0; lamp 3,3 lum 2; see_in_dark 1
+.#..##..##.#.
+#.#..#......#
+.#....#.oo.#.
+...#.#.ooXX..
+#........Xo##
+..#....#...##
+...##.@..#...
+.......#.#..#
+#..#....#....
+.......##.#..
+...##....#..#
+...#..##.....
+.#..##.#...##
+dark 368: turf light 1,-3 lum 2 opaque 1; lamp -4,-1 lum 1; see_in_dark 3
+....#......#.
+........#.##.
+....#.#..#...
+..#..#......#
+.....ooo#.#..
+....XXoXo..#.
+....oo@oo...#
+..o.ooooo.#.#
+....oXooX.#..
+.#..#.oX.....
+...#..oX....#
+#......#.....
+...#.....#..#
+dark 375: turf light 1,-5 lum 3 opaque 0; lamp 2,-5 lum 1; see_in_dark 0
+......#.....#
+......#......
+...##.#..#...
+...#........#
+..#.....###..
+..#.....##...
+......!...#.#
+##....#...#..
+#....#.......
+.......ooo...
+#.#....ooo...
+.....#.oXo..#
+.#.....ooo..#
+dark 382: turf light 5,2 lum 4 opaque 0; lamp -1,-5 lum 4; see_in_dark 1
+#.........#..
+#.#....#ooooo
+.#.....#ooooo
+....#...ooooo
+.....###ooXoo
+.#..##..ooooo
+..##..@.ooooo
+.#...#.#oXooo
+..ooXooo.##.#
+#.o.ooooo....
+...oooooX..#.
+..XoXXooX....
+..Xo..XoX..##
+dark 389: turf light 5,-4 lum 1 opaque 1; lamp 5,4 lum 4; see_in_dark 3
+........Xoo..
+..#.#...ooX..
+.......#oo..#
+..#..#..o.#.#
+.#..ooXoX....
+....ooXoo#.#.
+....oo@oo#..#
+..#.XoooX....
+.#..Xoooo....
+.#..#...#..#.
+...#.......X.
+#...........#
+.......#.##.#
+=== end
+=== random_dark_01
+dark 396: turf light 5,3 lum 1 opaque 0; lamp -2,0 lum 3; see_in_dark 0
+#....####....
+..........#.#
+..##.##..###.
+....##......#
+.#.#.#...#.#.
+..oXXXX#.....
+..oooo@#...#.
+.#ooXXo....#.
+..oX.......#.
+.............
+.....##..#.##
+...#......#..
+........#.#..
+dark 403: turf light 5,-3 lum 2 opaque 1; lamp -5,0 lum 2; see_in_dark 2
+.....#.......
+..#..........
+....#.#..#.#.
+......#......
+........#...#
+.#.##ooX....#
+..#..o@o..#..
+..#.#ooX#....
+.#.#.....###o
+.....#....##.
+..#..#..#...#
+..#..##.#....
+..........#..
+dark 410: turf light -4,4 lum 3 opaque 1; lamp 1,-4 lum 2; see_in_dark 3
+..........#.#
+..#.#.#.#....
+.##.##...#...
+.#..o........
+#....ooo.#...
+.....XoXo....
+..#..X@oo....
+....ooooo#...
+#.#.oooXo...#
+##....ooo...#
+#.....ooo....
+......ooo....
+...#..#.##...
+dark 417: turf light -4,-2 lum 4 opaque 1; lamp -6,5 lum 1; see_in_dark 0
+..#......##..
+##.....#.....
+#......#.....
+.#...........
+..#..........
+ooooXo.#.....
+oooooo!.#....
+oooooo......#
+ooXooo..#.#..
+oooooo..#.###
+oooooo#.#....
+oXoooo##...#.
+..#.#........
+dark 424: turf light -4,5 lum 1 opaque 1; lamp 4,5 lum 4; see_in_dark 2
+....#.#.XXoo.
+..#..#..ooo..
+.##..##XooX..
+.....##oooX..
+.....##oooo#.
+.....Xoo..#..
+.#...o@o..#..
+#....ooX#....
+#.#....#.....
+....#......#.
+.......#.....
+...#..##.....
+.......##....
+=== end
+=== random_dark_02
+dark 431: turf light -4,-1 lum 1 opaque 0; lamp -3,1 lum 4; see_in_dark 3
+........#....
+..#.....#..#.
+o.XooX#.....#
+oo..oo..#....
+ooo.XoXX....#
+XoooXoooX...#
+.Xoooo@XX....
+XooooXX..#...
+ooooXX.#.....
+.......#.....
+..#.......#.#
+.#...#....#.#
+......#......
+dark 438: turf light -4,6 lum 2 opaque 0; lamp 3,1 lum 3; see_in_dark 0
+....##....##.
+#.....#....#.
+...##.#......
+.......oo.oo.
+....#..o.ooo.
+#.#..#.XooX..
+.#...#!ooooX.
+....#..oXooo.
+....##......#
+.......#.....
+...#..#.##.#.
+.............
+.#...#.....#.
+dark 445: turf light 0,0 lum 3 opaque 0; lamp -4,-3 lum 3; see_in_dark 2
+..#....#..##.
+.#........#..
+.####........
+.............
+.#.#oooo.....
+.#.#XooXo....
+.#...X@oo.#.#
+....Xoooo..#.
+.XoooooXX....
+ooooo.#.#....
+XXoXo......#.
+.XXo....#....
+.............
+dark 452: turf light 0,-2 lum 4 opaque 0; lamp 6,6 lum 2; see_in_dark 3
+....#.#....oX
+..#.#......oo
+#......#....#
+.......##.#..
+....ooooo....
+...ooooooo...
+.#.ooo@ooo.##
+...oXooooo...
+...ooooooo...
+..#ooXXooo...
+...oo..oXo...
+#..#...oo.##.
+.#.#...#....#
+dark 459: turf light 0,5 lum 4 opaque 0; lamp -1,6 lum 1; see_in_dark 1
+...ooo..oX..#
+#..ooo..oo.##
+...ooo##oo...
+...ooo..oo.#.
+...ooo.#.....
+......#..#...
+...#..@..#...
+.........##..
+.##...#...#..
+#...#........
+......###....
+.....##......
+......#..#...
+=== end
+=== random_dark_03
+dark 466: turf light 0,-1 lum 1 opaque 1; lamp 5,2 lum 1; see_in_dark 2
+.............
+.#...#..#.##.
+......#.#..#.
+.##........##
+#.#.#.#....o.
+.#..#oXo#....
+.....o@o....#
+..#..oXo..#.#
+.......#.#...
+..#..........
+.....#......#
+......#.....#
+..#..#....#..
+dark 473: turf light 4,6 lum 2 opaque 1; lamp 2,-2 lum 4; see_in_dark 3
+..#...#..oX..
+.#..#.#..oo..
+##..#.#.#.#..
+.#.##.###.##.
+....oXooo...#
+....ooooooo##
+..#.oo@X.....
+....ooooooX.#
+#...oooooXX..
+.....ooooooo.
+.#...oooXooo.
+..#..ooX.ooo.
+....#.....#..
+dark 480: turf light 4,0 lum 3 opaque 0; lamp -5,-2 lum 4; see_in_dark 1
+......#......
+#...#........
+....#........
+.......##..#.
+........oooX.
+..#.#...ooooX
+..###.@.oX.#.
+###..#..##...
+....#.##.....
+#.......#....
+#........#...
+...#...##...#
+.#.#..#......
+dark 487: turf light 4,-6 lum 4 opaque 0; lamp 1,-6 lum 3; see_in_dark 2
+.......#...#.
+...........#.
+.#.......#...
+..###......##
+..........#..
+...#.ooo.....
+.....o@o.....
+##..#oXo.#...
+....#..#...#.
+.##.....ooooX
+.....o..ooooo
+#..##o..ooXoo
+.....o.#ooooo
+dark 494: turf light 4,1 lum 4 opaque 1; lamp -2,3 lum 2; see_in_dark 0
+...........#.
+.#.....#....#
+...ooo##.#...
+...oooXooX...
+##.ooo.ooXX..
+##..#..oooXX.
+......!ooooX.
+....#..oXoooo
+........XXXoo
+....#.#.....#
+..........##.
+..........##.
+.....#.......
+=== end
+=== random_dark_04
+dark 501: turf light -5,-5 lum 1 opaque 1; lamp 4,3 lum 2; see_in_dark 1
+.##...#...##.
+......#..#...
+...#..#...#..
+#..#.#..##...
+.#......#.#..
+..#..#..#..#.
+..#...@......
+.#..#........
+.#....##...##
+..#..#......#
+.#........##.
+.X....#......
+..#..#.....#.
+dark 508: turf light -5,2 lum 2 opaque 0; lamp -3,-1 lum 1; see_in_dark 2
+.#........#..
+.....#..##...
+#####...#..##
+ooX......##..
+ooo#.....#.#.
+ooo..ooo.##..
+....#X@X#....
+...o.ooo.....
+...#......#..
+##......#.#..
+#.....#...#..
+#..#....#....
+....#.#......
+dark 515: turf light -5,-4 lum 3 opaque 0; lamp -6,-1 lum 4; see_in_dark 0
+....#....#...
+.........##.#
+....#...##.#.
+......#......
+..#..#..#...#
+..#####.....#
+....##!......
+oooo...##..#.
+oooX..#..#..#
+oooo.#.......
+oooX...#.....
+oXoX.........
+.ooo...#.#...
+dark 522: turf light -5,3 lum 4 opaque 1; lamp 0,-5 lum 4; see_in_dark 1
+ooo#...#.....
+ooo..#....#..
+ooo..##.##...
+oXo.#........
+oooXo...##..#
+oXooo......##
+ooooo.@.####.
+......#.....#
+...ooo.XoX...
+..#ooo..oo##.
+...Xoo..oX...
+....Xo#.oo##.
+...Xoo..oo...
+dark 529: turf light -1,-3 lum 4 opaque 0; lamp 6,4 lum 3; see_in_dark 2
+...###....Xoo
+.......#..ooo
+..#...#..#ooX
+###..#....ooo
+..#.#.....ooo
+#...#Xoo##...
+..oooo@oo...#
+..ooooooX....
+..oooXooo....
+.#ooXoooo...#
+..oo.XXoo....
+.#oo#..oo.#.#
+..oo#.#......
+=== end
+=== random_dark_05
+dark 536: turf light -1,-5 lum 1 opaque 0; lamp 3,4 lum 3; see_in_dark 0
+.....#.#..#..
+#.....#...#..
+.....##......
+....#.....#o.
+...##.###oo..
+......#......
+....#.!....#.
+#...##.#.....
+.....##......
+..##....#..#.
+.....#.#.....
+..#....#.....
+..#......#...
+dark 543: turf light -1,2 lum 2 opaque 0; lamp -4,0 lum 2; see_in_dark 1
+............#
+...##...###..
+..#.#...#.#..
+....ooo......
+.#..ooo..#.##
+..#.Xoo......
+..#..#@...#.#
+#.#.#........
+..#..#......#
+...........#.
+#..........#.
+...#....#....
+.............
+dark 550: turf light -1,-4 lum 3 opaque 0; lamp 2,-4 lum 1; see_in_dark 3
+.#.#.....#...
+.........#...
+.#..##..#.#..
+..#......#...
+##.#ooooX...#
+....ooooX....
+..#.oo@oo#...
+...XXoooo....
+..#Xooooo.#..
+.#.ooooX.....
+...oooX.o..#.
+..#ooo.......
+...ooo.#.....
+dark 557: turf light 3,3 lum 4 opaque 1; lamp -5,-4 lum 1; see_in_dark 0
+.#.#.....#...
+#......X.#.##
+..#..#XoX....
+#....#oooX.oX
+......oooXooo
+..##..ooooooo
+...#..@oooooo
+..##...##.#..
+..###........
+#.#........#.
+...........#.
+.............
+.#....#..#...
+dark 564: turf light 3,-3 lum 4 opaque 0; lamp 5,5 lum 4; see_in_dark 1
+...#.#..ooX..
+....###.ooo.o
+#.....#.oo.oo
+##.#..#.oXooo
+....##.#.oooo
+............#
+....#.@ooXX..
+...#..ooooX#.
+.##...ooooX..
+....##ooXoX..
+......oooX...
+....#.XoooX#.
+..###..oooo#.
+=== end
+=== random_lit_00
+scene 11 15%
+.ooo....oooooo.
+o.ooX...oooX...
+ooXoo.X.ooooX.X
+oooooXo.ooXooXo
+ooooooo.ooooXXo
+oXooXoo.ooooooo
+oooooooXooooooo
+ooooooo@oX.#...
+oXoXoooooX.....
+XooooXoXoX.....
+oooo..X.oo....#
+ooX.#...oX.....
+o.#.....oooo.#.
+..#.....oooX...
+......##oXoooo.
+scene 18 20%
+ooooXoooXXoooo.
+XooooooooooooXX
+XoooXooooX.oooo
+.XooooooooXoooo
+.XXX.XooXXooooo
+XXoXXoooooooooo
+Xoooooooooooooo
+ooooooo@oXX#...
+XooooXooooX##..
+XoooXoooooooooo
+ooXoooooooXoXoo
+oooooXXXoX...oo
+oXoXo...oX.##oo
+.Xooo...X.#.#.o
+..XoX...#.#....
+scene 25 25%
+#.XoooooXXoo...
+....ooooXooX##.
+..##XoooooX....
+o...ooXooooX#..
+oo.#.ooooX.....
+oooXoXooX..#.#.
+.XoooooooX.....
+.XXX.Xo@oX.....
+XooooooooX.###.
+XoooXoXooooooX.
+XooXXXoooXooooo
+oo..#.XooXoXooo
+o...oooooooo.XX
+...Xooooooooo..
+...ooXooooXooX#
+scene 32 30%
+.ooooooooXoX#..
+##.Xoooooooo..o
+..XoooooXooXX.o
+Xo..ooXoXooooXo
+oooX.oooooooooo
+XooooXooooooX..
+XoXXooooooX....
+ooooooo@oX...##
+oXooXoooooooooo
+ooo.XXoXXXoXXoo
+Xo...oo.#....oo
+...#.Xo#.###.oo
+..#Xooo#..#..oo
+...XooX..#...Xo
+...ooX...#.#...
+scene 39 40%
+....#.##.####..
+.###........#.#
+#.#.#..####..#.
+###.#.#.#.#..##
+.#...#..XXXoX..
+.#...XXXXoooX##
+.##..XoooooX...
+##..#.X@ooooX..
+..#..#XoooooX..
+#..##..XXoooX##
+..##....#ooXX..
+...###..#oXX...
+.#..##.#.ooX###
+....#..#.ooX.#.
+....#..##XXX..#
+=== end
+=== random_lit_01
+scene 46 15%
+..XooooooooooXo
+..oooooooXoXXoo
+XX.oooooooooooo
+ooX.oooooooooXo
+oooo.oooooooooo
+XXooo.ooXooooX.
+ooooooXooooooX.
+ooooooo@ooX....
+ooooooooooooooo
+ooooooXoooooooo
+oXoooooooooXooo
+ooooooooooooooo
+oooooooooooooXo
+oXXooooXoooXX.o
+...Xooo.ooooooo
+scene 53 20%
+.XoXooooooooo..
+#XoooXoooooo..o
+..Xoooooooo..oo
+....oooooo..ooo
+.....ooooXXoooo
+......ooooooXoo
+...#..XoooXoXoo
+.#...Xo@ooooooX
+..##..XXooooooo
+.##.....ooXoXoo
+#..##...ooX..oo
+........Xoo..oo
+..##.....ooX..o
+####...##ooo...
+.##.....#XooX.#
+scene 60 25%
+#.ooo.XoooXoX..
+..XooXooooooo.#
+...XooooX.XoX..
+...XooXoXXooX..
+.##..ooooooX.X.
+......ooooooXoX
+..#.##Xoooooooo
+#.....X@oooX...
+...##.XoooooooX
+.#.....XooooooX
+#.......ooooooo
+#..#....ooooXoo
+#.......oXooXXo
+....#.#.oXooXXX
+.....##.ooooX..
+scene 67 30%
+##......#..#.#.
+.#...##.....#..
+.##.#..XXX#..#.
+oX.X#.XooXX#.XX
+ooXo..XoooXXooo
+ooooo.ooXooooX.
+ooXoooXooooX##.
+ooooooo@X..##..
+XooooXooX.#.##.
+ooooo.XXX.#..#.
+oXooo#.#.##....
+XooXo..#.#.###.
+.X.oo.#.#.#....
+..ooo#....#...#
+.XoXo..##....##
+scene 74 40%
+.#.#....ooXoo.#
+#...##..oooo..#
+#..#....oooX###
+########ooX....
+..#.#...oX..#.o
+.#...###oX.oXoo
+.#....XXoXooooo
+##.#..X@ooooX.#
+#XoooooooXXoX#.
+..XooXooX..XX..
+ooooXXXooX.#.##
+XXXX..XoXX.##.#
+..####XoooX#.##
+.#...#.XXX.#..#
+#...##.#.#.#...
+=== end
+=== random_lit_02
+scene 81 15%
+XoooX.#.....oXo
+o.Xoo......Xooo
+oXooo....XXoooo
+ooooo..X.oooooX
+oXoooXXoXoooooo
+ooooooooooooooo
+oXooXoooooooooo
+ooooooo@ooX....
+oooooooooX...#.
+oooooooooooooX#
+oooooXoooooXooo
+ooooXooXoooX.Xo
+oXooooo.ooooX#.
+XXooooo.ooXoo..
+.oooooo.oooooo.
+scene 88 20%
+....Xo..XXooo..
+#..XooX.ooooX.o
+..XooooXooooXoo
+XoXoooooooooooo
+Xoooooooooooooo
+oooooooooooooXo
+.....XooooXoooo
+#.....X@oooooX.
+.......XooXoooX
+........ooooooo
+.#......oooooXo
+...#....ooXXoXo
+##......oXX#..X
+..#....#oo..##.
+..##..#.oX...#.
+scene 95 25%
+.....X...###...
+...#Xo.........
+.X..Xo.........
+XoX.XoX#.......
+XooXXoo....#...
+ooooooo..#.....
+..XooooXX#.....
+..Xoooo@X...#.#
+.#.XXXoX.#....#
+ooooooo#.#..#.#
+oXXoooX#......#
+o..XXo.##.....#
+X....X.#.....#.
+#.#...##.......
+.#..#.....##...
+scene 102 30%
+.##.#.#..#...#.
+......#.....#..
+#.#.........###
+.##.#..#.....##
+..###..#...##..
+.##..XX.#....##
+##.XXoXXX......
+...Xooo@X...#..
+.#XooooXX..#..#
+##XooXo....#...
+ooooX.X...##.#.
+XoXX.........#.
+........#...#..
+....#..#.#.....
+#...##.#..##...
+scene 109 40%
+..#.#..####.#.#
+.#.....#.#.#.#.
+......#......##
+.#.#...##..##..
+..##...XX#.#.#.
+.#...#Xoo..##..
+#...##XoX.#....
+......X@oXX....
+....##XoooX.#..
+##....oooX.....
+#.##XooooX###..
+#.##XoXooX...##
+.#.#XXooX.##.#.
+##.#.oooX###.#.
+.#.XooXoX#...#.
+=== end
+=== random_lit_03
+scene 116 15%
+.#...Xo........
+o....Xo......#.
+o..XXoo##....#.
+o..Xooo#.......
+oXXoooo........
+oooooooX.#.....
+.XooooooX#.....
+...Xooo@X......
+..Xoooooooooooo
+XooooooooooXXoo
+ooooooXoooooooo
+oooXXo.XooooooX
+oo..oo..oooooX.
+o..ooo..ooooooo
+..Xooo..oooXooo
+scene 123 20%
+.##XoooooooX...
+.#.ooXoooXooX.o
+....ooXooooXXoo
+....XoooooX.ooo
+##..Xoooo..oooo
+....XoooX.ooooX
+#.XXooooXoooooo
+..Xoooo@ooooooo
+.#.XXXXXoooXooo
+......##oooooXo
+...#....ooooooX
+...#.##.oooooX.
+#.......oooXX..
+........oooo...
+........ooooo..
+scene 130 25%
+oooXoo##..##...
+oooXoo.....#..#
+.XoXoo...#....#
+XXooXo....#..#.
+XoooooX...#.#..
+#...Xoo...#..#.
+##...XoX...#...
+..#..Xo@X####..
+...#..XXX..#.#.
+........##.....
+..###..##...#..
+.#.#..##......#
+####......#..#.
+.....##...#....
+#..###..#.#....
+scene 137 30%
+X....XoXooooX#.
+oXXXXXooooooo.#
+ooooooooXoooX##
+#XooXXooooo...X
+.XXo.XooXoXX.oo
+oXXoXooooooXooo
+oooooXooooooooo
+ooooooo@oX.#...
+ooXooXoXX......
+Xo.Xooo.#.....#
+XooooXo.#..#...
+.XoooXo.......#
+oooooXo##.....#
+oXoXo.X#......#
+.ooXX###......#
+scene 144 40%
+...##.##...##..
+oXXX##.#..###..
+oooXX.#.####.#.
+oooooX....###.#
+..XoooXX..##...
+###.XoXoX##.##.
+#.#XooooXX#....
+....Xoo@oX#..##
+##..XXoXoX....#
+.#.#.XX.X.##.#.
+.......#......#
+.#...#.#.##.##.
+....#..###.###.
+#...#..##..#.##
+........##...##
+=== end
+=== random_lit_04
+scene 151 15%
+XooooooXooXoooo
+o.ooooo.oXooooo
+oo.oooo.ooooooo
+ooo.ooo.ooooooo
+oooo.ooXooooooo
+oooooXoXooooooo
+ooooooooooooooo
+XXooooo@ooooooo
+oooooooooooXooo
+oooXoooXooooooo
+ooooooo.ooooooX
+oXoooXo.oXXoooo
+oXooooo.oooooXo
+ooooooo.ooooX.o
+ooXoXoo.ooooooo
+scene 158 20%
+oooo.X.#oXooooX
+ooooXo..ooooooo
+ooooooX.oXXoooX
+ooooXoo.ooooooo
+.XoooooXoooooXo
+XooooooXooXoooo
+oooooooXooooooo
+.....Xo@ooooX..
+#.#.XoooooXoooo
+.##XooooooXXooX
+##..XooXooX..oo
+.#..ooo.XX..#.X
+#..oooo..#.##..
+..ooXoX........
+.ooooo#....#...
+scene 165 25%
+ooooooo..Xoo..#
+....Xoo.#ooX#..
+#...Xoo##ooo.##
+.#..Xoo..ooXXXX
+#..XoooXXoooooo
+.XXoooooXoooX.#
+.XooooooooX.#..
+.X.Xooo@ooX...#
+XooooooXoXX..#.
+oooXooX.oooooX.
+oooooo..oooooX.
+oXoooX.#oXooX..
+X.XoX.#.X.ooX..
+.Xoo......ooo..
+.ooo.#.#.#oooo.
+scene 172 30%
+.#XooX..XXoX..#
+..XoooXXooo..XX
+....oooXooX#.Xo
+###.Xoooooo..oo
+...XXoXooo..ooo
+###XoooooXXoooo
+..#..Xooooooooo
+#....Xo@oooX...
+#..#XoooooX....
+...#XXooXX....#
+.....ooX....#.#
+.#..Xoo.#...#.#
+....ooX.#.#....
+.#.ooo..#.##...
+.#.Xoo..#....#.
+scene 179 40%
+##...#.....Xoo.
+.#..#....#.ooX.
+...#..#..##ooX.
+#.#.#...#XXoX..
+..##.#...oooX.#
+.XXXo..XXoX...#
+.XooooXooooX##.
+.Xooooo@X.XX##.
+..XXooXoooX....
+###XX..XXoooX.#
+.#...##.#ooooX.
+.##..#.#.oXoooo
+.#.####.#ooXXXo
+.....#..#XoX##.
+...#..#.#.oX..#
+=== end
+=== random_lit_05
+scene 186 15%
+..XoooooooXoooo
+...XooooooooXoo
+.X.Xooooooooooo
+XooXooooooXoooo
+ooooooooooooooo
+ooooooooooooooX
+ooooooooooooX..
+....Xoo@oooooX#
+oooooooooXoooX#
+oooXoooooX.Xooo
+ooo.XoXooo...oo
+ooo.Xoooooo...o
+Xo..oooooXoo...
+#..ooooXooooo..
+..XoXoX.oooooo.
+scene 193 20%
+.........oooooo
+..#...#..oooooX
+Xo..#.#.#oXoooo
+XooXX...XoooXoo
+oXooX.X.ooooooo
+oooooXoXooX....
+...XoooXoooX..#
+.##.Xoo@ooX.#..
+ooooooooooooooX
+oooXooooooooXoo
+oooooXoooooXXoo
+ooooooooooX..oX
+XooooooooooX.oo
+.XoooXoXooooooo
+.ooooXo.Xoooooo
+scene 200 25%
+...Xooo..Xoo...
+o.#.XooXXooX##.
+o...oooXoooo.#.
+oXoXXoo.ooo...X
+oooooXoXooX.oXo
+.#XooooXooXoooo
+..#.XXooooooXX.
+#..#Xoo@oooooX.
+ooooooXoooooX.#
+XooooXooooooooo
+ooXX..XoooooooX
+X...#.XoXoXXooo
+##.#XoooXoo.Xoo
+.#..XoXooooo..o
+.....X.XooXoo..
+scene 207 30%
+#.XoX...oXoX..#
+..ooo###oooo.#.
+oX.oo...oX...#.
+oooXoX..ooXX..#
+XoooooXXooXoX#.
+.#XoooooooooX..
+##.#XooooXX....
+.#.#.XX@oooX..#
+....XooooooooX.
+#.XoooooXXoooX.
+.#.XooXX..XoX..
+#.Xooo#....X...
+..Xooo..#.#.#.#
+..oooo..##.##..
+.oooXo..#.#.##.
+scene 214 40%
+#...###..#..#..
+.#...##...#...#
+......#.#..#.#.
+..###..#....#..
+.#...#.##.#...#
+.###..#....##..
+##..#..X....#..
+##....X@X..##.#
+.#.#.XooX#...#.
+.#..XooX..#.#.#
+#..Xooo........
+#..XXoo###.#..#
+.#..XXo..###.#.
+.....oo.#.##..#
+##.#Xoo...###.#
+=== end
+=== random_lit_06
+scene 221 15%
+.ooooooXooXooXo
+..oooooooXooXoo
+oX.oooXoXXooooo
+ooo.oooooooooX.
+oooo.ooooX.oooX
+oooooXooXoXoooo
+Xoooooooooooooo
+ooooooo@ooooX..
+ooXoXoooXooooX.
+oooooooooXooooo
+ooXooooooo.oooX
+Xoooooooooo.ooo
+.XoooXooooooXoo
+oooXXoooooXoo.X
+ooooooooXooooo.
+scene 228 20%
+.#.ooo.#oooooo.
+.#.XooX.ooooo..
+....oooXoooo...
+###.XooXooo....
+.....oooooX##..
+...#.Xooo...#.#
+..##XoooX.....#
+..#.Xoo@X.#...#
+ooooooooooooX..
+oXooooooooooooo
+oooXooooXooXXoo
+oooooooXXoooooo
+XoooooX..oXXooo
+ooXooo...oooooo
+oooooo...ooooXX
+scene 235 25%
+ooooooX....#.#.
+...Xooo##.....#
+##.Xooo......#.
+..XoXXo...#....
+#XoooXo....XXXo
+.XoXoooX..ooXoo
+XoooooooXooXooo
+....XXX@ooooooX
+.XoooooooXoXooo
+ooooooooX.XXXoX
+XooooooXX....oo
+ooooooX...#..oo
+ooooXo#.#....oX
+ooXooo##.##..oo
+oooooo#..#.#.oo
+scene 242 30%
+........#...###
+#...........#..
+....#...#....#.
+...#....#.#....
+#..##......#..#
+.#......##.#.##
+##...#XXX.##.#.
+.#.#..X@X..###.
+####XoooooX.#..
+....XXXXXoooX..
+..#......oXoooo
+#...##.#.oXXooo
+...##.#..X..Xoo
+....##.##..#..o
+#..###...#.#..X
+scene 249 40%
+###..#....#...#
+..#...#...#...#
+#..##...#...##.
+.#..#..##..###.
+...##.#..#...##
+.####.#..#....#
+#....XXXX....#.
+#....Xo@X####..
+#..#..XoX.#...#
+....#.XoX.#..##
+.#..##.X...####
+#..#.......##..
+.##...##..#.#.#
+#..#.#...##.#..
+..#.#........##
+=== end
+=== random_lit_07
+scene 256 15%
+ooooXoX......#.
+ooXoooo........
+oooooooX.......
+ooooooooX....#.
+oXooooXooX..#.#
+ooooooooo......
+.#XoooooX..#...
+...X..X@oX.....
+#.XoooooXX.#...
+ooooXoooo..##..
+oooooooooX...#.
+oooooXoooo.###.
+oooXoXoooX....#
+oooooooooooo...
+oXoooooooXooo..
+scene 263 20%
+oooooo..XooX#..
+ooooooXXooo.##.
+oooXoooooo.#..#
+oXooXooooX....#
+ooooooooo......
+oX.XooooXX...#.
+ooXoooooooX.###
+Xoooooo@XX...#.
+XXooooooooX#...
+..XoXoXoooooooo
+oooo.Xooooooooo
+oooooooXoooXXoo
+XXXoooo.XooX#.o
+..XoXoo.#ooo.#.
+..ooooo#.oooo..
+scene 270 25%
+#.##.....###...
+.....#..#....#.
+.#....#..#...XX
+.........#...oo
+#.....X.X..Xooo
+XXoX.XoXoXooooo
+oXoooXooooooooo
+ooooooo@oX.....
+ooooXoXoooooXX.
+XXo.XX.XoooooX.
+##......oooooX.
+..#..#..XoooXX.
+.#......#oXoooo
+..#......oooooo
+##..##...oooooo
+scene 277 30%
+.#..#.X..#...##
+#....Xo........
+Xo.#.oo#..#.#..
+ooo.#Xo......#.
+Xooo.Xo..###..#
+.XoooXo#....#..
+...XoooX.#.....
+#....Xo@X.#.#.#
+ooooooooooooooo
+XXooXooXoooXooo
+..X.Xoo.XoooXoo
+...#Xoo#.XooXXo
+...#.Xo#..ooooo
+#.#Xooo###oXXoo
+...oooX..#oXXoo
+scene 284 40%
+X#......####..#
+o#####..##.##..
+o......#.###.#.
+oX.X#....#.##..
+ooXo..X.XXXXXXX
+XooooXo.ooooXXo
+oooooooXoXooooo
+ooooooo@ooooooo
+oXoXXoooXXoXXoX
+o.XoooXoX#...oo
+X..XooXXX.##.XX
+..#.XX..##.....
+###....#.#..#.#
+.##.#..#......#
+.###..#.#.#.#..
+=== end
+=== random_lit_08
+scene 291 15%
+ooXoooo.ooooX..
+XooooooXooo..X.
+oooXooooooX#.oX
+ooooXoooooX.ooo
+oXXooooooXXoooX
+ooooo.XooXooooo
+..XooXooooooooo
+.Xooooo@ooooooo
+oooooXooooooooX
+ooooooooooooooX
+XXXoooXoooooooo
+oooooooooooooXo
+ooooooooooooooo
+oooooooooooooXX
+ooooooooooXooo.
+scene 298 20%
+...oooo....X...
+o...ooo#...oXX.
+oo..Xoo.#X.oooX
+ooo..oo..oXoX..
+oooo.XoXXooooX.
+XXooo.ooooooX..
+oooXooXooXXXX.#
+ooooooo@oooooX.
+ooXoooooooooooX
+oooooooXoXooooo
+oooXooo.oXXoooo
+ooXoooo.oo..ooo
+Xo.XoXo.Xoo..oo
+oo.XoXX.#ooo.XX
+ooooo#.#.ooX#..
+scene 305 25%
+........#oXooo.
+.##.#...Xoooo.#
+o.....#.ooX..X.
+ooX..#..oooXooX
+Xoo....#ooXoooo
+oXoXoX..oooooXo
+ooooooXXoXooooo
+.Xooooo@ooooooo
+ooooXooooXooooo
+XooooooXX.oXooo
+oooooXo..#ooooo
+ooooo.X...Xoooo
+ooXoo...#..oXoX
+o.XXX#..#..oo..
+....#......oX..
+scene 312 30%
+....#..##..#.#.
+#.........#....
+#......#..XXX..
+.##.#...#.oooX.
+.#.##..#XXoXooX
+.#.....#ooooooX
+...##.XXooooX#.
+.....Xo@ooX....
+ooooooooXoooX..
+ooXooXooX.oooX#
+X.XX..XX...Xooo
+..#..###...#.Xo
+.#.#.....##....
+.##.......###.#
+.........##.##.
+scene 319 40%
+....#.##..###.#
+......#.#.###..
+..#.##..##...#.
+##.##....##.#..
+..###.#..#.##.#
+.......XXX.##..
+##.XXXXoooXX...
+.#.Xooo@oooX.#.
+..#.XoXooXooX..
+.#....XXoXXX...
+##...#..X..##..
+.......#.......
+#.#..#.......##
+.##.##...#..##.
+.##....#.###...
+=== end
+=== random_lit_09
+scene 326 15%
+.oooooo.X.....#
+...XoooXoX.....
+.X.oooooo....oX
+XooXooooX#..ooX
+ooooooooX#.oooX
+ooooooooo.ooooo
+ooooXoooXoooooo
+..Xoooo@ooooooX
+...XoooooooooX.
+.XooooooooXoooo
+..XXooooXoooooo
+..XooooX.oooooo
+ooooooX..oooooo
+oooXoo...oXoooo
+oooXoX.#.oooooo
+scene 333 20%
+.Xooooooooooo.#
+X.XoXXoooooo...
+ooXooooooooX..o
+ooooooooooo.Xoo
+.XXooXXooo.oooo
+.Xooooooo.ooooo
+....XoooXoooooX
+..#Xooo@ooooooo
+....XoooooXoooo
+.....XoXoX.oooo
+.....oo.X..oooo
+....ooo.#...ooo
+.#.oooX##....oo
+..oooo.##.....o
+.XoooX#..#...#.
+scene 340 25%
+#..#.##..XXoo..
+.....X..XoooX..
+XoX.XoXXooooXX.
+ooo..ooooooooXo
+ooooXXooooooooo
+.XooooooXoooooo
+..Xoooooooooooo
+....XXo@ooX.#..
+XoooooooXooX...
+.XoXoXXoX.X....
+ooo...oooX###..
+XXo..ooXoo.....
+..X..XXXoX.....
+#.....##oooX#..
+........oooo..#
+scene 347 30%
+.#.#.....#.#...
+#..##......#..#
+.#..#...XX.....
+oXX.##.#ooXXX#.
+ooooX.XXoX.oXX#
+.XoooXoooXoooX#
+#XoooooooooX...
+....Xoo@oX....#
+#XooooooooX..##
+.XoXooooXooX.#.
+oooooooooXXX.#.
+XXooXoooX.X.##.
+oooXooXoooX.#.#
+ooX.XooooX.#.#.
+oXXoooooX....#.
+scene 354 40%
+.##..#..#.#....
+#..##.####...#.
+#.#..##.#..###.
+.##.......#...#
+#......####..##
+.....#XXX.#....
+.#..##XooX#....
+###.#XX@oX...##
+##..#XooooX.###
+...XoooXXooX.#.
+....Xoo.XXooooX
+##..ooo#..XooX.
+##.ooXX#..#ooX#
+#.#Xo#....#ooX.
+#..oo.##...XooX
+=== end
+=== random_lit_10
+scene 1149 35%
+#...#..##.#...#
+#.##..#.......#
+#...##...##..#.
+.###..#.#...##.
+#....#.#.......
+##.......#...##
+#.#.#.XX..##.#.
+#.....X@X......
+.#.##XoooX##.##
+##..#.XXXX#.#..
+#..#..#...#..#.
+..#..##.#...##.
+.#.....##...#..
+.#....#...#....
+##....###..#..#
+scene 1156 40%
+..#..#.#.......
+......#..#...#.
+....#.#....#.#.
+.######.#....#.
+##.....##.#....
+###..#..XX.....
+###..#XXoX..##.
+..##.#X@oX#####
+.#.#...XooooooX
+..#.#...XooXoXX
+#.##.##..XooX.#
+.####.##..Xoooo
+..#..#.#...XooX
+#.......##.#oX.
+#.#...#.....oX.
+scene 1163 45%
+...#.###..##...
+....#..#..#.###
+#..#.#.#XXX.##.
+#..##.##ooX#..#
+#.#.##..oo..#..
+###..#XXoXX##..
+##.#..XoooX#.##
+#.#.##X@XX.####
+..#.XoooooX.#.#
+..#.XXooXXX....
+##.#..XXX.##.##
+.#.#.##.###...#
+...#.#...##..#.
+.####..##....##
+.#.##...##...##
+scene 1170 50%
+##..#..##.####.
+.##.#########.#
+..##.#.#..##.#.
+#..##.##.XX.###
+.##..##.#oX.##.
+####.##.XooX.##
+.#.#.#XXoooX###
+.#.##.X@oX.#.#.
+.##.#XooXX###.#
+#...#.XX....#.#
+.####.###..#...
+.####....##.##.
+#####....#.##..
+#......####.#.#
+...####...##..#
+scene 1177 55%
+.##..####...#..
+..#..#...###...
+##.####..####.#
+##...###.#.#.#.
+#.##......#..#.
+####.#.#.##....
+####.XXX.#.#...
+#...#Xo@X##....
+###...XXX#..###
+.##.#..#.#.#.##
+#.###..##..##.#
+##.#.#.###.#.#.
+###.##.......#.
+......#..##.#.#
+##..####.##...#
+=== end
+=== random_lit_11
+scene 1184 35%
+#..#.###.###.#.
+##.###.......#.
+.....#.##.##.#.
+.#...XX#...##..
+...XXoo.#.#.##.
+.#.XoooX.XX.#.#
+..#XooooXoXX...
+.#XX..X@ooooX..
+#.XoooooooXoooo
+.#.XXoXoXooXooo
+#XooooooXoooooX
+#XXXXoooooooooX
+...#XoXoXXXoooo
+##..XXXooX.ooXX
+...##..XX.#oooX
+scene 1191 40%
+ooo.#..#.#.##..
+ooo##.#.#..##.#
+oXo...#.#...##.
+ooo.X.X........
+XooXoXoX....#..
+.XooooooX.##.##
+...#.XooX......
+#.#..XX@oX..#..
+#..#..XoooX#...
+.#.###Xoooooooo
+.....#.XXoXooXX
+##.#.#.#.oXXooo
+.##.#.#..X.XXoX
+.#...####.##.X.
+.#..#.....###.#
+scene 1198 45%
+..#.###.##..##.
+.###...#.#.#...
+.#..##..XXX..#.
+..#XXXXXooXXX.#
+.#.XoooXooooX..
+.#..Xoo.ooX....
+.....XoXoX.#..#
+....Xoo@oX.#.#.
+##.#XXXooX.#.#.
+.#.##..XoooooX#
+....##..oXXXXX.
+##.###..ooX....
+..#..###ooX..#.
+#.#.#...oX.....
+.#..#.#.XX#.###
+scene 1205 50%
+#.##..#..##.##.
+#.#.#.#.##.####
+#..####....###.
+.#...####..#.#.
+....##.#.......
+.##....#.##...#
+.#.###.X.##.###
+...###X@X.##.##
+..#XooooX...###
+...XoXXX..##...
+....X..#..#.###
+#..#.######.##.
+#..##.##..##..#
+#.#.##....#.#..
+###..###.####..
+scene 1212 55%
+#......###.....
+....#.#.....##.
+##..##.#.#...##
+##....#.#....#.
+##XXXX.##...##.
+.#XoooX.X.X.#.#
+..#.XooXoXoX.#.
+#.##Xoo@oooX.#.
+#....XXoooooX.#
+#.##.XXoXXooX.#
+###..XooX..ooX#
+#.###XXooX#.XX.
+#.#.#.XoXX..##.
+###...XX...###.
+#..#...##..##.#
+=== end
+=== random_lit_12
+scene 1219 35%
+..#..#..#.##.##
+##............#
+...#.##.#...##.
+#...#.###..##..
+..#........#.Xo
+.#.....X..XXooo
+.#...XXoXoXooX.
+.#..#Xo@ooooXX.
+oooooooooXoX...
+XooXooooX.ooooo
+ooooooooooooXoo
+XooXoXXXXXoooXo
+oo.Xo#..#.Xoooo
+o..oo.###..XoXo
+..ooX....#..XX.
+scene 1226 40%
+##....#.....#.#
+..XX..######...
+.Xoo.#...#.#...
+..XoXXX..#.#..#
+#.XooXo....###.
+.XoooooXX.#..#.
+....XoooX#.##..
+#..Xooo@X.##.##
+#.XooXooX..#...
+#..Xo.XXX###...
+..#XX.#.....##.
+#..#..##.#..##.
+...##..........
+.#..#.#.##.#...
+...##.#.....#..
+scene 1233 45%
+.#.####.#....##
+...###.#.####..
+##.#.#......##.
+..#.#.#.##..###
+.#..#.X.#.##.#.
+.#..XXo.#.X.###
+#.XoXooXXXoX.##
+.Xooooo@oooX..#
+XooXXoooXoX.#..
+XXXX.XoX..#.#.#
+##..Xoo.#..#...
+...XooX....##..
+...ooo.###..##.
+..Xooo.#..#.#..
+#..XXX.....#...
+scene 1240 50%
+#.#..#.####..##
+##.#.##.###....
+#....#####....#
+.###.#.....###.
+........#.####.
+....#XXX..#..#.
+..#.#XoXX.###.#
+#....Xo@X.##...
+..##..XooX....#
+#..#..oooX#.##.
+...#.#XXX.#.###
+..##..###..###.
+##.#.#..####..#
+.##.##....#.###
+###....###...#.
+scene 1247 55%
+......##.#.##.#
+...###.#..#.###
+.#...#.#####.##
+.######..#.#.#.
+.#...#XXX.#.#..
+.##.XXXoX..####
+##.#XoooXXoX...
+####Xoo@ooooX##
+..##XoXoooXXX.#
+.#.#..XooXX.#.#
+.###.#XXoX#....
+#.#...#.oo.##.#
+#.#.#..#XoX..#.
+######...X.#.##
+.#..####...#.#.
+=== end
+=== random_lit_13
+scene 1254 35%
+..###XooooX..#.
+.##.#.oooooX...
+....#.Xoooo.##.
+..#.XXXoooX.#..
+###Xooooo.##...
+.#..XoooXX#.#.#
+.#.#XooooX..#..
+..#.Xoo@ooX.###
+ooooooXoooX####
+oXooo.ooXXX##.#
+oXoX.#XX..###..
+o.....##.###...
+o#.#.#.#....#.#
+........#.##..#
+.#.......##..#.
+scene 1261 40%
+#.#.#.........#
+.##...X##..#..#
+.#.#XXo.#.#....
+....Xoo.......#
+#.#Xooo.#..#.#.
+##..Xoo#..#....
+#.#.XooX.......
+.###.Xo@X....#.
+.###..XoX##..#.
+.###.#.XX#...#.
+#.###...#..##.#
+.#..#.#.####.#.
+.#..##.#.##...#
+#.#...###..#..#
+#....#.......##
+scene 1268 45%
+ooooooX.....#.#
+ooooooo..#.###.
+#..#.Xo##.#####
+#...XXo....###.
+.XXXoXo...##.#.
+XooooooXX..#.#.
+##XXXXoXoXX.###
+..Xoooo@ooX#.##
+.#.XooooXX...##
+.##XooXoo..##..
+..#XoX.XX....##
+.#..X.##.#....#
+..#.#...#...##.
+.####..#.##.##.
+##.#.###.#.#..#
+scene 1275 50%
+.#.###....#####
+##..#.####...##
+..#####..###..#
+######.##.#.###
+.#.#.#..##.###.
+#..#.##..#.##..
+#..#...X.#.#.##
+##.#..X@X#.#.##
+#..XooooooX#..#
+...XoXoooX.##.#
+.#..X.XoX.#....
+.##.#..XX#.....
+#..#....#..##..
+####...#.#..###
+..#########.###
+scene 1282 55%
+###.#...#..##.#
+#.##...###..#.#
+##.###....#.##.
+..###.##XX#....
+....#..#oX.#.#.
+##.#.###oXX.##.
+.#...#XXooX..#.
+.#.#.#X@oXX####
+###.XooooX..##.
+..##XXooX...##.
+##..XooXX.####.
+.#.#XXo##..#.##
+#.#.#XX####..#.
+.##.#.##..####.
+.#..#..#..#.###
+=== end
+=== random_lit_14
+scene 1289 35%
+......#......#.
+.#.#...##..##..
+......#####....
+..###...##.....
+#....#.##......
+##...##......#.
+#.XXXXXX.#.###.
+#.Xoooo@X##...#
+#XoooooX.#..##.
+ooooooo.##....#
+ooooooo.#..#.##
+XXXoXoo#...#...
+ooooooX#.#..#.#
+Xooooo#.#..#...
+Xooooo..##.##.#
+scene 1296 40%
+##..##...Xoo...
+#....##.#oo..#.
+#.#..#.##oX##.#
+...###.#Xoo..##
+###...##oo.....
+#......XoX.##.#
+.#.#..XooX...#.
+..##.#X@X.....#
+.#..#..XX...#..
+...#.......##..
+.#.......##....
+##...#..##.#.#.
+...#.###....##.
+.#.###...##.##.
+##.#.#......#..
+scene 1303 45%
+#####...##.##..
+..#..#...#..###
+....XXX.##...##
+.X..Xoo#...###.
+XoXoXoo.XX..#..
+XooooooXoX.##..
+XoooooooooX####
+#.....X@ooX...#
+..##.XoooooX..#
+##.##XXooooX.##
+..#.XXooooX.##.
+.##.XooXoXX###.
+.##.XoXXX.#..##
+####XX.#.##.##.
+..#..#.##.#.##.
+scene 1310 50%
+...#.##..###.##
+###.##.#XX.###.
+#.#####.ooX##.#
+#...##.XooX....
+.#..#XXooXXXoX.
+##.#.XooXXoooX#
+.#...XoooooX..#
+.#...XX@XX.###.
+####..XooX....#
+##..#.XooX##..#
+#...##.XX..#...
+.##..##.#.###.#
+####..####.##.#
+###.##.##.#..##
+.#..##.#...#...
+scene 1317 55%
+#.#..#####....#
+###..####..#.##
+.##..#.#.###.##
+#...####...##..
+....#...####.#.
+.#.#.###....#.#
+.###.#.XX.#.#..
+..#...X@oX.#.##
+######XXooX..##
+###.#..XXoXX##.
+..####.##ooX.##
+########.oX.##.
+#..###.##X..###
+#.#..#####.#..#
+#.##..#.##...#.
+=== end
+=== random_lit_15
+scene 1324 35%
+..##...##ooo.#.
+...#...XXooX...
+X..#.XXXoooX#..
+o...Xooooo.#..#
+oo.XXoXoo...###
+oooXooooX#.#...
+ooooooooX......
+....##X@X.##.#.
+#.#...XX..###..
+....#.###....#.
+.#.#.#..#..##..
+#....####...#..
+###..#....#...#
+...######..##.#
+..#...#........
+scene 1331 40%
+##.#...#..##...
+#####.#.##..#..
+.##.XXX........
+.###Xoo#.##..##
+oXXXXXoXXXXoXX.
+oooXooooXXoooX.
+.XooooooXooooXo
+#.....X@ooooooo
+#....#XXXXoXXoo
+#...###...X..oX
+...##.##..#..X.
+#.#.#.##....#.#
+...#....##..##.
+.#.#..##..#.###
+......#..#.#...
+scene 1338 45%
+.##.####..##...
+..###.##.##..##
+.###.#...#....#
+.#..##.######..
+#.###.##.#.....
+..##...X.#..#..
+...#.#XoXXX##.#
+#..#.#X@ooX#.#.
+.#.....XoXX.##.
+#.#.#...oX##.#.
+#####.#.oX#...#
+#.#..###XX..##.
+....##.##.#.###
+#.#.#.......#.#
+..####.##....#.
+scene 1345 50%
+.#.#...#....##.
+.#.#...######.#
+..#..#..#..##.X
+....##..##.#.oo
+.###.#.#.##.ooo
+.#.....##..ooX.
+###.#.XXXXoooX#
+.....Xo@oooX..#
+..#.#XoXXoX..##
+.#..#.XX.XX#.#.
+##.##.##.#.###.
+#..#####.##.###
+#.#.#.###.##.#.
+..###...###.#..
+#...#.##.#..##.
+scene 1352 55%
+.#.#.####.#.#..
+#..##.######...
+########.#...#.
+##..#.###.....#
+...##.##.#.##.#
+.#.####.##.#.#.
+...###XXX.####.
+#.##..X@X.##...
+...#...XX#.#..#
+##..##.####...#
+..##.##.....#.#
+#.##.#.#####..#
+####..##....###
+#.###.###..#..#
+###.....#####.#
+=== end
+=== random_lit_16
+scene 1359 35%
+..#.####..##.#.
+.##.##..#....##
+#.#.##......#..
+..#........##.#
+....#.#XX..#.XX
+....##.XoX...oX
+.#.#.XXooXXoXoo
+..#.#Xo@ooooooo
+.###.XoXoXoXooo
+.#..XooXoooXooo
+XoooooXXXooooXo
+ooooXo...XXoooX
+oooooo#..#XXooX
+oXoXoX#.#..#oX.
+.XXXo.....#.oX#
+scene 1366 40%
+....XooXX#.....
+###..XooX...##.
+.###.XXoX#.#..#
+#####XooX.##.#.
+#....XoooX...#.
+..###XooX.X.X..
+#..##.XoXXoXoX.
+#.###Xo@oooooX#
+#.#..XXXooooX..
+.##.#...oooooX#
+.#.###..XoooX.#
+###..#.##oXoooX
+..#..##.#ooooX.
+#...###..oooX..
+...###.##XXoX.#
+scene 1373 45%
+#..#..X.#XXoX#.
+#.#.XXo#.Xoo...
+.##.XooXXoo.#.#
+#.##Xooooo..#..
+##...XXooX...#.
+..##Xoooo.....#
+#.#.XoooX.#.#.#
+.#.#Xoo@X##.##.
+XooooooX....#.#
+ooXoXXo#.#.....
+oXX.XXo.#...##.
+.#.#Xoo#..#...#
+.#.#XoX.#...###
+...#.X.#.##.#..
+###..###..#...#
+scene 1380 50%
+.#.#.##..#..#..
+.#.####.##.##.#
+######.#.##...#
+..####.....#...
+..#.#...#.#.##.
+#####.XX.#.#..#
+#.##.XoXXX....#
+....Xoo@oX...#.
+###.XXXXXX.##..
+#..#.#.#...####
+.....#....##.#.
+.###...##....##
+#....##.######.
+..####.##..#...
+#..#..#...#..##
+scene 1387 55%
+###.#...##.#...
+####.#..#..###.
+###..##..####..
+.#####...######
+.##..##.#######
+.####.###.#.##.
+##.##XXX.#.##..
+####.Xo@X###..#
+..#...XXX.##...
+..##..######.##
+##.....#.##.###
+.#.##.##.#....#
+#.##..#..##..##
+.####.#.####..#
+..#.....####..#
+=== end
+=== random_lit_17
+scene 1394 35%
+##....#...#..##
+..#..#..#.#..##
+..##.#..X.#....
+.#......oXX..##
+..#....XooX#..#
+...#..XoooX..#.
+#...XoXoooX....
+#.#.Xoo@oX.#..#
+.....XoXoooooX.
+...Xooo.ooooX..
+#.#.XooXoXoooX#
+..#.ooo.XXoooX#
+.#.oooo#..oXX..
+#XooooX...XX#.#
+..XoXo.......#.
+scene 1401 40%
+.#####........#
+##..########...
+###..####.#.#.#
+....##..XX.#...
+#..##.##oXXX...
+#.##..XXoooX...
+#.#..XXooooX#..
+.#.##Xo@oX..#..
+.#....XXoX...##
+#..#.##.ooooooo
+...#....oooXooo
+.......#ooX.Xoo
+..##...#XoX..XX
+#..##....X..#.#
+##.###.###...#.
+scene 1408 45%
+###.#.#.#.#..#.
+#....#...####..
+..#....#..##..#
+#.####.##..##..
+##.#.#.##.####.
+##XXo...######.
+.#XoooXX..#..##
+.#..Xoo@XX..#.#
+##..XXoooXX####
+#..#..XXooXX.##
+###....XXooX#..
+..#.....#oXX###
+#...##..#X..###
+#..#...#..#...#
+#..#...#.#.#...
+scene 1415 50%
+#....#..#..XoX.
+..#.....#.#oooX
+#.#..#...XXoooo
+.#####.#Xoooooo
+...#..##ooooX##
+#####..XooX....
+......XooXX####
+####XXo@ooX...#
+#...XooXXXX.#.#
+##.Xooo##.#.#..
+##.XooX.#.###.#
+....Xo.##.###.#
+#.Xooo.###.####
+.#.XoX.#####..#
+.#Xoo#..#..##..
+scene 1422 55%
+..######.#.#...
+#####.#.#...###
+.####.#.#...#..
+.####..##.#####
+.######..X...##
+#####.XXXoX.#.#
+.###.#XooooX...
+.##...X@X....##
+####.#.XX##.##.
+####.##.###.##.
+#..######....##
+..#.#.##...##..
+######.#..#.###
+.##.####..##.##
+..##..#..#..##.
+=== end
+=== random_lit_18
+scene 1429 35%
+#...#..#.##.###
+.......##..###.
+#.#.##.#.##...#
+.#.#.#.##.#....
+....##.....##.#
+#..#.##.XX.###.
+...#.#.XooX#.#.
+##.#.#X@oX.#.##
+####...XoX#....
+.#.#....X.##.##
+..##.#...#..#..
+#....##..#.####
+....#...##.##..
+...##.##.#.##..
+#..#.##..#.....
+scene 1436 40%
+..#..#.##oooX.#
+XX.#..##.ooX..#
+oo.#####.ooXXoX
+oo..#..#.oooooo
+XoXo..X.XooX#.#
+XooooXoXooXX..#
+.XoooooXoX.....
+.#..Xoo@oXX####
+.#...XXXooX#...
+.#.#...#oXX.#..
+##.#.###oX####.
+#.#.####XX.##.#
+.##.....#...##.
+...#.#....#.#..
+#.#..#.#..#.#.#
+scene 1443 45%
+..##..##..##..#
+#.###.#..#.##..
+#.#.....##.....
+#...#..#.XXX##.
+##Xo.XXX.ooXX..
+.#XooXooXoXooXX
+...XooooooooooX
+#..###X@X...#..
+..#.#.XoX.....#
+..#..#XX..#.#.#
+#.##..#..##...#
+##...##.....#..
+########..##.#.
+#...#...##...#.
+.....##..#####.
+scene 1450 50%
+#####..#..#####
+.###.#..###..##
+....###.#..#...
+##...#.#.##..##
+#.#.#.XXX..#..#
+###..XooXXX..#.
+..###XooXoX.#.#
+###.#XX@ooX....
+.##..XXoXoX.###
+.....XoooX.....
+.####.XXoo...##
+.#..###XXoo..##
+#...#.###ooX##.
+.#.....##oXX.#.
+..###.#..ooX..#
+scene 1457 55%
+.#...#.##...#..
+##..XXX..##.###
+###Xooo..#.##.#
+.XX.Xoo.##.####
+.XooXoo#.##.###
+.XXooooXX####.#
+###.XoooX#.....
+..#...X@X.#####
+#...##XXX..####
+...##...##.##.#
+.#..#...#..###.
+###..#..#.##...
+.##...##.#..###
+#.##..##...##..
+#####..##.#..#.
+=== end
+=== random_lit_19
+scene 1464 35%
+#...#.#...#..#.
+#...##.#...##..
+..#..###...#..X
+#.#....#...#.oo
+......#.....ooX
+...#....#.XooXo
+#......XXoooooo
+.##..XX@oooX#..
+#..#.XoooooX...
+.....XXXoXooX..
+......#.X..oooX
+##..##.#...XoX.
+....###.#.##...
+......##....#.#
+...#.#.#..#...#
+scene 1471 40%
+...##...#..#..#
+.##.......#....
+##.#.#..#......
+....##.##...#..
+.##.##....#.###
+....#...#.###..
+.#.###.XXoX.#..
+..#...X@ooX.#..
+...#.#XoXX.....
+###..#.X.#.#.#.
+#......#####.##
+###..#.###.#.##
+......#.#...###
+.....###.#...##
+.###.###..##..#
+scene 1478 45%
+...#.#..##.#..#
+...#..#..#..###
+.##.#.####.....
+........#.##.#.
+#.###.#.#.#..##
+.#..##.X.#..X.#
+#.#.#.XoXXXXoX#
+#..#..X@oooooX#
+...#XXooXXXooX#
+###.Xoooo.XXX..
+.#..XXoooX#.#.#
+##..XooXoX.#...
+#.##.XX.oX###..
+.#...#..X.#..##
+.#...##.##...##
+scene 1485 50%
+#.#...#..##.###
+...#....##.###.
+...#####...##..
+##..#...#.##.##
+####.XXX..##..#
+.#..#XooXX##.##
+###.#XXooX.####
+....#.X@X.#.###
+..#..XoooX.###.
+.#..#.XoX.....#
+###..#.X.##....
+.##..#.###.#.#.
+##.##.#..###.##
+#..###..#####.#
+#.#.#....##..##
+scene 1492 55%
+#..###.#.#.....
+.#.#..##.....##
+.##....#.#.....
+#.#.#...#...#..
+...#.####.#.#.#
+.##.#XX...#.##.
+#..##XoXXX##...
+..##.Xo@oX..##.
+....#.XXoX###..
+#.####..X.#....
+#..#.#.#####...
+##..#.##.....#.
+.#....#.....##.
+..##.#...#.##.#
+#.##..###.##...
+=== end
+=== random_lum1_00
+lum1 925: lit -6,-7;-6,-6;-2,-6;-1,-6;2,-6;-3,-5;2,-5;6,-5;-7,-4;-5,-4;-3,-4;-1,-4;0,-4;1,-4;4,-4;5,-4;7,-4;-5,-2;-1,-2;5,-2;-3,-1;7,-1;-1,0;3,0;7,0;-6,1;0,1;1,1;2,2;4,2;-7,3;-2,3;7,3;5,4;6,4;7,4;-6,5;-4,5;-1,5;1,5;2,5;5,5;-3,6;-1,6;3,6;-2,7;
+#...#X......#.#
+#...o.o.#..#.#.
+.o.o.#o......##
+###..#..##.#..#
+o....o...#..#.#
+#........X.#..#
+....#.oXo#.#...
+..#.#.o@o#.....
+....o.ooX.###..
+#.o..#X........
+###.#..#.......
+..##.#..o......
+#....#..#o#....
+...##....o#....
+#.......#..#.##
+lum1 932: lit -6,-7;-5,-7;4,-7;5,-7;7,-7;-4,-6;-2,-6;0,-6;1,-6;3,-6;4,-6;6,-6;-4,-5;-3,-5;-2,-5;2,-5;3,-5;5,-5;6,-5;-2,-4;-1,-4;1,-4;2,-4;4,-4;5,-4;6,-4;7,-4;0,-3;1,-3;6,-3;7,-3;-3,-2;-1,-2;0,-2;1,-2;3,-2;6,-2;-7,-1;-6,-1;-5,-1;-4,-1;-3,-1;0,-1;1,-1;5,-1;-7,0;-6,0;-4,0;-3,0;-1,0;1,0;2,0;5,0;6,0;-2,1;2,1;-5,2;-2,2;2,2;3,2;4,2;5,2;6,2;-7,3;-6,3;-5,3;1,3;2,3;4,3;-7,4;-6,4;-5,4;-3,4;-2,4;0,4;2,4;3,4;5,4;-2,5;-1,5;6,5;7,5;-6,6;1,6;7,6;0,7;1,7;2,7;3,7;7,7;
+..#....ooXX....
+...#....X......
+......X.##.#...
+...#..#o.oo....
+#....##.XoXX...
+...#..#.XooXoX#
+#....Xoooo.....
+....X.o@oo..oo#
+Xoooo.ooo...X.#
+..##o.ooX.o..o.
+.....#.oo....oo
+....#oo.XoXXooX
+...ooo..#oX..XX
+..#X.o.X..o....
+.oo.......##...
+lum1 939: lit -7,-7;-5,-7;-4,-7;-3,-7;-1,-7;1,-7;2,-7;3,-7;4,-7;6,-7;7,-7;-5,-6;-4,-6;-3,-6;-1,-6;0,-6;2,-6;3,-6;5,-6;6,-6;-7,-5;-4,-5;-2,-5;-1,-5;1,-5;2,-5;5,-5;7,-5;-7,-4;-5,-4;-1,-4;2,-4;4,-4;5,-4;6,-4;-7,-3;-3,-3;-2,-3;0,-3;3,-3;4,-3;7,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;3,-2;6,-2;7,-2;-4,-1;-2,-1;1,-1;5,-1;6,-1;-7,0;-6,0;-5,0;-4,0;-2,0;-1,0;3,0;4,0;5,0;7,0;-6,1;-5,1;-4,1;-3,1;-2,1;1,1;4,1;-6,2;-5,2;-4,2;-3,2;0,2;1,2;2,2;3,2;5,2;6,2;-6,3;-5,3;-4,3;-2,3;0,3;1,3;2,3;3,3;4,3;6,3;7,3;-7,4;-6,4;-5,4;-3,4;-2,4;-1,4;0,4;1,4;2,4;3,4;4,4;5,4;6,4;-7,5;-5,5;-3,5;-2,5;0,5;3,5;4,5;5,5;-7,6;-6,6;-5,6;-3,6;-2,6;-1,6;0,6;1,6;5,6;-7,7;-4,7;-2,7;0,7;2,7;3,7;4,7;5,7;7,7;
+.....#.........
+oX..#..##....##
+o.....#.......#
+ooo..#X....#.#.
+.XooXX.....#..#
+#oooo..#####...
+..#XoooXX.#...#
+###.#Xo@X##....
+.#.X.oooo.#.##.
+...XooXXo.o#...
+#..#oo....oX.##
+.##.#..#.o.ooo.
+.#.o.o#.oo.#o.o
+.#oXo##..oX.Xo.
+..Xoo...ooX##oo
+lum1 946: lit -7,-7;-6,-7;-5,-7;-4,-7;-3,-7;-2,-7;-1,-7;0,-7;1,-7;2,-7;3,-7;4,-7;5,-7;6,-7;7,-7;-7,-6;-6,-6;-5,-6;-4,-6;-3,-6;-2,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;4,-6;5,-6;6,-6;7,-6;-7,-5;-6,-5;-5,-5;-4,-5;-3,-5;-1,-5;0,-5;1,-5;2,-5;4,-5;5,-5;6,-5;7,-5;-7,-4;-6,-4;-5,-4;-3,-4;-2,-4;-1,-4;0,-4;1,-4;2,-4;3,-4;5,-4;7,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-1,-3;0,-3;3,-3;4,-3;5,-3;6,-3;-7,-2;-6,-2;-5,-2;-3,-2;-2,-2;-1,-2;1,-2;2,-2;3,-2;4,-2;5,-2;7,-2;-7,-1;-6,-1;-5,-1;-4,-1;-3,-1;-2,-1;-1,-1;0,-1;1,-1;3,-1;5,-1;6,-1;7,-1;-6,0;-2,0;-1,0;0,0;2,0;3,0;4,0;5,0;6,0;7,0;-7,1;-5,1;-4,1;-3,1;0,1;1,1;2,1;3,1;4,1;5,1;6,1;7,1;-7,2;-6,2;-5,2;-4,2;-3,2;-2,2;-1,2;0,2;2,2;3,2;5,2;6,2;7,2;-6,3;-5,3;-3,3;-2,3;-1,3;0,3;3,3;4,3;7,3;-7,4;-5,4;-4,4;-2,4;0,4;1,4;2,4;4,4;5,4;6,4;7,4;-7,5;-6,5;-4,5;-3,5;-2,5;-1,5;0,5;1,5;2,5;3,5;4,5;5,5;6,5;-7,6;-6,6;-5,6;-4,6;-2,6;0,6;1,6;2,6;3,6;4,6;5,6;7,6;-6,7;-5,7;-4,7;-3,7;-2,7;-1,7;2,7;4,7;6,7;7,7;
+.ooooo...##....
+##.XXo...#....#
+#..oooXX.#.#.#.
+...X.o.oX#...##
+.Xo.Xooo##.....
+Xoo..XooXXo#...
+.XoXoXoooooX.#.
+XX...oo@oX##..#
+XooooooXX..##..
+XooXooo#....#.#
+.XXooXo.......#
+...Xooo##...#..
+..Xoo.o#...#...
+#.Xoooo.....##.
+..ooooo..#....#
+=== end
+=== random_lum1_01
+lum1 953: lit -2,-7;0,-6;-1,-5;0,-5;1,-5;2,-5;5,-5;1,-4;4,-4;6,-4;-5,-3;-4,-3;-7,-2;-3,-2;3,-2;4,-2;-7,-1;0,-1;2,-1;4,-1;5,-1;-6,0;-4,0;3,0;4,0;-3,1;4,1;0,2;-6,3;-2,3;0,3;1,3;3,3;4,3;-7,4;-2,4;-1,4;1,4;7,4;-6,5;2,5;4,5;-6,6;1,7;
+#......#..#....
+......#...#....
+.#...#...o.X...
+..#..X.....##..
+#.#.#o.X#.X.#..
+.#....#o#.#....
+....o.ooo..X##.
+.o.o..o@o.oX#..
+o#...#oooo.oo..
+o.##.#....oX#.#
+...............
+#.#...##o#.o.o#
+.#.#....oo..X#.
+..#.#........#.
+#..#.o..#...#..
+lum1 960: lit -5,-7;-1,-7;0,-7;2,-7;7,-7;-2,-6;-1,-6;1,-6;3,-6;4,-6;6,-6;-7,-5;-5,-5;-4,-5;-3,-5;-2,-5;0,-5;5,-5;7,-5;-6,-4;-2,-4;0,-4;1,-4;4,-4;6,-4;-5,-3;-4,-3;-3,-3;0,-3;2,-3;-7,-2;-6,-2;-1,-2;4,-2;-5,-1;-4,-1;-2,-1;1,-1;2,-1;5,-1;7,-1;-6,0;-3,0;1,0;2,0;4,0;5,0;6,0;-4,1;-2,1;0,1;1,1;3,1;-6,2;-5,2;3,2;6,2;1,3;6,3;-7,4;-5,4;-4,4;-2,4;-1,4;2,4;3,4;5,4;6,4;-7,5;-5,5;-3,5;-2,5;-1,5;0,5;4,5;5,5;6,5;-4,6;-3,6;-2,6;0,6;2,6;5,6;-4,7;5,7;7,7;
+.#.....#...#.#.
+............#..
+.....XX#.....#.
+##..#oo.#.#.###
+....#....#..#.#
+#..#.....#o.##.
+..#o.ooXX.o..#.
+.##.o.o@oo.X#.#
+..oo.ooXoo.X.#.
+oX...#o....o.#.
+..oo.....X..#..
+#X...o#.o..o.o.
+...XoX#.....o.o
+.#...##.X.oo.X.
+..X....##o...#.
+lum1 967: lit -7,-7;-6,-7;-5,-7;-4,-7;-2,-7;-1,-7;2,-7;3,-7;4,-7;7,-7;-5,-6;-3,-6;-2,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;4,-6;6,-6;-7,-5;-6,-5;-3,-5;-1,-5;0,-5;1,-5;5,-5;6,-5;7,-5;-6,-4;-3,-4;2,-4;3,-4;5,-4;-7,-3;-6,-3;-5,-3;-4,-3;0,-3;2,-3;3,-3;4,-3;5,-3;6,-3;7,-3;-6,-2;-5,-2;-4,-2;-2,-2;-1,-2;0,-2;2,-2;4,-2;5,-2;6,-2;-7,-1;-4,-1;-3,-1;0,-1;1,-1;2,-1;5,-1;6,-1;-5,0;-2,0;1,0;3,0;5,0;-6,1;-4,1;-3,1;-2,1;-1,1;0,1;2,1;3,1;5,1;7,1;-5,2;-4,2;-3,2;-2,2;-1,2;0,2;1,2;2,2;3,2;5,2;6,2;7,2;-5,3;-4,3;-3,3;-2,3;-1,3;4,3;-7,4;-6,4;-4,4;-3,4;0,4;1,4;3,4;5,4;-6,5;-5,5;-2,5;-1,5;0,5;2,5;4,5;5,5;7,5;-7,6;-5,6;-4,6;-2,6;-1,6;0,6;3,6;6,6;7,6;-7,7;-6,7;-2,7;-1,7;0,7;1,7;2,7;4,7;6,7;7,7;
+..........#....
+...............
+...##XX..##....
+.#..X........#.
+.#XXoXo##....#.
+..XooooooXX.ooo
+..#..XoooXo.o.o
+.#...Xo@o.o.o..
+.#.#X.oooo..oo.
+.Xoo.ooo.o.XXo.
+oooX..#o.Xooooo
+.o#.o....XX.o..
+oo..o.oXo..#ooo
+..X.ooo.Xooo.o.
+oooo.oX..Xoo..o
+lum1 974: lit -7,-7;-6,-7;-5,-7;-4,-7;-3,-7;-1,-7;0,-7;1,-7;2,-7;3,-7;4,-7;5,-7;7,-7;-7,-6;-6,-6;-5,-6;-3,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;4,-6;5,-6;6,-6;7,-6;-6,-5;-5,-5;-4,-5;-3,-5;-2,-5;-1,-5;0,-5;1,-5;3,-5;6,-5;7,-5;-7,-4;-6,-4;-5,-4;-4,-4;-3,-4;-2,-4;-1,-4;0,-4;1,-4;2,-4;3,-4;5,-4;6,-4;7,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;-1,-3;0,-3;1,-3;2,-3;3,-3;4,-3;5,-3;6,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;2,-2;4,-2;5,-2;7,-2;-7,-1;-6,-1;-5,-1;-3,-1;-2,-1;-1,-1;0,-1;1,-1;2,-1;3,-1;5,-1;6,-1;7,-1;-7,0;-4,0;-3,0;-2,0;-1,0;0,0;1,0;2,0;4,0;5,0;6,0;-7,1;-6,1;-5,1;-1,1;0,1;1,1;3,1;4,1;5,1;6,1;7,1;-7,2;-6,2;-5,2;-4,2;-3,2;0,2;1,2;2,2;3,2;4,2;5,2;7,2;-6,3;-5,3;-4,3;-3,3;-2,3;-1,3;0,3;2,3;3,3;4,3;5,3;6,3;7,3;-7,4;-6,4;-5,4;-4,4;-2,4;-1,4;0,4;1,4;2,4;3,4;4,4;5,4;6,4;7,4;-7,5;-6,5;-5,5;-4,5;-3,5;-2,5;-1,5;0,5;1,5;2,5;3,5;4,5;5,5;6,5;7,5;-7,6;-6,6;-4,6;-3,6;-1,6;0,6;1,6;3,6;4,6;5,6;6,6;7,6;-7,7;-5,7;-4,7;-3,7;-2,7;1,7;2,7;3,7;4,7;5,7;6,7;7,7;
+..oooo..oooo...
+.X.Xo.oXo.oXXXo
+XooooooXoooXXoo
+oooo.XoXooooooo
+XooXoXoo.oooooo
+ooooo..oooX...o
+ooo...ooo.XXXoX
+...Xooo@oo.ooo#
+ooo.oXoooooXoX#
+ooooX.XoXo#.X.#
+ooXo.#XooX.....
+o.Xoooooooo.X.#
+##XXoXoXX.X.X.#
+..X.o.o.#X.oo..
+.Xooo.X#.#.Xo..
+=== end
+=== random_lum1_02
+lum1 981: lit -4,-7;2,-7;3,-7;-5,-6;-4,-6;-3,-5;-4,-4;-1,-4;-2,-3;3,-3;-6,-1;-4,-1;-1,-1;7,-1;6,0;-7,1;-5,1;-3,1;5,1;-5,2;-1,2;0,2;1,2;-1,3;-6,4;-3,4;-2,4;-1,4;3,4;5,5;7,5;-4,6;1,6;2,6;-7,7;-6,7;-1,7;5,7;
+.#....#..#..#.#
+......##.......
+#........##....
+.o.....#....#..
+...#..#..#....#
+#.o..##..#..#..
+.#o.oXXX.......
+..##..o@X...##.
+....#.oXX#..#..
+##.....##......
+#....o....#.#.#
+.#.o..o........
+....o.#.#....#.
+##oo######.#...
+#..o##..#..##..
+lum1 988: lit -7,-7;-6,-7;-3,-7;-2,-7;0,-7;-7,-6;-4,-6;-1,-6;1,-6;4,-6;5,-6;-7,-5;-6,-5;3,-5;6,-5;-7,-4;-6,-4;-5,-4;-3,-4;-2,-4;0,-4;1,-4;3,-4;6,-4;-7,-3;-4,-3;-1,-3;0,-3;3,-3;6,-3;-7,-2;-6,-2;-5,-2;-1,-2;5,-2;6,-2;-7,-1;-6,-1;-4,-1;-2,-1;-1,-1;0,-1;1,-1;3,-1;5,-1;-7,0;-5,0;2,0;5,0;-2,1;2,1;5,1;7,1;-7,2;-6,2;-3,2;2,2;4,2;7,2;-6,3;-4,3;-3,3;2,3;3,3;7,3;-1,4;0,4;4,4;6,4;-7,5;-4,5;-2,5;3,5;6,5;7,5;-5,6;-4,6;3,6;6,6;1,7;2,7;3,7;
+#.....##....###
+......##..#.#.#
+.#.##..#....#..
+.....#...#.#...
+......#.#...#.o
+...#...#.##o..o
+#####oXoXX..o.o
+o.o...o@oo..o..
+oo.X.oooo.o.X.#
+oXoX..X.#...oo#
+o..o..oo.#o.#o.
+ooX.Xo.oo.o..o.
+oX..#.....o.#o.
+o.#o#.o.X#.oo..
+oo...X.X#....#.
+lum1 995: lit -7,-7;-6,-7;-5,-7;-3,-7;-1,-7;1,-7;5,-7;-7,-6;-6,-6;-5,-6;-4,-6;-3,-6;-2,-6;1,-6;2,-6;5,-6;7,-6;-7,-5;-3,-5;-2,-5;-1,-5;0,-5;1,-5;3,-5;4,-5;7,-5;-6,-4;-3,-4;0,-4;3,-4;4,-4;6,-4;-6,-3;-4,-3;-3,-3;-2,-3;0,-3;5,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;6,-2;-6,-1;-5,-1;-4,-1;-1,-1;1,-1;4,-1;5,-1;-7,0;-6,0;-4,0;-3,0;-2,0;2,0;3,0;4,0;5,0;6,0;7,0;-6,1;-5,1;-4,1;-3,1;-2,1;0,1;1,1;6,1;-7,2;-6,2;-4,2;-2,2;-1,2;0,2;1,2;2,2;4,2;5,2;7,2;-6,3;-3,3;-2,3;-1,3;0,3;1,3;2,3;4,3;6,3;-7,4;-4,4;-3,4;-1,4;0,4;1,4;4,4;6,4;7,4;-6,5;-5,5;-4,5;-3,5;-1,5;1,5;2,5;5,5;6,5;-6,6;-5,6;-3,6;-2,6;-1,6;0,6;1,6;2,6;3,6;4,6;7,6;-7,7;-5,7;-1,7;0,7;1,7;2,7;3,7;5,7;6,7;
+..o..#XXooo#...
+..o.Xoo.ooo...o
+.#.oo.o.oo##X..
+#...o.oXo..o.Xo
+.....ooXoX.o.o.
+..##..oooo.oX.o
+...#..Xoo....o.
+#...#Xo@oX#.#..
+.....XoXo..X###
+..Xoooo.oo...X.
+.##oXX...#.#o..
+...#.X....X..o#
+.....oo.o.X#..o
+....oo.#XX..o.o
+..#.XXo..##.o#.
+lum1 1002: lit -6,-7;-5,-7;-4,-7;-3,-7;-2,-7;-1,-7;0,-7;1,-7;2,-7;3,-7;4,-7;5,-7;-7,-6;-6,-6;-4,-6;-3,-6;-2,-6;-1,-6;0,-6;1,-6;3,-6;4,-6;5,-6;7,-6;-5,-5;-4,-5;-3,-5;1,-5;2,-5;5,-5;7,-5;-7,-4;-6,-4;-5,-4;-2,-4;-1,-4;2,-4;3,-4;4,-4;5,-4;7,-4;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;0,-3;1,-3;2,-3;4,-3;5,-3;6,-3;7,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;3,-2;4,-2;6,-2;7,-2;-7,-1;-6,-1;-5,-1;-4,-1;-3,-1;-2,-1;-1,-1;1,-1;3,-1;4,-1;5,-1;6,-1;7,-1;-7,0;-6,0;-5,0;-4,0;-3,0;-2,0;-1,0;0,0;1,0;2,0;3,0;7,0;-7,1;-6,1;-5,1;-4,1;-1,1;0,1;1,1;2,1;3,1;6,1;7,1;-6,2;-4,2;-3,2;-2,2;-1,2;0,2;1,2;2,2;5,2;6,2;-7,3;-5,3;-4,3;-3,3;-2,3;-1,3;1,3;2,3;4,3;5,3;6,3;7,3;-7,4;-6,4;-5,4;-4,4;-3,4;-2,4;-1,4;1,4;2,4;3,4;4,4;5,4;6,4;7,4;-7,5;-5,5;-3,5;-2,5;-1,5;0,5;1,5;2,5;3,5;5,5;7,5;-7,6;-6,6;-4,6;-2,6;-1,6;0,6;1,6;2,6;3,6;5,6;7,6;-7,7;-6,7;-5,7;-4,7;-3,7;-2,7;-1,7;0,7;1,7;2,7;3,7;4,7;5,7;6,7;
+.#....#........
+#.......#..#...
+.........#.....
+...#.###.#.#...
+#......#.###...
+.#....#..##..##
+#....XXX.###..#
+..#.#Xo@X...##.
+ooooooooX#..#..
+ooooXoooo.#.#..
+XooXoo.ooX..###
+XoXX.oX#.X.....
+...oo.#.oo#..#.
+...ooX#.X#.....
+.ooXo..#.#.....
+=== end
+=== random_lum1_03
+lum1 1009: lit -2,-7;0,-7;1,-7;5,-7;-7,-6;-3,-6;2,-6;5,-6;-4,-5;3,-5;4,-5;-4,-4;-2,-4;2,-4;3,-4;-2,-3;4,-2;-7,-1;-5,-1;-4,-1;-1,-1;-5,0;1,0;4,0;-6,1;-4,1;0,1;1,1;-2,2;4,2;7,2;-3,3;-1,3;1,3;2,3;6,3;-4,4;5,5;-4,6;0,6;2,6;3,6;5,6;7,6;3,7;4,7;
+#..#.#......##.
+...X...X##.....
+#..#.#..#.#.#..
+##..#.......#..
+.#..X.o.X.##.o.
+..#..o..X#.o.#.
+.o.o..ooo...#..
+....#.X@o##..#.
+....#.ooo......
+....#.....#o#.#
+.#..#X...#..###
+#....X...oX.##.
+..#..#....oo...
+..#......X..o..
+##.##o.oo...o..
+lum1 1016: lit -7,-7;-6,-7;-1,-7;1,-7;3,-7;7,-7;-6,-6;-5,-6;-3,-6;-2,-6;-5,-5;-3,-5;-2,-5;3,-5;4,-5;-7,-4;-5,-4;-4,-4;-3,-4;-2,-4;2,-4;4,-4;7,-4;-7,-3;-6,-3;7,-3;-6,-2;-5,-2;-3,-2;-1,-2;1,-2;4,-2;7,-2;-7,-1;-4,-1;-3,-1;-2,-1;-1,-1;2,-1;3,-1;5,-1;-7,0;-4,0;-2,0;-1,0;1,0;2,0;3,0;4,0;6,0;7,0;-5,1;-4,1;-2,1;-1,1;0,1;4,1;6,1;-3,2;2,2;-5,3;-4,3;-3,3;3,3;-6,4;-1,4;3,4;7,4;-6,5;-4,5;-2,5;4,5;6,5;-6,6;-5,6;-2,6;0,6;2,6;4,6;-7,7;-6,7;-5,7;-2,7;-1,7;1,7;6,7;
+#..#.o...#.....
+.#.#.o###......
+#...#o.#.#.#...
+.X.#.#o.#.#...#
+..X.X....#..###
+#....#..#...#..
+#.ooXXooX..o.o#
+.#.o.oo@oooo.oo
+o..XoXXXoXo.o#.
+.oX.....o..X.#o
+XX..#.....#X..o
+..##.#...o.X..o
+.....#....oo..#
+#..##....##...#
+..#.....X.#....
+lum1 1023: lit -6,-7;-2,-7;-1,-7;1,-7;2,-7;3,-7;5,-7;7,-7;-7,-6;-6,-6;-5,-6;-2,-6;-1,-6;1,-6;2,-6;3,-6;4,-6;7,-6;-7,-5;-5,-5;-4,-5;-3,-5;-2,-5;0,-5;1,-5;5,-5;7,-5;-4,-4;0,-4;1,-4;2,-4;3,-4;4,-4;7,-4;-6,-3;-3,-3;-2,-3;-1,-3;0,-3;1,-3;3,-3;5,-3;6,-3;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;3,-2;4,-2;5,-2;6,-2;-7,-1;-3,-1;-2,-1;-1,-1;0,-1;2,-1;4,-1;5,-1;7,-1;-7,0;-6,0;-5,0;-4,0;-3,0;-2,0;-1,0;1,0;5,0;-7,1;-6,1;-3,1;-1,1;0,1;1,1;4,1;5,1;6,1;7,1;-7,2;-4,2;-2,2;-1,2;0,2;2,2;3,2;6,2;-6,3;-5,3;-4,3;-2,3;-1,3;3,3;6,3;-7,4;-6,4;-5,4;-4,4;-2,4;-1,4;2,4;4,4;5,4;6,4;7,4;-7,5;-6,5;-5,5;-3,5;0,5;2,5;3,5;4,5;5,5;7,5;-6,6;-4,6;-1,6;2,6;4,6;5,6;6,6;7,6;-5,7;-4,7;-2,7;-1,7;0,7;1,7;2,7;4,7;5,7;6,7;
+...............
+##....##.#.#..o
+...#......#...o
+......#.....ooo
+#...##....X..o.
+..##....#Xo..o#
+.#.....Xo..X#..
+......X@o...X.#
+...#XooooX.oo.o
+#..oooXoX.oXXo.
+.o..oo.X..X.#o.
+.#.oX.........o
+X.oooo#.#....#o
+ooX##o...#...#.
+.o..#o...#.#.#.
+lum1 1030: lit -7,-7;-6,-7;-4,-7;-3,-7;-2,-7;-1,-7;0,-7;1,-7;2,-7;3,-7;4,-7;5,-7;6,-7;7,-7;-5,-6;-2,-6;-1,-6;1,-6;2,-6;3,-6;4,-6;5,-6;6,-6;7,-6;-7,-5;-6,-5;-5,-5;-3,-5;-2,-5;-1,-5;0,-5;2,-5;3,-5;4,-5;5,-5;6,-5;7,-5;-7,-4;-6,-4;-5,-4;-3,-4;-2,-4;-1,-4;0,-4;1,-4;2,-4;4,-4;6,-4;7,-4;-5,-3;-4,-3;-3,-3;0,-3;1,-3;2,-3;3,-3;4,-3;5,-3;6,-3;7,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;3,-2;4,-2;5,-2;7,-2;-7,-1;-6,-1;-5,-1;-3,-1;-2,-1;-1,-1;0,-1;1,-1;2,-1;4,-1;5,-1;6,-1;7,-1;-6,0;-5,0;-4,0;-3,0;-2,0;-1,0;1,0;2,0;3,0;4,0;6,0;7,0;-5,1;-4,1;-3,1;-1,1;1,1;2,1;3,1;4,1;5,1;7,1;-7,2;-6,2;-5,2;-4,2;-3,2;-2,2;-1,2;0,2;1,2;2,2;4,2;5,2;6,2;7,2;-7,3;-6,3;-5,3;-4,3;-2,3;-1,3;0,3;2,3;3,3;5,3;6,3;7,3;-7,4;-5,4;-4,4;-3,4;-2,4;-1,4;0,4;1,4;2,4;4,4;5,4;6,4;7,4;-7,5;-6,5;-3,5;-2,5;-1,5;1,5;2,5;3,5;6,5;7,5;-7,6;-5,6;-4,6;-3,6;1,6;2,6;4,6;5,6;6,6;7,6;-7,7;-6,7;-5,7;-4,7;-3,7;-2,7;-1,7;0,7;1,7;2,7;3,7;5,7;6,7;7,7;
+oXooooo....#...
+o.oooX........#
+oX.Xooo##....#.
+o.oooXooX#....#
+oooo.oooX.#.#..
+ooooooooX......
+..ooo.oooXXX...
+.....#X@oooX...
+......XoooXX..#
+.#..#.ooo.X.#..
+#..#...oooooX#.
+....ooXoXo.X...
+.#..ooooXooo...
+...#.oo#.XXX#..
+.o.oooo....#...
+=== end
+=== random_lum1_04
+lum1 1037: lit -6,-7;2,-7;-3,-6;-4,-5;7,-5;-7,-4;-1,-4;0,-4;4,-4;5,-4;7,-4;-5,-3;2,-3;-7,-2;-6,-1;0,-1;-2,0;6,1;1,2;3,2;6,2;-5,3;-4,3;3,3;7,3;1,4;-7,5;0,5;3,5;-5,7;4,7;6,7;
+..o##.....#..#.
+...#.#.......#.
+o...#..o.##....
+....#...o......
+.#oo..#..#...#o
+#.......o.o..o.
+..##.#ooX....o.
+.#...oo@o....##
+#o..##ooo....#.
+.#..#.##..#....
+..o..###.o.#...
+o.#.......#.oXo
+..#X#.........o
+.#.#.....#..#.#
+#........o.....
+lum1 1044: lit -7,-7;-4,-7;-3,-7;0,-7;1,-7;3,-7;6,-7;-7,-6;-4,-6;-1,-6;0,-6;3,-6;4,-6;5,-6;6,-6;7,-6;-1,-5;0,-5;4,-5;5,-5;7,-5;-6,-4;-5,-4;-4,-4;-3,-4;3,-4;4,-4;5,-4;6,-4;7,-4;-7,-3;-6,-3;-2,-3;1,-3;2,-3;3,-3;7,-3;-7,-2;-5,-2;-4,-2;2,-2;3,-2;5,-2;-7,-1;-5,-1;-4,-1;-3,-1;-2,-1;3,-1;-5,0;-4,0;-2,0;2,0;3,0;4,0;6,0;-2,1;1,1;5,1;6,1;7,1;-6,2;-5,2;-3,2;-2,2;-1,2;1,2;2,2;3,2;-7,3;-5,3;0,3;2,3;4,3;6,3;-5,4;-4,4;-3,4;-2,4;-1,4;1,4;2,4;6,4;-6,5;-5,5;-3,5;6,5;-5,6;-2,6;-1,6;1,6;4,6;6,6;-5,7;-4,7;-2,7;6,7;
+#..##..#.....o#
+#...##.#o.#o...
+.#.#...#.......
+#.#.....oo...X#
+.....###.o.#.o.
+.......#oXo#...
+...##..Xo...ooo
+......X@oooo.o.
+.#oooooooXX.#..
+o.oo#..#.oX.o#.
+oo...o..ooo...X
+.Xooo..###oooX.
+.#..#.X...#oo.o
+o..o...#.##oooo
+o#.oo...#....o.
+lum1 1051: lit -5,-7;-3,-7;0,-7;1,-7;2,-7;3,-7;5,-7;6,-7;7,-7;-6,-6;-5,-6;-4,-6;-2,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;5,-6;6,-6;7,-6;-7,-5;-6,-5;-4,-5;-3,-5;-2,-5;-1,-5;0,-5;1,-5;2,-5;3,-5;4,-5;5,-5;6,-5;-7,-4;-6,-4;-5,-4;-4,-4;-3,-4;0,-4;1,-4;2,-4;4,-4;5,-4;6,-4;7,-4;-7,-3;-3,-3;-1,-3;0,-3;1,-3;2,-3;3,-3;5,-3;7,-3;-1,-2;0,-2;3,-2;5,-2;6,-2;-7,-1;-6,-1;-5,-1;-3,-1;-2,-1;-1,-1;1,-1;2,-1;3,-1;4,-1;5,-1;7,-1;-7,0;-6,0;-5,0;-3,0;-1,0;0,0;1,0;3,0;4,0;5,0;-7,1;-6,1;-4,1;-3,1;-1,1;0,1;2,1;3,1;5,1;7,1;-7,2;-5,2;-4,2;0,2;2,2;3,2;4,2;5,2;6,2;7,2;-7,3;-5,3;-4,3;-2,3;-1,3;0,3;2,3;3,3;5,3;6,3;7,3;-6,4;-5,4;-2,4;-1,4;0,4;3,4;4,4;-7,5;-5,5;-4,5;-2,5;0,5;1,5;2,5;4,5;6,5;7,5;-3,6;0,6;1,6;2,6;3,6;4,6;5,6;-7,7;-6,7;-5,7;-4,7;-2,7;0,7;2,7;3,7;4,7;5,7;7,7;
+##.XXo...#ooo.X
+#...o.#X.#oXo#.
+...X.o.oX#.o.XX
+.Xo.#ooo##oo...
+X.o..XooXXoX...
+oXoX.#.o.ooX.#.
+oo.oo.oooX##..#
+Xoo.o.o@X.....#
+XooXoooX....#.#
+.##..#o.......#
+...#..o##...#..
+..#.o..#...#...
+#.#oooo.....##.
+..oo.oo..#....#
+..XXo....##....
+lum1 1058: lit -7,-7;-6,-7;-4,-7;-3,-7;-1,-7;0,-7;1,-7;4,-7;6,-7;7,-7;-7,-6;-6,-6;-5,-6;-4,-6;-1,-6;0,-6;1,-6;5,-6;6,-6;7,-6;-7,-5;-6,-5;-5,-5;-3,-5;-1,-5;0,-5;1,-5;2,-5;3,-5;4,-5;5,-5;6,-5;7,-5;-7,-4;-6,-4;-5,-4;-4,-4;-3,-4;-2,-4;-1,-4;0,-4;1,-4;2,-4;3,-4;4,-4;5,-4;7,-4;-5,-3;-3,-3;-2,-3;-1,-3;0,-3;1,-3;2,-3;3,-3;4,-3;5,-3;6,-3;7,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;2,-2;3,-2;4,-2;5,-2;6,-2;7,-2;-7,-1;-6,-1;-2,-1;-1,-1;0,-1;1,-1;2,-1;4,-1;5,-1;7,-1;-7,0;-6,0;-5,0;-3,0;-2,0;-1,0;1,0;2,0;3,0;4,0;5,0;6,0;7,0;-6,1;-5,1;-4,1;-3,1;-1,1;0,1;1,1;3,1;4,1;5,1;7,1;-7,2;-6,2;-5,2;-4,2;-3,2;-2,2;0,2;1,2;2,2;3,2;4,2;5,2;6,2;7,2;-7,3;-6,3;-5,3;-4,3;-3,3;-2,3;-1,3;1,3;2,3;3,3;4,3;5,3;7,3;-6,4;-5,4;-4,4;-3,4;-2,4;-1,4;0,4;1,4;2,4;3,4;4,4;6,4;7,4;-7,5;-6,5;-5,5;-4,5;-2,5;-1,5;0,5;1,5;3,5;4,5;5,5;7,5;-7,6;-6,6;-5,6;-4,6;-3,6;-2,6;-1,6;0,6;1,6;2,6;3,6;4,6;7,6;-6,7;-5,7;-3,7;-2,7;-1,7;0,7;1,7;2,7;3,7;5,7;6,7;7,7;
+.oo.Xoo.ooX.oX.
+oooooooXoooo...
+oooo.ooXo.oX...
+.XoooooXooo.#..
+oooXooo.oo.....
+oooooo.ooXoX.##
+XXooo.ooo.oX#..
+ooo.ooo@oX#....
+oX...oooX...#..
+XXoooXoo..#.#..
+..o..XooooX....
+oXo.XoooXoo.#..
+o..#o.oX.ooo..#
+o..o.#o..##.o.#
+...Xo.o....o##.
+=== end
+=== random_lum1_05
+lum1 1065: lit -3,-7;4,-7;-2,-6;1,-6;6,-6;7,-6;-6,-5;6,-5;-4,-4;-3,-4;-1,-4;0,-2;1,-2;2,-2;4,-2;5,-2;7,-2;-7,-1;-3,-1;-2,-1;-6,0;0,0;1,0;3,0;4,0;5,0;0,1;1,1;-7,2;-5,2;2,2;6,2;7,2;2,3;4,3;0,4;3,4;-6,5;-1,5;4,5;5,5;-5,6;-2,6;0,6;-6,7;-4,7;3,7;7,7;
+....##....o##..
+.#..#o.o...#...
+.#.#..X....X##.
+..#....o.#..#.#
+..##.....o.....
+......#..X.#...
+....#.XoX#.....
+#.....X@X.###..
+......Xoo##....
+....#..oX.#.##.
+#.............#
+..#Xo.o....#...
+.#.#.#....#.#X.
+.....o..o#.....
+#...o#.....o...
+lum1 1072: lit -7,-7;-6,-7;-5,-7;-4,-7;-3,-7;-2,-7;4,-7;6,-7;-6,-6;-2,-6;0,-6;6,-6;7,-6;-7,-5;-5,-5;-2,-5;0,-5;1,-5;2,-5;3,-5;5,-5;6,-5;-6,-4;-5,-4;-4,-4;-1,-4;0,-4;4,-4;-7,-3;-3,-3;1,-3;6,-3;-7,-2;-4,-2;1,-2;3,-2;-5,-1;3,-1;4,-1;5,-1;-7,0;-5,0;2,0;4,0;7,0;-5,1;-4,1;-2,1;0,1;2,1;3,1;4,1;-7,2;-3,2;1,2;2,2;3,2;4,2;-7,3;-6,3;-4,3;2,3;3,3;4,3;6,3;-2,4;-1,4;0,4;1,4;4,4;-7,5;0,5;2,5;6,5;7,5;-6,6;-3,6;1,6;2,6;7,6;-6,7;3,7;4,7;5,7;7,7;
+#X..........X..
+....X...oX##.#X
+...#...oXo...oo
+#.##..Xoo.#o.X.
+#X.#..#.XXoo.o#
+X.#.....oooX...
+X.ooXXXooooo...
+o.o...o@oX.X..#
+X.o...oXo.ooo#.
+o..o#.#.oXX...#
+o....#..o....X.
+.ooX..#.#.#..##
+o.......#oX...#
+.X.......##.###
+.##..#.#.##....
+lum1 1079: lit -6,-7;-5,-7;-4,-7;-1,-7;0,-7;2,-7;3,-7;5,-7;6,-7;-7,-6;-6,-6;-5,-6;0,-6;1,-6;4,-6;7,-6;-7,-5;-6,-5;-5,-5;-4,-5;-2,-5;1,-5;2,-5;3,-5;6,-5;7,-5;-7,-4;-6,-4;-5,-4;-4,-4;-3,-4;-1,-4;1,-4;3,-4;4,-4;5,-4;6,-4;-7,-3;-5,-3;-1,-3;0,-3;1,-3;2,-3;4,-3;7,-3;-7,-2;-6,-2;-5,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;4,-2;6,-2;-7,-1;-6,-1;-5,-1;-4,-1;-2,-1;-1,-1;0,-1;2,-1;3,-1;4,-1;5,-1;7,-1;-7,0;-4,0;-3,0;-2,0;-1,0;0,0;1,0;2,0;4,0;5,0;6,0;7,0;-7,1;-6,1;-4,1;-3,1;-1,1;1,1;3,1;-6,2;-4,2;-2,2;-1,2;0,2;2,2;4,2;6,2;-7,3;-4,3;-3,3;-2,3;-1,3;4,3;5,3;6,3;-7,4;-4,4;-3,4;-1,4;4,4;5,4;6,4;7,4;-5,5;-4,5;-3,5;-2,5;0,5;1,5;2,5;3,5;4,5;5,5;-6,6;-5,6;-3,6;-1,6;1,6;2,6;3,6;4,6;6,6;-7,7;-6,7;-5,7;-2,7;0,7;1,7;4,7;7,7;
+.....#.....X#..
+...#....XoXo..#
+........ooooX#.
+....#..#.....#.
+.....##...#....
+.....#.X.X.#.X#
+......Xoo.X##..
+...#..X@oo.oooo
+...#..Xoooooo.o
+#...#..Xoo.oXX.
+.##.....oX.o.Xo
+.....##.o.oooo.
+.#.#...#ooo..oo
+.....#.#oX.X##o
+.......#.Xo....
+lum1 1086: lit -7,-7;-6,-7;-4,-7;-3,-7;-2,-7;-1,-7;1,-7;2,-7;3,-7;5,-7;6,-7;7,-7;-7,-6;-2,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;5,-6;6,-6;7,-6;-5,-5;-4,-5;-3,-5;-2,-5;-1,-5;0,-5;2,-5;3,-5;4,-5;5,-5;6,-5;-6,-4;-5,-4;-4,-4;-2,-4;-1,-4;0,-4;1,-4;3,-4;4,-4;5,-4;6,-4;7,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;-1,-3;0,-3;1,-3;2,-3;3,-3;4,-3;5,-3;6,-3;-7,-2;-6,-2;-5,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;3,-2;4,-2;5,-2;6,-2;7,-2;-7,-1;-4,-1;-3,-1;-2,-1;-1,-1;1,-1;2,-1;5,-1;-7,0;-6,0;-5,0;-4,0;-3,0;-2,0;1,0;2,0;3,0;4,0;5,0;7,0;-6,1;-5,1;-3,1;-2,1;-1,1;2,1;3,1;4,1;5,1;6,1;7,1;-7,2;-6,2;-4,2;-3,2;-2,2;-1,2;0,2;1,2;2,2;3,2;5,2;6,2;7,2;-7,3;-6,3;-5,3;-3,3;-2,3;0,3;1,3;2,3;3,3;4,3;5,3;6,3;7,3;-7,4;-6,4;-5,4;-3,4;-1,4;1,4;2,4;3,4;4,4;5,4;6,4;7,4;-6,5;-4,5;-3,5;-2,5;-1,5;0,5;1,5;4,5;6,5;-7,6;-6,6;-5,6;-4,6;-3,6;-2,6;-1,6;0,6;1,6;2,6;3,6;4,6;5,6;6,6;7,6;-7,7;-6,7;-5,7;-4,7;-3,7;-1,7;0,7;1,7;2,7;3,7;4,7;5,7;6,7;7,7;
+.....#...#...#.
+.......###.....
+...#...#......#
+XoX.#.......#.o
+ooo..#.XXX...Xo
+oo.XoXXooXX.Xoo
+#oo.ooXoooooooX
+.Xooooo@ooooo.o
+X..oXooXoX..o.X
+oooX.XXXooXXXoo
+ooXX#.#.XX...o.
+..#..#.......oo
+..#.#.......#o.
+.........#...Xo
+.......#....#..
+=== end
+=== random_lum1_06
+lum1 1093: lit -7,-7;-2,-7;1,-7;7,-7;-6,-6;1,-6;-6,-5;-4,-4;-5,-3;-4,-3;-3,-3;-2,-3;1,-3;-3,-2;0,-2;2,-2;6,-2;7,-2;4,-1;-7,0;-1,0;0,0;1,0;3,0;5,0;-6,1;-1,2;0,2;-7,3;0,3;-4,4;5,4;-6,5;-4,5;-3,5;-1,5;0,5;4,5;-6,6;-5,6;-3,6;3,6;5,6;-2,7;0,7;5,7;
+.#.....#.......
+.#.....##...#..
+#..##.#.#....#.
+..#.#.#....#.#.
+o......###..#..
+#......XX......
+.o.##.XoX#...#.
+.#....o@X...#..
+......ooo..o.##
+..##o#.o.o#..oo
+.....o..X#.#.#.
+#........#..#.#
+.o..#...#....#.
+.X.....#...#..#
+X....X.......#.
+lum1 1100: lit -6,-7;-5,-7;-1,-7;2,-7;4,-7;5,-7;6,-7;7,-7;-5,-6;-4,-6;-2,-6;2,-6;7,-6;-7,-5;-5,-5;-4,-5;2,-5;7,-5;0,-4;3,-4;6,-4;-7,-3;-6,-3;-5,-3;-4,-3;1,-3;3,-3;-4,-2;-7,-1;-6,-1;4,-1;6,-1;-3,0;-2,0;-1,0;1,0;2,0;5,0;6,0;-7,1;-5,1;-2,1;-1,1;4,1;-7,2;-6,2;-3,2;-1,2;1,2;-7,3;-3,3;-1,3;0,3;3,3;4,3;7,3;-7,4;-6,4;-2,4;1,4;4,4;7,4;-7,5;-5,5;-1,5;1,5;2,5;4,5;6,5;-4,6;-1,6;3,6;6,6;7,6;-6,7;-2,7;
+.X...o.##......
+.#.o.....#.#...
+X.o...X##..####
+.X...o.#X....#o
+.#..o.oo..#...o
+.##.o.o.X##.#..
+.#o.Xoooo..o.#.
+#.#.ooo@oo..oo.
+.#.##.Xoo.#o.o.
+#...#....###.#.
+.#...##.X......
+###..#.X.....#.
+#.......#...#.X
+...#.#.........
+...#.#........#
+lum1 1107: lit -6,-7;-5,-7;-4,-7;-3,-7;-2,-7;-1,-7;0,-7;2,-7;3,-7;4,-7;5,-7;7,-7;-7,-6;-6,-6;-4,-6;-2,-6;-1,-6;0,-6;2,-6;4,-6;6,-6;7,-6;-3,-5;-2,-5;-1,-5;1,-5;2,-5;3,-5;4,-5;5,-5;6,-5;-5,-4;-4,-4;-3,-4;0,-4;3,-4;4,-4;6,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;0,-3;1,-3;2,-3;3,-3;4,-3;6,-3;7,-3;-6,-2;-5,-2;-3,-2;-2,-2;-1,-2;0,-2;2,-2;5,-2;-7,-1;-6,-1;-5,-1;-1,-1;1,-1;2,-1;3,-1;4,-1;5,-1;7,-1;-6,0;-5,0;-4,0;-2,0;-1,0;0,0;1,0;3,0;4,0;5,0;7,0;-6,1;-5,1;-3,1;-1,1;0,1;1,1;2,1;3,1;4,1;5,1;6,1;-7,2;-4,2;-2,2;0,2;2,2;6,2;7,2;-7,3;-6,3;-4,3;-3,3;-2,3;-1,3;0,3;1,3;2,3;3,3;4,3;5,3;-7,4;-4,4;-3,4;-1,4;1,4;2,4;3,4;4,4;6,4;7,4;-6,5;-5,5;-2,5;0,5;1,5;3,5;6,5;7,5;-5,6;-4,6;-3,6;-2,6;0,6;3,6;5,6;7,6;-7,7;-6,7;-4,7;-2,7;-1,7;3,7;4,7;5,7;6,7;
+Xo.o.oo...o..##
+#.oooX.o....#..
+.XoX.o.oo..#...
+oX.oo.o.X###...
+oo.oooooX#.....
+......XoXX..##.
+.....#oooX##.#.
+##...Xo@oX.....
+ooo...oXooooX.#
+.Xo.Xoo.#o..o.#
+o.X.Xo#..ooo.oX
+#...X..##.ooXX.
+....oo.#.ooooX.
+...o.o...o.o.oo
+.##Xoo...oXoo.o
+lum1 1114: lit -7,-7;-6,-7;-5,-7;-4,-7;-3,-7;-1,-7;0,-7;3,-7;4,-7;5,-7;6,-7;7,-7;-7,-6;-6,-6;-5,-6;-4,-6;-3,-6;0,-6;1,-6;2,-6;3,-6;4,-6;6,-6;-5,-5;-4,-5;-3,-5;-2,-5;-1,-5;0,-5;1,-5;2,-5;3,-5;4,-5;5,-5;6,-5;7,-5;-5,-4;-4,-4;-3,-4;-2,-4;-1,-4;1,-4;2,-4;3,-4;4,-4;5,-4;6,-4;7,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;-1,-3;0,-3;1,-3;2,-3;4,-3;5,-3;7,-3;-7,-2;-6,-2;-5,-2;-4,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;3,-2;4,-2;5,-2;6,-2;7,-2;-7,-1;-6,-1;-5,-1;-4,-1;-3,-1;-2,-1;-1,-1;0,-1;1,-1;2,-1;4,-1;5,-1;6,-1;7,-1;-6,0;-5,0;-4,0;-3,0;-2,0;-1,0;0,0;1,0;2,0;3,0;4,0;5,0;6,0;-7,1;-4,1;-3,1;-2,1;-1,1;0,1;1,1;2,1;3,1;4,1;5,1;6,1;7,1;-7,2;-6,2;-5,2;-4,2;-3,2;-2,2;-1,2;0,2;2,2;3,2;4,2;5,2;6,2;7,2;-7,3;-6,3;-4,3;-3,3;-2,3;0,3;1,3;2,3;3,3;4,3;5,3;6,3;7,3;-6,4;-4,4;-3,4;-2,4;-1,4;0,4;1,4;2,4;3,4;4,4;5,4;6,4;-7,5;-6,5;-5,5;-4,5;-3,5;-1,5;0,5;1,5;2,5;3,5;4,5;5,5;7,5;-7,6;-6,6;-5,6;-4,6;-2,6;-1,6;0,6;1,6;2,6;4,6;5,6;6,6;7,6;-7,7;-6,7;-4,7;-3,7;-2,7;0,7;2,7;3,7;4,7;5,7;6,7;7,7;
+.#.ooo.o.ooX.##
+...#.#XooX.X.##
+...##.Xoooo..#.
+..#...XoX...#..
+..#.X..oo..#...
+..#XoXXoX.#...#
+..#oooooX...###
+##..Xoo@X.#..#.
+.#...XXoX...##.
+.##...ooX.#.#.#
+...#.XoooX.#...
+..#.#.X.ooX#..#
+..#..#Xoooo...#
+.#.oo..ooooo...
+..ooo.oo..ooX..
+=== end
+=== random_lum1_07
+lum1 1121: lit -6,-7;-4,-7;-3,-7;1,-7;4,-7;-7,-6;-2,-6;1,-6;7,-6;-1,-5;0,-5;7,-5;-6,-4;-2,-4;-1,-4;-6,-3;0,-2;4,-2;6,-2;7,-2;-5,-1;6,-1;-3,0;-2,0;0,0;5,0;7,0;-4,1;-3,1;-6,2;0,2;3,2;-7,3;-5,3;-3,3;-2,3;2,3;7,3;1,5;7,5;-4,6;-2,6;-1,6;1,6;3,6;-1,7;0,7;
+.#......##.....
+...###....o#..#
+.#..#.#.#.....#
+#.......#..#..#
+X.o.#.##.o.##..
+.o..##.o.#..#..
+...oo.ooX....#.
+#.#.Xoo@o#.....
+#.o...ooo....o.
+#.....#o#.#o.oo
+#X...#..###....
+.X....X.##..#..
+.#....oo...#..o
+o....X..o....#.
+#o.oo...o....#.
+lum1 1128: lit -6,-7;-5,-7;-3,-7;-2,-7;1,-7;3,-7;4,-7;5,-7;-7,-6;-6,-6;1,-6;2,-6;6,-6;7,-6;-5,-5;0,-5;1,-5;3,-5;5,-5;6,-5;-7,-4;-3,-4;0,-4;1,-4;2,-4;-7,-3;-6,-3;-3,-3;-2,-3;0,-3;1,-3;4,-3;6,-3;-7,-2;-4,-2;5,-2;-6,-1;-3,-1;-2,-1;0,-1;1,-1;4,-1;7,-1;-6,0;-4,0;-2,0;0,0;2,0;4,0;5,0;-6,1;-5,1;-4,1;5,1;6,1;7,1;-7,2;1,2;2,2;4,2;6,2;-7,3;-4,3;-3,3;4,3;5,3;-5,4;-4,4;-1,4;0,4;4,4;5,4;7,4;-3,5;-1,5;1,5;2,5;4,5;6,5;7,5;-4,6;-3,6;0,6;1,6;5,7;
+.......#..#....
+#..oo#..o.#....
+#..#o.oXoo.....
+...#X.oo.##..#.
+o...X.#.##....#
+o.#.#...oX...#.
+#ooo.#oooX...#.
+.o.o.oo@oo#....
+.X#XooXoo..o..o
+o#.o.X...##.o#.
+o.#..o.oX##..o#
+o...o..oo..#.#.
+.......Xo......
+o.....#.oo.#.#.
+..X.oo#.o.X.###
+lum1 1135: lit -7,-7;-5,-7;-1,-7;1,-7;4,-7;-7,-6;-5,-6;-3,-6;-2,-6;3,-6;4,-6;5,-6;6,-6;-7,-5;-6,-5;-5,-5;-2,-5;-1,-5;0,-5;2,-5;5,-5;6,-5;7,-5;-5,-4;-4,-4;-3,-4;-2,-4;-1,-4;0,-4;2,-4;3,-4;4,-4;6,-4;7,-4;-7,-3;-5,-3;-4,-3;0,-3;1,-3;4,-3;-6,-2;-5,-2;-2,-2;0,-2;2,-2;4,-2;6,-2;-7,-1;-3,-1;-1,-1;0,-1;1,-1;2,-1;3,-1;4,-1;5,-1;6,-1;7,-1;-7,0;-6,0;-5,0;-4,0;-3,0;0,0;1,0;3,0;5,0;6,0;-5,1;-3,1;-1,1;2,1;5,1;6,1;-7,2;-6,2;-5,2;-4,2;-3,2;1,2;2,2;4,2;7,2;-3,3;-1,3;0,3;1,3;3,3;5,3;6,3;7,3;-6,4;-5,4;-3,4;-2,4;-1,4;0,4;1,4;2,4;3,4;4,4;5,4;6,4;-7,5;-6,5;-3,5;-2,5;-1,5;0,5;1,5;5,5;-6,6;-5,6;-4,6;-2,6;-1,6;1,6;5,6;6,6;7,6;-4,7;-1,7;3,7;4,7;5,7;6,7;7,7;
+#......#..ooX.#
+..#.....o##.oX.
+#..#....o...o.#
+#o......oooooo#
+....##.Xo.o.oX.
+.XooX.#.oo.o..X
+.#o.o.oooo##.#.
+.....#o@oX..#.#
+.....#XooooooX.
+.#.#.#XX.X.o.o#
+.....#..X.#X...
+...#....##...XX
+.#..#.#...#..#.
+..#.......#..#.
+....#.#........
+lum1 1142: lit -7,-7;-6,-7;-5,-7;-4,-7;-3,-7;-2,-7;-1,-7;0,-7;1,-7;2,-7;3,-7;4,-7;5,-7;6,-7;7,-7;-6,-6;-5,-6;-4,-6;-3,-6;-2,-6;-1,-6;0,-6;1,-6;2,-6;3,-6;5,-6;6,-6;7,-6;-7,-5;-6,-5;-5,-5;-4,-5;-3,-5;-2,-5;-1,-5;0,-5;2,-5;5,-5;-7,-4;-5,-4;-4,-4;-3,-4;-2,-4;-1,-4;0,-4;1,-4;2,-4;3,-4;4,-4;6,-4;7,-4;-7,-3;-6,-3;-5,-3;-4,-3;-3,-3;-2,-3;0,-3;1,-3;2,-3;3,-3;4,-3;5,-3;6,-3;7,-3;-6,-2;-4,-2;-3,-2;-2,-2;-1,-2;0,-2;1,-2;2,-2;3,-2;4,-2;6,-2;7,-2;-7,-1;-5,-1;-4,-1;-3,-1;-2,-1;-1,-1;1,-1;2,-1;3,-1;4,-1;5,-1;-7,0;-5,0;-4,0;-3,0;-1,0;0,0;2,0;3,0;5,0;6,0;-7,1;-6,1;-5,1;-2,1;-1,1;0,1;1,1;3,1;4,1;5,1;6,1;-7,2;-6,2;-5,2;-4,2;-3,2;-2,2;-1,2;0,2;1,2;2,2;3,2;4,2;5,2;6,2;7,2;-7,3;-6,3;-5,3;-4,3;-2,3;0,3;1,3;2,3;3,3;4,3;5,3;6,3;7,3;-7,4;-6,4;-5,4;-4,4;-3,4;-2,4;-1,4;0,4;3,4;4,4;6,4;-7,5;-4,5;-1,5;0,5;2,5;3,5;5,5;6,5;7,5;-7,6;-6,6;-5,6;-4,6;-3,6;-2,6;0,6;1,6;2,6;4,6;6,6;-6,7;-5,7;-4,7;-3,7;-2,7;-1,7;0,7;1,7;2,7;3,7;4,7;5,7;6,7;7,7;
+.XXXoo#.#.#.#..
+.XoXoo#........
+oX.oX.o......oo
+ooooXoo......o.
+.Xoo.o...#.oooX
+...#XooX.XooX..
+#.##.oooX.ooXX.
+..##.Xo@ooo.oX.
+o.oooooXXoooo..
+.o.Xooo...ooXoo
+Xooooo.....oooo
+o.oXXoo#..#XXoo
+ooXXXoo.#.#...#
+.....Xo#...#...
+.#.oooo........
+=== end
+=== random_sid_00
+sid 701: see_in_dark 1
+#...##.#.#.....
+####.....##.###
+..##.....##....
+.......#.#..#..
+.........#...#.
+........##.....
+..#...#........
+....#.#@....#.#
+..#....#.#...#.
+#..#...###...#.
+..##...#...#...
+.#......#...#..
+..........#....
+#..#.###..#....
+..........#...#
+sid 708: see_in_dark 2
+..#...###...#..
+..........#....
+#...#.......#..
+#.#..#.........
+.#.............
+.....#.#.#.....
+#..#...Xo....#.
+#....#X@o......
+.......Xo...#..
+...#...##......
+.#.#....#.....#
+##..#..#.......
+#...#..........
+.....#..#.....#
+.#.........#...
+sid 715: see_in_dark 3
+##.....##..#.##
+.#.......###...
+.....###...#...
+#.#............
+.....#....#...#
+.....Xooo..#.#.
+.....XooXX...##
+..#...X@oX#....
+....#XooX......
+...#..Xoo.....#
+####...##....#.
+.#............#
+#...##...#..#.#
+..#.........#.#
+.........#....#
+sid 722: see_in_dark 4
+..####....##..#
+#......#..#.#..
+.#.....##...#..
+.##.......#.###
+....XoXoo.#.#.#
+....XoooX......
+....ooooX......
+#.##.Xo@XX....#
+..#.oooooX.#...
+....ooooooo....
+....XooooXo....
+....#......#...
+.......##.###..
+...##......##..
+#......#..#....
+=== end
+=== random_sid_01
+sid 729: see_in_dark 5
+..##..#......#.
+...............
+........#......
+.#.ooXo.oo....#
+..#ooooXoX.....
+.#..XooooXX..##
+...XooooXoXo.#.
+......X@oooo##.
+....##XXoooo.#.
+.......#oooX..#
+.......#oXoo.#.
+........oooX...
+....#...#....#.
+...........#...
+...##.##..#....
+sid 736: see_in_dark 6
+.....#......##.
+#.##....#......
+#.oX.......#...
+..oo...........
+.#Xo.XX#.#...#.
+..ooXoo........
+.#oooooXX#..#..
+.#.XXoo@X..##..
+.#XoooXX.....#.
+.#XooXX##...#.#
+.#oo.#...##...#
+..o.......##..#
+...###......#..
+....#.##.#.....
+......#......#.
+sid 743: see_in_dark 8
+...Xo#..oX.....
+o..XoXX.oX..#.#
+oo.oooo.oo.....
+oo..ooo.oX.#...
+ooXoXooXoX.....
+ooooooooo.oX...
+ooXooXooXooX...
+ooooooo@ooXX...
+ooooXXoXoooX..#
+oXXoXoo.XooooX.
+ooooooo..oooooo
+ooooooo##oXoooo
+XXooooo..X.oooo
+ooooooX##..oooo
+ooXooo.....oooo
+sid 750: see_in_dark 9
+...Xo....#X.oXo
+...ooX.#.#oXooo
+...Xoo####ooooo
+XXo.oo...XooooX
+oXooXoXXXooX###
+oooooooXooX...#
+.#.#XoooooX.#..
+###..Xo@X......
+......XXX.###.#
+....#.........#
+............#..
+......#........
+#...#........#.
+#.##......#.##.
+##.........#...
+=== end
+=== random_sid_02
+sid 757: see_in_dark 1
+#....#..##..#.#
+#.#...#...#..##
+.#..#......#...
+####....##..##.
+#..#.....#.#..#
+.#...##...#..##
+...........#...
+.......@#...#..
+.#.#.#......#.#
+....#..#....#..
+.##.#.#.#..#...
+.....#####..#.#
+...#.##.#...#..
+..#..#.....#...
+...#...#.....#.
+sid 764: see_in_dark 2
+....#.........#
+..........#.###
+#...#....#.....
+...........#..#
+...#.....#.....
+#....##....##..
+.....#ooo...#..
+.#....o@o...#..
+#..##.ooo.#....
+##..##.#.#.....
+#.....###......
+..#.###..#..#..
+.##...#......##
+#....#........#
+.#...#...#.#...
+sid 771: see_in_dark 3
+##............#
+##......#.#....
+.#..........#..
+........#...#..
+.##.##...#..#..
+#.....#...##.#.
+..#.#oXX.......
+#..##oo@X.....#
+#....ooX.##....
+#...#oX...#....
+..#......##.##.
+.....#...#..#.#
+.....###.#.....
+.........#....#
+.....#.....#.#.
+sid 778: see_in_dark 4
+........#...#..
+..#...##.####..
+...#...#.##....
+.#........#..#.
+..#..oooXXX.#.#
+......ooXoX....
+..#.XoXoooo..#.
+.#..Xoo@ooX#...
+#.#.XooXXoo#...
+....Xoo..Xo##..
+...#ooX#.#.....
+.##.##...#.#..#
+#..#...#..#.#..
+##.##.#.#.#.##.
+#.#...#.#......
+=== end
+=== random_sid_03
+sid 785: see_in_dark 5
+.#..#.....#.#..
+.#.....#.....#.
+......#........
+.#.ooo.#oooX..#
+#.#oooXXoooX.##
+#..ooooXoooo#..
+.#...XooooX....
+#..#.Xo@X...##.
+.#.ooooXX#...#.
+...oooo...#.##.
+...oXoX..###.#.
+.#..oo.....#...
+#.#.#..##....#.
+..#....#......#
+....#.#..#....#
+sid 792: see_in_dark 6
+#.#...#........
+####..#.#....#.
+#.oXooo.ooX...#
+.#ooooo.ooo..##
+#.oooXoXooX#..#
+.#ooooo.ooXXo.#
+..oooXoXooooo..
+.#ooooo@ooooX.#
+..ooXoooooooo#.
+#.XoooXXooooo.#
+#.XXoX.#ooooX..
+###XXX..ooooo##
+........Xoooo..
+#.#....#..##..#
+.#.##..##....#.
+sid 799: see_in_dark 8
+...Xo...oooX...
+...Xo.#.ooo.#.#
+X..oo.##ooX....
+ooXXo..Xoo.....
+oooooXXooX..XXo
+XoooooooXXXoooo
+oXoXXoooooooX..
+ooooooo@oXX....
+ooXXooXoooooX..
+ooooo.oooXoXX..
+Xooo.ooooo.....
+XooXooooXoX...#
+oo.ooXooooX.##.
+o.Xoo.XoXoo....
+...XoXooooX.#.#
+sid 806: see_in_dark 9
+..Xoooo...#...#
+.#..ooo.#......
+.X.XXoo.#.....o
+XooXoooXX..XXoo
+oXooooooXXXoooo
+ooXXooXoooooooo
+XoXooooooX##...
+ooooooo@oX.#...
+oXoXXoXoooooooo
+oXo..XooXoooXXX
+o.X#.XoXXooooX.
+X.##.oo#.Xooooo
+###.ooo...ooooo
+.#.oooX...oooXo
+#Xoooo..#.XoX..
+=== end
+=== random_sid_04
+sid 813: see_in_dark 1
+......#..#..#..
+#.#.#.##..##...
+......#...##...
+##.#.........#.
+.##...#.......#
+...#.........##
+.....#..##.....
+#..###.@.#.#..#
+....#..##......
+.#....#.##....#
+....#...#...#..
+#..#....##...##
+##.#.#...#....#
+.....#...#...#.
+..#.......#.#.#
+sid 820: see_in_dark 2
+.#.#.....#.....
+.........##.#.#
+...#......#...#
+.#.....##......
+#.#.....#.....#
+........#.##..#
+#..#..oXX.##...
+..#.#.o@o...#..
+......ooo.#....
+...........#...
+.#.......##..##
+...#...........
+#.......#.#.##.
+....##......#..
+....#..##...#..
+sid 827: see_in_dark 3
+....#....#.#...
+#...##..#.#....
+#.....####....#
+........#...#.#
+#..........#..#
+.#.....XoX..##.
+......XooX.....
+..##.#X@oo#....
+....#ooooo..#..
+.....ooooo...##
+.#.......##....
+...#....#....#.
+..##...##......
+..#..#.....#...
+.....##.#..##..
+sid 834: see_in_dark 4
+##..#.#........
+..####....##...
+....#...#.##...
+.......#..#....
+...#.XooXXo#...
+..#.oXooooo.#..
+#.##ooXoooo....
+#...ooo@oX....#
+....oooooX#....
+....oXXoooo....
+....#.oooXo.#..
+...##.........#
+.#.....#.....##
+.##.#..##....#.
+#..#.##........
+=== end
+=== random_sid_05
+sid 841: see_in_dark 5
+.#......#.#....
+...#...##...#..
+.........#.....
+.##.oooooooo...
+....Xooooooo...
+..##XXooXooo...
+......XoooX..#.
+......X@oX...#.
+..#.XooooX#..##
+..#oooooXX.....
+#..ooooX..##..#
+...Xooo...#....
+#........##.#..
+##..#.#####..##
+..###...##.....
+sid 848: see_in_dark 6
+#.......#......
+....#....#...#.
+..oooooooooo..#
+##Xoooooooo..##
+.#ooooXoX....##
+..XXXooooXoXX..
+..ooooooooooX#.
+..#...X@ooooo..
+...Xooooooooo.#
+..XooooooooXo#.
+##XooXoooooX.#.
+...XXoooooXX.#.
+#.##ooooooo....
+............#..
+....#..........
+sid 855: see_in_dark 8
+ooooooX..ooX##.
+ooooXoo.Xooo.#.
+XoooXoo.oooX..X
+XoXoooo.ooo.Xoo
+ooo..Xo.ooXoooX
+oXoXXoo.oXooXXX
+oooooooXooooooo
+..#.Xoo@oooX...
+#...XoXooXXX..#
+##.#...XoX.....
+.......XX...#..
+..##..#.#.##..#
+.....##.#...##.
+#.........##...
+.......##....#.
+sid 862: see_in_dark 9
+.ooooo..XooXXoo
+XXoooo..ooooXoX
+oXoXoo##ooooooo
+oooooo..ooXoooo
+ooooooX.ooooooX
+oooXoooXooooooo
+ooooooooooooX#.
+X..XX.X@ooX....
+Xoooooooooooooo
+XXoXooooooXXooo
+..X.XXXoXooooXo
+...#..XoooooX.o
+......XoooXoX.X
+.#....oooooX.##
+#....ooooXoooo.
+=== end
+=== random_sid_06
+sid 869: see_in_dark 1
+..##...#.....#.
+..#....#..##...
+...............
+...............
+....#.....#...#
+..#...##.....#.
+........#..#...
+.......@#......
+##.#..#.#...##.
+#..#.........##
+.#....##.#....#
+...##.#.#...##.
+......#..#...#.
+.##.....##...#.
+.#......#..#...
+sid 876: see_in_dark 2
+.......#..#....
+.#..#..####.###
+...........#...
+.#..........##.
+......#.#......
+..##..#.##.#..#
+.#..##ooX......
+.#.#..X@o......
+.#.##.Xoo..###.
+...#.#...##....
+.#.#.....###.#.
+...#........#..
+##.....#....#..
+....#####......
+..#.#.#...#.###
+sid 883: see_in_dark 3
+......##.#....#
+......#..##....
+#...#...#......
+##.#....#..#..#
+.#.#......##..#
+..####...#....#
+...#.oXX..###..
+.....oo@X...##.
+.....ooooo.#...
+...#.ooXoo....#
+..#....#.#.....
+..##.........#.
+#......##.....#
+#...####.##.#..
+.#.#..##..###.#
+sid 890: see_in_dark 4
+.####..#...####
+..##.#..###....
+.......#.#.....
+..##....#.#.#.#
+.....XoXooo.###
+.#.#..ooooo..#.
+.#..#.Xoooo....
+.#...Xo@ooX....
+....Xoooooo....
+...#ooXooXo#.##
+#..#XoXooo....#
+.#........#....
+.......##..#.#.
+...#...#...#.#.
+...........##.#
+=== end
+=== random_sid_07
+sid 897: see_in_dark 5
+.......#.......
+.#.#.#.....##..
+.#.#..#....#...
+.....oo...Xo...
+#....XoX..oo.##
+#..#..ooX.oX...
+...oXXXooXoo#..
+...oooo@oooo.#.
+.#.ooooooooo.#.
+..#Xoooooooo...
+#.#ooooooooo.##
+..#ooXoooXXX...
+..#.##...#..#..
+##...........#.
+##.......#..##.
+sid 904: see_in_dark 6
+#....#.#.....#.
+......##.......
+..ooXoo.##.....
+.#oooXo.#..#...
+#.oXooo.X.....#
+..oooooXoX.....
+...#XooooX#..#.
+.#...Xo@X......
+..#.XoooX#.....
+.#.#.XooX..##.#
+...#.Xooo..#...
+#....ooooX.#.#.
+...#oooooo...#.
+..#............
+....##......#.#
+sid 911: see_in_dark 8
+..#oooo##oXoooo
+....ooo.#oooooo
+##.#.ooXXoXoooo
+.#....ooooooXoX
+.X.X..Xoooooooo
+XoXooXXooooooX.
+XoXooooooooooX.
+ooooooo@ooX....
+XooooXooooooX..
+.XoXo.XXXoooooo
+.Xooo....oooooo
+#.Xoo#...ooXooo
+XoooX....Xoo.oX
+oooo.....#ooX..
+oXXo......XoX#.
+sid 918: see_in_dark 9
+#.oooX..ooooooo
+...oooX.oX..#.#
+#...ooo.oX.....
+.....ooXooX....
+......oooooX#..
+..#..XXoX...#.#
+....XooooX.....
+.###.Xo@XX.....
+..#XooooooooX..
+....XooXXoooooo
+...#XXo..XooooX
+.....oo...ooooo
+#.#.ooX.#.XoXoo
+...#Xo.....ooXX
+....oo.#.#.ooo.
+=== end
+=== shape_args_swapped
+26 items, 25 turfs, x -2..2, y -2..2
+9 items, 8 turfs, x -1..1, y -1..1
+=== end
+=== shape_d5
+122 items, 121 turfs, x -5..5, y -5..5
+121 items, 120 turfs, x -5..5, y -5..5
+=== end
+=== shape_edge
+51 items, 49 turfs, x -1..5, y -1..5
+17 items, 16 turfs, x 0..3, y -3..0
+=== end
+=== shape_no_center
+0 items, 0 turfs, x 99..-99, y 99..-99
+0 items, 0 turfs, x 99..-99, y 99..-99
+=== end
+=== shape_odd_dist
+0 items, 0 turfs, x 99..-99, y 99..-99
+0 items, 0 turfs, x 99..-99, y 99..-99
+443 items, 441 turfs, x -10..10, y -10..10
+26 items, 25 turfs, x -2..2, y -2..2
+443 items, 441 turfs, x -10..10, y -10..10
+=== end
+=== shape_text
+36 items, 35 turfs, x -3..3, y -2..2
+36 items, 35 turfs, x -2..2, y -3..3
+10 items, 9 turfs, x -1..1, y -1..1
+2 items, 1 turfs, x 0..0, y 0..0
+17 items, 16 turfs, x -2..1, y -2..1
+25 items, 24 turfs, x -2..1, y -3..2
+35 items, 34 turfs, x -3..3, y -2..2
+=== end
+=== shape_world_view
+443 items, 441 turfs, x -10..10, y -10..10
+!! undefined variable world/var/view
+=== end
+=== two_areas_order
+11: 0,0 A -1,-1 A -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1
+27: 0,0 A -1,-1 A -1,0 -1,1 0,-1 0,1 1,-1 1,0 1,1 -2,-2 -2,-1 -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 0,2 1,-2 1,2 2,-2 2,-1 2,0 2,1 2,2
+10: -1,-1 A -1,0 A -1,1 0,-1 0,1 1,-1 1,0 1,1
+=== end
+=== viewers_sid_radius
+0:
+2: M:far3c M:far3
+=== end
+=== who_hearers_mob
+3: M:me M:c M:a
+=== end
+=== who_hearers_room
+1: M:in
+1: M:in
+=== end
+=== who_hearers_turf
+2: M:c M:a
+=== end
+=== who_ohearers_mob
+2: M:c M:a
+=== end
+=== who_ohearers_turf
+2: M:c M:a
+=== end
+=== who_order
+5: M:a M:b M:c M:d M:e
+5: M:a M:b M:c M:d M:e
+55: 0,0 A -1,-1 -1,0 -1,1 M:b 0,-1 0,1 1,-1 1,0 1,1 M:d -2,-2 -2,-1 M:a -2,0 -2,1 -2,2 -1,-2 -1,2 0,-2 M:c 0,2 1,-2 1,2 2,-2 2,-1 2,0 M:e 2,1 2,2 -3,-3 -3,-2 -3,-1 -3,0 -3,1 -3,2 -3,3 -2,-3 -2,3 -1,-3 -1,3 0,-3 0,3 1,-3 1,3 2,-3 2,3 3,-3 3,-2 3,-1 3,0 3,1 3,2 3,3
+=== end
+=== who_order_shuffled
+6: M:a M:b2 M:b M:c M:d M:e
+6: M:a M:b2 M:b M:c M:d M:e
+6: M:a M:b2 M:b M:c M:d M:e
+=== end
+=== who_oviewers_dark
+1: M:a
+1: M:a
+4: M:e M:c M:a M:f
+4: M:e M:c M:a M:f
+=== end
+=== who_oviewers_invisible
+1: M:sees
+1: M:sees
+=== end
+=== who_oviewers_mob
+2: M:c M:a
+=== end
+=== who_oviewers_room
+1: M:in
+1: M:in
+2: M:me M:in
+1: M:in
+=== end
+=== who_oviewers_turf
+2: M:c M:a
+=== end
+=== who_oviewers_variants
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+2: M:c M:a
+3: M:c M:a M:b
+=== end
+=== who_oviewers_wall
+4: M:e M:c M:a M:f
+4: M:e M:c M:a M:f
+5: M:e M:blind M:c M:a M:f
+5: M:e M:blind M:c M:a M:f
+=== end
+=== who_viewers_asym_wall
+0:
+oooooooo.
+ooooooo..
+oooooo...
+oooooX...
+oooo@oX..
+ooooooooo
+ooooooooo
+ooooooooo
+ooooooooo
+=== end
+=== who_viewers_blind
+1: M:plain
+2: M:plain M:blind
+=== end
+=== who_viewers_dark
+2: M:near M:far
+2: M:near M:far
+0:
+2: M:near M:far
+=== end
+=== who_viewers_invisible_center
+1: M:sees
+2: M:plain M:sees
+=== end
+=== who_viewers_mob
+3: M:me M:c M:a
+=== end
+=== who_viewers_sid
+1: M:far
+=== end
+=== who_viewers_turf
+2: M:c M:a
+=== end
+=== world_view_value
+10 1
+=== end
+# end

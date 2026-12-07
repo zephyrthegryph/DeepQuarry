@@ -16,7 +16,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "density", "luminosity", "gender", "mouse_opacity", "animate_movement", "mouse_drop_zone",
     "appearance_flags", "layer", "maptext_x", "maptext_y", "maptext_width", "maptext_height",
     "key", "sight", "see_in_dark", "see_invisible", "loc", "x", "y", "z", "contents", "type",
-    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy",
+    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy", "invisibility",
 ];
 
 /// Which objects carry a builtin variable that BYOND defines with a fixed default and the type record does not hold.
@@ -55,6 +55,10 @@ pub const BUILTIN_DEFAULTS: &[(&str, Scope, Option<f32>)] = &[
     ("maptext_height", Scope::Atom, Some(32.0)),
     ("maptext_x", Scope::Atom, Some(0.0)),
     ("maptext_y", Scope::Atom, Some(0.0)),
+    // A mob sees one tile around itself in the dark and no invisibility unless its type says otherwise (sight corpus
+    // `random_lum1_*`: a default mob in an unlit area sees the 3x3 around it).
+    ("see_in_dark", Scope::Mob, Some(2.0)),
+    ("see_invisible", Scope::Mob, Some(0.0)),
     ("step_size", Scope::Movable, Some(32.0)),
     ("glide_size", Scope::Movable, Some(0.0)),
     ("bound_x", Scope::Movable, Some(0.0)),
@@ -96,6 +100,7 @@ pub struct Builtin {
     pub sight: StrId,
     pub see_in_dark: StrId,
     pub see_invisible: StrId,
+    pub invisibility: StrId,
     pub loc: StrId,
     pub x: StrId,
     pub y: StrId,
@@ -170,6 +175,7 @@ impl Names {
             sight: get("sight"),
             see_in_dark: get("see_in_dark"),
             see_invisible: get("see_invisible"),
+            invisibility: get("invisibility"),
             loc: get("loc"),
             x: get("x"),
             y: get("y"),
