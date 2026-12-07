@@ -214,10 +214,15 @@ pub(crate) fn bind_global_records(
             .ok_or("variable record prefix missing")?,
     )
     .map_err(|_| "variable prefix overflow")?;
-    if inventory
+    let builtin_vars = inventory
         .entries
         .iter()
-        .any(|entry| entry.key == Key::BuiltinGlobalVars)
+        .any(|entry| entry.key == Key::BuiltinGlobalVars);
+    if builtin_vars {
+        // Composition names the builtin record "vars": a link row like every output string (incremental_core.md 11, E1).
+        crate::symbolic::string_rows([std::sync::Arc::<[u8]>::from(&b"vars"[..])], inventory);
+    }
+    if builtin_vars
         && !inventory
             .fixed
             .iter()

@@ -661,6 +661,8 @@ fn compose_records_core(
         }
     };
     drop(phase);
+    // Strings composition interns that the link did not number, by producer (`detail compose.appended`).
+    let mut appended = AppendedStrings::default();
     let phase = dm_profile::detail_timer("compose.types_and_mobs");
     let class_roster = if let Some((plan, _)) = projection {
         let _profile = dm_profile::stage("composition.materialize_types");
@@ -677,6 +679,7 @@ fn compose_records_core(
     } else {
         None
     };
+    appended.note("types", &string_index);
     // VM MobPath values use the mob table, not the class table. Allocate the
     // shared domain before admitting any compiler-owned procedure words.
     let mob_bindings = if let Some((plan, _)) = projection {
@@ -708,6 +711,7 @@ fn compose_records_core(
             name,
         });
     }
+    appended.note("vars", &string_index);
     if helper_count != batch.helpers.len() {
         return Err(unsupported("helper inventory coverage mismatch"));
     }
@@ -823,6 +827,7 @@ fn compose_records_core(
                     metadata,
                     generation.is_some(),
                 )?;
+                appended.note("frames", &string_index);
             }
             Row::Helper(slot) => {
                 let index = slot.table_index;
@@ -864,6 +869,7 @@ fn compose_records_core(
                     &helper.local_names,
                     prefix,
                 )?;
+                appended.note("helpers", &string_index);
             }
             Row::Initializer(slot) => {
                 let index = slot.table_index;
@@ -897,6 +903,7 @@ fn compose_records_core(
                     words,
                     &batch.initializers[unit_index].local_names,
                 )?;
+                appended.note("initializers", &string_index);
                 match identity {
                     dm_link::InitializerIdentity::Global => {
                         if dmb.world.ids[4] != NONE {
@@ -952,6 +959,7 @@ fn compose_records_core(
             }
             error => unsupported(format!("class members {error:?}")),
         })?;
+        appended.note("members", &string_index);
         if let Some(generation) = generation {
             generation.capture_field_records(field_records);
         }
@@ -970,6 +978,7 @@ fn compose_records_core(
             generation.map(|owner| owner.header_recipes.as_ref()),
         )
         .map_err(|e| unsupported(format!("class headers {e:?}")))?;
+        appended.note("headers", &string_index);
         drop(headers_profile);
         drop(_mh_headers);
         let _profile = dm_profile::stage("composition.callback_flags");
@@ -978,6 +987,7 @@ fn compose_records_core(
             .map_err(|e| unsupported(format!("class callbacks {e:?}")))?;
     }
     drop(class_roster);
+    appended.report(&string_index);
     // The pool is valid only across writers that intern through this context.
     // Arbitrary non-text stages may mutate strings and must not reuse it.
     drop(string_index);
@@ -1083,6 +1093,54 @@ fn attached_key_present(dmb: &Dmb, key: Key, index: u32, map_initializers: &Hash
     }
 }
 
+/// Strings a composition appended to the link's string table, attributed to the producer that interned them (the
+/// counts between consecutive `note`s). Printed as `detail compose.appended` with a few sample spellings.
+#[derive(Default)]
+struct AppendedStrings {
+    seen: u32,
+    by_producer: Vec<(&'static str, u32)>,
+}
+impl AppendedStrings {
+    fn note(&mut self, producer: &'static str, index: &StringIndex) {
+        let (now, _) = index.appended();
+        let added = now - self.seen;
+        self.seen = now;
+        if added == 0 {
+            return;
+        }
+        match self.by_producer.iter_mut().find(|(name, _)| *name == producer) {
+            Some((_, count)) => *count += added,
+            None => self.by_producer.push((producer, added)),
+        }
+    }
+    /// Every output string is a link row (incremental_core.md section 11, E1): a string composition had to append is a
+    /// producer whose listing missed it. The output stays correct (the string is appended as before); the line names
+    /// the producer and the first strings so the listing can be fixed.
+    fn report(&self, index: &StringIndex) {
+        let (total, samples) = index.appended();
+        if total == 0 && !dm_profile::detail_enabled() {
+            return;
+        }
+        let parts: Vec<String> = self.by_producer.iter().map(|(name, count)| format!("{name}={count}")).collect();
+        let samples: Vec<String> = samples
+            .iter()
+            .map(|bytes| format!("{:?}", String::from_utf8_lossy(&bytes[..bytes.len().min(48)])))
+            .collect();
+        dm_profile::detail_note(format_args!(
+            "detail compose.appended: {total} strings not numbered by the link [{}] samples {}",
+            parts.join(" "),
+            samples.join(", ")
+        ));
+        if total > 0 {
+            crate::daemon_eprintln!(
+                "native compose: {total} strings not numbered by the link [{}] samples {}",
+                parts.join(" "),
+                samples.join(", ")
+            );
+        }
+    }
+}
+
 /// Native wide ProcIDs keep the nullable NONE slot as an exact blank record.
 fn reserve_procedure_sentinel(dmb: &mut Dmb) {
     if dm_link::is_reserved_table_index(dm_link::Table::Procedure, dmb.procs.len() as u32) {
@@ -1120,6 +1178,7 @@ pub use owned::{
 };
 
 mod frame_contribution;
+pub(crate) use frame_contribution::string_demands as frame_string_demands;
 mod procedure_plan;
 pub(crate) mod append;
 

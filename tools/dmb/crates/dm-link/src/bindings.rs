@@ -165,6 +165,15 @@ pub enum LinkPath {
     Full(String),
 }
 impl RetainedBindings {
+    /// The checked-out session's numbered string rows that no contributor holds (`LinkSession::orphan_strings`);
+    /// `None` when no session is checked out.
+    pub fn orphan_strings(&self) -> Option<Vec<Key>> {
+        self.checkout
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|checkout| checkout.session.orphan_strings())
+    }
     pub fn for_request(&self, publishable: bool) -> Arc<Self> {
         let previous = self.previous();
         let current = Arc::new(std::sync::Mutex::new(previous));

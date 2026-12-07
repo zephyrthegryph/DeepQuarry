@@ -506,6 +506,7 @@
 #include "radial_prompt_shown.dm"
 #include "op_specific_wins.dm"
 #include "preferences_tests.dm"
+#include "prefs_tab_inventory.dm"
 #include "body_kind_stores.dm"
 #include "marking_catalog.dm"
 #include "looks_preview_tests.dm"
