@@ -506,3 +506,157 @@
     S["dummy"] << C
     var/tc = S.ExportText("dummy")
     world.log << "[ta == tc]"
+
+// Iterating global.vars and `in global.vars` (p2_apc night shift; stats recompute `if(ss_key in global.vars)`).
+var/global/match6_gv_alpha = 3
+var/global/match6_gv_beta = "b"
+/proc/snip_global_vars_iterate()
+    var/seen_a = 0
+    var/seen_b = 0
+    var/order = ""
+    var/all_text = 1
+    for(var/k in global.vars)
+        if(!istext(k))
+            all_text = 0
+        if(k == "match6_gv_alpha")
+            seen_a++
+            order += "a"
+        if(k == "match6_gv_beta")
+            seen_b++
+            order += "b"
+    world.log << "[seen_a] [seen_b] [order] [all_text]"
+    world.log << "[("match6_gv_alpha" in global.vars)] [("match6_gv_nope" in global.vars)] [(3 in global.vars)]"
+    for(var/k in global.vars)
+        if(k == "match6_gv_alpha")
+            world.log << "value [global.vars[k]]"
+
+// atom.color as text: a short or mixed-case colour read back (client lighting's base is `color = "#000"`).
+/obj/match6_color
+    color = "#000"
+/proc/snip_color_text_normalised()
+    var/obj/match6_color/O = new
+    world.log << "default [O.color] [initial(O.color)]"
+    for(var/c in list("#ABC", "#AbCdEf", "#ff000080", "#FF0000FF", "red", "#1234", "#ffffff", rgb(1, 2, 3), "#000000"))
+        O.color = c
+        world.log << "[c] -> [O.color]"
+    O.color = null
+    world.log << "null -> [isnull(O.color)]"
+    O.color = "#ff000080"
+    world.log << "alpha [O.alpha]"
+    O.color = "#ABC"
+    var/list/L = list(O.color)
+    world.log << "stored [L[1]] [O.vars["color"]]"
+    var/image/I = image('conf_icon.dmi', "a")
+    I.color = "#ABC"
+    world.log << "image [I.color]"
+    var/mutable_appearance/M = new
+    M.color = "#ABC"
+    world.log << "ma [M.color]"
+    del(O)
+
+// initial() of a var read through an instance prototype held in a typed var (the wiki catalogue's `initial(O.name)`).
+/obj/match6_proto
+    name = "plain"
+    desc = "plain desc"
+/proc/snip_initial_of_instance()
+    var/obj/match6_proto/O = /obj/match6_proto{name = "over"}
+    world.log << "[initial(O.name)] [initial(O.desc)]"
+
+// `x in` a container that is not a list (ntnet relay's `src in L ? 1 : 0` parses as `src in (L ? 1 : 0)`).
+/proc/snip_in_non_list()
+    var/n = 5
+    var/t = "abc"
+    var/datum/D = new
+    try
+        world.log << "num [(1 in n)] [(5 in n)]"
+    catch(var/exception/e1)
+        world.log << "num error [e1.name]"
+    try
+        world.log << "text [("a" in t)]"
+    catch(var/exception/e2)
+        world.log << "text error [e2.name]"
+    try
+        world.log << "datum [(1 in D)]"
+    catch(var/exception/e3)
+        world.log << "datum error [e3.name]"
+
+// Two fresh mutable appearances compared var by var with `~=` (overlays.dm diff_appearances).
+/proc/snip_appearance_vars_equivalent()
+    var/mutable_appearance/A = new
+    var/mutable_appearance/B = new
+    A.icon = 'conf_icon.dmi'
+    B.icon = 'conf_icon.dmi'
+    A.icon_state = "a"
+    B.icon_state = "a"
+    var/list/av = A.vars
+    var/list/bv = B.vars
+    var/out = ""
+    for(var/name in A.vars)
+        var/x = av[name]
+        var/y = bv[name]
+        if(x ~= y)
+            continue
+        if((islist(x) || islist(y)) && length(x) == 0 && length(y) == 0)
+            continue
+        out += " [name]"
+    world.log << "differ:[out]"
+    var/matrix/M1 = matrix()
+    var/matrix/M2 = matrix()
+    world.log << "matrix [M1 ~= M2] [M1 == M2]"
+
+// A positional text argument that spells the name of a named argument in the same call (sets_off("blast", blast = ...)).
+/proc/match6_three(a, b, c)
+    return "[isnull(a) ? "null" : a] [isnull(b) ? "null" : b] [isnull(c) ? "null" : c]"
+/proc/snip_named_arg_spelled_positionally()
+    try
+        world.log << match6_three("b", b = 2)
+    catch(var/exception/e1)
+        world.log << "1 [e1.name]"
+    try
+        world.log << match6_three("b", 7, b = 2)
+    catch(var/exception/e2)
+        world.log << "2 [e2.name]"
+    try
+        world.log << match6_three("x", b = 2)
+    catch(var/exception/e3)
+        world.log << "3 [e3.name]"
+    try
+        world.log << match6_three(1, "c", c = 3)
+    catch(var/exception/e4)
+        world.log << "4 [e4.name]"
+    try
+        world.log << match6_three("c", "b", b = 5)
+    catch(var/exception/e5)
+        world.log << "5 [e5.name]"
+    try
+        world.log << match6_three("a", a = 9)
+    catch(var/exception/e6)
+        world.log << "6 [e6.name]"
+    try
+        world.log << match6_three("b", c = null)
+    catch(var/exception/e7)
+        world.log << "7 [e7.name]"
+    try
+        world.log << match6_three(null, c = 1)
+    catch(var/exception/e8)
+        world.log << "8 [e8.name]"
+    try
+        world.log << match6_three("q", "q", c = 1)
+    catch(var/exception/e9)
+        world.log << "9 [e9.name]"
+
+// atom.color written as a colour name, and the alpha a short or long form carries.
+/proc/snip_color_names()
+    var/obj/O = new
+    var/out = ""
+    for(var/c in list("black", "silver", "gray", "grey", "white", "maroon", "red", "purple", "fuchsia", "magenta", "green", "lime", "olive", "yellow", "navy", "blue", "teal", "aqua", "cyan", "Red", "RED", "orange", "nosuch", "#12", "#ggg", ""))
+        O.color = c
+        out += " [c]=[isnull(O.color) ? "null" : O.color]"
+    world.log << out
+    out = ""
+    for(var/c in list("#1234", "#ffffffff", "#ffffff80", "#abc", "#00000000"))
+        O.alpha = 200
+        O.color = c
+        out += " [c]=[isnull(O.color) ? "null" : O.color]/[O.alpha]"
+    world.log << out
+    del(O)

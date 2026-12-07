@@ -582,6 +582,14 @@ impl Vm {
         }
     }
 
+    /// The names `for(k in global.vars)` visits: the declared globals in image order
+    /// (host corpus `global_vars_iterate`).
+    pub(crate) fn global_var_names(&self) -> Vec<Value> {
+        let mut slots: Vec<(usize, StrId)> = self.global_names.iter().map(|(n, i)| (*i, *n)).collect();
+        slots.sort_unstable_by_key(|(i, _)| *i);
+        slots.into_iter().map(|(_, n)| Value::bytes(self.image.string(n))).collect()
+    }
+
     /// The interned string with these bytes, if the image has one.
     pub fn find_str(&self, bytes: &[u8]) -> Option<StrId> {
         if let Some(id) = self.str_index.get(bytes) {
@@ -1867,6 +1875,7 @@ impl Vm {
                             _ => false,
                         }
                     }
+                    (Value::Obj(x), Value::Obj(y)) if x != y => host.objects_equivalent(*x, *y).unwrap_or(false),
                     _ => a.dm_equiv(&b),
                 };
                 push!(Value::bool(eq == (op == 0x140)))
@@ -1933,6 +1942,22 @@ impl Vm {
                 // holds them as plain elements (`list("a" = 1, "b")` holds "a" and "b": host corpus `census_mixed_list_literal`).
                 let package = !l.alist && self.next_pops_arglist(Self::frame(fib).proc, Self::frame(fib).pc);
                 for pair in flat.chunks(2) {
+                    // A named argument whose name a positional text argument of the same call spells takes that argument's place
+                    // (DreamDaemon builds the package as a list, so `f("b", b = 2)` is `list("b" = 2)`: a = null, b = 2); a positional
+                    // argument after it is then an error (host corpus `named_arg_spelled_positionally`; xform `sets_off("blast", blast = ...)`).
+                    if package {
+                        if let Value::Str(name) = &pair[0] {
+                            let spelled = l.items.iter().zip(l.assoc.iter().flatten()).position(|(k, v)| {
+                                matches!(k, Value::Num(_)) && matches!(v, Value::Str(t) if t[..] == name[..])
+                            });
+                            if let Some(i) = spelled {
+                                if l.items[i + 1..].iter().any(|k| matches!(k, Value::Num(_))) {
+                                    return Err(Trap::Runtime("positional parameters must precede all named args".into()));
+                                }
+                                l.remove_at(i);
+                            }
+                        }
+                    }
                     // A repeated key overwrites (checked against DreamDaemon 516.1687).
                     match &pair[0] {
                         Value::Num(_) if !l.alist && !package => l.push(pair[1].clone()),
@@ -1971,6 +1996,13 @@ impl Vm {
                     match &container {
                         Value::List(l) => host.lists().get(*l).map(|l| l.position(&item).is_some()).unwrap_or(false),
                         Value::Null => false,
+                        // `x in 5`, `x in "abc"`: false, no error (ntnet relay's `src in L ? 1 : 0` parses as `src in (L ? 1 : 0)`;
+                        // host corpus `in_non_list`).
+                        Value::Num(_) | Value::Str(_) => false,
+                        Value::GlobalVars => match &item {
+                            Value::Str(name) => self.find_str(name).is_some_and(|id| self.global_names.contains_key(&id)),
+                            _ => false,
+                        },
                         other => {
                             let items = host.contents(other).map_err(Trap::Runtime)?;
                             items.iter().any(|i| i.dm_eq(&item))
@@ -2023,6 +2055,7 @@ impl Vm {
                         }
                     }
                     Value::Null => {}
+                    Value::GlobalVars => state.items = self.global_var_names(),
                     other => state.items = host.contents(other).map_err(Trap::Runtime)?,
                 }
                 Self::frame(fib).iter = Some(state);

@@ -344,6 +344,9 @@ impl Vm {
                     // `initial(P.x)` where P holds a path as text (`path = "/obj/x"`): DreamDaemon answers null, no error
                     // (host corpus `census_initial_of_text_path`).
                     Value::Str(_) => Ok(Value::Null),
+                    // `initial(O.name)` where O holds an instance prototype (`/obj/x{name = "y"}`): null, not the override nor the
+                    // type's default (the wiki catalogue; host corpus `initial_of_instance`).
+                    Value::Inst(_) => Ok(Value::Null),
                     other => Err(Trap::Runtime(format!("initial() of {}", other.kind_name()))),
                 }
             }

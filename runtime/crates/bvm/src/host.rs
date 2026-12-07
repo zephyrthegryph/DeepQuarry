@@ -227,6 +227,13 @@ pub trait Host {
         Err("host: operator on objects is not supported".into())
     }
 
+    /// `a ~= b` of two objects the host compares by value (`Some`: two /matrix with the same six numbers; host corpus
+    /// `appearance_vars_equivalent`); `None` compares them by identity.
+    fn objects_equivalent(&mut self, a: ObjId, b: ObjId) -> Option<bool> {
+        let _ = (a, b);
+        None
+    }
+
     /// A list proc the host runs itself on `l` (`Some`), before the interpreter's own (`None`): `A.contents.Add(T)` moves `T`.
     fn list_proc_first(&mut self, l: ListId, name: &[u8], args: &[Value]) -> Option<HostResult<Value>> {
         let _ = (l, name, args);

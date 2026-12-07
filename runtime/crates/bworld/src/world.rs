@@ -394,6 +394,15 @@ impl World {
             let c = self.types.info(ty).vars.get(at as usize).map(|e| e.1);
             out.push(c.map_or(Value::Null, |c| self.const_value(&c)));
         }
+        // A compiled `color = "#000"` reads back normalised on an instance (`#000000`), while `initial(color)` keeps the text
+        // (host corpus `color_text_normalised`).
+        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i));
+        if let Some(slot) = self.var_slot(ty, self.names.builtin.color).filter(|_| holder) {
+            if let Some(Value::Str(t)) = out.get(slot) {
+                let (stored, _) = crate::icons::color_var_text(t);
+                out[slot] = stored.unwrap_or(Value::Null);
+            }
+        }
         let d: Arc<[Value]> = out.into();
         self.defaults[ty.index()] = Some(d.clone());
         d

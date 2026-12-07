@@ -453,7 +453,7 @@ impl Host for World {
         let ty = o.ty?;
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
             // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && self.image.string(name) != b"appearance";
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
         // Built-ins `real_get` computes from the object itself, read by id (never written through the cache).
@@ -590,6 +590,18 @@ impl Host for World {
         // An /icon written to an atom's or an image's `icon` is stored as a cache resource (`istype(A.icon, /icon)` is false
         // after; host corpus `image_template`; test `preview_async_matches_getflaticon`).
         let value = if name.id == self.names.builtin.icon && self.is_appearance_holder(obj) { self.appearance_icon_value(value)? } else { value };
+        // `color = "text"` stores the normalised colour and sets `alpha` from the alpha digits (host corpus `color_text_normalised`).
+        let value = match &value {
+            Value::Str(t) if name.id == self.names.builtin.color && self.is_appearance_holder(obj) => {
+                let (stored, alpha) = crate::icons::color_var_text(t);
+                if let Some(a) = alpha {
+                    let alpha_name = self.names.builtin.alpha;
+                    self.set_var(obj, Name { id: alpha_name, text: b"alpha" }, Value::Num(f32::from(a)))?;
+                }
+                stored.unwrap_or(Value::Null)
+            }
+            _ => value,
+        };
         let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
@@ -786,6 +798,13 @@ impl Host for World {
             }
             _ => Ok(()),
         }
+    }
+
+    fn objects_equivalent(&mut self, a: ObjId, b: ObjId) -> Option<bool> {
+        if !(self.is_matrix(&Value::Obj(a)) && self.is_matrix(&Value::Obj(b))) {
+            return None;
+        }
+        Some(matches!((self.matrix_read(a), self.matrix_read(b)), (Ok(x), Ok(y)) if x == y))
     }
 
     fn operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<HostResult<Value>> {
