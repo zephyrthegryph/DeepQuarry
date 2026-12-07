@@ -913,6 +913,21 @@ overlays 2
 === visibility_boolean
 1 1 0 1 1 1 0 1
 === end
+=== walk_family
+called at 1
+move t2 to 2 dir 4
+move t4 to 3 dir 4
+move t6 to 4 dir 4
+walk_to t9 at 4
+move t1 to 3 dir 8
+move t2 to 2 dir 8
+move t3 to 1 dir 8
+walk t3 at 1
+away t4 at 1
+move t1 to 2 dir 4
+move t2 to 3 dir 4
+towards deleted t4 at 3
+=== end
 === walk_stop
 1 1 1 2,2
 === end

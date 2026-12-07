@@ -919,3 +919,39 @@ var/global/match6_gv_beta = "b"
         out += " [isnull(O.visibility) ? "null" : O.visibility]"
     world.log << "[out] [O.invisibility]"
     del(O)
+
+var/global/match6_walk_t0 = 0
+/obj/match6_walker
+/obj/match6_walker/Move(NewLoc, Dir)
+    var/turf/T = NewLoc
+    world.log << "move t[world.time - match6_walk_t0] to [T.x] dir [Dir]"
+    return ..()
+
+// walk_to(), walk() and walk_away() step the mover through its Move() on the world clock until stopped (chemsmoke walk_to(smoke, T),
+// test ownership_chem_smoke_not_dropped).
+/proc/snip_walk_family()
+    var/obj/match6_walker/M = new(locate(1, 3, 1))
+    var/obj/T = new(locate(5, 3, 1))
+    match6_walk_t0 = world.time
+    walk_to(M, T, 1, 2)
+    world.log << "called at [M.x]"
+    sleep(9)
+    world.log << "walk_to t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk(M, WEST)
+    sleep(3)
+    walk(M, 0)
+    world.log << "walk t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk_away(M, T, 3, 0)
+    sleep(4)
+    walk(M, 0)
+    world.log << "away t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk_towards(M, T, 1)
+    sleep(2)
+    del(T)
+    sleep(2)
+    world.log << "towards deleted t[world.time - match6_walk_t0] at [M.x]"
+    walk(M, 0)
+    del(M)

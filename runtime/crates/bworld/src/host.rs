@@ -438,6 +438,7 @@ impl Host for World {
             return Ok(());
         }
         self.relocate(obj, None);
+        self.walks.remove(&obj.0);
         self.contents_fresh.remove(&obj);
         let inside: Vec<ObjId> = std::mem::take(&mut self.obj_mut(obj).contents);
         for c in inside {
@@ -1344,56 +1345,7 @@ impl Host for World {
             // `step_rand(A)`: one `Move()` toward one of the eight directions, drawn from the world's generator (one draw). Which
             // direction DreamDaemon draws, and whether it retries a blocked one, is not matched: host corpus `step_rand_moves_once`
             // checks only that the mover ends on an adjacent turf and the flag.
-            "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => {
-                let Some(Value::Obj(m)) = args.first() else { return Ok(Value::Num(0.0)) };
-                let m = *m;
-                let Some(p) = self.coords(m) else { return Ok(Value::Num(0.0)) };
-                let dir = if name == "StepRand" {
-                    const DIRS: [i32; 8] = [NORTH, SOUTH, EAST, WEST, NORTH | EAST, NORTH | WEST, SOUTH | EAST, SOUTH | WEST];
-                    DIRS[((vm.rand_unit() * 8.0) as usize).min(7)]
-                } else if name == "Step" {
-                    args.get(1).and_then(num).unwrap_or(0.0) as i32
-                } else {
-                    let Some(Value::Obj(t)) = args.get(1) else { return Ok(Value::Num(0.0)) };
-                    let Some(q) = self.coords(*t) else { return Ok(Value::Num(0.0)) };
-                    if p[2] != q[2] {
-                        return Ok(Value::Num(0.0));
-                    }
-                    let (dx, dy) = (i32::from(q[0]) - i32::from(p[0]), i32::from(q[1]) - i32::from(p[1]));
-                    let dist = dx.abs().max(dy.abs());
-                    let limit = args.get(2).and_then(num).unwrap_or(if name == "StepAway" { 5.0 } else { 0.0 }) as i32;
-                    if (name == "StepTo" && dist <= limit) || (name == "StepAway" && dist > limit) {
-                        return Ok(Value::Num(0.0));
-                    }
-                    let mut d = 0;
-                    d |= if dy > 0 { NORTH } else if dy < 0 { SOUTH } else { 0 };
-                    d |= if dx > 0 { EAST } else if dx < 0 { WEST } else { 0 };
-                    if name == "StepAway" {
-                        let (ax, ay) = dir_delta(d);
-                        d = 0;
-                        d |= if ay < 0 { NORTH } else if ay > 0 { SOUTH } else { 0 };
-                        d |= if ax < 0 { EAST } else if ax > 0 { WEST } else { 0 };
-                    }
-                    d
-                };
-                if dir == 0 {
-                    return Ok(Value::Num(0.0));
-                }
-                let (dx, dy) = dir_delta(dir);
-                let Some(to) = self.turf_at(i32::from(p[0]) + dx, i32::from(p[1]) + dy, i32::from(p[2])) else { return Ok(Value::Num(0.0)) };
-                let mover = self.obj(m).ty.zip(vm.find_str(b"Move")).and_then(|(ty, n)| vm.find_proc(ty, n));
-                // The flag is 1 or 0 whatever Move() answered (`step_builtins`: the override returns `..()`, 32, and step() gives 1).
-                match mover {
-                    Some(proc) => vm
-                        .call_sync(self, proc, Value::Obj(m), vec![Value::Obj(to), Value::Num(dir as f32)])
-                        .map(|r| Value::bool(r.truthy()))
-                        .map_err(|e| e.message),
-                    None => {
-                        self.relocate(m, Some(to));
-                        Ok(Value::Num(1.0))
-                    }
-                }
-            }
+            "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => self.step_builtin(vm, name, args),
             // `get_step_away(ref, trg)` with ref at trg: a random neighbour (host corpus `get_step_family`); otherwise the
             // plain builtin.
             "GetStepAway" => {
@@ -1743,18 +1695,18 @@ impl Host for World {
             // as var defaults, so making one is what the game reaches.
             "GeneratorInitialize" => Ok(Value::List(self.lists.alloc_items(args.to_vec()))),
             "IconNew" => self.icon_new(args),
-            // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
-            "Walk" => match args.get(1) {
-                Some(Value::Num(d)) if *d == 0.0 => Ok(Value::Null),
-                None | Some(Value::Null) => Ok(Value::Null),
-                Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
-            },
-            // `walk_to(A, 0)` (secbot's stop) and the other walks with no target object stop A's walk, as `walk(A, 0)` does; a walk
-            // toward or away from an object raises (no movement loop).
-            "WalkTo" | "WalkAway" | "WalkTowards" | "WalkToSpeed" | "WalkAwaySpeed" | "WalkTowardsSpeed" => match args.get(1) {
-                None | Some(Value::Null) | Some(Value::Num(_)) => Ok(Value::Null),
-                Some(_) => Err(format!("host: {name}() toward an object is not implemented (no movement loop)")),
-            },
+            // The walks: each repeats one step builtin on the world clock (`set_walk`, `step_walks`; host corpus `walk_family`).
+            "Walk" | "WalkSpeed" => self.set_walk(&args.first().cloned().unwrap_or(Value::Null), "Step", args.get(1).cloned().unwrap_or(Value::Null), None, args.get(2)),
+            "WalkRand" | "WalkRandSpeed" => self.set_walk(&args.first().cloned().unwrap_or(Value::Null), "StepRand", Value::Null, None, args.get(1)),
+            "WalkTo" | "WalkToSpeed" => {
+                let min = args.get(2).cloned().unwrap_or(Value::Num(0.0));
+                self.set_walk(&args.first().cloned().unwrap_or(Value::Null), "StepTo", args.get(1).cloned().unwrap_or(Value::Null), Some(min), args.get(3))
+            }
+            "WalkAway" | "WalkAwaySpeed" => {
+                let max = args.get(2).cloned().filter(|v| !v.is_null()).unwrap_or(Value::Num(5.0));
+                self.set_walk(&args.first().cloned().unwrap_or(Value::Null), "StepAway", args.get(1).cloned().unwrap_or(Value::Null), Some(max), args.get(3))
+            }
+            "WalkTowards" | "WalkTowardsSpeed" => self.set_walk(&args.first().cloned().unwrap_or(Value::Null), "StepTowards", args.get(1).cloned().unwrap_or(Value::Null), None, args.get(2)),
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),
@@ -1945,6 +1897,118 @@ impl Host for World {
 }
 
 impl World {
+    /// `step()` and its family, one call (`builtin_vm`; a walk repeats one: `step_walks`).
+    fn step_builtin(&mut self, vm: &mut rustydream_bvm::Vm, name: &str, args: &[Value]) -> HostResult<Value> {
+            let Some(Value::Obj(m)) = args.first() else { return Ok(Value::Num(0.0)) };
+            let m = *m;
+            let Some(p) = self.coords(m) else { return Ok(Value::Num(0.0)) };
+            let dir = if name == "StepRand" {
+                const DIRS: [i32; 8] = [NORTH, SOUTH, EAST, WEST, NORTH | EAST, NORTH | WEST, SOUTH | EAST, SOUTH | WEST];
+                DIRS[((vm.rand_unit() * 8.0) as usize).min(7)]
+            } else if name == "Step" {
+                args.get(1).and_then(num).unwrap_or(0.0) as i32
+            } else {
+                let Some(Value::Obj(t)) = args.get(1) else { return Ok(Value::Num(0.0)) };
+                let Some(q) = self.coords(*t) else { return Ok(Value::Num(0.0)) };
+                if p[2] != q[2] {
+                    return Ok(Value::Num(0.0));
+                }
+                let (dx, dy) = (i32::from(q[0]) - i32::from(p[0]), i32::from(q[1]) - i32::from(p[1]));
+                let dist = dx.abs().max(dy.abs());
+                let limit = args.get(2).and_then(num).unwrap_or(if name == "StepAway" { 5.0 } else { 0.0 }) as i32;
+                if (name == "StepTo" && dist <= limit) || (name == "StepAway" && dist > limit) {
+                    return Ok(Value::Num(0.0));
+                }
+                let mut d = 0;
+                d |= if dy > 0 { NORTH } else if dy < 0 { SOUTH } else { 0 };
+                d |= if dx > 0 { EAST } else if dx < 0 { WEST } else { 0 };
+                if name == "StepAway" {
+                    let (ax, ay) = dir_delta(d);
+                    d = 0;
+                    d |= if ay < 0 { NORTH } else if ay > 0 { SOUTH } else { 0 };
+                    d |= if ax < 0 { EAST } else if ax > 0 { WEST } else { 0 };
+                }
+                d
+            };
+            if dir == 0 {
+                return Ok(Value::Num(0.0));
+            }
+            let (dx, dy) = dir_delta(dir);
+            let Some(to) = self.turf_at(i32::from(p[0]) + dx, i32::from(p[1]) + dy, i32::from(p[2])) else { return Ok(Value::Num(0.0)) };
+            let mover = self.obj(m).ty.zip(vm.find_str(b"Move")).and_then(|(ty, n)| vm.find_proc(ty, n));
+            // The flag is 1 or 0 whatever Move() answered (`step_builtins`: the override returns `..()`, 32, and step() gives 1).
+            match mover {
+                Some(proc) => vm
+                    .call_sync(self, proc, Value::Obj(m), vec![Value::Obj(to), Value::Num(dir as f32)])
+                    .map(|r| Value::bool(r.truthy()))
+                    .map_err(|e| e.message),
+                None => {
+                    self.relocate(m, Some(to));
+                    Ok(Value::Num(1.0))
+                }
+            }
+    }
+
+    /// Start or stop a walk (`walk()`, `walk_to()`, ...): `step` is the builtin it repeats, `target` its object or direction,
+    /// `limit` the `min`/`max`. A walk with no object target (`walk_to(A, 0)`, `walk(A, 0)`) stops the mover's walk.
+    fn set_walk(&mut self, mover: &Value, step: &'static str, target: Value, limit: Option<Value>, lag: Option<&Value>) -> HostResult<Value> {
+        let Value::Obj(m) = mover else { return Ok(Value::Null) };
+        let stops = match step {
+            "Step" => !target.truthy(),
+            "StepRand" => false,
+            _ => !matches!(target, Value::Obj(_)),
+        };
+        if stops {
+            self.walks.remove(&m.0);
+            return Ok(Value::Null);
+        }
+        let lag = lag.and_then(num).unwrap_or(0.0).max(0.0);
+        let tick = if self.image.world.tick_lag_ms == 0 { 1.0 } else { self.image.world.tick_lag_ms as f32 / 100.0 };
+        // The first step is one lag (at least one tick) after the call (host corpus `walk_family`).
+        let next = self.time + lag.max(tick);
+        self.walks.insert(m.0, crate::world::Walk { step, target, limit, lag, next });
+        Ok(Value::Null)
+    }
+
+    /// The world time of the next walk step, if any mover walks.
+    pub fn next_walk_at(&self) -> Option<f32> {
+        self.walks.values().map(|w| w.next).min_by(f32::total_cmp)
+    }
+
+    /// Take every walk step due at `now`, in mover order: each is one call of its step builtin (the mover's `Move()`). A walk
+    /// whose mover or target object is gone stops (host corpus `walk_family`: `walk_towards` stops when its target is deleted).
+    /// Returns the errors the steps raised.
+    pub fn step_walks(&mut self, vm: &mut rustydream_bvm::Vm, now: f32) -> Vec<String> {
+        let due: Vec<u32> = self.walks.iter().filter(|(_, w)| w.next <= now).map(|(k, _)| *k).collect();
+        let tick = if self.image.world.tick_lag_ms == 0 { 1.0 } else { self.image.world.tick_lag_ms as f32 / 100.0 };
+        let mut errors = Vec::new();
+        for k in due {
+            let Some(w) = self.walks.get(&k).cloned() else { continue };
+            let gone = |o: &Value, me: &Self| match o {
+                Value::Obj(x) => me.objects.get(x.0 as usize).is_none_or(|ob| ob.deleted),
+                _ => false,
+            };
+            if gone(&Value::Obj(ObjId(k)), self) || gone(&w.target, self) {
+                self.walks.remove(&k);
+                continue;
+            }
+            let mut args = vec![Value::Obj(ObjId(k))];
+            if w.step != "StepRand" {
+                args.push(w.target.clone());
+            }
+            if let Some(l) = w.limit.clone() {
+                args.push(l);
+            }
+            if let Some(cur) = self.walks.get_mut(&k) {
+                cur.next = now + w.lag.max(tick);
+            }
+            if let Err(e) = self.step_builtin(vm, w.step, &args) {
+                errors.push(format!("{}: {e}", w.step));
+            }
+        }
+        errors
+    }
+
     /// The proc value of `/T/proc/name` when `T` itself lists it (the image writes underscores as spaces).
     pub(crate) fn own_proc_value(&mut self, t: TypeId, name: &str) -> Option<Value> {
         let a = self.names.intern(name.as_bytes());
