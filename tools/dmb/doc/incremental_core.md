@@ -2611,6 +2611,35 @@ rows reused by certificate, every other table written), final validation 0.02-0.
 addstr, dropstr and header add or remove a key (a string, a type) and compose fully by design, as does an `edit` that
 follows a header toggle (the toggle removes a type key).
 
+#### Step 2 (landed): encode by rows
+
+Of bind_assignments, encode and output_stage, only encode still ran on the delta path: step 1's admission already
+skips bind_assignments and output_stage when the answers and the stage identity are unchanged. `Dmb::encode_changed_rows`
+(`tools/dmb/src/dmb.rs`, `dmb_write.rs::overwrite_rows`) encodes on the previous image's list certificate: the changed
+list rows are spliced (`ListEncoding::splice_with`), the changed procedure and variable rows overwritten in place, the
+image hashed once. The undo log names the rows (`UndoLog::changed_rows`); the header must be the previous one. A
+procedure row whose extended-flags presence flips (its size changes), a count or the variable footer that disagrees with
+the model, or an object ID beyond the width is refused and the image is encoded in full (`native compose: encoded in
+full (rows: <reason>)`). Unit test: `changed_rows_encode_equals_canonical_encoding`. In verify mode the delta's bytes are
+compared with a fresh encode of the full composition's model (`native compose verify: image equal (N bytes)`).
+
+Proof: `edit#1..#10`, `DMB_COMPOSE_VERIFY=1`: 10 of 10 by delta and encoded by rows (3 lists, 1 procedure, 0
+variables), 0 row mismatches, image equal (115507830 bytes) every time; `dmb-equiv` after `edit#10` against cold:
+EQUIVALENT.
+
+Body, 5 requests in a row (median):
+
+| run | wall / CPU-s | compose / CPU-s | delta encode |
+|---|---|---|---|
+| master | 9.77 / 15.60 | 3.00 / 4.0 | (encode 0.35) |
+| step 1 | 7.51 / 12.95 | 0.56 / 1.6 | 0.27 |
+| step 2 | 6.97 / 12.50 | 0.33 / 1.3 | 0.05 (of which `compose.encode_rows` 0.046: one 115 MB copy and hash) |
+
+Rows rewritten: 1 procedure row, 3 lists, its local variables (0 on this shape); bytes rewritten: those rows, the rest
+copied. What the 0.33 s is now: about 0.2 s between `compilation.prepared` and `compilation.sealed`
+(`PreparedResourceValues::capture`, dropping the request's resolver memo, `validate_projected`), then admission 0.02,
+final validation 0.03, encode 0.05.
+
 #### Decision 5 (publish)
 
 `publish_install.rs` already hard-links the outputs inside compile roots (marker `.dmb-link-outputs`,
