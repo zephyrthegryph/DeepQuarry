@@ -622,7 +622,8 @@ impl Vm {
             0xf5 => b(matches!(a[0], Value::Type { .. } | Value::Prim(_) | Value::Proc(_))),
             // `isfile()`: a compiled resource or a `file("path")` value (a host object).
             0xe4 => b(matches!(a[0], Value::Res(_)) || host.is_file(&a[0])),
-            0x28 | 0x166 => b(false),
+            0x28 => b(host.is_icon(&a[0])),
+            0x166 => b(false),
             0xa5 | 0xa6 => {
                 let items: Vec<Value> = if a.len() == 1 {
                     Self::list_items(host, &a[0]).unwrap_or_else(|| a.to_vec())

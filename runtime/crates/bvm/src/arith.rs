@@ -329,6 +329,9 @@ impl Vm {
         if let Value::List(l) = old {
             let rhs_items: Vec<Value> = match &rhs {
                 Value::List(r) => host.lists().get(*r).map(|x| x.items.clone()).unwrap_or_default(),
+                // `L += null` appends a null and `L -= null` removes one (host corpus `list_add_null`: the pipe network's
+                // `upserts += port_air(index)` keeps its triples aligned when a port has no air).
+                Value::Null if matches!(binop, OP_ADD | OP_SUB) => vec![Value::Null],
                 Value::Null => Vec::new(),
                 other => vec![other.clone()],
             };

@@ -54,3 +54,13 @@ golden block has an empty second line).
 A world that never sets `view`: DreamDaemon reads 2 on this 5x5 map (the default view of 5 clamped to the map), bworld 5. The
 image does not record that the view was left implicit (header flag 0x200), so the clamp cannot be told from an explicit
 `view = 5`.
+
+## savefile_roundtrip_fresh
+
+A second `new /savefile(path)` of a path a first handle still holds: DreamDaemon's first `>>` through the second handle reads
+null, the next reads the value (`savefile_reopen_variants` shows it on two reads of one key). bworld reads the value both
+times. Not modelled: the game opens each savefile once.
+
+## savefile_reopen_variants
+
+As `savefile_roundtrip_fresh`.

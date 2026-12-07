@@ -1,7 +1,7 @@
 //! Icon pixels: `/icon` Blend, Insert and GetPixel over decoded frames (the data the game reads back: sizes, states, the
 //! blended pixels). An icon's frames are decoded from its PNG sheet on the first pixel operation; decoded sheets are shared
 //! per PNG. Results measured on DreamDaemon 516.1687 (host corpus `census_icon_*`). Not implemented (they still raise by
-//! name): Scale, Crop, Shift, Turn, Flip, SwapColor, DrawBox, MapColors, SetIntensity, ICON_AND/ICON_OR blending.
+//! name): Shift, Flip, DrawBox, SetIntensity, ICON_AND/ICON_OR blending.
 
 use std::sync::Arc;
 
@@ -99,7 +99,7 @@ impl World {
         let mut out = Vec::with_capacity(self.icons[i].states.len());
         for st in &self.icons[i].states {
             // The state's first cell in the sheet: every cell before it, in sheet order.
-            let at = sheet.iter().position(|s| s.name == st.name && s.directions == st.directions && s.frames == st.frames && s.movement == st.movement);
+            let at = st.sheet.or_else(|| sheet.iter().position(|s| s.name == st.name && s.directions == st.directions && s.frames == st.frames && s.movement == st.movement));
             let before: u32 = at.map_or(0, |k| sheet[..k].iter().map(|s| s.directions * s.frames).sum());
             let n = st.directions * st.frames;
             let mut frames = Vec::with_capacity(n as usize);
@@ -197,7 +197,7 @@ impl World {
         };
         let at = self.icons[i].states.iter().position(|s| s.name == name && s.movement == moving);
         if dir.is_none() && frame.is_none() {
-            let st = IconState { name, directions: src_state.directions, frames: src_state.frames, movement: moving };
+            let st = IconState { name, sheet: None, directions: src_state.directions, frames: src_state.frames, movement: moving };
             let px = self.icons[i].pixels.get_or_insert_with(Vec::new);
             match at {
                 Some(k) => {
@@ -216,7 +216,7 @@ impl World {
         let k = match at {
             Some(k) => k,
             None => {
-                self.icons[i].states.push(IconState { name, directions: 1, frames: 1, movement: moving });
+                self.icons[i].states.push(IconState { name, sheet: None, directions: 1, frames: 1, movement: moving });
                 self.icons[i].pixels.get_or_insert_with(Vec::new).push(vec![img.clone()]);
                 self.icons[i].states.len() - 1
             }
@@ -261,6 +261,237 @@ impl World {
             p[k] = frames;
         }
         Ok(Value::Null)
+    }
+
+    /// `I.SwapColor(old, new)`: args `[I, old, new]`. Every pixel of colour `old` becomes `new` (null: transparent). An `old`
+    /// with no alpha matches the colour at any alpha and keeps the pixel's alpha (host corpus `icon_swapcolor`).
+    pub fn icon_swap_color(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let color = |v: Option<&Value>| -> Result<Option<([u8; 4], bool)>, String> {
+            match v {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::Str(t)) => {
+                    let c = parse_color(t).ok_or_else(|| format!("icon SwapColor: bad color {:?}", String::from_utf8_lossy(t)))?;
+                    Ok(Some((c, matches!(t.len(), 5 | 9))))
+                }
+                Some(other) => Err(format!("icon SwapColor with a {}", other.kind_name())),
+            }
+        };
+        let Some((old, old_alpha)) = color(args.get(1))? else { return Ok(Value::Null) };
+        let new = color(args.get(2))?;
+        self.icon_pixels(i)?;
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                f.map_pixels(|p| {
+                    let hit = if old_alpha { p == old || (old[3] == 0 && p[3] == 0) } else { p[3] != 0 && p[..3] == old[..3] };
+                    if !hit {
+                        return p;
+                    }
+                    match new {
+                        None => [0, 0, 0, 0],
+                        Some((n, true)) => n,
+                        Some((n, false)) => [n[0], n[1], n[2], if old_alpha { 255 } else { p[3] }],
+                    }
+                });
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    /// `I.MapColors(...)`: args `[I, a...]`. A colour matrix: 9 or 12 numbers (rows r, g, b, then the constant row; alpha is
+    /// kept), 20 (rows r, g, b, a, constant), or 3 to 5 colours, each a row (`#rrggbb` rows leave alpha alone; any
+    /// `#rrggbbaa` row makes the alpha rows count). Each channel is `sum(input * row) + constant * 255`, clamped and rounded
+    /// (host corpus `icon_mapcolors_*`).
+    pub fn icon_map_colors(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let rest = &args[1.min(args.len())..];
+        // m[input][output] for inputs r, g, b, a and the constant row 4.
+        let mut m = [[0f32; 4]; 5];
+        for (k, row) in m.iter_mut().enumerate().take(4) {
+            row[k] = 1.0;
+        }
+        let nums: Option<Vec<f32>> = rest.iter().map(|v| match v {
+            Value::Num(n) => Some(*n),
+            Value::Null => Some(0.0),
+            _ => None,
+        }).collect();
+        match nums {
+            Some(n) if matches!(n.len(), 9 | 12) => {
+                for r in 0..3 {
+                    for c in 0..3 {
+                        m[r][c] = n[r * 3 + c];
+                    }
+                }
+                if n.len() == 12 {
+                    m[4][..3].copy_from_slice(&n[9..12]);
+                }
+            }
+            // 16 numbers (no constant row) raise in DreamDaemon 516 (host corpus `icon_mapcolors_numbers`).
+            Some(n) if n.len() == 16 => return Err("list index out of bounds".into()),
+            Some(n) if n.len() == 20 => {
+                for r in 0..4 {
+                    for c in 0..4 {
+                        m[r][c] = n[r * 4 + c];
+                    }
+                }
+                m[4].copy_from_slice(&n[16..20]);
+            }
+            Some(n) => return Err(format!("icon MapColors with {} numbers", n.len())),
+            None => {
+                let mut rows = Vec::new();
+                let mut alpha = false;
+                for v in rest {
+                    match v {
+                        Value::Str(t) => {
+                            rows.push(parse_color(t).ok_or_else(|| format!("icon MapColors: bad color {:?}", String::from_utf8_lossy(t)))?);
+                            alpha |= matches!(t.len(), 5 | 9);
+                        }
+                        Value::Null => rows.push([0, 0, 0, 0]),
+                        other => return Err(format!("icon MapColors with a {}", other.kind_name())),
+                    }
+                }
+                let f = |c: [u8; 4], a: bool| [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, if a { c[3] as f32 / 255.0 } else { 0.0 }];
+                let order: &[usize] = match (alpha, rows.len()) {
+                    (false, 3) => &[0, 1, 2],
+                    (false, 4) => &[0, 1, 2, 4],
+                    (true, 4) => &[0, 1, 2, 3],
+                    (true, 5) => &[0, 1, 2, 3, 4],
+                    (_, n) => return Err(format!("icon MapColors with {n} colours")),
+                };
+                for (k, &r) in order.iter().enumerate() {
+                    let mut row = f(rows[k], alpha);
+                    if !alpha && r < 3 {
+                        row[3] = 0.0;
+                    }
+                    m[r] = row;
+                }
+                if !alpha {
+                    m[3] = [0.0, 0.0, 0.0, 1.0];
+                }
+            }
+        }
+        self.icon_pixels(i)?;
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                f.map_pixels(|p| {
+                    let x = [p[0] as f32, p[1] as f32, p[2] as f32, p[3] as f32];
+                    let mut out = [0u8; 4];
+                    for (c, o) in out.iter_mut().enumerate() {
+                        let v = x[0] * m[0][c] + x[1] * m[1][c] + x[2] * m[2][c] + x[3] * m[3][c] + 255.0 * m[4][c];
+                        *o = v.round().clamp(0.0, 255.0) as u8;
+                    }
+                    out
+                });
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    /// `I.Crop(x1, y1, x2, y2)`: args `[I, x1, y1, x2, y2]`. 1-based, inclusive, from the bottom-left; outside the icon is
+    /// transparent, and the icon takes the new size (host corpus `icon_crop_scale`).
+    pub fn icon_crop(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let n = |k: usize| args.get(k).and_then(Value::as_num).unwrap_or(1.0) as i64;
+        let (x1, y1, x2, y2) = (n(1), n(2), n(3), n(4));
+        self.icon_pixels(i)?;
+        let h = i64::from(self.icons[i].height);
+        let (w2, h2) = ((x2 - x1 + 1).max(0) as u32, (y2 - y1 + 1).max(0) as u32);
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                // Rows run from the top in the image.
+                *f = f.crop_byond(x1, h - y2 + 1, x2, h - y1 + 1, IconLimits::default()).map_err(|e| format!("icon Crop: {e}"))?;
+            }
+        }
+        self.icons[i].width = w2;
+        self.icons[i].height = h2;
+        Ok(Value::Null)
+    }
+
+    /// `I.Scale(width, height)`: args `[I, width, height]`. Nearest-neighbour (DreamDaemon's filter is not measured beyond
+    /// whole-pixel sizes; host corpus `icon_crop_scale`).
+    pub fn icon_scale(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let w = args.get(1).and_then(Value::as_num).unwrap_or(0.0).max(0.0) as u32;
+        let h = args.get(2).and_then(Value::as_num).unwrap_or(w as f32).max(0.0) as u32;
+        self.icon_pixels(i)?;
+        if self.icons[i].width == w && self.icons[i].height == h {
+            return Ok(Value::Null);
+        }
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                *f = f.scale_nearest(w, h, IconLimits::default()).map_err(|e| format!("icon Scale: {e}"))?;
+            }
+        }
+        self.icons[i].width = w;
+        self.icons[i].height = h;
+        Ok(Value::Null)
+    }
+
+    /// `turn(icon, angle)`: a new icon turned clockwise by a multiple of 90 degrees (the holomap's minimap directions).
+    /// Other angles raise (DreamDaemon rotates and resamples; not measured).
+    pub(crate) fn icon_turn(&mut self, v: &Value, angle: f32) -> Result<Value, String> {
+        let i = self.icon_index(v)?;
+        let quarter = (angle / 90.0).round();
+        if (angle - quarter * 90.0).abs() > f32::EPSILON {
+            return Err(format!("turn() of an icon by {angle} degrees (not a multiple of 90) is not implemented"));
+        }
+        self.icon_pixels(i)?;
+        let mut d = self.icons[i].clone();
+        let turn = match (quarter as i32).rem_euclid(4) {
+            0 => None,
+            1 => Some(rustydream_resources::icon::QuarterTurn::Clockwise),
+            2 => Some(rustydream_resources::icon::QuarterTurn::Half),
+            _ => Some(rustydream_resources::icon::QuarterTurn::CounterClockwise),
+        };
+        if let Some(t) = turn {
+            for frames in d.pixels.as_mut().into_iter().flatten() {
+                for f in frames.iter_mut() {
+                    *f = f.turn(t, IconLimits::default()).map_err(|e| format!("icon turn: {e}"))?;
+                }
+            }
+            if t != rustydream_resources::icon::QuarterTurn::Half {
+                std::mem::swap(&mut d.width, &mut d.height);
+            }
+        }
+        self.icons.push(d);
+        let id = self.icons.len() - 1;
+        Ok(Value::Obj(self.push_obj(Kind::Icon(id))))
+    }
+
+    /// The icon as a DMI file: every state's images on one sheet (frame-major per state, as the DMI order is), with the
+    /// state list in its Description (`fcopy_rsc(icon)` then `fcopy()` to a path: `human_dirs_mask`).
+    pub(crate) fn icon_dmi_bytes(&mut self, i: usize) -> Result<Vec<u8>, String> {
+        self.icon_pixels(i)?;
+        let (w, h) = (self.icons[i].width.max(1), self.icons[i].height.max(1));
+        let states = self.icons[i].states.clone();
+        let px = self.icons[i].pixels.clone().unwrap_or_default();
+        let cells: Vec<&IconImage> = px.iter().flatten().collect();
+        let n = cells.len().max(1) as u32;
+        let columns = (f64::from(n).sqrt().ceil() as u32).max(1);
+        let rows = n.div_ceil(columns);
+        let mut sheet = blank(w * columns, h * rows);
+        for (k, img) in cells.iter().enumerate() {
+            let k = k as u32;
+            sheet.insert(img, ((k % columns) * w) as i32, ((k / columns) * h) as i32);
+        }
+        let mut desc = format!("# BEGIN DMI\nversion = 4.0\n\twidth = {w}\n\theight = {h}\n");
+        for st in &states {
+            desc.push_str(&format!("state = \"{}\"\n\tdirs = {}\n\tframes = {}\n", st.name, st.directions.max(1), st.frames.max(1)));
+            if st.movement {
+                desc.push_str("\tmovement = 1\n");
+            }
+        }
+        desc.push_str("# END DMI\n");
+        let meta = rustydream_resources::runtime::DmiMetadata {
+            raw_description: desc,
+            version: Some("4.0".into()),
+            width: Some(w),
+            height: Some(h),
+            states: Vec::new(),
+            unknown: Default::default(),
+        };
+        let icon = rustydream_resources::icon::DecodedIcon { image: sheet, source_dmi: Some(meta) };
+        rustydream_resources::icon::encode_decoded_icon(&icon, IconLimits::default()).map_err(|e| format!("icon to DMI: {e}"))
     }
 
     /// `I.GetPixel(x, y, icon_state, dir, frame, moving)`: args `[I, x, y, icon_state, dir, frame, moving]`. `"#rrggbb"`, or

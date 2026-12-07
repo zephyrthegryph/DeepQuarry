@@ -440,43 +440,50 @@ impl Host for World {
     }
 
     fn builtin_var_names(&mut self, obj: ObjId) -> Vec<Vec<u8>> {
+        // DreamDaemon 516's order (host corpus `vars_atom_*`): each kind lists its own block and the atom block in a fixed
+        // order, `tag`, `type`, `parent_type` and `vars` inside the atom block. Every name is listed whether or not the type
+        // gives it a value (`desc`, `icon_state`: a variants() row checks `"icon_state" in D.vars` before it writes).
+        const ATOM: &[&str] = &[
+            "type", "parent_type", "tag", "name", "desc", "suffix", "text", "icon", "icon_state", "overlays", "underlays", "dir",
+            "visibility", "luminosity", "opacity", "density", "layer", "gender", "mouse_over_pointer", "mouse_drag_pointer",
+            "mouse_drop_pointer", "mouse_drop_zone", "verbs", "vars", "contents", "invisibility", "infra_luminosity", "pixel_x",
+            "pixel_y", "mouse_opacity", "pixel_z", "override", "maptext", "maptext_width", "maptext_height", "transform", "alpha",
+            "color", "blend_mode", "appearance", "maptext_x", "maptext_y", "plane", "appearance_flags", "pixel_w", "filters",
+            "render_source", "render_target", "icon_w", "icon_z",
+        ];
+        const MOVABLE: &[&str] = &[
+            "animate_movement", "loc", "x", "y", "z", "screen_loc", "pixel_step_size", "bounds", "locs", "step_x", "step_y",
+            "step_size", "bound_x", "bound_y", "bound_width", "bound_height", "glide_size", "vis_contents", "vis_locs", "vis_flags",
+            "particles", "pixloc",
+        ];
+        const MOB_HEAD: &[&str] =
+            &["loc", "x", "y", "z", "sight", "client", "group", "ckey", "key", "see_in_dark", "see_invisible", "see_infrared"];
+        const MOB_TAIL: &[&str] = &[
+            "pixel_step_size", "animate_movement", "screen_loc", "bounds", "locs", "step_x", "step_y", "step_size", "bound_x",
+            "bound_y", "bound_width", "bound_height", "glide_size", "vis_contents", "vis_locs", "vis_flags", "particles", "pixloc",
+        ];
+        const TURF: &[&str] = &["loc", "x", "y", "z", "vis_contents", "vis_locs", "vis_flags", "pixloc"];
+        const AREA: &[&str] = &["pixloc"];
+        const IMAGE: &[&str] =
+            &["animate_movement", "loc", "x", "y", "z", "screen_loc", "pixel_step_size", "glide_size", "vis_contents"];
         let Some(ty) = self.type_of(obj) else { return Vec::new() };
-        let is_atom = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a));
-        if !is_atom {
+        let is = |r: Option<TypeId>| r.is_some_and(|a| self.types.is_a(ty, a));
+        let blocks: &[&[&str]] = if is(self.roots.mob) {
+            &[ATOM, MOB_HEAD, MOB_TAIL]
+        } else if is(self.roots.movable) {
+            &[MOVABLE, ATOM]
+        } else if is(self.roots.turf) {
+            &[TURF, ATOM]
+        } else if is(self.roots.area) {
+            &[AREA, ATOM]
+        } else if is(self.roots.atom) {
+            &[ATOM]
+        } else if self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i)) {
+            &[IMAGE, ATOM]
+        } else {
             return Vec::new();
-        }
-        // The type table's names that no DM declaration made (the record's builtins and BYOND's defaults), then the builtins
-        // the host computes on read.
-        let declared: std::collections::HashSet<rustydream_image::StrId> = {
-            let mut set = std::collections::HashSet::new();
-            let mut cur = Some(ty);
-            while let Some(t) = cur {
-                for d in &self.image.types[t.index()].var_decls {
-                    set.insert(d.name);
-                }
-                cur = self.types.info(t).parent;
-            }
-            set
         };
-        let mut out: Vec<Vec<u8>> = self
-            .types
-            .info(ty)
-            .vars
-            .iter()
-            .filter(|(n, _)| !declared.contains(n))
-            .map(|(n, _)| self.names.bytes(*n).to_vec())
-            .collect();
-        let mut computed: Vec<&[u8]> = vec![b"loc", b"x", b"y", b"z", b"contents", b"overlays", b"underlays", b"vis_contents", b"filters", b"transform", b"appearance", b"verbs"];
-        if self.is_obj_of(&Value::Obj(obj), self.roots.movable) {
-            computed.push(b"locs");
-        }
-        for c in computed {
-            if !out.iter().any(|n| n.as_slice() == c) {
-                out.push(c.to_vec());
-            }
-        }
-        out.retain(|n| !matches!(n.as_slice(), b"New" | b"Del" | b"Destroy" | b"tag" | b"type" | b"parent_type" | b"vars"));
-        out
+        blocks.iter().flat_map(|b| b.iter()).map(|n| n.as_bytes().to_vec()).collect()
     }
 
     fn operator(&mut self, op: u32, a: &Value, b: &Value) -> HostResult<Value> {
@@ -529,7 +536,9 @@ impl Host for World {
                     println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
                 }
                 if let Some(c) = self.log_capture.as_mut() {
-                    c.extend(String::from_utf8_lossy(text).lines().map(str::to_string));
+                    // Each write is one line, newlines inside it included: an empty text is an empty line and a text ending
+                    // in a newline is followed by one (host corpus `profile_sendmaps_json`, `fcopy_rsc_file`).
+                    c.extend(String::from_utf8_lossy(text).split('\n').map(|l| l.trim_end_matches('\r').to_string()));
                 }
                 Ok(())
             }
@@ -604,6 +613,8 @@ impl Host for World {
                 }
                 // The log is written as it is produced.
                 b"Flush" => return Ok(Some(Value::Null)),
+                // `world.Profile()` on a world that does not override it: the built-in (`call_parent`).
+                b"Profile" => return self.call_parent(receiver, name, args).map(Some),
                 // `world.SetConfig("env", name, value)` sets a process environment variable.
                 b"SetConfig" => {
                     return match (args.first(), args.get(1), args.get(2)) {
@@ -624,6 +635,14 @@ impl Host for World {
                     };
                 }
                 _ => {}
+            }
+        }
+        if let Value::Obj(o) = receiver {
+            if let Some(Kind::Savefile(id)) = self.objects.get(o.0 as usize).map(|x| &x.kind) {
+                let id = *id;
+                if name == b"ExportText" {
+                    return self.savefile_export_text(id, args.first()).map(Some);
+                }
             }
         }
         // A built-in event proc of an atom that no DM type overrides on this branch (`thing.Uncrossed(src)` on an /obj that never
@@ -689,10 +708,12 @@ impl Host for World {
             b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump" | b"Click" | b"DblClick" | b"MouseDown"
             | b"MouseUp" | b"MouseDrop" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel"
             | b"Stat" | b"Topic" => Ok(Value::Null),
-            // The profiler is not built; its controls do nothing and read back empty.
+            // The profiler is not built; its controls do nothing and read back empty: `format = "json"` is an empty JSON array, as
+            // DreamDaemon's sendmaps profile is with no clients (host corpus `profile_sendmaps_json`; `time_track` copies it).
             b"Profile" => {
                 self.gap("note: world.Profile() is a no-op (no profiler in the runtime)");
-                Ok(Value::Null)
+                let json = args.iter().any(|a| matches!(a, Value::Str(t) if &t[..] == b"json"));
+                Ok(if json { Value::text("[]") } else { Value::Null })
             }
             b"Move" => {
                 let to = match args.first() {
@@ -774,6 +795,29 @@ impl Host for World {
 
     fn is_file(&self, v: &Value) -> bool {
         matches!(v, Value::Obj(o) if self.objects.get(o.0 as usize).is_some_and(|ob| matches!(ob.kind, Kind::File(_))))
+    }
+
+    /// `isicon()` (host corpus `fcopy_rsc_icon`, `isicon_kinds`): a resource named `.dmi`/`.png`/`.gif`/`.jpg`/`.bmp` (not a
+    /// `file()` of one, not a text),
+    /// an icon value, or an object whose `icon` var holds one (an `/icon` datum).
+    fn is_icon(&mut self, v: &Value) -> bool {
+        let named = |p: &[u8]| {
+            let p = p.to_ascii_lowercase();
+            [&b".dmi"[..], b".png", b".gif", b".jpg", b".jpeg", b".bmp"].iter().any(|e| p.ends_with(e))
+        };
+        match v {
+            Value::Res(_) => self.path_of(v).is_some_and(|p| named(&p)),
+            Value::Obj(o) => match &self.obj(*o).kind {
+                Kind::Icon(_) => true,
+                Kind::File(_) => false,
+                Kind::Real => {
+                    let icon_ty = self.types.by_path("/icon");
+                    icon_ty.is_some_and(|t| self.obj(*o).ty.is_some_and(|ty| self.types.is_a(ty, t)))
+                }
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
     fn is_deleted(&self, obj: ObjId) -> bool {
@@ -904,8 +948,12 @@ impl Host for World {
                 Ok(Value::Num(d as f32))
             }
             "Turn" => {
+                if let (Some(v @ Value::Obj(_)), Some(a)) = (a0, args.get(1).and_then(num)) {
+                    let v = v.clone();
+                    return self.icon_turn(&v, a);
+                }
                 let (Some(Value::Num(d)), Some(a)) = (a0, args.get(1).and_then(num)) else {
-                    return Err("turn() of an icon is not implemented".into());
+                    return Err("turn() of this value is not implemented".into());
                 };
                 // Clockwise degrees per direction.
                 let deg = |d: i32| match d {
@@ -1129,6 +1177,10 @@ impl Host for World {
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),
+            "IconSwapColor" => self.icon_swap_color(args),
+            "IconCrop" => self.icon_crop(args),
+            "IconScale" => self.icon_scale(args),
+            "IconMapColors" => self.icon_map_colors(args),
             "IconStates" => match a0 {
                 Some(i) => self.icon_states(i, 0),
                 None => Err("icon_states needs an icon".into()),
@@ -1175,16 +1227,23 @@ impl Host for World {
             // `animate(A)` stops A's animation: its vars already hold the end state.
             "NullAnimate" => Ok(Value::Null),
             // `fcopy_rsc(x)`: a compiled resource is already in the cache (`sound()` passes its file through it); a path names the compiled
-            // resource of that name. A file outside the .rsc would need a new cache entry, which is not implemented (host corpus `census_fcopy_rsc`).
+            // resource of that name; a file outside the .rsc becomes a new cache entry holding its bytes (host corpus `census_fcopy_rsc`,
+            // `fcopy_rsc_file`).
             "FCopyRsc" => match a0 {
                 None | Some(Value::Null) => Ok(Value::Null),
                 Some(Value::Res(r)) => Ok(Value::Res(*r)),
+                // An icon (or an /icon datum) becomes a cache entry holding it as a DMI (`human_dirs_mask` copies it to a path).
+                Some(v @ Value::Obj(o)) if !matches!(self.obj(*o).kind, Kind::File(_)) => {
+                    let i = self.icon_index(v)?;
+                    let bytes = self.icon_dmi_bytes(i)?;
+                    Ok(Value::Res(self.add_dyn_res_bytes(b"icon.dmi", bytes)))
+                }
                 Some(v) => {
                     let path = self.path_of(v).ok_or("fcopy_rsc(): the argument is not a file or a path")?;
                     let found = self.image.resources.iter().position(|d| d.path.is_some_and(|p| self.image.string(p) == &path[..]));
                     match found {
                         Some(i) => Ok(Value::Res(rustydream_image::ResId(i as u32))),
-                        None => Err(format!("fcopy_rsc(\"{}\"): adding a file to the resource cache is not implemented", String::from_utf8_lossy(&path))),
+                        None => self.add_dyn_res(&path).map(Value::Res),
                     }
                 }
             },
@@ -1241,11 +1300,13 @@ impl Host for World {
             "Text2File" => match (args.first(), args.get(1).and_then(|v| self.path_of(v))) {
                 (Some(t), Some(p)) => {
                     use std::io::Write;
-                    let text = match t {
+                    let mut text = match t {
                         Value::Str(s) => s.to_vec(),
                         Value::Num(n) => rustydream_bvm::format_number(*n).into_bytes(),
                         _ => Vec::new(),
                     };
+                    // Each call ends its text with a newline (host corpus `text2file_newline`: "ab" then "cd" read back "ab\ncd\n").
+                    text.push(b'\n');
                     let path = String::from_utf8_lossy(&p).into_owned();
                     // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
                     // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.

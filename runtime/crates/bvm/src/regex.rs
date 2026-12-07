@@ -34,6 +34,11 @@ pub(crate) struct Found {
 const ASCII_WORD: &str = "A-Za-z0-9_";
 const ASCII_SPACE: &str = " \\t\\n\\r\\x0b\\x0c";
 
+/// Whether `p[i..]` starts with four hex digits.
+fn hex4(p: &[char], i: usize) -> bool {
+    p.get(i..i + 4).is_some_and(|d| d.iter().all(char::is_ascii_hexdigit))
+}
+
 /// Translate a BYOND pattern into `fancy-regex` syntax, or fail with BYOND's message.
 pub(crate) fn translate(pattern: &[u8]) -> Result<String, String> {
     let p: Vec<char> = String::from_utf8_lossy(pattern).chars().collect();
@@ -59,6 +64,16 @@ pub(crate) fn translate(pattern: &[u8]) -> Result<String, String> {
                     'W' => out.push_str(&format!("[^{ASCII_WORD}]")),
                     's' => out.push_str(&format!("[{ASCII_SPACE}]")),
                     'S' => out.push_str(&format!("[^{ASCII_SPACE}]")),
+                    // BYOND's letter class: ASCII letters only (an accented letter is not one); host corpus
+                    // `regex_letter_classes`.
+                    'l' => out.push_str("[A-Za-z]"),
+                    'L' => out.push_str("[^A-Za-z]"),
+                    // `\uXXXX` is a code point; `\u` without four hex digits and `\U` are not escapes in BYOND's syntax
+                    // (`regex_upper_escapes`; the tgui list input's `[^\u0020-\u8000]`).
+                    'u' if hex4(&p, i) => {
+                        out.push_str("\\u");
+                    }
+                    'u' | 'U' => return Err(format!("Regex fail: bad escape {n}")),
                     _ => {
                         out.push('\\');
                         out.push(n);
@@ -103,6 +118,14 @@ pub(crate) fn translate(pattern: &[u8]) -> Result<String, String> {
                                 'd' => out.push_str("0-9"),
                                 'w' => out.push_str(ASCII_WORD),
                                 's' => out.push_str(ASCII_SPACE),
+                                'l' => out.push_str("A-Za-z"),
+                                'L' => out.push_str("[^A-Za-z]"),
+                                // DreamDaemon's message names the character after the escape too (`bad escape u]`).
+                                'u' if hex4(&p, i) => out.push_str("\\u"),
+                                'u' | 'U' => {
+                                    let after: String = p.get(i).map(|c| c.to_string()).unwrap_or_default();
+                                    return Err(format!("Regex fail: bad escape {n}{after}"));
+                                }
                                 _ => {
                                     out.push('\\');
                                     out.push(n);

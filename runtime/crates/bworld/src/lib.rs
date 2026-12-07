@@ -22,6 +22,7 @@ pub mod map;
 pub mod matrix;
 pub mod names;
 pub mod run;
+pub mod savefile_byond;
 pub mod sight;
 pub mod types;
 pub mod world;

@@ -633,6 +633,19 @@ fn blend_pixel(destination: [u8; 4], source: [u8; 4], mode: BlendMode) -> [u8; 4
         return out;
     }
     let mut out = destination;
+    // ICON_ADD and ICON_SUBTRACT keep the destination's alpha against an opaque source (DreamDaemon 516: a half-transparent
+    // pixel stays half-transparent after `Blend("#4080c0", ICON_ADD)`; host corpus `icon_mapcolors_numbers`). The alphas
+    // multiply, as ICON_MULTIPLY's do; a source that is not opaque is not measured.
+    if matches!(mode, BlendMode::Add | BlendMode::Subtract) {
+        for channel in 0..3 {
+            out[channel] = match mode {
+                BlendMode::Add => destination[channel].saturating_add(source[channel]),
+                _ => destination[channel].saturating_sub(source[channel]),
+            };
+        }
+        out[3] = ((u16::from(destination[3]) * u16::from(source[3]) + 127) / 255) as u8;
+        return out;
+    }
     for channel in 0..4 {
         out[channel] = match mode {
             BlendMode::Add => destination[channel].saturating_add(source[channel]),

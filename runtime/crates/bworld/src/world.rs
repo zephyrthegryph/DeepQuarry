@@ -117,6 +117,9 @@ pub struct World {
     /// Sight: the per-cell opacity/luminosity cache and the kernel's reusable grids (`sight.rs`).
     pub sight: crate::sight::SightCache,
     pub(crate) rsc: Option<crate::files::RscIndex>,
+    /// Files `fcopy_rsc()` added to the resource cache at run time: (the path it was given, its bytes when added). Their
+    /// `ResId`s follow the image's resources (`image.resources.len() + i`).
+    pub(crate) dyn_res: Vec<(Vec<u8>, Arc<Vec<u8>>)>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -203,6 +206,7 @@ impl World {
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
             rsc_path: None,
+            dyn_res: Vec::new(),
             sight: Default::default(),
             rsc: None,
             image,

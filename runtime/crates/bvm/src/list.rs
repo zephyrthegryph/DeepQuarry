@@ -356,7 +356,8 @@ impl ListStore {
                     Err("list index out of bounds".to_string())
                 }
             }
-            Value::Null => Err("Bad index: null".into()),
+            // `L[null] = v` adds null as a key (host corpus `null_key_set`: the antag system's `spawnpoints[landmark_id]`
+            // with no landmark id).
             k => {
                 l.assoc_set(k.clone(), v);
                 Ok(())
