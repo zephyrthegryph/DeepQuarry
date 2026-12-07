@@ -3015,3 +3015,98 @@ lowered by each merge.
 `every_mutability_receipt_has_exact_native_src_assignment` fails on master (base 0c66bddefb6; this lane does not touch
 `intrinsic_initializer_facts.rs`): the fixture `control.native.bin` has no `mutable_<name>` proc for the first pair, so
 the lookup at line 94 panics on `unwrap()`.
+
+## 19. Where lane 17 stopped (lane `tools/dmb-incremental-core-17`, 2026-12-07)
+
+### Landed
+
+0. **The pinned mutability fixture** (825efb88023). `every_mutability_receipt_has_exact_native_src_assignment` failed because
+   the project rename (5d8abf4966a) rewrote `control.dm` and the test's proc path from `dq_mutable_<name>` to
+   `mutable_<name>`, while `control.native.bin` is a pinned BYOND image compiled from the old source (`receipt.json`
+   `source_sha256` matches the pre-rename `control.dm`). The fixture was right; the source text and the test went back to
+   the image's names, and `tools/rename/fluffstation.py` excludes both.
+1. **Prepared-input proofs merged in one sorted pass** (127de715acf, `input_snapshot.rs`). Each of 8.4k reused prepared
+   inputs merged its one-file proof under the capture's snapshot lock (`prepared.merge` 0.52 CPU-s). A reused proof is
+   validated at the capture's own `scanned_ns`, so it never lowers it: deferral is safe without a carried snapshot. Proofs
+   are queued (`defer_merge`) and merged by `InputSnapshot::merge_files` (sort, one walk against the negatives and the held
+   files, one bulk build) the next time anything takes the snapshot lock (`RecordingInputs::locked`). `DMB_INPUTS_VERIFY=1`
+   also merges each proof the old way and compares facts, `scanned_ns` and the watch mark; the request report prints
+   `native prepared merge: flushes proofs lowered` (lowered is 0 on every request). `prepared.merge` 0.52 CPU-s to 0.005
+   plus one flush of 0.05-0.12 s; `input_scan` 0.33/0.62 to 0.26/0.38 (wall/CPU).
+2. **One held digest per body** (ab8a1ef0341, `body_digest.rs`, dm-tree `BodyCodeIdentity::source_digest`). The code
+   identity is minted with the parsed text it names and carried only with it, so it holds the text's xxh3-128, computed on
+   first use. Startup keys (now identity, length and digest instead of the text, prefix v2), source-check bodies and local
+   warnings read it. `DMB_BODY_DIGEST_VERIFY=1` hashes every text too; a body edit holds 248,133 digests and computes 23.
+   Startup keys 0.15/0.31 to about 0.10/0.24 (new marks `startup.members_issued` 0.04, `startup.keys_computed` 0.02, and
+   `retain_keys` 0.04 left); source-check bodies 0.12 to 0.05 CPU-s.
+3. **Per-file text receipts for source checks** (dd63b659a5b, `source_checks.rs` `FileReceipts`). The unterminated-text and
+   unclosed-brace checks keep their findings by path with the `SourceText` view they came from (`same_view`); 8,451 of
+   8,452 files are kept on a body edit. The text screen reads its cached piece screens in place instead of cloning 120k
+   pieces' token strings. `DMB_SOURCE_CHECKS_VERIFY=1` computes every file and compares. `source_checks.text` 0.15 to 0.07
+   s; braces stays 0.06 s (the receipts hold, the remaining cost is the occurrence walk and two path maps).
+
+Steps 1-3 were measured in one verify session and landed in one push (0add05071cd): `land.sh` lands HEAD from a clean tree,
+so separate landings would have needed the later steps out of the tree while the earlier one landed.
+
+Verify session (19 requests: warm, newtype, addvar, rmvar, edit#1-10, body#1, addstr#1, dropstr#1, header#1, body#2;
+patchers off; every lane-16 flag plus `DMB_BODY_DIGEST_VERIFY` and `DMB_SOURCE_CHECKS_VERIFY`): prepared merge differed 0
+on 19/19, body digests differed 0 on 19/19, file receipts equal 38/38, query db 0 differences, link 0 mismatches and 0
+orphan string rows 19/19, compose equal 15/15, lowering carried on 13 requests with 0 contribution mismatches and every
+expected claim held, class rows equal; dmb-equiv against a cold compile after body#2: EQUIVALENT (`var_name_strings`
+ordering only).
+
+### Body edit (`edit#1-5`), medians of 5 (wall s / CPU s)
+
+| run | wall | CPU | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| master, architectural | 4.10 | 5.75 | 0.69/1.0 | 0.38/0.7 | 0.25/0.3 | 0.11/0.1 | 0.42/0.9 | 0.18/0.2 | 0.18/0.3 | 0.23/0.5 | 0.05/0.0 | 0.37/0.5 | 0.19/0.2 | 0.80/0.3 | 0.11/0.2 |
+| master, patch path | 3.77 | 4.48 | 0.66/0.9 | 0.45/0.9 | 0.25/0.2 | 0.19/0.2 | 0.39/0.8 | 0.15/0.2 | - | - | - | - | 0.09/0.1 | 1.36/0.3 | 0.07/0.1 |
+| 1, architectural | 6.31 | 5.61 | 0.63/0.8 | 0.45/0.6 | 0.27/0.3 | 0.10/0.1 | 0.53/0.9 | 0.21/0.2 | 0.21/0.4 | 0.26/0.6 | 0.05/0.0 | 0.37/0.4 | 0.21/0.2 | 2.60/0.4 | 0.11/0.1 |
+| 1, patch path | 3.43 | 4.12 | 0.66/0.8 | 0.41/0.8 | 0.26/0.3 | 0.18/0.2 | 0.38/0.9 | 0.14/0.1 | - | - | - | - | 0.10/0.1 | 1.10/0.3 | 0.08/0.1 |
+| 1-3, architectural | 3.64 | 4.87 | 0.65/0.8 | 0.27/0.5 | 0.22/0.2 | 0.09/0.1 | 0.36/0.8 | 0.13/0.1 | 0.16/0.3 | 0.21/0.5 | 0.03/0.0 | 0.30/0.4 | 0.16/0.2 | 0.83/0.3 | 0.06/0.2 |
+| 1-3, patch path | 2.43 | 2.87 | 0.40/0.5 | 0.29/0.5 | 0.18/0.2 | 0.13/0.1 | 0.30/0.6 | 0.11/0.1 | - | - | - | - | 0.06/0.1 | 0.66/0.2 | 0.08/0.1 |
+
+The step-1 run shared the machine with a release build (its publish wall is the install copy waiting on the disk); the
+1-3 runs had a quieter machine, which shows on both paths (the patch path gained as much as the architectural one in rows
+neither lane step touched, such as inputs 0.66 to 0.40). Read the stage rows the steps changed, not the totals.
+
+**Compile-root layout** (step 6, from the publish marks; the install is a hard link there): publish split 1-3 architectural
+pair_stored 0.26/0.06, installed 0.33/0.11, resource manifest 0.10/0.11, rest 0.03; patch path 0.27/0.03, 0.28/0.08,
+0.08/0.08. Without the install copy a body edit is 3.31 s / 4.76 CPU-s architectural and 2.15 s / 2.79 CPU-s on the patch
+path. The architectural path is not at or under the patch path; its excess is init 0.3, lowering 0.5, link 0.4, compose
+0.1 CPU-s (1.3 of the 2.0; the rest is load spread over shared rows).
+
+### Where the design was wrong against the code
+
+- Step 1: no carried snapshot is needed. Prepared proofs are validated at `now = capture.scanned_ns()`, so a merge never
+  lowers `scanned_ns`; lane 16's "each merge lowers it" holds for the other merges (session proofs), which still merge at
+  once. The cost was the lock and the per-proof ordered insert, not the set of files merged, so a batch with one sorted walk
+  removes it. A carried map would only replace the sort of 8.4k paths (a few ms) with an equality pass of the same size.
+  The first record's proofs (`proofs.exact_built` and `inputs.validate`, about 0.2 s) were not given a carry: `validate`
+  already carries 12,272 of 12,293 entries by watch mark, and what remains is copying them (and 1,687 folders, 13,832
+  negatives) into a new snapshot. That copy goes away only if the snapshot's maps are shared copy-on-write (`Arc` maps,
+  which needs serde's `rc` feature or a hand-written serializer); that is also what step 5 needs (below).
+- Step 2: `stage_reuse::declaration_inputs` does not hash bodies; it hashes the text outside bodies and every origin row, so
+  the body digest does not serve it. The static inventory (0.10-0.13 s) and the spelling overlay (0.10 s) are not retained
+  by the generation: the inventory is already a retained receipt (`InventoryReceipt::admit`), and what costs is admitting
+  every plan's layout (a sort and a store lookup per procedure), and `Empty` captures are rebuilt each request so their
+  pointers cannot certify it; spellings must include a body edit's new local names, which the answer generation does not
+  cover. Both need per-procedure receipts (the capture keyed by its body digest, kept by position) before the inventory and
+  the overlay can be updated by difference.
+- Step 3: the text row was mostly the text screen's clones, not the per-file passes; the per-file receipts are in, and what
+  is left of the screen (0.06 s) is hashing the expanded text outside bodies, which is not per file.
+- Step 4 (generation): the answer generation is one counter bumped on every (declaration identity, world) rebind and every
+  changed answer. After `addvar` the identity changes, so the bump is unconditional; leaving it standing would mean
+  re-resolving every held answer at bind (1.5M answers) to prove none changed. The per-unit alternative already exists (the
+  leaf walk of `proven_unchanged`, 0.18 s). Splitting it is more than a small change; left.
+- Step 5: a retained manifest cannot simply be the previous one: `select_files` stamps the request's `scanned_ns` and watch
+  mark into the manifest's inputs, so reusing the old `Arc` stores an older scan time in the session record. Equal facts
+  with a new scan time need the copy-on-write maps above. Not done.
+
+### Next step
+
+1. Lowering (0.5 CPU-s) and link (0.4): the batch and composition keep last request's per-unit vector and take replacements
+   for the dirty units; link setup's sort kept sorted and updated (brief step 4, not started).
+2. `InputSnapshot` maps shared copy-on-write, then the first record's proof copy and the resource manifest (0.1 s) go.
+3. Per-procedure startup receipts so the static inventory and spelling overlay update by difference (0.2 s).
+4. Classes by delta (addvar, rmvar) was not started.
