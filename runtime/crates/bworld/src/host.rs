@@ -19,6 +19,12 @@ pub const SOUTH: i32 = 2;
 pub const EAST: i32 = 4;
 pub const WEST: i32 = 8;
 
+/// The vars an appearance carries that `image(template)`, `x.appearance` and `x.appearance = y` copy (the lists are copied apart).
+const APPEARANCE_VARS: [&[u8]; 20] = [
+    b"icon", b"icon_state", b"dir", b"layer", b"plane", b"pixel_x", b"pixel_y", b"pixel_w", b"pixel_z", b"color", b"alpha", b"transform",
+    b"blend_mode", b"appearance_flags", b"invisibility", b"mouse_opacity", b"name", b"maptext", b"render_source", b"render_target",
+];
+
 fn dir_delta(d: i32) -> (i32, i32) {
     let dx = if d & EAST != 0 { 1 } else if d & WEST != 0 { -1 } else { 0 };
     let dy = if d & NORTH != 0 { 1 } else if d & SOUTH != 0 { -1 } else { 0 };
@@ -241,6 +247,17 @@ impl World {
             return Value::List(l);
         }
         let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
+        // iconstate2appearance() reuses one static image for every text overlay).
+        if atom_like && name.text == b"appearance" {
+            return match self.appearance_snapshot(o) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.gap(format!("appearance read: {e}"));
+                    Value::Null
+                }
+            };
+        }
         // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`), the atom's own.
         if atom_like && name.text == b"transform" {
             if let Ok(m) = self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]) {
@@ -283,7 +300,20 @@ impl Host for World {
     }
 
     fn new_object(&mut self, ty: TypeId) -> HostResult<ObjId> {
-        Ok(self.create_object(ty))
+        let obj = self.create_object(ty);
+        // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
+        // luminosity need no sight update: the object is not placed yet.
+        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+            let tag = self.obj(obj).vars[slot].clone();
+            if !tag.is_null() {
+                self.register_tag(obj, &tag);
+            }
+        }
+        Ok(obj)
+    }
+
+    fn new_object_has_defaults(&self) -> bool {
+        true
     }
 
     fn delete_object(&mut self, obj: ObjId) -> HostResult<()> {
@@ -350,10 +380,16 @@ impl Host for World {
                     }
                     return Ok(());
                 }
+                // Raising `maxx`/`maxy` grows the grid (`world_size_grow_for_templates()` at world/New); lowering is not done.
                 if name.text == b"maxx" || name.text == b"maxy" {
-                    let have = if name.text == b"maxx" { self.dims[0] } else { self.dims[1] };
-                    if value.as_num() != Some(f32::from(have)) {
-                        self.gap(format!("world.{} changed: the map's width and height are fixed here", String::from_utf8_lossy(name.text)));
+                    let x = name.text == b"maxx";
+                    let have = if x { self.dims[0] } else { self.dims[1] };
+                    let want = value.as_num().unwrap_or(0.0);
+                    if want > f32::from(have) && want <= 4096.0 {
+                        let w = want as u16;
+                        if x { self.grow_xy(w, self.dims[1]) } else { self.grow_xy(self.dims[0], w) }
+                    } else if want < f32::from(have) {
+                        self.gap(format!("world.{} lowered: the grid is not shrunk", String::from_utf8_lossy(name.text)));
                     }
                     return Ok(());
                 }
@@ -381,6 +417,15 @@ impl Host for World {
         }
         if o.deleted {
             return Err(format!("write of {} on a deleted object", String::from_utf8_lossy(name.text)));
+        }
+        // `x.appearance = y` copies y's look onto x (host corpus `appearance_snapshot`).
+        if name.text == b"appearance" && self.is_appearance_holder(obj) {
+            if let Value::Obj(from) = value {
+                return self.appearance_copy(from, obj);
+            }
+            if value.is_null() {
+                return Ok(());
+            }
         }
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
@@ -535,6 +580,14 @@ impl Host for World {
                 if self.echo_log {
                     println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
                 }
+                // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
+                if self.profile_windows {
+                    if let Some(rest) = text.strip_prefix(b"System ") {
+                        if let Some(at) = rest.windows(15).position(|w| w == b" initialized in") {
+                            self.profile_marks.push(String::from_utf8_lossy(&rest[..at]).into_owned());
+                        }
+                    }
+                }
                 if let Some(c) = self.log_capture.as_mut() {
                     // Each write is one line, newlines inside it included: an empty text is an empty line and a text ending
                     // in a newline is followed by one (host corpus `profile_sendmaps_json`, `fcopy_rsc_file`).
@@ -566,24 +619,8 @@ impl Host for World {
 
     /// `new /image(icon, loc, icon_state, layer, dir)`, positional or named.
     fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
-        const ORDER: [&[u8]; 5] = [b"icon", b"loc", b"icon_state", b"layer", b"dir"];
-        let mut all: Vec<(Vec<u8>, Value)> = Vec::new();
-        for (i, v) in pos.iter().enumerate() {
-            if let Some(n) = ORDER.get(i) {
-                all.push((n.to_vec(), v.clone()));
-            }
-        }
-        all.extend(named.iter().cloned());
-        for (k, v) in all {
-            if k == b"loc" {
-                self.obj_mut(obj).loc = match v {
-                    Value::Obj(l) => Some(l),
-                    _ => None,
-                };
-            } else {
-                self.set_named(obj, &k, v);
-            }
-        }
+        let image_ty = self.types.by_path("/image").ok_or("new /image: the program has no /image type")?;
+        self.image_init(obj, image_ty, pos.to_vec(), named.to_vec());
         Ok(())
     }
 
@@ -662,6 +699,13 @@ impl Host for World {
         match name {
             // `/atom/movable/New(loc)` places the new atom.
             b"New" => {
+                // `/image/New(icon, loc, icon_state, layer, dir)` of an image subtype that overrides New and calls `..()`.
+                if let Some(it) = self.types.by_path("/image").filter(|it| self.is_obj_of(src, Some(*it))) {
+                    if !args.is_empty() {
+                        self.image_init(o, it, args.to_vec(), Vec::new());
+                    }
+                    return Ok(Value::Null);
+                }
                 if self.is_obj_of(src, self.roots.movable) {
                     if let Some(Value::Obj(l)) = args.first() {
                         self.relocate(o, Some(*l));
@@ -800,12 +844,23 @@ impl Host for World {
     /// `isicon()` (host corpus `fcopy_rsc_icon`, `isicon_kinds`): a resource named `.dmi`/`.png`/`.gif`/`.jpg`/`.bmp` (not a
     /// `file()` of one, not a text),
     /// an icon value, or an object whose `icon` var holds one (an `/icon` datum).
+    // `S["key"]` as a value reads the entry, as `S["key"] >> v` does (RemoveBan compares `banlist["key"]`).
+    fn index_object(&mut self, obj: &Value, key: &Value) -> Option<HostResult<Value>> {
+        let Value::Obj(o) = obj else { return None };
+        if !matches!(self.obj(*o).kind, Kind::Savefile(_)) {
+            return None;
+        }
+        Some(self.savefile_index(obj, key).and_then(|node| self.savefile_read(&node)))
+    }
+
     fn is_icon(&mut self, v: &Value) -> bool {
         let named = |p: &[u8]| {
             let p = p.to_ascii_lowercase();
             [&b".dmi"[..], b".png", b".gif", b".jpg", b".jpeg", b".bmp"].iter().any(|e| p.ends_with(e))
         };
         match v {
+            // An unnamed run-time entry was made from an icon (`icon_resource`).
+            Value::Res(r) if self.dyn_res_of(*r).is_some_and(|i| self.dyn_res[i].0.is_empty()) => true,
             Value::Res(_) => self.path_of(v).is_some_and(|p| named(&p)),
             Value::Obj(o) => match &self.obj(*o).kind {
                 Kind::Icon(_) => true,
@@ -884,6 +939,54 @@ impl Host for World {
             }
             // The operation forms: `matrix(m, ..., mode)` (`/matrix/proc/Scale` and the rest compile to these): matrix.rs.
             "MatrixNew" => self.matrix_op(args),
+            // `step(A, dir)`, `step_to(A, trg, min)`, `step_towards(A, trg)`, `step_away(A, trg, max)`: one call of the mover's
+            // `Move(turf, dir)`, its result the flag. `step_to` takes the direct step only (DreamDaemon also tries a way around an
+            // obstacle; not built). Nothing moves when the mover is within `min` (`step_to`) or beyond `max` (`step_away`).
+            "Step" | "StepTo" | "StepTowards" | "StepAway" => {
+                let Some(Value::Obj(m)) = args.first() else { return Ok(Value::Num(0.0)) };
+                let m = *m;
+                let Some(p) = self.coords(m) else { return Ok(Value::Num(0.0)) };
+                let dir = if name == "Step" {
+                    args.get(1).and_then(num).unwrap_or(0.0) as i32
+                } else {
+                    let Some(Value::Obj(t)) = args.get(1) else { return Ok(Value::Num(0.0)) };
+                    let Some(q) = self.coords(*t) else { return Ok(Value::Num(0.0)) };
+                    if p[2] != q[2] {
+                        return Ok(Value::Num(0.0));
+                    }
+                    let (dx, dy) = (i32::from(q[0]) - i32::from(p[0]), i32::from(q[1]) - i32::from(p[1]));
+                    let dist = dx.abs().max(dy.abs());
+                    let limit = args.get(2).and_then(num).unwrap_or(if name == "StepAway" { 5.0 } else { 0.0 }) as i32;
+                    if (name == "StepTo" && dist <= limit) || (name == "StepAway" && dist > limit) {
+                        return Ok(Value::Num(0.0));
+                    }
+                    let mut d = 0;
+                    d |= if dy > 0 { NORTH } else if dy < 0 { SOUTH } else { 0 };
+                    d |= if dx > 0 { EAST } else if dx < 0 { WEST } else { 0 };
+                    if name == "StepAway" {
+                        let (ax, ay) = dir_delta(d);
+                        d = 0;
+                        d |= if ay < 0 { NORTH } else if ay > 0 { SOUTH } else { 0 };
+                        d |= if ax < 0 { EAST } else if ax > 0 { WEST } else { 0 };
+                    }
+                    d
+                };
+                if dir == 0 {
+                    return Ok(Value::Num(0.0));
+                }
+                let (dx, dy) = dir_delta(dir);
+                let Some(to) = self.turf_at(i32::from(p[0]) + dx, i32::from(p[1]) + dy, i32::from(p[2])) else { return Ok(Value::Num(0.0)) };
+                let mover = self.obj(m).ty.zip(vm.find_str(b"Move")).and_then(|(ty, n)| vm.find_proc(ty, n));
+                match mover {
+                    Some(proc) => vm
+                        .call_sync(self, proc, Value::Obj(m), vec![Value::Obj(to), Value::Num(dir as f32)])
+                        .map_err(|e| e.message),
+                    None => {
+                        self.relocate(m, Some(to));
+                        Ok(Value::Num(1.0))
+                    }
+                }
+            }
             _ => self.builtin(opcode, args, operands),
         }
     }
@@ -1115,6 +1218,11 @@ impl Host for World {
                 Some(Value::Res(r)) => Ok(Value::text(&format!("[0x{:x}]", 0x0c00_0000u32 | r.0))),
                 // `ref(null)` is "[0x0]", as `\ref[null]` (host corpus `vars_ref_null`).
                 Some(Value::Null) | None => Ok(Value::text("[0x0]")),
+                // A text's reference names its string-table entry: tag 0x06, the same for equal texts (host corpus `ref_text`).
+                Some(Value::Str(t)) => {
+                    let id = self.names.intern(t);
+                    Ok(Value::text(&format!("[0x{:x}]", 0x0600_0000u32 | (id.0 & 0x00ff_ffff))))
+                }
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
             // The sight built-ins and range()/orange(): one kernel and list order (sight.rs, sight corpus).
@@ -1167,6 +1275,10 @@ impl Host for World {
                 Some(n) => self.savefile_read(n),
                 None => Err("savefile read without a node".into()),
             },
+            // `generator(type, A, B, rand)`: /generator/New stores this value on the generator (its Rand() reads it). Held as
+            // `list(type, rand, A, B)`; drawing from it (`Rand` of that value) is not implemented. Particle types set generators
+            // as var defaults, so making one is what the game reaches.
+            "GeneratorInitialize" => Ok(Value::List(self.lists.alloc_items(args.to_vec()))),
             "IconNew" => self.icon_new(args),
             // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
             "Walk" => match args.get(1) {
@@ -1234,9 +1346,8 @@ impl Host for World {
                 Some(Value::Res(r)) => Ok(Value::Res(*r)),
                 // An icon (or an /icon datum) becomes a cache entry holding it as a DMI (`human_dirs_mask` copies it to a path).
                 Some(v @ Value::Obj(o)) if !matches!(self.obj(*o).kind, Kind::File(_)) => {
-                    let i = self.icon_index(v)?;
-                    let bytes = self.icon_dmi_bytes(i)?;
-                    Ok(Value::Res(self.add_dyn_res_bytes(b"icon.dmi", bytes)))
+                    let v = v.clone();
+                    Ok(Value::Res(self.icon_resource(&v)?))
                 }
                 Some(v) => {
                     let path = self.path_of(v).ok_or("fcopy_rsc(): the argument is not a file or a path")?;
@@ -1394,6 +1505,14 @@ impl World {
                     for (i, item) in list.items.iter().enumerate() {
                         match (&item, list.assoc.as_ref().map(|a| a[i].clone())) {
                             (Value::Str(k), Some(v)) if !v.is_null() => named.push((k.to_vec(), v)),
+                            // A positional argument is keyed by its position (`1 = icon, 2 = loc`).
+                            (Value::Num(n), Some(v)) if *n >= 1.0 => {
+                                let at = *n as usize - 1;
+                                if positional.len() <= at {
+                                    positional.resize(at + 1, Value::Null);
+                                }
+                                positional[at] = v;
+                            }
                             _ => positional.push(item.clone()),
                         }
                     }
@@ -1403,10 +1522,59 @@ impl World {
             positional = args.to_vec();
         }
         let obj = self.create_object(image_ty);
+        self.image_init(obj, image_ty, positional, named);
+        Ok(Value::Obj(obj))
+    }
+
+    /// The arguments of `image()` or of the built-in `/image/New()` applied to the image `obj`.
+    fn image_init(&mut self, obj: ObjId, image_ty: TypeId, mut positional: Vec<Value>, mut named: Vec<(Vec<u8>, Value)>) {
         const ORDER: [&[u8]; 5] = [b"icon", b"loc", b"icon_state", b"layer", b"dir"];
+        // A text in the loc place is the icon_state and the arguments after it shift down one (`image(icon, "state", layer)`).
+        if matches!(positional.get(1), Some(Value::Str(_))) {
+            positional.insert(1, Value::Null);
+        }
+        let mut text_icon = None;
         for (i, v) in positional.into_iter().enumerate() {
             if let Some(n) = ORDER.get(i) {
+                // A text as the icon is an icon_state (a .dmi name too); an icon_state argument overrides it (host corpus
+                // `image_text_first`, `overlay_text_state`: `new /mutable_appearance("door")`).
+                if i == 0 && matches!(v, Value::Str(_)) {
+                    text_icon = Some(v);
+                    continue;
+                }
                 named.push((n.to_vec(), v));
+            }
+        }
+        if let Some(t) = text_icon {
+            named.insert(0, (b"icon_state".to_vec(), t));
+        }
+        // An image, an atom or an atom type as the icon is a template: its appearance vars are copied first and the other
+        // arguments override them (host corpus `image_template`). Its overlays and underlays are not copied.
+        if let Some(at) = named.iter().position(|(k, _)| k == b"icon") {
+            let t = named[at].1.clone();
+            let atom = self.roots.atom;
+            let template = match &t {
+                Value::Obj(o) => matches!(self.obj(*o).kind, Kind::Real) && (self.is_obj_of(&t, Some(image_ty)) || self.is_obj_of(&t, atom)),
+                Value::Type { ty, .. } => atom.is_some_and(|a| self.types.is_a(*ty, a)),
+                _ => false,
+            };
+            if template {
+                let mut copied = Vec::new();
+                for n in APPEARANCE_VARS {
+                    let id = self.names.intern(n);
+                    let v = match &t {
+                        Value::Obj(o) => rustydream_bvm::Host::get_var(self, *o, Name { id, text: n }).unwrap_or(Value::Null),
+                        Value::Type { ty, .. } => match self.types.var_default(*ty, id).copied() {
+                            Some(c) => self.const_value(&c),
+                            None => continue,
+                        },
+                        _ => continue,
+                    };
+                    copied.push((n.to_vec(), v));
+                }
+                named.remove(at);
+                copied.extend(named);
+                named = copied;
             }
         }
         for (k, v) in named {
@@ -1419,7 +1587,90 @@ impl World {
                 self.set_named(obj, &k, v);
             }
         }
-        Ok(Value::Obj(obj))
+    }
+
+    fn is_appearance_holder(&self, o: ObjId) -> bool {
+        let ty = self.obj(o).ty;
+        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
+    }
+
+    /// An /image holding `o`'s look now (the appearance vars and copies of its overlays and underlays), one per distinct look:
+    /// equal looks read as the same value, as DreamDaemon's shared appearances do.
+    fn appearance_snapshot(&mut self, o: ObjId) -> HostResult<Value> {
+        let key = self.appearance_key(o)?;
+        if let Some(&snap) = self.appearances.get(&key) {
+            if !self.obj(snap).deleted {
+                return Ok(Value::Obj(snap));
+            }
+        }
+        let image_ty = self.types.by_path("/image").ok_or("the program has no /image type")?;
+        let snap = self.create_object(image_ty);
+        self.appearance_copy(o, snap)?;
+        self.appearances.insert(key, snap);
+        Ok(Value::Obj(snap))
+    }
+
+    /// `o`'s look as text: the appearance vars (a matrix by its numbers) and its overlay and underlay items.
+    fn appearance_key(&mut self, o: ObjId) -> HostResult<String> {
+        use std::fmt::Write;
+        let mut key = String::new();
+        for n in APPEARANCE_VARS {
+            let id = self.names.intern(n);
+            let v = rustydream_bvm::Host::get_var(self, o, Name { id, text: n })?;
+            match &v {
+                Value::Obj(m) if self.is_matrix(&v) => {
+                    let m = self.matrix_read(*m)?;
+                    let _ = write!(key, "{m:?}|");
+                }
+                other => {
+                    let _ = write!(key, "{other:?}|");
+                }
+            }
+        }
+        for n in [&b"overlays"[..], b"underlays"] {
+            let id = self.names.intern(n);
+            if let Value::List(l) = rustydream_bvm::Host::get_var(self, o, Name { id, text: n })? {
+                if let Some(list) = self.lists.get(l) {
+                    let _ = write!(key, "{:?}|", list.items);
+                }
+            }
+        }
+        Ok(key)
+    }
+
+    /// Copy the appearance vars and the overlay and underlay lists of `from` onto `to` (an atom's vars through `set_var`).
+    fn appearance_copy(&mut self, from: ObjId, to: ObjId) -> HostResult<()> {
+        if !self.is_appearance_holder(from) {
+            return Err("appearance: the value is not an appearance".into());
+        }
+        for n in APPEARANCE_VARS {
+            let id = self.names.intern(n);
+            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
+            let v = match (n, &v) {
+                // A matrix is a datum: the copy gets its own.
+                (b"transform", Value::Obj(m)) if self.is_matrix(&v) => {
+                    let m = self.matrix_read(*m)?;
+                    self.matrix_new(m)?
+                }
+                _ => v,
+            };
+            rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
+        }
+        for n in [&b"overlays"[..], b"underlays"] {
+            let id = self.names.intern(n);
+            let src = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
+            let items = match src {
+                Value::List(l) => self.lists.get(l).cloned().unwrap_or_default(),
+                _ => DmList::default(),
+            };
+            let dst = rustydream_bvm::Host::get_var(self, to, Name { id, text: n })?;
+            if let Value::List(d) = dst {
+                if let Some(list) = self.lists.get_mut(d) {
+                    *list = items;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn register_tag(&mut self, o: ObjId, v: &Value) {

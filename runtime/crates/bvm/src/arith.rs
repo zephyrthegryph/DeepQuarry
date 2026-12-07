@@ -191,21 +191,30 @@ impl Vm {
     }
 
     /// `list & list`, `list | list`, `list ^ list` (a non-list right side is one element).
+    /// `L & x`, `L | x`, `L ^ x`: each item keeps the association it had in the list it came from (host corpus
+    /// `list_and_assoc`, `list_or_xor_assoc`).
     fn list_set_op<H: Host>(&mut self, host: &mut H, op: u32, a: &Value, b: &Value) -> Result<Value, Trap> {
         let Value::List(la) = a else { unreachable!() };
-        let left = host.lists().get(*la).ok_or_else(|| Trap::Runtime("bad list".into()))?.items.clone();
-        let right: Vec<Value> = match b {
-            Value::List(lb) => host.lists().get(*lb).ok_or_else(|| Trap::Runtime("bad list".into()))?.items.clone(),
+        let pairs = |l: &crate::list::DmList| -> Vec<(Value, Value)> {
+            l.items.iter().enumerate().map(|(i, it)| (it.clone(), l.assoc.as_ref().map_or(Value::Null, |a| a[i].clone()))).collect()
+        };
+        let left = pairs(host.lists().get(*la).ok_or_else(|| Trap::Runtime("bad list".into()))?);
+        let right: Vec<(Value, Value)> = match b {
+            Value::List(lb) => pairs(host.lists().get(*lb).ok_or_else(|| Trap::Runtime("bad list".into()))?),
             Value::Null => Vec::new(),
-            other => vec![other.clone()],
+            other => vec![(other.clone(), Value::Null)],
         };
-        let has = |v: &[Value], x: &Value| v.iter().any(|y| y.dm_eq(x));
-        let out: Vec<Value> = match op {
-            OP_BAND => left.iter().filter(|x| has(&right, x)).cloned().collect(),
-            OP_BOR => left.iter().cloned().chain(right.iter().filter(|x| !has(&left, x)).cloned()).collect(),
-            _ => left.iter().filter(|x| !has(&right, x)).cloned().chain(right.iter().filter(|x| !has(&left, x)).cloned()).collect(),
+        let has = |v: &[(Value, Value)], x: &Value| v.iter().any(|y| y.0.dm_eq(x));
+        let out: Vec<(Value, Value)> = match op {
+            OP_BAND => left.iter().filter(|x| has(&right, &x.0)).cloned().collect(),
+            OP_BOR => left.iter().cloned().chain(right.iter().filter(|x| !has(&left, &x.0)).cloned()).collect(),
+            _ => left.iter().filter(|x| !has(&right, &x.0)).cloned().chain(right.iter().filter(|x| !has(&left, &x.0)).cloned()).collect(),
         };
-        Ok(Value::List(host.lists().alloc_items(out)))
+        let mut list = crate::list::DmList::default();
+        for (k, v) in out {
+            if v.is_null() { list.push(k) } else { list.push_assoc(k, v) }
+        }
+        Ok(Value::List(host.lists().alloc(list)))
     }
 
     fn add<H: Host>(&mut self, host: &mut H, a: Value, b: Value) -> Result<Value, Trap> {
@@ -327,46 +336,64 @@ impl Vm {
             }
         }
         if let Value::List(l) = old {
-            let rhs_items: Vec<Value> = match &rhs {
-                Value::List(r) => host.lists().get(*r).map(|x| x.items.clone()).unwrap_or_default(),
+            // Each right-hand item with its association (a list's items keep theirs: host corpus `list_and_assoc`).
+            let rhs_items: Vec<(Value, Value)> = match &rhs {
+                Value::List(r) => host
+                    .lists()
+                    .get(*r)
+                    .map(|x| x.items.iter().enumerate().map(|(i, it)| (it.clone(), x.assoc.as_ref().map_or(Value::Null, |a| a[i].clone()))).collect())
+                    .unwrap_or_default(),
                 // `L += null` appends a null and `L -= null` removes one (host corpus `list_add_null`: the pipe network's
                 // `upserts += port_air(index)` keeps its triples aligned when a port has no air).
-                Value::Null if matches!(binop, OP_ADD | OP_SUB) => vec![Value::Null],
+                Value::Null if matches!(binop, OP_ADD | OP_SUB) => vec![(Value::Null, Value::Null)],
                 Value::Null => Vec::new(),
-                other => vec![other.clone()],
+                other => vec![(other.clone(), Value::Null)],
             };
             let store = host.lists();
             let Some(list) = store.get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
+            let add = |list: &mut crate::list::DmList, k: Value, v: Value| {
+                if v.is_null() { list.push(k) } else { list.push_assoc(k, v) }
+            };
             match binop {
                 OP_ADD => {
-                    for v in rhs_items {
-                        list.push(v);
+                    for (k, v) in rhs_items {
+                        add(list, k, v);
                     }
                 }
                 OP_SUB => {
-                    for v in rhs_items {
+                    for (v, _) in rhs_items {
                         list.remove_value(&v);
                     }
                 }
                 OP_BOR => {
                     // Membership is tested against the list as it was, so duplicates on the right stay.
                     let before = list.items.clone();
-                    for v in rhs_items {
-                        if !before.iter().any(|x| x.dm_eq(&v)) {
-                            list.push(v);
+                    for (k, v) in rhs_items {
+                        if !before.iter().any(|x| x.dm_eq(&k)) {
+                            add(list, k, v);
                         }
                     }
                 }
                 OP_BAND => {
-                    let keep: Vec<Value> = list.items.iter().filter(|i| rhs_items.iter().any(|r| r.dm_eq(i))).cloned().collect();
-                    list.items = keep;
-                    list.invalidate();
-                    list.assoc = None;
+                    let keep: Vec<(Value, Value)> = list
+                        .items
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, i)| rhs_items.iter().any(|r| r.0.dm_eq(i)))
+                        .map(|(n, i)| (i.clone(), list.assoc.as_ref().map_or(Value::Null, |a| a[n].clone())))
+                        .collect();
+                    let mut fresh = crate::list::DmList::default();
+                    fresh.alist = list.alist;
+                    fresh.vars_of = list.vars_of;
+                    for (k, v) in keep {
+                        add(&mut fresh, k, v);
+                    }
+                    *list = fresh;
                 }
                 OP_BXOR => {
-                    for v in rhs_items {
-                        if !list.remove_value(&v) {
-                            list.push(v);
+                    for (k, v) in rhs_items {
+                        if !list.remove_value(&k) {
+                            add(list, k, v);
                         }
                     }
                 }

@@ -61,6 +61,11 @@ impl World {
     pub(crate) fn matrix_op(&mut self, args: &[Value]) -> Result<Value, String> {
         let Some(Value::Obj(src)) = args.first() else { return Err("matrix(): the operation form needs a matrix".into()) };
         let src = *src;
+        // `matrix(m)` alone is a copy.
+        if args.len() == 1 {
+            let m = self.matrix_read(src)?;
+            return self.matrix_new(m);
+        }
         let mode = args.last().and_then(Value::as_num).unwrap_or(0.0) as u32;
         let rest = &args[1..args.len() - 1];
         let m = self.matrix_read(src)?;

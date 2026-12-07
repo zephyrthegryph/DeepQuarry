@@ -457,7 +457,10 @@ impl Vm {
             Value::List(l) => self.list_get(host, *l, key),
             Value::Obj(_) => match self.user_proc(host, list, b"operator[]", vec![key.clone()])? {
                 Some(v) => Ok(v),
-                None => Err(Trap::Runtime(format!("Cannot index {}", list.kind_name()))),
+                None => match host.index_object(list, key) {
+                    Some(r) => r.map_err(Trap::Runtime),
+                    None => Err(Trap::Runtime(format!("Cannot index {}", list.kind_name()))),
+                },
             },
             Value::Null => Err(Trap::Runtime("cannot read from list".into())),
             Value::GlobalVars => match key {

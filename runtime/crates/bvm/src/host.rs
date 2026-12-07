@@ -45,6 +45,12 @@ pub trait Host {
         false
     }
 
+    /// `obj[key]` read on a built-in object with no `operator[]` (a savefile: `S["key"]` reads the entry). `None`: not indexable.
+    fn index_object(&mut self, obj: &Value, key: &Value) -> Option<HostResult<Value>> {
+        let _ = (obj, key);
+        None
+    }
+
     /// `isicon(v)`: an icon file (a resource of an image kind), an icon value or an `/icon` object.
     fn is_icon(&mut self, v: &Value) -> bool {
         let _ = v;
@@ -86,6 +92,12 @@ pub trait Host {
     /// applies the type's declared defaults with [`Host::set_var`], runs the
     /// type's initializer proc and `New()`.
     fn new_object(&mut self, ty: TypeId) -> HostResult<ObjId>;
+
+    /// True when [`Host::new_object`] already gives the object its type's constant defaults (and does what writing them
+    /// would do, such as registering a default `tag`): the interpreter then skips re-writing them one `set_var` at a time.
+    fn new_object_has_defaults(&self) -> bool {
+        false
+    }
 
     /// `del(obj)`: the interpreter has already run nothing for it; call
     /// `Del()` semantics here (the host decides whether `Destroy`-like procs exist).

@@ -57,6 +57,9 @@ pub struct Runner {
     /// `BVM_FIBER_DUMP=<tick>[,<tick>...]`: when the clock first reaches each tick, print every parked fiber (proc stack, wake-up tick)
     /// and the count of ready ones. Where a run that never finishes is waiting.
     fiber_dumps: Vec<f32>,
+    /// `BVM_PROFILE=1`: the counters at the last system init line; the next one prints the window between them for the systems
+    /// named in `BVM_PROFILE_SYSTEMS` (comma-separated, default `Atoms,Static entries`).
+    profile_base: Option<rustydream_bvm::Counters>,
 }
 
 #[derive(Debug, Default)]
@@ -76,7 +79,7 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default() }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -143,6 +146,9 @@ impl Runner {
             SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
             let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
             SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+            if !self.world.profile_marks.is_empty() {
+                self.profile_windows();
+            }
             let mut children = fiber.take_spawned();
             children.extend(self.vm.take_detached());
             for (delay, child) in children {
@@ -315,6 +321,83 @@ impl Runner {
 
 #[allow(dead_code)]
 fn _assert_send(_: ObjId) {}
+
+impl Runner {
+    /// Print the profile window that each recorded system init line closes (`BVM_PROFILE=1`): DM procs by self time with call
+    /// counts, opcodes by time with run counts, and the host built-ins (host-class opcodes) by time. Windows end at the slice
+    /// that wrote the line, so a window is exact to one slice (`SLICE` instructions).
+    fn profile_windows(&mut self) {
+        let marks = std::mem::take(&mut self.world.profile_marks);
+        let want: Vec<String> = std::env::var("BVM_PROFILE_SYSTEMS")
+            .unwrap_or_else(|_| "Atoms,Static entries".into())
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .collect();
+        let now = self.vm.counters.clone();
+        let base = self.profile_base.take().unwrap_or_default();
+        for name in &marks {
+            if !want.iter().any(|w| w == name) {
+                continue;
+            }
+            let get = |v: &Vec<(u64, u64)>, i: usize| v.get(i).copied().unwrap_or((0, 0));
+            let mut ops: Vec<(usize, u64, u64)> = (0..now.op_nanos.len())
+                .map(|i| (i, (get(&now.op_nanos, i).0 - get(&base.op_nanos, i).0) * 64, now.executed[i] - base.executed.get(i).copied().unwrap_or(0)))
+                .filter(|e| e.1 > 0)
+                .collect();
+            ops.sort_by(|a, b| b.1.cmp(&a.1));
+            let total: u64 = ops.iter().map(|e| e.1).sum();
+            eprintln!("[profile] window `{name}`: {:.0} ms sampled in the VM", total as f64 / 1e6);
+            eprintln!("[profile] `{name}` DM procs by self time (sampled, estimated ms, calls):");
+            let mut procs: Vec<(u32, u64, u64)> = now
+                .proc_nanos
+                .iter()
+                .map(|(p, n)| (*p, (n - base.proc_nanos.get(p).copied().unwrap_or(0)) * 64, now.proc_calls.get(p).copied().unwrap_or(0) - base.proc_calls.get(p).copied().unwrap_or(0)))
+                .filter(|e| e.1 > 0)
+                .collect();
+            procs.sort_by(|a, b| b.1.cmp(&a.1));
+            for (p, ns, calls) in procs.iter().take(25) {
+                eprintln!("[profile]   {:>8.1} ms {:>9} calls {}", *ns as f64 / 1e6, calls, self.world.proc_label(rustydream_image::ProcId(*p)));
+            }
+            eprintln!("[profile] `{name}` opcodes by time (sampled, estimated ms, runs):");
+            for (op, ns, n) in ops.iter().take(20) {
+                eprintln!("[profile]   {:>8.1} ms {:>10} runs {:#x} {}", *ns as f64 / 1e6, n, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
+            }
+            eprintln!("[profile] `{name}` GetVar/SetVar by variable kind (sampled, estimated ms, est. runs, ns each):");
+            let mut kinds: Vec<(&(&str, &str), u64, u64)> = now
+                .var_nanos
+                .iter()
+                .map(|(k, v)| {
+                    let b = base.var_nanos.get(k).copied().unwrap_or((0, 0));
+                    (k, (v.0 - b.0) * 64, (v.1 - b.1) * 64)
+                })
+                .filter(|e| e.1 > 0)
+                .collect();
+            kinds.sort_by(|a, b| b.1.cmp(&a.1));
+            for (k, ns, n) in kinds.iter().take(14) {
+                eprintln!("[profile]   {:>8.1} ms {:>10} {} {} ({:.0} ns)", *ns as f64 / 1e6, n, k.0, k.1, *ns as f64 / (*n).max(1) as f64);
+            }
+            eprintln!("[profile] `{name}` field writes by name (sampled, estimated ms, est. runs, ns each):");
+            let mut fw: Vec<(rustydream_image::StrId, u64, u64)> = now
+                .field_write_nanos
+                .iter()
+                .map(|(k, v)| {
+                    let b = base.field_write_nanos.get(k).copied().unwrap_or((0, 0));
+                    (*k, (v.0 - b.0) * 64, (v.1 - b.1) * 64)
+                })
+                .filter(|e| e.1 > 0)
+                .collect();
+            fw.sort_by(|a, b| b.1.cmp(&a.1));
+            for (k, ns, n) in fw.iter().take(10) {
+                eprintln!("[profile]   {:>8.1} ms {:>10} {} ({:.0} ns)", *ns as f64 / 1e6, n, String::from_utf8_lossy(self.world.image.string(*k)), *ns as f64 / (*n).max(1) as f64);
+            }
+            eprintln!("[profile] `{name}` host built-ins by time (sampled, estimated ms, calls):");
+            for (op, ns, n) in ops.iter().filter(|e| rustydream_bvm::ops::lookup(e.0 as u32).is_some_and(|r| r.class == rustydream_bvm::ops::Class::Host)).take(15) {
+                eprintln!("[profile]   {:>8.1} ms {:>10} calls {:#x} {}", *ns as f64 / 1e6, n, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
+            }
+        }
+        self.profile_base = Some(now);
+    }
+}
 
 impl Runner {
     /// The instructions around a failure, for the log: `pc` is the one that failed.

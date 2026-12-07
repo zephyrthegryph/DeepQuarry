@@ -304,7 +304,8 @@ impl Vm {
                 Value::Num(1.0)
             }
             b"Copy" => {
-                let start = if args.is_empty() { 1 } else { int(&arg(0)) };
+                // A start of 0 is the first item (`L.Copy(0, m)`: sortAssoc; host corpus `list_and_assoc`).
+                let start = if args.is_empty() { 1 } else { match int(&arg(0)) { 0 => 1, n => n } };
                 let end = int(&arg(1));
                 if start < 0 || end < 0 {
                     return Err(Trap::Runtime("list index out of bounds".into()));

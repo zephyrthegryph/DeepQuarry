@@ -258,14 +258,32 @@ impl World {
 
     /// A run-time cache entry named `name` holding `bytes` (the same name and bytes give the same entry).
     pub(crate) fn add_dyn_res_bytes(&mut self, path: &[u8], bytes: Vec<u8>) -> rustydream_image::ResId {
-        let i = match self.dyn_res.iter().position(|(n, b)| n == path && b.as_slice() == bytes.as_slice()) {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        path.hash(&mut h);
+        bytes.hash(&mut h);
+        let key = h.finish();
+        let found = self.dyn_res_index.get(&key).and_then(|c| {
+            c.iter().copied().find(|&i| self.dyn_res[i].0 == path && self.dyn_res[i].1.as_slice() == bytes.as_slice())
+        });
+        let i = match found {
             Some(i) => i,
             None => {
                 self.dyn_res.push((path.to_vec(), Arc::new(bytes)));
-                self.dyn_res.len() - 1
+                let i = self.dyn_res.len() - 1;
+                self.dyn_res_index.entry(key).or_default().push(i);
+                i
             }
         };
         rustydream_image::ResId((self.image.resources.len() + i) as u32)
+    }
+
+    /// An icon value or an /icon object as a cache resource: an unnamed entry holding it as a DMI, the same entry for the same
+    /// images (host corpus `filter_icon_resource`: a filter's icon and `fcopy_rsc(icon)` are such an entry).
+    pub(crate) fn icon_resource(&mut self, v: &Value) -> Result<rustydream_image::ResId, String> {
+        let i = self.icon_index(v)?;
+        let bytes = self.icon_dmi_bytes(i)?;
+        Ok(self.add_dyn_res_bytes(b"", bytes))
     }
 
     /// The path a text or a `file()` value names.
@@ -547,6 +565,12 @@ impl World {
             let made = self.icon_new(std::slice::from_ref(icon))?;
             return self.icon_states(&made, mode);
         }
+        // An /image is not an icon: DreamDaemon's "bad icon" (host corpus `icon_states_image`).
+        if let Value::Obj(o) = icon {
+            if self.types.by_path("/image").is_some_and(|i| self.is_type(*o, Some(i))) {
+                return Err("bad icon".into());
+            }
+        }
         let names: Vec<Value> = {
             let d = self.icon_of(icon)?;
             let mut seen = std::collections::HashSet::new();
@@ -571,6 +595,13 @@ impl World {
                     (Value::Str(s), Some(v)) => params.push((s.to_vec(), v)),
                     _ => return Err("filter(): an argument without a name".into()),
                 }
+            }
+        }
+        // An icon argument is held as a cache resource (host corpus `filter_icon_resource`).
+        for k in 0..params.len() {
+            let v = params[k].1.clone();
+            if params[k].0 == b"icon" && matches!(&v, Value::Obj(o) if !matches!(self.obj(*o).kind, Kind::File(_))) && self.icon_index(&v).is_ok() {
+                params[k].1 = Value::Res(self.icon_resource(&v)?);
             }
         }
         Ok(Value::Obj(self.push_obj(Kind::Filter(params))))

@@ -30,11 +30,6 @@ As `op_callext_arglist`.
 
 As `op_callext_arglist`.
 
-## op_savefile_index_value
-
-`var/x = S["a"]` (read a savefile key by index): bworld raises `Cannot index object` (the read goes to `operator[]`, which a
-savefile does not have). Missing piece: an index read on a savefile handled by the host, as `S["a"] >> x` is.
-
 ## rng_seed_neg
 
 `rand_seed()` of a negative seed: the first draw is off by one (97633 against 97632). The seed folding of a negative number
@@ -64,3 +59,9 @@ times. Not modelled: the game opens each savefile once.
 ## savefile_reopen_variants
 
 As `savefile_roundtrip_fresh`.
+
+## image_template
+
+`image(icon_object)`: DreamDaemon stores the /icon as a cache resource (`istype(I.icon, /icon)` is false, `isicon` true);
+bworld keeps the /icon object (both true). Converting would encode a DMI per image made from an icon; nothing in the game
+tests the image's icon for `/icon`.
