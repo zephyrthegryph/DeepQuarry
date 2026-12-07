@@ -981,3 +981,19 @@ cached contents and vars list ids (16), position (6), three flags. Counts live o
   fused instructions) were not started; the time went to correctness of the counts (every store site) and the free path.
 - Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
   an enumeration difference; DreamDaemon's own `new`/`del` cost split.
+
+## 2026-12-07 Replacement table (feat/runtime-replace-1, design `_briefs/runtime_replace_table_design.md`)
+
+**Step 1: the table.** `bvm/src/replace.rs`: `Replacement` (one exact definition by path, `covers`, `Kind`, declared fields, call
+names, types), `Native` (fields through their own field-cache entries, `call`, `call_proc`, `fall_through`, lists, globals, text),
+the hook in `Vm::enter` and `Vm::call_sync` (one bounds test while nothing is installed), the hash lock (canonical body listings,
+sealed override sets), install refusals (sleeping bodies, tracked vars written past their setter), `BWORLD_REPLACE`,
+`BWORLD_REPLACE_TRACE`, `BWORLD_REPLACE_VERIFY` (pure verify), profile rows in the boot report. Crate `game-fast` holds the game's
+table, `replacements.lock` and the `replacements <image> [--check|--update]` tool. How to write one: `runtime/docs/replacements.md`.
+Fixture test `bworld/tests/replace_fixtures.rs` (pure + verify, a wrong pure caught by verify, field write, call back into DM with
+override dispatch, child `..()` into a replacement, named args, an error, fall-through, both refusals, an edited body and an added
+override going stale): passes. Reproduce: `CARGO_TARGET_DIR=$PWD/target-lane cargo test --profile lane -p rustydream-bworld --test replace_fixtures`.
+
+Hook cost, `bench_micro.py` (hostconf, same source with the hook compiled out = before; 4 and 5 runs, medians, ns/iteration, a
+loaded machine): `call_0_args` 389.8 -> 298.1, `call_3_args` 365.1 -> 364.8, `D.m0()` 324.0 -> 353.3, `empty_loop` 74.0 -> 76.6.
+The run-to-run spread (10-25 %) is larger than the hook; no cost is measurable.

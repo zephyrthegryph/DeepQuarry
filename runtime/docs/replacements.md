@@ -1,0 +1,91 @@
+# Replacement table: Rust in place of a DM proc body
+
+The runtime can run a Rust function instead of interpreting one DM proc definition. The DM stays: DreamDaemon runs it, it is
+the reference the Rust is checked against, and the runtime falls back to it whenever the Rust is not known to match.
+
+Code: `crates/bvm/src/replace.rs` (table, hook, `Native`, lock, verify), `crates/game-fast` (the game's replacements, the lock,
+the `replacements` tool), `crates/bworld/src/digest.rs` (the state digest), `tools/digest_pair.sh` (the paired on/off boot).
+Fixture tests: `crates/bworld/tests/replace_fixtures.rs`.
+
+## How a call reaches it
+
+Every DM call (static, dynamic, `..()`, `call()()`, `.()`) ends in `Vm::enter`; every host callback (`new`'s `New` run by a
+built-in, initializers, natives calling DM, the global init) in `Vm::call_sync`. Both look the proc up in `Table::by_proc` (one
+bounds test while nothing is installed). An installed proc runs the Rust function with no frame and its value is the call's
+result. Dispatch is untouched: only the registered definition is replaced; a subtype's override runs as DM and its `..()`
+reaches the replacement.
+
+Not routed (the DM runs, no difference in behaviour): a `New` entered by the `new` instruction (frames are pushed deepest first,
+so a replacement run at `enter` would run before the initializers), and the top-level fibers the scheduler starts itself
+(`Runner::call`, `Scheduler::call`).
+
+## Writing one
+
+```rust
+static AREA: Replacement = Replacement {
+    name: "area",                       // BWORLD_REPLACE selector, lock entry, profile row
+    proc: "/datum/shape/proc/area",     // the exact definition (`path#k` when the image lists a path twice)
+    covers: &[],                        // other bodies this function also stands in for (helpers it inlines)
+    kind: Kind::Pure,                   // Pure: reads only; Effectful: writes the world
+    fields: &[FieldDecl { ty: "/datum/shape", var: "w", write: false }, /* FieldKey(1) ... */],
+    calls: &["name_part"],              // CallKey(0): procs called on objects, by name
+    run: run_area,                      // fn(&mut Native, src, usr, &Args) -> Result<Value, Trap>
+};
+```
+
+- `Args`: the caller's values at parameter positions (named arguments placed by name) and `given(i)`. Missing parameters are
+  null: default-argument expressions are part of the DM body, so the Rust applies them itself.
+- `Native` is the only door: `get`/`set` (a declared field: its own field-cache entry, the same guard and slot the interpreter
+  uses, the name path when the guard fails), `get_named` (built-ins the host computes: `loc`, `contents`, ...), `call` (dynamic
+  dispatch, as a DM call), `call_proc`, `new_object`, `lists` and `list_changed`, `global_get`/`global_set`, `to_text`, `vm`.
+  No built-in is re-implemented in `game-fast`.
+- A tracked var (one with a generated `set_<var>` setter, the `TRACKED` form) is written through its setter with `call`, unless the
+  setter is in `covers` and the Rust reproduces it: declaring `write: true` on such a var without covering the setter is refused.
+- Nothing may sleep: a covered body with `Sleep`, `Spawn` or a prompt is refused at install; a DM callee that sleeps is a runtime
+  error naming the replacement.
+- An error (`Err(Trap::Runtime(..))`) ends the replaced call as a DM error in its body would: counted at the proc (pc 0), logged,
+  the caller goes on with null (unwound to a `try` when the fiber has one).
+- Values held in Rust locals are temporaries, as a host built-in's are: nothing is reclaimed while a replacement runs (the reclaim
+  step runs only at nesting 0, and a call back into DM runs nested).
+
+## The lock
+
+`crates/game-fast/replacements.lock` (committed): per replacement, each covered definition's body hash and its sealed set.
+
+- **Body hash**: FNV-1a 64 over the canonical listing of the compiled body (`replace::listing`): parameters and their constant
+  defaults, locals, then each instruction with every identity resolved to content (strings by bytes, procs and types by path,
+  globals by name, constants by value). Source file and line markers are left out, so an edit elsewhere that renumbers ids or moves
+  lines does not touch it. The listings are kept beside the lock in `crates/game-fast/bodies/`.
+- **Sealed set**: the definitions of the proc's name in its owner's subtree. A new override below makes the entry stale (the Rust
+  may assume a call reaches a body that is now overridden).
+- **At load** each entry is checked: a match installs, anything else leaves the DM running and prints one line per cause
+  (`replace: stale <proc>: body changed`, `... override added at <path>`) in the boot report; the boot never refuses.
+- **Tool**: `replacements <image|dmb> [--check | --update]` (`cargo run -p rustydream-game-fast --bin replacements`). No flag
+  prints what installing would do; `--check` exits 1 on a stale or refused entry; `--update` rewrites the lock and the listings and
+  prints the diff of every covered body it accepts. Run `--update` only after re-reading the DM and bringing the Rust in line.
+
+## Flags
+
+| Flag | Effect |
+|---|---|
+| `BWORLD_REPLACE=0` | install nothing |
+| `BWORLD_REPLACE=a\|b` | install only those names (unset: every entry that is not stale) |
+| `BWORLD_REPLACE_TRACE=<part>` | log each call (`[replace-call]`, `[replace-ret]`) of a replacement whose name or proc contains it |
+| `BWORLD_REPLACE_VERIFY=1` | pure verify (below) |
+| `BVM_PROFILE=1` | time each replacement; the boot report prints `replacement <name>: N calls, X ms` |
+| `BWORLD_STATE_DIGEST=<dir>` | state digests (below) |
+| `BWORLD_STATE_DIGEST_TICKS=50,100` | also digest when world time first passes each value |
+
+## Verify
+
+- **Pure** (`BWORLD_REPLACE_VERIFY=1`): each call runs the Rust, then interprets the DM body with the same arguments, and compares
+  the results deeply (lists by content and order, objects by identity). The DM run must write nothing: the host's heap generation
+  (every object made or written), the globals' write counter and the contents of every list the arguments reach are compared
+  around it. Any difference is a runtime error (`replace verify: <name>: ...`) and a `[replace-verify]` line.
+- **Effectful**: two worlds. `tools/digest_pair.sh <image>` boots the same image twice, replacements off and on, with
+  `BWORLD_STATE_DIGEST`, and compares the digests taken at the end of each system's init (the game's `System X initialized in`
+  line) and at the listed ticks. A digest is every image global, the world's variables, every live object in creation order (type,
+  container, every stored variable by name) and every list they reach by content; objects are named by creation index, lists by the
+  order they are first named. A digest run is deterministic: `world.tick_usage` reads 0, `realtime`/`timeofday` follow world time,
+  and a fiber runs until it sleeps or ends (no instruction-budget yields, which would move with the instruction count). The tool
+  prints the first differing digest, object line and variable with both values.

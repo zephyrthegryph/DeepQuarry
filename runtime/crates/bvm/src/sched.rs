@@ -105,6 +105,9 @@ impl Vm {
     /// the world clock (as `set waitfor = FALSE`). The sleeping fiber, and anything the call spawned, goes to
     /// [`Vm::detached`] for the scheduler. A budget yield keeps running: the caller cannot go on until the proc returns or sleeps.
     pub fn call_sync<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, args: Vec<Value>) -> Result<Value, VmError> {
+        if let Some(i) = self.repl.slot(proc) {
+            return self.call_sync_replaced(host, i, proc, src, args);
+        }
         let mut fiber = self.spawn_call(host, proc, src, Value::Null, args);
         self.nest += 1;
         let r = self.call_sync_run(host, proc, &mut fiber);
