@@ -424,15 +424,20 @@ pub(crate) fn materialize_members_with_roster(
                     .intern(dmb, text(field.name)?.as_bytes())
                     .map_err(|e| ProjectionError::Unsupported(format!("field name {e:?}")))?;
                 let (kind, value) = scalar(dmb, pool, &field.value, tables, value_types)?;
-                let variable = u32::try_from(dmb.variables.len())
-                    .map_err(|_| ProjectionError::Unsupported("variable record overflow".into()))?;
-                dmb.variables.push(Variable { kind, value, name });
+                // Every field record is a link row `Key::Variable { owner, name }` (lane 11, N1): written at its index.
+                let record_key = Key::Variable {
+                    owner: field.owner,
+                    name: field.name,
+                };
+                let variable = crate::composition::put_variable(
+                    dmb,
+                    tables.index(record_key),
+                    Variable { kind, value, name },
+                )
+                .map_err(|error| ProjectionError::Unsupported(format!("field record {error:?}")))?;
                 declarations.insert((field.owner, field.name), variable);
                 if field.shared {
-                    let key = Key::Variable {
-                        owner: field.owner,
-                        name: field.name,
-                    };
+                    let key = record_key;
                     let index = tables.index(key).ok_or_else(|| {
                         ProjectionError::Unsupported("shared slot binding missing".into())
                     })?;
@@ -469,10 +474,8 @@ pub(crate) fn materialize_members_with_roster(
                         ProjectionError::Unsupported(format!("procedure static name {error:?}"))
                     })?;
                 let (kind, value) = scalar(dmb, pool, &local.value, tables, value_types)?;
-                let variable = u32::try_from(dmb.variables.len()).map_err(|_| {
-                    ProjectionError::Unsupported("procedure static record overflow".into())
-                })?;
-                dmb.variables.push(Variable { kind, value, name });
+                let variable = crate::composition::put_variable(dmb, Some(index), Variable { kind, value, name })
+                    .map_err(|error| ProjectionError::Unsupported(format!("procedure static record {error:?}")))?;
                 if index != variable {
                     return Err(ProjectionError::Unsupported(
                         "procedure static VarID disagrees with record allocation".into(),

@@ -93,6 +93,13 @@ pub enum Key {
     },
     List(u128),
     Resource(u128),
+    /// One variable record of a procedure-table row's frame (a procedure's locals then its arguments, a helper's locals
+    /// then its formals, an initializer's locals): `procedure` is a content digest of that row's key, `slot` the record's
+    /// position in the frame. The link numbers every variable record composition writes (incremental_core.md, lane 11, N1).
+    LocalVariable {
+        procedure: u128,
+        slot: u32,
+    },
 }
 impl Key {
     pub fn table(self) -> Table {
@@ -103,8 +110,12 @@ impl Key {
             | Self::Verb { .. }
             | Self::ArgumentSource { .. }
             | Self::Initializer(_) => Table::Procedure,
-            Self::Variable { .. } | Self::ProcedureStatic(_) => Table::Variable,
-            Self::BuiltinGlobalVars => Table::VariableRecord,
+            // Every physical variable record is a row of one table: fields, statics, the builtin `vars` record and frame
+            // locals (lane 11, N1). `VariableRecord` keeps its prefix entry for stored layouts and holds no key.
+            Self::Variable { .. }
+            | Self::ProcedureStatic(_)
+            | Self::BuiltinGlobalVars
+            | Self::LocalVariable { .. } => Table::Variable,
             Self::Instance(_) | Self::MapInstance { .. } | Self::DefaultMapInstance { .. } => {
                 Table::Instance
             }
@@ -1100,7 +1111,7 @@ mod tests {
                 occurrence: 0
             })
         );
-        assert_ne!(
+        assert_eq!(
             Key::BuiltinGlobalVars.table(),
             Key::Variable {
                 owner,
@@ -1225,12 +1236,11 @@ mod tests {
     }
 
     #[test]
-    fn variable_records_do_not_shift_shared_footer_slots() {
+    fn builtin_and_field_records_share_one_variable_table() {
+        // Every physical variable record is a row of `Table::Variable` (lane 11, N1): a field record is numbered after
+        // the highest record already held, here the pinned builtin `vars` record, never onto it.
         let mut inventory = sample_inventory();
         inventory.fixed.push((Key::BuiltinGlobalVars, 120));
-        inventory
-            .reserved_prefixes
-            .insert(Table::VariableRecord, 121);
         let linked = LinkTables::build(inventory).unwrap();
         assert_eq!(linked.index(Key::BuiltinGlobalVars), Some(120));
         assert_eq!(
@@ -1238,7 +1248,7 @@ mod tests {
                 owner: SymbolId::of("/datum/a"),
                 name: SymbolId::of("vars")
             }),
-            Some(0)
+            Some(121)
         );
     }
     #[test]
