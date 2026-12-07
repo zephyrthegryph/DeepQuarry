@@ -27,7 +27,9 @@ const GLOBAL_KEY = 'all';
 const VERDICTS = [
   { value: 0, displayText: 'Refuse' },
   { value: 1, displayText: 'Allow' },
+  { value: 2, displayText: 'Ask' },
 ];
+const SETTINGS: Record<number, string> = { 0: 'No', 1: 'Yes', 2: 'Ask' };
 const ROLES = [
   { value: 0, displayText: 'Any role' },
   { value: 1, displayText: 'I am the prey' },
@@ -359,6 +361,60 @@ const RuleList = (props: {
   );
 };
 
+/// The allow and block lists: names of characters, added from the characters here now (a dropdown) and removed with a button.
+const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
+  const { data, send } = props;
+  const lists = [
+    { key: 'allow', title: 'Allow list', names: data.lists.allow },
+    { key: 'block', title: 'Block list', names: data.lists.block },
+  ];
+  return (
+    <Section title="Allow and block lists">
+      <Box color="label" mb={0.5}>
+        Names of characters that a rule can ask about ("they are on my allow
+        list"). Up to {data.lists.cap} each.
+      </Box>
+      <Box style={{ display: 'flex', flexWrap: 'wrap', gap: '1em' }}>
+        {lists.map((list) => (
+          <Box key={list.key} style={{ flex: '1 1 14em' }}>
+            <Box bold mb={0.3}>
+              {list.title} ({list.names.length})
+            </Box>
+            {list.names.map((name, i) => (
+              <Box key={name} style={{ display: 'flex', alignItems: 'center' }}>
+                <Box style={{ flex: 1 }}>{name}</Box>
+                <Button
+                  icon="trash"
+                  compact
+                  color="bad"
+                  tooltip="Remove from the list"
+                  onClick={() =>
+                    send('name_remove', { list: list.key, index: i + 1 })
+                  }
+                />
+              </Box>
+            ))}
+            {list.names.length < data.lists.cap && (
+              <Dropdown
+                width="12em"
+                menuWidth="14em"
+                selected=""
+                displayText="Add a character here now"
+                options={data.partners
+                  .filter((p) => !list.names.includes(p.name))
+                  .map((p) => ({ value: p.id, displayText: p.name }))}
+                onSelected={(v) =>
+                  send('name_add', { list: list.key, partner: String(v) })
+                }
+              />
+            )}
+          </Box>
+        ))}
+      </Box>
+    </Section>
+  );
+};
+
 const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
   const { data, send } = props;
   const [partner, setPartner] = useState(data.tested?.partner ?? '');
@@ -482,13 +538,16 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
               >
                 <Box bold>{mechanic.name}</Box>
                 <Dropdown
-                  width="5em"
-                  menuWidth="5em"
+                  width="6.5em"
+                  menuWidth="6.5em"
                   selected={mechanic.setting}
-                  displayText={mechanic.setting === 1 ? 'Yes' : 'No'}
+                  displayText={SETTINGS[mechanic.setting] ?? 'No'}
                   options={[
                     { value: 1, displayText: 'Yes' },
                     { value: 0, displayText: 'No' },
+                    ...(mechanic.can_ask
+                      ? [{ value: 2, displayText: 'Ask' }]
+                      : []),
                   ]}
                   onSelected={(v) =>
                     send('set_setting', {
@@ -509,6 +568,7 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
           ))}
         </Collapsible>
       ))}
+      <NameLists data={data} send={send} />
       <Tester data={data} send={send} />
     </Section>
   );
