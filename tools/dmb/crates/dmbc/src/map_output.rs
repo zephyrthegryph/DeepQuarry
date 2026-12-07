@@ -11,7 +11,7 @@ use dm_link::{Entry, InitializerIdentity, Key, LinkInventory, LinkTables};
 use dm_tree::maps::MapPlan;
 use std::{collections::BTreeMap, sync::Arc};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct DescriptorPlan {
     pub keys: Arc<[Key]>,
     pub initializers: Arc<[Option<InitializerIdentity>]>,

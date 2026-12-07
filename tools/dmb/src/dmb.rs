@@ -848,6 +848,23 @@ impl Dmb {
         let certificate = self.lists.issue_encoding(&image, ranges, width)?;
         Ok((image, certificate))
     }
+    /// `encode_reusing_list_rows` with the certificate of an earlier encoding of rows this model may have edited since
+    /// (`WordLists::encoded_rows`, taken before the edit): a row reuses its bytes when it is still the certified row.
+    pub fn encode_reusing_rows(
+        &self,
+        previous: Option<&EncodedListRows>,
+        executor: Option<&dm_exec::BuildExecutor>,
+    ) -> io::Result<(EncodedDmb, EncodedListRows)> {
+        let previous = previous.map(EncodedListRows::encoding);
+        let (image, ranges) = writing::write_reusing_lists(self, executor, previous)?;
+        let width = if self.header.flags & 0x4000_0000 != 0 {
+            4
+        } else {
+            2
+        };
+        let certificate = self.lists.issue_encoding(&image, ranges, width)?;
+        Ok((image, certificate))
+    }
     /// Replace whole list rows (procedure code, for example) of a model whose
     /// certified list encoding is retained, splicing the certified image instead
     /// of re-encoding. The result is byte-identical to `encode()` of the patched
