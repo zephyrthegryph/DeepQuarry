@@ -1035,7 +1035,11 @@ pub fn detail_mark(label: &'static str, start: Instant) {
     }
 }
 
-static REQUEST_ORIGIN: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+/// When the request timeline started, and the process's CPU nanoseconds then (`None` where the platform query fails).
+static REQUEST_ORIGIN: std::sync::Mutex<Option<(Instant, Option<u64>)>> = std::sync::Mutex::new(None);
+fn request_origin_now() -> (Instant, Option<u64>) {
+    (Instant::now(), clock::process().cpu_ns)
+}
 pub fn detail_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|v| v == "1"))
@@ -1045,7 +1049,7 @@ pub fn detail_enabled() -> bool {
 /// admission, the build and the reply; one-shot builds start it in the runner.
 pub fn request_marks_begin() {
     if detail_enabled() {
-        *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = Some(request_origin_now());
     }
 }
 /// Starts the request timeline only when none is running.
@@ -1053,7 +1057,7 @@ pub fn request_marks_begin_if_idle() {
     if detail_enabled() {
         let mut origin = REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner());
         if origin.is_none() {
-            *origin = Some(Instant::now());
+            *origin = Some(request_origin_now());
         }
     }
 }
@@ -1065,13 +1069,22 @@ pub fn request_marks_end(label: &'static str) {
         *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
-/// Prints `detail rmark <label>: <seconds since request arrival>` when
-/// `DMB_TIMINGS_DETAIL=1`. Consecutive marks attribute the whole request wall.
+/// Prints `detail rmark <label>: <seconds since request arrival>s cpu=<process CPU seconds since then>s` when
+/// `DMB_TIMINGS_DETAIL=1`. Consecutive marks attribute the whole request wall, and the CPU of every thread of the
+/// process between them (`tools/dmb/scripts/incremental_bench/stages.py` reads both). The CPU part is left out where
+/// the platform query fails.
 pub fn request_mark(label: &'static str) {
     memory_mark(label);
     if detail_enabled() {
-        if let Some(origin) = *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) {
-            detail_line(format_args!("detail rmark {label}: {:.3}s", origin.elapsed().as_secs_f64()));
+        if let Some((origin, cpu_origin)) = *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) {
+            let wall = origin.elapsed().as_secs_f64();
+            match (cpu_origin, clock::process().cpu_ns) {
+                (Some(start), Some(now)) => detail_line(format_args!(
+                    "detail rmark {label}: {wall:.3}s cpu={:.3}s",
+                    now.saturating_sub(start) as f64 / 1e9
+                )),
+                _ => detail_line(format_args!("detail rmark {label}: {wall:.3}s")),
+            }
         }
     }
 }
