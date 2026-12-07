@@ -53,3 +53,50 @@
 #define PREF_CAPTURE_CRYSTAL "capture_crystal"
 #define PREF_BORG_PETTING "borg_petting"
 #define VORE_NOT_IN_STATE_REFUSAL "They aren't in a state to be devoured."
+
+// Rules: each mechanic has a setting and an ordered list of rules. The first rule whose conditions all hold decides; with none
+// the setting applies. A list for the key PREF_RULES_GLOBAL is checked before every mechanic's own list.
+// A rule is a data row: list(PRK_VERDICT = PREF_YES/PREF_NO/PREF_ASK, PRK_CONDITIONS = list(condition, ...)); a condition is
+// list(PRK_KIND = PRC_*, PRK_NEGATE = 0/1, PRK_ARG = text or list, PRK_AMOUNT = number).
+#define PREF_RULES_GLOBAL "all"
+#define PREF_MAX_RULES 8
+#define PREF_MAX_GLOBAL_RULES 8
+#define PREF_MAX_CONDITIONS 4
+#define PREF_MAX_SPECIES 8
+/// The default tolerance of "same size" (percent) and the bounds of a percent amount.
+#define PREF_SAME_TOLERANCE 10
+#define PREF_AMOUNT_MAX 10000
+
+#define PRK_VERDICT "v"
+#define PRK_CONDITIONS "c"
+#define PRK_KIND "k"
+#define PRK_NEGATE "n"
+#define PRK_ARG "a"
+#define PRK_AMOUNT "p"
+
+// Condition kinds (a fixed menu: no free text anywhere in a rule).
+#define PRC_SIZE_REL "size_rel"
+#define PRC_SIZE_UNDER "size_under"
+#define PRC_SIZE_OVER "size_over"
+#define PRC_WEIGHT_REL "weight_rel"
+#define PRC_ACTOR_KIND "actor_kind"
+#define PRC_ACTOR_SPECIES "actor_species"
+#define PRC_MY_STATE "my_state"
+#define PRC_LOCATION "location"
+#define PRC_MY_ROLE "my_role"
+
+// Condition arguments.
+#define PRA_SMALLER "smaller"
+#define PRA_SAME "same"
+#define PRA_LARGER "larger"
+#define PRA_PLAYER "player"
+#define PRA_AI "ai"
+#define PRA_AWAKE "awake"
+#define PRA_ASLEEP "asleep"
+#define PRA_AFK "afk"
+#define PRA_RESTRAINED "restrained"
+#define PRA_DEAD "dead"
+#define PRA_PRIVATE "private"
+#define PRA_PUBLIC "public"
+#define PRA_PREY "prey"
+#define PRA_PRED "pred"

@@ -95,6 +95,11 @@
 			var/list/L = value
 			value = L.Copy()
 		record_write(R, field, value)
+	// The rule lists start empty, so the type check above skipped them: take them as saved and let the sanitiser judge each row.
+	if(islist(json["pref_rules"]))
+		record_write(R, "pref_rules", json["pref_rules"])
+	if(islist(json["pref_global_rules"]))
+		record_write(R, "pref_global_rules", json["pref_global_rules"])
 	pref_sanitize(R)
 	// The latejoin warning answers are saved only when the player chose to keep them.
 	if(!R.no_latejoin_vore_warning_persists)
@@ -111,6 +116,7 @@
 		if(M.flag)
 			continue
 		record_write(R, M.field, clamp(round(R.vars[M.field]), PREF_NO, PREF_ASK))
+	pref_rules_sanitize(R)
 	R.max_voreoverlay_alpha = clamp(R.max_voreoverlay_alpha, 0, 255)
 	R.soulcatcher_pref_flags = R.soulcatcher_pref_flags & (SOULCATCHER_ALLOW_CAPTURE | SOULCATCHER_ALLOW_TRANSFER | SOULCATCHER_ALLOW_DELETION | SOULCATCHER_ALLOW_DELETION_INSTANT | SOULCATCHER_ALLOW_TAKEOVER)
 	R.nutrition_messages = pref_message_list(R.nutrition_messages)
