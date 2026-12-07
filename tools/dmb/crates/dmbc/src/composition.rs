@@ -517,11 +517,17 @@ fn compose_records_core(
     // One past the highest index the link gave a variable record (lane 11, N1): composition writes every record at its
     // link index into a table of this length.
     let mut variable_end = dmb.variables.len();
+    // The same for list rows (lane 11, N2: the procedure-table rows' code, locals and arguments lists).
+    let mut list_end = dmb.lists.len();
     // Every binding is visited once, in no defined order (a key-ordered walk would sort every key); an invalid binding
     // is then reported as the first one in key order, as before.
     let mut visit = |key: Key, index: u32| -> Result<(), CompositionError> {
-            if key.table() == dm_link::Table::Variable {
-                variable_end = variable_end.max(index as usize + 1);
+            match key.table() {
+                dm_link::Table::Variable => variable_end = variable_end.max(index as usize + 1),
+                dm_link::Table::List if matches!(key, Key::ListRow { .. }) => {
+                    list_end = list_end.max(index as usize + 1)
+                }
+                _ => {}
             }
             match key {
                 Key::String(_) if (index as usize) >= engine_strings => {
@@ -577,7 +583,7 @@ fn compose_records_core(
                             .get(index as usize)
                             .is_none_or(|class| class.path_string_id() == byond_dmb::ids::NONE) => {}
                 Key::Variable { .. } | Key::ProcedureStatic(_) if projection.is_some() => {}
-                Key::LocalVariable { .. } => {}
+                Key::LocalVariable { .. } | Key::ListRow { .. } => {}
                 Key::ArgumentSource { .. } if (index as usize) >= engine_procs => {
                     if admitted_plan.is_none() {
                         plan.helpers.push((index, key));
@@ -628,6 +634,13 @@ fn compose_records_core(
     // Every record the link numbered gets its row at its index; a producer fills it (`put_variable`). Rows still unwritten
     // at the end are records the link numbered that no producer wrote (over-listing), reported below.
     dmb.variables.resize(variable_end, UNWRITTEN_VARIABLE);
+    let engine_lists = dmb.lists.len();
+    dmb.lists.resize_shared(list_end, unwritten_list());
+    for index in engine_lists..list_end {
+        if dm_link::is_reserved_table_index(dm_link::Table::List, index as u32) {
+            dmb.lists.set_shared(index, std::sync::Arc::new(Vec::new()));
+        }
+    }
     row_census.restart(&dmb);
     // The plan's rows arrive in table order, not key order; admission compares canonical plans.
     plan.canonicalize();
@@ -1041,6 +1054,7 @@ fn compose_records_core(
     row_census.note("output_stage", &dmb);
     row_census.report(&dmb, &batch.tables);
     report_variable_numbering(&dmb, variable_end)?;
+    report_list_numbering(&dmb, list_end, &row_census)?;
     drop(phase);
     if model_only {
         return Ok(Composed::Model(Box::new(dmb)));
@@ -1201,6 +1215,60 @@ pub(crate) fn put_variable(dmb: &mut Dmb, index: Option<u32>, row: Variable) -> 
         }
     }
 }
+/// The placeholder every list row the link numbered holds until its producer writes it (compared by identity; empty, so
+/// an unwritten row encodes as an empty list).
+fn unwritten_list() -> std::sync::Arc<Vec<u32>> {
+    static UNWRITTEN: std::sync::OnceLock<std::sync::Arc<Vec<u32>>> = std::sync::OnceLock::new();
+    std::sync::Arc::clone(UNWRITTEN.get_or_init(|| std::sync::Arc::new(Vec::new())))
+}
+/// Write one list row at the index the link gave it and return that index (lane 11, N2). `None` (a row the link did not
+/// number, or a caller without link tables) appends it (`append_list`); an index at the table end appends; an index past
+/// it, or onto a row already written, is a numbering error.
+pub(crate) fn put_list(
+    dmb: &mut Dmb,
+    index: Option<u32>,
+    words: impl Into<std::sync::Arc<Vec<u32>>>,
+) -> Result<u32, CompositionError> {
+    let next = u32::try_from(dmb.lists.len()).map_err(|_| unsupported("list count overflow"))?;
+    match index {
+        Some(index) if index < next => {
+            let unwritten = unwritten_list();
+            if !dmb.lists.shared(index as usize).is_some_and(|row| std::sync::Arc::ptr_eq(row, &unwritten)) {
+                return Err(CompositionError::NonContiguous(format!("list row {index} written twice")));
+            }
+            dmb.lists.set_shared(index as usize, words.into());
+            Ok(index)
+        }
+        Some(index) if index > next => {
+            Err(CompositionError::NonContiguous(format!("list row {index} past the table end {next}")))
+        }
+        _ => append_list(dmb, words),
+    }
+}
+/// List rows of procedure-table rows are link rows (lane 11, N2); the class side's lists (members, headers, footer, world
+/// procedures) are not numbered by the link yet and append after the link's rows. A procedure-table producer that
+/// appended, or a numbered row no producer wrote, is a listing bug: printed as a `native compose:` line, and
+/// `DMB_LINK_VERIFY=1` fails the request.
+fn report_list_numbering(dmb: &Dmb, list_end: usize, census: &RowCensus) -> Result<(), CompositionError> {
+    let unwritten = unwritten_list();
+    let unwritten = dmb.lists.storage().iter().take(list_end).filter(|row| std::sync::Arc::ptr_eq(row, &unwritten)).count();
+    let procedure_rows: usize = census
+        .by_producer
+        .iter()
+        .filter(|(name, ..)| matches!(*name, "frames" | "helpers" | "initializers"))
+        .map(|(_, _, lists)| *lists)
+        .sum();
+    if unwritten == 0 && procedure_rows == 0 {
+        return Ok(());
+    }
+    crate::daemon_eprintln!(
+        "native compose: {procedure_rows} procedure list rows not numbered by the link, {unwritten} numbered by the link and not written"
+    );
+    if std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1") {
+        return Err(unsupported("list rows disagree with the link numbering (DMB_LINK_VERIFY=1)"));
+    }
+    Ok(())
+}
 /// The link numbers every variable record (lane 11, N1): rows appended past the link's table (records no listing named)
 /// and rows the link numbered that no producer wrote (a listing naming a record composition never writes) are both
 /// listing bugs. Printed as `native compose:` lines; `DMB_LINK_VERIFY=1` fails the request on either.
@@ -1235,10 +1303,8 @@ impl RowCensus {
     fn restart(&mut self, dmb: &Dmb) {
         self.last = (dmb.variables.len(), dmb.lists.len());
     }
+    /// Always counted (two lengths per note): `report_list_numbering` reads the procedure producers' appended rows.
     fn note(&mut self, producer: &'static str, dmb: &Dmb) {
-        if !dm_profile::detail_enabled() {
-            return;
-        }
         let now = (dmb.variables.len(), dmb.lists.len());
         let added = (now.0.saturating_sub(self.last.0), now.1.saturating_sub(self.last.1));
         self.last = now;
@@ -1306,9 +1372,9 @@ impl RowCensus {
             .map(|(name, variables, lists)| format!("{name}={variables}/{lists}"))
             .collect();
         dm_profile::detail_note(format_args!(
-            "detail compose.rows: variables {} after the engine ({} numbered by the link), lists {} appended ({} numbered by the link, \
-             {} distinct contents, {} referenced by several owner fields, {} by none) [producer=variables appended past the \
-             link's table/lists: {}]",
+            "detail compose.rows: variables {} after the engine ({} numbered by the link), lists {} after the engine ({} numbered by the link, \
+             {} distinct contents, {} referenced by several owner fields, {} by none) [producer=variables/lists appended past the \
+             link's table: {}]",
             dmb.variables.len() - self.engine.0,
             linked_variables,
             fresh.len(),

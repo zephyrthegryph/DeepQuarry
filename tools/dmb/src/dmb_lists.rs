@@ -123,6 +123,16 @@ impl WordLists {
         self.clear_encoding();
         self.0.push(words);
     }
+    /// Replace row `index` with a shared payload (the row must exist).
+    pub fn set_shared(&mut self, index: usize, words: Arc<Vec<u32>>) {
+        self.clear_encoding();
+        self.0[index] = words;
+    }
+    /// Grow or shrink to `len` rows; new rows share `words`.
+    pub fn resize_shared(&mut self, len: usize, words: Arc<Vec<u32>>) {
+        self.clear_encoding();
+        self.0.resize(len, words);
+    }
     pub fn get(&self, index: usize) -> Option<&Vec<u32>> {
         self.0.get(index).map(Arc::as_ref)
     }

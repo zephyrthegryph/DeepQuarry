@@ -479,7 +479,8 @@ impl UnitLinkSource {
     }
 }
 impl UnitLinkSource {
-    /// The variable records composition writes for this unit's frame and its helpers' frames, as link rows (lane 11, N1):
+    /// The variable records and list rows composition writes for this unit's frame and its helpers' frames, as link rows
+    /// (lane 11, N1 and N2: three lists per procedure-table row):
     /// the unit's locals then arguments; each helper's locals then the owner's argument names it takes as formals
     /// (`helper_metadata::prefix`). A helper whose prefix is outside the frame lists none (its composition fails).
     fn variable_rows(&self, rows: &mut LinkInventory) {
@@ -490,7 +491,9 @@ impl UnitLinkSource {
             frame.local_names.iter().chain(&frame.argument_names).map(String::as_str),
             rows,
         );
+        super::link_sources::procedure_list_rows(super::unit_key(artifact.identity), rows);
         for helper in &artifact.helpers {
+            super::link_sources::procedure_list_rows(super::helper_key(artifact.identity, helper.argument), rows);
             let Some(prefix) = helper_formal_count(frame, helper) else {
                 continue;
             };
