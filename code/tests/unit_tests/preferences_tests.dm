@@ -178,6 +178,9 @@
 	P.path = path
 	P.load_savefile()
 	P.load_character(1)
+	// The test's to delete when it ends: the stub schedules work (its catalog job, a deferred preview render), and a stub dropped
+	// with a scheduler record is reported by the ownership audit.
+	GLOB.current_test?.own(P)
 	return P
 
 /// A field saves a slot's name or its own hex, across a real save and load, and reads as hex either way.
