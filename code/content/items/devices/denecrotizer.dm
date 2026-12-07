@@ -61,8 +61,10 @@ CAPABILITIES(/mob/living/simple_mob/vore)
 		return "You cannot inhabit this creature because you are banned from playing ghost roles."
 	if(M.ckey)
 		return "Sorry, someone else has already inhabited [M]."
-	if(STATE_GET(M, capture, capture_caught) && !D.client?.prefs?.read_preference(/datum/preference/toggle/human/capture_crystal))
-		return "Sorry, [M] is participating in capture mechanics, and your preferences do not allow for that."
+	if(STATE_GET(M, capture, capture_caught))
+		var/refusal = pref_allows(D, M, PREF_CAPTURE_CRYSTAL)
+		if(refusal)
+			return refusal
 	return null
 
 /mob/living/simple_mob/proc/ghost_join_question(datum/act/A)
@@ -118,9 +120,11 @@ CAPABILITIES(/mob/living/simple_mob/vore)
 		to_chat(D, span_notice("Sorry, someone else has already inhabited [src]."))
 		return FALSE
 
-	if(STATE_GET(src, capture, capture_caught) && !D.client.prefs.read_preference(/datum/preference/toggle/human/capture_crystal)) // migrated pref
-		to_chat(D, span_notice("Sorry, [src] is participating in capture mechanics, and your preferences do not allow for that."))
-		return FALSE
+	if(STATE_GET(src, capture, capture_caught))
+		var/refusal = pref_allows(D, src, PREF_CAPTURE_CRYSTAL)
+		if(refusal)
+			to_chat(D, span_notice(refusal))
+			return FALSE
 
 	// Insert whatever ban checks you want here if we ever add simplemob bans
 

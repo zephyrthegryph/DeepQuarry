@@ -22,7 +22,7 @@
 				T = GetBelow(T)
 			if(T)
 				for(var/mob/living/L in contents_of(T))
-					if(L.vore_prefs.devourable && L.vore_prefs.can_be_drop_prey)
+					if(pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 						targets += L
 
 	if(!(targets.len))
@@ -85,7 +85,7 @@
 				T = GetBelow(T)
 			if(T)
 				for(var/mob/living/L in contents_of(T))
-					if(L.vore_prefs.devourable && L.vore_prefs.can_be_drop_prey)
+					if(pref_allowed(L, user, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(L, user, PREF_SPONT_PREY, PREF_ROLE_PREY))
 						return null
 	return VERTICAL_NOM_TARGETS
 

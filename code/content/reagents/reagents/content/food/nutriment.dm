@@ -58,7 +58,6 @@
 		if(IS_DIONA) return
 		if(IS_UNATHI) removed *= 0.5
 		if(IS_CHIMERA) removed *= 0.25
-	if(issmall(M)) removed *= 2 // Small bodymass, more effect from lower volume.
 	// s Start
 	if(!HAS_SYNTHETIC_BIOLOGY(M))
 		if(!(M.species.allergens & allergen_type) && !(M.species.medallergens & medallergen_type))	//assuming it doesn't cause a horrible reaction, we'll be ok!

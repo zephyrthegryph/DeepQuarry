@@ -857,7 +857,7 @@
 		src.set_surroundings(0, 0, life_environment_sky_area(TCMB))
 	else
 		var/loc_temp = life_environment_location_temperature(environment)
-		if(adjusted_pressure < src.species.warning_high_pressure && adjusted_pressure > src.species.warning_low_pressure && abs(loc_temp - src.body_temperature()) < 20 && src.body_temperature() < src.species.heat_level_1 && src.body_temperature() > src.species.cold_level_1 && (!isbelly(src.loc) || !src.vore_prefs.allowtemp))
+		if(adjusted_pressure < src.species.warning_high_pressure && adjusted_pressure > src.species.warning_low_pressure && abs(loc_temp - src.body_temperature()) < 20 && src.body_temperature() < src.species.heat_level_1 && src.body_temperature() > src.species.cold_level_1 && (!isbelly(src.loc) || !pref_allowed(src, src.loc, PREF_BELLY_TEMP, PREF_ROLE_PREY)))
 			src.clear_alert("pressure")
 			STATE_SET(src, human_misc, environment_steady, TRUE)
 			src.set_surroundings(0, 0) // inside its comfort range the body trades no heat with the room (intended_changes.md)
@@ -865,7 +865,7 @@
 		life_environment_convect(loc_temp, environment)
 
 	var/godmode = in_godmode(src)
-	if(isbelly(src.loc) && src.vore_prefs.allowtemp)
+	if(isbelly(src.loc) && pref_allowed(src, src.loc, PREF_BELLY_TEMP, PREF_ROLE_PREY))
 		life_environment_belly_temperature_harm()
 	else if(!godmode) // Cancelled by a component
 		life_environment_body_temperature_harm()
@@ -887,7 +887,7 @@
 		return cc.air_contents.return_temperature()
 	if(isbelly(src.loc))
 		var/obj/belly/b = src.loc
-		if(src.vore_prefs.allowtemp)
+		if(pref_allowed(src, src.loc, PREF_BELLY_TEMP, PREF_ROLE_PREY))
 			return b.bellytemperature
 		// The predator's body temperature, kept within this prey's comfort: harmless unless they opted into temperature play.
 		return clamp(b.get_interior_temperature(), src.species.cold_discomfort_level, src.species.heat_discomfort_level)
@@ -942,7 +942,7 @@
 			src.throw_alert("temp", /atom/movable/screen/alert/hot, HOT_ALERT_SEVERITY_LOW)
 		else
 			src.throw_alert("temp", /atom/movable/screen/alert/warm, HOT_ALERT_SEVERITY_LOW)
-		if(src.vore_prefs.digestable && b.temperature_damage)
+		if(pref_allowed(src, b, PREF_DIGEST, PREF_ROLE_PREY) && b.temperature_damage)
 			src.injure(INJURY_BURN, heat_dam, flags = INJURE_CONTINUOUS) // High body temperature
 	else if(belly_temp <= S.cold_discomfort_level)
 		var/cold_dam = 0
@@ -957,7 +957,7 @@
 			src.throw_alert("temp", /atom/movable/screen/alert/cold, COLD_ALERT_SEVERITY_LOW)
 		else
 			src.throw_alert("temp", /atom/movable/screen/alert/chilly, COLD_ALERT_SEVERITY_LOW)
-		if(src.vore_prefs.digestable && b.temperature_damage)
+		if(pref_allowed(src, b, PREF_DIGEST, PREF_ROLE_PREY) && b.temperature_damage)
 			src.injure(INJURY_FROSTBITE, cold_dam, flags = INJURE_CONTINUOUS) // Low body temperature
 	else
 		src.clear_alert("temp")
@@ -1972,7 +1972,7 @@
 	if(Pump)
 		temp += Pump.standard_pulse_level - PULSE_NORM
 
-	if(round(src.vessel.get_reagent_amount(REAGENT_ID_BLOOD)) <= src.species.blood_volume*src.species.blood_level_danger)	//how much blood do we have
+	if(round(src.vessel.get_reagent_amount(REAGENT_ID_BLOOD)) <= blood_capacity()*src.species.blood_level_danger)	//how much blood do we have
 		temp = temp + 3	//not enough :(
 
 	if(src.status_flags & FAKEDEATH)

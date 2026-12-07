@@ -1,6 +1,7 @@
 // A mob's vore preferences profile record (code/engine/declare/profiles.dm): the toggles and messages a player sets in the
-// vore panel and saves with the character (/datum/vore_preferences is the save format: record_export() and record_import()
-// move the fields across by name). Declared on /mob with profile(nameof(vore_prefs), /datum/record/vore_prefs) in mob_defines.dm.
+// vore panel and saves with the character. It is the one store and the one set of defaults: the vore save (/datum/vore_preferences)
+// holds one of these too, never a second list of the same vars (code/content/vore/prefs/pref_store.dm reads and writes the saved JSON).
+// The consent fields are read only through pref_allows() (pref_allows.dm) and written through pref_set(). Declared on /mob with profile(nameof(vore_prefs), /datum/record/vore_prefs) in mob_defines.dm.
 // The spontaneous-vore belly names (spont_belly_*) are sparse text slots of the mob (code/datums/sparse_vars/mob_state.dm).
 
 /datum/record/vore_prefs
@@ -24,8 +25,8 @@
 	var/vore_death_privacy = FALSE		// Chooses whether to announce prey death when digested to ghosts.
 	var/can_be_drop_prey = FALSE
 	var/can_be_drop_pred = FALSE
-	var/can_be_afk_prey = TRUE
-	var/can_be_afk_pred = TRUE
+	var/can_be_afk_prey = FALSE
+	var/can_be_afk_pred = FALSE
 	var/throw_vore = TRUE
 	var/food_vore = TRUE
 	var/drop_vore = TRUE
@@ -33,7 +34,7 @@
 	var/stumble_vore = TRUE
 	var/phase_vore = TRUE					//Enabled by default since you have to enable drop pred/prey to do this anyway
 	var/resizable = TRUE				// Can other people resize you? (Usually ignored for self-resizes)
-	var/step_mechanics_pref = TRUE		// Allow participation in macro-micro step mechanics
+	var/step_mechanics_pref = FALSE		// Allow participation in macro-micro step mechanics
 	var/pickup_pref = TRUE				// Allow participation in macro-micro pickup mechanics
 	var/allow_spontaneous_tf = FALSE	// Obviously.
 	var/allow_mind_transfer = FALSE			//Allows ones mind to be taken over or swapped
@@ -41,6 +42,10 @@
 	var/consume_liquid_belly = FALSE	//starting off because if someone is into that, they'll toggle it first time they get the error. Otherway around would be more pref breaky.
 	var/receive_reagents = FALSE			//Pref for people to avoid others transfering reagents into them.
 	var/apply_reagents = TRUE				//Pref for people to avoid having stomach reagents applied to them
+	/// Rules by mechanic id (code/content/vore/prefs/pref_rule_store.dm): mechanic -> ordered list of rule rows. Null while there are none.
+	var/list/pref_rules
+	/// The rules checked before every mechanic's own.
+	var/list/pref_global_rules
 	var/give_reagents = FALSE				//Pref for people to avoid others taking reagents from them.
 	var/list/nutrition_messages = list( // ALLOW(instance_list): d: a record's nutrition_messages with starting entries, edited at runtime; one per mob
 							"They are starving! You can hear their stomach snarling from across the room!",
@@ -75,21 +80,15 @@
 	var/no_latejoin_vore_warning_persists = FALSE	//Do we save it?
 	var/no_latejoin_prey_warning_persists = FALSE	//Do we save it?
 	var/max_voreoverlay_alpha = 255
-	var/strip_pref = TRUE					//Enables the ability for worn items to be stripped
+	var/strip_pref = FALSE					//Enables the ability for worn items to be stripped
 	var/contaminate_pref = TRUE				//Enables the ability for worn items to be digested/contaminated.
 	var/vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE)
 	var/vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000")
 	var/belly_rub_target = null
 	var/soulcatcher_pref_flags = NONE			//Default disabled
 	var/persistend_edit_mode = FALSE
-
-// Native consent requirements subscribe to these mutable profile fields.
-TRACKED_DATA(/datum/record/vore_prefs, devourable)
-TRACKED_DATA(/datum/record/vore_prefs, digestable)
-TRACKED_DATA(/datum/record/vore_prefs, absorbable)
-TRACKED_DATA(/datum/record/vore_prefs, permit_healbelly)
-TRACKED_DATA(/datum/record/vore_prefs, strip_pref)
-TRACKED_DATA(/datum/record/vore_prefs, contaminate_pref)
+	var/allow_capture_crystal = TRUE			// Can capture crystals catch this character?
+	var/allow_borg_petting = TRUE			// Can cyborgs be petted (a cyborg player's choice)?
 
 // The belly sprites' colours and multiply flags: a human's look reads them.
 TRACKED_DATA(/datum/record/vore_prefs, vore_sprite_color)

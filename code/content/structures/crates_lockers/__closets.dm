@@ -584,7 +584,7 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/prey_by_name(mob/living/user)
 	var/list/by_name = list()
 	for(var/mob/living/L in contents_of(src, /mob/living))
-		if(L == user || !read_once(L.vore_prefs.devourable)) //no eating yourself. 1984.
+		if(L == user || !pref_allowed(L, user, PREF_DEVOUR, PREF_ROLE_PREY)) //no eating yourself. 1984.
 			continue
 		var/label = "[L]"
 		var/n = 2

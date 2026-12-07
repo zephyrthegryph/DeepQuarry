@@ -151,7 +151,7 @@ default behaviour is:
 				now_pushing = FALSE
 				return
 		// Handle grabbing, stomping, and such of micros!
-		if(vore_prefs.step_mechanics_pref && tmob.vore_prefs.step_mechanics_pref)
+		if(pref_allowed(src, tmob, PREF_STEP))
 			if(handle_micro_bump_other(tmob, 0, stance)) return
 		else
 			if(handle_micro_bump_other(tmob, 1, stance)) return

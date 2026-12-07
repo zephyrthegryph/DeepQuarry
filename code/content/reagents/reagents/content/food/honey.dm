@@ -10,8 +10,6 @@
 /datum/reagent/nutriment/honey/affect_ingest(mob/living/carbon/M, alien, removed)
 	..()
 
-	var/effective_dose = dose
-	if(issmall(M))
-		effective_dose *= 2
+	var/effective_dose = felt_dose()
 
 	sugar_sedation(M, effective_dose)

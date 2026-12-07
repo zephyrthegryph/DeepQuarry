@@ -39,7 +39,7 @@
 			H.add_oxygen_debt(40, "physiology pin")
 			H.bloodstr.add_reagent(REAGENT_ID_DEXALIN, 20)
 		if("blood_loss")
-			H.vessel.remove_reagent(REAGENT_ID_BLOOD, H.species.blood_volume * 0.6)
+			H.vessel.remove_reagent(REAGENT_ID_BLOOD, H.blood_capacity() * 0.6)
 		if("deep_debt")
 			H.add_oxygen_debt(80, "physiology pin")
 		if("arrhythmia")

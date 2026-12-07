@@ -805,7 +805,7 @@ CAPABILITIES(/datum/system/job)
 		var/mob/living/current_mob = current_client.mob
 		if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_vore_warning))
 			continue
-		if(!current_mob.vore_prefs.latejoin_vore)
+		if(!pref_allowed(current_mob, null, PREF_LATEJOIN_PRED, PREF_ROLE_PRED))
 			continue
 		if(!(current_mob.z in using_map.vorespawn_levels))
 			continue
@@ -822,7 +822,7 @@ CAPABILITIES(/datum/system/job)
 		var/mob/living/current_mob = current_client.mob
 		if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_prey_warning))
 			continue
-		if(!current_mob.vore_prefs.latejoin_prey)
+		if(!pref_allowed(current_mob, null, PREF_LATEJOIN_PREY, PREF_ROLE_PREY))
 			continue
 		if(!(current_mob.z in using_map.vorespawn_levels))
 			continue

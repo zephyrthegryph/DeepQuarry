@@ -65,7 +65,7 @@
 	var/mob/living/M = target
 	if(!istype(M))
 		return
-	if(!M.vore_prefs.allow_spontaneous_tf)
+	if(!pref_allowed(M, null, PREF_TRANSFORM))
 		return
 	if(M.tf_mob_holder)
 		M.revert_mob_tf()

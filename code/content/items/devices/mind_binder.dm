@@ -48,8 +48,9 @@ CAPABILITIES(/obj/item/mindbinder)
 		A = H.held_mob
 	if(istype(A, /mob/living))
 		var/mob/living/M = A
-		if(!M.vore_prefs.allow_mind_transfer)
-			to_chat(user,span_danger("The target's mind is too complex to be affected!"), type = MESSAGE_TYPE_WARNING)
+		var/refusal = pref_allows(M, user, PREF_MIND_TRANSFER)
+		if(refusal)
+			to_chat(user,span_danger(refusal), type = MESSAGE_TYPE_WARNING)
 			return
 		if(user == M)
 			toggle_self_bind(user)
