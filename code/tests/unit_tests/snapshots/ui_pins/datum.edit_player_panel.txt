@@ -1,8 +1,6 @@
 initial | can_event: 0
 initial | client_name: null
-initial | client_ref: null
 initial | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"state":"idle"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-initial | dna_se_length: 93
 initial | has_client: 0
 initial | inactivity_minutes: -1
 initial | is_ai: 0
@@ -24,13 +22,9 @@ initial | mute_mask_looc: 4
 initial | mute_mask_ooc: 2
 initial | mute_mask_pray: 8
 initial | name: "Pin Subject"
-initial | ref: "[ref]"
-initial | special_character: 0
 renamed | can_event: 0
 renamed | client_name: null
-renamed | client_ref: null
 renamed | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"state":"idle"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-renamed | dna_se_length: 93
 renamed | has_client: 0
 renamed | inactivity_minutes: -1
 renamed | is_ai: 0
@@ -52,13 +46,9 @@ renamed | mute_mask_looc: 4
 renamed | mute_mask_ooc: 2
 renamed | mute_mask_pray: 8
 renamed | name: "Renamed Subject"
-renamed | ref: "[ref]"
-renamed | special_character: 0
 language_added | can_event: 0
 language_added | client_name: null
-language_added | client_ref: null
 language_added | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"state":"idle"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-language_added | dna_se_length: 93
 language_added | has_client: 0
 language_added | inactivity_minutes: -1
 language_added | is_ai: 0
@@ -80,13 +70,9 @@ language_added | mute_mask_looc: 4
 language_added | mute_mask_ooc: 2
 language_added | mute_mask_pray: 8
 language_added | name: "Renamed Subject"
-language_added | ref: "[ref]"
-language_added | special_character: 0
 language_removed | can_event: 0
 language_removed | client_name: null
-language_removed | client_ref: null
 language_removed | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"state":"idle"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-language_removed | dna_se_length: 93
 language_removed | has_client: 0
 language_removed | inactivity_minutes: -1
 language_removed | is_ai: 0
@@ -108,13 +94,9 @@ language_removed | mute_mask_looc: 4
 language_removed | mute_mask_ooc: 2
 language_removed | mute_mask_pray: 8
 language_removed | name: "Renamed Subject"
-language_removed | ref: "[ref]"
-language_removed | special_character: 0
 gene_toggled | can_event: 0
 gene_toggled | client_name: null
-gene_toggled | client_ref: null
 gene_toggled | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"name":"gene:5","state":"blocked"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-gene_toggled | dna_se_length: 93
 gene_toggled | has_client: 0
 gene_toggled | inactivity_minutes: -1
 gene_toggled | is_ai: 0
@@ -136,13 +118,9 @@ gene_toggled | mute_mask_looc: 4
 gene_toggled | mute_mask_ooc: 2
 gene_toggled | mute_mask_pray: 8
 gene_toggled | name: "Renamed Subject"
-gene_toggled | ref: "[ref]"
-gene_toggled | special_character: 0
 retargeted_monkey | can_event: 0
 retargeted_monkey | client_name: null
-retargeted_monkey | client_ref: null
 retargeted_monkey | dna_cells: [{"block":1,"state":"idle"},{"block":2,"state":"idle"},{"block":3,"state":"idle"},{"block":4,"state":"idle"},{"block":5,"state":"idle"},{"block":6,"state":"idle"},{"block":7,"state":"idle"},{"block":8,"state":"idle"},{"block":9,"state":"idle"},{"block":10,"state":"idle"},{"block":11,"state":"idle"},{"block":12,"state":"idle"},{"block":13,"state":"idle"},{"block":14,"state":"idle"},{"block":15,"state":"idle"},{"block":16,"state":"idle"},{"block":17,"state":"idle"},{"block":18,"state":"idle"},{"block":19,"state":"idle"},{"block":20,"state":"idle"},{"block":21,"state":"idle"},{"block":22,"state":"idle"},{"block":23,"state":"idle"},{"block":24,"state":"idle"},{"block":25,"state":"idle"},{"block":26,"state":"idle"},{"block":27,"state":"idle"},{"block":28,"state":"idle"},{"block":29,"state":"idle"},{"block":30,"state":"idle"},{"block":31,"state":"idle"},{"block":32,"state":"idle"},{"block":33,"state":"idle"},{"block":34,"state":"idle"},{"block":35,"state":"idle"},{"block":36,"state":"idle"},{"block":37,"state":"idle"},{"block":38,"state":"idle"},{"block":39,"state":"idle"},{"block":40,"state":"idle"},{"block":41,"state":"idle"},{"block":42,"state":"idle"},{"block":43,"state":"idle"},{"block":44,"state":"idle"},{"block":45,"state":"idle"},{"block":46,"state":"idle"},{"block":47,"state":"idle"},{"block":48,"state":"idle"},{"block":49,"state":"idle"},{"block":50,"state":"idle"},{"block":51,"state":"idle"},{"block":52,"state":"idle"},{"block":53,"state":"idle"},{"block":54,"state":"idle"},{"block":55,"state":"idle"},{"block":56,"state":"idle"},{"block":57,"state":"idle"},{"block":58,"state":"idle"},{"block":59,"state":"idle"},{"block":60,"state":"idle"},{"block":61,"state":"idle"},{"block":62,"state":"idle"},{"block":63,"state":"idle"},{"block":64,"state":"idle"},{"block":65,"state":"idle"},{"block":66,"state":"idle"},{"block":67,"state":"idle"},{"block":68,"state":"idle"},{"block":69,"state":"idle"},{"block":70,"state":"idle"},{"block":71,"state":"idle"},{"block":72,"state":"idle"},{"block":73,"state":"idle"},{"block":74,"state":"idle"},{"block":75,"state":"idle"},{"block":76,"state":"idle"},{"block":77,"state":"idle"},{"block":78,"state":"idle"},{"block":79,"state":"idle"},{"block":80,"state":"idle"},{"block":81,"state":"idle"},{"block":82,"state":"idle"},{"block":83,"state":"idle"},{"block":84,"state":"idle"},{"block":85,"state":"idle"},{"block":86,"state":"idle"},{"block":87,"state":"idle"},{"block":88,"state":"idle"},{"block":89,"state":"idle"},{"block":90,"state":"idle"},{"block":91,"state":"idle"},{"block":92,"state":"idle"},{"block":93,"state":"idle"}]
-retargeted_monkey | dna_se_length: 93
 retargeted_monkey | has_client: 0
 retargeted_monkey | inactivity_minutes: -1
 retargeted_monkey | is_ai: 0
@@ -164,11 +142,8 @@ retargeted_monkey | mute_mask_looc: 4
 retargeted_monkey | mute_mask_ooc: 2
 retargeted_monkey | mute_mask_pray: 8
 retargeted_monkey | name: "Pin Ape"
-retargeted_monkey | ref: "[ref]"
-retargeted_monkey | special_character: 0
 retargeted_corgi | can_event: 0
 retargeted_corgi | client_name: null
-retargeted_corgi | client_ref: null
 retargeted_corgi | dna_cells: null
 retargeted_corgi | has_client: 0
 retargeted_corgi | inactivity_minutes: -1
@@ -191,6 +166,4 @@ retargeted_corgi | mute_mask_looc: 4
 retargeted_corgi | mute_mask_ooc: 2
 retargeted_corgi | mute_mask_pray: 8
 retargeted_corgi | name: "Pin Pup"
-retargeted_corgi | ref: "[ref]"
-retargeted_corgi | special_character: 0
 
