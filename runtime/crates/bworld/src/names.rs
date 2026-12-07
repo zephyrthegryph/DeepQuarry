@@ -16,7 +16,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "density", "luminosity", "gender", "mouse_opacity", "animate_movement", "mouse_drop_zone",
     "appearance_flags", "layer", "maptext_x", "maptext_y", "maptext_width", "maptext_height",
     "key", "sight", "see_in_dark", "see_invisible", "loc", "x", "y", "z", "contents", "type",
-    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy", "invisibility", "color", "alpha",
+    "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy", "invisibility", "color", "alpha", "visibility",
 ];
 
 /// Which objects carry a builtin variable that BYOND defines with a fixed default and the type record does not hold.
@@ -103,6 +103,8 @@ pub struct Builtin {
     pub see_in_dark: StrId,
     pub see_invisible: StrId,
     pub invisibility: StrId,
+    /// BYOND's old boolean view of `invisibility` (`visibility = 0` is `invisibility = 1`).
+    pub visibility: StrId,
     pub loc: StrId,
     pub x: StrId,
     pub y: StrId,
@@ -180,6 +182,7 @@ impl Names {
             see_in_dark: get("see_in_dark"),
             see_invisible: get("see_invisible"),
             invisibility: get("invisibility"),
+            visibility: get("visibility"),
             loc: get("loc"),
             x: get("x"),
             y: get("y"),

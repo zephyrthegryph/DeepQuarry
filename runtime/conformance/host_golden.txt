@@ -28,10 +28,17 @@ two 4 2 1
 three 5 1 1
 less 5 1 1
 === end
+=== area_coords_cached
+1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
+=== end
 === area_refcount
 fresh 1 datum 1
 turf 1
 gone 1
+=== end
+=== area_registry_discovery
+1 1 1 1
+1 1 1
 === end
 === article_proper_names
 Alice Test|Alice Test|Alice Test|Alice Test
@@ -254,6 +261,9 @@ unnamed [0xc
 === for_in_null_conditional
 2 2 3 0
 === end
+=== for_key_value
+a=1;b=2;/obj=o;x=3;/turf=4;5=null;6=null;
+=== end
 === for_typed_plain_movable
 2 1 4 5 1 1
 === end
@@ -366,6 +376,9 @@ f 1 0
 === image_text_first
 1 a 1 b 1 b 0
 === end
+=== in_initial_built_default
+0 0 0
+=== end
 === in_non_list
 num 0 0
 text 0
@@ -425,6 +438,9 @@ value null
 === logout_default
 logout parent null
 after 1
+=== end
+=== map_atoms_new
+1 /area loc=null 0, /turf loc=null 0, /turf loc=null 0
 === end
 === matrix_copy
 1 2 9 3 4 5
@@ -765,6 +781,9 @@ refs [0x2a000000] [0x3f800000] [0xea200000] [0x6b742400] [0x3fcccccd]
 1 1 1
 1 2
 === end
+=== turn_icon_file
+1 0 0 2
+=== end
 === turn_matrix
 0 0 1 4 -1 0 -3
 1 3 4
@@ -781,6 +800,11 @@ write: Cannot modify /obj/match6_thing.name.
 === end
 === typed_loop_filters_category
 0 0
+=== end
+=== typesof_label_order
+/obj/match6_stamp /obj/match6_stamp/zeta /obj/match6_stamp/zeta/inner /obj/match6_stamp/alpha /obj/match6_stamp/alpha/deep 
+rubber=/obj/match6_stamp/alpha/deep
+zeta=/obj/match6_stamp/zeta
 === end
 === vars_assoc_view
 a b
@@ -909,6 +933,24 @@ list 2
 add 2
 removed 1 0 1
 overlays 2
+=== end
+=== visibility_boolean
+1 1 0 1 1 1 0 1
+=== end
+=== walk_family
+called at 1
+move t2 to 2 dir 4
+move t4 to 3 dir 4
+move t6 to 4 dir 4
+walk_to t9 at 4
+move t1 to 3 dir 8
+move t2 to 2 dir 8
+move t3 to 1 dir 8
+walk t3 at 1
+away t4 at 1
+move t1 to 2 dir 4
+move t2 to 3 dir 4
+towards deleted t4 at 3
 === end
 === walk_stop
 1 1 1 2,2

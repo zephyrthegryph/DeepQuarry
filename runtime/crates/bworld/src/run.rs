@@ -129,6 +129,18 @@ impl Runner {
             let Some((&key, _)) = self.queue.iter().next() else { return false };
             let (mut fiber, main) = self.queue.remove(&key).expect("key just read");
             let t = f32::from_bits(key.0);
+            // Walk steps due by then run first, each on its own tick, before the fibers of that tick (host corpus `walk_family`).
+            while let Some(w) = self.world.next_walk_at().filter(|w| *w <= t && !max_tick.is_some_and(|m| *w > m)) {
+                if w > self.now {
+                    self.now = w;
+                    self.world.begin_tick();
+                }
+                self.world.time = self.now;
+                let now = self.now;
+                for message in self.world.step_walks(&mut self.vm, now) {
+                    self.failures.push(Failure { when_tick: now, proc: None, proc_label: "walk".into(), pc: 0, message, unimplemented_opcode: None });
+                }
+            }
             if t > self.now {
                 self.now = t;
                 self.world.begin_tick();

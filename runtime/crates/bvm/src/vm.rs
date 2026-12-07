@@ -2004,6 +2004,9 @@ impl Vm {
                         // `x in 5`, `x in "abc"`: false, no error (ntnet relay's `src in L ? 1 : 0` parses as `src in (L ? 1 : 0)`;
                         // host corpus `in_non_list`).
                         Value::Num(_) | Value::Str(_) => false,
+                        // `x in initial(T.list_var)`: the built default initial() gives is no list; false, no error (unit_test_boot_skips;
+                        // host corpus `in_initial_built_default`).
+                        Value::Hidden(_) => false,
                         Value::GlobalVars => match &item {
                             Value::Str(name) => self.find_str(name).is_some_and(|id| self.global_names.contains_key(&id)),
                             _ => false,

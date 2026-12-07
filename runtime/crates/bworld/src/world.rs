@@ -192,6 +192,9 @@ pub struct World {
     pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
     /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
     pub(crate) vis_lists: std::collections::HashSet<rustydream_bvm::ListId>,
+    /// `walk()`, `walk_to()`, `walk_towards()`, `walk_away()`, `walk_rand()`: each mover's one walk, by object index (one walk
+    /// per mover; a new walk replaces it, a walk to 0 or null stops it). The scheduler steps them (`run.rs`, `step_walks`).
+    pub(crate) walks: std::collections::BTreeMap<u32, Walk>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
@@ -315,6 +318,7 @@ impl World {
             append_files: HashMap::new(),
             contents_owner: HashMap::new(),
             vis_lists: std::collections::HashSet::new(),
+            walks: std::collections::BTreeMap::new(),
             contents_fresh: HashMap::new(),
             host_created: Vec::new(),
             turfs_replaced: 0,
@@ -719,6 +723,17 @@ impl World {
     pub fn proc_label(&self, p: ProcId) -> String {
         proc_label(&self.image, p)
     }
+}
+
+/// One mover's walk: the step builtin it repeats (`StepTo`, `Step`, ...), its target (an object, or the direction of `walk()`),
+/// the `min`/`max` of `walk_to`/`walk_away`, the lag in deciseconds and the world time of its next step.
+#[derive(Clone, Debug)]
+pub struct Walk {
+    pub step: &'static str,
+    pub target: Value,
+    pub limit: Option<Value>,
+    pub lag: f32,
+    pub next: f32,
 }
 
 impl World {
