@@ -161,7 +161,7 @@
 
 	add_mutation(HUSK)
 	set_status_flags(status_flags | DISFIGURED) //makes them unknown without fucking up other stuff like admintools
-	remove_blood(560)
+	remove_blood(blood_share(560)) // the whole blood capacity, at any scale
 	return
 
 /mob/living/carbon/human/proc/Drain()

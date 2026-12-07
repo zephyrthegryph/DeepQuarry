@@ -24,6 +24,19 @@ BLOOD_VOLUME_SURVIVE = 40
 		return 0
 	return (species.blood_volume || 0) * abs(size_multiplier)
 
+/**
+ * This body's share of a blood amount authored for a standard body (`units` as written for CHEM_REFERENCE_BLOOD, a human at scale 1):
+ * `units * blood_capacity() / CHEM_REFERENCE_BLOOD`, 0 without blood. The one form for every amount a body loses or makes on its own (a
+ * bleed tick, a bite, a regeneration cycle, a flat restore), so the same authored drain takes the same share of every body; a human at scale 1
+ * gets `units` back. Never for a real container (a syringe, a bag, a drip, a beaker): those move true units. What a drinker or collector
+ * receives follows the units actually taken (remove_blood()'s return), not the authored number.
+ */
+/mob/living/carbon/human/proc/blood_share(units)
+	var/capacity = blood_capacity()
+	if(!capacity)
+		return 0
+	return units * capacity / CHEM_REFERENCE_BLOOD
+
 /// A scale change is a blood capacity change: the vessel is rescaled with it (rescale_vessel()), so the body keeps the share of blood it had.
 /mob/living/carbon/human/set_size_multiplier(value)
 	var/old_capacity = blood_capacity()
@@ -90,11 +103,14 @@ BLOOD_VOLUME_SURVIVE = 40
 			B.set_color(B.data["blood_colour"])
 			B.set_name(B.data["blood_name"])
 
-//Makes a blood drop, leaking amt units of blood from the mob
+//Makes a blood drop, leaking amt units of blood from the mob. Returns the units that left the body (remove_blood()).
 /mob/living/carbon/human/proc/drip(amt)
-	if(remove_blood(amt))
+	. = remove_blood(amt)
+	if(.)
 		blood_splatter(src,src)
 
+/// Takes `amt` true units of blood out of the vessel (a caller with an authored amount passes blood_share(n)). Returns the units that left
+/// the body, 0 when nothing did; a draw larger than what is left stops two units short of empty.
 /mob/living/carbon/human/proc/remove_blood(amt)
 	if(!should_have_organ(O_HEART)) //TODO: Make drips come from the reagents instead.
 		return 0
@@ -113,7 +129,9 @@ BLOOD_VOLUME_SURVIVE = 40
 	if(amt > current_blood)
 		amt = current_blood - 2	// Bit of a safety net; it's impossible to add blood if there's not blood already in the vessel.
 
-	return vessel.remove_reagent(REAGENT_ID_BLOOD,amt)
+	if(amt <= 0 || !vessel.remove_reagent(REAGENT_ID_BLOOD,amt))
+		return 0
+	return amt
 
 /****************************************************
 				BLOOD TRANSFERS

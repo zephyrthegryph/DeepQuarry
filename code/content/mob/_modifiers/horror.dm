@@ -75,7 +75,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		to_chat(unfortunate_soul, span_cult("You feel as if your organs are crawling around within your body."))
 
 	if(unfortunate_soul.life_tick % 5 == 0) //Once every 5 ticks, we chip away at them.
-		unfortunate_soul.drip(1) //Blood trail.
+		unfortunate_soul.drip(unfortunate_soul.blood_share(1)) //Blood trail.
 		unfortunate_soul.injure(INJURY_BLUNT, 1) //Small bit of damage
 		if(unfortunate_soul.bloodstr.get_reagent_amount(REAGENT_ID_NUMBENZYME) < 2) //We lose all feeling in our body. We can't tell how injured we are.
 			unfortunate_soul.bloodstr.add_reagent(REAGENT_ID_NUMBENZYME,1)

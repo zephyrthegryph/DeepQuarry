@@ -15,7 +15,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
-/// Blood added to the vessel per unit of iron saline metabolised.
+/// Blood added to the vessel per unit of iron saline metabolised, for a standard body (blood_share() takes this body's share).
 #define IRON_SALINE_BLOOD_PER_UNIT 2
 
 /datum/reagent/iron_saline/affect_blood(mob/living/carbon/M, alien, removed)
@@ -30,7 +30,7 @@
 	var/room = H.blood_capacity() - H.vessel.total_volume
 	// A drug interaction (carthatoline) scales it through the body's cure modifier.
 	var/modifier = H.body ? H.body.reagent_cure_modifier(id) : 1
-	var/amount = min(removed * IRON_SALINE_BLOOD_PER_UNIT * modifier, room)
+	var/amount = min(H.blood_share(removed * IRON_SALINE_BLOOD_PER_UNIT * modifier), room)
 	if(amount <= 0)
 		return
 	H.vessel.add_reagent(REAGENT_ID_BLOOD, amount, own.data)
