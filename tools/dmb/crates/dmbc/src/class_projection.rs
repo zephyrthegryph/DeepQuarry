@@ -3,6 +3,7 @@
 //! additionally acquire VM footer slots, and field selectors remain strings.
 use crate::initializer_policy::DefaultValue;
 mod callbacks;
+pub(crate) mod class_lists;
 mod field_placements;
 pub use field_placements::FieldPlacements;
 mod class_roster;

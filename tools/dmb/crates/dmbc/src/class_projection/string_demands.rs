@@ -20,6 +20,11 @@ struct EngineClass {
     parent: Option<SymbolId>,
     name: Option<Arc<[u8]>>,
     interface: ClassInterface,
+    /// The names of the variables the engine class declares (its declarations list): the member writer's
+    /// `declarations` before any source record is added.
+    declared: HashSet<SymbolId>,
+    /// The engine class has builtin overrides (a non-empty overrides row).
+    overrides: bool,
 }
 impl EngineClasses {
     pub(crate) fn of(engine_bytes: &[u8]) -> Result<Arc<Self>, String> {
@@ -40,7 +45,7 @@ impl EngineClasses {
                 .map(SymbolId::of_bytes)
         };
         let mut classes = HashMap::with_capacity(engine.classes.len());
-        for class in &engine.classes {
+        for (class_index, class) in engine.classes.iter().enumerate() {
             let Some(path) = engine.string(class.path_string_id()) else {
                 continue;
             };
@@ -48,12 +53,23 @@ impl EngineClasses {
                 byond_dmb::ids::NONE => None,
                 index => path_of(index),
             };
+            let declared = engine
+                .class_variable_declarations(class_index)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(variable, _)| engine.variables.get(variable as usize))
+                .filter_map(|record| engine.string(record.name))
+                .map(SymbolId::of_bytes)
+                .collect();
+            let overrides = engine.class_builtin_overrides(class_index).is_some_and(|rows| !rows.is_empty());
             classes.insert(
                 SymbolId::of_bytes(path),
                 EngineClass {
                     parent,
                     name: engine.string(class.name_string_id()).map(Arc::from),
                     interface: class.native_interface(),
+                    declared,
+                    overrides,
                 },
             );
         }
@@ -91,6 +107,10 @@ pub(crate) struct ClassStringLists {
     pub headers: StringList,
     pub configuration: StringList,
     pub statics: StringList,
+    /// The class-side list rows composition writes (lane 12, `list_demands`): per class (by path, in path order) the
+    /// slots it writes (`symbolic::VERB_LIST`, ...), and the world's procedure list and the variable footer.
+    pub class_lists: Vec<(SymbolId, Arc<[u32]>)>,
+    pub side_lists: Arc<[(crate::symbolic::ClassListOwner, u32)]>,
 }
 pub(crate) type StringList = Arc<[Arc<[u8]>]>;
 
@@ -99,6 +119,7 @@ struct ListingMemo {
     types: Arc<[TypeProjection]>,
     fields: Arc<[Arc<FieldProjection>]>,
     statics: Arc<[ProcedureStaticProjection]>,
+    membership: Arc<[Key]>,
     engine: Arc<EngineClasses>,
     type_order: Vec<Key>,
     world_name_default: Option<Arc<[u8]>>,
@@ -386,12 +407,163 @@ impl ClassStringInputs<'_> {
         // name, after the article prefix bytes.
         let mut headers = List::default();
         self.header_strings(&parents, &separate, &image_family, &interface, &mut headers);
+        let (class_lists, side_lists) = self.list_demands(&parents, &separate, &descends);
         ClassStringLists {
             classes,
             headers: headers.items.into(),
             configuration: configuration.items.into(),
             statics: statics.items.into(),
+            class_lists,
+            side_lists,
         }
+    }
+
+    /// The class-side list rows composition writes, mirroring the writers' branches once (lane 12): the member writer
+    /// (`materialize_members_with_roster`: declarations, initial values, builtin overrides, procedure and verb lists, the
+    /// world's procedure list, the variable footer) and the header writer (`inherit_overrides_retained`: a class whose
+    /// parent ends with builtin overrides gets its own inherited overrides list). Every list is one row under
+    /// `symbolic::class_list_key`; composition stages the words and writes each listed row once (`ClassLists`).
+    #[allow(clippy::type_complexity)]
+    fn list_demands(
+        &self,
+        parents: &HashMap<SymbolId, Option<SymbolId>>,
+        separate: &dyn Fn(&FieldProjection) -> bool,
+        descends: &dyn Fn(SymbolId, SymbolId) -> bool,
+    ) -> (Vec<(SymbolId, Arc<[u32]>)>, Arc<[(crate::symbolic::ClassListOwner, u32)]>) {
+        use crate::symbolic::{
+            ClassListOwner, DECLARATIONS_LIST, FOOTER_LIST, INITIAL_VALUES_LIST, OVERRIDES_LIST, PROC_LIST, VERB_LIST,
+        };
+        let projection = self.projection;
+        let root = SymbolId::of("/");
+        let world = SymbolId::of("/world");
+        let mob = SymbolId::of("/mob");
+        let mut slots: BTreeMap<SymbolId, std::collections::BTreeSet<u32>> = BTreeMap::new();
+        let mut footer = false;
+        let mut world_procedures = false;
+        // Declarations: every field record of a class (not of the root) extends that class's declarations list; a
+        // shared field or a procedure static puts a record in the variable footer.
+        let mut declared: HashSet<(SymbolId, SymbolId)> = HashSet::new();
+        for record in projection.variable_record_roster().iter() {
+            match record {
+                VariableRecord::Field(index) => {
+                    let field = &projection.fields[index];
+                    declared.insert((field.owner, field.name));
+                    footer |= field.shared;
+                    if field.owner != root {
+                        slots.entry(field.owner).or_default().insert(DECLARATIONS_LIST);
+                    }
+                }
+                VariableRecord::ProcedureStatic(_) => footer = true,
+            }
+        }
+        // Assignments: an intrinsic the class does not declare is a header field or a builtin selector default
+        // (overrides); anything else is an initial value.
+        let engine_declares = |owner: SymbolId, name: SymbolId| {
+            self.engine.classes.get(&owner).is_some_and(|class| class.declared.contains(&name))
+        };
+        let mut member_overrides: HashSet<SymbolId> = HashSet::new();
+        for field in projection.fields.iter().filter(|field| field.role == FieldRole::Assignment) {
+            if separate(field) {
+                continue;
+            }
+            let declares = declared.contains(&(field.declaring_owner, field.name))
+                || engine_declares(field.declaring_owner, field.name);
+            if field.intrinsic && !declares {
+                if matches!(field.value, DefaultValue::Transform(_)) {
+                    continue;
+                }
+                let Some(name) = self.text(field.name) else {
+                    continue;
+                };
+                if field.declaring_owner == mob
+                    && matches!(name, "sight" | "see_in_dark" | "see_invisible")
+                    && descends(field.owner, mob)
+                {
+                    continue;
+                }
+                if name == "transform" && matches!(field.value, DefaultValue::Scalar(SemanticValue::Null)) {
+                    continue;
+                }
+                if !header_only_intrinsic(name, field.declaring_owner) {
+                    member_overrides.insert(field.owner);
+                    slots.entry(field.owner).or_default().insert(OVERRIDES_LIST);
+                }
+            } else {
+                slots.entry(field.owner).or_default().insert(INITIAL_VALUES_LIST);
+            }
+        }
+        // Procedure and verb lists: one per owner that has a member method; the world's procedures are the world's list.
+        for key in projection.procedure_membership.iter() {
+            let (owner, verb) = match *key {
+                Key::Proc { owner, .. } => (owner, false),
+                Key::Verb { owner, .. } => (owner, true),
+                _ => continue,
+            };
+            if owner == root {
+                continue;
+            }
+            if owner == world {
+                world_procedures |= !verb;
+                continue;
+            }
+            slots.entry(owner).or_default().insert(if verb { VERB_LIST } else { PROC_LIST });
+        }
+        // Inherited overrides: the header writer gives a class it finalizes (not a separate record) a list of its own
+        // when its parent's overrides end non-empty: the parent's engine row, its member overrides, or its own
+        // inherited list.
+        let finalized: HashSet<SymbolId> = projection
+            .types
+            .iter()
+            .filter(|ty| !routing::separate_type_record(ty.path))
+            .map(|ty| ty.path)
+            .collect();
+        let mut ends_with_overrides: HashMap<SymbolId, bool> = HashMap::new();
+        for &start in &finalized {
+            // Walk up to the first class whose answer is known (or the root), then answer back down.
+            let mut chain = Vec::new();
+            let mut at = Some(start);
+            while let Some(path) = at {
+                if ends_with_overrides.contains_key(&path) || chain.len() > 4096 {
+                    break;
+                }
+                chain.push(path);
+                at = if finalized.contains(&path) { parents.get(&path).copied().flatten() } else { None };
+            }
+            let mut inherited = at.and_then(|path| ends_with_overrides.get(&path).copied()).unwrap_or(false);
+            for &path in chain.iter().rev() {
+                let own = self.engine.classes.get(&path).is_some_and(|class| class.overrides)
+                    || member_overrides.contains(&path);
+                let parent = if finalized.contains(&path) { parents.get(&path).copied().flatten() } else { None };
+                let value = own || (parent.is_some() && inherited);
+                ends_with_overrides.insert(path, value);
+                inherited = value;
+            }
+        }
+        for &path in &finalized {
+            let parent_overrides = parents
+                .get(&path)
+                .copied()
+                .flatten()
+                .is_some_and(|parent| ends_with_overrides.get(&parent).copied().unwrap_or_else(|| {
+                    self.engine.classes.get(&parent).is_some_and(|class| class.overrides)
+                        || member_overrides.contains(&parent)
+                }));
+            if parent_overrides {
+                slots.entry(path).or_default().insert(OVERRIDES_LIST);
+            }
+        }
+        let classes = slots
+            .into_iter()
+            .map(|(path, slots)| (path, slots.into_iter().collect::<Arc<[u32]>>()))
+            .collect();
+        let mut side = Vec::new();
+        if world_procedures {
+            side.push((ClassListOwner::World, PROC_LIST));
+        }
+        if footer {
+            side.push((ClassListOwner::Footer, FOOTER_LIST));
+        }
+        (classes, side.into())
     }
 
     /// `lists()`, memoized on the identity of its inputs (one slot): a request whose projection, engine, type order and
@@ -404,6 +576,7 @@ impl ClassStringInputs<'_> {
             if Arc::ptr_eq(&memo.types, &projection.types)
                 && Arc::ptr_eq(&memo.fields, &projection.fields)
                 && Arc::ptr_eq(&memo.statics, &projection.procedure_statics)
+                && Arc::ptr_eq(&memo.membership, &projection.procedure_membership)
                 && Arc::ptr_eq(&memo.engine, &self.engine)
                 && memo.type_order.as_slice() == self.type_order
                 && memo.world_name_default == self.world_name_default
@@ -417,6 +590,7 @@ impl ClassStringInputs<'_> {
             types: Arc::clone(&projection.types),
             fields: Arc::clone(&projection.fields),
             statics: Arc::clone(&projection.procedure_statics),
+            membership: Arc::clone(&projection.procedure_membership),
             engine: Arc::clone(&self.engine),
             type_order: self.type_order.to_vec(),
             world_name_default: self.world_name_default.clone(),
