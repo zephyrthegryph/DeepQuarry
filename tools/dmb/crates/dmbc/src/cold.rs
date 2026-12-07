@@ -328,8 +328,13 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         memo.and_then(|memo| memo.startup.as_deref()),
         &roster,
         // A request that may patch the retained output never reads the initializer plan unless it falls back to the
-        // whole program (built there, below).
-        if retained.is_some() { crate::startup::PlanMode::Deferred } else { crate::startup::PlanMode::Eager },
+        // whole program (built there, below). With the patchers off no retained output is offered, and the whole program
+        // is the only path: its plan is built when the initializer stage runs, as on a declined patch.
+        if retained.is_some() || !crate::retained_output::patchers_enabled() {
+            crate::startup::PlanMode::Deferred
+        } else {
+            crate::startup::PlanMode::Eager
+        },
     )
     .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
     measurement.complete();
