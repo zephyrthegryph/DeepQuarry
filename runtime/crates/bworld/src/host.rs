@@ -273,6 +273,14 @@ impl World {
             return self.obj(o).loc.map_or(Value::Null, Value::Obj);
         }
         if name.id == b.x || name.id == b.y || name.id == b.z {
+            // An area's coordinates are its first turf in map order (lowest z, then y, then x); null while it has none (host corpus
+            // `area_coords`: an alarm compares its area origin's z with a console's levels).
+            if self.is_type(o, self.roots.area) {
+                let first = self.obj(o).contents.iter().map(|t| self.obj(*t).pos).filter(|p| p[2] != 0).min_by_key(|p| (p[2], p[1], p[0]));
+                let Some(p) = first else { return Value::Null };
+                let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
+                return Value::Num(f32::from(p[i]));
+            }
             let c = self.coords(o).unwrap_or([0; 3]);
             let i = if name.id == b.x { 0 } else if name.id == b.y { 1 } else { 2 };
             return Value::Num(f32::from(c[i]));

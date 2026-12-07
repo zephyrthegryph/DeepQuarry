@@ -14,6 +14,18 @@ list T1,a,T2,b
 in T1,a,T2,b
 typed 1
 === end
+=== area_coords
+empty   
+one 4 2 1
+two 4 2 1
+three 5 1 1
+less 5 1 1
+=== end
+=== area_refcount
+fresh 1 datum 1
+turf 1
+gone 1
+=== end
 === assoc_list_default_override
 ["welder"] {"welder":2} 2 1
 === end

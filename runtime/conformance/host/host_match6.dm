@@ -443,3 +443,36 @@
     world.log << "[istype(O.icon, /icon)] [isicon(O.icon)]"
     var/icon/M = r * "#808080"
     world.log << "[istype(M, /icon)]"
+
+// An area's x, y, z: read from its turfs (the alarm handlers compare an area origin's z with the console's levels).
+/area/match6_area_coords
+/proc/snip_area_coords()
+    var/area/match6_area_coords/A = new
+    world.log << "empty [A.x] [A.y] [A.z]"
+    var/turf/T1 = locate(4, 2, 1)
+    var/turf/T2 = locate(2, 4, 1)
+    var/turf/T3 = locate(5, 1, 1)
+    var/area/old = T1.loc
+    A.contents += T1
+    world.log << "one [A.x] [A.y] [A.z]"
+    A.contents += T2
+    world.log << "two [A.x] [A.y] [A.z]"
+    A.contents += T3
+    world.log << "three [A.x] [A.y] [A.z]"
+    old.contents += T1
+    world.log << "less [A.x] [A.y] [A.z]"
+    old.contents += T2
+    old.contents += T3
+
+// refcount() of an area: with no turfs, with one, and after the turf leaves (the slot-leak check counts an area's references).
+/area/match6_refcount
+/proc/snip_area_refcount()
+    var/area/match6_refcount/A = new
+    var/datum/D = new
+    world.log << "fresh [refcount(A)] datum [refcount(D)]"
+    var/turf/T = locate(3, 3, 1)
+    var/area/old = T.loc
+    A.contents += T
+    world.log << "turf [refcount(A)]"
+    old.contents += T
+    world.log << "gone [refcount(A)]"
