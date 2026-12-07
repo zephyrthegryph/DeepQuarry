@@ -397,7 +397,7 @@ GLOBAL_LIST_INIT(group_order, list(
 /// Something an editor's data may read changed (a setting, an editor action, a slot load): the next answer that carries an editor's tab
 /// builds its data again. Answers in between (preview pushes, catalog pushes) reuse what the window already holds.
 /datum/preferences/proc/note_editor_data_changed()
-	editor_data_version++
+	set_editor_data_version(editor_data_version + 1)
 
 /datum/preference_middleware/character_setup/get_ui_data(mob/user, datum/tgui/ui)
 	var/list/data = ..()
