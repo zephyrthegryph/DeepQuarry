@@ -594,10 +594,22 @@ fn container_and_turf_relocation_differentials_are_typed_and_transactional() {
     let MapUpdatePayload::WorldUpdate { update, .. } = &decoded_turf else {
         panic!("expected canonical world update");
     };
+    // A creation record in DreamDaemon's form (positions, link, direction, appearance, rect),
+    // then empty sections 7-10 and the trailing state byte.
     assert!(update.sections.section_1.is_empty());
-    assert_eq!(update.sections.section_7.len(), 1);
-    assert_eq!(update.sections.section_9.len(), 1);
-    assert_eq!(update.sections.section_10.len(), 1);
+    for len in [
+        update.sections.section_2.len(),
+        update.sections.section_3.len(),
+        update.sections.section_4.len(),
+        update.sections.section_5.len(),
+        update.sections.section_6.len(),
+    ] {
+        assert_eq!(len, 1);
+    }
+    assert!(update.sections.section_7.is_empty());
+    assert!(update.sections.section_9.is_empty());
+    assert!(update.sections.section_10.is_empty());
+    assert_eq!(update.sections.trailing_state, Some(0));
     assert_eq!(
         encode_map_update_payload(decoded_turf.clone()).unwrap(),
         turf
@@ -651,7 +663,7 @@ fn container_and_turf_relocation_differentials_are_typed_and_transactional() {
     assert!(matches!(
         state.apply_map_update(&decoded_turf).unwrap(),
         rustydream_protocol::world::MapStateDelta::WorldUpdated {
-            section_counts: [0, 0, 0, 0, 0, 0, 1, 0, 1, 1]
+            section_counts: [0, 1, 1, 1, 1, 1, 0, 0, 0, 0]
         }
     ));
     assert_eq!(state.implicit_map_position(), Some([1, 1]));
