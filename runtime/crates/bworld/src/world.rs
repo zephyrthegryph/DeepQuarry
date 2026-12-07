@@ -919,6 +919,10 @@ impl World {
     pub fn begin_tick(&mut self) {
         self.last_tick_usage = self.tick_usage();
         self.tick_started = std::time::Instant::now();
+        // Every client's input budget is whole again (`net.rs`, round-robin drain).
+        if let Some(net) = self.net.as_mut() {
+            net.inbox.new_tick();
+        }
     }
 }
 

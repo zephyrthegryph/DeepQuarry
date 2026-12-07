@@ -147,3 +147,11 @@ from the phase-one bytes (see "Login identity"), so a replay needs the key suppl
 - The design's "connect event" is `ClientLogin` inside the bootstrap, not `InteractiveReady` after readiness: DreamDaemon's
   stream carries the login's output before the map, so the world must log the client in before the I/O task sends the map.
 
+
+## Lane 2 (feat/runtime-net-2): corrections
+
+`net-threads.md` section 1 maps every feature to the existing protocol/world/engine/server code it reuses. Three rows above were
+wrong: mouse frames are decoded (`protocol::input::MouseCommand`, `SessionAction::Mouse`; only the routing to the world is
+missing), screen objects and client images have encoders and a receiver tracker (`protocol::world`), and an appearance table
+exists in the old world crate (`world::appearance::AppearanceStore`). What is truly absent is the live map diff: the old
+endpoint only ever sent a pinned transition batch.

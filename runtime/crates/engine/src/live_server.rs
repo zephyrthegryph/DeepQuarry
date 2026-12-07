@@ -165,7 +165,7 @@ pub struct LiveWorldCoordinator {
     lifecycle: ClientLifecycle,
     bridge: WorldThreadBridge,
     transports: BTreeMap<ConnectionId, TransportConnection>,
-    outbound: BTreeMap<ConnectionId, tokio::sync::mpsc::UnboundedSender<RuntimeServerCommand>>,
+    outbound: BTreeMap<ConnectionId, rustydream_server::runtime_listener::ClientOutbound>,
     registered_verbs: BTreeMap<ConnectionId, Vec<RegisteredVerb>>,
     client_references: BTreeMap<ConnectionId, ClientReferenceRegistry<bevy_ecs::entity::Entity>>,
     client_move: Option<u32>,

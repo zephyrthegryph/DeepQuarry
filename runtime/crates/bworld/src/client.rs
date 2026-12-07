@@ -26,7 +26,7 @@ use rustydream_protocol::initialization::ClientPhaseOneForm5161687;
 use rustydream_server::client_lifecycle::ConnectionId;
 use rustydream_server::runtime_listener::{RuntimeLogin, RuntimeLoginMob, RuntimeServerCommand};
 use rustydream_server::{RuntimeAppearance, RuntimeAppearanceKind, RuntimeResourceCatalog, RuntimeWorldLayout};
-use tokio::sync::mpsc::UnboundedSender;
+use rustydream_server::runtime_listener::ClientOutbound;
 
 use crate::run::Runner;
 use crate::world::{WORLD_OBJ, World};
@@ -38,7 +38,7 @@ pub struct ClientConn {
     pub obj: ObjId,
     pub peer: SocketAddr,
     pub key: String,
-    pub outbound: UnboundedSender<RuntimeServerCommand>,
+    pub outbound: ClientOutbound,
 }
 
 #[derive(Default)]
@@ -272,7 +272,7 @@ pub fn login(
     connection: ConnectionId,
     peer: SocketAddr,
     identity: ClientPhaseOneForm5161687,
-    outbound: UnboundedSender<RuntimeServerCommand>,
+    outbound: ClientOutbound,
 ) {
     let trace = runner.world.net.as_ref().is_some_and(|n| n.trace);
     let Some(ty) = client_type(&runner.world) else {

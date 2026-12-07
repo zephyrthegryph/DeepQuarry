@@ -2072,7 +2072,7 @@ pub(crate) async fn handle_connection(
                     tracing::info!(%peer, sequence, registration, resource_id, "client completed resource transfer");
                 }
                 Ok(SessionAction::Topic { topic }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_topic(topic.clone())?;
                     } else {
                         let reply = ServerPacket::TargetedOutput(TargetedOutput {
@@ -2090,7 +2090,7 @@ pub(crate) async fn handle_connection(
                     tracing::info!(%peer, sequence, topic = %String::from_utf8_lossy(&topic), "dispatched browser Topic");
                 }
                 Ok(SessionAction::Movement { direction }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_movement(direction.raw())?;
                     } else {
                         send_pinned_live_transition_batch(&mut stream, session_key, &mut outbound)
@@ -2109,7 +2109,7 @@ pub(crate) async fn handle_connection(
                     verb_index,
                     arguments,
                 }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_invoke_verb(verb_index, arguments)?;
                     } else {
                         let acknowledgement = format!("verb:{verb_index}:{}", arguments.len());
@@ -2135,7 +2135,7 @@ pub(crate) async fn handle_connection(
                     .await?;
                 }
                 Ok(SessionAction::PromptReply { prompt_id, value }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_prompt_reply(prompt_id, value)?;
                     } else {
                         let acknowledgement = format!("prompt:{prompt_id}");
@@ -2149,7 +2149,7 @@ pub(crate) async fn handle_connection(
                     }
                 }
                 Ok(SessionAction::AlertReply { prompt_id, button }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_alert_reply(prompt_id, button)?;
                     } else {
                         let acknowledgement = format!("alert:{prompt_id}");

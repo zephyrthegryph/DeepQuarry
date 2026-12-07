@@ -156,7 +156,7 @@ fn verb_and_movement_after_login() {
     let ping = (0..runner.world.image.procs.len())
         .find(|&i| runner.world.proc_label(rustydream_image::ProcId(i as u32)).ends_with("probe_ping"))
         .expect("probe_ping verb") as u16;
-    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
     let port = net.port;
     runner.world.net = Some(net);
     let s1 = advance_interactive_sequence(last_client_sequence(&cap));
@@ -200,7 +200,7 @@ fn ui_output_matches_headless_capture() {
     runner.world.clients.key_policy = Some("BigBadE".into());
     let mut phase_two = runner.world.phase_two_fields();
     phase_two.authentication_disabled = true;
-    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
     let port = net.port;
     runner.world.net = Some(net);
     let cap2 = cap.clone();
@@ -237,7 +237,7 @@ fn login_replay_matches_dreamdaemon() {
     // protocol_probe.dm: `client authenticate = 0`, which the image does not expose (net.rs `phase_two_fields`): the operator
     // setting `BWORLD_CLIENT_AUTHENTICATE=0` stands for it here.
     phase_two.authentication_disabled = true;
-    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
     let port = net.port;
     runner.world.net = Some(net);
     let cap2 = cap.clone();
@@ -413,7 +413,10 @@ fn synthetic_clients() {
         let ping = (0..runner.world.image.procs.len())
             .find(|&i| runner.world.proc_label(rustydream_image::ProcId(i as u32)).ends_with("probe_ping"))
             .unwrap() as u16;
-        let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+        // The flood guard is off: each client sends about 40 inputs a tick, far above a player (the guard has its own test).
+        let rate = rustydream_server::runtime_listener::InputRate { per_second: 0.0, burst: 0.0 };
+        let mut net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), input_rate: rate }).unwrap();
+        net.latency = Some(Vec::new());
         let port = net.port;
         runner.world.net = Some(net);
         let logged = Arc::new(AtomicUsize::new(0));
@@ -476,6 +479,17 @@ fn synthetic_clients() {
         let play_wall = t1.elapsed();
         let play_busy = runner.serve_busy - login_busy;
         let mut trips: Vec<Duration> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
+        let net = runner.world.net.as_ref().unwrap();
+        if let Some((count, p50, p95, max)) = net.input_latency() {
+            eprintln!(
+                "clients {n}: world side: {count} inputs, inbox-to-DM-done p50 {:.3} ms p95 {:.3} ms max {:.3} ms, {:.1} us world thread per input, {} movement keys coalesced",
+                p50.as_secs_f64() * 1000.0,
+                p95.as_secs_f64() * 1000.0,
+                max.as_secs_f64() * 1000.0,
+                net.input_busy.as_secs_f64() * 1e6 / net.inputs.max(1) as f64,
+                net.coalesced()
+            );
+        }
         trips.sort();
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         eprintln!(
@@ -495,4 +509,97 @@ fn synthetic_clients() {
             runner.world.gaps.len(),
         );
     }
+}
+
+/// One client floods verbs as fast as its socket takes them while another plays normally: the flood guard (`InputRate`,
+/// I/O side) drops the flooder's excess before it reaches the world thread, and the round-robin budget keeps the other
+/// client's verbs answered at once. Prints both clients' numbers.
+#[test]
+fn flooding_client_does_not_delay_another() {
+    use rustydream_protocol::codec::WireEncode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let cap = Arc::new(capture("official-516.1687-login.json"));
+    let key = session_key(&cap);
+    let last = last_client_sequence(&cap);
+    let mut runner = probe();
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let ping = (0..runner.world.image.procs.len())
+        .find(|&i| runner.world.proc_label(rustydream_image::ProcId(i as u32)).ends_with("probe_ping"))
+        .unwrap() as u16;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let login = move |cap: &Capture| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let mut sink = Vec::new();
+        for chunk in cap.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
+            s.write_all(&chunk.bytes().unwrap()).unwrap();
+            read_quiet(&mut s, &mut sink);
+        }
+        s
+    };
+    let flood_sent = 5000;
+    let done = Arc::new(AtomicBool::new(false));
+    let (c1, d1) = (cap.clone(), done.clone());
+    let login1 = login;
+    let flooder = std::thread::spawn(move || {
+        let mut s = login1(&c1);
+        s.set_read_timeout(Some(Duration::from_millis(1))).unwrap();
+        let verb = rustydream_protocol::input::VerbInvocation::omitted(ping).encode_to_vec().unwrap();
+        let mut seq = last;
+        let mut buf = [0u8; 65536];
+        for _ in 0..flood_sent {
+            seq = advance_interactive_sequence(seq);
+            s.write_all(&encode_encrypted_client_frame(seq, 0x0002, &verb, key).unwrap()).unwrap();
+            let _ = s.read(&mut buf);
+        }
+        while !d1.load(Ordering::SeqCst) {
+            let _ = s.read(&mut buf);
+        }
+    });
+    let (c2, d2) = (cap.clone(), done.clone());
+    let player = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let mut s = login(&c2);
+        s.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        let verb = rustydream_protocol::input::VerbInvocation::omitted(ping).encode_to_vec().unwrap();
+        let mut seq = last;
+        let mut buf = [0u8; 65536];
+        let mut trips = Vec::new();
+        for _ in 0..50 {
+            seq = advance_interactive_sequence(seq);
+            let t = Instant::now();
+            s.write_all(&encode_encrypted_client_frame(seq, 0x0002, &verb, key).unwrap()).unwrap();
+            let mut got = Vec::new();
+            let until = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < until {
+                if let Ok(k) = s.read(&mut buf) {
+                    got.extend_from_slice(&buf[..k]);
+                    if server_frames(&got, key).iter().any(|(k, p)| *k == 0x0027 && p.starts_with(b"PROBE ping")) {
+                        break;
+                    }
+                }
+            }
+            trips.push(t.elapsed());
+        }
+        d2.store(true, Ordering::SeqCst);
+        trips
+    });
+    let d3 = done.clone();
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| d3.load(Ordering::SeqCst));
+    let mut trips = player.join().unwrap();
+    flooder.join().unwrap();
+    trips.sort();
+    let answered = runner.world.net.as_ref().unwrap().inputs as usize;
+    eprintln!(
+        "flood: flooder sent {flood_sent} verbs, the world answered {answered} inputs in all; the other client's 50 verb round trips p50 {:.2} ms p95 {:.2} ms max {:.2} ms",
+        trips[25].as_secs_f64() * 1000.0,
+        trips[47].as_secs_f64() * 1000.0,
+        trips[49].as_secs_f64() * 1000.0
+    );
+    assert!(answered < flood_sent, "the flood guard dropped nothing");
+    assert!(trips[47] < Duration::from_millis(100), "the other client waited behind the flood");
 }
