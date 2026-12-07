@@ -234,6 +234,14 @@ impl RetainedBindings {
             visitor(current.as_ref());
         });
     }
+    /// The link session's last applied contributors in replay order (`LinkSession::contributor_order`); `None` while the
+    /// session is checked out or empty.
+    pub fn contributor_order(&self) -> Option<Arc<[super::session::Contributor]>> {
+        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+            SessionSlot::Present(session) => Some(session.contributor_order()),
+            _ => None,
+        }
+    }
     /// Contributors the link session holds (0 while it is checked out or empty).
     pub fn session_contributors(&self) -> usize {
         match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {

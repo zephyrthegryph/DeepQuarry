@@ -124,6 +124,10 @@ pub struct Obj {
     /// `(x, y, z)` of a turf, 1-based; zero for everything else.
     pub pos: [u16; 3],
     pub deleted: bool,
+    /// The record is free: the object was destroyed and its id waits in [`World::free_ids`] for the next object made.
+    pub freed: bool,
+    /// The tag registry holds the object (a non-null `tag` counts as a reference: host corpus `lt_refcount_places`).
+    pub tagged: bool,
 }
 
 /// What the world is told to do that it cannot do yet. Counted by name; the
@@ -189,16 +193,16 @@ pub struct World {
     /// `text2file()` append handles by path, kept open across calls.
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
-    pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
+    pub(crate) contents_owner: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
     /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
-    pub(crate) vis_lists: std::collections::HashSet<rustydream_bvm::ListId>,
+    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashSet<rustydream_bvm::ListId>,
     /// `walk()`, `walk_to()`, `walk_towards()`, `walk_away()`, `walk_rand()`: each mover's one walk, by object index (one walk
     /// per mover; a new walk replaces it, a walk to 0 or null stops it). The scheduler steps them (`run.rs`, `step_walks`).
     pub(crate) walks: std::collections::BTreeMap<u32, Walk>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
-    pub(crate) contents_fresh: HashMap<ObjId, usize>,
+    pub(crate) contents_fresh: rustydream_bvm::fxhash::FxHashMap<ObjId, usize>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
@@ -217,6 +221,15 @@ pub struct World {
     pub(crate) dyn_res_index: std::collections::HashMap<u64, Vec<usize>>,
     /// Appearance snapshots by their look (`x.appearance` of equal looks is one value: host corpus `appearance_interned`).
     pub(crate) appearances: std::collections::HashMap<String, ObjId>,
+    /// The key of each snapshot in `appearances` (it leaves the table when freed).
+    pub(crate) appearance_of: rustydream_bvm::fxhash::FxHashMap<ObjId, String>,
+    /// The empty slot vector a freed object keeps: one shared allocation, not one per free.
+    pub(crate) empty_base: Arc<[Value]>,
+    /// Ids of destroyed objects, the last freed on top: the next object made takes it (DreamDaemon gives a destroyed object's
+    /// id to the next one: host corpus `lt_ref_reuse`).
+    pub(crate) free_ids: Vec<u32>,
+    /// Types whose default vector holds an object or list (each new object counts those).
+    pub(crate) defaults_hold: Vec<Option<bool>>,
     /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
     pub profile_windows: bool,
     pub profile_marks: Vec<String>,
@@ -231,6 +244,8 @@ pub struct Roots {
     pub mob: Option<TypeId>,
     pub turf: Option<TypeId>,
     pub area: Option<TypeId>,
+    /// `/image`, read on every object created and freed (appearance holders): looked up once, not by path each time.
+    pub image: Option<TypeId>,
 }
 
 pub const WORLD_OBJ: ObjId = ObjId(0);
@@ -262,6 +277,7 @@ impl World {
             mob: by("/mob"),
             turf: by("/turf"),
             area: by("/area"),
+            image: by("/image"),
         };
         let nstr = image.strings.len();
         let ntypes = image.types.len();
@@ -278,6 +294,8 @@ impl World {
             vars_list: None,
             pos: [0; 3],
             deleted: false,
+            freed: false,
+            tagged: false,
         };
         let dims = image.map.dimensions;
         Self {
@@ -316,10 +334,10 @@ impl World {
             typesof_cache: HashMap::new(),
             type_children: Vec::new(),
             append_files: HashMap::new(),
-            contents_owner: HashMap::new(),
-            vis_lists: std::collections::HashSet::new(),
+            contents_owner: Default::default(),
+            vis_lists: Default::default(),
             walks: std::collections::BTreeMap::new(),
-            contents_fresh: HashMap::new(),
+            contents_fresh: Default::default(),
             host_created: Vec::new(),
             turfs_replaced: 0,
             savefiles: Vec::new(),
@@ -330,6 +348,10 @@ impl World {
             dyn_res: Vec::new(),
             dyn_res_index: std::collections::HashMap::new(),
             appearances: std::collections::HashMap::new(),
+            appearance_of: Default::default(),
+            empty_base: Arc::from(Vec::new()),
+            free_ids: Vec::new(),
+            defaults_hold: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
             profile_marks: Vec::new(),
             sight: Default::default(),
@@ -403,7 +425,7 @@ impl World {
         }
         // A compiled `color = "#000"` reads back normalised on an instance (`#000000`), while `initial(color)` keeps the text
         // (host corpus `color_text_normalised`).
-        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i));
+        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.roots.image.is_some_and(|i| self.types.is_a(ty, i));
         if let Some(slot) = self.var_slot(ty, self.names.builtin.color).filter(|_| holder) {
             if let Some(Value::Str(t)) = out.get(slot) {
                 let (stored, _) = crate::icons::color_var_text(t);
@@ -416,11 +438,11 @@ impl World {
     }
 
     /// A new object of `ty` with the type's constant defaults. A default built
-    /// by code (`Hidden`) is null until the type's initializer procs run.
+    /// by code (`Hidden`) is null until the type's initializer procs run. It takes the id of the object destroyed last, if any.
     pub fn create_object(&mut self, ty: TypeId) -> ObjId {
         let base = self.defaults_of(ty);
         self.obj_gen += 1;
-        self.objects.push(Obj {
+        let rec = Obj {
             kind: Kind::Real,
             ty: Some(ty),
             base,
@@ -433,8 +455,104 @@ impl World {
             vars_list: None,
             pos: [0; 3],
             deleted: false,
-        });
-        ObjId((self.objects.len() - 1) as u32)
+            freed: false,
+            tagged: false,
+        };
+        let id = match self.free_ids.pop() {
+            Some(i) => {
+                self.objects[i as usize] = rec;
+                ObjId(i)
+            }
+            None => {
+                self.objects.push(rec);
+                ObjId((self.objects.len() - 1) as u32)
+            }
+        };
+        self.lists.rc.born(Value::Obj(id));
+        if self.defaults_hold_handles(ty) {
+            let base = self.objects[id.0 as usize].base.clone();
+            for v in base.iter() {
+                self.lists.rc.inc(v);
+            }
+        }
+        id
+    }
+
+    /// Whether `ty`'s default vector holds an object or a list.
+    fn defaults_hold_handles(&mut self, ty: TypeId) -> bool {
+        let i = ty.index();
+        if self.defaults_hold.len() <= i {
+            self.defaults_hold.resize(i + 1, None);
+        }
+        if let Some(b) = self.defaults_hold[i] {
+            return b;
+        }
+        let b = self.defaults_of(ty).iter().any(|v| matches!(v, Value::Obj(_) | Value::List(_)));
+        self.defaults_hold[i] = Some(b);
+        b
+    }
+
+    /// Every value `o`'s places hold stops being held: its slots, its extra variables, the tag registry's hold and the lists
+    /// it caches. Used when the object is deleted or destroyed.
+    pub(crate) fn release_places(&mut self, o: ObjId) {
+        let empty = self.empty_base.clone();
+        self.release_slots(o, empty);
+        let obj = &mut self.objects[o.0 as usize];
+        let tagged = std::mem::replace(&mut obj.tagged, false);
+        let contents_list = obj.contents_list.take();
+        obj.vars_list = None;
+        if tagged {
+            self.lists.rc.dec_obj(o);
+            self.tags.retain(|_, t| *t != o);
+        }
+        if let Some(l) = contents_list {
+            self.contents_owner.remove(&l);
+            self.lists.rc.dec_list(l);
+        }
+        self.contents_fresh.remove(&o);
+    }
+
+    /// `o`'s slots and extra variables let go of their values; its slots become `base` (a turf replaced in place takes its new
+    /// type's defaults, which it then holds).
+    pub(crate) fn release_slots(&mut self, o: ObjId, base: Arc<[Value]>) {
+        self.obj_gen += 1;
+        // Most types' defaults hold no object or list: then only the overrides and extras can hold one.
+        let base_handles = match self.objects[o.0 as usize].ty {
+            Some(t) => self.defaults_hold_handles(t),
+            None => true,
+        };
+        let obj = &mut self.objects[o.0 as usize];
+        let base = std::mem::replace(&mut obj.base, base);
+        let own = std::mem::take(&mut obj.own);
+        let extra = std::mem::take(&mut obj.extra);
+        if !base_handles {
+            let rc = &mut self.lists.rc;
+            for v in own.iter().map(|(_, v)| v).chain(extra.iter().map(|e| &e.1)) {
+                rc.dec(v);
+            }
+            let now = self.objects[o.0 as usize].base.clone();
+            if !now.is_empty() {
+                for v in now.iter() {
+                    self.lists.rc.inc(v);
+                }
+            }
+            return;
+        }
+        // The base with its overrides applied, released last first (DreamDaemon frees what an object held after its Del()).
+        let mut vals: Vec<Value> = base.iter().cloned().collect();
+        for (s, v) in own {
+            if let Some(x) = vals.get_mut(s as usize) {
+                *x = v;
+            }
+        }
+        let rc = &mut self.lists.rc;
+        for v in vals.iter().chain(extra.iter().map(|e| &e.1)) {
+            rc.dec(v);
+        }
+        let now = self.objects[o.0 as usize].base.clone();
+        for v in now.iter() {
+            self.lists.rc.inc(v);
+        }
     }
 
     pub fn var_slot(&self, ty: TypeId, name: StrId) -> Option<usize> {
@@ -533,6 +651,14 @@ impl World {
     /// writes in place from then on. Counted for the profile.
     pub fn set_slot(&mut self, o: ObjId, slot: usize, v: Value) {
         self.obj_gen += 1;
+        // The slot holds `v` from now on and lets go of its old value.
+        if matches!(v, Value::Obj(_) | Value::List(_)) {
+            self.lists.rc.inc(&v);
+        }
+        if let Some(old @ (Value::Obj(_) | Value::List(_))) = self.objects[o.0 as usize].slot(slot) {
+            let old = old.clone();
+            self.lists.rc.dec(&old);
+        }
         let obj = &mut self.objects[o.0 as usize];
         let turf = obj.pos[2] != 0;
         if turf {
@@ -628,7 +754,23 @@ impl World {
             // From the end: what moves is most often what came last (a new z-level's turfs leaving its area for a template's).
             if let Some(at) = c.iter().rposition(|x| *x == o) {
                 c.remove(at);
+                // A `contents` list handed out for the old place follows at once: it is a live view (host corpus `lt_views`).
+                if let Some(l) = self.live_contents_list(old) {
+                    if let Some(mut list) = self.lists.get_mut(l) {
+                        if list.items.get(at).is_some_and(|v| matches!(v, Value::Obj(x) if *x == o)) {
+                            list.remove_at(at);
+                        } else {
+                            list.remove_value(&Value::Obj(o));
+                        }
+                    }
+                }
             }
+        }
+        // A container holds what it contains (host corpus `lt_atom_loc`: an obj on a turf has a count of 2 with one local).
+        match (from, to) {
+            (None, Some(_)) => self.lists.rc.inc_obj(o),
+            (Some(_), None) => self.lists.rc.dec_obj(o),
+            _ => {}
         }
         self.obj_mut(o).loc = to;
         if let Some(new) = to {
@@ -645,6 +787,18 @@ impl World {
                 Some(i) => c.insert(i, o),
                 None => c.push(o),
             }
+            if let Some(l) = self.live_contents_list(new) {
+                let n = self.obj(new).contents.len();
+                if let Some(mut list) = self.lists.get_mut(l) {
+                    // In step with `contents` (same length before the move): the same place; otherwise the next read rebuilds it.
+                    if list.len() + 1 == n {
+                        match at {
+                            Some(i) => list.insert(i, Value::Obj(o)),
+                            None => list.push(Value::Obj(o)),
+                        }
+                    }
+                }
+            }
         }
         if sight {
             for t in [from, to].into_iter().flatten() {
@@ -653,6 +807,16 @@ impl World {
                 }
             }
         }
+    }
+
+    /// The `contents` list handed out for `holder`, when it is kept in step with each move (not an area's: its list also holds
+    /// what stands on its turfs, and is rebuilt on read).
+    fn live_contents_list(&self, holder: ObjId) -> Option<rustydream_bvm::ListId> {
+        let l = self.obj(holder).contents_list?;
+        if self.obj(holder).pos[2] == 0 && self.is_type(holder, self.roots.area) {
+            return None;
+        }
+        Some(l)
     }
 
     /// `(x, y, z)` of the turf an object is on (itself, or the first turf up its `loc` chain).
@@ -768,12 +932,10 @@ impl World {
         let t = self.turf_at(i32::from(x), i32::from(y), i32::from(z))?;
         let base = self.defaults_of(ty);
         let pre = self.types.info(ty).pre;
+        self.release_slots(t, base);
         let turf = self.obj_mut(t);
         turf.ty = Some(ty);
-        turf.base = base;
-        turf.own.clear();
         turf.pre = pre;
-        turf.extra.clear();
         turf.vars_list = None;
         self.turfs_replaced += 1;
         self.sight_touch_turf(t);

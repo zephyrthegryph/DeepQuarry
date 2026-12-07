@@ -157,6 +157,8 @@ pub struct Fiber {
     pub spawned: Vec<(f32, Fiber)>,
     /// Unique per fiber (0 for one made with `Default`): keys the `refcount()` frame cache.
     pub(crate) uid: u64,
+    /// The fiber is not running: its value stack and its frames' registers are counted as places ([`Vm::park`]).
+    pub(crate) parked: bool,
 }
 
 impl Fiber {
@@ -250,6 +252,18 @@ pub struct Vm {
     /// Inline caches of the decoded method calls (`fastcode.rs`, [`crate::fastcode::Fast::CallMethod`]): by site, the receiver
     /// type last seen and the proc it ran.
     pub(crate) call_ic: Vec<(u32, u32)>,
+    /// Nested interpreter runs in progress ([`Vm::call_sync`]): the reclaim step runs only at 0 (`lifetime.rs`).
+    pub(crate) nest: u32,
+    /// Zero-count candidates the last reclaim kept because a temporary held them: the next runs when more arrive.
+    pub(crate) rc_kept: usize,
+    /// A statement boundary, a discarded value or a stop passed since the last reclaim: what was made since ([`crate::list::Counts::fresh`]) is due.
+    pub(crate) fresh_due: bool,
+    /// The frame depth at or above which what the reclaim kept for a temporary may have been let go ([`Vm::retry_kept`]).
+    pub(crate) kept_depth: usize,
+    /// Each type's `Del` proc (`None` not looked up yet).
+    pub(crate) del_procs: Vec<Option<Option<ProcId>>>,
+    /// What the reclaim step did (`lifetime.rs`).
+    pub lifetime: crate::lifetime::LifetimeStats,
 }
 
 /// The constant starting values of a proc's frame ([`Vm::proc_defaults`]).
@@ -426,6 +440,12 @@ impl Vm {
             proc_name_cache: Default::default(),
             new_plans: Vec::new(),
             call_ic: Vec::new(),
+            nest: 0,
+            rc_kept: 0,
+            fresh_due: false,
+            kept_depth: usize::MAX,
+            del_procs: Vec::new(),
+            lifetime: Default::default(),
             image,
         };
         (vm.type_pre, vm.type_last) = preorder(&vm.image);
@@ -501,11 +521,11 @@ impl Vm {
     }
 
     /// Write the global `name`; `false` when no global has that name.
-    pub fn global_set(&mut self, name: &[u8], value: Value) -> bool {
+    pub fn global_set<H: Host>(&mut self, host: &mut H, name: &[u8], value: Value) -> bool {
         match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
             Some(i) => {
                 self.globals_gen += 1;
-                self.globals[i] = value;
+                Vm::store_counted(host, &mut self.globals[i], value);
                 true
             }
             None => false,
@@ -771,7 +791,7 @@ impl Vm {
             let mut counts: crate::fxhash::FxHashMap<(bool, u32), u32> = Default::default();
             let mut seen: crate::fxhash::FxHashSet<u32> = Default::default();
             let mut pending: Vec<crate::ids::ListId> = Vec::new();
-            let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, pending: &mut Vec<crate::ids::ListId>, seen: &mut crate::fxhash::FxHashSet<u32>| {
+            let take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, pending: &mut Vec<crate::ids::ListId>, seen: &mut crate::fxhash::FxHashSet<u32>| {
                 if let Some(k) = key(v) {
                     *counts.entry(k).or_insert(0) += 1;
                 }
@@ -902,7 +922,7 @@ impl Vm {
         pending: &mut Vec<crate::ids::ListId>,
         visited: &mut u64,
     ) {
-        let mut take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, seen: &mut crate::fxhash::FxHashSet<u32>, pending: &mut Vec<crate::ids::ListId>| {
+        let take = |v: &Value, counts: &mut crate::fxhash::FxHashMap<(bool, u32), u32>, seen: &mut crate::fxhash::FxHashSet<u32>, pending: &mut Vec<crate::ids::ListId>| {
             match v {
                 Value::Obj(o) => *counts.entry((false, o.0)).or_insert(0) += 1,
                 Value::List(l) => {
@@ -951,13 +971,14 @@ impl Vm {
     }
 
     /// Start a fiber that calls `proc`.
-    pub fn spawn_call(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
+    pub fn spawn_call<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
         let mut fib = Fiber { uid: fiber_uid(), ..Fiber::default() };
-        self.push_frame(&mut fib, proc, src, usr, args, RetMode::Push);
+        self.push_frame(host, &mut fib, proc, src, usr, args, RetMode::Push);
         fib
     }
 
-    pub(crate) fn push_frame(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn push_frame<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
         if self.census_at == Some(proc) && self.errors_at_census.is_none() {
             self.errors_at_census = Some(self.counters.errors.clone());
         }
@@ -993,6 +1014,15 @@ impl Vm {
             args.extend_from_slice(&d.params[passed..]);
         }
         debug_assert!(args.len() >= nparams);
+        // The frame's places hold its arguments, `src` and `usr` (the locals start as constants: nothing to count).
+        {
+            let rc = &mut host.lists().rc;
+            for a in &args {
+                rc.inc(a);
+            }
+            rc.inc(&src);
+            rc.inc(&usr);
+        }
         fib.frames.push(Frame {
             proc,
             pc: 0,
@@ -1121,11 +1151,25 @@ impl Vm {
     /// return, any instruction `exec` runs) and once per loop back-edge, not per instruction: it bounds a runaway loop and
     /// sets how often a long fiber yields, and those are the only places where either can happen.
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
-        if self.profile {
-            self.run_loop::<true, H>(host, fib, budget)
-        } else {
-            self.run_loop::<false, H>(host, fib, budget)
+        host.lists().rc.collecting = host.collects();
+        if fib.parked {
+            Self::unpark(host, fib);
+            // A proc whose `src` was deleted while it slept does not wake (host corpus `lt_del_stops_procs`).
+            if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+                if let Ok(Step::Done(v)) = self.stop_deleted_frames(host, fib) {
+                    return Ok(Outcome::Done(v));
+                }
+            }
         }
+        let out = if self.profile { self.run_loop::<true, H>(host, fib, budget) } else { self.run_loop::<false, H>(host, fib, budget) };
+        self.fresh_due = true;
+        if self.reclaim_due(host) {
+            self.reclaim(host, fib);
+        }
+        if matches!(out, Ok(Outcome::Sleep(_) | Outcome::Yield)) {
+            Self::park(host, fib);
+        }
+        out
     }
 
     /// The interpreter loop. `PROFILE` (`BVM_PROFILE=1`) counts every instruction by opcode and times one in 64; the plain
@@ -1174,11 +1218,17 @@ impl Vm {
             }
             let code = &image.procs[proc.index()].code;
             loop {
+                if self.reclaim_due(host) {
+                    self.reclaim(host, fib);
+                    if fib.frames.last().map(|f| f.proc) != Some(proc) {
+                        continue 'frame;
+                    }
+                }
                 let pc = Vm::frame(fib).pc;
                 let (fop, insn) = match (cur_fast.get(pc), code.get(pc)) {
                     (Some(f), Some(i)) => (*f, i),
                     _ => {
-                        let r = self.do_return(fib, None);
+                        let r = self.do_return(host, fib, None);
                         if let Some(out) = self.settle(host, fib, &image, proc, pc, r)? {
                             return Ok(out);
                         }
@@ -1314,7 +1364,9 @@ impl Vm {
                             RetMode::Discard => {}
                             RetMode::PushValue(v) => fib.stack.push(v),
                         }
-                        fib.spawned.push((d.max(0.0), Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid() }));
+                        let mut sleeper = Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false };
+                        Self::park(host, &mut sleeper);
+                        fib.spawned.push((d.max(0.0), sleeper));
                     }
                     _ => return Ok(Some(Outcome::Sleep(d))),
                 }
@@ -1366,14 +1418,14 @@ impl Vm {
                 if fib.frames.iter().any(|f| !f.tries.is_empty()) {
                     *self.errors_caught.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                     let v = host.runtime_exception(&msg);
-                    let _ = self.unwind(fib, v);
+                    let _ = self.unwind(host, fib, v);
                 } else {
                     self.abort_proc(host, fib, &msg)?;
                 }
             }
             Err(Trap::Throw(v)) => {
                 if fib.frames.iter().any(|f| !f.tries.is_empty()) {
-                    let _ = self.unwind(fib, v);
+                    let _ = self.unwind(host, fib, v);
                 } else {
                     // DreamDaemon logs a thrown non-exception with an empty message.
                     self.abort_proc(host, fib, "")?;
@@ -1387,9 +1439,9 @@ impl Vm {
     /// raised it; its caller continues with null (checked against 516.1687).
     fn abort_proc<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, msg: &str) -> Result<(), VmError> {
         host.report_error(msg);
-        match self.do_return(fib, Some(Value::Null)) {
+        match self.do_return(host, fib, Some(Value::Null)) {
             Ok(Step::Done(_)) => {
-                fib.frames.clear();
+                Self::release_all_frames(host, fib);
                 Ok(())
             }
             Ok(_) => Ok(()),
@@ -1404,7 +1456,7 @@ impl Vm {
     }
 
     /// Unwind to the nearest `try`; `Err(value)` if there is none.
-    fn unwind(&mut self, fib: &mut Fiber, value: Value) -> Result<(), Value> {
+    fn unwind<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Value) -> Result<(), Value> {
         while let Some(frame) = fib.frames.last_mut() {
             if let Some(t) = frame.tries.pop() {
                 frame.pc = t.handler;
@@ -1413,18 +1465,26 @@ impl Vm {
                 return Ok(());
             }
             let base = frame.base;
-            fib.frames.pop();
+            if let Some(mut f) = fib.frames.pop() {
+                Self::release_frame_places(host, &mut f);
+            }
             fib.stack.truncate(base);
         }
         Err(value)
     }
 
-    pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
+    pub(crate) fn do_return<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
         let mut frame = fib.frames.pop().expect("return with no frame");
         let value = match value {
             Some(v) => v,
-            None => std::mem::replace(&mut frame.dot, Value::Null),
+            None => {
+                // `.` stops holding the value: it is the call's result now, a temporary of the caller.
+                let v = std::mem::replace(&mut frame.dot, Value::Null);
+                host.lists().rc.dec(&v);
+                v
+            }
         };
+        Self::release_frame_places(host, &mut frame);
         // BVM_CALL_TRACE also prints what a traced proc returns (`[bvm-ret]`), matched to its `[bvm-call]` line by path and src.
         if let Some(pat) = self.call_trace.as_ref() {
             let d = &self.image.procs[frame.proc.index()];
@@ -1453,6 +1513,35 @@ impl Vm {
             RetMode::Push => fib.stack.push(value),
             RetMode::Discard => {}
             RetMode::PushValue(v) => fib.stack.push(v),
+        }
+        // A caller whose `src` was deleted meanwhile stops too (DreamDaemon: host corpus `lt_del_stops_procs`).
+        if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+            return self.stop_deleted_frames(host, fib);
+        }
+        Ok(Step::Next)
+    }
+
+    /// The frames at the top of `fib` whose `src` was deleted end, each giving null to its caller, as DreamDaemon stops every
+    /// proc running on an object `del()` deletes (host corpus `lt_del_stops_procs`). A caller further down with a deleted `src`
+    /// stops when control comes back to it ([`Vm::do_return`]).
+    pub(crate) fn stop_deleted_frames<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Result<Step, Trap> {
+        while fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+            let mut frame = fib.frames.pop().expect("checked above");
+            Self::release_frame_places(host, &mut frame);
+            fib.stack.truncate(frame.base);
+            let Frame { locals, args, cache_saved, key_saved, mode, .. } = frame;
+            self.recycle_vec(locals);
+            self.recycle_vec(args);
+            self.recycle_vec(cache_saved);
+            self.recycle_vec(key_saved);
+            if fib.frames.is_empty() {
+                return Ok(Step::Done(Value::Null));
+            }
+            match mode {
+                RetMode::Push => fib.stack.push(Value::Null),
+                RetMode::Discard => {}
+                RetMode::PushValue(v) => fib.stack.push(v),
+            }
         }
         Ok(Step::Next)
     }
@@ -1539,10 +1628,10 @@ impl Vm {
         }
         match op {
             // ---- control flow
-            0x00 => return self.do_return(fib, None),
+            0x00 => return self.do_return(host, fib, None),
             0x12 => {
                 let v = pop!();
-                return self.do_return(fib, Some(v));
+                return self.do_return(host, fib, Some(v));
             }
             0x0f | 0xf8 => jump!(target(insn, 0)),
             0x10 | 0xf9 => {
@@ -1570,7 +1659,8 @@ impl Vm {
                     fib.stack.pop();
                 }
             }
-            0x84 | 0x85 => {}
+            0x84 => {}
+            0x85 => self.statement_boundary(fib),
             0x78 => {
                 let subject = pop!();
                 let Some(Operand::Switch { cases, default }) = insn.operands.first() else {
@@ -1669,7 +1759,10 @@ impl Vm {
                 child_frame.tries.clear();
                 child_frame.iter = None;
                 child_frame.iter_saved.clear();
-                let child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid() };
+                // The copy holds what the frame holds (spawn copies the locals), and waits parked.
+                Self::retain_frame(host, &child_frame);
+                let mut child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false };
+                Self::park(host, &mut child);
                 Self::frame(fib).pc = after;
                 fib.spawned.push((delay, child));
             }
@@ -1716,7 +1809,9 @@ impl Vm {
                 push!(val)
             }
             0x51 => {
-                pop!();
+                if matches!(pop!(), Value::Obj(_) | Value::List(_)) {
+                    self.retry_kept(fib);
+                }
             }
             0xfb => {
                 let n = word(insn, 0) as usize;
@@ -2074,7 +2169,10 @@ impl Vm {
                     Value::GlobalVars => state.items = self.global_var_names(),
                     other => state.items = host.contents(other).map_err(Trap::Runtime)?,
                 }
-                Self::frame(fib).iter = Some(state);
+                // The loop holds its snapshot of the items (and the list a key/value loop reads) until it ends.
+                Self::count_iter(host, &state);
+                let old = Self::frame(fib).iter.replace(state);
+                Self::drop_iter(host, old);
             }
             0x53 => {
                 let roots = self.category_roots;
@@ -2104,8 +2202,10 @@ impl Vm {
                         push!(v)
                     }
                     None => {
+                        // The finished loop's snapshot stays (and holds its items) until the next loop of the frame replaces it
+                        // or the frame ends, as on DreamDaemon (`lt_atom_loc`: an item moved out during the loop goes when the
+                        // next loop starts).
                         f.flag = false;
-                        f.iter = None;
                         push!(Value::Null)
                     }
                 }
@@ -2117,7 +2217,9 @@ impl Vm {
             }
             0x55 => {
                 let f = Self::frame(fib);
-                f.iter = f.iter_saved.pop().unwrap_or(None);
+                let restored = f.iter_saved.pop().unwrap_or(None);
+                let old = std::mem::replace(&mut f.iter, restored);
+                Self::drop_iter(host, old);
             }
             0x17e => {
                 let Some(Operand::Var(var)) = insn.operands.first() else {
@@ -2177,10 +2279,12 @@ impl Vm {
                 let v = pop!();
                 match v {
                     Value::Obj(o) => {
-                        self.regexes.remove(&o);
-                        // `del(x)` runs the type's own Del() first (its `..()` ends here).
-                        self.user_proc(host, &v, b"Del", vec![])?;
-                        host.delete_object(o).map_err(Trap::Runtime)?
+                        // `del(x)` runs the type's own Del(): its `..()` deletes; one that does not call it leaves the object
+                        // (host corpus `lt_del_no_parent`). A type with no Del() is deleted at once.
+                        self.del_object(host, o).map_err(Trap::Runtime)?;
+                        if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(s) if host.is_deleted(s))) {
+                            return self.stop_deleted_frames(host, fib);
+                        }
                     }
                     Value::List(l) => host.lists().free(l),
                     _ => {}

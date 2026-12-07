@@ -452,7 +452,7 @@ struct FrozenInventory {
     spellings: link_sources::Spellings,
     units: Vec<FrozenUnit>,
     helpers: Vec<FrozenHelper>,
-    source_bindings: std::collections::BTreeSet<SymRef>,
+    source_bindings: freezing::SortedLicenses,
 }
 fn finish_frozen_inventory(
     state: FrozenInventory,
@@ -472,6 +472,8 @@ fn finish_frozen_inventory(
         mut helpers,
         source_bindings,
     } = state;
+    // Unchanged initializer and class contributors keep their previous source allocations too (`PreviousOrder`).
+    let previous = link_sources::PreviousOrder::of(bindings);
     let initializer_timer = dm_profile::detail_timer("link.initializers");
     let mut initializers = Vec::with_capacity(initialization.len());
     let mut initialization_keys = std::collections::BTreeSet::new();
@@ -545,16 +547,21 @@ fn finish_frozen_inventory(
             suffix.extend_from_slice(name.as_bytes());
         }
         let debug_origins: crate::debug_sources::FrozenDebugOrigins = unit.debug_origins.into();
+        let id = dm_link::session::ContributorId::Keyed(key);
         sources.push(dm_link::session::Contributor {
-            id: dm_link::session::ContributorId::Keyed(key),
-            source: Arc::new(link_sources::InitializerLinkSource {
-                local_names: unit.code.procedure.local_names.clone(),
-                owner,
-                contribution: Arc::clone(&contribution),
-                debug: debug_origins.clone(),
-                key,
-                content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
-            }),
+            id,
+            source: previous.reuse(
+                sources.len(),
+                id,
+                Arc::new(link_sources::InitializerLinkSource {
+                    local_names: unit.code.procedure.local_names.clone(),
+                    owner,
+                    contribution: Arc::clone(&contribution),
+                    debug: debug_origins.clone(),
+                    key,
+                    content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
+                }),
+            ),
         });
         initializers.push(FrozenInitializer {
             identity,
@@ -602,13 +609,18 @@ fn finish_frozen_inventory(
         let mut list_rows = 0usize;
         let mut class_source = |path: SymbolId, strings: &Arc<[Arc<[u8]>]>, slots: &Arc<[u32]>| {
             list_rows += slots.len();
+            let id = dm_link::session::ContributorId::Keyed(Key::Type(path));
             sources.push(dm_link::session::Contributor {
-                id: dm_link::session::ContributorId::Keyed(Key::Type(path)),
-                source: Arc::new(link_sources::ClassLinkSource {
-                    path,
-                    strings: Arc::clone(strings),
-                    lists: Arc::clone(slots),
-                }),
+                id,
+                source: previous.reuse(
+                    sources.len(),
+                    id,
+                    Arc::new(link_sources::ClassLinkSource {
+                        path,
+                        strings: Arc::clone(strings),
+                        lists: Arc::clone(slots),
+                    }),
+                ),
             });
         };
         let mut with_strings = std::collections::HashSet::new();

@@ -8,6 +8,18 @@ use dm_tree::{allocation_ledger::AllocationKind, frontend::ColdFrontend};
 use std::{collections::HashSet, sync::Arc};
 mod callable;
 
+/// The last request's field initializer scans: the candidate literals of each initializer text (`xxh3_128` of the text),
+/// valid for one set of candidate names (`names_key`). A scan is a function of the text and the names only, so a body
+/// edit, which moves the initializers' positions but none of their texts, scans nothing (the whole scan lexes every
+/// initializer in the program). `DMB_SOURCE_STRINGS_VERIFY=1` scans every text as well and counts differences.
+static LAST_SCANS: std::sync::Mutex<Option<(u128, std::collections::HashMap<u128, Arc<[SymbolId]>>)>> =
+    std::sync::Mutex::new(None);
+
+fn verify_scans() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_SOURCE_STRINGS_VERIFY").is_some_and(|value| value == "1"))
+}
+
 pub(crate) fn contribute_source_strings(
     frontend: &ColdFrontend,
     bodies: &dm_tree::frontend::BodyArena<'_>,
@@ -25,6 +37,25 @@ pub(crate) fn contribute_source_strings(
             _ => None,
         })
         .collect();
+    let names_key = {
+        let mut sorted: Vec<SymbolId> = names.iter().copied().collect();
+        sorted.sort_unstable();
+        let mut key = xxhash_rust::xxh3::Xxh3::new();
+        key.update(b"dm-source-string-names-v1\0");
+        for name in &sorted {
+            key.update(&name.bits().to_le_bytes());
+        }
+        key.digest128()
+    };
+    let previous_scans = match LAST_SCANS.lock().unwrap_or_else(|error| error.into_inner()).take() {
+        Some((key, scans)) if key == names_key => scans,
+        _ => Default::default(),
+    };
+    let mut scans: std::collections::HashMap<u128, Arc<[SymbolId]>> =
+        std::collections::HashMap::with_capacity(previous_scans.len());
+    let (mut reused, mut scanned, mut differing) = (0usize, 0usize, 0usize);
+    let verify = verify_scans();
+    let names_timer = dm_profile::detail_timer("source_strings.existing");
     let mut existing: HashSet<_> = inventory
         .entry_iter()
         .filter_map(|entry| match entry.key {
@@ -48,6 +79,8 @@ pub(crate) fn contribute_source_strings(
             });
         }
     }
+    drop(names_timer);
+    let events_timer = dm_profile::detail_timer("source_strings.events");
     let mut registration = StringRegistration::default();
     let mut first_root = false;
     for event in frontend.allocation_ledger.events.iter() {
@@ -72,12 +105,29 @@ pub(crate) fn contribute_source_strings(
                     let text = frontend.expanded.text.get(span.range()).ok_or(
                         "field initializer string registration lies outside current source",
                     )?;
-                    let strings = candidate_literals(text, &names)?;
+                    let text_key = xxhash_rust::xxh3::xxh3_128(text.as_bytes());
+                    let strings = match scans.get(&text_key).or_else(|| previous_scans.get(&text_key)) {
+                        Some(held) => {
+                            reused += 1;
+                            match verify.then(|| candidate_literals(text, &names)).transpose()? {
+                                Some(fresh) if held[..] != fresh[..] => {
+                                    differing += 1;
+                                    Arc::from(fresh)
+                                }
+                                _ => Arc::clone(held),
+                            }
+                        }
+                        None => {
+                            scanned += 1;
+                            Arc::from(candidate_literals(text, &names)?)
+                        }
+                    };
+                    scans.entry(text_key).or_insert_with(|| Arc::clone(&strings));
                     if !strings.is_empty() {
                         registration.events.push(Event::DeclarationStrings {
                             owner,
                             name,
-                            strings: strings.into(),
+                            strings,
                             source,
                         });
                     }
@@ -130,6 +180,14 @@ pub(crate) fn contribute_source_strings(
             _ => {}
         }
     }
+    drop(events_timer);
+    if dm_profile::detail_enabled() || verify {
+        crate::daemon_eprintln!(
+            "native source strings: {reused} initializer scans reused, {scanned} scanned{}",
+            if verify { format!(" (verify: {differing} differ)") } else { String::new() }
+        );
+    }
+    *LAST_SCANS.lock().unwrap_or_else(|error| error.into_inner()) = Some((names_key, scans));
     inventory.string_registration = Some(registration);
     Ok(())
 }

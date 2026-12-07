@@ -120,14 +120,14 @@ impl Vm {
     }
 
     /// Push a frame for `proc`.
-    pub(crate) fn enter(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, args: CallArgs, mode: RetMode) -> Result<(), Trap> {
+    pub(crate) fn enter<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, args: CallArgs, mode: RetMode) -> Result<(), Trap> {
         if fib.frames.len() >= self.max_depth {
             // DreamDaemon 516.1687's text, both lines (corpus `sp2_recursion_limit_spawned`, host `sp2h_recursion_limit`).
             return Err(Trap::Runtime("Maximum recursion level reached (perhaps there is an infinite loop)\nTo avoid this safety check, set world.loop_checks=0.".into()));
         }
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_args(proc, args)?;
-        self.push_frame(fib, proc, src, usr, args, mode);
+        self.push_frame(host, fib, proc, src, usr, args, mode);
         Ok(())
     }
 
@@ -149,7 +149,7 @@ impl Vm {
                     let is_world_proc = head.is_some() && self.is_world_chain(p);
                     let src = if is_world_proc { Value::Obj(host.world()) } else { Value::Null };
                     let target = if is_world_proc { head.unwrap_or(p) } else { p };
-                    return self.enter(fib, target, src, args, RetMode::Push);
+                    return self.enter(host, fib, target, src, args, RetMode::Push);
                 }
                 (def.name.ok_or_else(|| Trap::Runtime("call of an unnamed proc".into()))?, Some(p))
             }
@@ -162,7 +162,7 @@ impl Vm {
                     None => None,
                 };
                 match found.or(stat) {
-                    Some(p) => self.enter(fib, p, recv.clone(), args, RetMode::Push),
+                    Some(p) => self.enter(host, fib, p, recv.clone(), args, RetMode::Push),
                     None => self.call_unknown(host, fib, &recv, name, args),
                 }
             }
@@ -171,7 +171,7 @@ impl Vm {
                 String::from_utf8_lossy(self.image.string(name))
             ))),
             _ => match stat {
-                Some(p) if matches!(recv, Value::Type { .. }) => self.enter(fib, p, recv.clone(), args, RetMode::Push),
+                Some(p) if matches!(recv, Value::Type { .. }) => self.enter(host, fib, p, recv.clone(), args, RetMode::Push),
                 _ => self.call_unknown(host, fib, &recv, name, args),
             },
         }
@@ -223,9 +223,17 @@ impl Vm {
             (f.proc, f.src.clone())
         };
         match self.parent_proc(proc) {
-            Some(p) => self.enter(fib, p, src, args, RetMode::Push),
+            Some(p) => self.enter(host, fib, p, src, args, RetMode::Push),
             None => {
                 let name = self.image.procs[proc.index()].name.map(|n| self.image.string(n).to_vec()).unwrap_or_default();
+                // `..()` of a `Del()` reached the built-in: the object is deleted (`lifetime.rs`).
+                if name == b"Del" {
+                    if let Value::Obj(o) = src {
+                        self.builtin_delete(host, o).map_err(Trap::Runtime)?;
+                        Self::finish_call(fib, Value::Null);
+                        return Ok(());
+                    }
+                }
                 let mut all = args.pos;
                 for (_, v) in args.named {
                     all.push(v);
@@ -244,15 +252,15 @@ impl Vm {
                 let def = &self.image.procs[p.index()];
                 if matches!(def.owner, ProcOwner::Type(_)) {
                     let src = Vm::frame(fib).src.clone();
-                    self.enter(fib, *p, src, args, RetMode::Push)
+                    self.enter(host, fib, *p, src, args, RetMode::Push)
                 } else {
-                    self.enter(fib, *p, Value::Null, args, RetMode::Push)
+                    self.enter(host, fib, *p, Value::Null, args, RetMode::Push)
                 }
             }
             Value::Str(s) => {
                 let name = s.strip_prefix(b"/proc/").unwrap_or(s);
                 match self.find_global_proc(name) {
-                    Some(p) => self.enter(fib, p, Value::Null, args, RetMode::Push),
+                    Some(p) => self.enter(host, fib, p, Value::Null, args, RetMode::Push),
                     None => {
                         let _ = host;
                         Err(Trap::Runtime("bad proc".into()))
@@ -291,7 +299,7 @@ impl Vm {
     /// `call(obj, name)(args)`.
     fn call_by_name<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, obj: Value, name: &Value, args: CallArgs) -> Result<(), Trap> {
         if let Value::Proc(p) = name {
-            return self.enter(fib, *p, obj, args, RetMode::Push);
+            return self.enter(host, fib, *p, obj, args, RetMode::Push);
         }
         let Value::Str(n) = name else {
             return Err(Trap::Runtime("bad proc".into()));
@@ -327,7 +335,7 @@ impl Vm {
                         }
                     }
                     if let Some(p) = found {
-                        return self.enter(fib, p, obj, args, RetMode::Push);
+                        return self.enter(host, fib, p, obj, args, RetMode::Push);
                     }
                 }
             }
@@ -552,7 +560,7 @@ impl Vm {
             any = true;
             let mode = if i == 0 { RetMode::PushValue(Value::Obj(obj)) } else { RetMode::Discard };
             let a = if is_new { args.take().unwrap_or_default() } else { CallArgs::default() };
-            self.enter(fib, p, Value::Obj(obj), a, mode)?;
+            self.enter(host, fib, p, Value::Obj(obj), a, mode)?;
         }
         if !any {
             fib.stack.push(Value::Obj(obj));
@@ -643,19 +651,19 @@ impl Vm {
                     let f = Vm::frame(fib);
                     (f.proc, f.src.clone())
                 };
-                self.enter(fib, proc, src, args, RetMode::Push)?;
+                self.enter(host, fib, proc, src, args, RetMode::Push)?;
             }
             0x30 => {
                 let n = word(insn, 0) as usize;
                 let args = self.pop_call_args(host, fib, n)?;
                 let proc = ProcId(word(insn, 1));
-                self.enter(fib, proc, Value::Null, args, RetMode::Push)?;
+                self.enter(host, fib, proc, Value::Null, args, RetMode::Push)?;
             }
             0xcd => {
                 let l = Vm::pop(fib)?;
                 let args = self.expand_arglist(host, l)?;
                 let proc = ProcId(word(insn, 0));
-                self.enter(fib, proc, Value::Null, args, RetMode::Push)?;
+                self.enter(host, fib, proc, Value::Null, args, RetMode::Push)?;
             }
             0xb5 | 0xcc => {
                 let (obj, name, args) = if op == 0xb5 {

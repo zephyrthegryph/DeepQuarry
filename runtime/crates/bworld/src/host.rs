@@ -50,7 +50,7 @@ impl World {
             })
             .map(|(i, _)| i)
             .collect();
-        if let Some(list) = self.lists.get_mut(l) {
+        if let Some(mut list) = self.lists.get_mut(l) {
             for i in dupes.into_iter().rev() {
                 list.remove_at(i);
             }
@@ -91,13 +91,15 @@ impl World {
         }
         match self.obj(o).contents_list {
             Some(l) if self.lists.get(l).is_some() => {
-                if let Some(list) = self.lists.get_mut(l) {
-                    *list = DmList::from_items(items);
+                if let Some(mut list) = self.lists.get_mut(l) {
+                    list.set_all(DmList::from_items(items));
                 }
                 Value::List(l)
             }
             _ => {
                 let l = self.lists.alloc_items(items);
+                // The object keeps the list it hands out (released when the object goes).
+                self.lists.rc.inc_list(l);
                 self.obj_mut(o).contents_list = Some(l);
                 self.contents_owner.insert(l, o);
                 Value::List(l)
@@ -136,7 +138,7 @@ impl World {
     /// go to the object (the interpreter checks `DmList::vars_of`).
     fn vars_value(&mut self, o: ObjId) -> Value {
         if let Some(l) = self.obj(o).vars_list {
-            if self.lists.get(l).is_some() {
+            if self.lists.get(l).is_some_and(|x| x.vars_of == Some(o)) {
                 return Value::List(l);
             }
         }
@@ -158,6 +160,7 @@ impl World {
         let mut list = DmList::from_items(names);
         list.vars_of = Some(o);
         let l = self.lists.alloc(list);
+        // The list holds its object (`ListStore::alloc` counts `vars_of`: host corpus `lt_views`).
         self.obj_mut(o).vars_list = Some(l);
         Value::List(l)
     }
@@ -190,13 +193,14 @@ impl World {
                 let all = self.contents(&Value::Obj(WORLD_OBJ)).unwrap_or_default();
                 match self.obj(WORLD_OBJ).contents_list {
                     Some(l) if self.lists.get(l).is_some() => {
-                        if let Some(list) = self.lists.get_mut(l) {
-                            *list = DmList::from_items(all);
+                        if let Some(mut list) = self.lists.get_mut(l) {
+                            list.set_all(DmList::from_items(all));
                         }
                         Value::List(l)
                     }
                     _ => {
                         let l = self.lists.alloc_items(all);
+                        self.lists.rc.inc_list(l);
                         self.obj_mut(WORLD_OBJ).contents_list = Some(l);
                         Value::List(l)
                     }
@@ -253,7 +257,10 @@ impl World {
                     list.push_assoc(Value::text(&k), Value::text(&v));
                 }
                 let id = self.lists.alloc(list);
-                self.world_vars.insert(name.id, Value::List(id));
+                self.lists.rc.inc_list(id);
+                if let Some(old) = self.world_vars.insert(name.id, Value::List(id)) {
+                    self.lists.rc.dec(&old);
+                }
                 Value::List(id)
             }
             _ => {
@@ -325,26 +332,28 @@ impl World {
             return ty.and_then(|t| self.types.info(t).parent).map_or(Value::Null, |p| self.type_value(p));
         }
         let appearance_list = matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
-            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
         if let Some(i) = self.obj(o).extra.iter().position(|e| e.0 == name.id) {
             let v = self.obj(o).extra[i].1.clone();
             if !(appearance_list && v.is_null()) {
                 return v;
             }
             // `filters = null` (update_filters) empties the list: it reads as an empty list again (host corpus `census_filters_cleared`).
-            self.obj_mut(o).extra.remove(i);
+            let (_, old) = self.obj_mut(o).extra.remove(i);
+            self.lists.rc.dec(&old);
         }
         // An atom's (or image's) appearance lists are never null in BYOND: `underlays -= x` on a fresh turf works. The list is
         // made on first read and kept as the object's own.
         if appearance_list {
             let l = self.lists.alloc(DmList::default());
+            self.lists.rc.inc_list(l);
             if name.text == b"vis_contents" {
                 self.vis_lists.insert(l);
             }
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
-        let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
         // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
         // iconstate2appearance() reuses one static image for every text overlay).
         if atom_like && name.text == b"appearance" {
@@ -356,10 +365,10 @@ impl World {
                 }
             };
         }
-        // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`), the atom's own.
+        // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`): a new one per read, as
+        // DreamDaemon's appearance read gives (the atom does not keep it: one /matrix per atom was 190 k datums after boot).
         if atom_like && name.text == b"transform" {
             if let Ok(m) = self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]) {
-                self.obj_mut(o).extra.push((name.id, m.clone()));
                 return m;
             }
         }
@@ -384,6 +393,7 @@ impl World {
                 t = def.parent;
             }
             let l = self.lists.alloc_items(items);
+            self.lists.rc.inc_list(l);
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
@@ -442,14 +452,68 @@ impl Host for World {
         self.contents_fresh.remove(&obj);
         let inside: Vec<ObjId> = std::mem::take(&mut self.obj_mut(obj).contents);
         for c in inside {
+            // Each leaves the deleted container (which held it).
             self.obj_mut(c).loc = None;
+            self.lists.rc.dec_obj(c);
+        }
+        // What it held is let go of; the record stays (references read null) until nothing names it, then the reclaim step
+        // frees it (`free_object`).
+        self.release_places(obj);
+        self.obj_mut(obj).deleted = true;
+        Ok(())
+    }
+
+    fn collects(&self) -> bool {
+        true
+    }
+
+    fn collectable(&self, obj: ObjId) -> bool {
+        // A real object not on the map and holding nothing in its contents (a container's contents name it by their `loc`).
+        // Turfs and areas are the map's.
+        self.objects.get(obj.0 as usize).is_some_and(|o| {
+            matches!(o.kind, Kind::Real) && !o.freed && o.loc.is_none() && o.contents.is_empty() && o.pos[2] == 0 && o.ty.is_some_and(|t| !self.roots.area.is_some_and(|a| self.types.is_a(t, a)))
+        }) && obj != WORLD_OBJ
+    }
+
+    fn free_object(&mut self, obj: ObjId) {
+        let Some(o) = self.objects.get(obj.0 as usize) else { return };
+        if o.freed || !matches!(o.kind, Kind::Real) {
+            return;
+        }
+        if !o.deleted {
+            self.release_places(obj);
+        }
+        if let Some(key) = self.appearance_of.remove(&obj) {
+            if self.appearances.get(&key) == Some(&obj) {
+                self.appearances.remove(&key);
+            }
         }
         let o = self.obj_mut(obj);
         o.deleted = true;
-        o.base = Arc::from(Vec::new());
-        o.own = Vec::new();
-        o.extra.clear();
-        Ok(())
+        o.freed = true;
+        o.ty = None;
+        o.pre = u32::MAX;
+        o.contents = Vec::new();
+        self.free_ids.push(obj.0);
+    }
+
+    fn is_free(&self, obj: ObjId) -> bool {
+        self.objects.get(obj.0 as usize).is_some_and(|o| o.freed)
+    }
+
+    fn list_freed(&mut self, l: ListId) {
+        // Its id is reused for another list: it is no longer a vis_contents list.
+        self.vis_lists.remove(&l);
+        if let Some(o) = self.contents_owner.remove(&l) {
+            if self.objects.get(o.0 as usize).is_some_and(|x| x.contents_list == Some(l)) {
+                self.obj_mut(o).contents_list = None;
+            }
+        }
+        if let Some(o) = self.lists.get(l).and_then(|x| x.vars_of) {
+            if self.objects.get(o.0 as usize).is_some_and(|x| x.vars_list == Some(l)) {
+                self.obj_mut(o).vars_list = None;
+            }
+        }
     }
 
     fn get_var(&mut self, obj: ObjId, name: Name<'_>) -> HostResult<Value> {
@@ -604,7 +668,10 @@ impl Host for World {
                     }
                     return Ok(());
                 }
-                self.world_vars.insert(name.id, value);
+                self.lists.rc.inc(&value);
+                if let Some(old) = self.world_vars.insert(name.id, value) {
+                    self.lists.rc.dec(&old);
+                }
                 return Ok(());
             }
             Kind::Log => {
@@ -614,12 +681,15 @@ impl Host for World {
             Kind::Real => {}
             Kind::Filter(_) => {
                 let text = name.text.to_vec();
+                self.lists.rc.inc(&value);
+                let mut old = Value::Null;
                 if let Kind::Filter(params) = &mut self.obj_mut(obj).kind {
                     match params.iter_mut().find(|p| p.0 == text) {
-                        Some(p) => p.1 = value,
+                        Some(p) => old = std::mem::replace(&mut p.1, value),
                         None => params.push((text, value)),
                     }
                 }
+                self.lists.rc.dec(&old);
                 return Ok(());
             }
             Kind::File(_) | Kind::Savefile(_) | Kind::SavefileNode(..) | Kind::Icon(_) => {
@@ -727,11 +797,7 @@ impl Host for World {
         if name.id == b.tag {
             self.register_tag(obj, &value);
         }
-        let o = self.obj_mut(obj);
-        match o.extra.iter_mut().find(|e| e.0 == name.id) {
-            Some(e) => e.1 = value,
-            None => o.extra.push((name.id, value)),
-        }
+        self.set_extra(obj, name.id, value);
         Ok(())
     }
 
@@ -787,7 +853,7 @@ impl Host for World {
             &[AREA, ATOM]
         } else if is(self.roots.atom) {
             &[ATOM]
-        } else if self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i)) {
+        } else if self.roots.image.is_some_and(|i| self.types.is_a(ty, i)) {
             &[IMAGE, ATOM]
         } else {
             return Vec::new();
@@ -835,12 +901,12 @@ impl Host for World {
                 }
                 let fresh = self.contents_fresh.contains_key(&o);
                 self.relocate(x, Some(o));
-                if let Some(list) = self.lists.get_mut(l) {
+                if let Some(mut list) = self.lists.get_mut(l) {
                     list.push(v.clone());
                 }
                 if is_area {
                     let on: Vec<Value> = self.obj(x).contents.iter().map(|c| Value::Obj(*c)).collect();
-                    if let Some(list) = self.lists.get_mut(l) {
+                    if let Some(mut list) = self.lists.get_mut(l) {
                         for c in on {
                             list.push(c);
                         }
@@ -854,7 +920,7 @@ impl Host for World {
                 removed += 1;
                 let fresh = self.contents_fresh.contains_key(&o);
                 self.relocate(x, None);
-                if let Some(list) = self.lists.get_mut(l) {
+                if let Some(mut list) = self.lists.get_mut(l) {
                     if let Some(i) = list.items.iter().position(|y| matches!(y, Value::Obj(z) if *z == x)) {
                         list.remove_at(i);
                     }
@@ -1022,7 +1088,7 @@ impl Host for World {
 
     /// `new /image(icon, loc, icon_state, layer, dir)`, positional or named.
     fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
-        let image_ty = self.types.by_path("/image").ok_or("new /image: the program has no /image type")?;
+        let image_ty = self.roots.image.ok_or("new /image: the program has no /image type")?;
         self.image_init(obj, image_ty, pos.to_vec(), named.to_vec());
         Ok(())
     }
@@ -1103,7 +1169,7 @@ impl Host for World {
             // `/atom/movable/New(loc)` places the new atom.
             b"New" => {
                 // `/image/New(icon, loc, icon_state, layer, dir)` of an image subtype that overrides New and calls `..()`.
-                if let Some(it) = self.types.by_path("/image").filter(|it| self.is_obj_of(src, Some(*it))) {
+                if let Some(it) = self.roots.image.filter(|it| self.is_obj_of(src, Some(*it))) {
                     if !args.is_empty() {
                         self.image_init(o, it, args.to_vec(), Vec::new());
                     }
@@ -1219,7 +1285,7 @@ impl Host for World {
         if let Some(slot) = self.var_slot(ty, name) {
             self.set_slot(id, slot, Value::text(message));
         } else {
-            self.obj_mut(id).extra.push((name, Value::text(message)));
+            self.set_extra(id, name, Value::text(message));
         }
         Value::Obj(id)
     }
@@ -1608,7 +1674,7 @@ impl Host for World {
                     let t = String::from_utf8_lossy(s).into_owned();
                     let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
                     match u32::from_str_radix(hex, 16) {
-                        Ok(n) if n >> 24 == 0x2 && ((n & 0xff_ffff) as usize) < self.objects.len() => {
+                        Ok(n) if n >> 24 == 0x2 && self.objects.get((n & 0xff_ffff) as usize).is_some_and(|o| !o.freed) => {
                             Ok(Value::Obj(ObjId(n & 0xff_ffff)))
                         }
                         Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
@@ -2053,17 +2119,36 @@ impl World {
             self.set_slot(o, slot, value);
             return;
         }
+        self.set_extra(o, id, value);
+    }
+
+    /// Write an extra variable of `o` (one with no slot), counting what it holds.
+    /// `o` no longer keeps the built-in `id` (it reads its default again); what it held is let go.
+    pub(crate) fn clear_extra(&mut self, o: ObjId, id: rustydream_image::StrId) {
         let ob = self.obj_mut(o);
-        match ob.extra.iter_mut().find(|e| e.0 == id) {
-            Some(e) => e.1 = value,
-            None => ob.extra.push((id, value)),
+        if let Some(i) = ob.extra.iter().position(|e| e.0 == id) {
+            let (_, old) = ob.extra.remove(i);
+            self.lists.rc.dec(&old);
         }
+    }
+
+    pub(crate) fn set_extra(&mut self, o: ObjId, id: rustydream_image::StrId, value: Value) {
+        self.lists.rc.inc(&value);
+        let ob = self.obj_mut(o);
+        let old = match ob.extra.iter_mut().find(|e| e.0 == id) {
+            Some(e) => std::mem::replace(&mut e.1, value),
+            None => {
+                ob.extra.push((id, value));
+                Value::Null
+            }
+        };
+        self.lists.rc.dec(&old);
     }
 
     /// `image(icon, loc, icon_state, layer, dir)` and its named-argument forms.
     /// An image is a datum: its `loc` is a plain reference, not a location.
     fn make_image(&mut self, op: &str, args: &[Value]) -> HostResult<Value> {
-        let image_ty = match self.types.by_path("/image") {
+        let image_ty = match self.roots.image {
             Some(t) => t,
             None => return Err("image(): the image has no /image type".into()),
         };
@@ -2187,7 +2272,7 @@ impl World {
 
     fn is_appearance_holder(&self, o: ObjId) -> bool {
         let ty = self.obj(o).ty;
-        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
+        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)))
     }
 
     /// An /image holding `o`'s look now (the appearance vars and copies of its overlays and underlays), one per distinct look:
@@ -2199,10 +2284,15 @@ impl World {
                 return Ok(Value::Obj(snap));
             }
         }
-        let image_ty = self.types.by_path("/image").ok_or("the program has no /image type")?;
+        let image_ty = self.roots.image.ok_or("the program has no /image type")?;
         let snap = self.create_object(image_ty);
         self.appearance_copy(o, snap)?;
-        self.appearances.insert(key, snap);
+        // The interning table does not hold its snapshots: one nothing names any more is freed and leaves the table
+        // (`free_object`), so the table holds only looks in use (it kept every look ever read: 5.7 k images after boot).
+        if let Some(old) = self.appearances.insert(key.clone(), snap) {
+            self.appearance_of.remove(&old);
+        }
+        self.appearance_of.insert(snap, key);
         Ok(Value::Obj(snap))
     }
 
@@ -2241,15 +2331,24 @@ impl World {
         }
         for n in APPEARANCE_VARS {
             let id = self.names.intern(n);
-            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
-            let v = match (n, &v) {
-                // A matrix is a datum: the copy gets its own.
-                (b"transform", Value::Obj(m)) if self.is_matrix(&v) => {
-                    let m = self.matrix_read(*m)?;
-                    self.matrix_new(m)?
+            if n == b"transform" {
+                // A matrix is a datum: the copy gets its own, unless the look has none set (identity), when the copy keeps none
+                // either and reads identity like any atom that never set one.
+                let held = self.obj(from).extra.iter().find(|e| e.0 == id).map(|e| e.1.clone());
+                let m = match held {
+                    Some(Value::Obj(m)) if self.is_matrix(&Value::Obj(m)) => Some(self.matrix_read(m)?),
+                    _ => None,
+                };
+                match m {
+                    Some(m) if m != [1.0, 0.0, 0.0, 0.0, 1.0, 0.0] => {
+                        let v = self.matrix_new(m)?;
+                        rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
+                    }
+                    _ => self.clear_extra(to, id),
                 }
-                _ => v,
-            };
+                continue;
+            }
+            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
             rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
         }
         for n in [&b"overlays"[..], b"underlays"] {
@@ -2261,17 +2360,36 @@ impl World {
             };
             let dst = rustydream_bvm::Host::get_var(self, to, Name { id, text: n })?;
             if let Value::List(d) = dst {
-                if let Some(list) = self.lists.get_mut(d) {
-                    *list = items;
+                if let Some(mut list) = self.lists.get_mut(d) {
+                    list.set_all(items);
                 }
             }
         }
         Ok(())
     }
 
+    /// `o.tag = v`: the registry maps the text to `o` and holds `o` while it has a tag (host corpus `lt_refcount_places`,
+    /// `lt_tag_holds`: a tagged object nothing else names stays). Called before the variable is written.
     pub(crate) fn register_tag(&mut self, o: ObjId, v: &Value) {
+        if self.obj(o).tagged {
+            self.tags.retain(|_, t| *t != o);
+        }
+        let now = matches!(v, Value::Str(s) if !s.is_empty());
         if let Value::Str(s) = v {
-            self.tags.insert(s.to_vec(), o);
+            if now {
+                self.tags.insert(s.to_vec(), o);
+            }
+        }
+        match (self.obj(o).tagged, now) {
+            (false, true) => {
+                self.lists.rc.inc_obj(o);
+                self.obj_mut(o).tagged = true;
+            }
+            (true, false) => {
+                self.obj_mut(o).tagged = false;
+                self.lists.rc.dec_obj(o);
+            }
+            _ => {}
         }
     }
 }
