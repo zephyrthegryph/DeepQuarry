@@ -870,6 +870,11 @@ done
 a:0:-1 b:1:-1
 a 1
 === end
+=== overlays_appearance_values
+0 2 1 1 0
+1 0
+1
+=== end
 === proc_path_hidden
    Match 1 0 0
 === end

@@ -329,3 +329,21 @@
     var/icon/cleaned = new /icon()
     cleaned.Insert(flat, "", SOUTH, 1, 0)
     return icon(flat, "", SOUTH)
+
+// An atom's overlays hold appearances, not the images added: an equal image removes one (`-=`, Remove()), a copy of the list
+// compares equal item by item, `in` and Find() with the image itself do not find it. (Known difference: bworld keeps the image.)
+/proc/snip_overlays_appearance_values()
+    var/obj/O = new
+    O.overlays += image('conf_icon.dmi', "a")
+    O.overlays += image('conf_icon.dmi', "b")
+    var/list/before = O.overlays.Copy()
+    O.overlays.Cut()
+    O.overlays += image('conf_icon.dmi', "a")
+    var/image/B = image('conf_icon.dmi', "b")
+    O.overlays += B
+    world.log << "[length(O.overlays ^ before)] [length(before)] [O.overlays[1] == before[1]] [before[1] in O.overlays] [B in O.overlays]"
+    O.overlays -= image('conf_icon.dmi', "a")
+    world.log << "[length(O.overlays)] [O.overlays.Find(B)]"
+    O.overlays.Add(image('conf_icon.dmi', "a"))
+    O.overlays.Remove(image('conf_icon.dmi', "a"))
+    world.log << "[length(O.overlays)]"
