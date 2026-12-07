@@ -7,6 +7,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+/// `DMB_INPUTS_VERIFY=1`: the input stages that pass unchanged sources by identity also do the whole walk and compare
+/// (the query database's source revision rehashes every held source).
+pub fn inputs_verify() -> bool {
+    static VERIFY: OnceLock<bool> = OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_INPUTS_VERIFY").is_some_and(|value| value == "1"))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Stamp {
     pub size: u64,
@@ -231,6 +238,58 @@ pub struct RecordingInputs<P = FileSystemInputs> {
     /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
     prepared_disk: Option<std::sync::Arc<prepared::PreparedSourceDisk>>,
     prepared_keys: Mutex<Vec<std::sync::Arc<[u8]>>>,
+    /// One-file proofs of reused prepared inputs, merged into `snapshot` in one sorted pass the next time anything takes the
+    /// snapshot lock (`locked`). Every prepared input of a request (8.4k on FluffStation) merged its proof under the snapshot
+    /// lock, an ordered `PathBuf` insert each, and the workers queued for it (`prepared.merge` 0.52 CPU-s on a body edit). A
+    /// deferred proof changes nothing another validation reads: it was validated at the capture's own `scanned_ns`, so it
+    /// cannot lower it (`PendingProofs::lowered` counts any that would, and `DMB_INPUTS_VERIFY=1` compares the batched merge
+    /// with the per-proof one).
+    pending: Mutex<PendingProofs>,
+}
+/// Counts of the deferred prepared merges since the last report (`take_merge_report`).
+#[derive(Default)]
+struct MergeReport {
+    flushes: std::sync::atomic::AtomicU64,
+    proofs: std::sync::atomic::AtomicU64,
+    lowered: std::sync::atomic::AtomicU64,
+    verified: std::sync::atomic::AtomicU64,
+    differed: std::sync::atomic::AtomicU64,
+}
+static MERGE_REPORT: MergeReport = MergeReport {
+    flushes: std::sync::atomic::AtomicU64::new(0),
+    proofs: std::sync::atomic::AtomicU64::new(0),
+    lowered: std::sync::atomic::AtomicU64::new(0),
+    verified: std::sync::atomic::AtomicU64::new(0),
+    differed: std::sync::atomic::AtomicU64::new(0),
+};
+/// `prepared merge: flushes=<n> proofs=<n> lowered=<n>` since the last call, with the verification counts under
+/// `DMB_INPUTS_VERIFY=1` (`differed` > 0 names a batched merge that differs from the per-proof one).
+pub fn take_merge_report() -> String {
+    let n = |c: &std::sync::atomic::AtomicU64| c.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let mut line = format!(
+        "prepared merge: flushes={} proofs={} lowered={}",
+        n(&MERGE_REPORT.flushes),
+        n(&MERGE_REPORT.proofs),
+        n(&MERGE_REPORT.lowered)
+    );
+    if inputs_verify() {
+        let (verified, differed) = (n(&MERGE_REPORT.verified), n(&MERGE_REPORT.differed));
+        line.push_str(&format!(
+            " verify: checked={verified} differed={differed}{}",
+            if differed == 0 { "" } else { " DIFFERS" }
+        ));
+    }
+    line
+}
+/// Deferred one-file proofs (`RecordingInputs::pending`): their file facts and the fold of their `scanned_ns` and watch marks.
+#[derive(Default)]
+struct PendingProofs {
+    files: Vec<(PathBuf, FileInput)>,
+    scanned: Option<u128>,
+    /// `Some(mark)` once a proof was deferred: the earlier of every deferred proof's mark, `None` inside when one lacked one.
+    watch: Option<Option<crate::fs_watch::WatchToken>>,
+    /// Deferred proofs whose `scanned_ns` was below the capture's when they were deferred (always 0: see `pending`).
+    lowered: usize,
 }
 impl<P: SnapshotProvider> RecordingInputs<P> {
     pub fn new(provider: P, scanned_ns: u128) -> Self {
@@ -248,6 +307,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             prepared: None,
             prepared_disk: None,
             prepared_keys: Mutex::new(Vec::new()),
+            pending: Mutex::new(PendingProofs::default()),
         }
     }
     /// The capture's `scanned_ns`, without taking the snapshot lock.
@@ -256,32 +316,87 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
     }
     /// Merge a refreshed part into the capture (`InputSnapshot::merge`), keeping `scanned_ns` readable without the lock.
     pub(crate) fn merge_snapshot(&self, other: &InputSnapshot) -> io::Result<()> {
-        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        let mut snapshot = self.locked()?;
         snapshot.merge(other)?;
         self.scanned.store(u64::try_from(snapshot.scanned_ns).unwrap_or(u64::MAX), std::sync::atomic::Ordering::Release);
         Ok(())
+    }
+    /// Merge a reused prepared input's one-file proof: deferred to the next `locked` (see `pending`) when it holds only file
+    /// facts, else merged at once. The caller has checked its structure.
+    pub(crate) fn defer_merge(&self, other: &InputSnapshot) -> io::Result<()> {
+        if !other.folders.is_empty() || !other.negative_files.is_empty() {
+            return self.merge_snapshot(other);
+        }
+        let current = self.scanned_ns();
+        let mut pending = self.pending.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        pending.files.extend(other.files.iter().map(|(path, file)| (path.clone(), file.clone())));
+        pending.lowered += usize::from(other.scanned_ns < current);
+        pending.scanned = Some(pending.scanned.map_or(other.scanned_ns, |held| held.min(other.scanned_ns)));
+        let mark = other.watch.get();
+        pending.watch = Some(match pending.watch {
+            None => mark,
+            Some(held) => match (held, mark) {
+                (Some(held), Some(mark)) => crate::fs_watch::earlier(held, mark),
+                _ => None,
+            },
+        });
+        Ok(())
+    }
+    /// The snapshot lock, with every deferred proof merged first: every reader and writer of the capture goes through it.
+    fn locked(&self) -> io::Result<std::sync::MutexGuard<'_, InputSnapshot>> {
+        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        self.flush_pending(&mut snapshot)?;
+        Ok(snapshot)
+    }
+    fn flush_pending(&self, snapshot: &mut InputSnapshot) -> io::Result<()> {
+        let pending = std::mem::take(&mut *self.pending.lock().map_err(|_| invalid("input capture mutex poisoned"))?);
+        let Some(watch) = pending.watch else {
+            return Ok(());
+        };
+        static FLUSH: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.merge_flush");
+        let _timer = FLUSH.time();
+        // Counted, and reported on the request thread (`take_merge_report`): a flush may run on a preparation worker.
+        MERGE_REPORT.lowered.fetch_add(pending.lowered as u64, std::sync::atomic::Ordering::Relaxed);
+        let verify = inputs_verify().then(|| {
+            // The per-proof merge in deferral order, for comparison.
+            let mut expected = snapshot.clone();
+            let result = pending.files.iter().try_for_each(|(path, file)| {
+                let mut proof = InputSnapshot::new(pending.scanned.unwrap_or(snapshot.scanned_ns));
+                proof.files.insert(path.clone(), file.clone());
+                proof.watch.replace(watch);
+                expected.merge(&proof)
+            });
+            (expected, result.is_ok())
+        });
+        let count = pending.files.len();
+        let result = snapshot.merge_files(pending.files, pending.scanned, watch);
+        if let Some((expected, expected_ok)) = verify {
+            let same = result.is_ok() == expected_ok
+                && (!expected_ok
+                    || (expected.same_recorded_facts(snapshot)
+                        && expected.scanned_ns == snapshot.scanned_ns
+                        && expected.watch.get() == snapshot.watch.get()));
+            MERGE_REPORT.verified.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            MERGE_REPORT.differed.fetch_add(u64::from(!same), std::sync::atomic::Ordering::Relaxed);
+        }
+        MERGE_REPORT.flushes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        MERGE_REPORT.proofs.fetch_add(count as u64, std::sync::atomic::Ordering::Relaxed);
+        result
     }
     pub fn with_exact_reuse(mut self, exact: bool) -> Self {
         self.exact_reuse = exact;
         self
     }
     pub(crate) fn shape(&self) -> io::Result<(usize, usize, usize)> {
-        Ok(self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .shape())
+        Ok(self.locked()?.shape())
     }
     pub fn snapshot(&self) -> io::Result<InputSnapshot> {
-        let snapshot = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .clone();
+        let snapshot = self.locked()?.clone();
         self.mark(&snapshot);
         Ok(snapshot)
     }
     pub fn into_snapshot(self) -> io::Result<InputSnapshot> {
+        drop(self.locked()?);
         let snapshot = self
             .snapshot
             .into_inner()
@@ -315,10 +430,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let (stamp, bytes, content) = self.provider.read_verified(path)?.into_parts();
         // The provider's immutable envelope already authenticates the exact bytes.
         // Only fact admission needs the shared ledger lock.
-        let mut snapshot = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?;
+        let mut snapshot = self.locked()?;
         // Preserve the original lock/size/conflict error precedence.
         if stamp.size != bytes.len() as u64 {
             return Err(invalid("captured stamp size differs from compiled bytes"));
@@ -328,9 +440,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
     }
     pub fn record_search_folder(&self, path: &Path) -> io::Result<()> {
         if self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
+            .locked()?
             .folders
             .contains_key(path)
         {
@@ -338,19 +448,14 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         }
         let path = canonical_path(path);
         if self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
+            .locked()?
             .folders
             .contains_key(&path)
         {
             return Ok(());
         }
         let listing = self.provider.list(&path)?;
-        self.snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .record_folder(&path, listing)
+        self.locked()?.record_folder(&path, listing)
     }
 }
 
@@ -402,10 +507,7 @@ impl<P: SnapshotProvider> dm_resources::capture::CaptureProvider for RecordingIn
         match self.read_recorded(path) {
             Ok(bytes) => Ok(Some(dm_resources::SharedBytes::from(bytes))),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                self.snapshot
-                    .lock()
-                    .map_err(|_| invalid("input capture mutex poisoned"))?
-                    .record_negative(path)?;
+                self.locked()?.record_negative(path)?;
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -826,6 +928,72 @@ impl InputSnapshot {
         self.scanned_ns = self.scanned_ns.min(other.scanned_ns);
         // Both parts must be current at the merged position: the earlier of their marks, none if either lacks one.
         let merged = match (self.watch.get(), other.watch.get()) {
+            (Some(own), Some(other)) => crate::fs_watch::earlier(own, other),
+            _ => None,
+        };
+        self.watch.replace(merged);
+        Ok(())
+    }
+    /// Merge many one-file facts at once (`RecordingInputs::defer_merge`): the same checks and result as merging each as its
+    /// own proof (`merge`), in one sorted pass instead of an ordered insert per fact. `scanned` and `watch` are the fold of
+    /// the proofs' own (`None` scan time: none deferred).
+    pub(crate) fn merge_files(
+        &mut self,
+        mut files: Vec<(PathBuf, FileInput)>,
+        scanned: Option<u128>,
+        watch: Option<crate::fs_watch::WatchToken>,
+    ) -> io::Result<()> {
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        // Repeated facts of one path must agree (each would have met the other in the map).
+        if files.windows(2).any(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
+            return Err(invalid("retained input differs from current capture"));
+        }
+        files.dedup_by(|a, b| a.0 == b.0);
+        {
+            // Both ordered: one walk finds a fact recorded absent.
+            let mut negatives = self.negative_files.iter().peekable();
+            for (path, _) in &files {
+                while let Some(negative) = negatives.peek() {
+                    match (*negative).cmp(path) {
+                        std::cmp::Ordering::Less => {
+                            negatives.next();
+                        }
+                        std::cmp::Ordering::Equal => return Err(invalid("retained input conflicts with absence")),
+                        std::cmp::Ordering::Greater => break,
+                    }
+                }
+            }
+        }
+        if self.files.is_empty() {
+            self.files = files.into_iter().collect();
+        } else {
+            let held = std::mem::take(&mut self.files);
+            let mut merged = Vec::with_capacity(held.len() + files.len());
+            let mut held = held.into_iter().peekable();
+            let mut failed = false;
+            for (path, file) in files {
+                while let Some((own, _)) = held.peek() {
+                    if own < &path {
+                        merged.push(held.next().expect("peeked"));
+                    } else {
+                        break;
+                    }
+                }
+                match held.peek() {
+                    Some((own, current)) if own == &path => failed |= current != &file,
+                    _ => merged.push((path, file)),
+                }
+            }
+            merged.extend(held);
+            self.files = merged.into_iter().collect();
+            if failed {
+                return Err(invalid("retained input differs from current capture"));
+            }
+        }
+        if let Some(scanned) = scanned {
+            self.scanned_ns = self.scanned_ns.min(scanned);
+        }
+        let merged = match (self.watch.get(), watch) {
             (Some(own), Some(other)) => crate::fs_watch::earlier(own, other),
             _ => None,
         };

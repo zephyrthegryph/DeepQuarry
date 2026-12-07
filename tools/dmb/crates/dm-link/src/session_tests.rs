@@ -529,3 +529,70 @@ fn invalid_inputs_are_refused_for_the_full_build_to_report() {
     ));
     assert!(matches!(full(&input, None), Err(LinkError::ContentCollision(_))));
 }
+
+#[test]
+fn contributors_passed_back_by_position_classify_like_the_full_walk() {
+    let mut world = World {
+        base: Base {
+            types: (0..3).collect(),
+            variables: (0..3).collect(),
+            engine_strings: 2,
+            fields: vec![1],
+        },
+        units: (1..6)
+            .map(|name| Unit {
+                owner: name % 2,
+                name,
+                body: 0,
+                strings: vec![name, name + 3],
+                helper: name == 2,
+                static_var: name == 4,
+            })
+            .collect(),
+    };
+    let mut session = LinkSession::seeded(None);
+    let input = world.input();
+    let (first, _) = session_step(&mut session, &input);
+    // The very same allocations again: every contributor is clean by position, nothing changes.
+    let (again, rebuilt) = session_step(&mut session, &input);
+    assert!(!rebuilt);
+    let delta = again.delta().unwrap();
+    assert!(delta.same_bindings() && delta.dirty.is_empty(), "{delta:?}");
+    assert_eq!(delta.clean, input.contributors.len());
+    assert!(compare(&again, &first, 10).is_empty());
+    // One body edit among held allocations: only that contributor is dirty.
+    world.units[2].body = 5;
+    let mut edited = copy(&input);
+    edited.contributors[3].source = world.units[2].source();
+    let previous = again.binding_tables();
+    let (third, rebuilt) = session_step(&mut session, &edited);
+    assert!(!rebuilt);
+    let delta = third.delta().unwrap();
+    assert_eq!(delta.dirty, vec![ContributorId::Keyed(world.units[2].key())]);
+    assert!(compare(&third, &full(&edited, Some(&previous)).unwrap(), 10).is_empty());
+    // Held allocations at other positions (a reorder): the positional walk is redone in full and still matches.
+    let mut moved = copy(&edited);
+    moved.contributors.swap(1, 4);
+    let roster = moved.lead_orders.get_mut(&Table::Procedure).unwrap();
+    roster.swap(0, 3);
+    let previous = third.binding_tables();
+    let (fourth, rebuilt) = session_step(&mut session, &moved);
+    assert!(!rebuilt);
+    assert!(compare(&fourth, &full(&moved, Some(&previous)).unwrap(), 10).is_empty());
+    // A held contributor named twice is refused, positional or not.
+    let mut twice = copy(&moved);
+    let duplicate = twice.contributors[2].clone();
+    twice.contributors.push(duplicate);
+    assert!(matches!(session.clone().apply(&twice), Err(Decline::NeedsRebuild(_))));
+}
+
+fn copy(input: &SessionInput) -> SessionInput {
+    SessionInput {
+        contributors: input.contributors.clone(),
+        fixed: input.fixed.clone(),
+        orders: input.orders.clone(),
+        lead_orders: input.lead_orders.clone(),
+        reserved_prefixes: input.reserved_prefixes.clone(),
+        strip_debug_ops: input.strip_debug_ops,
+    }
+}

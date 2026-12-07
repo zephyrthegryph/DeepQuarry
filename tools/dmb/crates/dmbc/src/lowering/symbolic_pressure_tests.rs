@@ -34,7 +34,7 @@ fn record() -> Arc<super::super::super::Record> {
     let contribution = crate::symbolic::prepare_contribution(
         lowered.units.remove(0),
         frontend.snapshot.tree.symbols(),
-        &Default::default(),
+        &std::collections::BTreeSet::<dm_ir::SymRef>::new(),
         &crate::symbolic::ReferenceBindings::default(),
         false,
     )

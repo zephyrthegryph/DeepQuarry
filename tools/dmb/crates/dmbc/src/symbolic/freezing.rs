@@ -1,9 +1,34 @@
 //! Admission of exact typed relocations before shared direct encoding.
 use super::*;
+/// The source references a unit may name without admitting them itself: the current source types and the effective
+/// callable units. The lowering roster holds them as a set; link setup as one sorted list (`SortedLicenses`), built by
+/// one sort instead of 180k tree inserts.
+pub trait SourceLicenses: Sync {
+    fn licenses(&self, reference: &SymRef) -> bool;
+}
+impl SourceLicenses for std::collections::BTreeSet<SymRef> {
+    fn licenses(&self, reference: &SymRef) -> bool {
+        self.contains(reference)
+    }
+}
+/// Sorted and free of duplicates (`SortedLicenses::new`).
+pub(crate) struct SortedLicenses(Vec<SymRef>);
+impl SortedLicenses {
+    pub(crate) fn new(mut references: Vec<SymRef>) -> Self {
+        references.sort_unstable();
+        references.dedup();
+        Self(references)
+    }
+}
+impl SourceLicenses for SortedLicenses {
+    fn licenses(&self, reference: &SymRef) -> bool {
+        self.0.binary_search(reference).is_ok()
+    }
+}
 pub(super) fn admit_artifact_to_sink(
     code: &dm_codegen_byond::lower_resolver::ResolverProc,
     identity: UnitIdentity,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn SourceLicenses,
     external: &ReferenceBindings,
     sink: &mut dyn InventorySink,
 ) -> Result<(), IntegrationError> {
@@ -74,7 +99,7 @@ pub(super) fn admit_artifact_to_sink(
             return;
         }
         if !admitted.contains(&reference)
-            && !source_bindings.contains(&reference)
+            && !source_bindings.licenses(&reference)
             && !external.references.contains(&reference)
         {
             unlicensed.get_or_insert(reference);
@@ -113,7 +138,7 @@ pub(super) fn encode_admitted(
 pub(super) fn freeze_artifact_to_sink(
     code: &dm_codegen_byond::lower_resolver::ResolverProc,
     identity: UnitIdentity,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn SourceLicenses,
     external: &ReferenceBindings,
     sink: &mut dyn InventorySink,
     freeze_detail: bool,

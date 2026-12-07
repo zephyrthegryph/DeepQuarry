@@ -318,3 +318,37 @@ fn reuse_validation_missing_negative_and_io_boundaries_fail_closed() {
         2
     );
 }
+#[test]
+fn batched_file_merge_equals_per_proof_merge_and_keeps_its_checks() {
+    let stamp = |n: u64| Stamp { size: n, modified_ns: u128::from(n), file_id: Some(u128::from(n)) };
+    let proof = |path: &str, n: u64, scanned: u128| {
+        let mut proof = InputSnapshot::new(scanned);
+        proof.files.insert(
+            PathBuf::from(path),
+            FileInput { path: PathBuf::from(path), stamp: stamp(n), content: u128::from(n) },
+        );
+        proof
+    };
+    let mut base = InputSnapshot::new(50);
+    base.record_verified_digest(Path::new("m.dm"), stamp(7), 7).unwrap();
+    base.record_negative(Path::new("x.dm")).unwrap();
+    let proofs = [proof("z.dm", 1, 60), proof("a.dm", 2, 40), proof("m.dm", 7, 70), proof("a.dm", 2, 90)];
+    let mut expected = base.clone();
+    for proof in &proofs {
+        expected.merge(proof).unwrap();
+    }
+    let files: Vec<_> = proofs.iter().flat_map(|proof| proof.files.clone()).collect();
+    let mut batched = base.clone();
+    batched.merge_files(files, Some(40), None).unwrap();
+    assert!(batched.same_recorded_facts(&expected));
+    assert_eq!(batched.scanned_ns, expected.scanned_ns);
+    assert_eq!(batched.scanned_ns, 40);
+    // A fact recorded absent, a fact that differs from the held one, and two differing facts of one path are refused.
+    let mut absent = base.clone();
+    assert!(absent.merge_files(proof("x.dm", 3, 60).files.into_iter().collect(), Some(60), None).is_err());
+    let mut differs = base.clone();
+    assert!(differs.merge_files(proof("m.dm", 8, 60).files.into_iter().collect(), Some(60), None).is_err());
+    let mut twice = InputSnapshot::new(50);
+    let both: Vec<_> = proof("q.dm", 1, 60).files.into_iter().chain(proof("q.dm", 2, 60).files).collect();
+    assert!(twice.merge_files(both, Some(60), None).is_err());
+}
