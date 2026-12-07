@@ -244,6 +244,9 @@ impl World {
     }
 }
 
+/// The `.dmb` value tags of type paths (`ValueKind`): a type crosses the bind boundary as `(tag, type index)`.
+const TYPE_TAGS: [u8; 8] = [8, 9, 10, 11, 32, 36, 63, 89];
+
 /// `vg_host::Host` over the world store.
 pub struct VgHost<'a> {
     world: RefCell<&'a mut World>,
@@ -292,6 +295,10 @@ impl VgHost<'_> {
                     HostValue::new_ref(HostType::Datum, o.0)
                 }
             }
+            // A type path goes as BYOND passes it: its path tag (8 mob, 9 movable, 10 atom, 11 area, 32 datum, ...) and the type's index. Verdigris keys
+            // caches by it (`air_template()` keys by the turf's `type`): passed as an error, every turf type read as 0 and an airless floor took the
+            // first turf's template (space: an immutable 2.7 K reservoir under every airless floor, which drained their solid heat).
+            Value::Type { tag, ty } => HostValue::from_raw(*tag, ty.0),
             other => return Err(herr(format!("a {} cannot be passed to a verdigris bind", other.kind_name()))),
         })
     }
@@ -318,6 +325,8 @@ impl VgHost<'_> {
             }
             let (x, y, z) = ((cell % layer) % dx + 1, (cell % layer) / dx + 1, cell / layer + 1);
             Value::Obj(w.turf_at(x as i32, y as i32, z as i32).ok_or_else(|| herr(format!("no turf at {x},{y},{z}")))?)
+        } else if TYPE_TAGS.contains(&kind) {
+            Value::Type { tag: kind, ty: rustydream_image::TypeId(h.raw_bits()) }
         } else if kind == HostType::World as u8 {
             return Err(herr("a bind returned the global object, which has no value here"));
         } else {

@@ -430,14 +430,25 @@ rustydream-bworld --test host_conformance` runs the corpus on bworld: 119 snippe
 Boot (r3, no trace): Static entries 5.36 s (run25 9.04), Atoms 28.11 s (34.52), initializations complete 44.3 s (63.6), suite starting 50.9 s
 (77.1); DreamDaemon 2.84 / 19.78 / 33.1 s.
 
-**Floor heat (step 4), not solved.** `BWORLD_HEAT_TRACE=x,y,z` prints every change of one turf's solid temperature with the bind and its DM
+**Floor heat (step 4), solved.** `BWORLD_HEAT_TRACE=x,y,z` prints every change of one turf's solid temperature with the bind and its DM
 caller, and once a report of the turf and its neighbours as the heat core reads them (`BWORLD_HEAT_TRACE_ROW=n` adds n cells each way);
-`BWORLD_EXT_TRACE=<a|b>` prints every call of matching Verdigris binds with their arguments. For (49,18,1), an airless floor in z1's Space area:
-- no DM code writes it: it changes only inside world steps (`vg_frame`, `vg_world_run_steps`), about 2.1-2.35 K per step from the 293.15 K seed;
-- what the core holds is as DreamDaemon's should be: capacity 80000, conductivity 0.04, emissivity 0.9, air a vacuum (0 mol, heat capacity 0);
-  neighbours airless floors, space (reservoir, 2.7 K) a few cells away, reinforced walls with conductivity 0; no heat-network edge on its
-  solid or air; z links all 0 (no vertical neighbour); the grid is 100x100x3 (z capacity 256), cell ids `(x-1) + (y-1)*maxx + (z-1)*maxx*maxy`;
-  the step is the core's default 0.5 s (no `vg_world_set_dt` call);
-- the drop is uniform per 8-cell chunk (x 40-48 at 286.26 K, x 49-56 at 288.45-288.54 K after two steps, across walls that conduct nothing),
-  which conduction between equal neighbours cannot produce: the core computes something per chunk that it does not on DreamDaemon. Next: step
-  the core once by hand on this map in a Verdigris test (`configure_for_test`) with these cells, and compare with the same step in the DLL.
+`BWORLD_EXT_TRACE=<a|b>` prints every call of matching Verdigris binds with their arguments and DM caller. Both stay.
+
+- Symptom: `unit_test_settle_floors()` saw z1's airless floors (x 40-57, y 13-19, /area/space) lose about 2.1 K per hand-run step, 42.66 K
+  in 20 steps (DreamDaemon: largest move 3.47 K). No DM code wrote them; the drop happened inside world steps only.
+- Cause: a type path could not cross the bind boundary (`VgHost::to_host` raised "a type cannot be passed"). Verdigris' `air_template()`
+  caches a turf's air template by `(type, initial_gas_mix, initial_temperature)` and reads `type` with `unwrap_or(0)`, so every turf type
+  keyed as 0. `/turf/space` and `/turf/simulated/floor/airless` both have `initial_gas_mix = ""` and `initial_temperature = 293.15`; space
+  registers first in each row, so every airless floor took space's immutable mixture as its template and its gas cell became a 2.7 K reservoir.
+  `SolidGasExchange` then drained each floor into it at `GAS_COUPLING * conductivity` (0.016/s): about 2.3 K per 0.5 s step at 288 K,
+  the same for every cell, which is why the drop looked uniform.
+- Fix: a type value goes to Verdigris as BYOND passes it, its `.dmb` path tag and the type index (`HostValue::from_raw(tag, ty)`), and
+  comes back as the same type (`TYPE_TAGS` in `bworld/src/ext.rs`).
+- Evidence: r13 (rights2text) logs "the largest floor moved 3.47 K", DreamDaemon's run of 8d36d2b3ef logs 3.47 K; rights2text passes.
+  Not covered by a host-corpus snippet: the corpus world does not load Verdigris, and the boundary is not visible from DM.
+
+**Tests against DreamDaemon (r14, `data/runtime-boot/focus11.txt`: the 11 tests DreamDaemon passed at 8d36d2b3ef).** 7 pass on both:
+rights2text, cow_list_shared_until_written, pref_composite_roundtrip, loot_roll_yields_table_item, after_owner_correct_forms_fire,
+map_resolver_inherited, body_factor_book_text. 4 fail here only: alist_semantics ("islist() is FALSE for an alist": `islist()` of an
+alist), amputation_needs_open_limb, body_injure_marks_dirty, draw_chair_follows_buckling (each "value stack underflow" in `Run()`: the
+census's `Pop` group). Pre-test runtimes 56 (51 caught), whole run 62.
