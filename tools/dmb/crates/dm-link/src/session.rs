@@ -326,6 +326,20 @@ impl LinkSession {
         self.contributors.len()
     }
 
+    /// Numbered string rows no current contributor holds (refcount zero), pins excepted. Every output string is a
+    /// contributor's row, so this is empty after every request; the verify mode checks it.
+    pub fn orphan_strings(&self) -> Vec<Key> {
+        let pinned: FxHashSet<Key> = self.params.fixed_by_table[table_slot(Table::String)]
+            .iter()
+            .map(|(key, _)| *key)
+            .collect();
+        self.tables[table_slot(Table::String)]
+            .iter()
+            .filter(|(key, _)| !pinned.contains(key) && !self.refs.get(key).is_some_and(|refs| *refs > 0))
+            .map(|(key, _)| *key)
+            .collect()
+    }
+
     /// Apply the request's delta. On `Err` the session may be partly updated: the caller restores its clone.
     pub fn apply(&mut self, input: &SessionInput) -> Result<(LinkTables, Arc<LinkDelta>), Decline> {
         self.apply_mode(input, false)
