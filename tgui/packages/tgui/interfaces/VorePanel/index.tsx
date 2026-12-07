@@ -73,15 +73,16 @@ export const VorePanel = () => {
       presets={presets}
     />
   );
-  tabs[1] = !setup && inside && (
-    <VoreContentsPreyPanel
-      inside={inside}
-      prey_abilities={prey_abilities}
-      intent_data={intent_data}
-      show_pictures={show_pictures}
-      icon_overflow={icon_overflow}
-    />
-  );
+  tabs[1] =
+    !setup && inside ? (
+      <VoreContentsPreyPanel
+        inside={inside}
+        prey_abilities={prey_abilities}
+        intent_data={intent_data}
+        show_pictures={show_pictures}
+        icon_overflow={icon_overflow}
+      />
+    ) : undefined;
   tabs[2] = our_bellies && soulcatcher && abilities && (
     <VoreSoulcatcher
       our_bellies={our_bellies}
@@ -92,14 +93,15 @@ export const VorePanel = () => {
       persist_edit_mode={persist_edit_mode}
     />
   );
-  tabs[3] = !setup && general_pref_data && our_bellies && (
-    <VoreUserGeneral
-      general_pref_data={general_pref_data}
-      our_bellies={our_bellies}
-      editMode={editMode}
-      presets={presets}
-    />
-  );
+  tabs[3] =
+    !setup && general_pref_data && our_bellies ? (
+      <VoreUserGeneral
+        general_pref_data={general_pref_data}
+        our_bellies={our_bellies}
+        editMode={editMode}
+        presets={presets}
+      />
+    ) : undefined;
 
   return (
     <Window

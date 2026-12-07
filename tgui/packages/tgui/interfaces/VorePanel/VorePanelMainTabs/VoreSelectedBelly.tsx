@@ -105,7 +105,7 @@ export const VoreSelectedBelly = (props: {
       bellyInteractData={belly_interaction_data}
     />
   );
-  tabs[6] = !setup && (
+  tabs[6] = setup ? undefined : (
     <VoreContentsPanel
       outside
       targetBelly={targetBelly}
