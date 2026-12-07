@@ -154,6 +154,11 @@ fn straight(out: &mut String, call: &str) {
     let _ = writeln!(out, "                if let f @ Flow::Out(_) = {call} {{ return Err(f); }}");
 }
 
+thread_local! {
+    /// `AOT_GEN_NUMBERS=0`: no number runs (for measuring what they buy).
+    static NUMBERS: bool = !std::env::var("AOT_GEN_NUMBERS").is_ok_and(|v| v == "0");
+}
+
 /// Ops whose method is written inline into the body (cheap and frequent); the rest are one call to `aot::step_one`. Inlining
 /// every op made the compile cost about 70 ms per generated instruction.
 fn inline(f: &Fast) -> bool {
@@ -181,8 +186,175 @@ fn inline(f: &Fast) -> bool {
     )
 }
 
+/// Number speculation inside an arm (step 3, runtime/docs/aot.md "Numbers"). A run of number instructions (`PushNum`, a
+/// `GetLocal` of a local the code only ever gives numbers, `Arith`/`Cmp` of two such values, the `SetLocal`/`Test` that
+/// consumes one) keeps its values in Rust `f32` locals instead of the fiber's stack. Every speculation is checked where it is
+/// made (the local holds a number, the division is not by zero, the slot a store overwrites is a number or null); a failed
+/// check pushes the run's values, sets the pc to the instruction and interprets it (`aot::deopt`), so a wrong guess costs
+/// speed, never behaviour. The run's values are pushed (`flush`) before the first instruction that is not part of it.
+struct Virt<'a> {
+    /// The values the interpreter would have on top of its stack, bottom first: Rust `f32` expressions.
+    stack: Vec<String>,
+    /// Instructions since the frame's pc was last written: the pc must be written before anything can leave.
+    dirty: bool,
+    next: usize,
+    num_locals: &'a BTreeSet<u32>,
+    num_args: &'a BTreeSet<u32>,
+}
+
+impl Virt<'_> {
+    fn fresh(&mut self) -> String {
+        self.next += 1;
+        format!("v{}", self.next)
+    }
+
+    /// The pushes that put the run's values on the fiber's stack.
+    fn pushes(stack: &[String]) -> String {
+        stack.iter().map(|e| format!("aot::push_f32(fib, {e}); ")).collect()
+    }
+
+    /// A failed check at `pc`: the values on the stack, the instruction interpreted.
+    fn deopt(stack: &[String], pc: usize) -> String {
+        format!("{{ {}return aot::deopt(vm, host, fib, code, fast, {pc}, at, left, depth); }}", Virt::pushes(stack))
+    }
+
+    /// Before an instruction that is not part of the run (at `pc`), or the arm's end.
+    fn flush(&mut self, out: &mut String, pc: usize) {
+        if self.dirty || !self.stack.is_empty() {
+            let _ = writeln!(out, "                {}aot::set_pc(fib, {pc});", Virt::pushes(&self.stack));
+            self.stack.clear();
+            self.dirty = false;
+        }
+    }
+}
+
+/// Locals the code gives only numbers: the targets of `++`/`+=`/`for (i in a to b)`, and of a `SetLocal` right after a number
+/// constant, an arithmetic or comparison result or a read of another such local (to a fixed point); minus any local the code
+/// reads a field of. A guess, not a proof: it picks the reads `Virt` speculates on (each is checked).
+fn number_locals(code: &[Insn], fast: &[Fast]) -> BTreeSet<u32> {
+    let mut out = BTreeSet::new();
+    let mut not = BTreeSet::new();
+    for f in fast {
+        match *f {
+            Fast::IncLocal { local, .. } | Fast::AugLocal { local, .. } | Fast::ForRangeLocal { local, .. } => {
+                out.insert(local);
+            }
+            Fast::GetLocalField { local, .. } | Fast::SetLocalField { local, .. } => {
+                not.insert(local);
+            }
+            _ => {}
+        }
+    }
+    let mut targets_at = BTreeSet::new();
+    let mut ts = Vec::new();
+    for insn in code {
+        ts.clear();
+        targets(insn, &mut ts);
+        targets_at.extend(ts.iter().map(|t| *t as usize));
+    }
+    loop {
+        let before = out.len();
+        for pc in 1..fast.len() {
+            let Fast::SetLocal(i) = fast[pc] else { continue };
+            if targets_at.contains(&pc) {
+                continue;
+            }
+            let num = match fast[pc - 1] {
+                Fast::PushNum(_) | Fast::Arith(_) | Fast::Cmp(_) => true,
+                Fast::GetLocal(j) => out.contains(&j),
+                _ => false,
+            };
+            if num {
+                out.insert(i);
+            }
+        }
+        if out.len() == before {
+            break;
+        }
+    }
+    out.retain(|i| !not.contains(i));
+    out
+}
+
+/// Arguments the code never assigns and uses as an operand of arithmetic or a comparison (`GetArg`, then one number push, then
+/// the operator; or a number push, `GetArg`, the operator). A guess, as for locals.
+fn number_args(fast: &[Fast], num_locals: &BTreeSet<u32>) -> BTreeSet<u32> {
+    let mut out = BTreeSet::new();
+    let pushes_num = |f: &Fast| matches!(f, Fast::PushNum(_) | Fast::GetArg(_)) || matches!(f, Fast::GetLocal(j) if num_locals.contains(j));
+    for w in fast.windows(3) {
+        if !matches!(w[2], Fast::Arith(_) | Fast::Cmp(_)) {
+            continue;
+        }
+        if let Fast::GetArg(i) = w[0] {
+            if pushes_num(&w[1]) {
+                out.insert(i);
+            }
+        }
+        if let Fast::GetArg(i) = w[1] {
+            if pushes_num(&w[0]) {
+                out.insert(i);
+            }
+        }
+    }
+    for f in fast {
+        if let Fast::SetArg(i) = *f {
+            out.remove(&i);
+        }
+    }
+    out
+}
+
+/// Emit `f` as part of the number run when it can be (true), else nothing (false: the caller flushes and emits it).
+fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
+    match *f {
+        Fast::Nop if v.dirty || !v.stack.is_empty() => {}
+        Fast::PushNum(n) => v.stack.push(format!("f32::from_bits({:#x})", n.to_bits())),
+        Fast::GetLocal(i) if v.num_locals.contains(&i) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::num_local(fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(x);
+        }
+        Fast::GetArg(i) if v.num_args.contains(&i) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::num_arg(fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(x);
+        }
+        Fast::Arith(op) if v.stack.len() >= 2 => {
+            let (b, a) = (v.stack[v.stack.len() - 1].clone(), v.stack[v.stack.len() - 2].clone());
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match Vm::arith_num({op:#x}, {a}, {b}) {{ Some(r) => r, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.truncate(v.stack.len() - 2);
+            v.stack.push(x);
+        }
+        Fast::Cmp(op) if v.stack.len() >= 2 => {
+            let (b, a) = (v.stack[v.stack.len() - 1].clone(), v.stack[v.stack.len() - 2].clone());
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x}: f32 = if Vm::cmp_num({op:#x}, {a}, {b}) {{ 1.0 }} else {{ 0.0 }};");
+            v.stack.truncate(v.stack.len() - 2);
+            v.stack.push(x);
+        }
+        Fast::SetLocal(i) if !v.stack.is_empty() => {
+            let x = v.stack.last().unwrap().clone();
+            let _ = writeln!(out, "                if !aot::store_num_local(fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
+            v.stack.pop();
+        }
+        Fast::Test if !v.stack.is_empty() => {
+            let x = v.stack.pop().unwrap();
+            let _ = writeln!(out, "                aot::set_flag(fib, {x} != 0.0);");
+        }
+        _ => return false,
+    }
+    let _ = writeln!(out, "                // {pc}: {f:?} (number run)");
+    v.dirty = true;
+    true
+}
+
 /// One instruction. Returns `false` when it ends the arm (a jump, a return).
-fn emit_insn(out: &mut String, pc: usize, insn: &Insn, f: &Fast) -> bool {
+fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -> bool {
+    if NUMBERS.with(|n| *n) && emit_virtual(out, v, pc, f) {
+        return true;
+    }
+    v.flush(out, pc);
     let _ = writeln!(out, "                // {pc}: opcode {:#x} {:?}", insn.opcode, f);
     let _ = writeln!(out, "                if aot::due(vm, host, fib) {{ return Err(Flow::Out(Ok(Step::Next))); }}");
     let _ = writeln!(out, "                *at = {pc}; aot::set_pc(fib, {});", pc + 1);
@@ -293,21 +465,48 @@ fn emit_insn(out: &mut String, pc: usize, insn: &Insn, f: &Fast) -> bool {
     true
 }
 
-/// The Rust code for one proc body: one function per arm (small functions keep the compile time linear in the code size: one
-/// function with every arm in a `match` cost about 27 ms per instruction to compile), and the body, which dispatches on the pc.
-/// An arm returns `Ok(next pc)` or `Err(flow)` to leave.
+/// Entry points per block function: a straight run with more resume points is split (deep labelled-block nesting is slow to
+/// parse and compile).
+const MAX_ENTRIES: usize = 32;
+
+/// The Rust code for one proc body.
+///
+/// The code is cut at branch destinations into blocks, one function each (small functions keep the compile time linear in the
+/// code size: one function with every arm in a `match` cost about 27 ms per instruction to compile). A block function can be
+/// entered at any resume point inside it (the instruction after a call or an `exec`): it opens one labelled block per entry
+/// and `break`s to the one asked for, so a call that stays in the frame falls through to the next instruction without going
+/// back to the dispatcher. The body dispatches on the pc; a function returns `Ok(next pc)` or `Err(flow)` to leave.
 pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
-    let starts = resume_points(code, fast);
+    let entries: Vec<usize> = resume_points(code, fast).into_iter().collect();
+    let num_locals = number_locals(code, fast);
+    let num_args = number_args(fast, &num_locals);
+    let mut block_starts = BTreeSet::new();
+    block_starts.insert(0usize);
+    let mut ts = Vec::new();
+    for insn in code {
+        ts.clear();
+        targets(insn, &mut ts);
+        block_starts.extend(ts.iter().map(|t| *t as usize));
+    }
+    // Entries grouped into functions: a new one at each block start, or past MAX_ENTRIES.
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &e in &entries {
+        match groups.last_mut() {
+            Some(g) if !block_starts.contains(&e) && g.len() < MAX_ENTRIES => g.push(e),
+            _ => groups.push(vec![e]),
+        }
+    }
     let mut out = String::new();
-    let sig = "vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64, depth: usize";
-    let ends: Vec<usize> = starts.iter().copied().collect();
+    let sig = "vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64, depth: usize, entry: usize";
     let _ = writeln!(out, "pub fn {name}<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64) -> Flow {{");
     let _ = writeln!(out, "    let depth = aot::depth(fib);");
     let _ = writeln!(out, "    let mut pc = aot::pc(fib);");
     let _ = writeln!(out, "    loop {{");
     let _ = writeln!(out, "        let r = match pc {{");
-    for &s in &ends {
-        let _ = writeln!(out, "            {s} => {name}_{s}(vm, host, fib, code, fast, at, left, depth),");
+    for g in &groups {
+        let g0 = g[0];
+        let pat = g.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(" | ");
+        let _ = writeln!(out, "            {pat} => {name}_{g0}(vm, host, fib, code, fast, at, left, depth, pc),");
     }
     let _ = writeln!(
         out,
@@ -317,18 +516,37 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
     let _ = writeln!(out, "        match r {{ Ok(p) => pc = p, Err(f) => return f }}");
     let _ = writeln!(out, "    }}");
     let _ = writeln!(out, "}}");
-    for (k, &s) in ends.iter().enumerate() {
-        let end = ends.get(k + 1).copied().unwrap_or(code.len());
-        let _ = writeln!(out, "#[inline(never)]\nfn {name}_{s}<H: Host>({sig}) -> Result<usize, Flow> {{");
-        let mut open = true;
-        for pc in s..end {
-            if !emit_insn(&mut out, pc, &code[pc], &fast[pc]) {
-                open = false;
-                break;
-            }
+    for (gi, g) in groups.iter().enumerate() {
+        let g0 = g[0];
+        let gend = groups.get(gi + 1).map(|n| n[0]).unwrap_or(code.len());
+        let _ = writeln!(out, "#[inline(never)]\nfn {name}_{g0}<H: Host>({sig}) -> Result<usize, Flow> {{");
+        // Labels outermost first: segment j (j >= 1) runs after block 's{j} closes.
+        for j in (1..g.len()).rev() {
+            let _ = writeln!(out, "    's{j}: {{");
         }
-        if open {
-            let _ = writeln!(out, "                Ok({end})");
+        if g.len() > 1 {
+            let arms = g.iter().enumerate().skip(1).map(|(j, e)| format!("{e} => break 's{j},")).collect::<Vec<_>>().join(" ");
+            let _ = writeln!(out, "    match entry {{ {g0} => {{}} {arms} _ => unreachable!() }}");
+        }
+        for (j, &s) in g.iter().enumerate() {
+            if j > 0 {
+                let _ = writeln!(out, "    }}");
+            }
+            let end = g.get(j + 1).copied().unwrap_or(gend);
+            let mut open = true;
+            let mut v = Virt { stack: Vec::new(), dirty: false, next: 0, num_locals: &num_locals, num_args: &num_args };
+            for pc in s..end {
+                if !emit_insn(&mut out, &mut v, pc, &code[pc], &fast[pc]) {
+                    open = false;
+                    break;
+                }
+            }
+            if open {
+                v.flush(&mut out, end);
+                if j + 1 == g.len() {
+                    let _ = writeln!(out, "                Ok({end})");
+                }
+            }
         }
         let _ = writeln!(out, "}}");
     }

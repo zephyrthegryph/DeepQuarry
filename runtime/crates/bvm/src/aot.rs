@@ -591,3 +591,61 @@ pub fn test(fib: &mut Fiber) -> Flow {
     }
     slow_test(fib)
 }
+
+// ---- Number runs (aot-gen `Virt`): the values stay in Rust `f32` locals; each speculation is checked where it is made. ----
+
+/// A number run's value onto the fiber's stack (the run ends, or a check failed).
+#[inline(always)]
+pub fn push_f32(fib: &mut Fiber, n: f32) {
+    fib.stack.push(Value::Num(n));
+}
+
+/// Local `i` when it holds a number (what `op_get_local` would push).
+#[inline(always)]
+pub fn num_local(fib: &mut Fiber, i: u32) -> Option<f32> {
+    match Vm::frame(fib).locals.get(i as usize) {
+        Some(Value::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// Argument `i` when it holds a number (what `op_get_arg` would push).
+#[inline(always)]
+pub fn num_arg(fib: &mut Fiber, i: u32) -> Option<f32> {
+    match Vm::frame(fib).args.get(i as usize) {
+        Some(Value::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// SetVar of a number into local `i` when the slot holds a number or null (nothing to let go: `op_set_local` does the same
+/// store); `false` leaves it to the interpreter.
+#[inline(always)]
+pub fn store_num_local(fib: &mut Fiber, i: u32, n: f32) -> bool {
+    match Vm::frame(fib).locals.get_mut(i as usize) {
+        Some(slot @ (Value::Num(_) | Value::Null)) => {
+            *slot = Value::Num(n);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Test of a number: the flag register.
+#[inline(always)]
+pub fn set_flag(fib: &mut Fiber, t: bool) {
+    Vm::frame(fib).flag = t;
+}
+
+/// A number run's check failed at `pc` (its values are already back on the stack): the instruction is interpreted, then the
+/// body goes on at the frame's pc.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+pub fn deopt<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], pc: usize, at: &mut usize, left: &mut u64, depth: usize) -> Result<usize, Flow> {
+    set_pc(fib, pc);
+    match fallback(vm, host, fib, code, fast, pc, at, left, depth) {
+        Next::Leave(x) => Err(x),
+        _ => Ok(Vm::frame(fib).pc),
+    }
+}
