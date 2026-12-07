@@ -981,3 +981,57 @@ cached contents and vars list ids (16), position (6), three flags. Counts live o
   fused instructions) were not started; the time went to correctness of the counts (every store site) and the free path.
 - Not verified: the whole-tier census (600 of 8 356 tests run); whether the 11 k image/matrix/mutable-appearance excess is a leak or
   an enumeration difference; DreamDaemon's own `new`/`del` cost split.
+
+## 2026-12-07 Native calls: counters, resolve once, cheap conversion (feat/runtime-natives-direct-1, brief runtime_natives_direct_1)
+
+**Counters (part 0).** `BVM_PROFILE=1`, or `BWORLD_EXT_PROFILE=1` alone (leaves the interpreter unprofiled, so fractions are of an
+ordinary run), counts every `call_ext` / `call()` by function in `bworld/src/ext.rs` (`ExtStat`): calls, wall ns, dispatch (handle,
+library and function, bind search, trace flags, gap note), argument and result conversion, `Host` callbacks (ns and count), DM code a
+bind ran. `[ext-profile]` tables print at `Initializations complete` (`boot`), with each `BWORLD_LIVE_EVERY` line (since boot) and at
+the end. Times include the counters' own clock reads (two per part, about 20-30 ns each).
+
+Reproduce: `python runtime/tools/bench_tick.py build`, then
+`BWORLD_EXT_PROFILE=1 python runtime/tools/bench_tick.py run --host ours --label p --seconds 60 --live 15`; tables in `data/runtime-bench/p.log`.
+
+Master at the lane's start (boot 48.2 s to `Initializations complete`, then 60.7 s idle):
+
+| | natives (excl. DM they ran) | dispatch | conversion | callbacks | own work |
+|---|---:|---:|---:|---:|---:|
+| boot | 1814 ms, 3.77 % | 61.8 ms, 0.13 % | 19.5 ms, 0.04 % | 690 ms in 3.79 M, 1.43 % | 1043 ms, 2.17 % |
+| idle | 4873 ms, 8.03 % | 354.7 ms, 0.58 % | 53.4 ms, 0.09 % | 204 ms in 421 k, 0.34 % | 4260 ms, 7.02 % |
+
+Dispatch plus conversion is under 1 % of boot and of idle, so part 3 (bulk `Host` reads) was not done (the brief's stop rule).
+Where the time is: boot, `hook_register_world_turfs_ffi` 1161 ms in one call (3.72 M callbacks, 659 ms of them: the one bulk-read
+candidate), rust-g `rg_git_revparse` 117 ms, `hash_file` 105 ms, `file_write` 98 ms, `adjacency_place_ffi` 93 ms and
+`adjacency_seen_ffi` 57 ms (13 496 calls each, a third of it dispatch); idle, `frame_ffi` 3703 ms (24 481 calls, 151 us each, its own
+work: the Rust frame), then `glow_corner_stats_ffi` 141 ms, `read_mixtures_ffi` 89 ms, `return_pressure_hook_ffi` 79 ms,
+`get_gases_hook_ffi` 71 ms, each 2-9 us per call of which 1.2-2.5 us was dispatch. Per call, dispatch was 1.7 us (linear search of 259
+binds by name, two `String` clones, `BWORLD_EXT_TRACE` read from the environment) and conversion 0.26 us.
+
+**Resolve once (part 1).** `load_ext` resolves to `ExtTarget` (`RustG(Symbol)`, `Verdigris(&NativeBind, traced)`, `NoBind`,
+`Unknown`) in the handle table; `call_ext` indexes it; `call(lib, func)` caches the target by the two texts
+(`ExtState::by_text`). `BWORLD_EXT_TRACE` is read once and decided per target; the rust-g gap note is formatted once per function and
+counted. `rustydream_natives_rustg::{resolve, call_symbol, Symbol}` (`call` is `resolve` + `call_symbol`).
+
+**Cheap conversion (part 2).** Arguments in an 8-slot inline buffer (no allocation up to 8); rust-g arguments copied once into their C
+strings (was `String` then `CString`); a DM text that crossed before is found by its address, checked against the stored text, before
+hashing its bytes (Fx maps). Not done: a raw-pointer `VgHost` in place of the two `RefCell`s. Building a `RefCell` is storing a flag
+word and a borrow is one compare; callbacks are 0.34 % of idle including their timing, and the re-entrancy guard a raw pointer needs is
+the same flag, so it would add `unsafe` for nothing measurable. `HostValue` and the `byond` feature are untouched (no verdigris file
+changed).
+
+After (same run, counters on): boot dispatch 5.9 ms (0.013 %), conversion 7.3 ms (0.016 %); idle (63.5 s) dispatch 36.9 ms
+(0.058 %), conversion 45.4 ms (0.071 %). Per call: dispatch 1.71 us -> 0.11 us, conversion 0.26 us -> 0.14 us (clock reads included).
+
+**Boot and tick, before/after** (counters off; other lanes loaded the machine throughout). Paired boots (`pair_boot.sh`, focus11, 3
+pairs, medians, s): before Static 3.94, Atoms 29.98, init 49.50, wall 84; after 3.85, 32.33, 50.06, 93 (one pair 149 s wall);
+11/11 both. Idle tick (`bench_tick.py`, 60 s, one run each): before init 57.7 s, 22 316 ticks, 2.554 ms/tick; after init 39.2 s,
+29 990 ticks, 1.896 ms/tick. Both differences are inside the load noise (the before run's init is 18 s slower); the counters put the
+saving at about 13 us per idle tick (8 calls a tick), about 0.6 % of it.
+
+**Results unchanged.** `cargo test --profile lane -p rustydream-natives-rustg -p rustydream-natives-verdigris -p rustydream-bworld`
+(host and sight corpora, fixtures, 13 rust-g families, 6 bind + 3 world-access tests, two new `ext::tests`) pass; `cargo check -p
+rustydream` passes. Census sample (`test_census.py bw`, the first 600 normal-tier tests of the inventory, two 300-test worlds per side,
+base = the lane's start with counters off, head = this lane, same image): 580 pass / 20 fail on both, 0 status and 0 message
+differences; 0 runtime errors before the first test on all four worlds. focus11 11/11 on both in the paired boots. Not compared
+against DreamDaemon (no DreamDaemon census rows on disk; base and head were compared with each other).
