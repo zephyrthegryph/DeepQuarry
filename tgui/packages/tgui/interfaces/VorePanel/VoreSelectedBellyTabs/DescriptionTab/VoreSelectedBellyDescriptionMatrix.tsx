@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Button, Section, Stack, Tabs } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 import { messageTabLabel } from '../../constants';
 import type { BellyDescriptionData } from '../../types';
 import { VorePanelEditTextTabs } from '../../VorePanelElements/VorePaneldEditTextTabs';
+import { useVoreAct } from '../../VorePanelElements/voreAct';
 
 export const VoreSelectedBellyDescriptionMatrix = (props: {
   showAll: BooleanLike;
@@ -13,7 +13,7 @@ export const VoreSelectedBellyDescriptionMatrix = (props: {
   editMode: boolean;
   bellyDescriptionData: BellyDescriptionData;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     showAll,

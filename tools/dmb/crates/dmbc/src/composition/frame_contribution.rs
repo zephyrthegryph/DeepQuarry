@@ -180,6 +180,35 @@ impl FrameContribution {
         self.output_matches(dmb, index)
     }
 }
+/// The strings `emit` asks for, in its order: local names, argument names, the path, the display name, the description and
+/// the category text. They are the procedure's link rows (`UnitLinkSource`), so the link numbers them
+/// (`tools/dmb/doc/incremental_core.md` section 11, E1). `path` is `None` when the declaration provenance is missing (the
+/// frame fails then and asks for no path).
+pub(crate) fn string_demands(
+    frame: &crate::symbolic::FrozenFrame,
+    layout: Option<&dm_codegen_byond::procedure_abi::ProcLayout>,
+    path: Option<&str>,
+    default_display: &str,
+    out: &mut Vec<Arc<[u8]>>,
+) {
+    for name in frame.local_names.iter().chain(&frame.argument_names) {
+        out.push(Arc::from(name.as_bytes()));
+    }
+    let Some(path) = path else {
+        return;
+    };
+    out.push(Arc::from(path.as_bytes()));
+    let Some(layout) = layout else {
+        return;
+    };
+    out.push(Arc::from(layout.display_name.as_deref().unwrap_or(default_display.as_bytes())));
+    if let Some(value) = &layout.description {
+        out.push(Arc::from(value.as_slice()));
+    }
+    if let Category::Text(value) = &layout.category {
+        out.push(Arc::from(value.as_slice()));
+    }
+}
 fn record_string(
     rows: &mut Option<Vec<StringAssignment>>,
     index: &mut StringIndex,

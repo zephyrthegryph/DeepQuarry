@@ -178,6 +178,74 @@
 
 	return TRUE
 
+/// The bellies and the soulcatcher of `body` become this save's belly_prefs and soulcatcher_prefs (in memory: save_vore() writes the file).
+/// The one serializer of a slot's bellies: a live body's save (/mob/proc/copy_to_prefs_vr()) and the character creator's setup body
+/// (/datum/preferences/proc/belly_setup_save()) both call it. A belly marked prevent_saving is left out.
+/datum/vore_preferences/proc/store_bellies_of(mob/body)
+	var/list/serialized = list()
+	for(var/obj/belly/B as anything in body.vore_organs)
+		if(B.prevent_saving) // Dont save bellies marked as unsavable.
+			continue
+		var/list/errors = list()
+		var/list/blob = state_serialize(B, NONE, errors)
+		if(!blob)
+			log_state("store_bellies_of: belly [B.name] of [body] did not serialize: [jointext(errors, "; ")]")
+			continue
+		serialized += list(blob) //Can't add a list as an object to another list in Byond. Thanks.
+
+	belly_prefs = serialized
+
+	var/list/errors = list()
+	soulcatcher_prefs = state_serialize(body.soulgem, NONE, errors) || list()
+	if(length(errors))
+		log_state("store_bellies_of: soulgem of [body] did not serialize: [jointext(errors, "; ")]")
+
+/// The bellies this save holds, read from the saved blobs without loading them: one list(name, display_name) each, in order. A save with no
+/// bellies lists the default Stomach a body loaded from it gets (load_bellies_onto()). The character creator lists a slot's bellies with it.
+/datum/vore_preferences/proc/saved_belly_rows()
+	var/list/rows = list()
+	for(var/list/blob in belly_prefs)
+		var/list/saved_vars = blob[STATE_KEY_VARS]
+		var/belly_name = saved_vars?["name"]
+		var/display_name = saved_vars?["display_name"]
+		UNTYPED_LIST_ADD(rows, list("name" = istext(belly_name) ? belly_name : "Stomach", "display_name" = istext(display_name) ? display_name : ""))
+	if(!length(rows))
+		UNTYPED_LIST_ADD(rows, list("name" = "Stomach", "display_name" = ""))
+	return rows
+
+/// Replaces the bellies and the soulcatcher of `body` with this save's (what is inside the old ones is let out first). A save with no
+/// bellies gives the body the default Stomach. The one loader of a slot's bellies: a live body (/mob/proc/copy_from_prefs_vr()) and the
+/// character creator's setup body (/datum/preferences/proc/belly_setup_ensure()) both call it.
+/datum/vore_preferences/proc/load_bellies_onto(mob/body)
+	if(isliving(body))
+		var/mob/living/L = body
+		L.release_vore_contents(silent = TRUE)
+	rel_clear(body, nameof(body.vore_organs))
+	for(var/entry in belly_prefs)
+		var/list/errors = list()
+		if(!state_materialize(entry, body, NONE, errors))
+			log_state("load_bellies_onto: a belly of [body] did not load: [jointext(errors, "; ")]")
+	if(!length(body.vore_organs))
+		var/obj/belly/B = new /obj/belly(body)
+		set_vore_selected(body, B)
+		B.immutable = TRUE
+		B.name = "Stomach"
+		B.desc = "It appears to be rather warm and wet. Makes sense, considering it's inside \the [body.name]."
+		B.set_can_taste(TRUE)
+	else
+		set_vore_selected(body, body.vore_organs[1])
+
+	if(body.soulgem)
+		body.soulgem.release_mobs()
+		rel_clear(body, nameof(body.soulgem), OWN_DELETE)
+	if(length(soulcatcher_prefs))
+		var/list/errors = list()
+		rel_set(body, nameof(body.soulgem), state_materialize(soulcatcher_prefs, body, NONE, errors))
+		if(!body.soulgem)
+			log_state("load_bellies_onto: the soulgem of [body] did not load: [jointext(errors, "; ")]")
+	if(!body.soulgem)
+		rel_set(body, nameof(body.soulgem), new /obj/soulgem(body))
+
 /// Brings an older file's settings to the current format (VORE_VERSION). Called with the version the file holds (null for a very old one).
 /datum/vore_preferences/proc/patch_version(list/json_from_file, version)
 	if(isnull(version) || version < 3)
@@ -196,6 +264,11 @@
 		// Version 4 added the rule lists. An older file's on/off settings load as the setting with no rules: the keys are written empty, never guessed.
 		json_from_file["pref_rules"] = null
 		json_from_file["pref_global_rules"] = null
+	if(!isnull(version) && version < 5)
+		// Version 5 keys the allow and block lists by the player's ckey as well as the name. A version 4 name is kept as a legacy entry:
+		// shown as needing re-adding, never matched (code/content/vore/prefs/pref_names.dm).
+		json_from_file["pref_allow_names"] = pref_name_list_migrate(json_from_file["pref_allow_names"])
+		json_from_file["pref_block_names"] = pref_name_list_migrate(json_from_file["pref_block_names"])
 	return json_from_file
 
 /// the client this refers to (a relation view: null once it is deleted).

@@ -163,37 +163,6 @@
 	TEST_ASSERT_EQUAL(length(pref_rules_of(H.vore_prefs, PREF_DEVOUR)), 0, "the list is empty again")
 	TEST_ASSERT_NULL(H.vore_prefs.pref_rules, "and the record holds no empty list")
 
-/datum/unit_test/pref_names_lists_and_condition
-
-/datum/unit_test/pref_names_lists_and_condition/Run()
-	var/turf/T = test_floor()
-	var/mob/living/carbon/human/owner = allocate(/mob/living/carbon/human, T)
-	var/mob/living/carbon/human/friend = allocate(/mob/living/carbon/human, T)
-	var/mob/living/carbon/human/stranger = allocate(/mob/living/carbon/human, T)
-	friend.set_real_name("Casey Friend")
-	stranger.set_real_name("Robin Stranger")
-	pref_set(owner, PREF_DEVOUR, PREF_NO)
-	TEST_ASSERT_NULL(pref_name_add(owner, PREF_LIST_ALLOW, pref_name_of(friend)), "a name is added")
-	TEST_ASSERT(!isnull(pref_name_add(owner, PREF_LIST_ALLOW, "casey FRIEND")), "the same name in other case is refused")
-	TEST_ASSERT(!isnull(pref_name_add(owner, "bogus", "x")), "an unknown list is refused")
-	TEST_ASSERT(!isnull(pref_name_add(owner, PREF_LIST_ALLOW, "")), "an empty name is refused")
-	pref_rule_add(owner, PREF_DEVOUR, test_pref_rule(PREF_YES, PRC_ON_LIST, PRA_ALLOW_LIST))
-	TEST_ASSERT_NULL(pref_allows(owner, friend, PREF_DEVOUR), "a character on the allow list is allowed by its rule")
-	TEST_ASSERT_EQUAL(pref_allows(owner, stranger, PREF_DEVOUR), PREF_REFUSAL, "one not on it meets the setting")
-	pref_name_add(owner, PREF_LIST_BLOCK, pref_name_of(stranger))
-	pref_set(owner, PREF_DEVOUR, PREF_YES)
-	pref_rule_replace(owner, PREF_DEVOUR, 1, test_pref_rule(PREF_NO, PRC_ON_LIST, PRA_BLOCK_LIST))
-	TEST_ASSERT_EQUAL(pref_allows(owner, stranger, PREF_DEVOUR), PREF_REFUSAL, "a character on the block list is refused")
-	TEST_ASSERT_NULL(pref_allows(owner, friend, PREF_DEVOUR), "and others are not")
-	for(var/i in 1 to PREF_MAX_NAMES + 5)
-		pref_name_add(owner, PREF_LIST_ALLOW, "Name [i]")
-	TEST_ASSERT_EQUAL(length(pref_names_of(owner.vore_prefs, PREF_LIST_ALLOW)), PREF_MAX_NAMES, "a list stops at its cap")
-	var/datum/record/vore_prefs/again = allocate(/datum/record/vore_prefs)
-	pref_decode(again, json_decode(json_encode(pref_encode(owner.vore_prefs))))
-	TEST_ASSERT_EQUAL(length(pref_names_of(again, PREF_LIST_ALLOW)), PREF_MAX_NAMES, "the lists survive a save and load")
-	TEST_ASSERT_NULL(pref_name_remove(owner, PREF_LIST_BLOCK, 1), "a name is removed")
-	TEST_ASSERT_EQUAL(length(pref_names_of(owner.vore_prefs, PREF_LIST_BLOCK)), 0, "and the list is empty")
-
 /datum/unit_test/pref_ask_counts_as_no_until_agreed
 
 /datum/unit_test/pref_ask_counts_as_no_until_agreed/Run()

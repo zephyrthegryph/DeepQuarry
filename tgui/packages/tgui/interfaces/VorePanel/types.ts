@@ -32,7 +32,8 @@ export type VorePreferencesData = {
  * Consumed by VoreInsidePanel and VoreContentsPreyPanel.
  */
 export type InsideContainerData = {
-  inside: InsideData;
+  /** Null in setup mode (a belly setup body is in no belly). */
+  inside: InsideData | null;
   prey_abilities: PreyAbilityData[] | null;
   intent_data: IntentData | null;
 };
@@ -47,6 +48,8 @@ export type Data = BellyManagementData &
   InsideContainerData & {
     active_tab: number;
     unsaved_changes: BooleanLike;
+    /** The panel edits the character creator's belly setup body (VoreSetupContext). */
+    setup: BooleanLike;
     soulcatcher?: SoulcatcherData | null;
     abilities?: Abilities | null;
   };
@@ -330,67 +333,6 @@ export type LiqInteractData = {
   current_reagents: BellyReagent[];
 };
 
-export type PrefData = {
-  digestable: BooleanLike;
-  devourable: BooleanLike;
-  resizable: BooleanLike;
-  feeding: BooleanLike;
-  absorbable: BooleanLike;
-  digest_leave_remains: BooleanLike;
-  allowmobvore: BooleanLike;
-  allowtemp: BooleanLike;
-  permit_healbelly: BooleanLike;
-  show_vore_fx: BooleanLike;
-  can_be_drop_prey: BooleanLike;
-  can_be_drop_pred: BooleanLike;
-  can_be_afk_prey: BooleanLike;
-  can_be_afk_pred: BooleanLike;
-  latejoin_vore: BooleanLike;
-  latejoin_prey: BooleanLike;
-  no_spawnpred_warning: BooleanLike;
-  no_spawnprey_warning: BooleanLike;
-  no_spawnpred_warning_time: number;
-  no_spawnprey_warning_time: number;
-  no_spawnpred_warning_save: BooleanLike;
-  no_spawnprey_warning_save: BooleanLike;
-  allow_spontaneous_tf: BooleanLike;
-  step_mechanics_active: BooleanLike;
-  pickup_mechanics_active: BooleanLike;
-  strip_mechanics_active: BooleanLike;
-  contaminate_worn_items: BooleanLike;
-  noisy: BooleanLike;
-  liq_rec: BooleanLike;
-  liq_giv: BooleanLike;
-  liq_apply: BooleanLike;
-  consume_liquid_belly: BooleanLike;
-  autotransferable: BooleanLike;
-  noisy_full: BooleanLike;
-  dropdown_preferences: DropdownPrefernces;
-  allow_mind_transfer: BooleanLike;
-  drop_vore: BooleanLike;
-  slip_vore: BooleanLike;
-  stumble_vore: BooleanLike;
-  throw_vore: BooleanLike;
-  phase_vore: BooleanLike;
-  food_vore: BooleanLike;
-  digest_pain: BooleanLike;
-  eating_privacy_global: BooleanLike;
-  vore_death_privacy: BooleanLike;
-  allow_mimicry: BooleanLike;
-  capture_crystal: BooleanLike;
-  borg_petting: BooleanLike;
-  soulcatcher_allow_capture: BooleanLike;
-  soulcatcher_allow_transfer: BooleanLike;
-  soulcatcher_allow_deletion: BooleanLike;
-  soulcatcher_allow_takeover: BooleanLike;
-  max_voreoverlay_alpha: number;
-};
-
-export type DropdownPrefernces = {
-  strip_active: number;
-  selective_active: string;
-};
-
 export type ScMessageData = {
   sc_subtab: string;
   possible_messages: string[];
@@ -452,65 +394,6 @@ export type AestMessageData = {
   button_data?: BooleanLike;
   button_label?: string;
   button_tooltip?: string;
-};
-
-export type LocalPrefs = {
-  digestion: PreferenceData;
-  absorbable: PreferenceData;
-  devour: PreferenceData;
-  mobvore: PreferenceData;
-  temperature: PreferenceData;
-  feed: PreferenceData;
-  healbelly: PreferenceData;
-  dropnom_prey: PreferenceData;
-  dropnom_pred: PreferenceData;
-  afk_prey: PreferenceData;
-  afk_pred: PreferenceData;
-  toggle_drop_vore: PreferenceData;
-  toggle_slip_vore: PreferenceData;
-  toggle_stumble_vore: PreferenceData;
-  toggle_throw_vore: PreferenceData;
-  toggle_phase_vore: PreferenceData;
-  toggle_food_vore: PreferenceData;
-  toggle_digest_pain: PreferenceData;
-  spawnbelly: PreferenceData;
-  spawnprey: PreferenceData;
-  noisy: PreferenceData;
-  noisy_full: PreferenceData;
-  resize: PreferenceData;
-  steppref: PreferenceData;
-  vore_fx: PreferenceData;
-  remains: PreferenceData;
-  pickuppref: PreferenceData;
-  spontaneous_tf: PreferenceData;
-  mind_transfer: PreferenceData;
-  strippref: PreferenceData;
-  contaminatepref: PreferenceData;
-  eating_privacy_global: PreferenceData;
-  vore_death_privacy: PreferenceData;
-  allow_mimicry: PreferenceData;
-  capture_crystal: PreferenceData;
-  borg_petting: PreferenceData;
-  autotransferable: PreferenceData;
-  liquid_receive: PreferenceData;
-  liquid_give: PreferenceData;
-  liquid_apply: PreferenceData;
-  toggle_consume_liquid_belly: PreferenceData;
-  no_spawnpred_warning: PreferenceData;
-  no_spawnprey_warning: PreferenceData;
-  soulcatcher: PreferenceData;
-  soulcatcher_transfer: PreferenceData;
-  soulcatcher_takeover: PreferenceData;
-  soulcatcher_delete: PreferenceData;
-};
-
-export type PreferenceData = {
-  action: string;
-  test: BooleanLike;
-  tooltip: { main: string; enable: string; disable: string };
-  content: { enabled: string; disabled: string };
-  fluid?: boolean;
-  back_color?: { enabled: string; disabled: string };
 };
 
 export type ActionButtonData = {

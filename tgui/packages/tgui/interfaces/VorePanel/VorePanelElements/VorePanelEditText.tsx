@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Box, type Floating, Input, Stack } from 'tgui-core/components';
 import { VorePanelTooltip } from './VorePanelTooltip';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelEditText = (
   props: {
@@ -26,7 +26,7 @@ export const VorePanelEditText = (
     tooltipPosition: ComponentProps<typeof Floating>['placement'];
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     entry,

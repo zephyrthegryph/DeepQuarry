@@ -378,7 +378,7 @@
 			vore_selected_of(host()).set_messages(params["val"], BELLY_LIQUID_MESSAGE5, limit = BELLIES_MESSAGE_MAX)
 
 		if("reset")
-			open_request(ui, /datum/prompt/choice/vore_reset_messages, TYPE_PROC_REF(/datum/tgui, vore_reset_messages_answered), answerer = user, question = "This will delete any custom messages. Are you sure?", title = "Confirmation", choices = list("Cancel", "DELETE"), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_reset_messages, TYPE_PROC_REF(/datum/tgui, vore_reset_messages_answered), answerer = user, panel = src, question = "This will delete any custom messages. Are you sure?", title = "Confirmation", choices = list("Cancel", "DELETE"), buttons = TRUE)
 			return
 	. = TRUE
 	if(.)
@@ -430,15 +430,15 @@
 
 /datum/vore_look/proc/attr_b_belly_mob_mult(mob/user, list/params, extra)
 	var/datum/tgui/ui = extra // the window the button was pressed in
-	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, multiplier_kind = VORE_SIZE_MULT_MOB, displayed_max = 5, default = vore_selected_of(host()).belly_mob_mult, question = "Choose the multiplier for mobs contributing to belly size, ranging from 0 to 5. Set to 0 to disable mobs contributing to belly size", title = "Set Prey Multiplier")
+	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_MOB, displayed_max = 5, default = vore_selected_of(host()).belly_mob_mult, question = "Choose the multiplier for mobs contributing to belly size, ranging from 0 to 5. Set to 0 to disable mobs contributing to belly size", title = "Set Prey Multiplier")
 
 /datum/vore_look/proc/attr_b_belly_item_mult(mob/user, list/params, extra)
 	var/datum/tgui/ui = extra // the window the button was pressed in
-	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, multiplier_kind = VORE_SIZE_MULT_ITEM, displayed_max = 10, default = vore_selected_of(host()).belly_item_mult, question = "Choose the multiplier for items contributing to belly size, ranging from 0 to 10. (Item size affects how much they contribute as well) Set to 0 to disable size checks", title = "Set Item Multiplier")
+	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_ITEM, displayed_max = 10, default = vore_selected_of(host()).belly_item_mult, question = "Choose the multiplier for items contributing to belly size, ranging from 0 to 10. (Item size affects how much they contribute as well) Set to 0 to disable size checks", title = "Set Item Multiplier")
 
 /datum/vore_look/proc/attr_b_belly_overall_mult(mob/user, list/params, extra)
 	var/datum/tgui/ui = extra // the window the button was pressed in
-	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, multiplier_kind = VORE_SIZE_MULT_OVERALL, displayed_max = 5, default = vore_selected_of(host()).belly_overall_mult, question = "Choose the overall multiplier to be applied to belly contents after specific multipliers, ranging from 0 to 5. Set to 0 to disable showing belly sprites at all.", title = "Set minimum prey amount")
+	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_OVERALL, displayed_max = 5, default = vore_selected_of(host()).belly_overall_mult, question = "Choose the overall multiplier to be applied to belly contents after specific multipliers, ranging from 0 to 5. Set to 0 to disable showing belly sprites at all.", title = "Set minimum prey amount")
 
 /datum/vore_look/proc/attr_b_fancy_sound(mob/user, list/params, extra)
 	vore_selected_of(host()).set_fancy_vore(!vore_selected_of(host()).fancy_vore)
@@ -1072,7 +1072,7 @@
 
 /datum/vore_look/proc/attr_b_del(mob/user, list/params, extra)
 	var/datum/tgui/ui = extra // the window the button was pressed in
-	open_request(ui, /datum/prompt/choice/vore_delete_belly, TYPE_PROC_REF(/datum/tgui, vore_delete_belly_answered), answerer = user, question = "Are you sure you want to delete your [lowertext(vore_selected_of(host()).name)]?", title = "Confirmation", choices = list("Cancel", "Delete"), buttons = TRUE)
+	open_request(ui, /datum/prompt/choice/vore_delete_belly, TYPE_PROC_REF(/datum/tgui, vore_delete_belly_answered), answerer = user, panel = src, question = "Are you sure you want to delete your [lowertext(vore_selected_of(host()).name)]?", title = "Confirmation", choices = list("Cancel", "Delete"), buttons = TRUE)
 
 /datum/vore_look/proc/attr_b_private_struggle(mob/user, list/params, extra)
 	vore_selected_of(host()).set_private_struggle(!vore_selected_of(host()).private_struggle)
@@ -1331,12 +1331,32 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
+// The panel's confirmations belong to the window the button was pressed in (A.window_ui(), the request's owner): the Vore Panel's window in
+// a round, the character creator's window for its Bellies tab (setup mode). Each one names the panel it edits (`panel`), so its answer
+// reaches the panel whatever window asked; closing that window or deleting the panel ends the question.
+
+/// Why a question of a Vore Panel is gone, or null: its answerer, the window that asked (its owner) or the panel it edits was deleted.
+/proc/vore_panel_question_refusal(datum/prompt/P, datum/vore_look/panel)
+	if(QDELETED(P.answerer))
+		return "gone"
+	var/datum/tgui/asked_in = P.owner
+	if(!istype(asked_in) || QDELETED(asked_in))
+		return "gone"
+	if(!istype(panel) || QDELETED(panel))
+		return "gone"
+	return null
+
 /// A nested attribute replay retains its original UI, but rereads the current selected belly.
 /datum/prompt/number/vore_size_multiplier
 	timeout = 0
 	recheck_on_open = TRUE
 	var/multiplier_kind
 	var/displayed_max
+	/// The panel whose selected belly is set.
+	var/datum/vore_look/panel
+
+CAPABILITIES(/datum/prompt/number/vore_size_multiplier)
+	ref_one(nameof(panel), /datum/vore_look)
 
 /datum/prompt/number/vore_size_multiplier/normalize(given)
 	return given
@@ -1348,21 +1368,15 @@
 	return box
 
 /datum/prompt/number/vore_size_multiplier/recheck_extra()
-	if(QDELETED(answerer))
-		return "gone"
-	var/datum/tgui/original_ui = owner
-	if(!istype(original_ui) || QDELETED(original_ui))
-		return "gone"
-	var/datum/vore_look/panel = original_ui.src_object()
-	if(!istype(panel) || QDELETED(panel))
-		return "gone"
-	return null
+	return vore_panel_question_refusal(src, panel)
 
 /datum/tgui/proc/vore_size_multiplier_answered(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/datum/prompt/number/vore_size_multiplier/request = A.answer
-	var/datum/vore_look/panel = src_object()
+	var/datum/vore_look/panel = request.panel
+	if(!panel)
+		return
 	switch(request.multiplier_kind)
 		if(VORE_SIZE_MULT_MOB)
 			vore_selected_of(panel.host()).belly_mob_mult = CLAMP(request.value, 0, 5)
@@ -1381,22 +1395,22 @@
 /datum/prompt/choice/vore_reset_messages
 	timeout = 0
 	recheck_on_open = TRUE
+	/// The panel whose selected belly is reset (or deleted: vore_delete_belly).
+	var/datum/vore_look/panel
+
+CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
+	ref_one(nameof(panel), /datum/vore_look)
 
 /datum/prompt/choice/vore_reset_messages/recheck_extra()
-	if(QDELETED(answerer))
-		return "gone"
-	var/datum/tgui/original_ui = owner
-	if(!istype(original_ui) || QDELETED(original_ui))
-		return "gone"
-	var/datum/vore_look/panel = original_ui.src_object()
-	if(!istype(panel) || QDELETED(panel))
-		return "gone"
-	return null
+	return vore_panel_question_refusal(src, panel)
 
 /datum/tgui/proc/vore_reset_messages_answered(datum/act/request/A)
 	if(!A.answer)
 		return
-	var/datum/vore_look/panel = src_object()
+	var/datum/prompt/choice/vore_reset_messages/asked = A.answer
+	var/datum/vore_look/panel = asked.panel
+	if(!panel)
+		return
 	if(A.answer.value == "DELETE")
 		vore_selected_of(panel.host()).set_digest_messages_prey(vore_selected_of(panel.host()).belly_shared_list("digest_messages_prey"))
 		vore_selected_of(panel.host()).set_digest_messages_owner(vore_selected_of(panel.host()).belly_shared_list("digest_messages_owner"))
@@ -1458,8 +1472,6 @@
 		return
 	if(value != "Delete")
 		return null
-	var/datum/tgui/original_ui = owner
-	var/datum/vore_look/panel = original_ui.src_object()
 	return panel.vore_delete_belly_refusal()
 
 /datum/vore_look/proc/vore_delete_belly_refusal()
@@ -1486,12 +1498,16 @@
 	return length(failure_msg) ? failure_msg : null
 
 /datum/tgui/proc/vore_delete_belly_answered(datum/act/request/A)
-	var/datum/vore_look/panel = src_object()
+	var/datum/prompt/choice/vore_delete_belly/asked = A.request
+	var/datum/vore_look/panel = asked.panel
 	if(!A.answer)
 		if(!isnull(A.request.value) && A.request.last_error && A.request.last_error != "gone")
 			tgui_alert_async(A.request.answerer, A.request.last_error, "Error!")
 		return
+	if(!panel)
+		return
 	if(A.answer.value == "Delete")
+		log_vore("[key_name(A.request.answerer)] deleted belly [vore_selected_of(panel.host())?.name] of [panel.host()] (asked in the [interface] window[panel.is_setup() ? ", belly setup" : ""])")
 		panel.vore_delete_belly_apply()
 		panel.set_unsaved_changes(TRUE)
 

@@ -41,6 +41,39 @@ pub(super) fn debug_rows(origins: &crate::debug_sources::FrozenDebugOrigins, row
     }
 }
 
+/// String rows for strings composition asks for (`incremental_core.md` section 11, E1): each a spelled `Key::String`.
+pub(crate) fn string_rows(strings: impl IntoIterator<Item = Arc<[u8]>>, rows: &mut LinkInventory) {
+    for bytes in strings {
+        let id = SymbolId::of_bytes(&bytes);
+        rows.spellings.push((id, Arc::clone(&bytes)));
+        rows.entries.push(Entry {
+            key: Key::String(id),
+            content: bytes.into(),
+        });
+    }
+}
+
+/// A contributor that adds only strings composition asks for: one class's skeleton and member strings, the header
+/// strings, the configuration strings or the procedure static strings. Its list is computed every request (slice C makes
+/// it retained); it is clean when the list is equal.
+pub(crate) struct StringListSource {
+    pub(crate) strings: Arc<[Arc<[u8]>]>,
+}
+impl ContributorSource for StringListSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        string_rows(self.strings.iter().cloned(), rows);
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        previous
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|previous| Arc::ptr_eq(&previous.strings, &self.strings) || previous.strings == self.strings)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
 /// The base inventory as one contributor. A new base every request: it is diffed row by row.
 pub(super) struct BaseLinkSource {
     pub(super) inventory: Arc<LinkInventory>,
@@ -68,6 +101,8 @@ impl ContributorSource for BaseLinkSource {
 
 /// One initializer's rows, in the order `finish_frozen_inventory` replayed them.
 pub(super) struct InitializerLinkSource {
+    /// Its local names: composition asks for them as strings (the content's suffix holds them, so `same_as` covers them).
+    pub(super) local_names: Vec<String>,
     pub(super) owner: Option<(SymbolId, Arc<[u8]>)>,
     pub(super) contribution: Arc<initializer_contribution::FrozenInitializerContribution>,
     pub(super) debug: crate::debug_sources::FrozenDebugOrigins,
@@ -92,6 +127,7 @@ impl ContributorSource for InitializerLinkSource {
             key: self.key,
             content: self.content.clone(),
         });
+        string_rows(self.local_names.iter().map(|name| Arc::from(name.as_bytes())), rows);
     }
     fn same_as(&self, previous: &dyn ContributorSource) -> bool {
         let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
@@ -271,6 +307,13 @@ pub(super) fn link_tables(
                     mismatches.len(),
                     reference.len()
                 );
+                // Every numbered string is some current contributor's row (incremental_core.md 11, E1).
+                if let Some(orphans) = bindings.orphan_strings() {
+                    for key in orphans.iter().take(20) {
+                        crate::daemon_eprintln!("native link delta mismatch: string row without a contributor {key:?}");
+                    }
+                    crate::daemon_eprintln!("native link verify: {} orphan string rows", orphans.len());
+                }
             }
             Err(error) => crate::daemon_eprintln!(
                 "native link delta mismatch: the full build fails where the delta succeeded: {error:?}"
