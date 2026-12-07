@@ -62,8 +62,16 @@ const data = {
     },
   ],
   menu,
-  partners: [{ id: '[0x1]', name: 'Alex' }],
-  lists: { allow: ['Pin Tester'], block: [], cap: 50 },
+  partners: [{ id: '[0x1]', name: 'Alex', allow: false, block: false }],
+  lists: {
+    allow: [
+      { name: 'Pin Tester', legacy: false },
+      { name: 'Sam Twin', legacy: false },
+      { name: 'Sam Twin', legacy: false },
+    ],
+    block: [{ name: 'Old Name', legacy: true }],
+    cap: 50,
+  },
   tested: {
     partner: '[0x1]',
     mechanic: 'devour',
@@ -137,5 +145,12 @@ describe('the rules panel of the Preferences tab', () => {
         },
       ],
     ]);
+  });
+
+  it('shows two characters of one name as two rows, and marks an old name-only entry', () => {
+    render(<VoreRulesEditor data={data} />);
+    expect(screen.getAllByText('Sam Twin').length).toBe(2);
+    expect(screen.getByText('(needs re-adding)')).toBeDefined();
+    expect(screen.getByText(/saved with its name only/)).toBeDefined();
   });
 });

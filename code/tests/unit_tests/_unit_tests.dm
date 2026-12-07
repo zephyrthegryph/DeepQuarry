@@ -384,6 +384,7 @@
 #include "material_state_tests.dm"
 #include "property_tests.dm"
 #include "predicate_tests.dm"
+#include "pref_ask_names_tests.dm"
 #include "pref_rule_tests.dm"
 #include "constraint_tests.dm"
 #include "containment_tests.dm"
