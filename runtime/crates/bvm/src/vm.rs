@@ -1090,7 +1090,8 @@ impl Vm {
     /// call forms, `new` and `image()` with named arguments, `animate()`, `filter()`, and a call whose argument count is 0xffff.
     fn next_pops_arglist(&self, proc: ProcId, pc: usize) -> bool {
         let code = &self.image.procs[proc.index()].code;
-        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85)) else { return false };
+        // PopCache (0x143) sits between the package and the call of `A?.f(x, name = v)` (host corpus `named_args_null_conditional`).
+        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85 | 0x143)) else { return false };
         match next.opcode {
             0xc9 | 0xca | 0xcb | 0xcc | 0xcd | 0xcf | 0xd3 | 0x117 | 0x128 | 0x13b | 0x17b => true,
             0x29 | 0x2a => word(next, 1) == 0xffff,
@@ -1401,9 +1402,26 @@ impl Vm {
     }
 
     pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
-        let frame = fib.frames.pop().expect("return with no frame");
-        let Frame { locals, args, dot, base, mode, cache_saved, key_saved, .. } = frame;
-        let value = value.unwrap_or(dot);
+        let mut frame = fib.frames.pop().expect("return with no frame");
+        let value = match value {
+            Some(v) => v,
+            None => std::mem::replace(&mut frame.dot, Value::Null),
+        };
+        // BVM_CALL_TRACE also prints what a traced proc returns (`[bvm-ret]`), matched to its `[bvm-call]` line by path and src.
+        if let Some(pat) = self.call_trace.as_ref() {
+            let d = &self.image.procs[frame.proc.index()];
+            let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()).unwrap_or_default();
+            if pat.split('|').any(|p| path.contains(p)) {
+                let show = |v: &Value| match v {
+                    Value::Obj(o) => format!("obj#{}", o.0),
+                    Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(40)])),
+                    Value::Num(n) => format!("{n}"),
+                    other => other.kind_name().to_string(),
+                };
+                eprintln!("[bvm-ret] {path} src {} -> {}", show(&frame.src), show(&value));
+            }
+        }
+        let Frame { locals, args, base, mode, cache_saved, key_saved, .. } = frame;
         fib.stack.truncate(base);
         self.recycle_vec(locals);
         self.recycle_vec(args);

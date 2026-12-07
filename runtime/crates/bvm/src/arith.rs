@@ -334,6 +334,9 @@ impl Vm {
             if let Some(v) = self.user_proc(host, &old, name, vec![rhs.clone()])? {
                 return Ok(v);
             }
+            if let Some(r) = host.operator_assign(binop, &old, &rhs) {
+                return r.map_err(Trap::Runtime);
+            }
         }
         if let Value::List(l) = old {
             // `L += x` of one plain value appends it: no item list is built (the common case, one push).

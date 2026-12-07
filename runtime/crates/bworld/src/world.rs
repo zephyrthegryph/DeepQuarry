@@ -188,6 +188,12 @@ pub struct World {
     pub turfs_replaced: u64,
     /// `text2file()` append handles by path, kept open across calls.
     pub(crate) append_files: HashMap<String, std::fs::File>,
+    /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
+    pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
+    /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
+    /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
+    /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
+    pub(crate) contents_fresh: HashMap<ObjId, usize>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
@@ -305,6 +311,8 @@ impl World {
             typesof_cache: HashMap::new(),
             type_children: Vec::new(),
             append_files: HashMap::new(),
+            contents_owner: HashMap::new(),
+            contents_fresh: HashMap::new(),
             host_created: Vec::new(),
             turfs_replaced: 0,
             savefiles: Vec::new(),
@@ -565,13 +573,29 @@ impl World {
         &mut self.objects[o.0 as usize]
     }
 
+    /// `c`'s contents changed: its handed-out list (and, for a turf, its area's) is built again on the next read.
+    pub(crate) fn contents_touched(&mut self, c: ObjId) {
+        self.contents_fresh.remove(&c);
+        if self.obj(c).pos[2] != 0 {
+            if let Some(a) = self.obj(c).loc {
+                self.contents_fresh.remove(&a);
+            }
+        }
+    }
+
     /// Move `o` into `to` (or out of the world). Updates both contents lists.
     pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
         let sight = self.sight_relevant(o);
         let from = self.obj(o).loc;
+        if !self.contents_fresh.is_empty() {
+            for c in [from, to].into_iter().flatten() {
+                self.contents_touched(c);
+            }
+        }
         if let Some(old) = from {
             let c = &mut self.obj_mut(old).contents;
-            if let Some(at) = c.iter().position(|x| *x == o) {
+            // From the end: what moves is most often what came last (a new z-level's turfs leaving its area for a template's).
+            if let Some(at) = c.iter().rposition(|x| *x == o) {
                 c.remove(at);
             }
         }
@@ -760,6 +784,7 @@ impl World {
                         if let Some(a) = area {
                             self.obj_mut(t).loc = Some(a);
                             self.obj_mut(a).contents.push(t);
+                            self.contents_fresh.remove(&a);
                         }
                         self.cells[usize::from(x) + usize::from(y) * usize::from(nx) + usize::from(z) * nlayer] = Some(t);
                         self.host_created.push(t);
@@ -803,6 +828,7 @@ impl World {
                     if let Some(a) = area {
                         self.obj_mut(t).loc = Some(a);
                         self.obj_mut(a).contents.push(t);
+                        self.contents_fresh.remove(&a);
                     }
                     let at = usize::from(x) + usize::from(y) * usize::from(dx) + usize::from(z) * layer;
                     self.cells[at] = Some(t);

@@ -1,7 +1,7 @@
 //! Icon pixels: `/icon` Blend, Insert and GetPixel over decoded frames (the data the game reads back: sizes, states, the
 //! blended pixels). An icon's frames are decoded from its PNG sheet on the first pixel operation; decoded sheets are shared
 //! per PNG. Results measured on DreamDaemon 516.1687 (host corpus `census_icon_*`). Not implemented (they still raise by
-//! name): Shift, Flip, DrawBox, SetIntensity, ICON_AND/ICON_OR blending.
+//! name): Shift, Flip, ICON_AND/ICON_OR blending.
 
 use std::sync::Arc;
 
@@ -410,6 +410,78 @@ impl World {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// `I.SetIntensity(r, g = r, b = r)`: args `[I, r, g, b]`; each colour channel scaled, alpha kept (host corpus
+    /// `icon_set_intensity`).
+    pub fn icon_set_intensity(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let r = args.get(1).and_then(Value::as_num).unwrap_or(1.0);
+        // A missing g or b arrives as -1 (the compiled default) and takes r.
+        let g = args.get(2).and_then(Value::as_num).filter(|n| *n >= 0.0).unwrap_or(r);
+        let b = args.get(3).and_then(Value::as_num).filter(|n| *n >= 0.0).unwrap_or(r);
+        self.icon_pixels(i)?;
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                f.map_pixels(|p| {
+                    let k = |c: u8, m: f32| (f32::from(c) * m).round().clamp(0.0, 255.0) as u8;
+                    [k(p[0], r), k(p[1], g), k(p[2], b), p[3]]
+                });
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    /// `icon + x`, `icon - x`, `icon * x` (x a colour or an icon): a new icon, the left one blended with x by ICON_ADD,
+    /// ICON_SUBTRACT or ICON_MULTIPLY; `I += x` stores that new icon (host corpus `icon_arithmetic`). None when `a` is not an icon.
+    pub(crate) fn icon_operator(&mut self, op: u32, a: &Value, b: &Value) -> Option<Result<Value, String>> {
+        use rustydream_bvm::arith::{OP_ADD, OP_MUL, OP_SUB};
+        let Value::Obj(o) = a else { return None };
+        let is_icon = match self.obj(*o).kind {
+            Kind::Icon(_) => true,
+            Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+            _ => false,
+        };
+        if !is_icon {
+            return None;
+        }
+        let mode = match op {
+            OP_ADD => 0.0,
+            OP_SUB => 1.0,
+            OP_MUL => 2.0,
+            _ => return Some(Err("host: this operator on an icon is not implemented".into())),
+        };
+        Some((|| {
+            let copy = self.icon_new(std::slice::from_ref(a))?;
+            self.icon_blend(&[copy.clone(), b.clone(), Value::Num(mode)])?;
+            // The result is an /icon datum holding the new icon, as `icon()` gives (its procs, GetPixel, are called on it).
+            let Some(ty) = self.types.by_path("/icon") else { return Ok(copy) };
+            let d = self.create_object(ty);
+            self.set_named(d, b"icon", copy);
+            Ok(Value::Obj(d))
+        })())
+    }
+
+    /// `I += x` / `I -= x` / `I *= x` on an /icon: blends the left icon itself (the same datum stays in the var; host corpus
+    /// `icon_arithmetic`), where `I + x` makes a new icon.
+    pub(crate) fn icon_operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<Result<Value, String>> {
+        use rustydream_bvm::arith::{OP_ADD, OP_MUL, OP_SUB};
+        let Value::Obj(o) = a else { return None };
+        let is_icon = match self.obj(*o).kind {
+            Kind::Icon(_) => true,
+            Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+            _ => false,
+        };
+        if !is_icon {
+            return None;
+        }
+        let mode = match op {
+            OP_ADD => 0.0,
+            OP_SUB => 1.0,
+            OP_MUL => 2.0,
+            _ => return None,
+        };
+        Some(self.icon_blend(&[a.clone(), b.clone(), Value::Num(mode)]).map(|_| a.clone()))
     }
 
     /// `I.Crop(x1, y1, x2, y2)`: args `[I, x1, y1, x2, y2]`. 1-based, inclusive, from the bottom-left; outside the icon is

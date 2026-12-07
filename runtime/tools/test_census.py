@@ -175,6 +175,16 @@ def cmd_dd(a):
             p = subprocess.run([BASH, 'tools/focused_test.sh', '--force', '--no-split-slow'] + [t.replace('/datum/unit_test/', '') for t in chunk],
                                stdout=f, stderr=subprocess.STDOUT)
         text = open(log, encoding='utf-8', errors='replace').read()
+        # A name focused_test.sh cannot run (a test type it does not list: an intermediate parent the harness still runs) gets an
+        # `unnamed` row, counted as not run, and the chunk is tried again without it.
+        unnamed = re.findall(r"(?i)no compiled /datum/unit_test type named '([^']+)'", text)
+        if unnamed and 'nothing was compiled' in text:
+            for u in unnamed:
+                rows['/datum/unit_test/' + u] = {'status': 'unnamed', 'message': 'focused_test.sh does not name this test type',
+                                                 'runtime_errors': [], 'source': 'focused_test'}
+            save(path, rows)
+            print(f'test_census dd: run {n}: {len(unnamed)} test name(s) focused_test.sh does not know, recorded as unnamed', flush=True)
+            continue
         m = re.findall(r'\(json: (data/test-runs/[^)]*\.json)\)', text) or re.findall(r'\(saved (data/test-runs/[^)]*\.json)\)', text)
         got = results_rows(m[-1]) if m else {}
         have = set()
@@ -213,7 +223,7 @@ def cmd_bw(a):
         todo, rows = pending(a.out, 'bw')
         if a.only_dd:
             dd = load(os.path.join(a.out, 'dd.json'), {})
-            todo = [t for t in todo if t in dd]
+            todo = [t for t in todo if t in dd and dd[t]['status'] != 'unnamed']
         if not todo:
             print('test_census bw: every test has a bworld row')
             return
@@ -366,7 +376,7 @@ def cmd_report(a):
     lines = ['test\tdreamdaemon\tbworld\tkind\tfirst_failing_line\tcause_group']
     for t in inv:
         a_, b_ = dd.get(t), bw.get(t)
-        if a_ is None or b_ is None or a_['status'] == 'timeout':
+        if a_ is None or b_ is None or a_['status'] in ('timeout', 'unnamed'):
             kind, line, grp = 'not run', '', ''
         elif b_['status'] == 'timeout':
             kind, line, grp = 'timeout', '', 'timeout'

@@ -541,9 +541,11 @@ fn encode_png_inner(
         let mut encoder = png::Encoder::new(&mut bytes, image.width, image.height);
         encoder.set_color(ColorType::Rgba);
         encoder.set_depth(BitDepth::Eight);
+        // The DMI description goes in a compressed zTXt chunk before the image data, as BYOND writes it: rust-g's DMI reader
+        // refuses a tEXt one (test `preview_async_matches_getflaticon` reads a runtime icon copied to disk).
         if let Some(metadata) = metadata {
             encoder
-                .add_text_chunk("Description".to_owned(), metadata.raw_description.clone())
+                .add_ztxt_chunk("Description".to_owned(), metadata.raw_description.clone())
                 .map_err(|error| IconError::Encode(error.to_string()))?;
         }
         let mut writer = encoder
