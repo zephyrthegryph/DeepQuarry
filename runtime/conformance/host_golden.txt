@@ -910,6 +910,9 @@ add 2
 removed 1 0 1
 overlays 2
 === end
+=== visibility_boolean
+1 1 0 1 1 1 0 1
+=== end
 === walk_stop
 1 1 1 2,2
 === end

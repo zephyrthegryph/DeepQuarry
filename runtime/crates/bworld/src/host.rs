@@ -283,6 +283,12 @@ impl World {
     }
 
     fn real_get(&mut self, o: ObjId, name: &Name<'_>) -> Value {
+        // An atom's `visibility` reads 1 while `invisibility` is 0, else 0, even where a type redeclares it with another default
+        // (host corpus `visibility_boolean`).
+        if name.id == self.names.builtin.visibility && self.is_type(o, self.roots.atom) {
+            let inv = self.real_get(o, &Name { id: self.names.builtin.invisibility, text: b"invisibility" });
+            return Value::Num(if inv.truthy() { 0.0 } else { 1.0 });
+        }
         let ty = self.obj(o).ty;
         if let Some(ty) = ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
@@ -493,6 +499,10 @@ impl Host for World {
             _ => return None,
         }
         let ty = o.ty?;
+        // `visibility` is a view of `invisibility`, never a stored field (`real_get`, `set_var`).
+        if name == b.visibility && self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) {
+            return None;
+        }
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
             // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
             let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
@@ -632,6 +642,12 @@ impl Host for World {
         // An /icon written to an atom's or an image's `icon` is stored as a cache resource (`istype(A.icon, /icon)` is false
         // after; host corpus `image_template`; test `preview_async_matches_getflaticon`).
         let value = if name.id == self.names.builtin.icon && self.is_appearance_holder(obj) { self.appearance_icon_value(value)? } else { value };
+        // `visibility = v` on an atom sets `invisibility` to 0 when v is true, else 1 (host corpus `visibility_boolean`; test
+        // `interim_rune_visibility_endings`).
+        if name.id == self.names.builtin.visibility && self.is_type(obj, self.roots.atom) {
+            let inv = Name { id: self.names.builtin.invisibility, text: b"invisibility" };
+            return self.set_var(obj, inv, Value::Num(if value.truthy() { 0.0 } else { 1.0 }));
+        }
         // `color = "text"` stores the normalised colour and sets `alpha` from the alpha digits (host corpus `color_text_normalised`).
         let value = match &value {
             Value::Str(t) if name.id == self.names.builtin.color && self.is_appearance_holder(obj) => {

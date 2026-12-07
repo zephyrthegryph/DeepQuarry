@@ -906,3 +906,16 @@ var/global/match6_gv_beta = "b"
     world.log << "cleared [isnull(J.loc)] [length(T.contents) - n0]"
     del(O)
     world.log << "owner gone [isnull(K.loc)]"
+
+// atom.visibility (the old boolean form of invisibility), redeclared on a subtype as the cult rune does, keeps 0 or 1 whatever is
+// written (runes write 15).
+/obj/match6_vis
+    var/visibility = 0
+/proc/snip_visibility_boolean()
+    var/obj/match6_vis/O = new
+    var/out = "[O.visibility]"
+    for(var/v in list(15, 0, 2.5, -1, "x", null))
+        O.visibility = v
+        out += " [isnull(O.visibility) ? "null" : O.visibility]"
+    world.log << "[out] [O.invisibility]"
+    del(O)
