@@ -130,6 +130,9 @@ pub(in crate::driver_facts) fn lookup(
         .units
         .admit(frontend, &key.members)
         .map_err(|_| "units not admitted by the current frontend")?;
+    store
+        .retained_reused
+        .fetch_add(retained.units.entries().len(), std::sync::atomic::Ordering::Relaxed);
     Ok(Arc::clone(&retained.units))
 }
 
