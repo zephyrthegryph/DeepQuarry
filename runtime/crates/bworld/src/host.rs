@@ -764,6 +764,20 @@ impl Host for World {
                 self.attach_loc(obj, to);
                 return Ok(());
             }
+            // A loc that is the object itself or inside it is refused: the object stays where it is (host corpus `loc_cycle`; a
+            // containment cycle made onTransitZ() recurse over contents forever in test round2_cracker_pull_request).
+            let mut up = to;
+            let mut hops = 0;
+            while let Some(u) = up {
+                if u == obj {
+                    return Ok(());
+                }
+                hops += 1;
+                if hops > 4096 {
+                    break;
+                }
+                up = self.objects.get(u.0 as usize).and_then(|o| o.loc);
+            }
             self.relocate(obj, to);
             return Ok(());
         }

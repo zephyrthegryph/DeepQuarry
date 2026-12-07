@@ -1105,3 +1105,17 @@ var/global/match6_atom_new_first
         out += " "
     world.log << out
     del(O)
+
+// An object put inside what it holds (directly or deeper): what loc reads after (cracker pull: onTransitZ recursed over contents;
+// test round2_cracker_pull_request).
+/proc/snip_loc_cycle()
+    var/obj/A = new(locate(1, 1, 1))
+    var/obj/B = new(A)
+    var/obj/C = new(B)
+    A.loc = C
+    world.log << "[A.loc == C] [isturf(A.loc)] [isnull(A.loc)] [B.loc == A] [C.loc == B] [(A in C.contents)] [length(A.contents)]"
+    A.loc = A
+    world.log << "[A.loc == A] [A.loc == C] [isnull(A.loc)]"
+    del(C)
+    del(B)
+    del(A)

@@ -435,6 +435,10 @@ value null
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
 === end
+=== loc_cycle
+0 1 0 1 1 0 1
+0 0 0
+=== end
 === logout_default
 logout parent null
 after 1
