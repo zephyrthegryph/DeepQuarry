@@ -1087,7 +1087,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     drop(admit_timer);
     let contribute_timer = dm_profile::detail_timer("required.class_inventory");
     drop(body_types);
-    crate::class_inventory::contribute(
+    crate::class_inventory::contribute_retained(
         &projection,
         plan.symbols.as_ref(),
         &source_type_order,
@@ -1095,6 +1095,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             .source_allocation_roster
             .map_or(&[][..], |roster| roster.touches()),
         &mut inventory,
+        memo.and_then(|memo| memo.required_types.as_deref()).map(|artifacts| artifacts.class_rows.as_ref()),
     )
     .map_err(ColdError::Initializer)?;
     inventory.close_section("classes");
