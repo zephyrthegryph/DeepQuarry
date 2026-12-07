@@ -487,3 +487,22 @@
     animate(O, pixel_x = 5, pixel_y = 7, transform = matrix(), time = 5)
     O.alpha = 255
     world.log << "[O.alpha] [O.pixel_x] [O.pixel_y] [O.transform ? O.transform.a : "null"]"
+
+// An icon written to a savefile and exported as text (icon2base64(): the look tests hash pictures that way): two different
+// pictures give different text.
+/proc/snip_icon_savefile_export()
+    var/savefile/S = new
+    var/icon/A = icon('conf_icon.dmi', "a")
+    var/icon/B = icon('conf_icon.dmi', "b")
+    S["dummy"] << A
+    var/ta = S.ExportText("dummy")
+    S["dummy"] << B
+    var/tb = S.ExportText("dummy")
+    var/list/pa = splittext(ta, "{")
+    var/list/pb = splittext(tb, "{")
+    world.log << "[length(pa)] [length(pb)] [ta == tb] [length(ta) > 40]"
+    var/icon/C = icon('conf_icon.dmi', "a")
+    C.Blend("#ff0000", ICON_MULTIPLY)
+    S["dummy"] << C
+    var/tc = S.ExportText("dummy")
+    world.log << "[ta == tc]"

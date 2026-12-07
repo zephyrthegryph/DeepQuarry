@@ -280,6 +280,10 @@ _,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
 0 1
 0
 === end
+=== icon_savefile_export
+2 2 0 1
+1
+=== end
 === icon_set_intensity
 #40302080
 #c0300b80
