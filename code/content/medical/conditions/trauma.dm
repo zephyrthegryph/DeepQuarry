@@ -69,7 +69,7 @@
 	// enough that doctors have a real window.
 	var/drain = (severity / 100) * 0.6
 	if(drain > 0)
-		H.remove_blood(drain)
+		H.remove_blood(H.blood_share(drain))
 
 // Scales with brute damage on the affected organ AND with blood loss.
 // A bleeder with a 60-dam stab on a half-empty body runs much faster

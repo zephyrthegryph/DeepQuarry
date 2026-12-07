@@ -1610,6 +1610,7 @@
 #include "fire_notice_tests.dm"
 #include "atom_broken_notice_tests.dm"
 #include "blast_hooks_tests.dm"
+#include "blood_share_tests.dm"
 #include "vv_list_target_tests.dm"
 #include "setup_early_tests.dm"
 #include "setup_base_tails_tests.dm"

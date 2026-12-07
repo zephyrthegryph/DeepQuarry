@@ -19,7 +19,7 @@
 		hallucinator.status_adjust(STAT_HALLUCINATING, 50)
 		if(prob(10))
 			to_chat(hallucinator, span_danger("Your nose bleeds!"))
-			hallucinator.drip(1)
+			hallucinator.drip(hallucinator.blood_share(1))
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
 
@@ -27,6 +27,6 @@
 	act_message(src, owner, others = span_danger("%U% blocks [attack_text], but pulls a massive charge of mental energy into %T% from the surrounding environment!"))
 	owner.status_adjust(STAT_HALLUCINATING, 75)
 	to_chat(owner, span_danger("Your nose bleeds!"))
-	owner.drip(1)
+	owner.drip(owner.blood_share(1))
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
