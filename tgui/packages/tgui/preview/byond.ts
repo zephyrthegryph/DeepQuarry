@@ -40,7 +40,12 @@ const geometry = () => ({
     }
   },
   parseJson: (text: string) => JSON.parse(text),
-  sendMessage: noop,
+  // Every message the window sends (an act, a size, a log), in order: read by the harness's interaction checks.
+  sendMessage: (type: unknown, payload?: unknown) => {
+    const g = globalThis as any;
+    if (!g.__previewSent) g.__previewSent = [];
+    g.__previewSent.push([type, payload ?? null]);
+  },
   subscribe: () => noop,
   subscribeTo: () => noop,
   // A spritesheet a window asks for at run time (the sprite cache serves every sheet beside the bundle).

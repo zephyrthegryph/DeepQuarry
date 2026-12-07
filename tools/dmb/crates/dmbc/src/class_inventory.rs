@@ -139,7 +139,9 @@ pub fn contribute(
                 .into(),
         );
     }
-    variable_order = projected;
+    // The shared slot order is checked above and is the footer's order (members.rs); it is not a numbering order: every
+    // variable record is a link row numbered in the one `Variable` table (incremental_core.md, lane 11, N1).
+    drop(projected);
     // Procedure IDs are observable through typesof(/type/proc), independently
     // of the class's method footer. Carry the issued encounter roster into
     // the existing linker; its finalizer appends generated executable domains.
@@ -181,10 +183,7 @@ pub fn contribute(
     inventory
         .orders
         .insert(Table::Type, type_order.into_iter().map(Key::Type).collect());
-    for (table, fresh) in [
-        (Table::Variable, variable_order),
-        (Table::Procedure, procedure_order),
-    ] {
+    for (table, fresh) in [(Table::Procedure, procedure_order)] {
         if inventory.orders.contains_key(&table) {
             return Err("fresh append order conflicts with complete table order".into());
         }
@@ -200,20 +199,16 @@ pub fn contribute(
     Ok(())
 }
 
-/// Bind VM Global operands to actual VarIDs. Footer order is a separate
-/// declaration roster and must never be substituted for a variable record ID.
+/// The variable records the class side writes, as link rows (incremental_core.md, lane 11, N1): every declared field's
+/// record is `Key::Variable { owner, name }` (a shared field's row and its slot content come from `contribute`; an instance
+/// field's row is added here), procedure statics are `Key::ProcedureStatic` rows (`contribute`). The link numbers them all
+/// with the frame records (`Key::LocalVariable`) and the builtin `vars` record in one `Variable` table; nothing is pinned
+/// by counting what composition will append before them. Footer order is a separate declaration roster and is never
+/// substituted for a record index.
 pub(crate) fn bind_global_records(
     plan: &ClassProjection,
-    frame_records: usize,
     inventory: &mut LinkInventory,
 ) -> Result<(), String> {
-    let mut next = usize::try_from(
-        *inventory
-            .reserved_prefixes
-            .get(&Table::VariableRecord)
-            .ok_or("variable record prefix missing")?,
-    )
-    .map_err(|_| "variable prefix overflow")?;
     let builtin_vars = inventory
         .entries
         .iter()
@@ -222,44 +217,27 @@ pub(crate) fn bind_global_records(
         // Composition names the builtin record "vars": a link row like every output string (incremental_core.md 11, E1).
         crate::symbolic::string_rows([std::sync::Arc::<[u8]>::from(&b"vars"[..])], inventory);
     }
-    if builtin_vars
-        && !inventory
-            .fixed
-            .iter()
-            .any(|(key, _)| *key == Key::BuiltinGlobalVars)
-    {
-        next = next.checked_add(1).ok_or("builtin variable overflow")?;
-    }
-    next = next
-        .checked_add(frame_records)
-        .ok_or("procedure variable overflow")?;
+    let retained: HashSet<Key> = inventory.fixed.iter().map(|(key, _)| *key).collect();
     let roster = plan.variable_record_roster();
     for record in roster.iter() {
-        match record {
-            crate::class_projection::VariableRecord::Field(index) => {
-                let field = &plan.fields[index];
-                let index = u32::try_from(next).map_err(|_| "field variable overflow")?;
-                next = next.checked_add(1).ok_or("field variable overflow")?;
-                if field.shared {
-                    let key = Key::Variable {
-                        owner: field.owner,
-                        name: field.name,
-                    };
-                    if inventory.fixed.iter().any(|(existing, _)| *existing == key) {
-                        return Err("source field redeclares retained record".into());
-                    }
-                    inventory.fixed.push((key, index));
-                }
-            }
-            crate::class_projection::VariableRecord::ProcedureStatic(index) => {
-                let local = &plan.procedure_statics[index];
-                let index = u32::try_from(next).map_err(|_| "static variable overflow")?;
-                next = next.checked_add(1).ok_or("static variable overflow")?;
-                inventory
-                    .fixed
-                    .push((Key::ProcedureStatic(local.identity), index));
-            }
+        let crate::class_projection::VariableRecord::Field(index) = record else {
+            continue;
+        };
+        let field = &plan.fields[index];
+        if field.shared {
+            continue;
         }
+        let key = Key::Variable {
+            owner: field.owner,
+            name: field.name,
+        };
+        if retained.contains(&key) {
+            return Err("source field redeclares retained record".into());
+        }
+        inventory.entries.push(Entry {
+            key,
+            content: Arc::<[u8]>::from(&b"dm-field-record-v1\0"[..]).into(),
+        });
     }
     inventory.append_orders.remove(&Table::Variable);
     Ok(())
@@ -269,7 +247,7 @@ pub(crate) fn bind_global_records(
 mod global_record_tests {
     use super::*;
     #[test]
-    fn frame_and_nonshared_records_are_counted_without_changing_footer_order() {
+    fn field_records_are_link_rows_without_changing_footer_order() {
         use crate::class_projection::{FieldProjection, ProcedureStaticProjection};
         let owner = SymbolId::of("/");
         let shared = Key::Variable {
@@ -353,9 +331,6 @@ mod global_record_tests {
             ]
         );
         let mut inventory = LinkInventory::default();
-        inventory
-            .reserved_prefixes
-            .insert(Table::VariableRecord, 177);
         inventory.entries.push(Entry {
             key: Key::BuiltinGlobalVars,
             content: Vec::<u8>::new().into(),
@@ -363,11 +338,15 @@ mod global_record_tests {
         inventory
             .append_orders
             .insert(Table::Variable, plan.shared_slot_order.to_vec());
-        bind_global_records(&plan, 7, &mut inventory).unwrap();
-        assert_eq!(
-            inventory.fixed,
-            vec![(shared, 186), (Key::ProcedureStatic(local), 187)]
-        );
+        bind_global_records(&plan, &mut inventory).unwrap();
+        // Nothing is pinned: the instance field's record is a link row, numbered with every other record.
+        assert!(inventory.fixed.is_empty());
+        let instance = Key::Variable {
+            owner,
+            name: SymbolId::of("instance"),
+        };
+        assert!(inventory.entries.iter().any(|entry| entry.key == instance));
+        assert!(!inventory.entries.iter().any(|entry| entry.key == shared));
         assert!(!inventory.append_orders.contains_key(&Table::Variable));
         assert_eq!(
             &*plan.shared_slot_order,

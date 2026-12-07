@@ -44,6 +44,7 @@ pub(super) fn prefix<'a>(
     Ok(&unit.lowered.frame.argument_names[..count])
 }
 
+#[cfg(test)]
 pub(super) fn emit(
     dmb: &mut Dmb,
     strings: &mut StringIndex,
@@ -51,30 +52,36 @@ pub(super) fn emit(
     names: &[String],
     prefix: &[String],
 ) -> Result<(), CompositionError> {
+    emit_numbered(dmb, strings, words, names, prefix, None)
+}
+
+/// `numbering`: the procedure-table key of this frame and the link tables. Each variable record (locals, then formals)
+/// is written at the link's index of `local_variable_key(owner, slot)` (lane 11, N1); without it, records append.
+pub(super) fn emit_numbered(
+    dmb: &mut Dmb,
+    strings: &mut StringIndex,
+    words: impl Into<std::sync::Arc<Vec<u32>>>,
+    names: &[String],
+    prefix: &[String],
+    numbering: Option<(Key, &dm_link::LinkTables)>,
+) -> Result<(), CompositionError> {
     let code = append_list(dmb, words)?;
+    let index_of = |slot: usize| {
+        numbering.and_then(|(owner, tables)| {
+            tables.index(crate::symbolic::local_variable_key(owner, slot as u32))
+        })
+    };
     let mut locals = Vec::with_capacity(names.len());
-    for name in names {
+    for (slot, name) in names.iter().enumerate() {
         let name = strings.intern(dmb, name.as_bytes())?;
-        let id = u32::try_from(dmb.variables.len())
-            .map_err(|_| unsupported("anonymous local overflow"))?;
-        dmb.variables.push(Variable {
-            kind: 0,
-            value: 0,
-            name,
-        });
+        let id = put_variable(dmb, index_of(slot), Variable { kind: 0, value: 0, name })?;
         locals.push(id);
     }
     let locals = append_list(dmb, locals)?;
     let mut arguments = Vec::with_capacity(prefix.len().saturating_mul(4));
-    for name in prefix {
+    for (position, name) in prefix.iter().enumerate() {
         let name = strings.intern(dmb, name.as_bytes())?;
-        let id = u32::try_from(dmb.variables.len())
-            .map_err(|_| unsupported("helper formal overflow"))?;
-        dmb.variables.push(Variable {
-            kind: 0,
-            value: 0,
-            name,
-        });
+        let id = put_variable(dmb, index_of(names.len() + position), Variable { kind: 0, value: 0, name })?;
         // Actual 516.1687 helper formals include preceding and referenced names. The
         // owner's declared types/defaults/value sources are intentionally absent.
         arguments.extend_from_slice(&[0, 0, id, 0]);

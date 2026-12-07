@@ -1109,21 +1109,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             .map(Into::into)
             .chain(initialization_artifacts)
             .collect();
-    let frame_records = contributions
-        .iter()
-        .try_fold(0usize, |count, unit| {
-            count.checked_add(unit.variable_record_count()?)
-        })
-        .and_then(|count| {
-            initialization.iter().try_fold(
-                count,
-                |count, unit: &crate::initialization_artifact::InitializationArtifact| {
-                    count.checked_add(unit.code.procedure.local_names.len())
-                },
-            )
-        })
-        .ok_or_else(|| ColdError::Initializer("variable record count overflow".into()))?;
-    crate::class_inventory::bind_global_records(&projection, frame_records, &mut inventory)
+    crate::class_inventory::bind_global_records(&projection, &mut inventory)
         .map_err(ColdError::Initializer)?;
     inventory.close_section("globals");
     // Composition's own strings (frames, classes, headers, configuration) are listed as link rows

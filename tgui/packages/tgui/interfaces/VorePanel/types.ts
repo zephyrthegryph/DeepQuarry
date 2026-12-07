@@ -174,6 +174,8 @@ export type BellyOptionData = {
   drainmode_options: string[];
   drainmode: string;
   temperature_damage: BooleanLike;
+  /// The spontaneous-vore sides whose belly this is (rear, front, left, right).
+  spont_sides?: string[];
 };
 
 export type BellySoundData = {

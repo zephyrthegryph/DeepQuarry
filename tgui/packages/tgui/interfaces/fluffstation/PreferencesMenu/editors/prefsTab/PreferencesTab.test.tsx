@@ -31,6 +31,8 @@ type Entry = {
   actions?: string[];
   rows: string[];
   merged_into?: string[];
+  moved_to?: string;
+  belly_sides?: string[];
 };
 const entries = inventory.entries as Entry[];
 
@@ -88,18 +90,6 @@ const prefs = {
   soulcatcher_allow_deletion: 0,
   max_voreoverlay_alpha: 200,
   dropdown_preferences: { strip_active: 1, selective_active: 'Digest' },
-};
-
-const spont = {
-  active_belly: 'Stomach',
-  bellies: [
-    { name: 'Stomach', display_name: '' },
-    { name: 'Gullet', display_name: '' },
-  ],
-  spont_rear: null,
-  spont_front: 'Gullet',
-  spont_left: null,
-  spont_right: null,
 };
 
 const adult = { visible_tummies: true, micro_pickup: false };
@@ -216,7 +206,7 @@ const values = {
 };
 
 const editorData = (over: Record<string, any> = {}): any => ({
-  vore_prefs: { prefs, spont, adult, ...over.vore_prefs },
+  vore_prefs: { prefs, adult, ...over.vore_prefs },
   vore_rules: over.vore_rules === undefined ? rules : over.vore_rules,
 });
 
@@ -234,7 +224,6 @@ const modelRows = () =>
   buildRows(
     {
       prefs,
-      spont,
       adult,
       rules: rules as any,
       widgets: page.groups[1].items.map((item) => ({
@@ -338,9 +327,14 @@ describe('the Preferences tab inventory (prefs_tab_inventory)', () => {
 });
 
 describe('the Preferences tab', () => {
-  it('opens on Consent with one row per mechanic and the explanation once', () => {
+  it('opens on Consent with one row per mechanic and no prose', () => {
     renderTab();
-    expect(screen.getAllByText(/checked in order above/).length).toBe(1);
+    expect(screen.queryByText(/checked in order/)).toBeNull();
+    expect(
+      [...document.querySelectorAll('.PrefsTab__navitem')].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(['Consent', 'People', 'Options']);
     expect(screen.getByText('Rules for every mechanic')).toBeDefined();
     expect(screen.getByText('Mechanic devour')).toBeDefined();
     expect(screen.getAllByText('2 rules').length).toBe(1);
@@ -418,7 +412,11 @@ describe('the Preferences tab', () => {
     ) as Element;
     fireEvent.click(globalRow.querySelector('.Button') as Element);
     fireEvent.click(screen.getByText('Add a rule'));
-    fireEvent.click(screen.getByText('Save rule'));
+    fireEvent.click(
+      document.querySelector(
+        '.PrefsRuleEditor .Button--color--good',
+      ) as Element,
+    );
     expect(sent).toEqual([
       [
         'editor_action',
@@ -439,7 +437,10 @@ describe('the Preferences tab', () => {
     renderTab();
     fireEvent.click(nav('People'));
     expect(screen.getAllByText('Sam Twin').length).toBe(2);
-    expect(screen.getByText('(needs re-adding)')).toBeDefined();
+    // The count is in the heading; an entry to re-add is a marker, its reason a tooltip.
+    expect(screen.getByText('Allow list 3/50')).toBeDefined();
+    expect(document.querySelectorAll('[data-legacy]').length).toBe(1);
+    expect(screen.queryByText(/needs re-adding/)).toBeNull();
     expect(screen.getByText('Refused')).toBeDefined();
     const row = screen.getByText('Pin Tester').parentElement as HTMLElement;
     fireEvent.click(row.querySelectorAll('.Button')[0]);
@@ -462,7 +463,7 @@ describe('the Preferences tab', () => {
     });
     expect(screen.getByText('Overlay opacity limit')).toBeDefined();
     expect(
-      screen.getByText('Sounds and effects', { selector: '.PrefsTab__title' }),
+      screen.getByText('Options', { selector: '.PrefsTab__title' }),
     ).toBeDefined();
     // A help-only word: "teleporters" is in the spontaneous prey help, not its label.
     fireEvent.change(screen.getByPlaceholderText('Search settings'), {
@@ -473,14 +474,14 @@ describe('the Preferences tab', () => {
       screen.getByText('Consent', { selector: '.PrefsTab__title' }),
     ).toBeDefined();
     fireEvent.change(screen.getByPlaceholderText('Search settings'), {
-      target: { value: '' },
+      target: { value: 'zzzz' },
     });
-    expect(screen.getAllByText(/checked in order above/).length).toBe(1);
+    expect(screen.getByText('No match.')).toBeDefined();
   });
 
   it('keeps the open section, rules and search across a data update', () => {
     const view = renderTab();
-    fireEvent.click(nav('Spawning'));
+    fireEvent.click(nav('Options'));
     expect(screen.getByText('Auto-accept latejoin prey')).toBeDefined();
     view.rerender(
       <PreferencesTab
@@ -519,7 +520,6 @@ describe('the Preferences tab', () => {
       buildRows(
         {
           prefs: rowPrefs,
-          spont,
           adult: { visible_tummies: on, micro_pickup: on },
           rules: rules as any,
           widgets: [],
@@ -530,7 +530,7 @@ describe('the Preferences tab', () => {
     expect(labels(offPrefs, false)).toEqual(labels(prefs, true));
   });
 
-  it('shows rows governed by an off master disabled with one line why, not hidden', () => {
+  it('shows rows governed by an off master disabled, why as a tooltip, not hidden', () => {
     const devourOff = {
       ...rules,
       mechanics: rules.mechanics.map((m) =>
@@ -538,8 +538,8 @@ describe('the Preferences tab', () => {
       ),
     };
     renderTab(editorData({ vore_rules: devourOff }));
-    fireEvent.click(nav('As prey'));
-    expect(screen.getAllByText(/"Be eaten" is set to No/).length).toBe(1);
+    fireEvent.click(nav('Options'));
+    expect(screen.queryByText(/"Be eaten" is set to No/)).toBeNull();
     const autotransfer = document.querySelector(
       '[data-row="autotransfer"] [role="switch"]',
     ) as Element;
@@ -551,14 +551,67 @@ describe('the Preferences tab', () => {
   it('says so when there is no body, and keeps the settings that need none', () => {
     renderTab(
       editorData({
-        vore_prefs: { prefs: null, spont: null },
+        vore_prefs: { prefs: null },
         vore_rules: null,
       }),
     );
-    expect(screen.getAllByText(/once you have a body/).length).toBe(1);
-    fireEvent.click(nav('Size and handling'));
+    expect(screen.getAllByText('No body.').length).toBe(1);
     expect(screen.getByText('Pick up micros with help')).toBeDefined();
-    fireEvent.click(nav('Backup and resleeving'));
     expect(screen.getByText('Mind scan at spawn')).toBeDefined();
+  });
+  it('files the options under small headings in one section', () => {
+    renderTab();
+    fireEvent.click(nav('Options'));
+    const headings = [...document.querySelectorAll('.PrefsTab__heading')].map(
+      (h) => h.textContent,
+    );
+    expect(headings).toEqual([
+      'Prey',
+      'Size',
+      'Privacy',
+      'Spawning',
+      'Effects',
+      'Backup',
+    ]);
+  });
+
+  it('keeps an open rule form and its draft when an update drops and restores the rules', () => {
+    const view = renderTab();
+    fireEvent.click(screen.getByText('2 rules'));
+    fireEvent.click(screen.getByText('Add a rule'));
+    fireEvent.click(screen.getByText('Condition'));
+    expect(
+      document.querySelectorAll('.PrefsRuleEditor__condition').length,
+    ).toBe(2);
+    // An answer without the rules unmounts the list; the next one brings it back.
+    view.rerender(
+      <PreferencesTab
+        page={page as any}
+        values={values}
+        editorData={editorData({ vore_rules: null })}
+      />,
+    );
+    expect(document.querySelector('.PrefsRuleEditor')).toBeNull();
+    view.rerender(
+      <PreferencesTab
+        page={page as any}
+        values={values}
+        editorData={editorData()}
+      />,
+    );
+    expect(
+      document.querySelectorAll('.PrefsRuleEditor__condition').length,
+    ).toBe(2);
+    expect(sent).toEqual([]);
+  });
+
+  it('records the spontaneous bellies as moved to the belly editor, not on the tab', () => {
+    const moved = entries.filter((e) => e.moved_to);
+    expect(moved.map((e) => [e.action, e.moved_to])).toEqual([
+      ['set_spont_belly', 'belly_editor'],
+    ]);
+    renderTab();
+    const ids = shownRowIds();
+    expect([...ids].filter((id) => id.startsWith('spont_'))).toEqual([]);
   });
 });

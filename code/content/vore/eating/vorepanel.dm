@@ -238,6 +238,24 @@ SETTER(/datum/vore_look, unsaved_changes)
 /datum/vore_look/proc/is_setup()
 	return !!setup_for
 
+/// The mob whose spontaneous-vore bellies this panel's belly editor shows and changes: the body in the round, or in setup mode the
+/// creator's player's own mob (a character setting, stored and saved with its vore settings, not with the slot's bellies).
+/datum/vore_look/proc/spont_holder()
+	return setup_for ? setup_for.client()?.mob : host()
+
+/// Keeps the spontaneous-vore sides that named a belly when it is renamed (`new_name`) or deleted (null). In setup mode the change is a
+/// character setting of the player's mob, saved with its vore settings at once; in the round it waits for the panel's save like the rest.
+/datum/vore_look/proc/spont_follow_belly(old_name, new_name)
+	var/mob/holder = spont_holder()
+	if(!holder || !old_name)
+		return
+	var/changed = vore_spont_rename(holder, old_name, new_name)
+	if(!changed)
+		return
+	log_vore("[key_name(holder)]: [changed] spontaneous-vore side(s) of belly [old_name] [new_name ? "moved to [new_name] (renamed)" : "cleared (deleted)"][is_setup() ? " in character setup" : ""]")
+	if(is_setup())
+		holder.save_vore_settings()
+
 /// Why an op that needs a body in the round (its contents, its prey, its size, the soulcatcher's captured minds) is refused in setup mode, or null.
 /datum/vore_look/proc/setup_world_refusal(datum/act/op/A)
 	return setup_for ? msg_reason("the character creator's belly setup has no body in the round") : null

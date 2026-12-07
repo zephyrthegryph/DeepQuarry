@@ -1,0 +1,12 @@
+{
+	"__base": "preferences",
+	"__click": ["Consent", "2 rules"],
+	"__check": [
+		{ "click": "Add a rule" },
+		{ "sent": 0 },
+		{ "expect": ".PrefsRuleEditor" },
+		{ "update": true },
+		{ "expect": ".PrefsRuleEditor" },
+		{ "sent": 0 }
+	]
+}

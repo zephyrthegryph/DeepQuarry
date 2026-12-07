@@ -82,9 +82,6 @@ impl PreparedContribution {
         self.selected_facts.as_ref()
     }
 
-    pub(crate) fn variable_record_count(&self) -> Option<usize> {
-        self.contribution.variable_record_count()
-    }
     pub(crate) fn is_reusable(&self) -> bool {
         self.modified_recipes.is_some()
     }

@@ -134,9 +134,7 @@ export const VorePanelTabs = (props: { data: Data }) => {
         </Tabs>
       </Stack.Item>
       <Stack.Item grow>
-        {tabs[active_tab] || (
-          <EmptyState>This tab's data has not arrived yet.</EmptyState>
-        )}
+        {tabs[active_tab] || <EmptyState>Loading.</EmptyState>}
       </Stack.Item>
     </Stack>
   );

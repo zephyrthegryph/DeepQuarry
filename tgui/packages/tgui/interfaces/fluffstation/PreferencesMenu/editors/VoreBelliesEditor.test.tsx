@@ -35,7 +35,8 @@ describe('the Bellies tab of character setup', () => {
     expect(screen.getByText('My Bellies')).toBeDefined();
     expect(screen.getAllByText(/Gullet/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Crop/)).toBeDefined();
-    expect(screen.getByText(/saved to the slot as you/)).toBeDefined();
+    // No note above the panel: the tab is the panel.
+    expect(screen.queryByText(/saved to the slot/)).toBeNull();
   });
 
   it('shows the setup tabs only, with no save or discard', () => {
@@ -62,6 +63,6 @@ describe('the Bellies tab of character setup', () => {
     render(
       <VoreBelliesEditor data={{ slot: 1, in_round: false, panel: null }} />,
     );
-    expect(screen.getByText(/no vore save/)).toBeDefined();
+    expect(screen.getByText('No vore save.')).toBeDefined();
   });
 });
