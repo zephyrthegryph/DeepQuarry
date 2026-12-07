@@ -362,6 +362,19 @@ impl Runner {
             for (op, ns, n) in ops.iter().take(20) {
                 eprintln!("[profile]   {:>8.1} ms {:>10} runs {:#x} {}", *ns as f64 / 1e6, n, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
             }
+            if rustydream_bvm::COUNT_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed) {
+                let mut al: Vec<(usize, u64)> = (0..now.op_allocs.len())
+                    .map(|i| (i, now.op_allocs[i] - base.op_allocs.get(i).copied().unwrap_or(0)))
+                    .filter(|e| e.1 > 0)
+                    .collect();
+                al.sort_by(|a, b| b.1.cmp(&a.1));
+                let all: u64 = al.iter().map(|e| e.1).sum();
+                eprintln!("[profile] `{name}` heap allocations by opcode ({all} in all; nested calls run synchronously count under their opcode):");
+                for (op, n) in al.iter().take(15) {
+                    let runs = now.executed.get(*op).copied().unwrap_or(0) - base.executed.get(*op).copied().unwrap_or(0);
+                    eprintln!("[profile]   {:>10} allocations {:>6.2} per run {:#x} {}", n, *n as f64 / runs.max(1) as f64, op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
+                }
+            }
             eprintln!("[profile] `{name}` GetVar/SetVar by variable kind (sampled, estimated ms, est. runs, ns each):");
             let mut kinds: Vec<(&(&str, &str), u64, u64)> = now
                 .var_nanos

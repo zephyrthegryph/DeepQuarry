@@ -1,15 +1,20 @@
-//! Pre-decoded instructions: the common opcodes resolved once per proc, at its first run.
+//! The decoded form of a proc: one [`Fast`] per instruction, built once per proc at its first run and kept with the proc.
 //!
 //! The image keeps BYOND's instructions (opcode + operand vector, variable operands as `VarRef` trees); executing one walks
 //! the tree (`read_var` -> `read_var_raw` -> `SetCache` -> `Field`), builds a `Place` for a write and threads a `Result` through
-//! each level. For the shapes that make up most of the executed instructions, [`Fast`] holds the resolved form: a local's
-//! index, a field read's receiver and name and its own field-cache entry (a dense site, so it never collides), a jump's
-//! target. Anything else is [`Fast::Generic`] and runs through `exec` unchanged, so behaviour is defined in one place: each
-//! fast form does exactly what the generic path does for its shape (the conformance corpora and the boot's test match
-//! check it), including the Cache register a `SetCache` leaves behind and the deleted-object read as null.
+//! each level. The decoded array is total: every instruction has an entry, so [`Vm::run`] has one path. The common shapes
+//! have their own resolved form (a local's index, a field read's receiver, name and own field-cache entry, a jump's target and
+//! whether it is a loop back-edge, a global proc's id and argument count, a number constant); every other instruction is
+//! [`Fast::Generic`], which runs `exec` on the original instruction, so its behaviour is defined in one place. Debug markers
+//! are [`Fast::Nop`]. Each specialised form does exactly what `exec` does for its shape, and where a form only covers the
+//! number case (comparisons, arithmetic, `++`, `+=`, `for (x in a to b)`), any other operand runs `exec` unchanged (the
+//! conformance corpora and the boot's test match check it), including the Cache register a `SetCache` leaves behind and the
+//! deleted-object read as null.
 //!
-//! Built per proc into [`Vm::fast`] the first time [`Vm::run`] enters the proc; `BVM_PROFILE` times fast and generic
-//! instructions alike, by opcode.
+//! [`Vm::step`] runs one decoded instruction and says how the loop goes on ([`Flow`]): the same frame, a loop back-edge (where
+//! the loop charges its budget and answers a stall dump), or a frame change (a call, a return, any `exec`). Nothing is
+//! checked per instruction beyond the decoded entry itself; `BVM_PROFILE` times decoded and generic instructions alike, by opcode,
+//! in a second copy of the loop.
 
 use std::sync::Arc;
 
@@ -17,12 +22,42 @@ use rustydream_image::{Insn, Operand, ProcId, StrId, VarRef};
 
 use crate::host::Host;
 use crate::value::Value;
-use crate::vm::{Fiber, Step, Trap, Vm};
+use crate::vm::{Fiber, RetMode, Step, Trap, Vm};
+
+/// A number as BYOND's bit operators take it (`arith::to_int`): NaN is 0.
+#[inline(always)]
+fn int24(n: f32) -> i64 {
+    if n.is_nan() {
+        0
+    } else {
+        n as i64
+    }
+}
+
+/// How the interpreter loop continues after one decoded instruction.
+pub(crate) enum Flow {
+    /// The same frame, the next instruction.
+    Same,
+    /// A loop back-edge was taken: the loop charges its budget here.
+    Back,
+    /// The frame may have changed (a call, a return, an `exec`d instruction), or the fiber stops: `Ok(Step::Next)` carries on.
+    Out(Result<Step, Trap>),
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Fast {
     /// Run the instruction through `exec`.
     Generic,
+    /// DbgFile / DbgLine: no effect.
+    Nop,
+    /// SetVar (pop) to an argument.
+    SetArg(u32),
+    /// GetVar / SetVar of `.`, `src`, a global.
+    GetDot,
+    SetDot,
+    GetSrc,
+    GetGlobal(u32),
+    SetGlobal(u32),
     /// GetVar of a local / an argument.
     GetLocal(u32),
     GetArg(u32),
@@ -39,8 +74,9 @@ pub(crate) enum Fast {
     SetCacheField { name: StrId, site: u32 },
     /// PushInt.
     PushNum(f32),
-    /// Jmp, Jnz, Jz (to a target in the proc).
+    /// Jmp, Jnz, Jz (to a target in the proc); a backward Jmp / JmpLoop is a loop back-edge.
     Jmp(u32),
+    JmpBack(u32),
     Jnz(u32),
     Jz(u32),
     /// Test: pop, set the flag to its truth.
@@ -57,6 +93,35 @@ pub(crate) enum Fast {
     /// Ret (pop the value) and End.
     Ret,
     End,
+    /// Pop, PopN.
+    Pop,
+    PopN(u32),
+    /// Teq / CmpText (pop the right operand, keep the left, set the flag), Tne.
+    Teq,
+    Tne,
+    /// Tlt, Tgt, Tle, Tge (the opcode): numbers compare here, anything else through `compare`.
+    Cmp(u16),
+    /// Add, Sub, Mul, Div, Band, Bor, Bxor (the opcode): numbers here, anything else through `binary`.
+    Arith(u16),
+    /// ListGet / ListSet of a plain list by a number; anything else through `exec`.
+    ListGet,
+    ListSet,
+    /// IsType.
+    IsType,
+    /// Call / CallStatement of a proc on a receiver in a local (`recv` 0), an argument (1) or `src` (2), with a plain argument
+    /// count: the proc the receiver's type runs is cached at `site` ([`Vm::call_ic`]); a receiver that is no object, a cache
+    /// miss with no proc, or a world proc runs through `exec`.
+    CallMethod { recv: u8, n: u16, idx: u32, site: u32 },
+    /// PreInc..Dec (the opcode) of a local holding a number; anything else through `exec`.
+    IncLocal { local: u32, op: u16 },
+    /// AugAdd / AugSub (the opcode) of a local, both numbers; anything else through `exec`.
+    AugLocal { local: u32, op: u16 },
+    /// Check2Numbers.
+    Check2,
+    /// ForRange into a local (`for(var/i in a to b)`); `exit` is the loop's end.
+    ForRangeLocal { exit: u32, local: u32 },
+    /// CallGlob with a plain argument count.
+    CallGlob { proc: u32, n: u32 },
 }
 
 /// Where a fast field access receives its object.
@@ -80,8 +145,8 @@ impl Vm {
         let image = self.image.clone();
         let code = &image.procs[i].code;
         let mut out = Vec::with_capacity(code.len());
-        for insn in code.iter() {
-            out.push(self.decode_fast(insn, code.len()));
+        for (at, insn) in code.iter().enumerate() {
+            out.push(self.decode_fast(insn, at, code.len()));
         }
         let f: Arc<[Fast]> = out.into();
         self.fast[i] = Some(f.clone());
@@ -94,18 +159,26 @@ impl Vm {
         s
     }
 
-    fn decode_fast(&mut self, insn: &Insn, len: usize) -> Fast {
+    fn decode_fast(&mut self, insn: &Insn, at: usize, len: usize) -> Fast {
         let tgt = |insn: &Insn| match insn.operands.first() {
             Some(Operand::Target(t)) if (*t as usize) <= len => Some(*t),
             _ => None,
         };
+        let local_operand = |insn: &Insn, i: usize| match insn.operands.get(i) {
+            Some(Operand::Var(VarRef::Local(l))) => Some(*l),
+            _ => None,
+        };
         match insn.opcode {
+            0x84 | 0x85 => Fast::Nop,
             0x33 | 0x34 => {
                 let Some(Operand::Var(v)) = insn.operands.first() else { return Fast::Generic };
                 let get = insn.opcode == 0x33;
                 let field = match v {
                     VarRef::Local(l) => return if get { Fast::GetLocal(*l) } else { Fast::SetLocal(*l) },
-                    VarRef::Arg(a) if get => return Fast::GetArg(*a),
+                    VarRef::Arg(a) => return if get { Fast::GetArg(*a) } else { Fast::SetArg(*a) },
+                    VarRef::Dot => return if get { Fast::GetDot } else { Fast::SetDot },
+                    VarRef::Src if get => return Fast::GetSrc,
+                    VarRef::Global(g) => return if get { Fast::GetGlobal(g.index() as u32) } else { Fast::SetGlobal(g.index() as u32) },
                     VarRef::Field(n) => (Recv::Cache, *n),
                     VarRef::SetCache(a, b) => match (a.as_ref(), b.as_ref()) {
                         (VarRef::Local(l), VarRef::Field(n)) => (Recv::Local(*l), *n),
@@ -131,7 +204,11 @@ impl Vm {
                 Some(Operand::Word(w)) => Fast::PushNum(*w as u16 as f32),
                 _ => Fast::Generic,
             },
-            0x0f | 0xf8 => tgt(insn).map_or(Fast::Generic, Fast::Jmp),
+            0x0f | 0xf8 => match tgt(insn) {
+                Some(t) if (t as usize) <= at => Fast::JmpBack(t),
+                Some(t) => Fast::Jmp(t),
+                None => Fast::Generic,
+            },
             0x10 | 0xf9 => tgt(insn).map_or(Fast::Generic, Fast::Jnz),
             0x11 | 0xfa => tgt(insn).map_or(Fast::Generic, Fast::Jz),
             0x0d => Fast::Test,
@@ -150,139 +227,465 @@ impl Vm {
             0xb3 => tgt(insn).map_or(Fast::Generic, Fast::JmpAnd),
             0x12 => Fast::Ret,
             0x00 => Fast::End,
+            0x51 => Fast::Pop,
+            0xfb => match insn.operands.first() {
+                Some(Operand::Word(n)) => Fast::PopN(*n),
+                _ => Fast::Generic,
+            },
+            0x37 | 0x71 => Fast::Teq,
+            0x38 => Fast::Tne,
+            0x39..=0x3c => Fast::Cmp(insn.opcode as u16),
+            0x3e..=0x41 | 0x7e..=0x80 => Fast::Arith(insn.opcode as u16),
+            0x7b => Fast::ListGet,
+            0x7c => Fast::ListSet,
+            0x7d => Fast::IsType,
+            0x29 | 0x2a => {
+                let (Some(Operand::Var(VarRef::SetCache(a, b))), Some(Operand::Word(n))) = (insn.operands.first(), insn.operands.get(1)) else { return Fast::Generic };
+                if *n == 0xffff || *n > u16::MAX as u32 || !matches!(b.as_ref(), VarRef::StaticProc(_) | VarRef::DynamicProc(_)) {
+                    return Fast::Generic;
+                }
+                let (recv, idx) = match a.as_ref() {
+                    VarRef::Local(l) => (0u8, *l),
+                    VarRef::Arg(x) => (1, *x),
+                    VarRef::Src => (2, 0),
+                    _ => return Fast::Generic,
+                };
+                let site = self.call_ic.len() as u32;
+                self.call_ic.push((u32::MAX, 0));
+                Fast::CallMethod { recv, n: *n as u16, idx, site }
+            }
+            0x62..=0x67 => local_operand(insn, 0).map_or(Fast::Generic, |local| Fast::IncLocal { local, op: insn.opcode as u16 }),
+            0x45 | 0x46 => local_operand(insn, 0).map_or(Fast::Generic, |local| Fast::AugLocal { local, op: insn.opcode as u16 }),
+            0xfc => Fast::Check2,
+            0xfd => match (tgt(insn), local_operand(insn, 1)) {
+                (Some(exit), Some(local)) => Fast::ForRangeLocal { exit, local },
+                _ => Fast::Generic,
+            },
+            0x30 => match (insn.operands.first(), insn.operands.get(1)) {
+                (Some(Operand::Word(n)), Some(Operand::Proc(p))) if *n != 0xffff => Fast::CallGlob { proc: p.0, n: *n },
+                (Some(Operand::Word(n)), Some(Operand::Word(p))) if *n != 0xffff => Fast::CallGlob { proc: *p, n: *n },
+                _ => Fast::Generic,
+            },
             _ => Fast::Generic,
         }
     }
 
-    /// Run one instruction: its fast form when it has one, else `exec`.
+    /// Run one decoded instruction. `insn` is the original instruction (what `exec` runs for [`Fast::Generic`] and for the
+    /// cases a specialised form leaves to it); the frame's pc already points past it.
     #[inline(always)]
-    pub(crate) fn exec_fast<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fast: Fast) -> Result<Step, Trap> {
+    pub(crate) fn step<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fast: Fast) -> Flow {
+        macro_rules! tr {
+            ($e:expr) => {
+                match $e {
+                    Ok(v) => v,
+                    Err(t) => return Flow::Out(Err(t)),
+                }
+            };
+        }
+        macro_rules! out {
+            ($e:expr) => {
+                return match $e {
+                    Ok(Step::Next) => Flow::Same,
+                    other => Flow::Out(other),
+                }
+            };
+        }
         match fast {
-            Fast::Generic => self.exec(host, fib, insn),
+            Fast::Generic => {
+                crate::vm::CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
+                Flow::Out(self.exec(host, fib, insn))
+            }
+            Fast::Nop => Flow::Same,
             Fast::GetLocal(i) => {
                 let v = Vm::frame(fib).locals.get(i as usize).cloned().unwrap_or(Value::Null);
                 let v = Vm::live(host, v);
                 fib.stack.push(v);
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::GetArg(i) => {
                 let v = Vm::frame(fib).args.get(i as usize).cloned().unwrap_or(Value::Null);
                 let v = Vm::live(host, v);
                 fib.stack.push(v);
-                Ok(Step::Next)
+                Flow::Same
+            }
+            Fast::GetDot => {
+                let v = Vm::live(host, Vm::frame(fib).dot.clone());
+                fib.stack.push(v);
+                Flow::Same
+            }
+            Fast::GetSrc => {
+                let v = Vm::live(host, Vm::frame(fib).src.clone());
+                fib.stack.push(v);
+                Flow::Same
+            }
+            Fast::GetGlobal(g) => {
+                let v = Vm::live(host, self.globals.get(g as usize).cloned().unwrap_or(Value::Null));
+                fib.stack.push(v);
+                Flow::Same
             }
             Fast::SetLocal(i) => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 let f = Vm::frame(fib);
                 let i = i as usize;
                 if i >= f.locals.len() {
                     f.locals.resize(i + 1, Value::Null);
                 }
                 f.locals[i] = v;
-                Ok(Step::Next)
+                Flow::Same
+            }
+            Fast::SetArg(i) => {
+                let v = tr!(Vm::pop(fib));
+                let f = Vm::frame(fib);
+                let i = i as usize;
+                if i >= f.args.len() {
+                    f.args.resize(i + 1, Value::Null);
+                }
+                f.args[i] = v;
+                Flow::Same
+            }
+            Fast::SetDot => {
+                let v = tr!(Vm::pop(fib));
+                Vm::frame(fib).dot = v;
+                Flow::Same
+            }
+            Fast::SetGlobal(g) => {
+                let v = tr!(Vm::pop(fib));
+                let i = g as usize;
+                if i >= self.globals.len() {
+                    self.globals.resize(i + 1, Value::Null);
+                }
+                self.globals_gen += 1;
+                self.globals[i] = v;
+                Flow::Same
             }
             Fast::GetLocalField { local, name, site } => {
                 let f = Vm::frame(fib);
                 let recv = Vm::live(host, f.locals.get(local as usize).cloned().unwrap_or(Value::Null));
-                self.fast_get_field(host, fib, recv, name, site, true)
+                out!(self.fast_get_field(host, fib, recv, name, site, true))
             }
             Fast::GetArgField { arg, name, site } => {
                 let f = Vm::frame(fib);
                 let recv = Vm::live(host, f.args.get(arg as usize).cloned().unwrap_or(Value::Null));
-                self.fast_get_field(host, fib, recv, name, site, true)
+                out!(self.fast_get_field(host, fib, recv, name, site, true))
             }
             Fast::GetSrcField { name, site } => {
                 let recv = Vm::live(host, Vm::frame(fib).src.clone());
-                self.fast_get_field(host, fib, recv, name, site, true)
+                out!(self.fast_get_field(host, fib, recv, name, site, true))
             }
             Fast::GetCacheField { name, site } => {
                 let recv = Vm::frame(fib).cache.clone();
-                self.fast_get_field(host, fib, recv, name, site, false)
+                out!(self.fast_get_field(host, fib, recv, name, site, false))
             }
             Fast::SetLocalField { local, name, site } => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 let f = Vm::frame(fib);
                 let recv = Vm::live(host, f.locals.get(local as usize).cloned().unwrap_or(Value::Null));
-                self.fast_set_field(host, fib, recv, name, site, true, v, insn)
+                out!(self.fast_set_field(host, fib, recv, name, site, true, v, insn))
             }
             Fast::SetSrcField { name, site } => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 let recv = Vm::live(host, Vm::frame(fib).src.clone());
-                self.fast_set_field(host, fib, recv, name, site, true, v, insn)
+                out!(self.fast_set_field(host, fib, recv, name, site, true, v, insn))
             }
             Fast::SetCacheField { name, site } => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 let recv = Vm::frame(fib).cache.clone();
-                self.fast_set_field(host, fib, recv, name, site, false, v, insn)
+                out!(self.fast_set_field(host, fib, recv, name, site, false, v, insn))
             }
             Fast::PushNum(n) => {
                 fib.stack.push(Value::Num(n));
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::Jmp(t) => {
                 Vm::frame(fib).pc = t as usize;
-                Ok(Step::Next)
+                Flow::Same
+            }
+            Fast::JmpBack(t) => {
+                Vm::frame(fib).pc = t as usize;
+                Flow::Back
             }
             Fast::Jnz(t) => {
                 let f = Vm::frame(fib);
                 if f.flag {
+                    let back = (t as usize) < f.pc;
                     f.pc = t as usize;
+                    if back {
+                        return Flow::Back;
+                    }
                 }
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::Jz(t) => {
                 let f = Vm::frame(fib);
                 if !f.flag {
+                    let back = (t as usize) < f.pc;
                     f.pc = t as usize;
+                    if back {
+                        return Flow::Back;
+                    }
                 }
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::Test => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 Vm::frame(fib).flag = v.truthy();
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::PushNull => {
                 fib.stack.push(Value::Null);
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::PushStr(s) => {
                 let t = self.str_value(s);
                 fib.stack.push(Value::Str(t));
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::Not => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 fib.stack.push(Value::bool(!v.truthy()));
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::IsNull => {
-                let v = Vm::pop(fib)?;
+                let v = tr!(Vm::pop(fib));
                 fib.stack.push(Value::bool(v.is_null()));
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::JmpOr(t) => {
-                if Vm::peek_ref(fib)?.truthy() {
+                if tr!(Vm::peek_ref(fib)).truthy() {
                     Vm::frame(fib).pc = t as usize;
                 } else {
                     fib.stack.pop();
                 }
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::JmpAnd(t) => {
-                if !Vm::peek_ref(fib)?.truthy() {
+                if !tr!(Vm::peek_ref(fib)).truthy() {
                     Vm::frame(fib).pc = t as usize;
                 } else {
                     fib.stack.pop();
                 }
-                Ok(Step::Next)
+                Flow::Same
             }
             Fast::Ret => {
-                let v = Vm::pop(fib)?;
-                self.do_return(fib, Some(v))
+                let v = tr!(Vm::pop(fib));
+                Flow::Out(self.do_return(fib, Some(v)))
             }
-            Fast::End => self.do_return(fib, None),
+            Fast::End => Flow::Out(self.do_return(fib, None)),
+            Fast::Pop => {
+                tr!(Vm::pop(fib));
+                Flow::Same
+            }
+            Fast::PopN(n) => {
+                let base = Vm::frame(fib).base;
+                let n = n as usize;
+                if fib.stack.len() < base + n {
+                    return Flow::Out(Err(Trap::Runtime("value stack underflow".into())));
+                }
+                let keep = fib.stack.len() - n;
+                fib.stack.truncate(keep);
+                Flow::Same
+            }
+            Fast::Teq => {
+                let b = tr!(Vm::pop(fib));
+                let eq = tr!(Vm::peek_ref(fib)).dm_eq(&b);
+                Vm::frame(fib).flag = eq;
+                Flow::Same
+            }
+            Fast::Tne => {
+                let b = tr!(Vm::pop(fib));
+                let a = tr!(Vm::pop(fib));
+                fib.stack.push(Value::bool(!a.dm_eq(&b)));
+                Flow::Same
+            }
+            Fast::Cmp(op) => {
+                let b = tr!(Vm::pop(fib));
+                let a = tr!(Vm::pop(fib));
+                let r = match (&a, &b) {
+                    (Value::Num(x), Value::Num(y)) => match op {
+                        0x39 => x < y,
+                        0x3a => x > y,
+                        0x3b => x <= y,
+                        _ => x >= y,
+                    },
+                    _ => tr!(self.compare(host, op as u32, &a, &b)),
+                };
+                fib.stack.push(Value::bool(r));
+                Flow::Same
+            }
+            Fast::Arith(op) => {
+                let b = tr!(Vm::pop(fib));
+                let a = tr!(Vm::pop(fib));
+                let r = match (&a, &b) {
+                    (Value::Num(x), Value::Num(y)) if op != 0x41 || *y != 0.0 => Value::Num(match op {
+                        0x3e => x + y,
+                        0x3f => x - y,
+                        0x40 => x * y,
+                        0x41 => x / y,
+                        // 24-bit integers, as `binary` computes them.
+                        0x7e => (int24(*x) & int24(*y) & 0xff_ffff) as f32,
+                        0x7f => ((int24(*x) | int24(*y)) & 0xff_ffff) as f32,
+                        _ => ((int24(*x) ^ int24(*y)) & 0xff_ffff) as f32,
+                    }),
+                    _ => tr!(self.binary(host, op as u32, a, b)),
+                };
+                fib.stack.push(r);
+                Flow::Same
+            }
+            Fast::IncLocal { local, op } => {
+                let f = Vm::frame(fib);
+                let Some(Value::Num(n)) = f.locals.get(local as usize) else { return self.generic(host, fib, insn) };
+                let n = *n;
+                let new = if matches!(op, 0x62 | 0x63 | 0x66) { n + 1.0 } else { n - 1.0 };
+                f.locals[local as usize] = Value::Num(new);
+                match op {
+                    0x62 | 0x64 => fib.stack.push(Value::Num(new)),
+                    0x63 | 0x65 => fib.stack.push(Value::Num(n)),
+                    _ => {}
+                }
+                Flow::Same
+            }
+            Fast::AugLocal { local, op } => {
+                let base = Vm::frame(fib).base;
+                let rhs = match fib.stack.last() {
+                    Some(Value::Num(r)) if fib.stack.len() > base => *r,
+                    _ => return self.generic(host, fib, insn),
+                };
+                let f = Vm::frame(fib);
+                let Some(Value::Num(old)) = f.locals.get(local as usize) else { return self.generic(host, fib, insn) };
+                let new = if op == 0x45 { *old + rhs } else { *old - rhs };
+                f.locals[local as usize] = Value::Num(new);
+                f.eval = Value::Num(new);
+                fib.stack.pop();
+                Flow::Same
+            }
+            Fast::Check2 => {
+                let len = fib.stack.len();
+                if len < 2 {
+                    return Flow::Out(Err(Trap::Runtime("stack underflow".into())));
+                }
+                if fib.stack[len - 2..].iter().any(|v| v.as_num().is_none()) {
+                    return Flow::Out(Err(Trap::Runtime("Invalid range in for loop".into())));
+                }
+                Flow::Same
+            }
+            Fast::ForRangeLocal { exit, local } => {
+                let len = fib.stack.len();
+                let (cur, end) = match (len.checked_sub(2).map(|i| &fib.stack[i..]), ()) {
+                    (Some([Value::Num(c), Value::Num(e)]), ()) => (*c, *e),
+                    _ => return self.generic(host, fib, insn),
+                };
+                if cur <= end {
+                    fib.stack[len - 2] = Value::Num(cur + 1.0);
+                    let f = Vm::frame(fib);
+                    let i = local as usize;
+                    if i >= f.locals.len() {
+                        f.locals.resize(i + 1, Value::Null);
+                    }
+                    f.locals[i] = Value::Num(cur);
+                } else {
+                    Vm::frame(fib).pc = exit as usize;
+                }
+                Flow::Same
+            }
+            Fast::ListGet => {
+                let len = fib.stack.len();
+                if len >= Vm::frame(fib).base + 2 {
+                    if let [Value::List(l), Value::Num(n)] = &fib.stack[len - 2..] {
+                        let (l, i) = (*l, *n as i64);
+                        let item = match host.lists().get(l) {
+                            Some(list) if list.vars_of.is_none() && !list.alist && i >= 1 => list.items.get(i as usize - 1).cloned(),
+                            _ => None,
+                        };
+                        if let Some(v) = item {
+                            fib.stack.truncate(len - 2);
+                            let v = Vm::live(host, v);
+                            fib.stack.push(v);
+                            return Flow::Same;
+                        }
+                    }
+                }
+                self.generic(host, fib, insn)
+            }
+            Fast::ListSet => {
+                let len = fib.stack.len();
+                if len >= Vm::frame(fib).base + 3 {
+                    if let [Value::List(l), Value::Num(_)] = &fib.stack[len - 2..] {
+                        let l = *l;
+                        if host.lists().get(l).is_some_and(|list| list.vars_of.is_none()) {
+                            let key = fib.stack.pop().unwrap_or(Value::Null);
+                            fib.stack.pop();
+                            let v = fib.stack.pop().unwrap_or(Value::Null);
+                            tr!(host.lists().set_index(l, &key, v).map_err(Trap::Runtime));
+                            return Flow::Same;
+                        }
+                    }
+                }
+                self.generic(host, fib, insn)
+            }
+            Fast::IsType => {
+                let t = tr!(Vm::pop(fib));
+                let v = tr!(Vm::pop(fib));
+                let r = self.is_type(host, &v, &t);
+                fib.stack.push(Value::bool(r));
+                Flow::Same
+            }
+            Fast::CallMethod { recv, n, idx, site } => {
+                let f = Vm::frame(fib);
+                let r = match recv {
+                    0 => f.locals.get(idx as usize).cloned().unwrap_or(Value::Null),
+                    1 => f.args.get(idx as usize).cloned().unwrap_or(Value::Null),
+                    _ => f.src.clone(),
+                };
+                let Value::Obj(o) = Vm::live(host, r) else { return self.generic(host, fib, insn) };
+                let Some(ty) = host.type_of(o) else { return self.generic(host, fib, insn) };
+                let (cty, cproc) = self.call_ic[site as usize];
+                let proc = if cty == ty.0 {
+                    ProcId(cproc)
+                } else {
+                    match self.method_for(insn, ty) {
+                        Some(p) => {
+                            self.call_ic[site as usize] = (ty.0, p.0);
+                            p
+                        }
+                        None => return self.generic(host, fib, insn),
+                    }
+                };
+                // As `call_target` leaves it: the receiver in the Cache register.
+                Vm::frame(fib).cache = Value::Obj(o);
+                let args = tr!(self.pop_args_pooled(fib, n as usize));
+                Flow::Out(self.enter(fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+            }
+            Fast::CallGlob { proc, n } => {
+                let args = tr!(self.pop_args_pooled(fib, n as usize));
+                Flow::Out(self.enter(fib, ProcId(proc), Value::Null, crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+            }
         }
+    }
+
+    /// The proc a decoded method call runs on a receiver of type `ty`, as `dispatch_call` finds it: the receiver type's own
+    /// definition of the name, else the static proc the site names. `None` (left to `exec`) for a world proc or a name the type
+    /// does not define.
+    fn method_for(&mut self, insn: &Insn, ty: rustydream_image::TypeId) -> Option<ProcId> {
+        let Some(Operand::Var(VarRef::SetCache(_, b))) = insn.operands.first() else { return None };
+        match b.as_ref() {
+            VarRef::StaticProc(p) => {
+                let def = &self.image.procs[p.index()];
+                if !matches!(def.owner, rustydream_image::ProcOwner::Type(_)) {
+                    return None;
+                }
+                let name = def.name?;
+                self.find_proc(ty, name).or(Some(*p))
+            }
+            VarRef::DynamicProc(s) => self.find_proc(ty, *s),
+            _ => None,
+        }
+    }
+
+    /// The instruction through `exec` (a specialised form met an operand it does not cover).
+    #[inline(never)]
+    fn generic<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn) -> Flow {
+        crate::vm::CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
+        Flow::Out(self.exec(host, fib, insn))
     }
 
     /// `recv.name` pushed: `set_cache` makes `recv` the Cache register first (a `SetCache(x, Field)` operand does).

@@ -82,7 +82,7 @@ impl DmList {
                 if stale && self.scans.get() < INDEX_AFTER_SCANS {
                     self.scans.set(self.scans.get() + 1);
                     drop(slot);
-                    return self.items.iter().position(|i| i.dm_eq(v));
+                    return self.scan(v);
                 }
                 if stale {
                     let mut first = crate::fxhash::FxHashMap::with_capacity_and_hasher(self.items.len(), Default::default());
@@ -96,7 +96,19 @@ impl DmList {
                 return slot.as_ref().and_then(|ix| ix.first.get(&k).copied());
             }
         }
-        self.items.iter().position(|i| i.dm_eq(v))
+        self.scan(v)
+    }
+
+    /// The first item equal to `v`, by a linear scan specialised on the needle's kind (the same answer as `dm_eq` per item).
+    #[inline]
+    fn scan(&self, v: &Value) -> Option<usize> {
+        match v {
+            Value::Obj(o) => self.items.iter().position(|i| matches!(i, Value::Obj(x) if x == o)),
+            Value::Num(n) => self.items.iter().position(|i| matches!(i, Value::Num(x) if x == n)),
+            Value::List(l) => self.items.iter().position(|i| matches!(i, Value::List(x) if x == l)),
+            Value::Str(t) => self.items.iter().position(|i| matches!(i, Value::Str(x) if std::sync::Arc::ptr_eq(x, t) || x[..] == t[..])),
+            _ => self.items.iter().position(|i| i.dm_eq(v)),
+        }
     }
 
     /// Drop the lookup index; call after editing `items` in place.

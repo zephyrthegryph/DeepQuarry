@@ -33,4 +33,4 @@ pub use ids::{ListId, ObjId};
 pub use list::{DmList, ListStore};
 pub use sched::{Scheduler, DEFAULT_SLICE};
 pub use value::{format_number, format_sig, Text, Value};
-pub use vm::{Counters, Fiber, Outcome, Vm, VmError, CURRENT_OP, DUMP_REQUEST};
+pub use vm::{note_allocation, Counters, Fiber, Outcome, Vm, VmError, ALLOCATIONS, COUNT_ALLOCATIONS, CURRENT_OP, DUMP_REQUEST};

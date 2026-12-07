@@ -343,6 +343,12 @@ impl Vm {
             }
         }
         if let Value::List(l) = old {
+            // `L += x` of one plain value appends it: no item list is built (the common case, one push).
+            if binop == OP_ADD && !matches!(rhs, Value::List(_) | Value::Null) {
+                let Some(list) = host.lists().get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
+                list.push(rhs);
+                return Ok(Value::List(l));
+            }
             // Each right-hand item with its association (a list's items keep theirs: host corpus `list_and_assoc`).
             let rhs_items: Vec<(Value, Value)> = match &rhs {
                 Value::List(r) => host
