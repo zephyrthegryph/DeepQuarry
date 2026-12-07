@@ -2317,7 +2317,9 @@ impl World {
             named.insert(0, (b"icon_state".to_vec(), t));
         }
         // An image, an atom or an atom type as the icon is a template: its appearance vars are copied first and the other
-        // arguments override them (host corpus `image_template`). Its overlays and underlays are not copied.
+        // arguments override them (host corpus `image_template`). An image's or atom's overlays and underlays are copied too,
+        // into lists of the new image's own (host corpus `image_template_overlays`).
+        let mut template_obj = None;
         if let Some(at) = named.iter().position(|(k, _)| k == b"icon") {
             let t = named[at].1.clone();
             let atom = self.roots.atom;
@@ -2327,6 +2329,9 @@ impl World {
                 _ => false,
             };
             if template {
+                if let Value::Obj(o) = &t {
+                    template_obj = Some(*o);
+                }
                 let mut copied = Vec::new();
                 for n in APPEARANCE_VARS {
                     let id = self.names.intern(n);
@@ -2364,6 +2369,23 @@ impl World {
                 };
             } else {
                 self.set_named(obj, &k, v);
+            }
+        }
+        if let Some(from) = template_obj {
+            for n in [&b"overlays"[..], b"underlays"] {
+                let id = self.names.intern(n);
+                let items = match rustydream_bvm::Host::get_var(self, from, Name { id, text: n }) {
+                    Ok(Value::List(l)) => self.lists.get(l).cloned().unwrap_or_default(),
+                    _ => continue,
+                };
+                if items.items.is_empty() {
+                    continue;
+                }
+                if let Ok(Value::List(d)) = rustydream_bvm::Host::get_var(self, obj, Name { id, text: n }) {
+                    if let Some(mut list) = self.lists.get_mut(d) {
+                        list.set_all(items);
+                    }
+                }
             }
         }
     }

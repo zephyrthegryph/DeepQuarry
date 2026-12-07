@@ -395,6 +395,12 @@ d 1 b 7 3
 e 1 b 7 3
 f 1 0 
 === end
+=== image_template_overlays
+1 1 1 1 1 1 b
+b #ff0000
+0 1
+1 1
+=== end
 === image_text_first
 1 a 1 b 1 b 0
 === end
