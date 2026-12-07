@@ -27,7 +27,9 @@ const GLOBAL_KEY = 'all';
 const VERDICTS = [
   { value: 0, displayText: 'Refuse' },
   { value: 1, displayText: 'Allow' },
+  { value: 2, displayText: 'Ask' },
 ];
+const SETTINGS: Record<number, string> = { 0: 'No', 1: 'Yes', 2: 'Ask' };
 const ROLES = [
   { value: 0, displayText: 'Any role' },
   { value: 1, displayText: 'I am the prey' },
@@ -68,7 +70,7 @@ const ConditionRow = (props: {
       <Dropdown
         width="9em"
         menuWidth="9em"
-        selected={condition.n ? 1 : 0}
+        selected={String(condition.n ? 1 : 0)}
         displayText={condition.n ? 'It is not true that' : 'It is true that'}
         options={[
           { value: 0, displayText: 'It is true that' },
@@ -109,7 +111,7 @@ const ConditionRow = (props: {
         <Dropdown
           width="7em"
           menuWidth="7em"
-          selected={condition.p}
+          selected={String(condition.p)}
           displayText={
             condition.p
               ? `${condition.p}%`
@@ -189,7 +191,7 @@ const RuleEditor = (props: {
         <Dropdown
           width="7em"
           menuWidth="7em"
-          selected={draft.verdict}
+          selected={String(draft.verdict)}
           displayText={
             VERDICTS.find((v) => v.value === draft.verdict)?.displayText
           }
@@ -359,6 +361,71 @@ const RuleList = (props: {
   );
 };
 
+/// The allow and block lists: characters, added from the characters here now (a dropdown) and removed with a button. A list keeps each
+/// character's player with its name on the server, so two characters of one name are two rows; an old entry kept only a name and is
+/// marked to be re-added.
+const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
+  const { data, send } = props;
+  const lists = [
+    { key: 'allow', title: 'Allow list', names: data.lists.allow },
+    { key: 'block', title: 'Block list', names: data.lists.block },
+  ] as const;
+  return (
+    <Section title="Allow and block lists">
+      <Box color="label" mb={0.5}>
+        Characters that a rule can ask about ("they are on my allow list"). Up
+        to {data.lists.cap} each.
+        {lists.some((list) => list.names.some((entry) => entry.legacy)) &&
+          ' An entry marked "needs re-adding" was saved with its name only and never matches: remove it and add the character again.'}
+      </Box>
+      <Box style={{ display: 'flex', flexWrap: 'wrap', gap: '1em' }}>
+        {lists.map((list) => (
+          <Box key={list.key} style={{ flex: '1 1 14em' }}>
+            <Box bold mb={0.3}>
+              {list.title} ({list.names.length})
+            </Box>
+            {list.names.map((entry, i) => (
+              <Box key={i} style={{ display: 'flex', alignItems: 'center' }}>
+                <Box style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {entry.name}
+                  {!!entry.legacy && (
+                    <Box as="span" color="average" ml={0.5}>
+                      (needs re-adding)
+                    </Box>
+                  )}
+                </Box>
+                <Button
+                  icon="trash"
+                  compact
+                  color="bad"
+                  tooltip="Remove from the list"
+                  onClick={() =>
+                    send('name_remove', { list: list.key, index: i + 1 })
+                  }
+                />
+              </Box>
+            ))}
+            {list.names.length < data.lists.cap && (
+              <Dropdown
+                width="12em"
+                menuWidth="14em"
+                selected=""
+                displayText="Add a character here now"
+                options={data.partners
+                  .filter((p) => !p[list.key])
+                  .map((p) => ({ value: p.id, displayText: p.name }))}
+                onSelected={(v) =>
+                  send('name_add', { list: list.key, partner: String(v) })
+                }
+              />
+            )}
+          </Box>
+        ))}
+      </Box>
+    </Section>
+  );
+};
+
 const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
   const { data, send } = props;
   const [partner, setPartner] = useState(data.tested?.partner ?? '');
@@ -402,7 +469,7 @@ const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
         <Dropdown
           width="11em"
           menuWidth="11em"
-          selected={role}
+          selected={String(role)}
           displayText={ROLES.find((r) => r.value === role)?.displayText}
           options={ROLES}
           onSelected={(v) => setRole(Number(v))}
@@ -482,13 +549,16 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
               >
                 <Box bold>{mechanic.name}</Box>
                 <Dropdown
-                  width="5em"
-                  menuWidth="5em"
-                  selected={mechanic.setting}
-                  displayText={mechanic.setting === 1 ? 'Yes' : 'No'}
+                  width="6.5em"
+                  menuWidth="6.5em"
+                  selected={String(mechanic.setting)}
+                  displayText={SETTINGS[mechanic.setting] ?? 'No'}
                   options={[
                     { value: 1, displayText: 'Yes' },
                     { value: 0, displayText: 'No' },
+                    ...(mechanic.can_ask
+                      ? [{ value: 2, displayText: 'Ask' }]
+                      : []),
                   ]}
                   onSelected={(v) =>
                     send('set_setting', {
@@ -509,6 +579,7 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
           ))}
         </Collapsible>
       ))}
+      <NameLists data={data} send={send} />
       <Tester data={data} send={send} />
     </Section>
   );

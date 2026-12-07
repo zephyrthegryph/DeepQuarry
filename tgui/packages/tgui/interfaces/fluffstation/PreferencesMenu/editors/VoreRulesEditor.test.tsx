@@ -46,6 +46,7 @@ const data = {
       name: 'Be eaten',
       group: 'vore',
       setting: 1,
+      can_ask: true,
       rules: [
         {
           verdict: 0,
@@ -61,7 +62,16 @@ const data = {
     },
   ],
   menu,
-  partners: [{ id: '[0x1]', name: 'Alex' }],
+  partners: [{ id: '[0x1]', name: 'Alex', allow: false, block: false }],
+  lists: {
+    allow: [
+      { name: 'Pin Tester', legacy: false },
+      { name: 'Sam Twin', legacy: false },
+      { name: 'Sam Twin', legacy: false },
+    ],
+    block: [{ name: 'Old Name', legacy: true }],
+    cap: 50,
+  },
   tested: {
     partner: '[0x1]',
     mechanic: 'devour',
@@ -118,5 +128,29 @@ describe('the rules panel of the Preferences tab', () => {
         },
       ],
     ]);
+  });
+
+  it('shows the allow and block lists and removes a name', () => {
+    render(<VoreRulesEditor data={data} />);
+    expect(screen.getByText('Pin Tester')).toBeDefined();
+    const row = screen.getByText('Pin Tester').parentElement as HTMLElement;
+    fireEvent.click(row.querySelectorAll('.Button')[0]);
+    expect(sent).toEqual([
+      [
+        'editor_action',
+        {
+          editor: 'vore_rules',
+          action: 'name_remove',
+          params: { list: 'allow', index: 1 },
+        },
+      ],
+    ]);
+  });
+
+  it('shows two characters of one name as two rows, and marks an old name-only entry', () => {
+    render(<VoreRulesEditor data={data} />);
+    expect(screen.getAllByText('Sam Twin').length).toBe(2);
+    expect(screen.getByText('(needs re-adding)')).toBeDefined();
+    expect(screen.getByText(/saved with its name only/)).toBeDefined();
   });
 });

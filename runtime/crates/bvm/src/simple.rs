@@ -401,6 +401,8 @@ impl Vm {
             let pre = match (op, a.first()) {
                 (0xa7, _) => self.typesof_procs(host, &a, &insn.operands)?,
                 // `ref(list)`: lists live in the VM's store, so the host cannot name them (same text as `\ref`).
+                (0x178, Some(Value::Obj(o))) => Some(Value::Num(self.ref_count(host, fib, *o) as f32)),
+                (0x178, Some(Value::List(l))) => Some(Value::Num(self.list_ref_count(host, fib, *l) as f32)),
                 (0x148, Some(Value::List(l))) => Some(Value::text(&format!("[0x{:x}]", l.0 + 0xf000000))),
                 _ => None,
             };

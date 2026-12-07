@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/spell/construct)
 		var/mob/living/carbon/human/H = owner_ref()
 		if(!H.should_have_organ(O_HEART))
 			return 1
-		if(H.remove_blood(amount))
+		if(H.remove_blood(H.blood_share(amount)))
 			return 1
 	return 0
 

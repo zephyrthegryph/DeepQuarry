@@ -54,7 +54,7 @@
 
 /// The saved-file keys of a record: every field but the ones the character settings own now (taste and smell).
 /proc/pref_saved_fields(datum/record/vore_prefs/R)
-	var/static/list/not_saved = list("vore_taste", "vore_smell")
+	var/static/list/not_saved = list("vore_taste", "vore_smell", "pref_grants")
 	var/list/fields = list()
 	for(var/field in record_fields(R))
 		if(!(field in not_saved))
@@ -100,6 +100,10 @@
 		record_write(R, "pref_rules", json["pref_rules"])
 	if(islist(json["pref_global_rules"]))
 		record_write(R, "pref_global_rules", json["pref_global_rules"])
+	if(islist(json["pref_allow_names"]))
+		record_write(R, "pref_allow_names", json["pref_allow_names"])
+	if(islist(json["pref_block_names"]))
+		record_write(R, "pref_block_names", json["pref_block_names"])
 	pref_sanitize(R)
 	// The latejoin warning answers are saved only when the player chose to keep them.
 	if(!R.no_latejoin_vore_warning_persists)
@@ -117,6 +121,7 @@
 			continue
 		record_write(R, M.field, clamp(round(R.vars[M.field]), PREF_NO, PREF_ASK))
 	pref_rules_sanitize(R)
+	pref_names_sanitize(R)
 	R.max_voreoverlay_alpha = clamp(R.max_voreoverlay_alpha, 0, 255)
 	R.soulcatcher_pref_flags = R.soulcatcher_pref_flags & (SOULCATCHER_ALLOW_CAPTURE | SOULCATCHER_ALLOW_TRANSFER | SOULCATCHER_ALLOW_DELETION | SOULCATCHER_ALLOW_DELETION_INSTANT | SOULCATCHER_ALLOW_TAKEOVER)
 	R.nutrition_messages = pref_message_list(R.nutrition_messages)

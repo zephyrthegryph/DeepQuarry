@@ -38,6 +38,7 @@ GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150,
 	menu[PRC_ACTOR_SPECIES] = list("label" = "Their species is", "args" = list(), "amounts" = list(), "amount_mode" = PREF_AMOUNT_NONE)
 	menu[PRC_MY_STATE] = list("label" = "I am", "args" = list(PRA_AWAKE = "awake", PRA_ASLEEP = "asleep", PRA_AFK = "away from the keyboard", PRA_RESTRAINED = "restrained", PRA_DEAD = "dead"), "amounts" = list(), "amount_mode" = PREF_AMOUNT_NONE)
 	menu[PRC_LOCATION] = list("label" = "We are in", "args" = list(PRA_PRIVATE = "a private area", PRA_PUBLIC = "a public area"), "amounts" = list(), "amount_mode" = PREF_AMOUNT_NONE)
+	menu[PRC_ON_LIST] = list("label" = "They are on my", "args" = list(PRA_ALLOW_LIST = "allow list", PRA_BLOCK_LIST = "block list"), "amounts" = list(), "amount_mode" = PREF_AMOUNT_NONE)
 	menu[PRC_MY_ROLE] = list("label" = "My role is", "args" = list(PRA_PREY = "the prey", PRA_PRED = "the predator"), "amounts" = list(), "amount_mode" = PREF_AMOUNT_NONE)
 	return menu
 
@@ -69,6 +70,8 @@ GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150,
 			text = "I am [arg == PRA_AFK ? "away from the keyboard" : arg]"
 		if(PRC_LOCATION)
 			text = "we are in a [arg] area"
+		if(PRC_ON_LIST)
+			text = "they are on my [arg == PRA_ALLOW_LIST ? "allow" : "block"] list"
 		if(PRC_MY_ROLE)
 			text = "I am the [arg == PRA_PREY ? "prey" : "predator"]"
 		else

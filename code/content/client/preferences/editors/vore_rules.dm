@@ -13,7 +13,7 @@
 UI_SCHEMA(pref_rule_row, row(verdict = int(), sentence = schema_text(), conditions = list_of(row(k = schema_text(), n = int(), a = nullable(schema_any()), p = int()))))
 
 /// The wire shape of /datum/preference_editor/vore_rules's build_ui_data(): null while the player has no body to hold the rules.
-UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), mechanics = list_of(row(id = schema_text(), name = schema_text(), group = schema_text(), setting = int(), rules = list_of(pref_rule_row()))), menu = row(kinds = list_of(row(id = schema_text(), label = schema_text(), args = list_of(row(id = schema_text(), label = schema_text())), amounts = list_of(int()), amount_mode = int())), species = list_of(schema_text()), caps = row(rules = int(), global_rules = int(), conditions = int(), species = int())), partners = list_of(row(id = schema_text(), name = schema_text())), tested = nullable(row(partner = schema_text(), mechanic = schema_text(), role = int(), allowed = bool(), lines = list_of(schema_text())))))
+UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), mechanics = list_of(row(id = schema_text(), name = schema_text(), group = schema_text(), setting = int(), can_ask = bool(), rules = list_of(pref_rule_row()))), menu = row(kinds = list_of(row(id = schema_text(), label = schema_text(), args = list_of(row(id = schema_text(), label = schema_text())), amounts = list_of(int()), amount_mode = int())), species = list_of(schema_text()), caps = row(rules = int(), global_rules = int(), conditions = int(), species = int())), partners = list_of(row(id = schema_text(), name = schema_text(), allow = bool(), block = bool())), lists = row(allow = list_of(row(name = schema_text(), legacy = bool())), block = list_of(row(name = schema_text(), legacy = bool())), cap = int()), tested = nullable(row(partner = schema_text(), mechanic = schema_text(), role = int(), allowed = bool(), lines = list_of(schema_text())))))
 
 /datum/preference_editor/vore_rules/build_ui_data(datum/preferences/preferences)
 	var/mob/M = preferences.client()?.mob
@@ -23,12 +23,13 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 	var/list/mechanics = list()
 	for(var/id in GLOB.pref_mechanics)
 		var/datum/pref_mechanic/mech = GLOB.pref_mechanics[id]
-		mechanics += list(list("id" = mech.id, "name" = mech.name, "group" = mech.group, "setting" = pref_setting_of(R, mech), "rules" = vore_rules_wire(pref_rules_of(R, mech.id))))
+		mechanics += list(list("id" = mech.id, "name" = mech.name, "group" = mech.group, "setting" = pref_setting_of(R, mech), "can_ask" = pref_can_ask(mech), "rules" = vore_rules_wire(pref_rules_of(R, mech.id))))
 	return list(
 		"global_rules" = vore_rules_wire(pref_rules_of(R, PREF_RULES_GLOBAL)),
 		"mechanics" = mechanics,
 		"menu" = vore_rules_menu(),
-		"partners" = vore_rules_partners(M),
+		"partners" = vore_rules_partners(M, R),
+		"lists" = list("allow" = pref_names_wire(R, PREF_LIST_ALLOW), "block" = pref_names_wire(R, PREF_LIST_BLOCK), "cap" = PREF_MAX_NAMES),
 		"tested" = test_results?[M.ckey],
 	)
 
@@ -53,15 +54,35 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 		species += name
 	return list("kinds" = kinds, "species" = species, "caps" = list("rules" = PREF_MAX_RULES, "global_rules" = PREF_MAX_GLOBAL_RULES, "conditions" = PREF_MAX_CONDITIONS, "species" = PREF_MAX_SPECIES))
 
-/// The characters the tester can pick: the other living characters of connected players, by their player's key (resolved again in run_test()).
-/proc/vore_rules_partners(mob/owner)
+/// The characters the tester and the lists can pick: the other living characters of connected players. Each is offered by a pick token
+/// (the body's handle_of(), as text), never its player's key; vore_rules_partner() resolves a token again and takes only a character this list would offer
+/// now. `allow` / `block` say whether the character is on that list of `R` already.
+/proc/vore_rules_partners(mob/owner, datum/record/vore_prefs/R = null)
 	var/list/partners = list()
 	for(var/client/C as anything in GLOB.clients)
 		var/mob/living/who = C.mob
-		if(!istype(who) || who == owner || length(partners) >= 100)
+		if(!vore_rules_partner_offered(owner, who) || length(partners) >= 100)
 			continue
-		partners += list(list("id" = C.ckey, "name" = who.real_name || who.name))
+		partners += list(list("id" = vore_rules_pick_token(who), "name" = who.real_name || who.name, "allow" = pref_name_listed(R, PREF_LIST_ALLOW, who), "block" = pref_name_listed(R, PREF_LIST_BLOCK, who)))
 	return partners
+
+/// The pick token of a character: its handle as whole-number text (num2text with enough digits: "[]" would print a large handle in exponent form).
+/proc/vore_rules_pick_token(mob/who)
+	return num2text(handle_of(who), 12)
+
+/// Whether `who` is a character vore_rules_partners() offers `owner`: another living body a connected player drives.
+/proc/vore_rules_partner_offered(mob/owner, mob/living/who)
+	return istype(who) && who != owner && !isnull(who.client)
+
+/// The character a pick token names (see vore_rules_partners()), or null: a token that is no offered character's handle (a key, a typed
+/// name, a body nobody drives) names nobody.
+/proc/vore_rules_partner(mob/owner, token)
+	if(!istext(token))
+		return null
+	var/mob/living/who = handle_get(token)
+	if(!istype(who) || vore_rules_pick_token(who) != token || !vore_rules_partner_offered(owner, who))
+		return null
+	return who
 
 /datum/preference_editor/vore_rules/handle_action(datum/preferences/preferences, action, list/params, mob/user)
 	if(!user?.client || user.client != preferences.client())
@@ -78,7 +99,7 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 			if(!typed)
 				return PREF_UPDATE_REJECTED
 			var/datum/pref_mechanic/mech = GLOB.pref_mechanics[typed["mechanic"]]
-			if(!mech || (typed["setting"] != PREF_YES && typed["setting"] != PREF_NO))
+			if(!mech || !(typed["setting"] in list(PREF_YES, PREF_NO, PREF_ASK)) || (typed["setting"] == PREF_ASK && !pref_can_ask(mech)))
 				return PREF_UPDATE_REJECTED
 			pref_set(user, mech.id, typed["setting"])
 		if("rule_save")
@@ -96,6 +117,17 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 			if(!typed)
 				return PREF_UPDATE_REJECTED
 			problem = pref_rule_move(user, typed["key"], typed["index"], typed["delta"])
+		if("name_add")
+			typed = payload_args(src, params, list("list" = schema_text(), "partner" = schema_text()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			var/mob/living/partner = vore_rules_partner(user, typed["partner"])
+			problem = partner ? pref_name_add(user, typed["list"], partner) : "that character is not here"
+		if("name_remove")
+			typed = payload_args(src, params, list("list" = schema_text(), "index" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			problem = pref_name_remove(user, typed["list"], typed["index"])
 		if("test")
 			typed = payload_args(src, params, list("partner" = schema_text(), "mechanic" = schema_text(), "role" = int()))
 			if(!typed)
@@ -104,7 +136,7 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 		else
 			return PREF_UPDATE_UNCHANGED
 	if(problem)
-		to_chat(user, span_warning("The rule was not saved: [problem]."))
+		to_chat(user, span_warning("The change was not saved: [problem]."))
 		return PREF_UPDATE_REJECTED
 	if(!user.save_vore_settings())
 		to_chat(user, span_warning("This body is not your character, so the change applies to it only. Save it from the Vore Panel to keep it."))
@@ -113,11 +145,8 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 
 /// Asks pref_allows() what it would answer for another character, and keeps the answer for the window.
 /datum/preference_editor/vore_rules/proc/run_test(mob/user, partner_id, mechanic, role)
-	var/mob/living/partner
-	for(var/client/C as anything in GLOB.clients)
-		if(C.ckey == partner_id && C.mob != user)
-			partner = C.mob
-	if(!istype(partner) || !GLOB.pref_mechanics[mechanic] || role < PREF_ROLE_NONE || role > PREF_ROLE_PRED)
+	var/mob/living/partner = vore_rules_partner(user, partner_id)
+	if(!partner || !GLOB.pref_mechanics[mechanic] || role < PREF_ROLE_NONE || role > PREF_ROLE_PRED)
 		return PREF_UPDATE_REJECTED
 	var/list/lines = list()
 	var/refusal = pref_allows(user, partner, mechanic, role, lines)

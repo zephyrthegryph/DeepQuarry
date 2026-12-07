@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Clicking a patient with a surgical tool runs the surgery step that tool performs again, instead of falling through to a plain help-intent use when an earlier surgery step did not fit."

@@ -351,6 +351,25 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
         eprintln!("[boot-image]   {n:>9} {name}");
     }
 
+    if runner.vm.profile {
+        let mut v: Vec<(usize, u64, u64)> = runner.vm.counters.op_nanos.iter().enumerate().filter(|(_, e)| e.1 > 0).map(|(i, e)| (i, e.0 * 64, e.1)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        eprintln!("[boot-image] opcode time (sampled, estimated total ms):");
+        for (op, ns, n) in v.iter().take(15) {
+            eprintln!("[boot-image]   {:>8} ms {:>9} runs {:#x} {}", ns / 1_000_000, runner.vm.counters.executed[*op], op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
+            let _ = n;
+        }
+    }
+    if runner.vm.profile {
+        let mut v: Vec<(u32, u64)> = runner.vm.counters.proc_nanos.iter().map(|(p, n)| (*p, *n * 64)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        eprintln!("[boot-image] proc self time (sampled, estimated ms):");
+        for (p, ns) in v.iter().take(40) {
+            eprintln!("[boot-image]   {:>8} ms {}", ns / 1_000_000, runner.world.proc_label(rustydream_image::ProcId(*p)));
+        }
+    }
+    let executed: u64 = runner.vm.counters.executed.iter().sum();
+    eprintln!("[boot-image] instructions run: {executed} ({:.1} M/s over the whole boot)", executed as f64 / 1e6 / total.elapsed().as_secs_f64());
     eprintln!("[boot-image] total {:.2}s", total.elapsed().as_secs_f64());
     if failures > 0 || map_failed > 0 {
         return Err(format!("{failures} type check failures, {map_failed} map count mismatches"));

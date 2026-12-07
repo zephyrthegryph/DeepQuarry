@@ -25,6 +25,12 @@ pub trait Host {
     /// The list arena. The interpreter allocates and edits lists here.
     fn lists(&mut self) -> &mut ListStore;
 
+    /// Calls `f(holder, value)` for every value a live object holds: its variables, its extra variables, and
+    /// the object each one's `loc` makes it a content of (the container's reference to it). `RefCount` counts through this.
+    fn visit_object_values(&mut self, f: &mut dyn FnMut(ObjId, &Value)) {
+        let _ = f;
+    }
+
     /// The `world` object.
     fn world(&self) -> ObjId;
 
