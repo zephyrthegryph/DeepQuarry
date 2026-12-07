@@ -261,3 +261,102 @@
     var/list/parts = splittext(e, "{")
     world.log << "[copytext(e, 1, findtext(e, "{"))]|[length(parts)]|[copytext(parts[2], 1, 3)]|[copytext(parts[2], -5)]"
     world.log << "[length(e) > 100]"
+
+/proc/snip_list_equiv_assoc()
+    var/list/a = list("k" = 1, "j" = 2)
+    var/list/sub = list(1)
+    world.log << "[a ~= list("k" = 1, "j" = 2)] [a ~= list("k" = 1, "j" = 3)] [a ~= list("k", "j")] [list("k", "j") ~= a]"
+    world.log << "[list(1, 2) ~= list(2, 1)] [list("k" = sub) ~= list("k" = sub)] [list("k" = sub) ~= list("k" = list(1))]"
+    world.log << "[list("k" = null) ~= list("k")] [list("x" = 1) ~! list("x" = 2)]"
+
+// ref() of a text (REF() of a sprite accessory's name: sprite_accessory_thumbs).
+/proc/snip_ref_text()
+    var/a = ref("abc")
+    var/t = "ab"
+    var/b = ref(t + "c")
+    world.log << "[length(a) > 4] [copytext(a, 1, 4)] [a == b] [a == ref("abd")] [findtext(a, "]") == length(a)]"
+
+// icon_states() of an /image reads its icon's states (build_icon_state_set of an image: photo_copy_outlives_original).
+/proc/snip_icon_states_image()
+    var/image/I = image('conf_icon.dmi', "a")
+    var/list/L = icon_states(I)
+    world.log << "[islist(L)] [length(L)] [L ? jointext(L, ",") : "null"]"
+
+/obj/boot5_mover
+/obj/boot5_mover/Move(NewLoc, Dir)
+    world.log << "Move [NewLoc == locate(3, 2, 1)] [Dir]"
+    return ..()
+
+// step_to(), step_towards(), step() and step_away() call the mover's Move (gibs streak_step: step_to(src, get_step(src, dir), 0)).
+/proc/snip_step_builtins()
+    var/obj/boot5_mover/M = new(locate(2, 2, 1))
+    var/r = step_to(M, locate(3, 2, 1), 0)
+    world.log << "to [r] [M.x] [M.y]"
+    r = step_to(M, locate(4, 2, 1), 1)
+    world.log << "to-min [r] [M.x] [M.y]"
+    r = step_towards(M, locate(2, 2, 1))
+    world.log << "towards [r] [M.x] [M.y]"
+    r = step(M, EAST)
+    world.log << "step [r] [M.x] [M.y]"
+    r = step_away(M, locate(4, 2, 1), 5)
+    world.log << "away [r] [M.x] [M.y]"
+
+/obj/boot5_template
+    icon = 'conf_icon.dmi'
+    icon_state = "b"
+    layer = 7
+    pixel_x = 3
+
+// image(template): an image or an atom as the first argument is a template, not an icon (flatten of an overlay's image).
+/proc/snip_image_template()
+    var/image/a = image('conf_icon.dmi', "a", layer = 5)
+    a.pixel_x = 2
+    a.color = "#ff0000"
+    var/image/b = image(a)
+    world.log << "b [istype(b.icon, /image)] [isicon(b.icon)] [b.icon == 'conf_icon.dmi'] [b.icon_state] [b.layer] [b.pixel_x] [b.color]"
+    var/image/c = image(a, icon_state = "b")
+    world.log << "c [c.icon == 'conf_icon.dmi'] [c.icon_state] [c.layer]"
+    var/obj/boot5_template/O = new
+    var/image/d = image(O)
+    world.log << "d [d.icon == 'conf_icon.dmi'] [d.icon_state] [d.layer] [d.pixel_x]"
+    var/image/e = image(/obj/boot5_template)
+    world.log << "e [e.icon == 'conf_icon.dmi'] [e.icon_state] [e.layer] [e.pixel_x]"
+    var/image/f = image(icon('conf_icon.dmi', "a"))
+    world.log << "f [isicon(f.icon)] [istype(f.icon, /icon)] [f.icon_state]"
+
+// A filter's icon argument (an organ's alpha mask; look_icon_key keys it by REF): what it holds and whether equal icons share it.
+/proc/snip_filter_icon_resource()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    var/icon/J = icon('conf_icon.dmi', "a")
+    var/icon/K = icon('conf_icon.dmi', "a")
+    K.Blend("#00ff00", ICON_ADD)
+    var/obj/O = new
+    O.filters += filter(type = "alpha", icon = I)
+    O.filters += filter(type = "alpha", icon = J)
+    O.filters += filter(type = "alpha", icon = K)
+    var/dm_filter/A = O.filters[1]
+    var/dm_filter/B = O.filters[2]
+    var/dm_filter/C = O.filters[3]
+    world.log << "[isfile(A.icon)] [isicon(A.icon)] [istype(A.icon, /icon)] [length("[A.icon]")] [ref(A.icon) == ref(B.icon)] [A.icon == B.icon] [ref(A.icon) == ref(C.icon)]"
+    var/dm_filter/F = filter(type = "alpha", icon = I)
+    world.log << "[isfile(F.icon)] [istype(F.icon, /icon)] [F.icon == I]"
+    var/r = fcopy_rsc(I)
+    world.log << "[length("[r]")] [ref(r) == ref(A.icon)] [r == A.icon]"
+    world.log << "[length("[A.icon]") ? "named" : "unnamed"] [copytext(ref(A.icon), 1, 5)]"
+
+// matrix(M) alone copies M.
+/proc/snip_matrix_copy()
+    var/matrix/M = matrix(2, 0, 3, 0, 4, 5)
+    var/matrix/N = matrix(M)
+    N.a = 9
+    world.log << "[N != M] [M.a] [N.a] [N.c] [N.e] [N.f]"
+
+/image/boot5_echo
+/image/boot5_echo/New(icon, loc, icon_state, layer, dir)
+    . = ..()
+
+// new /image/subtype(icon, loc, state, layer, dir) through an overriding New's ..() (motion echoes).
+/proc/snip_image_subtype_new()
+    var/turf/T = locate(2, 3, 1)
+    var/image/boot5_echo/E = new /image/boot5_echo('conf_icon.dmi', T, "a", 7, EAST)
+    world.log << "[E.loc == T] [E.icon == 'conf_icon.dmi'] [E.icon_state] [E.layer] [E.dir] [E.loc ? E.loc.x : 0]"

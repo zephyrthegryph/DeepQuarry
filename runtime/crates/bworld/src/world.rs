@@ -120,6 +120,8 @@ pub struct World {
     /// Files `fcopy_rsc()` added to the resource cache at run time: (the path it was given, its bytes when added). Their
     /// `ResId`s follow the image's resources (`image.resources.len() + i`).
     pub(crate) dyn_res: Vec<(Vec<u8>, Arc<Vec<u8>>)>,
+    /// `dyn_res` by a hash of (name, bytes): the entries that may equal a new one.
+    pub(crate) dyn_res_index: std::collections::HashMap<u64, Vec<usize>>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -207,6 +209,7 @@ impl World {
             icon_sheets: Default::default(),
             rsc_path: None,
             dyn_res: Vec::new(),
+            dyn_res_index: std::collections::HashMap::new(),
             sight: Default::default(),
             rsc: None,
             image,
@@ -457,6 +460,65 @@ impl World {
         self.turfs_replaced += 1;
         self.sight_touch_turf(t);
         Some(t)
+    }
+
+    /// `world.maxx`/`maxy` raised: the grid is laid out again at the new width and height (each turf keeps its object and its
+    /// place) and the new cells get `world.turf` in `world.area`, as `grow_z` does for a new level. Lowering is not done.
+    pub fn grow_xy(&mut self, new_dx: u16, new_dy: u16) {
+        let [dx, dy, dz] = self.dims;
+        let (nx, ny) = (new_dx.max(dx), new_dy.max(dy));
+        if (nx, ny) == (dx, dy) {
+            return;
+        }
+        let old = std::mem::take(&mut self.cells);
+        let nlayer = usize::from(nx) * usize::from(ny);
+        self.cells = vec![None; nlayer * usize::from(dz)];
+        for z in 0..usize::from(dz) {
+            for y in 0..usize::from(dy) {
+                for x in 0..usize::from(dx) {
+                    let from = x + y * usize::from(dx) + z * usize::from(dx) * usize::from(dy);
+                    self.cells[x + y * usize::from(nx) + z * nlayer] = old.get(from).copied().flatten();
+                }
+            }
+        }
+        self.dims = [nx, ny, dz];
+        self.sight_invalidate();
+        let turf_ty = self.image.world.default_turf;
+        let area_ty = self.image.world.default_area;
+        let area = area_ty.map(|at| {
+            match self.objects.iter().position(|o| !o.deleted && matches!(o.kind, Kind::Real) && o.ty == Some(at)) {
+                Some(i) => ObjId(i as u32),
+                None => {
+                    let a = self.create_object(at);
+                    self.host_created.push(a);
+                    a
+                }
+            }
+        });
+        let mut made = 0usize;
+        if let Some(tt) = turf_ty {
+            for z in 0..dz {
+                for y in 0..ny {
+                    for x in 0..nx {
+                        if x < dx && y < dy {
+                            continue;
+                        }
+                        let t = self.create_object(tt);
+                        self.obj_mut(t).pos = [x + 1, y + 1, z + 1];
+                        if let Some(a) = area {
+                            self.obj_mut(t).loc = Some(a);
+                            self.obj_mut(a).contents.push(t);
+                        }
+                        self.cells[usize::from(x) + usize::from(y) * usize::from(nx) + usize::from(z) * nlayer] = Some(t);
+                        self.host_created.push(t);
+                        made += 1;
+                    }
+                }
+            }
+        } else {
+            self.gap("world.maxx/maxy grown with no world.turf: the new cells are empty");
+        }
+        eprintln!("[bworld] world size {dx}x{dy} -> {nx}x{ny}: {made} turfs made");
     }
 
     pub fn grow_z(&mut self, new_dz: u16) {

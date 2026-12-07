@@ -1500,10 +1500,25 @@ impl Vm {
                 let b = pop!();
                 let a = pop!();
                 let eq = match (&a, &b) {
+                    // Element-wise, and each item's associated value too (null when it has none); a nested list is compared
+                    // by identity (host corpus `list_equiv_assoc`).
                     (Value::List(x), Value::List(y)) => {
-                        let (xi, yi) = (host.lists().get(*x).map(|l| l.items.clone()), host.lists().get(*y).map(|l| l.items.clone()));
-                        match (xi, yi) {
-                            (Some(xi), Some(yi)) => xi.len() == yi.len() && xi.iter().zip(&yi).all(|(p, q)| p.dm_equiv(q)),
+                        let side = |l: Option<&crate::list::DmList>| {
+                            l.map(|l| {
+                                let vals: Vec<Value> = match &l.assoc {
+                                    Some(a) => a.clone(),
+                                    None => vec![Value::Null; l.items.len()],
+                                };
+                                (l.items.clone(), vals)
+                            })
+                        };
+                        let (xs, ys) = (side(host.lists().get(*x)), side(host.lists().get(*y)));
+                        match (xs, ys) {
+                            (Some((xi, xv)), Some((yi, yv))) => {
+                                xi.len() == yi.len()
+                                    && xi.iter().zip(&yi).all(|(p, q)| p.dm_equiv(q))
+                                    && xv.iter().zip(&yv).all(|(p, q)| p.dm_equiv(q))
+                            }
                             _ => false,
                         }
                     }
