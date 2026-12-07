@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use crate::cow_map::{CowMap, CowSet};
 
 /// `DMB_INPUTS_VERIFY=1`: the input stages that pass unchanged sources by identity also do the whole walk and compare
 /// (the query database's source revision rehashes every held source).
@@ -558,9 +559,11 @@ impl Eq for WatchMark {}
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct InputSnapshot {
     pub scanned_ns: u128,
-    files: BTreeMap<PathBuf, FileInput>,
-    folders: BTreeMap<PathBuf, FolderListing>,
-    negative_files: BTreeSet<PathBuf>,
+    /// Shared copy-on-write in chunks (`cow_map.rs`): a snapshot made from another (validation, a selection) shares every
+    /// chunk no changed entry falls in. Encoded, ordered and compared as the `BTreeMap`/`BTreeSet` they replace.
+    files: CowMap<PathBuf, FileInput>,
+    folders: CowMap<PathBuf, FolderListing>,
+    negative_files: CowSet<PathBuf>,
     generated_outputs: BTreeSet<PathBuf>,
     #[serde(skip)]
     structure_proof: StructureProof,
@@ -601,9 +604,9 @@ impl InputSnapshot {
     pub(crate) fn visit_recorded_storage(
         &self,
         visitor: impl FnOnce(
-            &BTreeMap<PathBuf, FileInput>,
-            &BTreeMap<PathBuf, FolderListing>,
-            &BTreeSet<PathBuf>,
+            &CowMap<PathBuf, FileInput>,
+            &CowMap<PathBuf, FolderListing>,
+            &CowSet<PathBuf>,
             &BTreeSet<PathBuf>,
         ),
     ) {
@@ -682,9 +685,9 @@ impl InputSnapshot {
     pub fn new(scanned_ns: u128) -> Self {
         Self {
             scanned_ns,
-            files: BTreeMap::new(),
-            folders: BTreeMap::new(),
-            negative_files: BTreeSet::new(),
+            files: CowMap::new(),
+            folders: CowMap::new(),
+            negative_files: CowSet::new(),
             generated_outputs: BTreeSet::new(),
             // All later insertion methods validate their individual facts.
             structure_proof: StructureProof(OnceLock::from(())),
@@ -840,14 +843,17 @@ impl InputSnapshot {
     /// candidates are retained because they qualify source-path shadowing.
     pub fn select_files(&self, selected: &BTreeSet<PathBuf>) -> io::Result<Self> {
         let mut next = Self::new(self.scanned_ns);
+        let mut files = Vec::with_capacity(selected.len());
         for path in selected {
             let path = canonical_path(path);
             let fact = self
                 .files
                 .get(&path)
                 .ok_or_else(|| invalid("selected input was not captured"))?;
-            next.files.insert(path, fact.clone());
+            files.push((path, fact.clone()));
         }
+        // Collected in one sorted build; folders and negatives are this snapshot's chunks, shared.
+        next.files = files.into_iter().collect();
         next.folders = self.folders.clone();
         next.generated_outputs = self.generated_outputs.clone();
         next.negative_files = self.negative_files.clone();
@@ -864,7 +870,26 @@ impl InputSnapshot {
         if !other.folders.is_empty() && other.generated_outputs != self.generated_outputs {
             return Err(invalid("retained generated-output proof policy differs"));
         }
-        for (path, file) in &other.files {
+        // The first part merged into an empty capture (a session record's 12k files) is taken by sharing its chunks, not
+        // copied entry by entry; its own negatives are checked against these files below.
+        let taken = self.files.is_empty() && self.negative_files.is_empty();
+        if taken {
+            self.files = other.files.clone();
+            if inputs_verify() {
+                // The entry-by-entry merge this replaces.
+                let mut expected = CowMap::new();
+                for (path, file) in other.files.iter() {
+                    expected.insert(path.clone(), file.clone());
+                }
+                crate::daemon_eprintln!(
+                    "native inputs verify: merge took {} files by sharing {} chunks{}",
+                    self.files.len(),
+                    self.files.chunk_count(),
+                    if expected == self.files { "" } else { " MISMATCH" }
+                );
+            }
+        }
+        for (path, file) in other.files.iter().filter(|_| !taken) {
             if self.negative_files.contains(path) {
                 return Err(invalid("retained input conflicts with absence"));
             }
@@ -910,7 +935,11 @@ impl InputSnapshot {
         drop(_timer);
         let _timer = dm_profile::detail_timer("snapshot.merge.folders");
         let same_policy = other.generated_outputs == self.generated_outputs;
-        for (path, listing) in &other.folders {
+        let taken = same_policy && self.folders.is_empty();
+        if taken {
+            self.folders = other.folders.clone();
+        }
+        for (path, listing) in other.folders.iter().filter(|_| !taken) {
             if !same_policy {
                 self.record_folder(path, listing.clone())?;
                 continue;
@@ -967,25 +996,16 @@ impl InputSnapshot {
         if self.files.is_empty() {
             self.files = files.into_iter().collect();
         } else {
-            let held = std::mem::take(&mut self.files);
-            let mut merged = Vec::with_capacity(held.len() + files.len());
-            let mut held = held.into_iter().peekable();
+            // Each fact is compared with the held one or inserted; an insert copies only its chunk.
             let mut failed = false;
             for (path, file) in files {
-                while let Some((own, _)) = held.peek() {
-                    if own < &path {
-                        merged.push(held.next().expect("peeked"));
-                    } else {
-                        break;
+                match self.files.get(&path) {
+                    Some(current) => failed |= current != &file,
+                    None => {
+                        self.files.insert(path, file);
                     }
                 }
-                match held.peek() {
-                    Some((own, current)) if own == &path => failed |= current != &file,
-                    _ => merged.push((path, file)),
-                }
             }
-            merged.extend(held);
-            self.files = merged.into_iter().collect();
             if failed {
                 return Err(invalid("retained input differs from current capture"));
             }
@@ -1007,7 +1027,7 @@ impl InputSnapshot {
     pub fn contains_file(&self, path: &Path) -> bool {
         self.files.contains_key(path) || self.files.contains_key(&canonical_path(path))
     }
-    pub fn folders(&self) -> &BTreeMap<PathBuf, FolderListing> {
+    pub(crate) fn folders(&self) -> &CowMap<PathBuf, FolderListing> {
         &self.folders
     }
 
@@ -1156,6 +1176,216 @@ impl InputSnapshot {
         self.files.get(path).map(|file| file.content)
     }
     fn validate_impl(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+    ) -> io::Result<(Validation, Self)> {
+        let result = self.validate_shared(provider, exact, now_ns, stop_on_change)?;
+        if inputs_verify() {
+            self.verify_validation(provider, exact, now_ns, stop_on_change, &result)?;
+        }
+        Ok(result)
+    }
+    /// `DMB_INPUTS_VERIFY=1`: the snapshot built the old way, entry by entry, must hold every entry and the scan time the
+    /// shared one holds (a validation that stopped at a change returns a partial snapshot either way; only its report is
+    /// compared). The watch mark is not compared: the reference sets it again on this snapshot.
+    fn verify_validation(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+        (report, next): &(Validation, Self),
+    ) -> io::Result<()> {
+        let mark = self.watch.get();
+        let (expected_report, expected) = self.validate_reference(provider, exact, now_ns, stop_on_change)?;
+        self.watch.replace(mark);
+        let complete = !stop_on_change || report.unchanged();
+        // A stopped validation's snapshot is read only for what it re-read of a changed file (`session.rs`).
+        let same_report = expected_report.changed == report.changed
+            && expected_report.rehashed == report.rehashed
+            && report
+                .changed
+                .iter()
+                .all(|path| expected.recorded_content(path) == next.recorded_content(path));
+        let same = !complete
+            || (expected.scanned_ns == next.scanned_ns
+                && expected.files == next.files
+                && expected.folders == next.folders
+                && expected.negative_files == next.negative_files
+                && expected.generated_outputs == next.generated_outputs);
+        crate::daemon_eprintln!(
+            "native inputs verify: shared snapshot {} files ({} of {} chunks shared), {} folders, {} negatives{}{}",
+            next.files.len(),
+            next.files.shared_chunks(&self.files),
+            next.files.chunk_count(),
+            next.folders.len(),
+            next.negative_files.len(),
+            if complete { "" } else { " (stopped at a change: report only)" },
+            if same && same_report { "" } else { " MISMATCH" }
+        );
+        Ok(())
+    }
+    /// The validation over shared maps: the new snapshot starts as this one's maps (every chunk shared) and only the
+    /// entries the provider shows differently are replaced or removed, instead of copying every carried entry into a new
+    /// map (12k files, 1.7k folders, 14k negatives on FluffStation).
+    fn validate_shared(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+    ) -> io::Result<(Validation, Self)> {
+        self.check_structure()?;
+        let token = provider.watch_token();
+        let mut report = Validation::default();
+        let mut next = Self::new(now_ns);
+        next.generated_outputs = self.generated_outputs.clone();
+        if !self.generated_policy_matches(provider) {
+            report.changed.extend(self.folders.keys().cloned());
+            return Ok((report, next));
+        }
+        let changes = match (exact, self.watch.get(), token) {
+            (false, Some(since), Some(now)) => crate::fs_watch::changes_since(since, now),
+            _ => None,
+        };
+        let mut clean_memo: Option<(PathBuf, bool)> = None;
+        let mut clean = |path: &Path| -> bool {
+            let (Some(changes), Some(dir)) = (changes.as_ref(), path.parent()) else {
+                return false;
+            };
+            if let Some((last, answer)) = &clean_memo {
+                if last.as_path() == dir {
+                    return *answer;
+                }
+            }
+            let answer = changes.clean(dir);
+            clean_memo = Some((dir.to_owned(), answer));
+            answer
+        };
+        let mut identical = true;
+        let mut carried = 0usize;
+        // Every entry starts shared; an entry the provider no longer has is removed, a re-read one replaced if it differs.
+        next.files = self.files.clone();
+        next.folders = self.folders.clone();
+        next.negative_files = self.negative_files.clone();
+        let mut to_hash: Vec<(&PathBuf, &FileInput)> = Vec::new();
+        for (path, old) in self.files.iter() {
+            let racy = old.stamp.modified_ns.abs_diff(self.scanned_ns) <= 2_000_000_000;
+            if !racy && old.stamp.file_id.is_some() && clean(path) {
+                carried += 1;
+                continue;
+            }
+            let stamp = match provider.stamp(path) {
+                Ok(stamp) => stamp,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    report.changed.push(path.clone());
+                    next.files.remove(path);
+                    if stop_on_change {
+                        return Ok((report, next));
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            report.restamped += usize::from(stamp != old.stamp);
+            if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
+                to_hash.push((path, old));
+            }
+        }
+        if self.files.len() > 1000 && std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+            crate::daemon_eprintln!(
+                "detail inputs.validate counts: files={} to_hash={} folders={} negatives={} exact={exact} watched_changes={} carried={carried} shared",
+                self.files.len(),
+                to_hash.len(),
+                self.folders.len(),
+                self.negative_files.len(),
+                changes.as_ref().map_or_else(|| "none".to_string(), |changes| changes.len().to_string()),
+            );
+        }
+        let mut digests = Vec::with_capacity(to_hash.len());
+        if stop_on_change && !to_hash.is_empty() {
+            let first = provider.digest(to_hash[0].0);
+            let changed_first = match &first {
+                Ok((_, content)) => *content != to_hash[0].1.content,
+                Err(_) => true,
+            };
+            digests.push(first);
+            if !changed_first && to_hash.len() > 1 {
+                digests.extend(provider.digest_many(&to_hash[1..].iter().map(|(path, _)| *path).collect::<Vec<_>>()));
+            }
+        } else {
+            digests = provider.digest_many(&to_hash.iter().map(|(path, _)| *path).collect::<Vec<_>>());
+        }
+        for ((path, old), digest) in to_hash.into_iter().zip(digests) {
+            let (read_stamp, content) = digest?;
+            report.rehashed += 1;
+            identical &= read_stamp == old.stamp;
+            if read_stamp != old.stamp || content != old.content {
+                next.files.insert(
+                    path.clone(),
+                    FileInput {
+                        path: path.clone(),
+                        stamp: read_stamp,
+                        content,
+                    },
+                );
+            }
+            if content != old.content {
+                report.changed.push(path.clone());
+                if stop_on_change {
+                    return Ok((report, next));
+                }
+            }
+        }
+        identical &= report.changed.is_empty();
+        for (path, old) in self.folders.iter() {
+            if changes.as_ref().is_some_and(|changes| changes.clean(path)) {
+                continue;
+            }
+            let listing = self.filter_generated(path, provider.list(path)?);
+            check_listing(&listing)?;
+            if &listing != old {
+                identical = false;
+                report.changed.push(path.clone());
+                let listing = next.filter_generated(path, listing);
+                next.folders.insert(path.clone(), listing);
+                if stop_on_change {
+                    return Ok((report, next));
+                }
+            }
+        }
+        let negatives: Vec<&PathBuf> = self.negative_files.iter().filter(|path| !clean(path)).collect();
+        if stop_on_change {
+            for path in negatives {
+                match provider.stamp(path) {
+                    Ok(_) => {
+                        report.changed.push(path.clone());
+                        return Ok((report, next));
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        } else {
+            let before = report.changed.len();
+            Self::validate_negative_paths(negatives.into_iter(), provider, &mut report)?;
+            identical &= report.changed.len() == before;
+        }
+        if let Some(token) = token {
+            next.watch.set(token);
+            if identical {
+                self.watch.set(token);
+            }
+        }
+        Ok((report, next))
+    }
+
+    /// The validation as it was before the maps were shared (`DMB_INPUTS_VERIFY=1` runs it beside `validate_impl` and
+    /// compares): a new snapshot built entry by entry.
+    fn validate_reference(
         &self,
         provider: &impl SnapshotProvider,
         exact: bool,

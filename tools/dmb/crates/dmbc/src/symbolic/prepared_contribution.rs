@@ -337,7 +337,7 @@ pub fn link_prepared_artifact_tables(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
@@ -356,7 +356,7 @@ pub fn link_prepared_artifact_tables_on_executor(
     executor: &dm_exec::BuildExecutor,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
@@ -378,7 +378,31 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
+        symbols,
+        external,
+        inventory,
+        initialization,
+        Some(executor),
+        bindings,
+        strings,
+    )
+}
+/// As `link_prepared_artifact_tables_on_executor_with_bindings`, reading the completed units in place: cold compilation
+/// keeps them for the next request (`lowering/symbolic_carry.rs`), so linking copies what it freezes instead of taking it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn link_prepared_units_on_executor_with_bindings(
+    units: &[crate::lowering::CompletedUnit<PreparedContribution>],
+    symbols: &SymbolTable,
+    external: &ReferenceBindings,
+    inventory: LinkInventory,
+    initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
+    executor: &dm_exec::BuildExecutor,
+    bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+) -> Result<FrozenBatch, IntegrationError> {
+    link_prepared_execution(
+        units.iter().map(|unit| &unit.value),
         symbols,
         external,
         inventory,
@@ -389,8 +413,8 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
     )
 }
 #[allow(clippy::too_many_arguments)]
-fn link_prepared_execution(
-    contributions: Vec<PreparedContribution>,
+fn link_prepared_execution<'c>(
+    contributions: impl ExactSizeIterator<Item = &'c PreparedContribution> + Clone,
     symbols: &SymbolTable,
     external: &ReferenceBindings,
     inventory: LinkInventory,
@@ -414,19 +438,45 @@ fn link_prepared_execution(
             source_bindings.push(SymRef::Type(id));
         }
     }
-    let mut identities: Vec<UnitIdentity> = contributions.iter().map(|unit| unit.identity).collect();
-    identities.sort_unstable();
-    if let Some(pair) = identities.windows(2).find(|pair| pair[0] == pair[1]) {
-        return Err(IntegrationError::DuplicateUnit(pair[0]));
+    // The kept unit vector is in identity order (`completion.rs` keeps positions), so one walk proves the order and that no
+    // identity repeats; only an unordered list (or `DMB_LINK_VERIFY=1`) pays the sort.
+    let link_verify = std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1");
+    let ordered = {
+        let mut walk = contributions.clone().map(|unit| unit.identity);
+        let mut last = walk.next();
+        let mut ordered = true;
+        for identity in walk {
+            if last.is_some_and(|last| last >= identity) {
+                ordered = false;
+                break;
+            }
+            last = Some(identity);
+        }
+        ordered
+    };
+    if !ordered || link_verify {
+        let mut identities: Vec<UnitIdentity> = contributions.clone().map(|unit| unit.identity).collect();
+        identities.sort_unstable();
+        if let Some(pair) = identities.windows(2).find(|pair| pair[0] == pair[1]) {
+            return Err(IntegrationError::DuplicateUnit(pair[0]));
+        }
+        if ordered && !identities.iter().copied().eq(contributions.clone().map(|unit| unit.identity)) {
+            crate::daemon_eprintln!("native link verify: unit order MISMATCH (the walk found the units ordered, the sort did not)");
+        }
     }
-    drop(identities);
+    let types = source_bindings.len();
     source_bindings.extend(
         contributions
-            .iter()
+            .clone()
             .filter(|unit| unit.effective)
             .map(|unit| unit_reference(unit.identity)),
     );
-    let source_bindings = super::freezing::SortedLicenses::new(source_bindings);
+    let source_bindings = super::freezing::SortedLicenses::from_runs(source_bindings, types, link_verify);
+    dm_profile::detail_note(format_args!(
+        "detail link.setup order: units {}, {} licenses",
+        if ordered { "kept in order (no sort)" } else { "sorted" },
+        source_bindings.len()
+    ));
     drop(setup_timer);
     let replay_timer = dm_profile::detail_timer("link.replay_contributions");
     let mut spellings = super::link_sources::Spellings::default();
@@ -452,7 +502,7 @@ fn link_prepared_execution(
             None => prepared.contribution.link_source(symbols, &mut spellings, declared),
         };
         sources.push(dm_link::session::Contributor { id, source });
-        prepared.contribution.into_frozen(&mut units, &mut helpers);
+        prepared.contribution.frozen_copy(&mut units, &mut helpers);
     }
     dm_profile::detail_note(format_args!(
         "detail link.replay_contributions reused: {reused} of {} unit sources",

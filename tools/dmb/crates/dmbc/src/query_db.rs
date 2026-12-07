@@ -922,6 +922,91 @@ pub(crate) type Stored<T> = (
     dm_session::ObservedArtifact<T, dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
 );
 
+/// `DMB_CLASS_DELTA_CENSUS=1`: on every rebind to other declarations, count the held answers the classified change can
+/// reach (`answer_reachable`) and what a per-answer class set would cost (lane 18, part 4 measurement).
+fn class_delta_census() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DMB_CLASS_DELTA_CENSUS").is_some_and(|value| value == "1"))
+}
+impl QueryDb {
+    /// The part 4 census (`class_delta_census`): of the answers held, how many the change since `from` reaches (by the
+    /// hierarchy, by a member name on a changed owner's line), how many name an owner type at all, and the ancestor rows
+    /// an explicit per-answer class set would hold (each owner's chain, 4 bytes a class).
+    fn class_delta_census(&self, tree: &dm_tree::SemanticTree, from: u128) {
+        use dm_ir::ResolveQuery as Q;
+        let started = std::time::Instant::now();
+        let Some(change) = tree.change_since() else {
+            crate::daemon_eprintln!("native class delta census: no classified change on the new tree (a full rebind)");
+            return;
+        };
+        if change.from_identity != from {
+            crate::daemon_eprintln!(
+                "native class delta census: the change is from another tree than the one bound ({:032x} vs {from:032x})",
+                change.from_identity
+            );
+            return;
+        }
+        let set = &change.set;
+        let mut depth_memo: std::collections::HashMap<dm_ir::SymbolId, usize> = Default::default();
+        let mut depth = |owner: dm_ir::SymbolId| -> usize {
+            *depth_memo.entry(owner).or_insert_with(|| {
+                let mut count = 0usize;
+                let mut at = tree.lookup_type(owner);
+                while let Some(id) = at {
+                    count += 1;
+                    if count > tree.types().len() {
+                        break;
+                    }
+                    at = tree.parent(id);
+                }
+                count
+            })
+        };
+        let (mut held, mut reached, mut owned, mut owned_reached, mut chain_rows) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        let mut owners: std::collections::HashSet<dm_ir::SymbolId> = Default::default();
+        for shard in self.answers.shards.iter() {
+            let slots = shard.lock().unwrap_or_else(|error| error.into_inner());
+            for slot in slots.values() {
+                let query = &slot.value.query;
+                held += 1;
+                let dirty = answer_reachable(change, tree, query);
+                reached += usize::from(dirty);
+                let owner = match *query {
+                    Q::HasMemberVar { owner, .. }
+                    | Q::DeclaredVarType { owner, .. }
+                    | Q::VarStorage { owner, .. }
+                    | Q::StaticVar { owner, .. }
+                    | Q::HasMemberProc { owner, .. }
+                    | Q::Proc { owner, .. }
+                    | Q::ProcedureValue { owner, .. }
+                    | Q::OverrideChain { owner, .. }
+                    | Q::MethodProcedureValue { owner, .. }
+                    | Q::DeclarationChain { owner, .. } => Some(owner),
+                    Q::Type(path) | Q::Parent(path) | Q::Ancestry(path) => Some(path),
+                    _ => None,
+                };
+                if let Some(owner) = owner {
+                    owned += 1;
+                    owned_reached += usize::from(dirty);
+                    chain_rows += depth(owner);
+                    owners.insert(owner);
+                }
+            }
+        }
+        crate::daemon_eprintln!(
+            "native class delta census: held={held} reached={reached} (owner-keyed {owned}, reached {owned_reached}); change: hierarchy={} member_owners={} names={} rows={} order_changed={} unclassified={:?}; explicit class sets: {chain_rows} rows ({} MiB at 4 bytes, {} owners); {:.3}s",
+            set.hierarchy.len(),
+            set.member_owners.len(),
+            set.names.len(),
+            set.rows_changed,
+            set.order_changed,
+            set.unclassified,
+            chain_rows * 4 / (1024 * 1024),
+            owners.len(),
+            started.elapsed().as_secs_f64()
+        );
+    }
+}
 impl QueryDb {
     /// Bind this request's answers to `tree`: answers proven under an older tree are carried only
     /// through its classified change. Called once per request (after [`Self::revise`] opened it)
@@ -941,10 +1026,14 @@ impl QueryDb {
         let (request, stamp) = {
             let mut current =
                 self.answers.current.write().unwrap_or_else(|error| error.into_inner());
+            let previous = current.bound;
             current.bind(Some(Arc::clone(tree)), world);
             let pair = (current.identity(), world);
             if world == 0 || current.bound != Some(pair) {
                 self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            if class_delta_census() && previous.is_some_and(|(identity, _)| identity != pair.0) {
+                self.class_delta_census(tree, previous.map_or(0, |(identity, _)| identity));
             }
             current.bound = Some(pair);
             (current.request, current.stamp)
