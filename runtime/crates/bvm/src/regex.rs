@@ -345,4 +345,14 @@ mod tests {
         let m = c.find_at(b"ab", 0).unwrap();
         assert_eq!(expand(b"$2$1|$0|$&|$$|$3|\\1", b"ab", &m), b"ba|ab|ab|$||\\1");
     }
+    #[test]
+    fn dmm_reader_pattern() {
+        // code/content/maps/reader.dm dmm_regex, on the head of maps/templates/unit_tests.dmm.
+        let pat = br#""([a-zA-Z]+)" = (?:\(\n|\()((?:.|\n)*?)\)\n(?!\t)|\((\d+),(\d+),(\d+)\) = \{"([a-zA-Z\n]*)"\}"#;
+        let text = b"//MAP HEADER\n\"a\" = (\n/turf/simulated/wall,\n/area/unit_test)\n\"b\" = (\n/turf/simulated/floor,\n/area/unit_test)\n\n(1,1,1) = {\"\na\nb\n\"}\n";
+        let c = Compiled::new(pat, b"g").expect("compiles");
+        let all = c.find_all(text, 0, false);
+        eprintln!("translated: {:?}", translate(pat));
+        assert_eq!(all.len(), 3, "two models and one coordinate block: {:?}", all.iter().map(|m| (m.start, m.end)).collect::<Vec<_>>());
+    }
 }

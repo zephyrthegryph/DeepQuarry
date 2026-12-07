@@ -375,18 +375,145 @@
 			}
 		},
 		"vore_bellies": {
-			"slot": 2,
-			"bellies": ["Stomach", "Gullet", "Crop", "Tail Gut"],
-			"open": true,
-			"unsaved": true,
-			"in_round": false
+			"slot": 1,
+			"in_round": 0,
+			"panel": {
+				"abilities": null,
+				"active_tab": 0,
+				"active_vore_tab": 0,
+				"general_pref_data": null,
+				"host_mobtype": {
+					"is_cyborg": 0,
+					"is_vore_simple_mob": 0
+				},
+				"icon_overflow": 0,
+				"inside": null,
+				"intent_data": null,
+				"our_bellies": [
+					{
+						"name": "Gullet",
+						"display_name": "",
+						"ref": "[ref]",
+						"selected": 1,
+						"digest_mode": "Hold",
+						"contents": 0,
+						"prevent_saving": 0
+					},
+					{
+						"name": "Crop",
+						"display_name": "",
+						"ref": "[ref2]",
+						"selected": 0,
+						"digest_mode": "Hold",
+						"contents": 0,
+						"prevent_saving": 0
+					}
+				],
+				"persist_edit_mode": 0,
+				"presets": "",
+				"prey_abilities": null,
+				"selected": {
+					"belly_name": "Gullet",
+					"display_name": "",
+					"belly_mode_data": {
+						"mode": "Hold",
+						"item_mode": "Digest (Food Only)",
+						"addons": [
+							{
+								"label": "Numbing",
+								"selection": 0
+							},
+							{
+								"label": "Stripping",
+								"selection": 0
+							},
+							{
+								"label": "Leave Remains",
+								"selection": 0
+							},
+							{
+								"label": "Muffles",
+								"selection": 0
+							},
+							{
+								"label": "Affect Worn Items",
+								"selection": 0
+							},
+							{
+								"label": "Jams Sensors",
+								"selection": 0
+							},
+							{
+								"label": "Complete Absorb",
+								"selection": 0
+							},
+							{
+								"label": "Spare Prosthetics",
+								"selection": 0
+							},
+							{
+								"label": "Slow Body Digestion",
+								"selection": 0
+							},
+							{
+								"label": "Muffle Items",
+								"selection": 0
+							},
+							{
+								"label": "TURBO MODE",
+								"selection": 0
+							},
+							{
+								"label": "Absorbed Prey Can Devour",
+								"selection": 0
+							},
+							{
+								"label": "Makes Prey Wet",
+								"selection": 0
+							}
+						],
+						"name_length": 40,
+						"name_min": 2,
+						"mode_options": [
+							"Hold",
+							"Digest",
+							"Absorb",
+							"Drain",
+							"Selective",
+							"Unabsorb",
+							"Heal",
+							"Shrink",
+							"Grow",
+							"Size Steal",
+							"Encase In Egg"
+						],
+						"item_mode_options": [
+							"Hold",
+							"Digest (Food Only)",
+							"Digest",
+							"Digest (Dispersed Damage)"
+						]
+					},
+					"content_length": 0
+				},
+				"setup": 1,
+				"show_pictures": 0,
+				"soulcatcher": null,
+				"unsaved_changes": 0
+			}
 		}
 	},
 	"editor_versions": {
 		"vore_prefs": 1,
 		"vore_rules": 1
 	},
-	"editor_static_patch": null,
+	"editor_static_patch": {
+		"vore_bellies": {
+			"vore_words": {},
+			"min_belly_name": 2,
+			"max_belly_name": 40
+		}
+	},
 	"catalog_build_ms": 0,
 	"text_markers": {},
 	"pref_categories": [

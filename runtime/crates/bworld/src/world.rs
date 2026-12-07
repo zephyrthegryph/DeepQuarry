@@ -64,8 +64,16 @@ pub struct World {
     pub gaps: Gaps,
     /// `world.params` as pairs.
     pub params: Vec<(String, String)>,
-    /// `world.time` in ticks (set by the scheduler).
+    /// `world.time` in deciseconds (set by the scheduler).
     pub time: f32,
+    /// Real time the current tick began (the scheduler resets it when the clock moves): `world.tick_usage` is the real time
+    /// spent since, over `tick_lag`. The clock model: world time jumps to the next wake-up; the wall clock (`realtime`,
+    /// `timeofday`) and the tick meter (`tick_usage`, `cpu`) stay real.
+    pub tick_started: std::time::Instant,
+    /// Bumped whenever an object is made or borrowed mutably (`obj_mut`): with the list store's generation, the heap generation.
+    pub(crate) obj_gen: u64,
+    /// `world.cpu`: the share of its tick the last finished tick used, in percent.
+    pub last_tick_usage: f32,
     /// Lines written to `world.log`.
     pub log_lines: u64,
     pub echo_log: bool,
@@ -81,6 +89,14 @@ pub struct World {
     pub(crate) vg_string_ids: HashMap<Text, u32>,
     pub(crate) files: HashMap<Vec<u8>, ObjId>,
     pub(crate) typesof_cache: HashMap<Vec<TypeId>, Vec<Value>>,
+    /// Each type's direct subtypes (built on the first `typesof`).
+    pub(crate) type_children: Vec<Vec<TypeId>>,
+    /// Objects made by the host (`grow_z`) that the interpreter has yet to construct ([`rustydream_bvm::Host::take_host_created`]).
+    pub(crate) host_created: Vec<ObjId>,
+    /// Turfs replaced in place by `new /turf/x(T)` (reported with the boot census).
+    pub turfs_replaced: u64,
+    /// `text2file()` append handles by path, kept open across calls.
+    pub(crate) append_files: HashMap<String, std::fs::File>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The program's `.rsc`, where resource bytes live; set by the boot from the input path.
@@ -141,6 +157,9 @@ impl World {
             gaps: Gaps::new(),
             params: Vec::new(),
             time: 0.0,
+            tick_started: std::time::Instant::now(),
+            last_tick_usage: 0.0,
+            obj_gen: 0,
             log_lines: 0,
             echo_log: true,
             world_vars: HashMap::new(),
@@ -153,6 +172,10 @@ impl World {
             vg_string_ids: HashMap::new(),
             files: HashMap::new(),
             typesof_cache: HashMap::new(),
+            type_children: Vec::new(),
+            append_files: HashMap::new(),
+            host_created: Vec::new(),
+            turfs_replaced: 0,
             savefiles: Vec::new(),
             icons: Vec::new(),
             rsc_path: None,
@@ -232,6 +255,7 @@ impl World {
     /// by code (`Hidden`) is null until the type's initializer procs run.
     pub fn create_object(&mut self, ty: TypeId) -> ObjId {
         let vars = self.defaults_of(ty).to_vec();
+        self.obj_gen += 1;
         self.objects.push(Obj {
             kind: Kind::Real,
             ty: Some(ty),
@@ -256,6 +280,7 @@ impl World {
     }
 
     pub fn obj_mut(&mut self, o: ObjId) -> &mut Obj {
+        self.obj_gen += 1;
         &mut self.objects[o.0 as usize]
     }
 
@@ -340,5 +365,90 @@ impl World {
 
     pub fn proc_label(&self, p: ProcId) -> String {
         proc_label(&self.image, p)
+    }
+}
+
+impl World {
+    /// `world.tick_usage`: percent of `tick_lag` of real time spent since the current tick began.
+    pub fn tick_usage(&self) -> f32 {
+        let lag_ms = if self.image.world.tick_lag_ms == 0 { 100.0 } else { self.image.world.tick_lag_ms as f64 };
+        (self.tick_started.elapsed().as_secs_f64() * 1000.0 / lag_ms * 100.0) as f32
+    }
+
+    /// The scheduler moved the clock to a new tick: the tick meter starts again.
+    pub fn begin_tick(&mut self) {
+        self.last_tick_usage = self.tick_usage();
+        self.tick_started = std::time::Instant::now();
+    }
+}
+
+impl World {
+    /// Grow the map to `new_dz` levels: every new cell gets a turf of `world.turf` in the `world.area` area (the one
+    /// instance of that type, made if the map has none), queued for construction by the interpreter.
+    /// `new /turf/x(T)` with `T` on the map: BYOND replaces the turf at that cell in place. The reference stays the same
+    /// (a turf reference is its cell), now of the new type with that type's defaults; what it holds and its area stay.
+    /// Returns the turf to construct, or `None` when `at` is not on the map (a fresh object is made then).
+    pub fn replace_turf(&mut self, ty: TypeId, at: ObjId) -> Option<ObjId> {
+        if !self.roots.turf.is_some_and(|r| self.types.is_a(ty, r)) {
+            return None;
+        }
+        let o = self.objects.get(at.0 as usize)?;
+        if o.deleted || !matches!(o.kind, Kind::Real) {
+            return None;
+        }
+        let [x, y, z] = self.coords(at)?;
+        let t = self.turf_at(i32::from(x), i32::from(y), i32::from(z))?;
+        let vars = self.defaults_of(ty).to_vec();
+        let turf = self.obj_mut(t);
+        turf.ty = Some(ty);
+        turf.vars = vars;
+        turf.extra.clear();
+        turf.vars_list = None;
+        self.turfs_replaced += 1;
+        Some(t)
+    }
+
+    pub fn grow_z(&mut self, new_dz: u16) {
+        let [dx, dy, dz] = self.dims;
+        if new_dz <= dz {
+            return;
+        }
+        let layer = usize::from(dx) * usize::from(dy);
+        let turf_ty = self.image.world.default_turf;
+        let area_ty = self.image.world.default_area;
+        let area = area_ty.map(|at| {
+            match self.objects.iter().position(|o| !o.deleted && matches!(o.kind, Kind::Real) && o.ty == Some(at)) {
+                Some(i) => ObjId(i as u32),
+                None => {
+                    let a = self.create_object(at);
+                    self.host_created.push(a);
+                    a
+                }
+            }
+        });
+        self.cells.resize(layer * usize::from(new_dz), None);
+        let mut made = 0usize;
+        for z in dz..new_dz {
+            for y in 0..dy {
+                for x in 0..dx {
+                    let Some(tt) = turf_ty else { continue };
+                    let t = self.create_object(tt);
+                    self.obj_mut(t).pos = [x + 1, y + 1, z + 1];
+                    if let Some(a) = area {
+                        self.obj_mut(t).loc = Some(a);
+                        self.obj_mut(a).contents.push(t);
+                    }
+                    let at = usize::from(x) + usize::from(y) * usize::from(dx) + usize::from(z) * layer;
+                    self.cells[at] = Some(t);
+                    self.host_created.push(t);
+                    made += 1;
+                }
+            }
+        }
+        self.dims[2] = new_dz;
+        eprintln!("[bworld] world.maxz {dz} -> {new_dz}: {made} turfs made ({:?} in {:?})", turf_ty.map(|t| self.image.text(self.image.types[t.index()].path)), area_ty.map(|t| self.image.text(self.image.types[t.index()].path)));
+        if turf_ty.is_none() {
+            self.gap("world.maxz grown with no world.turf: the new cells are empty");
+        }
     }
 }

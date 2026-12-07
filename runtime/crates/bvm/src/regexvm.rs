@@ -23,6 +23,11 @@ pub(crate) struct RegexObj {
     armed: bool,
 }
 
+fn regex_trace() -> Option<&'static str> {
+    static TRACE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    TRACE.get_or_init(|| std::env::var("BVM_REGEX_TRACE").ok()).as_deref()
+}
+
 fn int(v: &Value) -> i64 {
     match v.as_num() {
         Some(n) if n.is_nan() => 0,
@@ -139,6 +144,21 @@ impl Vm {
             Some(f) if f <= stop => r.compiled.find_at(&t[..stop], f),
             _ => None,
         };
+        // BVM_REGEX_TRACE=text: every Find() of a pattern containing the text prints its start, the armed state and the result.
+        if let Some(pat) = regex_trace() {
+            if r.pattern.windows(pat.len().max(1)).any(|w| w == pat.as_bytes()) {
+                eprintln!(
+                    "[bvm-regex] Find len {} window {:?} armed {} next {:?} from {:?} -> {:?} ({})",
+                    t.len(),
+                    window,
+                    r.armed,
+                    r.next,
+                    from,
+                    found.as_ref().map(|m| (m.start, m.end)),
+                    String::from_utf8_lossy(&r.pattern[..r.pattern.len().min(40)])
+                );
+            }
+        }
         let Some(m) = found else {
             let r = self.regexes.get_mut(&o).unwrap();
             if global {

@@ -62,9 +62,10 @@
 	var/selected_message
 	var/list/preset_colors
 	/// Setup mode: the character creator's preferences whose belly setup body `host` is (/datum/preferences/proc/belly_setup_ensure()).
-	/// Null for every other panel. The one switch of setup mode: the viewer is the creator's player, not the host; the panel shows
-	/// the bellies and the soulcatcher settings, refuses what needs a body in the round or is a character setting (setup_*_refusal()),
-	/// and saves to the slot through the creator (belly_setup_save()).
+	/// Null for every other panel. The one switch of setup mode: the viewer is the creator's player, not the host; the panel has no window
+	/// of its own (the creator's Bellies tab shows its data and sends its actions), shows the bellies and the soulcatcher settings, refuses
+	/// what needs a body in the round or is a character setting (setup_*_refusal()), and each edit is saved to the slot by the creator
+	/// (belly_setup_edited()), so its Save and Reload are refused.
 	var/tmp/datum/preferences/setup_for
 
 /datum/vore_look/New(mob/new_host)
@@ -95,12 +96,12 @@ CAPABILITIES(/datum/vore_look)
 	op("importpanel", ui_act("importpanel"), then(PROC_REF(ui_act_importpanel)))
 	op("bellypick", ui_act("bellypick", arg("bellypick", schema_ref())), then(PROC_REF(ui_act_bellypick)))
 	op("move_belly", ui_act("move_belly", arg("dir", num())), then(PROC_REF(ui_act_move_belly)))
-	op("saveprefs", ui_act("saveprefs"), then(PROC_REF(ui_act_saveprefs)))
+	op("saveprefs", ui_act("saveprefs"), needs(req(PROC_REF(setup_autosave_refusal))), then(PROC_REF(ui_act_saveprefs)))
 	op("check_belly_liquid", ui_act("check_belly_liquid"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_check_belly_liquid)))
 	op("transfer_liquid", ui_act("transfer_liquid"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_transfer_liquid)))
 	op("fix_vore_effects", ui_act("fix_vore_effects"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_fix_vore_effects)))
 	op("print_belly_settings", ui_act("print_belly_settings"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_print_belly_settings)))
-	op("reloadprefs", ui_act("reloadprefs"), asks(/datum/prompt/choice/vore_reload_preferences, fields = list("question" = "Are you sure you want to reload character slot preferences? This will remove your current vore organs and eject their contents.", "title" = "Confirmation", "choices" = list("Reload", "Cancel"), "buttons" = TRUE), step = "reload"), then(PROC_REF(ui_act_reloadprefs)))
+	op("reloadprefs", ui_act("reloadprefs"), needs(req(PROC_REF(setup_autosave_refusal))), asks(/datum/prompt/choice/vore_reload_preferences, fields = list("question" = "Are you sure you want to reload character slot preferences? This will remove your current vore organs and eject their contents.", "title" = "Confirmation", "choices" = list("Reload", "Cancel"), "buttons" = TRUE), step = "reload"), then(PROC_REF(ui_act_reloadprefs)))
 	op("loadprefsfromslot", ui_act("loadprefsfromslot"), needs(req(PROC_REF(setup_world_refusal))), asks(/datum/prompt/choice/vore_load_preferences, fields = list("question" = "Are you sure you want to load another character slot's preferences? This will remove your current vore organs and eject their contents. This will not be immediately saved to your character slot, and you will need to save manually to overwrite your current bellies and preferences.", "title" = "Confirmation", "choices" = list("Load", "Cancel"), "buttons" = TRUE), step = "load"), then(PROC_REF(ui_act_loadprefsfromslot)))
 	op("exportpanel", ui_act("exportpanel"), then(PROC_REF(ui_act_exportpanel)))
 	op("toggle_dropnom_pred", ui_act("toggle_dropnom_pred"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_dropnom_pred)))
@@ -217,11 +218,14 @@ CAPABILITIES(/datum/vore_look)
 		return (user?.client && user.client == setup_for.client()) ? user : setup_for
 	return host()
 
-/// Marks the host's bellies as edited since the last save (or saved). Every edit of the panel sets it; in setup mode the creator's window
-/// is pushed too, so its Bellies tab shows the bellies and the unsaved marker as they are now.
+/// Marks the host's bellies as edited since the last save (or saved). Every edit of the panel sets it; in setup mode an edit is written to
+/// the slot on the next tick (the creator saves each edit as it is made) and the creator's window is pushed, so its Bellies tab shows it.
 /datum/vore_look/proc/set_unsaved_changes(value)
-	if(length(setup_for?.open_tguis))
-		setup_for.schedule_data_push()
+	if(setup_for)
+		if(value)
+			setup_for.belly_setup_edited()
+		if(length(setup_for.open_tguis))
+			setup_for.schedule_data_push()
 	if(TRACKED_UNCHANGED(unsaved_changes, value))
 		return FALSE
 	unsaved_changes = value
@@ -241,6 +245,10 @@ SETTER(/datum/vore_look, unsaved_changes)
 /// Why a character setting is refused in setup mode, or null: the creator edits it on its Preferences tab (the belly setup saves bellies only).
 /datum/vore_look/proc/setup_settings_refusal(datum/act/op/A)
 	return setup_for ? msg_reason("that is a character setting: change it on the Preferences tab of character setup") : null
+
+/// Setup mode saves each edit as it is made (/datum/preferences/proc/belly_setup_edited()): there is nothing to save or reload by hand.
+/datum/vore_look/proc/setup_autosave_refusal(datum/act/op/A)
+	return setup_for ? msg_reason("the character creator saves your bellies to the slot as you edit them") : null
 
 /// Setup mode shows the Bellies and Soulcatcher tabs only (Inside needs a body in a belly, General holds the character settings).
 /datum/vore_look/proc/setup_tab_refusal(datum/act/op/A)
@@ -293,24 +301,32 @@ SETTER(/datum/vore_look, unsaved_changes)
 		if(.)
 			nom_icons[key] = .
 
+/// The Vore Panel's static window data, the same for every viewer: the %word lists of its text boxes and the belly name limits. The panel's
+/// window and the character creator's Bellies tab (/datum/preference_editor/vore_bellies) both send it.
+/proc/vore_panel_static_data()
+	return list(
+		"vore_words" = list(
+			"%goo" = GLOB.vore_words_goo,
+			"%happybelly" = GLOB.vore_words_hbellynoises,
+			"%fat" = GLOB.vore_words_fat,
+			"%grip" = GLOB.vore_words_grip,
+			"%cozy" = GLOB.vore_words_cozyholdingwords,
+			"%angry" = GLOB.vore_words_angry,
+			"%acid" = GLOB.vore_words_acid,
+			"%snack" = GLOB.vore_words_snackname,
+			"%hot" = GLOB.vore_words_hot,
+			"%snake" = GLOB.vore_words_snake,
+		),
+		"min_belly_name" = BELLIES_NAME_MIN,
+		"max_belly_name" = BELLIES_NAME_MAX,
+	)
+
 /datum/vore_look/ui_static_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = ..()
-
-	data["vore_words"] = list(
-		"%goo" = GLOB.vore_words_goo,
-		"%happybelly" = GLOB.vore_words_hbellynoises,
-		"%fat" = GLOB.vore_words_fat,
-		"%grip" = GLOB.vore_words_grip,
-		"%cozy" = GLOB.vore_words_cozyholdingwords,
-		"%angry" = GLOB.vore_words_angry,
-		"%acid" = GLOB.vore_words_acid,
-		"%snack" = GLOB.vore_words_snackname,
-		"%hot" = GLOB.vore_words_hot,
-		"%snake" = GLOB.vore_words_snake,
-	)
-	data["min_belly_name"] = BELLIES_NAME_MIN
-	data["max_belly_name"] = BELLIES_NAME_MAX
+	var/list/shared = vore_panel_static_data()
+	for(var/key in shared)
+		data[key] = shared[key]
 	set_preset_colors(user.read_preference(/datum/preference/text/preset_colors))
 
 	return data
@@ -534,8 +550,6 @@ SETTER(/datum/vore_look, unsaved_changes)
 
 /datum/vore_look/proc/ui_act_saveprefs(datum/act/op/A)
 	var/mob/user = A.actor
-	if(setup_for)
-		return setup_for.belly_setup_save(user)
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return vore_save_preferences_step(ui, list())
 
@@ -1131,6 +1145,8 @@ SETTER(/datum/vore_look, unsaved_changes)
 		return
 	entries[index] = hex
 	set_preset_colors(entries.Join(";"))
+	// A window writes the presets to the player's preferences when it closes (tgui_close()); setup mode has no window of its own.
+	setup_for?.write_preference_by_type(/datum/preference/text/preset_colors, preset_colors)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_pick_from_inside(datum/act/op/A, pick, belly, option)
@@ -1813,8 +1829,6 @@ SETTER(/datum/vore_look, unsaved_changes)
 	parent_type = /datum/prompt/choice/vore_reload_preferences
 
 /datum/vore_look/proc/vore_reload_preferences_apply(mob/user)
-	if(setup_for)
-		return setup_for.belly_setup_rebuild(user, "the panel's reload")
 	if(!host().apply_vore_prefs())
 		tgui_alert_async(user, "ERROR: " + STATION_PREF_NAME + "-specific preferences failed to apply!","Error")
 	else
@@ -1832,16 +1846,17 @@ SETTER(/datum/vore_look, unsaved_changes)
 /datum/prompt/choice/vore_save_preferences
 	timeout = 0
 	recheck_on_open = TRUE
+	/// The panel whose bellies are saved (the window that asks may be another holder's: vore_panel_question_refusal()).
+	var/datum/vore_look/panel
+
+CAPABILITIES(/datum/prompt/choice/vore_save_preferences)
+	ref_one(nameof(panel), /datum/vore_look)
 
 /datum/prompt/choice/vore_save_preferences/recheck_extra()
-	if(QDELETED(answerer))
-		return "gone"
+	. = vore_panel_question_refusal(src, panel)
+	if(.)
+		return
 	var/datum/tgui/original_ui = owner
-	if(!istype(original_ui) || QDELETED(original_ui))
-		return "gone"
-	var/datum/vore_look/panel = original_ui.src_object()
-	if(!istype(panel) || QDELETED(panel))
-		return "gone"
 	if(original_ui.status != STATUS_INTERACTIVE)
 		return "not interactive"
 	return null
@@ -1851,14 +1866,14 @@ SETTER(/datum/vore_look, unsaved_changes)
 		return
 	var/list/answers = A.request.captured.Copy()
 	answers[A.request.step_name] = A.answer.value
-	var/datum/vore_look/panel = src_object()
-	panel.vore_save_preferences_step(src, answers)
+	var/datum/prompt/choice/vore_save_preferences/asked = A.request
+	asked.panel?.vore_save_preferences_step(src, answers)
 
 /datum/vore_look/proc/vore_save_preferences_step(datum/tgui/ui, list/answers)
 	if(isnewplayer(host()))
 		var/choice = answers["a1"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a1", captured = answers.Copy(), question = "Warning: Saving your vore panel while in the lobby will save it to the CURRENTLY LOADED character slot, and potentially overwrite it. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a1", captured = answers.Copy(), question = "Warning: Saving your vore panel while in the lobby will save it to the CURRENTLY LOADED character slot, and potentially overwrite it. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")
@@ -1866,7 +1881,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	else if(host().real_name != host().client.prefs.read_preference(/datum/preference/name/real_name) || (!ishuman(host()) && !issilicon(host())))
 		var/choice = answers["a2"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a2", captured = answers.Copy(), question = "Warning: Saving your vore panel while playing what is very-likely not your normal character will overwrite whatever character you have loaded in character setup. Maybe this is your 'playing a simple mob' slot, though. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a2", captured = answers.Copy(), question = "Warning: Saving your vore panel while playing what is very-likely not your normal character will overwrite whatever character you have loaded in character setup. Maybe this is your 'playing a simple mob' slot, though. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")
@@ -1879,7 +1894,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	if(LAZYLEN(unsavable_bellies))
 		var/choice = answers["a3"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a3", captured = answers.Copy(), question = "Warning: One or more of your vore organs are unsavable. Saving now will save every vore belly except \[[jointext(unsavable_bellies, ", ")]\]. Are you sure you want to save?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a3", captured = answers.Copy(), question = "Warning: One or more of your vore organs are unsavable. Saving now will save every vore belly except \[[jointext(unsavable_bellies, ", ")]\]. Are you sure you want to save?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")

@@ -60,7 +60,8 @@ impl Scheduler {
         }
         host.set_clock(self.now);
         let out = vm.run(host, &mut fiber, self.slice.unwrap_or(DEFAULT_SLICE));
-        let spawned = fiber.take_spawned();
+        let mut spawned = fiber.take_spawned();
+        spawned.extend(vm.take_detached());
         for (d, child) in spawned {
             self.spawn(child, d);
         }
@@ -99,15 +100,42 @@ impl Scheduler {
 }
 
 impl Vm {
-    /// Run `proc` to completion, treating `sleep` as an immediate resume.
+    /// Run `proc` from a context that cannot wait (a host built-in making an object, an operator overload, a native calling DM).
+    /// What DreamDaemon does when such a proc sleeps: the caller carries on at once with null and the callee goes on later on
+    /// the world clock (as `set waitfor = FALSE`). The sleeping fiber, and anything the call spawned, goes to
+    /// [`Vm::detached`] for the scheduler. A budget yield keeps running: the caller cannot go on until the proc returns or sleeps.
     pub fn call_sync<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, args: Vec<Value>) -> Result<Value, VmError> {
         let mut fiber = self.spawn_call(proc, src, Value::Null, args);
         loop {
-            match self.run(host, &mut fiber, DEFAULT_SLICE)? {
+            let out = self.run(host, &mut fiber, DEFAULT_SLICE);
+            let spawned = fiber.take_spawned();
+            self.detached.extend(spawned);
+            match out? {
                 Outcome::Done(v) => return Ok(v),
-                Outcome::Sleep(_) | Outcome::Yield => {}
+                Outcome::Yield => {}
+                Outcome::Sleep(d) => {
+                    let n = self.nested_sleeps.entry(proc.0).or_insert(0);
+                    *n += 1;
+                    if *n <= 3 && std::env::var_os("BVM_TRACE_NESTED_SLEEP").is_some() {
+                        let frames: Vec<String> = fiber
+                            .backtrace()
+                            .iter()
+                            .rev()
+                            .take(8)
+                            .map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p)))
+                            .collect();
+                        eprintln!("[bvm-nested-sleep] sleep({d}) inside a synchronous call: {}", frames.join(" <- "));
+                    }
+                    self.detached.push((d.max(0.0), fiber));
+                    return Ok(Value::Null);
+                }
             }
         }
+    }
+
+    /// The fibers nested calls left behind since the last take (see [`Vm::call_sync`]).
+    pub fn take_detached(&mut self) -> Vec<(f32, Fiber)> {
+        std::mem::take(&mut self.detached)
     }
 
     /// Run the image's global initializer (every global and static initial value).

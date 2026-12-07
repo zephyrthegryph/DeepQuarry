@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Section, Stack, Tabs } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 import { EmptyState } from '../../common/EmptyState';
 import { tabToNames } from '../constants';
 import type { DropdownEntry, HostMob, SelectedData } from '../types';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { VoreContentsPanel } from '../VoreSelectedBellyTabs/VoreContentsPanel';
 import { VoreSelectedBellyControls } from '../VoreSelectedBellyTabs/VoreSelectedBellyControls';
@@ -28,7 +28,7 @@ export const VoreSelectedBelly = (props: {
   editMode: boolean;
   presets: string;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
   const {
     bellyDropdownNames,
     activeVoreTab,

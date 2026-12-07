@@ -41,19 +41,28 @@ impl Vm {
             return None;
         }
         let ty = host.type_of(o)?;
+        // Answered once per (type, name): `GLOB.x` is a `var/global` of /datum/controller/global_vars, so every GLOB read came
+        // here and scanned the type chain's declarations (thousands on that type) and allocated the chain.
+        if let Some(hit) = self.static_slot_cache.borrow().get(&(ty, name)) {
+            return *hit;
+        }
         let declared = self.type_chain(ty).into_iter().any(|t| self.image.types[t.index()].var_decls.iter().any(|d| d.name == name && d.flags & 1 != 0));
-        if declared { self.global_names.get(&name).copied() } else { None }
+        let slot = if declared { self.global_names.get(&name).copied() } else { None };
+        self.static_slot_cache.borrow_mut().insert((ty, name), slot);
+        slot
     }
 
     fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
-        let text = self.name_of(name);
+        // The name borrowed from the image (an `Arc` clone), not copied: this runs for every `x.y` read.
+        let image = self.image.clone();
+        let text: &[u8] = image.string(name);
         match recv {
             Value::Obj(o) if text == b"parent_type" => match host.type_of(*o).and_then(|t| self.image.types[t.index()].parent) {
                 Some(p) => Ok(Value::Type { tag: 0x20, ty: p }),
                 None => Ok(Value::Null),
             },
             Value::Obj(o) => {
-                if let Some(v) = self.regex_get(*o, &text) {
+                if let Some(v) = self.regex_get(*o, text) {
                     return Ok(v);
                 }
                 if text == b"vars" {
@@ -62,15 +71,15 @@ impl Vm {
                 if let Some(i) = self.static_slot(host, *o, name) {
                     return Ok(self.globals[i].clone());
                 }
-                host.get_var(*o, Name { id: name, text: &text }).map_err(Trap::Runtime)
+                host.get_var(*o, Name { id: name, text }).map_err(Trap::Runtime)
             }
-            Value::List(l) => match text.as_slice() {
+            Value::List(l) => match text {
                 b"len" => {
                     let n = host.lists().get(*l).map(|x| x.len()).unwrap_or(0);
                     Ok(Value::Num(n as f32))
                 }
                 b"type" => Ok(Value::Prim(40)),
-                _ => Err(Trap::Runtime(format!("list has no var {}", String::from_utf8_lossy(&text)))),
+                _ => Err(Trap::Runtime(format!("list has no var {}", String::from_utf8_lossy(text)))),
             },
             Value::Type { tag, ty } if text == b"parent_type" => match self.image.types[ty.index()].parent {
                 Some(p) => Ok(Value::Type { tag: *tag, ty: p }),
@@ -78,11 +87,11 @@ impl Vm {
             },
             Value::Null => Err(Trap::Runtime(format!(
                 "Cannot read null.{}",
-                String::from_utf8_lossy(&text)
+                String::from_utf8_lossy(text)
             ))),
             other => {
                 let r = self.src_text(host, other);
-                Err(Trap::Runtime(format!("Cannot read {}.{}", r, String::from_utf8_lossy(&text))))
+                Err(Trap::Runtime(format!("Cannot read {}.{}", r, String::from_utf8_lossy(text))))
             }
         }
     }
@@ -142,6 +151,11 @@ impl Vm {
     }
 
     pub(crate) fn read_var<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, var: &VarRef) -> Result<Value, Trap> {
+        let v = self.read_var_raw(host, fib, var)?;
+        Ok(Vm::live(host, v))
+    }
+
+    fn read_var_raw<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, var: &VarRef) -> Result<Value, Trap> {
         match var {
             VarRef::Local(i) => Ok(Vm::frame(fib).locals.get(*i as usize).cloned().unwrap_or(Value::Null)),
             VarRef::Arg(i) => Ok(Vm::frame(fib).args.get(*i as usize).cloned().unwrap_or(Value::Null)),
@@ -362,6 +376,7 @@ impl Vm {
                 if *i >= self.globals.len() {
                     self.globals.resize(*i + 1, Value::Null);
                 }
+                self.globals_gen += 1;
                 self.globals[*i] = v;
             }
             Place::Dot => Vm::frame(fib).dot = v,
@@ -369,6 +384,7 @@ impl Vm {
             Place::Usr => Vm::frame(fib).usr = v,
             Place::Field(o, n) => {
                 if let Some(i) = self.static_slot(host, *o, *n) {
+                    self.globals_gen += 1;
                     self.globals[i] = v;
                     return Ok(());
                 }
@@ -377,6 +393,9 @@ impl Vm {
                     return Ok(());
                 }
                 host.set_var(*o, Name { id: *n, text: &text }, v).map_err(Trap::Runtime)?;
+                if *o == host.world() {
+                    self.construct_host_created(host)?;
+                }
             }
             Place::ListLen(l) => {
                 let n = v.as_num().unwrap_or(0.0).max(0.0) as usize;
@@ -439,7 +458,8 @@ impl Vm {
             Value::GlobalVars => match key {
                 Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
                     Some(i) => {
-                        self.globals[i] = v;
+                        self.globals_gen += 1;
+                    self.globals[i] = v;
                         Ok(())
                     }
                     None => Err(Trap::Runtime(format!("undefined global var: {}", String::from_utf8_lossy(name)))),
@@ -471,13 +491,31 @@ impl Vm {
         names
     }
 
-    /// `obj.vars`: a list of the variable names whose text keys read and write the object.
+    /// `obj.vars`: a list of the variable names whose text keys read and write the object. One list per object, kept while it
+    /// is still bound to the object (a loop over `D.vars` reading `D.vars[name]` built a new list per read: quadratic per object);
+    /// the names are built once per type.
     fn object_vars<H: Host>(&mut self, host: &mut H, o: ObjId) -> Value {
-        let names = self.object_var_names(host, o);
-        let items: Vec<Value> = names.iter().map(|n| Value::bytes(n)).collect();
+        if let Some(&l) = self.vars_lists.get(&o) {
+            if host.lists().get(l).is_some_and(|x| x.vars_of == Some(o)) {
+                return Value::List(l);
+            }
+        }
+        let items: Vec<Value> = match host.type_of(o) {
+            Some(ty) => match self.vars_names.get(&ty) {
+                Some(cached) => cached.as_ref().clone(),
+                None => {
+                    let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
+                    self.vars_names.insert(ty, std::sync::Arc::new(names.clone()));
+                    names
+                }
+            },
+            None => self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect(),
+        };
         let mut list = crate::list::DmList::from_items(items);
         list.vars_of = Some(o);
-        Value::List(host.lists().alloc(list))
+        let l = host.lists().alloc(list);
+        self.vars_lists.insert(o, l);
+        Value::List(l)
     }
 
     fn type_path_of<H: Host>(&self, host: &mut H, o: ObjId) -> String {
@@ -489,25 +527,25 @@ impl Vm {
 
     /// `L[key]`, where a list bound to an object (`obj.vars`) reads the object's variable.
     pub(crate) fn list_get<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, Trap> {
+        let v = self.list_get_raw(host, l, key)?;
+        Ok(Vm::live(host, v))
+    }
+
+    fn list_get_raw<H: Host>(&mut self, host: &mut H, l: ListId, key: &Value) -> Result<Value, Trap> {
         let bound = host.lists().get(l).and_then(|x| x.vars_of);
         match (bound, key) {
             (Some(o), Value::Str(name)) => {
-                let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
+                let known = host.lists().get(l).is_some_and(|x| x.position(key).is_some());
                 let id = self.find_str(name);
                 match (known || host.type_of(o).is_none(), id) {
                     (true, Some(id)) => self.read_field(host, &Value::Obj(o), id),
                     _ => Err(Trap::Runtime(format!("undefined variable {}/var/{}", self.type_path_of(host, o), String::from_utf8_lossy(name)))),
                 }
             }
-            (Some(o), Value::Num(n)) => {
-                let items = host.lists().get(l).map(|x| x.items.clone()).unwrap_or_default();
-                let _ = o;
+            (Some(_), Value::Num(n)) => {
                 let i = *n as i64;
-                if i >= 1 && (i as usize) <= items.len() {
-                    Ok(items[i as usize - 1].clone())
-                } else {
-                    Err(Trap::Runtime("list index out of bounds".into()))
-                }
+                let item = if i >= 1 { host.lists().get(l).and_then(|x| x.items.get(i as usize - 1).cloned()) } else { None };
+                item.ok_or_else(|| Trap::Runtime("list index out of bounds".into()))
             }
             _ => host.lists().index(l, key).map_err(Trap::Runtime),
         }
@@ -518,11 +556,12 @@ impl Vm {
         let bound = host.lists().get(l).and_then(|x| x.vars_of);
         match (bound, key) {
             (Some(o), Value::Str(name)) => {
-                let known = host.lists().get(l).is_some_and(|x| x.items.iter().any(|i| matches!(i, Value::Str(s) if s == name)));
+                let known = host.lists().get(l).is_some_and(|x| x.position(key).is_some());
                 match (known, self.find_str(name)) {
                     (true, Some(id)) => {
                         if let Some(i) = self.static_slot(host, o, id) {
-                            self.globals[i] = v;
+                            self.globals_gen += 1;
+                    self.globals[i] = v;
                             return Ok(());
                         }
                         if self.regex_set(o, name, v.clone()) {

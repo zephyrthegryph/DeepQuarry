@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useBackend } from 'tgui/backend';
 import {
   Button,
   Divider,
@@ -16,6 +15,7 @@ import { createSearch } from 'tgui-core/string';
 import { digestModeToColor } from '../constants';
 import type { BellyData, HostMob, SelectedData } from '../types';
 import { VorePanelEditToggle } from '../VorePanelElements/VorePanelCommonElements';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { VoreSelectedBelly } from './VoreSelectedBelly';
 
 export const VoreBellySelectionAndCustomization = (props: {
@@ -33,7 +33,7 @@ export const VoreBellySelectionAndCustomization = (props: {
   maxBellyName: number;
   presets: string;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     activeVoreTab = 0,

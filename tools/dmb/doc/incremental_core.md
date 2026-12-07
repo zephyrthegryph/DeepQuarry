@@ -2020,3 +2020,83 @@ requests; `dmb-equiv` EQUIVALENT after dmerm on both dmes and against the pre-E1
 
 The link pays for the class listing when the projection changes (`link.class_strings` about 0.45 s; reused by
 the memo on body/addstr/dropstr). E1 is the ownership step E2 needs, not a speed step.
+
+### 12. Lane 10: the whole request, stage by stage
+
+Lane `tools/dmb-incremental-core-10`. Every request mark now carries the daemon process's CPU since the request arrived
+(`detail rmark <label>: <wall>s cpu=<cpu>s`, `dm_profile::request_mark`), and `stages.py` cuts the request into the
+intervals between consecutive marks and gives each to the stage of the mark that ends it (its `STAGES` table; a mark no
+rule names shows as its own column `?<label>`, so a new mark cannot hide). Columns, each `wall s/CPU-s`:
+
+- admission: the daemon's slot serial, memory and worker admission. In the harness this is the previous request's work
+  after its reply (`spill_patch_base_after_whole_compile` holds the slot), not this request's: it shows only when requests
+  follow each other at once (noop 4.07 s after warm, dropstr 3.10 s after addstr).
+- inputs: session validation (file-watch sync, directory proofs, input validation), input scan, source context.
+- frontend: the frontend build, source checks, the patch source shape, the frontend handoff and captured facts.
+- resources: resources and maps, linking inputs. patch: the patch attempt before the general path (declined by
+  `DMB_INCREMENTAL_OUTPUT=0`). startup, abi, init (initializers and source strings), lowering, required (modified
+  initializers, required types), link (`cold.required_types` -> `cold.linked`), compose (prepared -> sealed -> composed),
+  publish (pair store, patch base, install, resource manifest), final (finalization and the reply), unacc (the client's
+  wall minus the last daemon mark: connect, transfer, client start and exit).
+
+Every interval of the request lands in a column; the columns sum to the client's wall within the `unacc` column, which is
+0.14-0.43 s on every edit shape (no unaccounted stage over 0.5 s). Parts are the `detail <timer>` lines (`stages.py
+--parts`).
+
+Test dme, `DMB_INCREMENTAL_OUTPUT=0` (every edit on the general path), own-namespace daemon, 4 workers, release build of
+origin/master 98849056399 plus the mark change; one run on a loaded desktop (a second either way is noise: midtype's
+compose 9.98 and revert's publish 9.38 are single stalls).
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 62.57 | 127.67 | 0.00/0.0 | 0.00/0.0 | 2.12/4.4 | 14.43/31.8 | 6.02/5.5 | 0.01/0.0 | 1.52/2.7 | 3.96/10.2 | 5.91/15.5 | 17.81/44.7 | 0.25/0.3 | 5.54/6.0 | 3.23/4.4 | 0.80/0.3 | 0.57/1.1 | 0.39 |
+| noop | hit | 8.20 | 6.19 | 4.07/1.9 | 0.00/0.0 | 0.91/1.4 | - | - | - | - | - | - | - | - | - | - | - | 1.48/0.8 | 1.74 |
+| newtype | full | 34.39 | 45.22 | 0.00/0.0 | 0.00/0.0 | 1.62/3.0 | 3.08/8.0 | 15.09/5.4 | 0.07/0.1 | 0.57/1.0 | 1.26/2.4 | 2.74/8.1 | 3.75/8.4 | 0.26/0.2 | 1.43/1.9 | 3.35/4.0 | 0.92/0.5 | 0.10/0.5 | 0.17 |
+| addvar | full | 19.87 | 29.27 | 0.10/0.0 | 0.00/0.0 | 0.90/1.2 | 1.74/4.2 | 2.77/1.7 | 0.12/0.1 | 0.53/1.0 | 1.19/1.9 | 3.36/7.2 | 0.88/2.5 | 0.22/0.2 | 1.88/2.0 | 4.19/4.9 | 1.65/0.5 | 0.16/0.5 | 0.19 |
+| rmvar | full | 22.80 | 29.22 | 0.42/0.0 | 0.00/0.0 | 1.15/1.3 | 2.70/5.2 | 0.88/1.6 | 0.09/0.1 | 0.55/1.0 | 4.49/1.6 | 3.25/7.3 | 1.08/2.9 | 0.38/0.3 | 1.29/1.4 | 3.69/4.4 | 2.25/0.5 | 0.41/0.4 | 0.17 |
+| body | full | 13.16 | 16.88 | 0.08/0.0 | 0.00/0.0 | 1.37/1.5 | 0.51/0.8 | 0.51/0.8 | 0.10/0.1 | 0.51/0.9 | 1.49/1.8 | 0.57/0.6 | 1.04/3.0 | 0.21/0.2 | 1.05/1.1 | 3.39/4.1 | 1.81/0.4 | 0.09/0.2 | 0.43 |
+| addstr | full | 12.66 | 16.60 | 1.43/0.1 | 0.00/0.0 | 1.47/1.5 | 0.52/0.9 | 0.48/0.8 | 0.09/0.1 | 0.43/1.0 | 0.71/0.9 | 0.46/0.6 | 0.94/3.0 | 0.24/0.2 | 1.16/1.2 | 3.36/4.2 | 1.01/0.5 | 0.12/0.3 | 0.22 |
+| dropstr | full | 14.96 | 17.68 | 3.10/0.1 | 0.00/0.0 | 1.17/1.4 | 0.58/1.0 | 0.58/0.8 | 0.20/0.1 | 0.47/1.0 | 0.74/0.9 | 0.44/0.6 | 1.05/3.0 | 0.28/0.3 | 1.55/1.6 | 3.38/4.2 | 1.12/1.0 | 0.12/0.4 | 0.18 |
+| header | full | 14.99 | 28.54 | 0.00/0.0 | 0.00/0.0 | 1.52/1.8 | 1.47/3.9 | 0.52/1.4 | 0.11/0.2 | 0.62/1.1 | 1.14/1.6 | 2.53/6.8 | 0.97/3.0 | 0.26/0.2 | 1.31/1.6 | 3.25/4.3 | 0.95/0.5 | 0.17/0.4 | 0.17 |
+| rmproc | full | 17.14 | 29.43 | 0.00/0.0 | 0.00/0.0 | 1.43/1.5 | 2.56/5.5 | 1.07/1.7 | 0.09/0.1 | 0.80/1.3 | 1.37/1.8 | 2.50/6.6 | 1.04/2.5 | 0.19/0.2 | 1.77/2.1 | 3.10/4.1 | 0.83/0.4 | 0.16/0.5 | 0.23 |
+| reparent | full | 18.34 | 31.37 | 0.00/0.0 | 0.00/0.0 | 0.97/1.2 | 5.11/8.2 | 0.80/1.5 | 0.09/0.1 | 0.56/1.0 | 1.06/1.5 | 2.43/6.6 | 0.96/2.8 | 0.33/0.2 | 1.38/2.0 | 2.77/3.8 | 1.61/0.5 | 0.14/0.5 | 0.14 |
+| midtype | full | 27.98 | 31.80 | 0.22/0.0 | 0.00/0.0 | 1.27/1.4 | 3.39/5.7 | 1.00/1.8 | 0.11/0.1 | 0.60/1.2 | 1.10/1.6 | 3.06/7.5 | 1.53/2.5 | 0.38/0.3 | 4.02/2.4 | 9.98/4.9 | 1.01/0.5 | 0.13/0.4 | 0.19 |
+| dmeadd | full | 18.85 | 32.95 | 0.02/0.0 | 0.00/0.0 | 0.89/1.0 | 3.30/6.6 | 1.02/1.6 | 0.11/0.1 | 0.73/1.3 | 1.68/2.0 | 3.04/7.2 | 0.96/2.9 | 0.30/0.2 | 2.26/2.7 | 3.36/4.3 | 0.87/0.8 | 0.14/0.7 | 0.17 |
+| rmtype | full | 17.91 | 29.15 | 0.00/0.0 | 0.00/0.0 | 1.05/1.2 | 2.41/5.3 | 1.09/1.6 | 0.11/0.1 | 0.65/1.1 | 1.14/1.6 | 2.79/7.1 | 0.87/2.7 | 0.22/0.2 | 1.68/1.8 | 3.00/4.1 | 2.57/0.4 | 0.15/0.5 | 0.16 |
+| dmerm | full | 19.94 | 32.93 | 0.51/0.0 | 0.00/0.0 | 0.85/1.0 | 3.65/6.7 | 1.18/1.7 | 0.09/0.1 | 0.73/1.3 | 1.37/2.0 | 2.95/7.2 | 1.20/3.0 | 0.30/0.3 | 2.27/3.0 | 3.27/4.2 | 1.26/0.5 | 0.12/0.5 | 0.16 |
+| revert | full | 25.69 | 30.47 | 0.00/0.0 | 0.00/0.0 | 0.95/1.2 | 2.72/5.4 | 0.87/1.5 | 0.08/0.1 | 0.64/1.1 | 1.21/1.8 | 2.75/7.0 | 1.05/2.6 | 0.24/0.2 | 2.40/2.9 | 3.09/4.1 | 9.38/0.5 | 0.16/0.5 | 0.16 |
+
+Median over the fourteen edit shapes (wall s): compose 3.35, init 2.75, frontend 2.63, link 1.61, abi 1.20, publish 1.19,
+inputs 1.16, lowering 1.04, resources 0.94, startup 0.58. On body: compose 3.39, publish 1.81, abi 1.49, inputs 1.37, link
+1.05, lowering 1.04. **Composition is the largest stage on every shape**, so by the rule of this lane E2 comes first.
+
+The parts that cost over 0.3 s on a body edit:
+
+| stage | parts on body (wall s) | on declaration shapes |
+|---|---|---|
+| compose 3.39 | members_headers 1.06 (headers 0.54, members 0.31, callbacks 0.21), emit_procedures 0.47, encode 0.47, bind_assignments 0.38, sealing 0.36, patch_link 0.25, types_and_mobs 0.23 | the same, 2.8-3.7 |
+| publish 1.81 | pair stored 0.73 (0.0 CPU), installed 0.60 (0.1 CPU), patch base 0.35: writing the 115 MB `.dmb` twice is I/O wall | 0.8-2.6 |
+| abi 1.49 | abi.scheduled 0.92, abi.batch_inputs 0.42 | 1.1-1.7 |
+| inputs 1.37 | session validation 0.37 (proofs, input validation), input scan 0.36 (`inputs.prepare_sources` 0.32), source context 0.20 (`query_db.revise` 0.20) | 0.9-1.6 |
+| link 1.05 | `link.session.rows` 0.44 (the base contributor's row diff and the 1,245 initializers that are dirty every request), replay 0.17, setup 0.11 | 1.3-2.4; `session.numbering` 0.3-0.9 when a table renumbers |
+| lowering 1.04 | candidate_roster 0.58, admission loop 0.33 | the same (2.7 on newtype) |
+| init 0.57 | the stage is reused; reuse itself 0.37, source strings 0.16 | 2.3-3.4: classify.values 0.3-0.5, class_projection 0.35-0.67, local_warnings 0.3, default_index 0.2-0.4, startup_allocation 0.2, modifier keys 0.2, locators 0.2 |
+| frontend 0.51 | source checks 0.27 | 1.5-5.1: the frontend build 1.5-4.1 (reparent: `tree.full_resolution_total` 3.26), source checks 0.3-0.5 |
+
+Outlier worth knowing: newtype's resources stage took 15.1 s, all of it `resources.order.disk` 6.29 s inside
+`resources.order.collect` 6.76 s (a resource-order disk read on the first new type); no other shape reads it.
+
+With the patchers ON (same compiler, shapes warm, rmvar, then body/addstr/dropstr from rmvar's state so the declarations
+are equal and the patch admits):
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 33.53 | 72.17 | 0.00/0.0 | 0.00/0.0 | 2.62/3.3 | 7.20/17.2 | 1.04/1.6 | 0.06/0.1 | 1.36/2.0 | 1.60/4.5 | 3.71/9.6 | 7.36/22.6 | 0.21/0.2 | 4.23/5.1 | 2.72/4.0 | 0.72/0.3 | 0.26/0.6 | 0.42 |
+| rmvar | full | 16.09 | 30.82 | 0.00/0.0 | 0.00/0.0 | 0.91/1.2 | 2.00/4.5 | 1.14/1.8 | 0.06/0.1 | 0.58/0.9 | 0.88/1.4 | 2.52/7.8 | 2.51/4.8 | 0.30/0.3 | 1.74/2.3 | 2.36/3.4 | 0.82/0.3 | 0.12/0.6 | 0.16 |
+| body | patch | 3.81 | 5.21 | 0.00/0.0 | 0.00/0.0 | 0.88/1.1 | 0.41/0.7 | 0.38/0.7 | 0.17/0.3 | 0.35/0.8 | 0.54/0.7 | - | - | - | - | 0.11/0.1 | 0.73/0.2 | 0.04/0.2 | 0.20 |
+| addstr | patch | 6.35 | 6.62 | 0.00/0.0 | 0.00/0.0 | 1.10/1.3 | 0.43/0.9 | 0.41/0.7 | 0.11/0.1 | 0.40/0.7 | 0.58/0.8 | - | - | - | - | 1.11/1.1 | 1.92/0.3 | 0.14/0.2 | 0.16 |
+| dropstr | patch | 6.12 | 6.50 | 0.00/0.0 | 0.00/0.0 | 1.90/1.2 | 0.45/0.9 | 0.64/0.9 | 0.12/0.1 | 0.48/0.8 | 0.76/0.8 | - | - | - | - | 0.85/1.0 | 0.72/0.3 | 0.05/0.1 | 0.16 |
+
+The target for body/addstr/dropstr on the general path is therefore about 4-6 s wall and 5-7 CPU-s (13-15 s and 17-18
+CPU-s today). The patch path still pays inputs 0.9-1.9, frontend 0.4, resources 0.4, startup 0.4, abi 0.5-0.8 and publish
+0.7-1.9: a floor of about 3.5 s that no work on link or composition removes, and that the general path pays too.

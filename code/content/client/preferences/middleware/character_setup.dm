@@ -776,7 +776,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key[editor_key]
 	if(!editor)
 		return FALSE
-	var/result = editor.handle_action(preferences(), action_arg, params_arg, user)
+	var/result = editor.handle_action(preferences(), action_arg, params_arg, user, A.window_ui())
 	// An editor action may change state its data reads beyond the settings (the vore editors write the body's vore state).
 	preferences().note_editor_data_changed()
 	// Switching human/robot/pAI mode changes which category groups exist.

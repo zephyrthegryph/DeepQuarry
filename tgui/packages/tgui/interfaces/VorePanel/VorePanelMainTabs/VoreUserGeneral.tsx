@@ -1,6 +1,6 @@
-import { useBackend } from 'tgui/backend';
 import { Button, Section, Stack } from 'tgui-core/components';
 import type { BellyData, GeneralPrefData } from '../types';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { VoreUserPreferencesAesthetic } from '../VoreUserGeneralTabs/VoreUserPreferencesAesthetic';
 /**
  * Subtemplate of VoreBellySelectionAndCustomization
@@ -11,31 +11,26 @@ export const VoreUserGeneral = (props: {
   our_bellies: BellyData[];
   presets: string;
 }) => {
-  const { act } = useBackend();
-  const {
-    general_pref_data,
-    editMode,
-    our_bellies,
-    presets,
-  } = props;
+  const act = useVoreAct();
+  const { general_pref_data, editMode, our_bellies, presets } = props;
 
   return (
     <Section fill>
       <Stack vertical fill>
         {!!general_pref_data && (
-            <Stack.Item grow>
-              <VoreUserPreferencesAesthetic
-                editMode={editMode}
-                active_belly={general_pref_data.active_belly}
-                belly_rub_target={general_pref_data.belly_rub_target}
-                aestethicMessages={general_pref_data.aestethic_messages}
-                our_bellies={our_bellies}
-                vore_sprite_color={general_pref_data.vore_sprite_color}
-                vore_sprite_multiply={general_pref_data.vore_sprite_multiply}
-                vore_icon_options={general_pref_data.vore_icon_options}
-                presets={presets}
-              />
-            </Stack.Item>
+          <Stack.Item grow>
+            <VoreUserPreferencesAesthetic
+              editMode={editMode}
+              active_belly={general_pref_data.active_belly}
+              belly_rub_target={general_pref_data.belly_rub_target}
+              aestethicMessages={general_pref_data.aestethic_messages}
+              our_bellies={our_bellies}
+              vore_sprite_color={general_pref_data.vore_sprite_color}
+              vore_sprite_multiply={general_pref_data.vore_sprite_multiply}
+              vore_icon_options={general_pref_data.vore_icon_options}
+              presets={presets}
+            />
+          </Stack.Item>
         )}
         <Stack.Divider />
         <Stack.Item>

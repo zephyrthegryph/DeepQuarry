@@ -1,9 +1,9 @@
-import { useBackend } from 'tgui/backend';
 import { Button, LabeledList, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 
 export const GlobalOptions = (props: { taken_over: BooleanLike }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { taken_over } = props;
 

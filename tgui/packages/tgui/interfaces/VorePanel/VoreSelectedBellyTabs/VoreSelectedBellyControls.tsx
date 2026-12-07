@@ -1,4 +1,3 @@
-import { useBackend } from 'tgui/backend';
 import { Button, LabeledList, Stack } from 'tgui-core/components';
 
 import { digestModeToColor, modeToTooltip } from '../constants';
@@ -6,6 +5,7 @@ import type { BellyModeData, DropdownEntry } from '../types';
 import { VorePanelEditCheckboxes } from '../VorePanelElements/VorePanelEditCheckboxes';
 import { VorePanelEditDropdown } from '../VorePanelElements/VorePanelEditDropdown';
 import { VorePanelEditText } from '../VorePanelElements/VorePanelEditText';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 
 export const VoreSelectedBellyControls = (props: {
   bellyDropdownNames: DropdownEntry[];
@@ -14,7 +14,7 @@ export const VoreSelectedBellyControls = (props: {
   display_name: string;
   bellyModeData: BellyModeData;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     bellyDropdownNames,

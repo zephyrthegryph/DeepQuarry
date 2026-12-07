@@ -16,39 +16,53 @@ pub struct DmList {
     pub alist: bool,
     /// Lazy first-occurrence index for long lists (see [`DmList::position`]); dropped on any edit.
     index: std::cell::RefCell<Option<KeyIndex>>,
+    /// Linear searches since the index was last dropped: the index is built only once a list is searched more than
+    /// [`INDEX_AFTER_SCANS`] times between edits (a list edited between every search pays one scan per search, not a rebuild).
+    scans: std::cell::Cell<u32>,
 }
 
 /// Hashable form of the values `==` compares by identity or content.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum HKey {
     Num(u32),
-    Str(Vec<u8>),
+    Str(crate::value::Text),
     Obj(u32),
     List(u32),
+    /// Type, primitive type, proc and resource keys: the static tables keyed by type path (`typecache[/obj/x]`) were linear scans.
+    Type(u32),
+    Prim(u8),
+    Proc(u32),
+    Res(u32),
 }
 
 #[derive(Clone, Debug)]
 struct KeyIndex {
     len: usize,
-    first: std::collections::HashMap<HKey, usize>,
+    first: crate::fxhash::FxHashMap<HKey, usize>,
 }
 
 /// Lists at least this long answer `position` from the index.
 const INDEX_MIN: usize = 24;
+/// Linear searches of a long list between edits before its index is built.
+const INDEX_AFTER_SCANS: u32 = 4;
 
 fn hkey(v: &Value) -> Option<HKey> {
     match v {
         Value::Num(n) if !n.is_nan() => Some(HKey::Num(if *n == 0.0 { 0 } else { n.to_bits() })),
-        Value::Str(s) => Some(HKey::Str(s.to_vec())),
+        Value::Str(s) => Some(HKey::Str(s.clone())),
         Value::Obj(o) => Some(HKey::Obj(o.0)),
         Value::List(l) => Some(HKey::List(l.0)),
+        Value::Type { ty, .. } => Some(HKey::Type(ty.0)),
+        Value::Prim(p) => Some(HKey::Prim(*p)),
+        Value::Proc(p) => Some(HKey::Proc(p.0)),
+        Value::Res(r) => Some(HKey::Res(r.0)),
         _ => None,
     }
 }
 
 impl DmList {
     pub fn from_items(items: Vec<Value>) -> Self {
-        Self { items, assoc: None, vars_of: None, alist: false, index: Default::default() }
+        Self { items, assoc: None, vars_of: None, alist: false, index: Default::default(), scans: Default::default() }
     }
 
     pub fn len(&self) -> usize {
@@ -64,8 +78,14 @@ impl DmList {
         if self.items.len() >= INDEX_MIN {
             if let Some(k) = hkey(v) {
                 let mut slot = self.index.borrow_mut();
-                if slot.as_ref().is_none_or(|ix| ix.len != self.items.len()) {
-                    let mut first = std::collections::HashMap::with_capacity(self.items.len());
+                let stale = slot.as_ref().is_none_or(|ix| ix.len != self.items.len());
+                if stale && self.scans.get() < INDEX_AFTER_SCANS {
+                    self.scans.set(self.scans.get() + 1);
+                    drop(slot);
+                    return self.items.iter().position(|i| i.dm_eq(v));
+                }
+                if stale {
+                    let mut first = crate::fxhash::FxHashMap::with_capacity_and_hasher(self.items.len(), Default::default());
                     for (i, it) in self.items.iter().enumerate() {
                         if let Some(k) = hkey(it) {
                             first.entry(k).or_insert(i);
@@ -82,6 +102,7 @@ impl DmList {
     /// Drop the lookup index; call after editing `items` in place.
     pub fn invalidate(&mut self) {
         *self.index.get_mut() = None;
+        self.scans.set(0);
     }
 
     fn assoc_mut(&mut self) -> &mut Vec<Value> {
@@ -98,6 +119,7 @@ impl DmList {
             let first_of_old = old.as_ref().is_some_and(|k| ix.first.get(k) == Some(&at));
             if first_of_old {
                 *slot = None;
+                self.scans.set(0);
             } else if let Some(k) = new {
                 let e = ix.first.entry(k).or_insert(at);
                 *e = (*e).min(at);
@@ -118,7 +140,10 @@ impl DmList {
                 }
                 ix.len = at + 1;
             }
-            _ => *slot = None,
+            _ => {
+                *slot = None;
+                self.scans.set(0);
+            }
         }
     }
 
@@ -198,7 +223,17 @@ impl DmList {
 pub struct ListStore {
     lists: Vec<Option<DmList>>,
     free: Vec<u32>,
+    /// Bumped by every free and mutable borrow.
+    gen: u64,
+    /// While tracking ([`ListStore::begin_tracking`]): the lists borrowed mutably or freed since, so a cache over the contents of
+    /// some lists (`refcount()`) can tell whether any of its lists changed. `dirty_overflow` when there were too many to keep.
+    tracking: bool,
+    dirty: Vec<u32>,
+    dirty_overflow: bool,
 }
+
+/// The most dirty list ids kept while tracking; past it the cache is simply rebuilt.
+const DIRTY_MAX: usize = 1 << 16;
 
 impl ListStore {
     pub fn new() -> Self {
@@ -206,6 +241,8 @@ impl ListStore {
     }
 
     pub fn alloc(&mut self, list: DmList) -> ListId {
+        // No bump: a new list changes no reference count until it is stored somewhere, and every store bumps (`get_mut`, an
+        // object's `obj_mut`, a global write). An id reused after `free` is covered by the bump in `free`.
         if let Some(i) = self.free.pop() {
             self.lists[i as usize] = Some(list);
             ListId(i)
@@ -220,6 +257,8 @@ impl ListStore {
     }
 
     pub fn free(&mut self, id: ListId) {
+        self.gen += 1;
+        self.mark_dirty(id);
         if let Some(slot) = self.lists.get_mut(id.0 as usize) {
             if slot.take().is_some() {
                 self.free.push(id.0);
@@ -232,7 +271,40 @@ impl ListStore {
     }
 
     pub fn get_mut(&mut self, id: ListId) -> Option<&mut DmList> {
+        self.gen += 1;
+        self.mark_dirty(id);
         self.lists.get_mut(id.0 as usize).and_then(|l| l.as_mut())
+    }
+
+    fn mark_dirty(&mut self, id: ListId) {
+        if self.tracking {
+            if self.dirty.len() < DIRTY_MAX {
+                self.dirty.push(id.0);
+            } else {
+                self.dirty_overflow = true;
+            }
+        }
+    }
+
+    /// Start (or restart) recording which lists change.
+    pub fn begin_tracking(&mut self) {
+        self.tracking = true;
+        self.dirty.clear();
+        self.dirty_overflow = false;
+    }
+
+    /// The lists changed since tracking began or since [`ListStore::clear_dirty`]; `None` when not tracking or too many to list.
+    pub fn dirty(&self) -> Option<&[u32]> {
+        (self.tracking && !self.dirty_overflow).then_some(self.dirty.as_slice())
+    }
+
+    pub fn clear_dirty(&mut self) {
+        self.dirty.clear();
+    }
+
+    /// See the `gen` field.
+    pub fn generation(&self) -> u64 {
+        self.gen
     }
 
     pub fn live(&self) -> usize {
@@ -258,7 +330,8 @@ impl ListStore {
                     Err("list index out of bounds".to_string())
                 }
             }
-            Value::Null => Err("Bad index: null".into()),
+            // `L[null]` reads as a missing key (null): DreamDaemon runs code/engine/actions/hooks.dm observe(), which indexes
+            // `hook_caps_interned[observe_shape_caps[shape]]` with null for every new shape, without an error.
             k => Ok(l.assoc_get(k)),
         }
     }
@@ -295,6 +368,24 @@ impl ListStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dirty_tracking_records_writes_and_frees() {
+        let mut s = ListStore::new();
+        let a = s.alloc_items(vec![Value::num(1)]);
+        let b = s.alloc_items(vec![]);
+        assert!(s.dirty().is_none(), "not tracking yet");
+        s.begin_tracking();
+        assert_eq!(s.dirty(), Some(&[][..]));
+        let _ = s.get(a);
+        let _ = s.index(a, &Value::num(1));
+        assert_eq!(s.dirty(), Some(&[][..]), "reads are not writes");
+        s.set_index(b, &Value::num(1), Value::num(2)).unwrap();
+        s.free(a);
+        assert_eq!(s.dirty(), Some(&[b.0, a.0][..]));
+        s.clear_dirty();
+        assert_eq!(s.dirty(), Some(&[][..]));
+    }
 
     #[test]
     fn indexing_and_assoc() {
@@ -341,5 +432,22 @@ mod index_tests {
         assert!(l.assoc_get(&Value::text("k42")).dm_eq(&Value::num(7)));
         l.push(Value::text("new"));
         assert_eq!(l.position(&Value::text("new")), Some(l.len() - 1));
+    }
+
+    #[test]
+    fn type_keys_are_indexed_like_a_scan() {
+        use rustydream_image::{ProcId, TypeId};
+        let mut l = DmList::default();
+        for i in 0..100u32 {
+            l.push_assoc(Value::Type { tag: 0x20, ty: TypeId(i) }, Value::num(i as i32));
+        }
+        l.push(Value::Proc(ProcId(3)));
+        for _ in 0..INDEX_AFTER_SCANS + 1 {
+            // A type value with another tag is the same key (`==` compares the type only).
+            assert_eq!(l.position(&Value::Type { tag: 0x08, ty: TypeId(42) }), Some(42));
+        }
+        assert_eq!(l.position(&Value::Proc(ProcId(3))), Some(100));
+        assert_eq!(l.position(&Value::Type { tag: 0x20, ty: TypeId(500) }), None);
+        assert!(l.assoc_get(&Value::Type { tag: 0x20, ty: TypeId(7) }).dm_eq(&Value::num(7)));
     }
 }
