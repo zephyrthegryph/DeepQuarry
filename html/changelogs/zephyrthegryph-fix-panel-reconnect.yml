@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The chat and status column no longer stays grey after an automatic reconnect: a page that has not loaded is sent again on a backoff until it answers, instead of twice and then never."
+  - bugfix: "The chat column page is opened once per connection, not twice at login."
+  - bugfix: "Automatic reconnect on a server restart also runs from the media panel, so it still works when the chat column page failed to load."
