@@ -1,6 +1,35 @@
 //! `explore <game.dmb|img>`: boot the program and print every stage and every distinct runtime error site.
 //! Environment: `BWORLD_PARAMS` (`a=b&c=d`, the world params), `BWORLD_TIMEOUT` (seconds of real time to run; 600 at most, the default), `BWORLD_MAX_TICK` (stop when world.time passes it), `BWORLD_RSC` (the `.rsc`).
+//! `BVM_PROFILE=1` also counts heap allocations by opcode (`[profile] ... allocations by opcode`): this binary's allocator counts
+//! every allocation into `rustydream_bvm::ALLOCATIONS` while `rustydream_bvm::COUNT_ALLOCATIONS` is set.
+
+/// The system allocator, counting allocations when asked (one relaxed load per allocation otherwise).
+struct CountingAlloc;
+
+unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        rustydream_bvm::note_allocation();
+        // SAFETY: forwarded unchanged to the system allocator, which this type stands in for.
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: as `alloc`.
+        unsafe { std::alloc::System.dealloc(ptr, layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        rustydream_bvm::note_allocation();
+        // SAFETY: as `alloc`.
+        unsafe { std::alloc::System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
+
 fn main() {
+    if std::env::var_os("BVM_PROFILE").is_some() {
+        rustydream_bvm::COUNT_ALLOCATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let path = std::env::args().nth(1).unwrap();
     let opts = rustydream_bworld::boot::BootOptions {
         input: path.into(),

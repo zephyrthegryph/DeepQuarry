@@ -71,6 +71,9 @@ pub struct Counters {
     pub executed: Vec<u64>,
     /// Sampled time (ns) and sample count by opcode, one instruction in 64 timed (`BVM_PROFILE=1`).
     pub op_nanos: Vec<(u64, u64)>,
+    /// Heap allocations made while each opcode ran, every instruction counted (`BVM_PROFILE=1` with a counting allocator,
+    /// [`ALLOCATIONS`]; host built-ins and the procs a call runs synchronously included).
+    pub op_allocs: Vec<u64>,
     /// Sampled time (ns) by the proc running the timed instruction (`BVM_PROFILE=1`): self time, host calls included.
     pub proc_nanos: HashMap<u32, u64>,
     /// Calls by proc (`BVM_PROFILE=1`): frames pushed, sync calls included.
@@ -238,6 +241,12 @@ pub struct Vm {
     /// `of` when `pre[of] <= pre[t] <= last[of]`. `u32::MAX` for a type no root reaches (then [`Vm::is_subtype`] walks parents).
     type_pre: Vec<u32>,
     type_last: Vec<u32>,
+    /// The buffer `Format` writes into before the text value is made (kept between instructions: no growth per format).
+    text_buf: Vec<u8>,
+    /// `call(x, "name")`: the image name a runtime text names ([`Vm::proc_name_id`]), by the text.
+    pub(crate) proc_name_cache: crate::fxhash::FxHashMap<Box<[u8]>, Option<StrId>>,
+    /// `new` of a type: what it runs, by type ([`crate::calls::NewPlan`]).
+    pub(crate) new_plans: Vec<Option<Arc<crate::calls::NewPlan>>>,
     /// Inline caches of the decoded method calls (`fastcode.rs`, [`crate::fastcode::Fast::CallMethod`]): by site, the receiver
     /// type last seen and the proc it ran.
     pub(crate) call_ic: Vec<(u32, u32)>,
@@ -258,6 +267,20 @@ const POOL_VEC_MAX: usize = 64;
 /// opcode last started: when no stack is printed, the time is inside that host built-in.
 pub static DUMP_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static CURRENT_OP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Heap allocations counted by a binary whose global allocator calls [`note_allocation`] (bworld's `explore` under
+/// `BVM_PROFILE=1`): the profiling loop charges each instruction's allocations to its opcode ([`Counters::op_allocs`]).
+pub static ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Set by that binary when it counts ([`ALLOCATIONS`]).
+pub static COUNT_ALLOCATIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// One allocation, for a counting global allocator.
+#[inline(always)]
+pub fn note_allocation() {
+    if COUNT_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed) {
+        ALLOCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 /// `refcount()` walks the innermost this many frames on every call; the frames below them are cached ([`Vm::count_frames`]).
 const REFCOUNT_INNER_FRAMES: usize = 3;
@@ -399,6 +422,9 @@ impl Vm {
             vec_pool: Vec::new(),
             type_pre: Vec::new(),
             type_last: Vec::new(),
+            text_buf: Vec::new(),
+            proc_name_cache: Default::default(),
+            new_plans: Vec::new(),
             call_ic: Vec::new(),
             image,
         };
@@ -1184,11 +1210,15 @@ impl Vm {
             self.counters.executed.resize(op + 1, 0);
         }
         self.counters.executed[op] += 1;
+        let allocs = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed);
         if self.counters.executed[op] % 64 != 0 {
-            return self.step(host, fib, insn, fop);
+            let r = self.step(host, fib, insn, fop);
+            self.note_op_allocs(op, allocs);
+            return r;
         }
         let t = std::time::Instant::now();
         let r = self.step(host, fib, insn, fop);
+        self.note_op_allocs(op, allocs);
         if op >= self.counters.op_nanos.len() {
             self.counters.op_nanos.resize(op + 1, (0, 0));
         }
@@ -1214,6 +1244,17 @@ impl Vm {
             }
         }
         r
+    }
+
+    #[inline]
+    fn note_op_allocs(&mut self, op: usize, before: u64) {
+        let n = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(before);
+        if n != 0 {
+            if op >= self.counters.op_allocs.len() {
+                self.counters.op_allocs.resize(op + 1, 0);
+            }
+            self.counters.op_allocs[op] += n;
+        }
     }
 
     /// The stall watch's request ([`DUMP_REQUEST`]): print the running fiber's stack, answered at a frame entry or a loop
@@ -1361,11 +1402,13 @@ impl Vm {
 
     pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
         let frame = fib.frames.pop().expect("return with no frame");
-        let Frame { locals, args, dot, base, mode, .. } = frame;
+        let Frame { locals, args, dot, base, mode, cache_saved, key_saved, .. } = frame;
         let value = value.unwrap_or(dot);
         fib.stack.truncate(base);
         self.recycle_vec(locals);
         self.recycle_vec(args);
+        self.recycle_vec(cache_saved);
+        self.recycle_vec(key_saved);
         let frame_mode = mode;
         if fib.frames.is_empty() {
             return Ok(Step::Done(value));
@@ -1687,6 +1730,9 @@ impl Vm {
             0x142 => {
                 let f = Self::frame(fib);
                 let c = f.cache.clone();
+                if f.cache_saved.capacity() == 0 {
+                    f.cache_saved = self.vec_pool.pop().unwrap_or_default();
+                }
                 f.cache_saved.push(c);
             }
             0x143 => {
@@ -1696,6 +1742,9 @@ impl Vm {
             0x15b => {
                 let f = Self::frame(fib);
                 let c = f.cache_key.clone();
+                if f.key_saved.capacity() == 0 {
+                    f.key_saved = self.vec_pool.pop().unwrap_or_default();
+                }
                 f.key_saved.push(c);
             }
             0x15c => {
@@ -2077,10 +2126,16 @@ impl Vm {
                     return Err(Trap::Runtime("bad Format operand".into()));
                 };
                 let n = word(insn, 1) as usize;
-                let args = Self::popn(fib, n)?;
+                let args = self.pop_args_pooled(fib, n)?;
                 let template = self.str_value(*tpl);
-                let out = self.format(host, &template, &args);
-                push!(Value::bytes(&out))
+                // Formatted into a buffer the interpreter keeps, then copied once into the text value.
+                let mut out = std::mem::take(&mut self.text_buf);
+                out.clear();
+                self.format_into(host, &template, &args, &mut out);
+                self.recycle_vec(args);
+                let v = Value::bytes(&out);
+                self.text_buf = out;
+                push!(v)
             }
             0x03 => {
                 let value = pop!();

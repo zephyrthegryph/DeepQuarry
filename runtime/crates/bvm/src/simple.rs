@@ -65,6 +65,30 @@ impl Vm {
     /// and text macros.
     pub(crate) fn format<H: Host>(&mut self, host: &mut H, template: &[u8], args: &[Value]) -> Vec<u8> {
         let mut out = Vec::with_capacity(template.len() + 16);
+        self.format_into(host, template, args, &mut out);
+        out
+    }
+
+    /// `text` of `v` appended to `out`: as [`Vm::to_text`], without a vector of its own for text and whole numbers.
+    #[inline]
+    pub(crate) fn append_text<H: Host>(&mut self, host: &mut H, v: &Value, out: &mut Vec<u8>) {
+        match v {
+            Value::Null => {}
+            Value::Str(s) => out.extend_from_slice(s),
+            // `format_number`'s integer case, written in place.
+            Value::Num(n) if n.is_finite() && n.fract() == 0.0 && n.abs() <= 16_777_216.0 => {
+                use std::io::Write;
+                let _ = write!(out, "{}", *n as i64);
+            }
+            other => {
+                let t = self.to_text(host, other);
+                out.extend_from_slice(&t);
+            }
+        }
+    }
+
+    /// [`Vm::format`] into `out` (appended).
+    pub(crate) fn format_into<H: Host>(&mut self, host: &mut H, template: &[u8], args: &[Value], out: &mut Vec<u8>) {
         let mut next = 0usize;
         let mut last: Option<Value> = None;
         let mut i = 0;
@@ -85,8 +109,7 @@ impl Vm {
             match m {
                 0x01 | 0x02 | 0x03 => {
                     let v = take(&mut next);
-                    let t = self.to_text(host, &v);
-                    out.extend_from_slice(&t);
+                    self.append_text(host, &v, out);
                     last = Some(v);
                 }
                 0x06..=0x09 => {
@@ -214,7 +237,6 @@ impl Vm {
                 },
             }
         }
-        out
     }
 
     fn text_arg(&mut self, host: &mut impl Host, v: &Value) -> Vec<u8> {
