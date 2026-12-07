@@ -64,8 +64,9 @@
 	var/gate_reason
 	/// A Menu read's shared op context (list(act)) while its rows are decided, and whether a row it listed shows a cooldown.
 	var/list/menu_scratch
-	/// A Menu read's when() answers by (condition, holder, target): the many rows that ask one condition of one holder (a body's surgery
-	/// steps all asking surgery_offered()) ask it once. Conditions are pure, so within one read an answer cannot move.
+	/// A Menu read's (or a click walk's) when() answers by (condition, holder, target): the many rows that ask one var or stat condition of one
+	/// holder ask it once. Conditions are pure, so within one read an answer cannot move; only a var or a stat is kept (op_cond_shared()),
+	/// since a proc condition reads its row's own context (a body's surgery steps each ask surgery_offered() of their own step).
 	var/list/menu_cond_answers
 	/// op_menu_cond_row_key()'s numbers for the objects a read's rows name
 	var/list/menu_cond_ids
@@ -1206,10 +1207,10 @@ GLOBAL_VAR_INIT(op_menu_builds, 0)
 		throw fault
 	A.release()
 
-/// op_cond() for a Menu row, answered once per (condition, holder, target) in a read. Only a var, a stat or a proc condition is kept: a tree or a
-/// requirement datum may read the row's own binding.
+/// op_cond() for a Menu row, answered once per (condition, holder, target) in a read. Only a var or a stat condition is kept (op_cond_shared()):
+/// a proc, a tree or a requirement datum may read the row's own op key, binding or provider.
 /proc/op_menu_cond(datum/op_resolution/R, datum/act/op/A, cond, row_key = null)
-	if(!R.menu_scratch || !(istext(cond) || isnum(cond)))
+	if(!R.menu_scratch || !op_cond_shared(A.holder, cond))
 		return op_cond(A, cond)
 	var/answer_key = "[row_key || op_menu_cond_row_key(R, A)]|[cond]" // numbers first: a kept "prefix + number" string family stalls BYOND (doc/rewrite/byond_string_stall.md)
 	var/list/answers = R.menu_cond_answers
@@ -1222,6 +1223,14 @@ GLOBAL_VAR_INIT(op_menu_builds, 0)
 	known = op_cond(A, cond) ? TRUE : FALSE
 	answers[answer_key] = known
 	return known
+
+/// Is `cond`'s answer the same for every row of `holder` in one read: a stat id, or a var of the holder (op_cond_eval() reads only the holder for
+/// those)? A proc condition is called with the row's own context and may read its op key, binding or provider (surgery_offered() asks whether
+/// the row's own surgical step fits), so its answer is never shared between rows: sharing it sent a scalpel click past every surgery step.
+/proc/op_cond_shared(datum/holder, cond)
+	if(isnum(cond))
+		return TRUE
+	return istext(cond) && holder && op_type_has_var(holder, cond)
 
 /// What a row's when() answers depend on (holder, target, capability, activation), as the read's small numbers for them: a row asks it once for all
 /// its conditions, and the numbers are list lookups by the object, not REF() text.
