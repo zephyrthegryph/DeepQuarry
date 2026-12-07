@@ -2105,6 +2105,17 @@ a(b)c|gi|||||1
 === sp2_global
 10 10
 === end
+=== sp2_list_index_forms
+10 25 1 2 9 2
+read: list index out of bounds
+write: list index out of bounds
+1 1 0 3 13 5
+=== end
+=== sp2_method_site_many_types
+m1m3m1m2,n1n3n1n2,n1n3n1n2,m1m3m1m2,m2m3m1m2,n2n3n1n2,n2n3n1n2,m2m3m1m2,
+n7
+null call: Cannot execute null.who().
+=== end
 === sp2_named_args
 7,2,9
 4,2,8

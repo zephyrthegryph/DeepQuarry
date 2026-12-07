@@ -234,6 +234,13 @@ pub struct Vm {
     /// Emptied local and argument vectors of returned frames, reused by the next frames ([`Vm::take_vec`]): a call allocates
     /// nothing once the pool is warm.
     pub(crate) vec_pool: Vec<Vec<Value>>,
+    /// Types numbered in depth-first preorder (`type_pre[t]`, the last number in `t`'s subtree `type_last[t]`): `t` descends from
+    /// `of` when `pre[of] <= pre[t] <= last[of]`. `u32::MAX` for a type no root reaches (then [`Vm::is_subtype`] walks parents).
+    type_pre: Vec<u32>,
+    type_last: Vec<u32>,
+    /// Inline caches of the decoded method calls (`fastcode.rs`, [`crate::fastcode::Fast::CallMethod`]): by site, the receiver
+    /// type last seen and the proc it ran.
+    pub(crate) call_ic: Vec<(u32, u32)>,
 }
 
 /// The constant starting values of a proc's frame ([`Vm::proc_defaults`]).
@@ -283,6 +290,41 @@ struct RefCountCache {
     gen: (u64, u64),
     counts: crate::fxhash::FxHashMap<(bool, u32), u32>,
     seen: crate::fxhash::FxHashSet<u32>,
+}
+
+/// Depth-first preorder numbers of the image's types and the last number of each subtree ([`Vm::is_subtype`]).
+fn preorder(image: &ProgramImage) -> (Vec<u32>, Vec<u32>) {
+    let n = image.types.len();
+    let mut children: Vec<Vec<u32>> = vec![Vec::new(); n];
+    let mut roots = Vec::new();
+    for (i, t) in image.types.iter().enumerate() {
+        match t.parent {
+            Some(p) if p.index() < n && p.index() != i => children[p.index()].push(i as u32),
+            _ => roots.push(i as u32),
+        }
+    }
+    let mut pre = vec![u32::MAX; n];
+    let mut last = vec![u32::MAX; n];
+    let mut next = 0u32;
+    // (type, entered): a type is numbered on entry and closed after its children.
+    let mut stack: Vec<(u32, bool)> = roots.iter().rev().map(|&r| (r, false)).collect();
+    while let Some((t, entered)) = stack.pop() {
+        let ti = t as usize;
+        if entered {
+            last[ti] = next - 1;
+            continue;
+        }
+        if pre[ti] != u32::MAX {
+            continue;
+        }
+        pre[ti] = next;
+        next += 1;
+        stack.push((t, true));
+        for &c in children[ti].iter().rev() {
+            stack.push((c, false));
+        }
+    }
+    (pre, last)
 }
 
 pub(crate) fn word(insn: &Insn, i: usize) -> u32 {
@@ -355,8 +397,12 @@ impl Vm {
             host_caller: None,
             proc_defaults: Vec::new(),
             vec_pool: Vec::new(),
+            type_pre: Vec::new(),
+            type_last: Vec::new(),
+            call_ic: Vec::new(),
             image,
         };
+        (vm.type_pre, vm.type_last) = preorder(&vm.image);
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
         let by_path = |p: &[u8]| vm.image.types.iter().position(|t| vm.image.string(t.path) == p).map(|i| TypeId(i as u32));
         vm.category_roots = [by_path(b"/mob"), by_path(b"/obj"), by_path(b"/turf"), by_path(b"/area")];
@@ -556,6 +602,11 @@ impl Vm {
     }
 
     pub fn is_subtype(&self, ty: TypeId, of: TypeId) -> bool {
+        if let (Some(&p), Some(&lo), Some(&hi)) = (self.type_pre.get(ty.index()), self.type_pre.get(of.index()), self.type_last.get(of.index())) {
+            if p != u32::MAX && lo != u32::MAX {
+                return lo <= p && p <= hi;
+            }
+        }
         let mut cur = Some(ty);
         let mut guard = 0;
         while let Some(t) = cur {
@@ -1001,7 +1052,7 @@ impl Vm {
     }
 
     /// A reference to an object `del()` deleted reads as null (DreamDaemon nulls every reference when it deletes).
-    #[inline]
+    #[inline(always)]
     pub(crate) fn live<H: Host>(host: &H, v: Value) -> Value {
         match v {
             Value::Obj(o) if host.is_deleted(o) => Value::Null,
@@ -1045,9 +1096,12 @@ impl Vm {
     fn run_loop<const PROFILE: bool, H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         let image = self.image.clone();
         let mut left = budget;
-        // The running proc's decoded code (`fastcode.rs`), refreshed when a call or return changes the proc.
+        // The running proc's decoded code (`fastcode.rs`), refreshed when a call or return changes the proc. The last few procs'
+        // code stays at hand (`recent`): a call and its return switch between two procs, and a swap moves the `Arc` without
+        // touching its count.
         let mut cur_proc: Option<ProcId> = None;
         let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
+        let mut recent: [(Option<ProcId>, Option<Arc<[crate::fastcode::Fast]>>); 4] = Default::default();
         'frame: loop {
             let Some(frame) = fib.frames.last() else {
                 return Ok(Outcome::Done(Value::Null));
@@ -1061,7 +1115,24 @@ impl Vm {
             }
             let proc = frame.proc;
             if cur_proc != Some(proc) {
-                cur_fast = self.fast_code(proc);
+                let next = match recent.iter_mut().find(|(p, _)| *p == Some(proc)) {
+                    Some(slot) => {
+                        slot.0 = None;
+                        slot.1.take()
+                    }
+                    None => None,
+                };
+                let next = next.unwrap_or_else(|| self.fast_code(proc));
+                let prev = std::mem::replace(&mut cur_fast, next);
+                // The previous proc takes the first free slot, else the oldest (slot 0), the rest moving down.
+                let slot = match recent.iter().position(|(p, _)| p.is_none()) {
+                    Some(i) => i,
+                    None => {
+                        recent.rotate_left(1);
+                        recent.len() - 1
+                    }
+                };
+                recent[slot] = (cur_proc, Some(prev));
                 cur_proc = Some(proc);
             }
             let code = &image.procs[proc.index()].code;
@@ -1307,6 +1378,7 @@ impl Vm {
         Ok(Step::Next)
     }
 
+    #[inline(always)]
     pub(crate) fn pop(fib: &mut Fiber) -> Result<Value, Trap> {
         let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
         if fib.stack.len() <= base {
@@ -1315,6 +1387,7 @@ impl Vm {
         Ok(fib.stack.pop().unwrap())
     }
 
+    #[inline(always)]
     pub(crate) fn peek(fib: &Fiber) -> Result<Value, Trap> {
         let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
         if fib.stack.len() <= base {
@@ -1324,7 +1397,7 @@ impl Vm {
     }
 
     /// The top of the value stack, borrowed (above the frame's base), as [`Vm::peek`] checks it.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn peek_ref(fib: &Fiber) -> Result<&Value, Trap> {
         let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
         if fib.stack.len() <= base {
@@ -1342,6 +1415,7 @@ impl Vm {
         Ok(fib.stack.split_off(at))
     }
 
+    #[inline(always)]
     pub(crate) fn frame(fib: &mut Fiber) -> &mut Frame {
         fib.frames.last_mut().expect("no frame")
     }

@@ -24,6 +24,16 @@ use crate::host::Host;
 use crate::value::Value;
 use crate::vm::{Fiber, RetMode, Step, Trap, Vm};
 
+/// A number as BYOND's bit operators take it (`arith::to_int`): NaN is 0.
+#[inline(always)]
+fn int24(n: f32) -> i64 {
+    if n.is_nan() {
+        0
+    } else {
+        n as i64
+    }
+}
+
 /// How the interpreter loop continues after one decoded instruction.
 pub(crate) enum Flow {
     /// The same frame, the next instruction.
@@ -91,8 +101,17 @@ pub(crate) enum Fast {
     Tne,
     /// Tlt, Tgt, Tle, Tge (the opcode): numbers compare here, anything else through `compare`.
     Cmp(u16),
-    /// Add, Sub, Mul, Div (the opcode): numbers here, anything else through `binary`.
+    /// Add, Sub, Mul, Div, Band, Bor, Bxor (the opcode): numbers here, anything else through `binary`.
     Arith(u16),
+    /// ListGet / ListSet of a plain list by a number; anything else through `exec`.
+    ListGet,
+    ListSet,
+    /// IsType.
+    IsType,
+    /// Call / CallStatement of a proc on a receiver in a local (`recv` 0), an argument (1) or `src` (2), with a plain argument
+    /// count: the proc the receiver's type runs is cached at `site` ([`Vm::call_ic`]); a receiver that is no object, a cache
+    /// miss with no proc, or a world proc runs through `exec`.
+    CallMethod { recv: u8, n: u16, idx: u32, site: u32 },
     /// PreInc..Dec (the opcode) of a local holding a number; anything else through `exec`.
     IncLocal { local: u32, op: u16 },
     /// AugAdd / AugSub (the opcode) of a local, both numbers; anything else through `exec`.
@@ -216,7 +235,25 @@ impl Vm {
             0x37 | 0x71 => Fast::Teq,
             0x38 => Fast::Tne,
             0x39..=0x3c => Fast::Cmp(insn.opcode as u16),
-            0x3e..=0x41 => Fast::Arith(insn.opcode as u16),
+            0x3e..=0x41 | 0x7e..=0x80 => Fast::Arith(insn.opcode as u16),
+            0x7b => Fast::ListGet,
+            0x7c => Fast::ListSet,
+            0x7d => Fast::IsType,
+            0x29 | 0x2a => {
+                let (Some(Operand::Var(VarRef::SetCache(a, b))), Some(Operand::Word(n))) = (insn.operands.first(), insn.operands.get(1)) else { return Fast::Generic };
+                if *n == 0xffff || *n > u16::MAX as u32 || !matches!(b.as_ref(), VarRef::StaticProc(_) | VarRef::DynamicProc(_)) {
+                    return Fast::Generic;
+                }
+                let (recv, idx) = match a.as_ref() {
+                    VarRef::Local(l) => (0u8, *l),
+                    VarRef::Arg(x) => (1, *x),
+                    VarRef::Src => (2, 0),
+                    _ => return Fast::Generic,
+                };
+                let site = self.call_ic.len() as u32;
+                self.call_ic.push((u32::MAX, 0));
+                Fast::CallMethod { recv, n: *n as u16, idx, site }
+            }
             0x62..=0x67 => local_operand(insn, 0).map_or(Fast::Generic, |local| Fast::IncLocal { local, op: insn.opcode as u16 }),
             0x45 | 0x46 => local_operand(insn, 0).map_or(Fast::Generic, |local| Fast::AugLocal { local, op: insn.opcode as u16 }),
             0xfc => Fast::Check2,
@@ -483,7 +520,11 @@ impl Vm {
                         0x3e => x + y,
                         0x3f => x - y,
                         0x40 => x * y,
-                        _ => x / y,
+                        0x41 => x / y,
+                        // 24-bit integers, as `binary` computes them.
+                        0x7e => (int24(*x) & int24(*y) & 0xff_ffff) as f32,
+                        0x7f => ((int24(*x) | int24(*y)) & 0xff_ffff) as f32,
+                        _ => ((int24(*x) ^ int24(*y)) & 0xff_ffff) as f32,
                     }),
                     _ => tr!(self.binary(host, op as u32, a, b)),
                 };
@@ -546,10 +587,97 @@ impl Vm {
                 }
                 Flow::Same
             }
+            Fast::ListGet => {
+                let len = fib.stack.len();
+                if len >= Vm::frame(fib).base + 2 {
+                    if let [Value::List(l), Value::Num(n)] = &fib.stack[len - 2..] {
+                        let (l, i) = (*l, *n as i64);
+                        let item = match host.lists().get(l) {
+                            Some(list) if list.vars_of.is_none() && !list.alist && i >= 1 => list.items.get(i as usize - 1).cloned(),
+                            _ => None,
+                        };
+                        if let Some(v) = item {
+                            fib.stack.truncate(len - 2);
+                            let v = Vm::live(host, v);
+                            fib.stack.push(v);
+                            return Flow::Same;
+                        }
+                    }
+                }
+                self.generic(host, fib, insn)
+            }
+            Fast::ListSet => {
+                let len = fib.stack.len();
+                if len >= Vm::frame(fib).base + 3 {
+                    if let [Value::List(l), Value::Num(_)] = &fib.stack[len - 2..] {
+                        let l = *l;
+                        if host.lists().get(l).is_some_and(|list| list.vars_of.is_none()) {
+                            let key = fib.stack.pop().unwrap_or(Value::Null);
+                            fib.stack.pop();
+                            let v = fib.stack.pop().unwrap_or(Value::Null);
+                            tr!(host.lists().set_index(l, &key, v).map_err(Trap::Runtime));
+                            return Flow::Same;
+                        }
+                    }
+                }
+                self.generic(host, fib, insn)
+            }
+            Fast::IsType => {
+                let t = tr!(Vm::pop(fib));
+                let v = tr!(Vm::pop(fib));
+                let r = self.is_type(host, &v, &t);
+                fib.stack.push(Value::bool(r));
+                Flow::Same
+            }
+            Fast::CallMethod { recv, n, idx, site } => {
+                let f = Vm::frame(fib);
+                let r = match recv {
+                    0 => f.locals.get(idx as usize).cloned().unwrap_or(Value::Null),
+                    1 => f.args.get(idx as usize).cloned().unwrap_or(Value::Null),
+                    _ => f.src.clone(),
+                };
+                let Value::Obj(o) = Vm::live(host, r) else { return self.generic(host, fib, insn) };
+                let Some(ty) = host.type_of(o) else { return self.generic(host, fib, insn) };
+                let (cty, cproc) = self.call_ic[site as usize];
+                let proc = if cty == ty.0 {
+                    ProcId(cproc)
+                } else {
+                    match self.method_for(insn, ty) {
+                        Some(p) => {
+                            self.call_ic[site as usize] = (ty.0, p.0);
+                            p
+                        }
+                        None => return self.generic(host, fib, insn),
+                    }
+                };
+                // As `call_target` leaves it: the receiver in the Cache register.
+                Vm::frame(fib).cache = Value::Obj(o);
+                let args = tr!(self.pop_args_pooled(fib, n as usize));
+                Flow::Out(self.enter(fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+            }
             Fast::CallGlob { proc, n } => {
                 let args = tr!(self.pop_args_pooled(fib, n as usize));
                 Flow::Out(self.enter(fib, ProcId(proc), Value::Null, crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
             }
+        }
+    }
+
+    /// The proc a decoded method call runs on a receiver of type `ty`, as `dispatch_call` finds it: the receiver type's own
+    /// definition of the name, else the static proc the site names. `None` (left to `exec`) for a world proc or a name the type
+    /// does not define.
+    fn method_for(&mut self, insn: &Insn, ty: rustydream_image::TypeId) -> Option<ProcId> {
+        let Some(Operand::Var(VarRef::SetCache(_, b))) = insn.operands.first() else { return None };
+        match b.as_ref() {
+            VarRef::StaticProc(p) => {
+                let def = &self.image.procs[p.index()];
+                if !matches!(def.owner, rustydream_image::ProcOwner::Type(_)) {
+                    return None;
+                }
+                let name = def.name?;
+                self.find_proc(ty, name).or(Some(*p))
+            }
+            VarRef::DynamicProc(s) => self.find_proc(ty, *s),
+            _ => None,
         }
     }
 

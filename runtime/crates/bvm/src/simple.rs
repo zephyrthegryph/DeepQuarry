@@ -858,7 +858,7 @@ impl Vm {
         }))
     }
 
-    fn is_type<H: Host>(&mut self, host: &mut H, v: &Value, ty: &Value) -> bool {
+    pub(crate) fn is_type<H: Host>(&mut self, host: &mut H, v: &Value, ty: &Value) -> bool {
         match (v, ty) {
             (Value::Obj(o), Value::Type { ty, .. }) => host.type_of(*o).map(|t| self.is_subtype(t, *ty)).unwrap_or(false),
             // An alist is not a /list to istype() (islist() is TRUE for both), and is an /alist (host corpus `census_islist_alist`).

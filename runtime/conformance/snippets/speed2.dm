@@ -115,3 +115,46 @@ var/global/sp2_counter = 0
             sp2_dive(1)
         catch(var/exception/e)
             world.log << "spawned [sp2_deepest] [e.name]"
+/datum/sp2_m/proc/who(x)
+    return "m[x]"
+/datum/sp2_m/sp2_n/who(x)
+    return "n[x]"
+/datum/sp2_m/sp2_n/sp2_o
+/datum/sp2_m/proc/via_src()
+    return who(1) + src.who(2)
+/proc/sp2_via_arg(datum/sp2_m/a)
+    return a.who(3)
+// One call site, receivers of several types in turn (an override, a subtype without one, the base), through a local, an
+// argument and src; an untyped receiver; then a null receiver.
+/proc/snip_sp2_method_site_many_types()
+    var/list/objs = list(new /datum/sp2_m, new /datum/sp2_m/sp2_n, new /datum/sp2_m/sp2_n/sp2_o, new /datum/sp2_m)
+    var/s = ""
+    for(var/k in 1 to 2)
+        for(var/datum/sp2_m/D in objs)
+            s += D.who(k) + sp2_via_arg(D) + D.via_src() + ","
+    world.log << s
+    var/u = objs[2]
+    world.log << u:who(7)
+    var/datum/sp2_m/nothing
+    try
+        world.log << nothing.who(1)
+    catch(var/exception/e)
+        world.log << "null call: [e.name]"
+// List reads and writes by number beside the other keys: an assoc key, out of range, a list of lists.
+/proc/snip_sp2_list_index_forms()
+    var/list/L = list(10, 20, 30)
+    L[2] = 25
+    var/list/A = list("a" = 1)
+    A["b"] = 2
+    var/list/N = list(list(1, 2), list(3, 4))
+    N[2][1] = 9
+    world.log << "[L[1]] [L[2]] [A["a"]] [A["b"]] [N[2][1]] [N[1][2]]"
+    try
+        world.log << L[4]
+    catch(var/exception/e)
+        world.log << "read: [e.name]"
+    try
+        L[0] = 1
+    catch(var/exception/e)
+        world.log << "write: [e.name]"
+    world.log << "[istype(L, /list)] [istype(new /datum/sp2_m/sp2_n/sp2_o, /datum/sp2_m)] [istype(A, /datum)] [7 & 3] [5 | 8] [6 ^ 3]"
